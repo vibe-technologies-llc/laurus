@@ -528,7 +528,9 @@ impl<'a> Graph<'a> {
     ) -> Pass<'_, 'a> {
         let holds = self.holds(groups, BYTES_OF_A_COUNT);
         let said = pipeline.laid().takes(pushed).and_then(|()| {
-            if u64::from(at) + WORDS_OF_A_DISPATCH > holds {
+            if pipeline.launches() {
+                Err(Error::LaunchedAsWritten)
+            } else if u64::from(at) + WORDS_OF_A_DISPATCH > holds {
                 Err(Error::DispatchedPastTheEnd { at, holds })
             } else {
                 Ok(())

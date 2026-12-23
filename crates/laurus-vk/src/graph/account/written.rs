@@ -81,6 +81,7 @@ impl Display for Point {
             Self::Fragment => "fragment shading",
             Self::Drawing => "drawing",
             Self::Compute => "compute",
+            Self::Launch => "launching",
             Self::Building => "building",
             Self::Copying => "copying",
             Self::Everything => "everything",

@@ -433,6 +433,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-render/src/clustered.rs",
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
+    ("laurus-render/src/coded.rs", LeftOut(MadeByOurBuild)),
     ("laurus-render/src/projector.rs", TriedBy(FILMS)),
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
     ("laurus-runtime/src/cloths/lying.rs", TriedBy(SAVES)),
@@ -546,6 +547,20 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-script/src/script.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/tongue.rs", TriedBy(SCRIPTS)),
     ("laurus-shader/src/build.rs", LeftOut(MadeByOurBuild)),
+    (
+        "laurus-shader/src/desk.rs",
+        TriedBy(&[
+            "whatever_a_compiler_says_is_a_few_messages_each_about_a_file_of_the_project_or_none",
+        ]),
+    ),
+    (
+        "laurus-shader/src/gathered.rs",
+        TriedBy(&["a_text_of_any_words_brings_in_what_lies_in_its_project_or_is_refused"]),
+    ),
+    (
+        "laurus-shader/src/property.rs",
+        TriedBy(&["a_reflection_of_any_text_is_properties_each_within_its_range_or_refused"]),
+    ),
     ("laurus-shader/src/slangc.rs", LeftOut(MadeByOurBuild)),
     ("laurus-shader/src/spirv.rs", LeftOut(MadeByOurBuild)),
     ("laurus-video/src/decoding.rs", TriedBy(FILMS)),
@@ -553,6 +568,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-video/src/reading.rs", TriedBy(FILMS)),
     ("laurus-video/src/sequence.rs", TriedBy(FILMS)),
     ("laurus-video/src/subtitles.rs", TriedBy(SUBTITLES)),
+    (
+        "laurus-vk/src/code/words.rs",
+        TriedBy(&["code_of_any_words_is_refused_or_joins_into_a_whole"]),
+    ),
     (
         "laurus-vk/src/compiled.rs",
         TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),

@@ -3,6 +3,8 @@ module viewed;
 import shared.surf;
 import shared.swelling;
 
+__include framing;
+
 public static const uint MOST_MURKS = 16;
 
 public struct Murk
@@ -114,6 +116,7 @@ public struct Frame
     public float turnsOfThePicture;
     public uint sunIsOfThePicture;
     public float3 sunOfThePicture;
+    public ForCodes forCodes;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

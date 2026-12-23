@@ -4,6 +4,7 @@ mod beyond;
 mod clear;
 mod closed;
 mod clouds;
+mod coded;
 mod crowded;
 mod crowds;
 mod culled;
@@ -53,6 +54,13 @@ mod water;
 mod wires;
 mod worn;
 
+use std::{
+    env, fs,
+    path::PathBuf,
+    process,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
@@ -67,7 +75,7 @@ pub const GPU: &str = "LAURUS_GPU";
 const SKIPPED: &str = "skip";
 
 pub fn gpu_is_skipped() -> bool {
-    std::env::var(GPU).as_deref() == Ok(SKIPPED)
+    env::var(GPU).as_deref() == Ok(SKIPPED)
 }
 
 pub struct Bench {
@@ -143,4 +151,18 @@ impl Bench {
 
         assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
     }
+}
+
+pub fn scratch() -> PathBuf {
+    static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
+
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "render-{}-{}",
+        process::id(),
+        SCRATCHES.fetch_add(1, Ordering::Relaxed)
+    ));
+
+    fs::create_dir_all(&folder).expect("a scratch folder");
+
+    folder
 }

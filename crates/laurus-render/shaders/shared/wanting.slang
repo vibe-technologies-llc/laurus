@@ -3,9 +3,9 @@ module wanting;
 import shared.viewed;
 import shared.world;
 
-static const uint WORDS_OF_A_SLOT = 2;
-static const uint BY_PIXELS = 0;
-static const uint BY_RAYS = 1;
+public static const uint WORDS_OF_A_SLOT = 2;
+public static const uint BY_PIXELS = 0;
+public static const uint BY_RAYS = 1;
 static const float FINEST_TOLD_IN_HALVES = 60.0;
 static const uint THE_FINEST = 61;
 static const float MOST_ALONG_ONE_WAY = 16.0;
@@ -39,7 +39,7 @@ public void takesItsTurnToTell(uint2 thread)
     hitToTellOf = (frame.index / (among * among) + block.x + block.y) % HITS_TOLD_IN_TURN;
 }
 
-float texelsBetweenReads(float2 size, Reach reach)
+public float texelsBetweenReads(float2 size, Reach reach)
 {
     if (reach.level >= 0.0)
     {
@@ -55,14 +55,14 @@ float texelsBetweenReads(float2 size, Reach reach)
     return longest / min(readsAlong, MOST_ALONG_ONE_WAY);
 }
 
-uint toldOf(float readsAcrossASide)
+public uint toldOf(float readsAcrossASide)
 {
     float halves = ceil(2.0 * log2(readsAcrossASide) - 1e-3);
 
     return 1 + uint(clamp(halves, 0.0, FINEST_TOLD_IN_HALVES));
 }
 
-void asks(uint texture, uint told, uint by)
+public void asks(uint texture, uint told, uint by)
 {
     if (texture == NO_TEXTURE)
     {

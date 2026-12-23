@@ -287,7 +287,7 @@ impl Gathering<'_> {
         let mut cursor = 0;
         let mut alignment = 1;
 
-        for member in members {
+        for member in members.iter().filter(|member| !member.shape.is_empty()) {
             let slot = member
                 .binding
                 .as_ref()

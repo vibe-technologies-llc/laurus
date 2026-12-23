@@ -17,7 +17,7 @@ use super::{
 };
 use crate::format::Format;
 
-const POINTS: [(Point, vk::PipelineStageFlags2); 8] = [
+const POINTS: [(Point, vk::PipelineStageFlags2); 9] = [
     (Point::Indirect, vk::PipelineStageFlags2::DRAW_INDIRECT),
     (Point::Vertex, vk::PipelineStageFlags2::VERTEX_SHADER),
     (
@@ -34,6 +34,10 @@ const POINTS: [(Point, vk::PipelineStageFlags2); 8] = [
     ),
     (Point::Compute, vk::PipelineStageFlags2::COMPUTE_SHADER),
     (
+        Point::Launch,
+        vk::PipelineStageFlags2::RAY_TRACING_SHADER_KHR,
+    ),
+    (
         Point::Building,
         vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
     ),
@@ -48,6 +52,7 @@ pub enum Point {
     Fragment,
     Drawing,
     Compute,
+    Launch,
     Building,
     Copying,
     Everything,

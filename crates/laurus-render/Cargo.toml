@@ -14,6 +14,7 @@ laurus-color.workspace = true
 laurus-core.workspace = true
 laurus-platform.workspace = true
 laurus-vk.workspace = true
+lz4_flex.workspace = true
 parking_lot.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
@@ -22,7 +23,11 @@ tracing.workspace = true
 [build-dependencies]
 laurus-color.workspace = true
 laurus-shader.workspace = true
+lz4_flex.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+laurus-shader.workspace = true
 
 [[test]]
 name = "suite"

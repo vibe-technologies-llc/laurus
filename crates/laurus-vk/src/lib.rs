@@ -9,6 +9,7 @@ extern crate self as laurus_vk;
 mod binding;
 mod brand;
 mod calls;
+pub mod code;
 mod compiled;
 mod compiling;
 mod device;
@@ -23,6 +24,7 @@ mod graph;
 mod heap;
 mod instance;
 mod latency;
+mod launch;
 mod ledger;
 mod load;
 mod memory;
@@ -67,6 +69,7 @@ pub use crate::{
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
+    launch::{Answer, Launch},
     ledger::Ledger,
     load::{Load, Painting, Pixels, Seen},
     memory::{HeldFor, MemoryUse, Room},

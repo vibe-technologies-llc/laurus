@@ -940,7 +940,11 @@ impl Particles {
 
         let room = had.unwrap_or_else(|| graph.records(bytes));
         let [uncounted, untold] = [(); 2].map(|()| graph.records(BYTES_OF_A_PLACE_IN_LINE));
-        let mut pass = graph.compute(&self.basked, over_groups(wafted.emitters), &basking.bytes());
+        let mut pass = graph.compute(
+            world.joint().map_or(&self.basked, |joint| &joint.basked),
+            over_groups(wafted.emitters),
+            &basking.bytes(),
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(basked::bound::TRACED, given.structure)

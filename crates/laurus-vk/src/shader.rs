@@ -1,4 +1,4 @@
-use std::ffi::CStr;
+use std::{ffi::CStr, ops::Deref, sync::Arc};
 
 use ash::vk;
 
@@ -76,6 +76,23 @@ pub struct Program {
     pub names: &'static [&'static str],
     pub used: &'static [Binding],
     pub push_constant_bytes: u32,
+}
+
+#[derive(Clone)]
+pub(crate) enum Words {
+    Shipped(&'static [u32]),
+    Joined(Arc<[u32]>),
+}
+
+impl Deref for Words {
+    type Target = [u32];
+
+    fn deref(&self) -> &[u32] {
+        match self {
+            Self::Shipped(words) => words,
+            Self::Joined(words) => words,
+        }
+    }
 }
 
 impl Program {

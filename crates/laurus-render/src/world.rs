@@ -1,3 +1,4 @@
+mod coded;
 mod held;
 mod outfits;
 mod shapes;
@@ -24,15 +25,20 @@ use laurus_platform::Size;
 use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pace, Pixels, Placed, Room, Texture};
 use parking_lot::Mutex;
 
-use self::outfits::Outfit;
 pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes};
 pub use self::{
+    coded::{MOST_WORDS_OF_VALUES, PictureHolds, Value, Works},
     outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
+};
+use self::{
+    coded::{row_of, words_of},
+    outfits::Outfit,
 };
 use crate::{
     bodies::{Held, Reach},
     clustered::Clustered,
+    coded::{CodeId, Codes, Joint},
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
@@ -46,6 +52,7 @@ use crate::{
     swell::{NO_SHORE, bytes_of_a_shore, lattice_of, steps_of},
 };
 
+const SECONDS_ARE_WRAPPED_AT: f64 = 65536.0;
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
 const TRIANGLES_BUILT_A_FRAME: NonZeroU64 = NonZeroU64::new(1 << 17).unwrap();
 const FEWEST_MATERIALS: usize = 256;
@@ -265,6 +272,16 @@ enum Stranded {
     Moved,
 }
 
+struct ValueRow {
+    numbered: MaterialNumber,
+    pictures: u64,
+}
+
+struct CodedMaterial {
+    code: CodeId,
+    rows: Vec<ValueRow>,
+}
+
 struct Contents {
     grounds: Vec<Placed>,
     meshes: Vec<u32>,
@@ -274,6 +291,7 @@ struct Contents {
     textures: Vec<Texture>,
     streams: Vec<u32>,
     outfits: BTreeMap<u32, Outfit>,
+    coded: BTreeMap<u32, CodedMaterial>,
 }
 
 pub(crate) struct Exchange {
@@ -315,6 +333,8 @@ pub struct World {
     parcels: BTreeMap<u32, Contents>,
     taken_in: u32,
     outfits: u32,
+    codes: Codes,
+    seconds: f64,
 }
 
 #[must_use]
@@ -331,6 +351,7 @@ pub struct Loader {
     streamed: Vec<Source>,
     shapes: Vec<ShapeSource>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
+    coded: Vec<(u32, CodedMaterial, Vec<shaders::Material>)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
@@ -345,6 +366,7 @@ pub struct Parcel {
     streamed: Vec<Source>,
     shapes: Vec<ShapeSource>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
+    coded: Vec<(u32, CodedMaterial, Vec<shaders::Material>)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
@@ -773,7 +795,11 @@ fn paced(device: &Device, pace: Option<&Arc<Pace>>) -> Load {
 fn runs_that_differ(now: &[shaders::Material], before: &[shaders::Material]) -> Vec<Range<usize>> {
     let mut runs: Vec<Range<usize>> = Vec::new();
 
-    for number in (0..now.len()).filter(|number| before.get(*number) != Some(&now[*number])) {
+    for number in (0..now.len()).filter(|number| {
+        before
+            .get(*number)
+            .is_none_or(|before| before.bytes() != now[*number].bytes())
+    }) {
         match runs.last_mut() {
             Some(run) if run.end == number => run.end += 1,
             _ => runs.push(number..number + 1),
@@ -819,6 +845,7 @@ impl Loader {
             streamed: Vec::new(),
             shapes: Vec::new(),
             materials: Vec::new(),
+            coded: Vec::new(),
             grounds: Vec::new(),
             meshes: Vec::new(),
             beds: Vec::new(),
@@ -1097,6 +1124,7 @@ impl Loader {
             streamed: self.streamed,
             shapes: self.shapes,
             materials: self.materials,
+            coded: self.coded,
             grounds: self.grounds,
             meshes: self.meshes,
             beds: self.beds,
@@ -1183,6 +1211,8 @@ impl World {
             parcels: BTreeMap::new(),
             taken_in: 0,
             outfits: 0,
+            codes: Codes::default(),
+            seconds: 0.0,
         })
     }
 
@@ -1231,12 +1261,24 @@ impl World {
             });
         }
 
+        for (_, coded, rows) in parcels.iter().flat_map(|parcel| &parcel.coded) {
+            for (row, written) in coded.rows.iter().zip(rows) {
+                put_at(&mut materials, row.numbered.number, *written, || {
+                    shaders::Material::ZEROED
+                });
+            }
+        }
+
         self.writes_down(materials)?;
 
-        Ok(parcels
+        let held = parcels
             .into_iter()
             .map(|parcel| self.holds(parcel))
-            .collect())
+            .collect();
+
+        self.works_by_what_is_shown()?;
+
+        Ok(held)
     }
 
     fn writes_down(&mut self, materials: Vec<shaders::Material>) -> Result<()> {
@@ -1330,8 +1372,19 @@ impl World {
             for number in numbers {
                 let mut material = self.materials[number as usize];
 
-                if redirected(&mut material, |slot| words.get(&slot).copied()) {
+                if redirected(&mut material, None, |slot| words.get(&slot).copied()) {
                     changed.push((number, material));
+                }
+            }
+
+            for row in contents.coded.values().flat_map(|coded| &coded.rows) {
+                let number = row.numbered.number;
+                let mut held = self.materials[number as usize];
+
+                if redirected(&mut held, Some(row.pictures), |slot| {
+                    words.get(&slot).copied()
+                }) {
+                    changed.push((number, held));
                 }
             }
         }
@@ -1394,6 +1447,11 @@ impl World {
             textures: parcel.textures,
             streams,
             outfits: BTreeMap::new(),
+            coded: parcel
+                .coded
+                .into_iter()
+                .map(|(material, coded, _)| (material, coded))
+                .collect(),
         };
 
         for (number, mesh) in parcel.meshes {
@@ -1506,6 +1564,10 @@ impl World {
 
         self.redressed += u64::from(casts_otherwise);
         self.writes_down(materials)?;
+
+        if let Some(contents) = self.parcels.get_mut(&id) {
+            contents.coded.clear();
+        }
 
         let redressed = self.parcels[&id]
             .materials
@@ -1677,8 +1739,18 @@ impl World {
 
         let mut materials = self.materials.clone();
 
-        for material in &mut materials {
-            redirected(material, |slot| slots.get(&slot).copied());
+        let rows: BTreeMap<u32, u64> = self
+            .parcels
+            .values()
+            .flat_map(|contents| contents.coded.values())
+            .flat_map(|coded| &coded.rows)
+            .map(|row| (row.numbered.number, row.pictures))
+            .collect();
+
+        for (number, material) in (0..).zip(&mut materials) {
+            redirected(material, rows.get(&number).copied(), |slot| {
+                slots.get(&slot).copied()
+            });
         }
 
         self.writes_down(materials)?;
@@ -1708,6 +1780,20 @@ impl World {
 
     pub(crate) const fn bottoms(&self) -> &Bottoms {
         &self.bottoms
+    }
+
+    pub(crate) const fn joint(&self) -> Option<&Joint> {
+        self.codes.joint()
+    }
+
+    pub(crate) fn most_textures(&self) -> u32 {
+        self.device.most_textures()
+    }
+
+    pub(crate) fn seconds_shown(&self) -> Option<f32> {
+        self.codes
+            .joint()
+            .map(|_| self.seconds.rem_euclid(SECONDS_ARE_WRAPPED_AT) as f32)
     }
 
     pub(crate) fn stock(&self) -> Stock {
@@ -1783,17 +1869,44 @@ const fn textures_of(material: &mut shaders::Material) -> [&mut u32; 7] {
     ]
 }
 
-fn redirected(material: &mut shaders::Material, to: impl Fn(u32) -> Option<u32>) -> bool {
+fn redirected(
+    material: &mut shaders::Material,
+    pictures_of_a_row: Option<u64>,
+    to: impl Fn(u32) -> Option<u32>,
+) -> bool {
+    let turned = |word: u32| {
+        (word != NO_TEXTURE)
+            .then(|| to(word & BITS_OF_THE_SLOT))
+            .flatten()
+            .map(|now| word & BITS_OF_THE_SAMPLING | now)
+            .filter(|now| *now != word)
+    };
     let mut is_changed = false;
 
-    for word in textures_of(material) {
-        if *word != NO_TEXTURE
-            && let Some(now) = to(*word & BITS_OF_THE_SLOT)
-        {
-            let now = *word & BITS_OF_THE_SAMPLING | now;
+    if let Some(pictures) = pictures_of_a_row {
+        let mut words = words_of(material);
 
-            is_changed |= *word != now;
+        for (_, word) in (0..)
+            .zip(&mut words)
+            .filter(|(at, _)| pictures & (1_u64 << at) != 0)
+        {
+            if let Some(now) = turned(*word) {
+                *word = now;
+                is_changed = true;
+            }
+        }
+
+        if is_changed {
+            *material = row_of(&words);
+        }
+
+        return is_changed;
+    }
+
+    for word in textures_of(material) {
+        if let Some(now) = turned(*word) {
             *word = now;
+            is_changed = true;
         }
     }
 

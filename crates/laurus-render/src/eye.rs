@@ -43,6 +43,7 @@ use crate::{
 };
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
+const METRES_A_PLACE_IS_WRAPPED_AT: f64 = 8192.0;
 const IS_CUT: u32 = 1 << 31;
 const PIXELS_TOLD_APART: f32 = 1.0;
 const IS_A_SPRIG: u32 = 1 << 30;
@@ -197,6 +198,26 @@ struct Looked {
     decals: Arc<[Decal]>,
     clouds: Option<Clouds>,
     effort: Effort,
+    seconds: Option<f32>,
+}
+
+fn with_what_codes_ask(frame: &shaders::Frame, world: &World, eye: DVec3) -> Vec<u8> {
+    let stands = eye.map(|metres| metres.rem_euclid(METRES_A_PLACE_IS_WRAPPED_AT));
+    let seconds = world.seconds_shown().unwrap_or_default();
+
+    frame
+        .bytes()
+        .into_iter()
+        .chain(
+            stands
+                .as_vec3()
+                .to_array()
+                .into_iter()
+                .chain([seconds])
+                .flat_map(f32::to_ne_bytes)
+                .chain(world.most_textures().to_ne_bytes()),
+        )
+        .collect()
 }
 
 fn shows_another_picture(now: Option<PicturedSky>, had: Option<PicturedSky>) -> bool {
@@ -943,6 +964,7 @@ impl Eye {
             decals: Arc::clone(&decals.shown),
             clouds: given_clouds,
             effort: effort.however_hurried(),
+            seconds: world.seconds_shown(),
         };
         let sharpened = mem::replace(&mut self.sharpened, world.sharpened());
 
@@ -1192,7 +1214,7 @@ impl Eye {
         };
 
         Ok(Readied {
-            frame: Shared::of(&frame.bytes()),
+            frame: Shared::of(&with_what_codes_ask(&frame, world, view.position)),
             clip_from_world_held_still: basis.clip_from_world(held_still).to_cols_array_2d(),
             grain: reveals.map_or(scene.grain, |_| 0.0),
             grade: view

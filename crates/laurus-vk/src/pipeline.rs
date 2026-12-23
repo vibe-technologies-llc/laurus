@@ -11,7 +11,8 @@ use crate::{
     format::Format,
     graph::{BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Clip, Counted, Draw, Flat, IndicesIn},
     heap::Heap,
-    shader::{Entry, Program, Stage},
+    launch::{self, Regions, Table},
+    shader::{Entry, Program, Stage, Words},
 };
 
 const CORNERS_OF_ONE_TRIANGLE_OVER_THE_PICTURE: u32 = 3;
@@ -70,6 +71,17 @@ pub struct Compute {
     group: [u32; 3],
 }
 
+pub struct Made {
+    pub raw: vk::Pipeline,
+    pub table: Option<Table>,
+}
+
+impl Made {
+    const fn alone(raw: vk::Pipeline) -> Self {
+        Self { raw, table: None }
+    }
+}
+
 pub enum Recipe {
     Drawn {
         names: [&'static CStr; 2],
@@ -82,6 +94,17 @@ pub enum Recipe {
         stage: Stage,
         counts: Counts,
     },
+    Launched {
+        name: &'static CStr,
+        counts: Counts,
+    },
+    Called {
+        name: &'static CStr,
+    },
+    Linked {
+        launched: Arc<Laid>,
+        called: Vec<(u32, Arc<Laid>)>,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -93,12 +116,27 @@ pub enum Counts {
 const ID_OF_THE_COUNT_OF_RAYS: u32 = 0;
 
 impl Counts {
-    const fn asked(self) -> vk::Bool32 {
+    pub const ENTRY: vk::SpecializationMapEntry = vk::SpecializationMapEntry {
+        constant_id: ID_OF_THE_COUNT_OF_RAYS,
+        offset: 0,
+        size: size_of::<vk::Bool32>(),
+    };
+
+    pub const fn asked(self) -> [u8; size_of::<vk::Bool32>()] {
         match self {
-            Self::Nothing => vk::FALSE,
-            Self::Rays => vk::TRUE,
+            Self::Nothing => vk::FALSE.to_ne_bytes(),
+            Self::Rays => vk::TRUE.to_ne_bytes(),
         }
     }
+}
+
+pub fn specializing<'a>(
+    entries: &'a [vk::SpecializationMapEntry],
+    asked: &'a [u8],
+) -> vk::SpecializationInfo<'a> {
+    vk::SpecializationInfo::default()
+        .map_entries(entries)
+        .data(asked)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -147,40 +185,54 @@ impl Recipe {
         match self {
             Self::Drawn { .. } => vk::PipelineBindPoint::GRAPHICS,
             Self::Computed { .. } => vk::PipelineBindPoint::COMPUTE,
+
+            Self::Launched { .. } | Self::Called { .. } | Self::Linked { .. } => {
+                vk::PipelineBindPoint::RAY_TRACING_KHR
+            }
         }
     }
 
-    pub fn compiled(&self, laid: &Laid) -> Result<vk::Pipeline> {
-        match self {
+    pub fn compiled(&self, laid: &Laid) -> Result<Made> {
+        let raw = match self {
             Self::Drawn {
                 names,
                 formats,
                 depth,
                 blending,
-            } => graphics(laid, *names, (formats, *depth), *blending),
+            } => graphics(laid, *names, (formats, *depth), *blending)?,
 
             Self::Computed {
                 name,
                 stage,
                 counts,
-            } => computing(laid, name, *stage, *counts),
-        }
+            } => computing(laid, name, *stage, *counts)?,
+
+            Self::Launched { name, counts } => {
+                launch::library(laid, vk::ShaderStageFlags::RAYGEN_KHR, name, *counts)?
+            }
+
+            Self::Called { name } => launch::library(
+                laid,
+                vk::ShaderStageFlags::CALLABLE_KHR,
+                name,
+                Counts::Nothing,
+            )?,
+
+            Self::Linked { launched, called } => return launch::linked(laid, launched, called),
+        };
+
+        Ok(Made::alone(raw))
     }
 }
 
 fn computing(laid: &Laid, name: &CStr, stage: Stage, counts: Counts) -> Result<vk::Pipeline> {
     let device = &laid.device;
 
-    let mut coded = vk::ShaderModuleCreateInfo::default().code(laid.spirv);
-    let asked_data = counts.asked().to_ne_bytes();
-    let asked_entries = [vk::SpecializationMapEntry::default()
-        .constant_id(ID_OF_THE_COUNT_OF_RAYS)
-        .offset(0)
-        .size(asked_data.len())];
+    let mut coded = vk::ShaderModuleCreateInfo::default().code(&laid.spirv);
+    let asked_data = counts.asked();
+    let asked_entries = [Counts::ENTRY];
 
-    let specialized = vk::SpecializationInfo::default()
-        .map_entries(&asked_entries)
-        .data(&asked_data);
+    let specialized = specializing(&asked_entries, &asked_data);
 
     let mut staged = vk::PipelineShaderStageCreateInfo::default()
         .stage(stage.in_vulkan())
@@ -202,7 +254,7 @@ fn computing(laid: &Laid, name: &CStr, stage: Stage, counts: Counts) -> Result<v
     the_one_of(created)
 }
 
-fn the_one_of(
+pub fn the_one_of(
     created: std::result::Result<Vec<vk::Pipeline>, (Vec<vk::Pipeline>, vk::Result)>,
 ) -> Result<vk::Pipeline> {
     Ok(created
@@ -221,7 +273,7 @@ fn graphics(
 ) -> Result<vk::Pipeline> {
     let device = &laid.device;
 
-    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(laid.spirv));
+    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(&laid.spirv));
 
     let [vertex, fragment] = &mut coded;
 
@@ -318,6 +370,17 @@ pub fn clipped(clip: Clip, extent: vk::Extent2D) -> vk::Rect2D {
     }
 }
 
+pub fn computed_entry(program: &Program, entry: &Entry) -> Result<(&'static CStr, [u32; 3])> {
+    let Stage::Compute { group } = entry.stage else {
+        return Err(not_in_the_program(entry));
+    };
+    let name = program
+        .entry_of(entry, entry.stage)
+        .ok_or_else(|| not_in_the_program(entry))?;
+
+    Ok((name, group))
+}
+
 const fn not_in_the_program(entry: &Entry) -> Error {
     Error::EntryNotInTheProgram {
         name: entry.name,
@@ -340,7 +403,12 @@ impl Pipeline {
             depth: vk::Format::UNDEFINED,
             blending: Blending::Replaces,
         };
-        let laid = Laid::out(&canvas.device, program, recipe)?;
+        let laid = Laid::out(
+            &canvas.device,
+            program,
+            Words::Shipped(program.spirv),
+            recipe,
+        )?;
 
         Ok(Self {
             laid: canvas.compiling.takes(laid)?,
@@ -416,7 +484,12 @@ impl Raster {
             depth,
             blending,
         };
-        let laid = Laid::out(device.shared(), program, recipe)?;
+        let laid = Laid::out(
+            device.shared(),
+            program,
+            Words::Shipped(program.spirv),
+            recipe,
+        )?;
 
         Ok(Self {
             laid: device.compiles().takes(laid)?,
@@ -536,24 +609,47 @@ impl Compute {
         entry: &Entry,
         counts: Counts,
     ) -> Result<Self> {
-        let Stage::Compute { group } = entry.stage else {
-            return Err(not_in_the_program(entry));
-        };
-        let name = program
-            .entry_of(entry, entry.stage)
-            .ok_or_else(|| not_in_the_program(entry))?;
+        let (name, group) = computed_entry(program, entry)?;
 
         let recipe = Recipe::Computed {
             name,
             stage: entry.stage,
             counts,
         };
-        let laid = Laid::out(device.shared(), program, recipe)?;
+        let laid = Laid::out(
+            device.shared(),
+            program,
+            Words::Shipped(program.spirv),
+            recipe,
+        )?;
 
         Ok(Self {
             laid: device.compiles().takes(laid)?,
             group,
         })
+    }
+
+    pub(crate) const fn launching(laid: Arc<Laid>, group: [u32; 3]) -> Self {
+        Self { laid, group }
+    }
+
+    pub(crate) fn runs_at(&self) -> vk::PipelineStageFlags2 {
+        self.laid.runs_at()
+    }
+
+    pub(crate) fn launches(&self) -> bool {
+        self.runs_at() == vk::PipelineStageFlags2::RAY_TRACING_SHADER_KHR
+    }
+
+    pub(crate) fn regions(&self) -> Option<Regions> {
+        self.laid.regions()
+    }
+
+    pub(crate) fn threads_of(&self, groups: [u32; 2]) -> [u32; 2] {
+        [
+            groups[0].saturating_mul(self.group[0].max(1)),
+            groups[1].saturating_mul(self.group[1].max(1)),
+        ]
     }
 
     pub(crate) fn laid(&self) -> &Laid {

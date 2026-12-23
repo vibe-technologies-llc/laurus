@@ -27,9 +27,6 @@ static const float SPREAD_OF_A_LOOK = 0.2;
 [[vk::binding(23, 0)]] RWStructuredBuffer<float4> gathered;
 [[vk::push_constant]] Basking basking;
 
-groupshared float3 summed[THREADS][TERMS];
-groupshared uint looked[THREADS];
-
 bool amongThoseAlive(Emitted emitter, inout Chance chance, out float3 place)
 {
     for (uint turn = 0; turn < TRIES; turn++)
@@ -75,6 +72,10 @@ float3 anyWay(float2 two)
 
     return float3(out * cos(around), height, out * sin(around));
 }
+
+#ifndef LAUNCHED
+groupshared float3 summed[THREADS][TERMS];
+groupshared uint looked[THREADS];
 
 [shader("compute")]
 [numthreads(THREADS, 1, 1)]
@@ -168,3 +169,4 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 
     gathered[first + thread] = float4(lerp(before, now, 1.0 / min(had + 1.0, MOST_FRAMES_HEEDED)), 0.0);
 }
+#endif

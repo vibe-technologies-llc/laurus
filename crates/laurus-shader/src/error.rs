@@ -1,4 +1,6 @@
-use std::{fmt, io, path::PathBuf};
+use std::{fmt, io, path::PathBuf, time::Duration};
+
+use crate::{desk::Message, property::Unheld};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -51,6 +53,51 @@ pub enum Error {
         name: String,
         model: u32,
     },
+    #[error("slangc did not end in {} seconds and was stopped", after.as_secs())]
+    CompiledTooLong { after: Duration },
+    #[error("{} is not there", file.display())]
+    NoSuchSource { file: PathBuf },
+    #[error("{} is no text, or too long a one", file.display())]
+    NotAText { file: PathBuf },
+    #[error("more than {most} files are brought in")]
+    TooManySources { most: usize },
+    #[error("{}:{line}: {named} is not there to be brought in", file.display())]
+    BringsInWhatIsNotThere {
+        file: PathBuf,
+        line: u32,
+        named: String,
+    },
+    #[error("{}:{line}: {named} lies outside the project", file.display())]
+    BringsInWhatIsOutside {
+        file: PathBuf,
+        line: u32,
+        named: String,
+    },
+    #[error(
+        "{}:{line}: what is brought in is said by its own name in quotes or after import, and by no macro",
+        file.display()
+    )]
+    BringsInWhatIsNotSaid { file: PathBuf, line: u32 },
+    #[error(
+        "{} works out no surface: it needs Surface surfaceAt(Place place, Properties my)",
+        file.display()
+    )]
+    WorksOutNoSurface { file: PathBuf },
+    #[error("{} declares no struct Properties, which may be an empty one", file.display())]
+    DeclaresNoProperties { file: PathBuf },
+    #[error("{} does not compile", file.display())]
+    DoesNotWorkOut {
+        file: PathBuf,
+        messages: Vec<Message>,
+    },
+    #[error("{}: the property {name} cannot be: {why}", file.display())]
+    PropertyNotHeld {
+        file: PathBuf,
+        name: String,
+        why: Unheld,
+    },
+    #[error("{} declares more than {most} properties", file.display())]
+    TooManyProperties { file: PathBuf, most: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

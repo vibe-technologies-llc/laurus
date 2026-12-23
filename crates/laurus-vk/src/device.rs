@@ -25,6 +25,7 @@ use crate::{
     heap::BYTES_OF_A_CHUNK,
     instance::{self, Instance},
     latency::{LatencyCalls, Lowering},
+    launch::Launches,
     load::Commands,
     memory::{
         Allocator, Held, HeldFor, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE,
@@ -261,6 +262,7 @@ pub(crate) struct Shared {
     textures: Mutex<Table>,
     nothing: Mutex<(vk::Image, vk::ImageView)>,
     structures: khr::acceleration_structure::Device,
+    launches: Launches,
     calls: Calls,
     frames: Arc<Queue>,
     loads: Option<Arc<Queue>>,
@@ -325,6 +327,10 @@ impl Shared {
 
     pub(crate) const fn structures(&self) -> &khr::acceleration_structure::Device {
         &self.structures
+    }
+
+    pub(crate) const fn launches(&self) -> &Launches {
+        &self.launches
     }
 
     pub(crate) const fn calls(&self) -> &Calls {
@@ -809,12 +815,14 @@ impl Device {
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
 
         let mut structured = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
+        let mut launched = vk::PhysicalDeviceRayTracingPipelinePropertiesKHR::default();
         let mut indexed = vk::PhysicalDeviceVulkan12Properties::default();
         let mut maintained = vk::PhysicalDeviceVulkan13Properties::default();
         let mut allocated = vk::PhysicalDeviceVulkan11Properties::default();
 
         let mut properties = vk::PhysicalDeviceProperties2::default()
             .push_next(&mut structured)
+            .push_next(&mut launched)
             .push_next(&mut indexed)
             .push_next(&mut maintained)
             .push_next(&mut allocated);
@@ -827,6 +835,7 @@ impl Device {
             .min(indexed.max_per_stage_descriptor_update_after_bind_sampled_images);
 
         let structures = khr::acceleration_structure::Device::new(raw, &device);
+        let launches = Launches::of(raw, &device, &launched);
         let calls = Calls::of(raw, &device);
         let latency = LatencyCalls::of(raw, &device, lowering);
         let timepiece = tells_the_time
@@ -851,6 +860,7 @@ impl Device {
             textures: Mutex::new(Table::unmade()),
             nothing: Mutex::default(),
             structures,
+            launches,
             calls,
             frames,
             loads,

@@ -58,6 +58,13 @@ pub enum Error {
     NoFilmBegun,
     #[error("the samples of a picture are not as many as {width} by {height} needs")]
     NotAsManySamples { width: u32, height: u32 },
+    #[error("a material is given values of {words} words, and holds at most {most}")]
+    TooManyValues { words: usize, most: usize },
+    #[error("the code of the materials does not go into the engine's own programs")]
+    NotJoined {
+        #[source]
+        source: laurus_vk::code::Refused,
+    },
     #[error("a view of no pixels sees nothing")]
     NothingToSee,
     #[error("nothing was put up as the sheet {}", sheet.0)]

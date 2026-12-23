@@ -64,7 +64,14 @@ impl Glazier {
         let behind = graph.picture(size, Format::TwoUints);
         let blank = [(); 4].map(|()| graph.picture(size, Format::FourHalves));
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.glazed.by(tally), size, &[]);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or(&self.glazed, |joint| &joint.glazed)
+                .by(tally),
+            size,
+            &[],
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(glazed::bound::TRACED, structure)
@@ -81,7 +88,14 @@ impl Glazier {
         let blocks = in_blocks(size);
         let blank = [(); 2].map(|()| graph.picture(blocks, Format::FourHalves));
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.glinted.by(tally), blocks, &[]);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or(&self.glinted, |joint| &joint.glinted)
+                .by(tally),
+            blocks,
+            &[],
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(glinted::bound::TRACED, structure)

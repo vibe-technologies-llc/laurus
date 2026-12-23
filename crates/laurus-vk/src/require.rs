@@ -12,10 +12,11 @@ use crate::{
 };
 
 pub const BASELINE: Version = Version::new(1, 4, 0);
-pub const EXTENSIONS: [&CStr; 5] = [
+pub const EXTENSIONS: [&CStr; 6] = [
     khr::swapchain::NAME,
     khr::acceleration_structure::NAME,
     khr::ray_tracing_pipeline::NAME,
+    khr::pipeline_library::NAME,
     khr::ray_query::NAME,
     khr::deferred_host_operations::NAME,
 ];

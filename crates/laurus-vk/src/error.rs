@@ -82,6 +82,10 @@ pub enum Error {
         "a pass computes over {width} by {height}, which is nothing or more than the device takes"
     )]
     NotComputedOver { width: u32, height: u32 },
+    #[error("a shader is called by the number {number}, past all a table has room for")]
+    CalledByTooGreatANumber { number: u32 },
+    #[error("a pass that launches rays is given how far to go by the device")]
+    LaunchedAsWritten,
     #[error("a graph bends what is drawn in one pass, and this one was given another")]
     BentTwice,
     #[error("a mesh is bent into less room than its corners take")]
@@ -493,6 +497,7 @@ pub enum Op {
     CreatingASampler,
     CreatingAPipelineLayout,
     CreatingAPipeline,
+    AskingForAShader,
     CreatingAPipelineCache,
     ReadingAPipelineCache,
     CreatingAnImage,
@@ -547,6 +552,7 @@ impl fmt::Display for Op {
             Self::CreatingASampler => "creating a sampler",
             Self::CreatingAPipelineLayout => "creating a pipeline layout",
             Self::CreatingAPipeline => "creating a pipeline",
+            Self::AskingForAShader => "asking a pipeline for its shaders",
             Self::CreatingAPipelineCache => "taking in compiled pipelines",
             Self::ReadingAPipelineCache => "reading back compiled pipelines",
             Self::CreatingAnImage => "creating an image",

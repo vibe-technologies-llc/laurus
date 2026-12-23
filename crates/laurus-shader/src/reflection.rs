@@ -97,3 +97,9 @@ pub enum Type {
     #[serde(other)]
     Other,
 }
+
+impl Type {
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Struct { fields, .. } if fields.is_empty())
+    }
+}

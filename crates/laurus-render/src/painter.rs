@@ -320,10 +320,16 @@ impl Painter {
         let away = picture_of(graph, Guide::Away);
         let motion = picture_of(graph, Guide::Motion);
         let room = telling.room(graph);
+        let (plain, with_decals) = world
+            .joint()
+            .map_or((&self.surface, &self.surface_with_decals), |joint| {
+                (&joint.surface, &joint.surface_with_decals)
+            });
+
         let resolving = if readied.decals.twigs > 0 {
-            &self.surface_with_decals
+            with_decals
         } else {
-            &self.surface
+            plain
         };
 
         let mut pass = graph.compute(resolving, size, &[]);
@@ -461,7 +467,14 @@ impl Painter {
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourFloats);
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.traced.by(tally), readied.size, &[]);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or(&self.traced, |joint| &joint.traced)
+                .by(tally),
+            readied.size,
+            &[],
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(traced::bound::TRACED, given.structure)

@@ -538,7 +538,14 @@ impl Reconstruction {
         let blank = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
         let [fresh, sharp] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.bounced.by(tally), readied.traced_over(), &[]);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or(&self.bounced, |joint| &joint.bounced)
+                .by(tally),
+            readied.traced_over(),
+            &[],
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
@@ -689,7 +696,14 @@ impl Reconstruction {
         let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
         let share = graph.picture(size, Format::OneFloat);
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.fogged.by(tally), size, &[]);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or(&self.fogged, |joint| &joint.fogged)
+                .by(tally),
+            size,
+            &[],
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(fogged::bound::TRACED, given.structure)

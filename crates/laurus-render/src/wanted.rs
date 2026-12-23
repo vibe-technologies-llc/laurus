@@ -6,6 +6,7 @@ use crate::{
     gpu::Gpu,
     plumb::THE_PLUMBS,
     shaders::{Heeding, heeded},
+    world::World,
 };
 
 pub(crate) const THE_WANTS: u64 = THE_PLUMBS + 1;
@@ -83,6 +84,12 @@ impl Wants {
             first,
         }
     }
+}
+
+pub(crate) fn room_for_what_no_one_heeds(graph: &mut Graph<'_>, world: &World) -> Option<Records> {
+    world
+        .joint()
+        .map(|_| graph.records(BYTES_WHERE_NOTHING_IS_TOLD))
 }
 
 impl Telling {

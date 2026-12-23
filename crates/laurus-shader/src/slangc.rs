@@ -9,16 +9,15 @@ use crate::error::{Error, Op, Result};
 
 pub const ON_PATH: &str = "slangc";
 
-const OPTIONS: [&str; 8] = [
+pub const FOR_VULKAN: [&str; 6] = [
     "-target",
     "spirv",
     "-fvk-use-entrypoint-name",
     "-fvk-use-scalar-layout",
     "-matrix-layout-column-major",
     "-default-image-format-unknown",
-    "-warnings-as-errors",
-    "all",
 ];
+const REFUSING_WARNINGS: [&str; 2] = ["-warnings-as-errors", "all"];
 
 pub struct Compiled {
     pub spirv: PathBuf,
@@ -71,7 +70,8 @@ pub fn compile(
 
     let status = Command::new(compiler)
         .arg(program)
-        .args(OPTIONS)
+        .args(FOR_VULKAN)
+        .args(REFUSING_WARNINGS)
         .args(
             imported_from
                 .iter()

@@ -88,6 +88,10 @@ impl Either {
         })
     }
 
+    pub const fn of(plain: Compute, counting: Compute) -> Self {
+        Self { plain, counting }
+    }
+
     pub const fn by(&self, tally: &Tally) -> &Compute {
         if tally.counted.is_some() {
             &self.counting

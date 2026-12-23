@@ -7,9 +7,10 @@ use parking_lot::Mutex;
 use crate::{
     device,
     error::{Error, Op, Result},
-    pipeline::Recipe,
+    launch::Regions,
+    pipeline::{Made, Recipe},
     retired::Retired,
-    shader::{Binding, Count, Kind, Program},
+    shader::{Binding, Count, Kind, Program, Words},
     texture,
 };
 
@@ -125,9 +126,9 @@ const fn descriptor_of(kind: Kind) -> vk::DescriptorType {
 }
 
 pub struct Laid {
-    raw: Mutex<Option<vk::Pipeline>>,
+    made: Mutex<Option<Made>>,
     recipe: Recipe,
-    pub spirv: &'static [u32],
+    pub spirv: Words,
     pub layout: vk::PipelineLayout,
     pub sets: Vec<vk::DescriptorSetLayout>,
     pub textures_at: Option<usize>,
@@ -140,7 +141,12 @@ pub struct Laid {
 }
 
 impl Laid {
-    pub fn out(device: &Arc<device::Shared>, program: &Program, recipe: Recipe) -> Result<Self> {
+    pub fn out(
+        device: &Arc<device::Shared>,
+        program: &Program,
+        spirv: Words,
+        recipe: Recipe,
+    ) -> Result<Self> {
         for binding in program.bindings {
             let is_fit = if is_in_the_set_of_the_table(binding, program.bindings) {
                 is_the_devices_own(binding, program.bindings)
@@ -158,9 +164,9 @@ impl Laid {
 
         let raw = device.raw();
         let mut laid = Self {
-            raw: Mutex::default(),
+            made: Mutex::default(),
             recipe,
-            spirv: program.spirv,
+            spirv,
             layout: vk::PipelineLayout::null(),
             sets: Vec::new(),
             textures_at: None,
@@ -251,11 +257,28 @@ impl Laid {
     }
 
     pub fn compiled(&self) -> Result<vk::Pipeline> {
-        let mut raw = self.raw.lock();
+        let mut made = self.made.lock();
 
-        match *raw {
-            Some(compiled) => Ok(compiled),
-            None => Ok(*raw.insert(self.recipe.compiled(self)?)),
+        match &*made {
+            Some(made) => Ok(made.raw),
+            None => Ok(made.insert(self.recipe.compiled(self)?).raw),
+        }
+    }
+
+    pub fn regions(&self) -> Option<Regions> {
+        let made = self.made.lock();
+
+        Some(made.as_ref()?.table.as_ref()?.regions())
+    }
+
+    pub fn runs_at(&self) -> vk::PipelineStageFlags2 {
+        match self.recipe.bound_at() {
+            vk::PipelineBindPoint::RAY_TRACING_KHR => {
+                vk::PipelineStageFlags2::RAY_TRACING_SHADER_KHR
+            }
+
+            vk::PipelineBindPoint::GRAPHICS => vk::PipelineStageFlags2::ALL_GRAPHICS,
+            _ => vk::PipelineStageFlags2::COMPUTE_SHADER,
         }
     }
 
@@ -289,7 +312,11 @@ impl Drop for Laid {
     fn drop(&mut self) {
         self.device.retire(
             Retired::Pipeline {
-                raw: self.raw.get_mut().unwrap_or_default(),
+                raw: self
+                    .made
+                    .get_mut()
+                    .take()
+                    .map_or_else(vk::Pipeline::null, |made| made.raw),
                 layout: self.layout,
                 sets: mem::take(&mut self.sets),
             },

@@ -19,6 +19,7 @@ use crate::{
     },
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
+    wanted::room_for_what_no_one_heeds,
     world::World,
 };
 
@@ -469,12 +470,21 @@ impl Shiner {
         mapped: &Lights<'_>,
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourHalves);
-        let mut pass = graph.compute(&self.beyond, readied.size, &shining.bytes());
+        let unheeded = room_for_what_no_one_heeds(graph, world);
+        let mut pass = graph.compute(
+            world.joint().map_or(&self.beyond, |joint| &joint.beyond),
+            readied.size,
+            &shining.bytes(),
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         mapped.light(&mut pass, (shone, given));
         pass.traces(beyond::bound::TRACED, given.structure)
             .reads(beyond::bound::SEEN, given.seen);
+
+        if let Some(unheeded) = unheeded {
+            pass.writes_records(beyond::bound::WANTED, unheeded);
+        }
 
         pass.writes(beyond::bound::BEHELD, blank)
     }

@@ -1,4 +1,5 @@
 mod building;
+mod desk;
 
 use std::{
     fs,

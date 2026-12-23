@@ -15,6 +15,7 @@ use crate::{
     painter::shows_the_world,
     shaders::{Echo, Lattice, Lighting, Tier, probed, regrown, shone, steeped, walled},
     stood::{Ball, Disturbed},
+    wanted::room_for_what_no_one_heeds,
     world::{Stock, World},
 };
 
@@ -671,7 +672,12 @@ impl Prober {
         let echoes = graph.records(
             u64::from(probes.next_power_of_two()) * ECHOES_OF_A_PROBE * size_of::<Echo>() as u64,
         );
-        let mut pass = graph.compute(&self.probed, over_groups(probes), &[]);
+        let unheeded = room_for_what_no_one_heeds(graph, world);
+        let mut pass = graph.compute(
+            world.joint().map_or(&self.probed, |joint| &joint.probed),
+            over_groups(probes),
+            &[],
+        );
 
         shows_the_world(&mut pass, world, readied);
         pass.traces(probed::bound::TRACED, given.structure)
@@ -683,6 +689,10 @@ impl Prober {
         knows_the_heavens(&mut pass, &given.charts);
 
         is_asked_of(&mut pass, &probed.before, atlases);
+
+        if let Some(unheeded) = unheeded {
+            pass.writes_records(probed::bound::WANTED, unheeded);
+        }
 
         pass.writes_records(probed::bound::ECHOES, echoes)
     }

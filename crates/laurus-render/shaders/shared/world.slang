@@ -11,6 +11,8 @@ import shared.surf;
 import shared.running;
 import shared.ruffled;
 
+__include coding;
+
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
 public static const uint A_LAMP = 0x80000000;
@@ -36,7 +38,7 @@ static const float FOAM_IS_AS_ROUGH_AS = 0.7;
 static const float FOAM_HIDES_AT_MOST = 0.98;
 static const float FOAM_HIDES_FROM_BENEATH = 0.5;
 static const uint SETS_FROM = 10;
-static const uint SAMPLING_FROM = 27;
+public static const uint SAMPLING_FROM = 27;
 public static const uint BITS_OF_THE_SLOT = 0xffff;
 static const uint FADES_FROM = 16;
 static const uint IS_LEAVING = 0x00800000;
@@ -44,7 +46,7 @@ static const uint TICKS_TOLD_APART = 128;
 static const uint LEVELS_FADED_FROM = 24;
 static const uint MOST_LEVELS_FADED = 7;
 static const float TICKS_OF_A_FADE = 20.0;
-static const uint WAYS_A_TEXTURE_IS_READ = 18;
+public static const uint WAYS_A_TEXTURE_IS_READ = 18;
 static const uint BITS_OF_A_SET = 3;
 static const uint SET_OF_THE_SURFACE = 0;
 static const uint SET_OF_THE_GLOW = 1;
@@ -161,13 +163,13 @@ public struct Reach
     public float level;
 };
 
-struct Stream
+public struct Stream
 {
-    uint first;
-    uint tints;
-    uint sets;
+    public uint first;
+    public uint tints;
+    public uint sets;
 
-    static Stream at(uint beside)
+    public static Stream at(uint beside)
     {
         uint what = heap[beside];
         Stream stream;
@@ -179,12 +181,12 @@ struct Stream
         return stream;
     }
 
-    uint of(uint corner)
+    public uint of(uint corner)
     {
         return first + corner * (tints + sets * WORDS_OF_A_SPOT);
     }
 
-    float4 tint(uint corner)
+    public float4 tint(uint corner)
     {
         uint at = of(corner);
         uint2 words = uint2(heap[at], heap[at + 1]);
@@ -192,7 +194,7 @@ struct Stream
         return float4(words.x & 0xffff, words.x >> 16, words.y & 0xffff, words.y >> 16) / 65535.0;
     }
 
-    float2 spot(uint corner, uint set)
+    public float2 spot(uint corner, uint set)
     {
         uint at = of(corner) + tints + (set - 1) * WORDS_OF_A_SPOT;
 
@@ -1483,6 +1485,8 @@ public Surface surfaceOf(
             surface.normal = normalize(
                 tangent * leaned.x + other * leaned.y + reached.normal * leaned.z);
         }
+
+        worksOut(instance, reached, laying, material, looks, surface);
     }
 
     surface.diffuse = looks.diffuse;
@@ -1514,6 +1518,7 @@ public Surface surfaceOf(
     bared.smooth = packSnorm2x16(folded(smooth));
     bared.metalness = looks.metalness;
     bared.reflects = material.reflects;
+    baresWhatWorkedOut(material, bared);
 
     if (surface.waved)
     {

@@ -93,7 +93,7 @@ const ALLOWED: Allowed<'static> = &[
         ],
     ),
     ("laurus-pe", &["laurus-fuzz"]),
-    ("laurus-shader", &[]),
+    ("laurus-shader", &["laurus-fuzz"]),
     ("laurus-color", &["laurus-core"]),
     ("laurus-platform", &["laurus-core", "laurus-color"]),
     (

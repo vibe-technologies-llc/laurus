@@ -14,9 +14,14 @@ const CURVES: [(&str, Transfer); 4] = [
     ("TRANSFER_GAMMA_22", Transfer::Gamma22),
     ("TRANSFER_PQ", Transfer::Pq),
 ];
-const SPACES_BROUGHT_IN: [(&str, Primaries); 2] = [
-    ("WORKING_FROM_BT709", Primaries::BT709),
-    ("WORKING_FROM_DISPLAY_P3", Primaries::DISPLAY_P3),
+const SPACES_BROUGHT_IN: [(&str, Primaries, Primaries); 3] = [
+    ("WORKING_FROM_BT709", Primaries::BT709, Primaries::WORKING),
+    (
+        "WORKING_FROM_DISPLAY_P3",
+        Primaries::DISPLAY_P3,
+        Primaries::WORKING,
+    ),
+    ("BT709_FROM_WORKING", Primaries::WORKING, Primaries::BT709),
 ];
 
 fn single(value: f64) -> String {
@@ -84,8 +89,8 @@ pub fn constants(module: &str) -> String {
 
     writeln!(out).ok();
 
-    for (name, primaries) in SPACES_BROUGHT_IN {
-        if let Some(matrix) = primaries.to(Primaries::WORKING) {
+    for (name, from, to) in SPACES_BROUGHT_IN {
+        if let Some(matrix) = from.to(to) {
             write_matrix(&mut out, name, matrix);
         }
     }

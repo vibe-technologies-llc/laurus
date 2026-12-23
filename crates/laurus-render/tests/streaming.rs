@@ -12,13 +12,15 @@ use laurus_color::ImageDescription;
 use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Effort, EyeId, Eyes, Finish, Glance, HeldFor, Loader, Material, MeshId, Reveal, Scene,
-    Shot, Stored, Streamed, Texels, TextureId, View,
+    Aspect, CodeId, ColoursIn, Effort, EyeId, Eyes, Finish, Glance, HeldFor, Loader, Material,
+    MeshId, PictureHolds, Reveal, Scene, Shot, Stored, Streamed, Texels, TextureId, Value, View,
+    Works,
 };
 
 use crate::{
+    coded::{code_of, laid_in},
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, NO_STOPS, Square, held, loaded, matt, near},
+    lighting::{Lit, NIGHT, NO_STOPS, Square, floor, held, loaded, matt, near},
 };
 
 const ACROSS: u32 = 1024;
@@ -33,6 +35,7 @@ const A_SLOW_FRAME: Duration = Duration::from_millis(75);
 const FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN: u32 = 60;
 const FARTHER_THAN_A_TEXEL_A_PIXEL: f64 = 1.4;
 const MEGABYTE: u64 = 1 << 20;
+const GLOWS_BY_A_PICTURE: &str = include_str!("slang/glowing.slang");
 
 struct Greys {
     greys: [u8; LEVELS as usize],
@@ -587,4 +590,52 @@ fn a_picture_taken_once_all_it_wants_was_brought_is_as_with_everything_resident(
 
     assert_eq!(brought, again);
     assert!(brought == whole);
+}
+
+#[test]
+fn what_the_code_of_a_material_reads_is_asked_for_as_pixels_need_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let greys = Greys::darker_the_coarser();
+    let code = CodeId::of(&code_of(GLOWS_BY_A_PICTURE));
+
+    let mut lit = Lit::with(|loader| {
+        let texture = streamed(loader, &greys, TAIL);
+        let values = [
+            Value::Picture {
+                texture: Some(texture),
+                holds: PictureHolds::Colour(ColoursIn::Bt709),
+            },
+            Value::Word(NITS.to_bits()),
+        ];
+        let material = loader
+            .coded(
+                &matt(0.0, 0.0),
+                Works {
+                    code: &code,
+                    values: &values,
+                },
+            )
+            .expect("a material");
+
+        vec![(laid_in(loader, &floor(0.0), material), Vec3::ZERO)]
+    });
+
+    lit.world.finishes_its_codes().expect("code that joins");
+
+    let tail = lit.nits(&[], NIGHT, down_at(0.0, 1.0), 1);
+
+    assert!(near(tail, greys.nits(TAIL), 0.02), "{tail}");
+
+    looks_and_brings(&mut lit, down_at(0.0, 1.0));
+
+    let finest = lit.nits(&[], NIGHT, down_at(0.0, 1.0), 1);
+    let streaming = lit.world.streaming();
+
+    assert!(near(finest, greys.nits(0), 0.02), "{finest}");
+    assert_eq!(streaming.textures.held, streaming.textures.wanted);
+
+    lit.heard_nothing();
 }

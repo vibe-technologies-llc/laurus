@@ -628,10 +628,11 @@ impl Work<'_> {
         }
     }
 
-    const fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
-        match self.does {
-            Does::Compute { .. }
-            | Does::ComputeAsWritten { .. }
+    fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
+        match &self.does {
+            Does::Compute { pipeline, .. } => pipeline.runs_at(),
+
+            Does::ComputeAsWritten { .. }
             | Does::Bend { .. }
             | Does::Upscale(_)
             | Does::Generate(_) => vk::PipelineStageFlags2::COMPUTE_SHADER,
@@ -1994,10 +1995,17 @@ impl Recorder {
         pipeline: &Compute,
         over: Size,
     ) -> Result<()> {
-        let [across, down] = pipeline.groups_over(over);
+        let groups = pipeline.groups_over(over);
+        let [across, down] = groups;
         let [most_across, most_down, _] = self.device.limits().max_compute_work_group_count;
 
-        let is_computed = (1..=most_across).contains(&across) && (1..=most_down).contains(&down);
+        let threads = pipeline.threads_of(groups);
+
+        let is_computed = if pipeline.launches() {
+            across > 0 && down > 0 && self.device.launches().takes(threads)
+        } else {
+            (1..=most_across).contains(&across) && (1..=most_down).contains(&down)
+        };
 
         if !is_computed {
             return Err(Error::NotComputedOver {
@@ -2006,8 +2014,14 @@ impl Recorder {
             });
         }
 
-        unsafe {
-            self.device.raw().cmd_dispatch(commands, across, down, 1);
+        match pipeline.regions() {
+            Some(regions) => {
+                self.device.launches().launch(commands, &regions, threads);
+            }
+
+            None => unsafe {
+                self.device.raw().cmd_dispatch(commands, across, down, 1);
+            },
         }
 
         Ok(())
