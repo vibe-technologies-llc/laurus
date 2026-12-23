@@ -43,7 +43,7 @@ const STEPS_OF_A_CODE_APART: f64 = 3.0;
 const THE_STILL_A_TILE_SHOWS: usize = 3;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(2);
 const WITHIN_THE_GAMUT: RangeInclusive<f64> = 0.01..=0.99;
-const A_STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const A_STEP: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const COMES_WITHIN: Duration = Duration::from_secs(10);
 
 const SCENE: &str = r#"
