@@ -16,11 +16,11 @@ and holds what comes next.
 - [M] **The light of a doorway spread over a cell, lit by raster** (`render.md`, *Probes*): the wall and floor beside an opening are up to 57 % brighter than traced, since light
   about a place is known no finer than the lattice.
 - [S] **Gaps no probe sees into, lit by raster** (`render.md`, *Probes*): an eye that stands in a gap of a third of a metre, as behind a cupboard, finds it black where it is dim when traced.
-- [M] **Penumbrae of lamps, lit by raster**: a lamp is a point to its shadow map.
-- [M] **Sharp light from what glows, lit by raster**: it is smeared within about a metre and casts no shadow of its own.
-- [S] **Light tinted by the glass it passes, lit by raster**: shadow maps leave glass clear, so the ground behind it takes no colour.
-- [S] **Particles lit by the probes**: lit by raster they still take the unshaded sky, even indoors.
-- [S] **Cheaper shafts of light, lit by raster**: `shafted` takes 2.5 ms with 92 lamps in fog.
+- [M] **What glows and is wide, lit by raster** (`render.md`, *What glows in one place is a lamp too*): one disc stands for the whole of it, so a floor that glows six metres wide leaves its own room a seventh too dark.
+- [M] **What glows and is no lamp, lit by raster**: past the four strongest in a cell of the world, strewn in spots or made to glow by code, it is still smeared by the probes, throws no shadow and is counted twice in what they give back.
+- [M] **Shadows finer than a lamp's map, lit by raster**: the stripes a fence throws on the terrace of Bistro are lost.
+- [S] **What stands right before a large lamp, lit by raster**: its shadow is harder than it should be, since what blocks is not looked for that widely.
+- [S] **Penumbrae in shafts of light, lit by raster**: the air still asks one texel of a lamp's map.
 - [S] **Light going round in dense murk, lit by raster**: about a tenth too dark.
 - [L] **Probes filled without ray tracing** (`render.md` has the design): what a device without hardware ray tracing runs, which means
   opening one and building no structures there.
