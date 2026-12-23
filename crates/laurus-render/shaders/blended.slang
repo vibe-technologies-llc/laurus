@@ -17,6 +17,7 @@ static const float SPARK = 3.0;
 static const float MOST_OWED = 128.0;
 static const float SPARK_BEHIND_GLASS = 5.0;
 static const float AS_FAR = 0.02;
+static const float LEAST_LEANING_TOLD = 0.0012;
 
 struct Blending
 {
@@ -143,6 +144,45 @@ Past pastAt(float2 was, float expected, float3 normal, bool isWire)
     return past;
 }
 
+float mirrorsAlike(int2 pixelBefore, float3 normal, float roughness)
+{
+    float apart = 1.0 - saturate(dot(unfolded(facingBefore[pixelBefore].xy), normal));
+    float width = roughness * roughness;
+
+    return exp(-apart / max(width * width, LEAST_LEANING_TOLD));
+}
+
+Past pastBehind(float2 was, float expected, float3 plane, float3 normal, float roughness)
+{
+    Taps taps = tapsAt(was, expected, plane, false);
+    Past past;
+
+    past.scattered = 0.0;
+    past.mirrored = 0.0;
+    past.moments = 0.0;
+    past.whole = 0.0;
+    past.share = 0.0;
+
+    if (taps.together <= 0.0)
+    {
+        return past;
+    }
+
+    for (uint tap = 0; tap < 4; tap++)
+    {
+        float share = taps.shares[tap] * mirrorsAlike(taps.at[tap], normal, roughness);
+
+        past.mirrored += mirroredBefore[taps.at[tap]] * share;
+        past.moments += momentsBefore[taps.at[tap]] * share;
+        past.share += share;
+    }
+
+    past.mirrored /= max(past.share, 1e-6);
+    past.moments /= max(past.share, 1e-6);
+
+    return past;
+}
+
 float answeredAt(int2 pixel, Surface surface)
 {
     if (surface.transmission > 0.0)
@@ -257,17 +297,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float4 before = mul(frame.clipFromWorldBefore, float4(seen + frame.movedBy, 1.0));
         float2 was = (before.xy / max(before.w, 1e-6) * 0.5 + 0.5) * float2(frame.size) + frame.jitter;
         float parallax = length(was - (here + moved.xy));
-        Past behind = pastAt(was, moved.z, surfaceFacing, isWire);
+        Past behind = pastBehind(was, moved.z, surfaceFacing, unfolded(turned.xy), roughness);
 
-        if (behind.share > 0.0)
-        {
-            mirroredPast = behind.mirrored;
-            framesMirrored = behind.moments.w;
-        }
 
+        mirroredPast = lerp(mirroredPast, behind.mirrored, behind.share);
         framesMirrored = min(
-            framesMirrored,
-            MOST_FRAMES / (1.0 + parallax * (behind.share > 0.0 ? 0.25 : 4.0)));
+            lerp(framesMirrored, behind.moments.w, behind.share),
+            MOST_FRAMES / (1.0 + parallax * lerp(4.0, 0.25, behind.share)));
     }
 
     bool nothingScattered = scattered.a < 0.0 && framesScattered > 0.0;

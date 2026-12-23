@@ -451,6 +451,12 @@ The programs made twice take a third more of the processor's time to compile, on
   ones do.
 - **A surface smoother than `SMOOTH_AS_A_MIRROR` reuses only its diffuse half**; what it mirrors
   is its own path, followed through time by where the reflected thing seems to be.
+- **What was mirrored there counts only as far as the surface there leant as this one does**
+  (`mirrorsAlike`), judged by how wide its lobe is, and the rest is taken from where the surface
+  itself was. `smoothed` asks for as like a lean before it hears a neighbour, however few frames a
+  smooth surface remembers. Without both, wet setts and the shores of their puddles ran into one
+  another as they were walked over
+  (`what_wet_stones_mirror_is_neither_lost_nor_smeared_as_they_are_walked_over`).
 - **Diffuse and mirrored light are filtered apart, each divided by what the surface reflects**
   (`diffuseShareOf`, `specularShareOf`), so texture is never blurred: `blended` mixes frames and
   measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface

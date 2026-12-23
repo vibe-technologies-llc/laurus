@@ -12,6 +12,7 @@ static const float SPREAD_BEHIND_GLASS = 8.0;
 static const float HEED_OF_A_NEIGHBOUR_WHILE_STILL = 0.1;
 static const float A_MOVE_IN_PIXELS = 0.5;
 static const float SHARPEST = 128.0;
+static const float SHARPEST_OF_A_MIRROR = 800.0;
 static const float SHARPEST_WHILE_YOUNG = 8.0;
 static const float FRAMES_OF_YOUTH = 16.0;
 static const float PIXELS_A_LOBE_SPREADS_OVER = 160.0;
@@ -130,8 +131,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     own *= held;
 
     float within = frame.angleOfAPixel * far * float(smoothing.step) * 0.5;
-    float sharpness = lerp(SHARPEST, 16.0, saturate(roughness));
+    float sharpness = max(
+        lerp(SHARPEST, 16.0, saturate(roughness)),
+        min(1.0 / max(squareOf(roughness * roughness), 1e-6), SHARPEST_OF_A_MIRROR));
     float2 grown = saturate((moments[pixel].zw - 1.0) / FRAMES_OF_YOUTH);
+    float mirrors = max(grown.y, saturate(1.0 - roughness / SMOOTH_AS_A_MIRROR));
     float moves = saturate(length(motion[pixel].xy) / A_MOVE_IN_PIXELS);
     float lobe = max(
         max(roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER, isBehindGlass ? PIXELS_A_LOBE_SPREADS_OVER_BEHIND_GLASS : 0.0),
@@ -177,7 +181,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             float beyond = length(float2(aside)) / max(lobe, 1e-3);
             float2 shares = heed * float2(
                 near * young * lerp(1.0, pow(alike, 32.0), grown.x) * exp(-apart.x),
-                near * lerp(young, pow(alike, sharpness), grown.y) * exp(-apart.y - beyond * beyond)
+                near * pow(young, 1.0 - mirrors) * pow(alike, sharpness * mirrors) * exp(-apart.y - beyond * beyond)
                     * exp(-abs(specular[at].a - roughness) * 12.0));
 
             scatteredSum += float4(scatteredThere.rgb * shares.x, squareOf(scatteredThere.a * shares.x));
