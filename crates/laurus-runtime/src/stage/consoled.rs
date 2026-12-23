@@ -150,7 +150,7 @@ impl Stage {
             )
         });
 
-        console.opens(&self.game.world.resource::<Bound>().0, to);
+        console.opens((&self.game.world.resource::<Bound>().0, self.caps()), to);
         self.consoled.console = Some(console);
         self.consoled.is_open = true;
 

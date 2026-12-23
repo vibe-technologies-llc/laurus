@@ -10,7 +10,9 @@ use laurus_input::{Context, Controls, Reads, Source};
 use laurus_interface::{
     Button, Field, Interface, Keys, Panel, Scrolls, Speech, Stroke, Taken, Toward, Values, Words,
 };
-use laurus_platform::{Button as PointerButton, Event, Key, Modifiers, PadButton, Press, Writing};
+use laurus_platform::{
+    Button as PointerButton, Caps, Event, Key, Modifiers, PadButton, Press, Writing,
+};
 use laurus_render::{Area, Overlay, View};
 use laurus_scene::Id;
 use laurus_script::{Helped, Scripting, Sort, offered::Offer};
@@ -330,7 +332,8 @@ impl Console {
         }
     }
 
-    pub fn opens(&mut self, bound: &Controls, to: Option<Id>) {
+    pub fn opens(&mut self, (bound, caps): (&Controls, &Caps), to: Option<Id>) {
+        self.world.resource_mut::<Pointing>().caps.clone_from(caps);
         self.world.insert_resource(Bound(hears_what_opens(bound)));
         self.world.resource_mut::<Strokes>().lets_go();
         self.held = Modifiers::default();
@@ -621,7 +624,7 @@ impl Console {
     }
 
     fn is_laid_out(&mut self) {
-        let pointing = *self.world.resource::<Pointing>();
+        let pointing = self.world.resource::<Pointing>().clone();
 
         self.world
             .resource_scope(|world, mut interface: Mut<'_, Interface>| {
@@ -632,7 +635,7 @@ impl Console {
 
     fn hears_the_pointer(&mut self) -> Option<usize> {
         let asked = self.world.resource_mut::<Bound>().0.since_the_last_frame();
-        let pointing = *self.world.resource::<Pointing>();
+        let pointing = self.world.resource::<Pointing>().clone();
 
         let chosen = self
             .world
