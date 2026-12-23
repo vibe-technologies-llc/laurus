@@ -270,15 +270,15 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Materials made of nodes, further** (`materials.md`, *A surface made of nodes*). Left: a graph kept in a file and used as a node by several materials, where a group is copied today;
   a property set by a lane of a cutscene or a script on one that wears it, which takes a material made after it now; the ball lit as the scene is and not by the lamps of a studio;
   and a property called anew followed into the `[values]` of the materials made after it.
-- [M] **Materials of code, cut and seen through** (`materials.md`): a surface worked out by code is solid, since a shadow ray asks no code; its alpha, and light let through it, heard by every ray.
+- [M] **Materials of code that are glass** (`materials.md`): light sent through and bent by what code works out. Beside `code` it is refused with a word.
+- [S] **Materials of code, cut, further** (`materials.md`): no scene under `scenes/` shows a fence or leaves cut by code, so none was looked at, traced or by raster, and neither what a view that wears one costs
+  a frame nor how long its programs take to link is known; roofs over weather and particles that strike one have no test; code begun from a cut material does not carry its alpha over, as
+  nodes do; and a property called `alpha` makes its code be asked for holes it has not.
 - [M] **What code makes glow, aimed at** (`materials.md`): it is found by light that happens on it alone, so a small bright one is grainy where a plain one is not.
 - [M] **Corners moved by code** (`materials.md`): a surface pushed out or swayed where it is drawn and where a ray meets it, alike.
 - [M] **Materials of code on more than models** (`materials.md`): the covers of a terrain, decals and particles are plain ones only.
 - [S] **Slang in the editor, further** (`materials.md`, `editor.md`): a text moved in the Files pane is not named where it went by those that import it; arguments are not hinted, and no name
   is gone to where it is defined.
-- [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
-  range, colours, switches, each with a hint and whether it changes the light. Any graph and any `.slang` of a material reads them, the
-  inspector and scripts change them in one place, and a change costs no compiling.
 - [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a variable changed while the game stands, which rhai allows in the innermost
   call alone; every mark of every file in one list; a script a scene names with a leading `./`, whose marks are not found; and a game that runs
   outside of the editor, on its own, over the network or for an agent.

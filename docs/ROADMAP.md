@@ -33,5 +33,4 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
-1. Values every material can read, and materials of code cut and seen through.
-2. Effects made of nodes.
+1. Effects made of nodes.
