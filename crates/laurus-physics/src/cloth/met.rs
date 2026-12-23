@@ -4,7 +4,7 @@ use bevy_ecs::entity::Entity;
 use glam::{DAffine3, DVec3, Vec3};
 use rapier3d_f64::{
     geometry::BoundingVolume,
-    parry::query::{PointQuery, contact},
+    parry::query::{PointQuery, Ray, contact},
     prelude::{Aabb, Collider, ColliderHandle, Pose, SharedShape, Triangle, Vector},
 };
 
@@ -18,6 +18,8 @@ const METRES_LOOKED_AHEAD: f32 = 0.03;
 const METRES_UNDER_THE_GROUND_IT_IS_FOUND: f64 = 2.0;
 const SHARE_THAT_IS_AT_A_CORNER: f32 = 0.97;
 const SHORTEST_WAY_OUT: f32 = 1e-6;
+const SHARE_OF_ITS_THICKNESS_GONE_UNSEEN: f64 = 0.5;
+const MOST_PLACES_ALONG_ITS_WAY: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Capsule {
@@ -218,10 +220,46 @@ impl Nearby {
         self.velocity + self.spin.cross(at - self.middle)
     }
 
-    fn fits_between_threads(&self, longest_thread: f32) -> bool {
-        let thinnest = self.shape.compute_local_aabb().extents().min_element();
+    fn thinnest(&self) -> f64 {
+        self.shape.compute_local_aabb().extents().min_element()
+    }
 
-        self.shape.as_support_map().is_some() && thinnest < f64::from(longest_thread)
+    fn places_along_its_way(&self, seconds: f64) -> usize {
+        let unseen = SHARE_OF_ITS_THICKNESS_GONE_UNSEEN * self.thinnest();
+
+        (self.velocity.length() * seconds / unseen.max(f64::MIN_POSITIVE)).ceil() as usize
+    }
+
+    fn outruns_itself(&self, seconds: f64) -> bool {
+        self.places_along_its_way(seconds) > 1
+    }
+
+    fn sweeps(&self, seconds: f64) -> Aabb {
+        let ends = self.shape.compute_aabb(&self.pose);
+
+        if self.outruns_itself(seconds) {
+            ends.merged(&ends.translated(-vector(self.velocity * seconds)))
+        } else {
+            ends
+        }
+    }
+
+    fn sweeps_up(&self, at: DVec3, speed: DVec3, seconds: f64) -> Option<(DVec3, Vec3)> {
+        let from = at + self.velocity * seconds;
+        let way = Ray::new(vector(from), vector((speed - self.velocity) * seconds));
+        let met = self
+            .shape
+            .cast_ray_and_get_normal(&self.pose, &way, 1.0, false)
+            .filter(|met| met.time_of_impact > 0.0)?;
+        let facing = wide(met.normal).as_vec3();
+
+        facing
+            .is_normalized()
+            .then(|| (wide(way.point_at(met.time_of_impact)), facing))
+    }
+
+    fn fits_between_threads(&self, longest_thread: f32) -> bool {
+        self.shape.as_support_map().is_some() && self.thinnest() < f64::from(longest_thread)
     }
 
     fn met_across(&self, stands: [DVec3; 3], ahead: f64) -> Option<([f32; 3], DVec3, Vec3)> {
@@ -246,6 +284,27 @@ impl Nearby {
 
         (!is_at_a_corner && facing.is_normalized())
             .then(|| (shares, wide(self.pose.transform_point(met.point2)), facing))
+    }
+
+    fn swept_across(
+        &self,
+        stands: [DVec3; 3],
+        goes: [DVec3; 3],
+        (seconds, thick): (f64, f64),
+    ) -> Option<([f32; 3], DVec3, Vec3)> {
+        let places = self
+            .places_along_its_way(seconds)
+            .min(MOST_PLACES_ALONG_ITS_WAY);
+
+        (0..=places).find_map(|place| {
+            let gone = seconds * place as f64 / places as f64;
+            let still_to_go = self.velocity * (seconds - gone);
+
+            let as_it_was =
+                [0, 1, 2].map(|corner| stands[corner] + goes[corner] * gone + still_to_go);
+
+            self.met_across(as_it_was, thick)
+        })
     }
 
     fn nearest_to(
@@ -293,8 +352,11 @@ impl Meets {
     ) -> Vec<Touching> {
         let mut touching = Vec::new();
 
+        let seconds = f64::from(self.seconds);
+
         for solid in nearby {
-            let reach = solid.shape.compute_aabb(&solid.pose);
+            let outruns_itself = solid.outruns_itself(seconds);
+            let reach = solid.sweeps(seconds);
             let mut ground = Vec::new();
 
             for (corner, ((at, speed), lightness)) in
@@ -306,6 +368,18 @@ impl Meets {
                 let is_far = !reach.loosened(farthest).contains_local_point(vector(place));
 
                 if *lightness == 0.0 || is_far {
+                    continue;
+                }
+
+                let swept_up = outruns_itself
+                    .then(|| solid.sweeps_up(place, speed.as_dvec3(), seconds))
+                    .flatten();
+
+                if let Some((on, facing)) = swept_up {
+                    touching.push(Touching {
+                        corner: corner as u32,
+                        kept: self.kept_from(solid, on, facing),
+                    });
                     continue;
                 }
 
@@ -357,7 +431,9 @@ impl Meets {
             .iter()
             .filter(|solid| solid.fits_between_threads(longest_thread))
         {
-            let reach = solid.shape.compute_aabb(&solid.pose);
+            let seconds = f64::from(self.seconds);
+            let outruns_itself = solid.outruns_itself(seconds);
+            let reach = solid.sweeps(seconds);
             let moves = solid.velocity.length() as f32 * self.seconds;
 
             for corners in triangles {
@@ -379,10 +455,20 @@ impl Meets {
                     continue;
                 }
 
-                if let Some((shares, on, facing)) = solid.met_across(
-                    stands.map(|stands| self.origin + stands.as_dvec3()),
-                    f64::from(ahead),
-                ) {
+                let stands = stands.map(|stands| self.origin + stands.as_dvec3());
+                let swept_up = outruns_itself
+                    .then(|| {
+                        solid.swept_across(
+                            stands,
+                            goes.map(|goes| goes.as_dvec3()),
+                            (seconds, f64::from(self.thick)),
+                        )
+                    })
+                    .flatten();
+
+                if let Some((shares, on, facing)) =
+                    swept_up.or_else(|| solid.met_across(stands, f64::from(ahead)))
+                {
                     across.push(Across {
                         corners: *corners,
                         shares,

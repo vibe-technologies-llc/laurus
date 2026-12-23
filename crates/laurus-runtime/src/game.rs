@@ -22,9 +22,9 @@ use laurus_physics::{
     Rivers, Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches,
     Tracks, Trodden, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
     bodies_take_their_places, fluids_push, groundwork_is_laid, growth_is_trodden, joints_break,
-    joints_hold, limbs_follow, limbs_hold, rapids_are_sounded, rapids_are_sounded_at_rest,
-    rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest, snow_is_trodden,
-    thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
+    joints_hold, limbs_follow, limbs_hold, pieces_lean_on_walkers, rapids_are_sounded,
+    rapids_are_sounded_at_rest, rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest,
+    snow_is_trodden, thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -545,7 +545,7 @@ impl Default for Game {
                 boats_sail,
                 bodies_move,
                 limbs_follow,
-                joints_break,
+                (joints_break.told(), pieces_lean_on_walkers.told()).chain(),
                 walkers_walk,
                 who_is_led_goes,
                 (waters_are_stirred, growth_is_trodden, snow_is_trodden),

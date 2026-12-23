@@ -17,6 +17,7 @@ mod hanging;
 mod hearing;
 mod joints;
 mod layers;
+mod leant_on;
 mod limbs;
 mod motors;
 mod outline;
@@ -66,6 +67,7 @@ pub use crate::{
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
+    leant_on::pieces_lean_on_walkers,
     limbs::{
         Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, limbs_follow, limbs_hold,
         limbs_lie_as, struck,

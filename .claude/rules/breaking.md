@@ -9,8 +9,10 @@ paths:
   - "crates/laurus-core/src/further.rs"
   - "crates/laurus-core/src/through.rs"
   - "crates/laurus-physics/src/breaking.rs"
+  - "crates/laurus-physics/src/leant_on.rs"
   - "crates/laurus-physics/src/rolling.rs"
   - "crates/laurus-physics/tests/breaking.rs"
+  - "crates/laurus-physics/tests/loose_pieces.rs"
   - "crates/laurus-runtime/src/breaking.rs"
   - "crates/laurus-runtime/src/breaking/**"
   - "crates/laurus-runtime/src/models/broken.rs"
@@ -178,6 +180,8 @@ A piece that came loose is a body like any other, so what it does to the rest of
 - **They splash, ring the water and go with a stream as anything loose does** (`water.md`, *Rings and wakes*;
   `pieces_splash_and_ring_the_water_they_fall_into_and_those_that_sank_let_it_lie`, `a_stream_carries_the_pieces_that_float_in_it`), the same to the bit at every frame rate and on a tape
   (`pieces_float_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`), and float on from a save (`pieces_afloat_come_back_from_a_save_and_float_on`).
+- **A piece shoves a walker it strikes or leans on** (`pieces_lean_on_walkers`, `physics.md`, *The walk*). What the walker does about it, stagger, fall or be hurt, is the game's: `tells_over` tells it how hard.
+- **A cloth gives way to a piece however fast and thin that is** (`cloth.md`, *The solver*) and never holds one back.
 
 ## In a flat scene
 

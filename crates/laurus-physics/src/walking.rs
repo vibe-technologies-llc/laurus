@@ -69,7 +69,7 @@ const FELT_FOR_PAST_AN_EDGE: f64 = 0.02;
 const FELT_FOR_FROM_ABOVE: f64 = 0.05;
 const LEAST_METRES_A_SECOND_TO_RUN_OFF_AN_EDGE: f64 = 3.0;
 const LEAST_FALLING_AWAY_OF_AN_EDGE: f64 = 0.02;
-const HOLD_OF_A_SOLE: f64 = 0.8;
+pub(crate) const HOLD_OF_A_SOLE: f64 = 0.8;
 const LEAST_SPEED_LOOKED_AROUND_FOR: f64 = 6.0;
 const SHARE_OF_THE_BODY_DRAWN_UP_OVER: f64 = 0.9;
 
@@ -581,6 +581,18 @@ impl Walking {
         self.holds.is_some_and(|hold| {
             hold.above_the_feet().is_some() && hold.is_pulled_up_by(self.wanted.as_dvec3())
         })
+    }
+
+    fn is_shoved(&mut self, by: DVec3, is_seen_from_above: bool) {
+        if self.holds.is_some() {
+            return;
+        }
+
+        self.goes += if self.stands && !is_seen_from_above {
+            by.with_y(0.0)
+        } else {
+            by
+        };
     }
 
     fn stays_in_the_plane(&mut self) {
@@ -1403,6 +1415,8 @@ pub fn walkers_walk(
 
             continue;
         }
+
+        walking.is_shoved(steeped.shoved, is_seen_from_above);
 
         if physics.plane.is_some() {
             walking.stays_in_the_plane();

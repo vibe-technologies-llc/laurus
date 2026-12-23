@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-physics/src/cloth.rs"
   - "crates/laurus-physics/src/cloth/**"
   - "crates/laurus-physics/tests/cloths.rs"
+  - "crates/laurus-physics/tests/loose_pieces.rs"
   - "crates/laurus-runtime/src/cloths.rs"
   - "crates/laurus-runtime/src/cloths/**"
   - "crates/laurus-runtime/src/models/woven.rs"
@@ -54,7 +55,11 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
   no corner is lost (`no_corner_is_lost_however_the_holder_is_shaken_and_however_long_a_step_is`).
 - **Limbs are capsules that are asked as they go** (`Capsule`), those of a ragdoll (`limbs_of`), so `bone` parts fit them too. Solids are
   a copy of what physics has near it at the step (`Physics::nearby`, `Nearby`), each corner kept from the nearest place on them; its own
-  figure, and all that hangs from who carries it, is left out for the limbs. - **A solid thinner than the threads are apart is met by whole triangles as well** (`thin_solids`): the nearest place between the two, found once a step, is
+  figure, and all that hangs from who carries it, is left out for the limbs.
+- **A solid that goes more than half its own thickness in a step is met along its way** (`sweeps_up`, `swept_across`), or it would be found past the cloth, which would be pushed out behind it: each corner
+  is followed as the solid saw it go by, itself moving too, and lies on the side it was met from
+  (`a_piece_pushes_the_cloth_it_flies_into_ahead_of_it_however_thin_and_fast_it_is`). Its spin is left out. Anything slower is met as it stands, to the bit.
+- **A solid thinner than the threads are apart is met by whole triangles as well** (`thin_solids`): the nearest place between the two, found once a step, is
   kept out by the triangle's three corners by their shares, so a rail holds a cloth up between its corners
   (`a_rail_thinner_than_the_threads_are_apart_holds_a_cloth_up_between_its_corners`). It is known by its shape, so only one that bulges
   everywhere counts: a thin bar within a `mesh` is met by corners alone, and limbs always are.

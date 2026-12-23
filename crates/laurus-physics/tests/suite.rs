@@ -12,6 +12,7 @@ mod gaps;
 mod joints;
 mod leaning;
 mod limbs;
+mod loose_pieces;
 mod motors;
 mod nimble;
 mod plane;

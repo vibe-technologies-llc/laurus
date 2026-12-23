@@ -7,6 +7,7 @@ pub struct Steeped {
     pub carried: DVec3,
     pub water: Option<f64>,
     pub is_under: bool,
+    pub shoved: DVec3,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +38,7 @@ impl Steeped {
                 .flatten()
                 .reduce(f64::max),
             is_under: self.is_under || other.is_under,
+            shoved: self.shoved + other.shoved,
         }
     }
 

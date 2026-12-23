@@ -340,6 +340,7 @@ impl<'a> Flow<'a> {
             carried: held * covered.face.velocity,
             water: is_water.then_some(covered.face.top),
             is_under: is_water && under >= 1.0,
+            ..Steeped::default()
         }
     }
 

@@ -419,6 +419,12 @@ three halls and a tenth of one as a rule.
 - **It never backs out of a surface along its own way further than it came in that step** (`slid`), and is put back at its
   centimetre along the surface's facing, as far as there is room behind (`nudged`). Backing freely pushed it into
   what stood behind it wherever two solids meet (`nothing_is_ever_entered_however_fast_and_whatever_is_asked`).
+- **A piece of what broke shoves it, and nothing else loose does** (`pieces_lean_on_walkers`). A walker is led, so to a body it weighs without end and is moved by none. What the contacts of the
+  pieces gave in the step is turned into speed by the walker's `kilograms` and the piece's together, so it never goes faster than what struck it came
+  (`a_heavy_piece_shoves_the_walker_it_strikes_and_never_faster_than_it_came`). Soles hold against it up to `HOLD_OF_A_SOLE` of the weight, which keeps crumbs from moving anybody
+  (`a_crumb_moves_nobody_off_their_feet`) and lets a slab that topples push them out of its way
+  (`a_piece_that_topples_onto_a_walker_pushes_it_out_of_its_way`). Who holds a ladder or an edge is not moved. A crate is left out, as one shoved ahead would shove back
+  (`a_loose_crate_that_is_no_piece_shoves_no_walker`). The piece is given nothing back: it met the walker as a wall.
 - **What it does is one of eight** (`Doing`): on foot, in the air, climbing, swimming, and what is told under *Nimble
   moves*: sliding, vaulting, hanging and running on a wall. Scripts ask by `doing`. Crouched is said apart, by
   `is_low`, since one is on foot or in the air the while.
