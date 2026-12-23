@@ -7,6 +7,7 @@ static const uint WIDTHS = 3;
 static const float SPREADS_OVER_CELLS[WIDTHS] = { 2.4, 1.2, 0.5 };
 static const float FINDS_TO_BE_TRUSTED = 16.0;
 static const float FINDS_TO_BE_HALF_BELIEVED = 24.0;
+static const float MOST_TIMES_WHAT_IS_SHOWN = 32.0;
 
 [[vk::binding(21, 0)]] StructuredBuffer<Withheld> withheld;
 [[vk::binding(22, 0)]] RWTexture2D<float4> restored;
@@ -23,7 +24,7 @@ float3 timesWhatIsShown(Withheld sum)
     float finds = findsAmong(sum);
     float believed = finds * finds / (finds * finds + FINDS_TO_BE_HALF_BELIEVED * FINDS_TO_BE_HALF_BELIEVED);
 
-    return 1.0 + sum.beyond * believed / max(sum.shown, 1e-12);
+    return min(1.0 + sum.beyond * believed / max(sum.shown, 1e-12), MOST_TIMES_WHAT_IS_SHOWN);
 }
 
 [shader("compute")]

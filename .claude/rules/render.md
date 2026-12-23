@@ -478,6 +478,9 @@ The programs made twice take a third more of the processor's time to compile, on
   before it lacked, five times its light. A ratio is heard over three widths of cells, the narrower the more is found, and
   believed by how many finds it is made of (`FINDS_TO_BE_HALF_BELIEVED`), or one path that meets a bulb in a pane lights the room.
   So what is found hardly ever comes back late, as history gathers, and in part. What a smooth surface mirrors is not given back, nor what is seen through a pane.
+  A ratio is never more than `MOST_TIMES_WHAT_IS_SHOWN`: where a rung is met by next to nothing in a cell, at the edge of a light in fog or on a thin
+  thing against a dark sky, it is of two numbers near nothing and passes what a half float holds, and `sound` turns what it multiplies black
+  (`what_is_withheld_where_next_to_nothing_is_shown_is_not_given_back_without_end`).
   With no limit the fog hangs in blotches and cloth sparkles, and held to what the reservoir of a pixel remembers a quarter
   of the light is lost still, and more frame by frame.
 - **What a lamp is owed stays with the lamp.** Another surface is heard hardly at all (`HEED_OF_ANOTHER_SURFACE`) and as no brighter
