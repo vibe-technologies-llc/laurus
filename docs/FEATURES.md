@@ -78,7 +78,7 @@ and holds what comes next.
   pass handing it the guides its way, the sun as a distance to what shades it and the distance of the diffuse bounce
   among them.
 - [M] **Particles, further** (`particles.md`). Left: smoke that shades the ground and itself; particles seen in mirrors, through glass and in water; flames that light what
-  is around them without a lamp hung in them.
+  is around them without a lamp hung in them; and ribbons drawn behind what moves, as a blade, a tyre's smoke or a spark, by the trail an emitter keeps already.
 - [M] **Particles that meet things, further** (`particles.md`, *Meeting what is around them*). Left: rings raised on water by what strikes it; sprites and tiles, which
   are not in the traced world, so all pass in a flat scene; things that sweep over what is slow or rests, which do not push it, and the speed of a moving surface, which a
   bounce does not take; drops of a splash that meet something themselves.
@@ -106,6 +106,8 @@ and holds what comes next.
   so too.
 - [M] **Eyes** (`render.md`): a clear, wet cornea that bends what is seen of the iris behind it, a white that light goes about in and the gleam at the lid. After *Light that goes about under a surface*.
 - [M] **What a lens does to light, further** (`lens.md`, `color.md`): ghosts and streaks from what is bright, and colours that part toward the corners of the picture. Off unless a view asks.
+- [M] **A game's own effect over the whole picture** (`materials.md`, `render.md`): a project's Slang works out surfaces alone. One function over the finished picture, with its depth and what is chosen by an entity, and values a script
+  sets: a scanner, a drunken sway, ink. It runs before the interface, is told to the upscalers for what it is, and reaches nothing else, as code of a material does not.
 - [L] **A material model for photorealism.** What is left once fabric, coats, grain, light under a surface, hair and eyes have entries of their own: thin films, as on soap and oil, and all of
   it measured against a reference as one model, each a Slang implementation of one interface; glTF's extensions say most of them (`asset.md`).
 - [M] **Clouds, further** (`render.md`). Left: a second, thin layer high up; clouds lit from beneath once the sun is
@@ -244,6 +246,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   if a cave is such a room.
 - [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
+- [M] **Walkers go around what is loose or moves** (`navigation.md`): the mesh is laid from what stands still, so a crate that was pushed, a parked car or a lift is walked into. A body at rest is laid into it, one that moves is
+  stepped around as a walker is, and a lift is a way between floors. The heaps of *Broken things that go on acting on the world* are the first of it.
+- [M] **Ground that costs more to walk** (`navigation.md`): only links have a cost. Kinds of ground a game names, as a road, mud or a lawn, by a box, by what covers a terrain or by a tile, and what each costs whoever walks, so carts keep to
+  the road and deer off it.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [M] **Broken things that go on acting on the world** (`breaking.md`): pieces are solid, have weight and are thrown today, and that is where it ends. Left: a piece struck hard enough breaks again into smaller
   ones, down to a size that is said; a heavy piece that falls on something else that breaks, breaks it, and so on from one to the next, bounded a step as breaking is now; pieces float, splash and are
@@ -258,6 +264,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   - A model that another's clip is taken from is moved without a word, and the clip then says why it plays no more. Two models of one stem in one folder share their clips.
   - A pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
 - [S] **Every field of the inspector named for a screen reader** (`editor-aloud.md`): the text of a file, as a model's, has no name.
+- [M] **Joints that swing after** (`motion.md`): tails, ponytails, antennae, straps and what hangs from a belt lag and swing over the clip, by how stiff and how heavy they are said to be, are kept out of the limbs, and feel the wind; the same at every
+  frame rate, and for a fraction of what a cloth costs.
 - [L] **A graph of how a body moves, seen whole.** States and the ways between them are drawn in the Motion pane (`editor.md`, *Graphs of
   motion*), while layers, gazes, reaches, feet and grips (`motion.md`) are parts on children that no picture shows together. Left: one clean graph
   a pose flows through from left to right, as from the body's states to the layers over them, to where the feet stand, to what is shown.
@@ -277,6 +285,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
+- [M] **A film made out of a game** (`cutscenes.md`, `video.md`): `capture` writes one picture. A cutscene, or a run that was recorded, drawn at a fixed rate with every frame as clean as a still, into pictures or a film with its sound, for trailers and for
+  cutscenes played as films; from the command line and the Timeline.
 - [S] **Lips judged on real voices** (`lips.md`): what a mouth does was made and tried on voices put together in code. Listened to and looked at beside
   recordings of several people, languages and rooms, and what it goes by mended where it misses.
 - [M] **Lips, further** (`lips.md`): m told from n; the front round vowels of French, German and Turkish, told as wide or as round now; and an ah in a dull recording, told as oh.
@@ -292,16 +302,27 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
+- [M] **Screens within the world** (`interface.md`, *What another eye sees*): what another eye sees, or a panel with its buttons, is shown only over the picture. On a sheet or a slot of a model instead: a monitor of a camera, a terminal one presses, a
+  sign whose words are in every language, lit and mirrored as anything that glows is, pressed by looking at it, and closed where nobody sees it.
 - [S] **Keys whose letters no font here can draw** (`interface.md`, *Words that name a key*): they keep their name on a board of the United States unless the project names a font for their script.
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
-  table each once somebody can vouch for it.
+  table each once somebody can vouch for it. For who makes a game: a made-up language that is longer and accented, which shows words that were never put in a table or do not fit; a list of the keys a language lacks; and tables taken out for
+  translators and brought in again.
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
-- [M] **More of what menus are made of** (`interface.md`): a list that drops down, one choice of several, tabs, a word shown over what is pointed at, and things dragged from one place and dropped in another, each by pointer, keys and
+- [M] **More of what menus are made of** (`interface.md`): a list that drops down, one choice of several, tabs, a word shown over what is pointed at, things dragged from one place and dropped in another, and a field of several lines, each by pointer, keys and
   pad, told to a screen reader and in every direction of writing. And a pointer of a game's own picture (`platform.md`).
 
 ## Editor
 
+- [M] **What uses this, and what is broken** (`editor.md`, *The Files pane*): a rename is followed, but nobody is told who names a file before it goes, nor of a project as a whole what is named and missing, what nothing names and what is larger than it need be.
+  A list in the editor, a word before deleting, and `laurus check` for a machine to run.
+- [M] **A game's own tests** (`scene.md`, `script.md`): `Scenario` is in Rust and for the engine. `laurus test` plays a project's scenes and tapes without a window and says which of its scripts' claims did not hold, by file and line.
+- [L] **A run played again and gone through** (`scene.md`, `script.md`): tapes serve the engine's tests alone. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
+  every part as it was and at what scripts did then. Nothing leaves the machine.
+- [M] **Rooms drawn in the view** (`editor.md`): boxes, ramps, stairs and doorways drawn and stretched in the view, solid at once and tiled by their size in the world, to try a level before it has models; `laurus block` makes one box a file. Kept as text, and made a model of once it is
+  settled.
+- [L] **Tools of a project's own in the editor** (`editor.md`, `mcp.md`): commands and small panels written in a project's scripts, each an entry of the palette and one deed that undo takes back, with the reach an agent's tools have.
 - [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
   wait until nothing plays, since they go by the scene as written.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
@@ -339,6 +360,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Input
 
+- [M] **Aiming by moving the pad, and the light on it** (`platform.md`, `accessibility.md`): the gyroscope of a PlayStation, Nintendo or Steam pad as a way to look that is bound as any other, with its drift taken off and held back unless wanted; and the
+  colour of a pad's light by a script and by player.
 - [S] **Rumble felt on real pads** (`platform.md`): an Xbox, a PlayStation and a Steam pad, for how strong each motor is.
   Only the kernel's virtual pads have been shaken.
 - [M] **Several at one screen, seen and met as one is** (`platform.md`, *Players*): regions follow the first player alone, minds take only
@@ -349,6 +372,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sound
 
+- [S] **A sound that is one of several** (`sound.md`): a `sound` has one file, so a step or a shot is the same each time. Several files, none twice running, with a spread of pitch and of loudness, alike on a tape and for who joined.
+- [M] **What the ears are in** (`sound.md`, `water.md`): under water all sounds as in the air, and a group has a volume and nothing more. Sound dulled for ears under water and between water and air, and a treatment a script eases onto a group: a telephone, a
+  radio, ears that ring.
+- [M] **Voices in the language that is spoken** (`interface.md`, *Words in every language*, `lips.md`): words and subtitles follow the language and sounds do not. The file of a language found beside a voice as its subtitles are, chosen apart from the language of
+  the words, with lips that follow, and an export that says which languages lack a voice.
 - [S] **Layered music, listened to** (`music.md`): it is held to numbers and nobody has heard it. Cross-fades, the stinger and the sample on speakers and on headphones.
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
@@ -358,6 +386,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
 - [S] **Sounds that make way for others** (`sound.md`, `music.md`): music that sinks while someone speaks and comes back after. One group told to make way for another, how far, and how fast it goes and comes back; none does so unless a
   game says it.
+- [S] **A bad network on purpose** (`net.md`): delay, jitter and loss by a flag and in the editor, so whoever makes a game sees how it plays far from its host. The tests have such a network of their own (`Middle`).
 - [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
   speaks stands or by all, and each silenced by whoever hears them.
 
@@ -406,6 +435,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
+- [M] **An eye that follows in a flat scene** (`2d.md`): a view hung from who plays follows stiffly. Room to move before it follows, a lag, a look ahead, the edges of a level it stays within, and several players kept in one picture.
 - [L] **Figures of cut-out pieces** (`2d.md`): an arm, a leg and a head as sprites that turn about their joints, posed and played by clips, blended as a model's are and bent where a picture spans two joints. Today a
   sprite's picture changes by flipbook alone, and pieces are moved one by one by a script.
 - [M] **Tiles that are no squares** (`2d.md`): isometric ones, drawn in the order they stand behind one another, and hexagons, each with brushes, neighbours, solids and ways over them as squares have.
