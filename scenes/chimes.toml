@@ -1,0 +1,76 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 12.0
+sun_bearing = 235.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.teller]
+name = "Who speaks now and then"
+place = { at = [-0.55, 0.0, 0.0], bearing = 12.0 }
+model.file = "models/face.glb"
+sound = { file = "sounds/voice.ogg", plays = false, group = "voices", decibels = 6.0 }
+script.file = "scripts/chimes.rhai"
+
+[entities.beam]
+name = "What the chimes hang from"
+place = { at = [0.75, 1.2, -0.3], roll = 90.0, scale = 0.3 }
+model.file = "models/pole.glb"
+
+[entities.first-chime]
+place = { at = [0.45, 0.818, -0.3], scale = 0.22 }
+model.file = "models/pole.glb"
+
+[entities.second-chime]
+place = { at = [0.6, 0.850, -0.3], scale = 0.2 }
+model.file = "models/pole.glb"
+
+[entities.third-chime]
+place = { at = [0.75, 0.890, -0.3], scale = 0.175 }
+model.file = "models/pole.glb"
+
+[entities.fourth-chime]
+place = { at = [0.9, 0.914, -0.3], scale = 0.16 }
+model.file = "models/pole.glb"
+
+[entities.fifth-chime]
+place = { at = [1.05, 0.930, -0.3], scale = 0.15 }
+model.file = "models/pole.glb"
+
+[entities.chimes]
+name = "One of five notes, another each time"
+place.at = [0.75, 0.9, -0.3]
+
+[entities.chimes.sound]
+file = """
+sounds/chimes/first.ogg
+sounds/chimes/second.ogg
+sounds/chimes/third.ogg
+sounds/chimes/fourth.ogg
+sounds/chimes/fifth.ogg"""
+loops = true
+group = "ambience"
+decibels = -4.0
+pitch_strays = 0.02
+volume_strays = 5.0
+
+[entities.air]
+sound = {
+    file = "sounds/night-air.ogg",
+    loops = true,
+    group = "ambience",
+    everywhere = true,
+    decibels = -10.0
+}
+
+[entities.makes-way]
+name = "All that sounds around makes way for who speaks"
+gives_way = { group = "ambience", to = "voices", by = 14.0, over = 0.3, comes_back_over = 1.5 }
+
+[entities.view]
+view.field = 34.0
+place.at = [0.1, 0.75, 3.2]

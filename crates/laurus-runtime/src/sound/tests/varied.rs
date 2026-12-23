@@ -435,3 +435,57 @@ fn a_moment_of_a_cue_is_heard_in_the_file_whose_turn_it_is() {
     assert!((much_later.seconds - 0.01).abs() < 1e-3, "{much_later:?}");
     assert_ne!(first.sound.file, much_later.sound.file);
 }
+
+#[test]
+fn the_sample_of_chimes_rings_another_note_each_time_beside_who_speaks_now_and_then() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+    let written = |file: &str| fs::read_to_string(folder.join(file)).expect("a sample");
+    let mut game = Game::default();
+
+    let scene = Scene::read(&written("chimes.toml"), game.registry()).expect("a scene");
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("scripts/chimes.rhai", &written("scripts/chimes.rhai"))
+        .expect("a script");
+    game.begin(&scene).expect("it begins");
+
+    let roots = Roots::of(&folder.join("chimes.toml"), None, Path::new(""));
+    let mut sounds = Sounds::within(roots.clone(), &Watcher::within(roots));
+
+    for sound in game.world.query::<&Sound>().iter(&game.world) {
+        sounds.asks_for_every_file_of(sound);
+    }
+
+    sounds.wait_for_what_is_being_read();
+
+    let [chimes, teller] = ["chimes", "teller"].map(|id| {
+        game.world
+            .resource::<Known>()
+            .entity(&Id::new(id).expect("an id"))
+            .expect("it is there")
+    });
+    let mut rung: BTreeMap<u32, String> = BTreeMap::new();
+    let mut has_spoken = false;
+
+    for _ in 0..20 * 24 {
+        game.advance(A_TWENTIETH);
+        sounds.counts(&mut game.world, A_TWENTIETH);
+        has_spoken |= sounds.playing.contains_key(&teller);
+        rung.extend(
+            sounds
+                .playing
+                .get(&chimes)
+                .map(|playing| (playing.turn, playing.file.clone())),
+        );
+    }
+
+    let rung: Vec<String> = rung.into_values().collect();
+    let notes: BTreeSet<&str> = rung.iter().map(String::as_str).collect();
+    let faults = &game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+    assert!(has_spoken && !game.world.get::<Sound>(teller).expect("a voice").loops);
+    assert!(is_never_twice_running(&rung), "{rung:?}");
+    assert_eq!(notes.len(), 5);
+}

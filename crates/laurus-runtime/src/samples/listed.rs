@@ -217,6 +217,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(1.0),
     Sample::of(
+        "chimes",
+        "Chimes and a voice",
+        "Another note each time, and all that sounds sinks while someone speaks",
+    )
+    .after(5.5),
+    Sample::of(
         "figure",
         "A figure that moves",
         "A graph of motion: gaits blended by pace, turned to by their conditions",

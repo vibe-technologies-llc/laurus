@@ -755,6 +755,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   (`the_course_is_finished_by_the_way_it_teaches_and_by_a_quicker_one`); who moves a block of it runs them.
   `tunes` is music brought in by where one walks (`music.md`), composed by a program, nobody's.
   `speaks` is a plain face that says a line by its voice alone (`lips.md`), both made by a program, nobody's.
+  `chimes` is a face that speaks now and then before chimes of five notes, another each time, and the air of a night, both of which make way for
+  it (`sound.md`), its notes synthesised, nobody's.
   `marks` is a wall and two crates shot at, with a sign and dirt over them (`decals.md`), its pictures made by a program, nobody's.
   `fabrics` is velvet over a ball, linen over a crate, satin from a post, a curtain with a lamp behind it and a figure in a woollen cape
   (`materials.md`, `cloth.md`), in a low sun; its one picture, a weave, is made by a program, nobody's.
