@@ -667,7 +667,7 @@ impl Sounds {
             .for_each(|mouthing| mouthing.waits_for_what_was_asked());
     }
 
-    fn takes_what_was_read(&mut self, desk: Option<&mut Desk>) {
+    pub(crate) fn takes_what_was_read(&mut self, desk: Option<&mut Desk>) {
         let read: Vec<WasRead> = self.said.try_iter().collect();
 
         self.takes(read, desk);

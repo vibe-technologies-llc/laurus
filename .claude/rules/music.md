@@ -91,8 +91,13 @@ One piece plays at a time, in layers that go in step, and goes over into another
 - **`Playing` counts on by the time that passed and is drawn to what `Desk::leads` tells**, over a tenth of a second, since a callback mixes many
   frames at once. Where no sink is open, or one has told nothing for a quarter of a second, it counts alone and goes over on the same bar
   (`a_piece_changes_on_the_same_bar_though_nothing_can_be_heard`).
-- **A game nobody hears, as one served with no window, counts by `music_goes_on_unheard`.** It knows no lengths, as it reads no files, so there a piece goes
-  over at once and never comes round
+- **A served game counts its music as one that is heard** (`Unheard`): with no window it asks for the same files and goes by the same `Playing`, only with nothing to mix it, so a
+  piece goes over on the bar, comes round and ends as who joined hears it do
+  (`a_served_game_goes_over_on_the_bar_and_comes_round_as_one_that_is_heard`,
+  `the_music_of_a_game_served_without_a_window_ends_as_long_as_its_files_are`). A server may be given no sounds. While it has no file of a piece that plays, that piece is not over, as it
+  is for who can hear that nothing comes, but counted by `music_goes_on_unheard`
+  (`a_served_game_without_the_files_of_its_music_goes_on_counting_it`).
+- **So is a game nobody hears at all, as one under test**: no length is known there, so a piece goes over at once and never comes round
   (`a_game_nobody_hears_counts_its_music_and_goes_over_at_once`).
 - **Where it is, is written into `seconds` each frame.** A script that writes another moves the piece there
   (`a_piece_sent_to_a_moment_goes_on_from_there`).

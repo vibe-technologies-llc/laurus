@@ -1,5 +1,6 @@
 mod carried;
 mod playing;
+mod unheard;
 
 use std::{collections::BTreeMap, mem, time::Duration};
 
@@ -13,6 +14,7 @@ use laurus_script::{
 pub use self::{
     carried::{Carried, what_is_carried_goes_on},
     playing::{Heard, Playing},
+    unheard::Unheard,
 };
 use crate::{cutscenes::Over, net::Net, regions::Afar};
 

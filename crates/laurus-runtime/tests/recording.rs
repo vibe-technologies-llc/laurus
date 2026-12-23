@@ -11,6 +11,7 @@ use laurus_script::Said;
 use crate::{
     gpu_is_skipped,
     staging::{Scratch, gpu},
+    telling::a_hum,
 };
 
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -243,4 +244,40 @@ fn a_game_served_without_a_window_keeps_what_it_records() {
     }
 
     assert_eq!(begun(&game_kept(&scratch)), Some(Said::Count(2)));
+}
+
+const A_PIECE_THAT_ENDS: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.theme]
+music = { loops = false }
+script.file = "notes.rhai"
+
+[entities.theme-short]
+parent = "theme"
+layer.file = "short.wav"
+"#;
+const NOTES_ITS_END: &str = r#"fn ends(what) { record("over", 1); }"#;
+
+#[test]
+fn the_music_of_a_game_served_without_a_window_ends_as_long_as_its_files_are() {
+    let scratch = counting();
+
+    fs::write(scratch.path("scene.toml"), A_PIECE_THAT_ENDS).expect("a scene");
+    fs::write(scratch.path("notes.rhai"), NOTES_ITS_END).expect("a script");
+    fs::write(scratch.path("short.wav"), a_hum(14_400)).expect("a sound");
+
+    let mut server =
+        Server::open(&scratch.path("scene.toml"), 0, &scratch.folders()).expect("a server");
+
+    for _ in 0..90 {
+        server.steps();
+    }
+
+    drop(server);
+
+    let record = game_kept(&scratch).world.resource::<Record>().clone();
+
+    assert_eq!(record.of("over"), Some(&Said::Count(1)));
 }

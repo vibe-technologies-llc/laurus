@@ -33,7 +33,7 @@ struct Loud {
     rests: bool,
 }
 
-struct MadeOf {
+pub struct MadeOf {
     music: Music,
     layers: Vec<(Entity, Piece)>,
     stinger: Option<Piece>,
@@ -78,7 +78,7 @@ pub struct Playing {
     from_the_scene_before: Option<ScoreId>,
 }
 
-enum Gathered {
+pub enum Gathered {
     Reading,
     Nothing,
     Here(MadeOf),
@@ -110,7 +110,7 @@ impl MadeOf {
     }
 }
 
-fn gathered(world: &World, sounds: &mut Sounds, (of, music): (Entity, &Music)) -> Gathered {
+pub fn gathered(world: &World, sounds: &mut Sounds, (of, music): (Entity, &Music)) -> Gathered {
     let hung: Vec<(Entity, String)> = world
         .get::<Children>(of)
         .into_iter()

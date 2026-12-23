@@ -12,9 +12,12 @@ use crate::{
     cutscenes::AtTheScreen,
     error::{Error, Result},
     game::Game,
+    music::Unheard,
     net::{Net, Role},
     preferences::Preferences,
+    project::Opened,
     regions::{Regions, with_the_regions},
+    roots::Roots,
     scenario::Scenario,
     stage::Folders,
 };
@@ -33,6 +36,7 @@ pub fn rendezvous_of_this_person(folders: &Folders) -> Option<SocketAddr> {
 
 pub struct Server {
     scenario: Scenario,
+    music: Unheard,
     address: SocketAddr,
     key: PublicKey,
     next: Instant,
@@ -52,7 +56,10 @@ impl Server {
         game.world.insert_resource(AtTheScreen { is_nobody: true });
         game.keeps_the_record_of_this_person(scene, folders);
 
+        let roots = Roots::of(scene, Opened::around(scene).as_ref(), &folders.sources);
+
         Ok(Self {
+            music: Unheard::within(roots),
             scenario: Scenario::open(scene, folders, game)?,
             address,
             key: public,
@@ -81,6 +88,7 @@ impl Server {
         sleep(self.next.saturating_duration_since(Instant::now()));
         self.next = self.next.max(Instant::now() - A_STEP) + A_STEP;
         self.scenario.advance(A_STEP, &[]);
+        self.music.counts(&mut self.scenario.game.world, A_STEP);
         with_the_regions(
             &mut self.scenario.game.world,
             Regions::follow_with_no_picture,
