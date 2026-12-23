@@ -76,7 +76,7 @@ One piece plays at a time, in layers that go in step, and goes over into another
 - **A `stinger` is laid over the change from that very sample**, is not faded with either piece and rings out by itself
   (`a_stinger_is_laid_over_the_change_from_its_very_sample_and_is_not_faded_with_it`).
 - **A piece not yet read far enough waits for the next boundary** rather than come in with a hole; only its silent layers are not waited for.
-- **`plays` is all that is asked for**: a piece that is turned on goes over from the one that leads, which has its `plays` turned off as it is left and is
+- **`plays` is all that is asked for**, by a script, a lane or a cue of a cutscene (`cutscenes.md`): a piece that is turned on goes over from the one that leads, which has its `plays` turned off as it is left and is
   told by `ends` (`one_piece_goes_over_into_another_on_the_bar_and_what_it_left_is_told_to_be_over`). Of several that play as a scene begins the
   one furthest in leads and then the first by its id. One that waits gives way to a later one
   (`a_script_sends_the_music_over_and_a_piece_that_waited_gives_way`), and one stopped while another waits plays on until that one comes.

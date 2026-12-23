@@ -1,4 +1,5 @@
 mod carried;
+mod cued;
 mod unheard;
 
 use std::{fs, path::Path, sync::Arc, time::Duration};

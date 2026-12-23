@@ -1,6 +1,9 @@
 use std::{path::Path, time::Duration};
 
-use super::{TWO_PIECES, entity, kept, read, steady, with_the_band};
+use laurus_scene::Scene;
+use toml::Table;
+
+use super::{TWO_PIECES, come_back, entity, kept, read, steady, with_the_band};
 use crate::{
     game::Game,
     music::{Music, Unheard},
@@ -10,22 +13,34 @@ use crate::{
 const A_SECOND: Duration = Duration::from_secs(1);
 const RATES: [u32; 3] = [30, 60, 144];
 
-struct Served {
-    game: Game,
+pub struct Served {
+    pub game: Game,
     music: Unheard,
     rate: u32,
 }
 
 impl Served {
-    fn of(scene: &str, files: &[&str], rate: u32) -> Self {
+    pub fn of(scene: &str, files: &[&str], rate: u32) -> Self {
         let mut game = with_the_band(Game::default());
+
+        let scene = read(scene, &game);
+
+        game.begin(&scene).expect("it begins");
+
+        Self::around(game, files, rate)
+    }
+
+    pub fn come_back(section: &Table, scene: Scene, files: &[&str]) -> Self {
+        Self::around(come_back(section, scene), files, 60)
+    }
+
+    fn around(game: Game, files: &[&str], rate: u32) -> Self {
         let mut music = Unheard::within(Roots::of(
             Path::new("nowhere/scene.toml"),
             None,
             Path::new(""),
         ));
 
-        let scene = read(scene, &game);
         let sounds = music.sounds_mut();
 
         for file in files {
@@ -37,12 +52,11 @@ impl Served {
         }
 
         sounds.wait_for_what_is_being_read();
-        game.begin(&scene).expect("it begins");
 
         Self { game, music, rate }
     }
 
-    fn seconds(&mut self, seconds: f64) {
+    pub fn seconds(&mut self, seconds: f64) {
         let a_frame = A_SECOND / self.rate;
 
         for _ in 0..(seconds * f64::from(self.rate)).round() as usize {
@@ -51,7 +65,7 @@ impl Served {
         }
     }
 
-    fn music_of(&self, id: &str) -> Music {
+    pub fn music_of(&self, id: &str) -> Music {
         self.game
             .world
             .get::<Music>(entity(&self.game, id))

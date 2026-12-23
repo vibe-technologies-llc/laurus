@@ -78,10 +78,10 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "cue" => Cue says "Plays a sound or a video from a moment of the cutscene above it." {
+    "cue" => Cue says "Plays a sound, a video or a piece of music from a moment of the cutscene above it." {
         begins: f64 = 0.0, SECONDS, "When it begins, in seconds.";
         lasts: Option<f64> = None, SECONDS, "How long it plays, in seconds; nothing plays it until it ends or the cutscene does.";
-        of: String = String::new(), Kind::Entity, "The entity whose sound or video it plays.";
+        of: String = String::new(), Kind::Entity, "The entity whose sound, video or music it plays; music goes over from the piece that plays as its own part says.";
         goes_on: bool = false, Kind::Flag, "Whether it goes on once the cutscene is over.";
     }
 }

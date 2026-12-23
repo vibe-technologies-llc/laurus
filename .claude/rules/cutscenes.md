@@ -47,7 +47,7 @@ lane = { of = "light", sets = "lamp.lumens", keys = "0 300\n8.5 300 in-out\n10 1
 |---|---|
 | `shot` | what it is seen from, until the next shot begins |
 | `act` | a clip a figure plays, or the graph it is given back to |
-| `cue` | a sound or a video played, by the entity that has it |
+| `cue` | a sound, a video or a piece of music played, by the entity that has it |
 | `line` | words shown as subtitles |
 | `prompt` | a word told to scripts |
 | `lane` | one field of one part, by keys |
@@ -99,7 +99,7 @@ Everyone in a session sees the same one, a quarter of a second later where they 
   the world is. A small drift goes into the pace, up to a second is played through at once, more is taken up as a save is
   (`one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all`). One who joins in the middle sees it from where it is
   (`one_who_joins_in_the_middle_sees_it_from_where_it_is_and_their_own_copy_waits_for_the_hosts`).
-- **What it moves there is moved by it alone** (`Covers`): the motion of who acts, the sounds and videos cued and the parts its lanes
+- **What it moves there is moved by it alone** (`Covers`): the motion of who acts, the sounds, videos and music cued and the parts its lanes
   set are told ahead of when they are due, so they wait until it is over and are taken up as the host has them then. Without it a
   lamp flickers between two moments and a clip begins twice.
 - **Who joined begins none.** What a script there does to a cutscene is undone, since the host's script did the same or had a
@@ -171,6 +171,13 @@ Everyone in a session sees the same one, a quarter of a second later where they 
 
 - A cue sets `plays` of the `sound` and the `video` of the entity it names. One taken up late is sent to its moment
   (`SentTo`, the `sought` of a `Playhead`). A video fills the screen or not as its own part says.
+- **A cue brings a piece of music in as a script would** (`music.md`): it turns the `plays` of the one it names on, so that goes over from what plays by its own `comes`
+  and `over`, and off as the cue is over, so it goes over its `over`
+  (`a_cue_brings_a_piece_in_on_the_bar_and_it_goes_as_the_cue_is_over`). What played before does not come back by itself: another cue, or a piece that
+  `goes_on`, is what is heard after. One taken up late or skipped to stands as far in as the cue would be, and one that plays already, as after a save, is left where it is
+  (`a_piece_that_goes_on_past_a_cutscene_skipped_is_as_far_in_as_it_would_be`, `a_cutscene_sent_elsewhere_sends_the_piece_it_cued_there_too`,
+  `a_save_made_while_a_cued_piece_plays_comes_back_to_where_in_it_it_was`). Who joined brings it in by their own cutscene
+  (`a_piece_a_cutscene_cues_comes_in_and_goes_for_who_joined_as_for_the_host`). An edited world is silent, so none is heard as the timeline is scrubbed.
 - A `line` is shown by `Captions` beside the subtitles of what is heard (`video.md`), by the settings for those: hidden where a
   person turned subtitles off unless it is there `always`. Its `key` is looked up in the language played (`interface.md`).
 
@@ -203,7 +210,7 @@ it last showed, else the first of the scene.
   prompts, each figure's acts, each thing cued and each lane, and read again when the `revision` moves. A shot or an act has no
   end of its own, so its bar ends where the next begins and trimming that end moves the next (`Ends`).
 - **A cue is as long as it sounds**: to the end it says, else to that of its sound or video at its `pitch`, else, where that loops, goes on past the
-  cutscene without `goes_on` or is not known, to the end of the cutscene
+  cutscene without `goes_on` or is not known, as of music, to the end of the cutscene
   (`a_cue_is_as_long_as_what_it_plays_unless_it_says_when_it_ends`). Behind its name stands how loud it is along the way (`Envelope`, a hundred
   levels a second, of the first two hours), told against the loudest of it, since what is looked for is where it begins and ends and not how loud
   it is beside another. Lengths and levels are read off the frame and followed as files are written again (`Recording`,

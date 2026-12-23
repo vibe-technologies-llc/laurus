@@ -5,6 +5,7 @@ use laurus_scene::{Id, Known, Scene};
 
 use super::{A_FRAME, all_until, game_of, hosted, joins};
 use crate::{
+    cutscenes::Cutscene,
     game::Game,
     music::{Heard, HeardOfMusic, Music, Playing},
     net::Net,
@@ -167,5 +168,62 @@ fn who_joins_hears_the_piece_that_plays_from_where_it_is_and_goes_over_with_the_
     for game in [&host, &client] {
         assert!(!music_of(game, "calm").expect("music").plays);
         assert!(music_of(game, "fight").expect("music").plays);
+    }
+}
+
+#[test]
+fn a_piece_a_cutscene_cues_comes_in_and_goes_for_who_joined_as_for_the_host() {
+    let mut host = Game::default();
+    let mut client = game_of(Vec::new());
+    let [mut heard_here, mut heard_there] = [Hears::nothing_yet(), Hears::nothing_yet()];
+
+    let scene = format!(
+        "{TWO_PIECES}\n[entities.ambush]\ncutscene = {{ lasts = 6 }}\n\n[entities.ambush-music]\n\
+         parent = \"ambush\"\ncue = {{ begins = 0.5, lasts = 3, of = \"fight\" }}\n"
+    );
+    let scene = Scene::read(&scene, host.registry()).expect("a scene");
+    let at = {
+        host.begin(&scene).expect("it begins");
+        hosted(&mut host)
+    };
+
+    joins(&mut client, at);
+
+    let mut goes_on = |games: &mut [&mut Game; 2], until: &dyn Fn(&Game) -> bool| {
+        all_until(games, |games| {
+            heard_here.a_frame_of(games[0]);
+            heard_there.a_frame_of(games[1]);
+
+            games.iter().all(|game| until(game))
+        })
+    };
+    let is_led_by =
+        |id: &'static str| move |game: &Game| leads(game).is_some_and(|leads| leads.as_str() == id);
+
+    let mut games = [&mut host, &mut client];
+
+    assert!(goes_on(&mut games, &is_led_by("calm")));
+
+    let ambush = games[0]
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("ambush").expect("an id"))
+        .expect("the ambush");
+
+    games[0]
+        .world
+        .get_mut::<Cutscene>(ambush)
+        .expect("a cutscene")
+        .plays = true;
+
+    assert!(goes_on(&mut games, &is_led_by("fight")));
+    assert!(goes_on(&mut games, &|game| {
+        music_of(game, "fight").is_some_and(|music| music.seconds > 1.0)
+    }));
+    assert!(apart(games[0], games[1], "fight") < HEARD_APART);
+    assert!(goes_on(&mut games, &|game| leads(game).is_none()));
+
+    for game in games {
+        assert!(!music_of(game, "fight").expect("music").plays);
     }
 }

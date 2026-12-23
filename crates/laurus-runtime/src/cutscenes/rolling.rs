@@ -17,6 +17,7 @@ use crate::{
     films::{Playhead, Video},
     game::STEP,
     motion::{Acted, Latecomers, LedByAnAct, Motion, Posture, Rigs, SetAt, carried, has_acted},
+    music::Music,
     sound::{SentTo, Sound},
     verbs::{tells, tells_it_and_all_above},
 };
@@ -53,7 +54,7 @@ struct Until {
     is_skipped: bool,
 }
 
-fn sounds_or_shows(world: &mut World, of: Entity, plays: bool) {
+fn is_heard_or_seen(world: &mut World, of: Entity, plays: bool) {
     if let Some(mut sound) = world.get_mut::<Sound>(of)
         && sound.plays != plays
     {
@@ -66,16 +67,28 @@ fn sounds_or_shows(world: &mut World, of: Entity, plays: bool) {
         video.plays = plays;
     }
 
+    if let Some(mut music) = world.get_mut::<Music>(of)
+        && music.plays != plays
+    {
+        music.plays = plays;
+    }
+
     if !plays && let Ok(mut there) = world.get_entity_mut(of) {
         there.remove::<SentTo>();
     }
 }
 
 fn is_cued_from(world: &mut World, of: Entity, seconds: f64) {
-    sounds_or_shows(world, of, true);
+    let goes_on_as_it_is = world.get::<Music>(of).is_some_and(|music| music.plays);
+
+    is_heard_or_seen(world, of, true);
 
     if seconds <= STEP.as_secs_f64() {
         return;
+    }
+
+    if !goes_on_as_it_is && let Some(mut music) = world.get_mut::<Music>(of) {
+        music.seconds = seconds;
     }
 
     if world.get::<Sound>(of).is_some() {
@@ -269,7 +282,7 @@ impl Rolling {
                     self.cued.retain(|(cued, _)| cued != cue);
 
                     if let Some(of) = named(world, *cue, &said.of) {
-                        sounds_or_shows(world, of, false);
+                        is_heard_or_seen(world, of, false);
                     }
                 }
 
@@ -504,7 +517,7 @@ impl Rolling {
                 && !said.goes_on
                 && let Some(of) = named(world, *cue, &said.of)
             {
-                sounds_or_shows(world, of, false);
+                is_heard_or_seen(world, of, false);
             }
         }
 
@@ -513,7 +526,7 @@ impl Rolling {
 
     pub fn stops(&mut self, world: &mut World) {
         for (_, of) in self.cued.drain(..) {
-            sounds_or_shows(world, of, false);
+            is_heard_or_seen(world, of, false);
         }
 
         self.lets_go(world);

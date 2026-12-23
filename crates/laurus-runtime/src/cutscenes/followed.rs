@@ -18,6 +18,7 @@ use crate::{
     films::Video,
     game::STEP,
     motion::{LedByAnAct, Motion},
+    music::Music,
     net::rolls::{Followed, ToldRolls},
     sound::Sound,
 };
@@ -67,6 +68,7 @@ impl Covers {
             if let Some(of) = named(world, *cue, &said.of) {
                 self.part(of, Sound::NAME);
                 self.part(of, Video::NAME);
+                self.part(of, Music::NAME);
             }
         }
 
