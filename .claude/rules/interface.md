@@ -13,7 +13,7 @@ What a game shows over its world is entities of the scene with the parts `panel`
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
 `scenes/heads-up.toml` shows what a game is played under: shares and numbers that follow a script, a compass, a name over
-an entity, numbers that rise where something was struck, a world that stops for a moment at the hard ones, a map from above and a mirror, every look of them from the styles of `scenes/looks.toml`.
+an entity, numbers that rise where something was struck, a world that stops for a moment at the hard ones and a view they jolt, a map from above and a mirror, every look of them from the styles of `scenes/looks.toml`.
 
 ## Player settings
 

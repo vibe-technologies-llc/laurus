@@ -33,6 +33,7 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
+    jolts::as_it_is_shaken,
     latency::{Lags, Latency},
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
@@ -90,6 +91,12 @@ enum Shown {
     Pattern,
     Opening(Opening),
     Playing(Box<Playing>),
+}
+
+struct Looks {
+    view: View,
+    steady: View,
+    looking: Looking,
 }
 
 struct Playing {
@@ -417,18 +424,23 @@ impl Playing {
         }
     }
 
-    fn looks(&self) -> (View, Looking) {
+    fn looks(&self) -> Looks {
         let eye = self.stage.watched().unwrap_or_else(|| self.walk.view());
         let filmed = self.stage.filmed(Some(eye));
 
-        let view = filmed.map_or_else(|| self.stage.as_it_is_looked_at(eye), |filmed| filmed.view);
+        let steady =
+            filmed.map_or_else(|| self.stage.as_it_is_looked_at(eye), |filmed| filmed.view);
         let looking = Looking {
             through: self.stage.game.world.resource::<Seat>().watches,
             take: filmed.map(|filmed| filmed.take),
-            from: view.position,
+            from: steady.position,
         };
 
-        (view, looking)
+        Looks {
+            view: as_it_is_shaken(&self.stage.game.world, steady),
+            steady,
+            looking,
+        }
     }
 
     fn is_being_played(&self) -> bool {
@@ -1095,7 +1107,7 @@ impl Session {
             asked_aloud,
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {
-                    view: playing.looks().0,
+                    view: playing.looks().view,
                     found: playing.found.take(),
                     stage: &mut playing.stage,
                 }),
@@ -1262,7 +1274,11 @@ impl Session {
                     self.renderer.wants_a_likeness(SDR);
                 }
 
-                let (view, looking) = playing.looks();
+                let Looks {
+                    view,
+                    steady,
+                    looking,
+                } = playing.looks();
 
                 if playing.cuts.is_one_to(looking, passed) {
                     playing.eye.jumps();
@@ -1272,7 +1288,7 @@ impl Session {
                 playing.stage.is_seen_by(&view, self.renderer.size());
                 playing.stage.hear(
                     self.sounding.as_mut().map(|sounding| &mut sounding.desk),
-                    &view,
+                    &steady,
                     passed,
                 );
 

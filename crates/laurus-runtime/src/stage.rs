@@ -68,6 +68,7 @@ use crate::{
     finer::FinerLevels,
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
+    jolts::as_it_is_shaken,
     models::{
         Dressing, Guise, METERED, Models, Named, Needed, light_of,
         made::{ClipsOfAModel, HeldOver},
@@ -1552,6 +1553,7 @@ impl Stage {
             Some(filmed) => filmed.view,
             None => self.view(view)?,
         };
+        let view = as_it_is_shaken(&self.game.world, view);
 
         self.waits_for_all_in_sight_of(&view, size);
 

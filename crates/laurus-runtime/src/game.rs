@@ -65,6 +65,7 @@ use crate::{
         Strokes, Unseen, among_buttons, on_the_keyboard, the_interface_eases,
         the_interface_follows, the_interface_hears,
     },
+    jolts::{self, Jolts},
     lips::{Faces, Lips},
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     models::broken::Cuttings,
@@ -264,6 +265,7 @@ impl Default for Game {
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
         world.init_resource::<Slowing>();
+        world.init_resource::<Jolts>();
         world.init_resource::<CrouchStays>();
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
@@ -390,6 +392,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(slowing::VERBS);
+        world.resource_mut::<Scripts>().also_know(jolts::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);

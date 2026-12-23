@@ -55,6 +55,9 @@ fn each_frame(seconds) {
   asking for 1 ends them all. It is held between 0 and 1 and to a minute: a world made faster is a plugin's, by the `Clock`.
   No save keeps it, and a scene begun or loaded goes at its usual pace. Over the network it does nothing and says so by
   `false` (`net.md`).
+- **`jolt(hard)` shakes the view of whoever plays and `jolt(hard, from, reaches)` less the farther off it stands**, to nothing at
+  `reaches` metres. They are the `VERBS` of `jolts.rs` in `laurus-runtime`; what it moves and what it leaves is *When it is jolted* in
+  `physics.md`. Nothing need be asked first: `Less motion` keeps the view still by itself.
 - **`bring(scene, at, given)` makes a prefab with what is its own.** `at` is a vector to stand at or an entity to hang from,
   `given` a table of the ids within it, of their parts and of their fields, checked before anything is made
   (`what_cannot_be_brought_is_refused_with_why_and_leaves_nothing_behind`). `goes_after(entity, seconds)` and

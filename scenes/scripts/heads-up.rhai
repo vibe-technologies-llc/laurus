@@ -60,6 +60,8 @@ fn strikes(eyes, figure, is_hard) {
 
     strike(figure, chest, ahead * newton_seconds);
 
+    jolt(if is_hard { 0.7 } else { 0.15 }, chest, 12.0);
+
     if is_hard { slow_down(0.0, 0.06, 0.0); }
 
     rises(chest + vec(random(-0.3, 0.3), 0.1, 0.0), is_hard);

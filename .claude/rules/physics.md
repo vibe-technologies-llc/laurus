@@ -547,6 +547,26 @@ would lag by one.
 - **A person has all of it but the springs turned down or off** by `View movement` on the Accessibility page (`ViewMoves`,
   `VIEW_MOVES`), kept in `preferences.toml`, and off altogether by `Less motion` there (`CALM`).
 
+### When it is jolted
+
+A script jolts the view (`jolt`, `script.md`): a blow, a shot, something heavy that falls near. `Jolts` (`jolts.rs`) holds what
+is felt, and nothing of it is saved.
+
+- **Only the picture moves.** `as_it_is_shaken` turns and shifts the view just before it is drawn, laid out on and
+  clicked through; the `view` of the scene stands still, and with it what is aimed at, the ears, the walk, the regions and the
+  cut to another eye (`what_is_aimed_at_from_a_jolted_view_stays_where_it_was`). What is drawn over the screen does not
+  shake, a label over the world goes with what it names. The upscalers and the histories are handed the shaken view like any
+  other that moves. Mirrors and maps on panels are steady.
+- **It is worked out from its age**: sways of two frequencies no whole times of each other on every axis, eased in over
+  0.03 s so nothing leaps, gone by 0.3 s for the lightest and 0.9 s for the hardest. The age is the world's time (`Tide`), the
+  step's own where a step jolts, so it is the same at any frame rate and played again
+  (`a_jolt_shakes_the_view_the_same_at_every_frame_rate_and_dies_away`), and slows, stops and pauses with the world.
+- **Several add up to the hardest there is and no further**: at 1 the view turns by 2.4 degrees up and down, 1.8 sideways and
+  2.8 over, and shifts 5 cm either way (`several_jolts_add_up_and_never_past_the_most`). A flat view is shifted within its plane by a
+  share of its height and never turned.
+- **How far off is told each frame from where the view stands**, so everyone in a session feels one by where they are.
+- **`View movement` and `Less motion` are heard by it as by the rest** (`a_person_who_asked_for_less_motion_sees_no_jolt`).
+
 ### Seen from behind
 
 - **`trails` on the `view` below a walker draws it back** (`behind/afoot.rs`): where the eyes are placed is what is looked

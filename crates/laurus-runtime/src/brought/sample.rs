@@ -9,6 +9,7 @@ use bevy_ecs::{
     query::{With, Without},
     world::Mut,
 };
+use glam::DVec3;
 use laurus_interface::{Interface, Label, Rect, Seen, Style, Words};
 use laurus_physics::Limp;
 use laurus_scene::{Clock, Id, Known};
@@ -16,7 +17,12 @@ use laurus_script::{Faults, Said, script_keeps_the};
 
 use super::Brought;
 use crate::{
-    game::Game, motion::Rigs, ragdolls::tests::figure, scenario::Scenario, stage::Folders,
+    game::Game,
+    jolts::{as_it_is_shaken, tests::seen_from},
+    motion::Rigs,
+    ragdolls::tests::figure,
+    scenario::Scenario,
+    stage::Folders,
 };
 
 const FRAMES_A_SECOND: usize = 60;
@@ -182,6 +188,8 @@ fn the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing
     let mut was_none_there = 0;
     let mut most = 0;
     let mut fell = false;
+    let mut jolted = false;
+    let near = seen_from(DVec3::new(1.4, 1.6, 3.6));
     let mut stopped = false;
 
     for _ in 0..SECONDS * FRAMES_A_SECOND {
@@ -194,6 +202,7 @@ fn the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing
         most = most.max(there.len());
         seen.extend(there);
         fell |= sample.0.game.world.get::<Limp>(figure).is_some();
+        jolted |= as_it_is_shaken(&sample.0.game.world, near) != near;
         stopped |= sample.0.game.world.resource::<Clock>().slowed == 0.0;
 
         if let Said::Count(left) = sample.keeps("ammunition") {
@@ -213,7 +222,7 @@ fn the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing
     assert!(seen.len() > 5, "{seen:?}");
     assert!(was_none_there > 0);
     assert!(fell);
-    assert!(stopped);
+    assert!(jolted && stopped);
     assert_eq!(most, 1);
     assert_eq!(spent, (0..12).chain([12]).collect());
     assert!(healths.contains(&100) && healths.iter().any(|health| *health < 30));
