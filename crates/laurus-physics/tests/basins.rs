@@ -600,54 +600,100 @@ fn one_that_is_told_of_its_water_runs_none_and_still_feels_the_stream() {
 #[ignore = "it measures and proves nothing"]
 fn what_a_step_with_many_rooms_costs() {
     const STEPS: usize = 600;
+    const STEPS_TO_REST: usize = 6_000;
 
-    for (rooms, crates) in [(1, 0), (20, 0), (200, 0), (200, 2)] {
-        let milliseconds = [false, true].map(|are_wet| {
+    #[derive(Clone, Copy, Debug)]
+    enum Holds {
+        Nothing,
+        ASheet,
+        Amounts,
+    }
+
+    let step_of_the_middle = |yard: &mut Yard| {
+        let mut milliseconds: Vec<f64> = (0..STEPS)
+            .map(|_| {
+                let began = Instant::now();
+
+                yard.steps(1);
+                began.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+
+        milliseconds.sort_by(f64::total_cmp);
+        milliseconds[STEPS / 2]
+    };
+    let two_rooms_with_a_door = |yard: &mut Yard, across: f64, crates: usize, holds: Holds| {
+        yard.put((at([across, -0.25, 0.0]), slab([20.4, 0.5, 10.4])));
+
+        for side in [-1.0, 1.0] {
+            yard.put((at([across, 1.5, side * 5.1]), slab([20.0, 3.0, 0.2])));
+            yard.put((at([across + side * 10.1, 1.5, 0.0]), slab([0.2, 3.0, 10.4])));
+            yard.put((at([across, 1.5, side * 3.0]), slab([0.2, 3.0, 4.0])));
+
+            for one in 0..crates {
+                yard.put((
+                    at([across + side * 5.0, 0.5, f64::from(one as u32) * 2.0 - 1.0]),
+                    wood([0.8; 3], 400.0),
+                    Body::default(),
+                ));
+            }
+
+            if matches!(holds, Holds::Amounts) {
+                yard.put((
+                    at([across + side * 5.0, 1.5, 0.0]),
+                    holding([10.0, 3.2, 10.0], 100.0 + side * 80.0),
+                ));
+            }
+        }
+
+        match holds {
+            Holds::Nothing => {}
+
+            Holds::ASheet => {
+                yard.put((
+                    at([across, 0.5, 0.0]),
+                    slab([20.0, 1.0, 10.0]),
+                    Fluid::default(),
+                    Water {
+                        wide: 20.0,
+                        long: 10.0,
+                        ..Water::default()
+                    },
+                ));
+            }
+
+            Holds::Amounts => {
+                yard.put((
+                    Place {
+                        bearing: 90.0,
+                        ..at([across, 1.0, 0.0])
+                    },
+                    door(2.0, 2.0),
+                ));
+            }
+        }
+    };
+
+    for (pairs, crates) in [(1, 0), (10, 0), (100, 0), (100, 2)] {
+        for holds in [Holds::Nothing, Holds::ASheet, Holds::Amounts] {
             let mut yard = Yard::empty();
 
-            for number in 0..rooms {
-                let x = f64::from(number) * 10.0;
-
-                yard.put((at([x, -0.25, 0.0]), slab([10.0, 0.5, 10.0])));
-
-                for side in [-1.0, 1.0] {
-                    yard.put((at([x, 1.5, side * 5.1]), slab([10.0, 3.0, 0.2])));
-                    yard.put((at([x + 5.0, 1.5, side * 3.0]), slab([0.2, 3.0, 4.0])));
-                }
-
-                for one in 0..crates {
-                    yard.put((
-                        at([x, 0.5, f64::from(one) * 2.0 - 1.0]),
-                        wood([0.8; 3], 400.0),
-                        Body::default(),
-                    ));
-                }
-
-                if are_wet {
-                    yard.put((
-                        at([x, 1.5, 0.0]),
-                        holding([10.0, 3.2, 10.0], f64::from(number % 5) * 50.0),
-                    ));
-                    yard.put((
-                        Place {
-                            bearing: 90.0,
-                            ..at([x + 5.0, 1.0, 0.0])
-                        },
-                        door(2.0, 2.0),
-                    ));
-                }
+            for pair in 0..pairs {
+                two_rooms_with_a_door(&mut yard, f64::from(pair) * 30.0, crates, holds);
             }
 
             yard.steps(10);
 
-            let began = Instant::now();
+            let at_first = step_of_the_middle(&mut yard);
 
-            yard.steps(STEPS);
-            began.elapsed().as_secs_f64() * 1000.0 / STEPS as f64
-        });
+            yard.steps(STEPS_TO_REST);
 
-        println!(
-            "{rooms} rooms, {crates} crates in each: {milliseconds:.3?} ms a step, dry and wet"
-        );
+            let at_rest = step_of_the_middle(&mut yard);
+
+            println!(
+                "{} rooms, {crates} crates in each, {holds:?}: {at_first:.3} ms a step, {at_rest:.3} at rest",
+                pairs * 2,
+            );
+        }
     }
 }

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, ptr};
+use std::{borrow::Borrow, collections::HashMap, ptr};
 
 use bevy_ecs::{
     change_detection::{DetectChanges, Ref},
@@ -388,7 +388,7 @@ impl<'a> Flow<'a> {
 
     fn steeps(
         &self,
-        among: &[Self],
+        among: &[impl Borrow<Self>],
         (walker, walking): (&Walker, &Walking),
         feet: DVec3,
         rides: &Ridden,
@@ -491,16 +491,31 @@ impl<'a> Flow<'a> {
         (mins.x..=maxs.x).contains(&at.x) && (mins.z..=maxs.z).contains(&at.z)
     }
 
-    fn is_kept_out(&self, among: &[Self], at: DVec3) -> bool {
-        among.iter().any(|other| {
+    fn stands_over_the_ground_of(&self, other: &Self) -> bool {
+        let [own, others] = [self.reaches, other.reaches];
+
+        own.mins.x <= others.maxs.x
+            && others.mins.x <= own.maxs.x
+            && own.mins.z <= others.maxs.z
+            && others.mins.z <= own.maxs.z
+    }
+
+    fn is_kept_out(&self, among: &[impl Borrow<Self>], at: DVec3) -> bool {
+        among.iter().map(Borrow::borrow).any(|other: &Self| {
             matches!(other.within, Within::Basin(room) if room.keeps_dry(at))
                 && self.density >= other.density * LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT
                 && !ptr::eq(self, other)
         })
     }
 
-    fn is_outdone(&self, among: &[Self], at: DVec3, half_its_height: f64, top: f64) -> bool {
-        among.iter().any(|other| {
+    fn is_outdone(
+        &self,
+        among: &[impl Borrow<Self>],
+        at: DVec3,
+        half_its_height: f64,
+        top: f64,
+    ) -> bool {
+        among.iter().map(Borrow::borrow).any(|other: &Self| {
             let is_told_apart = (self.within.is_told_apart_by_its_height()
                 || other.within.is_told_apart_by_its_height())
                 && other.density >= self.density * LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT
@@ -528,7 +543,7 @@ impl<'a> Flow<'a> {
         }
     }
 
-    pub(crate) fn is_under_another(&self, among: &[Self], at: DVec3) -> bool {
+    pub(crate) fn is_under_another(&self, among: &[impl Borrow<Self>], at: DVec3) -> bool {
         self.over(at).is_some_and(|face| {
             self.is_outdone(among, at, f64::INFINITY, face.top) || self.is_kept_out(among, at)
         })
@@ -540,7 +555,7 @@ impl<'a> Flow<'a> {
 
     fn covers(
         &self,
-        among: &[Self],
+        among: &[impl Borrow<Self>],
         at: DVec3,
         half_its_height: f64,
         rides: &Ridden,
@@ -565,7 +580,7 @@ impl<'a> Flow<'a> {
         self.density >= LIGHTEST_THAT_IS_WATER
     }
 
-    pub(crate) fn stands_over(&self, among: &[Self], at: DVec3) -> Option<f64> {
+    pub(crate) fn stands_over(&self, among: &[impl Borrow<Self>], at: DVec3) -> Option<f64> {
         let covered = self.covers(among, at, HALF_OF_A_POINT, &Ridden::NOTHING)?;
 
         Some(covered.face.top - at.y).filter(|metres| *metres > 0.0)
@@ -613,7 +628,7 @@ impl<'a> Flow<'a> {
 
     pub(crate) fn pushes_a_body(
         &self,
-        among: &[Self],
+        among: &[impl Borrow<Self>],
         solid: &Collider,
         body: &RigidBody,
         keel: Option<&Keel>,
@@ -631,7 +646,7 @@ impl<'a> Flow<'a> {
         )
     }
 
-    fn pushes(&self, among: &[Self], sunk: &Sunk<'_>) -> Vec<Push> {
+    fn pushes(&self, among: &[impl Borrow<Self>], sunk: &Sunk<'_>) -> Vec<Push> {
         let Sunk {
             solid, kilograms, ..
         } = sunk;
@@ -796,7 +811,18 @@ pub fn fluids_push(
     let mut together = Together::default();
 
     for flow in &flows {
-        for solid in flow.may_be_in_it(&physics) {
+        let may_be_in_it = flow.may_be_in_it(&physics);
+
+        if may_be_in_it.is_empty() {
+            continue;
+        }
+
+        let over_one_ground: Vec<&Flow<'_>> = flows
+            .iter()
+            .filter(|other| flow.stands_over_the_ground_of(other))
+            .collect();
+
+        for solid in may_be_in_it {
             let Some(solid) = physics.world.colliders.get(solid) else {
                 continue;
             };
@@ -813,7 +839,7 @@ pub fn fluids_push(
                 let feet = whereabouts.standing(walker).at;
                 let rides = physics.rides(stirs.wakes(), body, 0);
 
-                let felt = flow.steeps(&flows, (parts, &walking), feet, &rides);
+                let felt = flow.steeps(&over_one_ground, (parts, &walking), feet, &rides);
 
                 walking.steeped = walking.steeped.and(&felt);
 
@@ -848,7 +874,7 @@ pub fn fluids_push(
             pushed.push((
                 handle,
                 wakes,
-                flow.pushes_a_body(&flows, solid, body, keel.as_ref(), &rides),
+                flow.pushes_a_body(&over_one_ground, solid, body, keel.as_ref(), &rides),
             ));
         }
     }

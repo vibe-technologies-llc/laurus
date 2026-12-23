@@ -53,6 +53,7 @@ const METRES: Kind = Kind::number(0.01, 1000.0, "m");
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const METRES_LOOKED_OVER_AND_UNDER: f64 = 30.0;
 const RUNS_INTO_A_ROOM_WITHIN: f64 = 0.5;
+const A_LITTLE_WIDER: f64 = 1.001;
 const METRES_THAT_WAKE_WHAT_FLOATS: f64 = 5e-4;
 const LEAF_STANDS_IN_THE_WAY: [f64; 2] = [-0.5, 0.5];
 const SHARE_OF_WHAT_IS_TOLD_A_STEP: f64 = 1.0 / 3.0;
@@ -114,6 +115,12 @@ struct Lying {
     right: DVec3,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Round {
+    middle: DVec3,
+    radius_squared: f64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Found {
     AtRest,
@@ -140,6 +147,7 @@ pub struct Basins {
     sounded: AllSounded<Entity, Lying>,
     rooms: Vec<(Entity, Room)>,
     numbers: EntityHashMap<usize>,
+    rounds: Vec<Round>,
     runs: BTreeMap<(Entity, usize), Ran>,
     said_to_lead_nowhere: EntityHashSet,
     are_told_of: bool,
@@ -240,6 +248,15 @@ impl Lying {
         (self.within(at).abs() - self.half)
             .max(DVec3::ZERO)
             .length()
+    }
+
+    fn round_of_what_is_beside(&self) -> Round {
+        let radius = self.half.length() + RUNS_INTO_A_ROOM_WITHIN;
+
+        Round {
+            middle: self.middle,
+            radius_squared: radius * radius * A_LITTLE_WIDER,
+        }
     }
 
     fn reaches(&self) -> DVec3 {
@@ -479,6 +496,7 @@ impl Basins {
         let mut before: EntityHashMap<Room> = self.rooms.drain(..).collect();
 
         self.numbers.clear();
+        self.rounds.clear();
 
         for (entity, (basin, lies)) in rooms {
             let was = before.remove(&entity);
@@ -513,6 +531,7 @@ impl Basins {
 
             room.stands_now(was.map(|was| was.level()));
             self.numbers.insert(entity, self.rooms.len());
+            self.rounds.push(room.lies.round_of_what_is_beside());
             self.rooms.push((entity, room));
         }
     }
@@ -520,9 +539,11 @@ impl Basins {
     fn beside(&self, (at, toward): (DVec3, DVec3), but: Option<usize>) -> Option<usize> {
         let on_that_side = at + toward * RUNS_INTO_A_ROOM_WITHIN;
 
-        self.rooms
+        self.rounds
             .iter()
             .enumerate()
+            .filter(|(_, round)| round.middle.distance_squared(at) <= round.radius_squared)
+            .map(|(number, _)| (number, &self.rooms[number]))
             .filter(|(number, _)| Some(*number) != but)
             .filter(|(_, (_, room))| room.lies.away_from(at) <= RUNS_INTO_A_ROOM_WITHIN)
             .map(|(number, (_, room))| (number, room.lies.away_from(on_that_side)))

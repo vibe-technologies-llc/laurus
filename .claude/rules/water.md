@@ -212,6 +212,9 @@ paths:
   found before the next, so a game that comes back from a save is one step behind and else the same (`a_flood_goes_on_from_a_save_as_it_went_on_without_one_and_no_gauge_tells_twice`).
 - **Who joined runs no water** (`are_told_of`): the amounts come with the parts the host tells, the levels follow from them there, eased over a few steps, and the streams are worked out there for what they push
   (`who_joined_sees_the_levels_of_the_host_and_runs_no_water_of_their_own`).
+- **It costs by the room that is loaded and by what floats awake**: 200 rooms, a door between each two, take 0.25 ms a step beyond the same rooms dry, 20 of them 0.02, running or at rest. What the
+  water keeps moving costs more than the water, some 14 µs a step for each thing: 400 crates 5.5 ms while levels change and 0.5 once they sleep (`what_a_step_with_many_rooms_costs`). A thing is held against
+  the waters over its own ground alone (`stands_over_the_ground_of`), and an opening asks only the rooms whose round reaches it (`Round`).
 
 ### Seen
 
