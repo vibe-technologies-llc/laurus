@@ -5,7 +5,7 @@ use bevy_ecs::{
     resource::Resource,
     schedule::{
         IntoScheduleConfigs, LogLevel, Schedule, ScheduleBuildSettings, ScheduleConfigs,
-        ScheduleLabel, SystemSet, common_conditions::any_with_component,
+        ScheduleLabel, SystemCondition, SystemSet, common_conditions::any_with_component,
     },
     system::ScheduleSystem,
     world::{Mut, World},
@@ -21,13 +21,13 @@ use laurus_physics::{
     Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Tracks,
     Trodden, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places,
     fluids_push, groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow,
-    limbs_hold, rivers_are_laid, shores_are_sounded, snow_is_trodden, thickets_stand,
-    vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
+    limbs_hold, rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest, snow_is_trodden,
+    thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
 use laurus_scene::{
-    Clock, Known, Part, Registry, Scene, Tide, everything_stands, remembers_where_it_was,
+    Clock, Known, Part, Registry, Scene, Tide, Water, everything_stands, remembers_where_it_was,
 };
 use laurus_script::{
     Script, Scripting, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame,
@@ -171,6 +171,7 @@ enum Runs {
     Frame,
     Fixed,
     Still,
+    AtRest,
 }
 
 #[derive(Default, Resource)]
@@ -217,6 +218,7 @@ pub struct Game {
     frame: Schedule,
     fixed: Schedule,
     still: Schedule,
+    at_rest: Schedule,
     left_over: Duration,
     tape: Option<Vec<Taped>>,
 }
@@ -244,6 +246,7 @@ impl Default for Game {
         let mut frame = Schedule::new(Runs::Frame);
         let mut fixed = Schedule::new(Runs::Fixed);
         let mut still = Schedule::new(Runs::Still);
+        let mut at_rest = Schedule::new(Runs::AtRest);
 
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
@@ -621,7 +624,10 @@ impl Default for Game {
         frame.add_systems(cloths_hang.told().in_set(Hanging));
         still.add_systems(
             (
-                groundwork_is_laid.told().run_if(any_with_component::<Foot>),
+                groundwork_is_laid
+                    .told()
+                    .run_if(any_with_component::<Foot>.or_else(any_with_component::<Water>)),
+                shores_are_sounded_at_rest.told(),
                 (
                     motions_hold_still,
                     flipbooks_show,
@@ -636,12 +642,19 @@ impl Default for Game {
                 .chain(),
         );
 
+        at_rest.add_systems(
+            (groundwork_is_laid.told(), shores_are_sounded_at_rest.told())
+                .chain()
+                .run_if(any_with_component::<Water>),
+        );
+
         Self {
             world,
             once: Schedule::new(Runs::Once),
             frame,
             fixed,
             still,
+            at_rest,
             left_over: Duration::ZERO,
             tape: None,
         }
@@ -656,6 +669,7 @@ impl Game {
             frame: Schedule::new(Runs::Frame),
             fixed: Schedule::new(Runs::Fixed),
             still: Schedule::new(Runs::Still),
+            at_rest: Schedule::new(Runs::AtRest),
             left_over: Duration::ZERO,
             tape: None,
         }
@@ -782,6 +796,14 @@ impl Game {
         }
 
         self.world.clear_trackers();
+    }
+
+    pub(crate) fn sounds_its_shores_before_a_step(&mut self) {
+        if self.world.resource::<Clock>().steps > 0 {
+            return;
+        }
+
+        self.at_rest.run(&mut self.world);
     }
 
     pub(crate) fn hear(

@@ -72,7 +72,7 @@ pub use crate::{
     plane::{Flattened, Plane},
     rivers::{Rivers, rivers_are_laid},
     shelter::{Unsolid, Upwind},
-    shores::{Shores, shores_are_sounded},
+    shores::{Shores, shores_are_sounded, shores_are_sounded_at_rest},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
     still::{Felt, Stood},

@@ -1839,6 +1839,7 @@ impl Stage {
         }
 
         self.brings_the_ground();
+        self.game.sounds_its_shores_before_a_step();
         self.sprites
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.of_particles

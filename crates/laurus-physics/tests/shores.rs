@@ -1,6 +1,13 @@
-use bevy_ecs::entity::Entity;
+use std::{thread, time::Duration};
+
+use bevy_ecs::{
+    entity::Entity,
+    schedule::{IntoScheduleConfigs, Schedule},
+};
 use glam::DVec2;
-use laurus_physics::{Fluid, Shores, Walker};
+use laurus_physics::{
+    Body, Fluid, Groundwork, Shores, Walker, groundwork_is_laid, shores_are_sounded_at_rest,
+};
 use laurus_scene::{Place, Water, Whole, Wind};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
@@ -124,4 +131,48 @@ fn what_comes_to_stand_in_the_water_is_met_by_the_waves_soon_after_and_always_as
 
     assert!(first.is_some_and(|steps| steps < A_SECOND * 2), "{first:?}");
     assert_eq!(first, steps_until_it_is_near());
+}
+
+#[test]
+fn a_shore_is_sounded_in_a_world_that_takes_no_step_as_it_is_in_one_that_plays() {
+    let mut played = Yard::empty();
+
+    played.put(blown(8.0));
+
+    let sheet = a_bay(&mut played);
+
+    played.steps(2);
+
+    let mut at_rest = Yard::empty();
+    let mut rests = Schedule::default();
+
+    at_rest.world.init_resource::<Groundwork>();
+    rests.add_systems((groundwork_is_laid, shores_are_sounded_at_rest).chain());
+    at_rest.put(blown(8.0));
+
+    let left = a_bay(&mut at_rest);
+
+    at_rest.put((at([0.0; 3]), slab([1.0, 20.0, 1.0]), Body::default()));
+    rests.run(&mut at_rest.world);
+
+    let sounded = |yard: &Yard, sheet| {
+        let shores = yard.world.resource::<Shores>();
+
+        shores.of(sheet).map(|shore| shore.as_ref().clone())
+    };
+    let as_played = sounded(&played, sheet);
+
+    assert!(as_played.is_some());
+    assert!(sounded(&at_rest, left) == as_played);
+
+    at_rest.put((at([-10.0, 0.0, 0.0]), slab([1.0, 20.0, 1.0])));
+
+    let is_met = (0..200).any(|_| {
+        rests.run(&mut at_rest.world);
+        thread::sleep(Duration::from_millis(10));
+
+        deep_and_near(&at_rest, left, DVec2::new(-10.0, 0.0)).1 < 0.1
+    });
+
+    assert!(is_met);
 }

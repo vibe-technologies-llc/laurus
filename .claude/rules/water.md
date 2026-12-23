@@ -112,6 +112,9 @@ paths:
   whoever joined need nothing more told than the clock.
 - **The map is laid on a thread and taken up a fixed number of steps later** (`Shores`), as a tile to walk on is (`navigation.md`), so a tape finds it at the
   same step; the first is waited for. What stands there is looked at twice a second. 74 ms for a sheet of 256 m.
+- **A world that takes no step has its shore too** (`shores_are_sounded_at_rest`): what stands still is asked of `Groundwork`, which lays the solids of a scene that is
+  only looked at, so the editor and a still picture show the surf a game does and no crest of the open sea stands in the sand as a pool
+  (`a_shore_is_sounded_in_a_world_that_takes_no_step_as_it_is_in_one_that_plays`). It is laid afresh by the first step there is, and a tape sees nothing of it.
 - **It costs no more than the open sea**: drawing `scenes/cove.toml` at 2560×1440 takes no longer than with no shore, since most waves are gone where rollers
   are.
 

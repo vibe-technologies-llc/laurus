@@ -115,6 +115,31 @@ pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool
 }
 
 impl Stood {
+    pub(crate) const fn solid(shape: SharedShape, pose: Pose, region: Aabb) -> Self {
+        Self {
+            kept: Kept::Solid {
+                shape,
+                pose,
+                region,
+            },
+            is_climbed: false,
+            is_a_platform: false,
+            is_in_front: false,
+        }
+    }
+
+    pub(crate) fn signs(&self, hasher: &mut impl Hasher) {
+        if let Kept::Solid { shape, pose, .. } = &self.kept {
+            let turned = pose.rotation.to_array();
+
+            for part in pose.translation.to_array().into_iter().chain(turned) {
+                part.to_bits().hash(hasher);
+            }
+
+            Arc::as_ptr(&shape.0).cast::<()>().hash(hasher);
+        }
+    }
+
     pub fn is_ground(&self) -> bool {
         matches!(&self.kept, Kept::Solid { shape, .. }
             if matches!(shape.as_typed_shape(), TypedShape::HeightField(_)))

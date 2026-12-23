@@ -27,6 +27,7 @@ use crate::{
     physics::{Met, pose_of},
     plane::Flattened,
     sorting::{Looks, Made},
+    still::Stood,
     underfoot::{faces_up_enough, is_ground_for, who_walks},
 };
 
@@ -173,6 +174,26 @@ impl Groundwork {
                 None => self.tree.remove(leaf_of(*entity)),
             }
         }
+    }
+
+    pub(crate) fn stood_between(
+        &self,
+        least: DVec3,
+        most: DVec3,
+        stays: impl Fn(Entity) -> bool,
+    ) -> Vec<Stood> {
+        let region = Aabb::new(vector(least), vector(most));
+        let mut leaves: Vec<u32> = self.tree.intersect_aabb(&region).collect();
+
+        leaves.sort_unstable();
+        leaves
+            .into_iter()
+            .filter_map(|leaf| *self.by_leaf.get(leaf as usize)?)
+            .filter(|entity| stays(*entity))
+            .filter_map(|entity| self.laid.get(&entity))
+            .flat_map(|laid| &laid.shapes)
+            .map(|(pose, shape)| Stood::solid(shape.clone(), *pose, region))
+            .collect()
     }
 
     pub fn ground_under(
