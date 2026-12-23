@@ -1,6 +1,6 @@
 use glam::{DVec2, Vec3};
 use laurus_physics::{Boat, Body, Driving, Fluid, Screw, Stir, Stirs, Walker};
-use laurus_scene::Water;
+use laurus_scene::{Point, River, Water};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -199,4 +199,41 @@ fn a_thing_deep_under_presses_less_than_one_at_the_face() {
     });
 
     assert!(deep < 0.05 * near, "{deep} {near}");
+}
+
+#[test]
+fn what_is_in_a_river_stirs_it_and_says_how_the_river_runs() {
+    const SPEED: f32 = 2.0;
+
+    let mut yard = Yard::empty();
+
+    let river = yard.put((
+        at([0.0; 3]),
+        River {
+            wide: 10.0,
+            deep: 3.0,
+            speed: SPEED,
+            ..River::default()
+        },
+    ));
+
+    for (rank, along) in [-60.0, 0.0, 60.0].into_iter().enumerate() {
+        yard.put_in(river, (at([along, 0.0, 0.0]), Point { rank: rank as i32 }));
+    }
+
+    let raft = yard.put((
+        at([-40.0, 0.1, 0.0]),
+        slab([2.0, 0.6, 2.0]),
+        weighing(800.0),
+    ));
+
+    yard.steps(A_SECOND * 8);
+
+    let [floats] = stirs(&yard)[..] else {
+        panic!("one raft floats");
+    };
+
+    assert!(yard.at(raft).x > -34.0);
+    assert!((floats.carried.x - SPEED).abs() < 0.1, "{floats:?}");
+    assert_eq!(floats.churn, 0.0);
 }

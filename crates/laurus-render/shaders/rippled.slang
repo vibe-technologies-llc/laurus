@@ -17,7 +17,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     {
         int2 stored = int2(thread * PLACES_OF_A_THREAD + own, group.y);
         float2 place = metresFromTheEye(round, stored);
-        float2 kept = float2(pressedAt(stirs, round.stirs, place).before, 0.0);
+        float2 kept = float2(pressedAt(stirs, round.stirs, place + round.drift).before, 0.0);
 
         if (wasThere(round, stored))
         {

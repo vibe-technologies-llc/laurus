@@ -150,7 +150,8 @@ paths:
   of a metre a second, so no number grows with the time played (`a_river_runs_without_a_wind_and_comes_round_to_where_it_was`).
 - **It is drawn in stretches of a hundred metres**, each about a middle of its own, so a long one is as finely placed as a short one and what is not seen is
   not drawn. 0.08 ms more in `surface` at 2560×1440 with the river of `scenes/cove.toml` before the eye.
-- It has no rings, no surf and no height of waves, and nothing in it changes how it runs.
+- **What is in it rings it, and the rings go down with it** (`Stir::carried`, *Rings and wakes*). It has no surf and no height of waves, its rings lean its face
+  and do not lift it, and nothing in it changes how it runs.
 
 ## Rings and wakes
 
@@ -166,9 +167,13 @@ paths:
   is still water, and towards the edge the waves die out (`stirredAt`). So a wake lies where it was left
   (`a_wake_lies_where_it_was_left_as_the_eye_goes_by_and_as_an_eye_that_comes_later_finds_it`). Nothing is kept for the
   rest of a lake.
-- **`Stirs` tells what presses, a step at a time** (`waters_are_stirred`): every loose or led body and every walker in a `fluid`
+- **`Stirs` tells what presses, a step at a time** (`waters_are_stirred`): every loose or led body and every walker in a river or in a `fluid`
   under a `water`, by where it floats, how wide it is and what it pushes aside, less the deeper it is under. The last six
   seconds are kept a tenth apart, and an eye that is new or was set elsewhere works its rings out from those.
+- **Water that runs carries its rings** (`drift` of a `Round`): the whole field is moved by how far the water went, a turn of each wave's phase and so exact, its foam with it,
+  and what pressed it before is asked for where that water was. So a raft that goes with a river leaves no wake and whoever stands in one does
+  (`rings_in_a_river_spread_as_in_a_lake_and_go_down_with_it`, `what_a_river_carries_along_leaves_no_wake_and_what_it_runs_past_does`). A field has one way to go: that
+  of what stirs the water, the nearest to the eye the most, so round a bend or over a mouth its far rings go astray a little.
 - **It costs nothing where nothing moves**: with all of it still for twelve seconds (`lies_still`), or none of it within 48 m of
   the eye, there is no field, and a lake with no wind is two triangles again
   (`what_falls_into_still_water_rings_it_and_the_water_is_drawn_as_before_once_it_lies_still`). While there is one, the four passes take

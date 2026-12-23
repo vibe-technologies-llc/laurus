@@ -31,6 +31,13 @@ float4 later(float2 high, float2 pushed, float2 aMetre)
         pushed * cosine - high * (sine * PULLS_DOWN / turns));
 }
 
+float2 driftedBy(float2 aMetre)
+{
+    float turned = dot(aMetre, round.drift);
+
+    return float2(cos(turned), -sin(turned));
+}
+
 [shader("compute")]
 [numthreads(THREADS_OF_A_LINE, 1, 1)]
 void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
@@ -65,10 +72,9 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
         turns -= int2(turns.x > RINGS_ACROSS / 2 ? RINGS_ACROSS : 0, turns.y > RINGS_ACROSS / 2 ? RINGS_ACROSS : 0);
 
-        float4 went = later(
-            high,
-            pushed,
-            float2(turns) * (2.0 * PI / (float(RINGS_ACROSS) * METRES_OF_A_RING)));
+        float2 aMetre = float2(turns) * (2.0 * PI / (float(RINGS_ACROSS) * METRES_OF_A_RING));
+        float2 drifted = driftedBy(aMetre);
+        float4 went = later(times(high, drifted), times(pushed, drifted), aMetre);
 
         held[one] = float2(went.x - went.w, went.y + went.z);
         held[two] = float2(went.x + went.w, went.z - went.y);

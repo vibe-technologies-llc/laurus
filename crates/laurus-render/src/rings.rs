@@ -29,6 +29,8 @@ const LONGEST_ROUND: f64 = 0.5;
 const MOST_STIRS: usize = 32;
 const LEAST_HALF: f32 = 0.2;
 const DEEPEST: f32 = 1.0;
+const WEIGHS_HALF_FROM: f64 = 8.0;
+const FASTEST_RUN: f32 = 12.0;
 const NOTHING: [u8; 16] = [0; 16];
 pub(crate) const HIGHEST_RING: f64 = 1.0;
 
@@ -38,6 +40,7 @@ pub struct Stir {
     pub at: DVec2,
     pub right: Vec2,
     pub half: Vec2,
+    pub carried: Vec2,
     pub draught: f32,
     pub churn: f32,
     pub is_round: bool,
@@ -69,6 +72,7 @@ struct Last {
     cell: [i64; 2],
     room: usize,
     whose: BTreeSet<u64>,
+    runs: Vec2,
 }
 
 struct Round {
@@ -149,6 +153,7 @@ impl Stir {
         self.at.is_finite()
             && self.right.is_finite()
             && self.half.is_finite()
+            && self.carried.is_finite()
             && self.draught.is_finite()
             && self.churn.is_finite()
     }
@@ -171,7 +176,7 @@ impl Stir {
 impl Round {
     fn over(
         seconds: f64,
-        stirred: &Stirred,
+        (stirred, runs): (&Stirred, Vec2),
         known: Option<&BTreeSet<u64>>,
         (from, cell): (Option<[i64; 2]>, [i64; 2]),
     ) -> Self {
@@ -204,15 +209,17 @@ impl Round {
         }
 
         let before = from.unwrap_or(cell);
+        let seconds = seconds.clamp(0.0, LONGEST_ROUND) as f32;
 
         Self {
             pushed: shaders::Round {
                 cell: stored(cell),
                 cell_before: stored(before),
                 went: went(before, cell).map(|part| part as i32),
-                seconds: seconds.clamp(0.0, LONGEST_ROUND) as f32,
+                seconds,
                 stirs: count,
                 is_afresh: from.is_none().into(),
+                drift: (runs * seconds).to_array(),
             }
             .bytes()
             .to_vec(),
@@ -226,16 +233,38 @@ fn whose(stirred: &Stirred) -> BTreeSet<u64> {
     stirred.stirs.iter().map(|stir| stir.whose).collect()
 }
 
-fn all_anew(past: &[Stirred], seconds_a_step: f64, cell: [i64; 2]) -> Vec<Round> {
+fn runs_about(cell: [i64; 2], stirred: &Stirred) -> Option<Vec2> {
+    let middle = DVec2::new(cell[0] as f64, cell[1] as f64) * METRES_OF_A_RING;
+    let near = |stir: &Stir| {
+        let away = (stir.at.distance(middle) / WEIGHS_HALF_FROM) as f32;
+
+        (1.0 + away * away).recip()
+    };
+
+    let (runs, weight) = stirred
+        .stirs
+        .iter()
+        .filter(|stir| stir.is_sound())
+        .fold((Vec2::ZERO, 0.0), |(runs, weight), stir| {
+            (runs + stir.carried * near(stir), weight + near(stir))
+        });
+
+    (weight > 0.0).then(|| (runs / weight).clamp_length_max(FASTEST_RUN))
+}
+
+fn all_anew(past: &[Stirred], seconds_a_step: f64, cell: [i64; 2]) -> (Vec<Round>, Vec2) {
     let mut rounds = Vec::with_capacity(past.len() + 1);
+    let mut runs = Vec2::ZERO;
     let mut before: Option<&Stirred> = None;
 
     for stirred in past {
         let steps = before.map_or(0, |before| stirred.step.saturating_sub(before.step));
 
+        runs = runs_about(cell, stirred).unwrap_or(runs);
+
         rounds.push(Round::over(
             steps as f64 * seconds_a_step,
-            stirred,
+            (stirred, runs),
             before.map(whose).as_ref(),
             (before.map(|_| cell), cell),
         ));
@@ -245,13 +274,13 @@ fn all_anew(past: &[Stirred], seconds_a_step: f64, cell: [i64; 2]) -> Vec<Round>
     if let (1, Some(stirred)) = (rounds.len(), before) {
         rounds.push(Round::over(
             0.0,
-            stirred,
+            (stirred, runs),
             Some(&whose(stirred)),
             (Some(cell), cell),
         ));
     }
 
-    rounds
+    (rounds, runs)
 }
 
 impl Rings {
@@ -300,21 +329,23 @@ impl Rings {
                     .all(|part| part.saturating_abs() <= MOST_CELLS_WENT_AT_ONCE)
         });
 
-        let (rounds, steps) = match goes_on {
+        let (rounds, steps, runs) = match goes_on {
             Some(last) if shown.step == last.shown.step && last.cell == cell => {
-                (Vec::new(), last.steps)
+                (Vec::new(), last.steps, last.runs)
             }
 
             Some(last) => {
                 let steps = shown.step - last.shown.step;
+                let runs = runs_about(cell, latest).unwrap_or(last.runs);
+
                 let round = Round::over(
                     steps as f64 * stirring.seconds_a_step,
-                    latest,
+                    (latest, runs),
                     Some(&last.whose),
                     (Some(last.cell), cell),
                 );
 
-                (vec![round], steps.max(1))
+                (vec![round], steps.max(1), runs)
             }
 
             None => {
@@ -323,10 +354,9 @@ impl Rings {
                     shown.step.saturating_sub(stirring.past[before].step)
                 });
 
-                (
-                    all_anew(stirring.past, stirring.seconds_a_step, cell),
-                    steps.max(1),
-                )
+                let (rounds, runs) = all_anew(stirring.past, stirring.seconds_a_step, cell);
+
+                (rounds, steps.max(1), runs)
             }
         };
 
@@ -371,6 +401,7 @@ impl Rings {
                 cell,
                 room,
                 whose: whose(latest),
+                runs,
             },
             rounds,
             has_run: Cell::new(false),

@@ -223,6 +223,7 @@ fn stirs_in(entities: &Entities) -> Vec<Stirred> {
                     at: DVec2::new(stir.at.x, stir.at.z),
                     right: stir.right,
                     half: stir.half,
+                    carried: stir.carried,
                     draught: stir.draught,
                     churn: stir.churn,
                     is_round: stir.is_round,

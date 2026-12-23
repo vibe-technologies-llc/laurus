@@ -698,6 +698,7 @@ fn thing(whose: u64, at: DVec2) -> Stir {
         at,
         right: Vec2::X,
         half: Vec2::splat(RADIUS),
+        carried: Vec2::ZERO,
         draught: DEEP,
         churn: 0.0,
         is_round: true,
@@ -713,6 +714,7 @@ fn goes_round(step: u64) -> Stir {
         at: (toward * 4.0).as_dvec2(),
         right: toward,
         half: Vec2::new(0.6, 1.6),
+        carried: Vec2::ZERO,
         draught: DEEP,
         churn: 0.5,
         is_round: false,
@@ -765,8 +767,7 @@ fn risen_once_let_go(away: f64, seconds: f64) -> f64 {
         * -f64::from(DEEP)
 }
 
-#[test]
-fn rings_spread_as_waves_over_deep_water_do() {
+fn spread_as_waves_over_deep_water_do(carried: Vec2) {
     if gpu_is_skipped() {
         return;
     }
@@ -779,7 +780,10 @@ fn rings_spread_as_waves_over_deep_water_do() {
     let mut past = vec![
         Stirred {
             step: 0,
-            stirs: vec![thing(1, centre)],
+            stirs: vec![Stir {
+                carried,
+                ..thing(1, centre)
+            }],
         },
         Stirred {
             step: 1,
@@ -804,11 +808,12 @@ fn rings_spread_as_waves_over_deep_water_do() {
         let seen = sighted(&mut lit, &mut eye, (None, stirred(&past)), view);
 
         let seconds = step as f64 * A_STEP;
+        let went = carried.as_dvec2() * seconds;
         let mut most_off: f64 = 0.0;
         let mut highest: f64 = 0.0;
 
         for place in places_seen(&seen, &view).iter().step_by(3511) {
-            let away = DVec2::new(place.x, place.z).distance(centre);
+            let away = DVec2::new(place.x, place.z).distance(centre + went);
             let truth = risen_once_let_go(away, seconds);
 
             most_off = most_off.max((truth - place.y).abs());
@@ -819,6 +824,60 @@ fn rings_spread_as_waves_over_deep_water_do() {
     }
 
     lit.heard_nothing();
+}
+
+#[test]
+fn rings_spread_as_waves_over_deep_water_do() {
+    spread_as_waves_over_deep_water_do(Vec2::ZERO);
+}
+
+#[test]
+fn rings_in_a_river_spread_as_in_a_lake_and_go_down_with_it() {
+    spread_as_waves_over_deep_water_do(Vec2::new(2.3, -1.1));
+}
+
+#[test]
+fn what_a_river_carries_along_leaves_no_wake_and_what_it_runs_past_does() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let runs = Vec2::new(2.0, 0.0);
+
+    let [drifts, stays] = [1.0, 0.0].map(|share| {
+        let mut lit = swelling(Vec2::splat(80.0), DVec3::ZERO, Mat3::IDENTITY);
+        let past: Vec<Stirred> = (0..=120)
+            .map(|step| {
+                let went = runs.as_dvec2() * (step as f64 - 120.0) * A_STEP * share;
+
+                Stirred {
+                    step,
+                    stirs: vec![Stir {
+                        carried: runs,
+                        ..thing(1, went)
+                    }],
+                }
+            })
+            .collect();
+        let mut eye = Eye::new();
+        let view = straight_down(DVec3::Y * 12.0, 1.0);
+
+        for number in 0..past.len() - 1 {
+            passes_by(&mut lit, &mut eye, &past[number..=number], view);
+        }
+
+        let seen = sighted(&mut lit, &mut eye, (None, stirred(&past[120..])), view);
+        let beside: Vec<DVec3> = places_seen(&seen, &view)
+            .into_iter()
+            .filter(|place| place.with_y(0.0).length() > f64::from(RADIUS) * 1.2)
+            .collect();
+
+        lit.heard_nothing();
+        heights_of(&beside)
+    });
+
+    assert!(stays > 0.05, "{stays}");
+    assert!(drifts < 0.2 * stays, "{drifts} beside {stays}");
 }
 
 #[test]

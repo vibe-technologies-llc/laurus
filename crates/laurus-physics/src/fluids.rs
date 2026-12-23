@@ -6,7 +6,7 @@ use bevy_ecs::{
     query::Without,
     system::{Query, Res, ResMut},
 };
-use glam::{DQuat, DVec2, DVec3, Vec3};
+use glam::{DQuat, DVec2, DVec3, Vec2, Vec3};
 use laurus_core::river::Course;
 use laurus_scene::{Clock, Kind, Standing};
 use rapier3d_f64::{
@@ -401,6 +401,19 @@ impl<'a> Flow<'a> {
                     face.top > top || (face.top == top && has_the_say)
                 })
         })
+    }
+
+    pub(crate) fn runs_at(&self, face: &Face) -> Vec2 {
+        if self.is_a_river() {
+            DVec2::new(face.velocity.x, face.velocity.z).as_vec2()
+        } else {
+            Vec2::ZERO
+        }
+    }
+
+    pub(crate) fn is_under_another(&self, among: &[Self], at: DVec3) -> bool {
+        self.over(at)
+            .is_some_and(|face| self.is_outdone(among, at, f64::INFINITY, face.top))
     }
 
     pub fn over(&self, at: DVec3) -> Option<Face> {

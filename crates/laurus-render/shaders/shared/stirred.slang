@@ -21,6 +21,7 @@ public struct Round
     public float seconds;
     public uint stirs;
     public uint isAfresh;
+    public float2 drift;
 };
 
 public float2 metresFromTheEye(Round round, int2 stored)

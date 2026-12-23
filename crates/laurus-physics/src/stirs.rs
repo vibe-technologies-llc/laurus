@@ -17,6 +17,7 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     parts::Walker,
     physics::{InSolids, Physics, owner, turn_of, volume_of, wide},
+    rivers::Rivers,
     swells::Seas,
     vehicles::Rolling,
     walking::Walking,
@@ -43,6 +44,7 @@ pub struct Stir {
     pub at: DVec3,
     pub right: Vec2,
     pub half: Vec2,
+    pub carried: Vec2,
     pub draught: f32,
     pub churn: f32,
     pub is_round: bool,
@@ -174,6 +176,7 @@ fn stirred_by(
             at: middle.with_y(water.top),
             right: Vec2::new(right.x as f32, right.z as f32),
             half: Vec2::new(wide_by as f32, long_by as f32),
+            carried: flow.runs_at(&water),
             draught: draught as f32,
             churn: churn as f32,
             is_round,
@@ -182,7 +185,23 @@ fn stirred_by(
     ))
 }
 
-fn washed_by(entity: Entity, screw: &Screw, rolling: &Rolling, at: DVec3) -> Option<Stir> {
+fn runs_nearest(stirs: &[Stir], at: DVec3) -> Vec2 {
+    stirs
+        .iter()
+        .min_by(|one, other| {
+            let [one, other] = [one, other].map(|stir| stir.at.distance_squared(at));
+
+            one.total_cmp(&other)
+        })
+        .map_or(Vec2::ZERO, |stir| stir.carried)
+}
+
+fn washed_by(
+    entity: Entity,
+    screw: &Screw,
+    rolling: &Rolling,
+    (at, carried): (DVec3, Vec2),
+) -> Option<Stir> {
     let churn = smoothly(SPINS_THAT_FOAM, SPINS_THAT_FOAM_WHOLLY, rolling.spins.abs());
 
     (rolling.touches && churn > 0.0).then(|| Stir {
@@ -190,6 +209,7 @@ fn washed_by(entity: Entity, screw: &Screw, rolling: &Rolling, at: DVec3) -> Opt
         at,
         right: Vec2::X,
         half: Vec2::splat((f64::from(screw.across) * SPREADS_THE_WASH) as f32),
+        carried,
         draught: 0.0,
         churn: churn as f32,
         is_round: true,
@@ -201,7 +221,11 @@ pub fn waters_are_stirred(
     physics: Res<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    (seas, fluids): (Seas<'_, '_>, Query<'_, '_, (Entity, &Fluid, &InSolids)>),
+    (seas, rivers, fluids): (
+        Seas<'_, '_>,
+        Res<'_, Rivers>,
+        Query<'_, '_, (Entity, &Fluid, &InSolids)>,
+    ),
     walkers: Query<'_, '_, &Walking, With<Walker>>,
     screws: Query<'_, '_, (Entity, &Screw, &Rolling)>,
 ) {
@@ -213,49 +237,58 @@ pub fn waters_are_stirred(
     };
     let mut moves = false;
 
-    for (entity, fluid, held) in &fluids {
-        if !seas.is_in_a_water(&whereabouts, entity) {
-            continue;
-        }
+    let flows: Vec<Flow<'_>> = fluids
+        .iter()
+        .filter(|(entity, ..)| seas.is_in_a_water(&whereabouts, *entity))
+        .flat_map(|(entity, fluid, held)| {
+            let swells = seas.over(&sea, &whereabouts, entity);
+            let standing = whereabouts.standing(entity);
 
-        let swells = seas.over(&sea, &whereabouts, entity);
+            physics.flows_of(entity, fluid, held, &standing, 0.0, swells)
+        })
+        .chain(rivers.flows(wide(physics.world.gravity), 0.0))
+        .collect();
 
-        for flow in physics.flows_of(
-            entity,
-            fluid,
-            held,
-            &whereabouts.standing(entity),
-            0.0,
-            swells,
-        ) {
-            let found = physics.world.intersect_aabb_conservative(
-                flow.reaches_with_its_crests(),
-                QueryFilter::exclude_fixed().exclude_sensors(),
-            );
+    for flow in &flows {
+        let found = physics.world.intersect_aabb_conservative(
+            flow.reaches_with_its_crests(),
+            QueryFilter::exclude_fixed().exclude_sensors(),
+        );
 
-            for (_, solid) in found {
-                let Some(body) = solid
-                    .parent()
-                    .and_then(|body| physics.world.bodies.get(body))
-                else {
-                    continue;
-                };
-                let walking = owner(body.user_data).and_then(|entity| walkers.get(entity).ok());
+        for (_, solid) in found {
+            let Some(body) = solid
+                .parent()
+                .and_then(|body| physics.world.bodies.get(body))
+            else {
+                continue;
+            };
+            let walking = owner(body.user_data).and_then(|entity| walkers.get(entity).ok());
 
-                if let Some((stir, is_moving)) = stirred_by(&flow, solid, body, walking) {
-                    stirred.stirs.push(stir);
-                    moves |= is_moving;
-                }
+            if let Some((stir, is_moving)) = stirred_by(flow, solid, body, walking)
+                && !flow.is_under_another(&flows, stir.at)
+            {
+                stirred.stirs.push(stir);
+                moves |= is_moving;
             }
         }
     }
 
     if !stirred.stirs.is_empty() {
-        stirred
-            .stirs
-            .extend(screws.iter().filter_map(|(entity, screw, rolling)| {
-                washed_by(entity, screw, rolling, whereabouts.standing(entity).at)
-            }));
+        let washed: Vec<Stir> = screws
+            .iter()
+            .filter_map(|(entity, screw, rolling)| {
+                let at = whereabouts.standing(entity).at;
+
+                washed_by(
+                    entity,
+                    screw,
+                    rolling,
+                    (at, runs_nearest(&stirred.stirs, at)),
+                )
+            })
+            .collect();
+
+        stirred.stirs.extend(washed);
     }
 
     stirs.hears(stirred, moves);

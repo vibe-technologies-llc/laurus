@@ -1456,7 +1456,6 @@ public Surface surfaceOf(
         if ((material.flags & WAVES) != 0)
         {
             Sea sea;
-            RingsSeen rings = {};
 
             if ((material.flags & RUNS) != 0)
             {
@@ -1468,9 +1467,9 @@ public Surface surfaceOf(
             else
             {
                 sea = seaAt(instance, reached.place.xz, laying.reach, material);
-                rings = ringsSeenAt(reached.place.xz, laying.reach);
             }
 
+            RingsSeen rings = ringsSeenAt(reached.place.xz, laying.reach);
             float2 slope = sea.slope + rings.slope;
             float3 leaned = float3(-slope.x, 0.0, -slope.y);
 

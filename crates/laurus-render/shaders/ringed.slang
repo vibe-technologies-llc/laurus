@@ -12,6 +12,28 @@ static const float SECONDS_FOAM_LASTS = 3.5;
 static const float FOAM_A_SECOND = 5.0;
 static const float HIGHEST = 2.0;
 
+float foamLeftAt(int2 stored)
+{
+    return wasThere(round, stored) ? before[wrapped(stored)].z : 0.0;
+}
+
+float foamThatDriftedTo(int2 stored)
+{
+    if (all(round.drift == 0.0))
+    {
+        return foamLeftAt(stored);
+    }
+
+    float2 from = -round.drift / METRES_OF_A_RING;
+    float2 share = frac(from);
+    int2 first = stored + int2(floor(from));
+
+    return lerp(
+        lerp(foamLeftAt(first), foamLeftAt(first + int2(1, 0)), share.x),
+        lerp(foamLeftAt(first + int2(0, 1)), foamLeftAt(first + int2(1, 1)), share.x),
+        share.y);
+}
+
 [shader("compute")]
 [numthreads(THREADS_OF_A_LINE, 1, 1)]
 void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
@@ -33,9 +55,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
         int2 stored = int2(thread * PLACES_OF_A_THREAD + own, group.y);
         Pressed pressed = pressedAt(stirs, round.stirs, metresFromTheEye(round, stored));
         float2 went = held[stored.x] * OF_THE_WHOLE - float2(pressed.now, 0.0);
-        float foam = wasThere(round, stored)
-            ? before[wrapped(stored)].z * exp(-round.seconds / SECONDS_FOAM_LASTS)
-            : 0.0;
+        float foam = foamThatDriftedTo(stored) * exp(-round.seconds / SECONDS_FOAM_LASTS);
 
         foam += pressed.churn * FOAM_A_SECOND * round.seconds;
 
