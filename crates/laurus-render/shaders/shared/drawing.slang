@@ -123,6 +123,26 @@ struct OfAllLights : ITree
     }
 };
 
+struct OfAllLightsWhicheverWayTheyFace : ITree
+{
+    uint levels()
+    {
+        return frame.levelsOfTheBoughs;
+    }
+
+    Bough bough(uint index)
+    {
+        return boughs[index];
+    }
+
+    float given(Bough bough, Stands stands)
+    {
+        bough.within = -1.0;
+
+        return givenBy(bough, stands);
+    }
+};
+
 struct OfOneMesh : ITree
 {
     uint heaped;
@@ -326,6 +346,38 @@ public Drawn drawnFor(Stands stands, float chance, float another)
     drawn.instance = leaf.what;
     drawn.triangle = within.what;
     drawn.share = within.what == NO_LIGHT ? 0.0 : drawn.share * within.share;
+
+    return drawn;
+}
+
+public Drawn drawnWhicheverWayItFaces(float3 place, float chance, float another)
+{
+    OfAllLightsWhicheverWayTheyFace all;
+    Climbed leaf = climbed(all, amongAllLights(Stands.at(place, float3(0.0))), chance);
+    Drawn drawn;
+
+    drawn.instance = NO_LIGHT;
+    drawn.triangle = 0;
+    drawn.lamp = NO_LIGHT;
+    drawn.share = leaf.what == NO_LIGHT ? 0.0 : leaf.share;
+
+    if (drawn.share <= 0.0)
+    {
+        return drawn;
+    }
+
+    if ((leaf.what & A_LAMP) != 0)
+    {
+        drawn.lamp = leaf.what & ~A_LAMP;
+
+        return drawn;
+    }
+
+    Picked picked = pickedByItsArea(instances[leaf.what], another);
+
+    drawn.instance = leaf.what;
+    drawn.triangle = picked.triangle;
+    drawn.share *= picked.share;
 
     return drawn;
 }

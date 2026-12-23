@@ -58,11 +58,12 @@ float3 givenBackBy(Surface surface, float3 along, float far)
 
 float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chance)
 {
+    float3 byALight = arrivingAlongTheFogByALight(from, along, far, chance);
     Met met = metSomewhere(from, along, far, chance);
 
     if (met.share <= 0.0)
     {
-        return 0.0;
+        return byALight;
     }
 
     float3 place = from + along * met.far;
@@ -70,7 +71,7 @@ float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chan
     float3 around = (heard.around + heard.behind) * 0.5
         + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
 
-    return met.share
+    return byALight + met.share
         * (arrivingInTheFog(met, place, along, CANDIDATES, chance) + around * met.colour() * met.weight);
 }
 

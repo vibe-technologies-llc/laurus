@@ -919,6 +919,10 @@ that is.
   they hit is lit by the sun, by one lamp drawn as a path draws one and by the probes as they were, which is every bounce after the first for the price
   of a read. Glass is gone through, up to four panes, with its tint. A ray that meets what glows by itself tells nothing of it, as aiming does, so what a
   hit is given by it is whole and not the share a path would weigh it by (`arrivingByTheLightsAlone`), but in a scene seen straight on. `steeped` lays the rays into the atlas.
+- **What a lamp lights of the fog is looked for near the lamp** (`arrivingAlongTheFogByALight`): one light is drawn whichever way it faces, as it lights fog that is not where
+  the probe is, and the place along the ray is taken by the angle it is seen under from there (`metAbout`), so what comes back grows as the ray nears the lamp and not as its square.
+  A place taken anywhere along the ray lay at the lamp once in some thousand rays, and then lit a house across the street for ten frames
+  (`fog_close_about_a_lamp_never_flashes_over_a_wall_far_from_it`). In a murk it is still taken anywhere.
 - **`BLOCKS_LIT_A_FRAME` blocks are lit a frame**, those longest unlit first, the finer oftener. One never lit goes before all, the coarsest first and all
   of it at once, so nothing is black on a cut. A round weighs four in as many as were heard, so the first, which knew no bounce, are soon
   forgotten. After `ROUNDS_BEFORE_REST` rounds in a still world a probe is lit no more

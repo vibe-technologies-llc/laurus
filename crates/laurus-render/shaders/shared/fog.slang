@@ -7,6 +7,7 @@ import shared.viewed;
 
 static const float SMALL = 1e-3;
 static const float LEAST_SCATTERED = 1e-5;
+static const float LEAST_ASIDE = 0.01;
 
 static const uint OF_THE_WHOLE = 0;
 
@@ -173,6 +174,11 @@ public struct Met
         return met;
     }
 
+    public bool isOfTheWhole()
+    {
+        return of == OF_THE_WHOLE;
+    }
+
     public float3 colour()
     {
         return of == OF_THE_WHOLE ? frame.fogColour : frame.murk[of - 1].colour;
@@ -293,6 +299,31 @@ public Met metSomewhere(float3 from, float3 along, float far, inout Chance chanc
     Picked picked = pickedAmong(from, along, far, chance);
 
     return picked.chosen > 0.0 ? metIn(picked, from, along, far, chance.one()) : Met.nothing();
+}
+
+float thicknessOfTheWholeAt(float3 place)
+{
+    return frame.fogThickness * exp(-max(place.y + frame.eyeAboveTheFog, 0.0) * frame.fogThinning);
+}
+
+public Met metAbout(float3 about, float3 from, float3 along, float far, float chance)
+{
+    float nearest = dot(about - from, along);
+    float aside = max(length(about - from - along * nearest), LEAST_ASIDE);
+    float first = atan(-nearest / aside);
+    float last = atan((far - nearest) / aside);
+    float beyond = aside * tan(lerp(first, last, chance));
+    Met met = Met.nothing();
+
+    met.share = 1.0;
+    met.far = clamp(nearest + beyond, 0.0, far);
+    met.weight = thicknessOfTheWholeAt(from + along * met.far)
+        * clearOver(from, along, met.far)
+        * (last - first)
+        * (aside * aside + beyond * beyond)
+        / aside;
+
+    return met;
 }
 
 public Met metInTurn(float3 from, float3 along, float far, float share, inout Chance chance)

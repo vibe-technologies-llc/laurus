@@ -789,6 +789,7 @@ struct Scatterer
     bool inTheFog;
     bool resamples;
     bool isLitByTheLightsAlone;
+    bool isLitByTheSunAlone;
     Met met;
     float3 place;
     float3 along;
@@ -979,7 +980,7 @@ Arrived arrivedAt(Scatterer scatterer, uint candidates, float far, inout Chance 
         {
             aimed = atTheSunFrom(scatterer, chance);
         }
-        else if (frame.lights > 0)
+        else if (frame.lights > 0 && !scatterer.isLitByTheSunAlone)
         {
             aimed = atTheLights(scatterer, candidates, chance);
         }
@@ -1011,7 +1012,36 @@ public float3 arrivingByTheLightsAlone(Surface surface, Lobes lobes, uint candid
 
 public float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)
 {
-    return arrivedAt(Scatterer.inTheFogAt(met, place, along), candidates, met.far, chance).light;
+    Scatterer scatterer = Scatterer.inTheFogAt(met, place, along);
+
+    scatterer.isLitByTheSunAlone = met.isOfTheWhole();
+
+    return arrivedAt(scatterer, candidates, met.far, chance).light;
+}
+
+public float3 arrivingAlongTheFogByALight(float3 from, float3 along, float far, inout Chance chance)
+{
+    if (frame.lights == 0 || frame.fogThickness <= 0.0)
+    {
+        return 0.0;
+    }
+
+    Drawn drawn = drawnWhicheverWayItFaces(from, chance.one(), chance.one());
+    float2 spot = chance.two();
+    Offered seen = offeredByWhatWasDrawn(drawn, spot, from);
+    Met met = metAbout(from + seen.toward * seen.far, from, along, far, chance.one());
+    float3 place = from + along * met.far;
+    Offered offered = offeredByWhatWasDrawn(drawn, spot, place);
+    float density = drawn.share * offered.densityOfASpot;
+
+    if (density <= 0.0 || luminance(offered.light) <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float3 light = offered.light * met.colour() * (met.phase(dot(along, offered.toward)) * met.weight / density);
+
+    return Aimed.atALight(light, place, offered.toward, offered.far).reached(chance);
 }
 
 public struct Ray

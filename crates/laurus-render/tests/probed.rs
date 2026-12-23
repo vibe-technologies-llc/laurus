@@ -1,13 +1,15 @@
 use std::iter::repeat_n;
 
-use glam::Vec3;
+use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_render::{Effort, Exposure, Grading, Lamp, Lens, Lit as Lighting, Shutter, Sky, View};
+use laurus_render::{
+    Cone, Effort, Exposure, Fog, Grading, Lamp, Lens, Lit as Lighting, Shutter, Sky, View,
+};
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, Square, matt, mean_nits},
-    particles::{alike, one_at, solid},
+    lighting::{Lit, NIGHT, Square, matt, mean_nits, walked},
+    particles::{self, alike, one_at, solid},
 };
 
 const PICTURE: Size = Size {
@@ -374,4 +376,59 @@ fn a_puff_in_a_closed_room_takes_no_light_of_the_sky() {
         open > 0.0 && closed <= open * SHARE_OF_THE_SKY_THAT_COMES_THROUGH_A_WALL,
         "{closed} in a closed room and {open} in an open one"
     );
+}
+
+#[test]
+fn fog_close_about_a_lamp_never_flashes_over_a_wall_far_from_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let wall = Square {
+        centre: Vec3::new(0.0, 0.0, -12.0),
+        right: Vec3::X * 12.0,
+        up: Vec3::Y * 12.0,
+        material: matt(0.5, 0.0),
+    };
+    let upward = Lamp {
+        at: DVec3::new(0.0, 8.0, -4.0),
+        toward: Vec3::Y,
+        candela: Vec3::splat(400.0),
+        cone: Some(Cone {
+            inner: 0.5,
+            outer: 0.6,
+        }),
+        ..lamp()
+    };
+    let view = View {
+        position: DVec3::new(0.0, 0.0, 6.0),
+        toward: Vec3::NEG_Z,
+        ..within(Vec3::ZERO, 2.0)
+    };
+
+    let mut lit = Lit::of(&[wall]).seen_at(PICTURE);
+
+    lit.fog = Some(Fog {
+        lost_a_metre: 0.006,
+        reflects: Vec3::splat(0.95),
+        forward: 0.0,
+        level: 0.0,
+        thins_over: 1e4,
+    });
+
+    let found = [66, 132, 252, 396].map(|frames| {
+        let walked = walked(view, DVec3::X * 0.01, frames);
+
+        mean_nits(&lit.filmed(&[upward], NIGHT, particles::RASTERIZED, walked)).y
+    });
+    let [least, most] = [f32::min, f32::max].map(|further| found.into_iter().reduce(further));
+
+    assert!(
+        least
+            .zip(most)
+            .is_some_and(|(least, most)| least > 0.0 && most < least * 1.5),
+        "the wall is lit by {found:?} nits"
+    );
+
+    lit.heard_nothing();
 }
