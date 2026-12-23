@@ -44,12 +44,13 @@ paths:
   entity or below it, which is how the two know of one another.
 - **Water is a filled solid with no floor** (`Inside::Filled`, `render.md`) whose material has `waves`. Light that goes
   in is not tinted by the surface, only by how far it goes.
-- **Water within other water is one water** (`struckWithin`, `DimmedByWater`): a path knows whose face it went in through (`Ray::water`), and until it
+- **Water within other water is one water** (`struckWithin`, `WatersCrossed`): a path knows whose face it went in through (`Ray::water`), and until it
   leaves by that one it goes straight on through the face of any other, coming in or going out, as if it were not there. Only when it leaves another's with none
-  above it (`isUnderWater`, one short ray, asked nowhere else) is it out of the water, as where what it went in through has ended. A shadow ray counts the
+  above it (`looksUp`, one short ray, asked nowhere else) is it out of the water, as where what it went in through has ended. A shadow ray counts the
   water that dims it most and not the sum. So a river runs in under the sea, one river into another, and what is seen is the highest face alone, which is what
-  lifts too, in light traced and by the sun alike (`water_within_other_water_is_not_seen_and_dims_nothing`). A path that meets no second water does nothing more than
-  compare a number.
+  lifts too, in light traced and by the sun alike (`water_within_other_water_is_not_seen_and_dims_nothing`). **Where one water at most lies, the programs know of no
+  second** (`KNOWS_ONE_WATER_AT_MOST`, `Watered`, as `KNOWS_NO_WEATHER` does in `weather.md`): `lit`, `reused` and `bounced` are made without a word of it, since a branch
+  no ray takes still cost a twentieth of `lit`. Where two do, it is 0.4 ms of `lit` and 0.2 of `bounced` at 2560×1440 with the whole mouth of `scenes/cove.toml` before the eye.
 
 ## Waves
 

@@ -15,7 +15,7 @@ use crate::{
     shaders::{self, Curtain, Emitted},
 };
 
-const KNOWS_NO_WEATHER: Switches = Switches::on(1);
+pub(crate) const KNOWS_NO_WEATHER: Switches = Switches::on(1);
 const METRES_OF_A_ROUND_OF_PUDDLES: f64 = 256.0;
 const SECONDS_OF_A_ROUND: f64 = 64.0;
 const NO_PICTURE: u32 = u32::MAX;

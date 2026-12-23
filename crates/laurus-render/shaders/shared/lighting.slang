@@ -69,6 +69,7 @@ public struct Lamp
 [[vk::binding(45, 0)]] public RWStructuredBuffer<uint> rayCounts;
 
 [vk::constant_id(0)] const bool COUNTS_RAYS = false;
+[vk::constant_id(2)] const bool KNOWS_ONE_WATER_AT_MOST = false;
 
 static uint raysCast = 0;
 
@@ -222,7 +223,7 @@ Struck struckFrom<let BLENDS_ARE_WHOLE : bool>(float3 from, float3 along, float 
 }
 
 static const float WATER_OVER_WATER_AT_MOST = 32.0;
-static const uint WATERS_CROSSED_AT_MOST = 6;
+static const uint LOOKED_AT_MOST = 13;
 static const float PAST_A_FACE = 1e-4;
 
 bool isOfWater(uint instance)
@@ -237,32 +238,50 @@ bool isLeft(Struck hit, float3 along)
     return dot(reachedIn(instance, triangleOf(instance, hit.triangle), hit.between).normal, along) > 0.0;
 }
 
-bool isUnderWater(float3 place, inout Chance chance)
+float past(float far)
 {
-    float3 up = float3(0.0, 1.0, 0.0);
-    Struck over = struckFrom<false>(place, up, PAST_A_FACE, chance);
-
-    return over.anything
-        && over.far < WATER_OVER_WATER_AT_MOST
-        && isOfWater(over.instance)
-        && isLeft(over, up);
+    return far * (1.0 + PAST_A_FACE) + PAST_A_FACE;
 }
 
-Struck struckWithin(uint water, float3 from, float3 along, float width, inout Chance chance)
+Struck struckWithin(uint water, float3 from, float3 along, inout Chance chance)
 {
-    Struck hit = struck(from, along, width, chance);
+    static const float3 UP = float3(0.0, 1.0, 0.0);
 
-    for (uint crossed = 0; water != NO_WATER && crossed < WATERS_CROSSED_AT_MOST; crossed++)
+    Struck hit = {};
+    float nearest = 0.0;
+    bool looksUp = false;
+
+    for (uint looked = 0; looked < LOOKED_AT_MOST; looked++)
     {
-        if (!hit.anything
-            || hit.instance == water
-            || !isOfWater(hit.instance)
-            || (isLeft(hit, along) && !isUnderWater(from + along * hit.far, chance)))
+        Struck found = struckFrom<false>(
+            looksUp ? from + along * hit.far : from,
+            looksUp ? UP : along,
+            looksUp ? PAST_A_FACE : nearest,
+            chance);
+
+        if (!looksUp)
+        {
+            hit = found;
+        }
+
+        if (KNOWS_ONE_WATER_AT_MOST
+            || water == NO_WATER
+            || !found.anything
+            || (!looksUp && found.instance == water)
+            || !isOfWater(found.instance))
         {
             break;
         }
 
-        hit = struckFrom<false>(from, along, hit.far * (1.0 + PAST_A_FACE) + PAST_A_FACE, chance);
+        bool leaves = isLeft(found, looksUp ? UP : along);
+
+        if (looksUp && !(leaves && found.far < WATER_OVER_WATER_AT_MOST))
+        {
+            break;
+        }
+
+        looksUp = !looksUp && leaves;
+        nearest = looksUp ? nearest : past(hit.far);
     }
 
     return hit;
@@ -317,41 +336,57 @@ struct Dimmed
     }
 };
 
-struct DimmedByWater
+struct WatersCrossed
 {
-    Dimmed first;
-    Dimmed others;
-    uint water;
+    uint first;
+    uint other;
+    float behind;
+    float open;
 
-    static DimmedByWater notAtAll()
+    static WatersCrossed none()
     {
-        DimmedByWater dimmed;
+        WatersCrossed crossed;
 
-        dimmed.first = Dimmed.notAtAll();
-        dimmed.others = Dimmed.notAtAll();
-        dimmed.water = NO_WATER;
+        crossed.first = NO_WATER;
+        crossed.other = NO_WATER;
+        crossed.behind = 0.0;
+        crossed.open = 0.0;
 
-        return dimmed;
+        return crossed;
     }
 
     [mutating]
-    void crosses(uint instance, Material material, bool entering, float at)
+    bool isWithinAnother(uint instance, bool entering, float at)
     {
-        water = water == NO_WATER ? instance : water;
+        first = first == NO_WATER ? instance : first;
 
-        if (instance == water)
+        if (instance == first)
         {
-            first.crosses(material, entering, at);
+            return false;
         }
-        else
-        {
-            others.crosses(material, entering, at);
-        }
+
+        other = instance;
+        behind += entering ? -at : at;
+        open += entering ? 1.0 : -1.0;
+
+        return true;
     }
 
-    float3 over(float far)
+    float3 passed(float far)
     {
-        return min(first.over(far), others.over(far));
+        if (other == NO_WATER)
+        {
+            return 1.0;
+        }
+
+        Material within = materials[instances[other].material];
+        Dimmed dimmed = Dimmed.notAtAll();
+
+        dimmed.crosses(within, true, 0.0);
+        dimmed.taken = within.absorbed * behind;
+        dimmed.open = within.absorbed * open;
+
+        return dimmed.over(far);
     }
 };
 
@@ -360,7 +395,7 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
     Dimmed dimmed = Dimmed.notAtAll();
-    DimmedByWater byWater = DimmedByWater.notAtAll();
+    WatersCrossed waters = WatersCrossed.none();
 
     ray.Origin = from;
     ray.Direction = along;
@@ -382,14 +417,13 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
 
         if (material.transmission > 0.0)
         {
-            if ((material.flags & WAVES) != 0)
-            {
-                byWater.crosses(
-                    instance,
-                    material,
-                    query.CandidateTriangleFrontFace(),
-                    query.CandidateTriangleRayT());
+            bool entering = query.CandidateTriangleFrontFace();
+            float at = query.CandidateTriangleRayT();
 
+            if (!KNOWS_ONE_WATER_AT_MOST
+                && (material.flags & WAVES) != 0
+                && waters.isWithinAnother(instance, entering, at))
+            {
                 continue;
             }
 
@@ -397,8 +431,8 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
                 instance,
                 query.CandidatePrimitiveIndex(),
                 query.CandidateTriangleBarycentrics(),
-                query.CandidateTriangleFrontFace(),
-                query.CandidateTriangleRayT());
+                entering,
+                at);
 
             continue;
         }
@@ -416,7 +450,7 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
 
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT
         ? float3(0.0)
-        : dimmed.over(far) * byWater.over(far);
+        : KNOWS_ONE_WATER_AT_MOST ? dimmed.over(far) : min(dimmed.over(far), waters.passed(far));
 }
 
 public struct Stained
@@ -1148,7 +1182,7 @@ Along gathered<let SHOWS_DECALS : bool>(
         }
         else
         {
-            hit = struckWithin(ray.water, ray.from, ray.along, ray.width, chance);
+            hit = struckWithin(ray.water, ray.from, ray.along, chance);
 
             if (ray.inside)
             {

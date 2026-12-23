@@ -375,7 +375,7 @@ struct Known {
     stock: Stock,
     reshaped: u64,
     most: Sorted,
-    are_waved: bool,
+    waters: u32,
     are_panes: bool,
     let_light_through: bool,
 }
@@ -383,7 +383,7 @@ struct Known {
 impl Known {
     fn of(placings: &Placings, world: &World) -> Result<Self> {
         let mut most = Sorted::default();
-        let mut are_waved = false;
+        let mut waters: u32 = 0;
         let mut are_panes = false;
         let mut let_light_through = false;
 
@@ -391,7 +391,11 @@ impl Known {
             let mesh = world.mesh(*mesh)?;
 
             most.counts(world.is_cut(mesh.material), mesh.count, (*count, 1));
-            are_waved |= world.is_waved(mesh.material);
+
+            if world.is_waved(mesh.material) {
+                waters = waters.saturating_add(*count);
+            }
+
             are_panes |= world.is_a_pane(mesh.material);
             let_light_through |= world.lets_light_through(mesh.material);
 
@@ -405,7 +409,7 @@ impl Known {
             stock: world.stock(),
             reshaped: world.reshaped(),
             most,
-            are_waved,
+            waters,
             are_panes,
             let_light_through,
         })
@@ -429,6 +433,7 @@ pub(crate) struct Readied {
     pub shows_stars: bool,
     pub sees_panes: bool,
     pub stains: bool,
+    pub are_waters_met: bool,
     pub from: [DVec3; 2],
     pub sent: Sent,
     pub overcast: Option<Overcast>,
@@ -926,7 +931,8 @@ impl Eye {
             Some(known) if known.is_still_so(scene.placings, world) => known,
             _ => Known::of(scene.placings, world)?,
         };
-        let is_waved = known.are_waved;
+        let is_waved = known.waters > 0;
+        let are_waters_met = known.waters > 1;
         let sees_panes = known.are_panes && effort.reconstructed && effort.lit == Lit::Traced;
         let stains = known.let_light_through && effort.lit == Lit::Rasterized;
         let is_seen_straight_on = view.flat.is_some();
@@ -935,7 +941,7 @@ impl Eye {
         } else {
             Kindles::Nothing
         };
-        let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
+        let is_blown = is_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
         let basis = Basis::of(&centred, size);
@@ -1327,6 +1333,7 @@ impl Eye {
             shows_stars: stars.is_some(),
             sees_panes,
             stains,
+            are_waters_met,
             from: [view.position, before.view.position],
             sent,
             overcast,

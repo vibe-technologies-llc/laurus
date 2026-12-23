@@ -21,7 +21,7 @@ use crate::{
         Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, Starring, bounced,
         composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
     },
-    weather::Weathered,
+    watered::{Bouncing, Watered},
     world::World,
 };
 
@@ -150,10 +150,10 @@ pub(crate) struct Before {
 }
 
 pub struct Reconstruction {
-    reused: Either,
-    bounced: Weathered<Either>,
+    reused: Watered<Either>,
+    bounced: Bouncing,
     merged: Compute,
-    lit: Either,
+    lit: Watered<Either>,
     denoiser: Denoiser,
     reconstructed_by: ReconstructedBy,
     composed: Compute,
@@ -293,12 +293,16 @@ impl Reconstruction {
         let (denoiser, reconstructed_by) = Denoiser::chosen(gpu)?;
 
         Ok(Self {
-            reused: Either::new(device, &reused::PROGRAM, &reused::COMPUTE_MAIN)?,
-            bounced: Weathered::made(|switches| {
+            reused: Watered::made(|switches| {
+                Either::switched(device, &reused::PROGRAM, &reused::COMPUTE_MAIN, switches)
+            })?,
+            bounced: Bouncing::made(|switches| {
                 Either::switched(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN, switches)
             })?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
-            lit: Either::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
+            lit: Watered::made(|switches| {
+                Either::switched(device, &lit::PROGRAM, &lit::COMPUTE_MAIN, switches)
+            })?,
             denoiser,
             reconstructed_by,
             composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
@@ -509,7 +513,7 @@ impl Reconstruction {
         let before = before.unwrap_or_else(|| Before::of(&given.surfaces));
         let room = tally.room(graph);
 
-        let mut pass = graph.compute(self.reused.by(tally), size, &reusing.bytes());
+        let mut pass = graph.compute(self.reused.by(readied).by(tally), size, &reusing.bytes());
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
@@ -632,7 +636,7 @@ impl Reconstruction {
         let lights_kept = graph.records(bytes_for(size, BYTES_OF_A_RESERVOIR));
         let bounces_kept = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.lit.by(tally), size, &[]);
+        let mut pass = graph.compute(self.lit.by(readied).by(tally), size, &[]);
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
