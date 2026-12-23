@@ -216,10 +216,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scene and runtime
 
-- [S] **A script sets how fast the world goes** (`scene.md`, `script.md`): slowed for a finishing blow or stopped for sixty milliseconds at a hit, for a while said in a person's time and eased there and back.
-  The clock has a `pace` that sound and cutscenes follow already, and no verb sets it. To be settled: over the network it is the host's alone, or is refused.
-- [S] **A view that shakes** (`scene.md`, `accessibility.md`): jolted by a script, by how hard and from where, so that what is far off shakes it less; several jolts add up and die away, the same at every frame rate.
-  *Less motion* keeps it still, and what is aimed at does not move with it.
+- [S] **A jolt felt by who joined** (`physics.md`, *When it is jolted*; `net.md`): one made by a script that runs on the host alone is not told to the others.
 - [M] **The wind moves what hangs and what is light** (`physics.md`): a sign on its hinge swings, a door bangs, an empty barrel rolls, sheltered as cloth is. A loose body feels only a `fluid` told to blow today. To be settled: what is asked, since
   bodies the wind keeps awake cost a step; a body may have to say that it is blown.
 - [M] **What a script draws and watches while a game is made** (`script.md`): lines, boxes, balls and words in the world, and values by name in a corner, for a frame or for some seconds, on in the editor and by a key in a
@@ -283,8 +280,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
-- [S] **Words that name the key** (`interface.md`, `accessibility.md`): `{open}` in a text shows the key an action is bound to, or the pad's button once a pad was used last, as its own small picture where there is one, and
-  follows whoever binds it anew. In every language and told to a screen reader by its name. To be settled: pictures of our own for each family of pads, since the makers' are not ours to give.
+- [S] **A key named as the person's own keyboard writes it** (`interface.md`, *Words that name a key*): keys are named by their place on a board of the United States, in texts and in the Settings alike.
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
@@ -295,8 +291,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **A running game takes what is changed in the editor** (`editor.md`, `scene.md`): a lamp moved or a number set while the game plays is seen in it at once, and what was tuned in play is kept in the scene where a person says so. The document
   can be changed while a game plays today, but the world hears of it only once it is played again. To be settled: what wins where the game has moved the thing since, by the field and not by the thing; and what is made, taken away
   or hung elsewhere.
-- [S] **Things set down on what is under them** (`editor.md`): one key lets all that is chosen down onto what lies below, turned to its slope or upright, and a thing that is dragged can follow the surface under the pointer and catch at the corners and
-  edges of others. By what is seen, as a thing let go over the view already stands.
+- [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; a thing dragged over a slope or up a wall turned to it, which keeps its turn now;
+  and an agent, which has no tool to set things down by.
 - [M] **Materials of a project's own, made in the editor** (`editor.md`, `asset.md`): a material is only ever part of a model today. It becomes a file, text and
   migrated, with a tile in the Files pane that shows a ball wearing it, made from there or from a picture.
   - Chosen, it is changed in the inspector under a ball or a model of one's choosing wearing it: colour, metal, roughness, relief, occlusion,
