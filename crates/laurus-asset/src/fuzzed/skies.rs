@@ -7,13 +7,25 @@ use super::{LARGEST_PICTURE, LONG_ENOUGH_FOR_THE_LARGEST_PICTURE, sealed};
 use crate::{
     library::shelf::PANORAMAS,
     panorama::{
-        Panorama, sky_shown_in_srgb,
+        Panorama,
+        kept::{
+            tests::{all_in_one, with_right_digests},
+            with_what_is_seen_from_afar_apart,
+        },
+        sky_shown_in_srgb,
         tests::{in_old_radiance, in_openexr, in_radiance},
     },
-    stored::Kind,
+    stored::{BYTES_OF_A_HEADER, Kind},
+    texture::apart::tests::with_right_digests as with_right_digests_of_levels,
 };
 
 const SIDES: [u32; 2] = [16, 8];
+const BYTES_THAT_SAY_HOW: usize = 4;
+const BYTES_BEFORE_A_SKY: usize = BYTES_OF_A_HEADER + BYTES_THAT_SAY_HOW;
+const BYTES_THAT_SAY_THERE_IS_NO_SUN: usize = 1;
+const BYTES_OF_A_LENGTH: usize = 8;
+const BYTES_BEFORE_ITS_ONE_TEXTURE: usize =
+    BYTES_THAT_SAY_HOW + BYTES_THAT_SAY_THERE_IS_NO_SUN + BYTES_OF_A_LENGTH;
 const COMPRESSED_AS: [Compression; 9] = [
     Compression::Uncompressed,
     Compression::RLE,
@@ -107,13 +119,42 @@ fn a_panorama_of_any_bytes_is_whole_or_refused() {
     });
 
     Fuzzer::of_bytes(seeds)
-        .sealed_by(|bytes| sealed(bytes, Kind::Panorama, &[]))
+        .sealed_by(|bytes| {
+            let (header, payload) = bytes.split_at(bytes.len().min(BYTES_BEFORE_A_SKY));
+
+            let bytes = [header, &with_right_digests(payload)].concat();
+
+            sealed(&bytes, Kind::Panorama, PANORAMAS.steps)
+        })
         .each(|bytes| {
             fs::write(&path, bytes).expect("a scratch file");
 
             PANORAMAS.looks(&path).expect("a file that is there");
 
             let read = PANORAMAS.looked_into(&path, Panorama::unpacked);
+
+            if let Ok(panorama) = &read {
+                holds(panorama);
+            }
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn a_sky_kept_in_one_texture_is_stepped_up_or_refused_whatever_its_bytes() {
+    let sky = Panorama::from_source(&in_radiance(SIDES, &|_, _| [1.0; 3])).expect("a panorama");
+    let before = [&[1, 0, 0, 0][..], &all_in_one(&sky, &sky.from_afar)].concat();
+
+    Fuzzer::of_bytes([before])
+        .sealed_by(|bytes| {
+            let (before, texture) = bytes.split_at(bytes.len().min(BYTES_BEFORE_ITS_ONE_TEXTURE));
+
+            [before, &with_right_digests_of_levels(texture)].concat()
+        })
+        .each(|bytes| {
+            let read = with_what_is_seen_from_afar_apart(bytes.to_vec())
+                .and_then(|stepped| Panorama::unpacked(&stepped[BYTES_THAT_SAY_HOW..]));
 
             if let Ok(panorama) = &read {
                 holds(panorama);

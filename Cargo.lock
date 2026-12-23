@@ -3968,6 +3968,7 @@ name = "laurus-vk"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "bcdec_rs",
  "blake3",
  "laurus-core",
  "laurus-fuzz",

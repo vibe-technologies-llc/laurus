@@ -1,6 +1,7 @@
 mod chosen;
 mod coded;
 mod guess;
+mod light;
 mod line;
 mod modes;
 mod spread;
@@ -9,6 +10,8 @@ mod spread;
 mod tests;
 
 use chosen::chosen_for;
+
+pub use self::light::of_light;
 
 pub const BYTES: usize = 16;
 pub const PIXELS: usize = 16;

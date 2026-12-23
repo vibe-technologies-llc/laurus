@@ -121,8 +121,8 @@ impl Block {
         );
         let mut coded = Coded::blank(&ONE_LINE);
 
-        coded.steps[0] = line.steps;
-        coded.lowest[0] = line.lowest;
+        coded.steps[0] = line.ends.map(|end| end.steps);
+        coded.lowest[0] = line.ends.map(|end| end.lowest);
         coded.indices[0] = line.indices;
         coded.error = line.error;
 
@@ -142,15 +142,15 @@ impl Block {
             let members = from_fn(|pixel| f32::from(u8::from(holds(own, pixel))));
             let line = Line::through(&pixels, &members, stepping_of(tried.mode));
 
-            for (into, steps) in coded.steps[part].iter_mut().zip(&line.steps) {
-                into[..C].copy_from_slice(steps);
+            for (into, end) in coded.steps[part].iter_mut().zip(&line.ends) {
+                into[..C].copy_from_slice(&end.steps);
             }
 
             for pixel in (0..PIXELS).filter(|pixel| holds(own, *pixel)) {
                 coded.indices[0][pixel] = line.indices[pixel];
             }
 
-            coded.lowest[part] = line.lowest;
+            coded.lowest[part] = line.ends.map(|end| end.lowest);
             coded.error += line.error;
 
             if coded.error >= under {
@@ -197,8 +197,8 @@ impl Block {
         };
 
         coded.steps[0] = [0, 1].map(|end| {
-            let [red, green, blue] = colour.steps[end];
-            let [alone] = alone.steps[end];
+            let [red, green, blue] = colour.ends[end].steps;
+            let [alone] = alone.ends[end].steps;
 
             [red, green, blue, alone]
         });

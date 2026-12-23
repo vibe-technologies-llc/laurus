@@ -96,7 +96,7 @@ pub fn lit_evenly(world: &mut World) -> laurus_render::Result<Sky> {
         toward_the_sun: Vec3::Y,
         lux_above_the_air: 0.0,
         picture: Some(PicturedSky {
-            picture: world.sky_picture(parcel, texture)?,
+            picture: world.sky_picture(parcel, texture, texture)?,
             nits: NITS_OF_THE_WALLS,
             turned: 0.0,
             sun: None,

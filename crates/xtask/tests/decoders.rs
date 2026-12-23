@@ -54,6 +54,7 @@ const STORED: &[&str] = &[
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
     "a_portrait_of_any_bytes_is_a_picture_or_refused",
     "a_panorama_of_any_bytes_is_whole_or_refused",
+    "a_sky_kept_in_one_texture_is_stepped_up_or_refused_whatever_its_bytes",
     "a_worked_surface_of_any_bytes_is_whole_or_refused",
 ];
 const TEXTURES: &[&str] = &[
@@ -240,6 +241,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(ReadForTestsAlone),
     ),
     ("laurus-asset/src/packed.rs", TriedBy(STORED)),
+    ("laurus-asset/src/panorama/kept.rs", TriedBy(STORED)),
     ("laurus-asset/src/panorama/openexr.rs", TriedBy(OPENEXRS)),
     ("laurus-asset/src/panorama/radiance.rs", TriedBy(RADIANCES)),
     (

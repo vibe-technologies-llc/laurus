@@ -9,22 +9,27 @@ pub enum Coding {
     FourChannelBlocks,
     FourCurvedChannelBlocks,
     SharedExponent,
+    LightBlocks,
 }
 
 impl Coding {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::FourBytes,
         Self::FourCurvedBytes,
         Self::TwoChannelBlocks,
         Self::FourChannelBlocks,
         Self::FourCurvedChannelBlocks,
         Self::SharedExponent,
+        Self::LightBlocks,
     ];
 
     pub const fn is_in_blocks(self) -> bool {
         matches!(
             self,
-            Self::TwoChannelBlocks | Self::FourChannelBlocks | Self::FourCurvedChannelBlocks
+            Self::TwoChannelBlocks
+                | Self::FourChannelBlocks
+                | Self::FourCurvedChannelBlocks
+                | Self::LightBlocks
         )
     }
 
@@ -66,6 +71,7 @@ mod tests {
         assert_eq!(Coding::FourChannelBlocks.bytes_of(5, 4), 32);
         assert_eq!(Coding::FourCurvedBytes.bytes_of(5, 4), 80);
         assert_eq!(Coding::SharedExponent.bytes_of(5, 4), 80);
+        assert_eq!(Coding::LightBlocks.bytes_of(5, 4), 32);
     }
 
     #[test]

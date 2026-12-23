@@ -1,3 +1,4 @@
+pub mod kept;
 mod openexr;
 mod radiance;
 mod shared_exponent;
@@ -6,28 +7,33 @@ mod sun;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::f64::consts::{PI, TAU};
+use std::{
+    array::from_fn,
+    f64::consts::{PI, TAU},
+};
 
 use laurus_color::{ColoursIn, Matrix, Primaries};
-use laurus_core::Coding;
+use laurus_core::{Coding, span};
 use rayon::prelude::*;
 
 pub use self::{shown::sky_shown_in_srgb, sun::SunWithin};
 use crate::{
+    block,
     error::{Coded, Error, Result, Unsupported},
-    packed::{Reader, Writer},
-    stored::Kind,
     texture::{Texture, halved},
 };
 
 pub const MOST_ACROSS_A_PANORAMA: u32 = 8192;
+pub const MOST_ACROSS_FROM_AFAR: u32 = 256;
 
 const BRIGHTEST: f32 = 1e7;
+const ACROSS_A_BLOCK: usize = 4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panorama {
     pub sun: Option<SunWithin>,
     pub texture: Texture,
+    pub from_afar: Texture,
 }
 
 struct Told {
@@ -133,6 +139,48 @@ pub(super) fn solid_angle_in(row: u32, width: u32, height: u32) -> f64 {
     (top - bottom) * TAU / f64::from(width)
 }
 
+fn in_light_blocks(width: usize, rows: &[[f32; 3]]) -> Vec<u8> {
+    let height = rows.len() / width;
+    let across = width.div_ceil(ACROSS_A_BLOCK);
+
+    (0..across * height.div_ceil(ACROSS_A_BLOCK))
+        .into_par_iter()
+        .with_min_len(across)
+        .map_init(
+            || span("code blocks of light"),
+            |_, at| {
+                let (left, top) = (at % across * ACROSS_A_BLOCK, at / across * ACROSS_A_BLOCK);
+
+                block::of_light(&from_fn(|pixel| {
+                    let x = (left + pixel % ACROSS_A_BLOCK).min(width - 1);
+                    let y = (top + pixel / ACROSS_A_BLOCK).min(height - 1);
+
+                    rows[y * width + x]
+                }))
+            },
+        )
+        .collect::<Vec<_>>()
+        .into_flattened()
+}
+
+fn in_shared_exponents(light: &[[f32; 3]]) -> Vec<u8> {
+    light
+        .iter()
+        .flat_map(|light| shared_exponent::packed(*light))
+        .collect()
+}
+
+const fn light_in(coding: Coding, (width, height): (u32, u32), levels: Vec<Vec<u8>>) -> Texture {
+    Texture {
+        coding,
+        width,
+        height,
+        levels,
+        laid: None,
+        colours: ColoursIn::Working,
+    }
+}
+
 impl Shot {
     fn read(bytes: &[u8]) -> Result<Self> {
         let mut whole = Whole::default();
@@ -164,7 +212,7 @@ impl Shot {
         Ok(self)
     }
 
-    fn in_levels(&self) -> Texture {
+    fn in_levels(&self) -> [Texture; 2] {
         let Self {
             width,
             height,
@@ -175,13 +223,13 @@ impl Shot {
             .map(|row| down_to(f64::from(row) + 0.5, height).sin() as f32)
             .collect();
 
-        let mut levels = vec![
-            texels
-                .par_iter()
-                .map(|texel| shared_exponent::packed(*texel))
-                .collect::<Vec<_>>()
-                .into_flattened(),
-        ];
+        let mut fine = vec![in_light_blocks(width as usize, texels)];
+        let mut from_afar = Vec::new();
+
+        if width <= MOST_ACROSS_FROM_AFAR {
+            from_afar.push(in_shared_exponents(texels));
+        }
+
         let mut level = halved(width, height, true, |x, y| {
             let [red, green, blue] = texels[y as usize * width as usize + x as usize];
 
@@ -189,27 +237,30 @@ impl Shot {
         });
 
         for _ in 1..Coding::most_levels(width, height) {
-            levels.push(
-                level
-                    .texels
-                    .par_iter()
-                    .map(|[red, green, blue, _]| shared_exponent::packed([*red, *green, *blue]))
-                    .collect::<Vec<_>>()
-                    .into_flattened(),
-            );
+            let light: Vec<[f32; 3]> = level
+                .texels
+                .iter()
+                .map(|[red, green, blue, _]| [*red, *green, *blue])
+                .collect();
+
+            fine.push(in_light_blocks(level.width as usize, &light));
+
+            if level.width <= MOST_ACROSS_FROM_AFAR {
+                from_afar.push(in_shared_exponents(&light));
+            }
+
             level = halved(level.width, level.height, true, |x, y| {
                 level.texels[y as usize * level.width as usize + x as usize]
             });
         }
 
-        Texture {
-            coding: Coding::SharedExponent,
-            width,
-            height,
-            levels,
-            laid: None,
-            colours: ColoursIn::Working,
-        }
+        let left_out = fine.len() - from_afar.len();
+        let across_from_afar = Coding::level_of(width, height, left_out as u32);
+
+        [
+            light_in(Coding::LightBlocks, (width, height), fine),
+            light_in(Coding::SharedExponent, across_from_afar, from_afar),
+        ]
     }
 }
 
@@ -218,34 +269,20 @@ impl Panorama {
         let mut shot = Shot::read(bytes)?.into_the_working_space()?;
 
         let sun = sun::taken_out_of(&mut shot);
+        let [texture, from_afar] = shot.in_levels();
 
         Ok(Self {
             sun,
-            texture: shot.in_levels(),
+            texture,
+            from_afar,
         })
     }
 
     pub fn packed(&self) -> Vec<u8> {
-        let mut writer = Writer::default();
-
-        writer.maybe(self.sun.as_ref(), |writer, sun| sun.pack(writer));
-        writer.bytes(&self.texture.packed());
-        writer.done()
+        kept::packed(self)
     }
 
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
-        let mut reader = Reader::new(Kind::Panorama, bytes);
-
-        let sun = reader.maybe(SunWithin::unpack)?;
-        let texture = Texture::unpacked(reader.bytes()?).map_err(|_| reader.unreadable())?;
-
-        reader.end()?;
-        whole_sky(texture.width, texture.height).map_err(|_| reader.unreadable())?;
-
-        if texture.coding != Coding::SharedExponent || texture.laid.is_some() {
-            return Err(reader.unreadable());
-        }
-
-        Ok(Self { sun, texture })
+        kept::unpacked(bytes)
     }
 }

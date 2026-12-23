@@ -16,6 +16,7 @@ pub enum Format {
     FourChannelBlocks,
     FourCurvedChannelBlocks,
     SharedExponent,
+    LightBlocks,
     Depth,
 }
 
@@ -28,6 +29,7 @@ impl From<Coding> for Format {
             Coding::FourChannelBlocks => Self::FourChannelBlocks,
             Coding::FourCurvedChannelBlocks => Self::FourCurvedChannelBlocks,
             Coding::SharedExponent => Self::SharedExponent,
+            Coding::LightBlocks => Self::LightBlocks,
         }
     }
 }
@@ -47,6 +49,7 @@ impl Format {
             Self::FourChannelBlocks => vk::Format::BC7_UNORM_BLOCK,
             Self::FourCurvedChannelBlocks => vk::Format::BC7_SRGB_BLOCK,
             Self::SharedExponent => vk::Format::E5B9G9R9_UFLOAT_PACK32,
+            Self::LightBlocks => vk::Format::BC6H_UFLOAT_BLOCK,
             Self::Depth => vk::Format::D32_SFLOAT,
         }
     }
@@ -65,6 +68,7 @@ impl Format {
             Self::FourChannelBlocks => "four-channel blocks",
             Self::FourCurvedChannelBlocks => "four-channel curved blocks",
             Self::SharedExponent => "three channels of one exponent",
+            Self::LightBlocks => "blocks of light",
             Self::Depth => "depth",
         }
     }
@@ -92,6 +96,8 @@ impl Format {
             Self::FourCurvedChannelBlocks => {
                 return Coding::FourCurvedChannelBlocks.bytes_of(size.width, size.height);
             }
+
+            Self::LightBlocks => return Coding::LightBlocks.bytes_of(size.width, size.height),
         };
 
         size.width as u64 * size.height as u64 * bytes_a_pixel
@@ -112,7 +118,8 @@ impl Format {
             | Self::TwoChannelBlocks
             | Self::FourChannelBlocks
             | Self::FourCurvedChannelBlocks
-            | Self::SharedExponent => vk::ImageAspectFlags::COLOR,
+            | Self::SharedExponent
+            | Self::LightBlocks => vk::ImageAspectFlags::COLOR,
         }
     }
 }

@@ -1157,6 +1157,10 @@ impl Eye {
             });
 
         let sun_of_the_picture = sky.picture.and_then(|shown| shown.sun);
+        let pictured = sky
+            .picture
+            .map(|shown| world.words_of_the_sky(shown.picture))
+            .transpose()?;
 
         let frame = shaders::Frame {
             clip_from_world: basis.clip_from_world(shift).to_cols_array_2d(),
@@ -1231,9 +1235,8 @@ impl Eye {
             ruffles_aside: gusting.aside,
             gusty: gusting.gusty,
             panes: sees_panes.into(),
-            sky_picture: sky
-                .picture
-                .map_or(NO_TEXTURE, |PicturedSky { picture, .. }| picture.0),
+            sky_picture: pictured.map_or(NO_TEXTURE, |words| words.seen),
+            sky_picture_from_afar: pictured.map_or(NO_TEXTURE, |words| words.from_afar),
             brightness_of_the_picture: sky.picture.map_or(0.0, |shown| shown.nits * exposure),
             turns_of_the_picture: sky.picture.map_or(0.0, |shown| shown.turned / TAU),
             sun_is_of_the_picture: sun_of_the_picture.is_some().into(),

@@ -36,6 +36,7 @@ struct Bringer {
 struct Brought {
     parcel: Parcel,
     texture: TextureId,
+    from_afar: TextureId,
     sun: Option<SunWithin>,
 }
 
@@ -98,7 +99,11 @@ impl Bringer {
         self.eye.on(file);
 
         let path = self.roots.found(file)?;
-        let Panorama { sun, texture } = self
+        let Panorama {
+            sun,
+            texture,
+            from_afar,
+        } = self
             .library
             .panorama(&path)
             .map_err(|source| Error::Asset { source })?
@@ -109,8 +114,8 @@ impl Bringer {
 
         loader.makes_do_with_the_room_there_is(&[bytes], 0);
 
-        let taken = loader
-            .texture(&Texels {
+        let [texture, from_afar] = [&texture, &from_afar].map(|texture| {
+            loader.texture(&Texels {
                 coding: texture.coding,
                 size: Size {
                     width: texture.width,
@@ -118,11 +123,14 @@ impl Bringer {
                 },
                 levels: &texture.levels,
             })
-            .map_err(render)?;
+        });
+
+        let [texture, from_afar] = [texture.map_err(render)?, from_afar.map_err(render)?];
 
         Ok(Brought {
             parcel: loader.parcel().map_err(render)?,
-            texture: taken,
+            texture,
+            from_afar,
             sun,
         })
     }
@@ -263,12 +271,15 @@ impl PictureOfTheSky {
                 |Brought {
                      parcel,
                      texture,
+                     from_afar,
                      sun,
                  }| {
                     let render = |source| Error::Render { source };
                     let parcel = world.take_in(parcel).map_err(render)?;
 
-                    let picture = world.sky_picture(parcel, texture).map_err(render)?;
+                    let picture = world
+                        .sky_picture(parcel, texture, from_afar)
+                        .map_err(render)?;
 
                     Ok(Here {
                         file: file.clone(),

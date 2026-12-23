@@ -228,7 +228,10 @@ guard, so what it learnt of probes is read before those are built.
   sun is a disc with an angle, so its shadows soften, and shines by how high the place it lights is.
 - **A sky may be a picture instead** (`PicturedSky`, `shared/pictured.slang`): what lies past everything, what a path ends in, what a
   mirror shows and what the nine terms and the probes gather are all read from it, at the level as wide as what asks
-  (`picturedToward`), so one bright texel is no speck. A sun it had arrives apart (`PicturedSun`) and shines as
+  (`picturedToward`), so one bright texel is no speck. What asks for wider than a texel of the picture kept to be read from afar is given that
+  one (`pictureReadBy`, `asset.md`), whose light from every side is exact, and what looks sharply the compressed one
+  (`what_gathers_the_sky_over_a_wide_angle_reads_what_is_kept_to_be_read_from_afar`). A `SkyPicture` names both by their parcel, and their slots are
+  looked up a frame (`words_of_the_sky`), so either may be exchanged beneath it. A sun it had arrives apart (`PicturedSun`) and shines as
   the sky's own does, at the light it was found with: no air takes from it. What is far is hazed as thickly as by the computed air, toward the
   picture's own light over the horizon (`hazeOfThePicture`), and the picture itself by nothing. Clouds, moon and stars are passed over.
   A sky without one is worked out to the bit as if there were none to be had, which is why what draws the clouds asks for the haze of the

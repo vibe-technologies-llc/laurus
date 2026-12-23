@@ -434,14 +434,22 @@ of a processor's time on Intel's curtains alone.
 ### Pictures of a whole sky
 
 - **A `Panorama` is a sky by its width and height**, twice as wide as high or `NotAWholeSky`, at most `MOST_ACROSS_A_PANORAMA` texels
-  across: 8192 is 179 MB on the card with its levels, and nothing of it is streamed. Its middle is the north and its right half the east.
+  across: 8192 is 45 MB on the card with its levels, and nothing of it is streamed. Its middle is the north and its right half the east.
 - **Radiance's HDR is read by us** (`panorama/radiance.rs`), both of its ways to press a row and rows laid upside down or mirrored;
   one in XYZ, or laid by columns, is refused by name. **OpenEXR is read a block at a time through `exr`** (`panorama/openexr.rs`): the first
   layer with red, green and blue or a luminance, its whole level alone; a cube is refused. Sizes are held to the cap before
   room is made, and a block's own counts before it is unfolded, since the crate would make the room they promise
   (`a_block_that_promises_more_than_it_covers_is_refused_before_room_is_made`).
-- **It is stored as `Coding::SharedExponent`**, four bytes a texel, each level the mean of the one before weighed by how much of the sky
-  a row covers, or the poles would light a scene as much as the horizon.
+- **It is stored as `Coding::LightBlocks`**, a byte a texel (*Light in blocks*), each level the mean of the one before weighed by how much of
+  the sky a row covers, or the poles would light a scene as much as the horizon.
+- **What is read from afar is kept apart, uncompressed** (`Panorama::from_afar`): the levels at most `MOST_ACROSS_FROM_AFAR` texels across once
+  more as `Coding::SharedExponent`, 175 KB. A block of a coarse level holds a great part of the sky, which no two
+  colours span, and the light from one side came out up to an eighth off at 16 texels across. The renderer reads them for whatever gathers over a wide angle (`render.md`), so
+  the light, the mirrors of rough things and the haze a sky gives are what they were
+  (`as_much_light_comes_from_every_side_once_a_sky_is_in_blocks_and_every_texel_is_near_its_own`).
+- **The sun and what is read from afar are stored before the levels**, under a digest of their own (`panorama/kept.rs`), so a sky is read since
+  a level without the finer ones. One stored in a single texture is stepped up by taking its own coarse levels
+  (`a_sky_kept_in_one_texture_is_read_as_it_was_and_from_afar_by_its_own_coarse_levels`).
 - **A small sun is taken out as it is cooked** (`SunWithin`, `panorama/sun.rs`): the brightest place above the horizon, where it is
   sixteen times what is around it and a hundredth of the light from above. What it has over the brightest of the ring about
   it goes out of the texels, so the glow around it is left without an edge
@@ -505,6 +513,29 @@ What each mode is worth, left out of Khronos's hued and cut textures: two parts 
 block of three hues; two parts with alpha (7) 0.1 to 0.2; two parts in fine steps (3) nothing there, and 0.4 in flat
 blocks of two hues. Measured and passed over: **mode 5**, 0.01 dB; **eight tries for four**, 0.05 dB for half as much time
 again; **half of `UNSEEN`**, 0.05 dB for as much.
+
+### Light in blocks
+
+A block of BC6H is sixteen bytes of light in one of fourteen modes: one line of colours through all sixteen texels, or two through the
+parts of one of 32 partitions, its ends in ten to sixteen bits, the finer ones kept as how far they are from the first. `of_light`
+(`block/light.rs`) chooses as `chosen_for` does for a colour:
+
+- **It works along the steps the block interpolates in**, the bits of a half float (`TIMES_AS_FINE_AS_A_HALF`), which are nearly even in the
+  logarithm: a squared step off is as much off seen in the shade as in a cloud a thousand times as bright, and the line through a block is found
+  by what finds one for a colour (`Line::fitted`, over any `Steps`).
+- **One part is tried first** and kept where it is unseen (`UNSEEN`); then `TRIES` of the partitions a line through each part would leave the
+  least of. The finest mode whose ends reach as far apart as the line's do is written.
+- **What is claimed is what is unpacked**, for every mode by a decoder that is not ours
+  (`every_mode_of_light_is_unpacked_to_the_error_it_claims`) and by the card
+  (`a_block_of_light_of_any_mode_is_unpacked_by_the_gpu_as_by_what_its_encoder_is_tried_with`).
+- **It is the unsigned form**: nothing below zero reaches a block, for what a colour outside the working space lacks is already gone
+  (`color.md`). A sign would take a bit from every end and keep nothing.
+
+Three photographed skies of 2048 across, a clear one, one of bright clouds and a street, against their own texels: 0.023 to 0.029 stops off
+in brightness and 0.031 to 0.038 a channel (root of the mean square; a shared exponent leaves 0.001 to 0.002), 0.11 at most in 99 of a
+hundred, 0.19 in 999 of a thousand, 0.62 at the worst texel. All the light together stays within a ten-thousandth, and what comes from
+one side of 22 degrees within a seven-hundredth. An 8192 sky is 43 MB on disk where it was 171, and is cooked on sixteen threads in 1.5 s where it
+took 0.9, in 2.5 where it took 0.9 in a debug build. Measured and passed over: **four tries**, 0.0003 stops for a third more time.
 
 ## The library
 

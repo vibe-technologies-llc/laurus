@@ -19,6 +19,7 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+bcdec_rs.workspace = true
 laurus-fuzz.workspace = true
 
 [build-dependencies]

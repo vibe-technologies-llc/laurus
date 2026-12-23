@@ -308,7 +308,17 @@ pub(crate) struct Exchange {
 pub struct ParcelId(u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SkyPicture(pub(crate) u32);
+pub struct SkyPicture {
+    parcel: ParcelId,
+    seen: TextureId,
+    from_afar: TextureId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SkyWords {
+    pub seen: u32,
+    pub from_afar: u32,
+}
 
 #[derive(Clone)]
 pub(crate) struct Stock {
@@ -1535,20 +1545,38 @@ impl World {
             .ok_or(Error::NotOfThisWorld { index })
     }
 
-    pub fn sky_picture(&self, ParcelId(id): ParcelId, texture: TextureId) -> Result<SkyPicture> {
-        let textures = self
-            .parcels
-            .get(&id)
-            .map_or(&[][..], |parcel| &parcel.textures);
-
-        slot_among(
-            textures,
-            Some(texture.past_its_edges(Edges {
+    pub fn sky_picture(
+        &self,
+        parcel: ParcelId,
+        seen: TextureId,
+        from_afar: TextureId,
+    ) -> Result<SkyPicture> {
+        let [seen, from_afar] = [seen, from_afar].map(|texture| {
+            texture.past_its_edges(Edges {
                 across: Edge::Repeated,
                 down: Edge::Held,
-            })),
-        )
-        .map(SkyPicture)
+            })
+        });
+
+        let picture = SkyPicture {
+            parcel,
+            seen,
+            from_afar,
+        };
+
+        self.words_of_the_sky(picture).map(|_| picture)
+    }
+
+    pub(crate) fn words_of_the_sky(&self, picture: SkyPicture) -> Result<SkyWords> {
+        let textures = self
+            .parcels
+            .get(&picture.parcel.0)
+            .map_or(&[][..], |parcel| &parcel.textures);
+
+        Ok(SkyWords {
+            seen: slot_among(textures, Some(picture.seen))?,
+            from_afar: slot_among(textures, Some(picture.from_afar))?,
+        })
     }
 
     pub fn let_go(&mut self, ParcelId(id): ParcelId) {

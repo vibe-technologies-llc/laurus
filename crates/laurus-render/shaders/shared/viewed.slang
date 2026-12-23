@@ -132,6 +132,7 @@ public struct Frame
     public float gusty;
     public uint panes;
     public uint skyPicture;
+    public uint skyPictureFromAfar;
     public float brightnessOfThePicture;
     public float turnsOfThePicture;
     public uint sunIsOfThePicture;

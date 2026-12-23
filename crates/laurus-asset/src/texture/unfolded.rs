@@ -100,7 +100,7 @@ impl Texture {
                 texels.iter().map(|[_, _, metal, _]| *metal).collect()
             }
 
-            Coding::SharedExponent => Vec::new(),
+            Coding::SharedExponent | Coding::LightBlocks => Vec::new(),
 
             Coding::TwoChannelBlocks => self
                 .pixels(coarsest, two_channels)
@@ -146,7 +146,7 @@ impl Texture {
                 .map(|[.., alpha]| alpha)
                 .collect(),
 
-            Coding::SharedExponent | Coding::TwoChannelBlocks => return None,
+            Coding::SharedExponent | Coding::LightBlocks | Coding::TwoChannelBlocks => return None,
         };
         let (width, height) = size_of(level);
 

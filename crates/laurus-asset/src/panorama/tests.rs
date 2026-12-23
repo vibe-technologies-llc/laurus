@@ -5,10 +5,18 @@ use exr::prelude::{
     SpecificChannels, Vec2, WritableImage as _,
     attribute::{Chromaticities, EnvironmentMap},
 };
+use half::f16;
 use laurus_color::Primaries;
+use laurus_core::Coding;
 
-use super::{MOST_ACROSS_A_PANORAMA, Panorama, shared_exponent, sky_shown_in_srgb, solid_angle_in};
-use crate::error::{Coded, Error, Unsupported};
+use super::{
+    ACROSS_A_BLOCK, MOST_ACROSS_A_PANORAMA, Panorama, shared_exponent, sky_shown_in_srgb,
+    solid_angle_in,
+};
+use crate::{
+    block,
+    error::{Coded, Error, Unsupported},
+};
 
 type Painted<'a> = &'a (dyn Fn(u32, u32) -> [f32; 3] + Sync);
 
@@ -137,12 +145,41 @@ pub(crate) fn in_openexr(
     bytes.into_inner()
 }
 
-fn plain_openexr(sides: [u32; 2], painted: Painted<'_>) -> Vec<u8> {
+pub(crate) fn plain_openexr(sides: [u32; 2], painted: Painted<'_>) -> Vec<u8> {
     in_openexr(sides, Compression::ZIP16, (None, None), painted)
 }
 
 fn texels(of: &Panorama, level: usize) -> Vec<[f32; 3]> {
-    of.texture.levels[level]
+    let (width, height) = Coding::level_of(of.texture.width, of.texture.height, level as u32);
+
+    let [width, height] = [width, height].map(|side| side as usize);
+    let across = width.div_ceil(ACROSS_A_BLOCK);
+
+    let blocks: Vec<[[f32; 3]; block::PIXELS]> = of.texture.levels[level]
+        .as_chunks::<{ block::BYTES }>()
+        .0
+        .iter()
+        .map(|block| {
+            let mut lit = [[0.0; 3]; block::PIXELS];
+
+            bcdec_rs::bc6h_float(block, lit.as_flattened_mut(), ACROSS_A_BLOCK * 3, false);
+
+            lit
+        })
+        .collect();
+
+    (0..width * height)
+        .map(|at| {
+            let (x, y) = (at % width, at / width);
+
+            blocks[y / ACROSS_A_BLOCK * across + x / ACROSS_A_BLOCK]
+                [y % ACROSS_A_BLOCK * ACROSS_A_BLOCK + x % ACROSS_A_BLOCK]
+        })
+        .collect()
+}
+
+fn texels_from_afar(of: &Panorama, level: usize) -> Vec<[f32; 3]> {
+    of.from_afar.levels[level]
         .as_chunks::<4>()
         .0
         .iter()
@@ -268,7 +305,7 @@ fn a_coarser_level_weighs_every_row_by_the_sky_it_covers() {
 
 const SUN_ACROSS: f64 = 1.2 * PI / 180.0;
 
-fn sunny(bearing: f64, up: f64) -> impl Fn(u32, u32) -> [f32; 3] {
+pub(crate) fn sunny(bearing: f64, up: f64) -> impl Fn(u32, u32) -> [f32; 3] {
     let toward = [
         up.cos() * bearing.sin(),
         up.sin(),
@@ -601,4 +638,100 @@ fn a_dark_sky_and_a_bright_one_are_shown_by_their_own_middle_and_a_sun_moves_nei
     let night = sky_shown_in_srgb(&plain_openexr([64, 32], &|_, _| [0.0; 3])).expect("a sky");
 
     assert!(night.pixels.iter().all(|pixel| *pixel == [0, 0, 0, 255]));
+}
+
+fn clouded(x: u32, y: u32) -> [f32; 3] {
+    let grain =
+        (x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca6b)).wrapping_mul(0xc2b2_ae35);
+    let uneven = 1.0 + (grain >> 24) as f32 / 255.0 * 0.1;
+
+    let [along, down] = [x as f32 / 512.0, y as f32 / 256.0].map(|share| share * 2.0 * PI as f32);
+
+    let billows = (along * 3.0 + (down * 5.0).sin()).sin() * (down * 4.0 + along).cos();
+    let cloud = ((billows - 0.2) * 6.0).clamp(0.0, 1.0);
+
+    [[0.3, 6.0], [0.6, 5.5], [1.6, 5.0]].map(|[sky, lit]| (sky + (lit - sky) * cloud) * uneven)
+}
+
+#[test]
+fn as_much_light_comes_from_every_side_once_a_sky_is_in_blocks_and_every_texel_is_near_its_own() {
+    const SIDES: [u32; 2] = [512, 256];
+    const ACROSS_A_SIDE_LOOKED_TO: usize = 64;
+    const MOST_OFF_FROM_A_SIDE: f64 = 0.003;
+    const MOST_OFF_FROM_AFAR: f64 = 0.0015;
+    const MOST_OFF_FROM_ALL: f64 = 0.0015;
+    const MOST_STOPS_OFF: f64 = 0.03;
+
+    let found = cooked(&plain_openexr(SIDES, &clouded));
+    let into = Primaries::BT709
+        .adapted_to(Primaries::WORKING)
+        .expect("a matrix");
+
+    let given: Vec<[f32; 3]> = (0..SIDES[0] * SIDES[1])
+        .map(|at| {
+            let texel =
+                clouded(at % SIDES[0], at / SIDES[0]).map(|part| f16::from_f32(part).to_f32());
+
+            (into * texel.map(f64::from)).map(|part| part as f32)
+        })
+        .collect();
+    let kept = texels(&found, 0);
+
+    let from = |light: &[[f32; 3]], width: usize, side: usize, channel: usize| -> f64 {
+        let across = width * ACROSS_A_SIDE_LOOKED_TO / SIDES[0] as usize;
+        let sides_along = width / across;
+
+        let (left, top) = (side % sides_along * across, side / sides_along * across);
+
+        (0..across * across)
+            .map(|at| {
+                let row = top + at / across;
+                let solid_angle = solid_angle_in(row as u32, width as u32, width as u32 / 2);
+
+                f64::from(light[row * width + left + at % across][channel]) * solid_angle
+            })
+            .sum()
+    };
+
+    let from_afar = [0, 1, 2].map(|level| texels_from_afar(&found, level));
+    let each = [(&kept, 512, MOST_OFF_FROM_A_SIDE)].into_iter().chain(
+        from_afar
+            .iter()
+            .zip([256, 128, 64])
+            .map(|(light, width)| (light, width, MOST_OFF_FROM_AFAR)),
+    );
+
+    for (kept, width, most_off) in each {
+        for side in 0..8 * 4 {
+            for channel in 0..3 {
+                let wanted = from(&given, SIDES[0] as usize, side, channel);
+                let light = from(kept, width, side, channel);
+
+                assert!(
+                    (light / wanted - 1.0).abs() < most_off,
+                    "{width} across, side {side}: {light}, and not {wanted}"
+                );
+            }
+        }
+    }
+
+    let [all_given, all_kept] =
+        [&given, &kept].map(|light| light_of_all(light, SIDES[0], SIDES[1]));
+
+    for (given, kept) in all_given.into_iter().zip(all_kept) {
+        assert!(
+            (kept / given - 1.0).abs() < MOST_OFF_FROM_ALL,
+            "{kept} of {given}"
+        );
+    }
+
+    let squares: f64 = given
+        .as_flattened()
+        .iter()
+        .zip(kept.as_flattened())
+        .map(|(given, kept)| f64::from((kept / given).log2()).powi(2))
+        .sum();
+    let off_by = (squares / (given.len() * 3) as f64).sqrt();
+
+    assert!(off_by < MOST_STOPS_OFF, "{off_by}");
 }

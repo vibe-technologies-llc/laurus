@@ -5,7 +5,7 @@ use laurus_core::{Besides, Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     Clouds, Effort, Exposure, Finish, Fog, Lit as Lighting, Loader, Material, MeshId, Moon,
-    PicturedSky, PicturedSun, Shape, Sky, SkyPicture, Stars, Texels, View,
+    PicturedSky, PicturedSun, Shape, Sky, SkyPicture, Stars, Texels, TextureId, View,
 };
 
 use crate::{
@@ -57,21 +57,19 @@ fn toward(x: f32, y: f32, [width, height]: [u32; 2]) -> Vec3 {
     Vec3::new(east * away, up, -north * away)
 }
 
-fn sky_of(lit: &mut Lit, painted: impl Fn(Vec3) -> Vec3) -> Sky {
+fn painted(loader: &mut Loader, paint: impl Fn(Vec3) -> Vec3) -> TextureId {
     let levels: Vec<Vec<u8>> = (0..=HEIGHT.ilog2() + 1)
         .map(|level| {
             let sides = [(HEIGHT * 2) >> level, (HEIGHT >> level).max(1)];
 
             (0..sides[1])
                 .flat_map(|y| (0..sides[0]).map(move |x| (x, y)))
-                .flat_map(|(x, y)| packed(painted(toward(x as f32, y as f32, sides))))
+                .flat_map(|(x, y)| packed(paint(toward(x as f32, y as f32, sides))))
                 .collect()
         })
         .collect();
 
-    let mut loader = lit.world.loader();
-
-    let texture = loader
+    loader
         .texture(&Texels {
             coding: Coding::SharedExponent,
             size: Size {
@@ -80,15 +78,30 @@ fn sky_of(lit: &mut Lit, painted: impl Fn(Vec3) -> Vec3) -> Sky {
             },
             levels: &levels,
         })
-        .expect("a texture");
+        .expect("a texture")
+}
+
+fn sky_of_both(
+    lit: &mut Lit,
+    seen: impl Fn(Vec3) -> Vec3,
+    from_afar: impl Fn(Vec3) -> Vec3,
+) -> Sky {
+    let mut loader = lit.world.loader();
+
+    let seen = painted(&mut loader, seen);
+    let from_afar = painted(&mut loader, from_afar);
     let parcel = loader.parcel().expect("a parcel");
     let parcel = lit.world.take_in(parcel).expect("room for a picture");
 
     under(
         lit.world
-            .sky_picture(parcel, texture)
+            .sky_picture(parcel, seen, from_afar)
             .expect("a picture of the sky"),
     )
+}
+
+fn sky_of(lit: &mut Lit, paint: impl Fn(Vec3) -> Vec3) -> Sky {
+    sky_of_both(lit, &paint, &paint)
 }
 
 const fn under(picture: SkyPicture) -> Sky {
@@ -278,6 +291,26 @@ fn metal_under_an_even_sky_mirrors_as_much_of_it_as_there_is() {
             "{found} of {NITS} at {roughness}, by {effort:?}"
         );
     }
+}
+
+#[test]
+fn what_gathers_the_sky_over_a_wide_angle_reads_what_is_kept_to_be_read_from_afar() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = balls(&[(metal(0.2), Vec3::NEG_Z * 4.0)]);
+
+    let sky = sky_of_both(&mut lit, |_| RED, |_| BLUE);
+
+    let [seen, mirrored] = [Vec3::Z, Vec3::NEG_Z].map(|along| {
+        let view = held(DVec3::ZERO, along, Vec3::Y, NO_STOPS);
+
+        mean_nits(&looked(&mut lit, sky, RASTERIZED, view)) / NITS
+    });
+
+    assert!((seen - RED).abs().max_element() < 0.01, "{seen}");
+    assert!((mirrored - BLUE).abs().max_element() < 0.02, "{mirrored}");
 }
 
 fn by_the_quarters(along: Vec3) -> Vec3 {

@@ -63,7 +63,7 @@ impl Texture {
                 .min()
                 .unwrap_or(0),
 
-            Coding::TwoChannelBlocks | Coding::SharedExponent => u8::MAX,
+            Coding::TwoChannelBlocks | Coding::SharedExponent | Coding::LightBlocks => u8::MAX,
 
             Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => texels
                 .as_chunks::<{ block::BYTES }>()
@@ -499,6 +499,7 @@ const fn tag_of(coding: Coding) -> u8 {
         Coding::FourChannelBlocks => 3,
         Coding::FourCurvedChannelBlocks => 4,
         Coding::SharedExponent => 5,
+        Coding::LightBlocks => 6,
     }
 }
 

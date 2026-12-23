@@ -10,6 +10,7 @@ use crate::{
     error::{Error, Result},
     files,
     model::{self, Model, pages::Paged},
+    panorama::kept::with_what_is_seen_from_afar_apart,
     pressed::pressed_not_at_all,
     stored::{BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored},
     texture::{self, Levels, Since, Texture, Unread},
@@ -18,7 +19,7 @@ use crate::{
 pub const TEXTURES_COOKED_AS: u32 = 5;
 pub const MODELS_COOKED_AS: u32 = 16;
 pub const CUT_AS: u32 = 1;
-pub const PANORAMAS_COOKED_AS: u32 = 1;
+pub const PANORAMAS_COOKED_AS: u32 = 2;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 pub const SURFACES_WORKED_AS: u32 = 1;
 
@@ -68,7 +69,7 @@ pub const PICTURES: Shelf = Shelf {
 pub const PANORAMAS: Shelf = Shelf {
     folder: "panoramas",
     kind: Kind::Panorama,
-    steps: &[],
+    steps: &[with_what_is_seen_from_afar_apart],
     says_how_since: 1,
     today: &[PANORAMAS_COOKED_AS],
 };

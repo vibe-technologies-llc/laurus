@@ -69,8 +69,9 @@ display loses colour until the last step.
   (`a_picture_of_adobe_rgb_is_seen_as_little_cms_shows_it_however_it_says_so`).
 - **A picture of a sky is linear and of the colours its file says**: the `chromaticities` of an OpenEXR file, the `PRIMARIES` of a
   Radiance one, BT.709 where neither is said. It is cooked into the working space, whites adapted by Bradford, and what is below
-  zero there is left out. It is stored as light that shares an exponent (`Coding::SharedExponent`), linear up to
-  65 408 times a one; what is brighter and is no sun taken out stops there.
+  zero there is left out. It is stored as blocks of light without a sign (`Coding::LightBlocks`), linear up to 65 504 times a one; what is
+  brighter and is no sun taken out stops there. A sign would keep nothing: a part is below zero only where the working space does not
+  hold a colour, and that part is gone before a block is made.
 - **What is not understood is said, with why, and read as sRGB** (`Misread`): a profile of tables or of inks, a damaged
   one, codes nobody gave a meaning, primaries that span nothing. A picture a person can see a little wrong is worth more than none, where a
   video of unknown codes is refused.
