@@ -9,6 +9,7 @@ mod crafts;
 mod crouching;
 mod fluids;
 mod joints;
+mod leaning;
 mod limbs;
 mod motors;
 mod nimble;

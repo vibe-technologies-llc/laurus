@@ -206,8 +206,6 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   `a_slope_in_a_plane_holds_what_rubs_enough_and_lets_the_rest_slide`), so `drag` is for air and never for a floor. A walker pushes with no more than its
   soles hold, eight tenths of its weight: what is to be shoved about by hand is made light or smooth, as the crates of
   `scenes/yard.toml` are.
-- **A walker against a crate that leans a hair looks for the ground a hair off it** (`landed_beside_what_leans`). In a plane there is no other way
-  round for its foot, and taking the crate's side for a slope too steep it lost its footing and pushed no more.
 - **A box is as deep as its longest side** while it is felt, or a thin one pressed into another would find its nearest way out
   through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
   its own is packed into the collider (`thinned_to`, `volume_of`,
@@ -391,6 +389,12 @@ three halls and a tenth of one as a rule.
 - **On foot it tries the ground first and steps up only when stopped**: up by `step`, along, and
   down again, kept only if that went further and ended on something that holds. Nothing loose is
   stepped on; it is shoved, no harder than soles hold.
+- **Who presses against what leans feels for the ground beside it** (`landed_beside_what_leans`). A crate pushed downhill, or tipped a hair
+  by the push, faces up a little, and a foot coming down along it would take that side for a slope too steep to stand on, lose its hold
+  on the ground and push no more. So it stands off each side it leans on, by no more than its way down there asks and never further than
+  it came at it in that step, and stands if there is ground to be found. A slope too steep stays one: only the ground at its foot holds
+  (`a_crate_that_leans_is_pushed_a_long_way_on_the_level_and_downhill`,
+  `who_presses_into_the_corner_of_two_leaning_walls_stands_in_it`, `a_slope_too_steep_is_climbed_at_no_speed_and_from_no_side`).
 - **An edge holds if the ground just past it does**, felt for by a ray, so a stair is not taken
   for the steep side of its own corner.
 - **What it stands on carries it**, if that is led.

@@ -57,6 +57,8 @@ const METRES_A_SECOND_LETTING_GO: f64 = 1.5;
 const MOST_SURFACES_SLID_ALONG: usize = 5;
 const LEAST_MOVE: f64 = 1e-6;
 const STOOD_OFF_WHAT_LEANS: f64 = 1e-5;
+const MOST_SIDES_STOOD_OFF: usize = 3;
+const TIMES_STOOD_OFF_EACH_SIDE: usize = 8;
 const THE_SAME_SURFACE: f64 = 0.9999;
 const LIFTED_OFF_A_SURFACE_MET_AGAIN: f64 = 1e-4;
 const MOST_TIMES_PUSHED_OUT: usize = 4;
@@ -136,9 +138,46 @@ struct Gone {
     pushes_at: DVec3,
 }
 
+#[derive(Clone, Copy)]
 struct Landed {
     at: DVec3,
     ground: Option<Meeting>,
+}
+
+struct Leaning {
+    away: DVec3,
+    falls_away_by: f64,
+    furthest: f64,
+}
+
+impl Leaning {
+    fn new(facing: DVec3, by: DVec3) -> Self {
+        let level = facing.with_y(0.0);
+        let away = level.normalize_or_zero();
+        let came = -away.dot(by);
+
+        Self {
+            away,
+            falls_away_by: facing.y / level.length(),
+            furthest: came.max(KEPT_FROM_WHAT_IS_MET),
+        }
+    }
+
+    fn stood_off_to_sink(&self, sinks: f64) -> f64 {
+        (sinks.max(0.0) * self.falls_away_by + STOOD_OFF_WHAT_LEANS).min(self.furthest)
+    }
+}
+
+fn off_all(sides: &[Leaning], as_far_as: impl Fn(&Leaning) -> f64) -> DVec3 {
+    let mut off = DVec3::ZERO;
+
+    for _ in 0..TIMES_STOOD_OFF_EACH_SIDE {
+        for side in sides {
+            off += side.away * (as_far_as(side) - side.away.dot(off)).max(0.0);
+        }
+    }
+
+    off
 }
 
 impl Walk<'_> {
@@ -327,19 +366,48 @@ impl Walk<'_> {
         Landed { at, ground }
     }
 
-    fn landed_beside_what_leans(&self, from: DVec3, down: f64) -> Landed {
+    fn side_leant_on(&self, landed: &Landed) -> Option<DVec3> {
+        landed
+            .ground
+            .filter(|hit| hit.facing.y > 0.0 && !self.can_be_stood_on(hit, landed.at))
+            .map(|hit| hit.facing)
+    }
+
+    fn landed_beside_what_leans(&self, from: DVec3, by: DVec3, down: f64) -> Landed {
         let landed = self.landed(from, down);
 
-        let leans_on = landed.ground.filter(|hit| {
-            self.is_in_a_plane && hit.far <= LEAST_MOVE && !self.can_be_stood_on(hit, landed.at)
-        });
-        let Some(side) = leans_on else {
+        let mut beside = landed;
+        let mut sides: Vec<Leaning> = Vec::new();
+
+        while let Some(facing) = self.side_leant_on(&beside) {
+            if sides.len() == MOST_SIDES_STOOD_OFF {
+                return landed;
+            }
+
+            sides.push(Leaning::new(facing, by));
+            beside = self.landed(
+                self.nudged(from, off_all(&sides, |side| side.furthest)),
+                down,
+            );
+        }
+
+        let Some(ground) = beside.ground.filter(|_| !sides.is_empty()) else {
             return landed;
         };
 
-        let away = side.facing.with_y(0.0).normalize_or_zero() * STOOD_OFF_WHAT_LEANS;
+        let sinks_off_it = from.y - beside.at.y;
+        let falls_toward_it = ground.facing.dot((from - beside.at).with_y(0.0)) / ground.facing.y;
 
-        self.landed(from + away, down)
+        let sinks = sinks_off_it + falls_toward_it.max(0.0);
+
+        let hair = off_all(&sides, |side| side.stood_off_to_sink(sinks));
+        let nearest = self.landed(self.nudged(from, hair), down);
+
+        if self.side_leant_on(&nearest).is_none() {
+            nearest
+        } else {
+            beside
+        }
     }
 
     fn on_foot(&mut self, from: DVec3, by: DVec3) -> Landed {
@@ -373,7 +441,7 @@ impl Walk<'_> {
             }
         }
 
-        let landed = self.landed_beside_what_leans(low, self.step.max(LEAST_SNAP));
+        let landed = self.landed_beside_what_leans(low, by, self.step.max(LEAST_SNAP));
 
         if landed.ground.is_some_and(|hit| {
             self.can_be_stood_on(&hit, landed.at) && !self.is_run_off(&hit, low, by)
