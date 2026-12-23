@@ -219,10 +219,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A jolt felt by who joined** (`physics.md`, *When it is jolted*; `net.md`): one made by a script that runs on the host alone is not told to the others.
 - [M] **The wind moves what hangs and what is light** (`physics.md`): a sign on its hinge swings, a door bangs, an empty barrel rolls, sheltered as cloth is. A loose body feels only a `fluid` told to blow today. To be settled: what is asked, since
   bodies the wind keeps awake cost a step; a body may have to say that it is blown.
-- [M] **What a script draws and watches while a game is made** (`script.md`): lines, boxes, balls and words in the world, and values by name in a corner, for a frame or for some seconds, on in the editor and by a key in a
-  game that is being made. A script may leave them in: an exported game draws none and pays nothing.
-- [M] **A console in a game that is being made** (`script.md`, `interface.md`): opened by a key, it runs a line of the scripts' own language on the world, on the entity chosen or looked at, with what may be written offered as it is typed and what was
-  typed before kept. Not in an exported game or for who joined over the network, unless the game says so.
+- [S] **What is had while a game is made, further** (`making.md`). Left: a row for `making_aids` in the project's settings in the editor, which is written by hand today; and what as many
+  lines as may be drawn cost a frame, where only the calls were measured.
 - [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
   toes go into the riser; and figures no one sees, which ask for the ground as those in view do.
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
