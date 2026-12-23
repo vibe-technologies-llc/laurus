@@ -380,7 +380,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   clap beside a lone wall, walking along a wall, headphones, a scene of many models without a `solid`, a gate opened by its clip, a
   film on a sheet heard from the next room, and the output changed while a panel of volumes is open.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
-- [S] **A bad network on purpose** (`net.md`): delay, jitter and loss by a flag and in the editor, so whoever makes a game sees how it plays far from its host. The tests have such a network of their own (`Middle`).
+- [M] **Playing with others from the editor** (`net.md`, `editor.md`): play mode plays alone, so a game for several is tried by hand from two terminals and the network chosen in the settings does nothing there. A play that hosts, and a second view or process that joins it over that network.
 - [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
   speaks stands or by all, and each silenced by whoever hears them.
 

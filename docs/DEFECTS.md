@@ -35,3 +35,10 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
   numbered (`MOST_THE_SMALLER_SINK_AT_REST` in the tests).
 - [S] **Loose things balanced on something round never lie still in a flat scene** (`physics.md`, `breaking.md`): a plank on a barrel rocks ever wider, as pieces did
   before they were held back from rolling, which only they are.
+
+## Network
+
+- [M] **What loss does to a joined game** (`net.md`): its tests over a bad network hold at the one seed a game has (`SEED_OF_A_BAD_NETWORK`), and three fail at most others. Over twelve seeds at 100 ms each way and one datagram in twenty lost: a figure that falls
+  limp jumps about a metre in one frame at eight (`a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined`), a mark that fades vanishes with 0.13 to 0.63 of its fade left at ten (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`), and the wheels of a car the host drives
+  end up turned otherwise at four (`the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`). A mark on a posed figure and tracks in snow for who joins late often fail too, by tight times in the tests as it seems.
+- [S] **`laurus serve` of a project's folder fails** with *Is a directory* (`net.md`), where a window takes one.
