@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     breaking::tests::{
-        back_from, begun, entity, knows_its_pieces, lie, plays_until, section, shards_of,
+        back_from, begun, begun_numbered_after, entity, lie, plays_until, section, shards_of,
     },
     game::{Game, Taped},
     motion::stands_now,
@@ -32,19 +32,6 @@ fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {
     }
 
     scene
-}
-
-fn begun_numbered_after(before: usize, scene: &Scene) -> Game {
-    let mut game = Game::default();
-
-    knows_its_pieces(&mut game, scene);
-
-    for _ in 0..before {
-        game.world.spawn_empty();
-    }
-
-    game.begin(scene).expect("it begins");
-    game
 }
 
 fn of_cards(scene: &Scene) -> Game {

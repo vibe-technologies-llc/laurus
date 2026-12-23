@@ -14,12 +14,13 @@ use super::{
 use crate::{
     breaking::{
         is_struck,
-        tests::{begun, flat::cards::knows_its_pictures, shards_of},
+        tests::{begun, begun_numbered_after, flat::cards::knows_its_pictures, shards_of},
     },
     game::Game,
 };
 
 const BESIDE_WHO_WALKS_THERE: f64 = -20.0;
+const FRAMES_THE_HOST_IS_AHEAD_AT_MOST: usize = 20;
 
 fn wall(x: f64) -> (Id, Written) {
     (
@@ -186,7 +187,7 @@ fn a_wall_of_a_flat_scene_breaks_for_who_joined_into_the_pieces_the_host_has() {
     breaks_alike_on_both(true, DVec3::X * 500.0);
 }
 
-fn a_crate_overhead(breaks: Breaks) -> Game {
+fn a_crate_overhead(breaks: Breaks, numbered_after: usize) -> Game {
     let crate_ = Written::default()
         .with(&at([-20.0, 6.0, 0.0]))
         .with(&Model {
@@ -205,10 +206,25 @@ fn a_crate_overhead(breaks: Breaks) -> Game {
         .chain(someone(1, [0.0; 3]))
         .chain(someone(2, [3.0, 0.0, 0.0]));
 
-    begun(&Scene {
-        entities: entities.collect(),
-        ..Scene::default()
-    })
+    begun_numbered_after(
+        numbered_after,
+        &Scene {
+            entities: entities.collect(),
+            ..Scene::default()
+        },
+    )
+}
+
+fn pieces_as_shown(game: &mut Game) -> Vec<(Id, Shard, DVec3)> {
+    shards_of(game, "crate")
+        .into_iter()
+        .map(|(entity, shard)| {
+            let id = game.world.get::<Id>(entity).expect("it is named").clone();
+            let stands = shown(game, id.as_str());
+
+            (id, shard, stands)
+        })
+        .collect()
 }
 
 #[test]
@@ -222,38 +238,48 @@ fn pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined(
         further_over: 15.0,
         ..Breaks::default()
     };
-    let [host, guest] = [(), ()].map(|()| a_crate_overhead(breaks.clone()));
 
-    let mut played = Played::by(host, guest, FOUL);
+    for numbered_after in [0, 1, 5, 11] {
+        let [host, guest] = [(), ()].map(|()| a_crate_overhead(breaks.clone(), numbered_after));
 
-    played.is_seated();
-    played.frames(720);
+        let mut played = Played::by(host, guest, FOUL);
 
-    let pieces = |game: &mut Game| -> Vec<(Id, Shard, DVec3)> {
-        shards_of(game, "crate")
-            .into_iter()
-            .map(|(entity, shard)| {
-                let id = game.world.get::<Id>(entity).expect("it is named").clone();
-                let stands = shown(game, id.as_str());
+        played.is_seated();
+        played.frames(720);
 
-                (id, shard, stands)
+        let lately: Vec<_> = (0..FRAMES_THE_HOST_IS_AHEAD_AT_MOST)
+            .map(|_| {
+                played.frames(1);
+                pieces_as_shown(&mut played.host)
             })
-            .collect()
-    };
-    let [here, there] = [&mut played.guest, &mut played.host].map(pieces);
+            .collect();
+        let here = pieces_as_shown(&mut played.guest);
+        let there = lately.last().expect("a frame");
 
-    assert!(
-        there
-            .iter()
-            .filter(|(_, shard, _)| shard.number >= 12)
-            .count()
-            > 3
-    );
-    assert_eq!(here.len(), there.len());
+        assert!(
+            there
+                .iter()
+                .filter(|(_, shard, _)| shard.number >= 12)
+                .count()
+                > 3
+        );
+        assert_eq!(here.len(), there.len());
 
-    for (here, there) in here.iter().zip(&there) {
-        assert_eq!((&here.0, &here.1), (&there.0, &there.1));
-        assert!(here.2.distance(there.2) < 5e-3, "{} {}", here.2, there.2);
+        for (piece, here) in here.iter().enumerate() {
+            let there = &there[piece];
+            let away = lately
+                .iter()
+                .map(|there| here.2.distance(there[piece].2))
+                .fold(f64::INFINITY, f64::min);
+
+            assert_eq!((&here.0, &here.1), (&there.0, &there.1));
+            assert!(
+                away < 5e-3,
+                "{} {} numbered after {numbered_after}",
+                here.2,
+                there.2
+            );
+        }
     }
 }
 

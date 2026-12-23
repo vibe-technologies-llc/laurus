@@ -160,9 +160,18 @@ fn knows_its_pieces(game: &mut Game, scene: &Scene) {
 }
 
 pub fn begun(scene: &Scene) -> Game {
+    begun_numbered_after(0, scene)
+}
+
+pub fn begun_numbered_after(before: usize, scene: &Scene) -> Game {
     let mut game = Game::default();
 
     knows_its_pieces(&mut game, scene);
+
+    for _ in 0..before {
+        game.world.spawn_empty();
+    }
+
     game.begin(scene).expect("it begins");
     game
 }
