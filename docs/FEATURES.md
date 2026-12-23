@@ -402,6 +402,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L · blocked: a Windows machine] **Windows.** A window and events backend, a sound backend,
   the swapchain's colour space described the Windows way, the upscaler DLLs loaded directly,
   and the workspace cross-checked from Linux before each push.
+- [L · blocked: Windows shipped, and a Mac] **macOS**, considered after Linux and Windows: a window, events, sound and a screen reader behind the seams there are, and Vulkan over Metal by a layer. To be weighed first: what such a layer has of
+  what `render.md` asks of a device, ray tracing above all, against *Probes filled without ray tracing*.
+- [L · blocked: Windows shipped, and devices] **Android and iOS**, considered last: touch as a way to play and to press what a menu holds, a game that is put aside and taken up again at any moment, memory and heat of a telephone, and packages each store
+  takes. The editor stays on a desk. Lit by raster, so it waits for *Probes filled without ray tracing*; iOS shares its layer with macOS.
 - [M · blocked: the Windows backend] **DirectStorage on Windows.** What is loaded is read through it there, batched past the
   file cache and into memory the graphics card copies from, behind the seam `laurus-asset` reads files through, so nothing above
   knows. To decide: what becomes of the digests and the LZ4 blocks of a pack (`asset.md`), which are checked and undone on the

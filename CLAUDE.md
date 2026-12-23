@@ -67,7 +67,8 @@ traded away: a picture that is wrong is a defect, a frame that is late is a defe
   with the size of the world, only with what is loaded and seen (`render.md`).
 - A **functional editor** on the same renderer, and scripting in **rhai** behind a seam.
 - **Linux first**, native on Wayland and PipeWire; **Windows** follows through the same seams
-  (`platform.md`).
+  (`platform.md`). These two have priority. **macOS, Android and iOS** are considered after them and hold nothing
+  back meanwhile; no other platform is.
 
 `docs/ROADMAP.md` is the roadmap, **open work only**: it holds `Next` and points to
 `FEATURES.md`, `DEFECTS.md`, `TESTING.md` and `COST.md` beside it, each of `## Category` headings of `- [S · 0.1.0] Item`
@@ -183,6 +184,7 @@ Decided; do not propose again without new evidence.
 
 - **No dynamic resolution.** A game is traced whole and antialiased at its own size unless a
   person asks for less; nothing lowers it to keep a frame on time (`render.md`).
+- **No VR.** Two eyes at 90 frames a second are not to be had of a path tracer that never lowers its resolution.
 - **A native Wayland client, no winit and no X11.** Colour management, presentation timing and
   pointer capture need the protocols themselves, and winit stands between.
 - **Slang, compiled offline.** Modules, generics and interfaces carry the variants a path
