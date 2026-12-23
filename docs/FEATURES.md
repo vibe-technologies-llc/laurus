@@ -11,9 +11,8 @@ and holds what comes next.
 - [M] **A lens and a shutter, further** (`lens.md`): while played, what a mirror shows is focused and smeared as the mirror's surface is, and what is
   inside rough or filled glass as the glass. What a blurred near edge hides is made up from what is about it, and no disc is wider than a twentieth of
   the height. A walking capture holds the world still, so what a script moves is seen smeared in play alone.
-- [M] **Weather, further** (`weather.md`): lightning lights the clouds and draws no bolt; the wind drives no rain in under a porch, which a map of heights asked straight up cannot tell; rain
-  sounds the same whatever it falls on; thunder is lost where the rain ends before it arrives; and who joins is told neither of the tracks laid in the snow before they came nor
-  of those of loose bodies the host leads. The ruts of wheels were looked at and have no test.
+- [M] **Weather, further** (`weather.md`): lightning lights the clouds and draws no bolt; the wind drives no rain in under a porch, which a map of heights asked straight up cannot tell; and rain
+  sounds the same whatever it falls on.
 - [M] **The light of a doorway spread over a cell, lit by raster** (`render.md`, *Probes*): the wall and floor beside an opening are up to 57 % brighter than traced, since light
   about a place is known no finer than the lattice.
 - [S] **Gaps no probe sees into, lit by raster** (`render.md`, *Probes*): an eye that stands in a gap of a third of a metre, as behind a cupboard, finds it black where it is dim when traced.
@@ -117,10 +116,9 @@ and holds what comes next.
 - [S] **Shores of large waters** (`water.md`): a sheet over three kilometres has none.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
-- [S] **Solid shapes follow the shapes of a mesh** (`motion.md`): what is solid, how far a model reaches and what is strewn of it go
-  by the weights it rests at.
-- [S] **A switch eased by inertia keeps its speed** (`motion.md`): for one taken as a frame starts, `eased` is given a time before
-  it and takes the speed of the joints for nought; weights of shapes do it right.
+- [M] **Solid shapes follow the shapes of a mesh** (`motion.md`): what is solid, how far a model reaches and what is strewn of it go
+  by the weights it rests at. A form is shared by all that wear a file, and a pose is known by the frame and not by the step, so each such model
+  would need a form of its own made anew as it changes, and weights worked out by the fixed clock.
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
 - [S] **Pacing on displays no test has.** The hosted compositor neither varies its refresh nor tears, so
   both are worked out by numbers alone (`scene.md`). Look at a game on a display whose refresh varies and at
@@ -209,7 +207,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scene and runtime
 
-- [S] **A jolt felt by who joined** (`physics.md`, *When it is jolted*; `net.md`): one made by a script that runs on the host alone is not told to the others.
 - [S] **What is had while a game is made, further** (`making.md`). Left: a row for `making_aids` in the project's settings in the editor, which is written by hand today; and what as many
   lines as may be drawn cost a frame, where only the calls were measured.
 - [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
@@ -219,8 +216,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
-- [S] **Shelter from the wind, further** (`physics.md`): a leaf that a clip swings within a model without a solid shelters as it rests, and what is
-  cut out by its picture, as leaves are, keeps no wind off.
+- [M] **Shelter from the wind, further** (`physics.md`): a leaf that a clip swings within a model without a solid shelters as it rests, since a clip is
+  posed by the frame and shelter is asked by the step; and what is cut out by its picture, as leaves are, keeps no wind off, for want of how much of it is filled.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
 
@@ -262,10 +259,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: RADV tells no status of a decode] **Damage told by the card** (`video.md`): damage inside a tile ends a film
   decoded by rav1d, and on the card the film plays on wrong until its next key picture. The status of a decode asked for where
   the queue offers it would hand such a film to rav1d.
+- [S] **Music among the cues the Timeline adds** (`cutscenes.md`): a cue may name a piece of music, and the menu that adds one offers sounds and videos alone, so its name is typed.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
-- [S] **Who has asked to skip, shown** (`cutscenes.md`): while a skip waits for the others nothing is shown by itself; a game asks
-  `asked_to_skip` and shows it as it likes.
 
 ## Interface
 
@@ -340,9 +336,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Sound
 
 - [S] **Layered music, listened to** (`music.md`): it is held to numbers and nobody has heard it. Cross-fades, the stinger and the sample on speakers and on headphones.
-- [S] **Music carried from one scene into the next** (`music.md`): it falls silent today and the new scene's own begins.
-- [S] **A served game that knows how long its music is** (`music.md`): with no window it reads no files, so a piece goes over at once and never comes round.
-- [S] **A cue that names a piece of music** (`music.md`, `cutscenes.md`): only a lane reaches one now.
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
 - [S] **Echoes and doors, listened to** (`sound.md`): held to numbers and heard by no one. A door opening slowly on a steady sound, a
