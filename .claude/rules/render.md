@@ -890,8 +890,11 @@ the sun and the lamps for its shadows. All that reads a probe would stay as it i
   (`from_afar_what_is_cut_is_lit_and_throws_its_shadows_as_the_finest_does_traced_and_rasterized`).
 - **Shadows drawn by raster are cut by their own texels**: a cascade to `TEXELS_TOLD_APART`, half of one, the same everywhere in it as its light is
   parallel; a side of a lamp by the distance from the lamp. What that may move is added to the lift of the bias.
-- **What has no hierarchy is drawn as ever**: posed bodies, what is strewn, what glows (its triangles are lights by number), and models
-  of older packs. **A scene of fewer triangles than `LEAST_WORTH_CUTTING` is not cut**; `Eye::cuts` forces it either way (`Cuts`).
+- **What has no hierarchy is drawn as ever**: posed bodies, what is strewn, and models of older packs. **What glows is drawn at its
+  finest though it has one**: the eye takes glow from the material and could take it from any level, but a bulb is far brighter than what
+  it stands before, so an outline off by part of a pixel dims it (Bistro's by 1 to 3 %, 8 % where they are small), and a scene's lamps
+  are too few triangles for a coarser level to save any time.
+- **A scene of fewer triangles than `LEAST_WORTH_CUTTING` is not cut**; `Eye::cuts` forces it either way (`Cuts`).
 - **Mesh shaders were passed over**: indirect draws of runs need no second pipeline a pass, and `visible` is a tenth of a millisecond.
 
 What it buys, ms at 2560x1440 while walking (RX 9070 XT, measured beside other work, six rounds by turns, before and after):
