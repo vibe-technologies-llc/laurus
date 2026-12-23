@@ -36,4 +36,3 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 1. Materials made of nodes, which open as Slang.
 2. Weather that is seen, heard and felt.
 3. A running game takes what is changed in the editor.
-4. Layers that go by more slowly, and what the wind moves.

@@ -13,9 +13,8 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Physics
 
-- [M] **A heap in a flat scene that will not lie still** (`breaking.md`): a wedged piece rocks at about 3 cm/s and keeps the heap awake. Of 49 ways of numbering the same
-  entities 46 came to rest within 260 steps and three took 579, 1118 and about 1350; one taken up from a save was still moving after 1800. Two tests that wait 300 steps for rest can fail
-  by it whenever the world holds one resource more.
 - [M] **A solid turned out of the picture is felt in a flat scene as if it were not turned** (`breaking.md`, `physics.md`): a crate with a `pitch` and a
   `bearing` is drawn up to 0.2 m into the floor it stands on, and its pieces begin there and are pressed out. Mending it changes how every flat scene with
   such a thing is felt.
+- [S] **Loose things balanced on something round never lie still in a flat scene** (`physics.md`, `breaking.md`): a plank on a barrel rocks ever wider, as pieces did
+  before they were held back from rolling, which only they are.

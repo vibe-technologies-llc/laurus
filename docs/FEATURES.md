@@ -215,8 +215,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Scene and runtime
 
 - [S] **A jolt felt by who joined** (`physics.md`, *When it is jolted*; `net.md`): one made by a script that runs on the host alone is not told to the others.
-- [M] **The wind moves what hangs and what is light** (`physics.md`): a sign on its hinge swings, a door bangs, an empty barrel rolls, sheltered as cloth is. A loose body feels only a `fluid` told to blow today. To be settled: what is asked, since
-  bodies the wind keeps awake cost a step; a body may have to say that it is blown.
 - [S] **What is had while a game is made, further** (`making.md`). Left: a row for `making_aids` in the project's settings in the editor, which is written by hand today; and what as many
   lines as may be drawn cost a frame, where only the calls were measured.
 - [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
@@ -390,8 +388,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [M] **Layers that go by more slowly** (`2d.md`): hills drift past behind a street and clouds behind the hills, each layer by a number of its own, across and up, and round again without an end. The flat eye stands so far back that depth
-  shows none of it. To be settled: what such a layer is to light, to mirrors and to a pointer, since it is moved only as it is seen.
-- [M] **Flat shapes and sprites that break** (`breaking.md`): only a model has a `breaks` that does anything. A flat `shape` has an outline that could be cut the
-  same way; a sprite needs a closed outline worked out from its picture first.
-- [S] **What a step costs while pieces tumble in a flat scene** (`breaking.md`), which was measured in 3D alone.
+- [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
+  sees layers as the first does, and a solid in a layer is felt where it is written.
+- [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.
