@@ -10,12 +10,15 @@ use crate::{
 };
 
 const PIXELS_OF_A_BLOCK: usize = 16;
+const FRAMES_THAT_SETTLE: usize = 2048;
 const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
 const WITH_NOTHING_HELD: Effort = Effort {
     bounces: Effort::LIVE.bounces,
     brightest: f32::INFINITY,
     ..Effort::REFERENCE
 };
+
+type Looked = ([Lamp; 1], View);
 
 fn a_room_that_glows(nits: f32) -> Lit {
     let walls = Chamber {
@@ -146,7 +149,7 @@ fn a_closed_room_lit_by_one_small_bright_spot_keeps_its_light_as_it_is_played_st
     lit.heard_nothing();
 }
 
-fn played(lit: &mut Lit, shots: &[([Lamp; 1], View)]) -> Vec<[f32; 4]> {
+fn played(lit: &mut Lit, shots: &[Looked]) -> Vec<[f32; 4]> {
     let shots = shots.iter().map(|(lamps, view)| Shot {
         scene: Scene {
             placings: &lit.placings,
@@ -167,57 +170,108 @@ fn played(lit: &mut Lit, shots: &[([Lamp; 1], View)]) -> Vec<[f32; 4]> {
         .light
 }
 
+fn at_the_ceiling() -> View {
+    View {
+        toward: Vec3::new(0.0, 1.0, -0.3).normalize(),
+        ..at_the_dim_wall()
+    }
+}
+
+fn a_spot() -> [Lamp; 1] {
+    [a_lamp_under_the_ceiling(1.7, 100.0)]
+}
+
+fn a_faint_spot() -> [Lamp; 1] {
+    [a_lamp_under_the_ceiling(1.7, 4.0)]
+}
+
+fn a_lamp_that_shines_all_round() -> [Lamp; 1] {
+    [Lamp {
+        at: DVec3::new(0.0, 0.0, 1.5),
+        cone: None,
+        ..a_lamp_under_the_ceiling(1.0, 30.0)
+    }]
+}
+
+fn settled(lit: &mut Lit, lamps: &[Lamp], view: View) -> f32 {
+    let views = repeat_n(view, FRAMES_THAT_SETTLE);
+
+    mean_nits(&lit.filmed(lamps, NIGHT, WITH_NOTHING_HELD, views)).y
+}
+
+fn does_not_swing(lit: &mut Lit, [before, after]: [Looked; 2], [had, comes]: [f32; 2]) {
+    for frames in [1, 4, 10, 30, 60, 240] {
+        let shots: Vec<_> = repeat_n(before, 100)
+            .chain(repeat_n(after, frames))
+            .collect();
+        let found = mean_nits(&played(lit, &shots)).y;
+
+        assert!(
+            (had.min(comes) * 0.3..had.max(comes) * 1.25).contains(&found),
+            "{found} {frames} frames after {had} became {comes}"
+        );
+        assert!(
+            frames < 240 || (found / comes - 1.0).abs() < 0.15,
+            "{found} settled {frames} frames after {had} became {comes}"
+        );
+    }
+}
+
+fn does_not_swing_either_way(one: [Lamp; 1], other: [Lamp; 1]) {
+    let mut lit = a_room_that_glows(0.0);
+
+    let wall = at_the_dim_wall();
+    let [by_one, by_other] = [one, other].map(|lamps| settled(&mut lit, &lamps, wall));
+
+    does_not_swing(&mut lit, [(one, wall), (other, wall)], [by_one, by_other]);
+    does_not_swing(&mut lit, [(other, wall), (one, wall)], [by_other, by_one]);
+
+    lit.heard_nothing();
+}
+
+fn does_not_swing_as_one_turns(from: View, to: View) {
+    let mut lit = a_room_that_glows(0.0);
+
+    let spot = a_spot();
+    let comes = settled(&mut lit, &spot, to);
+
+    does_not_swing(&mut lit, [(spot, from), (spot, to)], [comes; 2]);
+
+    lit.heard_nothing();
+}
+
 #[test]
-fn a_room_does_not_swing_as_its_lamp_is_turned_up_and_down_and_as_one_turns_to_what_it_lights() {
+fn a_room_does_not_swing_as_its_lamp_is_turned_up_and_down() {
     if gpu_is_skipped() {
         return;
     }
 
-    let mut lit = a_room_that_glows(0.0);
+    does_not_swing_either_way(a_faint_spot(), a_spot());
+}
 
-    let wall = at_the_dim_wall();
-    let ceiling = View {
-        toward: Vec3::new(0.0, 1.0, -0.3).normalize(),
-        ..wall
-    };
-    let spot = [a_lamp_under_the_ceiling(1.7, 100.0)];
-    let faint_spot = [a_lamp_under_the_ceiling(1.7, 4.0)];
-    let day = [Lamp {
-        at: DVec3::new(0.0, 0.0, 1.5),
-        cone: None,
-        ..a_lamp_under_the_ceiling(1.0, 30.0)
-    }];
-
-    for (before, after) in [
-        ((faint_spot, wall), (spot, wall)),
-        ((spot, wall), (faint_spot, wall)),
-        ((spot, wall), (day, wall)),
-        ((day, wall), (spot, wall)),
-        ((spot, ceiling), (spot, wall)),
-        ((spot, wall), (spot, ceiling)),
-    ] {
-        let [had, comes] = [before.0, after.0].map(|lamps| {
-            let views = repeat_n(after.1, 2048);
-
-            mean_nits(&lit.filmed(&lamps, NIGHT, WITH_NOTHING_HELD, views)).y
-        });
-
-        for frames in [1, 4, 10, 30, 60, 240] {
-            let shots: Vec<_> = repeat_n(before, 100)
-                .chain(repeat_n(after, frames))
-                .collect();
-            let found = mean_nits(&played(&mut lit, &shots)).y;
-
-            assert!(
-                (had.min(comes) * 0.3..had.max(comes) * 1.25).contains(&found),
-                "{found} {frames} frames after {had} became {comes}"
-            );
-            assert!(
-                frames < 240 || (found / comes - 1.0).abs() < 0.15,
-                "{found} settled {frames} frames after {had} became {comes}"
-            );
-        }
+#[test]
+fn a_room_does_not_swing_as_one_lamp_takes_the_place_of_another() {
+    if gpu_is_skipped() {
+        return;
     }
 
-    lit.heard_nothing();
+    does_not_swing_either_way(a_spot(), a_lamp_that_shines_all_round());
+}
+
+#[test]
+fn a_room_does_not_swing_as_one_turns_to_what_its_lamp_leaves_dim() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    does_not_swing_as_one_turns(at_the_ceiling(), at_the_dim_wall());
+}
+
+#[test]
+fn a_room_does_not_swing_as_one_turns_to_what_its_lamp_lights() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    does_not_swing_as_one_turns(at_the_dim_wall(), at_the_ceiling());
 }

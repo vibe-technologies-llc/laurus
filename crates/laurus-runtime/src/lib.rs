@@ -221,7 +221,7 @@ pub use crate::{
     error::{Error, Result},
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
     films::{Playhead, Video},
-    game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
+    game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Systems, Taped},
     heading::Heads,
     held::{Held, MadeInTheGame, Nameless},
     holdings::Holding,

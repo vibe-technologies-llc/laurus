@@ -1,4 +1,4 @@
-use std::{ffi::OsString, path::PathBuf};
+use std::{collections::BTreeSet, ffi::OsString, path::PathBuf};
 
 use xtask::{
     Tool,
@@ -7,6 +7,7 @@ use xtask::{
 
 use crate::grammar::{Asked, Fuzzing, Task};
 
+const CHECKS: &str = "xtask";
 const FUZZED_FOR_UNLESS_SAID: &str = "1m";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,23 +97,33 @@ fn audit() -> Step {
     Step::new("advisories", Program::Cargo, ["audit"]).needing(Tool::Audit)
 }
 
-fn packages(scope: &Scope) -> Option<Vec<String>> {
-    match scope {
-        Scope::Nothing => None,
-        Scope::Everything => Some(vec!["--workspace".to_owned()]),
-        Scope::Crates(names) => Some(
-            names
-                .iter()
-                .flat_map(|name| ["-p".to_owned(), name.clone()])
-                .collect(),
-        ),
-    }
+fn is_the_checks_alone(names: &BTreeSet<String>) -> bool {
+    names.iter().eq([CHECKS])
+}
+
+fn built_for(scope: &Scope) -> Option<Vec<String>> {
+    let words: &[&str] = match scope {
+        Scope::Nothing => return None,
+        Scope::Crates(names) if is_the_checks_alone(names) => &["-p", CHECKS],
+        Scope::Crates(_) | Scope::Everything => &["--workspace"],
+    };
+
+    Some(words.iter().copied().map(str::to_owned).collect())
+}
+
+fn only_of(names: &BTreeSet<String>) -> [String; 2] {
+    let packages: Vec<String> = names
+        .iter()
+        .map(|name| format!("package(={name})"))
+        .collect();
+
+    ["-E".to_owned(), packages.join(" | ")]
 }
 
 fn lint(scope: &Scope) -> Option<Step> {
     let mut step = Step::new("clippy", Program::Cargo, ["clippy"]);
 
-    step.args.extend(packages(scope)?);
+    step.args.extend(built_for(scope)?);
     step.args
         .extend(["--all-targets", "--", "-D", "warnings"].map(str::to_owned));
 
@@ -124,7 +135,13 @@ fn test(scope: &Scope, passed_on: &[String]) -> Option<Step> {
 
     match scope {
         Scope::Everything if !passed_on.is_empty() => {}
-        _ => step.args.extend(packages(scope)?),
+        _ => step.args.extend(built_for(scope)?),
+    }
+
+    if let Scope::Crates(names) = scope
+        && !is_the_checks_alone(names)
+    {
+        step.args.extend(only_of(names));
     }
 
     step.args.extend(passed_on.iter().cloned());
@@ -308,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_gate_lints_and_tests_only_the_crates_reached() {
+    fn a_changed_gate_tests_only_the_crates_reached() {
         assert_eq!(
             lines_reaching(
                 &asked(Task::Check),
@@ -316,8 +333,8 @@ mod tests {
             ),
             [
                 "rust-formatter --check",
-                "cargo clippy -p laurus-vk -p xtask --all-targets -- -D warnings",
-                "cargo nextest run -p laurus-vk -p xtask",
+                "cargo clippy --workspace --all-targets -- -D warnings",
+                "cargo nextest run --workspace -E package(=laurus-vk) | package(=xtask)",
             ]
         );
     }
@@ -378,10 +395,22 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_lint_names_the_crates_and_a_whole_one_the_workspace() {
+    fn a_change_that_reaches_the_checks_alone_builds_nothing_of_the_engine() {
+        assert_eq!(
+            lines_reaching(&asked(Task::Check), &reaching(&["xtask"], false)),
+            [
+                "rust-formatter --check",
+                "cargo clippy -p xtask --all-targets -- -D warnings",
+                "cargo nextest run -p xtask",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_changed_lint_builds_as_a_whole_one_does_so_dependencies_are_built_once() {
         assert_eq!(
             lines_reaching(&asked(Task::Lint), &reaching(&["a", "b"], false)),
-            ["cargo clippy -p a -p b --all-targets -- -D warnings"]
+            lines(&asked(Task::Lint))
         );
         assert_eq!(
             lines(&asked(Task::Lint)),

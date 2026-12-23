@@ -12,7 +12,10 @@ use laurus_shader::{Desk, Sources, Vocabulary, worked_out};
 
 use crate::{
     gpu_is_skipped,
-    lighting::{CORNERS, Lit, NIGHT, NO_STOPS, Square, floor, held, loaded, matt, mean_nits},
+    lighting::{
+        CORNERS, Lit, NIGHT, NO_STOPS, Shaders, Square, checks_too, floor, held, loaded, matt,
+        mean_nits,
+    },
     particles::{RASTERIZED, alike, one_at, solid},
     scratch,
 };
@@ -453,6 +456,8 @@ fn until_its_code_is_ready_a_material_looks_as_it_was_told_to() {
     if gpu_is_skipped() {
         return;
     }
+
+    checks_too(Shaders::All);
 
     let code = CodeId::of(&code_of(PLAIN));
 

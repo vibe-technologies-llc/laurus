@@ -12,6 +12,11 @@ slow-timeout = { period = "30s", terminate-after = 10 }
 filter = "package(laurus-runtime) & binary(suite) & test(/^pacing::/)"
 test-group = "alone-before-the-display"
 threads-required = "num-test-threads"
+priority = 100
+
+[[profile.default.overrides]]
+filter = "test(/^(importing|clusters|parkour|metering|holed|grained|heard|leaves|climbing|facing|noding|coding)::/)"
+priority = 50
 
 [profile.fuzz]
 default-filter = "test(/(^|::)fuzzed::/)"

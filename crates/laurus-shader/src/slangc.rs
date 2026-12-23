@@ -17,12 +17,45 @@ pub const FOR_VULKAN: [&str; 6] = [
     "-matrix-layout-column-major",
     "-default-image-format-unknown",
 ];
-const REFUSING_WARNINGS: [&str; 2] = ["-warnings-as-errors", "all"];
+pub const REFUSING_WARNINGS: [&str; 2] = ["-warnings-as-errors", "all"];
 
 pub struct Compiled {
     pub spirv: PathBuf,
     pub reflection: PathBuf,
     pub read: Vec<PathBuf>,
+}
+
+struct Written {
+    spirv: PathBuf,
+    reflection: PathBuf,
+    depfile: PathBuf,
+}
+
+impl Written {
+    fn of(stem: &str, out: &Path) -> Self {
+        Self {
+            spirv: out.join(format!("{stem}.spv")),
+            reflection: out.join(format!("{stem}.json")),
+            depfile: out.join(format!("{stem}.d")),
+        }
+    }
+
+    fn compiled(self) -> Result<Compiled> {
+        let listed =
+            fs::read_to_string(&self.depfile).map_err(Op::Reading.failed_on(&self.depfile))?;
+
+        Ok(Compiled {
+            spirv: self.spirv,
+            reflection: self.reflection,
+            read: dependencies(&listed),
+        })
+    }
+}
+
+impl Compiled {
+    pub fn found_in(out: &Path, stem: &str) -> Result<Self> {
+        Written::of(stem, out).compiled()
+    }
 }
 
 pub fn dependencies(depfile: &str) -> Vec<PathBuf> {
@@ -64,9 +97,7 @@ pub fn compile(
     imported_from: &[&Path],
     out: &Path,
 ) -> Result<Compiled> {
-    let spirv = out.join(format!("{stem}.spv"));
-    let reflection = out.join(format!("{stem}.json"));
-    let depfile = out.join(format!("{stem}.d"));
+    let written = Written::of(stem, out);
 
     let status = Command::new(compiler)
         .arg(program)
@@ -78,11 +109,11 @@ pub fn compile(
                 .flat_map(|folder| [OsStr::new("-I"), folder.as_os_str()]),
         )
         .arg("-o")
-        .arg(&spirv)
+        .arg(&written.spirv)
         .arg("-reflection-json")
-        .arg(&reflection)
+        .arg(&written.reflection)
         .arg("-depfile")
-        .arg(&depfile)
+        .arg(&written.depfile)
         .status()
         .map_err(|source| match source.kind() {
             io::ErrorKind::NotFound => Error::CompilerMissing,
@@ -96,13 +127,7 @@ pub fn compile(
         });
     }
 
-    let listed = fs::read_to_string(&depfile).map_err(Op::Reading.failed_on(&depfile))?;
-
-    Ok(Compiled {
-        spirv,
-        reflection,
-        read: dependencies(&listed),
-    })
+    written.compiled()
 }
 
 #[cfg(test)]

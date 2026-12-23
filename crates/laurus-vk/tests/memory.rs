@@ -17,8 +17,8 @@ fn a_device_just_opened_holds_one_small_texture_and_one_block() {
         return;
     }
 
-    let instance =
-        Instance::new(c"laurus-vk tests", Validation::Required).expect("a validated instance");
+    let instance = Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+        .expect("a validated instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     let MemoryUse { reserved, used } = device.memory();
@@ -29,8 +29,8 @@ fn a_device_just_opened_holds_one_small_texture_and_one_block() {
 }
 
 fn opened() -> (Instance, Device) {
-    let instance =
-        Instance::new(c"laurus-vk tests", Validation::Required).expect("a validated instance");
+    let instance = Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+        .expect("a validated instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     (instance, device)

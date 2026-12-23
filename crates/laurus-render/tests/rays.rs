@@ -7,7 +7,9 @@ use laurus_render::{Aspect, Effort, Filmed, Lamp, Rays, Reveal, Scene, Shot, Sky
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Chamber, Lit, NIGHT, NO_STOPS, down_at_the_floor, floor, held, matt},
+    lighting::{
+        Chamber, Lit, NIGHT, NO_STOPS, Shaders, checks_too, down_at_the_floor, floor, held, matt,
+    },
 };
 
 const PICTURE: Size = Size {
@@ -206,6 +208,8 @@ fn the_picture_of_rays_is_a_heat_and_asking_for_it_counts_by_itself() {
         return;
     }
 
+    checks_too(Shaders::ThoseUsed);
+
     let mut lit = Lit::of(&[floor(0.5)]);
 
     let plain = filmed(&mut lit, &[LAMP], NOON, Effort::REFERENCE, (false, None));
@@ -280,6 +284,8 @@ fn the_picture_of_rays_of_a_still_view_changes_far_less_once_frames_are_counted(
     if gpu_is_skipped() {
         return;
     }
+
+    checks_too(Shaders::ThoseUsed);
 
     let mut lit = Lit::of(
         &Chamber {

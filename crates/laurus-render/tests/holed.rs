@@ -14,7 +14,7 @@ use crate::{
         laid_in, picture, words,
     },
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, NO_STOPS, Square, held, loaded, matt, mean_nits},
+    lighting::{Lit, NIGHT, NO_STOPS, Shaders, Square, checks_too, held, loaded, matt, mean_nits},
     particles::{RASTERIZED, alike, one_at, solid},
 };
 
@@ -232,6 +232,8 @@ fn a_surface_whose_code_lets_light_through_is_the_picture_of_the_one_that_says_a
         return;
     }
 
+    checks_too(Shaders::ThoseUsed);
+
     is_the_picture_of_the_plain_one(SHARE_LET_THROUGH);
 }
 
@@ -318,6 +320,8 @@ fn a_line_let_down_and_the_line_drawn_around_a_thing_go_by_the_holes_its_code_cu
     if gpu_is_skipped() {
         return;
     }
+
+    checks_too(Shaders::ThoseUsed);
 
     let code = CodeId::of(&code_of(BY_A_VALUE));
 

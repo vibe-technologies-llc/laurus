@@ -31,9 +31,20 @@ pub enum Validation {
     Off,
     WhereInstalled,
     Required,
+    RequiredOfShadersToo,
 }
 
 impl Validation {
+    const fn left_out(self) -> &'static [vk::ValidationFeatureDisableEXT] {
+        match self {
+            Self::RequiredOfShadersToo => &[],
+
+            Self::Off | Self::WhereInstalled | Self::Required => {
+                &[vk::ValidationFeatureDisableEXT::SHADERS]
+            }
+        }
+    }
+
     pub const fn of_this_build() -> Self {
         if cfg!(debug_assertions) {
             Self::WhereInstalled
@@ -235,7 +246,7 @@ impl Instance {
                 }
             }
 
-            Validation::Required => {
+            Validation::Required | Validation::RequiredOfShadersToo => {
                 validation_is_installed(&loader)? || return Err(Error::ValidationMissing)
             }
         };
@@ -271,7 +282,9 @@ impl Instance {
         .map(CStr::as_ptr)
         .collect();
 
-        let mut checked = vk::ValidationFeaturesEXT::default().enabled_validation_features(&checks);
+        let mut checked = vk::ValidationFeaturesEXT::default()
+            .enabled_validation_features(&checks)
+            .disabled_validation_features(validation.left_out());
         let mut heard_from_the_start = hearing.as_deref().map(Hearing::told_to);
         let mut asked = vk::InstanceCreateInfo::default()
             .application_info(&described)
@@ -366,7 +379,8 @@ mod tests {
 
     fn validated() -> Option<Instance> {
         (std::env::var(GPU).as_deref() != Ok(SKIPPED)).then(|| {
-            Instance::new(c"laurus-vk tests", Validation::Required).expect("a validated instance")
+            Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+                .expect("a validated instance")
         })
     }
 

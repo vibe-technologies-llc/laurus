@@ -157,7 +157,9 @@ fn a_region_comes_as_one_nears_it_and_is_found_as_it_was_left() {
     }
 
     let scratch = land();
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
 
     let open = || {
         Stage::open(
@@ -256,7 +258,9 @@ fn a_region_is_here_while_any_eye_is_near_it_and_goes_once_none_is() {
     }
 
     let scratch = land();
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
 
     let mut stage = Stage::open(
         &gpu,
@@ -308,7 +312,9 @@ fn a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away() {
     }
 
     let scratch = land();
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let crate_stands = |across: f64| {
         move |stage: &Stage| place_of(stage, "village/crate") == Some(DVec3::new(across, 0.0, 0.0))
     };
@@ -413,7 +419,9 @@ fn the_farthest_region_goes_where_there_is_no_room_and_never_one_that_is_stood_i
         return;
     }
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let are_here = |stage: &Stage| ["isle/thing-0", "islet/thing-0"].map(|id| is_there(stage, id));
 
     let [roomy, narrow] = [1000, 1].map(|megabytes| {

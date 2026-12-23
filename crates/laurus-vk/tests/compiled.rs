@@ -121,7 +121,8 @@ fn draws_with(device: &Device, flat: &Pipeline, grow: &Compute) {
 }
 
 fn started_making(scratch: &Scratch, made_of: &[u8; 32], makes: impl FnOnce(&Device)) {
-    let instance = Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
+    let instance =
+        Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo).expect("an instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     device

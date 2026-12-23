@@ -102,7 +102,9 @@ fn opened_with(named: &str, is_known: bool) -> Option<(Scratch, Gpu, Seen)> {
     fs::create_dir_all(&scratch.0).expect("a folder");
     fs::write(scratch.0.join("scene.toml"), A_SCENE).expect("a scene");
 
-    let gpu = without_a_window(Validation::Required).expect("a device");
+    let gpu = without_a_window(Validation::Required)
+        .expect("a device")
+        .compiling_once_used();
     let mut stage = opened_again(&scratch, &gpu);
 
     assert!(stage.pads_are_there(&[WiredPad {

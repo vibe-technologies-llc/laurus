@@ -36,7 +36,7 @@ built in its editor, and a game has a menu for its graphics, sound and controls 
 
 ```sh
 cargo xtask check            # format, advisories, clippy and tests
-cargo xtask check --changed  # clippy and tests only of the crates a change reaches
+cargo xtask check --changed  # tests only of the crates a change reaches
 cargo xtask fuzz --for 10m   # broken input for every decoder, ten minutes each
 cargo xtask sweep            # how large the build folders of the worktrees are, and what is stale
 cargo xtask help             # the other tasks

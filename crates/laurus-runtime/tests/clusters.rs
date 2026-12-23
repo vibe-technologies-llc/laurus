@@ -235,7 +235,8 @@ fn is_nearly_served(hierarchy: &Hierarchy, number: usize, seen: &Seen) -> bool {
 impl Yard {
     fn new(lump: Mesh) -> Self {
         let gpu = Gpu::without_a_window(c"laurus-runtime tests", Validation::Required)
-            .expect("a device that can trace rays");
+            .expect("a device that can trace rays")
+            .compiling_once_used();
         let mut loader = Loader::new(&gpu).expect("a loader");
 
         let parts = loaded(&mut loader, &lump, &Material::default());
@@ -695,7 +696,8 @@ fn parts_that_do_not_add_up_to_a_mesh_and_clusters_that_reach_past_it_are_refuse
     }
 
     let gpu = Gpu::without_a_window(c"laurus-runtime tests", Validation::Required)
-        .expect("a device that can trace rays");
+        .expect("a device that can trace rays")
+        .compiling_once_used();
     let mut loader = Loader::new(&gpu).expect("a loader");
     let mesh = lump(48, 32, 1);
 

@@ -58,7 +58,8 @@ fn fins(goes_at: impl Fn(usize) -> f32) -> Vec<Sprig> {
 impl Field {
     fn of(sprigs: &[Sprig]) -> Self {
         let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
-            .expect("a device that can trace rays");
+            .expect("a device that can trace rays")
+            .compiling_once_used();
         let mut loader = Loader::new(&gpu).expect("a loader");
 
         let floor = loaded(&mut loader, &floor(0.5));

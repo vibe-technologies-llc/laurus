@@ -127,8 +127,8 @@ impl Bench {
             return None;
         }
 
-        let instance =
-            Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
+        let instance = Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+            .expect("an instance");
         let device = Device::open(&instance).expect("a device");
 
         Some(Self { device, instance })

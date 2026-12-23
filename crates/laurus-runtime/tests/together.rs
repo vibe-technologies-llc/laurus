@@ -223,7 +223,9 @@ fn who_plays_stays_as_a_scene_starts_over_and_as_one_comes_back() {
     }
 
     let scratch = racing();
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
 
     let opened = || {
         Stage::open(

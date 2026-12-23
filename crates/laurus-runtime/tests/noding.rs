@@ -12,7 +12,7 @@ use laurus_scene::{
 
 use crate::{
     gpu_is_skipped,
-    staging::{Scratch, gpu, shown},
+    staging::{Scratch, gpu, gpu_checking_every_shader_it_uses, shown},
 };
 
 pub const HEAD: &str = "laurus = \"material\"\nversion = 1\n";
@@ -874,7 +874,7 @@ fn every_node_draws_what_its_arithmetic_says_by_hand() {
     ));
 
     let scratch = set_up(&materials);
-    let gpu = gpu();
+    let gpu = gpu_checking_every_shader_it_uses();
 
     let mut stage = opened(&scratch, &gpu);
 

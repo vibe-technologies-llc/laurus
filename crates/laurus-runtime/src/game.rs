@@ -4,8 +4,9 @@ use bevy_ecs::{
     entity::Entity,
     resource::Resource,
     schedule::{
-        IntoScheduleConfigs, LogLevel, Schedule, ScheduleBuildSettings, ScheduleConfigs,
-        ScheduleLabel, SystemCondition, SystemSet, common_conditions::any_with_component,
+        IntoScheduleConfigs, LogLevel, MultiThreadedExecutor, Schedule, ScheduleBuildSettings,
+        ScheduleConfigs, ScheduleLabel, SingleThreadedExecutor, SystemCondition, SystemSet,
+        common_conditions::any_with_component,
     },
     system::ScheduleSystem,
     world::{Mut, World},
@@ -180,6 +181,37 @@ enum Runs {
     AtRest,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Systems {
+    InTurn,
+    SideBySide,
+}
+
+impl Systems {
+    pub const fn of_this_build() -> Self {
+        if cfg!(debug_assertions) {
+            Self::InTurn
+        } else {
+            Self::SideBySide
+        }
+    }
+
+    fn are_run_by(self, schedule: &mut Schedule) {
+        match self {
+            Self::InTurn => schedule.set_executor(SingleThreadedExecutor::new()),
+            Self::SideBySide => schedule.set_executor(MultiThreadedExecutor::new()),
+        };
+    }
+}
+
+fn scheduled(runs: Runs) -> Schedule {
+    let mut schedule = Schedule::new(runs);
+
+    Systems::of_this_build().are_run_by(&mut schedule);
+
+    schedule
+}
+
 #[derive(Default, Resource)]
 pub struct Bound(pub Controls);
 
@@ -249,10 +281,10 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
 impl Default for Game {
     fn default() -> Self {
         let mut world = World::new();
-        let mut frame = Schedule::new(Runs::Frame);
-        let mut fixed = Schedule::new(Runs::Fixed);
-        let mut still = Schedule::new(Runs::Still);
-        let mut at_rest = Schedule::new(Runs::AtRest);
+        let mut frame = scheduled(Runs::Frame);
+        let mut fixed = scheduled(Runs::Fixed);
+        let mut still = scheduled(Runs::Still);
+        let mut at_rest = scheduled(Runs::AtRest);
 
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
@@ -663,7 +695,7 @@ impl Default for Game {
 
         Self {
             world,
-            once: Schedule::new(Runs::Once),
+            once: scheduled(Runs::Once),
             frame,
             fixed,
             still,
@@ -694,11 +726,11 @@ impl Game {
     pub(crate) fn empty() -> Self {
         Self {
             world: World::new(),
-            once: Schedule::new(Runs::Once),
-            frame: Schedule::new(Runs::Frame),
-            fixed: Schedule::new(Runs::Fixed),
-            still: Schedule::new(Runs::Still),
-            at_rest: Schedule::new(Runs::AtRest),
+            once: scheduled(Runs::Once),
+            frame: scheduled(Runs::Frame),
+            fixed: scheduled(Runs::Fixed),
+            still: scheduled(Runs::Still),
+            at_rest: scheduled(Runs::AtRest),
             left_over: Duration::ZERO,
             tape: None,
         }
@@ -1016,6 +1048,18 @@ impl Game {
         let clock = *self.world.resource::<Clock>();
 
         self.world.resource_mut::<Tide>().follows(&clock, STEP);
+    }
+
+    pub fn runs_systems(&mut self, systems: Systems) {
+        for schedule in [
+            &mut self.once,
+            &mut self.frame,
+            &mut self.fixed,
+            &mut self.still,
+            &mut self.at_rest,
+        ] {
+            systems.are_run_by(schedule);
+        }
     }
 
     pub fn has_one_order(&mut self) -> Result<()> {

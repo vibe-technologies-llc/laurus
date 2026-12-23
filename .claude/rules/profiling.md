@@ -45,7 +45,7 @@ Profiler pane, and what the memory is held for.
   (`a_loop_spread_over_threads_is_told_on_each_of_them`). What a thread does in between, being lent to another loop while it waits
   for its own, stands inside it as it ran. Loops too short to matter, over texels or corners, have none.
 - **Systems name themselves** (`Tells`, `told`): a built-in system, a tuple of them or an ordered set is wrapped as it is
-  added, and its span is the name of its function. Systems of a game are added through the same calls. bevy's pool runs most of
+  added, and its span is the name of its function. Systems of a game are added through the same calls. In a release build bevy's pool runs most of
   them, so a frame's systems stand on lanes of its threads beside the main one.
 - **The sound callback has no spans**, since its thread may neither lock nor allocate, even once. It stores the most of its time it
   took in an atomic (`most_of_its_time_taken`), and a frame says that share.

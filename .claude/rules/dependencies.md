@@ -172,7 +172,7 @@ Video (`video.md`) is read by symphonia's **`mkv`** reader and decoded by **`rav
 memorysafety project, BSD-licensed, without its assembly and with both depths. It is pinned to a git `rev`: what is
 published (1.1.0) offers dav1d's C interface alone, and the revision pinned has the safe Rust one (`Decoder`, `Picture`),
 which is what replaces the pin once it is released. It still has `unsafe` inside, as a port of C does; nothing of ours
-calls it so. Its `opt-level` is raised in `dev`, as `laurus-video`'s is, or a frame of a test takes seconds. Passed
+calls it so. Its `opt-level` is raised in `dev`, or a frame of a test takes seconds. Passed
 over: `rav1d-safe`, a fork under the AGPL, and `dav1d`, which binds the C.
 
 Waiting on the compositor's socket, the clock it counts by and the memory an icon is shared through go through `rustix`, which

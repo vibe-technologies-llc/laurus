@@ -61,7 +61,8 @@ fn a_picture_that_does_not_hold_together_is_refused_before_the_driver_hears_of_i
         return;
     }
 
-    let instance = Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
+    let instance =
+        Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo).expect("an instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     let mut decoder = match FilmDecoder::new(&device, &sequence()) {
@@ -143,7 +144,8 @@ fn a_film_of_another_depth_or_with_all_its_colour_is_not_decoded_here() {
         return;
     }
 
-    let instance = Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
+    let instance =
+        Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo).expect("an instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     let with_all_its_colour = Sequence {

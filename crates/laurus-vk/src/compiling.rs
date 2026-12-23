@@ -145,6 +145,10 @@ impl Device {
         &self,
         declares: impl FnOnce(&Self) -> Result<T, E>,
     ) -> Result<(T, Vec<Arc<Laid>>), E> {
+        if matches!(self.compiles(), Compiling::OnceUsed) {
+            return Ok((declares(self)?, Vec::new()));
+        }
+
         let declared = Arc::new(Declared::default());
 
         let made = declares(&self.compiling(Compiling::Together(Arc::downgrade(&declared))))?;

@@ -133,8 +133,16 @@ impl Drop for Scratch {
     }
 }
 
+pub fn gpu_checking_every_shader_it_uses() -> Gpu {
+    without_a_window(Validation::RequiredOfShadersToo)
+        .expect("a device that can trace rays")
+        .compiling_once_used()
+}
+
 pub fn gpu() -> Gpu {
-    without_a_window(Validation::Required).expect("a device that can trace rays")
+    without_a_window(Validation::Required)
+        .expect("a device that can trace rays")
+        .compiling_once_used()
 }
 
 fn chunk(bytes: &[u8], named: &[u8]) -> Option<[u8; 4]> {

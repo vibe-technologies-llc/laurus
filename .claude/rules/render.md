@@ -418,7 +418,7 @@ guard, so what it learnt of probes is read before those are built.
   (`shared/withholding.slang`, `withholding.rs`), in every denoiser alike, since it is laid on after them. A lower limit withholds
   as much more as it shows less, so the two no longer pull each other down
   (`a_closed_room_lit_by_one_small_bright_spot_keeps_its_light_as_it_is_played_still_and_walked`,
-  `a_room_does_not_swing_as_its_lamp_is_turned_up_and_down_and_as_one_turns_to_what_it_lights`).
+  `a_room_does_not_swing_as_its_lamp_is_turned_up_and_down`).
   A cell is told apart into eight rungs of two stops by the light that arrives (`Rungs`): one ratio a cell gave a dim wall what the bright backs of the lanterns
   before it lacked, five times its light. A ratio is heard over three widths of cells, the narrower the more is found, and
   believed by how many finds it is made of (`FINDS_TO_BE_HALF_BELIEVED`), or one path that meets a bulb in a pane lights the room.
@@ -1210,6 +1210,17 @@ world it must eventually hold, not for the test scene in front of it.
   `Validation::Required` and ends by asserting that none was heard, and
   `an_error_from_validation_is_heard_and_kept` proves the ear works. The tests need a device
   that can trace rays; `LAURUS_GPU=skip` passes over them.
+- **What is inside the shaders is checked where a test asks for it**, by `Validation::RequiredOfShadersToo`. The layer
+  reads all of a shader's code over again for every pipeline made of it, which was nine tenths of what every test on
+  the card cost, and what it finds depends on the program and never on the frame. So all else (`Required`, a debug
+  build) leaves that one check out, and a few tests of whole scenes hold every pipeline between them: every one the
+  engine makes at once in the one that begins with `checks_too(Shaders::All)` for a frame and the one for a material of
+  code, what is compiled only once it is used in those that say `Shaders::ThoseUsed` or open their device by
+  `gpu_checking_every_shader_it_uses`, and all of `laurus-vk`'s own. **A new pass or a new variant of one goes into one
+  of them.** Every other check, of synchronization too, runs in every test.
+- **A test's pipelines are compiled once they are used** (`Gpu::compiling_once_used`): a studio has some 134 and a
+  picture is drawn with a quarter of them, and the layer takes its time over each. What a pipeline compiles to is no
+  different for it, and the tests of when pipelines are compiled open their device without it.
 - **What a handle was made from, it keeps alive.** A device holds its instance, as everything
   made from a device will hold the device, so nothing is destroyed under what still uses it
   and no order of dropping is wrong (`a_device_outlives_the_instance_it_was_opened_from`).
@@ -1625,7 +1636,7 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   as it was opened, side by side with all else declared in the same `compiling_together` or, while who asked goes on, in the same
   `compiling_behind`, or when a pass first runs with it from `compiling_once_used`. A `Canvas` says the same for what is drawn. So `Painter`
   and what is below it name their pipelines one by one and know nothing of threads, and `Studio::new` compiles them
-  all before it returns. The longest shader is begun first, and the error is the first in the
+  all before it returns, unless its own `Gpu` compiles once used, which wins over both. The longest shader is begun first, and the error is the first in the
   order they were declared, whichever thread met it
   (`the_first_declared_of_those_that_fail_is_told_whichever_failed_first`). Binding a pipeline is what asks for it
   (`Laid::compiled`), so none reaches a command buffer uncompiled, and one that fails there is an error of `run`.
@@ -1873,7 +1884,11 @@ twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the e
   `also_imported_from` names further folders, which is how a module generated while building
   is found. Beside each
   program's SPIR-V it keeps the compiler's reflection, and it reports every source read
-  (`read`) so the build script can tell cargo what to watch.
+  (`read`) so the build script can tell cargo what to watch. Programs are compiled side by side, and one is compiled
+  again only when something it was made of has changed (`Bench`): beside its outputs lies a digest of the compiler, how
+  it was asked, every source it read, what the folders it imports from hold, and the outputs themselves
+  (`only_a_program_whose_sources_changed_is_compiled_again`,
+  `a_program_compiled_into_what_was_spoiled_since_is_compiled_again`).
 - **A specialization constant is no binding** (`[vk::constant_id(0)]`): the reflection lists it and the build leaves it out
   (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::switched` makes a pipeline with those
   of its `Switches` on, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.

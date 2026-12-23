@@ -219,8 +219,9 @@ fn what_the_card_decodes_becomes_the_light_the_processor_makes_of_it() {
         return;
     }
 
-    let gpu =
-        Gpu::without_a_window(c"laurus tests", laurus_render::Validation::Required).expect("a gpu");
+    let gpu = Gpu::without_a_window(c"laurus tests", laurus_render::Validation::Required)
+        .expect("a gpu")
+        .compiling_once_used();
 
     for name in ["hidden.webm", "grained.webm", "whole_colour.webm"] {
         let film = Film::open(&fixture(name), opened).expect("a film");

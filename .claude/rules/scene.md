@@ -415,6 +415,11 @@ gone = true
 - **Systems that touch the same thing say which goes first.** `has_one_order` refuses a schedule
   that leaves it open, and the engine's own is held to it; a plugin's test asks the same
   (`systems_that_may_run_either_way_round_are_refused`).
+- **Systems run side by side in a release build and in turn in a debug one** (`Systems::of_this_build`). Bevy's threads
+  are woken and parked for every system, which a debug build of the tests paid for with more time than the systems took,
+  each test process waking sixteen of them. What a world comes to is the same to the bit
+  (`systems_that_run_side_by_side_make_the_world_they_make_in_turn`, over samples of every kind); `runs_systems` asks
+  for either.
 - **A `Plugin` is how a game comes in**: it registers parts, adds systems, resources and verbs for
   scripts, and the
   engine's own features come in the same way.

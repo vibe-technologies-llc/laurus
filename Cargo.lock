@@ -3945,6 +3945,7 @@ dependencies = [
  "blake3",
  "laurus-core",
  "laurus-fuzz",
+ "rayon",
  "rustix",
  "serde",
  "serde_json",

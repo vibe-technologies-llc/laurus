@@ -4,6 +4,7 @@ mod error;
 #[cfg(test)]
 mod fuzzed;
 mod gathered;
+mod kept;
 mod mirror;
 mod names;
 mod program;

@@ -871,7 +871,8 @@ fn shapes_that_come_while_frames_are_drawn_are_built_a_little_a_frame_until_all_
     }
 
     let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
-        .expect("a device that can trace rays");
+        .expect("a device that can trace rays")
+        .compiling_once_used();
 
     plates_are_brought_within_what_a_frame_has_for_them(gpu);
 }
@@ -883,7 +884,8 @@ fn shapes_come_as_well_to_a_card_that_has_one_queue_for_all() {
     }
 
     let gpu = Gpu::with_one_queue(c"laurus-render tests", Validation::Required)
-        .expect("a device that can trace rays");
+        .expect("a device that can trace rays")
+        .compiling_once_used();
 
     plates_are_brought_within_what_a_frame_has_for_them(gpu);
 }

@@ -129,6 +129,12 @@ struct Client {
     speaks_the_latest: bool,
 }
 
+fn where_drivers_keep_what_they_compiled() -> Option<PathBuf> {
+    env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".cache")))
+}
+
 impl Scratch {
     fn made() -> Self {
         static MADE: AtomicUsize = AtomicUsize::new(0);
@@ -172,6 +178,7 @@ impl Scratch {
             .env("HOME", &self.0)
             .env("XDG_DATA_HOME", self.0.join("data"))
             .env("XDG_CONFIG_HOME", self.0.join("config"))
+            .envs(where_drivers_keep_what_they_compiled().map(|kept| ("XDG_CACHE_HOME", kept)))
             .env_remove("LAURUS_LOG")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

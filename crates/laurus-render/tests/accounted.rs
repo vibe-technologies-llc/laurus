@@ -12,7 +12,7 @@ use laurus_vk::Format;
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, NO_STOPS, down_at_the_floor, floor},
+    lighting::{Lit, NIGHT, NO_STOPS, Shaders, checks_too, down_at_the_floor, floor},
 };
 
 const SIZE: Size = Size {
@@ -508,6 +508,8 @@ fn every_picture_written_before_the_frame_is_laid_together_can_be_peeked_at() {
     if gpu_is_skipped() {
         return;
     }
+
+    checks_too(Shaders::All);
 
     let mut lit = Lit::of(&[floor(COLOUR_OF_THE_FLOOR)]);
 

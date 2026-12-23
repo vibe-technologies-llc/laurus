@@ -9,7 +9,7 @@ use laurus_scene::{MaterialFile, Value};
 
 use crate::{
     gpu_is_skipped,
-    staging::{Scratch, gpu, shown},
+    staging::{Scratch, gpu, gpu_checking_every_shader_it_uses, shown},
 };
 
 const SCENE: &str = r#"
@@ -209,7 +209,7 @@ fn what_is_written_to_have_a_hole_has_it_in_a_mirror_too_and_closes_once_it_is_n
     }
 
     let scratch = set_up(TEXT);
-    let gpu = gpu();
+    let gpu = gpu_checking_every_shader_it_uses();
     let writes = |file: &str, text: &str| {
         fs::write(scratch.path(file), text).expect("a file");
     };

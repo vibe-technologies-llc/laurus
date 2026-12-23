@@ -214,8 +214,9 @@ Decided; do not propose again without new evidence.
   `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER` set to `skip`, on every push and pull request. It sees no GPU, so
   `cargo xtask check` on a machine with all four stays the gate before a push (`build.md`).
 - **Tests run through `cargo nextest run`, never `cargo test`**: every test is a process of
-  its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
-  tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
+  its own. `cargo nextest run <name> --no-capture` runs one, `-E 'package(<crate>)'` those of a crate; a
+  crate's integration tests are one binary, `suite`, a module a file, so `edges::` runs one file. **Not
+  `-p <crate>`**: it builds most dependencies a second time, with other features (`build.md`).
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
   `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself,
@@ -229,6 +230,6 @@ Decided; do not propose again without new evidence.
   HTML and `--definitions <folder>` as rhai's definitions for an editor's language server (`script.md`).
 - `cargo run --release -p laurus-editor -- <scene>` edits one, and with none it opens on the hub; `--picture file.png`
   draws the editor into a file instead, which is how a change to it is looked at (`editor.md`).
-- `cargo build --profile profiling`: release with symbols.
+- `cargo build --profile profiling`: release with symbols. A `dev` build has no debug info (`build.md`).
 - A window of either on the person's own screen is for when they ask: the skill `run-laurus`
   finds the session's environment and stops what it started by pid.

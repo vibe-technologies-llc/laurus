@@ -150,7 +150,7 @@ fn the_card_makes_of_any_samples_the_light_the_colour_arithmetic_says() {
         return;
     }
 
-    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
+    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::RequiredOfShadersToo)
         .expect("a device that can trace rays");
 
     for kind in kinds() {
@@ -206,7 +206,8 @@ fn samples_that_are_too_few_and_pictures_of_no_film_are_refused() {
     }
 
     let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
-        .expect("a device that can trace rays");
+        .expect("a device that can trace rays")
+        .compiling_once_used();
     let tabled = kinds()[0].coded.tabled(8).expect("a table");
 
     let mut projector = Projector::new(&gpu, Arc::new(tabled)).expect("a projector");

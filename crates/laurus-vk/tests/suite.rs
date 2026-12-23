@@ -52,8 +52,8 @@ impl Bench {
     }
 
     fn on(open: impl FnOnce(&Instance) -> laurus_vk::Result<Device>) -> Self {
-        let instance =
-            Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
+        let instance = Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+            .expect("an instance");
         let device = open(&instance).expect("a device that can trace rays");
 
         Self {

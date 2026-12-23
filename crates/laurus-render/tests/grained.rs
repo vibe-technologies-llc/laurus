@@ -10,7 +10,7 @@ use laurus_render::{
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, Square, floor, matt},
+    lighting::{Lit, NIGHT, Shaders, Square, checks_too, floor, matt},
 };
 
 const PICTURE: Size = Size {
@@ -193,6 +193,8 @@ fn what_is_lit_by_a_small_thing_is_filmed_for_longer_than_what_the_day_lights() 
     if gpu_is_skipped() {
         return;
     }
+
+    checks_too(Shaders::ThoseUsed);
 
     let by_day = Place::by_day().traced(UNTIL_CLEAN).spent;
     let by_an_ember = Place::by_a_small_ember_at_night().traced(UNTIL_CLEAN).spent;

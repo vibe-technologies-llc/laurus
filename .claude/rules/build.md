@@ -93,9 +93,14 @@ is a pure function of the two and of the lock's difference (`reached`, over `Rea
   is not skipped. `docs`, `.github`, `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and
   `SECURITY.md` reach nothing.
 - Formatting stays whole-tree. `audit` runs only where a `Cargo.toml` or `Cargo.lock` changed.
-  Clippy and nextest are given `-p` for each crate reached, and what follows `--` after them.
+  What follows `--` is given to nextest after the crates reached.
 - With nothing changed it says so and passes; with a change that reaches no crate only the
   formatting runs. It prints what it reached before it runs.
+
+What is reached is still built as a part of the whole: `lint --changed` runs over the workspace, since cargo checks again only
+what changed, and `test --changed` builds the workspace and has nextest run the crates reached (`only_of`). `-p xtask`
+is passed only where nothing but the checks is reached, which then builds nothing of the engine
+(`a_change_that_reaches_the_checks_alone_builds_nothing_of_the_engine`).
 
 ## Sweeping build folders
 
@@ -122,9 +127,14 @@ looked into sit directly under `target` or one level down for a target triple.
 - **`cargo nextest run`, never `cargo test`**: a process per test, so a global one test sets
   never reaches another. `.config/nextest.toml` keeps the store under `target/nextest`, runs
   every test though one fails, and ends a test that hangs.
+  The tests that need the machine to themselves (`pacing`) go first, when there is nothing to wait for, and the
+  modules with the longest tests after them, so that none is left running alone at the end.
 - A crate with integration tests sets `autotests = false` and one `[[test]]` named `suite` at
-  `tests/suite.rs`, whose modules are the files beside it: one binary to link, and `-p <crate>
-  <module>::` runs one file.
+  `tests/suite.rs`, whose modules are the files beside it: one binary to link, and
+  `cargo nextest run <module>::` runs one file.
+- **What runs is chosen by nextest and never by `-p`** (`-E 'package(<crate>)'`, `test(<name>)`). Cargo settles the
+  features of a dependency by what is built together, so `-p <crate>` asks for other ones of `syn`, `serde`, `rustix` and
+  what stands on them than the workspace does: it builds hundreds of crates over beside those already there, and keeps both.
 - A test needing the outside world (a GPU, a compositor, a sound server, a screen reader's bus) fails without it, and an
   environment variable of its suite set to `skip` passes over it: `LAURUS_GPU`,
   `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`, `LAURUS_HOSTED_READER`. The readme lists these and the other
@@ -201,9 +211,11 @@ native builds is never restored there.
   pieces of a buffer, and at the left edge of a picture `cdef` takes a piece two pixels wider than it reads, into the row
   another thread is writing: on sound films, in about one test in fourteen on a busy machine. Nothing reads those two.
 - **And `basisu`**, whose count of blocks alike wraps where a file is damaged, as the C++ it follows does.
-- `dev`: no optimisation, line tables only, debug info split out of the link; dependencies at
-  `opt-level = 1` with no debug info. A crate with hot code gets its own `opt-level` override
-  when it lands, as a renderer or a decoder at level 0 is not usable.
+- `dev`: everything at `opt-level = 1` and **no debug info**. The tests are what a build is for most of the day, and they
+  run in half the time at 1 that they do at 0, where an edit is built again no slower. The crates that do little work of
+  their own and are long to compile (the manifest lists them) stay at 0. Debug info was a third of what lay in `target`, so
+  a panic names its file and line but the lines of a backtrace are left out; `CARGO_PROFILE_DEV_DEBUG=line-tables-only`
+  brings them back for one build, as does `profiling`.
 - `release`: `opt-level = 3`, one codegen unit, thin LTO, symbols stripped, `panic = "abort"`.
   **A panic ends the process**, so nothing a script, a file or the network supplies may reach
   one: a clamp with bounds from outside sorts them first, and a budget, not `catch_unwind`,

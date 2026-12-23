@@ -1,4 +1,10 @@
-use std::{collections::BTreeMap, f32::consts::PI, iter::repeat_n, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    f32::consts::PI,
+    iter::repeat_n,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
@@ -44,6 +50,34 @@ pub(crate) const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
 pub(crate) const CORNERS: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
 const NITS_AT_ONE: f32 = 1.2;
 const FAR_BRIGHTER: f32 = 1.25;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Shaders {
+    ThoseUsed,
+    All,
+}
+
+static SHADERS_CHECKED: OnceLock<Shaders> = OnceLock::new();
+
+pub(crate) fn checks_too(shaders: Shaders) {
+    SHADERS_CHECKED.set(shaders).expect("a test says it once");
+}
+
+pub(crate) fn gpu_checked_as(validation: Validation) -> Gpu {
+    Gpu::without_a_window(c"laurus-render tests", validation).expect("a device that can trace rays")
+}
+
+fn gpu_of_this_test() -> Gpu {
+    match SHADERS_CHECKED.get() {
+        None => gpu_checked_as(Validation::Required).compiling_once_used(),
+
+        Some(Shaders::ThoseUsed) => {
+            gpu_checked_as(Validation::RequiredOfShadersToo).compiling_once_used()
+        }
+
+        Some(Shaders::All) => gpu_checked_as(Validation::RequiredOfShadersToo),
+    }
+}
 
 pub(crate) struct Square {
     pub(crate) centre: Vec3,
@@ -199,7 +233,11 @@ pub(crate) fn dressed(
 
 impl Lit {
     pub(crate) fn of(squares: &[Square]) -> Self {
-        Self::with(|loader| {
+        Self::of_on(gpu_of_this_test(), squares)
+    }
+
+    pub(crate) fn of_on(gpu: Gpu, squares: &[Square]) -> Self {
+        Self::on(gpu, |loader| {
             squares
                 .iter()
                 .map(|square| (loaded(loader, square), square.centre))
@@ -208,10 +246,7 @@ impl Lit {
     }
 
     pub(crate) fn with(load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {
-        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
-            .expect("a device that can trace rays");
-
-        Self::on(gpu, load)
+        Self::on(gpu_of_this_test(), load)
     }
 
     pub(crate) fn on(gpu: Gpu, load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {

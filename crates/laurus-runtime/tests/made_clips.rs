@@ -73,7 +73,9 @@ fn a_clip_made_of_a_model_is_one_of_its_clips_and_is_followed_as_it_is_written()
         .expect("a model");
     }
 
-    let gpu = without_a_window(Validation::Required).expect("a device");
+    let gpu = without_a_window(Validation::Required)
+        .expect("a device")
+        .compiling_once_used();
     let mut stage = Stage::open(
         &gpu,
         &scratch.path("scene.toml"),

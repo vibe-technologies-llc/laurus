@@ -25,7 +25,7 @@ for them (`Sink`, in `laurus-pipewire`).
 - **At most `MOST_VOICES`, the loudest.** All 64 cost about 8 to 10% of one core in a release build before speakers, and about 12%
   through headphones as the head turns; with the echoes of 16 of them, the most there are, about 2% more either way
   (`what_all_voices_cost_as_a_head_turns`).
-  `laurus-audio` is built at `opt-level = 3` even for `dev`, as the callback is not in time at 0.
+  `laurus-audio` is never built at `opt-level = 0`, `dev` included, as the callback is not in time there.
 - **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
   with distance, higher as it nears, kept by what it passes through in three `Bands`, and heard from round
   an edge where it is `Bent`. It is arithmetic over plain numbers and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels, through headphones too, and is

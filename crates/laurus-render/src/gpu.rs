@@ -64,6 +64,11 @@ impl Gpu {
         Ok(self)
     }
 
+    #[must_use]
+    pub fn compiling_once_used(&self) -> Self {
+        self.on(&self.device.compiling_once_used())
+    }
+
     pub(crate) fn compiling_together<T>(
         &self,
         makes: impl FnOnce(&Self) -> Result<T>,

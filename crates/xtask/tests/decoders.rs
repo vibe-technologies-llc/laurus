@@ -604,6 +604,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-shader/src/property.rs",
         TriedBy(&["a_reflection_of_any_text_is_properties_each_within_its_range_or_refused"]),
     ),
+    ("laurus-shader/src/kept.rs", LeftOut(MadeByOurBuild)),
     ("laurus-shader/src/slangc.rs", LeftOut(MadeByOurBuild)),
     ("laurus-shader/src/spirv.rs", LeftOut(MadeByOurBuild)),
     ("laurus-video/src/decoding.rs", TriedBy(FILMS)),

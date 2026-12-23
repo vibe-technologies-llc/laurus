@@ -18,8 +18,8 @@ tasks:
   help                      this
 
 flags:
-  --changed                 lint, test and check: only the crates a change reaches, and the
-                            crates that depend on them, against the upstream branch; audit
+  --changed                 lint, test and check: the tests only of the crates a change reaches,
+                            and of those that depend on them, against the upstream branch; audit
                             only where a manifest or Cargo.lock changed; formatting stays whole
   --for <time>              fuzz: how long each target runs, as 30s, 10m or 1h, or the number
                             of inputs it is given (default 1m)

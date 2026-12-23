@@ -51,9 +51,13 @@ pub fn request() -> Request {
 }
 
 pub fn session_in(compositor: &Compositor) -> Session {
+    session_checked(compositor, Validation::Required)
+}
+
+fn session_checked(compositor: &Compositor, validation: Validation) -> Session {
     let window = Window::open_over(compositor.connection(), &request()).expect("a window");
 
-    Session::over(window, "laurus runtime tests", Validation::Required, None).expect("a session")
+    Session::over(window, "laurus runtime tests", validation, None).expect("a session")
 }
 
 #[test]
@@ -916,7 +920,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
     };
 
     let scratch = Scratch::with_a_scene();
-    let mut session = session_in(&compositor);
+    let mut session = session_checked(&compositor, Validation::RequiredOfShadersToo);
     let began = Instant::now();
 
     while !session

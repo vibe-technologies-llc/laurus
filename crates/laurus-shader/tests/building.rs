@@ -1,4 +1,10 @@
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::Path,
+    process::Command,
+    thread,
+    time::{Duration, SystemTime},
+};
 
 use laurus_shader::{
     Binding, Built, Count, Entry, Error, Field, Kind, Program, Request, Scalar, Shape, Stage,
@@ -8,6 +14,7 @@ use laurus_shader::{
 use crate::{fixture, scratch};
 
 const VOCABULARY: &str = "crate::vocabulary";
+const LONGER_THAN_A_CLOCK_OF_FILES_TICKS: Duration = Duration::from_millis(20);
 
 fn built(folder: &str) -> Result<Built, Error> {
     build(&Request::new(&fixture(folder), &scratch(), VOCABULARY))
@@ -512,4 +519,92 @@ fn a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was() {
             Count::One
         )]
     );
+}
+
+fn when_each_was_written(out: &Path) -> Vec<SystemTime> {
+    ["plain.spv", "tinted.spv"]
+        .map(|name| {
+            fs::metadata(out.join(name))
+                .and_then(|found| found.modified())
+                .expect("when it was written")
+        })
+        .to_vec()
+}
+
+#[test]
+fn only_a_program_whose_sources_changed_is_compiled_again() {
+    let folder = scratch();
+    let [sources, elsewhere, out] = ["sources", "elsewhere", "out"].map(|name| folder.join(name));
+    let shade = elsewhere.join("shade.slang");
+    let writes = |shade_of_grey: &str| {
+        fs::write(
+            &shade,
+            format!("module shade;\npublic static const float GREY = {shade_of_grey};\n"),
+        )
+        .expect("a module");
+    };
+    let program = |brings: &str, colour: &str| {
+        format!(
+            "{brings}\n[shader(\"fragment\")]\nfloat4 fragmentMain() : SV_Target {{ return {colour}; }}\n"
+        )
+    };
+
+    for folder in [&sources, &elsewhere] {
+        fs::create_dir_all(folder).expect("a folder");
+    }
+
+    writes("0.25");
+    fs::write(sources.join("plain.slang"), program("", "0.5")).expect("a program");
+    fs::write(
+        sources.join("tinted.slang"),
+        program("import shade;", "GREY"),
+    )
+    .expect("a program");
+
+    let builds = || {
+        build(&Request {
+            also_imported_from: &[&elsewhere],
+            ..Request::new(&sources, &out, VOCABULARY)
+        })
+        .expect("programs that build")
+    };
+
+    thread::sleep(LONGER_THAN_A_CLOCK_OF_FILES_TICKS);
+
+    let first = builds();
+    let written = when_each_was_written(&out);
+
+    thread::sleep(LONGER_THAN_A_CLOCK_OF_FILES_TICKS);
+
+    let again = builds();
+    let written_again = when_each_was_written(&out);
+
+    writes("0.75");
+    thread::sleep(LONGER_THAN_A_CLOCK_OF_FILES_TICKS);
+
+    let changed = builds();
+    let written_once_changed = when_each_was_written(&out);
+
+    assert_eq!(again, first);
+    assert_eq!(written_again, written);
+    assert_eq!(changed.programs[0], first.programs[0]);
+    assert_ne!(changed.programs[1].spirv, first.programs[1].spirv);
+    assert_eq!(written_once_changed[0], written[0]);
+    assert_ne!(written_once_changed[1], written[1]);
+}
+
+#[test]
+fn a_program_compiled_into_what_was_spoiled_since_is_compiled_again() {
+    let out = scratch();
+    let sources = fixture("shaders");
+
+    let request = Request::new(&sources, &out, VOCABULARY);
+
+    let first = build(&request).expect("shaders that build");
+
+    fs::write(out.join("gather.spv"), b"cut short").expect("a spoiled file");
+
+    let again = build(&request).expect("shaders that build again");
+
+    assert_eq!(again, first);
 }

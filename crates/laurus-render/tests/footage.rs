@@ -54,7 +54,8 @@ fn footage_fills_the_screen_as_far_as_its_shape_lets_it_and_is_shown_as_any_ligh
     }
 
     let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
-        .expect("a device that can trace rays");
+        .expect("a device that can trace rays")
+        .compiling_once_used();
     let mut studio = Studio::new(&gpu).expect("a studio");
     let mut footage = Footage::default();
 

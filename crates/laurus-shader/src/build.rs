@@ -4,13 +4,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use rayon::prelude::*;
+
 use crate::{
     error::{Error, Op, Result},
+    kept::Bench,
     mirror,
     names::names_a_module,
     program::{Program, Structs},
     reflection::Reflection,
-    slangc, spirv,
+    slangc::{self, Compiled},
+    spirv::{self, EntryPoint, Slot},
 };
 
 const SOURCE: &str = "slang";
@@ -64,11 +68,16 @@ fn programs_in(sources: &Path) -> Result<BTreeSet<PathBuf>> {
     Ok(programs)
 }
 
-fn built_program(
-    request: &Request<'_>,
-    source: &Path,
-    structs: &mut Structs,
-) -> Result<(Program, Vec<PathBuf>)> {
+struct Described {
+    stem: String,
+    compiled: Compiled,
+    words: Vec<u32>,
+    entry_points: Vec<EntryPoint>,
+    slots: BTreeSet<Slot>,
+    reflection: Reflection,
+}
+
+fn described(bench: &Bench<'_>, source: &Path) -> Result<Described> {
     let stem = source
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -76,12 +85,8 @@ fn built_program(
         .ok_or_else(|| Error::ProgramName {
             path: source.to_owned(),
         })?;
-    let imported_from: Vec<&Path> = [request.sources]
-        .into_iter()
-        .chain(request.also_imported_from.iter().copied())
-        .collect();
 
-    let compiled = slangc::compile(request.compiler, source, stem, &imported_from, request.out)?;
+    let compiled = bench.compiled(source, stem)?;
 
     let not_spirv = || Error::NotSpirv {
         path: compiled.spirv.clone(),
@@ -92,18 +97,21 @@ fn built_program(
     let entry_points = spirv::entry_points(&words).ok_or_else(not_spirv)?;
     let slots = spirv::slots(&words).ok_or_else(not_spirv)?;
 
-    let described =
+    let reflected =
         fs::read(&compiled.reflection).map_err(Op::Reading.failed_on(&compiled.reflection))?;
-    let reflection: Reflection =
-        serde_json::from_slice(&described).map_err(|source| Error::Reflection {
-            path: compiled.reflection.clone(),
-            source: Box::new(source),
-        })?;
+    let reflection = serde_json::from_slice(&reflected).map_err(|source| Error::Reflection {
+        path: compiled.reflection.clone(),
+        source: Box::new(source),
+    })?;
 
-    Ok((
-        Program::read(stem, words, entry_points, &slots, &reflection, structs)?,
-        compiled.read,
-    ))
+    Ok(Described {
+        stem: stem.to_owned(),
+        compiled,
+        words,
+        entry_points,
+        slots,
+        reflection,
+    })
 }
 
 pub fn build(request: &Request<'_>) -> Result<Built> {
@@ -113,11 +121,39 @@ pub fn build(request: &Request<'_>) -> Result<Built> {
     let mut programs = Vec::new();
     let mut read = BTreeSet::from([request.sources.to_owned()]);
 
-    for source in programs_in(request.sources)? {
-        let (program, sources) = built_program(request, &source, &mut structs)?;
+    let sources: Vec<PathBuf> = programs_in(request.sources)?.into_iter().collect();
 
-        programs.push(program);
-        read.extend(sources);
+    let imported_from = [request.sources]
+        .into_iter()
+        .chain(request.also_imported_from.iter().copied())
+        .collect();
+    let bench = Bench::new(request.compiler, imported_from, request.out)?;
+
+    let described: Vec<Result<Described>> = sources
+        .par_iter()
+        .with_max_len(1)
+        .map(|source| described(&bench, source))
+        .collect();
+
+    for described in described {
+        let Described {
+            stem,
+            compiled,
+            words,
+            entry_points,
+            slots,
+            reflection,
+        } = described?;
+
+        programs.push(Program::read(
+            &stem,
+            words,
+            entry_points,
+            &slots,
+            &reflection,
+            &mut structs,
+        )?);
+        read.extend(compiled.read);
     }
 
     let mirror = request.out.join(MIRROR);

@@ -8,11 +8,11 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_render::{Area, Aspect, Cover, Effort, Outlines, Reveal, Scene, Shot, Spot, Studio};
+use laurus_render::{Area, Aspect, Cover, Effort, Outlines, Reveal, Scene, Shot, Spot, Validation};
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, NO_STOPS, down_at_the_floor, floor},
+    lighting::{Lit, NIGHT, NO_STOPS, down_at_the_floor, floor, gpu_checked_as},
 };
 
 const SIZE: Size = Size {
@@ -53,13 +53,12 @@ impl Drop for Library {
 }
 
 fn played_from(library: &Library, effort: Effort, peeks_at: Option<Spot>, shows: Option<Aspect>) {
-    let mut lit = Lit::of(&[floor(0.5)]);
-
-    let gpu = lit
-        .gpu
-        .clone()
+    let gpu = gpu_checked_as(Validation::Required)
         .compiling_beside(&library.0)
         .expect("a place for pipelines");
+
+    let mut lit = Lit::of_on(gpu, &[floor(0.5)]);
+
     let shot = Shot {
         scene: Scene {
             placings: &lit.placings,
@@ -80,7 +79,6 @@ fn played_from(library: &Library, effort: Effort, peeks_at: Option<Spot>, shows:
         glances: &[],
     };
 
-    lit.studio = Studio::new(&gpu).expect("a studio");
     lit.studio.peeks_at(peeks_at);
     lit.studio
         .filmed_under(

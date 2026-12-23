@@ -50,7 +50,9 @@ fn a_script_beside_its_scene_is_run_and_taken_up_again_when_it_is_written_to() {
     fs::write(scratch.path("scene.toml"), SCENE).expect("a scene");
     fs::write(&script, GOES).expect("a script");
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let mut stage = Stage::open(
         &gpu,
         &scratch.path("scene.toml"),
@@ -110,7 +112,9 @@ fn a_scene_started_over_is_as_it_began_and_so_is_what_was_kept() {
     fs::write(scratch.path("scene.toml"), FIRST).expect("a scene");
     fs::write(scratch.path("scripts/first.rhai"), FIRST_GOES).expect("a script");
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let mut stage = Stage::open(
         &gpu,
         &scratch.path("scene.toml"),
@@ -209,7 +213,9 @@ fn a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did() {
     fs::write(scratch.path("scene.toml"), WITH_A_BALL).expect("a scene");
     fs::write(scratch.path("scripts/keeper.rhai"), KEEPS).expect("a script");
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let open = || {
         Stage::open(
             &gpu,
@@ -312,7 +318,9 @@ fn a_save_that_makes_no_sense_is_refused_and_the_game_goes_on() {
     )
     .expect("a scene");
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let slot = Id::new("one").expect("an id");
 
     let mut stage =
@@ -386,7 +394,9 @@ fn a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on() {
     )
     .expect("a script");
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let mut stage =
         Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a scene");
 
@@ -496,7 +506,9 @@ fn a_style_changed_by_a_script_or_written_again_is_followed_by_all_that_wear_it_
     fs::write(scratch.path("looks.toml"), LOOKS).expect("a file of styles");
     fs::write(scratch.path("grows.rhai"), GROWS).expect("a script");
 
-    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
     let mut stage =
         Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a scene");
 

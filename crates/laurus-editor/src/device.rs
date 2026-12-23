@@ -10,5 +10,9 @@ pub fn a_device() -> Option<Gpu> {
         return None;
     }
 
-    Some(without_a_window(Validation::of_this_build()).expect("a device"))
+    Some(
+        without_a_window(Validation::of_this_build())
+            .expect("a device")
+            .compiling_once_used(),
+    )
 }

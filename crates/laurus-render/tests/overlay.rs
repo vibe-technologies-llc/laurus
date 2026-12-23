@@ -68,7 +68,9 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
         return;
     }
 
-    let gpu = Gpu::without_a_window(c"laurus tests", Validation::Required).expect("a device");
+    let gpu = Gpu::without_a_window(c"laurus tests", Validation::Required)
+        .expect("a device")
+        .compiling_once_used();
 
     let world = World::new(&gpu).expect("a world");
     let mut studio = Studio::new(&gpu).expect("a studio");
@@ -273,7 +275,9 @@ fn colours_are_corrected_in_the_world_and_over_it_alike_and_nothing_is_touched_w
         return;
     }
 
-    let gpu = Gpu::without_a_window(c"laurus tests", Validation::Required).expect("a device");
+    let gpu = Gpu::without_a_window(c"laurus tests", Validation::Required)
+        .expect("a device")
+        .compiling_once_used();
 
     let world = World::new(&gpu).expect("a world");
     let mut sheets = Sheets::new(&gpu);

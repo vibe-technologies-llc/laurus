@@ -10,8 +10,8 @@ fn a_device_opens_under_validation_without_a_complaint() {
         return;
     }
 
-    let instance =
-        Instance::new(c"laurus-vk tests", Validation::Required).expect("a validated instance");
+    let instance = Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+        .expect("a validated instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     assert!(!device.description().name.is_empty());
@@ -35,8 +35,8 @@ fn a_device_outlives_the_instance_it_was_opened_from() {
         return;
     }
 
-    let instance =
-        Instance::new(c"laurus-vk tests", Validation::Required).expect("a validated instance");
+    let instance = Instance::new(c"laurus-vk tests", Validation::RequiredOfShadersToo)
+        .expect("a validated instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     drop(instance);
