@@ -273,9 +273,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [L] **A running game takes what is changed in the editor** (`editor.md`, `scene.md`): a lamp moved or a number set while the game plays is seen in it at once, and what was tuned in play is kept in the scene where a person says so. The document
-  can be changed while a game plays today, but the world hears of it only once it is played again. To be settled: what wins where the game has moved the thing since, by the field and not by the thing; and what is made, taken away
-  or hung elsewhere.
+- [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
+  wait until nothing plays, since they go by the scene as written.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
 - [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; the balls of
   the Files pane, drawn anew each time the editor is opened and kept nowhere; and the slots of a model, which an agent is not told.
