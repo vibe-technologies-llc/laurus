@@ -5,13 +5,14 @@ and holds what comes next.
 
 ## Rendering
 
-- [M] **What a camera does to a picture** (`color.md`, `render.md`): depth of field, motion blur, colour grading and a vignette, each said by a `view`,
-  eased by a shot of a cutscene and set by a script, and none unless asked for.
+- [M] **What a camera does to a picture** (`color.md`, `render.md`): depth of field and motion blur, each said by a `view`,
+  eased by a shot of a cutscene and set by a script as its grade is, and none unless asked for.
   - Depth of field by an aperture and a distance, or by a thing that is followed, traced through the lens in a still and worked out from the depth while played.
   - Motion blur by a shutter, from the motion the upscalers are told already, and never of what a person's own turning smears unless they allow it.
-  - Grading in the working space before the display is known, so that one grade holds in SDR and HDR: lift, gamma and gain, saturation, warmth and
-    a table from a file.
   - A person can turn off motion blur and depth of field among their settings, whatever a game asks.
+- [S] **Grades, further** (`color.md`, `scene.md`): the editor's viewport shows a grade as it is changed in the inspector only once one stands at the
+  view again, as it does `stops` and `white`, and *Add view from here* carries none. A `.cube` with a curve before its cube, or one marked for video's
+  range, is refused, and tables made for PQ or the logs of other cameras are not offered.
 - [L] **Weather**: rain, snow and what they do to a place, from one part of the whole scene that a script or a cutscene eases from one weather to the next, with
   the `clouds`, `fog` and `wind` there are led along with it.
   - What falls is seen near and far, lit as particles are, blown by the wind, and kept out from under roofs.
