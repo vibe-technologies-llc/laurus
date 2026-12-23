@@ -286,10 +286,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a variable changed while the game stands, which rhai allows in the innermost
   call alone; every mark of every file in one list; a script a scene names with a leading `./`, whose marks are not found; and a game that runs
   outside of the editor, on its own, over the network or for an agent.
-- [L] **Effects made of nodes** (`particles.md`): what is let go, how it moves, looks and ends laid out as a graph on the canvas that materials and motion share, with several emitters
-  in one effect, curves and colours over a life, one effect letting go another, and values a scene and a script set. In a tab of its own with the effect playing beside it. To be settled first: where a
-  particle is follows from its birth and age alone, which is what makes it cheap and the same at every frame rate, so either the nodes are held to
-  what can be worked out so, or an effect that asks for more keeps a state on the card and pays for it.
+- [L] **A canvas for effects** (`effects.md`): an effect of nodes is a file written by hand. Left: a tab of its own with the effect playing beside it, curves and colours over a life edited there, rows in the
+  inspector for what an effect offers, one made from `particles`, its kind and renaming in the Files pane, a change on disk taken up a node at a time, and an agent that describes and makes one (`mcp.md`).
+- [S] **Effects tried further** (`effects.md`): a colour of a `value` over the network, in a save and on a lane of a cutscene, and an effect played under each maker's upscaler; no test has them.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
   next opening.
