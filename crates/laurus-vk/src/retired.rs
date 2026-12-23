@@ -145,6 +145,10 @@ impl Graveyard {
         });
     }
 
+    pub fn rebury(&mut self, waiting: Vec<Waiting>) {
+        self.waiting.extend(waiting);
+    }
+
     pub fn landed(&mut self, landed: Reached) -> Vec<Waiting> {
         self.waiting
             .extract_if(.., |waiting| landed.includes(waiting.until))

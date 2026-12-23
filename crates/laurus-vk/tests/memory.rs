@@ -1,4 +1,8 @@
-use std::{thread, time::Duration};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
+};
 
 use laurus_platform::Size;
 use laurus_vk::{Device, Format, Instance, Load, MemoryUse, Pixels, Texture, Validation};
@@ -10,6 +14,8 @@ const ONE_BLOCK: u64 = 64 << 20;
 const NEARLY_A_BLOCK_ACROSS: u32 = 3800;
 const OVER_HALF_A_BLOCK_ACROSS: u32 = 3000;
 const UNDER_A_QUARTER_OF_A_BLOCK_ACROSS: u32 = 1600;
+const ACROSS_A_COPY_THAT_LASTS: u32 = 1024;
+const LOADED_MEANWHILE: usize = 60;
 
 #[test]
 fn a_device_just_opened_holds_one_small_texture_and_one_block() {
@@ -170,4 +176,32 @@ fn a_texture_left_alone_in_a_block_mostly_empty_is_moved_and_the_block_given_bac
     drop((beside_the_white_texel, in_the_last_block, copied));
 
     assert_eq!(instance.complaints().heard, 0);
+}
+
+#[test]
+fn what_another_thread_lets_go_meanwhile_outlives_a_wait_for_the_device() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let (instance, device) = opened();
+    let is_loading = AtomicBool::new(true);
+
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            for _ in 0..LOADED_MEANWHILE {
+                drop(loaded(&device, ACROSS_A_COPY_THAT_LASTS));
+            }
+
+            is_loading.store(false, Ordering::Release);
+        });
+
+        while is_loading.load(Ordering::Acquire) {
+            device.wait_until_idle().expect("an idle device");
+        }
+    });
+
+    let complaints = instance.complaints();
+
+    assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
 }

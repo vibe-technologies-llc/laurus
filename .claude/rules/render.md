@@ -1526,6 +1526,9 @@ has passed them (`what_is_let_go_waits_for_every_lane`): at
 once when nothing is in flight, otherwise at the next submission or when something is retired
 after it. So no caller counts frames, and a pipeline, a buffer, an image or a swapchain
 replaced in the middle of play stalls nothing. A command buffer waits on the same numbers.
+Waiting until the device is idle destroys what was retired before the wait and nothing since:
+another thread may submit and retire the moment the queues are let go
+(`what_another_thread_lets_go_meanwhile_outlives_a_wait_for_the_device`).
 
 ## Films
 

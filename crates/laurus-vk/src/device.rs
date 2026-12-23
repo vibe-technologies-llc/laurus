@@ -32,7 +32,7 @@ use crate::{
     },
     queue::{Families, Lane, Queue, Reached, Submission},
     require::{Capabilities, EXTENSIONS, Features, TELLS_THE_ROOM_LEFT, missing},
-    retired::{Graveyard, Retired},
+    retired::{Graveyard, Retired, Waiting},
     surface::{self, Surface},
     texture::Table,
     timepiece::{Ticked, Timepiece, extension_that_tells_the_time},
@@ -488,7 +488,11 @@ impl Shared {
     fn destroy_what_waits_until(&self, landed: Reached) {
         let landed = self.retired.lock().landed(landed);
 
-        for waiting in landed {
+        self.destroy(landed);
+    }
+
+    fn destroy(&self, unused: Vec<Waiting>) {
+        for waiting in unused {
             waiting.retired.destroy(self);
 
             if let Some(held) = waiting.held {
@@ -564,13 +568,20 @@ impl Shared {
             None => unsafe { self.raw.device_wait_idle() },
         };
 
-        self.frames
-            .while_held(|_| match &self.loads {
-                Some(loads) => loads.while_held(|_| idle()),
-                None => idle(),
-            })
-            .map_err(Op::WaitingForTheDevice.failed())?;
-        self.destroy_what_waits_until(Reached::EVERYTHING);
+        let retired_before_the_wait = self.retired.lock().landed(Reached::EVERYTHING);
+
+        let waited = self.frames.while_held(|_| match &self.loads {
+            Some(loads) => loads.while_held(|_| idle()),
+            None => idle(),
+        });
+
+        if let Err(refused) = waited {
+            self.retired.lock().rebury(retired_before_the_wait);
+
+            return Err(Op::WaitingForTheDevice.failed()(refused));
+        }
+
+        self.destroy(retired_before_the_wait);
 
         Ok(())
     }
