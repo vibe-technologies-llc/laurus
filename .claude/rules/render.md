@@ -301,7 +301,7 @@ guard, so what it learnt of probes is read before those are built.
 - **What the eye sees of clouds is marched at half of each side** (`clouded`) and laid on in `composed` with a tent of nine
   taps (`cloudsSeenBy`), which no history is needed for. What a rough path sees is read from a picture of the sky's half
   (`vaulted`); narrow rays, as of mirrors and water, and all rays from within or above the layer, march it
-  (`a_mirror_shows_the_clouds_that_are_seen_without_it`). Between clouds and fog the nearer is laid over the other whole
+  (`a_mirror_shows_the_clouds_that_are_seen_without_it`). By raster a mirror reads that picture too (`skyMirrored`), so its clouds are softer than the eye's. Between clouds and fog the nearer is laid over the other whole
   (`throughCloudsAndFog`). Clouds cost 0.25 to 0.4 ms at 1920x1080; a scene with none binds blanks and asks nothing.
 - **The meter counts clouds apart from the rest**: it holds a cloud 2.5 stops over the middle at most and otherwise
   reads what is not cloud, so a dark valley under a bright sky burns neither out; where less than a tenth of the view

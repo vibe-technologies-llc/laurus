@@ -4,7 +4,7 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Clouds, Effort, Exposure, Finish, Material, Scene, Shot, Sky, Stars, View, Wind,
+    Clouds, Effort, Exposure, Finish, Lit as LitBy, Material, Scene, Shot, Sky, Stars, View, Wind,
 };
 
 use crate::{
@@ -21,6 +21,10 @@ const A_FEW_PIXELS: Size = Size {
 const A_PICTURE: Size = Size {
     width: 128,
     height: 128,
+};
+const RASTERIZED: Effort = Effort {
+    lit: LitBy::Rasterized,
+    ..Effort::LIVE
 };
 const STRAIGHT_FROM_THE_SUN: Effort = Effort {
     bounces: 0,
@@ -352,7 +356,11 @@ fn a_mirror_shows_the_clouds_that_are_seen_without_it() {
         repeat_n(look(up, Vec3::Y), 64),
     );
 
-    for (effort, strays) in [(Effort::REFERENCE, 0.03), (Effort::LIVE, 0.1)] {
+    for (effort, strays) in [
+        (Effort::REFERENCE, 0.03),
+        (Effort::LIVE, 0.1),
+        (RASTERIZED, 0.1),
+    ] {
         let flipped = lit.filmed(
             &[],
             day(40.0),

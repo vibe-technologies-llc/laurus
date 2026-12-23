@@ -39,7 +39,7 @@ public float3 skyMirrored(float3 mirrored, float alpha)
     if (smoothed < 1.0)
     {
         sharp = skyToward(mirrored, max(frame.angleOfAPixel, alpha * RADIANS_MIRRORED_FOR_AN_ALPHA)).rgb;
-        sharp = frame.clouds.there != 0 ? skyPastTheClouds(mirrored, sharp) : sharp;
+        sharp = frame.clouds.there != 0 ? skyThroughTheClouds(0.0, mirrored, sharp, false, 0.5) : sharp;
     }
 
     float3 spread = lerp(
