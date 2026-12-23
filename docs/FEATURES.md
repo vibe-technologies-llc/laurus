@@ -123,7 +123,6 @@ and holds what comes next.
   bright patches by glass and water, which shadow rays pass straight through; a solid inside
   another, a drink in a glass, bent by what they share; textures of transmission and
   thickness; and the colours of a prism.
-- [S] **Dry caves below the sea** (`terrain.md`, `water.md`): a sheet of water fills a cave that lies below its level, whether or not the sea can reach it, since nothing in the ground says so; whoever makes it has to be able to say it.
 - [S] **Rings in rivers, further** (`water.md`): the field of rings drifts one way as a whole, so far ones go astray round a bend and over a mouth; and they lean a river's face but do not lift it.
 - [S] **Two waters in a mouth, lit by raster** (`water.md`): the face of the lower one is still seen, and the light under both is dimmed twice.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
@@ -235,10 +234,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   posed by the frame and shelter is asked by the step; and what is cut out by its picture, as leaves are, keeps no wind off, for want of how much of it is filled.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
-- [L] **Water that fills, drains and floods** (`water.md`, `physics.md`): each body of water has a set shape and level today, and only a pool of tiles in a flat scene is filled or emptied, by a script. Rooms, basins and
-  locks that hold an amount of water and pass it on through what is open between them, a door, a pipe or a wall that breaks (`breaking.md`), each at its own level and with a stream where it runs through; what floats is lifted as it rises, who
-  stands in it swims once it is deep enough, and it is drawn, heard and seen under as other water is. The amount is kept to the litre, the same at every frame rate, in a save and for who joined. Closes *Dry caves below the sea* as well,
-  if a cave is such a room.
+- [M] **Rooms of water, further** (`water.md`, *Rooms that hold an amount*). Left: falling water that meets what is in its way, throws drops and has ragged edges, where it goes through everything as a smooth sheet cut straight; the room that floating things take and
+  air that cannot get out; walls that stay wet for a while after a flood, where what is wet is told of the whole scene and not of a place; a handle in the viewport that drags a level, which is a number in the inspector, and openings that run in an editor at rest; and a sound
+  of running water shown in a sample, which a script can make of `water_through`.
+- [S] **A sheet of water cut where a dry room lies in it** (`water.md`): a basin that `keeps_out` the sea is dry for the eye, for what floats and for who swims, and the sheet of the sea is still drawn through it.
 - [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
 - [M] **Walkers go around what moves** (`navigation.md`): what lies loose and is at rest is gone around. Left: one that moves is stepped around as a walker is, a lift is a way between floors, and what a joint holds, as a door that stands open,
