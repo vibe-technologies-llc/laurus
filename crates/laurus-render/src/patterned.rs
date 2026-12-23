@@ -53,3 +53,61 @@ impl<T> Spared<T> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, fs, path::Path};
+
+    use laurus_vk::Switches;
+
+    use super::KNOWS_NO_PATTERN;
+
+    const ITS_NAME: &str = "KNOWS_NO_PATTERN";
+
+    fn constants_in(folder: &Path, found: &mut BTreeSet<(u32, String)>) {
+        for entry in fs::read_dir(folder).expect("a folder of shaders") {
+            let path = entry.expect("an entry").path();
+
+            if path.is_dir() {
+                constants_in(&path, found);
+                continue;
+            }
+
+            let source = fs::read_to_string(&path).expect("a shader");
+
+            found.extend(source.lines().filter_map(|line| {
+                let (number, rest) = line
+                    .strip_prefix("[vk::constant_id(")?
+                    .split_once(")] const bool ")?;
+                let (name, _) = rest.split_once(" = ")?;
+
+                Some((number.parse().ok()?, name.to_owned()))
+            }));
+        }
+    }
+
+    #[test]
+    fn what_spares_a_scene_its_patterns_is_known_to_the_shaders_by_a_number_of_its_own() {
+        let mut found = BTreeSet::new();
+
+        constants_in(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
+            &mut found,
+        );
+
+        let numbers: Vec<u32> = found
+            .iter()
+            .filter(|(_, name)| name == ITS_NAME)
+            .map(|(number, _)| *number)
+            .collect();
+
+        assert_eq!(numbers.len(), 1, "{found:?}");
+        assert_eq!(KNOWS_NO_PATTERN, Switches::on(numbers[0]));
+        assert!(
+            found
+                .iter()
+                .all(|(number, name)| *number != numbers[0] || name == ITS_NAME),
+            "{found:?}"
+        );
+    }
+}
