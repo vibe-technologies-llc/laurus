@@ -1,4 +1,4 @@
-use std::{any::TypeId, mem, sync::Arc};
+use std::{any::TypeId, collections::BTreeSet, mem, sync::Arc};
 
 use bevy_ecs::{
     entity::Entity,
@@ -11,10 +11,11 @@ use parking_lot::Mutex;
 use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 
 use crate::{
+    halting::Halting,
     said::Said,
     used::USE,
     verb::{Refusal, Takes, Verb},
-    verbs::{Allowance, says},
+    verbs::{Allowance, THAT_ONLY_ASK, says},
     written::{Deed, WrittenByAScript, a_script_did, is_noted},
 };
 
@@ -40,14 +41,20 @@ pub struct Vector(pub DVec3);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PartOf {
-    entity: Entity,
-    part: &'static str,
+    pub entity: Entity,
+    pub part: &'static str,
+}
+
+struct OnlyAsked {
+    allowed_before: Option<Allowance>,
 }
 
 pub struct Host {
     world: World,
     me: Entity,
     is_playing: bool,
+    only_ask: BTreeSet<&'static str>,
+    only_asked: Option<OnlyAsked>,
 }
 
 pub type Shared = Arc<Mutex<Host>>;
@@ -59,6 +66,8 @@ impl Default for Host {
             world: World::new(),
             me: Entity::PLACEHOLDER,
             is_playing: false,
+            only_ask: BTreeSet::new(),
+            only_asked: None,
         }
     }
 }
@@ -76,6 +85,37 @@ impl Host {
     pub fn is_about(&mut self, me: Entity) {
         self.me = me;
         self.world.insert_resource(Allowance::default());
+    }
+
+    pub fn may_be_asked(&mut self, verbs: &[&'static str]) {
+        self.only_ask.extend(THAT_ONLY_ASK);
+        self.only_ask.extend(verbs);
+    }
+
+    pub fn is_only_asked(&mut self) {
+        self.only_asked = Some(OnlyAsked {
+            allowed_before: self.world.remove_resource::<Allowance>(),
+        });
+        self.world.insert_resource(Allowance::default());
+    }
+
+    pub fn is_asked_no_more(&mut self) {
+        let before = self
+            .only_asked
+            .take()
+            .and_then(|only_asked| only_asked.allowed_before);
+
+        self.world.insert_resource(before.unwrap_or_default());
+    }
+
+    fn may_change(&self, what: &str) -> Result<(), Refusal> {
+        if self.only_asked.is_none() {
+            return Ok(());
+        }
+
+        Err(Refusal::OnlyAsked {
+            what: what.to_owned(),
+        })
     }
 }
 
@@ -259,6 +299,8 @@ impl Host {
     }
 
     fn set_property(&mut self, of: Entity, name: &str, to: &Dynamic) -> Result<(), Refusal> {
+        self.may_change(name)?;
+
         if self.world.get_entity(of).is_err() {
             return Err(Refusal::Gone);
         }
@@ -383,6 +425,8 @@ impl Host {
     }
 
     fn set_field(&mut self, of: PartOf, name: &str, to: &Dynamic) -> Result<(), Refusal> {
+        self.may_change(name)?;
+
         let part = registered(&self.world, of.part)?;
         let value = said(to)
             .and_then(|said| said.value())
@@ -418,11 +462,15 @@ impl Host {
             return Err(Refusal::NothingIsPlayed);
         }
 
+        if !self.only_ask.contains(verb.name) {
+            self.may_change(verb.name)?;
+        }
+
         verb.done(&mut self.world, self.me, given)
     }
 
     fn prints(&mut self, text: &str) {
-        if self.is_playing {
+        if self.is_playing && self.only_asked.is_none() {
             says(&mut self.world, self.me, text);
         }
     }
@@ -606,4 +654,17 @@ pub fn engine<'a>(
     }
 
     engine
+}
+
+#[expect(
+    deprecated,
+    reason = "rhai marks what may change between its versions so"
+)]
+pub fn is_halted_by(engine: &mut Engine, halting: &Arc<Halting>) {
+    let halting = Arc::clone(halting);
+
+    engine.register_debugger(
+        |_, debugger| debugger,
+        move |context, event, node, _, _| halting.heeds(&context, event, node),
+    );
 }

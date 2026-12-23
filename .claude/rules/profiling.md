@@ -89,7 +89,7 @@ Profiler pane, and what the memory is held for.
 - **A solid shape is weighed once however many stand in it** (`bytes_of_solids`,
   `a_shape_is_weighed_by_its_triangles_and_once_however_many_stand_in_it`), with the bodies, and without what rapier keeps to find who
   meets whom, which it does not say. **Of scripts it is their variables alone** (`bytes_scripts_keep`): what rhai makes of their
-  text is looked into only through its `internals`, which are kept for tests. Of the interface it is its fonts, the words laid out
+  text is looked into only through its `internals`, which are kept for tests and for standing at a mark. Of the interface it is its fonts, the words laid out
   and the letters drawn; its pictures are on the card.
 - It is counted twice a second, and only while it is seen
   (`memory_is_counted_by_what_it_is_for_and_comes_to_what_the_system_says`).

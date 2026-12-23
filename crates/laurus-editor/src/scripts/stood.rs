@@ -1,0 +1,55 @@
+use std::path::{Path, PathBuf};
+
+use laurus_runtime::Roots;
+use laurus_script::{Level, Standstill};
+
+use crate::scripts::whole;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stood {
+    pub still: Standstill,
+    pub level: usize,
+    places: Vec<Option<PathBuf>>,
+}
+
+impl Stood {
+    pub fn of(still: Standstill, roots: Option<&Roots>) -> Self {
+        let places = still
+            .levels
+            .iter()
+            .map(|level| roots?.found(&level.file).ok().map(|path| whole(&path)))
+            .collect();
+
+        Self {
+            still,
+            level: 0,
+            places,
+        }
+    }
+
+    pub fn looked_at(&self) -> Option<&Level> {
+        self.still.levels.get(self.level)
+    }
+
+    pub fn place(&self) -> Option<&Path> {
+        self.places.get(self.level)?.as_deref()
+    }
+
+    pub fn whose(&self) -> &str {
+        &self.still.me.says
+    }
+
+    pub fn told(&self) -> String {
+        let hook = self.still.hook.name();
+
+        match self.still.levels.first() {
+            Some(level) => format!(
+                "Stands still at line {} of {}, in {hook} of {}",
+                level.line,
+                level.file,
+                self.whose()
+            ),
+            None => format!("Stands still in {hook} of {}", self.whose()),
+        }
+    }
+}

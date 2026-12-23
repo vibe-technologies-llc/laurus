@@ -4,7 +4,7 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_runtime::settings::{Page, QUALITY, RATE, SPEED};
 
 use super::{FILE, MOST_OPENED, MOST_STOOD, Memory};
-use crate::views::MOST_VIEWS;
+use crate::{scripts::marks::MOST_KEPT, views::MOST_VIEWS};
 
 const REMEMBERED: &str = r#"laurus = "editor"
 version = 1
@@ -117,6 +117,22 @@ views = [
     { view = 2, at = [0.0, nan, 2.0], toward = [0.0, 0.0, -1.0], high = inf },
 ]
 "#;
+const REMEMBERED_WITH_MARKS: &str = r#"laurus = "editor"
+version = 5
+
+[[marks]]
+path = "/somewhere/scripts/cart.rhai"
+line = 4
+only_if = "me.id == \"cart\""
+
+[[marks]]
+path = "relative.rhai"
+line = 4
+
+[[marks]]
+path = "/somewhere/scripts/cart.rhai"
+line = 0
+"#;
 const MEANT_TO_BE_DROPPED: &str = r#"laurus = "editor"
 version = 1
 opened = ["relative.toml", 4, "/somewhere/kept.toml"]
@@ -141,7 +157,11 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 54] = [
+const WORDS: [&str; 58] = [
+    "[[marks]]",
+    "line",
+    "only_if",
+    "\"\"",
     "views",
     "[views.build]",
     "split",
@@ -219,6 +239,11 @@ fn is_sound(memory: &Memory) -> bool {
                     && is_unit(eyed.toward)
                     && eyed.high.is_none_or(|high| high.is_finite() && high > 0.0)
             })
+        && memory.marks().len() <= MOST_KEPT
+        && memory
+            .marks()
+            .iter()
+            .all(|(path, mark)| path.is_absolute() && mark.line > 0)
         && [
             preview.quality,
             preview.limit,
@@ -241,6 +266,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             REMEMBERED_WITH_SCRIPTS_IN_TABS,
             REMEMBERED_BY_WORKSPACE,
             REMEMBERED_WITH_VIEWS,
+            REMEMBERED_WITH_MARKS,
             MEANT_TO_BE_DROPPED,
         ],
         WORDS,
@@ -274,6 +300,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             assert_eq!(again.written(), memory.written());
             assert_eq!(again.opened(), memory.opened());
             assert_eq!(again.stood, memory.stood);
+            assert_eq!(again.marks(), memory.marks());
         }
 
         fs::remove_file(path).expect("the memory");

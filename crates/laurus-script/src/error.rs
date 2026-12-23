@@ -75,7 +75,7 @@ fn within(hook: Option<Hook>) -> String {
     hook.map_or_else(String::new, |hook| format!(" in {}", hook.name()))
 }
 
-fn words_of(error: &EvalAltResult) -> String {
+pub fn words_of(error: &EvalAltResult) -> String {
     match error {
         EvalAltResult::ErrorInFunctionCall(_, _, within, _) => words_of(within),
 

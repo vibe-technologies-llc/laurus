@@ -129,6 +129,8 @@ pub enum Refusal {
     NotToBeSaid { name: String },
     #[error("a number that is none, or what holds others too deep, is not recorded")]
     NotToBeRecorded,
+    #[error("{what} may change the world, and the condition of a mark only asks")]
+    OnlyAsked { what: String },
 }
 
 #[derive(Clone, Copy)]
@@ -264,7 +266,10 @@ impl fmt::Display for Refuses {
 impl Refusal {
     pub const fn refuses(&self) -> Option<Refuses> {
         Some(match self {
-            Self::OfAnotherKind { .. } | Self::NothingIsPlayed | Self::GaveOtherwise { .. } => {
+            Self::OfAnotherKind { .. }
+            | Self::NothingIsPlayed
+            | Self::GaveOtherwise { .. }
+            | Self::OnlyAsked { .. } => {
                 return None;
             }
 

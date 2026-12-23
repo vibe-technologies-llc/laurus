@@ -127,7 +127,8 @@ names. Recast's C++ and landmass, in single floats, were passed over.
 
 Scripts are **`rhai`**, pure Rust, behind `laurus-script` (`script.md`), without its modules, its
 clock or its closures, whose shared values would let a script tie a knot in memory. Its `sync`
-keeps an engine movable between threads.
+keeps an engine movable between threads, and its `debugging` lets the editor stand still at a line; what that costs
+who does not is in `script.md` (*Standing still at a mark*).
 
 How a language counts and writes numbers is **`icu_plurals`** and **`icu_decimal`**, Unicode's own ICU4X, with
 `icu_locale_core` to name the language: pure Rust, with the tables of CLDR for every language compiled in, all of it

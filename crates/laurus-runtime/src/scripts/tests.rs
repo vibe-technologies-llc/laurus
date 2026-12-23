@@ -12,13 +12,20 @@ use laurus_interface::{Panel, Words};
 use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
 use laurus_scene::{Id, Known, Lamp, Place, Scene, Written};
 use laurus_script::{
-    Faults, Hook, Said, Script, Scripting, Scripts, Takes, Verb, hook_written, part_example,
-    scripts_answer,
+    Dice, Faults, Gives, Hook, Later, Said, Script, Scripting, Scripts, Takes, Told, Verb,
+    hook_written, part_example, scripts_answer,
 };
 
 use crate::{
-    brought, course, cutscenes, decals, driving, films, game::Game, interface, minds, motion,
-    navigation, net, particles, players, prefabs::PrefabFiles, ragdolls, record, roots::Roots,
+    attending::THAT_ONLY_ASK,
+    brought,
+    course::{self, Wished},
+    cutscenes, decals, driving, films,
+    game::Game,
+    interface, minds, motion, navigation, net, particles, players,
+    prefabs::PrefabFiles,
+    ragdolls, record,
+    roots::Roots,
     speech, sprites, verbs,
 };
 
@@ -559,4 +566,80 @@ fn the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html() 
     assert!(html.starts_with("<!doctype html>"));
     assert!(html.contains("let door = find(&quot;door&quot;);"));
     assert!(!html.contains("find(\"door\")"));
+}
+
+fn asked(verb: &Verb) -> String {
+    let given: Vec<&str> = verb
+        .takes
+        .iter()
+        .map(|(_, takes)| match takes {
+            Takes::Flag => "true",
+            Takes::Number => "0.25",
+            Takes::Text => "\"open\"",
+            Takes::Vector => "vec(0, 1, 0)",
+            Takes::Table => "#{}",
+            Takes::Entity | Takes::EntityOrNothing | Takes::VectorOrEntity => "who",
+            Takes::Anything => "()",
+        })
+        .collect();
+
+    format!(
+        "fn told(what, with_it) {{
+    for who in [\"crate\", \"guard\", \"label\", \"car\", \"seat\", \"boat\", \"scripted\"] {{
+        let who = find(who);
+
+        try {{ {}({}) }} catch {{ }}
+    }}
+}}
+",
+        verb.name,
+        given.join(", ")
+    )
+}
+
+#[test]
+fn a_verb_the_condition_of_a_mark_may_call_leaves_the_world_as_it_was() {
+    let scratch = Scratch::new();
+    let scripting = Game::default().scripting();
+
+    for name in laurus_script::THAT_ONLY_ASK.iter().chain(THAT_ONLY_ASK) {
+        let forms: Vec<&Verb> = scripting.verbs_named(name).collect();
+
+        assert!(!forms.is_empty(), "there is no verb {name}");
+
+        for verb in forms {
+            assert_ne!(verb.gives, Gives::Nothing, "{verb}");
+
+            let mut game = played(&scratch, &asked(verb), None).expect("a game");
+
+            let stands = |game: &mut Game| {
+                let registry = game.registry().clone();
+                let world = &mut game.world;
+                let waits = (
+                    world.resource::<Told>().0.len(),
+                    world.resource::<Later>().0.len(),
+                    world.resource::<Wished>().0.len(),
+                );
+
+                (
+                    Scene::of(world, &registry),
+                    world.resource::<Dice>().0,
+                    waits,
+                )
+            };
+
+            let before = stands(&mut game);
+
+            scripts_answer(
+                &mut game.world,
+                Hook::Told,
+                &[Said::Text("ask".to_owned()), Said::Nothing],
+            );
+
+            let after = stands(&mut game);
+
+            assert_eq!(faults_of(&game), Vec::<String>::new(), "{verb}");
+            assert!(before == after, "{verb} changes the world");
+        }
+    }
 }

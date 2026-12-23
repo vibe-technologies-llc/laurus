@@ -3,6 +3,9 @@ use egui::{Event as Heard, Key as Pressed, Modifiers, Ui};
 use crate::{
     aloud,
     bench::{Ask, Bench},
+    commands::{
+        Command, INTO_THE_CALL, OUT_OF_THE_CALL, STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
+    },
     dock::workspaces::Workspace,
     document::Toward,
     handles::Tool,
@@ -13,7 +16,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 2] = [
+pub const HELD: [(&str, &[Does]); 3] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -41,6 +44,17 @@ pub const HELD: [(&str, &[Does]); 2] = [
             ("Move its tab along", "Ctrl and Page Up, Page Down"),
         ],
     ),
+    (
+        "A script, and the game that stands still in it",
+        &[
+            ("Stop at the line, or not", "F9"),
+            ("Stop at the line only if something holds", "Shift+F9"),
+            ("Run on", "F5"),
+            ("Go to the next line", "F10"),
+            ("Go into the call", "F11"),
+            ("Go out of the call", "Shift+F11"),
+        ],
+    ),
 ];
 
 pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
@@ -52,6 +66,13 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         (Pressed::O, Ask::Open),
         (Pressed::N, Ask::New),
         (Pressed::P, Ask::Palette),
+    ];
+    const OF_A_SCRIPT: [(bool, Pressed, Command); 5] = [
+        (false, Pressed::F9, STOPS_HERE),
+        (true, Pressed::F9, STOPS_HERE_ONLY_IF),
+        (false, Pressed::F10, TO_THE_NEXT_LINE),
+        (false, Pressed::F11, INTO_THE_CALL),
+        (true, Pressed::F11, OUT_OF_THE_CALL),
     ];
     const TURNED_TO: [Pressed; Workspace::ALL.len()] =
         [Pressed::Num1, Pressed::Num2, Pressed::Num3, Pressed::Num4];
@@ -89,6 +110,17 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     for (held, by) in [(Modifiers::SHIFT, -1), (Modifiers::NONE, 1)] {
         if pressed(held, Pressed::F6) {
             aloud::goes_between_panes(ui.ctx(), by);
+        }
+    }
+
+    for (is_with_shift, key, command) in OF_A_SCRIPT {
+        let is_asked = command.is_possible(bench)
+            && ui.input_mut(|input| {
+                input.modifiers.shift == is_with_shift && input.consume_key(input.modifiers, key)
+            });
+
+        if is_asked {
+            (command.does)(bench, ui.ctx());
         }
     }
 

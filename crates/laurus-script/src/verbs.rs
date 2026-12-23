@@ -14,6 +14,16 @@ const MOST_TOLD: usize = 1_000;
 const MOST_LINES: usize = 100;
 const MOST_WAITING: usize = 10_000;
 
+pub const THAT_ONLY_ASK: &[&str] = &[
+    "scene",
+    "find",
+    "all_with",
+    "exists",
+    "stands_at",
+    "faces",
+    "seconds_since_the_start",
+];
+
 pub const VERBS: &[Verb] = &[
     Verb {
         name: "scene",

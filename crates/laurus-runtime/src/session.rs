@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bevy_ecs::world::Mut;
+use bevy_ecs::{entity::Entity, world::Mut};
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
@@ -102,6 +102,7 @@ struct Playing {
     found: Option<Option<Pointed>>,
     awaits_what_is_pasted: bool,
     awaits_what_is_selected: Option<[f32; 2]>,
+    watched_before_it_stood: Option<(Option<Entity>, Option<View>)>,
 }
 
 struct Sounding {
@@ -286,6 +287,14 @@ impl Playing {
         passed: Duration,
         spells: &dyn Fn(Key) -> Option<char>,
     ) {
+        if self.stage.stands_still().is_some() {
+            self.stage.advance(passed);
+
+            if self.stage.stands_still().is_some() {
+                return;
+            }
+        }
+
         self.stage.follow_the_mouse();
         self.stage.follow_the_stick();
         self.stage.follow_how_one_crouches();
@@ -295,11 +304,24 @@ impl Playing {
 
         self.stage.game.hear(events, world_in, spells);
 
-        let watched = self.stage.game.world.resource::<Seat>().watches;
-        let seen = self.stage.watched();
+        let before_it_stood = self
+            .watched_before_it_stood
+            .take()
+            .filter(|_| !self.stage.is_still());
+        let (watched, seen) = before_it_stood.unwrap_or_else(|| {
+            let watched = self.stage.game.world.resource::<Seat>().watches;
+
+            (watched, self.stage.watched())
+        });
 
         self.stage.looks_from(self.walk.view().position);
         self.stage.advance(passed);
+
+        if self.stage.stands_still().is_some() {
+            self.watched_before_it_stood = Some((watched, seen));
+
+            return;
+        }
 
         let watches = self.stage.game.world.resource::<Seat>().watches;
 
@@ -413,14 +435,17 @@ impl Playing {
         let clock = self.stage.game.world.resource::<Clock>();
         let goes_on = !clock.is_paused && clock.pace > 0.0;
 
-        goes_on && self.menu.is_none() && !self.stage.is_still()
+        goes_on
+            && self.menu.is_none()
+            && !self.stage.is_still()
+            && self.stage.stands_still().is_none()
     }
 
     fn holds_the_pointer(&self) -> bool {
         let world = &self.stage.game.world;
         let seat = world.resource::<Seat>();
 
-        if world.resource::<Interface>().takes_the_keys() {
+        if self.stage.stands_still().is_some() || world.resource::<Interface>().takes_the_keys() {
             return false;
         }
 
@@ -811,6 +836,7 @@ impl Session {
                     found: None,
                     awaits_what_is_pasted: false,
                     awaits_what_is_selected: None,
+                    watched_before_it_stood: None,
                 }));
             }
 
@@ -1198,7 +1224,7 @@ impl Session {
                     });
                     playing.copies_and_pastes(&mut self.window);
 
-                    if self.is_focused {
+                    if self.is_focused && playing.stage.stands_still().is_none() {
                         rumble = playing.stage.rumbles();
                         of_one = felt_by_one(
                             &playing.stage.game.world,

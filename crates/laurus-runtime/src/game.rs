@@ -593,6 +593,18 @@ impl Default for Game {
 }
 
 impl Game {
+    pub(crate) fn empty() -> Self {
+        Self {
+            world: World::new(),
+            once: Schedule::new(Runs::Once),
+            frame: Schedule::new(Runs::Frame),
+            fixed: Schedule::new(Runs::Fixed),
+            still: Schedule::new(Runs::Still),
+            left_over: Duration::ZERO,
+            tape: None,
+        }
+    }
+
     pub fn with(plugins: &[&dyn Plugin]) -> Result<Self> {
         let mut game = Self::default();
 

@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     mem,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use bevy_ecs::{
@@ -17,12 +17,14 @@ use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope};
 
 use crate::{
     error::{Error, Result},
+    halting::{Attended, Halt, Halting},
     homes::Homes,
     hook::Hook,
+    runs::Runs,
     said::Said,
     script::Script,
     token::ME,
-    tongue::{Handle, Host, Shared, Taken, engine, given, said, weight},
+    tongue::{Handle, Host, Shared, Taken, engine, given, is_halted_by, said, weight},
     verb::Verb,
     verbs::{Dice, Later, Telling, Told, VERBS},
 };
@@ -31,8 +33,9 @@ const MOST_BYTES_KEPT: usize = 1 << 18;
 pub const MOST_TAKEN: usize = 32;
 const MOST_FAULTS_KEPT: usize = 64;
 
-struct Program {
+pub struct Program {
     file: String,
+    made_of: Vec<(String, Arc<Written>)>,
     tree: AST,
     homes: Homes,
     hooks: BTreeSet<Hook>,
@@ -43,6 +46,7 @@ pub struct Written {
     pub text: Arc<str>,
     pub tree: AST,
     takes: Vec<String>,
+    runs: OnceLock<Runs>,
 }
 
 enum Lacking {
@@ -53,6 +57,7 @@ enum Lacking {
 
 struct Tools {
     engine: Engine,
+    halting: Option<Arc<Halting>>,
     host: Shared,
     taken: Taken,
 }
@@ -61,7 +66,7 @@ struct Tools {
 pub struct Scripts {
     verbs: Vec<Verb>,
     tools: Arc<Tools>,
-    files: HashMap<String, Option<Written>>,
+    files: HashMap<String, Option<Arc<Written>>>,
     programs: HashMap<String, Arc<Program>>,
 }
 
@@ -150,6 +155,7 @@ impl Written {
             text: text.into(),
             tree,
             takes: mem::take(&mut tools.taken.lock()),
+            runs: OnceLock::new(),
         })
     }
 }
@@ -164,8 +170,8 @@ impl Program {
     fn of(
         tools: &Tools,
         file: &str,
-        written: &Written,
-        taken: &[(&str, &Written)],
+        written: &Arc<Written>,
+        taken: &[(&str, &Arc<Written>)],
     ) -> Result<Self> {
         let mut tree = AST::empty();
         let mut homes = Homes::default();
@@ -190,6 +196,12 @@ impl Program {
 
         let mut program = Self {
             file: file.to_owned(),
+            made_of: taken
+                .iter()
+                .copied()
+                .chain([(file, written)])
+                .map(|(file, written)| (file.to_owned(), Arc::clone(written)))
+                .collect(),
             tree,
             homes,
             hooks,
@@ -204,6 +216,22 @@ impl Program {
         program.keeps = keeps;
 
         Ok(program)
+    }
+
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    pub fn runs(&self) -> impl Iterator<Item = (&str, &Runs)> {
+        self.made_of.iter().map(|(file, written)| {
+            let runs = written.runs.get_or_init(|| Runs::of(&written.tree));
+
+            (file.as_str(), runs)
+        })
+    }
+
+    pub fn functions_with(&self, asked: &AST) -> AST {
+        self.tree.clone_functions_only().merge(asked)
     }
 
     fn went_wrong(&self, hook: Option<Hook>, source: Box<EvalAltResult>) -> Error {
@@ -331,10 +359,34 @@ impl Scripts {
         &self.verbs
     }
 
+    pub fn halt_at(&mut self, halts: Vec<Halt>, attended: &Attended) {
+        if self.tools.halting.is_none() {
+            self.tools = Arc::new(Tools::knowing(&self.verbs).attended(attended));
+        }
+
+        if let Some(halting) = &self.tools.halting {
+            halting.is_told_of(halts);
+        }
+    }
+
+    pub fn text_of(&self, file: &str) -> Option<Arc<str>> {
+        let written = self.files.get(file)?.as_ref()?;
+
+        Some(Arc::clone(&written.text))
+    }
+
+    pub fn halts_in_vain(&self) -> Vec<(Halt, String)> {
+        self.tools
+            .halting
+            .as_ref()
+            .map(|halting| halting.in_vain())
+            .unwrap_or_default()
+    }
+
     pub fn read(&mut self, file: &str, text: &str) -> Result<()> {
         match Written::read(&self.tools, file, text) {
             Ok(written) => {
-                self.files.insert(file.to_owned(), Some(written));
+                self.files.insert(file.to_owned(), Some(Arc::new(written)));
                 self.are_put_together_with(file)
             }
 
@@ -357,8 +409,8 @@ impl Scripts {
         }
     }
 
-    fn taken_by(&self, file: &str) -> std::result::Result<Vec<(&str, &Written)>, Lacking> {
-        let mut taken: Vec<(&str, &Written)> = Vec::new();
+    fn taken_by(&self, file: &str) -> std::result::Result<Vec<(&str, &Arc<Written>)>, Lacking> {
+        let mut taken: Vec<(&str, &Arc<Written>)> = Vec::new();
         let mut wanted: VecDeque<&str> = VecDeque::from([file]);
 
         while let Some(next) = wanted.pop_front() {
@@ -493,12 +545,27 @@ impl Tools {
 
         Self {
             engine: engine(&host, &taken, verbs),
+            halting: None,
             host,
             taken,
         }
     }
 
-    fn called(&self, program: &Program, keeps: &mut Scope<'static>, wanted: Wanted) -> Result<()> {
+    fn attended(mut self, attended: &Attended) -> Self {
+        let halting = Arc::new(Halting::new(Arc::clone(&self.host), attended));
+
+        is_halted_by(&mut self.engine, &halting);
+        self.halting = Some(halting);
+
+        self
+    }
+
+    fn called(
+        &self,
+        program: &Arc<Program>,
+        keeps: &mut Scope<'static>,
+        wanted: Wanted,
+    ) -> Result<()> {
         let hook = wanted.hook;
         let options = CallFnOptions::new().eval_ast(false).rewind_scope(true);
         let before = keeps.len();
@@ -506,6 +573,10 @@ impl Tools {
 
         self.host.lock().is_about(wanted.of);
         keeps.push(ME, Handle(wanted.of));
+
+        if let Some(halting) = &self.halting {
+            halting.begins(program, wanted.of, hook);
+        }
 
         let outcome = self.engine.call_fn_with_options::<Dynamic>(
             options,
@@ -516,6 +587,14 @@ impl Tools {
         );
 
         keeps.rewind(before);
+
+        if self
+            .halting
+            .as_ref()
+            .is_some_and(|halting| halting.was_given_up())
+        {
+            return Ok(());
+        }
 
         if let Err(source) = outcome {
             return Err(program.went_wrong(Some(hook), source));

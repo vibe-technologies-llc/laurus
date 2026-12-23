@@ -1,10 +1,13 @@
 pub mod checking;
 pub mod heard;
+mod lines;
+pub mod marks;
 pub mod offered;
 pub mod outline;
 pub mod reach;
 pub mod reading;
 pub mod shelf;
+pub mod stood;
 pub mod tab;
 pub mod told;
 
@@ -14,23 +17,25 @@ mod fuzzed;
 mod tests;
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{self, Path, PathBuf},
     sync::Arc,
 };
 
-use laurus_runtime::Roots;
+use laurus_runtime::{Roots, Stage};
 use laurus_scene::ecs::world::World;
-use laurus_script::Scripting;
+use laurus_script::{Halt, Scripting, Standstill};
 
 use crate::{
     error::Result,
     scripts::{
         checking::Checking,
         heard::Hearing,
+        marks::{Mark, Marks},
         outline::function_of,
         reach::Reached,
         shelf::{Shelf, Sought},
+        stood::Stood,
         tab::Tab,
         told::Entry,
     },
@@ -43,6 +48,12 @@ struct ReachedWhen {
     front: Option<(u64, u64)>,
     tabs: Vec<(u64, u64)>,
     shelf: u64,
+}
+
+struct NamedAs {
+    roots: Roots,
+    is_played: bool,
+    each: BTreeMap<PathBuf, BTreeSet<String>>,
 }
 
 #[derive(Default)]
@@ -61,6 +72,11 @@ pub struct Scripts {
     pub is_typed_in: bool,
     pub shows_the_reference: bool,
     pub shows: Option<Entry>,
+    marks_of_those_closed: BTreeMap<PathBuf, Vec<Mark>>,
+    named_as: Option<NamedAs>,
+    pub marks_here: Option<Marks>,
+    pub is_asked_what_first: bool,
+    pub stood: Option<Stood>,
 }
 
 pub fn whole(path: &Path) -> PathBuf {
@@ -82,6 +98,11 @@ impl Scripts {
         let mut tab = Tab::read(&path, self.serials)?;
 
         tab.hears_the_game(&self.hearing.heard);
+
+        if let Some(marks) = self.marks_of_those_closed.remove(&path) {
+            tab.is_marked_with(marks);
+        }
+
         self.tabs.push(tab);
         self.front = self.tabs.len() - 1;
 
@@ -197,7 +218,9 @@ impl Scripts {
         let path = whole(path);
 
         if let Some(at) = self.tabs.iter().position(|tab| tab.path == path) {
-            self.tabs.remove(at);
+            let tab = self.tabs.remove(at);
+
+            self.keeps_the_marks_of(tab);
 
             if self.front > at || self.front >= self.tabs.len() {
                 self.front = self.front.saturating_sub(1);
@@ -208,9 +231,191 @@ impl Scripts {
     }
 
     pub fn closes_all(&mut self) {
-        self.tabs.clear();
+        for tab in std::mem::take(&mut self.tabs) {
+            self.keeps_the_marks_of(tab);
+        }
+
         self.front = 0;
         self.is_open = false;
+    }
+
+    fn keeps_the_marks_of(&mut self, mut tab: Tab) {
+        let marks = tab.marks_as_saved();
+
+        if !marks.is_empty() {
+            self.marks_of_those_closed.insert(tab.path, marks);
+        }
+    }
+
+    pub fn is_marked_with(&mut self, marks: impl IntoIterator<Item = (PathBuf, Mark)>) {
+        for (path, mark) in marks {
+            self.marks_of_those_closed
+                .entry(path)
+                .or_default()
+                .push(mark);
+        }
+    }
+
+    pub fn marks_as_saved(&mut self) -> Vec<(PathBuf, Mark)> {
+        let open = self
+            .tabs
+            .iter_mut()
+            .map(|tab| (tab.path.clone(), tab.marks_as_saved()));
+        let closed = self
+            .marks_of_those_closed
+            .iter()
+            .map(|(path, marks)| (path.clone(), marks.clone()));
+
+        open.chain(closed)
+            .flat_map(|(path, marks)| marks.into_iter().map(move |mark| (path.clone(), mark)))
+            .collect()
+    }
+
+    fn marked(&self) -> BTreeSet<&PathBuf> {
+        self.tabs
+            .iter()
+            .filter(|tab| !tab.marked().is_empty())
+            .map(|tab| &tab.path)
+            .chain(self.marks_of_those_closed.keys())
+            .collect()
+    }
+
+    fn finds_how_scripts_name(&mut self, roots: &Roots, is_played: bool) {
+        let marked = self.marked();
+        let is_known = self.named_as.as_ref().is_some_and(|named| {
+            named.roots == *roots
+                && named.is_played == is_played
+                && marked.iter().copied().eq(named.each.keys())
+        });
+
+        if !is_known {
+            let each = marked
+                .into_iter()
+                .map(|path| (path.clone(), roots.names_of(path)))
+                .collect();
+
+            self.named_as = Some(NamedAs {
+                roots: roots.clone(),
+                is_played,
+                each,
+            });
+        }
+    }
+
+    pub fn stops_the_game_where_marked(
+        &mut self,
+        stage: &mut Stage,
+        roots: Option<&Roots>,
+        is_played: bool,
+    ) {
+        let Some(roots) = roots.filter(|_| !self.marked().is_empty()) else {
+            stage.halts_at(Vec::new());
+
+            return;
+        };
+
+        self.finds_how_scripts_name(roots, is_played);
+
+        let Some(NamedAs { each, .. }) = &self.named_as else {
+            return;
+        };
+        let halts_of = |path: &PathBuf, mark: &Mark, line: usize| {
+            let only_if = mark.only_if().map(str::to_owned);
+
+            each.get(path)
+                .into_iter()
+                .flatten()
+                .map(move |file| Halt {
+                    file: file.clone(),
+                    line,
+                    only_if: only_if.clone(),
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let mut halts: Vec<Halt> = self
+            .marks_of_those_closed
+            .iter()
+            .flat_map(|(path, marks)| marks.iter().map(move |mark| (path, mark)))
+            .flat_map(|(path, mark)| halts_of(path, mark, mark.line))
+            .collect();
+        let in_vain = stage.halts_in_vain();
+
+        for tab in &mut self.tabs {
+            tab.is_played_as(
+                each.get(&tab.path)
+                    .into_iter()
+                    .flatten()
+                    .find_map(|file| stage.text_played_of(file)),
+            );
+
+            for (mark, line) in tab.marks_in_the_game() {
+                let asked = line.map_or_else(Vec::new, |line| halts_of(&tab.path, &mark, line));
+                let why = in_vain
+                    .iter()
+                    .find(|(halt, _)| asked.contains(halt))
+                    .map(|(_, why)| why.clone());
+
+                if is_played && let Some(mark) = tab.mark_at_mut(mark.line) {
+                    mark.is_heard_in_vain(why);
+                }
+
+                halts.extend(asked);
+            }
+        }
+
+        stage.halts_at(halts);
+    }
+
+    pub fn stands_where(
+        &mut self,
+        still: Option<&Standstill>,
+        roots: Option<&Roots>,
+    ) -> Result<bool> {
+        let Some(still) = still else {
+            self.stood = None;
+
+            return Ok(false);
+        };
+
+        if self
+            .stood
+            .as_ref()
+            .is_some_and(|stood| stood.still == *still)
+        {
+            return Ok(false);
+        }
+
+        self.stood = Some(Stood::of(still.clone(), roots));
+        self.goes_to_the_call(0)?;
+
+        Ok(true)
+    }
+
+    pub fn goes_to_the_call(&mut self, level: usize) -> Result<()> {
+        let Some(stood) = &mut self.stood else {
+            return Ok(());
+        };
+
+        stood.level = level;
+
+        let Some((path, line)) = stood
+            .place()
+            .map(Path::to_owned)
+            .zip(stood.looked_at().map(|level| level.line))
+        else {
+            return Ok(());
+        };
+
+        self.opens(&path)?;
+
+        if let Some(tab) = self.front_mut()
+            && let Some(line) = tab.line_out_of_the_game(line)
+        {
+            tab.shows = Some(tab.begins_at(line));
+        }
+
+        Ok(())
     }
 
     pub fn checks(&mut self, now: f64) {
@@ -243,6 +448,11 @@ impl Scripts {
                 self.tabs[at].takes(answered);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub fn hears_no_faults(&self) -> bool {
+        self.hearing.heard.is_empty()
     }
 
     #[cfg(test)]

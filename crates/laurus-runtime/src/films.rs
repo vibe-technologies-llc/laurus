@@ -20,13 +20,12 @@ use laurus_render::{
     Stillness, Texels, TextureId, Textured, World,
 };
 use laurus_scene::{Clock, Kind, Part, Standing};
-use laurus_script::{
-    Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, a_script_wrote, scripts_answer,
-};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 use laurus_video::{Film, Rolling, Still};
 
 pub use self::developing::{Developer, Developing, LeftToTheProcessor};
 use crate::{
+    cutscenes::Over,
     error::{Error, Result},
     preferences::Volumes,
     regions::Afar,
@@ -964,7 +963,7 @@ impl Films {
             *playhead = Playhead::default();
         }
 
-        scripts_answer(entities, Hook::Ends, &[Said::Entity(entity)]);
+        entities.get_resource_or_init::<Over>().hears_of(entity);
     }
 
     pub fn on_sheets(&self, entities: &mut Entities) -> Vec<OnASheet> {

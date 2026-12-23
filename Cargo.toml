@@ -162,7 +162,7 @@ rerecast = { version = "1.0.0", default-features = false, features = ["std"] }
 rhai = {
     version = "1.27.0",
     default-features = false,
-    features = ["default", "sync", "no_module", "no_time", "no_closure"]
+    features = ["default", "sync", "no_module", "no_time", "no_closure", "debugging"]
 }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 rtrb = { version = "0.4.1", default-features = false, features = ["std"] }

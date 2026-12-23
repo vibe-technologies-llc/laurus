@@ -153,7 +153,7 @@ goes in the window, which events the world hears and where the eye stands.
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
-  header and steps: what was opened and when (`Visit`), where one stood in each scene, the workspace in front, and the panes of each workspace that was changed (`Docks`, `layout.rs`, written as
+  header and steps: what was opened and when (`Visit`), where one stood in each scene, the lines of scripts marked to stop at, the workspace in front, and the panes of each workspace that was changed (`Docks`, `layout.rs`, written as
   what stands across, down and in tabs). A layout may lack any pane but the view, and one that
   lacks that or has a pane twice is passed over (`a_layout_that_lacks_the_view_or_has_a_pane_twice_is_passed_over`). One written by an
   older editor gets the panes added since (`ADDED_LATER`) in the tabs of another
@@ -412,7 +412,7 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   (`mcp.md`), so a file placed since the scene was opened is played like any other
   (`a_prefab_placed_for_the_first_time_is_played_at_once`). Escape first gives the pointer back, so the panels can be used while
   it plays, then stops; a click in the view or Enter in it goes into the game again. What a reader is told of it is in
-  `editor-aloud.md`. The eye is put back where it stood. The document can be edited meanwhile; the
+  `editor-aloud.md`. While the game stands still at a mark F5 runs it on and the editor has the keys (*Marks and standing still*). The eye is put back where it stood. The document can be edited meanwhile; the
   world that plays does not change until it is played again.
 - **Handles are arithmetic over a `Camera` and two points of the screen** (`handles.rs`), with no state
   and no egui but its points, so they are tested without a window. What is dragged starts each frame
@@ -963,6 +963,31 @@ beside the scene, in the project or among the sources and never outside them (`s
   (`a_name_defined_in_the_file_is_gone_to_and_one_the_engine_knows_opens_its_reference`). Ctrl+F finds in the text.
 - Tab indents by four spaces and Enter keeps the indent of its line. The pane holds the look of the rest
   (`nothing_said_in_the_scripts_pane_is_cut_short_in_any_window_at_any_scale`).
+
+## Marks and standing still
+
+A line of a script is marked to stop at, and a game played here stands still there (`script.md`, *Standing still at a mark*). It can be a
+line of a script of a pack too.
+
+- **A mark is a dot in the margin**, set and taken away by a click beside the line or F9 at the caret; the line must run, or the next one of its function
+  that does is marked, and where none does the messages say so
+  (`a_line_is_marked_by_the_pointer_in_the_margin_where_something_runs_and_nowhere_else`). A mark that asks something first has a hole in it, one whose condition is wrong is in
+  `WARNING`.
+- **What a mark asks first is typed under the text** while the caret is on its line, or after Shift+F9. It counts once it is left or
+  Enter is pressed, so a game never stops at half of it, and Escape there gives up what was typed and not the game
+  (`what_a_mark_asks_first_is_typed_holds_the_game_to_one_entity_and_is_said_where_it_makes_no_sense`). What is wrong with it stands among the faults.
+- **A mark follows its line** (`lines_led`): the lines of two texts are matched as a diff does, so it holds for a letter typed, a line
+  above and a whole file written by something else, and it goes only with its line. The same leads a mark to the text the game runs (`text_played_of`), which is not
+  the text typed since; a line the game has not got yet stops nothing until it is saved.
+- **Marks are this person's**: in `editor.toml` by the script's path, never in the project
+  (`marks_are_kept_between_sessions_as_the_file_has_their_lines_and_are_not_written_in_the_project`).
+- **Where it stands** (`Stood`): the script of that line comes to the front with the line banded, above the text are the hook, whose it is and the four ways to go
+  on, and under it the calls and what is held, beside each other or over one another as there is room (`panels/scripts/standing.rs`). Another call shows its line
+  and what it holds. The focus stays where it was, so what is held can be watched from step to step.
+- **The game gives the keys back as it stands** and has them again once it runs on, if it had them
+  (`a_key_held_as_the_game_stood_still_is_let_go_and_the_game_has_the_keys_again_as_it_runs_on`). What the game wishes for (another scene, a save) waits until then.
+- F10 goes to the next line, F11 into the call, Shift+F11 out of it. Escape and the Stop button stop the game. All are commands of the
+  palette and stand in `HELD`.
 
 ## The keys of a project
 

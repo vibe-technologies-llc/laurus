@@ -30,6 +30,9 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   what is chosen and which is stood on, and `line` what is only read. A row of painted costs says its numbers.
 - **The view says what is chosen and where it stands**, how far from the eye, and says it anew as it changes while one stays
   in it (`the_view_says_what_is_chosen_and_where_it_stands_and_arrows_move_it`). What is drawn in it is told by nothing else.
+- **Where a game stands still is said as it comes** (`Stood::told`): the line, the file, the hook and whose script it is, anew at each step. So is a mark, with
+  what it asks and what is wrong with that, while the caret is on its line. The calls and what is held are a stop each: arrows go along, Right and Left open and close, and going
+  to a call shows it (`where_a_game_stands_is_told_and_gone_through_by_keys_alone`).
 - **The last message is said as it comes** (`the_last_message_is_said_as_it_comes`), by the status bar.
 
 ## A game that plays

@@ -217,6 +217,9 @@ icons! {
     Paste,
     Duplicate,
     Delete,
+    NextLine,
+    IntoTheCall,
+    OutOfTheCall,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -489,6 +492,21 @@ impl Icon {
             Self::Pause => &[
                 Solid(&[[-8, -10], [-2, -10], [-2, 10], [-8, 10]]),
                 Solid(&[[2, -10], [8, -10], [8, 10], [2, 10]]),
+            ],
+            Self::NextLine => &[
+                Line(&[[-12, -4], [-8, -8], [0, -10], [8, -8], [12, -2]]),
+                Line(&[[4, -2], [12, -2], [12, -10]]),
+                Ring([0, 8], 4),
+            ],
+            Self::IntoTheCall => &[
+                Line(&[[0, -12], [0, 0]]),
+                Line(&[[-6, -6], [0, 0], [6, -6]]),
+                Ring([0, 8], 4),
+            ],
+            Self::OutOfTheCall => &[
+                Line(&[[0, -12], [0, 0]]),
+                Line(&[[-6, -6], [0, -12], [6, -6]]),
+                Ring([0, 8], 4),
             ],
             Self::Refresh => &[
                 Arc([0, 0], 10, [40, 338]),

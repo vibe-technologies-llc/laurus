@@ -17,6 +17,7 @@ use laurus_runtime::{
     scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
+use laurus_script::Onward;
 use tracing::Level;
 
 use crate::{
@@ -87,6 +88,7 @@ pub struct Editor {
     to_open: Option<PathBuf>,
     leaves: bool,
     is_in_the_game: bool,
+    was_in_the_game_as_it_stood: bool,
     overheard: Overheard,
     stood_before_the_game: Option<View>,
     passed: Passed,
@@ -173,6 +175,7 @@ impl Editor {
             to_open: None,
             leaves: false,
             is_in_the_game: false,
+            was_in_the_game_as_it_stood: false,
             overheard: Overheard::default(),
             stood_before_the_game: None,
             passed: Passed::default(),
@@ -196,6 +199,9 @@ impl Editor {
             .unwrap_or_default();
         self.unsaved = Unsaved::within(&self.bench.folders.settings);
         self.album = Album::within(&self.bench.folders.settings);
+        self.bench
+            .scripts
+            .is_marked_with(self.memory.marks().iter().cloned());
 
         if let Some(arranged) = self.memory.arranged() {
             self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
@@ -241,6 +247,8 @@ impl Editor {
             self.docks.now(),
             self.docks.views_written(),
         );
+
+        self.memory.is_marked(self.bench.scripts.marks_as_saved());
 
         self.bench.tried(self.memory.keep());
     }
@@ -900,9 +908,22 @@ impl Editor {
                 }
             }
 
+            Ask::GoOn(onward) => {
+                if let Some((stage, _)) = stage {
+                    self.goes_on(onward, stage);
+                }
+            }
+
+            Ask::LookAtTheCall(level) => {
+                let gone = self.bench.scripts.goes_to_the_call(level);
+
+                self.bench.tried(gone);
+            }
+
             Ask::Stop => {
                 if let Some((stage, _)) = stage {
                     stage.stop();
+                    self.bench.scripts.stood = None;
                     self.bench.plays = false;
                     self.is_in_the_game = false;
                     self.panels.viewport.stands_at = self.stood_before_the_game.take();
@@ -1161,8 +1182,45 @@ impl Editor {
         if self.bench.tried(played).is_some() {
             self.bench.begins_to_play();
             self.is_in_the_game = true;
+            self.was_in_the_game_as_it_stood = false;
             self.stood_before_the_game = Some(self.panels.timeline.stood_before(view));
+            self.sees_whether_the_game_stands(stage);
         }
+    }
+
+    fn goes_on(&mut self, onward: Onward, stage: &mut Stage) {
+        stage.goes_on(onward);
+        self.bench.scripts.stood = None;
+        self.sees_whether_the_game_stands(stage);
+
+        if self.bench.scripts.stood.is_none() && onward == Onward::RunsOn {
+            self.is_in_the_game = self.was_in_the_game_as_it_stood;
+        }
+    }
+
+    fn sees_whether_the_game_stands(&mut self, stage: &Stage) {
+        let stood_before = self.bench.scripts.stood.is_some();
+        let roots = self.bench.where_scripts_are();
+
+        let stands = self
+            .bench
+            .scripts
+            .stands_where(stage.stands_still(), roots.as_ref());
+        let is_anew = self.bench.tried(stands).unwrap_or_default();
+
+        if self.bench.scripts.stood.is_none() {
+            return;
+        }
+
+        if !stood_before && self.is_in_the_game {
+            self.was_in_the_game_as_it_stood = true;
+        }
+
+        if is_anew {
+            self.brings_up = Some(Pane::Scripts);
+        }
+
+        self.is_in_the_game = false;
     }
 
     fn goes_to(&mut self, path: &Path) {
@@ -1523,11 +1581,12 @@ impl Editor {
                 Event::Key {
                     key: Key::F5,
                     press: Press::Pressed,
-                } => self.bench.asks.push(if self.bench.plays {
-                    Ask::Stop
-                } else {
-                    Ask::Play
-                }),
+                } => self.bench.asks.push(self.bench.what_playing_asks()),
+
+                Event::Key {
+                    key: Key::Escape,
+                    press: Press::Pressed,
+                } if self.bench.scripts.is_asked_what_first => {}
 
                 Event::Key {
                     key: Key::Escape,
@@ -1549,6 +1608,8 @@ impl Editor {
                 _ => {}
             }
         }
+
+        self.is_in_the_game &= self.bench.scripts.stood.is_none();
     }
 
     fn hears_of_files(&mut self, events: &[Event], points_a_pixel: f32) {
@@ -1831,6 +1892,10 @@ impl Overseer for Editor {
         self.panels.files.pictured().hears(&self.face.context);
         self.hears_of_files(around.events, around.points_a_pixel);
 
+        if let Some(watched) = &around.watched {
+            self.sees_whether_the_game_stands(watched.stage);
+        }
+
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
 
         if !self.settings.open && !dialog_listens {
@@ -1959,13 +2024,25 @@ impl Overseer for Editor {
                 .stage
                 .points_out(pointed_out(&self.bench, 1.0 / around.points_a_pixel));
 
-            for wish in watched.stage.take_wishes() {
-                self.grants(&wish, watched.stage);
+            if watched.stage.stands_still().is_none() {
+                for wish in watched.stage.take_wishes() {
+                    self.grants(&wish, watched.stage);
+                }
             }
 
             if let Some(source) = watched.stage.take_why_it_was_not_saved() {
                 self.bench.messages.complain(&Error::Runtime { source });
             }
+        }
+
+        if let Some(watched) = &mut watched {
+            let roots = self.bench.where_scripts_are();
+
+            self.bench.scripts.stops_the_game_where_marked(
+                watched.stage,
+                roots.as_ref(),
+                self.bench.plays,
+            );
         }
 
         for ask in std::mem::take(&mut self.bench.asks) {

@@ -84,7 +84,9 @@ its file to the list.
   followed into (`following/fuzzed.rs`: the same entities after as before, but for the one renamed). The
   layout reads a value another file already parsed, so no call in `READS` shows it and its line in the list is kept by
   hand. A script the Scripts pane opens is any text, and what the pane makes of it, its tokens, its faults and the
-  names it defines, is tried in `laurus-script`'s `fuzzed.rs`, every span within the text and on whole letters.
+  names it defines, is tried in `laurus-script`'s `fuzzed.rs`, every span within the text and on whole letters. So are a mark on any line of it,
+  any condition, and a script that stands at every line, which comes to what it would have without
+  (`a_script_of_any_text_that_stands_at_its_lines_comes_to_what_it_would_have`).
   What the person types into a field, and what the editor only copies, hashes or looks through for a
   name (`filing.rs`, before a file is moved), is left out.
 - **A seed that is taken may carry what the reader must drop** (a direction of no length, a picture that leads out of its

@@ -350,6 +350,11 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("no thread could be started for a game whose scripts may stand still")]
+    NoThreadToStepOn {
+        #[source]
+        source: io::Error,
+    },
     #[error("a scene opened to be played is asked to be edited")]
     NotEdited,
     #[error("neither HOME nor the XDG folders say where models and settings are kept")]

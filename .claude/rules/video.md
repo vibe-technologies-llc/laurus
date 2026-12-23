@@ -136,7 +136,8 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
   once a block without a lock), and that becomes the clock, so the picture never drifts from what is heard
   (`the_picture_follows_where_its_sound_is_heard_and_not_the_clock_of_the_world`).
 - **A video that ends, is stopped or is taken away calls `ends(video)`** of every script that has it, once, and its
-  `Playhead` goes back to the start; one that loops begins again instead.
+  `Playhead` goes back to the start; one that loops begins again instead. It is told where a cutscene's is (`scripts_hear_what_is_over`), among
+  the scripts, so a script can stand still in it.
   `a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights_a_screen` plays it all through.
 - **A save keeps where each video stands** (`films`, seconds by entity), so one saved as it plays goes on from there, one that is
   paused shows the still it was held at, and the sound begins at the same place. A place sought and not come to yet is the one kept.

@@ -1,10 +1,12 @@
 use egui::{Button, Context, Response, Ui};
 use laurus_runtime::Template;
+use laurus_script::Onward;
 
 use crate::{
     bench::{Ask, Bench},
     document::{Document, Toward},
     glyph::Icon,
+    scripts::marks::Marks,
     views::{Facing, Split},
 };
 
@@ -23,6 +25,8 @@ pub enum Needs {
     ARepository,
     AViewToTurn,
     AnotherView,
+    AScriptShown,
+    AGameThatStands,
 }
 
 #[derive(Clone, Copy)]
@@ -96,6 +100,9 @@ impl Command {
             Needs::AnotherView => {
                 document.is_some() && !bench.plays && bench.divided.split != Split::One
             }
+
+            Needs::AScriptShown => bench.scripts.is_open && bench.scripts.front().is_some(),
+            Needs::AGameThatStands => bench.scripts.stood.is_some(),
 
             Needs::ARepository => {
                 bench.versions.is_a_repository() && bench.versions.going.is_none()
@@ -311,13 +318,54 @@ pub const PLAY: Command = asks(
     "F5",
     Icon::Play,
     Needs::AScene,
-    |bench, _| {
-        bench
-            .asks
-            .push(if bench.plays { Ask::Stop } else { Ask::Play });
-    },
+    |bench, _| bench.asks.push(bench.what_playing_asks()),
 )
 .hinted("While playing, Esc releases the pointer, then stops");
+pub const STOPS_HERE: Command = asks(
+    "Stop at this line or not",
+    "F9",
+    Icon::Spot,
+    Needs::AScriptShown,
+    |bench, _| bench.scripts.marks_here = Some(Marks::OrNot),
+)
+.hinted("The game stands still where the line of a script is marked");
+pub const STOPS_HERE_ONLY_IF: Command = asks(
+    "Stop at this line only if…",
+    "Shift+F9",
+    Icon::Edit,
+    Needs::AScriptShown,
+    |bench, _| bench.scripts.marks_here = Some(Marks::AndAsks),
+)
+.hinted("The game stands still at the line only when something holds");
+pub const RUNS_ON: Command = asks(
+    "Run on",
+    "",
+    Icon::Play,
+    Needs::AGameThatStands,
+    |bench, _| bench.asks.push(Ask::GoOn(Onward::RunsOn)),
+)
+.hinted("F5 does so too, while the game stands still");
+pub const TO_THE_NEXT_LINE: Command = asks(
+    "Go to the next line",
+    "F10",
+    Icon::NextLine,
+    Needs::AGameThatStands,
+    |bench, _| bench.asks.push(Ask::GoOn(Onward::ToTheNextLine)),
+);
+pub const INTO_THE_CALL: Command = asks(
+    "Go into the call",
+    "F11",
+    Icon::IntoTheCall,
+    Needs::AGameThatStands,
+    |bench, _| bench.asks.push(Ask::GoOn(Onward::IntoACall)),
+);
+pub const OUT_OF_THE_CALL: Command = asks(
+    "Go out of the call",
+    "Shift+F11",
+    Icon::OutOfTheCall,
+    Needs::AGameThatStands,
+    |bench, _| bench.asks.push(Ask::GoOn(Onward::OutOfTheCall)),
+);
 pub const RESET_LAYOUT: Command = asks(
     "Reset layout",
     "",
@@ -452,8 +500,14 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 43] = [
+pub const ALL: [Command; 49] = [
     PLAY,
+    RUNS_ON,
+    TO_THE_NEXT_LINE,
+    INTO_THE_CALL,
+    OUT_OF_THE_CALL,
+    STOPS_HERE,
+    STOPS_HERE_ONLY_IF,
     SAVE,
     SAVE_AS,
     OPEN,

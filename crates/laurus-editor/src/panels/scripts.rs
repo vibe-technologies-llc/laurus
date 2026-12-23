@@ -1,3 +1,6 @@
+mod marking;
+mod standing;
+
 use std::{ops::Range, sync::Arc};
 
 use egui::{
@@ -9,13 +12,24 @@ use egui::{
     vec2,
 };
 use laurus_script::{Scripting, Token, Verb, is_a_letter_of_a_name};
+use tracing::Level;
 
+#[cfg(test)]
+pub use self::{
+    marking::WHAT_IT_ASKS_FIRST,
+    standing::{THE_CALLS, WHAT_IS_HELD},
+};
+use self::{
+    marking::{Lines, Marking},
+    standing::Standing,
+};
 use crate::{
     bench::{Ask, Bench},
     glyph::Icon,
     look::{self, Marked, ROW},
     scripts::{
         Scripts,
+        marks::{Marked as MarkedAt, Marks},
         offered::{Hint, Offer, hint_at, offered},
         reach::Reached,
         reading::{Lexed, Read},
@@ -27,6 +41,8 @@ use crate::{
 };
 
 const MOST_FAULTS_SHOWN: usize = 4;
+const SHARE_OF_WHERE_IT_STANDS: f32 = 0.42;
+const HIGH_OF_A_HEAD: f32 = look::CONTROL + look::SMALL * 2.0;
 const SHARE_OF_THE_REFERENCE: f32 = 0.38;
 const SHARE_ABOVE_THE_REFERENCE: f32 = 0.55;
 const NARROWEST_FOR_BOTH_ACROSS: f32 = 520.0;
@@ -35,6 +51,7 @@ const WIDEST_REFERENCE: f32 = 440.0;
 const WIDEST_TAB: f32 = 180.0;
 const WIDEST_FLOAT: f32 = 440.0;
 const ROWS_OFFERED: usize = 10;
+const LINES_SEEN_AROUND: f32 = 2.0;
 const MOST_FOUND: usize = 1000;
 const WHERE: f32 = 64.0;
 const INDENT: &str = "    ";
@@ -51,6 +68,9 @@ pub struct Writing {
     looked_up: String,
     marked: Option<Entry>,
     lexed: Option<(String, Arc<Lexed>)>,
+    marking: Marking,
+    standing: Standing,
+    nothing_runs_at: Option<usize>,
 }
 
 #[derive(Default)]
@@ -77,10 +97,42 @@ impl Pressed {
     }
 }
 
+struct ScrollsTo {
+    at: usize,
+    align: Option<Align>,
+}
+
 struct Laid {
     galley: Arc<egui::Galley>,
     at: Pos2,
     response: egui::Response,
+    marks: Option<usize>,
+}
+
+fn line_of(text: &str, byte: usize) -> usize {
+    text[..text.floor_char_boundary(byte)].matches('\n').count() + 1
+}
+
+fn lines_in(galley: &egui::Galley, at: Pos2, margin: Rect) -> Lines {
+    let mut each: Vec<(usize, Rect)> = Vec::new();
+    let mut goes_on = false;
+
+    for row in &galley.rows {
+        let rect = row.rect().translate(at.to_vec2());
+
+        match each.last_mut().filter(|_| goes_on) {
+            Some((_, whole)) => *whole = whole.union(rect),
+            None => each.push((each.len() + 1, rect)),
+        }
+
+        goes_on = !row.ends_with_newline;
+    }
+
+    Lines {
+        each,
+        margin,
+        a_row: galley.rows.first().map_or(ROW, |row| row.height()),
+    }
 }
 
 fn chars_before(text: &str, byte: usize) -> usize {
@@ -110,6 +162,11 @@ fn caret_in(context: &egui::Context, id: Id, text: &str) -> usize {
 }
 
 fn choose(context: &egui::Context, id: Id, text: &str, span: &Range<usize>) {
+    puts_the_caret(context, id, text, span);
+    context.memory_mut(|memory| memory.request_focus(id));
+}
+
+fn puts_the_caret(context: &egui::Context, id: Id, text: &str, span: &Range<usize>) {
     let mut state = TextEditState::load(context, id).unwrap_or_default();
 
     state.cursor.set_char_range(Some(CCursorRange::two(
@@ -117,7 +174,6 @@ fn choose(context: &egui::Context, id: Id, text: &str, span: &Range<usize>) {
         CCursor::new(chars_before(text, span.end)),
     )));
     state.store(context, id);
-    context.memory_mut(|memory| memory.request_focus(id));
 }
 
 fn pressed(ui: &Ui, completes: bool) -> Pressed {
@@ -366,6 +422,13 @@ impl Writing {
             self.writes(ui, scripts, &mut bench.asks, now);
         });
 
+        if let Some(line) = self.nothing_runs_at.take() {
+            bench.messages.say(
+                Level::INFO,
+                format!("No line {line} or after it in its function runs, so none is stopped at"),
+            );
+        }
+
         if let Some(scripting) = scripts.scripting.clone()
             && scripts.shows_the_reference
         {
@@ -492,8 +555,17 @@ impl Writing {
             is_typed_in,
             shows,
             shows_the_reference,
+            marks_here,
+            is_asked_what_first,
+            stood,
             ..
         } = scripts;
+
+        *is_asked_what_first = false;
+
+        if let Some(stood) = stood {
+            Standing::head(ui, stood, asks);
+        }
 
         let Some(tab) = tabs.get_mut(front) else {
             look::nothing(
@@ -520,16 +592,57 @@ impl Writing {
             .flaws(&reached.lacking)
             .len()
             .clamp(1, MOST_FAULTS_SHOWN) as f32;
+        let hair = look::hair(ui.ctx());
         let whole = ui.available_rect_before_wrap();
 
-        let faults_in = whole.with_min_y(whole.bottom() - shown * ROW - look::hair(ui.ctx()));
-        let code_in = whole.with_max_y(faults_in.top());
+        let stands_in = match stood {
+            Some(_) => whole.with_min_y(whole.bottom() - whole.height() * SHARE_OF_WHERE_IT_STANDS),
+            None => whole.with_min_y(whole.bottom()),
+        };
+        let above = whole.with_max_y(stands_in.top());
+        let faults_in = above.with_min_y(above.bottom() - shown * ROW - hair);
+
+        let id = Id::unique("script").with(tab.serial);
+        let caret_is_at = |context: &egui::Context, tab: &Tab| {
+            let caret = tab
+                .selects
+                .as_ref()
+                .map(|span| span.end)
+                .or(tab.shows)
+                .unwrap_or_else(|| caret_in(context, id, &tab.text));
+
+            line_of(&tab.text, caret)
+        };
+        let line = caret_is_at(ui.ctx(), tab);
+
+        if let Some(asked) = marks_here.take() {
+            self.marks(ui.ctx(), tab, (asked, line));
+        }
+
+        let line = caret_is_at(ui.ctx(), tab);
+        let asks_in = if tab.mark_at(line).is_some() {
+            faults_in
+                .with_max_y(faults_in.top())
+                .with_min_y(faults_in.top() - HIGH_OF_A_HEAD - hair)
+        } else {
+            faults_in.with_max_y(faults_in.top())
+        };
+        let code_in = above.with_max_y(asks_in.top());
+
+        let stands_at = stood.as_ref().and_then(|stood| {
+            let level = stood.looked_at()?;
+
+            (stood.place()? == tab.path)
+                .then(|| tab.line_out_of_the_game(level.line))
+                .flatten()
+                .map(|line| (line, stood.level == 0))
+        });
 
         let mut goes = None;
 
         ui.scope_builder(UiBuilder::new().max_rect(code_in), |ui| {
             ui.set_clip_rect(code_in);
-            *is_typed_in = self.code(ui, tab, (&scripting, &reached), &mut goes, now);
+            *is_typed_in = self.code(ui, tab, (&scripting, &reached), stands_at, &mut goes, now);
         });
 
         ui.scope_builder(UiBuilder::new().max_rect(faults_in), |ui| {
@@ -540,7 +653,28 @@ impl Writing {
             }
         });
 
+        self.marking.says(ui, tab, line);
+        self.marking.settles_what_was_left(tabs, (front, line));
+
+        ui.scope_builder(UiBuilder::new().max_rect(asks_in), |ui| {
+            ui.set_clip_rect(asks_in);
+            look::rule(ui);
+            *is_asked_what_first = self.marking.asks(ui, tabs, (front, line));
+            *is_typed_in |= *is_asked_what_first;
+        });
+
+        if let Some(stood) = stood {
+            ui.scope_builder(UiBuilder::new().max_rect(stands_in), |ui| {
+                look::rule(ui);
+                self.standing.show(ui, stood, asks);
+            });
+        }
+
         ui.allocate_rect(whole, Sense::hover());
+
+        let Some(tab) = tabs.get_mut(front) else {
+            return;
+        };
 
         match goes {
             Some(Goes::Within(span)) => tab.selects = Some(span),
@@ -555,6 +689,21 @@ impl Writing {
             }
 
             None => {}
+        }
+    }
+
+    fn marks(&mut self, context: &egui::Context, tab: &mut Tab, (asked, line): (Marks, usize)) {
+        match self.marking.heeds(tab, asked, line) {
+            MarkedAt::Nowhere(line) => self.nothing_runs_at = Some(line),
+
+            MarkedAt::At(runs_at) => {
+                let begins = tab.begins_at(runs_at);
+                let id = Id::unique("script").with(tab.serial);
+
+                choose(context, id, &tab.text, &(begins..begins));
+            }
+
+            MarkedAt::NotAnyMore(_) => {}
         }
     }
 
@@ -638,6 +787,7 @@ impl Writing {
         ui: &mut Ui,
         tab: &mut Tab,
         (scripting, reached): (&Scripting, &Reached),
+        stands_at: Option<(usize, bool)>,
         goes: &mut Option<Goes>,
         now: f64,
     ) -> bool {
@@ -663,14 +813,29 @@ impl Writing {
             goes,
         );
 
-        let scrolls_to = tab
-            .selects
-            .take()
-            .inspect(|span| choose(&context, id, &tab.text, span));
+        let shows = tab.shows.take().map(|at| {
+            puts_the_caret(&context, id, &tab.text, &(at..at));
+
+            ScrollsTo { at, align: None }
+        });
+        let selects = tab.selects.take().map(|span| {
+            choose(&context, id, &tab.text, &span);
+
+            ScrollsTo {
+                at: span.start,
+                align: Some(Align::Center),
+            }
+        });
+
+        let scrolls_to = selects.or(shows);
 
         let before = tab.text.clone();
         let caret = caret_in(&context, id, &tab.text);
-        let laid = self.laid_out(ui, tab, (scripting, reached), id, scrolls_to);
+        let laid = self.laid_out(ui, tab, (scripting, reached), (id, scrolls_to), stands_at);
+
+        if let Some(line) = laid.marks {
+            self.marks(&context, tab, (Marks::OrNot, line));
+        }
 
         if laid.response.changed() {
             let grows = tab.text.len() > before.len();
@@ -837,8 +1002,8 @@ impl Writing {
         ui: &mut Ui,
         tab: &mut Tab,
         (scripting, reached): (&Scripting, &Reached),
-        id: Id,
-        scrolls_to: Option<Range<usize>>,
+        (id, scrolls_to): (Id, Option<ScrollsTo>),
+        stands_at: Option<(usize, bool)>,
     ) -> Laid {
         let whole = ui.available_rect_before_wrap();
         let hair = look::hair(ui.ctx());
@@ -847,7 +1012,7 @@ impl Writing {
             .ctx()
             .fonts_mut(|fonts| fonts.glyph_width(&look::code(look::BODY), '0'));
 
-        let gutter = figure * digits as f32 + look::PAD * 2.0;
+        let gutter = marking::ACROSS + figure * digits as f32 + look::PAD * 2.0;
 
         ui.painter().rect_filled(whole, 0.0, look::INPUT);
 
@@ -878,10 +1043,12 @@ impl Writing {
             })
         };
 
-        let output = ScrollArea::vertical()
+        let (output, marks) = ScrollArea::vertical()
             .id_salt(id)
             .auto_shrink(false)
             .show(ui, |ui| {
+                let behind = ui.painter().add(egui::Shape::Noop);
+
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(gutter);
@@ -911,42 +1078,33 @@ impl Writing {
                         .clone()
                         .accessible_name(format!("Script {}", tab.path.display()));
 
-                    let paint = ui.painter();
-                    let mut line = 1;
                     let caret_line = output
                         .cursor_range
                         .map(|range| {
-                            output.galley.text()
-                                [..byte_at(output.galley.text(), range.primary.index.0)]
-                                .matches('\n')
-                                .count()
-                                + 1
+                            let text = output.galley.text();
+
+                            line_of(text, byte_at(text, range.primary.index.0))
                         })
                         .unwrap_or(0);
 
-                    for (at, row) in output.galley.rows.iter().enumerate() {
-                        let begins_a_line = at == 0 || output.galley.rows[at - 1].ends_with_newline;
+                    let margin = whole.with_max_x(output.galley_pos.x - look::SMALL);
+                    let lines = lines_in(&output.galley, output.galley_pos, margin);
+                    let stands_on = stands_at.map(|(line, _)| line);
 
-                        if at > 0 && begins_a_line {
-                            line += 1;
-                        }
+                    ui.painter()
+                        .set(behind, marking::band_of(&lines, whole, stands_on));
 
-                        if !begins_a_line {
+                    for (line, rect) in &lines.each {
+                        if !ui.clip_rect().intersects(*rect) {
                             continue;
                         }
 
-                        let rect = row.rect().translate(output.galley_pos.to_vec2());
-
-                        if !ui.clip_rect().intersects(rect) {
-                            continue;
-                        }
-
-                        paint.text(
-                            egui::pos2(output.galley_pos.x - look::PAD, rect.center().y),
+                        ui.painter().text(
+                            egui::pos2(output.galley_pos.x - look::PAD, lines.middle_of(*rect)),
                             Align2::RIGHT_CENTER,
                             line.to_string(),
                             look::code(look::BODY),
-                            if line == caret_line {
+                            if *line == caret_line {
                                 look::TEXT
                             } else {
                                 look::DIM
@@ -954,20 +1112,39 @@ impl Writing {
                         );
                     }
 
-                    if let Some(span) = &scrolls_to {
+                    marking::paints(
+                        ui,
+                        &lines,
+                        tab,
+                        (
+                            stands_on,
+                            stands_at.is_some_and(|(_, is_the_last)| is_the_last),
+                        ),
+                    );
+
+                    let pressed = ui.interact(margin, id.with("margin"), Sense::CLICK);
+                    let marks = pressed
+                        .clicked()
+                        .then(|| pressed.interact_pointer_pos())
+                        .flatten()
+                        .and_then(|at| lines.at(at));
+
+                    marking::hints(pressed, &lines, tab);
+
+                    if let Some(ScrollsTo { at, align }) = scrolls_to {
                         let at = output
                             .galley
-                            .pos_from_cursor(CCursor::new(chars_before(&tab.text, span.start)))
+                            .pos_from_cursor(CCursor::new(chars_before(&tab.text, at)))
                             .translate(output.galley_pos.to_vec2());
 
                         ui.scroll_to_rect_animation(
-                            at.expand(ROW),
-                            Some(Align::Center),
+                            at.expand(LINES_SEEN_AROUND * ROW),
+                            align,
                             ScrollAnimation::none(),
                         );
                     }
 
-                    output
+                    (output, marks)
                 })
                 .inner
             })
@@ -977,6 +1154,7 @@ impl Writing {
             galley: output.galley,
             at: output.galley_pos,
             response: output.response.response,
+            marks,
         }
     }
 

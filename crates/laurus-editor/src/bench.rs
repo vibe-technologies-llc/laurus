@@ -17,6 +17,7 @@ use laurus_scene::{
     Decal, Flat, Id, Model, Parts, Place, Registry, Sprite, Standing, Value, Written,
     ecs::world::World,
 };
+use laurus_script::Onward;
 use tracing::Level;
 
 use crate::{
@@ -73,6 +74,8 @@ pub enum Ask {
     Reveal(String),
     Play,
     Stop,
+    GoOn(Onward),
+    LookAtTheCall(usize),
     Save,
     SaveAs,
     New,
@@ -609,6 +612,7 @@ impl Bench {
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
+        self.scripts.stood = None;
     }
 
     pub fn where_scripts_are(&self) -> Option<laurus_runtime::Roots> {
@@ -619,6 +623,16 @@ impl Bench {
             self.project.as_ref(),
             &self.folders.sources,
         ))
+    }
+
+    pub const fn what_playing_asks(&self) -> Ask {
+        if self.scripts.stood.is_some() {
+            Ask::GoOn(Onward::RunsOn)
+        } else if self.plays {
+            Ask::Stop
+        } else {
+            Ask::Play
+        }
     }
 
     pub fn hears_the_faults_of(&mut self, world: &World) {

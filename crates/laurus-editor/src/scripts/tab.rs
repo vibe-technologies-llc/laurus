@@ -2,11 +2,12 @@ use std::{
     mem,
     ops::Range,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Instant,
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_script::{Defines, Fault, Where, defined_in, span_of, where_in};
+use laurus_script::{Defines, Fault, Halts, Where, defined_in, span_of, where_in, where_it_halts};
 
 use crate::{
     error::{Error, Result},
@@ -14,6 +15,8 @@ use crate::{
         LARGE,
         checking::{Asked, Checked},
         heard::Heard,
+        lines::lines_led,
+        marks::{Mark, Marked},
         outline::Outline,
         reach::Lacking,
     },
@@ -41,12 +44,20 @@ pub struct Flaw {
     pub is_of_the_game: bool,
 }
 
+struct Led {
+    revision: u64,
+    text: Arc<str>,
+    is_the_same: bool,
+    into_the_game: Vec<Option<usize>>,
+    out_of_it: Vec<Option<usize>>,
+}
+
 pub struct Tab {
     pub path: PathBuf,
     pub pack: Option<String>,
     pub serial: u64,
     pub text: String,
-    saved: String,
+    saved: Arc<str>,
     is_gone: bool,
     written_at: Instant,
     outline: (u64, Outline),
@@ -59,8 +70,12 @@ pub struct Tab {
     asked: Option<u64>,
     pub faults: Vec<Fault>,
     played: Vec<Flaw>,
+    marks: Vec<Mark>,
+    is_played_as: Option<Arc<str>>,
+    led: Option<Led>,
     pub completing: Option<usize>,
     pub selects: Option<Range<usize>>,
+    pub shows: Option<usize>,
 }
 
 fn edited_between(before: &str, after: &str) -> (usize, usize, usize) {
@@ -103,6 +118,12 @@ fn moved_within(text: &str, span: &Range<usize>, edited: (usize, usize, usize)) 
     let span = moved(span, edited);
 
     text.floor_char_boundary(span.start)..text.floor_char_boundary(span.end.max(span.start))
+}
+
+fn led_to(led: &[Option<usize>], line: usize) -> Option<usize> {
+    let to = led.get(line.checked_sub(1)?).copied().flatten()?;
+
+    Some(to + 1)
 }
 
 pub fn text_of(path: &Path) -> Result<String> {
@@ -162,7 +183,7 @@ impl Tab {
             path: path.to_owned(),
             pack: pack_of(path),
             serial,
-            saved: text.clone(),
+            saved: text.as_str().into(),
             is_gone: false,
             written_at: Instant::now(),
             outline: (0, Outline::of(&text)),
@@ -176,8 +197,12 @@ impl Tab {
             asked: None,
             faults: Vec::new(),
             played: Vec::new(),
+            marks: Vec::new(),
+            is_played_as: None,
+            led: None,
             completing: None,
             selects: None,
+            shows: None,
         })
     }
 
@@ -189,7 +214,7 @@ impl Tab {
     }
 
     pub fn is_unsaved(&self) -> bool {
-        self.pack.is_none() && (self.is_gone || self.text != self.saved)
+        self.pack.is_none() && (self.is_gone || *self.text != *self.saved)
     }
 
     pub fn changed_from(&mut self, before: String, caret: usize, now: f64, is_typed: bool) {
@@ -198,6 +223,9 @@ impl Tab {
         }
 
         let edited = edited_between(&before, &self.text);
+
+        self.marks_follow(&before);
+
         let joins = self.joins && is_typed && now - self.last_change < ONE_GESTURE;
 
         if !joins {
@@ -231,6 +259,155 @@ impl Tab {
         }
     }
 
+    fn marks_follow(&mut self, before: &str) {
+        if self.marks.is_empty() {
+            return;
+        }
+
+        let led = lines_led(before, &self.text);
+
+        for mark in mem::take(&mut self.marks) {
+            if let Some(line) = led_to(&led, mark.line)
+                && self.mark_at(line).is_none()
+            {
+                self.marks.push(mark.moved_to(line));
+            }
+        }
+    }
+
+    pub fn marked(&self) -> &[Mark] {
+        &self.marks
+    }
+
+    pub fn mark_at(&self, line: usize) -> Option<&Mark> {
+        self.marks.iter().find(|mark| mark.line == line)
+    }
+
+    pub fn mark_at_mut(&mut self, line: usize) -> Option<&mut Mark> {
+        self.marks.iter_mut().find(|mark| mark.line == line)
+    }
+
+    pub fn is_marked_with(&mut self, marks: Vec<Mark>) {
+        let lines = self.text.split('\n').count();
+
+        self.marks = marks
+            .into_iter()
+            .filter(|mark| (1..=lines).contains(&mark.line))
+            .collect();
+    }
+
+    pub fn marks(&mut self, line: usize) -> Marked {
+        let runs_at = match where_it_halts(&self.text, line) {
+            Halts::At(runs_at) => runs_at,
+            Halts::NotRead => line,
+            Halts::Nowhere => return Marked::Nowhere(line),
+        };
+
+        if self.mark_at(runs_at).is_none() {
+            self.marks.push(Mark::at(runs_at));
+            self.marks.sort_by_key(|mark| mark.line);
+        }
+
+        Marked::At(runs_at)
+    }
+
+    pub fn marks_or_not(&mut self, line: usize) -> Marked {
+        let before = self.marks.len();
+
+        self.marks.retain(|mark| mark.line != line);
+
+        if self.marks.len() < before {
+            Marked::NotAnyMore(line)
+        } else {
+            self.marks(line)
+        }
+    }
+
+    pub fn is_played_as(&mut self, text: Option<Arc<str>>) {
+        self.is_played_as = text;
+    }
+
+    fn led(&mut self) -> &Led {
+        let played = self.is_played_as.as_ref().unwrap_or(&self.saved);
+
+        let is_known = self
+            .led
+            .as_ref()
+            .is_some_and(|led| led.revision == self.revision && Arc::ptr_eq(&led.text, played));
+
+        if !is_known {
+            self.led = None;
+        }
+
+        self.led.get_or_insert_with(|| {
+            let is_the_same = **played == *self.text;
+            let along = |before: &str, after: &str| {
+                if is_the_same {
+                    Vec::new()
+                } else {
+                    lines_led(before, after)
+                }
+            };
+
+            Led {
+                revision: self.revision,
+                text: Arc::clone(played),
+                is_the_same,
+                into_the_game: along(&self.text, played),
+                out_of_it: along(played, &self.text),
+            }
+        })
+    }
+
+    pub fn line_in_the_game(&mut self, line: usize) -> Option<usize> {
+        let led = self.led();
+
+        if led.is_the_same {
+            Some(line)
+        } else {
+            led_to(&led.into_the_game, line)
+        }
+    }
+
+    pub fn line_out_of_the_game(&mut self, line: usize) -> Option<usize> {
+        let led = self.led();
+
+        if led.is_the_same {
+            Some(line)
+        } else {
+            led_to(&led.out_of_it, line)
+        }
+    }
+
+    pub fn marks_in_the_game(&mut self) -> Vec<(Mark, Option<usize>)> {
+        self.marks
+            .clone()
+            .into_iter()
+            .map(|mark| {
+                let line = self.line_in_the_game(mark.line);
+
+                (mark, line)
+            })
+            .collect()
+    }
+
+    pub fn marks_as_saved(&mut self) -> Vec<Mark> {
+        self.is_played_as = None;
+
+        self.marks_in_the_game()
+            .into_iter()
+            .filter_map(|(mark, line)| Some(mark.moved_to(line?)))
+            .collect()
+    }
+
+    pub fn begins_at(&self, line: usize) -> usize {
+        self.text
+            .split_inclusive('\n')
+            .take(line.saturating_sub(1))
+            .map(str::len)
+            .sum()
+    }
+
     fn steps_to(&mut self, step: Step, now: f64) -> Step {
         let edited = edited_between(&self.text, &step.text);
         let left = Step {
@@ -239,6 +416,7 @@ impl Tab {
         };
 
         self.joins = false;
+        self.marks_follow(&left.text);
         self.follows_an_edit(edited, now);
 
         left
@@ -266,7 +444,7 @@ impl Tab {
 
     #[cfg(test)]
     pub fn is_written_as(&self, text: &str) -> bool {
-        self.saved == text
+        *self.saved == *text
     }
 
     #[cfg(test)]
@@ -295,7 +473,7 @@ impl Tab {
             }
         })?;
 
-        self.saved.clone_from(&self.text);
+        self.saved = self.text.as_str().into();
         self.is_gone = false;
         self.written_at = Instant::now();
         self.played.clear();
@@ -367,13 +545,13 @@ impl Tab {
 
         self.is_gone = false;
 
-        if text == self.saved {
+        if *text == *self.saved {
             return false;
         }
 
         let is_edited = self.is_unsaved();
 
-        text.clone_into(&mut self.saved);
+        self.saved = text.into();
         self.played.clear();
 
         if is_edited {
@@ -445,8 +623,23 @@ impl Tab {
             }
         });
 
+        let asked = self.marks.iter().filter_map(|mark| {
+            let start = self.begins_at(mark.line);
+
+            Some(Flaw {
+                span: start..start,
+                at: Where {
+                    line: mark.line,
+                    column: 1,
+                },
+                says: format!("What the mark asks first: {}", mark.is_wrong()?),
+                is_of_the_game: false,
+            })
+        });
+
         let mut all: Vec<Flaw> = written
             .chain(unused)
+            .chain(asked)
             .chain(self.played.iter().cloned())
             .collect();
 

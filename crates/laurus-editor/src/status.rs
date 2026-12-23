@@ -180,17 +180,27 @@ pub fn status(ui: &mut Ui, bench: &mut Bench, told: &Told, is_in_the_game: bool,
                 ui.spacing_mut().item_spacing.x = look::SPACE;
 
                 if bench.plays {
-                    let said = if is_in_the_game {
-                        "Esc releases the pointer"
+                    let (does, tone, said) = if bench.scripts.stood.is_some() {
+                        (
+                            "Stands still",
+                            look::ACCENT,
+                            "F5 runs on, Esc stops the game",
+                        )
+                    } else if is_in_the_game {
+                        ("Playing", look::SUCCESS, "Esc releases the pointer")
                     } else {
-                        "Click the view or press Enter in it to take control"
+                        (
+                            "Playing",
+                            look::SUCCESS,
+                            "Click the view or press Enter in it to take control",
+                        )
                     };
 
                     ui.label(
-                        RichText::new("Playing")
+                        RichText::new(does)
                             .small()
                             .family(look::medium())
-                            .color(look::SUCCESS),
+                            .color(tone),
                     );
                     ui.label(quiet(said.to_owned()));
                 } else if wide > ROOM_FOR_THE_BRANCH {

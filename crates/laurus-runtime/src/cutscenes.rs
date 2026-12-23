@@ -86,6 +86,12 @@ pub struct Rollings {
 #[derive(Default, Resource)]
 pub struct Over(Vec<Entity>);
 
+impl Over {
+    pub fn hears_of(&mut self, over: Entity) {
+        self.0.push(over);
+    }
+}
+
 pub fn in_a_cutscene() -> Context {
     Context::default().with(
         SKIP,
@@ -122,7 +128,7 @@ fn is_over(world: &mut World, cutscene: Entity) {
         said.seconds = 0.0;
     }
 
-    world.resource_mut::<Over>().0.push(cutscene);
+    world.resource_mut::<Over>().hears_of(cutscene);
 }
 
 impl Rollings {

@@ -18,6 +18,7 @@ use crate::{
         leave_to_build_what_is_built_with, part_the_scripts_from_the_view,
         puts_the_mind_beside_the_motion,
     },
+    scripts::marks::{LONGEST_KEPT, MOST_KEPT, Mark},
     views::{Facing, MOST_VIEWS},
 };
 
@@ -36,6 +37,9 @@ const VIEWS: &str = "views";
 const VIEW: &str = "view";
 const FROM: &str = "from";
 const HIGH: &str = "high";
+const MARKS: &str = "marks";
+const LINE: &str = "line";
+const ONLY_IF: &str = "only_if";
 const HIGH_SHOWN: RangeInclusive<f64> = 0.01..=1e6;
 const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
@@ -84,6 +88,7 @@ pub struct Memory {
     opened: Vec<Visit>,
     stood: Vec<Stood>,
     arranged: Option<Arranged>,
+    marks: Vec<(PathBuf, Mark)>,
     pub(crate) besides: Table,
 }
 
@@ -284,6 +289,36 @@ impl Stood {
     }
 }
 
+fn mark_in(written: &Value) -> Option<(PathBuf, Mark)> {
+    let path = PathBuf::from(written.get(PATH)?.as_str()?);
+    let line = usize::try_from(written.get(LINE)?.as_integer()?).ok()?;
+    let only_if = written
+        .get(ONLY_IF)
+        .and_then(Value::as_str)
+        .filter(|only_if| only_if.len() <= LONGEST_KEPT);
+
+    Some((
+        Some(path).filter(|path| path.is_absolute())?,
+        Mark::at(Some(line).filter(|line| *line > 0)?).asked(only_if),
+    ))
+}
+
+fn mark_written((path, mark): &(PathBuf, Mark)) -> Option<Value> {
+    let mut table = Table::from_iter([
+        (PATH.to_owned(), Value::String(path.to_str()?.to_owned())),
+        (
+            LINE.to_owned(),
+            Value::Integer(i64::try_from(mark.line).ok()?),
+        ),
+    ]);
+
+    if let Some(only_if) = mark.only_if() {
+        table.insert(ONLY_IF.to_owned(), Value::String(only_if.to_owned()));
+    }
+
+    Some(Value::Table(table))
+}
+
 impl Memory {
     fn understood(text: &str, path: &Path) -> laurus_scene::Result<Self> {
         let mut table = undated(text, KIND, STEPS)?;
@@ -307,6 +342,16 @@ impl Memory {
             .flatten()
             .filter_map(Stood::read)
             .take(MOST_STOOD)
+            .collect();
+
+        let marks = table
+            .remove(MARKS)
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(mark_in)
+            .take(MOST_KEPT)
             .collect();
 
         let workspaces = table
@@ -337,6 +382,7 @@ impl Memory {
             opened,
             stood,
             arranged,
+            marks,
             besides: table,
         })
     }
@@ -374,6 +420,13 @@ impl Memory {
             STOOD.to_owned(),
             Value::Array(self.stood.iter().filter_map(Stood::written).collect()),
         );
+
+        if !self.marks.is_empty() {
+            table.insert(
+                MARKS.to_owned(),
+                Value::Array(self.marks.iter().filter_map(mark_written).collect()),
+            );
+        }
 
         if let Some(Arranged {
             workspaces,
@@ -472,6 +525,15 @@ impl Memory {
             views,
             now: Some(now.word().to_owned()),
         });
+    }
+
+    pub fn is_marked(&mut self, mut marks: Vec<(PathBuf, Mark)>) {
+        marks.truncate(MOST_KEPT);
+        self.marks = marks;
+    }
+
+    pub fn marks(&self) -> &[(PathBuf, Mark)] {
+        &self.marks
     }
 
     pub fn opened(&self) -> &[Visit] {

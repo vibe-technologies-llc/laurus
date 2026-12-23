@@ -118,7 +118,7 @@ readers.
   bring. An example is written against that world, and one that goes wrong fails the test with what went wrong.
 - **A function given to a handle is declared of it, and the other way round**
   (`every_function_given_to_a_handle_is_declared_and_every_one_declared_is_given`): the test asks the engine
-  `tongue::engine` makes for what it registered (rhai's `internals`, a dev-dependency of the crate alone) and sets it
+  `tongue::engine` makes for what it registered (rhai's `internals`, which its `debugging` brings) and sets it
   beside the `Member`s of `HANDLES` by name and number of arguments. What a handle is printed by (`to_string`,
   `to_debug`) and the indexers that read an entity's properties and a part's fields are not counted, since those are
   said by the entity's members and the registry's parts. A function that is given and never declared, or declared
@@ -166,6 +166,46 @@ it runs a script, and every span is a byte range on whole letters of the text it
   (`words`), without a line in them or the calls that led there, and `span_of` finds the place in the text
   (`what_went_wrong_is_said_in_words_alone_and_where_it_did_is_found_in_the_text`). `Faults` is touched only as a fault is
   found or a script is taken up again, so its change tick tells whoever shows them that there is something to read.
+
+## Standing still at a mark
+
+**A line can be marked and the script stands still there**, until whoever attends says how it goes on. Only the editor
+does (`editor.md`, *Marks and standing still*). The seam names no language: a `Halt` is a file, a line and what must hold (`only_if`),
+`Scripts::halt_at` takes them with who is `Attended`, and that one is handed the world and a `Standstill` (whose script it
+is, the hook, each call as a `Level` with its file, its line and what it holds, and the entity as `me`) and answers `Onward`:
+run on, to the next line, into a call, out of it, or given up.
+
+- **A script stands before a statement**, so what is shown is what it is about to use. `Runs` lists the statements that begin a line of each
+  function by where rhai keeps them, which is the same in every script that uses the file, so a mark in a used file stops
+  whichever script uses it (`a_mark_in_a_file_that_is_used_stops_there_and_the_calls_name_their_file_and_line`). A mark where nothing runs goes to the next line
+  of its function that does (`where_it_halts`, `a_mark_goes_to_the_first_line_from_there_that_runs_and_to_none_outside_of_a_function`).
+- **The end of a call comes back to the line it was made from**, where the next call of that line can still be gone into
+  (`next_goes_over_calls_into_goes_within_and_out_comes_back_to_who_called`). Past the end of a hook the script runs on.
+- **Standing is no work**: the budget counts operations and never time, so nothing runs out however long it stands
+  (`a_script_that_stands_for_longer_than_it_may_run_is_no_fault`), and one given up is no fault either
+  (`a_script_in_a_loop_without_end_is_given_up_where_it_stands_and_is_no_fault`).
+- **A condition is the script's own language and can only ask.** It sees what the line sees, on a copy, with a budget of its own, and calls the
+  script's functions and the verbs that change nothing: `THAT_ONLY_ASK` of `laurus-script`, and that of `attending.rs` for the
+  runtime's, which `a_verb_the_condition_of_a_mark_may_call_leaves_the_world_as_it_was` holds to every example. A new verb
+  that only asks is added there, or a condition is refused it. Whatever else is called or written, a plugin's verbs too, is refused. One that fails, or gives neither true nor false, does not stop the
+  script: why is kept beside its mark (`halts_in_vain`, `a_condition_that_fails_or_would_change_the_world_says_so_and_changes_nothing`).
+- **What is held is written out before it is handed over** (`Shown`): `MOST_WITHIN` things in each, `MOST_IN_ALL` together, and a text cut at
+  `LONGEST_SHOWN` letters (`what_each_call_and_the_entity_hold_is_shown_with_what_is_nested_and_cut_where_it_is_long`).
+- **The engine that listens is made when marks first come**, so a game nobody marked has no debugger registered. rhai's
+  `debugging` is on in every build, since `laurus` reaches the editor for `laurus mcp` and cargo unites features: without a debugger registered a hook of 1500 turns of
+  small statements took 749.1 µs against 745.1 without the feature, the least of eight runs by turns, within what one run differs from the next by, and a program
+  is 33 kB larger.
+- **The game's side is a thread that steps it** (`Attending`, `attending.rs`): while there are marks, `Stage::advance` hands the whole `Game` to
+  one thread, by value over a channel, and waits for it back. Where a script stands, that thread sends the `World` out of the middle of the call and waits;
+  the stage holds it, so whatever shows a world shows this one, and the answer goes back with it. So nothing is shared, nothing is `unsafe`, and
+  a frame of the editor is as plain as any other. Without marks the game is stepped where it always was.
+- **Nothing moves while it stands**: `Stage::advance` returns at once, so no time is owed when it goes on
+  (`a_game_stands_still_at_a_mark_is_shown_stepped_through_and_goes_on_with_no_jump_of_its_clock`), its sounds are held as in a pause, and no pad shakes. The keys held as
+  it stopped are let go once that step is over. A game is not saved from the middle of a call.
+- **Every way out ends the wait**: `Stage::stop`, playing another scene and dropping the stage give the call up, and joining the thread is the last thing
+  done (`a_game_that_stands_still_is_stopped_and_played_again_and_no_thread_is_left`). A script saved while it stands runs that call to its end without another stop
+  and is then taken up. The marks of a file written again are left out until they are given anew, since their lines were those of the text before
+  (`forgets_the_marks_in`).
 
 ## What a script may take
 

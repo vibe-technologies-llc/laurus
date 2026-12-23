@@ -1,4 +1,5 @@
 mod eyes;
+mod halted;
 mod listening;
 mod panels;
 mod recordings;
@@ -39,7 +40,7 @@ use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
     Value, Whole,
 };
-use laurus_script::{Said, Scripts, Telling, Told, bytes_scripts_keep};
+use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep};
 
 pub(crate) use self::listening::hears_what_plays;
 use self::{eyes::EyesOfPanels, recordings::Recordings, scrubbed::Scrubbed};
@@ -52,6 +53,7 @@ pub use self::{
     tried::Given,
 };
 use crate::{
+    attending::Attending,
     behind::{Trailing, ViewsBehind},
     beside::{Beside, Onlooker, angle_of_a_pixel},
     bindings::{BindingFiles, bound_as_this_person_likes},
@@ -209,6 +211,8 @@ pub struct Stage {
     beside: Vec<Beside>,
     eyes_of_panels: EyesOfPanels,
     written_again: Receiver<String>,
+    halts: Vec<Halt>,
+    attending: Option<Attending>,
 }
 
 #[derive(Clone)]
@@ -802,6 +806,8 @@ impl Stage {
             beside: Vec::new(),
             eyes_of_panels: EyesOfPanels::default(),
             written_again,
+            halts: Vec::new(),
+            attending: None,
         };
 
         if opened_to == OpenedTo::Play {
@@ -1010,6 +1016,8 @@ impl Stage {
     }
 
     fn plays(&mut self, played: Played, saved: Option<Saved>, mut game: Game) -> Result<Game> {
+        self.gives_up_where_it_stands();
+
         let wishes = self.game.world.resource::<Bound>().0.wishes().clone();
 
         self.project = Opened::around(&played.path);
@@ -1066,6 +1074,7 @@ impl Stage {
         self.falls_silent = true;
         self.screen.shows_another_game();
         self.captions.starts_over();
+        self.heeds_the_marks();
         self.advance(Duration::ZERO);
 
         Ok(before)
@@ -1167,7 +1176,7 @@ impl Stage {
     }
 
     pub fn save(&mut self, slot: &Id, by: Option<Entity>) -> Result<()> {
-        if self.is_still() {
+        if self.is_still() || self.stands_still().is_some() {
             return Ok(());
         }
 
@@ -1391,6 +1400,9 @@ impl Stage {
     }
 
     pub fn stop(&mut self) {
+        self.gives_up_where_it_stands();
+        self.attending = None;
+
         let Some(edited) = &mut self.edited else {
             return;
         };
@@ -1416,10 +1428,19 @@ impl Stage {
     pub fn advance(&mut self, passed: Duration) {
         let _advances = span("advance the world");
 
+        self.lets_go_what_is_written_again();
+
+        if self.stands_still().is_some() {
+            return;
+        }
+
         self.follow_bindings();
         self.follows_its_files();
         self.hears_how_its_saves_went();
-        self.scripts.bring_what_is_asked_for(&mut self.game.world);
+
+        let written_again = self.scripts.bring_what_is_asked_for(&mut self.game.world);
+
+        self.forgets_the_marks_in(&written_again);
         self.words.follows_its_files();
         self.follow_the_language();
 
@@ -1447,9 +1468,11 @@ impl Stage {
         let waits = waits || (self.waits_for_regions && self.terrains.lacks_a_form());
 
         self.waits_for_regions = waits;
-        self.game
-            .advance(if waits { Duration::ZERO } else { passed });
-        self.gather(passed);
+        self.steps(if waits { Duration::ZERO } else { passed });
+
+        if self.stands_still().is_none() {
+            self.gather(passed);
+        }
     }
 
     pub fn looks_from(&mut self, at: DVec3) {
@@ -1511,6 +1534,10 @@ impl Stage {
     }
 
     pub fn wait_for_what_is_coming(&mut self) {
+        if self.stands_still().is_some() {
+            return;
+        }
+
         self.models
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
 
@@ -1913,6 +1940,12 @@ impl Stage {
 
         if self.is_still() {
             self.hears_the_moment(desk, (&ears, volume), really_passed);
+
+            return;
+        }
+
+        if self.stands_still().is_some() {
+            self.holds_its_sounds(desk, (&ears, volume));
 
             return;
         }

@@ -1,13 +1,21 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 
 use crate::{
-    Hook, Result, Resumes, Script, Scripting, Scripts, VERBS, defined_in, faults_of, files_used_by,
-    quoted_in, script_keeps, scripts_are_known, scripts_begin, scripts_each_frame,
-    scripts_each_step, scripts_hear, scripts_touch, span_of, used_in,
+    Attended, Halt, Halts, Hook, Onward, Result, Resumes, Script, Scripting, Scripts,
+    THAT_ONLY_ASK, VERBS, defined_in, faults_of, files_used_by, quoted_in, script_keeps,
+    scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step, scripts_hear,
+    scripts_touch, span_of, used_in, what_is_wrong_with_a_condition, where_it_halts,
 };
 
 const SHIPPED: [&str; 4] = [
@@ -62,6 +70,13 @@ const DEEP: &str = r#"fn deeper(by) { if by > 0 { if by > 1 { switch by { _ => {
 } } } } } }
 fn begins() { [deeper(2)]; }
 "#;
+const MOST_STANDS: usize = 24;
+const WAYS_ON: [Onward; 4] = [
+    Onward::IntoACall,
+    Onward::ToTheNextLine,
+    Onward::OutOfTheCall,
+    Onward::RunsOn,
+];
 const SHARED: &str = "fn twice() { speed = speed * 2 % 100; } fn begins() { twice(); }";
 const WORDS: [&str; 78] = [
     "let",
@@ -203,6 +218,36 @@ impl Stood {
         (Self { world, one, other }, read)
     }
 
+    fn stops_at_every_line(&mut self, text: &str) -> Arc<AtomicUsize> {
+        let stands = Arc::new(AtomicUsize::new(0));
+        let counts = Arc::clone(&stands);
+
+        let halts = (1..=text.lines().count())
+            .map(|line| Halt {
+                file: "a.rhai".to_owned(),
+                line,
+                only_if: (line % 3 == 0).then(|| "me.id == \"one\"".to_owned()),
+            })
+            .collect();
+
+        self.world.resource_mut::<Scripts>().halt_at(
+            halts,
+            &Attended {
+                by: Arc::new(move |_, still| {
+                    assert!(!still.levels.is_empty(), "{still:?}");
+
+                    match counts.fetch_add(1, Ordering::Relaxed) {
+                        stood if stood < MOST_STANDS => WAYS_ON[stood % WAYS_ON.len()],
+                        _ => Onward::RunsOn,
+                    }
+                }),
+                only_ask: THAT_ONLY_ASK,
+            },
+        );
+
+        stands
+    }
+
     fn plays(&mut self) {
         for _ in 0..FRAMES {
             self.world.resource_mut::<Clock>().since_the_start += A_FRAME;
@@ -327,6 +372,50 @@ fn the_tokens_faults_and_names_of_any_text_lie_within_it() {
             assert!(text.get(fault.span.clone()).is_some(), "{fault:?}");
             assert!(text.get(span_of(text, fault.at)).is_some(), "{fault:?}");
         }
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn a_script_of_any_text_that_stands_at_its_lines_comes_to_what_it_would_have() {
+    let seeds = SHIPPED.into_iter().chain([EVERY_HOOK]);
+
+    Fuzzer::of_text(seeds, words())
+        .within(MEMORY)
+        .no_longer_than(LONGEST)
+        .texts(|text| {
+            let (mut plain, read) = Stood::with(text);
+            let (mut halted, _) = Stood::with(text);
+
+            halted.stops_at_every_line(text);
+            plain.plays();
+            halted.plays();
+
+            assert_eq!(
+                format!("{:?}", script_keeps(&halted.world, halted.one)),
+                format!("{:?}", script_keeps(&plain.world, plain.one))
+            );
+            assert!(halted.is_sound());
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn a_mark_on_any_line_of_any_text_goes_to_one_of_its_lines_and_any_condition_is_read() {
+    let seeds = SHIPPED.into_iter().chain([EVERY_HOOK, DEEP]);
+
+    Fuzzer::of_text(seeds, words()).texts(|text| {
+        let lines = text.lines().count().max(1);
+
+        for line in [1, lines.div_ceil(2), lines, lines + 1] {
+            if let Halts::At(runs_at) = where_it_halts(text, line) {
+                assert!((line..=lines).contains(&runs_at), "{runs_at} from {line}");
+            }
+        }
+
+        what_is_wrong_with_a_condition(text);
 
         Verdict::Taken
     });

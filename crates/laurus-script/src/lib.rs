@@ -4,15 +4,18 @@ mod error;
 mod fault;
 #[cfg(test)]
 mod fuzzed;
+mod halting;
 mod handle;
 mod homes;
 mod hook;
 mod quoted;
 mod reference;
 mod running;
+mod runs;
 mod said;
 mod script;
 mod scripting;
+mod shown;
 mod token;
 mod tongue;
 mod used;
@@ -25,6 +28,7 @@ pub use crate::{
     definitions::DEFINITIONS,
     error::{Error, Result, Where},
     fault::{Fault, Unread, Wrong, faults_of, span_of, where_in},
+    halting::{Attended, Attends, Halt, Level, Onward, Standstill, what_is_wrong_with_a_condition},
     handle::{HANDLES, Handle, Member, Way},
     hook::Hook,
     quoted::{Quoted, quoted_in},
@@ -34,13 +38,15 @@ pub use crate::{
         scripts_answer_each, scripts_are_known, scripts_begin, scripts_each_frame,
         scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
     },
+    runs::{Halts, where_it_halts},
     said::Said,
     script::Script,
     scripting::{Scripting, Signature, hook_written, part_example},
+    shown::Shown,
     token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
     used::{Used, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
-    verbs::{Allowance, Dice, Later, MOST_MADE, Telling, Told, VERBS},
+    verbs::{Allowance, Dice, Later, MOST_MADE, THAT_ONLY_ASK, Telling, Told, VERBS},
     written::{
         Deed, WhatScriptsWrote, WrittenByAScript, a_script_did, a_script_put, a_script_takes_away,
         a_script_wrote,

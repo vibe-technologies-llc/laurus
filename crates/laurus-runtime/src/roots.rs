@@ -1,4 +1,7 @@
-use std::path::{self, Component, Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{self, Component, Path, PathBuf},
+};
 
 use laurus_asset::files;
 
@@ -38,6 +41,26 @@ impl Roots {
 
                 within.to_str().map(str::to_owned)
             })
+    }
+
+    pub fn names_of(&self, path: &Path) -> BTreeSet<String> {
+        let Ok(path) = path::absolute(path) else {
+            return BTreeSet::new();
+        };
+        let is_it = |file: &String| {
+            self.found(file)
+                .is_ok_and(|found| path::absolute(found).is_ok_and(|found| found == path))
+        };
+
+        self.of_the_game()
+            .chain([&self.sources])
+            .filter_map(|root| {
+                let within = path.strip_prefix(path::absolute(root).ok()?).ok()?;
+
+                within.to_str().map(str::to_owned)
+            })
+            .filter(is_it)
+            .collect()
     }
 
     pub fn found(&self, file: &str) -> Result<PathBuf> {

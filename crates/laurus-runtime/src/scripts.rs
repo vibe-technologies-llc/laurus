@@ -3,6 +3,7 @@ mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    mem,
     path::{Path, PathBuf},
     sync::mpsc::Receiver,
 };
@@ -61,10 +62,17 @@ pub fn definitions_kept(scripting: &Scripting, folder: &Path) -> Result<bool> {
     written(path, &wanted).map(|_| true)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IsWritten {
+    AsItWas,
+    Otherwise,
+}
+
 pub struct ScriptFiles {
     roots: Roots,
     eye: Eye,
     written_again: Receiver<String>,
+    to_take_up: BTreeSet<String>,
 }
 
 impl ScriptFiles {
@@ -75,7 +83,14 @@ impl ScriptFiles {
             roots,
             eye,
             written_again,
+            to_take_up: BTreeSet::new(),
         }
+    }
+
+    pub fn has_rewritten_any_of(&mut self, files: &[String]) -> bool {
+        self.to_take_up.extend(self.written_again.try_iter());
+
+        files.iter().any(|file| self.to_take_up.contains(file))
     }
 
     fn text(&self, file: &str) -> Result<String> {
@@ -113,11 +128,12 @@ impl ScriptFiles {
         texts
     }
 
-    fn bring(&self, file: &str, world: &mut World) {
+    fn bring(&self, file: &str, world: &mut World) -> IsWritten {
         self.eye.on(file);
 
         let played = world.get_resource::<FilesPlayed>().cloned();
         let scripts = &mut world.resource_mut::<Scripts>();
+        let before = scripts.text_of(file);
 
         let read = self.text(file).and_then(|text| {
             if let Some(played) = played {
@@ -141,21 +157,26 @@ impl ScriptFiles {
                 );
             }
         }
+
+        if before.is_some_and(|before| scripts.text_of(file).is_some_and(|now| now != before)) {
+            IsWritten::Otherwise
+        } else {
+            IsWritten::AsItWas
+        }
     }
 
-    pub fn bring_what_is_asked_for(&mut self, world: &mut World) {
-        let written_again: BTreeSet<String> = self.written_again.try_iter().collect();
+    pub fn bring_what_is_asked_for(&mut self, world: &mut World) -> BTreeSet<String> {
+        let mut written_again = mem::take(&mut self.to_take_up);
 
-        for file in &written_again {
-            self.bring(file, world);
-        }
+        written_again.extend(self.written_again.try_iter());
+        written_again.retain(|file| self.bring(file, world) == IsWritten::Otherwise);
 
         loop {
             let wanted =
                 world.resource_scope(|world, scripts: Mut<'_, Scripts>| scripts.not_read(world));
 
             if wanted.is_empty() {
-                return;
+                return written_again;
             }
 
             for file in &wanted {
