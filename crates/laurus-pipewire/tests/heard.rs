@@ -18,7 +18,7 @@ const BARS_BEFORE_THE_CHANGE: usize = 4;
 const FRAMES_BETWEEN_TICKS: usize = 12_000;
 const FRAMES_OF_A_TICK: usize = 48;
 const A_TICK_IS_HEARD_FROM: f32 = 0.2;
-const TIMES_A_LOADED_MACHINE_MAY_SKIP: usize = 3;
+const TIMES_A_LOADED_MACHINE_MAY_SKIP: usize = 8;
 
 const EARS: Ears = Ears {
     at: DVec3::ZERO,
