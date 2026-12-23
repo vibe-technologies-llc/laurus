@@ -13,7 +13,7 @@ use crate::{
     cloth::{Blowing, Gusts},
     form::vector,
     parts::Body,
-    physics::{Embodied, Physics, thinness_of, turn_of, wide},
+    physics::{Embodied, Physics, cubic_metres_of, thinness_of, turn_of, wide},
     plane::WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE,
 };
 
@@ -49,7 +49,7 @@ impl Faces {
     fn of(solid: &Collider, (catches, in_a_plane): (f64, bool)) -> Self {
         let around = solid.shape().compute_local_aabb();
         let half = wide(around.half_extents());
-        let filled = (solid.volume() / (8.0 * half.element_product()))
+        let filled = (cubic_metres_of(solid) / (8.0 * half.element_product()))
             .clamp(0.0, 1.0)
             .cbrt();
         let as_deep_as_written = if in_a_plane {

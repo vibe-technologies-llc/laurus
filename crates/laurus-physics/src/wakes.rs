@@ -91,7 +91,11 @@ impl Wakes {
     }
 
     fn keep(&mut self, stirred: &Stirred, seconds_a_step: f64) {
-        for stir in stirred.stirs.iter().filter(|stir| stir.draught > 0.0) {
+        for stir in stirred
+            .stirs
+            .iter()
+            .filter(|stir| stir.draught > 0.0 && !stir.is_a_piece)
+        {
             self.trails
                 .entry(stir.whose)
                 .or_default()

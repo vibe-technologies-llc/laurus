@@ -167,6 +167,18 @@ too, by the same cells (*Flat shapes and sprites*), and from there on all is one
   `MOST_STRIKES_TOLD_IN_A_STEP` are told a step, the hardest (`of_many_strikes_in_one_step_the_hardest_few_are_told`), whatever the frame rate. Asking moves no piece
   (`nothing_is_told_of_strikes_unless_it_is_asked_for_and_asking_moves_no_piece`). Who joined over the network breaks nothing and tells nothing of it, as with `broke`: the host's scripts hear.
 
+### What pieces go on doing
+
+A piece that came loose is a body like any other, so what it does to the rest of the world is what any body does. What follows is only what had to be made true of it.
+
+- **A piece pushes aside in water its own matter's worth** (`fills_what_it_weighs`): its kilograms by the density of what it is made of. Its hull is no measure, for the hull of
+  a hollow corner fills its hollow. Where the whole was weighed by the `density` of its solid that is what it is made of, so its pieces lie as deep as it did; where the whole
+  said its `kilograms`, it is made of what those weigh over what it truly fills, so a crate of 100 kg of thin boards floats in pieces and one of 700 kg goes down
+  (`pieces_float_or_sink_by_what_they_are_made_of_however_their_weight_was_told`). Its air was in the whole and not in the boards.
+- **They splash, ring the water and go with a stream as anything loose does** (`water.md`, *Rings and wakes*;
+  `pieces_splash_and_ring_the_water_they_fall_into_and_those_that_sank_let_it_lie`, `a_stream_carries_the_pieces_that_float_in_it`), the same to the bit at every frame rate and on a tape
+  (`pieces_float_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`), and float on from a save (`pieces_afloat_come_back_from_a_save_and_float_on`).
+
 ## In a flat scene
 
 A scene with `[flat]` is felt in one plane (`physics.md`, *In a flat scene*), where two pieces that lie one behind the other would be felt in the

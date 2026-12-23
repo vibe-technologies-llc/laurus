@@ -1,4 +1,4 @@
-use std::ptr;
+use std::{collections::HashMap, ptr};
 
 use bevy_ecs::{
     change_detection::{DetectChanges, Ref},
@@ -22,7 +22,7 @@ use crate::{
     form::vector,
     hanging::{Hanging, Whereabouts},
     parts::Walker,
-    physics::{InSolids, Physics, are_legs, owner, turn_of, volume_of, wide},
+    physics::{InSolids, Physics, are_legs, is_a_piece, owner, turn_of, volume_of, wide},
     rivers::Rivers,
     stirs::Stirs,
     swells::{Seas, Sheet, Swells},
@@ -41,6 +41,7 @@ const STREAM_THAT_KEEPS_A_BOAT_AWAKE: f64 = 0.1;
 const LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT: f64 = 0.5;
 const SIDES: [f64; 2] = [-0.5, 0.5];
 const PARTS: f64 = 8.0;
+const METRES_RIDDEN_TOGETHER: f64 = 1.0;
 
 laurus_scene::part! {
     "fluid" => Fluid says "Makes the shape of the solid beside it water or wind, which lifts and holds back what is in it." {
@@ -49,6 +50,8 @@ laurus_scene::part! {
         drags: f32 = 1.0, Kind::number(0.0, 1000.0, "×"), "How many times as strongly it holds back what moves through it.";
     }
 }
+
+type Together = HashMap<[i64; 3], Ridden>;
 
 pub(crate) struct Push {
     pub(crate) at: DVec3,
@@ -574,6 +577,18 @@ impl Physics {
         wakes.about(wide(body.center_of_mass()), &its_own, steps_ago)
     }
 
+    fn rides_together(&self, wakes: &Wakes, body: &RigidBody, together: &mut Together) -> Ridden {
+        if !wakes.are_felt() {
+            return Ridden::NOTHING;
+        }
+
+        let cell = (wide(body.center_of_mass()) / METRES_RIDDEN_TOGETHER).floor();
+
+        *together
+            .entry(cell.to_array().map(|along| along as i64))
+            .or_insert_with(|| wakes.about((cell + 0.5) * METRES_RIDDEN_TOGETHER, &[], 0))
+    }
+
     pub(crate) fn pool_of(&self, entity: Entity) -> Option<Pool<'_>> {
         let tiled = self.tiled.get(&entity)?;
 
@@ -632,6 +647,7 @@ pub fn fluids_push(
         .chain(rivers.flows(gravity, seconds))
         .collect();
     let mut pushed: Vec<(RigidBodyHandle, bool, Vec<Push>)> = Vec::new();
+    let mut together = Together::default();
 
     for flow in &flows {
         for solid in flow.may_be_in_it(&physics) {
@@ -659,10 +675,12 @@ pub fn fluids_push(
             }
 
             let may_be_pushed = body.is_dynamic() && !solid.is_sensor();
-            let rides = if may_be_pushed && flow.is_ringed {
-                physics.rides(stirs.wakes(), body, 0)
-            } else {
+            let rides = if !may_be_pushed || !flow.is_ringed {
                 Ridden::NOTHING
+            } else if is_a_piece(solid.user_data) {
+                physics.rides_together(stirs.wakes(), body, &mut together)
+            } else {
+                physics.rides(stirs.wakes(), body, 0)
             };
             let is_stirred = flow.is_new || flow.rocks(solid) || rides.rocks();
 

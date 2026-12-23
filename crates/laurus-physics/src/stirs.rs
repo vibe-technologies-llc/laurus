@@ -16,7 +16,7 @@ use crate::{
     fluids::{Flow, Fluid},
     hanging::{Hanging, Whereabouts},
     parts::Walker,
-    physics::{InSolids, Physics, owner, turn_of, volume_of, wide},
+    physics::{InSolids, Physics, is_a_piece, owner, turn_of, volume_of, wide},
     rivers::Rivers,
     swells::Seas,
     vehicles::Rolling,
@@ -35,6 +35,8 @@ const SPLASHES_FROM: f64 = 1.2;
 const SPLASHES_WHOLLY_FROM: f64 = 6.0;
 const SPLASHES_FALLING_FROM: f64 = 1.5;
 const SPLASHES_FALLING_WHOLLY_FROM: f64 = 6.0;
+const LEAST_DRAUGHT_THAT_SHOWS: f64 = 1e-4;
+const LEAST_CHURN_THAT_SHOWS: f64 = 1e-2;
 const SPREADS_THE_WASH: f64 = 1.3;
 const SPINS_THAT_FOAM: f64 = 15.0;
 const SPINS_THAT_FOAM_WHOLLY: f64 = 150.0;
@@ -49,6 +51,7 @@ pub struct Stir {
     pub draught: f32,
     pub churn: f32,
     pub is_round: bool,
+    pub is_a_piece: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -178,6 +181,10 @@ fn stirred_by(
         goes.y.abs(),
     )) * (-under).exp();
 
+    if draught < LEAST_DRAUGHT_THAT_SHOWS && churn < LEAST_CHURN_THAT_SHOWS {
+        return None;
+    }
+
     Some((
         Stir {
             whose: solid.user_data as u64,
@@ -188,6 +195,7 @@ fn stirred_by(
             draught: draught as f32,
             churn: churn as f32,
             is_round,
+            is_a_piece: is_a_piece(solid.user_data),
         },
         goes.length() > MOVES_FROM,
     ))
@@ -221,6 +229,7 @@ fn washed_by(
         draught: 0.0,
         churn: churn as f32,
         is_round: true,
+        is_a_piece: false,
     })
 }
 

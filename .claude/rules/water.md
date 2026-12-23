@@ -182,7 +182,8 @@ paths:
   (`a_wake_lies_where_it_was_left_as_the_eye_goes_by_and_as_an_eye_that_comes_later_finds_it`). Nothing is kept for the
   rest of a lake.
 - **`Stirs` tells what presses, a step at a time** (`waters_are_stirred`): every loose or led body and every walker in a river or in a `fluid`
-  under a `water`, by where it floats, how wide it is and what it pushes aside, less the deeper it is under. The last six
+  under a `water`, by where it floats, how wide it is and what it pushes aside, less the deeper it is under. What lies so deep that nothing
+  of it shows at the face (`LEAST_DRAUGHT_THAT_SHOWS`, `LEAST_CHURN_THAT_SHOWS`) is not told, so rubble on the bed of a lake lets it lie still and costs it nothing. The last six
   seconds are kept a tenth apart, and an eye that is new or was set elsewhere works its rings out from those.
 - **Water that runs carries its rings** (`drift` of a `Round`): the whole field is moved by how far the water went, a turn of each wave's phase and so exact, its foam with it,
   and what pressed it before is asked for where that water was. So a raft that goes with a river leaves no wake and whoever stands in one does
@@ -201,6 +202,8 @@ paths:
   A river's rings are not lifted when drawn, so there they lean what floats and do not lift it.
 - **What went less than a metre in that time, or pushes less than a tenth of a cubic metre aside, is felt by nobody**, and no more than eight are, the heaviest. So a pond of
   crates at rest costs nothing. A ship among twenty boats is 0.1 ms a step, eight of them 1.1 ms. A wake keeps no boat awake once it is under a centimetre.
+- **A piece of what broke is rocked and rocks nobody** (`Stir::is_a_piece`, `a_piece_that_goes_by_rocks_nothing_and_a_crate_as_heavy_does`), though its rings are drawn as any thing's. Pieces are many, small and close,
+  so those within a metre of one another feel a wake as one (`rides_together`, `pieces_afloat_are_rocked_by_a_ship_that_goes_by`).
 
 ## Foam
 

@@ -555,7 +555,7 @@ fn what_hung_from_a_piece_hangs_from_the_one_of_its_pieces_it_was_at() {
     assert!(game.world.get_entity(hung_from).is_err());
 }
 
-fn crates_overhead(crates: usize, high: f64, breaks: &Breaks) -> Scene {
+pub fn crates_overhead(crates: usize, high: f64, breaks: &Breaks) -> Scene {
     const IN_A_ROW: usize = 6;
     const METRES_BETWEEN: f64 = 1.5;
 

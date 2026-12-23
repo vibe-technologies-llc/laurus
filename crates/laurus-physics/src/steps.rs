@@ -352,6 +352,14 @@ pub fn bodies_take_their_places(
             && let Some((handle, _)) = sorting.borne.get(&entity).copied()
         {
             let is_whole = !sorting.held_up.contains(&entity);
+            let made_of = solids
+                .get(entity)
+                .ok()
+                .and_then(|(_, solid, .., shard, _, _, _)| shard.map(|_| solid.density));
+
+            if let (Some(density), Some(kilograms)) = (made_of, body.kilograms) {
+                sorting.fills_what_it_weighs(entity, handle, f64::from(kilograms / density));
+            }
 
             sorting.weighed(handle, body.into_inner());
             sorting.physics.world.bodies[handle].set_enabled(is_whole);

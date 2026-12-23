@@ -557,17 +557,26 @@ fn breaks_apart(
         return;
     }
 
-    let solid = Solid {
-        shape: HULL.to_owned(),
-        lets_through: false,
-        is_climbed: false,
-        ..solid.unwrap_or_default()
-    };
+    let solid = solid.unwrap_or_default();
     let said_to_weigh = body.as_ref().and_then(|body| body.kilograms).map(f64::from);
     let kilograms = said_to_weigh.or_else(|| weighs(world, struck_at));
     let density = kilograms.map_or(f64::from(solid.density), |kilograms| {
         kilograms / whole.cubic_metres()
     });
+    let is_told_by_its_weight = said_to_weigh.is_some() && whole.torn_from.is_none();
+
+    let made_of = if is_told_by_its_weight {
+        density as f32
+    } else {
+        solid.density
+    };
+    let solid = Solid {
+        shape: HULL.to_owned(),
+        lets_through: false,
+        is_climbed: false,
+        density: made_of,
+        ..solid
+    };
     let moving = world.get::<Moving>(struck_at).copied().unwrap_or_default();
     let of_the_blow = if is_loose && felt.is_borne_already {
         felt.blow.impulse / (density * whole.cubic_metres())

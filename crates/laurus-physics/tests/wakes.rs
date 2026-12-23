@@ -2,7 +2,9 @@ use std::time::Instant;
 
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
-use laurus_physics::{Again, Boat, Body, Fluid, Hands, Moving, drives_again, underway};
+use laurus_physics::{
+    Again, Boat, Body, Fluid, Hands, Moving, Shard, Solid, drives_again, underway,
+};
 use laurus_scene::Water;
 
 use crate::yard::{A_SECOND, Yard, at, slab};
@@ -173,6 +175,74 @@ fn a_boat_worked_out_again_rides_the_wake_it_rode() {
         "{farthest} of {}",
         rocked(&rode)
     );
+}
+
+const SPEED_IT_IS_THROWN_AT: f32 = 12.0;
+
+fn pieces_afloat(yard: &mut Yard) -> [Entity; 2] {
+    [[0.0, 0.0, 0.0], [0.6, 0.0, 0.0]].map(|stands| {
+        yard.put((
+            at(stands),
+            Solid {
+                density: 500.0,
+                ..slab([0.5, 0.4, 0.5])
+            },
+            Body::default(),
+            Shard::default(),
+        ))
+    })
+}
+
+#[test]
+fn pieces_afloat_are_rocked_by_a_ship_that_goes_by() {
+    let rocked = [true, false].map(|shows_rings| {
+        let mut yard = a_lake(shows_rings);
+
+        let [piece, _] = pieces_afloat(&mut yard);
+
+        yard.steps(A_SECOND * SECONDS_UNTIL_IT_FLOATS_AT_REST);
+        a_ship_goes_by(&mut yard, WHERE_IT_COMES_FROM);
+        rocked(&heights(&mut yard, piece, A_SECOND * 14))
+    });
+
+    assert!(rocked[0] > 0.1, "{rocked:?}");
+    assert!(rocked[1] < 0.02, "{rocked:?}");
+}
+
+#[test]
+fn a_piece_that_goes_by_rocks_nothing_and_a_crate_as_heavy_does() {
+    let [by_a_piece, by_a_crate] = [true, false].map(|is_a_piece| {
+        let mut yard = a_lake(true);
+
+        let dinghy = a_dinghy(&mut yard, [0.0; 3]);
+
+        yard.steps(A_SECOND * SECONDS_UNTIL_IT_FLOATS_AT_REST);
+
+        let thrown = yard.put((
+            at([4.0, 0.0, 14.0]),
+            Solid {
+                density: 500.0,
+                ..slab([2.0, 1.0, 2.0])
+            },
+            Body::default(),
+        ));
+
+        if is_a_piece {
+            yard.world.entity_mut(thrown).insert(Shard::default());
+        }
+
+        yard.steps(1);
+        yard.world
+            .get_mut::<Moving>(thrown)
+            .expect("it is a body")
+            .velocity
+            .z = -SPEED_IT_IS_THROWN_AT;
+
+        rocked(&heights(&mut yard, dinghy, A_SECOND * 8))
+    });
+
+    assert!(by_a_piece < 0.02, "{by_a_piece}");
+    assert!(by_a_crate > 0.03, "{by_a_crate}");
 }
 
 #[test]

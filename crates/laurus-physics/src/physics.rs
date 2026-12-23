@@ -10,7 +10,7 @@ use bevy_ecs::{
 use glam::{DQuat, DVec3, Vec3};
 use laurus_scene::{Place, Standing};
 use rapier3d_f64::{
-    parry::query::ShapeCastOptions,
+    parry::{query::ShapeCastOptions, shape::ConvexPolyhedron},
     prelude::{
         Aabb, Ball, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
         EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose, QueryFilter,
@@ -188,7 +188,7 @@ pub fn sounds_of(of: u128) -> Sounds {
 }
 
 pub fn thinned_to(share: f64) -> u128 {
-    let thinness = (1.0 - share).clamp(0.0, 1.0) as f32;
+    let thinness = (1.0 - share).min(1.0) as f32;
 
     u128::from(thinness.to_bits()) << THINNESS_BEGINS_AT
 }
@@ -199,8 +199,44 @@ pub fn thinness_of(of: u128) -> f64 {
     f64::from(f32::from_bits(u32::try_from(bits).unwrap_or_default()))
 }
 
+fn cubic_metres_of_a_hull(hull: &ConvexPolyhedron) -> f64 {
+    let corners = hull.points();
+    let around = hull.vertices_adj_to_face();
+    let from = corners.first().copied().unwrap_or_default();
+
+    hull.faces()
+        .iter()
+        .flat_map(|face| {
+            let begins = face.first_vertex_or_edge as usize;
+            let ring = &around[begins..begins + face.num_vertices_or_edges as usize];
+            let corner = |nth: usize| corners[ring[nth] as usize] - from;
+
+            (1..ring.len().saturating_sub(1))
+                .map(move |nth| corner(0).dot(corner(nth).cross(corner(nth + 1))))
+        })
+        .sum::<f64>()
+        .abs()
+        / 6.0
+}
+
+pub fn cubic_metres_of(solid: &Collider) -> f64 {
+    solid
+        .shape()
+        .as_convex_polyhedron()
+        .map_or_else(|| solid.volume(), cubic_metres_of_a_hull)
+}
+
+pub fn pushes_aside(solid: &mut Collider, cubic_metres: f64) {
+    let share = cubic_metres / cubic_metres_of(solid);
+
+    if share.is_finite() {
+        solid.user_data =
+            solid.user_data & !(THINNESS_BITS << THINNESS_BEGINS_AT) | thinned_to(share);
+    }
+}
+
 pub fn volume_of(solid: &Collider) -> f64 {
-    solid.volume() * (1.0 - thinness_of(solid.user_data))
+    cubic_metres_of(solid) * (1.0 - thinness_of(solid.user_data))
 }
 
 pub fn is_climbed(of: u128) -> bool {
@@ -827,5 +863,30 @@ impl Physics {
         for solid in self.let_go_solids.drain(..) {
             self.world.remove_collider(solid);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rapier3d_f64::prelude::ColliderBuilder;
+
+    use super::*;
+
+    #[test]
+    fn a_hull_fills_as_much_as_rapier_says_it_does() {
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [1.3, 0.1, 0.0],
+            [0.2, 0.9, 0.1],
+            [0.1, 0.0, 1.1],
+            [1.0, 0.8, 0.9],
+            [0.6, 1.2, 0.7],
+        ]
+        .map(|corner| vector(DVec3::from(corner) + 40.0));
+        let hull = ColliderBuilder::convex_hull(&corners)
+            .expect("a hull")
+            .build();
+
+        assert!((cubic_metres_of(&hull) / hull.volume() - 1.0).abs() < 1e-9);
     }
 }

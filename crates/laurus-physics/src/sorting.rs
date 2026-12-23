@@ -19,7 +19,8 @@ use crate::{
     parts::{Body, Shape, Solid, Walker},
     physics::{
         Embodied, IS_A_PIECE, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics,
-        is_a_platform, legs_of_one, owned_by, solid_of, thinned_to, volume_of,
+        cubic_metres_of, is_a_platform, legs_of_one, owned_by, pushes_aside, solid_of, thinned_to,
+        volume_of,
     },
     plane::Plane,
     tiled::{BlockAt, MadeOf, Paving, Tiled},
@@ -747,6 +748,19 @@ impl Sorting<'_, '_, '_> {
         self.physics.tiled.insert(entity, tiled);
     }
 
+    pub fn fills_what_it_weighs(
+        &mut self,
+        piece: Entity,
+        body: RigidBodyHandle,
+        cubic_metres: f64,
+    ) {
+        for solid in self.its_own(piece, body) {
+            if let Some(solid) = self.physics.world.colliders.get_mut(solid) {
+                pushes_aside(solid, cubic_metres);
+            }
+        }
+    }
+
     pub fn weighed(&mut self, body: RigidBodyHandle, as_written: &Body) {
         let world = &mut self.physics.world;
         let Some(body) = world.bodies.get_mut(body) else {
@@ -782,7 +796,7 @@ impl Sorting<'_, '_, '_> {
             if let Some(kilograms) = as_written.kilograms {
                 for solid in solids {
                     if let Some(solid) = world.colliders.get_mut(solid) {
-                        let share = volume_of(solid) / solid.volume();
+                        let share = volume_of(solid) / cubic_metres_of(solid);
 
                         solid.set_density(f64::from(kilograms) / volume * share);
                     }
