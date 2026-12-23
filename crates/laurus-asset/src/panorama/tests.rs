@@ -7,7 +7,7 @@ use exr::prelude::{
 };
 use laurus_color::Primaries;
 
-use super::{MOST_ACROSS_A_PANORAMA, Panorama, shared_exponent, solid_angle_in};
+use super::{MOST_ACROSS_A_PANORAMA, Panorama, shared_exponent, sky_shown_in_srgb, solid_angle_in};
 use crate::error::{Coded, Error, Unsupported};
 
 type Painted<'a> = &'a (dyn Fn(u32, u32) -> [f32; 3] + Sync);
@@ -552,4 +552,53 @@ fn a_block_that_promises_more_than_it_covers_is_refused_before_room_is_made() {
             coded: Coded::OpenExr
         })
     ));
+}
+
+#[test]
+fn a_sky_is_shown_small_as_it_lies_out_of_every_file_it_may_be_in() {
+    let painted: Painted<'_> = &|x, y| match (x < 700, y < 350) {
+        (true, true) => [0.1, 0.2, 0.9],
+        (false, true) => [0.9, 0.2, 0.1],
+        _ => [0.05; 3],
+    };
+    let sides = [1400, 700];
+
+    for file in [
+        in_radiance(sides, painted),
+        plain_openexr(sides, painted),
+        in_openexr(sides, Compression::PIZ, (None, None), painted),
+    ] {
+        let shown = sky_shown_in_srgb(&file).expect("a sky shown small");
+        let at = |x: u32, y: u32| shown.pixels[(y * shown.width + x) as usize];
+
+        let ([left, right], below) = ([at(100, 60), at(400, 60)], at(250, 200));
+
+        assert_eq!((shown.width, shown.height), (512, 256));
+        assert!(left[2] > left[0] && right[0] > right[2]);
+        assert!(below[0] < left[2] && below[0].abs_diff(below[2]) <= 2);
+        assert!(shown.pixels.iter().all(|pixel| pixel[3] == u8::MAX));
+    }
+}
+
+#[test]
+fn a_dark_sky_and_a_bright_one_are_shown_by_their_own_middle_and_a_sun_moves_neither() {
+    const MIDDLE_GREY: u8 = 118;
+
+    let shown = |light: f32| {
+        let painted = move |x, y| grey_of(if (x, y) == (300, 60) { 1e6 } else { light });
+        let sky = sky_shown_in_srgb(&plain_openexr([1024, 512], &painted)).expect("a sky");
+
+        [sky.pixels[0][1], sky.pixels[30 * 512 + 150][1]]
+    };
+
+    for light in [1e-4, 0.5, 4000.0] {
+        let [around, sun] = shown(light);
+
+        assert!(around.abs_diff(MIDDLE_GREY) <= 1, "{light}: {around}");
+        assert_eq!(sun, u8::MAX, "{light}");
+    }
+
+    let night = sky_shown_in_srgb(&plain_openexr([64, 32], &|_, _| [0.0; 3])).expect("a sky");
+
+    assert!(night.pixels.iter().all(|pixel| *pixel == [0, 0, 0, 255]));
 }

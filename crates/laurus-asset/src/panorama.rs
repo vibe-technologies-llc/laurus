@@ -1,6 +1,7 @@
 mod openexr;
 mod radiance;
 mod shared_exponent;
+mod shown;
 mod sun;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -11,7 +12,7 @@ use laurus_color::{ColoursIn, Matrix, Primaries};
 use laurus_core::Coding;
 use rayon::prelude::*;
 
-pub use self::sun::SunWithin;
+pub use self::{shown::sky_shown_in_srgb, sun::SunWithin};
 use crate::{
     error::{Coded, Error, Result, Unsupported},
     packed::{Reader, Writer},
@@ -29,12 +30,58 @@ pub struct Panorama {
     pub texture: Texture,
 }
 
+struct Told {
+    width: u32,
+    height: u32,
+    primaries: Primaries,
+    coded: Coded,
+}
+
+trait Canvas {
+    fn is_as_large_as(&mut self, width: u32, height: u32);
+
+    fn takes(&mut self, at: [usize; 2], row: &[[f32; 3]]) -> Option<()>;
+}
+
+#[derive(Default)]
+struct Whole {
+    width: usize,
+    texels: Vec<[f32; 3]>,
+}
+
 struct Shot {
     width: u32,
     height: u32,
     texels: Vec<[f32; 3]>,
     primaries: Primaries,
     coded: Coded,
+}
+
+impl Canvas for Whole {
+    fn is_as_large_as(&mut self, width: u32, height: u32) {
+        self.width = width as usize;
+        self.texels = vec![[0.0; 3]; self.width * height as usize];
+    }
+
+    fn takes(&mut self, [x, y]: [usize; 2], row: &[[f32; 3]]) -> Option<()> {
+        let whole = self.texels.chunks_exact_mut(self.width).nth(y)?;
+
+        whole
+            .get_mut(x..x.checked_add(row.len())?)?
+            .copy_from_slice(row);
+
+        Some(())
+    }
+}
+
+fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
+    if radiance::is_radiance(bytes) {
+        radiance::read_onto(canvas, bytes)
+    } else if openexr::is_openexr(bytes) {
+        openexr::read_onto(canvas, bytes)
+    } else {
+        Err(Error::Unsupported(Unsupported::SkyCoding))
+    }
 }
 
 fn whole_sky(width: u32, height: u32) -> Result<()> {
@@ -57,16 +104,22 @@ fn sound(light: f64) -> f32 {
     }
 }
 
-fn in_the_working_space(into: Matrix, texel: [f32; 3]) -> [f32; 3] {
-    let given = texel.map(|part| {
-        if part.is_nan() {
-            0.0
-        } else {
-            f64::from(part.clamp(-BRIGHTEST, BRIGHTEST))
-        }
-    });
+fn way_into_the_working_space(from: Primaries, coded: Coded) -> Result<Matrix> {
+    from.adapted_to(Primaries::WORKING)
+        .filter(|into| into.rows.iter().flatten().all(|part| part.is_finite()))
+        .ok_or(Error::DamagedPicture { coded })
+}
 
-    (into * given).map(sound)
+fn finite(part: f32) -> f64 {
+    if part.is_nan() {
+        0.0
+    } else {
+        f64::from(part.clamp(-BRIGHTEST, BRIGHTEST))
+    }
+}
+
+fn in_the_working_space(into: Matrix, texel: [f32; 3]) -> [f32; 3] {
+    (into * texel.map(finite)).map(sound)
 }
 
 pub(super) fn down_to(row: f64, height: u32) -> f64 {
@@ -82,21 +135,26 @@ pub(super) fn solid_angle_in(row: u32, width: u32, height: u32) -> f64 {
 
 impl Shot {
     fn read(bytes: &[u8]) -> Result<Self> {
-        if radiance::is_radiance(bytes) {
-            radiance::read(bytes)
-        } else if openexr::is_openexr(bytes) {
-            openexr::read(bytes)
-        } else {
-            Err(Error::Unsupported(Unsupported::SkyCoding))
-        }
+        let mut whole = Whole::default();
+
+        let Told {
+            width,
+            height,
+            primaries,
+            coded,
+        } = read_onto(&mut whole, bytes)?;
+
+        Ok(Self {
+            width,
+            height,
+            texels: whole.texels,
+            primaries,
+            coded,
+        })
     }
 
     fn into_the_working_space(mut self) -> Result<Self> {
-        let into = self
-            .primaries
-            .adapted_to(Primaries::WORKING)
-            .filter(|into| into.rows.iter().flatten().all(|part| part.is_finite()))
-            .ok_or(Error::DamagedPicture { coded: self.coded })?;
+        let into = way_into_the_working_space(self.primaries, self.coded)?;
 
         self.texels
             .par_iter_mut()

@@ -30,7 +30,7 @@ pub use crate::{
     cells::{Cells, Laid, ReadAs, Tags},
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{begun, imported, links_of, name_of_a_model},
-    library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
+    library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, sky_shown},
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS,
         Material, Mesh, Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Stuff,

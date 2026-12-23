@@ -44,6 +44,22 @@ enum Is {
     Webp,
 }
 
+pub fn as_png(picture: &Picture) -> Result<Vec<u8>> {
+    let Picture { width, height, .. } = *picture;
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(picture.pixels.as_flattened()))
+        .map_err(|_| Error::PictureSize { width, height })?;
+
+    Ok(bytes)
+}
+
 pub const fn sound(width: u32, height: u32) -> Result<()> {
     if width == 0 || height == 0 || width > LONGEST_SIDE || height > LONGEST_SIDE {
         Err(Error::PictureSize { width, height })

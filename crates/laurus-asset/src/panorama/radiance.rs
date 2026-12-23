@@ -2,7 +2,7 @@ use std::str;
 
 use laurus_color::{Chromaticity, Primaries};
 
-use super::{Shot, whole_sky};
+use super::{Canvas, Told, whole_sky};
 use crate::error::{Coded, Error, Result, Unsupported};
 
 const BEGINNINGS: [&[u8]; 2] = [b"#?RADIANCE", b"#?RGBE"];
@@ -224,7 +224,7 @@ fn light_of([red, green, blue, exponent]: Texel) -> [f32; 3] {
     [red, green, blue].map(|part| (f64::from(part) * step) as f32)
 }
 
-pub fn read(bytes: &[u8]) -> Result<Shot> {
+pub fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
     let mut left = Left(bytes);
     let mut primaries = Primaries::BT709;
     let mut lines = 0;
@@ -262,36 +262,35 @@ pub fn read(bytes: &[u8]) -> Result<Shot> {
 
     whole_sky(width, height)?;
 
-    let mut row = vec![[0; 4]; width as usize];
-    let mut texels = Vec::new();
+    canvas.is_as_large_as(width, height);
 
-    for _ in 0..height {
+    let mut row = vec![[0; 4]; width as usize];
+    let mut lit = vec![[0.0; 3]; width as usize];
+
+    for read in 0..height as usize {
         left.row(&mut row)?;
 
         if from_the_right {
             row.reverse();
         }
 
-        texels.extend(row.iter().map(|texel| light_of(*texel)));
+        for (lit, texel) in lit.iter_mut().zip(&row) {
+            *lit = light_of(*texel);
+        }
+
+        let down = if from_below {
+            height as usize - 1 - read
+        } else {
+            read
+        };
+
+        canvas.takes([0, down], &lit).ok_or_else(damaged)?;
     }
 
-    if from_below {
-        turned_over(&mut texels, width as usize);
-    }
-
-    Ok(Shot {
+    Ok(Told {
         width,
         height,
-        texels,
         primaries,
         coded: Coded::Radiance,
     })
-}
-
-fn turned_over(texels: &mut [[f32; 3]], width: usize) {
-    let mut rows = texels.chunks_exact_mut(width);
-
-    while let (Some(top), Some(bottom)) = (rows.next(), rows.next_back()) {
-        top.swap_with_slice(bottom);
-    }
 }

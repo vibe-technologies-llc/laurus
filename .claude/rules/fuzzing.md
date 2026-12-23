@@ -71,7 +71,7 @@ its file to the list.
   Subtitles of any text are read, said at a few times within their cues, written as WebVTT again and read back as the
   same, or refused (`laurus-video/src/fuzzed.rs`, `video.md`).
 - **A picture of a sky is tried in each of its files and as it is stored** (`laurus-asset/src/fuzzed/skies.rs`): what is taken is
-  stored and read back as the same, and a sun in it points one way.
+  stored and read back as the same, a sun in it points one way, and it can be shown small if and only if it can be read.
 - **What an agent sends is tried down the pipe and as a conversation** (`laurus-editor/src/mcp/fuzzed.rs`, `mcp.md`): bytes cut into
   lines under a cap, each a request or refused, and calls of the tools over a small project, whose scene is written, read back
   as the same and undone to what it was. Tools that need a device, time or the disk are left to the tests over the pipe.

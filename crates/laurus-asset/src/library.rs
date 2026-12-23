@@ -26,8 +26,8 @@ use crate::{
         BYTES_OF_A_NAME, Model,
         pages::{Begun, HowFar},
     },
-    panorama::Panorama,
-    picture::{Picture, decoded, misread_of},
+    panorama::{Panorama, sky_shown_in_srgb},
+    picture::{Picture, as_png, decoded, misread_of},
     texture::{Levels, Role, Since, Texture, is_in_blocks},
     tidied::Tidied,
 };
@@ -168,6 +168,10 @@ pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
     Ok(picture)
 }
 
+pub fn sky_shown(path: &Path) -> Result<Picture> {
+    sky_shown_in_srgb(&source_of_a_picture(path)?)
+}
+
 fn source_of_a_picture(path: &Path) -> Result<Vec<u8>> {
     let reading = |source| Error::Reading {
         path: path.to_owned(),
@@ -301,6 +305,38 @@ impl Library {
         }
 
         PORTRAITS.keeps(&self.path_of_portrait(model), png)
+    }
+
+    pub fn portrait_of_a_sky(&self, path: &Path) -> Result<Cooked<Picture>> {
+        self.wanted.still()?;
+
+        let source = source_of_a_picture(path)?;
+        let name = name_of_a_panorama(&source);
+
+        if let Ok(it) = self.portrait(&name) {
+            return Ok(Cooked::before(name, it));
+        }
+
+        let it = {
+            let _draws = span("draw a sky small");
+
+            sky_shown_in_srgb(&source)?
+        };
+
+        if let Err(error) = as_png(&it).and_then(|png| self.keeps_a_portrait(&name, &png)) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                sky = %path.display(),
+                "the portrait of a sky was not kept"
+            );
+        }
+
+        Ok(Cooked {
+            name,
+            made: Made::JustNow,
+            tidied: None,
+            it,
+        })
     }
 
     fn texture_on(

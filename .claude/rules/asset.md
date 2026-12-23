@@ -440,6 +440,11 @@ of a processor's time on Intel's curtains alone.
   (`a_glow_about_a_sun_that_is_taken_out_is_left_without_an_edge`), and is kept as the way to it, its light and how wide it looks.
   So the light of the sky stays the same in all, and the renderer casts a sharp shadow from it, where a path would find a few
   texels by chance and sparkle.
+- **A sky is shown small without being cooked** (`sky_shown_in_srgb`, `panorama/shown.rs`): both readers hand on a row, or a block of
+  one, as it is read (`Canvas`), and it is averaged into at most `ACROSS_A_SKY_SHOWN` texels, so a tile never holds the whole sky: 0.4 s
+  for one of 8192 across. Its files are written in no unit, so it is exposed by itself: the mean of its logarithms, weighed by the sky each row covers, is
+  shown as `ITS_MIDDLE_IS_SHOWN_AS` and what is brighter bends toward white, which a sun hardly moves
+  (`a_dark_sky_and_a_bright_one_are_shown_by_their_own_middle_and_a_sun_moves_neither`).
 
 ### Colour in blocks
 
@@ -565,6 +570,8 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   goes by its age
   (`a_portrait_is_named_by_its_model_read_back_whole_and_goes_by_its_age_once_the_model_changes`). Drawing it is the
   runtime's (`scene.md`); a model of a pack has its portrait in the person's library.
+- **A sky has a portrait too** (`Library::portrait_of_a_sky`), made here since it takes no card, and named by the name its `Panorama` has,
+  which is worked out from its source (`a_sky_is_drawn_small_once_without_being_cooked_and_again_once_its_picture_changes`).
 - **What is stored begins with the versions it was cooked by** (`TEXTURES_COOKED_AS`, for a model `MODELS_COOKED_AS`
   before it), so a file tells how it was cooked though its name is a digest. What was stored before that says
   zero, put there by a step: not said. Every later step keeps these numbers first.

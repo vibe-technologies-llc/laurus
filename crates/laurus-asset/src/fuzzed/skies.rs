@@ -7,7 +7,7 @@ use super::{LARGEST_PICTURE, LONG_ENOUGH_FOR_THE_LARGEST_PICTURE, sealed};
 use crate::{
     library::shelf::PANORAMAS,
     panorama::{
-        Panorama,
+        Panorama, sky_shown_in_srgb,
         tests::{in_old_radiance, in_openexr, in_radiance},
     },
     stored::Kind,
@@ -42,9 +42,16 @@ fn holds(panorama: &Panorama) {
 
 fn is_a_sky(bytes: &[u8]) -> Verdict {
     let read = Panorama::from_source(bytes);
+    let shown = sky_shown_in_srgb(bytes);
 
-    if let Ok(panorama) = &read {
+    assert_eq!(read.is_ok(), shown.is_ok());
+
+    if let (Ok(panorama), Ok(shown)) = (&read, &shown) {
         holds(panorama);
+
+        assert!(shown.width <= panorama.texture.width);
+        assert!(shown.height <= panorama.texture.height);
+        assert_eq!(shown.pixels.len() as u32, shown.width * shown.height);
     }
 
     Verdict::of(&read)

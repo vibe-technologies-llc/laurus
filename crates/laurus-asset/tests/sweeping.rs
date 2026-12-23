@@ -423,6 +423,34 @@ fn a_portrait_is_named_by_its_model_read_back_whole_and_goes_by_its_age_once_the
 }
 
 #[test]
+fn a_sky_is_drawn_small_once_without_being_cooked_and_again_once_its_picture_changes() {
+    let bench = Bench::set_up();
+    let path = bench.scratch.write("dusk.hdr", &an_even_sky(128));
+
+    let before = bench.library.portrait_of_a_sky(&path).expect("dusk");
+    let again = bench.library.portrait_of_a_sky(&path).expect("dusk");
+
+    assert_eq!([before.made, again.made], [Made::JustNow, Made::Before]);
+    assert_eq!(before.it.pixels, again.it.pixels);
+    assert_eq!(before.it.width, 2 * before.it.height);
+    assert!(!bench.library.path_of_panorama(&before.name).exists());
+
+    bench.scratch.write("dusk.hdr", &an_even_sky(200));
+
+    let now = bench
+        .library
+        .portrait_of_a_sky(&path)
+        .expect("another dusk");
+
+    assert_eq!(now.made, Made::JustNow);
+    assert_ne!(now.name, before.name);
+
+    bench.scratch.write("dusk.hdr", b"no sky at all");
+
+    assert!(bench.library.portrait_of_a_sky(&path).is_err());
+}
+
+#[test]
 fn a_portrait_that_is_no_picture_is_refused_and_one_cut_short_is_swept_at_once() {
     let bench = Bench::set_up();
     let document = bench.document(DOCUMENT);

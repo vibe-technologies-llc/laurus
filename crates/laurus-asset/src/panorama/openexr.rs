@@ -15,7 +15,7 @@ use exr::{
 use half::f16;
 use laurus_color::{Chromaticity, Primaries};
 
-use super::{Shot, whole_sky};
+use super::{Canvas, Told, whole_sky};
 use crate::error::{Coded, Error, Result, Unsupported};
 
 const MAGIC: &[u8] = &[0x76, 0x2f, 0x31, 0x01];
@@ -106,27 +106,28 @@ fn samples(bytes: &[u8], of: SampleType) -> Vec<f32> {
     }
 }
 
-fn laid_into(
-    texels: &mut [[f32; 3]],
-    width: usize,
+fn laid_onto(
+    canvas: &mut impl Canvas,
     block: &UncompressedBlock,
     channels: &ChannelList,
     held: [usize; 3],
 ) -> Option<()> {
+    let Vec2(left, top) = block.index.pixel_position;
+    let Vec2(across, down) = block.index.pixel_size;
+
+    let mut texels = vec![[0.0; 3]; across.checked_mul(down)?];
+
     for line in block.lines(channels) {
         let at = line.location;
         let of = channels.list.get(at.channel)?.sample_type;
-        let first = at
-            .position
-            .1
-            .checked_mul(width)?
-            .checked_add(at.position.0)?;
 
         if !held.contains(&at.channel) {
             continue;
         }
 
         let samples = samples(line.value, of);
+        let first = at.position.1.checked_sub(top)?.checked_mul(across)?;
+
         let row = texels.get_mut(first..first.checked_add(samples.len())?)?;
 
         for (texel, sample) in row.iter_mut().zip(samples) {
@@ -136,6 +137,10 @@ fn laid_into(
                 }
             }
         }
+    }
+
+    for (down, row) in texels.chunks_exact(across.max(1)).enumerate() {
+        canvas.takes([left, top + down], row)?;
     }
 
     Some(())
@@ -181,7 +186,7 @@ fn promises_no_more_than_it_covers(header: &Header, block: &CompressedBlock) -> 
     Some(is_as_it_was || promises_enough)
 }
 
-pub fn read(bytes: &[u8]) -> Result<Shot> {
+pub fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
     let reader = block::read(Cursor::new(bytes), false).map_err(|_| damaged())?;
     let headers = reader.headers();
     let Parts { layer, held } =
@@ -199,6 +204,7 @@ pub fn read(bytes: &[u8]) -> Result<Shot> {
     let (width, height) = (side(across), side(down));
 
     whole_sky(width, height)?;
+    canvas.is_as_large_as(width, height);
 
     let channels = header.channels.clone();
     let told = reader.meta_data().clone();
@@ -211,7 +217,6 @@ pub fn read(bytes: &[u8]) -> Result<Shot> {
     let chunks = reader
         .filter_chunks(false, |_, at, block| is_wanted(at, block.layer))
         .map_err(|_| damaged())?;
-    let mut texels = vec![[0.0; 3]; across * down];
 
     for chunk in chunks {
         let chunk = chunk.map_err(|_| damaged())?;
@@ -227,14 +232,13 @@ pub fn read(bytes: &[u8]) -> Result<Shot> {
             UncompressedBlock::decompress_chunk(chunk, &told, false).map_err(|_| damaged())?;
 
         if block.index.level == WHOLE {
-            laid_into(&mut texels, across, &block, &channels, held).ok_or_else(damaged)?;
+            laid_onto(canvas, &block, &channels, held).ok_or_else(damaged)?;
         }
     }
 
-    Ok(Shot {
+    Ok(Told {
         width,
         height,
-        texels,
         primaries,
         coded: Coded::OpenExr,
     })
