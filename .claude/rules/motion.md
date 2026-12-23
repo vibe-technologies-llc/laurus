@@ -253,7 +253,9 @@ Clips blended in a space land their feet together, as Unreal's sync markers do i
 - **A way eases by inertialization** (`inertia.rs`), as David Bollo told of it at GDC 2018: the new state is played at
   once, and what the old pose differed from it by, joint by joint in its parent's frame, is laid on it and decays to
   nothing over the way's `over` by a quintic (`Decay`) that starts at the offset and the speed it was changing at,
-  never goes past nought and rests at the end. The speed is taken from the old clips a moment apart. A place decays
+  never goes past nought and rests at the end. The speed is taken from the old clips a moment apart, the one before the
+  switch or, where it is taken as a frame starts, the one they would have come to by its end
+  (`a_switch_eased_by_inertia_goes_on_as_fast_as_the_joints_went_at_any_frame_rate`). A place decays
   along the line it is off by, a turn about its own axis; sizes are not eased. At the switch the pose is the old one
   exactly and from `over` on the new one exactly
   (`a_switch_eased_by_inertia_starts_where_the_pose_was_and_ends_on_the_new_one_exactly`). It costs one pose of the old

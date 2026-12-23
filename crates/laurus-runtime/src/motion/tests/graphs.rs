@@ -176,6 +176,46 @@ fn a_switch_eased_by_inertia_starts_where_the_pose_was_and_ends_on_the_new_one_e
 }
 
 #[test]
+fn a_switch_eased_by_inertia_goes_on_as_fast_as_the_joints_went_at_any_frame_rate() {
+    let metres_a_second_at = |rate: u32| -> f32 {
+        let (mut game, arm, lift) = with_a_graph(0.5);
+        let a_frame = Duration::from_secs(1) / rate;
+
+        for (_, mut state) in game
+            .world
+            .query::<(Entity, &mut State)>()
+            .iter_mut(&mut game.world)
+        {
+            if state.name == "rests" {
+                state.pace = -1.0;
+            }
+        }
+
+        for _ in 0..rate * 2 / 5 {
+            game.advance(a_frame);
+        }
+
+        let before = hand(&game, arm).x;
+
+        game.world.get_mut::<Value>(lift).expect("a value").set = true;
+
+        let frames = rate / 30;
+
+        for _ in 0..frames {
+            game.advance(a_frame);
+        }
+
+        (before - hand(&game, arm).x) / (a_frame * frames).as_secs_f32()
+    };
+
+    for rate in [30, 60, 144] {
+        let goes = metres_a_second_at(rate);
+
+        assert!((0.95..1.6).contains(&goes), "{goes} at {rate}");
+    }
+}
+
+#[test]
 fn a_way_that_fades_blends_both_clips_over_its_time() {
     let (mut game, arm, lift) = with_a_graph(0.4);
 

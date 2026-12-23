@@ -257,10 +257,10 @@ fn eased(
     over: f32,
 ) -> Eased {
     let speed_of = |now: f32, then: f32| {
-        if passed > 0.0 {
-            (now - then) / passed
-        } else {
+        if passed == 0.0 {
             0.0
+        } else {
+            (now - then) / passed
         }
     };
 
@@ -456,6 +456,37 @@ mod tests {
 
         for step in 0..=1000 {
             assert!(decay.at(step as f32 * 1e-3) >= -1e-5);
+        }
+    }
+
+    #[test]
+    fn a_joint_sets_off_as_fast_as_it_went_told_by_where_it_was_or_by_where_it_would_have_been() {
+        let posed = |along: f32, turned: f32| Posed {
+            joints: vec![(Vec3::X * along, Quat::from_rotation_z(turned))],
+            weights: vec![along],
+        };
+        let [was, a_little_before, a_little_after] =
+            [(1.0, 0.8), (1.1, 0.9), (0.9, 0.7)].map(|(along, turned)| posed(along, turned));
+
+        let is = posed(0.0, 0.0);
+
+        let set_off = |other: &Posed, passed: f32| {
+            let mut inertia = Inertia::between(&was, other, &is, passed, 0.5).expect("an offset");
+
+            inertia.goes_on(0.01);
+
+            let nudges = inertia.nudges();
+            let (_, turned) = nudges.joints[0].turn.to_axis_angle();
+
+            [nudges.joints[0].place.x, turned, nudges.weights[0]]
+        };
+
+        let by_before = set_off(&a_little_before, 0.1);
+        let by_after = set_off(&a_little_after, -0.1);
+
+        for ((one, other), from) in by_before.iter().zip(by_after).zip([1.0, 0.8, 1.0]) {
+            assert!((one - other).abs() < 1e-4, "{by_before:?} {by_after:?}");
+            assert!((from - one - 0.01).abs() < 1e-3, "{by_before:?}");
         }
     }
 
