@@ -11,12 +11,9 @@ and holds what comes next.
 - [M] **A lens and a shutter, further** (`lens.md`): while played, what a mirror shows is focused and smeared as the mirror's surface is, and what is
   inside rough or filled glass as the glass. What a blurred near edge hides is made up from what is about it, and no disc is wider than a twentieth of
   the height. A walking capture holds the world still, so what a script moves is seen smeared in play alone.
-- [L] **Weather**: rain, snow and what they do to a place, from one part of the whole scene that a script or a cutscene eases from one weather to the next, with
-  the `clouds`, `fog` and `wind` there are led along with it.
-  - What falls is seen near and far, lit as particles are, blown by the wind, and kept out from under roofs.
-  - What is under the open sky turns wet: darker, smoother, puddles gathering where the ground is flat, drying after; snow lies on what
-    faces up, and is trodden down. By the eye and by every ray alike, so a mirror shows it too.
-  - Rings on water and on puddles, streaks on panes, the sound of it on what it falls on and muffled indoors, lightning that lights the clouds and thunder after it.
+- [M] **Weather, further** (`weather.md`): lightning lights the clouds and draws no bolt; the wind drives no rain in under a porch, which a map of heights asked straight up cannot tell; rain
+  sounds the same whatever it falls on; thunder is lost where the rain ends before it arrives; and who joins is told neither of the tracks laid in the snow before they came nor
+  of those of loose bodies the host leads. The ruts of wheels were looked at and have no test.
 - [M] **The light of a doorway spread over a cell, lit by raster** (`render.md`, *Probes*): the wall and floor beside an opening are up to 57 % brighter than traced, since light
   about a place is known no finer than the lattice.
 - [S] **Gaps no probe sees into, lit by raster** (`render.md`, *Probes*): an eye that stands in a gap of a third of a metre, as behind a cupboard, finds it black where it is dim when traced.

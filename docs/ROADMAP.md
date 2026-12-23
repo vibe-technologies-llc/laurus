@@ -34,5 +34,4 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
 1. Materials made of nodes, which open as Slang.
-2. Weather that is seen, heard and felt.
-3. A running game takes what is changed in the editor.
+2. A running game takes what is changed in the editor.
