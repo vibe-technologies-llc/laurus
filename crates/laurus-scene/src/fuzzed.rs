@@ -279,7 +279,7 @@ swing = { by = "the wind", times = [1, nan] }
 const MOST_TURNS_ANSWERED: usize = 16;
 const CORNERS: &str = "0 0, 4 0, 4 2.5, 2 1, -1e1 3, 0 0";
 const CLIPS: &str = "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once\n";
-const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n";
+const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n=====\n0 \"a b.png\" hold\n2 \"\\\"\\\\\"\n";
 const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
 const BETWEEN_FILES: &str = "=====\n";
 const FILES: [&str; 2] = ["lantern", "gate"];
@@ -675,8 +675,27 @@ fn keys_of_any_text_are_read_and_written_as_the_same_or_refused() {
     Fuzzer::of_text(
         KEYS.split(BETWEEN_FILES),
         [
-            " ", "\n", "\r\n", "-", "0", "3600", "3601", "1e7", "1e8", "NaN", "inf", "true",
-            "false", "linear", "in", "out", "in-out", "hold",
+            " ",
+            "\n",
+            "\r\n",
+            "-",
+            "0",
+            "3600",
+            "3601",
+            "1e7",
+            "1e8",
+            "NaN",
+            "inf",
+            "true",
+            "false",
+            "linear",
+            "in",
+            "out",
+            "in-out",
+            "hold",
+            "\"",
+            "\\",
+            "\"a.png\"",
         ]
         .map(str::to_owned),
     )
@@ -698,6 +717,7 @@ fn keys_of_any_text_are_read_and_written_as_the_same_or_refused() {
             );
             assert!(shown.into_iter().all(|shown| match shown {
                 Keyed::Flag(_) => true,
+                Keyed::Text(text) => !text.contains(char::is_control),
                 Keyed::Number(number) => number.is_finite(),
                 Keyed::Three(three) => three.iter().all(|part| part.is_finite()),
             }));
@@ -749,10 +769,10 @@ fn a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused() {
             assert!(
                 keyed
                     .into_iter()
-                    .flat_map(|(channel, keys)| keys.map(move |key| (channel, key.is)))
+                    .flat_map(|(channel, keys)| keys.map(move |key| (channel, key.is.clone())))
                     .all(|(channel, is)| match is {
                         Keyed::Three(three) => channel.may_be(three),
-                        Keyed::Flag(_) | Keyed::Number(_) => false,
+                        Keyed::Flag(_) | Keyed::Number(_) | Keyed::Text(_) => false,
                     })
             );
             assert!(

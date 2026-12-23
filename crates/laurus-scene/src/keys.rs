@@ -1,4 +1,4 @@
-use std::fmt::Write;
+use std::{fmt::Write, sync::Arc};
 
 use crate::{curve::Curve, value::Value};
 
@@ -7,6 +7,8 @@ pub const LONGEST_CUTSCENE: f64 = 3600.0;
 const FARTHEST: f64 = 1e7;
 const HELD: &str = "hold";
 const NUMBERS_OF_THREE: usize = 3;
+const QUOTE: char = '"';
+const ESCAPES: char = '\\';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unkeyed {
@@ -14,7 +16,9 @@ pub enum Unkeyed {
     TooMany { most: usize },
     #[error("line {line} begins with no moment: seconds from 0 to 3600 are")]
     NotAMoment { line: usize },
-    #[error("line {line} says no value: a number, three numbers, true or false are")]
+    #[error(
+        "line {line} says no value: a number, three numbers, true, false or a text in quotes are"
+    )]
     NotAValue { line: usize },
     #[error("line {line} holds a number past what can be used")]
     OutOfRange { line: usize },
@@ -28,11 +32,12 @@ pub enum Unkeyed {
     NotAfter { line: usize },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Keyed {
     Flag(bool),
     Number(f64),
     Three([f64; 3]),
+    Text(Arc<str>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +46,7 @@ pub enum Onward {
     Eases(Curve),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Key {
     pub at: f64,
     pub is: Keyed,
@@ -83,43 +88,46 @@ impl Onward {
 }
 
 impl Keyed {
-    pub const fn of(value: &Value) -> Option<Self> {
+    pub fn of(value: &Value) -> Option<Self> {
         match value {
             Value::Flag(flag) => Some(Self::Flag(*flag)),
             Value::Number(number) => Some(Self::Number(*number)),
             Value::Three(three) => Some(Self::Three(*three)),
-            Value::Nothing | Value::Text(_) => None,
+            Value::Text(text) => fits_a_line(text).then(|| Self::Text(text.as_str().into())),
+            Value::Nothing => None,
         }
     }
 
-    pub const fn value(self) -> Value {
+    pub fn value(&self) -> Value {
         match self {
-            Self::Flag(flag) => Value::Flag(flag),
-            Self::Number(number) => Value::Number(number),
-            Self::Three(three) => Value::Three(three),
+            Self::Flag(flag) => Value::Flag(*flag),
+            Self::Number(number) => Value::Number(*number),
+            Self::Three(three) => Value::Three(*three),
+            Self::Text(text) => Value::Text(text.to_string()),
         }
     }
 
-    const fn is_of_the_kind_of(self, other: Self) -> bool {
+    const fn is_of_the_kind_of(&self, other: &Self) -> bool {
         matches!(
             (self, other),
             (Self::Flag(_), Self::Flag(_))
                 | (Self::Number(_), Self::Number(_))
                 | (Self::Three(_), Self::Three(_))
+                | (Self::Text(_), Self::Text(_))
         )
     }
 
-    fn toward(self, to: Self, share: f64) -> Self {
+    fn toward(&self, to: &Self, share: f64) -> Self {
         let between = |from: f64, to: f64| from + (to - from) * share;
 
         match (self, to) {
-            (Self::Number(from), Self::Number(to)) => Self::Number(between(from, to)),
+            (Self::Number(from), Self::Number(to)) => Self::Number(between(*from, *to)),
 
             (Self::Three(from), Self::Three(to)) => {
                 Self::Three([0, 1, 2].map(|axis| between(from[axis], to[axis])))
             }
 
-            _ => self,
+            _ => self.clone(),
         }
     }
 }
@@ -159,32 +167,69 @@ fn value_of(line: usize, words: &[&str]) -> Result<Keyed, Unkeyed> {
     }
 }
 
+fn fits_a_line(text: &str) -> bool {
+    !text.contains(char::is_control)
+}
+
+fn quoted(line: usize, said: &str) -> Result<(Keyed, &str), Unkeyed> {
+    let mut text = String::new();
+    let mut letters = said.char_indices().skip(1);
+
+    while let Some((at, letter)) = letters.next() {
+        match letter {
+            QUOTE => return Ok((Keyed::Text(text.into()), &said[at + QUOTE.len_utf8()..])),
+
+            ESCAPES => {
+                let (_, escaped) = letters
+                    .next()
+                    .filter(|(_, letter)| matches!(*letter, QUOTE | ESCAPES))
+                    .ok_or(Unkeyed::NotAValue { line })?;
+
+                text.push(escaped);
+            }
+
+            letter if letter.is_control() => break,
+            letter => text.push(letter),
+        }
+    }
+
+    Err(Unkeyed::NotAValue { line })
+}
+
 fn is_a_value(word: &str) -> bool {
     number_of(word).is_some() || matches!(word, "true" | "false")
 }
 
 impl Key {
     fn read(line: usize, text: &str) -> Result<Self, Unkeyed> {
-        let words: Vec<&str> = text.split_whitespace().collect();
+        let text = text.trim();
+        let (at, said) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+        let said = said.trim_start();
 
-        let (at, rest) = words
-            .split_first()
-            .ok_or(Unkeyed::NotAMoment { line })
-            .and_then(|(at, rest)| {
-                let at = number_of(at)
-                    .filter(|at| (0.0..=LONGEST_CUTSCENE).contains(at))
-                    .ok_or(Unkeyed::NotAMoment { line })?;
+        let at = number_of(at)
+            .filter(|at| (0.0..=LONGEST_CUTSCENE).contains(at))
+            .ok_or(Unkeyed::NotAMoment { line })?;
 
-                Ok((at, rest))
-            })?;
+        if said.starts_with(QUOTE) {
+            let (is, rest) = quoted(line, said)?;
 
-        let (goes, said) = match rest.split_last() {
+            let goes = match rest.trim() {
+                "" => Onward::default(),
+                way => Onward::named(way).ok_or(Unkeyed::NotAWay { line })?,
+            };
+
+            return Ok(Self { at, is, goes });
+        }
+
+        let words: Vec<&str> = said.split_whitespace().collect();
+
+        let (goes, said) = match words.split_last() {
             Some((last, before)) if !before.is_empty() && !is_a_value(last) => (
                 Onward::named(last).ok_or(Unkeyed::NotAWay { line })?,
                 before,
             ),
 
-            _ => (Onward::default(), rest),
+            _ => (Onward::default(), words.as_slice()),
         };
 
         Ok(Self {
@@ -197,11 +242,25 @@ impl Key {
     fn write(&self, text: &mut String) {
         write!(text, "{}", self.at).ok();
 
-        match self.is {
-            Keyed::Flag(flag) => write!(text, " {flag}").ok(),
-            Keyed::Number(number) => write!(text, " {number}").ok(),
-            Keyed::Three([x, y, z]) => write!(text, " {x} {y} {z}").ok(),
-        };
+        match &self.is {
+            Keyed::Flag(flag) => write!(text, " {flag}").unwrap_or_default(),
+            Keyed::Number(number) => write!(text, " {number}").unwrap_or_default(),
+            Keyed::Three([x, y, z]) => write!(text, " {x} {y} {z}").unwrap_or_default(),
+
+            Keyed::Text(said) => {
+                text.extend([' ', QUOTE]);
+
+                for letter in said.chars() {
+                    if matches!(letter, QUOTE | ESCAPES) {
+                        text.push(ESCAPES);
+                    }
+
+                    text.push(letter);
+                }
+
+                text.push(QUOTE);
+            }
+        }
 
         if self.goes != Onward::default() {
             write!(text, " {}", self.goes.name()).ok();
@@ -228,7 +287,7 @@ impl Keys {
             let key = Key::read(line, said)?;
 
             if let Some(before) = keys.last() {
-                if !key.is.is_of_the_kind_of(before.is) {
+                if !key.is.is_of_the_kind_of(&before.is) {
                     return Err(Unkeyed::OfAnotherKind { line });
                 }
 
@@ -261,25 +320,25 @@ impl Keys {
         let from = self.0.get(after.checked_sub(1)?)?;
 
         let (Some(to), Onward::Eases(curve)) = (self.0.get(after), from.goes) else {
-            return Some((from.is, from.is, 0.0));
+            return Some((from.is.clone(), from.is.clone(), 0.0));
         };
 
         let share = curve.at((seconds - from.at) / (to.at - from.at));
 
-        Some((from.is, to.is, share))
+        Some((from.is.clone(), to.is.clone(), share))
     }
 
     pub fn at(&self, seconds: f64) -> Option<Keyed> {
         let (from, to, share) = self.between(seconds)?;
 
-        Some(from.toward(to, share))
+        Some(from.toward(&to, share))
     }
 
     pub fn put(&mut self, key: Key) -> Option<usize> {
         let is_of_their_kind = self
             .0
             .first()
-            .is_none_or(|first| key.is.is_of_the_kind_of(first.is));
+            .is_none_or(|first| key.is.is_of_the_kind_of(&first.is));
         let at = self.0.partition_point(|held| held.at < key.at);
         let is_there = self.0.get(at).is_some_and(|held| held.at == key.at);
 
@@ -314,9 +373,34 @@ impl Keys {
 #[cfg(test)]
 mod tests {
     use super::{Key, Keyed, Keys, MOST_KEYS, Onward, Unkeyed};
-    use crate::curve::Curve;
+    use crate::{curve::Curve, value::Value};
 
     const RISES: &str = "\n0 10\n1.5 90 in-out\n\n4 90 hold\n6 0\n";
+
+    #[test]
+    fn keys_of_text_are_quoted_and_each_holds_until_the_next() {
+        let text = "0 \"\"\n1.5 \"window bars.png\" hold\n2 \"a \\\"b\\\" \\\\ hold.png\"\n";
+        let keys = Keys::read(text).expect("keys");
+        let shown = |seconds| keys.at(seconds).map(|is| is.value());
+
+        assert_eq!(keys.written(), text);
+        assert_eq!(shown(0.0), Some(Value::Text(String::new())));
+        assert_eq!(shown(1.9), Some(Value::Text("window bars.png".to_owned())));
+        assert_eq!(
+            shown(9.0),
+            Some(Value::Text("a \"b\" \\ hold.png".to_owned()))
+        );
+        assert_eq!(Keyed::of(&Value::Text("two\nlines".to_owned())), None);
+
+        for (refused, why) in [
+            ("0 \"open", Unkeyed::NotAValue { line: 1 }),
+            ("0 \"a\\n\"", Unkeyed::NotAValue { line: 1 }),
+            ("0 \"a\" then", Unkeyed::NotAWay { line: 1 }),
+            ("0 \"a\"\n1 2", Unkeyed::OfAnotherKind { line: 2 }),
+        ] {
+            assert_eq!(Keys::read(refused), Err(why), "{refused}");
+        }
+    }
 
     #[test]
     fn keys_are_read_a_line_each_with_their_moment_value_and_way_to_the_next() {

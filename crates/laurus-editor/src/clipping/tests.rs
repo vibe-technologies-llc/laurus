@@ -57,7 +57,7 @@ fn a_key_moved_onto_another_of_its_channel_takes_its_place_and_none_is_moved_bef
 
     assert_eq!(turned.count(), 1);
     assert_eq!(
-        turned.get(0).map(|key| (key.at, key.is)),
+        turned.get(0).map(|key| (key.at, key.is.clone())),
         Some((0.0, Keyed::Three([0.0, 0.0, 80.0])))
     );
 
@@ -146,7 +146,7 @@ fn what_is_copied_of_a_moment_is_put_down_at_another_with_its_easing_and_read_fr
 
     pastes_keys(&mut clip, &read, 1.8, None);
 
-    let turned = clip.joints[ARM].turn.get(2).copied();
+    let turned = clip.joints[ARM].turn.get(2).cloned();
 
     assert_eq!(
         turned,

@@ -200,8 +200,9 @@ Everyone in a session sees the same one, a quarter of a second later where they 
 ## Lanes
 
 - `sets` is a part and a field with a dot between; `of` nothing means the parts of the scene as a whole.
-- **`keys` are text, a key a line** (`Keys`, `Kind::Keys`): `seconds value way`, the value a number, three numbers or `true` and
-  `false`, the way one of the curves or `hold` and left out where it is linear. Text that cannot be read refuses the scene
+- **`keys` are text, a key a line** (`Keys`, `Kind::Keys`): `seconds value way`, the value a number, three numbers, `true` and
+  `false` or a text in quotes, as the name of a file, which holds until the next key
+  (`keys_of_text_are_quoted_and_each_holds_until_the_next`), the way one of the curves or `hold` and left out where it is linear. Text that cannot be read refuses the scene
   with the line that is wrong (`Unkeyed`), and `keys_of_any_text_are_read_and_written_as_the_same_or_refused` breaks it.
   They are one field and not entities, since a lane is drawn, moved and read as one.
 - A lane or a cue that names nothing there is left out with one warning and the rest plays

@@ -407,7 +407,16 @@ fn key_menu(ui: &mut Ui, bench: &mut Bench, timeline: &timing::Timeline, lane: &
             .clicked()
             && let Some(document) = &mut bench.document
         {
-            puts_a_key(document, lane, keys, Key { goes: way, ..*held }, None);
+            puts_a_key(
+                document,
+                lane,
+                keys,
+                Key {
+                    goes: way,
+                    ..held.clone()
+                },
+                None,
+            );
         }
     }
 
@@ -460,13 +469,15 @@ fn shows_the_cursor(ui: &Ui, pointed: &Under<'_>) {
     ui.set_cursor_icon(icon);
 }
 
-fn valued(is: Keyed) -> String {
+fn valued(is: &Keyed) -> String {
     let said = |number: f64| egui::emath::format_with_decimals_in_range(number, 0..=3);
 
     match is {
         Keyed::Flag(flag) => flag.to_string(),
-        Keyed::Number(number) => said(number),
+        Keyed::Number(number) => said(*number),
         Keyed::Three(three) => three.map(said).join(", "),
+        Keyed::Text(text) if text.is_empty() => "nothing".to_owned(),
+        Keyed::Text(text) => text.to_string(),
     }
 }
 
@@ -485,7 +496,7 @@ pub fn told_of(pointed: &Under<'_>) -> Option<String> {
         Under::Key(_, keys, key) => keys.get(*key).map(|key| {
             format!(
                 "{}\nat {}, {}",
-                valued(key.is),
+                valued(&key.is),
                 super::told(key.at),
                 said_of_a_way(key.goes).to_lowercase()
             )

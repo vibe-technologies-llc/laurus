@@ -125,17 +125,18 @@ fn is_cued_from(world: &mut World, (of, turn): (Entity, u32), seconds: f64) {
     }
 }
 
-fn is_the_same(held: &Value, wanted: Keyed) -> bool {
+fn is_the_same(held: &Value, wanted: &Keyed) -> bool {
     let same = |one: f64, other: f64| one as f32 == other as f32;
 
     match (held, wanted) {
-        (Value::Flag(held), Keyed::Flag(wanted)) => *held == wanted,
-        (Value::Number(held), Keyed::Number(wanted)) => same(*held, wanted),
+        (Value::Flag(held), Keyed::Flag(wanted)) => held == wanted,
+        (Value::Number(held), Keyed::Number(wanted)) => same(*held, *wanted),
+        (Value::Text(held), Keyed::Text(wanted)) => **held == **wanted,
 
         (Value::Three(held), Keyed::Three(wanted)) => held
             .iter()
             .zip(wanted)
-            .all(|(held, wanted)| same(*held, wanted)),
+            .all(|(held, wanted)| same(*held, *wanted)),
 
         _ => false,
     }
@@ -151,7 +152,7 @@ pub fn whose_field(world: &mut World, asking: Entity, lane: &Lane) -> Option<Ent
     }
 }
 
-pub fn is_set(world: &mut World, of: Entity, sets: &str, wanted: Keyed) -> bool {
+pub fn is_set(world: &mut World, of: Entity, sets: &str, wanted: &Keyed) -> bool {
     let Some((part, field)) = sets.split_once('.') else {
         return false;
     };
@@ -521,7 +522,7 @@ impl Rolling {
 
             self.set.insert(of);
 
-            if !is_set(world, of, &said.sets, wanted) {
+            if !is_set(world, of, &said.sets, &wanted) {
                 self.leaves_out(
                     world,
                     *lane,

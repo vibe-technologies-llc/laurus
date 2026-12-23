@@ -28,11 +28,11 @@ fn tidied(channel: Channel, value: [f64; 3]) -> [f64; 3] {
     value.map(|part| (part * written).round() / written + 0.0)
 }
 
-const fn three(keyed: Keyed) -> [f64; 3] {
+const fn three(keyed: &Keyed) -> [f64; 3] {
     match keyed {
-        Keyed::Three(three) => three,
-        Keyed::Number(number) => [number; 3],
-        Keyed::Flag(_) => [0.0; 3],
+        Keyed::Three(three) => *three,
+        Keyed::Number(number) => [*number; 3],
+        Keyed::Flag(_) | Keyed::Text(_) => [0.0; 3],
     }
 }
 
@@ -139,7 +139,7 @@ pub fn moves_keys(clip: &mut MadeClip, whose: &Whose, at: u32, to: f64) {
 
 pub fn eases_keys(clip: &mut MadeClip, whose: &Whose, at: u32, goes: Onward) {
     with_keys(clip, whose, |keys| {
-        if let Some(held) = key_at(keys, at).and_then(|key| keys.get(key)).copied() {
+        if let Some(held) = key_at(keys, at).and_then(|key| keys.get(key)).cloned() {
             keys.put(Key { goes, ..held });
         }
     });
@@ -245,12 +245,12 @@ fn value_keyed(keys: &Keys, channel: Channel, at: f64) -> Option<[f64; 3]> {
     let first = keys.get(0)?;
 
     if at < first.at {
-        return Some(three(first.is));
+        return Some(three(&first.is));
     }
 
     let (from, to, share) = keys.between(at)?;
 
-    Some(between(channel, [three(from), three(to)], share))
+    Some(between(channel, [three(&from), three(&to)], share))
 }
 
 pub fn value_shown(
@@ -331,11 +331,11 @@ pub fn is_added_or_not(clip: &mut MadeClip, joint: &str, adds: bool, beneath: Op
             said.put(Key {
                 is: Keyed::Three(said_otherwise(
                     channel,
-                    three(key.is),
+                    three(&key.is),
                     stance,
                     [were_added, adds],
                 )),
-                ..*key
+                ..key.clone()
             });
         }
 
@@ -353,7 +353,10 @@ pub fn copied_from(clip: &MadeClip, whose: &Whose, at: u32) -> Option<MadeClip> 
             if let Some(key) = key_at(keys, at).and_then(|key| keys.get(key))
                 && let Some(into) = joint_keyed(&mut copied, joint, keyed.adds)
             {
-                into.keys_mut(channel).put(Key { at: 0.0, ..*key });
+                into.keys_mut(channel).put(Key {
+                    at: 0.0,
+                    ..key.clone()
+                });
             }
         }
     }
@@ -371,7 +374,8 @@ pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Opt
             for key in keyed.keys(channel).iter() {
                 let to = moves_to(at + key.at);
                 let stance = beneath.and_then(|beneath| beneath.stance(joint, to));
-                let value = said_otherwise(channel, three(key.is), stance, [keyed.adds, into.adds]);
+                let value =
+                    said_otherwise(channel, three(&key.is), stance, [keyed.adds, into.adds]);
 
                 puts(into.keys_mut(channel), to, value, Some(key.goes));
             }
@@ -408,7 +412,7 @@ pub fn takes_otherwise(clip: &mut MadeClip, with: impl FnOnce(&mut TakenFrom)) {
                 if (0.0..=LONGEST_CLIP).contains(&to) {
                     later.put(Key {
                         at: moves_to(to),
-                        ..*key
+                        ..key.clone()
                     });
                 }
             }

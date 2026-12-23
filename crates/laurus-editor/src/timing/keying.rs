@@ -101,7 +101,7 @@ impl Side {
         }
     }
 
-    const fn puts(self, place: &mut Place, is: Keyed) {
+    fn puts(self, place: &mut Place, is: Keyed) {
         match (self, is) {
             (Self::At, Keyed::Three(at)) => place.at = at,
             (Self::Bearing, Keyed::Number(bearing)) => place.bearing = bearing as f32,

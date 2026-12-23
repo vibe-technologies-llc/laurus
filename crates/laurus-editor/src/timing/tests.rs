@@ -375,11 +375,11 @@ fn a_lane_begins_with_what_the_scene_says_and_a_key_set_on_it_with_what_it_is_th
 
     assert_eq!(part::<Lane>(&document, made.as_str()).keys, "3 800\n");
     assert_eq!(
-        value_at(&document, &id("glows"), keys, 2.5).map(Keyed::value),
+        value_at(&document, &id("glows"), keys, 2.5).map(|is| is.value()),
         Some(Value::Number(500.0))
     );
     assert_eq!(
-        value_at(&document, &made, &Keys::default(), 0.0).map(Keyed::value),
+        value_at(&document, &made, &Keys::default(), 0.0).map(|is| is.value()),
         Some(Value::Number(800.0))
     );
 }

@@ -21,6 +21,7 @@ use crate::{
     document::{Document, Hand},
     graphing::{called, hung_from},
     moving::{CLIP, MOTION},
+    panels::inspector::names_a_file,
 };
 
 pub const MAKES_A_CUTSCENE: &str = "make a cutscene";
@@ -902,7 +903,7 @@ pub fn value_written(document: &Document, asking: &Id, lane: &Lane) -> Option<Va
 }
 
 pub fn value_at(document: &Document, lane: &Id, keys: &Keys, at: f64) -> Option<Keyed> {
-    if let Some(value) = keys.at(at).or_else(|| Some(keys.get(0)?.is)) {
+    if let Some(value) = keys.at(at).or_else(|| Some(keys.get(0)?.is.clone())) {
         return Some(value);
     }
 
@@ -1183,7 +1184,9 @@ pub fn fields_to_key(document: &Document, parts: &Parts) -> Vec<(String, Vec<&'s
                 .part(part)?
                 .fields
                 .iter()
-                .filter(|field| can_be_keyed(field.kind))
+                .filter(|field| {
+                    can_be_keyed(field.kind) || names_a_file(part, field.name).is_some()
+                })
                 .map(|field| field.name)
                 .collect();
 

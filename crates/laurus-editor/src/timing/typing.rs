@@ -61,7 +61,7 @@ impl AtTheMoment {
                 };
                 let is = keys
                     .at(at)
-                    .map(Keyed::value)
+                    .map(|is| is.value())
                     .or_else(of_the_scene)
                     .or_else(|| Some(keys.get(0)?.is.value()))?;
 
@@ -134,7 +134,7 @@ impl AtTheMoment {
 
             Some((
                 drives.lane.clone(),
-                with_a_key(written, &drives.keys, at, is)?,
+                with_a_key(written, &drives.keys, at, is.clone())?,
             ))
         });
 

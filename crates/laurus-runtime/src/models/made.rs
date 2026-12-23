@@ -101,11 +101,11 @@ pub fn key_for_a_stance(
     }
 }
 
-fn three_of(keyed: Keyed) -> [f64; 3] {
+fn three_of(keyed: &Keyed) -> [f64; 3] {
     match keyed {
-        Keyed::Three(three) => three,
-        Keyed::Number(number) => [number; 3],
-        Keyed::Flag(_) => [0.0; 3],
+        Keyed::Three(three) => *three,
+        Keyed::Number(number) => [*number; 3],
+        Keyed::Flag(_) | Keyed::Text(_) => [0.0; 3],
     }
 }
 
@@ -140,14 +140,14 @@ impl<V> Sampled<V> {
             seconds: Vec::new(),
             values: Vec::new(),
         };
-        let itself = |keyed: Keyed| between(three_of(keyed), three_of(keyed), 0.0);
+        let itself = |keyed: &Keyed| between(three_of(keyed), three_of(keyed), 0.0);
 
         for (key, from) in keys.iter().enumerate() {
             if from.at >= lasts {
                 break;
             }
 
-            sampled.takes(from.at, itself(from.is));
+            sampled.takes(from.at, itself(&from.is));
 
             let Some(to) = keys.get(key + 1) else {
                 break;
@@ -165,7 +165,7 @@ impl<V> Sampled<V> {
                     for at in moments {
                         let share = curve.at((at - from.at) / (to.at - from.at));
 
-                        sampled.takes(at, between(three_of(from.is), three_of(to.is), share));
+                        sampled.takes(at, between(three_of(&from.is), three_of(&to.is), share));
                     }
                 }
 
@@ -173,7 +173,7 @@ impl<V> Sampled<V> {
                     let just_before = f64::from((until as f32).next_down());
 
                     if just_before > from.at {
-                        sampled.takes(just_before, itself(from.is));
+                        sampled.takes(just_before, itself(&from.is));
                     }
                 }
             }
@@ -182,9 +182,9 @@ impl<V> Sampled<V> {
         let goes_on_past_the_end = keys.iter().last().is_some_and(|last| last.at >= lasts);
 
         if goes_on_past_the_end && let Some((from, to, share)) = keys.between(lasts) {
-            sampled.takes(lasts, between(three_of(from), three_of(to), share));
+            sampled.takes(lasts, between(three_of(&from), three_of(&to), share));
         } else if let (Some(first), true) = (keys.get(0), sampled.seconds.is_empty()) {
-            sampled.takes(0.0, itself(first.is));
+            sampled.takes(0.0, itself(&first.is));
         }
 
         sampled

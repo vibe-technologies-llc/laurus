@@ -2041,7 +2041,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
     let chosen = bench
         .key
         .as_ref()
-        .and_then(|key| Some((&key.lane, *keys.get(key.within(&keys)?)?)));
+        .and_then(|key| Some((&key.lane, keys.get(key.within(&keys)?)?.clone())));
 
     let Some((lane, key)) = chosen else {
         ui.label(
@@ -2063,7 +2063,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
             kind_of_a_lane(document, &lane.sets)
         })
         .unwrap_or_else(|| kind_of(&key.is.value()));
-    let mut changed = key;
+    let mut changed = key.clone();
 
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = look::SMALL;
@@ -2119,7 +2119,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
         });
     });
 
-    let others: Vec<Key> = keys.iter().filter(|held| **held != key).copied().collect();
+    let others: Vec<Key> = keys.iter().filter(|held| **held != key).cloned().collect();
     let is_free = others.iter().all(|other| other.at != changed.at);
 
     (changed != key && is_free).then(|| {
