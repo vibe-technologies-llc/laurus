@@ -1,6 +1,7 @@
 mod bending;
 mod carrying;
 mod dialling;
+mod leading;
 mod making;
 mod matching;
 mod pairing;
@@ -13,17 +14,17 @@ use std::ops::{Add, Mul, Sub};
 
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 
-use self::posing::Stance;
 pub use self::{
     bending::Sole,
     carrying::{Carried, Gone, Measured},
     dialling::{Dial, OfALamp, OfAMaterial, Turns},
+    leading::Led,
     making::{BothSides, LaidKeys, Reflection, Stretch},
     matching::{
         Ahead, Drawn, Found, Likeness, MOMENTS_AHEAD, Moments, SECONDS_AHEAD, Sought, Weights,
     },
     pairing::{Pairing, Unpaired},
-    posing::{Above, Nudge},
+    posing::{Above, Nudge, Stance},
     weighing::{Morphing, Weighing},
 };
 pub(crate) use self::{

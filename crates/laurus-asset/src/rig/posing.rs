@@ -21,8 +21,8 @@ pub struct Nudge {
     pub turn: Quat,
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct Stance {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stance {
     pub place: Vec3,
     pub turn: Quat,
     pub size: Vec3,
@@ -262,6 +262,35 @@ impl Rig {
                 }
             }
         }
+    }
+
+    pub fn stances_in(&self, clip: &Clip, seconds: f32) -> Vec<Stance> {
+        let rest = self.rest();
+
+        clip.stances(seconds, &rest)
+            .into_iter()
+            .zip(&rest)
+            .map(|(stance, rest)| stance.unwrap_or_else(|| Stance::of(rest)))
+            .collect()
+    }
+
+    pub fn stands_by(&self, stances: &[Stance]) -> Vec<Affine3A> {
+        self.hung_together(stances.iter().map(|stance| stance.transform()))
+    }
+
+    pub fn stances_by(&self, stands: &[Affine3A]) -> Vec<Stance> {
+        self.joints
+            .iter()
+            .zip(stands)
+            .map(|(joint, own)| {
+                let above = joint
+                    .under
+                    .and_then(|under| stands.get(under as usize))
+                    .map_or(Affine3A::IDENTITY, Affine3A::inverse);
+
+                Stance::of(&(above * *own))
+            })
+            .collect()
     }
 
     pub fn stands(&self, playing: &[Playing]) -> Vec<Affine3A> {

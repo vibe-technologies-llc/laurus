@@ -17,7 +17,7 @@ const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
 const A_RANK: Kind = Kind::number(-HIGHEST_RANK as f64, HIGHEST_RANK as f64, "");
 const VALUES: [&str; 3] = [NUMBER, FLAG, TRIGGER];
-pub(crate) const CHOICES: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
+pub const HOW_IT_IS_ENTERED: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
 const A_WEIGHT: Kind = Kind::number(0.0, 100.0, "×");
 
 const GAITS_STAND_AT_X_AND_Y: Step = |mut table| {
@@ -211,6 +211,6 @@ laurus_scene::part! {
         seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "Where in the clip it is, in seconds.";
         tells: String = String::new(), Kind::Text, "The word it tells; nothing tells none.";
         lasts: f32 = 0.0, SECONDS, "How many seconds from then on it says how readily a repertoire enters the clip.";
-        entered: String = ALIKE.to_owned(), Kind::OneOf(&CHOICES), "How readily a repertoire enters the clip in that while: as any other, rather, seldom or never.";
+        entered: String = ALIKE.to_owned(), Kind::OneOf(&HOW_IT_IS_ENTERED), "How readily a repertoire enters the clip in that while: as any other, rather, seldom or never.";
     }
 }

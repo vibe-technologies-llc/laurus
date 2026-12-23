@@ -210,13 +210,14 @@ pub use crate::{
     models::{
         Named,
         made::{
-            ClipsOfAModel, HeldOver, Made as MadeOfAModel, OrWhyNot, in_degrees, turned_by_degrees,
+            ClipsOfAModel, HeldOver, Made as MadeOfAModel, OrWhyNot, in_degrees, key_for_a_stance,
+            read_a_made_clip, stance_by_a_key, turned_by_degrees,
         },
     },
     motion::{
-        ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Matches, Morph,
-        Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value, Values, Way,
-        triangles_between,
+        ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, HOW_IT_IS_ENTERED,
+        Matches, Morph, Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value,
+        Values, Way, triangles_between,
     },
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},

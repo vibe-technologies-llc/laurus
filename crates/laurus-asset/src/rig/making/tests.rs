@@ -394,3 +394,17 @@ fn what_is_kept_between_two_curved_keys_is_one_curve_however_it_is_cut() {
         assert!(off.max_element() < 1e-5, "{at}: {off}");
     }
 }
+
+#[test]
+fn a_pose_taken_apart_joint_by_joint_stands_as_it_did_put_together() {
+    let rig = someone();
+
+    for seconds in moments(1.0) {
+        let stances = rig.stances_in(&rig.clips[0], seconds);
+        let together = rig.stands_by(&stances);
+        let again = rig.stands_by(&rig.stances_by(&together));
+
+        assert!(off_by(&together, &stands(&rig, &rig.clips[0], seconds)) < 1e-5);
+        assert!(off_by(&together, &again) < 1e-5);
+    }
+}

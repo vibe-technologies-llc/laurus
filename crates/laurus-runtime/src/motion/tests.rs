@@ -384,6 +384,7 @@ fn a_game_that_is_only_looked_at_shows_the_moment_its_motions_are_written_at() {
         of: arm,
         clip: None,
         seconds: 1.0,
+        alone: false,
     });
     game.stand();
 
@@ -421,6 +422,7 @@ fn another_clip_is_looked_at_and_so_is_a_layer_faded_in_as_far_as_it_is_by_then(
             of,
             clip: clip.map(str::to_owned),
             seconds,
+            alone: false,
         });
         game.stand();
 
@@ -432,6 +434,45 @@ fn another_clip_is_looked_at_and_so_is_a_layer_faded_in_as_far_as_it_is_by_then(
     assert!(is_near(held(layer, None, 0.5), Vec3::Y * 5.0));
     assert!(is_near(held(layer, None, 0.75), Vec3::Y * 3.75));
     assert!(is_near(held(arm, None, 1.0), Vec3::X));
+}
+
+#[test]
+fn a_clip_shown_alone_is_all_a_model_does_whatever_moves_it_or_nothing_does() {
+    let (mut game, arm, _) = with_an_arm(playing("out"));
+
+    under(
+        &mut game,
+        arm,
+        (
+            Over {
+                adds: true,
+                ..Over::default()
+            },
+            playing("up"),
+        ),
+    );
+    game.world.resource_mut::<HeldAt>().0 = Some(HeldClip {
+        of: arm,
+        clip: Some("up".to_owned()),
+        seconds: 0.4,
+        alone: true,
+    });
+    game.stand();
+
+    let over_its_own = hand(&game, arm);
+
+    game.world.entity_mut(arm).remove::<Motion>();
+    game.stand();
+
+    let with_no_motion = hand(&game, arm);
+
+    game.world.resource_mut::<HeldAt>().0 = None;
+    game.world.entity_mut(arm).insert(playing("out"));
+    advanced(&mut game, 5);
+
+    assert!(is_near(over_its_own, Vec3::Y * 4.0), "{over_its_own}");
+    assert!(is_near(with_no_motion, Vec3::Y * 4.0), "{with_no_motion}");
+    assert!(hand(&game, arm).x > 0.1);
 }
 
 #[test]

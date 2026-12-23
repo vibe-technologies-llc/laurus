@@ -41,15 +41,15 @@ use laurus_scene::{Between, Clock, Id, Known, Model, Part, Place, Standing, trul
 use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 use rayon::prelude::*;
 
-pub(crate) use self::parts::{ALIKE, CHOICES};
+pub(crate) use self::parts::ALIKE;
 pub use self::{
     acted::{Acted, Latecomers, LedByAnAct, SetAt, carried, has_acted},
     condition::{Clause, Compared, Condition, Heeded, Values},
     matched::{Matchings, Reason, strides_are_taken},
     midway::Midway,
     parts::{
-        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, Mark, Morph, Motion, NUMBER,
-        Over, Reach, Repertoire, Space, State, TRIGGER, Value, Way,
+        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, HOW_IT_IS_ENTERED, Mark, Morph,
+        Motion, NUMBER, Over, Reach, Repertoire, Space, State, TRIGGER, Value, Way,
     },
     posture::{Matches, Posture},
     shaped::VERBS as VERBS_OF_MORPHS,
@@ -270,6 +270,7 @@ pub struct HeldClip {
     pub of: Entity,
     pub clip: Option<String>,
     pub seconds: f32,
+    pub alone: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
@@ -657,7 +658,11 @@ fn midways_are_taken_up(world: &mut World) {
     }
 }
 
-fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet {
+fn clips_are_taken_from_others(
+    world: &mut World,
+    rigs: &Rigs,
+    held_alone: Option<Entity>,
+) -> EntityHashSet {
     let mut asking = world.query::<(Entity, &Motion, &mut Posture, Option<&ChildOf>, Has<Over>)>();
     let mut named = world.query::<(&ChildOf, Option<&Gait>, Option<&State>, Option<&Repertoire>)>();
 
@@ -698,7 +703,11 @@ fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet 
         for (entity, motion, mut posture, above, is_over) in asking.iter_mut(world) {
             let posture = posture.bypass_change_detection();
 
-            if motion.clips_of.is_empty() || motion.clips_of == posture.own().0 {
+            let plays_its_own = motion.clips_of.is_empty()
+                || motion.clips_of == posture.own().0
+                || held_alone == Some(entity);
+
+            if plays_its_own {
                 posture.plays_its_own_clips();
 
                 continue;
@@ -1299,7 +1308,10 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     postures_are_there(world, &rigs);
     midways_are_taken_up(world);
 
-    let wait = clips_are_taken_from_others(world, &rigs);
+    let held = world.resource::<HeldAt>().0.clone();
+    let held_alone = held.as_ref().filter(|held| passed.is_none() && held.alone);
+    let is_held_alone = |entity: Entity| held_alone.is_some_and(|held| held.of == entity);
+    let wait = clips_are_taken_from_others(world, &rigs, held_alone.map(|held| held.of));
 
     repertoires_are_read(world, &rigs);
 
@@ -1313,7 +1325,6 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         .map(|(entity, _)| entity)
         .collect();
     let walked = how_each_walks(world);
-    let held = world.resource::<HeldAt>().0.clone();
     let alone = *world.resource::<GoesOnAlone>();
     let late = acted::how_late_each_is(world);
     let mut state = SystemState::<(
@@ -1335,6 +1346,14 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                 .map_init(
                     || span("pose bodies"),
                     |_, (entity, mut posture, motion, above, is_over)| {
+                        if let Some(held) = held_alone.filter(|held| held.of == entity) {
+                            posture
+                                .bypass_change_detection()
+                                .shows_alone(held.clip.as_deref(), held.seconds);
+
+                            return (entity, false, Followed::default());
+                        }
+
                         let passing = passed.map_or_else(
                             || {
                                 if alone.of == Some(entity) {
@@ -1426,6 +1445,10 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     standing
         .iter_mut(world)
         .map(|(entity, posture)| {
+            if is_held_alone(entity) {
+                return (entity, posture, Vec::new(), None, Vec::new());
+            }
+
             let over = over.remove(&entity).unwrap_or_default();
 
             let set = set.remove(&entity).unwrap_or_default();
@@ -1437,7 +1460,10 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         .for_each_init(
             || span("stand bodies"),
             |_, (entity, mut posture, over, trodden, set)| {
-                let bends = bends.get(&entity).map_or(&[][..], Vec::as_slice);
+                let bends = bends
+                    .get(&entity)
+                    .filter(|_| !is_held_alone(entity))
+                    .map_or(&[][..], Vec::as_slice);
 
                 if let Some(passed) = passed {
                     posture

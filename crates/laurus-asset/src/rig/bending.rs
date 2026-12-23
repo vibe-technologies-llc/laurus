@@ -16,11 +16,11 @@ pub struct Sole {
     pub turned: Quat,
 }
 
-fn place(stands: &Affine3A) -> Vec3 {
+pub(super) fn place(stands: &Affine3A) -> Vec3 {
     stands.translation.into()
 }
 
-fn arc(from: Vec3, to: Vec3) -> Quat {
+pub(super) fn arc(from: Vec3, to: Vec3) -> Quat {
     match (from.try_normalize(), to.try_normalize()) {
         (Some(from), Some(to)) => Quat::from_rotation_arc(from, to),
         _ => Quat::IDENTITY,
@@ -43,7 +43,7 @@ impl Rig {
         }
     }
 
-    fn moves_along(&self, stands: &mut [Affine3A], joint: usize, by: Vec3) {
+    pub(super) fn moves_along(&self, stands: &mut [Affine3A], joint: usize, by: Vec3) {
         for (stands, is_moved) in stands.iter_mut().zip(self.branch(joint)) {
             if is_moved {
                 stands.translation += glam::Vec3A::from(by);

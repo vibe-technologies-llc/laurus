@@ -22,7 +22,7 @@ use bevy_ecs::{
     query::{Or, With, Without},
     world::{Mut, World as Everything},
 };
-use glam::{DVec2, DVec3, Vec2, Vec3};
+use glam::{Affine3A, DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
@@ -72,7 +72,7 @@ use crate::{
         Dressing, Guise, METERED, Models, Named, Needed, light_of,
         made::{ClipsOfAModel, HeldOver},
     },
-    motion::{HeldAt, HeldClip, Rigs, a_posture_is_lacking},
+    motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
     navigation::{Grounds, a_still_world_is_surveyed},
     overseer::Pointed,
     pace::A_SIXTIETH,
@@ -929,6 +929,13 @@ impl Stage {
         self.models.variants_in(file)
     }
 
+    pub fn joints_of(&self, id: &Id) -> Option<&[Affine3A]> {
+        let world = &self.game.world;
+        let of = world.resource::<Known>().entity(id)?;
+
+        world.get::<Posture>(of).map(Posture::stood)
+    }
+
     pub fn clips_of(&self, file: &str) -> Option<&ClipsOfAModel> {
         self.models.clips_of(file)
     }
@@ -938,6 +945,14 @@ impl Stage {
     }
 
     pub fn holds_a_motion_at(&mut self, held: Option<(&Id, Option<&str>, f32)>) {
+        self.holds_at(held, false);
+    }
+
+    pub fn shows_a_clip_alone(&mut self, (id, clip, seconds): (&Id, &str, f32)) {
+        self.holds_at(Some((id, Some(clip), seconds)), true);
+    }
+
+    fn holds_at(&mut self, held: Option<(&Id, Option<&str>, f32)>, alone: bool) {
         let world = &mut self.game.world;
         let known = world.resource::<Known>();
         let held = held.and_then(|(id, clip, seconds)| {
@@ -945,6 +960,7 @@ impl Stage {
                 of: known.entity(id)?,
                 clip: clip.map(str::to_owned),
                 seconds,
+                alone,
             })
         });
 

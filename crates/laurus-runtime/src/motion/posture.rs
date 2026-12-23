@@ -14,7 +14,7 @@ use bevy_ecs::{
     entity::Entity,
 };
 use glam::{Affine3A, Quat, Vec3};
-use laurus_asset::{Above, Carried, Gone, Playing, Rig};
+use laurus_asset::{Above, Carried, Clip, Gone, Playing, Rig};
 use laurus_render::Pose;
 
 use self::choosing::{Choice, clip_after};
@@ -336,6 +336,33 @@ impl Passage {
 }
 
 impl Layer {
+    fn of_one(rig: &Rig, clip: usize, seconds: f32) -> Self {
+        let Clip {
+            name,
+            seconds: lasts,
+            ..
+        } = &rig.clips[clip];
+
+        Self {
+            clip: name.clone(),
+            state: String::new(),
+            spread: vec![(clip, 1.0)],
+            synced: None,
+            lasts: *lasts,
+            seconds: seconds.clamp(0.0, *lasts),
+            pace: 1.0,
+            loops: false,
+            share: 1.0,
+            fades_over: 0.0,
+            point: None,
+            went: Went {
+                from: seconds,
+                by: 0.0,
+            },
+            matched: None,
+        }
+    }
+
     fn played(&self) -> Played {
         Played {
             clip: self.clip.clone(),
@@ -1387,6 +1414,25 @@ impl Posture {
         self.since_taken_up = at.map_or(0.0, |(_, seconds)| seconds);
         self.left_at = motion.seconds;
         self.left_in.clone_from(&motion.state);
+    }
+
+    pub(super) fn shows_alone(&mut self, clip: Option<&str>, seconds: f32) {
+        let before = mem::take(&mut self.layers);
+        let was_moved = self.carries.is_some() || !self.nudges.is_empty();
+
+        self.plays_its_own_clips();
+        self.passages.clear();
+        self.stashed = Gone::default();
+        self.carries = None;
+        self.inertia = None;
+        self.switch = None;
+        self.nudges = Nudges::default();
+
+        self.layers.extend(
+            clip.and_then(|clip| self.moves.clip_named(clip))
+                .map(|clip| Layer::of_one(&self.moves, clip, seconds)),
+        );
+        self.is_to_stand_anew(self.layers != before || was_moved);
     }
 
     pub(super) fn follows(

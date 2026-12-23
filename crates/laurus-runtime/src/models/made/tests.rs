@@ -1,10 +1,13 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use glam::{Affine3A, Quat};
-use laurus_asset::{Between, Clip, Keys as KeysOfATrack, Plain, Playing, Rig};
-use laurus_scene::{Curve, Key, Keyed, Keys, MadeClip, Onward};
+use glam::{Affine3A, Quat, Vec3};
+use laurus_asset::{Between, Clip, Keys as KeysOfATrack, Plain, Playing, Rig, Stance};
+use laurus_scene::{Channel, Curve, Key, Keyed, Keys, MadeClip, Onward};
 
-use super::{ClipsOfAModel, HeldOver, Made, in_degrees, made, turned_by_degrees};
+use super::{
+    ClipsOfAModel, HeldOver, Made, in_degrees, key_for_a_stance, made, stance_by_a_key,
+    turned_by_degrees,
+};
 use crate::{
     error::{Error, Result},
     models::heard::tests::model_of,
@@ -292,5 +295,33 @@ fn a_turn_said_in_degrees_is_the_turn_it_was_said_of() {
         let again = turned_by_degrees(in_degrees(turned));
 
         assert!(again.angle_between(turned) < 1e-3, "{turned} {again}");
+    }
+}
+
+#[test]
+fn a_key_for_a_stance_brings_it_back_whether_it_is_added_or_stands_in_place() {
+    let beneath = Stance {
+        place: Vec3::new(0.1, 1.2, -0.3),
+        turn: turned_by_degrees([20.0, -35.0, 70.0]),
+        size: Vec3::new(1.0, 2.0, 0.5),
+    };
+    let wanted = Stance {
+        place: Vec3::new(0.4, 1.0, 0.2),
+        turn: turned_by_degrees([-80.0, 15.0, 160.0]),
+        size: Vec3::new(1.5, 1.0, 0.5),
+    };
+
+    for adds in [false, true] {
+        let back = Channel::ALL.into_iter().fold(beneath, |stance, channel| {
+            let value = key_for_a_stance(channel, wanted, (beneath, adds));
+
+            assert!(channel.may_be(value));
+
+            stance_by_a_key(channel, value, (stance, adds))
+        });
+
+        assert!(back.place.abs_diff_eq(wanted.place, 1e-5), "{back:?}");
+        assert!(back.turn.dot(wanted.turn).abs() > 1.0 - 1e-5, "{back:?}");
+        assert!(back.size.abs_diff_eq(wanted.size, 1e-5), "{back:?}");
     }
 }

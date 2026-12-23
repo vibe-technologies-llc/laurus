@@ -6,7 +6,7 @@ use std::{
 };
 
 use glam::{EulerRot, Quat, Vec3};
-use laurus_asset::{Clip, Keys as KeysOfATrack, LaidKeys, Rig, Stretch, files};
+use laurus_asset::{Clip, Keys as KeysOfATrack, LaidKeys, Rig, Stance, Stretch, files};
 use laurus_scene::{
     Began, Channel, Curve, Keyed, Keys, MadeClip, MarkOfAClip, Onward, TakenFrom,
     folder_of_the_clips_of, name_of_a_made_clip,
@@ -14,7 +14,7 @@ use laurus_scene::{
 
 use crate::{
     error::{Error, Result},
-    motion::{ALIKE, CHOICES, Mark},
+    motion::{ALIKE, HOW_IT_IS_ENTERED, Mark},
     roots::Roots,
 };
 
@@ -63,6 +63,42 @@ pub fn in_degrees(turned: Quat) -> [f64; 3] {
     let (y, x, z) = turned.normalize().to_euler(EulerRot::YXZ);
 
     [x, y, z].map(|part| f64::from(part).to_degrees())
+}
+
+pub fn stance_by_a_key(
+    channel: Channel,
+    value: [f64; 3],
+    (beneath, adds): (Stance, bool),
+) -> Stance {
+    let mut stance = beneath;
+
+    match (channel, adds) {
+        (Channel::Turn, true) => stance.turn = beneath.turn * turned_by_degrees(value),
+        (Channel::Turn, false) => stance.turn = turned_by_degrees(value),
+        (Channel::Place, true) => stance.place = beneath.place + laid_out(value),
+        (Channel::Place, false) => stance.place = laid_out(value),
+        (Channel::Size, true) => stance.size = beneath.size * laid_out(value),
+        (Channel::Size, false) => stance.size = laid_out(value),
+    }
+
+    stance
+}
+
+pub fn key_for_a_stance(
+    channel: Channel,
+    stance: Stance,
+    (beneath, adds): (Stance, bool),
+) -> [f64; 3] {
+    let far = |three: Vec3| three.to_array().map(f64::from);
+
+    match (channel, adds) {
+        (Channel::Turn, true) => in_degrees(beneath.turn.inverse() * stance.turn),
+        (Channel::Turn, false) => in_degrees(stance.turn),
+        (Channel::Place, true) => far(stance.place - beneath.place),
+        (Channel::Place, false) => far(stance.place),
+        (Channel::Size, true) => far(stance.size / beneath.size),
+        (Channel::Size, false) => far(stance.size),
+    }
 }
 
 fn three_of(keyed: Keyed) -> [f64; 3] {
@@ -222,14 +258,12 @@ fn taken_from(taken: &TakenFrom, (model, own): (&str, &Rig), other: Option<&Rig>
         })
 }
 
-pub fn made(
+fn begun_as(
     name: &str,
     of: &MadeClip,
     (model, own): (&str, &Rig),
     other: Option<&Rig>,
-) -> Result<Made> {
-    let mut gone = BTreeSet::new();
-
+) -> Result<Clip> {
     let mut clip = match &of.origin {
         Began::Nothing { lasts } => Clip::at_rest(name, *lasts as f32),
 
@@ -252,6 +286,18 @@ pub fn made(
     };
 
     name.clone_into(&mut clip.name);
+
+    Ok(clip)
+}
+
+pub fn made(
+    name: &str,
+    of: &MadeClip,
+    (model, own): (&str, &Rig),
+    other: Option<&Rig>,
+) -> Result<Made> {
+    let mut gone = BTreeSet::new();
+    let mut clip = begun_as(name, of, (model, own), other)?;
 
     let lasts = f64::from(clip.seconds);
     let runs = clip.tracks.len() + clip.weighings.len() + of.joints.len() * Channel::ALL.len();
@@ -302,7 +348,7 @@ fn are_one(was: &Option<Arc<MadeClip>>, is: &Option<Arc<MadeClip>>) -> bool {
 }
 
 fn mark_of(clip: &str, mark: &MarkOfAClip) -> Mark {
-    let entered = CHOICES
+    let entered = HOW_IT_IS_ENTERED
         .into_iter()
         .find(|choice| *choice == mark.entered)
         .unwrap_or(ALIKE);
@@ -316,7 +362,7 @@ fn mark_of(clip: &str, mark: &MarkOfAClip) -> Mark {
     }
 }
 
-fn read(path: &Path) -> Result<MadeClip> {
+pub fn read_a_made_clip(path: &Path) -> Result<MadeClip> {
     let reading = |source| Error::ReadingAMadeClip {
         path: path.to_owned(),
         source,
@@ -372,7 +418,7 @@ impl FilesOfClips {
         self.files
             .iter()
             .map(|(name, path)| {
-                let clip = read(path).map(Arc::new).map_err(|error| {
+                let clip = read_a_made_clip(path).map(Arc::new).map_err(|error| {
                     tracing::error!(
                         error = &error as &dyn std::error::Error,
                         "a clip made of a model is left out"
@@ -501,12 +547,29 @@ impl ClipsOfAModel {
         }
     }
 
-    fn made(&self, name: &str, of: &MadeClip) -> OrWhyNot<Made> {
-        let other = self
-            .model_it_is_from(of)
+    fn other_model_of(&self, of: &MadeClip) -> std::result::Result<Option<Arc<Rig>>, Arc<Error>> {
+        self.model_it_is_from(of)
             .and_then(|file| self.others.get(file))
             .cloned()
-            .transpose()?;
+            .transpose()
+    }
+
+    pub fn beneath_the_keys_of(&self, of: &MadeClip) -> Option<Clip> {
+        let other = self.other_model_of(of).ok()?;
+
+        begun_as("", of, (&self.model, &self.as_it_came), other.as_deref()).ok()
+    }
+
+    pub fn clips_to_begin_as(&self, of: &str) -> Option<&Arc<Rig>> {
+        if of.is_empty() || of == self.model {
+            Some(&self.as_it_came)
+        } else {
+            self.others.get(of)?.as_ref().ok()
+        }
+    }
+
+    fn made(&self, name: &str, of: &MadeClip) -> OrWhyNot<Made> {
+        let other = self.other_model_of(of)?;
 
         made(name, of, (&self.model, &self.as_it_came), other.as_deref())
             .map(Arc::new)
