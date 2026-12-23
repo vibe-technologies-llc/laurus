@@ -148,9 +148,9 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
   ray that asks by the coordinates each texture is laid by, where it asks by the first set.
 - [M] **Thick growth that costs fewer rays** (`plants.md` says what was measured and does not help): a meadow's grass makes its light three
   times as dear. Left: fewer overlapping tufts near the eye without it standing in clumps, such as sowing more evenly.
-- [L] **Caves and holes in terrain** (`terrain.md`): a terrain is a picture of heights, so it has one height at a place and is whole everywhere. First holes: a mask painted
-  by a brush, cut alike out of what is seen, traced, felt, walked and sown, so that a cave made as a model can be entered through one. Then ground that
-  overhangs, shaped with brushes as the rest is, in blocks of its own that join the heights without a seam.
+- [L] **Ground that overhangs** (`terrain.md`): a terrain is a picture of heights, so it has one height at a place, and a cave is a model entered through a
+  hole. Shaped with brushes as the rest is, in blocks of its own that join the heights without a seam.
+- [S] **Holes, further** (`terrain.md`, `water.md`): a sheet of water covers a hole that lies below it. No test drives a vehicle over a hole or lays a road across one.
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
 - [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
