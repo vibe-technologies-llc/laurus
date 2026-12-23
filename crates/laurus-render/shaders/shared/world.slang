@@ -1,6 +1,7 @@
 module world;
 
 import generated.colour;
+import shared.clusters;
 import shared.foam;
 import shared.viewed;
 import shared.shape;
@@ -214,7 +215,7 @@ public struct Laying
     public float2 at;
     public Reach reach;
     public uint beside;
-    public uint indices;
+    public uint3 corners;
     public uint dressedIn;
     public float2 between;
     public float2 over;
@@ -228,7 +229,7 @@ public struct Laying
         laying.at = at;
         laying.reach = reach;
         laying.beside = NOTHING_BESIDE;
-        laying.indices = 0;
+        laying.corners = 0;
         laying.dressedIn = 0;
         laying.between = 0.0;
         laying.over = 0.0;
@@ -245,10 +246,20 @@ public struct Laying
         float2 at,
         Reach reach)
     {
+        return Laying.among(instance, cornersOf(instance, triangle), between, at, reach);
+    }
+
+    public static Laying among(
+        Instance instance,
+        uint3 corners,
+        float2 between,
+        float2 at,
+        Reach reach)
+    {
         Laying laying = Laying.alone(at, reach);
 
         laying.beside = instance.beside;
-        laying.indices = instance.indices + triangle * 3;
+        laying.corners = corners;
         laying.dressedIn = instance.material;
         laying.between = between;
 
@@ -275,9 +286,9 @@ public struct Laying
             return read;
         }
 
-        float2 first = stream.spot(heap[indices], set);
-        float2 right = stream.spot(heap[indices + 1], set) - first;
-        float2 down = stream.spot(heap[indices + 2], set) - first;
+        float2 first = stream.spot(corners.x, set);
+        float2 right = stream.spot(corners.y, set) - first;
+        float2 down = stream.spot(corners.z, set) - first;
 
         read.at = first + right * between.x + down * between.y;
 
@@ -346,6 +357,13 @@ public float tintedAlphaOf(Instance instance, uint corner)
 
 public Material tinted(Material material, Instance instance, uint triangle, float2 between)
 {
+    return instance.beside == NOTHING_BESIDE
+        ? material
+        : tintedAmong(material, instance, cornersOf(instance, triangle), between);
+}
+
+public Material tintedAmong(Material material, Instance instance, uint3 corners, float2 between)
+{
     if (instance.beside == NOTHING_BESIDE)
     {
         return material;
@@ -357,8 +375,6 @@ public Material tinted(Material material, Instance instance, uint triangle, floa
     {
         return material;
     }
-
-    uint3 corners = cornersOf(instance, triangle);
 
     material.colour *= stream.tint(corners.x) * (1.0 - between.x - between.y)
         + stream.tint(corners.y) * between.x
@@ -501,6 +517,13 @@ public uint3 cornersOf(Instance instance, uint triangle)
     return uint3(heap[at], heap[at + 1], heap[at + 2]);
 }
 
+public uint3 cornersSeen(Instance instance, uint triangle)
+{
+    return isOfACluster(triangle)
+        ? cornersOfATriangle(heap, instance.clusters, triangle)
+        : cornersOf(instance, triangle);
+}
+
 Corner cornerOf(Instance instance, uint index)
 {
     uint at = instance.corners + index * WORDS_OF_A_CORNER;
@@ -526,7 +549,11 @@ Corner cornerOf(Instance instance, uint index)
 
 public Triangle triangleOf(Instance instance, uint triangle)
 {
-    uint3 corners = cornersOf(instance, triangle);
+    return triangleAmong(instance, cornersOf(instance, triangle));
+}
+
+public Triangle triangleAmong(Instance instance, uint3 corners)
+{
     Triangle read;
 
     read.corners[0] = cornerOf(instance, corners.x);

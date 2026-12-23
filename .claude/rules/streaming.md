@@ -142,8 +142,8 @@ At 1920 by 1080 on an RX 9070 XT, beside other work, from a warm library. Geomet
 |---|---|---|
 | the scene brought in, the median of five | 0.9, 0.7 s | 1.6, 0.8 s |
 | geometry held as it is brought in | 159, 30 MB | 459, 10 MB |
-| geometry a still view wants | 152 MB | 413 MB |
-| memory of a still view | 790, 790 MB | 1494, 1622 MB |
+| geometry a still view wants | 142 MB | 370 MB |
+| memory of a still view | 790, 792 MB | 1494, 1560 MB |
 
 What a still view wants of so small a place is nearly all of it, so what is spared is the wait and what a world larger than
 what is near would take. Intel's Sponza asks for 168 MB more of its textures than with the finest triangles everywhere: rays that meet a

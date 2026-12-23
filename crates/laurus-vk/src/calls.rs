@@ -40,15 +40,10 @@ impl Calls {
         commands: vk::CommandBuffer,
         indices: vk::Buffer,
         bytes: vk::DeviceSize,
+        each: vk::IndexType,
     ) {
         unsafe {
-            (self.maintained.cmd_bind_index_buffer2_khr)(
-                commands,
-                indices,
-                0,
-                bytes,
-                vk::IndexType::UINT32,
-            );
+            (self.maintained.cmd_bind_index_buffer2_khr)(commands, indices, 0, bytes, each);
         }
     }
 }

@@ -1,7 +1,7 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    BYTES_OF_A_WRITTEN_DRAW, Clip, Compute, Counted, Format, Graph, Kept, Landed, Over, Picture,
-    Raster, Records, Shared,
+    BYTES_OF_A_WRITTEN_DRAW, Clip, Compute, Counted, Format, Graph, IndicesIn, Kept, Landed, Over,
+    Picture, Raster, Records, Shared,
 };
 
 use crate::{
@@ -26,6 +26,7 @@ const COUNTS: u32 = 13;
 const COUNTS_OF_A_PASS: u32 = 2;
 const SUMS_OF_A_BLOCK: u32 = 3;
 const WORDS_BEFORE_THE_PILES: u32 = 4;
+const COUNTS_OF_THE_CLUSTERS_FROM: u32 = 2;
 const WORDS_OF_A_PILE: u32 = 2;
 const PASSES: u32 = 2;
 const COUNTED_DRAWN: usize = 4;
@@ -148,6 +149,24 @@ struct Listed {
     tasks: Records,
     dispatched: Records,
     parted: Option<Parted>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stretch {
+    first: u32,
+    most: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stretches {
+    alone: Stretch,
+    clusters: Stretch,
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Solid,
+    Cut,
 }
 
 #[derive(Clone, Copy)]
@@ -311,6 +330,43 @@ impl Clusters {
             .min(most_apart.unwrap_or(MOST_DRAWS_LISTED_AT_ONCE))
             .max(self.pages)
             .saturating_mul(looks)
+    }
+}
+
+impl Stretch {
+    const fn past(&self) -> u32 {
+        self.first + self.most
+    }
+}
+
+impl Stretches {
+    fn of(judging: &Judging, looks: u32) -> [Self; 2] {
+        let Sorted { solid, cut, .. } = judging.most;
+        let clustered = judging.clustered();
+
+        let after = |first: u32, alone: u32, clusters: u32| {
+            let alone = Stretch {
+                first,
+                most: alone * looks,
+            };
+
+            Self {
+                alone,
+                clusters: Stretch {
+                    first: alone.past(),
+                    most: clustered.room(clusters, looks, judging.most_listed_apart),
+                },
+            }
+        };
+
+        let solid = after(0, solid, clustered.solid);
+        let cut = after(solid.clusters.past(), cut, clustered.cut);
+
+        [solid, cut]
+    }
+
+    const fn is_empty(&self) -> bool {
+        self.alone.most == 0 && self.clusters.most == 0
     }
 }
 
@@ -603,16 +659,16 @@ impl<'p, 'a> Culling<'p, 'a> {
         let blocks = (groups * looks).div_ceil(GROUPS_OF_A_BLOCK);
 
         let piles = COUNTS + (blocks * SUMS_OF_A_BLOCK + details * looks) * PASSES;
-        let clustered = judging.clustered();
-        let room = clustered.room(clustered.solid, looks, judging.most_listed_apart);
+        let pages = judging.clustered().pages;
+        let [_, cut] = Stretches::of(judging, looks);
 
         Self {
             piles,
-            words: piles + words_of_the_piles(clustered.pages * looks) * PASSES,
+            words: piles + words_of_the_piles(pages * looks) * PASSES,
             tallying: Tallying {
                 groups,
                 details,
-                first_cut: judging.most.solid * looks + room,
+                first_cut: cut.alone.first,
                 first_listed: judging.slots_of_the_placings,
                 asks: FOR_NOTHING,
                 looks,
@@ -622,23 +678,42 @@ impl<'p, 'a> Culling<'p, 'a> {
         }
     }
 
-    fn rooms_for_the_clusters(&self) -> [u32; 2] {
-        let judging = &self.readied.judging;
-        let clustered = judging.clustered();
-
-        [clustered.solid, clustered.cut].map(|clusters| {
-            clustered.room(clusters, self.tallying.looks, judging.most_listed_apart)
-        })
+    fn stretches(&self) -> [Stretches; 2] {
+        Stretches::of(&self.readied.judging, self.tallying.looks)
     }
 
-    fn most(&self) -> [u32; 2] {
-        let Sorted { solid, cut, .. } = self.readied.judging.most;
-        let [for_the_solid, for_the_cut] = self.rooms_for_the_clusters();
+    fn pages(&self) -> u32 {
+        self.readied.judging.clustered().pages * self.tallying.looks
+    }
+
+    fn piles_of(&self, when: When) -> u32 {
+        self.piles + words_of_the_piles(self.pages()) * when as u32
+    }
+
+    fn counted(&self, when: When, kind: Kind) -> Vec<Counted> {
+        let Stretches { alone, clusters } = self.stretches()[kind as usize];
 
         [
-            solid * self.tallying.looks + for_the_solid,
-            cut * self.tallying.looks + for_the_cut,
+            (alone, when.counts_at(), IndicesIn::Words),
+            (
+                clusters,
+                self.piles_of(when) + COUNTS_OF_THE_CLUSTERS_FROM,
+                IndicesIn::HalfWords,
+            ),
         ]
+        .into_iter()
+        .filter(|(stretch, ..)| stretch.most > 0)
+        .map(|(Stretch { first, most }, count_at, indices)| Counted {
+            first,
+            most,
+            count_at: count_at + kind as u32,
+            indices,
+        })
+        .collect()
+    }
+
+    fn draws_any(&self, kind: Kind) -> bool {
+        !self.stretches()[kind as usize].is_empty()
     }
 
     const fn groups(&self) -> u32 {
@@ -774,12 +849,12 @@ impl<'p, 'a> Culling<'p, 'a> {
         judged: Judged,
         listed_earlier: Option<Records>,
     ) -> Listed {
-        let [solid, cut] = self.most();
+        let [_, cut] = self.stretches();
 
-        let blank = room_for(graph, solid + cut, BYTES_OF_A_WRITTEN_DRAW);
+        let blank = room_for(graph, cut.clusters.past(), BYTES_OF_A_WRITTEN_DRAW);
         let details = self.tallying.details * self.tallying.looks;
 
-        let pages = self.readied.judging.clustered().pages * self.tallying.looks;
+        let pages = self.pages();
         let tasks = match listed_earlier {
             Some(tasks) => tasks,
             None => room_for(graph, pages, size_of::<shaders::Task>() as u64),
@@ -813,22 +888,21 @@ impl<'p, 'a> Culling<'p, 'a> {
         (asks, farthest): (u32, Option<Records>),
         earlier: Option<Records>,
     ) -> Listed {
-        let judging = &self.readied.judging;
-
-        if !judging.cuts_through() {
+        if !self.readied.judging.cuts_through() {
             return listed;
         }
 
-        let pages = judging.clustered().pages * self.tallying.looks;
-        let [for_the_solid, for_the_cut] = self.rooms_for_the_clusters();
+        let pages = self.pages();
+        let [solid, cut] = self.stretches();
 
         let parting = Parting {
             asks,
             when: when as u32,
-            piles: self.piles + words_of_the_piles(pages) * when as u32,
-            first_cut: self.tallying.first_cut,
-            room_for_the_solid: for_the_solid,
-            room_for_the_cut: for_the_cut,
+            piles: self.piles_of(when),
+            first_of_the_solid: solid.clusters.first,
+            first_of_the_cut: cut.clusters.first,
+            room_for_the_solid: solid.clusters.most,
+            room_for_the_cut: cut.clusters.most,
             a_metre_away: self.fineness.a_metre_away,
             anywhere: self.fineness.anywhere,
         }
@@ -886,7 +960,6 @@ impl<'p, 'a> Culling<'p, 'a> {
         let Self {
             by, world, readied, ..
         } = *self;
-        let [solid, cut] = self.most();
         let drawing = Drawing {
             placings: readied.judging.slots_of_the_placings,
         };
@@ -899,15 +972,7 @@ impl<'p, 'a> Culling<'p, 'a> {
 
         shows_the_world_from(&mut pass, world, readied, self.frame);
         pass.reads_records(visible::bound::LISTED, listed.listed)
-            .draws_as_counted(
-                listed.draws,
-                listed.tally,
-                Counted {
-                    first: 0,
-                    most: solid,
-                    count_at: when.counts_at(),
-                },
-            );
+            .draws_as_counted(listed.draws, listed.tally, &self.counted(when, Kind::Solid));
 
         let mut parted = over.parted;
 
@@ -920,7 +985,7 @@ impl<'p, 'a> Culling<'p, 'a> {
             parted,
         };
 
-        if cut == 0 {
+        if !self.draws_any(Kind::Cut) {
             return seen;
         }
 
@@ -928,15 +993,7 @@ impl<'p, 'a> Culling<'p, 'a> {
 
         shows_the_world_from(&mut pass, world, readied, self.frame);
         pass.reads_records(cut::bound::LISTED, listed.listed)
-            .draws_as_counted(
-                listed.draws,
-                listed.tally,
-                Counted {
-                    first: solid,
-                    most: cut,
-                    count_at: when.counts_at() + 1,
-                },
-            );
+            .draws_as_counted(listed.draws, listed.tally, &self.counted(when, Kind::Cut));
 
         Seen {
             seen: pass.draws_onto(seen.seen, Over::WhatIsThere),
@@ -949,7 +1006,6 @@ impl<'p, 'a> Culling<'p, 'a> {
         let Self {
             by, world, readied, ..
         } = *self;
-        let [solid, cut] = self.most();
         let drawing = Drawing {
             placings: readied.judging.slots_of_the_placings,
         };
@@ -961,16 +1017,12 @@ impl<'p, 'a> Culling<'p, 'a> {
             .draws_as_counted(
                 listed.draws,
                 listed.tally,
-                Counted {
-                    first: 0,
-                    most: solid,
-                    count_at: When::Early.counts_at(),
-                },
+                &self.counted(When::Early, Kind::Solid),
             );
 
         let depth = pass.tests_depth_in(depth, Over::Nothing);
 
-        if cut == 0 {
+        if !self.draws_any(Kind::Cut) {
             return depth;
         }
 
@@ -981,11 +1033,7 @@ impl<'p, 'a> Culling<'p, 'a> {
             .draws_as_counted(
                 listed.draws,
                 listed.tally,
-                Counted {
-                    first: solid,
-                    most: cut,
-                    count_at: When::Early.counts_at() + 1,
-                },
+                &self.counted(When::Early, Kind::Cut),
             );
 
         pass.tests_depth_in(depth, Over::WhatIsThere)
@@ -1001,7 +1049,6 @@ impl<'p, 'a> Culling<'p, 'a> {
         let Self {
             by, world, readied, ..
         } = *self;
-        let [solid, cut] = self.most();
         let drawing = Drawing {
             placings: readied.judging.slots_of_the_placings,
         };
@@ -1015,16 +1062,12 @@ impl<'p, 'a> Culling<'p, 'a> {
             .draws_as_counted(
                 listed.draws,
                 listed.tally,
-                Counted {
-                    first: 0,
-                    most: solid,
-                    count_at: When::Early.counts_at(),
-                },
+                &self.counted(When::Early, Kind::Solid),
             );
 
         let atlas = pass.tests_depth_in(atlas, over);
 
-        if cut == 0 {
+        if !self.draws_any(Kind::Cut) {
             return atlas;
         }
 
@@ -1036,11 +1079,7 @@ impl<'p, 'a> Culling<'p, 'a> {
             .draws_as_counted(
                 listed.draws,
                 listed.tally,
-                Counted {
-                    first: solid,
-                    most: cut,
-                    count_at: When::Early.counts_at() + 1,
-                },
+                &self.counted(When::Early, Kind::Cut),
             );
 
         pass.tests_depth_in(atlas, Over::WhatIsThere)
@@ -1092,7 +1131,8 @@ mod tests {
 
     use super::{
         Clusters, Culled, CulledClusters, Culls, Cuts, Judging, LEAST_WORTH_CUTTING,
-        MOST_DRAWS_LISTED_AT_ONCE, Sorted, groups_dispatched_for, over_groups, tiles_over,
+        MOST_DRAWS_LISTED_AT_ONCE, Sorted, Stretches, groups_dispatched_for, over_groups,
+        tiles_over,
     };
 
     fn judging(cuts: Option<Cuts>, clustered: Clusters) -> Judging {
@@ -1154,6 +1194,37 @@ mod tests {
         }
 
         assert_eq!(Clusters::default().room(0, 1, None), 0);
+    }
+
+    #[test]
+    fn whole_meshes_and_clusters_of_both_kinds_are_listed_apart() {
+        let of = |cuts| {
+            let mut judging = judging(
+                Some(cuts),
+                Clusters {
+                    pages: 40,
+                    solid: 900,
+                    cut: 100,
+                    triangles: 1,
+                },
+            );
+
+            judging.most.solid = 7;
+            judging.most.cut = 5;
+
+            Stretches::of(&judging, 2)
+                .map(|Stretches { alone, clusters }| [alone, clusters])
+                .as_flattened()
+                .iter()
+                .map(|stretch| (stretch.first, stretch.most))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            of(Cuts::EveryHierarchy),
+            [(0, 14), (14, 980), (994, 10), (1004, 180)]
+        );
+        assert_eq!(of(Cuts::Nothing), [(0, 14), (14, 0), (14, 10), (24, 0)]);
     }
 
     #[test]

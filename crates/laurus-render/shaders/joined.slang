@@ -36,11 +36,6 @@ bool isRoomFor(bool isCut)
     return tally[parting.joinedAt(isCut)] <= parting.roomFor(isCut);
 }
 
-uint firstOf(bool isCut)
-{
-    return (isCut ? parting.firstCut : 0) + tally[parting.aloneAt(isCut)];
-}
-
 uint runsBefore(uint group, uint thread, bool isCut)
 {
     uint block = group / GROUPS_OF_A_BLOCK;
@@ -60,12 +55,16 @@ uint runsBefore(uint group, uint thread, bool isCut)
     return found;
 }
 
-void draws(uint at, Task task, Run run, Clusters clusters, Instance instance)
+void draws(uint at, Task task, Run run, Clusters clusters)
 {
+    Cluster first = clusters.cluster(heap, run.first);
     Cluster last = clusters.cluster(heap, run.past - 1);
-    uint first = clusters.firstTriangleOf(heap, run.first);
-    uint triangles = last.firstTriangle + last.triangles - first;
-    Drawn draw = { triangles * 3, 1, instance.indices + first * 3, first, task.number };
+    Drawn draw = {
+        (last.firstTriangle + last.triangles - first.firstTriangle) * 3,
+        1,
+        clusters.halfWordOf(first.firstTriangle),
+        runFrom(run.first, first.firstWithinItsPage),
+        task.number };
 
     drawn[at] = draw;
 }
@@ -77,7 +76,7 @@ void drawsNothing(uint at)
     drawn[at] = draw;
 }
 
-void drawsTheFinest(uint group, Task task, Clusters clusters, Instance instance, bool isCut)
+void drawsTheFinest(uint group, Task task, Clusters clusters, bool isCut)
 {
     uint first = (task.page & ~PAGE_OF_WHAT_IS_CUT) * CLUSTERS_OF_A_PAGE;
     uint past = first;
@@ -89,21 +88,21 @@ void drawsTheFinest(uint group, Task task, Clusters clusters, Instance instance,
 
     if (isOfTheCut(task) != isCut || past == first)
     {
-        drawsNothing(firstOf(isCut) + group);
+        drawsNothing(parting.firstOf(isCut) + group);
 
         return;
     }
 
     Run run = { first, past };
 
-    draws(firstOf(isCut) + group, task, run, clusters, instance);
+    draws(parting.firstOf(isCut) + group, task, run, clusters);
 }
 
 void saysHowManyAreDrawn(bool isCut)
 {
-    uint joined = isRoomFor(isCut) ? tally[parting.joinedAt(isCut)] : dispatched[0].pages;
-
-    tally[countOf(parting.when, isCut)] = tally[parting.aloneAt(isCut)] + joined;
+    tally[parting.countAt(isCut)] = isRoomFor(isCut)
+        ? tally[parting.joinedAt(isCut)]
+        : dispatched[0].pages;
 }
 
 [shader("compute")]
@@ -133,12 +132,12 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 
         if (!isRoomFor(false))
         {
-            drawsTheFinest(group, task, clusters, instance, false);
+            drawsTheFinest(group, task, clusters, false);
         }
 
         if (!isRoomFor(true))
         {
-            drawsTheFinest(group, task, clusters, instance, true);
+            drawsTheFinest(group, task, clusters, true);
         }
     }
 
@@ -179,9 +178,8 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
     Run run = { first + thread, first + past };
 
     draws(
-        firstOf(isCut) + joinedBefore + bitsBefore(starts, thread),
+        parting.firstOf(isCut) + joinedBefore + bitsBefore(starts, thread),
         task,
         run,
-        clusters,
-        instance);
+        clusters);
 }

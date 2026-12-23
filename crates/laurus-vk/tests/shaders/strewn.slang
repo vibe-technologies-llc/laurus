@@ -4,7 +4,7 @@ struct Strewing
 {
     uint2 bottom;
     uint count;
-    uint firstIndex;
+    uint2 firstIndices;
     uint said;
 };
 
@@ -71,7 +71,7 @@ void strewMain(uint3 at : SV_DispatchThreadID)
     if (at.x < DRAWS)
     {
         uint half = strewing.count / DRAWS;
-        Drawn draws = { INDICES, half, strewing.firstIndex, 0, at.x * half };
+        Drawn draws = { INDICES, half, strewing.firstIndices[at.x], 0, at.x * half };
 
         drawn[at.x] = draws;
     }

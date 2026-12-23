@@ -857,13 +857,20 @@ the sun and the lamps for its shadows. All that reads a probe would stay as it i
 - **All clumps of a mesh are loaded at once** (`Loader::meshes`), over one run of corners and indices: each has its own
   `MeshId` and bottom structure over its share of the triangles, and the first is rasterized for all of them (`Raster`),
   a hierarchy knowing nothing of clumps. Where a scene is cut the others have a box with nothing in it; where it is not, each draws its own.
-  The indices of the clusters follow those of the mesh, the finest first (`finest_first`), so a triangle's number is all a pixel needs:
-  one buffer of corners serves every level, and what is at or past `coarseFrom` is coarse.
+  One buffer of corners serves every level.
+- **A cluster names its corners by a list of its own and its triangles by numbers into that list.** The list holds each corner as steps
+  from the least of them, in no more bits than the farthest needs (`Pressed`, 11 in the middle of Bistro and Sponza), and a triangle is three half
+  words, the cluster within its page of 64 above and the corner within the cluster below. So an index says its cluster, and a run
+  of neighbours stays one draw. The vertex shader looks its corner up (`Vertex`), which costs nothing that could be measured.
+- **What a pixel sees is a cluster and a triangle within it**, or, with its highest bit clear, a triangle of the mesh by its number, which is all a ray ever
+  meets. Clusters are numbered the finest first (`finest_first`), so what is at or past `coarseFrom` is coarse. `cornersSeen` finds
+  the corners of either; it costs `surface` 0.04 ms of 0.45 at 2560x1440.
 - **A slot that is drawn is listed a page of 64 clusters at a time** (`compacted`), leaving out the pages whose errors cannot meet the
   cut; `parted` judges a page a group, as many groups as were listed (`compute_as_written`), and `joined` makes one draw of every run of
   neighbours taken. Neighbours in the order of the climb are neighbours in space, so runs are long, and a draw costs the card about
-  five nanoseconds. Draws keep the order of slots and of clusters within them. `SV_PrimitiveID` starts again with every draw, so
-  a draw brings its first triangle as the first corner of its call, which `SV_StartVertexLocation` reads.
+  five nanoseconds. Draws keep the order of slots and of clusters within them. Whole meshes are listed before them and apart
+  (`Stretches`), since their indices are words. `SV_PrimitiveID` starts again with every draw, so
+  a draw brings the page and the triangle within it that it begins at as the first corner of its call (`runFrom`), which `SV_StartVertexLocation` reads.
 - **Clusters outside the view or hidden are left out too, and the picture stays the whole one pixel for pixel**
   (`a_picture_with_hidden_clusters_left_out_is_the_whole_cut_pixel_for_pixel`). Which clusters were seen is not kept, since a cut is
   another one every step: `early` asks the farthest depths of the frame before, seen from where that eye stood, and what they
@@ -900,8 +907,13 @@ What it buys, ms at 2560x1440 while walking (RX 9070 XT, measured beside other w
 
 Both are scenes seen from within, their nearest parts at their finest, so there it breaks even traced and gains a little rasterized.
 It is for what stands far and dense: 24 sets of Sponza's curtains, 30 to 180 m away, went from 2.3 to 0.6 ms of `visible` and from 4.8 to 1.3 of
-`cast`, for 0.5 of `grounded`. On the card the hierarchies take 40 MB in Bistro and 140 in Sponza, about as much as the corners and indices they stand
-beside (`bytes_of_a_hierarchy`, which `makes_do` counts before textures are given their room).
+`cast`, for 0.5 of `grounded`. On the card the hierarchies take 26 MB in Bistro and 85 in Sponza, half to two thirds of the corners and indices they stand
+beside (`bytes_of_a_hierarchy`, which `makes_do` counts before textures are given their room), where every index in a word took 40 and 140. What a page not yet read
+will take is reckoned from above (`most_bytes_of_clusters`), since how far apart its corners lie is not known before.
+
+Measured and passed over, both of which would hold a triangle in three bytes: **a draw a cluster**, its indices bytes, 17 MB in Bistro and 51 in Sponza, but
+the draws cost `cast` a third and the frame of `bistro-day` 0.35 ms of 11; and **corners fetched with no index buffer**, which shades each once a
+triangle, half as much again for `cast` and 0.6 ms of the frame.
 
 ## Counting rays
 
@@ -1503,7 +1515,7 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   Over what is there or over nothing is said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
   (`what_is_rasterized_is_what_a_ray_through_the_pixel_hits`).
 - **A pass also draws what another pass wrote** (`Pass::draws_as_counted`): a `Counted` names draws in records, the most
-  there may be and where their count is, so how much is drawn is decided on the device and never past the
+  there may be, where their count is and whether their indices are words or half words (`IndicesIn`), and a pass takes several, drawn in their order, so how much is drawn is decided on the device and never past the
   room there is. What the records hold is the shader's word; draws or a count past their end are
   refused (`MoreIsDrawnThanWasWritten`, `CountedPastTheEnd`,
   `what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn`).

@@ -33,7 +33,7 @@ public float2 onScreen(float4x4 clipFromWorld, float3 place)
     return (clip.xy / clip.w * 0.5 + 0.5) * float2(frame.size);
 }
 
-float3 gridPlaceBefore(Instance instance, uint triangle, Triangle now, float2 between)
+float3 gridPlaceBefore(Instance instance, uint3 corners, Triangle now, float2 between)
 {
     float3 places[3] = {
         now.corners[0].position,
@@ -42,8 +42,6 @@ float3 gridPlaceBefore(Instance instance, uint triangle, Triangle now, float2 be
 
     if (instance.cornersBefore != instance.corners)
     {
-        uint3 corners = cornersOf(instance, triangle);
-
         places[0] = gridPlace(instance.cornersBefore, corners.x);
         places[1] = gridPlace(instance.cornersBefore, corners.y);
         places[2] = gridPlace(instance.cornersBefore, corners.z);
@@ -58,16 +56,17 @@ public struct Covered
 {
     public Instance instance;
     public Material material;
+    public uint3 corners;
     public Triangle triangle;
     public Laying laying;
     public float2 between;
     public Surface surface;
 
-    public float3 moved(uint which, float2 at)
+    public float3 moved(float2 at)
     {
         float3 before = placed(
             instance.worldFromGridBefore,
-            gridPlaceBefore(instance, which, triangle, between));
+            gridPlaceBefore(instance, corners, triangle, between));
 
         return float3(
             onScreen(frame.clipFromWorldBefore, before) - at,
@@ -78,7 +77,8 @@ public struct Covered
 public Covered coveredBy<let SHOWS_DECALS : bool>(uint2 found, float2 at, float3 along)
 {
     Instance instance = instances[found.x - 1];
-    Triangle triangle = triangleOf(instance, found.y);
+    uint3 corners = cornersSeen(instance, found.y);
+    Triangle triangle = triangleAmong(instance, corners);
     float3 a = placed(instance.worldFromGrid, triangle.corners[0].position);
     float3 b = placed(instance.worldFromGrid, triangle.corners[1].position);
     float3 c = placed(instance.worldFromGrid, triangle.corners[2].position);
@@ -100,12 +100,12 @@ public Covered coveredBy<let SHOWS_DECALS : bool>(uint2 found, float2 at, float3
     reach.level = -1.0;
 
     Reached reached = reachedIn(instance, triangle, between);
-    Laying laying = Laying.onATriangle(instance, found.y, between, reached.at, reach);
+    Laying laying = Laying.among(instance, corners, between, reached.at, reach);
 
     laying.over = nextOver - between;
     laying.under = nextUnder - between;
 
-    Material material = tinted(materials[instance.material], instance, found.y, between);
+    Material material = tintedAmong(materials[instance.material], instance, corners, between);
     float3 toward = -normalize(along);
     Bared bared;
     Surface surface = surfaceOf(instance, reached, material, laying, toward, bared);
@@ -126,6 +126,7 @@ public Covered coveredBy<let SHOWS_DECALS : bool>(uint2 found, float2 at, float3
 
     covered.instance = instance;
     covered.material = material;
+    covered.corners = corners;
     covered.triangle = triangle;
     covered.laying = laying;
     covered.between = between;
@@ -137,7 +138,8 @@ public Covered coveredBy<let SHOWS_DECALS : bool>(uint2 found, float2 at, float3
 public float farAlong(uint2 found, float3 along)
 {
     Instance instance = instances[found.x - 1];
-    Triangle triangle = triangleOf(instance, found.y);
+    uint3 corners = cornersSeen(instance, found.y);
+    Triangle triangle = triangleAmong(instance, corners);
     float3 a = placed(instance.worldFromGrid, triangle.corners[0].position);
     float3 b = placed(instance.worldFromGrid, triangle.corners[1].position);
     float3 c = placed(instance.worldFromGrid, triangle.corners[2].position);

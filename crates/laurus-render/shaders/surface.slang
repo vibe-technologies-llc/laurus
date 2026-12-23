@@ -89,5 +89,5 @@ void resolves<let SHOWS_DECALS : bool>(uint2 pixel)
             : -(surface.bulge + metresOfAShownPixel(length(surface.place))));
     facing[pixel] = float4(folded(surface.normal), folded(surface.facing));
     away[pixel] = dot(surface.place, frame.forward);
-    motion[pixel] = float4(covered.moved(found.y, at), 0.0);
+    motion[pixel] = float4(covered.moved(at), 0.0);
 }

@@ -7,9 +7,12 @@ struct Varying
 };
 
 [shader("vertex")]
-Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
+Varying vertexMain(
+    uint index : SV_VertexID,
+    int run : SV_StartVertexLocation,
+    uint number : SV_VulkanInstanceID)
 {
-    Thrown thrown = thrownOnto(number, corner);
+    Thrown thrown = thrownOnto(number, uint(run), index);
     Varying varying;
 
     varying.position = thrown.position;

@@ -12,9 +12,8 @@ static const uint EVERY_KIND = 0xff;
 [[vk::binding(9, 0)]] Texture2D<float> away;
 [[vk::binding(10, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> glow;
 
-float3 windingOf(Instance instance, uint triangle)
+float3 windingOf(Instance instance, uint3 corners)
 {
-    uint3 corners = cornersOf(instance, triangle);
     float3 a = placed(instance.worldFromGrid, gridPlace(instance.corners, corners.x));
     float3 b = placed(instance.worldFromGrid, gridPlace(instance.corners, corners.y));
     float3 c = placed(instance.worldFromGrid, gridPlace(instance.corners, corners.z));
@@ -42,7 +41,7 @@ struct Finest
 Finest finestBeside(uint2 found, float3 place, float3 outward, float reach)
 {
     Instance instance = instances[found.x - 1];
-    float3 winding = windingOf(instance, found.y);
+    float3 winding = windingOf(instance, cornersSeen(instance, found.y));
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
     Finest finest;
@@ -64,7 +63,7 @@ Finest finestBeside(uint2 found, float3 place, float3 outward, float reach)
 
         if (instances[slot].corners == instance.corners
             && abs(lifted) < abs(finest.lifted)
-            && dot(windingOf(instances[slot], triangle), winding) > 0.0)
+            && dot(windingOf(instances[slot], cornersOf(instances[slot], triangle)), winding) > 0.0)
         {
             finest.slot = slot;
             finest.triangle = triangle;

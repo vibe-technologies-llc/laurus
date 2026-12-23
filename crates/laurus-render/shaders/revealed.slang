@@ -60,12 +60,10 @@ float3 ofALevel(uint slot, uint triangle)
     uint level = 0;
     uint number = slot;
 
-    if (hasClusters(instance.clusters))
+    if (isOfACluster(triangle))
     {
-        Clusters clusters = Clusters.read(heap, instance.clusters);
-
-        number = clusters.clusterOf(heap, triangle);
-        level = clusters.cluster(heap, number).level;
+        number = clusterOf(triangle);
+        level = Clusters.read(heap, instance.clusters).cluster(heap, number).level;
     }
 
     float along = FINEST_ON_THE_RAMP + float(level) * A_LEVEL_ON_THE_RAMP;
@@ -76,13 +74,7 @@ float3 ofALevel(uint slot, uint triangle)
 
 float shadeOfACluster(uint slot, uint triangle)
 {
-    Instance instance = instances[slot];
-    uint number = slot;
-
-    if (hasClusters(instance.clusters))
-    {
-        number = Clusters.read(heap, instance.clusters).clusterOf(heap, triangle);
-    }
+    uint number = isOfACluster(triangle) ? clusterOf(triangle) : slot;
 
     return lerp(LEAST_OF_A_CLUSTER, 1.0, float(mixed(number + 1) & 255) / 255.0);
 }

@@ -11,8 +11,8 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsCounted, BYTES_OF_A_COUNT, Bend, Bound, Clip, Clock, Does, Drawing, Graph, Left, Measured,
-    Onto, Over, ReadInto, Reading, Shared, Standing, THE_FRAME, Timed, Work,
+    AsCounted, BYTES_OF_A_COUNT, Bend, Bound, Clip, Clock, Counted, Does, Drawing, Graph, Left,
+    Measured, Onto, Over, ReadInto, Reading, Shared, Standing, THE_FRAME, Timed, Work,
     account::{Account, Lies, Moves},
     placing::{Extent, Lying, Placing, Wanted},
     plan::{Declared, Lived, Plan, Version},
@@ -801,15 +801,18 @@ impl Drawing<'_> {
     }
 
     fn draws_no_more_at_once_than(&self, limit: u32) -> Result<()> {
-        match self.as_counted() {
-            Some(counted) if counted.of.most > limit => {
-                Err(Error::MoreIsCountedThanIsDrawnAtOnce {
-                    most: counted.of.most,
-                    limit,
-                })
+        let past = self
+            .as_counted()
+            .into_iter()
+            .flat_map(|counted| &counted.each)
+            .find(|counted| counted.most > limit);
+
+        match past {
+            Some(Counted { most, .. }) => {
+                Err(Error::MoreIsCountedThanIsDrawnAtOnce { most: *most, limit })
             }
 
-            _ => Ok(()),
+            None => Ok(()),
         }
     }
 
@@ -1820,7 +1823,7 @@ impl Recorder {
                                     [
                                         Some(Place::Buffer { raw: draws, .. }),
                                         Some(Place::Buffer { raw: counts, .. }),
-                                    ] => Some(([draws, counts], counted.of)),
+                                    ] => Some(([draws, counts], &counted.each[..])),
 
                                     _ => None,
                                 }

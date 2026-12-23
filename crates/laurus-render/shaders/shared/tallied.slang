@@ -104,7 +104,8 @@ public struct Parting
     public uint asks;
     public uint when;
     public uint piles;
-    public uint firstCut;
+    public uint firstOfTheSolid;
+    public uint firstOfTheCut;
     public uint roomForTheSolid;
     public uint roomForTheCut;
     public float aMetreAway;
@@ -115,7 +116,7 @@ public struct Parting
         return piles + (isCut ? 1 : 0);
     }
 
-    public uint aloneAt(bool isCut)
+    public uint countAt(bool isCut)
     {
         return piles + 2 + (isCut ? 1 : 0);
     }
@@ -123,6 +124,11 @@ public struct Parting
     public uint pileOf(uint block)
     {
         return piles + WORDS_BEFORE_THE_PILES + block * WORDS_OF_A_PILE;
+    }
+
+    public uint firstOf(bool isCut)
+    {
+        return isCut ? firstOfTheCut : firstOfTheSolid;
     }
 
     public uint roomFor(bool isCut)

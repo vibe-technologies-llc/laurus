@@ -9,7 +9,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
-    graph::{BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Clip, Counted, Draw, Flat},
+    graph::{BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Clip, Counted, Draw, Flat, IndicesIn},
     heap::Heap,
     shader::{Entry, Program, Stage},
 };
@@ -438,15 +438,24 @@ impl Raster {
         commands: vk::CommandBuffer,
         extent: vk::Extent2D,
         (indices, draws): (&Heap, &[Draw]),
-        counted: Option<([vk::Buffer; 2], Counted)>,
+        counted: Option<([vk::Buffer; 2], &[Counted])>,
     ) {
         let raw = self.laid.device.raw();
 
+        let binds = |each| {
+            self.laid.device.calls().binds_indices(
+                commands,
+                indices.buffer().raw(),
+                indices.bytes(),
+                each,
+            );
+        };
+
         look_at_the_whole(raw, commands, extent);
-        self.laid
-            .device
-            .calls()
-            .binds_indices(commands, indices.buffer().raw(), indices.bytes());
+
+        if !draws.is_empty() {
+            binds(vk::IndexType::UINT32);
+        }
 
         unsafe {
             for draw in draws {
@@ -459,8 +468,19 @@ impl Raster {
                     draw.number,
                 );
             }
+        }
 
-            if let Some(([draws, counts], counted)) = counted {
+        let counted = counted
+            .iter()
+            .flat_map(|(buffers, each)| each.iter().map(move |counted| (*buffers, counted)));
+
+        for ([draws, counts], counted) in counted {
+            binds(match counted.indices {
+                IndicesIn::Words => vk::IndexType::UINT32,
+                IndicesIn::HalfWords => vk::IndexType::UINT16,
+            });
+
+            unsafe {
                 raw.cmd_draw_indexed_indirect_count(
                     commands,
                     draws,

@@ -11,15 +11,18 @@ struct Varying
 };
 
 [shader("vertex")]
-Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
+Varying vertexMain(
+    uint index : SV_VertexID,
+    int run : SV_StartVertexLocation,
+    uint number : SV_VulkanInstanceID)
 {
-    Thrown thrown = thrownOnto(number, corner);
+    Thrown thrown = thrownOnto(number, uint(run), index);
     Instance instance = instances[thrown.instance];
     Varying varying;
 
     varying.position = thrown.position;
     varying.inside = thrown.inside;
-    varying.atAndAlpha = float3(textureAt(instance.corners, corner), tintedAlphaOf(instance, corner));
+    varying.atAndAlpha = float3(textureAt(instance.corners, thrown.corner), tintedAlphaOf(instance, thrown.corner));
     varying.instance = thrown.instance;
 
     return varying;

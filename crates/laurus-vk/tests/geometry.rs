@@ -4,8 +4,9 @@ use laurus_core::{Edge, Edges, Filter, Sampling};
 use laurus_platform::Size;
 use laurus_vk::{
     BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Clip, Compute,
-    Counted, Device, Draw, Error, Format, Graph, Heap, Kept, Load, Misdeclared, Over, Pace, Pass,
-    Pixels, Placed, Raster, Recorder, Records, Sampler, Texture, Then, Traced, Triangles,
+    Counted, Device, Draw, Error, Format, Graph, Heap, IndicesIn, Kept, Load, Misdeclared, Over,
+    Pace, Pass, Pixels, Placed, Raster, Recorder, Records, Sampler, Texture, Then, Traced,
+    Triangles,
 };
 
 use crate::{
@@ -35,6 +36,7 @@ const ITS_INDICES: [u32; 6] = [0, 1, 2, 2, 1, 3];
 struct Mesh {
     corners: Placed,
     indices: Placed,
+    indices_in_half_words: Placed,
     bottom: Bottom,
 }
 
@@ -53,11 +55,19 @@ fn loaded(device: &Device, heap: &Heap) -> Mesh {
         .flat_map(|index| index.to_ne_bytes())
         .collect();
 
+    let in_half_words: Vec<u8> = ITS_INDICES
+        .iter()
+        .flat_map(|index| (*index as u16).to_ne_bytes())
+        .collect();
+
     let corners = load
         .place(heap, &bytes_of(&A_SQUARE), AT_A_CORNER)
         .expect("room for the corners");
     let indices = load
         .place(heap, &indices, AT_AN_INDEX)
+        .expect("room for the indices");
+    let indices_in_half_words = load
+        .place(heap, &in_half_words, AT_AN_INDEX)
         .expect("room for the indices");
 
     let bottom = load
@@ -80,6 +90,7 @@ fn loaded(device: &Device, heap: &Heap) -> Mesh {
     Mesh {
         corners,
         indices,
+        indices_in_half_words,
         bottom,
     }
 }
@@ -321,7 +332,20 @@ const TWO_AT_MOST: Counted = Counted {
     first: 0,
     most: 2,
     count_at: 1,
+    indices: IndicesIn::Words,
 };
+const ONE_IN_WORDS_AND_ONE_IN_HALF_WORDS: [Counted; 2] = [
+    Counted {
+        most: 1,
+        ..TWO_AT_MOST
+    },
+    Counted {
+        first: 1,
+        most: 1,
+        indices: IndicesIn::HalfWords,
+        ..TWO_AT_MOST
+    },
+];
 
 #[test]
 fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
@@ -356,10 +380,17 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
     }
     .bytes();
 
-    let strewing = |said: u32| Strewing {
+    let in_words = u32::try_from(mesh.indices.offset() / 4).expect("a small heap");
+    let in_half_words =
+        u32::try_from(mesh.indices_in_half_words.offset() / 2).expect("a small heap");
+
+    let strewing = |said: u32, each: &[Counted]| Strewing {
         bottom: [address as u32, (address >> 32) as u32],
         count: COUNT,
-        first_index: u32::try_from(mesh.indices.offset() / 4).expect("a small heap"),
+        first_indices: match each {
+            [_, _] => [in_words, in_half_words],
+            _ => [in_words; 2],
+        },
         said,
     };
     let strewn_in = |graph: &mut Graph<'_>, room: u32| {
@@ -376,13 +407,17 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
 
     bottoms.hold(&mesh.bottom).expect("a bottom that landed");
 
-    for (said, covers) in [
-        (None, COUNT),
-        (Some(2), COUNT),
-        (Some(9), COUNT),
-        (Some(1), 8),
+    let in_words_alone = &[TWO_AT_MOST][..];
+    let in_both = &ONE_IN_WORDS_AND_ONE_IN_HALF_WORDS[..];
+
+    for (said, each, covers) in [
+        (None, in_words_alone, COUNT),
+        (Some(2), in_words_alone, COUNT),
+        (Some(9), in_words_alone, COUNT),
+        (Some(1), in_words_alone, 8),
+        (Some(1), in_both, COUNT),
     ] {
-        let strewing = strewing(said.unwrap_or(0));
+        let strewing = strewing(said.unwrap_or(0), each);
         let mut graph = Graph::new();
 
         let (placings, standing, drawn, counts) = strewn_in(&mut graph, COUNT);
@@ -400,7 +435,7 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
         let blank = graph.picture(SIZE, Format::TwoUints);
         let far = graph.picture(SIZE, Format::Depth);
         let draws = vec![Draw {
-            first_index: strewing.first_index,
+            first_index: in_words,
             indices: 6,
             number: 0,
             times: COUNT,
@@ -409,7 +444,7 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
         let mut pass = graph.raster(&raster, &heap, draws, &looked);
 
         if said.is_some() {
-            pass.draws_as_counted(written, counts, TWO_AT_MOST);
+            pass.draws_as_counted(written, counts, each);
         }
 
         pass.reads_heap(drawn::bound::HEAP, &heap)
@@ -480,10 +515,10 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
             pass.draws_as_counted(
                 drawn,
                 counts,
-                Counted {
+                &[Counted {
                     first: 1,
                     ..TWO_AT_MOST
-                },
+                }],
             );
         }),
         Error::MoreIsDrawnThanWasWritten {
@@ -497,17 +532,17 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
             pass.draws_as_counted(
                 drawn,
                 counts,
-                Counted {
+                &[Counted {
                     count_at: 2,
                     ..TWO_AT_MOST
-                },
+                }],
             );
         }),
         Error::CountedPastTheEnd { at: 2, holds: 2 }
     ));
     assert!(matches!(
         refused(&mut bench, &|pass, [drawn, counts]| {
-            pass.draws_as_counted(drawn, counts, TWO_AT_MOST);
+            pass.draws_as_counted(drawn, counts, &[TWO_AT_MOST]);
         }),
         Error::Misdeclared {
             why: Misdeclared::ReadBeforeWritten

@@ -207,12 +207,6 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
     uint2 drawn = uint2(gathered[0], gathered[1]);
     uint runs = bitsOf(startsOfTheRuns(drawn));
 
-    if (group == 0)
-    {
-        tally[parting.aloneAt(false)] = tally[countOf(parting.when, false)];
-        tally[parting.aloneAt(true)] = tally[countOf(parting.when, true)];
-    }
-
     taken[group].drawn = drawn;
     taken[group].left = uint2(gathered[5], gathered[6]);
     adds(parting.joinedAt(isCut), runs);

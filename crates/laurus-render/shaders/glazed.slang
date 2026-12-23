@@ -53,6 +53,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     shares[pixel] = toTheNearestHalf(float4(layers.scatters, layers.mirrors));
     passed[pixel] = toTheNearestHalf(float4(layers.passed, 1.0));
     glass[pixel] = float4(folded(front.surface.facing), dot(front.surface.place, frame.forward), 1.0);
-    glassMoved[pixel] = float4(front.moved(layers.front.y, at), 0.0);
+    glassMoved[pixel] = float4(front.moved(at), 0.0);
     tallysTheRays(pixel);
 }

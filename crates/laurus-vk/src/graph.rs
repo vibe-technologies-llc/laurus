@@ -72,16 +72,45 @@ pub struct Draw {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndicesIn {
+    Words,
+    HalfWords,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Counted {
     pub first: u32,
     pub most: u32,
     pub count_at: u32,
+    pub indices: IndicesIn,
 }
 
 struct AsCounted {
     draws: usize,
     counts: usize,
-    of: Counted,
+    each: Vec<Counted>,
+}
+
+impl Counted {
+    const fn stays_within(&self, holds: u64, counts_held: u64) -> Result<()> {
+        let Self {
+            first,
+            most,
+            count_at,
+            ..
+        } = *self;
+
+        if first as u64 + most as u64 > holds {
+            Err(Error::MoreIsDrawnThanWasWritten { first, most, holds })
+        } else if count_at as u64 >= counts_held {
+            Err(Error::CountedPastTheEnd {
+                at: count_at,
+                holds: counts_held,
+            })
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -950,28 +979,14 @@ impl<'a> Pass<'_, 'a> {
         &mut self,
         draws: Records,
         counts: Records,
-        counted: Counted,
+        each: &[Counted],
     ) -> &mut Self {
-        let Counted {
-            first,
-            most,
-            count_at,
-        } = counted;
         let holds = self.graph.holds(draws, BYTES_OF_A_WRITTEN_DRAW);
         let counts_held = self.graph.holds(counts, BYTES_OF_A_COUNT);
 
-        let said = if u64::from(first) + u64::from(most) > holds {
-            Err(Error::MoreIsDrawnThanWasWritten { first, most, holds })
-        } else if u64::from(count_at) >= counts_held {
-            Err(Error::CountedPastTheEnd {
-                at: count_at,
-                holds: counts_held,
-            })
-        } else {
-            Ok(())
-        };
-
-        self.graph.heard(said);
+        for counted in each {
+            self.graph.heard(counted.stays_within(holds, counts_held));
+        }
 
         if let Some(Work {
             does:
@@ -985,7 +1000,7 @@ impl<'a> Pass<'_, 'a> {
             let had = as_counted.replace(AsCounted {
                 draws: draws.0.resource(),
                 counts: counts.0.resource(),
-                of: counted,
+                each: each.to_vec(),
             });
 
             if had.is_some() {

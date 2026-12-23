@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     bodies::{Held, reach_over, reaches_of},
-    clustered::{self, Clustered, bytes_of_clusters},
+    clustered::{self, Clustered, most_bytes_of_clusters},
     error::{Error, Result},
     eye::Basis,
     morphed::{self, Morphed},
@@ -128,7 +128,7 @@ impl ShapeSource {
             .map(|stage| {
                 u64::from(stage.corners) * of_a_corner
                     + u64::from(stage.covers) * (BYTES_OF_A_TRIANGLE + BYTES_OF_A_TRACED_TRIANGLE)
-                    + bytes_of_clusters(stage)
+                    + most_bytes_of_clusters(stage)
             })
             .collect()
     }
@@ -350,7 +350,7 @@ impl Loader {
                 hierarchy,
                 &shape.grid,
                 shape.corners,
-                (shape.indices.len() / 3) as u32,
+                shape.indices.len() as u32,
             )
         });
 
@@ -360,11 +360,9 @@ impl Loader {
             .into_iter()
             .chain(shape.besides.bytes.iter().copied())
             .collect();
-        let of_the_clusters = written.iter().flat_map(|written| &written.indices);
         let indices: Vec<u8> = shape
             .indices
             .iter()
-            .chain(of_the_clusters)
             .flat_map(|index| index.to_ne_bytes())
             .collect();
         let words = written.as_ref().map_or(0, |written| written.words.len());

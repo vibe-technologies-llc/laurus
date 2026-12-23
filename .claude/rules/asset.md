@@ -246,7 +246,8 @@ renderer draws by them and is blind to this crate; climbing one, storing it and 
 **It stands beside the clumps and changes nothing of them.** Corners, indices and `Clump`s are what they were to the last
 bit, and the traced world is loaded from them. Its finest clusters are the same triangles over the same corners
 (`the_finest_clusters_are_the_mesh_to_the_last_bit`), and coarser ones name corners of the mesh too, so no level brings a
-corner of its own: one buffer of corners serves both, and a cluster costs four bytes a corner and three a triangle.
+corner of its own: one buffer of corners serves both, and a cluster costs four bytes a corner and three a triangle, on the card a
+corner less and a triangle six (`render.md`, *Drawn by clusters*).
 
 ### The layout
 
