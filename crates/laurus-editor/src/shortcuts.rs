@@ -17,7 +17,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 4] = [
+pub const HELD: [(&str, &[Does]); 6] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -51,12 +51,12 @@ pub const HELD: [(&str, &[Does]); 4] = [
         ],
     ),
     (
-        "The nodes of a material, once Tab stops at them",
+        "The nodes of a material or an effect, once Tab stops at them",
         &[
             ("Go to the node that way", "Arrows"),
             ("Choose more on the way", "Shift and arrows"),
             ("Move what is chosen", "Ctrl and arrows"),
-            ("Search for a node and add it", "A"),
+            ("Search for a node and add it", "A, Space"),
             ("Choose all", "Ctrl+A"),
             (
                 "Copy, cut and paste, a picture too",
@@ -69,6 +69,24 @@ pub const HELD: [(&str, &[Does]); 4] = [
             ("Delete", "Delete"),
             ("Fit it in the view", "F"),
             ("Go nearer and further", "+, -"),
+        ],
+    ),
+    (
+        "The stops of a node, once Tab stops at them",
+        &[
+            ("Go to the stop beside", "Left, Right"),
+            ("Move the stop", "Ctrl and arrows"),
+            ("Add one after it", "Enter"),
+            ("Remove it", "Delete"),
+        ],
+    ),
+    (
+        "The effect that plays, once Tab stops at it",
+        &[
+            ("Turn it", "Arrows"),
+            ("Go nearer and further", "+, -"),
+            ("See all of it", "Home"),
+            ("Hold it still, and let it play", "Enter"),
         ],
     ),
     (
@@ -132,7 +150,10 @@ fn works_on_the_nodes(ui: &Ui, bench: &mut Bench) {
         bench.deletes_the_chosen_nodes();
     }
 
-    if pressed(Modifiers::NONE, Pressed::A) {
+    if [Pressed::A, Pressed::Space]
+        .into_iter()
+        .any(|key| pressed(Modifiers::NONE, key))
+    {
         bench.noding.asks_to_add(None, None);
     }
 
@@ -224,6 +245,14 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         && let Some(document) = &mut bench.document
     {
         document.undo();
+    }
+
+    if bench.noding.stops_are_worked_on {
+        if pressed(Modifiers::NONE, Pressed::Delete) {
+            bench.removes_the_chosen_stop();
+        }
+
+        return;
     }
 
     if bench.noding.is_worked_in {

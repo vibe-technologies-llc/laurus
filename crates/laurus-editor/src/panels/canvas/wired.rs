@@ -34,7 +34,6 @@ const LEAST_TYPE_OF_A_ROW: f32 = 8.0;
 const MAP: Vec2 = vec2(132.0, 84.0);
 const ROOM_FOR_A_MAP: Vec2 = vec2(360.0, 260.0);
 const STRIPE: f32 = 3.0;
-pub const NAMED: &str = "Nodes of the material";
 pub const ADDS_HERE: &str = "Add a node here…";
 pub const PASTES_HERE: &str = "Paste";
 pub const OPENS_A_GROUP: &str = "Open the group";
@@ -58,7 +57,7 @@ pub struct Boxed<'a> {
     pub gives: Vec<Port>,
     pub wrong: Option<String>,
     pub opens: bool,
-    pub is_unread: bool,
+    pub is_unread: Option<&'static str>,
 }
 
 pub struct Wire<'a> {
@@ -69,6 +68,7 @@ pub struct Wire<'a> {
 }
 
 pub struct Seen<'a> {
+    pub named: &'a str,
     pub boxes: Vec<Boxed<'a>>,
     pub wires: Vec<Wire<'a>>,
     pub chosen: &'a BTreeSet<Id>,
@@ -225,8 +225,8 @@ impl Boxed<'_> {
             told = format!("{told}, {} {}", port.said, port.says);
         }
 
-        if self.is_unread {
-            told += ", nothing worn reads it";
+        if let Some(why) = self.is_unread {
+            told = format!("{told}, {why}");
         }
 
         if let Some(wrong) = &self.wrong {
@@ -330,7 +330,7 @@ pub fn graph(
 
     canvas.frames_within(rect, bounds, FITTED);
 
-    let stop = aloud::stop(ui, rect, "nodes", NAMED);
+    let stop = aloud::stop(ui, rect, "nodes", seen.named);
     let background = ui.interact(
         rect,
         ui.scope_id().with("canvas"),
@@ -533,7 +533,7 @@ fn plate(ui: &Ui, canvas: &Canvas, drawn: &Drawn<'_>, (is_chosen, is_hovered): (
     painter.rect_filled(
         Rect::from_min_size(rect.min, vec2(rect.width(), STRIPE * zoom)),
         look::ROUND,
-        if of.is_unread {
+        if of.is_unread.is_some() {
             look::BORDER
         } else {
             of.colour

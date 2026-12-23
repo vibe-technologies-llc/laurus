@@ -93,10 +93,14 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   with one led out of the view (`the_eye_goes_along_with_a_brush_led_out_of_sight_and_is_moved_by_control_while_one_is_held`). The pointer leads again as
   soon as it moves over the view (`the_pointer_leads_the_brush_again_as_soon_as_it_moves_over_the_view`). The view says where the brush is and what tile or
   height is there, and when it is over a hole.
-- **The nodes of a material are one stop** (`nodes_are_worked_on_by_keys_alone`): arrows go from node to node, Shift takes more in, Control moves them a square of the grid, `A` searches for one to add, whose
+- **The nodes of a material or an effect are one stop** (`nodes_are_worked_on_by_keys_alone`): arrows go from node to node, Shift takes more in, Control moves them a square of the grid, `A` or Space searches for one to add, whose
   rows are gone through while the word is typed, Enter goes into a group and Backspace out of it, and Ctrl+G, Ctrl+D, Ctrl+C, Ctrl+X and Ctrl+V do there what they say. Each
   says what it is, what it takes from where, and what is wrong at it. A wire is joined and cut in the rows beside, where each socket has a menu
   of all that fits (`a_wire_is_joined_and_cut_without_a_pointer_and_heard_by_a_screen_reader`).
+- **The stops of a curve and of colours are one stop each** (`the_points_of_a_curve_are_added_moved_and_removed_by_keys_each_in_a_deed`): arrows go from one to the next, Control moves it, Enter adds one after it and Delete takes it away,
+  and each says where it lies and what it is there. The rows below type the same numbers.
+- **An effect that plays beside its nodes is one stop** (`what_plays_is_turned_and_drawn_near_by_the_pointer_and_by_keys`): arrows turn it, plus and minus go nearer and further, Home sees all of it and Enter holds it still. Beginning
+  again, holding and its time have buttons and a slider of their own (`what_plays_is_held_begun_again_and_stood_anywhere_in_its_time_without_a_pointer`).
 - **The palette of tiles is one stop too**: arrows choose a tile, with Shift a stamp of several, and Enter goes to the view to paint with it
   (`a_tile_taken_by_keys_in_the_palette_is_painted_with_once_enter_goes_to_the_view`). While sides or feels are marked in it Enter or Space marks where one stands and Shift
   with arrows marks along.

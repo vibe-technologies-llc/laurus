@@ -140,6 +140,7 @@ fn what_was_changed_in_a_material_and_not_saved_is_taken_up_again() {
         pictures: document.changed_pictures(),
         clips: document.changed_clips(),
         materials: document.changed_materials(),
+        effects: Vec::new(),
         shared: document.changed_shared_values(),
         called: Vec::new(),
     };

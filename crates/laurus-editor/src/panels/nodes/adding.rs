@@ -148,10 +148,14 @@ pub fn show(
     mut adding: Adding,
 ) -> Went {
     let is_within_a_group = !bench.noding.within.is_empty();
-    let offers = adding
-        .offers
-        .take()
-        .unwrap_or_else(|| could_be_added(here, is_within_a_group, adding.end.as_ref()));
+    let offers = adding.offers.take().unwrap_or_else(|| {
+        could_be_added(
+            bench.noding.making,
+            here,
+            is_within_a_group,
+            adding.end.as_ref(),
+        )
+    });
 
     let id = Salt::unique("adding a node");
     let room = ui.ctx().content_rect().shrink(look::PAD);

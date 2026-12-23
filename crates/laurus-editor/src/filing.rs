@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{write_through, write_whole};
-use laurus_scene::{Id, MaterialFile, Wears, folder_of_the_clips_of};
+use laurus_scene::{EffectFile, Id, Wears, folder_of_the_clips_of};
 use toml::{Table, Value};
 
 use crate::{
@@ -21,6 +21,7 @@ const MOST_TURNS: u32 = 1000;
 pub const PROJECT: &str = "project.toml";
 const PREFABS: &str = "scenes";
 const MATERIALS: &str = "materials";
+const EFFECTS: &str = "effects";
 const WEARS: &str = "wears";
 const TOML: &str = "toml";
 const SLANG: &str = "slang";
@@ -43,6 +44,7 @@ pub struct Moving {
     pub moved: Moved,
     pub names: BTreeMap<String, String>,
     pub materials: Vec<Drafted>,
+    pub effects: Vec<Drafted<EffectFile>>,
     pub called: Vec<[Stands; 2]>,
 }
 
@@ -194,7 +196,7 @@ impl Shelves {
         name: &str,
         into: Option<&str>,
         document: &Document,
-        (others, materials): (&[PathBuf], &[Stands]),
+        (others, materials, effects): (&[PathBuf], &[Stands], &[Stands]),
     ) -> std::result::Result<Moving, Refused> {
         let not_here = || Refused::NotInTheProject(name.to_owned());
         let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
@@ -285,10 +287,22 @@ impl Shelves {
             names.extend(renamed.map(|anew| (text.to_owned(), anew)));
         }
 
-        let materials = self.materials_naming(materials, document, &moved)?;
+        let materials = self.naming(
+            (materials, &moved),
+            |file| document.material(file),
+            |material, anew| material.renamed(anew),
+        )?;
+        let effects = self.naming(
+            (effects, &moved),
+            |file| document.effect(file),
+            |effect, anew| effect.renamed(anew),
+        )?;
+
         let called = document
             .materials()
+            .chain(document.effects())
             .chain(materials.iter().map(|drafted| drafted.stands.clone()))
+            .chain(effects.iter().map(|drafted| drafted.stands.clone()))
             .filter_map(|stands| {
                 let path = moved_to(&stands.path, &moved)?;
                 let is_beside = self.beside.join(&stands.file) == stands.path;
@@ -319,26 +333,26 @@ impl Shelves {
             moved,
             names,
             materials,
+            effects,
             called,
         })
     }
 
-    fn materials_naming(
+    fn naming<'a, File: OwnFile + 'a>(
         &self,
-        materials: &[Stands],
-        document: &Document,
-        moved: &Moved,
-    ) -> std::result::Result<Vec<Drafted>, Refused> {
+        (files, moved): (&[Stands], &Moved),
+        held: impl Fn(&str) -> Option<&'a File>,
+        renamed: impl Fn(&File, &dyn Fn(&str) -> Option<String>) -> Option<File>,
+    ) -> std::result::Result<Vec<Drafted<File>>, Refused> {
         let mut naming = Vec::new();
 
-        for stands in materials
+        for stands in files
             .iter()
             .filter(|stands| stands.path.starts_with(&self.project))
         {
-            let held = document
-                .material(&stands.file)
+            let held = held(&stands.file)
                 .cloned()
-                .map_or_else(|| <MaterialFile as OwnFile>::read(&stands.path), Ok);
+                .map_or_else(|| File::read(&stands.path), Ok);
 
             let Ok(held) = held else {
                 if let Some(text) = text_of(&stands.path) {
@@ -347,9 +361,9 @@ impl Shelves {
 
                 continue;
             };
-            let renamed = held.renamed(|file| self.renamed(file, &self.beside, moved));
+            let anew = |file: &str| self.renamed(file, &self.beside, moved);
 
-            naming.extend(renamed.map(|says| Drafted {
+            naming.extend(renamed(&held, &anew).map(|says| Drafted {
                 stands: stands.clone(),
                 says,
             }));
@@ -426,9 +440,26 @@ impl Shelves {
         folder: Option<&str>,
         like: &str,
     ) -> std::result::Result<PathBuf, Refused> {
+        self.free_among(folder, MATERIALS, like)
+    }
+
+    pub fn effect_in(
+        &self,
+        folder: Option<&str>,
+        like: &str,
+    ) -> std::result::Result<PathBuf, Refused> {
+        self.free_among(folder, EFFECTS, like)
+    }
+
+    fn free_among(
+        &self,
+        folder: Option<&str>,
+        usual: &str,
+        like: &str,
+    ) -> std::result::Result<PathBuf, Refused> {
         let folder = match folder {
             Some(_) => self.folder(folder)?,
-            None => self.project.join(MATERIALS),
+            None => self.project.join(usual),
         };
 
         free_in(&folder, called_after(like), TOML)
@@ -541,12 +572,12 @@ pub fn moves(moved: &Moved) -> Result<()> {
         })
 }
 
-pub fn makes_a_material(path: &Path, material: &MaterialFile) -> Result<()> {
+pub fn makes_its_own(path: &Path, says: &impl OwnFile) -> Result<()> {
     if let Some(folder) = path.parent() {
         made(folder)?;
     }
 
-    material.writes(path)
+    says.writes(path)
 }
 
 pub fn makes_code(path: &Path, text: &str) -> Result<()> {

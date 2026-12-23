@@ -148,6 +148,28 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
     MaterialOfSomebodyElse { path: PathBuf },
+    #[error("there is no effect {file}, beside the scene, in the project or among the sources")]
+    NoSuchEffect { file: String },
+    #[error("the effect could not be read from {}", path.display())]
+    ReadingAnEffect {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is no effect that makes sense", path.display())]
+    NoEffect {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_scene::Error>,
+    },
+    #[error("the effect could not be saved as {}", path.display())]
+    SavingAnEffect {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    EffectOfSomebodyElse { path: PathBuf },
     #[error("the values a project shares could not be read from {}", path.display())]
     ReadingSharedValues {
         path: PathBuf,

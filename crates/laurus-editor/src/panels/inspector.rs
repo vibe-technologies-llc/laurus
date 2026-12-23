@@ -24,7 +24,10 @@ use laurus_scene::{
     Part as _, Parts, Registered, Shown as As, Value, Written,
 };
 
-use self::{coded::VALUES, noded::NODE};
+use self::{
+    coded::VALUES,
+    noded::{NAMES_AN_EFFECT, NODE},
+};
 use crate::{
     bench::{Ask, Bench, CODE, FieldOf, FieldOfAFile},
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
@@ -55,6 +58,7 @@ const BEGINS_A_LINE: &str = "Shift+Enter begins another line";
 const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
 pub const OPENS_THE_MATERIAL: &str = "Open the material";
+pub const OPENS_THE_EFFECT: &str = "Open the effect";
 pub const OPENS_ITS_CODE: &str = "Open its code";
 pub const WRITES_ITS_CODE: &str = "Work it out by code";
 const WHAT_CODE_IS: &str =
@@ -389,8 +393,12 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         return;
     }
 
-    if let Some(OpensAFile(_, file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
-        bench.opens_a_material(&file);
+    if let Some(OpensAFile(opens, file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
+        if opens == Opens::AnEffect {
+            bench.asks.push(Ask::OpenNodes(file));
+        } else {
+            bench.opens_a_material(&file);
+        }
 
         return;
     }
@@ -2069,8 +2077,10 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 35] = [
+    const NAMED: [(&str, &str, FileKind); 37] = [
         (NODE, FILE, FileKind::Picture),
+        (NODE, NAMES_AN_EFFECT, FileKind::Effect),
+        ("effect", FILE, FileKind::Effect),
         ("sound", FILE, FileKind::Sound),
         ("layer", FILE, FileKind::Sound),
         ("music", "stinger", FileKind::Sound),
@@ -2146,6 +2156,7 @@ struct DroppedOn(Option<(FieldOfAFile, Vec<PathBuf>)>);
 enum Opens {
     #[default]
     AMaterial,
+    AnEffect,
     ItsCode,
     CodeToBeWritten,
 }
@@ -2157,6 +2168,7 @@ impl Opens {
     const fn of(kind: FileKind, held: &str) -> Option<Self> {
         match (kind, held.is_empty()) {
             (FileKind::Material, false) => Some(Self::AMaterial),
+            (FileKind::Effect, false) => Some(Self::AnEffect),
             (FileKind::Shader, false) => Some(Self::ItsCode),
             (FileKind::Shader, true) => Some(Self::CodeToBeWritten),
             _ => None,
@@ -2165,7 +2177,7 @@ impl Opens {
 
     const fn glyph(self) -> Icon {
         match self {
-            Self::AMaterial | Self::ItsCode => Icon::Edit,
+            Self::AMaterial | Self::AnEffect | Self::ItsCode => Icon::Edit,
             Self::CodeToBeWritten => Icon::Add,
         }
     }
@@ -2173,6 +2185,7 @@ impl Opens {
     const fn said(self) -> &'static str {
         match self {
             Self::AMaterial => OPENS_THE_MATERIAL,
+            Self::AnEffect => OPENS_THE_EFFECT,
             Self::ItsCode => OPENS_ITS_CODE,
             Self::CodeToBeWritten => WRITES_ITS_CODE,
         }
@@ -2339,6 +2352,7 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         && look::icon_button(ui, opens.glyph(), opens.said())
             .on_hover_text(match opens {
                 Opens::AMaterial => format!("Open {held} here"),
+                Opens::AnEffect => format!("Open {held} in the Nodes pane"),
                 Opens::ItsCode => format!("Open {held} in the Scripts pane"),
                 Opens::CodeToBeWritten => WHAT_CODE_IS.to_owned(),
             })

@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_scene::{MaterialFile, SharedFile};
+use laurus_scene::{EffectFile, MaterialFile, SharedFile};
 
 use super::what_is_at;
 use crate::error::{Error, Result};
@@ -89,6 +89,37 @@ impl OwnFile for MaterialFile {
 
     fn is_of_somebody_else(path: &Path) -> Error {
         Error::MaterialOfSomebodyElse {
+            path: path.to_owned(),
+        }
+    }
+}
+
+impl OwnFile for EffectFile {
+    fn read(path: &Path) -> Result<Self> {
+        let text = text_at(path).map_err(|source| Error::ReadingAnEffect {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        Self::read(&text).map_err(|source| Error::NoEffect {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingAnEffect {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::EffectOfSomebodyElse {
             path: path.to_owned(),
         }
     }

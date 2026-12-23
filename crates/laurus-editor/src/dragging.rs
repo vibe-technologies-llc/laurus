@@ -132,6 +132,7 @@ pub const fn one_of(kind: Kind) -> &'static str {
         Kind::Sky => "a sky",
         Kind::Table => "a table of colours",
         Kind::Material => "a material",
+        Kind::Effect => "an effect",
         Kind::Shader => "the code of a surface",
         Kind::Values => "a file of shared values",
     }

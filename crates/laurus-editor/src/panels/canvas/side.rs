@@ -79,7 +79,10 @@ pub fn titled(ui: &mut Ui, (icon, said): (Icon, &str), deletes: &str) -> bool {
                 .frame(false)
                 .sense(Sense::hover()),
         );
-        ui.add(egui::Label::new(look::title(said)).truncate());
+        ui.scope(|ui| {
+            ui.set_max_width((ui.available_width() - look::CONTROL - look::GAP).max(0.0));
+            ui.add(egui::Label::new(look::title(said)).truncate());
+        });
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             look::icon_button(ui, Icon::Delete, deletes)

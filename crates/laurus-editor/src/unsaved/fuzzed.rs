@@ -6,7 +6,7 @@ use std::{
 
 use laurus_asset::Heights;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
-use laurus_scene::{Id, MadeClip, MaterialFile, SharedFile, name_of_a_made_clip};
+use laurus_scene::{EffectFile, Id, MadeClip, MaterialFile, SharedFile, name_of_a_made_clip};
 
 use super::{
     Beside, Changed, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within,
@@ -18,8 +18,9 @@ const SCENE: &str = "/somewhere/scene.toml";
 const HILLS: &str = "hills.png";
 const LEAP: &str = "fox.clips/leap.toml";
 const OAK: &str = "oak.toml";
+const SPARKS: &str = "sparks.toml";
 const VALUES: &str = "values.toml";
-const WORDS: [&str; 45] = [
+const WORDS: [&str; 49] = [
     "laurus",
     "version",
     "\"unsaved\"",
@@ -35,6 +36,10 @@ const WORDS: [&str; 45] = [
     "says",
     "\"laurus = \\\"material\\\"\\nversion = 1\\nmetal = 0.5\\n\"",
     "\"/somewhere/oak.toml\"",
+    "effects",
+    "[[effects]]",
+    "\"laurus = \\\"effect\\\"\\nversion = 1\\n[nodes.goes]\\nis = \\\"emitter\\\"\\n\"",
+    "\"/somewhere/sparks.toml\"",
     "shared",
     "[[shared]]",
     "\"laurus = \\\"values\\\"\\nversion = 1\\n[values.rain]\\nis = \\\"number\\\"\\n\"",
@@ -117,6 +122,19 @@ fn oak() -> Drafted {
     }
 }
 
+fn sparks() -> Drafted<EffectFile> {
+    Drafted {
+        stands: Stands {
+            file: SPARKS.to_owned(),
+            path: PathBuf::from("/somewhere").join(SPARKS),
+        },
+        says: EffectFile::read(
+            "laurus = \"effect\"\nversion = 1\n[nodes.goes]\nis = \"emitter\"\n",
+        )
+        .expect("an effect"),
+    }
+}
+
 fn weather() -> Drafted<SharedFile> {
     Drafted {
         stands: Stands {
@@ -183,6 +201,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 pictures: &pictures,
                 clips: &[leap(Some(MadeClip::from_a_clip("run")))],
                 materials: &materials,
+                effects: &[sparks()],
                 shared: &[weather()],
             },
             &called,
@@ -247,6 +266,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                         pictures: &besides,
                         clips: &kept.clips,
                         materials: &kept.materials,
+                        effects: &kept.effects,
                         shared: &kept.shared,
                     },
                     &kept.called,

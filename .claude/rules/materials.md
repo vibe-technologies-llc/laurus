@@ -311,15 +311,15 @@ roughness = 0.4
 
 ### On the canvas
 
-- **The Nodes pane (`panels/nodes.rs`) shows the material the inspector has**, a tab beside the view when it is first asked for: by *Open its nodes* or *Make it of nodes* there, *Open its nodes* of the
+- **The Nodes pane (`panels/nodes.rs`) shows the material the inspector has**, or an effect opened there (`effects.md`), a tab beside the view when it is first asked for: by *Open its nodes* or *Make it of nodes* there, *Open its nodes* of the
   file's menu, or *Make a material of nodes* of the menu of a folder. It is in no layout until then, and
   while it stands before the view nothing of the world shows between the panes (`nothing_of_the_world_shows_between_the_panes_while_a_tab_is_before_the_view`). One made of values becomes nodes that give what it said
   (`a_plain_material_is_made_of_nodes_that_give_what_it_said`).
 - **Every edit is one deed of the document** through `noding.rs`, a drag one, undone with the scene's
   (`a_node_is_made_joined_moved_cut_and_deleted_with_the_pointer_and_each_is_undone`), and shown at once on the ball and on all that wears it.
-- **A node is added by searching for it**, by the plus, a double click, `A`, or a wire let go over nothing, which offers only what fits and joins it. Places are snapped to a grid but with
+- **A node is added by searching for it**, by the plus, a double click, `A` or Space, or a wire let go over nothing, which offers only what fits and joins it. Places are snapped to a grid but with
   Control, a small map stands in a corner where there is room, and each node wears a small picture of what it gives there, worked out by hand on a thread
-  (`panels/nodes/pictured.rs`).
+  (`panels/nodes/pictured.rs`). The stops of a `ramp` and a `curve` are dragged on a strip beside (`panels/nodes/stops.rs`, `effects.md`).
 - **Below stand how long it took to compile, how many nodes, and what is wrong**, each fault a way to its node, which is ringed.
 - **A picture let go over the canvas, or pasted there, is a node**: from the Files pane, from outside, or from the clipboard, copied into the project where it is not of it
   (`a_picture_dropped_or_pasted_becomes_a_node_with_what_it_holds_guessed`). What it holds is guessed by the words of its name, and of a pasted one by its texels, said in a note

@@ -1,14 +1,20 @@
+use std::sync::LazyLock;
+
 use egui::{Button, DragValue, Id as Salt, Label, RichText, Sense, Ui, vec2};
 use laurus_scene::{
     Id, Kind, Value,
     nodes::{
-        Carries, FARTHEST, FILE, HOLDS, Holds, MOST_STOPS, MOST_TAKEN, Making, Node,
-        Nodes as Graph, OF, OFFERED, Output, READS, STOPS, Said, Setting, Socket, Sort, TAKES,
-        TEXT, USUAL, Unwired, may_name_what_is_taken,
+        Carries, FARTHEST, FILE, HOLDS, Holds, MOST_TAKEN, Making, Node, Nodes as Graph, OF,
+        OFFERED, Output, READS, STOPS, Said, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired,
+        may_name_what_is_taken,
     },
 };
 
-use super::{Wrong, icon_of, said_of_nothing_wired, wrong_at};
+use super::{
+    Wrong, icon_of, said_of_nothing_wired,
+    stops::{self, Anew},
+    wrong_at,
+};
 use crate::{
     bench::{Ask, Bench},
     glyph::Icon,
@@ -21,7 +27,7 @@ use crate::{
         },
         inspector::{
             material::{picture, seen_on},
-            noded::{Row, take_what_was_dropped},
+            noded::{NAMES_AN_EFFECT, Row, take_what_was_dropped},
             three,
         },
         picker,
@@ -38,7 +44,6 @@ const IS_NOT_SHARED: &str = "The project shares no value of this name";
 const LETTERS: [&str; 2] = ["X", "Y"];
 pub const DELETES: &str = "Delete the node";
 pub const GOES_IN: &str = "Open the group";
-pub const ADDS_A_STOP: &str = "Add a stop";
 pub const ADDS_WHAT_IS_TAKEN: &str = "Take one more";
 const CHANGES_EVERY_OF: [&str; 2] = [OF, HOLDS];
 
@@ -74,13 +79,15 @@ pub fn show(
     wrong: &[Wrong],
 ) {
     scrolled(ui, "nodes beside", |ui, wide| {
-        picture(ui, bench, file, pictured);
-        seen_on(ui, bench);
-        look::rule(ui);
+        if bench.noding.making == Making::Material {
+            picture(ui, bench, file, pictured);
+            seen_on(ui, bench);
+            look::rule(ui);
+        }
 
         match bench.noding.chosen.len() {
             0 => {
-                aside(ui, "Choose a node, or press A to add one");
+                small(ui, "Choose a node, or press A to add one", look::DIM);
             }
 
             1 => {
@@ -258,7 +265,23 @@ fn of_a_setting(
     let name = setting.name;
 
     match setting.holds {
-        Holds::Stops { are_colours } => return of_stops(ui, bench, node, are_colours),
+        Holds::Stops { are_colours } => {
+            let anew = stops::show(ui, bench, (id, node), are_colours);
+
+            return anew.map(
+                |Anew {
+                     stops,
+                     is_of_a_hand,
+                 }| {
+                    Asks::Says(Change {
+                        name: STOPS.to_owned(),
+                        said: Some(Said::Stops(stops)),
+                        is_of_a_hand,
+                    })
+                },
+            );
+        }
+
         Holds::Named => return of_what_is_taken(ui, id, node),
         Holds::Text(_) => return of_lines(ui, id, node, &said),
         Holds::Shared => return of_what_it_reads(ui, bench, (id, node), wide),
@@ -286,13 +309,27 @@ fn of_a_setting(
         Holds::Whole { least, most, .. } => (number(least, most), Some([least, most]), true),
         Holds::Colour(_) => (Kind::Colour, None, false),
         Holds::Flag(_) => (Kind::Flag, None, false),
-        Holds::OneOf(choices) => (Kind::OneOf(choices), None, false),
+
+        Holds::OneOf(choices) => {
+            let choices = if name == OF && matches!(node.is, Sort::Takes | Sort::Gives) {
+                carried_in(bench.noding.making)
+            } else {
+                choices
+            };
+
+            (Kind::OneOf(choices), None, false)
+        }
+
         _ => (Kind::Text, None, false),
     };
 
     let changed = row(ui, &said, wide, |ui| {
         let shown = Row {
-            name,
+            name: if matches!(setting.holds, Holds::EffectFile) {
+                NAMES_AN_EFFECT
+            } else {
+                name
+            },
             said: &said,
             kind,
             usual,
@@ -311,6 +348,26 @@ fn of_a_setting(
             is_of_a_hand,
         })
     })
+}
+
+fn carried_in(making: Making) -> &'static [&'static str] {
+    static CARRIED: [LazyLock<Vec<&'static str>>; 2] = [
+        LazyLock::new(|| names_carried_in(Making::Material)),
+        LazyLock::new(|| names_carried_in(Making::Effect)),
+    ];
+
+    match making {
+        Making::Material => &CARRIED[0],
+        Making::Effect => &CARRIED[1],
+    }
+}
+
+fn names_carried_in(making: Making) -> Vec<&'static str> {
+    Carries::ALL
+        .into_iter()
+        .filter(|carries| carries.is_of(making))
+        .map(Carries::name)
+        .collect()
 }
 
 fn reads_as_it_is(bench: &Bench, node: &Node) -> bool {
@@ -464,80 +521,6 @@ fn of_what_is_taken(ui: &mut Ui, id: &Id, node: &Node) -> Option<Asks> {
             is_of_a_hand: false,
         })
     })
-}
-
-fn of_stops(ui: &mut Ui, bench: &Bench, node: &Node, are_colours: bool) -> Option<Asks> {
-    let held = node.stops();
-    let mut stops = held.clone();
-    let mut goes = None;
-
-    title(ui, "Stops");
-
-    for (at, stop) in stops.iter_mut().enumerate() {
-        ui.push_id(("stop", at), |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = look::SMALL;
-
-                let wide = (ui.available_width() - look::CONTROL - 2.0 * look::SMALL) * 0.5;
-                let named = format!("Stop {}", at + 1);
-
-                look::number(
-                    ui,
-                    wide,
-                    DragValue::new(&mut stop[0]).speed(0.005).max_decimals(3),
-                )
-                .accessible_name(format!("{named} lies at"))
-                .on_hover_text("Where it lies");
-
-                ui.scope(|ui| {
-                    ui.set_max_width(wide);
-
-                    if are_colours {
-                        let row = Row {
-                            name: STOPS,
-                            said: &format!("{named} colour"),
-                            kind: Kind::Colour,
-                            usual: None,
-                            is_whole: false,
-                        };
-                        let colour = Value::Three([stop[1], stop[2], stop[3]]);
-
-                        if let Some(Value::Three([red, green, blue])) = row.show(ui, &colour, bench)
-                        {
-                            *stop = [stop[0], red, green, blue];
-                        }
-                    } else {
-                        look::number(
-                            ui,
-                            wide,
-                            DragValue::new(&mut stop[1]).speed(0.005).max_decimals(3),
-                        )
-                        .accessible_name(format!("{named} is as high as"))
-                        .on_hover_text("How high it is there");
-                    }
-                });
-
-                if held.len() > 1
-                    && look::icon_button(ui, Icon::Remove, &format!("Remove stop {}", at + 1))
-                        .clicked()
-                {
-                    goes = Some(at);
-                }
-            });
-        });
-    }
-
-    if let Some(at) = goes {
-        stops.remove(at);
-    }
-
-    if stops.len() < MOST_STOPS && ui.button(ADDS_A_STOP).clicked() {
-        let last = stops.last().copied().unwrap_or_default();
-
-        stops.push([last[0] + 0.1, last[1], last[2], last[3]]);
-    }
-
-    (stops != held).then(|| says(STOPS, Said::Stops(stops)))
 }
 
 fn as_wide(said: &Said, takes: Carries) -> Option<[f64; 3]> {

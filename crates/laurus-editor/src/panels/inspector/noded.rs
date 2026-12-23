@@ -7,6 +7,7 @@ use super::{DroppedOn, Edited, FieldOfAFile};
 use crate::bench::Bench;
 
 pub const NODE: &str = "node";
+pub const NAMES_AN_EFFECT: &str = "effect";
 
 #[derive(Clone, Copy)]
 pub struct Row<'a> {

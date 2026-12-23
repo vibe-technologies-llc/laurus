@@ -105,7 +105,7 @@ goes in the window, which events the world hears and where the eye stands.
   that fails leaves what is not written unsaved
   (`a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can`). A new picture no part names any more is
   not written.
-- **A material that is changed is of the document too** (`materials.md`), and so are the values a project shares, by the same `OwnFiles`; both are written between the two.
+- **A material that is changed is of the document too** (`materials.md`), and so are the effects opened or named (`effects.md`) and the values a project shares, by the same `OwnFiles` (`Own` holds the three); all are written between the two.
 - **The pictures are encoded and written on a thread of their own**, one after another, each through a temporary file and a
   rename, so the file that was there is whole until the new one is (`a_save_goes_on_beside_the_document_and_the_old_file_is_whole_until_it_is_done`).
   `Document::save` only begins it; `finishes_saving` is asked each frame, takes in what the thread wrote and only then writes the
@@ -635,7 +635,7 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 - **A scene shows the picture the hub keeps of it** (`picture_of_a_scene`), taken of the view as it was last saved or left, and its icon until there is one.
 - **A tile of a picture shows the picture, one of a model the model, one of a video a still of it and one of a sky the sky** (`Pictured`, `pictured.rs`): fitted inside its
   well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
-  picture on whole pixels. A material is a ball that wears it (`materials.md`). Sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
+  picture on whole pixels. A material is a ball that wears it (`materials.md`). Sounds, scripts, effects and fonts keep their icons, and so does every row of the list. A tile shows its
   icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
   (`a_picture_shows_its_icon_until_it_is_ready_and_then_itself_and_a_broken_one_keeps_its_icon`).
 - **No frame waits for a picture.** A picture is read, decoded and shrunk to `MOST_TEXELS_ACROSS` on a thread of its own,
@@ -703,7 +703,7 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   hung from itself or from what hangs from it is refused by name
   (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over
   opens after `OPENS_AFTER`, and the list scrolls near its edges by `POINTS_A_SECOND_IT_SCROLLS`.
-- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, materials, the font of
+- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, materials, effects, the font of
   words, and the pictures of terrain, ground, strewn, picture, sprite and tilemap parts,
   `a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_another_kind_is_refused`)
   and refuses one of another kind by the kind it takes. A font is for a field alone: the view and the tree refuse it, since
@@ -1190,7 +1190,7 @@ value chosen; it stands below the view in the workspace that animates.
   document. The Motion pane and the Mind pane both draw by it, with the rows beside it in `panels/canvas/side.rs`, so neither has
   a box, a wire or a condition field of its own.
 - **Nodes with sockets are drawn on the same canvas by `panels/canvas/wired.rs`**: how it is moved, zoomed, framed, gone through and moved in by keys is the one `Canvas` of both, and
-  only the boxes, sockets, wires, grid and map are its own. The Nodes pane uses it (`materials.md`, *On the canvas*). A word there is never cut sideways: it
+  only the boxes, sockets, wires, grid and map are its own. The Nodes pane uses it, for materials (`materials.md`, *On the canvas*) and for effects (`effects.md`, *On the canvas*). A word there is never cut sideways: it
   shrinks no further than can be read and is left out where the zoom has no room for it
   (`the_nodes_are_drawn_in_every_window_with_nothing_cut_short`).
 

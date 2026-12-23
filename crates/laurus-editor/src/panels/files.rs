@@ -60,6 +60,7 @@ pub const SHOWS_TILES: &str = "Show as tiles";
 pub const SHOWS_ROWS: &str = "Show as a list";
 pub const TILE_SIZE: &str = "Size of the tiles";
 pub const MAKES_A_MATERIAL: &str = "New material";
+pub const MAKES_AN_EFFECT: &str = "New effect";
 pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
@@ -805,12 +806,16 @@ impl Files {
         match now.map(|now| &items[now]).filter(|_| pressed.opens) {
             Some(Item::Folder(folder)) => self.opens(Some(folder.clone())),
 
-            Some(Item::File(found)) if found.kind.goes_into_a_scene() => {
+            Some(Item::File(found)) if found.kind.goes_there_when_pressed() => {
                 *to_place = Some(found.clone());
             }
 
             Some(Item::File(found)) if found.kind == Kind::Material => {
                 bench.asks.push(Ask::OpenMaterial(found.file.clone()));
+            }
+
+            Some(Item::File(found)) if found.kind == Kind::Effect => {
+                bench.asks.push(Ask::OpenNodes(found.file.clone()));
             }
 
             Some(Item::File(found)) if found.kind == Kind::Values => {
@@ -990,6 +995,8 @@ impl Files {
                     Kind::Material => "Click to change it, drag onto a model to have it worn",
                     Kind::Values => "Click to change what every material reads",
 
+                    Kind::Effect => "Double-click to change it, drag into the viewport to place it",
+
                     Kind::Shader => {
                         "Double-click to open it, drag onto the code of a material to have it worked out by it"
                     }
@@ -1013,8 +1020,12 @@ impl Files {
                     ));
                 });
 
-                if response.double_clicked() && found.kind.goes_into_a_scene() {
+                if response.double_clicked() && found.kind.goes_there_when_pressed() {
                     *to_place = Some(found.clone());
+                }
+
+                if response.double_clicked() && found.kind == Kind::Effect {
+                    bench.asks.push(Ask::OpenNodes(found.file.clone()));
                 }
 
                 if response.double_clicked() && found.kind == Kind::Shader {
@@ -1331,11 +1342,25 @@ fn makes_in(ui: &mut Ui, bench: &mut Bench, folder: Option<&str>) {
     {
         bench.makes_a_material_of_nodes(folder);
     }
+
+    let button = egui::Button::new((Icon::Fire.atom(), MAKES_AN_EFFECT));
+
+    if ui
+        .add_enabled(bench.shelves().is_ok(), button)
+        .on_disabled_hover_text("Open a project to keep effects in")
+        .clicked()
+    {
+        bench.makes_an_effect(folder);
+    }
 }
 
 fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
     if found.kind == Kind::Values && ui.button((Icon::Edit.atom(), "Open")).clicked() {
         bench.asks.push(Ask::OpenShared(Some(found.file.clone())));
+    }
+
+    if found.kind == Kind::Effect && ui.button((Icon::Edit.atom(), "Open")).clicked() {
+        bench.asks.push(Ask::OpenNodes(found.file.clone()));
     }
 
     let said = match found.kind {

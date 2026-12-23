@@ -35,6 +35,7 @@ mod decals;
 mod decorations;
 mod dragging;
 mod dropped;
+mod effecting;
 mod exporting;
 mod files;
 mod flat;

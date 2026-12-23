@@ -26,6 +26,7 @@ use crate::error::{Error, Result};
 
 mod among;
 mod clips;
+mod effects;
 mod materials;
 
 const HILLS: &str = "hills.png";

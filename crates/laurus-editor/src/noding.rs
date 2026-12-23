@@ -1,17 +1,20 @@
+mod effecting;
+
 use std::{collections::BTreeSet, path::PathBuf};
 
 use laurus_asset::shown_in_srgb;
 use laurus_core::SharedKind;
 use laurus_runtime::SharedValues;
 use laurus_scene::{
-    Id, Material, MaterialFile, Part as _, Value,
+    EffectFile, Id, Material, MaterialFile, Part as _, Value,
     nodes::{
         As, Carries, Copied, FILE, GIVES, HOLDS, MOST_NODES, Making, Node, Nodes, NotDone, OF,
-        READS, Said, Sort, TAKES, USUAL, VALUE, Wire,
+        READS, STOPS, Said, Sort, TAKES, USUAL, VALUE, Wire,
     },
 };
 use tracing::Level;
 
+pub use self::effecting::{Effecting, KnownEffect};
 use crate::{
     bench::{Ask, Bench, CODE},
     bringing::{Goes, NotTaken, refused},
@@ -22,7 +25,7 @@ use crate::{
 };
 
 const ADDS_A_NODE: &str = "add a node";
-const ADDS_PICTURES: &str = "add pictures to a material";
+const ADDS_PICTURES: &str = "add pictures among the nodes";
 const MOVES_NODES: &str = "move nodes";
 const JOINS_NODES: &str = "join nodes";
 const CUTS_A_WIRE: &str = "cut a wire";
@@ -36,6 +39,7 @@ const CHANGES_A_NODE: &str = "change a node";
 const MAKES_IT_OF_NODES: &str = "make a material of nodes";
 const TAKES_IT_OVER: &str = "go on with a material in Slang";
 const GOES_BACK: &str = "go back to the nodes of a material";
+const AN_EFFECT: &str = "effect";
 const SHIFTED_BY: f64 = 32.0;
 const APART_DOWN: f64 = 168.0;
 const PASTED_AS: &str = "pasted";
@@ -103,9 +107,17 @@ pub struct Adding {
     pub offers: Option<Vec<Sort>>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum OfNodes {
+    Material(Box<MaterialFile>),
+    Effect(EffectFile),
+}
+
 #[derive(Default)]
 pub struct Noding {
     pub open: Option<String>,
+    pub making: Making,
+    pub effecting: Effecting,
     pub within: Vec<Id>,
     pub chosen: BTreeSet<Id>,
     pub foremost: Option<Id>,
@@ -114,6 +126,8 @@ pub struct Noding {
     pub pastes_at: Option<[f32; 2]>,
     pub fits: bool,
     pub adding: Option<Adding>,
+    pub stop: Option<(Id, usize)>,
+    pub stops_are_worked_on: bool,
     pub reads_it: bool,
     pub asks_whether_to_take_over: bool,
 }
@@ -191,6 +205,22 @@ fn holds_by_its_texels(texels: &[[u8; 4]]) -> &'static str {
         RELIEF
     } else {
         COLOUR
+    }
+}
+
+fn node_of_a_file(making: Making, found: &Found, holds: &str) -> Option<Node> {
+    match (making, found.kind) {
+        (Making::Material, Kind::Picture) => Some(picture_node(&found.file, holds)),
+        (Making::Effect, Kind::Picture) => Some(Node::new(Sort::Looks).saying(FILE, &*found.file)),
+        (Making::Effect, Kind::Effect) => Some(Node::new(Sort::Effect).saying(FILE, &*found.file)),
+        _ => None,
+    }
+}
+
+pub const fn become_nodes_of(making: Making) -> &'static [Kind] {
+    match making {
+        Making::Material => &[Kind::Picture],
+        Making::Effect => &[Kind::Picture, Kind::Effect],
     }
 }
 
@@ -299,8 +329,13 @@ fn first_that_fits(shared: &SharedValues, nodes: &Nodes, end: Option<&End>) -> N
         .unwrap_or_else(|| begun(Sort::Shared))
 }
 
-pub fn could_be_added(nodes: &Nodes, is_within_a_group: bool, end: Option<&End>) -> Vec<Sort> {
-    Sort::all_of(Making::Material)
+pub fn could_be_added(
+    making: Making,
+    nodes: &Nodes,
+    is_within_a_group: bool,
+    end: Option<&End>,
+) -> Vec<Sort> {
+    Sort::all_of(making)
         .map(|about| about.sort)
         .filter(|sort| match sort {
             Sort::End => !is_within_a_group && nodes.end().is_none(),
@@ -317,16 +352,24 @@ pub fn could_be_added(nodes: &Nodes, is_within_a_group: bool, end: Option<&End>)
 }
 
 impl Noding {
-    pub fn opens(&mut self, file: &str) {
-        if self.open.as_deref() == Some(file) {
+    pub fn opens(&mut self, making: Making, file: &str) {
+        if self.open.as_deref() == Some(file) && self.making == making {
             return;
         }
 
         *self = Self {
             open: Some(file.to_owned()),
+            making,
             fits: true,
             ..Self::default()
         };
+    }
+
+    pub fn stop_chosen_of(&self, id: &Id) -> Option<usize> {
+        self.stop
+            .as_ref()
+            .filter(|(of, _)| of == id)
+            .map(|(_, place)| *place)
     }
 
     pub fn stands_in(&self, file: &str, within: &[Id]) -> bool {
@@ -344,6 +387,7 @@ impl Noding {
             return;
         }
 
+        self.stop = self.stop.take().filter(|(of, _)| of == id);
         self.chosen.insert(id.clone());
         self.foremost = Some(id.clone());
     }
@@ -359,6 +403,7 @@ impl Noding {
     }
 
     pub fn chooses_nothing(&mut self) {
+        self.stop = None;
         self.chosen.clear();
         self.foremost = None;
     }
@@ -423,28 +468,69 @@ impl Noding {
 }
 
 impl Bench {
-    pub fn material_of_nodes(&mut self) -> Option<(String, MaterialFile)> {
+    pub fn what_is_made_of_nodes(&mut self) -> Option<(String, OfNodes)> {
         if self.noding.open.is_none()
             && let Some(file) = self.material.clone()
         {
-            self.noding.opens(&file);
+            self.noding.opens(Making::Material, &file);
         }
 
         let file = self.noding.open.clone()?;
-        let material = self.document.as_ref()?.material(&file)?.clone();
+        let document = self.document.as_ref()?;
 
-        if let Some(nodes) = material.nodes() {
+        let held = match self.noding.making {
+            Making::Material => OfNodes::Material(Box::new(document.material(&file)?.clone())),
+            Making::Effect => OfNodes::Effect(document.effect(&file)?.clone()),
+        };
+        let nodes = match &held {
+            OfNodes::Material(material) => material.nodes(),
+            OfNodes::Effect(effect) => Some(effect.nodes()),
+        };
+
+        if let Some(nodes) = nodes {
             self.noding.lets_go_of_what_is_gone(nodes);
         }
 
-        Some((file, material))
+        Some((file, held))
+    }
+
+    fn nodes_here(&self) -> Option<&Nodes> {
+        let file = self.noding.open.as_ref()?;
+
+        self.document
+            .as_ref()?
+            .nodes_of(self.noding.making, file)?
+            .at(&self.noding.within)
     }
 
     pub fn opens_the_nodes(&mut self, file: &str) {
+        let is_an_effect = self
+            .stands_of(file)
+            .is_some_and(|stands| Kind::of(&stands.path) == Some(Kind::Effect));
+
+        if is_an_effect {
+            if self.takes_in_an_effect(file) {
+                self.noding.opens(Making::Effect, file);
+            }
+
+            return;
+        }
+
         self.opens_a_material(file);
 
         if let Some(file) = self.material.clone() {
-            self.noding.opens(&file);
+            self.noding.opens(Making::Material, &file);
+        }
+    }
+
+    pub fn makes_an_effect(&mut self, into: Option<&str>) {
+        let says = EffectFile::of(Nodes::plain_effect());
+        let place = self
+            .shelves()
+            .and_then(|shelves| Ok((shelves.effect_in(into, AN_EFFECT)?, shelves)));
+
+        if let Some(file) = self.makes_a_file_of_its_own(place, &says) {
+            self.asks.push(Ask::OpenNodes(file));
         }
     }
 
@@ -474,11 +560,10 @@ impl Bench {
     ) -> Option<Done> {
         let file = self.noding.open.clone()?;
         let within = self.noding.within.clone();
+        let making = self.noding.making;
         let document = self.document.as_mut()?;
 
-        let mut material = document.material(&file)?.clone();
-
-        let mut nodes = material.nodes()?.clone();
+        let mut nodes = document.nodes_of(making, &file)?.clone();
 
         let done = does(&mut nodes, &within).and_then(|done| {
             (nodes.count() <= MOST_NODES)
@@ -488,8 +573,7 @@ impl Bench {
 
         match done {
             Ok(done) => {
-                material.is_made_of(Some(nodes));
-                document.has_a_material_say(named, hand, &file, &material);
+                document.is_made_of_nodes((named, hand), making, &file, nodes);
 
                 Some(done)
             }
@@ -614,11 +698,7 @@ impl Bench {
 
     pub fn chooses_every_node(&mut self) {
         let all = self
-            .noding
-            .open
-            .as_ref()
-            .and_then(|file| self.document.as_ref()?.material(file)?.nodes())
-            .and_then(|nodes| nodes.at(&self.noding.within))
+            .nodes_here()
             .map(|here| here.each.keys().cloned().collect())
             .unwrap_or_default();
 
@@ -626,10 +706,7 @@ impl Bench {
     }
 
     pub fn copies_the_chosen_nodes(&self) -> Option<String> {
-        let file = self.noding.open.as_ref()?;
-        let nodes = self.document.as_ref()?.material(file)?.nodes()?;
-
-        let copied = nodes.at(&self.noding.within)?.copies(&self.noding.chosen);
+        let copied = self.nodes_here()?.copies(&self.noding.chosen);
 
         (!copied.0.is_empty()).then(|| copied.written())
     }
@@ -764,6 +841,24 @@ impl Bench {
 
     pub fn has_a_node_say(&mut self, id: &Id, name: &str, said: Option<Said>, hand: Option<Hand>) {
         self.has_a_node_say_all(id, vec![(name.to_owned(), said)], hand);
+    }
+
+    pub fn removes_the_chosen_stop(&mut self) {
+        let Some((id, place)) = self.noding.stop.clone() else {
+            return;
+        };
+
+        let stops = self
+            .nodes_here()
+            .and_then(|here| here.get(&id))
+            .map(Node::stops)
+            .filter(|stops| stops.len() > 1 && place < stops.len());
+
+        if let Some(mut stops) = stops {
+            stops.remove(place);
+            self.noding.stop = Some((id.clone(), place.min(stops.len() - 1)));
+            self.has_a_node_say(&id, STOPS, Some(Said::Stops(stops)), None);
+        }
     }
 
     pub fn has_a_node_read(&mut self, id: &Id, name: &str) {
@@ -959,7 +1054,10 @@ impl Bench {
 
         let pictures: Vec<PathBuf> = files
             .into_iter()
-            .filter(|file| Kind::of(file) == Some(Kind::Picture))
+            .filter(|file| {
+                Kind::of(file)
+                    .is_some_and(|kind| become_nodes_of(self.noding.making).contains(&kind))
+            })
             .collect();
         let goes = Goes::AmongTheNodes {
             file,
@@ -976,26 +1074,29 @@ impl Bench {
         self.tried(begun);
     }
 
-    pub fn adds_pictures_by_their_names(&mut self, found: &[Found], at: [f32; 2]) {
-        let named: Vec<(String, &'static str)> = found
+    pub fn adds_files_by_their_names(&mut self, found: &[Found], at: [f32; 2]) {
+        let named: Vec<(Found, &'static str)> = found
             .iter()
-            .filter(|found| found.kind == Kind::Picture)
             .map(|found| {
                 let holds = holds_by_its_name(&found.file).unwrap_or(COLOUR);
 
-                (found.file.clone(), holds)
+                (found.clone(), holds)
             })
             .collect();
 
-        self.adds_pictures(&named, at);
+        self.adds_files(&named, at);
     }
 
-    pub fn adds_pictures(&mut self, named: &[(String, &'static str)], at: [f32; 2]) {
+    fn adds_files(&mut self, named: &[(Found, &'static str)], at: [f32; 2]) {
+        let making = self.noding.making;
         let added = self.works_on_the_nodes((ADDS_PICTURES, None), |nodes| {
             named
                 .iter()
+                .filter_map(|(found, holds)| {
+                    Some((&found.file, node_of_a_file(making, found, holds)?))
+                })
                 .enumerate()
-                .map(|(nth, (file, holds))| {
+                .map(|(nth, (file, node))| {
                     let [x, y] = as_it_lies(at);
                     let stem = words_of(file).pop().unwrap_or_default();
                     let like = std::path::Path::new(file)
@@ -1005,7 +1106,7 @@ impl Bench {
                     nodes.adds(
                         Node {
                             lies: Some([x, y + nth as f64 * APART_DOWN]),
-                            ..picture_node(file, holds)
+                            ..node
                         },
                         &like,
                     )
@@ -1060,7 +1161,12 @@ impl Bench {
         if let Some(named) = shelves.named_by_the_scene(&path) {
             let at = self.where_it_is_pasted();
 
-            self.adds_pictures(&[(named, holds)], at);
+            let found = Found {
+                kind: Kind::Picture,
+                file: named,
+            };
+
+            self.adds_files(&[(found, holds)], at);
         }
     }
 }

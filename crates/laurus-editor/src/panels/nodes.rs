@@ -1,6 +1,8 @@
 pub mod adding;
 mod pictured;
+pub mod playing;
 pub mod side;
+pub mod stops;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,17 +10,17 @@ use egui::{Button, Color32, Id as Salt, RichText, ScrollArea, Sense, Ui, UiBuild
 use laurus_runtime::Severity;
 use laurus_scene::{
     Id, MaterialFile, Value,
-    nodes::{As, Carries, Nodes as Graph, Said, Sort, Unwired, Wire},
+    nodes::{As, Carries, Fault, Making, Nodes as Graph, Said, Sort, Unwired, Wire},
 };
 
-use self::pictured::Pictures;
+use self::{pictured::Pictures, playing::Playing};
 use crate::{
     aloud,
     bench::{Ask, Bench},
     dragging::{Does, Load, Mark, Would},
-    files::Kind,
     glyph::Icon,
     look::{self, Blank},
+    noding::{OfNodes, become_nodes_of},
     panels::{
         canvas::{
             Canvas, FITS,
@@ -35,6 +37,7 @@ use crate::{
 pub const ADDS_A_NODE: &str = "Add a node";
 pub const MAKES_IT_OF_NODES: &str = "Make it of nodes";
 pub const MAKES_ONE_OF_NODES: &str = "Make a material of nodes";
+pub const MAKES_AN_EFFECT: &str = "Make an effect of nodes";
 pub const SHOWS_THE_SLANG: &str = "See it as Slang";
 pub const TAKES_IT_OVER: &str = "Go on in Slang…";
 pub const TAKES_IT_OVER_NOW: &str = "Go on in Slang";
@@ -47,9 +50,17 @@ const WHAT_TAKING_OVER_DOES: &str = "It is written beside the material as a .sla
                                      material as they are now, and what is written in Slang never \
                                      comes back into them. Undo takes it back, and so does going \
                                      back to the nodes.";
+const NODES_OF_A_MATERIAL: &str = "Nodes of the material";
+const NODES_OF_AN_EFFECT: &str = "Nodes of the effect";
 const STRIP: f32 = 26.0;
 const MOST_FAULTS_SHOWN: usize = 3;
 const LEAST_WIDE_FOR_A_SIDE: f32 = 300.0;
+const LEAST_HIGH_FOR_BOTH_ASIDE: f32 = 420.0;
+const LEAST_WIDE_FOR_BOTH_ASIDE: f32 = 340.0;
+const LEAST_WIDE_FOR_THREE: f32 = 760.0;
+const SHARE_PLAYED_IN: f32 = 0.28;
+const MOST_WIDE_PLAYED_IN: f32 = 420.0;
+const SHARE_OF_THE_SIDE_PLAYED_IN: f32 = 0.45;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wrong {
@@ -64,6 +75,7 @@ pub struct Nodes {
     canvases: BTreeMap<(String, Vec<Id>), Canvas>,
     held: Option<Held>,
     pictures: Pictures,
+    pub playing: Playing,
     stop: Option<Salt>,
     returns_to_the_canvas: bool,
 }
@@ -170,16 +182,20 @@ pub const fn icon_of(sort: Sort) -> Icon {
         Sort::Life | Sort::LifeCurve => Icon::Lanes,
         Sort::LifeColours | Sort::Looks => Icon::Paint,
         Sort::Born | Sort::Handed | Sort::LetGo => Icon::Hierarchy,
-        Sort::Births | Sort::Emitter | Sort::Effect => Icon::Ball,
+        Sort::Births | Sort::Emitter | Sort::Effect => Icon::Fire,
         Sort::Moves => Icon::Place,
         Sort::Strikes => Icon::Terrain,
     }
 }
 
+const fn counts_by_itself(sort: Sort) -> bool {
+    matches!(sort, Sort::End | Sort::Gives | Sort::Emitter | Sort::Effect)
+}
+
 fn read_by_what_ends_it(here: &Graph) -> Vec<Id> {
     here.each
         .iter()
-        .filter(|(_, node)| matches!(node.is, Sort::End | Sort::Gives))
+        .filter(|(_, node)| counts_by_itself(node.is))
         .map(|(id, _)| id.clone())
         .collect()
 }
@@ -227,16 +243,29 @@ fn wrong_at(wrong: &[Wrong], within: &[Id], id: &Id) -> Option<String> {
     (!said.is_empty()).then(|| said.join("\n"))
 }
 
-pub fn what_is_wrong(bench: &mut Bench, file: &str, graph: &Graph) -> Vec<Wrong> {
-    let faults: Vec<Wrong> = graph
-        .faults()
-        .into_iter()
-        .map(|fault| Wrong {
-            at: fault.at,
-            says: fault.what.to_string(),
+impl From<Fault> for Wrong {
+    fn from(Fault { at, what }: Fault) -> Self {
+        Self {
+            at,
+            says: what.to_string(),
             is_only_a_warning: false,
-        })
-        .collect();
+        }
+    }
+}
+
+fn what_is_wrong_with_the_effect(bench: &mut Bench, file: &str) -> Vec<Wrong> {
+    bench
+        .effect_known(file)
+        .and_then(|known| known.flows.as_ref().err())
+        .into_iter()
+        .flatten()
+        .cloned()
+        .map(Wrong::from)
+        .collect()
+}
+
+pub fn what_is_wrong(bench: &mut Bench, file: &str, graph: &Graph) -> Vec<Wrong> {
+    let faults: Vec<Wrong> = graph.faults().into_iter().map(Wrong::from).collect();
 
     if !faults.is_empty() {
         return faults;
@@ -245,11 +274,7 @@ pub fn what_is_wrong(bench: &mut Bench, file: &str, graph: &Graph) -> Vec<Wrong>
     let told = graph.told(As::Worn);
 
     if let Err(fault) = &told {
-        return vec![Wrong {
-            at: fault.at.clone(),
-            says: fault.what.to_string(),
-            is_only_a_warning: false,
-        }];
+        return vec![fault.clone().into()];
     }
 
     let messages = bench
@@ -292,10 +317,20 @@ impl Nodes {
         self.pictures.hears(ui.ctx());
         ui.spacing_mut().item_spacing.y = 0.0;
 
-        let Some((file, material)) = bench.material_of_nodes() else {
-            offers_a_material(ui, bench);
+        let Some((file, held)) = bench.what_is_made_of_nodes() else {
+            offers_to_make_one(ui, bench);
 
             return;
+        };
+
+        let material = match held {
+            OfNodes::Material(material) => material,
+
+            OfNodes::Effect(effect) => {
+                self.graph(ui, (bench, pictured), (&file, effect.nodes()));
+
+                return;
+            }
         };
 
         match material.nodes() {
@@ -317,9 +352,22 @@ impl Nodes {
         let Some(here) = graph.at(&within) else {
             return;
         };
-        let wrong = what_is_wrong(bench, file, graph);
+        let making = bench.noding.making;
 
-        if let Some(roots) = bench.where_scripts_are() {
+        let wrong = match making {
+            Making::Material => what_is_wrong(bench, file, graph),
+            Making::Effect => what_is_wrong_with_the_effect(bench, file),
+        };
+
+        if making == Making::Effect
+            && let Some(known) = bench.effect_known(file)
+        {
+            self.playing.follows(file, known);
+        }
+
+        if making == Making::Material
+            && let Some(roots) = bench.where_scripts_are()
+        {
             self.pictures
                 .follows(file, (graph, &within), (&roots, &bench.shared));
         }
@@ -342,7 +390,7 @@ impl Nodes {
 
         let mut above = ui.new_child(UiBuilder::new().max_rect(above));
 
-        if bench.noding.reads_it {
+        if making == Making::Material && bench.noding.reads_it {
             is_read_as_slang(&mut above, bench, graph);
 
             return;
@@ -354,23 +402,78 @@ impl Nodes {
         if has_no_side {
             self.canvas(&mut above, bench, (file, here), &wrong);
         } else {
-            let [mut drawn, mut beside] = drawn_and_its_side(&mut above);
+            let [mut drawn, mut beside] = match making {
+                Making::Material => drawn_and_its_side(&mut above),
+                Making::Effect => self.plays_beside(&mut above),
+            };
 
             self.canvas(&mut drawn, bench, (file, here), &wrong);
             side::show(&mut beside, (bench, pictured), (file, here), &wrong);
         }
     }
 
+    fn plays_beside(&mut self, ui: &mut Ui) -> [Ui; 2] {
+        let whole = ui.max_rect();
+        let has_three =
+            whole.width() >= LEAST_WIDE_FOR_THREE && whole.height() < LEAST_HIGH_FOR_BOTH_ASIDE;
+
+        if has_three {
+            let wide = (whole.width() * SHARE_PLAYED_IN)
+                .min(whole.height() * 1.2)
+                .min(MOST_WIDE_PLAYED_IN);
+            let (rest, played_in) = whole.split_left_right_at_x(whole.max.x - wide);
+            let mut rest = ui.new_child(UiBuilder::new().max_rect(rest));
+
+            look::parted_at(ui, played_in);
+            self.plays_in(ui, played_in);
+
+            return drawn_and_its_side(&mut rest);
+        }
+
+        let [drawn, beside] = drawn_and_its_side(ui);
+        let side = beside.max_rect();
+        let lies_beside = side.width() >= LEAST_WIDE_FOR_BOTH_ASIDE;
+
+        let (played_in, said_in) = if lies_beside {
+            side.split_left_right_at_fraction(0.5)
+        } else {
+            side.split_top_bottom_at_fraction(SHARE_OF_THE_SIDE_PLAYED_IN)
+        };
+
+        self.plays_in(ui, played_in);
+
+        if lies_beside {
+            look::parted_at(ui, said_in);
+        } else {
+            look::rule_over(ui, said_in);
+        }
+
+        [drawn, ui.new_child(UiBuilder::new().max_rect(said_in))]
+    }
+
+    fn plays_in(&mut self, ui: &mut Ui, rect: egui::Rect) {
+        let within = rect.with_min_x(rect.min.x + look::hair(ui.ctx()));
+
+        self.playing.show(
+            &mut ui.new_child(
+                UiBuilder::new()
+                    .id_salt("the effect that plays")
+                    .max_rect(within),
+            ),
+        );
+    }
+
     fn head(&mut self, ui: &mut Ui, bench: &mut Bench, file: &str) {
-        let reads_it = bench.noding.reads_it;
+        let reads_it = bench.noding.reads_it && bench.noding.making == Making::Material;
 
         look::head(ui, |ui| {
             ui.spacing_mut().item_spacing.x = look::TIGHT;
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if look::icon_toggle(ui, Icon::Script, SHOWS_THE_SLANG, reads_it)
-                    .on_hover_text(SHOWS_THE_SLANG)
-                    .clicked()
+                if bench.noding.making == Making::Material
+                    && look::icon_toggle(ui, Icon::Script, SHOWS_THE_SLANG, reads_it)
+                        .on_hover_text(SHOWS_THE_SLANG)
+                        .clicked()
                 {
                     bench.noding.reads_it = !reads_it;
                 }
@@ -421,8 +524,17 @@ impl Nodes {
         let (stop, asked) = wired::graph(
             ui,
             &Seen {
-                boxes: self.boxes(file, here, (&within, wrong), pixels_across),
-                wires: wires(here, &wrong_wires(here)),
+                boxes: self.boxes(
+                    (bench.noding.making, file),
+                    here,
+                    (&within, wrong),
+                    pixels_across,
+                ),
+                named: match bench.noding.making {
+                    Making::Material => NODES_OF_A_MATERIAL,
+                    Making::Effect => NODES_OF_AN_EFFECT,
+                },
+                wires: wires(here, &wrong_wires(bench.noding.making, here)),
                 chosen: &bench.noding.chosen,
                 foremost: bench.noding.foremost.as_ref(),
                 fits: &|end, id, port| {
@@ -466,13 +578,17 @@ impl Nodes {
 
     fn boxes<'a>(
         &self,
-        file: &str,
+        (making, file): (Making, &str),
         here: &'a Graph,
         (within, wrong): (&[Id], &[Wrong]),
         pixels_across: f32,
     ) -> Vec<Boxed<'a>> {
         let laid = here.laid();
         let is_unread = unread(here);
+        let unread_said = match making {
+            Making::Material => "nothing worn reads it",
+            Making::Effect => "nothing let go reads it",
+        };
 
         here.each
             .iter()
@@ -520,15 +636,15 @@ impl Nodes {
                     gives,
                     wrong: wrong_at(wrong, within, id),
                     opens: node.is == Sort::Group,
-                    is_unread: is_unread(id),
+                    is_unread: is_unread(id).then_some(unread_said),
                 }
             })
             .collect()
     }
 }
 
-fn wrong_wires(here: &Graph) -> impl Fn(&Id, &str, &Wire) -> bool + '_ {
-    let has_faults = !here.faults().is_empty();
+fn wrong_wires(making: Making, here: &Graph) -> impl Fn(&Id, &str, &Wire) -> bool + '_ {
+    let has_faults = !here.faults_of(making).is_empty();
 
     move |id, socket, wire| has_faults && here.why_not_joined(wire, (id, socket)).is_some()
 }
@@ -556,27 +672,32 @@ fn wires<'a>(
         .collect()
 }
 
-fn offers_a_material(ui: &mut Ui, bench: &mut Bench) {
+fn offers_to_make_one(ui: &mut Ui, bench: &mut Bench) {
     if bench.document.is_none() {
         look::nothing(
             ui,
-            Icon::Ball,
+            Icon::Hierarchy,
             "No scene open",
-            "A material made of nodes is laid out here",
+            "Materials and effects made of nodes are laid out here",
         );
 
         return;
     }
 
     let told = Blank {
-        icon: Some(Icon::Ball),
-        title: "No material open",
-        line: "A material can be made of nodes joined by wires, with no line written",
+        icon: Some(Icon::Hierarchy),
+        title: "Nothing made of nodes is open",
+        line: "A material or an effect of particles can be made of nodes joined by wires, with no \
+               line written",
     };
 
     look::blank(ui, told, |ui| {
         if look::primary(ui, true, Button::new(MAKES_ONE_OF_NODES)).clicked() {
             bench.makes_a_material_of_nodes(None);
+        }
+
+        if ui.button(MAKES_AN_EFFECT).clicked() {
+            bench.makes_an_effect(None);
         }
     });
 }
@@ -808,6 +929,28 @@ fn goes_out_of_groups(ui: &mut Ui, bench: &mut Bench, file: &str) {
     }
 }
 
+fn how_its_code_stands(bench: &mut Bench, file: &str, wrong: &[Wrong]) -> String {
+    let took = bench.code_of(file).and_then(|known| known.took);
+
+    match took {
+        Some(took) => format!(" · compiled in {:.2} s", took.as_secs_f32()),
+
+        None if wrong.is_empty() && !bench.is_looking_at_code() => {
+            " · kept from before, nothing to compile".to_owned()
+        }
+
+        None => String::new(),
+    }
+}
+
+fn how_many_emitters_play(bench: &mut Bench, file: &str) -> String {
+    match bench.effect_known(file).map(|known| &known.flows) {
+        Some(Ok(flows)) if flows.len() == 1 => " · 1 emitter".to_owned(),
+        Some(Ok(flows)) => format!(" · {} emitters", flows.len()),
+        _ => String::new(),
+    }
+}
+
 fn says_how_it_stands(
     ui: &mut Ui,
     bench: &mut Bench,
@@ -815,16 +958,14 @@ fn says_how_it_stands(
     wrong: &[Wrong],
 ) {
     let count = graph.count();
-    let took = bench.code_of(file).and_then(|known| known.took);
-    let is_looking = bench.is_looking_at_code();
-
-    let mut said = format!("{count} {}", if count == 1 { "node" } else { "nodes" });
-
-    if let Some(took) = took {
-        said += &format!(" · compiled in {:.2} s", took.as_secs_f32());
-    } else if wrong.is_empty() && !is_looking {
-        said += " · kept from before, nothing to compile";
-    }
+    let said = format!(
+        "{count} {}{}",
+        if count == 1 { "node" } else { "nodes" },
+        match bench.noding.making {
+            Making::Material => how_its_code_stands(bench, file, wrong),
+            Making::Effect => how_many_emitters_play(bench, file),
+        }
+    );
 
     look::rule_over(ui, ui.max_rect());
 
@@ -887,7 +1028,14 @@ fn takes_what_is_dropped(ui: &Ui, rect: egui::Rect, canvas: &Canvas, bench: &mut
         .dragging
         .over(ui, rect)
         .filter(|load| !matches!(load, Load::Entities(_)))
-        .map(|load| load.refused_by_a_field_of(Kind::Picture))
+        .map(|load| {
+            let refused: Option<Vec<_>> = become_nodes_of(bench.noding.making)
+                .iter()
+                .map(|kind| load.refused_by_a_field_of(*kind))
+                .collect();
+
+            refused.and_then(|refused| refused.into_iter().next())
+        })
     else {
         return;
     };
@@ -898,7 +1046,7 @@ fn takes_what_is_dropped(ui: &Ui, rect: egui::Rect, canvas: &Canvas, bench: &mut
     let would = refused.map_or(Would::Do(Does::BecomesANode), Would::Not);
 
     match bench.dragging.aims(ui, Mark::Around(rect), would) {
-        Some(Load::File(found)) => bench.adds_pictures_by_their_names(&[found], at),
+        Some(Load::File(found)) => bench.adds_files_by_their_names(&[found], at),
         Some(Load::Outside(files)) => bench.brings_among_the_nodes(files, at),
         _ => {}
     }

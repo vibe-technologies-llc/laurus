@@ -11,12 +11,12 @@ use std::{
 
 use laurus_asset::{Heights, write_whole};
 use laurus_scene::{
-    Id, MadeClip, MaterialFile, SharedFile, Step, headed, name_of_a_made_clip, undated,
+    EffectFile, Id, MadeClip, MaterialFile, SharedFile, Step, headed, name_of_a_made_clip, undated,
 };
 use toml::{Table, Value};
 
 use crate::{
-    document::{Document, Drafted, Drawn, Kept, Reclipped, Stands},
+    document::{Document, Drafted, Drawn, Kept, Reclipped, Stands, TimesChanged},
     error::{Error, Result},
 };
 
@@ -28,6 +28,7 @@ const FILE: &str = "file";
 const PATH: &str = "path";
 const DRAWN: &str = "drawn";
 const MATERIALS: &str = "materials";
+const EFFECTS: &str = "effects";
 const SHARED: &str = "shared";
 const SAYS: &str = "says";
 const CALLED: &str = "called";
@@ -36,6 +37,7 @@ const CLIP: &str = "clip";
 const FOLDER: &str = "unsaved";
 const MOST_PICTURES: usize = 256;
 const MOST_MATERIALS: usize = 1024;
+const MOST_EFFECTS: usize = 1024;
 const MOST_SHARED_FILES: usize = 64;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
@@ -51,7 +53,7 @@ pub struct Unsaved {
     folder: Option<PathBuf>,
     written_at: Option<PathBuf>,
     writes: Option<JoinHandle<Result<()>>>,
-    times_changed: [u64; 5],
+    times_changed: TimesChanged,
     waited: Duration,
     drawn: BTreeMap<PathBuf, Arc<Heights>>,
 }
@@ -67,6 +69,7 @@ struct Changed<'a> {
     pictures: &'a [Beside],
     clips: &'a [Reclipped],
     materials: &'a [Drafted],
+    effects: &'a [Drafted<EffectFile>],
     shared: &'a [Drafted<SharedFile>],
 }
 
@@ -169,6 +172,7 @@ fn written(
         pictures,
         clips,
         materials,
+        effects,
         shared,
     }: &Changed<'_>,
     called: &[[Id; 2]],
@@ -208,6 +212,15 @@ fn written(
             .collect();
 
         table.insert(MATERIALS.to_owned(), Value::Array(materials));
+    }
+
+    if !effects.is_empty() {
+        let effects = effects
+            .iter()
+            .map(|Drafted { stands, says }| drafted_as_text(stands, says.written()))
+            .collect();
+
+        table.insert(EFFECTS.to_owned(), Value::Array(effects));
     }
 
     if !shared.is_empty() {
@@ -414,6 +427,14 @@ impl Unsaved {
             .take(MOST_MATERIALS)
             .filter_map(|written| drafted_by(written, MaterialFile::read))
             .collect();
+        let effects = table
+            .get(EFFECTS)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(MOST_EFFECTS)
+            .filter_map(|written| drafted_by(written, EffectFile::read))
+            .collect();
         let shared = table
             .get(SHARED)
             .and_then(Value::as_array)
@@ -429,6 +450,7 @@ impl Unsaved {
                 pictures,
                 clips,
                 materials,
+                effects,
                 shared,
                 called,
             },
@@ -476,6 +498,7 @@ impl Unsaved {
         let pictures = self.put_beside(&place, document.changed_pictures());
         let clips = document.changed_clips();
         let materials = document.changed_materials();
+        let effects = document.changed_effects();
         let shared = document.changed_shared_values();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
@@ -487,6 +510,7 @@ impl Unsaved {
                 pictures: &pictures,
                 clips: &clips,
                 materials: &materials,
+                effects: &effects,
                 shared: &shared,
             };
             let text = written(&scene, text()?, &changed, &called);
@@ -554,7 +578,7 @@ impl Unsaved {
         let written = self.ends_writing();
 
         self.waited = Duration::ZERO;
-        self.times_changed = [0; 5];
+        self.times_changed = TimesChanged::default();
         self.drawn.clear();
 
         let gone = fs::remove_file(&place);

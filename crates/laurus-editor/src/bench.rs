@@ -29,8 +29,8 @@ use crate::{
     coding::{Coding, Known, Sought, begun_as},
     dock::{Pane, workspaces::Workspace},
     document::{
-        Among, Document, Grid, Hand, Placing, Refusal, Stands, StillSaid, Texts, Toward, around,
-        called_after, called_anew,
+        Among, Document, Grid, Hand, OwnFile, Placing, Refusal, Stands, StillSaid, Texts,
+        TimesChanged, Toward, around, called_after, called_anew,
     },
     dragging::{Dragging, Refused},
     error::{Error, Result},
@@ -65,6 +65,7 @@ const PICTURE: &str = "picture";
 const SKY: &str = "sky";
 const MODEL: &str = "model";
 const FILE: &str = "file";
+const EFFECT: &str = "effect";
 const LOOPS: &str = "loops";
 const VIDEO: &str = "video";
 const A_MATERIAL: &str = "material";
@@ -174,7 +175,7 @@ pub struct FieldOfAFile {
 
 pub struct InWhole {
     file: String,
-    changed: [u64; 5],
+    changed: TimesChanged,
     looked_at: Instant,
     pub is: std::result::Result<Resolved, laurus_runtime::Error>,
 }
@@ -471,8 +472,13 @@ impl Bench {
             .of(Kind::Material)
             .filter_map(|found| self.stands_of(&found.file))
             .collect();
+        let effects: Vec<Stands> = self
+            .files
+            .of(Kind::Effect)
+            .filter_map(|found| self.stands_of(&found.file))
+            .collect();
 
-        shelves.moving(name, into, document, (&others, &materials))
+        shelves.moving(name, into, document, (&others, &materials, &effects))
     }
 
     pub fn stands_of(&self, material: &str) -> Option<Stands> {
@@ -488,9 +494,10 @@ impl Bench {
     }
 
     pub fn moves(&mut self, moving: &Moving) {
-        let taken_in = self.document.as_mut().map_or(Ok(()), |document| {
-            document.takes_in_the_materials_of(moving)
-        });
+        let taken_in = self
+            .document
+            .as_mut()
+            .map_or(Ok(()), |document| document.takes_in_what_names(moving));
 
         if self.tried(taken_in).is_none() {
             return;
@@ -963,6 +970,22 @@ impl Bench {
         }
     }
 
+    pub fn takes_in_an_effect(&mut self, file: &str) -> bool {
+        let Some(stands) = self.stands_of(file) else {
+            self.tried::<()>(Err(Error::NoSuchEffect {
+                file: file.to_owned(),
+            }));
+
+            return false;
+        };
+        let taken_in = self
+            .document
+            .as_mut()
+            .map(|document| document.takes_in_an_effect(&stands));
+
+        taken_in.is_some_and(|taken_in| self.tried(taken_in).is_some())
+    }
+
     fn closes_what_is_shown_of_a_file(&mut self) {
         self.material = None;
         self.shows_what_is_shared = false;
@@ -1190,6 +1213,14 @@ impl Bench {
             .shelves()
             .and_then(|shelves| Ok((shelves.material_in(into, like)?, shelves)));
 
+        self.makes_a_file_of_its_own(place, says)
+    }
+
+    pub fn makes_a_file_of_its_own(
+        &mut self,
+        place: std::result::Result<(PathBuf, Shelves), Refused>,
+        says: &impl OwnFile,
+    ) -> Option<String> {
         let (path, shelves) = match place {
             Ok(place) => place,
 
@@ -1200,7 +1231,7 @@ impl Bench {
             }
         };
 
-        self.tried(filing::makes_a_material(&path, says))?;
+        self.tried(filing::makes_its_own(&path, says))?;
 
         self.files.look_again();
         self.versions.looks_again();
@@ -1236,7 +1267,7 @@ impl Bench {
             return;
         };
 
-        for [before, now] in document.take_the_materials_called_anew() {
+        for [before, now] in document.take_the_files_called_anew() {
             for open in [&mut self.material, &mut self.noding.open] {
                 if open.as_ref() == Some(&before) {
                     *open = Some(now.clone());
@@ -1687,7 +1718,7 @@ impl Bench {
 
                 Goes::AmongTheNodes { file, within, at } => {
                     if self.noding.stands_in(&file, &within) {
-                        self.adds_pictures_by_their_names(&found, at);
+                        self.adds_files_by_their_names(&found, at);
                     }
                 }
 
@@ -1927,6 +1958,16 @@ impl Bench {
                 {
                     written.parts.insert(VIDEO.to_owned(), table);
                 }
+
+                Ok(document.add(&called_after(&found.file), written, among))
+            }
+
+            Kind::Effect => {
+                let mut written = hung(Written::default().with(&place));
+
+                written
+                    .parts
+                    .extend(document.part_with(EFFECT, FILE, &file));
 
                 Ok(document.add(&called_after(&found.file), written, among))
             }

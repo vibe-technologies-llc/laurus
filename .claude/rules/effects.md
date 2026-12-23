@@ -10,6 +10,12 @@ paths:
   - "crates/laurus-render/shaders/{flown,splashed}.slang"
   - "crates/laurus-render/shaders/shared/coursing.slang"
   - "crates/laurus-runtime/src/particles/**"
+  - "crates/laurus-runtime/src/stage/aside.rs"
+  - "crates/laurus-editor/src/noding.rs"
+  - "crates/laurus-editor/src/noding/**"
+  - "crates/laurus-editor/src/panels/nodes.rs"
+  - "crates/laurus-editor/src/panels/nodes/**"
+  - "crates/laurus-editor/src/editor/tests/effecting.rs"
   - "scenes/effects.toml"
   - "scenes/effects/**"
 ---
@@ -85,5 +91,35 @@ its place, its speed as far as `keeps_speed`, and how it looked then (`handed`).
 - **`burst`, `start_particles` and `stop_particles` are for an effect as well.** A burst lets the bursts of all its nodes go again
   (`what_waits_and_ends_is_let_go_within_its_time_and_again_as_it_is_asked`).
 - **Emitters have one trail each**, or none where another lets them go, and go by the fixed step (`an_effect_is_let_go_the_same_at_any_frame_rate`).
-- **The editor has no canvas for one**: the file is written by hand, and the Nodes pane and the tools of an agent offer the nodes of materials alone.
+- **What an effect offers has no rows in the inspector**, so a `value` for it is added and named by hand; none is made from the `particles` of an entity; and the tools of an agent offer the
+  nodes of materials alone.
 - What an effect costs over the part has not been measured.
+
+## On the canvas
+
+The Nodes pane of `materials.md` lays an effect out as it does a material: one canvas, one search, one set of deeds, with `Making` telling what is offered
+(`only_what_means_something_in_an_effect_is_offered_among_its_nodes`). What differs is here.
+
+- **The Nodes pane shows one file at a time**, the material or the effect last opened (`Noding`). An effect opens by a double click, Enter or *Open* among the files, by the pen beside
+  the `file` of an `effect` part or node, and by its name in the palette (`an_effect_is_begun_and_opened_among_the_files_and_opened_from_what_wears_it`). A single click leaves it be, and what is dragged into
+  the view is placed, unlike a material, which is never an entity. *New effect* stands beside *New material* in the menu of a folder.
+- **One made from nothing plays at once** (`plain_effect`, `an_effect_made_from_nothing_plays_is_changed_on_the_canvas_and_read_back_as_it_was_left`).
+- **The document owns an effect as it owns a material** (`OwnFiles`): written with the scene, followed on the disk a node at a time
+  (`an_effect_changed_on_the_disk_is_taken_up_node_by_node_beside_what_is_not_saved`), and kept through a crash. One that moves is named where it went by the scene that is open and by other effects, and like any file is not
+  moved where a prefab or another scene would lose it (`an_effect_moved_is_named_where_it_went_by_the_scene_and_other_effects_and_stays_where_a_prefab_would_lose_it`). One that another names is taken into the document too, so a change there is seen before either is saved
+  (`an_effect_named_by_another_is_followed_as_it_is_changed_before_either_is_saved`).
+- **What is not saved plays in the scene as well** (`drafts_an_effect`), and a fault of such a draft goes to no log, since it is said at its node
+  (`a_fault_of_an_effect_is_told_at_its_node_and_goes_once_it_is_mended`). What played before plays on meanwhile, in the scene and beside the canvas.
+- **It plays beside the canvas by itself** (`EffectAlone`, `panels/nodes/playing.rs`), drawn by the frame's own renderer as one more eye (`shows_an_effect_alone`): a dim sky of its own, and a floor only
+  where something strikes, half a metre below where the effect stands (`what_strikes_is_seen_no_lower_than_the_floor_it_lands_on`). It is no onlooker, so it wakes no region, no sowing and no streaming by nearness, and it bounces no light, so the probes of the scene never learn from it. Its picture
+  costs what a small view lit by raster does, and only while the pane is seen
+  (`what_plays_has_the_shape_of_the_room_it_is_given_and_nothing_is_drawn_once_the_pane_is_left`).
+- **It goes by the fixed step and its trails are gone over again** wherever it is stood in its time, so a moment looks as it would have come to
+  (`where_it_is_put_in_its_time_is_where_it_would_have_come_to`). What ends begins again by itself, what does not has a bar of ten seconds. A change goes over the time that passed with what
+  it says now, held still or not (`a_change_is_seen_though_it_is_paused_and_what_else_is_in_the_air_stays`).
+- **It is framed by where its particles mostly are** (`where_it_is_mostly_seen`) and not by the ball they are culled by, which holds the farthest any could go. It is framed as it is opened and when asked, never
+  as it is changed, so a change is not hidden by the eye moving with it.
+- **The stops of a node are dragged on a strip** (`panels/nodes/stops.rs`), the same for `life-curve` and `life-colours` and for the `curve` and `ramp` of a material: a curve as high as it goes, colours as they run. A stop keeps between
+  those beside it, since what the steps read goes by their order, and one drag is one deed
+  (`a_point_of_a_curve_dragged_changes_what_plays_in_one_deed`, `the_points_of_a_curve_are_added_moved_and_removed_by_keys_each_in_a_deed`).
+- **There is no Slang to read and nothing to compile**, so the pane has neither the text nor the time of a compiler for one, and its nodes wear icons and no pictures.

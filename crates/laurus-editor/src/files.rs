@@ -14,7 +14,7 @@ use std::{
 use laurus_asset::files;
 use laurus_core::span;
 use laurus_runtime::{MANIFEST, is_a_table_of_words};
-use laurus_scene::{MaterialFile, SharedFile, effect::EffectFile, name_of_a_made_clip};
+use laurus_scene::{EffectFile, MaterialFile, SharedFile, name_of_a_made_clip};
 
 use crate::glyph::Icon;
 
@@ -38,6 +38,7 @@ pub enum Kind {
     Sky,
     Table,
     Material,
+    Effect,
     Shader,
     Values,
 }
@@ -72,7 +73,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -83,6 +84,7 @@ impl Kind {
         Self::Sky,
         Self::Table,
         Self::Material,
+        Self::Effect,
         Self::Shader,
         Self::Values,
     ];
@@ -120,6 +122,7 @@ impl Kind {
             Self::Sky => "Skies",
             Self::Table => "Colour tables",
             Self::Material => "Materials",
+            Self::Effect => "Effects",
             Self::Shader => "Shaders",
             Self::Values => "Shared values",
         }
@@ -137,6 +140,7 @@ impl Kind {
             Self::Sky => "sky",
             Self::Table => "table",
             Self::Material => "material",
+            Self::Effect => "effect",
             Self::Shader => "shader",
             Self::Values => "file of shared values",
         }
@@ -153,6 +157,7 @@ impl Kind {
             Self::Font => Icon::Font,
             Self::Sky | Self::Table => Icon::Picture,
             Self::Material => Icon::Ball,
+            Self::Effect => Icon::Fire,
             Self::Values => Icon::Adjust,
         }
     }
@@ -171,6 +176,10 @@ impl Kind {
     pub const fn goes_into_a_scene(self) -> bool {
         self.stands_in_a_scene() || matches!(self, Self::Sky)
     }
+
+    pub const fn goes_there_when_pressed(self) -> bool {
+        self.goes_into_a_scene() && !matches!(self, Self::Effect)
+    }
 }
 
 fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
@@ -187,7 +196,7 @@ fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
     } else if SharedFile::is_one(&beginning) {
         Some(Kind::Values)
     } else if EffectFile::is_one(&beginning) {
-        None
+        Some(Kind::Effect)
     } else {
         Some(Kind::Scene)
     }

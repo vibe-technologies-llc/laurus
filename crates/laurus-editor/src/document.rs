@@ -3,6 +3,7 @@ mod beside;
 mod calling;
 mod clips;
 mod cutting;
+mod own;
 mod own_files;
 mod pictures;
 mod standing_in;
@@ -24,8 +25,9 @@ use laurus_asset::Heights;
 pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
-    Id, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry, Scene, SharedFile, Standing,
-    Value, Wears, Written,
+    EffectFile, Id, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry, Scene, SharedFile,
+    Standing, Value, Wears, Written,
+    nodes::{Making, Nodes},
 };
 
 pub use self::{
@@ -42,7 +44,8 @@ use self::{
     among::{PUTS_IN_ORDER, sequences_in_order, stand_alone_in},
     calling::Calling,
     clips::{ClipSides, Clips},
-    own_files::{Drafts, OwnFiles, Sides as SidesOfAFile},
+    own::{Own, OwnBefore, OwnSides},
+    own_files::Drafts,
     pictures::{Pictures, Sides},
 };
 use crate::{
@@ -71,6 +74,7 @@ pub struct Hand(pub u64);
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
 type Packs = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
+pub type TimesChanged = [u64; 6];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placed {
@@ -88,11 +92,10 @@ struct Deed {
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     clips: BTreeMap<String, ClipSides>,
-    materials: BTreeMap<String, SidesOfAFile<MaterialFile>>,
-    shared: BTreeMap<String, SidesOfAFile<SharedFile>>,
+    own: OwnSides,
     packs: Option<Packs>,
     moved: Vec<Moved>,
-    materials_called: Vec<[Stands; 2]>,
+    files_called: Vec<[Stands; 2]>,
     bytes_of_pictures: usize,
     is_from_the_game: bool,
     hand: Option<Hand>,
@@ -106,11 +109,10 @@ struct Difference {
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     clips: BTreeMap<String, ClipSides>,
-    materials: BTreeMap<String, SidesOfAFile<MaterialFile>>,
-    shared: BTreeMap<String, SidesOfAFile<SharedFile>>,
+    own: OwnSides,
     packs: Option<Packs>,
     moved: Vec<Moved>,
-    materials_called: Vec<[Stands; 2]>,
+    files_called: Vec<[Stands; 2]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -119,6 +121,7 @@ pub struct Kept {
     pub pictures: Vec<Drawn>,
     pub clips: Vec<Reclipped>,
     pub materials: Vec<Drafted>,
+    pub effects: Vec<Drafted<EffectFile>>,
     pub shared: Vec<Drafted<SharedFile>>,
     pub called: Vec<[Id; 2]>,
 }
@@ -146,9 +149,8 @@ pub struct Document {
     on_disk: Option<u64>,
     pictures: Pictures,
     clips: Clips,
-    materials: OwnFiles<MaterialFile>,
-    shared: OwnFiles<SharedFile>,
-    materials_called: Vec<[String; 2]>,
+    own: Own,
+    files_called: Vec<[String; 2]>,
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
     packs_changed: bool,
@@ -178,10 +180,8 @@ pub struct Editing<'a> {
     pictures_before: BTreeMap<String, Arc<Heights>>,
     clips: &'a mut Clips,
     clips_before: BTreeMap<String, Option<Arc<MadeClip>>>,
-    materials: &'a mut OwnFiles<MaterialFile>,
-    materials_before: BTreeMap<String, MaterialFile>,
-    shared: &'a mut OwnFiles<SharedFile>,
-    shared_before: BTreeMap<String, SharedFile>,
+    own: &'a mut Own,
+    own_before: OwnBefore,
 }
 
 impl Editing<'_> {
@@ -238,17 +238,15 @@ impl Editing<'_> {
     }
 
     pub fn has_a_material_say(&mut self, file: &str, material: &MaterialFile) {
-        if let Some(before) = self.materials.becomes(file, material) {
-            self.materials_before
-                .entry(file.to_owned())
-                .or_insert(before);
-        }
+        self.own_before.material(self.own, file, material);
+    }
+
+    pub fn has_an_effect_say(&mut self, file: &str, effect: &EffectFile) {
+        self.own_before.effect(self.own, file, effect);
     }
 
     pub fn has_shared_values_say(&mut self, file: &str, says: &SharedFile) {
-        if let Some(before) = self.shared.becomes(file, says) {
-            self.shared_before.entry(file.to_owned()).or_insert(before);
-        }
+        self.own_before.shared_values(self.own, file, says);
     }
 }
 
@@ -257,8 +255,7 @@ impl Difference {
         !self.is_of_the_scene()
             && self.pictures.is_empty()
             && self.clips.is_empty()
-            && self.materials.is_empty()
-            && self.shared.is_empty()
+            && self.own.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -277,30 +274,24 @@ impl From<Deed> for Difference {
             whole: deed.whole,
             pictures: deed.pictures,
             clips: deed.clips,
-            materials: deed.materials,
-            shared: deed.shared,
+            own: deed.own,
             packs: deed.packs,
             moved: deed.moved,
-            materials_called: deed.materials_called,
+            files_called: deed.files_called,
         }
     }
 }
 
 impl Deed {
     fn size(&self) -> usize {
-        self.entities.len()
-            + self.strays.len()
-            + self.clips.len()
-            + self.materials.len()
-            + self.shared.len()
-            + 1
+        self.entities.len() + self.strays.len() + self.clips.len() + self.own.len() + 1
     }
 
     fn goes_on_with(&mut self, number: u64, difference: Difference) {
         self.number = number;
         self.called.extend(difference.called);
         self.moved.extend(difference.moved);
-        self.materials_called.extend(difference.materials_called);
+        self.files_called.extend(difference.files_called);
 
         for (all, goes_on) in [
             (&mut self.entities, difference.entities),
@@ -334,19 +325,7 @@ impl Deed {
                 .or_insert([before, after]);
         }
 
-        for (file, [before, after]) in difference.materials {
-            self.materials
-                .entry(file)
-                .and_modify(|sides| sides[1].clone_from(&after))
-                .or_insert([before, after]);
-        }
-
-        for (file, [before, after]) in difference.shared {
-            self.shared
-                .entry(file)
-                .and_modify(|sides| sides[1].clone_from(&after))
-                .or_insert([before, after]);
-        }
+        self.own.goes_on_with(difference.own);
 
         if let Some([before, after]) = difference.packs {
             match &mut self.packs {
@@ -364,8 +343,7 @@ impl Deed {
         }
 
         self.clips.retain(|_, [before, after]| before != after);
-        self.materials.retain(|_, [before, after]| before != after);
-        self.shared.retain(|_, [before, after]| before != after);
+        self.own.leaves_out_what_came_back();
         self.whole.take_if(|[before, after]| before == after);
         self.packs.take_if(|[before, after]| before == after);
     }
@@ -376,8 +354,7 @@ impl Deed {
             && self.whole.is_none()
             && self.pictures.is_empty()
             && self.clips.is_empty()
-            && self.materials.is_empty()
-            && self.shared.is_empty()
+            && self.own.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -408,9 +385,8 @@ impl Document {
             on_disk: what_is_at(path),
             pictures: Pictures::default(),
             clips: Clips::default(),
-            materials: OwnFiles::default(),
-            shared: OwnFiles::default(),
-            materials_called: Vec::new(),
+            own: Own::default(),
+            files_called: Vec::new(),
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
             packs_changed: false,
@@ -440,13 +416,14 @@ impl Document {
         self.revision
     }
 
-    pub const fn times_changed(&self) -> [u64; 5] {
+    pub const fn times_changed(&self) -> TimesChanged {
         [
             self.revision,
             self.pictures.times_drawn(),
             self.clips.times_changed(),
-            self.materials.times_changed(),
-            self.shared.times_changed(),
+            self.own.materials.times_changed(),
+            self.own.effects.times_changed(),
+            self.own.shared.times_changed(),
         ]
     }
 
@@ -474,8 +451,7 @@ impl Document {
         self.now() != self.saved
             || self.pictures.are_changed_from_what_is_written()
             || self.clips.are_changed()
-            || self.materials.are_changed()
-            || self.shared.are_changed()
+            || self.own.are_changed()
     }
 
     pub fn clip(&self, file: &str) -> Option<&Arc<MadeClip>> {
@@ -499,35 +475,79 @@ impl Document {
     }
 
     pub fn material(&self, file: &str) -> Option<&MaterialFile> {
-        self.materials.now(file)
+        self.own.materials.now(file)
+    }
+
+    pub fn effect(&self, file: &str) -> Option<&EffectFile> {
+        self.own.effects.now(file)
+    }
+
+    pub fn nodes_of(&self, making: Making, file: &str) -> Option<&Nodes> {
+        match making {
+            Making::Material => self.material(file)?.nodes(),
+            Making::Effect => Some(self.effect(file)?.nodes()),
+        }
+    }
+
+    pub fn is_made_of_nodes(
+        &mut self,
+        (named, hand): (&'static str, Option<Hand>),
+        making: Making,
+        file: &str,
+        nodes: Nodes,
+    ) {
+        match making {
+            Making::Material => {
+                if let Some(mut material) = self.material(file).cloned() {
+                    material.is_made_of(Some(nodes));
+                    self.has_a_material_say(named, hand, file, &material);
+                }
+            }
+
+            Making::Effect => {
+                self.has_an_effect_say(named, hand, file, &EffectFile::of(nodes));
+            }
+        }
     }
 
     pub fn materials(&self) -> impl Iterator<Item = Stands> + '_ {
-        self.materials.stand()
+        self.own.materials.stand()
+    }
+
+    pub fn effects(&self) -> impl Iterator<Item = Stands> + '_ {
+        self.own.effects.stand()
     }
 
     pub fn takes_in_a_material(&mut self, stands: &Stands) -> Result<()> {
-        self.materials.takes_in(stands)
+        self.own.materials.takes_in(stands)
+    }
+
+    pub fn takes_in_an_effect(&mut self, stands: &Stands) -> Result<()> {
+        self.own.effects.takes_in(stands)
     }
 
     pub fn material_drafts(&self) -> BTreeMap<String, MaterialFile> {
-        self.materials.drafts()
+        self.own.materials.drafts()
     }
 
     pub fn take_what_is_drafted(&mut self) -> Drafts<MaterialFile> {
-        self.materials.take_what_is_drafted()
+        self.own.materials.take_what_is_drafted()
+    }
+
+    pub fn take_what_is_drafted_of_effects(&mut self) -> Drafts<EffectFile> {
+        self.own.effects.take_what_is_drafted()
     }
 
     pub fn shared_values(&self, file: &str) -> Option<&SharedFile> {
-        self.shared.now(file)
+        self.own.shared.now(file)
     }
 
     pub fn takes_in_shared_values(&mut self, stands: &Stands) -> Result<()> {
-        self.shared.takes_in(stands)
+        self.own.shared.takes_in(stands)
     }
 
     pub fn take_what_is_drafted_of_what_is_shared(&mut self) -> Drafts<SharedFile> {
-        self.shared.take_what_is_drafted()
+        self.own.shared.take_what_is_drafted()
     }
 
     pub fn has_shared_values_say(
@@ -542,8 +562,8 @@ impl Document {
         });
     }
 
-    pub fn take_the_materials_called_anew(&mut self) -> Vec<[String; 2]> {
-        mem::take(&mut self.materials_called)
+    pub fn take_the_files_called_anew(&mut self) -> Vec<[String; 2]> {
+        mem::take(&mut self.files_called)
     }
 
     pub fn has_a_material_say(
@@ -558,13 +578,20 @@ impl Document {
         });
     }
 
-    pub fn follows_its_own_files(&mut self) -> Result<bool> {
-        let are_due = [
-            self.materials.are_to_be_looked_at_again(),
-            self.shared.are_to_be_looked_at_again(),
-        ];
+    pub fn has_an_effect_say(
+        &mut self,
+        named: &'static str,
+        hand: Option<Hand>,
+        file: &str,
+        effect: &EffectFile,
+    ) {
+        self.edit(named, hand, |editing| {
+            editing.has_an_effect_say(file, effect);
+        });
+    }
 
-        if are_due == [false; 2] {
+    pub fn follows_its_own_files(&mut self) -> Result<bool> {
+        if !self.own.are_to_be_looked_at_again() {
             return Ok(false);
         }
 
@@ -573,25 +600,17 @@ impl Document {
 
     fn takes_up_its_own_files_written_elsewhere(&mut self) -> Result<bool> {
         let is_saved = !self.is_unsaved();
-        let (taken_up, went) = self.materials.with_what_was_written_elsewhere();
-        let (shared, shared_went) = self.shared.with_what_was_written_elsewhere();
+        let (taken_up, went) = self.own.with_what_was_written_elsewhere();
 
         self.edit(TAKES_UP_WHAT_IS_WRITTEN, None, |editing| {
-            for (file, becomes) in &taken_up {
-                editing.has_a_material_say(file, becomes);
-            }
-
-            for (file, becomes) in &shared {
-                editing.has_shared_values_say(file, becomes);
-            }
+            editing.own_before.takes_up(editing.own, &taken_up);
         });
 
         if is_saved {
             self.saved = self.now();
         }
 
-        went.and(shared_went)
-            .map(|()| !(taken_up.is_empty() && shared.is_empty()))
+        went.map(|()| !taken_up.is_empty())
     }
 
     pub fn begins_a_picture(&mut self, file: &str, path: &Path, heights: Arc<Heights>) {
@@ -656,11 +675,16 @@ impl Document {
         mem::take(&mut self.to_move)
     }
 
-    pub fn takes_in_the_materials_of(&mut self, moving: &Moving) -> Result<()> {
+    pub fn takes_in_what_names(&mut self, moving: &Moving) -> Result<()> {
         moving
             .materials
             .iter()
-            .try_for_each(|drafted| self.materials.takes_in(&drafted.stands))
+            .try_for_each(|drafted| self.own.materials.takes_in(&drafted.stands))?;
+
+        moving
+            .effects
+            .iter()
+            .try_for_each(|drafted| self.own.effects.takes_in(&drafted.stands))
     }
 
     pub fn names_anew(&mut self, moving: &Moving) {
@@ -668,6 +692,7 @@ impl Document {
             moved,
             names,
             materials,
+            effects,
             called,
         } = moving;
         let anew = |table: &mut toml::Table| {
@@ -707,15 +732,19 @@ impl Document {
             for Drafted { stands, says } in materials {
                 editing.has_a_material_say(&stands.file, says);
             }
+
+            for Drafted { stands, says } in effects {
+                editing.has_an_effect_say(&stands.file, says);
+            }
         });
 
-        self.materials_are_called(called);
+        self.files_are_called(called);
     }
 
-    fn materials_are_called<'a>(&mut self, called: impl IntoIterator<Item = &'a [Stands; 2]>) {
+    fn files_are_called<'a>(&mut self, called: impl IntoIterator<Item = &'a [Stands; 2]>) {
         for [before, anew] in called {
-            self.materials.are_called(before, anew);
-            self.materials_called
+            self.own.are_called(before, anew);
+            self.files_called
                 .push([before.file.clone(), anew.file.clone()]);
         }
     }
@@ -756,10 +785,8 @@ impl Document {
             pictures_before: BTreeMap::new(),
             clips: &mut self.clips,
             clips_before: BTreeMap::new(),
-            materials: &mut self.materials,
-            materials_before: BTreeMap::new(),
-            shared: &mut self.shared,
-            shared_before: BTreeMap::new(),
+            own: &mut self.own,
+            own_before: OwnBefore::default(),
         };
 
         let said = with(&mut editing);
@@ -770,8 +797,7 @@ impl Document {
             whole_before,
             pictures_before,
             clips_before,
-            materials_before,
-            shared_before,
+            own_before,
             ..
         } = editing;
 
@@ -789,11 +815,10 @@ impl Document {
             whole,
             pictures: self.pictures.changed_since(pictures_before),
             clips: self.clips.changed_since(clips_before),
-            materials: self.materials.changed_since(materials_before),
-            shared: self.shared.changed_since(shared_before),
+            own: self.own.changed_since(own_before),
             packs: None,
             moved: moved.iter().map(|(moved, _)| (*moved).clone()).collect(),
-            materials_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
+            files_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
         };
 
         if !difference.is_nothing() {
@@ -906,11 +931,10 @@ impl Document {
                 whole: difference.whole,
                 pictures: difference.pictures,
                 clips: difference.clips,
-                materials: difference.materials,
-                shared: difference.shared,
+                own: difference.own,
                 packs: difference.packs,
                 moved: difference.moved,
-                materials_called: difference.materials_called,
+                files_called: difference.files_called,
                 bytes_of_pictures: 0,
                 is_from_the_game: self.takes_from_the_game,
                 hand,
@@ -962,24 +986,18 @@ impl Document {
         }
 
         if !after {
-            let back = deed.materials_called.iter().rev();
+            let back = deed.files_called.iter().rev();
             let back: Vec<[Stands; 2]> = back
                 .map(|[before, anew]| [anew.clone(), before.clone()])
                 .collect();
 
-            self.materials_are_called(&back);
+            self.files_are_called(&back);
         }
 
-        for (file, sides) in &deed.materials {
-            self.materials.becomes(file, &sides[usize::from(after)]);
-        }
-
-        for (file, sides) in &deed.shared {
-            self.shared.becomes(file, &sides[usize::from(after)]);
-        }
+        self.own.goes_to(&deed.own, after);
 
         if after {
-            self.materials_are_called(&deed.materials_called);
+            self.files_are_called(&deed.files_called);
         }
 
         for (id, written) in deed.side(after) {
@@ -1115,12 +1133,8 @@ impl Document {
 
         self.clips.may_be_written()?;
 
-        for drafted in self.materials.changed() {
-            refuses_what_wants_a_lock(&drafted.stands.path)?;
-        }
-
-        for drafted in self.shared.changed() {
-            refuses_what_wants_a_lock(&drafted.stands.path)?;
+        for stands in self.own.changed() {
+            refuses_what_wants_a_lock(&stands.path)?;
         }
 
         refuses_what_wants_a_lock(&self.path)?;
@@ -1137,8 +1151,7 @@ impl Document {
 
     fn writes_the_scene(&mut self) -> Result<()> {
         self.clips.write()?;
-        self.materials.write()?;
-        self.shared.write()?;
+        self.own.write()?;
         self.prefabs
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
@@ -1296,6 +1309,7 @@ impl Document {
             pictures,
             clips,
             materials,
+            effects,
             shared,
             ..
         }: &Kept,
@@ -1332,6 +1346,10 @@ impl Document {
                 editing.has_a_material_say(&stands.file, says);
             }
 
+            for Drafted { stands, says } in effects {
+                editing.has_an_effect_say(&stands.file, says);
+            }
+
             for Drafted { stands, says } in shared {
                 editing.has_shared_values_say(&stands.file, says);
             }
@@ -1347,11 +1365,15 @@ impl Document {
     }
 
     pub fn changed_materials(&self) -> Vec<Drafted> {
-        self.materials.changed()
+        self.own.materials.changed()
+    }
+
+    pub fn changed_effects(&self) -> Vec<Drafted<EffectFile>> {
+        self.own.effects.changed()
     }
 
     pub fn changed_shared_values(&self) -> Vec<Drafted<SharedFile>> {
-        self.shared.changed()
+        self.own.shared.changed()
     }
 
     pub fn put_into_text(&self) -> impl FnOnce() -> Result<String> + Send + use<> {
@@ -1383,11 +1405,15 @@ impl Document {
         }
 
         for drafted in &kept.materials {
-            self.materials.takes_up(drafted)?;
+            self.own.materials.takes_up(drafted)?;
+        }
+
+        for drafted in &kept.effects {
+            self.own.effects.takes_up(drafted)?;
         }
 
         for drafted in &kept.shared {
-            self.shared.takes_up(drafted)?;
+            self.own.shared.takes_up(drafted)?;
         }
 
         self.becomes("take up what was not saved", scene, kept);

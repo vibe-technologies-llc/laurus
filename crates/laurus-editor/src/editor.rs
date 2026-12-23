@@ -340,6 +340,7 @@ impl Editor {
                 pictures: document.changed_pictures(),
                 clips: document.changed_clips(),
                 materials: document.changed_materials(),
+                effects: document.changed_effects(),
                 shared: document.changed_shared_values(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
@@ -498,13 +499,18 @@ impl Editor {
         });
 
         let Some(id) = known else {
-            let is_a_material = self
+            let opens = self
                 .bench
                 .stands_of(word)
-                .is_some_and(|stands| FileKind::of(&stands.path) == Some(FileKind::Material));
+                .and_then(|stands| FileKind::of(&stands.path))
+                .and_then(|kind| match kind {
+                    FileKind::Material => Some(Ask::OpenMaterial(word.to_owned())),
+                    FileKind::Effect => Some(Ask::OpenNodes(word.to_owned())),
+                    _ => None,
+                });
 
-            if is_a_material {
-                self.bench.asks.push(Ask::OpenMaterial(word.to_owned()));
+            if let Some(opens) = opens {
+                self.bench.asks.push(opens);
 
                 return Ok(());
             }
@@ -1880,6 +1886,7 @@ impl Editor {
         panels.motion.is_shown = false;
         panels.mind.is_shown = false;
         panels.nodes.is_shown = false;
+        panels.nodes.playing.is_out_of_sight();
         panels.timeline.is_shown = false;
         bench.clipping.begins_a_frame();
 
@@ -1901,6 +1908,7 @@ impl Editor {
             }
 
             bench.noding.is_worked_in = false;
+            bench.noding.stops_are_worked_on = false;
 
             bench
                 .dragging
@@ -2195,6 +2203,10 @@ impl Overseer for Editor {
                 watched.stage.drafts_a_material(&file, draft);
             }
 
+            for (file, draft) in document.take_what_is_drafted_of_effects() {
+                watched.stage.drafts_an_effect(&file, draft);
+            }
+
             for (file, draft) in document.take_what_is_drafted_of_what_is_shared() {
                 watched.stage.drafts_shared_values(&file, draft);
             }
@@ -2227,6 +2239,9 @@ impl Overseer for Editor {
             }
 
             self.panels.motion.tries_on(watched.stage);
+            watched
+                .stage
+                .shows_an_effect_alone(self.panels.nodes.playing.what_is_seen());
             self.panels.timeline.stands_on(watched.stage);
             watched.stage.lets_particles_go(&self.bench.chosen);
             watched

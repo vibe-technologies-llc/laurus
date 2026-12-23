@@ -850,6 +850,14 @@ pub fn rule_over(ui: &Ui, bar: Rect) {
         .rect_filled(bar.with_max_y(bar.top() + hair), 0.0, UNDER_ALL);
 }
 
+pub fn parted_at(ui: &Ui, beside: Rect) {
+    ui.painter().vline(
+        beside.min.x,
+        beside.y_range(),
+        hairline(ui.ctx(), UNDER_ALL),
+    );
+}
+
 pub fn rule(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 0.0), Sense::hover());
 
