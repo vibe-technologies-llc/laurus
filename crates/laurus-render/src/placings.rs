@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use crate::{scene::Placing, world::MeshId};
+use crate::{Stillness, scene::Placing, world::MeshId};
 
 const CHANGES_KEPT_AT_LEAST: usize = 64;
 static NOTHING_STANDS: LazyLock<Placings> = LazyLock::new(Placings::new);
@@ -52,6 +52,7 @@ pub struct Placings {
     meshes: BTreeMap<MeshId, u32>,
     meshes_changed: u64,
     posed: BTreeSet<u32>,
+    moving: BTreeSet<u32>,
 }
 
 impl Default for Placings {
@@ -97,6 +98,7 @@ impl Placings {
             meshes: BTreeMap::new(),
             meshes_changed: 0,
             posed: BTreeSet::new(),
+            moving: BTreeSet::new(),
         }
     }
 
@@ -265,6 +267,10 @@ impl Placings {
         &self.posed
     }
 
+    pub(crate) fn moving(&self) -> impl Iterator<Item = &Placing> {
+        self.moving.iter().filter_map(|slot| self.get(*slot))
+    }
+
     fn is_the_last(&self, change: &Change) -> bool {
         self.slots
             .get(change.slot as usize)
@@ -293,6 +299,9 @@ impl Placings {
     fn put(&mut self, number: u32, placing: Option<Placing>) {
         let revision = self.turns_a_page();
         let is_posed = placing.as_ref().is_some_and(|now| now.pose.is_some());
+        let moves = placing
+            .as_ref()
+            .is_some_and(|now| now.stillness == Stillness::Moves);
         let mesh = placing.as_ref().map(|placing| placing.mesh);
 
         let slot = &mut self.slots[number as usize];
@@ -310,6 +319,12 @@ impl Placings {
             self.posed.insert(number);
         } else {
             self.posed.remove(&number);
+        }
+
+        if moves {
+            self.moving.insert(number);
+        } else {
+            self.moving.remove(&number);
         }
 
         let left = was.map(|(_, mesh)| mesh);

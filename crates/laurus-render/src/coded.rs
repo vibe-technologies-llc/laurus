@@ -214,6 +214,7 @@ struct Launches {
     of: Each<Launch>,
     counting: Counting,
     with_decals: Launch,
+    in_weather: Launch,
 }
 
 struct Counting {
@@ -237,6 +238,7 @@ impl Launches {
 
         Ok(Self {
             with_decals: plain(&surface::PROGRAM, &words.surface, &surface::DECALLED_MAIN)?,
+            in_weather: plain(&surface::PROGRAM, &words.surface, &surface::WEATHERED_MAIN)?,
             counting: Counting {
                 traced: counting(&traced::PROGRAM, &words.traced, &traced::COMPUTE_MAIN)?,
                 bounced: counting(&bounced::PROGRAM, &words.bounced, &bounced::COMPUTE_MAIN)?,
@@ -291,6 +293,7 @@ pub(crate) struct Joint {
     numbers: BTreeSet<u32>,
     pub surface: Compute,
     pub surface_with_decals: Compute,
+    pub surface_in_weather: Compute,
     pub traced: Either,
     pub bounced: Either,
     pub fogged: Either,
@@ -328,12 +331,14 @@ impl Joint {
             of,
             counting,
             with_decals,
+            in_weather,
         } = launches;
 
         Ok(Self {
             numbers: answers.keys().copied().collect(),
             surface: alone(&of.surface, |each| &each.surface)?,
             surface_with_decals: alone(with_decals, |each| &each.surface)?,
+            surface_in_weather: alone(in_weather, |each| &each.surface)?,
             traced: either(&once_used, &of.traced, &counting.traced, |each| {
                 &each.traced
             })?,

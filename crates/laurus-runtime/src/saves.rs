@@ -19,7 +19,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
-use laurus_physics::{Driving, Midstride, Moving, Walking};
+use laurus_physics::{Driving, Midstride, Moving, Track, Tracks, Walking};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{CalledAnew, Changes, Clock, Id, Known, Registry, Step, Tide, Whole, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
@@ -91,6 +91,7 @@ const CLOTHS: &str = "cloths";
 const SHELTERED: &str = "sheltered";
 const FILMS: &str = "films";
 const ABOUT_TO_BREAK: &str = "about_to_break";
+const TRACKS_IN_SNOW: &str = "tracks_in_snow";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
@@ -271,6 +272,33 @@ impl Saves {
 
 fn three(three: DVec3) -> Value {
     Value::Array(three.to_array().map(Value::Float).to_vec())
+}
+
+fn track_written(track: &Track) -> Value {
+    let ends = [track.from, track.to].map(|end| end.to_array());
+
+    ends.into_iter()
+        .flatten()
+        .chain([track.radius, f64::from(track.pressed)])
+        .map(Value::Float)
+        .collect::<Vec<_>>()
+        .into()
+}
+
+fn track_in(value: &Value) -> Option<Track> {
+    let numbers: Vec<f64> = value
+        .as_array()?
+        .iter()
+        .map(Value::as_float)
+        .collect::<Option<_>>()?;
+    let [a, b, c, d, e, f, radius, pressed] = numbers.try_into().ok()?;
+
+    Some(Track {
+        from: DVec3::new(a, b, c),
+        to: DVec3::new(d, e, f),
+        radius,
+        pressed: pressed as f32,
+    })
 }
 
 fn is_three(value: &Value) -> Option<DVec3> {
@@ -685,7 +713,19 @@ impl Saved {
         });
         self.sets_the_clock(world);
         self.asks_again(world);
+        world
+            .resource_mut::<Tracks>()
+            .comes_back(self.tracks_in_snow());
         self.holds.comes_back_to(world);
+    }
+
+    fn tracks_in_snow(&self) -> impl Iterator<Item = Track> {
+        self.held
+            .get(TRACKS_IN_SNOW)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(track_in)
     }
 
     fn sets_the_clock(&self, world: &mut World) {

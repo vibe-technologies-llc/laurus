@@ -20,7 +20,7 @@ const FARTHEST_GONE_IN_A_STEP: f64 = 3.0;
 const NARROWEST_THAT_TREADS: f64 = 0.1;
 const WIDEST_THAT_TREADS: f64 = 20.0;
 
-type Whose = (u32, u32);
+pub(crate) type Whose = (u32, u32);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trod {
@@ -48,10 +48,10 @@ pub struct Trodden {
     trails: BTreeMap<Whose, Trail>,
 }
 
-struct Treads {
-    whose: Whose,
-    at: DVec3,
-    radius: f64,
+pub(crate) struct Treads {
+    pub whose: Whose,
+    pub at: DVec3,
+    pub radius: f64,
 }
 
 impl Mark {
@@ -146,7 +146,7 @@ impl Trodden {
 }
 
 impl Treads {
-    fn of(world: &PhysicsWorld, body: &RigidBody, whose: Whose) -> Option<Self> {
+    pub(crate) fn of(world: &PhysicsWorld, body: &RigidBody, whose: Whose) -> Option<Self> {
         let around: Aabb = body
             .colliders()
             .iter()

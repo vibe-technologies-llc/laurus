@@ -60,6 +60,7 @@ mod swell;
 mod trodden;
 mod volume;
 mod wanted;
+mod weather;
 mod world;
 
 pub mod shaders {
@@ -126,6 +127,7 @@ pub use crate::{
     swell::Swell,
     trodden::Trod,
     wanted::Tells,
+    weather::{Flash, Track, Weather},
     world::{
         ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Lent, Loader, MOST_WORDS_OF_VALUES,
         Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId, Part, PictureHolds, Reflects,

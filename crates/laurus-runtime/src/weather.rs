@@ -1,28 +1,103 @@
+pub mod lightning;
+
 use bevy_ecs::{
     change_detection::DetectChangesMut,
     query::With,
-    system::{Query, Res},
+    resource::Resource,
+    system::{Local, Query, Res, ResMut},
 };
-use laurus_scene::{Weather, Whole};
+use glam::DVec2;
+use laurus_render::{Flash, Weather as Falls};
+use laurus_scene::{Clock, Flat, Tide, Weather, Whole, Wind};
 use laurus_script::{Call, Gives, Refusal, Said, Takes, Verb};
 
 use crate::{game::STEP, net::Net};
 
 const LONGEST_TURN: f64 = 1e6;
 
-pub fn weather_goes_on(
-    net: Option<Res<'_, Net>>,
-    mut weathers: Query<'_, '_, &mut Weather, With<Whole>>,
-) {
-    if net.is_some_and(|net| net.is_joined()) {
-        return;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
+pub struct Blown {
+    before: DVec2,
+    now: DVec2,
+}
+
+impl Blown {
+    fn goes_on(&mut self, wind: Option<&Wind>) {
+        self.before = self.now;
+
+        if let Some(wind) = wind {
+            self.now += DVec2::from(wind.blows().map(f64::from))
+                * f64::from(wind.speed)
+                * STEP.as_secs_f64();
+        }
     }
 
-    for mut weather in &mut weathers {
-        let mut next = weather.clone();
+    fn shown(&self, clock: &Clock) -> DVec2 {
+        self.before.lerp(self.now, f64::from(clock.share_of_a_step))
+    }
+}
 
-        next.goes_on(STEP.as_secs_f32());
-        weather.set_if_neq(next);
+type Skies<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Weather,
+        Option<&'static Wind>,
+        Option<&'static Flat>,
+    ),
+    With<Whole>,
+>;
+
+pub fn weather_goes_on(
+    net: Option<Res<'_, Net>>,
+    mut blown: ResMut<'_, Blown>,
+    mut skies: Skies<'_, '_>,
+    mut is_said: Local<'_, bool>,
+) {
+    let is_told = net.is_some_and(|net| net.is_joined());
+
+    for (mut weather, wind, flat) in &mut skies {
+        if flat.is_some() {
+            if (!weather.is_none() || weather.is_turning()) && !*is_said {
+                *is_said = true;
+                tracing::warn!("a flat scene has no sky over it, so its weather is left out");
+            }
+
+            continue;
+        }
+
+        if !is_told {
+            let mut next = weather.clone();
+
+            next.goes_on(STEP.as_secs_f32());
+            weather.set_if_neq(next);
+        }
+
+        blown.goes_on(wind.map(|wind| wind.led_by(Some(&weather))).as_ref());
+    }
+}
+
+pub fn falls_of(
+    weather: &Weather,
+    wind: Option<&Wind>,
+    (blown, clock, tide): (&Blown, &Clock, &Tide),
+    flash: Option<Flash>,
+) -> Falls {
+    let wind = wind.map_or(DVec2::ZERO, |wind| {
+        DVec2::from(wind.blows().map(f64::from)) * f64::from(wind.speed)
+    });
+
+    Falls {
+        rain: weather.rain,
+        snow: weather.snow,
+        wet: weather.wet,
+        pools: weather.pools,
+        puddles: weather.puddles,
+        lies: weather.lies,
+        seconds: tide.shown,
+        blown: blown.shown(clock),
+        wind: wind.as_vec2(),
+        flash,
     }
 }
 

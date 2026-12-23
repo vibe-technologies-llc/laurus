@@ -1,6 +1,7 @@
 import shared.buffered;
 import shared.chance;
 import shared.wearing;
+import shared.weathering;
 import shared.filled;
 import shared.fog;
 import shared.haze;
@@ -141,6 +142,7 @@ float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chanc
             hit.instance,
             Footprint.ofARay(width / max(abs(dot(surface.facing, along)), 0.1)),
             -along);
+        wearsTheWeather(surface, bared, hit.instance, width / max(abs(dot(surface.facing, along)), 0.1), -along);
         lobes = lobesOf(surface, -along);
         found += through * (surface.glow + givenBackWithin(filling, surface, lobes, hit.far, chance));
 

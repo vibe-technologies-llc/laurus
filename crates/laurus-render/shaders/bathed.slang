@@ -18,6 +18,7 @@ public struct Bathing
     public Celling celling;
     public uint puffs;
     public uint isGathered;
+    public uint fallingFrom;
 };
 
 static const uint TAPS = 4;
@@ -25,6 +26,8 @@ static const float TAPS_REACH = 0.5;
 static const float STARTS_TOWARD_THE_LIGHT = 0.5;
 static const float LEAST_WORTH_A_RAY = 1e-3;
 static const float LIES_AS_THIN_AS = 1e-3;
+
+static bool isADrop = false;
 
 [[vk::binding(20, 0)]] StructuredBuffer<Emitted> emitters;
 [[vk::binding(21, 0)]] StructuredBuffer<Puff> puffs;
@@ -75,6 +78,11 @@ struct Faces
 
 float3 reachingAPuff(Puff puff, float3 along, float far, inout Chance chance)
 {
+    if (isADrop)
+    {
+        return reaching(puff.place, along, far, chance);
+    }
+
     float3 first;
     float3 second;
     float3 found = 0.0;
@@ -244,8 +252,13 @@ Bathed bathedIn<let MAY_LIE : bool>(Puff puff, uint number)
     return bath;
 }
 
-void bathes<let MAY_LIE : bool>(uint number)
+void bathes<let MAY_LIE : bool, let MAY_FALL : bool>(uint number)
 {
+    if (MAY_FALL)
+    {
+        isADrop = number >= bathing.fallingFrom;
+    }
+
     if (number < bathing.puffs && line[number] != DEAD)
     {
         bathed[number] = bathedIn<MAY_LIE>(puffs[number], number);
@@ -256,12 +269,19 @@ void bathes<let MAY_LIE : bool>(uint number)
 [numthreads(64, 1, 1)]
 void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    bathes<false>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
+    bathes<false, false>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
 }
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void lyingMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    bathes<true>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
+    bathes<true, false>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void fallingMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    bathes<true, true>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
 }

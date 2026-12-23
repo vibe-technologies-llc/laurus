@@ -39,6 +39,7 @@ use crate::{
     swell::{Tide, gusting, part_of_the_round, raised_over},
     trodden::{Listed, Treading, Treads, Trod, those_near},
     wanted::{Heeded, Tells, Wants},
+    weather::{Lookout, Roofed, Roofs, Track, Tracked, Weather},
     world::{MeshId, NO_TEXTURE, Stock, Watching, World},
 };
 
@@ -197,6 +198,8 @@ struct Looked {
     emitters: Vec<Emitter>,
     decals: Arc<[Decal]>,
     clouds: Option<Clouds>,
+    weather: Option<Weather>,
+    tracks: Option<Arc<[Track]>>,
     effort: Effort,
     seconds: Option<f32>,
 }
@@ -300,10 +303,19 @@ impl Looked {
                 && self.fog == before.fog
                 && self.murks == before.murks
                 && self.clouds == before.clouds
+                && self.lies_as(before)
                 && self.wind == before.wind,
             lamps,
             by,
         }
+    }
+
+    fn lies_as(&self, before: &Self) -> bool {
+        self.tracks == before.tracks
+            && match (&self.weather, &before.weather) {
+                (Some(now), Some(before)) => now.lies_as(before),
+                (now, before) => now.is_none() && before.is_none(),
+            }
     }
 
     fn strewing(&self) -> Strewing<'_> {
@@ -343,6 +355,8 @@ pub struct Eye {
     rays_counted: u32,
     index: u32,
     pub(crate) adrift: Berth,
+    pub(crate) roofs: Roofs,
+    tracked: Option<Tracked>,
     decals: Decals,
     lighting: Lighting,
     lights_numbered: u32,
@@ -421,10 +435,13 @@ pub(crate) struct Readied {
     pub lamplit: Option<Lamplit>,
     pub wafted: Option<Wafted>,
     pub particles: ParticlesDrawn,
+    pub lookout: Option<Lookout>,
+    pub tracked: Option<Tracked>,
     pub decals: Said,
     pub decals_drawn: DecalsDrawn,
     pub strewn: Option<Strewn>,
     pub written: OnceCell<Written>,
+    pub roofed: OnceCell<Roofed>,
     pub judging: Judging,
     pub posing: Posing,
     pub ringing: Option<Ringing>,
@@ -927,7 +944,28 @@ impl Eye {
             (&mut self.next_to_ask, self.tells == Tells::EveryPixel),
         );
 
-        let (emitters, particles) = those_shown(scene.emitters, &seen);
+        let weather = scene
+            .weather
+            .filter(|weather| !weather.is_none() && view.flat.is_none())
+            .map(Weather::kept_still);
+        let lookout = weather.and(scene.weather).map(|weather| {
+            self.roofs
+                .looks_up(scene.placings, view.position, weather.seconds)
+        });
+        let tracks = scene
+            .tracks
+            .filter(|_| weather.is_some_and(|weather| weather.lies > 0.0));
+
+        self.tracked =
+            tracks.and_then(|tracks| Tracked::follows(self.tracked.take(), tracks, view.position));
+
+        let (emitters, particles) = those_shown(
+            scene.emitters,
+            weather
+                .as_ref()
+                .map_or(0, |weather| weather.whose().count()),
+            &seen,
+        );
 
         let (decals, decals_drawn) = self.decals.said(
             scene.decals,
@@ -963,13 +1001,21 @@ impl Eye {
             emitters,
             decals: Arc::clone(&decals.shown),
             clouds: given_clouds,
+            weather,
+            tracks: tracks.cloned(),
             effort: effort.however_hurried(),
             seconds: world.seconds_shown(),
         };
         let sharpened = mem::replace(&mut self.sharpened, world.sharpened());
 
         let is_as_before = self.before.as_ref() == Some(&looked) && sharpened == self.sharpened;
-        let settled = if is_as_before { self.settled } else { 0 };
+        let is_changing = lookout.as_ref().is_some_and(Lookout::is_changing);
+
+        let settled = if is_as_before && !is_changing {
+            self.settled
+        } else {
+            0
+        };
         let heeded = world.slots_told_of().map(|slots| self.wants.heeds(slots));
         let tide = Tide {
             wind: looked.wind,
@@ -1015,6 +1061,10 @@ impl Eye {
                 emitters: &before.emitters,
                 something_moved: before.placings != looked.placings,
             },
+            looked
+                .weather
+                .as_ref()
+                .map(|weather| (weather, before.weather.as_ref())),
             &seen,
         );
         let size_before = self.traced_before.unwrap_or(size);
@@ -1158,6 +1208,13 @@ impl Eye {
             sun_of_the_picture: sun_of_the_picture
                 .map_or(Vec3::ZERO, |sun| sun.lux * exposure)
                 .to_array(),
+            weather: weather.map_or(shaders::Weather::ZEROED, |weather| {
+                weather.written(
+                    view.position,
+                    lookout.as_ref().map_or(0, Lookout::things),
+                    self.tracked.as_ref(),
+                )
+            }),
         };
 
         let by = shone::Looked {
@@ -1247,10 +1304,13 @@ impl Eye {
             lamplit,
             wafted,
             particles,
+            lookout,
+            tracked: self.tracked.clone(),
             decals,
             decals_drawn,
             strewn,
             written: OnceCell::new(),
+            roofed: OnceCell::new(),
             judging,
             posing,
             ringing,
@@ -1335,6 +1395,7 @@ impl Eye {
         self.stood.saw(moved);
         self.berths.saw(readied.sent);
         self.adrift.saw(readied.wafted, readied.particles);
+        self.roofs.saw(readied.lookout);
         self.decals.saw(readied.decals_drawn);
         self.clouding.saw(readied.overcast);
         self.lasting.saw();

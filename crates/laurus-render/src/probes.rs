@@ -12,7 +12,7 @@ use crate::{
     gpu::Gpu,
     heavens::knows_the_heavens,
     lasting::Given,
-    painter::shows_the_world,
+    painter::{shows_the_world, stands_in_the_weather},
     shaders::{Echo, Lattice, Lighting, Tier, probed, regrown, shone, steeped, walled},
     stood::{Ball, Disturbed},
     wanted::room_for_what_no_one_heeds,
@@ -686,6 +686,7 @@ impl Prober {
             .shares(probed::bound::LAMPS, &readied.lamps)
             .is_given(probed::bound::LIGHTING, &probed.lit)
             .reads_records(probed::bound::HARMONICS, harmonics);
+        stands_in_the_weather(&mut pass, readied);
         knows_the_heavens(&mut pass, &given.charts);
 
         is_asked_of(&mut pass, &probed.before, atlases);

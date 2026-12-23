@@ -11,6 +11,7 @@ import shared.scattering;
 import shared.shape;
 import shared.slots;
 import shared.viewed;
+import shared.weathering;
 import shared.world;
 
 static const uint PANES_LOOKED_THROUGH = 4;
@@ -114,6 +115,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
         Bared bared;
         Surface surface = surfaceOf(instance, reached, material, laying, -along, bared);
 
+        wearsTheWeather(surface, bared, hit.instance, SPREAD_OF_A_RAY * hit.far, -along);
         crossed += hit.far;
 
         if (pane == 0)

@@ -11,7 +11,7 @@ use bevy_ecs::{
 };
 use laurus_asset::write_whole;
 use laurus_input::Player;
-use laurus_physics::{Driving, Limbs, Midstride, Moving, Walker, Walking};
+use laurus_physics::{Driving, Limbs, Midstride, Moving, Tracks, Walker, Walking};
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
 use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
@@ -21,7 +21,8 @@ use super::{
     HANDBRAKE, HAS_BLOWN, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT,
     KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING,
     PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS,
-    STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
+    STEPS_TAKEN, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride,
+    names_what_has_none, three, track_written,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -398,6 +399,12 @@ fn besides(world: &World, scene: &str) -> Table {
         .is_first_asked_to_keep_to_the_keyboard()
         .then(|| (KEEPS_TO_THE_KEYBOARD, true.into()));
     let has_blown = world.resource::<Blows>().has_blown();
+    let tracks = world.resource::<Tracks>();
+    let trodden = (tracks.all().len() > 0).then(|| {
+        let all: Vec<Value> = tracks.all().map(track_written).collect();
+
+        (TRACKS_IN_SNOW, all.into())
+    });
     let several = (most > Player::FIRST).then(|| (PLAYERS, most.number().into()));
 
     [
@@ -416,6 +423,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .chain(has_blown.map(|blown| (HAS_BLOWN, three(blown))))
     .chain(several)
     .chain(keeps)
+    .chain(trodden)
     .map(|(key, value)| (key.to_owned(), value))
     .collect()
 }

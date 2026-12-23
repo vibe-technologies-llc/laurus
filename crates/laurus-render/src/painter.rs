@@ -34,6 +34,7 @@ use crate::{
     shone::Shiner,
     smearing::Smearing,
     wanted::{Heeder, Telling},
+    weather::Roofer,
     world::World,
 };
 
@@ -52,6 +53,7 @@ pub struct Painter {
     silhouette: Raster,
     surface: Compute,
     surface_with_decals: Compute,
+    surface_in_weather: Compute,
     grounded: Compute,
     charting: Charting,
     forecast: Forecast,
@@ -62,6 +64,7 @@ pub struct Painter {
     reconstruction: Reconstruction,
     shiner: Shiner,
     particles: Particles,
+    roofer: Roofer,
     glare: Glare,
     focusing: Focusing,
     smearing: Smearing,
@@ -72,6 +75,7 @@ pub struct Painter {
 }
 
 const NO_RIPPLE: [u8; 16] = [0; 16];
+const NOTHING_OVERHEAD: [u8; 4] = [0; 4];
 const NO_RINGS_THERE: shaders::Ringed = shaders::Ringed {
     before: NO_RINGS,
     ..shaders::Ringed::ZEROED
@@ -127,6 +131,30 @@ pub(crate) fn shows_the_world_and_its_decals<'a>(
     shows_the_world(pass, world, readied);
     pass.shares(surface::bound::DECALS, &readied.decals.table)
         .shares(surface::bound::TWIGS, &readied.decals.tree);
+    stands_in_the_weather(pass, readied);
+}
+
+pub(crate) fn stands_in_the_weather(pass: &mut Pass<'_, '_>, readied: &Readied) {
+    match readied.roofed.get() {
+        Some(roofed) => pass
+            .reads_records(surface::bound::ROOFS, roofed.heights)
+            .reads_records(surface::bound::OPENED, roofed.opened),
+        None => pass
+            .is_given(surface::bound::ROOFS, &NOTHING_OVERHEAD)
+            .is_given(surface::bound::OPENED, &shaders::Opened::ZEROED.bytes()),
+    };
+
+    match &readied.tracked {
+        Some(tracked) => pass
+            .shares(surface::bound::CELLS_OF_TRACKS, &tracked.cells)
+            .shares(surface::bound::TRACKS, &tracked.tracks),
+        None => pass
+            .is_given(
+                surface::bound::CELLS_OF_TRACKS,
+                &shaders::Tracks::ZEROED.bytes(),
+            )
+            .is_given(surface::bound::TRACKS, &shaders::Track::ZEROED.bytes()),
+    };
 }
 
 pub(crate) fn shows_the_world_from<'a>(
@@ -167,6 +195,7 @@ impl Painter {
             )?,
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
             surface_with_decals: Compute::new(device, &surface::PROGRAM, &surface::DECALLED_MAIN)?,
+            surface_in_weather: Compute::new(device, &surface::PROGRAM, &surface::WEATHERED_MAIN)?,
             grounded: Compute::new(device, &grounded::PROGRAM, &grounded::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
@@ -181,6 +210,7 @@ impl Painter {
             reconstruction: Reconstruction::new(gpu)?,
             shiner: Shiner::new(gpu)?,
             particles: Particles::new(gpu)?,
+            roofer: Roofer::new(gpu)?,
             glare: Glare::new(gpu)?,
             focusing: Focusing::new(gpu)?,
             smearing: Smearing::new(gpu)?,
@@ -320,13 +350,24 @@ impl Painter {
         let away = picture_of(graph, Guide::Away);
         let motion = picture_of(graph, Guide::Motion);
         let room = telling.room(graph);
-        let (plain, with_decals) = world
-            .joint()
-            .map_or((&self.surface, &self.surface_with_decals), |joint| {
-                (&joint.surface, &joint.surface_with_decals)
-            });
+        let (plain, with_decals, in_weather) = world.joint().map_or(
+            (
+                &self.surface,
+                &self.surface_with_decals,
+                &self.surface_in_weather,
+            ),
+            |joint| {
+                (
+                    &joint.surface,
+                    &joint.surface_with_decals,
+                    &joint.surface_in_weather,
+                )
+            },
+        );
 
-        let resolving = if readied.decals.twigs > 0 {
+        let resolving = if readied.lookout.is_some() {
+            in_weather
+        } else if readied.decals.twigs > 0 {
             with_decals
         } else {
             plain
@@ -562,6 +603,14 @@ impl Painter {
                 instances: stands.instances,
             })
             .ok();
+
+        if let Some(lookout) = &readied.lookout {
+            let roofed =
+                self.roofer
+                    .roofed(graph, (world, &eye.roofs), readied, lookout, structure);
+
+            readied.roofed.set(roofed).ok();
+        }
 
         let mut charts = self.charting.charts(graph, &eye.charted, readied);
 

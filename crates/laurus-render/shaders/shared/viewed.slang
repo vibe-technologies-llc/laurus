@@ -39,6 +39,26 @@ public struct Clouds
     public float2 drifted;
 };
 
+public struct Weather
+{
+    public float2 eyeNear;
+    public float2 eyeFar;
+    public float3 eyeAmongPuddles;
+    public float above;
+    public float rain;
+    public float wet;
+    public float pools;
+    public float puddles;
+    public float lies;
+    public float seconds;
+    public uint things;
+    public uint there;
+    public float3 eyeAmongTracks;
+    public uint tracks;
+    public float3 toTheFlash;
+    public float flash;
+};
+
 public struct Frame
 {
     public float4x4 clipFromWorld;
@@ -116,6 +136,7 @@ public struct Frame
     public float turnsOfThePicture;
     public uint sunIsOfThePicture;
     public float3 sunOfThePicture;
+    public Weather weather;
     public ForCodes forCodes;
 };
 

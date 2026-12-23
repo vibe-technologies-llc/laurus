@@ -1,10 +1,13 @@
 use std::time::{Duration, Instant};
 
 use bevy_ecs::{query::With, world::Mut};
+use glam::Vec3;
 use laurus_net::Key;
-use laurus_scene::{Registry, Scene, Weather, Whole};
+use laurus_physics::{Track, Tracks, Walking};
+use laurus_scene::{Clock, Registry, Scene, Weather, Whole};
 use laurus_script::{Faults, Scripts};
 
+use super::Blown;
 use crate::{
     game::Game,
     net::{Net, Role},
@@ -24,6 +27,37 @@ wets_over = 4
 
 [entities.caller]
 script = { file = "turns.rhai" }
+"#;
+const BLOWS_HARDER: &str = r#"laurus = "scene"
+version = 1
+
+[wind]
+toward = 90
+speed = 2
+
+[weather]
+wind = 12
+turns_to_rain = 1
+turns_within = 2
+"#;
+const WALKED_THROUGH: &str = r#"laurus = "scene"
+version = 1
+
+[weather]
+lies = 0.1
+
+[entities.floor]
+static = {}
+place = { at = [0, -0.5, 0] }
+solid = { size = [40, 1, 40] }
+
+[entities.crate]
+place = { at = [0, 0.5, 3] }
+body = {}
+solid = { size = [1, 1, 1] }
+
+[entities.person]
+walker = {}
 "#;
 const TURNED_BY_A_LANE: &str = r#"laurus = "scene"
 version = 1
@@ -197,4 +231,92 @@ fn who_joined_has_the_weather_of_the_host_and_turns_none() {
     }
 
     assert!(same, "{:?}", weather(&mut host));
+}
+
+#[test]
+fn what_falls_has_been_blown_as_far_at_any_frame_rate_while_the_wind_rises() {
+    let blown = RATES.map(|rate| {
+        let mut game = begun(BLOWS_HARDER);
+
+        for _ in 0..rate * 3 {
+            game.advance(Duration::from_secs(1) / rate);
+        }
+
+        let clock = *game.world.resource::<Clock>();
+
+        game.world.resource::<Blown>().shown(&clock)
+    });
+
+    assert!(blown[1].x > 2.0 * 3.0 + 5.0, "{blown:?}");
+    assert!(blown[1].x < 12.0 * 3.0 && blown[1].y.abs() < 1e-3);
+    assert!(
+        blown
+            .iter()
+            .all(|blown_at| blown_at.distance(blown[1]) < 0.25),
+        "{blown:?}"
+    );
+}
+
+#[test]
+fn a_flat_scene_has_no_weather_go_on_in_it() {
+    let mut flat = begun(&BLOWS_HARDER.replace("[wind]", "[flat]\n\n[wind]"));
+
+    for _ in 0..180 {
+        flat.advance(A_FRAME);
+    }
+
+    let left = weather(&mut flat);
+
+    assert!(left.is_none() && left.is_turning(), "{left:?}");
+    assert_eq!(flat.world.resource::<Blown>(), &Blown::default());
+}
+
+fn trodden_after(seconds: u32, rate: u32) -> Vec<Track> {
+    let mut game = begun(WALKED_THROUGH);
+    let goes = |game: &mut Game, seconds: u32| {
+        for _ in 0..rate * seconds {
+            game.advance(Duration::from_secs(1) / rate);
+        }
+    };
+
+    goes(&mut game, 1);
+    game.world
+        .query::<&mut Walking>()
+        .iter_mut(&mut game.world)
+        .for_each(|mut walking| walking.wanted = Vec3::X * 1.4);
+    goes(&mut game, seconds);
+
+    game.world.resource::<Tracks>().all().copied().collect()
+}
+
+#[test]
+fn who_walks_through_snow_treads_the_same_steps_at_any_frame_rate_and_a_crate_lies_in_it() {
+    let [slow, usual, fast] = RATES.map(|rate| trodden_after(4, rate));
+    let feet = |tracks: &[Track]| {
+        let (under_the_crate, feet): (Vec<Track>, Vec<Track>) =
+            tracks.iter().partition(|track| track.from.z > 2.0);
+
+        assert_eq!(under_the_crate.len(), 1, "{tracks:?}");
+
+        feet
+    };
+
+    let steps = feet(&usual);
+
+    assert!((6..=9).contains(&steps.len()), "{steps:?}");
+    assert!(steps.iter().all(|foot| foot.from.y.abs() < 0.05));
+    assert!(
+        steps
+            .windows(2)
+            .all(|two| two[1].from.x > two[0].from.x + 0.5)
+    );
+
+    for other in [slow, fast] {
+        assert!(
+            feet(&other)
+                .iter()
+                .zip(&steps)
+                .all(|(one, other)| one.from.distance(other.from) < 0.05)
+        );
+    }
 }

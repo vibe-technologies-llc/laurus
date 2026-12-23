@@ -29,13 +29,13 @@ use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_core::{Reading, span};
 use laurus_interface::{Interface, Rect};
-use laurus_physics::{Forms, Shard, Trodden, bytes_of_solids};
+use laurus_physics::{Forms, Shard, Tracks, Trodden, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
     Found, Gpu, Grading, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines,
     Overlay, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Shutter, Sky, Stars,
-    Streaming, Studio, Trod, View, Wind, World,
+    Streaming, Studio, Track, Trod, View, Weather, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -115,6 +115,7 @@ use crate::{
     waiting::Tidings,
     watch::{Eye, Watcher},
     water::{Beneath, Waters},
+    weather::{Blown, falls_of, lightning::flash_at},
 };
 
 pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
@@ -265,12 +266,15 @@ struct Shown {
     sky: Sky,
     fog: Option<Fog>,
     clouds: Option<Clouds>,
+    weather: Option<Weather>,
     murks: Vec<Murk>,
     decals: Vec<Decal>,
     emitters: Vec<Emitter>,
     under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
     trod: Vec<Trod>,
+    tracks: Option<Arc<[Track]>>,
+    tracks_as: u64,
     wind: Option<Wind>,
     grain: f32,
     since: f64,
@@ -367,6 +371,20 @@ fn murk_of(murk: &scene::Murk, standing: &Standing) -> Murk {
         forward: murk.forward,
         thins_over: murk.thins_over * scale,
     }
+}
+
+fn tracks_of(tracks: &Tracks) -> Option<Arc<[Track]>> {
+    (tracks.all().len() > 0).then(|| {
+        tracks
+            .all()
+            .map(|track| Track {
+                from: track.from,
+                to: track.to,
+                radius: track.radius as f32,
+                pressed: track.pressed,
+            })
+            .collect()
+    })
 }
 
 fn trod_of(trod: laurus_physics::Trod) -> Trod {
@@ -639,8 +657,10 @@ impl Shown {
             emitters: &self.emitters,
             decals: &self.decals,
             clouds: self.clouds,
+            weather: self.weather,
             crowds: &self.crowds,
             trod: &self.trod,
+            tracks: self.tracks.as_ref(),
             wind: self.wind,
             grain: self.grain,
             stirring: waters.stirring_near(eye),
@@ -2133,9 +2153,11 @@ impl Stage {
             Option<&scene::Clouds>,
             Option<&scene::Grain>,
             Option<&scene::Weather>,
+            Option<&scene::Flat>,
         ), With<Whole>>();
 
-        let (sky, fog, wind, clouds, grain, weather) = whole.iter(world).next().unwrap_or_default();
+        let (sky, fog, wind, clouds, grain, weather, flat) =
+            whole.iter(world).next().unwrap_or_default();
 
         shown.sky = sky.map_or_else(
             || sky_of(&scene::Sky::default(), None),
@@ -2157,6 +2179,13 @@ impl Stage {
                 .map(trod_of),
         );
 
+        let tracks = world.resource::<Tracks>();
+
+        if tracks.changes() != shown.tracks_as {
+            shown.tracks = tracks_of(tracks);
+            shown.tracks_as = tracks.changes();
+        }
+
         let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
         let passed = since - mem::replace(&mut shown.since, since);
 
@@ -2165,8 +2194,27 @@ impl Stage {
             ..scene::Wind::default()
         };
 
-        shown.wind = wind
-            .map(|wind| wind.led_by(weather))
+        let led = wind.map(|wind| wind.led_by(weather));
+
+        let around = from_where_one_looks(world).unwrap_or(DVec3::ZERO);
+        let flash = weather
+            .filter(|_| flat.is_none())
+            .and_then(|weather| flash_at(weather, clouds, tide, around));
+
+        shown.lamps.extend(flash.map(|(_, lamp)| lamp));
+        shown.weather = weather.filter(|_| flat.is_none()).map(|weather| {
+            falls_of(
+                weather,
+                led.as_ref(),
+                (
+                    world.resource::<Blown>(),
+                    world.resource::<Clock>(),
+                    world.resource::<Tide>(),
+                ),
+                flash.map(|(flash, _)| flash),
+            )
+        });
+        shown.wind = led
             .or_else(|| (!rivers.is_empty()).then_some(still_air))
             .map(|wind| wind_of(&wind, blown, passed, tide));
     }

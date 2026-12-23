@@ -80,7 +80,7 @@ fn an_emitter_none_of_whose_particles_can_be_in_view_is_not_drawn() {
     let aside = steady(3, DVec3::new(30.0, 0.0, -10.0));
     let reaching_in = steady(4, DVec3::new(11.0, 0.0, -10.0));
 
-    let (shown, told) = those_shown(&[behind, aside, reaching_in, ahead], &seen);
+    let (shown, told) = those_shown(&[behind, aside, reaching_in, ahead], 0, &seen);
 
     assert_eq!(
         shown
@@ -100,10 +100,10 @@ fn no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot() {
         .map(|whose| steady(whose, DVec3::new(0.0, 0.0, -10.0 - whose as f64)))
         .collect();
 
-    let (first, told) = those_shown(&many, &seen);
+    let (first, told) = those_shown(&many, 0, &seen);
     let mut berth = Berth::default();
 
-    let wafted = berth.wafts(&first, lately(&[]), &seen);
+    let wafted = berth.wafts(&first, lately(&[]), None, &seen);
 
     berth.saw(wafted, told);
 
@@ -113,9 +113,9 @@ fn no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot() {
     assert_eq!(told.left_out, 200);
     assert_eq!(held.len(), MOST_EMITTERS);
 
-    let (second, told) = those_shown(&many[10..], &seen);
+    let (second, told) = those_shown(&many[10..], 0, &seen);
 
-    let wafted = berth.wafts(&second, lately(&first), &seen);
+    let wafted = berth.wafts(&second, lately(&first), None, &seen);
 
     berth.saw(wafted, told);
 

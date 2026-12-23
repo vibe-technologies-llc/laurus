@@ -21,6 +21,9 @@ static const float LEAST_LEFT = 0.01;
 static const float FORWARDNESS_ONCE_SPREAD = 0.45;
 static const float BEYOND_THE_EDGE = 2.0 / 3.0;
 static const float MEAN_DENSITY = 0.5;
+static const float METRES_A_FLASH_FILLS = 450.0;
+static const float METRES_A_FLASH_REACHES = 1800.0;
+static const float3 COLOUR_OF_A_FLASH = float3(0.82, 0.88, 1.0);
 
 public struct Clouded
 {
@@ -118,6 +121,19 @@ struct Marched
     float far;
 };
 
+float3 litByAFlash(float3 place)
+{
+    if (frame.weather.flash <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float away = length(place - frame.weather.toTheFlash);
+    float near = away / METRES_A_FLASH_FILLS;
+
+    return COLOUR_OF_A_FLASH * (frame.weather.flash * exp(-away / METRES_A_FLASH_REACHES) / (1.0 + near * near));
+}
+
 Marched marchedThrough(float3 from, float3 along, Crossing crossing, float jitter, bool finely)
 {
     Marched marched;
@@ -161,7 +177,7 @@ Marched marchedThrough(float3 from, float3 along, Crossing crossing, float jitte
 
             Shade shade = shadeInACloud(place.xz, above, body, jitter - 0.5);
 
-            marched.light += lighting.from(shade, high, body) * (marched.passed * held);
+            marched.light += (lighting.from(shade, high, body) + litByAFlash(place)) * (marched.passed * held);
             marched.far += far * marched.passed * held;
             marched.passed *= 1.0 - held;
         }

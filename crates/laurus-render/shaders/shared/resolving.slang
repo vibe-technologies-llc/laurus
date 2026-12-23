@@ -3,6 +3,7 @@ module resolving;
 import shared.shape;
 import shared.viewed;
 import shared.wearing;
+import shared.weathering;
 import shared.world;
 
 static const float EDGE_ON = 1e-24;
@@ -74,7 +75,7 @@ public struct Covered
     }
 };
 
-public Covered coveredBy<let SHOWS_DECALS : bool>(uint2 found, float2 at, float3 along)
+public Covered coveredBy<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 found, float2 at, float3 along)
 {
     Instance instance = instances[found.x - 1];
     uint3 corners = cornersSeen(instance, found.y);
@@ -119,6 +120,16 @@ public Covered coveredBy<let SHOWS_DECALS : bool>(uint2 found, float2 at, float3
             Footprint.ofAPixel(
                 (b - a) * laying.over.x + (c - a) * laying.over.y,
                 (b - a) * laying.under.x + (c - a) * laying.under.y),
+            toward);
+    }
+
+    if (SHOWS_WEATHER)
+    {
+        wearsTheWeather(
+            surface,
+            bared,
+            found.x - 1,
+            metresOfAShownPixel(length(surface.place)) / max(abs(dot(surface.facing, toward)), 0.1),
             toward);
     }
 

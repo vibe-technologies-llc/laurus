@@ -21,7 +21,7 @@ static const float FARTHEST_HIT = 1000.0;
 
 float4 lightOn(uint2 layer, uint way, float2 at, float3 along, float most, inout Chance chance)
 {
-    Surface surface = coveredBy<true>(layer, at, along).surface;
+    Surface surface = coveredBy<true, true>(layer, at, along).surface;
     float3 toward = normalize(along);
 
     surface.transmission = 0.0;

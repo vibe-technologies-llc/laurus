@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, f32::consts::PI, iter::repeat_n, time::Duration};
+use std::{collections::BTreeMap, f32::consts::PI, iter::repeat_n, sync::Arc, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
@@ -8,8 +8,8 @@ use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Decal, DecalsDrawn, Effort, Emitter, Error, Exposure,
     Finish, Fog, Gpu, Grading, INDEX_OF_GLASS, Inside, Lamp, Lens, Loader, Material, MeshId, Murk,
     ParticlesDrawn, Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Shutter, Sky,
-    Stillness, Stirred, Stirring, Studio, Texels, Textured, Tiling, Traced, Turns, Validation,
-    View, Wind, World,
+    Stillness, Stirred, Stirring, Studio, Texels, Textured, Tiling, Traced, Track, Turns,
+    Validation, View, Weather, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -69,6 +69,8 @@ pub(crate) struct Lit {
     pub(crate) decals: Vec<Decal>,
     pub(crate) decals_drawn: DecalsDrawn,
     pub(crate) clouds: Option<Clouds>,
+    pub(crate) weather: Option<Weather>,
+    pub(crate) tracks: Option<Arc<[Track]>>,
     pub(crate) size: Size,
     pub(crate) wind: Option<Wind>,
     pub(crate) seconds_a_frame: f64,
@@ -243,6 +245,8 @@ impl Lit {
             decals: Vec::new(),
             decals_drawn: DecalsDrawn::default(),
             clouds: None,
+            weather: None,
+            tracks: None,
             size: PICTURE,
             gpu,
         }
@@ -300,6 +304,12 @@ impl Lit {
                         .map_or(&[], Vec::as_slice),
                     decals: &self.decals,
                     clouds: self.clouds,
+                    weather: self.weather.map(|weather| Weather {
+                        seconds: weather.seconds + self.seconds_a_frame * frame as f64,
+                        blown: weather.blown + self.blown_a_frame * frame as f64,
+                        ..weather
+                    }),
+                    tracks: self.tracks.as_ref(),
                     wind: self.wind.map(|wind| Wind {
                         seconds: wind.seconds + self.seconds_a_frame * frame as f64,
                         blown: wind.blown + self.blown_a_frame * frame as f64,

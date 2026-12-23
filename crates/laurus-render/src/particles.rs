@@ -19,10 +19,12 @@ use crate::{
     particles::meeting::{Held, Meetings, Timed},
     reconstructor::Guide,
     shaders::{
-        self, Basking, Bathed, Bathing, Dashing, Emitted, Flight, Flying, Mingling, Moment, Puff,
-        Ranking, Wafting, basked, bathed, flown, mingled, puffed, ranked, splashed, wafted,
+        self, Basking, Bathed, Bathing, Dashing, Emitted, Falling, Flight, Flying, Mingling,
+        Moment, Puff, Ranking, Wafting, basked, bathed, fallen, flown, mingled, puffed, ranked,
+        splashed, wafted,
     },
     shone::{Lamplit, Shiner, may_be_seen},
+    weather::{Fallen, Sown, Weather},
     world::World,
 };
 
@@ -167,6 +169,7 @@ pub(crate) struct Wafted {
     flying_freely: Wafting,
     meetings: Option<Meetings>,
     held: BTreeMap<u64, Held>,
+    fallen: Option<Fallen>,
 }
 
 pub(crate) struct Seen<'a> {
@@ -201,11 +204,13 @@ pub(crate) struct Mingled {
 
 pub(crate) struct Particles {
     wafted: Compute,
+    fallen: Compute,
     flown: Compute,
     splashed: Compute,
     basked: Compute,
     bathed: Compute,
     bathed_where_some_lie: Compute,
+    bathed_in_falling_weather: Compute,
     ranked: Compute,
     puffed: Raster,
     puffed_where_some_lie: Raster,
@@ -510,7 +515,11 @@ fn written(knot: &Knot, now: &Knot, eye: DVec3, first: u64) -> shaders::Knot {
     }
 }
 
-pub(crate) fn those_shown(emitters: &[Emitter], seen: &Seen<'_>) -> (Vec<Emitter>, ParticlesDrawn) {
+pub(crate) fn those_shown(
+    emitters: &[Emitter],
+    rows_taken: usize,
+    seen: &Seen<'_>,
+) -> (Vec<Emitter>, ParticlesDrawn) {
     let mut near: Vec<(f32, &Emitter, u32)> = emitters
         .iter()
         .filter_map(|emitter| {
@@ -531,7 +540,7 @@ pub(crate) fn those_shown(emitters: &[Emitter], seen: &Seen<'_>) -> (Vec<Emitter
 
     let alive: u64 = near.iter().map(|(_, _, count)| u64::from(*count)).sum();
     let mut room = MOST_PARTICLES;
-    let mut rows = MOST_EMITTERS;
+    let mut rows = MOST_EMITTERS - rows_taken;
     let mut told = ParticlesDrawn::default();
     let mut shown = Vec::new();
 
@@ -590,10 +599,21 @@ impl Rows {
 
         Some(())
     }
+
+    fn falls(&mut self, fallen: &Fallen) {
+        self.emitted
+            .extend(fallen.emitted.iter().flat_map(Emitted::bytes));
+        self.emitters += fallen.emitted.len() as u32;
+        self.puffs += fallen.puffs;
+
+        if self.knots.is_empty() {
+            self.knots.extend(shaders::Knot::ZEROED.bytes());
+        }
+    }
 }
 
 impl Berth {
-    fn slots_for(&self, shown: &[Emitter]) -> BTreeMap<u64, u32> {
+    fn slots_for(&self, shown: &[Emitter], falls: impl Iterator<Item = u64>) -> BTreeMap<u64, u32> {
         let wanted: Vec<u64> = shown
             .iter()
             .flat_map(|emitter| {
@@ -601,6 +621,7 @@ impl Berth {
 
                 [Some(emitter.whose), splash].into_iter().flatten()
             })
+            .chain(falls)
             .collect();
         let mut slots: BTreeMap<u64, u32> = wanted
             .iter()
@@ -625,9 +646,13 @@ impl Berth {
         &self,
         shown: &[Emitter],
         lately: Lately<'_>,
+        weather: Option<(&Weather, Option<&Weather>)>,
         seen: &Seen<'_>,
     ) -> Option<Wafted> {
-        let slots = self.slots_for(shown);
+        let slots = self.slots_for(
+            shown,
+            weather.iter().flat_map(|(weather, _)| weather.whose()),
+        );
         let mut room = MOST_PARTICLES;
 
         let rows: Vec<Row<'_>> = shown
@@ -722,6 +747,23 @@ impl Berth {
             .map(|(_, held)| held.clone())
             .unwrap_or_default();
 
+        let fallen = weather.and_then(|(weather, before)| {
+            weather.fallen(
+                before,
+                (seen.eye, seen.basis),
+                Sown {
+                    emitters: written.emitters,
+                    puffs: written.puffs,
+                    room: MOST_PARTICLES - written.puffs,
+                },
+                slot_of,
+            )
+        });
+
+        if let Some(fallen) = &fallen {
+            written.falls(fallen);
+        }
+
         (written.puffs > 0).then(|| Wafted {
             emitted: Shared::of(&written.emitted),
             knots: Shared::of(&written.knots),
@@ -731,6 +773,7 @@ impl Berth {
             flying_freely,
             meetings: meetings.map(|(meetings, _)| meetings),
             held,
+            fallen,
         })
     }
 
@@ -795,11 +838,17 @@ impl Particles {
 
         Ok(Self {
             wafted: Compute::new(device, &wafted::PROGRAM, &wafted::COMPUTE_MAIN)?,
+            fallen: Compute::new(device, &fallen::PROGRAM, &fallen::COMPUTE_MAIN)?,
             flown: Compute::new(device, &flown::PROGRAM, &flown::COMPUTE_MAIN)?,
             splashed: Compute::new(device, &splashed::PROGRAM, &splashed::COMPUTE_MAIN)?,
             basked: Compute::new(device, &basked::PROGRAM, &basked::COMPUTE_MAIN)?,
             bathed: Compute::new(device, &bathed::PROGRAM, &bathed::COMPUTE_MAIN)?,
             bathed_where_some_lie: Compute::new(device, &bathed::PROGRAM, &bathed::LYING_MAIN)?,
+            bathed_in_falling_weather: Compute::new(
+                device,
+                &bathed::PROGRAM,
+                &bathed::FALLING_MAIN,
+            )?,
             ranked: Compute::new(device, &ranked::PROGRAM, &ranked::COMPUTE_MAIN)?,
             puffed: Raster::laying_over(
                 device,
@@ -839,6 +888,39 @@ impl Particles {
         Adrift {
             puffs: pass.writes_records(wafted::bound::PUFFS, puffs),
             line: pass.writes_records(wafted::bound::LINE, line),
+        }
+    }
+
+    fn fallen<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        (wafted, adrift): (&Wafted, Adrift),
+    ) -> Adrift {
+        let roofed = readied.roofed.get();
+        let Some((fallen, roofed)) = wafted.fallen.as_ref().zip(roofed) else {
+            return adrift;
+        };
+        let falling = Falling {
+            first_puff: fallen.first_puff,
+            puffs: fallen.puffs,
+            curtains: fallen.count,
+            nearest: NEAREST,
+        };
+
+        let mut pass = graph.compute(
+            &self.fallen,
+            over_groups(fallen.puffs.div_ceil(SLOTS_OF_A_GROUP)),
+            &falling.bytes(),
+        );
+
+        pass.shares(fallen::bound::FRAME, &readied.frame)
+            .shares(fallen::bound::CURTAINS, &fallen.curtains)
+            .reads_records(fallen::bound::ROOFS, roofed.heights);
+
+        Adrift {
+            puffs: pass.writes_upon_records(fallen::bound::PUFFS, adrift.puffs),
+            line: pass.writes_upon_records(fallen::bound::LINE, adrift.line),
         }
     }
 
@@ -1019,10 +1101,16 @@ impl Particles {
             celling: bath.lamplit.celling,
             puffs: wafted.puffs,
             is_gathered: bath.sky.is_none().into(),
+            falling_from: wafted
+                .fallen
+                .as_ref()
+                .map_or(wafted.puffs, |fallen| fallen.first_puff),
         };
         let blank = room_for(graph, wafted.puffs, size_of::<Bathed>() as u64);
         let mut pass = graph.compute(
-            if wafted.some_lie() {
+            if wafted.fallen.is_some() {
+                &self.bathed_in_falling_weather
+            } else if wafted.some_lie() {
                 &self.bathed_where_some_lie
             } else {
                 &self.bathed
@@ -1056,6 +1144,7 @@ impl Particles {
         let wafted = readied.wafted.as_ref()?;
         let adrift = self.wafted(graph, readied, wafted);
 
+        let adrift = self.fallen(graph, readied, (wafted, adrift));
         let adrift = self.flown(graph, (world, berth), readied, given, (wafted, adrift));
         let cells = bath
             .cells

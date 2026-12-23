@@ -1,0 +1,131 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 215.0
+
+[clouds]
+covers = 0.25
+
+[fog]
+visibility = 20000.0
+
+[wind]
+toward = 70.0
+speed = 1.5
+
+[weather]
+clouds = 1.0
+visibility = 900.0
+wind = 5.0
+flashes = 6.0
+wets_over = 12.0
+dries_over = 90.0
+lies_an_hour = 8.0
+melts_an_hour = 2.0
+
+[entities.front]
+name = "A front that brings rain, then snow at night"
+cutscene = { plays = true, lasts = 130.0 }
+
+[entities.rains]
+parent = "front"
+lane = { sets = "weather.rain", keys = "4 0\n16 0.9\n45 0.9\n55 0" }
+
+[entities.snows]
+parent = "front"
+lane = { sets = "weather.snow", keys = "50 0\n60 0.8\n100 0.8\n110 0" }
+
+[entities.nights]
+parent = "front"
+lane = { sets = "sky.sun_height", keys = "40 38\n62 -7" }
+
+[entities.ground]
+static = {}
+place.at = [0.0, -0.2, 0.0]
+model = { file = "weather/ground.glb", wears = "weather/ground.toml" }
+solid.size = [40.0, 0.4, 40.0]
+
+[entities.wall]
+static = {}
+place.at = [0.0, 1.7, -3.2]
+model.file = "weather/wall.glb"
+
+[entities.roof]
+name = "A roof on four posts"
+static = {}
+place.at = [-1.6, 2.88, -0.9]
+model.file = "weather/roof.glb"
+
+[entities.post-1]
+static = {}
+place.at = [-4.2, 1.4, 1.1]
+model.file = "weather/post.glb"
+
+[entities.post-2]
+static = {}
+place.at = [1.0, 1.4, 1.1]
+model.file = "weather/post.glb"
+
+[entities.bench]
+static = {}
+place.at = [-2.8, 0.45, -1.9]
+model.file = "weather/bench.glb"
+
+[entities.crate]
+place = { at = [-1.0, 0.5, -1.4], bearing = 18.0 }
+model.file = "models/crate.glb"
+
+[entities.crate-outside]
+place = { at = [2.6, 0.5, -0.9], bearing = -24.0 }
+model.file = "models/crate.glb"
+
+[entities.mirror]
+name = "A mirror on the wall"
+static = {}
+place.at = [2.9, 1.7, -3.02]
+model = { file = "weather/mirror.glb", wears = "weather/mirror.toml" }
+
+[entities.pane]
+name = "A pane between here and the yard"
+static = {}
+place = { at = [3.6, 1.3, 1.6], bearing = 12.0 }
+model = { file = "weather/pane.glb", wears = "weather/pane.toml" }
+
+[entities.ball]
+static = {}
+place.at = [0.6, 0.5, 2.6]
+model = { file = "models/ball.glb", wears = "materials/clay.toml" }
+
+[entities.person]
+name = "Someone who walks rounds in the yard"
+from = "crowd/someone.toml"
+place = { at = [3.2, 0.02, 1.8], bearing = 90.0 }
+walker = {}
+script.file = "scripts/rounds.rhai"
+
+[entities.lamp]
+name = "A lamp under the edge of the roof"
+place.at = [1.0, 2.6, 1.35]
+lamp = { lumens = 1600.0, kelvin = 2800.0, radius = 0.05 }
+
+[entities.eye]
+name = "Out in the yard"
+place = { at = [1.2, 1.7, 8.2], pitch = -7.0 }
+view = {}
+
+[entities.puddle]
+name = "Close to the ground"
+place = { at = [2.0, 0.7, 4.6], pitch = -16.0, bearing = -10.0 }
+view = {}
+
+[entities.under]
+name = "Under the roof"
+place = { at = [-2.6, 1.6, -2.4], pitch = -8.0, bearing = 160.0 }
+view = {}
+
+[entities.behind]
+name = "Behind the pane"
+place = { at = [4.1, 1.45, 3.4], pitch = -5.0, bearing = -14.0 }
+view = {}

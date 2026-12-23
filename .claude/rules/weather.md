@@ -3,12 +3,25 @@ paths:
   - "crates/laurus-scene/src/weather.rs"
   - "crates/laurus-runtime/src/weather.rs"
   - "crates/laurus-runtime/src/weather/**"
+  - "crates/laurus-render/src/weather.rs"
+  - "crates/laurus-render/src/weather/**"
+  - "crates/laurus-render/tests/weather.rs"
+  - "crates/laurus-render/shaders/roofed.slang"
+  - "crates/laurus-render/shaders/doused.slang"
+  - "crates/laurus-render/shaders/fallen.slang"
+  - "crates/laurus-render/shaders/shared/overhead.slang"
+  - "crates/laurus-render/shaders/shared/weathering.slang"
+  - "crates/laurus-render/shaders/shared/tracked.slang"
+  - "crates/laurus-physics/src/tracks.rs"
+  - "scenes/weather.toml"
 ---
 
 # Weather
 
 A `weather` part of the whole scene is rain, snow and what they leave behind. A scene without one, or with one where nothing
-falls, is wet or lies, is the picture it was without it.
+falls, is wet or lies, is the picture it was without it
+(`a_weather_of_nothing_is_the_same_picture_to_the_bit_and_a_little_of_one_is_not`). A flat scene has no sky over it, so its weather
+is left out and that is said once in the log (`a_flat_scene_has_no_weather_go_on_in_it`).
 
 ## The part
 
@@ -39,3 +52,93 @@ falls, is wet or lies, is the picture it was without it.
 - **The light of a covered sky is the clouds' own**: they stand before the sun and light the ground (`render.md`), so a storm is
   dark because its clouds are thick and no share of the sky is turned down beside them.
 - What a wind carries is carried on from where it was, so clouds, gusts and waves never jump as it rises.
+
+## A roof, and the open sky
+
+What tells one from the other is asked once, by `Roofer`, and everything asks it: drops, what is wet and what is white.
+
+- **It is a map of what stands highest**, about each eye: two sheets of 512x512 heights, one of a quarter of a metre a texel and one of two metres,
+  so 64 m to either side finely and 512 m at all; past that everything is open. A sheet is a torus in the world, so walking keeps what was looked at.
+- **It is traced and not drawn**, a ray straight down a texel, since the traced world holds what is out of the picture too. One in
+  `TURNS_TO_LOOK_AT_ALL` is looked at anew each frame, with whatever row came into reach, so a wall that breaks or a house that streams in is known
+  within half a second. A leaf cut out by its picture is passed as a ray of shade passes it, so a tree lets some of the rain through.
+- **Only what is straight above counts.** Wind drives no rain under a porch: a map of heights asked along the wind would
+  need a march for each who asks.
+- **The edge of a roof is known to half a metre** near by, and two metres where the coarse sheet answers
+  (`what_is_under_a_roof_stays_dry_and_bare_and_what_is_beside_it_does_not_within_half_a_metre`). Sixteen texels about a place are
+  weighed, and what is less than some 0.35 m above it hides nothing, or ground would shelter itself. A slope
+  weighs what lies uphill against its own plane and what lies downhill against the place itself, for the ground at its foot is no roof over it
+  (`a_steep_bank_is_as_wet_at_its_foot_as_higher_up`). A wall is asked for a little way out of
+  its face, for it would else stand under its own top.
+- **What is strewn and lower than a metre and a half is no roof**, or a meadow would keep its own ground dry. A tree is one.
+- **What moves is a third sheet**, 32 m across and traced every frame, so a cart shelters what is under it and leaves nothing dry behind it. It is there
+  only while something moves.
+- **What moves is wet by a number of its own** (`doused`): how open the sky is over its foot, going there over eight seconds. Driven out from under a
+  roof it is dry and turns wet as a whole, rather than along a line that slides over it (`what_is_driven_out_from_under_a_roof_is_wet_only_after_a_while`).
+  `THINGS_KNOWN` things have one, and one without asks as what stands does.
+- **A picture that settles waits** while the map has not been gone round since what stands changed, and while something gets wet (`Lookout::is_changing`).
+
+## What falls
+
+- **Every drop is worked out from its number and the time** (`fallen.slang`), so nothing is kept, a save and who joined see rain and not the same drops, and it falls alike at
+  any frame rate. A curtain is a box about the eye that wraps round (`Curtain`): what leaves it below comes in above at another place. Four boxes of rain, from
+  9 m to 80, hold few large streaks far off and many fine ones near, and snow has four of its own (`RAINS`, `SNOWS`).
+- **What is far is the fog's**: past 80 m a shower is grey and not drops, which is what the part's `visibility` is for.
+- **They are particles from there on** (`particles.md`): written into the same records after those of the scene, so they are lit once each by lamps and the
+  sky, sorted among smoke, soft against surfaces and told to the upscalers with where they were. They take what room the scene's own leave of
+  `MOST_PARTICLES`. The light on each is asked for once and not four times, for a drop throws no shadow anyone sees (`bathed`).
+- **Neither a mirror, nor a pane, nor a reference shows them behind it**, as with all particles.
+- **The wind carries them by how far it has blown** (`Blown`, a step at a time) and never by its speed times the clock, or a gust that rises after
+  an hour would throw the rain a kilometre (`what_falls_has_been_blown_as_far_at_any_frame_rate_while_the_wind_rises`).
+- **A drop is there while it is above what stands highest under the sky at its place** (`highestOver`), which is what keeps it out from under a roof
+  (`rain_and_snow_are_seen_in_the_open_and_none_of_it_under_a_roof`). Within a metre and a half of the eye they thin away.
+- **Splashes stand where rain lands**, on what is level enough that the map is right about it within a hand.
+
+## What is wet
+
+`wearsTheWeather` (`shared/weathering.slang`) changes a surface after it is made, once, for the G-buffer, for every ray, for the probes and for
+the glints on glass alike, so a mirror shows a place as wet as it is (`a_mirror_shows_the_ground_wet_and_white_as_the_eye_sees_it`).
+
+- **Water in a rough thing darkens it and lies over it smooth**: what is matt gives back half of what it did, what is smooth already and metal nearly all
+  (`wet_ground_is_smoother_by_either_way_of_lighting_and_shows_a_lamp_it_was_too_rough_to_show`). A wall is wetted less than the ground and what faces down not at all.
+- **Puddles gather where it is flat**, within some seven degrees of level and nowhere past fourteen, in hollows of a noise laid in the world and wrapped at 256 m, for no scene says where its ground sinks.
+  `puddles` says how much of the ground they cover at their fullest. A puddle is water: smooth, level, and ringed by the drops in it.
+- **Water with waves takes the rings alone** (`ringsWithRain`), the same three layers of cells that ring a puddle, each cell a ring or none a round.
+- **A pane carries drops** (`runsWithRain`): beads that stand, large and small in two layers turned against one another so no grid is seen, dark at the top as a drop
+  that shows the world upside down is, and runnels that run down it and leave a trail, by the pane's own axes from where it stands, so they ride on
+  a car. They lean its mirror and dim what is behind by their rims (`drops_stand_and_run_on_a_pane_under_the_open_sky_and_on_none_under_a_roof`);
+  light goes straight through them, since a thin pane bends none. Either side of it may be the one outside. Past eight millimetres
+  a pixel they are not drawn, and nor are rings past twelve centimetres.
+
+## Snow
+
+- **It lies on what faces up**, whole on what leans less than 44 degrees, none past 65 (`a_wall_is_wetted_and_bears_no_snow_and_the_underside_of_a_roof_neither`).
+  A dusting is patches and three centimetres cover; five level what is under it. No ground is raised: snow is a colour, a roughness and a
+  normal, and a step buried in it still has its edge.
+- **What moves shakes it off** within a second, down to a fifth, and is snowed in again over twenty once it rests (`snow_is_shaken_off_what_moves_and_lies_on_it_again_once_it_rests`).
+  That is a second number beside how open it stands (`doused`), so a crate no scene calls `static` is as white as the ground it stands on.
+- **What treads leaves a track** (`Tracks`, `snow_is_trodden`): a foot to either side a stride for who walks, a rut a wheel, and for any other loose body that touches
+  something a band of its width, straight stretches of it one track of up to four metres. Each keeps how deep the snow was as it was pressed, so new snow fills it and it is gone six
+  centimetres later, and what melts melts it too (`a_track_is_filled_by_new_snow_and_gone_with_the_old`). They are laid a step of the fixed clock at
+  a time (`who_walks_through_snow_treads_the_same_steps_at_any_frame_rate_and_a_crate_lies_in_it`).
+- **They are bounded**: `MOST_TRACKS`, the oldest going first, and one a quarter of a metre, the last to be laid there, so a path walked all day is no dearer than one walked twice
+  (`a_path_gone_over_and_over_and_a_long_way_both_leave_no_more_than_there_is_room_for`).
+- **A surface finds them by the metre it is in** (`Tracked`, `troddenAt`): a table of 128 by 128 cells about the eye lists those that reach into each, made anew when there are
+  others or the eye has gone 16 m. So the edge of a sole is sharp at any distance and every ray finds it, where a picture of them would be as coarse as its
+  texels. In a track the snow lies a fifth as deep, darker, with a side that leans
+  (`trodden_snow_lies_lower_and_darker_where_it_was_trodden_and_nowhere_else`).
+- **A save holds them** (`tracks_in_snow`, `what_is_trodden_into_snow_comes_back_with_a_save_and_what_is_no_track_does_not`). Who joined lays their own by who walks before them and is
+  told of none laid before they came.
+
+## Lightning
+
+- **It strikes by lot and the clock** (`lightning.rs`): every two seconds have one chance, and the number of the chance says whether, when, where and how hard. So nothing is
+  kept or told, a tape has the same storm, and so has who joined, on the host's clock and by the same rain (`Tide`). `flashes` is how many a minute there are in the hardest rain, none unless a scene says so.
+- **Where is about a place of six kilometres** and not about the eye, or two who look would see two storms
+  (`a_flash_is_where_the_clouds_are_and_the_same_for_all_who_stand_about_one_place`).
+- **The clouds glow about it from within** (`litByAFlash`), wherever they are marched, so mirrors, water and the light of the sky on the ground all have it, and a lamp under
+  them throws the shadows. No bolt is drawn.
+- **Never more than three rises of light in a second**, which is what may bring on a seizure
+  (`no_second_has_more_than_three_rises_of_light_in_the_worst_of_storms`): two strokes a flash and more than a second between flashes, however stormy.
+
+`scenes/weather.toml` is a yard with a roof, a lamp, a pane and a mirror that a front goes over: dry, rain by day, snow by night, someone walking rounds in it.

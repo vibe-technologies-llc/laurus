@@ -51,6 +51,7 @@ mod strikes;
 mod upscaling;
 mod waiting;
 mod water;
+mod weather;
 mod wires;
 mod worn;
 

@@ -136,6 +136,7 @@ is in view: an emitter with none alive changes no pixel (`an_emitter_with_nothin
 | Pass | Does |
 |---|---|
 | `wafted` | works out where each is and was, how it looks and how far ahead it is |
+| `fallen` | the same for the rain and the snow of a scene's weather (`weather.md`) |
 | `flown` | the same for those that meet things, with the rays of the stretch they went |
 | `splashed` | what those let go where they struck |
 | `celled` | the cells of lamps of `render.md`; rasterized lighting has them already |

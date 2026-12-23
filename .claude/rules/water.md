@@ -64,6 +64,7 @@ paths:
   afar and breaks up a lake that is alike everywhere. The patches go with what the wind has blown, as the clouds do, plain in a light wind and
   fainter in a strong one (`gusting`). Only waves under a metre heed them, which lean the water and never lift it, so nothing felt changes
   (`patches_of_wind_go_over_the_water_with_it_and_change_how_it_leans_and_not_how_high_it_stands`). They cost under a tenth of a millisecond.
+- **Rain rings it** where the sky is open (`weather.md`).
 - **What a pixel cannot resolve becomes roughness**: each train fades by the phase it goes through across the pixel or
   the ray's width, and the leaning it loses is added to the surface's roughness (`roughenedBy`). So far water is dull
   and bright towards the sun rather than noise.

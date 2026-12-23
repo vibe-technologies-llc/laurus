@@ -37,17 +37,24 @@ float4 whereTheSkyWas(float3 along)
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
 {
-    resolves<false>(thread.xy);
+    resolves<false, false>(thread.xy);
 }
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void decalledMain(uint3 thread : SV_DispatchThreadID)
 {
-    resolves<true>(thread.xy);
+    resolves<true, false>(thread.xy);
 }
 
-void resolves<let SHOWS_DECALS : bool>(uint2 pixel)
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void weatheredMain(uint3 thread : SV_DispatchThreadID)
+{
+    resolves<true, true>(thread.xy);
+}
+
+void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
 {
     if (any(pixel >= frame.size))
     {
@@ -74,7 +81,7 @@ void resolves<let SHOWS_DECALS : bool>(uint2 pixel)
         return;
     }
 
-    Covered covered = coveredBy<SHOWS_DECALS>(found, at, along);
+    Covered covered = coveredBy<SHOWS_DECALS, SHOWS_WEATHER>(found, at, along);
     Surface surface = covered.surface;
 
     takesItsTurnToTell(pixel);

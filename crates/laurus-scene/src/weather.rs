@@ -24,6 +24,7 @@ crate::part! {
         clouds: f32 = 1.0, SHARE, "How much of the sky the clouds of the scene cover once it comes down as hard as it can.";
         visibility: f32 = 1500.0, Kind::number(0.1, 1e6, "m"), "How far one sees in the fog of the scene once it comes down as hard as it can, in metres.";
         wind: f32 = 8.0, Kind::number(0.0, 100.0, "m/s"), "How fast the wind of the scene blows once it comes down as hard as it can, in metres a second.";
+        flashes: f32 = 0.0, Kind::number(0.0, 60.0, "/min"), "How many flashes of lightning a minute there are while it rains as hard as it can.";
         wet: f32 = 0.0, SHARE, "How wet all is that lies under the open sky, from 0 to 1. Rain raises it, and it dries after.";
         pools: f32 = 0.0, SHARE, "How full the puddles are, from 0 to 1. Rain fills them, and they dry last.";
         lies: f32 = 0.0, Kind::number(0.0, 10.0, "m"), "How deep snow lies on what faces up under the open sky, in metres.";
@@ -47,6 +48,9 @@ crate::part! {
             clouds as "Clouds cover",
             visibility as "Seen in fog" in 50.0 .. 5000.0,
             wind as "Wind blows" in 0.0 .. 30.0,
+        ]
+        "Storm" [
+            flashes as "Flashes" in 0.0 .. 20.0,
         ]
         "Wet" [
             wet as "Wetness",

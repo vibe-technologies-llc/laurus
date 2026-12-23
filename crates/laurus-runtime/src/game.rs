@@ -18,11 +18,11 @@ use laurus_interface::{
 };
 use laurus_physics::{
     Air, Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rivers,
-    Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Trodden,
-    Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
-    groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow, limbs_hold,
-    rivers_are_laid, shores_are_sounded, thickets_stand, vehicles_drive, walkers_walk,
-    waters_are_stirred, winds_push,
+    Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Tracks,
+    Trodden, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places,
+    fluids_push, groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow,
+    limbs_hold, rivers_are_laid, shores_are_sounded, snow_is_trodden, thickets_stand,
+    vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -117,7 +117,7 @@ use crate::{
     systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
-    weather::{self, weather_goes_on},
+    weather::{self, Blown, weather_goes_on},
 };
 
 pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -289,6 +289,7 @@ impl Default for Game {
         world.init_resource::<Groundwork>();
         world.init_resource::<Stirs>();
         world.init_resource::<Trodden>();
+        world.init_resource::<Tracks>();
         world.init_resource::<Shores>();
         world.init_resource::<Rivers>();
         world.init_resource::<Touches>();
@@ -316,6 +317,7 @@ impl Default for Game {
         world.init_resource::<GoesOnAlone>();
         world.init_resource::<TriedOut>();
         world.init_resource::<Navigation>();
+        world.init_resource::<Blown>();
         world.init_resource::<Headings>();
         world.init_resource::<Minds>();
         world.init_resource::<Rollings>();
@@ -488,7 +490,7 @@ impl Default for Game {
                 joints_break,
                 walkers_walk,
                 who_is_led_goes,
-                (waters_are_stirred, growth_is_trodden),
+                (waters_are_stirred, growth_is_trodden, snow_is_trodden),
             )
                 .told()
                 .chain()

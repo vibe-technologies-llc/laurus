@@ -47,7 +47,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    Covered front = coveredBy<false>(layers.front, at, along);
+    Covered front = coveredBy<false, false>(layers.front, at, along);
 
     behind[pixel] = layers.behind;
     shares[pixel] = toTheNearestHalf(float4(layers.scatters, layers.mirrors));

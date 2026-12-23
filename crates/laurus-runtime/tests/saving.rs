@@ -7,6 +7,7 @@ use std::{
 };
 
 use bevy_ecs::resource::Resource;
+use laurus_physics::{Track, Tracks};
 use laurus_runtime::{
     Capture, Error, Filming, Folders, Game, Gpu, Holding, Kept, Plugin, Result, Saves, Size, Stage,
     Validation, captured, without_a_window,
@@ -21,6 +22,22 @@ use crate::{
     staging::{Scratch, gpu, shown},
 };
 
+const SNOWED_IN: &str = r#"laurus = "scene"
+version = 1
+
+[weather]
+lies = 0.2
+
+[entities.floor]
+static = {}
+place = { at = [0, -0.5, 0] }
+solid = { size = [40, 1, 40] }
+
+[entities.crate]
+place = { at = [0, 0.5, 3] }
+body = {}
+solid = { size = [1, 1, 1] }
+"#;
 const COINS: &str = "coins";
 const AT_FIRST: i64 = 3;
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -120,6 +137,64 @@ fn what_a_plugin_holds_comes_back_with_a_save_and_outlives_a_game_without_the_pl
     stage.load(&passed_on, banking()).expect("it comes back");
 
     assert_eq!(coins(&stage), Some(70));
+}
+
+#[test]
+fn what_is_trodden_into_snow_comes_back_with_a_save_and_what_is_no_track_does_not() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let slot = Id::new("snow").expect("an id");
+
+    fs::write(scratch.path("scene.toml"), SNOWED_IN).expect("a scene");
+
+    let trodden = |stage: &Stage| -> Vec<Track> {
+        stage
+            .game
+            .world
+            .resource::<Tracks>()
+            .all()
+            .copied()
+            .collect()
+    };
+    let mut stage = opened(&gpu, &scratch, Game::default());
+
+    for _ in 0..30 {
+        stage.game.advance(A_FRAME);
+    }
+
+    let laid = trodden(&stage);
+
+    assert_eq!(laid.len(), 1, "{laid:?}");
+
+    stage.save(&slot, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
+    stage.start_over(Game::default()).expect("it starts over");
+
+    assert!(trodden(&stage).is_empty());
+
+    stage.load(&slot, Game::default()).expect("it comes back");
+
+    assert_eq!(trodden(&stage), laid);
+
+    let path = stage.game.world.resource::<Saves>().path(&slot);
+    let mut saved: Table = fs::read_to_string(&path)
+        .expect("a save")
+        .parse()
+        .expect("a table");
+
+    saved.insert(
+        "tracks_in_snow".to_owned(),
+        toml::toml! { all = [[1.0], "here", [1e300, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.1]] }["all"]
+            .clone(),
+    );
+    fs::write(&path, saved.to_string()).expect("a save");
+    stage.load(&slot, Game::default()).expect("it comes back");
+
+    assert!(trodden(&stage).is_empty());
 }
 
 #[test]

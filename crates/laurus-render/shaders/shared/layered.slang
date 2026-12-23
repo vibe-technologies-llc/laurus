@@ -120,7 +120,7 @@ public Layers layersBefore(uint2 pixel, uint2 found, float2 at, float3 along)
             break;
         }
 
-        Covered covered = coveredBy<true>(one, at, along);
+        Covered covered = coveredBy<true, true>(one, at, along);
         float alpha = isPane
             ? 1.0
             : saturate(colourOf(covered.material, covered.laying.at, covered.laying.reach).a);
