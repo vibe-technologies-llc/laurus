@@ -17,6 +17,7 @@ mod header;
 mod id;
 mod keys;
 mod kinds;
+mod led;
 mod made_clip;
 mod manifest;
 mod material;
@@ -65,6 +66,7 @@ pub use crate::{
         Kinds, LaidOut, Layout, MOST_KINDS, MOST_TILES_OF_KINDS, Painted, Sides, TileKind,
         may_name_a_kind,
     },
+    led::{BeforeAndAfter, Led, Unled, hangs_as_written, led, whole_is_led},
     made_clip::{
         Began, Channel, FASTEST_PACE, KeyedJoint, LONGEST_CLIP, LONGEST_NAME_OF_A_CLIP,
         MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, SLOWEST_PACE, TakenFrom,

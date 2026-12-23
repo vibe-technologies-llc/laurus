@@ -89,7 +89,7 @@ fn each_frame(seconds) {
 }
 "#;
 
-fn land() -> Scratch {
+pub fn land() -> Scratch {
     let scratch = Scratch::with_a_scene();
 
     fs::create_dir_all(scratch.path("scripts")).expect("a folder");
@@ -107,18 +107,18 @@ fn land() -> Scratch {
     scratch
 }
 
-fn place_of(stage: &Stage, id: &str) -> Option<DVec3> {
+pub fn place_of(stage: &Stage, id: &str) -> Option<DVec3> {
     let world = &stage.game.world;
     let entity = world.resource::<Known>().entity(&Id::new(id)?)?;
 
     Some(world.get::<Place>(entity)?.at.into())
 }
 
-fn is_there(stage: &Stage, id: &str) -> bool {
+pub fn is_there(stage: &Stage, id: &str) -> bool {
     place_of(stage, id).is_some()
 }
 
-fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
+pub fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
     let began = Instant::now();
 
     while !holds(stage) && began.elapsed() < COMES_WITHIN {
@@ -137,7 +137,7 @@ fn files_last_forgotten(stage: &Stage) -> Option<Tick> {
         .map(|ticks| ticks.changed)
 }
 
-fn moves(stage: &mut Stage, id: &str, at: [f64; 3]) {
+pub fn moves(stage: &mut Stage, id: &str, at: [f64; 3]) {
     let world = &mut stage.game.world;
     let entity = world
         .resource::<Known>()
@@ -147,8 +147,8 @@ fn moves(stage: &mut Stage, id: &str, at: [f64; 3]) {
     world.get_mut::<Place>(entity).expect("a place").at = at;
 }
 
-const FAR: DVec3 = DVec3::new(900.0, 2.0, 0.0);
-const NEAR: DVec3 = DVec3::new(0.0, 2.0, 0.0);
+pub const FAR: DVec3 = DVec3::new(900.0, 2.0, 0.0);
+pub const NEAR: DVec3 = DVec3::new(0.0, 2.0, 0.0);
 
 #[test]
 fn a_region_comes_as_one_nears_it_and_is_found_as_it_was_left() {

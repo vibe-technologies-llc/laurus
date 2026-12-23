@@ -27,7 +27,7 @@ use crate::{
     bench::Bench,
     bringing::{Beneath, Goes, Landing, Ticket},
     camera::Camera,
-    document::{Document, Hand, Stood},
+    document::{Document, Hand, Stood, TakenHold},
     dragging::{Does, Load, Mark, Refused, Where, Would},
     files::{Found, Kind},
     glyph::Icon,
@@ -170,6 +170,7 @@ struct Gripped {
     from: Pos2,
     handles: Handles,
     stood: Vec<Stood>,
+    taken: Vec<TakenHold>,
     keying: Option<Keying>,
     hand: Hand,
     following: Option<Following>,
@@ -253,6 +254,9 @@ pub struct Viewport {
     pub is_flying: bool,
     pub is_hovered: bool,
     pub is_in_the_game: bool,
+    pub(super) is_on_a_handle: bool,
+    pub(super) moved_in_the_game: Option<Id>,
+    pub(super) told_of_the_moved: String,
     pub asks_to_go_in: bool,
     pub canvas: Option<egui::Id>,
     pub stands_at: Option<View>,
@@ -295,6 +299,9 @@ impl Default for Viewport {
             is_flying: false,
             is_hovered: false,
             is_in_the_game: false,
+            is_on_a_handle: false,
+            moved_in_the_game: None,
+            told_of_the_moved: String::new(),
             asks_to_go_in: false,
             canvas: None,
             stands_at: None,
@@ -803,12 +810,10 @@ impl Viewport {
 
         if bench.plays {
             self.is_flying = false;
-            self.gripped = None;
             self.posing.lets_go();
             self.pointing = None;
             self.would_stand = None;
             self.brushes.let_go(bench);
-            self.asks_to_go_in = aloud::pressed(ui, &response).opens;
 
             if bench.dragging.over(ui, self.shown_in).is_some() {
                 bench.dragging.aims(
@@ -820,6 +825,7 @@ impl Viewport {
 
             senses::paint(bench, sight.stage, &camera, &ui.painter_at(self.shown_in));
             self.shows_that_it_plays(ui);
+            self.reaches_into_the_game(ui, &response, (bench, sight.stage), &camera);
 
             if !self.is_in_the_game {
                 over::bars(ui, bench, self.shown_in.shrink(look::PAD), views);
@@ -828,6 +834,8 @@ impl Viewport {
             return;
         }
 
+        self.is_on_a_handle = false;
+        self.told_of_the_moved.clear();
         self.answer(bench, sight, &camera);
         self.takes_what_is_carried(ui, bench, &camera);
         self.brushes.hear_the_wheel(ui, bench, response.hovered());
@@ -1273,6 +1281,30 @@ impl Viewport {
         }
     }
 
+    pub fn is_taken_by_a_handle(&self) -> bool {
+        self.is_on_a_handle || self.holds_a_handle()
+    }
+
+    pub fn held_by_hand(&self) -> BTreeSet<Id> {
+        self.gripped
+            .iter()
+            .flat_map(|gripped| &gripped.taken)
+            .map(|taken| taken.stood.id.clone())
+            .collect()
+    }
+
+    pub(super) fn grip_held(&self) -> Option<Grip> {
+        self.gripped.as_ref().map(|gripped| gripped.grip)
+    }
+
+    pub(super) fn lets_go_of_the_handles(&mut self, bench: &mut Bench) {
+        if self.gripped.take().is_some()
+            && let Some(document) = &mut bench.document
+        {
+            document.lets_go();
+        }
+    }
+
     pub const fn holds_a_handle(&self) -> bool {
         self.gripped.is_some() || self.posing.holds_a_joint()
     }
@@ -1543,6 +1575,7 @@ impl Viewport {
 
         let standing = stage
             .standing_of(foremost)
+            .filter(|_| !bench.plays || stage.hangs_as_written(foremost))
             .filter(|_| has_a_place(written))
             .filter(|_| !is_held_by_a_joint(written, stage))
             .filter(|_| !stands_on_the_screen_alone(written))?;
@@ -1560,7 +1593,7 @@ impl Viewport {
         })
     }
 
-    fn drags(
+    pub(super) fn drags(
         &mut self,
         ui: &Ui,
         response: &Response,
@@ -1571,7 +1604,8 @@ impl Viewport {
     ) {
         let hand = bench.hand();
 
-        let along_surfaces = bench.tool == Tool::Move && !self.in_a_plane;
+        let plays = bench.plays;
+        let along_surfaces = bench.tool == Tool::Move && !self.in_a_plane && !plays;
         let is_always_along = bench.follows_surfaces;
 
         let Some(document) = &mut bench.document else {
@@ -1596,13 +1630,20 @@ impl Viewport {
             let stood: Vec<Stood> = document
                 .outermost(&bench.chosen)
                 .into_iter()
+                .filter(|id| !plays || stage.hangs_as_written(id))
                 .filter_map(|id| where_it_stands(document, stage, id))
+                .collect();
+            let taken = stood
+                .iter()
+                .filter(|_| plays)
+                .filter_map(|stood| document.takes_hold_of(stood.clone()))
                 .collect();
 
             self.gripped = Some(Gripped {
                 grip,
                 from,
                 handles,
+                taken,
                 keying: stage
                     .moment()
                     .map(|moment| Keying::begins(document, moment, grip, &stood)),
@@ -1648,7 +1689,16 @@ impl Viewport {
 
         self.caught = landed.and_then(|(_, caught)| caught);
 
-        if let Some(change) = change {
+        if let Some(change) = change
+            && plays
+        {
+            nudging::leads(
+                document,
+                (gripped.grip.named(), gripped.hand),
+                gripped.taken.clone(),
+                (change, &gripped.handles),
+            );
+        } else if let Some(change) = change {
             let stood = gripped
                 .stood
                 .iter()
@@ -1674,6 +1724,7 @@ impl Viewport {
 
         if is_let_go {
             document.lets_go();
+            self.moved_in_the_game = bench.foremost.clone().filter(|_| plays);
             self.gripped = None;
             self.caught = None;
         }

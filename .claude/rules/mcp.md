@@ -85,6 +85,11 @@ agent started is the one it speaks to and signals. No window is opened, and noth
   solids shaped by a model, motion, ragdolls and regions need what models bring, so with any of them (`needs_a_stage`) it is
   played on the stage, and where there is no device it is played without them and the answer and its log say so. A game that asks
   to go elsewhere, begin again or be left ends there, and what it asked for is told, not done: nothing is saved by it.
+- **`play` takes changes made as it plays** (`changes`, the same as `change_scene` takes, and `changes_after_seconds`, halfway without it): they are
+  tried on the document and taken back (`tried`), and the game that plays takes them as it does a person's (`scene.md`). So an agent sees what a change does
+  to a game under way, and the scene stays as it was
+  (`a_game_that_is_played_takes_changes_by_the_field_and_the_scene_is_left_as_it_was`). The answer says whether the game was still
+  going to take them and what it could not take. What proves right is made with `change_scene`.
 - **A script handed over as text** runs on an entity of its own for that one play. Scripts are files the agent writes with
   tools of its own, so none here writes one.
 - **A material is a file the agent writes with tools of its own too**, so none here makes one: `describe_parts` tells `material` as it tells a part, with how the

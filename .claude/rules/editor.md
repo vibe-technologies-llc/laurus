@@ -415,8 +415,19 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   (`mcp.md`), so a file placed since the scene was opened is played like any other
   (`a_prefab_placed_for_the_first_time_is_played_at_once`). Escape first closes the console of the game where it is open (`making.md`), then gives the pointer back, so the panels can be used while
   it plays, then stops; a click in the view or Enter in it goes into the game again. What a reader is told of it is in
-  `editor-aloud.md`. While the game stands still at a mark F5 runs it on and the editor has the keys (*Marks and standing still*). The eye is put back where it stood. The document can be edited meanwhile; the
-  world that plays does not change until it is played again.
+  `editor-aloud.md`. While the game stands still at a mark F5 runs it on and the editor has the keys (*Marks and standing still*). The eye is put back where it stood.
+- **The document is edited while it plays and the game takes every change at once**, by the field, undoing and doing again too (`scene.md`,
+  `a_lamp_dimmed_in_the_inspector_is_dimmed_in_the_game_and_the_rest_is_as_the_game_has_it`,
+  `a_part_added_an_entity_made_and_one_taken_away_are_so_in_the_game_and_come_back_undone`). What the game cannot take is a warning among the
+  messages, and what waits for it to run on from a mark is said over the inspector (`TAKEN_AS_IT_RUNS_ON`). What the game does itself changes nothing of
+  the document.
+- **With the keys out of the game the tools move, turn and scale what is chosen where the game has it** (`reaches_into_the_game`): held there while the
+  handle is, going on from there once it is let go
+  (`a_thing_dragged_as_it_falls_is_held_there_and_falls_on_once_it_is_let_go`). Only the fields the grip moved are written
+  (`stands_in_the_game`), as they then hold in the game, so a turn does not write where a thing had fallen to. A press on a handle
+  does not go into the game, and Escape gives a drag up before it stops anything
+  (`a_drag_given_up_in_the_game_goes_back_and_the_game_goes_on`). What the game hung elsewhere has no handles. Brushes, surfaces to follow, setting down,
+  framing and what is dropped into the view wait until nothing plays: they go by the scene as it is written, not as the game has it.
 - **Handles are arithmetic over a `Camera` and two points of the screen** (`handles.rs`), with no state
   and no egui but its points, so they are tested without a window. What is dragged starts each frame
   from where everything stood when it was gripped, never from the last frame, so nothing drifts. A ring
@@ -815,8 +826,10 @@ itself is `2d.md`).
   alone keeps to itself. A table is edited as a file, and is no scene among them (`is_a_table_of_words`).
 - **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), in `SUCCESS`, each with
   a Keep: a field, a variable of a script as it runs, a part, all of the entity, and what the game made
-  that the scene does not have. Keeping is a deed of the document, undone while it plays too
-  (`what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed`). Only what is chosen is read of the
+  that the scene does not have. Three numbers go on below where the pane is narrow, never cut
+  (`what_the_game_has_is_whole_in_the_narrowest_window`). Keeping is a deed of the document, undone while it plays too
+  (`what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed`), and neither changes the game, which has it so already
+  (`what_is_kept_from_the_game_stays_in_the_game_as_that_is_undone`). Nothing is kept by itself. Only what is chosen is read of the
   world (`held_in_the_game`), and what the game made is looked for a slice a frame, with nothing chosen.
 - **A place is kept as it was authored**, the `Place` and never the `Standing`, and tidied, so a body that trembles
   has not changed. It says where a thing is from its parent, so it is not kept alone where the game hung the thing from

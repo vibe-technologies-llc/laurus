@@ -7,14 +7,15 @@ use glam::{DVec3, Vec3};
 use laurus_platform::Size;
 use laurus_render::{Gpu, View};
 use laurus_runtime::{
-    Folders, Game, OnShow, Scenario, Stage, Validation, Wish, Wished, settled_picture,
+    Changed, Folders, Game, OnShow, Scenario, Stage, Validation, Wish, Wished, settled_picture,
     without_a_window_beside,
 };
-use laurus_scene::{Id, Known, Registry, Scene, Standing, Written, ecs::world::World};
+use laurus_scene::{Id, Known, Registry, Scene, Standing, Unled, Written, ecs::world::World};
 use laurus_script::{Faults, Script, Scripts, script_keeps};
 use serde_json::{Value, json};
 
 use super::{
+    changing::Tried,
     held::{Halt, Open},
     refusal::{Near, Refusal, Result},
     telling,
@@ -78,6 +79,7 @@ pub struct Play<'a> {
     pub lasts: Duration,
     pub script: Option<&'a str>,
     pub reads: &'a BTreeSet<Id>,
+    pub changes: Option<(&'a Tried, Duration)>,
 }
 
 enum Playing<'a> {
@@ -116,6 +118,17 @@ impl Playing<'_> {
 
             Self::Alone(scenario) => scenario.advance(FRAME, &[]),
         }
+    }
+
+    fn takes_what_is_changed(&mut self, tried: &Tried) -> Result<Vec<Unled>> {
+        Ok(match self {
+            Self::OnAStage(stage) => {
+                stage.change(&tried.scene, &tried.changed)?;
+                stage.take_what_was_not_led()
+            }
+
+            Self::Alone(scenario) => scenario.change(&tried.scene, &tried.changed)?,
+        })
     }
 
     fn takes_wishes(&mut self) -> Vec<Wish> {
@@ -175,7 +188,14 @@ fn follows(
             .collect();
         let whole = before.whole != scene.whole;
 
-        stage.change(scene, &changed, whole)?;
+        stage.change(
+            scene,
+            &Changed {
+                entities: changed,
+                whole,
+                ..Changed::default()
+            },
+        )?;
     }
 
     stage.game.world.insert_resource(document.prefabs().clone());
@@ -372,7 +392,25 @@ fn told_of(
     (registry, play): (&Registry, &Play<'_>),
     halt: &Halt,
 ) -> Result<Value> {
-    let (played, end, wishes) = plays_on(playing, play.lasts, halt)?;
+    let (tried, first) = play
+        .changes
+        .filter(|(_, after)| *after <= play.lasts)
+        .unzip();
+    let first = first.unwrap_or(play.lasts);
+
+    let (mut played, mut end, mut wishes) = plays_on(playing, first, halt)?;
+    let mut taken = None;
+
+    if let Some(tried) = tried.filter(|_| end == End::AsAsked) {
+        taken = Some((tried, playing.takes_what_is_changed(tried)?));
+
+        let (more, ended, wished) = plays_on(playing, play.lasts - first, halt)?;
+
+        played += more;
+        end = ended;
+        wishes.extend(wished);
+    }
+
     let has_a_stage = matches!(playing, Playing::OnAStage(_));
     let world = &playing.game().world;
 
@@ -382,6 +420,22 @@ fn told_of(
         "models_and_grounds_were_brought": has_a_stage,
         "script_faults": told_of_faults(world),
     });
+
+    if play.changes.is_some() {
+        told["took_the_changes"] = Value::from(taken.is_some());
+    }
+
+    if let Some((tried, unled)) = taken {
+        told["entities_each_made_or_renamed"] = tried.made.clone();
+
+        if !unled.is_empty() {
+            told["changes_not_taken"] = unled
+                .iter()
+                .map(ToString::to_string)
+                .map(Value::from)
+                .collect();
+        }
+    }
 
     if !wishes.is_empty() {
         told["the_game_asked"] = wishes.iter().map(wished).map(Value::from).collect();
@@ -539,7 +593,12 @@ impl Seeing {
             None => (open.document.scene().clone(), Game::default()),
         };
 
-        if needs_a_stage(&scene) && self.has_what_brings_models(folders) {
+        let is_shaped_by_models = needs_a_stage(&scene)
+            || play
+                .changes
+                .is_some_and(|(tried, _)| needs_a_stage(&tried.scene));
+
+        if is_shaped_by_models && self.has_what_brings_models(folders) {
             let (_, stage) = self.stage_of(
                 (&open.scene, &open.document),
                 (&scene, play.script),

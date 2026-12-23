@@ -793,7 +793,31 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   touched (`a_world_follows_what_is_changed_in_its_scene_and_back_again`).
 - **Playing from the editor is a world of its own**: `play` makes a second `Game` from the scene as it
   is written now and sets the edited one aside, `stop` throws the played one away, so nothing a game
-  did has to be undone (`a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it`).
+  did has to be undone (`a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it`). A game started over, or that goes to
+  the scene that is edited, begins as that is written by then (`a_game_started_over_begins_as_the_scene_is_written_now`).
+- **What is changed while it plays goes into the game by the field** (`led`, `stage/edits.rs`): `change` notes what each entity was before,
+  and only the fields that differ from that are put on the running thing. All else stays as the game has it, its weather, what physics
+  or a script moves and what a script keeps among it, so no unrelated change puts anything back
+  (`what_is_changed_while_it_falls_or_is_led_goes_to_the_game_and_nothing_else_is_put_back`). A part is put on and taken off whole and a grid
+  of tiles is laid whole; what is built from a part, a body from its solid or a form from its model, is built anew by what does so
+  for a script's change, and what moves goes on as fast as it did.
+- **A place that is written is where it stands from now on** (`stands_at`): at once, with nothing between, from rest, and led on from there by
+  whatever leads it. While a handle holds it, `HeldByHand` keeps it there after every step
+  (`what_is_held_by_hand_stays_there_until_it_is_let_go`).
+- **Entities come, go and are called anew with it** (`what_is_made_deleted_and_called_anew_comes_goes_and_keeps_its_own`). One made is spawned as
+  a script's is and its script begins. One deleted takes along what the game hung from it, but what the scene still has is let go where
+  it stands; one the game took away itself stays gone. One called anew is the same thing under another id and keeps all it has.
+  One hung elsewhere follows only where the scene changed that
+  (`what_is_deleted_goes_with_what_the_game_hung_from_it_but_for_what_the_scene_still_has`).
+- **What the game cannot take is left out and said** (`Unled`): what would hang from itself as the game has things hung, what is placed under
+  something the game hung it away from, and what hangs from a thing that is gone.
+- **What is kept from the game changes the scene alone** (`Changed`'s `kept`), and so does undoing that: the game has it already
+  (`what_is_kept_from_the_game_changes_the_scene_alone`).
+- **A paused game takes a change at once, in a cutscene as well; one that stands still at a mark takes all that is owed as it runs on**
+  (`owes_the_game_a_change`, `a_paused_game_takes_a_change_at_once_and_one_held_at_a_mark_as_it_goes_on`), since a script holds the world till then.
+  Whoever joined is told by the host as of any change (`what_is_changed_in_a_game_others_joined_is_changed_for_them_too`), and a
+  game that joined another takes none, being told what holds. While nothing is changed or held a frame costs a few looks at empty lists,
+  however large the scene.
 - **An `Overseer` stands between the window and the stage** (`frame_under`, `overseer.rs`): shown the
   events and the stage before each frame, it answers where the world is seen, which events the game
   hears, where to stand, what else to look at besides (`beside`, *Other eyes* in `render.md`), and what to lay over it. Asked what is at a pixel, the next

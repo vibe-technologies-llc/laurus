@@ -201,13 +201,15 @@ impl Document {
     }
 
     pub fn keeps(&mut self, kept: impl IntoIterator<Item = (Option<Id>, Written)>) -> Result<()> {
-        self.edit("keep what the game has", None, |editing| {
-            for (id, written) in kept {
-                match id {
-                    Some(id) => editing.put(&id, written),
-                    None => *editing.whole() = written.parts,
+        self.taking_from_the_game(|document| {
+            document.edit("keep what the game has", None, |editing| {
+                for (id, written) in kept {
+                    match id {
+                        Some(id) => editing.put(&id, written),
+                        None => *editing.whole() = written.parts,
+                    }
                 }
-            }
+            });
         });
 
         self.scene.is_a_forest().map_err(|source| {

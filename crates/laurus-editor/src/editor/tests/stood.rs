@@ -72,7 +72,7 @@ impl Driven {
         self.frame(&[]);
     }
 
-    fn marks_line(&mut self, line: usize) {
+    pub fn marks_line(&mut self, line: usize) {
         self.goes_to_line(line);
         self.press(Key::F9);
     }
@@ -118,7 +118,7 @@ impl Driven {
             .map_or(0.0, |stands| stands.at.x)
     }
 
-    fn plays_until_it_stands(&mut self) {
+    pub fn plays_until_it_stands(&mut self) {
         self.press(Key::F5);
         self.waits_for(|driven| driven.stood_at().is_some());
     }

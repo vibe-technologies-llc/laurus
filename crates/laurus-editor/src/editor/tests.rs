@@ -45,6 +45,7 @@ mod graded;
 #[path = "../../../laurus-atspi/tests/hosted.rs"]
 mod hosted;
 mod hub;
+mod live;
 mod locks;
 mod looks;
 mod materials;
@@ -2013,7 +2014,8 @@ fn a_part_a_whole_entity_and_one_the_game_made_are_kept_each_by_one_deed() {
     driven.writes_over("door", "hatch");
     driven.press(Key::Enter);
 
-    assert!(driven.finds("Not in the game now.").is_some());
+    assert!(driven.finds("Not in the game now.").is_none());
+    assert!(driven.finds("Changed in the game").is_some());
 
     let opened = driven.document().scene().clone();
 

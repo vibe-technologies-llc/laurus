@@ -32,6 +32,10 @@ pub const HELD: [(&str, &[Does]); 3] = [
             ("Turn the eye while a brush is held", "Ctrl and arrows"),
             ("Give a stroke up", "Escape"),
             ("Paint with the tile stood on", "Enter"),
+            (
+                "Move what is selected in the game that plays",
+                "Ctrl and arrows",
+            ),
             ("Go into the game that plays", "Enter"),
             ("Come out of it, and then stop it", "Escape"),
         ],
@@ -144,10 +148,6 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         document.undo();
     }
 
-    if bench.plays {
-        return;
-    }
-
     let handed = ui.input(|input| {
         input
             .events
@@ -185,12 +185,26 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.delete_the_chosen();
     }
 
-    if pressed(Modifiers::NONE, Pressed::F) {
-        bench.asks.push(Ask::Frame);
-    }
-
     if pressed(Modifiers::NONE, Pressed::X) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    if !bench.plays {
+        of_the_view_worked_in(ui, bench);
+    }
+
+    for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
+        if pressed(Modifiers::NONE, key) {
+            bench.tool = tool;
+        }
+    }
+}
+
+fn of_the_view_worked_in(ui: &Ui, bench: &mut Bench) {
+    let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if pressed(Modifiers::NONE, Pressed::F) {
+        bench.asks.push(Ask::Frame);
     }
 
     if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
@@ -205,12 +219,6 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
             pressed(held, key)
         });
-    }
-
-    for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
-        if pressed(Modifiers::NONE, key) {
-            bench.tool = tool;
-        }
     }
 
     for (held, command) in [

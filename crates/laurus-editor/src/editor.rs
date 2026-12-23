@@ -1648,7 +1648,7 @@ impl Editor {
                 Event::Key {
                     key: Key::Escape,
                     press: Press::Pressed,
-                } if self.bench.plays => {
+                } if self.bench.plays && !self.panels.viewport.holds_a_handle() => {
                     if self.is_in_the_game {
                         self.is_in_the_game = self.bench.is_the_console_open;
                     } else {
@@ -1659,7 +1659,12 @@ impl Editor {
                 Event::PointerButton {
                     press: Press::Pressed,
                     ..
-                } if self.bench.plays => self.is_in_the_game = self.panels.viewport.is_hovered,
+                } if self.bench.plays => {
+                    let viewport = &self.panels.viewport;
+
+                    self.is_in_the_game = viewport.is_hovered
+                        && (self.is_in_the_game || !viewport.is_taken_by_a_handle());
+                }
 
                 Event::Focused(false) => self.is_in_the_game = false,
                 _ => {}
@@ -2059,12 +2064,29 @@ impl Overseer for Editor {
             && let Some(changed) = document.take_what_changed()
         {
             let _changing = span("change the scene");
+
+            if self.bench.plays {
+                watched.stage.knows_the_prefabs(document.prefabs());
+            }
+
             let followed = watched
                 .stage
-                .change(document.scene(), &changed.entities, changed.whole)
+                .change(document.scene(), &changed)
                 .map_err(|source| Error::Runtime { source });
 
             self.bench.tried(followed);
+        }
+
+        if let Some(watched) = &mut watched
+            && self.bench.plays
+        {
+            watched
+                .stage
+                .holds_by_hand(&self.panels.viewport.held_by_hand());
+
+            for unled in watched.stage.take_what_was_not_led() {
+                self.bench.messages.say(Level::WARN, unled.to_string());
+            }
         }
 
         if let Some(watched) = &mut watched

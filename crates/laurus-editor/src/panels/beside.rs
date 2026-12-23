@@ -17,6 +17,9 @@ use crate::{
 
 const LOOKED_AT_IN_A_FRAME: usize = 1024;
 const MOST_MADE_SHOWN: usize = 100;
+const BETWEEN_NUMBERS: &str = "  ";
+
+pub const TAKEN_AS_IT_RUNS_ON: &str = "What was changed goes into the game as it runs on.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Keeps {
@@ -123,6 +126,8 @@ fn keep(ui: &mut Ui, hint: &str) -> bool {
 }
 
 fn row(ui: &mut Ui, said: &str, value: &str, hint: &str) -> bool {
+    let goes_on_below = value.contains(BETWEEN_NUMBERS);
+
     ui.horizontal(|ui| {
         let said = RichText::new(said).color(look::SUCCESS);
 
@@ -143,9 +148,14 @@ fn row(ui: &mut Ui, said: &str, value: &str, hint: &str) -> bool {
             let is_kept = keep(ui, hint);
 
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let value_shown = Label::new(RichText::new(value).color(look::TEXT));
+
                 ui.add_space(look::SMALL);
-                ui.add(Label::new(RichText::new(value).color(look::TEXT)).truncate())
-                    .on_hover_text(value);
+                ui.add(match goes_on_below {
+                    true => value_shown.wrap(),
+                    false => value_shown.truncate(),
+                })
+                .on_hover_text(value);
             });
 
             is_kept
@@ -172,7 +182,7 @@ fn spelled(value: &Value, kind: Kind) -> String {
         }
 
         (Value::Number(held), _) => number(*held),
-        (Value::Three(three), _) => three.map(number).join("  "),
+        (Value::Three(three), _) => three.map(number).join(BETWEEN_NUMBERS),
         (Value::Text(text), _) if text.is_empty() => "Nothing".to_owned(),
         (Value::Text(text), _) => text.clone(),
     }
@@ -224,10 +234,16 @@ pub fn added_rows(ui: &mut Ui, beside: &Beside) -> Option<Keeps> {
 }
 
 fn note(ui: &mut Ui, said: &str) {
-    ui.label(RichText::new(said).color(look::QUIET));
+    ui.add(Label::new(RichText::new(said).color(look::QUIET)).wrap());
 }
 
-pub fn heading(ui: &mut Ui, in_the_game: &InTheGame) -> Option<Keeps> {
+pub fn heading(ui: &mut Ui, in_the_game: &InTheGame, stage: Option<&Stage>) -> Option<Keeps> {
+    let waits = stage.is_some_and(Stage::owes_the_game_a_change);
+
+    if waits && !matches!(in_the_game, InTheGame::NoGame | InTheGame::Elsewhere) {
+        note(ui, TAKEN_AS_IT_RUNS_ON);
+    }
+
     let beside = match in_the_game {
         InTheGame::NoGame => return None,
 

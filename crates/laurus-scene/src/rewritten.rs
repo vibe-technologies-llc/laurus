@@ -72,7 +72,7 @@ fn parts_taken_up(now: &mut Parts, before: &Parts, after: &Parts) {
 }
 
 impl Written {
-    fn takes_up(&mut self, before: &Self, after: &Self) {
+    pub fn takes_up(&mut self, before: &Self, after: &Self) {
         takes_up(&mut self.name, &before.name, &after.name);
         takes_up(&mut self.parent, &before.parent, &after.parent);
         takes_up(&mut self.order, &before.order, &after.order);

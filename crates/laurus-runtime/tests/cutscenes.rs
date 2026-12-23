@@ -229,7 +229,7 @@ fn an_edited_scene_stands_as_a_cutscene_has_it_at_a_moment_and_is_put_back_as_it
         ..lit.part::<Lamp>().expect("a lamp")
     });
     stage
-        .change(&changed, &BTreeSet::from([id("light")]), false)
+        .change(&changed, &BTreeSet::from([id("light")]).into())
         .expect("it is changed");
 
     let still_there = stands(&mut stage, at(14.9));

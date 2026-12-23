@@ -3,7 +3,7 @@ use std::{path::Path, time::Duration};
 use bevy_ecs::world::Mut;
 use laurus_platform::{Event, Size};
 use laurus_render::{Area, View};
-use laurus_scene::{Registry, Scene, Unfolded};
+use laurus_scene::{Registry, Scene, Unfolded, Unled};
 
 use crate::{
     error::Result,
@@ -15,13 +15,16 @@ use crate::{
     roots::Roots,
     scripts::ScriptFiles,
     speech::{SpokenIn, Tells, WordFiles},
-    stage::{Folders, begun_or_come_back, watched},
+    stage::{Changed, Folders, Owed, begun_or_come_back, watched},
     watch::Watcher,
 };
 
 pub struct Scenario {
     pub game: Game,
     scripts: ScriptFiles,
+    written: Scene,
+    began: Unfolded,
+    owed: Owed,
 }
 
 impl Scenario {
@@ -33,7 +36,7 @@ impl Scenario {
 
         let began = folded.opened_with_regions(path, game.registry())?;
 
-        Self::begun(&began, (prefabs, folded), (project, roots), game)
+        Self::begun(began, (prefabs, folded), (project, roots), game)
     }
 
     pub fn of_what_is_edited(
@@ -49,11 +52,22 @@ impl Scenario {
 
         let began = prefabs.to_play(scene, game.registry())?;
 
-        Self::begun(&began, (prefabs.clone(), folded), (project, roots), game)
+        Ok(Self {
+            written: scene.clone(),
+            ..Self::begun(began, (prefabs.clone(), folded), (project, roots), game)?
+        })
+    }
+
+    pub fn change(&mut self, written: &Scene, changed: &Changed) -> Result<Vec<Unled>> {
+        self.owed.notes(&mut self.written, (written, changed));
+        self.owed
+            .is_led_into(&mut self.game.world, &self.written, &mut self.began)?;
+
+        Ok(self.owed.take_what_was_not_led())
     }
 
     fn begun(
-        began: &Unfolded,
+        began: Unfolded,
         (prefabs, folded): (PrefabFiles, PrefabFiles),
         (project, roots): (Option<Opened>, Roots),
         mut game: Game,
@@ -75,7 +89,7 @@ impl Scenario {
         }
 
         game.world.insert_resource(prefabs);
-        begun_or_come_back(&mut game, began, folded, None)?;
+        begun_or_come_back(&mut game, &began, folded, None)?;
         with_the_regions(&mut game.world, Regions::settle);
 
         let mut scripts = ScriptFiles::within(roots, &Watcher::default());
@@ -83,7 +97,13 @@ impl Scenario {
         scripts.bring_what_is_asked_for(&mut game.world);
         game.advance(Duration::ZERO);
 
-        Ok(Self { game, scripts })
+        Ok(Self {
+            game,
+            scripts,
+            written: began.scene.clone(),
+            began,
+            owed: Owed::default(),
+        })
     }
 
     pub fn advance(&mut self, passed: Duration, events: &[Event]) {

@@ -829,7 +829,7 @@ impl Editing {
 
                 written.entities.remove(&square);
                 stage
-                    .change(&written, &BTreeSet::from([square]), false)
+                    .change(&written, &BTreeSet::from([square]).into())
                     .expect("a change");
             }
 

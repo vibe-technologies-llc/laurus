@@ -79,6 +79,13 @@ pub struct Thing<Of> {
 }
 
 impl Steps {
+    pub const fn times(self, times: i32) -> Self {
+        Self {
+            right: self.right * times,
+            down: self.down * times,
+        }
+    }
+
     pub fn are_any(self) -> bool {
         self != Self::default()
     }

@@ -19,6 +19,7 @@ pub enum Needs {
     AProject,
     NoOtherExport,
     SomethingChosen,
+    SomethingToFrame,
     SomethingThatHangs,
     SomethingToUndo,
     SomethingToRedo,
@@ -78,7 +79,8 @@ impl Command {
                 bench.project.is_some() && bench.exporting.going_into().is_none()
             }
 
-            Needs::SomethingChosen => !bench.chosen.is_empty() && !bench.plays,
+            Needs::SomethingChosen => !bench.chosen.is_empty(),
+            Needs::SomethingToFrame => !bench.chosen.is_empty() && !bench.plays,
 
             Needs::SomethingThatHangs => {
                 let hangs = |document: &Document| {
@@ -91,7 +93,7 @@ impl Command {
                         .any(|written| written.parent.is_some())
                 };
 
-                !bench.plays && document.is_some_and(hangs)
+                document.is_some_and(hangs)
             }
 
             Needs::SomethingToUndo => document.and_then(Document::can_undo).is_some(),
@@ -249,7 +251,7 @@ pub const FRAME: Command = asks(
     "Frame",
     "F",
     Icon::Region,
-    Needs::SomethingChosen,
+    Needs::SomethingToFrame,
     |bench, _| bench.asks.push(Ask::Frame),
 )
 .hinted("Stand back to see all that is selected");

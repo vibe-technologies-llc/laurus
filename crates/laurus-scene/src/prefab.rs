@@ -125,7 +125,7 @@ impl Written {
         self.is_gone |= change.is_gone;
     }
 
-    pub(crate) fn is_a_region(&self) -> bool {
+    pub fn is_a_region(&self) -> bool {
         self.from.is_some() && self.parts.contains_key(Region::NAME)
     }
 

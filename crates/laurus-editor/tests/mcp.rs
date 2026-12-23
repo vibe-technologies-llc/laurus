@@ -864,6 +864,59 @@ fn what_is_played_hands_back_its_log_its_faults_and_what_became_of_an_entity() {
     client.ends_well();
 }
 
+#[test]
+fn a_game_that_is_played_takes_changes_by_the_field_and_the_scene_is_left_as_it_was() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let played = client.does(
+        "play",
+        json!({
+            "scene": STREET,
+            "seconds": 0.5,
+            "read": ["ball", "lantern", "post"],
+            "changes_after_seconds": 0.4,
+            "changes": [
+                { "do": "set", "entities": ["ball"], "parts": { "lamp": { "lumens": 5 } } },
+                { "do": "set", "entities": ["lamp"], "parts": { "lamp": { "lumens": 70 } } },
+                { "do": "rename", "entities": ["lamp"], "id": "lantern" },
+                { "do": "delete", "entities": ["eyes"] },
+            ],
+        }),
+    );
+    let still = client.does(
+        "read_entities",
+        json!({ "scene": STREET, "ids": ["ball", "lamp", "eyes"] }),
+    );
+    let undo = client.is_refused("undo", json!({ "scene": STREET }));
+    let wrong = client.is_refused(
+        "play",
+        json!({ "scene": STREET, "seconds": 1, "changes": [{ "do": "delete", "entities": ["nobody"] }] }),
+    );
+
+    let [ball, lantern] = [0, 1].map(|at| &played["entities_after"][at]);
+    let fell = ball["parts"]["place"]["at"][1].as_f64().expect("a height");
+
+    assert_eq!(played["took_the_changes"], true, "{played}");
+    assert_eq!(played["entities_each_made_or_renamed"][2][0], "lantern");
+    assert!((2.0..3.5).contains(&fell), "it fell all the while: {fell}");
+    assert_eq!(ball["parts"]["lamp"]["lumens"], 5);
+    assert_eq!(lantern["parts"]["lamp"]["lumens"], 70);
+    assert!(
+        lantern["script_keeps"]["turns"].as_u64() > Some(28),
+        "its script went on: {lantern}"
+    );
+    assert_eq!(still["entities"].as_array().map(Vec::len), Some(3));
+    assert_eq!(still["entities"][0]["parts"]["lamp"], Value::Null);
+    assert!(
+        undo.contains("nothing") || undo.contains("Nothing"),
+        "{undo}"
+    );
+    assert!(wrong.contains("nobody"), "{wrong}");
+
+    client.ends_well();
+}
+
 fn size_of_a_png(png: &[u8]) -> [usize; 2] {
     let picture = laurus_asset::decoded(png).expect("a picture");
 

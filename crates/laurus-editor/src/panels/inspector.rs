@@ -256,7 +256,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                 (&bench.chosen, bench.foremost.as_ref()),
                 &bench.dragging,
             );
-            kept = beside::heading(ui, &in_the_game);
+            kept = beside::heading(ui, &in_the_game, stage);
         });
 
         for registered in &shared {

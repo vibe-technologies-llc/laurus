@@ -97,6 +97,7 @@ use crate::{
         eyes_look_around, on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
     players::{self, WhoPlayed, players_come_and_go},
+    prefabs::PrefabFiles,
     preferences::Volumes,
     ragdolls::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
@@ -114,6 +115,7 @@ use crate::{
     sound::{Sound, engine::Engine, storm::Storm},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
+    stage::{HeldByHand, what_is_held_stays_in_hand},
     systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
@@ -256,6 +258,7 @@ impl Default for Game {
         controls.enter(SCRIPTED);
 
         world.init_resource::<Asked>();
+        world.init_resource::<HeldByHand>();
         world.init_resource::<Seat>();
         world.init_resource::<Companions>();
         world.init_resource::<ViewsBehind>();
@@ -588,7 +591,11 @@ impl Default for Game {
             (
                 flipbooks_show,
                 what_is_told_is_shown,
-                who_is_put_right_stands_again,
+                (
+                    who_is_put_right_stands_again.told(),
+                    what_is_held_stays_in_hand.told(),
+                )
+                    .chain(),
                 everything_stands,
                 cutscenes_are_known,
                 who_is_put_right_is_eased,
@@ -696,6 +703,10 @@ impl Game {
     }
 
     pub fn registry(&self) -> &Registry {
+        self.world.resource()
+    }
+
+    pub(crate) fn prefab_files(&self) -> &PrefabFiles {
         self.world.resource()
     }
 

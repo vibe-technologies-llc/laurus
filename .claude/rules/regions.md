@@ -116,6 +116,12 @@ Everything is unfolded, since all of it can be chosen and written back, but what
 
 What a script `bring`s is unfolded whole, regions in it and all.
 
+While it plays, a change to what is in a region goes to it at once where the region is here, and into what is kept of it where it is not, by the
+field as well (`regions/edited.rs`, `scene.md`), so it comes as it was left but for what was changed
+(`what_stands_in_a_region_takes_a_change_whether_it_is_here_or_not`). What is folded away of it is folded anew in the first frame without
+a change, so a drag folds nothing, and it does not come before that (`is_out_of_date`). A thing becomes a region or ceases to be one in place
+(`a_region_comes_to_be_and_ceases_to_be_one_while_it_is_played`).
+
 ## Far from the origin
 
 Places are of 64 bits in the scene, in physics and until the renderer takes the eye from them, so nothing

@@ -1,4 +1,5 @@
 mod consoled;
+mod edits;
 mod eyes;
 mod halted;
 mod listening;
@@ -43,15 +44,19 @@ use laurus_scene::{
 };
 use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep};
 
-pub(crate) use self::listening::hears_what_plays;
 use self::{consoled::Consoled, eyes::EyesOfPanels, recordings::Recordings, scrubbed::Scrubbed};
 pub use self::{
+    edits::Changed,
     panels::{InPixels, PanelThere},
     recordings::Recording,
     scrubbed::{Led, Moment},
     settings::Preview,
     touch::{Felt, Touch},
     tried::Given,
+};
+pub(crate) use self::{
+    edits::{HeldByHand, Owed, what_is_held_stays_in_hand},
+    listening::hears_what_plays,
 };
 use crate::{
     attending::Attending,
@@ -252,6 +257,7 @@ struct Edited {
     written_again: BTreeSet<String>,
     scrubbed: Scrubbed,
     recordings: Recordings,
+    owed: Owed,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -844,6 +850,7 @@ impl Stage {
                     written,
                     set_aside: None,
                     path: path.to_owned(),
+                    owed: Owed::default(),
                     written_again: BTreeSet::new(),
                     scrubbed: Scrubbed::default(),
                     recordings: Recordings::within(roots.clone(), &watcher),
@@ -1118,41 +1125,28 @@ impl Stage {
         }
     }
 
-    pub fn change(
-        &mut self,
-        written: &scene::Scene,
-        entities: &BTreeSet<Id>,
-        whole: bool,
-    ) -> Result<()> {
+    pub fn change(&mut self, written: &scene::Scene, changed: &Changed) -> Result<()> {
+        let is_played = self.plays_what_is_edited();
         let Some(edited) = &mut self.edited else {
             return Err(Error::NotEdited);
         };
+
+        edited.owed.notes(&mut edited.written, (written, changed));
+
+        if !is_played {
+            edited.owed = Owed::default();
+        }
+
         let world = match &mut edited.set_aside {
             Some(game) => &mut game.world,
             None => &mut self.game.world,
         };
 
-        for id in entities {
-            match written.entities.get(id) {
-                Some(entity) => {
-                    edited.written.entities.insert(id.clone(), entity.clone());
-                }
-
-                None => {
-                    edited.written.entities.remove(id);
-                }
-            }
-        }
-
-        if whole {
-            edited.written.whole.clone_from(&written.whole);
-        }
-
         world
             .resource_scope(|world, registry: Mut<'_, Registry>| {
-                written.followed_by(world, &registry, entities)?;
+                written.followed_by(world, &registry, &changed.entities)?;
 
-                if whole {
+                if changed.whole {
                     written.whole_followed_by(world, &registry)?;
                 }
 
@@ -1162,7 +1156,7 @@ impl Stage {
 
         edited.scrubbed.is_stale = true;
 
-        Ok(())
+        self.leads_what_is_owed()
     }
 
     pub fn play(&mut self, game: Game) -> Result<()> {
@@ -1174,15 +1168,11 @@ impl Stage {
             return Ok(());
         }
 
+        let path = edited.path.clone();
         let played = Played {
-            path: edited.path.clone(),
-            began: self
-                .game
-                .world
-                .resource::<PrefabFiles>()
-                .to_play(&edited.written, self.game.registry())
-                .map(Arc::new)?,
+            began: self.written_in(&path).map(Arc::new)?,
             kept_before: Kept::default(),
+            path,
         };
 
         self.terrains.is_to_be_felt_at_once();
@@ -1198,6 +1188,10 @@ impl Stage {
 
     fn plays(&mut self, played: Played, saved: Option<Saved>, mut game: Game) -> Result<Game> {
         self.gives_up_where_it_stands();
+
+        if let Some(edited) = &mut self.edited {
+            edited.owed = Owed::default();
+        }
 
         let wishes = self.game.world.resource::<Bound>().0.wishes().clone();
 
@@ -1340,7 +1334,13 @@ impl Stage {
             return Ok(());
         }
 
-        self.plays(self.played.clone(), None, game)?;
+        let mut played = self.played.clone();
+
+        if self.plays_what_is_edited() {
+            played.began = self.written_in(&played.path).map(Arc::new)?;
+        }
+
+        self.plays(played, None, game)?;
 
         Ok(())
     }
@@ -1482,6 +1482,16 @@ impl Stage {
     }
 
     fn written_in(&self, path: &Path) -> Result<Unfolded> {
+        if let Some(edited) = &self.edited
+            && absolutely(path) == absolutely(&edited.path)
+        {
+            let still = edited.set_aside.as_ref().unwrap_or(&self.game);
+
+            return still
+                .prefab_files()
+                .to_play(&edited.written, self.game.registry());
+        }
+
         self.game
             .world
             .resource::<PrefabFiles>()
@@ -1495,6 +1505,13 @@ impl Stage {
             && edited.path != path
         {
             self.eye.on(&absolutely(path));
+
+            if edited.set_aside.is_some()
+                && absolutely(&self.played.path) == absolutely(&edited.path)
+            {
+                self.played.path = path.to_owned();
+            }
+
             edited.path = path.to_owned();
         }
     }
@@ -1600,6 +1617,8 @@ impl Stage {
 
         let mut played = mem::replace(&mut self.game, game);
 
+        edited.owed = Owed::default();
+
         let world = &mut self.game.world;
 
         world.insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
@@ -1626,6 +1645,7 @@ impl Stage {
         self.follow_bindings();
         self.follows_its_files();
         self.hears_how_its_saves_went();
+        self.follows_what_was_edited();
 
         let written_again = self.scripts.bring_what_is_asked_for(&mut self.game.world);
 

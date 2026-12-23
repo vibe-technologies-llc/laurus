@@ -2,6 +2,7 @@ use egui::{PointerButton, Response, Role, Ui, accesskit::Live};
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_render::{Flat, View};
 use laurus_runtime::Stage;
+use laurus_scene::Id;
 
 use super::{
     posing,
@@ -12,7 +13,7 @@ use crate::{
     aloud::{self, Steps},
     bench::{Ask, Bench},
     camera::Camera,
-    document::Stood,
+    document::{Document, Hand, Stood, TakenHold},
     handles::{Change, Grip, Handles, METRES_A_SNAP, RADIANS_A_SNAP, Tool},
     look,
     setting_down::Leans,
@@ -27,13 +28,71 @@ const TIMES_A_LONG_STEP: i32 = 4;
 const LARGER_A_PRESS: f32 = 1.1;
 const LEAST_METRES_TO_THE_MIDDLE: f32 = 0.2;
 
+fn named<'a>(document: &'a Document, id: &'a Id) -> &'a str {
+    document
+        .scene()
+        .entities
+        .get(id)
+        .and_then(|written| written.name.as_deref())
+        .unwrap_or(id.as_str())
+}
+
+fn and_more(bench: &Bench) -> String {
+    match bench.chosen.len().saturating_sub(1) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    }
+}
+
+fn where_it_is_in_the_game(document: &Document, stage: &Stage, id: &Id) -> String {
+    let named = named(document, id);
+
+    if stage.owes_the_game_a_change() {
+        return format!("{named} is taken into the game as it runs on");
+    }
+
+    stage.standing_of(id).map_or_else(
+        || format!("{named} is not in the game now"),
+        |standing| {
+            let [x, y, z] = standing.at.to_array().map(aloud::written);
+
+            format!("{named} is at {x}, {y}, {z} in the game")
+        },
+    )
+}
+
+fn what_is_chosen_in_the_game(
+    bench: &Bench,
+    document: &Document,
+    stage: &Stage,
+    id: &Id,
+) -> String {
+    let stands = if stage.plays_what_is_edited() {
+        format!(", {}", where_it_is_in_the_game(document, stage, id))
+    } else {
+        String::new()
+    };
+
+    format!(
+        ", {}{} selected{stands}",
+        named(document, id),
+        and_more(bench)
+    )
+}
+
 fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String {
     let Some((document, sight)) = bench.document.as_ref().zip(sight) else {
         return "View, with no scene open".to_owned();
     };
 
     if bench.plays {
-        return "View, playing. Enter goes into the game, Escape comes out of it".to_owned();
+        let chosen = bench
+            .foremost
+            .as_ref()
+            .map(|id| what_is_chosen_in_the_game(bench, document, sight.stage, id))
+            .unwrap_or_default();
+
+        return format!("View, playing{chosen}. Enter goes into the game, Escape comes out of it");
     }
 
     if let Some(posed) = posing::told(bench, sight.stage) {
@@ -43,16 +102,7 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String
     let Some(foremost) = &bench.foremost else {
         return "View, nothing selected".to_owned();
     };
-    let entities = &document.scene().entities;
-
-    let named = entities
-        .get(foremost)
-        .and_then(|written| written.name.as_deref())
-        .unwrap_or(foremost.as_str());
-    let more = match bench.chosen.len().saturating_sub(1) {
-        0 => String::new(),
-        more => format!(" and {more} more"),
-    };
+    let (named, more) = (named(document, foremost), and_more(bench));
 
     if let Some(brush) = brush {
         return format!("View, {named}{more} selected, {brush}");
@@ -154,7 +204,75 @@ fn changed(
     }
 }
 
+pub(super) fn leads(
+    document: &mut Document,
+    (named, hand): (&'static str, Hand),
+    taken: Vec<TakenHold>,
+    (change, handles): (Change, &Handles),
+) {
+    let moved = taken.into_iter().map(|taken| {
+        let at = change.made_to(&taken.stood.at, handles.at);
+
+        (taken, at)
+    });
+
+    document.stands_in_the_game(named, hand, moved);
+}
+
 impl Viewport {
+    pub(super) fn reaches_into_the_game(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        (bench, stage): (&mut Bench, &Stage),
+        camera: &Camera,
+    ) {
+        let pressed = aloud::pressed(ui, response);
+
+        self.asks_to_go_in = pressed.opens;
+        self.is_on_a_handle = false;
+
+        if let Some(moved) = self.moved_in_the_game.take()
+            && let Some(document) = &bench.document
+        {
+            self.told_of_the_moved = where_it_is_in_the_game(document, stage, &moved);
+        }
+
+        aloud::says(ui, "what was moved in the game", &self.told_of_the_moved);
+
+        if self.is_in_the_game || !stage.plays_what_is_edited() || bench.clipping.poses() {
+            self.lets_go_of_the_handles(bench);
+
+            return;
+        }
+
+        let moves = if pressed.stretches.are_any() {
+            pressed.stretches.times(TIMES_A_LONG_STEP)
+        } else {
+            pressed.moves
+        };
+
+        if moves.are_any() || pressed.lifts != 0 {
+            self.moves_what_is_chosen((bench, stage), camera, (moves, pressed.lifts));
+        }
+
+        let handles = self.handles(bench, stage);
+        let pointer = ui
+            .input(|input| input.pointer.latest_pos())
+            .filter(|_| response.hovered() || self.is_at_work());
+
+        let held = self
+            .grip_held()
+            .or_else(|| handles.as_ref()?.grip_at(bench.tool, camera, pointer?));
+
+        if let Some(handles) = &handles {
+            handles.paint(bench.tool, held, camera, &ui.painter_at(self.shown_in));
+        }
+
+        self.is_on_a_handle = held.is_some();
+        self.drags(ui, response, (bench, stage), handles, held, camera);
+    }
+
     pub(super) fn steps(
         &mut self,
         ui: &Ui,
@@ -171,12 +289,8 @@ impl Viewport {
             bench.asks.push(Ask::Frame);
         }
 
-        let long = |steps: Steps| Steps {
-            right: steps.right * TIMES_A_LONG_STEP,
-            down: steps.down * TIMES_A_LONG_STEP,
-        };
         let moved = if pressed.stretches.are_any() {
-            long(pressed.stretches)
+            pressed.stretches.times(TIMES_A_LONG_STEP)
         } else {
             pressed.moves
         };
@@ -254,7 +368,8 @@ impl Viewport {
         }
 
         let hand = bench.hand();
-        let follows = bench.follows_surfaces && !self.in_a_plane;
+        let plays = bench.plays;
+        let follows = bench.follows_surfaces && !self.in_a_plane && !plays;
         let Some(handles) = self.handles(bench, stage) else {
             return;
         };
@@ -268,8 +383,22 @@ impl Viewport {
         let stood: Vec<Stood> = document
             .outermost(&bench.chosen)
             .into_iter()
+            .filter(|id| !plays || stage.hangs_as_written(id))
             .filter_map(|id| where_it_stands(document, stage, id))
             .collect();
+
+        if plays {
+            let taken = stood
+                .into_iter()
+                .filter_map(|stood| document.takes_hold_of(stood))
+                .collect();
+
+            leads(document, (grip.named(), hand), taken, (change, &handles));
+            self.moved_in_the_game = bench.foremost.clone();
+
+            return;
+        }
+
         let (change, along) = match change {
             Change::Moved(by) if follows && by.y == 0.0 => {
                 let caught = Following::begins(document, stage, &stood)

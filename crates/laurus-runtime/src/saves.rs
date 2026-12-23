@@ -21,7 +21,10 @@ use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
 use laurus_physics::{Driving, Midstride, Moving, Track, Tracks, Walking};
 use laurus_render::{Likeness, LikenessId};
-use laurus_scene::{CalledAnew, Changes, Clock, Id, Known, Registry, Step, Tide, Whole, undated};
+use laurus_scene::{
+    BeforeAndAfter, CalledAnew, Changes, Clock, Id, Known, Part, Place, Registry, Step, Tide,
+    Whole, Written, undated,
+};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
 use toml::{Table, Value};
 
@@ -408,6 +411,45 @@ pub fn changes_in(section: &Table, registry: &Registry) -> laurus_scene::Result<
         Some(Value::Table(changes)) => Changes::read(changes.clone(), registry),
         _ => Err(laurus_scene::Error::NotOfItsKind { kind: KIND }),
     }
+}
+
+pub fn with_what_was_changed(
+    section: &mut Table,
+    registry: &Registry,
+    (id, sides): (&Id, &BeforeAndAfter),
+) -> laurus_scene::Result<()> {
+    let (whole, mut entities, mut gone) = changes_in(section, registry)?.into_parts();
+    let sides = sides.each_ref().map(|side| {
+        side.as_ref().map(|written| Written {
+            parts: written.in_text(),
+            grids: BTreeMap::new(),
+            ..written.clone()
+        })
+    });
+
+    if let [Some(before), Some(after)] = &sides {
+        if let Some(now) = entities.get_mut(id) {
+            now.takes_up(before, after);
+        }
+    } else {
+        entities.remove(id);
+        gone.remove(id);
+    }
+
+    let place = |side: &Option<Written>| side.as_ref()?.parts.get(Place::NAME).cloned();
+
+    if place(&sides[0]) != place(&sides[1])
+        && let Some(moving) = section.get_mut(MOVING).and_then(Value::as_table_mut)
+    {
+        moving.remove(id.as_str());
+    }
+
+    section.insert(
+        CHANGES.to_owned(),
+        Changes::of(whole, entities, gone).written(registry).into(),
+    );
+
+    Ok(())
 }
 
 fn driving_in(table: &Table) -> Option<Driving> {

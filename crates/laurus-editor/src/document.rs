@@ -21,6 +21,7 @@ use std::{
 };
 
 use laurus_asset::Heights;
+pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
     Id, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry, Scene, Standing, Value, Wears,
@@ -92,6 +93,7 @@ struct Deed {
     moved: Vec<Moved>,
     materials_called: Vec<[Stands; 2]>,
     bytes_of_pictures: usize,
+    is_from_the_game: bool,
     hand: Option<Hand>,
 }
 
@@ -118,17 +120,17 @@ pub struct Kept {
     pub called: Vec<[Id; 2]>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Changed {
-    pub entities: BTreeSet<Id>,
-    pub whole: bool,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stood {
     pub id: Id,
     pub under: Standing,
     pub at: Standing,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TakenHold {
+    pub stood: Stood,
+    written: Place,
 }
 
 pub struct Document {
@@ -150,6 +152,7 @@ pub struct Document {
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
     gathers_deeds: bool,
+    takes_from_the_game: bool,
     changed: Changed,
     called_anew: Vec<[Id; 2]>,
     called_since_saved: Vec<[Id; 2]>,
@@ -387,6 +390,7 @@ impl Document {
             done: VecDeque::new(),
             undone: Vec::new(),
             gathers_deeds: false,
+            takes_from_the_game: false,
             changed: Changed::default(),
             called_anew: Vec::new(),
             called_since_saved: Vec::new(),
@@ -724,10 +728,15 @@ impl Document {
 
         if !difference.is_nothing() {
             self.revision += u64::from(difference.is_of_the_scene());
-            self.changed
-                .entities
-                .extend(difference.entities.keys().cloned());
-            self.changed.whole |= difference.whole.is_some();
+            self.changed.touches(
+                difference.entities.keys().cloned(),
+                self.takes_from_the_game,
+            );
+
+            if difference.whole.is_some() {
+                self.changed.touches_the_whole(self.takes_from_the_game);
+            }
+
             self.are_called_anew(difference.called.iter().cloned());
             self.did(named, hand, difference);
             self.forgets_what_was_undone();
@@ -769,6 +778,7 @@ impl Document {
                     one.named = SEVERAL_THINGS;
                 }
 
+                one.is_from_the_game &= deed.is_from_the_game;
                 one.goes_on_with(deed.number, deed.into());
                 one
             })
@@ -814,6 +824,7 @@ impl Document {
             .filter(|last| hand.is_some() && last.hand == hand && last.named == named);
 
         if let Some(last) = goes_on {
+            last.is_from_the_game &= self.takes_from_the_game;
             last.goes_on_with(number, difference);
         } else {
             let mut deed = Deed {
@@ -830,6 +841,7 @@ impl Document {
                 moved: difference.moved,
                 materials_called: difference.materials_called,
                 bytes_of_pictures: 0,
+                is_from_the_game: self.takes_from_the_game,
                 hand,
             };
 
@@ -905,9 +917,10 @@ impl Document {
                     self.scene.entities.remove(id);
                 }
             }
-
-            self.changed.entities.insert(id.clone());
         }
+
+        self.changed
+            .touches(deed.entities.keys().cloned(), deed.is_from_the_game);
 
         for (id, sides) in &deed.strays {
             match &sides[usize::from(after)] {
@@ -926,7 +939,7 @@ impl Document {
 
         if let Some(whole) = &deed.whole {
             self.scene.whole.clone_from(&whole[usize::from(after)]);
-            self.changed.whole = true;
+            self.changed.touches_the_whole(deed.is_from_the_game);
         }
 
         if let Some(packs) = &deed.packs {
@@ -1496,7 +1509,19 @@ impl Document {
     }
 
     pub fn keeps_what_was_made(&mut self, text: &str) -> Result<BTreeSet<Id>> {
-        self.takes_in_text("keep what the game made", text)
+        self.taking_from_the_game(|document| {
+            document.takes_in_text("keep what the game made", text)
+        })
+    }
+
+    fn taking_from_the_game<T>(&mut self, takes: impl FnOnce(&mut Self) -> T) -> T {
+        self.takes_from_the_game = true;
+
+        let took = takes(self);
+
+        self.takes_from_the_game = false;
+
+        took
     }
 
     fn takes_in_text(&mut self, named: &'static str, text: &str) -> Result<BTreeSet<Id>> {
@@ -1686,6 +1711,50 @@ impl Document {
         });
     }
 
+    pub fn takes_hold_of(&self, stood: Stood) -> Option<TakenHold> {
+        let written = self
+            .scene
+            .entities
+            .get(&stood.id)?
+            .part()
+            .unwrap_or_default();
+
+        Some(TakenHold { stood, written })
+    }
+
+    pub fn stands_in_the_game(
+        &mut self,
+        named: &'static str,
+        hand: Hand,
+        moved: impl IntoIterator<Item = (TakenHold, Standing)>,
+    ) {
+        let placed: Vec<(Id, Place)> = moved
+            .into_iter()
+            .map(|(TakenHold { stood, written }, at)| {
+                let was = stood.under.place_of(&stood.at);
+                let place = with_what_was_moved(&written, &was, &stood.under.place_of(&at));
+
+                (stood.id, place)
+            })
+            .collect();
+
+        self.edit(named, Some(hand), |editing| {
+            for (id, place) in &placed {
+                let stands = editing
+                    .scene
+                    .entities
+                    .get(id)
+                    .map(|written| written.part::<Place>().unwrap_or_default());
+
+                if stands.is_some_and(|stands| stands != *place)
+                    && let Some(written) = editing.entity(id)
+                {
+                    written.put(place);
+                }
+            }
+        });
+    }
+
     pub fn rename(&mut self, id: &Id, name: &str, hand: Hand) {
         self.edit("rename", Some(hand), |editing| {
             if let Some(written) = editing.entity(id) {
@@ -1711,6 +1780,7 @@ impl Document {
                 self.called_since_saved.push([from.clone(), to.clone()]);
             }
 
+            self.changed.called_anew.push([from.clone(), to.clone()]);
             self.called_anew.push([from, to]);
         }
 
@@ -1971,6 +2041,39 @@ pub fn tidied(before: &Place, after: &Place) -> Place {
         pitch: tidied_degrees(before.pitch, after.pitch),
         roll: tidied_degrees(before.roll, after.roll),
         scale: tidied_scale(before.scale, after.scale),
+    }
+}
+
+fn with_what_was_moved(written: &Place, was: &Place, is: &Place) -> Place {
+    let moved = tidied(was, is);
+    let becomes = tidied(written, is);
+
+    Place {
+        at: if moved.at == was.at {
+            written.at
+        } else {
+            becomes.at
+        },
+        bearing: if moved.bearing == was.bearing {
+            written.bearing
+        } else {
+            becomes.bearing
+        },
+        pitch: if moved.pitch == was.pitch {
+            written.pitch
+        } else {
+            becomes.pitch
+        },
+        roll: if moved.roll == was.roll {
+            written.roll
+        } else {
+            becomes.roll
+        },
+        scale: if moved.scale == was.scale {
+            written.scale
+        } else {
+            becomes.scale
+        },
     }
 }
 

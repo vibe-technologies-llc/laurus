@@ -1,6 +1,6 @@
-use std::{collections::BTreeSet, slice};
+use std::{collections::BTreeSet, convert::Infallible, slice};
 
-use laurus_scene::{Id, Parts, Place, Registry, Value, Written, Wrong};
+use laurus_scene::{Id, Parts, Place, Registry, Scene, Value, Written, Wrong};
 use serde_json::{Value as Json, json};
 use toml::Table;
 
@@ -10,7 +10,9 @@ use super::{
     refusal::{Near, Refusal, Result},
     telling,
 };
-use crate::document::{Among, Document, Hand, PARTS_OF_THE_WHOLE, Placed, Unfit, called_after};
+use crate::document::{
+    Among, Changed, Document, Hand, PARTS_OF_THE_WHOLE, Placed, Unfit, called_after,
+};
 
 pub const MOST_CHANGES: usize = 256;
 
@@ -271,6 +273,13 @@ fn has_room_for(document: &Document, more: usize) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[derive(Debug)]
+pub struct Tried {
+    pub made: Json,
+    pub changed: Changed,
+    pub scene: Scene,
 }
 
 pub struct Changing<'a> {
@@ -613,44 +622,75 @@ fn takes_what_is_given(given: &Given<'_>) -> Result<&'static str> {
     }
 }
 
-pub fn changes(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Json> {
+fn all_are_made(
+    (held, scene): (&Held, &str),
+    document: &mut Document,
+    changes: &[Given<'_>],
+) -> Result<Vec<Json>> {
     let of = changes.len();
+    let mut made = Vec::new();
+
+    for (index, given) in changes.iter().enumerate() {
+        let ids = takes_what_is_given(given)
+            .and_then(|does| {
+                Changing {
+                    held,
+                    scene,
+                    document,
+                }
+                .makes(does, given)
+            })
+            .map_err(|source| Refusal::OneOfTheChanges {
+                nth: index + 1,
+                of,
+                does: does_named(given).map_or("make a change", |does| does.named),
+                source: Box::new(source),
+            })?;
+
+        made.push(Json::from(
+            ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ));
+    }
+
+    document
+        .scene()
+        .is_a_forest()
+        .map_err(|source| Refusal::LeavesNoScene { source })?;
+
+    Ok(made)
+}
+
+pub fn changes(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Json> {
     let Open {
         scene, document, ..
     } = open;
 
-    let made = document.as_one(|document| -> Result<_> {
-        let mut made = Vec::new();
+    let made = document.as_one(|document| all_are_made((held, scene), document, changes))?;
 
-        for (index, given) in changes.iter().enumerate() {
-            let ids = takes_what_is_given(given)
-                .and_then(|does| {
-                    Changing {
-                        held,
-                        scene,
-                        document,
-                    }
-                    .makes(does, given)
-                })
-                .map_err(|source| Refusal::OneOfTheChanges {
-                    nth: index + 1,
-                    of,
-                    does: does_named(given).map_or("make a change", |does| does.named),
-                    source: Box::new(source),
-                })?;
+    Ok(json!({ "changes_made": changes.len(), "entities_each_made_or_renamed": made }))
+}
 
-            made.push(Json::from(
-                ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ));
-        }
+pub fn tried(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Tried> {
+    let Open {
+        scene, document, ..
+    } = open;
 
-        document
-            .scene()
-            .is_a_forest()
-            .map_err(|source| Refusal::LeavesNoScene { source })?;
+    document.take_what_changed();
 
-        Ok(made)
-    })?;
+    let tried: std::result::Result<Infallible, Box<Result<Tried>>> = document.as_one(|document| {
+        let made = all_are_made((held, scene), document, changes);
 
-    Ok(json!({ "changes_made": of, "entities_each_made_or_renamed": made }))
+        Err(Box::new(made.map(|made| Tried {
+            made: made.into(),
+            changed: document.take_what_changed().unwrap_or_default(),
+            scene: document.scene().clone(),
+        })))
+    });
+
+    document.take_what_changed();
+
+    match tried {
+        Err(tried) => *tried,
+        Ok(never) => match never {},
+    }
 }

@@ -38,6 +38,7 @@ const WIDTH: &str = "width";
 const HEIGHT: &str = "height";
 const AFTER_SECONDS: &str = "after_seconds";
 const SECONDS: &str = "seconds";
+const CHANGES_AFTER_SECONDS: &str = "changes_after_seconds";
 const SCRIPT: &str = "script";
 const READ: &str = "read";
 const FILE: &str = "file";
@@ -348,6 +349,22 @@ pub const TOOLS: [Tool; 15] = [
                     most: MOST_READ_AT_ONCE,
                 },
                 "Ids of entities to read as they are at the end, with what their scripts keep.",
+            ),
+            Takes::may(
+                CHANGES,
+                Kind::Each {
+                    takes: CHANGE,
+                    most: MOST_CHANGES,
+                },
+                "Changes the game takes while it plays, said as change_scene takes them: a field that is changed goes to what is playing at once and the rest stays as the game has it. The scene itself is left as it is.",
+            ),
+            Takes::may(
+                CHANGES_AFTER_SECONDS,
+                Kind::Number {
+                    least: 0.0,
+                    most: LONGEST_PLAYED,
+                },
+                "After how many of the seconds the game takes the changes; half of them when it is not said.",
             ),
         ],
         effect: Effect::Reads,
@@ -680,13 +697,23 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     } else {
         Default::default()
     };
-    let play = Play {
-        lasts: Duration::from_secs_f64(given.number(SECONDS).unwrap_or(0.0)),
-        script,
-        reads: &reads,
-    };
+    let lasts = given.number(SECONDS).unwrap_or(0.0);
+    let after = given.number(CHANGES_AFTER_SECONDS).unwrap_or(lasts * 0.5);
 
     with_the_scene(held, given, |held, open| {
+        let tried = given
+            .has(CHANGES)
+            .then(|| changing::tried(held, open, &given.each(CHANGES)))
+            .transpose()?;
+        let play = Play {
+            lasts: Duration::from_secs_f64(lasts),
+            script,
+            reads: &reads,
+            changes: tried
+                .as_ref()
+                .map(|tried| (tried, Duration::from_secs_f64(after))),
+        };
+
         held.seeing
             .plays(open, (&held.folders, &held.registry), &play, halt)
             .map(Answer::from)

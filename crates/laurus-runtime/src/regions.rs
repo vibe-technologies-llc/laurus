@@ -1,3 +1,4 @@
+mod edited;
 mod going;
 mod room;
 
@@ -92,6 +93,7 @@ struct Region {
     spreads: f64,
     stands: Stands,
     cannot_come: bool,
+    is_out_of_date: bool,
 }
 
 pub struct Following<'a> {
@@ -598,10 +600,11 @@ impl Regions {
 
     fn nearest_to_come(&self, how_far: &BTreeMap<Id, HowFar>) -> Option<Id> {
         let may_come = |id: &Id| {
-            self.all
-                .get(id)
-                .is_some_and(|region| matches!(region.stands, Stands::Away) && !region.cannot_come)
-                && !self.weighed.shuts(id)
+            self.all.get(id).is_some_and(|region| {
+                matches!(region.stands, Stands::Away)
+                    && !region.cannot_come
+                    && !region.is_out_of_date
+            }) && !self.weighed.shuts(id)
         };
 
         how_far

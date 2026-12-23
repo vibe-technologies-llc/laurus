@@ -6,6 +6,7 @@ use crate::{
     bench::{Ask, Bench},
     commands::ADDS_A_VIEW,
     glyph::Icon,
+    handles::Tool,
     look,
     views::{Facing, Split},
 };
@@ -20,13 +21,11 @@ pub fn bars(ui: &mut Ui, bench: &mut Bench, within: Rect, standing: &[(String, V
     let is_folded = within.width() < ROOM_FOR_EVERY_CONTROL;
     let mut took = 0.0_f32;
 
-    if !bench.plays {
-        let shown = look::over_the_view(ui, "tools", within, false, |ui| {
-            ui.horizontal(|ui| tools(ui, bench, is_folded));
-        });
+    let shown = look::over_the_view(ui, "tools", within, false, |ui| {
+        ui.horizontal(|ui| tools(ui, bench, is_folded));
+    });
 
-        took = took.max(shown.response.rect.height());
-    }
+    took = took.max(shown.response.rect.height());
 
     let shown = look::over_the_view(ui, "menus of the view", within, true, |ui| {
         ui.horizontal(|ui| menus(ui, bench, standing, is_folded));
@@ -48,9 +47,13 @@ fn divides(ui: &mut Ui) {
 fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
     ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-    for ((setting, tool, icon, more), key) in
-        crate::settings::TOOLS.into_iter().zip(bench.tool_keys)
-    {
+    let plays = bench.plays;
+    let offered = crate::settings::TOOLS
+        .into_iter()
+        .zip(bench.tool_keys)
+        .filter(|((_, tool, ..), _)| !plays || *tool != Tool::Shape);
+
+    for ((setting, tool, icon, more), key) in offered {
         let named = setting.label;
 
         if look::icon_toggle(ui, icon, named, bench.tool == tool)
@@ -80,6 +83,10 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         .clicked()
     {
         bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    if plays {
+        return;
     }
 
     if !bench.edits_a_flat_scene()

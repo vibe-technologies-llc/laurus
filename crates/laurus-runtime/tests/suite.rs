@@ -10,6 +10,7 @@ mod cooking;
 mod cutscenes;
 mod decals;
 mod decoding;
+mod editing;
 mod exporting;
 mod eyes;
 mod facing;
