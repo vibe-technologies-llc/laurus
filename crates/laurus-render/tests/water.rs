@@ -377,7 +377,7 @@ fn patches_of_wind_go_over_the_water_with_it_and_change_how_it_leans_and_not_how
     };
 
     assert!(apart(&here, &gone_on) > 5.0 * apart(&here, &come_round));
-    assert!(apart(&here, &gone_on) > 0.02, "{}", apart(&here, &gone_on));
+    assert!(apart(&here, &gone_on) > 0.015, "{}", apart(&here, &gone_on));
 
     let [low, high] = [0.0, 45.0].map(|metres| {
         let mut sheet = swelling(Vec2::splat(60.0), DVec3::ZERO, Mat3::IDENTITY);

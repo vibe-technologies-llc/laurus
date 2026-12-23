@@ -13,6 +13,7 @@ public static const float NOT_TRACED = -1.0;
 static const float WENT_THROUGH = -2.0;
 static const float LEAST_OFTEN_EITHER_WAY = 0.25;
 static const float SHARE_A_LEAF_SENDS_EVENLY = 0.25;
+static const float MEAN_SHARE_OF_AN_EDGE = 1.0 / 21.0;
 
 public struct Scattered
 {
@@ -82,27 +83,53 @@ float3 reflectedToward(Surface surface, float cosine)
         : surface.specular;
 }
 
-float2 wholeReflection(float roughness, float cosine)
+float lostAmongFacets(float alpha, float cosine)
 {
-    static const float4 FIRST = float4(-1.0, -0.0275, -0.572, 0.022);
-    static const float4 SECOND = float4(1.0, 0.0425, 1.04, -0.04);
+    static const float3 SHUT = float3(-0.01051, 0.2127, 0.1614);
+    static const float3 ROUGH = float3(0.06678, 0.06765, -0.186);
+    static const float2 ROUGHER = float2(-0.0913, 0.6938);
+    static const float ROUGHEST = 0.03685;
 
-    float4 fitted = roughness * FIRST + SECOND;
-    float bent = min(fitted.x * fitted.x, exp2(-9.28 * cosine)) * fitted.x + fitted.y;
+    float squared = alpha * alpha;
+    float open = cosine / sqrt(squared + (1.0 - squared) * cosine * cosine);
+    float3 opened = float3(1.0, open, open * open);
+    float lost = dot(SHUT, opened) * (1.0 - open)
+        + dot(ROUGH, opened) * alpha
+        + (dot(ROUGHER, opened.xy) + ROUGHEST * alpha) * squared;
+    float over = dot(float3(1.0, 0.03676, -0.792), opened)
+        + dot(float2(-1.266, 1.324), opened.xy) * alpha
+        + 0.542 * squared;
 
-    return float2(-1.04, 1.04) * bent + fitted.zw;
+    return saturate(lost / over);
+}
+
+float reflectedAsAnEdge(float roughness, float cosine)
+{
+    float3 rougher = float3(1.0, roughness, roughness * roughness);
+    float away = 1.0 - cosine;
+    float reflected = dot(float3(0.9716, -1.255, 0.6043), rougher)
+        + dot(float2(-1.191, 0.1101), rougher.xy) * cosine
+        + 1.235 * cosine * cosine;
+    float over = dot(float3(1.0, -0.1998, 6.618), rougher)
+        + dot(float2(-0.7481, -11.76), rougher.xy) * cosine
+        + 8.814 * cosine * cosine;
+
+    return saturate(away * away * away * reflected / over);
 }
 
 float3 wholeOf(Surface surface, float cosine, out float3 brightened)
 {
-    float2 fitted = wholeReflection(surface.roughness, cosine);
     float3 specular = reflectedToward(surface, cosine);
     float edge = saturate(50.0 * dot(specular, float3(1.0 / 3.0)));
-    float lost = max(fitted.x + fitted.y, 0.05);
+    float lost = lostAmongFacets(max(surface.roughness * surface.roughness, SMOOTHEST), cosine);
+    float once = 1.0 - lost;
+    float ofAnEdge = min(reflectedAsAnEdge(surface.roughness, cosine), once);
+    float3 fromAnyFacet = lerp(specular, float3(edge), MEAN_SHARE_OF_AN_EDGE);
+    float leaves = sqrt(once);
 
-    brightened = 1.0 + specular * (1.0 / lost - 1.0);
+    brightened = 1.0 + fromAnyFacet * (lost / leaves) / (1.0 - fromAnyFacet * (1.0 - leaves));
 
-    return saturate(saturate(specular * fitted.x + edge * fitted.y) * brightened);
+    return saturate((specular * (once - ofAnEdge) + edge * ofAnEdge) * brightened);
 }
 
 public float farThrough(float far)

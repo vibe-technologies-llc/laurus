@@ -27,6 +27,7 @@ mod lensed;
 mod lighting;
 mod many;
 mod memory;
+mod metal;
 mod morphing;
 mod murk;
 mod overlay;

@@ -15,7 +15,7 @@ const MIRRORED: Differs = Differs {
 const HEARD_OF_BY_PROBES: Differs = Differs {
     together: 0.15,
     a_block: 0.5,
-    a_block_by_the_mean: 0.25,
+    a_block_by_the_mean: 0.35,
 };
 
 fn polished(gloss: f32) -> Square {

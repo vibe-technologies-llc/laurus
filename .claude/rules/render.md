@@ -178,6 +178,18 @@ guard, so what it learnt of probes is read before those are built.
   is asked of the tree again for light found by chance (`shareOfTheTriangle`), but not where chance would
   hardly ever find it (`isSeldomFound`), which spares most of the asking.
 - **A ray carries a width**, so a hit far along a rough path reads a coarse texture level.
+- **A rough surface gives back all the light that went in among its facets** (`wholeOf`, `brightened`). What leaves its lobe at
+  once is less than what came, the more the rougher it is and the more slanted it is seen: the rest met another facet and
+  leaves after more of them. How much is lost at once, and how much of what leaves is reflected as an edge, are the integrals
+  of that very lobe, its masking taken at both heights together, fitted over roughness and slant to within 1 % of the light
+  (`lostAmongFacets`, `reflectedAsAnEdge`; a dielectric's few percent to within a twentieth of them). They belong to
+  one lobe: changed, it needs them fitted anew, and a fit made for another masking left rough metal a quarter too bright
+  seen straight and three quarters seen aslant, which raster never shows, since it divides by the same sum it multiplies by.
+  What is lost is laid over the lobe again, dimmed once more by each facet it met, as if from every one after the first it left
+  as often as the root of what leaves at once. That is within 5 % of a walk among facets, where counting one facet more
+  and no others gave rough gold up to a seventh too much. `what_reflects_all_light_cannot_be_told_from_an_even_glow_however_rough_or_slanted`
+  holds metal and paint to 1.5 % settled and 3.5 % played, still and walked, and
+  `a_metal_that_keeps_some_light_gives_back_what_a_walk_among_its_facets_does` the rest to 4.5 and 6 %.
 - **A surface smoother than its triangles casts its rays from the surface it stands for**
   (`bulge`): the place is lifted to where the normals say it is, or a coarse curved mesh is
   covered in black facets where the light grazes it. A pixel of a coarse cluster leaves from the finest triangles
