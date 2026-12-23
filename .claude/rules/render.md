@@ -330,12 +330,16 @@ guard, so what it learnt of probes is read before those are built.
   The jitter hands a pixel another thread of a weave each frame, and one turned from a lamp remembers twenty frames that never saw it: counted
   by frames alone they said the lamp was not there, the curtains of the aisle had four fifths of their light and a plain weave lit from both sides
   half of it as one walked, in blotches wherever a few frames had agreed (`a_weave_lit_from_both_sides_is_as_bright_as_the_truth_still_and_walked`).
-  It costs 0.2 ms where lamps are many. Remembering fewer frames only hid some of it, and fewer or more of paths left a third more blotches in the arcade or took 5 % of its light.
+  It costs `reused` 0.2 ms in the bakery, and finding the share a lamp has of the tree once for both normals saved none of it. Remembering fewer
+  frames of lamps only hid some of what was lost; of paths, fewer left a third more blotches in the arcade and more took 5 % of its light.
 - **Rays between neighbours are most of what reuse costs where all is glass**, so a path spends them by chance: a pixel's own is
   left to the neighbour as often as the neighbour's part in it comes to, and the ray asks only then (`isLeftToThem`); and a path
   that is the pixel's own is asked for again every other frame (`isAskedAgain`). Lamps are asked for every time: one lamp over
   a floor is no chance at all until a ray is thrown by chance, and then it is grain. Sharing paths only every other frame
-  would save a third of a millisecond more in the bakery, and a dim room then falls short by seven percent. What is asked every
+  would save half a millisecond more in the bakery, and a dim room then falls short by seven percent and Sponza's gallery and arcade have a tenth more
+  blotches; sharing lamps so saves as much, and the dim room falls short by six and ten thousand lights leave a third more spread, though no scene of ours shows it. Taking a pixel's own lamp for
+  reached, or not, as it was a frame ago saves 0.1 ms once light dimmed by glass is asked for again, and drawing two lamps a pixel and not four
+  0.3 ms for 0.6 % of the light: neither is worth it. What is asked every
   other frame is asked by tiles of eight pixels (`PIXELS_OF_A_TILE`): a wave of threads waits for the one that casts a ray, so pixels
   that take turns one by one save nothing.
 - **`lit` casts all its rays from two places in its code** (`asksInTurn`): first the sun's, the neighbour's towards the pixel's light and
@@ -513,7 +517,7 @@ guard, so what it learnt of probes is read before those are built.
   a half times the median about them, in ten thousand, still and then walked: arcade 0.3 and 0.6, aisle 0.7 and 3.2, meadow 0.0 and
   0.2, gallery 0.0 and 0.2, bakery 1.4 and 2.2, terrace 1.6 and 1.8. Many of those of the aisle are lit threads beside dark ones in its curtains, and
   those of a lamp behind glass are its flame, neither of which is a spark.
-  On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `smoothed` 0.75, `owed` 0.3
+  On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `reused` up to 2.1, `smoothed` 0.75, `owed` 0.3
   to 0.4, `leaned` 0.25 to 0.3, `blended` 0.18, `repaid` and `resolved` 0.05 to 0.06 each and `composed` 0.04, and before a shop window `glinted` takes 1.1 to 1.2,
   `glazed` 0.3, `wiped` 0.13 and `fronted` 0.02.
   What is kept between frames is 48 bytes a pixel of
