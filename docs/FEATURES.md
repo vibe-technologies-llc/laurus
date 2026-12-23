@@ -222,9 +222,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
-- [S] **A walker pushes a crate that leans a hair in 3D too** (`physics.md`): its side is taken for a slope too steep to stand on. In a plane
-  `landed_beside_what_leans` puts it right.
-- [S] **Shelter by what has no solid** (`physics.md`): a model with no `solid` and what is strewn keep no wind off cloths and limbs.
+- [S] **Shelter from the wind, further** (`physics.md`): a leaf that a clip swings within a model without a solid shelters as it rests, and what is
+  cut out by its picture, as leaves are, keeps no wind off.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
 
@@ -379,7 +378,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
 - [M] **Flat shapes and sprites that break** (`breaking.md`): only a model has a `breaks` that does anything. A flat `shape` has an outline that could be cut the
   same way; a sprite needs a closed outline worked out from its picture first.
 - [S] **What a step costs while pieces tumble in a flat scene** (`breaking.md`), which was measured in 3D alone.
