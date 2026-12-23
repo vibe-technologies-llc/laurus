@@ -98,6 +98,10 @@ impl Reel {
         self.lasts
     }
 
+    pub(crate) const fn form(&self) -> Form {
+        self.form
+    }
+
     pub(crate) fn decoded(&self) -> Result<Decoding> {
         opened(&self.path, self.opens)
     }

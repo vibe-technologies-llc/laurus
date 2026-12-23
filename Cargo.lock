@@ -3632,6 +3632,7 @@ dependencies = [
  "glam 0.34.4",
  "laurus-fuzz",
  "rtrb",
+ "rustfft",
  "symphonia",
  "symphonia-opus",
  "thiserror 2.0.21",

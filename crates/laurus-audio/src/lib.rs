@@ -13,6 +13,7 @@ mod heard;
 mod kernel;
 mod limiter;
 mod mixer;
+mod mouth;
 #[cfg(test)]
 mod ogg;
 mod reverb;
@@ -32,6 +33,7 @@ pub use crate::{
     flow::{Opens, Reel},
     heard::{Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Reflection, Sounding},
     mixer::{HeardThrough, Mixer},
+    mouth::{Mouth, Mouthing},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
 };
 
