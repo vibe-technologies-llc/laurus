@@ -9,6 +9,7 @@ use laurus_core::{
         coast::{Coast, middle_of},
         shore::{Shoals, Soundings},
         surf::{Ashore, Over},
+        wake::{LONGEST_FELT, Press, Wake},
     },
 };
 use laurus_platform::Size;
@@ -962,6 +963,89 @@ fn rings_spread_as_waves_over_deep_water_do() {
 #[test]
 fn rings_in_a_river_spread_as_in_a_lake_and_go_down_with_it() {
     spread_as_waves_over_deep_water_do(Vec2::new(2.3, -1.1));
+}
+
+#[test]
+fn a_wake_that_is_drawn_stands_as_high_as_the_wake_that_is_felt() {
+    const STEPS: u64 = 240;
+    const STEPS_BETWEEN: usize = 6;
+    const METRES_A_SECOND: f64 = 4.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let half = Vec2::new(1.0, 3.0);
+    let stands = |step: f64| DVec2::new(-3.0, 8.0 - METRES_A_SECOND * step.max(0.0) * A_STEP);
+    let mut lit = swelling(Vec2::splat(80.0), DVec3::ZERO, Mat3::IDENTITY);
+    let mut eye = Eye::new();
+    let view = straight_down(DVec3::Y * 14.0, 1.0);
+
+    let past: Vec<Stirred> = (0..=STEPS)
+        .map(|step| Stirred {
+            step,
+            stirs: vec![Stir {
+                half,
+                is_round: false,
+                ..thing(1, stands(step as f64))
+            }],
+        })
+        .collect();
+
+    for step in 0..past.len() - 1 {
+        passes_by(&mut lit, &mut eye, &past[step..=step], view);
+    }
+
+    let seen = sighted(
+        &mut lit,
+        &mut eye,
+        (None, stirred(&past[STEPS as usize..])),
+        view,
+    );
+    let pressing = Press {
+        half: half.as_dvec2(),
+        right: DVec2::X,
+        draught: f64::from(DEEP),
+        is_round: false,
+    }
+    .pressing();
+    let felt = |place: DVec3| {
+        (STEPS_BETWEEN..(LONGEST_FELT / A_STEP) as usize)
+            .step_by(STEPS_BETWEEN)
+            .map(|ago| {
+                let away = DVec2::new(place.x, place.z) - stands(STEPS as f64 - ago as f64);
+
+                pressing.after(ago as f64 * A_STEP).felt(away)
+            })
+            .fold(Wake::NONE, Wake::and)
+            .over(STEPS_BETWEEN as f64 * A_STEP)
+    };
+
+    let now = stands(STEPS as f64);
+    let (mut off, mut high, mut count) = (0.0, 0.0, 0.0);
+    let mut worst: f64 = 0.0;
+
+    for place in places_seen(&seen, &view).into_iter().step_by(307) {
+        let away = (DVec2::new(place.x, place.z) - now).abs();
+
+        if away.x < 1.5 && away.y < 4.0 {
+            continue;
+        }
+
+        let apart = felt(place).height - place.y;
+
+        off += apart * apart;
+        high += place.y * place.y;
+        count += 1.0;
+        worst = worst.max(apart.abs());
+    }
+
+    let [off, high] = [off, high].map(|sum: f64| (sum / count).sqrt());
+
+    lit.heard_nothing();
+
+    assert!(high > 0.02, "{high}");
+    assert!(off < 0.15 * high, "{off} of {high}, {worst} at worst");
 }
 
 #[test]

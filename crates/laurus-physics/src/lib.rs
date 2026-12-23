@@ -44,6 +44,7 @@ mod underfoot;
 mod underway;
 mod unmoved;
 mod vehicles;
+mod wakes;
 mod walking;
 mod weighed;
 

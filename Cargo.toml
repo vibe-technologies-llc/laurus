@@ -57,6 +57,7 @@ bevy_mikktspace = {
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "multi_threaded"] }
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 getrandom = { version = "0.4.4", default-features = false }
+libm = { version = "0.2.16", default-features = false }
 libc = { version = "0.2.192", default-features = false, features = ["std"] }
 lz4_flex = {
     version = "0.14.2",

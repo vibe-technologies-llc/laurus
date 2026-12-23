@@ -21,8 +21,10 @@ use crate::{
     parts::Body,
     physics::{Embodied, InSolids, Physics, turn_of, wide},
     rivers::Rivers,
+    stirs::Stirs,
     swells::Seas,
     vehicles::{Driving, IsABody, Rolling, Vehicle, carried_by, chassis::Chassis},
+    wakes::Ridden,
 };
 
 const TIMES: Kind = Kind::number(0.0, 1000.0, "×");
@@ -73,6 +75,7 @@ pub(crate) struct Fitting {
 
 struct Stern<'a> {
     flows: &'a [Flow<'a>],
+    rides: Ridden,
     meets: InteractionGroups,
     at: Pose,
     ahead: DVec3,
@@ -189,7 +192,7 @@ impl Stern<'_> {
         };
 
         let (at, turned) = self.turned(fitting, chassis);
-        let water = immersed(self.flows, self.meets, at, across / 2.0);
+        let water = immersed(self.flows, self.meets, (at, across / 2.0), &self.rides);
         let turns = self.turns * TAU * self.seconds;
         let rolling = &mut fitting.rolling;
 
@@ -228,7 +231,7 @@ impl Stern<'_> {
         };
 
         let (at, turned) = self.turned(fitting, chassis);
-        let water = immersed(self.flows, self.meets, at, high / 2.0);
+        let water = immersed(self.flows, self.meets, (at, high / 2.0), &self.rides);
 
         fitting.rolling.touches = water.is_some();
         fitting.rolling.load = 0.0;
@@ -306,7 +309,7 @@ pub(crate) fn fittings_of<'a>(
 pub(crate) fn sails_on(
     physics: &Physics,
     body: RigidBodyHandle,
-    flows: &[Flow<'_>],
+    (flows, rides): (&[Flow<'_>], Ridden),
     (boat, craft): (&Boat, &Craft),
     now: &mut Driving,
     fittings: &mut [Fitting],
@@ -327,6 +330,7 @@ pub(crate) fn sails_on(
 
     let stern = Stern {
         flows,
+        rides,
         meets: physics.meets(body),
         at,
         ahead,
@@ -376,7 +380,12 @@ pub fn boats_sail(
     mut physics: ResMut<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    (seas, rivers, fluids): (Seas<'_, '_>, Res<'_, Rivers>, Query<'_, '_, Filled<'_>>),
+    (seas, rivers, stirs, fluids): (
+        Seas<'_, '_>,
+        Res<'_, Rivers>,
+        Res<'_, Stirs>,
+        Query<'_, '_, Filled<'_>>,
+    ),
     boats: Query<'_, '_, Boats<'_>, IsABoat>,
     (parts, bodies): (Query<'_, '_, Fittings<'_>>, Query<'_, '_, (), IsABody>),
 ) {
@@ -390,7 +399,7 @@ pub fn boats_sail(
     let flows: Vec<Flow<'_>> = fluids
         .iter()
         .flat_map(|(entity, fluid, held)| {
-            let swells = seas.over(&sea, &whereabouts, entity);
+            let sheet = seas.over(&sea, &whereabouts, entity);
 
             physics.flows_of(
                 entity,
@@ -398,7 +407,7 @@ pub fn boats_sail(
                 held,
                 &whereabouts.standing(entity),
                 seconds,
-                swells,
+                sheet,
             )
         })
         .chain(rivers.flows(wide(physics.world.gravity), seconds))
@@ -426,10 +435,19 @@ pub fn boats_sail(
             |below| parts.get(below).ok(),
         );
 
+        let rides = physics
+            .world
+            .bodies
+            .get(embodied.body)
+            .filter(|_| !fittings.is_empty())
+            .map_or(Ridden::NOTHING, |body| {
+                physics.rides(stirs.wakes(), body, 0)
+            });
+
         let Some(chassis) = sails_on(
             &physics,
             embodied.body,
-            &flows,
+            (&flows, rides),
             (boat, &craft),
             &mut now,
             &mut fittings,

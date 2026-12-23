@@ -30,6 +30,12 @@ pub struct Seas<'w, 's> {
     shores: Res<'w, Shores>,
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct Sheet<'a> {
+    pub is_there: bool,
+    pub swells: Option<Swells<'a>>,
+}
+
 #[derive(Clone, Copy)]
 pub struct Swells<'a> {
     sea: &'a SeaNow,
@@ -71,15 +77,23 @@ impl Seas<'_, '_> {
         sea: &'a SeaNow,
         whereabouts: &Whereabouts<'_, '_>,
         fluid: Entity,
-    ) -> Option<Swells<'a>> {
-        let sheet = self.above(whereabouts, fluid)?;
+    ) -> Sheet<'a> {
+        let Some((sheet, water)) = self
+            .above(whereabouts, fluid)
+            .and_then(|sheet| Some((sheet, self.waters.get(sheet).ok()?)))
+        else {
+            return Sheet::default();
+        };
 
-        swells_of(
-            self.waters.get(sheet).ok()?,
-            sea,
-            self.shores.shoals(sheet),
-            whereabouts.standing(sheet).at,
-        )
+        Sheet {
+            is_there: true,
+            swells: swells_of(
+                water,
+                sea,
+                self.shores.shoals(sheet),
+                whereabouts.standing(sheet).at,
+            ),
+        }
     }
 }
 
@@ -122,20 +136,23 @@ pub(crate) fn seas_of_the_last(world: &World, steps: usize, seconds: f64) -> Vec
         .collect()
 }
 
-pub(crate) fn swells_in<'a>(
-    world: &'a World,
-    sea: &'a SeaNow,
-    fluid: Entity,
-) -> Option<Swells<'a>> {
+pub(crate) fn sheet_over<'a>(world: &'a World, sea: &'a SeaNow, fluid: Entity) -> Sheet<'a> {
     let is_a_sheet = |entity| world.get::<Water>(entity).is_some();
-    let sheet = Hanging::itself_or_above(world, fluid, is_a_sheet)?;
+    let Some((sheet, water)) = Hanging::itself_or_above(world, fluid, is_a_sheet)
+        .and_then(|sheet| Some((sheet, world.get::<Water>(sheet)?)))
+    else {
+        return Sheet::default();
+    };
 
-    swells_of(
-        world.get::<Water>(sheet)?,
-        sea,
-        world.resource::<Shores>().shoals(sheet),
-        Hanging::standing(world, sheet).at,
-    )
+    Sheet {
+        is_there: true,
+        swells: swells_of(
+            water,
+            sea,
+            world.resource::<Shores>().shoals(sheet),
+            Hanging::standing(world, sheet).at,
+        ),
+    }
 }
 
 impl Swells<'_> {

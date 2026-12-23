@@ -3655,6 +3655,7 @@ name = "laurus-core"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.4",
+ "libm",
  "parking_lot 0.13.0",
  "rtrb",
 ]

@@ -6,6 +6,7 @@ paths:
   - "crates/laurus-physics/src/swells.rs"
   - "crates/laurus-physics/src/fluids.rs"
   - "crates/laurus-physics/src/stirs.rs"
+  - "crates/laurus-physics/src/wakes.rs"
   - "crates/laurus-physics/src/shores.rs"
   - "crates/laurus-physics/src/rivers.rs"
   - "crates/laurus-render/src/swell.rs"
@@ -191,7 +192,15 @@ paths:
   the eye, there is no field, and a lake with no wind is two triangles again
   (`what_falls_into_still_water_rings_it_and_the_water_is_drawn_as_before_once_it_lies_still`). While there is one, the four passes take
   0.07 ms on an RX 9070 XT.
-- **They are seen and not felt** (`physics.md`): no thing but the one that made it rides a wake.
+- **What goes by rocks what floats** (`Wakes`, `sea/wake.rs` in `laurus-core`): a boat heels and heaves in the wake of a ship and a swimmer bobs in it
+  (`a_boat_at_rest_is_rocked_by_the_wake_of_a_ship_that_goes_by`). The field the eye sees lies about the eye, on the card, and what is felt must be the same wherever anyone looks, so
+  the wake is worked out where it is felt: all that a hull pressed, a tenth of a second at a time over the last twenty, each by the exact answer of deep water, which
+  one table holds for every size and time. It is the very law the drawn one goes by, losses and all, so the two stand within an eighth of each other
+  (`a_wake_that_is_drawn_stands_as_high_as_the_wake_that_is_felt`), and it is worked out from `Stirs` alone, by the step.
+- **It is felt as a plane through the middle of what rides it** (`Ridden`), by its hull, its screws and its rudders, and never by what made it: its own trough already holds it up.
+  A river's rings are not lifted when drawn, so there they lean what floats and do not lift it.
+- **What went less than a metre in that time, or pushes less than a tenth of a cubic metre aside, is felt by nobody**, and no more than eight are, the heaviest. So a pond of
+  crates at rest costs nothing. A ship among twenty boats is 0.1 ms a step, eight of them 1.1 ms. A wake keeps no boat awake once it is under a centimetre.
 
 ## Foam
 

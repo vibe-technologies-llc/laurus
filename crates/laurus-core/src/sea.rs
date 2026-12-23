@@ -5,6 +5,7 @@ use glam::{DVec2, DVec3, Vec2};
 pub mod coast;
 pub mod shore;
 pub mod surf;
+pub mod wake;
 
 use surf::{Over, Surf, open_at};
 

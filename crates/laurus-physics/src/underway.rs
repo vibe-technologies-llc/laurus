@@ -26,8 +26,10 @@ use crate::{
     physics::{Embodied, Moving, Physics, is_of_tiles, near, owner, turn_of, wide},
     plane::Plane,
     rivers::Rivers,
-    swells::{seas_of_the_last, swells_in},
+    stirs::Stirs,
+    swells::{seas_of_the_last, sheet_over},
     vehicles::{Car, Driving, Hands, Hub, Rolling, Vehicle, Wheel, hubs_of, rolls_on},
+    wakes::Ridden,
 };
 
 const METRES_BEYOND_WHERE_IT_MAY_GET: f64 = 4.0;
@@ -183,7 +185,7 @@ impl<'a> Filled<'a> {
             self.toward,
             self.gravity,
             seconds,
-            swells_in(world, sea, self.entity),
+            sheet_over(world, sea, self.entity),
         )
     }
 }
@@ -345,11 +347,25 @@ impl Aside<'_> {
         }
     }
 
+    fn rides(&self, body: RigidBodyHandle, steps_ago: u64) -> Ridden {
+        let stirs = self.world.get_resource::<Stirs>();
+
+        self.physics
+            .world
+            .bodies
+            .get(body)
+            .zip(stirs)
+            .map_or(Ridden::NOTHING, |(body, stirs)| {
+                self.physics.rides(stirs.wakes(), body, steps_ago)
+            })
+    }
+
     fn floats(
         &mut self,
         body: RigidBodyHandle,
         (boat, craft): (Option<&Boat>, &Craft),
         flows: &[Flow<'_>],
+        rides: &Ridden,
     ) {
         let world = &mut self.physics.world;
         let Some(floats) = world.bodies.get(body) else {
@@ -365,7 +381,7 @@ impl Aside<'_> {
                 flows
                     .iter()
                     .filter(|flow| flow.may_push(solid))
-                    .flat_map(|flow| flow.pushes_a_body(flows, solid, floats, keel.as_ref()))
+                    .flat_map(|flow| flow.pushes_a_body(flows, solid, floats, keel.as_ref(), rides))
             })
             .collect();
 
@@ -468,7 +484,7 @@ impl<'a> Driven<'a> {
     fn goes_a_step(
         &mut self,
         aside: &mut Aside<'_>,
-        step: usize,
+        (step, steps_ago): (usize, u64),
         flows: &[Flow<'_>],
         seconds: f64,
     ) {
@@ -490,13 +506,15 @@ impl<'a> Driven<'a> {
             return;
         }
 
-        aside.floats(self.body, (self.boat, &self.craft), flows);
+        let rides = aside.rides(self.body, steps_ago);
+
+        aside.floats(self.body, (self.boat, &self.craft), flows, &rides);
 
         if let Some(boat) = self.boat
             && let Some(chassis) = sails_on(
                 &aside.physics,
                 self.body,
-                flows,
+                (flows, rides),
                 (boat, &self.craft),
                 &mut self.driving,
                 &mut self.fittings,
@@ -668,7 +686,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
         };
 
         for one in &mut driven {
-            one.goes_a_step(&mut aside, step, &flows, seconds);
+            one.goes_a_step(&mut aside, (step, (steps - step) as u64), &flows, seconds);
         }
 
         aside.goes_a_step(&kept_apart, &lying, seconds);

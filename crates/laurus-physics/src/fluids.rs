@@ -24,9 +24,11 @@ use crate::{
     parts::Walker,
     physics::{InSolids, Physics, are_legs, owner, turn_of, volume_of, wide},
     rivers::Rivers,
-    swells::{Seas, Swells},
+    stirs::Stirs,
+    swells::{Seas, Sheet, Swells},
     tiled::pooled::{Level, Pool},
     vehicles::Vehicle,
+    wakes::{Ridden, Wakes},
     walking::{Steeped, Walking},
 };
 
@@ -76,6 +78,7 @@ pub struct Flow<'a> {
     gravity: DVec3,
     seconds: f64,
     swells: Option<Swells<'a>>,
+    is_ringed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +109,7 @@ pub struct Keel {
 
 struct Sunk<'a> {
     solid: &'a Collider,
+    rides: &'a Ridden,
     moves_at: &'a dyn Fn(DVec3) -> DVec3,
     kilograms: f64,
     keel: Option<&'a Keel>,
@@ -128,14 +132,14 @@ fn face_down(course: &Course, speed: f64, at: DVec3) -> Option<Face> {
 pub fn immersed(
     flows: &[Flow<'_>],
     meets: InteractionGroups,
-    at: DVec3,
-    half_its_height: f64,
+    (at, half_its_height): (DVec3, f64),
+    rides: &Ridden,
 ) -> Option<Immersed> {
     flows
         .iter()
         .filter(|flow| flow.groups().test(meets))
         .filter_map(|flow| {
-            let covered = flow.covers(flows, at, half_its_height)?;
+            let covered = flow.covers(flows, at, half_its_height, rides)?;
 
             Some(Immersed {
                 density: flow.density * covered.share,
@@ -199,7 +203,7 @@ impl<'a> Flow<'a> {
         toward: DVec3,
         gravity: DVec3,
         seconds: f64,
-        swells: Option<Swells<'a>>,
+        sheet: Sheet<'a>,
     ) -> Self {
         Self {
             density: f64::from(fluid.density),
@@ -210,7 +214,8 @@ impl<'a> Flow<'a> {
             velocity: toward * f64::from(fluid.speed),
             gravity,
             seconds,
-            swells,
+            swells: sheet.swells,
+            is_ringed: sheet.is_there,
         }
     }
 
@@ -233,6 +238,7 @@ impl<'a> Flow<'a> {
             gravity,
             seconds,
             swells: None,
+            is_ringed: true,
         }
     }
 
@@ -302,9 +308,17 @@ impl<'a> Flow<'a> {
         })
     }
 
-    fn steeps(&self, among: &[Self], walker: &Walker, walking: &Walking, feet: DVec3) -> Steeped {
+    fn steeps(
+        &self,
+        among: &[Self],
+        (walker, walking): (&Walker, &Walking),
+        feet: DVec3,
+        rides: &Ridden,
+    ) -> Steeped {
         let height = walker.height(false);
-        let Some(covered) = self.covers(among, feet + DVec3::Y * height / 2.0, height / 2.0) else {
+        let middle = feet + DVec3::Y * height / 2.0;
+
+        let Some(covered) = self.covers(among, middle, height / 2.0, rides) else {
             return Steeped::default();
         };
         let under = covered.share;
@@ -415,12 +429,35 @@ impl<'a> Flow<'a> {
         self.face_at(at, f64::INFINITY)
     }
 
-    fn covers(&self, among: &[Self], at: DVec3, half_its_height: f64) -> Option<Covered> {
-        let face = self.face_at(at, half_its_height)?;
+    fn covers(
+        &self,
+        among: &[Self],
+        at: DVec3,
+        half_its_height: f64,
+        rides: &Ridden,
+    ) -> Option<Covered> {
+        let unmoved = self.face_at(at, half_its_height)?;
+        let face = self.ringed(unmoved, at, rides);
         let share = ((face.top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
 
-        (share > 0.0 && !self.is_outdone(among, at, half_its_height, face.top))
+        (share > 0.0 && !self.is_outdone(among, at, half_its_height, unmoved.top))
             .then_some(Covered { share, face })
+    }
+
+    fn ringed(&self, face: Face, at: DVec3, rides: &Ridden) -> Face {
+        if !self.is_ringed {
+            return face;
+        }
+
+        let wake = rides.at(at, !self.is_a_river());
+        let top = face.top + wake.height;
+        let left = (at.y - top).min(0.0).exp();
+
+        Face {
+            top,
+            velocity: face.velocity + DVec3::Y * wake.rises * left,
+            slope: face.slope + DVec3::new(wake.slope.x, 0.0, wake.slope.y) * left,
+        }
     }
 
     fn carries(&self, body: &RigidBody) -> bool {
@@ -449,11 +486,13 @@ impl<'a> Flow<'a> {
         solid: &Collider,
         body: &RigidBody,
         keel: Option<&Keel>,
+        rides: &Ridden,
     ) -> Vec<Push> {
         self.pushes(
             among,
             &Sunk {
                 solid,
+                rides,
                 moves_at: &|at| wide(body.velocity_at_point(vector(at))),
                 kilograms: body.mass(),
                 keel,
@@ -492,7 +531,7 @@ impl<'a> Flow<'a> {
                     face: Face {
                         velocity, slope, ..
                     },
-                } = self.covers(among, at, half_its_height.max(1e-6))?;
+                } = self.covers(among, at, half_its_height.max(1e-6), sunk.rides)?;
 
                 let up = -self.gravity;
                 let lifts = (up - slope * up.length()) * density * volume * share;
@@ -520,6 +559,21 @@ impl<'a> Flow<'a> {
 }
 
 impl Physics {
+    pub(crate) fn rides(&self, wakes: &Wakes, body: &RigidBody, steps_ago: u64) -> Ridden {
+        if !wakes.are_felt() {
+            return Ridden::NOTHING;
+        }
+
+        let its_own: Vec<u64> = body
+            .colliders()
+            .iter()
+            .filter_map(|solid| self.world.colliders.get(*solid))
+            .map(|solid| solid.user_data as u64)
+            .collect();
+
+        wakes.about(wide(body.center_of_mass()), &its_own, steps_ago)
+    }
+
     pub(crate) fn pool_of(&self, entity: Entity) -> Option<Pool<'_>> {
         let tiled = self.tiled.get(&entity)?;
 
@@ -533,7 +587,7 @@ impl Physics {
         held: &'a InSolids,
         standing: &Standing,
         seconds: f64,
-        swells: Option<Swells<'a>>,
+        sheet: Sheet<'a>,
     ) -> impl Iterator<Item = Flow<'a>> + use<'a> {
         let toward = standing.toward(Vec3::NEG_Z).as_dvec3();
         let gravity = wide(self.world.gravity);
@@ -547,7 +601,7 @@ impl Physics {
 
         solids
             .chain(self.pool_of(entity).map(Within::Tiles))
-            .map(move |within| Flow::of(fluid, within, toward, gravity, seconds, swells))
+            .map(move |within| Flow::of(fluid, within, toward, gravity, seconds, sheet))
     }
 }
 
@@ -556,7 +610,7 @@ pub fn fluids_push(
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
     fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, &InSolids)>,
-    (seas, rivers): (Seas<'_, '_>, Res<'_, Rivers>),
+    (seas, rivers, stirs): (Seas<'_, '_>, Res<'_, Rivers>, Res<'_, Stirs>),
     boats: Query<'_, '_, &Boat, Without<Vehicle>>,
     mut walkers: Query<'_, '_, (&Walker, &mut Walking)>,
 ) {
@@ -568,11 +622,11 @@ pub fn fluids_push(
         .iter()
         .flat_map(|(entity, fluid, held)| {
             let standing = whereabouts.standing(entity);
-            let swells = seas.over(&sea, &whereabouts, entity);
+            let sheet = seas.over(&sea, &whereabouts, entity);
             let is_new = fluid.is_changed();
 
             physics
-                .flows_of(entity, fluid.into_inner(), held, &standing, seconds, swells)
+                .flows_of(entity, fluid.into_inner(), held, &standing, seconds, sheet)
                 .map(move |flow| Flow { is_new, ..flow })
         })
         .chain(rivers.flows(gravity, seconds))
@@ -595,16 +649,24 @@ pub fn fluids_push(
                 && let Ok((parts, mut walking)) = walkers.get_mut(walker)
             {
                 let feet = whereabouts.standing(walker).at;
-                let felt = flow.steeps(&flows, parts, &walking, feet);
+                let rides = physics.rides(stirs.wakes(), body, 0);
+
+                let felt = flow.steeps(&flows, (parts, &walking), feet, &rides);
 
                 walking.steeped = walking.steeped.and(&felt);
 
                 continue;
             }
 
-            let is_stirred = flow.is_new || flow.rocks(solid);
-            let is_pushed =
-                body.is_dynamic() && !solid.is_sensor() && (!body.is_sleeping() || is_stirred);
+            let may_be_pushed = body.is_dynamic() && !solid.is_sensor();
+            let rides = if may_be_pushed && flow.is_ringed {
+                physics.rides(stirs.wakes(), body, 0)
+            } else {
+                Ridden::NOTHING
+            };
+            let is_stirred = flow.is_new || flow.rocks(solid) || rides.rocks();
+
+            let is_pushed = may_be_pushed && (!body.is_sleeping() || is_stirred);
 
             if !is_pushed {
                 continue;
@@ -622,7 +684,7 @@ pub fn fluids_push(
             pushed.push((
                 handle,
                 wakes,
-                flow.pushes_a_body(&flows, solid, body, keel.as_ref()),
+                flow.pushes_a_body(&flows, solid, body, keel.as_ref(), &rides),
             ));
         }
     }

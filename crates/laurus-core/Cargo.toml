@@ -9,6 +9,7 @@ doctest = false
 
 [dependencies]
 glam.workspace = true
+libm.workspace = true
 parking_lot.workspace = true
 rtrb.workspace = true
 

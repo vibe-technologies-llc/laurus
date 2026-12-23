@@ -20,6 +20,7 @@ use crate::{
     rivers::Rivers,
     swells::Seas,
     vehicles::Rolling,
+    wakes::Wakes,
     walking::Walking,
 };
 
@@ -60,11 +61,16 @@ pub struct Stirred {
 pub struct Stirs {
     past: VecDeque<Stirred>,
     moved_last: Option<u64>,
+    wakes: Wakes,
 }
 
 impl Stirs {
     pub fn past(&self) -> impl Iterator<Item = &Stirred> {
         self.past.iter()
+    }
+
+    pub(crate) const fn wakes(&self) -> &Wakes {
+        &self.wakes
     }
 
     pub fn lies_still(&self) -> bool {
@@ -241,10 +247,10 @@ pub fn waters_are_stirred(
         .iter()
         .filter(|(entity, ..)| seas.is_in_a_water(&whereabouts, *entity))
         .flat_map(|(entity, fluid, held)| {
-            let swells = seas.over(&sea, &whereabouts, entity);
+            let sheet = seas.over(&sea, &whereabouts, entity);
             let standing = whereabouts.standing(entity);
 
-            physics.flows_of(entity, fluid, held, &standing, 0.0, swells)
+            physics.flows_of(entity, fluid, held, &standing, 0.0, sheet)
         })
         .chain(rivers.flows(wide(physics.world.gravity), 0.0))
         .collect();
@@ -291,5 +297,6 @@ pub fn waters_are_stirred(
         stirred.stirs.extend(washed);
     }
 
+    stirs.wakes.hear(&stirred, clock.passed.as_secs_f64());
     stirs.hears(stirred, moves);
 }

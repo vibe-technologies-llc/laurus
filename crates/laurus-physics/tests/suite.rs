@@ -30,6 +30,7 @@ mod thickets;
 mod tiled;
 mod underway;
 mod vehicles;
+mod wakes;
 mod walkers;
 mod wind;
 mod yard;
