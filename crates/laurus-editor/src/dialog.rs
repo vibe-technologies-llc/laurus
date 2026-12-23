@@ -38,6 +38,7 @@ const HEAVY_FILES_NAMED: usize = 8;
 const CANNOT_BE_UNDONE: &str = "Discarding changes cannot be undone.";
 const SHARE_OF_WHAT_NAMES_IT: f32 = 0.4;
 const SHARE_OF_THE_LINES: f32 = 0.36;
+pub const MAKING_AIDS: &str = "Making aids";
 pub const RENAMES_ELSEWHERE: &str = "Rename there too";
 pub const LEAVES_ELSEWHERE: &str = "Leave them";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
@@ -720,6 +721,10 @@ fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
     labelled(ui, "Allow flight", |ui| {
         look::switch(ui, &mut project.flight, "Allow flight");
         ui.label(RichText::new("With the keys the editor flies by").color(look::DIM));
+    });
+    labelled(ui, MAKING_AIDS, |ui| {
+        look::switch(ui, &mut project.making_aids, MAKING_AIDS);
+        ui.label(RichText::new("Console and sketches in an export").color(look::DIM));
     });
 }
 

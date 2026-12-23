@@ -25,7 +25,7 @@ What whoever makes a game has over it as it plays, and nobody who only plays it 
 ## Who has it
 
 - **A game is being made while its scene is not in a pack** (`is_being_made`): in the editor, in `laurus <scene>`, and nowhere in an
-  export. `making_aids = true` in `project.toml` says an export has it all too, for a build that is tried by others.
+  export. `making_aids = true` in `project.toml`, a switch among the project's settings in the editor, says an export has it all too, for a build that is tried by others.
 - **Its keys are a context of their own** (`MAKING`, `while_it_is_made`), which is entered only where a game is being made, bound anew in the
   settings and by a project as every other, and listed in the settings of no game that is not
   (`an_exported_game_draws_nothing_whatever_is_asked_unless_its_project_says_so`). As every key of the game they type while a field is typed in,

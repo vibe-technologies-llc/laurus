@@ -76,7 +76,7 @@ use crate::{
     bench::Ask,
     camera::Camera,
     device::a_device,
-    dialog::{Answer, Beginning, Dialog},
+    dialog::{Answer, Beginning, Dialog, MAKING_AIDS},
     dock::Pane,
     document::Document,
     error::Error,
@@ -2204,6 +2204,34 @@ impl Driven {
             .project
             .bindings
     }
+}
+
+#[test]
+fn an_export_is_given_what_a_maker_has_over_it_in_the_settings_of_its_project() {
+    let Some(mut driven) = Driven::with("aids", |folder| {
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
+    }) else {
+        return;
+    };
+    let has_them = |driven: &Driven| {
+        Opened::at(&driven.folder)
+            .expect("a project")
+            .project
+            .making_aids
+    };
+
+    driven.editor.bench.asks.push(Ask::OfTheProject);
+    driven.frame(&[]);
+    driven.settles();
+    driven.click_on(MAKING_AIDS);
+
+    assert!(!has_them(&driven));
+
+    driven.click_on("Save");
+    driven.frame(&[]);
+
+    assert!(has_them(&driven));
 }
 
 #[test]
