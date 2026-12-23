@@ -395,6 +395,16 @@ fn every_picture_of_a_material_takes_a_picture_and_no_other_kind() {
     }
 }
 
+#[test]
+fn the_files_of_music_are_offered_among_the_sounds_and_its_words_are_no_files() {
+    use crate::panels::inspector::names_a_file;
+
+    assert_eq!(names_a_file("layer", "file"), Some(Kind::Sound));
+    assert_eq!(names_a_file("music", "stinger"), Some(Kind::Sound));
+    assert_eq!(names_a_file("music", "comes"), None);
+    assert_eq!(names_a_file("layer", "state"), None);
+}
+
 fn the_seat_of_the_chair() -> Option<Option<Pointed>> {
     Some(Some(Pointed {
         id: id("chair"),

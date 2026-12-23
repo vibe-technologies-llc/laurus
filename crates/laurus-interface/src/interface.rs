@@ -1077,6 +1077,10 @@ impl Interface {
         self.has_its_values = true;
     }
 
+    pub fn share_followed_by(&self, of: Entity) -> Option<f32> {
+        self.followed.get(&of).map(|followed| followed.share)
+    }
+
     pub fn eases(&mut self, eased: BTreeMap<Entity, Eased>) {
         self.eased = eased;
     }

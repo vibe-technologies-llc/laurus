@@ -22,6 +22,7 @@ use laurus_video::{Film, Handover, Screen, Unfit};
 use super::{Developing, Films, LeftToTheProcessor, Playhead, Shows, Video};
 use crate::{
     game::Game,
+    music::Playing,
     roots::Roots,
     sound::{Sounds, recorded_at},
     stage::hears_what_plays,
@@ -394,7 +395,7 @@ impl Bench {
             self.game.advance(A_FRAME);
             hears_what_plays(
                 &mut self.game.world,
-                (sounds, &mut self.films),
+                (sounds, &mut self.films, &mut Playing::default()),
                 Some(&mut self.desk),
                 (&EARS, 1.0),
                 A_FRAME,

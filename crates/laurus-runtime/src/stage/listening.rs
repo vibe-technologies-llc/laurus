@@ -8,6 +8,7 @@ use crate::{
     cutscenes::{cued_at, cued_ever},
     films::{self, Films, Video},
     lips::{Voiced, is_a_voice},
+    music,
     sound::{Cued, Sound, Sounds},
 };
 
@@ -33,7 +34,7 @@ pub(super) struct Listening {
 
 pub(crate) fn hears_what_plays(
     world: &mut World,
-    (sounds, films): (&mut Sounds, &mut Films),
+    (sounds, films, music): (&mut Sounds, &mut Films, &mut music::Playing),
     mut desk: Option<&mut Desk>,
     (ears, volume): (&Ears, f32),
     really_passed: Duration,
@@ -47,7 +48,17 @@ pub(crate) fn hears_what_plays(
         really_passed,
     );
 
-    films.hear(world, desk, (ears, volume), &from_sheets);
+    films.hear(world, desk.as_deref_mut(), (ears, volume), &from_sheets);
+    music.hears(
+        world,
+        sounds,
+        desk,
+        music::Heard {
+            volume,
+            passed: really_passed,
+            is_held: false,
+        },
+    );
 }
 
 fn cued<'a>(

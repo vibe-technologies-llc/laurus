@@ -76,6 +76,7 @@ mod minds;
 #[cfg(target_os = "linux")]
 mod models;
 mod motion;
+mod music;
 #[cfg(target_os = "linux")]
 mod naming;
 #[cfg(target_os = "linux")]
@@ -228,6 +229,7 @@ pub use crate::{
         Matches, Morph, Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value,
         Values, Way, triangles_between,
     },
+    music::{Layer, Music},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
     net::{Heard as HeardOverTheNetwork, Net, PORT, Role, Shared},

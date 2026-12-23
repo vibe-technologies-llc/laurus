@@ -30,8 +30,8 @@ fn each_frame(seconds) {
   loaded (its variables are already what they were), `each_frame` and `each_step` with the
   seconds, `leads` with a player's number and the seconds of a step (`net.md`, *What one plays moves at once*), `touches`
   and `lets_go` with the other entity, `told` with what `tell` or `after` said, `joins` and `leaves` with a player's number,
-  `ends` with a video or a cutscene that ended or was stopped (`video.md`, `cutscenes.md`), `turns_to` with
-  the state a mind turned to (`minds.md`). A
+  `ends` with a video, a cutscene or a piece of music that ended, was stopped or gave way to another (`video.md`, `cutscenes.md`,
+  `music.md`), `turns_to` with the state a mind turned to (`minds.md`), `beats` with the music, the bar and the beat (`music.md`). A
   hook written to take another number of things is an error, never silence, since rhai finds a
   function by its name and its arity.
 - **What is declared at the top with `let` is what the script keeps**, for each entity its own, from

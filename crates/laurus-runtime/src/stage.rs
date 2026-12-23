@@ -74,6 +74,7 @@ use crate::{
         made::{ClipsOfAModel, HeldOver},
     },
     motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
+    music::{self, Layer, Music},
     navigation::{Grounds, a_still_world_is_surveyed},
     overseer::Pointed,
     pace::A_SIXTIETH,
@@ -188,6 +189,7 @@ pub struct Stage {
     waters: Waters,
     rivers: Rivers,
     films: Films,
+    music: music::Playing,
     finer: FinerLevels,
     sprites: Sprites,
     shapes: Shapes,
@@ -559,8 +561,14 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
     written
         .entities
         .values()
-        .filter_map(scene::Written::part::<Sound>)
-        .map(|sound| sound.file)
+        .flat_map(|entity| {
+            [
+                entity.part::<Sound>().map(|sound| sound.file),
+                entity.part::<Music>().map(|music| music.stinger),
+                entity.part::<Layer>().map(|layer| layer.file),
+            ]
+        })
+        .flatten()
         .filter(|file| !file.is_empty())
         .collect()
 }
@@ -786,6 +794,7 @@ impl Stage {
             waters: Waters::default(),
             rivers: Rivers::default(),
             films,
+            music: music::Playing::default(),
             finer: FinerLevels::default(),
             sprites,
             shapes: Shapes::default(),
@@ -2013,6 +2022,7 @@ impl Stage {
         if mem::take(&mut self.falls_silent) {
             self.sounds.fall_silent(desk.as_deref_mut());
             self.films.fall_silent(desk.as_deref_mut());
+            self.music.falls_silent(desk.as_deref_mut());
         }
 
         self.sounds.read_again_what_was_written_again();
@@ -2039,7 +2049,7 @@ impl Stage {
 
         hears_what_plays(
             &mut self.game.world,
-            (&mut self.sounds, &mut self.films),
+            (&mut self.sounds, &mut self.films, &mut self.music),
             desk,
             (&ears, volume),
             really_passed,

@@ -74,6 +74,7 @@ use crate::{
         Motion, Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
         motions_hold_still, strides_are_taken,
     },
+    music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
     navigation::{self, Crossing, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
     net::{
         self, Shared,
@@ -189,6 +190,7 @@ pub struct Taped {
     pub looks_beside: LooksBeside,
     pub at_the_screen: AtTheScreen,
     pub record: Option<Record>,
+    pub music: HeardOfMusic,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -263,6 +265,7 @@ impl Default for Game {
         world.init_resource::<Speech>();
         world.init_resource::<LastHeard>();
         world.init_resource::<Volumes>();
+        world.init_resource::<HeardOfMusic>();
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
         world.init_resource::<Slowing>();
@@ -342,6 +345,8 @@ impl Default for Game {
                 .with::<Script>()
                 .with::<Sound>()
                 .with::<Engine>()
+                .with::<Music>()
+                .with::<Layer>()
                 .with::<Video>()
                 .with::<Motion>()
                 .with::<Over>()
@@ -413,6 +418,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);
         world.resource_mut::<Scripts>().also_know(minds::VERBS);
+        world.resource_mut::<Scripts>().also_know(music::VERBS);
         world.resource_mut::<Scripts>().also_know(ragdolls::VERBS);
         frame.configure_sets(
             (
@@ -538,7 +544,9 @@ impl Default for Game {
                 scripts_begin,
                 players_come_and_go,
                 scripts_hear,
+                music_goes_on_unheard,
                 scripts_hear_what_is_over,
+                scripts_hear_the_beat,
                 scripts_each_frame,
             )
                 .told()
@@ -769,6 +777,7 @@ impl Game {
         self.world.insert_resource(taped.looks_beside.clone());
         self.world.insert_resource(taped.at_the_screen);
         self.world.insert_resource(taped.unseen.clone());
+        music::is_as_on_the_tape(&mut self.world, &taped.music);
         self.world.resource_mut::<Record>().is_kept_no_more();
         is_spoken_as_asked(&mut self.world, taped.language);
         self.ran(
@@ -797,6 +806,7 @@ impl Game {
         asked_of_the_frame: impl FnOnce(&mut Self) -> Input,
     ) -> Taped {
         let clock = *self.world.resource::<Clock>();
+        let music = music::is_told(&mut self.world);
 
         let passed = if clock.is_paused {
             Duration::ZERO
@@ -883,6 +893,7 @@ impl Game {
             looks_beside,
             at_the_screen,
             record: None,
+            music,
         }
     }
 

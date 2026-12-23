@@ -2018,8 +2018,10 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 31] = [
+    const NAMED: [(&str, &str, FileKind); 33] = [
         ("sound", FILE, FileKind::Sound),
+        ("layer", FILE, FileKind::Sound),
+        ("music", "stinger", FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("video", FILE, FileKind::Video),
         ("picture", FILE, FileKind::Picture),

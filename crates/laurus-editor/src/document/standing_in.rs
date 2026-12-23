@@ -13,7 +13,7 @@ use super::{
 };
 use crate::error::{Error, Result};
 
-pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 19] = [
+pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 20] = [
     "ground",
     "strewn",
     "over",
@@ -31,6 +31,7 @@ pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 19] = [
     "mark",
     "bone",
     "intent",
+    "layer",
     "turn",
     "pin",
 ];

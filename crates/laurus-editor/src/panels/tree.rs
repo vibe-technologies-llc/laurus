@@ -83,7 +83,7 @@ struct Rowed {
 }
 
 fn kind_of(written: &Written) -> Option<&'static str> {
-    const FIRST_SAID: [&str; 41] = [
+    const FIRST_SAID: [&str; 43] = [
         "style",
         "cutscene",
         "dolly",
@@ -116,6 +116,8 @@ fn kind_of(written: &Written) -> Option<&'static str> {
         "label",
         "model",
         "sound",
+        "music",
+        "layer",
         "murk",
         "particles",
         "decal",
@@ -925,7 +927,7 @@ const fn addable(
     }
 }
 
-pub const ADDABLE: [Addable; 12] = [
+pub const ADDABLE: [Addable; 13] = [
     addable("Empty", "entity", &[], Icon::Entity),
     addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
     addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
@@ -940,6 +942,7 @@ pub const ADDABLE: [Addable; 12] = [
     ),
     addable("Decal", "decal", &["decal"], Icon::Paint),
     addable("Sound", "sound", &["sound"], Icon::Sound),
+    addable("Music", "music", &["music"], Icon::Sound),
     addable("Cutscene", "cutscene", &["cutscene"], Icon::Timeline),
     addable("Script", "script", &["script"], Icon::Script),
     addable("Person", "person", &["walker", "person"], Icon::Person),

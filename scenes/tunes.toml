@@ -1,0 +1,97 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -9.0
+sun_bearing = 240.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.someone]
+place.at = [0.0, 0.02, 7.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place = { at = [0.0, 1.6, 0.0], pitch = -6.0 }
+view = {}
+
+[entities.bass]
+name = "Where the bass comes in"
+place.at = [-4.0, 1.0, -1.0]
+model.file = "models/post.glb"
+
+[entities.bass-lamp]
+parent = "bass"
+place.at = [0.0, 1.25, 0.0]
+lamp = { lumens = 40.0, kelvin = 2200.0, radius = 0.12 }
+
+[entities.plucks]
+name = "Where the plucked strings come in"
+place.at = [0.0, 1.0, 0.0]
+model.file = "models/post.glb"
+
+[entities.plucks-lamp]
+parent = "plucks"
+place.at = [0.0, 1.25, 0.0]
+lamp = { lumens = 40.0, kelvin = 3000.0, radius = 0.12 }
+
+[entities.bells]
+name = "Where the bells come in"
+place.at = [4.0, 1.0, -1.0]
+model.file = "models/post.glb"
+
+[entities.bells-lamp]
+parent = "bells"
+place.at = [0.0, 1.25, 0.0]
+lamp = { lumens = 40.0, kelvin = 5000.0, radius = 0.12 }
+
+[entities.storm-post]
+name = "Where the storm breaks"
+place.at = [0.0, 0.5, -13.0]
+model.file = "models/crate.glb"
+
+[entities.storm-lamp]
+parent = "storm-post"
+place.at = [0.0, 1.0, 0.0]
+lamp = { lumens = 300.0, kelvin = 1000.0, radius = 0.2 }
+
+[entities.calm]
+name = "The calm"
+music = { tempo = 100.0, comes = "bar", over = 2.4 }
+script.file = "scripts/tunes.rhai"
+
+[entities.calm-pad]
+parent = "calm"
+layer.file = "sounds/tunes/calm-pad.ogg"
+
+[entities.calm-bass]
+parent = "calm"
+layer.file = "sounds/tunes/calm-bass.ogg"
+follows.variable = "bass"
+
+[entities.calm-plucks]
+parent = "calm"
+layer.file = "sounds/tunes/calm-plucks.ogg"
+follows.variable = "plucks"
+
+[entities.calm-bells]
+parent = "calm"
+layer.file = "sounds/tunes/calm-bells.ogg"
+follows.variable = "bells"
+
+[entities.storm]
+name = "The storm"
+music = { plays = false, tempo = 150.0, comes = "bar", stinger = "sounds/tunes/strike.ogg" }
+
+[entities.storm-drums]
+parent = "storm"
+layer.file = "sounds/tunes/storm-drums.ogg"
+
+[entities.storm-strings]
+parent = "storm"
+layer.file = "sounds/tunes/storm-strings.ogg"

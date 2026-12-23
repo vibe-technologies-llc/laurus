@@ -17,7 +17,7 @@ for them (`Sink`, in `laurus-pipewire`).
 - **The sound callback is a real-time thread**: it takes no lock it could wait for, allocates
   nothing, frees nothing and logs nothing. The `Desk` and the `Mixer` (`desk_and_mixer`) share two
   rings of a fixed size; what a voice was reading from goes back through one of them when it is done,
-  so the last hold on it is let go outside.
+  so the last hold on it is let go outside. `assert_no_alloc` holds a test of it to that, as a dependency for tests alone.
 - **The mixer works in blocks of 64 frames at `RATE`**, 48 kHz, in as many speakers as the sink
   has. A voice is read between its samples by a windowed sinc, dulled by two poles, panned over the
   `Speakers` by their bearings and faded over 12 ms whenever what is heard of it changes, so nothing
@@ -208,6 +208,8 @@ for them (`Sink`, in `laurus-pipewire`).
 - **The mixer tells where each voice is** (`Desk::heard_at`): once a block, in seconds of its source, through atomics a
   slot each (`Whereabouts`), which is what a video's picture follows (`video.md`,
   `where_a_voice_is_heard_is_told_as_it_is_mixed_and_not_once_it_is_gone`).
+- **Music in layers is not a voice**: a piece of them is mixed after the voices and beside them (`music.md`). A `sound` that is
+  `everywhere` serves for music of one file that nothing follows.
 - **A sound is of a `group`** (`GROUPS`: effects, music, voices, ambience, cutscenes), and a person sets how loud
   each is and all of them together (`Volumes`, a resource of the world). What is heard goes by the
   square of it, so half way along a slider sounds about half as loud, and it counts before the loudest

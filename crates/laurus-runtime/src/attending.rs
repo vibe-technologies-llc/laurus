@@ -28,6 +28,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "along",
     "arrived",
     "asked_to_skip",
+    "beat_of",
     "can_reach",
     "cell_at",
     "clips",

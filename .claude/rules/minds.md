@@ -136,7 +136,8 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
 `VERBS` of `minds/verbs.rs`: `mind_state` gives the state an entity's mind is in, `set_mind_state` turns it to
 another, refused where none of its intents has that name, and `signal` tells it a word its turns can heed. **The
 hook `turns_to` is called with each state a mind turns to**, by a turn, by `then`, by a script or as it begins,
-after the engine's steps and before `each_step` (`minds_are_heard`).
+after the engine's steps and before `each_step` (`minds_are_heard`). A `layer` of music may be heard only in one
+state of a mind, with no script (`music.md`).
 
 ## The sample
 

@@ -25,6 +25,7 @@ use crate::{
     acoustics::{self, Face, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached},
     error::{Error, Result},
     lips::{Voiced, faces_hear, is_a_voice},
+    music::MUSIC,
     preferences::Volumes,
     roots::Roots,
     sound::{
@@ -52,7 +53,7 @@ pub const EFFECTS: &str = "effects";
 pub const VOICES: &str = "voices";
 
 pub const CUTSCENES: &str = "cutscenes";
-pub const GROUPS: [&str; 5] = [EFFECTS, "music", VOICES, "ambience", CUTSCENES];
+pub const GROUPS: [&str; 5] = [EFFECTS, MUSIC, VOICES, "ambience", CUTSCENES];
 
 laurus_scene::part! {
     "sound" => Sound says "A sound that plays where its entity stands." {
@@ -614,6 +615,15 @@ impl Sounds {
         match self.pieces.get(file)? {
             Held::Here(piece) => Some(piece.lasts().as_secs_f64()),
             Held::Reading | Held::Missing => None,
+        }
+    }
+
+    pub(crate) fn came(&mut self, file: &str) -> Option<Option<Piece>> {
+        let piece = self.piece(file);
+
+        match self.pieces.get(file) {
+            Some(Held::Reading) | None => None,
+            Some(Held::Here(_) | Held::Missing) => Some(piece),
         }
     }
 

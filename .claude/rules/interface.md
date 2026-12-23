@@ -231,7 +231,8 @@ eye were tried and passed over: the shadows on a map from 24 m up were gone but 
   and hands the shares to `Interface::follows`. Laying out puts each in place of the authored share in its copy of the part,
   so what is authored, saved and edited stays as it was
   (`what_a_part_follows_is_shown_in_place_of_its_share_and_never_written_into_it`). The binding is a part, so the inspector
-  edits it and a scene keeps it (`a_bar_written_with_its_scene_follows_the_same_value_once_it_is_read_again`). Where
+  edits it and a scene keeps it (`a_bar_written_with_its_scene_follows_the_same_value_once_it_is_read_again`). Beside a
+  `layer` of music the same share is how much of it is heard (`share_followed_by`, `music.md`). Where
   nothing is played, as in the editor, a part shows its authored share.
 - **While a scene opens, `opened` is how far it has come** (`scene.md`): in the panel a project shows then,
   `follows = { variable = "opened" }` fills a bar or a picture by that share, from 0 to 1. Nothing else is kept then, so what

@@ -20,6 +20,7 @@ use laurus_platform::{Key, PadButton};
 use laurus_scene::{Clock, Id};
 use laurus_script::{Hook, Said, scripts_answer};
 
+pub(crate) use self::laid::named;
 pub use self::{
     filming::{Filmed, filmed, filmed_at, points_of, rail_of, shown_at},
     followed::Covers,
@@ -30,7 +31,7 @@ pub use self::{
 };
 use self::{
     followed::follows,
-    laid::{Laid, named},
+    laid::Laid,
     rolling::Rolling,
     voices::{Askers, THE_HOST},
 };

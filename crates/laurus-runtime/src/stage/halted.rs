@@ -4,7 +4,10 @@ use laurus_audio::{Desk, Ears};
 use laurus_script::{Halt, Onward, Scripts, Standstill};
 
 use super::Stage;
-use crate::attending::{Attending, with_the_clock_held};
+use crate::{
+    attending::{Attending, with_the_clock_held},
+    music,
+};
 
 impl Stage {
     pub fn halts_at(&mut self, halts: Vec<Halt>) {
@@ -122,12 +125,29 @@ impl Stage {
             game,
             films,
             sounds,
+            music,
             ..
         } = self;
 
         films.fall_silent(desk.as_deref_mut());
         with_the_clock_held(&mut game.world, |world| {
-            sounds.hear(world, desk, (ears, volume), &[], Duration::ZERO);
+            sounds.hear(
+                world,
+                desk.as_deref_mut(),
+                (ears, volume),
+                &[],
+                Duration::ZERO,
+            );
+            music.hears(
+                world,
+                sounds,
+                desk,
+                music::Heard {
+                    volume,
+                    passed: Duration::ZERO,
+                    is_held: true,
+                },
+            );
         });
     }
 }

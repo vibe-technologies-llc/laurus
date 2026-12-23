@@ -699,6 +699,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   best time is recorded from run to run (`script.md`, *What is kept from run to run*). A tape runs
   the whole course in tests, by both ways and at any number of frames a second
   (`the_course_is_finished_by_the_way_it_teaches_and_by_a_quicker_one`); who moves a block of it runs them.
+  `tunes` is music brought in by where one walks (`music.md`), composed by a program, nobody's.
   `speaks` is a plain face that says a line by its voice alone (`lips.md`), both made by a program, nobody's.
   `marks` is a wall and two crates shot at, with a sign and dirt over them (`decals.md`), its pictures made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
