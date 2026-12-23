@@ -58,7 +58,7 @@ static const float LIGHT_A_PENUMBRA_IS_WHOLE_AT = 0.002;
 [[vk::binding(46, 0)]] SamplerState exact;
 [[vk::binding(58, 0)]] Texture2D<float4> sunwardStains;
 [[vk::binding(59, 0)]] Texture2D<float4> lampwardStains;
-[[vk::binding(60, 0)]] Texture2D<float> crests;
+[[vk::binding(64, 0)]] Texture2D<float> crests;
 [[vk::push_constant]] public Shining shining;
 
 float heldIn(uint cascade, int2 texel)

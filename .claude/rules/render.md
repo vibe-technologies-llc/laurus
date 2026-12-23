@@ -698,6 +698,8 @@ once and nothing of colour is written twice.
     are taken, by doublings, so nothing changes as one walks. All 377 of Bistro took 1.7 ms, these 0.36 and look the same. What is not taken lights through the probes.
   - **How it shines is asked of its surface on the device** (`Kindler`): 128 fixed spots over its triangles, by their area, give its colour through its picture and tint,
     and which way it faces, so a panel lights what is before and behind it and little beside, and its disc is turned as it is.
+  - What a material of code makes glow is none, since only running it tells how it shines: it lights through the probes (`what_code_makes_glow_lights_what_is_around_it_in_the_air_too`).
+  - One disc stands for the whole, so what glows as wide as the room it lights is too dark: a floor of six metres in one of its own size by a seventh, where the probes alone were astray by a sixteenth.
   - It is left out of its own map, by a bit of its slot (`SHINES_AS_A_LAMP`), or it would stand in its own light. The processor knows its mean strength alone, which says how far it reaches and how fine a map it is given.
   - **It lights what is dull and no mirror**, which finds the thing itself on the screen or in the probes. So probes still aim at it, but keep that light for what is ahead of a mirror alone.
   - Held to the tracer: the floor and the edge of a wall's shadow under a glowing panel, where no place across the edge is off by more than 12 % and none elsewhere by 2 %

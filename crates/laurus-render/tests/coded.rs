@@ -34,6 +34,7 @@ const SIZE: Size = Size {
 };
 const TINT: Vec3 = Vec3::new(0.9, 0.6, 0.3);
 const OTHER_TINT: Vec3 = Vec3::new(0.2, 0.9, 0.5);
+const COLOUR_OF_THE_PANE: Vec3 = Vec3::new(0.9, 0.5, 0.2);
 const METAL: f32 = 0.6;
 const ROUGHNESS: f32 = 0.7;
 const NO_GLOW: Vec3 = Vec3::ZERO;
@@ -47,6 +48,8 @@ const MIST: Fog = Fog {
 };
 const FRAMES: usize = 8;
 const FRAMES_FOR_A_MEAN: usize = 96;
+const SHARE_A_GLOW_MAY_DIFFER_BY: f32 = 0.05;
+const SHARE_A_LAMP_MAY_DIFFER_FROM_THE_PROBES_BY: f32 = 0.12;
 const SLIGHTLY_APART: f32 = 1e-3;
 const FARTHER_ONCE_RECONSTRUCTED: f32 = 5e-3;
 
@@ -261,6 +264,10 @@ fn room(dressed: impl FnOnce(&mut Loader) -> MaterialId) -> Lit {
         right: Vec3::X * 0.8,
         up: Vec3::Y * 0.8,
         material: Material {
+            colour: Textured {
+                factor: COLOUR_OF_THE_PANE.extend(1.0).to_array(),
+                texture: None,
+            },
             transmission: 1.0,
             inside: Inside::Nothing,
             ..matt(1.0, 0.0)
@@ -416,7 +423,11 @@ fn what_code_makes_glow_lights_what_is_around_it_in_the_air_too() {
         )]];
     }
 
-    for effort in [Effort::REFERENCE, Effort::LIVE, RASTERIZED] {
+    for (effort, share) in [
+        (Effort::REFERENCE, SHARE_A_GLOW_MAY_DIFFER_BY),
+        (Effort::LIVE, SHARE_A_GLOW_MAY_DIFFER_BY),
+        (RASTERIZED, SHARE_A_LAMP_MAY_DIFFER_FROM_THE_PROBES_BY),
+    ] {
         let [one, other] = [&mut plain, &mut coded].map(|lit| {
             mean_nits(&lit.filmed(
                 &[],
@@ -428,7 +439,7 @@ fn what_code_makes_glow_lights_what_is_around_it_in_the_air_too() {
 
         assert!(one.max_element() > 0.0);
         assert!(
-            are_alike(other, one, 0.05),
+            are_alike(other, one, share),
             "{other} for {one} by {effort:?}"
         );
     }

@@ -388,9 +388,7 @@ impl Shiner {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
             beyond: Weathered::made(|switches| {
-                let entered = |entry| {
-                    Compute::switched(device, &beyond::PROGRAM, entry, switches)
-                };
+                let entered = |entry| Compute::switched(device, &beyond::PROGRAM, entry, switches);
 
                 Ok(ByGlass {
                     without: entered(&beyond::COMPUTE_MAIN)?,
