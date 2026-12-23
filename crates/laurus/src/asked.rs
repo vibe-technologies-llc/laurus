@@ -132,7 +132,9 @@ the one its project is made in, and a game in a window in the one of its setting
 With --shows one aspect of the picture is shown, as its normals or its roughness, or with
 navigation where walkers sent somewhere can stand, or with sketches what its scripts draw and watch
 while it is made; aspects lists them. In a window F3 goes through them, F2 puts them beside the
-picture and F4 shows the picture again. F7 shows and hides the sketches. F11 fills the screen with the window and takes it back.
+picture and F4 shows the picture again. F7 shows and hides the sketches and F8 opens a console that
+runs a line of script on what is looked at, both only while a game is made. F11 fills the screen
+with the window and takes it back.
 A game is shown at full resolution, its edges smoothed by the upscaler of the device's maker where it
 was taken in and the device can run it: NVIDIA's DLSS on NVIDIA, AMD's FSR 4 on AMD, Intel's XeSS on
 Intel. Otherwise by whichever of FSR and XeSS runs, FSR first, and by laurus itself where neither

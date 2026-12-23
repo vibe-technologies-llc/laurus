@@ -32,7 +32,7 @@ use crate::{
     cuts::{Cuts, Looking},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
-    interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
+    interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu},
     jolts::as_it_is_shaken,
     latency::{Lags, Latency},
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
@@ -247,7 +247,10 @@ impl Playing {
             return true;
         }
 
-        if self.stage.written().is_some() || !events.iter().filter_map(Source::struck).any(opens) {
+        if self.stage.written().is_some()
+            || self.stage.is_its_console_open()
+            || !events.iter().filter_map(Source::struck).any(opens)
+        {
             return false;
         }
 
@@ -258,7 +261,7 @@ impl Playing {
 
     fn is_asked(&mut self, asking: Asking) {
         let Some(menu) = &mut self.menu else {
-            self.stage.is_asked(asking);
+            self.stage.is_asked(&asking);
 
             return;
         };
@@ -277,15 +280,27 @@ impl Playing {
     }
 
     fn opens_the_settings(&mut self, gpu: &Gpu) {
-        let world = &mut self.stage.game.world;
-        let mut pointing = world.resource_mut::<Pointing>();
-
-        pointing.at = None;
-        pointing.has_moved = true;
-        world.resource_mut::<Bound>().0.let_go();
-        world.resource_mut::<Strokes>().lets_go();
-
+        self.stage.closes_its_console();
+        self.stage.lets_the_game_go();
         self.menu = Some(Menu::new(self.stage.screen_for_settings(gpu), &self.stage));
+    }
+
+    fn plays(
+        &mut self,
+        gpu: &Gpu,
+        events: &[Event],
+        (world_in, passed): (Area, Duration),
+        spells: &dyn Fn(Key) -> Option<char>,
+    ) {
+        let left = self.stage.its_console_hears(events, world_in, spells);
+
+        self.follow(left.as_deref().unwrap_or(events), world_in, passed, spells);
+
+        let view = self.looks().view;
+
+        if self.stage.opens_its_console_as_wished(gpu, &view) {
+            self.stage.lets_the_game_go();
+        }
     }
 
     fn follow(
@@ -370,7 +385,7 @@ impl Playing {
         pasted: &mut Option<String>,
         selected: &mut Option<String>,
     ) {
-        let strokes = &mut self.stage.game.world.resource_mut::<Strokes>();
+        let strokes = &mut self.stage.typed_into().resource_mut::<Strokes>();
 
         if self.awaits_what_is_pasted
             && let Some(text) = pasted.take()
@@ -385,10 +400,12 @@ impl Playing {
             self.awaits_what_is_selected = None;
             strokes.pastes_at(at, &text);
         }
+
+        self.stage.takes_what_was_pasted_into_its_console();
     }
 
     fn copies_and_pastes(&mut self, window: &mut Window) {
-        let world = &mut self.stage.game.world;
+        let world = self.stage.typed_into();
 
         if let Some(text) = world.resource_mut::<Interface>().take_what_is_copied() {
             window.copy(Board::Clipboard, &text);
@@ -458,7 +475,10 @@ impl Playing {
         let world = &self.stage.game.world;
         let seat = world.resource::<Seat>();
 
-        if self.stage.stands_still().is_some() || world.resource::<Interface>().takes_the_keys() {
+        if self.stage.stands_still().is_some()
+            || self.stage.is_its_console_open()
+            || world.resource::<Interface>().takes_the_keys()
+        {
             return false;
         }
 
@@ -1234,7 +1254,7 @@ impl Session {
                 if !in_settings {
                     let _plays = span("play the game");
 
-                    playing.follow(&overseen.heard, area, passed, &|key| {
+                    playing.plays(&gpu, &overseen.heard, (area, passed), &|key| {
                         self.window.typed_by(key)
                     });
                     playing.copies_and_pastes(&mut self.window);
@@ -1297,11 +1317,9 @@ impl Session {
 
                 playing.stage.lays_its_interface(overseen.world_in, &view)?;
 
-                let world = &mut playing.stage.game.world;
+                sights = looked_for(&mut playing.stage.game.world, overseen.world_in.size);
 
-                sights = looked_for(world, overseen.world_in.size);
-
-                let in_the_game = writes_at(world, area).filter(|_| !in_settings);
+                let in_the_game = playing.stage.writes_at(area).filter(|_| !in_settings);
 
                 writing = writing.or(in_the_game);
 

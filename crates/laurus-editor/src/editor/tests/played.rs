@@ -1,12 +1,14 @@
 use std::fs;
 
 use egui::accesskit::{Action, ActionRequest, NodeId, Role};
-use laurus_platform::{Key, TreeUpdate, Trees, WHAT_IS_PLAYED};
+use laurus_platform::{Event, Key, Press, TreeUpdate, Trees, WHAT_IS_PLAYED};
 
 use super::{
     Driven, SIZE,
     aloud::{labels, one_that_starts},
+    id,
 };
+use crate::bench::Ask;
 
 const OF_A_MENU: &str = "laurus = \"scene\"
 version = 1
@@ -274,4 +276,51 @@ fn the_panels_of_a_game_are_told_where_they_are_seen_at_every_scale() {
             "{bell:?}"
         );
     }
+}
+
+#[test]
+fn the_console_of_a_game_is_opened_on_what_is_chosen_and_has_escape_until_it_is_closed() {
+    let Some(mut driven) = Driven::begins_to_be_played("played-console") else {
+        return;
+    };
+
+    driven.press(Key::Escape);
+    driven.editor.bench.choose(&id("ring"), false);
+    driven.editor.bench.asks.push(Ask::OpenTheConsole);
+    driven.frame(&[]);
+
+    assert!(driven.editor.is_in_the_game);
+
+    let view = driven.view;
+
+    assert!(driven.stage.opens_its_console_as_wished(&driven.gpu, &view));
+
+    let told = driven.reads_the_game();
+
+    one_that_starts(&told, "A line for ring");
+
+    let heard = driven.press(Key::Escape);
+
+    assert!(driven.editor.bench.plays && driven.editor.is_in_the_game);
+    assert!(heard.heard.contains(&Event::Key {
+        key: Key::Escape,
+        press: Press::Pressed
+    }));
+
+    driven
+        .stage
+        .its_console_hears(&heard.heard, heard.world_in, &|_| None);
+
+    assert!(!driven.stage.is_its_console_open());
+
+    let after = driven.press(Key::Escape);
+
+    assert!(driven.editor.bench.plays && !driven.editor.is_in_the_game);
+    assert!(after.heard.iter().all(|event| !matches!(
+        event,
+        Event::Key {
+            key: Key::Escape,
+            ..
+        }
+    )));
 }

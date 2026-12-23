@@ -20,6 +20,7 @@ mod cloths;
 #[cfg(target_os = "linux")]
 mod companions;
 #[cfg(target_os = "linux")]
+mod console;
 mod cook;
 #[cfg(target_os = "linux")]
 mod counted;

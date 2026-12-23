@@ -85,7 +85,7 @@ impl Overheard {
 
 pub fn is_asked_of_what_is_played(stage: &mut Stage, request: ActionRequest) {
     if let Some(asking) = asked_by(request) {
-        stage.is_asked(asking);
+        stage.is_asked(&asking);
     }
 }
 

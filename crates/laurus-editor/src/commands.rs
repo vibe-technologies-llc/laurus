@@ -28,6 +28,7 @@ pub enum Needs {
     AnotherView,
     AScriptShown,
     AGameThatStands,
+    AGameThatRuns,
     SomethingToSetDown,
 }
 
@@ -112,6 +113,7 @@ impl Command {
 
             Needs::AScriptShown => bench.scripts.is_open && bench.scripts.front().is_some(),
             Needs::AGameThatStands => bench.scripts.stood.is_some(),
+            Needs::AGameThatRuns => bench.plays && bench.scripts.stood.is_none(),
 
             Needs::ARepository => {
                 bench.versions.is_a_repository() && bench.versions.going.is_none()
@@ -538,6 +540,14 @@ const SKETCHES: Command = asks(
     |bench, _| bench.shows.what_scripts_draw = !bench.shows.what_scripts_draw,
 )
 .hinted("Lines, words and values scripts show while the game plays");
+const CONSOLE: Command = asks(
+    "Open the console of the game",
+    "",
+    Icon::Edit,
+    Needs::AGameThatRuns,
+    |bench, _| bench.asks.push(Ask::OpenTheConsole),
+)
+.hinted("Runs a line of script on what is chosen, or on what is looked at");
 const INTERFACE: Command = asks(
     "Show or hide the game's interface",
     "",
@@ -546,7 +556,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 54] = [
+pub const ALL: [Command; 55] = [
     PLAY,
     RUNS_ON,
     TO_THE_NEXT_LINE,
@@ -589,6 +599,7 @@ pub const ALL: [Command; 54] = [
     SOLIDS,
     NAVIGATION,
     SKETCHES,
+    CONSOLE,
     INTERFACE,
     PROJECT_SETTINGS,
     OPENS_FIRST,

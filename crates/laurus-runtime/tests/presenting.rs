@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeSet,
-    fs,
+    fs, mem,
     num::NonZeroU32,
     path::PathBuf,
     sync::Arc,
@@ -14,8 +14,9 @@ use laurus_render::{
     Account, Area, Drawn, Flat, Met, Named, Overlay, Plumb, Plumbs, Sheets, Sounded, Spot, View,
 };
 use laurus_runtime::{
-    Around, Beside, Effort, Error, Extent, EyeId, Game, Key, Lit, Nobody, Overseer, Oversight,
-    Pointed, Press, Record, Request, Session, Stage, Step, Validation, Window, window_for,
+    Around, Beside, Effort, Error, Extent, EyeId, Game, Kept, Key, Lit, Nobody, Overseer,
+    Oversight, Pointed, Press, Record, Request, Session, Stage, Step, Validation, Window,
+    window_for,
 };
 use laurus_scene::{Clock, Id};
 use laurus_script::Said;
@@ -1102,6 +1103,104 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
         fs::read_to_string(scratch.path("settings/preferences.toml")).expect("preferences");
 
     assert!(written.contains("Quality"), "{written}");
+}
+
+#[test]
+fn the_console_of_a_scene_being_made_is_opened_by_its_key_and_heeded_between_steps() {
+    struct Typing {
+        heard: Vec<Event>,
+        is_open: bool,
+        gives: Option<Said>,
+    }
+
+    impl Overseer for Typing {
+        fn oversees(&mut self, around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+            if let Some(watched) = &around.watched {
+                self.is_open = watched.stage.is_its_console_open();
+                self.gives = watched
+                    .stage
+                    .game
+                    .world
+                    .resource::<Kept>()
+                    .0
+                    .get("told")
+                    .cloned();
+            }
+
+            Ok(Oversight {
+                heard: mem::take(&mut self.heard),
+                ..Nobody.oversees(around)?
+            })
+        }
+
+        fn overlay(&self) -> Option<Overlay<'_>> {
+            None
+        }
+    }
+
+    fn struck(key: Key) -> [Event; 2] {
+        [Press::Pressed, Press::Released].map(|press| Event::Key { key, press })
+    }
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+    let mut typing = Typing {
+        heard: Vec::new(),
+        is_open: false,
+        gives: None,
+    };
+
+    session
+        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a scene");
+
+    let mut goes_until = |typing: &mut Typing, holds: fn(&Typing, &Session) -> bool| {
+        let began = Instant::now();
+
+        while !holds(typing, &session) {
+            assert!(began.elapsed() < SETTLES_WITHIN);
+
+            session.frame_under(typing).expect("a frame");
+        }
+    };
+
+    goes_until(&mut typing, |_, session| session.is_playing());
+
+    typing.heard = struck(Key::F8).to_vec();
+
+    goes_until(&mut typing, |typing, _| typing.is_open);
+
+    typing.heard = "keep(\"told\", 6 * 7)"
+        .chars()
+        .map(|what| Event::Typed { what })
+        .chain(struck(Key::Enter))
+        .collect();
+
+    goes_until(&mut typing, |typing, _| typing.gives.is_some());
+
+    assert!(typing.is_open);
+    assert_eq!(typing.gives, Some(Said::Count(42)));
+
+    typing.heard = struck(Key::Escape).to_vec();
+    session.frame_under(&mut typing).expect("a frame");
+    session.frame_under(&mut typing).expect("a frame");
+
+    assert!(!typing.is_open);
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
 }
 
 #[test]

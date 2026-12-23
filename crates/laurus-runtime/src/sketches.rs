@@ -15,7 +15,7 @@ use laurus_scene::{Id, Name, Place, Standing, Tide, truly_standing};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 pub use self::drawn::Sketched;
-use crate::game::Game;
+use crate::{console::OPENS_THE_CONSOLE, game::Game};
 
 pub const MAKING: &str = "making";
 pub const SHOWS_SKETCHES: &str = "show-what-scripts-draw";
@@ -93,7 +93,9 @@ pub struct Sketches {
 }
 
 pub fn while_it_is_made() -> Context {
-    Context::default().with(SHOWS_SKETCHES, Reads::button([Key::F7]))
+    Context::default()
+        .with(SHOWS_SKETCHES, Reads::button([Key::F7]))
+        .with(OPENS_THE_CONSOLE, Reads::button([Key::F8]))
 }
 
 impl Lasts {

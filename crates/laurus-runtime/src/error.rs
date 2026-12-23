@@ -101,6 +101,18 @@ pub enum Error {
         #[source]
         source: laurus_input::Error,
     },
+    #[error("what was typed into the console could not be read from {}", path.display())]
+    ReadingTypedLines {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("what was typed into the console makes no sense in {}", path.display())]
+    TypedLines {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("the pads in {} could not be read", path.display())]
     ReadingPads {
         path: PathBuf,

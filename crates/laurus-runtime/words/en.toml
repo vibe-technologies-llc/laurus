@@ -228,6 +228,12 @@ backslash = "Backslash"
 [engine.making]
 watched = "Watched by scripts"
 left-out = "Scripts draw or watch more than is shown at once. The rest is left out."
+console = "Console"
+line-for = "A line for {who}"
+line-for-the-scene = "A line for the scene itself"
+how-it-is-used = "Enter runs the line, Tab takes what is offered, up and down go through it or through what was typed. {open-the-console} closes."
+wrong = "It went wrong"
+not-for-who-joined = "Whoever joined a game has no console in it."
 
 [engine.context]
 at-the-wheel = "AT-THE-WHEEL"
@@ -309,6 +315,7 @@ key-up = "Key up"
 type-the-key = "Type the key"
 
 [engine.action.making]
+open-the-console = "Open the console"
 show-what-scripts-draw = "Show what scripts draw"
 
 [engine.action.on-foot]

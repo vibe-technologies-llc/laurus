@@ -186,6 +186,12 @@ pub fn status(ui: &mut Ui, bench: &mut Bench, told: &Told, is_in_the_game: bool,
                             look::ACCENT,
                             "F5 runs on, Esc stops the game",
                         )
+                    } else if is_in_the_game && bench.is_the_console_open {
+                        (
+                            "Playing",
+                            look::SUCCESS,
+                            "Esc closes the console, and then releases the pointer",
+                        )
                     } else if is_in_the_game {
                         ("Playing", look::SUCCESS, "Esc releases the pointer")
                     } else {

@@ -46,6 +46,7 @@ use crate::{
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
     companions::{Companions, others_take_who_is_theirs, whoever_is_someone_may_play},
+    console::{LineAsked, Lines, lines_are_run},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
         self, Act, AtTheScreen, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Prompt, Rollings, Shot,
@@ -190,6 +191,7 @@ pub struct Taped {
     pub also_looked: AlsoLooked,
     pub looks_beside: LooksBeside,
     pub at_the_screen: AtTheScreen,
+    pub lines: Vec<LineAsked>,
     pub record: Option<Record>,
     pub music: HeardOfMusic,
 }
@@ -273,6 +275,7 @@ impl Default for Game {
         world.init_resource::<Slowing>();
         world.init_resource::<Jolts>();
         world.init_resource::<Sketches>();
+        world.init_resource::<Lines>();
         world.init_resource::<CrouchStays>();
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
@@ -782,6 +785,11 @@ impl Game {
         self.world.insert_resource(taped.at_the_screen);
         self.world.insert_resource(taped.unseen.clone());
         music::is_as_on_the_tape(&mut self.world, &taped.music);
+
+        for line in &taped.lines {
+            self.world.resource_mut::<Lines>().asks(line.clone());
+        }
+
         self.world.resource_mut::<Record>().is_kept_no_more();
         is_spoken_as_asked(&mut self.world, taped.language);
         self.ran(
@@ -831,6 +839,8 @@ impl Game {
         let mut led = Vec::new();
 
         sketches::a_frame_begins(&mut self.world);
+
+        let lines = lines_are_run(&mut self.world);
 
         self.left_over += passed;
         self.world.resource_mut::<Clock>().passed = STEP;
@@ -900,6 +910,7 @@ impl Game {
             also_looked,
             looks_beside,
             at_the_screen,
+            lines,
             record: None,
             music,
         }

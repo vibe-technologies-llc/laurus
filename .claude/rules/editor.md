@@ -413,7 +413,7 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   walk on alone (`keys_reach_the_world_only_while_one_flies_through_it`).
 - **Playing**: F5 plays and stops. The stage is given the document's prefabs first, as the server for agents gives them
   (`mcp.md`), so a file placed since the scene was opened is played like any other
-  (`a_prefab_placed_for_the_first_time_is_played_at_once`). Escape first gives the pointer back, so the panels can be used while
+  (`a_prefab_placed_for_the_first_time_is_played_at_once`). Escape first closes the console of the game where it is open (`making.md`), then gives the pointer back, so the panels can be used while
   it plays, then stops; a click in the view or Enter in it goes into the game again. What a reader is told of it is in
   `editor-aloud.md`. While the game stands still at a mark F5 runs it on and the editor has the keys (*Marks and standing still*). The eye is put back where it stood. The document can be edited meanwhile; the
   world that plays does not change until it is played again.
@@ -941,7 +941,7 @@ beside the scene, in the project or among the sources and never outside them (`s
 - **Everything the pane knows of a script comes from `Scripting`** through `laurus-script`, which names no rhai type,
   so it never disagrees with what runs. A text is lexed once (`Lexed`) for its colours and for everything asked of it in
   the frame (`Read`), and lexed again when it changes.
-- **Completions** (`offered`): after a dot the members of what is before it and the verbs that take it, as far as it can be told (`me`, `this`,
+- **Completions** (`offered`, in `laurus-script`, since the console of a game offers the same, `making.md`): after a dot the members of what is before it and the verbs that take it, as far as it can be told (`me`, `this`,
   what a verb gives, a hook's parameter, a variable by its first value, a part, an item of a list); after `fn` at the
   top the hooks not yet written, whole; inside a part's table its fields; elsewhere the verbs, the functions the script
   reaches and the variables it sees, and at the top the hooks. Up and Down choose, Enter or Tab take, Escape closes; nothing

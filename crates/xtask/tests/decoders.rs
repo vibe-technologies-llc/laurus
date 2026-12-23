@@ -118,6 +118,8 @@ const SHAPES: &[&str] =
 const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const PREFERENCES: &[&str] =
     &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
+const TYPED_LINES: &[&str] =
+    &["lines_typed_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SAVES: &[&str] = &["a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused"];
 const RECORDS: &[&str] = &[
     "a_record_of_any_text_is_read_and_written_as_the_same_or_refused",
@@ -434,6 +436,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-render/src/projector.rs", TriedBy(FILMS)),
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
     ("laurus-runtime/src/cloths/lying.rs", TriedBy(SAVES)),
+    ("laurus-runtime/src/console/typed.rs", TriedBy(TYPED_LINES)),
     ("laurus-runtime/src/counted.rs", LeftOut(GivenByTheSystem)),
     ("laurus-runtime/src/crashes.rs", TriedBy(MARKS)),
     ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),

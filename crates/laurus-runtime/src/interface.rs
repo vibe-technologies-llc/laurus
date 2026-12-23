@@ -1,3 +1,4 @@
+pub(crate) mod console;
 mod eased;
 mod followed;
 mod keyboard;

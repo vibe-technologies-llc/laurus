@@ -18,6 +18,7 @@ use laurus_script::Scripts;
 use toml::{Table, Value};
 
 use crate::{
+    console::Typed,
     course::Kept,
     crashes::{Crashes, Ended},
     cutscenes::{How, Voices},
@@ -473,6 +474,10 @@ fn comes_back() { speed += 1; }
 fn each_step(seconds) { if me.body != () { push(me, vec(speed, 0, 0)); } }
 fn told(what, with_it) { names.push(what); me.place.bearing += 1; }
 "#;
+const TYPED: &str = r#"laurus = "console"
+version = 1
+lines = ["me.place.at", "let lamp = find(\"lamp\");", " ", "print(\"\u00e9\")"]
+"#;
 const PREFERENCES: &str = r#"laurus = "preferences"
 version = 1
 frames_a_second = 120
@@ -822,6 +827,27 @@ fn preferences_of_any_text_are_read_and_written_as_the_same_or_refused() {
         }
 
         fs::remove_file(path).expect("the preferences");
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn lines_typed_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    let scratch = Scratch::made();
+
+    Fuzzer::of_text([TYPED], WORDS).texts(|text| {
+        scratch.write("console.toml", text.as_bytes());
+
+        let read = Typed::within(scratch.folder());
+
+        if let Ok(typed) = &read {
+            scratch.write("console.toml", typed.written().as_bytes());
+
+            let again = Typed::within(scratch.folder()).expect("what was typed");
+
+            assert_eq!(again.lines(), typed.lines());
+        }
+
         Verdict::of(&read)
     });
 }

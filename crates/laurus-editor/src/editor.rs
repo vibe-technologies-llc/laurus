@@ -106,17 +106,23 @@ pub struct Editor {
 }
 
 impl Passed {
-    fn on(&mut self, events: &[Event], passes: bool, ends: bool) -> Vec<Event> {
+    fn on(
+        &mut self,
+        events: &[Event],
+        (passes, with_escape): (bool, bool),
+        ends: bool,
+    ) -> Vec<Event> {
         let mut heard = Vec::new();
 
         for event in events {
             let is_passed = match event {
                 Event::Focused(_) | Event::Resized { .. } => true,
 
+                Event::Key { key: Key::F5, .. } => false,
+
                 Event::Key {
-                    key: Key::Escape | Key::F5,
-                    ..
-                } => false,
+                    key: Key::Escape, ..
+                } => passes && with_escape,
 
                 Event::Key {
                     key,
@@ -933,6 +939,13 @@ impl Editor {
                 }
             }
 
+            Ask::OpenTheConsole => {
+                if let Some((stage, _)) = stage {
+                    stage.wishes_for_its_console();
+                    self.is_in_the_game = true;
+                }
+            }
+
             Ask::LookAtTheCall(level) => {
                 let gone = self.bench.scripts.goes_to_the_call(level);
 
@@ -1637,7 +1650,7 @@ impl Editor {
                     press: Press::Pressed,
                 } if self.bench.plays => {
                     if self.is_in_the_game {
-                        self.is_in_the_game = false;
+                        self.is_in_the_game = self.bench.is_the_console_open;
                     } else {
                         self.bench.asks.push(Ask::Stop);
                     }
@@ -1938,6 +1951,8 @@ impl Overseer for Editor {
         self.hears_of_files(around.events, around.points_a_pixel);
 
         if let Some(watched) = &around.watched {
+            self.bench.is_the_console_open = watched.stage.is_its_console_open();
+
             if self.bench.plays {
                 self.bench.shows.what_scripts_draw = watched.stage.are_sketches_shown();
             }
@@ -2144,6 +2159,9 @@ impl Overseer for Editor {
                 .shows_sketches(self.bench.shows.what_scripts_draw);
             watched
                 .stage
+                .has_chosen(self.bench.foremost.clone().filter(|_| self.bench.plays));
+            watched
+                .stage
                 .hides_its_interface(self.bench.hides_the_interface);
             watched.stage.speaks(self.bench.speaking.spoken_in());
             watched.stage.sound_at(self.bench.volumes);
@@ -2174,9 +2192,11 @@ impl Overseer for Editor {
 
         Ok(Oversight {
             world_in,
-            heard: self
-                .passed
-                .on(events, passes || passed_before, passed_before && !passes),
+            heard: self.passed.on(
+                events,
+                (passes || passed_before, self.bench.is_the_console_open),
+                passed_before && !passes,
+            ),
             cursor,
             stands_at: self.panels.viewport.stands_at.take(),
             beside,
