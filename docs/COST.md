@@ -9,7 +9,7 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
   pass left out where the last frames hid little.
 - [S] **AMD's upscaler stalls the first frame of a world by 0.8 s** on a first start: it compiles at its first dispatch
   (`upscaling.md`). Its context made early does not help; a dispatch over a small picture while the waiting one shows may.
-- [S] **What effects of nodes cost** (`effects.md`) is not measured against `particles` that look the same.
+- [S] **What effects of nodes cost** (`effects.md`) is not measured against `particles` that look the same, nor what one costs that plays beside its canvas.
 - [S] **The still path tracer 0.6% slower in Bistro**, 135.4 ms where it was 134.6, and 0.2% in Intel's Sponza, since the table
   of materials is a `Ledger` or since calls are loaded by their core names; which of the two is not known.
 - [S] **The top structure built slower where pictures lay before**: a third of a millisecond of 30 in the valley, since a frame's

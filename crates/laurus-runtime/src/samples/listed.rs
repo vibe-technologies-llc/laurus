@@ -88,6 +88,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(2.0),
     Sample::of(
+        "rubble",
+        "One brings down the next",
+        "Slabs that fall on slabs, whose pieces break again and tell a script how hard",
+    )
+    .after(2.0),
+    Sample::of(
         "wired",
         "Surfaces of nodes",
         "Materials made on the canvas of nodes: moss on tiles, and rust",

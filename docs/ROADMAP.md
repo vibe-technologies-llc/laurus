@@ -33,9 +33,9 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
-1. A canvas for effects.
+1. A canvas for effects, further.
 2. A street at night in the rain.
-3. Broken things that go on acting on the world.
+3. Broken things that go on acting on the world, further.
 4. Fabric shaded as fabric.
 5. Lamps of any colour.
 6. Light that goes about under a surface.
