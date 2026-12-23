@@ -242,8 +242,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
     differs, and beginnings to choose from, as a walker of two feet or of four. It is text and is migrated; graphs written as children in a scene
     keep working and can be made into a file.
   - What is drawn stays what is played: the graph says the order poses are worked out in, which is fixed today, with the same budget of time a figure.
-  - The canvas is to serve this and the materials made of nodes (*Editor*) alike: it draws states and ways alone today, with no pins and
-    no typed wires.
+  - The canvas of the nodes of a material (`panels/canvas/wired.rs`) has sockets, typed wires, groups and a map already, and is to serve this too.
 - [M] **Motion matching, further** (`motion.md`): moments over uneven ground and stairs, and a repertoire tried on captured
   clips, where only made ones were.
 
@@ -278,22 +277,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
 - [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; the balls of
   the Files pane, drawn anew each time the editor is opened and kept nowhere; and the slots of a model, which an agent is not told.
-- [L] **Materials made of nodes.** The same file, with a graph laid out in the editor in place of plain values, on a canvas shared with
-  the graph of how a body moves (*Animation*): nodes joined by typed wires, which end in a surface that takes its colour, metal, roughness, normal, occlusion,
-  glow, reflectance and displacement, or a whole surface at once.
-  - In a tab of its own beside the scene, with undo, a search for the node to add, groups, a grid that is snapped to and a small
-    map; beside it a ball or a model of one's choosing wearing the material as it is changed, lit as the scene is, and below how
-    long it took to compile, how many nodes it has and what is wrong, shown at the node it is wrong in.
-  - A picture let go over the canvas, from the Files pane or from outside the editor, or pasted there, comes into the project and is a node that reads it, told by itself for a colour, a relief or a plain value.
-  - Its **properties** (a colour, a number with its range, a picture, a switch) are named, have a default and a hint, and are what a
-    model that wears it sets anew in the inspector, a lane of a cutscene and a script; one graph serves many materials that way.
-    Its settings say how it is lit, whether light passes through it, whether it is seen from both sides.
-  - **It opens as Slang**: the graph is told as a `.slang` file a person can read, with its nodes' names, in the Scripts pane or an editor of their own. As long as
-    it is only read the graph is what counts and writes it anew; to go on in Slang it is made a material of a `.slang` of its own, whose
-    properties are read from its text, and the graph is kept beside it as it was. A node may be written as Slang too, and a graph may be used as a node of another.
-  - It is text a diff can read and is migrated as every stored format is.
-  - Settled: a graph is written as the `.slang` a material can name already (`materials.md`, *A surface worked out by code*), so its properties, how it is compiled, kept, carried and checked, and how
-    every pass reads the same surface from it, are that one's.
+- [M] **Materials made of nodes, further** (`materials.md`, *A surface made of nodes*). Left: a graph kept in a file and used as a node by several materials, where a group is copied today;
+  a property set by a lane of a cutscene or a script on one that wears it, which takes a material made after it now; the ball lit as the scene is and not by the lamps of a studio;
+  and a property called anew followed into the `[values]` of the materials made after it.
 - [M] **Materials of code, cut and seen through** (`materials.md`): a surface worked out by code is solid, since a shadow ray asks no code; its alpha, and light let through it, heard by every ray.
 - [M] **What code makes glow, aimed at** (`materials.md`): it is found by light that happens on it alone, so a small bright one is grainy where a plain one is not.
 - [M] **Corners moved by code** (`materials.md`): a surface pushed out or swayed where it is drawn and where a ray meets it, alike.
@@ -309,7 +295,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Effects made of nodes** (`particles.md`): what is let go, how it moves, looks and ends laid out as a graph on the canvas that materials and motion share, with several emitters
   in one effect, curves and colours over a life, one effect letting go another, and values a scene and a script set. In a tab of its own with the effect playing beside it. To be settled first: where a
   particle is follows from its birth and age alone, which is what makes it cheap and the same at every frame rate, so either the nodes are held to
-  what can be worked out so, or an effect that asks for more keeps a state on the card and pays for it. After the materials made of nodes.
+  what can be worked out so, or an effect that asks for more keeps a state on the card and pays for it.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
   next opening.
