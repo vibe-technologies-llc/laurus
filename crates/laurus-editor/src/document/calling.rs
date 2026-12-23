@@ -435,7 +435,7 @@ impl<'a> Calling<'a> {
         }
     }
 
-    fn means(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
+    pub(super) fn means(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
         said.may_mean_to(asking)
             .find(|id| self.scene.entities.contains_key(id))
             .or_else(|| said.may_mean_to(asking).find(|id| self.lacks.contains(id)))
@@ -473,7 +473,10 @@ impl<'a> Calling<'a> {
             .find(|said| self.would_mean(asks.as_ref(), said).as_ref() == Some(&meant))
     }
 
-    fn named_in<'b>(&'b self, parts: &'b Parts) -> impl Iterator<Item = (&'b str, &'b str, Id)> {
+    pub(super) fn named_in<'b>(
+        &'b self,
+        parts: &'b Parts,
+    ) -> impl Iterator<Item = (&'b str, &'b str, Id)> {
         self.registry.entities_named_in(parts)
     }
 

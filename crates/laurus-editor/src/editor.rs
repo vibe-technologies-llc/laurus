@@ -864,6 +864,19 @@ impl Editor {
                 });
             }
 
+            Ask::MakeAnEffectOf(of) => {
+                let stage = stage.as_ref().map(|(stage, _)| &**stage);
+                let forgone = self.bench.forgone_by_an_effect_of(&of, stage);
+
+                if forgone.is_empty() {
+                    self.bench.plays_an_effect_instead(&of);
+                } else {
+                    self.dialog = Some(Dialog::AnEffectOf { of, forgone });
+                }
+            }
+
+            Ask::PlayAnEffectInstead(of) => self.bench.plays_an_effect_instead(&of),
+
             Ask::Cut { of, grid } => {
                 let stage = stage.as_ref().map(|(stage, _)| &**stage);
 
@@ -1501,6 +1514,11 @@ impl Editor {
 
             Answer::FreesLargeFiles => self.bench.versions.frees_large_files(),
             Answer::TakesTheLock(lock) => self.bench.versions.takes_the_lock_away(lock),
+
+            Answer::PlaysAnEffectInstead(of) => {
+                self.bench.asks.push(Ask::PlayAnEffectInstead(of));
+            }
+
             Answer::Cut { of, grid } => self.bench.asks.push(Ask::Cut { of, grid }),
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
 

@@ -157,6 +157,8 @@ pub enum Ask {
         of: BTreeSet<Id>,
         into: Option<String>,
     },
+    MakeAnEffectOf(Id),
+    PlayAnEffectInstead(Id),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -714,7 +716,7 @@ impl Bench {
         self.files.look_again();
     }
 
-    fn texts_of_the_scripts(&self, stage: Option<&Stage>) -> Texts {
+    pub fn texts_of_the_scripts(&self, stage: Option<&Stage>) -> Texts {
         let (Some(document), Some(stage)) = (&self.document, stage) else {
             return BTreeMap::new();
         };

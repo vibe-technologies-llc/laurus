@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     id::Id,
     nodes::{Making, What},
+    parts::Particles,
 };
 
 pub const SPARKLER: &str = r#"laurus = "effect"
@@ -460,4 +461,308 @@ b = "how-long"
     assert!((seen[Gives::Life as usize].x - 1.0).abs() < 1e-6);
     assert!((seen[Gives::Size as usize].x - 0.075).abs() < 1e-6);
     assert!((seen[Gives::Nits as usize].x - 1500.0).abs() < 1e-2);
+}
+
+fn throws() -> Particles {
+    Particles {
+        a_second: 12.5,
+        burst: 40,
+        already_going: false,
+        life: 1.5,
+        varies: 0.25,
+        from: "box".to_owned(),
+        size: [1.0, 0.5, 2.0],
+        speed: 7.0,
+        spread: 35.0,
+        weight: 1.0,
+        drag: 0.75,
+        swirls: 0.5,
+        spin: 90.0,
+        streaks: 0.05,
+        strikes: "bounces".to_owned(),
+        keeps_along: 0.6,
+        keeps_against: 0.3,
+        solid: 0.25,
+        most_strikes: 3,
+        ripe: 0.2,
+        young_size: 0.1,
+        ripe_size: 0.3,
+        old_size: 0.05,
+        young_colour: [1.0, 0.8, 0.4],
+        ripe_colour: [1.0, 0.8, 0.4],
+        old_colour: [1.0, 0.8, 0.4],
+        young_opacity: 1.0,
+        ripe_opacity: 0.6,
+        old_opacity: 0.0,
+        young_nits: 8000.0,
+        ripe_nits: 2000.0,
+        old_nits: 0.0,
+        ragged: 0.1,
+        picture: "smoke/sheet.png".to_owned(),
+        columns: 4,
+        rows: 2,
+        number: 9,
+        ..Particles::default()
+    }
+}
+
+fn flow_of(particles: &Particles) -> Flow {
+    let effect = EffectFile::of_particles(particles);
+
+    assert_eq!(read(&effect.written()), effect);
+
+    let [flow] = effect
+        .nodes()
+        .flows("made.toml", &Given::new(), &Others::new())
+        .unwrap()
+        .try_into()
+        .unwrap();
+
+    flow
+}
+
+fn seen_at(flow: &Flow, share: f32) -> [Vec3; Gives::ALL.len()] {
+    let own = |own: Own| match own {
+        Own::Share => Vec3::splat(share),
+        _ => Vec3::ZERO,
+    };
+
+    flow.steps
+        .run((&flow.gives, GIVEN_AT_ITS_BIRTH), &own, &|_| 0.5)
+}
+
+#[test]
+fn an_effect_made_of_particles_lets_them_go_as_they_did_and_they_fly_and_strike_as_they_did() {
+    let throws = throws();
+    let flow = flow_of(&throws);
+    let seen = seen_at(&flow, 0.5);
+    let settled = [
+        (Gives::Life, throws.life),
+        (Gives::Speed, throws.speed),
+        (Gives::Spread, throws.spread),
+        (Gives::Weight, throws.weight),
+        (Gives::Swirls, throws.swirls),
+        (Gives::Spin, throws.spin),
+    ];
+
+    assert_eq!(
+        flow.begins,
+        Begins::ByItself {
+            a_second: 12.5,
+            burst: 40.0,
+            waits: 0.0,
+            goes_on: 0.0,
+            already_going: false,
+        }
+    );
+    assert_eq!(flow.starts, Starts::InABox);
+    assert_eq!(flow.size, Vec3::new(1.0, 0.5, 2.0));
+    assert_eq!((flow.at, flow.seed), (Vec3::ZERO, 0));
+    assert_eq!(
+        [flow.varies, flow.drag, flow.streaks, flow.ragged],
+        [throws.varies, throws.drag, throws.streaks, throws.ragged]
+    );
+    assert_eq!(
+        flow.drawn,
+        Drawn {
+            picture: "smoke/sheet.png".to_owned(),
+            columns: 4,
+            rows: 2,
+        }
+    );
+    assert_eq!(
+        flow.struck,
+        Some(Struck {
+            does: Meeting::Bounces,
+            keeps_along: throws.keeps_along,
+            keeps_against: throws.keeps_against,
+            solid: throws.solid,
+            at_most: 3,
+        })
+    );
+
+    for (gives, meant) in settled {
+        assert_eq!(seen[gives as usize].x, meant, "{gives:?}");
+    }
+
+    assert_eq!(seen[Gives::Toward as usize], Vec3::Y);
+    assert_eq!(EffectFile::leaves_unsaid(&throws), []);
+}
+
+fn as_a_part_says(particles: &Particles, share: f32) -> [Vec3; 4] {
+    let is_young = share < particles.ripe;
+    let ages = [
+        (
+            particles.young_size,
+            particles.young_colour,
+            particles.young_opacity,
+            particles.young_nits,
+        ),
+        (
+            particles.ripe_size,
+            particles.ripe_colour,
+            particles.ripe_opacity,
+            particles.ripe_nits,
+        ),
+        (
+            particles.old_size,
+            particles.old_colour,
+            particles.old_opacity,
+            particles.old_nits,
+        ),
+    ];
+    let looks = |(size, colour, opacity, nits): (f32, [f32; 3], f32, f32)| {
+        [
+            Vec3::splat(size),
+            Vec3::from(colour),
+            Vec3::splat(opacity),
+            Vec3::from(colour) * nits,
+        ]
+    };
+
+    let [from, to] = if is_young {
+        [looks(ages[0]), looks(ages[1])]
+    } else {
+        [looks(ages[1]), looks(ages[2])]
+    };
+    let along = if is_young {
+        share / particles.ripe
+    } else {
+        (share - particles.ripe) / (1.0 - particles.ripe)
+    };
+
+    [0, 1, 2, 3].map(|at| from[at].lerp(to[at], along))
+}
+
+fn farthest_from_the_part(particles: &Particles) -> [f32; 4] {
+    let flow = flow_of(particles);
+    let mut farthest = [0.0_f32; 4];
+
+    for age in 0..100 {
+        let share = age as f32 / 100.0;
+        let seen = seen_at(&flow, share);
+        let looks = [
+            seen[Gives::Size as usize],
+            seen[Gives::Colour as usize],
+            seen[Gives::Opacity as usize],
+            seen[Gives::Colour as usize] * seen[Gives::Nits as usize],
+        ];
+
+        for ((farthest, looks), meant) in farthest
+            .iter_mut()
+            .zip(looks)
+            .zip(as_a_part_says(particles, share))
+        {
+            *farthest = farthest.max((looks - meant).abs().max_element());
+        }
+    }
+
+    farthest
+}
+
+#[test]
+fn an_effect_made_of_particles_looks_as_they_did_all_along_their_life() {
+    let glows_in_one_colour = throws();
+    let changes_its_colour = Particles {
+        ripe_colour: [0.6, 0.3, 0.1],
+        old_colour: [0.1, 0.1, 0.1],
+        ripe_nits: 8000.0,
+        old_nits: 8000.0,
+        ..throws()
+    };
+    let is_ripe_at_once = Particles {
+        ripe: 0.0,
+        ..throws()
+    };
+    let is_ripe_as_it_goes = Particles {
+        ripe: 1.0,
+        ..throws()
+    };
+
+    for particles in [
+        glows_in_one_colour,
+        changes_its_colour,
+        is_ripe_at_once,
+        is_ripe_as_it_goes,
+    ] {
+        let [size, colour, opacity, glow] = farthest_from_the_part(&particles);
+
+        assert!(size.max(colour).max(opacity) < 1e-5, "{particles:?}");
+        assert!(glow < 0.01, "{glow}");
+        assert_eq!(EffectFile::leaves_unsaid(&particles), []);
+    }
+}
+
+#[test]
+fn a_glow_that_changes_with_its_colour_is_followed_and_how_far_it_is_off_is_told() {
+    let to_black = Particles {
+        old_colour: [0.0; 3],
+        ..throws()
+    };
+    let fire = Particles {
+        young_colour: [1.0, 0.8, 0.3],
+        ripe_colour: [1.0, 0.3, 0.05],
+        old_colour: [0.1, 0.1, 0.1],
+        ..throws()
+    };
+
+    let [_, _, _, glow] = farthest_from_the_part(&fire);
+    let [Unsaid::GlowsOtherwise { share }] = EffectFile::leaves_unsaid(&fire)[..] else {
+        panic!("{:?}", EffectFile::leaves_unsaid(&fire));
+    };
+
+    assert!((0.01..0.15).contains(&share), "{share}");
+    assert!((glow / 8000.0 - share).abs() < 0.005, "{glow} and {share}");
+
+    let [_, _, _, glow] = farthest_from_the_part(&to_black);
+
+    assert!(glow < 80.0, "{glow}");
+    assert_eq!(EffectFile::leaves_unsaid(&to_black), []);
+}
+
+#[test]
+fn what_no_node_says_of_particles_is_told() {
+    let particles = Particles {
+        a_second: 0.0,
+        already_going: true,
+        splashes: "drops".to_owned(),
+        old_size: 2000.0,
+        size: [2e4, 1.0, 1.0],
+        ..throws()
+    };
+    let is_as_large_as_a_boulder = Particles {
+        old_size: 3.0,
+        ripe: 0.8,
+        ..throws()
+    };
+    let passes = Particles {
+        strikes: "passes".to_owned(),
+        splashes: "drops".to_owned(),
+        ..throws()
+    };
+
+    assert_eq!(
+        EffectFile::leaves_unsaid(&particles),
+        [
+            Unsaid::Splash {
+                of: "drops".to_owned()
+            },
+            Unsaid::ItsBurstWasLongAgo { burst: 40 },
+            Unsaid::IsSolidOtherwise { metres: 37.479378 },
+            Unsaid::IsLarger {
+                across: 2000.0,
+                most: 1000.0
+            },
+            Unsaid::StartFartherApart {
+                across: 2e4,
+                most: 1e4
+            },
+        ]
+    );
+    assert!(matches!(
+        EffectFile::leaves_unsaid(&is_as_large_as_a_boulder)[..],
+        [Unsaid::IsSolidOtherwise { metres }] if (0.1..0.3).contains(&metres)
+    ));
+    assert_eq!(EffectFile::leaves_unsaid(&passes), []);
+    assert_eq!(flow_of(&passes).struck, None);
 }

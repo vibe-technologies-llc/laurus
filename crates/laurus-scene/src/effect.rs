@@ -1,4 +1,5 @@
 mod flows;
+mod of_particles;
 mod offered;
 pub(crate) mod steps;
 #[cfg(test)]
@@ -14,6 +15,7 @@ pub use self::{
         Begins, DEEPEST_LET_GO, Drawn, Flow, GIVEN_AT_ITS_BIRTH, Gives, MOST_EACH, MOST_FLOWS,
         Meeting, Others, Starts, Struck, When,
     },
+    of_particles::Unsaid,
     steps::Reach,
 };
 use crate::{

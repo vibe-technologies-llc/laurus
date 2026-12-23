@@ -7,6 +7,7 @@ mod own;
 mod own_files;
 mod pictures;
 mod standing_in;
+mod to_an_effect;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -39,6 +40,7 @@ pub use self::{
     own_files::{Drafted, OwnFile, Stands},
     pictures::Drawn,
     standing_in::{Placing, Texts},
+    to_an_effect::Forgone,
 };
 use self::{
     among::{PUTS_IN_ORDER, sequences_in_order, stand_alone_in},

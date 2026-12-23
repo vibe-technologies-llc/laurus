@@ -3,7 +3,7 @@ use glam::{Vec3, Vec4};
 pub const MOST_STEPS: usize = 64;
 pub const MOST_KEPT: usize = 16;
 pub const FARTHEST: f32 = 1e9;
-const LIGHT: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
+pub const LIGHT: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]

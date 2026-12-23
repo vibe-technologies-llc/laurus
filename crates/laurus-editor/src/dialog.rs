@@ -16,7 +16,7 @@ use laurus_scene::{Id as EntityId, Project, Windowed};
 
 use crate::{
     bench::Ask,
-    document::{Grid, Kept},
+    document::{Forgone, Grid, Kept},
     files::Kind,
     following::{Following, Follows},
     glyph::Icon,
@@ -42,6 +42,8 @@ pub const MAKING_AIDS: &str = "Making aids";
 pub const RENAMES_ELSEWHERE: &str = "Rename there too";
 pub const LEAVES_ELSEWHERE: &str = "Leave them";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
+const SHARE_FOR_WHAT_IS_FORGONE: f32 = 0.4;
+pub const MAKES_THE_EFFECT: &str = "Make the effect";
 pub const COMMITS_WHOLE: &str = "Commit whole";
 pub const FREES: &str = "Free them";
 pub const TAKES_THE_LOCK: &str = "Take it";
@@ -82,6 +84,10 @@ pub enum Dialog {
     },
     Spare(Spare),
     TakeALock(Box<Lock>),
+    AnEffectOf {
+        of: EntityId,
+        forgone: Vec<Forgone>,
+    },
     Unsaved {
         then: Ask,
     },
@@ -120,6 +126,7 @@ pub enum Answer {
     CommitsTracking(Vec<Tracks>),
     FreesLargeFiles,
     TakesTheLock(Box<Lock>),
+    PlaysAnEffectInstead(EntityId),
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
@@ -267,6 +274,7 @@ impl Dialog {
                     Self::Heavy { files } => heavy(ui, files),
                     Self::Spare(spare) => frees(ui, *spare),
                     Self::TakeALock(lock) => takes_a_lock(ui, lock),
+                    Self::AnEffectOf { of, forgone } => an_effect_of(ui, of, forgone),
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::Left(left) => not_saved_before(ui, left),
@@ -773,6 +781,30 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
             .clicked()
         {
             return Some(Answer::CommitsTracking(Vec::new()));
+        }
+
+        cancels(ui)
+    })
+}
+
+fn an_effect_of(ui: &mut Ui, of: &EntityId, forgone: &[Forgone]) -> Option<Answer> {
+    headed(
+        ui,
+        &format!("Make an effect of the particles of {of}?"),
+        "It lets go, flies and looks as they do, but for this:",
+    );
+
+    ScrollArea::vertical()
+        .max_height(look::MENU.min(ui.ctx().content_rect().height() * SHARE_FOR_WHAT_IS_FORGONE))
+        .show(ui, |ui| {
+            for one in forgone {
+                ui.add(egui::Label::new(RichText::new(one.to_string()).color(look::TEXT)).wrap());
+            }
+        });
+
+    answered(ui, |ui| {
+        if confirm(ui, MAKES_THE_EFFECT, true) {
+            return Some(Answer::PlaysAnEffectInstead(of.clone()));
         }
 
         cancels(ui)

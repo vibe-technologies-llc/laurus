@@ -22,7 +22,7 @@ use egui::{
 use laurus_runtime::{Lane, Sets};
 use laurus_scene::{
     Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model,
-    Onward, Part as _, Parts, Registered, Shown as As, Value, Written,
+    Onward, Part as _, Particles, Parts, Registered, Shown as As, Value, Written,
 };
 
 use self::{
@@ -31,6 +31,7 @@ use self::{
 };
 use crate::{
     bench::{Ask, Bench, CODE, FieldOf, FieldOfAFile},
+    commands::MAKES_AN_EFFECT_OF_IT,
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
@@ -257,6 +258,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
     let mut given = None;
     let mut removed = None;
     let mut opens = None;
+    let mut makes_an_effect = false;
     let mut added = None;
     let mut preview = bench.preview.clone();
 
@@ -288,9 +290,19 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                 .then(|| file_of_every(&tables))
                 .flatten();
 
-            match band(ui, &mut section, registered.name, script.as_deref()) {
+            let beside = if let Some(file) = &script {
+                Some(BesideItsName::TheScript(file))
+            } else if registered.name == Particles::NAME && MAKES_AN_EFFECT_OF_IT.is_possible(bench)
+            {
+                Some(BesideItsName::AnEffectOfIt)
+            } else {
+                None
+            };
+
+            match band(ui, &mut section, registered.name, beside) {
                 Some(Banded::Removes) => removed = Some(registered.name),
                 Some(Banded::OpensTheScript) => opens = script,
+                Some(Banded::MakesAnEffect) => makes_an_effect = true,
                 None => {}
             }
 
@@ -391,6 +403,10 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
 
     if let Some(file) = opens {
         bench.asks.push(Ask::OpenScript(file));
+    }
+
+    if makes_an_effect {
+        (MAKES_AN_EFFECT_OF_IT.does)(bench, ui.ctx());
     }
 
     if let Some(DroppedOn(Some((into, files)))) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
@@ -550,6 +566,13 @@ fn within_apart<Shown>(
 enum Banded {
     Removes,
     OpensTheScript,
+    MakesAnEffect,
+}
+
+#[derive(Clone, Copy)]
+enum BesideItsName<'a> {
+    TheScript(&'a str),
+    AnEffectOfIt,
 }
 
 fn file_of_every(tables: &[&Parts]) -> Option<String> {
@@ -569,7 +592,7 @@ fn band(
     ui: &mut Ui,
     section: &mut CollapsingState,
     part: &str,
-    script: Option<&str>,
+    beside: Option<BesideItsName<'_>>,
 ) -> Option<Banded> {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::SECTION), Sense::click());
@@ -584,7 +607,7 @@ fn band(
     } else {
         (look::QUIET, look::TEXT)
     };
-    let actions = if script.is_some() { 2.0 } else { 1.0 };
+    let actions = if beside.is_some() { 2.0 } else { 1.0 };
 
     let named = rect
         .with_min_x(kind_at.x + look::ICON * 0.5 + look::GAP)
@@ -625,13 +648,30 @@ fn band(
     );
 
     let opens = removes.translate(vec2(-(look::CONTROL + look::TIGHT), 0.0));
-    let opens_the_script = script.is_some_and(|file| {
+    let is_gone_into = beside.and_then(|beside| {
+        let (icon, said, hint, does) = match beside {
+            BesideItsName::TheScript(file) => (
+                Icon::Edit,
+                OPENS_THE_SCRIPT,
+                format!("Open {file} in the Scripts pane"),
+                Banded::OpensTheScript,
+            ),
+
+            BesideItsName::AnEffectOfIt => (
+                MAKES_AN_EFFECT_OF_IT.icon,
+                MAKES_AN_EFFECT_OF_IT.said,
+                MAKES_AN_EFFECT_OF_IT.says.to_owned(),
+                Banded::MakesAnEffect,
+            ),
+        };
+
         ui.scope_builder(UiBuilder::new().max_rect(opens), |ui| {
-            look::icon_button(ui, Icon::Edit, OPENS_THE_SCRIPT)
-                .on_hover_text(format!("Open {file} in the Scripts pane"))
+            look::icon_button(ui, icon, said)
+                .on_hover_text(hint)
                 .clicked()
         })
         .inner
+        .then_some(does)
     });
     let said = format!("Remove {part}");
     let removes = look::icon_seen_when(ui, removes, (Icon::Remove, &said), lifted)
@@ -641,7 +681,7 @@ fn band(
     if removes {
         Some(Banded::Removes)
     } else {
-        opens_the_script.then_some(Banded::OpensTheScript)
+        is_gone_into
     }
 }
 

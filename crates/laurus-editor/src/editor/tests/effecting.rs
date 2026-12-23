@@ -7,9 +7,9 @@ use egui::{
 };
 use laurus_platform::{Button, Key, Press, Size};
 use laurus_render::Emitter;
-use laurus_runtime::Value as Valued;
+use laurus_runtime::{Lane, Value as Valued};
 use laurus_scene::{
-    Effect, EffectFile, Written,
+    Effect, EffectFile, Part, Particles, Written,
     effect::Flow,
     nodes::{Node, Nodes, Said, Sort},
 };
@@ -23,6 +23,8 @@ use super::{
 };
 use crate::{
     bench::Ask,
+    commands::MAKES_AN_EFFECT_OF_IT,
+    dialog::MAKES_THE_EFFECT,
     dragging::Refused,
     panels::{
         inspector::OPENS_THE_EFFECT,
@@ -142,7 +144,59 @@ value = { name = "how-many", number = 70 }
 effect.file = "effects/offering-less.toml"
 "#;
 
+const SMOKES_AND_SPARKS: &str = r#"laurus = "scene"
+version = 1
+
+[entities.smoke]
+particles = { a_second = 20.0, plays = false, number = 7, old_opacity = 0.0 }
+
+[entities.sparks]
+particles = { strikes = "bounces", splashes = "drops", burst = 5 }
+
+[entities.drops]
+particles = { burst = 3, already_going = false }
+
+[entities.scene]
+cutscene = {}
+
+[entities.begins]
+parent = "scene"
+lane = { of = "smoke", sets = "particles.plays", keys = "0 false\n1 true" }
+
+[entities.thins]
+parent = "scene"
+lane = { of = "drops", sets = "particles.a_second", keys = "0 10\n1 0" }
+
+[entities.leads]
+script.file = "scripts/leads.rhai"
+"#;
+const LEADS: &str = r#"fn begins() {
+    let drops = find("drops");
+
+    drops.particles.life = 3;
+    burst(drops, 40);
+}
+"#;
+
 impl Driven {
+    fn with_particles(named: &str) -> Option<Self> {
+        let mut driven = Self::with_puffs(named)?;
+
+        let scene = driven.at_home("scenes/smokes.toml");
+
+        fs::create_dir_all(driven.at_home("scripts")).expect("a folder");
+        fs::write(driven.at_home("scripts/leads.rhai"), LEADS).expect("a script");
+        fs::write(&scene, SMOKES_AND_SPARKS).expect("a scene");
+        driven.opens(&scene);
+        driven.stage.wait_for_what_is_coming();
+
+        Some(driven)
+    }
+
+    fn part_if_any<P: Part>(&self, whose: &str) -> Option<P> {
+        self.document().scene().entities[&id(whose)].part()
+    }
+
     fn with_what_offers(named: &str) -> Option<Self> {
         let mut driven = Self::with_puffs(named)?;
 
@@ -1014,4 +1068,130 @@ fn a_name_no_node_offers_any_more_is_shown_as_such_and_taken_away() {
     driven.takes_back();
 
     assert_eq!(driven.given_below("second").len(), 1);
+}
+
+#[test]
+fn an_effect_is_made_of_the_particles_of_an_entity_and_plays_in_their_place_in_one_deed() {
+    let Some(mut driven) = Driven::with_particles("effect-of-particles") else {
+        return;
+    };
+
+    driven.selects(&["smoke"]);
+
+    let before = driven.part_if_any::<Particles>("smoke").expect("particles");
+
+    driven.stops_only_at_what_has_a_name("particles that may be an effect");
+    driven.asks_of("Make an effect of its particles", Action::Click);
+
+    for _ in 0..4 {
+        driven.frame(&[]);
+    }
+
+    let made = driven.part_if_any::<Effect>("smoke").expect("an effect");
+
+    assert!(driven.editor.dialog.is_none());
+    assert!(driven.part_if_any::<Particles>("smoke").is_none());
+    assert_eq!(made.file, "effects/smoke.toml");
+    assert_eq!((made.plays, made.number), (false, 7));
+    assert_eq!(
+        driven.on_disk(&made.file),
+        EffectFile::of_particles(&before)
+    );
+    assert_eq!(
+        driven.editor.bench.noding.open.as_deref(),
+        Some("effects/smoke.toml")
+    );
+
+    let lane = driven.part_if_any::<Lane>("begins").expect("a lane");
+
+    assert_eq!(lane.sets, "effect.plays");
+
+    driven.takes_back();
+
+    let lane = driven.part_if_any::<Lane>("begins").expect("a lane");
+
+    assert_eq!(driven.part_if_any::<Particles>("smoke"), Some(before));
+    assert!(driven.part_if_any::<Effect>("smoke").is_none());
+    assert_eq!(lane.sets, "particles.plays");
+}
+
+#[test]
+fn what_an_effect_cannot_say_of_particles_is_told_before_it_is_made_and_may_be_left_at_that() {
+    let Some(mut driven) = Driven::with_particles("effect-forgoes") else {
+        return;
+    };
+
+    driven.selects(&["drops"]);
+    driven.asks_of("Make an effect of its particles", Action::Click);
+    driven.frame(&[]);
+
+    let told = driven.said().join("\n");
+
+    for says in [
+        "sparks let these go where they strike",
+        "thins sets particles.a_second along a cutscene",
+        "leads.rhai, line 4, reaches its particles",
+        "leads.rhai, line 5, lets so many go at once",
+    ] {
+        assert!(told.contains(says), "{says} is not in {told}");
+    }
+
+    driven.stops_only_at_what_has_a_name("what an effect cannot say");
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    assert!(driven.editor.dialog.is_none());
+    assert!(driven.part_if_any::<Particles>("drops").is_some());
+    assert!(!driven.at_home("effects/drops.toml").exists());
+
+    driven.selects(&["sparks"]);
+    driven.press_with_control(Key::KeyP);
+    driven.types("effect of its particles");
+    driven.press(Key::Enter);
+    driven.frame(&[]);
+
+    let told = driven.said().join("\n");
+
+    assert!(
+        told.contains("the particles of drops are no longer let go"),
+        "{told}"
+    );
+    assert!(driven.part_if_any::<Particles>("sparks").is_some());
+
+    driven.click_on(MAKES_THE_EFFECT);
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    let made = driven.part_if_any::<Effect>("sparks").expect("an effect");
+
+    assert_eq!(made.file, "effects/sparks.toml");
+}
+
+#[test]
+fn only_the_particles_of_one_entity_with_no_effect_beside_them_become_one() {
+    let Some(mut driven) = Driven::with_particles("effect-of-one") else {
+        return;
+    };
+    let is_possible = |driven: &Driven| MAKES_AN_EFFECT_OF_IT.is_possible(&driven.editor.bench);
+
+    driven.selects(&["smoke", "drops"]);
+
+    assert!(!is_possible(&driven));
+
+    driven.selects(&["leads"]);
+
+    assert!(!is_possible(&driven));
+
+    driven.selects(&["smoke"]);
+
+    assert!(is_possible(&driven));
+
+    let only = driven.editor.bench.chosen.clone();
+    let document = driven.editor.bench.document.as_mut().expect("a document");
+
+    document.put_part(&only, Effect::NAME);
+
+    assert!(!is_possible(&driven));
 }

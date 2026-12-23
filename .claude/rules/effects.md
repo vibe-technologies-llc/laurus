@@ -12,6 +12,7 @@ paths:
   - "crates/laurus-runtime/src/particles/**"
   - "crates/laurus-runtime/src/stage/aside.rs"
   - "crates/laurus-editor/src/offering.rs"
+  - "crates/laurus-editor/src/document/to_an_effect.rs"
   - "crates/laurus-editor/src/panels/inspector/offered.rs"
   - "crates/laurus-editor/src/noding.rs"
   - "crates/laurus-editor/src/noding/**"
@@ -69,6 +70,7 @@ cannot reach past what a step does. What it costs is a branch a step in a shader
   (`every_step_gives_on_the_card_what_it_gives_by_hand`, `steps_give_what_the_graph_says_by_hand`). None gives what is no number (`no_step_gives_what_is_no_number`).
 - **How far each number can go is reckoned beside it** (`Reach`), least and most, which is what the ball an emitter is culled by is made of
   (`how_far_a_particle_can_go_is_told_before_any_is_let_go`). A new step owes its reach.
+- **One that strikes is as large as it is at its birth, half its life and its end**, in a straight line between, so a curve of its size with a bend elsewhere is solid a little otherwise than it is seen.
 - **An emitter told as steps flies as the part does** (`an_emitter_told_as_steps_flies_as_one_that_is_told_as_it_is`). Those of an effect go through a pass of their own, `effected`, and
   through variants of `flown` and `splashed`, there only while one is in view, so `particles` alone run the shaders they did.
 
@@ -93,7 +95,7 @@ its place, its speed as far as `keeps_speed`, and how it looked then (`handed`).
 - **`burst`, `start_particles` and `stop_particles` are for an effect as well.** A burst lets the bursts of all its nodes go again
   (`what_waits_and_ends_is_let_go_within_its_time_and_again_as_it_is_asked`).
 - **Emitters have one trail each**, or none where another lets them go, and go by the fixed step (`an_effect_is_let_go_the_same_at_any_frame_rate`).
-- **None is made from the `particles` of an entity**, and the tools of an agent offer the nodes of materials alone.
+- **The tools of an agent offer the nodes of materials alone.**
 - What an effect costs over the part has not been measured.
 
 ## In the inspector
@@ -108,6 +110,20 @@ its place, its speed as far as `keeps_speed`, and how it looked then (`handed`).
 - **A name no node offers any more is said to be so and can be taken away** (`a_name_no_node_offers_any_more_is_shown_as_such_and_taken_away`). An entity with a `motion` or a `mind` shows none, since a
   `value` below it may be theirs. A `value` of another kind is marked, for the effect goes by what is usual.
 - **The rows show what the scene says**, not what a game has made of it as it plays, nor what a cutscene does at the moment it is stood at.
+
+## Made of the particles of an entity
+
+*Make an effect of its particles* (`MAKES_AN_EFFECT_OF_IT`), beside the name of the `particles` of the one entity that is chosen and in the palette, writes `effects/<id>.toml` and puts an `effect` that plays it in
+their place, one deed (`an_effect_is_made_of_the_particles_of_an_entity_and_plays_in_their_place_in_one_deed`). The file stays when the deed is taken back, as a prefab does, and opens on the canvas.
+
+- **`EffectFile::of_particles` says all the part does with one emitter**, and `number` goes on the `effect` part, so each particle draws the same chances and the picture is the same to the pixel
+  (`an_effect_made_of_particles_draws_the_picture_the_particles_drew`). Young, ripe and old are three stops of a curve.
+- **Where colour and glow change at once the curve of `nits` has up to eight stops.** The part goes in a straight line between the products of the two, an effect multiplies two lines, which at half the way
+  could be half as bright. The stops keep the light the same and only its hue strays (`a_glow_that_changes_with_its_colour_is_followed_and_how_far_it_is_off_is_told`).
+- **What it cannot say is told before**, in a dialog that may be left (`what_an_effect_cannot_say_of_particles_is_told_before_it_is_made_and_may_be_left_at_that`), and nothing is asked where nothing is
+  forgone: what the file leaves unsaid (`Unsaid`: a splash of another entity, a hue that strays by more than a hundredth, how large one is as it strikes, a burst of long ago, what is past a limit), others whose
+  `splashes` name it, lanes that set its fields, and the lines of scripts that reach its `particles` or call `burst` (`Forgone`). A lane that sets `particles.plays` sets `effect.plays` from then on.
+- **Not offered** with several chosen, nor where an `effect` stands beside the `particles` (`only_the_particles_of_one_entity_with_no_effect_beside_them_become_one`).
 
 ## On the canvas
 

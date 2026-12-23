@@ -31,6 +31,7 @@ pub enum Needs {
     AGameThatStands,
     AGameThatRuns,
     SomethingToSetDown,
+    ParticlesOfOne,
 }
 
 #[derive(Clone, Copy)]
@@ -107,6 +108,7 @@ impl Command {
                     && !bench.edits_a_flat_scene()
             }
 
+            Needs::ParticlesOfOne => bench.particles_that_may_be_an_effect().is_some(),
             Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),
 
             Needs::AnotherView => {
@@ -326,6 +328,18 @@ pub const MOVE_DOWN: Command = asks(
     |bench, _| bench.moves_the_chosen(Toward::TheLast),
 )
 .hinted("Put it after the one below it, under the same parent");
+pub const MAKES_AN_EFFECT_OF_IT: Command = asks(
+    "Make an effect of its particles",
+    "",
+    Icon::Hierarchy,
+    Needs::ParticlesOfOne,
+    |bench, _| {
+        if let Some(of) = bench.particles_that_may_be_an_effect().cloned() {
+            bench.asks.push(Ask::MakeAnEffectOf(of));
+        }
+    },
+)
+.hinted("Writes a file of nodes that lets go the same particles, and plays it in their place");
 pub const CLEAR_PARENT: Command = asks(
     "Clear parent",
     "",
@@ -566,7 +580,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 56] = [
+pub const ALL: [Command; 57] = [
     PLAY,
     RUNS_ON,
     TO_THE_NEXT_LINE,
@@ -596,6 +610,7 @@ pub const ALL: [Command; 56] = [
     MOVE_DOWN,
     CLEAR_PARENT,
     CUT_INTO_REGIONS,
+    MAKES_AN_EFFECT_OF_IT,
     ADDS_A_VIEW,
     ONE_VIEW,
     TWO_VIEWS,

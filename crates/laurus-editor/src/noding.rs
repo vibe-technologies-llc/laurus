@@ -1,4 +1,5 @@
 mod effecting;
+mod of_particles;
 
 use std::{collections::BTreeSet, path::PathBuf};
 

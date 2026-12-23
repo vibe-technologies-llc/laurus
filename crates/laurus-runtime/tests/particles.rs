@@ -1,6 +1,9 @@
 use std::{fs, time::Duration};
 
+use laurus_asset::Plain;
 use laurus_runtime::{Capture, Filming, Game, Size, Stage, captured};
+use laurus_scene::{Effect, EffectFile, Part, Particles};
+use toml::{Table, Value};
 
 use crate::{
     gpu_is_skipped,
@@ -130,5 +133,162 @@ fn a_sheet_of_frames_is_played_once_over_a_life_and_nothing_is_left_after_it() {
     assert!(second[2] > 150 && second[0] < second[2], "{second:?}");
     assert!(aside[0] < 60, "{aside:?}");
     assert!(gone[0] < 60 && gone[2] < 60, "{gone:?}");
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const SEES_WHAT_GOES: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -40.0
+
+[wind]
+speed = 2.0
+
+[entities.eyes]
+place.at = [0.0, 1.0, 5.0]
+view = { field = 50.0 }
+
+[entities.ground]
+model.file = "models/ground.glb"
+
+"#;
+
+fn smoke() -> Particles {
+    Particles {
+        a_second: 60.0,
+        young_nits: 40.0,
+        ripe_nits: 40.0,
+        old_nits: 40.0,
+        old_colour: [0.2, 0.3, 0.8],
+        swirls: 0.6,
+        spin: 60.0,
+        number: 3,
+        ..Particles::default()
+    }
+}
+
+fn sparks() -> Particles {
+    Particles {
+        a_second: 5.0,
+        burst: 80,
+        already_going: false,
+        from: "box".to_owned(),
+        size: [1.0, 0.2, 1.0],
+        speed: 4.0,
+        spread: 40.0,
+        weight: 1.0,
+        drag: 0.2,
+        streaks: 0.04,
+        strikes: "bounces".to_owned(),
+        ripe: 0.6,
+        young_size: 0.12,
+        ripe_size: 0.1,
+        old_size: 0.02,
+        young_opacity: 1.0,
+        ripe_opacity: 1.0,
+        old_opacity: 1.0,
+        young_nits: 3000.0,
+        ripe_nits: 2000.0,
+        ragged: 0.0,
+        ..Particles::default()
+    }
+}
+
+#[test]
+fn an_effect_made_of_particles_draws_the_picture_the_particles_drew() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = gpu();
+    let scratch = Scratch::with_a_scene();
+    let into = scratch.path("shown.png");
+    let scene = scratch.path("scene.toml");
+
+    let ground = scratch.path("models/ground.glb");
+
+    fs::write(ground, Plain::Ground.as_glb()).expect("a model");
+
+    let drawn = |part: &str, says: Table| {
+        let parts = Table::from_iter([(part.to_owned(), Value::Table(says))]);
+        let one = Table::from_iter([("one".to_owned(), Value::Table(parts))]);
+        let plays = Table::from_iter([("entities".to_owned(), Value::Table(one))]);
+
+        fs::write(&scene, format!("{SEES_WHAT_GOES}{plays}")).expect("a scene");
+
+        let mut stage =
+            Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a scene");
+
+        stage.wait_for_what_is_coming();
+
+        assert!(stage.missing().is_empty(), "{:?}", stage.missing());
+
+        for _ in 0..72 {
+            stage.advance(Duration::from_secs(1) / 60);
+        }
+
+        let capture = Capture {
+            view: Some("eyes"),
+            size: Size {
+                width: ACROSS as u32,
+                height: ACROSS as u32,
+            },
+            frames: 2,
+            filming: Filming::Settled,
+            hdr: false,
+            upscalers: None,
+            accounts: false,
+            counts_rays: false,
+            peeks_at: None,
+            into: &into,
+        };
+
+        captured(&gpu, &mut stage, &capture).expect("a capture");
+
+        shown(&into).1
+    };
+
+    let passes_through = Particles {
+        strikes: "passes".to_owned(),
+        ..sparks()
+    };
+
+    for (particles, at_most) in [(smoke(), 1), (passes_through, 1), (sparks(), 6)] {
+        let effect = EffectFile::of_particles(&particles);
+
+        fs::write(scratch.path("made.toml"), effect.written()).expect("an effect");
+
+        let nothing = drawn(
+            "lamp",
+            Table::from_iter([("lumens".to_owned(), 0.0.into())]),
+        );
+        let as_a_part = drawn(Particles::NAME, particles.written());
+        let as_an_effect = drawn(
+            Effect::NAME,
+            Effect {
+                file: "made.toml".to_owned(),
+                number: particles.number,
+                ..Effect::default()
+            }
+            .written(),
+        );
+        let apart = |one: &[u8], other: &[u8]| {
+            one.iter()
+                .zip(other)
+                .map(|(one, other)| one.abs_diff(*other))
+                .max()
+                .expect("pixels")
+        };
+
+        assert!(apart(&nothing, &as_a_part) > 60);
+        assert!(
+            apart(&as_a_part, &as_an_effect) <= at_most,
+            "{}",
+            apart(&as_a_part, &as_an_effect)
+        );
+    }
+
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
