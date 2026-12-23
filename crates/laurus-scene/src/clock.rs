@@ -15,6 +15,7 @@ pub struct Clock {
     pub since_the_start: Duration,
     pub passed_outside: Duration,
     pub pace: f32,
+    pub slowed: f32,
     pub is_paused: bool,
     pub frames: u64,
     pub steps: u64,
@@ -28,6 +29,7 @@ impl Default for Clock {
             since_the_start: Duration::ZERO,
             passed_outside: Duration::ZERO,
             pace: 1.0,
+            slowed: 1.0,
             is_paused: false,
             frames: 0,
             steps: 0,
@@ -39,6 +41,10 @@ impl Default for Clock {
 impl Clock {
     pub const fn seconds(&self) -> f32 {
         self.passed.as_secs_f32()
+    }
+
+    pub const fn goes_at(&self) -> f32 {
+        self.pace * self.slowed
     }
 }
 

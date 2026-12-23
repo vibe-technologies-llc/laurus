@@ -56,6 +56,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "morph",
     "morphs",
     "moves_less",
+    "pace",
     "path",
     "player",
     "players",

@@ -11,7 +11,7 @@ use std::{
 use laurus_input::Player;
 use laurus_net::{Channel, Code, Key, PublicKey};
 use laurus_platform::{Event, Key as Pressed, Press};
-use laurus_scene::{Id, Known, Name, Place, Scene, Written};
+use laurus_scene::{Clock, Id, Known, Name, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 use parking_lot::Mutex;
 
@@ -591,3 +591,43 @@ mod shoving;
 mod together;
 mod unconfirmed;
 mod unlike;
+
+#[test]
+fn a_world_played_by_several_goes_at_one_pace_and_says_so_to_who_would_slow_it() {
+    const SLOWS: &str = r#"
+        fn begins() { me.name = if slow_down(0.0, 9.0, 0.0) { "slowed" } else { "as ever" }; }
+    "#;
+
+    for hosts in [false, true] {
+        let mut game = game_of(Vec::new());
+
+        if hosts {
+            game.world.insert_resource(
+                Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting"),
+            );
+        }
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read("slows.rhai", SLOWS)
+            .expect("a script");
+
+        let slows = game
+            .world
+            .spawn(Script {
+                file: "slows.rhai".to_owned(),
+                ..Script::default()
+            })
+            .id();
+
+        for _ in 0..10 {
+            game.advance(A_FRAME);
+        }
+
+        let name = game.world.get::<Name>(slows).map(|name| name.0.as_str());
+        let went = game.world.resource::<Clock>().since_the_start;
+
+        assert_eq!(name, Some(if hosts { "as ever" } else { "slowed" }));
+        assert_eq!(went > A_FRAME * 9, hosts);
+    }
+}

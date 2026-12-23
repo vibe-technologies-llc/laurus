@@ -543,3 +543,37 @@ impl Taken {
         write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use laurus_scene::{Clock, Scene};
+    use laurus_script::{Script, Scripts};
+    use toml::Value;
+
+    use super::{PACE, besides};
+    use crate::game::Game;
+
+    #[test]
+    fn a_world_saved_while_it_is_slowed_comes_back_at_its_usual_pace() {
+        let mut game = Game::default();
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read("a.rhai", "fn begins() { slow_down(0.25, 9.0, 0.0); }")
+            .expect("a script");
+        game.world.spawn(Script {
+            file: "a.rhai".to_owned(),
+            ..Script::default()
+        });
+        game.begin(&Scene::default()).expect("it begins");
+        game.advance(Duration::from_millis(100));
+
+        let clock = *game.world.resource::<Clock>();
+        let saved = besides(&game.world, "a.toml");
+
+        assert!((clock.goes_at() - 0.25).abs() < 1e-6);
+        assert_eq!(saved[PACE], Value::Float(1.0));
+    }
+}

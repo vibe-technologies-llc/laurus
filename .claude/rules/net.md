@@ -370,6 +370,9 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   of the person who has it, and no script need say so; the host asks for as many players as its persons name. Whoever
   has the number walks as them alone: a player at the host's screen who took it with a pad keeps it, and who joins
   after that is given the next one free.
+- **A world played by several goes at one pace.** Who joined foresees their own steps by the same clock, so a host whose world
+  slowed would drift from everyone in it: `slow_down` does nothing while there is a `Net` and says so by `false`, for the host and
+  for who joined (`a_world_played_by_several_goes_at_one_pace_and_says_so_to_who_would_slow_it`).
 - **Both ends move them by the same steps**: the host moves the person of one who joined once for each step it takes from
   them and not by its own clock (`walks_alone`), so after step n both have done the same, whatever was late between.
 - **The host says where they stand after which step** (`Stood`), exactly, on the `Sequenced` channel. Who joined looks up

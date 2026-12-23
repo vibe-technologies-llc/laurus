@@ -229,6 +229,51 @@ fn a_sound_that_loops_goes_on_and_is_still_while_the_world_is() {
 }
 
 #[test]
+fn a_world_that_is_stopped_for_a_moment_is_silent_but_for_what_is_heard_everywhere() {
+    let heard_while_stopped = |everywhere: bool| {
+        let mut room = Room::with([(
+            "bell",
+            at([0.0, 0.0, -1.0]).with(&Sound {
+                loops: true,
+                everywhere,
+                ..ringing()
+            }),
+        )]);
+
+        room.passes(true);
+        room.game
+            .world
+            .resource_mut::<Scripts>()
+            .read("stops.rhai", "fn begins() { slow_down(0.0, 0.5, 0.0); }")
+            .expect("a script");
+        room.game.world.spawn(Script {
+            file: "stops.rhai".to_owned(),
+            ..Script::default()
+        });
+
+        for _ in 0..3 {
+            room.passes(true);
+        }
+
+        let stopped = room.passes(true);
+
+        for _ in 0..12 {
+            room.passes(true);
+        }
+
+        (stopped, room.passes(true))
+    };
+
+    let (bell, bell_after) = heard_while_stopped(false);
+    let (music, music_after) = heard_while_stopped(true);
+
+    assert!(bell < SILENT, "{bell}");
+    assert!(bell_after > 0.01, "{bell_after}");
+    assert!(music > 0.01, "{music}");
+    assert!(music_after > 0.01, "{music_after}");
+}
+
+#[test]
 fn a_wall_in_between_muffles_a_sound_and_what_makes_it_does_not() {
     let in_a_shell = || {
         at([0.0, 0.0, -10.0])

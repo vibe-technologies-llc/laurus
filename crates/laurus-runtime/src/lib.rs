@@ -136,6 +136,8 @@ mod shelter;
 #[cfg(target_os = "linux")]
 mod skies;
 #[cfg(target_os = "linux")]
+mod slowing;
+#[cfg(target_os = "linux")]
 mod sound;
 #[cfg(target_os = "linux")]
 mod speech;

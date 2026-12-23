@@ -59,6 +59,9 @@ fn strikes(eyes, figure, is_hard) {
     let newton_seconds = if is_hard { 130.0 } else { 20.0 };
 
     strike(figure, chest, ahead * newton_seconds);
+
+    if is_hard { slow_down(0.0, 0.06, 0.0); }
+
     rises(chest + vec(random(-0.3, 0.3), 0.1, 0.0), is_hard);
 }
 

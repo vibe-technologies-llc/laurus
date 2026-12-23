@@ -101,6 +101,7 @@ use crate::{
     screen::{WINDOW, of_the_window},
     scripts::scripting,
     shelter::shelter_is_looked_for,
+    slowing::{self, Slowing, slows_by_now},
     sound::{Sound, engine::Engine},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
@@ -262,6 +263,7 @@ impl Default for Game {
         world.init_resource::<Volumes>();
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
+        world.init_resource::<Slowing>();
         world.init_resource::<CrouchStays>();
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
@@ -387,6 +389,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(brought::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world.resource_mut::<Scripts>().also_know(slowing::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
@@ -794,10 +797,14 @@ impl Game {
         let passed = if clock.is_paused {
             Duration::ZERO
         } else {
-            really_passed
-                .min(LONGEST_FRAME)
-                .mul_f32(pace_within_bounds(clock.pace))
+            let passed = really_passed.min(LONGEST_FRAME);
+            let slowed = slows_by_now(&mut self.world, passed);
+
+            self.world.resource_mut::<Clock>().slowed = slowed;
+
+            passed.mul_f32(pace_within_bounds(clock.pace) * slowed)
         };
+
         let crouch_stays = *self.world.resource::<CrouchStays>();
         let also_looked = self.world.resource::<AlsoLooked>().clone();
         let looks_beside = self.world.resource::<LooksBeside>().clone();

@@ -11,7 +11,7 @@ use bevy_ecs::{
 };
 use laurus_interface::{Interface, Label, Rect, Seen, Style, Words};
 use laurus_physics::Limp;
-use laurus_scene::{Id, Known};
+use laurus_scene::{Clock, Id, Known};
 use laurus_script::{Faults, Said, script_keeps_the};
 
 use super::Brought;
@@ -182,6 +182,7 @@ fn the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing
     let mut was_none_there = 0;
     let mut most = 0;
     let mut fell = false;
+    let mut stopped = false;
 
     for _ in 0..SECONDS * FRAMES_A_SECOND {
         sample.plays(1);
@@ -193,6 +194,7 @@ fn the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing
         most = most.max(there.len());
         seen.extend(there);
         fell |= sample.0.game.world.get::<Limp>(figure).is_some();
+        stopped |= sample.0.game.world.resource::<Clock>().slowed == 0.0;
 
         if let Said::Count(left) = sample.keeps("ammunition") {
             spent.insert(left);
@@ -211,6 +213,7 @@ fn the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing
     assert!(seen.len() > 5, "{seen:?}");
     assert!(was_none_there > 0);
     assert!(fell);
+    assert!(stopped);
     assert_eq!(most, 1);
     assert_eq!(spent, (0..12).chain([12]).collect());
     assert!(healths.contains(&100) && healths.iter().any(|health| *health < 30));

@@ -748,9 +748,9 @@ impl Sounds {
             .collect();
         let passing = Passing {
             in_the_world: clock.passed.as_secs_f64(),
-            pace: f64::from(clock.pace),
+            pace: f64::from(clock.goes_at()),
             really: really_passed.as_secs_f64(),
-            is_still: clock.is_paused || clock.pace <= 0.0,
+            is_still: clock.is_paused,
         };
 
         let Heeded {
@@ -996,6 +996,12 @@ impl Sounds {
                 .paced(pace)
                 .quieted(volumes.share(&sound.group) * volume * volume);
 
+            if passing.is_still || pace <= 0.0 {
+                playing.goes = 0.0;
+
+                continue;
+            }
+
             audible.push(Audible {
                 of: *of,
                 piece: piece.clone(),
@@ -1003,15 +1009,13 @@ impl Sounds {
                 heard,
             });
 
-            if passing.is_still {
-                playing.goes = 0.0;
-
-                continue;
-            }
-
             let lasts = piece.lasts().as_secs_f64();
 
-            playing.goes = heard.pace() / passing.pace;
+            playing.goes = if passing.pace > 0.0 {
+                heard.pace() / passing.pace
+            } else {
+                0.0
+            };
             playing.seconds += passed * heard.pace() / pace;
 
             if sound.loops {
@@ -1021,7 +1025,7 @@ impl Sounds {
             }
         }
 
-        audible.retain(|one| !passing.is_still && one.heard.loudness() > INAUDIBLE);
+        audible.retain(|one| one.heard.loudness() > INAUDIBLE);
         audible.sort_by(|one, other| {
             other
                 .heard

@@ -399,8 +399,11 @@ gone = true
   (`what_moves_by_steps_stands_between_the_last_two_of_them`): `Place` is the truth, `Standing`
   what is seen. Where something truly is, in a step, is `truly_standing`.
 - **There is one `Clock`**, and `passed` is the time of what is running, a step or a frame, so a
-  system reads the same field in both. It is scaled by `pace` and nothing when paused;
+  system reads the same field in both. It is scaled by `goes_at` and nothing when paused;
   `share_of_a_step` says how far the frame stands between two steps.
+- **`goes_at` is `pace` times `slowed`.** `pace` is a plugin's or a test's to set, `slowed` is what scripts asked for
+  (`slow_down`, `script.md`) and the engine writes it every frame. A step is as long as ever and only as many of them come as the
+  world's time is due, so what a world does while it is slowed is what it does at any frame rate.
 - **Systems that touch the same thing say which goes first.** `has_one_order` refuses a schedule
   that leaves it open, and the engine's own is held to it; a plugin's test asks the same
   (`systems_that_may_run_either_way_round_are_refused`).
@@ -493,7 +496,8 @@ gone = true
   (`what_a_plugin_holds_comes_back_with_a_save_and_outlives_a_game_without_the_plugin`). Two of one name are refused as the
   game is made, and a number that is not finite is refused both ways, so nothing is saved that could not be loaded.
 - **`pause` stops the `Clock`**: no step runs and the world is silent, while frames go on with no time in
-  them, so scripts and menus are heard (`a_game_that_is_paused_stands_still_and_hears_that_it_goes_on`).
+  them, so scripts and menus are heard (`a_game_that_is_paused_stands_still_and_hears_that_it_goes_on`). What slows the world waits
+  with it, and a menu goes at its own pace whatever the world does (`a_pause_and_a_menu_hold_a_slowed_world_as_it_is_and_are_not_slowed`).
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.

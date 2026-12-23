@@ -121,7 +121,9 @@ for them (`Sink`, in `laurus-pipewire`).
   with no sound (`a_sound_ends_though_nothing_can_be_heard`), and one that comes into earshot is
   heard from where it has got to. Setting `plays` again begins it again.
 - **The world's clock is the sound's**: paused is silent, half as fast is an octave lower. What is
-  `everywhere` keeps real time and pauses with the rest.
+  `everywhere` keeps real time and pauses with the rest, but goes on through a world a script stopped for a moment, or
+  every blow would cut the music
+  (`a_world_that_is_stopped_for_a_moment_is_silent_but_for_what_is_heard_everywhere`).
 - **What a sound meets on its way is asked of `Hearing`** (`physics.md`): the solids, and the models that have none.
   A model without a `solid` is a wall by its own triangles, off by a fiftieth of its size and at most a tenth of a metre
   (`barrier_of`, `models/heard.rs`). What is cut by its picture, a leaf light falls through and what is skinned or hangs from a

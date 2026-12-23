@@ -329,7 +329,7 @@ pub fn what_rolls(world: &World) -> Rolls {
         pace: if clock.is_paused {
             0.0
         } else {
-            pace_within_bounds(clock.pace)
+            pace_within_bounds(clock.goes_at())
         },
     }
 }

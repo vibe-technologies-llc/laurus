@@ -47,6 +47,14 @@ fn each_frame(seconds) {
   so `me.fade(0.0, 0.5, "out")`. They are the `VERBS` of `eased.rs` in `laurus-runtime`. The curve is one of `linear`, `in`,
   `out` and `in-out`, and another is a `Refusal` a script can `catch`; numbers past what makes sense are held to it. They
   start from where the part stands and run on the clock, so they are played again the same (`interface.md`, *What eases*).
+- **`slow_down(to, seconds, eases)` slows the world for a while of the person's own time**, or stops it at 0, and `pace()` says how
+  fast it goes. They are the `VERBS` of `slowing.rs` in `laurus-runtime`. `seconds` is how long it holds, and it is eased there
+  and back over `eases` more each way, worked out exactly over each frame, so the world has come as far at any frame rate
+  (`a_slowed_world_goes_as_far_at_every_frame_rate`). Of several the slowest holds and the others wait out their time under
+  it, so a stop at a blow works within slow motion and that goes on after. The same asked again is held on, not added, and
+  asking for 1 ends them all. It is held between 0 and 1 and to a minute: a world made faster is a plugin's, by the `Clock`.
+  No save keeps it, and a scene begun or loaded goes at its usual pace. Over the network it does nothing and says so by
+  `false` (`net.md`).
 - **`bring(scene, at, given)` makes a prefab with what is its own.** `at` is a vector to stand at or an entity to hang from,
   `given` a table of the ids within it, of their parts and of their fields, checked before anything is made
   (`what_cannot_be_brought_is_refused_with_why_and_leaves_nothing_behind`). `goes_after(entity, seconds)` and
