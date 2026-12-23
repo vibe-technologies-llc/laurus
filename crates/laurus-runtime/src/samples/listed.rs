@@ -94,6 +94,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(2.0),
     Sample::of(
+        "wreck",
+        "What is left lying",
+        "A timber bridge that falls into the water and floats, and a heap somebody walks around",
+    )
+    .after(9.0),
+    Sample::of(
         "wired",
         "Surfaces of nodes",
         "Materials made on the canvas of nodes: moss on tiles, and rust",

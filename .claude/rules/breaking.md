@@ -24,6 +24,7 @@ paths:
   - "scenes/breaking.toml"
   - "scenes/scripts/breaks.rhai"
   - "scenes/rubble.toml"
+  - "scenes/wreck.toml"
   - "scenes/scripts/rubble.rhai"
   - "scenes/smash.toml"
   - "scenes/scripts/smash.rhai"
@@ -311,6 +312,10 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
   (`what_it_costs_to_look_through_thousands_of_wholes_that_stand_still`).
 - **Sixteen walls of 56 pieces struck together** (`what_a_row_of_walls_struck_together_costs`): the steps they break in take 1.1 to 1.9 milliseconds each. Broken all in one
   they took 7 in the step their pieces became solid and 8.5 when these met one another. What tumbles afterwards is 4 at the worst.
+- **512 pieces in water** (`what_a_step_costs_while_as_many_pieces_as_may_float`), 43 crates that break as they fall on a pond, the least of three runs of each step: 4.9 milliseconds in the
+  worst second and 4.1 as all of them float, where the same over dry ground are 3.4 and 2.3. The slowest step is 6.7.
+- **512 pieces in the mesh** (`what_a_step_costs_while_somebody_walks_among_as_many_pieces_as_may_lie`), as one walks among them: 4.2 milliseconds in the worst second and 2.7 as they lie, where the same are
+  3.8 and 2.3 with nobody to go around them. The tiles themselves are laid on threads. A scene where nobody finds a way pays nothing.
 - **A frame at 1920 by 1080**: `scenes/breaking.toml` broken into some 130 pieces takes 0.07 milliseconds more to build its structure for and 0.6 more
   to trace than whole.
 
@@ -319,3 +324,6 @@ at two, and `G` throws more. `laurus plain crate <file.glb>` and `laurus plain w
 
 `scenes/rubble.toml` is the sample of pieces that break on: a ball falls on the uppermost of three floors, whose pieces break the next and theirs the last, breaking again where they
 strike hard, and `scenes/scripts/rubble.rhai` raises dust and a knock where it is told that one struck. In `scenes/smash.toml` the crate, the disc and the wheel break again.
+
+`scenes/wreck.toml` is the sample of what pieces go on doing: a weight falls through a bridge of timber, whose pieces float in the pool under it, and a slab of brick comes down in the way of somebody
+who walks up and down there and goes around what is left of it.

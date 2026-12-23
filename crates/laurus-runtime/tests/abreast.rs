@@ -12,7 +12,7 @@ use crate::staging::Scratch;
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const FRAMES_PLAYED: usize = 10 * 60;
-const SAMPLES: [&str; 11] = [
+const SAMPLES: [&str; 12] = [
     "arrival.toml",
     "breaking.toml",
     "car.toml",
@@ -24,6 +24,7 @@ const SAMPLES: [&str; 11] = [
     "rubble.toml",
     "watch.toml",
     "weather.toml",
+    "wreck.toml",
 ];
 
 fn the_sample(name: &str) -> PathBuf {
