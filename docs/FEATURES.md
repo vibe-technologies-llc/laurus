@@ -72,8 +72,6 @@ and holds what comes next.
   shop window now pays for the light on its panes. `render.md` has what was tried: sharing lamps or paths every other frame saves 0.5 ms and costs light in a dim room.
 - [S] **A weave lit by one lamp far aside keeps its light** (`render.md`): it has 0.63 to 0.83 of it, by the estimate of how each thread faces the light
   (`answeredAgainstTheFlat`), without which it is whole.
-- [S] **The truth of the arcade settled** (`scene.md`): it is 12 % brighter after 16384 frames than after 1024, for no reason found, and `--scored` stops at 4096, so its
-  errors are held to what is not yet the truth.
 - [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
   the same seam (`render.md`, *Behind a seam*), already first in the order on AMD's cards and kept from them as
   shipped for Direct3D 12 alone: FSR SDK 2.4 carries Ray Regeneration 1.2.1 for it and Windows 11 alone, on an RX
