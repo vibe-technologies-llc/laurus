@@ -20,6 +20,8 @@ public struct Airing
 static const uint STREAM_OF_THE_GLANCES = 21;
 static const float ALIKE = 12.0;
 static const float LEAST_MIRRORED = 0.004;
+static const uint TAPS_OF_THE_AIR = 4;
+static const float AIR_REACHES = 2.0;
 
 [[vk::binding(20, 0)]] RWTexture2D<float4> light;
 [[vk::binding(22, 0)]] Texture2D<float4> lit;
@@ -50,15 +52,14 @@ float3 airSeenBy(uint2 pixel, float share)
 
     float2 at = (float2(pixel) + 0.5) * 0.5 - 0.5;
     int2 corner = int2(floor(at));
-    float2 part = frac(at);
     float3 sum = 0.0;
     float together = 0.0;
 
-    for (uint tap = 0; tap < 4; tap++)
+    for (uint tap = 0; tap < TAPS_OF_THE_AIR * TAPS_OF_THE_AIR; tap++)
     {
-        int2 aside = int2(tap & 1, tap >> 1);
-        float4 one = shafts[clamp(corner + aside, int2(0), size - 1)];
-        float2 near = lerp(1.0 - part, part, float2(aside));
+        int2 beside = corner + int2(tap % TAPS_OF_THE_AIR, tap / TAPS_OF_THE_AIR) - 1;
+        float4 one = shafts[clamp(beside, int2(0), size - 1)];
+        float2 near = AIR_REACHES - abs(float2(beside) - at);
         float weight = (near.x * near.y + 1e-3)
             * (one.a > 0.0 ? exp(-ALIKE * abs(one.a - share)) : 1e-6);
 

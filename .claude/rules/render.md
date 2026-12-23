@@ -860,6 +860,9 @@ once and nothing of colour is written twice.
     bit for each lamp within `SHARE_OF_ITS_REACH_NEARBY`, a quarter, of its reach (`firstWordOfTheNearOf`). Those are all asked, and of the rest, which give the air less than a
     step of black each, one in four for four times as much, another at each of any four neighbours, of the steps and of the frames. Played it is as noisy as with all asked,
     settled the same to 0.2 of 255, and 1.2 ms where it was 3.1 in Bistro.
+  - **`aired` takes the air from sixteen of its pixels, by a tent two of them wide each way**: whose turn a dim lamp has and where a step falls go by
+    twos, so a tent of that width holds as much of each turn wherever it stands. From the four nearest alone the steps were seen as a weave over fog by
+    night while played (`the_steps_a_frame_takes_through_fog_lit_by_a_lamp_are_not_seen_in_it`). It costs 0.03 ms at 1920x1080.
 - **Where a map or the G-buffer cannot say, a ray does** (`beyond`), before `shone`, which adds what it found. What is seen through glass
   and water: the path the eye takes, bent as a traced one is, tinted and taken by what fills it, through `PANES_SEEN_THROUGH` surfaces. What it
   meets is lit by the lamps of the cell it falls in on the screen, by the probes and by one ray to the sun, which knows what glass and water

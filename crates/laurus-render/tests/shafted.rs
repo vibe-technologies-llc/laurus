@@ -1,13 +1,19 @@
 use glam::{DVec3, Mat3, Vec3};
+use laurus_platform::Size;
 use laurus_render::{Exposure, Fog, Form, Grading, Inside, Lamp, Lens, Murk, Shutter, Sky, View};
 
 use crate::{
     glass::glass,
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, Square, floor, matt},
+    lighting::{Lit, NIGHT, Square, floor, matt, walked},
+    particles::RASTERIZED,
     probed::{Compared, Differs, compared_in},
 };
 
+const SEEN: Size = Size {
+    width: 256,
+    height: 256,
+};
 pub(crate) const AS_TRACED: Differs = Differs {
     together: 0.04,
     a_block: 0.12,
@@ -95,6 +101,40 @@ fn light_falls_in_shafts_through_dust_as_traced() {
     for (light, stops) in [((&[][..], noon), 13.0), ((&[lamp()][..], NIGHT), 4.0)] {
         in_dust(light, stops).is_within(&AS_TRACED);
     }
+}
+
+fn grain_of(light: &[[f32; 4]]) -> f32 {
+    let greens: Vec<f32> = light.iter().map(|[_, green, _, _]| *green).collect();
+    let apart: f32 = greens
+        .chunks(SEEN.width as usize)
+        .flat_map(|row| row.windows(5))
+        .map(|near| (near[2] - 0.5 * (near[0] + near[4])).abs())
+        .sum();
+
+    apart / greens.iter().sum::<f32>()
+}
+
+#[test]
+fn the_steps_a_frame_takes_through_fog_lit_by_a_lamp_are_not_seen_in_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.0)]).seen_at(SEEN);
+
+    lit.fog = Some(DUSTY);
+
+    let light = lit.filmed(
+        &[lamp()],
+        NIGHT,
+        RASTERIZED,
+        walked(aside(4.0), DVec3::X * 0.01, 3),
+    );
+    let grain = grain_of(&light);
+
+    assert!(grain < 0.014, "neighbours differ by {grain} of the light");
+
+    lit.heard_nothing();
 }
 
 #[test]
