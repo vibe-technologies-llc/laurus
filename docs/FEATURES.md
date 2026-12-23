@@ -211,6 +211,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   posed by the frame and shelter is asked by the step; and what is cut out by its picture, as leaves are, keeps no wind off, for want of how much of it is filled.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
+- [M] **Broken things that go on acting on the world** (`breaking.md`): pieces are solid, have weight and are thrown today, and that is where it ends. Left: a piece struck hard enough breaks again into smaller
+  ones, down to a size that is said; a heavy piece that falls on something else that breaks, breaks it, and so on from one to the next, bounded a step as breaking is now; pieces float, splash and are
+  carried by water, push cloth and characters, and stand in the way of walkers, who go around a heap; what a piece strikes and how hard is told to scripts, so a game gives it a sound, dust or a wound; and what held
+  water, a flame or a lamp lets it go when it breaks. What of this already follows from a piece being a body is held to by a test and not built twice. The same at every frame rate, in a save and for who joined, as breaking is.
 
 ## Animation
 

@@ -36,3 +36,4 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 1. Effects made of nodes.
 2. The sample scenes opened from the editor.
 3. A street at night in the rain.
+4. Broken things that go on acting on the world.
