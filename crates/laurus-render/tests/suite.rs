@@ -37,6 +37,7 @@ mod rays;
 mod reconstructing;
 mod shafted;
 mod shaping;
+mod slivers;
 mod starting;
 mod staying;
 mod streaming;

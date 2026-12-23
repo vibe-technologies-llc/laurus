@@ -5,6 +5,9 @@ import shared.shape;
 import shared.viewed;
 
 static const float MOST_FRAMES = 32.0;
+static const float MOST_FRAMES_ON_THE_MOVE = 8.0;
+static const float ON_THE_MOVE_IN_PIXELS = 0.25;
+static const float ALL_OF_THE_SUN = 1.0;
 static const float FRAMES_BEFORE_A_PIXEL_STANDS_ALONE = 1.0;
 static const float CHANGED = 0.25;
 static const float ON_ONE_PLANE = 0.02;
@@ -74,6 +77,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float spread = sqrt(max(square - around * around, 0.0));
     float3 past = 0.0;
     float frames = 0.0;
+    float moves = 0.0;
 
     if (shading.remembers != 0)
     {
@@ -88,13 +92,17 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
         bool changed = abs(luminance(held.rgb) - around) > 2.0 * spread + CHANGED;
 
-        past = held.rgb;
+        moves = saturate(length(moved.xy) / ON_THE_MOVE_IN_PIXELS);
+
+        float reach = lerp(ALL_OF_THE_SUN, spread, moves);
+
+        past = clamp(held.rgb, mean - reach, mean + reach);
         frames = taps.together > 0.0 && !changed ? held.a : 0.0;
     }
 
     float alone = saturate(frames / FRAMES_BEFORE_A_PIXEL_STANDS_ALONE);
 
-    frames = min(frames + 1.0, MOST_FRAMES);
+    frames = min(frames + 1.0, lerp(MOST_FRAMES, MOST_FRAMES_ON_THE_MOVE, moves));
     sunNow[pixel] = toTheNearestHalf(float4(
         lerp(past, lerp(mean, own, alone), 1.0 / frames),
         frames));

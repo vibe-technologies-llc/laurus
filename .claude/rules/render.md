@@ -428,6 +428,9 @@ guard, so what it learnt of probes is read before those are built.
   neighbours say the shadow moved, and `composed` multiplies it by the sun on the surface itself.
   Filtered as light, the shadow of a cable and the weave of a cloth were smeared away
   (`a_floor_half_in_the_shade_is_sunlit_alike_live_and_traced_to_the_end`).
+  On the move what is remembered is held to the spread of the pixels about on the same plane, and for `MOST_FRAMES_ON_THE_MOVE` at most: read between
+  pixels every frame it spreads a little each time, and over 32 frames a sliver of sun below a curtain was smeared ten pixels wide along the way one walked,
+  most of what the arcade got wrong (`slivers_of_sun_on_a_floor_are_as_sharp_walked_as_still`).
 - **Fewer pixels are traced than are shown** (`Traced`, the share of each side). Everything up to
   `composed` runs at the traced size, on the texture detail of the shown one; `resolved`, or FSR 4
   in its place (`upscaling.md`), and `settled` gather the shown picture from where the jitter put each sample. Two thirds of each
