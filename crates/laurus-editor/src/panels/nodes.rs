@@ -144,6 +144,7 @@ pub const fn icon_of(sort: Sort) -> Icon {
         Sort::Number | Sort::Reckon | Sort::Shaped | Sort::Remap | Sort::Mix => Icon::Adjust,
         Sort::Colour | Sort::Ramp | Sort::Tint => Icon::Paint,
         Sort::Switch => Icon::Check,
+        Sort::Shared => Icon::List,
         Sort::Picture => Icon::Picture,
         Sort::Spot | Sort::Place => Icon::Place,
         Sort::Tiled | Sort::Cells => Icon::Tiles,
@@ -307,7 +308,8 @@ impl Nodes {
         let wrong = what_is_wrong(bench, file, graph);
 
         if let Some(roots) = bench.where_scripts_are() {
-            self.pictures.follows(file, (graph, &within), &roots);
+            self.pictures
+                .follows(file, (graph, &within), (&roots, &bench.shared));
         }
 
         self.head(ui, bench, file);

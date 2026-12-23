@@ -813,6 +813,10 @@ impl Files {
                 bench.asks.push(Ask::OpenMaterial(found.file.clone()));
             }
 
+            Some(Item::File(found)) if found.kind == Kind::Values => {
+                bench.asks.push(Ask::OpenShared(Some(found.file.clone())));
+            }
+
             Some(Item::File(found)) if found.kind == Kind::Shader => {
                 bench.asks.push(Ask::OpenScript(found.file.clone()));
             }
@@ -984,6 +988,7 @@ impl Files {
                     Kind::Font => "Drag onto the font of words to set it",
                     Kind::Sky => "Double-click or drag into the viewport to set it as the sky",
                     Kind::Material => "Click to change it, drag onto a model to have it worn",
+                    Kind::Values => "Click to change what every material reads",
 
                     Kind::Shader => {
                         "Double-click to open it, drag onto the code of a material to have it worked out by it"
@@ -1014,6 +1019,10 @@ impl Files {
 
                 if response.double_clicked() && found.kind == Kind::Shader {
                     bench.asks.push(Ask::OpenScript(found.file.clone()));
+                }
+
+                if found.kind == Kind::Values && response.clicked() {
+                    bench.asks.push(Ask::OpenShared(Some(found.file.clone())));
                 }
 
                 if found.kind == Kind::Material {
@@ -1325,6 +1334,10 @@ fn makes_in(ui: &mut Ui, bench: &mut Bench, folder: Option<&str>) {
 }
 
 fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
+    if found.kind == Kind::Values && ui.button((Icon::Edit.atom(), "Open")).clicked() {
+        bench.asks.push(Ask::OpenShared(Some(found.file.clone())));
+    }
+
     let said = match found.kind {
         Kind::Picture => MAKES_ONE_OF_IT,
         Kind::Material => MAKES_ONE_AFTER_IT,

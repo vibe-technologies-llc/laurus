@@ -7,8 +7,8 @@ use laurus_core::MOST_PROPERTIES;
 
 use super::{
     Carries, EASED, FILE, Fault, GIVES, HINT, HOLDS, HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH,
-    HOLDS_RELIEF, Node, Nodes, OF, STOPS, Said, Socket, Sort, TEXT, USUAL, Unwired, VALUE, WAY,
-    What, Wire,
+    HOLDS_RELIEF, Node, Nodes, OF, READS, STOPS, Said, Socket, Sort, TEXT, USUAL, Unwired, VALUE,
+    WAY, What, Wire,
 };
 use crate::{id::Id, material::Values, value::Value};
 
@@ -625,6 +625,7 @@ impl Teller {
                 Some(format!("my.{name}"))
             }
 
+            (Sort::Shared, _) => Some(format!("my.{}", self.declared_as(&full, node))),
             (Sort::Picture, "picture") => Some(self.picture(frame, scope, (id, node))?),
             (Sort::Spot, _) if node.number("set") == 0.0 => Some("place.spot".to_owned()),
             (Sort::Place, "own") => Some("place.own()".to_owned()),
@@ -743,6 +744,7 @@ impl Teller {
         Ok(match node.is {
             Sort::Number => ("float", self.number((&full, USUAL), node.number(USUAL))),
             Sort::Switch => ("bool", node.flag(USUAL).to_string()),
+            Sort::Shared => (of, format!("my.{}", self.declared_as(&full, node))),
 
             Sort::Colour => {
                 let colour = match node.setting(USUAL).as_deref() {
@@ -1076,7 +1078,25 @@ impl Teller {
         }
     }
 
+    fn declares_as_shared(&mut self, full: &Id, node: &Node) -> Property {
+        let of = node.works_on();
+
+        self.words += of.numbers().unwrap_or(1);
+        self.properties += 1;
+
+        Property {
+            said: vec![
+                format!("    [Shared(\"{}\")]", node.text(READS)),
+                format!("    {} {};", type_of(of), self.declared_as(full, node)),
+            ],
+        }
+    }
+
     fn declares(&mut self, full: &Id, node: &Node, told: &mut Told) -> Option<Property> {
+        if node.is == Sort::Shared {
+            return Some(self.declares_as_shared(full, node));
+        }
+
         let is_a_value = node.is_offered() && node.is != Sort::Picture;
         let is_a_picture = node.is == Sort::Picture && node.wire("from").is_none();
 
@@ -1203,6 +1223,13 @@ impl Teller {
                 return Err(Fault {
                     at: Some(full),
                     what: What::RangeIsNone,
+                });
+            }
+
+            if node.is == Sort::Shared && node.text(READS).is_empty() {
+                return Err(Fault {
+                    at: Some(full),
+                    what: What::ReadsNoValue,
                 });
             }
 

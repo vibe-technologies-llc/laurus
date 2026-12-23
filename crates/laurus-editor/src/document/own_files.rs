@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_scene::MaterialFile;
+use laurus_scene::{MaterialFile, SharedFile};
 
 use super::what_is_at;
 use crate::error::{Error, Result};
@@ -14,7 +14,19 @@ use crate::error::{Error, Result};
 const MOST_BYTES: u64 = 1 << 20;
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 
-pub type Sides = [MaterialFile; 2];
+pub trait OwnFile: Clone + Default + PartialEq {
+    fn read(path: &Path) -> Result<Self>;
+
+    fn writes(&self, path: &Path) -> Result<()>;
+
+    #[must_use]
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self;
+
+    fn is_of_somebody_else(path: &Path) -> Error;
+}
+
+pub type Sides<File> = [File; 2];
+pub type Drafts<File> = Vec<(String, Option<File>)>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stands {
@@ -23,65 +35,122 @@ pub struct Stands {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Drafted {
+pub struct Drafted<File = MaterialFile> {
     pub stands: Stands,
-    pub material: MaterialFile,
+    pub says: File,
 }
 
-struct Held {
+struct Held<File> {
     path: PathBuf,
-    now: MaterialFile,
-    saved: MaterialFile,
+    now: File,
+    saved: File,
     on_disk: Option<u64>,
     makes_no_sense: Option<u64>,
 }
 
-#[derive(Default)]
-pub struct Materials {
-    held: BTreeMap<String, Held>,
+pub struct OwnFiles<File> {
+    held: BTreeMap<String, Held<File>>,
     to_show: BTreeSet<String>,
     times_changed: u64,
     looked_at: Option<Instant>,
 }
 
-pub fn read(path: &Path) -> Result<MaterialFile> {
-    let reading = |source| Error::ReadingAMaterial {
-        path: path.to_owned(),
-        source,
-    };
-
-    if files::bytes_of(path).map_err(reading)? > MOST_BYTES {
-        return Err(reading(io::ErrorKind::FileTooLarge.into()));
+fn text_at(path: &Path) -> io::Result<String> {
+    if files::bytes_of(path)? > MOST_BYTES {
+        return Err(io::ErrorKind::FileTooLarge.into());
     }
 
-    MaterialFile::read(&files::read_to_string(path).map_err(reading)?).map_err(|source| {
-        Error::NoMaterial {
+    files::read_to_string(path)
+}
+
+impl OwnFile for MaterialFile {
+    fn read(path: &Path) -> Result<Self> {
+        let text = text_at(path).map_err(|source| Error::ReadingAMaterial {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        Self::read(&text).map_err(|source| Error::NoMaterial {
             path: path.to_owned(),
             source: Box::new(source),
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingAMaterial {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::MaterialOfSomebodyElse {
+            path: path.to_owned(),
         }
-    })
+    }
 }
 
-pub fn writes(path: &Path, material: &MaterialFile) -> Result<()> {
-    write_whole(path, &[material.written().as_bytes()]).map_err(|source| Error::SavingAMaterial {
-        path: path.to_owned(),
-        source,
-    })
+impl OwnFile for SharedFile {
+    fn read(path: &Path) -> Result<Self> {
+        let text = text_at(path).map_err(|source| Error::ReadingSharedValues {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        Self::read(&text).map_err(|source| Error::NoSharedValues {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| {
+            Error::SavingSharedValues {
+                path: path.to_owned(),
+                source,
+            }
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::SharedValuesOfSomebodyElse {
+            path: path.to_owned(),
+        }
+    }
 }
 
-impl Held {
+impl<File> Default for OwnFiles<File> {
+    fn default() -> Self {
+        Self {
+            held: BTreeMap::new(),
+            to_show: BTreeSet::new(),
+            times_changed: 0,
+            looked_at: None,
+        }
+    }
+}
+
+impl<File: OwnFile> Held<File> {
     fn is_changed(&self) -> bool {
         self.now != self.saved
     }
 
-    fn with_what_was_written_elsewhere(&mut self) -> Result<Option<MaterialFile>> {
+    fn with_what_was_written_elsewhere(&mut self) -> Result<Option<File>> {
         let on_disk = what_is_at(&self.path);
 
         if on_disk.is_none() || [self.on_disk, self.makes_no_sense].contains(&on_disk) {
             return Ok(None);
         }
 
-        let theirs = read(&self.path).inspect_err(|_| self.makes_no_sense = on_disk)?;
+        let theirs = File::read(&self.path).inspect_err(|_| self.makes_no_sense = on_disk)?;
 
         self.on_disk = on_disk;
 
@@ -93,12 +162,12 @@ impl Held {
     }
 }
 
-impl Materials {
+impl<File: OwnFile> OwnFiles<File> {
     pub const fn times_changed(&self) -> u64 {
         self.times_changed
     }
 
-    pub fn now(&self, file: &str) -> Option<&MaterialFile> {
+    pub fn now(&self, file: &str) -> Option<&File> {
         self.held.get(file).map(|held| &held.now)
     }
 
@@ -114,7 +183,7 @@ impl Materials {
             return Ok(());
         }
 
-        let saved = read(path)?;
+        let saved = File::read(path)?;
 
         self.held.insert(
             file.clone(),
@@ -130,7 +199,7 @@ impl Materials {
         Ok(())
     }
 
-    pub fn takes_up(&mut self, left: &Drafted) -> Result<()> {
+    pub fn takes_up(&mut self, left: &Drafted<File>) -> Result<()> {
         if left.stands.path.is_file() {
             return self.takes_in(&left.stands);
         }
@@ -139,8 +208,8 @@ impl Materials {
 
         self.held.entry(file).or_insert_with(|| Held {
             path,
-            now: MaterialFile::default(),
-            saved: MaterialFile::default(),
+            now: File::default(),
+            saved: File::default(),
             on_disk: None,
             makes_no_sense: None,
         });
@@ -148,16 +217,16 @@ impl Materials {
         Ok(())
     }
 
-    pub fn becomes(&mut self, file: &str, material: &MaterialFile) -> Option<MaterialFile> {
+    pub fn becomes(&mut self, file: &str, says: &File) -> Option<File> {
         let held = self.held.get_mut(file)?;
 
         self.times_changed += 1;
         self.to_show.insert(file.to_owned());
 
-        Some(mem::replace(&mut held.now, material.clone()))
+        Some(mem::replace(&mut held.now, says.clone()))
     }
 
-    pub fn changed_since(&self, before: BTreeMap<String, MaterialFile>) -> BTreeMap<String, Sides> {
+    pub fn changed_since(&self, before: BTreeMap<String, File>) -> BTreeMap<String, Sides<File>> {
         before
             .into_iter()
             .filter_map(|(file, before)| {
@@ -177,7 +246,7 @@ impl Materials {
         }
     }
 
-    pub fn take_what_is_drafted(&mut self) -> Vec<(String, Option<MaterialFile>)> {
+    pub fn take_what_is_drafted(&mut self) -> Drafts<File> {
         mem::take(&mut self.to_show)
             .into_iter()
             .map(|file| {
@@ -192,7 +261,7 @@ impl Materials {
             .collect()
     }
 
-    pub fn drafts(&self) -> BTreeMap<String, MaterialFile> {
+    pub fn drafts(&self) -> BTreeMap<String, File> {
         self.held
             .iter()
             .filter(|(_, held)| held.is_changed())
@@ -204,7 +273,7 @@ impl Materials {
         self.held.values().any(Held::is_changed)
     }
 
-    pub fn changed(&self) -> Vec<Drafted> {
+    pub fn changed(&self) -> Vec<Drafted<File>> {
         self.held
             .iter()
             .filter(|(_, held)| held.is_changed())
@@ -213,7 +282,7 @@ impl Materials {
                     file: file.clone(),
                     path: held.path.clone(),
                 },
-                material: held.now.clone(),
+                says: held.now.clone(),
             })
             .collect()
     }
@@ -231,7 +300,7 @@ impl Materials {
         is_due
     }
 
-    pub fn with_what_was_written_elsewhere(&mut self) -> (Vec<(String, MaterialFile)>, Result<()>) {
+    pub fn with_what_was_written_elsewhere(&mut self) -> (Vec<(String, File)>, Result<()>) {
         let mut taken_up = Vec::new();
         let mut went = Ok(());
 
@@ -253,12 +322,10 @@ impl Materials {
             }
 
             if what_is_at(&held.path).is_some_and(|there| Some(there) != held.on_disk) {
-                return Err(Error::MaterialOfSomebodyElse {
-                    path: held.path.clone(),
-                });
+                return Err(File::is_of_somebody_else(&held.path));
             }
 
-            writes(&held.path, &held.now)?;
+            held.now.writes(&held.path)?;
             held.saved.clone_from(&held.now);
             held.on_disk = what_is_at(&held.path);
             self.to_show.insert(file.clone());

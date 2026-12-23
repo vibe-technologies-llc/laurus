@@ -130,6 +130,7 @@ pub fn picture(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictur
     let fit = Fit {
         file: file.to_owned(),
         drafts: document.material_drafts(),
+        shared: Some(bench.shared.clone()),
         on,
     };
     let seen_as = pictured.fits(ui.input(|input| input.time), fit, &roots);

@@ -5,7 +5,12 @@ use std::{
     vec::IntoIter,
 };
 
-use crate::error::{Error, Result};
+use laurus_core::{Property, SharedKind};
+
+use crate::{
+    error::{Error, Result},
+    property::SHARED,
+};
 
 pub const VOCABULARY: &str = "laurus";
 const SOURCE: &str = "slang";
@@ -459,6 +464,59 @@ impl Sources {
         digest.update(self.main.file_name().unwrap_or_default().as_encoded_bytes());
 
         *digest.finalize().as_bytes()
+    }
+
+    fn where_it_shares(&self, name: &str) -> (PathBuf, u32) {
+        let line_in = |text: &String| {
+            tokens_of(text)
+                .windows(3)
+                .find(|tokens| {
+                    is_the_word(tokens.first(), &[SHARED])
+                        && tokens[1].token == Token::Sign('(')
+                        && matches!(&tokens[2].token, Token::Text(said) if said == name)
+                })
+                .map(|tokens| tokens[0].line)
+        };
+
+        self.files
+            .iter()
+            .find_map(|(file, text)| Some((file.clone(), line_in(text)?)))
+            .unwrap_or_else(|| (self.main.clone(), 1))
+    }
+
+    pub fn shares_what_there_is(
+        &self,
+        properties: &[Property],
+        kind_of: &dyn Fn(&str) -> Option<SharedKind>,
+    ) -> Result<()> {
+        let shared = properties
+            .iter()
+            .filter_map(|property| Some((property.shared.as_deref()?, property.kind.may_share()?)));
+
+        for (name, read_as) in shared {
+            let is = kind_of(name);
+
+            if is == Some(read_as) {
+                continue;
+            }
+
+            let (file, line) = self.where_it_shares(name);
+            let name = name.to_owned();
+
+            return Err(match is {
+                None => Error::SharesNoSuchValue { file, line, name },
+
+                Some(is) => Error::SharesAnotherKind {
+                    file,
+                    line,
+                    name,
+                    is,
+                    read_as,
+                },
+            });
+        }
+
+        Ok(())
     }
 
     pub(crate) fn declares(&self, words: &[&str]) -> bool {

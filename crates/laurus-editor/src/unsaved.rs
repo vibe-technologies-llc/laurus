@@ -10,7 +10,9 @@ use std::{
 };
 
 use laurus_asset::{Heights, write_whole};
-use laurus_scene::{Id, MadeClip, MaterialFile, Step, headed, name_of_a_made_clip, undated};
+use laurus_scene::{
+    Id, MadeClip, MaterialFile, SharedFile, Step, headed, name_of_a_made_clip, undated,
+};
 use toml::{Table, Value};
 
 use crate::{
@@ -26,6 +28,7 @@ const FILE: &str = "file";
 const PATH: &str = "path";
 const DRAWN: &str = "drawn";
 const MATERIALS: &str = "materials";
+const SHARED: &str = "shared";
 const SAYS: &str = "says";
 const CALLED: &str = "called";
 const CLIPS: &str = "clips";
@@ -33,6 +36,7 @@ const CLIP: &str = "clip";
 const FOLDER: &str = "unsaved";
 const MOST_PICTURES: usize = 256;
 const MOST_MATERIALS: usize = 1024;
+const MOST_SHARED_FILES: usize = 64;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
 const MOST_BYTES: u64 = 64 << 20;
@@ -47,7 +51,7 @@ pub struct Unsaved {
     folder: Option<PathBuf>,
     written_at: Option<PathBuf>,
     writes: Option<JoinHandle<Result<()>>>,
-    times_changed: [u64; 4],
+    times_changed: [u64; 5],
     waited: Duration,
     drawn: BTreeMap<PathBuf, Arc<Heights>>,
 }
@@ -56,6 +60,14 @@ pub struct Unsaved {
 pub struct Left {
     pub kept: Kept,
     pub ago: Duration,
+}
+
+#[derive(Default)]
+struct Changed<'a> {
+    pictures: &'a [Beside],
+    clips: &'a [Reclipped],
+    materials: &'a [Drafted],
+    shared: &'a [Drafted<SharedFile>],
 }
 
 struct Beside {
@@ -142,10 +154,23 @@ fn a_clip_left(written: &Value) -> Option<Reclipped> {
     })
 }
 
+fn drafted_as_text(stands: &Stands, says: String) -> Value {
+    Value::Table(Table::from_iter([
+        (FILE.to_owned(), Value::String(stands.file.clone())),
+        (PATH.to_owned(), said(&stands.path)),
+        (SAYS.to_owned(), Value::String(says)),
+    ]))
+}
+
 fn written(
     scene: &Path,
     text: String,
-    (pictures, clips, materials): (&[Beside], &[Reclipped], &[Drafted]),
+    Changed {
+        pictures,
+        clips,
+        materials,
+        shared,
+    }: &Changed<'_>,
     called: &[[Id; 2]],
 ) -> String {
     let pictures = pictures
@@ -179,16 +204,19 @@ fn written(
     if !materials.is_empty() {
         let materials = materials
             .iter()
-            .map(|Drafted { stands, material }| {
-                Value::Table(Table::from_iter([
-                    (FILE.to_owned(), Value::String(stands.file.clone())),
-                    (PATH.to_owned(), said(&stands.path)),
-                    (SAYS.to_owned(), Value::String(material.written())),
-                ]))
-            })
+            .map(|Drafted { stands, says }| drafted_as_text(stands, says.written()))
             .collect();
 
         table.insert(MATERIALS.to_owned(), Value::Array(materials));
+    }
+
+    if !shared.is_empty() {
+        let shared = shared
+            .iter()
+            .map(|Drafted { stands, says }| drafted_as_text(stands, says.written()))
+            .collect();
+
+        table.insert(SHARED.to_owned(), Value::Array(shared));
     }
 
     if !called.is_empty() {
@@ -240,16 +268,19 @@ fn stays_within(file: &Path) -> bool {
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
-fn drafted_by(written: &Value) -> Option<Drafted> {
+fn drafted_by<File>(
+    written: &Value,
+    reads: impl FnOnce(&str) -> laurus_scene::Result<File>,
+) -> Option<Drafted<File>> {
     let said = |key: &str| written.get(key).and_then(Value::as_str);
     let (file, path) = (said(FILE)?, PathBuf::from(said(PATH)?));
 
-    let material = MaterialFile::read(said(SAYS)?)
+    let says = reads(said(SAYS)?)
         .inspect_err(|error| {
             tracing::warn!(
                 file,
                 error = error as &dyn std::error::Error,
-                "what was changed in a material and not saved cannot be read"
+                "what was changed in a file and not saved cannot be read"
             );
         })
         .ok()?;
@@ -259,7 +290,7 @@ fn drafted_by(written: &Value) -> Option<Drafted> {
             file: file.to_owned(),
             path,
         },
-        material,
+        says,
     })
 }
 
@@ -381,7 +412,15 @@ impl Unsaved {
             .into_iter()
             .flatten()
             .take(MOST_MATERIALS)
-            .filter_map(drafted_by)
+            .filter_map(|written| drafted_by(written, MaterialFile::read))
+            .collect();
+        let shared = table
+            .get(SHARED)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(MOST_SHARED_FILES)
+            .filter_map(|written| drafted_by(written, SharedFile::read))
             .collect();
 
         Ok(Some(Left {
@@ -390,6 +429,7 @@ impl Unsaved {
                 pictures,
                 clips,
                 materials,
+                shared,
                 called,
             },
             ago,
@@ -436,13 +476,20 @@ impl Unsaved {
         let pictures = self.put_beside(&place, document.changed_pictures());
         let clips = document.changed_clips();
         let materials = document.changed_materials();
+        let shared = document.changed_shared_values();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
 
         let writes = move || {
             pictures.iter().try_for_each(Beside::write)?;
 
-            let text = written(&scene, text()?, (&pictures, &clips, &materials), &called);
+            let changed = Changed {
+                pictures: &pictures,
+                clips: &clips,
+                materials: &materials,
+                shared: &shared,
+            };
+            let text = written(&scene, text()?, &changed, &called);
             let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();
 
             write_whole(&place, &[text.as_bytes()]).map_err(|source| Error::Keeping {
@@ -507,7 +554,7 @@ impl Unsaved {
         let written = self.ends_writing();
 
         self.waited = Duration::ZERO;
-        self.times_changed = [0; 4];
+        self.times_changed = [0; 5];
         self.drawn.clear();
 
         let gone = fs::remove_file(&place);

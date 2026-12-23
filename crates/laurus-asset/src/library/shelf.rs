@@ -21,6 +21,7 @@ use crate::{
         write_stored_parts,
     },
     texture::{self, Levels, Since, Unread},
+    worked,
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
@@ -92,7 +93,7 @@ pub const PORTRAITS: Shelf = Shelf {
 pub const SURFACES: Shelf = Shelf {
     folder: "surfaces",
     kind: Kind::Worked,
-    steps: &[],
+    steps: &[worked::with_nothing_shared],
     says_how_since: 1,
     today: &[SURFACES_WORKED_AS],
 };

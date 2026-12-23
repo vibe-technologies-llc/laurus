@@ -17,6 +17,7 @@ const KIND: &str = "pack";
 const NAME: &str = "name";
 const RELEASE: &str = "release";
 const PICTURE: &str = "picture";
+const VALUES: &str = "values";
 const FROM: &str = "from";
 const BY: &str = "by";
 const LICENCE: &str = "licence";
@@ -64,6 +65,7 @@ pub struct Manifest {
     pub name: String,
     pub release: Option<String>,
     pub picture: Option<String>,
+    pub values: Option<String>,
     pub credit: Credit,
     pub files: BTreeMap<String, Item>,
     besides: Table,
@@ -282,6 +284,7 @@ impl Manifest {
         let name = said(&mut says, NAME, text)?.unwrap_or_default();
         let release = said(&mut says, RELEASE, text)?;
         let picture = file_within(&mut says, PICTURE)?;
+        let values = file_within(&mut says, VALUES)?;
         let credit = Credit::read(&mut says)?;
         let listed = said(&mut says, FILES, |said| match said {
             Value::Table(table) => Some(table),
@@ -305,6 +308,7 @@ impl Manifest {
             name,
             release,
             picture,
+            values,
             credit,
             files,
             besides: says,
@@ -316,6 +320,7 @@ impl Manifest {
 
         written_into(&mut says, RELEASE, self.release.as_deref());
         written_into(&mut says, PICTURE, self.picture.as_deref());
+        written_into(&mut says, VALUES, self.values.as_deref());
         self.credit.written_into(&mut says);
 
         if !self.files.is_empty() {

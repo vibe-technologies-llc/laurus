@@ -63,6 +63,18 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the values a project shares could not be read from {}", path.display())]
+    ReadingSharedValues {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the values a project shares make no sense in {}", path.display())]
+    SharedValues {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("the code of a material does not work out a surface")]
     Code {
         #[source]

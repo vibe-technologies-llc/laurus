@@ -16,6 +16,7 @@ use parking_lot::Mutex;
 use crate::{
     error::{Error, Result},
     roots::Roots,
+    shared_values::{SharedValues, as_shared_in},
 };
 
 pub const COMPILER: &str = "slangc";
@@ -45,6 +46,7 @@ pub struct Looked {
 pub struct Texts<'a> {
     pub roots: &'a Roots,
     pub drafts: &'a CodeDrafts,
+    pub shared: &'a SharedValues,
 }
 
 struct Shelves<'a> {
@@ -126,6 +128,26 @@ impl Texts<'_> {
                 source: Box::new(source),
             }),
         )
+    }
+}
+
+impl Texts<'_> {
+    fn shares_what_there_is(
+        self,
+        (file, sources): (&str, &Sources),
+        worked: &Worked,
+    ) -> Result<()> {
+        let kind_of = |name: &str| {
+            self.shared
+                .get(&as_shared_in(file, name))
+                .map(|shared| shared.is.kind())
+        };
+
+        sources
+            .shares_what_there_is(&worked.properties, &kind_of)
+            .map_err(|source| Error::Code {
+                source: Box::new(source),
+            })
     }
 }
 
@@ -358,7 +380,16 @@ impl Workshop {
             Ok(sources) => {
                 let lies_at = texts.roots.found(file).ok();
 
-                self.made_of(file, &sources, library, lies_at.as_deref())
+                match self.made_of(file, &sources, library, lies_at.as_deref()) {
+                    (messages, Ok(worked)) => {
+                        match texts.shares_what_there_is((file, &sources), &worked) {
+                            Ok(()) => (messages, Ok(worked)),
+                            Err(error) => (error.messages_of_code(), Err(error)),
+                        }
+                    }
+
+                    refused => refused,
+                }
             }
 
             Err(error) => (error.messages_of_code(), Err(error)),

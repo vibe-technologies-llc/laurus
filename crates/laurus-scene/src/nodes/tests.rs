@@ -67,8 +67,8 @@ value = "bands"
 "#;
 
 use super::{
-    As, Carries, Copied, FILE, HOLDS, Lent, Met, Misread, Node, Nodes, NotDone, OF, OFFERED, Said,
-    Seen, Sort, USUAL, VALUE, WAY, What, Wire, is_held, seen_by_hand, sorts::Holds,
+    As, Carries, Copied, FILE, Fault, HOLDS, Lent, Met, Misread, Node, Nodes, NotDone, OF, OFFERED,
+    Said, Seen, Sort, USUAL, VALUE, WAY, What, Wire, is_held, seen_by_hand, sorts::Holds,
 };
 use crate::{
     error::{Error, Result},
@@ -317,6 +317,62 @@ Surface surfaceAt(Place place, Properties my)
 }
 "
     );
+}
+
+const RAINED_ON: &str = "laurus = \"material\"
+version = 1
+[nodes.rain]
+is = \"shared\"
+reads = \"rain\"
+[nodes.team]
+is = \"shared\"
+of = \"colour\"
+reads = \"forest/team\"
+[nodes.surface]
+is = \"surface\"
+colour = \"team\"
+roughness = \"rain\"
+[nodes.end]
+is = \"end\"
+surface = \"surface\"
+";
+
+#[test]
+fn a_shared_value_is_declared_by_its_name_alone_and_one_not_said_is_a_fault() {
+    let nodes = nodes_of(RAINED_ON);
+    let worn = nodes.told(As::Worn).expect("a text");
+    let read = told(&nodes, As::Read);
+
+    assert_eq!(nodes.faults(), []);
+    assert!(worn.values.keys().all(|name| is_held(name)), "{worn:?}");
+    assert!(worn.text.contains(
+        "    [Shared(\"rain\")]\n    float _held_rain;\n\n    [Shared(\"forest/team\")]\n    float3 _held_team;"
+    ));
+    assert!(read.contains("surfaced(my.team, 0.0, my.rain,"), "{read}");
+    assert_eq!(seen(&nodes, "rain")[0], 0.75);
+    assert!(seen_by_hand(&nodes, (&[], &wire("team")), vec![met()], &NoPictures).is_err());
+
+    let unsaid = nodes_of(&RAINED_ON.replace("reads = \"rain\"\n", ""));
+
+    assert_eq!(
+        unsaid.faults(),
+        [Fault {
+            at: Some(id("rain")),
+            what: What::ReadsNoValue
+        }]
+    );
+    assert_eq!(unsaid.told(As::Worn).unwrap_err(), unsaid.faults()[0]);
+    assert!(read_wrongly("reads = \"rain\"", "reads = \"../rain\""));
+}
+
+fn read_wrongly(says: &str, instead: &str) -> bool {
+    matches!(
+        MaterialFile::read(&RAINED_ON.replace(says, instead)),
+        Err(Error::NodeSaysWrong {
+            why: Misread::IsNoSharedName,
+            ..
+        })
+    )
 }
 
 #[test]
@@ -828,6 +884,10 @@ struct NoPictures;
 impl Lent for NoPictures {
     fn read(&self, _picture: &Node, at: Vec2) -> Option<Seen> {
         Some([at.x, at.y, 0.25, 1.0])
+    }
+
+    fn shared(&self, name: &str) -> Option<Value> {
+        (name == "rain").then_some(Value::Number(0.75))
     }
 }
 

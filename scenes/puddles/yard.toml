@@ -1,0 +1,37 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 9.0
+sun_bearing = 208.0
+
+[entities.eyes]
+place = { at = [0.4, 1.5, 6.6], pitch = -11.0 }
+view.field = 44.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/paving.toml" }
+
+[entities.wall]
+place.at = [0.0, 0.0, -3.2]
+model = { file = "models/wall.glb", wears = "materials/plaster.toml" }
+
+[entities.crate]
+place = { at = [-1.5, 0.5, -0.4], bearing = 24.0 }
+model = { file = "models/crate.glb", wears = "materials/paint.toml" }
+
+[entities.crate-behind]
+place = { at = [-2.3, 0.5, -1.7], bearing = -12.0 }
+model = { file = "models/crate.glb", wears = "materials/paint.toml" }
+
+[entities.barrel]
+place.at = [1.5, 0.45, -0.6]
+model = { file = "models/barrel.glb", wears = "materials/paint.toml" }
+
+[entities.ball]
+place.at = [0.3, 0.5, 0.5]
+model = { file = "models/ball.glb", wears = "materials/paint.toml" }
+
+[entities.rain]
+script.file = "scripts/rain.rhai"

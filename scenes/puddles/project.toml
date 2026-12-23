@@ -1,0 +1,5 @@
+laurus = "project"
+version = 2
+name = "Puddles"
+opens = "yard.toml"
+values = "values.toml"

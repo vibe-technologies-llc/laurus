@@ -11,18 +11,21 @@ use std::{
 
 use laurus_asset::{Library, Made};
 use laurus_core::Property;
-use laurus_runtime::{CodeDrafts, Looked, Message, Roots, Severity, Texts, Worked, Workshop};
+use laurus_runtime::{
+    CodeDrafts, Looked, Message, Roots, Severity, SharedValues, Texts, Worked, Workshop,
+};
 use laurus_scene::Material;
 
 const WORKS: &str = "laurus-code";
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Sought {
     pub file: String,
     pub roots: Roots,
     pub library: PathBuf,
     pub drafts: CodeDrafts,
+    pub shared: SharedValues,
 }
 
 #[derive(Clone)]
@@ -60,6 +63,7 @@ fn looks(asked: &Receiver<Sought>, tells: &Sender<Came>) {
         let texts = Texts {
             roots: &sought.roots,
             drafts: &sought.drafts,
+            shared: &sought.shared,
         };
 
         let looked = Workshop::of_this_process().works_out(

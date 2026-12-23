@@ -140,6 +140,26 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
     MaterialOfSomebodyElse { path: PathBuf },
+    #[error("the values a project shares could not be read from {}", path.display())]
+    ReadingSharedValues {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} holds no values that make sense", path.display())]
+    NoSharedValues {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_scene::Error>,
+    },
+    #[error("the values a project shares could not be saved as {}", path.display())]
+    SavingSharedValues {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    SharedValuesOfSomebodyElse { path: PathBuf },
     #[error("{file} cannot be placed here")]
     Placing {
         file: String,

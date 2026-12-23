@@ -2,8 +2,8 @@ use std::{fs, path::Path, time::Duration};
 
 use laurus_asset::{Library, Picture, Wanted};
 use laurus_runtime::{
-    Capture, Filming, Fitting, Game, Gpu, MaterialDrafts, Portraits, Roots, Size, Stage, captured,
-    cooked_ahead, exported,
+    Capture, Filming, Fitting, Game, Gpu, MaterialDrafts, Portraits, Roots, SharedValues, Size,
+    Stage, captured, cooked_ahead, exported,
 };
 use laurus_scene::{MaterialFile, Value};
 use serde_json::json;
@@ -142,11 +142,19 @@ fn a_material_is_seen_on_a_ball_and_on_a_model_as_it_is_drafted() {
     };
 
     let on_a_ball = portraits
-        .of_a_material("blue.toml", (&drafts, &roots), None)
+        .of_a_material(
+            "blue.toml",
+            (&drafts, &roots, &SharedValues::default()),
+            None,
+        )
         .expect("a ball");
     let square = scratch.path("models/square.gltf");
     let on_a_square = portraits
-        .of_a_material("blue.toml", (&drafts, &roots), Some(&square))
+        .of_a_material(
+            "blue.toml",
+            (&drafts, &roots, &SharedValues::default()),
+            Some(&square),
+        )
         .expect("a square");
 
     let mut green = MaterialFile::read(&format!("{HEAD}{GREEN}")).expect("a material");
@@ -157,9 +165,17 @@ fn a_material_is_seen_on_a_ball_and_on_a_model_as_it_is_drafted() {
     drafts.insert("green.toml".to_owned(), green);
 
     let drafted = portraits
-        .of_a_material("green.toml", (&drafts, &roots), None)
+        .of_a_material(
+            "green.toml",
+            (&drafts, &roots, &SharedValues::default()),
+            None,
+        )
         .expect("a ball");
-    let missing = portraits.of_a_material("gone.toml", (&drafts, &roots), None);
+    let missing = portraits.of_a_material(
+        "gone.toml",
+        (&drafts, &roots, &SharedValues::default()),
+        None,
+    );
 
     assert_eq!(shown(&on_a_ball), AS_BLUE);
     assert_eq!(shown(&on_a_square), AS_BLUE);

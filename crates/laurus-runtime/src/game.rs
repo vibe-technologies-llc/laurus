@@ -111,6 +111,7 @@ use crate::{
     saves::Saves,
     screen::{WINDOW, of_the_window},
     scripts::scripting,
+    shared_values::{self, Sets, SharedValues},
     shelter::shelter_is_looked_for,
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
@@ -286,6 +287,7 @@ impl Default for Game {
         world.init_resource::<HeardOfMusic>();
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
+        world.init_resource::<SharedValues>();
         world.init_resource::<Slowing>();
         world.init_resource::<Jolts>();
         world.init_resource::<Sketches>();
@@ -364,6 +366,7 @@ impl Default for Game {
                 .with::<Pin>()
                 .with::<Person>()
                 .with::<Shared>()
+                .with::<Sets>()
                 .with::<Trails>()
                 .with::<Carried>()
                 .with::<Heads>()
@@ -425,6 +428,9 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(brought::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(shared_values::VERBS);
         world.resource_mut::<Scripts>().also_know(slowing::VERBS);
         world.resource_mut::<Scripts>().also_know(weather::VERBS);
         world.resource_mut::<Scripts>().also_know(jolts::VERBS);

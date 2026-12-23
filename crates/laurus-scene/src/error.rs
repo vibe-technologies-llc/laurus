@@ -200,6 +200,20 @@ pub enum Error {
     MadeAfterItself { file: String },
     #[error("{file} is a material made after more than {deepest} others, one after another")]
     MadeAfterTooMany { file: String, deepest: usize },
+    #[error(
+        "{field} of the value {name} is nothing it can be: a value is a number, a colour or a switch, and its usual one lies in its range"
+    )]
+    SharedSaysWrong { name: String, field: &'static str },
+    #[error("the value {name} says {field}, which none of its kind does")]
+    SharedSaysMore { name: String, field: String },
+    #[error("{key} is no value, since each stands under values")]
+    SharedNotUnderValues { key: String },
+    #[error(
+        "{name} can name no value: letters, digits and dashes make a name, a letter comes first, and no two are called alike"
+    )]
+    NamesNoSharedValue { name: String },
+    #[error("more than {most} values are shared")]
+    TooManyShared { most: usize },
     #[error("two parts are called {part}")]
     RegisteredTwice { part: &'static str },
 }

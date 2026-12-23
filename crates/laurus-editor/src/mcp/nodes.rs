@@ -65,6 +65,7 @@ fn held(holds: Holds) -> String {
         Holds::OneOf(choices) => one_of(choices),
         Holds::Words => "words".to_owned(),
         Holds::File => "a picture of the project".to_owned(),
+        Holds::Shared => "the name of a value the project shares".to_owned(),
         Holds::Text(usual) => format!("lines of Slang, {usual:?} unsaid"),
 
         Holds::Stops { are_colours: true } => {

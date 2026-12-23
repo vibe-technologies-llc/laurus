@@ -21,13 +21,14 @@ pub use self::{
     laid::{A_SOCKET, ACROSS_A_COLUMN, DOWN_A_ROW, HEAD},
     sorts::{
         About, Carries, EASED, FARTHEST, FILE, GIVES, HINT, HOLDS, Holds, OF, OFFERED, Output,
-        STOPS, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired, VALUE, WAY,
+        READS, STOPS, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired, VALUE, WAY,
     },
     told::{As, MOST_WORDS_HELD, Told, is_held},
 };
 use crate::{
     error::{Error, Result},
     id::Id,
+    shared::may_read_a_shared_value,
     value::Value,
 };
 
@@ -76,6 +77,7 @@ pub struct Nodes {
 pub enum Misread {
     IsNoTable,
     IsNoName,
+    IsNoSharedName,
     IsNoSort,
     HasNoSuchField,
     IsOfAnotherKind,
@@ -93,6 +95,10 @@ impl fmt::Display for Misread {
 
             Self::IsNoName => {
                 "it is no name: small letters, digits and single dashes, a letter first, make one"
+            }
+
+            Self::IsNoSharedName => {
+                "it names no shared value: letters, digits and dashes do, after its pack and a slash where one has it"
             }
 
             Self::IsNoSort => "there is no node of that sort",
@@ -333,6 +339,14 @@ impl Holds {
             Self::Words | Self::File | Self::Text(_) => text(LONGEST_TEXT),
             Self::Stops { are_colours } => read_stops(written, are_colours).map(Said::Stops),
             Self::Named => read_what_is_taken(written).map(Said::Named),
+
+            Self::Shared => {
+                let name = written.as_str().ok_or(Misread::IsOfAnotherKind)?;
+
+                (name.is_empty() || may_read_a_shared_value(name))
+                    .then(|| Said::Value(Value::Text(name.to_owned())))
+                    .ok_or(Misread::IsNoSharedName)
+            }
         }
     }
 
@@ -349,7 +363,7 @@ impl Holds {
                 choices.first().copied().unwrap_or_default().to_owned(),
             )),
 
-            Self::Words | Self::File => Said::Value(Value::Text(String::new())),
+            Self::Words | Self::File | Self::Shared => Said::Value(Value::Text(String::new())),
             Self::Text(usual) => Said::Value(Value::Text(usual.to_owned())),
 
             Self::Stops { are_colours: true } => {

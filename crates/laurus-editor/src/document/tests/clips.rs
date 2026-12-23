@@ -193,6 +193,7 @@ fn a_clip_left_unsaved_by_a_crash_is_taken_up_again() {
         pictures: document.changed_pictures(),
         clips: document.changed_clips(),
         materials: document.changed_materials(),
+        shared: document.changed_shared_values(),
         called: Vec::new(),
     };
     let mut again = scratch.again();

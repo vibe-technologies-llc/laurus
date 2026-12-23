@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::Library;
-use laurus_runtime::{At, CodeDrafts, Message, Roots, Severity, Texts, Workshop};
+use laurus_runtime::{At, CodeDrafts, Message, Roots, Severity, SharedValues, Texts, Workshop};
 use laurus_script::{faults_of, where_in};
 
 use crate::scripts::{slang, tab::Flaw};
@@ -19,6 +19,7 @@ pub struct Desk {
     pub roots: Roots,
     pub library: PathBuf,
     pub shaders: Vec<String>,
+    pub shared: SharedValues,
 }
 
 pub struct AtADesk {
@@ -104,6 +105,7 @@ impl AtADesk {
         let texts = Texts {
             roots: &self.desk.roots,
             drafts: &self.drafts,
+            shared: &self.desk.shared,
         };
         let workshop = Workshop::of_this_process();
 

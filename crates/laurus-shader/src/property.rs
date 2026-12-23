@@ -12,12 +12,14 @@ use crate::{
 const GIVEN_AS: &str = "laurusProperties";
 const BYTES_OF_A_WORD: u32 = 4;
 const PICTURE: &str = "Picture";
+pub const SHARED: &str = "Shared";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unheld {
     Kind,
     Saying,
     Range,
+    Sharing,
 }
 
 impl fmt::Display for Unheld {
@@ -34,6 +36,11 @@ impl fmt::Display for Unheld {
             }
 
             Self::Range => "its usual value lies outside its range, or the range is none",
+
+            Self::Sharing => {
+                "a value the project shares is a float, a float3 or a bool that says Shared(\"its name\") and \
+                 no usual value of its own"
+            }
         })
     }
 }
@@ -178,6 +185,26 @@ impl Field {
             .ok_or(Unheld::Saying)
     }
 
+    fn shared(&self, kind: &Kind) -> std::result::Result<Option<String>, Unheld> {
+        let Some(said) = self.said(SHARED) else {
+            return Ok(None);
+        };
+
+        let says_its_own = ["Number", "Colour", "Switch"]
+            .into_iter()
+            .any(|own| self.said(own).is_some());
+
+        match (said, kind) {
+            (_, Kind::Picture { .. }) => Err(Unheld::Sharing),
+
+            ([Value::String(name)], _) if !name.is_empty() && !says_its_own => {
+                Ok(Some(name.clone()))
+            }
+
+            _ => Err(Unheld::Sharing),
+        }
+    }
+
     fn hint(&self) -> String {
         match self.said("Hint") {
             Some([Value::String(hint)]) => hint.clone(),
@@ -216,12 +243,14 @@ pub fn properties_in(reflection: &[u8], file: &Path) -> Result<Vec<Property>> {
                 why,
             };
             let offset = field.binding.as_ref().map_or(0, |slot| slot.offset);
+            let kind = field.kind().map_err(refused)?;
 
             Ok(Property {
                 name: field.name.clone(),
                 hint: field.hint(),
-                kind: field.kind().map_err(refused)?,
+                shared: field.shared(&kind).map_err(refused)?,
                 word: offset / BYTES_OF_A_WORD,
+                kind,
             })
         })
         .collect()

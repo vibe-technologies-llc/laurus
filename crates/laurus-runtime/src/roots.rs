@@ -32,6 +32,10 @@ impl Roots {
         }
     }
 
+    pub(crate) fn project(&self) -> Option<&Path> {
+        self.project.as_deref()
+    }
+
     pub fn are_packed(&self) -> bool {
         files::pack_around(&self.beside).is_some()
     }

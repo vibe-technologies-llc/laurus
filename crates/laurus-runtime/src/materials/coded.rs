@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use laurus_asset::Role;
 use laurus_color::ColoursIn;
@@ -10,6 +10,7 @@ use super::{Asked, Tails, roughness_as_held_in};
 use crate::{
     finer::{self, Tail},
     pictured::Pictured,
+    shared_values::{SharedNow, as_shared_in},
     workshop::Worked,
 };
 
@@ -19,6 +20,19 @@ pub struct Coded {
     pub file: String,
     pub worked: Arc<Worked>,
     pub hung: Vec<Hanging>,
+    shares: BTreeMap<String, Shares>,
+}
+
+#[derive(Default)]
+pub struct Changed {
+    pub words: Vec<(u32, u32)>,
+    pub lights: bool,
+}
+
+struct Shares {
+    called: String,
+    word: u32,
+    now: Option<Value>,
 }
 
 pub const fn role_of(of: PictureOf) -> Role {
@@ -77,11 +91,22 @@ pub fn unheeded<'a>(
     values
         .iter()
         .filter(|(name, value)| {
-            !properties
-                .iter()
-                .any(|property| property.name == **name && is_of_its_kind(&property.kind, value))
+            !properties.iter().any(|property| {
+                property.name == **name
+                    && property.shared.is_none()
+                    && is_of_its_kind(&property.kind, value)
+            })
         })
         .map(|(name, _)| name.as_str())
+}
+
+fn words_of_a_shared(value: &Value) -> Vec<u32> {
+    match value {
+        Value::Number(number) => vec![(*number as f32).to_bits()],
+        Value::Three(three) => three.map(|part| (part as f32).to_bits()).to_vec(),
+        Value::Flag(is_on) => vec![u32::from(*is_on)],
+        Value::Nothing | Value::Text(_) => Vec::new(),
+    }
 }
 
 fn laid(
@@ -121,18 +146,28 @@ fn laid(
     }
 }
 
-pub fn laid_out(properties: &[Property], values: &Values, hung: &[Hanging]) -> Vec<Laid> {
+fn laid_out(
+    properties: &[Property],
+    (values, shares): (&Values, &BTreeMap<String, Shares>),
+    hung: &[Hanging],
+) -> Vec<Laid> {
     let mut hangs = hung.iter().copied();
+
+    let mut held_by = |property: &Property| {
+        let shared = shares
+            .get(&property.name)
+            .and_then(|shares| shares.now.as_ref());
+
+        match (&property.shared, shared) {
+            (Some(_), Some(now)) => words_of_a_shared(now).into_iter().map(Laid::Word).collect(),
+            (Some(_), None) => laid(property, None, &mut hangs),
+            (None, _) => laid(property, values.get(&property.name), &mut hangs),
+        }
+    };
 
     let mut each: Vec<(u32, u32, Vec<Laid>)> = properties
         .iter()
-        .map(|property| {
-            (
-                property.word,
-                property.kind.words(),
-                laid(property, values.get(&property.name), &mut hangs),
-            )
-        })
+        .map(|property| (property.word, property.kind.words(), held_by(property)))
         .collect();
 
     each.sort_by_key(|(word, ..)| *word);
@@ -149,11 +184,32 @@ pub fn laid_out(properties: &[Property], values: &Values, hung: &[Hanging]) -> V
     laid
 }
 
+fn shared_by(file: &str, properties: &[Property], now: &SharedNow) -> BTreeMap<String, Shares> {
+    properties
+        .iter()
+        .filter_map(|property| {
+            let called = as_shared_in(file, property.shared.as_deref()?).into_owned();
+
+            Some((
+                property.name.clone(),
+                Shares {
+                    word: property.word,
+                    now: now
+                        .get(&called)
+                        .filter(|is| is_of_its_kind(&property.kind, is)),
+                    called,
+                },
+            ))
+        })
+        .collect()
+}
+
 impl Coded {
     pub fn put_up(
         file: &str,
         worked: Arc<Worked>,
         tails: &Tails,
+        now: &SharedNow,
         loader: &mut Loader,
     ) -> laurus_render::Result<Self> {
         let hung = pictures(&worked.properties)
@@ -169,9 +225,41 @@ impl Coded {
 
         Ok(Self {
             file: file.to_owned(),
+            shares: shared_by(file, &worked.properties, now),
             worked,
             hung,
         })
+    }
+
+    pub fn shares_any(&self) -> bool {
+        !self.shares.is_empty()
+    }
+
+    pub fn takes_up(&mut self, now: &SharedNow) -> Changed {
+        let mut changed = Changed::default();
+
+        for property in &self.worked.properties {
+            let Some(shares) = self.shares.get_mut(&property.name) else {
+                continue;
+            };
+            let Some(is) = now
+                .get(&shares.called)
+                .filter(|is| is_of_its_kind(&property.kind, is) && shares.now.as_ref() != Some(is))
+            else {
+                continue;
+            };
+
+            changed
+                .words
+                .extend((shares.word..).zip(words_of_a_shared(&is)));
+            changed.lights |= now
+                .values
+                .get(&shares.called)
+                .is_some_and(|shared| shared.lights);
+            shares.now = Some(is);
+        }
+
+        changed
     }
 
     pub fn lets_go_of_what_is_not_asked(&mut self, asked: &Asked) {
@@ -183,18 +271,20 @@ impl Coded {
     pub fn works<T>(&self, values: &Values, with: impl FnOnce(Works<'_>) -> T) -> T {
         with(Works {
             code: &self.worked.code,
-            values: &laid_out(&self.worked.properties, values, &self.hung),
+            values: &laid_out(&self.worked.properties, (values, &self.shares), &self.hung),
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use laurus_core::{PictureOf, Property, PropertyKind};
     use laurus_render::{PictureHolds, Value as Laid};
     use laurus_scene::{Value, Values};
 
-    use super::{asked_by_code, laid_out, unheeded};
+    use super::{Shares, asked_by_code, laid_out, unheeded};
 
     fn declared() -> Vec<Property> {
         let property = |name: &str, word, kind| Property {
@@ -202,6 +292,7 @@ mod tests {
             hint: String::new(),
             kind,
             word,
+            shared: None,
         };
 
         vec![
@@ -226,6 +317,28 @@ mod tests {
         ]
     }
 
+    #[test]
+    fn a_shared_value_is_laid_as_it_is_now_past_any_range_and_a_material_sets_none_of_it() {
+        let mut properties = declared();
+        let said = Values::from([("wear".to_owned(), Value::Number(1.0))]);
+        let shares = BTreeMap::from([(
+            "wear".to_owned(),
+            Shares {
+                called: "rain".to_owned(),
+                word: 0,
+                now: Some(Value::Number(40.0)),
+            },
+        )]);
+
+        properties[0].shared = Some("rain".to_owned());
+
+        assert_eq!(
+            laid_out(&properties, (&said, &shares), &[None])[0],
+            number(40.0)
+        );
+        assert_eq!(unheeded(&properties, &said).collect::<Vec<_>>(), ["wear"]);
+    }
+
     fn number(value: f32) -> Laid {
         Laid::Word(value.to_bits())
     }
@@ -244,7 +357,7 @@ mod tests {
         let gap = [Laid::Word(0); 3];
 
         assert_eq!(
-            laid_out(&declared(), &said, &[None]),
+            laid_out(&declared(), (&said, &BTreeMap::new()), &[None]),
             [
                 &[number(1.0)][..],
                 &gap,
@@ -254,7 +367,7 @@ mod tests {
             .concat()
         );
         assert_eq!(
-            laid_out(&declared(), &Values::new(), &[None])[4],
+            laid_out(&declared(), (&Values::new(), &BTreeMap::new()), &[None])[4],
             number(0.25)
         );
     }

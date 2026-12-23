@@ -57,6 +57,9 @@ fn each_frame(seconds) {
   asking for 1 ends them all. It is held between 0 and 1 and to a minute: a world made faster is a plugin's, by the `Clock`.
   No save keeps it, and a scene begun or loaded goes at its usual pace. Over the network it does nothing and says so by
   `false` (`net.md`).
+- **`shared_value(name)` asks and `set_shared_value(name, to)` sets a value every material can read**, as how hard it rains, and gives the entity whose
+  part `sets` it is from then on: a save, who joined and a lane know it by that (`materials.md`, *Set by a game*). They are the `VERBS` of `shared_values.rs`. One set in
+  `each_step` by what it was goes the same at any frame rate.
 - **`jolt(hard)` shakes the view of whoever plays and `jolt(hard, from, reaches)` less the farther off it stands**, to nothing at
   `reaches` metres. They are the `VERBS` of `jolts.rs` in `laurus-runtime`; what it moves and what it leaves is *When it is jolted* in
   `physics.md`. Nothing need be asked first: `Less motion` keeps the view still by itself.

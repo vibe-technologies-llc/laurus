@@ -6,10 +6,11 @@ use std::{
 
 use laurus_asset::Heights;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
-use laurus_scene::{Id, MadeClip, MaterialFile, name_of_a_made_clip};
+use laurus_scene::{Id, MadeClip, MaterialFile, SharedFile, name_of_a_made_clip};
 
 use super::{
-    Beside, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within, written as written_text,
+    Beside, Changed, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within,
+    written as written_text,
 };
 use crate::document::{Drafted, Drawn, Reclipped, Stands};
 
@@ -17,7 +18,8 @@ const SCENE: &str = "/somewhere/scene.toml";
 const HILLS: &str = "hills.png";
 const LEAP: &str = "fox.clips/leap.toml";
 const OAK: &str = "oak.toml";
-const WORDS: [&str; 41] = [
+const VALUES: &str = "values.toml";
+const WORDS: [&str; 45] = [
     "laurus",
     "version",
     "\"unsaved\"",
@@ -33,6 +35,10 @@ const WORDS: [&str; 41] = [
     "says",
     "\"laurus = \\\"material\\\"\\nversion = 1\\nmetal = 0.5\\n\"",
     "\"/somewhere/oak.toml\"",
+    "shared",
+    "[[shared]]",
+    "\"laurus = \\\"values\\\"\\nversion = 1\\n[values.rain]\\nis = \\\"number\\\"\\n\"",
+    "\"/somewhere/values.toml\"",
     "\"/somewhere/scene.toml\"",
     "\"/somewhere/hills.png\"",
     "\"hills.png\"",
@@ -104,10 +110,23 @@ fn oak() -> Drafted {
             file: OAK.to_owned(),
             path: PathBuf::from("/somewhere").join(OAK),
         },
-        material: MaterialFile::read(
+        says: MaterialFile::read(
             "laurus = \"material\"\nversion = 1\nroughness = 0.4\ncolour_picture = \"oak.png\"\n",
         )
         .expect("a material"),
+    }
+}
+
+fn weather() -> Drafted<SharedFile> {
+    Drafted {
+        stands: Stands {
+            file: VALUES.to_owned(),
+            path: PathBuf::from("/somewhere").join(VALUES),
+        },
+        says: SharedFile::read(
+            "laurus = \"values\"\nversion = 1\n[values.rain]\nis = \"number\"\nusual = 0.5\n",
+        )
+        .expect("values"),
     }
 }
 
@@ -154,28 +173,32 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
         written_text(
             &scene,
             "laurus = \"scene\"\nversion = 1\n".to_owned(),
-            (&[], &[], &[]),
+            &Changed::default(),
             &[],
         ),
         written_text(
             &scene,
             "a scene".to_owned(),
-            (
-                &pictures,
-                &[leap(Some(MadeClip::from_a_clip("run")))],
-                &materials,
-            ),
+            &Changed {
+                pictures: &pictures,
+                clips: &[leap(Some(MadeClip::from_a_clip("run")))],
+                materials: &materials,
+                shared: &[weather()],
+            },
             &called,
         ),
         written_text(
             &scene,
             "a scene".to_owned(),
-            (&[], &[leap(None)], &[]),
+            &Changed {
+                clips: &[leap(None)],
+                ..Changed::default()
+            },
             &called,
         ),
         format!(
             "{}{}",
-            written_text(&scene, "a scene".to_owned(), (&[], &[], &[]), &called),
+            written_text(&scene, "a scene".to_owned(), &Changed::default(), &called),
             leads_elsewhere(&drawn)
         ),
     ];
@@ -220,7 +243,12 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 written_text(
                     &scene,
                     kept.text.clone(),
-                    (&besides, &kept.clips, &kept.materials),
+                    &Changed {
+                        pictures: &besides,
+                        clips: &kept.clips,
+                        materials: &kept.materials,
+                        shared: &kept.shared,
+                    },
                     &kept.called,
                 ),
             )

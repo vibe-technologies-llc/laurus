@@ -100,6 +100,7 @@ mod setting_down;
 mod settings;
 #[cfg(target_os = "linux")]
 mod shaping;
+mod sharing;
 #[cfg(target_os = "linux")]
 mod shortcuts;
 mod speaking;

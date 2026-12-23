@@ -81,7 +81,8 @@ its file to the list.
   says and the reflection it writes (`laurus-shader/src/fuzzed.rs`, `laurus-editor/src/scripts/fuzzed.rs`), the SPIR-V it compiled to, refused or joined into a whole
   (`laurus-vk/src/code/fuzzed.rs`), and what is kept of it (`a_worked_surface_of_any_bytes_is_whole_or_refused`). Neither the compiler nor the driver is
   handed the broken ones: neither is ours to break, and the check stands before the driver for that. The nodes a text may be made from are tried as a file, as what was
-  copied, as edits one after another and as the text they come to (`laurus-scene/src/fuzzed.rs`).
+  copied, as edits one after another and as the text they come to, and so is the file of values it may read
+  (`a_file_of_shared_values_of_any_text_is_read_and_written_as_the_same_or_refused`, `laurus-scene/src/fuzzed.rs`).
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
   itself, made by our own build, or letters that any bytes will do for.
 - **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own

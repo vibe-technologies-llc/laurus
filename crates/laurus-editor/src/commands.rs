@@ -157,6 +157,14 @@ pub const NEW_SCENE: Command = asks(
     Needs::Nothing,
     |bench, _| bench.asks.push(Ask::New),
 );
+pub const SHARED_VALUES: Command = asks(
+    "Shared values",
+    "",
+    Icon::Adjust,
+    Needs::AProject,
+    |bench, _| bench.asks.push(Ask::OpenShared(None)),
+)
+.hinted("Opens the values every material of the project can read, making their file where there is none");
 pub const NEW_MATERIAL: Command =
     asks("New material", "", Icon::Ball, Needs::AScene, |bench, _| {
         bench.makes_a_plain_material(None)
@@ -558,7 +566,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 55] = [
+pub const ALL: [Command; 56] = [
     PLAY,
     RUNS_ON,
     TO_THE_NEXT_LINE,
@@ -571,6 +579,7 @@ pub const ALL: [Command; 55] = [
     OPEN,
     NEW_SCENE,
     NEW_MATERIAL,
+    SHARED_VALUES,
     NEW_PROJECT,
     UNDO,
     REDO,

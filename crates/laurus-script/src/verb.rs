@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, fmt};
 
 use bevy_ecs::{entity::Entity, world::World};
 use glam::DVec3;
+use laurus_core::SharedKind;
 use laurus_scene::Wrong;
 
 use crate::said::Said;
@@ -57,6 +58,8 @@ pub enum Refuses {
     NoSuchCurve,
     NoSuchValue,
     NoSuchMorph,
+    NoSuchSharedValue,
+    SharedAsAnother,
     NoSuchClip,
     NoTiles,
     NoSuchKindOfTile,
@@ -117,6 +120,10 @@ pub enum Refusal {
     NoSuchValue { name: String },
     #[error("its model has no shape called {name}")]
     NoSuchMorph { name: String },
+    #[error("the project shares no value called {name}")]
+    NoSuchSharedValue { name: String },
+    #[error("the value {name} the project shares is a {}", is.name())]
+    SharedAsAnother { name: String, is: SharedKind },
     #[error("its flipbook has no clip called {name}, or its clips make no sense")]
     NoSuchClip { name: String },
     #[error("its tiles make no sense; the log says why")]
@@ -250,6 +257,8 @@ impl fmt::Display for Refuses {
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
             Self::NoSuchMorph => "when the entity's model has no shape of that name",
+            Self::NoSuchSharedValue => "when the project shares no value of that name",
+            Self::SharedAsAnother => "when what is given is of another kind than the value: a number, a vector of a colour, or true or false",
             Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
             Self::NoTiles => "when the grid of the tilemap cannot be read",
             Self::NoSuchKindOfTile => "when the tilemap has no kind of that name",
@@ -294,6 +303,8 @@ impl Refusal {
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
             Self::NoSuchMorph { .. } => Refuses::NoSuchMorph,
+            Self::NoSuchSharedValue { .. } => Refuses::NoSuchSharedValue,
+            Self::SharedAsAnother { .. } => Refuses::SharedAsAnother,
             Self::NoSuchClip { .. } => Refuses::NoSuchClip,
             Self::NoTiles => Refuses::NoTiles,
             Self::NoSuchKindOfTile { .. } => Refuses::NoSuchKindOfTile,

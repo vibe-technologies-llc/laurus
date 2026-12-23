@@ -1,5 +1,7 @@
 use std::{fmt, io, path::PathBuf, time::Duration};
 
+use laurus_core::SharedKind;
+
 use crate::{
     desk::{At, Message, Severity},
     property::Unheld,
@@ -105,6 +107,25 @@ pub enum Error {
         name: String,
         why: Unheld,
     },
+    #[error("{}:{line}: the project shares no value called {name}", file.display())]
+    SharesNoSuchValue {
+        file: PathBuf,
+        line: u32,
+        name: String,
+    },
+    #[error(
+        "{}:{line}: the value {name} is a {}, and is read as a {}",
+        file.display(),
+        is.name(),
+        read_as.name()
+    )]
+    SharesAnotherKind {
+        file: PathBuf,
+        line: u32,
+        name: String,
+        is: SharedKind,
+        read_as: SharedKind,
+    },
     #[error("{} declares more than {most} properties", file.display())]
     TooManyProperties { file: PathBuf, most: usize },
 }
@@ -114,7 +135,9 @@ impl Error {
         match self {
             Self::BringsInWhatIsNotThere { file, line, .. }
             | Self::BringsInWhatIsOutside { file, line, .. }
-            | Self::BringsInWhatIsNotSaid { file, line } => Some(At {
+            | Self::BringsInWhatIsNotSaid { file, line }
+            | Self::SharesNoSuchValue { file, line, .. }
+            | Self::SharesAnotherKind { file, line, .. } => Some(At {
                 file: file.clone(),
                 line: *line,
                 column: 1,

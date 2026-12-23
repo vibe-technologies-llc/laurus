@@ -30,6 +30,7 @@ use crate::{
     prefabs::PrefabFiles,
     project::Opened,
     roots::Roots,
+    shared_values::SharedValues,
     skies::picture_of_the_sky,
     sound::Sound,
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
@@ -332,16 +333,17 @@ impl Gathering<'_> {
         }
     }
 
-    fn takes_its_fonts(&mut self) {
+    fn takes_the_files_it_lists(&mut self) {
         let project = &self.opened.project;
-        let fonts = project
+        let listed = project
             .fonts
             .values()
             .chain(&project.subtitle_font)
+            .chain(&project.values)
             .cloned()
             .collect();
 
-        self.takes_what_is_asked_for(&self.roots_around(&self.opened.folder), fonts);
+        self.takes_what_is_asked_for(&self.roots_around(&self.opened.folder), listed);
     }
 
     fn has(&self, name: &str) -> bool {
@@ -477,6 +479,7 @@ impl Gathering<'_> {
         let texts = Texts {
             roots,
             drafts: &drafts,
+            shared: &SharedValues::default(),
         };
         let (_, sources) = texts.gathered(code);
 
@@ -737,7 +740,7 @@ impl Gathered {
             }
         }
 
-        gathering.takes_its_fonts();
+        gathering.takes_the_files_it_lists();
         gathering.takes_what_its_packs_hold();
 
         Ok(gathering.gathered)

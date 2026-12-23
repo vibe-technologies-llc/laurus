@@ -16,6 +16,7 @@ use super::{
     lowering::Lowered,
     nodes,
     refusal::{Near, Refusal, Result},
+    values,
 };
 use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
 
@@ -382,13 +383,14 @@ pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
 
     told["project"] = Value::from(held.project.project.name.as_str());
     told["opens"] = Value::from(held.project.project.opens.clone());
+    told["shares"] = values::shared_by(held);
     told["open_scenes"] = held.all_open().iter().map(unsaved).collect();
     told
 }
 
-pub const KINDS: [&str; 11] = [
+pub const KINDS: [&str; 12] = [
     "scene", "model", "sound", "script", "picture", "video", "font", "sky", "table", "material",
-    "shader",
+    "shader", "values",
 ];
 
 const fn word_of(kind: Kind) -> &'static str {
@@ -404,6 +406,7 @@ const fn word_of(kind: Kind) -> &'static str {
         Kind::Table => KINDS[8],
         Kind::Material => KINDS[9],
         Kind::Shader => KINDS[10],
+        Kind::Values => KINDS[11],
     }
 }
 
@@ -464,6 +467,11 @@ pub fn every_part(registry: &Registry) -> Value {
                 "is_of": nodes::IS_OF,
                 "says": nodes::SAYS,
             }),
+            json!({
+                "part": values::NAME,
+                "is_of": values::IS_OF,
+                "says": values::SAYS,
+            }),
         ])
         .collect();
 
@@ -498,6 +506,10 @@ pub fn parts_described<'a>(
 
             if name == nodes::NAME {
                 return Ok(nodes::described());
+            }
+
+            if name == values::NAME {
+                return Ok(values::described());
             }
 
             let part = part_named(registry, name)?;

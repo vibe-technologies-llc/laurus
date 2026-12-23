@@ -104,7 +104,24 @@ fn unpacks(reader: &mut Reader<'_>) -> Result<Property> {
         hint,
         kind,
         word,
+        shared: None,
     })
+}
+
+pub fn with_nothing_shared(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_PROPERTY_IS_SHARED: u32 = 0;
+
+    bytes.extend_from_slice(&NO_PROPERTY_IS_SHARED.to_le_bytes());
+
+    Ok(bytes)
+}
+
+fn shares(property: &Property) -> Option<(&str, &str)> {
+    Some((&property.name, property.shared.as_deref()?))
+}
+
+fn unpacks_what_is_shared(reader: &mut Reader<'_>) -> Result<(String, String)> {
+    Ok((says(reader)?, says(reader)?))
 }
 
 impl SurfaceWorked {
@@ -115,18 +132,39 @@ impl SurfaceWorked {
         writer.bytes(self.compiler.as_bytes());
         writer.each(&self.properties, packs);
         writer.numbers(&self.words);
+
+        let shared: Vec<(&str, &str)> = self.properties.iter().filter_map(shares).collect();
+
+        writer.each(&shared, |writer, (property, value)| {
+            writer.bytes(property.as_bytes());
+            writer.bytes(value.as_bytes());
+        });
+
         writer.done()
     }
 
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(Kind::Worked, bytes);
 
-        let worked = Self {
+        let mut worked = Self {
             vocabulary: reader.array()?,
             compiler: says(&mut reader)?,
             properties: reader.each(unpacks)?,
             words: reader.numbers()?,
         };
+
+        for (name, value) in reader.each(unpacks_what_is_shared)? {
+            let property = worked
+                .properties
+                .iter_mut()
+                .find(|property| property.name == name)
+                .filter(|property| !matches!(property.kind, PropertyKind::Picture { .. }));
+            let Some(property) = property.filter(|_| !value.is_empty()) else {
+                return Err(reader.unreadable());
+            };
+
+            property.shared = Some(value);
+        }
 
         reader.end()?;
 
@@ -142,7 +180,7 @@ impl SurfaceWorked {
 pub mod tests {
     use laurus_core::{PictureOf, Property, PropertyKind};
 
-    use super::SurfaceWorked;
+    use super::{SurfaceWorked, with_nothing_shared};
 
     pub fn one_of_each() -> SurfaceWorked {
         let property = |name: &str, word, kind| Property {
@@ -150,6 +188,7 @@ pub mod tests {
             hint: format!("what {name} is for"),
             kind,
             word,
+            shared: None,
         };
 
         SurfaceWorked {
@@ -166,7 +205,10 @@ pub mod tests {
                     },
                 ),
                 property("paint", 1, PropertyKind::Colour { usual: [0.2; 3] }),
-                property("isWet", 4, PropertyKind::Switch { usual: true }),
+                Property {
+                    shared: Some("rains".to_owned()),
+                    ..property("isWet", 4, PropertyKind::Switch { usual: true })
+                },
                 property(
                     "relief",
                     5,
@@ -186,6 +228,25 @@ pub mod tests {
         assert_eq!(
             SurfaceWorked::unpacked(&worked.packed()).expect("what was packed"),
             worked
+        );
+    }
+
+    #[test]
+    fn a_surface_stored_before_values_were_shared_is_stepped_up_and_shares_none() {
+        let mut older = one_of_each();
+
+        older.properties[2].shared = None;
+
+        let today = older.packed();
+        let before = today[..today.len() - size_of::<u32>()].to_vec();
+
+        assert!(SurfaceWorked::unpacked(&before).is_err());
+
+        let stepped = with_nothing_shared(before).expect("a step");
+
+        assert_eq!(
+            SurfaceWorked::unpacked(&stepped).expect("what was packed"),
+            older
         );
     }
 

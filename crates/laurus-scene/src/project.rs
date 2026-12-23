@@ -26,6 +26,7 @@ const WINDOW: &str = "window";
 const SIZE: &str = "size";
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const PACKS: &str = "packs";
+const VALUES: &str = "values";
 const LONGEST_NAME_OF_A_PACK: usize = 64;
 const LIGHTING: &str = "lighting";
 const LANGUAGE: &str = "language";
@@ -56,6 +57,7 @@ pub struct Project {
     pub window: Windowed,
     pub bindings: Table,
     pub packs: Vec<String>,
+    pub values: Option<String>,
     pub language: Option<String>,
     pub fonts: BTreeMap<String, String>,
     pub subtitle_font: Option<String>,
@@ -84,6 +86,7 @@ impl Default for Project {
             window: Windowed::default(),
             bindings: Table::new(),
             packs: Vec::new(),
+            values: None,
             language: None,
             fonts: BTreeMap::new(),
             subtitle_font: None,
@@ -272,6 +275,7 @@ impl Project {
         let opens = file_within(&mut says, OPENS)?;
         let icon = file_within(&mut says, ICON)?;
         let waiting = file_within(&mut says, WAITING)?;
+        let values = file_within(&mut says, VALUES)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
         let fonts = files_by_name(&mut says, FONTS)?;
         let subtitle_font = file_within(&mut says, SUBTITLE_FONT)?;
@@ -289,6 +293,7 @@ impl Project {
             window: Windowed::read(window)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
+            values,
             language: said(&mut says, LANGUAGE, text)?,
             fonts,
             subtitle_font,
@@ -312,6 +317,7 @@ impl Project {
             (OPENS, &self.opens),
             (ICON, &self.icon),
             (WAITING, &self.waiting),
+            (VALUES, &self.values),
             (LANGUAGE, &self.language),
             (SUBTITLE_FONT, &self.subtitle_font),
         ] {
@@ -461,6 +467,7 @@ leap = ["KeyJ"]
             ("name = 4", "name"),
             ("icon = [\"walk.png\"]", "icon"),
             ("waiting = 3", "waiting"),
+            ("values = [\"values.toml\"]", "values"),
             ("flight = 0", "flight"),
             ("making_aids = \"yes\"", "making_aids"),
             ("frames_a_second = 0", "frames_a_second"),
@@ -493,6 +500,7 @@ leap = ["KeyJ"]
             ("icon", "/etc/icon.png"),
             ("waiting", "../waiting.toml"),
             ("waiting", "/etc/waiting.toml"),
+            ("values", "../values.toml"),
             ("fonts.arabic", "../arabic.ttf"),
             ("fonts.arabic", "/etc/arabic.ttf"),
             ("subtitle_font", "../film.ttf"),
@@ -549,6 +557,19 @@ leap = ["KeyJ"]
                 project
             );
         }
+    }
+
+    #[test]
+    fn a_project_lists_the_file_of_its_shared_values_and_one_written_before_it_could_lists_none() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let newer = format!("{older}values = \"values.toml\"\n");
+
+        let [older, newer] = [older, &newer].map(|text| Project::read(text).expect("a project"));
+
+        assert_eq!(older.values, None);
+        assert_eq!(newer.values.as_deref(), Some("values.toml"));
+        assert!(!older.written().contains("values"));
+        assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
     }
 
     #[test]

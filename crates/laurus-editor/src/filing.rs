@@ -10,9 +10,7 @@ use laurus_scene::{Id, MaterialFile, Wears, folder_of_the_clips_of};
 use toml::{Table, Value};
 
 use crate::{
-    document::{
-        Document, Drafted, Moved, Stands, called_after, read_a_material, writes_a_material,
-    },
+    document::{Document, Drafted, Moved, OwnFile, Stands, called_after},
     dragging::Refused,
     error::{Error, Result},
     files::{Kind, relative},
@@ -125,6 +123,12 @@ fn free_in(folder: &Path, stem: String, extension: &str) -> std::result::Result<
         })
         .find(|path| fs::symlink_metadata(path).is_err())
         .ok_or(Refused::NameIsTaken(stem))
+}
+
+pub fn free_beside(folder: &Path, named: &str) -> std::result::Result<PathBuf, Refused> {
+    let (stem, extension) = named.rsplit_once('.').unwrap_or((named, TOML));
+
+    free_in(folder, stem.to_owned(), extension)
 }
 
 fn worn_in(table: &Table) -> Vec<String> {
@@ -334,7 +338,7 @@ impl Shelves {
             let held = document
                 .material(&stands.file)
                 .cloned()
-                .map_or_else(|| read_a_material(&stands.path), Ok);
+                .map_or_else(|| <MaterialFile as OwnFile>::read(&stands.path), Ok);
 
             let Ok(held) = held else {
                 if let Some(text) = text_of(&stands.path) {
@@ -345,9 +349,9 @@ impl Shelves {
             };
             let renamed = held.renamed(|file| self.renamed(file, &self.beside, moved));
 
-            naming.extend(renamed.map(|material| Drafted {
+            naming.extend(renamed.map(|says| Drafted {
                 stands: stands.clone(),
-                material,
+                says,
             }));
         }
 
@@ -542,7 +546,7 @@ pub fn makes_a_material(path: &Path, material: &MaterialFile) -> Result<()> {
         made(folder)?;
     }
 
-    writes_a_material(path, material)
+    material.writes(path)
 }
 
 pub fn makes_code(path: &Path, text: &str) -> Result<()> {

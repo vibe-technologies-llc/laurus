@@ -21,7 +21,7 @@ use std::{
     sync::Arc,
 };
 
-use laurus_runtime::{Roots, Stage};
+use laurus_runtime::{Roots, SharedValues, Stage};
 use laurus_scene::ecs::world::World;
 use laurus_script::{Halt, Scripting, Standstill, outline::function_of};
 
@@ -63,7 +63,7 @@ pub struct Scripts {
     checking: Checking,
     compiling: Checking,
     desk: Option<Desk>,
-    surfaces_checked_when: Vec<(u64, u64)>,
+    surfaces_checked_when: (Vec<(u64, u64)>, SharedValues),
     shelf: Shelf,
     hearing: Hearing,
     is_heard: bool,
@@ -424,12 +424,19 @@ impl Scripts {
         self.desk = desk;
     }
 
+    pub fn shared(&self) -> SharedValues {
+        self.desk
+            .as_ref()
+            .map(|desk| desk.shared.clone())
+            .unwrap_or_default()
+    }
+
     fn surfaces(&self) -> impl Iterator<Item = &Tab> {
         self.tabs.iter().filter(|tab| tab.tongue == Tongue::Slang)
     }
 
     fn checks_surfaces_again_as_one_of_them_changes(&mut self, now: f64) {
-        let when: Vec<(u64, u64)> = self.surfaces().map(Tab::revised).collect();
+        let when = (self.surfaces().map(Tab::revised).collect(), self.shared());
 
         if when == self.surfaces_checked_when || !self.surfaces().all(|tab| tab.is_quiet(now)) {
             return;

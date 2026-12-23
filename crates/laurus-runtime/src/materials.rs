@@ -2,7 +2,7 @@ pub mod coded;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    panic,
+    mem, panic,
     path::{Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
     thread::{Builder, JoinHandle},
@@ -13,7 +13,7 @@ use glam::{Vec2, Vec3};
 use laurus_asset::{Cooked, Library, Role, Since, Tags, Wanted, files};
 use laurus_core::{Coding, span};
 use laurus_render::{
-    ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId,
+    ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId, Reworded,
     RoughnessIn, TextureId, Textured, Tiling, World,
 };
 use laurus_scene::{
@@ -29,6 +29,7 @@ use crate::{
     materials::coded::{Coded, asked_by_code, unheeded},
     pictured::Pictured,
     roots::Roots,
+    shared_values::{SharedNow, SharedValues},
     sprites::tinted,
     watch::{Eye, Watcher},
     workshop::{Looked, Texts, Workshop, drafts_by_nodes},
@@ -77,6 +78,7 @@ pub struct MaterialBringer {
     workshop: Arc<Workshop>,
     since: Since,
     drafts: Mutex<MaterialDrafts>,
+    shared: Mutex<SharedValues>,
 }
 
 pub struct Loaded {
@@ -85,6 +87,7 @@ pub struct Loaded {
     asked: Asked,
     lacks: BTreeSet<String>,
     texts: BTreeSet<String>,
+    shares_from: BTreeSet<PathBuf>,
 }
 
 struct Brought {
@@ -413,6 +416,7 @@ impl MaterialBringer {
     pub fn over(library: Library, roots: Roots, eye: Eye) -> Self {
         Self {
             library,
+            shared: Mutex::new(SharedValues::of(&roots)),
             roots,
             eye,
             workshop: Workshop::of_this_process(),
@@ -424,6 +428,12 @@ impl MaterialBringer {
     #[must_use]
     pub fn that_shows(self, since: Since) -> Self {
         Self { since, ..self }
+    }
+
+    pub fn sharing(self, values: &SharedValues) -> Self {
+        *self.shared.lock() = values.clone();
+
+        self
     }
 
     fn resolved(&self, file: &str) -> Result<Resolved> {
@@ -457,6 +467,7 @@ impl MaterialBringer {
             asked,
             lacks,
             texts: BTreeSet::new(),
+            shares_from: BTreeSet::new(),
         })
     }
 
@@ -472,6 +483,7 @@ impl MaterialBringer {
                 let texts = Texts {
                     roots: &self.roots,
                     drafts: &drafts,
+                    shared: &self.shared.lock().clone(),
                 };
 
                 self.workshop.works_out(code, texts, &self.library)
@@ -521,6 +533,7 @@ impl MaterialBringer {
                     asked: Asked::new(),
                     lacks: BTreeSet::from([material.code.clone()]),
                     texts: at,
+                    shares_from: self.shared.lock().files().clone(),
                 });
             }
         };
@@ -538,7 +551,14 @@ impl MaterialBringer {
         let mut lacks = BTreeSet::new();
 
         let tails = Tails::of(self, &asked, &mut lacks);
-        let coded = Coded::put_up(&material.code, worked, &tails, loader).map_err(render)?;
+        let now = SharedNow::as_the_project_says(self.shared.lock().clone());
+
+        let coded = Coded::put_up(&material.code, worked, &tails, &now, loader).map_err(render)?;
+        let shares_from = if coded.shares_any() {
+            now.values.files().clone()
+        } else {
+            BTreeSet::new()
+        };
 
         Ok(Loaded {
             material: coded
@@ -550,6 +570,7 @@ impl MaterialBringer {
             asked,
             lacks,
             texts: at,
+            shares_from,
         })
     }
 
@@ -588,6 +609,10 @@ impl Loaded {
             .flatten()
             .map(|picture| &picture.file)
             .chain(&self.texts)
+    }
+
+    pub const fn shares_from(&self) -> &BTreeSet<PathBuf> {
+        &self.shares_from
     }
 
     const fn code(&self) -> Option<&Coded> {
@@ -805,8 +830,95 @@ impl Materials {
         }
     }
 
-    pub fn follow(&mut self, askers: &Askers, world: &mut World, passed: Duration) {
+    fn follows_what_is_shared(&mut self, values: &SharedValues) {
+        let before = {
+            let mut held = self.bringer.shared.lock();
+
+            if held.is(values) {
+                return;
+            }
+
+            mem::replace(&mut *held, values.clone())
+        };
+
+        if before.are_of_the_same_kinds(values) {
+            return;
+        }
+
+        let reads_what_is_shared = |held: &Held| match &held.loaded.look {
+            Look::ByCode(coded) => coded.shares_any(),
+            Look::CodeDoesNotWork => true,
+            Look::ByItsValues(_) => false,
+        };
+
+        for held in self
+            .held
+            .values_mut()
+            .filter(|held| reads_what_is_shared(held))
+        {
+            held.is_outdated = true;
+            held.must_be_brought_again = true;
+        }
+
+        for coming in &mut self.coming {
+            coming.is_outdated = true;
+            coming.must_be_brought_again = true;
+        }
+
+        for settling in &mut self.settling {
+            settling.is_outdated = true;
+            settling.must_be_brought_again = true;
+        }
+    }
+
+    fn takes_up_what_is_shared(&mut self, now: &SharedNow, world: &mut World) {
+        let mut are_lit_otherwise = false;
+
+        let changed: Vec<_> = self
+            .held
+            .values_mut()
+            .filter_map(|held| {
+                let Look::ByCode(coded) = &mut held.loaded.look else {
+                    return None;
+                };
+                let changed = coded.takes_up(now);
+
+                are_lit_otherwise |= changed.lights;
+
+                (!changed.words.is_empty()).then_some((
+                    held.parcel,
+                    held.loaded.material,
+                    changed.words,
+                ))
+            })
+            .collect();
+
+        let reworded: Vec<Reworded<'_>> = changed
+            .iter()
+            .map(|(by, material, words)| Reworded {
+                by: *by,
+                material: *material,
+                words,
+            })
+            .collect();
+
+        if let Err(error) = world.rewords(&reworded, are_lit_otherwise) {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a value the project shares could not be told to the materials that read it"
+            );
+        }
+    }
+
+    pub fn follow(
+        &mut self,
+        askers: &Askers,
+        now: &SharedNow,
+        world: &mut World,
+        passed: Duration,
+    ) {
         self.hears_what_was_written_again();
+        self.follows_what_is_shared(&now.values);
 
         let finished: Vec<Coming> = self
             .coming
@@ -819,6 +931,7 @@ impl Materials {
 
         self.takes_in_what_is_shown(world);
         self.settles(world);
+        self.takes_up_what_is_shared(now, world);
 
         let asked: BTreeSet<String> = askers
             .asks()

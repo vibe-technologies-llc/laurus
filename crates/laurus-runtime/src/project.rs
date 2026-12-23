@@ -20,7 +20,7 @@ use crate::{
     verbs::SCRIPTED,
 };
 
-const FILE: &str = "project.toml";
+pub(crate) const FILE: &str = "project.toml";
 const SCENES: &str = "scenes";
 const MODELS: &str = "models";
 const FIRST_SCENE: &str = "scenes/start.toml";

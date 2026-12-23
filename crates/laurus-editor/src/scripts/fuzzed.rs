@@ -1,7 +1,7 @@
 use std::{ops::Range, path::PathBuf};
 
 use laurus_fuzz::{Fuzzer, Verdict};
-use laurus_runtime::Game;
+use laurus_runtime::{Game, SharedValues};
 use laurus_script::{
     Hook,
     offered::{hint_at, offered},
@@ -196,7 +196,7 @@ fn what_is_coloured_offered_and_told_in_the_text_of_any_surface_lies_within_it()
         }
 
         for caret in carets_in(text) {
-            let offers = slang::offered(text, &tokens, caret);
+            let offers = slang::offered(text, &tokens, caret, &SharedValues::default());
 
             assert!(lies_within(text, &(offers.from..caret)), "{offers:?}");
 

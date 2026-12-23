@@ -259,3 +259,11 @@ colour = [0.62, 0.2, 0.06]
 [end.nodes.it]
 is = "end"
 surface = "worn"
+
+[shared]
+is = "group"
+
+[shared.nodes.it]
+is = "shared"
+reads = "team"
+of = "colour"

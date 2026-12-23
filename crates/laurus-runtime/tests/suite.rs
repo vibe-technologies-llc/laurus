@@ -44,6 +44,7 @@ mod scripting;
 mod seeing_out;
 mod shapes;
 mod shaping;
+mod sharing;
 mod sharpening;
 mod sketching;
 mod skies;

@@ -13,8 +13,8 @@ use laurus_color::ImageDescription;
 use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    CodeDrafts, Folders, Opened, PrefabFiles, Stage, Template, Volumes, drafts_by_nodes,
-    facing_out, material_among,
+    CodeDrafts, Folders, Opened, PrefabFiles, SharedValues, Stage, Template, Volumes,
+    drafts_by_nodes, facing_out, material_among,
 };
 use laurus_scene::{
     Decal, Flat, Id, Material, MaterialFile, Model, Parts, Place, Registry, Resolved, Sprite,
@@ -108,6 +108,7 @@ pub enum Ask {
     OpenScript(String),
     OpenMaterial(String),
     OpenNodes(String),
+    OpenShared(Option<String>),
     CopyScript(PathBuf),
     GoIntoScript {
         path: PathBuf,
@@ -172,7 +173,7 @@ pub struct FieldOfAFile {
 
 pub struct InWhole {
     file: String,
-    changed: [u64; 4],
+    changed: [u64; 5],
     looked_at: Instant,
     pub is: std::result::Result<Resolved, laurus_runtime::Error>,
 }
@@ -232,6 +233,8 @@ pub struct Bench {
     pub key: Option<KeyOfALane>,
     pub clipping: Clipping,
     pub material: Option<String>,
+    pub shared: SharedValues,
+    pub shows_what_is_shared: bool,
     pub material_on: Option<String>,
     pub slots: Vec<String>,
     in_whole: Vec<InWhole>,
@@ -326,6 +329,8 @@ impl Bench {
             key: None,
             clipping: Clipping::default(),
             material: None,
+            shared: SharedValues::default(),
+            shows_what_is_shared: false,
             material_on: None,
             slots: Vec::new(),
             in_whole: Vec::new(),
@@ -348,7 +353,7 @@ impl Bench {
             _ => Path::new("."),
         };
 
-        self.material = None;
+        self.closes_what_is_shown_of_a_file();
         self.chosen.clear();
         self.foremost = None;
         self.project = Opened::around(path);
@@ -390,6 +395,7 @@ impl Bench {
         }
 
         self.document = Some(document);
+        self.shared = stage.shared_values().clone();
     }
 
     pub fn adds_a_pack(&mut self, pack: &Path) {
@@ -719,7 +725,7 @@ impl Bench {
         self.files = Files::default();
         self.versions = Versions::default();
         self.bringing = Bringing::default();
-        self.material = None;
+        self.closes_what_is_shown_of_a_file();
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
@@ -900,7 +906,7 @@ impl Bench {
     pub fn choose(&mut self, id: &Id, adds: bool) {
         self.key = None;
         self.clipping.chosen = None;
-        self.material = None;
+        self.closes_what_is_shown_of_a_file();
 
         if !adds {
             self.chosen.clear();
@@ -921,7 +927,7 @@ impl Bench {
     pub fn choose_all(&mut self, ids: BTreeSet<Id>) {
         self.key = None;
         self.clipping.chosen = None;
-        self.material = None;
+        self.closes_what_is_shown_of_a_file();
         self.foremost = ids.first().cloned();
         self.chosen = ids;
     }
@@ -929,7 +935,7 @@ impl Bench {
     pub fn choose_nothing(&mut self) {
         self.key = None;
         self.clipping.chosen = None;
-        self.material = None;
+        self.closes_what_is_shown_of_a_file();
         self.chosen.clear();
         self.foremost = None;
     }
@@ -952,7 +958,13 @@ impl Bench {
         {
             self.key = None;
             self.material = Some(stands.file);
+            self.shows_what_is_shared = false;
         }
+    }
+
+    fn closes_what_is_shown_of_a_file(&mut self) {
+        self.material = None;
+        self.shows_what_is_shared = false;
     }
 
     pub fn closes_the_material(&mut self) {
@@ -1026,6 +1038,7 @@ impl Bench {
             roots: self.where_scripts_are()?,
             library: self.folders.library.clone(),
             drafts: CodeDrafts::new(),
+            shared: self.shared.clone(),
         };
         let coding = self.codings.entry(file).or_default();
 
@@ -1917,7 +1930,9 @@ impl Bench {
                 Ok(document.add(&called_after(&found.file), written, among))
             }
 
-            Kind::Font | Kind::Sky | Kind::Table | Kind::Material | Kind::Shader => return,
+            Kind::Font | Kind::Sky | Kind::Table | Kind::Material | Kind::Shader | Kind::Values => {
+                return;
+            }
 
             Kind::Script => {
                 let script = document.part_with(SCRIPT, FILE, &file);

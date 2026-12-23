@@ -152,6 +152,8 @@ Everyone in a session sees the same one, a quarter of a second later where they 
   (`Take`): it is the shot last cut to that is compared with a frame before, so one that eases or is led along a dolly is none, and
   neither is the way in or back where it eases
   (`a_shot_that_cuts_is_a_jump_however_near_it_stands_and_one_that_eases_or_is_led_is_none`).
+- **A lane may lead a value every material reads**, `sets.number` of an entity whose `sets` names it, so rain falls and all of a street turns wet with it
+  (`a_lane_leads_a_value_to_the_same_at_every_frame_rate`, `materials.md`).
 - **A lane may lead the grade of the view a shot is seen from**, as any field
   (`a_lane_leads_the_grade_of_the_view_a_shot_is_seen_from`), and so pulls its focus
   (`a_lane_pulls_the_focus_of_the_view_a_shot_is_seen_from`, `lens.md`); `scenes/arrival.toml` grades each of its shots and does both.

@@ -39,6 +39,12 @@ public struct HintAttribute
     public string says;
 };
 
+[__AttributeUsage(_AttributeTargets.Var)]
+public struct SharedAttribute
+{
+    public string name;
+};
+
 public struct Spot
 {
     public float2 at;

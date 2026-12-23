@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt};
 
-use super::{Carries, HOLDS, Node, Nodes, Sort, Wire};
+use super::{Carries, HOLDS, Node, Nodes, READS, Sort, Wire};
 use crate::id::Id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +30,7 @@ pub enum What {
     LiesWithinAGroup,
     LiesOutsideAGroup,
     RangeIsNone,
+    ReadsNoValue,
     IsNoPictureOfThat,
     OffersTooMuch {
         most: usize,
@@ -91,6 +92,10 @@ impl fmt::Display for What {
             }
 
             Self::RangeIsNone => formatter.write_str("the most it can be is not above the least"),
+
+            Self::ReadsNoValue => {
+                formatter.write_str("it does not say yet which shared value it reads")
+            }
 
             Self::IsNoPictureOfThat => {
                 formatter.write_str("the picture wired to it holds something else than it says")
@@ -208,6 +213,10 @@ impl Nodes {
 
             if node.is == Sort::Number && node.number("least") >= node.number("most") {
                 says(What::RangeIsNone);
+            }
+
+            if node.is == Sort::Shared && node.text(READS).is_empty() {
+                says(What::ReadsNoValue);
             }
 
             for (socket, wire) in node.wires() {

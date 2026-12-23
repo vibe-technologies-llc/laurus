@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_core::{PictureOf, PropertyKind};
+use laurus_core::{PictureOf, PropertyKind, SharedKind};
 use laurus_shader::{Desk, Error, Sources, Unheld, Vocabulary, WorkedOut, worked_out};
 
 use crate::scratch;
@@ -148,6 +148,12 @@ fn a_property_of_a_kind_that_is_not_held_is_refused_by_its_name() {
         ("[Colour(1, 1, 1)] float one;", Unheld::Saying),
         ("[Picture(\"smell\")] Picture one;", Unheld::Saying),
         ("[Number(3, 0, 1)] float one;", Unheld::Range),
+        ("[Shared(\"wet\")] Picture one;", Unheld::Sharing),
+        ("[Shared(\"\")] float one;", Unheld::Sharing),
+        (
+            "[Shared(\"wet\")] [Number(0, 0, 1)] float one;",
+            Unheld::Sharing,
+        ),
     ] {
         let found = worked(&declaring(declared));
 
@@ -156,6 +162,44 @@ fn a_property_of_a_kind_that_is_not_held_is_refused_by_its_name() {
             "{declared}: {found:?}"
         );
     }
+}
+
+#[test]
+fn a_value_the_project_shares_is_asked_for_by_its_name_and_one_it_has_not_is_told_at_its_line() {
+    let text = declaring(
+        "[Shared(\"rain\")] float wet;
+         [Shared(\"forest/team\")] float3 tint;
+         float own;",
+    );
+
+    let properties = worked(&text).expect("a text that works out").properties;
+    let shared: Vec<Option<&str>> = properties
+        .iter()
+        .map(|property| property.shared.as_deref())
+        .collect();
+
+    assert_eq!(shared, [Some("rain"), Some("forest/team"), None]);
+
+    let sources = of(&text);
+    let told = |team: Option<SharedKind>| {
+        sources
+            .shares_what_there_is(&properties, &|name| match name {
+                "rain" => Some(SharedKind::Number),
+                _ => team,
+            })
+            .err()
+            .map(|error| error.messages()[0].to_string())
+    };
+
+    assert_eq!(told(Some(SharedKind::Colour)), None);
+    assert_eq!(
+        told(None).as_deref(),
+        Some("looks/one.slang:6:1: the project shares no value called forest/team")
+    );
+    assert_eq!(
+        told(Some(SharedKind::Switch)).as_deref(),
+        Some("looks/one.slang:6:1: the value forest/team is a switch, and is read as a colour")
+    );
 }
 
 #[test]

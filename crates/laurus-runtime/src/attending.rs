@@ -68,6 +68,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "rpm",
     "saves",
     "screws_under_water",
+    "shared_value",
     "speed",
     "spin",
     "stands",

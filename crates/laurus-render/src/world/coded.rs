@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     CodedMaterial, ColoursIn, Loader, Material, MaterialId, MaterialNumber, NO_TEXTURE, ParcelId,
@@ -43,6 +43,13 @@ pub enum Value {
 pub struct Works<'a> {
     pub code: &'a CodeId,
     pub values: &'a [Value],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Reworded<'a> {
+    pub by: ParcelId,
+    pub material: MaterialId,
+    pub words: &'a [(u32, u32)],
 }
 
 impl PictureHolds {
@@ -294,6 +301,57 @@ impl World {
 
     pub const fn tells_the_seconds(&mut self, seconds: f64) {
         self.seconds = seconds;
+    }
+
+    pub fn rewords(&mut self, each: &[Reworded<'_>], are_lit_otherwise: bool) -> Result<()> {
+        let mut changed: BTreeMap<u32, RowWords> = BTreeMap::new();
+
+        for Reworded {
+            by: ParcelId(id),
+            material: MaterialId(index),
+            words,
+        } in each
+        {
+            let gone = Error::NotOfThisWorld { index: *index };
+            let Some(coded) = self
+                .parcels
+                .get(id)
+                .and_then(|contents| contents.coded.get(index))
+            else {
+                return Err(gone);
+            };
+
+            for (at, word) in *words {
+                let [row, lane] = [*at as usize / WORDS_OF_A_ROW, *at as usize % WORDS_OF_A_ROW];
+                let Some(row) = coded.rows.get(row) else {
+                    return Err(gone);
+                };
+                let number = row.numbered.number;
+
+                changed
+                    .entry(number)
+                    .or_insert_with(|| words_of(&self.materials[number as usize]))[lane] = *word;
+            }
+        }
+
+        let changed: Vec<(u32, shaders::Material)> = changed
+            .into_iter()
+            .map(|(number, words)| (number, row_of(&words)))
+            .collect();
+
+        if changed.is_empty() {
+            return Ok(());
+        }
+
+        self.rewrites(&changed)?;
+
+        if are_lit_otherwise {
+            self.changes += 1;
+        } else {
+            self.streams.sharpened += 1;
+        }
+
+        Ok(())
     }
 
     pub fn recodes(

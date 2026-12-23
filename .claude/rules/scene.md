@@ -195,6 +195,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   and the engine's own stands in. The editor keeps the line and has no row for it.
 - **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is
   (*Staging*). A project without it shows the engine's picture alone; the editor keeps the line and has no row for it.
+- **`values = "values.toml"` is the file of what every material of the project can read** (`materials.md`, *Values every material can read*), inside the folder as
+  `opens` is. A project without it shares nothing.
 - **`making_aids = true` leaves in an export what whoever makes a game sees over it** (`making.md`). An export has none otherwise. The editor
   has a switch for it in the project's settings (`an_export_is_given_what_a_maker_has_over_it_in_the_settings_of_its_project`).
 - **`language = "en"` is the language the game is made in and `fonts.arabic = "fonts/arabic.ttf"` the font of a script**

@@ -21,6 +21,7 @@ use crate::{
     models::{broken::cutting_as, wears},
     pictured::Pictured,
     project::Opened,
+    shared_values::SharedValues,
     stage::Folders,
     workshop::{Texts, Workshop},
 };
@@ -180,6 +181,7 @@ impl ToCook {
             Texts {
                 roots: &code.roots,
                 drafts: &code.drafts,
+                shared: &SharedValues::of(&code.roots),
             },
             library,
         );
@@ -211,11 +213,21 @@ impl ToCook {
             }
         }
 
-        Ok((
-            library.path_of_a_worked_surface(&worked.sources),
-            beside,
-            made,
-        ))
+        let own = library.path_of_a_worked_surface(&worked.sources);
+        let of_its_pack = || {
+            let shelf = library.of_the_pack_around(&code.roots.found(&code.named).ok()?)?;
+
+            Some(shelf.path_of_a_worked_surface(&worked.sources))
+                .filter(|path| files::is_file(path))
+        };
+
+        let path = if files::is_file(&own) {
+            own
+        } else {
+            of_its_pack().unwrap_or(own)
+        };
+
+        Ok((path, beside, made))
     }
 
     fn cooked(&self, library: &Library) -> Result<OnItsShelf> {

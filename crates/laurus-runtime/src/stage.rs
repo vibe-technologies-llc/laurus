@@ -107,6 +107,7 @@ use crate::{
     scripts::ScriptFiles,
     settings::read_as_asked,
     shapes::Shapes,
+    shared_values::{SharedValueFiles, SharedValues},
     sketches::{MAKING, SHOWS_SKETCHES, Sketched},
     skies::PictureOfTheSky,
     sound::{Sound, Sounds},
@@ -215,6 +216,7 @@ pub struct Stage {
     angle_of_a_pixel: f32,
     looked_at: Option<DVec3>,
     scripts: ScriptFiles,
+    shared_values: SharedValueFiles,
     words: WordFiles,
     spoken: SpokenIn,
     pub(crate) sounds: Sounds,
@@ -722,6 +724,10 @@ impl Stage {
         let watcher = Watcher::within(roots.clone());
         let (eye, written_again) = watcher.eye();
 
+        let shared_values = SharedValueFiles::within(roots.clone(), &watcher);
+
+        shared_values.lends_them_to(&mut game.world);
+
         let words = WordFiles::within(
             roots.clone(),
             project.as_ref(),
@@ -894,6 +900,7 @@ impl Stage {
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             looked_at: None,
             scripts,
+            shared_values,
             words,
             spoken,
             sounds,
@@ -1076,6 +1083,14 @@ impl Stage {
         self.models.materials_mut().drafts(file, draft);
     }
 
+    pub fn drafts_shared_values(&mut self, file: &str, draft: Option<scene::SharedFile>) {
+        self.shared_values.drafts(file, draft);
+    }
+
+    pub const fn shared_values(&self) -> &SharedValues {
+        self.shared_values.values()
+    }
+
     pub fn variants_in(&self, file: &str) -> Arc<[String]> {
         self.models.variants_in(file)
     }
@@ -1228,6 +1243,7 @@ impl Stage {
         game.has_the_record_of(&self.game);
         game.has_the_music_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
+        self.shared_values.lends_them_to(&mut game.world);
         begun_or_come_back(
             &mut game,
             &played.began,
@@ -1652,6 +1668,8 @@ impl Stage {
         self.forgets_the_marks_in(&written_again);
         self.words.follows_its_files();
         self.follow_the_language();
+        self.shared_values.follows_its_files();
+        self.shared_values.lends_them_to(&mut self.game.world);
 
         if self.is_still() {
             self.lets_the_tried_go_on(passed);

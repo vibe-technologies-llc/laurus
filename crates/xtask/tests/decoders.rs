@@ -26,6 +26,12 @@ const MATERIALS: &[&str] = &[
     "a_material_of_any_text_is_read_and_written_as_the_same_or_refused",
     "what_is_worn_by_any_text_is_read_and_written_as_the_same",
 ];
+const OWN_FILES: &[&str] = &[
+    "a_material_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "a_file_of_shared_values_of_any_text_is_read_and_written_as_the_same_or_refused",
+];
+const SHARED_VALUES: &[&str] =
+    &["a_file_of_shared_values_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const NODES: &[&str] =
     &["a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_refused"];
 const PICTURES: &[&str] = &[
@@ -282,8 +288,8 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
     (
-        "laurus-editor/src/document/materials.rs",
-        TriedBy(MATERIALS),
+        "laurus-editor/src/document/own_files.rs",
+        TriedBy(OWN_FILES),
     ),
     ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
@@ -533,6 +539,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/roots.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/saves/called.rs", TriedBy(SAVES)),
+    (
+        "laurus-runtime/src/shared_values.rs",
+        TriedBy(SHARED_VALUES),
+    ),
     ("laurus-runtime/src/scripts.rs", TriedBy(SCRIPTS)),
     ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
     ("laurus-runtime/src/speech.rs", TriedBy(TABLES_OF_WORDS)),
@@ -563,6 +573,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/scene.rs", TriedBy(SCENES)),
     ("laurus-scene/src/spelt.rs", TriedBy(SCENES)),
     ("laurus-scene/src/kinds.rs", TriedBy(KINDS)),
+    ("laurus-scene/src/shared.rs", TriedBy(SHARED_VALUES)),
     ("laurus-scene/src/shapes.rs", TriedBy(SHAPES)),
     ("laurus-scene/src/tiles.rs", TriedBy(TILES)),
     ("laurus-scene/src/value.rs", TriedBy(SCENES)),

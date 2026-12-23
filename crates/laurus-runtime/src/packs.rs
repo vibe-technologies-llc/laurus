@@ -89,6 +89,10 @@ fn manifest_beside(folder: &Path, name: Option<&str>) -> Result<Manifest> {
         name.clone_into(&mut manifest.name);
     }
 
+    if manifest.values.is_none() && Opened::is_at(folder) {
+        manifest.values = Opened::at(folder)?.project.values;
+    }
+
     if manifest.name.trim().is_empty() {
         manifest.name = folder
             .file_name()
@@ -172,6 +176,7 @@ fn listed_as_packed<'a>(
     let named = manifest
         .picture
         .iter()
+        .chain(&manifest.values)
         .map(String::as_str)
         .chain(manifest.licence_texts());
 

@@ -143,6 +143,7 @@ mod session;
 #[cfg(target_os = "linux")]
 pub mod settings;
 mod shapes;
+mod shared_values;
 mod shelter;
 #[cfg(target_os = "linux")]
 mod sketches;
@@ -269,6 +270,7 @@ pub use crate::{
     scripts::{definitions_kept, definitions_written, reference_written},
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
+    shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     sound::{Sound, engine::Engine, storm::Storm},
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{

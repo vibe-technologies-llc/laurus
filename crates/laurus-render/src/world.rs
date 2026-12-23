@@ -29,7 +29,7 @@ use parking_lot::Mutex;
 
 pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes};
 pub use self::{
-    coded::{MOST_WORDS_OF_VALUES, PictureHolds, Value, Works},
+    coded::{MOST_WORDS_OF_VALUES, PictureHolds, Reworded, Value, Works},
     outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
 };

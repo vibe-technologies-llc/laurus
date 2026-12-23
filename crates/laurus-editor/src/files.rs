@@ -14,7 +14,7 @@ use std::{
 use laurus_asset::files;
 use laurus_core::span;
 use laurus_runtime::{MANIFEST, is_a_table_of_words};
-use laurus_scene::{MaterialFile, name_of_a_made_clip};
+use laurus_scene::{MaterialFile, SharedFile, name_of_a_made_clip};
 
 use crate::glyph::Icon;
 
@@ -39,6 +39,7 @@ pub enum Kind {
     Table,
     Material,
     Shader,
+    Values,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,7 +72,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -83,6 +84,7 @@ impl Kind {
         Self::Table,
         Self::Material,
         Self::Shader,
+        Self::Values,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -92,8 +94,7 @@ impl Kind {
 
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "toml" if IS_NO_SCENE.contains(&path.file_name()?.to_str()?) => None,
-            "toml" if is_a_material(path) => Some(Self::Material),
-            "toml" => Some(Self::Scene),
+            "toml" => Some(told_by_how_it_begins(path)),
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
@@ -120,6 +121,7 @@ impl Kind {
             Self::Table => "Colour tables",
             Self::Material => "Materials",
             Self::Shader => "Shaders",
+            Self::Values => "Shared values",
         }
     }
 
@@ -136,6 +138,7 @@ impl Kind {
             Self::Table => "table",
             Self::Material => "material",
             Self::Shader => "shader",
+            Self::Values => "file of shared values",
         }
     }
 
@@ -150,13 +153,14 @@ impl Kind {
             Self::Font => Icon::Font,
             Self::Sky | Self::Table => Icon::Picture,
             Self::Material => Icon::Ball,
+            Self::Values => Icon::Adjust,
         }
     }
 
     pub const fn stands_in_a_scene(self) -> bool {
         !matches!(
             self,
-            Self::Font | Self::Sky | Self::Table | Self::Material | Self::Shader
+            Self::Font | Self::Sky | Self::Table | Self::Material | Self::Shader | Self::Values
         )
     }
 
@@ -169,12 +173,22 @@ impl Kind {
     }
 }
 
-fn is_a_material(path: &Path) -> bool {
+fn told_by_how_it_begins(path: &Path) -> Kind {
     let mut beginning = Vec::new();
 
-    files::opened(path)
-        .and_then(|file| file.take(BYTES_THAT_TELL).read_to_end(&mut beginning))
-        .is_ok_and(|_| MaterialFile::is_one(&String::from_utf8_lossy(&beginning)))
+    let read =
+        files::opened(path).and_then(|file| file.take(BYTES_THAT_TELL).read_to_end(&mut beginning));
+    let beginning = String::from_utf8_lossy(&beginning);
+
+    if read.is_err() {
+        Kind::Scene
+    } else if MaterialFile::is_one(&beginning) {
+        Kind::Material
+    } else if SharedFile::is_one(&beginning) {
+        Kind::Values
+    } else {
+        Kind::Scene
+    }
 }
 
 pub fn relative(root: &Path, path: &Path) -> Option<String> {

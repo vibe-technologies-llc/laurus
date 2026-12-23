@@ -15,9 +15,9 @@ use egui::{Color32, ColorImage, Context, TextureHandle, TextureId, TextureOption
 use glam::{Vec2, Vec3};
 use laurus_asset::{Picture, decoded, files, shown_in_srgb};
 use laurus_core::span;
-use laurus_runtime::Roots;
+use laurus_runtime::{Roots, SharedValues, as_shared_in};
 use laurus_scene::{
-    Id,
+    Id, Value,
     nodes::{Carries, FILE, HOLDS, Lent, Met, Node, Nodes, Seen, Sort, VALUE, Wire, seen_by_hand},
 };
 
@@ -38,6 +38,7 @@ const HOLDS_A_RELIEF: &str = "relief";
 const HOLDS_A_FINISH: &str = "finish";
 const THE_EXAMPLE: &str = "it";
 
+const A_COLOUR_SHARED: [f64; 3] = [0.03, 0.36, 0.42];
 const EXAMPLES: &str = include_str!("examples.toml");
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +47,7 @@ struct Asked {
     nodes: Nodes,
     within: Vec<Id>,
     roots: Option<Roots>,
+    shared: SharedValues,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,6 +91,8 @@ struct Kept {
 
 struct FromTheProject<'a> {
     roots: Option<&'a Roots>,
+    lies_in: &'a str,
+    shared: &'a SharedValues,
     kept: &'a RefCell<BTreeMap<(String, bool), Kept>>,
 }
 
@@ -182,6 +186,16 @@ fn example_of_a_picture(holds: &str, at: Vec2) -> Seen {
 }
 
 impl Lent for FromTheProject<'_> {
+    fn shared(&self, name: &str) -> Option<Value> {
+        if self.roots.is_none() {
+            return Some(Value::Three(A_COLOUR_SHARED));
+        }
+
+        let named = as_shared_in(self.lies_in, name);
+
+        Some(self.shared.get(&named)?.is.usual())
+    }
+
     fn read(&self, node: &Node, at: Vec2) -> Option<Seen> {
         let [file, holds] = [FILE, HOLDS].map(|name| node.text(name));
 
@@ -382,6 +396,11 @@ fn pictures(asked: &Receiver<Asked>, tells: &Sender<Came>) {
             let _picturing = span("picture the nodes");
             let lent = FromTheProject {
                 roots: asked.roots.as_ref(),
+                lies_in: match &asked.of {
+                    Of::TheGraph { file } => file,
+                    Of::TheSorts => "",
+                },
+                shared: &asked.shared,
                 kept: &kept,
             };
             let images = match asked.of {
@@ -571,7 +590,12 @@ impl Pictures {
         }
     }
 
-    pub fn follows(&mut self, file: &str, (nodes, within): (&Nodes, &[Id]), roots: &Roots) {
+    pub fn follows(
+        &mut self,
+        file: &str,
+        (nodes, within): (&Nodes, &[Id]),
+        (roots, shared): (&Roots, &SharedValues),
+    ) {
         let asked = Asked {
             of: Of::TheGraph {
                 file: file.to_owned(),
@@ -579,6 +603,7 @@ impl Pictures {
             nodes: without_their_places(nodes),
             within: within.to_vec(),
             roots: Some(roots.clone()),
+            shared: shared.clone(),
         };
 
         if self.asked_for_the_graph.as_ref() != Some(&asked) {
@@ -614,6 +639,7 @@ impl Pictures {
                 nodes: examples(),
                 within: Vec::new(),
                 roots: None,
+                shared: SharedValues::default(),
             });
         }
 
@@ -628,6 +654,7 @@ impl Pictures {
 mod tests {
     use std::{cell::RefCell, collections::BTreeMap};
 
+    use laurus_runtime::SharedValues;
     use laurus_scene::nodes::Sort;
 
     use super::{ACROSS, FromTheProject, examples, pictures_of_the_sorts};
@@ -637,6 +664,8 @@ mod tests {
         let kept = RefCell::new(BTreeMap::new());
         let lent = FromTheProject {
             roots: None,
+            lies_in: "",
+            shared: &SharedValues::default(),
             kept: &kept,
         };
 

@@ -10,7 +10,7 @@ use std::{
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2, vec2};
 use laurus_asset::{Library, Made, Wanted, files, links_of, shown_in_srgb};
 use laurus_core::span;
-use laurus_runtime::{Error as Unrun, Gpu, MaterialDrafts, Portraits, Roots};
+use laurus_runtime::{Error as Unrun, Gpu, MaterialDrafts, Portraits, Roots, SharedValues};
 
 use crate::{files::Kind, panels::packs::shrunk};
 
@@ -48,6 +48,7 @@ pub enum Look {
 pub struct Fit {
     pub file: String,
     pub drafts: MaterialDrafts,
+    pub shared: Option<SharedValues>,
     pub on: Option<PathBuf>,
 }
 
@@ -290,7 +291,13 @@ fn portrayed(portraits: &mut Portraits, path: &Path) -> Answer {
 }
 
 fn worn_by_a_ball(portraits: &mut Portraits, AsAMaterial { fit, roots }: &AsAMaterial) -> Answer {
-    match portraits.of_a_material(&fit.file, (&fit.drafts, roots), fit.on.as_deref()) {
+    let shared = fit
+        .shared
+        .clone()
+        .unwrap_or_else(|| SharedValues::of(roots));
+    let from = (&fit.drafts, roots, &shared);
+
+    match portraits.of_a_material(&fit.file, from, fit.on.as_deref()) {
         Ok(fitting) => Answer {
             made: None,
             links: fitting.made_of,
@@ -475,9 +482,13 @@ impl Pictured {
                 self.portraits.as_ref()
             }
 
-            Kind::Scene | Kind::Sound | Kind::Script | Kind::Font | Kind::Table | Kind::Shader => {
-                None
-            }
+            Kind::Scene
+            | Kind::Sound
+            | Kind::Script
+            | Kind::Font
+            | Kind::Table
+            | Kind::Shader
+            | Kind::Values => None,
         }
     }
 
@@ -605,6 +616,7 @@ impl Pictured {
                 fit: Fit {
                     file: file.to_owned(),
                     drafts: MaterialDrafts::new(),
+                    shared: None,
                     on: None,
                 },
                 roots: roots()?,

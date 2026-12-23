@@ -14,6 +14,7 @@ use crate::{
     regions::{Regions, with_the_regions},
     roots::Roots,
     scripts::ScriptFiles,
+    shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
     stage::{Changed, Folders, Owed, begun_or_come_back, watched},
     watch::Watcher,
@@ -87,6 +88,8 @@ impl Scenario {
         if let Some(project) = project {
             project.makes_its_own(&mut game)?;
         }
+
+        SharedValueFiles::within(roots.clone(), &Watcher::default()).lends_them_to(&mut game.world);
 
         game.world.insert_resource(prefabs);
         begun_or_come_back(&mut game, &began, folded, None)?;

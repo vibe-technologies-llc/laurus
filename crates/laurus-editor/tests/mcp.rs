@@ -1178,6 +1178,40 @@ fn a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at
     client.ends_well();
 }
 
+#[test]
+fn values_a_project_shares_are_written_as_described_and_told_with_the_project() {
+    let scratch = Scratch::made();
+    let project = scratch.project().join("project.toml");
+    let mut client = scratch.client();
+
+    let described = client.does("describe_parts", json!({ "parts": ["values"] }));
+    let example = described["parts"][0]["an_example"]
+        .as_str()
+        .expect("an example");
+    let before = client.does("read_project", json!({}));
+
+    let listed = fs::read_to_string(&project).expect("a project").replacen(
+        "name = ",
+        "values = \"values.toml\"\nname = ",
+        1,
+    );
+
+    fs::write(scratch.project().join("values.toml"), example).expect("values");
+    fs::write(&project, listed).expect("a project");
+
+    let after = client.does("read_project", json!({ "kind": "values" }));
+
+    assert_eq!(before["shares"], json!({}));
+    assert_eq!(after["shares"]["rain"]["most"], json!(1.0));
+    assert_eq!(after["shares"]["is-night"]["lights"], json!(false));
+    assert_eq!(
+        after["files"],
+        json!([{ "file": "values.toml", "kind": "values" }])
+    );
+
+    client.ends_well();
+}
+
 fn a_project_with_things_in_the_air() -> Scratch {
     let scratch = Scratch::made();
     let models = scratch.project().join("models");

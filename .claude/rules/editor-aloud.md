@@ -106,6 +106,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`a_menu_is_asked_for_by_a_key_and_what_it_was_asked_of_is_gone_back_to`).
 - **What is dropped has a way by keys**: a material is worn from the menu of what is chosen, from its own among the files or by the rows
   of the inspector (`materials.md`), where Tab goes from slot to slot.
+- **The values a project shares are rows like any other** (`materials.md`), reached by *Shared values* of the palette: a name, a kind, a range and a hint are typed or chosen, and a
+  value that is not shared any more is told in words at what reads it.
 - **What is stood on wears the ring** (`ring`), painted things too, and a hint a pointer would have shown is shown there as well.
 - By the pointer alone, each with another way by keys: the square of colours in the picker, whose numbers are typed instead, lines
   drawn between states, which their menus make too, wires between nodes, which the rows beside them join, and the corners of a flat shape, whose points are typed.

@@ -198,7 +198,7 @@ pub fn rows(
 
     for property in properties
         .iter()
-        .filter(|property| !is_held(&property.name))
+        .filter(|property| !is_held(&property.name) && property.shared.is_none())
     {
         set = row(ui, property, (own.values(), &whole.values), bench).or(set);
     }

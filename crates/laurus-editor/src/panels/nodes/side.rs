@@ -3,14 +3,14 @@ use laurus_scene::{
     Id, Kind, Value,
     nodes::{
         Carries, FARTHEST, FILE, HOLDS, Holds, MOST_STOPS, MOST_TAKEN, Node, Nodes as Graph, OF,
-        OFFERED, Output, STOPS, Said, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired,
+        OFFERED, Output, READS, STOPS, Said, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired,
         may_name_what_is_taken,
     },
 };
 
 use super::{Wrong, icon_of, said_of_nothing_wired, wrong_at};
 use crate::{
-    bench::Bench,
+    bench::{Ask, Bench},
     glyph::Icon,
     look,
     noding::outputs_that_fit,
@@ -31,6 +31,10 @@ use crate::{
 
 const NOTHING: &str = "Nothing";
 const ITS_USUAL: &str = "Its usual value";
+pub const READS_ONE: &str = "Reads";
+pub const CHANGES_WHAT_IS_SHARED: &str = "Change the shared values";
+const NONE_IS_CHOSEN: &str = "None chosen";
+const IS_NOT_SHARED: &str = "The project shares no value of this name";
 const LETTERS: [&str; 2] = ["X", "Y"];
 pub const DELETES: &str = "Delete the node";
 pub const GOES_IN: &str = "Open the group";
@@ -48,6 +52,7 @@ enum Asks {
     Says(Change),
     Joins { from: (Id, String), socket: String },
     Cuts { socket: String },
+    Reads(String),
 }
 
 pub fn wires_to(socket: &str) -> String {
@@ -208,6 +213,7 @@ fn of_a_node(
                 is_of_a_hand,
             }) => bench.has_a_node_say(id, &name, said, is_of_a_hand.then_some(hand)),
 
+            Asks::Reads(name) => bench.has_a_node_read(id, &name),
             Asks::Joins { from, socket } => bench.joins_nodes(from, (id, Some(&socket))),
             Asks::Cuts { socket } => bench.cuts_a_wire(id, &socket),
         }
@@ -243,7 +249,7 @@ const fn number(least: f64, most: f64) -> Kind {
 
 fn of_a_setting(
     ui: &mut Ui,
-    bench: &Bench,
+    bench: &mut Bench,
     (id, node): (&Id, &Node),
     setting: &Setting,
     wide: f32,
@@ -255,6 +261,8 @@ fn of_a_setting(
         Holds::Stops { are_colours } => return of_stops(ui, bench, node, are_colours),
         Holds::Named => return of_what_is_taken(ui, id, node),
         Holds::Text(_) => return of_lines(ui, id, node, &said),
+        Holds::Shared => return of_what_it_reads(ui, bench, (id, node), wide),
+        Holds::OneOf(_) if node.is == Sort::Shared && reads_as_it_is(bench, node) => return None,
         _ => {}
     }
 
@@ -303,6 +311,52 @@ fn of_a_setting(
             is_of_a_hand,
         })
     })
+}
+
+fn reads_as_it_is(bench: &Bench, node: &Node) -> bool {
+    let of = node.text(OF);
+
+    bench
+        .shared
+        .get(&node.text(READS))
+        .is_some_and(|shared| shared.is.kind().name() == of)
+}
+
+fn of_what_it_reads(
+    ui: &mut Ui,
+    bench: &mut Bench,
+    (id, node): (&Id, &Node),
+    wide: f32,
+) -> Option<Asks> {
+    let held = node.text(READS);
+    let mut chosen = held.clone();
+    let shared = bench.shared.clone();
+    let choices: Vec<&str> = shared.each().map(|(name, _)| name).collect();
+
+    row(ui, READS_ONE, wide, |ui| {
+        let response = ui
+            .push_id(id, |ui| {
+                choose(ui, READS, &mut chosen, &choices, NONE_IS_CHOSEN)
+            })
+            .inner;
+
+        look::named_as(ui, &response, egui::Role::ComboBox, READS_ONE);
+    });
+
+    match shared.get(&held) {
+        Some(value) if !value.hint.is_empty() => small(ui, &value.hint, look::QUIET),
+        None if !held.is_empty() => small(ui, IS_NOT_SHARED, look::WRONG),
+        _ => {}
+    }
+
+    if ui
+        .button((Icon::Edit.atom(), CHANGES_WHAT_IS_SHARED))
+        .clicked()
+    {
+        bench.asks.push(Ask::OpenShared(None));
+    }
+
+    (chosen != held).then_some(Asks::Reads(chosen))
 }
 
 fn of_lines(ui: &mut Ui, id: &Id, node: &Node, said: &str) -> Option<Asks> {

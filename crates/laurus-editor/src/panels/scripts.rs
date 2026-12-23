@@ -11,6 +11,7 @@ use egui::{
     text_edit::TextEditState,
     vec2,
 };
+use laurus_runtime::SharedValues;
 use laurus_script::{
     Scripting, Token, Verb, is_a_letter_of_a_name,
     offered::{Hint, Offer, Offers, hint_at, offered},
@@ -306,6 +307,7 @@ pub fn coloured(
 struct Reads<'a> {
     scripting: &'a Scripting,
     reached: &'a Reached,
+    shared: &'a SharedValues,
     tongue: Tongue,
 }
 
@@ -338,7 +340,7 @@ impl<'a> Reads<'a> {
     fn offers(&self, text: &str, lexed: &Lexed, caret: usize) -> Offers {
         match self.tongue {
             Tongue::Rhai => offered(&self.read(text, lexed), caret),
-            Tongue::Slang => slang::offered(text, &lexed.all, caret),
+            Tongue::Slang => slang::offered(text, &lexed.all, caret, self.shared),
         }
     }
 
@@ -467,6 +469,7 @@ impl Writing {
                 .of(Kind::Shader)
                 .map(|found| found.file.clone())
                 .collect(),
+            shared: bench.shared.clone(),
         });
         let scripts = &mut bench.scripts;
 
@@ -617,6 +620,7 @@ impl Writing {
         };
         let front = scripts.front;
         let reached = scripts.reached.clone();
+        let shared = scripts.shared();
         let Scripts {
             tabs,
             is_typed_in,
@@ -713,6 +717,7 @@ impl Writing {
             let by = Reads {
                 scripting: &scripting,
                 reached: &reached,
+                shared: &shared,
                 tongue: tab.tongue,
             };
 

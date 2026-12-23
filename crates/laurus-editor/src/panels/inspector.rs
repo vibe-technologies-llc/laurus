@@ -1,6 +1,7 @@
 mod coded;
 pub mod material;
 pub mod noded;
+pub mod shared;
 mod wears;
 
 use std::{
@@ -17,7 +18,7 @@ use egui::{
     containers::menu::{MenuButton, MenuConfig},
     pos2, vec2,
 };
-use laurus_runtime::Lane;
+use laurus_runtime::{Lane, Sets};
 use laurus_scene::{
     Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model, Onward,
     Part as _, Parts, Registered, Shown as As, Value, Written,
@@ -61,6 +62,7 @@ const WHAT_CODE_IS: &str =
 const SCRIPT: &str = "script";
 const WEARS: &str = "wears";
 const GIVEN: &str = "given";
+const WHICH_VALUE: &str = "value";
 const COME_FIRST: [&str; 2] = ["place", "sky"];
 const PARENT: &str = "Parent";
 const FARTHEST: f64 = 1e7;
@@ -173,6 +175,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>, pictured:
         && bench.document.is_some()
     {
         material::show(ui, bench, &file, pictured);
+
+        return;
+    }
+
+    if bench.shows_what_is_shared && bench.document.is_some() {
+        shared::show(ui, bench);
 
         return;
     }
@@ -1929,7 +1937,7 @@ impl Edited<'_> {
                     held,
                     &Offers {
                         files,
-                        names: bench.moves.names(part, name),
+                        names: names_offered(bench, part, name),
                         entities: (kind == Kind::Entity)
                             .then_some(bench.document.as_ref())
                             .flatten()
@@ -1944,6 +1952,14 @@ impl Edited<'_> {
 
             _ => None,
         }
+    }
+}
+
+fn names_offered<'a>(bench: &'a Bench, part: &str, name: &str) -> Vec<&'a str> {
+    if (part, name) == (Sets::NAME, WHICH_VALUE) {
+        bench.shared.each().map(|(name, _)| name).collect()
+    } else {
+        bench.moves.names(part, name)
     }
 }
 

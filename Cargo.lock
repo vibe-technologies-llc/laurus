@@ -3928,6 +3928,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.34.4",
+ "laurus-core",
  "laurus-fuzz",
  "laurus-scene",
  "parking_lot 0.13.0",

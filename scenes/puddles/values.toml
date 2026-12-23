@@ -1,0 +1,14 @@
+laurus = "values"
+version = 1
+
+[values.rain]
+hint = "How much rain has fallen on everything in the yard"
+is = "number"
+least = 0.0
+most = 1.0
+usual = 0.75
+
+[values.team]
+hint = "The colour of whoever holds the yard"
+is = "colour"
+usual = [0.62, 0.05, 0.03]

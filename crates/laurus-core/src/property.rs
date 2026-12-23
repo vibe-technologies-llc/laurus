@@ -16,12 +16,20 @@ pub enum PropertyKind {
     Picture { of: PictureOf },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SharedKind {
+    Number,
+    Colour,
+    Switch,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Property {
     pub name: String,
     pub hint: String,
     pub kind: PropertyKind,
     pub word: u32,
+    pub shared: Option<String>,
 }
 
 impl PictureOf {
@@ -41,7 +49,32 @@ impl PictureOf {
     }
 }
 
+impl SharedKind {
+    pub const ALL: [Self; 3] = [Self::Number, Self::Colour, Self::Switch];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Colour => "colour",
+            Self::Switch => "switch",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
+
 impl PropertyKind {
+    pub const fn may_share(&self) -> Option<SharedKind> {
+        match self {
+            Self::Number { .. } => Some(SharedKind::Number),
+            Self::Colour { .. } => Some(SharedKind::Colour),
+            Self::Switch { .. } => Some(SharedKind::Switch),
+            Self::Picture { .. } => None,
+        }
+    }
+
     pub fn is_whole(&self) -> bool {
         match self {
             Self::Number { usual, least, most } => {

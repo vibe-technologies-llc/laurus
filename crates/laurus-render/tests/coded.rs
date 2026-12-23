@@ -5,8 +5,8 @@ use laurus_core::{Besides, Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     CodeId, ColoursIn, Effort, Finish, Fog, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    ParcelId, PictureHolds, Placing, RoughnessIn, Shape, Stillness, SurfaceCode, Texels, TextureId,
-    Textured, VOCABULARY, Value, View, Weather, Works,
+    ParcelId, PictureHolds, Placing, Reworded, RoughnessIn, Shape, Stillness, SurfaceCode, Texels,
+    TextureId, Textured, VOCABULARY, Value, View, Weather, Works,
 };
 use laurus_shader::{Desk, Sources, Vocabulary, worked_out};
 
@@ -668,6 +668,49 @@ fn values_are_set_anew_with_nothing_joined_and_other_code_once_it_is_ready() {
 
     assert!(farthest_apart(&turned, &after) > 0.1);
     assert!(farthest_apart(&turned, &Worn::afresh(&second, OTHER_TINT)) <= SLIGHTLY_APART);
+
+    worn.lit.heard_nothing();
+}
+
+#[test]
+fn a_few_words_of_a_material_are_set_anew_where_they_lie_and_the_rest_stay() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let code = CodeId::of(&code_of(PLAIN));
+    let words: Vec<(u32, u32)> = (0..).zip(OTHER_TINT.to_array().map(f32::to_bits)).collect();
+
+    let mut worn = Worn::on_a_floor(&code, TINT);
+
+    worn.lit
+        .world
+        .finishes_its_codes()
+        .expect("code that joins");
+
+    let reworded = |words| Reworded {
+        by: worn.parcel,
+        material: worn.material,
+        words,
+    };
+    let [anew, past_its_rows] = [&words[..], &[(1 << 12, 0)]].map(reworded);
+
+    let before = worn.seen();
+    let expected = Worn::afresh(&code, OTHER_TINT);
+
+    assert!(worn.lit.world.rewords(&[past_its_rows], true).is_err());
+    assert!(farthest_apart(&worn.seen(), &before) <= SLIGHTLY_APART);
+
+    for are_lit_otherwise in [false, true] {
+        worn.recoded(&code, TINT);
+
+        worn.lit
+            .world
+            .rewords(&[anew], are_lit_otherwise)
+            .expect("words that are there");
+
+        assert!(farthest_apart(&worn.seen(), &expected) <= SLIGHTLY_APART);
+    }
 
     worn.lit.heard_nothing();
 }

@@ -32,6 +32,7 @@ use crate::{
         lamps_alone, makes_do, materials_of, meshes_of, reach_of, standing_alone, textures_of,
     },
     roots::Roots,
+    shared_values::SharedValues,
     sound::recorded_at,
     watch::Eye,
 };
@@ -366,7 +367,7 @@ impl Portraits {
     pub fn of_a_material(
         &mut self,
         file: &str,
-        (drafts, roots): (&MaterialDrafts, &Roots),
+        (drafts, roots, shared): (&MaterialDrafts, &Roots, &SharedValues),
         on: Option<&Path>,
     ) -> Result<Fitting> {
         let asset = |source| Error::Asset { source };
@@ -383,15 +384,18 @@ impl Portraits {
 
         let own = Library::in_folder(self.library.folder()).while_it_is(self.wanted.clone());
         let bringer = MaterialBringer::over(own, roots.clone(), Eye::default())
-            .that_shows(TEXELS_WORTH_SHOWING);
+            .that_shows(TEXELS_WORTH_SHOWING)
+            .sharing(shared);
         let pictures = pictures_of_a_material(&resolved.material);
         let of_its_code = RefCell::new(BTreeSet::<String>::new());
+        let shares_from = RefCell::new(BTreeSet::<PathBuf>::new());
         let by_its_values = |loader: &mut Loader| bringer.dresses(&resolved.material, loader);
 
         let by_code = |loader: &mut Loader| {
             let loaded = bringer.loads_all(file, &resolved, loader)?;
 
             of_its_code.replace(loaded.files().cloned().collect());
+            shares_from.replace(loaded.shares_from().clone());
 
             Ok(loaded.material)
         };
@@ -418,6 +422,7 @@ impl Portraits {
             .chain(of_its_code.iter().map(String::as_str))
             .filter(|file| !file.is_empty())
             .filter_map(|file| roots.found(file).ok())
+            .chain(shares_from.into_inner())
             .collect();
 
         Ok(Fitting { picture, made_of })

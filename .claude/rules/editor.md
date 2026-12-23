@@ -105,7 +105,7 @@ goes in the window, which events the world hears and where the eye stands.
   that fails leaves what is not written unsaved
   (`a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can`). A new picture no part names any more is
   not written.
-- **A material that is changed is of the document too** (`materials.md`), and written between the two.
+- **A material that is changed is of the document too** (`materials.md`), and so are the values a project shares, by the same `OwnFiles`; both are written between the two.
 - **The pictures are encoded and written on a thread of their own**, one after another, each through a temporary file and a
   rename, so the file that was there is whole until the new one is (`a_save_goes_on_beside_the_document_and_the_old_file_is_whole_until_it_is_done`).
   `Document::save` only begins it; `finishes_saving` is asked each frame, takes in what the thread wrote and only then writes the
@@ -1010,7 +1010,7 @@ beside the scene, in the project or among the sources and never outside them (`s
   `Scripting` as `laurus scripting --reference` is, searchable, the entry marked and scrolled to
   (`a_name_defined_in_the_file_is_gone_to_and_one_the_engine_knows_opens_its_reference`). Ctrl+F finds in the text.
 - **A text of Slang that works out a material is written here too** (`Tongue`, `materials.md`): a tab like any other in what it keeps, asks and
-  follows, and in its colours, its search and its reference, which is then of the vocabulary (`scripts/slang.rs`). That table is written by hand and held to
+  follows, and in its colours, its search and its reference, which is then of the vocabulary and the values the project shares (`scripts/slang.rs`). That table is written by hand and held to
   the vocabulary's own text (`everything_the_vocabulary_offers_is_told_and_nothing_it_does_not`), so a word added there is told
   here or a test fails. Its faults are the compiler's own, asked for on a thread of its own with what other tabs hold unsaved. It has no marks, and neither hints of
   arguments nor going to a definition in the text.

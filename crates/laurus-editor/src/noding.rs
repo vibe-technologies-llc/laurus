@@ -1,11 +1,13 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use laurus_asset::shown_in_srgb;
+use laurus_core::SharedKind;
+use laurus_runtime::SharedValues;
 use laurus_scene::{
     Id, Material, MaterialFile, Part as _, Value,
     nodes::{
-        As, Carries, Copied, FILE, GIVES, HOLDS, MOST_NODES, Node, Nodes, NotDone, OF, Said, Sort,
-        TAKES, USUAL, VALUE, Wire,
+        As, Carries, Copied, FILE, GIVES, HOLDS, MOST_NODES, Node, Nodes, NotDone, OF, READS, Said,
+        Sort, TAKES, USUAL, VALUE, Wire,
     },
 };
 use tracing::Level;
@@ -222,6 +224,20 @@ fn a_group_of_its_own() -> Node {
     group
 }
 
+fn reads(name: &str, is: SharedKind) -> Node {
+    Node::new(Sort::Shared)
+        .saying(READS, name)
+        .saying(OF, is.name())
+}
+
+fn could_begin_as(sort: Sort) -> Vec<Node> {
+    if sort == Sort::Shared {
+        SharedKind::ALL.map(|is| reads("", is)).into()
+    } else {
+        vec![begun(sort)]
+    }
+}
+
 fn begun(sort: Sort) -> Node {
     if sort == Sort::Group {
         a_group_of_its_own()
@@ -258,6 +274,31 @@ pub fn joins_at_its_end(nodes: &mut Nodes, id: &Id, end: &End) -> Result<(), Not
         .ok_or(NotDone::CannotBeJoined)
 }
 
+fn is_joined_there(node: &Node, nodes: &Nodes, end: &End) -> bool {
+    let mut tried = nodes.clone();
+
+    tried
+        .adds(node.clone(), node.is.about().name)
+        .and_then(|id| joins_at_its_end(&mut tried, &id, end))
+        .is_ok()
+}
+
+fn first_that_fits(shared: &SharedValues, nodes: &Nodes, end: Option<&End>) -> Node {
+    let offered: Vec<Node> = shared
+        .each()
+        .map(|(name, value)| reads(name, value.is.kind()))
+        .chain(could_begin_as(Sort::Shared))
+        .collect();
+    let fits = |node: &&Node| end.is_none_or(|end| is_joined_there(node, nodes, end));
+
+    offered
+        .iter()
+        .find(fits)
+        .or_else(|| offered.first())
+        .cloned()
+        .unwrap_or_else(|| begun(Sort::Shared))
+}
+
 pub fn could_be_added(nodes: &Nodes, is_within_a_group: bool, end: Option<&End>) -> Vec<Sort> {
     Sort::all()
         .map(|about| about.sort)
@@ -267,12 +308,9 @@ pub fn could_be_added(nodes: &Nodes, is_within_a_group: bool, end: Option<&End>)
         })
         .filter(|sort| {
             end.is_none_or(|end| {
-                let mut tried = nodes.clone();
-
-                tried
-                    .adds(begun(*sort), sort.about().name)
-                    .and_then(|id| joins_at_its_end(&mut tried, &id, end))
-                    .is_ok()
+                could_begin_as(*sort)
+                    .into_iter()
+                    .any(|node| is_joined_there(&node, nodes, end))
             })
         })
         .collect()
@@ -478,10 +516,17 @@ impl Bench {
     }
 
     pub fn adds_a_node(&mut self, sort: Sort, at: [f32; 2], end: Option<&End>) {
+        let shared = self.shared.clone();
+
         let added = self.works_on_the_nodes((ADDS_A_NODE, None), |nodes| {
+            let begins = if sort == Sort::Shared {
+                first_that_fits(&shared, nodes, end)
+            } else {
+                begun(sort)
+            };
             let node = Node {
                 lies: Some(as_it_lies(at)),
-                ..begun(sort)
+                ..begins
             };
             let id = nodes.adds(node, sort.about().name)?;
 
@@ -718,7 +763,28 @@ impl Bench {
     }
 
     pub fn has_a_node_say(&mut self, id: &Id, name: &str, said: Option<Said>, hand: Option<Hand>) {
-        let changes_what_joins = [OF, HOLDS, TAKES, GIVES].contains(&name);
+        self.has_a_node_say_all(id, vec![(name.to_owned(), said)], hand);
+    }
+
+    pub fn has_a_node_read(&mut self, id: &Id, name: &str) {
+        let is = self.shared.get(name).map(|shared| shared.is.kind());
+        let says = [
+            Some((READS.to_owned(), Some(name.into()))),
+            is.map(|is| (OF.to_owned(), Some(is.name().into()))),
+        ];
+
+        self.has_a_node_say_all(id, says.into_iter().flatten().collect(), None);
+    }
+
+    fn has_a_node_say_all(
+        &mut self,
+        id: &Id,
+        says: Vec<(String, Option<Said>)>,
+        hand: Option<Hand>,
+    ) {
+        let changes_what_joins = says
+            .iter()
+            .any(|(name, _)| [OF, HOLDS, TAKES, GIVES].contains(&name.as_str()));
 
         self.has_the_nodes((CHANGES_A_NODE, hand), |nodes, within| {
             let node = nodes
@@ -726,10 +792,12 @@ impl Bench {
                 .and_then(|here| here.each.get_mut(id))
                 .ok_or(NotDone::IsNotThere)?;
 
-            match said {
-                Some(said) => node.says.insert(name.to_owned(), said),
-                None => node.says.remove(name),
-            };
+            for (name, said) in says {
+                match said {
+                    Some(said) => node.says.insert(name, said),
+                    None => node.says.remove(&name),
+                };
+            }
 
             if changes_what_joins {
                 for depth in (0..=within.len()).rev() {

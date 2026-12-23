@@ -117,7 +117,7 @@ pub(crate) struct Streams {
     room: u64,
     waits_until: Duration,
     given: Option<u64>,
-    sharpened: u64,
+    pub(crate) sharpened: u64,
 }
 
 struct Raising {

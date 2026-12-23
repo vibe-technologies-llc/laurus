@@ -134,7 +134,7 @@ pub const TOOLS: [Tool; 15] = [
     Tool {
         name: "read_project",
         title: "Read the project",
-        says: "Start here. Says the project's name, the scene it opens, its files by kind, and which scenes are open with changes not saved.",
+        says: "Start here. Says the project's name, the scene it opens, its files by kind, the values its materials share, and which scenes are open with changes not saved.",
         takes: &[
             Takes::may(KIND, Kind::OneOf(&KINDS), "Only files of this kind."),
             THE_CONTAINED,
@@ -196,7 +196,7 @@ pub const TOOLS: [Tool; 15] = [
     Tool {
         name: "describe_parts",
         title: "Describe parts",
-        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z. material is no part of an entity but a file you write, and nodes are what such a file can be made of.",
+        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z. material is no part of an entity but a file you write, nodes are what such a file can be made of, and values is a file of what every material may read.",
         takes: &[Takes::may(
             PARTS,
             Kind::Texts {

@@ -2,8 +2,8 @@ use std::{fs, path::Path, thread, time::Duration};
 
 use laurus_asset::{Library, Made, SurfaceWorked, Wanted};
 use laurus_runtime::{
-    Capture, CodeDrafts, Filming, Game, Gpu, MaterialDrafts, Portraits, Roots, Size, Stage, Texts,
-    Workshop, captured, cooked_ahead, exported,
+    Capture, CodeDrafts, Filming, Game, Gpu, MaterialDrafts, Portraits, Roots, SharedValues, Size,
+    Stage, Texts, Workshop, captured, cooked_ahead, exported,
 };
 use laurus_scene::{MaterialFile, Value};
 
@@ -280,7 +280,11 @@ fn code_is_seen_on_a_ball_and_told_by_all_it_is_made_of() {
     let mut portraits = Portraits::new(&gpu(), &scratch.path("library"), Wanted::default());
 
     let ball = portraits
-        .of_a_material("lit.toml", (&MaterialDrafts::new(), &roots), None)
+        .of_a_material(
+            "lit.toml",
+            (&MaterialDrafts::new(), &roots, &SharedValues::of(&roots)),
+            None,
+        )
         .expect("a ball");
 
     let middle = ball.picture.pixels[(ball.picture.width * (ball.picture.height + 1) / 2) as usize];
@@ -334,6 +338,7 @@ fn code_is_cooked_ahead_and_played_out_of_an_export_that_asks_for_no_compiler() 
         Texts {
             roots: &roots,
             drafts: &CodeDrafts::new(),
+            shared: &SharedValues::default(),
         },
         &packed,
     );
@@ -370,6 +375,7 @@ impl Bench {
             Texts {
                 roots: &self.roots,
                 drafts: &CodeDrafts::new(),
+                shared: &SharedValues::default(),
             },
             &self.library,
         )
@@ -380,6 +386,7 @@ impl Bench {
         let texts = Texts {
             roots: &self.roots,
             drafts: &drafts,
+            shared: &SharedValues::default(),
         };
 
         texts

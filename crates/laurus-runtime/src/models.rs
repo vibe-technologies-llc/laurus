@@ -53,6 +53,7 @@ use crate::{
     materials::Materials,
     motion::{Mark, Motion, Posture, Rigs, at_rest},
     roots::Roots,
+    shared_values::SharedNow,
     waiting::Progress,
     watch::{Eye, Watcher},
 };
@@ -1782,7 +1783,10 @@ impl Models {
         lacking.retain(|need| !self.missing.contains(&need.asked.file));
         lacking.retain(|need| !self.is_met_by_another_dress(need, world));
 
-        self.materials.follow(entities.resource(), world, passed);
+        let shared = SharedNow::of(entities);
+
+        self.materials
+            .follow(entities.resource(), &shared, world, passed);
         self.are_dressed(entities.resource(), world);
         self.keeps_to_the_room(world, passed);
         self.let_go_of_what_nothing_wears(entities, world);

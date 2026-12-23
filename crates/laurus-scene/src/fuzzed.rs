@@ -29,7 +29,9 @@ use crate::{
     registry::Registry,
     scene::{Parts, Scene, Written},
     shapes::{MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
+    shared::{SharedFile, tests::WEATHERED},
     tiles::{MOST_TILES, Tiles},
+    value,
     wears::Wears,
     wire::{Seen, Telling, Wire},
 };
@@ -828,11 +830,53 @@ fn a_material_of_any_text_is_read_and_written_as_the_same_or_refused() {
     });
 }
 
+#[test]
+fn a_file_of_shared_values_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let words = words().into_iter().chain(
+        [
+            "[values.wide]",
+            "is",
+            "usual",
+            "least",
+            "most",
+            "hint",
+            "lights",
+            "\"number\"",
+            "\"colour\"",
+            "\"switch\"",
+            "[1.0, 0.5, 0.0]",
+        ]
+        .map(str::to_owned),
+    );
+
+    Fuzzer::of_text([WEATHERED], words).texts(|text| {
+        let read = SharedFile::read(text);
+
+        if let Ok(file) = &read {
+            assert_eq!(
+                SharedFile::read(&file.written()).expect("values"),
+                file.clone()
+            );
+            assert!(SharedFile::is_one(&file.written()));
+
+            for (_, value) in file.values() {
+                assert_eq!(value.is.held(&value.is.usual()), Some(value.is.usual()));
+            }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
 struct NoPictures;
 
 impl Lent for NoPictures {
     fn read(&self, _picture: &Node, _at: Vec2) -> Option<SeenByHand> {
         None
+    }
+
+    fn shared(&self, name: &str) -> Option<value::Value> {
+        (name == "rain").then_some(value::Value::Number(0.75))
     }
 }
 
@@ -880,6 +924,7 @@ fn words_of_nodes() -> impl Iterator<Item = String> {
         [
             "[nodes.one]",
             "[nodes.one.nodes.two]",
+            "\"rain\"",
             "\"one\"",
             "\"two\"",
             "\"end\"",

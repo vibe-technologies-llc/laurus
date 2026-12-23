@@ -135,7 +135,7 @@ pub use crate::{
     world::{
         ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Lent, Loader, MOST_WORDS_OF_VALUES,
         Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId, Part, PictureHolds, Reflects,
-        RoughnessIn, Shape, Shaped, SkyPicture, StoredShape, StreamedShape, Texels, TextureId,
-        Textured, Tiling, Value, Works, World,
+        Reworded, RoughnessIn, Shape, Shaped, SkyPicture, StoredShape, StreamedShape, Texels,
+        TextureId, Textured, Tiling, Value, Works, World,
     },
 };

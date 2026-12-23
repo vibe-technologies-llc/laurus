@@ -2,11 +2,11 @@ use std::{fmt::Write as _, fs, path::Path, thread, time::Duration};
 
 use glam::{Vec2, Vec3};
 use laurus_runtime::{
-    Capture, Filming, Game, Gpu, MaterialDrafts, Portraits, Roots, Size, Stage, Workshop, captured,
-    cooked_ahead, exported,
+    Capture, Filming, Game, Gpu, MaterialDrafts, Portraits, Roots, SharedValues, Size, Stage,
+    Workshop, captured, cooked_ahead, exported,
 };
 use laurus_scene::{
-    Id, Material, MaterialFile, Value,
+    Id, Material, MaterialFile, SharedFile, Value,
     nodes::{As, Carries, Lent, Met, Node, Nodes, Seen, Sort, Wire, seen_by_hand},
 };
 
@@ -15,7 +15,7 @@ use crate::{
     staging::{Scratch, gpu, shown},
 };
 
-const HEAD: &str = "laurus = \"material\"\nversion = 1\n";
+pub const HEAD: &str = "laurus = \"material\"\nversion = 1\n";
 const ACROSS: u32 = 257;
 const APART: f32 = 1.2;
 const EYE_STANDS_AT: f32 = 14.0;
@@ -23,14 +23,38 @@ const FIELD: f32 = 45.0;
 const SQUARES_A_ROW: usize = 9;
 const SPOT_IN_THE_MIDDLE: Vec2 = Vec2::new(0.3, 0.2);
 const TINT: [f32; 4] = [0.2, 0.4, 0.6, 0.5];
-const RED: [bool; 3] = [true, false, false];
-const GREEN: [bool; 3] = [false, true, false];
-const BLUE: [bool; 3] = [false, false, true];
+pub const RED: [bool; 3] = [true, false, false];
+pub const GREEN: [bool; 3] = [false, true, false];
+pub const BLUE: [bool; 3] = [false, false, true];
 const LONG_ENOUGH: usize = 400;
 const COLOUR_PICTURE: [u8; 4] = [188, 99, 40, 255];
 const RELIEF_PICTURE: [u8; 4] = [160, 144, 250, 255];
 const FINISH_PICTURE: [u8; 4] = [255, 179, 77, 255];
 const DATA_PICTURE: [u8; 4] = [51, 102, 204, 255];
+
+const A_PROJECT: &str =
+    "laurus = \"project\"\nversion = 1\nname = \"Squares\"\nvalues = \"values.toml\"\n";
+pub const SHARED: &str = r#"laurus = "values"
+version = 1
+
+[values.bright]
+is = "number"
+usual = 100.0
+least = 0.0
+most = 1000.0
+
+[values.glows]
+is = "colour"
+usual = [0.0, 1.0, 0.0]
+
+[values.isNight]
+is = "switch"
+usual = true
+
+[values.rain]
+is = "number"
+usual = 0.375
+"#;
 
 const SQUARE: &str = r#"{
     "asset": { "version": "2.0" },
@@ -87,6 +111,20 @@ is = "together"
 x = 0.37
 y = 1.21
 z = -2.6
+
+[nodes.rain]
+is = "shared"
+reads = "rain"
+
+[nodes.glows]
+is = "shared"
+reads = "glows"
+of = "colour"
+
+[nodes.night]
+is = "shared"
+reads = "isNight"
+of = "switch"
 
 [nodes.where]
 is = "place"
@@ -439,6 +477,9 @@ const TOLD_WITHIN: &[(&str, f32)] = &[
     ("tone", 1e-4),
     ("on", 1e-4),
     ("at", 1e-4),
+    ("rain", 1e-4),
+    ("glows", 1e-4),
+    ("night", 1e-4),
     ("where.own", 0.04),
     ("where.world", 0.04),
     ("where.normal", 1e-3),
@@ -538,6 +579,12 @@ impl Lent for Pictures {
         } else {
             whole
         })
+    }
+
+    fn shared(&self, name: &str) -> Option<Value> {
+        let shared = SharedFile::read(SHARED).expect("values");
+
+        shared.get(name).map(|shared| shared.is.usual())
     }
 }
 
@@ -667,7 +714,7 @@ fn a_tile() -> Vec<u8> {
         .collect()
 }
 
-fn set_up(materials: &[String]) -> Scratch {
+pub fn set_up(materials: &[String]) -> Scratch {
     let scratch = Scratch::with_a_scene();
     let mut scene = format!(
         "laurus = \"scene\"\nversion = 1\n\n[sky]\nlux = 0.0\n\n[entities.eyes]\nplace = {{ at = [0.0, 0.0, {EYE_STANDS_AT}] }}\nview = {{ field = {FIELD}, stops = 10.0 }}\n"
@@ -698,11 +745,13 @@ fn set_up(materials: &[String]) -> Scratch {
     }
 
     fs::write(scratch.path("scene.toml"), scene).expect("a scene");
+    fs::write(scratch.path("project.toml"), A_PROJECT).expect("a project");
+    fs::write(scratch.path("values.toml"), SHARED).expect("values");
 
     scratch
 }
 
-fn opened(scratch: &Scratch, gpu: &Gpu) -> Stage {
+pub fn opened(scratch: &Scratch, gpu: &Gpu) -> Stage {
     Stage::open(
         gpu,
         &scratch.path("scene.toml"),
@@ -712,7 +761,7 @@ fn opened(scratch: &Scratch, gpu: &Gpu) -> Stage {
     .expect("a scene")
 }
 
-fn pixels_in_the_middle(
+pub fn pixels_in_the_middle(
     stage: &mut Stage,
     gpu: &Gpu,
     scratch: &Scratch,
@@ -754,13 +803,13 @@ fn pixels_in_the_middle(
         .collect()
 }
 
-fn strongest([red, green, blue]: [u8; 3]) -> [bool; 3] {
+pub fn strongest([red, green, blue]: [u8; 3]) -> [bool; 3] {
     let most = red.max(green).max(blue);
 
     [red, green, blue].map(|part| part == most && most > 100)
 }
 
-fn goes_on_until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
+pub fn goes_on_until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
     (0..LONG_ENOUGH).any(|_| {
         thread::sleep(Duration::from_millis(20));
         stage.advance(Duration::ZERO);
@@ -769,7 +818,7 @@ fn goes_on_until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
     })
 }
 
-fn surfaces_kept(scratch: &Scratch) -> usize {
+pub fn surfaces_kept(scratch: &Scratch) -> usize {
     fs::read_dir(scratch.path("library/surfaces")).map_or(0, Iterator::count)
 }
 
@@ -1209,6 +1258,7 @@ fn a_node_may_be_called_by_any_word_that_means_something_to_the_compiler() {
             laurus_runtime::Texts {
                 roots: &roots,
                 drafts: &drafts,
+                shared: &SharedValues::default(),
             },
             &library,
         );
@@ -1263,7 +1313,11 @@ fn nodes_are_cooked_ahead_and_played_out_of_an_export_and_seen_on_a_ball() {
         &scratch.path("library"),
         laurus_asset::Wanted::default(),
     )
-    .of_a_material("made-0.toml", (&MaterialDrafts::new(), &roots), None)
+    .of_a_material(
+        "made-0.toml",
+        (&MaterialDrafts::new(), &roots, &SharedValues::of(&roots)),
+        None,
+    )
     .expect("a ball");
     let middle = ball.picture.pixels[(ball.picture.width * (ball.picture.height + 1) / 2) as usize];
 

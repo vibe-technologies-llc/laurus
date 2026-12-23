@@ -6,8 +6,8 @@ use std::{
 use glam::{Vec2, Vec3};
 
 use super::{
-    Carries, EASED, HOLDS, HOLDS_FINISH, HOLDS_RELIEF, Node, Nodes, OF, Said, Sort, USUAL, Unwired,
-    VALUE, WAY, Wire,
+    Carries, EASED, HOLDS, HOLDS_FINISH, HOLDS_RELIEF, Node, Nodes, OF, READS, Said, Sort, USUAL,
+    Unwired, VALUE, WAY, Wire,
 };
 use crate::{id::Id, value::Value};
 
@@ -34,6 +34,7 @@ pub struct Met {
 
 pub trait Lent {
     fn read(&self, picture: &Node, at: Vec2) -> Option<Seen>;
+    fn shared(&self, name: &str) -> Option<Value>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -617,6 +618,23 @@ impl Hand<'_> {
 
                 _ => Err(Untold::IsWrong),
             },
+
+            Sort::Shared => {
+                let shared = self.lent.shared(&node.text(READS));
+
+                let shown = match (node.works_on(), shared.ok_or(Untold::IsWrong)?) {
+                    (Carries::Number, Value::Number(number)) => one(number as f32),
+                    (Carries::Switch, Value::Flag(is_on)) => one(f32::from(u8::from(is_on))),
+
+                    (Carries::Colour, Value::Three(colour)) => {
+                        seen(Vec3::from_array(colour.map(|part| part as f32)))
+                    }
+
+                    _ => return Err(Untold::IsWrong),
+                };
+
+                each(vec![shown; whole])
+            }
 
             Sort::Picture => self.pictured(of, scope, (id, node), output),
             Sort::Spot => Ok(self.numbers(of, |met| [met.spot.x, met.spot.y, 0.0, 0.0])),

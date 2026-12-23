@@ -336,6 +336,7 @@ impl Editor {
                 pictures: document.changed_pictures(),
                 clips: document.changed_clips(),
                 materials: document.changed_materials(),
+                shared: document.changed_shared_values(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
 
@@ -495,6 +496,17 @@ impl Editor {
 
             if is_a_material {
                 self.bench.asks.push(Ask::OpenMaterial(word.to_owned()));
+
+                return Ok(());
+            }
+
+            let is_what_is_shared = self
+                .bench
+                .stands_of(word)
+                .is_some_and(|stands| FileKind::of(&stands.path) == Some(FileKind::Values));
+
+            if is_what_is_shared {
+                self.bench.asks.push(Ask::OpenShared(Some(word.to_owned())));
 
                 return Ok(());
             }
@@ -919,6 +931,8 @@ impl Editor {
                 self.brings_up = Some(Pane::Parts);
             }
 
+            Ask::OpenShared(file) => self.opens_what_is_shared(file),
+
             Ask::OpenNodes(file) => {
                 self.bench.opens_the_nodes(&file);
                 self.brings_up = Some(Pane::Nodes);
@@ -1322,6 +1336,31 @@ impl Editor {
         }
     }
 
+    fn opens_what_is_shared(&mut self, file: Option<String>) {
+        if let Some(why) = self.bench.why_not_shared_in(file.as_deref()) {
+            self.bench.messages.say(Level::WARN, why.said().to_owned());
+
+            return;
+        }
+
+        if self.bench.stands_of_what_is_shared().is_none() {
+            let asked = file
+                .and_then(|file| self.bench.stands_of(&file))
+                .zip(self.bench.project.as_ref())
+                .and_then(|(stands, opened)| {
+                    let within = stands.path.strip_prefix(&opened.folder).ok()?;
+
+                    within.to_str().map(str::to_owned)
+                });
+            let listed = asked.or_else(|| self.bench.makes_a_file_of_shared_values());
+
+            self.changes_the_project(|_, project| project.values = listed);
+        }
+
+        self.bench.opens_what_is_shared();
+        self.brings_up = Some(Pane::Parts);
+    }
+
     fn uses_packs(&mut self, packs: Vec<String>) {
         let Some(opened) = &self.bench.project else {
             return;
@@ -1517,7 +1556,7 @@ impl Editor {
             return;
         }
 
-        let followed = document.follows_its_materials();
+        let followed = document.follows_its_own_files();
 
         if self.bench.tried(followed) == Some(true) {
             self.bench.versions.looks_again();
@@ -2122,6 +2161,12 @@ impl Overseer for Editor {
             for (file, draft) in document.take_what_is_drafted() {
                 watched.stage.drafts_a_material(&file, draft);
             }
+
+            for (file, draft) in document.take_what_is_drafted_of_what_is_shared() {
+                watched.stage.drafts_shared_values(&file, draft);
+            }
+
+            self.bench.shared = watched.stage.shared_values().clone();
         }
 
         if let Some(watched) = &mut watched {

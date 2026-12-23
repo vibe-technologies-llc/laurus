@@ -1,8 +1,8 @@
 ---
 paths:
-  - "crates/laurus-scene/src/{material,nodes,wears}.rs"
+  - "crates/laurus-scene/src/{material,nodes,shared,wears}.rs"
   - "crates/laurus-scene/src/nodes/**"
-  - "crates/laurus-runtime/src/{materials,models,portrait,workshop}.rs"
+  - "crates/laurus-runtime/src/{materials,models,portrait,shared_values,workshop}.rs"
   - "crates/laurus-runtime/src/materials/**"
   - "crates/laurus-runtime/src/portrait/**"
   - "crates/laurus-runtime/src/models/**"
@@ -17,6 +17,7 @@ paths:
   - "scenes/materials/**"
   - "scenes/shaders/**"
   - "scenes/{dressed,wired,worked}.toml"
+  - "scenes/puddles/**"
 ---
 
 # Materials of a project's own
@@ -65,7 +66,7 @@ The materials a model brings are its own and stay in it (`asset.md`).
 
 ## In the editor
 
-- **What is changed in a material is of the document as the scene is** (`document/materials.rs`): each change is a deed beside the scene's
+- **What is changed in a material is of the document as the scene is** (`document/own_files.rs`): each change is a deed beside the scene's
   own, one a drag, undone and done again with them, worn at once by all that wears it, and written as the scene is saved and before it
   (`a_change_of_a_material_is_one_deed_a_drag_and_is_written_with_the_scene_alone`). So one Save and one Undo hold for a thing and what
   it wears. A document holds only the materials that were opened, by the name the scene has for each. What was not saved
@@ -322,3 +323,65 @@ roughness = 0.4
 - **Taking it over is one deed, asked for once with what it does**: the text as it is read is written beside the material as a `.slang` of its own, and the material names it. The nodes stay in
   the file, kept aside and said so on the canvas, and undo or *Go back to the nodes* wears them again
   (`a_material_is_read_as_slang_taken_over_undone_and_taken_back_to_its_nodes`). The text file stays, as every file made does.
+
+## Values every material can read
+
+How hard it rains and whose colours a yard flies are said once for a project, in a file of its own, and any material of code or of nodes reads
+them. `scenes/puddles` turns paving of nodes, a wall and painted things wet by one of them.
+
+```toml
+laurus = "values"
+version = 1
+
+[values.rain]
+is = "number"
+least = 0.0
+most = 1.0
+usual = 0.25
+hint = "How much rain has fallen"
+```
+
+- **`values = "values.toml"` in `project.toml` names the file** (`SharedFile`, `laurus-scene`), one a project, which begins without. A value is a `number`, a
+  `colour` or a `switch`, with what is usual, a range and a hint, at most `MOST_SHARED` of them.
+- **Code reads one as a property that says its name**, `[Shared("rain")] float rain;`, a `float3` a colour and a `bool` a switch, and a node as the sort `shared`,
+  which `reads` a name `of` a kind. It is no property of the material: no row, no `[values]` and no `after` sets it
+  (`a_shared_value_is_laid_as_it_is_now_past_any_range_and_a_material_sets_none_of_it`).
+- **It lies in the row of each material that reads it**, a word among its own, and the names are known only as it is laid there. So the card
+  reads nothing more than of a property, a value changed is a word written in each of those rows (`World::rewords`) and nothing is compiled
+  (`one_value_changes_every_material_that_reads_it_at_once_and_compiles_nothing`). A block that every shader read would have been one write for all and a
+  buffer bound in every pass for the projects that share none.
+- **What compiled is kept with the names and kinds it reads**, held against what is shared as it is brought in. One that is gone or of another kind is told at its
+  line, or at its node, and the last that compiled goes on with the value it had
+  (`a_value_gone_or_of_another_kind_is_told_where_it_is_read_and_what_compiled_is_worn_on`).
+- **A pack brings its own, which go by its name**, `forest/rain`, so that no two clash. What lies in the pack says `rain` and means its own (`as_shared_in`), and
+  a project that would lead it sets `forest/rain` (`what_a_pack_brings_goes_by_its_name_and_is_meant_by_what_lies_in_it`,
+  `a_pack_brings_values_of_its_own_and_an_export_holds_them_all`).
+
+### Set by a game
+
+- **The project says what a value is, and a game sets it by a part**, `sets` on any entity (`Sets`, `shared_values.rs`): a value by its name and what it is while that part is there. It is held
+  within its range, the first by its id wins where several set one, and once it is gone the project's own is back
+  (`a_value_is_as_the_project_has_it_until_something_sets_it_and_again_once_that_is_gone`). Being a part, it is kept by a save
+  (`a_value_set_goes_on_in_a_save_and_is_never_written_into_the_project`), told to who joined
+  (`who_joined_is_told_the_values_a_host_sets_and_keeps_to_its_own_where_it_sets_none`) and led by a lane
+  (`a_lane_leads_a_value_to_the_same_at_every_frame_rate`) with nothing of its own for any of it, and no game writes the project's file.
+- **`set_shared_value("rain", 0.8)` finds the entity that sets it or makes one**, whose id is told by the value's name, since what has no id is told to nobody.
+  `shared_value("rain")` is what it is now.
+- **A change does to what is remembered of the light what a changed lamp does.** A value that changes no light says `lights = false` in the file, as
+  one that turns a pattern no brighter; then nothing is forgotten, and only a still picture that settles begins again. It is for whoever wrote it to
+  know: said wrongly, light trails behind.
+- **It costs the processor a little and the card nothing**: 64 materials told another value every frame add 0.7 ms to a frame in a debug build, a row written each, and a project that shares none, or
+  whose values stand still, pays nothing.
+
+### In the editor
+
+- **The values are rows of the inspector** in place of what is chosen (`panels/inspector/shared.rs`), opened by *Shared values* of the Scene menu and the palette, by the file among the files, and from a node that reads one.
+  There a value is added, set, given its range, hint and kind, renamed and removed, by the pointer or by keys
+  (`the_values_a_project_shares_are_begun_listed_changed_renamed_and_removed_without_a_pointer`). A project with none gets its file there, listed in the same step.
+- **They are of the document as a material is** (`document/own_files.rs`): deeds beside the scene's, one a drag, seen at once on all that reads them.
+- **A node that is joined to a socket reads the first value that fits it**, and which is a menu beside it
+  (`a_node_reads_the_value_that_fits_where_it_is_joined_and_the_one_chosen_after`). In the Scripts pane the names are offered within the quotes of `Shared("`
+  (`within_the_quotes_of_a_shared_name_the_values_of_the_project_are_offered`), and code open there is checked again as they change
+  (`a_shared_value_is_no_row_of_a_material_and_a_name_no_longer_shared_is_told_at_its_line`).
+- **A name changed is not followed** into what reads it: each says at its line or node that it is gone.
+- **What a ball and a small picture show is the value as the project has it**, since no game is played there.

@@ -1,5 +1,6 @@
 use std::{collections::BTreeSet, ops::Range};
 
+use laurus_runtime::SharedValues;
 use laurus_script::{
     Sort, Token, is_a_letter_of_a_name,
     offered::{Offer, Offers},
@@ -12,6 +13,7 @@ pub const WORKS_OUT: &str = "surfaceAt";
 const MOST_OFFERED: usize = 256;
 const OPENS_A_REMARK: &str = "/*";
 const CLOSES_A_REMARK: &str = "*/";
+const SHARED: &str = "Shared";
 const PUNCTUATION: &str = "(){}[];,.:";
 const KEYWORDS: [&str; 34] = [
     "bool",
@@ -141,6 +143,11 @@ pub const SHELVES: [Shelf; 7] = [
                 "Picture",
                 "[Picture(\"colour\")] Picture bark;",
                 "A picture, and what it holds: colour, relief, finish or data.",
+            ),
+            mark(
+                "Shared",
+                "[Shared(\"rain\")] float rain;",
+                "A value the project shares, by its name: a number, a colour or a switch, set in one place for every material that reads it.",
             ),
             mark(
                 "Hint",
@@ -765,7 +772,55 @@ pub fn works_out_a_surface(text: &str) -> bool {
         .any(|token| text[token.span.clone()] == *WORKS_OUT)
 }
 
-pub fn offered(text: &str, tokens: &[Token], caret: usize) -> Offers {
+fn begins_a_shared_name(text: &str, token: &Token) -> bool {
+    let before = text[..token.span.start].trim_end();
+
+    token.sort == Sort::Text
+        && before
+            .strip_suffix('(')
+            .map(str::trim_end)
+            .and_then(|before| before.strip_suffix(SHARED))
+            .is_some_and(|before| before.trim_end().ends_with('['))
+}
+
+fn shared_names(
+    text: &str,
+    tokens: &[Token],
+    caret: usize,
+    shared: &SharedValues,
+) -> Option<Offers> {
+    let named = tokens
+        .iter()
+        .find(|token| token.span.start < caret && caret <= token.span.end)
+        .filter(|token| begins_a_shared_name(text, token))?;
+    let from = named.span.start + 1;
+    let begun = text[from..caret].to_lowercase();
+
+    let offers = shared
+        .each()
+        .filter(|(name, _)| name.to_lowercase().starts_with(&begun) && **name != text[from..caret])
+        .map(|(name, value)| Offer {
+            label: name.to_owned(),
+            insert: name.to_owned(),
+            caret: name.len(),
+            detail: if value.hint.is_empty() {
+                format!("A {} the project shares", value.is.kind().name())
+            } else {
+                value.hint.clone()
+            },
+            sort: Sort::Text,
+        })
+        .take(MOST_OFFERED)
+        .collect();
+
+    Some(Offers { from, offers })
+}
+
+pub fn offered(text: &str, tokens: &[Token], caret: usize, shared: &SharedValues) -> Offers {
+    if let Some(offers) = shared_names(text, tokens, caret, shared) {
+        return offers;
+    }
+
     let from = word_before(text, caret);
     let begun = text[from..caret].to_lowercase();
     let is_a_member = owner_before(text, from);
@@ -827,13 +882,17 @@ pub fn told_at(text: &str, tokens: &[Token], offset: usize) -> Option<(Range<usi
 
 #[cfg(test)]
 mod tests {
+    use std::{env, fs, process};
+
     use laurus_render::VOCABULARY;
+    use laurus_runtime::{Opened, Roots, SharedValues};
     use laurus_script::Sort;
 
     use super::{SHELVES, offered, span_at, tokens_in, told_at, works_out_a_surface};
 
     const MOSS: &str = "import laurus;\n\nstruct Properties\n{\n    [Number(0.5, 0.0, 1.0)]\n    [Hint(\"How wet\")]\n    float wet;\n};\n\nSurface surfaceAt(Place place, Properties my)\n{\n    Surface surface = Surface(place);\n\n    surface.colour = lerp(0.1, 2e-1, my.wet); // dark\n\n    return surface;\n}\n";
-    const OF_THE_JOINT: [&str; 6] = [
+    const OF_THE_JOINT: [&str; 7] = [
+        "SharedAttribute",
         "NumberAttribute",
         "ColourAttribute",
         "SwitchAttribute",
@@ -889,7 +948,12 @@ mod tests {
     fn after_a_dot_members_are_offered_and_elsewhere_what_stands_alone() {
         let at = |wrote: &str| {
             let text = format!("{MOSS}{wrote}");
-            let offers = offered(&text, &tokens_in(&text), text.len());
+            let offers = offered(
+                &text,
+                &tokens_in(&text),
+                text.len(),
+                &SharedValues::default(),
+            );
 
             offers
                 .offers
@@ -905,6 +969,61 @@ mod tests {
         assert_eq!(at("[Swi"), ["Switch"]);
         assert!(at("// noi").is_empty());
         assert!(at("").is_empty());
+    }
+
+    #[test]
+    fn within_the_quotes_of_a_shared_name_the_values_of_the_project_are_offered() {
+        let folder = env::temp_dir().join(format!("laurus-names-{}", process::id()));
+
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(
+            folder.join("project.toml"),
+            "laurus = \"project\"\nversion = 1\nname = \"Wet\"\nvalues = \"values.toml\"\n",
+        )
+        .expect("a project");
+        fs::write(
+            folder.join("values.toml"),
+            "laurus = \"values\"\nversion = 1\n[values.rain]\nis = \"number\"\nhint = \"How hard\"\n[values.team]\nis = \"colour\"\n",
+        )
+        .expect("values");
+
+        let opened = Opened::at(&folder).ok();
+        let roots = Roots::of(&folder.join("scene.toml"), opened.as_ref(), &folder);
+        let shared = SharedValues::of(&roots);
+
+        fs::remove_dir_all(&folder).ok();
+
+        let at = |before: &str, after: &str| {
+            let text = format!("struct Properties\n{{\n    {before}{after}");
+            let caret = text.len() - after.len();
+
+            let offers = offered(&text, &tokens_in(&text), caret, &shared);
+
+            offers
+                .offers
+                .into_iter()
+                .map(|offer| {
+                    (
+                        text[offers.from..caret].to_owned(),
+                        offer.label,
+                        offer.detail,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let named =
+            |begun: &str, name: &str, says: &str| [begun, name, says].map(str::to_owned).into();
+
+        assert_eq!(
+            at("[Shared(\"", "\")] float wet;"),
+            [
+                named("", "rain", "How hard"),
+                named("", "team", "A colour the project shares")
+            ]
+        );
+        assert_eq!(at("[Shared( \"Ra", ""), [named("Ra", "rain", "How hard")]);
+        assert_eq!(at("[Hint(\"ra", "\")]"), []);
+        assert_eq!(at("[Shared(\"rain\"", ")]"), []);
     }
 
     #[test]
@@ -942,7 +1061,7 @@ mod tests {
         for name in &public {
             let is_of_the_joint = OF_THE_JOINT.contains(name) || CALLED_BY_THE_JOINT.contains(name);
             let is_of_a_mark = [
-                "usual", "least", "most", "red", "green", "blue", "holds", "says",
+                "usual", "least", "most", "red", "green", "blue", "holds", "says", "name",
             ]
             .contains(name);
             let is_a_side = ["x", "y", "z"].contains(name);

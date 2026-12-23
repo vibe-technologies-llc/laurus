@@ -18,6 +18,7 @@ pub enum Sort {
     Number,
     Colour,
     Switch,
+    Shared,
     Picture,
     Spot,
     Tiled,
@@ -94,6 +95,7 @@ pub enum Holds {
     Text(&'static str),
     Stops { are_colours: bool },
     Named,
+    Shared,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -151,12 +153,14 @@ pub const TAKES: &str = "takes";
 pub const GIVES: &str = "gives";
 pub const STOPS: &str = "stops";
 pub const VALUE: &str = "value";
+pub const READS: &str = "reads";
 pub const WAY: &str = "way";
 pub const EASED: &str = "eased";
 pub const HOLDS_COLOUR: &str = "colour";
 pub const HOLDS_RELIEF: &str = "relief";
 pub const HOLDS_FINISH: &str = "finish";
 pub const HOLDS_DATA: &str = "data";
+const KINDS_SHARED: &[&str] = &["number", "colour", "switch"];
 const WIDTHS: &[&str] = &["number", "two", "three", "colour"];
 const ALL_CARRIED: &[&str] = &[
     "number", "two", "three", "colour", "switch", "picture", "spot", "sides", "surface",
@@ -222,7 +226,7 @@ const IS_EASED: Setting = setting(
 const WHERE_NOT_WIRED_IS_ITS_OWN: &str =
     "Where it is looked up: on the thing itself, in metres, unless something is wired to it.";
 
-pub(super) static ABOUT: [About; 29] = [
+pub(super) static ABOUT: [About; 30] = [
     About {
         sort: Sort::Number,
         name: "number",
@@ -274,6 +278,27 @@ pub(super) static ABOUT: [About; 29] = [
         ],
         takes: &[],
         gives: &[gives(VALUE, Of::This(Carries::Switch), "Whether it is on.")],
+    },
+    About {
+        sort: Sort::Shared,
+        name: "shared",
+        title: "Shared value",
+        among: VALUES,
+        says: "A value the whole project shares, set in one place for every material that reads it.",
+        settings: &[
+            setting(
+                READS,
+                Holds::Shared,
+                "Which of the values the project shares it is.",
+            ),
+            setting(
+                OF,
+                Holds::OneOf(KINDS_SHARED),
+                "What that value is: a number, a colour or a switch.",
+            ),
+        ],
+        takes: &[],
+        gives: &[gives(VALUE, Of::TheNode, "The value, as it is now.")],
     },
     About {
         sort: Sort::Picture,

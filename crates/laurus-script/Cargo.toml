@@ -11,6 +11,7 @@ doctest = false
 [dependencies]
 bevy_ecs.workspace = true
 glam.workspace = true
+laurus-core.workspace = true
 laurus-scene.workspace = true
 parking_lot.workspace = true
 rhai.workspace = true
