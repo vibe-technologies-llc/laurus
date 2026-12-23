@@ -183,6 +183,9 @@ Decided; do not propose again without new evidence.
   fast is Rust behind the game plugin seam.
 - **Stored formats are migrated.** Hans rejected them on any change and its authored content
   could not survive one.
+- **Gameplay is the game's.** The engine gives what games are made of (what touches what and how hard, rays, impulses, clocks, parts,
+  verbs) and not the games' own rules or feel: no footsteps or knocks of its own, no explosions, no picking up and carrying, no
+  inventory.
 - **No committed golden images.** Pictures are compared against references made on the
   machine that runs the test (`docs/TESTING.md`).
 

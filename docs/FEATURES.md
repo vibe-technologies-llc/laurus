@@ -217,6 +217,16 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scene and runtime
 
+- [S] **A script sets how fast the world goes** (`scene.md`, `script.md`): slowed for a finishing blow or stopped for sixty milliseconds at a hit, for a while said in a person's time and eased there and back.
+  The clock has a `pace` that sound and cutscenes follow already, and no verb sets it. To be settled: over the network it is the host's alone, or is refused.
+- [S] **A view that shakes** (`scene.md`, `accessibility.md`): jolted by a script, by how hard and from where, so that what is far off shakes it less; several jolts add up and die away, the same at every frame rate.
+  *Less motion* keeps it still, and what is aimed at does not move with it.
+- [M] **The wind moves what hangs and what is light** (`physics.md`): a sign on its hinge swings, a door bangs, an empty barrel rolls, sheltered as cloth is. A loose body feels only a `fluid` told to blow today. To be settled: what is asked, since
+  bodies the wind keeps awake cost a step; a body may have to say that it is blown.
+- [M] **What a script draws and watches while a game is made** (`script.md`): lines, boxes, balls and words in the world, and values by name in a corner, for a frame or for some seconds, on in the editor and by a key in a
+  game that is being made. A script may leave them in: an exported game draws none and pays nothing.
+- [M] **A console in a game that is being made** (`script.md`, `interface.md`): opened by a key, it runs a line of the scripts' own language on the world, on the entity chosen or looked at, with what may be written offered as it is typed and what was
+  typed before kept. Not in an exported game or for who joined over the network, unless the game says so.
 - [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
   toes go into the riser; and figures no one sees, which ask for the ground as those in view do.
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
@@ -270,6 +280,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
+- [S] **Words that name the key** (`interface.md`, `accessibility.md`): `{open}` in a text shows the key an action is bound to, or the pad's button once a pad was used last, as its own small picture where there is one, and
+  follows whoever binds it anew. In every language and told to a screen reader by its name. To be settled: pictures of our own for each family of pads, since the makers' are not ours to give.
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
@@ -277,6 +289,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
+- [L] **A running game takes what is changed in the editor** (`editor.md`, `scene.md`): a lamp moved or a number set while the game plays is seen in it at once, and what was tuned in play is kept in the scene where a person says so. The document
+  can be changed while a game plays today, but the world hears of it only once it is played again. To be settled: what wins where the game has moved the thing since, by the field and not by the thing; and what is made, taken away
+  or hung elsewhere.
+- [S] **Things set down on what is under them** (`editor.md`): one key lets all that is chosen down onto what lies below, turned to its slope or upright, and a thing that is dragged can follow the surface under the pointer and catch at the corners and
+  edges of others. By what is seen, as a thing let go over the view already stands.
 - [M] **Materials of a project's own, made in the editor** (`editor.md`, `asset.md`): a material is only ever part of a model today. It becomes a file, text and
   migrated, with a tile in the Files pane that shows a ball wearing it, made from there or from a picture.
   - Chosen, it is changed in the inspector under a ball or a model of one's choosing wearing it: colour, metal, roughness, relief, occlusion,
@@ -335,6 +352,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sound
 
+- [M] **Music that follows the game** (`sound.md`): a piece in several layers that go in step, each brought in and out by a value a script or a mind sets, and one piece going over into another on the next beat or bar, by the tempo the piece says it has.
+  To be settled: the beat is the sound card's and not the world's, so music goes on evenly while a game is slowed or paused, unless it is told to stop.
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
 - [S] **Echoes and doors, listened to** (`sound.md`): held to numbers and heard by no one. A door opening slowly on a steady sound, a
@@ -380,6 +399,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
+- [M] **Layers that go by more slowly** (`2d.md`): hills drift past behind a street and clouds behind the hills, each layer by a number of its own, across and up, and round again without an end. The flat eye stands so far back that depth
+  shows none of it. To be settled: what such a layer is to light, to mirrors and to a pointer, since it is moved only as it is seen.
 - [M] **Flat shapes and sprites that break** (`breaking.md`): only a model has a `breaks` that does anything. A flat `shape` has an outline that could be cut the
   same way; a sprite needs a closed outline worked out from its picture first.
 - [S] **What a step costs while pieces tumble in a flat scene** (`breaking.md`), which was measured in 3D alone.
