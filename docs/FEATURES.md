@@ -238,6 +238,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   posed by the frame and shelter is asked by the step; and what is cut out by its picture, as leaves are, keeps no wind off, for want of how much of it is filled.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
+- [L] **Water that fills, drains and floods** (`water.md`, `physics.md`): each body of water has a set shape and level today, and only a pool of tiles in a flat scene is filled or emptied, by a script. Rooms, basins and
+  locks that hold an amount of water and pass it on through what is open between them, a door, a pipe or a wall that breaks (`breaking.md`), each at its own level and with a stream where it runs through; what floats is lifted as it rises, who
+  stands in it swims once it is deep enough, and it is drawn, heard and seen under as other water is. The amount is kept to the litre, the same at every frame rate, in a save and for who joined. Closes *Dry caves below the sea* as well,
+  if a cave is such a room.
+- [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
+  joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [M] **Broken things that go on acting on the world** (`breaking.md`): pieces are solid, have weight and are thrown today, and that is where it ends. Left: a piece struck hard enough breaks again into smaller
   ones, down to a size that is said; a heavy piece that falls on something else that breaks, breaks it, and so on from one to the next, bounded a step as breaking is now; pieces float, splash and are
