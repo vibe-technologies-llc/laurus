@@ -24,10 +24,12 @@ use crate::{
     cutscenes::{Cutscene, Rollings},
     driving::standing,
     game::STEP,
+    jolts::{Jolted, Jolts},
     motion::{Grip, goes_with_a_joint},
     net::{
         alone::{Alone, hangs, hangs_below},
         driven::{Driven, Seeming},
+        jolted::ToldJolt,
         limbs::{LiesLimp, Lying},
         moves::{Bearing, MILLISECONDS_BETWEEN_TELLINGS, Moves, Path, Sample},
         righting::{METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE, is_seen_from},
@@ -38,6 +40,7 @@ use crate::{
     person::Person,
 };
 
+const MOST_JOLTS_AWAITED: usize = 256;
 pub const MILLISECONDS_BEHIND: f64 = 2.0 * MILLISECONDS_BETWEEN_TELLINGS as f64;
 const DRIFT_PUT_RIGHT_AT_ONCE: f64 = 500.0;
 const SHARE_OF_THE_DRIFT_PUT_RIGHT: f64 = 0.05;
@@ -80,6 +83,7 @@ pub struct Follower {
     alone: Alone,
     clock: HostsClock,
     tides: Tides,
+    jolts: Vec<(f64, Jolted)>,
     began_with: BTreeSet<Id>,
     has_heard_it_all: bool,
     elsewhere: Option<SystemState<Elsewhere<'static, 'static>>>,
@@ -795,6 +799,27 @@ impl Follower {
         self.tides.hears(stood);
     }
 
+    pub fn hears_jolts(&mut self, at: u32, jolts: &[ToldJolt]) {
+        self.clock.hears(at.into());
+
+        let room = MOST_JOLTS_AWAITED.saturating_sub(self.jolts.len());
+
+        self.jolts.extend(jolts.iter().take(room).map(|jolt| {
+            let was_at = f64::from(at) - f64::from(jolt.milliseconds_ago);
+
+            (was_at, jolt.jolted)
+        }));
+    }
+
+    fn is_jolted_as_told(&mut self, world: &mut World, at: f64) {
+        let tide = *world.resource::<Tide>();
+        let mut jolts = world.resource_mut::<Jolts>();
+
+        for (_, jolted) in self.jolts.extract_if(.., |(was_at, _)| *was_at <= at) {
+            jolts.is_told_by_the_host(&tide, jolted);
+        }
+    }
+
     pub fn hears_limbs(&mut self, world: &World, at: u32, limp: Vec<LiesLimp>) {
         let at = f64::from(at);
 
@@ -840,6 +865,8 @@ impl Follower {
 
             world.resource_mut::<Tide>().shows(seconds, &clock, STEP);
         }
+
+        self.is_jolted_as_told(world, at);
 
         let mut free =
             world.query_filtered::<(Entity, &Id), (With<Walker>, Without<WalkedApart>)>();

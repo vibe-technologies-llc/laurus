@@ -12,8 +12,8 @@ use laurus_net::{Channel, PeerId};
 use laurus_scene::Clock;
 
 use super::{
-    CHANGES, DRIVEN, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL,
-    TIDE, WORDS,
+    CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side,
+    THAT_IS_ALL, TIDE, WORDS,
 };
 use crate::{
     game::{Bound, STEP, Seat},
@@ -22,6 +22,7 @@ use crate::{
         files::Compared,
         following::Follower,
         input::{self, Stepped, seat_read},
+        jolted::jolts_read,
         leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
         limbs::limbs_read,
         moves::Moves,
@@ -213,6 +214,15 @@ impl Net {
 
                 (Err(garbled), _) => {
                     tracing::warn!(?garbled, "which cutscenes the host says roll was not read");
+                }
+            },
+
+            JOLTS => match (jolts_read(rest), &mut joined.follower) {
+                (Ok((at, jolts)), Some(follower)) => follower.hears_jolts(at, &jolts),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "what the host says jolts the view was not read");
                 }
             },
 

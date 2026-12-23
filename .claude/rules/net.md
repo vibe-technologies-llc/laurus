@@ -312,6 +312,18 @@ far the car is seen to go (`seems_driven`, `physics.md`), as late as all else, a
 (`the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`,
 `the_screw_of_a_boat_the_host_sails_turns_for_who_joined`).
 
+## Jolts
+
+A script that hears a press or a blow runs on the host alone, so who joined is told what `jolt` it made (`jolted.rs`): how hard, how long ago, and from where and how
+far where it says so, some 40 bytes, once, on the `Reliable` channel. It is felt there as late as all else is shown, with the blast it goes with, and by where their own view stands
+(`a_jolt_a_script_makes_on_the_host_alone_is_felt_by_who_joined_as_near_as_they_stand`).
+
+- **One the scripts of both make is felt once**, whichever comes first: of those as hard and of the same reach made within a second the one from nearest
+  (`a_jolt_the_scripts_of_both_make_is_felt_once_by_who_joined_whichever_made_it_first`,
+  `as_many_jolts_as_the_host_makes_are_felt_where_some_are_made_by_both`).
+- **One a script there makes alone stays theirs** (`a_jolt_a_script_of_who_joined_makes_alone_stays_theirs`), as all that shows on their screen.
+- **No more is heard than can be felt**: the last 64 of the host, 16 to a message, and none that is over by the time it is told, so who joins late hears of none before.
+
 ## Cutscenes
 
 Which cutscene plays, where it is, how fast it goes and how it was over is told on the `Reliable` channel (`rolls.rs`), ahead of
@@ -467,5 +479,5 @@ wheels the host takes them by, and is put right where the host has it otherwise 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
 it and says nothing, what a rendezvous is asked and told is read back as written, what a host tells is followed or refused
-whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, which cutscenes play, where one stands, the steps of one who joined and the number a host
+whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, which cutscenes play, what jolts the view, where one stands, the steps of one who joined and the number a host
 tells them are read back as written or refused.

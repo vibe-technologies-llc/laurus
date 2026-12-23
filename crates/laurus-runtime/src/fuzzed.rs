@@ -24,6 +24,7 @@ use crate::{
     cutscenes::{How, Voices},
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
+    jolts::{Jolted, Reaches},
     models::made::{made, tests::figure},
     motion::Condition,
     net::{
@@ -32,6 +33,7 @@ use crate::{
         following::Follower,
         greeting::Greeting,
         input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
+        jolted::{ToldJolt, jolts_read, jolts_written},
         limbs::{Lies, LiesLimp, limbs_read, limbs_written},
         moves::{Bearing, Gone, Move, Moves},
         rolls::{Goes as RollGoes, Roll, rolls_read, rolls_written},
@@ -1438,6 +1440,38 @@ fn which_cutscenes_a_host_says_roll_in_any_bytes_is_read_back_or_refused() {
             assert_eq!(
                 rolls_read(&rolls_written(*at, rolls)).as_ref(),
                 Ok(&(*at, rolls.clone()))
+            );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_a_host_says_jolts_the_view_in_any_bytes_is_read_back_or_refused() {
+    let told = |milliseconds_ago, hard, reaches| ToldJolt {
+        milliseconds_ago,
+        jolted: Jolted { hard, reaches },
+    };
+    let from = Reaches {
+        from: DVec3::new(-300.5, 2.0, 1e4),
+        metres: 30.0,
+    };
+
+    let seeds = [
+        vec![],
+        vec![told(0, 1.0, None), told(48, 0.25, Some(from))],
+        vec![told(1000, 0.0, Some(from)); 3],
+    ]
+    .map(|jolts| jolts_written(72_000, &jolts));
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = jolts_read(bytes);
+
+        if let Ok((at, jolts)) = &read {
+            assert_eq!(
+                jolts_read(&jolts_written(*at, jolts)).as_ref(),
+                Ok(&(*at, jolts.clone()))
             );
         }
 

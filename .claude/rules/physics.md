@@ -567,6 +567,7 @@ is felt, and nothing of it is saved.
   2.8 over, and shifts 5 cm either way (`several_jolts_add_up_and_never_past_the_most`). A flat view is shifted within its plane by a
   share of its height and never turned.
 - **How far off is told each frame from where the view stands**, so everyone in a session feels one by where they are.
+- **One the host's scripts make is felt by who joined**, by what they are told of it (*Jolts* in `net.md`).
 - **`View movement` and `Less motion` are heard by it as by the rest** (`a_person_who_asked_for_less_motion_sees_no_jolt`).
 
 ### Seen from behind

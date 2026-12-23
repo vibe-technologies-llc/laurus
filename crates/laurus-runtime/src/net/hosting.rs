@@ -8,19 +8,22 @@ use glam::DVec3;
 use laurus_input::{Controls, Player};
 use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId};
 use laurus_physics::{Body, rests};
-use laurus_scene::{Clock, Packs, Registry};
+use laurus_scene::{Clock, Packs, Registry, Tide};
 
 use super::{
-    CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE, WORDS,
+    CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE,
+    WORDS,
 };
 use crate::{
     companions::last_who_is_someone,
     cutscenes::{Rollings, what_rolls},
     game::{Bound, STEP},
+    jolts::Jolts,
     net::{
         driven::{DrivenToTell, DrivenToldTo, driven_written, what_is_driven},
         files::Compared,
         input::{self, Holds, seat_written},
+        jolted::{ToldJolt, jolts_written},
         leading::{Led, StepsOfEach, driven_and_towed_by, person_of},
         limbs::{LimbsToTell, LimbsToldTo, limbs_written, who_lies_limp},
         moves::Moves,
@@ -36,6 +39,7 @@ use crate::{
 
 const BYTES_TOLD_AHEAD: usize = LARGEST_MESSAGE;
 const A_GREETING_IS_WAITED_FOR: Duration = Duration::from_secs(3);
+const JOLTS_IN_A_MESSAGE: usize = 16;
 const TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS: u32 = 8;
 
 struct ToSend {
@@ -101,6 +105,17 @@ fn said_who_plays(peer: PeerId, plays: Option<Player>) {
     }
 }
 
+fn what_is_felt(world: &mut World) -> Vec<ToldJolt> {
+    let tide = *world.resource::<Tide>();
+
+    world
+        .resource_mut::<Jolts>()
+        .take_what_is_to_be_told(&tide)
+        .into_iter()
+        .filter_map(|(seconds_ago, jolted)| ToldJolt::of(seconds_ago, jolted))
+        .collect()
+}
+
 fn who_and_what_is_told(
     world: &World,
     person: Option<Entity>,
@@ -135,6 +150,7 @@ impl Net {
         let since_the_last_step = STEP.mul_f32(clock.share_of_a_step);
         let at = self.passed.saturating_sub(since_the_last_step).as_millis();
         let at = u32::try_from(at).unwrap_or(u32::MAX);
+        let jolts = what_is_felt(world);
         let Side::Hosts { peers, teller } = &mut self.side else {
             return;
         };
@@ -207,6 +223,10 @@ impl Net {
         for one in to_send {
             if let Some(tide) = &tide {
                 self.sends(one.to, Channel::Unreliable, TIDE, tide);
+            }
+
+            for jolts in jolts.chunks(JOLTS_IN_A_MESSAGE) {
+                self.sends(one.to, Channel::Reliable, JOLTS, &jolts_written(at, jolts));
             }
 
             self.tells_one(at, one);

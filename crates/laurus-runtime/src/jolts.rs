@@ -9,11 +9,12 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 use crate::carried::ViewMoves;
 
 const MOST_AT_ONCE: usize = 64;
+const SECONDS_BETWEEN_TWO_THAT_ARE_ONE: f64 = 1.0;
 const SECONDS_TO_BE_FELT: f64 = 0.03;
 const SECONDS_THE_LIGHTEST_LASTS: f64 = 0.3;
 const SECONDS_LONGER_THE_HARDEST_LASTS: f64 = 0.6;
-const FARTHEST_FELT: f64 = 1e5;
-const NEAREST_FELT: f64 = 1e-3;
+pub const FARTHEST_FELT: f64 = 1e5;
+pub const NEAREST_FELT: f64 = 1e-3;
 
 const MOST_DEGREES: [f64; 3] = [2.4, 1.8, 2.8];
 const MOST_METRES: [f64; 2] = [0.05, 0.05];
@@ -35,22 +36,30 @@ const SWAYS: [Sway; 5] = [
 const THE_SLOWER_WEIGHS: f64 = 0.6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Reaches {
-    from: DVec3,
-    metres: f64,
+pub struct Reaches {
+    pub from: DVec3,
+    pub metres: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Jolted {
+    pub hard: f64,
+    pub reaches: Option<Reaches>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Jolt {
     begun: f64,
-    hard: f64,
-    reaches: Option<Reaches>,
+    is: Jolted,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Jolts {
     felt: Vec<Jolt>,
     first_of_them: f64,
+    to_tell: Vec<Jolt>,
+    only_made_here: Vec<Jolt>,
+    only_told: Vec<Jolt>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -93,9 +102,51 @@ impl Reaches {
     }
 }
 
+impl Jolted {
+    fn is_like(&self, other: &Self) -> bool {
+        let metres = |jolted: &Self| jolted.reaches.map(|reaches| reaches.metres as f32);
+
+        self.hard as f32 == other.hard as f32 && metres(self) == metres(other)
+    }
+
+    fn metres_from(&self, other: &Self) -> f64 {
+        self.reaches
+            .zip(other.reaches)
+            .map_or(0.0, |(one, other)| one.from.distance(other.from))
+    }
+}
+
+fn is_kept_among(jolts: &mut Vec<Jolt>, jolt: Jolt) {
+    jolts.retain(|kept| (jolt.begun - kept.begun).abs() <= SECONDS_BETWEEN_TWO_THAT_ARE_ONE);
+
+    if jolts.len() == MOST_AT_ONCE {
+        jolts.remove(0);
+    }
+
+    jolts.push(jolt);
+}
+
+fn is_one_with_one_of(jolts: &mut Vec<Jolt>, jolt: &Jolt) -> bool {
+    let nearest = jolts
+        .iter()
+        .enumerate()
+        .filter(|(_, other)| {
+            other.is.is_like(&jolt.is)
+                && (jolt.begun - other.begun).abs() <= SECONDS_BETWEEN_TWO_THAT_ARE_ONE
+        })
+        .min_by(|(_, one), (_, other)| {
+            one.is
+                .metres_from(&jolt.is)
+                .total_cmp(&other.is.metres_from(&jolt.is))
+        })
+        .map(|(which, _)| which);
+
+    nearest.map(|which| jolts.remove(which)).is_some()
+}
+
 impl Jolt {
     fn lasts(&self) -> f64 {
-        SECONDS_THE_LIGHTEST_LASTS + SECONDS_LONGER_THE_HARDEST_LASTS * self.hard
+        SECONDS_THE_LIGHTEST_LASTS + SECONDS_LONGER_THE_HARDEST_LASTS * self.is.hard
     }
 
     fn is_over(&self, now: f64) -> bool {
@@ -105,15 +156,15 @@ impl Jolt {
     fn strength(&self, now: f64, at: DVec3) -> f64 {
         let since = now - self.begun;
         let left = (1.0 - since / self.lasts()).clamp(0.0, 1.0);
-        let near = self.reaches.map_or(1.0, |reaches| reaches.share_at(at));
+        let near = self.is.reaches.map_or(1.0, |reaches| reaches.share_at(at));
 
-        self.hard * near * smooth(since / SECONDS_TO_BE_FELT) * left * left
+        self.is.hard * near * smooth(since / SECONDS_TO_BE_FELT) * left * left
     }
 }
 
 impl Jolts {
     fn feels(&mut self, jolt: Jolt) {
-        if jolt.hard <= 0.0 {
+        if jolt.is.hard <= 0.0 {
             return;
         }
 
@@ -129,6 +180,44 @@ impl Jolts {
         }
 
         self.felt.push(jolt);
+    }
+
+    fn is_made_here(&mut self, jolt: Jolt) {
+        is_kept_among(&mut self.to_tell, jolt);
+
+        if !is_one_with_one_of(&mut self.only_told, &jolt) {
+            is_kept_among(&mut self.only_made_here, jolt);
+            self.feels(jolt);
+        }
+    }
+
+    pub fn is_told_by_the_host(&mut self, tide: &Tide, jolted: Jolted) {
+        let jolt = Jolt {
+            begun: tide.stepped - tide.ahead,
+            is: jolted,
+        };
+
+        if !is_one_with_one_of(&mut self.only_made_here, &jolt) {
+            is_kept_among(&mut self.only_told, jolt);
+            self.feels(jolt);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn felt_at(&self, tide: &Tide) -> usize {
+        let now = tide.stepped - tide.ahead;
+
+        self.felt.iter().filter(|jolt| !jolt.is_over(now)).count()
+    }
+
+    pub fn take_what_is_to_be_told(&mut self, tide: &Tide) -> Vec<(f64, Jolted)> {
+        let now = tide.stepped - tide.ahead;
+
+        self.to_tell
+            .drain(..)
+            .filter(|jolt| jolt.is.hard > 0.0 && !jolt.is_over(now))
+            .map(|jolt| (now - jolt.begun, jolt.is))
+            .collect()
     }
 
     fn shaken(&self, now: f64, at: DVec3) -> Shaken {
@@ -241,10 +330,12 @@ fn where_it_truly_stands(world: &World, entity: Entity) -> Result<DVec3, Refusal
 fn jolted(world: &mut World, hard: f64, reaches: Option<Reaches>) -> Said {
     let tide = *world.resource::<Tide>();
 
-    world.resource_mut::<Jolts>().feels(Jolt {
+    world.resource_mut::<Jolts>().is_made_here(Jolt {
         begun: tide.stepped - tide.ahead,
-        hard: hard.clamp(0.0, 1.0),
-        reaches,
+        is: Jolted {
+            hard: hard.clamp(0.0, 1.0),
+            reaches,
+        },
     });
 
     Said::Nothing

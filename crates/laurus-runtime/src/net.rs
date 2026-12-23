@@ -37,6 +37,7 @@ pub(crate) mod greeting;
 mod hosting;
 pub(crate) mod input;
 mod joining;
+pub(crate) mod jolted;
 pub(crate) mod leading;
 pub(crate) mod limbs;
 pub(crate) mod moves;
@@ -69,6 +70,7 @@ const FILES: u8 = 10;
 const ROLLS: u8 = 11;
 const RECORDED: u8 = 12;
 const TIDE: u8 = 13;
+const JOLTS: u8 = 14;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 
