@@ -6,7 +6,7 @@ use bevy_ecs::{
     resource::Resource,
     system::{Query, Res, ResMut},
 };
-use glam::{DMat3, DVec3, Vec2, Vec3};
+use glam::{DMat3, DVec3, Vec2};
 use laurus_core::sea::smoothly;
 use laurus_scene::Clock;
 use rapier3d_f64::prelude::{Collider, QueryFilter, RigidBody};
@@ -205,7 +205,6 @@ pub fn waters_are_stirred(
     walkers: Query<'_, '_, &Walking, With<Walker>>,
     screws: Query<'_, '_, (Entity, &Screw, &Rolling)>,
 ) {
-    let gravity = wide(physics.world.gravity);
     let sea = seas.now();
 
     let mut stirred = Stirred {
@@ -219,15 +218,16 @@ pub fn waters_are_stirred(
             continue;
         }
 
-        let toward = whereabouts.standing(entity).toward(Vec3::NEG_Z).as_dvec3();
         let swells = seas.over(&sea, &whereabouts, entity);
 
-        for within in held
-            .solids
-            .iter()
-            .filter_map(|(_, within)| Some((*within, physics.world.colliders.get(*within)?)))
-        {
-            let flow = Flow::of(fluid, within, toward, gravity, 0.0, swells);
+        for flow in physics.flows_of(
+            entity,
+            fluid,
+            held,
+            &whereabouts.standing(entity),
+            0.0,
+            swells,
+        ) {
             let found = physics.world.intersect_aabb_conservative(
                 flow.reaches_with_its_crests(),
                 QueryFilter::exclude_fixed().exclude_sensors(),

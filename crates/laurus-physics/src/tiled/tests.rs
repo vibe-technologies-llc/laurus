@@ -3,10 +3,11 @@ use std::{
     time::Instant,
 };
 
+use glam::DVec3;
 use laurus_scene::{Tilemap, Tiles};
 use rapier3d_f64::prelude::{InteractionGroups, Pose, Vector};
 
-use super::{BlockAt, MadeOf, Paving, TILES_ALONG_A_BLOCK, Tiled};
+use super::{BlockAt, MadeOf, Paving, TILES_ALONG_A_BLOCK, Tiled, pooled::Level};
 use crate::{
     outline::Outline,
     parts::Solid,
@@ -116,12 +117,16 @@ fn tilemap(tiles: &Tiles) -> Tilemap {
 }
 
 fn tiled(tiles: &Tiles) -> Tiled {
+    laid_as(tiles, false)
+}
+
+fn laid_as(tiles: &Tiles, is_a_fluid: bool) -> Tiled {
     let tilemap = &tilemap(tiles);
     let plane = Some(Plane { falls: true });
     let paving = Paving::of(&solid(), tilemap, 1.0, true).expect("tiles");
 
     Tiled::new(
-        MadeOf::new(&solid(), tilemap, 1.0, plane, None),
+        MadeOf::new((&solid(), is_a_fluid), tilemap, 1.0, plane, None),
         Pose::IDENTITY,
         paving,
         InteractionGroups::all(),
@@ -249,6 +254,49 @@ fn a_map_painted_again_and_again_is_made_of_what_one_made_afresh_is() {
             "after {round} rounds"
         );
     }
+}
+
+#[test]
+fn a_pool_painted_again_and_again_has_the_levels_of_one_made_afresh_and_is_whole_over_its_blocks() {
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+
+    let mut tiles = a_map(&mut dice);
+
+    let mut tiled = laid_as(&tiles, true);
+
+    let levels = |tiled: &Tiled| -> Vec<(bool, Option<Level>)> {
+        let pool = tiled.pool(Pose::IDENTITY).expect("water");
+
+        (0..WIDE * HIGH)
+            .map(|cell| {
+                let (column, row) = (cell % WIDE, cell / WIDE);
+
+                let at = DVec3::new(column as f64 + 0.3, 0.6 - 1.0 - row as f64, 0.0) * 0.7;
+
+                (pool.holds(at), pool.level_at(at))
+            })
+            .collect()
+    };
+
+    for round in 0..60 {
+        let strokes = 1 + dice.under(4);
+
+        painted_at_random(&mut dice, &mut tiles, strokes);
+        tiled.painted(tiles.clone()).expect("a part");
+
+        assert_eq!(
+            levels(&tiled),
+            levels(&laid_as(&tiles, true)),
+            "after {round} rounds"
+        );
+    }
+
+    let whole = laid_as(&all_ground(), true);
+
+    assert!(levels(&whole).iter().all(|(is_in_it, level)| *is_in_it
+        && level.is_some_and(
+            |level| level.still == 0.0 && (level.bottom + HIGH as f64 * 0.7).abs() < 1e-6
+        )));
 }
 
 #[test]

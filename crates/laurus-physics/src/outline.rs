@@ -59,6 +59,19 @@ impl Depth {
         )
     }
 
+    pub fn filled(self, bulks: &[Bulk], metres: f64) -> impl Iterator<Item = Fitted> {
+        bulks.iter().filter_map(move |bulk| match bulk {
+            Bulk::Box(ends) => Some(self.boxed(ends.map(|corner| corner * metres), Serves::Solid)),
+
+            Bulk::Wedge(corners) => {
+                let corners: Vec<DVec2> = corners.iter().map(|corner| *corner * metres).collect();
+                let shape = prism(&corners, self.half)?;
+
+                Some(self.fitted(Pose::IDENTITY, shape, Serves::Solid))
+            }
+        })
+    }
+
     pub fn passed(
         self,
         platforms: &[Side],
@@ -229,24 +242,7 @@ impl Outline {
         }
 
         if is_filled {
-            return self
-                .felt
-                .bulks
-                .iter()
-                .filter_map(|bulk| match bulk {
-                    Bulk::Box(ends) => {
-                        Some(depth.boxed(ends.map(|corner| corner * metres), Serves::Solid))
-                    }
-
-                    Bulk::Wedge(corners) => {
-                        let corners: Vec<DVec2> =
-                            corners.iter().map(|corner| *corner * metres).collect();
-                        let shape = prism(&corners, half)?;
-
-                        Some(depth.fitted(Pose::IDENTITY, shape, Serves::Solid))
-                    }
-                })
-                .collect();
+            return depth.filled(&self.felt.bulks, metres).collect();
         }
 
         let sides = sides();

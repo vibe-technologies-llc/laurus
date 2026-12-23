@@ -392,7 +392,14 @@ pub fn boats_sail(
         .flat_map(|(entity, fluid, held)| {
             let swells = seas.over(&sea, &whereabouts, entity);
 
-            physics.flows_of(fluid, held, &whereabouts.standing(entity), seconds, swells)
+            physics.flows_of(
+                entity,
+                fluid,
+                held,
+                &whereabouts.standing(entity),
+                seconds,
+                swells,
+            )
         })
         .chain(rivers.flows(wide(physics.world.gravity), seconds))
         .collect();

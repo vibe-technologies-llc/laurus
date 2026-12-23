@@ -1,7 +1,7 @@
 use std::{f64::consts::TAU, mem};
 
 use bevy_ecs::{
-    entity::{Entity, EntityHashMap},
+    entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
     world::{Mut, World},
 };
@@ -11,8 +11,7 @@ use laurus_scene::{Clock, Place, Standing, truly_standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
     prelude::{
-        Aabb, Collider, ColliderHandle, QueryFilter, QueryFilterFlags, RigidBody, RigidBodyBuilder,
-        RigidBodyHandle,
+        Aabb, Collider, QueryFilter, QueryFilterFlags, RigidBody, RigidBodyBuilder, RigidBodyHandle,
     },
 };
 
@@ -20,11 +19,11 @@ use crate::{
     apart::KeptApart,
     boats::{Boat, Fitting, Rudder, Screw, fittings_of, is_pushed_along, sails_on},
     craft::Craft,
-    fluids::{Flow, Fluid},
+    fluids::{Flow, Fluid, Within},
     form::vector,
     hanging::{Hanging, would_be_a_body},
     parts::Body,
-    physics::{Embodied, Moving, Physics, near, owner, turn_of, wide},
+    physics::{Embodied, Moving, Physics, is_of_tiles, near, owner, turn_of, wide},
     plane::Plane,
     rivers::Rivers,
     swells::{seas_of_the_last, swells_in},
@@ -171,7 +170,7 @@ pub fn goes_on_as(world: &mut World, entity: Entity, underway: &Underway) {
 struct Filled<'a> {
     entity: Entity,
     fluid: &'a Fluid,
-    within: (ColliderHandle, &'a Collider),
+    within: Within<'a>,
     toward: DVec3,
     gravity: DVec3,
 }
@@ -714,18 +713,30 @@ fn fluids_within<'a>(world: &'a World, physics: &'a Physics, reaches: Aabb) -> V
 
     around.mins.y -= FARTHEST_A_WAVE_REACHES_OVER_ITS_WATER;
 
+    let mut pools = EntityHashSet::default();
+
     physics
         .world
         .query_pipeline_with_filter(QueryFilter::default())
         .intersect_aabb_conservative(around)
         .filter_map(|(handle, _)| {
-            let within = physics.world.colliders.get(handle)?;
-            let entity = owner(within.user_data).filter(|_| within.is_sensor())?;
+            let solid = physics.world.colliders.get(handle)?;
+            let entity = owner(solid.user_data).filter(|_| solid.is_sensor())?;
+
+            let within = if is_of_tiles(solid.user_data) {
+                pools
+                    .insert(entity)
+                    .then(|| physics.pool_of(entity))
+                    .flatten()
+                    .map(Within::Tiles)?
+            } else {
+                Within::Solid { solid, handle }
+            };
 
             Some(Filled {
                 entity,
                 fluid: world.get::<Fluid>(entity)?,
-                within: (handle, within),
+                within,
                 toward: Hanging::standing(world, entity)
                     .toward(Vec3::NEG_Z)
                     .as_dvec3(),

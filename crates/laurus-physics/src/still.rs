@@ -178,7 +178,11 @@ impl Physics {
             let is_strewn =
                 owner(solid.user_data).is_some_and(|entity| self.thickets.holds(entity));
 
-            let is_told_by_its_tiles = self.plane.is_some() && is_of_tiles(solid.user_data);
+            let is_told_by_its_tiles = self.plane.is_some()
+                && is_of_tiles(solid.user_data)
+                && owner(solid.user_data)
+                    .and_then(|map| self.tiled.get(&map))
+                    .is_none_or(|tiled| !tiled.made_of.lets_through());
 
             stands
                 && !is_strewn
@@ -223,7 +227,7 @@ impl Physics {
                         .is_some_and(|body| body.is_fixed())
                 });
 
-                stands && tiled.meets.test(past)
+                stands && !tiled.made_of.lets_through() && tiled.meets.test(past)
             })
             .collect();
 

@@ -1,4 +1,5 @@
 mod edges;
+pub mod pooled;
 pub mod stood;
 #[cfg(test)]
 mod tests;
@@ -14,7 +15,10 @@ use laurus_scene::{Edges, Feel, Feels, Tilemap, Tiles};
 use rapier3d_f64::prelude::{ColliderHandle, InteractionGroups, Pose, RigidBodyHandle};
 use rayon::prelude::*;
 
-use self::edges::{Begun, Runs};
+use self::{
+    edges::{Begun, Runs},
+    pooled::Columns,
+};
 use crate::{
     outline::{Depth, feels_of, tiles_of},
     parts::Solid,
@@ -37,6 +41,7 @@ pub struct MadeOf {
     metres: f32,
     feels: String,
     kinds: String,
+    is_a_fluid: bool,
 }
 
 #[derive(Clone)]
@@ -54,6 +59,7 @@ pub struct Tiled {
     pub laid_as: u64,
     pub meets: InteractionGroups,
     runs: Runs,
+    water: Option<Columns>,
     turns: u64,
     turned: BTreeMap<BlockAt, u64>,
     columns_turned: BTreeMap<usize, u64>,
@@ -62,7 +68,7 @@ pub struct Tiled {
 
 impl MadeOf {
     pub fn new(
-        solid: &Solid,
+        (solid, is_a_fluid): (&Solid, bool),
         tilemap: &Tilemap,
         scale: f32,
         plane: Option<Plane>,
@@ -76,24 +82,30 @@ impl MadeOf {
             metres: tilemap.metres,
             feels: tilemap.feels.clone(),
             kinds: tilemap.kinds.clone(),
+            is_a_fluid,
         }
     }
 
     pub fn is_still(
         &self,
-        solid: &Solid,
+        (solid, is_a_fluid): (&Solid, bool),
         tilemap: &Tilemap,
         scale: f32,
         plane: Option<Plane>,
         body: Option<RigidBodyHandle>,
     ) -> bool {
         self.scale == scale
+            && self.is_a_fluid == is_a_fluid
             && self.plane == plane
             && self.body == body
             && self.metres == tilemap.metres
             && self.solid == *solid
             && self.feels == tilemap.feels
             && self.kinds == tilemap.kinds
+    }
+
+    pub const fn lets_through(&self) -> bool {
+        self.is_a_fluid || self.solid.lets_through
     }
 }
 
@@ -144,6 +156,19 @@ impl Paving {
         self.tiles
             .at(column, row)
             .map_or(Feel::Open, |tile| self.feels.of_tile(tile).as_it_is_felt())
+    }
+
+    fn filled(&self, block: BlockAt) -> Vec<Fitted> {
+        let [from, to] = cells_of(block);
+        let to = [to[0].min(self.tiles.wide()), to[1].min(self.tiles.high())];
+
+        if self.tiles.is_bare_within(from, to) {
+            return Vec::new();
+        }
+
+        self.depth
+            .filled(&self.tiles.bulks_within(&self.feels, from, to), self.metres)
+            .collect()
     }
 
     fn shapes(&self, block: BlockAt, begun: Begun) -> Vec<Fitted> {
@@ -236,8 +261,14 @@ impl Tiled {
         meets: InteractionGroups,
         laid_as: u64,
     ) -> Self {
-        let edges: Vec<Edges> = paving
-            .every_block()
+        let water = made_of.is_a_fluid.then(|| Columns::of(&paving));
+
+        let with_sides = if made_of.lets_through() {
+            Vec::new()
+        } else {
+            paving.every_block()
+        };
+        let edges: Vec<Edges> = with_sides
             .into_par_iter()
             .map_init(
                 || span("follow the edges of tiles"),
@@ -251,6 +282,7 @@ impl Tiled {
             laid_as,
             meets,
             runs: Runs::of(&edges),
+            water,
             turns: 0,
             turned: BTreeMap::new(),
             columns_turned: BTreeMap::new(),
@@ -273,6 +305,10 @@ impl Tiled {
             .map_init(
                 || span("make blocks of tiles solid"),
                 |_, block| {
+                    if self.made_of.lets_through() {
+                        return (*block, self.paving.filled(*block));
+                    }
+
                     let begun = self.runs.begun_in(*block, self.paving.metres);
 
                     (*block, self.paving.shapes(*block, begun))
@@ -297,6 +333,16 @@ impl Tiled {
 
         if cells.len() > after.tiles.wide() * after.tiles.high() / PART_PAINTED_BY_PARTS {
             return None;
+        }
+
+        if self.made_of.lets_through() {
+            if let Some(water) = &mut self.water {
+                water.turn(&after, &cells);
+            }
+
+            self.paving = after;
+
+            return Some(cells.into_iter().map(block_of).collect());
         }
 
         let climbed = cells.iter().filter(|cell| {

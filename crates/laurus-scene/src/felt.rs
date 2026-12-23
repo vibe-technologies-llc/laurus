@@ -51,20 +51,46 @@ struct Joined {
 
 type Share = [f64; 2];
 
+impl Feel {
+    #[must_use]
+    pub const fn is_filled(self) -> bool {
+        matches!(self, Self::Whole | Self::Slope(_) | Self::Ceiling(_))
+    }
+
+    #[must_use]
+    pub const fn fills_its_foot(self) -> bool {
+        matches!(self, Self::Whole | Self::Slope(_))
+    }
+
+    #[must_use]
+    pub const fn fills_its_top(self) -> bool {
+        matches!(self, Self::Whole | Self::Ceiling(_))
+    }
+
+    #[must_use]
+    pub fn is_filled_at(self, along: f64, up: f64) -> bool {
+        let leans = |[left, right]: Share| left + (right - left) * along;
+
+        match self {
+            Self::Whole => true,
+            Self::Slope(rises) => up <= leans(rises),
+            Self::Ceiling(hangs) => up >= 1.0 - leans(hangs),
+            Self::Open | Self::Platform | Self::Ladder => false,
+        }
+    }
+
+    #[must_use]
+    pub const fn filled_up_to(self) -> f64 {
+        match self {
+            Self::Whole | Self::Ceiling(_) => 1.0,
+            Self::Slope([left, right]) => left.max(right),
+            Self::Open | Self::Platform | Self::Ladder => 0.0,
+        }
+    }
+}
+
 const NOTHING: Share = [0.0, 0.0];
 const ALL: Share = [0.0, 1.0];
-
-const fn is_solid(feel: Feel) -> bool {
-    matches!(feel, Feel::Whole | Feel::Slope(_) | Feel::Ceiling(_))
-}
-
-const fn fills_its_foot(feel: Feel) -> bool {
-    matches!(feel, Feel::Whole | Feel::Slope(_))
-}
-
-const fn fills_its_top(feel: Feel) -> bool {
-    matches!(feel, Feel::Whole | Feel::Ceiling(_))
-}
 
 const fn fills_beside(feel: Feel, at_its_right: bool) -> Share {
     match feel {
@@ -191,9 +217,9 @@ impl Cells {
                         let feel = self.at(column, row);
 
                         if is_its_top {
-                            fills_its_top(feel) && !fills_its_foot(self.at(column, row - 1))
+                            feel.fills_its_top() && !self.at(column, row - 1).fills_its_foot()
                         } else {
-                            fills_its_foot(feel) && !fills_its_top(self.at(column, row + 1))
+                            feel.fills_its_foot() && !self.at(column, row + 1).fills_its_top()
                         }
                     };
 
@@ -219,7 +245,7 @@ impl Cells {
         for [column, row] in self.within() {
             let feel = self.at(column, row);
 
-            if !is_solid(feel) {
+            if !feel.is_filled() {
                 continue;
             }
 
@@ -290,6 +316,14 @@ impl Cells {
         }
 
         platforms
+    }
+
+    fn bulks(&self) -> Vec<Bulk> {
+        self.boxes(Feel::Whole)
+            .into_iter()
+            .map(Bulk::Box)
+            .chain(self.wedges().map(Bulk::Wedge))
+            .collect()
     }
 
     fn edges(&self) -> Edges {
@@ -391,6 +425,10 @@ impl Tiles {
         Cells::of(self, feels, from, to).boxes(Feel::Ladder)
     }
 
+    pub fn bulks_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> Vec<Bulk> {
+        Cells::of(self, feels, from, to).bulks()
+    }
+
     pub fn felt_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> FeltTiles {
         let cells = Cells::of(self, feels, from, to);
         let Edges {
@@ -405,12 +443,7 @@ impl Tiles {
 
         FeltTiles {
             sides,
-            bulks: cells
-                .boxes(Feel::Whole)
-                .into_iter()
-                .map(Bulk::Box)
-                .chain(cells.wedges().map(Bulk::Wedge))
-                .collect(),
+            bulks: cells.bulks(),
             platforms,
             ladders: cells.boxes(Feel::Ladder),
         }

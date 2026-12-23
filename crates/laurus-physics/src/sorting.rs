@@ -129,15 +129,14 @@ impl Looks<'_> {
 }
 
 impl<'a> Looks<'a> {
-    pub fn tiles_felt_in_blocks(self, solid: &Solid, is_a_fluid: bool) -> Option<&'a Tilemap> {
+    pub fn tiles_felt_in_blocks(self, solid: &Solid) -> Option<&'a Tilemap> {
         let is_something_else = self
             .terrain
             .is_some_and(|terrain| !terrain.heights.is_empty())
             || self.model.is_some_and(|model| !model.file.is_empty());
 
-        self.tilemap.filter(|_| {
-            solid.is_hollow() && !solid.lets_through && !is_a_fluid && !is_something_else
-        })
+        self.tilemap
+            .filter(|_| solid.is_hollow() && !is_something_else)
     }
 }
 
@@ -515,8 +514,8 @@ impl Sorting<'_, '_, '_> {
             };
         }
 
-        if let Some(tilemap) = looks.tiles_felt_in_blocks(solid, is_a_fluid) {
-            self.paved(entity, solid, tilemap);
+        if let Some(tilemap) = looks.tiles_felt_in_blocks(solid) {
+            self.paved(entity, (solid, is_a_fluid), tilemap);
 
             return InSolids {
                 scale,
@@ -632,7 +631,7 @@ impl Sorting<'_, '_, '_> {
 
         let told = Told {
             of: solid_of(entity, &tiled.made_of.solid) | IS_OF_TILES,
-            lets_through: false,
+            lets_through: tiled.made_of.lets_through(),
             hooks: ActiveHooks::empty(),
             body: tiled.made_of.body,
             within: tiled.within,
@@ -658,7 +657,7 @@ impl Sorting<'_, '_, '_> {
         self.physics.tiled.insert(entity, tiled);
     }
 
-    fn paved(&mut self, entity: Entity, solid: &Solid, tilemap: &Tilemap) {
+    fn paved(&mut self, entity: Entity, (solid, is_a_fluid): (&Solid, bool), tilemap: &Tilemap) {
         let bearer = self.bearer(entity);
         let (within, scale) = self.pose_within(entity, bearer);
         let body = bearer.and_then(|bearer| Some(self.borne.get(&bearer)?.0));
@@ -673,7 +672,7 @@ impl Sorting<'_, '_, '_> {
         }
 
         let tiled = Tiled::new(
-            MadeOf::new(solid, tilemap, scale, plane, body),
+            MadeOf::new((solid, is_a_fluid), tilemap, scale, plane, body),
             within,
             paving,
             self.physics.layers.of(&solid.layer, &solid.passes),
@@ -684,9 +683,10 @@ impl Sorting<'_, '_, '_> {
         self.to_weigh.extend(bearer);
         self.physics.tiled.insert(entity, tiled);
         self.laid_in_blocks(entity, &blocks);
+        self.physics.wakes_all_in_the_pool_of(entity);
     }
 
-    pub fn painted(&mut self, entity: Entity, solid: &Solid, tilemap: &Tilemap) -> bool {
+    pub fn painted(&mut self, entity: Entity, felt_as: (&Solid, bool), tilemap: &Tilemap) -> bool {
         let bearer = self.bearer(entity);
         let (within, scale) = self.pose_within(entity, bearer);
         let borne = bearer.and_then(|bearer| self.borne.get(&bearer).copied());
@@ -703,7 +703,7 @@ impl Sorting<'_, '_, '_> {
         };
         let Some(tiles) = tiled
             .made_of
-            .is_still(solid, tilemap, scale, plane, body)
+            .is_still(felt_as, tilemap, scale, plane, body)
             .then(|| tilemap.tiles.grid().ok())
             .flatten()
             .filter(|tiles| tiled.paving.is_of_the_size_of(tiles))
@@ -721,8 +721,22 @@ impl Sorting<'_, '_, '_> {
         }
 
         self.laid_in_blocks(entity, &blocks);
+        self.wakes_what_was_stirred(entity);
 
         true
+    }
+
+    fn wakes_what_was_stirred(&mut self, entity: Entity) {
+        let Some(mut tiled) = self.physics.tiled.remove(&entity) else {
+            return;
+        };
+        let stirred = tiled.takes_what_was_stirred(self.physics.stands(&tiled));
+
+        for around in stirred {
+            self.physics.wakes_what_is_loose_in(around, tiled.meets);
+        }
+
+        self.physics.tiled.insert(entity, tiled);
     }
 
     pub fn weighed(&mut self, body: RigidBodyHandle, as_written: &Body) {

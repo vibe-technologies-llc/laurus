@@ -236,8 +236,13 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
 - **A map in many colliders is one thing to whoever asks**: `Touches` tells it met once and left once, whatever blocks and platforms are gone over or
   made anew meanwhile (`TilesTouched`, `a_map_is_told_as_one_thing_met_once_however_many_blocks_are_crossed_or_painted`), and a sound goes through its ground as one wall
   (`a_sound_goes_through_the_ground_of_a_map_once_whatever_blocks_and_caves_it_goes_over`).
-- **What lets through, or is a fluid, is made of boxes and wedges instead** (`Bulk`), since an outline has no inside to be in, and still whole at each
-  change: water cut at borders would be many waters, each with a surface of its own.
+- **What lets through, or is a fluid, is made of boxes and wedges instead** (`Bulk`), since an outline has no inside to be in, block by block as ground is,
+  so painting it makes anew only the blocks painted in, or all where more than an eighth is painted at once. **It stays one thing**: met once and left once
+  (`a_pool_and_a_map_that_lets_through_are_each_met_once_and_left_once_however_they_are_painted`), and a fluid of tiles is one water whatever its blocks
+  (`Pool`, *Fluids*), lifting and holding back as one box of its shape would
+  (`what_floats_over_the_borders_of_a_pool_of_tiles_goes_as_in_one_box_of_water_however_it_leans`,
+  `a_swimmer_crosses_a_pool_of_tiles_on_its_top_as_one_box_of_water`). A tile painted in every step adds 0.1 ms to one at 256 a side and 0.2 at 4096, where
+  the whole pool is one water; one of 4096 with sixteen thousand holes in it adds half a millisecond (`what_it_costs_to_paint_a_tile_of_a_pool_every_step`, ignored).
 - **A platform bears from above and lets through from below.** It is a `solid` that `is_a_platform`, or a tile that feels like one. The
   walk is what decides for a walker (`Around::treads`): a top counts only if the feet were above it when the step began, its own rise
   taken off, or if it is what is stood on, and nothing else of a platform is met at all, so a leap through one goes as it would with
@@ -307,6 +312,14 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
   anything does, until the fluid itself is changed.
+- **In a pool of tiles the surface is the top of the water one is in**: of the tiles filled without a gap over the place in its column (`Columns`), so a
+  pool with steps stands as high in each part as that part is filled
+  (`a_raft_floats_at_the_top_of_a_pool_with_steps_and_in_its_lower_part_at_the_top_of_that`). In one that leans it is the highest corner of all that is
+  as high in the map beside it. What is in it is found by where the pool reaches and not by the pairs rapier keeps, which a block made
+  anew has none of until the next step, so nothing drops a step of its lift as the pool is painted
+  (`what_floats_is_not_told_of_a_pool_painted_elsewhere_every_step`). What lies asleep in a column whose water changed is woken
+  (`a_raft_asleep_is_woken_by_the_water_taken_from_under_it_and_by_none_farther_off`), and a pool painted is the one made afresh, to the bit
+  (`a_pool_painted_until_it_is_another_floats_things_as_one_made_as_that`).
 - **Under a `water` that a wind lifts, its surface is that of the waves that are drawn** (`Seas`, `Swells`, `water.md`):
   each of the eight points is under the wave over it, is pushed square to that wave's face and is carried round as the
   water under a wave goes, less with depth. So what is light lies on the waves and leans as they do

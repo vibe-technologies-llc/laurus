@@ -250,6 +250,12 @@ pub fn near(one: Vector) -> Vec3 {
 
 impl Touches {
     fn tells(&mut self, began: bool, pair: [Entity; 2]) {
+        let is_itself = pair[0] == pair[1];
+
+        if is_itself {
+            return;
+        }
+
         if began {
             self.began.push(pair);
         } else {
@@ -750,7 +756,37 @@ impl Physics {
             .map_or(tiled.within, |body| *body.position() * tiled.within)
     }
 
+    pub(crate) fn wakes_what_is_loose_in(&mut self, around: Aabb, meets: InteractionGroups) {
+        let loose = QueryFilter::only_dynamic().exclude_sensors().groups(meets);
+        let mut within: Vec<RigidBodyHandle> = self
+            .world
+            .intersect_aabb_conservative(around, loose)
+            .filter_map(|(_, solid)| solid.parent())
+            .collect();
+
+        within.sort_unstable_by_key(|body| body.into_raw_parts());
+        within.dedup();
+
+        for body in within {
+            if let Some(body) = self.world.bodies.get_mut(body) {
+                body.wake_up(true);
+            }
+        }
+    }
+
+    pub(crate) fn wakes_all_in_the_pool_of(&mut self, entity: Entity) {
+        let around = self
+            .pool_of(entity)
+            .map(|pool| (pool.reaches(), pool.meets));
+
+        if let Some((around, meets)) = around {
+            self.wakes_what_is_loose_in(around, meets);
+        }
+    }
+
     pub(crate) fn lifts_tiles_of(&mut self, entity: Entity) {
+        self.wakes_all_in_the_pool_of(entity);
+
         if let Some(tiled) = self.tiled.remove(&entity) {
             for (_, solid) in tiled.solids() {
                 self.world.remove_collider(solid);

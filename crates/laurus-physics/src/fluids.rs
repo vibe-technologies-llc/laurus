@@ -25,6 +25,7 @@ use crate::{
     physics::{InSolids, Physics, are_legs, owner, turn_of, volume_of, wide},
     rivers::Rivers,
     swells::{Seas, Swells},
+    tiled::pooled::{Level, Pool},
     vehicles::Vehicle,
     walking::{Steeped, Walking},
 };
@@ -54,11 +55,12 @@ pub(crate) struct Push {
 }
 
 #[derive(Clone, Copy)]
-enum Within<'a> {
+pub(crate) enum Within<'a> {
     Solid {
         solid: &'a Collider,
         handle: ColliderHandle,
     },
+    Tiles(Pool<'a>),
     Course {
         course: &'a Course,
         speed: f64,
@@ -169,21 +171,47 @@ impl Keel {
     }
 }
 
+impl Within<'_> {
+    fn reaches(&self) -> Aabb {
+        match self {
+            Within::Solid { solid, .. } => solid.compute_aabb(),
+            Within::Tiles(pool) => pool.reaches(),
+
+            Within::Course { course, .. } => {
+                let [least, most] = course.bounds().map(vector);
+
+                Aabb::new(least, most)
+            }
+        }
+    }
+
+    fn holds(&self, at: DVec3) -> bool {
+        match self {
+            Within::Solid { solid, .. } => {
+                solid.shape().contains_point(solid.position(), vector(at))
+            }
+
+            Within::Tiles(pool) => pool.holds(at),
+            Within::Course { course, speed } => face_down(course, *speed, at).is_some(),
+        }
+    }
+}
+
 impl<'a> Flow<'a> {
     pub fn of(
         fluid: &Fluid,
-        (handle, solid): (ColliderHandle, &'a Collider),
+        within: Within<'a>,
         toward: DVec3,
         gravity: DVec3,
         seconds: f64,
         swells: Option<Swells<'a>>,
     ) -> Self {
         Self {
-            within: Within::Solid { solid, handle },
             density: f64::from(fluid.density),
             drags: f64::from(fluid.drags),
             is_new: false,
-            reaches: solid.compute_aabb(),
+            reaches: within.reaches(),
+            within,
             velocity: toward * f64::from(fluid.speed),
             gravity,
             seconds,
@@ -198,14 +226,14 @@ impl<'a> Flow<'a> {
         seconds: f64,
         is_new: bool,
     ) -> Self {
-        let [least, most] = course.bounds().map(vector);
+        let within = Within::Course { course, speed };
 
         Self {
-            within: Within::Course { course, speed },
             density: f64::from(WATER),
             drags: 1.0,
             is_new,
-            reaches: Aabb::new(least, most),
+            reaches: within.reaches(),
+            within,
             velocity: DVec3::ZERO,
             gravity,
             seconds,
@@ -216,6 +244,7 @@ impl<'a> Flow<'a> {
     fn groups(&self) -> InteractionGroups {
         match self.within {
             Within::Solid { solid, .. } => solid.collision_groups(),
+            Within::Tiles(pool) => pool.meets,
             Within::Course { .. } => InteractionGroups::all(),
         }
     }
@@ -227,9 +256,11 @@ impl<'a> Flow<'a> {
     fn may_be_in_it(&self, physics: &Physics) -> Vec<ColliderHandle> {
         let not_led = QueryFilter::exclude_fixed().exclude_sensors();
         let Within::Solid { handle, .. } = self.within else {
+            let groups = self.groups();
             let mut found: Vec<ColliderHandle> = physics
                 .world
-                .intersect_aabb_conservative(self.reaches, not_led)
+                .intersect_aabb_conservative(self.reaches_with_its_crests(), not_led)
+                .filter(|(_, solid)| self.is_a_river() || groups.test(solid.collision_groups()))
                 .map(|(solid, _)| solid)
                 .collect();
 
@@ -267,9 +298,12 @@ impl<'a> Flow<'a> {
 
     fn rocks(&self, solid: &Collider) -> bool {
         self.swells.is_some_and(|swells| {
-            let felt_from = self.reaches.maxs.y - WAVES_FELT_BENEATH * swells.highest();
+            let around = solid.compute_aabb();
+            let still = self
+                .level_at(wide(around.center()))
+                .map_or(self.reaches.maxs.y, |level| level.still);
 
-            solid.compute_aabb().maxs.y > felt_from
+            around.maxs.y > still - WAVES_FELT_BENEATH * swells.highest()
         })
     }
 
@@ -307,32 +341,37 @@ impl<'a> Flow<'a> {
 
     fn face_at(&self, at: DVec3, half_its_height: f64) -> Option<Face> {
         match self.within {
-            Within::Solid { solid, .. } => self.face_in(solid, at, half_its_height),
             Within::Course { course, speed } => face_down(course, speed, at),
+            Within::Solid { .. } | Within::Tiles(_) => self.face_in(at, half_its_height),
         }
     }
 
-    fn face_in(&self, solid: &Collider, at: DVec3, half_its_height: f64) -> Option<Face> {
+    fn level_at(&self, at: DVec3) -> Option<Level> {
+        match self.within {
+            Within::Tiles(pool) => pool.level_at(at),
+
+            Within::Solid { .. } | Within::Course { .. } => Some(Level {
+                bottom: self.reaches.mins.y,
+                still: self.reaches.maxs.y,
+            }),
+        }
+    }
+
+    fn face_in(&self, at: DVec3, half_its_height: f64) -> Option<Face> {
         if self.gravity == DVec3::ZERO {
-            return solid
-                .shape()
-                .contains_point(solid.position(), vector(at))
-                .then_some(Face {
-                    top: f64::INFINITY,
-                    velocity: self.velocity,
-                    slope: DVec3::ZERO,
-                });
+            return self.within.holds(at).then_some(Face {
+                top: f64::INFINITY,
+                velocity: self.velocity,
+                slope: DVec3::ZERO,
+            });
         }
 
-        let (bottom, still) = (self.reaches.mins.y, self.reaches.maxs.y);
+        let Level { bottom, still } = self.level_at(at)?;
 
         let just_under = still - half_its_height.min(still - bottom) / 2.0;
         let under = DVec3::new(at.x, at.y.min(just_under), at.z);
 
-        if !solid
-            .shape()
-            .contains_point(solid.position(), vector(under))
-        {
+        if !self.within.holds(under) {
             return None;
         }
 
@@ -377,7 +416,7 @@ impl<'a> Flow<'a> {
         let slips = self.velocity - wide(body.linvel());
 
         match self.within {
-            Within::Solid { .. } => {
+            Within::Solid { .. } | Within::Tiles(_) => {
                 self.velocity != DVec3::ZERO && slips.length() > STREAM_THAT_KEEPS_A_BOAT_AWAKE
             }
 
@@ -470,8 +509,15 @@ impl<'a> Flow<'a> {
 }
 
 impl Physics {
+    pub(crate) fn pool_of(&self, entity: Entity) -> Option<Pool<'_>> {
+        let tiled = self.tiled.get(&entity)?;
+
+        tiled.pool(self.stands(tiled))
+    }
+
     pub(crate) fn flows_of<'a>(
         &'a self,
+        entity: Entity,
         fluid: &'a Fluid,
         held: &'a InSolids,
         standing: &Standing,
@@ -481,9 +527,15 @@ impl Physics {
         let toward = standing.toward(Vec3::NEG_Z).as_dvec3();
         let gravity = wide(self.world.gravity);
 
-        held.solids
-            .iter()
-            .filter_map(|(_, within)| Some((*within, self.world.colliders.get(*within)?)))
+        let solids = held.solids.iter().filter_map(|(_, handle)| {
+            Some(Within::Solid {
+                solid: self.world.colliders.get(*handle)?,
+                handle: *handle,
+            })
+        });
+
+        solids
+            .chain(self.pool_of(entity).map(Within::Tiles))
             .map(move |within| Flow::of(fluid, within, toward, gravity, seconds, swells))
     }
 }
@@ -509,7 +561,7 @@ pub fn fluids_push(
             let is_new = fluid.is_changed();
 
             physics
-                .flows_of(fluid.into_inner(), held, &standing, seconds, swells)
+                .flows_of(entity, fluid.into_inner(), held, &standing, seconds, swells)
                 .map(move |flow| Flow { is_new, ..flow })
         })
         .chain(rivers.flows(gravity, seconds))

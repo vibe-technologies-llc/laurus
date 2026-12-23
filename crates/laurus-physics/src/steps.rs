@@ -319,8 +319,8 @@ pub fn bodies_take_their_places(
 
         let is_painted = !walks
             && looks
-                .tiles_felt_in_blocks(solid, is_a_fluid)
-                .is_some_and(|tilemap| sorting.painted(entity, solid, tilemap));
+                .tiles_felt_in_blocks(solid)
+                .is_some_and(|tilemap| sorting.painted(entity, (solid, is_a_fluid), tilemap));
 
         if is_painted {
             continue;

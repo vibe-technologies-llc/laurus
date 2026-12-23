@@ -8,10 +8,10 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{
     Again, Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Seating, Socket,
-    Underway, Vehicle, WalkedApart, Walker, Walking, Wheel, all_go_on_as, bodies_about,
+    Solid, Underway, Vehicle, WalkedApart, Walker, Walking, Wheel, all_go_on_as, bodies_about,
     drives_again, goes_on_as, seems_driven, tied_to, underway, walks_over_again,
 };
-use laurus_scene::{Place, Standing, truly_standing};
+use laurus_scene::{Place, Standing, Tilemap, truly_standing};
 
 use crate::{
     fluids::{blown, lake},
@@ -269,8 +269,7 @@ fn a_car_and_its_trailer_set_elsewhere_go_on_together_from_there() {
     assert!(rests.distance(stands[1]) < 0.05, "{rests} {}", stands[1]);
 }
 
-#[test]
-fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
+fn a_lake_in_one_box() -> Yard {
     let mut yard = Yard::empty();
 
     yard.put((
@@ -278,7 +277,38 @@ fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
         slab([4000.0, 20.0, 4000.0]),
         Fluid::default(),
     ));
+    yard
+}
 
+fn a_lake_of_tiles() -> Yard {
+    let mut yard = Yard::empty();
+
+    yard.put((
+        at([-256.0, 0.0, 0.0]),
+        Tilemap {
+            tiles: vec!["1 ".repeat(512); 20].join("\n").as_str().into(),
+            ..Tilemap::default()
+        },
+        Solid {
+            shape: "mesh".to_owned(),
+            ..slab([1.0, 1.0, 4000.0])
+        },
+        Fluid::default(),
+    ));
+    yard
+}
+
+#[test]
+fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
+    is_sailed_again_as_it_was(a_lake_in_one_box());
+}
+
+#[test]
+fn a_boat_sailed_again_over_the_borders_of_a_pool_of_tiles_ends_where_the_world_had_it() {
+    is_sailed_again_as_it_was(a_lake_of_tiles());
+}
+
+fn is_sailed_again_as_it_was(mut yard: Yard) {
     let boat = a_boat(&mut yard, [0.0, 0.2, 0.0]);
 
     yard.steps(A_SECOND);
