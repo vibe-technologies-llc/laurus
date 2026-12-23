@@ -476,6 +476,10 @@ impl laurus_platform::Window for Window {
         self.state.seats.take_what_was_pasted(board)
     }
 
+    fn take_the_picture_pasted(&mut self) -> Option<Vec<u8>> {
+        self.state.seats.take_the_picture_pasted()
+    }
+
     fn takes_text(&mut self, writing: Option<Writing>) {
         self.state
             .seats

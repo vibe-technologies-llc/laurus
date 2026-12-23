@@ -14,6 +14,7 @@ use laurus_wayland::{Error, Window};
 use crate::{
     hosted::Compositor,
     killed::{Hosting, takes_what_it_hosted_with_it},
+    witness::Carrier,
 };
 
 pub const SETTLES_WITHIN: Duration = Duration::from_secs(10);
@@ -490,6 +491,76 @@ fn what_one_window_copies_is_pasted_into_another_and_into_itself() {
     let mut third = opened();
 
     assert_eq!(pasted(Board::Clipboard, &mut third, &mut second), "second");
+}
+
+fn picture_pasted(into: &mut Window, from: &mut Carrier) -> Vec<u8> {
+    let began = Instant::now();
+
+    into.ask_to_paste(Board::Clipboard);
+
+    loop {
+        if let Some(picture) = into.take_the_picture_pasted() {
+            return picture;
+        }
+
+        assert!(began.elapsed() < SETTLES_WITHIN, "nothing was pasted");
+
+        settle(&mut [&mut *into]);
+        from.goes_on();
+    }
+}
+
+#[test]
+fn a_picture_copied_elsewhere_is_pasted_whole_and_words_copied_beside_one_are_pasted_instead() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let picture = (0..200_000_u32)
+        .flat_map(u32::to_le_bytes)
+        .collect::<Vec<_>>();
+
+    let mut carrier = Carrier::of(compositor.connection());
+
+    carrier.copies(&["image/bmp", "image/png"], &picture);
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+    window.blank().expect("a blank window");
+    seen_within(&mut window, |event| *event == Event::Focused(true));
+
+    assert!(picture_pasted(&mut window, &mut carrier) == picture);
+    assert_eq!(window.take_what_was_pasted(Board::Clipboard), None);
+    assert_eq!(window.take_the_picture_pasted(), None);
+
+    drop((window, carrier));
+
+    let mut carrier = Carrier::of(compositor.connection());
+
+    carrier.copies(&["image/png", "text/plain;charset=utf-8"], b"words");
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+    window.blank().expect("a blank window");
+    seen_within(&mut window, |event| *event == Event::Focused(true));
+    window.ask_to_paste(Board::Clipboard);
+
+    let began = Instant::now();
+    let words = loop {
+        if let Some(words) = window.take_what_was_pasted(Board::Clipboard) {
+            break words;
+        }
+
+        assert!(began.elapsed() < SETTLES_WITHIN, "nothing was pasted");
+
+        settle(&mut [&mut window]);
+        carrier.goes_on();
+    };
+
+    assert_eq!(words, "words");
+    assert_eq!(window.take_the_picture_pasted(), None);
 }
 
 #[test]

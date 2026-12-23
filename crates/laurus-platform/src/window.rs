@@ -166,6 +166,8 @@ pub trait Window {
 
     fn take_what_was_pasted(&mut self, board: Board) -> Option<String>;
 
+    fn take_the_picture_pasted(&mut self) -> Option<Vec<u8>>;
+
     fn takes_text(&mut self, writing: Option<Writing>);
 
     fn point_with(&mut self, cursor: Cursor);

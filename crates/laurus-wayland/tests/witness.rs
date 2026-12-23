@@ -3,6 +3,7 @@ use std::{
     io::Write as _,
     ops::RangeInclusive,
     os::{fd::OwnedFd, unix::net::UnixStream},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -284,6 +285,20 @@ impl Carrier {
         }
     }
 
+    pub fn copies(&mut self, kinds: &[&str], carries: &[u8]) {
+        let witness = &mut self.launcher.witness;
+        let focused_by = witness.seen.focused_by.expect("the focus");
+        let source = self.manager.create_data_source(&witness.queue.handle(), ());
+
+        for kind in kinds {
+            source.offer((*kind).to_owned());
+        }
+
+        witness.seen.carries = carries.to_vec();
+        self.device.set_selection(Some(&source), focused_by);
+        self.goes_on();
+    }
+
     pub fn picks_up(&mut self, at: [f64; 2], kinds: &[&str], carries: &[u8]) {
         let Self {
             launcher,
@@ -351,7 +366,9 @@ impl Carrier {
 
 impl Seen {
     fn tells(&self, asked_by: OwnedFd) {
-        File::from(asked_by).write_all(&self.carries).ok();
+        let carries = self.carries.clone();
+
+        thread::spawn(move || File::from(asked_by).write_all(&carries).ok());
     }
 }
 

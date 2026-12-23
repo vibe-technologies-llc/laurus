@@ -37,7 +37,9 @@ const TEXT: [&str; 5] = [
     "TEXT",
     "STRING",
 ];
+const A_PICTURE: &str = "image/png";
 const MOST_BYTES_PASTED: usize = 16 << 20;
+const MOST_BYTES_OF_A_PICTURE_PASTED: usize = 64 << 20;
 const MOST_ASKING_AT_ONCE: usize = 16;
 const MOST_OFFERS: usize = 64;
 
@@ -73,7 +75,14 @@ pub struct Selection {
 pub struct Offered<Offer = WlDataOffer> {
     pub offer: Offer,
     pub lists_files: bool,
+    holds_a_picture: bool,
     text: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    Text,
+    APicture,
 }
 
 struct Copied<Source> {
@@ -86,9 +95,10 @@ pub struct Shelf<How: Sharing> {
     copied: Option<Copied<How::Source>>,
     offers: Vec<Offered<How::Offer>>,
     selected: Option<How::Offer>,
-    incoming: Option<Incoming>,
+    incoming: Option<(Holds, Incoming)>,
     outgoing: Vec<Outgoing>,
     pasted: Option<String>,
+    picture_pasted: Option<Vec<u8>>,
 }
 
 pub struct Clipboard {
@@ -174,12 +184,14 @@ impl<Offer> Offered<Offer> {
         Self {
             offer,
             lists_files: false,
+            holds_a_picture: false,
             text: None,
         }
     }
 
     fn hears_of(&mut self, kind: &str) {
         self.lists_files |= kind == LISTED_AS;
+        self.holds_a_picture |= kind == A_PICTURE;
 
         if let Some(kind) = TEXT.iter().position(|text| *text == kind) {
             self.text = Some(self.text.map_or(kind, |had| had.min(kind)));
@@ -197,6 +209,7 @@ impl<How: Sharing> Shelf<How> {
             incoming: None,
             outgoing: Vec::new(),
             pasted: None,
+            picture_pasted: None,
         }
     }
 
@@ -252,20 +265,34 @@ impl<How: Sharing> Shelf<How> {
         });
     }
 
-    fn begun(&self) -> io::Result<Option<Incoming>> {
-        let text = self.selected.as_ref().and_then(|selected| {
+    fn begun(&self) -> io::Result<Option<(Holds, Incoming)>> {
+        let asked_for = self.selected.as_ref().and_then(|selected| {
             let offered = self.offers.iter().find(|one| one.offer == *selected)?;
+            let (holds, kind, most) = match offered.text {
+                Some(text) => (Holds::Text, TEXT[text], MOST_BYTES_PASTED),
 
-            Some((selected, TEXT[offered.text?]))
+                None if offered.holds_a_picture => {
+                    (Holds::APicture, A_PICTURE, MOST_BYTES_OF_A_PICTURE_PASTED)
+                }
+
+                None => return None,
+            };
+
+            Some((selected, holds, kind, most))
         });
-        let Some((offer, kind)) = text else {
+        let Some((offer, holds, kind, most)) = asked_for else {
             return Ok(None);
         };
 
-        Incoming::begun_by(MOST_BYTES_PASTED, |into| {
+        let incoming = Incoming::begun_by(most, |into| {
             How::receives(offer, kind, into);
-        })
-        .map(Some)
+        })?;
+
+        Ok(Some((holds, incoming)))
+    }
+
+    pub const fn take_the_picture_pasted(&mut self) -> Option<Vec<u8>> {
+        self.picture_pasted.take()
     }
 
     const fn take_what_was_pasted(&mut self) -> Option<String> {
@@ -276,29 +303,32 @@ impl<How: Sharing> Shelf<How> {
         self.outgoing
             .retain_mut(|one| matches!(one.goes_on(now), Went::Further));
 
-        let Some(mut incoming) = self.incoming.take() else {
+        let Some((holds, mut incoming)) = self.incoming.take() else {
             return;
         };
 
-        match incoming.goes_on(now) {
-            Went::Whole => {
+        match (incoming.goes_on(now), holds) {
+            (Went::Whole, Holds::Text) => {
                 self.pasted = Some(String::from_utf8_lossy(&incoming.read).into_owned());
             }
 
-            Went::Further => self.incoming = Some(incoming),
-            Went::Nowhere => tracing::warn!("what was copied elsewhere never came"),
+            (Went::Whole, Holds::APicture) => self.picture_pasted = Some(incoming.read),
+            (Went::Further, _) => self.incoming = Some((holds, incoming)),
+            (Went::Nowhere, _) => tracing::warn!("what was copied elsewhere never came"),
         }
     }
 
     fn gives_up_at(&self) -> impl Iterator<Item = Instant> {
         self.incoming
             .iter()
-            .map(|incoming| incoming.until)
+            .map(|(_, incoming)| incoming.until)
             .chain(self.outgoing.iter().map(|outgoing| outgoing.until))
     }
 
     fn reads_from(&self) -> Option<BorrowedFd<'_>> {
-        self.incoming.as_ref().map(|incoming| incoming.from.as_fd())
+        self.incoming
+            .as_ref()
+            .map(|(_, incoming)| incoming.from.as_fd())
     }
 
     fn writes_into(&self) -> impl Iterator<Item = BorrowedFd<'_>> {

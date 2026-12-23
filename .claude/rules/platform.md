@@ -334,6 +334,9 @@ paths:
   the protocol that still works. A selection is set with the number of the last press heard, which is
   what a compositor allows it by
   (`what_one_window_copies_is_pasted_into_another_and_into_itself`).
+- **A picture is pasted where the clipboard holds one and no words** (`take_the_picture_pasted`): the bytes of a PNG as they came, under a cap of their own and
+  read by nobody here, so whoever takes them distrusts them. The window copies text alone
+  (`a_picture_copied_elsewhere_is_pasted_whole_and_words_copied_beside_one_are_pasted_instead`).
 - **What was chosen last is a second board beside the clipboard** (`Board::Primary`): `copy`, `ask_to_paste` and
   `take_what_was_pasted` all say which board they mean. Each board is a `Shelf` of its own over the same pipes,
   filled by `wl_data_device` for the clipboard and by primary-selection-v1 for the other, so a paste of one never
