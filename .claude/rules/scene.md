@@ -776,7 +776,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
 - **`laurus capture --scored` holds a walk as played to the truth** (`scored`, `Studio::played`): the walk, a still one
   without `--walking`, is begun as one in play, its first view played for 64 frames with the eye adapted at once, and four
   pairs of its frames are each set beside their own view settled over `FRAMES_THE_TRUTH_SETTLES_OVER` frames, traced as deep
-  and clamped as played (`truth_of`). It prints for each how far it strays (`error_against`, the mean of the square of the
+  as played and with nothing a path brings held down (`truth_of`). It prints for each how far it strays (`error_against`, the mean of the square of the
   difference over the square of the truth, a hundredth of the truth's mean taken for dark), how much brighter or darker it is
   (`bias_against`) and how much it changed from the frame before beyond what the truth did (`flicker_against`), and with
   `--times` the passes of the walk. It writes no picture (`render.md`, *Reconstruction*).

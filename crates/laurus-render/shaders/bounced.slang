@@ -20,6 +20,7 @@ struct Returned
 {
     Bounce bounce;
     float3 light;
+    float kept;
     float3 sharp;
     float far;
 };
@@ -30,6 +31,7 @@ Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout 
 
     found.bounce = Bounce.none();
     found.light = 0.0;
+    found.kept = 1.0;
     found.sharp = 0.0;
     found.far = FARTHEST_HIT;
 
@@ -53,12 +55,11 @@ Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout 
     float brightest = luminance(light);
     float kept = brightest > most ? most / brightest : 1.0;
 
-    found.light = light * kept;
+    found.light = light;
 
     if (next.passesThrough)
     {
         found.sharp = light;
-        found.light = light;
         found.far = surface.waved ? farThrough(found.far) : found.far;
         found.bounce.holds(0.0, 1.0);
 
@@ -67,8 +68,13 @@ Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout 
 
     float3 arriving = sound(along.light * kept, MOST_LIGHT);
 
+    found.kept = kept;
+
     if (surface.roughness < SMOOTH_AS_A_MIRROR)
     {
+        float scattered = luminance(diffuseOf(lobes, next.toward));
+
+        found.kept = lerp(1.0, kept, scattered / max(scattered + luminance(specularOf(lobes, next.toward)), 1e-9));
         found.sharp = arriving * specularOf(lobes, next.toward) / next.density;
     }
 
@@ -98,6 +104,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     now.bounce = Bounce.none();
     now.light = 0.0;
+    now.kept = 1.0;
     now.sharp = 0.0;
     now.far = FARTHEST_HIT;
 
@@ -111,7 +118,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
 
     arrived[pixel.y * frame.size.x + pixel.x] = now.bounce;
-    fresh[pixel] = toTheNearestHalf(float4(sound(now.light * float(frame.turns), MOST_LIGHT), 1.0));
+    fresh[pixel] = toTheNearestHalf(float4(sound(now.light * float(frame.turns), MOST_LIGHT), now.kept));
     sharp[pixel] = toTheNearestHalf(float4(sound(now.sharp, MOST_LIGHT), now.far));
     tallysTheRays(pixel);
     tellsWhatTheRaysMet();

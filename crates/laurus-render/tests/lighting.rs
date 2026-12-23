@@ -1351,7 +1351,7 @@ fn light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end() {
     };
     let effort = Effort {
         bounces: Effort::LIVE.bounces,
-        brightest: Effort::LIVE.brightest,
+        brightest: f32::INFINITY,
         ..Effort::REFERENCE
     };
 

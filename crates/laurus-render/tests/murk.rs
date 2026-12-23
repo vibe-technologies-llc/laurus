@@ -357,7 +357,7 @@ fn lamps_in_and_beside_a_smoky_room_hang_in_it_alike_live_and_traced_to_the_end(
 
     let effort = Effort {
         bounces: Effort::LIVE.bounces,
-        brightest: Effort::LIVE.brightest,
+        brightest: f32::INFINITY,
         ..Effort::REFERENCE
     };
     let truth = lit.filmed(&lamps, NIGHT, effort, repeat_n(view, 400));

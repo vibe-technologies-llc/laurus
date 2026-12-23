@@ -160,9 +160,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             shining += bright;
             shiningFrom += bright * lit.a;
             straightSum += lit.rgb * weight;
-            aroundSum += around[at].rgb * weight;
             together += weight;
-            aroundTogether += around[at].a * weight;
+
+            float4 returned = around[at];
+            float counted = returned.a > 0.0 ? float(TURNS_AROUND_THE_FOG) * weight : 0.0;
+
+            aroundSum += returned.rgb * returned.a * weight;
+            aroundTogether += counted;
         }
     }
 

@@ -323,7 +323,8 @@ guard, so what it learnt of probes is read before those are built.
   is anything else, the clouds are the picture (`a_meter_keeps_the_clouds_over_a_dark_ground_from_burning_out`).
 - **`Effort` is what a frame spends**: bounces, candidates, and the brightest light from beyond
   the first surface may be, in what the meter shows as white. What the first surface receives and
-  gives is never held down, so a lamp is as bright as it is.
+  gives is never held down, so a lamp is as bright as it is. As played, what the limit takes is
+  measured and given back (*Reconstruction*).
   `Effort::REFERENCE` is the ground truth, accumulated by `settled` for as long as nothing in the
   shot changes; `Effort::LIVE` is the window's.
 - **A picture that settles is held down by one meter from its first frame to its last** (`metered`: its red is what the
@@ -409,6 +410,21 @@ guard, so what it learnt of probes is read before those are built.
   never handed back to the pixel it was taken from: one brighter than what is about it is lifted by no more than they are.
   It is at most `MOST_REPAID` times, and, but on a wire, less where a pixel was only just seen, or the few paths of a first frame show as blotches.
   What a smooth surface mirrors, or lets through, is not lifted: panes side by side show different things.
+- **What a path may not bring is given back over the cells about it.** A path is held to `Effort::LIVE`'s limit so that
+  a rare find is no speck, and the limit goes by the meter, which reads the picture the limit has darkened: a closed room whose
+  lamp lights a spot of its ceiling fell to a quarter of its light in 48 frames and a thirteenth in 200. So `bounced` tells the share of each find
+  that was kept, `withheld` sums what was not over cells of 32 pixels and over time (0.98 of it a frame, following what moved), `restored` sets it
+  against what the picture shows there, and `composed` multiplies the scattered and the dully mirrored light by the ratio
+  (`shared/withholding.slang`, `withholding.rs`), in every denoiser alike, since it is laid on after them. A lower limit withholds
+  as much more as it shows less, so the two no longer pull each other down
+  (`a_closed_room_lit_by_one_small_bright_spot_keeps_its_light_as_it_is_played_still_and_walked`,
+  `a_room_does_not_swing_as_its_lamp_is_turned_up_and_down_and_as_one_turns_to_what_it_lights`).
+  A cell is told apart into eight rungs of two stops by the light that arrives (`Rungs`): one ratio a cell gave a dim wall what the bright backs of the lanterns
+  before it lacked, five times its light. A ratio is heard over three widths of cells, the narrower the more is found, and
+  believed by how many finds it is made of (`FINDS_TO_BE_HALF_BELIEVED`), or one path that meets a bulb in a pane lights the room.
+  So what is found hardly ever comes back late, as history gathers, and in part. What a smooth surface mirrors is not given back, nor what is seen through a pane.
+  With no limit the fog hangs in blotches and cloth sparkles, and held to what the reservoir of a pixel remembers a quarter
+  of the light is lost still, and more frame by frame.
 - **What a lamp is owed stays with the lamp.** Another surface is heard hardly at all (`HEED_OF_ANOTHER_SURFACE`) and as no brighter
   than the one that hears it (`hears`), or what a bright lantern is owed draws a lattice of light on the dim wall behind. Not
   at all would leave blades of grass, each a surface alone, unpaid. A frame counts for at most `MOST_OWED` times what is around it or
@@ -505,7 +521,8 @@ guard, so what it learnt of probes is read before those are built.
   walls that had none (`fog_lit_by_lamps_out_of_sight_hangs_without_blotches`); mixed more freely, faint shafts blur.
   History is recalled through the middle of the block, not the pixel met this frame, or it crept
   and darkened; and nothing is clamped as a spark, which threw away the fog of a whole nave
-  (`light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end`).
+  (`light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end`). What comes straight is held to nothing but `MOST_LIGHT`; what was around is held
+  as a path is, and given back the same way.
 - **The glow about a lamp is followed back from where it hangs**, not from the middle of the fog: `fogged` keeps how far off the
   light that came straight was met, and `drifted` finds its history there. The rest of the ray slides against that as one
   walks, so history is heeded for fewer frames the further its two ends part (`stillHeeded`)
@@ -523,43 +540,44 @@ guard, so what it learnt of probes is read before those are built.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass. **How far the live picture is from the truth is measured too**:
   `laurus capture --scored` sets frames of a walk as played beside their views settled (`scene.md`). Measured at
-  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1024
-  frames, twice as many of sponza and of the nave and the still aisle. The mean of three frames, the 24th, 36th and 48th, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
+  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1536
+  frames. The mean of three frames, the 24th, 36th and 48th, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
   of all but the brightest thousandth of pixels:
 
-  | View | Error, still | Light | All but the brightest | Error, walked | Light |
-  |---|---|---|---|---|---|
-  | sponza atrium | 0.019 | −0.8 % | −0.8 % | | |
-  | sponza arcade | 0.133 | −2.0 % | +0.2 % | 0.296 | −4.3 % |
-  | sponza gallery | 0.060 | −1.3 % | −1.3 % | 0.110 | −0.5 % |
-  | intel-sponza nave | 0.036 | −12.7 % | −1.7 % | | |
-  | intel-sponza aisle | 0.074 | −17.7 % | −2.7 % | 0.273 | −22.5 % |
-  | intel-sponza lanterns | 0.036 | −17.3 % | −2.9 % | | |
-  | bistro terrace | 0.222 | +0.7 % | −4.0 % | 0.623 | −0.6 % |
-  | bistro bakery | 0.164 | −4.9 % | −6.1 % | 1.375 | −4.9 % |
-  | bistro-fog terrace | 0.018 | −0.8 % | −3.8 % | | |
-  | valley meadow | 0.101 | −7.8 % | −8.7 % | 0.313 | −7.8 % |
-  | yard | 0.005 | −1.1 % | −1.0 % | 0.012 | −1.5 % |
+  | View | Error, still | Light | All but the brightest | Blocks | Error, walked | Light | Blocks |
+  |---|---|---|---|---|---|---|---|
+  | sponza atrium | 0.028 | −1.8 % | −1.7 % | 0.011 | | | |
+  | sponza arcade | 0.370 | −5.5 % | −4.1 % | 0.047 | 0.351 | −5.9 % | 0.058 |
+  | sponza gallery | 0.090 | −3.8 % | −3.6 % | 0.013 | 0.127 | −5.8 % | 0.028 |
+  | intel-sponza nave | 0.069 | −22.2 % | −6.1 % | 0.027 | | | |
+  | intel-sponza aisle | 0.149 | −21.5 % | −10.4 % | 0.033 | 0.562 | −22.1 % | 0.052 |
+  | intel-sponza lanterns | 0.323 | −22.4 % | −12.0 % | 0.038 | | | |
+  | bistro terrace | 0.214 | −18.0 % | −10.1 % | 0.021 | 0.570 | −17.1 % | 0.027 |
+  | bistro bakery | 0.153 | −13.8 % | −8.3 % | 0.017 | 1.281 | −14.8 % | 0.108 |
+  | bistro-fog terrace | 0.037 | −6.6 % | −1.5 % | 0.019 | | | |
+  | valley meadow | 0.101 | −7.8 % | −7.8 % | 0.073 | 0.310 | −7.8 % | 0.068 |
 
-  The arcade is walked at 0.3 m/s, there being a wall ahead, and the yard and the terrace at 0.5. What intel-sponza lacks is in its flames and the
+  Blocks are the same error of the light of blocks of eight pixels, which is what an eye takes for a blotch or a room too dark. The
+  arcade is walked at 0.3 m/s, there being a wall ahead, and the terrace at 0.5. What intel-sponza lacks is in its flames and the
   cracks of its doors, a thousandth of the picture that holds much of its light; what the arcade gets wrong is in slivers of sun below
   its curtains. A figure says something only beside another measured
-  against the same truths. A truth is held down as the game is, by `Effort::LIVE`'s limit on what a path brings, so what that limit costs is in no
-  figure here: with none the arcade, whose light comes in by small bright holes, would be 1.8 times as bright. The aisle strays more than it did when its curtains were too dark, for the error weighs
-  dark threads most and being too dark costs it little; its blotches, the light of blocks of eight pixels, went from 0.043 to 0.028 walked and from 0.023 to 0.009 still.
+  against the same truths. **Nothing a path brings is held down in a truth**, or what the limit of `Effort::LIVE` costs is in no figure: with nothing given back the
+  arcade lacks 40 % of its light, the aisle 41 to 44, the lanterns 50, and their blocks stray by 0.16, 0.10 and 0.17. After 200 frames the arcade lacks 5.2 % still and 7.4 walked. The error of single pixels says the
+  opposite, for it weighs dark pixels most and being too dark costs it little: 0.24, 0.12 and 0.15 with nothing given back. What does stray more
+  for it is the terrace in fog, whose blocks went from 0.009 to 0.019, and the atrium, from 0.006 to 0.011.
   Gathering `resolved` more sharply on the move takes a twenty-fifth from the error of the meadow walked for half as many specks again, and
   holding samples to twice what is about them takes a sixth of the specks from the aisle and up to 1 % of the light everywhere.
   **The error of a whole view hides what is seen through a pane**: the bakery walked reads 1.04 with its shop window smeared and 1.05
   with it sharp, while over that window alone the error went from 0.235 to 0.043.
   Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
-  a half times the median about them, in ten thousand, still and then walked: arcade 0.1 and 0.4, aisle 0.8 and 3.1, meadow 0.0 and
-  0.4, gallery 0.0 and 0.1, bakery 1.2 and 2.9, terrace 1.6 and 2.1. Many of those of the aisle are lit threads beside dark ones in its curtains, and
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.1 and 0.4, aisle 0.2 and 2.6, meadow 0.0 and
+  0.3, gallery 0.0 and 0.2, bakery 0.4 and 1.9, terrace 0.7 and 1.2. The aisle walked had 0.5 while half its light was missing. Many of those of the aisle are lit threads beside dark ones in its curtains, and
   those of a lamp behind glass are its flame, neither of which is a spark.
   On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `reused` up to 2.1, `smoothed` 0.75, `owed` 0.3
-  to 0.4, `leaned` 0.25 to 0.3, `blended` 0.18, `repaid` and `resolved` 0.05 to 0.06 each and `composed` 0.04, and before a shop window `glinted` takes 1.1 to 1.2,
+  to 0.4, `leaned` 0.25 to 0.3, `blended` 0.18, `repaid` and `resolved` 0.05 to 0.06 each and `composed` 0.04, `withheld` 0.10 to 0.11 and `restored` 0.02 at 1920x1080, and before a shop window `glinted` takes 1.1 to 1.2,
   `glazed` 0.3, `wiped` 0.13 and `fronted` 0.02.
   What is kept between frames is 48 bytes a pixel of
-  reservoirs and 62 of pictures, 101 MB in all where each pixel is traced, 4 more where there is fog and 24 where a pane is drawn.
+  reservoirs and 62 of pictures, 101 MB in all where each pixel is traced, 4 more where there is fog, 24 where a pane is drawn and half a byte a pixel for what was withheld.
 - **Nothing about the picture moves by itself.** A game is traced and shown whole, at
   `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
   frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by

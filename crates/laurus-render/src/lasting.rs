@@ -22,6 +22,7 @@ use crate::{
         composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
     },
     watered::{Bouncing, Watered},
+    withholding::{self, Fresh, Withheld},
     world::World,
 };
 
@@ -42,6 +43,7 @@ pub struct Lasting {
     fog_straight: Kept,
     fog_around: Kept,
     wiped: Wiped,
+    withheld: Kept,
     upscaling: Option<Learning>,
     generation: Option<Generation>,
 }
@@ -170,6 +172,7 @@ pub struct Reconstruction {
     softened: Compute,
     starred: Compute,
     glazier: Glazier,
+    withheld: Withheld,
 }
 
 pub(crate) struct Finishing<'a, 'r> {
@@ -179,6 +182,7 @@ pub(crate) struct Finishing<'a, 'r> {
     pub given: &'r Given,
     fog: Option<Fog>,
     glazed: Option<Glazed>,
+    fresh: Fresh,
     over: Over<'a>,
 }
 
@@ -190,12 +194,24 @@ pub(crate) struct Over<'a> {
 
 impl<'a> Finishing<'a, '_> {
     pub fn composed(&self, graph: &mut Graph<'a>, light: Light) -> Picture {
+        let filtered = withholding::Filtered {
+            light,
+            fog: self.fog.map(|fog| fog.around),
+        };
+        let restored = self.reconstruction.withheld.restored(
+            graph,
+            &self.lasting.withheld,
+            self.readied,
+            &self.given.surfaces,
+            (self.fresh, filtered),
+        );
+
         self.reconstruction.composed(
             graph,
             self.readied,
             self.given,
             light,
-            (self.fog, self.glazed),
+            (self.fog, self.glazed, restored),
         )
     }
 
@@ -247,7 +263,7 @@ pub struct Handed {
     pub upscaled: Upscaled,
 }
 
-fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
+pub(crate) fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
     pass.reads(lit::bound::DIFFUSE, surfaces.diffuse)
         .reads(lit::bound::SPECULAR, surfaces.specular)
         .reads(lit::bound::GLOW, surfaces.glow)
@@ -319,6 +335,7 @@ impl Reconstruction {
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
             starred: Compute::new(device, &starred::PROGRAM, &starred::COMPUTE_MAIN)?,
             glazier: Glazier::new(gpu)?,
+            withheld: Withheld::new(gpu)?,
         })
     }
 
@@ -819,7 +836,7 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
         light: Light,
-        (fog, glazed): (Option<Fog>, Option<Glazed>),
+        (fog, glazed, restored): (Option<Fog>, Option<Glazed>, Picture),
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourHalves);
         let mut pass = graph.compute(&self.composed, readied.size, &[]);
@@ -830,6 +847,7 @@ impl Reconstruction {
             .reads(composed::bound::SCATTERED_LIGHT, light.scattered)
             .reads(composed::bound::MIRRORED_LIGHT, light.mirrored)
             .reads(composed::bound::SUN_REACHED, light.sun)
+            .reads(composed::bound::RESTORED, restored)
             .reads(
                 composed::bound::CLOUDS_SEEN,
                 given.clouded.unwrap_or(given.charts.sky),
@@ -1028,6 +1046,10 @@ impl Reconstruction {
             given,
             fog,
             glazed,
+            fresh: Fresh {
+                bounce: bounces.fresh,
+                fog: met.map(|met| met.around),
+            },
             over,
         };
 

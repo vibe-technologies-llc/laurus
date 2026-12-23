@@ -32,7 +32,8 @@ const PACES: [f64; 2] = [0.0, 0.01];
 const TIMES_THE_MEDIAN_OF_A_LANTERN: f32 = 30.0;
 const PIXELS_LEFT_AT_A_LANTERN: usize = 2;
 const PIXELS_WITHIN_REACH: usize = 20;
-const LIFTED_ABOVE_THE_TRUTH: f32 = 1.25;
+const LIFTED_ABOVE_THE_TRUTH: f32 = 1.4;
+const LIGHT_THE_WALL_MAY_STRAY_BY: f32 = 0.08;
 const MOST_OF_THE_WALL_LIFTED: f32 = 0.02;
 
 fn facing_the_eye(centre: Vec3, half: f32, reflects: f32, nits: f32) -> Square {
@@ -142,7 +143,7 @@ fn what_far_lanterns_are_owed_draws_no_lattice_on_the_dim_wall_behind_still_and_
 
     let deep_enough = Effort {
         bounces: Effort::LIVE.bounces,
-        brightest: Effort::LIVE.brightest,
+        brightest: f32::INFINITY,
         ..Effort::REFERENCE
     };
 
@@ -159,7 +160,14 @@ fn what_far_lanterns_are_owed_draws_no_lattice_on_the_dim_wall_behind_still_and_
 
         let share = lifted as f32 / wall.len() as f32;
 
+        let light_of = |light: &[[f32; 4]]| wall.iter().map(|&pixel| light[pixel][1]).sum::<f32>();
+        let kept = light_of(&found) / light_of(&truth);
+
         assert!(!wall.is_empty(), "no wall is seen beside a lantern");
+        assert!(
+            (kept - 1.0).abs() < LIGHT_THE_WALL_MAY_STRAY_BY,
+            "the wall beside the lanterns has {kept} of its light, walking {pace} metres a frame"
+        );
         assert!(
             share < MOST_OF_THE_WALL_LIFTED,
             "{lifted} of {} pixels of the wall beside the lanterns are brighter than the truth, \

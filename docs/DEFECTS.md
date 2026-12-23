@@ -4,12 +4,12 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Rendering
 
-- [M] **A room lit by one small very bright spot goes nearly black as it is played** (`render.md`): what a path may bring at most is said by the meter, which reads the picture that
-  limit has already darkened, so each pulls the other down. A closed room whose lamp lights a spot of its ceiling 0.3 m off keeps 0.003 of its light after 48 frames metered and 0.0004 after
-  192, and 0.98 with no limit. The arcade of Sponza loses 43 % of its light to the same limit and is held there. The meter might be told how much was held away.
-- [S] **A dim wall beside far lanterns comes out short of light as it is played** (`render.md`, *Reconstruction*): within 20 pixels of one it has 0.86 to 0.93 of what it should, in the small
-  scene of the `leaking` tests, which look for too much light alone.
 - [M] **A mirror lit by raster shows the sky with no fog before it** (`render.md`, `weather.md`): at noon it is 18 to 55 % brighter than traced, and more in thicker fog.
+- [S] **Light that is hardly ever found comes back late as it is played** (`render.md`, *Reconstruction*): what a path may not bring is given back by how many finds tell of it, so after
+  48 frames the still aisle and the lanterns of `intel-sponza` lack 10 to 12 % of all but their brightest light, where more frames bring it, and the slivers it comes in are given to all that lies about them.
+- [S] **Blotches stand out where light is given back** (`render.md`): before the dark blue curtain of the arcade of Sponza hang soft pale patches, which were there before and
+  are lifted with the rest since the ratio is greater where the picture is brighter. Over the terrace of `bistro-fog` the light of blocks of eight pixels strays by 0.019 where it strayed
+  by 0.009 with 12 % of the light missing, and fog in a closed room lit by one small bright spot keeps 0.7 to 0.86 of its light.
 - [S] **Faint bands on a ball in the rain** (`weather.md`): one of about a metre across shows them where it is wet.
 - [S] **A dull mirror is up to twice as bright by raster as by paths where it reflects what is past the edge of the screen** (`render.md`): in the
   worst block of the picture of the `glanced` tests it finds 0.063 where paths find 0.030, likely because what the probes hold there is blurred more than what the surface gathers. Over

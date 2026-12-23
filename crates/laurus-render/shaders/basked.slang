@@ -27,6 +27,13 @@ static const float SPREAD_OF_A_LOOK = 0.2;
 [[vk::binding(23, 0)]] RWStructuredBuffer<float4> gathered;
 [[vk::push_constant]] Basking basking;
 
+float mostOfALook()
+{
+    float ofAPath = frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6);
+
+    return min(ofAPath * float(THREADS), MOST_LIGHT);
+}
+
 bool amongThoseAlive(Emitted emitter, inout Chance chance, out float3 place)
 {
     for (uint turn = 0; turn < TRIES; turn++)
@@ -89,7 +96,7 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 
     Emitted emitter = emitters[at.x];
     Chance chance = Chance.of(uint2(thread, emitter.seed), frame.index, 13);
-    float most = min(frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6), MOST_LIGHT);
+    float most = mostOfALook();
     bool remembers = basking.remembers != 0 && emitter.remembers != 0;
     uint looks = remembers ? LOOKS : LOOKS_AT_FIRST;
     float3 sums[TERMS];

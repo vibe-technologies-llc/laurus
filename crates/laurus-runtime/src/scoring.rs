@@ -43,7 +43,7 @@ impl Scored {
 pub const fn truth_of(played: Effort) -> Effort {
     Effort {
         bounces: played.bounces,
-        brightest: played.brightest,
+        brightest: f32::INFINITY,
         lit: played.lit,
         ..Effort::REFERENCE
     }
@@ -188,11 +188,11 @@ mod tests {
     }
 
     #[test]
-    fn the_truth_is_traced_as_deep_as_what_is_played_and_clamped_alike() {
+    fn the_truth_is_traced_as_deep_as_what_is_played_and_nothing_a_path_brings_is_held_down() {
         let truth = truth_of(Effort::LIVE);
 
         assert_eq!(truth.bounces, Effort::LIVE.bounces);
-        assert_eq!(truth.brightest, Effort::LIVE.brightest);
+        assert!(truth.brightest.is_infinite());
         assert_eq!(truth.candidates, Effort::REFERENCE.candidates);
         assert!(!truth.reconstructed);
     }

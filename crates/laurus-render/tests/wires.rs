@@ -137,7 +137,7 @@ fn a_wire_a_pixel_wide_beside_a_bulb_is_as_bright_as_the_truth_still_and_walked(
 
     let deep_enough = Effort {
         bounces: Effort::LIVE.bounces,
-        brightest: Effort::LIVE.brightest,
+        brightest: f32::INFINITY,
         ..Effort::REFERENCE
     };
 

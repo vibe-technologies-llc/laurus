@@ -10,6 +10,13 @@ import shared.wanting;
 [[vk::binding(16, 0)]] RWTexture2D<float4> around;
 [[vk::binding(17, 0)]] RWTexture2D<float> share;
 
+float keptOf(float3 light, float most)
+{
+    float brightest = max(light.r, max(light.g, light.b));
+
+    return brightest > most ? most / brightest : 1.0;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
@@ -32,12 +39,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float shown = shownBy(metered[uint2(0, 0)].g);
     float most = min(frame.brightest / max(shown, 1e-6), MOST_LIGHT);
     bool looksAround = fogLooksAround(thread.xy) && frame.bounces > 0;
-    float counts = looksAround ? float(TURNS_AROUND_THE_FOG) : 0.0;
     Glimpsed found = scatteredTowardTheEye(normalize(through), far, looksAround ? frame.bounces : 0, chance);
 
     share[thread.xy] = found.share;
-    straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, most), found.far));
-    around[thread.xy] = toTheNearestHalf(float4(sound(found.around, min(most, MOST_LIGHT / float(TURNS_AROUND_THE_FOG))), 1.0) * counts);
+    straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, MOST_LIGHT), found.far));
+    around[thread.xy] = looksAround
+        ? toTheNearestHalf(float4(sound(found.around * float(TURNS_AROUND_THE_FOG), MOST_LIGHT), keptOf(found.around, most)))
+        : float4(0.0);
     tallysTheRays(pixel);
     tellsWhatTheRaysMet();
 }
