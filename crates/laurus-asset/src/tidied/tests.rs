@@ -428,7 +428,30 @@ fn corners_are_one_only_where_they_are_alike_in_all_that_is_read_of_them() {
     assert_eq!(corners(turned, solid()), 5);
     assert_eq!(corners(pictured, solid()), 5);
     assert_eq!(corners(copied(&leaning), in_relief()), 5);
-    assert_eq!(corners(leaning, solid()), 4);
+    assert_eq!(corners(leaning, solid()), 5);
+}
+
+#[test]
+fn a_mesh_that_lies_on_a_picture_has_tangents_though_its_own_material_has_no_relief() {
+    let leaned = |mesh: &Mesh| -> Vec<[f32; 4]> {
+        mesh.corners
+            .as_chunks()
+            .0
+            .iter()
+            .map(|corner| mesh.grid.unpacked(corner).tangent)
+            .collect()
+    };
+    let (plain, report) = made(sheet(), &solid());
+    let (relieved, _) = made(sheet(), &in_relief());
+
+    assert_eq!(report.given_tangents, 1);
+    assert_eq!(leaned(&plain), leaned(&relieved));
+
+    let mut on_no_picture = sheet();
+
+    on_no_picture.at.fill([0.0; 2]);
+
+    assert_eq!(made(on_no_picture, &solid()).1.given_tangents, 0);
 }
 
 #[test]
@@ -734,6 +757,7 @@ fn corners_nothing_names_are_gone_and_do_not_widen_the_grid() {
 
     source.places.push([4000.0; 3]);
     source.at.push([0.0; 2]);
+    source.at.fill([0.0; 2]);
     source.normals.as_mut().expect("normals").push(Vec3::Y);
 
     let (mesh, report) = made(source, &solid());

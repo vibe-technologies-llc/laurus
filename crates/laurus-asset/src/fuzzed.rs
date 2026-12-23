@@ -38,7 +38,8 @@ use crate::{
         pages::{
             Paged,
             tests::{
-                pressed_before_stuff_was_told, with_right_digests as with_right_digests_of_pages,
+                pressed_before_slots_were_named, pressed_before_stuff_was_told,
+                with_right_digests as with_right_digests_of_pages,
             },
         },
         tests::{
@@ -436,6 +437,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_pressed = &before_pressed[..before_pressed.len() - BYTES_OF_NO_PAGES];
     let before_pages = pressed_before_any_came_in_pages(with_a_hierarchy());
     let before_stuff = pressed_before_stuff_was_told(with_a_hierarchy());
+    let before_slots = pressed_before_slots_were_named(with_a_hierarchy());
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -451,6 +453,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_pressed,
         saying_before_pages,
         saying_before_stuff,
+        saying_before_slots,
     ] = [
         before_besides,
         before_hierarchies,
@@ -462,6 +465,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         before_pressed,
         &before_pages,
         &before_stuff,
+        &before_slots,
     ]
     .map(saying_how);
 
@@ -492,6 +496,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_pressed,
         &saying_before_pages,
         &saying_before_stuff,
+        &saying_before_slots,
     ]
     .into_iter()
     .enumerate()

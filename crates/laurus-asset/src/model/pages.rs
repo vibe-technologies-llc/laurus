@@ -11,7 +11,8 @@ use laurus_core::{BYTES_OF_A_CORNER, Besides, Cluster, Group, Hierarchy, Sphere,
 use rayon::prelude::*;
 
 use super::{
-    Clump, Mesh, Model, NoSuchVariant, read_what_each_is_said_to_be, write_what_each_is_said_to_be,
+    Clump, Mesh, Model, NoSuchVariant, read_slots, read_what_each_is_said_to_be, write_slots,
+    write_what_each_is_said_to_be,
 };
 use crate::{
     clusters::{
@@ -644,9 +645,7 @@ pub fn with_no_pages(before: &[u8]) -> Result<Vec<u8>> {
     Ok(sealed(&pressed_not_at_all(&head)))
 }
 
-pub fn with_nothing_said_of_their_stuff(before: &[u8]) -> Result<Vec<u8>> {
-    const NO_MATERIAL_IS_SAID_TO_BE_ANYTHING: u32 = 0;
-
+fn with_none_of(what: u32, before: &[u8]) -> Result<Vec<u8>> {
     let head = head_in(before)?;
     let (_, pages) = before
         .split_at_checked(bytes_of_a_sealed(head.len() as u64) as usize)
@@ -654,9 +653,21 @@ pub fn with_nothing_said_of_their_stuff(before: &[u8]) -> Result<Vec<u8>> {
 
     let mut head = pressed::unpressed(Kind::Model, head)?;
 
-    head.extend_from_slice(&NO_MATERIAL_IS_SAID_TO_BE_ANYTHING.to_le_bytes());
+    head.extend_from_slice(&what.to_le_bytes());
 
     Ok([&sealed(&pressed_not_at_all(&head)), pages].concat())
+}
+
+pub fn with_nothing_said_of_their_stuff(before: &[u8]) -> Result<Vec<u8>> {
+    const NO_MATERIAL_IS_SAID_TO_BE_ANYTHING: u32 = 0;
+
+    with_none_of(NO_MATERIAL_IS_SAID_TO_BE_ANYTHING, before)
+}
+
+pub fn with_no_slot_named(before: &[u8]) -> Result<Vec<u8>> {
+    const NO_SLOT_IS_NAMED: u32 = 0;
+
+    with_none_of(NO_SLOT_IS_NAMED, before)
 }
 
 fn all_first_then_each<T: Copy>(of: &[Vec<T>]) -> Vec<(usize, usize, T)> {
@@ -702,6 +713,7 @@ impl Model {
             textures: self.textures.clone(),
             edged: self.edged.clone(),
             materials: self.materials.clone(),
+            slots: self.slots.clone(),
             meshes: self.meshes.iter().map(one_or_emptied).collect(),
             placings: self.placings.clone(),
             chips: self.chips.clone(),
@@ -746,6 +758,7 @@ impl Model {
 
         writer.each(&each, |writer, (leaves, _)| write_leaves(writer, leaves));
         write_what_each_is_said_to_be(&mut writer, &self.materials);
+        write_slots(&mut writer, &self.slots);
 
         let (whole, streams) = writer.with_its_streams();
 
@@ -1008,6 +1021,7 @@ impl Paged {
         let leaves = reader.each(read_leaves)?;
 
         read_what_each_is_said_to_be(&mut reader, &mut head.materials)?;
+        head.slots = read_slots(&mut reader)?;
         reader.end()?;
 
         let mut pages: Vec<Option<Arc<Pages>>> = vec![None; head.all_meshes().count()];

@@ -7,7 +7,7 @@ use crate::{
     },
     model::{Material, Variant, Worn},
     rig::name_short_enough_to_keep,
-    tidied::Layers,
+    tidied::{Layers, reads_relief_by},
 };
 
 pub struct Dressed<'a> {
@@ -20,7 +20,7 @@ pub struct Dressed<'a> {
 struct CookedFor<'a> {
     own: &'a Laying,
     others: &'a [Laying],
-    relief_is_read_by: Option<u8>,
+    relief_is_read_by: u8,
     layers: Layers,
     is_opaque: bool,
 }
@@ -62,7 +62,7 @@ impl<'a> Dressed<'a> {
         CookedFor {
             own: &layings.own,
             others: &layings.others,
-            relief_is_read_by: material.relief.texture.map(|_| material.sets.relief),
+            relief_is_read_by: reads_relief_by(material),
             layers: Layers::of(material),
             is_opaque: alpha_mode == AlphaMode::Opaque,
         }

@@ -529,6 +529,7 @@ pub fn chipped(model: &Model, cutting: Cutting) -> Result<Model> {
         textures: model.textures.clone(),
         edged: model.edged.clone(),
         materials,
+        slots: model.slots.clone(),
         ..Model::default()
     };
 

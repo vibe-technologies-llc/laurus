@@ -619,3 +619,15 @@ fn a_surface_that_asks_for_no_light_is_matt_and_reflects_nothing() {
     assert_eq!(material.relief.texture, None);
     assert_eq!(material.reflects.strength.factor, 0.0);
 }
+
+#[test]
+fn slots_are_called_as_the_document_calls_its_materials_and_by_number_where_it_does_not() {
+    let model = Written::square()
+        .drawn(json!({ "name": " Old\nBark " }))
+        .imported()
+        .expect("a model");
+
+    assert_eq!(model.slot(0), "Old Bark");
+    assert_eq!(model.slot(1), "material 2");
+    assert_eq!(model.slots_of_its_own(), 0..2);
+}

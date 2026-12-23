@@ -70,8 +70,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   the corner's own `at`, so whatever cuts by alpha reads one place; each other is a further pair beside the corners,
   dropped again where a mesh's are all the same as its own
   (`a_second_set_of_coordinates_is_kept_for_what_reads_it_and_folded_into_the_first_where_it_may_be`). A transform given
-  to every texture of a material therefore costs nothing, as does a set only the occlusion reads, which no one does: light
-  is traced. The tangents are made along the coordinates the relief is read by. A transform turns coordinates
+  to every texture of a material therefore costs nothing, as does a set only the occlusion of a glTF
+  reads, which no one does: light is traced. The tangents are made along the coordinates the relief is read by. A transform turns coordinates
   anticlockwise as the picture is seen, right becoming `cos·u + sin·v`: the extension's words, its example and Khronos's
   sample say so, and the GLSL beside them the other way round.
 - **The colours of corners multiply the material's**, in the same primaries, and are dropped where all are white, as in
@@ -153,6 +153,11 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   its placings, rig, lamps and views, is the same in every variant. `Model::wears` puts one on; what is stored
   is the model as it was made, and a model stored before has none (`with_no_variants`). The textures of all of them
   are the model's. A variant without a name is `variant 1`, `variant 2`.
+- **A model keeps what its materials are called** (`model/slots.rs`), since a scene says by that name which of them wears
+  a material of the project's own (`scene.md`). `Model::slot` calls one without a name `material 1`, `material 2`, by its
+  place in the document, and so every one of a model stored before they were kept
+  (`a_model_stored_before_its_slots_were_named_is_stepped_up_and_calls_them_by_number`). The inside a break adds is no slot of the model's
+  (`Model::slots_of_its_own`).
 - **A clip moves more than joints by `KHR_animation_pointer`** (`gltf/pointed.rs`). A pointer at a node's place, turn, size or
   weights is what a plain channel says. One at a factor of a material (colour, metalness, roughness, glow and how many times it
   glows, how far its relief stands out, where it is cut, transmission) or at a lamp's colour or strength is a `Dial` of the rig: what it `Turns`,
@@ -188,9 +193,10 @@ In order:
 1. **A mesh without normals is flat, and one without tangents is given MikkTSpace's** (`leaning.rs`), which is what
    glTF says and what normal maps are baked in. Where normals are missing the tangents beside them are made again too.
    glTF's coordinates run down the picture, so the handedness is MikkTSpace's turned over; Khronos's Sponza carries it
-   so (`tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored`). A mesh whose material has no relief keeps
-   no tangents: nothing reads them, and they would hold corners apart. Where the relief is read by coordinates beside the
-   corner's own, the tangents run along those.
+   so (`tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored`). A mesh that lies on a picture has
+   them whether or not its own material has relief, since it may wear one that has
+   (`a_mesh_that_lies_on_a_picture_has_tangents_though_its_own_material_has_no_relief`); one with the same coordinates at
+   every corner has none. Where the relief is read by coordinates beside the corner's own, the tangents run along those.
 2. **Texture coordinates are rounded to steps of 2^-16 of a repeat** (`Spots::InFineSteps`), those beside a corner with its
    own, once the tangents are worked out: at most half a step, a thirty-second of a texel of a picture of 4096. The last
    bits of a float are noise nothing sees and no code can press. From 128 repeats on a float is no finer than that
@@ -399,7 +405,8 @@ of a processor's time on Intel's curtains alone.
   levels are always made. Coordinates are never brought back between zero and one, which would undo the edges.
 - **What is not already compressed is, in pure Rust** (`block.rs`): colour in BC7, each block in the
   mode that serves it (below), normals in two independent channels of BC5 with the third derived, and
-  roughness and metalness in BC5, where they cannot pull on each other. Intel's Sponza, 80
+  roughness and metalness in BC5, where they cannot pull on each other, occlusion in BC5 of its red
+  alone (`each_role_keeps_the_channels_it_reads_and_a_plain_value_is_not_taken_for_a_colour`). Intel's Sponza, 80
   textures of 4096 pixels, is cooked in thirteen seconds on sixteen threads, where one mode took seven
   and a half; that crate is compiled optimised even in a debug build for it.
 - **A PNG is opened in one place** (`png_in`), heights too: one whose bytes could not inflate to the size it claims is

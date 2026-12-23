@@ -26,6 +26,7 @@ use crate::{
 };
 
 const ANY_WAY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+const THE_CORNERS_OWN_SET: u8 = 0;
 const BYTES_OF_AN_INDEX: usize = 4;
 const STEPS_OF_A_REPEAT: f32 = 65_536.0;
 const STEPS_ARE_WIDER_FROM: f32 = 256.0;
@@ -179,6 +180,13 @@ impl Layers {
     }
 }
 
+pub const fn reads_relief_by(material: &Material) -> u8 {
+    match material.relief.texture {
+        Some(_) => material.sets.relief,
+        None => THE_CORNERS_OWN_SET,
+    }
+}
+
 fn in_fine_steps(along: f32) -> f32 {
     if along.abs() < STEPS_ARE_WIDER_FROM {
         (along * STEPS_OF_A_REPEAT).round() / STEPS_OF_A_REPEAT
@@ -270,15 +278,16 @@ impl Rough {
             .collect()
     }
 
-    fn with_the_tangents_relief_is_read_by(self, relief_is_in: Option<u8>) -> Self {
-        let Some(set) = relief_is_in else {
-            return Self {
-                tangents: None,
-                ..self
-            };
-        };
+    fn lies_on_a_picture(&self) -> bool {
+        self.at.first().is_some_and(|first| {
+            self.at
+                .iter()
+                .any(|at| (at[0] - first[0]).abs() + (at[1] - first[1]).abs() > 0.0)
+        })
+    }
 
-        if self.tangents.is_some() {
+    fn with_the_tangents_relief_is_read_by(self, set: u8) -> Self {
+        if self.tangents.is_some() || set == THE_CORNERS_OWN_SET && !self.lies_on_a_picture() {
             return self;
         }
 
@@ -446,15 +455,13 @@ impl Rough {
                 after: 0,
             },
             given_normals: u64::from(self.normals.is_none()),
-            given_tangents: u64::from(self.tangents.is_none() && material.relief.texture.is_some()),
+            given_tangents: u64::from(self.tangents.is_none() && self.lies_on_a_picture()),
             ..Tidied::default()
         };
 
         let (kept, slid_at_most) = self
             .with_normals()
-            .with_the_tangents_relief_is_read_by(
-                material.relief.texture.map(|_| material.sets.relief),
-            )
+            .with_the_tangents_relief_is_read_by(reads_relief_by(material))
             .with_spots_as_they_are_kept();
         let given = Tidied {
             slid_at_most,

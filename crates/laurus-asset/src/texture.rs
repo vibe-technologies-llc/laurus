@@ -28,6 +28,7 @@ pub enum Role {
     CutColour { below: u8 },
     Normal,
     RoughnessAndMetalness,
+    Occlusion,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,13 +80,17 @@ impl Role {
             Self::CutColour { below } => [1, below],
             Self::Normal => [2, 0],
             Self::RoughnessAndMetalness => [3, 0],
+            Self::Occlusion => [4, 0],
         }
     }
 
     const fn coding(self) -> Coding {
         match self {
             Self::Colour | Self::CutColour { .. } => Coding::FourCurvedChannelBlocks,
-            Self::Normal | Self::RoughnessAndMetalness => Coding::TwoChannelBlocks,
+
+            Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion => {
+                Coding::TwoChannelBlocks
+            }
         }
     }
 
@@ -95,9 +100,10 @@ impl Role {
                 Coding::FourCurvedChannelBlocks
             }
 
-            (Self::Normal | Self::RoughnessAndMetalness, Coding::FourCurvedChannelBlocks) => {
-                Coding::FourChannelBlocks
-            }
+            (
+                Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion,
+                Coding::FourCurvedChannelBlocks,
+            ) => Coding::FourChannelBlocks,
 
             (_, given) => given,
         }
@@ -122,6 +128,7 @@ impl Role {
             ],
 
             Self::RoughnessAndMetalness => [plain[1], plain[2], 0.0, 1.0],
+            Self::Occlusion => [plain[0], 0.0, 0.0, 1.0],
         }
     }
 
@@ -158,7 +165,9 @@ impl Role {
                 ]
             }
 
-            Self::RoughnessAndMetalness => [stepped(texel[0]), stepped(texel[1]), 0, 255],
+            Self::RoughnessAndMetalness | Self::Occlusion => {
+                [stepped(texel[0]), stepped(texel[1]), 0, 255]
+            }
         }
     }
 }
@@ -323,7 +332,7 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
 
     let first: Cow<'_, [[u8; 4]]> = match role {
         Role::Colour | Role::CutColour { .. } => Cow::Borrowed(pixels),
-        Role::Normal | Role::RoughnessAndMetalness => pixels
+        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => pixels
             .par_iter()
             .map(|pixel| role.closed(role.opened(*pixel, &curve)))
             .collect(),
@@ -371,7 +380,7 @@ fn cooked_in_cells(picture: &Picture, ReadAs { role, cells, .. }: ReadAs) -> Tex
 fn heeded(read_as: ReadAs) -> Tags {
     match read_as.role {
         Role::Colour | Role::CutColour { .. } => read_as.tags,
-        Role::Normal | Role::RoughnessAndMetalness => Tags::PassedOver,
+        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => Tags::PassedOver,
     }
 }
 
@@ -547,6 +556,7 @@ mod tests {
                 Role::CutColour { below: 128 },
                 Role::Normal,
                 Role::RoughnessAndMetalness,
+                Role::Occlusion,
             ] {
                 let texture = cooked(&checkered(width, height), role, u32::MAX);
 
@@ -560,6 +570,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn each_role_keeps_the_channels_it_reads_and_a_plain_value_is_not_taken_for_a_colour() {
+        let picture = Picture {
+            width: 4,
+            height: 4,
+            pixels: vec![[40, 90, 200, 255]; 16],
+        };
+        let kept = |role: Role| {
+            let texture = cooked(&picture, role, 1);
+
+            texture
+                .unfolded_for(Role::Occlusion)
+                .expect("its pixels")
+                .picture
+                .pixels[0]
+        };
+
+        let is_near = |kept: &[u8], drawn: &[u8]| {
+            kept.iter()
+                .zip(drawn)
+                .all(|(kept, drawn)| kept.abs_diff(*drawn) <= 2)
+        };
+
+        assert!(is_near(&kept(Role::Occlusion)[..1], &[40]));
+        assert!(is_near(&kept(Role::RoughnessAndMetalness)[..2], &[90, 200]));
+        assert!(is_near(&kept(Role::Colour)[..3], &[40, 90, 200]));
+        assert_ne!(Role::Occlusion.tag(), Role::RoughnessAndMetalness.tag());
     }
 
     #[test]

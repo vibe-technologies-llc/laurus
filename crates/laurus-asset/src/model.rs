@@ -1,4 +1,5 @@
 pub mod pages;
+mod slots;
 mod stuff;
 mod variants;
 
@@ -11,6 +12,7 @@ use laurus_core::{
 };
 
 pub use self::{
+    slots::{read_slots, write_slots},
     stuff::Stuff,
     variants::{NoSuchVariant, Variant, Worn, with_no_variants},
 };
@@ -190,6 +192,7 @@ pub struct Model {
     pub textures: Vec<[u8; BYTES_OF_A_NAME]>,
     pub edged: Vec<Edged>,
     pub materials: Vec<Material>,
+    pub slots: Vec<String>,
     pub meshes: Vec<Mesh>,
     pub placings: Vec<Placing>,
     pub chips: Vec<Chip>,
@@ -827,6 +830,7 @@ impl Model {
         let mut writer = self.written();
 
         write_what_each_is_said_to_be(&mut writer, &self.materials);
+        write_slots(&mut writer, &self.slots);
         writer.done()
     }
 
@@ -1026,6 +1030,7 @@ impl Model {
             && self
                 .rig
                 .dials_are_whole(self.materials.len(), self.lamps.len())
+            && self.slots.len() <= self.materials.len()
             && self.chips_are_sound()
             && self.variants_are_sound()
     }
@@ -1064,6 +1069,7 @@ impl Model {
         let mut model = Self::read(&mut reader)?;
 
         read_what_each_is_said_to_be(&mut reader, &mut model.materials)?;
+        model.slots = read_slots(&mut reader)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1083,6 +1089,7 @@ impl Model {
             edged: Vec::new(),
             chips: Vec::new(),
             materials: reader.each(read_material)?,
+            slots: Vec::new(),
             meshes: reader.each(|reader| {
                 Ok(Mesh {
                     grid: Grid {
@@ -1238,7 +1245,8 @@ pub mod tests {
     pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4 + BYTES_OF_NO_DIALS;
     pub const BYTES_OF_NO_DIALS: usize = 4 + 4 + BYTES_OF_NO_PAGES;
     pub const BYTES_OF_NO_PAGES: usize = 4 + 4 + BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF;
-    pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4;
+    pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4 + BYTES_OF_NO_SLOTS;
+    pub const BYTES_OF_NO_SLOTS: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1480,6 +1488,7 @@ pub mod tests {
                     Cut::ByChance,
                 ),
             ],
+            slots: vec!["Bark".to_owned(), String::new()],
             alternates: vec![standing_in(&mesh)],
             meshes: vec![mesh],
             placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
@@ -1585,7 +1594,15 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_stuff_was_told(mut model: Model) -> Model {
+    pub fn before_slots_were_named(mut model: Model) -> Model {
+        model.slots.clear();
+
+        model
+    }
+
+    pub fn before_stuff_was_told(model: Model) -> Model {
+        let mut model = before_slots_were_named(model);
+
         for material in &mut model.materials {
             material.said_to_be = None;
         }

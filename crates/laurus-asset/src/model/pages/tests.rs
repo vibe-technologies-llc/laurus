@@ -11,8 +11,9 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF, before_any_came_in_pages, before_stuff_was_told,
-            pressed_before_any_came_in_pages, with_a_hierarchy,
+            BYTES_OF_NO_SLOTS, BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF, before_any_came_in_pages,
+            before_slots_were_named, before_stuff_was_told, pressed_before_any_came_in_pages,
+            with_a_hierarchy,
         },
     },
     packed::{Reader, Writer},
@@ -249,7 +250,7 @@ fn a_model_stored_before_any_came_in_pages_is_stepped_up_and_read() {
         pressed_before_any_came_in_pages(model.clone()),
     ]
     .concat();
-    let steps = &MODELS.steps[..MODELS.steps.len() - 2];
+    let steps = &MODELS.steps[..MODELS.steps.len() - 3];
 
     write_stored(&path, Kind::Model, steps, &older).expect("a stored model");
 
@@ -309,12 +310,12 @@ fn a_model_dressed_otherwise_has_the_pages_of_what_stands_in() {
     );
 }
 
-pub fn pressed_before_stuff_was_told(model: Model) -> Vec<u8> {
-    let pressed = before_stuff_was_told(model).pressed();
+fn pressed_without_the_last(bytes: usize, model: &Model) -> Vec<u8> {
+    let pressed = model.pressed();
     let (head, end) = whole_in(&pressed).expect("a sealed head");
     let mut whole = unpressed(Kind::Model, &head).expect("a head");
 
-    whole.truncate(whole.len() - BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF);
+    whole.truncate(whole.len() - bytes);
 
     [
         &sealed(&pressed_not_at_all(&whole)),
@@ -323,27 +324,48 @@ pub fn pressed_before_stuff_was_told(model: Model) -> Vec<u8> {
     .concat()
 }
 
-#[test]
-fn a_model_stored_before_it_was_told_what_it_is_made_of_is_stepped_up_and_read() {
-    const COOKED_AS: [u32; 2] = [14, 5];
+pub fn pressed_before_stuff_was_told(model: Model) -> Vec<u8> {
+    pressed_without_the_last(
+        BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF,
+        &before_stuff_was_told(model),
+    )
+}
 
+pub fn pressed_before_slots_were_named(model: Model) -> Vec<u8> {
+    pressed_without_the_last(BYTES_OF_NO_SLOTS, &before_slots_were_named(model))
+}
+
+fn stepped_up(cooked_as: [u32; 2], steps_since: usize, older: &[u8]) -> Model {
     let scratch = Scratch::made();
     let path = scratch.path("older");
-    let model = with_a_hierarchy();
-    let older = [
-        COOKED_AS.map(u32::to_le_bytes).concat(),
-        pressed_before_stuff_was_told(model.clone()),
-    ]
-    .concat();
-    let steps = &MODELS.steps[..MODELS.steps.len() - 1];
+    let steps = &MODELS.steps[..MODELS.steps.len() - steps_since];
+    let older = [&cooked_as.map(u32::to_le_bytes).concat(), older].concat();
 
     write_stored(&path, Kind::Model, steps, &older).expect("a stored model");
 
-    let whole = MODELS
+    MODELS
         .in_pages(&path)
         .and_then(|paged| paged.whole())
-        .expect("a model of an older shape");
+        .expect("a model of an older shape")
+}
+
+#[test]
+fn a_model_stored_before_it_was_told_what_it_is_made_of_is_stepped_up_and_read() {
+    let model = with_a_hierarchy();
+    let whole = stepped_up([14, 5], 2, &pressed_before_stuff_was_told(model.clone()));
 
     assert!(whole == before_stuff_was_told(model.clone()));
     assert!(whole != model);
+}
+
+#[test]
+fn a_model_stored_before_its_slots_were_named_is_stepped_up_and_calls_them_by_number() {
+    let model = with_a_hierarchy();
+    let whole = stepped_up([15, 5], 1, &pressed_before_slots_were_named(model.clone()));
+
+    assert!(whole == before_slots_were_named(model.clone()));
+
+    assert_eq!([model.slot(0), model.slot(1)], ["Bark", "material 2"]);
+    assert_eq!([whole.slot(0), whole.slot(1)], ["material 1", "material 2"]);
+    assert_eq!(whole.slots_of_its_own(), 0..2);
 }

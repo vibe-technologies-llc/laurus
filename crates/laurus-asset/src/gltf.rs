@@ -11,7 +11,7 @@ mod varied;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
+    fs, iter,
     path::{Path, PathBuf},
     sync::Arc,
     time::UNIX_EPOCH,
@@ -270,12 +270,15 @@ impl Pictures {
 
                     let least_alpha = match role {
                         Role::Colour | Role::CutColour { .. } => it.least_alpha(),
-                        Role::Normal | Role::RoughnessAndMetalness => u8::MAX,
+                        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => u8::MAX,
                     };
 
                     let metalness = match role {
                         Role::RoughnessAndMetalness => it.metalness(),
-                        Role::Colour | Role::CutColour { .. } | Role::Normal => 0.0,
+
+                        Role::Colour | Role::CutColour { .. } | Role::Normal | Role::Occlusion => {
+                            0.0
+                        }
                     };
 
                     Ok((name, it.coding, least_alpha, metalness))
@@ -561,6 +564,31 @@ fn material_of(
         sets: Layings::of(material).sets,
         said_to_be: said_to_be(document, pictures, material)?,
     })
+}
+
+fn slots_of(document: &Document) -> Vec<String> {
+    let on_one_line = |name: &str| {
+        let name: String = name
+            .chars()
+            .map(|letter| if letter.is_control() { ' ' } else { letter })
+            .collect();
+
+        name_short_enough_to_keep(name.trim())
+    };
+    let unnamed = iter::once(String::new());
+
+    document
+        .materials
+        .iter()
+        .map(|material| {
+            material
+                .name
+                .as_deref()
+                .map(on_one_line)
+                .unwrap_or_default()
+        })
+        .chain(unnamed)
+        .collect()
 }
 
 fn least_tints(data: &Data<'_>) -> Result<Vec<f32>> {
@@ -954,6 +982,7 @@ fn made(
         textures: pictures.names,
         edged: pictures.edged,
         materials,
+        slots: slots_of(document),
         meshes,
         variants,
         alternates,

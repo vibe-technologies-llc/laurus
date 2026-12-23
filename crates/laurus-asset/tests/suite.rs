@@ -31,7 +31,8 @@ pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
 pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4 + BYTES_OF_NO_DIALS;
 pub const BYTES_OF_NO_DIALS: usize = 4 + 4 + BYTES_OF_NO_PAGES;
 pub const BYTES_OF_NO_PAGES: usize = 4 + 4 + BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF;
-pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4;
+pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4 + BYTES_OF_NO_SLOTS;
+pub const BYTES_OF_NO_SLOTS: usize = 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;
 pub const BYTES_SINCE_ANYTHING_STOOD_BESIDE: usize = 4 + 4 + BYTES_SINCE_HIERARCHIES;
 
@@ -73,6 +74,8 @@ impl Drop for Scratch {
 
 pub fn in_no_hierarchies(model: &Model) -> Model {
     let mut model = model.clone();
+
+    model.slots.clear();
 
     for mesh in &mut model.meshes {
         mesh.hierarchy = Hierarchy::default();
