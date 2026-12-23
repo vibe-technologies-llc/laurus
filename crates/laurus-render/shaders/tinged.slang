@@ -4,17 +4,11 @@ import shared.lighting;
 import shared.slots;
 import shared.stain;
 
-struct Stain
-{
-    uint side;
-    uint2 corner;
-};
-
 static const uint THREADS_ACROSS = 8;
 static const uint GROUPS_ACROSS_A_TILE = 4;
 static const uint GROUPS_OF_A_TILE = GROUPS_ACROSS_A_TILE * GROUPS_ACROSS_A_TILE;
 
-[[vk::binding(27, 0)]] StructuredBuffer<Stain> stains;
+[[vk::binding(27, 0)]] StructuredBuffer<Tile> tiles;
 [[vk::binding(28, 0)]] StructuredBuffer<Side> sides;
 [[vk::binding(30, 0)]] Texture2D<float> lampward;
 
@@ -26,17 +20,17 @@ void computeMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
     uint count;
     uint stride;
 
-    stains.GetDimensions(count, stride);
+    tiles.GetDimensions(count, stride);
 
     if (number >= count * GROUPS_OF_A_TILE)
     {
         return;
     }
 
-    Stain stain = stains[number / GROUPS_OF_A_TILE];
-    Side side = sides[stain.side];
+    Tile tile = tiles[number / GROUPS_OF_A_TILE];
+    Side side = sides[tile.side];
     uint part = number % GROUPS_OF_A_TILE;
-    uint2 texel = stain.corner
+    uint2 texel = tile.corner / uint(TEXELS_OF_A_STAIN)
         + uint2(part % GROUPS_ACROSS_A_TILE, part / GROUPS_ACROSS_A_TILE) * THREADS_ACROSS
         + thread.xy;
     float2 middle = (float2(texel) + 0.5) * TEXELS_OF_A_STAIN;

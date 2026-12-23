@@ -6,6 +6,7 @@ mod boughs;
 mod clouds;
 mod clustered;
 mod coded;
+mod crested;
 mod crowd;
 mod culling;
 mod decals;

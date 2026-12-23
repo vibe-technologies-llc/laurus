@@ -3,6 +3,7 @@ use laurus_platform::Size;
 use laurus_vk::{Compute, Format, Graph, Pass, Picture, Records, Sampler, Shared};
 
 use crate::{
+    crested::Crester,
     culling::{Culler, over_groups, room_for},
     error::Result,
     eye::{Basis, Readied, written_lamps},
@@ -87,6 +88,7 @@ struct Lights<'a> {
     lampward: Picture,
     cast: [Picture; CASCADES],
     stains: [Picture; 2],
+    crests: Picture,
     probed: Option<(&'a Probed, Atlases)>,
 }
 
@@ -104,6 +106,7 @@ pub struct Shiner {
     aired: Compute,
     prober: Prober,
     stainer: Stainer,
+    crester: Crester,
 }
 
 impl ByGlass {
@@ -333,6 +336,7 @@ impl Lights<'_> {
             .shares(shone::bound::SIDES, &shone.sides)
             .reads_records(shone::bound::CELLS, self.cells)
             .reads(shone::bound::LAMPWARD, self.lampward)
+            .reads(shone::bound::CRESTS, self.crests)
             .reads(shone::bound::DIFFUSE, given.surfaces.diffuse)
             .reads(shone::bound::SPECULAR, given.surfaces.specular)
             .reads(shone::bound::GLOW, given.surfaces.glow)
@@ -379,6 +383,7 @@ impl Shiner {
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
             stainer: Stainer::new(gpu)?,
+            crester: Crester::new(gpu)?,
         })
     }
 
@@ -462,18 +467,20 @@ impl Shiner {
             .mapped
             .thrown(graph, (world, culler), (readied, maps), boxes)
             .unwrap_or(given.surfaces.away);
+        let drawn = shone.mapped.sides_drawn(readied.from[0]);
+
+        let crests = self
+            .crester
+            .crested(graph, &drawn, maps, lampward)
+            .unwrap_or(given.surfaces.away);
         let stained = readied.stains.then(|| {
             let of_the_sun = shone.sunward.as_ref().zip(cast).map(|cast| {
                 self.stainer
                     .of_the_sun(graph, world, (readied, given), cast)
             });
-            let of_the_lamps = self.stainer.of_the_lamps(
-                graph,
-                world,
-                (readied, given),
-                (&shone.mapped, maps),
-                lampward,
-            );
+            let of_the_lamps =
+                self.stainer
+                    .of_the_lamps(graph, world, (readied, given), (&drawn, maps), lampward);
 
             [of_the_sun, of_the_lamps].map(|stains| stains.unwrap_or(given.charts.sky))
         });
@@ -488,6 +495,7 @@ impl Shiner {
             cells,
             lampward,
             cast: cast.unwrap_or([given.surfaces.away; CASCADES]),
+            crests,
             stains: stained.unwrap_or([given.charts.sky; 2]),
             probed,
         };

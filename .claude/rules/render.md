@@ -703,7 +703,18 @@ once and nothing of colour is written twice.
   wider than 60° from its middle is seen from one side, all else from six. `Plots` hands out squares of 64 to 1024 texels by
   halving, so nothing is ever moved to make room, and each view is two texels wider than its share, so the filter never reads a neighbour or
   misses at an edge of the six. The lift and the tent are the sun's, the texel taken where the light meets the
-  surface. The lamp is a point to its map: no penumbra yet.
+  surface.
+- **The shadow of a lamp is as soft as the lamp is large** (`Penumbra` of `shared/mapped.slang`). The map is seen from the middle of the lamp, so a pixel asks
+  how far what blocks it is, opens a disc as wide as the lamp seems through there, and counts what of it is blocked by twenty texels, turned anew each pixel and frame.
+  - **What blocks is looked for in crests** (`crested`, `crested.rs`): the nearest in each 8x8 texels of the map, kept as the map is, 1 MB for all. Four reads of them
+    look over a thousand texels, where as many of the map itself missed a quarter of what blocked at the rim of a penumbra and left it too bright. It looks as wide as a
+    fifth of the way to the lamp asks for and `WIDEST_PENUMBRA_SOUGHT` at the most, so what is right before a large lamp has a harder shadow than it should.
+  - Each texel is held against the plane of the surface where that texel meets it, so the lift is what the map is astray by and no more. The lift of the tent put the edge of
+    a shadow 0.2 m off at three metres. A blocker is not asked whether it is as near the lamp as the disc was opened for: asking it let light through the caps of lanterns.
+  - Where nothing blocks, one read of the map and four of the crests do for the sixteen texels of the tent; where the disc is under a texel and a half the tent does. What gives a pixel less
+    than `LIGHT_A_PENUMBRA_BEGINS_AT` is a point to it, softening up to `LIGHT_A_PENUMBRA_IS_WHOLE_AT`. Shafts in the air still ask one texel.
+  - Held to the tracer: across the edge of a wall's shadow, by lamps of 5 and 30 cm, no place is further off than 12 % of the full light, played or settled, where a hard edge was 49 %
+    (`the_shadow_of_a_wall_is_as_soft_as_the_lamp_it_is_thrown_by_is_large_as_traced`). It costs 0.25 ms in Bistro with its 92 lamps, 0.05 of them in `beyond`.
 - **How fine a map is follows how much of the picture its lamp lights** (`Wanting`), a texel for a pixel where it is
   strongest. Where that is more than the atlas holds, all are made as coarse as it takes, then the most important take what is
   left over. A size changes only once it is wrong by three quarters of a doubling, all grow finer only where that
@@ -749,7 +760,7 @@ once and nothing of colour is written twice.
 - **Where a map or the G-buffer cannot say, a ray does** (`beyond`), before `shone`, which adds what it found. What is seen through glass
   and water: the path the eye takes, bent as a traced one is, tinted and taken by what fills it, through `PANES_SEEN_THROUGH` surfaces. What it
   meets is lit by the lamps of the cell it falls in on the screen, by the probes and by one ray to the sun, which knows what glass and water
-  are between, so nothing in it is by chance but the disc of the sun and what is frosted, and it needs no reconstruction. The fog past the glass
+  are between, so nothing in it is by chance but the disc of the sun, penumbrae and what is frosted, and it needs no reconstruction. The fog past the glass
   is met once, in its middle, lit by the sun and the probes but by no lamp (`the_fog_behind_a_pane_glows_as_traced`),
   0.16 ms of 1.29 in the yard of `scenes/weather.toml`. And
   ground the sun grazes, below `COSINE_A_MAP_IS_TOO_COARSE_FOR`: the lift that keeps a map from shading its own surface there clears the very rise that shades it, so

@@ -35,6 +35,10 @@ const SHARE_THE_LIGHT_OF_A_LAMP_MAY_DIFFER_BY: f32 = 0.03;
 const SHARE_THE_LIGHT_OF_A_ROOM_MAY_DIFFER_BY: f32 = 0.08;
 const SHARE_THE_LIGHT_OF_ALL_ROOMS_MAY_DIFFER_BY: f32 = 0.015;
 const PIXELS_ABOUT_THE_MIDDLE_OF_A_ROOM: i32 = 5;
+const SHARE_THE_LIGHT_IN_A_PENUMBRA_MAY_DIFFER_BY: f32 = 0.12;
+const PLACES_ACROSS_AN_EDGE: u32 = 21;
+const METRES_BETWEEN_PLACES: f64 = 0.15;
+const FRAMES_OF_A_PENUMBRA: usize = 64;
 const ROOMS_ACROSS: u32 = 13;
 const ROOMS_DOWN: u32 = 9;
 const PICTURE_OF_LAMPS: Size = Size {
@@ -319,6 +323,62 @@ fn a_wall_takes_the_light_of_a_lamp_from_the_floor_behind_it_as_it_does_traced()
                     (found - traced).abs() <= traced * SHARE_THE_LIGHT_OF_A_LAMP_MAY_DIFFER_BY,
                     "{found} rasterized against {traced} traced by {:?}",
                     lamp.cone
+                );
+            }
+        }
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn the_shadow_of_a_wall_is_as_soft_as_the_lamp_it_is_thrown_by_is_large_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.5), wall()]).seen_at(PICTURE_OF_LAMPS);
+
+    let above = DVec3::new(3.0, 3.0, 0.0);
+    let across_the_edge = (0..PLACES_ACROSS_AN_EDGE)
+        .map(|place| DVec3::new(-1.5 - f64::from(place) * METRES_BETWEEN_PLACES, 0.0, 0.0))
+        .collect::<Vec<_>>();
+
+    for radius in [0.05, 0.3] {
+        let large = Lamp {
+            radius,
+            ..point(above, 1000.0)
+        };
+        let beaming = Lamp {
+            radius,
+            ..beam(above, Vec3::new(-1.0, -0.8, 0.0), 0.95)
+        };
+
+        for lamp in [large, beaming] {
+            let mut seen = |effort, frames| {
+                let light = lit.filmed(&[lamp], NIGHT, effort, repeat_n(at_night(), frames));
+
+                across_the_edge
+                    .iter()
+                    .map(|place| by_a_lamp(&light, *place))
+                    .collect::<Vec<_>>()
+            };
+
+            let traced = seen(SUN_ALONE, FRAMES_OF_A_PENUMBRA);
+            let rasterized = seen(RASTERIZED, FRAMES_OF_A_PENUMBRA);
+            let live = seen(LIVE_AND_RASTERIZED, FRAMES);
+            let whole = traced.iter().copied().fold(0.0, f32::max);
+
+            for found in [rasterized, live] {
+                let astray = found
+                    .iter()
+                    .zip(&traced)
+                    .map(|(found, traced)| (found - traced).abs() / whole)
+                    .fold(0.0, f32::max);
+
+                assert!(
+                    astray <= SHARE_THE_LIGHT_IN_A_PENUMBRA_MAY_DIFFER_BY,
+                    "{astray} astray by {lamp:?}: {found:?} rasterized against {traced:?} traced"
                 );
             }
         }

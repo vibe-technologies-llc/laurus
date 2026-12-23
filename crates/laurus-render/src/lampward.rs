@@ -9,12 +9,13 @@ use laurus_platform::Size;
 use laurus_vk::{Clip, Format, Graph, Kept, Over, Picture, Records};
 
 use crate::{
+    crested::holds_the_crests,
     culling::{Culler, Looks},
     eye::Readied,
     plots::{LEAST_PLOTS, Level, Plot, Plots, TEXELS_ACROSS, TEXELS_ACROSS_THE_LEAST},
     scene::Lamp,
-    shaders::{Looking, Side, Stain},
-    stained::{TEXELS_OF_A_STAIN, holds_the_stains},
+    shaders::{Looking, Side, Tile},
+    stained::holds_the_stains,
     stood::{Ball, Disturbed},
     sunward::TEXELS_TOLD_APART,
     world::World,
@@ -94,6 +95,7 @@ struct Held {
 pub(crate) struct Maps {
     pub atlas: Kept,
     pub stains: Kept,
+    pub crests: Kept,
     held: Arc<Held>,
     shines: Arc<[Shines]>,
     puts_off: bool,
@@ -117,8 +119,8 @@ pub(crate) struct Throwing {
 #[derive(Default)]
 pub(crate) struct SidesDrawn {
     pub sides: Vec<u8>,
-    pub stains: Vec<u8>,
-    pub tiles: u32,
+    pub tiles: Vec<u8>,
+    pub count: u32,
 }
 
 struct Budget {
@@ -698,6 +700,7 @@ fn next_doubling(reach: f32) -> f32 {
 impl Maps {
     fn has_its_atlases(&self, is_stained: bool) -> bool {
         self.atlas.holds_a_picture_of(ATLAS, Format::Depth)
+            && holds_the_crests(&self.crests)
             && (!is_stained || holds_the_stains(&self.stains))
     }
 
@@ -782,6 +785,7 @@ impl Maps {
         if self.held.maps.iter().all(Option::is_none) {
             self.atlas.forget();
             self.stains.forget();
+            self.crests.forget();
         }
     }
 }
@@ -828,11 +832,11 @@ impl Mapped {
                 .clone()
                 .flat_map(|below| across.clone().map(move |aside| (aside, below)))
             {
-                drawn.tiles += 1;
-                drawn.stains.extend(
-                    Stain {
+                drawn.count += 1;
+                drawn.tiles.extend(
+                    Tile {
                         side: number,
-                        corner: [right + aside, down + below].map(|at| at / TEXELS_OF_A_STAIN),
+                        corner: [right + aside, down + below],
                     }
                     .bytes(),
                 );

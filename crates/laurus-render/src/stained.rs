@@ -6,7 +6,7 @@ use crate::{
     error::Result,
     eye::Readied,
     gpu::Gpu,
-    lampward::{ATLAS, Mapped, Maps},
+    lampward::{ATLAS, Maps, SidesDrawn},
     lasting::Given,
     painter::shows_the_world,
     plots::TEXELS_ACROSS_THE_LEAST,
@@ -86,12 +86,10 @@ impl Stainer {
         graph: &mut Graph<'a>,
         world: &'a World,
         (readied, given): (&Readied, &Given),
-        (mapped, maps): (&Mapped, &'a Maps),
+        (drawn, maps): (&SidesDrawn, &'a Maps),
         lampward: Picture,
     ) -> Option<Picture> {
-        let drawn = mapped.sides_drawn(readied.from[0]);
-
-        if drawn.tiles == 0 {
+        if drawn.count == 0 {
             return graph.picture_left_in(&maps.stains, STAINS_OF_THE_LAMPS, FORMAT);
         }
 
@@ -99,13 +97,13 @@ impl Stainer {
         let onto = staying.unwrap_or_else(|| graph.picture(STAINS_OF_THE_LAMPS, FORMAT));
         let mut pass = graph.compute(
             &self.lampward,
-            over_groups(drawn.tiles * GROUPS_OF_A_TILE),
+            over_groups(drawn.count * GROUPS_OF_A_TILE),
             &[],
         );
 
         looks_for_glass(&mut pass, world, (readied, given));
         pass.is_given(tinged::bound::SIDES, &drawn.sides)
-            .is_given(tinged::bound::STAINS, &drawn.stains)
+            .is_given(tinged::bound::TILES, &drawn.tiles)
             .reads(tinged::bound::LAMPWARD, lampward);
 
         if staying.is_some() {

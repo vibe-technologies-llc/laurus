@@ -29,6 +29,18 @@ static const float TEXELS_THE_TENT_NEEDS = 1.5;
 static const float TEXELS_ACROSS_THE_LAMPS = 4096.0;
 static const float NEAREST_A_LAMP = 1e-4;
 static const float COSINE_A_MAP_IS_TOO_COARSE_FOR = 0.1;
+static const uint STREAM_OF_THE_PENUMBRAE = 24;
+static const float GOLDEN_TURN = 2.39996323;
+static const float GOLDEN_PART = 0.618033989;
+static const float TEXELS_OF_A_GATHER = 4.0;
+static const uint GATHERS_OF_CRESTS = 4;
+static const float TEXELS_A_CREST_MAY_BE_ASTRAY = 12.0;
+static const uint GATHERS_OF_A_PENUMBRA = 5;
+static const float LEAST_SHARE_OF_THE_WAY_TO_WHAT_BLOCKS = 0.2;
+static const float WIDEST_PENUMBRA_SOUGHT = 0.25;
+static const float TEXELS_BLURRED_BY_THE_TENT = 1.5;
+static const float LIGHT_A_PENUMBRA_BEGINS_AT = 0.0005;
+static const float LIGHT_A_PENUMBRA_IS_WHOLE_AT = 0.002;
 
 [[vk::binding(22, 0)]] StructuredBuffer<Cascade> cascades;
 [[vk::binding(23, 0)]] Texture2D<float> nearestCascade;
@@ -42,6 +54,7 @@ static const float COSINE_A_MAP_IS_TOO_COARSE_FOR = 0.1;
 [[vk::binding(46, 0)]] SamplerState exact;
 [[vk::binding(58, 0)]] Texture2D<float4> sunwardStains;
 [[vk::binding(59, 0)]] Texture2D<float4> lampwardStains;
+[[vk::binding(60, 0)]] Texture2D<float> crests;
 [[vk::push_constant]] public Shining shining;
 
 float heldIn(uint cascade, int2 texel)
@@ -267,7 +280,219 @@ struct Fallen
     }
 };
 
-float3 lampReaching<let STAINED : bool>(Gleam lamp, Surface surface, float3 toward, float3 passedUnmapped)
+struct Looked
+{
+    Side side;
+    float2 texel;
+    float ahead;
+};
+
+struct Tapped
+{
+    float4 blocked;
+    float4 openings;
+};
+
+struct Penumbra
+{
+    Gleam lamp;
+    Side side;
+    float2 at;
+    float2 first;
+    float2 second;
+    float3 facing;
+    float overThePlane;
+    float overTheNearest;
+    float depth;
+    float radius;
+    float texelsOverATangent;
+    float turn;
+
+    static Penumbra of(Gleam lamp, Side side, float3 between, float3 facing, float3 toward, float radius, float dither)
+    {
+        float ahead = dot(between, side.toward);
+        float3 first;
+        float3 second;
+        Penumbra penumbra;
+
+        across(toward, first, second);
+
+        penumbra.lamp = lamp;
+        penumbra.side = side;
+        penumbra.at = float2(dot(between, side.right), dot(between, side.up)) / ahead;
+        penumbra.first = float2(dot(first, side.right), dot(first, side.up)) - penumbra.at * dot(first, side.toward);
+        penumbra.second = float2(dot(second, side.right), dot(second, side.up)) - penumbra.at * dot(second, side.toward);
+        penumbra.facing = facing;
+        penumbra.overThePlane = side.nearest / min(dot(facing, between), -1e-6);
+        penumbra.overTheNearest = 1.0 / side.nearest;
+        penumbra.depth = side.nearest / ahead;
+        penumbra.radius = radius;
+        penumbra.texelsOverATangent = side.across / (2.0 * side.spread);
+        penumbra.turn = dither * 2.0 * PI;
+
+        return penumbra;
+    }
+
+    Looked lookedAlong(float2 tangent)
+    {
+        Looked looked;
+
+        looked.side = side;
+        looked.texel = side.across * 0.5 + tangent * texelsOverATangent;
+        looked.ahead = 1.0;
+
+        if (lamp.sides == ONE_SIDE || all(looked.texel >= 0.0) && all(looked.texel <= side.across))
+        {
+            return looked;
+        }
+
+        float3 way = side.toward + side.right * tangent.x + side.up * tangent.y;
+
+        looked.side = sides[sideFacing(lamp, way)];
+        looked.ahead = dot(way, looked.side.toward);
+        looked.texel = looked.side.across * 0.5
+            + float2(dot(way, looked.side.right), dot(way, looked.side.up)) * (texelsOverATangent / looked.ahead);
+
+        return looked;
+    }
+
+    float2 leaningOver(Side seen)
+    {
+        return float2(dot(facing, seen.right), dot(facing, seen.up)) * (overThePlane / texelsOverATangent);
+    }
+
+    float planeAt(Side seen, float2 texel)
+    {
+        return dot(facing, seen.toward) * overThePlane + dot(leaningOver(seen), texel - seen.across * 0.5);
+    }
+
+    Tapped tappedAt(float2 tangent)
+    {
+        Looked looked = lookedAlong(tangent);
+        float2 corner = clamp(round(looked.texel), 1.0, looked.side.across - 1.0);
+        float2 half = leaningOver(looked.side) * 0.5;
+        float4 planes = planeAt(looked.side, corner)
+            + float4(half.y - half.x, half.x + half.y, half.x - half.y, -half.x - half.y);
+        float4 held = heldAbout(looked.side.corner + corner);
+        Tapped tapped;
+
+        tapped.blocked = float4(held > max(planes, 0.0));
+        tapped.openings = (held * looked.ahead - depth) * (overTheNearest * radius);
+
+        return tapped;
+    }
+
+    Tapped tappedOnACrest(float2 tangent)
+    {
+        Looked looked = lookedAlong(tangent);
+        float2 corner = clamp(
+            round(looked.texel / TEXELS_OF_A_CREST),
+            1.0,
+            looked.side.across / TEXELS_OF_A_CREST - 1.0) * TEXELS_OF_A_CREST;
+        float2 half = leaningOver(looked.side) * (TEXELS_OF_A_CREST * 0.5);
+        float4 planes = planeAt(looked.side, corner)
+            + float4(half.y - half.x, half.x + half.y, half.x - half.y, -half.x - half.y)
+            + abs(half.x) + abs(half.y);
+        float4 held = crests.GatherRed(exact, (looked.side.corner + corner) / TEXELS_ACROSS_THE_LAMPS);
+        Tapped tapped;
+
+        tapped.blocked = float4(held > max(planes, 0.0));
+        tapped.openings = (held * looked.ahead - depth) * (overTheNearest * radius);
+
+        return tapped;
+    }
+
+    float2 onTheLamp(float out, float around, float opened)
+    {
+        float2 aside = float2(cos(around), sin(around)) * (out * opened);
+
+        return at + first * aside.x + second * aside.y;
+    }
+
+    float openingFound()
+    {
+        float texelsOpened = texelsOverATangent
+            * min(
+                radius * depth * overTheNearest * (1.0 / LEAST_SHARE_OF_THE_WAY_TO_WHAT_BLOCKS - 1.0),
+                WIDEST_PENUMBRA_SOUGHT);
+        float opened = texelsOpened / texelsOverATangent;
+        uint gathers = texelsOpened > TEXELS_OF_A_CREST ? GATHERS_OF_CRESTS : 1;
+        float part = frac(turn * GOLDEN_PART);
+        Tapped straight = tappedAt(at);
+        float together = dot(straight.blocked, 1.0);
+        float openings = dot(straight.blocked, max(straight.openings, 0.0));
+
+        for (uint one = 0; one < gathers; one++)
+        {
+            float out = one > 0 ? (float(one) - part) / float(GATHERS_OF_CRESTS - 1) : 0.0;
+            Tapped tapped = tappedOnACrest(onTheLamp(out, turn + GOLDEN_TURN * float(one), opened));
+
+            tapped.blocked *= float4(
+                tapped.openings * texelsOverATangent >= out * texelsOpened - TEXELS_A_CREST_MAY_BE_ASTRAY);
+            together += dot(tapped.blocked, 1.0);
+            openings += dot(tapped.blocked, max(tapped.openings, 0.0));
+        }
+
+        return together > 0.0 ? min(openings / together, opened) : -1.0;
+    }
+
+    float litOfTheTent()
+    {
+        float2 texel = side.across * 0.5 + at * texelsOverATangent - 0.5;
+        float2 part = texel - floor(texel);
+        float2 before = 1.0 - part;
+        float2 corner = floor(texel) - side.across * 0.5;
+        float over = 1.0 / texelsOverATangent;
+        float4 above = tappedAt(corner * over).blocked;
+        float4 aboveRight = tappedAt((corner + float2(2.0, 0.0)) * over).blocked;
+        float4 below = tappedAt((corner + float2(0.0, 2.0)) * over).blocked;
+        float4 belowRight = tappedAt((corner + 2.0) * over).blocked;
+
+        float blocked = dot(above, float4(before.x, 1.0, before.y, before.x * before.y))
+            + dot(aboveRight, float4(1.0, part.x, part.x * before.y, before.y))
+            + dot(below, float4(before.x * part.y, part.y, 1.0, before.x))
+            + dot(belowRight, float4(part.y, part.x * part.y, part.x, 1.0));
+
+        return 1.0 - blocked / WEIGHT_OF_THE_FILTER;
+    }
+
+    float litOfIt()
+    {
+        float opening = openingFound();
+
+        if (opening < 0.0)
+        {
+            return 1.0;
+        }
+
+        if (opening * texelsOverATangent <= TEXELS_BLURRED_BY_THE_TENT)
+        {
+            return litOfTheTent();
+        }
+
+        float part = frac(turn * GOLDEN_PART);
+        float together = 0.0;
+
+        for (uint one = 0; one < GATHERS_OF_A_PENUMBRA; one++)
+        {
+            float up = (float(one) + part) / float(GATHERS_OF_A_PENUMBRA);
+            float out = sqrt(1.0 - up * up);
+            Tapped tapped = tappedAt(onTheLamp(out, turn + GOLDEN_TURN * float(one), opening));
+
+            together += dot(tapped.blocked, float4(tapped.openings > 0.0));
+        }
+
+        return 1.0 - together / (float(GATHERS_OF_A_PENUMBRA) * TEXELS_OF_A_GATHER);
+    }
+};
+
+float3 lampReaching<let STAINED : bool>(
+    Gleam lamp,
+    Surface surface,
+    float3 toward,
+    float radius,
+    float dither,
+    float3 passedUnmapped)
 {
     if (lamp.sides == NO_SIDES)
     {
@@ -280,10 +505,14 @@ float3 lampReaching<let STAINED : bool>(Gleam lamp, Surface surface, float3 towa
     float3 facing = dot(surface.facing, toward) >= 0.0 ? surface.facing : -surface.facing;
     float leaning = abs(dot(facing, side.right)) + abs(dot(facing, side.up));
     float straight = TEXELS_LIFTED_STRAIGHT + side.texelsAstray;
-    float3 lifted = surface.place
-        + facing * (texel * (TEXELS_THE_FILTER_REACHES * leaning + straight) + surface.strays);
-    Fallen fallen = Fallen.onto(sides[sideFacing(lamp, lifted - side.seenFrom)], lifted);
-    float lit = fallen.litOfIt();
+    bool isSoft = radius > 0.0;
+    float liftedBy = isSoft ? straight : TEXELS_THE_FILTER_REACHES * leaning + straight;
+    float3 lifted = surface.place + facing * (texel * liftedBy + surface.strays);
+    Side fallenOn = sides[sideFacing(lamp, lifted - side.seenFrom)];
+    Fallen fallen = Fallen.onto(fallenOn, lifted);
+    float lit = isSoft && fallen.isWithin(TEXELS_THE_TENT_NEEDS)
+        ? Penumbra.of(lamp, fallenOn, lifted - side.seenFrom, facing, toward, radius, dither).litOfIt()
+        : fallen.litOfIt();
 
     return STAINED && lit > 0.0 && surface.transmission <= 0.0
         ? lit * fallen.stainOfIt().rgb
@@ -360,6 +589,7 @@ struct OnASurface<let STAINED : bool> : ILitByALamp
     Surface surface;
     Lobes lobes;
     float3 passedUnmapped;
+    float dither;
     float3 found;
 
     [mutating]
@@ -373,11 +603,24 @@ struct OnASurface<let STAINED : bool> : ILitByALamp
         }
 
         float3 light = shed.light * scatteredBy(lobes, shed.toward);
+        float strength = luminance(light);
 
-        found += luminance(light) > 0.0
-            ? light * (lampReaching<STAINED>(gleams[index], surface, shed.toward, passedUnmapped)
-                * clearOver(surface.place, shed.toward, shed.far))
-            : float3(0.0);
+        if (strength <= 0.0)
+        {
+            return;
+        }
+
+        float told = smoothstep(LIGHT_A_PENUMBRA_BEGINS_AT, LIGHT_A_PENUMBRA_IS_WHOLE_AT, strength);
+
+        found += light
+            * (lampReaching<STAINED>(
+                    gleams[index],
+                    surface,
+                    shed.toward,
+                    lamps[index].radius * told,
+                    frac(dither + GOLDEN_PART * float(index)),
+                    passedUnmapped)
+                * clearOver(surface.place, shed.toward, shed.far));
     }
 };
 
@@ -393,11 +636,13 @@ public float3 fromTheLampsPast<let STAINED : bool>(
     Surface surface,
     Lobes lobes)
 {
+    Chance chance = Chance.of(pixel, frame.index, STREAM_OF_THE_PENUMBRAE);
     OnASurface<STAINED> lit;
 
     lit.surface = surface;
     lit.lobes = lobes;
     lit.passedUnmapped = passedUnmapped;
+    lit.dither = chance.one();
     lit.found = 0.0;
 
     asksTheLampsOfTheCell(pixel, ahead, lit);

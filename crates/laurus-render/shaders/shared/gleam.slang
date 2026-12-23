@@ -6,6 +6,8 @@ public static const uint ONE_SIDE = 1;
 public static const uint STAINS_ACROSS_A_CASCADE = 512;
 public static const uint CASCADES_ACROSS_THE_STAINS = 2;
 public static const float TEXELS_OF_A_STAIN = 2.0;
+public static const float TEXELS_OF_A_CREST = 8.0;
+public static const uint CRESTS_ACROSS_A_TILE = 8;
 
 public uint2 cornerOfTheCascade(uint index)
 {
@@ -60,4 +62,10 @@ public struct Side
     public float3 toward;
     public float2 corner;
     public float texelsAstray;
+};
+
+public struct Tile
+{
+    public uint side;
+    public uint2 corner;
 };
