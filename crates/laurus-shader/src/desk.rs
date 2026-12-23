@@ -18,7 +18,7 @@ use crate::{
 };
 
 const LONGEST_A_COMPILE_TAKES: Duration = Duration::from_secs(10);
-const LONGEST_IT_TAKES_TO_SAY_ITS_VERSION: Duration = Duration::from_secs(5);
+const LONGEST_IT_TAKES_TO_SAY_ITS_VERSION: Duration = Duration::from_secs(30);
 const MOST_SAID: u64 = 256 << 10;
 const MOST_WRITTEN: u64 = 16 << 20;
 pub(crate) const MOST_MESSAGES: usize = 64;
