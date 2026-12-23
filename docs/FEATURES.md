@@ -368,7 +368,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sound
 
-- [S] **A sound that is one of several** (`sound.md`): a `sound` has one file, so a step or a shot is the same each time. Several files, none twice running, with a spread of pitch and of loudness, alike on a tape and for who joined.
+- [S] **A sound of several files, further** (`sound.md`): two of several files that loop do not close on one another to the sample, since a frame begins the next; `play` with several files is counted on each machine by itself, so two
+  players may hear different ones for one step; and in the inspector the files of the list cannot be put in another order, nor is there an entry of its own in the Add menu for `gives_way`.
 - [M] **What the ears are in** (`sound.md`, `water.md`): under water all sounds as in the air, and a group has a volume and nothing more. Sound dulled for ears under water and between water and air, and a treatment a script eases onto a group: a telephone, a
   radio, ears that ring.
 - [M] **Voices in the language that is spoken** (`interface.md`, *Words in every language*, `lips.md`): words and subtitles follow the language and sounds do not. The file of a language found beside a voice as its subtitles are, chosen apart from the language of
@@ -380,8 +381,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   clap beside a lone wall, walking along a wall, headphones, a scene of many models without a `solid`, a gate opened by its clip, a
   film on a sheet heard from the next room, and the output changed while a panel of volumes is open.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
-- [S] **Sounds that make way for others** (`sound.md`, `music.md`): music that sinks while someone speaks and comes back after. One group told to make way for another, how far, and how fast it goes and comes back; none does so unless a
-  game says it.
 - [S] **A bad network on purpose** (`net.md`): delay, jitter and loss by a flag and in the editor, so whoever makes a game sees how it plays far from its host. The tests have such a network of their own (`Middle`).
 - [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
   speaks stands or by all, and each silenced by whoever hears them.
@@ -421,8 +420,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sample games and scenes
 
-- [M] **A street at night in the rain** (`weather.md`, `materials.md`): a sample scene of a street with street lights, lit shop windows, signs that glow, and wet paving and puddles that mirror them, with rain
-  that is seen in the light of the lamps, runs off roofs and is heard. Its views are looked at traced and by raster, and what a frame of it costs is measured. Among the samples the editor offers.
 - [M] **The parkour game at full rate** (`scenes/parkour`): about 30 ms of the device a frame at 2560x1440 native on an RX 9070 XT,
   measured beside other work, a third of it bounced light and a fifth fog.
 - [S] **The parkour game played by hand**: its feel, sounds and music judged by a person, with keys and with a pad. It has been

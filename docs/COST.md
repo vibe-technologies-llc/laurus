@@ -7,6 +7,8 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
 - [M] **Culling that pays in open views** (`render.md`, *What is drawn*). Where little is hidden, looking for it costs more than it
   spares: 0.12 ms in the valley, and 0.28 ms over a hundred thousand things seen from 30 metres up. To be tried: the second
   pass left out where the last frames hid little.
+- [M] **A wet street by night, traced at 60 frames a second at 1920x1080** (`scene.md`, *Staging*, where its passes are timed): `scenes/street` takes 21.8 to 27.8 ms on an RX 9070 XT held to 250 W, 5 to 11 over. No one pass
+  is dear: `bounced` 6.9, `fogged` 3.8, `reused` 3.5, `lit` 3.2; without fog it is 5 less, with nothing glowing 8.
 - [S] **AMD's upscaler stalls the first frame of a world by 0.8 s** on a first start: it compiles at its first dispatch
   (`upscaling.md`). Its context made early does not help; a dispatch over a small picture while the waiting one shows may.
 - [S] **An effect that meets things as cheap as `particles`** (`effects.md`): `flown` takes three fifths more for one, 0.093 ms against 0.058 for 30 400 that bounce.

@@ -33,9 +33,7 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
-1. A street at night in the rain.
-2. Light that goes about under a surface.
-3. Lamps that throw a pattern, and lamps as they are measured.
-4. A sound that is one of several, and sounds that make way for others.
-5. A coat over paint, and metal with a grain.
-6. Water that fills, drains and floods.
+1. Light that goes about under a surface.
+2. Lamps that throw a pattern, and lamps as they are measured.
+3. A coat over paint, and metal with a grain.
+4. Water that fills, drains and floods.
