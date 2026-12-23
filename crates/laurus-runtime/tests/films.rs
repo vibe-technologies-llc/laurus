@@ -292,10 +292,11 @@ fn a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights
         .entity(&Id::new("director").expect("an id"))
         .expect("a director");
     let ended = |stage: &Stage| script_keeps_the(&stage.game.world, director, "ended");
+    let hears_it_end = Some(Said::Text("cutscene".to_owned()));
 
     let asked = Instant::now();
 
-    while ended(&stage).is_none() && asked.elapsed() < COMES_WITHIN {
+    while ended(&stage) != hears_it_end && asked.elapsed() < COMES_WITHIN {
         sleep(A_TURN_OF_THE_DECODER);
         stage.play_for(A_STEP);
     }
@@ -313,7 +314,7 @@ fn a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights
     assert_eq!(stills.len(), 12);
     assert!(by <= STEPS_OF_A_CODE_APART, "{apart:?}");
     assert!((1..=3).contains(&nearest), "{apart:?}");
-    assert_eq!(ended, Some(Said::Text("cutscene".to_owned())));
+    assert_eq!(ended, hears_it_end);
     assert!(stage.footage_on_screen().is_none());
     assert!(
         on_the_screen > 10.0 * around_it.max(1.0),
