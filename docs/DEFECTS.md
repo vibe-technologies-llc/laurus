@@ -4,6 +4,9 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Rendering
 
+- [M] **A room lit by one small very bright spot goes nearly black as it is played** (`render.md`): what a path may bring at most is said by the meter, which reads the picture that
+  limit has already darkened, so each pulls the other down. A closed room whose lamp lights a spot of its ceiling 0.3 m off keeps 0.003 of its light after 48 frames metered and 0.0004 after
+  192, and 0.98 with no limit. The arcade of Sponza loses 43 % of its light to the same limit and is held there. The meter might be told how much was held away.
 - [S] **A dim wall beside far lanterns comes out short of light as it is played** (`render.md`, *Reconstruction*): within 20 pixels of one it has 0.86 to 0.93 of what it should, in the small
   scene of the `leaking` tests, which look for too much light alone.
 - [M] **A mirror lit by raster shows the sky with no fog before it** (`render.md`, `weather.md`): at noon it is 18 to 55 % brighter than traced, and more in thicker fog.

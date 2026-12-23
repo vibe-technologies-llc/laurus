@@ -91,7 +91,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     Layers layers = layersBefore(pixel, seen[pixel], at, along);
     Chance chance = Chance.of(pixel, frame.index, 6);
     uint way = chance.one() < chanceToScatter(share) ? SCATTERS : MIRRORS;
-    float most = frame.brightest / max(shownBy(metered[uint2(0, 0)].r), 1e-6);
+    float most = frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6);
     float4 light = toTheNearestHalf(lightOn(layers.chosen[way], way, at, along, most, chance));
 
     if (way == SCATTERS)

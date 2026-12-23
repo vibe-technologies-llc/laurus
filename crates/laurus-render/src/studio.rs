@@ -19,7 +19,7 @@ use crate::{
     developing::Developing,
     display::display_for,
     error::{Error, Result},
-    eye::{Effort, Eye, Shot},
+    eye::{Effort, Eye, Lit, Shot, Traced},
     eyes::{EyeId, Eyes, Glance, Onlooking},
     footage::{Footage, screened_into},
     gpu::Gpu,
@@ -33,6 +33,7 @@ use crate::{
     rays::Rays,
     reconstructor::ReconstructedBy,
     renderer::{WORKING, screened_onto, shown_into},
+    scene::Exposure,
     shaders::shown,
     shone::LampsLit,
     wanted::{SLOTS_HEEDED_AT_ONCE, Tells},
@@ -40,6 +41,8 @@ use crate::{
 };
 
 const FRAMES_TO_METER_BY: usize = 2;
+const FRAMES_PLAYED_TO_METER_BY: usize = 48;
+const PLAYED_TO_METER_BY: Traced = Traced::percent_of_each_side(50);
 const FRAMES_PLAYED_BEFORE_A_WALK: usize = 64;
 const FRAMES_THAT_ASK: u32 = 4;
 const TIMES_ASKED: usize = 2;
@@ -174,6 +177,19 @@ impl Times {
             decals: self.decals,
         }
     }
+}
+
+fn metered_as_played<'a>(settling: &Shot<'a>) -> Option<Shot<'a>> {
+    let is_metered = matches!(settling.view.exposure, Exposure::Metered { .. });
+
+    (is_metered && settling.effort.lit == Lit::Traced).then_some(Shot {
+        effort: Effort {
+            traced: PLAYED_TO_METER_BY,
+            ..Effort::LIVE
+        },
+        reveals: None,
+        ..*settling
+    })
 }
 
 impl Studio {
@@ -427,10 +443,19 @@ impl Studio {
             eye.cuts(cuts);
         }
 
-        let metering = first.filter(|first| !first.effort.reconstructed);
+        let metering = first
+            .filter(|first| !first.effort.reconstructed)
+            .map(|settling| {
+                metered_as_played(settling).map_or((*settling, FRAMES_TO_METER_BY), |played| {
+                    (played, FRAMES_PLAYED_TO_METER_BY)
+                })
+            });
 
-        for shot in iter::repeat_n(metering, FRAMES_TO_METER_BY).flatten() {
-            self.filmed_once(world, &mut eye, shot, Then::GoesOn)?;
+        for shot in metering
+            .into_iter()
+            .flat_map(|(shot, frames)| iter::repeat_n(shot, frames))
+        {
+            self.filmed_once(world, &mut eye, &shot, Then::GoesOn)?;
         }
 
         eye.start_over();
@@ -541,17 +566,6 @@ impl Studio {
             since_the_last: Duration::MAX,
             ..*first
         });
-        let metering = first.map(|first| Shot {
-            effort: Effort {
-                reconstructed: false,
-                ..first.effort
-            },
-            ..first
-        });
-
-        for shot in iter::repeat_n(metering, FRAMES_TO_METER_BY).flatten() {
-            self.filmed_once(world, &mut eye, &shot, Then::GoesOn)?;
-        }
 
         for shot in iter::repeat_n(first, FRAMES_PLAYED_BEFORE_A_WALK).flatten() {
             self.lit_once(world, &mut eye, &shot, false)?;

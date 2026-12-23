@@ -929,6 +929,8 @@ impl Painter {
             share: had.map_or(1.0, |_| readied.share_of_new_light),
             held,
             cloudy: clouded.is_some().into(),
+            is_made_whole: (had.is_none() || readied.reconstructs()).into(),
+            settled: readied.settled,
         };
         let blank = graph.picture(ONE_NUMBER, Format::FourFloats);
         let mut pass = graph.compute(&self.metered, ONE_NUMBER, &metering.bytes());

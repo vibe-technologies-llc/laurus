@@ -42,7 +42,7 @@ Returned returned(Surface surface, Lobes lobes, float far, inout Chance chance)
         return found;
     }
 
-    float shown = shownBy(metered[uint2(0, 0)].r);
+    float shown = shownBy(metered[uint2(0, 0)].g);
     float most = frame.brightest / max(shown, 1e-6);
     Ray ray = leaving(surface, next, far);
     Along along = gatheredAlong(ray, frame.bounces - (next.passesThrough ? 0 : 1), chance);

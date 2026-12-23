@@ -13,7 +13,7 @@ void computeMain()
     }
 
     Emitted emitter = emitters[at];
-    float most = min(frame.brightest / max(shownBy(metered[uint2(0, 0)].r), 1e-6), MOST_LIGHT);
+    float most = min(frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6), MOST_LIGHT);
     bool remembers = basking.remembers != 0 && emitter.remembers != 0;
     uint looks = remembers ? LOOKS : LOOKS_AT_FIRST;
     float3 whole[TERMS];

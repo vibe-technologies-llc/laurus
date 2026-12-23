@@ -5,7 +5,7 @@ use laurus_render::{Cone, Effort, Exposure, Lamp, View};
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Chamber, Lit, NIGHT, ROOM, held, matt, walked},
+    lighting::{Chamber, Lit, NIGHT, ROOM, held, matt, mean_nits, near, walked},
 };
 
 const PIXELS_OF_A_BLOCK: usize = 16;
@@ -57,6 +57,26 @@ fn mean_of_each_block(light: &[[f32; 4]]) -> Vec<f32> {
     }
 
     blocks
+}
+
+#[test]
+fn a_picture_that_settles_is_no_brighter_after_many_frames_than_after_a_few() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = a_room_that_glows(0.0);
+
+    let lamps = [a_lamp_under_the_ceiling(1.0, 20_000.0)];
+    let [few, many] = [16, 1024].map(|frames| {
+        let views = repeat_n(at_the_dim_wall(), frames);
+
+        mean_nits(&lit.filmed(&lamps, NIGHT, Effort::REFERENCE, views))
+    });
+
+    assert!(near(few, many.y, 0.02), "{few} against {many}");
+
+    lit.heard_nothing();
 }
 
 #[test]

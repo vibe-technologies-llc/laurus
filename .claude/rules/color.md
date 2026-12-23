@@ -38,7 +38,8 @@ display loses colour until the last step.
   hand-tuned multiplier.
 - **Exposure is explicit**, one value per view: `Exposure::Held` in stops, or
   `Exposure::Metered`. What is traced is multiplied by a fixed exposure and the meter's factor is
-  applied as the picture is developed, so the meter never disturbs what is accumulated
+  applied as the picture is developed, so the meter never disturbs what is accumulated, and what it lets a path bring at most stays as it was
+  while a picture settles (`render.md`)
   (`a_metered_picture_is_shown_alike_however_bright_the_scene_is`). `metered.slang` averages the
   logarithm of the light without its darkest and brightest parts, lets what is left run no more
   than six stops over that average (one lit window in the dark washed out the picture), shows a dim

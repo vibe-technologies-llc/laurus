@@ -323,6 +323,13 @@ guard, so what it learnt of probes is read before those are built.
   gives is never held down, so a lamp is as bright as it is.
   `Effort::REFERENCE` is the ground truth, accumulated by `settled` for as long as nothing in the
   shot changes; `Effort::LIVE` is the window's.
+- **A picture that settles is held down by one meter from its first frame to its last** (`metered`: its red is what the
+  picture is shown by, its green what light is held down by). A meter counts pixels by their stops, and after a few frames of
+  one path a pixel most are black, so it asks for a brighter picture, white means less light, and more of what is found is
+  thrown away. Read again as the picture settled it opened little by little, and the arcade of Sponza grew
+  brighter for as long as one looked. So `Studio` first plays the view for `FRAMES_PLAYED_TO_METER_BY` frames at half of each
+  side, where the filters fill what one path a pixel leaves black, and what that meter says stays while the picture settles
+  (`a_picture_that_settles_is_no_brighter_after_many_frames_than_after_a_few`): the arcade is as bright after 16 frames as after 1024, to a thousandth.
 - **The first frame an eye ever sees is held to no meter, so nothing of it is remembered** (`was_held_to_no_meter`): the one
   after it starts over as after a cut, with a meter to go by. A path that found a bulb in it was as bright as that is, its
   neighbours took it up and the history kept it, so a dim pillar had patches a tenth of its height wide for a hundred
@@ -513,37 +520,37 @@ guard, so what it learnt of probes is read before those are built.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass. **How far the live picture is from the truth is measured too**:
   `laurus capture --scored` sets frames of a walk as played beside their views settled (`scene.md`). Measured at
-  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1024 frames. The mean of
-  three frames, the 24th, 36th and 47th, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
+  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1024
+  frames, twice as many of sponza and of the nave and the still aisle. The mean of three frames, the 24th, 36th and 48th, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
   of all but the brightest thousandth of pixels:
 
   | View | Error, still | Light | All but the brightest | Error, walked | Light |
   |---|---|---|---|---|---|
-  | sponza atrium | 0.027 | −0.9 % | −0.9 % | | |
-  | sponza arcade | 0.312 | +0.8 % | +4.4 % | 0.478 | −4.5 % |
-  | sponza gallery | 0.109 | −2.2 % | −2.2 % | 0.152 | −1.4 % |
-  | intel-sponza nave | 0.048 | −14.3 % | −3.3 % | | |
-  | intel-sponza aisle | 0.080 | −17.8 % | −3.1 % | 0.292 | −21.4 % |
-  | intel-sponza lanterns | 0.036 | −17.4 % | −3.4 % | | |
-  | bistro terrace | 0.224 | +0.1 % | −4.4 % | 0.650 | −1.1 % |
-  | bistro bakery | 0.153 | −5.3 % | −6.7 % | 0.844 | −4.7 % |
-  | bistro-fog terrace | 0.018 | −1.4 % | | | |
-  | valley meadow | 0.100 | −7.8 % | −8.8 % | 0.306 | −7.8 % |
-  | yard | 0.005 | −1.2 % | | 0.012 | −1.5 % |
+  | sponza atrium | 0.019 | −0.8 % | −0.8 % | | |
+  | sponza arcade | 0.133 | −2.0 % | +0.2 % | 0.296 | −4.3 % |
+  | sponza gallery | 0.060 | −1.3 % | −1.3 % | 0.110 | −0.5 % |
+  | intel-sponza nave | 0.036 | −12.7 % | −1.7 % | | |
+  | intel-sponza aisle | 0.074 | −17.7 % | −2.7 % | 0.273 | −22.5 % |
+  | intel-sponza lanterns | 0.036 | −17.3 % | −2.9 % | | |
+  | bistro terrace | 0.222 | +0.7 % | −4.0 % | 0.623 | −0.6 % |
+  | bistro bakery | 0.164 | −4.9 % | −6.1 % | 1.375 | −4.9 % |
+  | bistro-fog terrace | 0.018 | −0.8 % | −3.8 % | | |
+  | valley meadow | 0.101 | −7.8 % | −8.7 % | 0.313 | −7.8 % |
+  | yard | 0.005 | −1.1 % | −1.0 % | 0.012 | −1.5 % |
 
   The arcade is walked at 0.3 m/s, there being a wall ahead, and the yard and the terrace at 0.5. What intel-sponza lacks is in its flames and the
   cracks of its doors, a thousandth of the picture that holds much of its light; what the arcade gets wrong is in slivers of sun below
   its curtains. A figure says something only beside another measured
-  against the same truths, and the arcade's are not settled in 1024 frames: its truth is 12 % brighter after 16384, against which it
-  strays 0.061 still and 0.200 walked and lacks 9 and 13 % of the light. The aisle strays more than it did when its curtains were too dark, for the error weighs
+  against the same truths. A truth is held down as the game is, by `Effort::LIVE`'s limit on what a path brings, so what that limit costs is in no
+  figure here: with none the arcade, whose light comes in by small bright holes, would be 1.8 times as bright. The aisle strays more than it did when its curtains were too dark, for the error weighs
   dark threads most and being too dark costs it little; its blotches, the light of blocks of eight pixels, went from 0.043 to 0.028 walked and from 0.023 to 0.009 still.
-  Gathering `resolved` more sharply on the move takes the meadow walked to 0.294 for half as many specks again, and
+  Gathering `resolved` more sharply on the move takes a twenty-fifth from the error of the meadow walked for half as many specks again, and
   holding samples to twice what is about them takes a sixth of the specks from the aisle and up to 1 % of the light everywhere.
   **The error of a whole view hides what is seen through a pane**: the bakery walked reads 1.04 with its shop window smeared and 1.05
   with it sharp, while over that window alone the error went from 0.235 to 0.043.
   Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
-  a half times the median about them, in ten thousand, still and then walked: arcade 0.3 and 0.6, aisle 0.7 and 3.2, meadow 0.0 and
-  0.2, gallery 0.0 and 0.2, bakery 1.4 and 2.2, terrace 1.6 and 1.8. Many of those of the aisle are lit threads beside dark ones in its curtains, and
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.1 and 0.4, aisle 0.8 and 3.1, meadow 0.0 and
+  0.4, gallery 0.0 and 0.1, bakery 1.2 and 2.9, terrace 1.6 and 2.1. Many of those of the aisle are lit threads beside dark ones in its curtains, and
   those of a lamp behind glass are its flame, neither of which is a spark.
   On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `reused` up to 2.1, `smoothed` 0.75, `owed` 0.3
   to 0.4, `leaned` 0.25 to 0.3, `blended` 0.18, `repaid` and `resolved` 0.05 to 0.06 each and `composed` 0.04, and before a shop window `glinted` takes 1.1 to 1.2,

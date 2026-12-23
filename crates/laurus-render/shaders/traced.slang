@@ -33,7 +33,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float far = away[pixel];
 
     Chance chance = Chance.of(pixel, frame.index, 1);
-    float shown = shownBy(metered[uint2(0, 0)].r);
+    float shown = shownBy(metered[uint2(0, 0)].g);
     float most = frame.brightest / max(shown, 1e-6);
     float metres = metresTo(pixel, through);
     Fogged fogged = Fogged.notAtAll();

@@ -28,6 +28,8 @@ struct Metering
     float share;
     uint held;
     uint cloudy;
+    uint isMadeWhole;
+    uint settled;
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> light;
@@ -173,7 +175,10 @@ void computeMain(uint index : SV_GroupIndex)
         - scene
         - dimmed
         + metering.brighter;
-    float before = log2(max(had[uint2(0, 0)].r, 1e-12)) + log2(metering.exposureBefore / metering.exposure);
+    float2 before = log2(max(had[uint2(0, 0)].rg, 1e-12)) + log2(metering.exposureBefore / metering.exposure);
+    float now = metering.share >= 1.0 ? wanted : lerp(before.r, wanted, metering.share);
 
-    metered[uint2(0, 0)] = exp2(metering.share >= 1.0 ? wanted : lerp(before, wanted, metering.share));
+    float asItBegan = metering.settled == 0 ? before.r : before.g;
+
+    metered[uint2(0, 0)] = float4(exp2(float2(now, metering.isMadeWhole != 0 ? now : asItBegan)), 0.0, 1.0);
 }
