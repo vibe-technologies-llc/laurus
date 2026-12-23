@@ -240,9 +240,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
-- [L] **Clips made and changed in the editor** (`motion.md`, `editor.md`): a pane where the joints of a model are posed by handles, a hand or a foot led with the limb following,
-  and keyed on a line of time with the curves cutscenes have; a clip that came with a model cut, looped, sped up, mirrored or changed by a layer of keys over it,
-  and its marks set. What is made is a file of its own beside the model, which is never written, in text and migrated, and plays wherever a clip does.
+- [M] **Clips made in the editor, further** (`motion.md`, *Clips made of others*). Left:
+  - Shapes of a face keyed as joints are, with a row and a slider each: a number a morph beside the `joints` of the file, laid into the clip's weights.
+  - Made clips listed in the Files pane, and a clip named anew followed by the scenes, graphs and scripts that name it.
+  - A model that another's clip is taken from is moved without a word, and the clip then says why it plays no more. Two models of one stem in one folder share their clips.
+  - A pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
+- [S] **Every field of the inspector named for a screen reader** (`editor-aloud.md`): the text of a file, as a model's, has no name.
 - [L] **A graph of how a body moves, seen whole.** States and the ways between them are drawn in the Motion pane (`editor.md`, *Graphs of
   motion*), while layers, gazes, reaches, feet and grips (`motion.md`) are parts on children that no picture shows together. Left: one clean graph
   a pose flows through from left to right, as from the body's states to the layers over them, to where the feet stand, to what is shown.
