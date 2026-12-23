@@ -108,8 +108,10 @@ seconds and a share finer than a tenth of a percent.
   apart from the round trip that says when to send again, which hears only of what must arrive and takes a guest's few datagrams of that long to learn. Loss is counted among the last 512 numbers heard of, the newest 32 left out as they may still come.
 - **Over each kind a game goes on, and what one plays moves at once**
   (`over_every_kind_of_network_the_game_goes_on_and_what_who_joined_plays_moves_at_once`). The tests of `net/tests` that play over a bad network go over this one, at `FOUL` and `FAR_OFF`, where they went over a stand-in; their
-  `Middle` passes everything on, counts its bytes and keeps the clock. Some of them hold narrow bounds that other seeds break: a change to the seed, or to how many datagrams are sent, may fail
-  `the_first_marks_fade_there_as_on_the_host_once_there_are_too_many` or `a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined` with nothing wrong in it.
+  `Middle` passes everything on, counts its bytes and keeps the clock. **They hold at the one seed a game has, and three of them do not at most others**: what they hold is not yet true
+  of every bad network, and `docs/DEFECTS.md` says how far off it is (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`,
+  `a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined`, `the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`). A change to how many datagrams are sent
+  meets other losses, so one of these failing after it is looked at over several seeds, and never answered by picking another.
 
 ## Meeting
 
