@@ -699,7 +699,7 @@ crate::part! {
         ]
         "Where it strikes" [
             strikes as "On striking",
-            keeps_along as "Speed kept along",
+            keeps_along as "Kept along",
             keeps_against as "Bounce",
             solid as "Solid part",
             most_strikes as "Strikes at most" in 0.0 .. 10.0,
