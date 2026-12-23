@@ -7,18 +7,22 @@ pub struct Looking {
     beside: bool,
 }
 
+fn gone_through() -> impl Iterator<Item = OnShow> {
+    OnShow::all().filter(|shown| *shown != OnShow::Sketches)
+}
+
 impl Looking {
-    pub const fn at(shown: Option<OnShow>) -> Self {
+    pub fn at(shown: Option<OnShow>) -> Self {
         Self {
-            shown,
+            shown: shown.filter(|shown| *shown != OnShow::Sketches),
             beside: false,
         }
     }
 
     fn next(&self) -> Option<OnShow> {
         match self.shown {
-            None => OnShow::all().next(),
-            Some(shown) => OnShow::all().skip_while(|next| *next != shown).nth(1),
+            None => gone_through().next(),
+            Some(shown) => gone_through().skip_while(|next| *next != shown).nth(1),
         }
     }
 
@@ -85,9 +89,9 @@ impl Overseer for Looking {
 
 #[cfg(test)]
 mod tests {
-    use laurus_runtime::{Event, Key, OnShow, Press};
+    use laurus_runtime::{Event, Key, Press};
 
-    use super::Looking;
+    use super::{Looking, gone_through};
 
     fn pressed(key: Key) -> Event {
         Event::Key {
@@ -100,7 +104,7 @@ mod tests {
     fn a_key_steps_through_every_aspect_and_back_to_the_picture() {
         let mut looking = Looking::at(None);
 
-        for shown in OnShow::all() {
+        for shown in gone_through() {
             assert!(looking.hears(&pressed(Key::F3)));
             assert_eq!(looking.shown, Some(shown));
             assert_eq!(looking.reveal(), shown.reveal());

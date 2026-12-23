@@ -65,6 +65,7 @@ agent started is the one it speaks to and signals. No window is opened, and noth
 - **A capture's `aspect` is all that `--shows` takes** (`OnShow`), where one walks among them: drawn over a still scene once all of it is laid, and over one that plays after two and a half
   seconds of it at the least, which the answer says
   (`a_capture_shows_where_walkers_can_stand_over_a_scene_edited_and_one_that_plays_and_not_after`).
+  `sketches` shows what scripts draw and watch (`making.md`), which only a scene that plays has any of.
 - **A capture is of 64 frames and says how much grain is left** (`grain_left_in_steps_of_255`, `scene.md`): an agent looks often, so it is not made to wait
   until the picture is clean, but is told not to take grain for a fault of the scene.
 - **A scene is played without a device where nothing in it needs one**, through `Scenario::of_what_is_edited` (`scene.md`). Terrain,

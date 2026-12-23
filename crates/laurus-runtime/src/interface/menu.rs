@@ -24,6 +24,7 @@ use crate::{
     settings::{
         CROUCH, Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, opens, title_in,
     },
+    sketches::MAKING,
     speech::engine::{EngineWords, said_by_the_name},
     stage::Stage,
     verbs::SCRIPTED,
@@ -676,7 +677,7 @@ fn also_does(binding: &Binding, source: Source, all: &[Binding], speech: &Speech
 
 fn are_heard_together(one: &str, other: &str) -> bool {
     let is_played_in = |context: &str| [FLYING, ON_FOOT, DRIVING].contains(&context);
-    let is_always_heard = |context: &str| [OF_THE_WINDOW, SCRIPTED].contains(&context);
+    let is_always_heard = |context: &str| [OF_THE_WINDOW, MAKING, SCRIPTED].contains(&context);
 
     is_always_heard(one) && (is_played_in(other) || is_always_heard(other))
         || is_always_heard(other) && is_played_in(one)

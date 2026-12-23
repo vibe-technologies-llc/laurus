@@ -44,6 +44,7 @@ pub struct Showing {
     pub what_is_not_seen: bool,
     pub what_is_felt: bool,
     pub where_one_walks: bool,
+    pub what_scripts_draw: bool,
 }
 
 impl Split {
@@ -198,6 +199,7 @@ impl Default for Showing {
             what_is_not_seen: true,
             what_is_felt: false,
             where_one_walks: false,
+            what_scripts_draw: true,
         }
     }
 }

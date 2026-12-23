@@ -26,7 +26,7 @@ use glam::{Affine3A, DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
-use laurus_core::span;
+use laurus_core::{Asking, Reading, span};
 use laurus_interface::{Interface, Rect};
 use laurus_physics::{Forms, Shard, Trodden, bytes_of_solids};
 use laurus_platform::Size;
@@ -66,7 +66,7 @@ use crate::{
     error::{Error, Result},
     films::{Films, Shows, Video},
     finer::FinerLevels,
-    game::{Bound, Game, Revealed, Seat},
+    game::{Asked, Bound, Game, Revealed, Seat},
     interface::Screen,
     jolts::as_it_is_shaken,
     models::{
@@ -86,6 +86,7 @@ use crate::{
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
+    reading::{is_asked_of, reads_the_game},
     record::Record,
     regions::{
         Afar, Following, LooksFrom, Most, Regions, Room, from_where_one_looks, where_it_truly_is,
@@ -97,6 +98,7 @@ use crate::{
     scripts::ScriptFiles,
     settings::read_as_asked,
     shapes::{Shapes, reach_of_a_shape},
+    sketches::{MAKING, SHOWS_SKETCHES, Sketched},
     skies::PictureOfTheSky,
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
@@ -207,6 +209,8 @@ pub struct Stage {
     pointed_out: PointedOut,
     screen: Screen,
     grounds: Grounds,
+    sketched: Sketched,
+    is_being_made: bool,
     played: Played,
     saves: Saves,
     not_saved: Option<Error>,
@@ -485,6 +489,16 @@ fn made_as_its_project_says(game: &mut Game, project: &Opened) {
     }
 }
 
+fn lends_its_making_aids(game: &mut Game, is_being_made: bool) {
+    let shows = is_being_made && game.are_sketches_shown();
+
+    game.shows_sketches(shows);
+
+    if is_being_made {
+        game.world.resource_mut::<Bound>().0.enter(MAKING);
+    }
+}
+
 fn absolutely(path: &Path) -> String {
     path::absolute(path)
         .unwrap_or_else(|_| path.to_owned())
@@ -717,9 +731,16 @@ impl Stage {
         game.world.insert_resource(prefabs);
         game.world.insert_resource(preferences.volumes());
 
+        let is_being_made = files::pack_around(path).is_none()
+            || project
+                .as_ref()
+                .is_some_and(|opened| opened.project.making_aids);
+
         if let Some(project) = &project {
             made_as_its_project_says(&mut game, project);
         }
+
+        lends_its_making_aids(&mut game, is_being_made);
 
         let bindings_at = bound_as_this_person_likes(
             &mut game.world.resource_mut::<Bound>().0,
@@ -774,6 +795,7 @@ impl Stage {
 
         let films = Films::within(roots.clone(), gpu);
         let captions = Captions::within(roots.clone(), &watcher);
+        let sketched = Sketched::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
 
         let mut stage = Self {
             world,
@@ -812,6 +834,8 @@ impl Stage {
             pointed_out: PointedOut::default(),
             screen,
             grounds: Grounds::new(gpu),
+            sketched,
+            is_being_made,
             played,
             saves,
             not_saved: None,
@@ -1106,6 +1130,11 @@ impl Stage {
         if let Some(project) = &self.project {
             made_as_its_project_says(&mut game, project);
         }
+
+        let shows_sketches = game.are_sketches_shown() || self.game.are_sketches_shown();
+
+        game.shows_sketches(shows_sketches);
+        lends_its_making_aids(&mut game, self.is_being_made);
 
         let asked = self.words.asked_for(self.spoken, Some(&self.preferences));
 
@@ -1498,6 +1527,7 @@ impl Stage {
         world.insert_resource(*played.world.resource::<Volumes>());
         world.insert_resource(played.world.resource::<Record>().clone());
         world.insert_resource(*played.world.resource::<ViewsBehind>());
+        self.game.shows_sketches(played.are_sketches_shown());
         self.falls_silent = true;
         self.saves.tell_nobody();
         self.screen.shows_another_game();
@@ -1549,10 +1579,37 @@ impl Stage {
 
         self.waits_for_regions = waits;
         self.steps(if waits { Duration::ZERO } else { passed });
+        self.hears_what_its_maker_asks();
 
         if self.stands_still().is_none() {
             self.gather(passed);
         }
+    }
+
+    fn hears_what_its_maker_asks(&mut self) {
+        let asks = self.stands_still().is_none()
+            && self
+                .game
+                .world
+                .resource::<Asked>()
+                .0
+                .pressed(SHOWS_SKETCHES);
+
+        if asks {
+            self.shows_sketches(!self.are_sketches_shown());
+        }
+    }
+
+    pub const fn is_being_made(&self) -> bool {
+        self.is_being_made
+    }
+
+    pub fn are_sketches_shown(&self) -> bool {
+        self.game.are_sketches_shown()
+    }
+
+    pub fn shows_sketches(&mut self, shows: bool) {
+        self.game.shows_sketches(shows && self.is_being_made);
     }
 
     pub fn looks_from(&mut self, at: DVec3) {
@@ -2249,6 +2306,7 @@ impl Stage {
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
         self.draws_the_grounds(world_in, view, false);
+        self.draws_the_sketches(world_in, view)?;
         self.opens_every_eye();
         self.screen
             .shows_captions(&mut self.captions, &self.game.world, world_in)
@@ -2267,6 +2325,7 @@ impl Stage {
         }
 
         self.draws_the_grounds(world_in, view, true);
+        self.draws_the_sketches(world_in, view)?;
         self.screen
             .shows_captions(&mut self.captions, &self.game.world, world_in)
     }
@@ -2283,6 +2342,26 @@ impl Stage {
         }
 
         self.grounds.follow(&self.game.world, world_in, view);
+    }
+
+    pub(crate) fn reads(&self, title: String) -> Reading {
+        let mut reading = reads_the_game(&self.game.world, title);
+
+        self.sketched.is_told_with(&mut reading);
+
+        reading
+    }
+
+    pub(crate) fn is_asked(&mut self, asking: Asking) {
+        is_asked_of(&mut self.game.world, asking);
+    }
+
+    fn draws_the_sketches(&mut self, world_in: Area, view: &View) -> Result<()> {
+        let _draws = span("draw what scripts sketch");
+        let how_it_is_read = (&self.speech_as_asked(), self.times_words_are_larger());
+
+        self.sketched
+            .follow(&self.game.world, (world_in, view), how_it_is_read)
     }
 
     pub fn shows_where_one_walks(&mut self, is_shown: bool) -> Result<()> {
@@ -2327,7 +2406,11 @@ impl Stage {
     pub(crate) fn overlays(&self) -> impl Iterator<Item = Overlay<'_>> {
         let of_the_game = self.revealed().is_none().then(|| self.screen.overlay());
 
-        self.grounds.overlay().into_iter().chain(of_the_game)
+        self.grounds
+            .overlay()
+            .into_iter()
+            .chain(of_the_game)
+            .chain(self.sketched.overlays())
     }
 
     pub fn volumes(&self) -> Volumes {

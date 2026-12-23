@@ -66,14 +66,16 @@ const VERBS: &str = "verbs";
 const HANDLES: &str = "handles";
 const SECTIONS: [&str; 4] = [HOOKS, VERBS, HANDLES, PARTS];
 
-const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 1] = {
-    let mut names = [OnShow::Navigation.name(); Aspect::ALL.len() + 1];
+const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 2] = {
+    let mut names = [OnShow::Navigation.name(); Aspect::ALL.len() + 2];
     let mut at = 0;
 
     while at < Aspect::ALL.len() {
         names[at] = Aspect::ALL[at].name();
         at += 1;
     }
+
+    names[at] = OnShow::Sketches.name();
 
     names
 };

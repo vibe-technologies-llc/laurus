@@ -139,7 +139,11 @@ pub mod settings;
 mod shapes;
 mod shelter;
 #[cfg(target_os = "linux")]
+mod sketches;
+#[cfg(target_os = "linux")]
 mod skies;
+#[cfg(target_os = "linux")]
+mod sliced;
 #[cfg(target_os = "linux")]
 mod slowing;
 #[cfg(target_os = "linux")]

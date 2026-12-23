@@ -38,7 +38,7 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
-    reading::{Aloud, is_asked_of, reads_the_game},
+    reading::Aloud,
     rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
@@ -258,7 +258,7 @@ impl Playing {
 
     fn is_asked(&mut self, asking: Asking) {
         let Some(menu) = &mut self.menu else {
-            is_asked_of(&mut self.stage.game.world, asking);
+            self.stage.is_asked(asking);
 
             return;
         };
@@ -273,7 +273,7 @@ impl Playing {
             return menu.reads(&self.stage, title);
         }
 
-        reads_the_game(&self.stage.game.world, title)
+        self.stage.reads(title)
     }
 
     fn opens_the_settings(&mut self, gpu: &Gpu) {

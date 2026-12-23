@@ -52,7 +52,7 @@ mod here {
     fn staged(
         scene: &Path,
         held_to: Option<u64>,
-        language: Option<Language>,
+        (language, shows): (Option<Language>, Option<OnShow>),
     ) -> Result<(Gpu, Stage)> {
         let folders = Folders::of_this_person()?;
         let gpu = without_a_window_beside(&folders, Validation::of_this_build())?;
@@ -67,6 +67,8 @@ mod here {
 
         game.world
             .insert_resource(language.map_or(SpokenIn::WhatItIsMadeIn, SpokenIn::This));
+
+        game.shows_sketches(shows == Some(OnShow::Sketches));
 
         let stage = Stage::open(&gpu, &scene, &folders, game)?;
 
@@ -426,7 +428,7 @@ mod here {
             }
 
             Asked::Views { scene } => {
-                let (_, mut stage) = staged(&scene, None, None)?;
+                let (_, mut stage) = staged(&scene, None, (None, None))?;
 
                 for named in stage.views() {
                     println!("{}", named.name);
@@ -508,6 +510,8 @@ mod here {
                     session.play(&scene, view.as_deref(), folders, move || {
                         let mut game = Game::default();
 
+                        game.shows_sketches(shows == Some(OnShow::Sketches));
+
                         if let Some(language) = language {
                             game.world.insert_resource(SpokenIn::This(language));
                         }
@@ -578,7 +582,7 @@ mod here {
                 into,
             } => {
                 let started = Instant::now();
-                let (gpu, mut stage) = staged(&scene, memory, language)?;
+                let (gpu, mut stage) = staged(&scene, memory, (language, shows))?;
                 let staged = started.elapsed();
                 let upscalers = upscalers_for(upscaler, gpu.vendor(), &Folders::of_this_person()?)?;
 

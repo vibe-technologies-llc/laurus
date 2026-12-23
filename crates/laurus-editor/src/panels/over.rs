@@ -121,6 +121,9 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
     look::checkbox(ui, &mut bench.shows.where_one_walks, "Navigation").on_hover_text(
         "Where walkers sent somewhere can stand around the view, and the ladders, drops and leaps they are led over",
     );
+    look::checkbox(ui, &mut bench.shows.what_scripts_draw, "Drawn by scripts").on_hover_text(
+        "The lines, words and watched values scripts show while the game plays; an exported game shows none",
+    );
     look::checkbox(ui, &mut bench.shows.reveals_beside, "Side by side")
         .on_hover_text("The picture on the left, what is shown of it on the right");
     look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")

@@ -76,7 +76,7 @@ pub struct Overheard {
 
 impl Overheard {
     pub fn reads(&mut self, stage: &Stage, named: &str, placed: Placed) -> TreeUpdate {
-        let reading = reads_the_game(&stage.game.world, named.to_owned());
+        let reading = stage.reads(named.to_owned());
         let stood_on_before = mem::replace(&mut self.stood_on, reading.stands_on);
 
         tree_within(&reading, stood_on_before, WHAT_IS_PLAYED, placed)
@@ -85,7 +85,7 @@ impl Overheard {
 
 pub fn is_asked_of_what_is_played(stage: &mut Stage, request: ActionRequest) {
     if let Some(asking) = asked_by(request) {
-        is_asked_of(&mut stage.game.world, asking);
+        stage.is_asked(asking);
     }
 }
 

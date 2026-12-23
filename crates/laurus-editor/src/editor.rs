@@ -1938,6 +1938,10 @@ impl Overseer for Editor {
         self.hears_of_files(around.events, around.points_a_pixel);
 
         if let Some(watched) = &around.watched {
+            if self.bench.plays {
+                self.bench.shows.what_scripts_draw = watched.stage.are_sketches_shown();
+            }
+
             self.sees_whether_the_game_stands(watched.stage);
             self.panels
                 .viewport
@@ -2135,6 +2139,9 @@ impl Overseer for Editor {
                 self.bench.messages.complain(&Error::Runtime { source });
             }
 
+            watched
+                .stage
+                .shows_sketches(self.bench.shows.what_scripts_draw);
             watched
                 .stage
                 .hides_its_interface(self.bench.hides_the_interface);

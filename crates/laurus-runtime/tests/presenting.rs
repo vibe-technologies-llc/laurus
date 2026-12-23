@@ -592,6 +592,10 @@ let frames = 0;
 fn each_frame(seconds) {
     frames += 1;
 
+    draw_ball(vec(10, 1, 0), 0.05, vec(1, 0, 0), 0);
+    draw_words(vec(10, 1, 0), "red", vec(1, 0, 0), 0);
+    watch("frames", frames);
+
     if frames == 20 { save("seen"); }
 }
 
@@ -620,7 +624,11 @@ fn a_save_has_a_small_picture_beside_it_of_the_world_without_what_is_laid_over_i
 
     session
         .play(&scratch.path("scene.toml"), None, folders.clone(), || {
-            Ok(Game::default())
+            let mut game = Game::default();
+
+            game.shows_sketches(true);
+
+            Ok(game)
         })
         .expect("a thread to open a scene on");
 

@@ -18,6 +18,7 @@ const OPENS: &str = "opens";
 const ICON: &str = "icon";
 const WAITING: &str = "waiting";
 const FLIGHT: &str = "flight";
+const MAKING_AIDS: &str = "making_aids";
 const FRAMES_A_SECOND: &str = "frames_a_second";
 const MEMORY_FOR_REGIONS: &str = "memory_for_regions";
 const BINDINGS: &str = "bindings";
@@ -48,6 +49,7 @@ pub struct Project {
     pub icon: Option<String>,
     pub waiting: Option<String>,
     pub flight: bool,
+    pub making_aids: bool,
     pub frames_a_second: Option<f32>,
     pub memory_for_regions: Option<u32>,
     pub lighting: Option<Lighting>,
@@ -75,6 +77,7 @@ impl Default for Project {
             icon: None,
             waiting: None,
             flight: true,
+            making_aids: false,
             frames_a_second: None,
             memory_for_regions: None,
             lighting: None,
@@ -279,6 +282,7 @@ impl Project {
             icon,
             waiting,
             flight: said(&mut says, FLIGHT, |said| said.as_bool())?.unwrap_or(true),
+            making_aids: said(&mut says, MAKING_AIDS, |said| said.as_bool())?.unwrap_or_default(),
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
             memory_for_regions: said(&mut says, MEMORY_FOR_REGIONS, |said| megabytes(&said))?,
             lighting: said(&mut says, LIGHTING, |said| Lighting::named(said.as_str()?))?,
@@ -318,6 +322,10 @@ impl Project {
 
         if !self.flight {
             says.insert(FLIGHT.to_owned(), false.into());
+        }
+
+        if self.making_aids {
+            says.insert(MAKING_AIDS.to_owned(), true.into());
         }
 
         if let Some(frames) = self.frames_a_second {
@@ -382,6 +390,7 @@ lighting = "rasterized"
 icon = "pictures/walk.png"
 waiting = "panels/waiting.toml"
 flight = false
+making_aids = true
 frames_a_second = 120
 memory_for_regions = 3000
 
@@ -398,6 +407,7 @@ leap = ["KeyJ"]
         let plain = Project::named("Walk", "start.toml");
 
         assert!(!project.flight && project.window.fills_the_screen);
+        assert!(project.making_aids && !plain.making_aids);
         assert_eq!(project.icon.as_deref(), Some("pictures/walk.png"));
         assert_eq!(project.waiting.as_deref(), Some("panels/waiting.toml"));
         assert_eq!(project.frames_a_second, Some(120.0));
@@ -452,6 +462,7 @@ leap = ["KeyJ"]
             ("icon = [\"walk.png\"]", "icon"),
             ("waiting = 3", "waiting"),
             ("flight = 0", "flight"),
+            ("making_aids = \"yes\"", "making_aids"),
             ("frames_a_second = 0", "frames_a_second"),
             ("frames_a_second = nan", "frames_a_second"),
             ("lighting = \"baked\"", "lighting"),

@@ -489,13 +489,16 @@ impl Seeing {
     ) -> Result<Picture> {
         let (gpu, stage) = self.stage_of(open, (open.document.scene(), None), folders)?;
 
-        if shot.after.is_zero() {
+        if shot.after.is_zero() && shot.shows != Some(OnShow::Sketches) {
             return pictured(gpu, stage, (shot, Duration::ZERO), halt);
         }
 
         let lasts = OnShow::played_for(shot.shows, shot.after);
 
-        stage.play(Game::default())?;
+        let mut game = Game::default();
+
+        game.shows_sketches(shot.shows == Some(OnShow::Sketches));
+        stage.play(game)?;
 
         let went = plays_on(&mut Playing::OnAStage(stage), lasts, halt)
             .and_then(|(played, ..)| pictured(gpu, stage, (shot, played), halt));

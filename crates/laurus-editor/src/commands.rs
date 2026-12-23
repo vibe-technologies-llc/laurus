@@ -530,6 +530,14 @@ const NAVIGATION: Command = asks(
     |bench, _| bench.shows.where_one_walks = !bench.shows.where_one_walks,
 )
 .hinted("Where walkers can stand, and the ways they are led over");
+const SKETCHES: Command = asks(
+    "Show or hide what scripts draw",
+    "",
+    Icon::Edit,
+    Needs::AScene,
+    |bench, _| bench.shows.what_scripts_draw = !bench.shows.what_scripts_draw,
+)
+.hinted("Lines, words and values scripts show while the game plays");
 const INTERFACE: Command = asks(
     "Show or hide the game's interface",
     "",
@@ -538,7 +546,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 53] = [
+pub const ALL: [Command; 54] = [
     PLAY,
     RUNS_ON,
     TO_THE_NEXT_LINE,
@@ -580,6 +588,7 @@ pub const ALL: [Command; 53] = [
     MARKS,
     SOLIDS,
     NAVIGATION,
+    SKETCHES,
     INTERFACE,
     PROJECT_SETTINGS,
     OPENS_FIRST,

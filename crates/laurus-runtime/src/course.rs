@@ -48,6 +48,7 @@ impl Makes {
 
         game.has_the_players_of(before);
         game.has_the_record_of(before);
+        game.shows_sketches(before.are_sketches_shown());
 
         Ok(game)
     }

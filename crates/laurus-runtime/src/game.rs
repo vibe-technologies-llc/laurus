@@ -103,6 +103,7 @@ use crate::{
     screen::{WINDOW, of_the_window},
     scripts::scripting,
     shelter::shelter_is_looked_for,
+    sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
     sound::{Sound, engine::Engine},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
@@ -217,6 +218,7 @@ pub(crate) fn pace_within_bounds(pace: f32) -> f32 {
 pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
     controls
         .declare(WINDOW, of_the_window())
+        .declare(MAKING, while_it_is_made())
         .declare(FLYING, flying())
         .declare(ON_FOOT, on_foot())
         .declare(DRIVING, driving::driving())
@@ -270,6 +272,7 @@ impl Default for Game {
         world.init_resource::<Rumbling>();
         world.init_resource::<Slowing>();
         world.init_resource::<Jolts>();
+        world.init_resource::<Sketches>();
         world.init_resource::<CrouchStays>();
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
@@ -399,6 +402,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(slowing::VERBS);
         world.resource_mut::<Scripts>().also_know(jolts::VERBS);
+        world.resource_mut::<Scripts>().also_know(sketches::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
@@ -826,6 +830,8 @@ impl Game {
         let mut steps = Vec::new();
         let mut led = Vec::new();
 
+        sketches::a_frame_begins(&mut self.world);
+
         self.left_over += passed;
         self.world.resource_mut::<Clock>().passed = STEP;
 
@@ -837,6 +843,7 @@ impl Game {
             self.left_over = left;
             self.world.resource_mut::<Asked>().0 = asked.clone();
             self.turns_the_tide();
+            sketches::a_step_begins(&mut self.world);
 
             {
                 let _steps = span("take a fixed step");
@@ -865,6 +872,7 @@ impl Game {
 
         self.world.resource_mut::<Asked>().0 = frame.clone();
         self.turns_the_tide();
+        sketches::a_frame_is_shown(&mut self.world);
 
         {
             let _follows = span("bring the game up to the frame");

@@ -23,6 +23,7 @@ use crate::{
         SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, VIEW_MOVES,
         WORDS, effort, heard_through, helped_to_see, language, read_as_asked, times_larger,
     },
+    sketches::MAKING,
     speech::{
         SpokenIn,
         engine::{EngineWords, in_english},
@@ -459,7 +460,11 @@ impl Stage {
     }
 
     pub fn bindings(&self) -> Vec<Binding> {
-        self.game.world.resource::<Bound>().0.bindings()
+        let mut bindings = self.game.world.resource::<Bound>().0.bindings();
+
+        bindings.retain(|binding| self.is_being_made || binding.context != MAKING);
+
+        bindings
     }
 
     fn set(&mut self, setting: Setting, value: Option<f32>) {

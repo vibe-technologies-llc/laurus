@@ -1,0 +1,28 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 42.0
+sun_bearing = 150.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.box]
+place = { at = [0.0, 1.0, -8.0], scale = 2.0, bearing = 25.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.ball]
+place.at = [2.6, 0.5, -6.0]
+model.file = "models/ball.glb"
+
+[entities.sketcher]
+place.at = [0.0, 1.0, -8.0]
+script.file = "scripts/sketches.rhai"
+
+[entities.eyes]
+place = { at = [0.0, 1.9, 0.0], pitch = -8.0 }
+view = {}

@@ -30,7 +30,7 @@ authored**, whatever the person at the machine asks for.
   (`listening_for_a_key_gives_up_by_itself_so_that_no_hand_is_caught_in_it`).
 - **A source that already does something else then is said to, and by whom, before anything is bound** (`Clash`): it is used
   here only, shared, or left (`a_clash_is_said_and_a_key_is_taken_from_what_had_it_or_shared_or_left`). Two actions clash in
-  one context, or where one is heard whatever is played (`are_heard_together`: the window's and a script's own). On foot,
+  one context, or where one is heard whatever is played (`are_heard_together`: the window's, a script's own and those of a game that is being made, `making.md`). On foot,
   flying and at the wheel are never heard at once, and an interface takes its keys from all of them.
 - **A key may be held with another** (`Source::Together`, written `ControlLeft+KeyS`): any key, button or trigger held, and
   another or a turn of the wheel struck while it is. Struck so, the second does what the two do together and nothing it

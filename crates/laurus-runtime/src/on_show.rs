@@ -2,13 +2,17 @@ use std::time::Duration;
 
 use laurus_render::{Aspect, Reveal};
 
+use crate::pace::A_SIXTIETH;
+
 const NAVIGATION: &str = "navigation";
+const SKETCHES: &str = "sketches";
 const UNTIL_ONE_SEES_WHERE_TO_WALK: Duration = Duration::from_millis(2500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnShow {
     Aspect(Aspect),
     Navigation,
+    Sketches,
 }
 
 impl OnShow {
@@ -16,7 +20,7 @@ impl OnShow {
         Aspect::ALL
             .into_iter()
             .map(Self::Aspect)
-            .chain([Self::Navigation])
+            .chain([Self::Navigation, Self::Sketches])
     }
 
     pub fn named(name: &str) -> Option<Self> {
@@ -27,6 +31,7 @@ impl OnShow {
         match self {
             Self::Aspect(aspect) => aspect.name(),
             Self::Navigation => NAVIGATION,
+            Self::Sketches => SKETCHES,
         }
     }
 
@@ -37,19 +42,22 @@ impl OnShow {
             Self::Navigation => {
                 "where walkers sent somewhere can stand, the links between and the ways they are on"
             }
+
+            Self::Sketches => "what scripts draw and watch while a game is made",
         }
     }
 
     pub const fn reveal(self) -> Option<Reveal> {
         match self {
             Self::Aspect(aspect) => Some(Reveal::of(aspect)),
-            Self::Navigation => None,
+            Self::Navigation | Self::Sketches => None,
         }
     }
 
     pub fn played_for(shown: Option<Self>, asked: Duration) -> Duration {
         match shown {
             Some(Self::Navigation) => asked.max(UNTIL_ONE_SEES_WHERE_TO_WALK),
+            Some(Self::Sketches) => asked.max(A_SIXTIETH),
             Some(Self::Aspect(_)) | None => asked,
         }
     }
@@ -68,7 +76,7 @@ mod tests {
             assert!(!shown.said().is_empty());
         }
 
-        assert_eq!(OnShow::all().count(), Aspect::ALL.len() + 1);
+        assert_eq!(OnShow::all().count(), Aspect::ALL.len() + 2);
         assert_eq!(OnShow::named("wonder"), None);
     }
 }

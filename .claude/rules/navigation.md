@@ -223,7 +223,7 @@ place, or nothing where there is none; `can_reach` says whether a walker finds a
 
 ## Seen
 
-- **Tiles, links and ways are drawn over the picture** (`Grounds`, `navigation/shown.rs`) as an overlay that stands in the world (`Standing`), sliced by how far it
+- **Tiles, links and ways are drawn over the picture** (`Grounds`, `navigation/shown.rs`) as an overlay that stands in the world (`Standing`), sliced (`Sliced`, shared with what scripts draw, `making.md`) by how far it
   is so what hides it leaves it faint: each kind of walker's ground in a colour, ways white, ladders yellow, drops red, leaps pink, vaults
   green, doors blue. `--shows navigation` asks for it of `laurus` and of the editor, F3 comes to it after the aspects (`OnShow`), and the editor's Display menu has it.
   It lies over any aspect and changes nothing of what is played.

@@ -225,12 +225,17 @@ full-stop = "Full stop"
 slash = "Slash"
 backslash = "Backslash"
 
+[engine.making]
+watched = "Watched by scripts"
+left-out = "Scripts draw or watch more than is shown at once. The rest is left out."
+
 [engine.context]
 at-the-wheel = "AT-THE-WHEEL"
 cutscene = "CUTSCENE"
 flying = "FLYING"
 interface = "INTERFACE"
 keyboard = "KEYBOARD"
+making = "MAKING"
 on-foot = "ON-FOOT"
 window = "WINDOW"
 
@@ -302,6 +307,9 @@ key-left = "Key left"
 key-right = "Key right"
 key-up = "Key up"
 type-the-key = "Type the key"
+
+[engine.action.making]
+show-what-scripts-draw = "Show what scripts draw"
 
 [engine.action.on-foot]
 crouch = "Crouch"

@@ -4,6 +4,7 @@ mod keyboard;
 mod keys_shown;
 pub(crate) mod menu;
 pub(crate) mod pictures;
+pub(crate) mod rows;
 mod strokes;
 
 use std::{
@@ -538,6 +539,10 @@ fn ink(to_bt709: Option<Matrix>, colour: [f32; 3], opacity: f32) -> [f32; 4] {
     [red, green, blue, opacity as f32]
 }
 
+pub(crate) fn inked(colour: [f32; 3]) -> [f32; 4] {
+    ink(Primaries::WORKING.to(Primaries::BT709), colour, 1.0)
+}
+
 pub struct Screen {
     roots: Arc<Roots>,
     bringing: Bringing,
@@ -555,6 +560,7 @@ pub struct Screen {
     saves: PathBuf,
     saved_again: Vec<String>,
     is_of_another_game: bool,
+    left_behind_what_hides_it: f32,
     pub is_hidden: bool,
 }
 
@@ -579,7 +585,16 @@ impl Screen {
             keyboard_sheet_shown: None,
             subtitles_sheet_shown: None,
             is_of_another_game: false,
+            left_behind_what_hides_it: 0.0,
             is_hidden: false,
+        }
+    }
+
+    #[must_use]
+    pub fn seen_through_what_hides_it(self, share: f32) -> Self {
+        Self {
+            left_behind_what_hides_it: share,
+            ..self
         }
     }
 
@@ -928,7 +943,7 @@ impl Screen {
             within: world_in,
             stands: run.ahead.map(|ahead| Standing {
                 ahead,
-                left_behind: 0.0,
+                left_behind: self.left_behind_what_hides_it,
             }),
         }));
 
