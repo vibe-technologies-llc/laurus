@@ -182,8 +182,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Free assets, further** (`fetch.md`). Left: ambientCG's models, which come as OBJ and USD alone; and several skies let go over the view at once, of which each is set in turn
   and undone by itself, and a ring that is shown for one while it is copied from outside.
-- [S] **A sky from a picture, further** (`asset.md`, *Pictures of a whole sky*): one of more than 8192 texels across, which the libraries give away
-  and which is refused today; and its finer levels streamed as they are seen, since a whole one takes 179 MB.
+- [S] **A sky opened without reading all of it** (`asset.md`, *Pictures of a whole sky*): it is named by a digest of its whole source, so up to 2 GB is read at every opening.
 - [M] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: the authored text formats beyond the first. Hans's header had no type and
   one global version, and a changed component vanished from every scene.
@@ -196,13 +195,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   pieces that share a material are gathered by cell; a mesh larger than a cell is split so
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
-- [M] **Texture compression, further** (`asset.md`). Left: high dynamic range in BC6H, a quarter of what the picture of a sky takes now;
-  and roughness widened where a coarse normal level has lost its spread.
+- [S] **Roughness widened where there is no picture of it** (`asset.md`): a material with a relief and only a number for its roughness still turns smooth from afar, and so does one whose own code reads its pictures.
 
 ## Scene and runtime
 
-- [S] **What is had while a game is made, further** (`making.md`). Left: a row for `making_aids` in the project's settings in the editor, which is written by hand today; and what as many
-  lines as may be drawn cost a frame, where only the calls were measured.
+- [S] **What sketches cost a frame** (`making.md`): what as many lines as may be drawn cost, where only the calls were measured.
 - [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
   toes go into the riser; and figures no one sees, which ask for the ground as those in view do.
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
@@ -252,7 +249,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: RADV tells no status of a decode] **Damage told by the card** (`video.md`): damage inside a tile ends a film
   decoded by rav1d, and on the card the film plays on wrong until its next key picture. The status of a decode asked for where
   the queue offers it would hand such a film to rav1d.
-- [S] **Music among the cues the Timeline adds** (`cutscenes.md`): a cue may name a piece of music, and the menu that adds one offers sounds and videos alone, so its name is typed.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
 
