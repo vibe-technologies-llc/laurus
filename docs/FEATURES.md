@@ -302,12 +302,17 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
     it is only read the graph is what counts and writes it anew; to go on in Slang it is made a material of a `.slang` of its own, whose
     properties are read from its text, and the graph is kept beside it as it was. A node may be written as Slang too, and a graph may be used as a node of another.
   - It is text a diff can read and is migrated as every stored format is.
-  - Settled: a graph and a `.slang` alike are compiled by `slangc`, run beside the editor as a program and never linked, and cooked into the project, so an exported game compiles nothing and
-    carries no compiler. A project without one of its own needs no `slangc`, and where it is not installed the editor says so and goes on with what was cooked.
-    To be settled: how what is compiled is reached by the G-buffer, by what a ray meets and by lighting by raster, so that all three read the same surface from it.
+  - Settled: a graph is written as the `.slang` a material can name already (`materials.md`, *A surface worked out by code*), so its properties, how it is compiled, kept, carried and checked, and how
+    every pass reads the same surface from it, are that one's.
+- [M] **Materials of code, cut and seen through** (`materials.md`): a surface worked out by code is solid, since a shadow ray asks no code; its alpha, and light let through it, heard by every ray.
+- [M] **What code makes glow, aimed at** (`materials.md`): it is found by light that happens on it alone, so a small bright one is grainy where a plain one is not.
+- [M] **Corners moved by code** (`materials.md`): a surface pushed out or swayed where it is drawn and where a ray meets it, alike.
+- [M] **Materials of code on more than models** (`materials.md`): the covers of a terrain, decals and particles are plain ones only.
+- [S] **Slang in the editor, further** (`materials.md`, `editor.md`): a text moved in the Files pane is not named where it went by those that import it; arguments are not hinted, and no name
+  is gone to where it is defined.
 - [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
-  range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
-  inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
+  range, colours, switches, each with a hint and whether it changes the light. Any graph and any `.slang` of a material reads them, the
+  inspector and scripts change them in one place, and a change costs no compiling.
 - [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a variable changed while the game stands, which rhai allows in the innermost
   call alone; every mark of every file in one list; a script a scene names with a leading `./`, whose marks are not found; and a game that runs
   outside of the editor, on its own, over the network or for an agent.
