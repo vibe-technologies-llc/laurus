@@ -72,7 +72,7 @@ base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
 draco-core = {
-    version = "2.6.0",
+    version = "2.7.0",
     default-features = false,
     features = ["decoder", "edgebreaker_valence_decode"]
 }
@@ -198,10 +198,10 @@ snow = {
     features = ["std", "use-chacha20poly1305", "use-blake2", "use-curve25519", "use-getrandom"]
 }
 swash = { version = "0.2.11", default-features = false, features = ["std", "render"] }
-thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+thiserror = { version = "2.0.24", default-features = false, features = ["std"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-zune-core = { version = "0.5.5", default-features = false, features = ["std"] }
-zune-jpeg = { version = "0.5.17", default-features = false, features = ["std", "x86", "neon"] }
+zune-core = { version = "0.5.6", default-features = false, features = ["std"] }
+zune-jpeg = { version = "0.5.19", default-features = false, features = ["std", "x86", "neon"] }
 toml = {
     version = "1.2.3",
     default-features = false,
