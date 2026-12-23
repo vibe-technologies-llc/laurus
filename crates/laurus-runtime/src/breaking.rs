@@ -1,6 +1,7 @@
 pub mod flat;
 mod further;
 mod given_back;
+mod let_go;
 mod loosened;
 mod strikes;
 #[cfg(test)]
@@ -26,16 +27,16 @@ use glam::{DVec3, Vec3};
 use laurus_asset::{Chip, InLevels, MOST_CHIPS};
 use laurus_core::Further;
 use laurus_physics::{
-    Blow, Body, Borne, Breaks, Cuts, Moving, Plane, Pressed, Shard, Solid, jolted, strikers_of,
-    weighs,
+    Blow, Body, Borne, Breaks, Cuts, Hangs, Moving, Plane, Pressed, Shard, Solid, jolted,
+    strikers_of, weighs,
 };
 use laurus_scene::{Clock, FlatShape, Id, Known, Model, Place, Sprite, Standing, Static};
 
-pub use self::waiting::{AboutToBreak, STRIKERS, WHO};
 use self::{
     flat::{cut_of, flat_pieces_are_formed},
     further::{BreaksFurther, what_lies_loose_due},
     given_back::GivenBack,
+    let_go::{goes_out, hangs_from, holds_water, lets_go, lets_go_of_bodies},
     loosened::{
         Piece, Thrown, comes_loose, held_below, is_reached, joules_of, kept_within, kilograms_near,
         thrown,
@@ -43,6 +44,10 @@ use self::{
     strikes::are_told,
     through::Through,
     waiting::Felt,
+};
+pub use self::{
+    let_go::vessels_drain,
+    waiting::{AboutToBreak, STRIKERS, WHO},
 };
 use crate::{
     game::STEP,
@@ -487,7 +492,10 @@ fn hangs_from_the_nearest_piece(
     shards: &BTreeMap<u32, Entity>,
 ) {
     for child in children {
-        if world.get::<Body>(child).is_some() || world.get::<Place>(child).is_none() {
+        if world.get::<Body>(child).is_some()
+            || world.get::<Place>(child).is_none()
+            || holds_water(world, child)
+        {
             continue;
         }
 
@@ -523,14 +531,7 @@ fn stays_with_the_whole(world: &mut World, whole: Entity, piece: Entity) {
         .collect();
 
     for child in left {
-        let place = stands_now(world, whole).place_of(&stands_now(world, child));
-        let mut child = world.entity_mut(child);
-
-        if child.contains::<Place>() {
-            child.insert(place);
-        }
-
-        child.insert(ChildOf(whole));
+        hangs_from(world, child, whole);
     }
 }
 
@@ -694,6 +695,20 @@ fn breaks_apart(
     if whole.torn_from.is_some() {
         stays_with_the_whole(world, whole.entity, struck_at);
         world.entity_mut(struck_at).despawn();
+
+        return;
+    }
+
+    if whole.breaks.hangs() == Hangs::GoesOut {
+        goes_out(world, whole.entity);
+    }
+
+    lets_go_of_what_hangs(world, whole, &falling);
+}
+
+fn lets_go_of_what_hangs(world: &mut World, whole: &Whole, falling: &[Falls]) {
+    for falls in falling {
+        lets_go(world, whole.entity, falls.entity, whole.breaks.hangs());
     }
 }
 
@@ -738,6 +753,7 @@ fn breaks_further(world: &mut World, whole: &Whole, felt: &Felt, given_back: &mu
     );
 
     given_back.is_given(felt, &through);
+    lets_go_of_what_hangs(world, whole, &falling);
 }
 
 impl Due {
@@ -1070,6 +1086,10 @@ pub fn pieces_go(world: &mut World) {
         .collect();
 
     for (entity, since) in going {
+        if world.get::<Body>(entity).is_some() {
+            lets_go_of_bodies(world, entity);
+        }
+
         if since >= SECONDS_A_PIECE_TAKES_TO_GO {
             world.entity_mut(entity).despawn();
 

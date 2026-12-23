@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{hierarchy::ChildOf, query::With};
 use glam::DVec3;
-use laurus_physics::{Blow, Body, Breaks, LaidForm, Shard, Solid};
+use laurus_physics::{Blow, Body, Breaks, Fluid, LaidForm, Shard, Solid};
 use laurus_scene::{
-    Decal, Flat, FlatShape, Id, Model, Part, Place, Scene, Sprite, Standing, Written,
+    Decal, Flat, FlatShape, Id, Lamp, Model, Part, Place, Scene, Sprite, Standing, Water, Written,
 };
 
 use super::{
@@ -397,4 +397,125 @@ fn breaks_alike_on_both(is_flat: bool, impulse: DVec3) {
     };
 
     assert_eq!(is_loose(&mut played.guest), 0);
+}
+
+fn hung_from(parent: &str, place: [f64; 3]) -> Written {
+    Written {
+        parent: Some(id(parent)),
+        ..Written::default()
+    }
+    .with(&at(place))
+}
+
+fn a_lit_tank_over_a_pond() -> Game {
+    let tank = Written::default()
+        .with(&at([-20.0, 1.0, 0.0]))
+        .with(&Model {
+            file: "models/crate.glb".to_owned(),
+            ..Model::default()
+        })
+        .with(&Solid {
+            density: 500.0,
+            ..Solid::default()
+        })
+        .with(&Breaks {
+            pieces: 12,
+            goes_after: 0.0,
+            what_hangs: "goes_out".to_owned(),
+            ..Breaks::default()
+        });
+    let filled = |size: [f64; 3]| Solid {
+        size,
+        ..Solid::default()
+    };
+
+    let entities = [
+        floor(),
+        (id("tank"), tank),
+        (
+            id("lamp"),
+            hung_from("tank", [0.3, 0.3, 0.55]).with(&Lamp::default()),
+        ),
+        (
+            id("water"),
+            hung_from("tank", [0.0, 0.4, 0.0]).with(&Water {
+                wide: 0.9,
+                long: 0.9,
+                ..Water::default()
+            }),
+        ),
+        (
+            id("depth"),
+            hung_from("water", [0.0, -0.4, 0.0])
+                .with(&filled([0.9, 0.8, 0.9]))
+                .with(&Fluid::default()),
+        ),
+        (
+            id("pond"),
+            Written::default()
+                .with(&at([-20.0, 0.5, 0.0]))
+                .with(&filled([12.0, 1.0, 12.0]))
+                .with(&Fluid::default()),
+        ),
+    ]
+    .into_iter()
+    .chain(someone(1, [0.0; 3]))
+    .chain(someone(2, [3.0, 0.0, 0.0]));
+
+    begun(&Scene {
+        entities: entities.collect(),
+        ..Scene::default()
+    })
+}
+
+#[test]
+fn for_who_joined_a_lamp_goes_out_a_tank_drains_and_pieces_float_as_on_the_host() {
+    let mut played = Played::by(
+        a_lit_tank_over_a_pond(),
+        a_lit_tank_over_a_pond(),
+        Weather::FOUL,
+    );
+
+    played.is_seated();
+
+    let tank = entity(&played.host, "tank").expect("a tank");
+
+    is_struck(
+        &mut played.host.world,
+        tank,
+        Blow {
+            at: DVec3::new(-20.0, 1.0, 0.4),
+            impulse: DVec3::NEG_Z * 100.0,
+        },
+    );
+    played.frames(720);
+
+    for game in [&played.guest, &played.host] {
+        let named = |name: &str| game.world.entity(entity(game, name).expect("it is there"));
+
+        assert_eq!(named("lamp").get::<Lamp>().expect("a lamp").lumens, 0.0);
+        assert!(!named("water").contains::<Water>());
+        assert!(!named("depth").contains::<Fluid>());
+        assert!(!named("depth").contains::<Solid>());
+        assert!(named("pond").contains::<Fluid>());
+    }
+
+    let afloat = |game: &mut Game| -> Vec<DVec3> {
+        shards_of(game, "tank")
+            .into_iter()
+            .map(|(piece, _)| game.world.get::<Id>(piece).expect("it is named").clone())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|piece| shown(game, piece.as_str()))
+            .collect()
+    };
+    let [here, there] = [&mut played.guest, &mut played.host].map(afloat);
+
+    assert_eq!(there.len(), 12);
+    assert_eq!(here.len(), there.len());
+
+    for (here, there) in here.iter().zip(&there) {
+        assert!((0.4..1.3).contains(&there.y), "{there}");
+        assert!(here.distance(*there) < 0.02, "{here} {there}");
+    }
 }

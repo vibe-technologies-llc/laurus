@@ -47,7 +47,7 @@ use crate::{
     blown::wind_blows_on_bodies,
     breaking::{
         flat::{FlatCuttings, flat_pieces_are_formed},
-        pieces_go, things_break,
+        pieces_go, things_break, vessels_drain,
     },
     brought::{self, what_is_let_go_goes},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
@@ -561,7 +561,13 @@ impl Default for Game {
                 .in_set(Limp::Falls),
         );
         fixed.add_systems(
-            (limp_figures_lie_and_rise, things_break, pieces_go, marks_go)
+            (
+                limp_figures_lie_and_rise,
+                things_break,
+                pieces_go,
+                vessels_drain,
+                marks_go,
+            )
                 .told()
                 .chain()
                 .in_set(Limp::Lies),

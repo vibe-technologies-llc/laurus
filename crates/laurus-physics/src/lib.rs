@@ -55,7 +55,7 @@ pub use crate::{
     barriers::{Barrier, Barriers, Leaf, Traced},
     blown::{Air, Blown, is_blown, middle_of_a_body, winds_push},
     boats::{Boat, Rudder, Screw, boats_sail},
-    breaking::{Borne, Breaks, Shard, Striker, jolted, strikers_of, weighs},
+    breaking::{Borne, Breaks, Hangs, Shard, Striker, jolted, strikers_of, weighs},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     cloth::{
         Around, Blowing, Capsule, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH, Nearby,

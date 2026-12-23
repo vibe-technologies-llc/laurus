@@ -26,6 +26,16 @@ const PIECES_OF_A_PIECE: Kind = Kind::number(
     "",
 );
 const ANY_NUMBER: Kind = Kind::number(0.0, u32::MAX as f64, "");
+const FALLS: &str = "falls";
+const GOES_OUT: &str = "goes_out";
+const STAYS: &str = "stays";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hangs {
+    Falls,
+    GoesOut,
+    Stays,
+}
 
 laurus_scene::part! {
     "breaks" => Breaks says "Breaks the model, the flat shape or the sprite of its entity into pieces where it is struck hard enough." {
@@ -40,11 +50,12 @@ laurus_scene::part! {
         further_into: u32 = 5, PIECES_OF_A_PIECE, "How many pieces each piece breaks into.";
         further_over: f32 = 20.0, BLOW, "How hard a blow breaks a piece that came loose, in newton-seconds.";
         tells_over: f32 = 0.0, BLOW, "How hard a loose piece must strike something for scripts to be told, in newton-seconds; at 0 they never are.";
+        what_hangs: String = FALLS.to_owned(), Kind::OneOf(&[FALLS, GOES_OUT, STAYS]), "What becomes of the lamps, flames, effects and sounds that hang from a piece as it comes loose: falls, with it and going on; goes_out; or stays, where they were.";
         is_broken: bool = false, Kind::Flag, "Whether it broke.";
     },
     shown: {
         "" [struck_over as "Breaks over" in 0.0 .. 1000.0, pieces in 2.0 .. 100.0, inside as "Colour inside", seed]
-        "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0]
+        "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0, what_hangs as "What hangs from them"]
         "Pieces of pieces" [further as "Break again" in 0.0 .. 2.0, further_into as "Each into" in 2.0 .. 8.0, further_over as "Break over" in 0.0 .. 200.0, tells_over as "Told over" in 0.0 .. 200.0]
         "Now" folded [is_broken as "Is broken"]
     }
@@ -72,6 +83,14 @@ impl Breaks {
             seed: self.seed,
             through,
             further: Further::of(self.further, self.further_into),
+        }
+    }
+
+    pub fn hangs(&self) -> Hangs {
+        match self.what_hangs.as_str() {
+            GOES_OUT => Hangs::GoesOut,
+            STAYS => Hangs::Stays,
+            _ => Hangs::Falls,
         }
     }
 }

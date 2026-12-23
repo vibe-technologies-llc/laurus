@@ -313,7 +313,8 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
 - **It holds back alike whichever way a thing goes**, by one face told from its volume. Only the hull of a `boat` is held
   by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
-  anything does, until the fluid itself is changed.
+  anything does, until the fluid itself is changed. One whose shape changes under what floats in it wakes that and takes it along
+  (`what_floats_goes_down_with_water_that_grows_shallower_a_little_each_step`).
 - **In a pool of tiles the surface is the top of the water one is in**: of the tiles filled without a gap over the place in its column (`Columns`), so a
   pool with steps stands as high in each part as that part is filled
   (`a_raft_floats_at_the_top_of_a_pool_with_steps_and_in_its_lower_part_at_the_top_of_that`). In one that leans it is the highest corner of all that is

@@ -76,6 +76,7 @@ pub struct Flow<'a> {
     density: f64,
     drags: f64,
     is_new: bool,
+    is_reshaped: bool,
     reaches: Aabb,
     velocity: DVec3,
     gravity: DVec3,
@@ -212,6 +213,7 @@ impl<'a> Flow<'a> {
             density: f64::from(fluid.density),
             drags: f64::from(fluid.drags),
             is_new: false,
+            is_reshaped: false,
             reaches: within.reaches(),
             within,
             velocity: toward * f64::from(fluid.speed),
@@ -235,6 +237,7 @@ impl<'a> Flow<'a> {
             density: f64::from(WATER),
             drags: 1.0,
             is_new,
+            is_reshaped: false,
             reaches: within.reaches(),
             within,
             velocity: DVec3::ZERO,
@@ -259,7 +262,11 @@ impl<'a> Flow<'a> {
 
     fn may_be_in_it(&self, physics: &Physics) -> Vec<ColliderHandle> {
         let not_led = QueryFilter::exclude_fixed().exclude_sensors();
-        let Within::Solid { handle, .. } = self.within else {
+        let with_its_pairs = match self.within {
+            Within::Solid { handle, .. } if !self.is_reshaped => Some(handle),
+            _ => None,
+        };
+        let Some(handle) = with_its_pairs else {
             let groups = self.groups();
             let mut found: Vec<ColliderHandle> = physics
                 .world
@@ -625,7 +632,7 @@ pub fn fluids_push(
     mut physics: ResMut<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, &InSolids)>,
+    fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, Ref<'_, InSolids>)>,
     (seas, rivers, stirs): (Seas<'_, '_>, Res<'_, Rivers>, Res<'_, Stirs>),
     boats: Query<'_, '_, &Boat, Without<Vehicle>>,
     mut walkers: Query<'_, '_, (&Walker, &mut Walking)>,
@@ -639,11 +646,23 @@ pub fn fluids_push(
         .flat_map(|(entity, fluid, held)| {
             let standing = whereabouts.standing(entity);
             let sheet = seas.over(&sea, &whereabouts, entity);
-            let is_new = fluid.is_changed();
+            let is_reshaped = held.is_changed() && !held.is_added();
+            let is_new = is_reshaped || fluid.is_changed();
 
             physics
-                .flows_of(entity, fluid.into_inner(), held, &standing, seconds, sheet)
-                .map(move |flow| Flow { is_new, ..flow })
+                .flows_of(
+                    entity,
+                    fluid.into_inner(),
+                    held.into_inner(),
+                    &standing,
+                    seconds,
+                    sheet,
+                )
+                .map(move |flow| Flow {
+                    is_new,
+                    is_reshaped,
+                    ..flow
+                })
         })
         .chain(rivers.flows(gravity, seconds))
         .collect();

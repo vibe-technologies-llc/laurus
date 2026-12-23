@@ -47,6 +47,43 @@ fn what_is_lighter_than_water_floats_as_deep_as_it_is_heavy_and_what_is_heavier_
 }
 
 #[test]
+fn what_floats_goes_down_with_water_that_grows_shallower_a_little_each_step() {
+    const METRES_A_STEP: f64 = 0.01;
+
+    let mut yard = Yard::empty();
+
+    yard.put((at([0.0, -10.5, 0.0]), slab([100.0, 1.0, 100.0])));
+
+    let water = yard.put((
+        at([0.0, -5.0, 0.0]),
+        slab([50.0, 10.0, 50.0]),
+        Fluid::default(),
+    ));
+    let wood = yard.put((
+        at([0.0, 0.0, 0.0]),
+        of_density([2.0, 1.0, 2.0], 600.0),
+        Body::default(),
+    ));
+
+    yard.steps(A_SECOND * 10);
+
+    let floated = yard.at(wood).y;
+
+    for _ in 0..A_SECOND * 5 {
+        let mut water = yard.world.entity_mut(water);
+
+        water.get_mut::<Solid>().expect("it is filled").size[1] -= METRES_A_STEP;
+        water.get_mut::<Place>().expect("it stands").at[1] -= METRES_A_STEP / 2.0;
+        yard.steps(1);
+    }
+
+    let sank = floated - yard.at(wood).y;
+    let level = METRES_A_STEP * (A_SECOND * 5) as f64;
+
+    assert!((sank - level).abs() < 0.1, "{sank} and {level}");
+}
+
+#[test]
 fn a_stream_carries_what_floats_in_it_the_way_it_faces() {
     let mut yard = Yard::empty();
 
