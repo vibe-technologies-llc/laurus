@@ -2,9 +2,11 @@
 paths:
   - "crates/laurus-asset/src/breaking.rs"
   - "crates/laurus-asset/src/breaking/**"
+  - "crates/laurus-asset/src/model/levels.rs"
   - "crates/laurus-asset/src/plain/raised.rs"
   - "crates/laurus-asset/src/texture/unfolded.rs"
   - "crates/laurus-asset/tests/breaking.rs"
+  - "crates/laurus-core/src/further.rs"
   - "crates/laurus-core/src/through.rs"
   - "crates/laurus-physics/src/breaking.rs"
   - "crates/laurus-physics/src/rolling.rs"
@@ -19,6 +21,8 @@ paths:
   - "crates/laurus-runtime/tests/cards.rs"
   - "scenes/breaking.toml"
   - "scenes/scripts/breaks.rhai"
+  - "scenes/rubble.toml"
+  - "scenes/scripts/rubble.rhai"
   - "scenes/smash.toml"
   - "scenes/scripts/smash.rhai"
 ---
@@ -48,6 +52,23 @@ too, by the same cells (*Flat shapes and sprites*), and from there on all is one
   for it (`what_was_struck_before_its_pieces_were_cut_breaks_once_they_are`).
 - **A cell of a hollow thing may hold parts that do not touch**; they are one piece and fall as one. Where a cap meets a face finer than the
   grid corners are packed in, a crack of about a step of it can be seen from very near.
+
+### Pieces of pieces
+
+- **`further` cuts each piece again, and those again**, up to `MOST_TIMES_A_PIECE_BREAKS` times into `further_into` each (`Further`), as the whole is cut: sites sown
+  within the piece, cells clipped, caps wound. Each piece's faces are cut from the exact polygons of the one it is of and never from corners packed again, so
+  the smaller ones fill it (`pieces_cut_further_fill_the_piece_they_are_of_and_leave_the_first_cut_as_it_was`).
+- **It is a hierarchy of cuts and not fine cells merged into coarse pieces.** Cells of one flat cut were weighed: a piece made of several is not convex, so the
+  hulls of neighbours would lie in one another and press apart as they came loose; the faces between its cells would be drawn, and seen through glass; and each
+  coarse piece would be several placings to every ray. Nested, a piece has one hull, one placing and no face inside it at every size. What it costs is triangles held
+  for sizes that may never be seen, and so it is asked for by each `breaks` and none is cut unasked.
+- **The first pieces are the same to the bit whether they are cut further or not.** Pieces are numbered the whole's own first, then those of the first of them, those of
+  the second and so on, level by level; a `Chip` says only how many it `breaks_into`, and `InLevels` tells the rest from that. What was stored before breaks into none.
+- **All pieces of one thing are at most `MOST_CHIPS_IN_ALL`**: 128 may be cut once more into 8, 56 once and not twice into 5, 37 twice. Where there is no
+  room for a whole level it is not cut, and that is told once (`no_more_levels_are_cut_than_there_is_room_for`, `times_there_is_room_for`).
+- **A cut with levels has a name of its own on the shelf**, so what was cut without is found as before, and the cook and an export carry both
+  (`what_breaks_is_cut_ahead_and_its_pieces_are_carried_in_an_export`).
+- **Pieces of pieces touch nothing** (`touches`): none ever stands, for only what came loose breaks again.
 
 ## Drawing and touching
 
@@ -96,7 +117,7 @@ too, by the same cells (*Flat shapes and sprites*), and from there on all is one
   break, and among those struck in one step the ones something waits to go through, then by id. The rest are `AboutToBreak`: solid and whole until their
   turn, their blow kept where it fell on them. One not cut yet waits the same way, and after `STEPS_A_STRIKER_IS_WAITED_FOR` its
   strikers are forgotten, for they have gone elsewhere.
-- **`broke` is told** to the thing and all above it (`told(what, with_it)`), each time pieces come loose.
+- **`broke` is told** to the thing and all above it (`told(what, with_it)`), each time pieces come loose, those of a piece too.
 - **All of it is done by the fixed step on its own clock** (`things_break`, `pieces_go`), so it lies the same to the bit at every frame
   rate and on a tape (`what_breaks_lies_the_same_to_the_bit_at_every_frame_rate`). A save keeps the pieces as the entities they are
   (`what_broke_comes_back_from_a_save_in_the_same_pieces_and_goes_on_from_there`), and what is struck and has not broken yet in its section
@@ -105,6 +126,46 @@ too, by the same cells (*Flat shapes and sprites*), and from there on all is one
   (`name_of_a_piece`); who joined breaks nothing by itself and cuts the same pieces from its own files
   (`a_wall_struck_on_the_host_breaks_for_who_joined_into_the_pieces_the_host_has`). One whose whole has no id, as what a script makes, is
   seen by the host alone.
+
+### Breaking again
+
+- **A loose piece feels blows as a whole does, by `further_over`** newton-seconds, the same at every size. A smaller piece is lighter and brings less to what it strikes,
+  so breaking stops by itself where nothing is heavy or fast enough, and for good at the last size cut
+  (`a_piece_struck_hard_breaks_into_smaller_ones_down_to_the_size_said_and_no_further`,
+  `what_comes_down_breaks_again_only_where_its_pieces_strike_hard_enough`). One of a `breaks` that does not say `further` never does
+  (`pieces_that_do_not_say_they_break_further_lie_as_they_came_loose_however_hard_they_are_struck`). A piece that stands is struck by `struck_over` and comes loose first.
+- **It comes apart wholly, as any loose body**, into pieces that go on as it went (`what_flies_of_a_piece_flies_on_from_where_it_was_as_fast_as_it_went`). It is gone, and they
+  are new children of the same whole, named as its others are; what hung from it hangs from the nearest of them
+  (`what_hung_from_a_piece_hangs_from_the_one_of_its_pieces_it_was_at`). Their `goes_after` begins anew.
+- **A piece breaks what it falls on as anything loose does**, and so on down: `each_of_three_floors_is_broken_by_the_pieces_of_the_one_above_it`. Nothing carries the chain but
+  the blows. It keeps to the same bounds: `MOST_PIECES_BROKEN_IN_A_STEP` counts pieces of pieces with the rest, and `MOST_LOOSE_PIECES` holds
+  (`a_storm_of_blows_breaks_no_more_a_step_and_leaves_no_more_loose_than_may`).
+- **Where a piece breaks in the step it breaks something else, one blow is spent once** (`GivenBack`). What is struck breaks first and says what it gave back to the
+  piece and how much it took; the piece then breaks with the blow it is left with, and shares out no more than it has after that
+  (`a_piece_that_breaks_as_it_breaks_something_goes_through_it_with_no_more_than_it_brought`). What broke is forgotten by whatever it struck that waits its turn, for
+  there is nothing left to give back to. A chain of floors gains nothing in any step something breaks in; pressing apart pieces that slipped through one another gives up to
+  three thousandths of the whole fall in one step (`a_chain_of_floors_never_has_more_energy_than_its_height_gave_it`).
+- **It is the same to the bit at every frame rate and on a tape**
+  (`pieces_that_break_again_lie_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`), and a `shard` says how it was cut further (`further`, `further_into`), so a save brings
+  back the same pieces, one that was about to break too (`what_broke_again_comes_back_from_a_save_and_what_was_about_to_does_so_after_it`), and so does the network
+  (`pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined`). A save from before says neither and its pieces break no further
+  (`a_save_that_says_nothing_of_breaking_further_comes_back_as_it_lay`). After a load bodies touch anew, so what tumbles on from there comes to lie nearly, not to the
+  bit, where it would have, as anything loose does.
+
+### What pieces strike is told
+
+- **`tells_over` newton-seconds asks for it**, and at 0, which is what a `breaks` says unless told otherwise, nothing is worked out and no script hears anything new. What a loose
+  piece strikes at least as hard, or is struck by, is told as `strikes` to the whole it is of and all above it, and as `struck` to what it struck and all above that
+  (`what_a_loose_piece_strikes_is_told_to_what_broke_to_what_it_struck_and_to_all_above_them`). With both under one entity, that one hears both. The engine makes no sound, dust or wound of it:
+  `scenes/scripts/rubble.rhai` does.
+- **It says the wholes and never the piece** (`thing`, `other`, `at`, `hard`, `kilograms`): a script hears it in the frame, when at a low frame rate the piece may have broken or gone in a later step,
+  and a handle to it would be good on one machine and not on another. A piece of something else that broke is told as that
+  (`a_piece_that_strikes_what_broke_already_tells_the_whole_that_was_and_never_a_piece`); pieces of one whole that strike each other are silent.
+- **How hard is what the contact brings beyond the step before** (`jolted`), so one landing is told once and lying there never. Where a piece strikes several things in one step
+  they are one blow, told of the one it struck hardest.
+- **It costs only where something listens**: the pieces are looked at if any script has `told`, and one is told only if somebody above either side does. At most
+  `MOST_STRIKES_TOLD_IN_A_STEP` are told a step, the hardest (`of_many_strikes_in_one_step_the_hardest_few_are_told`), whatever the frame rate. Asking moves no piece
+  (`nothing_is_told_of_strikes_unless_it_is_asked_for_and_asking_moves_no_piece`). Who joined over the network breaks nothing and tells nothing of it, as with `broke`: the host's scripts hear.
 
 ## In a flat scene
 
@@ -145,6 +206,10 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   nudged swung ever wider instead of coming to rest, and kept the heap around it awake for as long as it lay there
   (`a_piece_nudged_on_a_ball_rests_there_where_anything_else_swings_ever_wider`). Of 49 ways of numbering the same entities all rest within 230 steps, where two took over
   1200 (`a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered`). Only pieces are held back, so a barrel rolls in a plane as far as it does in 3D.
+- **Pieces of pieces are prisms as their pieces are**, and break again, tell and come to rest by all of the above
+  (`pieces_seen_from_the_side_and_from_above_break_again_the_same_to_the_bit_and_on_a_tape`,
+  `pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_energy_than_the_fall`). A heavy ball that ends on a heap of its crumbs may rock on them for
+  long: of 21 ways of numbering and breaking the wall and the crate of the tests, 19 rest within 3 seconds and two in 9 and 12.
 - **Something solid is felt as if it were not turned out of the picture while it is whole**, as anything in a plane is, and its pieces are felt as they are seen. So a crate
   with a `pitch` may break into pieces that begin some way in the floor and are pressed out of it, which gave them a fiftieth of the fall at the worst, and the `solid` of a wall seen from its end is given the size it has
   as seen.
@@ -183,6 +248,8 @@ and the sprite of a wheel dropped beside them. `G` throws more.
   piece's in a flat scene, and in 3D a hull as deep as the solid
   (`flat_things_of_a_scene_that_is_not_flat_break_as_cards_as_deep_as_their_solid_is`). One whose form is not here yet waits where it is
   (`a_shard_without_a_model_waits_where_it_is_until_the_form_of_its_piece_is_laid_down`).
+- **A shape and a sprite are cut further as a model is** (`FlatChip`), and their pieces break again
+  (`pieces_of_a_flat_shape_and_of_a_sprite_break_again_the_same_and_come_back_from_a_save`). A small piece of a picture may show few of its samples and be ragged for it.
 - **The rest is what models have**: the same to the bit at every frame rate and on a tape
   (`what_is_flat_breaks_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`), in a save
   (`what_was_flat_and_broke_comes_back_from_a_save_in_the_same_pieces`) and for who joined
@@ -194,6 +261,12 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
 
 - **Cutting**: 4 milliseconds for a wall into 56, 6 for a crate of 216 triangles into 28, 20 for a ball of 2208 into 32 and 45 to 60 into 128; found on the
   shelf again, a tenth of that. A ball of 2208 triangles is held as 19 000 with its 32 pieces.
+- **Cutting further** (`what_cutting_further_costs`), and what it holds in corners and indices beyond the whole: a wall into 56 is 3.8 milliseconds, 1800 triangles and 73 KiB, and once
+  further into 5 each 10, 9800 and 410; a crate into 28 is 6, 5800 and 200, once further 21, 24 000 and 810 and twice 74, 85 000 and 2900; a ball of 2208 triangles into 32 is 14, 17 000 and
+  520, once further 46, 63 000 and 2000 and twice 143, 197 000 and 6400. So each level is about four times the one before it: one is enough for most, and twice is for what
+  breaks into few pieces at first and is looked at closely.
+- **Pieces that may break again or tell what they strike** (`what_a_step_costs_while_pieces_that_may_break_again_tumble`): sixteen crates of 28 dropped at once, 448 loose, take 3.5 to
+  3.7 milliseconds a step in the worst second, and 0.1 to 0.4 more where each is asked what struck it, under a microsecond a piece.
 - **A step**: 5000 things that may break and do not are a third of a millisecond. A crate that breaks into 28 is about one, once. A loose piece
   is some 10 microseconds while it tumbles among others and 2 to 4 once it lies: 476 of them 4.5 to 7.5 milliseconds a step at the worst second and 1 to 3
   after, which is why `MOST_LOOSE_PIECES` is 512 and a scene that breaks much gives a shorter `goes_after`.
@@ -202,7 +275,7 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
   1.6 and 3.4, so the plane saves a seventh while they tumble. By the seventh second it is 0.16, 0.18 and 0.22 milliseconds in the plane and
   0.3, 0.8 and 1.6 in 3D.
 - **Cutting what is flat** (`what_cutting_what_is_flat_costs`): a rounded rectangle into 24 pieces is 0.9 milliseconds and into 128 is 16, a picture 2.1 and 18 for each
-  frame of its sheet, the frames side by side on the machine's threads. A script that makes a shape of 128 pieces so makes one late frame, and one of a few dozen does not.
+  frame of its sheet, the frames side by side on the machine's threads. Once further into 5 each is some 9 and 11 for 24, and 65 for 128 of either. A script that makes a shape of 128 pieces so makes one late frame, and one of a few dozen does not.
 - **5000 wholes of a flat scene that stand still are looked through** in 7 microseconds a frame, and nothing is looked at in 3D
   (`what_it_costs_to_look_through_thousands_of_wholes_that_stand_still`).
 - **Sixteen walls of 56 pieces struck together** (`what_a_row_of_walls_struck_together_costs`): the steps they break in take 1.1 to 1.9 milliseconds each. Broken all in one
@@ -212,3 +285,6 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
 
 `scenes/breaking.toml` is the sample: a crate is dropped, a ball is thrown at a wall a second in, a crate under another is struck by the script
 at two, and `G` throws more. `laurus plain crate <file.glb>` and `laurus plain wall <file.glb>` make its models.
+
+`scenes/rubble.toml` is the sample of pieces that break on: a ball falls on the uppermost of three floors, whose pieces break the next and theirs the last, breaking again where they
+strike hard, and `scenes/scripts/rubble.rhai` raises dust and a knock where it is told that one struck. In `scenes/smash.toml` the crate, the disc and the wheel break again.

@@ -29,11 +29,20 @@ pub struct Face {
     pub outline: Polygon,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Keeps {
     Before,
     Beyond,
 }
+
+#[derive(Clone, Copy, Debug)]
+struct Border {
+    plane: Plane,
+    keeps: Keeps,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Room(Vec<Border>);
 
 fn in_order(one: DVec3, other: DVec3) -> Ordering {
     one.x
@@ -82,8 +91,12 @@ impl Plane {
         }
     }
 
+    fn keeps(&self, at: DVec3, keeps: Keeps) -> bool {
+        self.is_beyond(at) == (keeps == Keeps::Beyond)
+    }
+
     fn cut(&self, polygon: &Polygon, keeps: Keeps) -> Polygon {
-        let is_kept = |corner: &Cornered| self.is_beyond(corner.at) == (keeps == Keeps::Beyond);
+        let is_kept = |corner: &Cornered| self.keeps(corner.at, keeps);
         let mut kept = Polygon::with_capacity(polygon.len() + 1);
 
         for (index, corner) in polygon.iter().enumerate() {
@@ -103,6 +116,37 @@ impl Plane {
         }
 
         kept
+    }
+}
+
+impl Room {
+    pub fn within(&self, faces: &[Face], cell: usize) -> Self {
+        let between = faces.iter().filter_map(|face| {
+            let keeps = match face.between {
+                [one, _] if one == cell => Keeps::Before,
+                [_, other] if other == cell => Keeps::Beyond,
+                _ => return None,
+            };
+
+            Some(Border {
+                plane: face.plane,
+                keeps,
+            })
+        });
+
+        Self(self.0.iter().copied().chain(between).collect())
+    }
+
+    pub fn holds(&self, at: DVec3) -> bool {
+        self.0
+            .iter()
+            .all(|border| border.plane.keeps(at, border.keeps))
+    }
+
+    pub fn left_of(&self, polygon: Polygon) -> Polygon {
+        self.0.iter().fold(polygon, |left, border| {
+            border.plane.cut(&left, border.keeps)
+        })
     }
 }
 
@@ -170,6 +214,18 @@ impl Cells {
                 (
                     *cell,
                     self.within(whole.clone(), *cell, near.iter().copied()),
+                )
+            })
+            .filter(|(_, polygon)| !polygon.is_empty())
+            .collect()
+    }
+
+    pub fn each_part_of(&self, polygon: &Polygon) -> Vec<(usize, Polygon)> {
+        (0..self.sites.len())
+            .map(|cell| {
+                (
+                    cell,
+                    self.within(polygon.clone(), cell, 0..self.sites.len()),
                 )
             })
             .filter(|(_, polygon)| !polygon.is_empty())

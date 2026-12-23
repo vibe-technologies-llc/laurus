@@ -377,7 +377,10 @@ its `struck_over`, so a script's push and a thrown ball fell it alike. They are 
 (`physics.md`, *Ragdolls*).
 
 **What `breaks` is broken by `strike(thing, at, impulse)`** too, which gives whether the blow is hard enough; it breaks in the step to come,
-and `told("broke", thing)` is called of it and all above it. Setting `is_broken` breaks it where it stands (`breaking.md`).
+and `told("broke", thing)` is called of it and all above it. Setting `is_broken` breaks it where it stands. Where `further` says so a piece that
+came loose is struck the same way, and one of the last size gives false. Where its `tells_over` is above 0, `told("strikes", hit)` is called of it and all above it for what its
+loose pieces strike, and `told("struck", hit)` of what they struck and all above that; `hit` is a table of the `thing` that broke, the `other` that was struck,
+`at`, how `hard` in newton-seconds and the `kilograms` of the piece (`breaking.md`, *What pieces strike is told*).
 
 **A mark is left by `leave_mark(met, decal)`** where a ray met something, or `leave_mark(on, at, facing, decal)`
 (`decals.md`).

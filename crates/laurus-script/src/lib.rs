@@ -37,9 +37,9 @@ pub use crate::{
     quoted::{Quoted, quoted_in},
     running::{
         Answered, CONSOLE, Faults, Helped, MOST_TAKEN, Resumes, Scripts, Slate, any_script_answers,
-        bytes_scripts_keep, files_used_by, running_file, script_keeps, script_keeps_the,
-        scripts_answer, scripts_answer_each, scripts_are_known, scripts_begin, scripts_each_frame,
-        scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
+        bytes_scripts_keep, files_used_by, running_file, script_answers, script_keeps,
+        script_keeps_the, scripts_answer, scripts_answer_each, scripts_are_known, scripts_begin,
+        scripts_each_frame, scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
     },
     runs::{Halts, where_it_halts},
     said::Said,

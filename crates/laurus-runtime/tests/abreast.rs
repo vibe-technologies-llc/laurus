@@ -12,7 +12,7 @@ use crate::staging::Scratch;
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const FRAMES_PLAYED: usize = 10 * 60;
-const SAMPLES: [&str; 9] = [
+const SAMPLES: [&str; 10] = [
     "arrival.toml",
     "breaking.toml",
     "car.toml",
@@ -20,6 +20,7 @@ const SAMPLES: [&str; 9] = [
     "crowd.toml",
     "gale.toml",
     "ragdoll.toml",
+    "rubble.toml",
     "watch.toml",
     "weather.toml",
 ];

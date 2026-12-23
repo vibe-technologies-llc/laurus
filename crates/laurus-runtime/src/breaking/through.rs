@@ -19,7 +19,7 @@ pub struct Through {
     pub given_back: f64,
 }
 
-fn joules_of(striker: &Striker, velocity: DVec3) -> f64 {
+pub fn joules_of(striker: &Striker, velocity: DVec3) -> f64 {
     0.5 * striker.kilograms * velocity.length_squared()
 }
 

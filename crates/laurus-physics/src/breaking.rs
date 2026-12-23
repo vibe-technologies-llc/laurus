@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{component::Component, entity::Entity, hierarchy::ChildOf, world::World};
 use glam::DVec3;
-use laurus_core::Through;
+use laurus_core::{
+    FEWEST_PIECES_OF_A_PIECE, Further, MOST_PIECES_OF_A_PIECE, MOST_TIMES_A_PIECE_BREAKS, Through,
+};
 use laurus_scene::Kind;
 use rapier3d_f64::prelude::ColliderHandle;
 
@@ -17,6 +19,12 @@ const BLOW: Kind = Kind::number(0.0, 1e9, "N·s");
 const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const SECONDS: Kind = Kind::number(0.0, 3600.0, "s");
 const PIECES: Kind = Kind::number(2.0, 128.0, "");
+const TIMES_FURTHER: Kind = Kind::number(0.0, MOST_TIMES_A_PIECE_BREAKS as f64, "");
+const PIECES_OF_A_PIECE: Kind = Kind::number(
+    FEWEST_PIECES_OF_A_PIECE as f64,
+    MOST_PIECES_OF_A_PIECE as f64,
+    "",
+);
 const ANY_NUMBER: Kind = Kind::number(0.0, u32::MAX as f64, "");
 
 laurus_scene::part! {
@@ -28,11 +36,16 @@ laurus_scene::part! {
         reaches: f32 = 0.6, METRES, "How far around a blow it only just gives way to pieces come loose, in metres; a harder one reaches further.";
         holds_below: f32 = 0.0, METRES, "How high above its foot its pieces hold to where they stand, in metres; at 0 none do, and all of it falls.";
         goes_after: f32 = 30.0, SECONDS, "How many seconds after a piece came loose it goes; 0 leaves it lying.";
+        further: u32 = 0, TIMES_FURTHER, "How many times more a piece that came loose may break into smaller ones where it is struck hard enough; at 0 none does.";
+        further_into: u32 = 5, PIECES_OF_A_PIECE, "How many pieces each piece breaks into.";
+        further_over: f32 = 20.0, BLOW, "How hard a blow breaks a piece that came loose, in newton-seconds.";
+        tells_over: f32 = 0.0, BLOW, "How hard a loose piece must strike something for scripts to be told, in newton-seconds; at 0 they never are.";
         is_broken: bool = false, Kind::Flag, "Whether it broke.";
     },
     shown: {
         "" [struck_over as "Breaks over" in 0.0 .. 1000.0, pieces in 2.0 .. 100.0, inside as "Colour inside", seed]
         "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0]
+        "Pieces of pieces" [further as "Break again" in 0.0 .. 2.0, further_into as "Each into" in 2.0 .. 8.0, further_over as "Break over" in 0.0 .. 200.0, tells_over as "Told over" in 0.0 .. 200.0]
         "Now" folded [is_broken as "Is broken"]
     }
 }
@@ -47,15 +60,18 @@ laurus_scene::part! {
         goes_at: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game it goes in, or nothing while it stays.";
         slips_until: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game until which it goes past the other pieces, or nothing while it meets them.";
         through: Option<[f32; 3]> = None, Kind::Place, "In a flat scene, the way through the picture in the model's own axes, along which it was cut from front to back, or nothing where it was cut in depth too.";
+        further: u32 = 0, TIMES_FURTHER, "How many times the pieces of the whole were cut further.";
+        further_into: u32 = 5, PIECES_OF_A_PIECE, "How many pieces each was cut further into.";
     }
 }
 
 impl Breaks {
-    pub const fn cuts(&self, through: Option<Through>) -> Cuts {
+    pub fn cuts(&self, through: Option<Through>) -> Cuts {
         Cuts {
             pieces: self.pieces,
             seed: self.seed,
             through,
+            further: Further::of(self.further, self.further_into),
         }
     }
 }
@@ -66,6 +82,7 @@ impl Shard {
             pieces: self.pieces,
             seed: self.seed,
             through: self.through.and_then(Through::written_as),
+            further: Further::of(self.further, self.further_into),
         }
     }
 }
@@ -90,6 +107,10 @@ impl Borne {
 impl Striker {
     pub fn came_at(&self) -> DVec3 {
         self.velocity + self.impulse / self.kilograms
+    }
+
+    pub fn joules_lost(&self) -> f64 {
+        0.5 * self.kilograms * (self.came_at().length_squared() - self.velocity.length_squared())
     }
 }
 

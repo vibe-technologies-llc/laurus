@@ -79,6 +79,7 @@ pub struct Blow {
 pub struct Pressed {
     pub blow: Blow,
     pub joules: f64,
+    pub hardest_by: Option<Entity>,
 }
 
 #[derive(Debug, Default, Component)]
@@ -687,7 +688,7 @@ pub fn pressed_by(
 ) -> Option<Pressed> {
     let mut whole = DVec3::ZERO;
     let mut joules = 0.0;
-    let mut hardest: Option<(f64, DVec3)> = None;
+    let mut hardest: Option<(f64, DVec3, ColliderHandle)> = None;
 
     for pressing in pressing_on(world, entity)? {
         let Pressing {
@@ -705,16 +706,19 @@ pub fn pressed_by(
         joules += joules_lost_by(by, on_it);
 
         if let Some(at) = at
-            && hardest.is_none_or(|(most, _)| on_it.length() > most)
+            && hardest.is_none_or(|(most, ..)| on_it.length() > most)
         {
-            hardest = Some((on_it.length(), at));
+            hardest = Some((on_it.length(), at, solid));
         }
     }
 
-    let (_, at) = hardest?;
+    let (_, at, solid) = hardest?;
 
-    (whole.is_finite() && whole != DVec3::ZERO).then_some(Pressed {
+    (whole.is_finite() && whole != DVec3::ZERO).then(|| Pressed {
         blow: Blow { at, impulse: whole },
         joules,
+        hardest_by: world
+            .get_resource::<Physics>()
+            .and_then(|physics| physics.owner_of(solid)),
     })
 }

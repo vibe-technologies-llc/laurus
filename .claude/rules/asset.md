@@ -171,7 +171,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   baked into the coordinates (`Layings`), a camera, a cone, an index, and what a material that is unlit or of specular and gloss does not have.
   A pointer at a material or a lamp the document lacks refuses it. A model stored before has no dials (`with_no_dials`).
 - **A model may be stored cut into pieces** (`chips`, none in what was stored before they were; `with_no_chips`), beside the one it was cut from
-  and named by it, so a new cook of the model cuts it anew (`breaking.md`).
+  and named by it, so a new cook of the model cuts it anew (`breaking.md`). How many pieces each piece was cut further into stands behind its slots
+  (`model/levels.rs`), and none of a model stored before that breaks again (`with_no_piece_that_breaks_further`).
 - **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge
   catches the light. A place's scale is one number, so every size is a file of its own, of a few kilobytes.
 

@@ -215,6 +215,7 @@ mod tests {
                             square_metres: 1.0,
                         })
                         .collect(),
+                    breaks_into: 0,
                 }
             })
             .collect()

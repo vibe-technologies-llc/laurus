@@ -14,7 +14,7 @@ use imgio::{
     basis::BasisCodec,
     ktx2::{Supercompression, WriteOptions},
 };
-use laurus_core::{BYTES_OF_A_CORNER, Coding, Seen, Through};
+use laurus_core::{BYTES_OF_A_CORNER, Coding, Further, Seen, Through};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
@@ -38,8 +38,8 @@ use crate::{
         pages::{
             Paged,
             tests::{
-                pressed_before_slots_were_named, pressed_before_stuff_was_told,
-                with_right_digests as with_right_digests_of_pages,
+                pressed_before_pieces_broke_further, pressed_before_slots_were_named,
+                pressed_before_stuff_was_told, with_right_digests as with_right_digests_of_pages,
             },
         },
         tests::{
@@ -261,8 +261,15 @@ fn model_holds(model: &Model) {
 }
 
 fn pieces_hold(model: &Model) {
-    for through in [None, Through::written_as([0.3, -0.2, 0.9])] {
-        let Ok(cut) = chipped(model, Cutting::into(5, 3).seen_through(through)) else {
+    for (through, further) in [
+        (None, None),
+        (Through::written_as([0.3, -0.2, 0.9]), Further::of(1, 3)),
+    ] {
+        let cutting = Cutting::into(5, 3)
+            .seen_through(through)
+            .breaking_further(further);
+
+        let Ok(cut) = chipped(model, cutting) else {
             continue;
         };
         let both = model.clone().beside_its_chips(cut);
@@ -439,6 +446,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_pages = pressed_before_any_came_in_pages(with_a_hierarchy());
     let before_stuff = pressed_before_stuff_was_told(with_a_hierarchy());
     let before_slots = pressed_before_slots_were_named(with_a_hierarchy());
+    let before_levels = pressed_before_pieces_broke_further(with_a_hierarchy());
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -455,6 +463,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_pages,
         saying_before_stuff,
         saying_before_slots,
+        saying_before_levels,
     ] = [
         before_besides,
         before_hierarchies,
@@ -467,6 +476,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &before_pages,
         &before_stuff,
         &before_slots,
+        &before_levels,
     ]
     .map(saying_how);
 
@@ -498,6 +508,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_pages,
         &saying_before_stuff,
         &saying_before_slots,
+        &saying_before_levels,
     ]
     .into_iter()
     .enumerate()

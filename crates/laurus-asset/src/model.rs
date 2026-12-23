@@ -1,3 +1,4 @@
+mod levels;
 pub mod pages;
 mod slots;
 mod stuff;
@@ -7,11 +8,12 @@ use std::{iter, sync::Arc};
 
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Grid, Hierarchy, Hold,
-    MOST_SETS_BESIDE, Morph, PackedShift, Sampling, Sets, Shift, WORDS_OF_A_SHIFT,
-    spot_of_a_corner,
+    MOST_PIECES_OF_A_PIECE, MOST_SETS_BESIDE, Morph, PackedShift, Sampling, Sets, Shift,
+    WORDS_OF_A_SHIFT, spot_of_a_corner,
 };
 
 pub use self::{
+    levels::{BreaksInto, InLevels, read_levels, write_levels},
     slots::{read_slots, write_slots},
     stuff::Stuff,
     variants::{NoSuchVariant, Variant, Worn, with_no_variants},
@@ -29,6 +31,7 @@ use crate::{
 
 pub const BYTES_OF_A_NAME: usize = 32;
 pub const MOST_CHIPS: usize = 128;
+pub const MOST_CHIPS_IN_ALL: usize = MOST_CHIPS * (1 + MOST_PIECES_OF_A_PIECE as usize);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoughnessIn {
@@ -185,6 +188,7 @@ pub struct Chip {
     pub cubic_metres: f32,
     pub placings: u32,
     pub touches: Vec<Touch>,
+    pub breaks_into: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -470,6 +474,7 @@ fn read_chip(reader: &mut Reader<'_>) -> Result<Chip> {
                 square_metres: reader.float()?,
             })
         })?,
+        breaks_into: 0,
     })
 }
 
@@ -831,6 +836,7 @@ impl Model {
 
         write_what_each_is_said_to_be(&mut writer, &self.materials);
         write_slots(&mut writer, &self.slots);
+        write_levels(&mut writer, &self.chips);
         writer.done()
     }
 
@@ -1039,7 +1045,7 @@ impl Model {
         let placed: u64 = self.chips.iter().map(|chip| u64::from(chip.placings)).sum();
 
         placed <= self.placings.len() as u64
-            && self.chips.len() <= MOST_CHIPS
+            && levels::levels_are_sound(&self.chips)
             && self.chips.iter().all(|chip| {
                 chip.cubic_metres > 0.0
                     && chip
@@ -1070,6 +1076,7 @@ impl Model {
 
         read_what_each_is_said_to_be(&mut reader, &mut model.materials)?;
         model.slots = read_slots(&mut reader)?;
+        read_levels(&mut reader, &mut model.chips)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1210,9 +1217,9 @@ pub mod tests {
     };
 
     use super::{
-        Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model,
-        NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Stuff, Surface, Textured, Touch,
-        Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_dials,
+        Chip, Clump, Cut, Edged, Follows, InLevels as _, Inside, Lamp, Light, Material, Mesh,
+        Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Stuff, Surface, Textured,
+        Touch, Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_dials,
         with_no_hierarchy, with_no_morphs, with_no_variants, with_nothing_beside_its_corners,
         with_textures_that_repeat,
     };
@@ -1246,7 +1253,8 @@ pub mod tests {
     pub const BYTES_OF_NO_DIALS: usize = 4 + 4 + BYTES_OF_NO_PAGES;
     pub const BYTES_OF_NO_PAGES: usize = 4 + 4 + BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF;
     pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4 + BYTES_OF_NO_SLOTS;
-    pub const BYTES_OF_NO_SLOTS: usize = 4;
+    pub const BYTES_OF_NO_SLOTS: usize = 4 + BYTES_OF_NO_LEVELS;
+    pub const BYTES_OF_NO_LEVELS: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1499,16 +1507,19 @@ pub mod tests {
                     morphs: (follows != Follows::Nothing).then_some(1),
                 })
                 .to_vec(),
-            chips: vec![Chip {
-                middle: [0.5; 3],
-                reach: [[0.0; 3], [1.0; 3]],
-                cubic_metres: 0.75,
-                placings: 1,
-                touches: vec![Touch {
-                    chip: 0,
-                    square_metres: 0.25,
-                }],
-            }],
+            chips: [1, 0]
+                .map(|breaks_into| Chip {
+                    middle: [0.5; 3],
+                    reach: [[0.0; 3], [1.0; 3]],
+                    cubic_metres: 0.75,
+                    placings: 1,
+                    touches: vec![Touch {
+                        chip: 0,
+                        square_metres: 0.25,
+                    }],
+                    breaks_into,
+                })
+                .to_vec(),
             lamps: vec![
                 Lamp {
                     light: Light::Sun { lux: [1e5; 3] },
@@ -1594,7 +1605,21 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_slots_were_named(mut model: Model) -> Model {
+    pub fn before_pieces_broke_further(mut model: Model) -> Model {
+        let of_the_whole = model.chips.of_the_whole().len();
+
+        model.chips.truncate(of_the_whole);
+
+        for chip in &mut model.chips {
+            chip.breaks_into = 0;
+        }
+
+        model
+    }
+
+    pub fn before_slots_were_named(model: Model) -> Model {
+        let mut model = before_pieces_broke_further(model);
+
         model.slots.clear();
 
         model
@@ -2041,7 +2066,7 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 42] = [
+        let naming_wrongly: [fn(&mut Model); 44] = [
             |model| model.variants[0].worn[0].mesh = 1,
             |model| model.variants[0].worn[0].material = 2,
             |model| model.variants[1].worn[0].instead = Some(1),
@@ -2050,7 +2075,9 @@ pub mod tests {
             |model| model.alternates[0].morphs.truncate(1),
             |model| model.alternates[0].holds.clear(),
             |model| model.chips[0].placings = 4,
-            |model| model.chips[0].touches[0].chip = 1,
+            |model| model.chips[0].touches[0].chip = 2,
+            |model| model.chips[0].breaks_into = 2,
+            |model| model.chips.swap(0, 1),
             |model| model.chips[0].cubic_metres = 0.0,
             |model| model.meshes[0].hierarchy.topmost = 1,
             |model| model.meshes[0].indices[2] = 3,

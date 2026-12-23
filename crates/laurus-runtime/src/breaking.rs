@@ -1,5 +1,8 @@
 pub mod flat;
+mod further;
+mod given_back;
 mod loosened;
+mod strikes;
 #[cfg(test)]
 pub mod tests;
 mod through;
@@ -8,6 +11,7 @@ mod waiting;
 use std::{
     collections::{BTreeMap, BTreeSet},
     f64::consts::PI,
+    ops::Range,
     sync::Arc,
 };
 
@@ -18,8 +22,9 @@ use bevy_ecs::{
     query::{Or, With, Without},
     world::{EntityWorldMut, World},
 };
-use glam::DVec3;
-use laurus_asset::{Chip, MOST_CHIPS};
+use glam::{DVec3, Vec3};
+use laurus_asset::{Chip, InLevels, MOST_CHIPS};
+use laurus_core::Further;
 use laurus_physics::{
     Blow, Body, Borne, Breaks, Cuts, Moving, Plane, Pressed, Shard, Solid, jolted, strikers_of,
     weighs,
@@ -29,10 +34,13 @@ use laurus_scene::{Clock, FlatShape, Id, Known, Model, Place, Sprite, Standing, 
 pub use self::waiting::{AboutToBreak, STRIKERS, WHO};
 use self::{
     flat::{cut_of, flat_pieces_are_formed},
+    further::{BreaksFurther, what_lies_loose_due},
+    given_back::GivenBack,
     loosened::{
         Piece, Thrown, comes_loose, held_below, is_reached, joules_of, kept_within, kilograms_near,
         thrown,
     },
+    strikes::are_told,
     through::Through,
     waiting::Felt,
 };
@@ -62,27 +70,29 @@ const MOST_OF_ONE_NAME: usize = 64;
 #[derive(Clone, Debug, Default, PartialEq, Component)]
 pub struct Struck(Vec<Blow>);
 
-#[derive(Default)]
-struct GivenBack(BTreeMap<Entity, Given>);
-
-#[derive(Default)]
-struct Given {
-    lost: DVec3,
-    gets_back: DVec3,
-}
-
 struct Due {
     whole: Entity,
     struck_at: Entity,
+    number: u32,
+    is_a_loose_piece: bool,
     since: u64,
     felt: Option<Felt>,
 }
 
+struct TornFrom {
+    place: Place,
+    middle: Vec3,
+}
+
 struct Whole {
     entity: Entity,
+    struck_at: Entity,
+    torn_from: Option<TornFrom>,
     breaks: Breaks,
+    gives_way_over: f64,
     stands: Standing,
     chips: Arc<Vec<Chip>>,
+    pieces: Range<usize>,
     middle: DVec3,
     cuts: Cuts,
     plane: Option<Plane>,
@@ -122,14 +132,18 @@ fn hardest(felt: impl IntoIterator<Item = Felt>) -> Option<Felt> {
         .max_by(|one, other| one.hardness().total_cmp(&other.hardness()))
 }
 
-fn felt_by(world: &mut World, entity: Entity, struck_over: f64) -> Option<Felt> {
+fn felt_by(
+    world: &mut World,
+    entity: Entity,
+    (struck_over, jolted): (f64, Option<Pressed>),
+) -> Option<Felt> {
     let struck = world
         .entity_mut(entity)
         .take::<Struck>()
         .into_iter()
         .flat_map(|Struck(blows)| blows)
         .map(Felt::of_nobody);
-    let jolted = jolted(world, entity).map(|Pressed { blow, joules }| Felt {
+    let jolted = jolted.map(|Pressed { blow, joules, .. }| Felt {
         joules,
         is_borne_already: true,
         ..Felt::of_nobody(blow)
@@ -145,10 +159,14 @@ fn felt_by(world: &mut World, entity: Entity, struck_over: f64) -> Option<Felt> 
     Some(Felt { strikers, ..felt })
 }
 
-fn felt_until_now(world: &mut World, entity: Entity, struck_over: f64) -> Option<(u64, Felt)> {
+fn felt_until_now(
+    world: &mut World,
+    entity: Entity,
+    (struck_over, jolted): (f64, Option<Pressed>),
+) -> Option<(u64, Felt)> {
     let now = world.resource::<Clock>().steps;
 
-    let felt = felt_by(world, entity, struck_over);
+    let felt = felt_by(world, entity, (struck_over, jolted));
     let waited = world.entity_mut(entity).take::<AboutToBreak>();
     let since = waited.as_ref().map_or(now, |waited| waited.since);
     let waited = waited.map(|waited| waited.felt(&stands_now(world, entity), now));
@@ -229,7 +247,7 @@ impl Wears {
 
 impl Whole {
     fn reach_of(&self, felt: &Felt) -> f64 {
-        let times = (felt.hardness() / f64::from(self.breaks.struck_over).max(LEAST_BLOW)).cbrt();
+        let times = (felt.hardness() / self.gives_way_over.max(LEAST_BLOW)).cbrt();
 
         f64::from(self.breaks.reaches) * times.clamp(1.0, MOST_TIMES_ITS_REACH)
     }
@@ -264,7 +282,7 @@ impl Whole {
 
         let held = if holds {
             held_below(
-                &self.chips,
+                self.chips.of_the_whole(),
                 (f64::from(self.breaks.holds_below) / scale) as f32,
             )
         } else {
@@ -289,13 +307,27 @@ impl Whole {
     }
 
     fn cubic_metres(&self) -> f64 {
-        let of_the_chips: f64 = self
-            .chips
+        let of_the_chips: f64 = self.chips[self.pieces.clone()]
             .iter()
             .map(|chip| f64::from(chip.cubic_metres))
             .sum();
 
         of_the_chips * f64::from(self.stands.scale()).powi(3)
+    }
+
+    fn holds(&self, chip: &Chip) -> Place {
+        let Some(TornFrom { place, middle }) = &self.torn_from else {
+            return Place {
+                at: chip.middle.map(f64::from),
+                ..Place::default()
+            };
+        };
+        let within = Standing::default().with(place);
+
+        Place {
+            at: within.point(Vec3::from(chip.middle) - *middle).to_array(),
+            ..place.clone()
+        }
     }
 
     fn as_deep_as_it_is_felt(&self, at: DVec3) -> DVec3 {
@@ -345,7 +377,12 @@ impl Drifts {
         .goes_through()
     }
 
-    fn thrown_by(&self, through: &Through, pieces: &[Piece], metres_reached: f64) -> Vec<Thrown> {
+    fn thrown_by(
+        &self,
+        (through, joules_handed_on): (&Through, f64),
+        pieces: &[Piece],
+        metres_reached: f64,
+    ) -> Vec<Thrown> {
         let carried: Vec<Thrown> = pieces
             .iter()
             .map(|piece| Thrown {
@@ -353,8 +390,8 @@ impl Drifts {
                 spin: self.spin,
             })
             .collect();
-        let joules =
-            (joules_of(pieces, &carried) + through.joules) * SHARE_OF_ENERGY_BREAKING_LEAVES;
+        let brought = joules_of(pieces, &carried) + through.joules;
+        let joules = (brought - joules_handed_on).max(0.0) * SHARE_OF_ENERGY_BREAKING_LEAVES;
 
         let thrown: Vec<Thrown> = carried
             .into_iter()
@@ -381,44 +418,12 @@ impl Drifts {
     }
 }
 
-impl Given {
-    fn goes_on_from(&self, velocity: DVec3) -> DVec3 {
-        let fastest = velocity.length().max((velocity + self.lost).length());
-
-        (velocity + self.gets_back).clamp_length_max(fastest)
-    }
-}
-
-impl GivenBack {
-    fn is_given(&mut self, felt: &Felt, through: &Through) {
-        for striker in &felt.strikers {
-            let lost = striker.impulse / striker.kilograms;
-            let given = self.0.entry(striker.entity).or_default();
-
-            given.lost += lost;
-            given.gets_back += lost * through.given_back;
-        }
-    }
-
-    fn goes_on(self, world: &mut World) {
-        for (striker, given) in self.0 {
-            let is_loose = world
-                .get::<Body>(striker)
-                .is_some_and(|body| !body.is_led());
-
-            if let Some(mut moving) = world.get_mut::<Moving>(striker).filter(|_| is_loose) {
-                moving.velocity = given.goes_on_from(moving.velocity.as_dvec3()).as_vec3();
-            }
-        }
-    }
-}
-
 fn falls(
     world: &mut World,
     (whole, felt): (&Whole, &Felt),
     metres_reached: f64,
     (drifts, body): (&Drifts, &Body),
-    falling: &[Falls],
+    (falling, joules_handed_on): (&[Falls], f64),
 ) -> Through {
     let now = seconds_now(world);
     let goes_after = f64::from(whole.breaks.goes_after);
@@ -427,13 +432,13 @@ fn falls(
     let is_struck_through = !drifts.is_loose && !felt.strikers.is_empty();
     let slips_until = is_struck_through.then_some(now + SECONDS_PIECES_SLIP_PAST_ONE_ANOTHER);
     let pieces: Vec<Piece> = falling.iter().map(|falls| falls.piece).collect();
-    let struck_over = f64::from(whole.breaks.struck_over);
 
-    let through = drifts.is_gone_through(felt, struck_over, &pieces, metres_reached);
+    let through = drifts.is_gone_through(felt, whole.gives_way_over, &pieces, metres_reached);
 
-    for (falls, thrown) in falling
-        .iter()
-        .zip(drifts.thrown_by(&through, &pieces, metres_reached))
+    for (falls, thrown) in
+        falling
+            .iter()
+            .zip(drifts.thrown_by((&through, joules_handed_on), &pieces, metres_reached))
     {
         let mut entity = world.entity_mut(falls.entity);
 
@@ -509,23 +514,44 @@ fn hangs_from_the_nearest_piece(
     }
 }
 
+fn stays_with_the_whole(world: &mut World, whole: Entity, piece: Entity) {
+    let left: Vec<Entity> = world
+        .get::<Children>(piece)
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+
+    for child in left {
+        let place = stands_now(world, whole).place_of(&stands_now(world, child));
+        let mut child = world.entity_mut(child);
+
+        if child.contains::<Place>() {
+            child.insert(place);
+        }
+
+        child.insert(ChildOf(whole));
+    }
+}
+
 fn breaks_apart(
     world: &mut World,
     whole: &Whole,
     wears: &Wears,
-    felt: &Felt,
+    felt: Felt,
     given_back: &mut GivenBack,
 ) {
-    let solid = world.get::<Solid>(whole.entity).cloned();
-    let body = world.get::<Body>(whole.entity).cloned();
-    let is_static = world.get::<Static>(whole.entity).is_some();
+    let struck_at = whole.struck_at;
+    let solid = world.get::<Solid>(struck_at).cloned();
+    let body = world.get::<Body>(struck_at).cloned();
+    let is_static = world.get::<Static>(struck_at).is_some();
     let is_loose = body.as_ref().is_some_and(|body| !body.is_led());
 
-    let all: BTreeSet<u32> = (0..whole.chips.len() as u32).collect();
+    let all: BTreeSet<u32> = whole.pieces.clone().map(|number| number as u32).collect();
     let Loosened {
         pieces,
         metres_reached,
-    } = whole.loosens(&all, felt, !is_loose);
+    } = whole.loosens(&all, &felt, !is_loose);
 
     if pieces.is_empty() {
         return;
@@ -538,14 +564,11 @@ fn breaks_apart(
         ..solid.unwrap_or_default()
     };
     let said_to_weigh = body.as_ref().and_then(|body| body.kilograms).map(f64::from);
-    let kilograms = said_to_weigh.or_else(|| weighs(world, whole.entity));
+    let kilograms = said_to_weigh.or_else(|| weighs(world, struck_at));
     let density = kilograms.map_or(f64::from(solid.density), |kilograms| {
         kilograms / whole.cubic_metres()
     });
-    let moving = world
-        .get::<Moving>(whole.entity)
-        .copied()
-        .unwrap_or_default();
+    let moving = world.get::<Moving>(struck_at).copied().unwrap_or_default();
     let of_the_blow = if is_loose && felt.is_borne_already {
         felt.blow.impulse / (density * whole.cubic_metres())
     } else {
@@ -558,17 +581,19 @@ fn breaks_apart(
         velocity: moving.velocity.as_dvec3() - of_the_blow,
         spin: moving.spin.as_dvec3(),
     };
+    let (felt, joules_handed_on) = if whole.torn_from.is_some() {
+        given_back.has_had_its_share(struck_at, felt, density * whole.cubic_metres())
+    } else {
+        (felt, 0.0)
+    };
     let children: Vec<Entity> = world
-        .get::<Children>(whole.entity)
+        .get::<Children>(struck_at)
         .into_iter()
         .flatten()
         .copied()
         .collect();
 
-    let borne = world
-        .get::<Borne>(whole.entity)
-        .copied()
-        .unwrap_or_default();
+    let borne = world.get::<Borne>(struck_at).copied().unwrap_or_default();
     let borne = if felt.is_borne_already {
         borne.before(&felt.blow)
     } else {
@@ -576,7 +601,7 @@ fn breaks_apart(
     };
 
     world
-        .entity_mut(whole.entity)
+        .entity_mut(struck_at)
         .remove::<(Model, FlatShape, Sprite, Solid, Body, Moving, Borne)>();
 
     if let Some(mut breaks) = world.get_mut::<Breaks>(whole.entity)
@@ -585,21 +610,25 @@ fn breaks_apart(
         breaks.is_broken = true;
     }
 
-    let shards: BTreeMap<u32, Entity> = (0..)
-        .zip(&*whole.chips)
+    let shards: BTreeMap<u32, Entity> = all
+        .iter()
+        .zip(&whole.chips[whole.pieces.clone()])
         .map(|(number, chip)| {
+            let number = *number;
             let mut shard = world.spawn((
                 Standing::default(),
-                Place {
-                    at: chip.middle.map(f64::from),
-                    ..Place::default()
-                },
+                whole.holds(chip),
                 Shard {
                     number,
                     pieces: whole.cuts.pieces,
                     seed: whole.cuts.seed,
                     through: whole.cuts.through.map(|through| through.written()),
                     inside: whole.breaks.inside,
+                    further: whole.cuts.further.map_or(0, Further::times),
+                    further_into: whole
+                        .cuts
+                        .further
+                        .map_or_else(|| Shard::default().further_into, Further::pieces),
                     ..Shard::default()
                 },
                 solid.clone(),
@@ -644,14 +673,19 @@ fn breaks_apart(
 
     let through = falls(
         world,
-        (whole, felt),
+        (whole, &felt),
         metres_reached,
         (&drifts, &body),
-        &falling,
+        (&falling, joules_handed_on),
     );
 
-    given_back.is_given(felt, &through);
+    given_back.is_given(&felt, &through);
     hangs_from_the_nearest_piece(world, whole, children, &shards);
+
+    if whole.torn_from.is_some() {
+        stays_with_the_whole(world, whole.entity, struck_at);
+        world.entity_mut(struck_at).despawn();
+    }
 }
 
 fn breaks_further(world: &mut World, whole: &Whole, felt: &Felt, given_back: &mut GivenBack) {
@@ -691,13 +725,52 @@ fn breaks_further(world: &mut World, whole: &Whole, felt: &Felt, given_back: &mu
         (whole, felt),
         metres_reached,
         (&stands_still, &Body::default()),
-        &falling,
+        (&falling, 0.0),
     );
 
     given_back.is_given(felt, &through);
 }
 
 impl Due {
+    fn is_taken_apart(&self) -> bool {
+        self.struck_at == self.whole || self.is_a_loose_piece
+    }
+
+    fn struck_from(&self) -> Entity {
+        if self.is_a_loose_piece {
+            self.struck_at
+        } else {
+            self.whole
+        }
+    }
+
+    fn torn_from(&self, world: &World, chips: &[Chip]) -> Option<TornFrom> {
+        let chip = chips
+            .get(self.number as usize)
+            .filter(|_| self.is_a_loose_piece)?;
+
+        Some(TornFrom {
+            place: world.get::<Place>(self.struck_at)?.clone(),
+            middle: chip.middle.into(),
+        })
+    }
+
+    fn pieces(&self, chips: &[Chip]) -> Range<usize> {
+        if self.is_a_loose_piece {
+            chips.pieces_of(self.number as usize)
+        } else {
+            0..chips.of_the_whole().len()
+        }
+    }
+
+    fn holds_together(&self, world: &World, chips: &[Chip]) -> usize {
+        if self.is_taken_apart() {
+            self.pieces(chips).len()
+        } else {
+            standing_shards(world, self.whole).len()
+        }
+    }
+
     fn waits(self, world: &mut World) {
         let stands = stands_now(world, self.struck_at);
 
@@ -738,13 +811,31 @@ impl Due {
             return;
         };
 
-        let stands = stands_now(world, self.whole);
+        let torn_from = self.torn_from(world, &chips);
+        let stands = stands_now(world, self.struck_from());
+
+        let stands = torn_from.as_ref().map_or(stands, |torn| Standing {
+            at: stands.point(-torn.middle),
+            ..stands
+        });
+        let pieces = self.pieces(&chips);
+        let is_taken_apart = self.is_taken_apart();
+        let gives_way_over = f64::from(if self.is_a_loose_piece {
+            breaks.further_over
+        } else {
+            breaks.struck_over
+        });
+
         let whole = Whole {
             entity: self.whole,
+            struck_at: self.struck_at,
+            torn_from,
             breaks,
+            gives_way_over,
             stands,
-            middle: middle_of(&chips, &stands),
+            middle: middle_of(&chips[pieces.clone()], &stands),
             chips,
+            pieces,
             cuts,
             plane: Plane::of_the_world(world),
         };
@@ -756,8 +847,8 @@ impl Due {
             })
         }));
 
-        if self.struck_at == self.whole {
-            breaks_apart(world, &whole, &wears, &felt, given_back);
+        if is_taken_apart {
+            breaks_apart(world, &whole, &wears, felt, given_back);
         } else {
             breaks_further(world, &whole, &felt, given_back);
         }
@@ -777,7 +868,8 @@ fn wholes_due(world: &mut World) -> Vec<Due> {
     may_break
         .into_iter()
         .filter_map(|(entity, struck_over, is_broken_by_hand)| {
-            let felt = felt_until_now(world, entity, struck_over);
+            let jolted = jolted(world, entity);
+            let felt = felt_until_now(world, entity, (struck_over, jolted));
 
             if !is_broken_by_hand && felt.is_none() {
                 return None;
@@ -788,6 +880,8 @@ fn wholes_due(world: &mut World) -> Vec<Due> {
             Some(Due {
                 whole: entity,
                 struck_at: entity,
+                number: 0,
+                is_a_loose_piece: false,
                 since: since.unwrap_or_default(),
                 felt,
             })
@@ -816,7 +910,9 @@ fn what_still_stands_due(world: &mut World) -> Vec<Due> {
         else {
             continue;
         };
-        let Some((since, felt)) = felt_until_now(world, shard, struck_over) else {
+        let jolted = jolted(world, shard);
+
+        let Some((since, felt)) = felt_until_now(world, shard, (struck_over, jolted)) else {
             continue;
         };
 
@@ -836,6 +932,8 @@ fn what_still_stands_due(world: &mut World) -> Vec<Due> {
         .map(|(whole, (struck_at, since, felt))| Due {
             whole,
             struck_at,
+            number: 0,
+            is_a_loose_piece: false,
             since,
             felt: Some(felt),
         })
@@ -854,6 +952,7 @@ fn in_turn(world: &World, mut due: Vec<Due>) -> Vec<Due> {
             holds_nothing_up,
             world.get::<Id>(due.whole).cloned(),
             due.whole,
+            due.number,
         )
     });
     due
@@ -868,10 +967,16 @@ pub fn things_break(world: &mut World) {
 
     due.append(&mut wholes_due(world));
 
+    let (mut of_the_loose, strikes) = what_lies_loose_due(world);
+
+    due.append(&mut of_the_loose);
+
     let mut given_back = GivenBack::default();
     let mut broken = 0;
 
-    for due in in_turn(world, due) {
+    for mut due in in_turn(world, due) {
+        given_back.forgets_who_broke(&mut due);
+
         let chips = match due.cut(world) {
             Some(Cut::Into(chips)) => chips,
             Some(Cut::NotAtAll) => continue,
@@ -882,21 +987,24 @@ pub fn things_break(world: &mut World) {
                 continue;
             }
         };
-        let holds_together = if due.struck_at == due.whole {
-            chips.len()
-        } else {
-            standing_shards(world, due.whole).len()
-        };
+        let holds_together = due.holds_together(world, &chips);
+
+        if holds_together == 0 {
+            continue;
+        }
 
         if broken > 0 && broken + holds_together > MOST_PIECES_BROKEN_IN_A_STEP {
             due.waits(world);
         } else {
             broken += holds_together;
+            given_back.broke(due.struck_at, due.is_a_loose_piece);
             due.breaks(world, chips, &mut given_back);
         }
     }
 
+    given_back.waits_without_who_broke(world);
     given_back.goes_on(world);
+    are_told(world, strikes);
 }
 
 fn keeps_to_the_most_there_may_be(world: &mut World, now: f64) {
@@ -976,13 +1084,29 @@ pub fn may_break(world: &World, entity: Entity) -> bool {
     world.get::<Breaks>(entity).is_some() || world.get::<Shard>(entity).is_some()
 }
 
-pub fn is_struck(world: &mut World, entity: Entity, blow: Blow) -> bool {
-    let breaks = world.get::<Breaks>(entity).or_else(|| {
-        let above = world.get::<ChildOf>(entity)?;
+fn gives_way_over(world: &World, entity: Entity) -> Option<f64> {
+    if let Some(breaks) = world.get::<Breaks>(entity) {
+        return Some(f64::from(breaks.struck_over));
+    }
 
-        world.get::<Breaks>(above.parent())
-    });
-    let Some(struck_over) = breaks.map(|breaks| f64::from(breaks.struck_over)) else {
+    let above = world.get::<ChildOf>(entity)?;
+    let breaks = world.get::<Breaks>(above.parent())?;
+    let breaks_further = world
+        .get::<Shard>(entity)
+        .is_some_and(|shard| shard.loose_since.is_some() && shard.further > 0);
+
+    if !breaks_further {
+        return Some(f64::from(breaks.struck_over));
+    }
+
+    world
+        .get::<BreaksFurther>(entity)
+        .is_none_or(|further| further.0)
+        .then(|| f64::from(breaks.further_over))
+}
+
+pub fn is_struck(world: &mut World, entity: Entity, blow: Blow) -> bool {
+    let Some(struck_over) = gives_way_over(world, entity) else {
         return false;
     };
 

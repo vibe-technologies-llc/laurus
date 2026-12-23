@@ -1,0 +1,103 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 215.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.earth]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.first]
+place = { at = [0.0, 7.8, 0.0], pitch = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+breaks = {
+    struck_over = 150.0,
+    pieces = 32,
+    seed = 3,
+    inside = [0.36, 0.13, 0.08],
+    reaches = 3.0,
+    goes_after = 30.0,
+    further = 1,
+    further_into = 5,
+    further_over = 260.0,
+    tells_over = 200.0
+}
+script.file = "scripts/rubble.rhai"
+
+[entities.second]
+place = { at = [0.0, 5.2, 0.0], pitch = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+breaks = {
+    struck_over = 150.0,
+    pieces = 32,
+    seed = 4,
+    inside = [0.36, 0.13, 0.08],
+    reaches = 3.0,
+    goes_after = 30.0,
+    further = 1,
+    further_into = 5,
+    further_over = 260.0,
+    tells_over = 200.0
+}
+script.file = "scripts/rubble.rhai"
+
+[entities.third]
+place = { at = [0.0, 2.6, 0.0], pitch = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+breaks = {
+    struck_over = 150.0,
+    pieces = 32,
+    seed = 5,
+    inside = [0.36, 0.13, 0.08],
+    reaches = 3.0,
+    goes_after = 30.0,
+    further = 1,
+    further_into = 5,
+    further_over = 260.0,
+    tells_over = 200.0
+}
+script.file = "scripts/rubble.rhai"
+
+[entities.dust]
+name = "What a piece raises where it strikes"
+particles = {
+    plays = false,
+    already_going = false,
+    a_second = 0.0,
+    life = 1.8,
+    varies = 0.5,
+    from = "ball",
+    size = [0.3, 0.1, 0.3],
+    speed = 2.2,
+    spread = 80.0,
+    weight = -0.02,
+    drag = 2.5,
+    young_size = 0.12,
+    young_colour = [0.5, 0.4, 0.34],
+    young_opacity = 0.5,
+    ripe_size = 0.4,
+    ripe_colour = [0.52, 0.43, 0.37],
+    ripe_opacity = 0.3,
+    old_size = 0.8,
+    old_colour = [0.54, 0.46, 0.4],
+    number = 4
+}
+
+[entities.ball]
+place = { at = [0.2, 11.0, 0.0], scale = 0.7 }
+model.file = "models/ball.glb"
+solid.shape = "ball"
+body.kilograms = 300.0
+
+[entities.view]
+place = { at = [2.2, 4.4, 11.5], bearing = -11.0, pitch = -7.0 }
+view = {}

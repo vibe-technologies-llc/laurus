@@ -53,6 +53,7 @@ pub const MODELS: Shelf = Shelf {
         with_no_pages,
         with_nothing_said_of_their_stuff,
         with_no_slot_named,
+        with_no_piece_that_breaks_further,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
@@ -162,6 +163,10 @@ fn with_nothing_said_of_their_stuff(bytes: Vec<u8>) -> Result<Vec<u8>> {
 
 fn with_no_slot_named(bytes: Vec<u8>) -> Result<Vec<u8>> {
     stepped_up_in_pages(&bytes, model::pages::with_no_slot_named)
+}
+
+fn with_no_piece_that_breaks_further(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    stepped_up_in_pages(&bytes, model::pages::with_no_piece_that_breaks_further)
 }
 
 fn cook_of(said: &[u8], today: &[u32]) -> Cook {

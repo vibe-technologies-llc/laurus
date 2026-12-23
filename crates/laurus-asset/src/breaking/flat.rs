@@ -3,11 +3,11 @@ mod tests;
 
 use std::collections::BTreeMap;
 
-use glam::{DVec2, DVec3, Vec2, Vec3, Vec3Swizzles};
+use glam::{DVec2, Vec2, Vec3, Vec3Swizzles};
 use laurus_core::Through;
 
-use super::{Cutting, Hewn, Uncut, cells::Cornered, fanned, hewn_evenly, solid::Solid};
-use crate::model::{Chip, Touch};
+use super::{Cutting, Hewn, Uncut, cells::Cornered, fanned, hewn_in_levels, solid::Solid};
+use crate::model::{BreaksInto, Chip, InLevels as _, Touch};
 
 const SAMPLES_ALONG_THE_LONGER_SIDE: u32 = 192;
 const SAMPLES_A_SQUARE_IS_ACROSS: u32 = 8;
@@ -34,6 +34,7 @@ pub struct FlatChip {
     pub corners: Vec<[f32; 2]>,
     pub triangles: Vec<[u32; 3]>,
     pub outline: Vec<[f32; 2]>,
+    pub breaks_into: u32,
     borders: Vec<Border>,
 }
 
@@ -132,18 +133,26 @@ impl Shown {
         (corners, triangles)
     }
 
-    fn held_by(&self, sites: &[DVec3]) -> Vec<Held> {
+    fn held_by(&self, pieces: &[Hewn], whole: Option<&Hewn>) -> Vec<Held> {
         let nearest = |at: [u32; 2]| {
-            let away = |site: &DVec3| site.xy().distance_squared(self.middle_of(at));
+            let away = |piece: &Hewn| piece.site.xy().distance_squared(self.middle_of(at));
 
-            (0..sites.len())
-                .min_by(|one, other| away(&sites[*one]).total_cmp(&away(&sites[*other])))
+            (0..pieces.len())
+                .min_by(|one, other| away(&pieces[*one]).total_cmp(&away(&pieces[*other])))
         };
+        let is_of_the_whole = |at: [u32; 2]| {
+            whole.is_none_or(|whole| whole.room.holds(self.middle_of(at).extend(0.0)))
+        };
+
         let holders: Vec<Option<usize>> = each_of(self.samples)
-            .map(|at| self.sees(at).then(|| nearest(at)).flatten())
+            .map(|at| {
+                (self.sees(at) && is_of_the_whole(at))
+                    .then(|| nearest(at))
+                    .flatten()
+            })
             .collect();
         let holder = |at: [u32; 2]| holders[self.number_of(at)?];
-        let mut held = vec![Held::default(); sites.len()];
+        let mut held = vec![Held::default(); pieces.len()];
 
         for at in each_of(self.samples) {
             let Some(own) = holder(at) else {
@@ -167,6 +176,29 @@ impl Shown {
         }
 
         held
+    }
+
+    fn held_in_levels(&self, hewn: &[Hewn]) -> Vec<Held> {
+        let first = hewn.of_the_whole().len();
+
+        let of_the_pieces = hewn
+            .iter()
+            .enumerate()
+            .filter(|(_, whole)| whole.breaks_into > 0)
+            .flat_map(|(number, whole)| {
+                let mut held = self.held_by(&hewn[hewn.pieces_of(number)], Some(whole));
+
+                for held in &mut held {
+                    held.borders.clear();
+                }
+
+                held
+            });
+
+        self.held_by(&hewn[..first], None)
+            .into_iter()
+            .chain(of_the_pieces)
+            .collect()
     }
 }
 
@@ -196,6 +228,12 @@ impl Border {
                 metres: *metres as f32,
             })
             .collect()
+    }
+}
+
+impl BreaksInto for FlatChip {
+    fn breaks_into(&self) -> u32 {
+        self.breaks_into
     }
 }
 
@@ -270,6 +308,7 @@ impl FlatChip {
             corners: corners().map(|corner| about(corner.at.xy())).collect(),
             triangles,
             outline: outline.into_iter().map(about).collect(),
+            breaks_into: hewn.breaks_into,
             borders,
         }
     }
@@ -291,6 +330,7 @@ impl FlatChip {
                     square_metres: border.metres * metres,
                 })
                 .collect(),
+            breaks_into: self.breaks_into,
         }
     }
 }
@@ -375,13 +415,15 @@ impl Cutout {
         let cutting = cutting.seen_through(Through::along(Vec3::Z));
 
         let solid = Solid::drawn_out(&self.corners, &self.triangles, metres_deep)?;
-        let sites = match &self.shown {
-            Some(shown) => solid.sites_where(cutting, |at| shown.sees_at(at.xy()))?,
-            None => solid.sites(cutting)?,
-        };
+        let hewn = hewn_in_levels(&solid, cutting, |whole, at| match (&self.shown, whole) {
+            (Some(shown), _) => {
+                shown.sees_at(at.xy()) && whole.is_none_or(|whole| whole.room.holds(at))
+            }
 
-        let (hewn, sites) = hewn_evenly(&solid, sites)?;
-        let held = self.shown.as_ref().map(|shown| shown.held_by(&sites));
+            (None, Some(whole)) => whole.holds(&solid, at),
+            (None, None) => solid.holds(at),
+        })?;
+        let held = self.shown.as_ref().map(|shown| shown.held_in_levels(&hewn));
 
         Ok(hewn
             .iter()

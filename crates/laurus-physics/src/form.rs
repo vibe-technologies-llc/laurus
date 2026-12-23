@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::{component::Component, resource::Resource};
 use glam::{DMat3, DQuat, DVec2, DVec3, Mat3, Vec3};
-use laurus_core::{Through, span};
+use laurus_core::{Further, Through, span};
 use laurus_scene::Dress;
 use rapier3d_f64::{
     parry::{
@@ -62,6 +62,7 @@ pub struct Cuts {
     pub pieces: u32,
     pub seed: u32,
     pub through: Option<Through>,
+    pub further: Option<Further>,
 }
 
 #[derive(Default, Resource)]

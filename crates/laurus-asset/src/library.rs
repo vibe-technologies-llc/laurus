@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-use laurus_core::{Through, span};
+use laurus_core::{Further, Through, span};
 
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
@@ -162,12 +162,20 @@ fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
     let [pieces, seed] = [cutting.pieces(), cutting.seed()].map(u32::to_le_bytes);
     let through = cutting.through().map(Through::bytes);
 
+    let further = cutting.further().map(Further::bytes);
+    let kind: &[u8] = if further.is_some() {
+        b"chips that break further"
+    } else {
+        b"chips"
+    };
+
     let parts: Vec<&[u8]> = [model, &pieces, &seed]
         .into_iter()
+        .chain(further.as_ref().map(|further| &further[..]))
         .chain(through.as_ref().map(|through| &through[..]))
         .collect();
 
-    named(b"chips", CUT_AS, &parts)
+    named(kind, CUT_AS, &parts)
 }
 
 fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {

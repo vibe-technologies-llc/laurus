@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bevy_ecs::{component::Component, entity::Entity};
 use glam::{DVec3, Vec3};
 use laurus_physics::{Blow, Striker};
@@ -38,6 +40,15 @@ pub struct AboutToBreak {
 impl Felt {
     pub fn hardness(&self) -> f64 {
         self.blow.impulse.length()
+    }
+
+    pub fn forgets(&mut self, broke: &BTreeSet<Entity>) {
+        for gone in self
+            .strikers
+            .extract_if(.., |striker| broke.contains(&striker.entity))
+        {
+            self.joules = (self.joules - gone.joules_lost().max(0.0)).max(0.0);
+        }
     }
 
     pub fn of_nobody(blow: Blow) -> Self {
@@ -124,6 +135,10 @@ impl AboutToBreak {
             },
             ..self.felt
         }
+    }
+
+    pub fn forgets(&mut self, broke: &BTreeSet<Entity>) {
+        self.felt.forgets(broke);
     }
 
     pub fn written(&self, names: &dyn Fn(Entity) -> Option<Id>) -> Value {

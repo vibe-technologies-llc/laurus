@@ -59,7 +59,7 @@ fn a_wall_hit_by_a_ball_feels_all_that_the_ball_brought() {
     yard.put((at([0.5, 0.3, -1.0]), ball(), thrown));
 
     let blows = felt_over(&mut yard, wall, A_SECOND / 2);
-    let Pressed { blow, joules } = hardest(&blows);
+    let Pressed { blow, joules, .. } = hardest(&blows);
 
     assert!((blow.impulse.z - 120.0).abs() < 12.0, "{blow:?}");
     assert!((joules - 720.0).abs() < 40.0, "{joules}");
@@ -123,6 +123,7 @@ fn a_shard_is_solid_as_its_own_piece_of_the_model() {
         pieces: 2,
         seed: 5,
         through: None,
+        further: None,
     };
 
     let mut yard = Yard::with_ground();
@@ -250,6 +251,7 @@ fn a_piece_cut_through_the_picture_stands_in_it_and_weighs_what_it_is_however_it
             pieces: 2,
             seed: 5,
             through: Some(through),
+            further: None,
         };
         let points: Vec<[f32; 3]> = (0..8)
             .map(|corner| {

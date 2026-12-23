@@ -2,24 +2,26 @@ mod cells;
 mod faces;
 mod flat;
 mod solid;
+#[cfg(test)]
+mod tests;
 
 use std::{collections::BTreeMap, iter, result};
 
 use glam::{DVec3, Vec3};
-use laurus_core::{Beside, Besides, Sets, Through, packed_spot, packed_tint, span};
+use laurus_core::{Beside, Besides, Further, Sets, Through, packed_spot, packed_tint, span};
 use rayon::prelude::*;
 
 pub use self::flat::{Cutout, FlatChip};
 use self::{
-    cells::{Cells, Cornered, Polygon},
+    cells::{Cells, Cornered, Face, Polygon, Room},
     faces::Section,
-    solid::{Side, Solid},
+    solid::{Side, Solid, Sown, goes_around},
 };
 use crate::{
     error::{Error, Result},
     model::{
-        Chip, Cut, Follows, Inside, MOST_CHIPS, Material, Mesh, Model, Placing, Reflects, Surface,
-        Textured, Touch,
+        BreaksInto, Chip, Cut, Follows, Inside, MOST_CHIPS, MOST_CHIPS_IN_ALL, Material, Mesh,
+        Model, Placing, Reflects, Surface, Textured, Touch,
     },
     tidied::{Rough, Spots},
 };
@@ -49,6 +51,7 @@ pub struct Cutting {
     pieces: u32,
     seed: u32,
     through: Option<Through>,
+    further: Option<Further>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,11 +66,20 @@ struct Bulk {
     moment: DVec3,
 }
 
+struct Broken {
+    toward: DVec3,
+    times: i32,
+    polygon: Polygon,
+}
+
 struct Hewn {
+    site: DVec3,
+    room: Room,
     outside: Vec<(usize, Polygon)>,
-    inside: Vec<(DVec3, Polygon)>,
+    inside: Vec<Broken>,
     touches: BTreeMap<usize, f64>,
     bulk: Bulk,
+    breaks_into: u32,
 }
 
 impl Cutting {
@@ -76,12 +88,18 @@ impl Cutting {
             pieces: pieces.clamp(FEWEST_CHIPS, MOST_CHIPS as u32),
             seed,
             through: None,
+            further: None,
         }
     }
 
     #[must_use]
     pub const fn seen_through(self, through: Option<Through>) -> Self {
         Self { through, ..self }
+    }
+
+    #[must_use]
+    pub const fn breaking_further(self, further: Option<Further>) -> Self {
+        Self { further, ..self }
     }
 
     pub const fn pieces(self) -> u32 {
@@ -94,6 +112,37 @@ impl Cutting {
 
     pub const fn through(self) -> Option<Through> {
         self.through
+    }
+
+    pub const fn further(self) -> Option<Further> {
+        self.further
+    }
+
+    pub fn times_there_is_room_for(self) -> u32 {
+        self.further.map_or(0, |further| {
+            let pieces = further.pieces() as usize;
+            let mut last = self.pieces as usize;
+
+            let mut all = last;
+
+            (0..further.times())
+                .take_while(|_| {
+                    last *= pieces;
+                    all += last;
+
+                    all <= MOST_CHIPS_IN_ALL
+                })
+                .count() as u32
+        })
+    }
+
+    fn sown_over(self, reach: [DVec3; 2]) -> Sown {
+        Sown {
+            sites: self.pieces as usize,
+            seed: u64::from(self.seed),
+            reach,
+            through: self.through,
+        }
     }
 }
 
@@ -114,9 +163,17 @@ impl Bulk {
     }
 }
 
+impl BreaksInto for Hewn {
+    fn breaks_into(&self) -> u32 {
+        self.breaks_into
+    }
+}
+
 impl Hewn {
-    const fn nothing() -> Self {
+    fn nothing(site: DVec3, room: Room) -> Self {
         Self {
+            site,
+            room,
             outside: Vec::new(),
             inside: Vec::new(),
             touches: BTreeMap::new(),
@@ -124,7 +181,26 @@ impl Hewn {
                 cubic_metres: 0.0,
                 moment: DVec3::ZERO,
             },
+            breaks_into: 0,
         }
+    }
+
+    fn holds(&self, solid: &Solid, at: DVec3) -> bool {
+        let outside = self
+            .outside
+            .iter()
+            .filter(|(side, _)| solid.sides[*side].is_of_a_solid)
+            .map(|(_, polygon)| (polygon, 1));
+        let inside = self
+            .inside
+            .iter()
+            .map(|broken| (&broken.polygon, broken.times));
+
+        let sides = outside.chain(inside).flat_map(|(polygon, times)| {
+            fanned(polygon).map(move |corners| (corners.map(|corner| corner.at), times))
+        });
+
+        goes_around(sides, at)
     }
 
     fn touches(&self) -> Vec<Touch> {
@@ -139,7 +215,7 @@ impl Hewn {
 
     fn reach(&self) -> [DVec3; 2] {
         let outside = self.outside.iter().map(|(_, polygon)| polygon);
-        let inside = self.inside.iter().map(|(_, polygon)| polygon);
+        let inside = self.inside.iter().map(|broken| &broken.polygon);
 
         outside.chain(inside).flatten().fold(
             [DVec3::INFINITY, DVec3::NEG_INFINITY],
@@ -161,24 +237,62 @@ fn square_metres(polygon: &Polygon) -> f64 {
         .sum()
 }
 
-fn hewn_from(solid: &Solid, cells: &Cells) -> Vec<Hewn> {
-    let about = solid.middle();
-    let mut hewn: Vec<Hewn> = cells.sites.iter().map(|_| Hewn::nothing()).collect();
+fn parts_of_the_outside(
+    solid: &Solid,
+    cells: &Cells,
+    whole: Option<&Hewn>,
+) -> Vec<(usize, Vec<(usize, Polygon)>)> {
+    if let Some(whole) = whole {
+        return whole
+            .outside
+            .iter()
+            .map(|(number, polygon)| (*number, cells.each_part_of(polygon)))
+            .collect();
+    }
 
-    let outside: Vec<Vec<(usize, Polygon)>> = solid
+    solid
         .sides
         .par_iter()
+        .enumerate()
         .map_init(
             || span("part sides"),
-            |_, side| cells.parts_of(solid.places_of(side)),
+            |_, (number, side)| (number, cells.parts_of(solid.places_of(side))),
         )
+        .collect()
+}
+
+fn faces_within(cells: &Cells, room: &Room) -> Vec<Face> {
+    cells
+        .faces()
+        .into_iter()
+        .map(|face| Face {
+            outline: room.left_of(face.outline),
+            ..face
+        })
+        .filter(|face| !face.outline.is_empty())
+        .collect()
+}
+
+fn hewn_from(solid: &Solid, cells: &Cells, whole: Option<&Hewn>) -> Vec<Hewn> {
+    let about = solid.middle();
+    let everywhere = Room::default();
+    let room = whole.map_or(&everywhere, |whole| &whole.room);
+    let faces = faces_within(cells, room);
+
+    let mut hewn: Vec<Hewn> = cells
+        .sites
+        .iter()
+        .enumerate()
+        .map(|(cell, site)| Hewn::nothing(*site, room.within(&faces, cell)))
         .collect();
 
-    for (number, (side, parts)) in solid.sides.iter().zip(outside).enumerate() {
+    for (number, parts) in parts_of_the_outside(solid, cells, whole) {
+        let is_of_a_solid = solid.sides[number].is_of_a_solid;
+
         for (cell, polygon) in parts {
             let hewn = &mut hewn[cell];
 
-            if side.is_of_a_solid {
+            if is_of_a_solid {
                 hewn.bulk.takes(&polygon, about, 1.0);
             }
 
@@ -186,8 +300,16 @@ fn hewn_from(solid: &Solid, cells: &Cells) -> Vec<Hewn> {
         }
     }
 
-    let capped: Vec<_> = cells
-        .faces()
+    for broken in whole.into_iter().flat_map(|whole| &whole.inside) {
+        for (cell, polygon) in cells.each_part_of(&broken.polygon) {
+            let hewn = &mut hewn[cell];
+
+            hewn.bulk.takes(&polygon, about, f64::from(broken.times));
+            hewn.inside.push(Broken { polygon, ..*broken });
+        }
+    }
+
+    let capped: Vec<_> = faces
         .into_par_iter()
         .map_init(
             || span("cap pieces"),
@@ -200,18 +322,27 @@ fn hewn_from(solid: &Solid, cells: &Cells) -> Vec<Hewn> {
         let toward = face.plane.toward;
 
         for cap in caps {
-            let square_metres = square_metres(&cap.polygon);
-            let turned: Polygon = cap.polygon.iter().rev().copied().collect();
+            let polygon = room.left_of(cap.polygon);
 
-            for (cell, beside, toward, polygon) in [
-                (one, other, toward, cap.polygon),
-                (other, one, -toward, turned),
-            ] {
+            if polygon.is_empty() {
+                continue;
+            }
+
+            let square_metres = square_metres(&polygon);
+            let turned: Polygon = polygon.iter().rev().copied().collect();
+
+            for (cell, beside, toward, polygon) in
+                [(one, other, toward, polygon), (other, one, -toward, turned)]
+            {
                 let hewn = &mut hewn[cell];
 
                 hewn.bulk.takes(&polygon, about, f64::from(cap.times));
                 *hewn.touches.entry(beside).or_default() += square_metres;
-                hewn.inside.push((toward, polygon));
+                hewn.inside.push(Broken {
+                    toward,
+                    times: cap.times,
+                    polygon,
+                });
             }
         }
     }
@@ -447,11 +578,11 @@ fn shaped((model, solid): (&Model, &Solid), materials: &[Material], hewn: &Hewn)
             .takes_of_the_outside((model, solid), side, polygon, about);
     }
 
-    for (toward, polygon) in &hewn.inside {
+    for broken in &hewn.inside {
         rough
             .entry(of_the_inside)
             .or_insert_with(|| nothing_yet(Beside::NOTHING))
-            .takes_of_the_inside(polygon, *toward, about);
+            .takes_of_the_inside(&broken.polygon, broken.toward, about);
     }
 
     let meshes: Vec<Mesh> = rough
@@ -470,27 +601,32 @@ fn shaped((model, solid): (&Model, &Solid), materials: &[Material], hewn: &Hewn)
             cubic_metres: hewn.bulk.cubic_metres as f32,
             placings: meshes.len() as u32,
             touches: hewn.touches(),
+            breaks_into: hewn.breaks_into,
         },
         meshes,
     }
 }
 
-fn hewn_evenly(solid: &Solid, sites: Vec<DVec3>) -> result::Result<(Vec<Hewn>, Vec<DVec3>), Uncut> {
+fn hewn_evenly(
+    solid: &Solid,
+    sites: Vec<DVec3>,
+    whole: Option<&Hewn>,
+) -> result::Result<Vec<Hewn>, Uncut> {
     let mut cells = Cells {
         sites,
         across: solid.across(),
     };
 
     for _ in 0..MOST_TIMES_IT_IS_CUT_ANEW {
-        let hewn = hewn_from(solid, &cells);
-        let whole: f64 = hewn.iter().map(|hewn| hewn.bulk.cubic_metres).sum();
+        let hewn = hewn_from(solid, &cells, whole);
+        let together: f64 = hewn.iter().map(|hewn| hewn.bulk.cubic_metres).sum();
 
-        let least = whole / hewn.len() as f64 * LEAST_SHARE_OF_AN_EVEN_CHIP;
+        let least = together / hewn.len() as f64 * LEAST_SHARE_OF_AN_EVEN_CHIP;
         let is_enough =
             |hewn: &Hewn| hewn.bulk.cubic_metres > least.max(CUBIC_METRES_OF_THE_LEAST_CHIP);
 
         if hewn.iter().all(is_enough) {
-            return Ok((hewn, cells.sites));
+            return Ok(hewn);
         }
 
         let mut enough = hewn.iter().map(is_enough);
@@ -505,6 +641,56 @@ fn hewn_evenly(solid: &Solid, sites: Vec<DVec3>) -> result::Result<(Vec<Hewn>, V
     Err(Uncut::HasNoInside)
 }
 
+fn hewn_in_levels(
+    solid: &Solid,
+    cutting: Cutting,
+    holds: impl Fn(Option<&Hewn>, DVec3) -> bool + Sync,
+) -> result::Result<Vec<Hewn>, Uncut> {
+    let sites = solid.sites(cutting.sown_over(solid.reach()), |at| holds(None, at))?;
+    let pieces_of_one = |number: usize, whole: &Hewn, pieces: u32| {
+        let sown = Sown {
+            sites: pieces as usize,
+            seed: u64::from(cutting.seed()) | (number as u64 + 1) << 32,
+            reach: whole.reach(),
+            through: cutting.through(),
+        };
+
+        solid
+            .sites(sown, |at| holds(Some(whole), at))
+            .and_then(|sites| hewn_evenly(solid, sites, Some(whole)))
+            .unwrap_or_default()
+    };
+
+    let mut all = hewn_evenly(solid, sites, None)?;
+    let mut last = 0;
+
+    for further in iter::repeat_n(
+        cutting.further(),
+        cutting.times_there_is_room_for() as usize,
+    )
+    .flatten()
+    {
+        let mut of_each: Vec<Vec<Hewn>> = all[last..]
+            .par_iter()
+            .enumerate()
+            .map(|(number, whole)| pieces_of_one(last + number, whole, further.pieces()))
+            .collect();
+
+        for (whole, pieces) in all[last..].iter_mut().zip(&mut of_each) {
+            whole.breaks_into = pieces.len() as u32;
+
+            for piece in pieces {
+                piece.touches.clear();
+            }
+        }
+
+        last = all.len();
+        all.extend(of_each.into_iter().flatten());
+    }
+
+    Ok(all)
+}
+
 fn at(middle: [f32; 3]) -> [[f32; 4]; 3] {
     let [x, y, z] = middle;
 
@@ -513,9 +699,11 @@ fn at(middle: [f32; 3]) -> [[f32; 4]; 3] {
 
 pub fn chipped(model: &Model, cutting: Cutting) -> Result<Model> {
     let solid = Solid::of(model).map_err(Error::Uncut)?;
-    let sites = solid.sites(cutting).map_err(Error::Uncut)?;
 
-    let (hewn, _) = hewn_evenly(&solid, sites).map_err(Error::Uncut)?;
+    let hewn = hewn_in_levels(&solid, cutting, |whole, at| {
+        whole.map_or_else(|| solid.holds(at), |whole| whole.holds(&solid, at))
+    })
+    .map_err(Error::Uncut)?;
     let outside = material_of_most(model, &solid).ok_or(Error::Uncut(Uncut::HasNoInside))?;
     let materials: Vec<Material> = model
         .materials

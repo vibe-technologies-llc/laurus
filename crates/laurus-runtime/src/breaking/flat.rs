@@ -8,8 +8,8 @@ use bevy_ecs::{
 };
 use glam::{Mat3, Vec2, Vec3};
 use laurus_asset::{Chip, Cutout, Cutting, FlatChip, Uncut};
-use laurus_core::{Besides, Corner, Grid, Through};
-use laurus_physics::{Breaks, Cast, Form, LaidForm, Piece, Shard, Solid};
+use laurus_core::{Besides, Corner, Further, Grid, Through};
+use laurus_physics::{Breaks, Cast, Cuts, Form, LaidForm, Piece, Shard, Solid};
 use laurus_render::{Loader, MaterialId, MeshId, Shape};
 use laurus_scene::{FlatShape, Model, Sprite};
 
@@ -21,6 +21,7 @@ const LEAST_METRES_DEEP: f32 = 1e-3;
 pub struct Parting {
     pub pieces: u32,
     pub seed: u32,
+    pub further: Option<Further>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,33 +55,35 @@ pub struct DrawnPiece {
     pub reach: [Vec3; 2],
 }
 
+impl From<Cuts> for Parting {
+    fn from(cuts: Cuts) -> Self {
+        Self {
+            pieces: cuts.pieces,
+            seed: cuts.seed,
+            further: cuts.further,
+        }
+    }
+}
+
 impl Parting {
     pub fn cutting(self) -> Cutting {
-        Cutting::into(self.pieces, self.seed)
+        Cutting::into(self.pieces, self.seed).breaking_further(self.further)
     }
 }
 
 impl Asunder {
     pub fn of(world: &World, entity: Entity) -> Option<Self> {
         if let Some(shard) = world.get::<Shard>(entity) {
-            let parting = Parting {
-                pieces: shard.pieces,
-                seed: shard.seed,
-            };
-
-            return Some(Self::PieceOf(parting, shard.number));
+            return Some(Self::PieceOf(shard.cuts().into(), shard.number));
         }
 
         if world.get::<Model>(entity).is_some() {
             return None;
         }
 
-        world.get::<Breaks>(entity).map(|breaks| {
-            Self::Whole(Parting {
-                pieces: breaks.pieces,
-                seed: breaks.seed,
-            })
-        })
+        world
+            .get::<Breaks>(entity)
+            .map(|breaks| Self::Whole(breaks.cuts(None).into()))
     }
 
     pub const fn parting(self) -> Parting {
@@ -308,12 +311,8 @@ pub fn flat_pieces_are_formed(world: &mut World) {
 
     for (entity, shard) in unformed {
         let cuts = shard.cuts();
-        let parting = Parting {
-            pieces: cuts.pieces,
-            seed: cuts.seed,
-        };
 
-        let form = match pieces_of(world, entity, parting) {
+        let form = match pieces_of(world, entity, cuts.into()) {
             Pieces::Coming => continue,
 
             Pieces::Here(pieces) => {

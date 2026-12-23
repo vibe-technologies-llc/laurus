@@ -1,4 +1,6 @@
 pub mod flat;
+mod further;
+mod strikes;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -102,6 +104,18 @@ pub fn sample(name: &str) -> String {
 
 fn scene() -> Scene {
     Scene::read(&sample("breaking.toml"), Game::default().registry()).expect("a scene")
+}
+
+fn scene_of(text: &str) -> Scene {
+    Scene::read(text, Game::default().registry()).expect("a scene")
+}
+
+fn asks(scene: &mut Scene, name: &str, ask: impl FnOnce(&mut Breaks)) {
+    let written = scene.entities.remove(&id(name)).expect("it is there");
+    let mut breaks = written.part::<Breaks>().expect("it breaks");
+
+    ask(&mut breaks);
+    scene.entities.insert(id(name), written.with(&breaks));
 }
 
 fn cuts_of(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {

@@ -4,6 +4,7 @@ mod clusters;
 mod coding;
 mod corner;
 mod edges;
+mod further;
 mod hold;
 mod morph;
 mod property;
@@ -27,6 +28,9 @@ pub use crate::{
     coding::Coding,
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},
     edges::{Edge, Edges, Filter, Sampling},
+    further::{
+        FEWEST_PIECES_OF_A_PIECE, Further, MOST_PIECES_OF_A_PIECE, MOST_TIMES_A_PIECE_BREAKS,
+    },
     hold::{BYTES_OF_A_HOLD, Hold},
     morph::{Morph, PackedShift, Shift, WORDS_OF_A_SHIFT},
     property::{MOST_PROPERTIES, PictureOf, Property, PropertyKind, SharedKind},

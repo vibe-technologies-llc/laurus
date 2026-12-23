@@ -7,7 +7,7 @@ use std::{
 
 use glam::Vec3;
 use laurus_asset::{Bumps, Cutting, FinishTimes, Heights, Library, Made, Plain, Since, imported};
-use laurus_core::Through;
+use laurus_core::{Further, Through};
 use laurus_runtime::{
     Capture, CookedAhead, Filming, Game, Gpu, OneCooked, Plant, Size, Stage, Why, captured,
     cooked_ahead, exported, library_swept, plant_into, stale_in_the_library,
@@ -509,6 +509,10 @@ breaks = { pieces = 12, seed = 4 }
 model.file = "crate.glb"
 breaks = { pieces = 12, seed = 4, struck_over = 5.0 }
 
+[entities.brittle]
+model.file = "crate.glb"
+breaks = { pieces = 12, seed = 4, further = 1, further_into = 4 }
+
 [entities.flag]
 model.file = "flag.glb"
 breaks = {}
@@ -547,9 +551,11 @@ breaks = {}
     let cut_from = |library: &Library, model: &Path| {
         let model = imported(model, library).expect("a model").it;
 
-        library
-            .chips_of(&model, Cutting::into(12, 4))
-            .expect("it is cut")
+        [None, Further::of(1, 4)].map(|further| {
+            library
+                .chips_of(&model, Cutting::into(12, 4).breaking_further(further))
+                .expect("it is cut")
+        })
     };
     let here = cut_from(
         &Library::in_folder(&folders.library),
@@ -563,7 +569,11 @@ breaks = {}
     );
 
     assert_eq!(told, ["made crate.glb", "made flag.glb"]);
-    assert_eq!([ahead.made, ahead.failed, models], [2, 0, 3]);
-    assert_eq!([here.made, there.made], [Made::Before; 2]);
-    assert_eq!(here.it, there.it);
+    assert_eq!([ahead.made, ahead.failed, models], [2, 0, 4]);
+
+    for ((here, there), chips) in here.into_iter().zip(there).zip([12, 12 * 5]) {
+        assert_eq!([here.made, there.made], [Made::Before; 2]);
+        assert_eq!(here.it, there.it);
+        assert_eq!(here.it.chips.len(), chips);
+    }
 }

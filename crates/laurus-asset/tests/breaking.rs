@@ -1,8 +1,11 @@
 use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, f64::consts::PI};
 
 use glam::{DVec2, DVec3, Mat3, Mat4, Vec3};
-use laurus_asset::{Block, Chip, Cutting, Error, Library, Made, Model, Placing, Uncut, imported};
-use laurus_core::{BYTES_OF_A_CORNER, Through};
+use laurus_asset::{
+    Block, Chip, Cutting, Error, InLevels, Library, MOST_CHIPS, MOST_CHIPS_IN_ALL, Made, Model,
+    Placing, Uncut, imported,
+};
+use laurus_core::{BYTES_OF_A_CORNER, Further, Through};
 
 use crate::Scratch;
 
@@ -336,6 +339,114 @@ fn what_is_looked_through_is_cut_from_front_to_back_with_no_piece_before_another
             }
         }
     }
+}
+
+fn fills_what_it_is_of(cut: &Model, number: usize) {
+    let of_one = |number: usize| measured(&triangles_of(cut, placings_of(cut, number)));
+
+    let one = of_one(number);
+    let [least, most] = cut.chips[number].reach.map(Vec3::from);
+    let mut together = 0.0;
+
+    for piece in cut.chips.pieces_of(number) {
+        let chip = &cut.chips[piece];
+        let measured = of_one(piece);
+        let [from, to] = chip.reach.map(Vec3::from);
+
+        assert!(measured.left_open < 2e-3, "{piece}: {}", measured.left_open);
+        assert!(from.cmpge(least - 1e-4).all() && to.cmple(most + 1e-4).all());
+        assert!(chip.touches.is_empty());
+
+        together += f64::from(chip.cubic_metres);
+    }
+
+    assert!(
+        (together / f64::from(cut.chips[number].cubic_metres) - 1.0).abs() < 1e-4,
+        "{number}: {together} of {}",
+        one.cubic_metres
+    );
+}
+
+#[test]
+fn pieces_cut_further_fill_the_piece_they_are_of_and_leave_the_first_cut_as_it_was() {
+    let scratch = Scratch::made();
+    let ball = Block {
+        is_round: true,
+        ..block([1.2, 0.9, 1.2])
+    };
+    let through = Through::along(Vec3::new(0.3, 0.1, 0.8));
+
+    for (whole, through) in [
+        (block(WALL), None),
+        (ball, None),
+        (block([1.0; 3]), through),
+    ] {
+        let whole = made(&scratch, &whole);
+        let once = Cutting::into(12, 4).seen_through(through);
+        let twice = once.breaking_further(Further::of(2, 4));
+
+        let [once, twice] = [once, twice].map(|cutting| {
+            library(&scratch)
+                .chips_of(&whole, cutting)
+                .expect("it is cut")
+                .it
+        });
+        let again = Library::in_folder(scratch.path("another"))
+            .chips_of(
+                &whole,
+                Cutting::into(12, 4)
+                    .seen_through(through)
+                    .breaking_further(Further::of(2, 4)),
+            )
+            .expect("it is cut")
+            .it;
+
+        assert!(twice == again);
+        assert_eq!(twice.chips.of_the_whole().len(), once.chips.len());
+
+        for (number, chip) in once.chips.iter().enumerate() {
+            let further = &twice.chips[number];
+
+            assert_eq!(further.breaks_into, 4);
+            assert_eq!(
+                Chip {
+                    breaks_into: 0,
+                    ..further.clone()
+                },
+                *chip
+            );
+            assert_eq!(
+                triangles_of(&once, placings_of(&once, number)),
+                triangles_of(&twice, placings_of(&twice, number))
+            );
+        }
+
+        for number in 0..twice.chips.len() {
+            if twice.chips[number].breaks_into > 0 {
+                fills_what_it_is_of(&twice, number);
+            }
+        }
+
+        assert!(twice.chips.len() > 12 * (1 + 4 + 12));
+        assert!(twice.chips.last().is_some_and(|last| last.breaks_into == 0));
+    }
+}
+
+#[test]
+fn no_more_levels_are_cut_than_there_is_room_for() {
+    let scratch = Scratch::made();
+    let whole = made(&scratch, &block(WALL));
+
+    let cutting = Cutting::into(MOST_CHIPS as u32, 4).breaking_further(Further::of(2, 8));
+    let cut = library(&scratch)
+        .chips_of(&whole, cutting)
+        .expect("it is cut")
+        .it;
+
+    assert_eq!(cutting.times_there_is_room_for(), 1);
+    assert!(cut.chips.len() <= MOST_CHIPS_IN_ALL);
+    assert!(cut.chips.of_the_whole().len() > MOST_CHIPS / 2);
+    assert!(cut.chips[0].breaks_into > 1);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use glam::{DAffine3, DMat3, DVec2, DVec3, Vec3, Vec4};
 use laurus_core::{BYTES_OF_A_CORNER, Corner, Grid, Through};
 use rayon::prelude::*;
 
-use super::{Cutting, Uncut};
+use super::Uncut;
 use crate::model::{Follows, Model, Placing};
 
 const TIMES_ROUNDING_THAT_IS_ONE_PLACE: f64 = 4.0;
@@ -46,6 +46,14 @@ struct Welding {
 struct Chance(u64);
 
 struct Group(Vec<u32>);
+
+#[derive(Clone, Copy, Debug)]
+pub struct Sown {
+    pub sites: usize,
+    pub seed: u64,
+    pub reach: [DVec3; 2],
+    pub through: Option<Through>,
+}
 
 impl Chance {
     const fn next(&mut self) -> u64 {
@@ -195,6 +203,68 @@ fn edges_of(triangles: &[[u32; 3]]) -> Vec<[u32; 2]> {
             repeat_n(edge, balance.unsigned_abs() as usize)
         })
         .collect()
+}
+
+fn points_within(
+    chance: &mut Chance,
+    [least, most]: [DVec3; 2],
+    wanted: usize,
+    holds: impl Fn(DVec3) -> bool + Sync,
+) -> Vec<DVec3> {
+    let mut within = Vec::new();
+
+    for _ in 0..MOST_TIMES_POINTS_ARE_TRIED {
+        let tried: Vec<DVec3> = (0..POINTS_TRIED_AT_ONCE)
+            .map(|_| least + (most - least) * chance.three())
+            .collect();
+        let held: Vec<bool> = tried.par_iter().map(|at| holds(*at)).collect();
+
+        within.extend(
+            tried
+                .into_iter()
+                .zip(held)
+                .filter_map(|(at, is_held)| is_held.then_some(at)),
+        );
+
+        if within.len() >= wanted {
+            break;
+        }
+    }
+
+    within
+}
+
+pub fn goes_around(sides: impl Iterator<Item = ([DVec3; 3], i32)>, at: DVec3) -> bool {
+    let flat = |of: DVec3| [of.x - at.x, of.z - at.z];
+    let area = |[a, b]: [f64; 2], [c, d]: [f64; 2]| a * d - b * c;
+    let mut times = 0;
+
+    for (places, counts) in sides {
+        let [a, b, c] = places.map(flat);
+
+        let shares = [area(b, c), area(c, a), area(a, b)];
+
+        let turns = if shares.iter().all(|share| *share > 0.0) {
+            counts
+        } else if shares.iter().all(|share| *share < 0.0) {
+            -counts
+        } else {
+            continue;
+        };
+
+        let whole: f64 = shares.iter().sum();
+        let height: f64 = shares
+            .iter()
+            .zip(places)
+            .map(|(share, place)| share / whole * place.y)
+            .sum();
+
+        if height > at.y {
+            times += turns;
+        }
+    }
+
+    times != 0
 }
 
 impl Solid {
@@ -410,38 +480,14 @@ impl Solid {
         })
     }
 
-    fn holds(&self, at: DVec3) -> bool {
-        let flat = |of: DVec3| [of.x - at.x, of.z - at.z];
-        let area = |[a, b]: [f64; 2], [c, d]: [f64; 2]| a * d - b * c;
-        let mut times = 0;
+    pub fn holds(&self, at: DVec3) -> bool {
+        let sides = self
+            .sides
+            .iter()
+            .filter(|side| side.is_of_a_solid)
+            .map(|side| (self.places_of(side), 1));
 
-        for side in self.sides.iter().filter(|side| side.is_of_a_solid) {
-            let places = self.places_of(side);
-            let [a, b, c] = places.map(flat);
-
-            let shares = [area(b, c), area(c, a), area(a, b)];
-
-            let turns = if shares.iter().all(|share| *share > 0.0) {
-                1
-            } else if shares.iter().all(|share| *share < 0.0) {
-                -1
-            } else {
-                continue;
-            };
-
-            let whole: f64 = shares.iter().sum();
-            let height: f64 = shares
-                .iter()
-                .zip(places)
-                .map(|(share, place)| share / whole * place.y)
-                .sum();
-
-            if height > at.y {
-                times += turns;
-            }
-        }
-
-        times != 0
+        goes_around(sides, at)
     }
 
     fn laid_across(&self, through: Option<Through>, at: DVec3) -> DVec3 {
@@ -452,52 +498,25 @@ impl Solid {
         })
     }
 
-    fn points_within(
-        &self,
-        chance: &mut Chance,
-        wanted: usize,
-        holds: impl Fn(DVec3) -> bool + Sync,
-    ) -> Vec<DVec3> {
-        let [least, most] = self.reach;
-        let mut within = Vec::new();
-
-        for _ in 0..MOST_TIMES_POINTS_ARE_TRIED {
-            let tried: Vec<DVec3> = (0..POINTS_TRIED_AT_ONCE)
-                .map(|_| least + (most - least) * chance.three())
-                .collect();
-            let held: Vec<bool> = tried.par_iter().map(|at| holds(*at)).collect();
-
-            within.extend(
-                tried
-                    .into_iter()
-                    .zip(held)
-                    .filter_map(|(at, is_held)| is_held.then_some(at)),
-            );
-
-            if within.len() >= wanted {
-                break;
-            }
-        }
-
-        within
+    pub const fn reach(&self) -> [DVec3; 2] {
+        self.reach
     }
 
-    pub fn sites(&self, cutting: Cutting) -> Result<Vec<DVec3>, Uncut> {
-        self.sites_where(cutting, |at| self.holds(at))
-    }
-
-    pub fn sites_where(
+    pub fn sites(
         &self,
-        cutting: Cutting,
+        Sown {
+            sites: pieces,
+            seed,
+            reach,
+            through,
+        }: Sown,
         holds: impl Fn(DVec3) -> bool + Sync,
     ) -> Result<Vec<DVec3>, Uncut> {
-        let pieces = cutting.pieces() as usize;
-        let mut chance = Chance(u64::from(cutting.seed()));
+        let mut chance = Chance(seed);
 
-        let mut points = self
-            .points_within(&mut chance, pieces * TRIED_FOR_EACH_SITE, holds)
+        let mut points = points_within(&mut chance, reach, pieces * TRIED_FOR_EACH_SITE, holds)
             .into_iter()
-            .map(|at| self.laid_across(cutting.through(), at));
+            .map(|at| self.laid_across(through, at));
 
         let mut sites: Vec<DVec3> = points.next().into_iter().collect();
 

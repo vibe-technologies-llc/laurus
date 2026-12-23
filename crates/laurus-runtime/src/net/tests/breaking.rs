@@ -186,6 +186,77 @@ fn a_wall_of_a_flat_scene_breaks_for_who_joined_into_the_pieces_the_host_has() {
     breaks_alike_on_both(true, DVec3::X * 500.0);
 }
 
+fn a_crate_overhead(breaks: Breaks) -> Game {
+    let crate_ = Written::default()
+        .with(&at([-20.0, 6.0, 0.0]))
+        .with(&Model {
+            file: "models/crate.glb".to_owned(),
+            ..Model::default()
+        })
+        .with(&Solid {
+            density: 180.0,
+            ..Solid::default()
+        })
+        .with(&Body::default())
+        .with(&breaks);
+
+    let entities = [floor(), (id("crate"), crate_)]
+        .into_iter()
+        .chain(someone(1, [0.0; 3]))
+        .chain(someone(2, [3.0, 0.0, 0.0]));
+
+    begun(&Scene {
+        entities: entities.collect(),
+        ..Scene::default()
+    })
+}
+
+#[test]
+fn pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined() {
+    let breaks = Breaks {
+        struck_over: 250.0,
+        pieces: 12,
+        goes_after: 0.0,
+        further: 2,
+        further_into: 4,
+        further_over: 15.0,
+        ..Breaks::default()
+    };
+    let [host, guest] = [(), ()].map(|()| a_crate_overhead(breaks.clone()));
+
+    let mut played = Played::by(host, guest, Weather::FOUL);
+
+    played.is_seated();
+    played.frames(720);
+
+    let pieces = |game: &mut Game| -> Vec<(Id, Shard, DVec3)> {
+        shards_of(game, "crate")
+            .into_iter()
+            .map(|(entity, shard)| {
+                let id = game.world.get::<Id>(entity).expect("it is named").clone();
+                let stands = shown(game, id.as_str());
+
+                (id, shard, stands)
+            })
+            .collect()
+    };
+    let [here, there] = [&mut played.guest, &mut played.host].map(pieces);
+
+    assert!(
+        there
+            .iter()
+            .filter(|(_, shard, _)| shard.number >= 12)
+            .count()
+            > 3
+    );
+    assert_eq!(here.len(), there.len());
+
+    for (here, there) in here.iter().zip(&there) {
+        assert_eq!((&here.0, &here.1), (&there.0, &there.1));
+        assert!(here.2.distance(there.2) < 5e-3, "{} {}", here.2, there.2);
+    }
+}
+
 fn leaves_a_mark_on_the_wall(game: &mut Game, number: u32, at: [f64; 3]) {
     let wall = entity(game, "wall").expect("a wall");
     let place = Place {

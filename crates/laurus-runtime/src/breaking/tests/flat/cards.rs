@@ -5,6 +5,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, query::With};
 use glam::{DVec3, Vec2};
+use laurus_core::Further;
 use laurus_physics::{Blow, Body, Breaks, Shard, Solid};
 use laurus_scene::{Clock, Cut, DISC, FlatShape, LINE, POLYGON, Part, Place, Scene, Sprite};
 use toml::Table;
@@ -24,7 +25,7 @@ use crate::{
     sprites::PictureCut,
 };
 
-const SEEN_FROM_THE_SIDE: &str = r#"
+pub const SEEN_FROM_THE_SIDE: &str = r#"
 laurus = "scene"
 version = 1
 
@@ -50,10 +51,10 @@ body = {}
 breaks = { struck_over = 100.0, pieces = 20, seed = 2, goes_after = 0.0 }
 "#;
 
-const PLATE_WEIGHS: f64 = 700.0 * 0.1 * (1.6 - (4.0 - std::f64::consts::PI) * 0.04);
-const RING_WEIGHS: f64 = 300.0 * 1.2 * 1.2 * 0.2;
+pub const PLATE_WEIGHS: f64 = 700.0 * 0.1 * (1.6 - (4.0 - std::f64::consts::PI) * 0.04);
+pub const RING_WEIGHS: f64 = 300.0 * 1.2 * 1.2 * 0.2;
 
-fn is_in_the_ring(shares: Vec2) -> bool {
+pub fn is_in_the_ring(shares: Vec2) -> bool {
     (0.3..0.5).contains(&(shares - 0.5).length())
 }
 
@@ -63,11 +64,7 @@ pub fn knows_its_pictures(game: &mut Game, scene: &Scene, shows: impl Fn(Vec2) -
         .values()
         .filter_map(|entity| {
             let breaks = entity.part::<Breaks>()?;
-            let parting = Parting {
-                pieces: breaks.pieces,
-                seed: breaks.seed,
-            };
-            let cut = PictureCut::of(&entity.part::<Sprite>()?, parting);
+            let cut = PictureCut::of(&entity.part::<Sprite>()?, breaks.cuts(None).into());
 
             let pieces = cut.in_pieces(1.0, &shows);
 
@@ -304,6 +301,7 @@ fn a_shape_of_every_form_is_cut_into_pieces_as_large_together_as_it_is() {
         let parting = Parting {
             pieces: 16,
             seed: 1,
+            further: None,
         };
         let pieces = FlatCuttings::default()
             .of_a_shape(&ShapeCut::of(&shape, parting))
@@ -513,7 +511,11 @@ fn what_a_step_costs_while_pieces_tumble_in_a_flat_scene() {
 fn what_cutting_what_is_flat_costs() {
     const RUNS: usize = 20;
 
-    let parting = |pieces| Parting { pieces, seed: 3 };
+    let parting = |pieces, further| Parting {
+        pieces,
+        seed: 3,
+        further,
+    };
     let sprite = Sprite::default();
     let shape = FlatShape {
         wide: 1.6,
@@ -537,18 +539,25 @@ fn what_cutting_what_is_flat_costs() {
             .unwrap_or_default()
     };
 
-    for pieces in [24, 128] {
+    for (pieces, further) in [
+        (24, None),
+        (128, None),
+        (24, Further::of(1, 5)),
+        (128, Further::of(1, 5)),
+    ] {
         let of_a_shape = least(&|| {
             let cutout = laurus_asset::Cutout::outlined(&corners, &triangles);
 
-            FlatPieces::of(&cutout, parting(pieces)).expect("pieces");
+            FlatPieces::of(&cutout, parting(pieces, further)).expect("pieces");
         });
         let of_a_picture = least(&|| {
-            PictureCut::of(&sprite, parting(pieces))
+            PictureCut::of(&sprite, parting(pieces, further))
                 .in_pieces(1.0, is_in_the_ring)
                 .expect("pieces");
         });
 
-        println!("{pieces} pieces: a shape {of_a_shape:?}, a picture {of_a_picture:?}");
+        println!(
+            "{pieces} pieces, {further:?}: a shape {of_a_shape:?}, a picture {of_a_picture:?}"
+        );
     }
 }

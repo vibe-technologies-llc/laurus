@@ -10,8 +10,8 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{Mat3, Vec3};
-use laurus_asset::{Chip, Cutting, Library, Model, Placing};
-use laurus_core::{Through, span};
+use laurus_asset::{Chip, Cutting, Library, MOST_CHIPS_IN_ALL, Model, Placing};
+use laurus_core::{Further, Through, span};
 use laurus_physics::{Breaks, Cast, Cuts, Form, Piece, Plane, Shard};
 use laurus_scene::{
     Dress, Flat, Id, Model as Wears, Place, Scene, Standing, Whole, truly_standing,
@@ -198,7 +198,24 @@ fn coloured_inside(cut: &mut Model, [red, green, blue]: [f32; 3]) {
 }
 
 pub fn cutting_as(cuts: Cuts) -> Cutting {
-    Cutting::into(cuts.pieces, cuts.seed).seen_through(cuts.through)
+    Cutting::into(cuts.pieces, cuts.seed)
+        .seen_through(cuts.through)
+        .breaking_further(cuts.further)
+}
+
+fn says_what_there_is_no_room_for(file: &str, cutting: Cutting) {
+    let asked = cutting.further().map_or(0, Further::times);
+    let times = cutting.times_there_is_room_for();
+
+    if times < asked {
+        tracing::warn!(
+            file,
+            asked,
+            times,
+            most = MOST_CHIPS_IN_ALL,
+            "pieces break fewer times than they are said to, for they would be too many"
+        );
+    }
 }
 
 pub fn broken(
@@ -227,6 +244,7 @@ pub fn broken(
         Err(source) => return Err(Error::Asset { source }),
     };
 
+    says_what_there_is_no_room_for(file, cutting_as(cuts));
     coloured_inside(&mut cut, inside);
 
     Ok(Broken {
