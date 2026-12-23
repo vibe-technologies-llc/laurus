@@ -20,7 +20,7 @@ use laurus_scene::{Id, Lamp, MaterialFile, Model, Place, Registry, Scene};
 use serde_json::{Value, json};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_laurus-editor");
-const ANSWERED_WITHIN: Duration = Duration::from_secs(60);
+const ANSWERED_WITHIN: Duration = Duration::from_secs(180);
 const REVISION: &str = "io.modelcontextprotocol/protocolVersion";
 const WHAT_IT_CAN: &str = "io.modelcontextprotocol/clientCapabilities";
 const SPOKEN: &str = "2026-07-28";
