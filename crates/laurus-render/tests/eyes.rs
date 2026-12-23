@@ -4,9 +4,9 @@ use glam::{Affine3A, DVec3, Mat3, Vec3};
 use laurus_color::{ImageDescription, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Cover, Culls, Effort, Exposure, Eye, EyeId, Eyes, Fog, Glance, Gpu, Lamp, Lit,
-    Loader, MeshId, Outlines, Overlay, Piece, Placing, Placings, Pose, Scene, SheetId, Sheets,
-    Shot, Shows, Sky, Stillness, Studio, Validation, View, World,
+    Area, Corner, Cover, Culls, Effort, Exposure, Eye, EyeId, Eyes, Fog, Glance, Gpu, Grading,
+    Lamp, Lit, Loader, MeshId, Outlines, Overlay, Piece, Placing, Placings, Pose, Scene, SheetId,
+    Sheets, Shot, Shows, Sky, Stillness, Studio, Validation, View, World,
 };
 
 use crate::{
@@ -74,6 +74,7 @@ fn from(position: DVec3, toward: Vec3) -> View {
         exposure: Exposure::Metered { brighter: 0.0 },
         white: None,
         flat: None,
+        grade: Grading::NONE,
     }
 }
 

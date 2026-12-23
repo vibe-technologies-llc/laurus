@@ -1,13 +1,16 @@
 mod coded;
 mod description;
+pub mod developing;
 mod dichromacy;
 mod gamut;
+mod grade;
 mod hued;
 mod matrix;
 mod primaries;
 pub mod slang;
 mod space;
 pub mod spectrum;
+mod table;
 mod transfer;
 
 pub use crate::{
@@ -15,9 +18,11 @@ pub use crate::{
     description::{ImageDescription, Luminances, Volume},
     dichromacy::Dichromacy,
     gamut::Gamut,
+    grade::{Grade, Vignette},
     hued::Hued,
     matrix::Matrix,
     primaries::{Chromaticity, Primaries},
     space::{ColoursIn, Pieces, Space, Taken, Tone},
+    table::{Expects, GradingTable, Laid, LogCurve, Runs},
     transfer::Transfer,
 };

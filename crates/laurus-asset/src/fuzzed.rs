@@ -1,5 +1,6 @@
 mod skies;
 mod small;
+mod tables;
 
 use std::{
     fs,

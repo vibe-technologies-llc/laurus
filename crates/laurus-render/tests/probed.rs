@@ -2,7 +2,7 @@ use std::iter::repeat_n;
 
 use glam::Vec3;
 use laurus_platform::Size;
-use laurus_render::{Effort, Exposure, Lamp, Lit as Lighting, Sky, View};
+use laurus_render::{Effort, Exposure, Grading, Lamp, Lit as Lighting, Sky, View};
 
 use crate::{
     gpu_is_skipped,
@@ -88,6 +88,7 @@ fn within(centre: Vec3, stops: f32) -> View {
         exposure: Exposure::Held { stops },
         white: None,
         flat: None,
+        grade: Grading::NONE,
     }
 }
 

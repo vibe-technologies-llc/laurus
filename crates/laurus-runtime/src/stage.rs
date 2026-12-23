@@ -32,7 +32,7 @@ use laurus_physics::{Forms, Shard, Trodden, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
-    Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay,
+    Found, Gpu, Grading, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay,
     PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio,
     Trod, View, Wind, World,
 };
@@ -98,6 +98,7 @@ use crate::{
     sprites::{Seen, Sprites},
     strewn::Strewing,
     subtitles::{Captions, Speaking},
+    tables::{GradingTables, grading_of},
     terrains::{Sight, Terrains},
     upscaling,
     waiting::Tidings,
@@ -189,6 +190,7 @@ pub struct Stage {
     of_particles: PicturesOfParticles,
     of_decals: PicturesOfDecals,
     of_the_sky: PictureOfTheSky,
+    tables: GradingTables,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     words: WordFiles,
@@ -439,6 +441,7 @@ pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
         ),
         white: view.white,
         flat: view.high.map(|high| Flat { high }),
+        grade: grading_of(view),
     }
 }
 
@@ -689,6 +692,7 @@ impl Stage {
         let of_decals =
             PicturesOfDecals::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_the_sky = PictureOfTheSky::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let tables = GradingTables::kept_in(roots.clone(), &watcher);
 
         if opened_to == OpenedTo::Play {
             models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
@@ -784,6 +788,7 @@ impl Stage {
             of_particles,
             of_decals,
             of_the_sky,
+            tables,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             words,
@@ -815,6 +820,9 @@ impl Stage {
             stage
                 .of_the_sky
                 .follow_until_it_is_here(&mut stage.game.world, &mut stage.world);
+            stage
+                .tables
+                .follow_until_all_is_here(&mut stage.game.world, &mut stage.world);
         }
 
         stage.gather(Duration::ZERO);
@@ -842,6 +850,7 @@ impl Stage {
             .or_else(|| self.of_particles.is_bringing())
             .or_else(|| self.of_decals.is_bringing())
             .or_else(|| self.of_the_sky.is_bringing())
+            .or_else(|| self.tables.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
@@ -854,6 +863,7 @@ impl Stage {
             .chain(self.of_particles.missing())
             .chain(self.of_decals.missing())
             .chain(self.of_the_sky.missing())
+            .chain(self.tables.missing())
             .cloned()
             .collect()
     }
@@ -1560,6 +1570,8 @@ impl Stage {
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.of_the_sky
             .follow_until_it_is_here(&mut self.game.world, &mut self.world);
+        self.tables
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.sounds.wait_for_what_is_being_read();
 
         let plays = !self.is_still();
@@ -1747,6 +1759,12 @@ impl Stage {
 
             self.of_the_sky
                 .follow(&mut self.game.world, &mut self.world);
+        }
+
+        {
+            let _tables = span("follow the grading tables");
+
+            self.tables.follow(&mut self.game.world, &mut self.world);
         }
 
         let cued = self.is_still().then(|| self.films_at_the_moment());
@@ -2316,6 +2334,7 @@ impl Stage {
                             exposure: METERED,
                             white: None,
                             flat: None,
+                            grade: Grading::NONE,
                         },
                         flat.as_ref(),
                     )

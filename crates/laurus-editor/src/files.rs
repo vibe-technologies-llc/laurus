@@ -33,6 +33,7 @@ pub enum Kind {
     Video,
     Font,
     Sky,
+    Table,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -65,7 +66,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -74,6 +75,7 @@ impl Kind {
         Self::Video,
         Self::Font,
         Self::Sky,
+        Self::Table,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -88,6 +90,7 @@ impl Kind {
             "rhai" => Some(Self::Script),
             "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => Some(Self::Picture),
             "exr" | "hdr" => Some(Self::Sky),
+            "cube" => Some(Self::Table),
             "webm" | "mkv" => Some(Self::Video),
             "ttf" | "otf" => Some(Self::Font),
             _ => None,
@@ -104,6 +107,7 @@ impl Kind {
             Self::Video => "Videos",
             Self::Font => "Fonts",
             Self::Sky => "Skies",
+            Self::Table => "Colour tables",
         }
     }
 
@@ -117,6 +121,7 @@ impl Kind {
             Self::Video => "video",
             Self::Font => "font",
             Self::Sky => "sky",
+            Self::Table => "table",
         }
     }
 
@@ -129,12 +134,12 @@ impl Kind {
             Self::Picture => Icon::Picture,
             Self::Video => Icon::Film,
             Self::Font => Icon::Font,
-            Self::Sky => Icon::Picture,
+            Self::Sky | Self::Table => Icon::Picture,
         }
     }
 
     pub const fn stands_in_a_scene(self) -> bool {
-        !matches!(self, Self::Font | Self::Sky)
+        !matches!(self, Self::Font | Self::Sky | Self::Table)
     }
 
     pub const fn goes_into_a_scene(self) -> bool {
@@ -415,6 +420,15 @@ mod tests {
         assert!(!Kind::Sky.stands_in_a_scene());
         assert!(Kind::Sky.goes_into_a_scene());
         assert!(!Kind::Font.goes_into_a_scene());
+    }
+
+    #[test]
+    fn a_table_of_colours_is_a_kind_of_its_own_and_stands_nowhere() {
+        for file in ["dusk.cube", "looks/Film.CUBE"] {
+            assert_eq!(Kind::of(file.as_ref()), Some(Kind::Table), "{file}");
+        }
+
+        assert!(!Kind::Table.stands_in_a_scene());
     }
 
     #[test]

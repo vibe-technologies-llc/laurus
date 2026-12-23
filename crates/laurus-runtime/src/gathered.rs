@@ -9,7 +9,7 @@ use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
     Decal, Dress, Flat, Ground, Model, Particles, Registry, Scene, Sky, Sprite, Strewn, Terrain,
-    Tilemap,
+    Tilemap, View,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -30,13 +30,14 @@ use crate::{
     sound::Sound,
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     subtitles::{may_be_subtitled, names_beside},
+    tables::table_of_a_view,
     terrains::pictures_of,
 };
 
 const DEEPEST: usize = 32;
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 21] = [
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 22] = [
     "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
-    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr",
+    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube",
 ];
 
 #[derive(Debug, Default)]
@@ -187,6 +188,9 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity
                     .part::<Particles>()
                     .map(|particles| particles.picture),
+                entity
+                    .part::<View>()
+                    .and_then(|view| table_of_a_view(&view).map(str::to_owned)),
             ]
         })
         .flatten()

@@ -1,4 +1,5 @@
 import shared.display;
+import shared.grading;
 
 static const uint ACROSS = 8;
 static const uint THREADS = ACROSS * ACROSS;
@@ -16,6 +17,8 @@ struct Graining
 [[vk::binding(2, 0)]] Texture2D<float4> metered;
 [[vk::binding(3, 0)]] RWTexture2D<float4> kept;
 [[vk::binding(4, 0)]] RWTexture2D<float> grain;
+[[vk::binding(5, 0)]] ConstantBuffer<Grade> grade;
+[[vk::binding(6, 0)]] StructuredBuffer<uint> heap;
 [[vk::push_constant]] Graining graining;
 
 groupshared float squares[THREADS];
@@ -25,7 +28,10 @@ float3 shownOf(float3 light, uint2 pixel)
 {
     float3 exposed = light * metered[uint2(0, 0)].r;
 
-    return signalled(developed(exposed, graining.display), graining.display, pixel) * STEPS_OF_A_BYTE;
+    float2 at = (float2(pixel) + 0.5) / float2(graining.size);
+    float3 led = graded(exposed, at, grade, heap);
+
+    return signalled(developed(led, graining.display), graining.display, pixel) * STEPS_OF_A_BYTE;
 }
 
 [shader("compute")]

@@ -243,6 +243,7 @@ impl Timeline {
                     vertical_field: before.vertical_field,
                     exposure: before.exposure,
                     white: before.white,
+                    grade: before.grade,
                     ..moved
                 }
             } else {

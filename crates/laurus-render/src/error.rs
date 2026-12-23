@@ -43,6 +43,8 @@ pub enum Error {
     },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]
     NoSuchCorner { corner: u32, corners: usize },
+    #[error("the colours of a grading table have no matrix to them")]
+    NoTable,
     #[error("a bed is given nothing that grows in it")]
     NothingGrowsInTheBed,
     #[error("{asked} instances are to be traced and a ray tells {most} apart")]

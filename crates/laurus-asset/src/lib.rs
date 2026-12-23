@@ -2,6 +2,7 @@ mod block;
 mod breaking;
 mod cells;
 mod clusters;
+mod cube;
 mod dds;
 mod error;
 pub mod files;
@@ -28,6 +29,7 @@ mod tidied;
 pub use crate::{
     breaking::{Cutting, Uncut},
     cells::{Cells, Laid, ReadAs, Tags},
+    cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{begun, imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, sky_shown},

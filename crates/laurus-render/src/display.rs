@@ -1,6 +1,6 @@
 use laurus_color::{ImageDescription, Primaries, Transfer};
 
-use crate::shaders::Display;
+use crate::{grading::in_columns, shaders::Display};
 
 const LARGEST_HALF_FLOAT: f64 = 65_504.0;
 
@@ -52,14 +52,9 @@ pub fn display_seen_under(pixels: &ImageDescription, white: Option<f32>) -> Opti
         .peak()
         .min(nits_of_one * largest_signal(pixels.transfer));
     let reference = pixels.luminances.reference.min(peak);
-    let [first, second, third] = from_working.rows;
 
     let display = Display {
-        encoded_from_working: [
-            [first[0] as f32, second[0] as f32, third[0] as f32],
-            [first[1] as f32, second[1] as f32, third[1] as f32],
-            [first[2] as f32, second[2] as f32, third[2] as f32],
-        ],
+        encoded_from_working: in_columns(from_working),
         signal_of_reference_white: (reference / nits_of_one) as f32,
         signal_of_peak: (peak / nits_of_one) as f32,
         headroom: (peak / reference) as f32,

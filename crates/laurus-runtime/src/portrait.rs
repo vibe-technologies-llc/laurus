@@ -10,8 +10,8 @@ use glam::Vec3;
 use laurus_asset::{Library, Made, Model, Picture, Wanted, imported, name_of_a_model};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye, Footage, Gpu, Loader, Placings, Projected, Scene, Shot, Sky, Studio,
-    View,
+    Effort, Exposure, Eye, Footage, Gpu, Grading, Loader, Placings, Projected, Scene, Shot, Sky,
+    Studio, View,
 };
 use laurus_scene as scene;
 use laurus_video::{Film, Still, Stopped};
@@ -92,6 +92,7 @@ fn framing([least, most]: [Vec3; 2]) -> View {
         exposure: IN_DAYLIGHT,
         white: None,
         flat: None,
+        grade: Grading::NONE,
     }
 }
 

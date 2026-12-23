@@ -5,7 +5,7 @@ use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Between as Goes, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
 use laurus_interface::{Speech, Tongue, Vocabulary, Words};
 use laurus_platform::{Event, Key, Press};
-use laurus_render::{Exposure, View};
+use laurus_render::{Exposure, Grading, View};
 use laurus_scene::{Between, Id, Known, Lamp, Place, Prefabs, Registry, Scene, Sky, Whole};
 use laurus_script::{Faults, Scripts};
 
@@ -382,6 +382,60 @@ fn shots_cut_and_ease_from_one_to_the_next_in_place_turn_field_and_exposure() {
     assert_eq!(halfway.exposure, Exposure::Held { stops: 11.0 });
     assert_eq!(last.position, DVec3::new(10.0, 2.0, 0.0));
     assert!(last.toward.distance(Vec3::X) < 1e-6);
+}
+
+#[test]
+fn a_shot_eases_a_grade_by_its_numbers_and_two_tables_by_how_much_each_shows() {
+    let graded = ARRIVAL
+        .replace(
+            "field = 40,",
+            "field = 40, saturation = 0.5, table = \"dim.cube\",",
+        )
+        .replace(
+            "field = 60,",
+            "field = 60, lift = [0.1, 0, 0], vignette = 0.6, table = \"dusk.cube\", table_expects = \"logc3\",",
+        );
+    let game = begun(&read(&graded));
+
+    let [first, halfway, last] = [0.0, 2.5, 3.5].map(|at| seen(&game, at).grade);
+    let shares = |grading: Grading| {
+        grading
+            .tables
+            .shares()
+            .map(|(_, share)| share)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!((first.grade.saturation, last.grade.saturation), (0.5, 1.0));
+    assert!((halfway.grade.saturation - 0.75).abs() < 1e-3);
+    assert!((halfway.grade.lift[0] - 0.05).abs() < 1e-3);
+    assert!((halfway.vignette.strength - 0.3).abs() < 1e-3);
+    assert_eq!((shares(first), shares(last)), (vec![1.0], vec![1.0]));
+    assert!(
+        shares(halfway)
+            .iter()
+            .all(|share| (share - 0.5).abs() < 1e-3)
+    );
+    assert_eq!(shares(halfway).len(), 2);
+    assert_ne!(first.tables, last.tables);
+}
+
+#[test]
+fn a_lane_leads_the_grade_of_the_view_a_shot_is_seen_from() {
+    let led = ARRIVAL.replace(
+        "[entities.lights-up]",
+        "[entities.pales]\nparent = \"arrival\"\nlane = { of = \"near\", sets = \"view.saturation\", keys = \"0 1\\n1 0\" }\n\n[entities.lights-up]",
+    );
+    let mut game = begun(&read(&led));
+
+    steps(&mut game, 30);
+
+    let halfway = seen(&game, 0.5).grade.grade.saturation;
+
+    steps(&mut game, 45);
+
+    assert!((halfway - 0.5).abs() < 0.02, "{halfway}");
+    assert_eq!(seen(&game, 1.25).grade.grade.saturation, 0.0);
 }
 
 #[test]

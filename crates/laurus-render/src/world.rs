@@ -15,7 +15,7 @@ use std::{
 
 use glam::{Vec2, Vec3};
 pub use laurus_color::ColoursIn;
-use laurus_color::Primaries;
+use laurus_color::{Expects, GradingTable, Primaries};
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edge, Edges, Filter, Grid, Hierarchy,
     MOST_SETS_BESIDE, Morph, Sampling, Sets, sea::shore::Shore,
@@ -38,6 +38,7 @@ use crate::{
     fitting::{Fitting, WHOLE, levels_shed, size_after},
     glowing::{Glowing, Shining},
     gpu::Gpu,
+    grading::{Laid, TableId},
     ground::{Ground, Look},
     projector::Projected,
     shaders,
@@ -260,6 +261,7 @@ struct Contents {
     grounds: Vec<Placed>,
     meshes: Vec<u32>,
     beds: Vec<u32>,
+    tables: Vec<TableId>,
     materials: Vec<MaterialNumber>,
     textures: Vec<Texture>,
     streams: Vec<u32>,
@@ -299,6 +301,8 @@ pub struct World {
     bottoms: Bottoms,
     meshes: Vec<Option<Box<Mesh>>>,
     beds: Vec<Option<Bed>>,
+    tables: BTreeMap<TableId, (ParcelId, Laid)>,
+    stand_ins: BTreeMap<TableId, TableId>,
     materials: Vec<shaders::Material>,
     parcels: BTreeMap<u32, Contents>,
     taken_in: u32,
@@ -322,6 +326,7 @@ pub struct Loader {
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
+    tables: Vec<(TableId, Laid)>,
 }
 
 #[must_use]
@@ -335,6 +340,7 @@ pub struct Parcel {
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
+    tables: Vec<(TableId, Laid)>,
 }
 
 impl Stock {
@@ -781,6 +787,7 @@ impl Loader {
             grounds: Vec::new(),
             meshes: Vec::new(),
             beds: Vec::new(),
+            tables: Vec::new(),
             device: device.clone(),
         }
     }
@@ -1019,6 +1026,24 @@ impl Loader {
         Ok(BedId(number))
     }
 
+    pub fn table(&mut self, id: TableId, table: &GradingTable, expects: Expects) -> Result<()> {
+        let bytes: Vec<u8> = table
+            .nodes()
+            .iter()
+            .flatten()
+            .flat_map(|number| number.to_ne_bytes())
+            .collect();
+
+        self.staging(bytes.len() as u64)?;
+
+        let placed = self.load.place(&self.heap, &bytes, AT_A_WORD)?;
+        let laid = Laid::of(table, expects, placed).ok_or(Error::NoTable)?;
+
+        self.tables.push((id, laid));
+
+        Ok(())
+    }
+
     fn glowing(&mut self, shape: &Shape<'_>, nits: f32) -> Result<Glowing> {
         let shining = Shining::of(shape);
 
@@ -1040,6 +1065,7 @@ impl Loader {
             grounds: self.grounds,
             meshes: self.meshes,
             beds: self.beds,
+            tables: self.tables,
         };
 
         (self.load, parcel)
@@ -1116,6 +1142,8 @@ impl World {
             bottoms: Bottoms::new(device),
             meshes: Vec::new(),
             beds: Vec::new(),
+            tables: BTreeMap::new(),
+            stand_ins: BTreeMap::new(),
             materials: Vec::new(),
             parcels: BTreeMap::new(),
             taken_in: 0,
@@ -1322,6 +1350,7 @@ impl World {
             grounds: parcel.grounds,
             meshes: parcel.meshes.iter().map(|(number, _)| *number).collect(),
             beds: parcel.beds.iter().map(|(number, _)| *number).collect(),
+            tables: parcel.tables.iter().map(|(table, _)| *table).collect(),
             materials: parcel
                 .materials
                 .into_iter()
@@ -1338,6 +1367,11 @@ impl World {
 
         for (number, bed) in parcel.beds {
             put_at(&mut self.beds, number, Some(bed), || None);
+        }
+
+        for (table, laid) in parcel.tables {
+            self.stand_ins.remove(&table);
+            self.tables.insert(table, (ParcelId(id), laid));
         }
 
         self.taken_in += 1;
@@ -1387,6 +1421,16 @@ impl World {
 
         for bed in &contents.beds {
             self.beds[*bed as usize] = None;
+        }
+
+        for table in &contents.tables {
+            if self
+                .tables
+                .get(table)
+                .is_some_and(|(laid_by, _)| *laid_by == ParcelId(id))
+            {
+                self.tables.remove(table);
+            }
         }
 
         for stream in contents.streams {
@@ -1645,6 +1689,32 @@ impl World {
             .get(index as usize)
             .and_then(Option::as_ref)
             .ok_or(Error::NotOfThisWorld { index })
+    }
+
+    pub fn has_the_table(&self, table: TableId) -> bool {
+        self.tables.contains_key(&table)
+    }
+
+    pub fn stands_in_for(&mut self, awaited: TableId, meanwhile: TableId) {
+        let meanwhile = self.stand_ins.get(&meanwhile).copied().unwrap_or(meanwhile);
+
+        if awaited != meanwhile {
+            self.stand_ins.insert(awaited, meanwhile);
+        }
+    }
+
+    pub fn nothing_stands_in_for(&mut self, given_up: TableId) {
+        self.stand_ins.remove(&given_up);
+    }
+
+    pub(crate) fn grading_table(&self, table: TableId) -> Option<&Laid> {
+        let (_, laid) = self.tables.get(&table).or_else(|| {
+            self.stand_ins
+                .get(&table)
+                .and_then(|meanwhile| self.tables.get(meanwhile))
+        })?;
+
+        Some(laid)
     }
 
     pub(crate) fn mesh(&self, MeshId(index): MeshId) -> Result<&Mesh> {

@@ -14,6 +14,7 @@ mod eyes;
 mod footage;
 mod glanced;
 mod glass;
+mod graded;
 mod grain_look;
 mod grained;
 mod graph;

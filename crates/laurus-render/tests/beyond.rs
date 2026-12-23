@@ -1,5 +1,5 @@
 use glam::Vec3;
-use laurus_render::{Exposure, Inside, Material, Sky, Textured, View};
+use laurus_render::{Exposure, Grading, Inside, Material, Sky, Textured, View};
 
 use crate::{
     glass::{block, glass, glowing},
@@ -27,6 +27,7 @@ fn looking(position: Vec3, at: Vec3, stops: f32) -> View {
         exposure: Exposure::Held { stops },
         white: None,
         flat: None,
+        grade: Grading::NONE,
     }
 }
 

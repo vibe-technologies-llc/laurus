@@ -1,5 +1,6 @@
 import shared.covering;
 import shared.display;
+import shared.grading;
 
 struct Likening
 {
@@ -12,6 +13,8 @@ struct Likening
 [[vk::binding(1, 0)]] Texture2D<float4> metered;
 [[vk::binding(2, 0)]] Texture2D<float4> glare;
 [[vk::binding(3, 0)]] SamplerState smooth;
+[[vk::binding(4, 0)]] ConstantBuffer<Grade> grade;
+[[vk::binding(5, 0)]] StructuredBuffer<uint> heap;
 [[vk::push_constant]] Likening likening;
 
 [shader("vertex")]
@@ -36,7 +39,10 @@ float4 fragmentMain(Varying varying) : SV_Target
         {
             float3 light = lerp(working[uint2(x, y)].rgb, veil.rgb, veil.a);
 
-            sum += developed(light * exposure, likening.display);
+            float2 at = (float2(x, y) + 0.5) / float2(likening.from);
+            float3 led = graded(light * exposure, at, grade, heap);
+
+            sum += developed(led, likening.display);
         }
     }
 

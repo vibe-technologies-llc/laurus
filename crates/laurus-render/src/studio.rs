@@ -17,7 +17,7 @@ use crate::{
     culling::{Culled, Culls, Cuts, DrawnCluster},
     decals::DecalsDrawn,
     developing::Developing,
-    display::{display_for, display_seen_under},
+    display::display_for,
     error::{Error, Result},
     eye::{Effort, Eye, Shot, asks_for_every_shape},
     eyes::{EyeId, Eyes, Glance, Onlooking},
@@ -803,8 +803,7 @@ impl Studio {
         let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
         let readings = match pixels {
             Some((pixels, cover)) => {
-                let display =
-                    display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
+                let display = readied.display(pixels).ok_or(Error::NoDisplay)?;
                 let (format, display_under, developed) = match cover {
                     None => (
                         Format::FourFloats,
@@ -815,7 +814,13 @@ impl Studio {
                 };
                 let blank = graph.picture(shot.size, format);
 
-                let under = developed.developed(&mut graph, blank, &painted, &display_under);
+                let under = developed.developed(
+                    &mut graph,
+                    blank,
+                    &painted,
+                    (world, &readied),
+                    &display_under,
+                );
                 let shown = match cover {
                     None => under,
 
@@ -883,13 +888,13 @@ impl Studio {
             None => None,
 
             Some((looks, pixels)) => {
-                let display =
-                    display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
+                let display = readied.display(pixels).ok_or(Error::NoDisplay)?;
 
                 Some(looks.compares(
                     &mut graph,
                     &self.grained,
-                    (&painted, shot.size),
+                    &painted,
+                    (world, &readied),
                     &display,
                     settled,
                 ))

@@ -495,7 +495,7 @@ pub fn paint_the_axes(camera: &Camera, at: Pos2, painter: &Painter) {
 mod tests {
     use egui::{Pos2, Rect, pos2, vec2};
     use glam::{DVec3, Mat3, Vec3};
-    use laurus_render::{Exposure, Flat, View};
+    use laurus_render::{Exposure, Flat, Grading, View};
     use laurus_scene::Standing;
 
     use super::{Change, Grip, Handles, PLANE_FROM, PLANE_TO, Tool, labels};
@@ -524,6 +524,7 @@ mod tests {
                 exposure: Exposure::Metered { brighter: 0.0 },
                 white: None,
                 flat: None,
+                grade: Grading::NONE,
             },
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
         )
@@ -705,6 +706,7 @@ mod tests {
                 exposure: Exposure::Metered { brighter: 0.0 },
                 white: None,
                 flat: Some(Flat { high: 6.0 }),
+                grade: Grading::NONE,
             },
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
         );

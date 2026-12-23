@@ -400,7 +400,12 @@ pub fn is_of_a_timeline(part: &str) -> bool {
 pub const fn can_be_keyed(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::Flag | Kind::Number { .. } | Kind::Place | Kind::Size | Kind::Colour
+        Kind::Flag
+            | Kind::Number { .. }
+            | Kind::Place
+            | Kind::Size
+            | Kind::Colour
+            | Kind::Channels { .. }
     )
 }
 

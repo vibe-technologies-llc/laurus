@@ -98,6 +98,7 @@ pub fn blended(from: View, to: View, share: f32) -> View {
             }),
             (from, to) => to.or(from),
         },
+        grade: from.grade.between(to.grade, share),
     }
 }
 

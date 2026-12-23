@@ -605,7 +605,7 @@ mod tests {
     use laurus_audio::{HeardThrough, desk_and_mixer};
     use laurus_interface::Sees;
     use laurus_platform::Size;
-    use laurus_render::{Area, Exposure, Gpu, Validation, View};
+    use laurus_render::{Area, Exposure, Gpu, Grading, Validation, View};
 
     use crate::{
         capture::without_a_window,
@@ -623,6 +623,7 @@ mod tests {
         exposure: Exposure::Metered { brighter: 0.0 },
         white: None,
         flat: None,
+        grade: Grading::NONE,
     };
 
     struct Scratch(PathBuf);

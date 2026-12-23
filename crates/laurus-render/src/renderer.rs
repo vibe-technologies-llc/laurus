@@ -17,7 +17,7 @@ use laurus_vk::{
 use crate::{
     culling::Culled,
     developing::Developing,
-    display::{display_for, display_seen_under},
+    display::display_for,
     encoding::{Passing, carried, encoding_for},
     error::{Error, Result},
     eye::{Eye, Shot},
@@ -580,7 +580,7 @@ impl Renderer {
 
         let display = seen
             .as_ref()
-            .and_then(|(_, _, readied)| display_seen_under(&self.pixels, readied.view().white))
+            .and_then(|(_, _, readied)| readied.display(&self.pixels))
             .unwrap_or(self.display)
             .dithered_in(bits, self.frames);
         let grain = seen.as_ref().map_or(0.0, |(_, _, readied)| readied.grain());
@@ -623,13 +623,17 @@ impl Renderer {
             asked = self.sights.looks(&mut graph, painted.away, looked_for);
 
             likened = likeness.and_then(|pixels| {
-                let seen_as = (size, readied.view().white);
-
                 self.likenesses
-                    .likens(&mut graph, &painted, seen_as, &pixels)
+                    .likens(&mut graph, &painted, (*world, readied), &pixels)
             });
 
-            developed.developed(&mut graph, into, &painted, &display_under)
+            developed.developed(
+                &mut graph,
+                into,
+                &painted,
+                (*world, readied),
+                &display_under,
+            )
         } else {
             let blank = graph.picture(at_least_a_pixel(size), WORKING);
 

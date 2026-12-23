@@ -7,6 +7,7 @@ use crate::{
     clouds::Clouds,
     crowd::{Crowd, Wind},
     decals::Decal,
+    grading::Grading,
     murk::Murk,
     particles::Emitter,
     placings::Placings,
@@ -52,6 +53,7 @@ pub struct View {
     pub exposure: Exposure,
     pub white: Option<f32>,
     pub flat: Option<Flat>,
+    pub grade: Grading,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -482,7 +484,7 @@ mod tests {
     use glam::{DVec3, Vec3};
     use laurus_platform::Size;
 
-    use super::{Exposure, Flat, View};
+    use super::{Exposure, Flat, Grading, View};
 
     #[test]
     fn a_flat_view_shows_as_many_metres_as_it_says_whatever_stands_a_little_before_or_behind() {
@@ -494,6 +496,7 @@ mod tests {
             exposure: Exposure::Metered { brighter: 0.0 },
             white: None,
             flat: Some(Flat { high: 8.0 }),
+            grade: Grading::NONE,
         };
         let size = Size {
             width: 1600,

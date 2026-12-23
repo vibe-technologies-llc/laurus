@@ -4,10 +4,12 @@ use laurus_vk::{Compute, Format, Graph, Kept, Picture, Ran, Reading};
 
 use crate::{
     error::Result,
+    eye::Readied,
     gpu::Gpu,
     overlay::unsignalled,
     painter::Painted,
-    shaders::{Display, Graining, grained},
+    shaders::{Display, Grade, Graining, grained},
+    world::World,
 };
 
 const PIXELS_ACROSS_A_BLOCK: u32 = 8;
@@ -129,10 +131,12 @@ impl Looks {
         &'a self,
         graph: &mut Graph<'a>,
         by: &'a Grained,
-        (painted, size): (&Painted, Size),
+        painted: &Painted,
+        (world, readied): (&'a World, &Readied),
         display: &Display,
         settled: u32,
     ) -> Looked {
+        let size = readied.shown;
         let before = Some(self.after)
             .filter(|after| *after > 0)
             .and_then(|after| {
@@ -157,7 +161,12 @@ impl Looks {
                 grained::bound::MEAN_BEFORE,
                 before.map_or(painted.light, |(had, _)| had),
             )
-            .reads(grained::bound::METERED, painted.metered);
+            .reads(grained::bound::METERED, painted.metered)
+            .is_given(
+                grained::bound::GRADE,
+                &readied.grade().unwrap_or(&Grade::ZEROED).bytes(),
+            )
+            .reads_heap(grained::bound::HEAP, &world.heap);
 
         let kept = pass.writes(grained::bound::KEPT, blank[0]);
         let blocks = pass.writes(grained::bound::GRAIN, blank[1]);

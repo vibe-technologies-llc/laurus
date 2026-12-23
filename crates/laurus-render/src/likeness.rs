@@ -6,11 +6,12 @@ use laurus_vk::{Canvas, Format, Graph, Landed, Pipeline, Sampler};
 
 use crate::{
     culling::THE_TALLY,
-    display::display_seen_under,
     error::Result,
+    eye::Readied,
     gpu::Gpu,
     painter::Painted,
-    shaders::{Likening, likened},
+    shaders::{Grade, Likening, likened},
+    world::World,
 };
 
 pub(crate) const THE_LIKENESS: u64 = THE_TALLY + 1;
@@ -86,12 +87,14 @@ impl Likenesses {
         &'a self,
         graph: &mut Graph<'a>,
         painted: &Painted,
-        (size, white): (Size, Option<f32>),
+        (world, readied): (&'a World, &Readied),
         pixels: &ImageDescription,
     ) -> Option<Size> {
+        let size = readied.shown;
         let to = small(size);
+
         let likening = Likening {
-            display: display_seen_under(pixels, white)?,
+            display: readied.display(pixels)?,
             from: [size.width, size.height],
             to: [to.width, to.height],
         };
@@ -102,7 +105,12 @@ impl Likenesses {
         pass.reads(likened::bound::WORKING, painted.light)
             .reads(likened::bound::METERED, painted.metered)
             .reads(likened::bound::GLARE, painted.glare)
-            .samples_with(likened::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
+            .samples_with(likened::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
+            .is_given(
+                likened::bound::GRADE,
+                &readied.grade().unwrap_or(&Grade::ZEROED).bytes(),
+            )
+            .reads_heap(likened::bound::HEAP, &world.heap);
 
         let drawn = pass.picture();
 

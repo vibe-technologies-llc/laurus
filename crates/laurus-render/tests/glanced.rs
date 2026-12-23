@@ -1,5 +1,5 @@
 use glam::Vec3;
-use laurus_render::{Exposure, Finish, Material, View};
+use laurus_render::{Exposure, Finish, Grading, Material, View};
 
 use crate::{
     gpu_is_skipped,
@@ -50,6 +50,7 @@ fn toward(position: Vec3, at: Vec3) -> View {
         exposure: Exposure::Held { stops: 6.0 },
         white: None,
         flat: None,
+        grade: Grading::NONE,
     }
 }
 

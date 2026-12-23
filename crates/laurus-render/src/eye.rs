@@ -3,6 +3,7 @@ use std::{
 };
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
+use laurus_color::ImageDescription;
 use laurus_core::Grid;
 use laurus_platform::Size;
 use laurus_vk::{Format, Kept, Records, Shared};
@@ -15,7 +16,9 @@ use crate::{
     crowd::{BedId, Crowd, Standing, Wind, shares},
     culling::{Culls, Cuts, Judging, Remembered, SLOTS_OF_A_GROUP, Sorted},
     decals::{Decal, Decals, DecalsDrawn, Said, SeenFrom},
+    display::display_seen_under,
     error::{Error, Result},
+    grading::Grading,
     heavens::{Charted, Overhead},
     lampward::{Mapped, Maps, Throwing, Wanting},
     lasting::Lasting,
@@ -420,6 +423,7 @@ pub(crate) struct Readied {
     pub heeded: Option<Heeded>,
     looked: Looked,
     grain: f32,
+    grade: Option<shaders::Grade>,
 }
 
 pub(crate) struct Strewn {
@@ -665,6 +669,16 @@ impl Readied {
         self.grain
     }
 
+    pub const fn grade(&self) -> Option<&shaders::Grade> {
+        self.grade.as_ref()
+    }
+
+    pub fn display(&self, pixels: &ImageDescription) -> Option<shaders::Display> {
+        let white = self.view().white.filter(|_| self.grade.is_none());
+
+        display_seen_under(pixels, white)
+    }
+
     pub fn lamps_lit(&self) -> Option<LampsLit> {
         self.shone.as_ref().map(|shone| shone.told)
     }
@@ -850,7 +864,10 @@ impl Eye {
         );
 
         let looked = Looked {
-            view: *view,
+            view: View {
+                grade: Grading::NONE,
+                ..*view
+            },
             shown,
             placings: scene.placings.edition(),
             crowds: scene.crowds.to_vec(),
@@ -1110,6 +1127,10 @@ impl Eye {
             frame: Shared::of(&frame.bytes()),
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
             grain: reveals.map_or(scene.grain, |_| 0.0),
+            grade: view
+                .grade
+                .shown(view.white, |table| world.grading_table(table))
+                .filter(|_| reveals.is_none()),
             dome: heavens.dome(exposure),
             overhead: Overhead {
                 sky: sky.beyond_its_picture(),
@@ -1251,7 +1272,7 @@ mod tests {
     use glam::{DVec3, Vec2, Vec3};
     use laurus_platform::Size;
 
-    use super::{Basis, NEAREST, share_of_new_light};
+    use super::{Basis, Grading, NEAREST, share_of_new_light};
     use crate::scene::{Exposure, View};
 
     const SIZE: Size = Size {
@@ -1269,6 +1290,7 @@ mod tests {
                 exposure: Exposure::Held { stops: 0.0 },
                 white: None,
                 flat: None,
+                grade: Grading::NONE,
             },
             SIZE,
         )

@@ -21,6 +21,9 @@ const EVERYTHING: &str = "everything";
 const OF_THE_PICTURE: &str = "picture";
 const OF_THE_SCENE: &str = "scene";
 const OF_NEITHER: &str = "neither";
+const OF_A_FINISHED_PICTURE: &str = "srgb";
+pub const ACES_CCT: &str = "acescct";
+pub const LOG_C3: &str = "logc3";
 pub const RECTANGLE: &str = "rectangle";
 pub const DISC: &str = "disc";
 pub const POLYGON: &str = "polygon";
@@ -339,6 +342,18 @@ crate::part! {
         stops: Option<f32> = None, STOPS, "A fixed exposure in stops; nothing meters the light.";
         brighter: f32 = 0.0, STOPS, "How many stops brighter than metered the picture is made.";
         white: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light the eye is used to, in kelvin; nothing leaves it to the scene.";
+        lift: [f32; 3] = [0.0; 3], Kind::Channels { least: -0.5, most: 0.5 }, "How far black is raised, for red, green and blue: 0.1 makes black a tenth of the signal of white, which stays; below 0 more is lost to black.";
+        gamma: [f32; 3] = [1.0; 3], Kind::Channels { least: 0.2, most: 5.0 }, "How far what lies between black and white is brightened, for red, green and blue; over 1 is brighter, and black and white stay.";
+        gain: [f32; 3] = [1.0; 3], Kind::Channels { least: 0.0, most: 16.0 }, "How many times as bright everything is made, for red, green and blue.";
+        contrast: f32 = 1.0, Kind::number(0.25, 4.0, ""), "How far light is parted from middle grey, which stays: over 1 is harder, under 1 flatter.";
+        saturation: f32 = 1.0, Kind::number(0.0, 4.0, ""), "How strong colours are: 0 leaves greys as bright as they were, 2 is twice as strong.";
+        warmth: f32 = 0.0, Kind::number(-1.0, 1.0, ""), "How far the picture leans to the light of a fire, or below 0 to that of a blue sky.";
+        tint: f32 = 0.0, Kind::number(-1.0, 1.0, ""), "How far the picture leans to magenta, or below 0 to green.";
+        table: String = String::new(), Kind::Text, "The file of a table of colours to lay after all the rest, a .cube of curves or of a cube; nothing for none.";
+        table_expects: String = OF_A_FINISHED_PICTURE.to_owned(), Kind::OneOf(&[OF_A_FINISHED_PICTURE, ACES_CCT, LOG_C3]), "What the table was made for: a finished picture in sRGB, as most are, or the log of a camera, ACEScct or ARRI LogC3.";
+        table_shows: f32 = 1.0, SHARE, "How much of the table shows, from 0 to 1.";
+        vignette: f32 = 0.0, SHARE, "How much of the light the corners of the picture lose, from 0 to 1.";
+        vignette_reaches: f32 = 0.6, Kind::number(0.01, 1.0, ""), "How far from the corners toward the middle of the picture it reaches; 1 is all the way.";
     },
     shown: {
         "" [
@@ -350,6 +365,24 @@ crate::part! {
             stops as "Fixed" in -10.0 .. 20.0,
             brighter as "Correction" in -4.0 .. 4.0,
             white as "White balance" in 2000.0 .. 12_000.0,
+        ]
+        "Grade" folded [
+            warmth,
+            tint,
+            contrast in 0.5 .. 2.0,
+            saturation in 0.0 .. 2.0,
+            lift,
+            gamma,
+            gain,
+        ]
+        "Table" folded [
+            table as "File",
+            table_expects as "Made for",
+            table_shows as "Strength",
+        ]
+        "Vignette" folded [
+            vignette as "Strength",
+            vignette_reaches as "Reach",
         ]
     }
 }

@@ -195,7 +195,7 @@ mod tests {
 
     use glam::{DVec3, Vec3};
     use laurus_input::{Input, Now};
-    use laurus_render::{Exposure, View};
+    use laurus_render::{Exposure, Grading, View};
 
     use super::Walk;
 
@@ -210,6 +210,7 @@ mod tests {
             exposure: Exposure::Metered { brighter: 0.0 },
             white: None,
             flat: None,
+            grade: Grading::NONE,
         })
     }
 

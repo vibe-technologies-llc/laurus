@@ -8,12 +8,12 @@ use laurus_vk::{Device, Graph, Kept, Picture, Recorder, Timed};
 use crate::{
     culling::Culls,
     developing::Developing,
-    display::display_seen_under,
     error::{Error, Result},
     eye::{Eye, Shot},
     overlay::{LIGHT, unsignalled},
     painter::Painter,
     probes::Probes,
+    shaders,
     world::World,
 };
 
@@ -56,6 +56,7 @@ struct Open {
 struct Drawn {
     size: Size,
     pixels: ImageDescription,
+    grade: Option<shaders::Grade>,
 }
 
 pub(crate) struct Onlooking<'a> {
@@ -169,11 +170,12 @@ impl Open {
             since_the_last: self.passed,
             ..glance.shot
         };
+        let readied = by.painter.readied_beside(by.world, &mut self.eye, &shot)?;
         let drawn = Drawn {
             size,
             pixels: *by.pixels,
+            grade: readied.grade().copied(),
         };
-        let readied = by.painter.readied_beside(by.world, &mut self.eye, &shot)?;
 
         if self.drawn == Some(drawn)
             && glance
@@ -187,8 +189,7 @@ impl Open {
             Some(recorder) => recorder,
             None => self.recorder.insert(Recorder::new(by.device)?),
         };
-        let display =
-            display_seen_under(by.pixels, readied.view().white).ok_or(Error::NoDisplay)?;
+        let display = readied.display(by.pixels).ok_or(Error::NoDisplay)?;
 
         let mut graph = Graph::new();
 
@@ -197,9 +198,13 @@ impl Open {
             .painted(&mut graph, by.world, &self.eye, &readied)?;
         let blank = graph.picture(size, LIGHT);
 
-        let seen = by
-            .developed
-            .developed(&mut graph, blank, &painted, &unsignalled(&display));
+        let seen = by.developed.developed(
+            &mut graph,
+            blank,
+            &painted,
+            (by.world, &readied),
+            &unsignalled(&display),
+        );
 
         graph.keep_picture(seen, &self.shown);
         recorder.run(graph)?;

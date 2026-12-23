@@ -1,7 +1,7 @@
 use glam::{DVec3, Vec3};
 use laurus_physics::{Body, Solid};
 use laurus_platform::{Key as Pressed, Press};
-use laurus_render::{Exposure, View};
+use laurus_render::{Exposure, Grading, View};
 use laurus_scene::Written;
 
 use super::{
@@ -73,6 +73,7 @@ fn lands(played: &mut Played, at: DVec3) {
             exposure: Exposure::Metered { brighter: 0.0 },
             white: None,
             flat: None,
+            grade: Grading::NONE,
         },
     );
 }

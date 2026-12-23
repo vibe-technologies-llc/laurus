@@ -15,9 +15,6 @@ public struct Display
     public float grain;
 };
 
-static const float GAIN = 1.7;
-static const float CONTRAST = 1.12;
-static const float MIDDLE_GREY = 0.18;
 static const float COMPRESSED_ABOVE = 0.5;
 static const float PALING = 5.0;
 static const float GAMUT_COMPRESSED_BEYOND = 0.85;
@@ -78,7 +75,7 @@ float3 withinTheGamut(float3 target, float brightest)
 
 public float3 developed(float3 exposed, Display display)
 {
-    float3 target = mul(display.encodedFromWorking, max(exposed, 0.0) * GAIN);
+    float3 target = mul(display.encodedFromWorking, max(exposed, 0.0) * DEVELOPED_GAIN);
     float brightest = max(target.r, max(target.g, target.b));
 
     if (!(brightest > 0.0))
@@ -87,7 +84,7 @@ public float3 developed(float3 exposed, Display display)
     }
 
     float3 within = withinTheGamut(target, brightest) / brightest;
-    float contrasted = MIDDLE_GREY * pow(brightest / MIDDLE_GREY, CONTRAST);
+    float contrasted = DEVELOPED_MIDDLE_GREY * pow(brightest / DEVELOPED_MIDDLE_GREY, DEVELOPED_CONTRAST);
     float shown = eased(contrasted, COMPRESSED_ABOVE, max(display.headroom, 1.0));
     float compressed = saturate(1.0 - shown / contrasted);
     float pale = pow(compressed, PALING);

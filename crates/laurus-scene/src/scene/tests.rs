@@ -230,6 +230,37 @@ fn grain_goes_through_a_world_and_back_and_a_scene_without_it_is_written_as_it_w
 }
 
 #[test]
+fn a_view_from_before_it_could_be_graded_is_written_as_it_was_and_one_that_is_goes_through() {
+    let registry = Registry::default();
+    let plain = "laurus = \"scene\"\nversion = 1\n\n[entities.front]\nview = { field = 40.0, stops = 9.5 }\n";
+    let graded = "laurus = \"scene\"\nversion = 1\n\n[entities.front]\nview = { contrast = 1.2, gain = [1.1, 1.0, 0.9], lift = [0.02, 0.0, -0.02], table = \"dusk.cube\", table_expects = \"acescct\", vignette = 0.3, warmth = -0.25 }\n";
+
+    for text in [plain, graded] {
+        let scene = Scene::read(text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("a world");
+
+        assert_eq!(scene.written(&registry), text);
+        assert_eq!(Scene::of(&mut world, &registry), scene);
+    }
+
+    for refused in [
+        "lift = [0.6, 0, 0]",
+        "gamma = [1, 0.1, 1]",
+        "gain = 2",
+        "contrast = 0",
+        "table_expects = \"rec709\"",
+        "vignette_reaches = 0",
+    ] {
+        let text = plain.replace("field = 40.0", refused);
+
+        assert!(Scene::read(&text, &registry).is_err(), "{refused}");
+    }
+}
+
+#[test]
 fn a_sky_from_before_it_could_be_a_picture_is_written_as_it_was_and_one_that_is_goes_through() {
     let registry = Registry::default();
     let before = "[sky]\nlux = 100000.0\nsun_height = 30.0\n";

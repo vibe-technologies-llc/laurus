@@ -20,6 +20,7 @@ mod glare;
 mod glazing;
 mod glowing;
 mod gpu;
+mod grading;
 mod grain;
 mod ground;
 mod heavens;
@@ -82,6 +83,7 @@ pub use crate::{
     fitting::Fitting,
     footage::Footage,
     gpu::Gpu,
+    grading::{Grading, MOST_TABLES, TableId, Tables},
     grain::Until,
     ground::{Covered, Ground, Look, MOST_COVERS},
     lasting::{Lost, MadeWhole},

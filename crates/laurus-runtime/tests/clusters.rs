@@ -13,8 +13,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Corner, Grid, Hierarchy, Seen, Sets, Sphere};
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Culls, Cuts, Effort, Error, Exposure, Eye, Gpu, Lamp, Lit, Loader, Material, MeshId,
-    Part, Placing, Placings, Reveal, Scene, Shape, Shot, Sighting, Sky, Stillness, Studio,
+    Aspect, Culls, Cuts, Effort, Error, Exposure, Eye, Gpu, Grading, Lamp, Lit, Loader, Material,
+    MeshId, Part, Placing, Placings, Reveal, Scene, Shape, Shot, Sighting, Sky, Stillness, Studio,
     Validation, View, World,
 };
 
@@ -308,6 +308,7 @@ fn looking(from: DVec3, at: DVec3, vertical_field: f32) -> View {
         exposure: Exposure::Held { stops: 13.0 },
         white: None,
         flat: None,
+        grade: Grading::NONE,
     }
 }
 

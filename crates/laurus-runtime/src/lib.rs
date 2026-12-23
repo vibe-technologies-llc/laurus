@@ -145,6 +145,7 @@ mod strewn;
 mod subtitles;
 #[cfg(target_os = "linux")]
 mod systems;
+mod tables;
 #[cfg(target_os = "linux")]
 mod telling;
 mod terrains;

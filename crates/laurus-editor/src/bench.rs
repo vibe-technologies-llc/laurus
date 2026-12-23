@@ -1393,7 +1393,7 @@ impl Bench {
                 Ok(document.add(&called_after(&found.file), written, among))
             }
 
-            Kind::Font | Kind::Sky => return,
+            Kind::Font | Kind::Sky | Kind::Table => return,
 
             Kind::Script => {
                 let script = document.part_with(SCRIPT, FILE, &file);

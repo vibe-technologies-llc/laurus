@@ -4,8 +4,9 @@ use glam::{DVec3, Vec3};
 use laurus_color::{Dichromacy, ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Helped, Outlined, Outlines, Overlay, Piece,
-    Placings, Scene, SheetId, Sheets, Shot, Shows, Sky, Standing, Studio, Validation, View, World,
+    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Grading, Helped, Outlined, Outlines,
+    Overlay, Piece, Placings, Scene, SheetId, Sheets, Shot, Shows, Sky, Standing, Studio,
+    Validation, View, World,
 };
 
 use crate::{
@@ -136,6 +137,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             exposure: Exposure::Held { stops: -9.0 },
             white: None,
             flat: None,
+            grade: Grading::NONE,
         },
         effort: Effort::REFERENCE,
         size: WORLD_IN.size,

@@ -89,7 +89,7 @@ const fn of_takes(takes: Takes) -> Option<Of> {
 
 const fn of_kind(kind: Kind) -> Option<Of> {
     match kind {
-        Kind::Place | Kind::Size | Kind::Colour => Some(Of::Vector),
+        Kind::Place | Kind::Size | Kind::Colour | Kind::Channels { .. } => Some(Of::Vector),
         _ => None,
     }
 }

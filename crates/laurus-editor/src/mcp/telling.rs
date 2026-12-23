@@ -335,8 +335,8 @@ pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
     told
 }
 
-pub const KINDS: [&str; 8] = [
-    "scene", "model", "sound", "script", "picture", "video", "font", "sky",
+pub const KINDS: [&str; 9] = [
+    "scene", "model", "sound", "script", "picture", "video", "font", "sky", "table",
 ];
 
 const fn word_of(kind: Kind) -> &'static str {
@@ -349,6 +349,7 @@ const fn word_of(kind: Kind) -> &'static str {
         Kind::Video => KINDS[5],
         Kind::Font => KINDS[6],
         Kind::Sky => KINDS[7],
+        Kind::Table => KINDS[8],
     }
 }
 

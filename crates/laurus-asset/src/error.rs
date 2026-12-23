@@ -2,7 +2,7 @@ use std::{io, path::PathBuf};
 
 use draco_core::DracoError;
 
-use crate::{breaking::Uncut, stored::Kind};
+use crate::{breaking::Uncut, cube::Garbled, stored::Kind};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -168,6 +168,8 @@ pub enum Error {
     IndexPastTheEnd { corner: u32, corners: u32 },
     #[error("node {node} has more than one parent, or is its own")]
     TangledNodes { node: usize },
+    #[error("line {line} of the table holds {why}")]
+    GarbledTable { line: u32, why: Garbled },
     #[error("a picture coded as {coded:?} is damaged")]
     DamagedPicture { coded: Coded },
     #[error("a picture of {width} x {height} is empty or too large")]

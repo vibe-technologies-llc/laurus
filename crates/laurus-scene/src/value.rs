@@ -27,6 +27,10 @@ pub enum Kind {
     Place,
     Size,
     Colour,
+    Channels {
+        least: f64,
+        most: f64,
+    },
     Text,
     Entity,
     Keys,
@@ -78,6 +82,10 @@ impl Kind {
                 three.iter().all(|part| (0.0..=1.0).contains(part))
             }
 
+            (Self::Channels { least, most }, Value::Three(three)) => {
+                three.iter().all(|part| (least..=most).contains(part))
+            }
+
             (Self::Keys, Value::Text(text)) => {
                 return Keys::read(text).err().map(Refused::Unkeyed);
             }
@@ -105,6 +113,12 @@ impl fmt::Display for Kind {
             Self::Place => formatter.write_str("three numbers, in metres"),
             Self::Size => formatter.write_str("three lengths, in metres"),
             Self::Colour => formatter.write_str("three numbers from 0 to 1"),
+
+            Self::Channels { least, most } => write!(
+                formatter,
+                "three numbers from {least} to {most}, for red, green and blue"
+            ),
+
             Self::Text => formatter.write_str("text"),
             Self::Entity => formatter.write_str("the id of an entity"),
             Self::Keys => formatter.write_str("keys, one a line"),

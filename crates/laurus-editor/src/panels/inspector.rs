@@ -1603,7 +1603,7 @@ fn unsaid(kind: Kind) -> Value {
 
         Kind::Number { least, most, .. } => Value::Number(0.0_f64.clamp(least, most)),
         Kind::Place => Value::Three([0.0; 3]),
-        Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
+        Kind::Size | Kind::Colour | Kind::Channels { .. } => Value::Three([1.0; 3]),
         Kind::Text | Kind::Entity | Kind::Keys => Value::Text(String::new()),
         Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
     }
@@ -1712,6 +1712,8 @@ struct Edited<'a> {
     whole: bool,
 }
 
+const CHANNELS: [&str; 3] = ["Red", "Green", "Blue"];
+
 fn from_zero_to(held: f64, [low, high]: [f64; 2]) -> [f32; 2] {
     let share = |of: f64| ((of - low) / (high - low)).clamp(0.0, 1.0) as f32;
 
@@ -1806,6 +1808,10 @@ impl Edited<'_> {
 
             (Kind::Size, Value::Three(held)) => {
                 three(ui, *held, [THINNEST, FARTHEST], (self.said, AXES)).map(Value::Three)
+            }
+
+            (Kind::Channels { least, most }, Value::Three(held)) => {
+                three(ui, *held, [least, most], (self.said, CHANNELS)).map(Value::Three)
             }
 
             (Kind::Colour, Value::Three(held)) => {
@@ -1961,7 +1967,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 23] = [
+    const NAMED: [(&str, &str, FileKind); 24] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("video", FILE, FileKind::Video),
@@ -1974,6 +1980,7 @@ fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("strewn", "painted", FileKind::Picture),
         ("strewn", "model", FileKind::Model),
         ("sky", "picture", FileKind::Sky),
+        ("view", "table", FileKind::Table),
         ("sprite", "picture", FileKind::Picture),
         ("sprite", "normals", FileKind::Picture),
         ("sprite", "glow", FileKind::Picture),

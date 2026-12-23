@@ -2,6 +2,7 @@ use std::fmt::Write as _;
 
 use crate::{
     coded::Tabled,
+    developing, grade,
     matrix::Matrix,
     primaries::Primaries,
     transfer::{self, Transfer},
@@ -51,7 +52,11 @@ fn write_matrix(out: &mut String, name: &str, matrix: Matrix) {
 pub fn constants(module: &str) -> String {
     let mut out = format!("module {module};\n\n");
 
-    for (name, value) in transfer::CONSTANTS {
+    for (name, value) in transfer::CONSTANTS
+        .into_iter()
+        .chain(developing::CONSTANTS)
+        .chain(grade::CONSTANTS)
+    {
         write_scalar(&mut out, name, value);
     }
 

@@ -30,6 +30,8 @@ const PICTURES: &[&str] = &[
 const RADIANCES: &[&str] = &["a_radiance_file_of_any_bytes_is_a_sky_or_refused"];
 const OPENEXRS: &[&str] = &["an_openexr_file_of_any_bytes_is_a_sky_or_refused"];
 const PROFILES: &[&str] = &["a_profile_of_any_bytes_is_a_space_of_finite_colours_or_told_why_not"];
+const GRADING_TABLES: &[&str] =
+    &["a_cube_of_any_text_is_a_table_that_gives_finite_light_or_refused"];
 const KTX2S: &[&str] = &["a_ktx2_of_any_bytes_is_a_texture_or_refused"];
 const MODELS: &[&str] = &[
     "a_model_of_any_bytes_is_whole_or_refused",
@@ -190,6 +192,7 @@ const SUBTITLES: &[&str] = &["subtitles_of_any_text_are_read_and_written_as_the_
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
+    ("laurus-asset/src/cube.rs", TriedBy(GRADING_TABLES)),
     ("laurus-asset/src/dds.rs", TriedBy(TEXTURES)),
     ("laurus-asset/src/files.rs", TriedBy(STORED)),
     ("laurus-asset/src/folder.rs", TriedBy(NAMES_OF_FILES)),
