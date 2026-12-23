@@ -8,12 +8,16 @@ use super::{
     breaks_after, cards, deepest_sunk, joules_of_all, loose_of, scene, thrown,
 };
 use crate::{
-    breaking::tests::{back_from, begun, entity, lie, plays_until, section, shards_of},
+    breaking::tests::{
+        back_from, begun, entity, knows_its_pieces, lie, plays_until, section, shards_of,
+    },
     game::{Game, Taped},
     motion::stands_now,
 };
 
 const WHILE_PIECES_TUMBLE: u64 = 150;
+const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+const MOST_THE_SMALLER_SINK_AT_REST: f64 = 0.015;
 
 fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {
     for entity in scene.entities.values_mut() {
@@ -28,6 +32,19 @@ fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {
     }
 
     scene
+}
+
+fn begun_numbered_after(before: usize, scene: &Scene) -> Game {
+    let mut game = Game::default();
+
+    knows_its_pieces(&mut game, scene);
+
+    for _ in 0..before {
+        game.world.spawn_empty();
+    }
+
+    game.begin(scene).expect("it begins");
+    game
 }
 
 fn of_cards(scene: &Scene) -> Game {
@@ -82,47 +99,54 @@ fn pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_ener
         .entities
         .retain(|id, _| ["floor", "dropped"].contains(&id.as_str()));
 
-    let mut game = begun(&scene);
+    for before in NUMBERED_AFTER {
+        let mut game = begun_numbered_after(before, &scene);
 
-    let fell_from = stands_now(&game.world, entity(&game, "dropped")).at.y;
-    let of_the_fall = CRATE_WEIGHS * GRAVITY * fell_from;
-    let broke_at = breaks_after(&mut game, "dropped");
+        let fell_from = stands_now(&game.world, entity(&game, "dropped")).at.y;
+        let of_the_fall = CRATE_WEIGHS * GRAVITY * fell_from;
+        let broke_at = breaks_after(&mut game, "dropped");
 
-    let joules = |game: &mut Game| {
-        let pieces = loose_of(game, "dropped");
-        let lifted: f64 = pieces
-            .iter()
-            .map(|(piece, kilograms)| kilograms * GRAVITY * stands_now(&game.world, *piece).at.y)
-            .sum();
-        let together: f64 = pieces.iter().map(|(_, kilograms)| kilograms).sum();
+        let joules = |game: &mut Game| {
+            let pieces = loose_of(game, "dropped");
+            let lifted: f64 = pieces
+                .iter()
+                .map(|(piece, kilograms)| {
+                    kilograms * GRAVITY * stands_now(&game.world, *piece).at.y
+                })
+                .sum();
+            let together: f64 = pieces.iter().map(|(_, kilograms)| kilograms).sum();
 
-        assert!((together - CRATE_WEIGHS).abs() < 1.0, "{together}");
+            assert!((together - CRATE_WEIGHS).abs() < 1.0, "{together}");
 
-        joules_of_all(game, &pieces) + lifted
-    };
-    let mut left = joules(&mut game);
+            joules_of_all(game, &pieces) + lifted
+        };
+        let mut left = joules(&mut game);
 
-    while !all_lies_still(&mut game) {
-        let steps = game.world.resource::<Clock>().steps - broke_at;
+        while !all_lies_still(&mut game) {
+            let steps = game.world.resource::<Clock>().steps - broke_at;
 
-        assert!(steps < STEPS_TILL_ALL_LIES, "all lies still by then");
+            assert!(steps < STEPS_TILL_ALL_LIES, "all lies still by then");
 
-        game.advance(A_SIXTIETH);
+            game.advance(A_SIXTIETH);
 
-        let now = joules(&mut game);
+            let now = joules(&mut game);
 
+            assert!(
+                now < left + of_the_fall * SHARE_PRESSING_APART_GIVES,
+                "{now} after {left}"
+            );
+
+            left = left.min(now);
+        }
+
+        let sunk = deepest_sunk(&mut game, "dropped");
+
+        assert!(smaller_pieces(&mut game, "dropped", 28).len() > 3);
         assert!(
-            now < left + of_the_fall * SHARE_PRESSING_APART_GIVES,
-            "{now} after {left}"
+            sunk < MOST_THE_SMALLER_SINK_AT_REST,
+            "{sunk} numbered after {before}"
         );
-
-        left = left.min(now);
     }
-
-    let sunk = deepest_sunk(&mut game, "dropped");
-
-    assert!(smaller_pieces(&mut game, "dropped", 28).len() > 3);
-    assert!(sunk < MOST_SUNK_AT_REST, "{sunk}");
 }
 
 #[test]
