@@ -99,15 +99,18 @@ fn is_left_of(middle: DVec3, [one, other]: [DVec3; 2]) -> [DVec3; 2] {
     }
 }
 
-fn crossed_toward(from: DVec3, to: DVec3, [one, other]: [DVec3; 2]) -> DVec3 {
-    let (along, toward) = (flat(other) - flat(one), flat(to) - flat(from));
+fn touched_between(from: DVec3, to: DVec3, [one, other]: [DVec3; 2]) -> DVec3 {
+    let along = flat(other) - flat(one);
+    let [from, to] = [from, to].map(|end| flat(end) - flat(one));
 
-    let across = toward.perp_dot(along);
+    let [away, beyond] = [from, to].map(|end| end.perp_dot(along).abs());
 
-    let share = if across.abs() < f64::EPSILON {
+    let apart = (away + beyond) * along.length_squared();
+
+    let share = if apart < f64::EPSILON {
         0.5
     } else {
-        toward.perp_dot(flat(one) - flat(from)) / -across
+        (from.dot(along) * beyond + to.dot(along) * away) / apart
     };
 
     one.lerp(other, share.clamp(0.0, 1.0))
@@ -332,7 +335,7 @@ impl Mesh {
             searched += 1;
 
             let sides = self.next_to(spot).into_iter().map(|(next, portal)| {
-                let at = crossed_toward(here.at, to, portal);
+                let at = touched_between(here.at, to, portal);
 
                 (next, Through::Side(portal), at, here.at.distance(at))
             });

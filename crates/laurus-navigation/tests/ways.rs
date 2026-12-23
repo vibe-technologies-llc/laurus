@@ -148,3 +148,29 @@ fn a_way_from_the_air_is_refused() {
         Err(Error::OffTheMesh { .. })
     ));
 }
+
+#[test]
+fn a_way_begun_beside_the_edge_of_a_tile_never_sets_out_away_from_where_it_leads() {
+    let wall = |ends: [f64; 2], half: f64| boxed([ends[0], 0.0, -half], [ends[1], 0.8, half]);
+    let around: Vec<TileAt> = (-2..=1)
+        .flat_map(|x| (-2..=1).map(move |z| TileAt { x, z }))
+        .collect();
+    let goal = DVec3::new(0.0, 0.0, 9.0);
+
+    for ends in [[-4.5, 4.0], [-5.0, 5.1], [-4.0, 4.5]] {
+        for half in [0.5, 0.9] {
+            let shapes = [
+                boxed([-20.0, -1.0, -20.0], [20.0, 0.0, 20.0]),
+                wall(ends, half),
+            ];
+            let mesh = laid(Stride::default(), &shapes, &around);
+
+            for x in [-0.02, -0.005, 0.0, 0.001, 0.02] {
+                let start = DVec3::new(x, 0.0, -9.0);
+                let way = mesh.way(start, goal).expect("a way");
+
+                assert!(way.points[1].z > -2.0, "{ends:?} {x}: {:?}", way.points);
+            }
+        }
+    }
+}

@@ -136,8 +136,8 @@ asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) kno
 ## Ways
 
 - **`Mesh::way` is a search over polygons and a funnel through their sides**: each polygon is entered where its side
-  is nearest the line toward the goal, so the search's lengths are those of the way and not of polygons' middles
-  (`a_way_goes_around_a_wall_as_short_as_it_can`), and the funnel pulls the corners taut. A polygon come to twice keeps
+  makes the way over it to the goal shortest (`touched_between`), whether it lies between the two or behind one, so the search's lengths are those of the way and not of polygons' middles
+  (`a_way_goes_around_a_wall_as_short_as_it_can`, `a_way_begun_beside_the_edge_of_a_tile_never_sets_out_away_from_where_it_leads`), and the funnel pulls the corners taut. A polygon come to twice keeps
   the way whose length and what is left together are less, not the one gone least: links come in at places far apart
   (`a_wall_is_vaulted_near_the_straight_way_and_not_far_aside`).
 - **`Mesh::way_of` and `Mesh::way_toward` are asked what one is `Able` to do** and go over links as over sides; `Mesh::way` is for who only walks. The
