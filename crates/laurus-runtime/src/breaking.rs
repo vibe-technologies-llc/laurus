@@ -507,10 +507,7 @@ fn breaks_apart(
         ..solid.unwrap_or_default()
     };
     let said_to_weigh = body.as_ref().and_then(|body| body.kilograms).map(f64::from);
-    let kilograms = match whole.plane {
-        Some(_) => said_to_weigh.or_else(|| weighs(world, whole.entity)),
-        None => said_to_weigh,
-    };
+    let kilograms = said_to_weigh.or_else(|| weighs(world, whole.entity));
     let density = kilograms.map_or(f64::from(solid.density), |kilograms| {
         kilograms / whole.cubic_metres()
     });

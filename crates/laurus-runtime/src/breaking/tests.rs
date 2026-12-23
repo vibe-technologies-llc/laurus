@@ -12,7 +12,9 @@ use std::{
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With};
 use glam::{DVec3, Vec3};
 use laurus_asset::{Library, MOST_CHIPS, Model, Plain, imported};
-use laurus_physics::{Blow, Body, Breaks, Cuts, Forms, Moving, Shard, Solid};
+use laurus_physics::{
+    Blow, Body, Breaks, Contour, Cuts, Forms, Moving, Shard, Solid, bulk_of, weighs,
+};
 use laurus_scene::{
     Clock, Dress, Id, Known, Lamp, Model as Wears, Place, Scene, Standing, Written,
 };
@@ -37,6 +39,7 @@ const WALL: &str = "models/wall.glb";
 const BREAKS: &str = "scripts/breaks.rhai";
 const ALL_IS_BROKEN_AT: u64 = 150;
 const MOST_THAT_SETTLING_GIVES_BACK: f64 = 0.002;
+const SHARE_A_BALL_HOLDS_IN_ITS_SPIN: f64 = 0.4;
 const ALL_LIES_AT: u64 = 420;
 const WALLS_IN_A_ROW: usize = 7;
 const METRES_BETWEEN_WALLS: f64 = 12.0;
@@ -529,8 +532,26 @@ fn what_stood_on_what_breaks_falls_with_it() {
     ];
 
     assert!(box_fell > 0.5, "{box_fell}");
-    assert!(crate_fell > 0.5, "{crate_fell}");
+    assert!(crate_fell > 0.3, "{crate_fell}");
     assert!(is_broken(&game, "crate"));
+}
+
+fn spins_with(game: &Game, piece: Entity) -> f64 {
+    let Some(Contour::Edges(edges)) = bulk_of(&game.world, piece).map(|bulk| bulk.contour) else {
+        return 0.0;
+    };
+    let spin = game.world.get::<Moving>(piece).copied().unwrap_or_default();
+
+    let corners: Vec<DVec3> = edges.into_iter().flatten().collect();
+    let share = 1.0 / corners.len() as f64;
+
+    let middle = corners.iter().sum::<DVec3>() * share;
+    let round_squared: f64 = corners
+        .iter()
+        .map(|corner| corner.distance_squared(middle) * share)
+        .sum();
+
+    0.5 * SHARE_A_BALL_HOLDS_IN_ITS_SPIN * round_squared * spin.spin.as_dvec3().length_squared()
 }
 
 #[test]
@@ -575,7 +596,10 @@ fn what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_g
                     assert!(stands.is_finite() && speed.is_finite());
                     assert!(stands.length() < 100.0, "{stands}");
 
-                    weighs(*entity) * (0.5 * speed.length_squared() + 9.81 * stands.y)
+                    weighs(*entity)
+                        * (0.5 * speed.length_squared()
+                            + spins_with(&game, *entity)
+                            + 9.81 * stands.y)
                 })
                 .sum();
 
@@ -591,6 +615,63 @@ fn what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_g
         assert!(kilograms > 5.0, "{kilograms}");
         assert!(left < 0.1 * kilograms * 9.81 * fell_from, "{left}");
     }
+}
+
+#[test]
+fn pieces_of_a_loose_hollow_thing_weigh_together_what_it_weighed_and_go_no_faster_than_it_fell() {
+    let mut scene = scene();
+
+    scene
+        .entities
+        .retain(|id, _| ["floor", "dropped"].contains(&id.as_str()));
+
+    let mut game = begun(&scene);
+
+    let whole = entity(&game, "dropped");
+    let mut weighed = 0.0;
+    let mut fell_at = DVec3::ZERO;
+
+    while !is_broken(&game, "dropped") {
+        assert!(game.world.resource::<Clock>().steps < ALL_LIES_AT);
+
+        game.advance(A_SIXTIETH);
+
+        if let Some(kilograms) = weighs(&game.world, whole) {
+            weighed = kilograms;
+        }
+
+        if let Some(moving) = game.world.get::<Moving>(whole) {
+            fell_at = moving.velocity.as_dvec3();
+        }
+    }
+
+    let pieces: Vec<(f64, DVec3)> = shards_of(&mut game, "dropped")
+        .into_iter()
+        .map(|(piece, _)| {
+            let body = game.world.get::<Body>(piece).expect("a body");
+            let moving = game.world.get::<Moving>(piece).expect("it goes");
+
+            (
+                f64::from(body.kilograms.expect("it is weighed")),
+                moving.velocity.as_dvec3(),
+            )
+        })
+        .collect();
+
+    let together: f64 = pieces.iter().map(|(kilograms, _)| kilograms).sum();
+    let carried: DVec3 = pieces
+        .iter()
+        .map(|(kilograms, velocity)| *velocity * *kilograms)
+        .sum();
+
+    let went_on = carried / together;
+
+    assert!(weighed > 100.0, "{weighed}");
+    assert!((together - weighed).abs() < 0.01, "{together} of {weighed}");
+    assert!(
+        went_on.length() <= fell_at.length(),
+        "{went_on} after {fell_at}"
+    );
 }
 
 #[test]

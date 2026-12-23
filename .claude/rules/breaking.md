@@ -67,6 +67,10 @@ the parts and says how hard a thing was hit, `laurus-runtime` decides what comes
 - **Pieces carry on as the whole went, and share the blow by nearness** (`thrown`), never with more energy than the whole had and
   what struck it lost, less what breaking took (`kept_within`, `SHARE_OF_ENERGY_BREAKING_LEAVES`;
   `what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_gave`). A script's blow and a led body have no such bound but the fastest a piece may be thrown.
+- **Pieces of a loose thing weigh together what it weighed** (`weighs`), by what it says in `kilograms` or by its solid, and share that by how
+  much each fills. A hollow model whose solid is a full box weighs more whole than its pieces' volumes say, and shared out by those a blow would
+  throw them faster than the thing went (`pieces_of_a_loose_hollow_thing_weigh_together_what_it_weighed_and_go_no_faster_than_it_fell`). What
+  stood still weighed nothing, so its pieces weigh by the `density` of its solid.
 - **What strikes goes through** (`goes_through`): the contact was solved as against something whole, so what struck it is given back, in the same
   step, all but what the breaking took: `struck_over` newton-seconds to make it give way, then what brings the pieces near the blow
   (`kilograms_near`) and the striker to one speed. What only just breaks a thing is stopped by it and does not bounce. Whoever struck is told by `strikers_of`: loose
@@ -122,8 +126,6 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   (`a_piece_cut_through_the_picture_stands_in_it_and_weighs_what_it_is_however_it_was_turned`).
 - **A blow reaches the pieces it is seen at.** It and the pieces are taken at one depth, the whole's, and what of it goes into the picture is dropped
   (`a_blow_told_at_another_depth_reaches_the_pieces_it_is_seen_at`). A piece is drawn at the depth it had in the whole and stays there.
-- **Pieces of a loose thing weigh together what it weighed** (`weighs`), so they carry on no faster than it went: a hollow model whose solid is a full box weighs more whole
-  than its pieces' volumes say.
 - **Seen from above there is no foot to hold by**: with `holds_below` above nothing, only what the blow reaches comes loose and the rest stays where it is
   (`seen_from_above_pieces_slide_to_rest_and_what_no_blow_reached_stays`).
 - **They come to rest as in 3D**, within a millimetre of one another as they part and 6 mm as they lie, and no step gives them more speed than
