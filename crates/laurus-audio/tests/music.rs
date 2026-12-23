@@ -8,8 +8,10 @@ use std::{
 };
 
 use assert_no_alloc::assert_no_alloc;
+use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Clip, Desk, Enters, From, Meter, Mixer, Piece, RATE, Score, When, desk_and_mixer,
+    Bands, Clip, Desk, Ears, Enters, From, Group, Heard, MOST_REFLECTIONS, Meter, Mixer, Piece,
+    RATE, Score, Sounding, Way, Ways, When, desk_and_mixer,
 };
 
 use crate::wave::wave;
@@ -76,13 +78,33 @@ fn hertz_of(layer: usize) -> f64 {
 }
 
 fn scored(layer: impl Fn(usize) -> Piece) -> Score {
-    let mut score = Score::new(Meter::of(120.0, 4), true);
+    let mut score = Score::new(Meter::of(120.0, 4), true).of_group(Group::numbered(0));
 
     for index in 0..LAYERS {
         score.takes(layer(index)).expect("a layer");
     }
 
     score
+}
+
+fn heard_everywhere() -> Heard {
+    Ears {
+        at: DVec3::ZERO,
+        ahead: Vec3::NEG_Z,
+        up: Vec3::Y,
+    }
+    .hear(&Sounding {
+        at: DVec3::ZERO,
+        decibels: -20.0,
+        pitch: 1.0,
+        across: 0.1,
+        is_everywhere: true,
+        comes_nearer: 0.0,
+        passes: Bands::OPEN,
+        bent: None,
+        sent: 0.0,
+        mirrored: [None; MOST_REFLECTIONS],
+    })
 }
 
 fn mixes(mixer: &mut Mixer, samples: &mut [f32]) {
@@ -99,7 +121,35 @@ fn nothing_is_allocated_or_freed_where_music_is_mixed_whatever_is_asked_of_it() 
 
     let (mut desk, mut mixer) = desk_and_mixer();
 
+    let [music, voices] = [0, 1].map(|group| Group::numbered(group).expect("a group"));
+
     for turn in 0..40 {
+        let mut ways = Ways::default();
+
+        if turn % 3 != 2 {
+            ways.gives(
+                music,
+                voices,
+                Way {
+                    decibels: turn as f32,
+                    over: 0.1,
+                    comes_back_over: 0.05,
+                },
+            );
+        }
+
+        desk.give_way(&ways);
+
+        let voice = (turn % 4 == 1).then(|| {
+            desk.begin(
+                &read_whole(48_000, 200.0),
+                0.0,
+                true,
+                heard_everywhere().of_group(Some(voices), true),
+            )
+            .expect("a voice")
+        });
+
         let score = if turn % 2 == 0 { &flowing } else { &whole };
         let performed = desk.performs(
             score,
@@ -124,6 +174,10 @@ fn nothing_is_allocated_or_freed_where_music_is_mixed_whatever_is_asked_of_it() 
 
         if let Some(performed) = performed.filter(|_| turn % 7 == 6) {
             desk.stops(performed, 0.01);
+        }
+
+        if let Some(voice) = voice {
+            desk.leave(voice);
         }
 
         sleep(Duration::from_millis(2));

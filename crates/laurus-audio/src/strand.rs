@@ -9,7 +9,7 @@ use crate::{
     RATE,
     clip::Clip,
     kernel::{BEFORE, Kernel, TAPS},
-    mixer::SHARE_OF_A_FADE,
+    mixer::{INAUDIBLE, SHARE_OF_A_FADE},
     place::Place,
 };
 
@@ -167,6 +167,10 @@ impl Strand {
     pub const fn stands_at(&mut self, gain: f32) {
         self.gain = gain;
         self.wanted = gain;
+    }
+
+    pub fn is_heard(&self) -> bool {
+        self.gain * self.there > INAUDIBLE
     }
 
     fn has_all_until(&self, place: Place, parts_of_a_second: u32) -> bool {

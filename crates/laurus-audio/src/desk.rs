@@ -8,6 +8,7 @@ use crate::{
     decoding::Form,
     error::{Error, Result},
     flow::{Opens, Reel},
+    giving_way::{Group, Way, Ways},
     heard::{Bands, Heard},
     mixer::{HeardThrough, Mixer, Source},
     score::{Enters, Performed, Score},
@@ -137,6 +138,12 @@ pub(crate) enum Order {
 
     RingsFor(Bands),
 
+    GiveWay {
+        group: Group,
+        to: Group,
+        way: Way,
+    },
+
     Perform(Box<Performed>),
 
     Layer {
@@ -191,6 +198,7 @@ pub struct Desk {
     whereabouts: Arc<Whereabouts>,
     heard_through: HeardThrough,
     rings_for: Bands,
+    ways: Ways,
 }
 
 pub fn desk_and_mixer() -> (Desk, Mixer) {
@@ -208,6 +216,7 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
             whereabouts: whereabouts.clone(),
             heard_through: HeardThrough::default(),
             rings_for: Bands::SHUT,
+            ways: Ways::default(),
         },
         Mixer::new(obeyed, gone, whereabouts),
     )
@@ -266,6 +275,22 @@ impl Desk {
     pub fn rings_for(&mut self, rings_for: Bands) {
         if rings_for != self.rings_for && self.orders.push(Order::RingsFor(rings_for)).is_ok() {
             self.rings_for = rings_for;
+        }
+    }
+
+    pub fn give_way(&mut self, wanted: &Ways) {
+        if *wanted == self.ways {
+            return;
+        }
+
+        for (group, to) in Ways::every() {
+            let way = wanted.of(group, to);
+
+            if way != self.ways.of(group, to)
+                && self.orders.push(Order::GiveWay { group, to, way }).is_ok()
+            {
+                self.ways.takes(group, to, way);
+            }
         }
     }
 

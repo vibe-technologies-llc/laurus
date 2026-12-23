@@ -7,6 +7,7 @@ mod error;
 mod flow;
 #[cfg(test)]
 mod fuzzed;
+mod giving_way;
 mod guarded;
 mod head;
 mod heard;
@@ -36,6 +37,7 @@ pub use crate::{
     envelope::Envelope,
     error::{Error, Result},
     flow::{Opens, Reel},
+    giving_way::{Group, MOST_GROUPS, Way, Ways},
     heard::{Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Reflection, Sounding},
     meter::{Beat, Meter, When},
     mixer::{HeardThrough, Mixer},

@@ -2,6 +2,7 @@ use rtrb::Producer;
 
 use crate::{
     desk::Finished,
+    giving_way::{Group, MOST_GROUPS, Slope, of_group},
     kernel::Kernel,
     meter::When,
     mixer::Block,
@@ -111,7 +112,13 @@ impl Stand {
             .filter(|after| *after <= Block::FRAMES)
     }
 
-    pub fn mixed(&mut self, kernel: &Kernel, speakers: &Speakers, into: &mut Block) {
+    pub fn mixed(
+        &mut self,
+        kernel: &Kernel,
+        speakers: &Speakers,
+        sinks: &[Slope; MOST_GROUPS],
+        into: &mut Block,
+    ) {
         if self.scores.iter().all(Option::is_none) {
             return;
         }
@@ -120,14 +127,18 @@ impl Stand {
         let until = changes_after.unwrap_or(Block::FRAMES);
 
         for score in self.scores.iter_mut().flatten() {
-            score.plays(kernel, speakers, &mut into.frames[..until]);
+            let sinks = of_group(sinks, score.group);
+
+            score.plays(kernel, (speakers, sinks), &mut into.frames[..until]);
         }
 
         if changes_after.is_some() {
             self.changes();
 
             for score in self.scores.iter_mut().flatten() {
-                score.plays(kernel, speakers, &mut into.frames[until..]);
+                let sinks = of_group(sinks, score.group).after(until);
+
+                score.plays(kernel, (speakers, sinks), &mut into.frames[until..]);
             }
         }
 
@@ -166,6 +177,12 @@ impl Stand {
     pub fn leads(&mut self) -> Option<(u32, f64)> {
         self.at(self.leads)
             .map(|leads| (leads.turn, leads.seconds()))
+    }
+
+    pub fn well_heard(&mut self) -> Option<Group> {
+        self.at(self.leads)
+            .filter(|leads| leads.is_well_heard())
+            .and_then(|leads| leads.group)
     }
 
     pub fn gives_back(&mut self, finished: &mut Producer<Finished>) {

@@ -2,8 +2,8 @@ use std::{f32::consts::TAU, sync::Arc, time::Instant};
 
 use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Bands, Clip, Ears, HeardThrough, MOST_REFLECTIONS, MOST_VOICES, Mirrored, Piece, RATE, Seat,
-    Sounding, Speakers, desk_and_mixer,
+    Bands, Clip, Ears, Group, HeardThrough, MOST_GROUPS, MOST_REFLECTIONS, MOST_VOICES, Mirrored,
+    Piece, RATE, Seat, Sounding, Speakers, Way, Ways, desk_and_mixer,
 };
 
 const FRAMES_OF_A_PICTURE: usize = RATE as usize / 60;
@@ -125,6 +125,84 @@ fn what_all_voices_cost_as_a_head_turns() {
             println!(
                 "{through:?} {}, {echoing} with echoes: {shares:.2?} % of a core",
                 speakers.count()
+            );
+        }
+    }
+}
+
+fn all_make_way_for_all() -> Ways {
+    let mut ways = Ways::default();
+
+    for (group, to) in (0..MOST_GROUPS * MOST_GROUPS).filter_map(|pair| {
+        Group::numbered(pair / MOST_GROUPS).zip(Group::numbered(pair % MOST_GROUPS))
+    }) {
+        ways.gives(
+            group,
+            to,
+            Way {
+                decibels: 6.0,
+                over: 1.0,
+                comes_back_over: 1.0,
+            },
+        );
+    }
+
+    ways
+}
+
+fn as_groups_make_way(ways: &Ways, voices: usize) -> f64 {
+    let (mut desk, mut mixer) = desk_and_mixer();
+
+    desk.give_way(ways);
+
+    let voices: Vec<_> = (0..voices)
+        .map(|voice| {
+            let heard = turned(0.0).hear(&standing_around(voice, 0));
+
+            let voice_of = desk
+                .begin(&hum(110.0 + 37.0 * voice as f32), 0.0, true, heard)
+                .expect("a voice");
+
+            (voice_of, Group::numbered(voice % MOST_GROUPS), heard)
+        })
+        .collect();
+
+    let mut samples = vec![0.0; FRAMES_OF_A_PICTURE * 2];
+    let mut spent = 0.0;
+
+    for picture in 0..SECONDS * 60 {
+        let speaks = picture / 60 % 2 == 0;
+
+        for (voice, group, heard) in &voices {
+            desk.hear(*voice, heard.of_group(*group, speaks));
+        }
+
+        let began = Instant::now();
+
+        mixer.fill(&mut samples);
+        spent += began.elapsed().as_secs_f64();
+    }
+
+    spent / SECONDS as f64
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_making_way_costs() {
+    for voices in [0, 1, MOST_VOICES] {
+        for (said, ways) in [
+            ("none makes way", Ways::default()),
+            ("all make way for all", all_make_way_for_all()),
+        ] {
+            let mut shares: Vec<f64> = (0..9)
+                .map(|_| as_groups_make_way(&ways, voices) * 100.0)
+                .collect();
+
+            shares.sort_by(f64::total_cmp);
+
+            println!(
+                "{voices} voices, {said}: {:.4} % of a core at best, {:.4} % in the middle",
+                shares[0], shares[4]
             );
         }
     }

@@ -3,9 +3,10 @@ use std::{f32::consts::FRAC_PI_2, time::Duration};
 use crate::{
     desk::Piece,
     error::{Error, Result},
+    giving_way::{Group, Slope},
     kernel::Kernel,
     meter::{Meter, When},
-    mixer::Block,
+    mixer::{Block, INAUDIBLE},
     place::Place,
     speakers::{MOST_SPEAKERS, Speakers},
     strand::{LEAST_FADE_A_FRAME, Strand, Sum, a_frame_of, toward},
@@ -19,6 +20,7 @@ pub struct Score {
     stinger: Option<Piece>,
     meter: Meter,
     loops: bool,
+    group: Option<Group>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,6 +55,7 @@ pub struct Performed {
     pub turn: u32,
     pub enters: Enters,
     pub course: Course,
+    pub group: Option<Group>,
     strands: Box<[Strand]>,
     stinger: Option<Stinger>,
     meter: Meter,
@@ -75,7 +78,13 @@ impl Score {
             stinger: None,
             meter,
             loops,
+            group: None,
         }
+    }
+
+    #[must_use]
+    pub fn of_group(self, group: Option<Group>) -> Self {
+        Self { group, ..self }
     }
 
     pub fn takes(&mut self, layer: Piece) -> Result<()> {
@@ -159,6 +168,7 @@ impl Score {
             turn,
             enters,
             course: Course::Waits,
+            group: self.group,
             strands,
             stinger,
             meter: self.meter,
@@ -209,6 +219,14 @@ impl Performed {
 
     pub fn is_at_rest(&self) -> bool {
         self.rests && self.awake <= 0.0
+    }
+
+    pub fn is_well_heard(&self) -> bool {
+        self.course == Course::Sounds
+            && !self.is_leaving()
+            && self.awake > 0.0
+            && self.gain > INAUDIBLE
+            && self.strands.iter().any(Strand::is_heard)
     }
 
     pub fn seconds(&self) -> f64 {
@@ -274,7 +292,7 @@ impl Performed {
     pub fn plays(
         &mut self,
         kernel: &Kernel,
-        speakers: &Speakers,
+        (speakers, sinks): (&Speakers, Slope),
         into: &mut [[f32; MOST_SPEAKERS]],
     ) {
         if self.course != Course::Sounds || self.is_at_rest() {
@@ -307,7 +325,9 @@ impl Performed {
         let (one, two) = (speakers.plain(1), speakers.plain(2));
         let awake = if self.rests { 0.0 } else { 1.0 };
 
-        for ((frame, layers), stung) in into.iter_mut().zip(&layers).zip(&stung) {
+        let samples = layers.iter().zip(&stung);
+
+        for (at, (frame, (layers, stung))) in into.iter_mut().zip(samples).enumerate() {
             self.gain = toward(self.gain, self.wanted, LEAST_FADE_A_FRAME);
             self.awake = toward(self.awake, awake, LEAST_FADE_A_FRAME);
 
@@ -320,7 +340,7 @@ impl Performed {
                 (self.faded * FRAC_PI_2).sin()
             };
 
-            let loud = self.gain * self.awake;
+            let loud = self.gain * self.awake * sinks.at(at);
             let of_one = (layers.of_one * faded + stung.of_one) * loud;
             let of_two =
                 [0, 1].map(|side| (layers.of_two[side] * faded + stung.of_two[side]) * loud);

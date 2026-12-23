@@ -9,6 +9,7 @@ use crate::{
     desk::{Finished, Order},
     echo::{Aimed, Echo},
     flow::Flow,
+    giving_way::{GivingWay, Slope, of_group},
     head::{BLOCKS_TO_RING_OUT, Head},
     heard::{Heard, MOST_REFLECTIONS},
     kernel::{BEFORE, Kernel, TAPS},
@@ -19,7 +20,7 @@ use crate::{
     whereabouts::Whereabouts,
 };
 
-const FADES_OVER: f32 = 0.012;
+pub const FADES_OVER: f32 = 0.012;
 pub const SHARE_OF_A_FADE: f32 = Block::FRAMES as f32 / (FADES_OVER * RATE as f32);
 pub const INAUDIBLE: f32 = 1e-5;
 const HIGHEST: f32 = RATE as f32 * 0.45;
@@ -83,6 +84,7 @@ struct Voice {
     follows: f32,
     dulled: [Dulled; 2],
     is_leaving: bool,
+    has_begun: bool,
     course: Course,
 }
 
@@ -97,6 +99,7 @@ pub struct Mixer {
     kernel: Kernel,
     limiter: Limiter,
     reverb: Reverb,
+    giving_way: GivingWay,
     room: Room,
     now: Block,
     given: usize,
@@ -228,9 +231,17 @@ impl Voice {
             follows: follows(heard.highest),
             dulled: [Dulled::default(); 2],
             is_leaving: false,
+            has_begun: false,
             course: Course::Sounds,
             source,
         }
+    }
+
+    fn is_well_heard(&self) -> bool {
+        self.heard.is_well_heard
+            && self.has_begun
+            && !self.is_leaving
+            && self.course == Course::Sounds
     }
 
     fn goes_through_the_head(&self, room: &Room) -> bool {
@@ -303,7 +314,7 @@ impl Voice {
         &mut self,
         (head, echo): (&mut Head, &mut Echo),
         kernel: &Kernel,
-        room: &Room,
+        (room, sinks): (&Room, Slope),
         into: &mut Block,
         to_the_room: &mut [f32; Block::FRAMES],
     ) {
@@ -314,6 +325,8 @@ impl Voice {
 
             return;
         }
+
+        self.has_begun = true;
 
         let wanted_at_the_head = self.wanted_at_the_head(room);
         let ears = room
@@ -326,7 +339,7 @@ impl Voice {
             ears.is_some() || comes_back || self.sent.max(self.heard.sent) > INAUDIBLE;
 
         let Made { dulled, bare } = match self.course {
-            Course::Sounds => self.sounds(is_heard_besides, kernel, room, into),
+            Course::Sounds => self.sounds(is_heard_besides, kernel, (room, sinks), into),
             Course::Ends | Course::RingsOut { .. } | Course::IsDone => Made::SILENT,
         };
 
@@ -373,7 +386,7 @@ impl Voice {
         &mut self,
         is_heard_besides: bool,
         kernel: &Kernel,
-        room: &Room,
+        (room, sinks): (&Room, Slope),
         into: &mut Block,
     ) -> Made {
         let wanted = self.wanted(room);
@@ -407,9 +420,10 @@ impl Voice {
 
         let heard = made.dulled.iter_mut().zip(&mut made.bare);
 
-        for (frame, (dulled, bare)) in into.frames.iter_mut().zip(heard) {
+        for (at, (frame, (dulled, bare))) in into.frames.iter_mut().zip(heard).enumerate() {
             if is_audible {
-                let sample = self.source.frame(kernel, which);
+                let loud = sinks.at(at);
+                let sample = self.source.frame(kernel, which).map(|sample| sample * loud);
 
                 for channel in 0..channels {
                     *bare += sample[channel] / channels as f32;
@@ -505,6 +519,7 @@ impl Mixer {
             kernel: Kernel::new(),
             limiter: Limiter::new(),
             reverb: Reverb::new(),
+            giving_way: GivingWay::default(),
             room: Room::before(Speakers::default()),
             now: Block::SILENT,
             given: Block::FRAMES,
@@ -550,6 +565,8 @@ impl Mixer {
 
                 Order::RingsFor(rings_for) => self.reverb.rings_for(rings_for),
 
+                Order::GiveWay { group, to, way } => self.giving_way.follows(group, to, way),
+
                 Order::Perform(performed) => self.stand.takes(performed),
 
                 Order::Layer {
@@ -580,12 +597,27 @@ impl Mixer {
 
         self.obeys();
 
+        let sinks = self.giving_way.goes_on();
         let with_their_own = self.heads.iter_mut().zip(&mut self.echoes);
 
         for (slot, (held, own)) in self.voices.iter_mut().zip(with_their_own).enumerate() {
             if let Some(voice) = held {
                 if voice.course != Course::IsDone {
-                    voice.mixed(own, &self.kernel, &self.room, &mut block, &mut to_the_room);
+                    let sinks = of_group(&sinks, voice.heard.group);
+
+                    voice.mixed(
+                        own,
+                        &self.kernel,
+                        (&self.room, sinks),
+                        &mut block,
+                        &mut to_the_room,
+                    );
+                }
+
+                if voice.is_well_heard()
+                    && let Some(group) = voice.heard.group
+                {
+                    self.giving_way.is_well_heard(group);
                 }
 
                 let seconds = match voice.course {
@@ -610,7 +642,12 @@ impl Mixer {
         }
 
         self.stand
-            .mixed(&self.kernel, &self.room.speakers, &mut block);
+            .mixed(&self.kernel, &self.room.speakers, &sinks, &mut block);
+
+        if let Some(group) = self.stand.well_heard() {
+            self.giving_way.is_well_heard(group);
+        }
+
         self.whereabouts.tells_of_the_score(self.stand.leads());
         self.stand.gives_back(&mut self.finished);
 
