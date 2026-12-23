@@ -11,8 +11,9 @@ use std::{
 
 use laurus_asset::files;
 use laurus_runtime::Roots;
+use laurus_script::outline::Outline;
 
-use crate::scripts::{outline::Outline, tab::text_of, whole};
+use crate::scripts::{tab::text_of, whole};
 
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const FOLLOWS: &str = "laurus-scripts";

@@ -1,6 +1,9 @@
+mod slate;
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     mem,
+    path::PathBuf,
     sync::{Arc, OnceLock},
 };
 
@@ -15,11 +18,14 @@ use laurus_scene::{Clock, Value};
 use parking_lot::Mutex;
 use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope};
 
+pub use self::slate::{Answered, CONSOLE, Helped, Slate};
 use crate::{
     error::{Error, Result},
     halting::{Attended, Halt, Halting},
     homes::Homes,
     hook::Hook,
+    outline::{Outline, taken_by},
+    reading::Shared as Lent,
     runs::Runs,
     said::Said,
     script::Script,
@@ -47,6 +53,7 @@ pub struct Written {
     pub tree: AST,
     takes: Vec<String>,
     runs: OnceLock<Runs>,
+    lends: OnceLock<Vec<Lent>>,
 }
 
 enum Lacking {
@@ -156,6 +163,26 @@ impl Written {
             tree,
             takes: mem::take(&mut tools.taken.lock()),
             runs: OnceLock::new(),
+            lends: OnceLock::new(),
+        })
+    }
+}
+
+impl Written {
+    fn lends(&self, file: &str) -> &[Lent] {
+        self.lends.get_or_init(|| {
+            let outline = Outline::of(&self.text);
+
+            outline
+                .functions()
+                .map(|function| Lent {
+                    file: file.to_owned(),
+                    path: PathBuf::from(file),
+                    name: function.name.clone(),
+                    takes: taken_by(&outline.defined, function),
+                    is_of_what_it_is_called_on: outline.is_of_what_it_is_called_on(function),
+                })
+                .collect()
         })
     }
 }

@@ -11,7 +11,11 @@ use egui::{
     text_edit::TextEditState,
     vec2,
 };
-use laurus_script::{Scripting, Token, Verb, is_a_letter_of_a_name};
+use laurus_script::{
+    Scripting, Token, Verb, is_a_letter_of_a_name,
+    offered::{Hint, Offer, hint_at, offered},
+    reading::{Lexed, Read},
+};
 use tracing::Level;
 
 #[cfg(test)]
@@ -30,9 +34,7 @@ use crate::{
     scripts::{
         Scripts,
         marks::{Marked as MarkedAt, Marks},
-        offered::{Hint, Offer, hint_at, offered},
         reach::Reached,
-        reading::{Lexed, Read},
         tab::{Flaw, Tab},
         told::{
             Entry, Goes, Told, goes_from, of_a_handle, of_a_hook, of_a_part, of_verbs, told_at,

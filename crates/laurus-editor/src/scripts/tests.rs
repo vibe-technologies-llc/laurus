@@ -8,15 +8,16 @@ use std::{
 
 use laurus_asset::write_whole;
 use laurus_runtime::{Game, Roots};
-use laurus_script::{Hook, MOST_TAKEN, Scripting, Sort, Where, Wrong};
+use laurus_script::{
+    Hook, MOST_TAKEN, Scripting, Sort, Where, Wrong, offered,
+    offered::{Hint, Offer, Offers},
+    reading::{Lexed, Read},
+};
 
 use super::{
     Scripts,
     heard::Heard,
-    offered,
-    offered::{Hint, Offer, Offers},
     reach::Reached,
-    reading::{Lexed, Read},
     tab::{Tab, WAITS},
     told::{self, Entry, Goes, Told},
 };

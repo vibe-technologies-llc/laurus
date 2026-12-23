@@ -405,15 +405,14 @@ fn seconds_since_the_start(world: &mut World, _: &Call<'_>) -> Result<Said, Refu
     ))
 }
 
-pub fn says(world: &mut World, me: Entity, text: &str) {
+pub fn may_say_more(world: &mut World) -> bool {
     let mut allowance = world.resource_mut::<Allowance>();
 
     allowance.lines += 1;
+    allowance.lines <= MOST_LINES
+}
 
-    if allowance.lines > MOST_LINES {
-        return;
-    }
-
+pub fn says(world: &World, me: Entity, text: &str) {
     let who = world
         .get::<Id>(me)
         .map_or_else(|| me.to_string(), Id::to_string);

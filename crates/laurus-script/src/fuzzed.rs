@@ -12,7 +12,7 @@ use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 
 use crate::{
-    Attended, Halt, Halts, Hook, Onward, Result, Resumes, Script, Scripting, Scripts,
+    Attended, Halt, Halts, Hook, Onward, Result, Resumes, Script, Scripting, Scripts, Slate,
     THAT_ONLY_ASK, VERBS, defined_in, faults_of, files_used_by, quoted_in, script_keeps,
     scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step, scripts_hear,
     scripts_touch, span_of, used_in, what_is_wrong_with_a_condition, where_it_halts,
@@ -70,6 +70,14 @@ const DEEP: &str = r#"fn deeper(by) { if by > 0 { if by > 1 { switch by { _ => {
 } } } } } }
 fn begins() { [deeper(2)]; }
 "#;
+const LINES: [&str; 6] = [
+    "speed * 2",
+    "let lamp = find(\"other\"); lamp.lamp.lumens = 40;",
+    "me.place.at += vec(1, 0, 0); print(names); [1, #{ near: me }]",
+    "names.push(\"c\"); walks!(2); names.len()",
+    "fn doubled(it) { it * 2 } doubled(speed)",
+    "let many = []; for one in 0..100 { many.push(`${one}`); } many",
+];
 const MOST_STANDS: usize = 24;
 const WAYS_ON: [Onward; 4] = [
     Onward::IntoACall,
@@ -302,6 +310,42 @@ fn a_script_of_any_text_plays_within_its_bounds_or_is_refused() {
             assert!(stood.is_sound() && again.is_sound());
 
             Verdict::of(&read)
+        });
+}
+
+#[test]
+fn a_line_of_any_text_is_helped_and_run_on_a_world_within_its_bounds_or_refused() {
+    let scripting = Scripting::of(&Registry::default().with::<Script>(), VERBS);
+
+    Fuzzer::of_text(LINES, words())
+        .within(MEMORY)
+        .no_longer_than(LONGEST)
+        .texts(|text| {
+            let (mut stood, read) = Stood::with(EVERY_HOOK);
+            let one = stood.one;
+            let mut slate = Slate::default();
+
+            read.expect("a script that is sound");
+            stood.plays();
+
+            for caret in [0, text.len() / 2, text.len()] {
+                let helped = slate.helps((&stood.world, &scripting), (text, caret), one);
+
+                assert!(
+                    helped.offers.offers.is_empty()
+                        || text.get(helped.offers.from..caret).is_some()
+                        || !text.is_char_boundary(caret)
+                );
+            }
+
+            let first = slate.runs(&mut stood.world, text, one).gives;
+
+            slate.runs(&mut stood.world, text, one).gives.ok();
+            stood.plays();
+
+            assert!(stood.is_sound());
+
+            Verdict::of(&first)
         });
 }
 

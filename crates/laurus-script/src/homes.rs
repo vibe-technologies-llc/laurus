@@ -14,7 +14,7 @@ use crate::{
 const OPENS: [&str; 4] = ["(", "[", "{", "${"];
 const CLOSES: [&str; 3] = [")", "]", "}"];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Homes {
     texts: BTreeMap<String, Arc<str>>,
     functions: BTreeMap<String, BTreeMap<usize, String>>,

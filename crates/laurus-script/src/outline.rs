@@ -1,6 +1,10 @@
 use std::{collections::BTreeSet, ops::Range};
 
-use laurus_script::{Defined, Defines, Token, Used, defined_in, tokens_in, used_in};
+use crate::{
+    defined::{Defined, Defines, defined_in},
+    token::{Token, tokens_in},
+    used::{Used, used_in},
+};
 
 pub const THIS: &str = "this";
 

@@ -220,6 +220,17 @@ run on, to the next line, into a call, out of it, or given up.
   and is then taken up. The marks of a file written again are left out until they are given anew, since their lines were those of the text before
   (`forgets_the_marks_in`).
 
+## A line by itself
+
+**`Slate` runs a line on a world as the script of an entity would** (`making.md`): that script's functions beside it, what the script keeps read and set, `me` the
+entity, and what a line lets kept for the next (`runs`). Where an entity has no script a line still has every verb.
+
+- **A line has an engine of its own**, so it stops at no mark, counts its own budgets, and leaves no function behind it. It takes no other file
+  (`TakesAFileOnALine`): what the script takes is there already.
+- **What it keeps is weighed as a script's is.** Where either grows too heavy, both stay as they were before the line.
+- `helps` offers and hints at a place in it, reading the line as the inside of a function under what is kept.
+- What it prints is heard apart and given back with what it comes to (`Answered`), instead of the log.
+
 ## What a script may take
 
 A script is data, and none may hang or fill the engine

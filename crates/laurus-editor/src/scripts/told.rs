@@ -1,9 +1,10 @@
 use std::{ops::Range, path::PathBuf};
 
 use laurus_scene::Registered;
-use laurus_script::{Hook, ME, Member, Sort, Takes, Verb, hook_written, part_example};
-
-use crate::scripts::reading::{Function, Reached, Read, Written};
+use laurus_script::{
+    Hook, ME, Member, Sort, Takes, Verb, hook_written, part_example,
+    reading::{Function, Reached, Read, Written},
+};
 
 const ENTITY: &str = "entity";
 const FN: &str = "fn";

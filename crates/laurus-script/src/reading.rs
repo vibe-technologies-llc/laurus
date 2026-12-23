@@ -1,14 +1,14 @@
-use std::{collections::BTreeSet, ops::Range};
+use std::{collections::BTreeSet, ops::Range, path::PathBuf};
 
 use laurus_scene::{Field, Kind, Registered};
-use laurus_script::{
-    Defined, Defines, Gives, Handle, ME, Member, Scripting, Sort, Takes, Token, Verb, Way,
-    defined_in, is_a_letter_of_a_name,
-};
 
-use crate::scripts::{
+use crate::{
+    defined::{Defined, Defines, defined_in},
+    handle::{Handle, Member, Way},
     outline::{THIS, of_what_they_are_called_on, taken_by},
-    reach::Shared,
+    scripting::Scripting,
+    token::{ME, Sort, Token, is_a_letter_of_a_name},
+    verb::{Gives, Takes, Verb},
 };
 
 const DEEPEST: usize = 8;
@@ -23,6 +23,15 @@ pub enum Of {
     Vector,
     Part(&'static str),
     List(Gives),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shared {
+    pub file: String,
+    pub path: PathBuf,
+    pub name: String,
+    pub takes: Vec<String>,
+    pub is_of_what_it_is_called_on: bool,
 }
 
 pub enum Reached<'a> {

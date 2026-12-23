@@ -37,6 +37,8 @@ pub enum Error {
     TakesTooMany { file: String, most: usize },
     #[error("{file}: what it keeps is past {most} bytes")]
     KeepsTooMuch { file: String, most: usize },
+    #[error("{file}: a line takes no file in, and {taken} is one")]
+    TakesAFileOnALine { file: String, taken: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -96,6 +98,11 @@ impl Error {
             Self::NotAScript { source, .. } => source.err_type().to_string(),
             Self::WentWrong { source, .. } => words_of(source),
             Self::KeepsTooMuch { most, .. } => format!("what it keeps is past {most} bytes"),
+
+            Self::TakesAFileOnALine { taken, .. } => {
+                format!("a line takes no file in, and {taken} is one")
+            }
+
             error => error.to_string(),
         }
     }
@@ -107,7 +114,8 @@ impl Error {
             | Self::AnotherShape { file, .. }
             | Self::TakesWhatIsNotThere { file, .. }
             | Self::TakesTooMany { file, .. }
-            | Self::KeepsTooMuch { file, .. } => file.as_str(),
+            | Self::KeepsTooMuch { file, .. }
+            | Self::TakesAFileOnALine { file, .. } => file.as_str(),
         }
     }
 
@@ -118,7 +126,8 @@ impl Error {
             Self::NotAScript { .. }
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }
-            | Self::KeepsTooMuch { .. } => None,
+            | Self::KeepsTooMuch { .. }
+            | Self::TakesAFileOnALine { .. } => None,
         }
     }
 
@@ -128,7 +137,8 @@ impl Error {
             Self::AnotherShape { .. }
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }
-            | Self::KeepsTooMuch { .. } => Where::default(),
+            | Self::KeepsTooMuch { .. }
+            | Self::TakesAFileOnALine { .. } => Where::default(),
         }
     }
 }

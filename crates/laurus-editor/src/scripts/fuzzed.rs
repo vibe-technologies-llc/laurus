@@ -2,14 +2,13 @@ use std::{ops::Range, path::PathBuf};
 
 use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_runtime::Game;
-use laurus_script::Hook;
-
-use super::{
+use laurus_script::{
+    Hook,
     offered::{hint_at, offered},
-    reach::Shared,
-    reading::{Lexed, Read},
-    told::{Goes, goes_from, told_at},
+    reading::{Lexed, Read, Shared},
 };
+
+use super::told::{Goes, goes_from, told_at};
 
 const SEED: &str = "let opens_by = 1.2;
 let is_open = false;

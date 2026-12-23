@@ -89,6 +89,8 @@ its file to the list.
   names it defines, is tried in `laurus-script`'s `fuzzed.rs`, every span within the text and on whole letters. So are a mark on any line of it,
   any condition, and a script that stands at every line, which comes to what it would have without
   (`a_script_of_any_text_that_stands_at_its_lines_comes_to_what_it_would_have`).
+  What is offered anywhere in any text is tried in the editor's, and a line of any text is helped with and run on a world in `laurus-script`'s
+  (`a_line_of_any_text_is_helped_and_run_on_a_world_within_its_bounds_or_refused`).
   What the person types into a field, and what the editor only copies, hashes or looks through for a
   name (`filing.rs`, before a file is moved), is left out.
 - **A seed that is taken may carry what the reader must drop** (a direction of no length, a picture that leads out of its

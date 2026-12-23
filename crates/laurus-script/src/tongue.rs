@@ -15,7 +15,7 @@ use crate::{
     said::Said,
     used::USE,
     verb::{Refusal, Takes, Verb},
-    verbs::{Allowance, THAT_ONLY_ASK, says},
+    verbs::{Allowance, THAT_ONLY_ASK, may_say_more, says},
     written::{Deed, WrittenByAScript, a_script_did, is_noted},
 };
 
@@ -55,6 +55,7 @@ pub struct Host {
     is_playing: bool,
     only_ask: BTreeSet<&'static str>,
     only_asked: Option<OnlyAsked>,
+    heard: Option<Vec<String>>,
 }
 
 pub type Shared = Arc<Mutex<Host>>;
@@ -68,6 +69,7 @@ impl Default for Host {
             is_playing: false,
             only_ask: BTreeSet::new(),
             only_asked: None,
+            heard: None,
         }
     }
 }
@@ -470,9 +472,22 @@ impl Host {
     }
 
     fn prints(&mut self, text: &str) {
-        if self.is_playing && self.only_asked.is_none() {
-            says(&mut self.world, self.me, text);
+        if !self.is_playing || self.only_asked.is_some() || !may_say_more(&mut self.world) {
+            return;
         }
+
+        match &mut self.heard {
+            Some(heard) => heard.push(text.to_owned()),
+            None => says(&self.world, self.me, text),
+        }
+    }
+
+    pub fn hears_what_is_printed(&mut self) {
+        self.heard = Some(Vec::new());
+    }
+
+    pub fn what_was_heard(&mut self) -> Vec<String> {
+        self.heard.take().unwrap_or_default()
     }
 }
 

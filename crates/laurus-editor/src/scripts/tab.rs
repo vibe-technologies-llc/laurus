@@ -7,7 +7,9 @@ use std::{
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_script::{Defines, Fault, Halts, Where, defined_in, span_of, where_in, where_it_halts};
+use laurus_script::{
+    Defines, Fault, Halts, Where, defined_in, outline::Outline, span_of, where_in, where_it_halts,
+};
 
 use crate::{
     error::{Error, Result},
@@ -17,7 +19,6 @@ use crate::{
         heard::Heard,
         lines::lines_led,
         marks::{Mark, Marked},
-        outline::Outline,
         reach::Lacking,
     },
     versions::refuses_what_wants_a_lock,

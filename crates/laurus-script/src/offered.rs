@@ -1,6 +1,11 @@
-use laurus_script::{Hook, ME, Member, Scripting, Sort, Takes, Verb, Way, hook_written};
-
-use crate::scripts::reading::{Function, Of, Reached, Read, word_before};
+use crate::{
+    handle::{Member, Way},
+    hook::Hook,
+    reading::{Function, Of, Reached, Read, word_before},
+    scripting::{Scripting, hook_written},
+    token::{ME, Sort},
+    verb::{Takes, Verb},
+};
 
 const MOST_OFFERED: usize = 256;
 const INDENT: &str = "    ";
@@ -341,7 +346,7 @@ fn anywhere(read: &Read<'_>, from: usize) -> Vec<Offer> {
                 label: defined.name.clone(),
                 insert: defined.name.clone(),
                 caret: defined.name.len(),
-                detail: "a variable of this file".to_owned(),
+                detail: "a variable".to_owned(),
                 sort: Sort::Name,
             });
         }

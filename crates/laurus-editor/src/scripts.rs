@@ -2,10 +2,7 @@ pub mod checking;
 pub mod heard;
 mod lines;
 pub mod marks;
-pub mod offered;
-pub mod outline;
 pub mod reach;
-pub mod reading;
 pub mod shelf;
 pub mod stood;
 pub mod tab;
@@ -24,7 +21,7 @@ use std::{
 
 use laurus_runtime::{Roots, Stage};
 use laurus_scene::ecs::world::World;
-use laurus_script::{Halt, Scripting, Standstill};
+use laurus_script::{Halt, Scripting, Standstill, outline::function_of};
 
 use crate::{
     error::Result,
@@ -32,7 +29,6 @@ use crate::{
         checking::Checking,
         heard::Hearing,
         marks::{Mark, Marks},
-        outline::function_of,
         reach::Reached,
         shelf::{Shelf, Sought},
         stood::Stood,

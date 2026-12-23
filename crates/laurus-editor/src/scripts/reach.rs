@@ -2,25 +2,16 @@ use std::{
     collections::{BTreeSet, VecDeque},
     fmt,
     ops::Range,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
-use laurus_script::{Hook, MOST_TAKEN};
-
-use crate::scripts::{
+use laurus_script::{
+    Hook, MOST_TAKEN,
     outline::{Outline, taken_by},
-    shelf::Shelf,
-    tab::Tab,
+    reading::Shared,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Shared {
-    pub file: String,
-    pub path: PathBuf,
-    pub name: String,
-    pub takes: Vec<String>,
-    pub is_of_what_it_is_called_on: bool,
-}
+use crate::scripts::{shelf::Shelf, tab::Tab};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lacks {
