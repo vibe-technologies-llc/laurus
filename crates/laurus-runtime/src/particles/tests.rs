@@ -2,8 +2,10 @@ use std::{f64::consts::TAU, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::DVec3;
-use laurus_render::{Emitter, MOST_KNOTS};
-use laurus_scene::{Between, Clock, Id, Particles, Place, Scene, Standing, Whole, Wind, Written};
+use laurus_render::{AtASurface, Emitter, MOST_KNOTS};
+use laurus_scene::{
+    Between, Clock, Flat, Id, Particles, Place, Scene, Standing, Whole, Wind, Written,
+};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{emitters_into, the_tried_go_on, tries_out};
@@ -20,6 +22,12 @@ fn each_step(seconds) {
     if turns == 2 { burst(me, 40); }
     if turns == 10 { start_particles(me); }
     if turns == 40 { stop_particles(me); }
+}
+";
+const SAYS_WHAT_THEY_DO: &str = "
+fn each_step(seconds) {
+    me.particles.strikes = \"slides\";
+    me.particles.keeps_along = 0.25;
 }
 ";
 
@@ -51,6 +59,32 @@ fn with(particles: Particles) -> (Game, Entity) {
     game.advance(Duration::ZERO);
 
     (game, entity)
+}
+
+fn begun_with(script: &str) -> Game {
+    let mut game = Game::default();
+    let scene = Scene {
+        entities: [(
+            Id::new("sparks").expect("an id"),
+            Written::default()
+                .with(&Place::default())
+                .with(&silent())
+                .with(&Script {
+                    file: FILE.to_owned(),
+                    ..Script::default()
+                }),
+        )]
+        .into(),
+        ..Scene::default()
+    };
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read(FILE, script)
+        .expect("a script");
+    game.begin(&scene).expect("a scene");
+
+    game
 }
 
 fn only(game: &mut Game) -> Emitter {
@@ -197,28 +231,7 @@ fn a_game_paused_leaves_every_particle_where_it_is() {
 
 #[test]
 fn a_script_bursts_starts_and_stops_them() {
-    let mut game = Game::default();
-    let id = Id::new("sparks").expect("an id");
-    let scene = Scene {
-        entities: [(
-            id.clone(),
-            Written::default()
-                .with(&Place::default())
-                .with(&silent())
-                .with(&Script {
-                    file: FILE.to_owned(),
-                    ..Script::default()
-                }),
-        )]
-        .into(),
-        ..Scene::default()
-    };
-
-    game.world
-        .resource_mut::<Scripts>()
-        .read(FILE, BURSTS_AND_STARTS)
-        .expect("a script");
-    game.begin(&scene).expect("a scene");
+    let mut game = begun_with(BURSTS_AND_STARTS);
 
     let mut counts = Vec::new();
 
@@ -303,4 +316,98 @@ fn in_a_world_that_stands_still_only_what_is_chosen_goes_on() {
     );
     assert!(chosen > 0.4, "{chosen}");
     assert!((left - unchosen).abs() < 1e-9, "{left}");
+}
+
+fn striking(strikes: &str, splashes: &str) -> Particles {
+    Particles {
+        strikes: strikes.to_owned(),
+        splashes: splashes.to_owned(),
+        ..steady()
+    }
+}
+
+fn those_that_strike(game: &mut Game) -> Vec<Emitter> {
+    let mut emitters = Vec::new();
+
+    emitters_into(&mut game.world, |_| None, &mut emitters);
+    emitters.retain(|emitter| emitter.meets.is_some());
+
+    emitters
+}
+
+#[test]
+fn what_a_part_says_of_striking_is_handed_on_with_the_splash_it_names() {
+    let mut game = Game::default();
+
+    for (strikes, splashes) in [
+        ("passes", "drops"),
+        ("bounces", "drops"),
+        ("slides", "nobody"),
+        ("stays", ""),
+        ("goes", "drops"),
+    ] {
+        game.world.spawn((standing(), striking(strikes, splashes)));
+    }
+
+    game.world.spawn((
+        standing(),
+        Id::new("drops").expect("an id"),
+        Particles {
+            burst: 5,
+            ..silent()
+        },
+    ));
+    game.advance(Duration::ZERO);
+
+    let mut told: Vec<(u32, Option<u32>)> = those_that_strike(&mut game)
+        .into_iter()
+        .filter_map(|emitter| emitter.meets)
+        .map(|meets| (meets.does as u32, meets.splash.map(|splash| splash.drops)))
+        .collect();
+
+    told.sort_unstable();
+
+    assert_eq!(
+        told,
+        [
+            (AtASurface::Bounces as u32, Some(5)),
+            (AtASurface::Slides as u32, None),
+            (AtASurface::Stays as u32, None),
+            (AtASurface::Goes as u32, Some(5)),
+        ]
+    );
+}
+
+#[test]
+fn in_a_flat_scene_none_meets_anything() {
+    let mut game = Game::default();
+
+    game.world.spawn((standing(), striking("bounces", "")));
+    game.advance(Duration::ZERO);
+
+    assert_eq!(those_that_strike(&mut game).len(), 1);
+
+    game.world.spawn((Whole, Flat::default()));
+    game.advance(Duration::ZERO);
+
+    assert!(those_that_strike(&mut game).is_empty());
+}
+
+#[test]
+fn a_script_says_what_they_do_where_they_strike() {
+    let mut game = begun_with(SAYS_WHAT_THEY_DO);
+
+    game.advance(A_SIXTIETH);
+
+    let faults = game.world.resource::<Faults>();
+
+    assert!(faults.0.is_empty(), "{:?}", faults.0);
+
+    let meets = those_that_strike(&mut game)
+        .remove(0)
+        .meets
+        .expect("what was asked");
+
+    assert_eq!(meets.does, AtASurface::Slides);
+    assert_eq!(meets.keeps_along.to_bits(), 0.25_f32.to_bits());
 }

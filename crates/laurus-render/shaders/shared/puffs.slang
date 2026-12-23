@@ -9,6 +9,7 @@ public static const uint LIGHTS_OF_A_PUFF = 5;
 public static const uint TERMS_KEPT_OF_AN_EMITTER = TERMS + 1;
 public static const uint NO_PICTURE = 0xffffffff;
 public static const uint DEAD = 0xffffffff;
+public static const uint LIES = 0x80000000;
 
 static const uint BITS_OF_A_PLACE_IN_LINE = 16;
 static const float STEPS_OF_FARNESS = 65534.0;

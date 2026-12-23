@@ -127,7 +127,7 @@ public float levelAt(Reached reached, float width, float3 along)
     return reached.texelsAcross * width / max(abs(dot(reached.facing, along)), 0.1);
 }
 
-bool isPassedBy(uint instance, uint triangle, float2 between, float width, float chance)
+public bool isPassedBy(uint instance, uint triangle, float2 between, float width, float chance)
 {
     Instance held = instances[instance];
     Material material = materials[held.material];

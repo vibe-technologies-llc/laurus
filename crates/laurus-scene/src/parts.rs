@@ -15,6 +15,11 @@ const HIGH_IN_A_VIEW: Kind = Kind::number(0.01, 1e5, "m");
 const BOX: &str = "box";
 const BALL: &str = "ball";
 const POINT: &str = "point";
+const PASSES: &str = "passes";
+const BOUNCES: &str = "bounces";
+const SLIDES: &str = "slides";
+const STAYS: &str = "stays";
+const GOES: &str = "goes";
 const SCENERY: &str = "scenery";
 const PARENT: &str = "parent";
 const EVERYTHING: &str = "everything";
@@ -531,6 +536,15 @@ impl Strewn {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnStriking {
+    Passes,
+    Bounces,
+    Slides,
+    Stays,
+    Goes,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shines {
     OfThePicture,
     OfTheScene,
@@ -633,6 +647,12 @@ crate::part! {
         swirls: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far the air stirs them from their way over their life, in metres.";
         spin: f32 = 0.0, Kind::number(0.0, 3600.0, "°/s"), "How fast the fastest of them turn, in degrees a second.";
         streaks: f32 = 0.0, Kind::number(0.0, 10.0, "s"), "How many seconds of its way each is drawn out over.";
+        strikes: String = PASSES.to_owned(), Kind::OneOf(&[PASSES, BOUNCES, SLIDES, STAYS, GOES]), "What one does where it strikes a wall, the ground, water or anything else that is seen: passes through, bounces, slides along it, stays there lying flat, or goes; in a flat scene all pass.";
+        keeps_along: f32 = 0.7, SHARE, "How much of its speed along a surface one keeps as it strikes, from 0 to 1; one that slides keeps as much of it with every second.";
+        keeps_against: f32 = 0.4, SHARE, "How much of its speed against a surface one springs back with, from 0 to 1.";
+        solid: f32 = 0.5, SHARE, "How much of its size is solid to what it strikes, from 0 for a point to 1 for all of it.";
+        most_strikes: u32 = 0, Kind::number(0.0, 1000.0, ""), "How often one strikes before it is gone; 0 is as often as it lives to.";
+        splashes: String = String::new(), Kind::Entity, "The entity whose particles are let go where one strikes, outward from what it struck and as many as they let go at once; nothing lets none go.";
         ripe: f32 = 0.3, SHARE, "How far into its life each is what it is when ripe, from 0 to 1.";
         young_size: f32 = 0.2, ACROSS, "How far across each is when let go, in metres.";
         young_colour: [f32; 3] = [0.8; 3], Kind::Colour, "What colour of the light each gives back, and glows in, when let go.";
@@ -675,6 +695,14 @@ crate::part! {
             spin in 0.0 .. 720.0,
             streaks as "Stretch" in 0.0 .. 1.0,
         ]
+        "Where it strikes" [
+            strikes as "On striking",
+            keeps_along as "Speed kept along",
+            keeps_against as "Bounce",
+            solid as "Solid part",
+            most_strikes as "Strikes at most" in 0.0 .. 10.0,
+            splashes as "Splash of",
+        ]
         "Picture" [
             picture,
             columns,
@@ -711,6 +739,16 @@ impl Particles {
 
     pub fn begin_in_a_box(&self) -> bool {
         self.from == BOX
+    }
+
+    pub fn on_striking(&self) -> OnStriking {
+        match self.strikes.as_str() {
+            BOUNCES => OnStriking::Bounces,
+            SLIDES => OnStriking::Slides,
+            STAYS => OnStriking::Stays,
+            GOES => OnStriking::Goes,
+            _ => OnStriking::Passes,
+        }
     }
 }
 

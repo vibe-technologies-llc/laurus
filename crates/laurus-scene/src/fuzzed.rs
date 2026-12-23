@@ -60,7 +60,7 @@ decal = { picture = "sign.png", size = [1, 2, 0.5], falls_on = "parent", leans =
 
 [entities.murk]
 murk = { shape = "ball", size = [1, 2, 3], colour = [0.5, 0, 1] }
-particles = { from = "box", size = [1, 2, 3], ripe_colour = [1, 0.5, 0.1], let_go = 4294967295 }
+particles = { from = "box", size = [1, 2, 3], ripe_colour = [1, 0.5, 0.1], let_go = 4294967295, strikes = "bounces", keeps_against = 0.5, most_strikes = 3, splashes = "drops" }
 swing = { by = "the wind", times = [1, nan, inf], since = 2026-01-02T03:04:05Z, of = { a = true } }
 "#;
 const SAVED: &str = r#"gone = ["well", "street/door"]

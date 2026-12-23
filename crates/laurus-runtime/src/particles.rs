@@ -15,9 +15,10 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Quat, Vec3};
 use laurus_asset::Role;
-use laurus_render::{Aged, Begins, Emitter, Pages, Puffs};
+use laurus_render::{Aged, AtASurface, Begins, Emitter, Meets, Pages, Puffs, Splash};
 use laurus_scene::{
-    Clock, Id, Known, Part, Particles, Place, Standing, Whole, Wind, truly_standing,
+    Clock, Flat, Id, Known, OnStriking, Part, Particles, Place, Standing, Whole, Wind,
+    truly_standing,
 };
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
@@ -32,6 +33,7 @@ const PARTICLES: (&str, Takes) = ("particles", Takes::Entity);
 const MOST_AT_ONCE: f64 = 65_536.0;
 const MOST_STEPS_TRIED_IN_A_FRAME: u32 = 6;
 const SECONDS_BETWEEN_BURSTS_TRIED: f64 = 0.5;
+const IS_A_SPLASH: u64 = 1;
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -111,12 +113,20 @@ pub fn particles_let_go(
 
 pub fn particles_begin(
     winds: Query<'_, '_, &Wind, With<Whole>>,
+    flat: Query<'_, '_, (), (With<Flat>, With<Whole>)>,
     new: Query<'_, '_, (Entity, &Particles, &Standing), Unbegun>,
     mut commands: Commands<'_, '_>,
 ) {
     let wind = blowing(&winds);
 
     for (entity, particles, standing) in &new {
+        if at_a_surface(particles).is_some() && !flat.is_empty() {
+            tracing::warn!(
+                strikes = particles.strikes,
+                "particles pass through everything in a flat scene, whatever they are to do where they strike"
+            );
+        }
+
         commands
             .entity(entity)
             .insert(Trail::begun(particles, stands(standing), wind));
@@ -262,6 +272,16 @@ fn puffs(particles: &Particles, scale: f32, pages: Option<Pages>) -> Puffs {
     }
 }
 
+fn at_a_surface(particles: &Particles) -> Option<AtASurface> {
+    match particles.on_striking() {
+        OnStriking::Passes => None,
+        OnStriking::Bounces => Some(AtASurface::Bounces),
+        OnStriking::Slides => Some(AtASurface::Slides),
+        OnStriking::Stays => Some(AtASurface::Stays),
+        OnStriking::Goes => Some(AtASurface::Goes),
+    }
+}
+
 pub fn whose(entity: Entity) -> u64 {
     u64::from(entity.index_u32()) << u32::BITS
 }
@@ -275,8 +295,14 @@ pub fn emitters_into(
     let tried = world.resource::<TriedOut>().owed.div_duration_f64(STEP);
     let mut all = world.query_filtered::<(Entity, &Particles, &Standing, &Trail), Without<Afar>>();
 
-    emitters.clear();
-    emitters.extend(all.iter(world).map(|(entity, particles, standing, trail)| {
+    let is_flat = world
+        .query_filtered::<(), (With<Flat>, With<Whole>)>()
+        .iter(world)
+        .next()
+        .is_some();
+    let known = world.resource::<Known>();
+
+    let shown = |entity: Entity, particles: &Particles, standing: &Standing, trail: &Trail| {
         let share = if trail.is_being_tried() {
             tried.min(1.0)
         } else {
@@ -288,6 +314,42 @@ pub fn emitters_into(
             number: particles.number,
             puffs: puffs(particles, standing.scale(), pages_of(particles)),
             trail: trail.shown(share),
+            meets: None,
+        }
+    };
+    let splash_of = |entity: Entity, particles: &Particles| -> Option<Splash> {
+        let named = Id::new(&particles.splashes)?;
+        let of = known.found_from(world.get(entity), &named)?;
+        let drops = world.get::<Particles>(of)?;
+
+        let splash = shown(of, drops, world.get(of)?, world.get(of)?);
+
+        Some(Splash {
+            drops: drops.burst,
+            of: Box::new(Emitter {
+                whose: whose(entity) | IS_A_SPLASH,
+                ..splash
+            }),
+        })
+    };
+
+    emitters.clear();
+    emitters.extend(all.iter(world).map(|(entity, particles, standing, trail)| {
+        let meets = at_a_surface(particles)
+            .filter(|_| !is_flat)
+            .map(|does| Meets {
+                does,
+                keeps_along: particles.keeps_along,
+                keeps_against: particles.keeps_against,
+                solid: particles.solid,
+                most_strikes: particles.most_strikes,
+                seconds_a_step: STEP.as_secs_f64(),
+                splash: splash_of(entity, particles),
+            });
+
+        Emitter {
+            meets,
+            ..shown(entity, particles, standing, trail)
         }
     }));
 }

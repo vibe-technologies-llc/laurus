@@ -3,13 +3,18 @@ paths:
   - "crates/laurus-render/src/particles.rs"
   - "crates/laurus-render/src/particles/**"
   - "crates/laurus-render/tests/particles.rs"
+  - "crates/laurus-render/tests/strikes.rs"
   - "crates/laurus-render/shaders/wafted.slang"
+  - "crates/laurus-render/shaders/flown.slang"
+  - "crates/laurus-render/shaders/splashed.slang"
   - "crates/laurus-render/shaders/basked.slang"
   - "crates/laurus-render/shaders/bathed.slang"
   - "crates/laurus-render/shaders/ranked.slang"
   - "crates/laurus-render/shaders/puffed.slang"
   - "crates/laurus-render/shaders/mingled.slang"
   - "crates/laurus-render/shaders/shared/puffs.slang"
+  - "crates/laurus-render/shaders/shared/wafting.slang"
+  - "crates/laurus-render/shaders/shared/flights.slang"
   - "crates/laurus-runtime/src/particles.rs"
   - "crates/laurus-runtime/src/particles/**"
   - "crates/laurus-runtime/src/stage/tried.rs"
@@ -17,6 +22,7 @@ paths:
   - "crates/laurus-editor/src/editor/tests/particles.rs"
   - "crates/laurus-scene/src/parts.rs"
   - "scenes/campfire.toml"
+  - "scenes/spray.toml"
 ---
 
 # Particles
@@ -47,7 +53,7 @@ let go, rises, is blown and is gone. A fire has particles above it and a murk un
 exactly, the wind is a difference of two sums and the swirl of the air a lookup. So there is no state on the device:
 nothing to seed, run ahead, compact, keep across a cut or read back; the same place comes out at any frame rate, and
 the place a frame before, which motion needs, is as exact. What it gives up is whatever depends on the way each one went,
-collisions above all.
+so an emitter whose particles are to meet things keeps a little of each, and it alone (*Meeting what is around them*).
 
 - **What the processor keeps is a `Trail`** (`trail.rs`), knots of when, how many had been born, where the emitter stood
   and how it was turned, and the two sums of the wind. It goes on by the fixed step alone (`particles_let_go`), so it stops
@@ -67,6 +73,61 @@ collisions above all.
 - **A burst is a count that only rises** (`let_go`): it is a field like any other, so saves and the network carry it with
   nothing of their own. A loaded save begins its trails anew, as if they had gone for long.
 
+## Meeting what is around them
+
+`strikes` says what one does where it strikes something: `passes`, which is nothing at all and what a part does unless asked,
+`bounces`, `slides`, `stays` or `goes`. A drop goes and splashes, a spark bounces, a leaf or ash stays, smoke slides along a
+ceiling. `keeps_along` and `keeps_against` are the shares of its speed it keeps
+(`what_bounces_keeps_the_shares_of_its_speed_that_are_said`), `solid` how much of its size is hard, and `most_strikes` how often
+it may before it is gone. One that asks and strikes nothing flies as one that does not ask, and one that does not ask is the same
+to the bit whatever is beside it (`what_meets_nothing_flies_as_if_it_had_not_asked_and_what_does_not_ask_is_the_same_to_the_bit`).
+
+**What is kept is a `Flight` for each on the card**: its last launch (where, how fast, at what age, how often it has struck and what
+it does now), where it was shown, its last strike, and what it lies on. Between two strikes it goes by the very formula of the others, from that launch
+and not from its birth, so only the stretch it went since is traced. Tracing the whole way from birth every frame would keep
+nothing, but cost a life of rays for each, and a door that opens now would change what struck it long ago. The list is written
+anew from the one before it, each found by the number of its birth, so nothing is handed out, compacted or read back. It is 96 bytes for
+each, and every eye has its own.
+
+- **Things are met by rays through the traced world**, whether or not they are in view
+  (`drops_thrown_at_a_wall_strike_it_and_none_is_seen_behind_it_though_the_wall_is_not_in_view`,
+  `what_strikes_a_wall_behind_the_eye_comes_back_before_it`). What is solid to them is what is solid to the eye: glass stops them, what is
+  cut out of a leaf does not, and water is met from above (`a_pane_stops_them_and_a_surface_cut_away_does_not_and_water_is_met_from_above_alone`).
+  Murk and other particles are never met. Nothing here asks the physics, so what has no `solid` stops them as well.
+  These rays are cast for no pixel, so the picture of rays (`render.md`) does not count them.
+- **One let go inside a block comes out of it** (`what_is_born_inside_a_block_comes_out_of_it_and_strikes_another_from_outside`): a back that is met
+  with another back behind is a block one is in, and is left. The backs of ground, of water and of what is filled are left always, those of a
+  single sheet never, so a sheet stops them from both sides.
+- **Stretches are cut at the fixed steps of the game, never at frames** (`seconds_a_step`). What is left from the last step to the moment shown
+  is traced each frame to be shown and is not kept, so what a frame happened to see decides nothing. After four seconds of
+  bouncing about a room one is within 5 mm of the same place at 24, 30, 60, 144 and 250 frames a second and when it is seen only at the end
+  (`what_flies_strikes_at_the_same_places_at_every_frame_rate_and_when_it_is_seen_only_at_the_end`). It is not to the bit, since a surface is
+  met from another eye by numbers rounded otherwise, and things that move are met where a frame has them. A pause takes no steps.
+- **An emitter that comes into view is gone through again from each birth**, at the same cuts, through the world as it now stands, so nothing pops or
+  begins late. Its flights are held as long as it is seen. The same is done when a field of it, or the place of anything, changes while no time
+  passes, which is what the editor does
+  (`a_wall_that_is_moved_while_no_time_passes_is_struck_where_it_now_stands`). It is bounded by `MOST_STRETCHES_AT_ONCE` and `MOST_STRETCHES_OF_ONE`, past which the stretches are
+  made of more steps, and curves are cut across.
+- **What slides goes along the surface**, turned a little by chance so that smoke spreads where it strikes
+  (`smoke_spreads_along_the_ceiling_it_rises_against_and_none_goes_through`), keeps `keeps_along` of its speed with every second and leaves at an
+  edge. One that bounces too slowly to leave in a step slides.
+- **What stays lies flat on what it struck and goes along with it**, by the triangle it is on, so on a figure in motion too
+  (`what_stays_goes_along_with_the_thing_it_struck`). Its three moments are then how a mark spreads and dries. Once that thing is gone it
+  is let go and falls (`a_door_that_is_shut_stops_them_and_one_that_opens_lets_go_what_lay_on_it`). It fades as it is carried and is gone at
+  `CARRIED_AT_MOST` metres, since the ball that culls its emitter has to end somewhere. Sprigs and waves move by the shader alone, so what lies there keeps its place in the world.
+
+**What strikes tells the picture and nothing else.** `splashes` names an entity whose `particles` are let go at each strike, as many as its `burst`,
+outward from what was struck (`what_strikes_lets_a_splash_go_outward_from_what_it_struck_and_no_more_than_there_may_be`). They are worked out from
+the strike that is kept, with nothing read back. There are places for `MOST_STRIKES_TOLD` of them at most, within `MOST_PARTICLES`; a strike whose place
+another's splash still has is left out whole, so none is cut short. Drops of a splash meet nothing.
+
+- **Marks of drops are what `stays`, not `leave_mark`**: entities are few, are saved and told over the network, and to make them the strikes would have to be read back
+  a frame or two late. So nothing of a strike is in a save, a guest's drops fall where that guest's card has them, and a game that has
+  to know what was hit asks a ray itself.
+- **A flat scene refuses it**: its sprites and tiles are not in the traced world. All pass there, and the log says so as the emitter begins
+  (`in_a_flat_scene_none_meets_anything`).
+- **For very many short-lived drops**, such as rain, `goes` costs least: a flight that is over traces nothing.
+
 ## The passes
 
 They run after the G-buffer is lit and before the picture is made its shown size, and none is there while no particle
@@ -75,6 +136,8 @@ is in view: an emitter with none alive changes no pixel (`an_emitter_with_nothin
 | Pass | Does |
 |---|---|
 | `wafted` | works out where each is and was, how it looks and how far ahead it is |
+| `flown` | the same for those that meet things, with the rays of the stretch they went |
+| `splashed` | what those let go where they struck |
 | `celled` | the cells of lamps of `render.md`; rasterized lighting has them already |
 | `basked` | traced only: the light of the sky and of what is lit about each emitter, as nine harmonics |
 | `bathed` | lights each particle once |
@@ -82,10 +145,13 @@ is in view: an emitter with none alive changes no pixel (`an_emitter_with_nothin
 | `puffed` | draws them onto two pictures of their own, light and motion |
 | `mingled` | lays those over the light, the depth and the motion of the frame |
 
+- **`flown` and `splashed` are there only while something that asks is in view**, and those that do not ask come first in the
+  list, so `wafted` knows of none of it. Where something that `stays` is in view, `bathed` and `puffed` run as variants that know of what lies flat.
 - **The processor judges emitters, not particles.** `Emitter::ball` holds every place one of its particles can be
   (`no_particle_is_ever_outside_the_ball_an_emitter_is_culled_by`), and one whose ball is out of view is not sent
   (`an_emitter_none_of_whose_particles_can_be_in_view_is_not_drawn`). Whatever moves a particle in `wafted.slang` has to
-  be in that ball too.
+  be in that ball too. The ball of one that meets things has room for how it is thrown back, carried and splashes, and what would still
+  leave it is not shown (`no_particle_that_meets_things_is_ever_outside_the_ball_an_emitter_is_culled_by`).
 - **A frame is bounded**: `MOST_EMITTERS` in view and `MOST_PARTICLES` alive in them, nearest first. What is past it is
   left out, told in `ParticlesDrawn` and said once in the log
   (`as_many_are_drawn_as_live_and_the_most_there_may_be_are_those_nearest`).
@@ -122,8 +188,10 @@ is in view: an emitter with none alive changes no pixel (`an_emitter_with_nothin
 **Every upscaler is handed the motion and depth of what is seen.** `mingled` writes a frame's `Away` and `Motion`
 anew, taking the particles' own where they are more than half of what is seen, by what they hide or by how they shine, so
 ours and every vendor's need nothing of their own and a spark leaves no trail
-(`a_spark_that_flies_leaves_no_ghost_where_it_was`). The denoiser is handed the surfaces without them, since they are laid
-on after it. An emitter in view is part of what a frame looked at, so a picture does not settle while they move.
+(`a_spark_that_flies_leaves_no_ghost_where_it_was`). One that meets things is told from where it was shown, and drawn out no
+further back than its last strike, so neither goes through what it bounced off
+(`a_spark_that_bounces_leaves_no_ghost_where_it_was_nor_beyond_what_it_struck`). The denoiser is handed the surfaces without
+them, since they are laid on after it. An emitter in view is part of what a frame looked at, so a picture does not settle while they move.
 Stars are drawn at the shown size afterwards and dimmed by what is before them.
 
 ## In a scene, a script and the editor
@@ -133,10 +201,13 @@ Stars are drawn at the shown size afterwards and dimmed by what is before them.
 - **A pictured one is waited for as a sprite is** and `PicturesOfParticles` holds each picture once.
 - **In the editor what is chosen plays**, or hangs from what is chosen, and all else stands as it begins
   (`in_a_world_that_stands_still_only_what_is_chosen_goes_on`,
-  `a_chosen_emitter_plays_in_the_viewport_and_leaves_the_scene_as_it_was`). One that only bursts bursts again a while
+  `a_chosen_emitter_plays_in_the_viewport_and_leaves_the_scene_as_it_was`), what meets things as well
+  (`a_chosen_emitter_whose_particles_meet_things_plays_as_any_other_does`). One that only bursts bursts again a while
   after the last is gone. An emitter has a mark in the viewport, since a click on what it lets go finds what is behind
   (`an_emitter_with_nothing_to_be_seen_is_chosen_by_its_mark`).
-- `scenes/campfire.toml` is a fire with its smoke and sparks at dusk, to look at any of this with; `--times` says
+- **A splash's entity lets nothing go itself**: it stands with `plays` off and its `burst` is the count of a strike.
+- `scenes/campfire.toml` is a fire with its smoke and sparks at dusk, and `scenes/spray.toml` a pipe that sprays a wall, with drops that
+  splash, leave it wet and run down it, sparks that bounce and smoke that parts at a slab, to look at any of this with; `--times` says
   how many were drawn and left out.
 
 ## What they cost
@@ -153,3 +224,18 @@ settles is not filtered, and what is played is mingled twice, for the picture sh
 **What they cover is what they cost, not how many they are.** With 63 thousand alive, all but `puffed` took 0.3 ms
 together; `puffed` took 21 to 27, since 28 thousand of them were balls of smoke up to 3 m across before the eye. So a
 thick smoke is fewer and larger ones, and sparks are free.
+
+**Meeting things costs a ray or two a particle in a frame, and one that does not ask pays nothing**: `flown` and `splashed` are not in its
+frame. In ms of the device at the same size, played at sixty frames a second among a few models, drops of 12 mm that fall four metres and
+live two seconds, over what the passes above take for as many that pass through:
+
+| | `flown`, 1 000 | `flown`, 30 000 | the frame they come into view, 1 000 | 30 000 |
+|---|---|---|---|---|
+| `passes` | 0 | 0 | 0 | 0 |
+| `goes` | 0.016 | 0.022 | 0.15 | 0.28 |
+| `stays` | 0.018 | 0.028 | 0.15 | 0.30 |
+| `bounces` | 0.028 | 0.036 | 0.61 | 0.62 |
+| `slides` | 0.039 | 0.070 | 0.96 | 1.28 |
+
+`splashed` adds 0.015 where each of the 30 000 that goes lets four drops go. The frame an emitter comes into view traces up to a whole life of
+steps for each. A world of more triangles makes each ray dearer, and none of it has been timed in one.

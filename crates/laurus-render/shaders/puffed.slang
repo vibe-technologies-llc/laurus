@@ -22,6 +22,9 @@ static const float TURNS_OVER = 1.5;
 static const float EATS = 2.4;
 static const float KEPT_OFF_AN_EDGE = 1e-3;
 static const uint OCTAVES = 3;
+static const float STRAYS_FROM_ITS_PLANE_BY = 0.15;
+static const float STRAYS_BY_AT_LEAST = 0.01;
+static const float STRAYS_MORE_A_METRE = 2e-3;
 
 [[vk::binding(9, 0)]] Texture2D<float4> metered;
 [[vk::binding(20, 0)]] StructuredBuffer<Emitted> emitters;
@@ -59,8 +62,7 @@ float3 besides(float3 along, float3 toward)
     return along - toward * dot(along, toward);
 }
 
-[shader("vertex")]
-Varying vertexMain(uint vertex : SV_VertexID)
+Varying cornerOfAPuff<let MAY_LIE : bool>(uint vertex)
 {
     uint held = line[vertex / CORNERS];
 
@@ -92,6 +94,15 @@ Varying vertexMain(uint vertex : SV_VertexID)
         straight = 0.0;
     }
 
+    if (MAY_LIE && (puff.emitter & LIES) != 0)
+    {
+        toward = puff.streak;
+        across(toward, right, up);
+        over = right * cos(puff.turned) + up * sin(puff.turned);
+        middle = puff.place;
+        straight = 0.0;
+    }
+
     float3 under = cross(toward, over);
     float3 place = middle + over * (corner.x * (half + straight)) + under * (corner.y * half);
     float thinned = puff.half / half;
@@ -109,6 +120,18 @@ Varying vertexMain(uint vertex : SV_VertexID)
         : float3(0.0, 0.0, ahead);
 
     return varying;
+}
+
+[shader("vertex")]
+Varying vertexMain(uint vertex : SV_VertexID)
+{
+    return cornerOfAPuff<false>(vertex);
+}
+
+[shader("vertex")]
+Varying lyingVertexMain(uint vertex : SV_VertexID)
+{
+    return cornerOfAPuff<true>(vertex);
 }
 
 uint mixedOf(uint number, uint seed)
@@ -189,10 +212,31 @@ float3 litOn(Bathed bath, float3 normal)
         + (normal.y >= 0.0 ? bath.lit[3] : bath.lit[4]) * weights.y;
 }
 
-[shader("fragment")]
-Laid fragmentMain(Varying varying)
+float3 facingAcrossTheView(Puff puff)
+{
+    return float3(
+        dot(puff.streak, rightOfTheView()),
+        dot(puff.streak, upOfTheView()),
+        dot(puff.streak, -normalize(puff.place)));
+}
+
+float coveringWhatItLiesOn(float half, float ahead, float far)
+{
+    float strays = half * STRAYS_FROM_ITS_PLANE_BY + STRAYS_BY_AT_LEAST + ahead * STRAYS_MORE_A_METRE;
+
+    return far > 0.0 ? saturate(2.0 - abs(far - ahead) / strays) : 0.0;
+}
+
+Laid laidOnAPixel<let MAY_LIE : bool>(Varying varying)
 {
     Puff puff = puffs[varying.number];
+    bool lies = MAY_LIE && (puff.emitter & LIES) != 0;
+
+    if (MAY_LIE)
+    {
+        puff.emitter &= ~LIES;
+    }
+
     Bathed bath = bathed[varying.number];
     Emitted emitter = emitters[puff.emitter];
     float along = varying.at.x / (1.0 + varying.straight.x);
@@ -228,11 +272,17 @@ Laid fragmentMain(Varying varying)
     float deep = puff.half * max(height, 0.1);
     float unhidden = far > 0.0 ? saturate((far - varying.at.z + deep) / (2.0 * deep)) : 1.0;
 
+    if (lies)
+    {
+        unhidden = coveringWhatItLiesOn(puff.half, varying.at.z, far);
+    }
+
     opacity *= unhidden * varying.straight.y * smoothstep(0.0, 1.0, varying.at.z / puff.half);
 
     float2 aside = min(1.0, rsqrt(max(squared, 1e-12))) * at;
     float2 turned = varying.axis * aside.x + float2(-varying.axis.y, varying.axis.x) * aside.y;
-    float3 light = (litOn(bath, float3(turned, height)) + bath.glow) * picture.rgb + bath.before;
+    float3 normal = lies ? facingAcrossTheView(puff) : float3(turned, height);
+    float3 light = (litOn(bath, normal) + bath.glow) * picture.rgb + bath.before;
     float shines = saturate(luminance(light) * opacity * shownBy(metered[uint2(0, 0)].r));
     float heeded = max(opacity, shines);
     Laid laid;
@@ -241,4 +291,16 @@ Laid fragmentMain(Varying varying)
     laid.motion = float4(varying.moved, 1.0) * heeded;
 
     return laid;
+}
+
+[shader("fragment")]
+Laid fragmentMain(Varying varying)
+{
+    return laidOnAPixel<false>(varying);
+}
+
+[shader("fragment")]
+Laid lyingFragmentMain(Varying varying)
+{
+    return laidOnAPixel<true>(varying);
 }

@@ -5,6 +5,11 @@ use glam::DVec3;
 use super::{Driven, id};
 
 const FRAMES_OF_A_MOMENT: usize = 6;
+const THAT_MEETS_THINGS: &str = "strikes = \"bounces\", splashes = \"drops\", ";
+const DROPS: &str = "
+[entities.drops]
+particles = { plays = false, already_going = false, burst = 4, a_second = 0.0 }
+";
 const BANG: &str = "laurus = \"scene\"
 version = 1
 
@@ -32,10 +37,9 @@ impl Driven {
     }
 }
 
-#[test]
-fn a_chosen_emitter_plays_in_the_viewport_and_leaves_the_scene_as_it_was() {
-    let Some(mut driven) = Driven::with("particles-tried", |folder| {
-        fs::write(folder.join("scene.toml"), BANG).expect("a scene");
+fn plays_while_it_is_chosen(folder: &str, scene: &str) {
+    let Some(mut driven) = Driven::with(folder, |folder| {
+        fs::write(folder.join("scene.toml"), scene).expect("a scene");
     }) else {
         return;
     };
@@ -60,6 +64,18 @@ fn a_chosen_emitter_plays_in_the_viewport_and_leaves_the_scene_as_it_was() {
 
     assert_eq!(driven.document().scene(), &scene);
     assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_chosen_emitter_plays_in_the_viewport_and_leaves_the_scene_as_it_was() {
+    plays_while_it_is_chosen("particles-tried", BANG);
+}
+
+#[test]
+fn a_chosen_emitter_whose_particles_meet_things_plays_as_any_other_does() {
+    let asks = BANG.replace("{ burst", &format!("{{ {THAT_MEETS_THINGS}burst"));
+
+    plays_while_it_is_chosen("particles-that-meet-tried", &format!("{asks}{DROPS}"));
 }
 
 #[test]

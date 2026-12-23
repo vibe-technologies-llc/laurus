@@ -95,8 +95,8 @@ pub use crate::{
     },
     painter::Painter,
     particles::{
-        Aged, Begins, Emitter, Knot, MOST_EMITTERS, MOST_KNOTS, MOST_PARTICLES, Pages,
-        ParticlesDrawn, Puffs,
+        Aged, AtASurface, Begins, Emitter, Knot, MOST_EMITTERS, MOST_KNOTS, MOST_PARTICLES, Meets,
+        Pages, ParticlesDrawn, Puffs, Splash,
     },
     placings::Placings,
     projector::{Projected, Projector, Samples},

@@ -1,9 +1,12 @@
+mod meeting;
+
 use std::{collections::BTreeMap, f32::consts::SQRT_2};
 
 use glam::{DVec3, Quat, Vec3};
 use laurus_platform::Size;
 use laurus_vk::{Clip, Compute, Flat, Format, Graph, Kept, Over, Picture, Raster, Records, Shared};
 
+pub use crate::particles::meeting::{AtASurface, Meets, Splash};
 use crate::{
     culling::{SLOTS_OF_A_GROUP, over_groups, room_for},
     error::Result,
@@ -12,11 +15,12 @@ use crate::{
     ground::Look,
     heavens::knows_the_heavens,
     lasting::Given,
-    painter::{Surfaces, shows_the_world_and_its_decals},
+    painter::{Surfaces, shows_the_world, shows_the_world_and_its_decals},
+    particles::meeting::{Held, Meetings, Timed},
     reconstructor::Guide,
     shaders::{
-        self, Basking, Bathed, Bathing, Emitted, Mingling, Moment, Puff, Ranking, Wafting, basked,
-        bathed, mingled, puffed, ranked, wafted,
+        self, Basking, Bathed, Bathing, Dashing, Emitted, Flight, Flying, Mingling, Moment, Puff,
+        Ranking, Wafting, basked, bathed, flown, mingled, puffed, ranked, splashed, wafted,
     },
     shone::{Lamplit, Shiner, may_be_seen},
     world::World,
@@ -38,6 +42,7 @@ const BYTES_OF_A_TERM: u64 = 16;
 const BYTES_OF_A_PLACE_IN_LINE: u64 = 4;
 const A_BLOCK_IN_LINE: u32 = 2048;
 const THREADS_IN_LINE: u32 = 128;
+const PUSHED_OFF_BY_HALVES: f32 = 2.0;
 const PUFFS_LAID: [Format; 2] = [Format::FourHalves; 2];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +110,7 @@ pub struct Emitter {
     pub number: u32,
     pub puffs: Puffs,
     pub trail: Vec<Knot>,
+    pub meets: Option<Meets>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -124,20 +130,55 @@ struct Reaches {
 pub(crate) struct Berth {
     slots: BTreeMap<u64, u32>,
     gathered: Kept,
+    flights: Kept,
+    flights_held: u32,
+    held: BTreeMap<u64, Held>,
     leaves_some_out: bool,
+}
+
+struct Row<'a> {
+    emitter: &'a Emitter,
+    was: Option<&'a Emitter>,
+    puffs: u32,
+    strikes: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Taken {
+    puffs: u32,
+    strikes: u32,
+}
+
+#[derive(Default)]
+struct Rows {
+    emitted: Vec<u8>,
+    knots: Vec<u8>,
+    emitters: u32,
+    knots_so_far: u32,
+    puffs: u32,
 }
 
 pub(crate) struct Wafted {
     emitted: Shared,
     knots: Shared,
     slots: BTreeMap<u64, u32>,
-    pub told: ParticlesDrawn,
+    emitters: u32,
+    puffs: u32,
+    flying_freely: Wafting,
+    meetings: Option<Meetings>,
+    held: BTreeMap<u64, Held>,
 }
 
 pub(crate) struct Seen<'a> {
     pub basis: &'a Basis,
     pub eye: DVec3,
     pub exposure: f32,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Lately<'a> {
+    pub emitters: &'a [Emitter],
+    pub something_moved: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -160,10 +201,14 @@ pub(crate) struct Mingled {
 
 pub(crate) struct Particles {
     wafted: Compute,
+    flown: Compute,
+    splashed: Compute,
     basked: Compute,
     bathed: Compute,
+    bathed_where_some_lie: Compute,
     ranked: Compute,
     puffed: Raster,
+    puffed_where_some_lie: Raster,
     mingled: Compute,
 }
 
@@ -210,6 +255,26 @@ impl Puffs {
         self.drag > LEAST_DRAG_THE_WIND_NEEDS
     }
 
+    fn wanders(&self, trail: &[Knot]) -> f32 {
+        let [gone, fallen] = gone_by(self.drag, self.life);
+        let blown: f64 = if self.is_blown() {
+            trail
+                .windows(2)
+                .map(|two| (two[1].blown - two[0].blown).length())
+                .sum()
+        } else {
+            0.0
+        };
+
+        self.begins.half().length()
+            + self.speed.abs() * gone
+            + self.falls().length() * fallen
+            + blown as f32
+            + self.swirls * MOST_A_SWIRL_CARRIES
+            + self.largest_half() * SQRT_2
+            + (self.speed.abs() + self.falls().length() * self.life) * self.streaks
+    }
+
     fn swirls_a_metre(&self) -> f32 {
         1.0 / (self.swirls * SWIRLS_ARE_AS_FAR_APART_AS_THEY_REACH_TIMES).max(1e-3)
     }
@@ -237,24 +302,68 @@ impl Emitter {
         }
     }
 
-    fn alive(&self) -> (u64, u64) {
+    fn born_within(&self, seconds: f32) -> (u64, u64) {
         let Some(now) = self.now().filter(|_| self.puffs.may_ever_be_seen()) else {
             return (0, 0);
         };
-        let first = self
-            .births_at(now.seconds - f64::from(self.puffs.life))
-            .max(0.0) as u64;
+        let first = self.births_at(now.seconds - f64::from(seconds)).max(0.0) as u64;
 
         (first, (now.births.max(0.0) as u64).saturating_sub(first))
     }
 
+    fn heeded(&self) -> (u64, u64) {
+        self.born_within(self.puffs.life + self.meets.as_ref().map_or(0.0, Meets::splash_lasts))
+    }
+
     pub fn count(&self) -> u32 {
-        self.alive().1.min(u64::from(u32::MAX)) as u32
+        self.born_within(self.puffs.life).1.min(u64::from(u32::MAX)) as u32
+    }
+
+    fn splash(&self) -> Option<&Splash> {
+        self.meets.as_ref().and_then(Meets::splash)
+    }
+
+    fn most_born_within(&self, seconds: f64) -> f64 {
+        self.trail
+            .iter()
+            .map(|knot| self.births_at(knot.seconds + seconds) - knot.births)
+            .fold(0.0, f64::max)
+    }
+
+    fn takes(&self, room: u32, strikes_before: Option<u32>) -> Taken {
+        let puffs = self.heeded().1.min(u64::from(room)) as u32;
+        let strikes = self.splash().map_or(0, |splash| {
+            let struck_at_once = self.most_born_within(f64::from(splash.of.puffs.life));
+
+            splash
+                .strikes_told(struck_at_once, strikes_before)
+                .min(puffs)
+                .min((room - puffs) / splash.drops)
+        });
+
+        Taken { puffs, strikes }
     }
 
     fn reaches(&self) -> Option<Reaches> {
         let now = self.now()?;
         let puffs = &self.puffs;
+
+        if let Some(meets) = &self.meets {
+            let [least, most] = self.trail.iter().fold([now.at; 2], |[least, most], knot| {
+                [least.min(knot.at), most.max(knot.at)]
+            });
+
+            let centre = (least + most) * 0.5;
+
+            return Some(Reaches {
+                centre,
+                radius: (most - centre).length() as f32
+                    + puffs.wanders(&self.trail)
+                    + puffs.largest_half() * PUSHED_OFF_BY_HALVES
+                    + meets.reaches_farther(),
+            });
+        }
+
         let [gone, fallen] = gone_by(puffs.drag, puffs.life);
 
         let falls = puffs.falls().as_dvec3() * f64::from(fallen);
@@ -321,7 +430,7 @@ impl Emitter {
     ) -> Option<(Emitted, Vec<u8>)> {
         let now = self.now()?;
         let before = self.before(before)?;
-        let (first, alive) = self.alive();
+        let (first, alive) = self.heeded();
 
         let first = first + alive.saturating_sub(u64::from(puffs));
 
@@ -422,20 +531,23 @@ pub(crate) fn those_shown(emitters: &[Emitter], seen: &Seen<'_>) -> (Vec<Emitter
 
     let alive: u64 = near.iter().map(|(_, _, count)| u64::from(*count)).sum();
     let mut room = MOST_PARTICLES;
+    let mut rows = MOST_EMITTERS;
     let mut told = ParticlesDrawn::default();
+    let mut shown = Vec::new();
 
-    let shown: Vec<Emitter> = near
-        .into_iter()
-        .take(MOST_EMITTERS)
-        .map_while(|(_, emitter, count)| {
-            let drawn = count.min(room);
+    for (_, emitter, count) in near {
+        let taken = emitter.takes(room, None);
+        let wanted_rows = 1 + usize::from(taken.strikes > 0);
 
-            room -= drawn;
-            told.particles += drawn;
+        if taken.puffs == 0 || wanted_rows > rows {
+            break;
+        }
 
-            (drawn > 0).then(|| emitter.clone())
-        })
-        .collect();
+        room -= taken.in_all(emitter);
+        rows -= wanted_rows;
+        told.particles += count.min(taken.puffs);
+        shown.push(emitter.clone());
+    }
 
     told.emitters = shown.len() as u32;
     told.left_out = alive
@@ -445,21 +557,64 @@ pub(crate) fn those_shown(emitters: &[Emitter], seen: &Seen<'_>) -> (Vec<Emitter
     (shown, told)
 }
 
+impl Taken {
+    fn in_all(self, emitter: &Emitter) -> u32 {
+        self.puffs + self.strikes * emitter.splash().map_or(0, |splash| splash.drops)
+    }
+}
+
+impl Rows {
+    fn takes(
+        &mut self,
+        emitter: &Emitter,
+        was: Option<&Emitter>,
+        puffs: u32,
+        (slot, remembers): (u32, bool),
+        seen: &Seen<'_>,
+    ) -> Option<()> {
+        let (mut one, trail) = emitter.emitted(
+            (self.puffs, puffs),
+            self.knots_so_far,
+            was,
+            seen.exposure,
+            seen.eye,
+        )?;
+
+        one.slot = slot;
+        one.remembers = remembers.into();
+        self.emitted.extend(one.bytes());
+        self.knots.extend(trail);
+        self.knots_so_far += emitter.trail.len() as u32;
+        self.emitters += 1;
+        self.puffs += puffs;
+
+        Some(())
+    }
+}
+
 impl Berth {
     fn slots_for(&self, shown: &[Emitter]) -> BTreeMap<u64, u32> {
-        let mut slots: BTreeMap<u64, u32> = shown
+        let wanted: Vec<u64> = shown
             .iter()
-            .filter_map(|emitter| Some((emitter.whose, *self.slots.get(&emitter.whose)?)))
+            .flat_map(|emitter| {
+                let splash = emitter.splash().map(|splash| splash.of.whose);
+
+                [Some(emitter.whose), splash].into_iter().flatten()
+            })
+            .collect();
+        let mut slots: BTreeMap<u64, u32> = wanted
+            .iter()
+            .filter_map(|whose| Some((*whose, *self.slots.get(whose)?)))
             .collect();
 
         let taken: Vec<u32> = slots.values().copied().collect();
         let mut free = (0..MOST_EMITTERS as u32).filter(|slot| !taken.contains(slot));
 
-        for emitter in shown {
-            if !slots.contains_key(&emitter.whose)
+        for whose in wanted {
+            if !slots.contains_key(&whose)
                 && let Some(slot) = free.next()
             {
-                slots.insert(emitter.whose, slot);
+                slots.insert(whose, slot);
             }
         }
 
@@ -468,44 +623,114 @@ impl Berth {
 
     pub(crate) fn wafts(
         &self,
-        (shown, before): (&[Emitter], &[Emitter]),
-        told: ParticlesDrawn,
+        shown: &[Emitter],
+        lately: Lately<'_>,
         seen: &Seen<'_>,
     ) -> Option<Wafted> {
         let slots = self.slots_for(shown);
-        let mut emitted = Vec::new();
-        let mut knots = Vec::new();
-        let mut knots_so_far = 0;
-        let mut puffs_so_far = 0;
+        let mut room = MOST_PARTICLES;
 
-        for emitter in shown {
-            let puffs = emitter.count().min(MOST_PARTICLES - puffs_so_far);
-            let was = before.iter().find(|was| was.whose == emitter.whose);
+        let rows: Vec<Row<'_>> = shown
+            .iter()
+            .filter_map(|emitter| {
+                let held = self.held.get(&emitter.whose);
+                let taken = emitter.takes(room, held.map(|held| held.strikes));
 
-            let written = emitter.emitted(
-                (puffs_so_far, puffs),
-                knots_so_far,
-                was,
-                seen.exposure,
-                seen.eye,
+                room -= taken.in_all(emitter);
+
+                (taken.puffs > 0).then(|| Row {
+                    emitter,
+                    was: lately
+                        .emitters
+                        .iter()
+                        .find(|was| was.whose == emitter.whose),
+                    puffs: taken.puffs,
+                    strikes: taken.strikes,
+                })
+            })
+            .collect();
+
+        let mut written = Rows::default();
+        let slot_of = |whose: u64| {
+            (
+                slots.get(&whose).copied().unwrap_or_default(),
+                self.slots.contains_key(&whose),
+            )
+        };
+
+        for row in rows.iter().filter(|row| row.emitter.meets.is_none()) {
+            written.takes(
+                row.emitter,
+                row.was,
+                row.puffs,
+                slot_of(row.emitter.whose),
+                seen,
             );
-            let Some((mut one, trail)) = written else {
-                continue;
-            };
-
-            one.slot = slots.get(&emitter.whose).copied().unwrap_or_default();
-            one.remembers = self.slots.contains_key(&emitter.whose).into();
-            emitted.extend(one.bytes());
-            knots.extend(trail);
-            knots_so_far += emitter.trail.len() as u32;
-            puffs_so_far += puffs;
         }
 
-        (puffs_so_far > 0).then(|| Wafted {
-            emitted: Shared::of(&emitted),
-            knots: Shared::of(&knots),
+        let flying_freely = Wafting {
+            emitters: written.emitters,
+            puffs: written.puffs,
+            line: 0,
+            nearest: NEAREST,
+        };
+
+        let mut meetings = Timed::default();
+
+        for row in rows.iter().filter(|row| row.emitter.meets.is_some()) {
+            let number = written.emitters;
+
+            if written
+                .takes(
+                    row.emitter,
+                    row.was,
+                    row.puffs,
+                    slot_of(row.emitter.whose),
+                    seen,
+                )
+                .is_some()
+            {
+                meetings.meets(
+                    row,
+                    number,
+                    self.held.get(&row.emitter.whose),
+                    lately.something_moved,
+                    seen.eye,
+                );
+            }
+        }
+
+        for (meeting, row) in (0..).zip(rows.iter().filter(|row| row.emitter.meets.is_some())) {
+            let Some(splash) = row.emitter.splash().filter(|_| row.strikes > 0) else {
+                continue;
+            };
+            let was = row.was.and_then(Emitter::splash).map(|was| &*was.of);
+            let drops = row.strikes * splash.drops;
+            let number = written.emitters;
+
+            if written
+                .takes(&splash.of, was, drops, slot_of(splash.of.whose), seen)
+                .is_some()
+            {
+                meetings.splashes(row, (number, meeting), splash.drops);
+            }
+        }
+
+        let meetings = meetings.finished();
+        let held = meetings
+            .as_ref()
+            .map(|(_, held)| held.clone())
+            .unwrap_or_default();
+
+        (written.puffs > 0).then(|| Wafted {
+            emitted: Shared::of(&written.emitted),
+            knots: Shared::of(&written.knots),
             slots,
-            told,
+            emitters: written.emitters,
+            puffs: written.puffs,
+            flying_freely,
+            meetings: meetings.map(|(meetings, _)| meetings),
+            held,
         })
     }
 
@@ -521,16 +746,39 @@ impl Berth {
         }
 
         self.leaves_some_out = leaves_some_out;
-        self.slots = wafted.map(|wafted| wafted.slots).unwrap_or_default();
+
+        let (slots, held, flights) = wafted
+            .map(|wafted| {
+                (
+                    wafted.slots,
+                    wafted.held,
+                    wafted.meetings.map_or(0, |meetings| meetings.flights),
+                )
+            })
+            .unwrap_or_default();
+
+        self.slots = slots;
+        self.held = held;
+        self.flights_held = flights;
+
+        if flights == 0 {
+            self.flights.forget();
+        }
     }
 }
 
 impl Wafted {
+    fn some_lie(&self) -> bool {
+        self.meetings
+            .as_ref()
+            .is_some_and(|meetings| meetings.some_lie)
+    }
+
     const fn in_line(&self) -> u32 {
-        if self.told.particles < A_BLOCK_IN_LINE {
+        if self.puffs < A_BLOCK_IN_LINE {
             A_BLOCK_IN_LINE
         } else {
-            self.told.particles.next_power_of_two()
+            self.puffs.next_power_of_two()
         }
     }
 }
@@ -547,13 +795,22 @@ impl Particles {
 
         Ok(Self {
             wafted: Compute::new(device, &wafted::PROGRAM, &wafted::COMPUTE_MAIN)?,
+            flown: Compute::new(device, &flown::PROGRAM, &flown::COMPUTE_MAIN)?,
+            splashed: Compute::new(device, &splashed::PROGRAM, &splashed::COMPUTE_MAIN)?,
             basked: Compute::new(device, &basked::PROGRAM, &basked::COMPUTE_MAIN)?,
             bathed: Compute::new(device, &bathed::PROGRAM, &bathed::COMPUTE_MAIN)?,
+            bathed_where_some_lie: Compute::new(device, &bathed::PROGRAM, &bathed::LYING_MAIN)?,
             ranked: Compute::new(device, &ranked::PROGRAM, &ranked::COMPUTE_MAIN)?,
             puffed: Raster::laying_over(
                 device,
                 &puffed::PROGRAM,
                 [&puffed::VERTEX_MAIN, &puffed::FRAGMENT_MAIN],
+                &PUFFS_LAID,
+            )?,
+            puffed_where_some_lie: Raster::laying_over(
+                device,
+                &puffed::PROGRAM,
+                [&puffed::LYING_VERTEX_MAIN, &puffed::LYING_FRAGMENT_MAIN],
                 &PUFFS_LAID,
             )?,
             mingled: Compute::new(device, &mingled::PROGRAM, &mingled::COMPUTE_MAIN)?,
@@ -563,12 +820,10 @@ impl Particles {
     fn wafted<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied, wafted: &Wafted) -> Adrift {
         let count = wafted.in_line();
         let wafting = Wafting {
-            emitters: wafted.told.emitters,
-            puffs: wafted.told.particles,
             line: count,
-            nearest: NEAREST,
+            ..wafted.flying_freely
         };
-        let puffs = room_for(graph, wafted.told.particles, size_of::<Puff>() as u64);
+        let puffs = room_for(graph, wafted.puffs, size_of::<Puff>() as u64);
         let line = graph.records(u64::from(count) * BYTES_OF_A_PLACE_IN_LINE);
 
         let mut pass = graph.compute(
@@ -587,6 +842,86 @@ impl Particles {
         }
     }
 
+    fn flown<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        (world, berth): (&'a World, &'a Berth),
+        readied: &Readied,
+        given: &Given,
+        (wafted, adrift): (&Wafted, Adrift),
+    ) -> Adrift {
+        let Some(meetings) = &wafted.meetings else {
+            return adrift;
+        };
+        let bytes_of_one = size_of::<Flight>() as u64;
+        let before = (berth.flights_held > 0)
+            .then(|| {
+                let bytes = u64::from(berth.flights_held.next_power_of_two()) * bytes_of_one;
+
+                graph.records_left_in(&berth.flights, bytes)
+            })
+            .flatten();
+
+        let flying = Flying {
+            meetings: meetings.count,
+            flights: meetings.flights,
+            nearest: NEAREST,
+            remembers: before.is_some().into(),
+        };
+        let room = room_for(graph, meetings.flights, bytes_of_one);
+        let mut pass = graph.compute(
+            &self.flown,
+            over_groups(meetings.flights.div_ceil(SLOTS_OF_A_GROUP)),
+            &flying.bytes(),
+        );
+
+        shows_the_world(&mut pass, world, readied);
+        pass.traces(flown::bound::TRACED, given.structure)
+            .shares(flown::bound::EMITTERS, &wafted.emitted)
+            .shares(flown::bound::KNOTS, &wafted.knots)
+            .shares(flown::bound::MEETINGS, &meetings.table);
+
+        match before {
+            Some(before) => pass.reads_records(flown::bound::FLIGHTS_BEFORE, before),
+            None => pass.is_given(flown::bound::FLIGHTS_BEFORE, &Flight::ZEROED.bytes()),
+        };
+
+        let flights = pass.writes_records(flown::bound::FLIGHTS, room);
+        let mut flown = Adrift {
+            puffs: pass.writes_upon_records(flown::bound::PUFFS, adrift.puffs),
+            line: pass.writes_upon_records(flown::bound::LINE, adrift.line),
+        };
+
+        graph.keep_records(flights, &berth.flights);
+
+        if meetings.splashings > 0 {
+            let dashing = Dashing {
+                splashings: meetings.splashings,
+                drops: meetings.drops,
+                nearest: NEAREST,
+            };
+            let mut pass = graph.compute(
+                &self.splashed,
+                over_groups(meetings.drops.div_ceil(SLOTS_OF_A_GROUP)),
+                &dashing.bytes(),
+            );
+
+            pass.shares(splashed::bound::FRAME, &readied.frame)
+                .shares(splashed::bound::EMITTERS, &wafted.emitted)
+                .shares(splashed::bound::KNOTS, &wafted.knots)
+                .shares(splashed::bound::MEETINGS, &meetings.table)
+                .shares(splashed::bound::SPLASHINGS, &meetings.splashed)
+                .reads_records(splashed::bound::FLIGHTS, flights);
+
+            flown = Adrift {
+                puffs: pass.writes_upon_records(splashed::bound::PUFFS, flown.puffs),
+                line: pass.writes_upon_records(splashed::bound::LINE, flown.line),
+            };
+        }
+
+        flown
+    }
+
     fn basked<'a>(
         &'a self,
         graph: &mut Graph<'a>,
@@ -598,18 +933,14 @@ impl Particles {
         let bytes = MOST_EMITTERS as u64 * TERMS_KEPT_OF_AN_EMITTER * BYTES_OF_A_TERM;
         let had = graph.records_staying_in(&berth.gathered, bytes);
         let basking = Basking {
-            emitters: wafted.told.emitters,
+            emitters: wafted.emitters,
             remembers: had.is_some().into(),
         };
         let is_fresh = had.is_none();
 
         let room = had.unwrap_or_else(|| graph.records(bytes));
         let [uncounted, untold] = [(); 2].map(|()| graph.records(BYTES_OF_A_PLACE_IN_LINE));
-        let mut pass = graph.compute(
-            &self.basked,
-            over_groups(wafted.told.emitters),
-            &basking.bytes(),
-        );
+        let mut pass = graph.compute(&self.basked, over_groups(wafted.emitters), &basking.bytes());
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(basked::bound::TRACED, given.structure)
@@ -682,13 +1013,17 @@ impl Particles {
     ) -> Records {
         let bathing = Bathing {
             celling: bath.lamplit.celling,
-            puffs: wafted.told.particles,
+            puffs: wafted.puffs,
             is_gathered: bath.sky.is_none().into(),
         };
-        let blank = room_for(graph, wafted.told.particles, size_of::<Bathed>() as u64);
+        let blank = room_for(graph, wafted.puffs, size_of::<Bathed>() as u64);
         let mut pass = graph.compute(
-            &self.bathed,
-            over_groups(wafted.told.particles.div_ceil(SLOTS_OF_A_GROUP)),
+            if wafted.some_lie() {
+                &self.bathed_where_some_lie
+            } else {
+                &self.bathed
+            },
+            over_groups(wafted.puffs.div_ceil(SLOTS_OF_A_GROUP)),
             &bathing.bytes(),
         );
 
@@ -716,6 +1051,8 @@ impl Particles {
     ) -> Option<Laid> {
         let wafted = readied.wafted.as_ref()?;
         let adrift = self.wafted(graph, readied, wafted);
+
+        let adrift = self.flown(graph, (world, berth), readied, given, (wafted, adrift));
         let cells = bath
             .cells
             .unwrap_or_else(|| shiner.celled(graph, readied, bath.lamplit));
@@ -734,14 +1071,22 @@ impl Particles {
         let line = self.ranked(graph, wafted.in_line(), adrift.line);
         let [over, moved] = PUFFS_LAID.map(|format| graph.picture(readied.size, format));
         let draw = Flat {
-            corners: wafted.told.particles * CORNERS_OF_A_PUFF,
+            corners: wafted.puffs * CORNERS_OF_A_PUFF,
             number: 0,
             within: Clip {
                 at: [0, 0],
                 size: readied.size,
             },
         };
-        let mut pass = graph.raster_flat(&self.puffed, vec![draw], &[]);
+        let mut pass = graph.raster_flat(
+            if wafted.some_lie() {
+                &self.puffed_where_some_lie
+            } else {
+                &self.puffed
+            },
+            vec![draw],
+            &[],
+        );
 
         pass.shares(puffed::bound::FRAME, &readied.frame)
             .reads_ledger(puffed::bound::MATERIALS, &world.table)

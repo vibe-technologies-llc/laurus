@@ -24,6 +24,7 @@ static const uint TAPS = 4;
 static const float TAPS_REACH = 0.5;
 static const float STARTS_TOWARD_THE_LIGHT = 0.5;
 static const float LEAST_WORTH_A_RAY = 1e-3;
+static const float LIES_AS_THIN_AS = 1e-3;
 
 [[vk::binding(20, 0)]] StructuredBuffer<Emitted> emitters;
 [[vk::binding(21, 0)]] StructuredBuffer<Puff> puffs;
@@ -190,8 +191,17 @@ float3 foggedLight(Met met, float3 along, float3 sun, float3 mean)
     return met.colour() * (sun * met.phase(dot(along, frame.towardTheSun)) + mean);
 }
 
-Bathed bathedIn(Puff puff, uint number)
+Bathed bathedIn<let MAY_LIE : bool>(Puff puff, uint number)
 {
+    bool lies = MAY_LIE && (puff.emitter & LIES) != 0;
+
+    if (lies)
+    {
+        puff.emitter &= ~LIES;
+        puff.half = LIES_AS_THIN_AS;
+        puff.opacity = 1.0;
+    }
+
     Chance chance = Chance.of(uint2(number, puff.emitter), 0, 12);
     Faces faces = Faces.of(puff);
     float3 sun = fromTheSun(puff, chance);
@@ -234,14 +244,24 @@ Bathed bathedIn(Puff puff, uint number)
     return bath;
 }
 
+void bathes<let MAY_LIE : bool>(uint number)
+{
+    if (number < bathing.puffs && line[number] != DEAD)
+    {
+        bathed[number] = bathedIn<MAY_LIE>(puffs[number], number);
+    }
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    uint number = numberOf(at) * SLOTS_OF_A_GROUP + thread;
+    bathes<false>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
+}
 
-    if (number < bathing.puffs && line[number] != DEAD)
-    {
-        bathed[number] = bathedIn(puffs[number], number);
-    }
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void lyingMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    bathes<true>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
 }

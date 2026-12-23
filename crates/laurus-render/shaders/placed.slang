@@ -1,6 +1,7 @@
 import shared.berthed;
 import shared.boxed;
 import shared.clusters;
+import shared.laidover;
 import shared.slots;
 import shared.world;
 
@@ -31,6 +32,10 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
     if (slot >= placing.slots || berths[slot].indices == 0)
     {
+        Instance nothing = {};
+
+        nothing.thing = NO_THING;
+        allInstances[slot] = nothing;
         allStanding[slot] = Standing.nothing();
         allBoxes[slot] = Boxed.nothing();
 

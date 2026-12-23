@@ -41,6 +41,7 @@ mod slivers;
 mod starting;
 mod staying;
 mod streaming;
+mod strikes;
 mod upscaling;
 mod waiting;
 mod water;

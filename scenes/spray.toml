@@ -1,0 +1,221 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 34.0
+sun_bearing = 205.0
+
+[wind]
+toward = 90.0
+speed = 0.4
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.wall]
+name = "The wall"
+place.at = [0.0, 1.2, -1.2]
+model.file = "models/wall.glb"
+
+[entities.crate]
+place = { at = [1.2, 0.5, 0.1], bearing = 24.0 }
+model.file = "models/crate.glb"
+
+[entities.eye]
+name = "Beside the spray"
+place = { at = [0.35, 1.4, 3.9], pitch = -10.0 }
+view = {}
+
+[entities.nearer]
+name = "Close to where it strikes"
+place = { at = [0.35, 1.05, 0.9], pitch = -8.0, bearing = -12.0 }
+view = {}
+
+[entities.pipe]
+name = "A pipe that sprays at the wall"
+place = { at = [-1.75, 0.35, 0.55], pitch = -52.0, bearing = 38.0 }
+model.file = "models/post.glb"
+
+[entities.jet]
+name = "Water that strikes and splashes"
+parent = "pipe"
+place.at = [0.0, 1.03, 0.0]
+particles = {
+    a_second = 700.0,
+    life = 1.6,
+    varies = 0.45,
+    from = "ball",
+    size = [0.04, 0.04, 0.04],
+    speed = 5.0,
+    spread = 7.0,
+    weight = 1.0,
+    drag = 0.15,
+    streaks = 0.012,
+    strikes = "goes",
+    splashes = "splash",
+    solid = 0.3,
+    young_size = 0.016,
+    young_colour = [0.75, 0.82, 0.88],
+    young_opacity = 0.55,
+    ripe_size = 0.02,
+    ripe_colour = [0.75, 0.82, 0.88],
+    ripe_opacity = 0.5,
+    old_size = 0.024,
+    old_colour = [0.75, 0.82, 0.88],
+    old_opacity = 0.4,
+    ragged = 0.2,
+    number = 1
+}
+
+[entities.splash]
+name = "What each drop lets go"
+particles = {
+    plays = false,
+    already_going = false,
+    a_second = 0.0,
+    burst = 5,
+    life = 0.45,
+    varies = 0.5,
+    from = "point",
+    speed = 1.5,
+    spread = 70.0,
+    weight = 1.0,
+    drag = 0.6,
+    streaks = 0.008,
+    young_size = 0.012,
+    young_colour = [0.8, 0.86, 0.9],
+    young_opacity = 0.5,
+    ripe_size = 0.014,
+    ripe_colour = [0.8, 0.86, 0.9],
+    ripe_opacity = 0.4,
+    old_size = 0.02,
+    old_colour = [0.8, 0.86, 0.9],
+    ragged = 0.0,
+    number = 2
+}
+
+[entities.wetting]
+name = "Drops that leave the wall and the ground wet"
+parent = "jet"
+particles = {
+    a_second = 60.0,
+    life = 6.0,
+    varies = 0.45,
+    from = "ball",
+    size = [0.04, 0.04, 0.04],
+    speed = 5.0,
+    spread = 8.0,
+    weight = 1.0,
+    drag = 0.15,
+    strikes = "stays",
+    solid = 0.0,
+    ripe = 0.12,
+    young_size = 0.02,
+    young_colour = [0.05, 0.05, 0.055],
+    young_opacity = 0.2,
+    ripe_size = 0.16,
+    ripe_colour = [0.05, 0.05, 0.055],
+    ripe_opacity = 0.4,
+    old_size = 0.2,
+    old_colour = [0.05, 0.05, 0.055],
+    ragged = 0.6,
+    number = 3
+}
+
+[entities.runs]
+name = "Water that runs down the wall"
+parent = "jet"
+particles = {
+    a_second = 90.0,
+    life = 3.0,
+    varies = 0.4,
+    from = "ball",
+    size = [0.04, 0.04, 0.04],
+    speed = 5.0,
+    spread = 8.0,
+    weight = 1.0,
+    drag = 0.15,
+    streaks = 0.04,
+    strikes = "slides",
+    keeps_along = 0.01,
+    solid = 0.3,
+    young_size = 0.016,
+    young_colour = [0.6, 0.68, 0.74],
+    young_opacity = 0.5,
+    ripe_size = 0.014,
+    ripe_colour = [0.6, 0.68, 0.74],
+    ripe_opacity = 0.6,
+    old_size = 0.01,
+    old_colour = [0.6, 0.68, 0.74],
+    old_opacity = 0.2,
+    ragged = 0.0,
+    number = 6
+}
+
+[entities.sparks]
+name = "Sparks that bounce"
+place = { at = [0.55, 1.85, 0.0], pitch = 60.0, bearing = -80.0 }
+particles = {
+    a_second = 160.0,
+    life = 1.9,
+    varies = 0.5,
+    from = "point",
+    speed = 3.2,
+    spread = 24.0,
+    weight = 1.0,
+    drag = 0.25,
+    streaks = 0.02,
+    strikes = "bounces",
+    keeps_along = 0.8,
+    keeps_against = 0.45,
+    ripe = 0.4,
+    young_size = 0.014,
+    young_colour = [1.0, 0.62, 0.25],
+    young_opacity = 1.0,
+    young_nits = 60000.0,
+    ripe_size = 0.012,
+    ripe_colour = [1.0, 0.45, 0.1],
+    ripe_opacity = 1.0,
+    ripe_nits = 30000.0,
+    old_size = 0.006,
+    old_colour = [1.0, 0.18, 0.02],
+    old_opacity = 1.0,
+    ragged = 0.0,
+    number = 4
+}
+
+[entities.smoke]
+name = "Smoke that parts at a slab"
+place.at = [2.35, 0.15, -0.2]
+particles = {
+    a_second = 22.0,
+    life = 5.0,
+    varies = 0.3,
+    from = "ball",
+    size = [0.12, 0.05, 0.12],
+    speed = 0.9,
+    spread = 7.0,
+    weight = -0.04,
+    drag = 0.5,
+    swirls = 0.3,
+    spin = 25.0,
+    strikes = "slides",
+    keeps_along = 0.9,
+    solid = 0.6,
+    ripe = 0.25,
+    young_size = 0.12,
+    young_colour = [0.3, 0.29, 0.28],
+    ripe_size = 0.4,
+    ripe_colour = [0.45, 0.44, 0.43],
+    ripe_opacity = 0.28,
+    old_size = 1.0,
+    old_colour = [0.5, 0.5, 0.5],
+    ragged = 0.8,
+    number = 5
+}
+
+[entities.slab]
+place.at = [2.35, 1.9, -0.2]
+place.scale = 1.0
+model.file = "models/box.glb"

@@ -1,6 +1,6 @@
 use glam::{DVec3, Quat, Vec2, Vec3};
 
-use super::{Aged, Begins, Berth, Emitter, Knot, MOST_EMITTERS, Puffs, Seen, those_shown};
+use super::{Aged, Begins, Berth, Emitter, Knot, Lately, MOST_EMITTERS, Puffs, Seen, those_shown};
 use crate::eye::Basis;
 
 const LIVES: f32 = 2.0;
@@ -20,6 +20,13 @@ const fn looking_along_z() -> Basis {
         right: Vec3::X,
         down: Vec3::NEG_Y,
         tangents: Vec2::ONE,
+    }
+}
+
+const fn lately(emitters: &[Emitter]) -> Lately<'_> {
+    Lately {
+        emitters,
+        something_moved: false,
     }
 }
 
@@ -59,6 +66,7 @@ fn steady(whose: u64, at: DVec3) -> Emitter {
             pages: None,
         },
         trail: vec![knot(-f64::from(LIVES), 0.0), knot(0.0, 10.0)],
+        meets: None,
     }
 }
 
@@ -95,7 +103,7 @@ fn no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot() {
     let (first, told) = those_shown(&many, &seen);
     let mut berth = Berth::default();
 
-    let wafted = berth.wafts((&first, &[]), told, &seen);
+    let wafted = berth.wafts(&first, lately(&[]), &seen);
 
     berth.saw(wafted, told);
 
@@ -107,7 +115,7 @@ fn no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot() {
 
     let (second, told) = those_shown(&many[10..], &seen);
 
-    let wafted = berth.wafts((&second, &first), told, &seen);
+    let wafted = berth.wafts(&second, lately(&first), &seen);
 
     berth.saw(wafted, told);
 

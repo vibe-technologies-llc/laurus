@@ -24,7 +24,7 @@ use crate::{
     lasting::Lasting,
     lights::Lighting,
     murk::{Murk, nearest},
-    particles::{Berth, Emitter, ParticlesDrawn, Seen, Wafted, those_shown},
+    particles::{Berth, Emitter, Lately, ParticlesDrawn, Seen, Wafted, those_shown},
     placings::{Edition, Placings},
     probes::{Probed, Probes, Standing as ProbedFrom, Stirred},
     reveal::Reveal,
@@ -933,9 +933,14 @@ impl Eye {
             before.effort.reconstructed && before.shown == shown && before.effort.lit == effort.lit
         });
         let before = last.unwrap_or(&looked);
-        let wafted = self
-            .adrift
-            .wafts((&looked.emitters, &before.emitters), particles, &seen);
+        let wafted = self.adrift.wafts(
+            &looked.emitters,
+            Lately {
+                emitters: &before.emitters,
+                something_moved: before.placings != looked.placings,
+            },
+            &seen,
+        );
         let size_before = self.traced_before.unwrap_or(size);
 
         let basis_before = Basis::of(&before.view, size_before);

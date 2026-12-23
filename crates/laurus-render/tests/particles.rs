@@ -11,7 +11,7 @@ use crate::{
     lighting::{Lit, NIGHT, NO_STOPS, Square, floor, held, mean_nits},
 };
 
-const A_PICTURE: Size = Size {
+pub(crate) const A_PICTURE: Size = Size {
     width: 96,
     height: 96,
 };
@@ -27,13 +27,13 @@ const LAMP: Lamp = Lamp {
     radius: 0.01,
     cone: None,
 };
-const RASTERIZED: Effort = Effort {
+pub(crate) const RASTERIZED: Effort = Effort {
     lit: LitBy::Rasterized,
     ..Effort::LIVE
 };
 const WAYS_OF_LIGHTING: [Effort; 3] = [Effort::REFERENCE, Effort::LIVE, RASTERIZED];
 
-fn alike(aged: Aged) -> Puffs {
+pub(crate) fn alike(aged: Aged) -> Puffs {
     Puffs {
         life: 10.0,
         varies: 0.0,
@@ -52,7 +52,7 @@ fn alike(aged: Aged) -> Puffs {
     }
 }
 
-const fn knot(seconds: f64, births: f64, at: DVec3) -> Knot {
+pub(crate) const fn knot(seconds: f64, births: f64, at: DVec3) -> Knot {
     Knot {
         seconds,
         births,
@@ -63,7 +63,7 @@ const fn knot(seconds: f64, births: f64, at: DVec3) -> Knot {
     }
 }
 
-fn one_at(whose: u64, at: DVec3, puffs: Puffs, seconds: f64) -> Emitter {
+pub(crate) fn one_at(whose: u64, at: DVec3, puffs: Puffs, seconds: f64) -> Emitter {
     Emitter {
         whose,
         number: whose as u32,
@@ -73,10 +73,11 @@ fn one_at(whose: u64, at: DVec3, puffs: Puffs, seconds: f64) -> Emitter {
             knot(0.0, 1.0, at),
             knot(seconds, 1.0, at),
         ],
+        meets: None,
     }
 }
 
-fn from_above() -> View {
+pub(crate) fn from_above() -> View {
     held(DVec3::new(0.0, 12.0, 0.0), Vec3::NEG_Y, Vec3::Z, NO_STOPS)
 }
 
@@ -87,7 +88,7 @@ fn floor_at(height: f32, reflects: f32) -> Square {
     }
 }
 
-fn solid(half: f32, reflects: f32) -> Aged {
+pub(crate) fn solid(half: f32, reflects: f32) -> Aged {
     Aged {
         half,
         colour: Vec3::splat(reflects),
