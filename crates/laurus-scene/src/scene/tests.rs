@@ -261,6 +261,48 @@ fn a_view_from_before_it_could_be_graded_is_written_as_it_was_and_one_that_is_go
 }
 
 #[test]
+fn a_view_from_before_it_had_a_lens_and_a_shutter_is_written_as_it_was_and_one_that_has_goes_through()
+ {
+    let registry = Registry::default();
+    let plain = "laurus = \"scene\"\nversion = 1\n\n[entities.front]\nview = { field = 40.0, saturation = 1.2 }\n";
+    let lensed = "laurus = \"scene\"\nversion = 1\n\n[entities.front]\nview = { aperture = 2.0, blades = 7, focus = 3.5, focuses_on = \"face\", sensor = 18.7, shutter = 0.02 }\n";
+
+    for (text, [aperture, shutter]) in [(plain, [None; 2]), (lensed, [Some(2.0), Some(0.02)])] {
+        let scene = Scene::read(text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("a world");
+
+        let view = world
+            .query::<&View>()
+            .single(&world)
+            .expect("the only view")
+            .clone();
+        let written = Scene::of(&mut world, &registry).written(&registry);
+
+        assert_eq!([view.aperture, view.shutter], [aperture, shutter]);
+        assert_eq!(view.focuses_on.is_empty(), aperture.is_none());
+        assert_eq!(scene.written(&registry), text);
+        assert_eq!(written, text.replace("blades = 7", "blades = 7.0"));
+    }
+
+    for refused in [
+        "aperture = 0",
+        "focus = 0",
+        "focuses_on = 3",
+        "sensor = 0",
+        "blades = -1",
+        "shutter = 0",
+        "shutter = 2",
+    ] {
+        let text = plain.replace("field = 40.0", refused);
+
+        assert!(Scene::read(&text, &registry).is_err(), "{refused}");
+    }
+}
+
+#[test]
 fn a_sky_from_before_it_could_be_a_picture_is_written_as_it_was_and_one_that_is_goes_through() {
     let registry = Registry::default();
     let before = "[sky]\nlux = 100000.0\nsun_height = 30.0\n";

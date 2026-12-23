@@ -13,9 +13,9 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Corner, Grid, Hierarchy, Seen, Sets, Sphere};
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Culls, Cuts, Effort, Error, Exposure, Eye, Gpu, Grading, Lamp, Lit, Loader, Material,
-    MeshId, Part, Placing, Placings, Reveal, Scene, Shape, Shot, Sighting, Sky, Stillness, Studio,
-    Validation, View, World,
+    Aspect, Culls, Cuts, Effort, Error, Exposure, Eye, Gpu, Grading, Lamp, Lens, Lit, Loader,
+    Material, MeshId, Part, Placing, Placings, Reveal, Scene, Shape, Shot, Shutter, Sighting, Sky,
+    Stillness, Studio, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -309,6 +309,8 @@ fn looking(from: DVec3, at: DVec3, vertical_field: f32) -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

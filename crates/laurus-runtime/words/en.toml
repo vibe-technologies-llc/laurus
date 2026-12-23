@@ -55,6 +55,8 @@ subtitle_size = "Subtitle size"
 backed_words = "Backing behind words"
 colour_correction = "Colour correction"
 correction_strength = "Correction strength"
+depth_of_field = "Depth of field"
+motion_blur = "Motion blur"
 less_motion = "Less motion"
 language = "Language"
 whole = "Master"
@@ -94,6 +96,11 @@ off = "Off"
 protanopia = "Protanopia"
 deuteranopia = "Deuteranopia"
 tritanopia = "Tritanopia"
+
+[engine.choice.motion_blur]
+off = "Off"
+on = "On"
+when-turning-too = "When turning too"
 
 [engine.choice.heard_through]
 automatic = "Automatic"

@@ -14,10 +14,11 @@ use crate::{
     culling::{Culler, SLOTS_OF_A_GROUP, Seen, over_groups, room_for},
     error::Result,
     eye::{Eye, Readied, Shot, Strewn, Written},
+    focusing::Focusing,
     glare::Glare,
     gpu::Gpu,
     heavens::{Charting, knows_the_heavens},
-    lasting::{self, Given, Handed, Lost, MadeWhole, Reconstruction},
+    lasting::{self, Given, Handed, Lost, MadeWhole, Reconstruction, Resolved},
     overlay::Outlines,
     particles::{Bath, Mingled, Particles},
     placings::Placings,
@@ -31,6 +32,7 @@ use crate::{
         found, grounded, metered, placed, settled, silhouette, strewn, surface, traced,
     },
     shone::Shiner,
+    smearing::Smearing,
     wanted::{Heeder, Telling},
     world::World,
 };
@@ -61,6 +63,8 @@ pub struct Painter {
     shiner: Shiner,
     particles: Particles,
     glare: Glare,
+    focusing: Focusing,
+    smearing: Smearing,
     revealer: Revealer,
     counter: Counter,
     heeder: Heeder,
@@ -178,6 +182,8 @@ impl Painter {
             shiner: Shiner::new(gpu)?,
             particles: Particles::new(gpu)?,
             glare: Glare::new(gpu)?,
+            focusing: Focusing::new(gpu)?,
+            smearing: Smearing::new(gpu)?,
             revealer: Revealer::new(gpu)?,
             counter: Counter::new(gpu)?,
             heeder: Heeder::new(gpu)?,
@@ -629,7 +635,7 @@ impl Painter {
             laid,
         };
 
-        let (light, reference, live, handed) = if let Some(shone) = shone {
+        let (light, reference, live, resolved) = if let Some(shone) = shone {
             let Mingled {
                 light: shone,
                 given,
@@ -642,7 +648,7 @@ impl Painter {
             );
 
             if readied.reconstructs() {
-                let (resolved, handed) =
+                let resolved =
                     self.reconstruction
                         .resolved_whole(graph, &eye.lasting, readied, &given, shone);
                 let settled = self.settled(graph, eye, readied, shone);
@@ -651,11 +657,11 @@ impl Painter {
                     graph,
                     readied.shown,
                     readied.settled,
-                    resolved,
+                    resolved.picture,
                     settled,
                 );
 
-                (eased, settled.mean, None, handed)
+                (eased, settled.mean, None, Some(resolved))
             } else {
                 let mean = self.settled(graph, eye, readied, shone).mean;
 
@@ -676,11 +682,11 @@ impl Painter {
                 graph,
                 readied.shown,
                 readied.settled,
-                found.resolved,
+                found.resolved.picture,
                 settled,
             );
 
-            (eased, settled.mean, Some(found.live), found.handed)
+            (eased, settled.mean, Some(found.live), Some(found.resolved))
         } else {
             let light = self.traced(graph, world, readied, &given, &mut tally);
             let light = self
@@ -719,9 +725,13 @@ impl Painter {
                 .revealed(graph, (world, readied), reveal, &told)
         });
 
+        let filmed = resolved.map_or(light, |resolved| {
+            self.filmed(graph, readied, light, &resolved)
+        });
+
         Ok(Painted {
-            light,
-            glare: self.glare.around(graph, readied.shown, light),
+            light: filmed,
+            glare: self.glare.around(graph, readied.shown, filmed),
             metered: self.metered(graph, eye, readied, light, given.clouded),
             bare,
             seen: whole,
@@ -729,8 +739,27 @@ impl Painter {
             facing: given.surfaces.facing,
             motion: given.surfaces.motion,
             glass: given.glazed.map(|glazed| glazed.glass),
-            handed,
+            handed: resolved.and_then(|resolved| resolved.handed),
             structure,
+        })
+    }
+
+    fn filmed<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        light: Picture,
+        resolved: &Resolved,
+    ) -> Picture {
+        let Resolved { away, motion, .. } = *resolved;
+
+        let light = readied.lens().map_or(light, |lens| {
+            self.focusing.through(graph, readied, lens, (light, away))
+        });
+
+        readied.shutter().map_or(light, |shutter| {
+            self.smearing
+                .while_open(graph, readied, shutter, light, (away, motion))
         })
     }
 

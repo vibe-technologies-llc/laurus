@@ -525,7 +525,7 @@ mod tests {
 
     use egui::{Rect, pos2};
     use glam::{DQuat, DVec3, Vec3};
-    use laurus_render::{Exposure, Grading, View};
+    use laurus_render::{Exposure, Grading, Lens, Shutter, View};
     use laurus_runtime::{Allows, Bulk, Contour, Hold, Joint, Sliding, Swinging, Tread, Turning};
 
     use super::{
@@ -551,6 +551,8 @@ mod tests {
                 white: None,
                 flat: None,
                 grade: Grading::NONE,
+                lens: Lens::NONE,
+                shutter: Shutter::NONE,
             },
             VIEW,
         )

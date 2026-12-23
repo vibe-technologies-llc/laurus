@@ -266,7 +266,8 @@ second. It runs with FSR as the upscaler alone, since it is handed what FSR is h
   of the world and made anew when that changes.
 - **What it is handed** (`Generable`): the world as developed before the interface is laid over it, in linear light
   where one is reference white, told as scRGB with the display's peak as its brightest; and the depth, motion and
-  jitter FSR was handed (`Handed`). The picture is copied by AMD's commands, so it is handed over for copying as well
+  jitter FSR was handed (`Handed`). Depth of field and the smear of what moves are in the picture and not in the depth and motion, so
+  what is made between two smeared frames is smeared as they are (`lens.md`). The picture is copied by AMD's commands, so it is handed over for copying as well
   (`HANDED_OVER_TO_COPY`).
 - **Each frame is presented twice** while pictures wait their turn: the generated picture with the interface laid over
   it, then the frame's own (`follow_with_the_real_picture`), drawn by a second recorder from what the first kept. Where

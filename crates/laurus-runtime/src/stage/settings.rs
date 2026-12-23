@@ -5,7 +5,7 @@ use laurus_audio::HeardThrough;
 use laurus_input::{Binding, Player};
 use laurus_interface::{Given, Inked, Interface, Language, Speech};
 use laurus_platform::{Caps, Rumble, WiredPad, Wirings};
-use laurus_render::{Effort, Gpu, Helped, MadeWhole, Renderer};
+use laurus_render::{Effort, Gpu, Helped, Lens, MadeWhole, Renderer, Shutter, View};
 
 use super::Stage;
 use crate::{
@@ -18,10 +18,11 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        BACKED, CALM, CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE,
-        INVERT, INVERT_STICK, KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE,
-        SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, VIEW_MOVES,
-        WORDS, effort, heard_through, helped_to_see, language, read_as_asked, times_larger,
+        BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
+        HELPED_TO_SEE, INVERT, INVERT_STICK, KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, MOTION_BLUR,
+        Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES,
+        Setting, UPSCALER, VIEW_MOVES, WORDS, effort, heard_through, helped_to_see, language,
+        read_as_asked, times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -165,6 +166,37 @@ impl Stage {
         helped_to_see(self.setting(HELPED_TO_SEE))
             .filter(|_| strength > 0.0 && !self.is_still())
             .map(|sees_as| Helped { sees_as, strength })
+    }
+
+    pub(crate) fn as_the_person_has_it(&self, view: View) -> View {
+        if self.is_still() {
+            return view;
+        }
+
+        let blurs = if self.setting(CALM) == 0.0 {
+            self.setting(MOTION_BLUR)
+        } else {
+            0.0
+        };
+
+        View {
+            lens: if self.setting(DEPTH_OF_FIELD) == 0.0 {
+                Lens::NONE
+            } else {
+                view.lens
+            },
+            shutter: if blurs == 0.0 {
+                Shutter::NONE
+            } else if blurs > MOTION_BLUR.default {
+                Shutter {
+                    turning: 1.0,
+                    ..view.shutter
+                }
+            } else {
+                view.shutter
+            },
+            ..view
+        }
     }
 
     pub(crate) fn subtitling(&self) -> Asked {
@@ -624,13 +656,16 @@ mod tests {
     use laurus_audio::{HeardThrough, desk_and_mixer};
     use laurus_interface::Sees;
     use laurus_platform::Size;
-    use laurus_render::{Area, Exposure, Gpu, Grading, Validation, View};
+    use laurus_render::{Area, Exposure, Gpu, Grading, Lens, Shutter, Validation, View};
 
     use crate::{
         capture::without_a_window,
         game::Game,
         interface::Pointing,
-        settings::{Change, HEARD_THROUGH, HELPED_TO_SEE, Page, WORDS},
+        settings::{
+            CALM, Change, DEPTH_OF_FIELD, HEARD_THROUGH, HELPED_TO_SEE, MOTION_BLUR, Page, Setting,
+            WORDS,
+        },
         stage::{Folders, Stage},
     };
 
@@ -643,6 +678,8 @@ mod tests {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     };
 
     struct Scratch(PathBuf);
@@ -707,6 +744,56 @@ mod tests {
         again.adjust(Change::Reset(Page::Audio));
 
         assert_eq!(tells(&mut again), HeardThrough::WhatTheSinkSays);
+    }
+
+    #[test]
+    fn what_a_person_says_of_a_lens_and_a_shutter_wins_over_what_a_game_asks_while_it_is_played() {
+        let Some((_scratch, gpu, scene, folders)) = with_a_scene("lensed") else {
+            return;
+        };
+        let asked = View {
+            lens: Lens::of(2.0, 0.024, 1.0, 3.0),
+            shutter: Shutter {
+                seconds: 0.02,
+                turning: 0.0,
+            },
+            ..VIEW
+        };
+        let turning_too = Shutter {
+            turning: 1.0,
+            ..asked.shutter
+        };
+
+        let mut played = Stage::open(&gpu, &scene, &folders, Game::default()).expect("a stage");
+
+        let mut has = |changes: &[(Setting, f32)]| {
+            played.adjust(Change::Reset(Page::Accessibility));
+
+            for (setting, value) in changes {
+                played.adjust(Change::Set(*setting, *value));
+            }
+
+            let seen = played.as_the_person_has_it(asked);
+
+            (seen.lens, seen.shutter)
+        };
+
+        assert_eq!(has(&[]), (asked.lens, asked.shutter));
+        assert_eq!(has(&[(DEPTH_OF_FIELD, 0.0)]), (Lens::NONE, asked.shutter));
+        assert_eq!(has(&[(MOTION_BLUR, 0.0)]), (asked.lens, Shutter::NONE));
+        assert_eq!(has(&[(MOTION_BLUR, 2.0)]), (asked.lens, turning_too));
+        assert_eq!(
+            has(&[(MOTION_BLUR, 2.0), (CALM, 1.0)]),
+            (asked.lens, Shutter::NONE)
+        );
+
+        let mut edited =
+            Stage::open_to_edit(&gpu, &scene, &folders, Game::default()).expect("a stage");
+
+        edited.adjust(Change::Set(DEPTH_OF_FIELD, 0.0));
+        edited.adjust(Change::Set(MOTION_BLUR, 0.0));
+
+        assert_eq!(edited.as_the_person_has_it(asked), asked);
     }
 
     #[test]

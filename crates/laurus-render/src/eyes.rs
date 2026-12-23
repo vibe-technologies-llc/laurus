@@ -10,6 +10,7 @@ use crate::{
     developing::Developing,
     error::{Error, Result},
     eye::{Eye, Shot},
+    lens::{Lens, Shutter},
     overlay::{LIGHT, unsignalled},
     painter::Painter,
     probes::Probes,
@@ -57,6 +58,8 @@ struct Drawn {
     size: Size,
     pixels: ImageDescription,
     grade: Option<shaders::Grade>,
+    lens: Option<Lens>,
+    shutter: Option<Shutter>,
 }
 
 pub(crate) struct Onlooking<'a> {
@@ -175,6 +178,8 @@ impl Open {
             size,
             pixels: *by.pixels,
             grade: readied.grade().copied(),
+            lens: readied.lens().copied(),
+            shutter: readied.shutter().copied(),
         };
 
         if self.drawn == Some(drawn)

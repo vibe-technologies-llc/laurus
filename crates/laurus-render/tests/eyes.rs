@@ -5,8 +5,8 @@ use laurus_color::{ImageDescription, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Corner, Cover, Culls, Effort, Exposure, Eye, EyeId, Eyes, Fog, Glance, Gpu, Grading,
-    Lamp, Lit, Loader, MeshId, Outlines, Overlay, Piece, Placing, Placings, Pose, Scene, SheetId,
-    Sheets, Shot, Shows, Sky, Stillness, Studio, Validation, View, World,
+    Lamp, Lens, Lit, Loader, MeshId, Outlines, Overlay, Piece, Placing, Placings, Pose, Scene,
+    SheetId, Sheets, Shot, Shows, Shutter, Sky, Stillness, Studio, Validation, View, World,
 };
 
 use crate::{
@@ -75,6 +75,8 @@ fn from(position: DVec3, toward: Vec3) -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 
@@ -325,7 +327,19 @@ fn an_eye_is_drawn_as_often_as_it_is_asked_for_and_rests_once_it_has_settled() {
     let every_other = drawn(9, before_the_wall(), (2, None));
     let until_it_rests = drawn(20, behind_the_wall(), (1, Some(8)));
     let looking_elsewhere = drawn(1, before_the_wall(), (1, Some(8)));
+    let through_a_lens = View {
+        lens: Lens {
+            radius: 0.05,
+            focused_at: 1.0,
+            blades: 0,
+        },
+        ..behind_the_wall()
+    };
+    let rests_again = drawn(20, behind_the_wall(), (1, Some(8)));
+    let opened = drawn(1, through_a_lens, (1, Some(8)));
 
+    assert_eq!(rests_again[19], 0);
+    assert_eq!(opened, [2]);
     assert_eq!(every_other, [2, 1, 1, 1, 1, 1, 1, 1, 1]);
     assert_eq!(until_it_rests.iter().sum::<u32>(), 16);
     assert_eq!(until_it_rests[19], 0);

@@ -479,7 +479,7 @@ impl Viewport {
             toward,
             up: Vec3::Y,
             flat: high.map(|high| Flat { high }),
-            ..*view
+            ..view.without_a_lens()
         };
 
         for eyed in &stood.views {
@@ -635,7 +635,7 @@ impl Viewport {
                 flat: Some(Flat {
                     high: camera.high_to_see(radius.max(0.05)),
                 }),
-                ..*view
+                ..view.without_a_lens()
             });
 
             return;
@@ -644,7 +644,10 @@ impl Viewport {
         let position = camera.stands_back_to_see(centre, radius.max(0.05));
 
         self.metres_to_the_middle = (centre - position).length() as f32;
-        self.stands_at = Some(View { position, ..*view });
+        self.stands_at = Some(View {
+            position,
+            ..view.without_a_lens()
+        });
     }
 
     pub fn show(
@@ -778,6 +781,7 @@ impl Viewport {
         let is_stepped = self.steps(ui, &response, (bench, sight.stage), &camera, &mut view);
 
         if self.moves(ui, &response, &camera, &mut view, bench.orbit) || is_stepped {
+            view = view.without_a_lens();
             self.stands_at = Some(view);
         }
 
@@ -915,6 +919,7 @@ impl Viewport {
 
         if let Some(by) = self.brushes.guided.takes_the_eye_along() {
             view.position += by;
+            view = view.without_a_lens();
             self.stands_at = Some(view);
         }
 

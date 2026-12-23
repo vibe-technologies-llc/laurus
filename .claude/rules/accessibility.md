@@ -16,7 +16,8 @@ paths:
 What a person needs otherwise than the author has it is asked for in Settings and reaches every game with nothing written
 for it. The `Accessibility` page holds what is seen, `Controls` what is pressed; larger words are in `interface.md`,
 subtitles in `video.md`, crouching in `physics.md`. **What is edited, captured or kept as the picture of a save is as it is
-authored**, whatever the person at the machine asks for.
+authored**, whatever the person at the machine asks for, but that a save is pictured as it was drawn, without the depth of field
+or the smear a person has turned off.
 
 ## What is pressed
 
@@ -89,6 +90,8 @@ authored**, whatever the person at the machine asks for.
   how much it moves otherwise. What a script shakes by `jolt` is
   kept still by it, one that shakes a camera by its own hand asks `moves_less` first. What was asked is in `Pointing`
   and so on the tape (`a_panel_only_fades_where_a_person_asked_for_less_motion_and_scripts_are_told`).
+- **A person turns off what a game's camera blurs** (`DEPTH_OF_FIELD`, `MOTION_BLUR`, *What a person says* in `lens.md`), whatever the
+  game asks, and `CALM` takes the smear of what moves away by itself. What their own turning smears is off until they choose it.
 - **Words that stand over the world are backed** where a person asks (`BACKED`): by black, or by white under dark letters,
   wherever what the words stand on hides less than `ENOUGH_OF_A_GROUND` of what is behind
   (`words_with_nothing_behind_them_are_backed_where_a_person_asks_and_no_others_are`). It is drawn and never laid out, so

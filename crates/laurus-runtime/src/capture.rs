@@ -5,8 +5,8 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Plumbs, Shot, Sounded, Spent, Spot,
-    Studio, Until, Validation, View, World,
+    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Plumbs, Shot, Shutter, Sounded,
+    Spent, Spot, Studio, Until, Validation, View, World,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
@@ -498,7 +498,10 @@ impl Truths {
 
 pub fn scored(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Scored> {
     let render = |source| Error::Render { source };
-    let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
+    let view = View {
+        shutter: Shutter::NONE,
+        ..stage.waits_for_all_seen_from(capture.view, capture.size)?
+    };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
     if let Some(upscalers) = capture.upscalers {

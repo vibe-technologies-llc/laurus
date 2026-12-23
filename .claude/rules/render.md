@@ -23,7 +23,8 @@ code is written against, and the order of work is `docs/ROADMAP.md`.
    direct light, shadows, reflections, indirect light and emission all come from rays leaving it,
    with no shadow maps, no clustered light lists, no probes and no screen-space stand-ins.
 3. **The traced signal is reconstructed**: reused across pixels and frames, denoised, and
-   upscaled where the output is larger than what was traced (`upscaling.md`).
+   upscaled where the output is larger than what was traced (`upscaling.md`). What a view asks of its lens and shutter is
+   done to that, sharp as it is (*Through a lens*).
 4. **Display mapping is last** and dithers what the target quantises (`color.md`).
 
 **A device without hardware ray tracing is refused at start with an error that says what is
@@ -944,6 +945,29 @@ will take is reckoned from above (`most_bytes_of_clusters`), since how far apart
 Measured and passed over, both of which would hold a triangle in three bytes: **a draw a cluster**, its indices bytes, 17 MB in Bistro and 51 in Sponza, but
 the draws cost `cast` a third and the frame of `bistro-day` 0.35 ms of 11; and **corners fetched with no index buffer**, which shades each once a
 triangle, half as much again for `cast` and 0.6 ms of the frame.
+
+## Through a lens
+
+What a view's lens and shutter do is in `lens.md`; here is what the passes cost while played, ms at 2560x1440 while walking (RX 9070 XT, the
+median of five, measured beside other work). A still pays for no pass: it leaves through the lens.
+
+| | Sponza's arcade, f/1.4 | the same, f/0.5 | a row of balls, f/1.4 | the same, all of it out of focus, f/0.5 |
+|---|---|---|---|---|
+| `focused` | 0.087 | 0.087 | 0.073 | 0.073 |
+| `narrowed`, `reached`, `widened`, `evened` | 0.057 | 0.057 | 0.050 | 0.064 |
+| `dispersed` | 0.032 | 0.140 | 0.498 | 0.781 |
+| `lensed` | 0.171 | 0.145 | 0.106 | 0.123 |
+| the lens | 0.35 | 0.43 | 0.73 | 1.04 |
+
+| | Sponza's arcade, 0.02 s, at 0.3 m/s | a row of balls, 0.02 s, at 0.5 m/s | close to posts, 0.04 s, at 3 m/s |
+|---|---|---|---|
+| `strode` | 0.113 | 0.132 | 0.133 |
+| `hurried`, `neared` | 0.023 | 0.025 | 0.027 |
+| `smeared` | 0.226 | 0.271 | 0.679 |
+| the shutter | 0.36 | 0.43 | 0.84 |
+
+What a frame pays goes by how much of the picture is blurred and how wide, and both have a most (`lens.md`). A view that asks for neither
+pays nothing. `focused` hands light and blur on in one picture of halves, for the light as it comes is four whole floats, slow to read between pixels.
 
 ## Counting rays
 

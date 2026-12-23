@@ -5,7 +5,7 @@ use glam::{DVec3, Vec3};
 use laurus_core::{Is, Read, ReadId, Reading};
 use laurus_interface::Speech;
 use laurus_platform::Size;
-use laurus_render::{Area, Exposure, Grading, View};
+use laurus_render::{Area, Exposure, Grading, Lens, Shutter, View};
 use laurus_scene::{Clock, Id, Known, Place, Scene, Standing, Written};
 use laurus_script::{Faults, Script, Scripts};
 
@@ -29,6 +29,8 @@ const VIEW: View = View {
     white: None,
     flat: None,
     grade: Grading::NONE,
+    lens: Lens::NONE,
+    shutter: Shutter::NONE,
 };
 const THE_GAMES_OWN: Read = Read {
     id: ReadId(7),

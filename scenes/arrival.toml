@@ -125,7 +125,8 @@ view = {
     saturation = 0.8,
     contrast = 1.1,
     vignette = 0.45,
-    vignette_reaches = 0.7
+    vignette_reaches = 0.7,
+    shutter = 0.02
 }
 shot = { along = "sweep", sees = "face" }
 
@@ -139,7 +140,11 @@ view = {
     saturation = 0.9,
     contrast = 1.1,
     vignette = 0.35,
-    vignette_reaches = 0.7
+    vignette_reaches = 0.7,
+    aperture = 1.4,
+    focuses_on = "face",
+    blades = 7,
+    shutter = 0.02
 }
 shot = { begins = 5.0, sees = "face" }
 
@@ -147,7 +152,16 @@ shot = { begins = 5.0, sees = "face" }
 name = "Over the fire"
 parent = "arrival"
 place = { at = [1.9, 1.05, 0.5], bearing = -80.0 }
-view = { field = 38.0, table = "tables/embers.cube", vignette = 0.35, vignette_reaches = 0.7 }
+view = {
+    field = 38.0,
+    table = "tables/embers.cube",
+    vignette = 0.35,
+    vignette_reaches = 0.7,
+    aperture = 1.4,
+    focus = 2.0,
+    blades = 7,
+    shutter = 0.02
+}
 shot = { begins = 8.5, sees = "face" }
 
 [entities.away]
@@ -160,7 +174,11 @@ view = {
     gain = [1.08, 1.0, 0.92],
     table = "tables/embers.cube",
     vignette = 0.5,
-    vignette_reaches = 0.8
+    vignette_reaches = 0.8,
+    aperture = 2.8,
+    focuses_on = "face",
+    blades = 7,
+    shutter = 0.02
 }
 shot = { begins = 10.8, eases_over = 3.0, sees = "face" }
 
@@ -183,6 +201,10 @@ lane = { sets = "sky.sun_height", keys = "0 -1\n12 -6" }
 [entities.fire-flares]
 parent = "arrival"
 lane = { of = "light", sets = "lamp.lumens", keys = "0 300\n8.5 300 in-out\n10 1300 out\n13 900" }
+
+[entities.focus-goes-to-him]
+parent = "arrival"
+lane = { of = "over-the-fire", sets = "view.focus", keys = "0 2\n9 2 in-out\n10 4" }
 
 [entities.night-is-heard]
 parent = "arrival"

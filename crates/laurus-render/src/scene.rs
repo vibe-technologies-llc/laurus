@@ -8,6 +8,7 @@ use crate::{
     crowd::{Crowd, Wind},
     decals::Decal,
     grading::Grading,
+    lens::{Lens, Shutter},
     murk::Murk,
     particles::Emitter,
     placings::Placings,
@@ -54,6 +55,8 @@ pub struct View {
     pub white: Option<f32>,
     pub flat: Option<Flat>,
     pub grade: Grading,
+    pub lens: Lens,
+    pub shutter: Shutter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,7 +85,17 @@ impl View {
             position: self.position - ahead * METRES_A_FLAT_EYE_STANDS_BACK,
             vertical_field: (2.0 * (half / METRES_A_FLAT_EYE_STANDS_BACK).atan()) as f32,
             flat: None,
+            lens: Lens::NONE,
             ..*self
+        }
+    }
+
+    #[must_use]
+    pub const fn without_a_lens(self) -> Self {
+        Self {
+            lens: Lens::NONE,
+            shutter: Shutter::NONE,
+            ..self
         }
     }
 
@@ -484,7 +497,7 @@ mod tests {
     use glam::{DVec3, Vec3};
     use laurus_platform::Size;
 
-    use super::{Exposure, Flat, Grading, View};
+    use super::{Exposure, Flat, Grading, Lens, Shutter, View};
 
     #[test]
     fn a_flat_view_shows_as_many_metres_as_it_says_whatever_stands_a_little_before_or_behind() {
@@ -497,6 +510,8 @@ mod tests {
             white: None,
             flat: Some(Flat { high: 8.0 }),
             grade: Grading::NONE,
+            lens: Lens::NONE,
+            shutter: Shutter::NONE,
         };
         let size = Size {
             width: 1600,

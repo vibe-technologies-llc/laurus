@@ -833,7 +833,7 @@ impl Mapped {
         let mut over = staying.map_or(Over::Nothing, |_| Over::WhatIsThere);
         let mut atlas = staying.unwrap_or_else(|| graph.picture(ATLAS, Format::Depth));
 
-        for looks in self.looks(readied.view().position, readied.judging.looks_at_once()) {
+        for looks in self.looks(readied.from[0], readied.judging.looks_at_once()) {
             atlas = culler.thrown_onto(graph, (world, readied), looks, boxes, (atlas, over));
             over = Over::WhatIsThere;
         }

@@ -165,7 +165,7 @@ impl Plumbed {
             lines: lines as u32,
             across: size.width,
         };
-        let [lines, things] = plumbs.written(readied.view().position);
+        let [lines, things] = plumbs.written(readied.from[0]);
         let blank = graph.picture(size, Format::FourFloats);
 
         let mut pass = graph.compute(&self.plumbed, size, &plumbing.bytes());

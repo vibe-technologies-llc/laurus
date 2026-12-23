@@ -6,7 +6,7 @@ use laurus_vk::{Compute, Format, Graph, Kept, Picture, Spot, Vendor};
 use crate::{
     error::{Error, Result},
     gpu::Gpu,
-    lasting::{Before, Finishing, Handed, Light},
+    lasting::{Before, Finishing, Light, Resolved},
     shaders::{
         Blending, Leaning, Owing, Shading, Smoothing, blended, leaned, owed, repaid, shaded,
         smoothed,
@@ -143,8 +143,7 @@ pub(crate) struct History {
 }
 
 pub(crate) struct Remade {
-    pub resolved: Picture,
-    pub handed: Option<Handed>,
+    pub resolved: Resolved,
     pub light: Light,
     pub moments: Picture,
 }
@@ -260,11 +259,10 @@ impl Filters {
         let light = self.smoothed(graph, filtered, finishing, light, moments);
         let light = self.repaid(graph, finishing, light, (moments, whole));
         let composed = finishing.composed(graph, light);
-        let (resolved, handed) = finishing.resolved(graph, composed);
+        let resolved = finishing.resolved(graph, composed);
 
         Remade {
             resolved,
-            handed,
             light,
             moments,
         }

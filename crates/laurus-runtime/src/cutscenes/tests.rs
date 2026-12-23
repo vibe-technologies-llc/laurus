@@ -5,7 +5,7 @@ use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Between as Goes, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
 use laurus_interface::{Speech, Tongue, Vocabulary, Words};
 use laurus_platform::{Event, Key, Press};
-use laurus_render::{Exposure, Grading, View};
+use laurus_render::{Exposure, Grading, Lens, Shutter, View};
 use laurus_scene::{Between, Id, Known, Lamp, Place, Prefabs, Registry, Scene, Sky, Whole};
 use laurus_script::{Faults, Scripts};
 
@@ -418,6 +418,72 @@ fn a_shot_eases_a_grade_by_its_numbers_and_two_tables_by_how_much_each_shows() {
     );
     assert_eq!(shares(halfway).len(), 2);
     assert_ne!(first.tables, last.tables);
+}
+
+#[test]
+fn a_shot_eases_a_lens_and_a_shutter_and_heeds_how_its_camera_turns() {
+    let filmed = ARRIVAL
+        .replace("field = 40,", "field = 40, aperture = 2, focus = 1,")
+        .replace(
+            "field = 60,",
+            "field = 60, aperture = 4, focus = 4, blades = 6, shutter = 0.04,",
+        );
+    let game = begun(&read(&filmed));
+
+    let [first, halfway, last] = [0.0, 2.5, 3.5].map(|at| seen(&game, at));
+
+    assert!(
+        (first.lens.radius - Lens::of(2.0, 0.024, first.vertical_field, 1.0).radius).abs() < 1e-7
+    );
+    assert_eq!((first.lens.focused_at, last.lens.focused_at), (1.0, 4.0));
+    assert!((halfway.lens.focused_at - 1.6).abs() < 1e-3);
+    assert!((halfway.lens.radius - (first.lens.radius + last.lens.radius) * 0.5).abs() < 1e-5);
+    assert_eq!((first.lens.blades, last.lens.blades), (0, 6));
+    assert!(!first.shutter.is_open());
+    assert!((halfway.shutter.seconds - 0.02).abs() < 1e-5);
+    assert_eq!(
+        last.shutter,
+        Shutter {
+            seconds: 0.04,
+            turning: 1.0
+        }
+    );
+}
+
+#[test]
+fn a_lens_keeps_to_what_it_focuses_on_and_to_its_distance_where_that_is_gone_or_behind_it() {
+    let focused_on = |id: &str| {
+        let filmed = ARRIVAL.replace(
+            "field = 40,",
+            &format!("field = 40, aperture = 2, focus = 3, focuses_on = \"{id}\","),
+        );
+        let marked = format!(
+            "{filmed}\n[entities.ahead]\nplace.at = [4, 1, 2]\n\n[entities.behind]\nplace.at = [0, 2, 20]\n"
+        );
+
+        seen(&begun(&read(&marked)), 0.0).lens.focused_at
+    };
+
+    assert!((focused_on("ahead") - 8.0).abs() < 1e-4);
+    assert_eq!(focused_on("behind"), 3.0);
+    assert_eq!(focused_on("nobody"), 3.0);
+}
+
+#[test]
+fn a_lane_pulls_the_focus_of_the_view_a_shot_is_seen_from() {
+    let led = ARRIVAL
+        .replace("field = 40,", "field = 40, aperture = 2,")
+        .replace(
+            "[entities.lights-up]",
+            "[entities.pulls]\nparent = \"arrival\"\nlane = { of = \"near\", sets = \"view.focus\", keys = \"0 2\\n1 6\" }\n\n[entities.lights-up]",
+        );
+    let mut game = begun(&read(&led));
+
+    steps(&mut game, 30);
+
+    let halfway = seen(&game, 0.5).lens.focused_at;
+
+    assert!((halfway - 4.0).abs() < 0.1, "{halfway}");
 }
 
 #[test]

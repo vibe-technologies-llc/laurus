@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{
     cuts::Take,
+    lenses::{heeds_its_turning, kept_in_focus},
     stage::{as_the_world_sees, view_of},
 };
 
@@ -99,6 +100,8 @@ pub fn blended(from: View, to: View, share: f32) -> View {
             (from, to) => to.or(from),
         },
         grade: from.grade.between(to.grade, share),
+        lens: from.lens.between(to.lens, share),
+        shutter: from.shutter.between(to.shutter, share),
     }
 }
 
@@ -171,6 +174,8 @@ fn seen_in(world: &World, (shot, said): &(Entity, Shot), ends: f64, seconds: f64
     if let Some(sees) = named(world, *shot, &said.sees).and_then(stands) {
         seen = facing(seen, sees.at - seen.position);
     }
+
+    let seen = kept_in_focus(world, eye, heeds_its_turning(seen));
 
     Some(as_the_world_sees(world, seen))
 }

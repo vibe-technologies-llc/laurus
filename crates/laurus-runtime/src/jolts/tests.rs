@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
-use laurus_render::{Flat, Grading, View};
+use laurus_render::{Flat, Grading, Lens, Shutter, View};
 use laurus_scene::{self as scene, Id, Place, Scene, Standing, Written};
 use laurus_script::{Faults, Script, Scripts};
 
@@ -36,6 +36,8 @@ pub fn seen_from(at: DVec3) -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

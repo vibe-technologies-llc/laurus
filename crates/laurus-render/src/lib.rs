@@ -15,6 +15,7 @@ mod error;
 mod eye;
 mod eyes;
 mod fitting;
+mod focusing;
 mod footage;
 mod glare;
 mod glazing;
@@ -26,6 +27,7 @@ mod ground;
 mod heavens;
 mod lampward;
 mod lasting;
+mod lens;
 mod lights;
 mod likeness;
 mod morphed;
@@ -47,6 +49,7 @@ mod rings;
 mod scene;
 mod shone;
 mod sight;
+mod smearing;
 mod stillness;
 mod stood;
 mod streaming;
@@ -88,6 +91,7 @@ pub use crate::{
     grain::Until,
     ground::{Covered, Ground, Look, MOST_COVERS},
     lasting::{Lost, MadeWhole},
+    lens::{Lens, Shutter},
     likeness::{Likeness, LikenessId},
     murk::{Form, Murk},
     overlay::{

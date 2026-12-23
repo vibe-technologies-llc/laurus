@@ -252,7 +252,7 @@ impl Camera {
 mod tests {
     use egui::{Rect, pos2};
     use glam::{DVec3, Vec3};
-    use laurus_render::{Exposure, Grading, View};
+    use laurus_render::{Exposure, Grading, Lens, Shutter, View};
 
     use super::Camera;
 
@@ -267,6 +267,8 @@ mod tests {
                 white: None,
                 flat: None,
                 grade: Grading::NONE,
+                lens: Lens::NONE,
+                shutter: Shutter::NONE,
             },
             Rect::from_min_max(pos2(100.0, 50.0), pos2(900.0, 650.0)),
         )

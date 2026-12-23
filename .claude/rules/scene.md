@@ -119,6 +119,9 @@ spot = { inner = 20.0, outer = 45.0 }
   of the picture. Unsaid all are none, and a view from before them is written as it was
   (`a_view_from_before_it_could_be_graded_is_written_as_it_was_and_one_that_is_goes_through`). They are fields as any other, so a lane, a script and
   the inspector set them (`a_script_sets_the_grade_and_the_table_of_a_view_and_a_vignette_takes_the_corners`).
+- **A `view` may have a lens and a shutter** (`lens.md`): `aperture` as an f-number, with `focus` in metres or `focuses_on` a thing, `sensor` and `blades`;
+  and `shutter` in seconds. Unsaid there is neither, and a view from before them is written as it was
+  (`a_view_from_before_it_had_a_lens_and_a_shutter_is_written_as_it_was_and_one_that_has_goes_through`).
 - **`GradingTables` brings the tables of all views there are**, whether looked through or not, so a cut to a graded shot finds its table here. Each is read on a thread and
   named by its file and what it expects; a scene opened to be played waits for them, and a view a script gives another keeps the one before until that is here. One that is
   missing, or written again as what makes no sense, is among the missing and the view is graded without it, as a sky is without its

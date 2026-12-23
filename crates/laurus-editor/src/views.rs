@@ -312,7 +312,7 @@ pub fn seen(view: &View, metres: f32, facing: Facing, freely: Vec3) -> View {
 mod tests {
     use egui::{Rect, pos2, vec2};
     use glam::{DVec3, Vec3};
-    use laurus_render::{Exposure, Grading, View};
+    use laurus_render::{Exposure, Grading, Lens, Shutter, View};
 
     use super::{Divided, FREELY_AT_FIRST, Facing, LEAST_A_VIEW, MOST_VIEWS, Split, seen};
 
@@ -328,6 +328,8 @@ mod tests {
             white: None,
             flat: None,
             grade: Grading::NONE,
+            lens: Lens::NONE,
+            shutter: Shutter::NONE,
         }
     }
 

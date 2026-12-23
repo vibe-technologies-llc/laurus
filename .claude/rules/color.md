@@ -131,7 +131,7 @@ The last step, and the only one that knows about a display.
   octave by octave across the whole picture and mixed back in equal parts, which falls off with the
   square of the angle as the glare of an eye does. It moves light and adds none, happens before the
   meter's factor and the mapping, and is what makes a lamp at dusk look bright on a display that
-  cannot be.
+  cannot be. What a view asks of its lens and its shutter is done before it (`lens.md`), so a disc out of focus glows as a disc.
 
 - **A view may be graded** (`Grading` of a `View`, `graded` in `shared/grading.slang`, `Grade`, `Vignette` and `GradingTable` in
   `laurus-color`), and none is unasked. It stands after the glare and the meter's factor and before `developed`, on light in the

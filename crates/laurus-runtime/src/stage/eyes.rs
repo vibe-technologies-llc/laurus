@@ -10,6 +10,7 @@ use super::{Stage, as_the_world_sees, view_of};
 use crate::{
     beside::{Beside, Onlooker, Sizes},
     interface::eye_in,
+    lenses::{heeds_its_turning, kept_in_focus},
     regions::LooksBeside,
 };
 
@@ -31,7 +32,9 @@ fn seen_from(world: &Everything, laid: &EyeLaid) -> Option<View> {
     let plain = scene::View::default();
     let view = world.get::<scene::View>(from).unwrap_or(&plain);
 
-    Some(as_the_world_sees(world, view_of(view, standing)))
+    let seen = kept_in_focus(world, from, view_of(view, standing));
+
+    Some(as_the_world_sees(world, heeds_its_turning(seen)))
 }
 
 fn pixels_of(laid: &EyeLaid) -> Size {
@@ -86,7 +89,7 @@ impl Stage {
 
                 Some(Beside {
                     eye,
-                    view,
+                    view: self.as_the_person_has_it(view),
                     size: self.eyes_of_panels.sizes.of(eye)?,
                     effort: Effort {
                         lit: match laid.eye.lit_as() {

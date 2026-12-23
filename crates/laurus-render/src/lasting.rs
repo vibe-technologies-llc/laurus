@@ -198,7 +198,7 @@ impl<'a> Finishing<'a, '_> {
         )
     }
 
-    pub fn resolved(&self, graph: &mut Graph<'a>, composed: Picture) -> (Picture, Option<Handed>) {
+    pub fn resolved(&self, graph: &mut Graph<'a>, composed: Picture) -> Resolved {
         let surfaces = self.glazed.map_or(self.given.surfaces, |glazed| {
             self.reconstruction
                 .glazier
@@ -226,10 +226,17 @@ impl<'a> Finishing<'a, '_> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Resolved {
+    pub picture: Picture,
+    pub handed: Option<Handed>,
+    pub away: Picture,
+    pub motion: Picture,
+}
+
 pub struct Reconstructed {
     pub live: Live,
-    pub resolved: Picture,
-    pub handed: Option<Handed>,
+    pub resolved: Resolved,
 }
 
 #[derive(Clone, Copy)]
@@ -989,7 +996,6 @@ impl Reconstruction {
 
         let Remade {
             resolved,
-            handed,
             light,
             moments,
         } = self.denoiser.reconstructed(
@@ -1021,7 +1027,6 @@ impl Reconstruction {
                 fresh,
             },
             resolved,
-            handed,
         }
     }
 
@@ -1032,7 +1037,7 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
         composed: Picture,
-    ) -> (Picture, Option<Handed>) {
+    ) -> Resolved {
         let (resolved, handed) = match &lasting.upscaling {
             Some(learning) => {
                 let (upscaled, handed) = self.upscaled(graph, learning, readied, given, composed);
@@ -1046,10 +1051,17 @@ impl Reconstruction {
             ),
         };
 
-        if readied.shows_stars {
-            (self.starred(graph, readied, given, resolved), handed)
+        let picture = if readied.shows_stars {
+            self.starred(graph, readied, given, resolved)
         } else {
-            (resolved, handed)
+            resolved
+        };
+
+        Resolved {
+            picture,
+            handed,
+            away: given.surfaces.away,
+            motion: given.surfaces.motion,
         }
     }
 

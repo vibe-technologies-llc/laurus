@@ -363,6 +363,12 @@ crate::part! {
         table_shows: f32 = 1.0, SHARE, "How much of the table shows, from 0 to 1.";
         vignette: f32 = 0.0, SHARE, "How much of the light the corners of the picture lose, from 0 to 1.";
         vignette_reaches: f32 = 0.6, Kind::number(0.01, 1.0, ""), "How far from the corners toward the middle of the picture it reaches; 1 is all the way.";
+        aperture: Option<f32> = None, Kind::number(0.5, 64.0, ""), "How wide the lens is open, as an f-number: 1.4 leaves much of the picture out of focus, 16 little. Its length follows from the field and the sensor; nothing leaves all in focus. A flat scene has no use for it.";
+        focus: f32 = 5.0, Kind::number(0.05, 1e6, "m"), "How far ahead is in focus, in metres.";
+        focuses_on: String = String::new(), Kind::Entity, "The entity that is kept in focus, wherever it goes; nothing keeps to the distance.";
+        sensor: f32 = 24.0, Kind::number(1.0, 1000.0, "mm"), "How high the sensor behind the lens is, in millimetres: 24 for full frame, 18.7 for the cinema, 5 for a telephone. A larger one leaves more out of focus.";
+        blades: u32 = 0, Kind::number(0.0, 16.0, ""), "How many blades close the lens, which gives what is out of focus as many corners; under 3 it is round.";
+        shutter: Option<f32> = None, Kind::number(1e-5, 1.0, "s"), "How long the shutter is open, in seconds, which smears what moves for as long whatever the frame rate: 0.02 is a film's at 24 frames a second. Nothing smears nothing.";
     },
     shown: {
         "" [
@@ -392,6 +398,16 @@ crate::part! {
         "Vignette" folded [
             vignette as "Strength",
             vignette_reaches as "Reach",
+        ]
+        "Lens" folded [
+            aperture as "Aperture (f/)" in 1.0 .. 22.0,
+            focus as "Focus distance" in 0.1 .. 50.0,
+            focuses_on as "Focuses on",
+            sensor as "Sensor height" in 5.0 .. 60.0,
+            blades,
+        ]
+        "Shutter" folded [
+            shutter as "Open for" in 0.001 .. 0.1,
         ]
     }
 }

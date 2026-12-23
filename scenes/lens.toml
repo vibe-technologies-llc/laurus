@@ -1,0 +1,180 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 1.5
+sun_bearing = 235.0
+stars = 1.0
+
+[entities.across-the-row]
+name = "Across the row"
+place = { at = [-0.2, 0.75, 4.6], bearing = 6.0, pitch = -3.0 }
+view = { rank = 0, field = 26.0, aperture = 1.4, focuses_on = "gold", shutter = 0.02 }
+
+[entities.close-by]
+name = "Close by"
+place = { at = [-0.2, 0.75, 4.6], bearing = 6.0, pitch = -3.0 }
+view = { rank = 1, field = 26.0, aperture = 1.4, blades = 6, focuses_on = "tiled" }
+
+[entities.what-passes]
+name = "What passes"
+place = { at = [0.4, 0.9, 3.4], bearing = 4.0, pitch = -4.0 }
+view = { rank = 2, field = 40.0, shutter = 0.04 }
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/clay.toml" }
+
+[entities.tiled]
+place = { at = [-0.75, 0.5, 2.2], bearing = 20.0 }
+model = { file = "models/ball.glb", wears = "materials/tiles.toml" }
+
+[entities.gold]
+place.at = [0.1, 0.5, 0.4]
+model = { file = "models/ball.glb", wears = "materials/gold.toml" }
+
+[entities.glass]
+place.at = [1.0, 0.5, -1.4]
+model = { file = "models/ball.glb", wears = "materials/glass.toml" }
+
+[entities.blue]
+place = { at = [2.1, 0.5, -3.4], bearing = 20.0 }
+model = { file = "models/ball.glb", wears = "materials/blue-tiles.toml" }
+
+[entities.post]
+place.at = [-0.9, 0.0, 3.6]
+model.file = "models/pole.glb"
+
+[entities.passing]
+name = "Passing"
+place = { at = [0.0, 1.35, -0.6], scale = 0.3 }
+model = { file = "models/box.glb", wears = "materials/enamel.toml" }
+script.file = "scripts/passes.rhai"
+
+[entities.bulb-1]
+place = { at = [-6.00, 2.40, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-2]
+place = { at = [-4.71, 1.76, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-3]
+place = { at = [-3.43, 1.50, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-4]
+place = { at = [-2.14, 1.76, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-5]
+place = { at = [-0.86, 2.40, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-6]
+place = { at = [0.43, 2.40, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-7]
+place = { at = [1.71, 1.76, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-8]
+place = { at = [3.00, 1.50, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-9]
+place = { at = [4.29, 1.76, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-10]
+place = { at = [5.57, 2.40, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-11]
+place = { at = [6.86, 2.40, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-12]
+place = { at = [8.14, 1.76, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-13]
+place = { at = [9.43, 1.50, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-14]
+place = { at = [10.71, 1.76, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-15]
+place = { at = [12.00, 2.40, -14.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-16]
+place = { at = [-6.00, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-17]
+place = { at = [-4.88, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-18]
+place = { at = [-3.75, 2.70, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-19]
+place = { at = [-2.62, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-20]
+place = { at = [-1.50, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-21]
+place = { at = [-0.38, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-22]
+place = { at = [0.75, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-23]
+place = { at = [1.88, 2.70, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-24]
+place = { at = [3.00, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-25]
+place = { at = [4.12, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-26]
+place = { at = [5.25, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-27]
+place = { at = [6.38, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-28]
+place = { at = [7.50, 2.70, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-29]
+place = { at = [8.62, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-30]
+place = { at = [9.75, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-31]
+place = { at = [10.88, 3.60, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+
+[entities.bulb-32]
+place = { at = [12.00, 2.96, -19.0], scale = 0.05 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }

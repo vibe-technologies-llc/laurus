@@ -215,7 +215,7 @@ fn looked(view: View, from: From<'_>) -> View {
         position,
         toward,
         up,
-        ..view
+        ..view.without_a_lens()
     }
 }
 

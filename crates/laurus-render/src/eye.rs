@@ -18,10 +18,12 @@ use crate::{
     decals::{Decal, Decals, DecalsDrawn, Said, SeenFrom},
     display::display_seen_under,
     error::{Error, Result},
+    focusing::pixels_of_a_slope,
     grading::Grading,
     heavens::{Charted, Overhead},
     lampward::{Mapped, Maps, Throwing, Wanting},
     lasting::Lasting,
+    lens::{Lens, Shutter},
     lights::Lighting,
     murk::{Murk, nearest},
     particles::{Berth, Emitter, Lately, ParticlesDrawn, Seen, Wafted, those_shown},
@@ -424,6 +426,8 @@ pub(crate) struct Readied {
     looked: Looked,
     grain: f32,
     grade: Option<shaders::Grade>,
+    lens: Option<Lens>,
+    shutter: Option<Shutter>,
 }
 
 pub(crate) struct Strewn {
@@ -476,7 +480,23 @@ fn share_of_new_light(since_the_last: Duration) -> f32 {
     1.0 - (-since_the_last.as_secs_f32() / SECONDS_AN_EYE_TAKES).exp()
 }
 
+#[derive(Clone, Copy)]
+struct Leaving {
+    aside: Vec3,
+    sheared: Vec2,
+}
+
 impl Basis {
+    fn leaves(&self, lens: &Lens, (view, size): (&View, Size), number: u32) -> Leaving {
+        let from = lens.point(number);
+        let slope = pixels_of_a_slope(view, size);
+
+        Leaving {
+            aside: self.right * from.x + self.down * from.y,
+            sheared: from * lens.per_metre_in_focus() * slope,
+        }
+    }
+
     fn of(view: &View, size: Size) -> Self {
         let forward = view.toward.normalize_or(Vec3::NEG_Z);
         let right = forward
@@ -550,12 +570,11 @@ fn crowd_before<'a>(before: &'a [Crowd], number: usize, crowd: &'a Crowd) -> &'a
 
 fn strewn(
     world: &World,
-    looked: &Looked,
-    before: &Looked,
+    (looked, before): (&Looked, &Looked),
+    [from, from_before]: [DVec3; 2],
     stood: &BTreeMap<(u64, BedId), Standing>,
     judging: &mut Judging,
 ) -> Result<Option<Strewn>> {
-    let from = looked.view.position;
     let mut slots = u64::from(judging.slots);
     let mut listed = 0_u64;
     let mut strewn = Strewn {
@@ -569,7 +588,8 @@ fn strewn(
     };
 
     let mut treads = Treads::default();
-    let treading = [looked, before].map(|seen| Treading::seen_from(&seen.trod, seen.view.position));
+    let treading = [(looked, from), (before, from_before)]
+        .map(|(seen, from)| Treading::seen_from(&seen.trod, from));
 
     for (number, crowd) in looked.crowds.iter().enumerate() {
         let bed = world.bed(crowd.bed)?;
@@ -616,7 +636,7 @@ fn strewn(
         let written = crowd.written(
             bed,
             (&standing, stood.get(&(crowd.whose, crowd.bed))),
-            [from, before.view.position],
+            [from, from_before],
             was,
             [looked.wind.as_ref(), before.wind.as_ref()],
             trod,
@@ -671,6 +691,14 @@ impl Readied {
 
     pub const fn grade(&self) -> Option<&shaders::Grade> {
         self.grade.as_ref()
+    }
+
+    pub const fn lens(&self) -> Option<&Lens> {
+        self.lens.as_ref()
+    }
+
+    pub const fn shutter(&self) -> Option<&Shutter> {
+        self.shutter.as_ref()
     }
 
     pub fn display(&self, pixels: &ImageDescription) -> Option<shaders::Display> {
@@ -832,8 +860,7 @@ impl Eye {
 
         let given_clouds = scene.clouds.filter(|_| sky.picture.is_none());
         let plane = view.metres_to_the_plane();
-        let drawn = view.drawn();
-        let view = &drawn;
+        let centred = view.drawn();
 
         let size = effort.traced.of(shown);
 
@@ -850,7 +877,19 @@ impl Eye {
         let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
-        let basis = Basis::of(view, size);
+        let basis = Basis::of(&centred, size);
+        let index = self.index;
+        let lens = Some(centred.lens).filter(|lens| lens.is_open() && reveals.is_none());
+
+        let leaves_the_lens = lens
+            .filter(|_| !effort.reconstructed)
+            .map(|lens| basis.leaves(&lens, (&centred, size), index));
+        let drawn = View {
+            position: centred.position
+                + leaves_the_lens.map_or(DVec3::ZERO, |leaves| leaves.aside.as_dvec3()),
+            ..centred
+        };
+        let view = &drawn;
         let exposure = view.exposure.while_tracing(&sky);
 
         let seen = Seen {
@@ -880,7 +919,9 @@ impl Eye {
         let looked = Looked {
             view: View {
                 grade: Grading::NONE,
-                ..*view
+                lens: leaves_the_lens.and(lens).unwrap_or(Lens::NONE),
+                shutter: Shutter::NONE,
+                ..centred
             },
             shown,
             placings: scene.placings.edition(),
@@ -908,7 +949,6 @@ impl Eye {
         let is_as_before = self.before.as_ref() == Some(&looked) && sharpened == self.sharpened;
         let settled = if is_as_before { self.settled } else { 0 };
         let heeded = world.slots_told_of().map(|slots| self.wants.heeds(slots));
-        let index = self.index;
         let tide = Tide {
             wind: looked.wind,
             eye: view.position,
@@ -925,7 +965,7 @@ impl Eye {
         let posing = self.bodies.posed(world, scene.placings, tide)?;
         let (lit, are_numbered_alike) =
             self.lighting
-                .lit(scene, world, (&self.bodies, &posing), view.position)?;
+                .lit(scene, world, (&self.bodies, &posing), centred.position)?;
 
         let sent = self.berths.sends(
             &Dressed {
@@ -960,9 +1000,12 @@ impl Eye {
         let basis_before = Basis::of(&before.view, size_before);
         let jitter =
             Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
-        let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
+        let sheared = leaves_the_lens.map_or(Vec2::ZERO, |leaves| leaves.sheared);
+
+        let [shift, held_still] = [jitter + sheared, sheared]
+            .map(|pixels| pixels * 2.0 / Vec2::new(size.width as f32, size.height as f32));
         let exposure_before = before.view.exposure.while_tracing(&before.sky);
-        let heavens = Heavens::over(&sky, view.position.y);
+        let heavens = Heavens::over(&sky, centred.position.y);
         let lost = heavens.lost();
 
         let moon = heavens.moon(exposure);
@@ -981,7 +1024,13 @@ impl Eye {
             listed: 0,
         };
 
-        let strewn = strewn(world, &looked, before, &self.strewn_before, &mut judging)?;
+        let strewn = strewn(
+            world,
+            (&looked, before),
+            [view.position, before.view.position],
+            &self.strewn_before,
+            &mut judging,
+        )?;
 
         let lamps = written_lamps(scene.lamps, view.position, exposure);
 
@@ -1020,7 +1069,7 @@ impl Eye {
             cosine_of_the_sun: heavens.cosine(),
             solid_angle_of_the_sun: heavens.solid_angle(),
             size: [size.width, size.height],
-            jitter: jitter.to_array(),
+            jitter: (jitter + sheared).to_array(),
             lights: lit.count,
             first_lamp: lit.first_lamp,
             eye_from_the_boughs: (view.position - lit.said_from).as_vec3().to_array(),
@@ -1144,12 +1193,15 @@ impl Eye {
 
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
-            clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
+            clip_from_world_held_still: basis.clip_from_world(held_still).to_cols_array_2d(),
             grain: reveals.map_or(scene.grain, |_| 0.0),
             grade: view
                 .grade
                 .shown(view.white, |table| world.grading_table(table))
                 .filter(|_| reveals.is_none()),
+            lens: lens.filter(|_| effort.reconstructed),
+            shutter: Some(view.shutter)
+                .filter(|shutter| shutter.is_open() && effort.reconstructed && reveals.is_none()),
             dome: heavens.dome(exposure),
             overhead: Overhead {
                 sky: sky.beyond_its_picture(),
@@ -1291,7 +1343,7 @@ mod tests {
     use glam::{DVec3, Vec2, Vec3};
     use laurus_platform::Size;
 
-    use super::{Basis, Grading, NEAREST, share_of_new_light};
+    use super::{Basis, Grading, Lens, NEAREST, Shutter, share_of_new_light};
     use crate::scene::{Exposure, View};
 
     const SIZE: Size = Size {
@@ -1310,6 +1362,8 @@ mod tests {
                 white: None,
                 flat: None,
                 grade: Grading::NONE,
+                lens: Lens::NONE,
+                shutter: Shutter::NONE,
             },
             SIZE,
         )

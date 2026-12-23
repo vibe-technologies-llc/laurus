@@ -4,7 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Filmed, Grading, Lit as Lighting, Placings, Scene, Shot, Sky, Until, View,
+    Effort, Exposure, Filmed, Grading, Lens, Lit as Lighting, Placings, Scene, Shot, Shutter, Sky,
+    Until, View,
 };
 
 use crate::{
@@ -56,6 +57,8 @@ fn aslant() -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

@@ -6,10 +6,10 @@ use laurus_core::{Besides, Coding, Corner, Grid, Sets};
 use laurus_platform::Size;
 use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Decal, DecalsDrawn, Effort, Emitter, Error, Exposure,
-    Finish, Fog, Gpu, Grading, INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk,
-    ParticlesDrawn, Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness,
-    Stirred, Stirring, Studio, Texels, Textured, Tiling, Traced, Turns, Validation, View, Wind,
-    World,
+    Finish, Fog, Gpu, Grading, INDEX_OF_GLASS, Inside, Lamp, Lens, Loader, Material, MeshId, Murk,
+    ParticlesDrawn, Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Shutter, Sky,
+    Stillness, Stirred, Stirring, Studio, Texels, Textured, Tiling, Traced, Turns, Validation,
+    View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -69,7 +69,7 @@ pub(crate) struct Lit {
     pub(crate) decals: Vec<Decal>,
     pub(crate) decals_drawn: DecalsDrawn,
     pub(crate) clouds: Option<Clouds>,
-    size: Size,
+    pub(crate) size: Size,
     pub(crate) wind: Option<Wind>,
     pub(crate) seconds_a_frame: f64,
     pub(crate) blown_a_frame: DVec2,
@@ -123,6 +123,8 @@ pub(crate) const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Expo
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

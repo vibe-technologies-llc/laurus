@@ -249,7 +249,7 @@ impl Timeline {
                     exposure: before.exposure,
                     white: before.white,
                     grade: before.grade,
-                    ..moved
+                    ..moved.without_a_lens()
                 }
             } else {
                 moved

@@ -5,8 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
-    Cone, Cut, Effort, Exposure, Eye, Grading, Lamp, LampsLit, Lit as Lighting, Material, Placing,
-    Placings, Scene, Shot, Sky, Texels, View,
+    Cone, Cut, Effort, Exposure, Eye, Grading, Lamp, LampsLit, Lens, Lit as Lighting, Material,
+    Placing, Placings, Scene, Shot, Shutter, Sky, Texels, View,
 };
 
 use crate::{
@@ -87,6 +87,8 @@ fn from_above() -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

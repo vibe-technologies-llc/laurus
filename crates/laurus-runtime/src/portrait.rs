@@ -14,8 +14,8 @@ use laurus_asset::{
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye as Seeing, Footage, Gpu, Grading, Loader, Material, Placings, Projected,
-    Scene, Shot, Sky, Studio, View,
+    Effort, Exposure, Eye as Seeing, Footage, Gpu, Grading, Lens, Loader, Material, Placings,
+    Projected, Scene, Shot, Shutter, Sky, Studio, View,
 };
 use laurus_scene as scene;
 use laurus_video::{Film, Still, Stopped};
@@ -119,6 +119,8 @@ fn framing([least, most]: [Vec3; 2]) -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

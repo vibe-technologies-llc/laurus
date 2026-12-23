@@ -33,9 +33,9 @@ use laurus_physics::{Forms, Shard, Trodden, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
-    Found, Gpu, Grading, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay,
-    PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio,
-    Trod, View, Wind, World,
+    Found, Gpu, Grading, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines,
+    Overlay, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Shutter, Sky, Stars,
+    Streaming, Studio, Trod, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -71,6 +71,7 @@ use crate::{
     game::{Asked, Bound, Game, Revealed, Seat},
     interface::Screen,
     jolts::as_it_is_shaken,
+    lenses::{kept_in_focus, lens_of, shutter_of},
     models::{
         Dressing, Guise, METERED, Models, Named, Needed, light_of,
         made::{ClipsOfAModel, HeldOver},
@@ -456,6 +457,8 @@ pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
         white: view.white,
         flat: view.high.map(|high| Flat { high }),
         grade: grading_of(view),
+        lens: lens_of(view),
+        shutter: shutter_of(view),
     }
 }
 
@@ -478,7 +481,7 @@ pub fn watched(world: &Everything) -> Option<View> {
     Some(flattened(
         View {
             vertical_field: (view.vertical_field + wider.to_radians()).min(WIDEST_FIELD),
-            ..view
+            ..kept_in_focus(world, watched, view)
         },
         flat.as_ref(),
     ))
@@ -2501,18 +2504,27 @@ impl Stage {
 
         let world = &mut game.world;
         let flat = flat_of(world);
-        let mut authored =
-            world.query::<(&Id, Option<&Name>, &scene::View, &Standing, Option<&Shot>)>();
+        let mut authored = world.query::<(
+            Entity,
+            &Id,
+            Option<&Name>,
+            &scene::View,
+            &Standing,
+            Option<&Shot>,
+        )>();
 
         let mut authored: Vec<_> = authored.iter(world).collect();
 
-        authored.sort_by_key(|(id, _, view, _, shot)| (shot.is_some(), view.rank, *id));
+        authored.sort_by_key(|(_, id, _, view, _, shot)| (shot.is_some(), view.rank, *id));
 
         let mut named: Vec<Named> = authored
             .into_iter()
-            .map(|(id, name, view, standing, _)| Named {
+            .map(|(eye, id, name, view, standing, _)| Named {
                 name: name.map_or_else(|| id.to_string(), |name| name.0.clone()),
-                view: flattened(view_of(view, standing), flat.as_ref()),
+                view: flattened(
+                    kept_in_focus(world, eye, view_of(view, standing)),
+                    flat.as_ref(),
+                ),
             })
             .collect();
 
@@ -2551,6 +2563,8 @@ impl Stage {
                             white: None,
                             flat: None,
                             grade: Grading::NONE,
+                            lens: Lens::NONE,
+                            shutter: Shutter::NONE,
                         },
                         flat.as_ref(),
                     )

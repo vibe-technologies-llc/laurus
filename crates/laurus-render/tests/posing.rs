@@ -5,8 +5,9 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Corner, Grid, Hold, Morph};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Finish, Gpu, Grading, Lamp, Lit, Loader, Material, MeshId, Placing, Placings,
-    Pose, Scene, Shape, Shot, Sky, Stillness, Studio, Textured, Validation, View, World,
+    Effort, Exposure, Finish, Gpu, Grading, Lamp, Lens, Lit, Loader, Material, MeshId, Placing,
+    Placings, Pose, Scene, Shape, Shot, Shutter, Sky, Stillness, Studio, Textured, Validation,
+    View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -36,6 +37,8 @@ const VIEW: View = View {
     white: None,
     flat: None,
     grade: Grading::NONE,
+    lens: Lens::NONE,
+    shutter: Shutter::NONE,
 };
 const LAMP: Lamp = Lamp {
     at: DVec3::new(1.5, 2.0, -1.0),

@@ -1,5 +1,5 @@
 use glam::{DVec3, Mat3, Vec3};
-use laurus_render::{Exposure, Fog, Form, Grading, Lamp, Murk, Sky, View};
+use laurus_render::{Exposure, Fog, Form, Grading, Lamp, Lens, Murk, Shutter, Sky, View};
 
 use crate::{
     gpu_is_skipped,
@@ -36,6 +36,8 @@ fn aside(stops: f32) -> View {
         white: None,
         flat: None,
         grade: Grading::NONE,
+        lens: Lens::NONE,
+        shutter: Shutter::NONE,
     }
 }
 

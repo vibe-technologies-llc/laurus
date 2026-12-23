@@ -455,7 +455,9 @@ impl Playing {
         };
 
         Looks {
-            view: as_it_is_shaken(&self.stage.game.world, steady),
+            view: self
+                .stage
+                .as_the_person_has_it(as_it_is_shaken(&self.stage.game.world, steady)),
             steady,
             looking,
         }

@@ -139,6 +139,7 @@ impl Walk {
             height.sin(),
             -bearing.cos() * height.cos(),
         );
+        self.view = self.view.without_a_lens();
     }
 
     fn wanted(&self, input: &Input) -> Vec3 {
@@ -185,7 +186,10 @@ impl Walk {
             self.moving = Vec3::ZERO;
         }
 
-        self.view.position += (self.moving * seconds).as_dvec3();
+        if self.moving != Vec3::ZERO {
+            self.view.position += (self.moving * seconds).as_dvec3();
+            self.view = self.view.without_a_lens();
+        }
     }
 }
 
@@ -195,7 +199,7 @@ mod tests {
 
     use glam::{DVec3, Vec3};
     use laurus_input::{Input, Now};
-    use laurus_render::{Exposure, Grading, View};
+    use laurus_render::{Exposure, Grading, Lens, Shutter, View};
 
     use super::Walk;
 
@@ -211,6 +215,8 @@ mod tests {
             white: None,
             flat: None,
             grade: Grading::NONE,
+            lens: Lens::NONE,
+            shutter: Shutter::NONE,
         })
     }
 

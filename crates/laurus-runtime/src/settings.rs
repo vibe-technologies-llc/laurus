@@ -201,6 +201,13 @@ pub const HELPED_BY: Setting = Setting {
     ..Setting::volume("correction_strength", "Correction strength")
 };
 pub const CALM: Setting = Setting::toggle("less_motion", "Less motion", false);
+pub const DEPTH_OF_FIELD: Setting = Setting::toggle("depth_of_field", "Depth of field", true);
+pub const MOTION_BLUR: Setting = Setting {
+    key: "motion_blur",
+    label: "Motion blur",
+    kind: Kind::Choice(&["Off", "On", "When turning too"]),
+    default: 1.0,
+};
 pub const BACKED: Setting = Setting::toggle("backed_words", "Backing behind words", false);
 pub const LANGUAGE: Setting = Setting {
     key: "language",
@@ -304,6 +311,8 @@ impl Page {
                 SUBTITLE_SIZE,
                 HELPED_TO_SEE,
                 HELPED_BY,
+                DEPTH_OF_FIELD,
+                MOTION_BLUR,
                 CALM,
                 VIEW_MOVES,
             ],

@@ -4,8 +4,9 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Clouds, Cover, Effort, Filmed, Fog, Form, Lamp, Lit as Lighting, Lying, Murk,
-    Named, Origin, Outlines, Placings, Scene, Shot, Sky, Spot, Thing, Told, What,
+    Account, Area, Clouds, Cover, Effort, Filmed, Fog, Form, Lamp, Lens, Lit as Lighting, Lying,
+    Murk, Named, Origin, Outlines, Placings, Scene, Shot, Shutter, Sky, Spot, Thing, Told, View,
+    What,
 };
 use laurus_vk::Format;
 
@@ -26,6 +27,15 @@ const WHOLE: Size = Size {
 const WORLD_IN: Area = Area {
     at: [8, 8],
     size: SIZE,
+};
+const NEAR_THE_FLOOR: Lens = Lens {
+    radius: 0.1,
+    focused_at: 0.4,
+    blades: 5,
+};
+const LONG_OPEN: Shutter = Shutter {
+    seconds: 0.02,
+    turning: 1.0,
 };
 const COLOUR_OF_THE_FLOOR: f32 = 0.5;
 
@@ -260,6 +270,86 @@ fn the_account_of_a_frame_of_a_scene_holds_together_and_names_what_it_is_made_of
 }
 
 #[test]
+fn a_frame_pays_for_a_lens_and_a_shutter_only_where_its_view_asks_for_them() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const OF_A_LENS: [&str; 7] = [
+        "focused",
+        "narrowed",
+        "reached",
+        "widened",
+        "evened",
+        "dispersed",
+        "lensed",
+    ];
+    const OF_A_SHUTTER: [&str; 4] = ["strode", "hurried", "neared", "smeared"];
+
+    let mut lit = Lit::of(&[floor(0.5)]);
+
+    lit.studio.accounts(true);
+
+    let mut passes = |effort, lens, shutter| {
+        let Lit {
+            studio,
+            world,
+            placings,
+            ..
+        } = &mut lit;
+        let whole = shot(placings, effort);
+        let shot = Shot {
+            view: View {
+                lens,
+                shutter,
+                ..whole.view
+            },
+            ..whole
+        };
+
+        let account = studio
+            .filmed(world, repeat_n(shot, 4), &ImageDescription::UNDESCRIBED)
+            .expect("frames that ran")
+            .spent
+            .account
+            .expect("an account");
+
+        every_read_is_of_what_was_written_before_it(&account);
+        nothing_alive_at_once_meets_in_a_byte(&account);
+        what_takes_memory_over_waits_for_who_had_it_last(&account);
+
+        account.ran().map(|(_, told)| told.name).collect::<Vec<_>>()
+    };
+
+    let plain = passes(Effort::LIVE, Lens::NONE, Shutter::NONE);
+    let through_a_lens = passes(Effort::LIVE, NEAR_THE_FLOOR, Shutter::NONE);
+    let while_open = passes(Effort::LIVE, Lens::NONE, LONG_OPEN);
+    let still = passes(Effort::REFERENCE, Lens::NONE, Shutter::NONE);
+    let still_of_both = passes(Effort::REFERENCE, NEAR_THE_FLOOR, LONG_OPEN);
+
+    let besides = |more: &[&'static str], fewer: &[&'static str]| {
+        let mut more = more.to_vec();
+
+        for name in fewer {
+            let at = more
+                .iter()
+                .position(|had| had == name)
+                .expect("a pass both have");
+
+            more.remove(at);
+        }
+
+        more
+    };
+
+    assert_eq!(besides(&through_a_lens, &plain), OF_A_LENS);
+    assert_eq!(besides(&while_open, &plain), OF_A_SHUTTER);
+    assert_eq!(still, still_of_both);
+
+    lit.heard_nothing();
+}
+
+#[test]
 fn a_frame_is_the_same_whatever_lay_in_its_memory_before() {
     if gpu_is_skipped() {
         return;
@@ -321,6 +411,11 @@ fn a_frame_is_the_same_whatever_lay_in_its_memory_before() {
                 fog: Some(fog),
                 clouds: Some(clouds),
                 ..whole.scene
+            },
+            view: View {
+                lens: NEAR_THE_FLOOR,
+                shutter: LONG_OPEN,
+                ..whole.view
             },
             ..whole
         };

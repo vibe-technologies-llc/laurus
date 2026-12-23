@@ -136,15 +136,17 @@ Everyone in a session sees the same one, a quarter of a second later where they 
 ## Shots
 
 - A shot is seen from the `view` that `from` names, or its own entity's, as that stands at the moment, so a camera that hangs
-  from a car rides in it. It cuts, or `eases_over` from what was seen before in place, turn, field, exposure and grade
-  (`blended`, `a_shot_eases_a_grade_by_its_numbers_and_two_tables_by_how_much_each_shows`); the first eases from whoever plays. Within `comes_back_over` of the end the view eases back to them, still
+  from a car rides in it. It cuts, or `eases_over` from what was seen before in place, turn, field, exposure, grade, lens and shutter
+  (`blended`, `a_shot_eases_a_grade_by_its_numbers_and_two_tables_by_how_much_each_shows`,
+  `a_shot_eases_a_lens_and_a_shutter_and_heeds_how_its_camera_turns`); the first eases from whoever plays. Within `comes_back_over` of the end the view eases back to them, still
   inside the cutscene's own time, so nothing of it is left once it is over.
 - **A shot that cuts is a jump to the renderer, however near it stands to the last and though both look through one entity**
   (`Take`): it is the shot last cut to that is compared with a frame before, so one that eases or is led along a dolly is none, and
   neither is the way in or back where it eases
   (`a_shot_that_cuts_is_a_jump_however_near_it_stands_and_one_that_eases_or_is_led_is_none`).
 - **A lane may lead the grade of the view a shot is seen from**, as any field
-  (`a_lane_leads_the_grade_of_the_view_a_shot_is_seen_from`); `scenes/arrival.toml` grades each of its shots.
+  (`a_lane_leads_the_grade_of_the_view_a_shot_is_seen_from`), and so pulls its focus
+  (`a_lane_pulls_the_focus_of_the_view_a_shot_is_seen_from`, `lens.md`); `scenes/arrival.toml` grades each of its shots and does both.
 - **`along` leads it along a `dolly`**, from `leaves_at` to `comes_to` over the shot by its curve. The curve goes through the
   `point`s right below the dolly by their `rank`: a centripetal Catmull-Rom, which has no loops or cusps where points
   are unevenly apart, walked by its length (`Rail`), so a share of it is a share of its metres. `MOST_POINTS` are read.

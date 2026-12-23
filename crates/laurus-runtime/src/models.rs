@@ -25,9 +25,9 @@ use laurus_core::{Morph, span};
 use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Cone, Cut, Exposure, Finish, Grading, Inside, Lamp, Loader, Material, MaterialId,
-    MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Stillness, Texels, TextureId,
-    Textured, View, World, bytes_of_a_hierarchy,
+    ColoursIn, Cone, Cut, Exposure, Finish, Grading, Inside, Lamp, Lens, Loader, Material,
+    MaterialId, MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Shutter, Stillness,
+    Texels, TextureId, Textured, View, World, bytes_of_a_hierarchy,
 };
 use laurus_scene::{self as scene, Dress, Standing, Strewn, folder_of_the_clips_of};
 use parking_lot::Mutex;
@@ -674,6 +674,8 @@ fn views_of(model: &Model) -> Vec<Named> {
                 white: None,
                 flat: None,
                 grade: Grading::NONE,
+                lens: Lens::NONE,
+                shutter: Shutter::NONE,
             },
         })
         .collect()
