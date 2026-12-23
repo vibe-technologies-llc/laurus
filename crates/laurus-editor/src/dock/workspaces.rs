@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{glyph::Icon, layout, look, views::Divided};
 
-const BELOW: [Pane; 10] = [
+const BELOW: [Pane; 11] = [
     Pane::Files,
     Pane::Packs,
     Pane::Free,
@@ -19,6 +19,7 @@ const BELOW: [Pane; 10] = [
     Pane::Messages,
     Pane::Timeline,
     Pane::Motion,
+    Pane::Clips,
     Pane::Mind,
     Pane::Costs,
     Pane::Graph,
@@ -83,7 +84,7 @@ impl Workspace {
 
     pub const fn home_of(pane: Pane) -> Self {
         match pane {
-            Pane::Motion | Pane::Mind | Pane::Timeline => Self::Animate,
+            Pane::Motion | Pane::Clips | Pane::Mind | Pane::Timeline => Self::Animate,
             Pane::Costs | Pane::Graph | Pane::Profiler => Self::Measure,
             _ => Self::Build,
         }
@@ -188,6 +189,7 @@ impl Laying {
                 let below = self.tabs(&[
                     Pane::Timeline,
                     Pane::Motion,
+                    Pane::Clips,
                     Pane::Mind,
                     Pane::Files,
                     Pane::Messages,

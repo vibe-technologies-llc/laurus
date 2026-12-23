@@ -10,11 +10,11 @@ use std::{
 };
 
 use laurus_asset::{Heights, write_whole};
-use laurus_scene::{Id, Step, headed, undated};
+use laurus_scene::{Id, MadeClip, Step, headed, name_of_a_made_clip, undated};
 use toml::{Table, Value};
 
 use crate::{
-    document::{Document, Drawn, Kept},
+    document::{Document, Drawn, Kept, Reclipped},
     error::{Error, Result},
 };
 
@@ -26,9 +26,12 @@ const FILE: &str = "file";
 const PATH: &str = "path";
 const DRAWN: &str = "drawn";
 const CALLED: &str = "called";
+const CLIPS: &str = "clips";
+const CLIP: &str = "clip";
 const FOLDER: &str = "unsaved";
 const MOST_PICTURES: usize = 256;
 const MOST_CALLED: usize = 1 << 16;
+const MOST_CLIPS: usize = 4096;
 const MOST_BYTES: u64 = 64 << 20;
 const LONGEST_NAME: usize = 200;
 const WRITTEN_EVERY: Duration = Duration::from_secs(10);
@@ -41,7 +44,7 @@ pub struct Unsaved {
     folder: Option<PathBuf>,
     written_at: Option<PathBuf>,
     writes: Option<JoinHandle<Result<()>>>,
-    times_changed: [u64; 2],
+    times_changed: [u64; 3],
     waited: Duration,
     drawn: BTreeMap<PathBuf, Arc<Heights>>,
 }
@@ -89,8 +92,59 @@ fn called_in(table: &Table) -> Vec<[Id; 2]> {
         .collect()
 }
 
-fn written(scene: &Path, text: String, pictures: &[Beside], called: &[[Id; 2]]) -> String {
-    let said = |path: &Path| Value::String(path.to_string_lossy().into_owned());
+fn said(path: &Path) -> Value {
+    Value::String(path.to_string_lossy().into_owned())
+}
+
+fn stands_at(file: &str, path: &Path) -> bool {
+    path.is_absolute() && stays_within(Path::new(file)) && path.ends_with(file)
+}
+
+fn a_clip_as_text(Reclipped { file, path, clip }: &Reclipped) -> Value {
+    let named = [
+        (FILE.to_owned(), Value::String(file.clone())),
+        (PATH.to_owned(), said(path)),
+    ];
+    let text = clip
+        .as_ref()
+        .map(|clip| (CLIP.to_owned(), Value::String(clip.written())));
+
+    Value::Table(named.into_iter().chain(text).collect())
+}
+
+fn a_clip_left(written: &Value) -> Option<Reclipped> {
+    let said = |key: &str| written.get(key).and_then(Value::as_str);
+    let (file, path) = (said(FILE)?, PathBuf::from(said(PATH)?));
+
+    if !stands_at(file, &path) || name_of_a_made_clip(&path).is_none() {
+        return None;
+    }
+
+    let clip = said(CLIP)
+        .map(MadeClip::read)
+        .transpose()
+        .inspect_err(|error| {
+            tracing::warn!(
+                file,
+                error = error as &dyn std::error::Error,
+                "a clip that was changed and not saved cannot be read"
+            );
+        })
+        .ok()?;
+
+    Some(Reclipped {
+        file: file.to_owned(),
+        path,
+        clip: clip.map(Arc::new),
+    })
+}
+
+fn written(
+    scene: &Path,
+    text: String,
+    (pictures, clips): (&[Beside], &[Reclipped]),
+    called: &[[Id; 2]],
+) -> String {
     let pictures = pictures
         .iter()
         .map(|Beside { place, drawn, .. }| {
@@ -111,6 +165,12 @@ fn written(scene: &Path, text: String, pictures: &[Beside], called: &[[Id; 2]]) 
 
     if !pictures.is_empty() {
         table.insert(PICTURES.to_owned(), Value::Array(pictures));
+    }
+
+    if !clips.is_empty() {
+        let clips = clips.iter().map(a_clip_as_text).collect();
+
+        table.insert(CLIPS.to_owned(), Value::Array(clips));
     }
 
     if !called.is_empty() {
@@ -170,11 +230,7 @@ fn drawn_by(place: &Path, written: &Value) -> Option<Drawn> {
         Path::new(said(DRAWN)?),
     );
 
-    let is_sound = path.is_absolute()
-        && stays_within(Path::new(file))
-        && path.ends_with(file)
-        && named.components().count() == 1
-        && stays_within(named);
+    let is_sound = stands_at(file, &path) && named.components().count() == 1 && stays_within(named);
 
     if !is_sound {
         return None;
@@ -270,11 +326,20 @@ impl Unsaved {
             .take(MOST_PICTURES)
             .filter_map(|written| drawn_by(&place, written))
             .collect();
+        let clips = table
+            .get(CLIPS)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(MOST_CLIPS)
+            .filter_map(a_clip_left)
+            .collect();
 
         Ok(Some(Left {
             kept: Kept {
                 text,
                 pictures,
+                clips,
                 called,
             },
             ago,
@@ -319,13 +384,14 @@ impl Unsaved {
         self.written_at = Some(place.clone());
 
         let pictures = self.put_beside(&place, document.changed_pictures());
+        let clips = document.changed_clips();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
 
         let writes = move || {
             pictures.iter().try_for_each(Beside::write)?;
 
-            let text = written(&scene, text()?, &pictures, &called);
+            let text = written(&scene, text()?, (&pictures, &clips), &called);
             let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();
 
             write_whole(&place, &[text.as_bytes()]).map_err(|source| Error::Keeping {
@@ -390,7 +456,7 @@ impl Unsaved {
         let written = self.ends_writing();
 
         self.waited = Duration::ZERO;
-        self.times_changed = [0; 2];
+        self.times_changed = [0; 3];
         self.drawn.clear();
 
         let gone = fs::remove_file(&place);
@@ -420,11 +486,11 @@ mod fuzzed;
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::Path, process};
+    use std::{env, fs, path::Path, process, sync::Arc};
 
-    use laurus_scene::Id;
+    use laurus_scene::{Id, MadeClip};
 
-    use super::{KIND, LONGEST_NAME, Unsaved, named_after};
+    use super::{KIND, LONGEST_NAME, Reclipped, Unsaved, a_clip_as_text, a_clip_left, named_after};
 
     #[test]
     fn a_name_is_one_file_however_deep_or_long_the_path_is() {
@@ -491,5 +557,25 @@ drawn = \"../../hills.png\"
             [["lamp", "lantern"].map(|text| Id::new(text).expect("an id"))]
         );
         assert_eq!(elsewhere, before);
+    }
+
+    #[test]
+    fn a_clip_left_unsaved_is_read_as_it_was_and_one_that_leads_elsewhere_is_not() {
+        let clip = Some(Arc::new(MadeClip::from_a_clip("walk")));
+        let left = |file: &str, clip: &Option<Arc<MadeClip>>| Reclipped {
+            file: file.to_owned(),
+            path: Path::new("/somewhere").join(file),
+            clip: clip.clone(),
+        };
+
+        let [made, removed, elsewhere] = [
+            left("fox.clips/leap.toml", &clip),
+            left("fox.clips/leap.toml", &None),
+            left("../fox.clips/leap.toml", &clip),
+        ];
+
+        assert_eq!(a_clip_left(&a_clip_as_text(&made)), Some(made));
+        assert_eq!(a_clip_left(&a_clip_as_text(&removed)), Some(removed));
+        assert_eq!(a_clip_left(&a_clip_as_text(&elsewhere)), None);
     }
 }

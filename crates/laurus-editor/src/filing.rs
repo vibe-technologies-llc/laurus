@@ -6,13 +6,13 @@ use std::{
 };
 
 use laurus_asset::write_through;
-use laurus_scene::Id;
+use laurus_scene::{Id, folder_of_the_clips_of};
 
 use crate::{
     document::{Document, Moved, called_after},
     dragging::Refused,
     error::{Error, Result},
-    files::relative,
+    files::{Kind, relative},
 };
 
 const MOST_BYTES_LOOKED_THROUGH: u64 = 8 << 20;
@@ -54,6 +54,23 @@ fn tidied(path: &Path) -> PathBuf {
     }
 
     tidy
+}
+
+pub fn with_the_clips_beside([from, to]: &Moved) -> Vec<Moved> {
+    let clips_of = |model: &Path| {
+        let name = model.file_name()?.to_str()?;
+
+        Some(model.with_file_name(folder_of_the_clips_of(name)))
+    };
+    let whole = [from.clone(), to.clone()];
+
+    let clips = [from, to]
+        .iter()
+        .all(|model| Kind::of(model) == Some(Kind::Model))
+        .then(|| Some([clips_of(from)?, clips_of(to)?]))
+        .flatten();
+
+    [whole].into_iter().chain(clips).collect()
 }
 
 fn moved_to(path: &Path, [from, to]: &Moved) -> Option<PathBuf> {
@@ -183,6 +200,26 @@ impl Shelves {
         {
             if self.renamed(placed, &self.beside, &moved).is_some() {
                 return Err(Refused::PlacedHere);
+            }
+        }
+
+        let go_along = with_the_clips_beside(&moved);
+
+        if let Some([_, to]) = go_along
+            .iter()
+            .skip(1)
+            .find(|[from, to]| from.is_dir() && fs::symlink_metadata(to).is_ok())
+        {
+            return Err(Refused::NameIsTaken(
+                relative(&self.project, to).unwrap_or_default(),
+            ));
+        }
+
+        for clip in document.changed_clips() {
+            let path = tidied(&std::path::absolute(&clip.path).unwrap_or(clip.path));
+
+            if go_along.iter().any(|[from, _]| path.starts_with(from)) {
+                return Err(Refused::ClipsAreChanged);
             }
         }
 
@@ -358,7 +395,15 @@ pub fn moves(moved: &Moved) -> Result<()> {
         made(folder)?;
     }
 
-    fs::rename(from, to).map_err(failed)
+    fs::rename(from, to).map_err(failed)?;
+
+    with_the_clips_beside(moved)
+        .into_iter()
+        .skip(1)
+        .filter(|[from, to]| from.is_dir() && !to.exists())
+        .try_for_each(|[from, to]| {
+            fs::rename(&from, &to).map_err(|source| Error::Moving { from, to, source })
+        })
 }
 
 pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {

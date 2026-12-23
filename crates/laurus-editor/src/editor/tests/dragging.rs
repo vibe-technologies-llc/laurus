@@ -4,7 +4,7 @@ use egui::{Pos2, Rect, vec2};
 use laurus_asset::{Pack, Packing, Plain};
 use laurus_platform::{Button, Event, Key, Modifiers, Position, Press};
 use laurus_runtime::Opened;
-use laurus_scene::{Id, Model};
+use laurus_scene::{Id, MadeClip, Model};
 
 use super::{A_PROJECT, CONTROL, Driven, button, id, key_event, looks::WINDOWS, moved};
 use crate::{dock::Pane, look};
@@ -1199,6 +1199,49 @@ fn a_file_moved_into_another_folder_is_named_anew_and_undo_moves_it_back() {
     driven.press_with_control(Key::KeyY);
 
     assert!(after.is_file() && !before.exists());
+}
+
+#[test]
+fn the_clips_made_of_a_model_go_along_as_it_is_moved_and_come_back_with_it() {
+    let Some(mut driven) = Driven::to_drag_in("drag-move-clips") else {
+        return;
+    };
+
+    let before = driven.game().join("models/chair.clips/creaks.toml");
+    let after = driven.game().join("props/chair.clips/creaks.toml");
+    let clip = MadeClip::from_nothing(1.0);
+
+    fs::create_dir_all(before.parent().expect("a folder")).expect("a folder");
+    fs::write(&before, clip.written()).expect("a clip");
+
+    let document = driven.editor.bench.document.as_mut().expect("a scene");
+
+    document
+        .takes_in_a_clip("models/chair.clips/creaks.toml", &before)
+        .expect("it is read");
+    driven.carries_into_props();
+    driven.lets_go();
+
+    assert!(after.is_file() && !before.exists());
+
+    let document = driven.editor.bench.document.as_mut().expect("a scene");
+
+    document.follows_its_clips().expect("nothing is amiss");
+
+    assert!(document.clips_held_over().is_empty());
+
+    driven.press_with_control(Key::KeyZ);
+
+    let document = driven.editor.bench.document.as_mut().expect("a scene");
+
+    document.follows_its_clips().expect("nothing is amiss");
+
+    assert!(before.is_file() && !after.exists());
+    assert_eq!(document.can_undo(), None);
+    assert_eq!(
+        document.clips_held_over()["models/chair.clips"]["creaks"].as_deref(),
+        Some(&clip)
+    );
 }
 
 #[test]

@@ -3,7 +3,10 @@ use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_render::{Flat, View};
 use laurus_runtime::Stage;
 
-use super::viewport::{LEAST_HIGH, MOST_HIGH, Sight, Viewport, turned, where_it_stands};
+use super::{
+    posing,
+    viewport::{LEAST_HIGH, MOST_HIGH, Sight, Viewport, turned, where_it_stands},
+};
 use crate::{
     aloud::{self, Steps},
     bench::{Ask, Bench},
@@ -28,6 +31,10 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String
 
     if bench.plays {
         return "View, playing. Enter goes into the game, Escape comes out of it".to_owned();
+    }
+
+    if let Some(posed) = posing::told(bench, sight.stage) {
+        return posed;
     }
 
     let Some(foremost) = &bench.foremost else {
@@ -233,6 +240,16 @@ impl Viewport {
         camera: &Camera,
         steps: (Steps, i32),
     ) {
+        if bench.clipping.poses() {
+            let tool = bench.tool;
+
+            self.poses_by_keys((bench, stage), |handles| {
+                changed(tool, handles, camera, steps)
+            });
+
+            return;
+        }
+
         let hand = bench.hand();
         let Some(handles) = self.handles(bench, stage) else {
             return;

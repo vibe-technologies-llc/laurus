@@ -1,0 +1,234 @@
+use laurus_scene::{Began, Channel, Curve, Key, Keyed, MadeClip, Onward};
+
+use super::{
+    Whose, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not,
+    keying::moments_of, moment_of, moves_keys, moves_to, pastes_keys, removes_a_mark, removes_keys,
+    sets_a_key, stands_kept, takes_otherwise, thousandths, value_shown,
+};
+
+const ARM: &str = "left arm";
+const HIPS: &str = "hips";
+
+fn of(joint: &str) -> Whose {
+    Whose::Joint(joint.to_owned())
+}
+
+fn keyed() -> MadeClip {
+    let mut clip = MadeClip::from_nothing(2.0);
+
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 0.0, [0.0, 0.0, 0.0]);
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 1.0, [0.0, 0.0, 80.0]);
+    sets_a_key(&mut clip, (HIPS, Channel::Place), 1.0, [0.0, 0.2, 0.0]);
+    sets_a_key(&mut clip, (HIPS, Channel::Turn), 1.5, [0.0, 30.0, 0.0]);
+
+    clip
+}
+
+#[test]
+fn the_row_of_all_has_a_key_wherever_any_joint_has_one_and_a_joint_only_its_own() {
+    let clip = keyed();
+
+    assert_eq!(moments_of(&clip, &Whose::All), [0.0, 1.0, 1.5]);
+    assert_eq!(moments_of(&clip, &of(ARM)), [0.0, 1.0]);
+    assert_eq!(moments_of(&clip, &of(HIPS)), [1.0, 1.5]);
+    assert!(moments_of(&clip, &of("tail")).is_empty());
+}
+
+#[test]
+fn moving_a_key_of_all_moves_every_joints_and_one_of_a_joint_only_its_own() {
+    let mut all = keyed();
+    let mut one = keyed();
+
+    moves_keys(&mut all, &Whose::All, 1000, 1.2);
+    moves_keys(&mut one, &of(ARM), 1000, 1.2);
+
+    assert_eq!(moments_of(&all, &Whose::All), [0.0, 1.2, 1.5]);
+    assert_eq!(moments_of(&one, &Whose::All), [0.0, 1.0, 1.2, 1.5]);
+    assert_eq!(moments_of(&one, &of(HIPS)), [1.0, 1.5]);
+}
+
+#[test]
+fn a_key_moved_onto_another_of_its_channel_takes_its_place_and_none_is_moved_before_the_start() {
+    let mut clip = keyed();
+
+    moves_keys(&mut clip, &of(ARM), 1000, -3.0);
+
+    let turned = &clip.joints[ARM].turn;
+
+    assert_eq!(turned.count(), 1);
+    assert_eq!(
+        turned.get(0).map(|key| (key.at, key.is)),
+        Some((0.0, Keyed::Three([0.0, 0.0, 80.0])))
+    );
+
+    let kept = clip.clone();
+
+    moves_keys(&mut clip, &of(ARM), 0, 0.0);
+
+    assert_eq!(clip, kept);
+}
+
+#[test]
+fn a_key_is_eased_as_told_and_the_next_set_after_it_goes_on_as_it_does() {
+    let mut clip = keyed();
+
+    eases_keys(&mut clip, &of(ARM), 1000, Onward::Holds);
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 1.4, [10.0, 0.0, 0.0]);
+
+    assert_eq!(moment_of(&clip, &of(ARM), 1000), Some(Onward::Holds));
+    assert_eq!(moment_of(&clip, &of(ARM), 1400), Some(Onward::Holds));
+    assert_eq!(moment_of(&clip, &of(ARM), 0), Some(Onward::default()));
+    assert_eq!(moment_of(&clip, &of(ARM), 700), None);
+}
+
+#[test]
+fn a_joint_whose_last_key_is_removed_is_let_go_of() {
+    let mut clip = keyed();
+
+    removes_keys(&mut clip, &Whose::All, 1000);
+
+    assert_eq!(moments_of(&clip, &Whose::All), [0.0, 1.5]);
+
+    removes_keys(&mut clip, &of(ARM), 0);
+
+    assert!(!clip.joints.contains_key(ARM));
+    assert!(clip.joints.contains_key(HIPS));
+}
+
+#[test]
+fn between_two_keys_a_turn_goes_the_short_way_round_and_a_size_nothing_is_said_of_is_whole() {
+    let mut clip = keyed();
+    let at = |clip: &MadeClip, channel| value_shown(clip, (ARM, channel), 0.5, None);
+
+    let half = at(&clip, Channel::Turn);
+
+    assert!((half[2] - 40.0).abs() < 0.02, "{half:?}");
+    assert_eq!(at(&clip, Channel::Size), [1.0; 3]);
+
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 0.0, [0.0, 0.0, 170.0]);
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 1.0, [0.0, 0.0, -170.0]);
+
+    let about = at(&clip, Channel::Turn);
+
+    assert!((about[2].abs() - 180.0).abs() < 0.02, "{about:?}");
+}
+
+#[test]
+fn keeping_how_a_joint_stands_keys_what_is_keyed_of_it_and_a_turn_where_nothing_is() {
+    let mut clip = keyed();
+
+    stands_kept(&mut clip, &[HIPS.to_owned(), "neck".to_owned()], 0.5, None);
+
+    let hips = &clip.joints[HIPS];
+    let neck = &clip.joints["neck"];
+
+    assert_eq!(
+        [hips.turn.count(), hips.place.count(), hips.size.count()],
+        [2, 2, 0]
+    );
+    assert_eq!(
+        [neck.turn.count(), neck.place.count(), neck.size.count()],
+        [1, 0, 0]
+    );
+}
+
+#[test]
+fn what_is_copied_of_a_moment_is_put_down_at_another_with_its_easing_and_read_from_text() {
+    let mut clip = keyed();
+
+    eases_keys(&mut clip, &Whose::All, 1000, Onward::Eases(Curve::Linear));
+
+    let copied = copied_from(&clip, &Whose::All, 1000).expect("keys at one second");
+    let read = MadeClip::read(&copied.written()).expect("a clip of what was copied");
+
+    assert_eq!(read, copied);
+    assert_eq!(copied_from(&clip, &Whose::All, 700), None);
+
+    pastes_keys(&mut clip, &read, 1.8, None);
+
+    let turned = clip.joints[ARM].turn.get(2).copied();
+
+    assert_eq!(
+        turned,
+        Some(Key {
+            at: 1.8,
+            is: Keyed::Three([0.0, 0.0, 80.0]),
+            goes: Onward::Eases(Curve::Linear)
+        })
+    );
+    assert_eq!(moments_of(&clip, &of(HIPS)), [1.0, 1.5, 1.8]);
+}
+
+#[test]
+fn a_clip_sped_up_or_cut_keeps_its_keys_and_marks_at_the_same_moment_of_what_it_came_of() {
+    let mut clip = MadeClip::from_a_clip("walk");
+
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 0.2, [5.0, 0.0, 0.0]);
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 0.8, [9.0, 0.0, 0.0]);
+
+    let mark = adds_a_mark(&mut clip, 0.6).expect("room for a mark");
+
+    changes_a_mark(&mut clip, mark, |mark| mark.lasts = 0.2);
+
+    let was = clip.clone();
+
+    takes_otherwise(&mut clip, |taken| taken.pace = 2.0);
+
+    assert_eq!(moments_of(&clip, &of(ARM)), [0.1, 0.4]);
+    assert_eq!([clip.marks[0].seconds, clip.marks[0].lasts], [0.3, 0.1]);
+
+    takes_otherwise(&mut clip, |taken| taken.pace = 1.0);
+
+    assert_eq!(clip, was);
+
+    takes_otherwise(&mut clip, |taken| taken.begins = 0.4);
+
+    assert_eq!(moments_of(&clip, &of(ARM)), [0.4]);
+    assert_eq!(clip.marks[0].seconds, 0.2);
+
+    takes_otherwise(&mut clip, |taken| taken.mirrored = true);
+
+    assert_eq!(moments_of(&clip, &of(ARM)), [0.4]);
+    assert!(matches!(&clip.origin, Began::Clip(taken) if taken.mirrored));
+}
+
+#[test]
+fn a_mark_is_moved_within_the_clip_told_otherwise_and_removed() {
+    let mut clip = keyed();
+
+    let first = adds_a_mark(&mut clip, 0.5).expect("room for a mark");
+    let second = adds_a_mark(&mut clip, 1.0).expect("room for a mark");
+
+    changes_a_mark(&mut clip, first, |mark| {
+        mark.seconds = -4.0;
+        mark.tells = "step".to_owned();
+    });
+
+    assert_eq!(
+        (clip.marks[0].seconds, clip.marks[0].tells.as_str()),
+        (0.0, "step")
+    );
+
+    removes_a_mark(&mut clip, second);
+    removes_a_mark(&mut clip, 7);
+
+    assert_eq!(clip.marks.len(), 1);
+}
+
+#[test]
+fn a_joint_said_to_add_or_not_keeps_its_keys_where_nothing_is_beneath_them() {
+    let mut clip = keyed();
+
+    let before = clip.joints[ARM].turn.clone();
+
+    is_added_or_not(&mut clip, ARM, true, None);
+
+    assert!(clip.joints[ARM].adds);
+    assert_eq!(clip.joints[ARM].turn, before);
+}
+
+#[test]
+fn a_moment_is_held_to_a_thousandth_of_a_second() {
+    assert_eq!(moves_to(0.123_456), 0.123);
+    assert_eq!(thousandths(moves_to(0.123_456)), 123);
+}

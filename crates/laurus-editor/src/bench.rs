@@ -22,6 +22,7 @@ use tracing::Level;
 
 use crate::{
     bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
+    clipping::Clipping,
     dock::{Pane, workspaces::Workspace},
     document::{
         Among, Document, Grid, Hand, Placing, Refusal, StillSaid, Texts, Toward, around,
@@ -188,6 +189,7 @@ pub struct Bench {
     pub display: ImageDescription,
     pub picks: Option<(String, String)>,
     pub key: Option<KeyOfALane>,
+    pub clipping: Clipping,
     pub holds_the_timeline: bool,
     pub scripts: Scripts,
     typed_at: Option<(Hand, f64)>,
@@ -255,6 +257,7 @@ impl Bench {
             display: ImageDescription::UNDESCRIBED,
             picks: None,
             key: None,
+            clipping: Clipping::default(),
             holds_the_timeline: false,
             typed_at: None,
             scripts: Scripts::default(),
@@ -393,6 +396,7 @@ impl Bench {
         }
 
         if let Some(document) = &mut self.document {
+            document.clips_go_along(&moving.moved);
             document.names_anew(moving.moved.clone(), &moving.names);
         }
 
@@ -409,7 +413,11 @@ impl Bench {
         for moved in &to_move {
             let done = filing::moves(moved);
 
-            self.tried(done);
+            if self.tried(done).is_some()
+                && let Some(document) = &mut self.document
+            {
+                document.clips_go_along(moved);
+            }
         }
 
         if !to_move.is_empty() {
@@ -773,6 +781,10 @@ impl Bench {
     }
 
     pub fn removes_the_chosen_key(&mut self) -> bool {
+        if self.removes_what_is_chosen_of_the_clip() {
+            return true;
+        }
+
         self.key
             .take()
             .zip(self.document.as_mut())
@@ -781,6 +793,7 @@ impl Bench {
 
     pub fn choose(&mut self, id: &Id, adds: bool) {
         self.key = None;
+        self.clipping.chosen = None;
 
         if !adds {
             self.chosen.clear();
@@ -800,12 +813,14 @@ impl Bench {
 
     pub fn choose_all(&mut self, ids: BTreeSet<Id>) {
         self.key = None;
+        self.clipping.chosen = None;
         self.foremost = ids.first().cloned();
         self.chosen = ids;
     }
 
     pub fn choose_nothing(&mut self) {
         self.key = None;
+        self.clipping.chosen = None;
         self.chosen.clear();
         self.foremost = None;
     }
@@ -968,6 +983,12 @@ impl Bench {
     }
 
     pub fn copy_the_chosen(&self, context: &egui::Context) -> bool {
+        if let Some(keys) = self.keys_copied() {
+            context.copy_text(keys);
+
+            return true;
+        }
+
         let Some(document) = &self.document else {
             return false;
         };
@@ -982,12 +1003,16 @@ impl Bench {
     }
 
     pub fn cut_the_chosen(&mut self, context: &egui::Context) {
-        if self.copy_the_chosen(context) {
+        if self.copy_the_chosen(context) && !self.removes_what_is_chosen_of_the_clip() {
             self.delete_the_chosen();
         }
     }
 
     pub fn paste(&mut self, text: &str) {
+        if self.pastes_into_the_clip(text) {
+            return;
+        }
+
         let pasted = self.document.as_mut().map(|document| document.paste(text));
 
         if let Some(pasted) = pasted.and_then(|pasted| self.tried(pasted)) {

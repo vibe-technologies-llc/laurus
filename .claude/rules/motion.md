@@ -9,6 +9,13 @@ paths:
   - "crates/laurus-runtime/src/models/made.rs"
   - "crates/laurus-scene/src/made_clip.rs"
   - "crates/laurus-editor/src/moving.rs"
+  - "crates/laurus-editor/src/clipping.rs"
+  - "crates/laurus-editor/src/clipping/**"
+  - "crates/laurus-editor/src/document/clips.rs"
+  - "crates/laurus-editor/src/panels/clips.rs"
+  - "crates/laurus-editor/src/panels/clips/**"
+  - "crates/laurus-editor/src/panels/posing.rs"
+  - "crates/laurus-editor/src/editor/tests/clips.rs"
   - "scenes/**"
 ---
 
@@ -471,8 +478,59 @@ marks are in the seconds of what is made and a key near the end is joined with t
   made anew for it and goes on from the `seconds` its motion says.
 - **`HeldOver` stands over the files**: whoever edits hands the stage the clips as they are held, or that one is gone
   (`holds_clips`), and only what changed is worked out again, in the same frame.
+- **One clip is shown alone while it is made** (`Stage::shows_a_clip_alone`): no layer, gait, reach or foot on the ground moves the
+  model besides, and it need have no `motion`
+  (`a_clip_shown_alone_is_all_a_model_does_whatever_moves_it_or_nothing_does`). What is posed would otherwise be keyed with what was laid over it.
 - An export and a pack take the clips of every model they take, and the models those are from (`takes_the_clips_made_of`).
   There is nothing of them to cook.
+
+## The Clips pane
+
+`panels/clips.rs`, below the viewport in the workspace that animates, makes and changes the clips of the model chosen, or of the one
+the chosen thing hangs from. One is made from a clip that came with the model, as a copy of one made, or from nothing.
+
+- **It shows the file and nothing worked out of it** (`Sheet`): a row for marks, one of all joints, and one a joint, hung as the
+  skeleton hangs, with a diamond for each moment any channel of it is keyed at. Joints the model no longer has come last, in `WARNING`. The
+  ruler, its scale and its diamonds are the Timeline pane's.
+- **Clips are part of the document** (`document/clips.rs`): each edit is a deed with its `Hand`, undone in the order it was done among those of the
+  scene (`a_clip_and_what_was_done_to_the_scene_are_undone_in_the_order_they_were_done`), kept beside the scene by what a crash leaves
+  (`a_clip_left_unsaved_by_a_crash_is_taken_up_again`), and written when the scene is saved
+  (`a_clip_begun_is_written_beside_its_model_when_the_scene_is_saved_and_gone_when_undone`). A second way to save would be one more thing to forget.
+- **What is written elsewhere is taken up beside what was changed here**, joint by joint
+  (`what_was_written_elsewhere_of_a_clip_is_taken_up_beside_what_was_changed_here`). A file that is no clip is said to be so and never written over
+  (`a_clip_that_cannot_be_read_says_why_and_is_not_written_over`,
+  `a_broken_clip_is_not_taken_in_and_one_broken_elsewhere_keeps_the_scene_from_being_saved`).
+- **The clips of a model go along when it is moved** in the Files pane and come back when that is undone (`with_the_clips_beside`,
+  `the_clips_made_of_a_model_go_along_as_it_is_moved_and_come_back_with_it`), since where they lie is what says whose they are. One changed
+  and not saved keeps it where it is.
+- **A drag is worked out from the clip as the press found it** (`changes_the_clip_by_hand`), so a key dragged over another and on leaves that
+  one where it was. A key dragged onto another and let go takes its place.
+- **Moments are whole thousandths of a second** (`thousandths`), so a key is found again by its moment after an undo. Snapping draws to keys, marks,
+  the playhead and the ends, else to tenths.
+- **Cutting or speeding a clip up keeps its keys and marks at the same moment of what it came of** (`takes_otherwise`,
+  `a_clip_sped_up_or_cut_keeps_its_keys_and_marks_at_the_same_moment_of_what_it_came_of`), since they are written in the seconds of what is made.
+- **A joint keyed first in a clip made from another adds to it, in one from nothing stands in its place**, and saying otherwise says its keys anew
+  so that it stands as it did (`is_added_or_not`,
+  `a_key_for_a_stance_brings_it_back_whether_it_is_added_or_stands_in_place`).
+- **Copied keys are a clip in text**, so they are put down at the playhead of any clip and of any editor
+  (`what_is_copied_of_a_moment_is_put_down_at_another_with_its_easing_and_read_from_text`).
+
+## Posing in the view
+
+While the pane stands at a moment the joints of the model are drawn over it (`Joints`, `panels/posing.rs`) and the tools of the view hold
+the joint chosen and not the model. Scrubbing stands at one, and the toggle beside Play lets it go.
+
+- **A joint is dragged by its dot or by the handles** on the one chosen (`Posed`, `clipping/posing.rs`): turned about itself, or led somewhere
+  (`Rig::leads`). What is led with it is told by the skeleton (`Rig::led`): a hand or a foot takes its limb along and stays turned as it was, the hips
+  carry the whole, and any other joint swings the bone above it
+  (`a_hand_and_a_foot_take_their_limb_along_and_what_ends_none_swings_the_bone_above_it`). A limb is two bones nearly alike in length that have
+  another side by name, or that hang on in one line where nothing has.
+- **It is keyed at the playhead, once a drag** (`a_hand_pulled_in_the_view_takes_its_arm_along_and_is_keyed_once_where_the_playhead_is`), and shown as the clip
+  has it all the while, so what is let go of is what was seen. Escape gives it up.
+- **A click beside every joint lets go of the joint, and the next is the view's own**, or a miss would choose something else and lose the clip.
+- **A pose is mirrored to the other side on demand** (`mirrors_the_pose`): the joint chosen and all below it, by the reflection a mirrored
+  clip is made with, only what differs being keyed. From the hips the whole pose changes sides.
+- Near an end that is joined to the other a key is joined with the rest, so a pose keyed there is not wholly the one shown.
 
 ## Marks of a model
 

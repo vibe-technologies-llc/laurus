@@ -1,6 +1,7 @@
 mod among;
 mod beside;
 mod calling;
+mod clips;
 mod cutting;
 mod pictures;
 mod standing_in;
@@ -19,13 +20,14 @@ use std::{
 };
 
 use laurus_asset::Heights;
-use laurus_runtime::PrefabFiles;
-use laurus_scene::{Id, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
+use laurus_runtime::{HeldOver, PrefabFiles};
+use laurus_scene::{Id, MadeClip, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
 
 pub use self::{
     among::{Among, Toward},
     beside::{Beside, Hung},
     calling::{StillSaid, Told, Unfit, Unfollowed, called_anew},
+    clips::Reclipped,
     cutting::{Grid, Refusal, around},
     pictures::Drawn,
     standing_in::{Placing, Texts},
@@ -33,6 +35,7 @@ pub use self::{
 use self::{
     among::{PUTS_IN_ORDER, sequences_in_order, stand_alone_in},
     calling::Calling,
+    clips::{ClipSides, Clips},
     pictures::{Pictures, Sides},
 };
 use crate::{
@@ -74,6 +77,7 @@ struct Deed {
     called: Vec<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
+    clips: BTreeMap<String, ClipSides>,
     packs: Option<Packs>,
     moved: Vec<Moved>,
     bytes_of_pictures: usize,
@@ -87,6 +91,7 @@ struct Difference {
     called: Vec<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
+    clips: BTreeMap<String, ClipSides>,
     packs: Option<Packs>,
     moved: Vec<Moved>,
 }
@@ -95,6 +100,7 @@ struct Difference {
 pub struct Kept {
     pub text: String,
     pub pictures: Vec<Drawn>,
+    pub clips: Vec<Reclipped>,
     pub called: Vec<[Id; 2]>,
 }
 
@@ -120,6 +126,7 @@ pub struct Document {
     as_saved: Scene,
     on_disk: Option<u64>,
     pictures: Pictures,
+    clips: Clips,
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
     packs_changed: bool,
@@ -146,6 +153,8 @@ pub struct Editing<'a> {
     whole_before: Option<Parts>,
     pictures: &'a mut Pictures,
     pictures_before: BTreeMap<String, Arc<Heights>>,
+    clips: &'a mut Clips,
+    clips_before: BTreeMap<String, Option<Arc<MadeClip>>>,
 }
 
 impl Editing<'_> {
@@ -194,12 +203,19 @@ impl Editing<'_> {
                 .or_insert(before);
         }
     }
+
+    pub fn clip(&mut self, file: &str, clip: Option<Arc<MadeClip>>) {
+        if let Some(before) = self.clips.becomes(file, clip) {
+            self.clips_before.entry(file.to_owned()).or_insert(before);
+        }
+    }
 }
 
 impl Difference {
     fn is_nothing(&self) -> bool {
         !self.is_of_the_scene()
             && self.pictures.is_empty()
+            && self.clips.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -217,6 +233,7 @@ impl From<Deed> for Difference {
             called: deed.called,
             whole: deed.whole,
             pictures: deed.pictures,
+            clips: deed.clips,
             packs: deed.packs,
             moved: deed.moved,
         }
@@ -225,7 +242,7 @@ impl From<Deed> for Difference {
 
 impl Deed {
     fn size(&self) -> usize {
-        self.entities.len() + self.strays.len() + 1
+        self.entities.len() + self.strays.len() + self.clips.len() + 1
     }
 
     fn goes_on_with(&mut self, number: u64, difference: Difference) {
@@ -258,6 +275,13 @@ impl Deed {
                 .or_insert([before, after]);
         }
 
+        for (file, [before, after]) in difference.clips {
+            self.clips
+                .entry(file)
+                .and_modify(|sides| sides[1].clone_from(&after))
+                .or_insert([before, after]);
+        }
+
         if let Some([before, after]) = difference.packs {
             match &mut self.packs {
                 Some(sides) => sides[1] = after,
@@ -273,6 +297,7 @@ impl Deed {
             all.retain(|_, [before, after]| before != after);
         }
 
+        self.clips.retain(|_, [before, after]| before != after);
         self.whole.take_if(|[before, after]| before == after);
         self.packs.take_if(|[before, after]| before == after);
     }
@@ -282,6 +307,7 @@ impl Deed {
             && self.strays.is_empty()
             && self.whole.is_none()
             && self.pictures.is_empty()
+            && self.clips.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -311,6 +337,7 @@ impl Document {
             as_saved: scene.clone(),
             on_disk: what_is_at(path),
             pictures: Pictures::default(),
+            clips: Clips::default(),
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
             packs_changed: false,
@@ -339,8 +366,12 @@ impl Document {
         self.revision
     }
 
-    pub const fn times_changed(&self) -> [u64; 2] {
-        [self.revision, self.pictures.times_drawn()]
+    pub const fn times_changed(&self) -> [u64; 3] {
+        [
+            self.revision,
+            self.pictures.times_drawn(),
+            self.clips.times_changed(),
+        ]
     }
 
     pub fn path(&self) -> &Path {
@@ -364,7 +395,21 @@ impl Document {
     }
 
     pub fn is_unsaved(&self) -> bool {
-        self.now() != self.saved || self.pictures.are_changed_from_what_is_written()
+        self.now() != self.saved
+            || self.pictures.are_changed_from_what_is_written()
+            || self.clips.are_changed()
+    }
+
+    pub fn clip(&self, file: &str) -> Option<&Arc<MadeClip>> {
+        self.clips.now(file)
+    }
+
+    pub fn takes_in_a_clip(&mut self, file: &str, path: &Path) -> Result<()> {
+        self.clips.takes_in(file, path)
+    }
+
+    pub fn clips_held_over(&self) -> BTreeMap<String, HeldOver> {
+        self.clips.held_over()
     }
 
     pub fn picture(&self, file: &str) -> Option<&Arc<Heights>> {
@@ -508,6 +553,8 @@ impl Document {
             whole_before: None,
             pictures: &mut self.pictures,
             pictures_before: BTreeMap::new(),
+            clips: &mut self.clips,
+            clips_before: BTreeMap::new(),
         };
 
         let said = with(&mut editing);
@@ -517,6 +564,7 @@ impl Document {
             called,
             whole_before,
             pictures_before,
+            clips_before,
             ..
         } = editing;
 
@@ -533,6 +581,7 @@ impl Document {
             called,
             whole,
             pictures: self.pictures.changed_since(pictures_before),
+            clips: self.clips.changed_since(clips_before),
             packs: None,
             moved: Vec::from_iter(moved),
         };
@@ -639,6 +688,7 @@ impl Document {
                 called: difference.called,
                 whole: difference.whole,
                 pictures: difference.pictures,
+                clips: difference.clips,
                 packs: difference.packs,
                 moved: difference.moved,
                 bytes_of_pictures: 0,
@@ -684,6 +734,10 @@ impl Document {
 
         for (file, sides) in &deed.pictures {
             self.pictures.becomes(file, &sides[usize::from(after)]);
+        }
+
+        for (file, sides) in &deed.clips {
+            self.clips.becomes(file, sides[usize::from(after)].clone());
         }
 
         for (id, written) in deed.side(after) {
@@ -807,6 +861,7 @@ impl Document {
             .written_elsewhere(|file| is_named_in(scene, file));
 
         self.follows_its_pictures(elsewhere.iter().map(String::as_str))?;
+        self.follows_its_clips()?;
 
         let scene = &self.scene;
 
@@ -814,6 +869,7 @@ impl Document {
             refuses_what_wants_a_lock(&drawn.path)?;
         }
 
+        self.clips.may_be_written()?;
         refuses_what_wants_a_lock(&self.path)?;
 
         if self
@@ -827,6 +883,7 @@ impl Document {
     }
 
     fn writes_the_scene(&mut self) -> Result<()> {
+        self.clips.write()?;
         self.prefabs
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
@@ -907,6 +964,29 @@ impl Document {
         went.map(|()| !taken_up.is_empty())
     }
 
+    pub fn clips_go_along(&mut self, moved: &Moved) {
+        self.clips.go_along(moved);
+    }
+
+    pub fn follows_its_clips(&mut self) -> Result<()> {
+        let is_saved = !self.is_unsaved();
+        let (taken_up, went) = self.clips.written_elsewhere();
+
+        if !taken_up.is_empty() {
+            self.edit(TAKES_UP_WHAT_IS_WRITTEN, None, |editing| {
+                for (file, clip) in taken_up {
+                    editing.clip(&file, clip);
+                }
+            });
+
+            if is_saved {
+                self.saved = self.now();
+            }
+        }
+
+        went
+    }
+
     fn follows_its_scenes(&mut self, files: &BTreeSet<String>) -> Result<bool> {
         let runtime = |source| Error::Runtime { source };
         let on_disk = what_is_at(&self.path);
@@ -944,7 +1024,7 @@ impl Document {
         self.prefabs = prefabs;
         self.as_saved = as_saved;
         self.remembers_what_was_called_otherwise();
-        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, &[]);
+        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, (&[], &[]));
 
         if is_saved {
             self.saved = self.now();
@@ -953,7 +1033,12 @@ impl Document {
         Ok(self.revision != revision)
     }
 
-    fn becomes(&mut self, named: &'static str, scene: Scene, pictures: &[Drawn]) {
+    fn becomes(
+        &mut self,
+        named: &'static str,
+        scene: Scene,
+        (pictures, clips): (&[Drawn], &[Reclipped]),
+    ) {
         self.scene.strays = scene.strays;
         self.edit(named, None, |editing| {
             let gone: Vec<Id> = editing
@@ -977,7 +1062,15 @@ impl Document {
             for Drawn { file, heights, .. } in pictures {
                 editing.draw(file, heights);
             }
+
+            for Reclipped { file, clip, .. } in clips {
+                editing.clip(file, clip.clone());
+            }
         });
+    }
+
+    pub fn changed_clips(&self) -> Vec<Reclipped> {
+        self.clips.changed()
     }
 
     pub fn changed_pictures(&self) -> Vec<Drawn> {
@@ -1008,7 +1101,15 @@ impl Document {
             self.pictures.takes_up(drawn)?;
         }
 
-        self.becomes("take up what was not saved", scene, &kept.pictures);
+        for reclipped in &kept.clips {
+            self.clips.takes_up(reclipped);
+        }
+
+        self.becomes(
+            "take up what was not saved",
+            scene,
+            (&kept.pictures, &kept.clips),
+        );
 
         if let Some(taken_up) = self.done.back_mut() {
             taken_up.called.clone_from(&kept.called);

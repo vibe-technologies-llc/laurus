@@ -1,0 +1,461 @@
+use std::{collections::BTreeSet, mem, sync::Arc};
+
+use laurus_asset::{Clip, Rig, Stance};
+use laurus_runtime::{
+    ClipsOfAModel, in_degrees, key_for_a_stance, stance_by_a_key, turned_by_degrees,
+};
+use laurus_scene::{
+    Began, Channel, Key, Keyed, KeyedJoint, Keys, LONGEST_CLIP, MOST_JOINTS_KEYED,
+    MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, Onward, TakenFrom,
+};
+
+use super::{Kept, Whose, in_seconds, thousandths};
+
+const WRITTEN_A_DEGREE: f64 = 1e2;
+const WRITTEN_A_METRE: f64 = 1e4;
+
+pub struct Beneath {
+    rig: Arc<Rig>,
+    clip: Clip,
+}
+
+fn tidied(channel: Channel, value: [f64; 3]) -> [f64; 3] {
+    let written = match channel {
+        Channel::Turn => WRITTEN_A_DEGREE,
+        Channel::Place | Channel::Size => WRITTEN_A_METRE,
+    };
+
+    value.map(|part| (part * written).round() / written + 0.0)
+}
+
+const fn three(keyed: Keyed) -> [f64; 3] {
+    match keyed {
+        Keyed::Three(three) => three,
+        Keyed::Number(number) => [number; 3],
+        Keyed::Flag(_) => [0.0; 3],
+    }
+}
+
+impl Beneath {
+    pub fn of(clips: &ClipsOfAModel, made: &MadeClip) -> Option<Self> {
+        Some(Self {
+            rig: Arc::clone(clips.as_it_came()),
+            clip: clips.beneath_the_keys_of(made)?,
+        })
+    }
+
+    pub fn stance(&self, joint: &str, at: f64) -> Option<Stance> {
+        let joint = self.rig.joint_named(joint)?;
+
+        self.rig
+            .stances_in(&self.clip, at as f32)
+            .get(joint)
+            .copied()
+    }
+}
+
+fn key_at(keys: &Keys, at: u32) -> Option<usize> {
+    keys.iter().position(|key| thousandths(key.at) == at)
+}
+
+fn is_of(whose: &Whose, joint: &str) -> bool {
+    match whose {
+        Whose::All => true,
+        Whose::Joint(named) => named == joint,
+    }
+}
+
+fn with_keys(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
+    for (_, keyed) in clip
+        .joints
+        .iter_mut()
+        .filter(|(joint, _)| is_of(whose, joint))
+    {
+        for channel in Channel::ALL {
+            does(keyed.keys_mut(channel));
+        }
+    }
+}
+
+pub fn moments_of(clip: &MadeClip, whose: &Whose) -> Vec<f64> {
+    let moments: BTreeSet<u32> = clip
+        .joints
+        .iter()
+        .filter(|(joint, _)| is_of(whose, joint))
+        .flat_map(|(_, keyed)| {
+            Channel::ALL
+                .into_iter()
+                .flat_map(|channel| keyed.keys(channel).iter())
+        })
+        .map(|key| thousandths(key.at))
+        .collect();
+
+    moments.into_iter().map(in_seconds).collect()
+}
+
+pub fn moment_of(clip: &MadeClip, whose: &Whose, at: u32) -> Option<Onward> {
+    clip.joints
+        .iter()
+        .filter(|(joint, _)| is_of(whose, joint))
+        .flat_map(|(_, keyed)| {
+            Channel::ALL.map(|channel| {
+                let keys = keyed.keys(channel);
+
+                key_at(keys, at).and_then(|key| keys.get(key))
+            })
+        })
+        .flatten()
+        .map(|key| key.goes)
+        .next()
+}
+
+fn lets_go_of_joints_without_keys(clip: &mut MadeClip) {
+    clip.joints.retain(|_, keyed| !keyed.has_no_keys());
+}
+
+pub fn moves_to(seconds: f64) -> f64 {
+    in_seconds(thousandths(seconds.clamp(0.0, LONGEST_CLIP)))
+}
+
+pub fn moves_keys(clip: &mut MadeClip, whose: &Whose, at: u32, to: f64) {
+    let to = moves_to(to);
+
+    if thousandths(to) == at {
+        return;
+    }
+
+    with_keys(clip, whose, |keys| {
+        let Some(moved) = key_at(keys, at).and_then(|key| keys.take(key)) else {
+            return;
+        };
+
+        if let Some(there) = key_at(keys, thousandths(to)) {
+            keys.take(there);
+        }
+
+        keys.put(Key { at: to, ..moved });
+    });
+}
+
+pub fn eases_keys(clip: &mut MadeClip, whose: &Whose, at: u32, goes: Onward) {
+    with_keys(clip, whose, |keys| {
+        if let Some(held) = key_at(keys, at).and_then(|key| keys.get(key)).copied() {
+            keys.put(Key { goes, ..held });
+        }
+    });
+}
+
+pub fn removes_keys(clip: &mut MadeClip, whose: &Whose, at: u32) {
+    with_keys(clip, whose, |keys| {
+        if let Some(key) = key_at(keys, at) {
+            keys.take(key);
+        }
+    });
+    lets_go_of_joints_without_keys(clip);
+}
+
+fn puts(keys: &mut Keys, at: f64, value: [f64; 3], goes: Option<Onward>) {
+    let at = moves_to(at);
+    let there = key_at(keys, thousandths(at)).and_then(|key| keys.take(key));
+
+    let before = || {
+        keys.iter()
+            .take_while(|key| key.at <= at)
+            .last()
+            .map(|key| key.goes)
+    };
+    let goes = goes
+        .or(there.map(|key| key.goes))
+        .or_else(before)
+        .unwrap_or_default();
+
+    keys.put(Key {
+        at,
+        is: Keyed::Three(value),
+        goes,
+    });
+}
+
+const fn is_added_when_new(clip: &MadeClip) -> bool {
+    matches!(clip.origin, Began::Clip(_))
+}
+
+fn joint_keyed<'a>(clip: &'a mut MadeClip, joint: &str, adds: bool) -> Option<&'a mut KeyedJoint> {
+    if !clip.joints.contains_key(joint) && clip.joints.len() >= MOST_JOINTS_KEYED {
+        return None;
+    }
+
+    Some(
+        clip.joints
+            .entry(joint.to_owned())
+            .or_insert_with(|| KeyedJoint {
+                adds,
+                ..KeyedJoint::default()
+            }),
+    )
+}
+
+pub fn sets_a_key(
+    clip: &mut MadeClip,
+    (joint, channel): (&str, Channel),
+    at: f64,
+    value: [f64; 3],
+) {
+    let adds = is_added_when_new(clip);
+    let value = tidied(channel, value);
+
+    if channel.may_be(value)
+        && let Some(keyed) = joint_keyed(clip, joint, adds)
+    {
+        puts(keyed.keys_mut(channel), at, value, None);
+    }
+}
+
+pub fn keys_a_stance(clip: &mut MadeClip, kept: &Kept, at: f64, beneath: &Beneath) {
+    let (joint, channel) = (kept.joint.as_str(), kept.channel);
+    let adds = clip
+        .joints
+        .get(joint)
+        .map_or(is_added_when_new(clip), |keyed| keyed.adds);
+
+    if let Some(beneath) = beneath.stance(joint, at) {
+        let value = key_for_a_stance(channel, kept.stance, (beneath, adds));
+
+        sets_a_key(clip, (joint, channel), at, value);
+    }
+}
+
+fn between(channel: Channel, [from, to]: [[f64; 3]; 2], share: f64) -> [f64; 3] {
+    match channel {
+        Channel::Turn if share > 0.0 => {
+            let [from, to] = [from, to].map(turned_by_degrees);
+
+            in_degrees(from.slerp(to, share as f32))
+        }
+
+        Channel::Turn => from,
+
+        Channel::Place | Channel::Size => {
+            [0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * share)
+        }
+    }
+}
+
+fn value_keyed(keys: &Keys, channel: Channel, at: f64) -> Option<[f64; 3]> {
+    let first = keys.get(0)?;
+
+    if at < first.at {
+        return Some(three(first.is));
+    }
+
+    let (from, to, share) = keys.between(at)?;
+
+    Some(between(channel, [three(from), three(to)], share))
+}
+
+pub fn value_shown(
+    clip: &MadeClip,
+    (joint, channel): (&str, Channel),
+    at: f64,
+    beneath: Option<Stance>,
+) -> [f64; 3] {
+    let keyed = clip.joints.get(joint);
+    let adds = keyed.map_or(is_added_when_new(clip), |keyed| keyed.adds);
+    let is_keyed = keyed.and_then(|keyed| value_keyed(keyed.keys(channel), channel, at));
+
+    let shown = is_keyed.unwrap_or_else(|| match beneath {
+        Some(beneath) if !adds => key_for_a_stance(channel, beneath, (beneath, false)),
+        _ => channel.as_it_was(),
+    });
+
+    tidied(channel, shown)
+}
+
+pub fn stands_kept(clip: &mut MadeClip, joints: &[String], at: f64, beneath: Option<&Beneath>) {
+    for joint in joints {
+        let stance = beneath.and_then(|beneath| beneath.stance(joint, at));
+
+        let keyed: Vec<Channel> = Channel::ALL
+            .into_iter()
+            .filter(|channel| {
+                clip.joints
+                    .get(joint)
+                    .is_some_and(|keyed| keyed.keys(*channel).count() > 0)
+            })
+            .collect();
+        let channels = if keyed.is_empty() {
+            vec![Channel::Turn]
+        } else {
+            keyed
+        };
+
+        for channel in channels {
+            let value = value_shown(clip, (joint, channel), at, stance);
+
+            sets_a_key(clip, (joint, channel), at, value);
+        }
+    }
+}
+
+fn said_otherwise(
+    channel: Channel,
+    value: [f64; 3],
+    stance: Option<Stance>,
+    [were_added, are_added]: [bool; 2],
+) -> [f64; 3] {
+    let Some(beneath) = stance.filter(|_| were_added != are_added) else {
+        return value;
+    };
+    let stood = stance_by_a_key(channel, value, (beneath, were_added));
+
+    let said = tidied(
+        channel,
+        key_for_a_stance(channel, stood, (beneath, are_added)),
+    );
+
+    if channel.may_be(said) { said } else { value }
+}
+
+pub fn is_added_or_not(clip: &mut MadeClip, joint: &str, adds: bool, beneath: Option<&Beneath>) {
+    let Some(keyed) = clip.joints.get_mut(joint) else {
+        return;
+    };
+    let were_added = mem::replace(&mut keyed.adds, adds);
+
+    for channel in Channel::ALL {
+        let mut said = Keys::default();
+
+        for key in keyed.keys(channel).iter() {
+            let stance = beneath.and_then(|beneath| beneath.stance(joint, key.at));
+
+            said.put(Key {
+                is: Keyed::Three(said_otherwise(
+                    channel,
+                    three(key.is),
+                    stance,
+                    [were_added, adds],
+                )),
+                ..*key
+            });
+        }
+
+        *keyed.keys_mut(channel) = said;
+    }
+}
+
+pub fn copied_from(clip: &MadeClip, whose: &Whose, at: u32) -> Option<MadeClip> {
+    let mut copied = MadeClip::from_nothing(1.0);
+
+    for (joint, keyed) in clip.joints.iter().filter(|(joint, _)| is_of(whose, joint)) {
+        for channel in Channel::ALL {
+            let keys = keyed.keys(channel);
+
+            if let Some(key) = key_at(keys, at).and_then(|key| keys.get(key))
+                && let Some(into) = joint_keyed(&mut copied, joint, keyed.adds)
+            {
+                into.keys_mut(channel).put(Key { at: 0.0, ..*key });
+            }
+        }
+    }
+
+    (!copied.joints.is_empty()).then_some(copied)
+}
+
+pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Option<&Beneath>) {
+    for (joint, keyed) in &copied.joints {
+        let Some(into) = joint_keyed(clip, joint, keyed.adds) else {
+            return;
+        };
+
+        for channel in Channel::ALL {
+            for key in keyed.keys(channel).iter() {
+                let to = moves_to(at + key.at);
+                let stance = beneath.and_then(|beneath| beneath.stance(joint, to));
+                let value = said_otherwise(channel, three(key.is), stance, [keyed.adds, into.adds]);
+
+                puts(into.keys_mut(channel), to, value, Some(key.goes));
+            }
+        }
+    }
+}
+
+pub fn takes_otherwise(clip: &mut MadeClip, with: impl FnOnce(&mut TakenFrom)) {
+    let Began::Clip(taken) = &mut clip.origin else {
+        return;
+    };
+    let before = taken.clone();
+
+    with(taken);
+
+    let (begins, pace) = (taken.begins, taken.pace);
+
+    let is_as_long =
+        begins.total_cmp(&before.begins).is_eq() && pace.total_cmp(&before.pace).is_eq();
+
+    if is_as_long {
+        return;
+    }
+
+    let moved = |at: f64| (at * before.pace + before.begins - begins) / pace;
+
+    for keyed in clip.joints.values_mut() {
+        for channel in Channel::ALL {
+            let mut later = Keys::default();
+
+            for key in keyed.keys(channel).iter() {
+                let to = moved(key.at);
+
+                if (0.0..=LONGEST_CLIP).contains(&to) {
+                    later.put(Key {
+                        at: moves_to(to),
+                        ..*key
+                    });
+                }
+            }
+
+            *keyed.keys_mut(channel) = later;
+        }
+    }
+
+    lets_go_of_joints_without_keys(clip);
+    clip.marks = mem::take(&mut clip.marks)
+        .into_iter()
+        .filter_map(|mark| {
+            let seconds = moved(mark.seconds);
+
+            (0.0..=LONGEST_CLIP)
+                .contains(&seconds)
+                .then(|| MarkOfAClip {
+                    seconds: moves_to(seconds),
+                    lasts: moves_to(mark.lasts * before.pace / pace),
+                    ..mark
+                })
+        })
+        .collect();
+}
+
+pub fn adds_a_mark(clip: &mut MadeClip, at: f64) -> Option<usize> {
+    (clip.marks.len() < MOST_MARKS_OF_A_CLIP).then(|| {
+        clip.marks.push(MarkOfAClip {
+            seconds: moves_to(at),
+            tells: "mark".to_owned(),
+            ..MarkOfAClip::default()
+        });
+
+        clip.marks.len() - 1
+    })
+}
+
+pub fn changes_a_mark(clip: &mut MadeClip, mark: usize, with: impl FnOnce(&mut MarkOfAClip)) {
+    if let Some(mark) = clip.marks.get_mut(mark) {
+        with(mark);
+        mark.seconds = moves_to(mark.seconds);
+        mark.lasts = moves_to(mark.lasts);
+    }
+}
+
+pub fn removes_a_mark(clip: &mut MadeClip, mark: usize) {
+    if mark < clip.marks.len() {
+        clip.marks.remove(mark);
+    }
+}

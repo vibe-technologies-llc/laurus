@@ -12,6 +12,7 @@ use laurus_scene::{Decal, Id, Lamp, Spot, Standing, Strewn, View as Seen, Writte
 use super::{
     dollies::Dollies,
     nudging, over,
+    posing::{self, Joints, Posing},
     reaches::Reaches,
     senses,
     shaping::{Brushes, Pointed as PointedAt},
@@ -27,7 +28,7 @@ use crate::{
     dragging::{Does, Load, Mark, Refused, Where, Would},
     files::{Found, Kind},
     glyph::Icon,
-    handles::{Grip, Handles, paint_the_axes},
+    handles::{Grip, Handles, Tool, paint_the_axes},
     look,
     memory::{Eyed, Stood as Remembered},
     moving::is_held_by_a_joint,
@@ -184,6 +185,7 @@ pub struct Viewport {
     held: [Option<Held>; MOST_VIEWS],
     worked_in: usize,
     gripped: Option<Gripped>,
+    posing: Posing,
     pointing: Option<Pointing>,
     stepped: Option<Stepped>,
     marks: Marks,
@@ -218,6 +220,7 @@ impl Default for Viewport {
             stands_at: None,
             brushes: Brushes::default(),
             gripped: None,
+            posing: Posing::default(),
             pointing: None,
             stepped: None,
             marks: Marks::default(),
@@ -704,6 +707,7 @@ impl Viewport {
         if bench.plays {
             self.is_flying = false;
             self.gripped = None;
+            self.posing.lets_go();
             self.pointing = None;
             self.would_stand = None;
             self.brushes.let_go(bench);
@@ -740,7 +744,7 @@ impl Viewport {
         let painter = ui.painter_at(self.shown_in);
         let pointer = ui
             .input(|input| input.pointer.latest_pos())
-            .filter(|_| response.hovered() || self.gripped.is_some() || self.brushes.are_at_work());
+            .filter(|_| response.hovered() || self.is_at_work());
 
         self.outline(bench, sight.stage, &camera, &painter);
         self.dollies.paint(bench, sight.stage, &camera, &painter);
@@ -759,11 +763,39 @@ impl Viewport {
                 .is_empty()
         });
         let handles = self.handles(bench, sight.stage);
-        let held = match (&self.gripped, &handles, pointer) {
-            (Some(gripped), ..) => Some(gripped.grip),
-            (None, Some(handles), Some(pointer)) => handles.grip_at(bench.tool, &camera, pointer),
+        let joints = Joints::seen(bench, sight.stage);
+        let gripped = self
+            .posing
+            .grip()
+            .or(self.gripped.as_ref().map(|gripped| gripped.grip));
+        let is_on_a_joint = joints
+            .as_ref()
+            .filter(|_| bench.tool == Tool::Move)
+            .zip(pointer)
+            .is_some_and(|(joints, pointer)| joints.are_led_from(&camera, pointer));
+        let held = match (gripped, &handles, pointer) {
+            (Some(gripped), ..) => Some(gripped),
+
+            (None, Some(handles), Some(pointer)) if !is_on_a_joint => {
+                handles.grip_at(bench.tool, &camera, pointer)
+            }
+
             _ => None,
         };
+
+        let joint_under = joints
+            .as_ref()
+            .zip(pointer)
+            .and_then(|(joints, pointer)| joints.under(&camera, pointer).map(str::to_owned));
+
+        if let Some(joints) = &joints {
+            joints.paint(
+                &camera,
+                &painter,
+                bench.clipping.joint.as_deref(),
+                joint_under.as_deref(),
+            );
+        }
 
         if let Some(handles) = &handles {
             handles.paint(bench.tool, held, &camera, &painter);
@@ -775,10 +807,14 @@ impl Viewport {
             &painter,
         );
 
-        if let (Some(id), Some(pointer), None, false) =
-            (&marked, pointer, &self.gripped, is_under_a_panel)
+        let named = joint_under
+            .as_deref()
+            .or(marked.as_ref().map(laurus_scene::Id::as_str));
+
+        if let (Some(named), Some(pointer), None, false) =
+            (named, pointer, gripped, is_under_a_panel)
         {
-            let text = egui::WidgetText::from(id.as_str()).into_galley(
+            let text = egui::WidgetText::from(named).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Truncate),
                 (self.shown_in.width() - 2.0 * look::INDENT).max(0.0),
@@ -830,6 +866,18 @@ impl Viewport {
         if let Some(by) = self.brushes.guided.takes_the_eye_along() {
             view.position += by;
             self.stands_at = Some(view);
+        }
+
+        if let Some(joints) = &joints
+            && !is_under_a_panel
+            && self.posing.goes_on(
+                (ui, &response),
+                (bench, sight.stage),
+                (joints, &camera),
+                (handles, held),
+            )
+        {
+            return;
         }
 
         self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
@@ -1062,11 +1110,11 @@ impl Viewport {
     }
 
     pub const fn holds_a_handle(&self) -> bool {
-        self.gripped.is_some()
+        self.gripped.is_some() || self.posing.holds_a_joint()
     }
 
     pub const fn is_at_work(&self) -> bool {
-        self.gripped.is_some() || self.brushes.are_at_work()
+        self.holds_a_handle() || self.brushes.are_at_work()
     }
 
     fn takes_what_is_carried(&mut self, ui: &Ui, bench: &mut Bench, camera: &Camera) {
@@ -1284,6 +1332,10 @@ impl Viewport {
     }
 
     pub fn handles(&self, bench: &Bench, stage: &Stage) -> Option<Handles> {
+        if bench.clipping.poses() {
+            return posing::handles_of_the_joint(bench, stage);
+        }
+
         let foremost = bench.foremost.as_ref()?;
         let written = bench.document.as_ref()?.scene().entities.get(foremost)?;
 

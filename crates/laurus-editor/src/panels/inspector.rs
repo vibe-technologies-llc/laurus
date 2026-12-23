@@ -55,7 +55,7 @@ const THINNEST: f64 = 1e-4;
 const SECONDS: &str = "seconds";
 pub const MARKS_THIS_MOMENT: &str = "Mark this moment";
 const NAMES_BEFORE_THEY_ARE_COUNTED: usize = 4;
-const AXES: [&str; 3] = ["X", "Y", "Z"];
+pub const AXES: [&str; 3] = ["X", "Y", "Z"];
 const DIGITS_SHOWN: usize = 4;
 
 struct Change {

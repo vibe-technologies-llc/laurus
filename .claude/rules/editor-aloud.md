@@ -70,6 +70,9 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **Control with arrows moves what is chosen**, by what the pointer snaps to, and one hold of the key is one step to undo
   (`begins_a_nudge`): a state on its canvas, a clip along the timeline, an entity in the view. In the view the tool says whether it is moved,
   turned or made larger, along the axis that most nearly runs where the arrow points; with Shift four times as far.
+  A joint is posed by the same arrows while a clip stands in the view, which says the joint, the clip, the moment and where the joint is
+  (`a_joint_is_turned_and_hips_are_moved_by_keys_and_what_is_posed_is_told`), and is chosen in the rows of the Clips pane, whose keys and marks are gone through
+  and moved along as those of a timeline (`every_joint_and_key_is_gone_through_and_moved_by_keys`).
 - **In the tree Control and Right hangs an entity under the one above it and Control and Left lets it go again**
   (`an_entity_is_hung_from_the_one_above_it_and_let_go_again_by_keys`); what lies in a folder is moved to another by its menu, *Move into*.
 - **The view is walked by keys while it is stood in** (`arrows_turn_the_eye_and_walk_it_while_the_view_is_stood_in`): arrows turn the eye, Shift

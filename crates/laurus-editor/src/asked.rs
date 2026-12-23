@@ -43,7 +43,7 @@ with navigation where walkers sent somewhere can stand, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
 paint, unpaint, pierce or mend over a terrain, pencil, erase, rectangle, fill or pick over a tilemap.
 With --pane a pane is brought to the front: entities, view, scripts, parts, files, git,
-messages, costs, graph, profiler, packs, free, motion, mind or timeline, with --script a script beside the
+messages, costs, graph, profiler, packs, free, motion, mind, timeline or clips, with --script a script beside the
 scene, in the project or among the sources is open in the scripts pane, and with --plays
 the scene has played for a second. With --workspace the panes are laid out for one kind of
 work: build, animate, script or measure, with --views the viewport is parted into one, two or

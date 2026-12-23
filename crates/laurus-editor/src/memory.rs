@@ -16,7 +16,7 @@ use crate::{
     error::{Error, Result},
     layout::{
         leave_to_build_what_is_built_with, part_the_scripts_from_the_view,
-        puts_the_mind_beside_the_motion,
+        puts_the_clips_beside_the_motion, puts_the_mind_beside_the_motion,
     },
     scripts::marks::{LONGEST_KEPT, MOST_KEPT, Mark},
     views::{Facing, MOST_VIEWS},
@@ -50,6 +50,7 @@ const STEPS: &[Step] = &[
     scripts_beside_the_view,
     panes_of_the_workspace_that_builds,
     a_mind_beside_the_motion,
+    clips_beside_the_motion,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,12 +144,20 @@ fn panes_of_the_workspace_that_builds(mut table: Table) -> Table {
     table
 }
 
-fn a_mind_beside_the_motion(mut table: Table) -> Table {
+fn a_mind_beside_the_motion(table: Table) -> Table {
+    with_the_panes_that_animate(table, puts_the_mind_beside_the_motion)
+}
+
+fn clips_beside_the_motion(table: Table) -> Table {
+    with_the_panes_that_animate(table, puts_the_clips_beside_the_motion)
+}
+
+fn with_the_panes_that_animate(mut table: Table, with: impl FnOnce(&mut Value)) -> Table {
     if let Some(animate) = table
         .get_mut(WORKSPACES)
         .and_then(|workspaces| workspaces.get_mut(Workspace::Animate.word()))
     {
-        puts_the_mind_beside_the_motion(animate);
+        with(animate);
     }
 
     table
@@ -661,6 +670,17 @@ down = [{ across = [{ tabs = [\"view\"], front = 0 }, { tabs = [\"scripts\"], fr
 shares = [1.5, 0.5]
 ";
 
+    const ARRANGED_TO_ANIMATE_BEFORE_CLIPS_WERE_MADE: &str = "laurus = \"editor\"
+version = 5
+opened = []
+stood = []
+workspace = \"animate\"
+
+[workspaces.animate]
+down = [{ tabs = [\"view\"], front = 0 }, { tabs = [\"mind\", \"timeline\", \"files\"], front = 2 }]
+shares = [1.5, 0.5]
+";
+
     fn read_twice(named: &str, stored: &str) -> [Docks; 2] {
         let settings = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
 
@@ -761,10 +781,24 @@ shares = [1.5, 0.5]
         assert_eq!(first.now(), Workspace::Animate);
         assert_eq!(
             animate["down"][1]["tabs"].to_string(),
-            "[\"motion\", \"files\", \"mind\"]"
+            "[\"motion\", \"files\", \"mind\", \"clips\"]"
         );
         assert_eq!(animate["down"][1]["front"].as_integer(), Some(1));
         assert!(!build.to_string().contains("mind"));
+        assert!(!build.to_string().contains("clips"));
+    }
+
+    #[test]
+    fn an_arrangement_kept_before_clips_were_made_has_their_pane_last_beside_the_timeline() {
+        let [first, second] = read_twice("clipped", ARRANGED_TO_ANIMATE_BEFORE_CLIPS_WERE_MADE);
+        let animate = first.kept(Workspace::Animate).expect("the arrangement");
+
+        assert_eq!(first.written(), second.written());
+        assert_eq!(
+            animate["down"][1]["tabs"].to_string(),
+            "[\"mind\", \"timeline\", \"files\", \"clips\"]"
+        );
+        assert_eq!(animate["down"][1]["front"].as_integer(), Some(2));
     }
 
     #[test]
@@ -927,7 +961,7 @@ shares = [1.5, 0.5]
         fs::remove_dir_all(&settings).ok();
 
         assert!(
-            written.starts_with("laurus = \"editor\"\nversion = 5\n"),
+            written.starts_with("laurus = \"editor\"\nversion = 6\n"),
             "{written}"
         );
         assert_eq!(again.opened(), older.opened());

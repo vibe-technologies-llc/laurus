@@ -27,6 +27,7 @@ use laurus_scene::{Id, Lamp, Parts, Place, Value, Written};
 
 mod aloud;
 mod carrying;
+mod clips;
 mod colours;
 mod corners;
 mod decals;

@@ -323,6 +323,7 @@ impl Editor {
             let kept = Kept {
                 text: document.put_into_text()()?,
                 pictures: document.changed_pictures(),
+                clips: document.changed_clips(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
 
@@ -1484,6 +1485,14 @@ impl Editor {
                 self.bench.tried::<()>(Err(error));
             }
         }
+
+        let followed = self
+            .bench
+            .document
+            .as_mut()
+            .map_or(Ok(()), Document::follows_its_clips);
+
+        self.bench.tried(followed);
     }
 
     fn takes_up_a_stage(&mut self, around: &Around<'_>) {
@@ -1737,6 +1746,7 @@ impl Editor {
         panels.motion.is_shown = false;
         panels.mind.is_shown = false;
         panels.timeline.is_shown = false;
+        bench.clipping.begins_a_frame();
 
         let cursor = face.drawn(around, hears_keys, |ui| {
             let is_another = ui.input(|input| {
@@ -1930,6 +1940,7 @@ impl Overseer for Editor {
 
             self.bench.hears_the_faults_of(&watched.stage.game.world);
             self.bench.follows_the_motion(watched.stage, around.passed);
+            self.bench.follows_the_clips(watched.stage, around.passed);
 
             let is_typed_into = mem::take(&mut self.bench.holds_the_timeline);
 
@@ -2009,13 +2020,28 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &mut watched {
-            watched
-                .stage
-                .holds_a_motion_at(self.bench.preview.as_ref().map(|preview| {
-                    let looked = &preview.looked;
+            let held_over = self
+                .bench
+                .document
+                .as_ref()
+                .map(Document::clips_held_over)
+                .unwrap_or_default();
 
-                    (&looked.of, looked.clip.as_deref(), preview.seconds)
-                }));
+            watched.stage.holds_clips(&held_over);
+
+            match self.bench.clipping.shown() {
+                Some(alone) => watched.stage.shows_a_clip_alone(alone),
+
+                None => {
+                    watched
+                        .stage
+                        .holds_a_motion_at(self.bench.preview.as_ref().map(|preview| {
+                            let looked = &preview.looked;
+
+                            (&looked.of, looked.clip.as_deref(), preview.seconds)
+                        }));
+                }
+            }
 
             self.panels.motion.tries_on(watched.stage);
             self.panels.timeline.stands_on(watched.stage);

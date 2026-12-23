@@ -11,7 +11,7 @@ use laurus_render::View;
 use laurus_runtime::{Moment, Stage};
 use laurus_scene::{Id, Key, Keys, Onward};
 
-pub use self::lanes::said_of_a_way;
+pub use self::lanes::{PITCH, diamond, past_the_end, said_of_a_way};
 use self::laying::adds;
 use crate::{
     along::{Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
@@ -36,14 +36,14 @@ pub const ADDS: &str = "Add at the playhead";
 pub const SETS_A_KEY: &str = "Set a key of the selected lane at the playhead";
 pub const MAKES_A_CUTSCENE: &str = "Make a cutscene";
 pub const RULER: &str = "Moments of the cutscene";
-const RULER_HIGH: f32 = 20.0;
-const LEAST_SECONDS_ACROSS: f64 = 0.1;
+pub const RULER_HIGH: f32 = 20.0;
+pub const LEAST_SECONDS_ACROSS: f64 = 0.1;
 const PAST_THE_END: f64 = 1.04;
 const BEFORE_THE_START: f64 = 0.01;
 const LABEL_SHARE: f32 = 0.22;
 const LABEL_LEAST: f32 = 96.0;
 const LABEL_MOST: f32 = 208.0;
-const NEAR_ENOUGH_TO_SNAP: f32 = 6.0;
+pub const NEAR_ENOUGH_TO_SNAP: f32 = 6.0;
 const NEAR_AN_EDGE: f32 = 5.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -107,17 +107,22 @@ impl Default for Timeline {
     }
 }
 
+pub fn whole_of(lasts: f64) -> [f64; 2] {
+    let long = lasts.max(LEAST_SECONDS_ACROSS);
+
+    [-long * BEFORE_THE_START, long * PAST_THE_END]
+}
+
 fn whole(timeline: &timing::Timeline) -> [f64; 2] {
     let last = timeline
         .bars()
         .map(|bar| bar.to)
         .fold(timeline.lasts, f64::max);
-    let long = last.max(LEAST_SECONDS_ACROSS);
 
-    [-long * BEFORE_THE_START, long * PAST_THE_END]
+    whole_of(last)
 }
 
-fn width_of_the_labels(width: f32) -> f32 {
+pub fn width_of_the_labels(width: f32) -> f32 {
     (width * LABEL_SHARE).clamp(LABEL_LEAST, LABEL_MOST).round()
 }
 
@@ -510,7 +515,7 @@ impl Timeline {
         let scale = Scale::of(across, ruler.with_max_x(ruler.right() - look::PAD));
         let playhead = live.or_else(|| self.stands.then_some(self.at));
 
-        ruled(ui, ruler, scale, timeline);
+        ruled(ui, ruler, scale, (timeline.lasts, timeline.comes_back_over));
         look::figure(
             ui,
             said_in.shrink2(vec2(look::PAD, 0.0)),
@@ -822,12 +827,12 @@ fn names(ui: &mut Ui, bench: &mut Bench, timeline: &timing::Timeline) {
     }
 }
 
-fn ruled(ui: &Ui, ruler: Rect, scale: Scale, timeline: &timing::Timeline) {
+pub fn ruled(ui: &Ui, ruler: Rect, scale: Scale, (lasts, comes_back_over): (f64, f64)) {
     let paint = ui.painter_at(ruler);
     let between = scale.seconds_between_ticks();
     let first = (scale.from.max(0.0) / between).ceil() as i64;
     let last = (scale.seconds(ruler.right()) / between).floor() as i64;
-    let end = scale.at(timeline.lasts);
+    let end = scale.at(lasts);
 
     paint.rect_filled(ruler, 0.0, look::WINDOW);
     paint.rect_filled(
@@ -857,9 +862,9 @@ fn ruled(ui: &Ui, ruler: Rect, scale: Scale, timeline: &timing::Timeline) {
         }
     }
 
-    if timeline.comes_back_over > 0.0 {
+    if comes_back_over > 0.0 {
         let back = Rect::from_x_y_ranges(
-            scale.at(timeline.lasts - timeline.comes_back_over)..=end,
+            scale.at(lasts - comes_back_over)..=end,
             ruler.bottom() - look::RULE..=ruler.bottom(),
         );
 
@@ -876,7 +881,7 @@ fn ruled(ui: &Ui, ruler: Rect, scale: Scale, timeline: &timing::Timeline) {
     );
 }
 
-fn headed(ui: &Ui, (ruler, rows): (Rect, Rect), x: f32, colour: Color32) {
+pub fn headed(ui: &Ui, (ruler, rows): (Rect, Rect), x: f32, colour: Color32) {
     if !ruler.x_range().contains(x) {
         return;
     }

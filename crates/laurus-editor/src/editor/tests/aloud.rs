@@ -145,14 +145,14 @@ fn is_named(told: &TreeUpdate, node: &Node) -> bool {
         })
 }
 
-fn without_a_name(told: &TreeUpdate) -> Vec<String> {
+pub fn without_a_name(told: &TreeUpdate) -> Vec<&Node> {
     told.nodes
         .iter()
         .filter(|(_, node)| {
             node.supports_action(Action::Click) || node.supports_action(Action::Focus)
         })
         .filter(|(_, node)| !node.is_hidden() && !is_named(told, node))
-        .map(|(id, node)| format!("{id:?} {:?} {:?}", node.role(), node.bounds()))
+        .map(|(_, node)| node)
         .collect()
 }
 
@@ -185,7 +185,7 @@ fn every_pane_names_all_that_can_be_gone_to_or_pressed_in_it() {
         nameless.extend(
             without_a_name(&told)
                 .into_iter()
-                .map(|node| format!("{pane:?}: {node}")),
+                .map(|node| format!("{pane:?}: {:?} {:?}", node.role(), node.bounds())),
         );
     }
 

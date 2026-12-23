@@ -17,6 +17,7 @@ const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
 const MIND: &str = Pane::Mind.word();
+const CLIPS: &str = Pane::Clips.word();
 const MOTION: &str = Pane::Motion.word();
 const TIMELINE: &str = Pane::Timeline.word();
 const FILES: &str = Pane::Files.word();
@@ -328,14 +329,22 @@ pub fn leave_to_build_what_is_built_with(written: &mut Value) {
     }
 }
 
-pub fn puts_the_mind_beside_the_motion(written: &mut Value) {
-    if holds(written, MIND, DEEPEST) {
+fn puts_beside_the_motion(written: &mut Value, pane: &str) {
+    if holds(written, pane, DEEPEST) {
         return;
     }
 
     let _ = [MOTION, TIMELINE, FILES]
         .into_iter()
-        .any(|beside| puts_beside(written, MIND, beside, DEEPEST));
+        .any(|beside| puts_beside(written, pane, beside, DEEPEST));
+}
+
+pub fn puts_the_mind_beside_the_motion(written: &mut Value) {
+    puts_beside_the_motion(written, MIND);
+}
+
+pub fn puts_the_clips_beside_the_motion(written: &mut Value) {
+    puts_beside_the_motion(written, CLIPS);
 }
 
 pub fn read(stored: &Value, workspace: Workspace) -> Option<Tree<Pane>> {

@@ -170,7 +170,9 @@ goes in the window, which events the world hears and where the eye stands.
   (`panes_of_the_workspace_that_builds`,
   `an_arrangement_of_every_pane_is_what_one_builds_in_less_what_another_workspace_holds`). Version 4 had no pane for minds;
   its step puts it beside the motion where one animates (`a_mind_beside_the_motion`,
-  `an_arrangement_to_animate_in_kept_before_there_were_minds_has_their_pane_beside_the_motion`).
+  `an_arrangement_to_animate_in_kept_before_there_were_minds_has_their_pane_beside_the_motion`). Version 5 had none for clips, which stands last
+  beside the motion likewise (`clips_beside_the_motion`,
+  `an_arrangement_kept_before_clips_were_made_has_their_pane_last_beside_the_timeline`).
 
 ## The hub
 
@@ -1132,6 +1134,11 @@ canvas of motion's graphs; it stands beside Motion in the workspace that animate
 
 The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`cutscenes.md`). Its ruler is the profiler's:
 `Scale` and what zooms and moves it are in `along.rs`, which both draw by.
+
+## Clips made of others
+
+The Clips pane (`panels/clips.rs`) makes, cuts and keys clips of a model, and the view poses its joints meanwhile: *The Clips pane* and *Posing in the
+view* in `motion.md`. `--pane clips --selects <a figure>` shows it, with `--clicks` on its ruler to stand at a moment.
 
 ## Without a pointer or without sight
 

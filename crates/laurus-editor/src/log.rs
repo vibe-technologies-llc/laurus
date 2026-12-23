@@ -1,7 +1,6 @@
 use std::{
     collections::VecDeque,
     env,
-    error::Error as _,
     fmt::{self, Write as _},
     io::{self, IsTerminal as _},
     sync::Arc,
@@ -71,6 +70,18 @@ impl Visit for Said {
     }
 }
 
+pub fn with_its_causes(error: &dyn std::error::Error) -> String {
+    let mut said = error.to_string();
+    let mut cause = error.source();
+
+    while let Some(because) = cause {
+        write!(said, ", because {because}").ok();
+        cause = because.source();
+    }
+
+    said
+}
+
 impl Messages {
     pub fn say(&self, level: Level, mut said: String) {
         said.truncate(said.floor_char_boundary(MOST_BYTES_OF_ONE));
@@ -98,15 +109,7 @@ impl Messages {
     }
 
     pub fn complain(&self, error: &Error) {
-        let mut said = error.to_string();
-        let mut cause = error.source();
-
-        while let Some(because) = cause {
-            write!(said, ", because {because}").ok();
-            cause = because.source();
-        }
-
-        self.say(Level::ERROR, said);
+        self.say(Level::ERROR, with_its_causes(error));
     }
 
     pub fn clear(&self) {

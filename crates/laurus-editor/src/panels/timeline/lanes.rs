@@ -21,7 +21,7 @@ use crate::{
     },
 };
 
-const PITCH: f32 = 20.0;
+pub const PITCH: f32 = 20.0;
 const INSET: f32 = 1.0;
 const HALF_A_KEY: f32 = 5.0;
 const HALF_A_CHOSEN_KEY: f32 = 6.0;
@@ -496,7 +496,7 @@ pub fn told_of(pointed: &Under<'_>) -> Option<String> {
     }
 }
 
-fn past_the_end(ui: &Ui, rect: Rect, scale: Scale, lasts: f64) {
+pub fn past_the_end(ui: &Ui, rect: Rect, scale: Scale, lasts: f64) {
     let clamped = |at: f64| scale.at(at).clamp(rect.left(), rect.right());
 
     for past in [
@@ -793,28 +793,33 @@ fn keyed(
             pointed,
             Under::Key(of, _, under) if **of == *lane && *under == at
         );
-        let (half, colour) = match (chosen == Some(at), is_pointed) {
-            (true, _) => (HALF_A_CHOSEN_KEY, look::ACCENT),
-            (false, true) => (HALF_A_CHOSEN_KEY, look::BRIGHT),
-            (false, false) => (HALF_A_KEY, look::QUIET),
-        };
         let middle = pos2(scale.at(key.at), within.center().y);
 
-        if !within.expand(half).contains(middle) {
-            continue;
-        }
-
-        let corners = vec![
-            middle - vec2(0.0, half),
-            middle + vec2(half, 0.0),
-            middle + vec2(0.0, half),
-            middle - vec2(half, 0.0),
-        ];
-
-        paint.add(Shape::convex_polygon(
-            corners,
-            colour,
-            look::hairline(ui.ctx(), look::PANEL),
-        ));
+        diamond(&paint, within, middle, (chosen == Some(at), is_pointed));
     }
+}
+
+pub fn diamond(paint: &Painter, within: Rect, middle: Pos2, (is_chosen, is_pointed): (bool, bool)) {
+    let (half, colour) = match (is_chosen, is_pointed) {
+        (true, _) => (HALF_A_CHOSEN_KEY, look::ACCENT),
+        (false, true) => (HALF_A_CHOSEN_KEY, look::BRIGHT),
+        (false, false) => (HALF_A_KEY, look::QUIET),
+    };
+
+    if !within.expand(half).contains(middle) {
+        return;
+    }
+
+    let corners = vec![
+        middle - vec2(0.0, half),
+        middle + vec2(half, 0.0),
+        middle + vec2(0.0, half),
+        middle - vec2(half, 0.0),
+    ];
+
+    paint.add(Shape::convex_polygon(
+        corners,
+        colour,
+        look::hairline(paint.ctx(), look::PANEL),
+    ));
 }

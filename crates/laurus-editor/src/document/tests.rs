@@ -25,6 +25,7 @@ use super::{
 use crate::error::{Error, Result};
 
 mod among;
+mod clips;
 
 const HILLS: &str = "hills.png";
 const COMES_WITHIN: Duration = Duration::from_secs(20);

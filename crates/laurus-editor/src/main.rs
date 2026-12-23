@@ -12,8 +12,9 @@ mod bringing;
 #[cfg(target_os = "linux")]
 mod camera;
 #[cfg(target_os = "linux")]
-mod colour;
+mod clipping;
 #[cfg(target_os = "linux")]
+mod colour;
 mod commands;
 #[cfg(target_os = "linux")]
 mod corners;

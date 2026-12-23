@@ -1,5 +1,6 @@
 pub mod beside;
 pub mod canvas;
+pub mod clips;
 pub mod conflicts;
 pub mod corners;
 pub mod costs;
@@ -18,6 +19,7 @@ pub mod nudging;
 pub mod over;
 pub mod packs;
 pub mod picker;
+pub mod posing;
 pub mod profiler;
 pub mod reaches;
 pub mod scripts;

@@ -157,13 +157,13 @@ impl Driven {
         Some(driven)
     }
 
-    fn goes_on(&mut self, frames: usize) {
+    pub(super) fn goes_on(&mut self, frames: usize) {
         for _ in 0..frames {
             self.frame(&[]);
         }
     }
 
-    fn within(&self, said: &str) -> Rect {
+    pub(super) fn within(&self, said: &str) -> Rect {
         let found = self.editor.face.said.iter().rfind(|(text, _)| text == said);
 
         found.map_or_else(
@@ -201,7 +201,7 @@ impl Driven {
             .expect("a part")
     }
 
-    fn goes_on_until(&mut self, is_so: impl Fn(&Self) -> bool) {
+    pub(super) fn goes_on_until(&mut self, is_so: impl Fn(&Self) -> bool) {
         for _ in 0..500 {
             self.goes_on(2);
 
