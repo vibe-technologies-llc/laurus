@@ -1,0 +1,74 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 26.0
+sun_bearing = 150.0
+
+[wind]
+toward = 90.0
+speed = 10.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid = { size = [60.0, 1.0, 60.0], sounds_like = "earth" }
+
+[entities.sign-post]
+place.at = [-3.0, 1.6, -1.35]
+model.file = "models/pole.glb"
+solid = { shape = "cylinder", size = [0.07, 3.2, 0.07] }
+
+[entities.sign-arm]
+place = { at = [-3.0, 3.1, 0.0], pitch = 90.0 }
+model.file = "models/pole.glb"
+
+[entities.sign-hinge]
+place = { at = [-3.0, 3.0, 0.0], pitch = 90.0 }
+hinge = {}
+
+[entities.sign]
+parent = "sign-hinge"
+place = { at = [0.0, 0.0, 0.45], pitch = -90.0 }
+model.file = "models/sign.glb"
+solid = { size = [0.06, 0.7, 1.1], sounds_like = "wood" }
+body = { kilograms = 9.0, spin_drag = 0.4, blown = 1.0 }
+
+[entities.door-hinge]
+place.at = [0.5, 1.02, -1.5]
+hinge = { least = -100.0, most = 0.0, rests_at = 0.0, pull = 60.0, slowed = 0.02 }
+
+[entities.door]
+parent = "door-hinge"
+place.at = [0.0, 0.0, 0.52]
+model.file = "models/door.glb"
+solid = { size = [0.06, 2.0, 1.0], sounds_like = "wood" }
+body = { kilograms = 18.0, blown = 1.0 }
+
+[entities.door-post]
+place.at = [0.45, 1.6, -1.62]
+model.file = "models/pole.glb"
+
+[entities.barrel]
+place = { at = [-2.0, 0.31, 1.8], pitch = 90.0 }
+model.file = "models/barrel.glb"
+solid = { shape = "cylinder", size = [0.6, 0.9, 0.6], sounds_like = "wood" }
+body = { kilograms = 9.0, blown = 1.0 }
+
+[entities.wall]
+place = { at = [2.2, 1.2, 3.4], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid = { size = [4.0, 2.4, 0.24], sounds_like = "stone" }
+
+[entities.barrel-behind]
+place = { at = [3.0, 0.31, 3.4], pitch = 90.0 }
+model.file = "models/barrel.glb"
+solid = { shape = "cylinder", size = [0.6, 0.9, 0.6], sounds_like = "wood" }
+body = { kilograms = 9.0, blown = 1.0 }
+
+[entities.view]
+place = { at = [2.7, 2.3, 10.0], bearing = -12.0, pitch = -7.0 }
+view = {}

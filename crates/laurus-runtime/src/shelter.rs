@@ -8,7 +8,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_core::span;
-use laurus_physics::{Cloth, Limbs, Physics, Windbreak};
+use laurus_physics::{Blown, Cloth, Limbs, Physics, Windbreak, middle_of_a_body};
 use laurus_scene::{Clock, Id};
 use toml::Value;
 
@@ -71,12 +71,14 @@ impl Sheltered {
 fn who_is_blown(world: &mut World) -> Vec<Entity> {
     let mut cloths = world.query_filtered::<(Entity, &Hangs, &Cloth), Without<Afar>>();
     let mut figures = world.query_filtered::<Entity, With<Limbs>>();
+    let mut bodies = world.query_filtered::<Entity, (With<Blown>, Without<Afar>)>();
 
     cloths
         .iter(world)
         .filter(|(_, hangs, cloth)| cloth.drag > 0.0 && hangs.feels_the_wind())
         .map(|(entity, ..)| entity)
         .chain(figures.iter(world))
+        .chain(bodies.iter(world))
         .collect()
 }
 
@@ -109,6 +111,7 @@ fn where_it_is_blown(world: &World, entity: Entity) -> Option<DVec3> {
 
     match world.get::<Hangs>(entity) {
         Some(hangs) => hangs.middle_at(world, number),
+        None if world.get::<Blown>(entity).is_some() => middle_of_a_body(world, entity),
         None => world.get::<Limbs>(entity)?.middle(),
     }
 }

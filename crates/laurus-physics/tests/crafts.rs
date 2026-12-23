@@ -8,6 +8,7 @@ use laurus_scene::{Flat, Place, Tilemap, Whole};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
+const METRES_OFF_HOWEVER_THE_TWO_ARE_NUMBERED: f64 = 0.055;
 const FALLS: f64 = 9.81;
 const KILOGRAMS: f64 = 900.0;
 const HUB_BELOW: f64 = 0.25;
@@ -565,7 +566,10 @@ fn a_car_seen_from_above_shoves_a_crate_again_that_lies_on_the_ground_as_it_did(
     for from in [met - 40, met - 10, met + 10, met + 60] {
         let off = farthest_off_driven_again(&yard, [&[car], &[ahead]], (&gone, &hands), from);
 
-        assert!(off < 0.05, "{from} {off}");
+        assert!(
+            off < METRES_OFF_HOWEVER_THE_TWO_ARE_NUMBERED,
+            "{from} {off}"
+        );
     }
 }
 

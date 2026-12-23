@@ -372,6 +372,7 @@ dice = -42
 holds_the_pointer = true
 watches = "eyes"
 looks_from = [0.0, 1.7, 3.0]
+has_blown = [40.0, 0.0, -12.5]
 players = 3
 later = [[13.0, "box", "later", { nothing = true }], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
 

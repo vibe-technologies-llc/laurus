@@ -3,6 +3,7 @@ mod apart;
 mod around;
 mod as_they_stood;
 mod barriers;
+mod blown;
 mod boats;
 mod breaking;
 mod bulk;
@@ -46,6 +47,7 @@ mod weighed;
 pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
     barriers::{Barrier, Barriers, Leaf, Traced},
+    blown::{Air, Blown, is_blown, middle_of_a_body, winds_push},
     boats::{Boat, Rudder, Screw, boats_sail},
     breaking::{Borne, Breaks, Shard, Striker, jolted, strikers_of, weighs},
     bulk::{Bulk, Contour, all_one_with, bulk_of},

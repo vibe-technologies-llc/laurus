@@ -35,7 +35,7 @@ pub use self::{
 use crate::{
     breaking::AboutToBreak,
     brought::what_was_brought_is_counted_again,
-    cloths::Lies,
+    cloths::{Blows, Lies},
     course::Kept,
     error::{Error, Result},
     films::Playhead,
@@ -97,6 +97,7 @@ const PLAYERS: &str = "players";
 const KEEPS_TO_THE_KEYBOARD: &str = "first_keeps_to_the_keyboard";
 const REGIONS: &str = "regions";
 const LOOKS_FROM: &str = "looks_from";
+const HAS_BLOWN: &str = "has_blown";
 const HOLDS: &str = "holds";
 const CALLED_ANEW: &str = "called_anew";
 
@@ -691,7 +692,10 @@ impl Saved {
         let whole = |key| self.held.get(key).and_then(Value::as_integer);
         let steps = whole(STEPS_TAKEN).and_then(|steps| u64::try_from(steps).ok());
 
+        let has_blown = self.held.get(HAS_BLOWN).and_then(is_three);
+
         world.insert_resource(Tide::default());
+        world.insert_resource(has_blown.map_or_else(Blows::default, Blows::gone_on_from));
 
         let mut clock = world.resource_mut::<Clock>();
 

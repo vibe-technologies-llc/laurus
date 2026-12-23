@@ -212,7 +212,7 @@ fn a_model_without_a_solid_shelters_as_a_solid_where_it_stands_does() {
                 barriers: &barriers,
                 is_felt: &is_none,
             }),
-            grown: &[],
+            ..Unsolid::default()
         };
         let solid = a_wall_off_to_the_west(metres);
 
@@ -239,7 +239,14 @@ fn a_model_with_a_solid_a_narrow_one_and_one_that_moves_are_told_as_what_they_ar
     let told = |barriers: &Barriers, is_felt: &(dyn Fn(Entity) -> bool + Sync)| {
         let drawn = Some(Drawn { barriers, is_felt });
 
-        behind(&yard, Unsolid { drawn, grown: &[] }, EASTWARD)
+        behind(
+            &yard,
+            Unsolid {
+                drawn,
+                ..Unsolid::default()
+            },
+            EASTWARD,
+        )
     };
 
     let open = behind(&yard, Unsolid::default(), EASTWARD);
@@ -317,8 +324,17 @@ fn a_hedge() -> Rows {
 #[test]
 fn a_wood_and_a_hedge_keep_the_wind_off_and_a_meadow_or_a_tree_here_and_there_do_not() {
     let yard = a_wall_off_to_the_west(100.0);
-    let reaches =
-        |grown: &[Windbreak], wind: DVec3| behind(&yard, Unsolid { drawn: None, grown }, wind).0;
+    let reaches = |grown: &[Windbreak], wind: DVec3| {
+        behind(
+            &yard,
+            Unsolid {
+                grown,
+                ..Unsolid::default()
+            },
+            wind,
+        )
+        .0
+    };
     let stands = Standing::default();
 
     let wood = reaches(&grown(everywhere(4.0), [9.0, 4.0], stands), EASTWARD);
@@ -361,8 +377,8 @@ fn what_grows_shelters_alike_whichever_way_the_wind_blows_and_the_ground_is_turn
             behind(
                 &yard,
                 Unsolid {
-                    drawn: None,
                     grown: &grown,
+                    ..Unsolid::default()
                 },
                 wind,
             )

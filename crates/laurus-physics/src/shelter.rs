@@ -11,6 +11,7 @@ use crate::{
     form::vector,
     hearing::Drawn,
     physics::{Physics, near, owner, wide},
+    plane::Plane,
     still::is_filled,
     thickets::{Screens, Windbreak},
 };
@@ -38,6 +39,7 @@ struct LooksUpwind {
 pub struct Unsolid<'a> {
     pub drawn: Option<Drawn<'a>>,
     pub grown: &'a [Windbreak],
+    pub itself: Option<Entity>,
 }
 
 pub struct Upwind<'a> {
@@ -205,7 +207,11 @@ impl Upwind<'_> {
             )
             .map(|(_, hit)| Shelter {
                 metres_off: hit.time_of_impact,
-                rises: near(hit.normal).y,
+                rises: if self.physics.plane.is_some_and(Plane::is_seen_from_above) {
+                    0.0
+                } else {
+                    near(hit.normal).y
+                },
             })
     }
 
@@ -239,9 +245,17 @@ impl Upwind<'_> {
 }
 
 impl Physics {
+    pub fn laid_down(&self, wind: DVec3) -> DVec3 {
+        if self.plane.is_some_and(Plane::is_seen_from_above) {
+            DVec3::new(wind.x, -wind.z, 0.0)
+        } else {
+            wind
+        }
+    }
+
     pub fn upwind_of<'a>(&'a self, at: DVec3, wind: DVec3, unsolid: Unsolid<'a>) -> Upwind<'a> {
         let from = self.felt_at(at);
-        let toward = LOOKS_UPWIND.map(|look| self.felt_at(look.against(wind)));
+        let toward = LOOKS_UPWIND.map(|look| self.felt_at(self.laid_down(look.against(wind))));
 
         let mut region = Aabb::from_points([vector(from)]);
 
@@ -251,11 +265,18 @@ impl Physics {
             ));
         }
 
+        let is_of_itself = |solid: &Collider| {
+            let borne_by = solid
+                .parent()
+                .and_then(|body| owner(self.world.bodies.get(body)?.user_data));
+
+            unsolid.itself.is_some() && borne_by == unsolid.itself
+        };
         let is_a_shelter = |_: ColliderHandle, solid: &Collider| {
             let is_strewn =
                 owner(solid.user_data).is_some_and(|entity| self.thickets.holds(entity));
 
-            !is_strewn && is_broad_enough(solid)
+            !is_strewn && is_broad_enough(solid) && !is_of_itself(solid)
         };
         let filter = QueryFilter::new()
             .exclude_sensors()
@@ -272,7 +293,7 @@ impl Physics {
         solids.sort_by_key(|(handle, _)| handle.into_raw_parts());
 
         let level = against(wind);
-        let Unsolid { drawn, grown } = if self.plane.is_some() {
+        let Unsolid { drawn, grown, .. } = if self.plane.is_some() {
             Unsolid::default()
         } else {
             unsolid

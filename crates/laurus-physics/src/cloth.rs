@@ -9,7 +9,7 @@ mod weave;
 use laurus_scene::Kind;
 
 pub use self::{
-    air::Blowing,
+    air::{Blowing, Gusts},
     hung::{Around, Hanging, Holds, Hung, Wears, go_on_together},
     met::{Capsule, Nearby},
     weave::{MOST_CORNERS_OF_A_CLOTH, Unwoven, Weave},

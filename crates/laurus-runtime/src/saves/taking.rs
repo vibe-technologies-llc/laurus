@@ -18,15 +18,15 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASKS, BRAKE, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR,
-    HANDBRAKE, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND,
-    LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS,
-    RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE,
-    VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
+    HANDBRAKE, HAS_BLOWN, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT,
+    KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING,
+    PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS,
+    STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
     brought::on_their_way_out,
-    cloths::{Hangs, Lies},
+    cloths::{Blows, Hangs, Lies},
     course::Kept,
     error::{Error, Result},
     films::{Playhead, Video},
@@ -397,6 +397,7 @@ fn besides(world: &World, scene: &str) -> Table {
         .0
         .is_first_asked_to_keep_to_the_keyboard()
         .then(|| (KEEPS_TO_THE_KEYBOARD, true.into()));
+    let has_blown = world.resource::<Blows>().has_blown();
     let several = (most > Player::FIRST).then(|| (PLAYERS, most.number().into()));
 
     [
@@ -412,6 +413,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .into_iter()
     .chain(watches.map(|eyes| (WATCHES, eyes.as_str().into())))
     .chain(from_where_one_looks(world).map(|from| (LOOKS_FROM, three(from))))
+    .chain(has_blown.map(|blown| (HAS_BLOWN, three(blown))))
     .chain(several)
     .chain(keeps)
     .map(|(key, value)| (key.to_owned(), value))

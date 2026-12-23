@@ -13,6 +13,8 @@ paths:
   - "crates/laurus-runtime/src/ragdolls/**"
   - "crates/laurus-runtime/src/shelter.rs"
   - "crates/laurus-runtime/src/shelter/**"
+  - "crates/laurus-runtime/src/blown.rs"
+  - "crates/laurus-runtime/src/blown/**"
   - "scenes/**"
 ---
 
@@ -860,9 +862,43 @@ bone = { joint = "head", width = 0.22 }
 `F`, which gets up once it has lain still a second and a half
 (`the_sample_scene_strikes_its_figure_down_and_it_rises_where_it_lay`).
 
+## What the wind blows
+
+A sign swings, a door is thrown against its stop and an empty barrel rolls away in the scene's `wind`, once its `body` says how much of it
+it catches: `blown`, 1 for a blunt thing of its size and more for what is spread as a sail (`winds_push`).
+
+- **It is asked for, on hinges and ropes too.** A body that is blown is looked at every step and kept awake by a wind that moves it, and a
+  scene made before must play as it did, so nothing is taken for granted from what a thing hangs by
+  (`a_body_that_does_not_say_it_is_blown_goes_as_it_would_were_there_no_wind`).
+- **It is the wind there is**: the gusts a flag is blown by (`Gusts`), told apart at eight points of each solid, so a gust turns a
+  board as it passes, and the share of it that what stands upwind lets by (*Shelter from the wind*).
+- **Each solid is pushed by the faces it turns to the wind**, half the air's weight times its speed squared by the square metres of its box
+  that it fills, against how each of those points goes itself (`Faces`). So a board across the wind catches much and one along it little
+  (`a_board_catches_more_of_the_wind_across_it_than_along_it`), and a sign swings to where it hangs along it. The push is taken as the air
+  slowing down against the thing, so what weighs next to nothing goes with the wind and never past it
+  (`however_light_a_thing_is_it_never_goes_faster_than_the_gusts_that_carry_it`).
+- **What the wind cannot move sleeps.** A body that lies still is pushed by nobody until what the wind would do to it has changed by
+  `SHARE_OF_ITS_WEIGHT_THAT_WAKES_IT` since it lay down, so a stone sleeps through every gust and wakes for a storm
+  (`what_the_wind_cannot_move_sleeps_through_its_gusts_and_wakes_as_a_storm_rises`).
+- **In a flat scene it blows within the picture**: seen from the side, along it as the wind's bearing goes east or west; seen from above, over
+  it as over a map, north up the picture (`Physics::laid_down`,
+  `seen_from_above_the_wind_blows_over_the_plane_by_its_bearing_and_a_wall_shelters`).
+- **It is done by the step** (`wind_blows_on_bodies`, then `winds_push` after what fluids push), so it goes alike to the bit at every frame
+  rate (`what_the_wind_blows_goes_alike_to_the_bit_at_every_frame_rate`). A save keeps how far the wind has blown (`has_blown`), since a wind
+  that changed on the way is in other gusts than one that always blew
+  (`a_save_made_after_the_wind_changed_goes_on_in_the_gusts_it_was_made_in`); one from before is taken to have always blown as it does. Who
+  joined is told where the host has it as of any body
+  (`who_joined_sees_what_the_wind_blows_go_as_it_goes_where_it_is_hosted`).
+- **A `fluid` that is a wind still pushes everything in it**, asked or not: whoever laid it meant that place.
+- **It costs** 0.06 ms a step for a hundred bodies rolling along and 0.65 for a thousand, beside the 0.9 and 4.6 they take to roll; asleep
+  0.01 and 0.1; and 0.013 and 0.06 more to ask what shelters them (`what_a_field_of_blown_bodies_costs_a_step`, ignored, in release on a
+  Ryzen 7 7700 beside other work). Where nothing is blown, 0.002.
+
+`scenes/gale.toml` is its sample: a sign on its arm, a door that wants to shut, a barrel in the open and one behind a wall.
+
 ## Shelter from the wind
 
-A scene's `wind` is one for the whole world. How much of it reaches a cloth or a limp figure is a share worked out from what stands
+A scene's `wind` is one for the whole world. How much of it reaches a cloth, a limp figure or a body that is `blown` is a share worked out from what stands
 upwind of its middle (`Physics::upwind_of`, `Upwind`), once for the whole of it.
 
 - **Seven rays look against the wind** (`LOOKS_UPWIND`): level, 8 and 20 degrees to either side, and 15 and 35 degrees up, each a
@@ -888,7 +924,9 @@ upwind of its middle (`Physics::upwind_of`, `Upwind`), once for the whole of it.
   (`a_wood_and_a_hedge_keep_the_wind_off_and_a_meadow_or_a_tree_here_and_there_do_not`). A kind that grows no higher than
   `LOWEST_THAT_SHELTERS` is dropped before anything is looked at, so a meadow costs nothing. The strip is as narrow as holds about
   `ABOUT_AS_MANY_LOOKED_AT` plants, however dense they are. How big a plant is comes from its model as it is brought in (`Stature`).
-- **In a flat scene only solids shelter**: a picture has no depth to stand upwind by.
+- **In a flat scene only solids shelter**: a picture has no depth to stand upwind by. Seen from above, the wind is laid into the picture as
+  what blows is (*What the wind blows*), and nothing met there is ground.
+- **A body is no shelter to itself** (`Unsolid::itself`): nor is what else is borne by it.
 - **It is asked again only once what it hangs on has changed** (`Upwind::as_it_was`): the place, the way the wind goes, or what stands
   upwind and how (`what_stands_upwind_is_as_it_was_until_it_the_wind_or_the_place_moves`).
 - **A step asks of `MOST_ASKED_IN_A_STEP` things at most**, so it looks along 112 rays however many there are; with more, each has its turn

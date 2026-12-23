@@ -61,6 +61,19 @@ pub struct Draped {
 #[derive(Clone, Copy, Debug, Default, Resource)]
 pub struct Blows(Option<Blowing>);
 
+impl Blows {
+    pub fn gone_on_from(blown: DVec3) -> Self {
+        Self(Some(Blowing {
+            blown,
+            ..Blowing::default()
+        }))
+    }
+
+    pub fn has_blown(&self) -> Option<DVec3> {
+        self.0.map(|blowing| blowing.blown)
+    }
+}
+
 #[derive(Default, Component)]
 pub struct Hangs(Option<Box<Hanging>>);
 

@@ -9,6 +9,7 @@ mod beside;
 #[cfg(target_os = "linux")]
 mod bindings;
 #[cfg(target_os = "linux")]
+mod blown;
 mod breaking;
 mod brought;
 #[cfg(target_os = "linux")]

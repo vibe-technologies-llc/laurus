@@ -6,7 +6,7 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::World,
 };
-use laurus_physics::{Barriers, Drawn, Forms, Stature, Thicket, Unsolid, Windbreak};
+use laurus_physics::{Barriers, Blown, Drawn, Forms, Stature, Thicket, Unsolid, Windbreak};
 use laurus_scene::{Model, Place, Strewn};
 
 use crate::{driving::standing, sound::barred::is_passed_by};
@@ -112,8 +112,13 @@ impl Walls {
                 is_felt: &is_felt,
             }),
             grown,
+            itself: is_a_blown_body(world, of).then_some(of),
         })
     }
+}
+
+fn is_a_blown_body(world: &World, of: Entity) -> bool {
+    world.get::<Blown>(of).is_some()
 }
 
 pub fn all_that_grows(world: &mut World) -> Vec<Windbreak> {

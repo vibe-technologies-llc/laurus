@@ -39,7 +39,7 @@ pub struct Blowing {
     pub blown: DVec3,
 }
 
-pub(super) struct Gusts {
+pub struct Gusts {
     along: Vec3,
     across: Vec3,
     speed: f32,

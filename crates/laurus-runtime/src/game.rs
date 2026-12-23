@@ -17,12 +17,12 @@ use laurus_interface::{
     Scrolls, Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rivers, Rope,
-    Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Trodden, Vehicle,
-    Walker, Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
+    Air, Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rivers,
+    Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Trodden,
+    Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
     groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow, limbs_hold,
     rivers_are_laid, shores_are_sounded, thickets_stand, vehicles_drive, walkers_walk,
-    waters_are_stirred,
+    waters_are_stirred, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -41,6 +41,7 @@ use crate::{
         afoot::{Trails, a_view_trails},
         the_view_follows, the_view_is_chosen,
     },
+    blown::wind_blows_on_bodies,
     breaking::{pieces_go, things_break},
     brought::{self, what_is_let_go_goes},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
@@ -288,6 +289,7 @@ impl Default for Game {
         world.init_resource::<Rivers>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
+        world.init_resource::<Air>();
         world.init_resource::<Layers>();
         world.init_resource::<Regions>();
         world.init_resource::<LooksFrom>();
@@ -463,7 +465,12 @@ impl Default for Game {
                 (shores_are_sounded.told(), rivers_are_laid.told()).chain(),
                 joints_hold,
                 limbs_hold,
-                fluids_push,
+                (
+                    fluids_push.told(),
+                    wind_blows_on_bodies.told(),
+                    winds_push.told(),
+                )
+                    .chain(),
                 vehicles_drive,
                 boats_sail,
                 bodies_move,

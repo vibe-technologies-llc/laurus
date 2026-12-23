@@ -62,6 +62,7 @@ laurus_scene::part! {
         gravity: f32 = 1.0, Kind::number(-100.0, 100.0, "×"), "How many times as strongly it falls as other things do.";
         drag: f32 = 0.0, A_SECOND, "How fast it loses speed as it goes, a share every second.";
         spin_drag: f32 = 0.1, A_SECOND, "How fast it loses spin as it turns, a share every second.";
+        blown: f32 = 0.0, Kind::number(0.0, 100.0, "×"), "How much of the scene's wind it catches: 1 is what a blunt thing of its size does, more what is spread as a sail, and 0 none.";
     },
     shown: {
         "" [
@@ -70,6 +71,7 @@ laurus_scene::part! {
             gravity in -2.0 .. 2.0,
             drag in 0.0 .. 5.0,
             spin_drag as "Spin drag" in 0.0 .. 5.0,
+            blown as "Caught by the wind" in 0.0 .. 4.0,
         ]
     }
 }

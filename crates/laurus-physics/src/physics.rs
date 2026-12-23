@@ -193,11 +193,14 @@ pub fn thinned_to(share: f64) -> u128 {
     u128::from(thinness.to_bits()) << THINNESS_BEGINS_AT
 }
 
-pub fn volume_of(solid: &Collider) -> f64 {
-    let bits = (solid.user_data >> THINNESS_BEGINS_AT) & THINNESS_BITS;
-    let thinness = f32::from_bits(u32::try_from(bits).unwrap_or_default());
+pub fn thinness_of(of: u128) -> f64 {
+    let bits = (of >> THINNESS_BEGINS_AT) & THINNESS_BITS;
 
-    solid.volume() * (1.0 - f64::from(thinness))
+    f64::from(f32::from_bits(u32::try_from(bits).unwrap_or_default()))
+}
+
+pub fn volume_of(solid: &Collider) -> f64 {
+    solid.volume() * (1.0 - thinness_of(solid.user_data))
 }
 
 pub fn is_climbed(of: u128) -> bool {
