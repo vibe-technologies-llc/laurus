@@ -92,10 +92,9 @@ and holds what comes next.
   mirrored light is drawn out along the tangent. For the eye, every ray and raster alike, held to arithmetic and a reference, read from `KHR_materials_clearcoat` and `KHR_materials_anisotropy`, with a scene that shows
   both. Satin is only smooth today, its highlight round and not drawn out. What few materials have goes in the second row a sheen lies in (`render.md`, *Cloth and its sheen*).
 - [S] **A sheen on what transmits** (`render.md`, *Cloth and its sheen*): dusty glass and gauze show none, and the light of fibres that comes through a cloth is told by `lets_through` alone.
-- [M] **Lamps that throw a pattern, and lamps as they are measured** (`render.md`): a picture a lamp shines through, as a window's bars, leaves or a stage's stencil, and the IES profile a maker measures of a
-  fixture, read as anything from outside is (`fuzzing.md`). Traced and by raster, and sampled so that neither adds noise.
 - [L] **Lamps with a face** (`render.md`): a rectangle, a disc and a tube that shine as wide as they are, with their own highlights and soft shadows. A lamp is a ball or a cone today, and what glows stands in for them: grainy
   where it is small, and by raster one disc for the whole of it.
+- [S] **A pattern blurred by the size of its lamp** (`render.md`): what a lamp throws is sharp however large the lamp is, where a wide one would soften it with the distance as it does a shadow; it needs the picture blurred by that width before it is read.
 - [M] **Relief a surface is looked into** (`materials.md`): cobbles, brick and gravel are flat from aslant, since a material has a normal map and no heights. A picture of heights marched where a surface is seen, or cut
   into finer triangles by the cook: to be weighed by what rays, shadows and outlines see of each. Shares its cooked picture with *Relief of covers*.
 - [L] **Hair and fur** (`render.md`): strands with a shading of their own, thin enough to need their share of a pixel, traced and by raster, coarser from afar, and moved as cloth is; cards of hair, as most models have, shaded
