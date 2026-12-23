@@ -71,14 +71,14 @@ and holds what comes next.
 - [S] **Grain as a look, further** (`color.md`). Left: looking at it in a window on a real display, in HDR and between generated frames; keeping
   it off what glows a little under white, as the shade of a lantern, where a traced picture has none; and off the pictures of single passes a
   person opens to look inside.
-- [M · 0.1.0] **Light found while walking as clean as it was** (`render.md`): the walked error of the arcade and the meadow is still above what
-  it was before reuse, blotches on the curtains of `intel-sponza`'s aisle are no fewer while walking, though their weave is kept, and
-  specks there are more.
-- [S · 0.1.0] **The bakery's frame as cheap as before reuse**: 17.6 ms where it was 14.6 at 1280x720 on an RX 9070 XT, and only about three
-  hundredths won back since, for a view that looks through a shop window now pays for the light on its panes.
-- [S · 0.1.0] **Wires a pixel wide beside a bulb** keep their brightness, and no dark pixels beside bulbs while walking (`render.md`): they are
-  drawn and have no light in most frames, with every filter off as well, so what is to be mended is how a pixel the jitter gives a
-  wire now and then is sampled.
+- [M · 0.1.0] **A meadow walked through as clean as it was** (`render.md`): its blades are blurred by the wide gather on the move, so its walked error is
+  still above what it was before reuse, and gathering more sharply gives half as many specks again. The aisle of `intel-sponza` has more specks walked too, most of them lit threads beside dark folds.
+- [S · 0.1.0] **The bakery's frame as cheap as before reuse**: 19.4 to 19.9 ms where it was 14.6 at 1280x720 on an RX 9070 XT, for a view that looks through a
+  shop window now pays for the light on its panes. `render.md` has what was tried: sharing lamps or paths every other frame saves 0.5 ms and costs light in a dim room.
+- [S] **A weave lit by one lamp far aside keeps its light** (`render.md`): it has 0.63 to 0.83 of it, by the estimate of how each thread faces the light
+  (`answeredAgainstTheFlat`), without which it is whole.
+- [S] **The truth of the arcade settled** (`scene.md`): it is 12 % brighter after 16384 frames than after 1024, for no reason found, and `--scored` stops at 4096, so its
+  errors are held to what is not yet the truth.
 - [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
   the same seam (`render.md`, *Behind a seam*), already first in the order on AMD's cards and kept from them as
   shipped for Direct3D 12 alone: FSR SDK 2.4 carries Ray Regeneration 1.2.1 for it and Windows 11 alone, on an RX
