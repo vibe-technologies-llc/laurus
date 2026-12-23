@@ -167,6 +167,13 @@ pub const SAMPLES: &[Sample] = &[
     .from("overlook")
     .after(6.0),
     Sample::of(
+        "lock",
+        "The lock",
+        "Water let into a lock, a raft it lifts and the cellar it floods",
+    )
+    .from("overlook")
+    .after(26.0),
+    Sample::of(
         "crowd",
         "The crowd",
         "Walkers sent across each other who step round one another",

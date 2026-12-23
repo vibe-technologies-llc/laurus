@@ -1,0 +1,207 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 62.0
+sun_bearing = 200.0
+
+[entities.keeper]
+script.file = "scripts/lock.rhai"
+
+[entities.canal]
+place.at = [-18.0, -0.4, 0.0]
+water = { wide = 26.4, long = 4.2, clear = 3.0, murky = 0.12, ripples = 0.0 }
+
+[entities.lock]
+place.at = [0.0, -2.0, 0.05]
+basin = { size = [9.4, 4.4, 4.5], holds = 36.0, clear = 3.0, murky = 0.12 }
+
+[entities.cellar]
+place.at = [0.0, -2.0, 5.05]
+basin = { size = [6.4, 4.4, 5.5], clear = 3.0, murky = 0.12 }
+
+[entities.sluice-1]
+place = { at = [-4.8, -1.6, -1.0], bearing = 90.0 }
+opening = { wide = 0.98, high = 0.78, closed_by = "paddle-1", from = "canal" }
+
+[entities.sluice-2]
+place = { at = [-4.8, -1.6, 1.0], bearing = 90.0 }
+opening = { wide = 0.98, high = 0.78, closed_by = "paddle-2", from = "canal" }
+
+[entities.doorway]
+place = { at = [0.0, -2.95, 2.3], bearing = 180.0 }
+opening = { wide = 1.2, high = 2.1, closed_by = "door" }
+
+[entities.paddle-1]
+place.at = [-4.46, -1.6, -1.0]
+model.file = "lock/paddle.glb"
+solid.size = [0.06, 0.95, 1.1]
+
+[entities.paddle-2]
+place.at = [-4.46, -1.6, 1.0]
+model.file = "lock/paddle.glb"
+solid.size = [0.06, 0.95, 1.1]
+
+[entities.door]
+place.at = [0.0, -2.95, 2.65]
+model.file = "lock/door.glb"
+solid.size = [1.4, 2.2, 0.08]
+
+[entities.lantern]
+place = { at = [2.6, -2.3, 4.2], scale = 0.28 }
+model = { file = "models/ball.glb", wears = "materials/ember.toml" }
+lamp = { lumens = 900.0, kelvin = 2100.0, radius = 0.06 }
+gauge = {}
+script.file = "scripts/goes-out.rhai"
+
+[entities.raft]
+place = { at = [0.6, -2.95, -0.2], bearing = 4.0 }
+model.file = "lock/raft.glb"
+solid = { size = [3.2, 0.3, 1.9], density = 450.0, sounds_like = "wood" }
+body = {}
+
+[entities.cargo]
+place = { at = [1.3, -2.45, -0.3], bearing = 24.0, scale = 0.6 }
+model.file = "models/crate.glb"
+solid = { density = 160.0, sounds_like = "wood" }
+body = {}
+
+[entities.barrel-1]
+place = { at = [-1.9, -3.54, 5.8], bearing = 20.0 }
+model.file = "models/barrel.glb"
+solid = { shape = "cylinder", size = [0.6, 0.9, 0.6], density = 260.0, sounds_like = "wood" }
+body = {}
+
+[entities.barrel-2]
+place = { at = [-1.2, -3.54, 6.4], bearing = 100.0 }
+model.file = "models/barrel.glb"
+solid = { shape = "cylinder", size = [0.6, 0.9, 0.6], density = 260.0, sounds_like = "wood" }
+body = {}
+
+[entities.crate]
+place = { at = [1.5, -3.59, 6.2], bearing = 14.0, scale = 0.8 }
+model.file = "models/crate.glb"
+solid = { density = 200.0, sounds_like = "wood" }
+body = {}
+
+[entities.weight]
+place = { at = [1.4, -3.69, 4.6], scale = 0.6 }
+model.file = "models/ball.glb"
+solid = { shape = "ball", density = 2600.0, sounds_like = "stone" }
+body = {}
+
+[entities.someone]
+place = { at = [2.6, 0.02, 10.4], bearing = -20.0 }
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place = { at = [0.0, 1.6, 0.0], pitch = -24.0 }
+view = {}
+
+[entities.overlook]
+name = "overlook"
+place = { at = [1.9, 7.0, 9.4], bearing = -17.0, pitch = -50.0 }
+view.field = 54.0
+
+[entities.floor]
+place.at = [0.0, -4.2, 3.0]
+model = { file = "lock/floor.glb", wears = "materials/mossy.toml" }
+solid.size = [11.0, 0.4, 11.0]
+
+[entities.bed]
+place.at = [-18.1, -3.2, 0.0]
+model.file = "lock/bed.glb"
+solid.size = [26.0, 0.4, 4.2]
+
+[entities.quay-north]
+place.at = [0.0, -2.2, -22.0]
+model = { file = "lock/quay-north.glb", wears = "materials/flagstones.toml" }
+solid.size = [60.0, 4.4, 40.0]
+
+[entities.quay-west]
+place.at = [-15.75, -2.2, 18.0]
+model = { file = "lock/quay-west.glb", wears = "materials/flagstones.toml" }
+solid.size = [25.5, 4.4, 32.0]
+
+[entities.quay-east]
+place.at = [11.5, -2.2, 18.0]
+model = { file = "lock/quay-east.glb", wears = "materials/flagstones.toml" }
+solid.size = [17.0, 4.4, 32.0]
+
+[entities.quay-front]
+place.at = [0.0, -2.2, 19.8]
+model = { file = "lock/quay-front.glb", wears = "materials/flagstones.toml" }
+solid.size = [6.0, 4.4, 24.4]
+
+[entities.quay-end]
+place.at = [12.25, -2.2, 0.0]
+model = { file = "lock/quay-end.glb", wears = "materials/flagstones.toml" }
+solid.size = [15.5, 4.4, 4.0]
+
+[entities.wall-1]
+place.at = [-1.8, -2.2, 2.3]
+model = { file = "lock/wall.glb", wears = "materials/mossy.toml" }
+solid.size = [2.4, 4.4, 0.6]
+
+[entities.wall-2]
+place.at = [1.8, -2.2, 2.3]
+model = { file = "lock/wall.glb", wears = "materials/mossy.toml" }
+solid.size = [2.4, 4.4, 0.6]
+
+[entities.lintel]
+place.at = [0.0, -0.95, 2.3]
+model = { file = "lock/lintel.glb", wears = "materials/mossy.toml" }
+solid.size = [1.2, 1.9, 0.6]
+
+[entities.gate-sill]
+place.at = [-4.8, -3.0, 0.0]
+model.file = "lock/gate-sill.glb"
+solid.size = [0.6, 2.0, 4.0]
+
+[entities.gate-top]
+place.at = [-4.8, -0.6, 0.0]
+model.file = "lock/gate-top.glb"
+solid.size = [0.6, 1.2, 4.0]
+
+[entities.gate-pier]
+place.at = [-4.8, -1.6, 0.0]
+model.file = "lock/gate-pier.glb"
+solid.size = [0.6, 0.8, 1.0]
+
+[entities.gate-side-1]
+place.at = [-4.8, -1.6, -1.75]
+model.file = "lock/gate-side.glb"
+solid.size = [0.6, 0.8, 0.5]
+
+[entities.gate-side-2]
+place.at = [-4.8, -1.6, 1.75]
+model.file = "lock/gate-side.glb"
+solid.size = [0.6, 0.8, 0.5]
+
+[entities.lining-north]
+place.at = [0.0, -2.21, -1.95]
+model = { file = "lock/lining-9.glb", wears = "materials/mossy.toml" }
+
+[entities.lining-end]
+place.at = [4.45, -2.21, 0.0]
+model = { file = "lock/lining-4.glb", wears = "materials/mossy.toml" }
+
+[entities.lining-west]
+place.at = [-2.95, -2.21, 5.1]
+model = { file = "lock/lining-5.glb", wears = "materials/mossy.toml" }
+
+[entities.lining-east]
+place.at = [2.95, -2.21, 5.1]
+model = { file = "lock/lining-5.glb", wears = "materials/mossy.toml" }
+
+[entities.beneath]
+name = "beneath"
+place = { at = [2.2, -3.3, 7.0], bearing = -35.0, pitch = 14.0 }
+view.field = 70.0
+
+[entities.brink]
+name = "brink"
+place = { at = [1.6, 0.6, 1.2], bearing = -75.0, pitch = -22.0 }
+view.field = 60.0
