@@ -86,6 +86,7 @@ void worksOut(
     looks.metalness = metalness;
     reflectedByACode = saturate(glow.w);
     surface.letsThrough = coded.metres > 0.0 ? min(coded.metres, 1.0) : 0.0;
+    surface.sheen = anyHasASheen() ? coded.thing : 0;
     surface.glow = max(working(glow.rgb, IN_BT709), 0.0) * frame.exposure;
 
     if (!all(isfinite(surface.glow)))

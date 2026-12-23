@@ -100,7 +100,7 @@ fn sky_of_both(
     )
 }
 
-fn sky_of(lit: &mut Lit, paint: impl Fn(Vec3) -> Vec3) -> Sky {
+pub(crate) fn sky_of(lit: &mut Lit, paint: impl Fn(Vec3) -> Vec3) -> Sky {
     sky_of_both(lit, &paint, &paint)
 }
 

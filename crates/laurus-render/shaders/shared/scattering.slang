@@ -1,6 +1,7 @@
 module scattering;
 
 import generated.colour;
+import generated.sheen;
 import shared.chance;
 import shared.shape;
 import shared.world;
@@ -37,6 +38,18 @@ public struct Lobes
     public float through;
     public float oftenThrough;
     public float letsThrough;
+    public float3 sheen;
+    public float shareOfSheen;
+    public float sheenNarrowed;
+    public float sheenLeant;
+};
+
+struct Sheened
+{
+    float3 gives;
+    float leaves;
+    float narrowed;
+    float leant;
 };
 
 public float luminance(float3 working)
@@ -132,6 +145,43 @@ float3 wholeOf(Surface surface, float cosine, out float3 brightened)
     return saturate((specular * (once - ofAnEdge) + edge * ofAnEdge) * brightened);
 }
 
+float4 poweredUpTo(float value)
+{
+    float squared = value * value;
+
+    return float4(1.0, value, squared, squared * value);
+}
+
+public float leftBeneath(float3 sheen)
+{
+    return 1.0 - max(sheen.r, max(sheen.g, sheen.b));
+}
+
+Sheened sheenedBy(Surface surface, float cosine)
+{
+    Sheened sheened;
+
+    sheened.gives = 0.0;
+    sheened.leaves = 1.0;
+    sheened.narrowed = 1.0;
+    sheened.leant = 0.0;
+
+    if (surface.sheen == 0)
+    {
+        return sheened;
+    }
+
+    float4 rougher = poweredUpTo(max(surface.roughnessOfTheSheen(), LEAST_ROUGHNESS_OF_A_SHEEN));
+    float4 steeper = poweredUpTo(max(cosine, LEAST_COSINE_OF_A_SHEEN));
+
+    sheened.gives = surface.colourOfTheSheen() * saturate(exp(dot(rougher, mul(GIVEN, steeper))));
+    sheened.leaves = leftBeneath(sheened.gives);
+    sheened.narrowed = dot(rougher, mul(NARROWED, steeper));
+    sheened.leant = dot(rougher, mul(LEANT, steeper));
+
+    return sheened;
+}
+
 public float farThrough(float far)
 {
     return WENT_THROUGH - far;
@@ -151,9 +201,11 @@ public float3 specularShareOf(Surface surface, float3 from)
         return max(lobesOf(surface, from).reflected, 1e-3);
     }
 
+    float cosine = max(dot(surface.normal, from), 1e-3);
+
     return surface.transmission > 0.0
         ? float3(1.0)
-        : max(wholeOf(surface, max(dot(surface.normal, from), 1e-3), brightened), 1e-3);
+        : max(wholeOf(surface, cosine, brightened) * sheenedBy(surface, cosine).leaves, 1e-3);
 }
 
 public float3 diffuseShareOf(Surface surface, float3 from)
@@ -165,10 +217,19 @@ public float3 diffuseShareOf(Surface surface, float3 from)
         return max(lobes.through + luminance(lobes.diffuse), 1e-3);
     }
 
+    float cosine = max(dot(surface.normal, from), 1e-3);
     float3 brightened;
-    float3 whole = wholeOf(surface, max(dot(surface.normal, from), 1e-3), brightened);
+    float3 whole = wholeOf(surface, cosine, brightened);
+    float3 diffused = surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
 
-    return surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
+    if (surface.sheen == 0)
+    {
+        return diffused;
+    }
+
+    Sheened sheened = sheenedBy(surface, cosine);
+
+    return max(diffused * sheened.leaves + sheened.gives, 1e-3);
 }
 
 public Lobes lobesOf(Surface surface, float3 from)
@@ -186,7 +247,18 @@ public Lobes lobesOf(Surface surface, float3 from)
     lobes.diffuse = surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
     lobes.alpha = max(surface.roughness * surface.roughness, SMOOTHEST);
 
-    float once = lobes.alpha > SMOOTHEST ? whole.g : reflectedHead(lobes.specular, cosine).g;
+    Sheened sheened = sheenedBy(surface, cosine);
+
+    whole *= sheened.leaves;
+    lobes.brightened *= sheened.leaves;
+    lobes.diffuse *= sheened.leaves;
+    lobes.sheen = sheened.gives;
+    lobes.sheenNarrowed = sheened.narrowed;
+    lobes.sheenLeant = sheened.leant;
+
+    float once = lobes.alpha > SMOOTHEST
+        ? whole.g
+        : reflectedHead(lobes.specular, cosine).g * sheened.leaves;
 
     lobes.reflected = once;
     lobes.through = (1.0 - (surface.solid ? once : 2.0 * once / (1.0 + once))) * surface.transmission;
@@ -201,6 +273,12 @@ public Lobes lobesOf(Surface surface, float3 from)
     lobes.shareOfSpecular = together <= 0.0 || ofDiffuse <= 0.0
         ? 1.0
         : clamp(ofSpecular / together, LEAST_SHARE_OF_A_LOBE, 1.0 - LEAST_SHARE_OF_A_LOBE);
+
+    float ofSheen = luminance(lobes.sheen);
+
+    lobes.shareOfSheen = ofSheen > 0.0
+        ? clamp(ofSheen / (ofSheen + together), LEAST_SHARE_OF_A_LOBE, 1.0 - LEAST_SHARE_OF_A_LOBE)
+        : 0.0;
 
     return lobes;
 }
@@ -251,6 +329,49 @@ public float3 diffuseOf(Lobes lobes, float3 toward)
     return lobes.diffuse * diffusedToward(lobes, toward);
 }
 
+float densityOfTheSheen(Lobes lobes, float3 toward)
+{
+    float leaving = dot(lobes.normal, toward);
+    float arriving = dot(lobes.normal, lobes.from);
+
+    if (lobes.shareOfSheen <= 0.0 || leaving <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float narrowed = lobes.sheenNarrowed * lobes.sheenNarrowed;
+    float steep = leaving * leaving;
+    float across = dot(toward, lobes.from) - leaving * arriving;
+    float reached = narrowed * (1.0 - steep)
+        + 2.0 * lobes.sheenNarrowed * lobes.sheenLeant * leaving * across
+        + lobes.sheenLeant * lobes.sheenLeant * saturate(1.0 - arriving * arriving) * steep
+        + steep;
+
+    return narrowed * leaving / (PI * reached * reached);
+}
+
+public float3 sheenOf(Lobes lobes, float3 toward)
+{
+    return lobes.shareOfSheen > 0.0 ? lobes.sheen * densityOfTheSheen(lobes, toward) : float3(0.0);
+}
+
+float3 sheenedToward(Lobes lobes, float2 two)
+{
+    float3 first;
+    float3 second;
+
+    across(lobes.normal, first, second);
+
+    float2 from = float2(dot(lobes.from, first), dot(lobes.from, second));
+    float around = 2.0 * PI * two.x;
+    float out = sqrt(two.y);
+    float height = sqrt(max(1.0 - two.y, 0.0));
+    float2 aside = (float2(cos(around), sin(around)) * out - from * (lobes.sheenLeant * height))
+        / lobes.sheenNarrowed;
+
+    return normalize(first * aside.x + second * aside.y + lobes.normal * height);
+}
+
 float densityOfTheDiffused(Lobes lobes, float3 toward)
 {
     float diffused = diffusedToward(lobes, toward);
@@ -281,12 +402,26 @@ float3 diffusedBy(Lobes lobes, float picked, float2 two)
         float3(out * cos(around), out * sin(around), height));
 }
 
+public float3 softOf(Lobes lobes, float3 toward)
+{
+    return diffuseOf(lobes, toward) + sheenOf(lobes, toward);
+}
+
 public float3 scatteredBy(Lobes lobes, float3 toward)
 {
-    return diffuseOf(lobes, toward) + specularOf(lobes, toward);
+    return softOf(lobes, toward) + specularOf(lobes, toward);
 }
 
 public float densityOf(Lobes lobes, float3 toward)
+{
+    float beneath = densityBeneathTheSheen(lobes, toward);
+
+    return lobes.shareOfSheen > 0.0
+        ? lerp(beneath, densityOfTheSheen(lobes, toward), lobes.shareOfSheen)
+        : beneath;
+}
+
+float densityBeneathTheSheen(Lobes lobes, float3 toward)
 {
     float leaving = dot(lobes.normal, toward);
     float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
@@ -391,9 +526,20 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
 
     float picked = chance.one();
     float2 two = chance.two();
-    bool mirrors = picked < lobes.shareOfSpecular;
+    bool sheens = picked < lobes.shareOfSheen;
 
-    if (mirrors)
+    if (lobes.shareOfSheen > 0.0)
+    {
+        picked = saturate((picked - lobes.shareOfSheen) / (1.0 - lobes.shareOfSheen));
+    }
+
+    bool mirrors = !sheens && picked < lobes.shareOfSpecular;
+
+    if (sheens)
+    {
+        result.toward = sheenedToward(lobes, two);
+    }
+    else if (mirrors)
     {
         result.toward = reflect(-lobes.from, facetOf(lobes, two));
         result.spread = spreadOf(lobes.alpha);

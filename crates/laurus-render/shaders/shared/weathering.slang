@@ -188,6 +188,7 @@ void soaks(inout Surface surface, Bared bared, Under under, float wet)
     float smoothed = max(surface.roughness * WET_IS_AS_ROUGH_BY, LEAST_ROUGH_WET);
 
     surface.diffuse *= lerp(1.0, givesBack, wet);
+    surface.showsOfItsSheen(1.0 - wet);
     surface.roughness = lerp(surface.roughness, min(smoothed, surface.roughness), wet);
     surface.normal = normalize(lerp(surface.normal, under.smooth, wet * WET_LEVELS_RELIEF));
 }
@@ -197,6 +198,7 @@ void lieUnderWater(inout Surface surface, Under under, float covered)
     float2 leans = leansByTheRain(surface.place.xz, under.metresAcross);
 
     surface.diffuse *= lerp(1.0, A_PUDDLE_GIVES_BACK, covered);
+    surface.showsOfItsSheen(1.0 - covered);
     surface.specular = lerp(surface.specular, float3(REFLECTED_BY_WATER), covered);
     surface.roughness = lerp(surface.roughness, A_PUDDLE_IS_AS_ROUGH_AS, covered);
     surface.normal = normalize(lerp(surface.normal, normalize(float3(-leans.x, 1.0, -leans.y)), covered));
@@ -230,6 +232,7 @@ void liesUnderSnow(inout Surface surface, Under under, float metres)
     surface.specular = lerp(surface.specular, float3(REFLECTED_BY_SNOW), covered);
     surface.roughness = lerp(surface.roughness, SNOW_IS_AS_ROUGH_AS, covered);
     surface.letsThrough *= 1.0 - covered;
+    surface.showsOfItsSheen(1.0 - covered);
     surface.normal = normalize(lerp(
         surface.normal,
         normalize(under.smooth - float3(leans.x, 0.0, leans.y)),

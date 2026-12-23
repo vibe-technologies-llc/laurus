@@ -33,6 +33,7 @@ const WHETHER_IT_IS_THERE: u32 = 1;
 const CUTS: &str = "laurusCut";
 const CUTS_IN_TIME: &str = "laurusCutInTime";
 const LETS_THROUGH: &str = "laurusLets";
+const SHEENS: &str = "laurusSheens";
 const SEAM: Seam = Seam {
     works: Signature {
         name: "laurusWorks",
@@ -125,6 +126,11 @@ const SEAM: Seam = Seam {
             gives: Passed::Float(1),
             takes: &[Passed::Float(1), Passed::Float(1)],
         },
+        Signature {
+            name: SHEENS,
+            gives: Passed::Float(1),
+            takes: &[Passed::Float(3), Passed::Float(1), Passed::Float(1)],
+        },
     ],
 };
 
@@ -161,6 +167,10 @@ impl SurfaceCode {
 
     pub fn lets_through(&self) -> bool {
         self.0.asks_for(&SEAM, LETS_THROUGH)
+    }
+
+    pub fn sheens(&self) -> bool {
+        self.0.asks_for(&SEAM, SHEENS)
     }
 }
 

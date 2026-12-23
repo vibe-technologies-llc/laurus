@@ -84,6 +84,7 @@ float4 throughWhatIsBefore(uint2 pixel, float3 along, float metres, float3 found
 struct Gathered
 {
     float3 diffuse;
+    float3 sheen;
     float3 specular;
     float4 leaning;
 
@@ -100,7 +101,15 @@ struct Gathered
         float3 found = light * diffusedToward(lobes, toward);
 
         diffuse += found;
+        sheen += light * sheenOf(lobes, toward);
         leaning += leaningOf(toward, luminance(found), abs(dot(lobes.normal, toward)));
+    }
+
+    float3 scattered(Surface surface, Lobes lobes)
+    {
+        return surface.sheen == 0
+            ? diffuse
+            : (diffuse * lobes.diffuse + sheen) / diffuseShareOf(surface, lobes.from);
     }
 };
 
@@ -451,6 +460,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     Gathered gathered;
 
     gathered.diffuse = 0.0;
+    gathered.sheen = 0.0;
     gathered.leaning = 0.0;
     gathered.specular = isSeenThrough
         ? float3(0.0)
@@ -571,7 +581,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         bool isTold = bounce.count() > 0.0;
 
         scatteredLight[pixel] = toTheNearestHalf(float4(
-            sound(gathered.diffuse, MOST_LIGHT),
+            sound(gathered.scattered(surface, lobes), MOST_LIGHT),
             isTold ? 1.0 : NOT_TRACED));
         mirroredLight[pixel] = toTheNearestHalf(float4(
             sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),

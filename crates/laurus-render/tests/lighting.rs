@@ -79,6 +79,7 @@ fn gpu_of_this_test() -> Gpu {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Square {
     pub(crate) centre: Vec3,
     pub(crate) right: Vec3,
@@ -146,6 +147,7 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
             texture: None,
         },
         laid: Tiling::AS_THE_CORNERS_SAY,
+        sheen: None,
     }
 }
 

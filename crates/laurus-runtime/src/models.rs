@@ -26,8 +26,8 @@ use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Sha
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Grading, Inside, Lamp, Lens, Loader, Material,
-    MaterialId, MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Shutter, Stillness,
-    Texels, TextureId, Textured, View, World, bytes_of_a_hierarchy,
+    MaterialId, MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Sheen, Shutter,
+    Stillness, Texels, TextureId, Textured, View, World, bytes_of_a_hierarchy,
 };
 use laurus_scene::{self as scene, Dress, Standing, Strewn, folder_of_the_clips_of};
 use parking_lot::Mutex;
@@ -460,6 +460,18 @@ fn material_of(
             },
         },
         sets: material.sets,
+        sheen: material.sheen.map(|sheen| Sheen {
+            colour: Textured {
+                factor: Vec3::from(sheen.colour.factor),
+                texture: sheen.colour.texture.and_then(texture),
+            },
+            colour_set: sheen.colour_set,
+            roughness: Textured {
+                factor: sheen.roughness.factor,
+                texture: sheen.roughness.texture.and_then(texture),
+            },
+            roughness_set: sheen.roughness_set,
+        }),
         ..Material::default()
     }
 }

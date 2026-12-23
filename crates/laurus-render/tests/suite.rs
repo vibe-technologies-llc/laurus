@@ -14,6 +14,7 @@ mod dressing;
 mod edges;
 mod effects;
 mod eyes;
+mod fabric;
 mod footage;
 mod glanced;
 mod glass;

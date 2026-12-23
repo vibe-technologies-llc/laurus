@@ -610,7 +610,7 @@ struct OnASurface<let STAINED : bool> : ILitByALamp
 
         Lamp lamp = lamps[index];
         float3 light = shed.light
-            * (lamp.glows != 0 ? diffuseOf(lobes, shed.toward) : scatteredBy(lobes, shed.toward));
+            * (lamp.glows != 0 ? softOf(lobes, shed.toward) : scatteredBy(lobes, shed.toward));
         float strength = luminance(light);
 
         if (strength <= 0.0)
@@ -979,6 +979,7 @@ public Surrounded fromAround(Surface surface, Lobes lobes, float metresClear)
 
     found.ahead = heard.ahead + (heard.skyAhead + heard.beyond) * skyMirrored(mirrored, lobes.alpha);
     found.light = lobes.diffuse * lerp(around, behind, lobes.letsThrough)
+        + lobes.sheen * around
         + mirroringOf(surface, lobes) * found.ahead;
 
     return found;

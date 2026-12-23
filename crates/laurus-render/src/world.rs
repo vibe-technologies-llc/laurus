@@ -2,10 +2,11 @@ mod coded;
 mod held;
 mod outfits;
 mod shapes;
+mod uncommon;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    mem,
+    iter, mem,
     num::NonZeroU64,
     ops::Range,
     sync::{
@@ -31,11 +32,13 @@ pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes
 use self::{
     coded::{Holing, row_of, words_of},
     outfits::Outfit,
+    uncommon::{Rows, UncommonRows},
 };
 pub use self::{
     coded::{MOST_WORDS_OF_VALUES, PictureHolds, Reworded, Value, Works},
     outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
+    uncommon::Sheen,
 };
 use crate::{
     bodies::{Held, Reach},
@@ -192,6 +195,7 @@ pub struct Material {
     pub sets: Sets,
     pub occlusion: Textured<f32>,
     pub laid: Tiling,
+    pub sheen: Option<Sheen>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -296,6 +300,7 @@ struct Contents {
     streams: Vec<u32>,
     outfits: BTreeMap<u32, Outfit>,
     coded: BTreeMap<u32, CodedMaterial>,
+    uncommon: UncommonRows,
 }
 
 pub(crate) struct Exchange {
@@ -368,6 +373,8 @@ pub struct Loader {
     shapes: Vec<ShapeSource>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     coded: Vec<(u32, CodedMaterial, Vec<shaders::Material>)>,
+    uncommon: UncommonRows,
+    uncommon_rows: Vec<(u32, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
@@ -383,6 +390,8 @@ pub struct Parcel {
     shapes: Vec<ShapeSource>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     coded: Vec<(u32, CodedMaterial, Vec<shaders::Material>)>,
+    uncommon: UncommonRows,
+    uncommon_rows: Vec<(u32, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
@@ -427,6 +436,27 @@ impl Numbers {
             number,
             of: Arc::clone(self),
         }
+    }
+}
+
+impl Contents {
+    fn rows_beside_materials(&self) -> impl Iterator<Item = &ValueRow> {
+        let worn_over = self.outfits.values().map(|outfit| &outfit.uncommon);
+
+        self.coded.values().flat_map(|coded| &coded.rows).chain(
+            iter::once(&self.uncommon)
+                .chain(worn_over)
+                .flat_map(UncommonRows::rows),
+        )
+    }
+
+    fn shows_sheens(&self) -> bool {
+        !self.uncommon.is_empty()
+            || self
+                .outfits
+                .values()
+                .any(|outfit| !outfit.uncommon.is_empty())
+            || self.coded.values().any(|coded| coded.code.code().sheens())
     }
 }
 
@@ -546,6 +576,7 @@ impl Default for Material {
                 texture: None,
             },
             laid: Tiling::AS_THE_CORNERS_SAY,
+            sheen: None,
         }
     }
 }
@@ -880,6 +911,8 @@ impl Loader {
             shapes: Vec::new(),
             materials: Vec::new(),
             coded: Vec::new(),
+            uncommon: UncommonRows::default(),
+            uncommon_rows: Vec::new(),
             grounds: Vec::new(),
             meshes: Vec::new(),
             beds: Vec::new(),
@@ -1028,9 +1061,15 @@ impl Loader {
     }
 
     pub fn material(&mut self, material: &Material) -> Result<MaterialId> {
-        let written = written(material, &self.textures)?;
+        let rows = Rows::of(material, &self.textures)?;
+        let numbered = self.numbers.material();
 
-        self.materials.push((self.numbers.material(), written));
+        let entered = self
+            .uncommon
+            .enters(numbered.number, rows, || self.numbers.material());
+
+        self.uncommon_rows.extend(entered.beside);
+        self.materials.push((numbered, entered.own));
 
         Ok(MaterialId(self.materials.len() as u32 - 1))
     }
@@ -1196,6 +1235,8 @@ impl Loader {
             shapes: self.shapes,
             materials: self.materials,
             coded: self.coded,
+            uncommon: self.uncommon,
+            uncommon_rows: self.uncommon_rows,
             grounds: self.grounds,
             meshes: self.meshes,
             beds: self.beds,
@@ -1342,6 +1383,10 @@ impl World {
             }
         }
 
+        for (number, row) in parcels.iter().flat_map(|parcel| &parcel.uncommon_rows) {
+            put_at(&mut materials, *number, *row, || shaders::Material::ZEROED);
+        }
+
         self.writes_down(materials)?;
 
         let held = parcels
@@ -1403,6 +1448,23 @@ impl World {
         Ok(())
     }
 
+    fn takes_in(&mut self, changed: &[(u32, shaders::Material)]) -> Result<()> {
+        if changed
+            .iter()
+            .all(|(number, _)| (*number as usize) < self.materials.len())
+        {
+            return self.rewrites(changed);
+        }
+
+        let mut materials = self.materials.clone();
+
+        for (number, row) in changed {
+            put_at(&mut materials, *number, *row, || shaders::Material::ZEROED);
+        }
+
+        self.writes_down(materials)
+    }
+
     pub(crate) fn texture_of(&self, parcel: u32, texture: u32) -> Option<Texture> {
         self.parcels
             .get(&parcel)?
@@ -1450,7 +1512,7 @@ impl World {
                 }
             }
 
-            for row in contents.coded.values().flat_map(|coded| &coded.rows) {
+            for row in contents.rows_beside_materials() {
                 let number = row.numbered.number;
                 let mut held = self.materials[number as usize];
 
@@ -1533,6 +1595,7 @@ impl World {
                 .into_iter()
                 .map(|(material, coded, _)| (material, coded))
                 .collect(),
+            uncommon: parcel.uncommon,
         };
 
         for (number, mesh) in parcel.meshes {
@@ -1662,11 +1725,26 @@ impl World {
         let mut materials = self.materials.clone();
         let mut casts_otherwise = false;
 
-        for (numbered, material) in contents.materials.iter().zip(with) {
-            let material = written(material, &contents.textures)?;
-            let had = mem::replace(&mut materials[numbered.number as usize], material);
+        let dressed: Vec<Rows> = with
+            .iter()
+            .map(|material| Rows::of(material, &contents.textures))
+            .collect::<Result<_>>()?;
 
-            casts_otherwise |= casts_as(&had) != casts_as(&material);
+        for (numbered, rows) in contents.materials.iter().zip(&dressed) {
+            casts_otherwise |=
+                casts_as(&materials[numbered.number as usize]) != casts_as(&rows.own);
+        }
+
+        if let Some(contents) = self.parcels.get_mut(&id) {
+            for (numbered, rows) in contents.materials.iter().zip(dressed) {
+                let entered = contents
+                    .uncommon
+                    .enters(numbered.number, rows, || self.numbers.material());
+
+                for (number, row) in entered.at(numbered.number) {
+                    put_at(&mut materials, number, row, || shaders::Material::ZEROED);
+                }
+            }
         }
 
         self.redressed += u64::from(casts_otherwise);
@@ -1849,8 +1927,7 @@ impl World {
         let rows: BTreeMap<u32, u64> = self
             .parcels
             .values()
-            .flat_map(|contents| contents.coded.values())
-            .flat_map(|coded| &coded.rows)
+            .flat_map(Contents::rows_beside_materials)
             .map(|row| (row.numbered.number, row.pictures))
             .collect();
 
@@ -1925,6 +2002,10 @@ impl World {
 
     pub(crate) fn is_a_pane(&self, material: u32) -> bool {
         self.materials.get(material as usize).is_some_and(is_a_pane)
+    }
+
+    pub(crate) fn shows_sheens(&self) -> bool {
+        self.parcels.values().any(Contents::shows_sheens)
     }
 
     pub(crate) fn lets_light_through(&self, material: u32) -> bool {

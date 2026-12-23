@@ -11,6 +11,7 @@ struct WordsOfARow
 static Coded asked;
 static float isThereByCode = WHOLLY_THERE;
 static float letsThroughByCode = 0.0;
+static float4 sheenByCode = 0.0;
 
 bool isOfThisTable(uint texture)
 {
@@ -155,6 +156,21 @@ float laurusLets(float share, float metal)
     letsThroughByCode = share;
 
     return metal;
+}
+
+[noinline]
+float laurusSheens(float3 colour, float roughness, float metal)
+{
+    sheenByCode = float4(colour, roughness);
+
+    return metal;
+}
+
+uint sheenOfTheCode(float open)
+{
+    return all(isfinite(sheenByCode))
+        ? packedSheen(working(sheenByCode.rgb, IN_BT709) * saturate(open), sheenByCode.a)
+        : 0;
 }
 
 [noinline]

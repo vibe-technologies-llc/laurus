@@ -9,6 +9,7 @@ pub enum Format {
     TwoHalves,
     OneFloat,
     OneShort,
+    OneUint,
     TwoUints,
     FourBytes,
     FourCurvedBytes,
@@ -42,6 +43,7 @@ impl Format {
             Self::TwoHalves => vk::Format::R16G16_SFLOAT,
             Self::OneFloat => vk::Format::R32_SFLOAT,
             Self::OneShort => vk::Format::R16_UNORM,
+            Self::OneUint => vk::Format::R32_UINT,
             Self::TwoUints => vk::Format::R32G32_UINT,
             Self::FourBytes => vk::Format::R8G8B8A8_UNORM,
             Self::FourCurvedBytes => vk::Format::R8G8B8A8_SRGB,
@@ -61,6 +63,7 @@ impl Format {
             Self::TwoHalves => "two halves",
             Self::OneFloat => "one float",
             Self::OneShort => "one short",
+            Self::OneUint => "one uint",
             Self::TwoUints => "two uints",
             Self::FourBytes => "four bytes",
             Self::FourCurvedBytes => "four curved bytes",
@@ -77,7 +80,11 @@ impl Format {
         let bytes_a_pixel = match self {
             Self::FourFloats => 16,
             Self::FourHalves | Self::TwoUints => 8,
-            Self::TwoHalves | Self::OneFloat | Self::SharedExponent | Self::Depth => 4,
+            Self::TwoHalves
+            | Self::OneFloat
+            | Self::OneUint
+            | Self::SharedExponent
+            | Self::Depth => 4,
             Self::OneShort => 2,
             Self::FourBytes => return Coding::FourBytes.bytes_of(size.width, size.height),
 
@@ -112,6 +119,7 @@ impl Format {
             | Self::TwoHalves
             | Self::OneFloat
             | Self::OneShort
+            | Self::OneUint
             | Self::TwoUints
             | Self::FourBytes
             | Self::FourCurvedBytes

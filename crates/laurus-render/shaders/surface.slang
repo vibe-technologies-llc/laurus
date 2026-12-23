@@ -15,6 +15,7 @@ import shared.world;
 [[vk::binding(9, 0)]] RWTexture2D<float4> facing;
 [[vk::binding(10, 0)]] RWTexture2D<float> away;
 [[vk::binding(11, 0)]] RWTexture2D<float4> motion;
+[[vk::binding(66, 0)]] RWTexture2D<uint> sheens;
 
 static const float MOST_IN_A_HALF = 60000.0;
 static const float DEEP_IN_THE_CLOUDS = 0.3;
@@ -89,6 +90,11 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
             : float4(0.0);
         tellsHowFineTheSkyIsWanted(frame.angleOfAPixel, BY_PIXELS);
 
+        if (frame.sheens != 0)
+        {
+            sheens[pixel] = 0;
+        }
+
         return;
     }
 
@@ -108,4 +114,9 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
     facing[pixel] = float4(folded(surface.normal), folded(surface.facing));
     away[pixel] = dot(surface.place, frame.forward);
     motion[pixel] = float4(covered.moved(at), 0.0);
+
+    if (frame.sheens != 0)
+    {
+        sheens[pixel] = surface.sheen;
+    }
 }

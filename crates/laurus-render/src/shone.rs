@@ -19,6 +19,7 @@ use crate::{
         Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, shafted, shone,
         skyward,
     },
+    sheened::Sheened,
     stained::Stainer,
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
@@ -106,7 +107,7 @@ pub struct Shiner {
     skyward: Compute,
     celled: Compute,
     beyond: Weathered<ByGlass>,
-    shone: ByGlass,
+    shone: Sheened<ByGlass>,
     shafted: ByGlass,
     aired: Compute,
     prober: Prober,
@@ -366,6 +367,7 @@ impl Lights<'_> {
             .reads(shone::bound::GLOW, given.surfaces.glow)
             .reads(shone::bound::FACING, given.surfaces.facing)
             .reads(shone::bound::AWAY, given.surfaces.away)
+            .reads(shone::bound::SHEENS, given.surfaces.sheens)
             .reads_records(shone::bound::HARMONICS, self.harmonics)
             .is_given(shone::bound::CASCADES, &cascades)
             .reads(shone::bound::NEAREST_CASCADE, nearest)
@@ -395,10 +397,14 @@ impl Shiner {
                     with: entered(&beyond::STAINED_MAIN)?,
                 })
             })?,
-            shone: ByGlass {
-                without: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
-                with: Compute::new(device, &shone::PROGRAM, &shone::STAINED_MAIN)?,
-            },
+            shone: Sheened::made(|switches| {
+                let entered = |entry| Compute::switched(device, &shone::PROGRAM, entry, switches);
+
+                Ok(ByGlass {
+                    without: entered(&shone::COMPUTE_MAIN)?,
+                    with: entered(&shone::STAINED_MAIN)?,
+                })
+            })?,
             shafted: ByGlass {
                 without: Compute::new(device, &shafted::PROGRAM, &shafted::COMPUTE_MAIN)?,
                 with: Compute::new(device, &shafted::PROGRAM, &shafted::STAINED_MAIN)?,
@@ -536,7 +542,7 @@ impl Shiner {
         let blank = graph.picture(readied.size, readied.format_of_the_light());
         let blank_ahead = graph.picture(readied.size, Format::FourHalves);
         let mut pass = graph.compute(
-            self.shone.stained(readied.stains),
+            self.shone.by(readied).stained(readied.stains),
             readied.size,
             &shining.bytes(),
         );
@@ -632,6 +638,7 @@ impl Shiner {
             .reads(aired::bound::GLOW, given.surfaces.glow)
             .reads(aired::bound::FACING, given.surfaces.facing)
             .reads(aired::bound::AWAY, given.surfaces.away)
+            .reads(aired::bound::SHEENS, given.surfaces.sheens)
             .reads(
                 aired::bound::CLOUDS_SEEN,
                 given.clouded.unwrap_or(given.charts.sky),

@@ -21,6 +21,7 @@ use crate::{
         Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, Starring, bounced,
         composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
     },
+    sheened::Sheened,
     watered::{Bouncing, Watered},
     withholding::{self, Fresh, Withheld},
     world::World,
@@ -152,13 +153,13 @@ pub(crate) struct Before {
 }
 
 pub struct Reconstruction {
-    reused: Watered<Either>,
-    bounced: Bouncing,
+    reused: Sheened<Watered<Either>>,
+    bounced: Sheened<Bouncing>,
     merged: Compute,
-    lit: Watered<Either>,
+    lit: Sheened<Watered<Either>>,
     denoiser: Denoiser,
     reconstructed_by: ReconstructedBy,
-    composed: Compute,
+    composed: Sheened<Compute>,
     resolved: Compute,
     handed: Compute,
     upscaler: Option<Upscaler>,
@@ -268,7 +269,8 @@ pub(crate) fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
         .reads(lit::bound::SPECULAR, surfaces.specular)
         .reads(lit::bound::GLOW, surfaces.glow)
         .reads(lit::bound::FACING, surfaces.facing)
-        .reads(lit::bound::AWAY, surfaces.away);
+        .reads(lit::bound::AWAY, surfaces.away)
+        .reads(lit::bound::SHEENS, surfaces.sheens);
 }
 
 impl Before {
@@ -309,19 +311,38 @@ impl Reconstruction {
         let (denoiser, reconstructed_by) = Denoiser::chosen(gpu)?;
 
         Ok(Self {
-            reused: Watered::made(|switches| {
-                Either::switched(device, &reused::PROGRAM, &reused::COMPUTE_MAIN, switches)
+            reused: Sheened::made(|sheens| {
+                Watered::made(|waters| {
+                    let switches = sheens.and(waters);
+
+                    Either::switched(device, &reused::PROGRAM, &reused::COMPUTE_MAIN, switches)
+                })
             })?,
-            bounced: Bouncing::made(|switches| {
-                Either::switched(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN, switches)
+            bounced: Sheened::made(|sheens| {
+                Bouncing::made(|others| {
+                    let switches = sheens.and(others);
+
+                    Either::switched(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN, switches)
+                })
             })?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
-            lit: Watered::made(|switches| {
-                Either::switched(device, &lit::PROGRAM, &lit::COMPUTE_MAIN, switches)
+            lit: Sheened::made(|sheens| {
+                Watered::made(|waters| {
+                    let switches = sheens.and(waters);
+
+                    Either::switched(device, &lit::PROGRAM, &lit::COMPUTE_MAIN, switches)
+                })
             })?,
             denoiser,
             reconstructed_by,
-            composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
+            composed: Sheened::made(|switches| {
+                Ok(Compute::switched(
+                    device,
+                    &composed::PROGRAM,
+                    &composed::COMPUTE_MAIN,
+                    switches,
+                )?)
+            })?,
             resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
             handed: Compute::new(device, &handed::PROGRAM, &handed::COMPUTE_MAIN)?,
             upscaler: None,
@@ -535,6 +556,7 @@ impl Reconstruction {
                 .holes()
                 .map_or(&self.reused, |holes| &holes.reused)
                 .by(readied)
+                .by(readied)
                 .by(tally),
             size,
             &reusing.bytes(),
@@ -573,7 +595,7 @@ impl Reconstruction {
         let mut pass = graph.compute(
             match world.joint() {
                 Some(joint) => joint.bounced.by(tally),
-                None => self.bounced.by(readied).by(tally),
+                None => self.bounced.by(readied).by(readied).by(tally),
             },
             readied.traced_over(),
             &[],
@@ -665,6 +687,7 @@ impl Reconstruction {
             world
                 .holes()
                 .map_or(&self.lit, |holes| &holes.lit)
+                .by(readied)
                 .by(readied)
                 .by(tally),
             size,
@@ -839,7 +862,7 @@ impl Reconstruction {
         (fog, glazed, restored): (Option<Fog>, Option<Glazed>, Picture),
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourHalves);
-        let mut pass = graph.compute(&self.composed, readied.size, &[]);
+        let mut pass = graph.compute(self.composed.by(readied), readied.size, &[]);
 
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.shares(composed::bound::FRAME, &readied.frame)

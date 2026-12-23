@@ -154,6 +154,14 @@ void pixelWants(Material material, Laying laying)
         wants(material.reflectedTexture, laying.ofWhatIsReflected(material), BY_PIXELS);
     }
 
+    if (isUncommon(material))
+    {
+        Uncommon uncommon = uncommonOf(material);
+
+        wants(uncommon.sheenTexture, laying.byTheSet(uncommon.setOfTheSheen()).reach, BY_PIXELS);
+        wants(uncommon.sheenRoughnessTexture, laying.byTheSet(uncommon.setOfItsRoughness()).reach, BY_PIXELS);
+    }
+
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)
     {
         asks(material.colourTexture, THE_FINEST, BY_RAYS);
@@ -191,6 +199,14 @@ void rayWants(Material material, float level)
     asks(material.strengthTexture, told, BY_RAYS);
     asks(material.reflectedTexture, told, BY_RAYS);
     asks(material.occlusionTexture, told, BY_RAYS);
+
+    if (isUncommon(material))
+    {
+        Uncommon uncommon = uncommonOf(material);
+
+        asks(uncommon.sheenTexture, told, BY_RAYS);
+        asks(uncommon.sheenRoughnessTexture, told, BY_RAYS);
+    }
 
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)
     {

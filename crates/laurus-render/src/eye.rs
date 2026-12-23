@@ -373,6 +373,7 @@ struct Known {
     waters: u32,
     are_panes: bool,
     let_light_through: bool,
+    are_sheens: bool,
 }
 
 impl Known {
@@ -407,6 +408,7 @@ impl Known {
             waters,
             are_panes,
             let_light_through,
+            are_sheens: world.shows_sheens(),
         })
     }
 
@@ -427,6 +429,7 @@ pub(crate) struct Readied {
     pub lowest_stop: f32,
     pub shows_stars: bool,
     pub sees_panes: bool,
+    pub shows_sheens: bool,
     pub stains: bool,
     pub are_waters_met: bool,
     pub from: [DVec3; 2],
@@ -929,6 +932,7 @@ impl Eye {
         let is_waved = known.waters > 0;
         let are_waters_met = known.waters > 1;
         let sees_panes = known.are_panes && effort.reconstructed && effort.lit == Lit::Traced;
+        let shows_sheens = known.are_sheens;
         let stains = known.let_light_through && effort.lit == Lit::Rasterized;
         let is_seen_straight_on = view.flat.is_some();
         let kindles = if effort.lit == Lit::Rasterized && !is_seen_straight_on {
@@ -1235,6 +1239,7 @@ impl Eye {
             brightness_of_the_picture: sky.picture.map_or(0.0, |shown| shown.nits * exposure),
             turns_of_the_picture: sky.picture.map_or(0.0, |shown| shown.turned / TAU),
             sun_is_of_the_picture: sun_of_the_picture.is_some().into(),
+            sheens: shows_sheens.into(),
             is_seen_straight_on: is_seen_straight_on.into(),
             sun_of_the_picture: sun_of_the_picture
                 .map_or(Vec3::ZERO, |sun| sun.lux * exposure)
@@ -1333,6 +1338,7 @@ impl Eye {
             lowest_stop: sky.lowest_stop_metered(),
             shows_stars: stars.is_some(),
             sees_panes,
+            shows_sheens,
             stains,
             are_waters_met,
             from: [view.position, before.view.position],

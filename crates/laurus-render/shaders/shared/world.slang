@@ -28,6 +28,7 @@ public static const uint WAVES = 256;
 public static const uint REFLECTS_IN_COLOUR = 512;
 public static const uint RUNS = 1 << 25;
 public static const uint CUT_BY_CODE = 1 << 27;
+public static const uint UNCOMMON = 1 << 28;
 public static const uint NOTHING_BESIDE = 0xffffffff;
 
 static const float HELD_OF_A_SOLID = 1.0;
@@ -77,6 +78,10 @@ static const float WAYS_A_PICTURE_IS_LAID = 8.0;
 static const float SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER = 0.4;
 static const float LEAST_OF_A_WAVE_SEEN = 1e-3;
 static const float LEAST_ABOVE_THE_WATER = 0.01;
+static const float STEPS_OF_A_BYTE = 255.0;
+static const uint BITS_OF_A_BYTE = 8;
+static const uint BITS_OF_A_SHEENS_COLOUR = 0xffffff;
+static const uint WORDS_AN_UNCOMMON_ONE_HAS_LEFT = 29;
 
 public static const uint SHINES_AS_A_LAMP = 0x80000000;
 
@@ -122,6 +127,26 @@ public struct Material
     public uint occlusionTexture;
     public float occlusion;
     public float4 laid;
+};
+
+public struct Uncommon
+{
+    public float3 sheen;
+    public float sheenRoughness;
+    public uint sheenTexture;
+    public uint sheenRoughnessTexture;
+    public uint sets;
+    uint left[WORDS_AN_UNCOMMON_ONE_HAS_LEFT];
+
+    public uint setOfTheSheen()
+    {
+        return sets & ((1 << BITS_OF_A_SET) - 1);
+    }
+
+    public uint setOfItsRoughness()
+    {
+        return (sets >> BITS_OF_A_SET) & ((1 << BITS_OF_A_SET) - 1);
+    }
 };
 
 [[vk::binding(1, 0)]] public StructuredBuffer<uint> heap;
@@ -276,7 +301,11 @@ public struct Laying
 
     Read by(Material material, uint use)
     {
-        uint set = (material.flags >> (SETS_FROM + use * BITS_OF_A_SET)) & ((1 << BITS_OF_A_SET) - 1);
+        return byTheSet((material.flags >> (SETS_FROM + use * BITS_OF_A_SET)) & ((1 << BITS_OF_A_SET) - 1));
+    }
+
+    public Read byTheSet(uint set)
+    {
         Read read;
 
         read.at = at;
@@ -424,6 +453,31 @@ public struct Surface
     public float3 absorbed;
     public float bulge;
     public float strays;
+    public uint sheen;
+
+    public float3 colourOfTheSheen()
+    {
+        float3 root = float3(
+            sheen & 0xff,
+            (sheen >> BITS_OF_A_BYTE) & 0xff,
+            (sheen >> (2 * BITS_OF_A_BYTE)) & 0xff) / STEPS_OF_A_BYTE;
+
+        return root * root;
+    }
+
+    public float roughnessOfTheSheen()
+    {
+        return float(sheen >> (3 * BITS_OF_A_BYTE)) / STEPS_OF_A_BYTE;
+    }
+
+    [mutating]
+    public void showsOfItsSheen(float share)
+    {
+        if (sheen != 0 && share < 1.0)
+        {
+            sheen = packedSheen(colourOfTheSheen() * share, roughnessOfTheSheen());
+        }
+    }
 
     [mutating]
     public void transmitsAs(float packed)
@@ -485,6 +539,27 @@ public struct Surface
         return leftFrom(letsThrough > 0.0 && dot(toward, facing) < 0.0);
     }
 };
+
+public uint packedSheen(float3 colour, float roughness)
+{
+    uint4 steps = uint4(round(float4(sqrt(saturate(colour)), saturate(roughness)) * STEPS_OF_A_BYTE));
+    uint packed = steps.r
+        | (steps.g << BITS_OF_A_BYTE)
+        | (steps.b << (2 * BITS_OF_A_BYTE))
+        | (steps.a << (3 * BITS_OF_A_BYTE));
+
+    return (packed & BITS_OF_A_SHEENS_COLOUR) != 0 ? packed : 0;
+}
+
+public bool isUncommon(Material material)
+{
+    return anyHasASheen() && (material.flags & UNCOMMON) != 0;
+}
+
+public Uncommon uncommonOf(Material material)
+{
+    return reinterpret<Uncommon>(materials[material.ground]);
+}
 
 public float transmissionOf(Surface surface)
 {
@@ -756,6 +831,7 @@ struct Looks
     float3 specular;
     float roughness;
     float metalness;
+    float open;
 };
 
 float3 reflectedInColour(Laying laying)
@@ -792,6 +868,32 @@ float openToTheLight(Material material, Laying laying)
     float open = sampled(material.occlusionTexture, laying.at, laying.reach).r;
 
     return saturate(lerp(1.0, open, material.occlusion));
+}
+
+uint sheenOf(Material material, Laying laying, float open)
+{
+    if (!isUncommon(material))
+    {
+        return 0;
+    }
+
+    Uncommon uncommon = uncommonOf(material);
+    float3 colour = uncommon.sheen;
+    float roughness = uncommon.sheenRoughness;
+
+    if (uncommon.sheenTexture != NO_TEXTURE)
+    {
+        colour *= sampled(uncommon.sheenTexture, laying.byTheSet(uncommon.setOfTheSheen())).rgb;
+    }
+
+    if (uncommon.sheenRoughnessTexture != NO_TEXTURE)
+    {
+        roughness *= sampled(
+            uncommon.sheenRoughnessTexture,
+            laying.byTheSet(uncommon.setOfItsRoughness())).a;
+    }
+
+    return packedSheen(working(colour, material.flags) * open, roughness);
 }
 
 Looks looksOf(Material material, Laying laying)
@@ -846,6 +948,7 @@ Looks looksOf(Material material, Laying laying)
     looks.diffuse = saturate(working(looks.diffuse, material.flags)) * open;
     looks.specular = saturate(working(looks.specular, material.flags)) * open;
     looks.roughness = saturate(looks.roughness);
+    looks.open = open;
 
     return looks;
 }
@@ -941,6 +1044,7 @@ struct Laid
         laid.looks.specular = 0.0;
         laid.looks.roughness = 0.0;
         laid.looks.metalness = 0.0;
+        laid.looks.open = 1.0;
         laid.normal = 0.0;
 
         return laid;
@@ -1488,6 +1592,7 @@ public Surface surfaceOf(
     surface.waved = surface.solid && (material.flags & WAVES) != 0;
     surface.letsThrough = material.letsThrough;
     surface.absorbed = material.absorbed;
+    surface.sheen = 0;
 
     float foam = 0.0;
     float2 foamLies = whereFoamLies(reached.place.xz);
@@ -1537,6 +1642,7 @@ public Surface surfaceOf(
                 tangent * leaned.x + other * leaned.y + reached.normal * leaned.z);
         }
 
+        surface.sheen = sheenOf(material, laying, looks.open);
         worksOut(instance, reached, laying, material, looks, surface);
     }
 

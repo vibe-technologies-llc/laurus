@@ -46,6 +46,10 @@ void laurusWorks(
     metal = laurusLets(found.letsThrough, metal);
 #endif
 
+#ifdef GIVES_A_SHEEN
+    metal = laurusSheens(found.sheen, found.sheenRoughness, metal);
+#endif
+
     colour = found.colour;
     finish = float3(metal, found.roughness, found.occlusion);
     leaned = found.normal;

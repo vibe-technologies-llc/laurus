@@ -50,6 +50,9 @@ mod renderer;
 mod reveal;
 mod rings;
 mod scene;
+#[cfg(test)]
+mod sheen;
+mod sheened;
 mod shone;
 mod sight;
 mod smearing;
@@ -137,7 +140,7 @@ pub use crate::{
     world::{
         ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Lent, Loader, MOST_WORDS_OF_VALUES,
         Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId, Part, PictureHolds, Reflects,
-        Reworded, RoughnessIn, Shape, Shaped, SkyPicture, StoredShape, StreamedShape, Texels,
-        TextureId, Textured, Tiling, Value, Works, World,
+        Reworded, RoughnessIn, Shape, Shaped, Sheen, SkyPicture, StoredShape, StreamedShape,
+        Texels, TextureId, Textured, Tiling, Value, Works, World,
     },
 };

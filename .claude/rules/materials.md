@@ -144,7 +144,7 @@ Surface surfaceAt(Place place, Properties my) { … }
 
 - **One function over one small vocabulary** (`shaders/vocabulary/laurus.slang`), which is all the text is given: a `Place` (where it is in
   the world and on the thing, `spot` on its pictures, the other sets, tints, which way it faces, `seconds`) gives a `Surface` (colour, metal,
-  roughness, reflectance, occlusion, normal, glow, `alpha`, `letsThrough`). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
+  roughness, reflectance, occlusion, normal, glow, `alpha`, `letsThrough`, `sheen`, `sheenRoughness`). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
   of the finish gives roughness in red and metal in green, however it is stored. A change of the vocabulary changes its digest, so
   everything is worked out anew.
 - **How wide a pixel or a ray is comes with the spot**, and the code never asks for a derivative of the screen, which a ray has not:
@@ -167,8 +167,8 @@ Surface surfaceAt(Place place, Properties my) { … }
   `a_line_let_down_and_the_line_drawn_around_a_thing_go_by_the_holes_its_code_cuts`). A mesh is made anew for code that begins to cut
   (`what_is_written_to_have_a_hole_has_it_in_a_mirror_too_and_closes_once_it_is_not`).
 - **Whether code cuts is read from its text** (`what_is_heeded_of`): one that names a field `.alpha` anywhere does, one that names `.seconds` beside it cuts otherwise as time
-  goes, one that names `.letsThrough` lets light through, and any other is compiled as if there were no such fields
-  (`only_code_that_speaks_of_them_cuts_or_lets_light_through`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
+  goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, and any other is compiled as if there were no such fields
+  (`only_code_that_speaks_of_them_cuts_lets_light_through_or_has_a_sheen`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
   `surface` says either only where its socket is wired or set (`a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any`).
 - **What code does not do is refused with a word**: beside `code`, a file that says `alpha`, `transmission` or `lets_through` shows that it does not work and
   says which field it was (`NotByCode`): the first and the last are the code's to say, and it is never glass. What it makes glow is found by light that happens on it and never aimed at,

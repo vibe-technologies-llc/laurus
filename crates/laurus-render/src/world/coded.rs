@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     CUT_BY_CHANCE, CUT_BY_CODE, CodedMaterial, ColoursIn, Loader, Material, MaterialId,
     MaterialNumber, NO_TEXTURE, ParcelId, RoughnessIn, TextureId, ValueRow, World, put_at,
-    slot_among, written,
+    slot_among, uncommon::as_common, written,
 };
 use crate::{
     coded::CodeId,
@@ -12,8 +12,8 @@ use crate::{
     shaders,
 };
 
-const CODED: u32 = 1 << 26;
-const WORDS_OF_A_ROW: usize = size_of::<shaders::Material>() / size_of::<u32>();
+pub(super) const CODED: u32 = 1 << 26;
+pub(super) const WORDS_OF_A_ROW: usize = size_of::<shaders::Material>() / size_of::<u32>();
 const MOST_ROWS: usize = 4;
 pub const MOST_WORDS_OF_VALUES: usize = MOST_ROWS * WORDS_OF_A_ROW;
 
@@ -212,7 +212,7 @@ fn working_by(looks: &shaders::Material, code: &CodeId, rows: &[ValueRow]) -> sh
     };
 
     shaders::Material {
-        flags: cut_as(looks.flags & !CODED, code),
+        flags: cut_as(as_common(looks.flags & !CODED), code),
         ground: code.number(),
         absorbed: [row(0), row(1), row(2)],
         reflected: [row(3), 0.0, 0.0],

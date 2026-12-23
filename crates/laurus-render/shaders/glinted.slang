@@ -31,6 +31,8 @@ float4 lightOn(uint2 layer, uint way, float2 at, float3 along, float most, inout
 
     lobes.through = 0.0;
     lobes.oftenThrough = 0.0;
+    lobes.sheen = 0.0;
+    lobes.shareOfSheen = 0.0;
 
     if (way == SCATTERS)
     {

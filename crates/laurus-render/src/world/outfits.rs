@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Material, MaterialId, MaterialNumber, Mesh, MeshId, ParcelId, Raster, World, brightest_of,
-    casts_as, is_cut, put_at, written,
+    casts_as, is_cut, put_at,
+    uncommon::{Rows, UncommonRows, is_uncommon},
 };
 use crate::{
     error::{Error, Result},
@@ -10,10 +11,12 @@ use crate::{
     shaders,
 };
 
+#[derive(Default)]
 pub(super) struct Outfit {
     pub materials: BTreeMap<usize, MaterialNumber>,
     pub lent_by: BTreeSet<ParcelId>,
     pub meshes: Vec<(u32, u32)>,
+    pub uncommon: UncommonRows,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +101,7 @@ impl World {
             .ok_or(Error::NotOfThisWorld { index: id })?;
 
         let mut materials = self.materials.clone();
-        let mut numbers = BTreeMap::new();
+        let mut outfit = Outfit::default();
         let mut instead_of = BTreeMap::new();
 
         for (index, material) in with {
@@ -109,22 +112,35 @@ impl World {
                     index: *index as u32,
                 })?
                 .number;
-            let worn = with_the_textures_of(
-                &self.materials[own as usize],
-                written(material, &contents.textures)?,
-            );
+            let worn = self.worn_over(own, Rows::of(material, &contents.textures)?);
+            let nits = brightest_of(worn.own.glow);
             let numbered = self.numbers.material();
 
-            put_at(&mut materials, numbered.number, worn, || {
-                shaders::Material::ZEROED
-            });
-            instead_of.insert(own, (numbered.number, brightest_of(worn.glow)));
-            numbers.insert(*index, numbered);
+            let entered = outfit
+                .uncommon
+                .enters(numbered.number, worn, || self.numbers.material());
+
+            for (number, row) in entered.at(numbered.number) {
+                put_at(&mut materials, number, row, || shaders::Material::ZEROED);
+            }
+
+            instead_of.insert(own, (numbered.number, nits));
+            outfit.materials.insert(*index, numbered);
         }
 
         self.writes_down(materials)?;
 
-        self.fits(parcel, &instead_of, numbers, BTreeSet::new())
+        self.fits(parcel, &instead_of, outfit)
+    }
+
+    fn worn_over(&self, own: u32, rows: Rows) -> Rows {
+        let had = &self.materials[own as usize];
+        let uncommon = is_uncommon(had).then(|| &self.materials[had.ground as usize]);
+
+        Rows {
+            own: with_the_textures_of(had, rows.own),
+            ..rows.with_the_uncommon_textures_of(uncommon)
+        }
     }
 
     pub fn puts_on_what_is_lent(
@@ -145,7 +161,7 @@ impl World {
             );
         }
 
-        let lent_by = with
+        let lent_by: BTreeSet<ParcelId> = with
             .iter()
             .map(|(_, lent)| lent.by)
             .filter(|ParcelId(by)| *by != id)
@@ -153,7 +169,14 @@ impl World {
 
         self.changes += 1;
 
-        self.fits(parcel, &instead_of, BTreeMap::new(), lent_by)
+        self.fits(
+            parcel,
+            &instead_of,
+            Outfit {
+                lent_by,
+                ..Outfit::default()
+            },
+        )
     }
 
     pub(super) fn takes_back_what_was_lent_by(&mut self, parcel: ParcelId) {
@@ -178,8 +201,7 @@ impl World {
         &mut self,
         parcel: ParcelId,
         instead_of: &BTreeMap<u32, (u32, f32)>,
-        materials: BTreeMap<usize, MaterialNumber>,
-        lent_by: BTreeSet<ParcelId>,
+        outfit: Outfit,
     ) -> Result<Fitted> {
         let ParcelId(id) = parcel;
         let contents = self
@@ -214,12 +236,11 @@ impl World {
             contents.outfits.insert(
                 number,
                 Outfit {
-                    materials,
-                    lent_by,
                     meshes: instead
                         .iter()
                         .map(|(MeshId(own), MeshId(worn))| (*own, *worn))
                         .collect(),
+                    ..outfit
                 },
             );
         }
@@ -246,7 +267,7 @@ impl World {
             return Err(gone);
         };
 
-        let mut changed = Vec::new();
+        let mut dressed = Vec::new();
         let mut casts_otherwise = false;
         let mut is_lit_or_cut_otherwise = false;
 
@@ -255,20 +276,36 @@ impl World {
                 index: *index as u32,
             })?;
             let had = &self.materials[numbered.number as usize];
-            let now = with_the_textures_of(had, written(material, &contents.textures)?);
+            let now = self.worn_over(numbered.number, Rows::of(material, &contents.textures)?);
 
-            if *had == now {
-                continue;
-            }
-
-            casts_otherwise |= casts_as(had) != casts_as(&now);
-            is_lit_or_cut_otherwise |= had.glow != now.glow || is_cut(had) != is_cut(&now);
-            changed.push((numbered.number, now));
+            casts_otherwise |= casts_as(had) != casts_as(&now.own);
+            is_lit_or_cut_otherwise |= had.glow != now.own.glow
+                || is_cut(had) != is_cut(&now.own)
+                || is_uncommon(had) != now.uncommon.is_some();
+            dressed.push((numbered.number, now));
         }
 
         let meshes = outfit.meshes.clone();
+        let mut changed = Vec::new();
 
-        self.rewrites(&changed)?;
+        if let Some(outfit) = self
+            .parcels
+            .get_mut(&id)
+            .and_then(|contents| contents.outfits.get_mut(&number))
+        {
+            for (own, rows) in dressed {
+                changed.extend(
+                    outfit
+                        .uncommon
+                        .enters(own, rows, || self.numbers.material())
+                        .at(own),
+                );
+            }
+        }
+
+        changed.retain(|(number, row)| self.materials.get(*number as usize) != Some(row));
+
+        self.takes_in(&changed)?;
 
         for (_, number) in meshes {
             if let Some(mesh) = &mut self.meshes[number as usize]

@@ -49,9 +49,10 @@ float3 givenBackBy(Surface surface, float3 along, float far)
 
     Heard heard = heardAround(asked, frame.exposure);
     float3 beyond = heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
-    float3 whole = lobes.diffuse + surface.specular * lobes.shareOfSpecular;
+    float3 whole = lobes.diffuse
+        + surface.specular * (lobes.shareOfSpecular * leftBeneath(lobes.sheen));
 
-    return (heard.around + beyond) * whole * (1.0 - lobes.letsThrough)
+    return (heard.around + beyond) * (whole * (1.0 - lobes.letsThrough) + lobes.sheen)
         + (heard.behind + beyond) * lobes.diffuse * lobes.letsThrough;
 }
 

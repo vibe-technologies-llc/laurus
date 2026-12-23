@@ -8,6 +8,7 @@ use crate::{
     lasting::{Light, knows_the_surfaces},
     painter::Surfaces,
     shaders::{Withholding, restored, withheld},
+    sheened::Sheened,
 };
 
 const PIXELS_OF_A_CELL: u32 = 32;
@@ -28,7 +29,7 @@ pub(crate) struct Filtered {
 }
 
 pub(crate) struct Withheld {
-    withheld: Compute,
+    withheld: Sheened<Compute>,
     restored: Compute,
 }
 
@@ -59,7 +60,14 @@ impl Withheld {
         let device = gpu.device();
 
         Ok(Self {
-            withheld: Compute::new(device, &withheld::PROGRAM, &withheld::COMPUTE_MAIN)?,
+            withheld: Sheened::made(|switches| {
+                Ok(Compute::switched(
+                    device,
+                    &withheld::PROGRAM,
+                    &withheld::COMPUTE_MAIN,
+                    switches,
+                )?)
+            })?,
             restored: Compute::new(device, &restored::PROGRAM, &restored::COMPUTE_MAIN)?,
         })
     }
@@ -82,7 +90,7 @@ impl Withheld {
         let blank = graph.records(bytes_over(readied.size));
 
         let mut pass = graph.compute(
-            &self.withheld,
+            self.withheld.by(readied),
             Size {
                 width: cells.width * PIXELS_OF_A_CELL,
                 ..cells

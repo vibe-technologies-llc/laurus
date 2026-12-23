@@ -31,6 +31,7 @@ use crate::{
         self, Cast, Casting, Finding, Metering, Placing, Settling, Share, Stand, Strewing, bent,
         found, grounded, metered, placed, settled, silhouette, strewn, surface, traced,
     },
+    sheened::Sheened,
     shone::Shiner,
     smearing::Smearing,
     wanted::{Heeder, Telling},
@@ -57,7 +58,7 @@ pub struct Painter {
     grounded: Compute,
     charting: Charting,
     forecast: Forecast,
-    traced: Either,
+    traced: Sheened<Either>,
     settled: Compute,
     metered: Compute,
     found: Compute,
@@ -117,6 +118,7 @@ pub(crate) struct Surfaces {
     pub facing: Picture,
     pub away: Picture,
     pub motion: Picture,
+    pub sheens: Picture,
 }
 
 pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
@@ -199,11 +201,14 @@ impl Painter {
             grounded: Compute::new(device, &grounded::PROGRAM, &grounded::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
-            traced: Either::new(
-                &for_what_stands_still,
-                &traced::PROGRAM,
-                &traced::COMPUTE_MAIN,
-            )?,
+            traced: Sheened::made(|switches| {
+                Either::switched(
+                    &for_what_stands_still,
+                    &traced::PROGRAM,
+                    &traced::COMPUTE_MAIN,
+                    switches,
+                )
+            })?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
             found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,
@@ -349,6 +354,14 @@ impl Painter {
         let facing = picture_of(graph, Guide::Facing);
         let away = picture_of(graph, Guide::Away);
         let motion = picture_of(graph, Guide::Motion);
+        let sheens = graph.picture(
+            if readied.shows_sheens {
+                size
+            } else {
+                ONE_NUMBER
+            },
+            Format::OneUint,
+        );
         let room = telling.room(graph);
         let (plain, with_decals, in_weather) = world.joint().map_or(
             (
@@ -386,6 +399,7 @@ impl Painter {
             facing: pass.writes(surface::bound::FACING, facing),
             away: pass.writes(surface::bound::AWAY, away),
             motion: pass.writes(surface::bound::MOTION, motion),
+            sheens: pass.writes(surface::bound::SHEENS, sheens),
         }
     }
 
@@ -511,7 +525,7 @@ impl Painter {
         let mut pass = graph.compute(
             world
                 .joint()
-                .map_or(&self.traced, |joint| &joint.traced)
+                .map_or_else(|| self.traced.by(readied), |joint| &joint.traced)
                 .by(tally),
             readied.size,
             &[],
@@ -528,6 +542,7 @@ impl Painter {
             .reads(traced::bound::GLOW, given.surfaces.glow)
             .reads(traced::bound::FACING, given.surfaces.facing)
             .reads(traced::bound::AWAY, given.surfaces.away)
+            .reads(traced::bound::SHEENS, given.surfaces.sheens)
             .reads(
                 traced::bound::METERED,
                 given.metered.unwrap_or(given.charts.sky),

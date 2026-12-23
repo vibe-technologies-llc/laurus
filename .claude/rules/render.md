@@ -345,6 +345,61 @@ guard, so what it learnt of probes is read before those are built.
   (`a_closed_room_that_glows_is_as_bright_as_its_reflections_add_up_to`,
   `a_high_sun_lights_the_ground_as_brightly_as_a_clear_day_does`).
 
+### Cloth and its sheen
+
+Fibres that stand off a cloth catch light that grazes it, so velvet has a bright rim and wool is paler at its edges. A `Material` may
+say a `Sheen` over all the layers it has: a colour and a roughness, each times a picture.
+
+- **The sheen is that of glTF, told as a cosine lobe stretched and leant** (`lobe.rs`, `sheenedBy`, `sheenOf`). glTF's own has no way of
+  being drawn from that fits it, and sampled as an even hemisphere it is grain at every rim; a cosine that is stretched is drawn from exactly,
+  has its density in one line, and never gives back more than it meets. How far it is stretched and leant and how much it
+  gives are three small polynomials over roughness and slant (`NARROWED`, `LEANT`, `GIVEN`), fitted by the test that holds them
+  (`what_a_shader_is_told_of_a_sheen_is_what_a_fit_to_the_one_of_gltf_finds`) and written into a Slang module by the build script, so none is
+  typed into a shader. It gives as much as glTF's to within 1.5 % of the light, and at most a sixth of that goes elsewhere where cloth is rough
+  (`a_sheen_gives_back_as_much_as_the_one_of_gltf_and_never_more_than_it_meets`,
+  `a_sheen_is_spread_as_the_one_of_gltf_is_wherever_cloth_is_rough`).
+- **Under a roughness of 0.25 it is as at 0.25** (`LEAST_ROUGHNESS`): glTF's gives back more than it meets there.
+- **What lies beneath gets what the sheen leaves**, one less the strongest of its colours times what it gives from where it is seen, one number for all
+  colours so that a red sheen turns nothing beneath it green. So nothing is gained, and with a white sheen over white nothing lost
+  (`a_white_sheen_over_white_cannot_be_told_from_an_even_glow_however_rough_or_slanted`: 0.5 % traced to the end, 1.5 % played, and 4.5 %
+  played over smooth paint, whose own reflection is most of that; by raster 0.5 % under an even sky,
+  `a_white_sheen_over_white_is_as_bright_by_raster_as_the_even_sky_it_lies_under`). The sun and a lamp give what arithmetic
+  says to 3 % (`a_sheen_in_the_sun_and_under_a_lamp_is_as_bright_as_worked_out`).
+- **It is of the scattered light, not of the mirrored**, wherever the two are kept apart: it is wide and has no place it is a picture of, so the
+  denoiser follows it with the surface and not with what is reflected. `diffuseShareOf`, by which scattered light is taken
+  apart from its surface before it is smoothed and put back after, counts the sheen in, so a rim is not smeared over the cloth. An upscaler is told nothing of it, as it
+  is handed no colour of surfaces at all.
+- **One more draw is not made for it**: the number that picks between what is mirrored and what is scattered picks it too (`shareOfSheen`), so what has none
+  goes the ways it always did.
+- **Everything that meets a surface knows it**, since all ask the one `Surface`: paths, mirrors (`a_sheen_seen_in_a_mirror_is_the_one_seen_straight`), probes,
+  fog, raster. It lies on the side that is seen, and a curtain that lets light through shows both that and the light. Occlusion darkens it as it does the sky's light,
+  a decal, a puddle and snow cover it, and rain flattens it. What transmits, water and the covers of a terrain have none.
+
+- **What most materials have none of lies in a row of its own** (`world/uncommon.rs`, `Uncommon`): the row every material has stays
+  as it was, marked `UNCOMMON`, and names a second row of the same table by the number that a terrain's material keeps its ground in, since none is both. So a material
+  that has none of it costs neither room nor a read. A second row has 29 words left, and that is where a further layer of a few materials belongs, not in the
+  row of all. It is written, dressed anew, worn over another and let go with its own
+  (`a_sheen_is_put_on_and_taken_off_with_the_materials_that_say_it`).
+- **In the G-buffer it is a picture more, of 32 bits**: the roots of its colour in eight bits each and its roughness in eight (`packedSheen`).
+  It is of the frame's size only while something loaded has a sheen (`Readied::shows_sheens`), and a pixel wide else.
+- **A world without one runs programs with none of it in them** (`KNOWS_NO_SHEEN`, `Sheened`), as with weather and water: `lit`, `reused`,
+  `bounced`, `composed`, `withheld`, `shone` and `traced` are made twice, since a branch never taken took a ninth of `lit`. `beyond`, `probed`, `glazed`
+  and `glinted` have one form for neither weather nor a sheen and one for both (`Weathered`), so no more of them are compiled. A material that has none is
+  the same to the bit in such a world, and beside one that has it differs by what another program rounds, the last bit
+  (`what_has_no_sheen_is_the_same_to_the_bit_and_to_a_rounding_where_another_has_one`).
+
+What it costs, on a Radeon RX 9070 XT at 2560 by 1440 walked through, in ms a frame beside other work: `scenes/bistro.toml`, which has none, takes
+70.1 traced and 12.8 rasterized, as it did before there were any. `scenes/fabrics.toml`, against the same with no sheen in its materials:
+
+| | `surface` | `bounced` | `lit` or `shone` | in all |
+|---|---|---|---|---|
+| traced | 0.22 to 0.23 | 1.89 to 2.03 | 1.63 to 1.90 | 10.0 to 10.5 |
+| rasterized | 0.21 to 0.22 | | 0.84 to 0.85 | 2.76 to 2.79 |
+
+The programs made twice take a third more of the processor's time to compile, once on a machine.
+
+- **Not there**: glTF's fibres that let light through the cloth itself, threads that run one way (satin is only smooth here, its highlight round and not drawn out), and a sheen on glass.
+
 ## Reconstruction
 
 `Effort::LIVE` is a path a pixel every other frame, made whole by `Reconstruction`
@@ -1892,7 +1947,7 @@ twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the e
 - **A specialization constant is no binding** (`[vk::constant_id(0)]`): the reflection lists it and the build leaves it out
   (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::switched` makes a pipeline with those
   of its `Switches` on, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.
-  What only some scenes ask for is left out of the rest the same way (`Weathered`, `weather.md`).
+  What only some scenes ask for is left out of the rest the same way (`Weathered`, `weather.md`; `Sheened`, *Cloth and its sheen*).
 - **A shader that warns does not build**, and a compiler that is not installed is
   `CompilerMissing`, which says what to install.
 - **One layout, and it is the scalar one.** Every program is compiled with scalar block

@@ -72,7 +72,7 @@ Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout 
 
     if (surface.roughness < SMOOTH_AS_A_MIRROR)
     {
-        float scattered = luminance(diffuseOf(lobes, next.toward));
+        float scattered = luminance(softOf(lobes, next.toward));
 
         found.kept = lerp(1.0, kept, scattered / max(scattered + luminance(specularOf(lobes, next.toward)), 1e-9));
         found.sharp = arriving * specularOf(lobes, next.toward) / next.density;

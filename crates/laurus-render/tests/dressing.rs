@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_core::{Beside, Besides, Coding, Sets, packed_spot, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
-    Cut, Effort, Error, Finish, Lamp, Loader, Material, Reflects, RoughnessIn, Texels, TextureId,
-    Textured, View,
+    Cut, Effort, Error, Finish, Lamp, Loader, Material, Reflects, RoughnessIn, Sheen, Texels,
+    TextureId, Textured, View,
 };
 
 use crate::{
@@ -431,6 +431,8 @@ fn a_mesh_is_refused_where_not_every_corner_has_what_stands_beside_it() {
 }
 
 const SIDE: usize = 64;
+const USES_OF_A_TEXTURE: usize = 7;
+const FIRST_USE_BY_A_SHEEN: usize = 5;
 
 fn woven(loader: &mut Loader) -> TextureId {
     let levels: Vec<Vec<u8>> = (0..=SIDE.ilog2())
@@ -467,7 +469,9 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
     let mut material = matt(if use_of_it < 3 { 0.5 } else { 0.0 }, 0.0);
     let mut reflects = Reflects::AS_ITS_INDEX_SAYS;
 
-    sets[use_of_it] = set;
+    if let Some(kept) = sets.get_mut(use_of_it) {
+        *kept = set;
+    }
 
     let roughness = match use_of_it {
         0 => Some((texture, RoughnessIn::Green)),
@@ -493,8 +497,42 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
             None
         }
 
-        _ => {
+        4 => {
             reflects.colour.texture = Some(texture);
+
+            None
+        }
+
+        5 => {
+            material.sheen = Some(Sheen {
+                colour: Textured {
+                    factor: Vec3::ONE,
+                    texture: Some(texture),
+                },
+                colour_set: set,
+                roughness: Textured {
+                    factor: 0.6,
+                    texture: None,
+                },
+                roughness_set: 0,
+            });
+
+            None
+        }
+
+        _ => {
+            material.sheen = Some(Sheen {
+                colour: Textured {
+                    factor: Vec3::ONE,
+                    texture: None,
+                },
+                colour_set: 0,
+                roughness: Textured {
+                    factor: 1.0,
+                    texture: Some(texture),
+                },
+                roughness_set: set,
+            });
 
             None
         }
@@ -506,7 +544,11 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
             roughness: 0.6,
             texture: roughness,
         },
-        index: 4.0,
+        index: if use_of_it < FIRST_USE_BY_A_SHEEN {
+            4.0
+        } else {
+            1.0
+        },
         reflects,
         sets: Sets::of_each(sets),
         ..material
@@ -538,7 +580,7 @@ fn every_use_of_a_texture_is_read_by_its_own_set_at_the_level_that_set_asks_for(
         })
         .collect();
 
-    for use_of_it in 0..5 {
+    for use_of_it in 0..USES_OF_A_TEXTURE {
         let seen_by = |laid, set, what, bytes| {
             let dressing = Dressing {
                 laid,

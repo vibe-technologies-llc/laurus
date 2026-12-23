@@ -206,6 +206,7 @@ void wears(inout Surface surface, Coat coat, Bared bared)
     surface.specular = saturate(lerp(reflected, colour, metalness));
     surface.roughness = saturate(coat.finish.x + surface.roughness * coat.bare.z);
     surface.normal = normalize(surface.normal + coat.leans);
+    surface.showsOfItsSheen(coat.bare.x);
 }
 
 public void wearsItsDecals(

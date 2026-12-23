@@ -1,5 +1,7 @@
 #[path = "src/aspect.rs"]
 mod aspect;
+#[path = "src/sheen/fit.rs"]
+mod fit;
 #[path = "src/stillness.rs"]
 mod stillness;
 
@@ -13,6 +15,7 @@ use std::{
 };
 
 use aspect::Aspect;
+use fit::{Fitted, GIVEN, LEANT, LEAST_COSINE, LEAST_ROUGHNESS, NARROWED};
 use laurus_shader::{Binding, Program, Request};
 use lz4_flex::block::compress_prepend_size;
 use stillness::Stillness;
@@ -26,6 +29,7 @@ const COLOUR_MODULE: &str = "generated/colour.slang";
 const COLOUR_MODULE_NAME: &str = "colour";
 const ASPECT_MODULE: &str = "generated/aspect.slang";
 const STILLNESS_MODULE: &str = "generated/stillness.slang";
+const SHEEN_MODULE: &str = "generated/sheen.slang";
 const VOCABULARY: &str = "laurus_vk::shader";
 const WITHOUT_CODES: &str = "plain";
 const WITH_CODES: &str = "coded";
@@ -125,6 +129,33 @@ fn stillness() -> String {
     });
 
     format!("module stillness;\n\n{}", masks.concat())
+}
+
+fn rows_of(name: &str, fitted: &Fitted) -> String {
+    let rows = fitted.map(|row| {
+        let each = row.map(|one| format!("{one:.6}"));
+
+        format!("    float4({})", each.join(", "))
+    });
+
+    format!(
+        "public static const float4x4 {name} = float4x4(\n{});\n",
+        rows.join(",\n")
+    )
+}
+
+fn sheen() -> String {
+    let least = |name: &str, least: f64| format!("public static const float {name} = {least:?};\n");
+
+    [
+        "module sheen;\n\n".to_owned(),
+        least("LEAST_ROUGHNESS_OF_A_SHEEN", LEAST_ROUGHNESS),
+        least("LEAST_COSINE_OF_A_SHEEN", LEAST_COSINE),
+        rows_of("NARROWED", &NARROWED),
+        rows_of("LEANT", &LEANT),
+        rows_of("GIVEN", &GIVEN),
+    ]
+    .concat()
 }
 
 fn thread_said_by(taken: &str, group: &str) -> Option<String> {
@@ -254,6 +285,7 @@ fn built() -> Result<(), Error> {
 
     written(&generated.join(ASPECT_MODULE), aspects())?;
     written(&generated.join(STILLNESS_MODULE), stillness())?;
+    written(&generated.join(SHEEN_MODULE), sheen())?;
 
     let [without_codes, with_codes, with_holes] =
         [WITHOUT_CODES, WITH_CODES, WITH_HOLES].map(|variant| sources.join(variant));

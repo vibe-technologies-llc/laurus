@@ -7,6 +7,7 @@ use crate::{
     error::{Error, Result},
     rays::{COUNTS_RAYS, Either},
     shaders::{bathed, cut, flown, holed, lit, pierced, plumbed, reused, roofed, silhouette},
+    sheened::Sheened,
     watered::Watered,
 };
 
@@ -47,8 +48,8 @@ pub(crate) struct Holes {
     pub holed: Raster,
     pub pierced: Raster,
     pub silhouette: Raster,
-    pub lit: Watered<Either>,
-    pub reused: Watered<Either>,
+    pub lit: Sheened<Watered<Either>>,
+    pub reused: Sheened<Watered<Either>>,
     pub flown: Compute,
     pub flown_by_steps: Compute,
     pub bathed: Compute,
@@ -86,16 +87,20 @@ impl Holes {
 
         let once_there = |of, entry: &Entry| Compute::joined(&once_used, of, entry, Switches::NONE);
         let either = |(program, words): (_, _), entry: &Entry| {
-            Watered::made(|switches| {
-                Ok::<_, Error>(Either::of(
-                    Compute::joined(device, (program, words), entry, switches)?,
-                    Compute::joined(
-                        &once_used,
-                        (program, words),
-                        entry,
-                        switches.and(COUNTS_RAYS),
-                    )?,
-                ))
+            Sheened::made(|sheens| {
+                Watered::made(|waters| {
+                    let switches = sheens.and(waters);
+
+                    Ok::<_, Error>(Either::of(
+                        Compute::joined(device, (program, words), entry, switches)?,
+                        Compute::joined(
+                            &once_used,
+                            (program, words),
+                            entry,
+                            switches.and(COUNTS_RAYS),
+                        )?,
+                    ))
+                })
             })
         };
 
