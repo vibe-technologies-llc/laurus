@@ -1,7 +1,8 @@
 use glam::{DVec3, Mat3, Vec3};
-use laurus_render::{Exposure, Fog, Form, Grading, Lamp, Lens, Murk, Shutter, Sky, View};
+use laurus_render::{Exposure, Fog, Form, Grading, Inside, Lamp, Lens, Murk, Shutter, Sky, View};
 
 use crate::{
+    glass::glass,
     gpu_is_skipped,
     lighting::{Lit, NIGHT, Square, floor, matt},
     probed::{Compared, Differs, compared_in},
@@ -24,6 +25,18 @@ const DUSTY: Fog = Fog {
     forward: 0.4,
     level: 6.0,
     thins_over: 2.0,
+};
+const THICK: Fog = Fog {
+    lost_a_metre: 0.03,
+    reflects: Vec3::splat(0.95),
+    forward: 0.3,
+    level: 0.0,
+    thins_over: 60.0,
+};
+const THROUGH_A_PANE: Differs = Differs {
+    together: 0.05,
+    a_block: 0.15,
+    a_block_by_the_mean: 0.05,
 };
 
 fn aside(stops: f32) -> View {
@@ -114,4 +127,28 @@ fn a_coloured_murk_glows_with_the_light_that_falls_into_it_as_traced() {
     ];
 
     compared_in(lit, (&[lamp()], NIGHT), aside(4.0)).is_within(&IN_A_MURK);
+}
+
+#[test]
+fn the_fog_behind_a_pane_glows_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let noon = Sky {
+        toward_the_sun: Vec3::new(0.2, 1.0, 0.0).normalize(),
+        ..Sky::default()
+    };
+
+    let pane = Square {
+        centre: Vec3::new(0.0, 2.0, 6.0),
+        right: Vec3::X * 6.0,
+        up: Vec3::Y * 6.0,
+        material: glass(1.5, Inside::Nothing),
+    };
+    let mut lit = Lit::of(&[floor(0.3), pane]);
+
+    lit.fog = Some(THICK);
+
+    compared_in(lit, (&[], noon), aside(13.0)).is_within(&THROUGH_A_PANE);
 }

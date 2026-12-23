@@ -111,6 +111,9 @@ the glints on glass alike, so a mirror shows a place as wet as it is (`a_mirror_
   light goes straight through them, since a thin pane bends none. Either side of it may be the one outside. Past eight millimetres
   a pixel they are not drawn, and nor are rings past twelve centimetres.
 
+- **A scene without weather runs programs with none of it in them**: `KNOWS_NO_WEATHER` is a specialization constant, and `bounced`, `glazed`, `glinted`, `beyond` and `probed` are
+  made with it and without (`Weathered`). A branch the frame never takes still cost a tenth of `glazed` and of `beyond`, for the registers what is behind it wants.
+
 ## Snow
 
 - **It lies on what faces up**, whole on what leans less than 44 degrees, none past 65 (`a_wall_is_wetted_and_bears_no_snow_and_the_underside_of_a_roof_neither`).
@@ -154,5 +157,22 @@ the glints on glass alike, so a mirror shows a place as wet as it is (`a_mirror_
   (`rain_is_heard_as_hard_as_it_falls_and_dull_under_a_roof_with_walls_and_not_at_all_in_the_dry`). On what it falls is not told apart.
 - **Thunder stands twenty metres off toward where it struck**, so walls and windows muffle it as they do any sound
   (`thunder_is_heard_again_after_each_flash_and_never_where_there_is_none`).
+
+## What it costs
+
+ms of the device at 1920x1080 while walking through the yard of `scenes/weather.toml` with a pane and a mirror in the picture (RDNA 4, the least of four by turns).
+Without weather it takes what it took before there was any: 10.96 traced against 10.96, and every pass within a hundredth. What a pass takes more is below.
+
+| Pass | Rain, traced | Snow, traced | Rain, rasterized | Snow, rasterized |
+|---|---|---|---|---|
+| `roofed` | 0.02 | 0.02 | 0.02 | 0.02 |
+| `surface` | 0.08 | 0.06 | 0.11 | 0.04 |
+| `bounced` | 0.41 | 0.38 | none | none |
+| `glazed` and `glinted` | 0.51 | 0.12 | none | none |
+| `beyond` | none | none | 0.42 | 0.30 |
+| `probed` | none | none | 0.03 | 0.03 |
+| `aired` | none | none | 0.11 | 0.00 |
+| what falls: `basked`, `ranked`, `puffed`, `mingled` | 0.37 | 0.34 | 0.19 | 0.18 |
+| the whole frame | 12.54, 1.58 more | 11.99, 1.04 more | 4.84, 0.87 more | 4.49, 0.52 more |
 
 `scenes/weather.toml` is a yard with a roof, a lamp, a pane and a mirror that a front goes over: dry, rain by day, snow by night, someone walking rounds in it.

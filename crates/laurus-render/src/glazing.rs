@@ -9,14 +9,15 @@ use crate::{
     rays::{Either, Tally},
     reconstructor::{History, in_blocks},
     shaders::{Wiping, fronted, glazed, glinted, wiped},
+    weather::Weathered,
     world::World,
 };
 
 const STEPS_OF_WIPING: [u32; 3] = [1, 2, 4];
 
 pub(crate) struct Glazier {
-    glazed: Either,
-    glinted: Either,
+    glazed: Weathered<Either>,
+    glinted: Weathered<Either>,
     wiped: Compute,
     fronted: Compute,
 }
@@ -44,8 +45,12 @@ impl Glazier {
         let device = gpu.device();
 
         Ok(Self {
-            glazed: Either::new(device, &glazed::PROGRAM, &glazed::COMPUTE_MAIN)?,
-            glinted: Either::new(device, &glinted::PROGRAM, &glinted::COMPUTE_MAIN)?,
+            glazed: Weathered::made(|switches| {
+                Either::switched(device, &glazed::PROGRAM, &glazed::COMPUTE_MAIN, switches)
+            })?,
+            glinted: Weathered::made(|switches| {
+                Either::switched(device, &glinted::PROGRAM, &glinted::COMPUTE_MAIN, switches)
+            })?,
             wiped: Compute::new(device, &wiped::PROGRAM, &wiped::COMPUTE_MAIN)?,
             fronted: Compute::new(device, &fronted::PROGRAM, &fronted::COMPUTE_MAIN)?,
         })
@@ -64,14 +69,12 @@ impl Glazier {
         let behind = graph.picture(size, Format::TwoUints);
         let blank = [(); 4].map(|()| graph.picture(size, Format::FourHalves));
         let room = tally.room(graph);
-        let mut pass = graph.compute(
-            world
-                .joint()
-                .map_or(&self.glazed, |joint| &joint.glazed)
-                .by(tally),
-            size,
-            &[],
-        );
+        let glazed = match world.joint() {
+            Some(joint) => joint.glazed.by(tally),
+            None => self.glazed.by(readied).by(tally),
+        };
+
+        let mut pass = graph.compute(glazed, size, &[]);
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(glazed::bound::TRACED, structure)
@@ -88,14 +91,12 @@ impl Glazier {
         let blocks = in_blocks(size);
         let blank = [(); 2].map(|()| graph.picture(blocks, Format::FourHalves));
         let room = tally.room(graph);
-        let mut pass = graph.compute(
-            world
-                .joint()
-                .map_or(&self.glinted, |joint| &joint.glinted)
-                .by(tally),
-            blocks,
-            &[],
-        );
+        let glinted = match world.joint() {
+            Some(joint) => joint.glinted.by(tally),
+            None => self.glinted.by(readied).by(tally),
+        };
+
+        let mut pass = graph.compute(glinted, blocks, &[]);
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(glinted::bound::TRACED, structure)

@@ -2,7 +2,7 @@ mod roofs;
 mod tracks;
 
 use glam::{DVec2, DVec3, Vec2, Vec3};
-use laurus_vk::Shared;
+use laurus_vk::{Shared, Switches};
 
 pub use self::tracks::Track;
 pub(crate) use self::{
@@ -10,10 +10,12 @@ pub(crate) use self::{
     tracks::Tracked,
 };
 use crate::{
-    eye::Basis,
+    error::Result,
+    eye::{Basis, Readied},
     shaders::{self, Curtain, Emitted},
 };
 
+const KNOWS_NO_WEATHER: Switches = Switches::on(1);
 const METRES_OF_A_ROUND_OF_PUDDLES: f64 = 256.0;
 const SECONDS_OF_A_ROUND: f64 = 64.0;
 const NO_PICTURE: u32 = u32::MAX;
@@ -29,6 +31,28 @@ const HEAVIER_SOONER_THAN_MORE: f32 = 0.7;
 const FARTHEST_MOVED_AND_STILL_TOLD: f64 = 4.0;
 pub(crate) const RAIN: u64 = u64::MAX - 1;
 pub(crate) const SNOW: u64 = u64::MAX - 2;
+
+pub(crate) struct Weathered<T> {
+    within: T,
+    without: T,
+}
+
+impl<T> Weathered<T> {
+    pub fn made(make: impl Fn(Switches) -> Result<T>) -> Result<Self> {
+        Ok(Self {
+            within: make(Switches::NONE)?,
+            without: make(KNOWS_NO_WEATHER)?,
+        })
+    }
+
+    pub const fn by(&self, readied: &Readied) -> &T {
+        if readied.lookout.is_some() {
+            &self.within
+        } else {
+            &self.without
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flash {

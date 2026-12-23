@@ -6,6 +6,8 @@ import shared.tracked;
 import shared.viewed;
 import shared.world;
 
+[vk::constant_id(1)] const bool KNOWS_NO_WEATHER = false;
+
 static const int METRES_OF_A_ROUND = 256;
 static const float HELD_BY_A_WALL = 0.75;
 static const float GONE_BENEATH = 0.5;
@@ -370,7 +372,7 @@ public void wearsTheWeather(
     float metresAcross,
     float3 toward)
 {
-    if (frame.weather.there == 0)
+    if (KNOWS_NO_WEATHER || frame.weather.there == 0)
     {
         return;
     }

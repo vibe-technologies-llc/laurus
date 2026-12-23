@@ -9,14 +9,14 @@ use std::{
 
 use laurus_core::span;
 use laurus_vk::{
-    Answer, Behind, Compute, Counts, Device, Launch,
+    Answer, Behind, Compute, Device, Launch, Switches,
     code::{self, Code, Passed, Seam, Signature},
 };
 use lz4_flex::block::decompress_size_prepended;
 
 use crate::{
     error::{Error, Result},
-    rays::Either,
+    rays::{COUNTS_RAYS, Either},
     shaders::{basked, beyond, bounced, fogged, glazed, glinted, probed, surface, traced},
 };
 
@@ -232,9 +232,9 @@ impl Launches {
         let once_used = device.compiling_once_used();
 
         let plain =
-            |program, words, entry| Launch::new(device, program, words, entry, Counts::Nothing);
+            |program, words, entry| Launch::new(device, program, words, entry, Switches::NONE);
         let counting =
-            |program, words, entry| Launch::new(&once_used, program, words, entry, Counts::Rays);
+            |program, words, entry| Launch::new(&once_used, program, words, entry, COUNTS_RAYS);
 
         Ok(Self {
             with_decals: plain(&surface::PROGRAM, &words.surface, &surface::DECALLED_MAIN)?,
@@ -260,7 +260,7 @@ impl Launches {
                     &traced::PROGRAM,
                     &words.traced,
                     &traced::COMPUTE_MAIN,
-                    Counts::Nothing,
+                    Switches::NONE,
                 )?,
             },
         })

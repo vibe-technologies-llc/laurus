@@ -92,11 +92,11 @@ pub enum Recipe {
     Computed {
         name: &'static CStr,
         stage: Stage,
-        counts: Counts,
+        switches: Switches,
     },
     Launched {
         name: &'static CStr,
-        counts: Counts,
+        switches: Switches,
     },
     Called {
         name: &'static CStr,
@@ -107,36 +107,46 @@ pub enum Recipe {
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Counts {
-    Nothing,
-    Rays,
-}
+const ON: [u8; size_of::<vk::Bool32>()] = vk::TRUE.to_ne_bytes();
 
-const ID_OF_THE_COUNT_OF_RAYS: u32 = 0;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Switches(u32);
 
-impl Counts {
-    pub const ENTRY: vk::SpecializationMapEntry = vk::SpecializationMapEntry {
-        constant_id: ID_OF_THE_COUNT_OF_RAYS,
-        offset: 0,
-        size: size_of::<vk::Bool32>(),
-    };
+impl Switches {
+    pub const NONE: Self = Self(0);
 
-    pub const fn asked(self) -> [u8; size_of::<vk::Bool32>()] {
-        match self {
-            Self::Nothing => vk::FALSE.to_ne_bytes(),
-            Self::Rays => vk::TRUE.to_ne_bytes(),
-        }
+    #[must_use]
+    pub const fn on(constant: u32) -> Self {
+        assert!(constant < u32::BITS);
+
+        Self(1 << constant)
+    }
+
+    #[must_use]
+    pub const fn and(self, others: Self) -> Self {
+        Self(self.0 | others.0)
+    }
+
+    fn constants(self) -> impl Iterator<Item = u32> {
+        (0..u32::BITS).filter(move |constant| self.0 & 1 << constant != 0)
+    }
+
+    pub fn entries(self) -> Vec<vk::SpecializationMapEntry> {
+        self.constants()
+            .map(|constant| {
+                vk::SpecializationMapEntry::default()
+                    .constant_id(constant)
+                    .offset(0)
+                    .size(ON.len())
+            })
+            .collect()
     }
 }
 
-pub fn specializing<'a>(
-    entries: &'a [vk::SpecializationMapEntry],
-    asked: &'a [u8],
-) -> vk::SpecializationInfo<'a> {
+pub fn specializing(switched: &[vk::SpecializationMapEntry]) -> vk::SpecializationInfo<'_> {
     vk::SpecializationInfo::default()
-        .map_entries(entries)
-        .data(asked)
+        .map_entries(switched)
+        .data(&ON)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -204,18 +214,18 @@ impl Recipe {
             Self::Computed {
                 name,
                 stage,
-                counts,
-            } => computing(laid, name, *stage, *counts)?,
+                switches,
+            } => computing(laid, name, *stage, *switches)?,
 
-            Self::Launched { name, counts } => {
-                launch::library(laid, vk::ShaderStageFlags::RAYGEN_KHR, name, *counts)?
+            Self::Launched { name, switches } => {
+                launch::library(laid, vk::ShaderStageFlags::RAYGEN_KHR, name, *switches)?
             }
 
             Self::Called { name } => launch::library(
                 laid,
                 vk::ShaderStageFlags::CALLABLE_KHR,
                 name,
-                Counts::Nothing,
+                Switches::NONE,
             )?,
 
             Self::Linked { launched, called } => return launch::linked(laid, launched, called),
@@ -225,20 +235,19 @@ impl Recipe {
     }
 }
 
-fn computing(laid: &Laid, name: &CStr, stage: Stage, counts: Counts) -> Result<vk::Pipeline> {
+fn computing(laid: &Laid, name: &CStr, stage: Stage, switches: Switches) -> Result<vk::Pipeline> {
     let device = &laid.device;
 
     let mut coded = vk::ShaderModuleCreateInfo::default().code(&laid.spirv);
-    let asked_data = counts.asked();
-    let asked_entries = [Counts::ENTRY];
+    let switched = switches.entries();
 
-    let specialized = specializing(&asked_entries, &asked_data);
+    let specialized = specializing(&switched);
 
     let mut staged = vk::PipelineShaderStageCreateInfo::default()
         .stage(stage.in_vulkan())
         .name(name);
 
-    if counts == Counts::Rays {
+    if switches != Switches::NONE {
         staged = staged.specialization_info(&specialized);
     }
 
@@ -600,21 +609,21 @@ impl Compute {
     }
 
     pub fn new(device: &Device, program: &Program, entry: &Entry) -> Result<Self> {
-        Self::counting(device, program, entry, Counts::Nothing)
+        Self::switched(device, program, entry, Switches::NONE)
     }
 
-    pub fn counting(
+    pub fn switched(
         device: &Device,
         program: &Program,
         entry: &Entry,
-        counts: Counts,
+        switches: Switches,
     ) -> Result<Self> {
         let (name, group) = computed_entry(program, entry)?;
 
         let recipe = Recipe::Computed {
             name,
             stage: entry.stage,
-            counts,
+            switches,
         };
         let laid = Laid::out(
             device.shared(),

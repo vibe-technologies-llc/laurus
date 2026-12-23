@@ -16,6 +16,7 @@ use crate::{
     shaders::{Echo, Lattice, Lighting, Tier, probed, regrown, shone, steeped, walled},
     stood::{Ball, Disturbed},
     wanted::room_for_what_no_one_heeds,
+    weather::Weathered,
     world::{Stock, World},
 };
 
@@ -128,7 +129,7 @@ pub(crate) struct Atlases {
 
 pub(crate) struct Prober {
     walled: Compute,
-    probed: Compute,
+    probed: Weathered<Compute>,
     steeped: Compute,
     regrown: Compute,
 }
@@ -597,7 +598,14 @@ impl Prober {
 
         Ok(Self {
             walled: Compute::new(device, &walled::PROGRAM, &walled::COMPUTE_MAIN)?,
-            probed: Compute::new(device, &probed::PROGRAM, &probed::COMPUTE_MAIN)?,
+            probed: Weathered::made(|switches| {
+                Ok(Compute::switched(
+                    device,
+                    &probed::PROGRAM,
+                    &probed::COMPUTE_MAIN,
+                    switches,
+                )?)
+            })?,
             steeped: Compute::new(device, &steeped::PROGRAM, &steeped::COMPUTE_MAIN)?,
             regrown: Compute::new(device, &regrown::PROGRAM, &regrown::COMPUTE_MAIN)?,
         })
@@ -674,7 +682,9 @@ impl Prober {
         );
         let unheeded = room_for_what_no_one_heeds(graph, world);
         let mut pass = graph.compute(
-            world.joint().map_or(&self.probed, |joint| &joint.probed),
+            world
+                .joint()
+                .map_or_else(|| self.probed.by(readied), |joint| &joint.probed),
             over_groups(probes),
             &[],
         );

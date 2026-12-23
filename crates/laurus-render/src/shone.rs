@@ -20,6 +20,7 @@ use crate::{
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
     wanted::room_for_what_no_one_heeds,
+    weather::Weathered,
     world::World,
 };
 
@@ -89,7 +90,7 @@ struct Lights<'a> {
 pub struct Shiner {
     skyward: Compute,
     celled: Compute,
-    beyond: Compute,
+    beyond: Weathered<Compute>,
     shone: Compute,
     shafted: Compute,
     aired: Compute,
@@ -335,7 +336,14 @@ impl Shiner {
         Ok(Self {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
-            beyond: Compute::new(device, &beyond::PROGRAM, &beyond::COMPUTE_MAIN)?,
+            beyond: Weathered::made(|switches| {
+                Ok(Compute::switched(
+                    device,
+                    &beyond::PROGRAM,
+                    &beyond::COMPUTE_MAIN,
+                    switches,
+                )?)
+            })?,
             shone: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
             shafted: Compute::new(device, &shafted::PROGRAM, &shafted::COMPUTE_MAIN)?,
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
@@ -472,7 +480,9 @@ impl Shiner {
         let blank = graph.picture(readied.size, Format::FourHalves);
         let unheeded = room_for_what_no_one_heeds(graph, world);
         let mut pass = graph.compute(
-            world.joint().map_or(&self.beyond, |joint| &joint.beyond),
+            world
+                .joint()
+                .map_or_else(|| self.beyond.by(readied), |joint| &joint.beyond),
             readied.size,
             &shining.bytes(),
         );

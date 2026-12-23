@@ -1,6 +1,6 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Counts, Device, Format, Graph, Kept, Landed, Pass, Picture, Records,
+    Compute, Device, Format, Graph, Kept, Landed, Pass, Picture, Records, Switches,
     shader::{Binding, Entry, Program},
 };
 
@@ -14,6 +14,7 @@ use crate::{
 
 pub(crate) const THE_RAYS: u64 = THE_LIKENESS + 1;
 
+pub(crate) const COUNTS_RAYS: Switches = Switches::on(0);
 const BYTES_OF_A_WORD: u64 = 4;
 const WORDS_OF_THE_TOTALS: u64 = 3;
 const BYTES_OF_ONE_NOT_COUNTED: u64 = BYTES_OF_A_WORD;
@@ -77,13 +78,22 @@ struct Counted {
 
 impl Either {
     pub fn new(device: &Device, program: &Program, entry: &Entry) -> Result<Self> {
+        Self::switched(device, program, entry, Switches::NONE)
+    }
+
+    pub fn switched(
+        device: &Device,
+        program: &Program,
+        entry: &Entry,
+        switches: Switches,
+    ) -> Result<Self> {
         Ok(Self {
-            plain: Compute::new(device, program, entry)?,
-            counting: Compute::counting(
+            plain: Compute::switched(device, program, entry, switches)?,
+            counting: Compute::switched(
                 &device.compiling_once_used(),
                 program,
                 entry,
-                Counts::Rays,
+                switches.and(COUNTS_RAYS),
             )?,
         })
     }

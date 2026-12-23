@@ -74,7 +74,7 @@ pub use crate::{
     load::{Load, Painting, Pixels, Seen},
     memory::{HeldFor, MemoryUse, Room},
     pace::{BuiltSoFar, Pace},
-    pipeline::{Canvas, Compute, Counts, Pipeline, Raster},
+    pipeline::{Canvas, Compute, Pipeline, Raster, Switches},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     runs::{Mode, Model, Preset, Runs},
     structure::{Bending, Bottom, Bottoms, Instance as Traced, Triangles},

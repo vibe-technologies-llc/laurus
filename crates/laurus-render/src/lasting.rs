@@ -21,6 +21,7 @@ use crate::{
         Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, Starring, bounced,
         composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
     },
+    weather::Weathered,
     world::World,
 };
 
@@ -150,7 +151,7 @@ pub(crate) struct Before {
 
 pub struct Reconstruction {
     reused: Either,
-    bounced: Either,
+    bounced: Weathered<Either>,
     merged: Compute,
     lit: Either,
     denoiser: Denoiser,
@@ -293,7 +294,9 @@ impl Reconstruction {
 
         Ok(Self {
             reused: Either::new(device, &reused::PROGRAM, &reused::COMPUTE_MAIN)?,
-            bounced: Either::new(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN)?,
+            bounced: Weathered::made(|switches| {
+                Either::switched(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN, switches)
+            })?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
             lit: Either::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
             denoiser,
@@ -539,10 +542,10 @@ impl Reconstruction {
         let [fresh, sharp] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
         let room = tally.room(graph);
         let mut pass = graph.compute(
-            world
-                .joint()
-                .map_or(&self.bounced, |joint| &joint.bounced)
-                .by(tally),
+            match world.joint() {
+                Some(joint) => joint.bounced.by(tally),
+                None => self.bounced.by(readied).by(tally),
+            },
             readied.traced_over(),
             &[],
         );

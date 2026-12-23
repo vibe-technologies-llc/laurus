@@ -7,7 +7,7 @@ use crate::{
     device::Device,
     error::{Error, Memory, Op, Result},
     memory::{Buffer, HeldFor},
-    pipeline::{Compute, Counts, Made, Recipe, computed_entry, specializing, the_one_of},
+    pipeline::{Compute, Made, Recipe, Switches, computed_entry, specializing, the_one_of},
     shader::{Entry, Program, Words},
 };
 
@@ -135,19 +135,18 @@ pub fn library(
     laid: &Laid,
     stage: vk::ShaderStageFlags,
     name: &CStr,
-    counts: Counts,
+    switches: Switches,
 ) -> Result<vk::Pipeline> {
     let mut coded = vk::ShaderModuleCreateInfo::default().code(&laid.spirv);
-    let asked_data = counts.asked();
-    let asked_entries = [Counts::ENTRY];
+    let switched = switches.entries();
 
-    let specialized = specializing(&asked_entries, &asked_data);
+    let specialized = specializing(&switched);
 
     let mut staged = vk::PipelineShaderStageCreateInfo::default()
         .stage(stage)
         .name(name);
 
-    if counts == Counts::Rays {
+    if switches != Switches::NONE {
         staged = staged.specialization_info(&specialized);
     }
 
@@ -258,14 +257,14 @@ impl Launch {
         program: &'static Program,
         words: &Arc<[u32]>,
         entry: &Entry,
-        counts: Counts,
+        switches: Switches,
     ) -> Result<Self> {
         let (name, group) = computed_entry(program, entry)?;
         let laid = Laid::out(
             device.shared(),
             program,
             Words::Joined(Arc::clone(words)),
-            Recipe::Launched { name, counts },
+            Recipe::Launched { name, switches },
         )?;
 
         Ok(Self {

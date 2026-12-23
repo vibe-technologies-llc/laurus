@@ -714,13 +714,15 @@ once and nothing of colour is written twice.
 - **Where a map or the G-buffer cannot say, a ray does** (`beyond`), before `shone`, which adds what it found. What is seen through glass
   and water: the path the eye takes, bent as a traced one is, tinted and taken by what fills it, through `PANES_SEEN_THROUGH` surfaces. What it
   meets is lit by the lamps of the cell it falls in on the screen, by the probes and by one ray to the sun, which knows what glass and water
-  are between, so nothing in it is by chance but the disc of the sun and what is frosted, and it needs no reconstruction. And
+  are between, so nothing in it is by chance but the disc of the sun and what is frosted, and it needs no reconstruction. The fog past the glass
+  is met once, in its middle, lit by the sun and the probes but by no lamp (`the_fog_behind_a_pane_glows_as_traced`),
+  0.16 ms of 1.29 in the yard of `scenes/weather.toml`. And
   ground the sun grazes, below `COSINE_A_MAP_IS_TOO_COARSE_FOR`: the lift that keeps a map from shading its own surface there clears the very rise that shades it, so
   hills in deep shade showed their triangles. A pixel of neither kind asks for nothing.
 - **A mirror shows the screen, and the probes past it** (`aired`, `shared/glanced.slang`). `shone` gives each surface what the probes know ahead of its mirror
   (`ahead`), and `aired` goes along the mirrored ray over the depths of the picture and puts what it meets there in the place of that: the light of this very frame. At most 32
   steps, crowded toward the start, then halved to the crossing. The ray leaves by the lobe of the surface, so a rough one is blurred as it should be, and
-  past `ROUGHEST_GLANCED` nothing is looked for. A ray that ends over open sky meets the sky, sharp for what is smooth. What is behind something nearer, seen from its back or
+  past `ROUGHEST_GLANCED` nothing is looked for. A ray that ends over open sky meets the sky, sharp for what is smooth. No fog lies before the sky it shows. What is behind something nearer, seen from its back or
   past the edge is left to the probes, faded over the last of the picture, so a mirror never makes up what it does not know. Efforts without bounces have neither.
   Held to the tracer (`glanced` tests): what stands on a polished floor is mirrored to within 8 % together, and what is past the
   edge of the screen is there in a dull floor to within 15 %.
@@ -976,7 +978,7 @@ pays nothing. `focused` hands light and blur on in one picture of halves, for th
   (`castsARay`); the end of `reused`, `bounced`, `lit`, `fogged` and `traced` hands it to the pixel's word
   (`tallysTheRays`). A ray of fog, of water, of a bounce or of a light all pass through those two, so none is left out. A
   pixel of the fog's picture, which is half of each side, is the pixel it is met behind.
-- **Asking is a specialization constant, not a branch** (`COUNTS_RAYS`, `Counts`, `Either`): the five programs are made twice,
+- **Asking is a specialization constant, not a branch** (`COUNTS_RAYS`, `Switches`, `Either`): the five programs are made twice,
   the second only once it is used, and a frame that is not asked runs the one with no counting in it. It binds a record of
   four bytes where the counts would be (`Tally::room`), which nothing writes.
 - **The counts are reduced where they are made** (`Counter`). `unrayed` clears one word a traced pixel and the totals,
@@ -1773,8 +1775,9 @@ twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the e
   program's SPIR-V it keeps the compiler's reflection, and it reports every source read
   (`read`) so the build script can tell cargo what to watch.
 - **A specialization constant is no binding** (`[vk::constant_id(0)]`): the reflection lists it and the build leaves it out
-  (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::counting` makes a pipeline with it
-  set, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.
+  (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::switched` makes a pipeline with those
+  of its `Switches` on, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.
+  What only some scenes ask for is left out of the rest the same way (`Weathered`, `weather.md`).
 - **A shader that warns does not build**, and a compiler that is not installed is
   `CompilerMissing`, which says what to install.
 - **One layout, and it is the scalar one.** Every program is compiled with scalar block

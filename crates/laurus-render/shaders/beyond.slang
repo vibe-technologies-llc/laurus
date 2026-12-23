@@ -16,6 +16,7 @@ import shared.world;
 static const uint STREAM_OF_WHAT_IS_BEYOND = 22;
 static const uint PANES_SEEN_THROUGH = 6;
 static const float LEAST_LET_THROUGH = 0.005;
+static const float LEAST_FOG_SEEN = 0.004;
 
 [[vk::binding(20, 0)]] RWTexture2D<float4> beheld;
 
@@ -73,6 +74,23 @@ float3 givenBackWithin(Filling filling, Surface surface, Lobes lobes, float far,
         + fromAround(surface, lobes, far).light;
 }
 
+float3 fogSeenFrom(float3 from, float3 along, float reach)
+{
+    if (!thereIsFog())
+    {
+        return 0.0;
+    }
+
+    Met met = metInTheMiddle(from, along, reach);
+
+    if (met.share <= LEAST_FOG_SEEN)
+    {
+        return 0.0;
+    }
+
+    return met.colour() * scatteredWithoutLamps(met, from + along * met.far, along) * met.share;
+}
+
 float3 skySeenFrom(float3 from, float3 along)
 {
     float3 sky = skyFromAt(from, along, frame.angleOfAPixel) + sunToward(from, along);
@@ -120,6 +138,7 @@ float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chanc
             Hazed air = hazedAlong(from, along, reach);
 
             found += hit.anything ? through * air.light : float3(0.0);
+            found += through * fogSeenFrom(from, along, reach);
             through *= (hit.anything ? air.passed : float3(1.0)) * clearOver(from, along, reach);
         }
 

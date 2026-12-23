@@ -450,11 +450,19 @@ struct InTheAir : ILitByALamp
     }
 };
 
+float3 sunScatteredBy(Met met, float3 place, float3 along)
+{
+    float3 toward = frame.towardTheSun;
+    float3 sun = sunlightAt(place) * met.phase(dot(along, toward));
+
+    return luminance(sun) > 0.0 && sunIsSeenFrom(place)
+        ? sun * clearOver(place, toward, WITHOUT_END)
+        : float3(0.0);
+}
+
 public float3 scatteredToward(uint2 pixel, Met met, float3 along, inout Chance chance)
 {
     float3 place = along * met.far;
-    float3 toward = frame.towardTheSun;
-    float3 sun = sunlightAt(place) * met.phase(dot(along, toward));
     InTheAir lit;
 
     lit.met = met;
@@ -465,15 +473,10 @@ public float3 scatteredToward(uint2 pixel, Met met, float3 along, inout Chance c
     lit.chosen = 0;
     lit.chance = chance;
 
-    if (luminance(sun) > 0.0)
-    {
-        sun *= sunIsSeenFrom(place) ? clearOver(place, toward, WITHOUT_END) : 0.0;
-    }
-
     asksTheLampsOfTheCell(pixel, dot(place, frame.forward), lit);
     chance = lit.chance;
 
-    return sun + lit.foundOnceShaded();
+    return sunScatteredBy(met, place, along) + lit.foundOnceShaded();
 }
 
 public float3 arrivingAround(float3 place, float3 along)
@@ -481,6 +484,11 @@ public float3 arrivingAround(float3 place, float3 along)
     Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
 
     return (heard.around + heard.behind) * 0.5 + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
+}
+
+public float3 scatteredWithoutLamps(Met met, float3 place, float3 along)
+{
+    return sunScatteredBy(met, place, along) + arrivingAround(place, along);
 }
 
 public struct Surrounded
