@@ -46,11 +46,12 @@ mod export;
 mod films;
 
 mod finer;
+#[cfg(target_os = "linux")]
+mod flooding;
 #[cfg(all(test, target_os = "linux"))]
 mod fuzzed;
 #[cfg(target_os = "linux")]
 mod game;
-#[cfg(target_os = "linux")]
 mod gathered;
 mod hands;
 #[cfg(target_os = "linux")]

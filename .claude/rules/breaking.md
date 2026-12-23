@@ -193,7 +193,8 @@ A piece that came loose is a body like any other, so what it does to the rest of
   `plays` off, so a script lights it again. A lamp beside the `breaks` itself stays with the whole, which stays too, and goes out with the first piece where that is asked.
 - **A body that hung by a rope or a hinge from a piece is let go as the piece goes** (`lets_go_of_bodies`) and does not go with it
   (`a_lantern_on_a_rope_falls_with_the_piece_it_hung_from_and_lies_there_once_that_is_gone`).
-- **Water in a vessel hangs from no piece and drains** (`vessels_drain`): what is under what broke and holds a `water`, or a `fluid` as heavy as a liquid, sinks a metre a second, its foot where it was,
+- **Water in a vessel hangs from no piece and drains** (`vessels_drain`): a `basin` runs out by the holes there are (`water.md`, *Rooms that hold an amount*,
+  `a_tank_that_breaks_floods_the_cellar_it_stands_in_by_the_holes_there_are`); all else that is under what broke and holds a `water`, or a `fluid` as heavy as a liquid, sinks a metre a second, its foot where it was,
   and its parts are taken off once it is empty (`the_water_of_a_vessel_that_breaks_sinks_to_its_foot_and_is_gone`). What it is worked out from is what is left of it, so a save goes on from
   there (`water_drains_the_same_to_the_bit_at_every_frame_rate_and_goes_on_from_a_save`). It runs nowhere: nothing is flooded. A `fluid` of a `hull`, a `mesh` or tiles has no level to lower and is gone at
   once, as is a sheet with no `fluid` under it. It drains whole, though `holds_below` leaves a rim standing.

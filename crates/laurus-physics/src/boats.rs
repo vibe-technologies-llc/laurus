@@ -14,6 +14,7 @@ use rapier3d_f64::prelude::{InteractionGroups, Pose, RigidBodyHandle};
 
 use self::{blade::holds, wash::Wash};
 use crate::{
+    basins::Basins,
     craft::Craft,
     fluids::{Flow, Fluid, Keel, immersed},
     form::vector,
@@ -380,9 +381,10 @@ pub fn boats_sail(
     mut physics: ResMut<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    (seas, rivers, stirs, fluids): (
+    (seas, rivers, basins, stirs, fluids): (
         Seas<'_, '_>,
         Res<'_, Rivers>,
+        Res<'_, Basins>,
         Res<'_, Stirs>,
         Query<'_, '_, Filled<'_>>,
     ),
@@ -411,6 +413,7 @@ pub fn boats_sail(
             )
         })
         .chain(rivers.flows(wide(physics.world.gravity), seconds))
+        .chain(basins.flows(wide(physics.world.gravity), seconds, &sea))
         .collect();
 
     let mut sailed = Vec::new();

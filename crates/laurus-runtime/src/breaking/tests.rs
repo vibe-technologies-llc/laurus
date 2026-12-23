@@ -35,10 +35,10 @@ use crate::{
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
 };
 
-const SLOWEST: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);
-const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
-const FAST: Duration = Duration::from_nanos(1_000_000_000 / 144);
-const RATES: [Duration; 3] = [SLOWEST, A_SIXTIETH, FAST];
+pub const SLOWEST: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);
+pub const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
+pub const FAST: Duration = Duration::from_nanos(1_000_000_000 / 144);
+pub const RATES: [Duration; 3] = [SLOWEST, A_SIXTIETH, FAST];
 
 const WALL: &str = "models/wall.glb";
 const BREAKS: &str = "scripts/breaks.rhai";
@@ -109,7 +109,7 @@ fn scene() -> Scene {
     Scene::read(&sample("breaking.toml"), Game::default().registry()).expect("a scene")
 }
 
-fn scene_of(text: &str) -> Scene {
+pub fn scene_of(text: &str) -> Scene {
     Scene::read(text, Game::default().registry()).expect("a scene")
 }
 
@@ -171,20 +171,20 @@ fn id(name: &str) -> Id {
     Id::new(name).expect("an id")
 }
 
-fn entity(game: &Game, name: &str) -> Entity {
+pub fn entity(game: &Game, name: &str) -> Entity {
     game.world
         .resource::<Known>()
         .entity(&id(name))
         .expect("it is known")
 }
 
-fn plays_until(game: &mut Game, frame: Duration, steps: u64) {
+pub fn plays_until(game: &mut Game, frame: Duration, steps: u64) {
     while game.world.resource::<Clock>().steps < steps {
         game.advance(frame);
     }
 }
 
-fn no_script_failed(game: &Game) {
+pub fn no_script_failed(game: &Game) {
     let faults = &game.world.resource::<Faults>().0;
 
     assert!(faults.is_empty(), "{faults:?}");
@@ -227,7 +227,7 @@ fn is_broken(game: &Game, name: &str) -> bool {
         .is_broken
 }
 
-fn section(game: &mut Game, scene: &Scene) -> Table {
+pub fn section(game: &mut Game, scene: &Scene) -> Table {
     names_what_has_none(&mut game.world, &Regions::default());
 
     let everyone: Vec<Entity> = game
@@ -239,7 +239,7 @@ fn section(game: &mut Game, scene: &Scene) -> Table {
     section_of(&mut game.world, scene, &everyone)
 }
 
-fn back_from(section: &Table, scene: &Scene, steps: u64) -> Game {
+pub fn back_from(section: &Table, scene: &Scene, steps: u64) -> Game {
     let mut back = Game::default();
 
     let changed = changes_in(section, back.registry())

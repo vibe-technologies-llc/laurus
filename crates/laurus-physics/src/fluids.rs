@@ -17,6 +17,7 @@ use rapier3d_f64::{
 };
 
 use crate::{
+    basins::{Basins, Room},
     boats::Boat,
     craft::Craft,
     form::vector,
@@ -38,9 +39,12 @@ const HOLDS_BACK_A_SLOW_THING: f64 = 0.4;
 const HELD_BY_THE_WAVES_IT_MAKES: f64 = 20.0;
 const WAVES_FELT_BENEATH: f64 = 4.0;
 const STREAM_THAT_KEEPS_A_BOAT_AWAKE: f64 = 0.1;
+const STREAM_THAT_WAKES_WHAT_LIES_IN_IT: f64 = 0.3;
 const LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT: f64 = 0.5;
 const SIDES: [f64; 2] = [-0.5, 0.5];
 const PARTS: f64 = 8.0;
+const LIGHTEST_THAT_IS_WATER: f64 = 100.0;
+const HALF_OF_A_POINT: f64 = 1e-6;
 const METRES_RIDDEN_TOGETHER: f64 = 1.0;
 
 laurus_scene::part! {
@@ -69,6 +73,7 @@ pub(crate) enum Within<'a> {
         course: &'a Course,
         speed: f64,
     },
+    Basin(&'a Room),
 }
 
 pub struct Flow<'a> {
@@ -185,6 +190,8 @@ impl Within<'_> {
 
                 Aabb::new(least, most)
             }
+
+            Within::Basin(room) => room.reaches(),
         }
     }
 
@@ -196,6 +203,19 @@ impl Within<'_> {
 
             Within::Tiles(pool) => pool.holds(at),
             Within::Course { course, speed } => face_down(course, *speed, at).is_some(),
+            Within::Basin(room) => room.has_in_it(at),
+        }
+    }
+
+    const fn is_told_apart_by_its_height(&self) -> bool {
+        matches!(self, Within::Course { .. } | Within::Basin(_))
+    }
+
+    const fn has_the_say_at_one_height(&self) -> u8 {
+        match self {
+            Within::Course { .. } => 0,
+            Within::Basin(_) => 1,
+            Within::Solid { .. } | Within::Tiles(_) => 2,
         }
     }
 }
@@ -248,11 +268,34 @@ impl<'a> Flow<'a> {
         }
     }
 
+    pub fn in_a_room(
+        room: &'a Room,
+        gravity: DVec3,
+        seconds: f64,
+        swells: Option<Swells<'a>>,
+    ) -> Self {
+        let within = Within::Basin(room);
+
+        Self {
+            density: f64::from(WATER),
+            drags: 1.0,
+            is_new: false,
+            is_reshaped: false,
+            reaches: within.reaches(),
+            within,
+            velocity: DVec3::ZERO,
+            gravity,
+            seconds,
+            swells,
+            is_ringed: true,
+        }
+    }
+
     fn groups(&self) -> InteractionGroups {
         match self.within {
             Within::Solid { solid, .. } => solid.collision_groups(),
             Within::Tiles(pool) => pool.meets,
-            Within::Course { .. } => InteractionGroups::all(),
+            Within::Course { .. } | Within::Basin(_) => InteractionGroups::all(),
         }
     }
 
@@ -260,7 +303,15 @@ impl<'a> Flow<'a> {
         matches!(self.within, Within::Course { .. })
     }
 
+    fn is_of_a_dry_room(&self) -> bool {
+        matches!(self.within, Within::Basin(room) if room.is_dry())
+    }
+
     fn may_be_in_it(&self, physics: &Physics) -> Vec<ColliderHandle> {
+        if self.is_of_a_dry_room() {
+            return Vec::new();
+        }
+
         let not_led = QueryFilter::exclude_fixed().exclude_sensors();
         let with_its_pairs = match self.within {
             Within::Solid { handle, .. } if !self.is_reshaped => Some(handle),
@@ -271,7 +322,10 @@ impl<'a> Flow<'a> {
             let mut found: Vec<ColliderHandle> = physics
                 .world
                 .intersect_aabb_conservative(self.reaches_with_its_crests(), not_led)
-                .filter(|(_, solid)| self.is_a_river() || groups.test(solid.collision_groups()))
+                .filter(|(_, solid)| {
+                    self.within.is_told_apart_by_its_height()
+                        || groups.test(solid.collision_groups())
+                })
                 .map(|(solid, _)| solid)
                 .collect();
 
@@ -305,6 +359,20 @@ impl<'a> Flow<'a> {
         }
 
         found
+    }
+
+    fn stirs(&self, solid: &Collider) -> bool {
+        let Within::Basin(room) = self.within else {
+            return false;
+        };
+        let around = solid.compute_aabb();
+
+        let rises_or_falls_about_it = room
+            .stirred()
+            .is_some_and(|[least, most]| around.mins.y <= most && around.maxs.y >= least);
+
+        rises_or_falls_about_it
+            || room.runs_at(wide(around.center())).length() > STREAM_THAT_WAKES_WHAT_LIES_IN_IT
     }
 
     fn rocks(&self, solid: &Collider) -> bool {
@@ -362,7 +430,10 @@ impl<'a> Flow<'a> {
     fn face_at(&self, at: DVec3, half_its_height: f64) -> Option<Face> {
         match self.within {
             Within::Course { course, speed } => face_down(course, speed, at),
-            Within::Solid { .. } | Within::Tiles(_) => self.face_in(at, half_its_height),
+
+            Within::Solid { .. } | Within::Tiles(_) | Within::Basin(_) => {
+                self.face_in(at, half_its_height)
+            }
         }
     }
 
@@ -370,7 +441,7 @@ impl<'a> Flow<'a> {
         match self.within {
             Within::Tiles(pool) => pool.level_at(at),
 
-            Within::Solid { .. } | Within::Course { .. } => Some(Level {
+            Within::Solid { .. } | Within::Course { .. } | Within::Basin(_) => Some(Level {
                 bottom: self.reaches.mins.y,
                 still: self.reaches.maxs.y,
             }),
@@ -402,21 +473,47 @@ impl<'a> Flow<'a> {
 
         Some(Face {
             top: still + lifted.height,
-            velocity: self.velocity + lifted.velocity,
+            velocity: self.goes_at(at) + lifted.velocity,
             slope: DVec3::new(lifted.slope.x, 0.0, lifted.slope.y),
+        })
+    }
+
+    fn goes_at(&self, at: DVec3) -> DVec3 {
+        match self.within {
+            Within::Basin(room) => room.runs_at(at),
+            _ => self.velocity,
+        }
+    }
+
+    fn lies_about(&self, at: DVec3) -> bool {
+        let Aabb { mins, maxs } = self.reaches;
+
+        (mins.x..=maxs.x).contains(&at.x) && (mins.z..=maxs.z).contains(&at.z)
+    }
+
+    fn is_kept_out(&self, among: &[Self], at: DVec3) -> bool {
+        among.iter().any(|other| {
+            matches!(other.within, Within::Basin(room) if room.keeps_dry(at))
+                && self.density >= other.density * LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT
+                && !ptr::eq(self, other)
         })
     }
 
     fn is_outdone(&self, among: &[Self], at: DVec3, half_its_height: f64, top: f64) -> bool {
         among.iter().any(|other| {
-            let is_told_apart = (self.is_a_river() || other.is_a_river())
+            let is_told_apart = (self.within.is_told_apart_by_its_height()
+                || other.within.is_told_apart_by_its_height())
                 && other.density >= self.density * LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT
+                && other.lies_about(at)
                 && !ptr::eq(self, other);
 
             is_told_apart
                 && other.face_at(at, half_its_height).is_some_and(|face| {
-                    let has_the_say = !other.is_a_river()
-                        || (self.is_a_river() && ptr::from_ref(other) < ptr::from_ref(self));
+                    let [own, others] =
+                        [self, other].map(|flow| flow.within.has_the_say_at_one_height());
+
+                    let has_the_say = others > own
+                        || (others == own && ptr::from_ref(other) < ptr::from_ref(self));
 
                     face.top > top || (face.top == top && has_the_say)
                 })
@@ -432,8 +529,9 @@ impl<'a> Flow<'a> {
     }
 
     pub(crate) fn is_under_another(&self, among: &[Self], at: DVec3) -> bool {
-        self.over(at)
-            .is_some_and(|face| self.is_outdone(among, at, f64::INFINITY, face.top))
+        self.over(at).is_some_and(|face| {
+            self.is_outdone(among, at, f64::INFINITY, face.top) || self.is_kept_out(among, at)
+        })
     }
 
     pub fn over(&self, at: DVec3) -> Option<Face> {
@@ -451,8 +549,26 @@ impl<'a> Flow<'a> {
         let face = self.ringed(unmoved, at, rides);
         let share = ((face.top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
 
-        (share > 0.0 && !self.is_outdone(among, at, half_its_height, unmoved.top))
-            .then_some(Covered { share, face })
+        let is_felt = share > 0.0
+            && !self.is_outdone(among, at, half_its_height, unmoved.top)
+            && !self.is_kept_out(among, at);
+
+        is_felt.then_some(Covered { share, face })
+    }
+
+    pub(crate) fn has_a_say_within(&self, reaches: &Aabb) -> bool {
+        self.reaches_with_its_crests().intersects(reaches)
+            || matches!(self.within, Within::Basin(room) if room.keeps_dry_within(reaches))
+    }
+
+    pub(crate) fn is_water(&self) -> bool {
+        self.density >= LIGHTEST_THAT_IS_WATER
+    }
+
+    pub(crate) fn stands_over(&self, among: &[Self], at: DVec3) -> Option<f64> {
+        let covered = self.covers(among, at, HALF_OF_A_POINT, &Ridden::NOTHING)?;
+
+        Some(covered.face.top - at.y).filter(|metres| *metres > 0.0)
     }
 
     fn ringed(&self, face: Face, at: DVec3, rides: &Ridden) -> Face {
@@ -480,6 +596,10 @@ impl<'a> Flow<'a> {
             }
 
             Within::Course { speed, .. } => speed > STREAM_THAT_KEEPS_A_BOAT_AWAKE,
+
+            Within::Basin(room) => {
+                room.runs_at(wide(body.center_of_mass())).length() > STREAM_THAT_KEEPS_A_BOAT_AWAKE
+            }
         }
     }
 
@@ -633,7 +753,12 @@ pub fn fluids_push(
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
     fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, Ref<'_, InSolids>)>,
-    (seas, rivers, stirs): (Seas<'_, '_>, Res<'_, Rivers>, Res<'_, Stirs>),
+    (seas, rivers, basins, stirs): (
+        Seas<'_, '_>,
+        Res<'_, Rivers>,
+        Res<'_, Basins>,
+        Res<'_, Stirs>,
+    ),
     boats: Query<'_, '_, &Boat, Without<Vehicle>>,
     mut walkers: Query<'_, '_, (&Walker, &mut Walking)>,
 ) {
@@ -665,6 +790,7 @@ pub fn fluids_push(
                 })
         })
         .chain(rivers.flows(gravity, seconds))
+        .chain(basins.flows(gravity, seconds, &sea))
         .collect();
     let mut pushed: Vec<(RigidBodyHandle, bool, Vec<Push>)> = Vec::new();
     let mut together = Together::default();
@@ -702,7 +828,7 @@ pub fn fluids_push(
             } else {
                 physics.rides(stirs.wakes(), body, 0)
             };
-            let is_stirred = flow.is_new || flow.rocks(solid) || rides.rocks();
+            let is_stirred = flow.is_new || flow.rocks(solid) || flow.stirs(solid) || rides.rocks();
 
             let is_pushed = may_be_pushed && (!body.is_sleeping() || is_stirred);
 

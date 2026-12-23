@@ -310,6 +310,7 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   (`what_is_lighter_than_water_floats_as_deep_as_it_is_heavy_and_what_is_heavier_sinks`).
 - **A `river` is a fluid with no solid** (`Rivers`): where it stands and which way it runs come from its course, and other water yields to it or it to
   that (`water.md`, *Rivers*).
+- **A `basin` is one as well** (`Flow::in_a_room`), as high as the water in it stands, whose streams push what is in their way (`water.md`, *Rooms that hold an amount*).
 - **It holds back alike whichever way a thing goes**, by one face told from its volume. Only the hull of a `boat` is held
   by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as

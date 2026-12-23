@@ -88,7 +88,7 @@ impl Seas<'_, '_> {
         Sheet {
             is_there: true,
             swells: swells_of(
-                water,
+                water.ripples,
                 sea,
                 self.shores.shoals(sheet),
                 whereabouts.standing(sheet).at,
@@ -98,12 +98,12 @@ impl Seas<'_, '_> {
 }
 
 fn swells_of<'a>(
-    water: &Water,
+    ripples: f32,
     sea: &'a SeaNow,
     shore: Option<&'a dyn Shoals>,
     middle: DVec3,
 ) -> Option<Swells<'a>> {
-    let strength = f64::from(water.ripples);
+    let strength = f64::from(ripples);
 
     (strength > 0.0 && !sea.is_calm()).then(|| Swells {
         sea,
@@ -136,6 +136,10 @@ pub(crate) fn seas_of_the_last(world: &World, steps: usize, seconds: f64) -> Vec
         .collect()
 }
 
+pub(crate) fn sea_now(world: &World) -> SeaNow {
+    sea_of(wind_that_blows(world).as_ref()).at(world.resource::<Tide>().stepped)
+}
+
 pub(crate) fn sheet_over<'a>(world: &'a World, sea: &'a SeaNow, fluid: Entity) -> Sheet<'a> {
     let is_a_sheet = |entity| world.get::<Water>(entity).is_some();
     let Some((sheet, water)) = Hanging::itself_or_above(world, fluid, is_a_sheet)
@@ -147,7 +151,7 @@ pub(crate) fn sheet_over<'a>(world: &'a World, sea: &'a SeaNow, fluid: Entity) -
     Sheet {
         is_there: true,
         swells: swells_of(
-            water,
+            water.ripples,
             sea,
             world.resource::<Shores>().shoals(sheet),
             Hanging::standing(world, sheet).at,
@@ -155,7 +159,11 @@ pub(crate) fn sheet_over<'a>(world: &'a World, sea: &'a SeaNow, fluid: Entity) -
     }
 }
 
-impl Swells<'_> {
+impl<'a> Swells<'a> {
+    pub(crate) fn over_a_basin(ripples: f32, sea: &'a SeaNow) -> Option<Self> {
+        swells_of(ripples, sea, None, DVec3::ZERO)
+    }
+
     pub fn lifted(&self, at: DVec3, under: f64) -> Lifted {
         self.sea.lifted(DVec2::new(at.x, at.z), under, &self.over)
     }

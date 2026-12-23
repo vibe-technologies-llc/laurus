@@ -18,13 +18,14 @@ use laurus_interface::{
     Scrolls, Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Air, Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rapids,
-    Rivers, Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches,
-    Tracks, Trodden, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
-    bodies_take_their_places, fluids_push, groundwork_is_laid, growth_is_trodden, joints_break,
-    joints_hold, limbs_follow, limbs_hold, pieces_lean_on_walkers, rapids_are_sounded,
-    rapids_are_sounded_at_rest, rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest,
-    snow_is_trodden, thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
+    Air, Basin, Basins, Boat, Body, Breaks, Cloth, Fluid, Forms, Gauge, Groundwork, Hinge, Opening,
+    Physics, Pin, Rail, Rapids, Rivers, Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid,
+    Spring, Stirs, Touches, Tracks, Trodden, Vehicle, Walker, Weld, Wheel,
+    basins_are_sounded_at_rest, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
+    groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow, limbs_hold,
+    pieces_lean_on_walkers, rapids_are_sounded, rapids_are_sounded_at_rest, rivers_are_laid,
+    shores_are_sounded, shores_are_sounded_at_rest, snow_is_trodden, thickets_stand,
+    vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -66,6 +67,7 @@ use crate::{
     },
     error::{Error, Result},
     films::{self, Video},
+    flooding::{self, water_goes_on},
     heading::{Heads, sprites_are_mirrored_the_way_they_head, who_goes_is_headed_there},
     holdings::{Holding, Holdings},
     interface::{
@@ -339,6 +341,7 @@ impl Default for Game {
         world.init_resource::<Shores>();
         world.init_resource::<Rapids>();
         world.init_resource::<Rivers>();
+        world.init_resource::<Basins>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
         world.init_resource::<Air>();
@@ -391,6 +394,9 @@ impl Default for Game {
                 .with::<Rope>()
                 .with::<Spring>()
                 .with::<Fluid>()
+                .with::<Basin>()
+                .with::<Opening>()
+                .with::<Gauge>()
                 .with::<Vehicle>()
                 .with::<Wheel>()
                 .with::<Boat>()
@@ -494,6 +500,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(minds::VERBS);
         world.resource_mut::<Scripts>().also_know(music::VERBS);
         world.resource_mut::<Scripts>().also_know(ragdolls::VERBS);
+        world.resource_mut::<Scripts>().also_know(flooding::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -533,6 +540,7 @@ impl Default for Game {
                     shores_are_sounded.told(),
                     rivers_are_laid.told(),
                     rapids_are_sounded.told(),
+                    water_goes_on(),
                 )
                     .chain(),
                 joints_hold,
@@ -719,12 +727,14 @@ fn waters_are_sounded_at_rest() -> ScheduleConfigs<ScheduleSystem> {
         groundwork_is_laid.told().run_if(
             any_with_component::<Foot>
                 .or_else(any_with_component::<Water>)
-                .or_else(any_with_component::<River>),
+                .or_else(any_with_component::<River>)
+                .or_else(any_with_component::<Basin>),
         ),
         rivers_are_laid.told(),
         (
             shores_are_sounded_at_rest.told(),
             rapids_are_sounded_at_rest.told(),
+            basins_are_sounded_at_rest.told(),
         ),
     )
         .chain()

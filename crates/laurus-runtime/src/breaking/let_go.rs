@@ -4,7 +4,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::DVec3;
-use laurus_physics::{Body, Breaks, Fluid, Hangs, Shard, Solid};
+use laurus_physics::{Basin, Body, Breaks, Fluid, Hangs, Shard, Solid};
 use laurus_scene::{Clock, Effect, Lamp, Particles, Place, Standing, Water};
 
 use crate::{motion::stands_now, ragdolls::is_told_from_elsewhere, sound::Sound};
@@ -52,7 +52,7 @@ pub fn holds_water(world: &World, entity: Entity) -> bool {
             .get::<Fluid>(entity)
             .is_some_and(|fluid| fluid.density >= LIGHTEST_THAT_DRAINS);
 
-        is_wet || world.get::<Water>(entity).is_some()
+        is_wet || world.get::<Water>(entity).is_some() || world.get::<Basin>(entity).is_some()
     })
 }
 
@@ -185,6 +185,7 @@ fn vessel_drains(world: &mut World, vessel: Entity, metres: f64) {
         .filter(|child| world.get::<Shard>(*child).is_none() && holds_water(world, *child))
         .flat_map(|child| it_and_all_below(world, child))
         .filter(|entity| world.get::<Body>(*entity).is_none())
+        .filter(|entity| world.get::<Basin>(*entity).is_none())
         .map(|entity| drains(world, entity, metres))
         .collect();
     let is_dry = !held

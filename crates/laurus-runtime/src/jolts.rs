@@ -313,7 +313,7 @@ fn finite(call: &Call<'_>, index: usize) -> Result<f64, Refusal> {
         .ok_or_else(|| call.refusal(index, Takes::Number))
 }
 
-fn where_it_truly_stands(world: &World, entity: Entity) -> Result<DVec3, Refusal> {
+pub fn where_it_truly_stands(world: &World, entity: Entity) -> Result<DVec3, Refusal> {
     if world.get_entity(entity).is_err() {
         return Err(Refusal::Gone);
     }

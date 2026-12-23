@@ -12,6 +12,7 @@ use laurus_scene::Clock;
 use rapier3d_f64::prelude::{Collider, QueryFilter, RigidBody};
 
 use crate::{
+    basins::Basins,
     boats::Screw,
     fluids::{Flow, Fluid},
     hanging::{Hanging, Whereabouts},
@@ -238,7 +239,12 @@ pub fn waters_are_stirred(
     physics: Res<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    (seas, rivers, fluids): (Seas<'_, '_>, Res<'_, Rivers>, Query<'_, '_, Filled<'_>>),
+    (seas, rivers, basins, fluids): (
+        Seas<'_, '_>,
+        Res<'_, Rivers>,
+        Res<'_, Basins>,
+        Query<'_, '_, Filled<'_>>,
+    ),
     walkers: Query<'_, '_, &Walking, With<Walker>>,
     screws: Query<'_, '_, (Entity, &Screw, &Rolling)>,
 ) {
@@ -260,6 +266,7 @@ pub fn waters_are_stirred(
             physics.flows_of(entity, fluid, held, &standing, 0.0, sheet)
         })
         .chain(rivers.flows(wide(physics.world.gravity), 0.0))
+        .chain(basins.flows(wide(physics.world.gravity), 0.0, &sea))
         .collect();
 
     for flow in &flows {

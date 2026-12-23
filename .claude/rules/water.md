@@ -3,6 +3,9 @@ paths:
   - "crates/laurus-core/src/sea.rs"
   - "crates/laurus-core/src/sea/**"
   - "crates/laurus-core/src/river.rs"
+  - "crates/laurus-physics/src/basins.rs"
+  - "crates/laurus-physics/src/basins/**"
+  - "crates/laurus-physics/tests/basins.rs"
   - "crates/laurus-physics/src/swells.rs"
   - "crates/laurus-physics/src/fluids.rs"
   - "crates/laurus-physics/src/stirs.rs"
@@ -30,6 +33,8 @@ paths:
   - "crates/laurus-render/shaders/blended.slang"
   - "crates/laurus-runtime/src/water.rs"
   - "crates/laurus-runtime/src/rivers.rs"
+  - "crates/laurus-runtime/src/flooding.rs"
+  - "crates/laurus-runtime/src/flooding/**"
   - "crates/laurus-runtime/src/net/tides.rs"
   - "crates/laurus-runtime/tests/water.rs"
   - "crates/laurus-scene/src/parts.rs"
@@ -166,6 +171,45 @@ paths:
   not drawn. 0.08 ms more in `surface` at 2560×1440 with the river of `scenes/cove.toml` before the eye.
 - **What is in it rings it, and the rings go down with it** (`Stir::carried`, *Rings and wakes*). It has no surf and no height of waves, its rings lean its face
   and do not lift it, and nothing in it changes how it runs.
+
+## Rooms that hold an amount
+
+- **A `basin` is a box that holds so many cubic metres** (`basins.rs`), and `holds` is all there is to know of it: the level is worked out from
+  it, so a script, the editor, a save and the network change or tell one number of the part. It is one part and not a `solid`, a `fluid` and a `water` beside one another, for
+  their shapes would have to be changed by turns to say one height. What does not fit runs over and is gone.
+- **How much lies under each height is measured from what stands still and solid in the box** (`Measure`, `Columns`): columns a tenth of a metre wide or wider, no more than 40 000,
+  each free between the faces it goes through, and only what is joined to the middle of the box counts, so what is beyond a wall the box is drawn into, or walled in, holds none. So the box is
+  drawn into the walls and the floor, a floor may be uneven and a pillar takes its room
+  (`a_room_is_measured_by_what_stands_still_in_it_and_not_by_what_moves`). Ground that passes over the box is its roof, within it its floor. It is sounded as a shore is, the first waited for and later ones by the
+  step (`AllSounded`). A box with nothing solid in it, and one that is carried by a body, is a plain box, level whichever way it is tilted.
+- **It leaves out** the room that floating things take, air that cannot get out, the pressure in a room filled to its ceiling, and the push of water that goes on by itself: levels come to one height and
+  never past it.
+- **An `opening` is `wide` by `high` and faces the way its entity does, out of `from` and into `to`** (`Mouth`), between two of a basin, a `water`, whose height is taken without its waves, a `river` at the place nearest to
+  it, and nothing. One that says neither end takes the basin it hangs from, or the one behind it, and another basin ahead of it, each within half a metre, so a doorway stands in the wall between two boxes; with none there its water is gone. The sea
+  and what is outside give and take without end.
+- **It is open by its share `open`, less what of its face the solids below `closed_by` cover** (`Outline`): a leaf that swings, slides or is drawn up opens as much as it bares, a wall in pieces where a
+  piece is loose or gone (`a_sluice_opens_by_as_much_as_its_gate_is_drawn_up`, `a_wall_whose_piece_is_gone_lets_water_through_where_that_was`). Three centimetres of play count as shut, or no gate would
+  close, and a leaf half a metre off its face shuts nothing.
+- **What runs through is Torricelli's**, 0.61 of each strip of the opening by the head at every height of it, free, drowned or half drowned (`runs_between`). A tank runs dry through its floor
+  within 3% of the time the law gives (`a_tank_runs_dry_through_its_floor_in_the_time_torricelli_gives`), a weir, a hole and a drowned door agree with theirs to the thousandth.
+- **Nothing swings and nothing is lost.** Openings are taken by turns, in the order of their ids, each from what the one before left, and none takes more than what stands above its
+  sill, than there is room for, or than brings the two levels to one. So any number of rooms in a ring is stable at the step there is, whatever is opened, and keeps its litres
+  (`rooms_in_a_ring_keep_their_water_to_the_litre_over_an_hour_of_doors_that_open_and_shut`). Levels rest within a micrometre, and half a millimetre over a sill runs no
+  more, or a room would run dry for ever; where the sill is the floor that film goes at once.
+- **What floats, wades and swims in it does so by the fluids there are** (`Flow::in_a_room`, `physics.md`), beside a `river`, a sea and one another the highest alone lifts. It wakes what lies at its
+  face only as the level crosses each half a millimetre, so bodies sleep on water that rests.
+- **A stream pushes** (`Ran::velocity_at`): what is before an opening by the speed it leaves with, falling off as a jet widens, what is behind it by how much is drawn there, and where it falls to a
+  lower face, there. What stands beside it feels none (`a_stream_carries_off_what_stands_in_an_opening_and_not_what_stands_aside`).
+- **`keeps_out` makes a place dry below the sea**: no other water is in the box, and only its own lifts there (`a_cave_below_the_sea_that_keeps_it_out_is_dry_and_floats_nothing`).
+- **A vessel that broke runs out by itself**: a basin on or below what `breaks` has five openings once that is broken, its sides and its floor, shut by the pieces that still hold, into the basin it stands
+  in or away (`a_vessel_that_broke_runs_out_by_itself_into_the_room_it_stands_in`).
+- **A `gauge` is a height to ask about**: it tells its scripts and those above it `rises` as any water comes over the place of its entity and `falls` two millimetres below it, once each, and
+  `is_under` says which it was last, so a save repeats neither. A script asks for `water_level` of a basin, `water_over` a place or an entity and `water_through` an opening, and changes the
+  amount and the doors by their parts (`flooding.rs`, `a_script_reads_the_water_and_hears_as_it_comes_over_a_gauge_and_goes`).
+- **It goes by the step**, the same to the bit at every frame rate and on a tape (`a_lock_let_into_a_cellar_stands_the_same_to_the_bit_at_every_frame_rate`). In the first step it is seen in, a room holds still, for what stands in it is not
+  found before the next, so a game that comes back from a save is one step behind and else the same (`a_flood_goes_on_from_a_save_as_it_went_on_without_one_and_no_gauge_tells_twice`).
+- **Who joined runs no water** (`are_told_of`): the amounts come with the parts the host tells, the levels follow from them there, and the streams are worked out there for what they push
+  (`who_joined_sees_the_levels_of_the_host_and_runs_no_water_of_their_own`).
 
 ## Rings and wakes
 

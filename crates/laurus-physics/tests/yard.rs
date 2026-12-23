@@ -9,13 +9,13 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_physics::{
-    Air, Doing, Forms, Physics, Rapids, Rivers, Shores, Solid, Stirs, Touches, Walker, Walking,
-    boats_sail, bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold,
-    limbs_follow, limbs_hold, pieces_lean_on_walkers, rapids_are_sounded, rivers_are_laid,
-    shores_are_sounded, thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred,
-    winds_push,
+    Air, Basins, Doing, Forms, Physics, Rapids, Rivers, Shores, Solid, Stirs, Touches, Walker,
+    Walking, basins_are_sounded, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
+    joints_break, joints_hold, limbs_follow, limbs_hold, pieces_lean_on_walkers,
+    rapids_are_sounded, rivers_are_laid, shores_are_sounded, thickets_stand, vehicles_drive,
+    walkers_walk, water_runs, waters_are_stirred, winds_push,
 };
-use laurus_scene::{Clock, Place, Tide, remembers_where_it_was};
+use laurus_scene::{Clock, Known, Place, Tide, remembers_where_it_was};
 
 pub const A_SECOND: usize = 60;
 
@@ -51,6 +51,8 @@ impl Yard {
         world.init_resource::<Rivers>();
         world.init_resource::<Rapids>();
         world.init_resource::<Air>();
+        world.init_resource::<Basins>();
+        world.init_resource::<Known>();
         world.insert_resource(Clock {
             passed: Duration::from_secs(1) / A_SECOND as u32,
             ..Clock::default()
@@ -63,6 +65,7 @@ impl Yard {
                 thickets_stand,
                 shores_are_sounded,
                 (rivers_are_laid, rapids_are_sounded).chain(),
+                (basins_are_sounded, water_runs).chain(),
                 joints_hold,
                 limbs_hold,
                 (fluids_push, winds_push).chain(),

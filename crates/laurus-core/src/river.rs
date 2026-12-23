@@ -356,6 +356,22 @@ impl Course {
             .max_by(|one, other| one.height.total_cmp(&other.height))
     }
 
+    pub fn height_nearest_to(&self, place: DVec3) -> Option<f64> {
+        self.at(flat(place))
+            .map(|running| running.height)
+            .or_else(|| {
+                self.stations
+                    .iter()
+                    .min_by(|one, other| {
+                        let [one, other] =
+                            [one, other].map(|station| station.at.distance_squared(place));
+
+                        one.total_cmp(&other)
+                    })
+                    .map(|station| station.at.y)
+            })
+    }
+
     fn between(&self, from: &Station, to: &Station, place: DVec2) -> Option<Running> {
         let reach = self.half + from.at.distance(to.at);
 

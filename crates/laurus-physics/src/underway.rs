@@ -17,6 +17,7 @@ use rapier3d_f64::{
 
 use crate::{
     apart::KeptApart,
+    basins::Basins,
     boats::{Boat, Fitting, Rudder, Screw, fittings_of, is_pushed_along, sails_on},
     craft::Craft,
     fluids::{Flow, Fluid, Within},
@@ -676,11 +677,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
 
     for (step, sea) in seas.iter().enumerate() {
         let flows: Vec<Flow<'_>> = if may_float {
-            fluids
-                .iter()
-                .map(|filled| filled.flows(world, sea, seconds))
-                .chain(rivers_within(world, physics, reaches, seconds))
-                .collect()
+            flows_within(world, physics, (&fluids, sea), (reaches, seconds))
         } else {
             Vec::new()
         };
@@ -774,6 +771,44 @@ fn rivers_within<'a>(
         .resource::<Rivers>()
         .flows(wide(physics.world.gravity), seconds)
         .filter(move |flow| flow.reaches_with_its_crests().intersects(&reaches))
+}
+
+fn basins_within<'a>(
+    world: &'a World,
+    physics: &Physics,
+    (reaches, sea): (Aabb, &'a SeaNow),
+    seconds: f64,
+) -> impl Iterator<Item = Flow<'a>> {
+    world
+        .resource::<Basins>()
+        .flows(wide(physics.world.gravity), seconds, sea)
+        .filter(move |flow| flow.has_a_say_within(&reaches))
+}
+
+fn flows_within<'a>(
+    world: &'a World,
+    physics: &Physics,
+    (fluids, sea): (&[Filled<'a>], &'a SeaNow),
+    (reaches, seconds): (Aabb, f64),
+) -> Vec<Flow<'a>> {
+    fluids
+        .iter()
+        .map(|filled| filled.flows(world, sea, seconds))
+        .chain(rivers_within(world, physics, reaches, seconds))
+        .chain(basins_within(world, physics, (reaches, sea), seconds))
+        .collect()
+}
+
+pub(crate) fn waters_at<'a>(
+    world: &'a World,
+    physics: &'a Physics,
+    sea: &'a SeaNow,
+    at: DVec3,
+) -> Vec<Flow<'a>> {
+    let reaches = Aabb::new(vector(at), vector(at));
+    let fluids = fluids_within(world, physics, reaches);
+
+    flows_within(world, physics, (&fluids, sea), (reaches, 0.0))
 }
 
 fn wheels_seem(
