@@ -62,8 +62,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 - [S] **A session heard with Orca** (`accessibility.md`): what is told to a reader is read by a test over a bus of its own; a real
   window has not been listened to, in a language that runs right or one that runs left.
-- [S · 0.1.0] **A small scene that shows light leaking from a lamp to the wall behind it** (`render.md`): a lattice of light around far
-  lanterns was found in `intel-sponza` and mended by measure alone, for no small scene that was built showed it.
 
 ## Tools and plumbing
 
