@@ -105,6 +105,9 @@ game leaves. It changes what a surface is and adds no geometry, so it is lit, sh
 - **At most `MOST_DECALS` are drawn**, those that look largest from the eye; the rest are left out and that is said in the
   log once. They are not culled by what is in view, since a mirror may show what is behind. One in a region goes with it
   (`a_decal_comes_and_goes_with_the_region_it_lies_in`).
+- **How rough it is and what is metal are read from where the cooked picture holds them** (`roughness_as_held_in`): a picture of theirs is cooked to two
+  channels, though it is painted in green and blue
+  (`how_rough_and_metal_a_decal_is_is_read_from_the_green_and_the_blue_of_its_picture`).
 - Pictures are brought on a thread and shared by all who name the same three. A decal without its picture is not drawn, and
   the file is listed as missing.
 - **Traced at 1920 by 1080 on an RX 9070 XT, walking through Sponza beside other work**: 12.9 milliseconds with none, 13.1

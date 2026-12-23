@@ -20,6 +20,7 @@ use crate::{
     decals::pictures_of_a_decal,
     error::Error,
     hands::SOON,
+    materials::roughness_as_held_in,
     regions::Afar,
     roots::Roots,
     watch::{Eye, Watcher},
@@ -85,7 +86,7 @@ fn texels(texture: &Texture) -> Texels<'_> {
     }
 }
 
-fn worn([colour, relief, finish]: [Option<TextureId>; 3]) -> Material {
+fn worn([colour, relief, finish]: [Option<TextureId>; 3], roughness_in: RoughnessIn) -> Material {
     Material {
         colour: Textured {
             factor: [1.0; 4],
@@ -98,7 +99,7 @@ fn worn([colour, relief, finish]: [Option<TextureId>; 3]) -> Material {
         finish: Finish::MetalAndRoughness {
             metalness: 1.0,
             roughness: 1.0,
-            texture: finish.map(|texture| (texture, RoughnessIn::Green)),
+            texture: finish.map(|texture| (texture, roughness_in)),
         },
         colours_in: ColoursIn::Bt709,
         ..Material::default()
@@ -171,7 +172,12 @@ impl Bringer {
             }
         }
 
-        let material = loader.material(&worn(textures)).map_err(lacks)?;
+        let roughness_in = read[2].as_ref().map_or(RoughnessIn::Green, |finish| {
+            roughness_as_held_in(finish.coding)
+        });
+        let material = loader
+            .material(&worn(textures, roughness_in))
+            .map_err(lacks)?;
 
         Ok(Brought {
             parcel: loader.parcel().map_err(lacks)?,

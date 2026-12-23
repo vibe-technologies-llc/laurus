@@ -319,10 +319,9 @@ impl Tails {
             .as_ref()
             .or(glow.as_ref())
             .map_or(ColoursIn::Bt709, Tail::colours);
-        let roughness_in = match finish.as_ref().map(Tail::coding) {
-            Some(Coding::TwoChannelBlocks) => RoughnessIn::Red,
-            _ => RoughnessIn::Green,
-        };
+        let roughness_in = finish.as_ref().map_or(RoughnessIn::Green, |tail| {
+            roughness_as_held_in(tail.coding())
+        });
         let mut textures = [None; WAYS_A_PICTURE_IS_USED];
 
         for (texture, tail) in textures.iter_mut().zip(tails) {
@@ -334,6 +333,13 @@ impl Tails {
             colours_in,
             roughness_in,
         })
+    }
+}
+
+pub const fn roughness_as_held_in(coding: Coding) -> RoughnessIn {
+    match coding {
+        Coding::TwoChannelBlocks => RoughnessIn::Red,
+        _ => RoughnessIn::Green,
     }
 }
 

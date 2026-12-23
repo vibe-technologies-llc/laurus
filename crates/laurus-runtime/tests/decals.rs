@@ -7,7 +7,9 @@ use std::{
 
 use glam::DVec3;
 use laurus_asset::Plain;
-use laurus_runtime::{Capture, Filming, Game, Gpu, Lighting, Size, Stage, captured};
+use laurus_runtime::{
+    Aspect, Capture, Filming, Game, Gpu, Lighting, Reveal, Size, Stage, captured,
+};
 use laurus_scene::{Id, Known, Place};
 
 use crate::{
@@ -239,6 +241,48 @@ fn a_decal_is_seen_where_a_scene_lays_it_once_its_picture_is_there_and_as_that_i
         assert!(!is_red_at(&pixels, BESIDE), "{lighting:?}");
     }
 
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn how_rough_and_metal_a_decal_is_is_read_from_the_green_and_the_blue_of_its_picture() {
+    const SMOOTH_METAL_BESIDE_ROUGH_PAINT: [[u8; 4]; 2] = [[0, 51, 255, 255], [255, 204, 0, 255]];
+    const LEFT: [f64; 2] = [1.5, -1.0];
+    const RIGHT: [f64; 2] = [2.5, -1.0];
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = gpu();
+    let scratch = with_models();
+    let [left, right] = SMOOTH_METAL_BESIDE_ROUGH_PAINT;
+
+    painted_into(&scratch.path("finish.png"), left, right);
+
+    let mut stage = opened(
+        &gpu,
+        &scratch,
+        &PAINTED.replace(
+            r#"picture = "paint.png""#,
+            r#"finish = "finish.png", metal = 1.0"#,
+        ),
+    );
+
+    stage.wait_for_what_is_coming();
+
+    let [roughness, mirrored] = [Aspect::Roughness, Aspect::MirroredColour].map(|aspect| {
+        stage.reveals(Some(Reveal::of(aspect)));
+
+        let pixels = seen(&mut stage, &gpu, &scratch);
+
+        [LEFT, RIGHT].map(|at| pixel_at(&pixels, at)[0])
+    });
+
+    assert!((roughness[0] - 51.0).abs() < 4.0, "{roughness:?}");
+    assert!((roughness[1] - 204.0).abs() < 4.0, "{roughness:?}");
+    assert!(mirrored[0] > 200.0, "{mirrored:?}");
+    assert!(mirrored[1] < 80.0, "{mirrored:?}");
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 
