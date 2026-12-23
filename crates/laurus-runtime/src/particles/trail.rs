@@ -10,6 +10,8 @@ use crate::game::STEP;
 const HARDLY_OFF: f64 = 1e-4;
 const LEAST_DRAG_THE_WIND_NEEDS: f64 = 1e-2;
 const STEPS_KEPT_PAST_A_LIFE: f64 = 2.0;
+const SECONDS_BETWEEN_BURSTS_TRIED: f64 = 0.5;
+const MOST_WAITING: usize = 64;
 const SECONDS_OF_A_STEP: f64 = STEP.as_secs_f64();
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,11 +20,28 @@ pub struct Stands {
     pub turned: Quat,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LetsGo {
+    pub plays: bool,
+    pub a_second: f64,
+    pub burst: f64,
+    pub let_go: u32,
+    pub each: f64,
+    pub waits: f64,
+    pub goes_on: f64,
+    pub goes_already: bool,
+    pub lasts: f64,
+    pub drag: f64,
+    pub tried_again_after: Option<f64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Component)]
 pub struct Trail {
     knots: Vec<Knot>,
     played: bool,
     let_go: u32,
+    waiting: Vec<(f64, f64)>,
+    since_it_began: Option<f64>,
     drag: f64,
     is_tried: bool,
     since_a_burst: f64,
@@ -64,11 +83,49 @@ fn lags_forever(wind: DVec3, drag: f64) -> DVec3 {
     }
 }
 
+impl From<&Particles> for LetsGo {
+    fn from(particles: &Particles) -> Self {
+        Self {
+            plays: particles.plays,
+            a_second: f64::from(particles.a_second),
+            burst: f64::from(particles.burst),
+            let_go: particles.let_go,
+            each: 1.0,
+            waits: 0.0,
+            goes_on: 0.0,
+            goes_already: particles.plays && particles.already_going,
+            lasts: f64::from(particles.life),
+            drag: f64::from(particles.drag),
+            tried_again_after: (particles.a_second <= 0.0)
+                .then(|| f64::from(particles.life) + SECONDS_BETWEEN_BURSTS_TRIED),
+        }
+    }
+}
+
+impl LetsGo {
+    fn going_within(&self, since_it_began: f64, passed: f64) -> f64 {
+        let ends_after = if self.goes_on > 0.0 {
+            self.waits + self.goes_on
+        } else {
+            f64::INFINITY
+        };
+
+        if since_it_began.is_infinite()
+            || (since_it_began >= self.waits && ends_after.is_infinite())
+        {
+            return passed;
+        }
+
+        ((since_it_began + passed).min(ends_after) - since_it_began.max(self.waits)).max(0.0)
+    }
+}
+
 impl Trail {
-    pub fn begun(particles: &Particles, stands: Stands, wind: DVec3) -> Self {
-        let drag = f64::from(particles.drag);
-        let goes_already = particles.plays && particles.already_going;
-        let past = f64::from(particles.life) + SECONDS_OF_A_STEP * STEPS_KEPT_PAST_A_LIFE;
+    pub fn begun(lets: &LetsGo, stands: Stands, wind: DVec3) -> Self {
+        let LetsGo {
+            drag, goes_already, ..
+        } = *lets;
+        let past = lets.lasts + SECONDS_OF_A_STEP * STEPS_KEPT_PAST_A_LIFE;
 
         let now = Knot {
             seconds: 0.0,
@@ -81,7 +138,7 @@ impl Trail {
         let first = Knot {
             seconds: -past,
             births: if goes_already {
-                -past * f64::from(particles.a_second)
+                -past * lets.a_second
             } else {
                 0.0
             },
@@ -96,7 +153,9 @@ impl Trail {
         Self {
             knots: vec![lifted(first), lifted(now)],
             played: goes_already,
-            let_go: particles.let_go,
+            let_go: lets.let_go,
+            waiting: Vec::new(),
+            since_it_began: goes_already.then_some(f64::INFINITY),
             drag,
             is_tried: false,
             since_a_burst: 0.0,
@@ -107,41 +166,41 @@ impl Trail {
         self.is_tried
     }
 
-    pub fn holds_still(&mut self, particles: &Particles, stands: Stands, wind: DVec3) {
-        let mut begun = Self::begun(particles, stands, wind);
+    pub fn holds_still(&mut self, lets: &LetsGo, stands: Stands, wind: DVec3) {
+        let mut begun = Self::begun(lets, stands, wind);
 
-        begun.played = particles.plays;
+        begun.played = lets.plays;
 
         if *self != begun {
             *self = begun;
         }
     }
 
-    pub fn is_tried(&mut self, particles: &Particles, stands: Stands, wind: DVec3, between: f64) {
+    pub fn is_tried(&mut self, lets: &LetsGo, stands: Stands, wind: DVec3) {
         if !self.is_tried {
             *self = Self {
                 played: false,
+                since_it_began: None,
                 is_tried: true,
-                ..Self::begun(particles, stands, wind)
+                ..Self::begun(lets, stands, wind)
             };
         }
 
-        let has_none = particles.a_second <= 0.0;
-
-        if has_none && self.since_a_burst > f64::from(particles.life) + between {
-            self.played = false;
-            self.since_a_burst = 0.0;
+        if lets
+            .tried_again_after
+            .is_some_and(|after| self.since_a_burst > after)
+        {
+            self.begins_again();
         }
     }
 
-    pub fn goes_on(
-        &mut self,
-        particles: &Particles,
-        stands: Stands,
-        wind: DVec3,
-        passed: Duration,
-    ) {
-        let drag = f64::from(particles.drag);
+    pub fn begins_again(&mut self) {
+        self.played = false;
+        self.since_a_burst = 0.0;
+    }
+
+    pub fn goes_on(&mut self, lets: &LetsGo, stands: Stands, wind: DVec3, passed: Duration) {
+        let drag = lets.drag;
 
         self.drags_by(drag, wind);
 
@@ -150,31 +209,54 @@ impl Trail {
         };
         let passed = passed.as_secs_f64();
         let left = (-drag * passed).exp();
-        let rate = if particles.plays {
-            f64::from(particles.a_second)
-        } else {
-            0.0
-        };
+        let again = lets.let_go.saturating_sub(self.let_go);
+        let starts = lets.plays && !self.played;
 
-        let starts = particles.plays && !self.played;
-        let at_once = f64::from(particles.let_go.saturating_sub(self.let_go))
-            + if starts {
-                f64::from(particles.burst)
-            } else {
-                0.0
-            };
+        if starts || (again > 0 && lets.goes_on > 0.0) {
+            self.since_it_began = Some(0.0);
+        } else if lets.plays {
+            self.since_it_began.get_or_insert(f64::INFINITY);
+        } else if self.played || lets.goes_on <= 0.0 {
+            self.since_it_began = None;
+        }
+
+        let going = self
+            .since_it_began
+            .map_or(0.0, |since| lets.going_within(since, passed));
+        let births = last.births + lets.a_second * going;
+
+        let mut at_once = 0.0;
+        let started = if starts { lets.burst } else { 0.0 };
+        let many = f64::from(again) * lets.each + started;
+
+        if lets.waits <= 0.0 {
+            at_once += many;
+        } else if many > 0.0 && self.waiting.len() < MOST_WAITING {
+            self.waiting.push((lets.waits, many));
+        }
+
+        for (left, _) in &mut self.waiting {
+            *left -= passed;
+        }
+
+        at_once += self
+            .waiting
+            .extract_if(.., |(left, _)| *left <= SECONDS_OF_A_STEP * 0.5)
+            .map(|(_, many)| many)
+            .sum::<f64>();
 
         let now = Knot {
             seconds: last.seconds + passed,
-            births: last.births + rate * passed,
+            births,
             at: stands.at,
             turned: stands.turned,
             blown: last.blown + wind * passed,
             lagging: last.lagging * left + lags_forever(wind, drag) * (1.0 - left),
         };
 
-        self.played = particles.plays;
-        self.let_go = particles.let_go;
+        self.since_it_began = self.since_it_began.map(|since| since + passed);
+        self.played = lets.plays;
+        self.let_go = lets.let_go;
         self.since_a_burst += passed;
         self.takes(now);
 
@@ -185,7 +267,7 @@ impl Trail {
             });
         }
 
-        self.forgets(now.seconds - f64::from(particles.life));
+        self.forgets(now.seconds - lets.lasts);
     }
 
     fn drags_by(&mut self, drag: f64, wind: DVec3) {

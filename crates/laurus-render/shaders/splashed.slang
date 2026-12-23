@@ -1,4 +1,5 @@
 import shared.chance;
+import shared.coursing;
 import shared.flights;
 import shared.puffs;
 import shared.shape;
@@ -91,7 +92,53 @@ uint flightThatStruck(Splashing splashing, Meeting meeting, uint strike)
     return NO_FLIGHT;
 }
 
-void splashes(uint number)
+uint splashedBySteps(Splashing splashing, Meeting meeting, Flight flight, uint struck, uint drop, uint puff)
+{
+    Course course = courses[emitters[splashing.emitter].course];
+    Drifted striker;
+    LetGoAt begins;
+    Puff none = {};
+
+    none.emitter = splashing.emitter;
+
+    if (!driftedOne(emitters[meeting.emitter].course, struck, striker))
+    {
+        puffs[puff] = none;
+
+        return DEAD;
+    }
+
+    begins.facing = unpackedFacing(flight.struckFacing);
+    begins.stands = true;
+    begins.at = flight.struckPlace + meeting.anchor + begins.facing * STARTS_OFF_BY;
+    begins.ago = flight.struckAgo;
+    begins.velocity = 0.0;
+    begins.turn = float(drop) / float(splashing.each);
+    begins.turned = float4(0.0, 0.0, 0.0, 1.0);
+    begins.id = idOf(idOf(striker.id, asuint(flight.struckAt)), drop);
+    begins.handed = striker.handedDown(flight.struckAt / striker.life, 0.0);
+
+    Drifted drifted = driftedFrom(course, begins, STREAM_OF_THE_BIRTHS);
+
+    if (drifted.from.ago >= drifted.life)
+    {
+        puffs[puff] = none;
+
+        return DEAD;
+    }
+
+    return puffFrom(
+        drifted.looking(drifted.from.ago / drifted.life),
+        splashing.emitter,
+        puff,
+        shownFlying(drifted.emitter, drifted.from, drifted.life),
+        drifted.life,
+        drifted.smaller,
+        drifted.turned + drifted.spin * drifted.from.ago,
+        dashing.nearest);
+}
+
+void splashes<let BY_STEPS : bool>(uint number)
 {
     Splashing splashing = splashings[splashingOf(number)];
     Meeting meeting = meetings[splashing.meeting];
@@ -113,6 +160,14 @@ void splashes(uint number)
     }
 
     Flight flight = flights[which];
+
+    if (BY_STEPS && emitter.course != NO_COURSE)
+    {
+        line[puff] = splashedBySteps(splashing, meeting, flight, which - meeting.firstFlight, own % splashing.each, puff);
+
+        return;
+    }
+
     uint birth = emitters[meeting.emitter].firstBirth + (which - meeting.firstFlight);
     Chance chance = Chance.of(
         uint2(birth, emitter.seed + own % splashing.each * 65537),
@@ -160,14 +215,24 @@ void splashes(uint number)
         dashing.nearest);
 }
 
+void splashesWithin<let BY_STEPS : bool>(uint number)
+{
+    if (number < dashing.drops)
+    {
+        splashes<BY_STEPS>(number);
+    }
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    uint number = numberOf(at) * SLOTS_OF_A_GROUP + thread;
+    splashesWithin<false>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
+}
 
-    if (number < dashing.drops)
-    {
-        splashes(number);
-    }
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void steppedMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    splashesWithin<true>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
 }

@@ -4,12 +4,17 @@ use std::{
 };
 
 use glam::{Vec2, Vec3};
+use laurus_core::steps::{along, divided};
 
 use super::{
     Carries, EASED, HOLDS, HOLDS_FINISH, HOLDS_RELIEF, Node, Nodes, OF, OPACITY, READS, Said, Sort,
     USUAL, Unwired, VALUE, WAY, Wire,
 };
-use crate::{id::Id, value::Value};
+use crate::{
+    effect::steps::{reckons, shapes},
+    id::Id,
+    value::Value,
+};
 
 const SHARPLY: f32 = 6.0;
 const DEEPEST: usize = 96;
@@ -163,62 +168,18 @@ fn celled(at: Vec3) -> Vec3 {
     Vec3::new(nearest, next - nearest, scattered(own + 127.0))
 }
 
-fn divided(one: f32, other: f32) -> f32 {
-    if other == 0.0 { 0.0 } else { one / other }
-}
-
 fn ramped(at: f32, is_eased: bool, stops: &[[f64; 4]]) -> Vec3 {
-    let part = |stop: &[f64; 4], at: usize| stop[at] as f32;
-    let colour = |stop: &[f64; 4]| Vec3::new(part(stop, 1), part(stop, 2), part(stop, 3));
-    let mut found = stops.first().map_or(Vec3::ZERO, colour);
+    let stops = stops.iter().map(|stop| stop.map(|part| part as f32));
 
-    for pair in stops.windows(2) {
-        let [from, to] = [part(&pair[0], 0), part(&pair[1], 0)];
-
-        let share = if to > from {
-            divided(at - from, to - from).clamp(0.0, 1.0)
-        } else {
-            f32::from(u8::from(at >= to))
-        };
-        let share = if is_eased {
-            share * share * (3.0 - 2.0 * share)
-        } else {
-            share
-        };
-
-        found = found.lerp(colour(&pair[1]), share);
-    }
-
-    found
+    along(at, is_eased, stops)
 }
 
 fn reckoned(way: &str, one: f32, other: f32) -> f32 {
-    match way {
-        "add" => one + other,
-        "subtract" => one - other,
-        "multiply" => one * other,
-        "divide" => divided(one, other),
-        "power" if one > 0.0 => one.powf(other),
-        "power" => 0.0,
-        "least" => one.min(other),
-        "greatest" => one.max(other),
-        _ => one - other * divided(one, other).floor(),
-    }
+    reckons(way).map_or(one, |does| does.of_two(one, other))
 }
 
 fn shaped(way: &str, one: f32) -> f32 {
-    match way {
-        "turned over" => 1.0 - one,
-        "held" => one.clamp(0.0, 1.0),
-        "eased" => smoothstep(0.0, 1.0, one),
-        "size" => one.abs(),
-        "opposite" => -one,
-        "whole" => one.floor(),
-        "fraction" => one - one.floor(),
-        "sine" => one.sin(),
-        "cosine" => one.cos(),
-        _ => one.max(0.0).sqrt(),
-    }
+    shapes(way).map_or(one, |does| does.of_one(one))
 }
 
 const fn seen(three: Vec3) -> Seen {
@@ -347,7 +308,9 @@ impl Hand<'_> {
                 Image::Surfaces(Rc::new(self.met[of].iter().map(Met::plain).collect()))
             }
 
-            Unwired::ItsOwnPicture | Unwired::Own { .. } => return Err(Untold::IsWrong),
+            Unwired::ItsOwnPicture | Unwired::Own { .. } | Unwired::Plain(_) => {
+                return Err(Untold::IsWrong);
+            }
         })
     }
 
@@ -980,7 +943,7 @@ impl Hand<'_> {
             }
 
             Sort::Code => Err(Untold::OnlyTheCardKnows),
-            Sort::End | Sort::Gives => Err(Untold::IsWrong),
+            _ => Err(Untold::IsWrong),
         }
     }
 }

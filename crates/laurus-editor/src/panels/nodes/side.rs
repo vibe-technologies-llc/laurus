@@ -2,9 +2,9 @@ use egui::{Button, DragValue, Id as Salt, Label, RichText, Sense, Ui, vec2};
 use laurus_scene::{
     Id, Kind, Value,
     nodes::{
-        Carries, FARTHEST, FILE, HOLDS, Holds, MOST_STOPS, MOST_TAKEN, Node, Nodes as Graph, OF,
-        OFFERED, Output, READS, STOPS, Said, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired,
-        may_name_what_is_taken,
+        Carries, FARTHEST, FILE, HOLDS, Holds, MOST_STOPS, MOST_TAKEN, Making, Node,
+        Nodes as Graph, OF, OFFERED, Output, READS, STOPS, Said, Setting, Socket, Sort, TAKES,
+        TEXT, USUAL, Unwired, may_name_what_is_taken,
     },
 };
 
@@ -425,7 +425,9 @@ fn of_what_is_taken(ui: &mut Ui, id: &Id, node: &Node) -> Option<Asks> {
                     let mut chosen = carries.name().to_owned();
                     let choices: Vec<&str> = Carries::ALL
                         .into_iter()
-                        .filter(|carries| *carries != Carries::Picture)
+                        .filter(|carries| {
+                            *carries != Carries::Picture && carries.is_of(Making::Material)
+                        })
                         .map(Carries::name)
                         .collect();
 

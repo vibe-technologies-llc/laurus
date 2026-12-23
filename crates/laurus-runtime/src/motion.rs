@@ -48,8 +48,8 @@ pub use self::{
     matched::{Matchings, Reason, strides_are_taken},
     midway::Midway,
     parts::{
-        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, HOW_IT_IS_ENTERED, Mark, Morph,
-        Motion, NUMBER, Over, Reach, Repertoire, Space, State, TRIGGER, Value, Way,
+        ACROSS, ALONG, COLOUR, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, HOW_IT_IS_ENTERED, Mark,
+        Morph, Motion, NUMBER, Over, Reach, Repertoire, Space, State, TRIGGER, Value, Way,
     },
     posture::{Matches, Posture},
     shaped::VERBS as VERBS_OF_MORPHS,
@@ -119,19 +119,19 @@ pub const VERBS: &[Verb] = &[
         takes: &[("entity", Takes::Entity), ("name", Takes::Text)],
         gives: Gives::OrNothing(&Gives::Anything),
         refuses: &[],
-        says: "The value of that name below the entity, a number or a flag, or () where it has none.",
+        says: "The value of that name below the entity, a number, a flag or a colour, or () where it has none.",
         example: "let speed = value(find(\"guard\"), \"speed\");\n\nif speed != () {\n    print(speed);\n}",
         does: |world, call| {
             let value = value_below(world, call.entity(0)?, call.text(1)?)
                 .and_then(|value| world.get::<Value>(value));
 
-            Ok(value.map_or(Said::Nothing, |value| {
-                if value.is == NUMBER {
-                    Said::Number(f64::from(value.number))
-                } else {
-                    Said::Flag(value.set)
-                }
-            }))
+            Ok(
+                value.map_or(Said::Nothing, |value| match value.is.as_str() {
+                    NUMBER => Said::Number(f64::from(value.number)),
+                    COLOUR => Said::Vector(DVec3::from(value.colour.map(f64::from))),
+                    _ => Said::Flag(value.set),
+                }),
+            )
         },
     },
     Verb {
@@ -143,7 +143,7 @@ pub const VERBS: &[Verb] = &[
         ],
         gives: Gives::Nothing,
         refuses: &[Refuses::Gone, Refuses::NoSuchValue],
-        says: "Sets the value of that name below the entity: a number to a number, a flag to true or false.",
+        says: "Sets the value of that name below the entity: a number to a number, a flag to true or false, a colour to three numbers from 0 to 1.",
         example: "try {\n    set_value(find(\"guard\"), \"speed\", 1.5);\n} catch (refused) {\n    print(refused);\n}",
         does: |world, call| {
             let of = found_value(world, call)?;
@@ -166,6 +166,12 @@ pub const VERBS: &[Verb] = &[
                     value.number = *count as f32;
 
                     "number"
+                }
+
+                Said::Vector(colour) if colour.is_finite() => {
+                    value.colour = colour.as_vec3().clamp(Vec3::ZERO, Vec3::ONE).to_array();
+
+                    "colour"
                 }
 
                 _ => return Err(call.refusal(2, Takes::Number)),

@@ -5,6 +5,7 @@ pub const ACROSS: &str = "across";
 pub const NUMBER: &str = "number";
 pub const FLAG: &str = "flag";
 pub const TRIGGER: &str = "trigger";
+pub const COLOUR: &str = "colour";
 pub const ALIKE: &str = "alike";
 pub const RATHER: &str = "rather";
 pub const SELDOM: &str = "seldom";
@@ -16,7 +17,7 @@ const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
 const A_RANK: Kind = Kind::number(-HIGHEST_RANK as f64, HIGHEST_RANK as f64, "");
-const VALUES: [&str; 3] = [NUMBER, FLAG, TRIGGER];
+const VALUES: [&str; 4] = [NUMBER, FLAG, TRIGGER, COLOUR];
 pub const HOW_IT_IS_ENTERED: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
 const A_WEIGHT: Kind = Kind::number(0.0, 100.0, "×");
 
@@ -149,11 +150,12 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "value" => Value says "A number, a flag or a trigger a graph of motion goes by." {
+    "value" => Value says "A number, a flag, a trigger or a colour a graph of motion or an effect goes by." {
         name: String = String::new(), Kind::Text, "The name it is known by.";
-        is: String = NUMBER.to_owned(), Kind::OneOf(&VALUES), "What it is: a number, a flag or a trigger.";
+        is: String = NUMBER.to_owned(), Kind::OneOf(&VALUES), "What it is: a number, a flag, a trigger or a colour.";
         number: f32 = 0.0, A_FIGURE, "The number it holds.";
         set: bool = false, Kind::Flag, "Whether the flag is up or the trigger is waiting to be taken back.";
+        colour: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it holds.";
     }
 }
 

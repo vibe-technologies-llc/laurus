@@ -14,7 +14,7 @@ use std::{
 use laurus_asset::files;
 use laurus_core::span;
 use laurus_runtime::{MANIFEST, is_a_table_of_words};
-use laurus_scene::{MaterialFile, SharedFile, name_of_a_made_clip};
+use laurus_scene::{MaterialFile, SharedFile, effect::EffectFile, name_of_a_made_clip};
 
 use crate::glyph::Icon;
 
@@ -94,7 +94,7 @@ impl Kind {
 
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "toml" if IS_NO_SCENE.contains(&path.file_name()?.to_str()?) => None,
-            "toml" => Some(told_by_how_it_begins(path)),
+            "toml" => told_by_how_it_begins(path),
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
@@ -173,7 +173,7 @@ impl Kind {
     }
 }
 
-fn told_by_how_it_begins(path: &Path) -> Kind {
+fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
     let mut beginning = Vec::new();
 
     let read =
@@ -181,13 +181,15 @@ fn told_by_how_it_begins(path: &Path) -> Kind {
     let beginning = String::from_utf8_lossy(&beginning);
 
     if read.is_err() {
-        Kind::Scene
+        Some(Kind::Scene)
     } else if MaterialFile::is_one(&beginning) {
-        Kind::Material
+        Some(Kind::Material)
     } else if SharedFile::is_one(&beginning) {
-        Kind::Values
+        Some(Kind::Values)
+    } else if EffectFile::is_one(&beginning) {
+        None
     } else {
-        Kind::Scene
+        Some(Kind::Scene)
     }
 }
 

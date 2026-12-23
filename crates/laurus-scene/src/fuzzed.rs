@@ -2,6 +2,7 @@ use std::path::{Component, Path};
 
 use bevy_ecs::world::World;
 use glam::{Vec2, Vec3};
+use laurus_core::steps::MOST_STEPS;
 use laurus_fuzz::{Fuzzer, Verdict};
 use toml::{Table, Value};
 
@@ -9,6 +10,7 @@ use crate::{
     changes::Changes,
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
+    effect::{EffectFile, GIVEN_AT_ITS_BIRTH, Given, Gives, Others, tests::SPARKLER},
     feels::{Feel, Feels},
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
@@ -994,6 +996,51 @@ fn a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_ref
                 grouped.cuts_what_is_wrong();
 
                 assert_eq!(grouped.laid().len(), grouped.each.len());
+            }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn an_effect_of_any_nodes_is_read_and_written_as_the_same_and_made_whole_or_refused() {
+    let words = words().into_iter().chain(words_of_nodes());
+
+    Fuzzer::of_text([SPARKLER], words).texts(|text| {
+        let read = EffectFile::read(text);
+
+        if let Ok(file) = &read {
+            let again = EffectFile::read(&file.written()).expect("an effect");
+
+            assert_eq!(said(&again), said(file));
+
+            let flows = file.nodes().flows("", &Given::new(), &Others::new());
+
+            for flow in flows.iter().flatten() {
+                let seen = flow.steps.run(
+                    (&flow.gives, GIVEN_AT_ITS_BIRTH),
+                    &|_| Vec3::ZERO,
+                    &|lane| (lane % 7) as f32 / 7.0,
+                );
+
+                assert!(flow.steps.each.len() <= MOST_STEPS);
+                assert!(flow.steps.at_its_birth <= flow.steps.each.len());
+                assert!(
+                    flow.let_go_by()
+                        .is_none_or(|of| of < flows.iter().flatten().count())
+                );
+                assert!(
+                    flow.steps
+                        .held
+                        .iter()
+                        .flatten()
+                        .all(|held| held.is_finite())
+                );
+                assert!(seen.iter().all(|three| three.is_finite()));
+                assert!(flow.reach(Gives::Life).least.x > 0.0);
+                assert!(flow.reach(Gives::Size).most.is_finite());
+                assert!(flow.fastest.is_finite());
             }
         }
 

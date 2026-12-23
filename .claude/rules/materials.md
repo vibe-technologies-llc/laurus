@@ -297,7 +297,8 @@ roughness = 0.4
 
 ### Which nodes there are
 
-- **They are the table in `nodes/sorts.rs`** (`Sort`), each with what it takes and gives, its settings and a hint, and the editor, the text and `describe_parts` (`mcp.md`) all read it there. They come to calls of the vocabulary,
+- **They are the table in `nodes/sorts.rs`** (`Sort`), which effects share (`effects.md`): `Making` says which of them a file is made of, and a material refuses
+  those of an effect at their node. Each says what it takes and gives, its settings and a hint, and the editor, the text and `describe_parts` (`mcp.md`) all read it there. They come to calls of the vocabulary,
   so what fades with the width of a pixel does so in one place and what a person reads as Slang is short.
 - **Each is told by its arithmetic a second time in Rust** (`nodes/by_hand.rs`), which draws the small pictures on the canvas, and
   `every_node_draws_what_its_arithmetic_says_by_hand` holds the card to it. A new sort is given both, and an example in `panels/nodes/examples.toml`.

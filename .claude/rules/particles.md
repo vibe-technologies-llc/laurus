@@ -34,6 +34,9 @@ device; the processor keeps a few numbers of each emitter and never one of a par
 exact, casts and takes shadows, shows beams and may be entered, and costs by how many there are. `particles` are what is
 let go, rises, is blown and is gone. A fire has particles above it and a murk under the ceiling.
 
+**One emitter or an effect?** The part is one emitter, said in fields. Several that let one another go, a look that follows
+more than three moments, or what a scene or a script gives by name is a file of nodes that an `effect` part plays (`effects.md`).
+
 ## The part
 
 - **It is written in units of the world**: metres, seconds, and what glows in `nits` under the scene's exposure, in the

@@ -7,7 +7,7 @@ use laurus_runtime::{
 };
 use laurus_scene::{
     Id, Material, MaterialFile, SharedFile, Value,
-    nodes::{As, Carries, Lent, Met, Node, Nodes, Seen, Sort, Wire, seen_by_hand},
+    nodes::{As, Carries, Lent, Making, Met, Node, Nodes, Seen, Sort, Wire, seen_by_hand},
 };
 
 use crate::{
@@ -832,7 +832,8 @@ fn every_node_draws_what_its_arithmetic_says_by_hand() {
 
     let nodes = nodes_of(&format!("{HEAD}{EVERY_KIND_OF_NODE}"));
 
-    for about in Sort::all().filter(|about| !SORTS_SEEN_BY_WHAT_THEY_LEAD_TO.contains(&about.sort))
+    for about in Sort::all_of(Making::Material)
+        .filter(|about| !SORTS_SEEN_BY_WHAT_THEY_LEAD_TO.contains(&about.sort))
     {
         assert!(
             TOLD_WITHIN

@@ -1,4 +1,4 @@
-mod by_hand;
+pub(crate) mod by_hand;
 mod edited;
 mod faults;
 mod laid;
@@ -23,8 +23,10 @@ pub use self::{
     faults::{Fault, What},
     laid::{A_SOCKET, ACROSS_A_COLUMN, DOWN_A_ROW, HEAD},
     sorts::{
-        About, Carries, EASED, FARTHEST, FILE, GIVES, HINT, HOLDS, Holds, OF, OFFERED, Output,
-        READS, STOPS, Setting, Socket, Sort, TAKES, TEXT, USUAL, Unwired, VALUE, WAY,
+        A_BALL, A_BOX, A_POINT, A_RING, ALONG_ITS_WAY, ALREADY_GOING, AS_IT_STRIKES, AT_ITS_BIRTH,
+        AT_ITS_END, About, COLUMNS, Carries, DOES, EASED, FARTHEST, FILE, GIVES, HINT, HOLDS,
+        Holds, Making, OF, OFFERED, Output, READS, ROWS, SEED, SHAPE, STOPS, Setting, Socket, Sort,
+        TAKES, TEXT, USUAL, Unwired, VALUE, WAY, WHEN,
     },
     told::{As, MOST_WORDS_HELD, Told, is_held},
 };
@@ -339,7 +341,7 @@ impl Holds {
                 None => Err(Misread::IsOfAnotherKind),
             },
 
-            Self::Words | Self::File | Self::Text(_) => text(LONGEST_TEXT),
+            Self::Words | Self::File | Self::EffectFile | Self::Text(_) => text(LONGEST_TEXT),
             Self::Stops { are_colours } => read_stops(written, are_colours).map(Said::Stops),
             Self::Named => read_what_is_taken(written).map(Said::Named),
 
@@ -366,7 +368,10 @@ impl Holds {
                 choices.first().copied().unwrap_or_default().to_owned(),
             )),
 
-            Self::Words | Self::File | Self::Shared => Said::Value(Value::Text(String::new())),
+            Self::Words | Self::File | Self::EffectFile | Self::Shared => {
+                Said::Value(Value::Text(String::new()))
+            }
+
             Self::Text(usual) => Said::Value(Value::Text(usual.to_owned())),
 
             Self::Stops { are_colours: true } => {
@@ -519,7 +524,7 @@ impl Node {
         }
 
         for (name, said) in &self.says {
-            let are_colours = self.is == Sort::Ramp;
+            let are_colours = self.is.has_stops_of_colours();
 
             table.insert(name.clone(), said.written(are_colours));
         }
@@ -734,6 +739,13 @@ impl Node {
         }
     }
 
+    fn names_a_file(&self) -> bool {
+        self.is
+            .about()
+            .setting(FILE)
+            .is_some_and(Setting::names_a_file)
+    }
+
     pub fn is_offered(&self) -> bool {
         matches!(
             self.is,
@@ -846,7 +858,7 @@ impl Nodes {
         self.each
             .values()
             .flat_map(|node| {
-                let own = (node.is == Sort::Picture).then(|| node.text(FILE));
+                let own = node.names_a_file().then(|| node.text(FILE));
 
                 node.within.files().into_iter().chain(own)
             })
@@ -858,7 +870,7 @@ impl Nodes {
         for node in self.each.values_mut() {
             node.within.calls_files(called);
 
-            if node.is == Sort::Picture
+            if node.names_a_file()
                 && let Some(Said::Value(Value::Text(file))) = node.says.get_mut(FILE)
                 && let Some(anew) = called(file)
             {

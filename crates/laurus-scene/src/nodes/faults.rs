@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt};
 
-use super::{Carries, HOLDS, Node, Nodes, READS, Sort, Wire};
+use super::{Carries, HOLDS, Making, Node, Nodes, OF, READS, Sort, Wire};
 use crate::id::Id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +26,8 @@ pub enum What {
     },
     LeadsBackToItself,
     HasNoEnd,
+    HasNoEmitter,
+    IsOfAnother(Making),
     IsASecondEnd,
     LiesWithinAGroup,
     LiesOutsideAGroup,
@@ -38,6 +40,29 @@ pub enum What {
     GoesOnTooLong {
         most: usize,
     },
+    IsSettledAtItsBirth {
+        socket: String,
+    },
+    IsTheSameForAll {
+        socket: String,
+    },
+    StrikesAndKeepsNoWay,
+    NothingItStrikes,
+    LetsAnotherGoAsItStrikes,
+    WasLetGoByAStrike,
+    IsLetGoTooDeep {
+        most: usize,
+    },
+    LetsTooManyGo {
+        most: usize,
+    },
+    NamesNoEffect {
+        file: String,
+    },
+    IsWithinItself {
+        file: String,
+    },
+    IsNotLetGoByAnother,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +131,65 @@ impl fmt::Display for What {
                 "it is past the {most} values and pictures a material can offer"
             ),
 
+            Self::HasNoEmitter => formatter.write_str("no emitter lets anything go"),
+
+            Self::IsOfAnother(Making::Material) => {
+                formatter.write_str("it means something in a material alone")
+            }
+
+            Self::IsOfAnother(Making::Effect) => {
+                formatter.write_str("it means something in an effect alone")
+            }
+
+            Self::IsSettledAtItsBirth { socket } => write!(
+                formatter,
+                "its {socket} is settled as one is let go, and what is wired to it changes through a life"
+            ),
+
+            Self::IsTheSameForAll { socket } => write!(
+                formatter,
+                "its {socket} is the same for all it lets go, and what is wired to it differs from one to the next"
+            ),
+
+            Self::StrikesAndKeepsNoWay => formatter.write_str(
+                "what strikes things keeps nothing of its way, so it lets others go only at its birth or as it strikes",
+            ),
+
+            Self::NothingItStrikes => formatter.write_str(
+                "what lets these go passes through everything, so it never strikes",
+            ),
+
+            Self::LetsAnotherGoAsItStrikes => {
+                formatter.write_str("another emitter is let go already as that one strikes")
+            }
+
+            Self::WasLetGoByAStrike => {
+                formatter.write_str("what a strike lets go lets nothing go itself")
+            }
+
+            Self::IsLetGoTooDeep { most } => write!(
+                formatter,
+                "more than {most} let one another go, one after another"
+            ),
+
+            Self::LetsTooManyGo { most } => {
+                write!(formatter, "an effect has no more than {most} emitters")
+            }
+
+            Self::NamesNoEffect { file } if file.is_empty() => {
+                formatter.write_str("it names no effect")
+            }
+
+            Self::NamesNoEffect { file } => {
+                write!(formatter, "{file} is no effect that can be read")
+            }
+
+            Self::IsWithinItself { file } => write!(formatter, "{file} is made of itself"),
+
+            Self::IsNotLetGoByAnother => formatter.write_str(
+                "another effect lets go by what it says itself, unless something of another emitter lets it go",
+            ),
+
             Self::GoesOnTooLong { most } => {
                 write!(
                     formatter,
@@ -145,7 +229,7 @@ impl Nodes {
         false
     }
 
-    pub(super) fn wrong_wire(&self, node: &Node, socket: &str, wire: &Wire) -> Option<What> {
+    pub(crate) fn wrong_wire(&self, node: &Node, socket: &str, wire: &Wire) -> Option<What> {
         let socket = socket.to_owned();
 
         let Some(takes) = node.socket(&socket) else {
@@ -178,7 +262,7 @@ impl Nodes {
         (reads_another && from.text(HOLDS) != node.text(HOLDS)).then_some(What::IsNoPictureOfThat)
     }
 
-    fn found_within(&self, around: Option<&Id>, faults: &mut Vec<Fault>) {
+    fn found_within(&self, making: Making, around: Option<&Id>, faults: &mut Vec<Fault>) {
         let ends = self
             .each
             .iter()
@@ -198,6 +282,18 @@ impl Nodes {
                     what,
                 });
             };
+
+            let carries_what_is_of_another = matches!(node.is, Sort::Takes | Sort::Gives)
+                && Carries::named(&node.text(OF)).is_some_and(|carries| !carries.is_of(making));
+
+            if !node.is.is_of(making) || carries_what_is_of_another {
+                says(What::IsOfAnother(match making {
+                    Making::Material => Making::Effect,
+                    Making::Effect => Making::Material,
+                }));
+
+                continue;
+            }
 
             if seconds.contains(id) {
                 says(if around.is_some() {
@@ -232,21 +328,39 @@ impl Nodes {
                 says(What::LeadsBackToItself);
             }
 
-            node.within.found_within(Some(&full), faults);
+            node.within.found_within(making, Some(&full), faults);
         }
     }
 
     pub fn faults(&self) -> Vec<Fault> {
+        self.faults_of(Making::Material)
+    }
+
+    pub fn faults_of(&self, making: Making) -> Vec<Fault> {
         let mut faults = Vec::new();
 
-        if self.end().is_none() {
+        let ends = match making {
+            Making::Material => self.end().is_some(),
+            Making::Effect => self.lets_some_go(),
+        };
+
+        if !ends {
             faults.push(Fault {
                 at: None,
-                what: What::HasNoEnd,
+                what: match making {
+                    Making::Material => What::HasNoEnd,
+                    Making::Effect => What::HasNoEmitter,
+                },
             });
         }
 
-        self.found_within(None, &mut faults);
+        self.found_within(making, None, &mut faults);
         faults
+    }
+
+    fn lets_some_go(&self) -> bool {
+        self.each.values().any(|node| {
+            matches!(node.is, Sort::Emitter | Sort::Effect) || node.within.lets_some_go()
+        })
     }
 }

@@ -67,6 +67,7 @@ fn steady(whose: u64, at: DVec3) -> Emitter {
         },
         trail: vec![knot(-f64::from(LIVES), 0.0), knot(0.0, 10.0)],
         meets: None,
+        course: None,
     }
 }
 

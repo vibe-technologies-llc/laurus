@@ -93,7 +93,10 @@ use crate::{
         what_is_told_is_shown,
     },
     parallax::{Layers, layers_come_back},
-    particles::{self, TriedOut, particles_begin, particles_hold_still, particles_let_go},
+    particles::{
+        self, KnownEffects, TriedOut, effects_begin, effects_go_on, effects_hold_still,
+        particles_begin, particles_hold_still, particles_let_go,
+    },
     person::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
         eyes_look_around, on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
@@ -327,6 +330,7 @@ impl Default for Game {
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
         world.init_resource::<TriedOut>();
+        world.init_resource::<KnownEffects>();
         world.init_resource::<Navigation>();
         world.init_resource::<Blown>();
         world.init_resource::<Stormed>();
@@ -552,7 +556,7 @@ impl Default for Game {
         fixed.add_systems(
             (
                 tiles_are_laid,
-                particles_let_go,
+                (particles_let_go.told(), effects_go_on.told()).chain(),
                 shelter_is_looked_for,
                 cloths_feel_a_step,
                 a_view_is_borne,
@@ -616,7 +620,7 @@ impl Default for Game {
                 everything_stands,
                 cutscenes_are_known,
                 who_is_put_right_is_eased,
-                particles_begin,
+                (particles_begin.told(), effects_begin.told()).chain(),
                 wheels_turn,
                 the_view_follows,
                 a_view_trails,
@@ -644,7 +648,9 @@ impl Default for Game {
                     flipbooks_show,
                     everything_stands,
                     particles_begin,
+                    effects_begin,
                     particles_hold_still,
+                    effects_hold_still,
                     far_regions_fade,
                 )
                     .told()

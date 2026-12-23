@@ -119,6 +119,7 @@ fn thrown(at: DVec3, way: Vec3, seconds: f64, puffs: Puffs, meets: Option<Meets>
     turned(
         Emitter {
             meets,
+            course: None,
             ..one_at(1, at, puffs, seconds)
         },
         way.normalize(),
@@ -142,6 +143,7 @@ fn sprayed(
             knot(seconds, count, at),
         ],
         meets,
+        course: None,
     };
 
     turned(emitter, toward)
@@ -601,6 +603,7 @@ fn what_strikes_lets_a_splash_go_outward_from_what_it_struck_and_no_more_than_th
             puffs: drops,
             trail: vec![knot(0.0, 0.0, DVec3::ZERO), knot(9.0, 0.0, DVec3::ZERO)],
             meets: None,
+            course: None,
         }),
     };
     let goes = Meets {

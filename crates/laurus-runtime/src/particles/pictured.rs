@@ -18,7 +18,7 @@ use laurus_scene::Particles;
 use crate::{
     error::{Error, Result},
     hands::SOON,
-    particles::picture_of_particles,
+    particles::{effects::pictures_of_effects, picture_of_particles},
     regions::Afar,
     roots::Roots,
     watch::{Eye, Watcher},
@@ -135,11 +135,11 @@ impl PicturesOfParticles {
         self.coming.first().map(|coming| coming.file.as_str())
     }
 
-    pub fn pages_of(&self, particles: &Particles) -> Option<Pages> {
-        self.here.get(&particles.picture).map(|here| Pages {
+    pub fn pages_of(&self, picture: &str, [across, down]: [u32; 2]) -> Option<Pages> {
+        self.here.get(picture).map(|here| Pages {
             look: here.look,
-            across: particles.columns,
-            down: particles.rows,
+            across,
+            down,
         })
     }
 
@@ -164,9 +164,11 @@ impl PicturesOfParticles {
 
         let mut asked = entities.query_filtered::<&Particles, Without<Afar>>();
 
+        let of_effects = pictures_of_effects(entities);
         let asked: BTreeSet<&str> = asked
             .iter(entities)
             .map(|particles| particles.picture.as_str())
+            .chain(of_effects.iter().map(String::as_str))
             .filter(|file| !file.is_empty())
             .collect();
 

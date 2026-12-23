@@ -195,8 +195,8 @@ value = { name = "jump", is = "trigger" }
   taken. One that is `ended` waits for the clip's end and one that is `marked` for a mark that tells that word; they
   are asked after the clips move and the new state is moved on by the time left over, the others before. A frame
   takes at most one way before and one after, so a graph never runs round within a frame.
-- **A `value` is a number, a flag or a trigger** (`is`), on a child of the model, so the network and a save carry it as
-  any part. **A trigger is taken back by the way it fires**, and is kept until one does
+- **A `value` is a number, a flag, a trigger or a colour** (`is`), on a child of the model, so the network and a save carry it as
+  any part. A colour is for an effect (`effects.md`), and no condition reads one. **A trigger is taken back by the way it fires**, and is kept until one does
   (`a_graph_goes_by_a_value_and_by_a_trigger_which_the_way_it_fires_takes_back`). Scripts reach them by `value`,
   `set_value` and `trigger`.
 - **A condition is clauses joined by `and`** (`condition.rs`): a name, `not` a name, or a name compared to a number by

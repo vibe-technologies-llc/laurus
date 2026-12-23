@@ -753,6 +753,23 @@ crate::part! {
     }
 }
 
+crate::part! {
+    "effect" => Effect says "An effect of a file played where its entity stands: particles laid out as nodes, any number of emitters in one." {
+        file: String = String::new(), Kind::Text, "The file of the effect.";
+        plays: bool = true, Kind::Flag, "Whether it plays.";
+        let_go: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "How often it was let go again in all; raising it plays its bursts and all that ends by itself once more.";
+        number: u32 = 0, Kind::number(0.0, 1e6, ""), "Tells one from another; the same number does the same every time.";
+    },
+    shown: {
+        "" [
+            file,
+            plays as "Playing",
+            let_go as "Times let go",
+            number as "Seed",
+        ]
+    }
+}
+
 impl Particles {
     pub fn begin_in_a_ball(&self) -> bool {
         self.from == BALL

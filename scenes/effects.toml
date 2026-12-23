@@ -1,0 +1,46 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -3.0
+sun_bearing = 250.0
+
+[wind]
+toward = 70.0
+speed = 1.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.crate]
+place = { at = [-1.7, 0.5, -0.9], bearing = 24.0 }
+model.file = "models/box.glb"
+
+[entities.eye]
+name = "Beside the fire"
+place = { at = [0.0, 1.6, 6.5], pitch = 8.0 }
+view = {}
+
+[entities.fire]
+name = "The fire"
+place.at = [0.0, 0.1, 0.0]
+effect.file = "effects/fire.toml"
+
+[entities."fire-height"]
+parent = "fire"
+value = { name = "how-high", number = 1.1 }
+
+[entities.light]
+parent = "fire"
+place.at = [0.0, 0.45, 0.0]
+lamp = { lumens = 900.0, kelvin = 1900.0, radius = 0.12 }
+
+[entities.fireworks]
+name = "Fireworks far off"
+place.at = [4.0, 0.0, -38.0]
+effect.file = "effects/fireworks.toml"
+
+[entities."fireworks-colour"]
+parent = "fireworks"
+value = { name = "stars-are", is = "colour", colour = [0.1, 1.0, 0.3] }

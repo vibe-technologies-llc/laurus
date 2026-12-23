@@ -46,6 +46,7 @@ pub struct Meets {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     pub strikes: u32,
+    each: u64,
     first_flight: u32,
     flights: u32,
     first_birth: u64,
@@ -105,10 +106,7 @@ impl Meets {
             0.0
         };
 
-        carried
-            + self
-                .splash()
-                .map_or(0.0, |splash| splash.of.puffs.wanders(&splash.of.trail))
+        carried + self.splash().map_or(0.0, |splash| splash.of.wanders())
     }
 }
 
@@ -134,7 +132,10 @@ impl Timed {
         else {
             return;
         };
-        let held = held.filter(|held| held.goes_on(row, now.seconds, something_moved));
+        let each = row.emitter.each_of_its_roots();
+
+        let held = held
+            .filter(|held| held.each == each && held.goes_on(row, now.seconds, something_moved));
         let (first, heeded) = row.emitter.heeded();
 
         let first_birth = first + heeded.saturating_sub(u64::from(row.puffs));
@@ -189,6 +190,7 @@ impl Timed {
             row.emitter.whose,
             Held {
                 strikes: row.strikes,
+                each,
                 first_flight: self.flights,
                 flights: row.puffs,
                 first_birth,

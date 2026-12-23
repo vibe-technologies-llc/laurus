@@ -68,6 +68,7 @@ public struct Emitted
     public uint2 pages;
     public uint slot;
     public uint remembers;
+    public uint course;
 };
 
 public struct Puff

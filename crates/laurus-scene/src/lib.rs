@@ -5,6 +5,7 @@ mod clips;
 mod clock;
 mod curve;
 mod cycles;
+pub mod effect;
 mod elsewhere;
 mod error;
 mod feels;
@@ -86,9 +87,9 @@ pub use crate::{
     packed::{Packs, Unpacked, Unpacking},
     part::{Look, Part, Wrong, refusal},
     parts::{
-        ACES_CCT, Clouds, DISC, Decal, Dress, Flat, FlatShape, Flipbook, Fog, Grain, Ground, LINE,
-        LOG_C3, Lamp, Model, Murk, OnStriking, POLYGON, Parallax, Particles, Place, Point,
-        RECTANGLE, Region, River, Road, Shines, Sky, Spot, Sprite, Static, Strewn, Terrain,
+        ACES_CCT, Clouds, DISC, Decal, Dress, Effect, Flat, FlatShape, Flipbook, Fog, Grain,
+        Ground, LINE, LOG_C3, Lamp, Model, Murk, OnStriking, POLYGON, Parallax, Particles, Place,
+        Point, RECTANGLE, Region, River, Road, Shines, Sky, Spot, Sprite, Static, Strewn, Terrain,
         Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},

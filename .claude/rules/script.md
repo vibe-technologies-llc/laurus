@@ -383,4 +383,4 @@ and `told("broke", thing)` is called of it and all above it. Setting `is_broken`
 (`decals.md`).
 
 **Particles are let go by `burst(particles, how_many)`, `start_particles(particles)` and `stop_particles(particles)`**,
-`VERBS` of `particles.rs` (`particles.md`).
+`VERBS` of `particles.rs` (`particles.md`), on an entity with `particles` or with an `effect`.

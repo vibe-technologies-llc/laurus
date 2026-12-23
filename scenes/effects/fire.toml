@@ -1,0 +1,144 @@
+laurus = "effect"
+version = 1
+
+[nodes.how-high]
+is = "number"
+usual = 1.0
+least = 0.3
+most = 2.0
+offered = true
+hint = "How high the flames stand."
+
+[nodes.flames]
+is = "emitter"
+births = "flames-go"
+life = 1.0
+varies = 0.5
+motion = "flames-rise"
+look = "flames-look"
+
+[nodes.flames-go]
+is = "births"
+from = "ball"
+a_second = 110
+size = [0.5, 0.1, 0.5]
+
+[nodes.flames-rise]
+is = "moves"
+speed = "how-high"
+spread = 8
+weight = -0.3
+drag = 1.2
+swirls = 0.2
+
+[nodes.flames-look]
+is = "looks"
+size = "flames-size"
+colour = "flames-colours"
+opacity = "flames-hide"
+nits = "flames-glow"
+ragged = 0.9
+streaks = 0.12
+
+[nodes.flames-size]
+is = "life-curve"
+stops = [[0, 0.22], [0.25, 0.32], [0.7, 0.2], [1, 0.05]]
+eased = true
+
+[nodes.flames-colours]
+is = "life-colours"
+stops = [[0, 1, 0.6, 0.2], [0.35, 1, 0.42, 0.08], [1, 0.9, 0.12, 0.02]]
+
+[nodes.flames-hide]
+is = "life-curve"
+stops = [[0, 0], [0.2, 0.4], [1, 0]]
+
+[nodes.flames-glow]
+is = "life-curve"
+stops = [[0, 1100], [0.4, 800], [1, 120]]
+
+[nodes.sparks]
+is = "emitter"
+births = "sparks-go"
+life = 2.2
+varies = 0.6
+motion = "sparks-fly"
+look = "sparks-look"
+
+[nodes.sparks-go]
+is = "births"
+from = "ball"
+a_second = 14
+size = [0.4, 0.1, 0.4]
+seed = 3
+
+[nodes.sparks-fly]
+is = "moves"
+speed = "sparks-speed"
+spread = 24
+weight = -0.05
+drag = 0.6
+swirls = 0.5
+
+[nodes.sparks-speed]
+is = "chance"
+least = 1
+most = 2.6
+
+[nodes.sparks-look]
+is = "looks"
+size = 0.014
+colour = "sparks-colours"
+opacity = 1
+nits = "sparks-glow"
+ragged = 0
+streaks = 0.05
+
+[nodes.sparks-colours]
+is = "life-colours"
+stops = [[0, 1, 0.7, 0.3], [1, 1, 0.2, 0.03]]
+
+[nodes.sparks-glow]
+is = "life-curve"
+stops = [[0, 9000], [0.6, 4000], [1, 0]]
+
+[nodes.smoke]
+is = "emitter"
+births = "smoke-goes"
+life = 6
+varies = 0.3
+motion = "smoke-rises"
+look = "smoke-looks"
+
+[nodes.smoke-goes]
+is = "births"
+from = "ball"
+a_second = 16
+size = [0.35, 0.1, 0.35]
+at = [0, 0.9, 0]
+seed = 5
+
+[nodes.smoke-rises]
+is = "moves"
+speed = 0.9
+spread = 10
+weight = -0.03
+drag = 0.6
+swirls = 0.6
+spin = 20
+
+[nodes.smoke-looks]
+is = "looks"
+size = "smoke-size"
+colour = [0.18, 0.17, 0.16]
+opacity = "smoke-hides"
+ragged = 0.8
+
+[nodes.smoke-size]
+is = "life-curve"
+stops = [[0, 0.25], [1, 1.9]]
+
+[nodes.smoke-hides]
+is = "life-curve"
+stops = [[0, 0], [0.15, 0.2], [1, 0]]
+eased = true

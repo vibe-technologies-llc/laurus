@@ -109,8 +109,9 @@ pub use crate::{
     },
     painter::Painter,
     particles::{
-        Aged, AtASurface, Begins, Emitter, Knot, MOST_EMITTERS, MOST_KNOTS, MOST_PARTICLES, Meets,
-        Pages, ParticlesDrawn, Puffs, Splash,
+        Aged, AtASurface, Begins, Course, DEEPEST_CHAIN, Emitter, GIVEN_BY_STEPS, Knot, LetGo,
+        LetsGo, MOST_EMITTERS, MOST_KNOTS, MOST_PARTICLES, Meets, Pages, ParticlesDrawn, Puffs,
+        Splash,
     },
     placings::Placings,
     plumb::{ItsOwn, MOST_PLUMBS, Met, Plumb, Plumbs, Sounded},

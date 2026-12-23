@@ -8,9 +8,9 @@ use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles, Registry,
-    Resolved, Scene, Sky, Sprite, Strewn, Terrain, Tilemap, Value, View, Wears,
-    file_of_a_made_clip, name_of_a_made_clip,
+    Decal, Dress, Effect, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles,
+    Registry, Resolved, Scene, Sky, Sprite, Strewn, Terrain, Tilemap, Value, View, Wears,
+    effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -213,6 +213,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity
                     .part::<Particles>()
                     .map(|particles| particles.picture),
+                entity.part::<Effect>().map(|effect| effect.file),
                 entity
                     .part::<View>()
                     .and_then(|view| table_of_a_view(&view).map(str::to_owned)),
@@ -395,9 +396,46 @@ impl Gathering<'_> {
 
         if MaterialFile::is_one(&text) {
             self.material(path, &text);
+        } else if EffectFile::is_one(&text) {
+            self.effect(path, &text);
         } else {
             self.scene(path, &text);
         }
+    }
+
+    fn effect(&mut self, path: &Path, text: &str) {
+        let effect = match EffectFile::read(text) {
+            Ok(effect) => effect,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    effect = %path.display(),
+                    "an effect makes no sense, and what it asks for is not known"
+                );
+
+                return;
+            }
+        };
+
+        let roots = self.roots_around(path);
+        let within: BTreeSet<String> = effect.nodes().effects().into_iter().collect();
+        let asked_for: BTreeSet<String> = effect.files().collect();
+
+        for file in asked_for.difference(&within) {
+            if let Some(found) = found_among(&roots, file) {
+                self.gathered
+                    .pictures
+                    .entry(Pictured {
+                        file: found,
+                        read_as: Role::Colour.into(),
+                        over: None,
+                    })
+                    .or_insert_with(|| file.clone());
+            }
+        }
+
+        self.takes_what_is_asked_for(&roots, asked_for);
     }
 
     fn material(&mut self, path: &Path, text: &str) {

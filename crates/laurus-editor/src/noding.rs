@@ -6,8 +6,8 @@ use laurus_runtime::SharedValues;
 use laurus_scene::{
     Id, Material, MaterialFile, Part as _, Value,
     nodes::{
-        As, Carries, Copied, FILE, GIVES, HOLDS, MOST_NODES, Node, Nodes, NotDone, OF, READS, Said,
-        Sort, TAKES, USUAL, VALUE, Wire,
+        As, Carries, Copied, FILE, GIVES, HOLDS, MOST_NODES, Making, Node, Nodes, NotDone, OF,
+        READS, Said, Sort, TAKES, USUAL, VALUE, Wire,
     },
 };
 use tracing::Level;
@@ -300,7 +300,7 @@ fn first_that_fits(shared: &SharedValues, nodes: &Nodes, end: Option<&End>) -> N
 }
 
 pub fn could_be_added(nodes: &Nodes, is_within_a_group: bool, end: Option<&End>) -> Vec<Sort> {
-    Sort::all()
+    Sort::all_of(Making::Material)
         .map(|about| about.sort)
         .filter(|sort| match sort {
             Sort::End => !is_within_a_group && nodes.end().is_none(),

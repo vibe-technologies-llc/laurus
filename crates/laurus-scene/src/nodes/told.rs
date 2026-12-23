@@ -7,8 +7,8 @@ use laurus_core::MOST_PROPERTIES;
 
 use super::{
     Carries, EASED, FILE, Fault, GIVES, HINT, HOLDS, HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH,
-    HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH, Node, Nodes, OF, OPACITY, READS, STOPS, Said,
-    Socket, Sort, TEXT, USUAL, Unwired, VALUE, WAY, WHOLLY_THERE, What, Wire,
+    HOLDS_RELIEF, LETS_THROUGH, Making, NOTHING_GOES_THROUGH, Node, Nodes, OF, OPACITY, READS,
+    STOPS, Said, Socket, Sort, TEXT, USUAL, Unwired, VALUE, WAY, WHOLLY_THERE, What, Wire,
 };
 use crate::{id::Id, material::Values, value::Value};
 
@@ -328,7 +328,6 @@ fn is_a_type_of_slang(name: &str) -> bool {
 
 const fn type_of(carries: Carries) -> &'static str {
     match carries {
-        Carries::Number => "float",
         Carries::Two => "float2",
         Carries::Three | Carries::Colour => "float3",
         Carries::Switch => "bool",
@@ -336,6 +335,13 @@ const fn type_of(carries: Carries) -> &'static str {
         Carries::Spot => "Spot",
         Carries::Sides => "Sides",
         Carries::Surface => "Surface",
+
+        Carries::Number
+        | Carries::Births
+        | Carries::Motion
+        | Carries::Look
+        | Carries::Strikes
+        | Carries::Particles => "float",
     }
 }
 
@@ -455,7 +461,7 @@ impl Teller {
             Unwired::OwnPlace | Unwired::Normal => [0.0; 3],
             Unwired::PlainSurface => return Ok("Surface(place)".to_owned()),
 
-            Unwired::ItsOwnPicture => {
+            Unwired::ItsOwnPicture | Unwired::Plain(_) => {
                 return Err(Fault {
                     at: Some(of.clone()),
                     what: What::NothingIsWired {
@@ -1029,6 +1035,13 @@ impl Teller {
 
             Sort::Place | Sort::End | Sort::Group | Sort::Takes | Sort::Gives => {
                 ("float", "0.0".to_owned())
+            }
+
+            _ => {
+                return Err(Fault {
+                    at: Some(full),
+                    what: What::IsOfAnother(Making::Effect),
+                });
             }
         })
     }

@@ -1,4 +1,5 @@
 import shared.chance;
+import shared.coursing;
 import shared.flights;
 import shared.puffs;
 import shared.slots;
@@ -62,25 +63,63 @@ void steppedOn(Thrown thrown, inout Flight flight, inout float ago)
     }
 }
 
-void flies(uint number)
+void isNowhere(uint number, uint puff, uint emitter, Flight flight)
+{
+    Puff none = {};
+
+    none.emitter = emitter;
+    flights[number] = flight;
+    puffs[puff] = none;
+    line[puff] = DEAD;
+}
+
+void flies<let BY_STEPS : bool>(uint number)
 {
     Meeting meeting = meetings[meetingOf(number)];
     Emitted emitter = emitters[meeting.emitter];
     uint own = number - meeting.firstFlight;
     uint puff = emitter.firstPuff + own;
-    Chance chance = Chance.of(uint2(emitter.firstBirth + own, emitter.seed), 0, 11);
+    bool isByStepsItself = BY_STEPS && emitter.course != NO_COURSE;
+    Drifted drifted = {};
     Thrown thrown;
 
-    thrown.emitter = emitter;
     thrown.meeting = meeting;
-    thrown.born = born(emitter, own, chance);
-    thrown.life = emitter.life * (1.0 - emitter.varies * chance.one());
-    thrown.speed = emitter.speed * (1.0 - emitter.varies * chance.one());
-    thrown.smaller = 1.0 - emitter.varies * SMALLER_BY * chance.one();
-    thrown.spin = emitter.spin * (chance.one() * 2.0 - 1.0);
+
+    if (isByStepsItself)
+    {
+        if (!driftedOne(emitter.course, own, drifted))
+        {
+            Flight none = {};
+
+            none.struckAt = STRUCK_NOTHING_YET;
+            none.struckAgo = STRUCK_NOTHING_YET;
+            isNowhere(number, puff, meeting.emitter, none);
+
+            return;
+        }
+
+        thrown.emitter = drifted.solidAllAlong();
+        thrown.born = drifted.from;
+        thrown.life = drifted.life;
+        thrown.speed = 1.0;
+        thrown.smaller = drifted.smaller;
+        thrown.spin = drifted.spin;
+    }
+    else
+    {
+        Chance chance = Chance.of(uint2(emitter.firstBirth + own, emitter.seed), 0, 11);
+
+        thrown.emitter = emitter;
+        thrown.born = born(emitter, own, chance);
+        thrown.life = emitter.life * (1.0 - emitter.varies * chance.one());
+        thrown.speed = emitter.speed * (1.0 - emitter.varies * chance.one());
+        thrown.smaller = 1.0 - emitter.varies * SMALLER_BY * chance.one();
+        thrown.spin = emitter.spin * (chance.one() * 2.0 - 1.0);
+    }
 
     int before = int(own) + meeting.birthsSince;
-    bool wasThere = flying.remembers != 0 && before >= 0 && before < int(meeting.flightsBefore);
+    bool wasThere = flying.remembers != 0 && before >= 0 && before < int(meeting.flightsBefore)
+        && !(isByStepsItself && thrown.born.ago < emitter.since);
     float ago = thrown.born.ago;
     Flight flight;
 
@@ -117,12 +156,7 @@ void flies(uint number)
 
     if (thrown.born.ago < 0.0 || share >= 1.0 || now.does() == GONE)
     {
-        Puff none = {};
-
-        none.emitter = meeting.emitter;
-        flights[number] = flight;
-        puffs[puff] = none;
-        line[puff] = DEAD;
+        isNowhere(number, puff, meeting.emitter, flight);
 
         return;
     }
@@ -142,6 +176,12 @@ void flies(uint number)
 
     flight.shown = stands;
     flights[number] = flight;
+
+    if (isByStepsItself)
+    {
+        emitter = drifted.looking(share);
+    }
+
     line[puff] = puffFrom(
         emitter,
         meeting.emitter,
@@ -153,14 +193,24 @@ void flies(uint number)
         flying.nearest);
 }
 
+void fliesWithin<let BY_STEPS : bool>(uint number)
+{
+    if (number < flying.flights)
+    {
+        flies<BY_STEPS>(number);
+    }
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    uint number = numberOf(at) * SLOTS_OF_A_GROUP + thread;
+    fliesWithin<false>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
+}
 
-    if (number < flying.flights)
-    {
-        flies(number);
-    }
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void steppedMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    fliesWithin<true>(numberOf(at) * SLOTS_OF_A_GROUP + thread);
 }

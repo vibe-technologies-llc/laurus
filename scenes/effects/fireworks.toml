@@ -1,0 +1,117 @@
+laurus = "effect"
+version = 1
+
+[nodes.stars-are]
+is = "colour"
+usual = [1.0, 0.28, 0.08]
+offered = true
+hint = "The colour of the stars as a shell bursts."
+
+[nodes.shells]
+is = "emitter"
+births = "shells-go"
+life = 1.9
+varies = 0.2
+motion = "shells-rise"
+look = "shells-look"
+
+[nodes.shells-go]
+is = "births"
+from = "box"
+a_second = 1.1
+size = [6, 0, 2]
+
+[nodes.shells-rise]
+is = "moves"
+speed = 17
+spread = 7
+weight = 0.9
+drag = 0.1
+
+[nodes.shells-look]
+is = "looks"
+size = 0.07
+colour = [1, 0.75, 0.4]
+opacity = 1
+nits = 6000
+ragged = 0
+streaks = 0.03
+
+[nodes.along]
+is = "let-go"
+when = "along its way"
+of = "shells"
+how_many = 50
+keeps_speed = 0.1
+
+[nodes.tail]
+is = "emitter"
+births = "along"
+life = 0.6
+varies = 0.6
+motion = "tail-falls"
+look = "tail-looks"
+
+[nodes.tail-falls]
+is = "moves"
+speed = 0.4
+spread = 180
+weight = 0.2
+
+[nodes.tail-looks]
+is = "looks"
+size = 0.04
+colour = [1, 0.55, 0.2]
+opacity = 1
+nits = "tail-glow"
+ragged = 0
+
+[nodes.tail-glow]
+is = "life-curve"
+stops = [[0, 2500], [1, 0]]
+
+[nodes.at-the-end]
+is = "let-go"
+when = "its end"
+of = "shells"
+how_many = 160
+keeps_speed = 0.3
+seed = 2
+
+[nodes.stars]
+is = "emitter"
+births = "at-the-end"
+life = 2.2
+varies = 0.3
+motion = "stars-fly"
+look = "stars-look"
+
+[nodes.stars-fly]
+is = "moves"
+speed = 8
+spread = 180
+weight = 0.35
+drag = 1.4
+
+[nodes.stars-look]
+is = "looks"
+size = 0.09
+colour = "stars-colour"
+opacity = 1
+nits = "stars-glow"
+ragged = 0
+streaks = 0.06
+
+[nodes.stars-colour]
+is = "mix"
+of = "colour"
+a = "stars-are"
+b = [0.15, 0.4, 1]
+share = "own-kind"
+
+[nodes.own-kind]
+is = "chance"
+
+[nodes.stars-glow]
+is = "life-curve"
+stops = [[0, 5000], [0.5, 2000], [1, 0]]

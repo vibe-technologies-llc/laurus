@@ -319,6 +319,12 @@ fn shown_as(seen: Seen, gives: Carries, is_a_way: bool) -> Color32 {
         Carries::Three if is_a_way => [x, y, z].map(|lane| lane * 0.5 + 0.5),
         Carries::Two | Carries::Spot => round_and_round([x, y, 0.0]),
         Carries::Three | Carries::Sides => round_and_round([x, y, z]),
+
+        Carries::Births
+        | Carries::Motion
+        | Carries::Look
+        | Carries::Strikes
+        | Carries::Particles => [0.0; 3],
     };
     let [red, green, blue] = lanes.map(|lane| (lane.clamp(0.0, 1.0) * 255.0).round() as u8);
 
@@ -655,7 +661,7 @@ mod tests {
     use std::{cell::RefCell, collections::BTreeMap};
 
     use laurus_runtime::SharedValues;
-    use laurus_scene::nodes::Sort;
+    use laurus_scene::nodes::{Making, Sort};
 
     use super::{ACROSS, FromTheProject, examples, pictures_of_the_sorts};
 
@@ -671,7 +677,7 @@ mod tests {
 
         let images = pictures_of_the_sorts(&examples(), &lent);
 
-        for about in Sort::all() {
+        for about in Sort::all_of(Making::Material) {
             let is_shown_by_its_icon = matches!(
                 about.sort,
                 Sort::Code | Sort::Group | Sort::Takes | Sort::Gives

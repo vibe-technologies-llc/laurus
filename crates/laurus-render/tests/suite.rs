@@ -12,6 +12,7 @@ mod decals;
 mod developing;
 mod dressing;
 mod edges;
+mod effects;
 mod eyes;
 mod footage;
 mod glanced;

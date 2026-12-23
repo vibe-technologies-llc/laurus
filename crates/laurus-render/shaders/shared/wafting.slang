@@ -89,7 +89,16 @@ public float3 alongItsSpread(Emitted emitter, inout Chance chance)
     return float3(out * cos(around), height, out * sin(around));
 }
 
-public Born born(Emitted emitter, uint birth, inout Chance chance)
+public struct Passed
+{
+    public float3 at;
+    public float ago;
+    public float4 turned;
+    public float3 blown;
+    public float3 lagging;
+};
+
+public Passed passedAt(Emitted emitter, uint birth)
 {
     uint first = emitter.firstKnot;
     uint last = emitter.firstKnot + emitter.knots - 1;
@@ -113,14 +122,27 @@ public Born born(Emitted emitter, uint birth, inout Chance chance)
     Knot after = knots[last];
     float between = after.births - before.births;
     float share = between > 0.0 ? saturate((wanted - before.births) / between) : 1.0;
-    float4 turn = normalize(lerp(before.turned, after.turned, share));
+    Passed passed;
+
+    passed.turned = normalize(lerp(before.turned, after.turned, share));
+    passed.at = lerp(before.at, after.at, share);
+    passed.ago = lerp(before.ago, after.ago, share);
+    passed.blown = lerp(before.blown, after.blown, share);
+    passed.lagging = lerp(before.lagging, after.lagging, share);
+
+    return passed;
+}
+
+public Born born(Emitted emitter, uint birth, inout Chance chance)
+{
+    Passed passed = passedAt(emitter, birth);
     Born born;
 
-    born.at = lerp(before.at, after.at, share) + turnedBy(turn, anywhereIn(emitter, chance));
-    born.along = turnedBy(turn, alongItsSpread(emitter, chance));
-    born.ago = lerp(before.ago, after.ago, share);
-    born.blown = lerp(before.blown, after.blown, share);
-    born.lagging = lerp(before.lagging, after.lagging, share);
+    born.at = passed.at + turnedBy(passed.turned, anywhereIn(emitter, chance));
+    born.along = turnedBy(passed.turned, alongItsSpread(emitter, chance));
+    born.ago = passed.ago;
+    born.blown = passed.blown;
+    born.lagging = passed.lagging;
     born.turned = chance.one() * 2.0 * PI;
 
     return born;

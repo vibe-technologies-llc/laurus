@@ -58,6 +58,20 @@ pub enum Error {
     },
     #[error("the material {} is {bytes} bytes long, which no material is", path.display())]
     MaterialTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the effect {} could not be read", path.display())]
+    ReadingAnEffect {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the effect {} is {bytes} bytes long, which no effect is", path.display())]
+    EffectTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the effect {} makes no sense", path.display())]
+    Effect {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("a material makes no sense")]
     Material {
         #[source]

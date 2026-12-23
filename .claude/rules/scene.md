@@ -138,7 +138,8 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A `murk` is fog in a place of its own**, an entity's: a `shape` (`box` or `ball`) of a `size`, with fog's `visibility`,
   `colour` and `forward`, which `thins_over` so many metres at its edges. It turns, moves and grows with its entity
   (`murk_a_scene_asks_for_stands_where_its_entity_does_and_as_large_as_it`).
-- **`particles` are smoke, fire, sparks and dust let go where an entity stands** (`particles.md`).
+- **`particles` are smoke, fire, sparks and dust let go where an entity stands** (`particles.md`), and an
+  `effect` plays a file of them made of nodes (`effects.md`).
 - **A `decal` lays pictures over the surfaces in a box about its entity** (`decals.md`).
 - **`static` says a thing never moves** (`Static`): it is lit as still, which is what a cache of bounced light is made of.
   Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` or a `walker` however far up, is

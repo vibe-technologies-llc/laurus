@@ -193,13 +193,13 @@ impl Deed {
 pub const fn colour_of(carries: Carries) -> Color32 {
     match carries {
         Carries::Number => look::QUIET,
-        Carries::Two => look::PART,
-        Carries::Three => look::VERB,
+        Carries::Two | Carries::Births => look::PART,
+        Carries::Three | Carries::Motion => look::VERB,
         Carries::Colour => look::NUMBER,
         Carries::Switch => look::HANDLE,
         Carries::Picture => look::QUOTED,
-        Carries::Spot | Carries::Sides => look::HOOK,
-        Carries::Surface => look::ACCENT,
+        Carries::Spot | Carries::Sides | Carries::Strikes => look::HOOK,
+        Carries::Surface | Carries::Look | Carries::Particles => look::ACCENT,
     }
 }
 

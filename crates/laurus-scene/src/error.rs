@@ -188,7 +188,9 @@ pub enum Error {
         "the value {name} is neither a number, three of them for a colour, true or false nor the name of a picture"
     )]
     ValueOfNoKind { name: String },
-    #[error("the nodes of this material are no table of names")]
+    #[error("an effect is made of its nodes alone, and this one says {field}")]
+    EffectSaysMore { field: String },
+    #[error("the nodes of this file are no table of names")]
     NodesAreNoTable,
     #[error("{field} of the node {node} cannot be: {why}")]
     NodeSaysWrong {

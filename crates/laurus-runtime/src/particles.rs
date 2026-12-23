@@ -1,6 +1,9 @@
+mod brought;
+mod effects;
 mod pictured;
 #[cfg(test)]
 mod tests;
+mod told;
 mod trail;
 
 use std::time::Duration;
@@ -17,23 +20,30 @@ use glam::{DVec3, Quat, Vec3};
 use laurus_asset::Role;
 use laurus_render::{Aged, AtASurface, Begins, Emitter, Meets, Pages, Puffs, Splash};
 use laurus_scene::{
-    Clock, Flat, Id, Known, OnStriking, Part, Particles, Place, Standing, Weather, Whole, Wind,
-    truly_standing,
+    Clock, Effect, Flat, Id, Known, OnStriking, Part, Particles, Place, Standing, Weather, Whole,
+    Wind, truly_standing,
 };
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
-pub use crate::particles::pictured::PicturesOfParticles;
+pub use crate::particles::{
+    brought::EffectFiles,
+    effects::{KnownEffects, effects_begin, effects_go_on, effects_hold_still},
+    pictured::PicturesOfParticles,
+};
 use crate::{
     game::STEP,
     parallax::Layers,
-    particles::trail::{Stands, Trail},
+    particles::{
+        effects::Playing,
+        told::Played,
+        trail::{LetsGo, Stands, Trail},
+    },
     regions::Afar,
 };
 
 const PARTICLES: (&str, Takes) = ("particles", Takes::Entity);
 const MOST_AT_ONCE: f64 = 65_536.0;
 const MOST_STEPS_TRIED_IN_A_FRAME: u32 = 6;
-const SECONDS_BETWEEN_BURSTS_TRIED: f64 = 0.5;
 const IS_A_SPLASH: u64 = 1;
 
 pub const VERBS: &[Verb] = &[
@@ -42,7 +52,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[PARTICLES, ("how_many", Takes::Number)],
         gives: Gives::Nothing,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Lets so many particles go at once, whether or not they are being let go already.",
+        says: "Lets so many particles go at once, whether or not they are being let go already; an effect lets the bursts of its nodes go so many times.",
         example: "let sparks = make();\n\nsparks.particles = #{ plays: false };\nburst(sparks, 40);",
         does: burst,
     },
@@ -75,6 +85,7 @@ pub struct TriedOut {
     of: EntityHashSet,
     passed: Duration,
     owed: Duration,
+    steps: u32,
 }
 
 pub fn blows_toward(wind: &Wind) -> DVec3 {
@@ -110,7 +121,7 @@ pub fn particles_let_go(
             |entity| Some(upward.get(entity).ok()?.1?.parent()),
         );
 
-        trail.goes_on(particles, stands(&standing), wind, STEP);
+        trail.goes_on(&LetsGo::from(particles), stands(&standing), wind, STEP);
     }
 }
 
@@ -130,9 +141,11 @@ pub fn particles_begin(
             );
         }
 
-        commands
-            .entity(entity)
-            .insert(Trail::begun(particles, stands(standing), wind));
+        commands.entity(entity).insert(Trail::begun(
+            &LetsGo::from(particles),
+            stands(standing),
+            wind,
+        ));
     }
 }
 
@@ -160,20 +173,22 @@ pub fn particles_hold_still(
     }
 
     tried.owed = tried.owed.min(STEP);
+    tried.steps = steps;
 
     for (entity, particles, standing, mut trail) in &mut emitters {
         let stands = stands(standing);
+        let lets = LetsGo::from(particles);
 
         if !tried.of.contains(&entity) {
-            trail.holds_still(particles, stands, wind);
+            trail.holds_still(&lets, stands, wind);
 
             continue;
         }
 
-        trail.is_tried(particles, stands, wind, SECONDS_BETWEEN_BURSTS_TRIED);
+        trail.is_tried(&lets, stands, wind);
 
         for _ in 0..steps {
-            trail.goes_on(particles, stands, wind, STEP);
+            trail.goes_on(&lets, stands, wind, STEP);
         }
     }
 }
@@ -187,7 +202,7 @@ pub fn tries_out<'a>(world: &mut Entities, chosen: impl IntoIterator<Item = &'a 
     let mut of = EntityHashSet::default();
 
     while let Some(entity) = below.pop() {
-        if world.get::<Particles>(entity).is_some() {
+        if world.get::<Particles>(entity).is_some() || world.get::<Effect>(entity).is_some() {
             of.insert(entity);
         }
 
@@ -291,12 +306,14 @@ pub fn whose(entity: Entity) -> u64 {
 
 pub fn emitters_into(
     world: &mut Entities,
-    pages_of: impl Fn(&Particles) -> Option<Pages>,
+    pages_of: impl Fn(&str, [u32; 2]) -> Option<Pages>,
     emitters: &mut Vec<Emitter>,
 ) {
     let clock = *world.resource::<Clock>();
     let tried = world.resource::<TriedOut>().owed.div_duration_f64(STEP);
     let mut all = world.query_filtered::<(Entity, &Particles, &Standing, &Trail), Without<Afar>>();
+    let mut effects =
+        world.query_filtered::<(Entity, &Effect, &Standing, &Playing), Without<Afar>>();
 
     let is_flat = world
         .query_filtered::<(), (With<Flat>, With<Whole>)>()
@@ -306,14 +323,15 @@ pub fn emitters_into(
     let known = world.resource::<Known>();
     let layers = world.resource::<Layers>();
 
-    let shown = |entity: Entity, particles: &Particles, standing: &Standing, trail: &Trail| {
-        let share = if trail.is_being_tried() {
+    let share_of = |trail: &Trail| {
+        if trail.is_being_tried() {
             tried.min(1.0)
         } else {
             f64::from(clock.share_of_a_step)
-        };
-
-        let mut trail = trail.shown(share);
+        }
+    };
+    let shown = |entity: Entity, particles: &Particles, standing: &Standing, trail: &Trail| {
+        let mut trail = trail.shown(share_of(trail));
         let gone_by = layers.gone_by(entity);
 
         for knot in &mut trail {
@@ -323,9 +341,14 @@ pub fn emitters_into(
         Emitter {
             whose: whose(entity),
             number: particles.number,
-            puffs: puffs(particles, standing.scale(), pages_of(particles)),
+            puffs: puffs(
+                particles,
+                standing.scale(),
+                pages_of(&particles.picture, [particles.columns, particles.rows]),
+            ),
             trail,
             meets: None,
+            course: None,
         }
     };
     let splash_of = |entity: Entity, particles: &Particles| -> Option<Splash> {
@@ -363,13 +386,28 @@ pub fn emitters_into(
             ..shown(entity, particles, standing, trail)
         }
     }));
+    emitters.extend(
+        effects
+            .iter(world)
+            .flat_map(|(entity, effect, standing, playing)| {
+                let played = Played {
+                    whose: whose(entity),
+                    number: effect.number,
+                    scale: standing.scale(),
+                    is_flat,
+                };
+
+                playing.emitters(played, share_of, layers.gone_by(entity), &pages_of)
+            }),
+    );
 }
 
 fn changes(
     world: &mut Entities,
     call: &Call<'_>,
     field: &'static str,
-    change: impl FnOnce(&mut Particles),
+    of_particles: impl FnOnce(&mut Particles),
+    of_an_effect: impl FnOnce(&mut Effect),
 ) -> Result<Said, Refusal> {
     let entity = call.entity(0)?;
 
@@ -377,27 +415,51 @@ fn changes(
         return Err(Refusal::Gone);
     }
 
-    let mut particles = world.get_mut::<Particles>(entity).ok_or(Refusal::Without {
-        part: Particles::NAME,
-    })?;
+    let part = if let Some(mut particles) = world.get_mut::<Particles>(entity) {
+        of_particles(&mut particles);
 
-    change(&mut particles);
-    a_script_wrote(world, entity, Particles::NAME, &[field]);
+        Particles::NAME
+    } else if let Some(mut effect) = world.get_mut::<Effect>(entity) {
+        of_an_effect(&mut effect);
+
+        Effect::NAME
+    } else {
+        return Err(Refusal::Without {
+            part: Particles::NAME,
+        });
+    };
+
+    a_script_wrote(world, entity, part, &[field]);
 
     Ok(Said::Nothing)
 }
 
 fn burst(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
     let count = call.number(1)?.clamp(0.0, MOST_AT_ONCE) as u32;
-    changes(world, call, "let_go", |particles| {
-        particles.let_go = particles.let_go.wrapping_add(count);
-    })
+
+    changes(
+        world,
+        call,
+        "let_go",
+        |particles| particles.let_go = particles.let_go.wrapping_add(count),
+        |effect| effect.let_go = effect.let_go.wrapping_add(count),
+    )
+}
+
+fn plays(world: &mut Entities, call: &Call<'_>, plays: bool) -> Result<Said, Refusal> {
+    changes(
+        world,
+        call,
+        "plays",
+        |particles| particles.plays = plays,
+        |effect| effect.plays = plays,
+    )
 }
 
 fn start(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
-    changes(world, call, "plays", |particles| particles.plays = true)
+    plays(world, call, true)
 }
 
 fn stop(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
-    changes(world, call, "plays", |particles| particles.plays = false)
+    plays(world, call, false)
 }

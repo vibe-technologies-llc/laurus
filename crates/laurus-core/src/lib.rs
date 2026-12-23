@@ -12,6 +12,7 @@ mod reading;
 pub mod river;
 pub mod sea;
 mod spans;
+pub mod steps;
 mod through;
 
 pub use crate::{

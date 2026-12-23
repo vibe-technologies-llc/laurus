@@ -1,15 +1,20 @@
-use std::{f64::consts::TAU, time::Duration};
+use std::{f64::consts::TAU, sync::Arc, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::DVec3;
 use laurus_render::{AtASurface, Emitter, MOST_KNOTS};
 use laurus_scene::{
-    Between, Clock, Flat, Id, Particles, Place, Scene, Standing, Whole, Wind, Written,
+    Between, Clock, Effect, Flat, Id, Particles, Place, Scene, Standing, Whole, Wind, Written,
+    effect::{EffectFile, Others},
 };
 use laurus_script::{Faults, Script, Scripts};
 
-use super::{emitters_into, the_tried_go_on, tries_out};
-use crate::game::Game;
+use super::{
+    KnownEffects,
+    effects::{KnownEffect, an_effect_waits_to_begin},
+    emitters_into, the_tried_go_on, tries_out,
+};
+use crate::{game::Game, motion::Value};
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const FILE: &str = "sparks.rhai";
@@ -90,7 +95,7 @@ fn begun_with(script: &str) -> Game {
 fn only(game: &mut Game) -> Emitter {
     let mut emitters = Vec::new();
 
-    emitters_into(&mut game.world, |_| None, &mut emitters);
+    emitters_into(&mut game.world, |_, _| None, &mut emitters);
 
     assert_eq!(emitters.len(), 1);
 
@@ -329,7 +334,7 @@ fn striking(strikes: &str, splashes: &str) -> Particles {
 fn those_that_strike(game: &mut Game) -> Vec<Emitter> {
     let mut emitters = Vec::new();
 
-    emitters_into(&mut game.world, |_| None, &mut emitters);
+    emitters_into(&mut game.world, |_, _| None, &mut emitters);
     emitters.retain(|emitter| emitter.meets.is_some());
 
     emitters
@@ -410,4 +415,215 @@ fn a_script_says_what_they_do_where_they_strike() {
 
     assert_eq!(meets.does, AtASurface::Slides);
     assert_eq!(meets.keeps_along.to_bits(), 0.25_f32.to_bits());
+}
+
+const FIREWORKS: &str = include_str!("../../../../scenes/effects/fireworks.toml");
+const FIRE: &str = include_str!("../../../../scenes/effects/fire.toml");
+const HEIGHT: &str = "how-high";
+const PLAYED: &str = "played.toml";
+const BANG: &str = r#"laurus = "effect"
+version = 1
+
+[nodes.goes]
+is = "births"
+a_second = 60
+burst = 20
+waits = 0.5
+goes_on = 1
+
+[nodes.bang]
+is = "emitter"
+births = "goes"
+life = 5
+"#;
+
+fn knows(game: &mut Game, text: &str) {
+    let nodes = EffectFile::read(text).expect("an effect").nodes().clone();
+
+    let known = KnownEffect {
+        nodes,
+        others: Others::new(),
+    };
+
+    game.world
+        .resource_mut::<KnownEffects>()
+        .0
+        .insert(PLAYED.to_owned(), Arc::new(known));
+}
+
+fn playing(text: &str) -> (Game, Entity) {
+    let mut game = Game::default();
+
+    knows(&mut game, text);
+
+    let effect = Effect {
+        file: PLAYED.to_owned(),
+        ..Effect::default()
+    };
+    let entity = game.world.spawn((standing(), effect)).id();
+
+    game.advance(Duration::ZERO);
+
+    (game, entity)
+}
+
+fn all(game: &mut Game) -> Vec<Emitter> {
+    let mut emitters = Vec::new();
+
+    emitters_into(&mut game.world, |_, _| None, &mut emitters);
+    emitters
+}
+
+fn births_of(game: &mut Game) -> f64 {
+    let emitters = all(game);
+    let trail = &emitters[0].trail;
+
+    trail[trail.len() - 1].births
+}
+
+#[test]
+fn every_emitter_of_an_effect_is_let_go_with_what_lets_it_go() {
+    let (mut fire, _) = playing(FIRE);
+    let (mut fireworks, _) = playing(FIREWORKS);
+
+    let burns = all(&mut fire);
+    let bursts = all(&mut fireworks);
+
+    let let_go = |emitter: &Emitter| {
+        emitter
+            .course
+            .as_ref()
+            .is_some_and(|course| course.let_go.is_some())
+    };
+
+    assert_eq!(burns.len(), 3);
+    assert!(burns.iter().all(|emitter| emitter.count() > 10));
+    assert_eq!(bursts.len(), 3);
+    assert_eq!(bursts.iter().filter(|emitter| let_go(emitter)).count(), 2);
+}
+
+#[test]
+fn an_effect_is_let_go_the_same_at_any_frame_rate() {
+    let gone = |frames: u32, each: Duration| {
+        let (mut game, _) = playing(FIREWORKS);
+
+        for _ in 0..frames {
+            game.advance(each);
+        }
+
+        all(&mut game)
+    };
+    let smooth = gone(200, Duration::from_millis(5));
+    let rough = gone(20, Duration::from_millis(50));
+
+    for (one, other) in smooth.iter().zip(&rough) {
+        assert_eq!(one.whose, other.whose);
+        assert_eq!(one.count(), other.count());
+        assert_eq!(one.puffs, other.puffs);
+    }
+}
+
+#[test]
+fn a_value_below_an_effect_is_heeded_as_it_goes_on() {
+    let (mut game, entity) = playing(FIRE);
+
+    let value = game
+        .world
+        .spawn((
+            Value {
+                name: HEIGHT.to_owned(),
+                number: 0.5,
+                ..Value::default()
+            },
+            ChildOf(entity),
+        ))
+        .id();
+    let fastest = |game: &mut Game| {
+        game.advance(A_SIXTIETH);
+
+        all(game)
+            .iter()
+            .map(|emitter| emitter.puffs.speed)
+            .fold(f32::INFINITY, f32::min)
+    };
+
+    assert!((fastest(&mut game) - 0.5).abs() < 1e-6);
+
+    game.world.get_mut::<Value>(value).expect("a value").number = 0.8;
+
+    assert!((fastest(&mut game) - 0.8).abs() < 1e-6);
+}
+
+#[test]
+fn an_effect_changed_as_it_plays_goes_on_from_where_it_is() {
+    let (mut game, _) = playing(FIRE);
+
+    for _ in 0..60 {
+        game.advance(A_SIXTIETH);
+    }
+
+    let before = all(&mut game);
+
+    knows(&mut game, &FIRE.replace("a_second = 110", "a_second = 220"));
+    game.advance(A_SIXTIETH);
+
+    let after = all(&mut game);
+
+    assert_eq!(before.len(), after.len());
+
+    for (before, after) in before.iter().zip(&after) {
+        let [was, is] = [before, after].map(|emitter| *emitter.trail.last().expect("a knot"));
+
+        assert_eq!(before.whose, after.whose);
+        assert!(is.seconds > was.seconds);
+        assert!(is.births >= was.births && is.births < was.births + 5.0);
+    }
+
+    knows(
+        &mut game,
+        &FIRE.replace("speed = \"how-high\"", "speed = \"nothing\""),
+    );
+    game.advance(A_SIXTIETH);
+
+    assert_eq!(all(&mut game).len(), after.len());
+}
+
+#[test]
+fn what_waits_and_ends_is_let_go_within_its_time_and_again_as_it_is_asked() {
+    let (mut game, entity) = playing(BANG);
+    let after = |game: &mut Game, steps: u32| {
+        for _ in 0..steps {
+            game.advance(A_SIXTIETH);
+        }
+
+        births_of(game)
+    };
+    let is_near = |found: f64, wanted: f64| {
+        assert!((found - wanted).abs() < 1.5, "{found} for {wanted}");
+    };
+
+    is_near(after(&mut game, 28), 0.0);
+    is_near(after(&mut game, 32), 50.0);
+    is_near(after(&mut game, 120), 80.0);
+
+    game.world
+        .get_mut::<Effect>(entity)
+        .expect("an effect")
+        .let_go += 1;
+
+    is_near(after(&mut game, 20), 80.0);
+    is_near(after(&mut game, 120), 160.0);
+}
+
+#[test]
+fn a_faulty_effect_is_told_once_and_plays_once_it_is_put_right() {
+    let (mut game, _) = playing(&FIRE.replace("speed = \"how-high\"", "speed = \"nothing\""));
+
+    assert!(all(&mut game).is_empty());
+    assert!(!an_effect_waits_to_begin(&mut game.world));
+
+    knows(&mut game, FIRE);
+    game.advance(A_SIXTIETH);
+
+    assert_eq!(all(&mut game).len(), 3);
 }

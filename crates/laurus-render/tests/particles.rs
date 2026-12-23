@@ -74,6 +74,7 @@ pub(crate) fn one_at(whose: u64, at: DVec3, puffs: Puffs, seconds: f64) -> Emitt
             knot(seconds, 1.0, at),
         ],
         meets: None,
+        course: None,
     }
 }
 

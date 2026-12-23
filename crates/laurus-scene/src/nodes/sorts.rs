@@ -1,4 +1,11 @@
+mod of_effects;
+
 use std::{borrow::Cow, fmt};
+
+pub use self::of_effects::{
+    A_BALL, A_BOX, A_POINT, A_RING, ALONG_ITS_WAY, ALREADY_GOING, AS_IT_STRIKES, AT_ITS_BIRTH,
+    AT_ITS_END, COLUMNS, DOES, ROWS, SEED, SHAPE, WHEN,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Carries {
@@ -11,6 +18,18 @@ pub enum Carries {
     Spot,
     Sides,
     Surface,
+    Births,
+    Motion,
+    Look,
+    Strikes,
+    Particles,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Making {
+    #[default]
+    Material,
+    Effect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,6 +64,19 @@ pub enum Sort {
     Group,
     Takes,
     Gives,
+    Chance,
+    Life,
+    LifeCurve,
+    LifeColours,
+    Born,
+    Handed,
+    Births,
+    LetGo,
+    Moves,
+    Looks,
+    Strikes,
+    Emitter,
+    Effect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +91,7 @@ pub enum Unwired {
     Normal,
     PlainSurface,
     ItsOwnPicture,
+    Plain(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +125,7 @@ pub enum Holds {
     OneOf(&'static [&'static str]),
     Words,
     File,
+    EffectFile,
     Text(&'static str),
     Stops { are_colours: bool },
     Named,
@@ -210,7 +244,7 @@ const SURFACE: Of = Of::This(Carries::Surface);
 const OFFERS: Setting = setting(
     OFFERED,
     Holds::Flag(true),
-    "Whether it stands among the rows of the material by its name, and a material made after this one sets it anew.",
+    "Whether it is set from outside by its name: by a material made after this one, or by whatever plays this effect.",
 );
 const HINTS: Setting = setting(
     HINT,
@@ -1003,7 +1037,7 @@ pub(super) static ABOUT: [About; 30] = [
 ];
 
 impl Carries {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 14] = [
         Self::Number,
         Self::Two,
         Self::Three,
@@ -1013,6 +1047,11 @@ impl Carries {
         Self::Spot,
         Self::Sides,
         Self::Surface,
+        Self::Births,
+        Self::Motion,
+        Self::Look,
+        Self::Strikes,
+        Self::Particles,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1026,6 +1065,11 @@ impl Carries {
             Self::Spot => "spot",
             Self::Sides => "sides",
             Self::Surface => "surface",
+            Self::Births => "births",
+            Self::Motion => "motion",
+            Self::Look => "look",
+            Self::Strikes => "strikes",
+            Self::Particles => "particles",
         }
     }
 
@@ -1046,6 +1090,11 @@ impl Carries {
                 | (Self::Spot, Self::Spot | Self::Two | Self::Three)
                 | (Self::Sides, Self::Sides)
                 | (Self::Surface, Self::Surface)
+                | (Self::Births, Self::Births)
+                | (Self::Motion, Self::Motion)
+                | (Self::Look, Self::Look)
+                | (Self::Strikes, Self::Strikes)
+                | (Self::Particles, Self::Particles)
         )
     }
 
@@ -1054,7 +1103,7 @@ impl Carries {
             Self::Number => Some(1),
             Self::Two => Some(2),
             Self::Three | Self::Colour => Some(3),
-            Self::Switch | Self::Picture | Self::Spot | Self::Sides | Self::Surface => None,
+            _ => None,
         }
     }
 
@@ -1065,6 +1114,10 @@ impl Carries {
             Self::Picture => Unwired::ItsOwnPicture,
             Self::Spot | Self::Sides => Unwired::Spot,
             Self::Surface => Unwired::PlainSurface,
+
+            Self::Births | Self::Motion | Self::Look | Self::Strikes | Self::Particles => {
+                Unwired::Plain("the usual")
+            }
         }
     }
 }
@@ -1081,17 +1134,57 @@ impl fmt::Display for Carries {
             Self::Spot => "a place on the pictures",
             Self::Sides => "three sides",
             Self::Surface => "a surface",
+            Self::Births => "what is let go",
+            Self::Motion => "a movement",
+            Self::Look => "a look",
+            Self::Strikes => "what strikes",
+            Self::Particles => "particles",
         })
     }
 }
 
 impl Sort {
     pub fn all() -> impl Iterator<Item = &'static About> {
-        ABOUT.iter()
+        ABOUT.iter().chain(&of_effects::ABOUT)
+    }
+
+    pub fn all_of(making: Making) -> impl Iterator<Item = &'static About> {
+        Self::all().filter(move |about| about.sort.is_of(making))
     }
 
     pub const fn about(self) -> &'static About {
-        &ABOUT[self as usize]
+        let at = self as usize;
+
+        if at < ABOUT.len() {
+            &ABOUT[at]
+        } else {
+            &of_effects::ABOUT[at - ABOUT.len()]
+        }
+    }
+
+    pub const fn is_of(self, making: Making) -> bool {
+        match self {
+            Self::Number
+            | Self::Colour
+            | Self::Switch
+            | Self::Reckon
+            | Self::Shaped
+            | Self::Mix
+            | Self::Remap
+            | Self::Ramp
+            | Self::Curve
+            | Self::Apart
+            | Self::Together
+            | Self::Group
+            | Self::Takes
+            | Self::Gives => true,
+
+            _ => matches!(making, Making::Effect) == (self as usize >= ABOUT.len()),
+        }
+    }
+
+    pub const fn has_stops_of_colours(self) -> bool {
+        matches!(self, Self::Ramp | Self::LifeColours)
     }
 
     pub fn named(name: &str) -> Option<Self> {
@@ -1105,9 +1198,31 @@ impl Sort {
     }
 }
 
+impl Carries {
+    pub const fn is_of(self, making: Making) -> bool {
+        match self {
+            Self::Number | Self::Two | Self::Three | Self::Colour | Self::Switch => true,
+
+            Self::Picture | Self::Spot | Self::Sides | Self::Surface => {
+                matches!(making, Making::Material)
+            }
+
+            Self::Births | Self::Motion | Self::Look | Self::Strikes | Self::Particles => {
+                matches!(making, Making::Effect)
+            }
+        }
+    }
+}
+
 impl Socket {
     pub fn accepts(&self, given: Carries) -> bool {
         given.joins(self.takes) || self.also == Some(given)
+    }
+}
+
+impl Setting {
+    pub const fn names_a_file(&self) -> bool {
+        matches!(self.holds, Holds::File | Holds::EffectFile)
     }
 }
 
@@ -1119,11 +1234,11 @@ impl About {
 
 #[cfg(test)]
 mod tests {
-    use super::{ABOUT, Carries, Holds, OF, Of, Sort, WIDTHS};
+    use super::{Carries, Holds, OF, Of, Sort, WIDTHS};
 
     #[test]
     fn every_sort_is_told_in_its_own_row_by_a_name_no_other_has() {
-        for (at, about) in ABOUT.iter().enumerate() {
+        for (at, about) in Sort::all().enumerate() {
             assert_eq!(about.sort as usize, at, "{}", about.name);
             assert_eq!(Sort::named(about.name), Some(about.sort));
             assert!(about.says.ends_with('.'), "{}", about.name);
@@ -1132,7 +1247,7 @@ mod tests {
 
     #[test]
     fn what_goes_by_the_width_of_its_node_has_a_setting_of_that_width() {
-        for about in &ABOUT {
+        for about in Sort::all() {
             let goes_by_it = about.takes.iter().any(|taken| taken.of == Of::TheNode)
                 || about.gives.iter().any(|given| given.of == Of::TheNode);
             let of = about.setting(OF).map(|setting| setting.holds);

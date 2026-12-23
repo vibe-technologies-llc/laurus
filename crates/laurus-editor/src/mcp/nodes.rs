@@ -1,6 +1,6 @@
 use laurus_scene::{
     MaterialFile,
-    nodes::{About, Holds, Node, Sort, Unwired},
+    nodes::{About, Holds, Making, Node, Sort, Unwired},
 };
 use serde_json::{Value, json};
 
@@ -66,6 +66,7 @@ fn held(holds: Holds) -> String {
         Holds::Words => "words".to_owned(),
         Holds::File => "a picture of the project".to_owned(),
         Holds::Shared => "the name of a value the project shares".to_owned(),
+        Holds::EffectFile => "a file of an effect of the project".to_owned(),
         Holds::Text(usual) => format!("lines of Slang, {usual:?} unsaid"),
 
         Holds::Stops { are_colours: true } => {
@@ -91,6 +92,7 @@ fn unwired(unwired: Unwired, many: usize) -> Value {
         Unwired::Normal => json!("as the thing faces"),
         Unwired::PlainSurface => json!("a plain surface"),
         Unwired::ItsOwnPicture => json!("the picture of its own"),
+        Unwired::Plain(said) => json!(said),
     }
 }
 
@@ -138,7 +140,7 @@ fn sort_described(about: &About) -> Value {
 }
 
 pub fn described() -> Value {
-    let sorts: Vec<Value> = Sort::all().map(sort_described).collect();
+    let sorts: Vec<Value> = Sort::all_of(Making::Material).map(sort_described).collect();
 
     json!({
         "part": NAME,
@@ -168,7 +170,7 @@ mod tests {
         let told = described();
         let sorts = told["sorts"].as_array().expect("sorts");
 
-        assert_eq!(sorts.len(), Sort::all().count());
+        assert_eq!(sorts.len(), Sort::all_of(Making::Material).count());
         assert!(sorts.iter().any(|sort| {
             sort["is"] == "noise" && sort["takes"][1]["unsaid_it_is"] == json!(4.0)
         }));

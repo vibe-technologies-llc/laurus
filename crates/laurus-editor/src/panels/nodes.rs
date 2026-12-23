@@ -107,6 +107,7 @@ pub fn said_of_nothing_wired(unwired: Unwired, takes: Carries) -> String {
         Unwired::Normal => "as it is".to_owned(),
         Unwired::PlainSurface => "a plain one".to_owned(),
         Unwired::ItsOwnPicture => "its own".to_owned(),
+        Unwired::Plain(said) => said.to_owned(),
     }
 }
 
@@ -133,7 +134,11 @@ pub const fn colour_among(sort: Sort) -> Color32 {
         | Sort::Seconds => look::HOOK,
 
         Sort::Noise | Sort::Cells => look::HANDLE,
-        Sort::Relief | Sort::Surface | Sort::Layer | Sort::End => look::ACCENT,
+
+        Sort::Relief | Sort::Surface | Sort::Layer | Sort::End | Sort::Emitter | Sort::Effect => {
+            look::ACCENT
+        }
+
         Sort::Code | Sort::Group | Sort::Takes | Sort::Gives => look::QUOTED,
         _ => look::VERB,
     }
@@ -161,6 +166,13 @@ pub const fn icon_of(sort: Sort) -> Icon {
         Sort::Group => Icon::Folder,
         Sort::Takes => Icon::Open,
         Sort::Gives => Icon::Closed,
+        Sort::Chance => Icon::Cloud,
+        Sort::Life | Sort::LifeCurve => Icon::Lanes,
+        Sort::LifeColours | Sort::Looks => Icon::Paint,
+        Sort::Born | Sort::Handed | Sort::LetGo => Icon::Hierarchy,
+        Sort::Births | Sort::Emitter | Sort::Effect => Icon::Ball,
+        Sort::Moves => Icon::Place,
+        Sort::Strikes => Icon::Terrain,
     }
 }
 

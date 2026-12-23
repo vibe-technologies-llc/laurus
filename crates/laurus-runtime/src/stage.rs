@@ -89,7 +89,9 @@ use crate::{
     packs::PACKS,
     pads::Pads,
     parallax::{Layers, layers_go_by},
-    particles::{PicturesOfParticles, emitters_into, reach_of_particles, the_tried_go_on},
+    particles::{
+        EffectFiles, PicturesOfParticles, emitters_into, reach_of_particles, the_tried_go_on,
+    },
     person::who_is_played_takes_the_seat,
     placed::{LaidFlat, Placed},
     prefabs::PrefabFiles,
@@ -210,6 +212,7 @@ pub struct Stage {
     sprites: Sprites,
     shapes: Shapes,
     of_particles: PicturesOfParticles,
+    of_effects: EffectFiles,
     of_decals: PicturesOfDecals,
     of_the_sky: PictureOfTheSky,
     tables: GradingTables,
@@ -788,6 +791,7 @@ impl Stage {
             Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let strewing = Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let sprites = Sprites::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let of_effects = EffectFiles::of(roots.clone(), &watcher);
         let of_particles =
             PicturesOfParticles::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_decals =
@@ -894,6 +898,7 @@ impl Stage {
             sprites,
             shapes: Shapes::default(),
             of_particles,
+            of_effects,
             of_decals,
             of_the_sky,
             tables,
@@ -965,6 +970,7 @@ impl Stage {
             .or_else(|| self.strewing.is_bringing())
             .or_else(|| self.sprites.is_bringing())
             .or_else(|| self.of_particles.is_bringing())
+            .or_else(|| self.of_effects.is_bringing())
             .or_else(|| self.of_decals.is_bringing())
             .or_else(|| self.of_the_sky.is_bringing())
             .or_else(|| self.tables.is_bringing())
@@ -977,6 +983,7 @@ impl Stage {
             .chain(self.strewing.missing())
             .chain(self.sprites.missing())
             .chain(self.of_particles.missing())
+            .chain(self.of_effects.missing())
             .chain(self.of_decals.missing())
             .chain(self.of_the_sky.missing())
             .chain(self.tables.missing())
@@ -1860,6 +1867,14 @@ impl Stage {
         self.game.sounds_its_shores_before_a_step();
         self.sprites
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+
+        if self
+            .of_effects
+            .follow_until_all_is_here(&mut self.game.world)
+        {
+            self.game.advance(Duration::ZERO);
+        }
+
         self.of_particles
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.of_decals
@@ -2038,6 +2053,7 @@ impl Stage {
         {
             let _particles = span("follow the particles");
 
+            self.of_effects.follow(&mut self.game.world);
             self.of_particles
                 .follow(&mut self.game.world, &mut self.world);
         }
@@ -2189,7 +2205,7 @@ impl Stage {
 
         emitters_into(
             world,
-            |particles| of_particles.pages_of(particles),
+            |picture, pages| of_particles.pages_of(picture, pages),
             &mut shown.emitters,
         );
         decals_into(world, of_decals, &mut shown.decals);
