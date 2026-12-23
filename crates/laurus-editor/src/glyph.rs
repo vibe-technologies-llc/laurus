@@ -10,7 +10,7 @@ use crate::look;
 const HALVES_A_POINT: f32 = 2.0;
 const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 108] = [
+const PARTS: [(&str, Icon); 111] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -22,6 +22,9 @@ const PARTS: [(&str, Icon); 108] = [
     ("river", Icon::Water),
     ("road", Icon::Terrain),
     ("fluid", Icon::Water),
+    ("basin", Icon::Water),
+    ("opening", Icon::Water),
+    ("gauge", Icon::Water),
     ("region", Icon::Region),
     ("shared", Icon::Region),
     ("lamp", Icon::Lamp),

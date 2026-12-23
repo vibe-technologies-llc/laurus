@@ -55,6 +55,7 @@ const RADIUS_OF_WHAT_HAS_NONE: f32 = 0.4;
 const SIDES_OF_A_CIRCLE: usize = 32;
 const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
 const PLACE: &str = "place";
+const SHOWN_BY_THEIR_REACH: [&str; 2] = ["basin", "opening"];
 const IN_THE_WORLD: [&str; 2] = [PLACE, "label"];
 const THE_SKY: &str = "the sky";
 const THE_SAME_SPOT: f32 = 4.0;
@@ -2069,6 +2070,12 @@ impl Viewport {
                 box_about(&standing, size, line);
             }
 
+            if is_shown_by_its_reach(written)
+                && let Some(reach) = stage.reach_of(id)
+            {
+                edges_between(corners_of(&reach), line);
+            }
+
             if let Some(lamp) = written.part::<Lamp>() {
                 circle(&standing, 0.0, lamp.radius, line);
 
@@ -2078,6 +2085,12 @@ impl Viewport {
             }
         }
     }
+}
+
+fn is_shown_by_its_reach(written: &Written) -> bool {
+    SHOWN_BY_THEIR_REACH
+        .iter()
+        .any(|part| written.parts.contains_key(*part))
 }
 
 fn is_hidden_by(label: &PanelThere, found: Option<&Pointed>) -> bool {
