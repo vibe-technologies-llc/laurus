@@ -36,6 +36,7 @@ mod particles;
 mod peeks;
 mod placings;
 mod plots;
+mod plumb;
 mod probes;
 mod projector;
 mod rays;
@@ -99,6 +100,7 @@ pub use crate::{
         Pages, ParticlesDrawn, Puffs, Splash,
     },
     placings::Placings,
+    plumb::{ItsOwn, MOST_PLUMBS, Met, Plumb, Plumbs, Sounded},
     projector::{Projected, Projector, Samples},
     rays::Rays,
     reconstructor::{Guide, ReconstructedBy, Unreconstructed},

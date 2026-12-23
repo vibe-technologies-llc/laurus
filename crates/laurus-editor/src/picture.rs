@@ -1,5 +1,6 @@
 use std::{
     collections::VecDeque,
+    mem,
     path::Path,
     thread,
     time::{Duration, Instant},
@@ -12,7 +13,7 @@ use laurus_platform::{
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
-    captured_under, frames_told, scene_asked_for, without_a_window_beside,
+    captured_under, frames_told, scene_asked_for, sounded_under, without_a_window_beside,
 };
 
 use crate::{
@@ -188,6 +189,7 @@ pub fn taken(
     let mut peeks_at = None;
     let mut told = VecDeque::new();
     let mut lands_on_the_ground = None;
+    let mut met = Vec::new();
 
     let brings_files = stands
         .does
@@ -267,6 +269,7 @@ pub fn taken(
                     stage: &mut stage,
                     view,
                     found: lands_on_the_ground.take(),
+                    met: mem::take(&mut met),
                 }),
             })
             .map_err(runtime)?;
@@ -283,6 +286,12 @@ pub fn taken(
         stage
             .lays_its_whole_interface(world_in, &view)
             .map_err(runtime)?;
+
+        if let Some(asked) = overseen.asks_what_is_met {
+            met.push(
+                sounded_under(&gpu, &mut stage, view, world_in.size, &asked).map_err(runtime)?,
+            );
+        }
 
         points_at = stands
             .shapes

@@ -20,7 +20,7 @@ use laurus_platform::{
 };
 use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Eyes, Gpu, Likeness, LikenessId, Outlines, Overlay,
-    Presents, Renderer, Seen, Shot, Showing, Validation, View,
+    Presents, Renderer, Seen, Shot, Showing, Sounded, Validation, View,
 };
 use laurus_scene::Clock;
 
@@ -107,6 +107,7 @@ struct Playing {
     walk: Walk,
     menu: Option<Menu>,
     found: Option<Option<Pointed>>,
+    met: Vec<Sounded>,
     awaits_what_is_pasted: bool,
     awaits_what_is_selected: Option<[f32; 2]>,
     watched_before_it_stood: Option<(Option<Entity>, Option<View>)>,
@@ -846,6 +847,7 @@ impl Session {
                     walk: Walk::from(view),
                     menu: None,
                     found: None,
+                    met: Vec::new(),
                     awaits_what_is_pasted: false,
                     awaits_what_is_selected: None,
                     watched_before_it_stood: None,
@@ -1109,6 +1111,7 @@ impl Session {
                 Shown::Playing(playing) => Some(Watched {
                     view: playing.looks().view,
                     found: playing.found.take(),
+                    met: mem::take(&mut playing.met),
                     stage: &mut playing.stage,
                 }),
                 Shown::Pattern | Shown::Opening(_) => None,
@@ -1338,6 +1341,7 @@ impl Session {
                         },
                         points_at: overseen.asks_what_is_at,
                         sights: &sights,
+                        plumbs: overseen.asks_what_is_met.as_deref(),
                     }))
                 }
             }
@@ -1386,6 +1390,10 @@ impl Session {
             && let Some(seen) = self.renderer.take_what_was_seen()
         {
             hears_what_was_seen(&mut playing.stage.game.world, &seen);
+        }
+
+        if let Shown::Playing(playing) = &mut self.shown {
+            playing.met.extend(self.renderer.take_what_was_met());
         }
 
         if drawn == Drawn::Skipped {

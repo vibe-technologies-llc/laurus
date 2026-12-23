@@ -15,6 +15,7 @@ use super::{
     posing::{self, Joints, Posing},
     reaches::Reaches,
     senses,
+    settling::{Following, Settler},
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of},
@@ -113,6 +114,7 @@ struct Gripped {
     stood: Vec<Stood>,
     keying: Option<Keying>,
     hand: Hand,
+    following: Option<Following>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -196,7 +198,9 @@ pub struct Viewport {
     pub metres_to_the_middle: f32,
     freely: Vec3,
     had_the_keys: Option<usize>,
-    in_a_plane: bool,
+    pub(super) in_a_plane: bool,
+    pub(super) settler: Settler,
+    caught: Option<DVec3>,
 }
 
 pub struct Sight<'a> {
@@ -236,6 +240,8 @@ impl Default for Viewport {
             held: [None; MOST_VIEWS],
             worked_in: 0,
             in_a_plane: false,
+            settler: Settler::default(),
+            caught: None,
         }
     }
 }
@@ -298,7 +304,7 @@ impl Boxes {
     }
 }
 
-fn corners_of(reach: &Reach) -> [DVec3; 8] {
+pub fn corners_of(reach: &Reach) -> [DVec3; 8] {
     let [least, most] = reach.within;
 
     std::array::from_fn(|corner| {
@@ -747,6 +753,16 @@ impl Viewport {
             .filter(|_| response.hovered() || self.is_at_work());
 
         self.outline(bench, sight.stage, &camera, &painter);
+
+        if let Some(at) = self.caught.and_then(|caught| camera.shows(caught)) {
+            painter.circle(
+                at,
+                look::PAD * 0.5,
+                look::ACCENT,
+                look::hairline(painter.ctx(), look::UNDER_ALL),
+            );
+        }
+
         self.dollies.paint(bench, sight.stage, &camera, &painter);
         self.reaches.paint(bench, sight.stage, &camera, &painter);
         self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
@@ -1369,18 +1385,23 @@ impl Viewport {
     ) {
         let hand = bench.hand();
 
+        let along_surfaces = bench.tool == Tool::Move && !self.in_a_plane;
+        let is_always_along = bench.follows_surfaces;
+
         let Some(document) = &mut bench.document else {
             return;
         };
-        let (pressed, down, pointer, snaps, stops) = ui.input(|input| {
+        let (pressed, down, pointer, snaps, stops, holds_shift) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
                 input.pointer.latest_pos(),
                 input.modifiers.command,
                 input.key_pressed(Key::Escape),
+                input.modifiers.shift,
             )
         });
+        let follows = along_surfaces && (holds_shift || is_always_along);
 
         if let (true, true, Some(handles), Some(grip), Some(from)) =
             (pressed, response.hovered(), handles, held, pointer)
@@ -1401,25 +1422,47 @@ impl Viewport {
                     .map(|moment| Keying::begins(document, moment, grip, &stood)),
                 stood,
                 hand,
+                following: None,
             });
         }
 
+        let to = self.follows_the_surface((document, stage), camera, (pointer, down), follows);
+
         let Some(gripped) = &self.gripped else {
+            self.caught = None;
+
             return;
         };
 
         if stops {
             document.takes_back(gripped.hand);
             self.gripped = None;
+            self.caught = None;
 
             return;
         }
 
-        if let Some(change) = pointer.and_then(|to| {
+        let landed = gripped
+            .following
+            .as_ref()
+            .and_then(|following| following.change(gripped.handles.at, camera));
+        let freely = || {
             gripped
                 .handles
-                .change(gripped.grip, camera, gripped.from, to, snaps)
-        }) {
+                .change(gripped.grip, camera, gripped.from, to?, snaps)
+        };
+        let is_yet_to_hear = gripped
+            .following
+            .as_ref()
+            .is_some_and(|following| !following.has_heard());
+
+        let change = landed
+            .map(|(change, _)| change)
+            .or_else(|| (!is_yet_to_hear).then(freely).flatten());
+
+        self.caught = landed.and_then(|(_, caught)| caught);
+
+        if let Some(change) = change {
             let stood = gripped
                 .stood
                 .iter()
@@ -1435,10 +1478,54 @@ impl Viewport {
             }
         }
 
-        if !down {
+        let is_let_go = !down
+            && self
+                .gripped
+                .as_mut()
+                .and_then(|gripped| gripped.following.as_mut())
+                .zip(pointer)
+                .is_none_or(|(following, at)| following.is_let_go_at(at));
+
+        if is_let_go {
             document.lets_go();
             self.gripped = None;
+            self.caught = None;
         }
+    }
+
+    fn follows_the_surface(
+        &mut self,
+        (document, stage): (&Document, &Stage),
+        camera: &Camera,
+        (pointer, down): (Option<Pos2>, bool),
+        follows: bool,
+    ) -> Option<Pos2> {
+        let gripped = self.gripped.as_mut()?;
+
+        if follows {
+            let stood = &gripped.stood;
+
+            gripped
+                .following
+                .get_or_insert_with(|| Following::begins(document, stage, stood));
+        } else if down {
+            gripped.following = None;
+        }
+
+        let Some(following) = &gripped.following else {
+            return pointer;
+        };
+        let to = pointer.map(|pointer| following.follows_to(pointer));
+
+        if let Some(to) = to {
+            self.looks_past_what_is_dragged(camera, to);
+        }
+
+        to
+    }
+
+    pub(super) fn following_mut(&mut self) -> Option<&mut Following> {
+        self.gripped.as_mut()?.following.as_mut()
     }
 
     fn clicks(

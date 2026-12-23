@@ -29,6 +29,7 @@ use crate::{
     overlay::{Area, Cover, INK, LIGHT, Layer, Outlines, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
+    plumb::{Plumbed, Plumbs, Sounded},
     rays::Rays,
     reconstructor::ReconstructedBy,
     shaders::{Display, Pattern, Screened, Waiting, pattern, screened, shown, waiting},
@@ -53,6 +54,7 @@ pub struct Seen<'a> {
     pub shot: Shot<'a>,
     pub points_at: Option<[u32; 2]>,
     pub sights: &'a [Sight],
+    pub plumbs: Option<&'a Plumbs>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,6 +97,7 @@ struct ForWorlds {
     developed: Developing,
     developed_underneath: Developing,
     sights: Sights,
+    plumbed: Plumbed,
     likenesses: Likenesses,
 }
 
@@ -113,6 +116,7 @@ pub struct Renderer {
     peeks: Peeks,
     peeks_at: Option<Spot>,
     sights: Sights,
+    plumbed: Plumbed,
     likenesses: Likenesses,
     following: Following,
     display: Display,
@@ -168,6 +172,7 @@ impl Renderer {
                 developed: Developing::onto(&canvas)?,
                 developed_underneath: Developing::onto(&light)?,
                 sights: Sights::new(behind)?,
+                plumbed: Plumbed::new(behind)?,
                 likenesses: Likenesses::new(behind)?,
             })
         })?;
@@ -190,6 +195,7 @@ impl Renderer {
             peeks: Peeks::new(&gpu)?,
             peeks_at: None,
             sights: for_worlds.sights,
+            plumbed: for_worlds.plumbed,
             likenesses: for_worlds.likenesses,
             following: Following {
                 recorder: Recorder::new(gpu.device())?,
@@ -271,6 +277,10 @@ impl Renderer {
         self.sights.take_what_was_seen()
     }
 
+    pub fn take_what_was_met(&mut self) -> Vec<Sounded> {
+        self.plumbed.take_what_was_met()
+    }
+
     pub const fn wants_a_likeness(&mut self, pixels: ImageDescription) {
         self.likenesses.wants(pixels);
     }
@@ -292,6 +302,7 @@ impl Renderer {
             self.recorder.run(Graph::new())?;
             self.likenesses.hears(None, self.recorder.landed());
             self.sights.hears(None, self.recorder.landed());
+            self.plumbed.hears(None, self.recorder.landed());
         }
 
         self.likenesses.none_will_come();
@@ -500,6 +511,7 @@ impl Renderer {
 
         let mut pointing = None;
         let mut looked_for: &[Sight] = &[];
+        let mut lowered_along: Option<&Plumbs> = None;
         let mut standing = None;
         let nobody = Eyes::new();
         let mut others = &nobody;
@@ -515,6 +527,7 @@ impl Renderer {
                     shot,
                     points_at,
                     sights,
+                    plumbs,
                 } = *seen;
 
                 beside.hear_as_does(eye);
@@ -534,6 +547,7 @@ impl Renderer {
 
                 pointing = points_at;
                 looked_for = sights;
+                lowered_along = plumbs;
                 standing = Some(shot.scene.placings);
 
                 (Some((world, eye, readied)), Backdrop::Pattern)
@@ -606,6 +620,7 @@ impl Renderer {
         let mut away = None;
         let mut silhouettes = None;
         let mut asked = None;
+        let mut lowered = None;
         let mut likened = None;
         let mut handed = None;
 
@@ -621,6 +636,10 @@ impl Renderer {
 
             reading = pointing.map(|at| self.painter.found(&mut graph, &painted, at, size));
             asked = self.sights.looks(&mut graph, painted.away, looked_for);
+            lowered = lowered_along.and_then(|plumbs| {
+                self.plumbed
+                    .lowers(&mut graph, world, (readied, painted.structure), plumbs)
+            });
 
             likened = likeness.and_then(|pixels| {
                 self.likenesses
@@ -752,6 +771,7 @@ impl Renderer {
         self.timed.extend(others.took());
 
         self.sights.hears(asked, self.recorder.landed());
+        self.plumbed.hears(lowered, self.recorder.landed());
         self.likenesses.hears(likened, self.recorder.landed());
 
         if let Some((world, ..)) = &seen {
@@ -790,7 +810,7 @@ impl Renderer {
     }
 }
 
-fn unfolded([across, up]: [f32; 2]) -> Vec3 {
+pub(crate) fn unfolded([across, up]: [f32; 2]) -> Vec3 {
     let ahead = 1.0 - across.abs() - up.abs();
     let under = (-ahead).max(0.0);
 

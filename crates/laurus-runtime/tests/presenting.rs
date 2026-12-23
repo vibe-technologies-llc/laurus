@@ -3,13 +3,16 @@ use std::{
     fs,
     num::NonZeroU32,
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Decorations, Event, Size, Wait, Window as _};
-use laurus_render::{Account, Area, Drawn, Flat, Named, Overlay, Sheets, Spot, View};
+use laurus_render::{
+    Account, Area, Drawn, Flat, Met, Named, Overlay, Plumb, Plumbs, Sheets, Sounded, Spot, View,
+};
 use laurus_runtime::{
     Around, Beside, Effort, Error, Extent, EyeId, Game, Key, Lit, Nobody, Overseer, Oversight,
     Pointed, Press, Record, Request, Session, Stage, Step, Validation, Window, window_for,
@@ -710,6 +713,8 @@ struct Editing {
     frames: usize,
     looks: Option<View>,
     found: Vec<Option<Pointed>>,
+    met: Vec<Sounded>,
+    square: Vec<u32>,
     was_still: Vec<bool>,
     accounts: Vec<Option<Account>>,
 }
@@ -776,6 +781,12 @@ impl Overseer for Editing {
                 self.found.push(found);
             }
 
+            if self.square.is_empty() {
+                self.square = watched.stage.things_with_all_below(Id::new("square"));
+            }
+
+            self.met.extend(watched.met);
+
             self.works_on(watched.stage);
         }
 
@@ -787,6 +798,20 @@ impl Overseer for Editing {
             beside: Vec::new(),
             lets_the_pointer_go: true,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
+            asks_what_is_met: self.looks.map(|looks| {
+                Arc::new(Plumbs {
+                    number: self.frames as u64,
+                    things: Vec::new(),
+                    lines: vec![Plumb {
+                        from: looks.position,
+                        toward: looks.toward,
+                        farthest: 100.0,
+                        climbs: 0.0,
+                        itself: None,
+                        passes: 0,
+                    }],
+                })
+            }),
             asks_for_an_account: self.asks_for_an_account(),
             asks_for_rays: false,
             asks_for_spans: false,
@@ -846,6 +871,8 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         frames: 0,
         looks: None,
         found: Vec::new(),
+        met: Vec::new(),
+        square: Vec::new(),
         was_still: Vec::new(),
         accounts: Vec::new(),
     };
@@ -887,6 +914,18 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         looks.toward
     );
     assert_eq!(editing.found.last(), Some(&None));
+
+    let met_first = editing.met[0].met[0];
+    let numbers: Vec<u64> = editing.met.iter().map(|sounded| sounded.number).collect();
+
+    assert!(
+        matches!(met_first, Met::Something { thing, gap, .. }
+            if editing.square == [thing] && (gap - found.metres_ahead).abs() < 0.05),
+        "{met_first:?} and not {found:?}"
+    );
+    assert_eq!(editing.met.last().expect("the last").met, [Met::Nothing]);
+    assert!(numbers.is_sorted_by(|one, next| one < next), "{numbers:?}");
+    assert!(numbers.len() >= Editing::FRAMES / 2, "{numbers:?}");
     assert!(editing.was_still[..10].iter().all(|is_still| *is_still));
     assert!(editing.was_still[10..15].iter().all(|is_still| !is_still));
     assert!(editing.was_still[15..].iter().all(|is_still| *is_still));

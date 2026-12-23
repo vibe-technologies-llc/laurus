@@ -4,11 +4,11 @@ use laurus_vk::{Compute, Graph, Kept, Landed, Pass, Records, shader::Binding};
 use crate::{
     error::Result,
     gpu::Gpu,
-    rays::THE_RAYS,
+    plumb::THE_PLUMBS,
     shaders::{Heeding, heeded},
 };
 
-const THE_WANTS: u64 = THE_RAYS + 1;
+pub(crate) const THE_WANTS: u64 = THE_PLUMBS + 1;
 
 const BYTES_OF_A_WORD: u64 = 4;
 const WORDS_OF_A_SLOT: u32 = 2;

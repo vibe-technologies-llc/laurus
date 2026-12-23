@@ -6,7 +6,10 @@ use laurus_scene::{Id, Place, Written};
 use crate::{
     aloud::{self, End, Laid, Shown, Thing},
     bench::{Ask, Bench},
-    commands::{CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, MOVE_DOWN, MOVE_UP, PASTE},
+    commands::{
+        CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, MOVE_DOWN, MOVE_UP, PASTE, SET_DOWN,
+        SET_DOWN_ON_THE_SLOPE,
+    },
     document::{Among, Document, Placed, called_anew},
     dragging::{Does, Load, Mark, Refused, Where, Would, below_the_rows},
     glyph::Icon,
@@ -997,7 +1000,14 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
 
     ui.separator();
 
-    for command in [FRAME, MOVE_UP, MOVE_DOWN, CLEAR_PARENT] {
+    for command in [
+        FRAME,
+        SET_DOWN,
+        SET_DOWN_ON_THE_SLOPE,
+        MOVE_UP,
+        MOVE_DOWN,
+        CLEAR_PARENT,
+    ] {
         command.offered(ui, bench);
     }
 

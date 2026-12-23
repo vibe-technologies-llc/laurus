@@ -11,6 +11,7 @@ mod bench;
 mod bringing;
 #[cfg(target_os = "linux")]
 mod camera;
+mod catching;
 #[cfg(target_os = "linux")]
 mod clipping;
 #[cfg(target_os = "linux")]
@@ -91,6 +92,7 @@ mod scripts;
 #[cfg(target_os = "linux")]
 mod senses;
 #[cfg(target_os = "linux")]
+mod setting_down;
 mod settings;
 #[cfg(target_os = "linux")]
 mod shaping;

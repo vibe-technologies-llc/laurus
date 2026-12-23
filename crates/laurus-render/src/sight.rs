@@ -6,8 +6,8 @@ use laurus_vk::{Compute, Format, Graph, Landed, Picture};
 use crate::{
     error::Result,
     gpu::Gpu,
-    rays::THE_RAYS,
     shaders::{SightAsked, sighted},
+    wanted::THE_WANTS,
 };
 
 const MOST_LOOKED_FOR: usize = 1024;
@@ -42,7 +42,7 @@ impl Sights {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
             sighted: Compute::new(gpu.device(), &sighted::PROGRAM, &sighted::COMPUTE_MAIN)?,
-            named: THE_RAYS,
+            named: THE_WANTS,
             asked: VecDeque::new(),
             seen: None,
         })

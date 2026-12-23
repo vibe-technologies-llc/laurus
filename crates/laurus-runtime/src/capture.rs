@@ -5,8 +5,8 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio, Until,
-    Validation, View, World,
+    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Plumbs, Shot, Sounded, Spent, Spot,
+    Studio, Until, Validation, View, World,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
@@ -247,6 +247,31 @@ pub fn frames_told(
     }
 
     Ok(told)
+}
+
+pub fn sounded_under(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    view: View,
+    size: Size,
+    plumbs: &Plumbs,
+) -> Result<Sounded> {
+    let render = |source| Error::Render { source };
+    let shot = Shot {
+        scene: stage.scene_seen_from(view.position),
+        view,
+        effort: Effort {
+            lit: stage.lit(),
+            ..Effort::LIVE
+        },
+        size,
+        since_the_last: FRAME,
+        reveals: None,
+    };
+
+    Studio::new(gpu)
+        .and_then(|mut studio| studio.sounds(&stage.world, &mut Eye::new(), &shot, plumbs))
+        .map_err(render)
 }
 
 pub fn settled_picture(

@@ -24,6 +24,7 @@ pub mod profiler;
 pub mod reaches;
 pub mod scripts;
 pub mod senses;
+pub mod settling;
 pub mod shaping;
 pub mod spoken;
 pub mod tiling;

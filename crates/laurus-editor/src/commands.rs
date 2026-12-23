@@ -7,6 +7,7 @@ use crate::{
     document::{Document, Toward},
     glyph::Icon,
     scripts::marks::Marks,
+    setting_down::Leans,
     views::{Facing, Split},
 };
 
@@ -27,6 +28,7 @@ pub enum Needs {
     AnotherView,
     AScriptShown,
     AGameThatStands,
+    SomethingToSetDown,
 }
 
 #[derive(Clone, Copy)]
@@ -94,6 +96,10 @@ impl Command {
             Needs::SomethingToUndo => document.and_then(Document::can_undo).is_some(),
             Needs::SomethingToRedo => document.and_then(Document::can_redo).is_some(),
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
+
+            Needs::SomethingToSetDown => {
+                !bench.chosen.is_empty() && !bench.plays && !bench.edits_a_flat_scene()
+            }
 
             Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),
 
@@ -237,6 +243,30 @@ pub const FRAME: Command = asks(
     |bench, _| bench.asks.push(Ask::Frame),
 )
 .hinted("Stand back to see all that is selected");
+pub const SET_DOWN: Command = asks(
+    "Set down",
+    "G",
+    Icon::Fetch,
+    Needs::SomethingToSetDown,
+    |bench, _| bench.asks.push(Ask::SetDown(Leans::AsItStands)),
+)
+.hinted("Let it down onto what lies under it, turned as it is");
+pub const SET_DOWN_ON_THE_SLOPE: Command = asks(
+    "Set down on the slope",
+    "Shift+G",
+    Icon::Fetch,
+    Needs::SomethingToSetDown,
+    |bench, _| bench.asks.push(Ask::SetDown(Leans::WithTheSlope)),
+)
+.hinted("Let it down and lean it as what lies under it does");
+pub const FOLLOWS_SURFACES: Command = asks(
+    "Move along surfaces or freely",
+    "Ctrl+G",
+    Icon::Place,
+    Needs::AViewToTurn,
+    |bench, _| bench.follows_surfaces = !bench.follows_surfaces,
+)
+.hinted("What is moved lies on what is under the pointer and catches at the corners and edges of others");
 pub const COPY: Command = asks(
     "Copy",
     "Ctrl+C",
@@ -500,7 +530,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 49] = [
+pub const ALL: [Command; 52] = [
     PLAY,
     RUNS_ON,
     TO_THE_NEXT_LINE,
@@ -521,6 +551,9 @@ pub const ALL: [Command; 49] = [
     DUPLICATE,
     DELETE,
     FRAME,
+    SET_DOWN,
+    SET_DOWN_ON_THE_SLOPE,
+    FOLLOWS_SURFACES,
     MOVE_UP,
     MOVE_DOWN,
     CLEAR_PARENT,

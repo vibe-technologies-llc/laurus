@@ -4,7 +4,8 @@ use crate::{
     aloud,
     bench::{Ask, Bench},
     commands::{
-        Command, INTO_THE_CALL, OUT_OF_THE_CALL, STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
+        Command, FOLLOWS_SURFACES, INTO_THE_CALL, OUT_OF_THE_CALL, SET_DOWN, SET_DOWN_ON_THE_SLOPE,
+        STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
     },
     dock::workspaces::Workspace,
     document::Toward,
@@ -25,6 +26,7 @@ pub const HELD: [(&str, &[Does]); 3] = [
             ("Go forwards and back", "Page Up, Page Down"),
             ("Go nearer and further", "+, -"),
             ("Move what is selected", "Ctrl and arrows"),
+            ("Drag it along surfaces", "Shift, held"),
             ("Lead a brush held over tiles or a terrain", "Arrows"),
             ("Paint or shape where it is led", "Space, held"),
             ("Turn the eye while a brush is held", "Ctrl and arrows"),
@@ -208,6 +210,16 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
         if pressed(Modifiers::NONE, key) {
             bench.tool = tool;
+        }
+    }
+
+    for (held, command) in [
+        (Modifiers::COMMAND, FOLLOWS_SURFACES),
+        (Modifiers::SHIFT, SET_DOWN_ON_THE_SLOPE),
+        (Modifiers::NONE, SET_DOWN),
+    ] {
+        if pressed(held, Pressed::G) && command.is_possible(bench) {
+            (command.does)(bench, ui.ctx());
         }
     }
 }

@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeSet,
-    env, fs, panic,
+    env, fs, mem, panic,
     path::{Path, PathBuf},
     process, slice,
     time::Duration,
@@ -17,11 +17,11 @@ use laurus_platform::{
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
-    Point, Rays, Spot, Thing, Timed, Told, Touched, View, What,
+    Point, Rays, Sounded, Spot, Thing, Timed, Told, Touched, View, What,
 };
 use laurus_runtime::{
     Around, Bound, Folders, FrameTold, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage,
-    Template, Watched,
+    Template, Watched, sounded_under,
 };
 use laurus_scene::{Id, Lamp, Parts, Place, Value, Written};
 
@@ -55,6 +55,7 @@ mod played;
 mod profiler;
 mod read_aloud;
 mod scripts;
+mod settling;
 mod shaping;
 mod shell;
 mod skies;
@@ -159,6 +160,8 @@ struct Driven {
     pasted_from_the_selection: Option<String>,
     asked_aloud: Option<Vec<ActionRequest>>,
     found: Option<Option<Pointed>>,
+    met: Vec<Sounded>,
+    sounds: bool,
     timed: Vec<Timed>,
     culled: Option<Culled>,
     rays: Option<Rays>,
@@ -210,6 +213,8 @@ impl Driven {
             pasted_from_the_selection: None,
             asked_aloud: None,
             found: None,
+            met: Vec::new(),
+            sounds: false,
             timed: Vec::new(),
             culled: None,
             rays: None,
@@ -269,6 +274,7 @@ impl Driven {
                     stage: &mut self.stage,
                     view: self.view,
                     found: self.found.take(),
+                    met: mem::take(&mut self.met),
                 }),
             })
             .expect("a frame");
@@ -279,6 +285,18 @@ impl Driven {
         self.stage
             .lays_its_interface(overseen.world_in, &self.view)
             .expect("an interface");
+
+        if let Some(asked) = overseen.asks_what_is_met.as_ref().filter(|_| self.sounds) {
+            let sounded = sounded_under(
+                &self.gpu,
+                &mut self.stage,
+                self.view,
+                overseen.world_in.size,
+                asked,
+            );
+
+            self.met.push(sounded.expect("lines that were let down"));
+        }
 
         overseen
     }

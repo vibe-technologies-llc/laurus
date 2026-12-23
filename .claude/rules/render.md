@@ -1215,6 +1215,12 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   small picture where the processor reads it, and it is read when the frame's slot comes round
   again, its fence already waited for, so asking never waits and what was asked last may be unheard
   (`what_is_read_once_it_lands_is_there_when_its_frame_comes_round_again_and_once`).
+- **What a line would meet is asked the same way** (`Plumbs`, `Sounded`, `plumbed.slang`), of what the rays of the frame meet, so
+  behind the eye and under a roof too, which no pixel can say. A `Plumb` passes the things it is told to, what is strewn and what is
+  cut out of a surface; it says how far off the first of the rest is, which thing it is and how it faces. One with `ItsOwn` first finds
+  the underside of what it passes along a line of its own and measures from there. It then begins from half way through the lowest part
+  of it, and faces seen from behind until its underside are no floor, so what is sunk a little rises and what stands against a wall does not fall by
+  the wall's inside (`what_falls_is_measured_from_its_own_underside_and_rises_where_it_is_sunk`). With nothing asked nothing of it runs.
 - **What is outlined is drawn again, alone, at the size the picture is shown at** and through a view
   that is not jittered (`silhouettes`), so its line neither shimmers nor has the steps of a picture traced
   smaller, and is whole where something hides it, fainter there. The line lies outside of it and is made

@@ -92,6 +92,7 @@ pub(crate) struct Painted {
     pub motion: Picture,
     pub glass: Option<Picture>,
     pub handed: Option<Handed>,
+    pub structure: Structure,
 }
 
 #[derive(Clone, Copy)]
@@ -729,6 +730,7 @@ impl Painter {
             motion: given.surfaces.motion,
             glass: given.glazed.map(|glazed| glazed.glass),
             handed,
+            structure,
         })
     }
 

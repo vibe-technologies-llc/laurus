@@ -5,6 +5,7 @@ use laurus_runtime::Stage;
 
 use super::{
     posing,
+    settling::{Following, SetDown, falling, moved_with},
     viewport::{LEAST_HIGH, MOST_HIGH, Sight, Viewport, turned, where_it_stands},
 };
 use crate::{
@@ -14,12 +15,14 @@ use crate::{
     document::Stood,
     handles::{Change, Grip, Handles, METRES_A_SNAP, RADIANS_A_SNAP, Tool},
     look,
+    setting_down::Leans,
     timing::Keying,
 };
 
 const RADIANS_A_PRESS: f32 = 0.1;
 const NEARER_A_PRESS: f32 = 0.85;
 const SHARE_PANNED: f32 = 0.1;
+const SHARE_OF_A_STEP_CAUGHT_WITHIN: f64 = 0.4;
 const TIMES_A_LONG_STEP: i32 = 4;
 const LARGER_A_PRESS: f32 = 1.1;
 const LEAST_METRES_TO_THE_MIDDLE: f32 = 0.2;
@@ -235,7 +238,7 @@ impl Viewport {
     }
 
     fn moves_what_is_chosen(
-        &self,
+        &mut self,
         (bench, stage): (&mut Bench, &Stage),
         camera: &Camera,
         steps: (Steps, i32),
@@ -251,6 +254,7 @@ impl Viewport {
         }
 
         let hand = bench.hand();
+        let follows = bench.follows_surfaces && !self.in_a_plane;
         let Some(handles) = self.handles(bench, stage) else {
             return;
         };
@@ -266,6 +270,17 @@ impl Viewport {
             .into_iter()
             .filter_map(|id| where_it_stands(document, stage, id))
             .collect();
+        let (change, along) = match change {
+            Change::Moved(by) if follows && by.y == 0.0 => {
+                let caught = Following::begins(document, stage, &stood)
+                    .caught_after(by, by.length() * SHARE_OF_A_STEP_CAUGHT_WITHIN)
+                    .unwrap_or_default();
+
+                (Change::Moved(by + caught), Some(by.length() as f32))
+            }
+
+            change => (change, None),
+        };
         let keying = stage
             .moment()
             .map(|moment| Keying::begins(document, moment, grip, &stood));
@@ -280,6 +295,19 @@ impl Viewport {
         match keying {
             Some(keying) => keying.stands(document, hand, &to),
             None => document.stand(grip.named(), hand, &to),
+        }
+
+        if let Some(climbs) = along {
+            let how = SetDown {
+                leans: Leans::AsItStands,
+                climbs,
+                named: grip.named(),
+                hand,
+                grip: Some(grip),
+            };
+            let falling = moved_with(falling(document, stage, &stood), change, handles.at);
+
+            self.lets_down_what_moved(document, how, (falling, to));
         }
     }
 }

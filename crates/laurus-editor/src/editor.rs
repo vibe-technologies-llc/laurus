@@ -941,6 +941,14 @@ impl Editor {
                 }
             }
 
+            Ask::SetDown(leans) => {
+                if let Some((stage, _)) = stage {
+                    self.panels
+                        .viewport
+                        .sets_down(&mut self.bench, stage, leans);
+                }
+            }
+
             Ask::StandAt(view) => {
                 self.bench.shows.seen = Facing::Freely;
                 self.panels.viewport.stands_at = Some(view);
@@ -1904,6 +1912,9 @@ impl Overseer for Editor {
 
         if let Some(watched) = &around.watched {
             self.sees_whether_the_game_stands(watched.stage);
+            self.panels
+                .viewport
+                .hears_what_was_met(&mut self.bench, watched.stage, &watched.met);
         }
 
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
@@ -2129,6 +2140,7 @@ impl Overseer for Editor {
             beside,
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
+            asks_what_is_met: self.panels.viewport.asks_what_is_met(),
             asks_for_an_account: self.panels.graph.is_shown,
             asks_for_rays: self.panels.costs.is_shown,
             asks_for_spans: self.panels.profiler.asks_for_spans(),

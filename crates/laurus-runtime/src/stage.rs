@@ -907,6 +907,21 @@ impl Stage {
         })
     }
 
+    pub fn things_with_all_below(&self, ids: impl IntoIterator<Item = Id>) -> Vec<u32> {
+        let world = &self.game.world;
+        let known = world.resource::<Known>();
+        let mut left: Vec<Entity> = ids.into_iter().filter_map(|id| known.entity(&id)).collect();
+        let mut things = BTreeSet::new();
+
+        while let Some(entity) = left.pop() {
+            if things.insert(entity.index_u32()) {
+                left.extend(world.get::<Children>(entity).into_iter().flatten());
+            }
+        }
+
+        things.into_iter().collect()
+    }
+
     pub fn standing_of(&self, id: &Id) -> Option<Standing> {
         let world = &self.game.world;
 

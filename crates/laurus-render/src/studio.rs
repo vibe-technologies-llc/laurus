@@ -29,6 +29,7 @@ use crate::{
     painter::Painter,
     particles::ParticlesDrawn,
     peeks::Peeks,
+    plumb::{Plumbed, Plumbs, Sounded, sounded},
     rays::Rays,
     reconstructor::ReconstructedBy,
     renderer::{WORKING, screened_onto, shown_into},
@@ -316,6 +317,30 @@ impl Studio {
         eye.saw(readied);
 
         Ok(sighting)
+    }
+
+    pub fn sounds(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+        plumbs: &Plumbs,
+    ) -> Result<Sounded> {
+        let plumbed = Plumbed::new(&self.gpu)?;
+        let readied = self.painter.readied(world, eye, shot)?;
+        let mut graph = Graph::new();
+
+        let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
+        let met = plumbed
+            .meets(&mut graph, world, (&readied, painted.structure), plumbs)
+            .map(|met| graph.read(met));
+
+        let ran = self.recorder.run(graph)?;
+        let pixels = met.map(|met| ran.pixels(met)).unwrap_or_default();
+
+        eye.saw(readied);
+
+        Ok(sounded(plumbs.number, plumbs.lines.len(), pixels))
     }
 
     pub fn filmed<'a>(

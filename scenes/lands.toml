@@ -185,6 +185,21 @@ strewn = {
     number = 5
 }
 
+[entities.crate-low]
+name = "a crate set down on the ledge"
+place = { at = [4.6, 11.8, 13.2], bearing = 12.0, scale = 0.6 }
+model.file = "models/crate.glb"
+
+[entities.crate-high]
+name = "a crate set down on the first"
+place = { at = [4.7, 12.3232, 13.1], bearing = 50.0, scale = 0.45 }
+model.file = "models/crate.glb"
+
+[entities.crate-aslant]
+name = "a crate set down on the slope"
+place = { at = [0.6, 10.5126, 11.0], bearing = 71.205, pitch = -11.062, roll = -12.4, scale = 0.6 }
+model.file = "models/crate.glb"
+
 [entities.planted]
 name = "planted"
 place = { at = [0.0, 13.1, 17.0], bearing = 42.0, pitch = -22.0 }

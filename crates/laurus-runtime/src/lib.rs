@@ -191,8 +191,8 @@ pub use crate::{
     beside::Beside,
     capture::{
         Capture, Filming, GRAIN_TOO_FINE_TO_SEE, MOST_FRAMES_UNTIL_CLEAN, account_into, as_png,
-        captured, captured_under, frames_told, scored, settled_picture, without_a_window,
-        without_a_window_beside,
+        captured, captured_under, frames_told, scored, settled_picture, sounded_under,
+        without_a_window, without_a_window_beside,
     },
     carried::{Carried, ViewMoves},
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},

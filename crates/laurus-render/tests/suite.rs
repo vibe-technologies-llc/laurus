@@ -30,6 +30,7 @@ mod overlay;
 mod particles;
 mod pattern;
 mod pictured;
+mod plumbed;
 mod posing;
 mod probed;
 mod projecting;

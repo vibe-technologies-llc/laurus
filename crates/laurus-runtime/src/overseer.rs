@@ -1,9 +1,11 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::{ActionRequest, Cursor, Event, Framing, Key, Size, Steer, Trees, Writing};
-use laurus_render::{Account, Area, Culled, Gpu, Overlay, Rays, Spot, Timed, View};
+use laurus_render::{
+    Account, Area, Culled, Gpu, Overlay, Plumbs, Rays, Sounded, Spot, Timed, View,
+};
 use laurus_scene::Id;
 
 use crate::{beside::Beside, error::Result, stage::Stage, telling::FrameTold};
@@ -25,6 +27,7 @@ pub struct Watched<'a> {
     pub stage: &'a mut Stage,
     pub view: View,
     pub found: Option<Option<Pointed>>,
+    pub met: Vec<Sounded>,
 }
 
 pub struct Around<'a> {
@@ -57,6 +60,7 @@ pub struct Oversight {
     pub beside: Vec<Beside>,
     pub lets_the_pointer_go: bool,
     pub asks_what_is_at: Option<[u32; 2]>,
+    pub asks_what_is_met: Option<Arc<Plumbs>>,
     pub asks_for_an_account: bool,
     pub asks_for_rays: bool,
     pub asks_for_spans: bool,
@@ -93,6 +97,7 @@ impl Overseer for Nobody {
             beside: Vec::new(),
             lets_the_pointer_go: false,
             asks_what_is_at: None,
+            asks_what_is_met: None,
             asks_for_an_account: false,
             asks_for_rays: false,
             asks_for_spans: false,

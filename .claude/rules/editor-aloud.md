@@ -73,6 +73,9 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   A joint is posed by the same arrows while a clip stands in the view, which says the joint, the clip, the moment and where the joint is
   (`a_joint_is_turned_and_hips_are_moved_by_keys_and_what_is_posed_is_told`), and is chosen in the rows of the Clips pane, whose keys and marks are gone through
   and moved along as those of a timeline (`every_joint_and_key_is_gone_through_and_moved_by_keys`).
+- **G and Shift+G set down what is chosen from anywhere but a field**, and with *Along surfaces* on (Ctrl+G) a step by the arrows ends on what lies
+  under it: up a rise no steeper than the step is long, down any, caught by an edge nearer than `SHARE_OF_A_STEP_CAUGHT_WITHIN` of a step, so the next
+  step always leaves it. The step and the fall are one deed (`keys_alone_set_down_and_move_along_what_lies_under_and_catch_at_its_edges`).
 - **In the tree Control and Right hangs an entity under the one above it and Control and Left lets it go again**
   (`an_entity_is_hung_from_the_one_above_it_and_let_go_again_by_keys`); what lies in a folder is moved to another by its menu, *Move into*.
 - **The view is walked by keys while it is stood in** (`arrows_turn_the_eye_and_walk_it_while_the_view_is_stood_in`): arrows turn the eye, Shift

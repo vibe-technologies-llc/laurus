@@ -208,7 +208,7 @@ impl Yard {
         standing(1, self.of.block, at, Vec3::new(30.0, 8.0, 0.2))
     }
 
-    fn crowd(&self, whose: u64, at: DVec3) -> Crowd {
+    pub(crate) fn crowd(&self, whose: u64, at: DVec3) -> Crowd {
         Crowd {
             whose,
             bed: self.of.bed,
@@ -263,7 +263,7 @@ impl Yard {
     }
 }
 
-fn shot_of(frame: &Frame) -> Shot<'_> {
+pub(crate) fn shot_of(frame: &Frame) -> Shot<'_> {
     Shot {
         scene: Scene {
             placings: &frame.placings,

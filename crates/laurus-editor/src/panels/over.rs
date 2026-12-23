@@ -12,6 +12,7 @@ use crate::{
 
 const ROOM_FOR_EVERY_CONTROL: f32 = 440.0;
 const FOLLOWS_ITS_OWN_AXES: &str = "Axes the handles follow (X)";
+const MOVES_ALONG_SURFACES: &str = "Lie on what is under the pointer and catch at others (Ctrl+G)";
 const MARKS_WHAT_IS_NOT_SEEN: &str = "Marks of lamps, views, sounds and people";
 const DIVIDER: egui::Vec2 = egui::vec2(look::PAD, look::INDENT);
 
@@ -79,6 +80,14 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         .clicked()
     {
         bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    if !bench.edits_a_flat_scene()
+        && look::icon_toggle(ui, Icon::Fetch, "Along surfaces", bench.follows_surfaces)
+            .on_hover_text(MOVES_ALONG_SURFACES)
+            .clicked()
+    {
+        bench.follows_surfaces = !bench.follows_surfaces;
     }
 
     if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows.what_is_not_seen)
@@ -173,6 +182,12 @@ fn menus(ui: &mut Ui, bench: &mut Bench, standing: &[(String, View)], is_folded:
             ui.separator();
             look::checkbox(ui, &mut bench.in_its_own_axes, "Local axes")
                 .on_hover_text(FOLLOWS_ITS_OWN_AXES);
+
+            if !bench.edits_a_flat_scene() {
+                look::checkbox(ui, &mut bench.follows_surfaces, "Along surfaces")
+                    .on_hover_text(MOVES_ALONG_SURFACES);
+            }
+
             look::checkbox(ui, &mut bench.shows.what_is_not_seen, "Marks")
                 .on_hover_text(MARKS_WHAT_IS_NOT_SEEN);
         });

@@ -466,6 +466,25 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   what hangs from a joint stands where the motion has it
   (`what_hangs_from_a_joint_is_dragged_from_where_it_is_seen`). What a joint holds itself has no handles:
   its place would be written over.
+- **G sets down all that is chosen, Shift+G leans it with the slope as well** (`SET_DOWN`, `SET_DOWN_ON_THE_SLOPE`, in the menus and
+  the palette too), one deed undone at once. `setting_down.rs` lets lines down over the whole footprint of each, no more than
+  `MOST_PLUMBS` in all, and it falls by the least gap, so a chair stands on its legs and a rock on its lowest point; the renderer answers
+  (*What lies over the world* in `render.md`), since only what is seen is lain on. What has no body of its own, a lamp or a decal, falls
+  by its place. **What hangs from it goes with it and bears nothing, and what is chosen under it falls first**, so a stack set down whole stays a
+  stack (`all_that_is_chosen_is_set_down_as_one_deed_and_lies_one_upon_another`). What nothing lies under stays, and the messages name it
+  (`what_nothing_lies_under_stays_and_is_told_of_by_its_name`).
+- **G leaves it turned as it is**, or what was laid on its side would be stood up. The slope is the mean of how what bears it faces under all of it, never one
+  triangle's, and whichever of its own axes is upmost is turned to it, so a barrel on its side stays on its side. Turned, its underside is another, so lines are let down a second time
+  before the one deed is done (`what_is_set_down_on_a_slope_leans_with_it_or_stays_as_it_is_turned`).
+- **What is dragged with Shift held, or while *Along surfaces* is on (Ctrl+G), lies on what is under the pointer** and not along the axis
+  that is gripped (`panels/settling.rs`): the line from the eye passes all that is dragged, and its box is laid against the surface from the side it
+  faces, so a crate stands on a floor and a picture hangs on a wall. Over nothing it goes freely. The answer comes a frame or
+  more later, so what is let go waits for the one of where it was let go
+  (`what_is_dragged_with_shift_lies_on_what_is_under_the_pointer_and_freely_without`).
+- **There it catches at others** (`catching.rs`): its box is flattened along the way the surface faces, and a corner of it within `POINTS_CAUGHT_WITHIN` of
+  a corner of another's box is laid on that, or else on the nearest edge, along which it then slides. Flattened, or a low thing beside a high one would be
+  lifted to its top corner. One on another floor catches nothing. A dot marks what caught it
+  (`what_is_dragged_along_catches_at_the_corners_and_edges_of_others`). None of this is in a flat scene, where nothing lies under anything.
 - **Lists that follow the document are made again when its `revision` changes**, never each frame, and
   not while something is dragged. Where a mark stands is asked of the stage. At most `MOST_MARKS` are
   marked, and rows of a list are drawn only where they are seen. The tree's rows are made again when anything they
