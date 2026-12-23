@@ -85,11 +85,11 @@ and holds what comes next.
   9000 or later. Once a Vulkan one exists: its library taken in, pinned and loaded as FSR's is (`upscaling.md`), and a
   pass handing it the guides its way, the sun as a distance to what shades it and the distance of the diffuse bounce
   among them.
-- [M] **Particles that meet what is around them** (`particles.md`): chosen for each `particles` part and off unless asked. What is let go meets walls, ground, things that move and water, whether or not they are
-  in view, and as the part says it bounces, slides down, stays where it struck or is gone; drops that strike let go a splash of another `particles`, and may leave a wet mark that dries. To be
-  settled: where a particle is follows from its birth and its age alone, which nothing that depends on its way can, so those that meet things keep a little on the card, its last bounce and when, and the rest stay as they are.
 - [M] **Particles, further** (`particles.md`). Left: smoke that shades the ground and itself; particles seen in mirrors, through glass and in water; flames that light what
   is around them without a lamp hung in them.
+- [M] **Particles that meet things, further** (`particles.md`, *Meeting what is around them*). Left: rings raised on water by what strikes it; sprites and tiles, which
+  are not in the traced world, so all pass in a flat scene; things that sweep over what is slow or rests, which do not push it, and the speed of a moving surface, which a
+  bounce does not take; drops of a splash that meet something themselves.
 - [M] **Decals, further** (`decals.md`). Left: marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
   crack, which stays on one piece as the thing breaks; and a dropped picture whose box has the proportions of the picture, and not a
   square's.
