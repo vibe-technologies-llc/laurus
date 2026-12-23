@@ -1,0 +1,116 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 11.0
+sun_bearing = 300.0
+
+[wind]
+toward = 60.0
+speed = 1.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/clay.toml" }
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.ball]
+place = { at = [-1.6, 0.29, 0.5], scale = 0.58 }
+model.file = "models/ball.glb"
+solid.shape = "ball"
+
+[entities.velvet]
+place = { at = [-2.35, 0.65, 0.0], pitch = -90.0 }
+model = { file = "models/flag.glb", wears = "materials/velvet.toml" }
+cloth = { weighs = 0.35, drag = 0.0, thick = 0.012, friction = 1.0 }
+
+[entities.crate]
+place = { at = [-0.35, 0.5, 0.0], bearing = 24.0 }
+model.file = "models/crate.glb"
+solid = {}
+
+[entities.linen]
+place = { at = [-1.05, 1.15, -0.55], bearing = 8.0, pitch = -90.0 }
+model = { file = "models/flag.glb", wears = "materials/linen.toml" }
+cloth = { weighs = 0.25, drag = 0.0, thick = 0.012, friction = 1.0 }
+
+[entities.post]
+place.at = [0.9, 1.0, -0.3]
+model.file = "models/post.glb"
+
+[entities.satin]
+place = { at = [0.95, 1.9, -0.25], bearing = 30.0 }
+model = { file = "models/flag.glb", wears = "materials/satin.toml" }
+cloth = { weighs = 0.12, stiff = 0.05, thick = 0.008 }
+
+[entities.hook]
+parent = "satin"
+pin = { at = [0.0, 0.0, 0.0], size = [0.12, 0.12, 0.1] }
+
+[entities.near-post]
+place.at = [1.5, 1.0, -0.9]
+model.file = "models/post.glb"
+
+[entities.far-post]
+place.at = [2.8, 1.0, -0.9]
+model.file = "models/post.glb"
+
+[entities.curtain]
+place.at = [1.55, 1.9, -0.9]
+model = { file = "models/flag.glb", wears = "materials/curtain.toml" }
+cloth = { weighs = 0.15, stiff = 0.1 }
+
+[entities.first-ring]
+parent = "curtain"
+pin = { at = [0.0, 0.0, 0.0], size = [0.06, 0.02, 0.1] }
+
+[entities.second-ring]
+parent = "curtain"
+place.at = [-0.1, 0.0, 0.0]
+pin = { at = [0.5, 0.0, 0.0], size = [0.06, 0.02, 0.1] }
+
+[entities.third-ring]
+parent = "curtain"
+place.at = [-0.2, 0.0, 0.0]
+pin = { at = [1.0, 0.0, 0.0], size = [0.06, 0.02, 0.1] }
+
+[entities.last-ring]
+parent = "curtain"
+place.at = [-0.3, 0.0, 0.0]
+pin = { at = [1.5, 0.0, 0.0], size = [0.06, 0.02, 0.1] }
+
+[entities.lamp-behind]
+place.at = [2.15, 1.35, -1.5]
+lamp = { lumens = 60000.0, kelvin = 2700.0, radius = 0.08 }
+
+[entities.figure]
+place = { at = [3.5, 0.0, 0.0], bearing = -150.0 }
+model.file = "models/figure.glb"
+motion.clip = "stand"
+
+[entities.cape]
+parent = "figure"
+model = { file = "models/cape.glb", wears = "materials/wool.toml" }
+cloth.weighs = 0.35
+
+[entities.collar]
+parent = "cape"
+pin = { at = [0.0, 1.47, -0.1], size = [0.6, 0.04, 0.4], joint = "chest" }
+
+[entities.eye]
+name = "All of it"
+place = { at = [0.95, 1.45, 6.3], pitch = -5.0 }
+view.field = 34.0
+
+[entities.look-at-velvet]
+name = "The velvet"
+place = { at = [-1.1, 0.75, 2.5], bearing = -13.0, pitch = -13.0 }
+view.field = 34.0
+
+[entities.look-at-satin]
+name = "The satin and the curtain"
+place = { at = [1.5, 1.5, 2.4], bearing = 6.0, pitch = -3.0 }
+view.field = 34.0

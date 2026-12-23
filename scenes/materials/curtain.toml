@@ -1,0 +1,7 @@
+laurus = "material"
+version = 1
+
+after = "materials/linen.toml"
+colour = [0.75, 0.66, 0.5]
+stands_out = 0.8
+lets_through = 0.5

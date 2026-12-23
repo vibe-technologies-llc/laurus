@@ -116,6 +116,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(3.0),
     Sample::of(
+        "fabrics",
+        "Velvet, linen, satin and wool",
+        "Cloths with the sheen of their fibres in a low sun, and a curtain lit from behind",
+    )
+    .after(4.0),
+    Sample::of(
         "spray",
         "Water, sparks and smoke",
         "Particles that strike a wall, splash, wet it, bounce and part",

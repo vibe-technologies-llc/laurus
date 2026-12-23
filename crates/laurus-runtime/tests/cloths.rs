@@ -1,7 +1,8 @@
-use std::{fs, path::Path, time::Duration};
+use std::{fs, ops::Range, path::Path, time::Duration};
 
 use laurus_asset::Plain;
 use laurus_runtime::{Capture, Filming, Game, Lighting, Size, Stage, captured};
+use laurus_scene::MaterialFile;
 
 use crate::{
     gpu_is_skipped,
@@ -124,5 +125,74 @@ fn a_flag_throws_the_shadow_of_how_it_flies_under_either_lighting() {
         );
     }
 
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+fn reds_over(pixels: &[u8], columns: Range<usize>, rows: Range<usize>) -> f64 {
+    let count = (columns.len() * rows.len()) as f64;
+
+    pixels
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| columns.contains(&(at % SIDE)) && rows.contains(&(at / SIDE)))
+        .map(|(_, [red, ..])| f64::from(*red) / count)
+        .sum()
+}
+
+#[test]
+fn velvet_in_a_low_sun_is_brighter_than_the_same_without_its_sheen_under_either_lighting() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const VELVET: &str = "materials/velvet.toml";
+
+    let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    let velvet = fs::read_to_string(scenes.join(VELVET)).expect("the velvet of the sample");
+    let velvet = MaterialFile::read(&velvet).expect("a material");
+    let mut without = velvet.clone();
+
+    without.leaves_unsaid("sheen");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scenes.join("fabrics.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("the sample");
+
+    stage.play_for(Duration::from_secs(3));
+
+    for lighting in [Lighting::Traced, Lighting::Rasterized] {
+        stage.lit_by(Some(lighting));
+
+        let [cloth, paint] = [&velvet, &without].map(|material| {
+            stage.drafts_a_material(VELVET, Some(material.clone()));
+            stage.wait_for_what_is_coming();
+
+            let capture = Capture {
+                view: Some("The velvet"),
+                ..capture_of(&into)
+            };
+
+            captured(&gpu, &mut stage, &capture).expect("a capture");
+
+            reds_over(&shown(&into).1, 20..30, 35..55)
+        });
+
+        assert!(
+            cloth > paint * 1.3,
+            "{lighting:?}: {cloth} with a sheen, {paint} without"
+        );
+    }
+
+    assert!(stage.missing().is_empty(), "{:?}", stage.missing());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

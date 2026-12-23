@@ -1,0 +1,11 @@
+laurus = "material"
+version = 1
+
+colour = [0.5, 0.42, 0.31]
+roughness = 0.95
+relief_picture = "materials/weave_relief.png"
+stands_out = 1.5
+sheen = [0.5, 0.45, 0.38]
+sheen_roughness = 0.85
+across = 45.0
+down = 30.0

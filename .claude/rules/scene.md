@@ -753,6 +753,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `tunes` is music brought in by where one walks (`music.md`), composed by a program, nobody's.
   `speaks` is a plain face that says a line by its voice alone (`lips.md`), both made by a program, nobody's.
   `marks` is a wall and two crates shot at, with a sign and dirt over them (`decals.md`), its pictures made by a program, nobody's.
+  `fabrics` is velvet over a ball, linen over a crate, satin from a post, a curtain with a lamp behind it and a figure in a woollen cape
+  (`materials.md`, `cloth.md`), in a low sun; its one picture, a weave, is made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled

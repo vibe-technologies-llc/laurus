@@ -10,6 +10,7 @@ paths:
   - "crates/laurus-asset/src/plain/sewn.rs"
   - "scenes/cloths.toml"
   - "scenes/cape.toml"
+  - "scenes/fabrics.toml"
 ---
 
 # Cloth
@@ -27,6 +28,9 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
   entity stands, so moving one draws a curtain and taking one away lets the cloth fall from where it was
   (`a_flag_whose_pin_is_let_go_falls_from_where_it_flew`); or they go with a `joint` of the nearest figure above, from how they lie
   to it at rest. A cape is made to fit its figure at rest and hangs from it as its child.
+- **What a cloth is made of is its material's to say** (`materials.md`): a sheen, how much light it lets through, how rough it is. The
+  part says only how it hangs, so velvet and linen may hang alike. `scenes/fabrics.toml` hangs five of them, and
+  `velvet_in_a_low_sun_is_brighter_than_the_same_without_its_sheen_under_either_lighting` holds a cloth to it, traced and by raster.
 - There are no verbs of its own: a script moves pins, takes them away and writes `cloth` and `wind` like any part. A cloth never
   pushes back and no hook tells of it, since nothing of the game may depend on what is done otherwise at another frame rate.
 
