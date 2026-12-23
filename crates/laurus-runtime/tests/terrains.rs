@@ -10,12 +10,13 @@ use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_asset::{Ground, Heights};
 use laurus_physics::{Past, Physics};
-use laurus_runtime::{Capture, Filming, Game, Gpu, Size, Stage, captured};
+use laurus_runtime::{Aspect, Capture, Filming, Game, Gpu, Reveal, Size, Stage, captured};
 use laurus_scene::{Id, Known, Standing};
 
 use crate::{
     gpu_is_skipped,
     staging::{Scratch, gpu, shown},
+    tagged::{as_a_ktx2, flat_picture},
 };
 
 const ACROSS: f64 = 512.0;
@@ -110,8 +111,8 @@ fn height_written(at: DVec3, height: impl Fn(u32, u32) -> f32) -> f64 {
     f64::from(height(x, z)) * RISES
 }
 
-pub fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
-    let capture = Capture {
+fn capture_of<'a>(view: &'a str, into: &'a Path) -> Capture<'a> {
+    Capture {
         view: Some(view),
         size: LOOKED_AT,
         frames: 2,
@@ -122,9 +123,11 @@ pub fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool
         counts_rays: false,
         peeks_at: None,
         into,
-    };
+    }
+}
 
-    captured(gpu, stage, &capture).expect("a capture");
+pub fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
+    captured(gpu, stage, &capture_of(view, into)).expect("a capture");
 
     shown(into)
         .1
@@ -196,6 +199,59 @@ fn a_terrain_has_no_hole_and_is_felt_where_it_is_seen_and_follows_its_picture() 
     assert!(until(&mut stage, is_flat));
     assert!(is_covered(&mut stage, &gpu, "high", &into));
     assert!(stage.missing().is_empty());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn how_rough_a_cover_is_is_read_from_the_green_of_its_picture_however_that_is_held() {
+    const GREEN: u8 = 102;
+    const PAINTED: [u8; 3] = [255, GREEN, 0];
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+    let painted = flat_picture(PAINTED, None);
+
+    written(&scratch, |_, _| 0.25);
+    fs::write(scratch.path("rough.ktx2"), as_a_ktx2(&painted, 1)).expect("a picture in blocks");
+    fs::write(scratch.path("rough.png"), painted).expect("a picture");
+
+    for rough in ["rough.png", "rough.ktx2"] {
+        fs::write(
+            scratch.path("scene.toml"),
+            HILLS.replace(
+                "ground = { tint",
+                &format!("ground = {{ rough = \"{rough}\", tint"),
+            ),
+        )
+        .expect("a scene");
+
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
+
+        stage.wait_for_what_is_coming();
+        stage.reveals(Some(Reveal::of(Aspect::Roughness)));
+        captured(&gpu, &mut stage, &capture_of("high", &into)).expect("a capture");
+
+        let (_, pixels) = shown(&into);
+        let [least, most] = [pixels.iter().min(), pixels.iter().max()].map(|it| *it.expect("one"));
+
+        assert!(
+            least.abs_diff(GREEN) < 4 && most.abs_diff(GREEN) < 4,
+            "{rough}: {least} to {most}"
+        );
+        assert!(stage.missing().is_empty());
+    }
+
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 

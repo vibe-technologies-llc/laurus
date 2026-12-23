@@ -95,7 +95,7 @@ place = {}
 view = {}
 "#;
 
-fn flat_picture(colour: [u8; 3], codes: Option<[u8; 4]>) -> Vec<u8> {
+pub fn flat_picture(colour: [u8; 3], codes: Option<[u8; 4]>) -> Vec<u8> {
     let mut bytes = Vec::new();
 
     let mut encoder = png::Encoder::new(&mut bytes, SIDE, SIDE);

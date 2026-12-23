@@ -167,6 +167,9 @@ paths:
 - **A tile's material is `GROUND`**: the shader reads a record in the heap (`Loader::ground`), where each cover
   names an ordinary material, and the tile's textures say which way the ground leans and how its covers share it.
   A tile is dressed by its covers alone; asking to dress it otherwise is `GroundIsNotRedressed`.
+- **How rough a cover is is read from where its cooked picture holds it** (`roughness_as_held_in`), as of any material: a picture of one or of
+  three colours is cooked to two channels, and one that comes in blocks of four keeps it in green, where glTF has it
+  (`how_rough_a_cover_is_is_read_from_the_green_of_its_picture_however_that_is_held`).
 - **Covers are laid from three sides by the way the ground faces** (`groundAt`), so a wall is not smeared. A ray,
   which carries a level and no directions, takes the one side that counts the most.
 - **A picture that repeats is kept from showing it** three ways: it is shifted about by a slow noise and mixed where

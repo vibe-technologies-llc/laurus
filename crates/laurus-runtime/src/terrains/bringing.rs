@@ -20,6 +20,7 @@ use rayon::prelude::*;
 use crate::{
     error::{Error, Result},
     finer::{self, Shelf, Tail},
+    materials::roughness_as_held_in,
     roots::Roots,
     sprites::tinted,
     terrains::{
@@ -170,6 +171,9 @@ fn material_of(
         .colour
         .as_ref()
         .map_or(ColoursIn::Bt709, Tail::colours);
+    let roughness_in = pictures.rough.as_ref().map_or(RoughnessIn::Green, |rough| {
+        roughness_as_held_in(rough.coding())
+    });
     let mut texture =
         |tail: &Option<Tail>| finer::put_up(loader, tail).map(|ids| ids.first().copied());
 
@@ -187,7 +191,7 @@ fn material_of(
         finish: Finish::MetalAndRoughness {
             metalness: 0.0,
             roughness: cover.roughness,
-            texture: rough.map(|rough| (rough, RoughnessIn::Red)),
+            texture: rough.map(|rough| (rough, roughness_in)),
         },
         relief: Textured {
             factor: cover.stands_out,
