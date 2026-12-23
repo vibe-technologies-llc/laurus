@@ -743,7 +743,7 @@ const fn is_cut(material: &shaders::Material) -> bool {
     material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0
 }
 
-fn casts_as(material: &shaders::Material) -> (bool, Option<[u32; 8]>) {
+fn casts_as(material: &shaders::Material) -> (Option<[u32; 10]>, Option<[u32; 8]>) {
     let holes = is_cut(material).then(|| {
         let [across, down, right, below] = material.laid.map(f32::to_bits);
 
@@ -759,7 +759,25 @@ fn casts_as(material: &shaders::Material) -> (bool, Option<[u32; 8]>) {
         ]
     });
 
-    (material.transmission > 0.0, holes)
+    let stains = (material.transmission > 0.0).then(|| {
+        let [red, green, blue, _] = material.colour.map(f32::to_bits);
+        let [taken_red, taken_green, taken_blue] = material.absorbed.map(f32::to_bits);
+
+        [
+            material.flags & (WAVES | SOLID | SPECULAR_AND_GLOSS),
+            material.transmission.to_bits(),
+            red,
+            green,
+            blue,
+            taken_red,
+            taken_green,
+            taken_blue,
+            material.reflects.to_bits(),
+            material.surface[1].to_bits(),
+        ]
+    });
+
+    (stains, holes)
 }
 
 fn bytes_of(materials: &[shaders::Material]) -> Vec<u8> {
@@ -1814,6 +1832,12 @@ impl World {
 
     pub(crate) fn is_a_pane(&self, material: u32) -> bool {
         self.materials.get(material as usize).is_some_and(is_a_pane)
+    }
+
+    pub(crate) fn lets_light_through(&self, material: u32) -> bool {
+        self.materials
+            .get(material as usize)
+            .is_some_and(|material| material.transmission > 0.0)
     }
 
     pub(crate) fn bed(&self, BedId(index): BedId) -> Result<&Bed> {

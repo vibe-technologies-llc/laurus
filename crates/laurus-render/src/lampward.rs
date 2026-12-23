@@ -13,7 +13,8 @@ use crate::{
     eye::Readied,
     plots::{LEAST_PLOTS, Level, Plot, Plots, TEXELS_ACROSS, TEXELS_ACROSS_THE_LEAST},
     scene::Lamp,
-    shaders::{Looking, Side},
+    shaders::{Looking, Side, Stain},
+    stained::{TEXELS_OF_A_STAIN, holds_the_stains},
     stood::{Ball, Disturbed},
     sunward::TEXELS_TOLD_APART,
     world::World,
@@ -92,6 +93,7 @@ struct Held {
 #[derive(Default)]
 pub(crate) struct Maps {
     pub atlas: Kept,
+    pub stains: Kept,
     held: Arc<Held>,
     shines: Arc<[Shines]>,
     puts_off: bool,
@@ -109,6 +111,14 @@ pub(crate) struct Mapped {
 pub(crate) struct Throwing {
     pub triangles: u64,
     pub is_cut_through: bool,
+    pub is_stained: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct SidesDrawn {
+    pub sides: Vec<u8>,
+    pub stains: Vec<u8>,
+    pub tiles: u32,
 }
 
 struct Budget {
@@ -686,6 +696,11 @@ fn next_doubling(reach: f32) -> f32 {
 }
 
 impl Maps {
+    fn has_its_atlases(&self, is_stained: bool) -> bool {
+        self.atlas.holds_a_picture_of(ATLAS, Format::Depth)
+            && (!is_stained || holds_the_stains(&self.stains))
+    }
+
     pub(crate) fn follows(
         &self,
         lamps: &[Lamp],
@@ -693,7 +708,7 @@ impl Maps {
         disturbed: &Disturbed,
         thrown: Throwing,
     ) -> Mapped {
-        let has_an_atlas = self.atlas.holds_a_picture_of(ATLAS, Format::Depth);
+        let has_an_atlas = self.has_its_atlases(thrown.is_stained);
 
         self.follows_with(
             lamps,
@@ -746,10 +761,10 @@ impl Maps {
         }
     }
 
-    pub(crate) fn stays_as_it_is(&self) -> Option<Mapped> {
+    pub(crate) fn stays_as_it_is(&self, is_stained: bool) -> Option<Mapped> {
         let is_done = !self.puts_off && !self.shines.contains(&Shines::NotYet);
-        let is_there = self.held.maps.iter().all(Option::is_none)
-            || self.atlas.holds_a_picture_of(ATLAS, Format::Depth);
+        let is_there =
+            self.held.maps.iter().all(Option::is_none) || self.has_its_atlases(is_stained);
 
         (is_done && is_there).then(|| Mapped {
             held: Arc::clone(&self.held),
@@ -766,6 +781,7 @@ impl Maps {
 
         if self.held.maps.iter().all(Option::is_none) {
             self.atlas.forget();
+            self.stains.forget();
         }
     }
 }
@@ -792,6 +808,38 @@ impl Mapped {
             .into_iter()
             .flat_map(move |map| map.written(eye))
             .map(|(side, _, _)| side)
+    }
+
+    pub(crate) fn sides_drawn(&self, eye: DVec3) -> SidesDrawn {
+        let mut drawn = SidesDrawn::default();
+
+        for (number, (side, _, clip)) in (0_u32..).zip(
+            self.drawn
+                .iter()
+                .filter_map(|lamp| self.map_of(*lamp as usize))
+                .flat_map(|map| map.written(eye)),
+        ) {
+            let [right, down] = clip.at;
+            let across = (0..clip.size.width).step_by(TEXELS_ACROSS_THE_LEAST as usize);
+
+            drawn.sides.extend(side.bytes());
+
+            for (aside, below) in across
+                .clone()
+                .flat_map(|below| across.clone().map(move |aside| (aside, below)))
+            {
+                drawn.tiles += 1;
+                drawn.stains.extend(
+                    Stain {
+                        side: number,
+                        corner: [right + aside, down + below].map(|at| at / TEXELS_OF_A_STAIN),
+                    }
+                    .bytes(),
+                );
+            }
+        }
+
+        drawn
     }
 
     fn looks(&self, eye: DVec3, at_once: usize) -> Vec<Looks> {
@@ -912,6 +960,7 @@ mod tests {
             Throwing {
                 triangles: each,
                 is_cut_through: false,
+                is_stained: false,
             },
         );
 

@@ -96,6 +96,8 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     }
 
     allInstances[slot] = instance;
-    allStanding[slot] = Standing.of(rows, slot, berth.bottom, berth.stillness);
+    uint letsLightThrough = materials[berth.material].transmission > 0.0 ? LETS_LIGHT_THROUGH : 0;
+
+    allStanding[slot] = Standing.of(rows, slot, berth.bottom, berth.stillness | letsLightThrough);
     allBoxes[slot] = boxed;
 }

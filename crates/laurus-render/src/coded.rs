@@ -18,6 +18,7 @@ use crate::{
     error::{Error, Result},
     rays::{COUNTS_RAYS, Either},
     shaders::{basked, beyond, bounced, fogged, glazed, glinted, probed, surface, traced},
+    shone::ByGlass,
 };
 
 const HOOK: &str = "laurusChosen";
@@ -215,6 +216,7 @@ struct Launches {
     counting: Counting,
     with_decals: Launch,
     in_weather: Launch,
+    beyond_by_stains: Launch,
 }
 
 struct Counting {
@@ -239,6 +241,7 @@ impl Launches {
         Ok(Self {
             with_decals: plain(&surface::PROGRAM, &words.surface, &surface::DECALLED_MAIN)?,
             in_weather: plain(&surface::PROGRAM, &words.surface, &surface::WEATHERED_MAIN)?,
+            beyond_by_stains: plain(&beyond::PROGRAM, &words.beyond, &beyond::STAINED_MAIN)?,
             counting: Counting {
                 traced: counting(&traced::PROGRAM, &words.traced, &traced::COMPUTE_MAIN)?,
                 bounced: counting(&bounced::PROGRAM, &words.bounced, &bounced::COMPUTE_MAIN)?,
@@ -299,7 +302,7 @@ pub(crate) struct Joint {
     pub fogged: Either,
     pub glazed: Either,
     pub glinted: Either,
-    pub beyond: Compute,
+    pub beyond: ByGlass,
     pub probed: Compute,
     pub basked: Compute,
 }
@@ -332,6 +335,7 @@ impl Joint {
             counting,
             with_decals,
             in_weather,
+            beyond_by_stains,
         } = launches;
 
         Ok(Self {
@@ -346,7 +350,10 @@ impl Joint {
             fogged: either(device, &of.fogged, &counting.fogged, |each| &each.fogged)?,
             glazed: either(device, &of.glazed, &counting.glazed, |each| &each.glazed)?,
             glinted: either(device, &of.glinted, &counting.glinted, |each| &each.glinted)?,
-            beyond: alone(&of.beyond, |each| &each.beyond)?,
+            beyond: ByGlass {
+                without: alone(&of.beyond, |each| &each.beyond)?,
+                with: alone(beyond_by_stains, |each| &each.beyond)?,
+            },
             probed: alone(&of.probed, |each| &each.probed)?,
             basked: alone(&of.basked, |each| &each.basked)?,
         })

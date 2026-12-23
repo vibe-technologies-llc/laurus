@@ -14,15 +14,6 @@ import shared.skied;
 import shared.viewed;
 import shared.world;
 
-public struct Cascade
-{
-    public float4x4 clipFromWorld;
-    public float texel;
-    public float reach;
-    public float fadesFrom;
-    public float strays;
-};
-
 public struct Shining
 {
     public Celling celling;
@@ -34,6 +25,8 @@ static const int TEXELS_OF_THE_FILTER = 4;
 static const float WEIGHT_OF_THE_FILTER = 9.0;
 static const float TEXELS_THE_FILTER_REACHES = 2.0;
 static const float TEXELS_LIFTED_STRAIGHT = 0.5;
+static const float TEXELS_THE_TENT_NEEDS = 1.5;
+static const float TEXELS_ACROSS_THE_LAMPS = 4096.0;
 static const float NEAREST_A_LAMP = 1e-4;
 static const float COSINE_A_MAP_IS_TOO_COARSE_FOR = 0.1;
 
@@ -47,6 +40,8 @@ static const float COSINE_A_MAP_IS_TOO_COARSE_FOR = 0.1;
 [[vk::binding(29, 0)]] StructuredBuffer<uint> cells;
 [[vk::binding(30, 0)]] Texture2D<float> lampward;
 [[vk::binding(46, 0)]] SamplerState exact;
+[[vk::binding(58, 0)]] Texture2D<float4> sunwardStains;
+[[vk::binding(59, 0)]] Texture2D<float4> lampwardStains;
 [[vk::push_constant]] public Shining shining;
 
 float heldIn(uint cascade, int2 texel)
@@ -64,7 +59,7 @@ float heldIn(uint cascade, int2 texel)
     }
 }
 
-float litIn(uint index, float3 place)
+float3 litIn<let STAINED : bool>(uint index, float3 place, bool isAPane)
 {
     int2 size;
 
@@ -90,7 +85,22 @@ float litIn(uint index, float3 place)
         }
     }
 
-    return lit / WEIGHT_OF_THE_FILTER;
+    lit /= WEIGHT_OF_THE_FILTER;
+
+    return STAINED && !isAPane && lit > 0.0
+        ? lit * stainOfTheSun(index, clip.xy * 0.5 + 0.5).rgb
+        : float3(lit);
+}
+
+float4 stainOfTheSun(uint index, float2 within)
+{
+    float2 inside = clamp(
+        within,
+        0.5 / float(STAINS_ACROSS_A_CASCADE),
+        1.0 - 0.5 / float(STAINS_ACROSS_A_CASCADE));
+    float2 at = (float2(cornerOfTheCascade(index)) + inside) / float(CASCADES_ACROSS_THE_STAINS);
+
+    return sunwardStains.SampleLevel(repeated, at, 0.0);
 }
 
 float3 liftedToward(Surface surface, float3 toward, float texel, float strays)
@@ -104,12 +114,15 @@ float3 liftedToward(Surface surface, float3 toward, float texel, float strays)
     return surface.place + side * (lifted + strays + surface.strays);
 }
 
-float litInCascade(uint index, Surface surface, float3 toward)
+float3 litInCascade<let STAINED : bool>(uint index, Surface surface, float3 toward)
 {
-    return litIn(index, liftedToward(surface, toward, cascades[index].texel, cascades[index].strays));
+    return litIn<STAINED>(
+        index,
+        liftedToward(surface, toward, cascades[index].texel, cascades[index].strays),
+        surface.transmission > 0.0);
 }
 
-float sunReaching(Surface surface, float3 toward)
+float3 sunReaching<let STAINED : bool>(Surface surface, float3 toward)
 {
     if (shining.shadowed == 0)
     {
@@ -132,7 +145,7 @@ float sunReaching(Surface surface, float3 toward)
             continue;
         }
 
-        float lit = litInCascade(index, surface, toward);
+        float3 lit = litInCascade<STAINED>(index, surface, toward);
 
         if (ahead <= cascade.fadesFrom)
         {
@@ -140,7 +153,7 @@ float sunReaching(Surface surface, float3 toward)
         }
 
         float share = (ahead - cascade.fadesFrom) / (cascade.reach - cascade.fadesFrom);
-        float beyond = index + 1 < count ? litInCascade(index + 1, surface, toward) : 1.0;
+        float3 beyond = index + 1 < count ? litInCascade<STAINED>(index + 1, surface, toward) : float3(1.0);
 
         return lerp(lit, beyond, share);
     }
@@ -155,7 +168,7 @@ public bool isGrazedByTheSun(Surface surface)
         && dot(surface.facing, frame.towardTheSun) < COSINE_A_MAP_IS_TOO_COARSE_FOR;
 }
 
-public float3 fromTheSun(Surface surface, Lobes lobes)
+public float3 fromTheSun<let STAINED : bool>(Surface surface, Lobes lobes)
 {
     float3 toward = frame.towardTheSun;
 
@@ -171,7 +184,7 @@ public float3 fromTheSun(Surface surface, Lobes lobes)
         return 0.0;
     }
 
-    return sunlight * scatteredBy(lobes, toward) * sunReaching(surface, toward)
+    return sunlight * scatteredBy(lobes, toward) * sunReaching<STAINED>(surface, toward)
         * clearOver(surface.place, toward, WITHOUT_END);
 }
 
@@ -190,53 +203,75 @@ uint sideFacing(Gleam lamp, float3 between)
 
 float4 heldAbout(float2 corner)
 {
-    float2 size;
-
-    lampward.GetDimensions(size.x, size.y);
-
-    return lampward.GatherRed(exact, corner / size);
+    return lampward.GatherRed(exact, corner / TEXELS_ACROSS_THE_LAMPS);
 }
 
-float litFrom(Side side, float3 place)
+struct Fallen
 {
-    float3 between = place - side.seenFrom;
-    float ahead = dot(between, side.toward);
+    float2 at;
+    float2 corner;
+    float across;
+    float depth;
+    bool isPastTheNearest;
 
-    if (ahead <= side.nearest)
+    static Fallen onto(Side side, float3 place)
     {
-        return 1.0;
+        float3 between = place - side.seenFrom;
+        float ahead = dot(between, side.toward);
+        float2 clip = float2(dot(between, side.right), dot(between, side.up)) / (ahead * side.spread);
+        Fallen fallen;
+
+        fallen.at = (clip * 0.5 + 0.5) * side.across;
+        fallen.corner = side.corner;
+        fallen.across = side.across;
+        fallen.depth = side.nearest / ahead;
+        fallen.isPastTheNearest = ahead > side.nearest;
+
+        return fallen;
     }
 
-    float2 clip = float2(dot(between, side.right), dot(between, side.up)) / (ahead * side.spread);
-    float2 at = (clip * 0.5 + 0.5) * side.across - 0.5;
-
-    if (any(at < 1.0) || any(at >= side.across - 2.0))
+    bool isWithin(float texels)
     {
-        return 1.0;
+        return isPastTheNearest && all(at >= texels) && all(at <= across - texels);
     }
 
-    float2 part = at - floor(at);
-    float2 corner = side.corner + floor(at);
-    float depth = side.nearest / ahead;
-    float2 before = 1.0 - part;
-    float4 above = float4(step(heldAbout(corner), depth));
-    float4 aboveRight = float4(step(heldAbout(corner + float2(2.0, 0.0)), depth));
-    float4 below = float4(step(heldAbout(corner + float2(0.0, 2.0)), depth));
-    float4 belowRight = float4(step(heldAbout(corner + 2.0), depth));
+    float litOfIt()
+    {
+        if (!isWithin(TEXELS_THE_TENT_NEEDS))
+        {
+            return 1.0;
+        }
 
-    float lit = dot(above, float4(before.x, 1.0, before.y, before.x * before.y))
-        + dot(aboveRight, float4(1.0, part.x, part.x * before.y, before.y))
-        + dot(below, float4(before.x * part.y, part.y, 1.0, before.x))
-        + dot(belowRight, float4(part.y, part.x * part.y, part.x, 1.0));
+        float2 from = at - 0.5;
+        float2 part = from - floor(from);
+        float2 first = corner + floor(from);
+        float2 before = 1.0 - part;
+        float4 above = float4(step(heldAbout(first), depth));
+        float4 aboveRight = float4(step(heldAbout(first + float2(2.0, 0.0)), depth));
+        float4 below = float4(step(heldAbout(first + float2(0.0, 2.0)), depth));
+        float4 belowRight = float4(step(heldAbout(first + 2.0), depth));
 
-    return lit / WEIGHT_OF_THE_FILTER;
-}
+        float lit = dot(above, float4(before.x, 1.0, before.y, before.x * before.y))
+            + dot(aboveRight, float4(1.0, part.x, part.x * before.y, before.y))
+            + dot(below, float4(before.x * part.y, part.y, 1.0, before.x))
+            + dot(belowRight, float4(part.y, part.x * part.y, part.x, 1.0));
 
-float lampReaching(Gleam lamp, Surface surface, float3 toward)
+        return lit / WEIGHT_OF_THE_FILTER;
+    }
+
+    float4 stainOfIt()
+    {
+        float2 within = clamp(at, TEXELS_OF_A_STAIN * 0.5, across - TEXELS_OF_A_STAIN * 0.5);
+
+        return lampwardStains.SampleLevel(repeated, (corner + within) / TEXELS_ACROSS_THE_LAMPS, 0.0);
+    }
+};
+
+float3 lampReaching<let STAINED : bool>(Gleam lamp, Surface surface, float3 toward, float3 passedUnmapped)
 {
     if (lamp.sides == NO_SIDES)
     {
-        return 1.0;
+        return passedUnmapped;
     }
 
     float3 between = surface.place - sides[lamp.firstSide].seenFrom;
@@ -247,8 +282,12 @@ float lampReaching(Gleam lamp, Surface surface, float3 toward)
     float straight = TEXELS_LIFTED_STRAIGHT + side.texelsAstray;
     float3 lifted = surface.place
         + facing * (texel * (TEXELS_THE_FILTER_REACHES * leaning + straight) + surface.strays);
+    Fallen fallen = Fallen.onto(sides[sideFacing(lamp, lifted - side.seenFrom)], lifted);
+    float lit = fallen.litOfIt();
 
-    return litFrom(sides[sideFacing(lamp, lifted - side.seenFrom)], lifted);
+    return STAINED && lit > 0.0 && surface.transmission <= 0.0
+        ? lit * fallen.stainOfIt().rgb
+        : float3(lit);
 }
 
 struct Shed
@@ -316,10 +355,11 @@ void asksTheLampsOfTheCell<T : ILitByALamp>(uint2 pixel, float ahead, inout T li
     }
 }
 
-struct OnASurface : ILitByALamp
+struct OnASurface<let STAINED : bool> : ILitByALamp
 {
     Surface surface;
     Lobes lobes;
+    float3 passedUnmapped;
     float3 found;
 
     [mutating]
@@ -335,18 +375,29 @@ struct OnASurface : ILitByALamp
         float3 light = shed.light * scatteredBy(lobes, shed.toward);
 
         found += luminance(light) > 0.0
-            ? light * (lampReaching(gleams[index], surface, shed.toward)
+            ? light * (lampReaching<STAINED>(gleams[index], surface, shed.toward, passedUnmapped)
                 * clearOver(surface.place, shed.toward, shed.far))
             : float3(0.0);
     }
 };
 
-public float3 fromTheLamps(uint2 pixel, float ahead, Surface surface, Lobes lobes)
+public float3 fromTheLamps<let STAINED : bool>(uint2 pixel, float ahead, Surface surface, Lobes lobes)
 {
-    OnASurface lit;
+    return fromTheLampsPast<STAINED>(1.0, pixel, ahead, surface, lobes);
+}
+
+public float3 fromTheLampsPast<let STAINED : bool>(
+    float3 passedUnmapped,
+    uint2 pixel,
+    float ahead,
+    Surface surface,
+    Lobes lobes)
+{
+    OnASurface<STAINED> lit;
 
     lit.surface = surface;
     lit.lobes = lobes;
+    lit.passedUnmapped = passedUnmapped;
     lit.found = 0.0;
 
     asksTheLampsOfTheCell(pixel, ahead, lit);
@@ -354,11 +405,11 @@ public float3 fromTheLamps(uint2 pixel, float ahead, Surface surface, Lobes lobe
     return lit.found;
 }
 
-bool sunIsSeenFrom(float3 place)
+float3 sunSeenFrom<let STAINED : bool>(float3 place)
 {
     if (shining.shadowed == 0)
     {
-        return true;
+        return 1.0;
     }
 
     uint count;
@@ -382,34 +433,62 @@ bool sunIsSeenFrom(float3 place)
         float4 clip = mul(cascades[index].clipFromWorld, float4(place, 1.0));
         int2 texel = int2(floor((clip.xy * 0.5 + 0.5) * float2(size)));
 
-        return any(texel < 0) || any(texel >= size) || clip.z >= heldIn(index, texel);
+        if (any(texel < 0) || any(texel >= size))
+        {
+            return 1.0;
+        }
+
+        float held = heldIn(index, texel);
+
+        if (clip.z < held)
+        {
+            return 0.0;
+        }
+
+        if (!STAINED)
+        {
+            return 1.0;
+        }
+
+        float4 stain = stainOfTheSun(index, clip.xy * 0.5 + 0.5);
+        float metresUp = (clip.z - held) * cascades[index].metresDeep();
+
+        return metresUp < stain.a ? stain.rgb : float3(1.0);
     }
 
-    return true;
+    return 1.0;
 }
 
-bool lampIsSeenFrom(Gleam lamp, float3 place)
+float3 lampSeenFrom<let STAINED : bool>(Gleam lamp, float3 place)
 {
     if (lamp.sides == NO_SIDES)
     {
-        return true;
+        return 1.0;
     }
 
-    Side side = sides[sideFacing(lamp, place - sides[lamp.firstSide].seenFrom)];
-    float3 between = place - side.seenFrom;
-    float ahead = dot(between, side.toward);
-    float2 clip = float2(dot(between, side.right), dot(between, side.up)) / (ahead * side.spread);
-    float2 at = (clip * 0.5 + 0.5) * side.across;
+    Fallen fallen = Fallen.onto(sides[sideFacing(lamp, place - sides[lamp.firstSide].seenFrom)], place);
 
-    if (ahead <= side.nearest || any(at < 0.0) || any(at >= side.across))
+    if (!fallen.isWithin(0.0))
     {
-        return true;
+        return 1.0;
     }
 
-    return side.nearest / ahead >= lampward[int2(side.corner + at)];
+    if (fallen.depth < lampward[int2(fallen.corner + fallen.at)])
+    {
+        return 0.0;
+    }
+
+    if (!STAINED)
+    {
+        return 1.0;
+    }
+
+    float4 stain = fallen.stainOfIt();
+
+    return fallen.depth < stain.a ? stain.rgb : float3(1.0);
 }
 
-struct InTheAir : ILitByALamp
+struct InTheAir<let STAINED : bool> : ILitByALamp
 {
     Met met;
     float3 place;
@@ -438,7 +517,14 @@ struct InTheAir : ILitByALamp
 
     float3 foundOnceShaded()
     {
-        if (together <= 0.0 || !lampIsSeenFrom(gleams[chosen], place))
+        if (together <= 0.0)
+        {
+            return 0.0;
+        }
+
+        float3 seen = lampSeenFrom<STAINED>(gleams[chosen], place);
+
+        if (all(seen <= 0.0))
         {
             return 0.0;
         }
@@ -446,24 +532,29 @@ struct InTheAir : ILitByALamp
         float3 to = lamps[chosen].position - place;
         float far = max(length(to), 1e-4);
 
-        return found * clearOver(place, to / far, far);
+        return found * seen * clearOver(place, to / far, far);
     }
 };
 
-float3 sunScatteredBy(Met met, float3 place, float3 along)
+float3 sunScatteredBy<let STAINED : bool>(Met met, float3 place, float3 along)
 {
     float3 toward = frame.towardTheSun;
     float3 sun = sunlightAt(place) * met.phase(dot(along, toward));
 
-    return luminance(sun) > 0.0 && sunIsSeenFrom(place)
-        ? sun * clearOver(place, toward, WITHOUT_END)
-        : float3(0.0);
+    if (luminance(sun) <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float3 seen = sunSeenFrom<STAINED>(place);
+
+    return any(seen > 0.0) ? sun * seen * clearOver(place, toward, WITHOUT_END) : float3(0.0);
 }
 
-public float3 scatteredToward(uint2 pixel, Met met, float3 along, inout Chance chance)
+public float3 scatteredToward<let STAINED : bool>(uint2 pixel, Met met, float3 along, inout Chance chance)
 {
     float3 place = along * met.far;
-    InTheAir lit;
+    InTheAir<STAINED> lit;
 
     lit.met = met;
     lit.place = place;
@@ -476,7 +567,7 @@ public float3 scatteredToward(uint2 pixel, Met met, float3 along, inout Chance c
     asksTheLampsOfTheCell(pixel, dot(place, frame.forward), lit);
     chance = lit.chance;
 
-    return sunScatteredBy(met, place, along) + lit.foundOnceShaded();
+    return sunScatteredBy<STAINED>(met, place, along) + lit.foundOnceShaded();
 }
 
 public float3 arrivingAround(float3 place, float3 along)
@@ -486,9 +577,9 @@ public float3 arrivingAround(float3 place, float3 along)
     return (heard.around + heard.behind) * 0.5 + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
 }
 
-public float3 scatteredWithoutLamps(Met met, float3 place, float3 along)
+public float3 scatteredWithoutLamps<let STAINED : bool>(Met met, float3 place, float3 along)
 {
-    return sunScatteredBy(met, place, along) + arrivingAround(place, along);
+    return sunScatteredBy<STAINED>(met, place, along) + arrivingAround(place, along);
 }
 
 public struct Surrounded

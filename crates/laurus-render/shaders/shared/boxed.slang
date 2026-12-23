@@ -8,6 +8,8 @@ public static const uint PAGES_OF_ITS_CLUSTERS = 0x1fffffff;
 public static const uint STOOD_NOWHERE = 0xffffffff;
 
 static const uint SEEN_FROM_BOTH_SIDES = 0x01000000;
+public static const uint LETS_LIGHT_THROUGH = 0x08;
+
 static const uint MASK_BEGINS_AT = 24;
 
 public struct Boxed

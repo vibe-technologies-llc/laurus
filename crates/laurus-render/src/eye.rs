@@ -376,6 +376,7 @@ struct Known {
     most: Sorted,
     are_waved: bool,
     are_panes: bool,
+    let_light_through: bool,
 }
 
 impl Known {
@@ -383,6 +384,7 @@ impl Known {
         let mut most = Sorted::default();
         let mut are_waved = false;
         let mut are_panes = false;
+        let mut let_light_through = false;
 
         for (mesh, count) in placings.meshes() {
             let mesh = world.mesh(*mesh)?;
@@ -390,6 +392,7 @@ impl Known {
             most.counts(world.is_cut(mesh.material), mesh.count, (*count, 1));
             are_waved |= world.is_waved(mesh.material);
             are_panes |= world.is_a_pane(mesh.material);
+            let_light_through |= world.lets_light_through(mesh.material);
 
             if let Some(clustered) = mesh.clustered() {
                 most.counts_clusters(world.is_cut(mesh.material), clustered, *count);
@@ -403,6 +406,7 @@ impl Known {
             most,
             are_waved,
             are_panes,
+            let_light_through,
         })
     }
 
@@ -423,6 +427,7 @@ pub(crate) struct Readied {
     pub lowest_stop: f32,
     pub shows_stars: bool,
     pub sees_panes: bool,
+    pub stains: bool,
     pub from: [DVec3; 2],
     pub sent: Sent,
     pub overcast: Option<Overcast>,
@@ -918,6 +923,7 @@ impl Eye {
         };
         let is_waved = known.are_waved;
         let sees_panes = known.are_panes && effort.reconstructed && effort.lit == Lit::Traced;
+        let stains = known.let_light_through && effort.lit == Lit::Rasterized;
         let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
@@ -1240,7 +1246,7 @@ impl Eye {
                 (world, scene.placings),
                 (&looked, seen_before),
                 &posing,
-                (&wanting, &judging),
+                (&wanting, &judging, stains),
             )?;
 
             let probed = (effort.bounces > 0).then(|| {
@@ -1298,6 +1304,7 @@ impl Eye {
             lowest_stop: sky.lowest_stop_metered(),
             shows_stars: stars.is_some(),
             sees_panes,
+            stains,
             from: [view.position, before.view.position],
             sent,
             overcast,
@@ -1349,7 +1356,7 @@ impl Eye {
         (world, placings): (&World, &Placings),
         (looked, before): (&Looked, Option<&Looked>),
         posing: &Posing,
-        (wanting, judging): (&[Wanting], &Judging),
+        (wanting, judging, is_stained): (&[Wanting], &Judging, bool),
     ) -> Result<((Mapped, Moved), Disturbed)> {
         let (moved, mut disturbed) = self
             .stood
@@ -1360,7 +1367,7 @@ impl Eye {
         }
 
         let stays = (before == Some(looked) && disturbed.is_nothing())
-            .then(|| self.maps.stays_as_it_is())
+            .then(|| self.maps.stays_as_it_is(is_stained))
             .flatten();
         let mapped = stays.unwrap_or_else(|| {
             self.maps.follows(
@@ -1370,6 +1377,7 @@ impl Eye {
                 Throwing {
                     triangles: judging.most.triangles,
                     is_cut_through: judging.cuts_through(),
+                    is_stained,
                 },
             )
         });

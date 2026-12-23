@@ -51,6 +51,7 @@ mod scene;
 mod shone;
 mod sight;
 mod smearing;
+mod stained;
 mod stillness;
 mod stood;
 mod streaming;

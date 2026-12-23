@@ -8,7 +8,7 @@ use crate::{
     probed::{Compared, Differs, compared_in},
 };
 
-const AS_TRACED: Differs = Differs {
+pub(crate) const AS_TRACED: Differs = Differs {
     together: 0.04,
     a_block: 0.12,
     a_block_by_the_mean: 0.05,
@@ -19,7 +19,7 @@ const IN_A_MURK: Differs = Differs {
     a_block: 0.3,
     a_block_by_the_mean: 0.05,
 };
-const DUSTY: Fog = Fog {
+pub(crate) const DUSTY: Fog = Fog {
     lost_a_metre: 0.05,
     reflects: Vec3::new(0.9, 0.6, 0.4),
     forward: 0.4,
@@ -39,7 +39,7 @@ const THROUGH_A_PANE: Differs = Differs {
     a_block_by_the_mean: 0.05,
 };
 
-fn aside(stops: f32) -> View {
+pub(crate) fn aside(stops: f32) -> View {
     View {
         position: Vec3::new(0.0, 2.0, 9.0).as_dvec3(),
         toward: Vec3::NEG_Z,
@@ -54,7 +54,7 @@ fn aside(stops: f32) -> View {
     }
 }
 
-fn roof() -> Square {
+pub(crate) fn roof() -> Square {
     Square {
         centre: Vec3::new(-2.0, 4.0, 0.0),
         right: Vec3::X * 2.0,
@@ -63,7 +63,7 @@ fn roof() -> Square {
     }
 }
 
-const fn lamp() -> Lamp {
+pub(crate) const fn lamp() -> Lamp {
     Lamp {
         at: DVec3::new(1.0, 5.5, 0.0),
         toward: Vec3::NEG_Y,

@@ -1,12 +1,12 @@
 use std::{iter::repeat_n, time::Duration};
 
-use glam::{DVec3, Vec3};
+use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
     Cone, Cut, Effort, Exposure, Eye, Grading, Lamp, LampsLit, Lens, Lit as Lighting, Material,
-    Placing, Placings, Scene, Shot, Shutter, Sky, Texels, View,
+    Placing, Placings, Scene, Shot, Shutter, Sky, Stillness, Texels, View,
 };
 
 use crate::{
@@ -673,6 +673,60 @@ fn no_tile_and_no_slice_of_the_view_leaves_out_a_lamp_that_lights_what_is_in_it(
 }
 
 #[test]
+fn glass_that_takes_another_colour_has_the_maps_of_the_lamps_about_it_drawn_again() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.5)]).seen_at(PICTURE_OF_LAMPS);
+    let mut eye = Eye::new();
+    let mut loader = lit.world.loader();
+
+    let glass = |reflects: f32| Material {
+        transmission: 1.0,
+        ..matt(reflects, 0.0)
+    };
+    let pane = Square {
+        material: glass(1.0),
+        ..wall()
+    };
+
+    lit.placings.stand(Placing {
+        whose: 1,
+        mesh: loaded(&mut loader, &pane),
+        turned: Mat3::IDENTITY,
+        at: pane.centre.as_dvec3(),
+        pose: None,
+        stillness: Stillness::Moves,
+    });
+
+    let parcel = loader.parcel().expect("a parcel");
+    let parcel = lit.world.take_in(parcel).expect("it is taken in");
+    let lamps = [point(DVec3::new(3.0, 3.0, 0.0), 1000.0)];
+    let placings = lit.placings.clone();
+
+    let mut drawn =
+        |lit: &mut Lit| lamps_lit(lit, &mut eye, (&placings, &lamps), at_night()).maps_drawn;
+
+    let at_first = drawn(&mut lit);
+    let standing = drawn(&mut lit);
+
+    lit.world
+        .redress(parcel, &[glass(0.2)])
+        .expect("it is redressed");
+
+    let coloured = drawn(&mut lit);
+    let standing_again = drawn(&mut lit);
+
+    assert_eq!(
+        [at_first, standing, coloured, standing_again],
+        [SIDES_OF_A_POINT, 0, SIDES_OF_A_POINT, 0]
+    );
+
+    lit.heard_nothing();
+}
+
+#[test]
 fn glass_throws_no_shadow_of_a_lamp() {
     if gpu_is_skipped() {
         return;
@@ -681,7 +735,7 @@ fn glass_throws_no_shadow_of_a_lamp() {
     let pane = Square {
         material: Material {
             transmission: 1.0,
-            ..wall().material
+            ..matt(1.0, 0.0)
         },
         ..wall()
     };

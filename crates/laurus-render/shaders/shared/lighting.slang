@@ -3,6 +3,7 @@ module lighting;
 import generated.colour;
 import shared.drawing;
 import shared.dome;
+import shared.boxed;
 import shared.chance;
 import shared.fog;
 import shared.haze;
@@ -230,6 +231,14 @@ struct Dimmed
         open += material.absorbed * way;
     }
 
+    [mutating]
+    void crossesWhatIs(uint instance, uint triangle, float2 between, bool entering, float at)
+    {
+        Instance held = instances[instance];
+
+        crosses(tinted(materials[held.material], held, triangle, between), entering, at);
+    }
+
     float3 over(float far)
     {
         return passed * exp(-max(taken + max(open, 0.0) * far, 0.0));
@@ -262,12 +271,10 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
 
         if (material.transmission > 0.0)
         {
-            dimmed.crosses(
-                tinted(
-                    material,
-                    instances[instance],
-                    query.CandidatePrimitiveIndex(),
-                    query.CandidateTriangleBarycentrics()),
+            dimmed.crossesWhatIs(
+                instance,
+                query.CandidatePrimitiveIndex(),
+                query.CandidateTriangleBarycentrics(),
                 query.CandidateTriangleFrontFace(),
                 query.CandidateTriangleRayT());
 
@@ -288,6 +295,54 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT
         ? float3(0.0)
         : dimmed.over(far);
+}
+
+public struct Stained
+{
+    public float3 passed;
+    public float first;
+    public float last;
+};
+
+public Stained stainedAlong(float3 from, float3 along, float nearest, float far)
+{
+    RayQuery<RAY_FLAG_NONE> query;
+    RayDesc ray;
+    Dimmed dimmed = Dimmed.notAtAll();
+    Stained stained;
+
+    ray.Origin = from;
+    ray.Direction = along;
+    ray.TMin = nearest;
+    ray.TMax = far;
+    stained.first = WITHOUT_END;
+    stained.last = 0.0;
+
+    castsARay();
+    query.TraceRayInline(traced, RAY_FLAG_CULL_OPAQUE, LETS_LIGHT_THROUGH, ray);
+
+    while (query.Proceed())
+    {
+        if (query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE)
+        {
+            continue;
+        }
+
+        float at = query.CandidateTriangleRayT();
+
+        stained.first = min(stained.first, at);
+        stained.last = max(stained.last, at);
+        dimmed.crossesWhatIs(
+            query.CandidateInstanceID(),
+            query.CandidatePrimitiveIndex(),
+            query.CandidateTriangleBarycentrics(),
+            query.CandidateTriangleFrontFace(),
+            at);
+    }
+
+    stained.passed = dimmed.over(far);
+
+    return stained;
 }
 
 public float3 reaching(float3 from, float3 along, float far, inout Chance chance)

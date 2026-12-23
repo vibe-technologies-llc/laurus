@@ -13,12 +13,8 @@ import shared.world;
 [[vk::binding(55, 0)]] RWTexture2D<float4> ahead;
 [[vk::binding(56, 0)]] Texture2D<float4> beheld;
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void computeMain(uint3 thread : SV_DispatchThreadID)
+void lights<let STAINED : bool>(uint2 pixel)
 {
-    uint2 pixel = thread.xy;
-
     if (any(pixel >= frame.size))
     {
         return;
@@ -43,11 +39,25 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Surrounded around = fromAround(surface, lobes, length(surface.place));
 
         found = surface.glow + beheld[pixel].rgb
-            + (isGrazedByTheSun(surface) ? float3(0.0) : fromTheSun(surface, lobes))
-            + fromTheLamps(pixel, far, surface, lobes) + around.light;
+            + (isGrazedByTheSun(surface) ? float3(0.0) : fromTheSun<STAINED>(surface, lobes))
+            + fromTheLamps<STAINED>(pixel, far, surface, lobes) + around.light;
         mirrored = around.ahead;
     }
 
     light[pixel] = float4(sound(found, MOST_LIGHT), 1.0);
     ahead[pixel] = float4(sound(mirrored, MOST_LIGHT), 1.0);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    lights<false>(thread.xy);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void stainedMain(uint3 thread : SV_DispatchThreadID)
+{
+    lights<true>(thread.xy);
 }

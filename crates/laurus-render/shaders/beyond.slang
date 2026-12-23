@@ -64,17 +64,17 @@ struct Filling
     }
 };
 
-float3 givenBackWithin(Filling filling, Surface surface, Lobes lobes, float far, inout Chance chance)
+float3 givenBackWithin<let STAINED : bool>(Filling filling, Surface surface, Lobes lobes, float far, inout Chance chance)
 {
     float3 seen = onTheScreen(surface.place);
     uint2 pixel = uint2(clamp(seen.xy, 0.0, float2(frame.size) - 1.0));
 
     return sunByARay(surface, lobes, chance)
-        + fromTheLamps(pixel, 1.0 / seen.z, surface, lobes) * filling.passedDownTo(surface.place)
+        + fromTheLampsPast<STAINED>(filling.passedDownTo(surface.place), pixel, 1.0 / seen.z, surface, lobes)
         + fromAround(surface, lobes, far).light;
 }
 
-float3 fogSeenFrom(float3 from, float3 along, float reach)
+float3 fogSeenFrom<let STAINED : bool>(float3 from, float3 along, float reach)
 {
     if (!thereIsFog())
     {
@@ -88,7 +88,7 @@ float3 fogSeenFrom(float3 from, float3 along, float reach)
         return 0.0;
     }
 
-    return met.colour() * scatteredWithoutLamps(met, from + along * met.far, along) * met.share;
+    return met.colour() * scatteredWithoutLamps<STAINED>(met, from + along * met.far, along) * met.share;
 }
 
 float3 skySeenFrom(float3 from, float3 along)
@@ -98,7 +98,7 @@ float3 skySeenFrom(float3 from, float3 along)
     return frame.clouds.there != 0 ? skyThroughTheClouds(from, along, sky, false, 0.5) : sky;
 }
 
-float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chance)
+float3 seenThrough<let STAINED : bool>(Surface surface, Lobes lobes, float width, inout Chance chance)
 {
     float3 along = -lobes.from;
     float3 through = 1.0;
@@ -138,7 +138,7 @@ float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chanc
             Hazed air = hazedAlong(from, along, reach);
 
             found += hit.anything ? through * air.light : float3(0.0);
-            found += through * fogSeenFrom(from, along, reach);
+            found += through * fogSeenFrom<STAINED>(from, along, reach);
             through *= (hit.anything ? air.passed : float3(1.0)) * clearOver(from, along, reach);
         }
 
@@ -163,7 +163,7 @@ float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chanc
             -along);
         wearsTheWeather(surface, bared, hit.instance, width / max(abs(dot(surface.facing, along)), 0.1), -along);
         lobes = lobesOf(surface, -along);
-        found += through * (surface.glow + givenBackWithin(filling, surface, lobes, hit.far, chance));
+        found += through * (surface.glow + givenBackWithin<STAINED>(filling, surface, lobes, hit.far, chance));
 
         if (lobes.through < LEAST_LET_THROUGH)
         {
@@ -174,7 +174,7 @@ float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chanc
     return found;
 }
 
-float3 foundBeyond(uint2 pixel)
+float3 foundBeyond<let STAINED : bool>(uint2 pixel)
 {
     float far = away[pixel];
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
@@ -195,22 +195,32 @@ float3 foundBeyond(uint2 pixel)
     {
         Surface filled = filledSurfaceAt(pixel, surface.place);
 
-        found += seenThrough(filled, lobes, frame.angleOfAPixel * far, chance);
+        found += seenThrough<STAINED>(filled, lobes, frame.angleOfAPixel * far, chance);
     }
 
     return found;
+}
+
+void looks<let STAINED : bool>(uint2 pixel)
+{
+    if (any(pixel >= frame.size))
+    {
+        return;
+    }
+
+    beheld[pixel] = float4(away[pixel] > 0.0 ? sound(foundBeyond<STAINED>(pixel), MOST_LIGHT) : float3(0.0), 1.0);
 }
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
 {
-    uint2 pixel = thread.xy;
+    looks<false>(thread.xy);
+}
 
-    if (any(pixel >= frame.size))
-    {
-        return;
-    }
-
-    beheld[pixel] = float4(away[pixel] > 0.0 ? sound(foundBeyond(pixel), MOST_LIGHT) : float3(0.0), 1.0);
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void stainedMain(uint3 thread : SV_DispatchThreadID)
+{
+    looks<true>(thread.xy);
 }

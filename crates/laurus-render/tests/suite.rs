@@ -46,6 +46,7 @@ mod shafted;
 mod shaping;
 mod slivers;
 mod smeared;
+mod stained;
 mod starting;
 mod staying;
 mod streaming;

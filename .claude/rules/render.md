@@ -63,7 +63,7 @@ guard, so what it learnt of probes is read before those are built.
   or glow is loaded as if it did (`Model::materials_at_their_farthest`) and redressed to how it rests.
   **An outfit may be lent instead** (`puts_on_what_is_lent`): its doubles wear materials that another parcel holds, textures and all, so one row
   is worn by meshes of many parcels and `redress` of the lender is seen on every one. When the lender goes first its doubles wear their own
-  again (`a_mesh_wears_a_material_of_another_parcel_as_long_as_that_is_there`). What fades by holes or by glass
+  again (`a_mesh_wears_a_material_of_another_parcel_as_long_as_that_is_there`). What fades by holes or by glass, or is glass of another colour,
   has every kept map of a lamp's shadow drawn again as it changes (`redressed`).
 - **A placing keeps its slot until it leaves it.** `Placings` are stood, changed and left, not listed anew a frame;
   each change turns a page, so whoever knows the page it saw (`Edition`) is told what has changed since
@@ -725,8 +725,20 @@ once and nothing of colour is written twice.
   (`Shines::NotYet`) rather than flash through walls; who waited longest presses the most, so none starves
   (`a_costly_scene_brings_its_lamps_in_over_frames_and_starves_none_of_them`), and a still picture does not begin to
   settle before all are there. So on a cut to a hundred lamps some light up over a few frames.
-- **What is glass throws no shadow, of a lamp or of the sun**, as a lamp in its lantern or a room behind its panes would be lit by nothing otherwise
-  (`glass_throws_no_shadow_of_a_lamp`), and a map does not tint what it passes: what is seen past glass from outside it is lit as if it were clear. What is blended away by chance keeps the holes it had when its map was drawn.
+- **What is glass throws no shadow but its colour, of a lamp and of the sun** (`stained.rs`): a map leaves it out, as a lamp in its lantern or a room
+  behind its panes would be lit by nothing otherwise (`glass_throws_no_shadow_of_a_lamp`), and beside the map lies a stain, what the glass between leaves of
+  each colour and how near the light the first of it is. **A stain is traced and not drawn**: `tinged` sends a ray from the lamp to the nearest thing in the map
+  through every second texel each way, `stained` one toward the sun from each of 512 a side of a cascade, and both take of the light what a shadow ray of the tracer would, solids by
+  their depth and water too (`stainedAlong`). The order of panes never matters so, and nothing has to be blended. They meet nothing but what `LETS_LIGHT_THROUGH`, a bit of the top structure's masks.
+  A lamp's stains are kept as its map is and traced with it, also where glass takes another colour
+  (`glass_that_takes_another_colour_has_the_maps_of_the_lamps_about_it_drawn_again`); the sun's are traced each frame.
+  - What is lit past them has the tracer's colour to within 3 % (`what_lies_past_coloured_glass_is_lit_in_its_colour_as_traced`,
+    `the_sun_falls_through_coloured_glass_in_its_colour_as_traced`), and so have shafts in dust to within 4 %, which look whether they are past the glass at all
+    (`shafts_of_light_through_dust_are_coloured_by_the_glass_before_them_as_traced`). A pane itself is lit as if none stood before it, what a crowd wears stains nothing, and
+    a lamp without a map stains only what is seen through what is filled.
+  - `shone`, `shafted` and `beyond` are each there twice (`ByGlass`), so a scene with no glass pays nothing and is the same to the bit. In Bistro
+    stains cost 0.07 ms in `shone` and 0.1 altogether, by day 0.07 of it for the sun's; the lamps' take 32 MB while there is glass.
+  - What is blended away by chance keeps the holes it had when its map was drawn.
 - **Light falls in shafts through fog and murk** (`shafted`), at half the size each way: `STEPS_THROUGH_THE_AIR` places along the way of the eye, each where an equal
   share of it is met (`metInTurn`), so none is wasted on clear air. At each the sun is asked of its cascades with one texel, one lamp drawn from
   those of the cell by what it gives is asked of its map for all of them, and at every fourth what comes from around of the probes; a murk colours what it sends on. `aired` lays it over the

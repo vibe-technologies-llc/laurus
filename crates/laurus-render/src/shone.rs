@@ -17,6 +17,7 @@ use crate::{
         Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, shafted, shone,
         skyward,
     },
+    stained::Stainer,
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
     wanted::room_for_what_no_one_heeds,
@@ -85,17 +86,34 @@ struct Lights<'a> {
     cells: Records,
     lampward: Picture,
     cast: [Picture; CASCADES],
+    stains: [Picture; 2],
     probed: Option<(&'a Probed, Atlases)>,
+}
+
+pub(crate) struct ByGlass {
+    pub without: Compute,
+    pub with: Compute,
 }
 
 pub struct Shiner {
     skyward: Compute,
     celled: Compute,
-    beyond: Weathered<Compute>,
-    shone: Compute,
-    shafted: Compute,
+    beyond: Weathered<ByGlass>,
+    shone: ByGlass,
+    shafted: ByGlass,
     aired: Compute,
     prober: Prober,
+    stainer: Stainer,
+}
+
+impl ByGlass {
+    const fn stained(&self, is_stained: bool) -> &Compute {
+        if is_stained {
+            &self.with
+        } else {
+            &self.without
+        }
+    }
 }
 
 fn reach_of(lamp: &Lamp, exposure: f32) -> f32 {
@@ -307,6 +325,7 @@ impl Lights<'_> {
             |sunward| sunward.cascades.clone(),
         );
         let [nearest, near, far, farthest] = self.cast;
+        let [sunward_stains, lampward_stains] = self.stains;
 
         pass.samples_with(shone::bound::EXACT, Sampler::ExactHeldAtTheEdge)
             .shares(shone::bound::LAMPS, &shone.lamplit.lamps)
@@ -324,7 +343,9 @@ impl Lights<'_> {
             .reads(shone::bound::NEAREST_CASCADE, nearest)
             .reads(shone::bound::NEAR_CASCADE, near)
             .reads(shone::bound::FAR_CASCADE, far)
-            .reads(shone::bound::FARTHEST_CASCADE, farthest);
+            .reads(shone::bound::FARTHEST_CASCADE, farthest)
+            .reads(shone::bound::SUNWARD_STAINS, sunward_stains)
+            .reads(shone::bound::LAMPWARD_STAINS, lampward_stains);
         knows_the_heavens(pass, &given.charts);
         knows_the_probes(pass, self.probed, given.charts.sky);
     }
@@ -338,17 +359,26 @@ impl Shiner {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
             beyond: Weathered::made(|switches| {
-                Ok(Compute::switched(
-                    device,
-                    &beyond::PROGRAM,
-                    &beyond::COMPUTE_MAIN,
-                    switches,
-                )?)
+                let entered = |entry| {
+                    Compute::switched(device, &beyond::PROGRAM, entry, switches)
+                };
+
+                Ok(ByGlass {
+                    without: entered(&beyond::COMPUTE_MAIN)?,
+                    with: entered(&beyond::STAINED_MAIN)?,
+                })
             })?,
-            shone: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
-            shafted: Compute::new(device, &shafted::PROGRAM, &shafted::COMPUTE_MAIN)?,
+            shone: ByGlass {
+                without: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
+                with: Compute::new(device, &shone::PROGRAM, &shone::STAINED_MAIN)?,
+            },
+            shafted: ByGlass {
+                without: Compute::new(device, &shafted::PROGRAM, &shafted::COMPUTE_MAIN)?,
+                with: Compute::new(device, &shafted::PROGRAM, &shafted::STAINED_MAIN)?,
+            },
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
+            stainer: Stainer::new(gpu)?,
         })
     }
 
@@ -432,6 +462,21 @@ impl Shiner {
             .mapped
             .thrown(graph, (world, culler), (readied, maps), boxes)
             .unwrap_or(given.surfaces.away);
+        let stained = readied.stains.then(|| {
+            let of_the_sun = shone.sunward.as_ref().zip(cast).map(|cast| {
+                self.stainer
+                    .of_the_sun(graph, world, (readied, given), cast)
+            });
+            let of_the_lamps = self.stainer.of_the_lamps(
+                graph,
+                world,
+                (readied, given),
+                (&shone.mapped, maps),
+                lampward,
+            );
+
+            [of_the_sun, of_the_lamps].map(|stains| stains.unwrap_or(given.charts.sky))
+        });
 
         let shining = Shining {
             celling: shone.lamplit.celling,
@@ -443,13 +488,18 @@ impl Shiner {
             cells,
             lampward,
             cast: cast.unwrap_or([given.surfaces.away; CASCADES]),
+            stains: stained.unwrap_or([given.charts.sky; 2]),
             probed,
         };
 
         let beheld = self.beyond(graph, world, (readied, shone, given), &shining, &mapped);
         let blank = graph.picture(readied.size, readied.format_of_the_light());
         let blank_ahead = graph.picture(readied.size, Format::FourHalves);
-        let mut pass = graph.compute(&self.shone, readied.size, &shining.bytes());
+        let mut pass = graph.compute(
+            self.shone.stained(readied.stains),
+            readied.size,
+            &shining.bytes(),
+        );
 
         mapped.light(&mut pass, (shone, given));
         pass.shares(shone::bound::FRAME, &readied.frame)
@@ -484,7 +534,8 @@ impl Shiner {
         let mut pass = graph.compute(
             world
                 .joint()
-                .map_or_else(|| self.beyond.by(readied), |joint| &joint.beyond),
+                .map_or_else(|| self.beyond.by(readied), |joint| &joint.beyond)
+                .stained(readied.stains),
             readied.size,
             &shining.bytes(),
         );
@@ -510,7 +561,7 @@ impl Shiner {
     ) -> Picture {
         let over = readied.fogged_over();
         let blank = graph.picture(over, Format::FourHalves);
-        let mut pass = graph.compute(&self.shafted, over, &shining.bytes());
+        let mut pass = graph.compute(self.shafted.stained(readied.stains), over, &shining.bytes());
 
         mapped.light(&mut pass, (shone, given));
         pass.shares(shafted::bound::FRAME, &readied.frame)
