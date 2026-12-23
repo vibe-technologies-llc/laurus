@@ -119,28 +119,49 @@ point.rank = 4
 [entities.wide]
 name = "Out of the dark"
 parent = "arrival"
-view.field = 42.0
+view = {
+    field = 42.0,
+    warmth = -0.3,
+    saturation = 0.8,
+    contrast = 1.1,
+    vignette = 0.45,
+    vignette_reaches = 0.7
+}
 shot = { along = "sweep", sees = "face" }
 
 [entities.beside]
 name = "Beside him"
 parent = "arrival"
 place = { at = [-3.6, 1.2, -2.6], bearing = 90.0 }
-view.field = 34.0
+view = {
+    field = 34.0,
+    warmth = -0.1,
+    saturation = 0.9,
+    contrast = 1.1,
+    vignette = 0.35,
+    vignette_reaches = 0.7
+}
 shot = { begins = 5.0, sees = "face" }
 
 [entities.over-the-fire]
 name = "Over the fire"
 parent = "arrival"
 place = { at = [1.9, 1.05, 0.5], bearing = -80.0 }
-view.field = 38.0
+view = { field = 38.0, table = "tables/embers.cube", vignette = 0.35, vignette_reaches = 0.7 }
 shot = { begins = 8.5, sees = "face" }
 
 [entities.away]
 name = "And away"
 parent = "arrival"
 place.at = [3.6, 2.3, 2.6]
-view.field = 46.0
+view = {
+    field = 46.0,
+    lift = [0.0, 0.004, 0.012],
+    gain = [1.08, 1.0, 0.92],
+    table = "tables/embers.cube",
+    vignette = 0.5,
+    vignette_reaches = 0.8
+}
 shot = { begins = 10.8, eases_over = 3.0, sees = "face" }
 
 [entities.walks]
