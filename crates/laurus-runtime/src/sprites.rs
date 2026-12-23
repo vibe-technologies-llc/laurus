@@ -11,6 +11,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     panic,
     path::PathBuf,
+    slice,
     sync::{Arc, mpsc::Receiver},
     thread::{Builder, JoinHandle},
 };
@@ -37,6 +38,7 @@ pub use crate::sprites::{
 use crate::{
     error::{Error, Result},
     hands::SOON,
+    parallax::Layers,
     regions::Afar,
     roots::Roots,
     sprites::{
@@ -54,7 +56,7 @@ const METRES_A_LAYER: f64 = 0.01;
 const MOST_NAMES_PASSED_OVER_TOLD: usize = 8;
 const CUT_BELOW: u8 = 128;
 const SHARE_CUT_BELOW: f32 = 0.5;
-const PLACED_BEYOND_THE_EDGES: f64 = 0.5;
+pub const PLACED_BEYOND_THE_EDGES: f64 = 0.5;
 const HELD_BEYOND_THE_EDGES: f64 = 1.0;
 const BITS_OF_A_CHUNK: u32 = 32;
 const BITS_OF_WHERE_A_CHUNK_IS: u32 = 20;
@@ -866,7 +868,17 @@ impl Tiled {
         }
     }
 
-    fn window(&self, standing: &Standing, seen: &[Seen], beyond: f64) -> Windows {
+    fn reach(&self) -> Option<[Vec3; 2]> {
+        let tiles = &self.map.as_ref()?.tiles;
+        let metres = self.asked.metres;
+
+        Some([
+            Vec3::new(0.0, -(tiles.high() as f32) * metres, 0.0),
+            Vec3::new(tiles.wide() as f32 * metres, 0.0, 0.0),
+        ])
+    }
+
+    fn window(&self, standing: &[Standing], seen: &[Seen], beyond: f64) -> Windows {
         let Some(map) = &self.map else {
             return Windows::default();
         };
@@ -876,7 +888,8 @@ impl Tiled {
         }
 
         seen.iter()
-            .map(|seen| {
+            .flat_map(|seen| standing.iter().map(move |standing| (seen, standing)))
+            .map(|(seen, standing)| {
                 Chunks::seen_in(
                     &map.tiles,
                     self.asked.metres,
@@ -939,6 +952,10 @@ impl Sprites {
     pub fn sees(&mut self, seen: impl IntoIterator<Item = Seen>) {
         self.seen.clear();
         self.seen.extend(seen);
+    }
+
+    pub fn seen(&self) -> &[Seen] {
+        &self.seen
     }
 
     pub const fn missing(&self) -> &BTreeSet<String> {
@@ -1085,7 +1102,18 @@ impl Sprites {
 
                 continue;
             };
-            let wanted = tiled.window(standing, &self.seen, PLACED_BEYOND_THE_EDGES);
+            let stands_again = |beyond: f64| -> Vec<Standing> {
+                entities
+                    .resource::<Layers>()
+                    .again(*entity, standing, || tiled.reach(), beyond)
+                    .map(|again| again.of(standing))
+                    .collect()
+            };
+            let wanted = tiled.window(
+                &stands_again(PLACED_BEYOND_THE_EDGES),
+                &self.seen,
+                PLACED_BEYOND_THE_EDGES,
+            );
             let is_held = tiled
                 .held
                 .as_ref()
@@ -1101,12 +1129,18 @@ impl Sprites {
                 continue;
             }
 
+            let window = tiled.window(
+                &stands_again(HELD_BEYOND_THE_EDGES),
+                &self.seen,
+                HELD_BEYOND_THE_EDGES,
+            );
+
             tiled.coming = true;
             needs.push(Need::Chunks {
                 entity: *entity,
                 asked: tilemap.clone(),
                 map,
-                window: tiled.window(standing, &self.seen, HELD_BEYOND_THE_EDGES),
+                window,
             });
         }
 
@@ -1262,6 +1296,27 @@ impl Sprites {
         &self,
         entity: Entity,
         sprite: &Sprite,
+        (standing, layers): (&Standing, &Layers),
+    ) -> Vec<Placing> {
+        let reach = || self.reach_of_the(sprite);
+        let Some(placing) = self.sprite_placing(entity, sprite, standing) else {
+            return Vec::new();
+        };
+
+        layers
+            .again(entity, standing, || Some(reach()), PLACED_BEYOND_THE_EDGES)
+            .map(|again| Placing {
+                whose: whose(entity, again.number),
+                at: placing.at + again.by,
+                ..placing.clone()
+            })
+            .collect()
+    }
+
+    fn sprite_placing(
+        &self,
+        entity: Entity,
+        sprite: &Sprite,
         standing: &Standing,
     ) -> Option<Placing> {
         let worn = self.looks.get(&Look::of(sprite))?;
@@ -1279,7 +1334,27 @@ impl Sprites {
         })
     }
 
-    pub fn tilemap_stood(&self, entity: Entity, standing: &Standing, seconds: f64) -> Vec<Placing> {
+    pub fn tilemap_stood_again(
+        &self,
+        entity: Entity,
+        (standing, layers): (&Standing, &Layers),
+        seconds: f64,
+    ) -> Vec<(u32, Vec<Placing>)> {
+        let Some(tiled) = self.tilemaps.get(&entity).map(Tiled::shown) else {
+            return Vec::new();
+        };
+
+        layers
+            .again(entity, standing, || tiled.reach(), PLACED_BEYOND_THE_EDGES)
+            .map(|again| {
+                let stood = self.tilemap_stood(entity, &again.of(standing), seconds);
+
+                (again.number, stood)
+            })
+            .collect()
+    }
+
+    fn tilemap_stood(&self, entity: Entity, standing: &Standing, seconds: f64) -> Vec<Placing> {
         let Some(tiled) = self.tilemaps.get(&entity).map(Tiled::shown) else {
             return Vec::new();
         };
@@ -1293,7 +1368,11 @@ impl Sprites {
             .map(|cycle| cycle.turned_by(seconds))
             .collect();
         let seen = tiled
-            .window(standing, &self.seen, PLACED_BEYOND_THE_EDGES)
+            .window(
+                slice::from_ref(standing),
+                &self.seen,
+                PLACED_BEYOND_THE_EDGES,
+            )
             .each()
             .filter(|chunk| held.window.has(*chunk))
             .collect::<Vec<_>>();
@@ -1335,25 +1414,19 @@ impl Sprites {
 
     pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {
         if let Some(sprite) = entities.get::<Sprite>(entity) {
-            let proportions = self
-                .looks
-                .get(&Look::of(sprite))
-                .map_or(1.0, |worn| worn.proportions);
-
-            return Some(reach_of_a_sprite(
-                sprite,
-                size_of_a_sprite(sprite, proportions),
-            ));
+            return Some(self.reach_of_the(sprite));
         }
 
-        let tiled = self.tilemaps.get(&entity)?;
-        let tiles = &tiled.map.as_ref()?.tiles;
-        let metres = tiled.asked.metres;
+        self.tilemaps.get(&entity)?.reach()
+    }
 
-        Some([
-            Vec3::new(0.0, -(tiles.high() as f32) * metres, 0.0),
-            Vec3::new(tiles.wide() as f32 * metres, 0.0, 0.0),
-        ])
+    fn reach_of_the(&self, sprite: &Sprite) -> [Vec3; 2] {
+        let proportions = self
+            .looks
+            .get(&Look::of(sprite))
+            .map_or(1.0, |worn| worn.proportions);
+
+        reach_of_a_sprite(sprite, size_of_a_sprite(sprite, proportions))
     }
 }
 

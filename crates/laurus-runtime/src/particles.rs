@@ -25,6 +25,7 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_w
 pub use crate::particles::pictured::PicturesOfParticles;
 use crate::{
     game::STEP,
+    parallax::Layers,
     particles::trail::{Stands, Trail},
     regions::Afar,
 };
@@ -301,6 +302,7 @@ pub fn emitters_into(
         .next()
         .is_some();
     let known = world.resource::<Known>();
+    let layers = world.resource::<Layers>();
 
     let shown = |entity: Entity, particles: &Particles, standing: &Standing, trail: &Trail| {
         let share = if trail.is_being_tried() {
@@ -309,11 +311,18 @@ pub fn emitters_into(
             f64::from(clock.share_of_a_step)
         };
 
+        let mut trail = trail.shown(share);
+        let gone_by = layers.gone_by(entity);
+
+        for knot in &mut trail {
+            knot.at += gone_by;
+        }
+
         Emitter {
             whose: whose(entity),
             number: particles.number,
             puffs: puffs(particles, standing.scale(), pages_of(particles)),
-            trail: trail.shown(share),
+            trail,
             meets: None,
         }
     };

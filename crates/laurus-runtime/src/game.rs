@@ -86,6 +86,7 @@ use crate::{
         righting::{Taken, who_is_put_right_is_eased, who_is_put_right_stands_again},
         what_is_told_is_shown,
     },
+    parallax::{Layers, layers_come_back},
     particles::{self, TriedOut, particles_begin, particles_hold_still, particles_let_go},
     person::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
@@ -287,6 +288,7 @@ impl Default for Game {
         world.init_resource::<Rivers>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
+        world.init_resource::<Layers>();
         world.init_resource::<Regions>();
         world.init_resource::<LooksFrom>();
         world.init_resource::<AlsoLooked>();
@@ -728,6 +730,8 @@ impl Game {
     }
 
     pub(crate) fn stand(&mut self) {
+        layers_come_back(&mut self.world);
+
         let asked = self.world.resource_mut::<Bound>().0.since_the_last_frame();
 
         self.world.resource_mut::<Asked>().0 = asked;
@@ -757,6 +761,7 @@ impl Game {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        layers_come_back(&mut self.world);
         net::hears(&mut self.world, passed);
 
         let taped = self.ran(
@@ -777,6 +782,7 @@ impl Game {
     }
 
     pub fn replay(&mut self, taped: &Taped) {
+        layers_come_back(&mut self.world);
         self.world.insert_resource(taped.pointing.clone());
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);

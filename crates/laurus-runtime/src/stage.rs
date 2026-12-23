@@ -83,6 +83,7 @@ use crate::{
     pace::A_SIXTIETH,
     packs::PACKS,
     pads::Pads,
+    parallax::{Layers, layers_go_by},
     particles::{PicturesOfParticles, emitters_into, reach_of_particles, the_tried_go_on},
     person::who_is_played_takes_the_seat,
     placed::{LaidFlat, Placed},
@@ -203,6 +204,7 @@ pub struct Stage {
     of_the_sky: PictureOfTheSky,
     tables: GradingTables,
     angle_of_a_pixel: f32,
+    looked_at: Option<DVec3>,
     scripts: ScriptFiles,
     words: WordFiles,
     spoken: SpokenIn,
@@ -855,6 +857,7 @@ impl Stage {
             of_the_sky,
             tables,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
+            looked_at: None,
             scripts,
             words,
             spoken,
@@ -992,6 +995,17 @@ impl Stage {
         world
             .get::<Standing>(world.resource::<Known>().entity(id)?)
             .copied()
+    }
+
+    pub fn gone_by(&self, id: &Id) -> DVec3 {
+        let world = &self.game.world;
+
+        world
+            .resource::<Known>()
+            .entity(id)
+            .map_or(DVec3::ZERO, |entity| {
+                world.resource::<Layers>().gone_by(entity)
+            })
     }
 
     pub fn rig_of(&self, id: &Id) -> Option<Arc<Rig>> {
@@ -1664,6 +1678,7 @@ impl Stage {
     pub fn is_seen_by(&mut self, view: &View, size: Size) {
         let view = self.as_it_is_looked_at(*view);
 
+        self.looked_at = Some(view.position);
         self.angle_of_a_pixel = angle_of_a_pixel(&view, size);
 
         let beside = self.onlookers.iter().map(|onlooker| &onlooker.looks);
@@ -1673,6 +1688,39 @@ impl Stage {
                 .into_iter()
                 .chain(beside.filter_map(|beside| seen_flat(&beside.view, beside.size))),
         );
+
+        if self.the_layers_go_by(view.position) {
+            self.stands_what_is_shown();
+        }
+    }
+
+    fn the_layers_go_by(&mut self, from: DVec3) -> bool {
+        let from = from.truncate();
+        let mut seen = self.sprites.seen().to_vec();
+
+        if let Some(itself) = seen.first_mut() {
+            itself.middle = from;
+        }
+
+        layers_go_by(&mut self.game.world, from, seen)
+    }
+
+    fn will_be_looked_at_from(&self) -> Option<DVec3> {
+        if let LooksFrom::Here(at) = self.game.world.resource::<LooksFrom>() {
+            return Some(*at);
+        }
+
+        if self.is_still() {
+            return self.looked_at;
+        }
+
+        let watched = self.watched();
+        let filmed = self.filmed(watched).map(|filmed| filmed.view);
+
+        filmed
+            .or(watched)
+            .map(|view| view.position)
+            .or(self.looked_at)
     }
 
     pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
@@ -1732,6 +1780,10 @@ impl Stage {
             self.game.advance(Duration::ZERO);
             self.models
                 .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        }
+
+        if let Some(from) = self.will_be_looked_at_from() {
+            self.the_layers_go_by(from);
         }
 
         self.brings_the_ground();
@@ -1871,6 +1923,10 @@ impl Stage {
     fn gather(&mut self, passed: Duration) {
         let _gathers = span("gather what is seen");
 
+        let from = self.will_be_looked_at_from().unwrap_or_default();
+
+        self.the_layers_go_by(from);
+
         {
             let _models = span("follow the models");
 
@@ -1954,6 +2010,10 @@ impl Stage {
             );
         }
 
+        self.stands_what_is_shown();
+    }
+
+    fn stands_what_is_shown(&mut self) {
         let Self {
             game,
             models,

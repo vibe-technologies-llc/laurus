@@ -12,7 +12,10 @@ use laurus_render::{
 };
 use laurus_scene::{Cut, DISC, FlatShape, RECTANGLE, Standing};
 
-use crate::sprites::{Followed, Wearers, layered, whose};
+use crate::{
+    parallax::Layers,
+    sprites::{Followed, PLACED_BEYOND_THE_EDGES, Wearers, layered, whose},
+};
 
 const ONE_METRE_ACROSS: f32 = 1.0;
 const CHUNK_OF_A_SHAPE: u32 = u32::MAX;
@@ -260,7 +263,32 @@ impl Shapes {
         Ok(())
     }
 
-    pub fn stood(&self, entity: Entity, shape: &FlatShape, standing: &Standing) -> Option<Placing> {
+    pub fn stood(
+        &self,
+        entity: Entity,
+        shape: &FlatShape,
+        (standing, layers): (&Standing, &Layers),
+    ) -> Vec<Placing> {
+        let Some(placing) = self.placing(entity, shape, standing) else {
+            return Vec::new();
+        };
+
+        layers
+            .again(
+                entity,
+                standing,
+                || reach_of_a_shape(shape),
+                PLACED_BEYOND_THE_EDGES,
+            )
+            .map(|again| Placing {
+                whose: whose(entity, CHUNK_OF_A_SHAPE - again.number),
+                at: placing.at + again.by,
+                ..placing.clone()
+            })
+            .collect()
+    }
+
+    fn placing(&self, entity: Entity, shape: &FlatShape, standing: &Standing) -> Option<Placing> {
         let (mesh, _) = (*self.looks.get(&Look::of(shape))?)?;
 
         Some(Placing {

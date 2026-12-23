@@ -18,6 +18,7 @@ use crate::{
     cloths::Draped,
     models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
+    parallax::Layers,
     regions::Afar,
     rivers::Rivers,
     shapes::Shapes,
@@ -91,7 +92,7 @@ pub struct Placed {
     sheets: BTreeMap<Entity, Vec<u32>>,
     sprites: InThePlane<Sprite>,
     shapes: InThePlane<FlatShape>,
-    flat: BTreeMap<Entity, Vec<u32>>,
+    flat: BTreeMap<(Entity, u32), Vec<u32>>,
     told_it_moves: EntityHashSet,
 }
 
@@ -130,7 +131,7 @@ impl<P: Component> InThePlane<P> {
         entities: &mut Entities,
         placings: &mut Placings,
         changes: u64,
-        stood: impl Fn(Entity, &P, &Standing) -> Option<Placing>,
+        stood: impl Fn(Entity, &P, (&Standing, &Layers)) -> Vec<Placing>,
     ) {
         let anew = self.changes != changes;
 
@@ -151,7 +152,10 @@ impl<P: Component> InThePlane<P> {
             let stood = entities
                 .get::<P>(entity)
                 .zip(entities.get::<Standing>(entity))
-                .and_then(|(part, standing)| stood(entity, part, standing));
+                .map(|(part, standing)| {
+                    stood(entity, part, (standing, entities.resource::<Layers>()))
+                })
+                .unwrap_or_default();
 
             placings.stand_as(self.slots.entry(entity).or_default(), stood);
         }
@@ -175,7 +179,11 @@ impl Placed {
             .chain(self.sheets.get(&entity))
             .chain(self.sprites.slots.get(&entity))
             .chain(self.shapes.slots.get(&entity))
-            .chain(self.flat.get(&entity))
+            .chain(
+                self.flat
+                    .range((entity, 0)..=(entity, u32::MAX))
+                    .map(|(_, slots)| slots),
+            )
             .flatten()
             .copied()
     }
@@ -413,15 +421,15 @@ impl Placed {
             .map_or(0.0, |tide| tide.shown);
         let mut stood = mem::take(&mut self.flat);
 
-        let mut stands = |entity: Entity, placings: Vec<Placing>| {
-            let mut slots = stood.remove(&entity).unwrap_or_default();
-
-            self.placings.stand_as(&mut slots, placings);
-            self.flat.entry(entity).or_default().extend(slots);
-        };
-
         for (entity, standing) in standing_tilemaps.iter(entities) {
-            stands(entity, sprites.tilemap_stood(entity, standing, seconds));
+            let stands = (standing, entities.resource::<Layers>());
+
+            for (number, placings) in sprites.tilemap_stood_again(entity, stands, seconds) {
+                let mut slots = stood.remove(&(entity, number)).unwrap_or_default();
+
+                self.placings.stand_as(&mut slots, placings);
+                self.flat.insert((entity, number), slots);
+            }
         }
 
         for mut slots in stood.into_values() {

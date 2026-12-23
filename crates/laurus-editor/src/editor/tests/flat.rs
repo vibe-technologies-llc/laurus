@@ -1,7 +1,8 @@
 use std::fs;
 
+use egui::vec2;
 use glam::{DVec3, Vec3};
-use laurus_platform::{Event, Scroll};
+use laurus_platform::{Event, Key, Scroll};
 use laurus_render::Flat;
 use laurus_scene::{FlatShape, Place, Sprite};
 
@@ -150,4 +151,84 @@ fn what_is_not_seen_is_marked_and_chosen_in_a_flat_scene_as_in_any() {
     driven.click(driven.shown(DVec3::new(1.0, 1.0, 0.5)));
 
     assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+}
+
+const A_LAYER_WITH_A_LAMP: &str = "
+[entities.hills]
+place.at = [1.0, 1.0, -5.0]
+parallax = { across = 0.25, up = 1.0 }
+lamp = {}
+
+[entities.hut]
+parent = \"hills\"
+place.at = [0.0, -2.0, 0.0]
+lamp = {}
+";
+
+#[test]
+fn a_layer_is_shown_and_dragged_where_it_stands_as_the_view_goes_by() {
+    let Some(mut driven) = Driven::with("flat-layers", |folder| {
+        fs::write(
+            folder.join("scene.toml"),
+            format!("{FLAT}{A_LAYER_WITH_A_LAMP}"),
+        )
+        .expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.view.position.x = 4.0;
+    driven.frame(&[]);
+
+    for (word, shown, written) in [
+        ("hills", [4.0, 1.0], [2.0, 1.0]),
+        ("hut", [5.0, -1.0], [1.0, -2.0]),
+    ] {
+        let seen = DVec3::new(shown[0], shown[1], -5.0);
+
+        driven.click(driven.shown(seen));
+
+        assert_eq!(driven.editor.bench.foremost, Some(id(word)));
+
+        let grip = driven.shown(seen) + vec2(60.0, 0.0);
+        let apart = driven.shown(seen + DVec3::X) - driven.shown(seen);
+
+        driven.drag(grip, grip + apart);
+
+        let [x, y, z] = driven.place(word).at;
+        let [across, up] = written;
+
+        assert!((x - across).abs() < 0.03, "{word}: {x} {y} {z}");
+        assert!((y - up).abs() < 1e-3, "{word}: {x} {y} {z}");
+    }
+}
+
+#[test]
+fn a_layer_looked_for_comes_to_the_middle_though_it_goes_by_as_the_view_does() {
+    let Some(mut driven) = Driven::with("flat-layer-framed", |folder| {
+        fs::write(
+            folder.join("scene.toml"),
+            format!("{FLAT}{A_LAYER_WITH_A_LAMP}"),
+        )
+        .expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.frame(&[]);
+    driven.click(driven.shown(DVec3::new(1.0, 1.0, -5.0)));
+    driven.press(Key::KeyF);
+    driven.frame(&[]);
+
+    let shown = driven
+        .stage
+        .standing_of(&id("hills"))
+        .expect("hills that stand")
+        .at;
+    let middle = driven.view.position;
+
+    assert!(
+        shown.truncate().distance(middle.truncate()) < 0.01,
+        "{shown} is not in the middle, {middle}"
+    );
 }

@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, mem, time::Duration};
+use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, iter::successors, mem, time::Duration};
 
 use egui::{
     Color32, Event as Heard, FontId, Key, PointerButton, Pos2, Rect, Response, Role, Sense, Stroke,
@@ -7,7 +7,9 @@ use egui::{
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Flat, Reveal, Standing as InTheWorld, View};
 use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
-use laurus_scene::{Decal, Id, Lamp, Spot, Standing, Strewn, View as Seen, Written};
+use laurus_scene::{
+    DEEPEST, Decal, Id, Lamp, Parallax, Spot, Standing, Strewn, View as Seen, Written,
+};
 
 use super::{
     dollies::Dollies,
@@ -61,6 +63,7 @@ pub const LEAST_HIGH: f32 = 0.05;
 pub const MOST_HIGH: f32 = 1e5;
 const EYES_OF_THE_VIEWS: u64 = u64::MAX - MOST_VIEWS as u64;
 const TIMES_WIDER_AT_FIRST: f32 = 3.0;
+const LEAST_SHARE_BROUGHT_TO_THE_MIDDLE: f64 = 0.01;
 const WHOLE_PICTURE: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 
 fn would_land_in_the_view(load: &Load) -> Option<Would> {
@@ -100,6 +103,42 @@ fn stands_on_the_screen_alone(written: &Written) -> bool {
     ON_THE_SCREEN.iter().any(|part| has(part)) && !IN_THE_WORLD.iter().any(|part| has(part))
 }
 
+fn beside_its_layer(stage: &Stage, parent: Option<(&Id, Standing)>, id: &Id) -> Standing {
+    let (stands, gone_by) = parent.map_or_else(Default::default, |(parent, stands)| {
+        (stands, stage.gone_by(parent))
+    });
+
+    Standing {
+        at: stands.at - gone_by + stage.gone_by(id),
+        ..stands
+    }
+}
+
+fn shares_of_the_way(document: &Document, id: &Id) -> [f64; 2] {
+    let entities = &document.scene().entities;
+    let written = successors(entities.get(id), |written| {
+        written
+            .parent
+            .as_ref()
+            .and_then(|parent| entities.get(parent))
+    });
+
+    written
+        .take(DEEPEST)
+        .find_map(Written::part::<Parallax>)
+        .map_or([1.0; 2], |parallax| {
+            [parallax.across, parallax.up].map(f64::from)
+        })
+}
+
+fn brings_to_the_middle(from: f64, seen: f64, share: f64) -> f64 {
+    if share < LEAST_SHARE_BROUGHT_TO_THE_MIDDLE {
+        from
+    } else {
+        from + (seen - from) / share
+    }
+}
+
 pub fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
     let written = document.scene().entities.get(&id)?;
     let seen = |id: &Id| {
@@ -116,7 +155,11 @@ pub fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Sto
     }
 
     Some(Stood {
-        under: written.parent.as_ref().map(seen).unwrap_or_default(),
+        under: beside_its_layer(
+            stage,
+            written.parent.as_ref().map(|parent| (parent, seen(parent))),
+            &id,
+        ),
         at: seen(&id),
         id,
     })
@@ -626,6 +669,17 @@ impl Viewport {
         let camera = Camera::of(view, self.shown_in);
 
         if view.flat.is_some() {
+            let [across, up] = ids
+                .first()
+                .filter(|_| self.in_a_plane)
+                .map_or([1.0; 2], |id| shares_of_the_way(document, id));
+
+            let centre = DVec3::new(
+                brings_to_the_middle(view.position.x, centre.x, across),
+                brings_to_the_middle(view.position.y, centre.y, up),
+                centre.z,
+            );
+
             self.stands_at = Some(View {
                 position: if self.in_a_plane {
                     DVec3::new(centre.x, centre.y, view.position.z)

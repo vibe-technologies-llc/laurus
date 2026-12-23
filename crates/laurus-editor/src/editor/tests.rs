@@ -286,6 +286,7 @@ impl Driven {
         self.view = overseen.stands_at.unwrap_or(self.view);
         self.stage.also_shows(overseen.beside.iter().copied());
         self.stage.advance(FRAME);
+        self.stage.is_seen_by(&self.view, size);
         self.stage
             .lays_its_interface(overseen.world_in, &self.view)
             .expect("an interface");

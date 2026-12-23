@@ -110,6 +110,7 @@ mod record;
 
 #[cfg(target_os = "linux")]
 mod acoustics;
+mod parallax;
 mod particles;
 #[cfg(target_os = "linux")]
 mod preferences;

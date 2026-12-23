@@ -28,6 +28,7 @@ mod murk;
 mod narrowed;
 mod pacing;
 mod packs;
+mod parallax;
 mod parkour;
 mod particles;
 mod presenting;

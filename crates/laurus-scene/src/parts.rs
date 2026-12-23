@@ -11,6 +11,9 @@ const LAYERS: Kind = Kind::number(-1000.0, 1000.0, "");
 const NITS: Kind = Kind::number(0.0, 1e9, "nt");
 const FRAMES_A_SIDE: Kind = Kind::number(1.0, 32.0, "");
 const FRAME: Kind = Kind::number(0.0, (MOST_FRAMES - 1) as f64, "");
+const SHARE_OF_THE_WAY: Kind = Kind::number(0.0, 16.0, "×");
+const METRES_APART: Kind = Kind::number(0.0, 1e6, "m");
+const IN_THE_PLANE: Kind = Kind::number(-1e7, 1e7, "m");
 const HIGH_IN_A_VIEW: Kind = Kind::number(0.01, 1e5, "m");
 const BOX: &str = "box";
 const BALL: &str = "ball";
@@ -780,6 +783,22 @@ crate::part! {
             high as "Height shown",
             falls as "Things fall",
         ]
+    }
+}
+
+crate::part! {
+    "parallax" => Parallax says "Makes its entity and all that hangs from it a layer of a flat scene that goes by more slowly or faster than the rest as the view moves." {
+        across: f32 = 0.5, SHARE_OF_THE_WAY, "How fast it goes by across, beside what stands in the scene: 1 is as fast, 0.2 a fifth as hills far off do, 0 never, as a moon, and 2 twice as fast, as what is close.";
+        up: f32 = 0.5, SHARE_OF_THE_WAY, "How fast it goes by up and down, beside what stands in the scene.";
+        from_across: f64 = 0.0, IN_THE_PLANE, "Where across the view stands when the layer is seen where it is written, in metres.";
+        from_up: f64 = 0.0, IN_THE_PLANE, "Where up the view stands when the layer is seen where it is written, in metres.";
+        again_across: f64 = 0.0, METRES_APART, "How many metres further across its sprites, shapes and tilemaps come again, without an end; 0 is never.";
+        again_up: f64 = 0.0, METRES_APART, "How many metres further up they come again, without an end; 0 is never.";
+    },
+    shown: {
+        "Goes by" [across in 0.0 .. 2.0, up in 0.0 .. 2.0]
+        "Seen as written from" [from_across as "Across", from_up as "Up"]
+        "Comes again after" [again_across as "Across" in 0.0 .. 100.0, again_up as "Up" in 0.0 .. 100.0]
     }
 }
 

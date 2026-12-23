@@ -23,12 +23,19 @@ use super::{
         levels_keeping_tiles_apart, quad, turned,
     },
 };
-use crate::{roots::Roots, watch::Watcher};
+use crate::{parallax::Layers, roots::Roots, watch::Watcher};
 
 const GPU: &str = "LAURUS_GPU";
 const SKIPPED: &str = "skip";
 
 const WHOLE: [[f32; 2]; 2] = [[0.0, 0.0], [1.0, 1.0]];
+
+fn entities() -> Entities {
+    let mut entities = Entities::new();
+
+    entities.init_resource::<Layers>();
+    entities
+}
 
 fn a_map(wide: usize, high: usize) -> Tiles {
     let row = vec!["1"; wide].join(" ");
@@ -327,7 +334,7 @@ fn sprites_let_go_of_wait_for_what_is_still_bringing_one() {
     let gpu = Gpu::without_a_window(c"sprites", Validation::Off).expect("a device");
 
     let mut world = World::new(&gpu).expect("a world");
-    let mut entities = Entities::new();
+    let mut entities = entities();
     let mut sprites = Sprites::kept_in(folder.join("library"), roots, &watcher, wanted.clone());
 
     entities.spawn((
@@ -421,7 +428,7 @@ fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
     let gpu = Gpu::without_a_window(c"tilemaps", Validation::Off).expect("a device");
 
     let mut world = World::new(&gpu).expect("a world");
-    let mut entities = Entities::new();
+    let mut entities = entities();
     let mut sprites = Sprites::kept_in(folder.join("library"), roots, &watcher, Wanted::default());
 
     let standing = Standing::default();
@@ -487,7 +494,7 @@ fn a_tilemap_painted_every_frame_is_shown_as_it_was_a_little_before_and_painted_
     let gpu = Gpu::without_a_window(c"tilemaps", Validation::Off).expect("a device");
 
     let mut world = World::new(&gpu).expect("a world");
-    let mut entities = Entities::new();
+    let mut entities = entities();
     let mut sprites = Sprites::kept_in(folder.join("library"), roots, &watcher, Wanted::default());
 
     let standing = Standing::default();
