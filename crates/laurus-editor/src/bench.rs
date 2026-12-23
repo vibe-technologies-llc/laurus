@@ -55,12 +55,14 @@ const SOUND: &str = "sound";
 const SCRIPT: &str = "script";
 const PANEL: &str = "panel";
 const PICTURE: &str = "picture";
+const SKY: &str = "sky";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
 const VIDEO: &str = "video";
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const ADDS_A_PACK: &str = "add a pack";
 const TAKES_OUT_A_PACK: &str = "take out a pack";
+const SETS_THE_SKY: &str = "set the sky";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -1213,7 +1215,21 @@ impl Bench {
         }
     }
 
+    pub fn sets_the_sky(&mut self, file: &str) {
+        if let Some(document) = &mut self.document {
+            let picture = Value::Text(file.to_owned());
+
+            document.sets_of_the_scene(SETS_THE_SKY, SKY, PICTURE, &picture);
+        }
+    }
+
     pub fn place(&mut self, found: &Found, spot: Landing) {
+        if found.kind == Kind::Sky {
+            self.sets_the_sky(&found.file);
+
+            return;
+        }
+
         self.puts(found, &Lies::InTheWorld(spot));
     }
 

@@ -25,7 +25,7 @@ use crate::{
     camera::Camera,
     document::{Document, Hand, Stood},
     dragging::{Does, Load, Mark, Refused, Where, Would},
-    files::Found,
+    files::{Found, Kind},
     glyph::Icon,
     handles::{Grip, Handles, paint_the_axes},
     look,
@@ -52,6 +52,7 @@ const SIDES_OF_A_CIRCLE: usize = 32;
 const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
 const PLACE: &str = "place";
 const IN_THE_WORLD: [&str; 2] = [PLACE, "label"];
+const THE_SKY: &str = "the sky";
 const THE_SAME_SPOT: f32 = 4.0;
 const NEARER_THAN_A_LABEL: f32 = 0.99;
 pub const LEAST_HIGH: f32 = 0.05;
@@ -63,6 +64,7 @@ const WHOLE_PICTURE: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 fn would_land_in_the_view(load: &Load) -> Option<Would> {
     match load {
         Load::Entities(_) | Load::Pack { .. } => None,
+        load if load.is_a_sky() => Some(Would::Do(Does::Sets(THE_SKY.to_owned()))),
 
         Load::File(_) | Load::Outside(_) | Load::Folder(_) => Some(
             load.refused_by_a_scene()
@@ -1072,10 +1074,9 @@ impl Viewport {
             .dragging
             .over(ui, self.shown_in)
             .and_then(would_land_in_the_view);
-        let over = bench
-            .dragging
-            .at()
-            .filter(|_| matches!(would, Some(Would::Do(_))) && !bench.dragging.lets_go());
+        let over = bench.dragging.at().filter(|_| {
+            matches!(would, Some(Would::Do(Does::Places(_)))) && !bench.dragging.lets_go()
+        });
         let is_free = self
             .pointing
             .as_ref()
@@ -1103,6 +1104,11 @@ impl Viewport {
         };
 
         match load {
+            Load::File(Found {
+                kind: Kind::Sky,
+                file,
+            }) => bench.sets_the_sky(&file),
+
             Load::File(found) => {
                 self.pointing = Some(Pointing {
                     at,

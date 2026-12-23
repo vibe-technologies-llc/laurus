@@ -2,6 +2,9 @@ use laurus_fetch::{Asked, Coding, Error, Giver, Kind, OFFERS_A_PAGE, Reach, Stop
 
 use crate::served::{Answer, Served, a_port_nobody_listens_on, recorded};
 
+pub const PURE_SKY: &str = "kloofendal_48d_partly_cloudy_puresky";
+pub const NIGHT: &str = "NightEnvironmentHDRI012";
+
 pub fn reach(served: &Served) -> Reach {
     Reach::new(Through::Loopback(served.port())).expect("a way to reach it")
 }
@@ -167,6 +170,97 @@ fn a_form_is_a_size_and_a_format_with_the_bytes_it_takes() {
         ])
     );
     assert_eq!((metal[0].coding, metal[0].bytes), (Coding::Jpg, 4182));
+}
+
+#[test]
+fn a_sky_is_offered_up_to_the_largest_that_is_read_and_in_the_smaller_of_two_codings() {
+    let forms_of = |giver: Giver, id: &str, served: &Served| {
+        let reach = reach(served);
+        let stop = Stop::default();
+        let mut library = giver.opened();
+
+        let page = library
+            .offers(&all_of(Kind::Sky), &reach, &stop)
+            .expect("the skies");
+        let offer = page
+            .offers
+            .iter()
+            .find(|offer| offer.id == id)
+            .expect("the sky");
+
+        library
+            .forms(offer, &reach, &stop)
+            .expect("its forms")
+            .iter()
+            .map(|form| (form.word(), form.bytes))
+            .collect::<Vec<_>>()
+    };
+    let named = |forms: &[(String, u64)]| {
+        forms
+            .iter()
+            .map(|(word, _)| word.clone())
+            .collect::<Vec<_>>()
+    };
+    let recorded_once = Served::as_recorded();
+
+    let noon = forms_of(Giver::PolyHaven, PURE_SKY, &recorded_once);
+    let night = forms_of(Giver::AmbientCg, NIGHT, &recorded_once);
+
+    assert_eq!(named(&noon), ["1k-hdr", "2k-hdr", "8k-hdr"]);
+    assert_eq!(noon[0].1, 8495);
+    assert_eq!(named(&night), ["1k-exr", "2k-exr", "4k-exr", "8k-exr"]);
+    assert_eq!(night[0].1, 3947);
+
+    let files = String::from_utf8(recorded(
+        "poly-haven/files-kloofendal_48d_partly_cloudy_puresky.json",
+    ))
+    .expect("text");
+    let served = Served::with(vec![(
+        "api.polyhaven.com/files/",
+        Answer::Whole(files.replace("20062163", "20062").into_bytes()),
+    )]);
+
+    let noon = forms_of(Giver::PolyHaven, PURE_SKY, &served);
+
+    assert_eq!(named(&noon), ["1k-hdr", "2k-exr", "8k-hdr"]);
+}
+
+#[test]
+fn skies_are_listed_beside_models_and_materials_and_said_to_be_whose_they_are() {
+    let served = Served::as_recorded();
+    let reach = reach(&served);
+    let stop = Stop::default();
+
+    let [noon, night] =
+        [(Giver::PolyHaven, "pure"), (Giver::AmbientCg, "night")].map(|(giver, words)| {
+            giver
+                .opened()
+                .offers(&seeking(Kind::Sky, words), &reach, &stop)
+                .expect("the skies")
+        });
+
+    let heard: Vec<String> = served
+        .heard()
+        .into_iter()
+        .map(|lines| lines[0].clone())
+        .collect();
+
+    assert_eq!(noon.offers[0].id, PURE_SKY);
+    assert_eq!(noon.offers[0].by, "Greg Zaal, Jarod Guest");
+    assert_eq!(noon.all, 1);
+    assert_eq!(night.all, 2);
+    assert!(
+        night
+            .offers
+            .iter()
+            .chain(&noon.offers)
+            .all(|offer| offer.kind == Kind::Sky && offer.metres.is_none())
+    );
+    assert!(heard[0].contains("assets?type=hdris "), "{heard:?}");
+    assert!(
+        heard[1].contains("type=hdri&") && heard[1].contains("&q=night "),
+        "{heard:?}"
+    );
 }
 
 #[test]

@@ -55,12 +55,14 @@ pub enum Error {
         #[source]
         source: Box<ZipError>,
     },
-    #[error("the archive holds {entries} files, more than one material has")]
+    #[error("the archive holds {entries} files, more than one asset has")]
     TooManyInTheArchive { entries: usize },
     #[error("the archive holds {file} beside another of its kind")]
     TwiceInTheArchive { file: String },
     #[error("the archive holds no colour")]
     NoColourInTheArchive,
+    #[error("the archive holds no picture of a sky")]
+    NoSkyInTheArchive,
     #[error("{} holds more files than one asset has", folder.display())]
     TooManyFiles { folder: PathBuf },
     #[error("{} is there already", folder.display())]

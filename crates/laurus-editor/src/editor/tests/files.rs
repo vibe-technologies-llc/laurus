@@ -95,7 +95,7 @@ impl Driven {
         self.editor.panels.files.drawn_as.get(file).copied()
     }
 
-    fn until_drawn(&mut self, file: &str, holds: impl Fn(Look) -> bool) -> Look {
+    pub(super) fn until_drawn(&mut self, file: &str, holds: impl Fn(Look) -> bool) -> Look {
         let began = Instant::now();
 
         loop {

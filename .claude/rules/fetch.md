@@ -29,15 +29,18 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 
 - **A library is a `Giver`, and what is behind it a `Gives`**: `offers` answers an `Asked` (a kind, words, where to go on from) with
   a `Page` of `Offer`s, and `forms` says in what sizes and codings one is given (`Form`, with its bytes). What a form is made of
-  (`Holds`: a model with its files, loose maps, an archive) stays inside the crate. A third library is a module, its hosts and a
+  (`Holds`: a model with its files, loose maps, a sky, an archive) stays inside the crate. A third library is a module, its hosts and a
   line in `Giver`.
-- **Poly Haven** (`poly_haven.rs`) gives models as glTF with the files each names, and materials as loose maps, every file with its
-  length and MD5. Its API is free to use by whoever names it where its work is shown, which the pane does.
-- **ambientCG** (`ambient_cg.rs`) gives materials as zip archives, with a length and no digest. Its few models come as OBJ, USD
+- **Poly Haven** (`poly_haven.rs`) gives models as glTF with the files each names, materials as loose maps and skies as one file, every
+  file with its length and MD5. Its API is free to use by whoever names it where its work is shown, which the pane does.
+- **ambientCG** (`ambient_cg.rs`) gives materials and skies as zip archives, with a length and no digest. Its few models come as OBJ, USD
   and Blender's files, none of which is read, so none is offered.
-- **No skies are offered**: both give them as pictures in high range (EXR, HDR), and a scene's sky is worked out from its sun and
-  its air (`render.md`), so there is no part one could be set in and no reader for it.
-- A coding that is not read (EXR) and a size over `MOST_BYTES_OF_AN_ASSET` are not offered. Relief is taken for OpenGL alone.
+- **A sky is offered in the smaller of its codings, size by size** (`skies_of`). Poly Haven gives each in both, and its Radiance HDR is
+  about a quarter of its OpenEXR; what the HDR rounds away is about what is rounded as a sky is cooked, into four bytes a texel too (`asset.md`).
+  ambientCG gives OpenEXR alone, in an archive beside what else it makes of the sky, of which the one `.exr` is taken.
+- **No sky wider than a scene may have is offered**: `MOST_THOUSANDS_OF_A_SKY` is `MOST_ACROSS_A_PANORAMA` said as the libraries say
+  sizes, held to it where both are seen (`the_largest_sky_offered_is_the_widest_a_scene_takes`).
+- A coding that is not read (a map in EXR) and a size over `MOST_BYTES_OF_AN_ASSET` are not offered. Relief is taken for OpenGL alone.
 
 ## What is received is distrusted
 
@@ -49,7 +52,9 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 - **What a library calls an asset is letters, digits, `-` and `_`** before it is part of a path or an address (`names.rs`). A file
   beside a model stays in its folder, is no deeper than four and of a kind a model links to. What an archive holds is written under
   names of ours, so none of its own reaches the disk; its entries and their sizes are bounded (`archive.rs`).
-- **A model is not taken unless all it links to came with it** (`is_whole`).
+- **A model is not taken unless all it links to came with it, nor a sky unless it can be read to its last row** (`is_whole`): a file may
+  be the very one the library named and still be none a scene can have
+  (`a_sky_that_comes_as_it_was_named_and_cannot_be_the_sky_of_a_scene_is_refused_and_said`).
 - Each reader has a target (`fuzzed.rs`, `fuzzing.md`).
 
 ## Whole or not there
@@ -66,8 +71,8 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 
 ## Where it lands
 
-- **`models/<library>/<name>-<size>/` or `materials/<library>/<name>-<size>/` of the project** (`landing.rs`), an ordinary folder
-  any scene names files of. It is cooked, watched, moved and exported as anything else there.
+- **`<name>-<size>/` in `models/<library>/`, `materials/<library>/` or `skies/<library>/` of the project** (`landing.rs`), an ordinary
+  folder any scene names files of. It is cooked, watched, moved and exported as anything else there.
 - **What is there is not fetched again**: a tile whose folder is there is ticked, dragged and placed, and `taken_in` answers with the
   file without a request (`what_is_in_the_project_is_dragged_into_the_view_and_not_fetched_again`). It is known by where it lies,
   so one moved elsewhere is offered anew.
@@ -75,6 +80,9 @@ it and nothing an agent asks for reaches it (`mcp.md`).
   A scene has no material apart from a model, and a slab can be placed, looked at and laid as a floor. Its pictures lie beside it
   as `colour`, `relief` and `rough`, which a terrain's cover names as they are. Where colour and what it lets through, or roughness and
   metal, come apart, they are joined, as glTF has them in one.
+- **A sky lands as the file it came as** and is set as the sky of the open scene, by the button under its size, a double click on its
+  tile or a drag into the view, as one of the Files pane is (`editor.md`)
+  (`a_sky_of_either_library_is_fetched_set_undone_and_credited_in_an_export`). Its `pack.toml` calls it a picture.
 - **Where it came from lies beside it in a `pack.toml`**, the manifest packs have (`scene.md`): its name, the page of the library, who
   made it and CC0-1.0, so an export credits it and a pack made of the project says it too.
 
@@ -97,7 +105,8 @@ it and nothing an agent asks for reaches it (`mcp.md`).
   wrong by `is_out_of_reach`) with a button that asks again, no project to fetch into. A search that fails keeps nothing of the
   last one; one for more keeps the tiles there are.
 - The sizes and Fetch stand right under the name, so they are seen in the lowest dock; the size picked is kept from one offer to the next,
-  as the nearest there is.
+  as the nearest there is, and a sky's apart from the rest: one is wrapped around the whole scene, so what is ample for a chair is
+  a blur behind it (`WANTED_OF_A_SKY_AT_FIRST`).
 - How far a fetch is stands beside its size and in the status line, and what came or why not is said in Messages.
 - **Tests reach no network**: `served.rs`, shared by both crates' tests, answers on 127.0.0.1 from recorded answers cut down to
   small files, and `Through::Loopback` sends each address there with its host in the path, so hosts are checked as they are in earnest.

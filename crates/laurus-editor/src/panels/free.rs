@@ -20,6 +20,7 @@ use crate::{
 pub const ASKS: &str = "Search the library";
 pub const FETCHES: &str = "Fetch";
 pub const PLACES: &str = "Place in the view";
+pub const SETS_THE_SKY: &str = "Set as the sky";
 pub const STOPS: &str = "Stop";
 pub const SHOWS_MORE: &str = "Show more";
 pub const TRIES_AGAIN: &str = "Try again";
@@ -33,6 +34,7 @@ const MOST_PICTURES_KEPT_FOR_ANOTHER_SEARCH: usize = 512;
 const LEAST_MEGABYTES_SAID: f64 = 0.1;
 const A_TILE: f32 = 96.0;
 const WANTED_AT_FIRST: (Coding, u32) = (Coding::Jpg, 2);
+const WANTED_OF_A_SKY_AT_FIRST: (Coding, u32) = (Coding::Hdr, 4);
 
 enum Seen {
     Coming,
@@ -65,6 +67,7 @@ pub struct Free {
     chosen: Option<Offer>,
     sizes: Option<Sizes>,
     wanted: (Coding, u32),
+    wanted_of_a_sky: (Coding, u32),
     here: BTreeSet<String>,
     here_as_of: Option<u64>,
 }
@@ -85,6 +88,7 @@ impl Default for Free {
             chosen: None,
             sizes: None,
             wanted: WANTED_AT_FIRST,
+            wanted_of_a_sky: WANTED_OF_A_SKY_AT_FIRST,
             here: BTreeSet::new(),
             here_as_of: None,
         }
@@ -95,6 +99,7 @@ const fn several(kind: Kind) -> &'static str {
     match kind {
         Kind::Model => "models",
         Kind::Material => "materials",
+        Kind::Sky => "skies",
     }
 }
 
@@ -102,6 +107,21 @@ const fn glyph_of(kind: Kind) -> Icon {
     match kind {
         Kind::Model => Icon::Model,
         Kind::Material => Icon::Picture,
+        Kind::Sky => OfAFile::Sky.glyph(),
+    }
+}
+
+const fn puts(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Model | Kind::Material => PLACES,
+        Kind::Sky => SETS_THE_SKY,
+    }
+}
+
+const fn puts_what_is_here(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Model | Kind::Material => "double-click or drag into the viewport to place",
+        Kind::Sky => "double-click or drag into the viewport to set it as the sky",
     }
 }
 
@@ -148,19 +168,25 @@ pub fn sized(bytes: u64) -> String {
     }
 }
 
-fn nearest(forms: &[Form], (coding, thousands): (Coding, u32)) -> Option<&Form> {
+fn nearest(forms: &[Form], kind: Kind, (coding, thousands): (Coding, u32)) -> Option<&Form> {
     forms.iter().min_by_key(|form| {
+        let is_coded_otherwise = form.coding != coding;
+
         (
-            form.coding != coding,
+            is_coded_otherwise && kind != Kind::Sky,
             form.thousands > thousands,
             form.thousands.abs_diff(thousands),
+            is_coded_otherwise,
         )
     })
 }
 
-fn as_a_model(file: &str) -> Found {
+fn as_it_is_put(kind: Kind, file: &str) -> Found {
     Found {
-        kind: OfAFile::Model,
+        kind: match kind {
+            Kind::Model | Kind::Material => OfAFile::Model,
+            Kind::Sky => OfAFile::Sky,
+        },
         file: file.to_owned(),
     }
 }
@@ -317,6 +343,7 @@ impl Free {
             self.here = bench
                 .files
                 .of(OfAFile::Model)
+                .chain(bench.files.of(OfAFile::Sky))
                 .map(|found| found.file.clone())
                 .collect();
             self.here_as_of = Some(revision);
@@ -625,16 +652,17 @@ impl Free {
             ui.painter()
                 .circle_filled(mark, look::ICON * 0.5, look::PANEL);
             Icon::Check.paint(ui.painter(), mark, look::SUCCESS);
-            response.dnd_set_drag_payload(Load::File(as_a_model(file)));
+            response.dnd_set_drag_payload(Load::File(as_it_is_put(offer.kind, file)));
 
             if response.double_clicked() {
-                to_place = Some(as_a_model(file));
+                to_place = Some(as_it_is_put(offer.kind, file));
             }
 
             response.on_hover_text(format!(
-                "{}\n{}\nIn the project: double-click or drag into the viewport to place",
+                "{}\n{}\nIn the project: {}",
                 offer.name,
-                credited(offer)
+                credited(offer),
+                puts_what_is_here(offer.kind)
             ));
         }
 
@@ -721,8 +749,12 @@ impl Free {
                 return None;
             }
         };
-        let form = nearest(forms, self.wanted)?;
-        let mut wanted = self.wanted;
+        let mut wanted = match offer.kind {
+            Kind::Model | Kind::Material => self.wanted,
+            Kind::Sky => self.wanted_of_a_sky,
+        };
+
+        let form = nearest(forms, offer.kind, wanted)?;
 
         ui.horizontal(|ui| {
             ui.label(RichText::new("Size").color(look::QUIET));
@@ -775,8 +807,8 @@ impl Free {
                 });
             });
         } else if self.here.contains(&file) {
-            if look::primary(ui, true, Button::new(PLACES)).clicked() {
-                to_place = Some(as_a_model(&file));
+            if look::primary(ui, true, Button::new(puts(offer.kind))).clicked() {
+                to_place = Some(as_it_is_put(offer.kind, &file));
             }
 
             line(
@@ -801,7 +833,10 @@ impl Free {
             );
         }
 
-        self.wanted = wanted;
+        match offer.kind {
+            Kind::Model | Kind::Material => self.wanted = wanted,
+            Kind::Sky => self.wanted_of_a_sky = wanted,
+        }
 
         to_place
     }

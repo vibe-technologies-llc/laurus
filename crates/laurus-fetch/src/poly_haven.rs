@@ -22,8 +22,6 @@ const MOST_BYTES_OF_A_LIST: u64 = 16 << 20;
 const MOST_BYTES_OF_THE_FILES: u64 = 4 << 20;
 const LETTERS_OF_A_NAME: usize = 120;
 const MILLIMETRES_IN_A_METRE: f64 = 1000.0;
-const JPG: &str = "jpg";
-const PNG: &str = "png";
 const GLTF: &str = "gltf";
 
 #[derive(Deserialize)]
@@ -72,6 +70,7 @@ struct Files {
     #[serde(rename = "arm")]
     rough_and_metal: BySize<Lying>,
     gltf: BySize<LyingWithOthers>,
+    hdri: BySize<Lying>,
 }
 
 struct Kept {
@@ -95,6 +94,7 @@ const fn word_of(kind: Kind) -> &'static str {
     match kind {
         Kind::Model => "models",
         Kind::Material => "textures",
+        Kind::Sky => "hdris",
     }
 }
 
@@ -230,20 +230,16 @@ fn models_of(id: &str, files: &Files) -> Vec<Form> {
                 })
                 .ok()?;
 
-            Form::of(thousands_in(size)?, Coding::Jpg, holds)
+            Form::of(thousands_in(Kind::Model, size)?, Coding::Jpg, holds)
         })
         .collect()
 }
 
 fn maps_of(files: &Files, size: &str, coding: Coding) -> Option<Holds> {
-    let word = match coding {
-        Coding::Jpg => JPG,
-        Coding::Png => PNG,
-    };
     let part = |map: Map, by_size: &BySize<Lying>| {
         by_size
             .get(size)?
-            .get(word)?
+            .get(coding.word())?
             .named(map.file(coding))
             .ok()
             .map(|part| (map, part))
@@ -266,7 +262,33 @@ fn materials_of(files: &Files) -> Vec<Form> {
         .keys()
         .flat_map(|size| [Coding::Jpg, Coding::Png].map(|coding| (size, coding)))
         .filter_map(|(size, coding)| {
-            Form::of(thousands_in(size)?, coding, maps_of(files, size, coding)?)
+            Form::of(
+                thousands_in(Kind::Material, size)?,
+                coding,
+                maps_of(files, size, coding)?,
+            )
+        })
+        .collect()
+}
+
+fn skies_of(id: &str, files: &Files) -> Vec<Form> {
+    let lies_in = |size: &str, lying: &BTreeMap<String, Lying>, coding: Coding| {
+        let part = lying
+            .get(coding.word())?
+            .named(format!("{id}.{}", coding.word()))
+            .ok()?;
+
+        Form::of(thousands_in(Kind::Sky, size)?, coding, Holds::Sky(part))
+    };
+
+    files
+        .hdri
+        .iter()
+        .filter_map(|(size, lying)| {
+            [Coding::Hdr, Coding::Exr]
+                .into_iter()
+                .filter_map(|coding| lies_in(size, lying, coding))
+                .min_by_key(|form| form.bytes)
         })
         .collect()
 }
@@ -276,6 +298,7 @@ pub fn forms_in(kind: Kind, id: &str, bytes: &[u8]) -> Result<Vec<Form>> {
     let forms = match kind {
         Kind::Model => models_of(id, &files),
         Kind::Material => materials_of(&files),
+        Kind::Sky => skies_of(id, &files),
     };
 
     in_order(forms, id)

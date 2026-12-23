@@ -5,9 +5,9 @@ use std::{
 };
 
 use laurus_asset::{
-    Picture, Roughness, Swatch, cut_out, decoded, links_of, rough_and_metal, write_whole,
+    Picture, Roughness, Swatch, cut_out, decoded, links_of, rough_and_metal, sky_shown, write_whole,
 };
-use laurus_fetch::{Came, Form, Going, Kind, LICENCE, Map, Offer, Reach, staged};
+use laurus_fetch::{Came, Coding, Form, Going, Kind, LICENCE, Map, Offer, Reach, staged};
 use laurus_runtime::MANIFEST;
 use laurus_scene::{Credit, Item, Licence, Manifest, Sort};
 
@@ -16,6 +16,7 @@ use crate::bringing::Missing;
 
 const MODELS: &str = "models";
 const MATERIALS: &str = "materials";
+const SKIES: &str = "skies";
 const COLOUR_CUT_OUT: &str = "colour.png";
 const ROUGH_AND_METAL: &str = "rough_and_metal.png";
 const METRES_WHERE_NONE_ARE_SAID: [f32; 2] = [1.0; 2];
@@ -28,10 +29,11 @@ pub struct Taken {
     pub is_from_another_project: bool,
 }
 
-const fn extension_of(kind: Kind) -> &'static str {
+const fn extension_of(kind: Kind, coding: Coding) -> &'static str {
     match kind {
         Kind::Model => "gltf",
         Kind::Material => "glb",
+        Kind::Sky => coding.word(),
     }
 }
 
@@ -39,6 +41,7 @@ const fn shelf_of(kind: Kind) -> &'static str {
     match kind {
         Kind::Model => MODELS,
         Kind::Material => MATERIALS,
+        Kind::Sky => SKIES,
     }
 }
 
@@ -51,8 +54,8 @@ fn beginning_of(offer: &Offer) -> String {
     )
 }
 
-fn main_file_of(offer: &Offer) -> String {
-    format!("{}.{}", offer.id, extension_of(offer.kind))
+fn main_file_of(offer: &Offer, coding: Coding) -> String {
+    format!("{}.{}", offer.id, extension_of(offer.kind, coding))
 }
 
 fn folder_of(offer: &Offer, form: &Form) -> String {
@@ -60,28 +63,34 @@ fn folder_of(offer: &Offer, form: &Form) -> String {
 }
 
 pub fn file_of(offer: &Offer, form: &Form) -> String {
-    format!("{}/{}", folder_of(offer, form), main_file_of(offer))
+    format!(
+        "{}/{}",
+        folder_of(offer, form),
+        main_file_of(offer, form.coding)
+    )
 }
 
-fn is_a_form(word: &str) -> bool {
-    word.split_once("k-").is_some_and(|(thousands, coding)| {
-        !thousands.is_empty()
-            && thousands.bytes().all(|digit| digit.is_ascii_digit())
-            && coding.bytes().all(|letter| letter.is_ascii_lowercase())
-    })
+fn coding_of_a_form(word: &str) -> Option<Coding> {
+    let (thousands, coding) = word.split_once("k-")?;
+    let is_a_size = !thousands.is_empty() && thousands.bytes().all(|digit| digit.is_ascii_digit());
+
+    Coding::ALL
+        .into_iter()
+        .find(|known| is_a_size && known.word() == coding)
 }
 
 pub fn any_here<'a>(files: &'a BTreeSet<String>, offer: &Offer) -> Option<&'a str> {
     let beginning = beginning_of(offer);
-    let ending = format!("/{}", main_file_of(offer));
 
     files
         .range(beginning.clone()..)
         .take_while(|file| file.starts_with(&beginning))
         .find(|file| {
             file[beginning.len()..]
-                .strip_suffix(&ending)
-                .is_some_and(is_a_form)
+                .split_once('/')
+                .is_some_and(|(form, main)| {
+                    coding_of_a_form(form).is_some_and(|coding| main == main_file_of(offer, coding))
+                })
         })
         .map(String::as_str)
 }
@@ -150,7 +159,7 @@ fn roughness_in(folder: &Path, maps: &mut Maps) -> Result<Option<Roughness>, Not
     }
 }
 
-fn swatched(offer: &Offer, folder: &Path, mut maps: Maps) -> Result<(), NotFetched> {
+fn swatched(offer: &Offer, main: &str, folder: &Path, mut maps: Maps) -> Result<(), NotFetched> {
     let (colour, is_cut) = colour_in(folder, &mut maps)?;
     let rough = roughness_in(folder, &mut maps)?;
 
@@ -163,14 +172,17 @@ fn swatched(offer: &Offer, folder: &Path, mut maps: Maps) -> Result<(), NotFetch
         is_cut,
     };
 
-    write_whole(
-        &folder.join(main_file_of(offer)),
-        &[&swatch.as_glb(&offer.name)],
-    )
-    .map_err(asset)
+    write_whole(&folder.join(main), &[&swatch.as_glb(&offer.name)]).map_err(asset)
 }
 
-fn is_whole(model: &Path, folder: &Path) -> Result<(), NotFetched> {
+fn is_whole(kind: Kind, main: &Path, folder: &Path) -> Result<(), NotFetched> {
+    match kind {
+        Kind::Model | Kind::Material => holds_all_it_links_to(main, folder),
+        Kind::Sky => sky_shown(main).map(|_| ()).map_err(asset),
+    }
+}
+
+fn holds_all_it_links_to(model: &Path, folder: &Path) -> Result<(), NotFetched> {
     for link in links_of(model).map_err(asset)? {
         let came_with_it = link.starts_with(folder) && link.is_file();
 
@@ -184,17 +196,17 @@ fn is_whole(model: &Path, folder: &Path) -> Result<(), NotFetched> {
     Ok(())
 }
 
-fn said_of(offer: &Offer) -> Manifest {
-    let main = main_file_of(offer);
+fn said_of(offer: &Offer, main: &str) -> Manifest {
     let mut manifest = Manifest::named(&offer.name);
 
-    let mut item = Item::of(&main);
+    let mut item = Item::of(main);
 
     item.is = match offer.kind {
         Kind::Model => Sort::Model,
         Kind::Material => Sort::Material,
+        Kind::Sky => Sort::Picture,
     };
-    manifest.files.insert(main, item);
+    manifest.files.insert(main.to_owned(), item);
     manifest.credit = Credit {
         from: Some(offer.page()),
         by: Some(offer.by.clone()).filter(|by| !by.is_empty()),
@@ -257,17 +269,22 @@ fn lands(
 
     let staged = staged(reach, form, &into, going).map_err(fetch)?;
     let folder = staged.standing.folder();
+    let main = main_file_of(offer, form.coding);
 
     match staged.came.clone() {
-        Came::Model { file } if file == main_file_of(offer) => {}
-        Came::Model { file } => return Err(NotFetched::Lacks { file: file.into() }),
-        Came::Material { maps } => swatched(offer, folder, maps)?,
+        Came::Model { file } | Came::Sky { file } if file == main => {}
+
+        Came::Model { file } | Came::Sky { file } => {
+            return Err(NotFetched::Lacks { file: file.into() });
+        }
+
+        Came::Material { maps } => swatched(offer, &main, folder, maps)?,
     }
 
-    is_whole(&folder.join(main_file_of(offer)), folder)?;
+    is_whole(offer.kind, &folder.join(&main), folder)?;
     write_whole(
         &folder.join(MANIFEST),
-        &[said_of(offer).written().as_bytes()],
+        &[said_of(offer, &main).written().as_bytes()],
     )
     .map_err(asset)?;
     staged.standing.lands().map_err(fetch)?;

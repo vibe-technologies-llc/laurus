@@ -16,6 +16,7 @@ use crate::{
     aloud,
     bench::Bench,
     dock::{carrying::Carried, workspaces::simplified},
+    files::{Found, Kind},
     glyph::Icon,
     look,
     panels::{
@@ -321,8 +322,13 @@ impl Shown<'_, '_> {
                     self.panels.files.show(ui, self.bench)
                 };
 
-                if let Some(found) = found {
-                    self.panels.viewport.places_in_the_middle(found);
+                match found {
+                    Some(Found {
+                        kind: Kind::Sky,
+                        file,
+                    }) => self.bench.sets_the_sky(&file),
+                    Some(found) => self.panels.viewport.places_in_the_middle(found),
+                    None => {}
                 }
             }
         }

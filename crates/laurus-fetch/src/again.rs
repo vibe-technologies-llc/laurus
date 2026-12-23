@@ -8,7 +8,7 @@ use std::{
 use md5::{Digest as _, Md5};
 
 use crate::{
-    Form, Holds, MOST_BYTES_OF_AN_ASSET, Part, Stop,
+    Form, MOST_BYTES_OF_AN_ASSET, Stop,
     error::{Error, Result},
     names::within_a_folder,
     staging::{Going, Standing, writing},
@@ -146,14 +146,9 @@ pub fn standing_as_in(
 
 impl Form {
     pub fn told_apart_by(&self) -> String {
-        let parts: Vec<&Part> = match &self.holds {
-            Holds::Model { itself, beside } => beside.iter().chain([itself]).collect(),
-            Holds::Maps(maps) => maps.iter().map(|(_, part)| part).collect(),
-            Holds::Archive(part) => vec![part],
-        };
         let mut digest = Md5::new();
 
-        for part in parts {
+        for part in self.holds.parts() {
             digest.update((part.named.len() as u64).to_le_bytes());
             digest.update(&part.named);
             digest.update(part.bytes.to_le_bytes());

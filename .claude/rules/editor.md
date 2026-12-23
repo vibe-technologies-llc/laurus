@@ -554,7 +554,7 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   step of the path for `OPENS_AFTER`, a drag opens it, so a file is carried anywhere in one gesture.
 - What kinds are shown is a menu in the head (`KIND_SHOWN`), all of them at first. The head is one row, two or three where the pane is narrow.
 - **A scene shows the picture the hub keeps of it** (`picture_of_a_scene`), taken of the view as it was last saved or left, and its icon until there is one.
-- **A tile of a picture shows the picture, one of a model the model and one of a video a still of it** (`Pictured`, `pictured.rs`): fitted inside its
+- **A tile of a picture shows the picture, one of a model the model, one of a video a still of it and one of a sky the sky** (`Pictured`, `pictured.rs`): fitted inside its
   well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
   picture on whole pixels. Sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
   icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
@@ -569,6 +569,9 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   `LONGEST_WAIT_FOR_A_STILL` and no longer, shown as SDR through the display mapping a cutscene goes through, and not
   kept on disk (`the_still_a_video_is_shown_by_is_one_some_way_in_as_the_film_is_shown`,
   `a_video_is_shown_by_a_still_of_it_and_a_broken_one_keeps_its_icon`).
+- **A sky is shown at an exposure of its own**, drawn small and kept as its portrait (`asset.md`) on the thread pictures are read on. It fills
+  its well as a scene does, by its middle, since a sky is twice as wide as high
+  (`a_sky_is_shown_on_its_tile_without_being_cooked_and_a_torn_one_keeps_its_icon`).
 - **What is shown is held by path within `MOST_BYTES_SHOWN`**: past it, those least lately shown go first, never one shown
   in the frame before (`pictures_least_lately_shown_go_first_once_their_bytes_pass_the_budget`), and one shown again is
   asked for again. A file shown is looked at again at most every `SECONDS_BEFORE_IT_IS_LOOKED_AT_AGAIN`, a model with the
@@ -604,7 +607,11 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   `files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window`).
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
 - **The view** places a file where it is dropped, with the ring (below); a picture dropped on a surface is a decal on it
-  (`decals.md`), on nothing a part of the interface. **A row of the tree** takes a file as a child and
+  (`decals.md`), on nothing a part of the interface. A sky stands nowhere, so none of the ring: let go anywhere over the view it is the
+  `picture` of the scene's `[sky]`, as it is by a double click, Enter or *Set as the sky* in the Files pane (`sets_the_sky`,
+  `a_sky_among_the_files_is_the_sky_by_its_menu_a_double_click_a_key_and_a_drag_each_one_deed`). It is one deed, which makes a `[sky]`
+  where there is none and leaves what else one says
+  (`the_rest_of_what_a_scene_says_of_its_sky_is_left_and_the_sky_it_has_is_no_deed`); the tree refuses it and says where to let it go. **A row of the tree** takes a file as a child and
   entities hang from it; a video so placed stands as a sheet where it is put and does not fill the screen
   (`a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a_sheet`); its top and bottom quarter take them right above or below it, under the same parent, with a line between the
   rows where they will stand (`a_row_dropped_between_two_rows_stands_where_the_line_was_drawn`). Onto a row they stand by
@@ -646,7 +653,7 @@ a file (`bringing.rs`).
   (`a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project`). It is placed as one from
   the Files pane is, each in a deed of its own, and not while something is dragged.
 - **A file the scene can name already is named where it is**, beside the scene, in the project or among the sources. Any
-  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/`, `videos/` or `fonts/`
+  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/`, `videos/`, `fonts/` or `skies/`
   (`a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another`): one of the same bytes is used as it is, and one
   of the same name and other bytes gets a number, as does one that another beside the scene would hide.
 - **A model that links to files gets a folder of its own** with all of them, so its links are whole and two documents that

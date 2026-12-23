@@ -16,7 +16,7 @@ use md5::{Digest as _, Md5};
 
 use crate::{
     Form, Holds, Map, Part, Reach, Stop,
-    archive::unpacked,
+    archive::{sky_unpacked, unpacked},
     error::{Error, Result},
 };
 
@@ -33,6 +33,7 @@ pub struct Going {
 pub enum Came {
     Model { file: String },
     Material { maps: BTreeMap<Map, String> },
+    Sky { file: String },
 }
 
 pub struct Standing {
@@ -154,6 +155,28 @@ fn written(reach: &Reach, part: &Part, into: &Path, going: &Going) -> Result<()>
     file.sync_all().map_err(writing(into))
 }
 
+fn out_of<Taken>(
+    reach: &Reach,
+    archive: &Part,
+    folder: &Path,
+    going: &Going,
+    takes: impl FnOnce(File) -> Result<Taken>,
+) -> Result<Taken> {
+    let path = folder.join(&archive.named);
+
+    written(reach, archive, &path, going)?;
+
+    let opened = File::open(&path).map_err(|source| Error::Reading {
+        path: path.clone(),
+        source,
+    })?;
+    let taken = takes(opened)?;
+
+    fs::remove_file(&path).map_err(writing(&path))?;
+
+    Ok(taken)
+}
+
 fn all_written(reach: &Reach, holds: &Holds, folder: &Path, going: &Going) -> Result<Came> {
     match holds {
         Holds::Model { itself, beside } => {
@@ -179,20 +202,30 @@ fn all_written(reach: &Reach, holds: &Holds, folder: &Path, going: &Going) -> Re
             })
         }
 
-        Holds::Archive(part) => {
-            let path = folder.join(&part.named);
-
-            written(reach, part, &path, going)?;
-
-            let archive = File::open(&path).map_err(|source| Error::Reading {
-                path: path.clone(),
-                source,
+        Holds::Archive(archive) => {
+            let maps = out_of(reach, archive, folder, going, |opened| {
+                unpacked(opened, folder, &going.stop)
             })?;
-            let maps = unpacked(archive, folder, &going.stop)?;
-
-            fs::remove_file(&path).map_err(writing(&path))?;
 
             Ok(Came::Material { maps })
+        }
+
+        Holds::Sky(part) => {
+            written(reach, part, &folder.join(&part.named), going)?;
+
+            Ok(Came::Sky {
+                file: part.named.clone(),
+            })
+        }
+
+        Holds::SkyInAnArchive { itself, archive } => {
+            out_of(reach, archive, folder, going, |opened| {
+                sky_unpacked(opened, folder, itself, &going.stop)
+            })?;
+
+            Ok(Came::Sky {
+                file: itself.clone(),
+            })
         }
     }
 }

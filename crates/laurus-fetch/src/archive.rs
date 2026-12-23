@@ -35,6 +35,11 @@ fn map_named(file: &str) -> Option<(Map, Coding)> {
     Some((map, coding))
 }
 
+fn is_a_sky(file: &str) -> bool {
+    file.rsplit_once('.')
+        .is_some_and(|(_, extension)| extension == Coding::Exr.word())
+}
+
 fn damaged(source: ZipError) -> Error {
     Error::DamagedArchive {
         source: Box::new(source),
@@ -80,12 +85,8 @@ fn copied(from: &mut impl Read, into: &Path, most: u64, stop: &Stop) -> Result<u
     Ok(came)
 }
 
-pub fn unpacked(
-    archive: impl Read + Seek,
-    into: &Path,
-    stop: &Stop,
-) -> Result<BTreeMap<Map, String>> {
-    let mut archive = ZipArchive::new(archive).map_err(damaged)?;
+fn opened<Bytes: Read + Seek>(archive: Bytes) -> Result<ZipArchive<Bytes>> {
+    let archive = ZipArchive::new(archive).map_err(damaged)?;
 
     let entries = archive.len();
 
@@ -93,10 +94,50 @@ pub fn unpacked(
         return Err(Error::TooManyInTheArchive { entries });
     }
 
+    Ok(archive)
+}
+
+pub fn sky_unpacked(archive: impl Read + Seek, into: &Path, file: &str, stop: &Stop) -> Result<()> {
+    let mut archive = opened(archive)?;
+    let mut came = false;
+
+    for at in 0..archive.len() {
+        let mut entry = archive.by_index(at).map_err(damaged)?;
+
+        if !entry.name().is_ok_and(|name| is_a_sky(&name)) {
+            continue;
+        }
+
+        if came {
+            return Err(Error::TwiceInTheArchive {
+                file: file.to_owned(),
+            });
+        }
+
+        let most = entry.size().min(MOST_BYTES_OF_AN_ASSET);
+
+        copied(&mut entry, &into.join(file), most, stop)?;
+        came = true;
+    }
+
+    if came {
+        Ok(())
+    } else {
+        Err(Error::NoSkyInTheArchive)
+    }
+}
+
+pub fn unpacked(
+    archive: impl Read + Seek,
+    into: &Path,
+    stop: &Stop,
+) -> Result<BTreeMap<Map, String>> {
+    let mut archive = opened(archive)?;
+
     let mut came = BTreeMap::new();
     let mut left = MOST_BYTES_OF_AN_ASSET;
 
-    for at in 0..entries {
+    for at in 0..archive.len() {
         let mut entry = archive.by_index(at).map_err(damaged)?;
 
         let Some((map, coding)) = entry.name().ok().as_deref().and_then(map_named) else {

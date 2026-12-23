@@ -12,7 +12,7 @@ use laurus_fetch::{
 
 use crate::{
     Scratch,
-    offered::{all_of, reach},
+    offered::{NIGHT, PURE_SKY, all_of, reach},
     served::{Answer, Served, recorded},
 };
 
@@ -142,6 +142,72 @@ fn a_material_comes_as_its_maps_from_loose_files_and_out_of_an_archive_alike() {
             "metal/rough.jpg",
         ]
     );
+}
+
+#[test]
+fn a_sky_comes_as_one_file_loose_and_out_of_an_archive_alike() {
+    let served = Served::as_recorded();
+    let scratch = Scratch::made();
+    let noon = smallest(&served, Giver::PolyHaven, Kind::Sky, PURE_SKY);
+    let night = smallest(&served, Giver::AmbientCg, Kind::Sky, NIGHT);
+
+    let file_of = |form: &Form, name: &str| {
+        let staged = stages(&served, form, &scratch.path(name)).expect("the sky");
+        let Came::Sky { file } = staged.came.clone() else {
+            panic!("a sky was asked for");
+        };
+
+        staged.standing.lands().expect("there");
+        file
+    };
+
+    assert_eq!(file_of(&noon, "noon"), format!("{PURE_SKY}.hdr"));
+    assert_eq!(file_of(&night, "night"), format!("{NIGHT}.exr"));
+    assert_eq!(
+        scratch.holds(),
+        [format!("night/{NIGHT}.exr"), format!("noon/{PURE_SKY}.hdr")]
+    );
+}
+
+#[test]
+fn an_archive_without_a_sky_or_cut_short_leaves_nothing_behind() {
+    let form = smallest(&Served::as_recorded(), Giver::AmbientCg, Kind::Sky, NIGHT);
+    let whole = recorded(&format!("ambientcg/{NIGHT}_1K.zip"));
+
+    let mut without = whole.clone();
+    let mut cut_short = whole.clone();
+
+    for at in 0..without.len() - 3 {
+        if &without[at..at + 4] == b".exr" {
+            without[at + 3] = b's';
+        }
+    }
+
+    cut_short.truncate(whole.len() / 2);
+    cut_short.resize(whole.len(), 0);
+
+    let refused = |body: Vec<u8>| {
+        let scratch = Scratch::made();
+        let served = Served::with(vec![(
+            "acg-download.struffelproductions.com/",
+            Answer::Whole(body),
+        )]);
+
+        let error = stages(&served, &form, &scratch.path("skies/night"))
+            .err()
+            .expect("refused");
+
+        assert!(scratch.holds().is_empty(), "{:?}", scratch.holds());
+
+        error
+    };
+
+    assert!(matches!(refused(without), Error::NoSkyInTheArchive));
+    assert!(matches!(refused(cut_short), Error::DamagedArchive { .. }));
+    assert!(matches!(
+        refused(whole[1..].to_vec()),
+        Error::OfAnotherLength { said: 3947, .. }
+    ));
 }
 
 #[test]

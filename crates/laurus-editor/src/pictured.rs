@@ -8,7 +8,7 @@ use std::{
 };
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2, vec2};
-use laurus_asset::{Made, Wanted, files, links_of, shown_in_srgb};
+use laurus_asset::{Library, MOST_ACROSS_A_PANORAMA, Made, Wanted, files, links_of, shown_in_srgb};
 use laurus_core::span;
 use laurus_runtime::{Error as Unrun, Gpu, Portraits};
 
@@ -17,6 +17,7 @@ use crate::{files::Kind, panels::packs::shrunk};
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 26;
 const MOST_BYTES_SHOWN: usize = 64 << 20;
 const MOST_TEXELS_ACROSS: u32 = 256;
+const MOST_TEXELS_ACROSS_A_SKY: u32 = 2 * MOST_TEXELS_ACROSS;
 const BYTES_OF_A_TEXEL: usize = 4;
 const SECONDS_BEFORE_IT_IS_LOOKED_AT_AGAIN: f64 = 1.0;
 const SHRINKS_PICTURES: &str = "laurus-pictures";
@@ -27,6 +28,8 @@ pub enum Unpictured {
     TooLarge { bytes: u64 },
     Unread,
     NoPicture,
+    NoSky,
+    TooWideASky { across: u32 },
     NoModel,
     NoVideo,
     NothingSeen,
@@ -119,11 +122,54 @@ impl fmt::Display for Unpictured {
             ),
             Self::Unread => formatter.write_str("it cannot be read"),
             Self::NoPicture => formatter.write_str("it is no picture that can be read"),
+            Self::NoSky => formatter.write_str("it is no whole sky that can be read"),
+            Self::TooWideASky { across } => write!(
+                formatter,
+                "at {across} texels across it is wider than a sky may be, {MOST_ACROSS_A_PANORAMA}"
+            ),
             Self::NoModel => formatter.write_str("it is no model that can be read"),
             Self::NoVideo => formatter.write_str("it is no video that can be read"),
             Self::NothingSeen => formatter.write_str("it holds nothing that can be seen"),
             Self::NotDrawn => formatter.write_str("it could not be drawn"),
         }
+    }
+}
+
+fn sky_of(path: &Path, library: &Library) -> Answer {
+    let (made, image) = match library.portrait_of_a_sky(path) {
+        Ok(cooked) => (
+            Some(cooked.made),
+            Ok(shrunk(&cooked.it, MOST_TEXELS_ACROSS_A_SKY)),
+        ),
+
+        Err(error) => {
+            tracing::debug!(
+                error = &error as &dyn std::error::Error,
+                sky = %path.display(),
+                "a sky among the files cannot be shown"
+            );
+
+            (None, Err(unseen_in_a_sky(&error)))
+        }
+    };
+
+    Answer {
+        made,
+        links: Vec::new(),
+        image,
+    }
+}
+
+const fn unseen_in_a_sky(error: &laurus_asset::Error) -> Unpictured {
+    match error {
+        laurus_asset::Error::Reading { .. } => Unpictured::Unread,
+        laurus_asset::Error::TooLarge { bytes, .. } => Unpictured::TooLarge { bytes: *bytes },
+
+        laurus_asset::Error::PictureSize { width, .. } if *width > MOST_ACROSS_A_PANORAMA => {
+            Unpictured::TooWideASky { across: *width }
+        }
+
+        _ => Unpictured::NoSky,
     }
 }
 
@@ -317,9 +363,18 @@ impl Pictured {
 
     fn worker(&mut self, kind: Kind) -> Option<&Worker> {
         match kind {
-            Kind::Picture => {
-                if self.pictures.is_none() {
-                    self.pictures = started(SHRINKS_PICTURES, Wanted::default(), || picture_of);
+            Kind::Picture | Kind::Sky => {
+                if self.pictures.is_none()
+                    && let Some((_, library)) = &self.lent
+                {
+                    let library = Library::in_folder(library);
+
+                    self.pictures = started(SHRINKS_PICTURES, Wanted::default(), move || {
+                        move |path: &Path| match Kind::of(path) {
+                            Some(Kind::Sky) => sky_of(path, &library),
+                            _ => picture_of(path),
+                        }
+                    });
                 }
 
                 self.pictures.as_ref()
@@ -345,7 +400,7 @@ impl Pictured {
                 self.portraits.as_ref()
             }
 
-            Kind::Scene | Kind::Sound | Kind::Script | Kind::Font | Kind::Sky => None,
+            Kind::Scene | Kind::Sound | Kind::Script | Kind::Font => None,
         }
     }
 
@@ -447,7 +502,7 @@ impl Pictured {
     }
 
     pub fn look(&mut self, now: f64, path: &Path, kind: Kind) -> Look {
-        if !matches!(kind, Kind::Picture | Kind::Model | Kind::Video) {
+        if !matches!(kind, Kind::Picture | Kind::Model | Kind::Video | Kind::Sky) {
             return Look::Icon;
         }
 

@@ -1,10 +1,10 @@
 #[path = "../../../../laurus-fetch/tests/served.rs"]
 mod served;
 
-use std::fs;
+use std::{fs, path::PathBuf};
 
-use laurus_asset::{Library, Made, Pack, imported};
-use laurus_fetch::Through;
+use laurus_asset::{Library, MOST_ACROSS_A_PANORAMA, Made, Pack, imported};
+use laurus_fetch::{MOST_THOUSANDS_OF_A_SKY, Through};
 use laurus_platform::{Button, Key, Press};
 use laurus_runtime::{LICENCES, MANIFEST};
 use laurus_scene::{Id, Model};
@@ -17,7 +17,7 @@ use crate::{
     dock::Pane,
     exporting::Exporting,
     fetching::Fetching,
-    panels::free::{ASKS, FETCHES, PLACES, STOPS, TRIES_AGAIN},
+    panels::free::{ASKS, FETCHES, PLACES, SETS_THE_SKY, STOPS, TRIES_AGAIN},
 };
 
 const FRAMES_UNTIL_IT_STANDS: usize = 64;
@@ -26,6 +26,17 @@ const CHAIR: &str = "Arm Chair 01";
 const CHAIR_LANDS_AS: &str = "models/poly-haven/ArmChair_01-1k-jpg/ArmChair_01.gltf";
 const METAL: &str = "Metal 032";
 const METAL_LANDS_AS: &str = "materials/ambientcg/Metal032-1k-jpg/Metal032.glb";
+const PURE_SKY: &str = "Kloofendal 48d Partly Cloudy (Pure Sky)";
+const PURE_SKY_LANDS_AS: &str = "skies/poly-haven/kloofendal_48d_partly_cloudy_puresky-1k-hdr/kloofendal_48d_partly_cloudy_puresky.hdr";
+const THE_FILES_OF_A_SKY: &str = "api.polyhaven.com/files/kloofendal_48d_partly_cloudy_puresky";
+const A_SKY_OF_POLY_HAVEN: &str = "dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/";
+const NIGHT: &str = "Night Environment HDRI 012";
+const NIGHT_LANDS_AS: &str =
+    "skies/ambientcg/NightEnvironmentHDRI012-1k-exr/NightEnvironmentHDRI012.exr";
+const NO_SKY: &[u8] = b"no sky at all";
+const DIGEST_OF_NO_SKY: &str = "ece1021db5a495bc3dc859819bebd6f8";
+const TOO_WIDE_A_SKY: &[u8] = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 8192 +X 16384\n";
+const DIGEST_OF_TOO_WIDE_A_SKY: &str = "858b18632d3e6441b412fc1e0d74ed5e";
 const A_MODEL_OF_POLY_HAVEN: &str = "dl.polyhaven.org/file/";
 const SIZES: &str = "Size of its pictures";
 
@@ -67,32 +78,59 @@ impl Driven {
         self.click_on(ASKS);
     }
 
+    fn is_fetched(&self) -> bool {
+        [PLACES, SETS_THE_SKY]
+            .into_iter()
+            .any(|puts| self.finds(puts).is_some())
+    }
+
     fn chooses_the_smallest_of(&mut self, offer: &str) {
+        self.chooses_in(offer, "1K JPG");
+    }
+
+    fn chooses_in(&mut self, offer: &str, size: &str) {
         self.until_said(offer);
         self.click_on(offer);
         self.until("its sizes", |driven| {
-            driven.finds(FETCHES).is_some() || driven.finds(PLACES).is_some()
+            driven.finds(FETCHES).is_some() || driven.is_fetched()
         });
         self.click_on(SIZES);
         self.frame(&[]);
 
-        let smallest = self
+        let sized = self
             .said()
             .into_iter()
-            .rfind(|said| said.starts_with("1K JPG"))
-            .expect("the smallest size")
+            .rfind(|said| said.starts_with(size))
+            .expect("a size")
             .to_owned();
 
-        self.click_on(&smallest);
+        self.click_on(&sized);
         self.frame(&[]);
     }
 
     fn fetches_the_smallest_of(&mut self, offer: &str) {
-        self.chooses_the_smallest_of(offer);
+        self.fetches(offer, "1K JPG");
+    }
+
+    fn fetches(&mut self, offer: &str, size: &str) {
+        self.chooses_in(offer, size);
         self.click_on(FETCHES);
         self.until("it is here", |driven| {
-            driven.finds(PLACES).is_some() && driven.editor.bench.fetching.first().is_none()
+            driven.is_fetched() && driven.editor.bench.fetching.first().is_none()
         });
+    }
+
+    fn exports_into(&mut self, folder: &str) -> PathBuf {
+        let into = self.folder.join(folder);
+
+        self.editor.bench.exporting = Exporting::of(Some(self.folder.join("laurus-game")));
+        self.editor
+            .answered(Given::Export(into.to_str().expect("a path").to_owned()));
+        self.until("the export is done", |driven| {
+            driven.editor.bench.exporting.going_into().is_none()
+        });
+
+        into
     }
 
     fn until_a_model_stands(&mut self, file: &str) -> Id {
@@ -177,16 +215,7 @@ fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an
     driven.press_with_control(Key::KeyS);
     driven.until("it is saved", |driven| !driven.document().is_unsaved());
 
-    let into = driven.folder.join("out");
-
-    driven.editor.bench.exporting = Exporting::of(Some(driven.folder.join("laurus-game")));
-    driven
-        .editor
-        .answered(Given::Export(into.to_str().expect("a path").to_owned()));
-    driven.until("the export is done", |driven| {
-        driven.editor.bench.exporting.going_into().is_none()
-    });
-
+    let into = driven.exports_into("out");
     let credits = fs::read_to_string(into.join(LICENCES)).expect("the credits");
     let game = Pack::opened(&into.join("game.laurus")).expect("the game");
     let packed: Vec<&str> = game.names().collect();
@@ -200,6 +229,118 @@ fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an
 
     for file in [CHAIR_LANDS_AS, METAL_LANDS_AS] {
         assert!(packed.contains(&file), "{packed:?}");
+    }
+}
+
+#[test]
+fn a_sky_of_either_library_is_fetched_set_undone_and_credited_in_an_export() {
+    let served = Served::as_recorded();
+    let Some(mut driven) = Driven::from_the_served("free-skies", &served) else {
+        return;
+    };
+
+    driven.click_on("Skies");
+    driven.searches_for("");
+    driven.until_said(PURE_SKY);
+    driven.click_on(PURE_SKY);
+    driven.until("its sizes", |driven| driven.finds(FETCHES).is_some());
+
+    assert!(driven.is_said("2K HDR"), "{:?}", driven.said());
+
+    driven.fetches(PURE_SKY, "1K HDR");
+
+    assert_eq!(
+        fs::read(driven.folder.join(PURE_SKY_LANDS_AS)).expect("a sky"),
+        recorded("poly-haven/kloofendal_48d_partly_cloudy_puresky_1k.hdr")
+    );
+    assert_eq!(driven.sky(), None);
+
+    driven.click_on(SETS_THE_SKY);
+
+    assert_eq!(driven.sky().as_deref(), Some(PURE_SKY_LANDS_AS));
+
+    driven.click_on("ambientCG");
+    driven.asks_with_the_button();
+    driven.fetches(NIGHT, "1K EXR");
+    driven.until("all pictures came", |driven| !driven.editor.is_fetching());
+
+    let night = driven
+        .editor
+        .face
+        .said
+        .iter()
+        .find(|(said, _)| said == NIGHT)
+        .map(|(_, within)| within.center())
+        .expect("its tile");
+
+    driven.double_click(night);
+
+    assert_eq!(driven.sky().as_deref(), Some(NIGHT_LANDS_AS));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.sky().as_deref(), Some(PURE_SKY_LANDS_AS));
+
+    driven.press_with_control(Key::KeyY);
+
+    assert_eq!(driven.sky().as_deref(), Some(NIGHT_LANDS_AS));
+
+    driven.press_with_control(Key::KeyS);
+    driven.until("it is saved", |driven| !driven.document().is_unsaved());
+
+    let into = driven.exports_into("out");
+    let credits = fs::read_to_string(into.join(LICENCES)).expect("the credits");
+    let game = Pack::opened(&into.join("game.laurus")).expect("the game");
+
+    assert!(game.names().any(|name| name == NIGHT_LANDS_AS));
+
+    for credit in [
+        "Night Environment HDRI 012, in skies/ambientcg/NightEnvironmentHDRI012-1k-exr: under CC0-1.0, by ambientCG, from https://ambientcg.com/a/NightEnvironmentHDRI012\n",
+        "Kloofendal 48d Partly Cloudy (Pure Sky), in skies/poly-haven/kloofendal_48d_partly_cloudy_puresky-1k-hdr: under CC0-1.0, by Greg Zaal, Jarod Guest, from https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky\n",
+    ] {
+        assert!(credits.contains(credit), "{credits}");
+    }
+}
+
+#[test]
+fn the_largest_sky_offered_is_the_widest_a_scene_takes() {
+    assert_eq!(1024 * MOST_THOUSANDS_OF_A_SKY, MOST_ACROSS_A_PANORAMA);
+}
+
+#[test]
+fn a_sky_that_comes_as_it_was_named_and_cannot_be_the_sky_of_a_scene_is_refused_and_said() {
+    for (named, bytes, digest) in [
+        ("free-no-sky", NO_SKY, DIGEST_OF_NO_SKY),
+        ("free-wide-sky", TOO_WIDE_A_SKY, DIGEST_OF_TOO_WIDE_A_SKY),
+    ] {
+        let files = format!(
+            r#"{{"hdri": {{"1k": {{"hdr": {{"size": {}, "url": "https://{A_SKY_OF_POLY_HAVEN}sky_1k.hdr", "md5": "{digest}"}}}}}}}}"#,
+            bytes.len()
+        );
+        let served = Served::with(vec![
+            (THE_FILES_OF_A_SKY, Answer::Whole(files.into_bytes())),
+            (A_SKY_OF_POLY_HAVEN, Answer::Whole(bytes.to_vec())),
+        ]);
+        let Some(mut driven) = Driven::from_the_served(named, &served) else {
+            return;
+        };
+
+        driven.click_on("Skies");
+        driven.searches_for("");
+        driven.chooses_in(PURE_SKY, "1K HDR");
+        driven.click_on(FETCHES);
+        driven.until("it is refused", |driven| {
+            driven
+                .editor
+                .bench
+                .messages
+                .last()
+                .is_some_and(|last| last.level == Level::ERROR)
+        });
+
+        assert!(driven.was_told("could not be fetched, because "), "{named}");
+        assert!(!driven.folder.join("skies").exists(), "{named}");
+        assert!(!driven.is_fetched(), "{named}");
     }
 }
 

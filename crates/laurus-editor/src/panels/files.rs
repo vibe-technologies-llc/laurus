@@ -24,7 +24,7 @@ use crate::{
     glyph::Icon,
     hub::picture_of_a_scene,
     look::{self, Blank, Marked, ROW},
-    panels::{git, locks},
+    panels::{free::SETS_THE_SKY, git, locks},
     pictured::{Look, Pictured},
 };
 
@@ -796,7 +796,7 @@ impl Files {
         match now.map(|now| &items[now]).filter(|_| pressed.opens) {
             Some(Item::Folder(folder)) => self.opens(Some(folder.clone())),
 
-            Some(Item::File(found)) if found.kind.stands_in_a_scene() => {
+            Some(Item::File(found)) if found.kind.goes_into_a_scene() => {
                 *to_place = Some(found.clone());
             }
 
@@ -886,7 +886,10 @@ impl Files {
                         seen_as,
                         fills: matches!(
                             item,
-                            Item::File(found) if matches!(found.kind, Kind::Scene | Kind::Video)
+                            Item::File(found) if matches!(
+                                found.kind,
+                                Kind::Scene | Kind::Video | Kind::Sky
+                            )
                         ),
                     },
                 );
@@ -961,6 +964,7 @@ impl Files {
                 let locked = lock.map(locks::whose).unwrap_or_default();
                 let does = match found.kind {
                     Kind::Font => "Drag onto the font of words to set it",
+                    Kind::Sky => "Double-click or drag into the viewport to set it as the sky",
 
                     Kind::Script => {
                         "Double-click or drag into the viewport to place\n\
@@ -981,7 +985,7 @@ impl Files {
                     ));
                 });
 
-                if response.double_clicked() && found.kind.stands_in_a_scene() {
+                if response.double_clicked() && found.kind.goes_into_a_scene() {
                     *to_place = Some(found.clone());
                 }
 
@@ -1034,6 +1038,14 @@ impl Files {
     ) {
         response.context_menu(|ui| {
             if found.kind.stands_in_a_scene() && ui.button((Icon::Place.atom(), "Place")).clicked()
+            {
+                *to_place = Some(found.clone());
+            }
+
+            if found.kind == Kind::Sky
+                && ui
+                    .button((Kind::Sky.glyph().atom(), SETS_THE_SKY))
+                    .clicked()
             {
                 *to_place = Some(found.clone());
             }
@@ -1096,7 +1108,7 @@ impl Files {
     fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
         if !matches!(
             found.kind,
-            Kind::Scene | Kind::Picture | Kind::Model | Kind::Video
+            Kind::Scene | Kind::Picture | Kind::Model | Kind::Video | Kind::Sky
         ) {
             return Look::Icon;
         }

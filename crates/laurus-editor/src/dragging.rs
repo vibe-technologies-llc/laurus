@@ -76,6 +76,7 @@ pub enum Refused {
     NoScene,
     OfNoKind,
     IsSetInAField(Kind),
+    IsOfTheWholeScene,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,6 +198,13 @@ impl fmt::Display for Refused {
             Self::NoScene => write!(formatter, "No scene is open"),
             Self::OfNoKind => write!(formatter, "It is of no kind a project takes"),
 
+            Self::IsOfTheWholeScene => {
+                write!(
+                    formatter,
+                    "A sky is the whole scene's: let it go over the view"
+                )
+            }
+
             Self::IsSetInAField(kind) => {
                 write!(formatter, "Nothing but a field takes {}", one_of(*kind))
             }
@@ -288,8 +296,15 @@ impl Load {
             known
                 .copied()
                 .next()
-                .map_or(Refused::OfNoKind, Refused::IsSetInAField),
+                .map_or(Refused::OfNoKind, |kind| match kind {
+                    Kind::Sky => Refused::IsOfTheWholeScene,
+                    kind => Refused::IsSetInAField(kind),
+                }),
         )
+    }
+
+    pub fn is_a_sky(&self) -> bool {
+        self.refused_by_a_scene() == Some(Refused::IsOfTheWholeScene)
     }
 
     pub fn refused_by_a_field_of(&self, takes: Kind) -> Option<Refused> {

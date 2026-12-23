@@ -136,6 +136,10 @@ impl Kind {
     pub const fn stands_in_a_scene(self) -> bool {
         !matches!(self, Self::Font | Self::Sky)
     }
+
+    pub const fn goes_into_a_scene(self) -> bool {
+        self.stands_in_a_scene() || matches!(self, Self::Sky)
+    }
 }
 
 pub fn relative(root: &Path, path: &Path) -> Option<String> {
@@ -403,12 +407,14 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_of_a_sky_is_told_from_a_picture_and_stands_nowhere() {
+    fn a_picture_of_a_sky_is_told_from_a_picture_and_goes_into_a_scene_standing_nowhere() {
         for file in ["noon.hdr", "noon.EXR"] {
             assert_eq!(Kind::of(file.as_ref()), Some(Kind::Sky), "{file}");
         }
 
         assert!(!Kind::Sky.stands_in_a_scene());
+        assert!(Kind::Sky.goes_into_a_scene());
+        assert!(!Kind::Font.goes_into_a_scene());
     }
 
     #[test]

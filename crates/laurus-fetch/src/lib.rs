@@ -22,8 +22,10 @@ use crate::{ambient_cg::AmbientCg, poly_haven::PolyHaven};
 pub const LICENCE: &str = "CC0-1.0";
 pub const OFFERS_A_PAGE: usize = 60;
 pub const MOST_BYTES_OF_AN_ASSET: u64 = 2 << 30;
+pub const MOST_THOUSANDS_OF_A_SKY: u32 = 8;
 
 const MOST_BYTES_OF_A_PICTURE: u64 = 2 << 20;
+const MOST_THOUSANDS_OF_A_MAP: u32 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Giver {
@@ -35,6 +37,7 @@ pub enum Giver {
 pub enum Kind {
     Model,
     Material,
+    Sky,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +70,8 @@ pub struct Page {
 pub enum Coding {
     Jpg,
     Png,
+    Hdr,
+    Exr,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,6 +98,8 @@ pub(crate) enum Holds {
     Model { itself: Part, beside: Vec<Part> },
     Maps(Vec<(Map, Part)>),
     Archive(Part),
+    Sky(Part),
+    SkyInAnArchive { itself: String, archive: Part },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,8 +135,8 @@ impl Giver {
 
     pub const fn gives(self) -> &'static [Kind] {
         match self {
-            Self::PolyHaven => &[Kind::Model, Kind::Material],
-            Self::AmbientCg => &[Kind::Material],
+            Self::PolyHaven => &[Kind::Model, Kind::Material, Kind::Sky],
+            Self::AmbientCg => &[Kind::Material, Kind::Sky],
         }
     }
 
@@ -158,10 +165,21 @@ impl Offer {
 }
 
 impl Coding {
+    pub const ALL: [Self; 4] = [Self::Jpg, Self::Png, Self::Hdr, Self::Exr];
+
+    fn of_a_map(self) -> Option<Self> {
+        match self {
+            Self::Jpg | Self::Png => Some(self),
+            Self::Hdr | Self::Exr => None,
+        }
+    }
+
     pub const fn word(self) -> &'static str {
         match self {
             Self::Jpg => "jpg",
             Self::Png => "png",
+            Self::Hdr => "hdr",
+            Self::Exr => "exr",
         }
     }
 }
@@ -185,14 +203,17 @@ impl Map {
 }
 
 impl Holds {
-    fn bytes(&self) -> Option<u64> {
-        let parts: Vec<&Part> = match self {
+    pub(crate) fn parts(&self) -> Vec<&Part> {
+        match self {
             Self::Model { itself, beside } => beside.iter().chain([itself]).collect(),
             Self::Maps(maps) => maps.iter().map(|(_, part)| part).collect(),
-            Self::Archive(part) => vec![part],
-        };
+            Self::Archive(part) | Self::Sky(part) => vec![part],
+            Self::SkyInAnArchive { archive, .. } => vec![archive],
+        }
+    }
 
-        parts
+    fn bytes(&self) -> Option<u64> {
+        self.parts()
             .iter()
             .try_fold(0_u64, |sum, part| sum.checked_add(part.bytes))
     }
@@ -221,7 +242,9 @@ impl Form {
     }
 
     fn by_size(&self, other: &Self) -> Ordering {
-        (self.coding, self.thousands).cmp(&(other.coding, other.thousands))
+        let size = |form: &Self| (form.coding.of_a_map(), form.thousands);
+
+        size(self).cmp(&size(other))
     }
 }
 
@@ -236,13 +259,16 @@ pub(crate) fn in_order(mut forms: Vec<Form>, id: &str) -> Result<Vec<Form>> {
     }
 }
 
-pub(crate) fn thousands_in(word: &str) -> Option<u32> {
-    const MOST_THOUSANDS: u32 = 16;
+pub(crate) fn thousands_in(kind: Kind, word: &str) -> Option<u32> {
+    let most = match kind {
+        Kind::Model | Kind::Material => MOST_THOUSANDS_OF_A_MAP,
+        Kind::Sky => MOST_THOUSANDS_OF_A_SKY,
+    };
 
     word.strip_suffix(['k', 'K'])?
         .parse()
         .ok()
-        .filter(|thousands| (1..=MOST_THOUSANDS).contains(thousands))
+        .filter(|thousands| (1..=most).contains(thousands))
 }
 
 pub(crate) fn metres_of([across, along]: [f64; 2], in_a_metre: f64) -> Option<[f32; 2]> {

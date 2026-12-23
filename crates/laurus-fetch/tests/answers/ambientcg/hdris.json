@@ -1,0 +1,110 @@
+{
+ "totalResults": 2,
+ "nextPageHttp": null,
+ "currentPageHttp": "https://ambientcg.com/api/v3/assets?type=hdri&sort=popular&limit=60&include=title%2Cdimensions%2Cdownloads%2Cthumbnails",
+ "previousPageHttp": null,
+ "assets": [
+  {
+   "id": "NightEnvironmentHDRI012",
+   "title": "Night Environment HDRI 012",
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "1K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI012_1K.zip",
+     "size": 3947
+    },
+    {
+     "attributes": "2K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI012_2K.zip",
+     "size": 10025684
+    },
+    {
+     "attributes": "4K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI012_4K.zip",
+     "size": 34978686
+    },
+    {
+     "attributes": "8K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI012_8K.zip",
+     "size": 133169111
+    },
+    {
+     "attributes": "12K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI012_12K.zip",
+     "size": 287236885
+    },
+    {
+     "attributes": "16K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI012_16K.zip",
+     "size": 514189499
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/NightEnvironmentHDRI012.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/NightEnvironmentHDRI012.webp"
+   }
+  },
+  {
+   "id": "NightEnvironmentHDRI011",
+   "title": "Night Environment HDRI 011",
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "1K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI011_1K.zip",
+     "size": 4220841
+    },
+    {
+     "attributes": "2K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI011_2K.zip",
+     "size": 11632069
+    },
+    {
+     "attributes": "4K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI011_4K.zip",
+     "size": 41171305
+    },
+    {
+     "attributes": "8K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI011_8K.zip",
+     "size": 159529885
+    },
+    {
+     "attributes": "12K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI011_12K.zip",
+     "size": 348451813
+    },
+    {
+     "attributes": "16K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=NightEnvironmentHDRI011_16K.zip",
+     "size": 641484994
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/NightEnvironmentHDRI011.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/NightEnvironmentHDRI011.webp"
+   }
+  }
+ ]
+}

@@ -1548,6 +1548,27 @@ impl Document {
         });
     }
 
+    pub fn sets_of_the_scene(
+        &mut self,
+        named: &'static str,
+        part: &str,
+        field: &str,
+        value: &Value,
+    ) {
+        let Some(known) = self.registry.part(part).copied() else {
+            return;
+        };
+
+        self.edit(named, None, |editing| {
+            let whole = editing.whole();
+            let table = whole.get(part).cloned().unwrap_or_default();
+
+            if let Ok(table) = known.with(&table, field, value) {
+                whole.insert(part.to_owned(), table);
+            }
+        });
+    }
+
     pub fn set(
         &mut self,
         ids: &BTreeSet<Id>,

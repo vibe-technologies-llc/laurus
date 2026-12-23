@@ -174,7 +174,10 @@ const LISTS_OF_POLY_HAVEN: &[&str] = &[
     "the_files_poly_haven_names_are_its_own_and_stay_in_their_folder_or_are_refused",
 ];
 const LISTS_OF_AMBIENTCG: &[&str] = &["what_ambientcg_lists_is_offers_that_make_sense_or_refused"];
-const ARCHIVES: &[&str] = &["an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused"];
+const ARCHIVES: &[&str] = &[
+    "an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused",
+    "a_sky_in_an_archive_of_any_bytes_is_unpacked_under_its_own_name_or_refused",
+];
 const FILMS: &[&str] = &[
     "a_film_of_any_bytes_is_shown_or_refused",
     "a_sequence_of_any_bytes_is_read_or_refused",

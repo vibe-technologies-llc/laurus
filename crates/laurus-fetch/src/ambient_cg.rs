@@ -61,29 +61,48 @@ struct Answer {
 
 pub struct AmbientCg;
 
-fn form_of(id: &str, download: &Download) -> Option<Form> {
-    let (size, coding) = download.attributes.split_once('-')?;
-    let coding = match coding {
-        "JPG" => Coding::Jpg,
-        "PNG" => Coding::Png,
-        _ => return None,
-    };
+const fn word_of(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Model => None,
+        Kind::Material => Some("material"),
+        Kind::Sky => Some("hdri"),
+    }
+}
+
+fn size_and_coding(kind: Kind, attributes: &str) -> Option<(&str, Coding)> {
+    match (kind, attributes.split_once('-')) {
+        (Kind::Material, Some((size, "JPG"))) => Some((size, Coding::Jpg)),
+        (Kind::Material, Some((size, "PNG"))) => Some((size, Coding::Png)),
+        (Kind::Sky, None) => Some((attributes, Coding::Exr)),
+        _ => None,
+    }
+}
+
+fn form_of(kind: Kind, id: &str, download: &Download) -> Option<Form> {
+    let (size, coding) = size_and_coding(kind, &download.attributes)?;
 
     if download.extension != ZIP {
         return None;
     }
 
-    let holds = Holds::Archive(Part {
+    let archive = Part {
         address: Address::within(HOSTS, &download.url).ok()?,
         bytes: download.size,
         digest: None,
         named: format!("{id}.{ZIP}"),
-    });
+    };
+    let holds = match kind {
+        Kind::Sky => Holds::SkyInAnArchive {
+            itself: format!("{id}.{}", coding.word()),
+            archive,
+        },
+        Kind::Model | Kind::Material => Holds::Archive(archive),
+    };
 
-    Form::of(thousands_in(size)?, coding, holds)
+    Form::of(thousands_in(kind, size)?, coding, holds)
 }
 
-fn offered(listed: Listed) -> Offer {
+fn offered(kind: Kind, listed: Listed) -> Offer {
     let pictured = listed
         .thumbnails
         .get(SMALL_PICTURE)
@@ -91,7 +110,7 @@ fn offered(listed: Listed) -> Offer {
 
     Offer {
         giver: Giver::AmbientCg,
-        kind: Kind::Material,
+        kind,
         name: said_plainly(&listed.title, LETTERS_OF_A_NAME),
         by: Giver::AmbientCg.named().to_owned(),
         pictured,
@@ -102,13 +121,13 @@ fn offered(listed: Listed) -> Offer {
         forms: listed
             .downloads
             .iter()
-            .filter_map(|download| form_of(&listed.id, download))
+            .filter_map(|download| form_of(kind, &listed.id, download))
             .collect(),
         id: listed.id,
     }
 }
 
-pub fn page_in(from: usize, bytes: &[u8]) -> Result<Page> {
+pub fn page_in(kind: Kind, from: usize, bytes: &[u8]) -> Result<Page> {
     let answer: Answer = serde_json::from_slice(bytes).map_err(|source| Error::NotUnderstood {
         host: ASKED.to_owned(),
         source: Box::new(source),
@@ -122,7 +141,7 @@ pub fn page_in(from: usize, bytes: &[u8]) -> Result<Page> {
             .assets
             .into_iter()
             .filter(|listed| is_a_word(&listed.id))
-            .map(offered)
+            .map(|listed| offered(kind, listed))
             .collect(),
         all: answer.total_results,
         next: goes_on.then_some(to),
@@ -131,10 +150,13 @@ pub fn page_in(from: usize, bytes: &[u8]) -> Result<Page> {
 
 impl Gives for AmbientCg {
     fn offers(&mut self, asked: &Asked, reach: &Reach, stop: &Stop) -> Result<Page> {
+        let Some(word) = word_of(asked.kind) else {
+            return Ok(Page::default());
+        };
         let [limit, offset] = [OFFERS_A_PAGE, asked.from].map(|number| number.to_string());
 
         let mut says = vec![
-            ("type", "material"),
+            ("type", word),
             ("sort", "popular"),
             ("limit", limit.as_str()),
             ("offset", offset.as_str()),
@@ -148,6 +170,7 @@ impl Gives for AmbientCg {
         let address = Address::within(HOSTS, ASSETS)?.asking(&says);
 
         page_in(
+            asked.kind,
             asked.from,
             &reach.bytes(&address, MOST_BYTES_OF_A_PAGE, stop)?,
         )

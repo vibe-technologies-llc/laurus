@@ -35,12 +35,14 @@ pub enum NotTaken {
     IsALink,
     #[error("it is no file that can be read")]
     IsNoFile,
-    #[error("it is no scene, model, sound, script, picture, video or font")]
+    #[error("it is no scene, model, sound, script, picture, video, font or sky")]
     OfNoKind,
     #[error("this field takes another kind of file")]
     OfAnotherKind,
     #[error("it stands in no scene by itself, and is set in a field of a part")]
     IsSetInAField,
+    #[error("it is a sky, which the whole scene has: let it go over the view to set it")]
+    IsOfTheWholeScene,
     #[error("it is a scene outside the project, and the files it names would be left behind")]
     IsASceneOfAnotherPlace,
     #[error("its name is not text, so no scene can name it")]
@@ -122,6 +124,7 @@ impl NotTaken {
             Refused::OfNoKind => Some(Self::OfNoKind),
             Refused::TakesAnotherKind(_) => Some(Self::OfAnotherKind),
             Refused::IsSetInAField(_) => Some(Self::IsSetInAField),
+            Refused::IsOfTheWholeScene => Some(Self::IsOfTheWholeScene),
             Refused::NoProject => Some(Self::NoProjectToCopyItInto),
             _ => None,
         }

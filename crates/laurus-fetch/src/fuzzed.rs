@@ -9,18 +9,27 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    Form, Holds, Kind, MOST_BYTES_OF_AN_ASSET, Offer, Part, Stop, ambient_cg, archive::unpacked,
-    error::Result, names::is_a_word, poly_haven,
+    Form, Holds, Kind, MOST_BYTES_OF_AN_ASSET, MOST_THOUSANDS_OF_A_SKY, Offer, Stop, ambient_cg,
+    archive::{sky_unpacked, unpacked},
+    error::Result,
+    names::is_a_word,
+    poly_haven,
 };
 
 const MODELS: &str = include_str!("../tests/answers/poly-haven/models.json");
 const TEXTURES: &str = include_str!("../tests/answers/poly-haven/textures.json");
+const SKIES: &str = include_str!("../tests/answers/poly-haven/hdris.json");
+const FILES_OF_A_SKY: &str =
+    include_str!("../tests/answers/poly-haven/files-kloofendal_48d_partly_cloudy_puresky.json");
 const FILES_OF_A_MODEL: &str = include_str!("../tests/answers/poly-haven/files-ArmChair_01.json");
 const FILES_OF_A_MATERIAL: &str =
     include_str!("../tests/answers/poly-haven/files-brick_floor.json");
 const MATERIALS: &str = include_str!("../tests/answers/ambientcg/materials.json");
+const HDRIS: &str = include_str!("../tests/answers/ambientcg/hdris.json");
+const AN_ARCHIVE_OF_A_SKY: &[u8] =
+    include_bytes!("../tests/answers/ambientcg/NightEnvironmentHDRI012_1K.zip");
 const AN_ARCHIVE: &[u8] = include_bytes!("../tests/answers/ambientcg/Metal032_1K-JPG.zip");
-const WORDS: [&str; 18] = [
+const WORDS: [&str; 22] = [
     "\"ArmChair_01\"",
     "\"name\"",
     "\"dimensions\"",
@@ -32,6 +41,10 @@ const WORDS: [&str; 18] = [
     "\"url\"",
     "\"1k\"",
     "\"gltf\"",
+    "\"hdri\"",
+    "\"hdr\"",
+    "\"exr\"",
+    "\"8K\"",
     "\"../a.bin\"",
     "\"https://dl.polyhaven.org/\"",
     "\"https://example.org/\"",
@@ -56,14 +69,14 @@ fn is_sound(offer: &Offer) {
 }
 
 fn is_a_sound_form(form: &Form) {
-    let parts: Vec<&Part> = match &form.holds {
-        Holds::Model { itself, beside } => beside.iter().chain([itself]).collect(),
-        Holds::Maps(maps) => maps.iter().map(|(_, part)| part).collect(),
-        Holds::Archive(part) => vec![part],
-    };
+    let parts = form.holds.parts();
     let names: BTreeSet<&str> = parts.iter().map(|part| part.named.as_str()).collect();
 
     assert!((1..=MOST_BYTES_OF_AN_ASSET).contains(&form.bytes));
+    assert!(
+        !matches!(form.holds, Holds::Sky(_) | Holds::SkyInAnArchive { .. })
+            || form.thousands <= MOST_THOUSANDS_OF_A_SKY
+    );
     assert_eq!(names.len(), parts.len());
 
     for part in parts {
@@ -86,8 +99,9 @@ fn verdict<T>(read: Result<Vec<T>>, sound: impl Fn(&T)) -> Verdict {
 
 #[test]
 fn what_poly_haven_lists_is_offers_that_make_sense_or_refused() {
-    Fuzzer::of_text([MODELS, TEXTURES], WORDS).each(|bytes| {
+    Fuzzer::of_text([MODELS, TEXTURES, SKIES], WORDS).each(|bytes| {
         verdict(poly_haven::offers_in(Kind::Material, bytes), is_sound);
+        verdict(poly_haven::offers_in(Kind::Sky, bytes), is_sound);
 
         verdict(poly_haven::offers_in(Kind::Model, bytes), is_sound)
     });
@@ -95,27 +109,31 @@ fn what_poly_haven_lists_is_offers_that_make_sense_or_refused() {
 
 #[test]
 fn the_files_poly_haven_names_are_its_own_and_stay_in_their_folder_or_are_refused() {
-    Fuzzer::of_text([FILES_OF_A_MODEL, FILES_OF_A_MATERIAL], WORDS).each(|bytes| {
-        let as_a_model = poly_haven::forms_in(Kind::Model, "ArmChair_01", bytes);
-        let as_a_material = poly_haven::forms_in(Kind::Material, "brick_floor", bytes);
+    let seeds = [FILES_OF_A_MODEL, FILES_OF_A_MATERIAL, FILES_OF_A_SKY];
 
-        match (
-            verdict(as_a_model, is_a_sound_form),
-            verdict(as_a_material, is_a_sound_form),
-        ) {
-            (Verdict::Taken, _) | (_, Verdict::Taken) => Verdict::Taken,
-            (refused, _) => refused,
+    Fuzzer::of_text(seeds, WORDS).each(|bytes| {
+        let [as_a_model, as_a_material, as_a_sky] = [
+            (Kind::Model, "ArmChair_01"),
+            (Kind::Material, "brick_floor"),
+            (Kind::Sky, "kloofendal_48d_partly_cloudy_puresky"),
+        ]
+        .map(|(kind, id)| verdict(poly_haven::forms_in(kind, id, bytes), is_a_sound_form));
+
+        match (as_a_model, as_a_material, as_a_sky) {
+            (Verdict::Taken, ..) | (_, Verdict::Taken, _) | (.., Verdict::Taken) => Verdict::Taken,
+            (refused, ..) => refused,
         }
     });
 }
 
 #[test]
 fn what_ambientcg_lists_is_offers_that_make_sense_or_refused() {
-    Fuzzer::of_text([MATERIALS], WORDS).each(|bytes| {
-        verdict(
-            ambient_cg::page_in(0, bytes).map(|page| page.offers),
-            is_sound,
-        )
+    Fuzzer::of_text([MATERIALS, HDRIS], WORDS).each(|bytes| {
+        let offers = |kind| ambient_cg::page_in(kind, 0, bytes).map(|page| page.offers);
+
+        verdict(offers(Kind::Sky), is_sound);
+
+        verdict(offers(Kind::Material), is_sound)
     });
 }
 
@@ -160,6 +178,35 @@ fn an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused() {
             }
         }
 
+        assert_eq!(
+            fs::read_dir(scratch.folder()).expect("the folder").count(),
+            1,
+            "something was written out of its folder"
+        );
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_sky_in_an_archive_of_any_bytes_is_unpacked_under_its_own_name_or_refused() {
+    let scratch = Scratch::made();
+    let into = scratch.path("into");
+    let seeds = [
+        AN_ARCHIVE_OF_A_SKY.to_vec(),
+        an_archive_of(&[
+            ("../../out_1K_HDR.exr", &[7; 4096]),
+            ("out_TONEMAPPED.jpg", b"another picture"),
+        ]),
+    ];
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        fs::remove_dir_all(&into).ok();
+        fs::create_dir_all(&into).expect("a folder");
+
+        let read = sky_unpacked(Cursor::new(bytes), &into, "night.exr", &Stop::default());
+
+        assert!(read.is_err() || into.join("night.exr").is_file());
         assert_eq!(
             fs::read_dir(scratch.folder()).expect("the folder").count(),
             1,
