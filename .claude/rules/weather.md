@@ -129,18 +129,24 @@ the glints on glass alike, so a mirror shows a place as wet as it is (`a_mirror_
   a time (`who_walks_through_snow_treads_the_same_steps_at_any_frame_rate_and_a_crate_lies_in_it`).
 - **They are bounded**: `MOST_TRACKS`, the oldest going first, and one a quarter of a metre, the last to be laid there, so a path walked all day is no dearer than one walked twice
   (`a_path_gone_over_and_over_and_a_long_way_both_leave_no_more_than_there_is_room_for`).
+- **A rut is as wide as its wheel**, follows it without a gap and is laid where the tyre meets the snow, the wheels of one side each their own
+  (`the_wheels_of_a_car_leave_four_ruts_behind_it_with_no_gap_and_alike_at_any_frame_rate`).
 - **A surface finds them by the metre it is in** (`Tracked`, `troddenAt`): a table of 128 by 128 cells about the eye lists those that reach into each, made anew when there are
   others or the eye has gone 16 m. So the edge of a sole is sharp at any distance and every ray finds it, where a picture of them would be as coarse as its
   texels. In a track the snow lies a fifth as deep, darker, with a side that leans
   (`trodden_snow_lies_lower_and_darker_where_it_was_trodden_and_nowhere_else`).
-- **A save holds them** (`tracks_in_snow`, `what_is_trodden_into_snow_comes_back_with_a_save_and_what_is_no_track_does_not`). Who joined lays their own by who walks before them and is
-  told of none laid before they came.
+- **A save holds them** (`tracks_in_snow`, `what_is_trodden_into_snow_comes_back_with_a_save_and_what_is_no_track_does_not`). Who joined lays those of
+  who walks and drives before them and is told of the rest, so all see the same snow (`net.md`, *Tracks in snow*). `LaidBy` says of each what left it.
 
 ## Lightning and thunder
 
-- **It strikes by lot and the clock** (`lightning.rs`): every two seconds have one chance, and the number of the chance says whether, when, where and how hard. So nothing is
+- **It strikes by lot and the clock** (`lightning.rs`): every two seconds have one chance, and the number of the chance says whether, when, where and how hard. So no flash is
   kept or told, a tape has the same storm, and so has who joined, on the host's clock and by the same rain (`Tide`). `flashes` is how many a minute there are in the hardest rain, none unless a scene says so.
-  A chance is weighed by the rain of now, so a storm that ends with a flash on its way may swallow the thunder.
+  The host tells its clock wherever there are flashes, over dry land too (`who_joined_a_storm_on_dry_land_hears_the_very_thunder_the_host_hears`).
+- **A chance is weighed once, by the rain it began in** (`Stormed`), and that is kept for as long as its thunder may still be heard, some twenty chances. So a storm that ends is
+  heard out, and one that begins has no thunder from before it
+  (`the_thunder_of_a_storm_is_heard_out_after_it_ended_alike_at_any_frame_rate`). A save holds it (`has_stormed`,
+  `how_hard_it_stormed_comes_back_with_a_save_so_its_thunder_is_heard_out`); who joins after the rain ended has seen no flash and hears none.
 - **Where is about a place of six kilometres** and not about the eye, or two who look would see two storms
   (`a_flash_is_where_the_clouds_are_and_the_same_for_all_who_stand_about_one_place`).
 - **The clouds glow about it from within** (`litByAFlash`), wherever they are marched, so mirrors, water and the light of the sky on the ground all have it, and a lamp under

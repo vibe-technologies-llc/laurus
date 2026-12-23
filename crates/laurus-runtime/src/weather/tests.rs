@@ -1,13 +1,16 @@
 use std::time::{Duration, Instant};
 
 use bevy_ecs::{query::With, world::Mut};
-use glam::Vec3;
+use glam::{DVec3, Vec3};
 use laurus_net::Key;
 use laurus_physics::{Track, Tracks, Walking};
-use laurus_scene::{Clock, Registry, Scene, Weather, Whole};
+use laurus_scene::{Clock, Id, Known, Place, Registry, Scene, Tide, Weather, Whole};
 use laurus_script::{Faults, Scripts};
 
-use super::Blown;
+use super::{
+    Blown,
+    lightning::{Stormed, thunder_at},
+};
 use crate::{
     game::Game,
     net::{Net, Role},
@@ -77,6 +80,53 @@ parent = "front"
 lane = { sets = "weather.snow", keys = "2 0\n4 0.5" }
 "#;
 
+const A_STORM: &str = r#"laurus = "scene"
+version = 1
+
+[weather]
+rain = 1
+turns_to_rain = 1
+flashes = 60
+"#;
+const DRIVES: &str = "fn each_step(seconds) { drive(me, 0.6, 0.0, 0.0); }";
+const DRIVEN_THROUGH: &str = r#"laurus = "scene"
+version = 1
+
+[weather]
+lies = 0.1
+
+[entities.floor]
+place.at = [0.0, -0.5, -100.0]
+solid.size = [200.0, 1.0, 400.0]
+
+[entities.car]
+place.at = [0.0, 0.6, 0.0]
+solid.size = [1.7, 0.5, 4.0]
+body.kilograms = 1200.0
+vehicle = {}
+script.file = "drives.rhai"
+
+[entities.front-left]
+parent = "car"
+place.at = [-0.8, -0.25, -1.3]
+wheel = { drives = true }
+
+[entities.front-right]
+parent = "car"
+place.at = [0.8, -0.25, -1.3]
+wheel = { drives = true }
+
+[entities.back-left]
+parent = "car"
+place.at = [-1.2, -0.25, 1.3]
+wheel = {}
+
+[entities.back-right]
+parent = "car"
+place.at = [1.2, -0.25, 1.3]
+wheel = {}
+"#;
+
 fn begun(text: &str) -> Game {
     let mut game = Game::default();
 
@@ -85,6 +135,10 @@ fn begun(text: &str) -> Game {
     game.world
         .resource_mut::<Scripts>()
         .read("turns.rhai", TURNS)
+        .expect("a script");
+    game.world
+        .resource_mut::<Scripts>()
+        .read("drives.rhai", DRIVES)
         .expect("a script");
     game.begin(&scene).expect("it begins");
 
@@ -319,4 +373,99 @@ fn who_walks_through_snow_treads_the_same_steps_at_any_frame_rate_and_a_crate_li
                 .all(|(one, other)| one.from.distance(other.from) < 0.05)
         );
     }
+}
+
+#[test]
+fn the_wheels_of_a_car_leave_four_ruts_behind_it_with_no_gap_and_alike_at_any_frame_rate() {
+    let ruts_at = |rate: u32| -> [Vec<Track>; 4] {
+        let mut game = begun(DRIVEN_THROUGH);
+
+        for _ in 0..rate * 4 {
+            game.advance(Duration::from_secs(1) / rate);
+        }
+
+        let all: Vec<Track> = game.world.resource::<Tracks>().all().copied().collect();
+        let car = game
+            .world
+            .resource::<Known>()
+            .entity(&Id::new("car").expect("an id"))
+            .and_then(|car| game.world.get::<Place>(car))
+            .expect("a car")
+            .at;
+
+        assert!(car[2] < -5.0, "{car:?}");
+        assert!(
+            all.iter()
+                .all(|track| track.to.z > car[2] - 1.5 && track.to.z.is_finite())
+        );
+
+        [-1.2, -0.8, 0.8, 1.2].map(|across| {
+            all.iter()
+                .filter(|track| (track.to.x - across).abs() < 0.1)
+                .copied()
+                .collect()
+        })
+    };
+
+    let [slow, usual, fast] = RATES.map(ruts_at);
+
+    for rut in &usual {
+        assert!(rut.len() >= 2, "{rut:?}");
+        assert!(rut.windows(2).all(|two| two[0].to == two[1].from));
+        assert!(rut.iter().all(|track| (track.radius - 0.11).abs() < 1e-6));
+        assert!(rut.iter().all(|track| track.to.y.abs() < 0.05));
+        assert!(rut[0].from.z - rut.last().expect("a rut").to.z > 5.0);
+    }
+
+    for other in [slow, fast] {
+        for (one, rut) in other.iter().zip(&usual) {
+            let [goes, went] = [one, rut].map(|rut| rut.last().expect("a rut").to);
+
+            assert!(goes.distance(went) < 0.4, "{goes} {went}");
+        }
+    }
+}
+
+#[test]
+fn the_thunder_of_a_storm_is_heard_out_after_it_ended_alike_at_any_frame_rate() {
+    let heard_at = |rate: u32| -> Vec<u64> {
+        let mut game = begun(A_STORM);
+        let a_frame = Duration::from_secs(1) / rate;
+
+        for _ in 0..rate * 8 {
+            game.advance(a_frame);
+        }
+
+        game.world
+            .query::<&mut Weather>()
+            .iter_mut(&mut game.world)
+            .for_each(|mut weather| weather.turns_to(0.0, 0.0, 0.0));
+
+        let mut heard = Vec::new();
+
+        for _ in 0..rate * 25 {
+            game.advance(a_frame);
+
+            let weather = weather(&mut game);
+            let stormed = game.world.resource::<Stormed>();
+            let now = game.world.resource::<Tide>().shown;
+
+            assert_eq!(weather.rain, 0.0);
+
+            if let Some(thunder) = thunder_at((&weather, stormed), now, DVec3::ZERO)
+                && heard.last() != Some(&thunder.chance)
+            {
+                heard.push(thunder.chance);
+            }
+        }
+
+        heard
+    };
+
+    let [slow, usual, fast] = RATES.map(heard_at);
+
+    assert!(usual.len() > 1, "{usual:?}");
+    assert!(usual.iter().all(|chance| *chance <= 4), "{usual:?}");
+    assert_eq!(slow, usual);
+    assert_eq!(fast, usual);
 }

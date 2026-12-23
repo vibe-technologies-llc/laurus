@@ -78,7 +78,7 @@ pub use crate::{
     still::{Felt, Stood},
     stirs::{Stir, Stirred, Stirs, waters_are_stirred},
     thickets::{Grove, Grows, Stature, Stem, Thicket, Windbreak, thickets_stand},
-    tracks::{MOST_TRACKS, Track, Tracks, snow_is_trodden},
+    tracks::{LaidBy, LaidTrack, MOST_TRACKS, Track, Tracks, snow_is_trodden},
     trodden::{SECONDS_UNTIL_IT_STANDS_AGAIN, Trod, Trodden, growth_is_trodden},
     underfoot::{ground_under, who_walks},
     underway::{

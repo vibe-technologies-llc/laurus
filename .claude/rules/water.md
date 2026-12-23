@@ -178,7 +178,7 @@ paths:
   come to the same waves. `stepped` is for what steps, `shown` for the frame between two steps, where bodies are shown
   too. The wind only weighs the trains, so a wind that turns moves nothing back or forth.
 - **Who joined sees the sea of the host** (`Tides`): the host tells where its sea has come with every telling, in a dozen
-  bytes and only where a wind blows over water, and who joined shows it as late as all else the host tells, so others'
+  bytes and only where a wind blows over water, tiles move or a storm flashes (`weather.md`), and who joined shows it as late as all else the host tells, so others'
   boats ride the waves seen (`who_joined_sees_what_floats_ride_the_very_waves_it_rode_on_the_host`). Their own boat is
   ahead of it and is put right as any error is.
 - **A boat sailed again meets the waves it met** (`seas_of_the_last`, `drives_again`): each step taken over is given the sea

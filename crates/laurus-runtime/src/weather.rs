@@ -11,6 +11,7 @@ use laurus_render::{Flash, Weather as Falls};
 use laurus_scene::{Clock, Flat, Tide, Weather, Whole, Wind};
 use laurus_script::{Call, Gives, Refusal, Said, Takes, Verb};
 
+use self::lightning::Stormed;
 use crate::{game::STEP, net::Net};
 
 const LONGEST_TURN: f64 = 1e6;
@@ -50,6 +51,8 @@ type Skies<'w, 's> = Query<
 
 pub fn weather_goes_on(
     net: Option<Res<'_, Net>>,
+    tide: Res<'_, Tide>,
+    mut stormed: ResMut<'_, Stormed>,
     mut blown: ResMut<'_, Blown>,
     mut skies: Skies<'_, '_>,
     mut is_said: Local<'_, bool>,
@@ -73,6 +76,7 @@ pub fn weather_goes_on(
             weather.set_if_neq(next);
         }
 
+        stormed.goes_on(&weather, tide.stepped);
         blown.goes_on(wind.map(|wind| wind.led_by(Some(&weather))).as_ref());
     }
 }

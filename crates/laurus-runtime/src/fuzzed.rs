@@ -9,7 +9,7 @@ use bevy_ecs::{entity::EntityHashSet, resource::Resource, world::Mut};
 use glam::{DQuat, DVec3, Vec3};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
-use laurus_physics::{Doing, Driving, Hands, Moving};
+use laurus_physics::{Doing, Driving, Hands, Moving, Track};
 use laurus_scene::{
     Clock, Id, MadeClip, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles,
     Unfolded, Wire, Written, Wrong,
@@ -39,6 +39,7 @@ use crate::{
         rolls::{Goes as RollGoes, Roll, rolls_read, rolls_written},
         stood::{Goes, Rolls, Stood, stood_read, stood_written},
         tides,
+        trodden::{ToldTrack, tracks_read, tracks_written},
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -1473,6 +1474,43 @@ fn what_a_host_says_jolts_the_view_in_any_bytes_is_read_back_or_refused() {
                 jolts_read(&jolts_written(*at, jolts)).as_ref(),
                 Ok(&(*at, jolts.clone()))
             );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_a_host_says_is_trodden_into_snow_in_any_bytes_is_read_back_or_refused() {
+    let told = |number, along: f64| ToldTrack {
+        number,
+        track: Track {
+            from: DVec3::new(along, 0.25, -3.0),
+            to: DVec3::new(along + 1.5, 0.25, -3.5),
+            radius: 0.25,
+            pressed: 0.1,
+        },
+    };
+
+    let seeds = [
+        vec![told(0, 0.0)],
+        vec![told(900, -300.5), told(901, 1e6)],
+        vec![told(u64::MAX, 40.0); 20],
+    ]
+    .map(|tracks| tracks_written(72_000, &tracks).remove(0));
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = tracks_read(bytes);
+
+        if let Ok((at, tracks)) = &read
+            && !tracks.is_empty()
+        {
+            let again: Vec<ToldTrack> = tracks_written(*at, tracks)
+                .iter()
+                .flat_map(|message| tracks_read(message).expect("it was written").1)
+                .collect();
+
+            assert_eq!(&again, tracks);
         }
 
         Verdict::of(&read)

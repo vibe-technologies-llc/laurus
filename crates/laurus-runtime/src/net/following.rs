@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     mem,
     time::Duration,
 };
@@ -13,7 +13,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use glam::DVec3;
-use laurus_physics::{Body, Doing, Moving, WalkedApart, Walker, Walking};
+use laurus_physics::{Body, Doing, MOST_TRACKS, Moving, Tracks, WalkedApart, Walker, Walking};
 use laurus_scene::{
     self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Name, Place, Registry, Scene,
     Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
@@ -35,6 +35,7 @@ use crate::{
         righting::{METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE, is_seen_from},
         rolls::{Roll, ToldRolls},
         tides::{Stood, Tides},
+        trodden::ToldTrack,
         unconfirmed::Unconfirmed,
     },
     person::Person,
@@ -84,6 +85,7 @@ pub struct Follower {
     clock: HostsClock,
     tides: Tides,
     jolts: Vec<(f64, Jolted)>,
+    tracks: VecDeque<(f64, ToldTrack)>,
     began_with: BTreeSet<Id>,
     has_heard_it_all: bool,
     elsewhere: Option<SystemState<Elsewhere<'static, 'static>>>,
@@ -811,6 +813,27 @@ impl Follower {
         }));
     }
 
+    pub fn hears_tracks(&mut self, at: u32, tracks: &[ToldTrack]) {
+        self.clock.hears(at.into());
+
+        let room = MOST_TRACKS.saturating_sub(self.tracks.len());
+
+        self.tracks
+            .extend(tracks.iter().take(room).map(|track| (at.into(), *track)));
+    }
+
+    fn snow_is_trodden_as_told(&mut self, world: &mut World, at: f64) {
+        if self.tracks.is_empty() {
+            return;
+        }
+
+        let mut tracks = world.resource_mut::<Tracks>();
+
+        while let Some((_, told)) = self.tracks.pop_front_if(|(was_at, _)| *was_at <= at) {
+            tracks.is_told_of(told.number, told.track);
+        }
+    }
+
     fn is_jolted_as_told(&mut self, world: &mut World, at: f64) {
         let tide = *world.resource::<Tide>();
         let mut jolts = world.resource_mut::<Jolts>();
@@ -843,6 +866,8 @@ impl Follower {
             told.is_told_the_world = true;
         }
 
+        world.resource_mut::<Tracks>().comes_back([]);
+
         let strays: Vec<Entity> = self
             .began_with
             .iter()
@@ -867,6 +892,7 @@ impl Follower {
         }
 
         self.is_jolted_as_told(world, at);
+        self.snow_is_trodden_as_told(world, at);
 
         let mut free =
             world.query_filtered::<(Entity, &Id), (With<Walker>, Without<WalkedApart>)>();

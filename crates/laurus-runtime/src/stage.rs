@@ -115,7 +115,10 @@ use crate::{
     waiting::Tidings,
     watch::{Eye, Watcher},
     water::{Beneath, Waters},
-    weather::{Blown, falls_of, lightning::flash_at},
+    weather::{
+        Blown, falls_of,
+        lightning::{Stormed, flash_at},
+    },
 };
 
 pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
@@ -2203,9 +2206,9 @@ impl Stage {
         let led = wind.map(|wind| wind.led_by(weather));
 
         let around = from_where_one_looks(world).unwrap_or(DVec3::ZERO);
-        let flash = weather
-            .filter(|_| flat.is_none())
-            .and_then(|weather| flash_at(weather, clouds, tide, around));
+        let flash = weather.filter(|_| flat.is_none()).and_then(|weather| {
+            flash_at((weather, world.resource::<Stormed>()), clouds, tide, around)
+        });
 
         shown.lamps.extend(flash.map(|(_, lamp)| lamp));
         shown.weather = weather.filter(|_| flat.is_none()).map(|weather| {

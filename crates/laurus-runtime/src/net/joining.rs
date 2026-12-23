@@ -13,7 +13,7 @@ use laurus_scene::Clock;
 
 use super::{
     CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side,
-    THAT_IS_ALL, TIDE, WORDS,
+    THAT_IS_ALL, TIDE, TRACKS, WORDS,
 };
 use crate::{
     game::{Bound, STEP, Seat},
@@ -30,6 +30,7 @@ use crate::{
         rolls::rolls_read,
         stood::stood_read,
         tides,
+        trodden::tracks_read,
     },
     person::ON_FOOT,
     record::Record,
@@ -223,6 +224,18 @@ impl Net {
 
                 (Err(garbled), _) => {
                     tracing::warn!(?garbled, "what the host says jolts the view was not read");
+                }
+            },
+
+            TRACKS => match (tracks_read(rest), &mut joined.follower) {
+                (Ok((at, tracks)), Some(follower)) => follower.hears_tracks(at, &tracks),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(
+                        ?garbled,
+                        "what the host says is trodden into snow was not read"
+                    );
                 }
             },
 

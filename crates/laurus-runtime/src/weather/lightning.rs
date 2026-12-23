@@ -1,5 +1,6 @@
-use std::f64::consts::TAU;
+use std::{collections::BTreeMap, f64::consts::TAU};
 
+use bevy_ecs::resource::Resource;
 use glam::{DVec3, Vec3};
 use laurus_render::{Flash, Lamp};
 use laurus_scene::{Clouds, Weather};
@@ -20,6 +21,7 @@ const TINT: Vec3 = Vec3::new(0.82, 0.88, 1.0);
 const ACROSS_IT: f32 = 12.0;
 const SOUND_GOES: f64 = 343.0;
 const LONGEST_THUNDER: f64 = 12.0;
+const MOST_CHANCES_KEPT: usize = 64;
 const LOUD_AS_TOLD_AT: f64 = 1000.0;
 const LOUDER_NEAR_BY: f64 = 8.0;
 
@@ -39,6 +41,9 @@ pub struct Thunder {
     pub quieter_by: f32,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
+pub struct Stormed(BTreeMap<u64, f32>);
+
 struct Lot(u64);
 
 impl Lot {
@@ -52,9 +57,57 @@ impl Lot {
     }
 }
 
-fn struck_in(weather: &Weather, chance: u64, around: DVec3) -> Option<Strike> {
+fn chance_at(seconds: f64) -> u64 {
+    (seconds.max(0.0) / SECONDS_BETWEEN_CHANCES) as u64
+}
+
+fn flashes_a_minute(weather: &Weather) -> f32 {
+    weather.flashes * weather.rain
+}
+
+fn longest_until_it_is_heard_out() -> f64 {
+    (FARTHEST_FROM_ITS_MIDDLE + METRES_OF_A_PLACE) / SOUND_GOES + LONGEST_THUNDER
+}
+
+impl Stormed {
+    pub fn goes_on(&mut self, weather: &Weather, now: f64) {
+        if !now.is_finite() {
+            return;
+        }
+
+        let chance = chance_at(now);
+        let oldest = chance_at(now - longest_until_it_is_heard_out());
+
+        self.0
+            .entry(chance)
+            .or_insert_with(|| flashes_a_minute(weather));
+        self.0.retain(|known, _| (oldest..=chance).contains(known));
+    }
+
+    fn a_minute(&self, weather: &Weather, chance: u64) -> f32 {
+        self.0
+            .get(&chance)
+            .copied()
+            .unwrap_or_else(|| flashes_a_minute(weather))
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = (u64, f32)> {
+        self.0.iter().map(|(chance, a_minute)| (*chance, *a_minute))
+    }
+
+    pub fn comes_back(all: impl IntoIterator<Item = (u64, f32)>) -> Self {
+        Self(
+            all.into_iter()
+                .filter(|(_, a_minute)| a_minute.is_finite())
+                .take(MOST_CHANCES_KEPT)
+                .collect(),
+        )
+    }
+}
+
+fn struck_in(a_minute: f32, chance: u64, around: DVec3) -> Option<Strike> {
     let mut lot = Lot(chance.wrapping_mul(0x2545_f491_4f6c_dd1d));
-    let a_minute = f64::from(weather.flashes * weather.rain);
+    let a_minute = f64::from(a_minute);
 
     if lot.next() * 60.0 >= a_minute * SECONDS_BETWEEN_CHANCES {
         return None;
@@ -76,16 +129,13 @@ fn struck_in(weather: &Weather, chance: u64, around: DVec3) -> Option<Strike> {
     })
 }
 
-fn lately(
-    weather: &Weather,
+fn lately<'a>(
+    (weather, stormed): (&'a Weather, &'a Stormed),
     now: f64,
     within: f64,
     around: DVec3,
-) -> impl Iterator<Item = Strike> + '_ {
-    let chance_at = |seconds: f64| (seconds.max(0.0) / SECONDS_BETWEEN_CHANCES) as u64;
-    let is_any = weather.flashes > 0.0 && weather.rain > 0.0 && now.is_finite();
-
-    let chances = if is_any {
+) -> impl Iterator<Item = Strike> + 'a {
+    let chances = if now.is_finite() {
         chance_at(now - within)..chance_at(now) + 1
     } else {
         0..0
@@ -93,7 +143,7 @@ fn lately(
 
     chances
         .rev()
-        .filter_map(move |chance| struck_in(weather, chance, around))
+        .filter_map(move |chance| struck_in(stormed.a_minute(weather, chance), chance, around))
         .filter(move |strike| strike.began <= now)
 }
 
@@ -118,12 +168,12 @@ impl Strike {
 }
 
 pub fn flash_at(
-    weather: &Weather,
+    storm: (&Weather, &Stormed),
     clouds: Option<&Clouds>,
     now: f64,
     around: DVec3,
 ) -> Option<(Flash, Lamp)> {
-    let (strike, shines) = lately(weather, now, SECONDS_A_FLASH_LASTS, around)
+    let (strike, shines) = lately(storm, now, SECONDS_A_FLASH_LASTS, around)
         .map(|strike| (strike, strike.shines(now)))
         .find(|(_, shines)| *shines > 1e-3)?;
 
@@ -146,10 +196,8 @@ pub fn flash_at(
     ))
 }
 
-pub fn thunder_at(weather: &Weather, now: f64, ears: DVec3) -> Option<Thunder> {
-    let farthest = (FARTHEST_FROM_ITS_MIDDLE + METRES_OF_A_PLACE) / SOUND_GOES + LONGEST_THUNDER;
-
-    lately(weather, now, farthest, ears)
+pub fn thunder_at(storm: (&Weather, &Stormed), now: f64, ears: DVec3) -> Option<Thunder> {
+    lately(storm, now, longest_until_it_is_heard_out(), ears)
         .filter_map(|strike| {
             let apart = (strike.at - ears).with_y(BASE_WITHOUT_CLOUDS);
             let away = apart.length();
@@ -167,10 +215,12 @@ pub fn thunder_at(weather: &Weather, now: f64, ears: DVec3) -> Option<Thunder> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use glam::DVec3;
     use laurus_scene::{Clouds, Weather};
 
-    use super::{SOUND_GOES, flash_at, lately, thunder_at};
+    use super::{SOUND_GOES, Stormed, flash_at, lately, thunder_at};
 
     const STORM: Weather = Weather {
         rain: 1.0,
@@ -198,13 +248,19 @@ mod tests {
     };
     const HERE: DVec3 = DVec3::new(120.0, 2.0, -40.0);
 
+    fn as_it_is(weather: &Weather) -> (&Weather, &Stormed) {
+        static NOTHING_KEPT: Stormed = Stormed(BTreeMap::new());
+
+        (weather, &NOTHING_KEPT)
+    }
+
     fn shines(weather: &Weather, now: f64) -> f32 {
-        flash_at(weather, None, now, HERE).map_or(0.0, |(flash, _)| flash.nits)
+        flash_at(as_it_is(weather), None, now, HERE).map_or(0.0, |(flash, _)| flash.nits)
     }
 
     #[test]
     fn it_flashes_as_often_as_it_is_told_by_how_hard_it_rains_and_never_in_the_dry() {
-        let count = |weather: &Weather| lately(weather, 6000.0, 6000.0, HERE).count();
+        let count = |weather: &Weather| lately(as_it_is(weather), 6000.0, 6000.0, HERE).count();
 
         assert!((1080..=1320).contains(&count(&STORM)), "{}", count(&STORM));
         assert!((480..=720).contains(&count(&Weather { rain: 0.5, ..STORM })));
@@ -232,20 +288,56 @@ mod tests {
     #[test]
     fn thunder_comes_after_the_flash_by_as_long_as_sound_takes_and_from_where_it_was() {
         let strike = (0..600)
-            .find_map(|second| lately(&STORM, f64::from(second), 2.0, HERE).next())
+            .find_map(|second| lately(as_it_is(&STORM), f64::from(second), 2.0, HERE).next())
             .expect("a strike");
         let away = (strike.at - HERE).with_y(1200.0).length();
 
         let arrives = strike.began + away / SOUND_GOES;
 
-        let before = thunder_at(&STORM, arrives - 0.01, HERE);
-        let after = thunder_at(&STORM, arrives + 0.01, HERE).expect("thunder");
+        let before = thunder_at(as_it_is(&STORM), arrives - 0.01, HERE);
+        let after = thunder_at(as_it_is(&STORM), arrives + 0.01, HERE).expect("thunder");
 
         assert!(before.is_none_or(|before| before.chance != strike.chance));
         assert_eq!(after.chance, strike.chance);
         assert!((after.since - 0.01).abs() < 1e-6);
         assert!(after.toward.dot(strike.at - HERE) > 0.0);
-        assert!(thunder_at(&CALM, arrives + 0.01, HERE).is_none());
+        assert!(thunder_at(as_it_is(&CALM), arrives + 0.01, HERE).is_none());
+    }
+
+    #[test]
+    fn thunder_is_heard_after_the_rain_it_struck_in_has_ended_and_none_from_before_it_began() {
+        let strike = (0..600)
+            .find_map(|second| lately(as_it_is(&STORM), f64::from(second), 2.0, HERE).next())
+            .expect("a strike");
+        let away = (strike.at - HERE).with_y(1200.0).length();
+
+        let arrives = strike.began + away / SOUND_GOES + 0.01;
+
+        let went_on_with = |until: &Weather, after: &Weather| {
+            let mut stormed = Stormed::default();
+
+            for step in 0..=(arrives * 60.0) as u32 {
+                let now = f64::from(step) / 60.0;
+                let has_struck = now > strike.began;
+
+                stormed.goes_on(if has_struck { after } else { until }, now);
+            }
+
+            stormed
+        };
+
+        let ended = went_on_with(&STORM, &CALM);
+        let began = went_on_with(&CALM, &STORM);
+
+        let heard = thunder_at((&CALM, &ended), arrives, HERE).expect("thunder");
+
+        assert_eq!(heard.chance, strike.chance);
+        assert!(
+            thunder_at((&STORM, &began), arrives, HERE)
+                .is_none_or(|heard| heard.chance != strike.chance)
+        );
+        assert!(ended.all().count() <= 24);
+        assert_eq!(Stormed::comes_back(ended.all()), ended);
     }
 
     #[test]
@@ -260,8 +352,14 @@ mod tests {
             .find(|now| shines(&STORM, *now) > 1000.0)
             .expect("a flash");
 
-        let (flash, lamp) = flash_at(&STORM, Some(&clouds), now, HERE).expect("a flash");
-        let (other, _) = flash_at(&STORM, Some(&clouds), now, HERE + DVec3::X * 900.0).unwrap();
+        let (flash, lamp) = flash_at(as_it_is(&STORM), Some(&clouds), now, HERE).expect("a flash");
+        let (other, _) = flash_at(
+            as_it_is(&STORM),
+            Some(&clouds),
+            now,
+            HERE + DVec3::X * 900.0,
+        )
+        .unwrap();
 
         assert_eq!(flash, other);
         assert!((800.0..1800.0).contains(&flash.at.y) && lamp.at.y < 800.0);

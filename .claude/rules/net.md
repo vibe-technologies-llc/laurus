@@ -176,7 +176,7 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   move goes evenly between the moments told, and lies as far in the past as the way there takes and a tenth of a
   second (`what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past`). What moves faster than
   150 m/s between two of them is put there at once.
-- **So is the sea it shows** (`Tides`, `water.md`), and tiles that move with it, on the same late clock, or a boat told would ride waves that are not
+- **So is the sea it shows** (`Tides`, `water.md`), and tiles and storms that go by it, on the same late clock, or a boat told would ride waves that are not
   there.
 - **What the host tells has the last word there** (`Follower`): a walker told is not walked by the physics of who joined
   (`WalkedApart`), a loose body is led by what is told, what a script there moved goes back, a region neither comes nor
@@ -311,6 +311,20 @@ changes on the `Unreliable` channel and once, surely, as it settles. Who joined 
 far the car is seen to go (`seems_driven`, `physics.md`), as late as all else, and hears its engine by it
 (`the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`,
 `the_screw_of_a_boat_the_host_sails_turns_for_who_joined`).
+
+## Tracks in snow
+
+What walks and what drives is shown there, so who joined lays its feet and its ruts themselves, where they see them. All else is told (`net/trodden.rs`):
+whatever was laid before they came, once they have the world, and from then on what a loose body leaves they do not move themselves, for a body led there
+touches nothing, and what treads too far off to be told of
+(`who_joins_is_told_of_the_tracks_laid_in_the_snow_before_they_came`,
+`a_loose_body_the_host_leads_leaves_the_track_there_that_it_leaves_here_and_no_other`,
+`what_treads_too_far_off_to_be_told_there_leaves_tracks_to_be_found`).
+
+- **A track is some thirty bytes** on the `Reliable` channel under a number of its own, told again as it grows, and laid there as late as the body that leaves it is shown.
+- **No more than 256 go in a telling**, so the 4096 there may be take under a second and leave room for the rest
+  (`a_great_many_tracks_are_told_a_share_at_a_time_and_each_once_unless_it_was_lost`). Who hears them keeps no more than there may be, and refuses one no
+  snow would bear (`a_track_no_snow_would_bear_is_refused`).
 
 ## Jolts
 

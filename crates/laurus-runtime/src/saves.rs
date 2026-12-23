@@ -48,6 +48,7 @@ use crate::{
     shelter::Sheltered,
     sound::GoesWhenHeard,
     verbs::SCRIPTED,
+    weather::lightning::Stormed,
 };
 
 const KIND: &str = "save";
@@ -91,6 +92,7 @@ const CLOTHS: &str = "cloths";
 const SHELTERED: &str = "sheltered";
 const FILMS: &str = "films";
 const ABOUT_TO_BREAK: &str = "about_to_break";
+const HAS_STORMED: &str = "has_stormed";
 const TRACKS_IN_SNOW: &str = "tracks_in_snow";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
@@ -299,6 +301,17 @@ fn track_in(value: &Value) -> Option<Track> {
         radius,
         pressed: pressed as f32,
     })
+}
+
+fn stormed_in(value: &Value) -> Option<(u64, f32)> {
+    let [chance, a_minute] = value.as_array()?.as_slice() else {
+        return None;
+    };
+
+    Some((
+        u64::try_from(chance.as_integer()?).ok()?,
+        a_minute.as_float()? as f32,
+    ))
 }
 
 fn is_three(value: &Value) -> Option<DVec3> {
@@ -716,16 +729,22 @@ impl Saved {
         world
             .resource_mut::<Tracks>()
             .comes_back(self.tracks_in_snow());
+        world.insert_resource(Stormed::comes_back(
+            self.list(HAS_STORMED).filter_map(stormed_in),
+        ));
         self.holds.comes_back_to(world);
     }
 
     fn tracks_in_snow(&self) -> impl Iterator<Item = Track> {
+        self.list(TRACKS_IN_SNOW).filter_map(track_in)
+    }
+
+    fn list(&self, key: &str) -> impl Iterator<Item = &Value> {
         self.held
-            .get(TRACKS_IN_SNOW)
+            .get(key)
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(track_in)
     }
 
     fn sets_the_clock(&self, world: &mut World) {

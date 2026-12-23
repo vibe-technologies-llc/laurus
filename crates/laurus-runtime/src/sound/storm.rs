@@ -10,7 +10,7 @@ use laurus_scene::{Kind, Tide, Weather, Whole};
 
 use crate::{
     sound::Sound,
-    weather::lightning::{Thunder, thunder_at},
+    weather::lightning::{Stormed, Thunder, thunder_at},
 };
 
 pub const RAIN: &str = "rain";
@@ -197,14 +197,14 @@ impl Storm {
         sound: &Sound,
         (ears, open): (DVec3, f32),
     ) -> Option<Stormy> {
+        let mut weathers = world.query_filtered::<&Weather, With<Whole>>();
+        let world: &World = world;
+
         let now = world.resource::<Tide>().shown;
-        let weather = world
-            .query_filtered::<&Weather, With<Whole>>()
-            .iter(world)
-            .next()?;
+        let weather = weathers.iter(world).next()?;
 
         if self.of == THUNDER {
-            let thunder = thunder_at(weather, now, ears)?;
+            let thunder = thunder_at((weather, world.resource::<Stormed>()), now, ears)?;
 
             return Some(Stormy {
                 sound: Sound {

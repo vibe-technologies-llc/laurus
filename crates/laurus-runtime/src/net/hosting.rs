@@ -7,12 +7,12 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_input::{Controls, Player};
 use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId};
-use laurus_physics::{Body, rests};
+use laurus_physics::{Body, Tracks, rests};
 use laurus_scene::{Clock, Packs, Registry, Tide};
 
 use super::{
     CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE,
-    WORDS,
+    TRACKS, WORDS,
 };
 use crate::{
     companions::last_who_is_someone,
@@ -32,6 +32,7 @@ use crate::{
         stood::{Stood, stood_written},
         telling::{ToTell, ToldTo},
         tides::{self, tide_of},
+        trodden::{TracksToTell, TracksToldTo, tracks_written},
     },
     record::Contents,
     regions::{AlsoLooked, where_it_truly_is},
@@ -48,6 +49,7 @@ struct ToSend {
     limbs: LimbsToTell,
     driven: DrivenToTell,
     rolls: Vec<(Entity, Roll)>,
+    tracks: Option<TracksToTell>,
     stands: Option<Stands>,
 }
 
@@ -68,6 +70,7 @@ impl Peer {
             limp: LimbsToldTo::default(),
             driven: DrivenToldTo::default(),
             rolls: RollsToldTo::default(),
+            tracks: TracksToldTo::default(),
             tellings: 0,
             files: Compared::default(),
             recorded: Arc::default(),
@@ -85,6 +88,7 @@ pub(super) struct Peer {
     pub(super) limp: LimbsToldTo,
     pub(super) driven: DrivenToldTo,
     pub(super) rolls: RollsToldTo,
+    pub(super) tracks: TracksToldTo,
     pub(super) tellings: u32,
     pub(super) files: Compared,
     pub(super) recorded: Arc<Contents>,
@@ -195,6 +199,18 @@ impl Net {
                 .filter_map(|entity| Stood::of(world, entity, |entity| teller.number_of(entity)))
                 .collect();
 
+            let tracks = peer.told.has_heard_it_all.then(|| {
+                let shows = |entity| peer.told.number_told(entity).is_some();
+                let moves = |entity| {
+                    led.contains(&entity)
+                        || person.is_some_and(|person| {
+                            driven_and_towed_by(world, person).contains(&entity)
+                        })
+                };
+
+                peer.tracks.tells(world.resource::<Tracks>(), shows, moves)
+            });
+
             peer.tellings = peer.tellings.wrapping_add(1);
             also_looked.extend(from);
             to_send.push(ToSend {
@@ -209,6 +225,7 @@ impl Net {
                 rolls: peer
                     .rolls
                     .to_tell(at, &rolls, |entity| peer.told.number_told(entity)),
+                tracks,
                 stands: peer.plays.map(|_| Stands {
                     after: peer.queued.last_taken.number,
                     all,
@@ -240,6 +257,7 @@ impl Net {
             limbs,
             driven,
             rolls,
+            tracks,
             stands,
         } = one;
         let mut stamp = Vec::new();
@@ -255,6 +273,19 @@ impl Net {
                 && let Some(peer) = peers.get_mut(&id)
             {
                 peer.rolls.were_told(at, rolls);
+            }
+        }
+
+        if let Some(tracks) = tracks {
+            let are_told = tracks_written(at, &tracks.all)
+                .iter()
+                .all(|message| self.sends(id, Channel::Reliable, TRACKS, message));
+
+            if are_told
+                && let Side::Hosts { peers, .. } = &mut self.side
+                && let Some(peer) = peers.get_mut(&id)
+            {
+                peer.tracks.were_told(&tracks);
             }
         }
 

@@ -117,7 +117,7 @@ use crate::{
     systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
-    weather::{self, Blown, weather_goes_on},
+    weather::{self, Blown, lightning::Stormed, weather_goes_on},
 };
 
 pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -318,6 +318,7 @@ impl Default for Game {
         world.init_resource::<TriedOut>();
         world.init_resource::<Navigation>();
         world.init_resource::<Blown>();
+        world.init_resource::<Stormed>();
         world.init_resource::<Headings>();
         world.init_resource::<Minds>();
         world.init_resource::<Rollings>();

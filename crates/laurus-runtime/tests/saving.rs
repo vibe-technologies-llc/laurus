@@ -38,6 +38,14 @@ place = { at = [0, 0.5, 3] }
 body = {}
 solid = { size = [1, 1, 1] }
 "#;
+const STORMY: &str = r#"laurus = "scene"
+version = 1
+
+[weather]
+rain = 1
+turns_within = 1
+flashes = 12
+"#;
 const COINS: &str = "coins";
 const AT_FIRST: i64 = 3;
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -137,6 +145,66 @@ fn what_a_plugin_holds_comes_back_with_a_save_and_outlives_a_game_without_the_pl
     stage.load(&passed_on, banking()).expect("it comes back");
 
     assert_eq!(coins(&stage), Some(70));
+}
+
+#[test]
+fn how_hard_it_stormed_comes_back_with_a_save_so_its_thunder_is_heard_out() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let [ended, again] = ["ended", "again"].map(|slot| Id::new(slot).expect("an id"));
+
+    fs::write(scratch.path("scene.toml"), STORMY).expect("a scene");
+
+    let written = |stage: &mut Stage, slot: &Id| -> Table {
+        stage.save(slot, None).expect("it is being saved");
+        stage.wait_for_its_saves().expect("it is saved");
+
+        fs::read_to_string(stage.game.world.resource::<Saves>().path(slot))
+            .expect("a save")
+            .parse()
+            .expect("a table")
+    };
+    let a_minute = |stormed: &Value| stormed[1].as_float().expect("a number");
+    let mut stage = opened(&gpu, &scratch, Game::default());
+
+    for _ in 0..600 {
+        stage.game.advance(A_FRAME);
+    }
+
+    let mut saved = written(&mut stage, &ended);
+
+    let stormed = saved["has_stormed"].as_array().expect("a storm").clone();
+
+    assert_eq!(stormed.len(), 5);
+    assert!(a_minute(&stormed[0]) > 11.0 && a_minute(&stormed[4]) == 0.0);
+
+    stage.load(&ended, Game::default()).expect("it comes back");
+
+    assert_eq!(
+        written(&mut stage, &again)["has_stormed"],
+        stormed.clone().into()
+    );
+
+    let path = stage.game.world.resource::<Saves>().path(&ended);
+    let mut spoilt = stormed.clone();
+
+    spoilt.extend(
+        toml::toml! { all = [[-3, 1.0], "here", [7, "loud"], [8]] }
+            .remove("all")
+            .expect("a list")
+            .as_array()
+            .cloned()
+            .expect("a list"),
+    );
+    saved.insert("has_stormed".to_owned(), spoilt.into());
+    fs::write(&path, saved.to_string()).expect("a save");
+    stage.load(&ended, Game::default()).expect("it comes back");
+
+    assert_eq!(written(&mut stage, &again)["has_stormed"], stormed.into());
 }
 
 #[test]

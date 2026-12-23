@@ -18,10 +18,10 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASKS, BRAKE, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR,
-    HANDBRAKE, HAS_BLOWN, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT,
-    KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING,
-    PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS,
-    STEPS_TAKEN, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride,
+    HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD,
+    KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING,
+    NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED,
+    STEPS, STEPS_TAKEN, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride,
     names_what_has_none, three, track_written,
 };
 use crate::{
@@ -38,6 +38,7 @@ use crate::{
     regions::{Here, Regions, from_where_one_looks},
     shelter::Sheltered,
     verbs::SCRIPTED,
+    weather::lightning::Stormed,
 };
 
 pub(crate) type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
@@ -405,6 +406,21 @@ fn besides(world: &World, scene: &str) -> Table {
 
         (TRACKS_IN_SNOW, all.into())
     });
+    let stormed = world.resource::<Stormed>();
+    let has_stormed = stormed.all().any(|(_, a_minute)| a_minute > 0.0).then(|| {
+        let all: Vec<Value> = stormed
+            .all()
+            .map(|(chance, a_minute)| {
+                vec![
+                    Value::from(chance.cast_signed()),
+                    f64::from(a_minute).into(),
+                ]
+                .into()
+            })
+            .collect();
+
+        (HAS_STORMED, all.into())
+    });
     let several = (most > Player::FIRST).then(|| (PLAYERS, most.number().into()));
 
     [
@@ -424,6 +440,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .chain(several)
     .chain(keeps)
     .chain(trodden)
+    .chain(has_stormed)
     .map(|(key, value)| (key.to_owned(), value))
     .collect()
 }

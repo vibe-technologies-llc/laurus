@@ -42,6 +42,22 @@ pub struct Track {
     pub pressed: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaidBy {
+    Foot(Entity),
+    Wheel(Entity),
+    Body(Entity),
+    Another,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaidTrack {
+    pub number: u64,
+    pub by: LaidBy,
+    pub track: Track,
+    pub changed: u64,
+}
+
 type Spot = ([i64; 3], u8);
 
 #[derive(Clone, Copy, Debug)]
@@ -52,23 +68,18 @@ struct Going {
     laid: Option<u64>,
 }
 
-#[derive(Clone, Copy)]
-enum Leaves {
-    Feet,
-    ItsWidth,
-}
-
 struct Presses {
     whose: Whose,
     at: DVec3,
     radius: f64,
-    leaves: Leaves,
+    by: LaidBy,
 }
 
 #[derive(Debug, Default, Resource)]
 pub struct Tracks {
-    laid: VecDeque<(u64, Track)>,
+    laid: VecDeque<LaidTrack>,
     spots: HashMap<Spot, u64>,
+    told: HashMap<u64, u64>,
     going: BTreeMap<Whose, Going>,
     lies: f32,
     next: u64,
@@ -113,7 +124,37 @@ impl Track {
 
 impl Tracks {
     pub fn all(&self) -> impl ExactSizeIterator<Item = &Track> {
-        self.laid.iter().map(|(_, track)| track)
+        self.laid.iter().map(|laid| &laid.track)
+    }
+
+    pub fn changed_since(&self, changes: u64) -> impl Iterator<Item = &LaidTrack> {
+        self.laid.iter().filter(move |laid| laid.changed > changes)
+    }
+
+    pub fn next(&self) -> u64 {
+        self.next
+    }
+
+    pub fn is_told_of(&mut self, number: u64, track: Track) {
+        if let Some(laid_as) = self.told.get(&number)
+            && let Ok(place) = self.place_of(*laid_as)
+        {
+            self.changes += 1;
+            self.laid[place].track = track;
+
+            return;
+        }
+
+        if self.told.len() >= MOST_TRACKS * 2 {
+            let laid = &self.laid;
+
+            self.told
+                .retain(|_, laid_as| place_in(laid, *laid_as).is_ok());
+        }
+
+        let laid_as = self.lays(track, LaidBy::Another);
+
+        self.told.insert(number, laid_as);
     }
 
     pub fn changes(&self) -> u64 {
@@ -125,12 +166,13 @@ impl Tracks {
 
         *self = Self {
             changes: changes + 1,
+            next: self.next,
             ..Self::default()
         };
 
         for track in tracks.into_iter().filter(Track::is_sound).take(MOST_TRACKS) {
             self.lies = self.lies.max(track.pressed);
-            self.lays(track);
+            self.lays(track, LaidBy::Another);
         }
     }
 
@@ -138,14 +180,14 @@ impl Tracks {
         let had = self.laid.len();
 
         if lies < self.lies {
-            for (_, track) in &mut self.laid {
+            for LaidTrack { track, .. } in &mut self.laid {
                 track.pressed = track.pressed.min(lies);
             }
 
             self.changes += u64::from(had > 0);
         }
 
-        self.laid.retain(|(_, track)| {
+        self.laid.retain(|LaidTrack { track, .. }| {
             track.pressed >= LEAST_THAT_IS_TRODDEN
                 && lies - track.pressed < METRES_THAT_FILL_A_TRACK
         });
@@ -156,14 +198,12 @@ impl Tracks {
 
             let laid = &self.laid;
 
-            self.spots.retain(|_, laid_as| {
-                laid.binary_search_by_key(laid_as, |(laid_as, _)| *laid_as)
-                    .is_ok()
-            });
+            self.spots
+                .retain(|_, laid_as| place_in(laid, *laid_as).is_ok());
         }
     }
 
-    fn lays(&mut self, track: Track) -> u64 {
+    fn lays(&mut self, track: Track, by: LaidBy) -> u64 {
         let laid_as = self.next;
 
         self.next += 1;
@@ -176,20 +216,24 @@ impl Tracks {
         }
 
         if self.laid.len() >= MOST_TRACKS
-            && let Some((oldest, track)) = self.laid.pop_front()
-            && self.spots.get(&track.spot()) == Some(&oldest)
+            && let Some(oldest) = self.laid.pop_front()
+            && self.spots.get(&oldest.track.spot()) == Some(&oldest.number)
         {
-            self.spots.remove(&track.spot());
+            self.spots.remove(&oldest.track.spot());
         }
 
-        self.laid.push_back((laid_as, track));
+        self.laid.push_back(LaidTrack {
+            number: laid_as,
+            by,
+            track,
+            changed: self.changes,
+        });
 
         laid_as
     }
 
     fn place_of(&self, laid_as: u64) -> Result<usize, usize> {
-        self.laid
-            .binary_search_by_key(&laid_as, |(laid_as, _)| *laid_as)
+        place_in(&self.laid, laid_as)
     }
 
     fn hears(&mut self, all: impl IntoIterator<Item = Presses>, lies: f32) {
@@ -209,9 +253,10 @@ impl Tracks {
                 .get(&presses.whose)
                 .copied()
                 .filter(|going| going.last.distance(presses.at) < FARTHEST_GONE_IN_A_STEP);
-            let now = match presses.leaves {
-                Leaves::Feet => self.is_walked_on(&presses, before),
-                Leaves::ItsWidth => self.is_dragged_over(&presses, before),
+            let now = if matches!(presses.by, LaidBy::Foot(_)) {
+                self.is_walked_on(&presses, before)
+            } else {
+                self.is_dragged_over(&presses, before)
             };
 
             going.insert(presses.whose, now);
@@ -244,12 +289,13 @@ impl Tracks {
         let foot = at + aside * (side * radius * RADII_BESIDE_THE_MIDDLE);
         let to_its_heel = ahead * (radius * RADII_TO_ITS_HEEL);
 
-        let laid = self.lays(Track {
+        let track = Track {
             from: foot - to_its_heel,
             to: foot + to_its_heel,
             radius: radius * RADII_OF_A_FOOT,
             pressed: self.lies,
-        });
+        };
+        let laid = self.lays(track, presses.by);
 
         Going {
             last: at,
@@ -274,7 +320,7 @@ impl Tracks {
         let goes_on = before.and_then(|before| {
             let laid = before.laid?;
             let place = self.place_of(laid).ok()?;
-            let track = &self.laid[place].1;
+            let track = &self.laid[place].track;
             let ahead = if track.from == track.to {
                 went.normalize_or_zero()
             } else {
@@ -286,17 +332,19 @@ impl Tracks {
         });
 
         let (laid, ahead) = if let Some((laid, place, ahead)) = goes_on {
-            self.laid[place].1.to = at;
             self.changes += 1;
+            self.laid[place].track.to = at;
+            self.laid[place].changed = self.changes;
 
             (laid, ahead)
         } else {
-            let laid = self.lays(Track {
+            let track = Track {
                 from: at - went,
                 to: at,
                 radius,
                 pressed: lies,
-            });
+            };
+            let laid = self.lays(track, presses.by);
 
             (laid, went.normalize_or_zero())
         };
@@ -308,6 +356,10 @@ impl Tracks {
             laid: Some(laid),
         }
     }
+}
+
+fn place_in(laid: &VecDeque<LaidTrack>, laid_as: u64) -> Result<usize, usize> {
+    laid.binary_search_by_key(&laid_as, |laid| laid.number)
 }
 
 fn touches_anything(world: &PhysicsWorld, body: &RigidBody) -> bool {
@@ -324,7 +376,7 @@ pub fn snow_is_trodden(
     physics: Res<'_, Physics>,
     whereabouts: Whereabouts<'_, '_>,
     weathers: Query<'_, '_, &Weather, With<Whole>>,
-    walkers: Query<'_, '_, (&Embodied, &Walking), With<Walker>>,
+    walkers: Query<'_, '_, (Entity, &Embodied, &Walking), With<Walker>>,
     vehicles: Query<'_, '_, (), With<Vehicle>>,
     wheels: Query<'_, '_, (Entity, &Wheel, &Rolling), Without<Vehicle>>,
 ) {
@@ -338,8 +390,8 @@ pub fn snow_is_trodden(
 
     let on_foot = walkers
         .iter()
-        .filter(|(_, walking)| walking.does() == Doing::OnFoot)
-        .filter_map(|(embodied, _)| {
+        .filter(|(.., walking)| walking.does() == Doing::OnFoot)
+        .filter_map(|(walker, embodied, _)| {
             let body = world.bodies.get(embodied.body)?;
             let treads = Treads::of(world, body, embodied.body.into_raw_parts())?;
 
@@ -347,7 +399,7 @@ pub fn snow_is_trodden(
                 whose: treads.whose,
                 at: treads.at,
                 radius: treads.radius,
-                leaves: Leaves::Feet,
+                by: LaidBy::Foot(walker),
             })
         });
     let loose = world
@@ -365,7 +417,7 @@ pub fn snow_is_trodden(
                 whose: treads.whose,
                 at: treads.at,
                 radius: treads.radius * SHARE_OF_A_BODY_THAT_TOUCHES,
-                leaves: Leaves::ItsWidth,
+                by: owner(body.user_data).map_or(LaidBy::Another, LaidBy::Body),
             })
         });
     let rolling =
@@ -381,7 +433,7 @@ pub fn snow_is_trodden(
                         + stands.turned.y_axis.as_dvec3()
                             * (rolling.sunk - f64::from(wheel.radius)),
                     radius: f64::from(wheel.width) * 0.5,
-                    leaves: Leaves::ItsWidth,
+                    by: LaidBy::Wheel(entity),
                 }
             });
 
@@ -390,9 +442,10 @@ pub fn snow_is_trodden(
 
 #[cfg(test)]
 mod tests {
+    use bevy_ecs::entity::Entity;
     use glam::DVec3;
 
-    use super::{Leaves, MOST_TRACKS, Presses, Track, Tracks};
+    use super::{LaidBy, MOST_TRACKS, Presses, Track, Tracks};
 
     const LIES: f32 = 0.1;
 
@@ -402,7 +455,7 @@ mod tests {
                 whose: (whose, 0),
                 at,
                 radius: 0.3,
-                leaves: Leaves::Feet,
+                by: LaidBy::Foot(Entity::PLACEHOLDER),
             }],
             lies,
         );
@@ -414,7 +467,7 @@ mod tests {
                 whose: (1, 0),
                 at,
                 radius: 0.1,
-                leaves: Leaves::ItsWidth,
+                by: LaidBy::Body(Entity::PLACEHOLDER),
             }],
             LIES,
         );
@@ -523,6 +576,53 @@ mod tests {
         assert_eq!(tracks.all().len(), MOST_TRACKS);
         assert!(tracks.spots.len() <= MOST_TRACKS);
         assert!(tracks.all().last().unwrap().from.x > 47_990.0);
+    }
+
+    #[test]
+    fn a_track_told_of_again_is_the_same_one_grown_and_any_number_told_of_is_no_more_than_there_is_room_for()
+     {
+        let track = |from: f64, to: f64| Track {
+            from: DVec3::X * from,
+            to: DVec3::X * to,
+            radius: 0.2,
+            pressed: LIES,
+        };
+        let mut tracks = Tracks::default();
+
+        tracks.is_told_of(7, track(0.0, 1.0));
+        tracks.is_told_of(7, track(0.0, 3.0));
+
+        assert_eq!(tracks.all().collect::<Vec<_>>(), [&track(0.0, 3.0)]);
+
+        for number in 0..MOST_TRACKS as u64 * 5 {
+            let from = number as f64 * 2.0;
+
+            tracks.is_told_of(number * 3, track(from, from + 1.0));
+        }
+
+        assert_eq!(tracks.all().len(), MOST_TRACKS);
+        assert!(tracks.told.len() <= MOST_TRACKS * 2);
+    }
+
+    #[test]
+    fn a_track_that_grows_has_changed_and_those_laid_before_it_have_not() {
+        let mut tracks = Tracks::default();
+
+        for step in 0..=100 {
+            rolls(&mut tracks, DVec3::X * f64::from(step) * 0.05);
+        }
+
+        let before = tracks.changes();
+
+        rolls(&mut tracks, DVec3::X * 5.05);
+
+        let changed: Vec<u64> = tracks
+            .changed_since(before)
+            .map(|laid| laid.number)
+            .collect();
+
+        assert_eq!(changed, [tracks.next() - 1]);
+        assert_eq!(tracks.changed_since(0).count(), tracks.all().len());
     }
 
     #[test]
