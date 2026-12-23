@@ -7,8 +7,6 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
 - [M] **Culling that pays in open views** (`render.md`, *What is drawn*). Where little is hidden, looking for it costs more than it
   spares: 0.12 ms in the valley, and 0.28 ms over a hundred thousand things seen from 30 metres up. To be tried: the second
   pass left out where the last frames hid little.
-- [S] **Indices of clusters in bytes** (`render.md`, *Drawn by clusters*). A cluster's triangles are stored as three words each on
-  the card, 40 MB in Bistro and 140 in Sponza with the rest of the hierarchies; as many bytes would take about a quarter of it.
 - [S] **AMD's upscaler stalls the first frame of a world by 0.8 s** on a first start: it compiles at its first dispatch
   (`upscaling.md`). Its context made early does not help; a dispatch over a small picture while the waiting one shows may.
 - [S] **The still path tracer 0.6% slower in Bistro**, 135.4 ms where it was 134.6, and 0.2% in Intel's Sponza, since the table

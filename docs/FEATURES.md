@@ -164,8 +164,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Foliage lighter within its hierarchy.** Leaves, blades and twigs are pieces of a few triangles, and no piece is dropped, so
   280 000 of Bistro's 1.7 million triangles are left at the top (`asset.md`). Dropping pieces and widening the rest, as
   `Mesh::lighter` does, takes corners of their own, which no level has today.
-- [S] **Glowing meshes by their hierarchies.** What glows is drawn at its finest, since its triangles are lights by number
-  (`render.md`, *Drawn by clusters*).
 - [L] **Detail the rays agree with.** A cut of its own for the traced world, coarser and picked with hysteresis, for the memory of its
   structures and not for speed: on an RX 9070 XT coarser triangles made no ray cheaper, and a trial cost 2 to 4 % of a frame while the
   structures of Intel's Sponza went from 231 to 203 MB at two pixels of error and to 118 at eight. It pays once structures keep the triangle
