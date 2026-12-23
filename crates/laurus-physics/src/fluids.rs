@@ -7,7 +7,7 @@ use bevy_ecs::{
     system::{Query, Res, ResMut},
 };
 use glam::{DQuat, DVec2, DVec3, Vec2, Vec3};
-use laurus_core::river::Course;
+use laurus_core::river::{Course, as_fast_as_the_middle};
 use laurus_scene::{Clock, Kind, Standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
@@ -36,7 +36,6 @@ const HOLDS_BACK_A_SLOW_THING: f64 = 0.4;
 const HELD_BY_THE_WAVES_IT_MAKES: f64 = 20.0;
 const WAVES_FELT_BENEATH: f64 = 4.0;
 const STREAM_THAT_KEEPS_A_BOAT_AWAKE: f64 = 0.1;
-const SLOWER_AT_THE_BANKS: f64 = 0.6;
 const LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT: f64 = 0.5;
 const SIDES: [f64; 2] = [-0.5, 0.5];
 const PARTS: f64 = 8.0;
@@ -114,10 +113,6 @@ struct Sunk<'a> {
 
 fn held_back(density: f64, face: f64, speed: f64) -> f64 {
     density * face * (HOLDS_BACK_A_BLUNT_THING / 2.0 * speed + HOLDS_BACK_A_SLOW_THING)
-}
-
-fn as_fast_as_the_middle(share: f64) -> f64 {
-    1.0 - SLOWER_AT_THE_BANKS * share * share
 }
 
 fn face_down(course: &Course, speed: f64, at: DVec3) -> Option<Face> {

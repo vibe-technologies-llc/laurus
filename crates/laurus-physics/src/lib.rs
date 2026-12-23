@@ -23,12 +23,14 @@ mod outline;
 mod parts;
 mod physics;
 mod plane;
+mod rapids;
 mod resting;
 mod rivers;
 mod rolling;
 mod shelter;
 mod shores;
 mod sorting;
+mod sounding;
 mod sounds;
 mod steps;
 mod still;
@@ -70,6 +72,7 @@ pub use crate::{
     parts::{Body, Solid, Walker},
     physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
     plane::{Flattened, Plane},
+    rapids::{Rapids, rapids_are_sounded, rapids_are_sounded_at_rest},
     rivers::{Rivers, rivers_are_laid},
     shelter::{Unsolid, Upwind},
     shores::{Shores, shores_are_sounded, shores_are_sounded_at_rest},

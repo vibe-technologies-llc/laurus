@@ -2,6 +2,8 @@ use glam::{DVec2, DVec3};
 
 use crate::{rail::Rail, sea::smoothly};
 
+pub mod rapids;
+
 const METRES_BETWEEN_STATIONS: f64 = 1.5;
 const MOST_STATIONS: usize = 4096;
 const STATIONS_OF_A_STRETCH: usize = 16;
@@ -11,6 +13,7 @@ const LEAST_DEEP_TO_MEET: f64 = 1.0;
 const TURNS_ABOUT_A_BEND_WITHIN: f64 = 5.0;
 const AS_FAR_AS_THE_NEAREST_WITHIN: f64 = 0.2;
 const LEVELS_ACROSS_OVER: f64 = 0.25;
+const SLOWER_AT_THE_BANKS: f64 = 0.6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Way<'a> {
@@ -53,6 +56,10 @@ pub struct Running {
 
 fn flat(of: DVec3) -> DVec2 {
     DVec2::new(of.x, of.z)
+}
+
+pub fn as_fast_as_the_middle(share: f64) -> f64 {
+    1.0 - SLOWER_AT_THE_BANKS * share * share
 }
 
 const fn bank_toward(aside: f64) -> usize {

@@ -1,15 +1,19 @@
-use std::{f64::consts::PI, iter::repeat_n, time::Duration};
+use std::{f64::consts::PI, iter::repeat_n, ops::Range, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
-use laurus_core::sea::{
-    Sea, SeaNow,
-    shore::{Shore, Soundings},
-    surf::{Ashore, Over},
+use laurus_core::{
+    Besides, Corner, Grid,
+    river::rapids::Whitened,
+    sea::{
+        Sea, SeaNow,
+        shore::{Shore, Soundings},
+        surf::{Ashore, Over},
+    },
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye, Finish, Inside, Lit as LitBy, Material, Placing, Pose, Scene, Shot,
-    Sighting, Sky, Stillness, Stir, Stirred, Stirring, Swell, View, Wind,
+    Effort, Exposure, Eye, Finish, Inside, Lit as LitBy, Material, Placing, Pose, Scene, Shape,
+    Shot, Sighting, Sky, Stillness, Stir, Stirred, Stirring, Swell, View, Wind,
 };
 
 use crate::{
@@ -397,6 +401,93 @@ fn a_river_runs_without_a_wind_and_comes_round_to_where_it_was() {
     assert!(now.iter().flatten().all(|part| part.is_finite()));
     assert!(apart(&now, &soon) > 5.0 * apart(&now, &a_round_later));
     assert!(apart(&now, &soon) > 5.0 * apart(&flat, &still_flat));
+}
+
+#[test]
+fn a_river_is_white_where_it_is_said_to_be_and_nowhere_else() {
+    const ACROSS: usize = 81;
+    const HALF: f32 = 10.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let to_one_side = Whitened {
+        from: DVec2::splat(f64::from(-HALF)),
+        apart: 0.25,
+        across: ACROSS,
+        along: ACROSS,
+        places: (0..ACROSS * ACROSS)
+            .map(|place| if place % ACROSS > ACROSS / 2 { 255 } else { 0 })
+            .collect(),
+    };
+    let grid = Grid {
+        centre: [0.0; 3],
+        half: HALF,
+    };
+    let corners: Vec<u8> = [[-1.0, 1.0], [1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]]
+        .into_iter()
+        .flat_map(|[x, z]: [f32; 2]| {
+            grid.packed(&Corner {
+                position: [x * HALF, 0.0, z * HALF],
+                normal: [0.0, 1.0, 0.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
+                at: [x * HALF, z * HALF],
+            })
+        })
+        .collect();
+    let view = View {
+        exposure: Exposure::Held { stops: 14.0 },
+        ..straight_down(DVec3::Y * 8.0, 1.0)
+    };
+
+    let [plain, whitened] = [None, Some(&to_one_side)].map(|whitened| {
+        let mut lit = Lit::with(|loader| {
+            let river = Material {
+                runs: Some(2.0),
+                ..of_water(1.0, 1.0)
+            };
+            let material = match whitened {
+                Some(whitened) => loader.water_running_white(&river, whitened),
+                None => loader.material(&river),
+            }
+            .expect("a material");
+            let mesh = loader
+                .mesh(&Shape {
+                    grid,
+                    corners: &corners,
+                    indices: &[0, 1, 2, 0, 2, 3],
+                    material,
+                    holds: &[],
+                    besides: Besides::NOTHING,
+                    morphs: &[],
+                })
+                .expect("a mesh");
+
+            vec![(mesh, Vec3::ZERO)]
+        });
+
+        let seen = lit.shot(&[], Sky::default(), view, SETTLED as u32);
+        let across = lit.size.width as usize;
+
+        let shone = |columns: Range<usize>| {
+            let count = columns.len() * (seen.len() / across);
+
+            seen.chunks(across)
+                .flat_map(|row| &row[columns.clone()])
+                .map(|pixel| pixel[1])
+                .sum::<f32>()
+                / count as f32
+        };
+
+        lit.heard_nothing();
+        [shone(0..across * 2 / 5), shone(across * 3 / 5..across)]
+    });
+
+    let [as_it_was, whiter] = [0, 1].map(|side| whitened[side] / plain[side]);
+
+    assert!((as_it_was - 1.0).abs() < 0.02, "{as_it_was}");
+    assert!(whiter > 1.5, "{whiter}");
 }
 
 #[test]

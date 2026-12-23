@@ -8,7 +8,10 @@ use bevy_ecs::{
 };
 use laurus_scene::{Place, Standing, truly_standing};
 
-use crate::parts::{Body, Walker};
+use crate::{
+    parts::{Body, Walker},
+    vehicles::IsABody,
+};
 
 pub trait Hanging {
     fn place(&self, entity: Entity) -> Option<&Place>;
@@ -77,6 +80,17 @@ impl Hanging for World {
     fn below(&self, entity: Entity) -> &[Entity] {
         self.get::<Children>(entity)
             .map_or(&[], |children| children)
+    }
+}
+
+impl Whereabouts<'_, '_> {
+    pub(crate) fn is_carried_by_none_of(
+        &self,
+        entity: Entity,
+        bodies: &Query<'_, '_, (), IsABody>,
+    ) -> bool {
+        self.itself_or_above(entity, |one| bodies.contains(one))
+            .is_none()
     }
 }
 

@@ -19,7 +19,7 @@ pub use laurus_color::ColoursIn;
 use laurus_color::{Expects, GradingTable, Primaries};
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edge, Edges, Filter, Grid, Hierarchy,
-    MOST_SETS_BESIDE, Morph, Sampling, Sets, sea::shore::Shore,
+    MOST_SETS_BESIDE, Morph, Sampling, Sets, river::rapids::Whitened, sea::shore::Shore,
 };
 use laurus_platform::Size;
 use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pace, Pixels, Placed, Room, Texture};
@@ -49,13 +49,14 @@ use crate::{
     projector::Projected,
     shaders,
     streaming::{Source, Streamed, Streams},
-    swell::{NO_SHORE, bytes_of_a_shore, lattice_of, steps_of},
+    swell::{NO_SHORE, bytes_of_a_reach, bytes_of_a_shore, lattice_of, steps_of},
 };
 
 const SECONDS_ARE_WRAPPED_AT: f64 = 65536.0;
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
 const TRIANGLES_BUILT_A_FRAME: NonZeroU64 = NonZeroU64::new(1 << 17).unwrap();
 const FEWEST_MATERIALS: usize = 256;
+const IS_WHITENED: u32 = 1 << 31;
 pub(crate) const AT_A_WORD: u64 = 4;
 pub(crate) const AT_A_CORNER: u64 = AT_A_WORD;
 
@@ -1050,18 +1051,43 @@ impl Loader {
             return self.material(material);
         }
 
-        let bytes = bytes_of_a_shore(shore);
+        self.water_told_by(written, &bytes_of_a_shore(shore), 0)
+    }
 
+    pub fn water_running_white(
+        &mut self,
+        material: &Material,
+        whitened: &Whitened,
+    ) -> Result<MaterialId> {
+        let written = written(material, &self.textures)?;
+
+        if !runs(&written) {
+            return self.material(material);
+        }
+
+        self.water_told_by(
+            written,
+            &bytes_of_a_reach(written.ground, whitened),
+            IS_WHITENED,
+        )
+    }
+
+    fn water_told_by(
+        &mut self,
+        water: shaders::Material,
+        bytes: &[u8],
+        marked: u32,
+    ) -> Result<MaterialId> {
         self.staging(bytes.len() as u64)?;
 
-        let placed = self.load.place(&self.heap, &bytes, AT_A_WORD)?;
-        let written = shaders::Material {
-            ground: (placed.offset() / AT_A_WORD) as u32,
-            ..written
+        let placed = self.load.place(&self.heap, bytes, AT_A_WORD)?;
+        let material = shaders::Material {
+            ground: (placed.offset() / AT_A_WORD) as u32 | marked,
+            ..water
         };
 
         self.grounds.push(placed);
-        self.materials.push((self.numbers.material(), written));
+        self.materials.push((self.numbers.material(), material));
 
         Ok(MaterialId(self.materials.len() as u32 - 1))
     }

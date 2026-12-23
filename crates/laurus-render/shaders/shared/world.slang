@@ -1332,6 +1332,29 @@ Sea seaAt(Instance instance, float2 place, Reach reach, Material material)
     return sea;
 }
 
+static const uint IS_WHITENED = 1u << 31;
+static const uint WORDS_OF_A_REACH = 6;
+
+float whiteAt(uint reach, float2 at)
+{
+    float2 from = float2(asfloat(heap[reach + 1]), asfloat(heap[reach + 2]));
+    uint2 many = uint2(heap[reach + 4], heap[reach + 5]);
+    float2 on = clamp((at - from) / asfloat(heap[reach + 3]), float2(0.0), float2(many - 1));
+    uint2 first = min(uint2(on), many - 2);
+    float2 share = on - float2(first);
+    float whites[4];
+
+    for (uint one = 0; one < 4; one++)
+    {
+        uint place = (first.y + (one >> 1)) * many.x + first.x + (one & 1);
+
+        whites[one] = float((heap[reach + WORDS_OF_A_REACH + place / 4] >> (place % 4 * 8)) & 0xff);
+    }
+
+    return lerp(lerp(whites[0], whites[1], share.x), lerp(whites[2], whites[3], share.x), share.y)
+        / 255.0;
+}
+
 Running runningAt(Reached reached, Reach reach, Material material)
 {
     Running running;
@@ -1340,19 +1363,23 @@ Running runningAt(Reached reached, Reach reach, Material material)
     float upright = max(abs(reached.normal.y), 1e-3);
     float falls = sqrt(max(1.0 - upright * upright, 0.0)) / upright;
     bool isByLevel = reach.level >= 0.0;
+    bool isWhitened = (material.ground & IS_WHITENED) != 0;
+    uint lies = material.ground & ~IS_WHITENED;
 
     Ran ran = ranTo(
         reached.at,
         isByLevel ? float2(reach.level, 0.0) : reach.over,
         isByLevel ? float2(0.0, reach.level) : reach.under,
         falls,
-        material.ground,
+        isWhitened ? heap[lies] : lies,
         frame.partOfTheRound,
         material.relief);
 
     running.sea.slope = aside.xz * ran.leans.x + onward.xz * ran.leans.y;
     running.sea.unseen = ran.unseen;
-    running.sea.foam = ran.foam;
+    running.sea.foam = isWhitened
+        ? max(ran.foam, whiteAt(lies, reached.at) * ran.patch)
+        : ran.foam;
     running.foamLies = ran.carried;
 
     return running;

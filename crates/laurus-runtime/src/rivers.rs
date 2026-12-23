@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, ops::Range};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use bevy_ecs::{
     entity::Entity,
@@ -8,8 +8,12 @@ use bevy_ecs::{
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_core::{
     Besides, Corner, Grid,
-    river::{Course, Station, Way, courses},
+    river::{
+        Course, Station, Way, courses,
+        rapids::{STATIONS_OF_A_REACH, Whitened},
+    },
 };
+use laurus_physics::Rapids;
 use laurus_render::{Fog, MeshId, Parcel, ParcelId, Placing, Shape, Stillness, World};
 use laurus_scene::{River, Standing, Water};
 
@@ -20,7 +24,6 @@ use crate::{
     water::{Filled, dressed},
 };
 
-const STATIONS_OF_A_STRETCH: usize = 64;
 const CORNERS_ACROSS: usize = 9;
 const DEEPER_THAN_ANY_TROUGH: f64 = 2.0;
 
@@ -33,14 +36,21 @@ struct Asked {
 
 #[derive(Debug, PartialEq)]
 pub struct Ribbon {
+    pub reach: usize,
     pub middle: DVec3,
     pub grid: Grid,
     pub corners: Vec<Corner>,
     pub indices: Vec<u32>,
 }
 
+struct Stretch {
+    reach: usize,
+    middle: DVec3,
+    mesh: MeshId,
+}
+
 struct Made {
-    stretches: Vec<(DVec3, MeshId)>,
+    stretches: Vec<Stretch>,
     parcel: ParcelId,
 }
 
@@ -48,12 +58,23 @@ struct Laid {
     asked: Asked,
     course: Option<Course>,
     shown: Range<usize>,
+    white: White,
     made: Option<Made>,
 }
+
+struct Whites(Arc<Whitened>);
+
+type White = Vec<Option<Whites>>;
 
 #[derive(Default)]
 pub struct Rivers {
     of: BTreeMap<Entity, Laid>,
+}
+
+impl PartialEq for Whites {
+    fn eq(&self, Self(other): &Self) -> bool {
+        Arc::ptr_eq(&self.0, other)
+    }
 }
 
 fn normals_down(course: &Course) -> Vec<Vec3> {
@@ -99,10 +120,10 @@ pub fn ribbons_down(course: &Course, shown: &Range<usize>) -> Vec<Ribbon> {
     let normals = normals_down(course);
     let last = shown.end.saturating_sub(1);
 
-    (shown.start..last)
-        .step_by(STATIONS_OF_A_STRETCH)
-        .map(|first| {
-            let stations = first..(first + STATIONS_OF_A_STRETCH).min(last) + 1;
+    (shown.start / STATIONS_OF_A_REACH..last.div_ceil(STATIONS_OF_A_REACH))
+        .map(|reach| {
+            let first = reach * STATIONS_OF_A_REACH;
+            let stations = first.max(shown.start)..(first + STATIONS_OF_A_REACH).min(last) + 1;
             let middle = course.stations[stations.start]
                 .at
                 .midpoint(course.stations[stations.end - 1].at);
@@ -152,6 +173,7 @@ pub fn ribbons_down(course: &Course, shown: &Range<usize>) -> Vec<Ribbon> {
                 .collect();
 
             Ribbon {
+                reach,
                 middle,
                 grid: Grid {
                     centre: [0.0; 3],
@@ -176,12 +198,14 @@ const fn filled(river: &River) -> Filled {
 
 fn stretches(
     (course, shown): (&Course, &Range<usize>),
-    river: &River,
+    (river, white): (&River, &White),
     world: &World,
-) -> laurus_render::Result<(Vec<(DVec3, MeshId)>, Parcel)> {
+) -> laurus_render::Result<(Vec<Stretch>, Parcel)> {
     let mut loader = world.loader();
 
-    let material = loader.material(&dressed(&filled(river)))?;
+    let dressed = dressed(&filled(river));
+    let plain = loader.material(&dressed)?;
+
     let stretches = ribbons_down(course, shown)
         .into_iter()
         .map(|ribbon| {
@@ -191,6 +215,10 @@ fn stretches(
                 .flat_map(|corner| ribbon.grid.packed(corner))
                 .collect();
 
+            let material = match white.get(ribbon.reach) {
+                Some(Some(Whites(whitened))) => loader.water_running_white(&dressed, whitened)?,
+                _ => plain,
+            };
             let mesh = loader.mesh(&Shape {
                 grid: ribbon.grid,
                 corners: &corners,
@@ -201,7 +229,11 @@ fn stretches(
                 besides: Besides::NOTHING,
             })?;
 
-            Ok((ribbon.middle, mesh))
+            Ok(Stretch {
+                reach: ribbon.reach,
+                middle: ribbon.middle,
+                mesh,
+            })
         })
         .collect::<laurus_render::Result<_>>()?;
 
@@ -210,12 +242,13 @@ fn stretches(
 
 fn made(
     (course, shown): (&Course, &Range<usize>),
-    river: &River,
+    (river, white): (&River, &White),
     world: &mut World,
 ) -> Result<Made> {
     let rendering = |source| Error::Render { source };
 
-    let (stretches, parcel) = stretches((course, shown), river, world).map_err(rendering)?;
+    let (stretches, parcel) =
+        stretches((course, shown), (river, white), world).map_err(rendering)?;
     let parcel = world.take_in(parcel).map_err(rendering)?;
 
     Ok(Made { stretches, parcel })
@@ -227,6 +260,7 @@ impl Laid {
             course: None,
             asked,
             shown: 0..0,
+            white: White::new(),
             made: None,
         }
     }
@@ -254,13 +288,24 @@ impl Laid {
         }
     }
 
-    fn shows(&mut self, waters: &[(&Water, &Standing)], world: &mut World) {
+    fn white_by(&self, river: Entity, rapids: &Rapids) -> White {
+        let stations = self
+            .course
+            .as_ref()
+            .map_or(0, |course| course.stations.len());
+
+        (0..stations.div_ceil(STATIONS_OF_A_REACH))
+            .map(|reach| rapids.of(river, reach).cloned().map(Whites))
+            .collect()
+    }
+
+    fn shows(&mut self, waters: &[(&Water, &Standing)], white: White, world: &mut World) {
         let Some(course) = self.course.as_ref().filter(|_| !self.asked.is_afar) else {
             return;
         };
         let shown = shown_of(course, waters);
 
-        if self.shown == shown {
+        if self.shown == shown && self.white == white {
             return;
         }
 
@@ -268,7 +313,7 @@ impl Laid {
             world.let_go(made.parcel);
         }
 
-        self.made = made((course, &shown), &self.asked.river, world)
+        self.made = made((course, &shown), (&self.asked.river, &white), world)
             .inspect_err(|error| {
                 tracing::error!(
                     error = error as &dyn std::error::Error,
@@ -277,6 +322,7 @@ impl Laid {
             })
             .ok();
         self.shown = shown;
+        self.white = white;
     }
 }
 
@@ -340,8 +386,12 @@ impl Rivers {
 
         let waters: Vec<(&Water, &Standing)> = waters.iter(entities).collect();
 
-        for laid in self.of.values_mut() {
-            laid.shows(&waters, world);
+        let rapids = entities.resource::<Rapids>();
+
+        for (entity, laid) in &mut self.of {
+            let white = laid.white_by(*entity, rapids);
+
+            laid.shows(&waters, white, world);
         }
     }
 
@@ -375,12 +425,11 @@ impl Rivers {
             .and_then(|laid| laid.made.as_ref())
             .into_iter()
             .flat_map(|made| &made.stretches)
-            .zip(0..)
-            .map(move |((at, mesh), stretch)| Placing {
-                whose: (u64::from(entity.index_u32()) << 32) | stretch,
-                mesh: *mesh,
+            .map(move |stretch| Placing {
+                whose: (u64::from(entity.index_u32()) << 32) | stretch.reach as u64,
+                mesh: stretch.mesh,
                 turned: Mat3::IDENTITY,
-                at: *at,
+                at: stretch.middle,
                 pose: None,
                 stillness: Stillness::Moves,
             })

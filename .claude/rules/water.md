@@ -110,7 +110,7 @@ paths:
 - **It is the same sum on both sides**, `Surf` on the processor and `surgedAt` in the shaders, from the one map (`the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt`:
   within 5 mm and a hundredth of the highest wave on the whole, 2 cm and a twelfth at worst, on the steepest faces, where a lattice cuts the corner). It has no memory, so a save, a tape and
   whoever joined need nothing more told than the clock.
-- **The map is laid on a thread and taken up a fixed number of steps later** (`Shores`), as a tile to walk on is (`navigation.md`), so a tape finds it at the
+- **The map is laid on a thread and taken up a fixed number of steps later** (`Shores`, `AllSounded`), as a tile to walk on is (`navigation.md`), so a tape finds it at the
   same step; the first is waited for. What stands there is looked at twice a second. 74 ms for a sheet of 256 m.
 - **A world that takes no step has its shore too** (`shores_are_sounded_at_rest`): what stands still is asked of `Groundwork`, which lays the solids of a scene that is
   only looked at, so the editor and a still picture show the surf a game does and no crest of the open sea stands in the sand as a pool
@@ -146,6 +146,13 @@ paths:
 - **Its face is leanings alone, no height** (`ranTo`, `running.slang`): ripples that run down with the water, and others that stand where they are, as long as a wave
   that goes upstream as fast as the water comes down. They are told where they are along the river and across it (the ribbon's texture coordinates, in metres),
   so they turn with its bends. Where it falls steeply it is white, by the foam the sea has, which it carries along.
+- **It is white at what stands in it** (`Whitened`, `rapids.rs`): each reach of a hundred metres is sounded as a shore is, on a grid of a quarter of a metre laid along the river
+  and across it, with what is there lowered by how high the river lies, so one that falls is sounded as a level one is. Water is white where it runs up against
+  something, where it closes behind it and, less, where it rubs along a bank, the more the faster it runs and not at all under 0.4 m/s, and that is carried down with it for a second or so
+  (`a_river_is_white_where_it_strikes_a_rock_and_behind_it_and_along_its_banks`, `the_foam_of_a_reach_goes_on_in_the_next`). The amount stands where it is and the lace of
+  it runs on with the water. Only what is solid and still counts, as for a shore (`Rapids`, `AllSounded`): what is new in a river is met by foam a second later
+  (`a_river_foams_at_what_stands_in_it_and_no_more_once_that_is_gone`), and it is known in a world that takes no step. A reach with nothing in its way has no map and
+  reads none. It is seen and not felt.
 - **It runs on the sea's clock and needs no wind.** All of it comes round after 4096 s (`SECONDS_OF_A_ROUND`), for which its speed is taken to a sixty-fourth
   of a metre a second, so no number grows with the time played (`a_river_runs_without_a_wind_and_comes_round_to_where_it_was`).
 - **It is drawn in stretches of a hundred metres**, each about a middle of its own, so a long one is as finely placed as a short one and what is not seen is

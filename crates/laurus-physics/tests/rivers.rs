@@ -1,6 +1,6 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec2, DVec3};
-use laurus_physics::{Body, Fluid, Rivers, Solid, Walker};
+use laurus_physics::{Body, Fluid, Rapids, Rivers, Solid, Walker};
 use laurus_scene::{Place, Point, River, Water};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
@@ -292,4 +292,31 @@ fn two_rivers_of_one_height_hold_up_what_floats_in_both_but_once() {
     let stands = yard.at(floats).y;
 
     assert!((stands - 4.0).abs() < 0.1, "{stands}");
+}
+
+#[test]
+fn a_river_foams_at_what_stands_in_it_and_no_more_once_that_is_gone() {
+    let mut yard = Yard::empty();
+
+    let river = a_river_through(&mut yard, &[[0.0; 3], [150.0, -1.0, 0.0]], 2.5);
+    let rock = yard.put((at([40.0, 0.0, 0.0]), slab([2.0, 4.0, 2.0])));
+
+    yard.put((at([120.0, 0.0, 0.0]), slab([2.0, 4.0, 2.0])));
+
+    let foam_behind_the_rock = |yard: &Yard| {
+        yard.world
+            .resource::<Rapids>()
+            .of(river, 0)
+            .map_or(0.0, |reach| reach.at(0.0, 41.7))
+    };
+
+    yard.steps(2);
+
+    assert!(foam_behind_the_rock(&yard) > 0.4);
+    assert!(yard.world.resource::<Rapids>().of(river, 1).is_some());
+
+    yard.world.despawn(rock);
+    yard.steps(A_SECOND * 2);
+
+    assert_eq!(foam_behind_the_rock(&yard), 0.0);
 }

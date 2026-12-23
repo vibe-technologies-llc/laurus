@@ -17,17 +17,19 @@ use laurus_interface::{
     Scrolls, Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Air, Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rivers,
-    Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Tracks,
-    Trodden, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places,
-    fluids_push, groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow,
-    limbs_hold, rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest, snow_is_trodden,
+    Air, Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rapids,
+    Rivers, Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches,
+    Tracks, Trodden, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
+    bodies_take_their_places, fluids_push, groundwork_is_laid, growth_is_trodden, joints_break,
+    joints_hold, limbs_follow, limbs_hold, rapids_are_sounded, rapids_are_sounded_at_rest,
+    rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest, snow_is_trodden,
     thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
 use laurus_scene::{
-    Clock, Known, Part, Registry, Scene, Tide, Water, everything_stands, remembers_where_it_was,
+    Clock, Known, Part, Registry, River, Scene, Tide, Water, everything_stands,
+    remembers_where_it_was,
 };
 use laurus_script::{
     Script, Scripting, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame,
@@ -297,6 +299,7 @@ impl Default for Game {
         world.init_resource::<Trodden>();
         world.init_resource::<Tracks>();
         world.init_resource::<Shores>();
+        world.init_resource::<Rapids>();
         world.init_resource::<Rivers>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
@@ -482,7 +485,12 @@ impl Default for Game {
                 )
                     .chain(),
                 thickets_stand,
-                (shores_are_sounded.told(), rivers_are_laid.told()).chain(),
+                (
+                    shores_are_sounded.told(),
+                    rivers_are_laid.told(),
+                    rapids_are_sounded.told(),
+                )
+                    .chain(),
                 joints_hold,
                 limbs_hold,
                 (
@@ -624,10 +632,7 @@ impl Default for Game {
         frame.add_systems(cloths_hang.told().in_set(Hanging));
         still.add_systems(
             (
-                groundwork_is_laid
-                    .told()
-                    .run_if(any_with_component::<Foot>.or_else(any_with_component::<Water>)),
-                shores_are_sounded_at_rest.told(),
+                waters_are_sounded_at_rest(),
                 (
                     motions_hold_still,
                     flipbooks_show,
@@ -642,11 +647,7 @@ impl Default for Game {
                 .chain(),
         );
 
-        at_rest.add_systems(
-            (groundwork_is_laid.told(), shores_are_sounded_at_rest.told())
-                .chain()
-                .run_if(any_with_component::<Water>),
-        );
+        at_rest.add_systems(waters_are_sounded_at_rest());
 
         Self {
             world,
@@ -659,6 +660,22 @@ impl Default for Game {
             tape: None,
         }
     }
+}
+
+fn waters_are_sounded_at_rest() -> ScheduleConfigs<ScheduleSystem> {
+    (
+        groundwork_is_laid.told().run_if(
+            any_with_component::<Foot>
+                .or_else(any_with_component::<Water>)
+                .or_else(any_with_component::<River>),
+        ),
+        rivers_are_laid.told(),
+        (
+            shores_are_sounded_at_rest.told(),
+            rapids_are_sounded_at_rest.told(),
+        ),
+    )
+        .chain()
 }
 
 impl Game {

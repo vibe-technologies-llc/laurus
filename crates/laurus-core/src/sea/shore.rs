@@ -86,9 +86,12 @@ impl Ord for Next {
 impl Soundings {
     pub fn over(half: DVec2) -> Option<Self> {
         let longest = 2.0 * half.max_element();
-        let apart = FINEST.max(longest / MOST_ACROSS);
 
-        if !(half.min_element() > 0.0 && apart <= COARSEST) {
+        Self::as_fine_as(half, FINEST.max(longest / MOST_ACROSS))
+    }
+
+    pub fn as_fine_as(half: DVec2, apart: f64) -> Option<Self> {
+        if !(half.min_element() > 0.0 && half.is_finite() && apart <= COARSEST) {
             return None;
         }
 
@@ -233,6 +236,24 @@ impl Soundings {
             (true, false) => LAND_LIES_AT,
             (false, _) => (-below.height).min(DEEPEST as f32),
         }
+    }
+
+    pub fn is_dry_at(&self, at: DVec2) -> bool {
+        let on = ((at - self.from) / self.apart).round();
+
+        if on.min_element() < 0.0 {
+            return false;
+        }
+
+        let [over, down] = [on.x as usize, on.y as usize];
+
+        if over >= self.across || down >= self.along {
+            return false;
+        }
+
+        let place = down * self.across + over;
+
+        self.stands[place] || self.deep(place) < 0.0
     }
 
     fn beside(&self, place: usize) -> impl Iterator<Item = usize> + use<> {

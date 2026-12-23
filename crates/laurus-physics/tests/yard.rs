@@ -9,10 +9,10 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_physics::{
-    Air, Doing, Forms, Physics, Rivers, Shores, Solid, Stirs, Touches, Walker, Walking, boats_sail,
-    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow,
-    limbs_hold, rivers_are_laid, shores_are_sounded, thickets_stand, vehicles_drive, walkers_walk,
-    waters_are_stirred, winds_push,
+    Air, Doing, Forms, Physics, Rapids, Rivers, Shores, Solid, Stirs, Touches, Walker, Walking,
+    boats_sail, bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold,
+    limbs_follow, limbs_hold, rapids_are_sounded, rivers_are_laid, shores_are_sounded,
+    thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
 };
 use laurus_scene::{Clock, Place, Tide, remembers_where_it_was};
 
@@ -48,6 +48,7 @@ impl Yard {
         world.init_resource::<Stirs>();
         world.init_resource::<Shores>();
         world.init_resource::<Rivers>();
+        world.init_resource::<Rapids>();
         world.init_resource::<Air>();
         world.insert_resource(Clock {
             passed: Duration::from_secs(1) / A_SECOND as u32,
@@ -60,7 +61,7 @@ impl Yard {
                 bodies_take_their_places,
                 thickets_stand,
                 shores_are_sounded,
-                rivers_are_laid,
+                (rivers_are_laid, rapids_are_sounded).chain(),
                 joints_hold,
                 limbs_hold,
                 (fluids_push, winds_push).chain(),

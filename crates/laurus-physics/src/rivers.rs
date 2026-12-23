@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use bevy_ecs::{
     entity::Entity,
@@ -6,7 +6,7 @@ use bevy_ecs::{
     system::{Query, ResMut},
 };
 use glam::DVec3;
-use laurus_core::river::{Course, Way, courses};
+use laurus_core::river::{Course, Way, courses, rapids::Reach};
 use laurus_scene::{Id, Point, River};
 
 use crate::{
@@ -20,6 +20,7 @@ struct Laid {
     deep: f32,
     speed: f64,
     course: Option<Course>,
+    reaches: Vec<Arc<Reach>>,
     is_new: bool,
 }
 
@@ -32,6 +33,7 @@ impl Laid {
     fn through(points: Vec<DVec3>, river: &River) -> Self {
         Self {
             course: None,
+            reaches: Vec::new(),
             points,
             wide: river.wide,
             deep: river.deep,
@@ -61,13 +63,31 @@ impl Rivers {
         let courses = courses(&ways);
 
         for (laid, course) in self.of.values_mut().zip(courses) {
-            laid.is_new |= laid.course != course;
+            if laid.course == course {
+                continue;
+            }
+
+            laid.is_new = true;
+            laid.reaches = course
+                .iter()
+                .flat_map(|course| course.reaches(laid.speed))
+                .map(Arc::new)
+                .collect();
             laid.course = course;
         }
     }
 
     pub fn of(&self, river: Entity) -> Option<&Course> {
         self.of.get(&river)?.course.as_ref()
+    }
+
+    pub(crate) fn reaches(&self) -> impl Iterator<Item = (Entity, usize, &Arc<Reach>)> {
+        self.of.iter().flat_map(|(river, laid)| {
+            laid.reaches
+                .iter()
+                .enumerate()
+                .map(|(number, reach)| (*river, number, reach))
+        })
     }
 
     pub(crate) fn flows(&self, gravity: DVec3, seconds: f64) -> impl Iterator<Item = Flow<'_>> {

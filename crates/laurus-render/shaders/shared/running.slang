@@ -33,6 +33,7 @@ public struct Ran
     public float2 leans;
     public float unseen;
     public float foam;
+    public float patch;
     public float2 carried;
 };
 
@@ -106,11 +107,11 @@ public Ran ranTo(
 
     float2 across = ran.carried.x * PATCHES_ACROSS + float2(0.0, 1.7);
     float2 patches = sin(across + 0.8 * sin(ran.carried.y * PATCHES_ALONG.yx) + ran.carried.y * PATCHES_ALONG);
-    float patch = lerp(LEAST_OF_A_PATCH, 1.0, 0.5 + 0.25 * (patches.x + patches.y));
+    ran.patch = lerp(LEAST_OF_A_PATCH, 1.0, 0.5 + 0.25 * (patches.x + patches.y));
 
     ran.foam = smoothstep(WHITE_FROM, WHOLLY_WHITE_FROM, falls)
         * saturate(speed / SPEED_OF_WHITE_WATER)
-        * patch;
+        * ran.patch;
 
     return ran;
 }

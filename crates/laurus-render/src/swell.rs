@@ -3,6 +3,7 @@ use std::{borrow::Cow, iter::repeat_n};
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
     Corner, Grid,
+    river::rapids::Whitened,
     sea::{Phased, Sea, shore::Shore, smoothly, surf::Rolling},
 };
 
@@ -163,6 +164,25 @@ pub fn bytes_of_a_shore(shore: &Shore) -> Vec<u8> {
         ]
     }))
     .flat_map(u32::to_ne_bytes)
+    .collect()
+}
+
+pub fn bytes_of_a_reach(steps_of_the_speed: u32, whitened: &Whitened) -> Vec<u8> {
+    let mut places = whitened.places.clone();
+
+    places.resize(places.len().next_multiple_of(size_of::<u32>()), 0);
+
+    [
+        steps_of_the_speed,
+        (whitened.from.x as f32).to_bits(),
+        (whitened.from.y as f32).to_bits(),
+        (whitened.apart as f32).to_bits(),
+        whitened.across as u32,
+        whitened.along as u32,
+    ]
+    .into_iter()
+    .flat_map(u32::to_ne_bytes)
+    .chain(places)
     .collect()
 }
 
