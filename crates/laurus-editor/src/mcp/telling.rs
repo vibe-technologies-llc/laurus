@@ -13,6 +13,7 @@ use toml::Table;
 
 use super::{
     held::{Held, Open, entity_in},
+    lowering::Lowered,
     refusal::{Near, Refusal, Result},
 };
 use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
@@ -289,6 +290,53 @@ pub fn unsaved(open: &Open) -> Value {
         "undo_would_undo": open.document.can_undo(),
         "redo_would_redo": open.document.can_redo(),
     })
+}
+
+fn called(open: &Open, id: &Id) -> Value {
+    let name = open
+        .document
+        .scene()
+        .entities
+        .get(id)
+        .and_then(|written| written.name.as_deref());
+    let mut told = json!({ "id": id.as_str() });
+
+    if let Some(name) = name {
+        told["name"] = Value::from(name);
+    }
+
+    told
+}
+
+pub fn lowered(open: &Open, lowered: &Lowered) -> Value {
+    let all_called =
+        |ids: &BTreeSet<Id>| -> Value { ids.iter().map(|id| called(open, id)).collect() };
+    let set_down: Vec<Value> = lowered
+        .from_and_to
+        .iter()
+        .map(|(id, [from, to])| {
+            let mut told = called(open, id);
+
+            told["came_down_by"] = Value::from(from.at.y - to.at.y);
+            told["stands_in_the_scene"] = stands(to);
+            told
+        })
+        .collect();
+
+    let mut told = json!({
+        "set_down": set_down,
+        "nothing_lies_under": all_called(&lowered.on_nothing),
+        "scene": unsaved(open),
+    });
+
+    if !lowered.without_a_place.is_empty() {
+        told["cannot_be_set_down"] = all_called(&lowered.without_a_place);
+        told["why_they_cannot"] = Value::from(
+            "each has no place of its own, is held by a joint, or is on the screen alone",
+        );
+    }
+
+    told
 }
 
 pub fn opened(open: &Open, registry: &Registry) -> Value {

@@ -752,7 +752,7 @@ fn asks_for_shapes(
     );
 }
 
-pub(crate) fn asks_for_every_shape(world: &World, shot: &Shot<'_>) {
+fn asks_for_every_shape(world: &World, shot: &Shot<'_>) {
     let view = shot.view.drawn();
     let basis = Basis::of(&view, shot.effort.traced.of(shot.size));
 
@@ -762,6 +762,20 @@ pub(crate) fn asks_for_every_shape(world: &World, shot: &Shot<'_>) {
         (view.position, &basis, shot.size),
         (&mut 0, true),
     );
+}
+
+impl World {
+    pub fn brings_every_shape_wanted(&mut self, shots: &[Shot<'_>]) -> Result<()> {
+        self.forgets_what_was_asked();
+
+        for shot in shots {
+            asks_for_every_shape(self, shot);
+        }
+
+        self.settles_what_was_asked()?;
+
+        Ok(())
+    }
 }
 
 impl Eye {

@@ -19,7 +19,7 @@ use crate::{
     developing::Developing,
     display::display_for,
     error::{Error, Result},
-    eye::{Effort, Eye, Shot, asks_for_every_shape},
+    eye::{Effort, Eye, Shot},
     eyes::{EyeId, Eyes, Glance, Onlooking},
     footage::{Footage, screened_into},
     gpu::Gpu,
@@ -620,13 +620,7 @@ impl Studio {
     }
 
     pub fn brings_what_is_wanted(&mut self, world: &mut World, shots: &[Shot<'_>]) -> Result<()> {
-        world.forgets_what_was_asked();
-
-        for shot in shots {
-            asks_for_every_shape(world, shot);
-        }
-
-        world.settles_what_was_asked()?;
+        world.brings_every_shape_wanted(shots)?;
 
         for _ in 0..TIMES_ASKED {
             if !world.streams_anything() {

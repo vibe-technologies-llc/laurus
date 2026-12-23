@@ -13,6 +13,9 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use glam::DVec3;
+use laurus_asset::Plain;
+use laurus_runtime::hills_into;
 use laurus_scene::{Id, Lamp, MaterialFile, Model, Place, Registry, Scene};
 use serde_json::{Value, json};
 
@@ -50,6 +53,56 @@ version = 1
 
 [entities.tree]
 place.at = [2.0, 0.0, 0.0]
+";
+const TIDY: f64 = 2e-3;
+const SHELVES: &str = "scenes/shelves.toml";
+const WITH_THINGS_IN_THE_AIR: &str = "laurus = \"scene\"
+version = 1
+
+[entities.ground]
+model.file = \"models/ground.glb\"
+
+[entities.table]
+place.at = [0.0, 0.0, 0.0]
+model.file = \"models/box.glb\"
+
+[entities.cup]
+name = \"The cup\"
+place = { at = [0.1, 2.6, 0.1], scale = 0.25 }
+model.file = \"models/box.glb\"
+
+[entities.book]
+place = { at = [0.0, 4.0, 0.0], scale = 0.5 }
+model.file = \"models/box.glb\"
+
+[entities.ramp]
+place = { at = [6.0, 0.5, 0.0], roll = 20.0, scale = 3.0 }
+model.file = \"models/box.glb\"
+
+[entities.sled]
+place = { at = [6.0, 6.0, 0.0], scale = 0.5 }
+model.file = \"models/box.glb\"
+
+[entities.kite]
+name = \"The kite\"
+place.at = [90.0, 5.0, 0.0]
+model.file = \"models/box.glb\"
+
+[entities.rules]
+script.file = \"scripts/lamp.rhai\"
+
+[entities.valley]
+place.at = [5000.0, -20.0, 0.0]
+region.reach = 60.0
+
+[entities.meadow]
+parent = \"valley\"
+model.file = \"models/ground.glb\"
+
+[entities.crate]
+parent = \"valley\"
+place.at = [3.0, 200.0, 2.0]
+model.file = \"models/box.glb\"
 ";
 const LAMP: &str = "let turns = 0;
 
@@ -1003,6 +1056,230 @@ fn a_material_written_as_it_is_described_is_among_the_files_and_worn() {
 
     assert!(found.to_string().contains(OAK), "{found}");
     assert_eq!(model.wears, OAK);
+
+    client.ends_well();
+}
+
+fn a_project_with_things_in_the_air() -> Scratch {
+    let scratch = Scratch::made();
+    let models = scratch.project().join("models");
+
+    fs::create_dir_all(&models).expect("a folder");
+
+    for plain in [Plain::Ground, Plain::Box] {
+        fs::write(models.join(format!("{}.glb", plain.name())), plain.as_glb()).expect("a model");
+    }
+
+    fs::write(scratch.project().join(SHELVES), WITH_THINGS_IN_THE_AIR).expect("a scene");
+    scratch
+}
+
+fn place_of(client: &mut Client, entity: &str) -> Value {
+    let read = client.does(
+        "read_entities",
+        json!({ "scene": SHELVES, "ids": [entity] }),
+    );
+    let read = &read["entities"][0];
+
+    match &read["stands_in_the_scene"] {
+        Value::Null => read["parts"]["place"].clone(),
+        stands => stands.clone(),
+    }
+}
+
+fn stands(client: &mut Client, entity: &str) -> DVec3 {
+    let place = place_of(client, entity);
+
+    DVec3::from_array([0, 1, 2].map(|axis| place["at"][axis].as_f64().expect("a place")))
+}
+
+fn ids_told(told: &Value) -> Vec<&str> {
+    told.as_array()
+        .expect("a list")
+        .iter()
+        .map(|one| one["id"].as_str().expect("an id"))
+        .collect()
+}
+
+#[test]
+fn an_agent_sets_things_down_one_upon_another_and_is_told_by_name_what_nothing_lies_under() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = a_project_with_things_in_the_air();
+    let mut client = scratch.client();
+
+    let kite = stands(&mut client, "kite");
+    let named = json!({ "scene": SHELVES, "ids": ["book", "cup", "kite", "rules"] });
+
+    let told = client.does("set_down", named.clone());
+
+    let cup = stands(&mut client, "cup");
+    let book = stands(&mut client, "book");
+
+    assert!(cup.distance(DVec3::new(0.1, 0.625, 0.1)) < TIDY, "{cup}");
+    assert!(book.distance(DVec3::new(0.0, 1.0, 0.0)) < TIDY, "{book}");
+    assert_eq!(stands(&mut client, "kite"), kite);
+    assert_eq!(ids_told(&told["set_down"]), ["book", "cup"]);
+    assert_eq!(told["set_down"][1]["name"], "The cup");
+    assert!(
+        (told["set_down"][1]["came_down_by"]
+            .as_f64()
+            .expect("metres")
+            - 1.975)
+            .abs()
+            < TIDY
+    );
+    assert_eq!(
+        told["nothing_lies_under"],
+        json!([{ "id": "kite", "name": "The kite" }])
+    );
+    assert_eq!(ids_told(&told["cannot_be_set_down"]), ["rules"]);
+    assert_eq!(told["scene"]["undo_would_undo"], "set down");
+
+    let again = client.does("set_down", named);
+
+    assert_eq!(again["set_down"][0]["came_down_by"], 0.0);
+    assert!(stands(&mut client, "book").distance(book) < TIDY);
+
+    client.does("undo", json!({ "scene": SHELVES }));
+
+    let opened = client.does("open_scene", json!({ "scene": SHELVES }));
+
+    assert_eq!(opened["undo_would_undo"], Value::Null);
+    assert_eq!(stands(&mut client, "book").y, 4.0);
+    assert_eq!(stands(&mut client, "cup").y, 2.6);
+
+    client.ends_well();
+}
+
+#[test]
+fn an_agent_sets_a_thing_down_turned_as_it_is_or_leaned_with_the_slope() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = a_project_with_things_in_the_air();
+    let mut client = scratch.client();
+
+    let ramp = stands(&mut client, "ramp");
+    let slope = DVec3::new(-20f64.to_radians().sin(), 20f64.to_radians().cos(), 0.0);
+    let roll = |client: &mut Client| place_of(client, "sled")["roll"].as_f64().unwrap_or(0.0);
+
+    client.does("set_down", json!({ "scene": SHELVES, "ids": ["sled"] }));
+
+    let upright = stands(&mut client, "sled");
+
+    assert_eq!(roll(&mut client), 0.0);
+    assert!((upright - ramp).dot(slope) > 1.75 + TIDY, "{upright}");
+
+    client.does("undo", json!({ "scene": SHELVES }));
+    client.does(
+        "set_down",
+        json!({ "scene": SHELVES, "ids": ["sled"], "leans_with_the_slope": true }),
+    );
+
+    let leaned = stands(&mut client, "sled");
+
+    assert!((roll(&mut client) - 20.0).abs() < 0.05);
+    assert!(((leaned - ramp).dot(slope) - 1.75).abs() < TIDY, "{leaned}");
+
+    client.ends_well();
+}
+
+#[test]
+fn what_stands_high_over_a_region_far_from_all_else_is_set_down_on_what_is_brought_in_there() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = a_project_with_things_in_the_air();
+    let mut client = scratch.client();
+
+    let told = client.does(
+        "set_down",
+        json!({ "scene": SHELVES, "ids": ["cup", "crate"] }),
+    );
+
+    let cup = stands(&mut client, "cup");
+    let landed = stands(&mut client, "crate");
+
+    assert_eq!(told["nothing_lies_under"], json!([]));
+    assert!((cup.y - 0.625).abs() < TIDY, "{cup}");
+    assert!(
+        landed.distance(DVec3::new(5003.0, -19.25, 2.0)) < TIDY,
+        "{landed}"
+    );
+
+    client.does("undo", json!({ "scene": SHELVES }));
+
+    assert_eq!(stands(&mut client, "crate").y, 180.0);
+    assert_eq!(stands(&mut client, "cup").y, 2.6);
+
+    client.ends_well();
+}
+
+#[test]
+fn what_falls_far_onto_hills_lies_where_it_would_had_it_been_let_down_from_close_by() {
+    const HILLS: &str = "scenes/hills.toml";
+    const OVER_HILLS: &str = "laurus = \"scene\"
+version = 1
+
+[entities.hills]
+terrain = { heights = \"models/hills.png\", across = 256.0, rises = 60.0 }
+
+[entities.post]
+place = { at = [31.0, 900.0, 17.0], scale = 0.25 }
+model.file = \"models/box.glb\"
+";
+
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = a_project_with_things_in_the_air();
+
+    fs::write(scratch.project().join(HILLS), OVER_HILLS).expect("a scene");
+    hills_into(&scratch.project().join("models/hills.png"), 1025, 7).expect("hills");
+
+    let mut client = scratch.client();
+
+    let mut came_down = || {
+        client.does("set_down", json!({ "scene": HILLS, "ids": ["post"] }))["set_down"][0]["came_down_by"]
+            .as_f64()
+            .expect("metres")
+    };
+
+    let fell = came_down();
+    let fell_again = came_down();
+
+    assert!(fell > 200.0, "{fell}");
+    assert!(fell_again.abs() < TIDY, "{fell_again}");
+
+    client.ends_well();
+}
+
+#[test]
+fn what_is_not_there_and_a_flat_scene_are_refused_before_anything_is_set_down() {
+    let scratch = a_project_with_things_in_the_air();
+    let mut client = scratch.client();
+
+    let unknown = client.is_refused(
+        "set_down",
+        json!({ "scene": SHELVES, "ids": ["cup", "cap"] }),
+    );
+
+    client.does(
+        "change_scene",
+        json!({ "scene": SHELVES, "changes": [{ "do": "set", "parts": { "flat": {} } }] }),
+    );
+
+    let flat = client.is_refused("set_down", json!({ "scene": SHELVES, "ids": ["cup"] }));
+
+    assert!(unknown.contains("no entity cap; near it: cup"), "{unknown}");
+    assert!(flat.contains("nothing lies under anything"), "{flat}");
+    assert_eq!(stands(&mut client, "cup").y, 2.6);
 
     client.ends_well();
 }

@@ -51,6 +51,19 @@ agent started is the one it speaks to and signals. No window is opened, and noth
   `an_entity_is_hung_right_before_or_after_another_and_what_cannot_be_is_refused`,
   `what_is_added_or_placed_stands_right_before_or_after_the_sibling_named`); lists stay in the order of ids, which
   their pages go by, and tell an entity's `order` where it has one.
+- **`set_down` sets things down as G does for a person** (`lowering.rs`; *G sets down all that is chosen* in `editor.md`): the same
+  lines, the same falls and the same slope, one deed over all that is named
+  (`an_agent_sets_things_down_one_upon_another_and_is_told_by_name_what_nothing_lies_under`,
+  `an_agent_sets_a_thing_down_turned_as_it_is_or_leaned_with_the_slope`). It says how far each came down, names what nothing lies under, which
+  stays, and what has no place to be set down by. A flat scene is refused, as is an id that is not there, before a graphics card is asked for.
+  - **An agent has no eye, so it is looked at from beside each thing** (`neighbourhoods`): what stands within 30 m of the lowest is let down together from
+    just above it, then the lowest of the rest, since a far region is not brought in and far ground is coarse
+    (`what_stands_high_over_a_region_far_from_all_else_is_set_down_on_what_is_brought_in_there`). The shapes it may lie on are brought as fine as a look
+    down at each thing by itself wants them (`brings_every_shape_wanted`), and no texture is waited for.
+  - **What fell more than 20 m is let down again from where it came to**, or it would lie on the ground as it is seen from high up
+    (`what_falls_far_onto_hills_lies_where_it_would_had_it_been_let_down_from_close_by`).
+  - One `Leadsman` lets all lines of a call down. It holds a `Studio`, and one made for every neighbourhood took 78 s for a hundred things spread
+    over 1.4 km where this takes 2.6, in a debug build.
 - **What another program wrote is taken up before anything is done to a scene** (`Held::takes`), by
   `takes_up_what_was_written_elsewhere`, so a person with the same scene open in the editor loses nothing and neither does the
   agent (`what_is_saved_is_read_by_others_and_what_others_wrote_is_kept`). Nothing is written before `save_scene`.

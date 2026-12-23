@@ -599,6 +599,25 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
 }
 
 impl Shown {
+    fn wholly_seen_by<'a>(
+        &'a self,
+        view: &View,
+        (size, lit): (Size, Lit),
+        (waters, rivers): (&'a Waters, &Rivers),
+    ) -> Pictured<'a> {
+        Pictured {
+            scene: self.scene_seen_from(view.position, waters, rivers),
+            view: *view,
+            effort: Effort {
+                lit,
+                ..Effort::REFERENCE
+            },
+            size,
+            since_the_last: Duration::MAX,
+            reveals: None,
+        }
+    }
+
     fn scene_seen_from<'a>(&'a self, eye: DVec3, waters: &'a Waters, rivers: &Rivers) -> Scene<'a> {
         let beneath = self
             .under_water
@@ -2276,22 +2295,35 @@ impl Stage {
         });
         let shots: Vec<Pictured<'_>> = views
             .iter()
-            .map(|view| Pictured {
-                scene: shown.scene_seen_from(view.position, waters, rivers),
-                view: *view,
-                effort: Effort {
-                    lit,
-                    ..Effort::REFERENCE
-                },
-                size,
-                since_the_last: Duration::MAX,
-                reveals: None,
-            })
+            .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, rivers)))
             .chain(of_other_eyes)
             .collect();
 
         studio
             .brings_what_is_wanted(world, &shots)
+            .map_err(|source| Error::Render { source })
+    }
+
+    pub(crate) fn brings_every_shape_wanted(&mut self, views: &[View], size: Size) -> Result<()> {
+        let lit = self.lit();
+        let Self {
+            world,
+            shown,
+            waters,
+            rivers,
+            finer,
+            ..
+        } = self;
+
+        finer.wait_for_what_comes(world);
+
+        let shots: Vec<Pictured<'_>> = views
+            .iter()
+            .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, rivers)))
+            .collect();
+
+        world
+            .brings_every_shape_wanted(&shots)
             .map_err(|source| Error::Render { source })
     }
 

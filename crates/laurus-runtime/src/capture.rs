@@ -249,6 +249,30 @@ pub fn frames_told(
     Ok(told)
 }
 
+pub struct Leadsman {
+    studio: Studio,
+}
+
+impl Leadsman {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
+        Studio::new(gpu)
+            .map(|studio| Self { studio })
+            .map_err(|source| Error::Render { source })
+    }
+
+    pub fn sounds_once_all_is_here(
+        &mut self,
+        stage: &mut Stage,
+        (view, looks): (View, &[View]),
+        size: Size,
+        plumbs: &Plumbs,
+    ) -> Result<Sounded> {
+        stage.brings_every_shape_wanted(looks, size)?;
+
+        sounded_by(&mut self.studio, stage, view, size, plumbs)
+    }
+}
+
 pub fn sounded_under(
     gpu: &Gpu,
     stage: &mut Stage,
@@ -256,7 +280,18 @@ pub fn sounded_under(
     size: Size,
     plumbs: &Plumbs,
 ) -> Result<Sounded> {
-    let render = |source| Error::Render { source };
+    let mut studio = Studio::new(gpu).map_err(|source| Error::Render { source })?;
+
+    sounded_by(&mut studio, stage, view, size, plumbs)
+}
+
+fn sounded_by(
+    studio: &mut Studio,
+    stage: &Stage,
+    view: View,
+    size: Size,
+    plumbs: &Plumbs,
+) -> Result<Sounded> {
     let shot = Shot {
         scene: stage.scene_seen_from(view.position),
         view,
@@ -269,9 +304,9 @@ pub fn sounded_under(
         reveals: None,
     };
 
-    Studio::new(gpu)
-        .and_then(|mut studio| studio.sounds(&stage.world, &mut Eye::new(), &shot, plumbs))
-        .map_err(render)
+    studio
+        .sounds(&stage.world, &mut Eye::new(), &shot, plumbs)
+        .map_err(|source| Error::Render { source })
 }
 
 pub fn settled_picture(

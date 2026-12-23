@@ -137,6 +137,10 @@ pub enum Refusal {
         "nothing is saved yet: {files} place this scene and still say an id that changed. Say elsewhere: rename to write the new id there too, or leave to keep them as they are, where what they say of it does nothing"
     )]
     NamedElsewhere { files: NamedIn },
+    #[error(
+        "{scene} is flat, and in a flat scene nothing lies under anything: set place.at instead"
+    )]
+    NothingLiesUnderInAFlatScene { scene: String },
     #[error("the scene has no view {name}{near}")]
     NoSuchView { name: String, near: Near },
     #[error("either a file or a text is to be checked")]

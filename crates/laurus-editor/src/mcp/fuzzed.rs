@@ -18,7 +18,8 @@ use super::{
 use crate::log::Messages;
 
 const LONGEST_LINE: usize = 512;
-const NEEDS_A_DEVICE_TIME_OR_THE_DISK: [&str; 4] = ["capture", "play", "cook", "save_scene"];
+const NEEDS_A_DEVICE_TIME_OR_THE_DISK: [&str; 5] =
+    ["capture", "play", "cook", "save_scene", "set_down"];
 const YARD: &str = "yard.toml";
 const STREET: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\n\n[entities.post]\nname = \"Post\"\nplace.at = [1.0, 0.0, 0.0]\n\n[entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 3.0, 0.0]\nlamp.lumens = 900.0\nscript = { file = \"lamp.rhai\", speed = 2.0 }\n";
 const WORDS: [&str; 63] = [

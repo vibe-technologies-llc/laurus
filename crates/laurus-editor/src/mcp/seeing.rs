@@ -19,6 +19,7 @@ use super::{
     refusal::{Near, Refusal, Result},
     telling,
 };
+use crate::document::Document;
 
 const FRAME: Duration = Duration::from_nanos(16_666_667);
 const FRAMES_OF_A_PICTURE: u32 = 64;
@@ -154,7 +155,12 @@ fn needs_a_stage(scene: &Scene) -> bool {
     })
 }
 
-fn follows(stage: &mut Stage, scene: &Scene, script: Option<&str>, open: &Open) -> Result<()> {
+fn follows(
+    stage: &mut Stage,
+    scene: &Scene,
+    script: Option<&str>,
+    document: &Document,
+) -> Result<()> {
     if let Some(script) = script {
         knows_the_script(&mut stage.game, script)?;
     }
@@ -172,10 +178,7 @@ fn follows(stage: &mut Stage, scene: &Scene, script: Option<&str>, open: &Open) 
         stage.change(scene, &changed, whole)?;
     }
 
-    stage
-        .game
-        .world
-        .insert_resource(open.document.prefabs().clone());
+    stage.game.world.insert_resource(document.prefabs().clone());
     stage.advance(Duration::ZERO);
 
     Ok(())
@@ -437,30 +440,30 @@ impl Seeing {
         self.gpu = None;
     }
 
-    fn stage_of(
+    pub(super) fn stage_of(
         &mut self,
-        open: &Open,
+        (named, document): (&str, &Document),
         (scene, script): (&Scene, Option<&str>),
         folders: &Folders,
     ) -> Result<(&Gpu, &mut Stage)> {
         let gpu = device(&mut self.gpu, folders)?;
 
-        let seen = match self.seen.take().filter(|seen| seen.scene == open.scene) {
+        let seen = match self.seen.take().filter(|seen| seen.scene == named) {
             Some(seen) => seen,
 
             None => Seen {
-                scene: open.scene.clone(),
-                stage: Stage::open_to_edit(gpu, open.document.path(), folders, Game::default())?,
+                scene: named.to_owned(),
+                stage: Stage::open_to_edit(gpu, document.path(), folders, Game::default())?,
             },
         };
         let seen = self.seen.insert(seen);
 
-        follows(&mut seen.stage, scene, script, open)?;
+        follows(&mut seen.stage, scene, script, document)?;
 
         Ok((gpu, &mut seen.stage))
     }
 
-    fn starts_over_after<T>(&mut self, went: Result<T>) -> Result<T> {
+    pub(super) fn starts_over_after<T>(&mut self, went: Result<T>) -> Result<T> {
         if matches!(went, Err(Refusal::Engine { .. })) {
             self.seen = None;
         }
@@ -487,7 +490,11 @@ impl Seeing {
         shot: &Shot<'_>,
         halt: &Halt,
     ) -> Result<Picture> {
-        let (gpu, stage) = self.stage_of(open, (open.document.scene(), None), folders)?;
+        let (gpu, stage) = self.stage_of(
+            (&open.scene, &open.document),
+            (open.document.scene(), None),
+            folders,
+        )?;
 
         if shot.after.is_zero() && shot.shows != Some(OnShow::Sketches) {
             return pictured(gpu, stage, (shot, Duration::ZERO), halt);
@@ -533,7 +540,11 @@ impl Seeing {
         };
 
         if needs_a_stage(&scene) && self.has_what_brings_models(folders) {
-            let (_, stage) = self.stage_of(open, (&scene, play.script), folders)?;
+            let (_, stage) = self.stage_of(
+                (&open.scene, &open.document),
+                (&scene, play.script),
+                folders,
+            )?;
 
             stage.play(game)?;
 

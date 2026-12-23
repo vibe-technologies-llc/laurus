@@ -15,7 +15,9 @@ use super::{
     seeing::{From, Play, Shot},
     telling::{self, KINDS, Page},
 };
-use crate::{files::Kind as FileKind, following::Following, scripts::tab::text_of};
+use crate::{
+    files::Kind as FileKind, following::Following, scripts::tab::text_of, setting_down::Leans,
+};
 
 const SCENE: &str = "scene";
 const CONTAINS: &str = "contains";
@@ -43,6 +45,7 @@ const TEXT: &str = "text";
 const TOPIC: &str = "topic";
 const ELSEWHERE: &str = "elsewhere";
 const RENAMES_THERE: &str = "rename";
+const LEANS: &str = "leans_with_the_slope";
 const LEAVES_THEM: &str = "leave";
 
 const MOST_ROWS: u32 = 500;
@@ -126,7 +129,7 @@ const THE_LIMIT: Takes = Takes::may(
     "How many at most; 100 when it is not said.",
 );
 
-pub const TOOLS: [Tool; 14] = [
+pub const TOOLS: [Tool; 15] = [
     Tool {
         name: "read_project",
         title: "Read the project",
@@ -220,6 +223,28 @@ pub const TOOLS: [Tool; 14] = [
         ],
         effect: Effect::Overwrites,
         does: change_scene,
+    },
+    Tool {
+        name: "set_down",
+        title: "Set things down",
+        says: "Lets entities down onto what lies under them as it is seen, or up where they are sunk into it a little, as one deed that one undo takes back. Better than working out a height yourself. What hangs from one goes with it. Name a stack whole and it stays a stack. Needs a graphics card. Says how far each came down, and by name what nothing lies under, which stays where it is.",
+        takes: &[
+            THE_SCENE,
+            Takes::needed(
+                IDS,
+                Kind::Texts {
+                    most: MOST_READ_AT_ONCE,
+                },
+                "The ids of the entities to set down.",
+            ),
+            Takes::may(
+                LEANS,
+                Kind::Flag,
+                "Whether each is leaned as what it comes to lie on leans; else it stays turned as it is.",
+            ),
+        ],
+        effect: Effect::Overwrites,
+        does: set_down,
     },
     Tool {
         name: "undo",
@@ -491,6 +516,27 @@ fn change_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> 
         told[SCENE] = telling::unsaved(open);
 
         Ok(told.into())
+    })
+}
+
+fn set_down(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
+    let ids = given.ids(IDS)?;
+    let leans = if given.flag(LEANS) {
+        Leans::WithTheSlope
+    } else {
+        Leans::AsItStands
+    };
+
+    with_the_scene(held, given, |held, open| {
+        for id in &ids {
+            super::held::entity_in(&open.scene, &open.document, id)?;
+        }
+
+        let lowered = held
+            .seeing
+            .sets_down(open, &held.folders, (&ids, leans), halt)?;
+
+        Ok(telling::lowered(open, &lowered).into())
     })
 }
 

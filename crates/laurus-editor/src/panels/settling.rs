@@ -26,7 +26,7 @@ const POINTS_CAUGHT_WITHIN: f32 = 10.0;
 const MOST_LINES_LAID_IN_THE_AIR: usize = 32;
 const MOST_CAUGHT_BY: usize = 1 << 16;
 const MOST_THAT_CATCH: usize = 64;
-const SETS_DOWN: &str = "set down";
+pub const SETS_DOWN: &str = "set down";
 
 pub struct SetDown {
     pub leans: Leans,
@@ -34,6 +34,12 @@ pub struct SetDown {
     pub named: &'static str,
     pub hand: Hand,
     pub grip: Option<Grip>,
+}
+
+#[derive(Default)]
+pub struct CameDown<'a> {
+    pub to: Vec<Stood>,
+    pub lie_on_nothing: Vec<&'a Id>,
 }
 
 struct Waiting {
@@ -118,6 +124,22 @@ pub fn falling(document: &Document, stage: &Stage, stood: &[Stood]) -> Vec<Falli
         .collect()
 }
 
+pub fn came_down<'a>(stood: &'a [Stood], fell: &[Fell]) -> CameDown<'a> {
+    let mut came_down = CameDown::default();
+
+    for (stood, fell) in stood.iter().zip(fell) {
+        match *fell {
+            Fell::ToWhereItStands(at) => came_down.to.push(Stood {
+                at,
+                ..stood.clone()
+            }),
+            Fell::Nowhere => came_down.lie_on_nothing.push(&stood.id),
+        }
+    }
+
+    came_down
+}
+
 fn told_of(document: &Document, lie_on_nothing: &[&Id]) -> Option<String> {
     let called = |id: &Id| {
         document
@@ -161,25 +183,7 @@ impl Settling {
             return;
         };
         let fell = self.sounding.fell(&self.falling, met);
-        let to: Vec<Stood> = self
-            .stood
-            .iter()
-            .zip(&fell)
-            .filter_map(|(stood, fell)| match *fell {
-                Fell::ToWhereItStands(at) => Some(Stood {
-                    at,
-                    ..stood.clone()
-                }),
-                Fell::Nowhere => None,
-            })
-            .collect();
-        let lie_on_nothing: Vec<&Id> = self
-            .stood
-            .iter()
-            .zip(&fell)
-            .filter(|(_, fell)| **fell == Fell::Nowhere)
-            .map(|(stood, _)| &stood.id)
-            .collect();
+        let CameDown { to, lie_on_nothing } = came_down(&self.stood, &fell);
 
         if self.how.grip.is_none()
             && let Some(said) = told_of(document, &lie_on_nothing)
