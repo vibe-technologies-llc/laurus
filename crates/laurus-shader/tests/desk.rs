@@ -5,9 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_shader::{
-    Desk, Error, Holds, PropertyKind, Sources, Unheld, Vocabulary, WorkedOut, worked_out,
-};
+use laurus_core::{PictureOf, PropertyKind};
+use laurus_shader::{Desk, Error, Sources, Unheld, Vocabulary, WorkedOut, worked_out};
 
 use crate::scratch;
 
@@ -101,7 +100,7 @@ fn a_text_is_worked_out_with_what_it_declares_in_the_order_it_does() {
                 4,
                 "",
                 PropertyKind::Picture {
-                    holds: Holds::Relief
+                    of: PictureOf::Relief
                 }
             ),
             ("isOn", 6, "", PropertyKind::Switch { usual: true }),

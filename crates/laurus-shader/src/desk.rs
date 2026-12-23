@@ -8,10 +8,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+use laurus_core::Property;
+
 use crate::{
     error::{Error, Op, Result},
     gathered::{Sources, VOCABULARY},
-    property::{Property, properties_in},
+    property::properties_in,
     slangc, spirv,
 };
 

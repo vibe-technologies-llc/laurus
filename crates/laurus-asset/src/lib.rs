@@ -25,6 +25,7 @@ mod stored;
 mod terrain;
 mod texture;
 mod tidied;
+mod worked;
 
 pub use crate::{
     breaking::{Cutout, Cutting, FlatChip, Uncut},
@@ -57,4 +58,5 @@ pub use crate::{
     },
     texture::{Cover, Levels, Role, Since, Texture},
     tidied::{Change, Tidied},
+    worked::SurfaceWorked,
 };

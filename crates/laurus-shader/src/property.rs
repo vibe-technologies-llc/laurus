@@ -1,5 +1,6 @@
 use std::{fmt, path::Path};
 
+use laurus_core::{MOST_PROPERTIES, PictureOf, Property, PropertyKind as Kind};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -10,49 +11,7 @@ use crate::{
 
 const GIVEN_AS: &str = "laurusProperties";
 const BYTES_OF_A_WORD: u32 = 4;
-const MOST_PROPERTIES: usize = 64;
 const PICTURE: &str = "Picture";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Holds {
-    Colour,
-    Relief,
-    Finish,
-    Data,
-}
-
-impl Holds {
-    pub const ALL: [Self; 4] = [Self::Colour, Self::Relief, Self::Finish, Self::Data];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Colour => "colour",
-            Self::Relief => "relief",
-            Self::Finish => "finish",
-            Self::Data => "data",
-        }
-    }
-
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|holds| holds.name() == name)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Kind {
-    Number { usual: f32, least: f32, most: f32 },
-    Colour { usual: [f32; 3] },
-    Switch { usual: bool },
-    Picture { holds: Holds },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Property {
-    pub name: String,
-    pub hint: String,
-    pub kind: Kind,
-    pub word: u32,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unheld {
@@ -163,7 +122,7 @@ impl Field {
                     .unwrap_or(Some([0.0, 0.0, 1.0]))
                     .ok_or(Unheld::Saying)?;
 
-                if least >= most || !(least..=most).contains(&usual) {
+                if !(Kind::Number { usual, least, most }).is_whole() {
                     return Err(Unheld::Range);
                 }
 
@@ -197,16 +156,16 @@ impl Field {
             }
 
             Type::Struct { name, .. } if name == PICTURE => {
-                let holds = match self.said("Picture") {
-                    None => Some(Holds::Data),
-                    Some([Value::String(name)]) => Holds::named(name),
+                let of = match self.said("Picture") {
+                    None => Some(PictureOf::Data),
+                    Some([Value::String(name)]) => PictureOf::named(name),
                     Some(_) => None,
                 };
 
                 (
                     "Picture",
                     Kind::Picture {
-                        holds: holds.ok_or(Unheld::Saying)?,
+                        of: of.ok_or(Unheld::Saying)?,
                     },
                 )
             }

@@ -260,6 +260,20 @@ fn within_the_project(folder: &Path, named: &Path) -> Option<PathBuf> {
     Some(path)
 }
 
+fn as_seen_from(folder: &Path, path: &Path) -> PathBuf {
+    let shared = folder
+        .components()
+        .zip(path.components())
+        .take_while(|(one, other)| one == other)
+        .count();
+    let up = folder
+        .components()
+        .skip(shared)
+        .map(|_| Component::ParentDir);
+
+    up.chain(path.components().skip(shared)).collect()
+}
+
 fn spelt(asked: &Asked) -> Vec<String> {
     match asked.by {
         By::Path => vec![asked.named.clone()],
@@ -356,7 +370,14 @@ impl Sources {
     pub fn digest(&self) -> [u8; 32] {
         let mut digest = blake3::Hasher::new();
 
-        for (path, text) in &self.files {
+        let folder = self.main.parent().unwrap_or(Path::new(""));
+        let as_seen_from_the_main: BTreeMap<PathBuf, &String> = self
+            .files
+            .iter()
+            .map(|(path, text)| (as_seen_from(folder, path), text))
+            .collect();
+
+        for (path, text) in as_seen_from_the_main {
             let path = path.as_os_str().as_encoded_bytes();
 
             digest.update(&(path.len() as u64).to_le_bytes());
@@ -365,7 +386,7 @@ impl Sources {
             digest.update(text.as_bytes());
         }
 
-        digest.update(self.main.as_os_str().as_encoded_bytes());
+        digest.update(self.main.file_name().unwrap_or_default().as_encoded_bytes());
 
         *digest.finalize().as_bytes()
     }
@@ -432,6 +453,40 @@ mod tests {
                 "shared/noise-of.slang"
             ]
         );
+    }
+
+    #[test]
+    fn a_folder_moved_whole_is_the_same_sources_and_a_text_changed_or_renamed_is_not() {
+        let digest = |files: &[(&str, &str)]| gathered(files).expect("sources").digest();
+        let own = digest(&[
+            ("looks/a.slang", "import \"../b.slang\";"),
+            ("b.slang", "b"),
+        ]);
+
+        assert_eq!(
+            own,
+            digest(&[
+                ("packs/x/looks/a.slang", "import \"../b.slang\";"),
+                ("packs/x/b.slang", "b"),
+            ])
+        );
+
+        for other in [
+            [
+                ("looks/a.slang", "import \"../b.slang\";"),
+                ("b.slang", "c"),
+            ],
+            [
+                ("looks/c.slang", "import \"../b.slang\";"),
+                ("b.slang", "b"),
+            ],
+            [
+                ("looks/a.slang", "import \"../d/b.slang\";"),
+                ("d/b.slang", "b"),
+            ],
+        ] {
+            assert_ne!(own, digest(&other));
+        }
     }
 
     #[test]

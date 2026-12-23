@@ -1,11 +1,12 @@
 use std::path::{Component, Path};
 
+use laurus_core::PropertyKind;
 use laurus_fuzz::{Fuzzer, Verdict};
 
 use crate::{
     desk::{MOST_MESSAGES, messages_in},
     gathered::Sources,
-    property::{Kind, properties_in},
+    property::properties_in,
 };
 
 const FILE: &str = "looks/moss.slang";
@@ -115,13 +116,16 @@ fn a_reflection_of_any_text_is_properties_each_within_its_range_or_refused() {
 
         for property in properties.iter().flatten() {
             match property.kind {
-                Kind::Number { usual, least, most } => {
+                PropertyKind::Number { usual, least, most } => {
                     assert!(least < most && (least..=most).contains(&usual));
                     assert!(least.is_finite() && most.is_finite());
                 }
 
-                Kind::Colour { usual } => assert!(usual.iter().all(|part| part.is_finite())),
-                Kind::Switch { .. } | Kind::Picture { .. } => {}
+                PropertyKind::Colour { usual } => {
+                    assert!(usual.iter().all(|part| part.is_finite()))
+                }
+
+                PropertyKind::Switch { .. } | PropertyKind::Picture { .. } => {}
             }
         }
 

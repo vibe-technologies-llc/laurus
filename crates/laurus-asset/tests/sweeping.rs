@@ -6,8 +6,8 @@ use std::{
 };
 
 use laurus_asset::{
-    Cutting, Error, Kind, Library, Made, Model, Plain, Role, Step, Swept, Why, imported,
-    name_of_a_model, write_stored,
+    Cutting, Error, Kind, Library, Made, Model, Plain, Role, Step, SurfaceWorked, Swept, Why,
+    imported, name_of_a_model, write_stored,
 };
 
 use crate::{
@@ -38,12 +38,19 @@ fn unused_for(path: &Path, days: u32) {
 }
 
 fn all_in(library: &Library) -> Vec<PathBuf> {
-    let mut all: Vec<PathBuf> = ["models", "textures", "pictures", "portraits", "panoramas"]
-        .into_iter()
-        .filter_map(|shelf| fs::read_dir(library.folder().join(shelf)).ok())
-        .flatten()
-        .map(|entry| entry.expect("a file").path())
-        .collect();
+    let mut all: Vec<PathBuf> = [
+        "models",
+        "textures",
+        "pictures",
+        "portraits",
+        "panoramas",
+        "surfaces",
+    ]
+    .into_iter()
+    .filter_map(|shelf| fs::read_dir(library.folder().join(shelf)).ok())
+    .flatten()
+    .map(|entry| entry.expect("a file").path())
+    .collect();
 
     all.sort();
 
@@ -335,6 +342,43 @@ fn a_picture_cooked_by_itself_is_no_orphan_and_is_taken_from_among_the_textures_
             .made,
         Made::Before
     );
+}
+
+#[test]
+fn a_surface_worked_out_is_kept_by_its_sources_and_goes_by_its_age() {
+    let bench = Bench::set_up();
+
+    let worked = SurfaceWorked {
+        vocabulary: [1; 32],
+        compiler: "2026.18.2".to_owned(),
+        properties: Vec::new(),
+        words: vec![1, 2, 3],
+    };
+    let [before, now] = [[3; 32], [4; 32]];
+
+    for sources in [&before, &now] {
+        bench
+            .library
+            .keeps_a_worked_surface(sources, &worked)
+            .expect("it is kept");
+    }
+
+    assert_eq!(
+        bench.library.worked_surface(&before).expect("it is there"),
+        worked
+    );
+    assert!(bench.library.worked_surface(&[5; 32]).is_err());
+
+    let [before, now] =
+        [before, now].map(|sources| bench.library.path_of_a_worked_surface(&sources));
+
+    unused_for(&before, 40);
+
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("a sweep")),
+        [(before.as_path(), Why::LongUnused)]
+    );
+    assert_eq!(all_in(&bench.library), [now]);
 }
 
 fn an_even_sky(light: u8) -> Vec<u8> {

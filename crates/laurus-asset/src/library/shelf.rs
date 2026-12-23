@@ -20,6 +20,7 @@ pub const MODELS_COOKED_AS: u32 = 16;
 pub const CUT_AS: u32 = 1;
 pub const PANORAMAS_COOKED_AS: u32 = 1;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
+pub const SURFACES_WORKED_AS: u32 = 1;
 
 const NOT_SAID: u32 = 0;
 const BYTES_OF_A_NUMBER: usize = 4;
@@ -78,6 +79,14 @@ pub const PORTRAITS: Shelf = Shelf {
     steps: &[],
     says_how_since: 1,
     today: &[PORTRAITS_DRAWN_AS],
+};
+
+pub const SURFACES: Shelf = Shelf {
+    folder: "surfaces",
+    kind: Kind::Worked,
+    steps: &[],
+    says_how_since: 1,
+    today: &[SURFACES_WORKED_AS],
 };
 
 pub struct Shelf {

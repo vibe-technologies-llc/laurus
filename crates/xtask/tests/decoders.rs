@@ -52,6 +52,7 @@ const STORED: &[&str] = &[
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
     "a_portrait_of_any_bytes_is_a_picture_or_refused",
     "a_panorama_of_any_bytes_is_whole_or_refused",
+    "a_worked_surface_of_any_bytes_is_whole_or_refused",
 ];
 const TEXTURES: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
@@ -258,6 +259,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(TEXTURES_BY_LEVELS),
     ),
     ("laurus-asset/src/tidied.rs", LeftOut(MadeByUsInMemory)),
+    ("laurus-asset/src/worked.rs", TriedBy(STORED)),
     ("laurus-audio/src/clip.rs", TriedBy(SOUNDS)),
     ("laurus-audio/src/desk.rs", TriedBy(SOUNDS)),
     ("laurus-audio/src/guarded.rs", TriedBy(SOUNDS)),

@@ -18,5 +18,5 @@ pub use crate::{
     error::{Error, Op, Result, Unmirrored},
     gathered::Sources,
     program::{Binding, Count, Entry, Field, Kind, Program, Scalar, Shape, Stage, Struct},
-    property::{Holds, Kind as PropertyKind, Property, Unheld},
+    property::Unheld,
 };

@@ -20,7 +20,7 @@ use crate::{
     files,
     library::shelf::{
         CUT_AS, MODELS, MODELS_COOKED_AS, PANORAMAS, PANORAMAS_COOKED_AS, PICTURES, PORTRAITS,
-        PORTRAITS_DRAWN_AS, Shelf, TEXTURES, TEXTURES_COOKED_AS,
+        PORTRAITS_DRAWN_AS, SURFACES, SURFACES_WORKED_AS, Shelf, TEXTURES, TEXTURES_COOKED_AS,
     },
     model::{
         BYTES_OF_A_NAME, Model,
@@ -30,6 +30,7 @@ use crate::{
     picture::{Picture, as_png, decoded, misread_of},
     texture::{Levels, Role, Since, Texture, is_in_blocks},
     tidied::Tidied,
+    worked::SurfaceWorked,
 };
 
 pub const COOKED: &str = "cooked";
@@ -37,6 +38,7 @@ pub const COOKED: &str = "cooked";
 const WHOLE: Since = Since::Level(0);
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 const MOST_BYTES_OF_A_PORTRAIT: u64 = 1 << 22;
+const MOST_BYTES_OF_A_WORKED_SURFACE: u64 = 1 << 25;
 const MOST_ACROSS_A_PORTRAIT: u32 = 1024;
 
 #[derive(Clone, Debug, Default)]
@@ -155,6 +157,10 @@ fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
     named(b"portrait", PORTRAITS_DRAWN_AS, &[model])
 }
 
+fn name_of_a_worked_surface(sources: &[u8]) -> [u8; BYTES_OF_A_NAME] {
+    named(b"surface", SURFACES_WORKED_AS, &[sources])
+}
+
 pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
     let picture = decoded(png)?;
 
@@ -265,6 +271,42 @@ impl Library {
 
     pub fn path_of_portrait(&self, model: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
         self.path_on(&PORTRAITS, &name_of_a_portrait(model))
+    }
+
+    pub fn path_of_a_worked_surface(&self, sources: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        self.path_on(&SURFACES, &name_of_a_worked_surface(sources))
+    }
+
+    pub fn worked_surface(&self, sources: &[u8; BYTES_OF_A_NAME]) -> Result<SurfaceWorked> {
+        self.wanted.still()?;
+
+        let path = self.path_of_a_worked_surface(sources);
+        let bytes = files::bytes_of(&path).map_err(|source| Error::Reading {
+            path: path.clone(),
+            source,
+        })?;
+
+        if bytes > MOST_BYTES_OF_A_WORKED_SURFACE {
+            return Err(Error::TooLarge {
+                path,
+                bytes,
+                most: MOST_BYTES_OF_A_WORKED_SURFACE,
+            });
+        }
+
+        SURFACES.used(&path, SurfaceWorked::unpacked)
+    }
+
+    pub fn keeps_a_worked_surface(
+        &self,
+        sources: &[u8; BYTES_OF_A_NAME],
+        worked: &SurfaceWorked,
+    ) -> Result<()> {
+        if self.is_packed() {
+            return Ok(());
+        }
+
+        SURFACES.keeps(&self.path_of_a_worked_surface(sources), &worked.packed())
     }
 
     pub(crate) fn name_of_a_model_from(source: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] {

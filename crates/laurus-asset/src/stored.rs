@@ -26,15 +26,17 @@ pub enum Kind {
     Pack,
     Portrait,
     Panorama,
+    Worked,
 }
 
 impl Kind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Texture,
         Self::Model,
         Self::Pack,
         Self::Portrait,
         Self::Panorama,
+        Self::Worked,
     ];
 
     const fn tag(self) -> [u8; 4] {
@@ -44,6 +46,7 @@ impl Kind {
             Self::Pack => *b"PACK",
             Self::Portrait => *b"PORT",
             Self::Panorama => *b"PANO",
+            Self::Worked => *b"WORK",
         }
     }
 }

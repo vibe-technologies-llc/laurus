@@ -30,7 +30,7 @@ use crate::{
     },
     library::{
         Library, portrait_in,
-        shelf::{MODELS, PORTRAITS, TEXTURES},
+        shelf::{MODELS, PORTRAITS, SURFACES, TEXTURES},
         sweep::{is_of_an_unfinished_one, named_as_ours},
     },
     model::{
@@ -71,6 +71,7 @@ use crate::{
         apart::tests::{in_one_piece, with_right_digests as with_right_digests_of_levels},
         is_in_blocks,
     },
+    worked::{SurfaceWorked, tests::one_of_each},
 };
 
 const SQUARE: &str = include_str!("../tests/square.gltf");
@@ -1112,4 +1113,29 @@ fn a_file_of_any_name_in_a_library_is_ours_only_as_we_name_them() {
         assert!(!name.contains('/'), "{name}");
         Verdict::Taken
     });
+}
+
+#[test]
+fn a_worked_surface_of_any_bytes_is_whole_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("surface");
+
+    SURFACES
+        .keeps(&path, &one_of_each().packed())
+        .expect("a surface is kept");
+
+    Fuzzer::of_bytes([fs::read(&path).expect("what was kept")])
+        .sealed_by(|bytes| sealed(bytes, Kind::Worked, &[]))
+        .each(|bytes| {
+            fs::write(&path, bytes).expect("a scratch file");
+
+            let read = SURFACES.looked_into(&path, SurfaceWorked::unpacked);
+
+            for property in read.iter().flat_map(|worked| &worked.properties) {
+                assert!(property.kind.is_whole());
+                assert!(property.word + property.kind.words() <= 144);
+            }
+
+            Verdict::of(&read)
+        });
 }
