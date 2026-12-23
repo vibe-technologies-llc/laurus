@@ -11,8 +11,8 @@ use laurus_scene::{Clock, Flat, Id, Model as Wears, Part, Place, Scene, Standing
 use toml::Table;
 
 use super::{
-    A_SIXTIETH, FAST, RATES, back_from, begun, entity, is_broken, lie, plays_until, section,
-    shards_of,
+    A_SIXTIETH, FAST, RATES, back_from, begun, entity, is_broken, knows_its_pieces, lie,
+    plays_until, section, shards_of,
 };
 use crate::{
     breaking::is_struck,
@@ -401,6 +401,32 @@ fn what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_be
 
             assert!(lowest > -MOST_SUNK_AT_REST, "{lowest}");
         }
+    }
+}
+
+#[test]
+fn a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered() {
+    const NUMBERED_AFTER: [usize; 5] = [0, 3, 12, 25, 34];
+
+    let scene = scene(SEEN_FROM_THE_SIDE);
+
+    for before in NUMBERED_AFTER {
+        let mut game = Game::default();
+
+        knows_its_pieces(&mut game, &scene);
+
+        for _ in 0..before {
+            game.world.spawn_empty();
+        }
+
+        game.begin(&scene).expect("it begins");
+        goes_at(&mut game, "ball", Vec3::X * BALL_COMES_AT);
+
+        let broke_at = breaks_after(&mut game, "dropped");
+
+        plays_until(&mut game, A_SIXTIETH, broke_at + STEPS_TILL_ALL_LIES);
+
+        assert!(all_lies_still(&mut game), "numbered after {before}");
     }
 }
 

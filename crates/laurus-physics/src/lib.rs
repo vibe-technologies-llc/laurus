@@ -24,6 +24,7 @@ mod physics;
 mod plane;
 mod resting;
 mod rivers;
+mod rolling;
 mod shelter;
 mod shores;
 mod sorting;

@@ -181,6 +181,7 @@ impl Physics {
         self.lie_as_deep_as_they_did(&lie_at);
         self.world.step_with_events(kept_apart, heard);
         self.lie_as_deep_as_they_did(&lie_at);
+        self.holds_back_rolling_pieces();
     }
 
     fn lie_as_deep_as_they_did(&mut self, lie_at: &[(RigidBodyHandle, f64)]) {

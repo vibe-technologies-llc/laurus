@@ -18,8 +18,8 @@ use crate::{
     outline::Outline,
     parts::{Body, Shape, Solid, Walker},
     physics::{
-        Embodied, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics, is_a_platform,
-        legs_of_one, owned_by, solid_of, thinned_to, volume_of,
+        Embodied, IS_A_PIECE, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics,
+        is_a_platform, legs_of_one, owned_by, solid_of, thinned_to, volume_of,
     },
     plane::Plane,
     tiled::{BlockAt, MadeOf, Paving, Tiled},
@@ -553,14 +553,16 @@ impl Sorting<'_, '_, '_> {
             tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");
         }
 
+        let (is_a_piece, hooks) = if looks.shard.is_some() {
+            (IS_A_PIECE, ActiveHooks::FILTER_CONTACT_PAIRS)
+        } else {
+            (0, ActiveHooks::empty())
+        };
+
         let told = Told {
-            of: solid_of(entity, solid),
+            of: solid_of(entity, solid) | is_a_piece,
             lets_through,
-            hooks: if looks.shard.is_some() {
-                ActiveHooks::FILTER_CONTACT_PAIRS
-            } else {
-                ActiveHooks::empty()
-            },
+            hooks,
             body: body.map(|(body, _)| body),
             within,
         };

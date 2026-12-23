@@ -6,6 +6,7 @@ paths:
   - "crates/laurus-asset/tests/breaking.rs"
   - "crates/laurus-core/src/through.rs"
   - "crates/laurus-physics/src/breaking.rs"
+  - "crates/laurus-physics/src/rolling.rs"
   - "crates/laurus-physics/tests/breaking.rs"
   - "crates/laurus-runtime/src/breaking.rs"
   - "crates/laurus-runtime/src/breaking/**"
@@ -132,6 +133,12 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   gravity does but for half a hundredth of the fall, which is what pressing them apart after the crash may give
   (`what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_beside_one_another`), and the same to the bit at every frame rate
   (`what_breaks_in_a_plane_lies_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`).
+- **A piece is slow to roll** (`holds_back_rolling_pieces`): where one presses on anything, the turning of the two against each other is held back by what
+  presses them together at an arm of 4 mm (`METRES_A_ROLLING_PIECE_IS_HELD_BACK_BY`), as ragged edges that crush are. A piece that lies on a ball touches it at one place and
+  rocks there, and rapier gives such rocking 2 % more energy a step than it takes: over the four turns of a step a contact keeps the arms it had as the step began. So one
+  nudged swung ever wider instead of coming to rest, and kept the heap around it awake for as long as it lay there
+  (`a_piece_nudged_on_a_ball_rests_there_where_anything_else_swings_ever_wider`). Of 49 ways of numbering the same entities all rest within 230 steps, where two took over
+  1200 (`a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered`). Only pieces are held back, so a barrel rolls in a plane as far as it does in 3D.
 - **Something solid is felt as if it were not turned out of the picture while it is whole**, as anything in a plane is, and its pieces are felt as they are seen. So a crate
   with a `pitch` may break into pieces that begin some way in the floor and are pressed out of it, which gave them a fiftieth of the fall at the worst, and the `solid` of a wall seen from its end is given the size it has
   as seen.
