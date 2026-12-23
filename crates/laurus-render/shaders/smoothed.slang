@@ -2,6 +2,7 @@ import shared.buffered;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
+import shared.wire;
 import shared.world;
 
 static const float KERNEL[3] = { 0.375, 0.25, 0.0625 };
@@ -123,6 +124,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 held = min(around.nextBrightest / max(own, 1e-6), 1.0);
 
     held.y = roughness < SMOOTH_AS_A_MIRROR ? 1.0 : held.y;
+    held = isOfAWire(int2(pixel)) ? min(around.brightest / max(own, 1e-6), 1.0) : held;
     scattered.rgb *= held.x;
     mirrored.rgb *= held.y;
     own *= held;

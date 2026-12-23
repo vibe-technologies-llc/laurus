@@ -78,7 +78,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     if (shading.remembers != 0)
     {
         float4 moved = motion[pixel];
-        Taps taps = tapsAt(float2(pixel) + 0.5 + moved.xy, moved.z, turned);
+        Taps taps = tapsAt(float2(pixel) + 0.5 + moved.xy, moved.z, turned, false);
         float4 held = 0.0;
 
         for (uint tap = 0; tap < 4; tap++)

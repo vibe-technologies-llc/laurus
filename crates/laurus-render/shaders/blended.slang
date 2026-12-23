@@ -5,6 +5,7 @@ import shared.remembered;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
+import shared.wire;
 import shared.world;
 
 static const float ALIKE = 0.85;
@@ -15,6 +16,7 @@ static const float FRAMES_BEFORE_TRUSTED = 4.0;
 static const float SPARK = 3.0;
 static const float MOST_OWED = 128.0;
 static const float SPARK_BEHIND_GLASS = 5.0;
+static const float AS_FAR = 0.02;
 
 struct Blending
 {
@@ -51,7 +53,7 @@ struct Own
     float whole;
 };
 
-Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float spark)
+Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, bool isWire, float usual, float spark)
 {
     float4 plane = facing[pixel];
     float roughness = specular[pixel].a;
@@ -59,6 +61,9 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
     float together = 0.0;
     float farthest = 0.0;
     float beside = 0.0;
+    float alongIt = 0.0;
+    float ofIt = 0.0;
+    float far = away[pixel];
     Own own;
 
     own.light = light[pixel];
@@ -77,9 +82,16 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
             own.square += found * found / 9.0;
             beside += x == 0 && y == 0 ? 0.0 : found / 8.0;
 
-            if (there.a >= 0.0
-                && abs(specular[at].a - roughness) < AS_ROUGH
-                && dot(unfolded(facing[at].zw), unfolded(plane.zw)) > ALIKE)
+            bool isAlike = abs(specular[at].a - roughness) < AS_ROUGH
+                && dot(unfolded(facing[at].zw), unfolded(plane.zw)) > ALIKE;
+
+            if (isWire && isAlike && any(at != pixel) && abs(away[at] - far) < AS_FAR * far)
+            {
+                alongIt += found;
+                ofIt += 1.0;
+            }
+
+            if (there.a >= 0.0 && isAlike)
             {
                 filled += there.rgb;
                 farthest = max(farthest, there.a);
@@ -92,6 +104,8 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
     {
         own.light = float4(filled / together, farthest);
     }
+
+    usual = max(usual, alongIt / max(ofIt, 1.0));
 
     float expected = max(beside, usual);
 
@@ -107,9 +121,9 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
     return own;
 }
 
-Past pastAt(float2 was, float expected, float3 normal)
+Past pastAt(float2 was, float expected, float3 normal, bool isWire)
 {
-    Taps taps = tapsAt(was, expected, normal);
+    Taps taps = tapsAt(was, expected, normal, isWire);
     Past past;
 
     past.scattered = 0.0;
@@ -183,6 +197,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float4 turned = facing[pixel];
     float3 surfaceFacing = unfolded(turned.zw);
     float roughness = specular[pixel].a;
+    bool isWire = isOfAWire(int2(pixel));
     float4 moved = motion[pixel];
     float2 here = float2(pixel) + 0.5;
     Past past;
@@ -195,7 +210,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (blending.remembers != 0)
     {
-        past = pastAt(here + moved.xy, moved.z, surfaceFacing);
+        past = pastAt(here + moved.xy, moved.z, surfaceFacing, isWire);
     }
 
     Surface surface;
@@ -213,12 +228,14 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         scatteredLight,
         int2(pixel),
         framesScattered <= 0.0,
+        isWire,
         luminance(past.scattered.rgb) * rescaled * answered,
         SPARK);
     Own ownMirrored = ownOf(
         mirroredLight,
         int2(pixel),
         framesMirrored <= 0.0 || surface.transmission == 0.0 || isWaved,
+        isWire,
         luminance(past.mirrored.rgb) * rescaled,
         roughness < SMOOTH_AS_A_MIRROR && surface.transmission > 0.0 ? SPARK_BEHIND_GLASS : SPARK);
     ownScattered.light.rgb /= answered;
@@ -240,7 +257,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float4 before = mul(frame.clipFromWorldBefore, float4(seen + frame.movedBy, 1.0));
         float2 was = (before.xy / max(before.w, 1e-6) * 0.5 + 0.5) * float2(frame.size) + frame.jitter;
         float parallax = length(was - (here + moved.xy));
-        Past behind = pastAt(was, moved.z, surfaceFacing);
+        Past behind = pastAt(was, moved.z, surfaceFacing, isWire);
 
         if (behind.share > 0.0)
         {

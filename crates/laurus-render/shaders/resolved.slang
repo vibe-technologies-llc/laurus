@@ -1,8 +1,12 @@
 import shared.buffered;
 import shared.scattering;
 import shared.viewed;
+import shared.wire;
 
 static const float PRESSED = 0.5;
+static const int PIXELS_ABOUT = 1;
+static const int PIXELS_ABOUT_A_WIRE = 2;
+static const float PRESSED_ON_A_WIRE = 0.1;
 static const float LEAST_NEW_LIGHT = 0.034;
 static const float LEAST_NEW_LIGHT_ON_THE_MOVE = 0.08;
 static const float MOST_FRAMES = 32.0;
@@ -10,9 +14,13 @@ static const float MOST_NEW_LIGHT = 0.2;
 static const float LEAST_NEW_LIGHT_FROM_AFAR = 0.02;
 static const float FAST_IN_PIXELS = 20.0;
 static const float SPREADS_KEPT = 1.25;
+static const float SPREADS_KEPT_ON_A_WIRE = 1000.0;
+static const float SPREADS_KEPT_ON_A_WIRE_ON_THE_MOVE = 5.0;
 static const float SHARPNESS_OF_A_PIXEL = 7.0;
 static const float SHARPNESS_OF_A_PIXEL_ON_THE_MOVE = 2.6;
 static const float ON_THE_MOVE_IN_PIXELS = 1.0;
+static const float ADRIFT_IN_PIXELS = 0.1;
+static const float ALONG_A_WIRE = 0.02;
 static const float JUST_IN_FRONT = 0.02;
 
 struct Resolving
@@ -64,11 +72,47 @@ float3 recalled(float2 at)
 
         sum += found * shares[tap];
         together += shares[tap];
+    }
+
+    float3 four[4];
+
+    for (uint one = 0; one < 4; one++)
+    {
+        int2 beside = clamp(int2(middle) + int2(one & 1, one >> 1), int2(0), int2(frame.shown) - 1);
+        float3 found = had[beside].rgb;
+
+        four[one] = found;
         least = min(least, found);
         most = max(most, found);
     }
 
-    return clamp(sum / together, least, most);
+    float3 between = lerp(lerp(four[0], four[1], part.x), lerp(four[2], four[3], part.x), part.y);
+    float3 cubic = sum / together;
+
+    return select(cubic < least || cubic > most, between, cubic);
+}
+
+int2 nearestAbout(int2 pixel)
+{
+    float nearest = 0.0;
+    int2 front = pixel;
+
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 from = clamp(pixel + int2(x, y), int2(0), int2(frame.size) - 1);
+            float far = away[from];
+
+            if (far > 0.0 && (nearest <= 0.0 || far < nearest * (1.0 - JUST_IN_FRONT)))
+            {
+                nearest = far;
+                front = from;
+            }
+        }
+    }
+
+    return front;
 }
 
 [shader("compute")]
@@ -82,7 +126,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    float shown = shownBy(metered[uint2(0, 0)].r);
     float2 grown = float2(frame.shown) / float2(frame.size);
     float2 at = (float2(pixel) + 0.5) / grown;
     int2 traced = clamp(int2(floor(at + frame.jitter)), int2(0), int2(frame.size) - 1);
@@ -93,50 +136,53 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float closest = 0.0;
     float3 mean = 0.0;
     float3 square = 0.0;
-    float nearest = 0.0;
-    int2 front = traced;
+    int2 front = nearestAbout(traced);
+    bool isWire = isOfAWire(front);
+    int about = isWire ? PIXELS_ABOUT_A_WIRE : PIXELS_ABOUT;
+    float pixelsAbout = 0.0;
+    float shown = shownBy(metered[uint2(0, 0)].r) * (isWire ? PRESSED_ON_A_WIRE : PRESSED);
 
-    for (int y = -1; y <= 1; y++)
+    for (int y = -about; y <= about; y++)
     {
-        for (int x = -1; x <= 1; x++)
+        for (int x = -about; x <= about; x++)
         {
             int2 from = clamp(traced + int2(x, y), int2(0), int2(frame.size) - 1);
-            float3 found = pressed(light[from].rgb, shown * PRESSED);
+            float3 found = pressed(light[from].rgb, shown);
             float2 off = float2(traced + int2(x, y)) + 0.5 - frame.jitter - at;
             float share = exp(-sharpness * dot(off, off));
-            float far = away[from];
 
             sum += found * share;
             together += share;
             closest = max(closest, exp(-sharpness * dot(off * grown, off * grown)));
-            mean += found;
-            square += found * found;
 
-            if (far > 0.0 && (nearest <= 0.0 || far < nearest * (1.0 - JUST_IN_FRONT)))
+            if (all(abs(int2(x, y)) <= PIXELS_ABOUT) || abs(away[from] - away[front]) < ALONG_A_WIRE * away[front])
             {
-                nearest = far;
-                front = from;
+                mean += found;
+                square += found * found;
+                pixelsAbout += 1.0;
             }
         }
     }
 
     float3 now = sum / together;
 
-    mean /= 9.0;
-    square /= 9.0;
+    mean /= pixelsAbout;
+    square /= pixelsAbout;
 
     float2 moved = motion[front].xy * grown;
     float2 was = float2(pixel) + 0.5 + moved;
 
     if (resolving.remembers == 0 || any(was < 0.0) || any(was >= float2(frame.shown)))
     {
-        resolved[pixel] = toTheNearestHalf(float4(released(now, shown * PRESSED), 1.0));
+        resolved[pixel] = toTheNearestHalf(float4(released(now, shown), 1.0));
 
         return;
     }
 
-    float3 past = pressed(recalled(was) * (frame.exposure / frame.exposureBefore), shown * PRESSED);
-    float3 reach = sqrt(max(square - mean * mean, 0.0)) * SPREADS_KEPT + 1e-5;
+    float3 past = pressed(recalled(was) * (frame.exposure / frame.exposureBefore), shown);
+    float drifts = saturate(length(motion[front].xy) / ADRIFT_IN_PIXELS);
+    float spreads = isWire ? lerp(SPREADS_KEPT_ON_A_WIRE, SPREADS_KEPT_ON_A_WIRE_ON_THE_MOVE, drifts) : SPREADS_KEPT;
+    float3 reach = sqrt(max(square - mean * mean, 0.0)) * spreads + 1e-5;
     float3 off = (past - mean) / reach;
     float most = max(abs(off.x), max(abs(off.y), abs(off.z)));
 
@@ -153,5 +199,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     share *= frame.shown.y > frame.size.y ? closest : 1.0;
     share = max(share, LEAST_NEW_LIGHT_FROM_AFAR);
 
-    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown * PRESSED), frames));
+    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown), frames));
 }

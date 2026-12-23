@@ -835,6 +835,7 @@ impl Reconstruction {
         let mut pass = graph.compute(&self.resolved, size, &resolving.bytes());
 
         pass.shares(resolved::bound::FRAME, &readied.frame)
+            .reads(resolved::bound::DIFFUSE, given.surfaces.diffuse)
             .reads(resolved::bound::AWAY, given.surfaces.away)
             .reads(resolved::bound::MOTION, given.surfaces.motion)
             .reads(resolved::bound::LIGHT, light)

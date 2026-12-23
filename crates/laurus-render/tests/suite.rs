@@ -43,6 +43,7 @@ mod streaming;
 mod upscaling;
 mod waiting;
 mod water;
+mod wires;
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;

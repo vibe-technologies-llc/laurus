@@ -360,7 +360,7 @@ guard, so what it learnt of probes is read before those are built.
   and `repaid` lifts the filtered light by what the one is above the other
   (`a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end`). Energy is so spread over some fifty pixels and
   never handed back to the pixel it was taken from: one brighter than what is about it is lifted by no more than they are.
-  It is at most `MOST_REPAID` times, and less where a pixel was only just seen, or the few paths of a first frame show as blotches.
+  It is at most `MOST_REPAID` times, and, but on a wire, less where a pixel was only just seen, or the few paths of a first frame show as blotches.
   What a smooth surface mirrors, or lets through, is not lifted: panes side by side show different things.
 - **What a lamp is owed stays with the lamp.** Another surface is heard hardly at all (`HEED_OF_ANOTHER_SURFACE`) and as no brighter
   than the one that hears it (`hears`), or what a bright lantern is owed draws a lattice of light on the dim wall behind. Not
@@ -372,9 +372,17 @@ guard, so what it learnt of probes is read before those are built.
   before each widening, but for what a smooth surface mirrors, and judges by a pixel's own spread, so the bright cannot pour into
   the dark; and `resolved` averages pressed light, half as much as the display will (`PRESSED`). The rule is that no pixel is far brighter than the brightest the truth has within two pixels
   (`woven_cloth_played_live_has_no_pixel_far_brighter_than_any_the_truth_has_about_it`).
-- **Wires a pixel wide beside a bulb are too dark, and not by the filters**: with every hold, the pressing, the clamp of `resolved` and the
-  widening taken away they stay as dark. A wire is drawn, and has no light in most frames, for a pixel the jitter gives it now and
-  then has no history of its own and hardly a neighbour to share with. Mending it is mending what is sampled there.
+- **A wire a pixel wide is known for one, and held to less** (`isOfAWire`, `shared/wire.slang`: what is two pixels away lies behind it in six
+  of eight ways). The jitter gives a pixel its lit side only now and then, and so to every hold each frame of light on it is a spark: one beside
+  a bulb came out at an eighth of the truth. The wires over the terrace of `bistro` had 0.31 of their light and have 0.74; the holds and `resolved` took about half each of
+  what was lacking, and what is sampled there falls short by little. So on a wire `blended` also holds a sample to what lies along it and, finding no history where it was, takes that of
+  the nearest pixel alike; `smoothed` holds it to its brightest neighbour; `repaid` gathers at the full size over two pixels along the wire what it is owed and
+  pays it whole, what it mirrors too, half the size having hardly a pixel that stands for it; and `resolved` presses it less
+  (`PRESSED_ON_A_WIRE`) and holds its past to a wider box, in which only what is of the wire counts past the nearest pixels, or a bulb gone by
+  stays beside a twig. Still, its past is hardly held at all (`SPREADS_KEPT_ON_A_WIRE`). `a_wire_a_pixel_wide_beside_a_bulb_is_as_bright_as_the_truth_still_and_walked`
+  holds it, with 0.98 of the light still and 0.87 walked. A leaf is no wire though it is as thin: held to as little, the
+  meadow walked strays 0.40 and has five times the specks. Nor does `lit` ask nearer neighbours again where those it chose were of something else: the curtains
+  of the aisle had a third more blotches for it, and as many more when `reused` looked beside a pixel for its past.
 - **The weave of a cloth outlives the smoothing, for the light is divided by how each thread faces it.** `lit` tells where scattered
   light came from and how much of it (`leaning`, `leaningOf`), `leaned` gathers that over one surface at half of each side and mixes
   it through frames, and `answeredAgainstTheFlat` says of it how much of that light a thread takes against what the flat triangle under
@@ -409,7 +417,10 @@ guard, so what it learnt of probes is read before those are built.
   (`HEED_OF_A_NEIGHBOUR_WHILE_STILL`), or each frame would blur what the last one had blurred. Moving, they are heeded whole
   and what is mirrored spreads two pixels at least, or the rows of a shop window tear into streaks.
 - **`resolved` counts the frames it has mixed** in its alpha, so the first are averaged evenly, and then takes in as little as
-  `LEAST_NEW_LIGHT`, which is what keeps a still picture from flickering. On the move it takes in more
+  `LEAST_NEW_LIGHT`, which is what keeps a still picture from flickering. What it had is recalled by a cubic through the pixels about,
+  and by a plain mean of the nearest four where the cubic leaves what those four hold (`recalled`): beside a bulb it falls below nothing, and held there to the darkest
+  of what it read, half of what lies within two pixels of a bulb turned dark as one walked by
+  (`what_lies_beside_a_bulb_does_not_fall_dark_as_one_walks_by`). On the move it takes in more
   (`LEAST_NEW_LIGHT_ON_THE_MOVE`) and gathers it from wider (`SHARPNESS_OF_A_PIXEL_ON_THE_MOVE`): gathered as sharply as
   when still, single blades of grass sparkle as one walks by.
 - **What is filtered of the sun is only how much of it arrives.** `lit` writes that share
@@ -461,36 +472,36 @@ guard, so what it learnt of probes is read before those are built.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass. **How far the live picture is from the truth is measured too**:
   `laurus capture --scored` sets frames of a walk as played beside their views settled (`scene.md`). Measured at
-  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1024 frames. Two
-  frames, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
+  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1024 frames. The mean of
+  three frames, the 24th, 36th and 47th, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
   of all but the brightest thousandth of pixels:
 
   | View | Error, still | Light | All but the brightest | Error, walked | Light |
   |---|---|---|---|---|---|
-  | sponza atrium | 0.028 | −1.0 % | −0.9 % | | |
-  | sponza arcade | 0.309 | +0.6 % | +2.8 % | 0.830 | −3.9 % |
-  | sponza gallery | 0.109 | −2.4 % | −2.2 % | 0.151 | −1.4 % |
+  | sponza atrium | 0.027 | −0.9 % | −0.9 % | | |
+  | sponza arcade | 0.311 | +0.8 % | +4.4 % | 0.827 | −3.5 % |
+  | sponza gallery | 0.109 | −2.2 % | −2.2 % | 0.154 | −1.5 % |
   | intel-sponza nave | 0.048 | −14.3 % | −3.3 % | | |
-  | intel-sponza aisle | 0.079 | −20.2 % | −8.2 % | 0.219 | −24.3 % |
-  | intel-sponza lanterns | 0.036 | −18.5 % | −4.7 % | | |
-  | bistro terrace | 0.226 | −0.1 % | −6.2 % | | |
-  | bistro bakery | 0.153 | −6.1 % | −7.8 % | 1.051 | −5.5 % |
+  | intel-sponza aisle | 0.079 | −19.6 % | −6.0 % | 0.237 | −23.7 % |
+  | intel-sponza lanterns | 0.036 | −17.8 % | −4.4 % | | |
+  | bistro terrace | 0.228 | +0.7 % | −3.8 % | 0.629 | −1.3 % |
+  | bistro bakery | 0.153 | −5.4 % | −6.9 % | 0.839 | −4.9 % |
   | bistro-fog terrace | 0.018 | −1.4 % | | | |
-  | valley meadow | 0.100 | −7.8 % | −7.8 % | 0.323 | −7.8 % |
-  | yard | 0.005 | −1.2 % | | 0.010 | −1.8 % |
+  | valley meadow | 0.100 | −7.8 % | −8.8 % | 0.312 | −7.7 % |
+  | yard | 0.005 | −1.2 % | | 0.012 | −1.8 % |
 
-  The arcade is walked at 0.3 m/s, there being a wall ahead, and the yard at 0.5. What intel-sponza lacks is in its flames and the
+  The arcade is walked at 0.3 m/s, there being a wall ahead, and the yard and the terrace at 0.5. What intel-sponza lacks is in its flames and the
   cracks of its doors, a thousandth of the picture that holds much of its light; what the arcade gets wrong is in slivers of sun below
   its curtains. A figure says something only beside another measured
   against the same truths.
   **The error of a whole view hides what is seen through a pane**: the bakery walked reads 1.04 with its shop window smeared and 1.05
   with it sharp, while over that window alone the error went from 0.235 to 0.043.
   Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
-  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.6 and 2.4, meadow 0.0 and
-  0.4, gallery 0.0 and 0.2, bakery 1.5 and 2.0. Many of those of the aisle are lit threads beside dark ones in its curtains, and
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.6 and 2.5, meadow 0.0 and
+  0.3, gallery 0.0 and 0.2, bakery 1.5 and 2.2, terrace 1.6 and 1.7. Many of those of the aisle are lit threads beside dark ones in its curtains, and
   those of a lamp behind glass are its flame, neither of which is a spark.
-  On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `smoothed` 0.7, `owed` 0.3
-  to 0.4, `leaned` 0.25 to 0.3, `blended` 0.19 and `composed` and `repaid` 0.04 each, and before a shop window `glinted` takes 1.1 to 1.2,
+  On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `smoothed` 0.75, `owed` 0.3
+  to 0.4, `leaned` 0.25 to 0.3, `blended` 0.18, `repaid` and `resolved` 0.05 to 0.06 each and `composed` 0.04, and before a shop window `glinted` takes 1.1 to 1.2,
   `glazed` 0.3, `wiped` 0.13 and `fronted` 0.02.
   What is kept between frames is 48 bytes a pixel of
   reservoirs and 62 of pictures, 101 MB in all where each pixel is traced, 4 more where there is fog and 24 where a pane is drawn.

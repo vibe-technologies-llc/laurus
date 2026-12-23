@@ -450,6 +450,7 @@ impl Filters {
         let mut pass = graph.compute(&self.repaid, size, &[]);
 
         pass.shares(repaid::bound::FRAME, &readied.frame)
+            .reads(repaid::bound::DIFFUSE, surfaces.diffuse)
             .reads(repaid::bound::SPECULAR, surfaces.specular)
             .reads(repaid::bound::FACING, surfaces.facing)
             .reads(repaid::bound::AWAY, surfaces.away)
