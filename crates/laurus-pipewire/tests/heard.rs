@@ -2,7 +2,8 @@ use std::{f32::consts::TAU, path::PathBuf, sync::Arc};
 
 use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Bands, Clip, Desk, Ears, HeardThrough, MOST_REFLECTIONS, Piece, RATE, Sounding, desk_and_mixer,
+    Bands, Clip, Desk, Ears, Enters, From, HeardThrough, MOST_REFLECTIONS, Meter, Piece, RATE,
+    Score, Sounding, When, desk_and_mixer,
 };
 use laurus_pipewire::{Error, Sink};
 
@@ -12,6 +13,12 @@ use crate::{
 };
 
 const GAME: &str = "laurus-test";
+
+const BARS_BEFORE_THE_CHANGE: usize = 4;
+const FRAMES_BETWEEN_TICKS: usize = 12_000;
+const FRAMES_OF_A_TICK: usize = 48;
+const A_TICK_IS_HEARD_FROM: f32 = 0.2;
+const TIMES_A_LOADED_MACHINE_MAY_SKIP: usize = 3;
 
 const EARS: Ears = Ears {
     at: DVec3::ZERO,
@@ -184,6 +191,105 @@ fn a_sink_that_goes_on_to_headphones_is_heard_as_they_are() {
 
     assert!(server.comes_to(|server| is_at_both_ears(server, "two")));
     assert!(is_at_both_ears(&server, "worn"));
+
+    drop(sink);
+}
+
+fn ticking(level: f32, bars: usize) -> Piece {
+    let samples = (0..RATE as usize * bars)
+        .map(|frame| {
+            if frame % FRAMES_BETWEEN_TICKS < FRAMES_OF_A_TICK {
+                level
+            } else {
+                0.0
+            }
+        })
+        .collect();
+
+    Piece::Clip(Arc::new(Clip::of(RATE, 1, samples).expect("a clip")))
+}
+
+fn droning(level: f32, bars: usize) -> Piece {
+    let samples = (0..RATE as usize * bars)
+        .map(|frame| level * (TAU * 523.0 * frame as f32 / RATE as f32).sin())
+        .collect();
+
+    Piece::Clip(Arc::new(Clip::of(RATE, 1, samples).expect("a clip")))
+}
+
+fn ticks_in(heard: &[f32], sign: f32) -> Vec<usize> {
+    (1..heard.len())
+        .filter(|frame| heard[*frame] * sign > A_TICK_IS_HEARD_FROM)
+        .filter(|frame| heard[*frame - 1] * sign <= A_TICK_IS_HEARD_FROM)
+        .collect()
+}
+
+fn changes_on_the_bar(server: &Server, desk: &mut Desk) -> bool {
+    let meter = Meter::of(240.0, 4);
+    let mut calm = Score::new(meter, false);
+    let mut fight = Score::new(meter, true);
+
+    let enters = |when| Enters {
+        from: From::Seconds(0.0),
+        when,
+        over: 0.0,
+        gain: 1.0,
+        rests: false,
+    };
+
+    for layer in [
+        ticking(0.4, BARS_BEFORE_THE_CHANGE),
+        droning(0.3, BARS_BEFORE_THE_CHANGE),
+        droning(-0.3, BARS_BEFORE_THE_CHANGE),
+    ] {
+        calm.takes(layer).expect("a layer");
+    }
+
+    fight.takes(ticking(-0.4, 1)).expect("a layer");
+
+    let begun = desk
+        .performs(&calm, &[1.0; 3], enters(When::AtOnce))
+        .expect("it is performed");
+
+    let is_begun = server.comes_to(|_| desk.leads().is_some_and(|(leads, _)| leads == begun));
+
+    assert!(is_begun, "it never begins");
+
+    desk.performs(&fight, &[1.0], enters(When::AtTheEnd))
+        .expect("it is performed");
+
+    let recorded = server.heard_on("two", "FL", BARS_BEFORE_THE_CHANGE as f32 + 1.0);
+    let heard = recorded.samples();
+
+    let before = ticks_in(heard, 1.0);
+    let after = ticks_in(heard, -1.0);
+
+    let (Some(last), Some(first)) = (before.last(), after.first()) else {
+        return false;
+    };
+
+    let quietest = heard[last + FRAMES_OF_A_TICK * 2..first - FRAMES_OF_A_TICK]
+        .iter()
+        .fold(0.0_f32, |most, sample| most.max(sample.abs()));
+
+    first - last == FRAMES_BETWEEN_TICKS && quietest < 0.001
+}
+
+#[test]
+fn music_goes_over_on_the_bar_to_the_sample_and_its_layers_keep_step_as_a_server_hears_them() {
+    let Some(server) = Server::hosted() else {
+        return;
+    };
+    let (mut desk, mixer) = desk_and_mixer();
+
+    server.plays_on("two");
+
+    let sink = Sink::open(GAME, Some(&server.name), mixer).expect("a sink");
+
+    assert!(
+        (0..TIMES_A_LOADED_MACHINE_MAY_SKIP).any(|_| changes_on_the_bar(&server, &mut desk)),
+        "the change is never heard on the bar"
+    );
 
     drop(sink);
 }

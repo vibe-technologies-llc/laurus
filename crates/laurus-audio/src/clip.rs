@@ -105,7 +105,7 @@ impl Clip {
         }
     }
 
-    pub(crate) fn samples(&self) -> &[f32] {
+    pub fn samples(&self) -> &[f32] {
         &self.samples
     }
 

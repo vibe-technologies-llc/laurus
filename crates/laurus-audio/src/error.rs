@@ -27,6 +27,10 @@ pub enum Error {
     AtNoSuchRate { rate: u32 },
     #[error("the sound is longer than {minutes} minutes")]
     TooLong { minutes: u32 },
+    #[error("the layer is at {rate} Hz, where those it goes in step with are at {of_the_others}")]
+    OutOfStep { rate: u32, of_the_others: u32 },
+    #[error("there are more than {most} layers")]
+    TooManyLayers { most: usize },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

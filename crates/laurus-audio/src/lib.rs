@@ -12,13 +12,18 @@ mod head;
 mod heard;
 mod kernel;
 mod limiter;
+mod meter;
 mod mixer;
 mod mouth;
 #[cfg(test)]
 mod ogg;
+mod place;
 mod reverb;
+mod score;
 mod section;
 mod speakers;
+mod stand;
+mod strand;
 #[cfg(test)]
 mod wave;
 mod whereabouts;
@@ -27,13 +32,15 @@ pub use symphonia::core::io::MediaSource;
 
 pub use crate::{
     clip::Clip,
-    desk::{Desk, Piece, VoiceId, desk_and_mixer},
+    desk::{Desk, Piece, ScoreId, VoiceId, desk_and_mixer},
     envelope::Envelope,
     error::{Error, Result},
     flow::{Opens, Reel},
     heard::{Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Reflection, Sounding},
+    meter::{Beat, Meter, When},
     mixer::{HeardThrough, Mixer},
     mouth::{Mouth, Mouthing},
+    score::{Enters, From, MOST_LAYERS, Score},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
 };
 

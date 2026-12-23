@@ -15,6 +15,7 @@ use crate::{
     limiter::Limiter,
     reverb::Reverb,
     speakers::{Gains, MOST_SPEAKERS, Speakers},
+    stand::Stand,
     whereabouts::Whereabouts,
 };
 
@@ -92,6 +93,7 @@ pub struct Mixer {
     voices: [Option<Voice>; MOST_VOICES],
     heads: Box<[Head]>,
     echoes: Box<[Echo]>,
+    stand: Stand,
     kernel: Kernel,
     limiter: Limiter,
     reverb: Reverb,
@@ -499,6 +501,7 @@ impl Mixer {
             voices: [const { None }; MOST_VOICES],
             heads: (0..MOST_VOICES).map(|_| Head::new()).collect(),
             echoes: (0..MOST_VOICES).map(|_| Echo::new()).collect(),
+            stand: Stand::new(),
             kernel: Kernel::new(),
             limiter: Limiter::new(),
             reverb: Reverb::new(),
@@ -546,6 +549,21 @@ impl Mixer {
                 Order::HearThrough(heard_through) => self.room.heard_through = heard_through,
 
                 Order::RingsFor(rings_for) => self.reverb.rings_for(rings_for),
+
+                Order::Perform(performed) => self.stand.takes(performed),
+
+                Order::Layer {
+                    turn,
+                    layer,
+                    wanted,
+                    over,
+                } => self.stand.layers(turn, layer, wanted, over),
+
+                Order::HearTheScore { turn, gain, rests } => {
+                    self.stand.is_heard_as(turn, gain, rests);
+                }
+
+                Order::StopTheScore { turn, over } => self.stand.stops(turn, over),
             }
         }
     }
@@ -578,7 +596,7 @@ impl Mixer {
                 self.whereabouts.tells(slot, voice.turn, seconds);
 
                 if voice.course == Course::IsDone && !self.finished.is_full() {
-                    let gone = held.take().map(|voice| Finished {
+                    let gone = held.take().map(|voice| Finished::Voice {
                         slot,
                         turn: voice.turn,
                         source: voice.source,
@@ -590,6 +608,11 @@ impl Mixer {
                 }
             }
         }
+
+        self.stand
+            .mixed(&self.kernel, &self.room.speakers, &mut block);
+        self.whereabouts.tells_of_the_score(self.stand.leads());
+        self.stand.gives_back(&mut self.finished);
 
         let (diffused_to, speakers) = self.room.diffused_to();
 
@@ -610,6 +633,12 @@ impl Mixer {
             frame.copy_from_slice(&self.now.frames[self.given][..frame.len()]);
             self.given += 1;
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_read_a_second_ahead(&mut self) -> bool {
+        self.obeys();
+        self.stand.is_a_second_ahead()
     }
 
     pub fn took(&self, took: Duration, frames: usize) {

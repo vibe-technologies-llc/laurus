@@ -1,0 +1,351 @@
+use std::{f32::consts::FRAC_PI_2, time::Duration};
+
+use crate::{
+    desk::Piece,
+    error::{Error, Result},
+    kernel::Kernel,
+    meter::{Meter, When},
+    mixer::Block,
+    place::Place,
+    speakers::{MOST_SPEAKERS, Speakers},
+    strand::{LEAST_FADE_A_FRAME, Strand, Sum, a_frame_of, toward},
+};
+
+pub const MOST_LAYERS: usize = 16;
+
+#[derive(Clone, Debug)]
+pub struct Score {
+    layers: Vec<Piece>,
+    stinger: Option<Piece>,
+    meter: Meter,
+    loops: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum From {
+    Seconds(f64),
+    WhereTheOneBeforeIs(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Enters {
+    pub from: From,
+    pub when: When,
+    pub over: f32,
+    pub gain: f32,
+    pub rests: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Course {
+    Waits,
+    Sounds,
+    IsOver,
+}
+
+struct Stinger {
+    strand: Strand,
+    place: Place,
+    lasts: u64,
+}
+
+pub struct Performed {
+    pub turn: u32,
+    pub enters: Enters,
+    pub course: Course,
+    strands: Box<[Strand]>,
+    stinger: Option<Stinger>,
+    meter: Meter,
+    turns_at: u64,
+    rate: u32,
+    loops: bool,
+    place: Place,
+    gain: f32,
+    wanted: f32,
+    rests: bool,
+    awake: f32,
+    faded: f32,
+    fades_by: f32,
+}
+
+impl Score {
+    pub const fn new(meter: Meter, loops: bool) -> Self {
+        Self {
+            layers: Vec::new(),
+            stinger: None,
+            meter,
+            loops,
+        }
+    }
+
+    pub fn takes(&mut self, layer: Piece) -> Result<()> {
+        if self.layers.len() == MOST_LAYERS {
+            return Err(Error::TooManyLayers { most: MOST_LAYERS });
+        }
+
+        if let Some(first) = self.layers.first()
+            && first.form().rate != layer.form().rate
+        {
+            return Err(Error::OutOfStep {
+                rate: layer.form().rate,
+                of_the_others: first.form().rate,
+            });
+        }
+
+        self.layers.push(layer);
+
+        Ok(())
+    }
+
+    pub fn begins_with(&mut self, stinger: Piece) {
+        self.stinger = Some(stinger);
+    }
+
+    pub const fn meter(&self) -> Meter {
+        self.meter
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.layers.is_empty()
+    }
+
+    fn rate(&self) -> u32 {
+        self.layers
+            .first()
+            .map_or(crate::RATE, |layer| layer.form().rate)
+    }
+
+    fn turns_at(&self) -> u64 {
+        self.layers
+            .iter()
+            .map(Piece::frames)
+            .max()
+            .unwrap_or_default()
+            .max(1)
+    }
+
+    pub fn lasts(&self) -> Duration {
+        Duration::from_secs_f64(self.turns_at() as f64 / f64::from(self.rate()))
+    }
+
+    pub(crate) fn performed(&self, turn: u32, shares: &[f32], enters: Enters) -> Option<Performed> {
+        let (rate, turns_at) = (self.rate(), self.turns_at());
+
+        let (From::Seconds(seconds) | From::WhereTheOneBeforeIs(seconds)) = enters.from;
+
+        let from = (seconds.max(0.0) * f64::from(rate)).round() as u64 % turns_at;
+
+        let strands = self
+            .layers
+            .iter()
+            .enumerate()
+            .map(|(index, layer)| {
+                let share = shares.get(index).copied().unwrap_or(1.0);
+
+                layer.strand(from, (turns_at, self.loops), share)
+            })
+            .collect::<Option<_>>()?;
+
+        let stinger = match &self.stinger {
+            Some(stinger) => Some(Stinger {
+                strand: stinger.strand(0, (stinger.frames(), false), 1.0)?,
+                place: Place::at(0, stinger.form().rate),
+                lasts: stinger.frames(),
+            }),
+            None => None,
+        };
+
+        Some(Performed {
+            turn,
+            enters,
+            course: Course::Waits,
+            strands,
+            stinger,
+            meter: self.meter,
+            turns_at,
+            rate,
+            loops: self.loops,
+            place: Place::at(from, rate),
+            gain: enters.gain,
+            wanted: enters.gain,
+            rests: enters.rests,
+            awake: if enters.rests { 0.0 } else { 1.0 },
+            faded: 0.0,
+            fades_by: 0.0,
+        })
+    }
+}
+
+impl Stinger {
+    fn is_over(&self) -> bool {
+        self.place.whole >= self.lasts
+    }
+
+    fn plays(&mut self, kernel: &Kernel, into: &mut [Sum]) {
+        if !self.is_over() {
+            self.strand.plays(kernel, self.place, into);
+            self.place = self.place.after(into.len());
+        }
+    }
+}
+
+impl Performed {
+    pub fn is_ready(&self) -> bool {
+        self.strands
+            .iter()
+            .all(|strand| strand.is_ready(self.place))
+            && self
+                .stinger
+                .as_ref()
+                .is_none_or(|stinger| stinger.strand.is_ready(stinger.place))
+    }
+
+    #[cfg(test)]
+    pub fn is_a_second_ahead(&self) -> bool {
+        self.strands
+            .iter()
+            .all(|strand| strand.is_a_second_ahead(self.place))
+    }
+
+    pub fn is_at_rest(&self) -> bool {
+        self.rests && self.awake <= 0.0
+    }
+
+    pub fn seconds(&self) -> f64 {
+        self.place.seconds()
+    }
+
+    pub fn place_after(&self, mixed: usize) -> Place {
+        self.place.after(mixed)
+    }
+
+    pub fn mixed_until(&self, when: When) -> u64 {
+        let within = self.place.within(self.turns_at);
+        let lasts = self.turns_at as f64 / f64::from(self.rate);
+
+        let next = self.meter.next(when, within.seconds(), lasts);
+
+        within.mixed_until(next * f64::from(self.rate))
+    }
+
+    pub fn strand(&mut self, layer: usize) -> Option<&mut Strand> {
+        self.strands.get_mut(layer)
+    }
+
+    pub const fn is_heard_as(&mut self, gain: f32, rests: bool) {
+        self.wanted = gain;
+        self.rests = rests;
+    }
+
+    pub fn begins(&mut self, before: Option<Place>) {
+        let begins_whole = self.place.whole == 0
+            && (before.is_none() || self.enters.over <= 0.0)
+            && matches!(self.enters.from, From::Seconds(_));
+
+        if let (From::WhereTheOneBeforeIs(_), Some(before)) = (self.enters.from, before)
+            && before.has_the_rate_of(self.place)
+        {
+            let within = before.within(self.turns_at);
+
+            self.place = if within.whole < self.place.whole {
+                within.later_by(self.turns_at)
+            } else {
+                within
+            };
+        }
+
+        self.course = Course::Sounds;
+        self.faded = if begins_whole { 1.0 } else { 0.0 };
+        self.fades_by = a_frame_of(if before.is_some() {
+            self.enters.over
+        } else {
+            0.0
+        });
+    }
+
+    pub fn leaves(&mut self, over: f32) {
+        self.fades_by = -a_frame_of(over);
+    }
+
+    const fn is_leaving(&self) -> bool {
+        self.fades_by < 0.0
+    }
+
+    pub fn plays(
+        &mut self,
+        kernel: &Kernel,
+        speakers: &Speakers,
+        into: &mut [[f32; MOST_SPEAKERS]],
+    ) {
+        if self.course != Course::Sounds || self.is_at_rest() {
+            if self.is_leaving() {
+                self.course = Course::IsOver;
+            }
+
+            return;
+        }
+
+        let mut layers = [Sum::default(); Block::FRAMES];
+        let mut stung = [Sum::default(); Block::FRAMES];
+
+        let left = if self.loops {
+            into.len()
+        } else {
+            let left = self.place.mixed_until(self.turns_at as f64);
+
+            into.len().min(left as usize)
+        };
+
+        for strand in &mut self.strands {
+            strand.plays(kernel, self.place, &mut layers[..left]);
+        }
+
+        if let Some(stinger) = &mut self.stinger {
+            stinger.plays(kernel, &mut stung[..into.len()]);
+        }
+
+        let (one, two) = (speakers.plain(1), speakers.plain(2));
+        let awake = if self.rests { 0.0 } else { 1.0 };
+
+        for ((frame, layers), stung) in into.iter_mut().zip(&layers).zip(&stung) {
+            self.gain = toward(self.gain, self.wanted, LEAST_FADE_A_FRAME);
+            self.awake = toward(self.awake, awake, LEAST_FADE_A_FRAME);
+
+            let is_faded = self.faded >= 1.0 && self.fades_by >= 0.0;
+            let faded = if is_faded {
+                1.0
+            } else {
+                self.faded = (self.faded + self.fades_by).clamp(0.0, 1.0);
+
+                (self.faded * FRAC_PI_2).sin()
+            };
+
+            let loud = self.gain * self.awake;
+            let of_one = (layers.of_one * faded + stung.of_one) * loud;
+            let of_two =
+                [0, 1].map(|side| (layers.of_two[side] * faded + stung.of_two[side]) * loud);
+
+            for (speaker, heard) in frame.iter_mut().enumerate().take(speakers.count()) {
+                *heard += of_one * one[0][speaker]
+                    + of_two[0] * two[0][speaker]
+                    + of_two[1] * two[1][speaker];
+            }
+        }
+
+        self.place = self.place.after(left);
+
+        let layers_are_over = left < into.len() || self.is_leaving() && self.faded <= 0.0;
+        let is_stung = self
+            .stinger
+            .as_ref()
+            .is_some_and(|stinger| !stinger.is_over());
+
+        if layers_are_over && !is_stung {
+            self.course = Course::IsOver;
+        }
+    }
+
+    pub fn has_come_to_its_end(&self) -> bool {
+        self.course == Course::IsOver || !self.loops && self.place.whole >= self.turns_at
+    }
+}

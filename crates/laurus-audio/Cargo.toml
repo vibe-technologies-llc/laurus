@@ -18,6 +18,7 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+assert_no_alloc.workspace = true
 laurus-fuzz.workspace = true
 
 [[test]]

@@ -1,20 +1,24 @@
-use std::{fs::File, io::Read as _, path::Path, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, fs::File, io::Read as _, path::Path, sync::Arc, time::Duration};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::{
     MOST_VOICES,
     clip::Clip,
+    decoding::Form,
     error::{Error, Result},
     flow::{Opens, Reel},
     heard::{Bands, Heard},
     mixer::{HeardThrough, Mixer, Source},
+    score::{Enters, Performed, Score},
+    stand::MOST_SCORES,
+    strand::{Holds, Strand},
     whereabouts::Whereabouts,
 };
 
 const MOST_BYTES_READ_WHOLE: u64 = 256 << 20;
 const MOST_ORDERS: usize = 1024;
-const MOST_FINISHED: usize = 2 * MOST_VOICES;
+const MOST_FINISHED: usize = 2 * MOST_VOICES + MOST_SCORES;
 
 #[derive(Clone, Debug)]
 pub enum Piece {
@@ -27,6 +31,14 @@ impl Piece {
         match self {
             Self::Clip(clip) => clip.bytes(),
             Self::Reel(_) => 0,
+        }
+    }
+
+    pub fn is_the_very(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Clip(one), Self::Clip(other)) => Arc::ptr_eq(one, other),
+            (Self::Reel(one), Self::Reel(other)) => Arc::ptr_eq(one, other),
+            (Self::Clip(_), Self::Reel(_)) | (Self::Reel(_), Self::Clip(_)) => false,
         }
     }
 
@@ -64,6 +76,31 @@ impl Piece {
         Clip::read(read, extension).map(|clip| Self::Clip(Arc::new(clip)))
     }
 
+    pub(crate) fn form(&self) -> Form {
+        match self {
+            Self::Clip(clip) => clip.form(),
+            Self::Reel(reel) => reel.form(),
+        }
+    }
+
+    pub(crate) fn frames(&self) -> u64 {
+        match self {
+            Self::Clip(clip) => clip.frames() as u64,
+            Self::Reel(reel) => reel.frames(),
+        }
+    }
+
+    pub(crate) fn strand(&self, from: u64, turns: (u64, bool), gain: f32) -> Option<Strand> {
+        let Form { rate, channels } = self.form();
+
+        let holds = match self {
+            Self::Clip(clip) => Holds::Clip(clip.clone()),
+            Self::Reel(reel) => Holds::Poured(reel.pours(from, turns)?),
+        };
+
+        Some(Strand::of(holds, (rate, channels), turns, gain))
+    }
+
     fn source(&self, from: f64, loops: bool) -> Option<Source> {
         Some(match self {
             Self::Clip(clip) => Source::Clip {
@@ -99,13 +136,39 @@ pub(crate) enum Order {
     HearThrough(HeardThrough),
 
     RingsFor(Bands),
+
+    Perform(Box<Performed>),
+
+    Layer {
+        turn: u32,
+        layer: usize,
+        wanted: f32,
+        over: f32,
+    },
+
+    HearTheScore {
+        turn: u32,
+        gain: f32,
+        rests: bool,
+    },
+
+    StopTheScore {
+        turn: u32,
+        over: f32,
+    },
 }
 
-pub(crate) struct Finished {
-    pub slot: usize,
-    pub turn: u32,
-    pub source: Source,
+pub(crate) enum Finished {
+    Voice {
+        slot: usize,
+        turn: u32,
+        source: Source,
+    },
+    Score(Box<Performed>),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScoreId(u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VoiceId {
@@ -123,6 +186,8 @@ pub struct Desk {
     orders: Producer<Order>,
     finished: Consumer<Finished>,
     slots: [Slot; MOST_VOICES],
+    scores: BTreeSet<u32>,
+    last_score: u32,
     whereabouts: Arc<Whereabouts>,
     heard_through: HeardThrough,
     rings_for: Bands,
@@ -138,6 +203,8 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
             orders,
             finished,
             slots: [Slot::default(); MOST_VOICES],
+            scores: BTreeSet::new(),
+            last_score: 0,
             whereabouts: whereabouts.clone(),
             heard_through: HeardThrough::default(),
             rings_for: Bands::SHUT,
@@ -235,13 +302,80 @@ impl Desk {
 
     pub fn tidy(&mut self) {
         while let Ok(finished) = self.finished.pop() {
-            let slot = &mut self.slots[finished.slot];
+            match finished {
+                Finished::Voice { slot, turn, source } => {
+                    let slot = &mut self.slots[slot];
 
-            if slot.turn == finished.turn {
-                slot.is_taken = false;
+                    if slot.turn == turn {
+                        slot.is_taken = false;
+                    }
+
+                    drop(source);
+                }
+
+                Finished::Score(score) => {
+                    self.scores.remove(&score.turn);
+                }
             }
-
-            drop(finished.source);
         }
+    }
+
+    pub fn performs(&mut self, score: &Score, shares: &[f32], enters: Enters) -> Option<ScoreId> {
+        self.tidy();
+
+        if self.scores.len() == MOST_SCORES || score.is_empty() {
+            return None;
+        }
+
+        let turn = self.last_score.wrapping_add(1).max(1);
+        let performed = score.performed(turn, shares, enters)?;
+
+        self.orders.push(Order::Perform(Box::new(performed))).ok()?;
+        self.scores.insert(turn);
+        self.last_score = turn;
+
+        Some(ScoreId(turn))
+    }
+
+    pub fn layer(&mut self, score: ScoreId, layer: usize, wanted: f32, over: f32) -> bool {
+        self.orders
+            .push(Order::Layer {
+                turn: score.0,
+                layer,
+                wanted,
+                over,
+            })
+            .is_ok()
+    }
+
+    pub fn hear_the_score(&mut self, score: ScoreId, gain: f32, rests: bool) -> bool {
+        self.orders
+            .push(Order::HearTheScore {
+                turn: score.0,
+                gain,
+                rests,
+            })
+            .is_ok()
+    }
+
+    pub fn stops(&mut self, score: ScoreId, over: f32) -> bool {
+        !self.is_performed(score)
+            || self
+                .orders
+                .push(Order::StopTheScore {
+                    turn: score.0,
+                    over,
+                })
+                .is_ok()
+    }
+
+    pub fn is_performed(&self, score: ScoreId) -> bool {
+        self.scores.contains(&score.0)
+    }
+
+    pub fn leads(&self) -> Option<(ScoreId, f64)> {
+        self.whereabouts
+            .of_the_score()
+            .map(|(turn, seconds)| (ScoreId(turn), seconds))
     }
 }

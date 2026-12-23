@@ -16,6 +16,7 @@ use crate::{
     decoding::{Decoding, Form, sound},
     error::{Error, Result},
     kernel::{BEFORE, TAPS},
+    strand::Poured,
 };
 
 const LONG_ENOUGH_TO_FLOW: Duration = Duration::from_secs(30);
@@ -23,6 +24,7 @@ const SECONDS_AHEAD: f32 = 2.0;
 const SECONDS_BEFORE_IT_BEGINS: f32 = 0.1;
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(50);
 const READER: &str = "laurus-music";
+const FRAMES_OF_SILENCE_AT_ONCE: u64 = 1024;
 
 pub type Opens = fn(&Path) -> io::Result<Box<dyn MediaSource>>;
 
@@ -51,6 +53,7 @@ struct Flowing {
     decoding: Decoding,
     form: Form,
     loops: bool,
+    turns_at: Option<u64>,
     into: Producer<f32>,
 }
 
@@ -106,7 +109,28 @@ impl Reel {
         opened(&self.path, self.opens)
     }
 
-    pub(crate) fn flows(&self, from: f64, loops: bool) -> Option<Flow> {
+    pub(crate) fn frames(&self) -> u64 {
+        (self.lasts.as_secs_f64() * f64::from(self.form.rate)).round() as u64
+    }
+
+    pub(crate) fn pours(&self, from: u64, (turns_at, loops): (u64, bool)) -> Option<Poured> {
+        let seconds = from as f64 / f64::from(self.form.rate);
+        let (samples, has_ended) = self.read_ahead(seconds, loops, Some(turns_at))?;
+
+        Some(Poured::from_frame(
+            from,
+            self.form.channels,
+            samples,
+            has_ended,
+        ))
+    }
+
+    fn read_ahead(
+        &self,
+        from: f64,
+        loops: bool,
+        turns_at: Option<u64>,
+    ) -> Option<(Consumer<f32>, Arc<AtomicBool>)> {
         let Form { rate, channels } = self.form;
 
         let ahead = (rate as f32 * SECONDS_AHEAD) as usize * channels;
@@ -122,6 +146,7 @@ impl Reel {
                     decoding,
                     form,
                     loops,
+                    turns_at,
                     into,
                 }
                 .from(from)
@@ -140,10 +165,16 @@ impl Reel {
 
         Builder::new().name(READER.to_owned()).spawn(reads).ok()?;
 
+        Some((samples, has_ended))
+    }
+
+    pub(crate) fn flows(&self, from: f64, loops: bool) -> Option<Flow> {
+        let (samples, has_ended) = self.read_ahead(from, loops, None)?;
+
         Some(Flow {
             samples,
             has_ended,
-            form,
+            form: self.form,
             within: [[0.0; 2]; TAPS],
             share: 0.0,
             from: from.max(0.0),
@@ -174,6 +205,29 @@ impl Flowing {
         !self.into.is_abandoned()
     }
 
+    fn left_of(&self, seconds: f64) -> u64 {
+        self.turns_at.map_or(u64::MAX, |turns_at| {
+            turns_at.saturating_sub((seconds * f64::from(self.form.rate)).round() as u64)
+        })
+    }
+
+    fn gives_silence(&mut self, frames: u64) -> bool {
+        let silence = [0.0; 2 * FRAMES_OF_SILENCE_AT_ONCE as usize];
+        let mut left = frames;
+
+        while left > 0 {
+            let now = left.min(FRAMES_OF_SILENCE_AT_ONCE);
+
+            if !self.gives(&silence[..now as usize * self.form.channels]) {
+                return false;
+            }
+
+            left -= now;
+        }
+
+        true
+    }
+
     fn from(mut self, from: f64) -> Result<()> {
         let mut from = from;
         let mut samples = Vec::new();
@@ -184,8 +238,11 @@ impl Flowing {
 
         loop {
             let mut has_given = false;
+            let mut left = self.left_of(from);
 
-            while let Some(begins) = self.decoding.next(&mut samples)? {
+            while left > 0
+                && let Some(begins) = self.decoding.next(&mut samples)?
+            {
                 let too_early = ((from - begins) * f64::from(self.form.rate))
                     .round()
                     .max(0.0);
@@ -193,11 +250,21 @@ impl Flowing {
                     .saturating_mul(self.form.channels)
                     .min(samples.len());
 
-                if self.decoding.form() != Some(self.form) || !self.gives(&samples[skipped..]) {
+                let heard = &samples[skipped..];
+                let frames = left.min((heard.len() / self.form.channels) as u64);
+
+                if self.decoding.form() != Some(self.form)
+                    || !self.gives(&heard[..frames as usize * self.form.channels])
+                {
                     return Ok(());
                 }
 
-                has_given |= skipped < samples.len();
+                left -= frames;
+                has_given |= frames > 0;
+            }
+
+            if self.turns_at.is_some() && !self.gives_silence(left) {
+                return Ok(());
             }
 
             if !self.loops || !has_given && from <= 0.0 {
