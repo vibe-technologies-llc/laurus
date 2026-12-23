@@ -266,9 +266,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
-- [M] **Lips that go with a voice** (`motion.md`, `sound.md`): a face with shapes for speaking moves them by the sound of the voice it speaks with, worked out as a sound is cooked and kept beside it, in
-  any language, over whatever the face does besides. Which shape is which sound is guessed by the names in common use and can be said. In a line of a cutscene and in play
-  alike, softened by how loud it is; by hand where a scene is close.
+- [S] **Lips judged on real voices** (`lips.md`): what a mouth does was made and tried on voices put together in code. Listened to and looked at beside
+  recordings of several people, languages and rooms, and what it goes by mended where it misses.
+- [M] **Lips, further** (`lips.md`): m told from n; the front round vowels of French, German and Turkish, told as wide or as round now; and an ah in a dull recording, told as oh.
+- [S] **Lips to the sound of a film** (`lips.md`, `video.md`): a face that speaks by the sound a film carries, where only a `sound` moves one now.
 - [M] **AV1 on cards that show what they refer to** (`video.md`): a device whose decoder writes the picture shown over the one
   later pictures refer to is left to rav1d.
 - [S] **Films with no colour on the card** (`video.md`): monochrome AV1 goes to rav1d.
