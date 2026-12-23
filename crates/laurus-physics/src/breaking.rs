@@ -20,11 +20,11 @@ const PIECES: Kind = Kind::number(2.0, 128.0, "");
 const ANY_NUMBER: Kind = Kind::number(0.0, u32::MAX as f64, "");
 
 laurus_scene::part! {
-    "breaks" => Breaks says "Breaks the model of its entity into pieces where it is struck hard enough." {
+    "breaks" => Breaks says "Breaks the model, the flat shape or the sprite of its entity into pieces where it is struck hard enough." {
         struck_over: f32 = 60.0, BLOW, "How hard a blow breaks it, in newton-seconds.";
         pieces: u32 = 24, PIECES, "How many pieces it is cut into beforehand.";
         seed: u32 = 1, ANY_NUMBER, "Which of the ways it may be cut into so many it is cut.";
-        inside: [f32; 3] = [0.32, 0.3, 0.28], Kind::Colour, "The colour of the faces it breaks along, unless light goes through it.";
+        inside: [f32; 3] = [0.32, 0.3, 0.28], Kind::Colour, "The colour of the faces it breaks along, unless light goes through it; nothing flat shows any.";
         reaches: f32 = 0.6, METRES, "How far around a blow it only just gives way to pieces come loose, in metres; a harder one reaches further.";
         holds_below: f32 = 0.0, METRES, "How high above its foot its pieces hold to where they stand, in metres; at 0 none do, and all of it falls.";
         goes_after: f32 = 30.0, SECONDS, "How many seconds after a piece came loose it goes; 0 leaves it lying.";
@@ -38,9 +38,9 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "shard" => Shard says "One of the pieces of what broke above it, wearing its part of the same model." {
+    "shard" => Shard says "One of the pieces of what broke above it, wearing its part of the same model, flat shape or sprite." {
         number: u32 = 0, ANY_NUMBER, "Which of the pieces it is.";
-        pieces: u32 = 24, PIECES, "How many pieces the model was cut into.";
+        pieces: u32 = 24, PIECES, "How many pieces the whole was cut into.";
         seed: u32 = 1, ANY_NUMBER, "Which way it was cut.";
         inside: [f32; 3] = [0.32, 0.3, 0.28], Kind::Colour, "The colour of the faces it broke along.";
         loose_since: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game it came loose in, or nothing while it stands.";

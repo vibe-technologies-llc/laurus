@@ -16,10 +16,15 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
-use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
+use bevy_ecs::{
+    entity::Entity,
+    query::{With, Without},
+    world::World as Entities,
+};
 use glam::{DVec3, Mat3, Vec2, Vec3};
-use laurus_asset::{Cells, Laid, Library, ReadAs, Role, Tags, Texture, Wanted};
+use laurus_asset::{Cells, Cover, Cutout, Laid, Library, ReadAs, Role, Tags, Texture, Wanted};
 use laurus_core::{Besides, Filter, span};
+use laurus_physics::Breaks;
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
@@ -27,15 +32,17 @@ use laurus_render::{
 };
 use laurus_scene::{Cycles, Feels, Sprite, Standing, Tilemap, Tiles};
 use parking_lot::Mutex;
+use rayon::prelude::*;
 
 pub use crate::sprites::{
     flipbooks::{VERBS, flipbooks_show, flipbooks_turn},
-    followed::Followed,
+    followed::{Followed, FollowedAsItBreaks},
     painting::VERBS as PAINTING_VERBS,
     tiled::Seen,
     wearers::Wearers,
 };
 use crate::{
+    breaking::flat::{Asunder, DrawnPiece, FlatCuttings, FlatPieces, Parting, PicturesCut},
     error::{Error, Result},
     hands::SOON,
     parallax::Layers,
@@ -44,8 +51,8 @@ use crate::{
     sprites::{
         sheet::Sheet,
         tiled::{
-            Chunks, Tileset, Windows, chunk_at, cut, keeps_still, levels_keeping_tiles_apart, quad,
-            texels_inset, tiles_in, turned, two_triangles,
+            Chunks, ReadAcross, Tileset, Windows, chunk_at, cut, keeps_still,
+            levels_keeping_tiles_apart, quad, texels_inset, tiles_in, turned, two_triangles,
         },
     },
     watch::{Eye, Watcher},
@@ -56,6 +63,7 @@ const METRES_A_LAYER: f64 = 0.01;
 const MOST_NAMES_PASSED_OVER_TOLD: usize = 8;
 const CUT_BELOW: u8 = 128;
 const SHARE_CUT_BELOW: f32 = 0.5;
+const TEXELS_AN_OUTLINE_IS_TOLD_BY: u32 = 192;
 pub const PLACED_BEYOND_THE_EDGES: f64 = 0.5;
 const HELD_BEYOND_THE_EDGES: f64 = 1.0;
 const BITS_OF_A_CHUNK: u32 = 32;
@@ -84,6 +92,18 @@ struct Look {
     dress: Dress,
     flips: [bool; 2],
     sheet: Sheet,
+    breaks: Option<PictureCut>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PictureCut {
+    picture: String,
+    nearest: bool,
+    flips: [bool; 2],
+    sheet: Sheet,
+    metres: [Option<u32>; 2],
+    pivot: [u32; 2],
+    parting: Parting,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -95,8 +115,14 @@ enum Apart {
 
 struct Worn {
     frames: Vec<MeshId>,
+    pieces: Vec<Vec<Option<DrawnPiece>>>,
     parcel: ParcelId,
     proportions: f32,
+}
+
+struct CutFrame {
+    pieces: Option<Arc<FlatPieces>>,
+    drawn: Vec<Option<DrawnPiece>>,
 }
 
 struct Dressed {
@@ -158,6 +184,7 @@ enum Need {
 enum Brought {
     Look {
         frames: Vec<MeshId>,
+        cut: Vec<CutFrame>,
         parcel: Parcel,
         proportions: f32,
     },
@@ -176,7 +203,8 @@ struct Coming {
 pub struct Sprites {
     dresser: Arc<Dresser>,
     looks: BTreeMap<Look, Worn>,
-    followed: Option<Followed<Sprite>>,
+    pictures_cut: Arc<PicturesCut>,
+    followed: Option<FollowedAsItBreaks<Sprite>>,
     wearers: Wearers<Look>,
     changes: u64,
     tilemaps: BTreeMap<Entity, Tiled>,
@@ -250,12 +278,64 @@ impl Dress {
     }
 }
 
+impl PictureCut {
+    pub fn of(sprite: &Sprite, parting: Parting) -> Self {
+        Self {
+            picture: sprite.picture.clone(),
+            nearest: sprite.nearest,
+            flips: [sprite.flips_across, sprite.flips_up],
+            sheet: Sheet::of(sprite),
+            metres: [sprite.wide, sprite.high].map(|metres| metres.map(f32::to_bits)),
+            pivot: [sprite.pivot_across, sprite.pivot_up].map(f32::to_bits),
+            parting,
+        }
+    }
+
+    fn reach(&self, proportions: f32) -> [Vec2; 2] {
+        let [wide, high] = self.metres.map(|metres| metres.map(f32::from_bits));
+        let [pivot_across, pivot_up] = self.pivot.map(f32::from_bits);
+
+        let sprite = Sprite {
+            wide,
+            high,
+            pivot_across,
+            pivot_up,
+            ..Sprite::default()
+        };
+
+        reach_of_a_sprite(&sprite, size_of_a_sprite(&sprite, proportions)).map(Vec3::truncate)
+    }
+
+    pub fn in_pieces(
+        &self,
+        proportions: f32,
+        shows: impl Fn(Vec2) -> bool,
+    ) -> Option<Arc<FlatPieces>> {
+        let cutout = Cutout::pictured(
+            self.reach(proportions).map(|corner| corner.to_array()),
+            |shares| shows(shares.into()),
+        );
+
+        FlatPieces::of(&cutout, self.parting)
+            .inspect_err(|why| {
+                tracing::error!(
+                    error = why as &dyn std::error::Error,
+                    file = self.picture,
+                    "a sprite that cannot be cut into pieces never breaks"
+                );
+            })
+            .ok()
+            .map(Arc::new)
+    }
+}
+
 impl Look {
-    fn of(sprite: &Sprite) -> Self {
+    fn of(sprite: &Sprite, asunder: Option<Asunder>) -> Self {
         Self {
             dress: Dress::of_a_sprite(sprite),
             flips: [sprite.flips_across, sprite.flips_up],
             sheet: Sheet::of(sprite),
+            breaks: asunder.map(|asunder| PictureCut::of(sprite, asunder.parting())),
         }
     }
 
@@ -417,6 +497,14 @@ pub fn reach_of_a_sprite(sprite: &Sprite, size: Vec2) -> [Vec3; 2] {
     let pivot = Vec3::new(sprite.pivot_across, sprite.pivot_up, 0.0);
 
     [-pivot * size, (Vec3::new(1.0, 1.0, 0.0) - pivot) * size]
+}
+
+fn cover_of(texture: &Texture, sheet: Sheet) -> Option<Cover> {
+    if texture.least_alpha() >= CUT_BELOW {
+        return None;
+    }
+
+    texture.cover(TEXELS_AN_OUTLINE_IS_TOLD_BY.saturating_mul(sheet.columns.max(sheet.rows)))
 }
 
 impl Dresser {
@@ -621,12 +709,17 @@ impl Dresser {
             )
         });
 
+        let read_across = |frame| {
+            let read = laid
+                .and_then(|laid| laid.corners_of(frame))
+                .unwrap_or_else(|| look.sheet.corners_of(frame, size, inset));
+
+            ReadAcross::of(look.flips, read)
+        };
+
         let frames = (0..look.sheet.frames())
             .map(|frame| {
-                let read = laid
-                    .and_then(|laid| laid.corners_of(frame))
-                    .unwrap_or_else(|| look.sheet.corners_of(frame, size, inset));
-                let (grid, corners) = quad(look.flips, read);
+                let (grid, corners) = quad(read_across(frame));
 
                 loader.mesh(&Shape {
                     grid,
@@ -639,11 +732,55 @@ impl Dresser {
                 })
             })
             .collect::<laurus_render::Result<_>>()?;
+        let proportions = look.sheet.proportions(proportions_of(colour.as_deref()));
+
+        let cut = look
+            .breaks
+            .as_ref()
+            .map(|cut| {
+                let cover = colour
+                    .as_deref()
+                    .and_then(|texture| cover_of(texture, look.sheet));
+                let [least, most] = cut.reach(proportions);
+
+                (0..look.sheet.frames())
+                    .into_par_iter()
+                    .map_init(
+                        || span("cut a sprite into pieces"),
+                        |_, frame| {
+                            let read = read_across(frame);
+                            let shows = |shares: Vec2| {
+                                cover.as_ref().is_none_or(|cover| {
+                                    cover.alpha_at(read.at(shares)) >= CUT_BELOW
+                                })
+                            };
+
+                            (read, cut.in_pieces(proportions, shows))
+                        },
+                    )
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .map(|(read, pieces)| {
+                        let dressed =
+                            |at: Vec2| (read.tangent(), read.at((at - least) / (most - least)));
+                        let drawn = pieces
+                            .as_ref()
+                            .map(|pieces| pieces.drawn(&mut loader, material, dressed))
+                            .transpose()?
+                            .unwrap_or_default();
+
+                        Ok(CutFrame { pieces, drawn })
+                    })
+                    .collect::<laurus_render::Result<_>>()
+            })
+            .transpose()?
+            .unwrap_or_default();
 
         Ok(Brought::Look {
             frames,
+            cut,
             parcel: loader.parcel()?,
-            proportions: look.sheet.proportions(proportions_of(colour.as_deref())),
+            proportions,
         })
     }
 
@@ -748,11 +885,30 @@ impl Dresser {
 }
 
 impl Need {
+    const fn breaks(&self) -> bool {
+        matches!(
+            self,
+            Self::Look(Look {
+                breaks: Some(_),
+                ..
+            })
+        )
+    }
+
     fn file(&self) -> &str {
         match self {
             Self::Look(look) => &look.dress.picture,
             Self::Chunks { asked, .. } => &asked.tileset,
         }
+    }
+}
+
+impl Worn {
+    fn piece(&self, frame: u32, number: u32) -> Option<&DrawnPiece> {
+        self.pieces
+            .get(frame as usize)?
+            .get(number as usize)?
+            .as_ref()
     }
 }
 
@@ -937,6 +1093,7 @@ impl Sprites {
                 kept: Mutex::default(),
             }),
             looks: BTreeMap::new(),
+            pictures_cut: Arc::default(),
             followed: None,
             wearers: Wearers::default(),
             changes: 0,
@@ -997,6 +1154,24 @@ impl Sprites {
         }
     }
 
+    pub fn follow_until_what_breaks_is_cut(&mut self, entities: &mut Entities, world: &mut World) {
+        let mut breaking = entities.query_filtered::<(), (With<Breaks>, With<Sprite>)>();
+
+        if breaking.iter(entities).next().is_none() {
+            return;
+        }
+
+        self.follows_the_sprites(entities, world);
+
+        while let Some(at) = self.coming.iter().position(|coming| coming.need.breaks()) {
+            let coming = self.coming.remove(at);
+
+            self.arrived(coming, world);
+        }
+
+        self.keeps_the_cuts_that_are_worn(entities);
+    }
+
     fn follows_what_was_written_again(&mut self, world: &mut World) {
         while let Ok(file) = self.written_again.try_recv() {
             tracing::info!(file, "a picture of a sprite or a tilemap was written again");
@@ -1027,10 +1202,10 @@ impl Sprites {
             .unwrap_or_else(|| {
                 self.wearers = Wearers::default();
 
-                Followed::new(entities)
+                FollowedAsItBreaks::new(entities)
             });
 
-        let turned = followed.follow(entities, false);
+        let turned = followed.follow(entities);
 
         self.followed = Some(followed);
 
@@ -1039,7 +1214,9 @@ impl Sprites {
         }
 
         for entity in turned.changed {
-            let look = entities.get::<Sprite>(entity).map(Look::of);
+            let look = entities
+                .get::<Sprite>(entity)
+                .map(|sprite| Look::of(sprite, Asunder::of(entities, entity)));
 
             self.wearers.is_worn(entity, look);
         }
@@ -1050,6 +1227,8 @@ impl Sprites {
             world.let_go(worn.parcel);
             self.changes += 1;
         }
+
+        self.keeps_the_cuts_that_are_worn(entities);
 
         let coming: BTreeSet<&Look> = self
             .coming
@@ -1068,6 +1247,26 @@ impl Sprites {
 
         for look in needed {
             self.sends_for(Need::Look(look), world);
+        }
+    }
+
+    fn keeps_the_cuts_that_are_worn(&mut self, entities: &mut Entities) {
+        if !self.pictures_cut.is_empty() {
+            let worn: BTreeSet<&PictureCut> = self
+                .wearers
+                .looks()
+                .filter_map(|look| look.breaks.as_ref())
+                .collect();
+
+            if self.pictures_cut.keys().any(|cut| !worn.contains(cut)) {
+                Arc::make_mut(&mut self.pictures_cut).retain(|cut, _| worn.contains(cut));
+            }
+        }
+
+        let kept = &entities.resource::<FlatCuttings>().pictures;
+
+        if !Arc::ptr_eq(kept, &self.pictures_cut) {
+            entities.resource_mut::<FlatCuttings>().pictures = Arc::clone(&self.pictures_cut);
         }
     }
 
@@ -1228,13 +1427,24 @@ impl Sprites {
                 Need::Look(look),
                 Brought::Look {
                     frames,
+                    cut,
                     parcel,
                     proportions,
                 },
             ) => {
                 let parcel = world.take_in(parcel).map_err(render)?;
+                let (whole, pieces) = cut
+                    .into_iter()
+                    .map(|frame| (frame.pieces, frame.drawn))
+                    .unzip();
+
+                if let Some(cut) = &look.breaks {
+                    Arc::make_mut(&mut self.pictures_cut).insert(cut.clone(), whole);
+                }
+
                 let worn = Worn {
                     frames,
+                    pieces,
                     parcel,
                     proportions,
                 };
@@ -1295,16 +1505,16 @@ impl Sprites {
     pub fn sprite_stood(
         &self,
         entity: Entity,
-        sprite: &Sprite,
+        (sprite, asunder): (&Sprite, Option<Asunder>),
         (standing, layers): (&Standing, &Layers),
     ) -> Vec<Placing> {
-        let reach = || self.reach_of_the(sprite);
-        let Some(placing) = self.sprite_placing(entity, sprite, standing) else {
+        let reach = || self.reach_of_the(sprite, asunder);
+        let Some(placing) = self.sprite_placing(entity, (sprite, asunder), standing) else {
             return Vec::new();
         };
 
         layers
-            .again(entity, standing, || Some(reach()), PLACED_BEYOND_THE_EDGES)
+            .again(entity, standing, reach, PLACED_BEYOND_THE_EDGES)
             .map(|again| Placing {
                 whose: whose(entity, again.number),
                 at: placing.at + again.by,
@@ -1316,13 +1526,22 @@ impl Sprites {
     fn sprite_placing(
         &self,
         entity: Entity,
-        sprite: &Sprite,
+        (sprite, asunder): (&Sprite, Option<Asunder>),
         standing: &Standing,
     ) -> Option<Placing> {
-        let worn = self.looks.get(&Look::of(sprite))?;
-        let mesh = *worn.frames.get(sprite.frame as usize)?;
-        let (at, turned) =
-            sprite_placed(sprite, size_of_a_sprite(sprite, worn.proportions), standing);
+        let worn = self.looks.get(&Look::of(sprite, asunder))?;
+
+        let (mesh, (at, turned)) = match asunder.and_then(Asunder::piece) {
+            Some(number) => (
+                worn.piece(sprite.frame, number)?.mesh,
+                (layered(standing.at, sprite.layer), standing.turned),
+            ),
+
+            None => (
+                *worn.frames.get(sprite.frame as usize)?,
+                sprite_placed(sprite, size_of_a_sprite(sprite, worn.proportions), standing),
+            ),
+        };
 
         Some(Placing {
             whose: whose(entity, 0),
@@ -1414,19 +1633,25 @@ impl Sprites {
 
     pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {
         if let Some(sprite) = entities.get::<Sprite>(entity) {
-            return Some(self.reach_of_the(sprite));
+            return self.reach_of_the(sprite, Asunder::of(entities, entity));
         }
 
         self.tilemaps.get(&entity)?.reach()
     }
 
-    fn reach_of_the(&self, sprite: &Sprite) -> [Vec3; 2] {
-        let proportions = self
-            .looks
-            .get(&Look::of(sprite))
-            .map_or(1.0, |worn| worn.proportions);
+    fn reach_of_the(&self, sprite: &Sprite, asunder: Option<Asunder>) -> Option<[Vec3; 2]> {
+        let worn = self.looks.get(&Look::of(sprite, asunder));
 
-        reach_of_a_sprite(sprite, size_of_a_sprite(sprite, proportions))
+        if let Some(number) = asunder.and_then(Asunder::piece) {
+            return Some(worn?.piece(sprite.frame, number)?.reach);
+        }
+
+        let proportions = worn.map_or(1.0, |worn| worn.proportions);
+
+        Some(reach_of_a_sprite(
+            sprite,
+            size_of_a_sprite(sprite, proportions),
+        ))
     }
 }
 

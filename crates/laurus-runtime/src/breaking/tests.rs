@@ -1,4 +1,4 @@
-mod flat;
+pub mod flat;
 
 use std::{
     collections::{BTreeMap, BTreeSet},

@@ -19,11 +19,11 @@ use super::{
     sheet::Sheet,
     size_of_a_sprite, sprite_placed,
     tiled::{
-        Chunks, Cut, LEAST_TEXELS_ACROSS_A_TILE, TILES_A_CHUNK, Tileset, cut, keeps_still,
-        levels_keeping_tiles_apart, quad, turned,
+        Chunks, Cut, LEAST_TEXELS_ACROSS_A_TILE, ReadAcross, TILES_A_CHUNK, Tileset, cut,
+        keeps_still, levels_keeping_tiles_apart, quad, turned,
     },
 };
-use crate::{parallax::Layers, roots::Roots, watch::Watcher};
+use crate::{breaking::flat::FlatCuttings, parallax::Layers, roots::Roots, watch::Watcher};
 
 const GPU: &str = "LAURUS_GPU";
 const SKIPPED: &str = "skip";
@@ -34,6 +34,7 @@ fn entities() -> Entities {
     let mut entities = Entities::new();
 
     entities.init_resource::<Layers>();
+    entities.init_resource::<FlatCuttings>();
     entities
 }
 
@@ -158,7 +159,7 @@ fn a_chunk_is_two_triangles_a_tile_and_says_which_tiles_its_set_lacks() {
 #[test]
 fn a_flipped_sprite_reads_its_picture_mirrored_and_its_relief_the_same_way_up() {
     for flips in [[false, false], [true, false], [false, true], [true, true]] {
-        let (grid, corners) = quad(flips, WHOLE);
+        let (grid, corners) = quad(ReadAcross::of(flips, WHOLE));
 
         let corners: Vec<_> = corners
             .as_chunks::<BYTES_OF_A_CORNER>()

@@ -12,6 +12,12 @@ use crate::{
 
 const ACROSS: usize = 4;
 
+pub struct Cover {
+    width: u32,
+    height: u32,
+    alphas: Vec<u8>,
+}
+
 type Unfolded = [[u8; 4]; block::PIXELS];
 
 fn four_channels(block: &[u8; block::BYTES]) -> Unfolded {
@@ -36,6 +42,18 @@ fn standing_out([across, up, _, alpha]: [u8; 4]) -> [u8; 4] {
     let out = (1.0 - x * x - y * y).max(0.0).sqrt();
 
     [across, up, ((out * 0.5 + 0.5) * 255.0).round() as u8, alpha]
+}
+
+impl Cover {
+    pub fn alpha_at(&self, shares: [f32; 2]) -> u8 {
+        let [column, row] = [(shares[0], self.width), (shares[1], self.height)]
+            .map(|(share, texels)| ((share * texels as f32) as u32).min(texels.saturating_sub(1)));
+
+        self.alphas
+            .get(row as usize * self.width as usize + column as usize)
+            .copied()
+            .unwrap_or_default()
+    }
 }
 
 impl Texture {
@@ -101,6 +119,42 @@ impl Texture {
         let all: u64 = metalness.iter().map(|metal| u64::from(*metal)).sum();
 
         all as f32 / 255.0 / metalness.len().max(1) as f32
+    }
+
+    pub fn cover(&self, texels_wanted: u32) -> Option<Cover> {
+        let size_of = |level: usize| Coding::level_of(self.width, self.height, level as u32);
+        let level = (0..self.levels.len())
+            .rev()
+            .find(|level| {
+                let (wide, high) = size_of(*level);
+
+                wide.max(high) >= texels_wanted
+            })
+            .unwrap_or(0);
+
+        let alphas = match self.coding {
+            Coding::FourBytes | Coding::FourCurvedBytes => {
+                let (texels, _) = self.levels.get(level)?.as_chunks::<4>();
+
+                texels.iter().map(|[.., alpha]| *alpha).collect()
+            }
+
+            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => self
+                .pixels(level, four_channels)?
+                .pixels
+                .into_iter()
+                .map(|[.., alpha]| alpha)
+                .collect(),
+
+            Coding::SharedExponent | Coding::TwoChannelBlocks => return None,
+        };
+        let (width, height) = size_of(level);
+
+        Some(Cover {
+            width,
+            height,
+            alphas,
+        })
     }
 
     pub fn unfolded(&self) -> Option<Coloured> {

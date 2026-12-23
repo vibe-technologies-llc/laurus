@@ -200,6 +200,12 @@ impl<'a> Made<'a> {
                 .map(Self::AsItsModel);
         }
 
+        if looks.shard.is_some() {
+            return looks
+                .laid
+                .map(|LaidForm(form)| form.as_ref().map_or(Self::OfNothing, Self::AsItsModel));
+        }
+
         let outline = match (looks.tilemap, looks.shape) {
             (Some(tilemap), _) => Outline::of_tiles(tilemap),
             (None, Some(shape)) => Outline::of_a_shape(shape),

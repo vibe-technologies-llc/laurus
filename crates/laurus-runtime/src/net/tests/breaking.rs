@@ -2,8 +2,10 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{hierarchy::ChildOf, query::With};
 use glam::DVec3;
-use laurus_physics::{Blow, Body, Breaks, Shard, Solid};
-use laurus_scene::{Decal, Flat, Id, Model, Part, Place, Scene, Standing, Written};
+use laurus_physics::{Blow, Body, Breaks, LaidForm, Shard, Solid};
+use laurus_scene::{
+    Decal, Flat, FlatShape, Id, Model, Part, Place, Scene, Sprite, Standing, Written,
+};
 
 use super::{
     middle::Weather,
@@ -12,7 +14,7 @@ use super::{
 use crate::{
     breaking::{
         is_struck,
-        tests::{begun, shards_of},
+        tests::{begun, flat::cards::knows_its_pictures, shards_of},
     },
     game::Game,
 };
@@ -38,6 +40,42 @@ fn wall(x: f64) -> (Id, Written) {
                 ..Breaks::default()
             }),
     )
+}
+
+fn cards() -> [(Id, Written); 2] {
+    let card = |x: f64| {
+        Written::default()
+            .with(&at([x, 1.0, 0.0]))
+            .with(&Solid {
+                size: [2.0, 2.0, 0.1],
+                ..Solid::default()
+            })
+            .with(&Breaks {
+                holds_below: 0.4,
+                goes_after: 0.0,
+                ..Breaks::default()
+            })
+    };
+
+    [
+        (
+            id("shape"),
+            card(-20.0).with(&FlatShape {
+                wide: 2.0,
+                high: 2.0,
+                round: 0.3,
+                ..FlatShape::default()
+            }),
+        ),
+        (
+            id("sprite"),
+            card(-30.0).with(&Sprite {
+                picture: "sign.png".to_owned(),
+                high: Some(2.0),
+                ..Sprite::default()
+            }),
+        ),
+    ]
 }
 
 fn stands_at(is_flat: bool) -> f64 {
@@ -68,6 +106,74 @@ fn is_broken(game: &Game) -> bool {
     let wall = entity(game, "wall").expect("a wall");
 
     game.world.get::<Breaks>(wall).expect("it breaks").is_broken
+}
+
+fn a_scene_of_cards() -> Game {
+    let mut scene = Scene {
+        entities: [floor()]
+            .into_iter()
+            .chain(cards())
+            .chain(someone(1, [0.0; 3]))
+            .chain(someone(2, [3.0, 0.0, 0.0]))
+            .collect(),
+        ..Scene::default()
+    };
+
+    scene
+        .whole
+        .insert(Flat::NAME.to_owned(), Flat::default().written());
+
+    let mut game = begun(&scene);
+
+    knows_its_pictures(&mut game, &scene, |shares| shares.x + shares.y < 1.6);
+    game
+}
+
+#[test]
+fn flat_things_struck_on_the_host_break_for_who_joined_into_the_pieces_the_host_has() {
+    let mut played = Played::by(a_scene_of_cards(), a_scene_of_cards(), Weather::FOUL);
+
+    played.is_seated();
+
+    for (name, x) in [("shape", -20.0), ("sprite", -30.0)] {
+        let whole = entity(&played.host, name).expect("a card");
+        let blow = Blow {
+            at: DVec3::new(x, 1.6, 0.0),
+            impulse: DVec3::X * 200.0,
+        };
+
+        is_struck(&mut played.host.world, whole, blow);
+    }
+
+    played.frames(720);
+
+    for name in ["shape", "sprite"] {
+        let pieces = |game: &mut Game| -> Vec<(Id, Shard, bool, DVec3)> {
+            shards_of(game, name)
+                .into_iter()
+                .map(|(entity, shard)| {
+                    let id = game.world.get::<Id>(entity).expect("it is named").clone();
+                    let is_formed = game
+                        .world
+                        .get::<LaidForm>(entity)
+                        .is_some_and(|laid| laid.0.is_some());
+                    let stands = shown(game, id.as_str());
+
+                    (id, shard, is_formed, stands)
+                })
+                .collect()
+        };
+        let [here, there] = [&mut played.guest, &mut played.host].map(pieces);
+
+        assert!(there.len() > 10, "{name}: {}", there.len());
+        assert_eq!(here.len(), there.len());
+
+        for (here, there) in here.iter().zip(&there) {
+            assert_eq!((&here.0, &here.1), (&there.0, &there.1));
+            assert!(here.2 && there.2, "{name}: {:?} is solid", here.0);
+            assert!(here.3.distance(there.3) < 5e-3, "{} {}", here.3, there.3);
+        }
+    }
 }
 
 #[test]

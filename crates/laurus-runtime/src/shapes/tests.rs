@@ -22,17 +22,17 @@ fn a_disc_or_a_sharp_rectangle_of_any_size_is_one_mesh_and_a_rounded_one_is_cut_
     for form in [DISC, RECTANGLE] {
         let (small, large) = (shape(form, [1.0, 1.0]), shape(form, [4.0, 2.0]));
 
-        assert_eq!(Look::of(&small), Look::of(&large));
+        assert_eq!(Look::of(&small, None), Look::of(&large, None));
         assert_eq!(size_of(&large), Vec2::new(4.0, 2.0));
     }
 
     assert_ne!(
-        Look::of(&shape(DISC, [1.0; 2])),
-        Look::of(&shape(RECTANGLE, [1.0; 2]))
+        Look::of(&shape(DISC, [1.0; 2]), None),
+        Look::of(&shape(RECTANGLE, [1.0; 2]), None)
     );
     assert_ne!(
-        Look::of(&rounded([1.0, 1.0])),
-        Look::of(&rounded([4.0, 2.0]))
+        Look::of(&rounded([1.0, 1.0]), None),
+        Look::of(&rounded([4.0, 2.0]), None)
     );
     assert_eq!(size_of(&rounded([4.0, 2.0])), Vec2::ONE);
 }

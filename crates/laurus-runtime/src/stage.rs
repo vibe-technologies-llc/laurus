@@ -101,7 +101,7 @@ use crate::{
     saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
     settings::read_as_asked,
-    shapes::{Shapes, reach_of_a_shape},
+    shapes::Shapes,
     sketches::{MAKING, SHOWS_SKETCHES, Sketched},
     skies::PictureOfTheSky,
     sound::{Sound, Sounds},
@@ -893,6 +893,9 @@ impl Stage {
                 .of_the_sky
                 .follow_until_it_is_here(&mut stage.game.world, &mut stage.world);
             stage
+                .sprites
+                .follow_until_what_breaks_is_cut(&mut stage.game.world, &mut stage.world);
+            stage
                 .tables
                 .follow_until_all_is_here(&mut stage.game.world, &mut stage.world);
         }
@@ -966,7 +969,7 @@ impl Stage {
                 .or_else(|| self.rivers.reach_of(entity, world.get(entity)?))
                 .or_else(|| self.films.reach_of(entity))
                 .or_else(|| self.sprites.reach_of(world, entity))
-                .or_else(|| world.get(entity).and_then(reach_of_a_shape))
+                .or_else(|| self.shapes.reach_of(world, entity))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)
                 .or_else(|| world.get(entity).map(reach_of_a_decal))

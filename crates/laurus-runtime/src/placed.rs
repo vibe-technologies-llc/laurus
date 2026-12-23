@@ -15,6 +15,7 @@ use laurus_scene::{
 };
 
 use crate::{
+    breaking::flat::Asunder,
     cloths::Draped,
     models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
@@ -131,7 +132,7 @@ impl<P: Component> InThePlane<P> {
         entities: &mut Entities,
         placings: &mut Placings,
         changes: u64,
-        stood: impl Fn(Entity, &P, (&Standing, &Layers)) -> Vec<Placing>,
+        stood: impl Fn(Entity, (&P, Option<Asunder>), (&Standing, &Layers)) -> Vec<Placing>,
     ) {
         let anew = self.changes != changes;
 
@@ -153,7 +154,11 @@ impl<P: Component> InThePlane<P> {
                 .get::<P>(entity)
                 .zip(entities.get::<Standing>(entity))
                 .map(|(part, standing)| {
-                    stood(entity, part, (standing, entities.resource::<Layers>()))
+                    stood(
+                        entity,
+                        (part, Asunder::of(entities, entity)),
+                        (standing, entities.resource::<Layers>()),
+                    )
                 })
                 .unwrap_or_default();
 

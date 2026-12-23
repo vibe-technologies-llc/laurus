@@ -2,9 +2,10 @@ use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_core::Through;
 use laurus_physics::{
-    Body, Cast, Cuts, Form, Forms, Moving, Piece, Pressed, Shard, Solid, Spring, bulk_of, jolted,
+    Body, Cast, Cuts, Form, Forms, LaidForm, Moving, Piece, Pressed, Shard, Solid, Spring, bulk_of,
+    jolted,
 };
-use laurus_scene::{Dress, Flat, Model, Place, Whole};
+use laurus_scene::{Dress, Flat, FlatShape, Model, Place, Whole};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -186,6 +187,46 @@ fn a_shard_is_solid_as_its_own_piece_of_the_model() {
     assert!((yard.at(small).y - 0.25).abs() < 0.02);
     assert!((yard.at(large).y - 0.5).abs() < 0.02);
     assert!(bulk_of(&yard.world, large).is_some());
+}
+
+#[test]
+fn a_shard_without_a_model_waits_where_it_is_until_the_form_of_its_piece_is_laid_down() {
+    let mut yard = Yard::with_ground();
+
+    let points = (0..8)
+        .map(|corner| [0, 1, 2].map(|axis| (corner >> axis & 1) as f32 - 0.5))
+        .collect();
+    let form = Form::cast(
+        Cast::Hull,
+        &[Piece {
+            points,
+            triangles: Vec::new(),
+            placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
+        }],
+    );
+    let piece = yard.put((
+        at([0.0, 3.0, 0.0]),
+        FlatShape::default(),
+        Solid {
+            shape: "hull".to_owned(),
+            ..Solid::default()
+        },
+        Shard::default(),
+        Body::default(),
+    ));
+
+    yard.steps(A_SECOND);
+
+    assert_eq!(yard.at(piece), DVec3::new(0.0, 3.0, 0.0));
+
+    yard.world.entity_mut(piece).insert(LaidForm(Some(form)));
+    yard.steps(A_SECOND * 3);
+
+    assert!((yard.at(piece).y - 0.5).abs() < 0.02);
+
+    yard.world.entity_mut(piece).insert(LaidForm(None));
+
+    assert!(bulk_of(&yard.world, piece).is_none());
 }
 
 #[test]

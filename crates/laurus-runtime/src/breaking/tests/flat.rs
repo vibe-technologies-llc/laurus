@@ -1,3 +1,5 @@
+pub mod cards;
+
 use std::{
     collections::BTreeSet,
     time::{Duration, Instant},

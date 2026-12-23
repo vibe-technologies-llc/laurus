@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 mod breaking;
+mod cards;
 mod climbing;
 mod cloths;
 mod clusters;

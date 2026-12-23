@@ -1,5 +1,6 @@
 mod cells;
 mod faces;
+mod flat;
 mod solid;
 
 use std::{collections::BTreeMap, iter, result};
@@ -8,6 +9,7 @@ use glam::{DVec3, Vec3};
 use laurus_core::{Beside, Besides, Sets, Through, packed_spot, packed_tint, span};
 use rayon::prelude::*;
 
+pub use self::flat::{Cutout, FlatChip};
 use self::{
     cells::{Cells, Cornered, Polygon},
     faces::Section,
@@ -123,6 +125,16 @@ impl Hewn {
                 moment: DVec3::ZERO,
             },
         }
+    }
+
+    fn touches(&self) -> Vec<Touch> {
+        self.touches
+            .iter()
+            .map(|(chip, square_metres)| Touch {
+                chip: *chip as u32,
+                square_metres: *square_metres as f32,
+            })
+            .collect()
     }
 
     fn reach(&self) -> [DVec3; 2] {
@@ -457,22 +469,15 @@ fn shaped((model, solid): (&Model, &Solid), materials: &[Material], hewn: &Hewn)
             reach: hewn.reach().map(|at| at.as_vec3().to_array()),
             cubic_metres: hewn.bulk.cubic_metres as f32,
             placings: meshes.len() as u32,
-            touches: hewn
-                .touches
-                .iter()
-                .map(|(chip, square_metres)| Touch {
-                    chip: *chip as u32,
-                    square_metres: *square_metres as f32,
-                })
-                .collect(),
+            touches: hewn.touches(),
         },
         meshes,
     }
 }
 
-fn hewn_evenly(solid: &Solid, cutting: Cutting) -> result::Result<Vec<Hewn>, Uncut> {
+fn hewn_evenly(solid: &Solid, sites: Vec<DVec3>) -> result::Result<(Vec<Hewn>, Vec<DVec3>), Uncut> {
     let mut cells = Cells {
-        sites: solid.sites(cutting)?,
+        sites,
         across: solid.across(),
     };
 
@@ -485,7 +490,7 @@ fn hewn_evenly(solid: &Solid, cutting: Cutting) -> result::Result<Vec<Hewn>, Unc
             |hewn: &Hewn| hewn.bulk.cubic_metres > least.max(CUBIC_METRES_OF_THE_LEAST_CHIP);
 
         if hewn.iter().all(is_enough) {
-            return Ok(hewn);
+            return Ok((hewn, cells.sites));
         }
 
         let mut enough = hewn.iter().map(is_enough);
@@ -508,7 +513,9 @@ fn at(middle: [f32; 3]) -> [[f32; 4]; 3] {
 
 pub fn chipped(model: &Model, cutting: Cutting) -> Result<Model> {
     let solid = Solid::of(model).map_err(Error::Uncut)?;
-    let hewn = hewn_evenly(&solid, cutting).map_err(Error::Uncut)?;
+    let sites = solid.sites(cutting).map_err(Error::Uncut)?;
+
+    let (hewn, _) = hewn_evenly(&solid, sites).map_err(Error::Uncut)?;
     let outside = material_of_most(model, &solid).ok_or(Error::Uncut(Uncut::HasNoInside))?;
     let materials: Vec<Material> = model
         .materials

@@ -2,6 +2,7 @@ use imgio::{
     Format,
     ktx2::{Supercompression, WriteOptions},
 };
+use laurus_color::ColoursIn;
 use laurus_core::Coding;
 
 use super::standing_out;
@@ -223,4 +224,39 @@ fn a_picture_in_blocks_that_is_no_set_keeps_every_level_it_brought() {
 fn two_channels_of_a_normal_say_how_far_it_stands_out() {
     assert_eq!(standing_out([128, 128, 0, 255]), [128, 128, 255, 255]);
     assert_eq!(standing_out([255, 128, 0, 255]), [255, 128, 128, 255]);
+}
+
+#[test]
+fn a_cover_says_what_a_picture_shows_of_itself_at_the_coarsest_level_that_is_fine_enough() {
+    let halves = |side: u32| -> Vec<[u8; 4]> {
+        (0..side * side)
+            .map(|at| [40, 40, 40, if at % side < side / 2 { 255 } else { 0 }])
+            .collect()
+    };
+    let texture = Texture {
+        coding: Coding::FourCurvedChannelBlocks,
+        width: SIDE,
+        height: SIDE,
+        levels: [SIDE, SIDE / 2]
+            .map(|side| in_blocks(Coding::FourCurvedChannelBlocks, side, side, &halves(side)))
+            .to_vec(),
+        laid: None,
+        colours: ColoursIn::Bt709,
+    };
+    let relief = Texture {
+        coding: Coding::TwoChannelBlocks,
+        ..texture.clone()
+    };
+
+    for (wanted, width) in [(8, SIDE / 2), (SIDE, SIDE), (SIDE * 8, SIDE)] {
+        let cover = texture.cover(wanted).expect("a cover");
+
+        assert_eq!(cover.width, width);
+        assert_eq!(cover.alpha_at([0.1, 0.9]), 255);
+        assert_eq!(cover.alpha_at([0.9, 0.1]), 0);
+        assert_eq!(cover.alpha_at([-3.0, 0.5]), 255);
+        assert_eq!(cover.alpha_at([7.0, f32::NAN]), 0);
+    }
+
+    assert!(relief.cover(8).is_none());
 }

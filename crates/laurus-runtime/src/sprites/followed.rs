@@ -1,22 +1,25 @@
+use std::iter;
+
 use bevy_ecs::{
     component::Component,
     entity::{Entity, EntityHashSet},
-    query::{With, Without},
+    query::{ArchetypeFilter, With, Without},
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
 };
+use laurus_physics::Breaks;
 use laurus_scene::{Rows, Standing};
 
 use crate::regions::Afar;
 
-type Asked<P> = (
-    Query<'static, 'static, (Entity, Ref<'static, P>, Ref<'static, Standing>), Without<Afar>>,
-    Query<'static, 'static, Entity, (With<P>, With<Standing>, Without<Afar>)>,
+type Asked<P, F> = (
+    Query<'static, 'static, (Entity, Ref<'static, P>, Ref<'static, Standing>), (Without<Afar>, F)>,
+    Query<'static, 'static, Entity, (With<P>, With<Standing>, Without<Afar>, F)>,
 );
 
-pub struct Followed<P: Component> {
+pub struct Followed<P: Component, F: ArchetypeFilter + 'static = ()> {
     of: WorldId,
-    asked: SystemState<Asked<P>>,
+    asked: SystemState<Asked<P, F>>,
     known: EntityHashSet,
     is_new: bool,
 }
@@ -28,7 +31,7 @@ pub struct Turned {
     pub looked_at: usize,
 }
 
-impl<P: Component> Followed<P> {
+impl<P: Component, F: ArchetypeFilter + 'static> Followed<P, F> {
     pub fn new(entities: &mut Entities) -> Self {
         Self {
             of: entities.id(),
@@ -91,6 +94,36 @@ impl<P: Component> Followed<P> {
         }
 
         turned
+    }
+}
+
+pub struct FollowedAsItBreaks<P: Component> {
+    parts: Followed<P>,
+    breaks: Followed<Breaks, With<P>>,
+}
+
+impl<P: Component> FollowedAsItBreaks<P> {
+    pub fn new(entities: &mut Entities) -> Self {
+        Self {
+            parts: Followed::new(entities),
+            breaks: Followed::new(entities),
+        }
+    }
+
+    pub fn is_of(&self, entities: &Entities) -> bool {
+        self.parts.is_of(entities)
+    }
+
+    pub fn follow(&mut self, entities: &mut Entities) -> Turned {
+        let mut parts = self.parts.follow(entities, false);
+        let breaks = self.breaks.follow(entities, false);
+
+        parts.changed.extend(
+            iter::chain(breaks.changed, breaks.gone)
+                .filter(|entity| entities.get::<P>(*entity).is_some()),
+        );
+
+        parts
     }
 }
 

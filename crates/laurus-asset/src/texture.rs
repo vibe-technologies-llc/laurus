@@ -7,8 +7,11 @@ use laurus_color::{ColoursIn, Transfer};
 use laurus_core::{Coding, span};
 use rayon::prelude::*;
 
-pub use self::apart::{Levels, Since};
 pub(crate) use self::apart::{Unread, read, with_levels_read_apart};
+pub use self::{
+    apart::{Levels, Since},
+    unfolded::Cover,
+};
 use crate::{
     block,
     cells::{Cells, Laid, ReadAs, Tags, laid_out},

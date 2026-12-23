@@ -27,7 +27,7 @@ mod texture;
 mod tidied;
 
 pub use crate::{
-    breaking::{Cutting, Uncut},
+    breaking::{Cutout, Cutting, FlatChip, Uncut},
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
@@ -55,6 +55,6 @@ pub use crate::{
         Neighbour, PatchId, Pierced, Relief, Road, Side, Sides, Sowing, Stroke, Tile, TileId,
         Touched, Underfoot,
     },
-    texture::{Levels, Role, Since, Texture},
+    texture::{Cover, Levels, Role, Since, Texture},
     tidied::{Change, Tidied},
 };

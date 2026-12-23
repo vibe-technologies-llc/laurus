@@ -44,6 +44,20 @@ breaks = {
     goes_after = 0.0
 }
 
+[entities.moon]
+place = { at = [-4.4, 5.0, 0.2], roll = 10.0 }
+shape = { form = "disc", wide = 1.2, high = 1.2, colour = [0.62, 0.68, 0.72] }
+solid = { shape = "hull", size = [1.0, 1.0, 0.2], density = 600.0 }
+body = {}
+breaks = { struck_over = 150.0, pieces = 22, seed = 5, goes_after = 0.0 }
+
+[entities.wheel]
+place = { at = [4.2, 4.4, 0.2], roll = 15.0 }
+sprite = { picture = "yard/wheel.png", normals = "yard/wheel-normals.png", high = 1.5 }
+solid = { shape = "ball", size = [1.5, 1.5, 0.2] }
+body.kilograms = 60.0
+breaks = { struck_over = 100.0, pieces = 18, seed = 2, goes_after = 0.0 }
+
 [entities.box]
 place = { at = [1.6, 2.6, 0.0], scale = 0.4 }
 model.file = "models/crate.glb"

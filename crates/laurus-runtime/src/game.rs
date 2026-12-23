@@ -42,7 +42,10 @@ use crate::{
         the_view_follows, the_view_is_chosen,
     },
     blown::wind_blows_on_bodies,
-    breaking::{pieces_go, things_break},
+    breaking::{
+        flat::{FlatCuttings, flat_pieces_are_formed},
+        pieces_go, things_break,
+    },
     brought::{self, what_is_let_go_goes},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
@@ -305,6 +308,7 @@ impl Default for Game {
         world.init_resource::<Matchings>();
         world.init_resource::<Weaves>();
         world.init_resource::<Cuttings>();
+        world.init_resource::<FlatCuttings>();
         world.init_resource::<Blows>();
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
@@ -460,7 +464,11 @@ impl Default for Game {
         fixed.add_systems(remembers_where_it_was.told().in_set(BeforeAStep));
         fixed.add_systems(
             (
-                bodies_take_their_places,
+                (
+                    flat_pieces_are_formed.told(),
+                    bodies_take_their_places.told(),
+                )
+                    .chain(),
                 thickets_stand,
                 (shores_are_sounded.told(), rivers_are_laid.told()).chain(),
                 joints_hold,

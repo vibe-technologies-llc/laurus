@@ -1,6 +1,9 @@
-use std::collections::HashMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    iter::repeat_n,
+};
 
-use glam::{DAffine3, DMat3, DVec3, Vec3, Vec4};
+use glam::{DAffine3, DMat3, DVec2, DVec3, Vec3, Vec4};
 use laurus_core::{BYTES_OF_A_CORNER, Corner, Grid, Through};
 use rayon::prelude::*;
 
@@ -161,6 +164,39 @@ fn places_in(corners: &[u8], grid: &Grid) -> Vec<DVec3> {
         .collect()
 }
 
+fn reach_of(places: impl Iterator<Item = DVec3>) -> [DVec3; 2] {
+    places.fold(
+        [DVec3::INFINITY, DVec3::NEG_INFINITY],
+        |[least, most], at| [least.min(at), most.max(at)],
+    )
+}
+
+fn edges_of(triangles: &[[u32; 3]]) -> Vec<[u32; 2]> {
+    let mut balances: BTreeMap<[u32; 2], i32> = BTreeMap::new();
+
+    for corners in triangles {
+        for corner in 0..3 {
+            let [from, to] = [corners[corner], corners[(corner + 1) % 3]];
+
+            *balances.entry([from.min(to), from.max(to)]).or_default() +=
+                if from < to { 1 } else { -1 };
+        }
+    }
+
+    balances
+        .into_iter()
+        .flat_map(|([low, high], balance)| {
+            let edge = if balance > 0 {
+                [low, high]
+            } else {
+                [high, low]
+            };
+
+            repeat_n(edge, balance.unsigned_abs() as usize)
+        })
+        .collect()
+}
+
 impl Solid {
     pub fn of(model: &Model) -> Result<Self, Uncut> {
         let is_posed = model
@@ -250,15 +286,60 @@ impl Solid {
             }
         }
 
-        let reach = welding.places.iter().fold(
-            [DVec3::INFINITY, DVec3::NEG_INFINITY],
-            |[least, most], at| [least.min(*at), most.max(*at)],
-        );
+        Self::closed(sides, welding.places, stands)
+    }
+
+    pub fn drawn_out(
+        corners: &[DVec2],
+        triangles: &[[u32; 3]],
+        metres_deep: f64,
+    ) -> Result<Self, Uncut> {
+        let is_finite = corners.iter().all(|corner| corner.is_finite());
+        let metres = reach_of(corners.iter().map(|corner| corner.extend(0.0)));
+        let metres = metres[0].distance(metres[1]).max(metres_deep);
+
+        if !is_finite || metres > MOST_METRES_ACROSS {
+            return Err(Uncut::TooLarge { metres });
+        }
+
+        let count = corners.len() as u32;
+        let places = [0.5, -0.5]
+            .into_iter()
+            .flat_map(|side| {
+                corners
+                    .iter()
+                    .map(move |corner| corner.extend(side * metres_deep))
+            })
+            .collect();
+
+        let fronts = || triangles.iter().copied();
+        let backs = triangles
+            .iter()
+            .map(|[a, b, c]| [a + count, c + count, b + count]);
+        let around = edges_of(triangles)
+            .into_iter()
+            .flat_map(|[from, to]| [[from, from + count, to + count], [from, to + count, to]]);
+
+        let sides = fronts()
+            .chain(backs)
+            .chain(around)
+            .map(|corners| Side {
+                placing: 0,
+                corners_of_the_mesh: corners,
+                is_of_a_solid: false,
+                corners,
+            })
+            .collect();
+
+        Self::closed(sides, places, Vec::new())
+    }
+
+    fn closed(sides: Vec<Side>, places: Vec<DVec3>, stands: Vec<Stands>) -> Result<Self, Uncut> {
         let mut solid = Self {
+            reach: reach_of(places.iter().copied()),
             sides,
-            places: welding.places,
+            places,
             stands,
-            reach,
         };
 
         solid.finds_what_is_closed()?;
@@ -371,7 +452,12 @@ impl Solid {
         })
     }
 
-    fn points_within(&self, chance: &mut Chance, wanted: usize) -> Vec<DVec3> {
+    fn points_within(
+        &self,
+        chance: &mut Chance,
+        wanted: usize,
+        holds: impl Fn(DVec3) -> bool + Sync,
+    ) -> Vec<DVec3> {
         let [least, most] = self.reach;
         let mut within = Vec::new();
 
@@ -379,7 +465,7 @@ impl Solid {
             let tried: Vec<DVec3> = (0..POINTS_TRIED_AT_ONCE)
                 .map(|_| least + (most - least) * chance.three())
                 .collect();
-            let held: Vec<bool> = tried.par_iter().map(|at| self.holds(*at)).collect();
+            let held: Vec<bool> = tried.par_iter().map(|at| holds(*at)).collect();
 
             within.extend(
                 tried
@@ -397,11 +483,19 @@ impl Solid {
     }
 
     pub fn sites(&self, cutting: Cutting) -> Result<Vec<DVec3>, Uncut> {
+        self.sites_where(cutting, |at| self.holds(at))
+    }
+
+    pub fn sites_where(
+        &self,
+        cutting: Cutting,
+        holds: impl Fn(DVec3) -> bool + Sync,
+    ) -> Result<Vec<DVec3>, Uncut> {
         let pieces = cutting.pieces() as usize;
         let mut chance = Chance(u64::from(cutting.seed()));
 
         let mut points = self
-            .points_within(&mut chance, pieces * TRIED_FOR_EACH_SITE)
+            .points_within(&mut chance, pieces * TRIED_FOR_EACH_SITE, holds)
             .into_iter()
             .map(|at| self.laid_across(cutting.through(), at));
 

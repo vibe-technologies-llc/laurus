@@ -1,4 +1,4 @@
-use glam::{DVec2, DVec3, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::Laid;
 use laurus_core::{Corner, Grid};
 use laurus_scene::{Cycle, Cycles, Standing, Tiles};
@@ -340,46 +340,64 @@ pub fn cut(
     (!cut.indices.is_empty()).then_some(cut)
 }
 
-pub fn quad(flips: [bool; 2], [from, to]: [[f32; 2]; 2]) -> (Grid, Vec<u8>) {
+#[derive(Clone, Copy, Debug)]
+pub struct ReadAcross {
+    low: Vec2,
+    high: Vec2,
+    tangent: [f32; 4],
+}
+
+impl ReadAcross {
+    pub const fn of([across, up]: [bool; 2], [from, to]: [[f32; 2]; 2]) -> Self {
+        let [left, right] = if across {
+            [to[0], from[0]]
+        } else {
+            [from[0], to[0]]
+        };
+        let [top, bottom] = if up {
+            [to[1], from[1]]
+        } else {
+            [from[1], to[1]]
+        };
+
+        Self {
+            low: Vec2::new(left, bottom),
+            high: Vec2::new(right, top),
+            tangent: [
+                if across { -1.0 } else { 1.0 },
+                0.0,
+                0.0,
+                if across == up { 1.0 } else { -1.0 },
+            ],
+        }
+    }
+
+    pub fn at(&self, shares: Vec2) -> [f32; 2] {
+        (self.low * (Vec2::ONE - shares) + self.high * shares).to_array()
+    }
+
+    pub const fn tangent(&self) -> [f32; 4] {
+        self.tangent
+    }
+}
+
+pub fn quad(read: ReadAcross) -> (Grid, Vec<u8>) {
     let grid = Grid {
         centre: [0.0; 3],
         half: 0.5,
     };
-    let [across, up] = flips;
-    let [left, right] = if across {
-        [to[0], from[0]]
-    } else {
-        [from[0], to[0]]
-    };
-    let [top, bottom] = if up {
-        [to[1], from[1]]
-    } else {
-        [from[1], to[1]]
-    };
 
-    let tangent = [
-        if across { -1.0 } else { 1.0 },
-        0.0,
-        0.0,
-        if across == up { 1.0 } else { -1.0 },
-    ];
-
-    let corners = [
-        ([-0.5, 0.5], [left, top]),
-        ([0.5, 0.5], [right, top]),
-        ([0.5, -0.5], [right, bottom]),
-        ([-0.5, -0.5], [left, bottom]),
-    ]
-    .into_iter()
-    .flat_map(|([x, y], at)| {
-        grid.packed(&Corner {
-            position: [x, y, 0.0],
-            normal: Vec3::Z.to_array(),
-            tangent,
-            at,
+    let corners = [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]
+        .into_iter()
+        .flat_map(|[x, y]| {
+            grid.packed(&Corner {
+                position: [x, y, 0.0],
+                normal: Vec3::Z.to_array(),
+                tangent: read.tangent,
+                at: read.at(Vec2::new(x, y) + 0.5),
+            })
         })
-    })
-    .collect();
+        .collect();
 
     (grid, corners)
 }

@@ -1,3 +1,4 @@
+pub mod flat;
 mod loosened;
 #[cfg(test)]
 pub mod tests;
@@ -14,8 +15,8 @@ use bevy_ecs::{
     component::Component,
     entity::Entity,
     hierarchy::{ChildOf, Children},
-    query::{With, Without},
-    world::World,
+    query::{Or, With, Without},
+    world::{EntityWorldMut, World},
 };
 use glam::DVec3;
 use laurus_asset::{Chip, MOST_CHIPS};
@@ -23,10 +24,11 @@ use laurus_physics::{
     Blow, Body, Borne, Breaks, Cuts, Moving, Plane, Pressed, Shard, Solid, jolted, strikers_of,
     weighs,
 };
-use laurus_scene::{Clock, Id, Known, Model, Place, Standing, Static};
+use laurus_scene::{Clock, FlatShape, Id, Known, Model, Place, Sprite, Standing, Static};
 
 pub use self::waiting::{AboutToBreak, STRIKERS, WHO};
 use self::{
+    flat::{cut_of, flat_pieces_are_formed},
     loosened::{
         Piece, Thrown, comes_loose, held_below, is_reached, joules_of, kept_within, kilograms_near,
         thrown,
@@ -84,6 +86,14 @@ struct Whole {
     middle: DVec3,
     cuts: Cuts,
     plane: Option<Plane>,
+}
+
+type WearsWhatBreaks = Or<(With<Model>, With<FlatShape>, With<Sprite>)>;
+
+enum Wears {
+    Model(Model),
+    Shape(FlatShape),
+    Sprite(Sprite),
 }
 
 struct Loosened {
@@ -194,6 +204,27 @@ fn standing_shards(world: &World, whole: Entity) -> BTreeMap<u32, Entity> {
             (shard.loose_since.is_none()).then_some((shard.number, *child))
         })
         .collect()
+}
+
+impl Wears {
+    fn on(world: &World, entity: Entity) -> Option<Self> {
+        let entity = world.entity(entity);
+
+        entity
+            .get()
+            .cloned()
+            .map(Self::Model)
+            .or_else(|| entity.get().cloned().map(Self::Shape))
+            .or_else(|| entity.get().cloned().map(Self::Sprite))
+    }
+
+    fn is_worn_by(&self, piece: &mut EntityWorldMut<'_>) {
+        match self {
+            Self::Model(model) => piece.insert(model.clone()),
+            Self::Shape(shape) => piece.insert(shape.clone()),
+            Self::Sprite(sprite) => piece.insert(sprite.clone()),
+        };
+    }
 }
 
 impl Whole {
@@ -481,7 +512,7 @@ fn hangs_from_the_nearest_piece(
 fn breaks_apart(
     world: &mut World,
     whole: &Whole,
-    model: &Model,
+    wears: &Wears,
     felt: &Felt,
     given_back: &mut GivenBack,
 ) {
@@ -546,7 +577,7 @@ fn breaks_apart(
 
     world
         .entity_mut(whole.entity)
-        .remove::<(Model, Solid, Body, Moving, Borne)>();
+        .remove::<(Model, FlatShape, Sprite, Solid, Body, Moving, Borne)>();
 
     if let Some(mut breaks) = world.get_mut::<Breaks>(whole.entity)
         && !breaks.is_broken
@@ -571,10 +602,11 @@ fn breaks_apart(
                     inside: whole.breaks.inside,
                     ..Shard::default()
                 },
-                model.clone(),
                 solid.clone(),
                 ChildOf(whole.entity),
             ));
+
+            wears.is_worn_by(&mut shard);
 
             if is_static {
                 shard.insert(Static::default());
@@ -591,6 +623,10 @@ fn breaks_apart(
             (number, shard)
         })
         .collect();
+
+    if !matches!(wears, Wears::Model(_)) {
+        flat_pieces_are_formed(world);
+    }
 
     let falling: Vec<Falls> = pieces
         .iter()
@@ -672,8 +708,10 @@ impl Due {
         }
     }
 
-    fn cut(&self, world: &World) -> Option<Cut> {
-        let model = world.get::<Model>(self.struck_at)?;
+    fn cut(&self, world: &mut World) -> Option<Cut> {
+        let Some(model) = world.get::<Model>(self.struck_at) else {
+            return cut_of(world, self.struck_at);
+        };
 
         world
             .resource::<Cuttings>()
@@ -692,9 +730,9 @@ impl Due {
     }
 
     fn breaks(self, world: &mut World, chips: Arc<Vec<Chip>>, given_back: &mut GivenBack) {
-        let (Some(breaks), Some(model), Some(cuts)) = (
+        let (Some(breaks), Some(wears), Some(cuts)) = (
             world.get::<Breaks>(self.whole).cloned(),
-            world.get::<Model>(self.struck_at).cloned(),
+            Wears::on(world, self.struck_at),
             self.cuts(world),
         ) else {
             return;
@@ -719,15 +757,15 @@ impl Due {
         }));
 
         if self.struck_at == self.whole {
-            breaks_apart(world, &whole, &model, &felt, given_back);
+            breaks_apart(world, &whole, &wears, &felt, given_back);
         } else {
             breaks_further(world, &whole, &felt, given_back);
         }
     }
 }
 
-fn whole_models_due(world: &mut World) -> Vec<Due> {
-    let mut whole = world.query_filtered::<(Entity, &Breaks), With<Model>>();
+fn wholes_due(world: &mut World) -> Vec<Due> {
+    let mut whole = world.query_filtered::<(Entity, &Breaks), WearsWhatBreaks>();
 
     let mut may_break: Vec<(Entity, f64, bool)> = whole
         .iter(world)
@@ -759,7 +797,7 @@ fn whole_models_due(world: &mut World) -> Vec<Due> {
 
 fn what_still_stands_due(world: &mut World) -> Vec<Due> {
     let mut standing = world
-        .query_filtered::<(Entity, &Shard, &ChildOf), (With<Model>, With<Solid>, Without<Body>)>();
+        .query_filtered::<(Entity, &Shard, &ChildOf), (WearsWhatBreaks, With<Solid>, Without<Body>)>();
 
     let mut standing: Vec<(Entity, Entity)> = standing
         .iter(world)
@@ -828,7 +866,7 @@ pub fn things_break(world: &mut World) {
 
     let mut due = what_still_stands_due(world);
 
-    due.append(&mut whole_models_due(world));
+    due.append(&mut wholes_due(world));
 
     let mut given_back = GivenBack::default();
     let mut broken = 0;
