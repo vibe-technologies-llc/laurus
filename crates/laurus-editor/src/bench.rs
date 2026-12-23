@@ -42,6 +42,7 @@ use crate::{
     log::Messages,
     moving::{Moves, Preview},
     noding::Noding,
+    offering::Offering,
     panels::{
         beside::{Keeps, Made, beside},
         viewport::bounds_of,
@@ -224,6 +225,7 @@ pub struct Bench {
     pub ahead: DVec3,
     pub volumes: Volumes,
     pub offered: Offered,
+    pub offering: Offering,
     pub hides_the_interface: bool,
     pub speaking: Speaking,
     pub moves: Moves,
@@ -322,6 +324,7 @@ impl Bench {
             ahead: DVec3::ZERO,
             volumes: Volumes::default(),
             offered: Offered::default(),
+            offering: Offering::default(),
             hides_the_interface: false,
             speaking: Speaking::default(),
             moves: Moves::default(),

@@ -11,6 +11,8 @@ paths:
   - "crates/laurus-render/shaders/shared/coursing.slang"
   - "crates/laurus-runtime/src/particles/**"
   - "crates/laurus-runtime/src/stage/aside.rs"
+  - "crates/laurus-editor/src/offering.rs"
+  - "crates/laurus-editor/src/panels/inspector/offered.rs"
   - "crates/laurus-editor/src/noding.rs"
   - "crates/laurus-editor/src/noding/**"
   - "crates/laurus-editor/src/panels/nodes.rs"
@@ -91,9 +93,21 @@ its place, its speed as far as `keeps_speed`, and how it looked then (`handed`).
 - **`burst`, `start_particles` and `stop_particles` are for an effect as well.** A burst lets the bursts of all its nodes go again
   (`what_waits_and_ends_is_let_go_within_its_time_and_again_as_it_is_asked`).
 - **Emitters have one trail each**, or none where another lets them go, and go by the fixed step (`an_effect_is_let_go_the_same_at_any_frame_rate`).
-- **What an effect offers has no rows in the inspector**, so a `value` for it is added and named by hand; none is made from the `particles` of an entity; and the tools of an agent offer the
-  nodes of materials alone.
+- **None is made from the `particles` of an entity**, and the tools of an agent offer the nodes of materials alone.
 - What an effect costs over the part has not been measured.
+
+## In the inspector
+
+- **What an effect offers has a row each under the `effect` of its entity**, with the name, bounds, usual value and hint its node says
+  (`offers_an_effect`, `what_an_effect_offers_is_told_with_its_bounds_and_its_hint_and_from_within_groups_too`), from within groups by the whole name. The rows are the ones a property of code has.
+- **A row is a view of the `value` below the entity, which stays how it is stored.** Changing one hangs or changes that `value`, one deed for a whole drag; *Reset* takes it away, and with it the entity that
+  held nothing else (`what_an_effect_offers_is_a_row_with_its_bounds_and_changing_it_hangs_a_value_in_one_deed`,
+  `a_value_dragged_is_one_deed_and_one_reset_leaves_nothing_below_the_entity`). One dragged onto what is usual stays, as any field that is set does, so what names its entity keeps it.
+- **Of several chosen at once what all of them offer is shown**, by name and kind, and is changed for each of them
+  (`what_all_that_are_chosen_offer_is_shown_and_changed_for_each_of_them_at_once`).
+- **A name no node offers any more is said to be so and can be taken away** (`a_name_no_node_offers_any_more_is_shown_as_such_and_taken_away`). An entity with a `motion` or a `mind` shows none, since a
+  `value` below it may be theirs. A `value` of another kind is marked, for the effect goes by what is usual.
+- **The rows show what the scene says**, not what a game has made of it as it plays, nor what a cutscene does at the moment it is stood at.
 
 ## On the canvas
 

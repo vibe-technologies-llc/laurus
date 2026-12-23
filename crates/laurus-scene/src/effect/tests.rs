@@ -1,5 +1,5 @@
 use glam::Vec3;
-use laurus_core::steps::Own;
+use laurus_core::{PropertyKind, steps::Own};
 
 use super::*;
 use crate::{
@@ -218,6 +218,59 @@ fn how_far_a_particle_can_go_is_told_before_any_is_let_go() {
         Reach::at(Vec3::new(1.0, 0.5, 0.25))
     );
     assert!((flows[1].fastest - (6.0 + 0.5 * (10.0 + 9.81 * 2.0))).abs() < 1e-3);
+}
+
+#[test]
+fn what_an_effect_offers_is_told_with_its_bounds_and_its_hint_and_from_within_groups_too() {
+    let text = SPARKLER.replace(
+        "[nodes.shell-looks]",
+        r#"[nodes.wind]
+is = "group"
+
+[nodes.wind.nodes.gusts]
+is = "switch"
+usual = false
+
+[nodes.wind.nodes.kept]
+is = "number"
+offered = false
+
+[nodes.glows]
+is = "colour"
+usual = [1, 0.5, 0]
+
+[nodes.shell-looks]"#,
+    );
+    let offered = read(&text).nodes().offers_an_effect();
+    let told: Vec<(&str, PropertyKind)> = offered
+        .iter()
+        .map(|property| (property.name.as_str(), property.kind))
+        .collect();
+
+    assert_eq!(
+        told,
+        [
+            (
+                "glows",
+                PropertyKind::Colour {
+                    usual: [1.0, 0.5, 0.0]
+                }
+            ),
+            (
+                "how-fast",
+                PropertyKind::Number {
+                    usual: 10.0,
+                    least: 5.0,
+                    most: 20.0
+                }
+            ),
+            ("wind/gusts", PropertyKind::Switch { usual: false }),
+        ]
+    );
+    assert_eq!(
+        offered[1].hint,
+        "How fast the shells rise, in metres a second."
+    );
 }
 
 #[test]

@@ -77,6 +77,7 @@ mod minding;
 mod moving;
 
 mod noding;
+mod offering;
 
 mod palette;
 #[cfg(target_os = "linux")]

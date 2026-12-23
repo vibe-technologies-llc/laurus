@@ -1,4 +1,5 @@
 mod flows;
+mod offered;
 pub(crate) mod steps;
 #[cfg(test)]
 pub mod tests;

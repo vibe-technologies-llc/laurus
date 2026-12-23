@@ -241,9 +241,9 @@ pub use crate::{
         },
     },
     motion::{
-        ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, HOW_IT_IS_ENTERED,
-        Matches, Morph, Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value,
-        Values, Way, triangles_between,
+        ACROSS, ALONG, COLOUR, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip,
+        HOW_IT_IS_ENTERED, Matches, Morph, Motion, NUMBER, Posture, Reason, Repertoire, Space,
+        State, TRIGGER, Value, Values, Way, triangles_between,
     },
     music::{Layer, Music},
     naming::{HOW_TO_GO_ON, Heard, Naming},

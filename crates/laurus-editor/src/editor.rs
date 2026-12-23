@@ -2131,6 +2131,8 @@ impl Overseer for Editor {
                 .follows_what_keys_say(watched.stage, (&self.face.context, around.points_a_pixel));
         }
 
+        self.bench.follows_what_effects_offer();
+
         let drawn = self.drawn(&around, &views);
         let cursor = self.bench.tried(drawn).unwrap_or_default();
 

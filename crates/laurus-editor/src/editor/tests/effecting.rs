@@ -1,8 +1,13 @@
 use std::{fs, path::PathBuf};
 
-use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
+use egui::{
+    Pos2, Rect,
+    accesskit::{Action, ActionData, ActionRequest, Node as Told, NodeId, Role, Toggled, TreeId},
+    pos2, vec2,
+};
 use laurus_platform::{Button, Key, Press, Size};
 use laurus_render::Emitter;
+use laurus_runtime::Value as Valued;
 use laurus_scene::{
     Effect, EffectFile, Written,
     effect::Flow,
@@ -87,7 +92,118 @@ version = 1
 effect.file = "effects/puffs.toml"
 "#;
 
+const OFFERING: &str = "effects/offering.toml";
+const OFFERING_LESS: &str = "effects/offering-less.toml";
+const SAID_OF_OFFERING: &str = r#"laurus = "effect"
+version = 1
+
+[nodes.puffs]
+is = "emitter"
+births = "goes"
+look = "looks"
+
+[nodes.goes]
+is = "births"
+burst = "how-many"
+
+[nodes.how-many]
+is = "number"
+usual = 40
+least = 10
+most = 200
+hint = "How many go at once."
+
+[nodes.looks]
+is = "looks"
+colour = "tint"
+
+[nodes.tint]
+is = "colour"
+usual = [1, 0.5, 0]
+
+[nodes.falls]
+is = "switch"
+usual = false
+"#;
+const TWO_THAT_OFFER: &str = r#"laurus = "scene"
+version = 1
+
+[entities.first]
+effect.file = "effects/offering.toml"
+
+[entities.second]
+effect.file = "effects/offering.toml"
+
+[entities.second-many]
+parent = "second"
+value = { name = "how-many", number = 70 }
+
+[entities.third]
+effect.file = "effects/offering-less.toml"
+"#;
+
 impl Driven {
+    fn with_what_offers(named: &str) -> Option<Self> {
+        let mut driven = Self::with_puffs(named)?;
+
+        let scene = driven.at_home("scenes/offering.toml");
+        let less = SAID_OF_OFFERING.replace("[nodes.falls]", "[nodes.rises]");
+
+        fs::write(driven.at_home(OFFERING), SAID_OF_OFFERING).expect("an effect");
+        fs::write(driven.at_home(OFFERING_LESS), less).expect("an effect");
+        fs::write(&scene, TWO_THAT_OFFER).expect("a scene");
+        driven.opens(&scene);
+        driven.selects(&["first"]);
+
+        Some(driven)
+    }
+
+    fn selects(&mut self, words: &[&str]) {
+        self.editor.bench.chosen = words.iter().map(|word| id(word)).collect();
+
+        for _ in 0..3 {
+            self.frame(&[]);
+        }
+    }
+
+    fn input(&mut self, named: &str) -> (NodeId, Told) {
+        let told = self.reads();
+        let found = told.nodes.iter().find(|(_, node)| {
+            matches!(
+                node.role(),
+                Role::SpinButton | Role::Switch | Role::CheckBox
+            ) && node.label() == Some(named)
+        });
+
+        found
+            .map(|(id, node)| (*id, node.clone()))
+            .unwrap_or_else(|| panic!("no {named} among {:?}", labels(&told)))
+    }
+
+    fn sets(&mut self, named: &str, number: f64) {
+        let (target_node, _) = self.input(named);
+
+        self.asked_aloud = Some(vec![ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data: Some(ActionData::NumericValue(number)),
+        }]);
+        self.frame(&[]);
+        self.asked_aloud = Some(Vec::new());
+        self.frame(&[]);
+    }
+
+    fn given_below(&self, whose: &str) -> Vec<Valued> {
+        self.document()
+            .scene()
+            .entities
+            .values()
+            .filter(|written| written.parent == Some(id(whose)))
+            .filter_map(Written::part)
+            .collect()
+    }
+
     fn with_puffs(named: &str) -> Option<Self> {
         let mut driven = Self::in_a_project(named)?;
 
@@ -764,4 +880,138 @@ fn what_plays_has_the_shape_of_the_room_it_is_given_and_nothing_is_drawn_once_th
     driven.brings_up(crate::dock::Pane::View);
 
     assert!(driven.editor.panels.nodes.playing.what_is_seen().is_none());
+}
+
+#[test]
+fn what_an_effect_offers_is_a_row_with_its_bounds_and_changing_it_hangs_a_value_in_one_deed() {
+    let Some(mut driven) = Driven::with_what_offers("effect-offers") else {
+        return;
+    };
+
+    let (_, many) = driven.input("How many");
+    let (_, falls) = driven.input("Falls");
+
+    assert_eq!(many.numeric_value(), Some(40.0));
+    assert_eq!(many.min_numeric_value(), Some(10.0));
+    assert_eq!(many.max_numeric_value(), Some(200.0));
+    assert_eq!(falls.toggled(), Some(Toggled::False));
+    assert!(driven.finds("Tint").is_some(), "{:?}", driven.said());
+    assert!(driven.given_below("first").is_empty());
+
+    driven.sets("How many", 90.0);
+
+    let [given] = driven.given_below("first").try_into().expect("one value");
+    let (_, many) = driven.input("How many");
+
+    assert_eq!((given.name.as_str(), given.number), ("how-many", 90.0));
+    assert_eq!(many.numeric_value(), Some(90.0));
+
+    driven.takes_back();
+
+    assert!(driven.given_below("first").is_empty());
+
+    driven.asks_of("Falls", Action::Click);
+
+    let [given] = driven.given_below("first").try_into().expect("one value");
+
+    assert_eq!((given.name.as_str(), given.set), ("falls", true));
+
+    driven.stops_only_at_what_has_a_name("what an effect offers");
+}
+
+#[test]
+fn a_value_dragged_is_one_deed_and_one_reset_leaves_nothing_below_the_entity() {
+    let Some(mut driven) = Driven::with_what_offers("effect-offers-drag") else {
+        return;
+    };
+
+    let entities = driven.document().scene().entities.len();
+    let (_, many) = driven.input("How many");
+    let within = many.bounds().expect("bounds");
+    let from = pos2(
+        f64::midpoint(within.x0, within.x1) as f32,
+        f64::midpoint(within.y0, within.y1) as f32,
+    );
+
+    driven.drag(from, from + vec2(30.0, 0.0));
+    driven.frame(&[]);
+
+    let [given] = driven.given_below("first").try_into().expect("one value");
+
+    assert!(given.number > 40.0, "{given:?}");
+
+    driven.takes_back();
+
+    assert_eq!(driven.document().scene().entities.len(), entities);
+
+    driven.sets("How many", 90.0);
+    driven.asks_of("Reset How many", Action::Click);
+
+    let (_, many) = driven.input("How many");
+
+    assert_eq!(driven.document().scene().entities.len(), entities);
+    assert_eq!(many.numeric_value(), Some(40.0));
+
+    driven.takes_back();
+
+    assert_eq!(driven.given_below("first").len(), 1);
+}
+
+#[test]
+fn what_all_that_are_chosen_offer_is_shown_and_changed_for_each_of_them_at_once() {
+    let Some(mut driven) = Driven::with_what_offers("effect-offers-several") else {
+        return;
+    };
+
+    driven.selects(&["first", "second", "third"]);
+
+    let shown = &driven.editor.bench.offering;
+    let names: Vec<(&str, bool)> = shown
+        .offers
+        .iter()
+        .map(|offer| (offer.property.name.as_str(), offer.are_alike))
+        .collect();
+
+    assert_eq!(names, [("how-many", false), ("tint", true)]);
+    assert!(shown.offered_no_longer.is_empty());
+
+    driven.sets("How many", 120.0);
+
+    for whose in ["first", "second", "third"] {
+        let [given] = driven.given_below(whose).try_into().expect("one value");
+
+        assert_eq!((given.name.as_str(), given.number), ("how-many", 120.0));
+    }
+
+    driven.takes_back();
+
+    assert!(driven.given_below("first").is_empty());
+    assert_eq!(driven.given_below("second")[0].number, 70.0);
+    assert!(driven.given_below("third").is_empty());
+}
+
+#[test]
+fn a_name_no_node_offers_any_more_is_shown_as_such_and_taken_away() {
+    let Some(mut driven) = Driven::with_what_offers("effect-offers-no-longer") else {
+        return;
+    };
+
+    driven.selects(&["second"]);
+
+    let renamed = SAID_OF_OFFERING.replace("how-many", "how-dense");
+
+    fs::write(driven.at_home(OFFERING), renamed).expect("an effect");
+    driven.until("the file is taken in", |driven| {
+        driven.finds("How dense").is_some()
+    });
+
+    driven.stops_only_at_what_has_a_name("a value offered no longer");
+    driven.asks_of("Take away the value How many", Action::Click);
+
+    assert!(driven.given_below("second").is_empty());
+    assert!(driven.finds("How many").is_none(), "{:?}", driven.said());
+
+    driven.takes_back();
+
+    assert_eq!(driven.given_below("second").len(), 1);
 }

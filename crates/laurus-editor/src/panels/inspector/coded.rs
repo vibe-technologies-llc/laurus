@@ -9,6 +9,7 @@ use crate::{
     coding::Known,
     glyph::Icon,
     look,
+    offering::usual_of,
 };
 
 pub const VALUES: &str = "values";
@@ -32,16 +33,7 @@ pub fn heeded_beside(material: &Material) -> Vec<&'static str> {
         .collect()
 }
 
-fn usual_of(kind: &PropertyKind) -> Value {
-    match kind {
-        PropertyKind::Number { usual, .. } => Value::Number(f64::from(*usual)),
-        PropertyKind::Colour { usual } => Value::Three(usual.map(f64::from)),
-        PropertyKind::Switch { usual } => Value::Flag(*usual),
-        PropertyKind::Picture { .. } => Value::Text(String::new()),
-    }
-}
-
-fn edited_as(kind: &PropertyKind) -> (Kind, Option<[f64; 2]>) {
+pub fn edited_as(kind: &PropertyKind) -> (Kind, Option<[f64; 2]>) {
     match kind {
         PropertyKind::Number { least, most, .. } => {
             let limits = [f64::from(*least), f64::from(*most)];
@@ -55,7 +47,7 @@ fn edited_as(kind: &PropertyKind) -> (Kind, Option<[f64; 2]>) {
     }
 }
 
-fn takes(kind: &PropertyKind) -> String {
+pub fn takes(kind: &PropertyKind) -> String {
     match kind {
         PropertyKind::Number { usual, least, most } => {
             format!("From {least} to {most}, {usual} unless it is set")

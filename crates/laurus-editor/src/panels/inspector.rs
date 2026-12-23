@@ -1,6 +1,7 @@
 mod coded;
 pub mod material;
 pub mod noded;
+pub mod offered;
 pub mod shared;
 mod wears;
 
@@ -20,8 +21,8 @@ use egui::{
 };
 use laurus_runtime::{Lane, Sets};
 use laurus_scene::{
-    Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model, Onward,
-    Part as _, Parts, Registered, Shown as As, Value, Written,
+    Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model,
+    Onward, Part as _, Parts, Registered, Shown as As, Value, Written,
 };
 
 use self::{
@@ -253,6 +254,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
     let mut goes_to = None;
     let mut headed = Headed::default();
     let mut change = None;
+    let mut given = None;
     let mut removed = None;
     let mut opens = None;
     let mut added = None;
@@ -314,6 +316,10 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                         Some(Outcome::Changed(made)) => change = Some(made),
                         Some(Outcome::GoesTo(of)) => goes_to = Some(of),
                         None => {}
+                    }
+
+                    if registered.name == Effect::NAME {
+                        given = offered::rows(ui, bench);
                     }
 
                     if let Some(worn) = &worn {
@@ -422,6 +428,14 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         .map(|moment| bench.types_at(moment.at));
 
     let hand = bench.hand();
+
+    if let Some(offered::Set { name, value }) = given {
+        match value {
+            Some(value) => bench.gives_the_effects(&name, &value, hand),
+            None => bench.leaves_to_the_effects(&name),
+        }
+    }
+
     let Some(document) = &mut bench.document else {
         return;
     };
