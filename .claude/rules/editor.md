@@ -154,7 +154,7 @@ goes in the window, which events the world hears and where the eye stands.
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
-  header and steps: what was opened and when (`Visit`), where one stood in each scene, the lines of scripts marked to stop at, the workspace in front, and the panes of each workspace that was changed (`Docks`, `layout.rs`, written as
+  header and steps: what was opened and when (`Visit`), where one stood in each scene, the lines of scripts marked to stop at, the workspace in front, whether an effect is seen in place of its canvas (`effects.md`), and the panes of each workspace that was changed (`Docks`, `layout.rs`, written as
   what stands across, down and in tabs). A layout may lack any pane but the view, and one that
   lacks that or has a pane twice is passed over (`a_layout_that_lacks_the_view_or_has_a_pane_twice_is_passed_over`). One written by an
   older editor gets the panes added since (`ADDED_LATER`) in the tabs of another
@@ -850,7 +850,7 @@ itself is `2d.md`).
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
   what the scene says that no script of it declares is in the colour of a warning. With
   several entities chosen it shows what they share and changes all of them; a label takes that colour where
-  they differ.
+  they differ. What an effect offers has rows below its part too, given by entities hung from it, and the band of `particles` makes an effect of them (`effects.md`).
 - **A field a style gives is shown as the style has it**, dimmed, with a button beside its name that says which style and goes to it
   (`worn.rs`). Changed there it is said by the wearer, whose button then leaves it to the style again
   (`a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_by_a_button`). A field that may be nothing has

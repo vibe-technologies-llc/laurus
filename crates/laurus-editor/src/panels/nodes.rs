@@ -34,6 +34,7 @@ use crate::{
     scripts::slang,
 };
 
+pub const PLAYS_OVER_THE_CANVAS: &str = "See it play in place of the canvas";
 pub const ADDS_A_NODE: &str = "Add a node";
 pub const MAKES_IT_OF_NODES: &str = "Make it of nodes";
 pub const MAKES_ONE_OF_NODES: &str = "Make a material of nodes";
@@ -61,6 +62,8 @@ const LEAST_WIDE_FOR_THREE: f32 = 760.0;
 const SHARE_PLAYED_IN: f32 = 0.28;
 const MOST_WIDE_PLAYED_IN: f32 = 420.0;
 const SHARE_OF_THE_SIDE_PLAYED_IN: f32 = 0.45;
+const LEAST_HIGH_PLAYED_IN: f32 = 96.0 + playing::BAR;
+const MOST_OF_A_LOW_SIDE_PLAYED_IN: f32 = 0.65;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wrong {
@@ -76,6 +79,7 @@ pub struct Nodes {
     held: Option<Held>,
     pictures: Pictures,
     pub playing: Playing,
+    pub plays_over_the_canvas: bool,
     stop: Option<Salt>,
     returns_to_the_canvas: bool,
 }
@@ -307,6 +311,12 @@ fn wire_of(here: &Graph, end: &End, (node, port): (&Id, &str)) -> (Wire, (Id, St
     }
 }
 
+fn high_played_in(side: f32) -> f32 {
+    let least = LEAST_HIGH_PLAYED_IN.min(side * MOST_OF_A_LOW_SIDE_PLAYED_IN);
+
+    (side * SHARE_OF_THE_SIDE_PLAYED_IN).max(least)
+}
+
 impl Nodes {
     pub fn is_picturing(&self) -> bool {
         self.is_shown && self.pictures.are_awaited()
@@ -372,6 +382,10 @@ impl Nodes {
                 .follows(file, (graph, &within), (&roots, &bench.shared));
         }
 
+        if bench.noding.adding.is_some() {
+            self.plays_over_the_canvas = false;
+        }
+
         self.head(ui, bench, file);
         look::rule(ui);
 
@@ -399,7 +413,19 @@ impl Nodes {
         let has_no_side = above.max_rect().width() < LEAST_WIDE_FOR_A_SIDE
             && above.max_rect().height() < LEAST_WIDE_FOR_A_SIDE;
 
-        if has_no_side {
+        if making == Making::Effect && self.plays_over_the_canvas {
+            if has_no_side || bench.noding.chosen.is_empty() {
+                let whole = above.max_rect();
+
+                self.plays_in(&mut above, whole);
+            } else {
+                let [mut played, mut beside] = drawn_and_its_side(&mut above);
+                let whole = played.max_rect();
+
+                self.plays_in(&mut played, whole);
+                side::show(&mut beside, (bench, pictured), (file, here), &wrong);
+            }
+        } else if has_no_side {
             self.canvas(&mut above, bench, (file, here), &wrong);
         } else {
             let [mut drawn, mut beside] = match making {
@@ -437,7 +463,7 @@ impl Nodes {
         let (played_in, said_in) = if lies_beside {
             side.split_left_right_at_fraction(0.5)
         } else {
-            side.split_top_bottom_at_fraction(SHARE_OF_THE_SIDE_PLAYED_IN)
+            side.split_top_bottom_at_y(side.min.y + high_played_in(side.height()))
         };
 
         self.plays_in(ui, played_in);
@@ -465,6 +491,7 @@ impl Nodes {
 
     fn head(&mut self, ui: &mut Ui, bench: &mut Bench, file: &str) {
         let reads_it = bench.noding.reads_it && bench.noding.making == Making::Material;
+        let plays = self.plays_over_the_canvas && bench.noding.making == Making::Effect;
 
         look::head(ui, |ui| {
             ui.spacing_mut().item_spacing.x = look::TIGHT;
@@ -478,7 +505,15 @@ impl Nodes {
                     bench.noding.reads_it = !reads_it;
                 }
 
-                if !reads_it {
+                if bench.noding.making == Making::Effect
+                    && look::icon_toggle(ui, Icon::Film, PLAYS_OVER_THE_CANVAS, plays)
+                        .on_hover_text(PLAYS_OVER_THE_CANVAS)
+                        .clicked()
+                {
+                    self.plays_over_the_canvas = !plays;
+                }
+
+                if !reads_it && !plays {
                     if look::icon_button(ui, Icon::Region, FITS)
                         .on_hover_text(FITS)
                         .clicked()

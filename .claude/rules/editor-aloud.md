@@ -100,7 +100,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **The stops of a curve and of colours are one stop each** (`the_points_of_a_curve_are_added_moved_and_removed_by_keys_each_in_a_deed`): arrows go from one to the next, Control moves it, Enter adds one after it and Delete takes it away,
   and each says where it lies and what it is there. The rows below type the same numbers.
 - **An effect that plays beside its nodes is one stop** (`what_plays_is_turned_and_drawn_near_by_the_pointer_and_by_keys`): arrows turn it, plus and minus go nearer and further, Home sees all of it and Enter holds it still. Beginning
-  again, holding and its time have buttons and a slider of their own (`what_plays_is_held_begun_again_and_stood_anywhere_in_its_time_without_a_pointer`).
+  again, holding and its time have buttons and a slider of their own (`what_plays_is_held_begun_again_and_stood_anywhere_in_its_time_without_a_pointer`), and so has seeing it in
+  place of the canvas (`what_plays_is_seen_in_place_of_the_canvas_when_asked_and_the_canvas_comes_back_to_add_a_node`).
 - **The palette of tiles is one stop too**: arrows choose a tile, with Shift a stamp of several, and Enter goes to the view to paint with it
   (`a_tile_taken_by_keys_in_the_palette_is_painted_with_once_enter_goes_to_the_view`). While sides or feels are marked in it Enter or Space marks where one stands and Shift
   with arrows marks along.

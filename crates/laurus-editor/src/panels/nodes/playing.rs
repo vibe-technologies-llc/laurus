@@ -23,7 +23,7 @@ const WHOLE: Rect = Rect {
     min: pos2(0.0, 0.0),
     max: pos2(1.0, 1.0),
 };
-const BAR: f32 = 28.0;
+pub const BAR: f32 = 28.0;
 const TIME_WIDE: f32 = 76.0;
 const LEAST_WIDE_FOR_THE_TIME: f32 = 220.0;
 const LEAST_SIDE_SEEN: f32 = 24.0;

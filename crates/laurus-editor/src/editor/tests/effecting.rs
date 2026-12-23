@@ -29,7 +29,7 @@ use crate::{
     panels::{
         inspector::OPENS_THE_EFFECT,
         nodes::{
-            self,
+            self, PLAYS_OVER_THE_CANVAS,
             playing::{BEGINS_AGAIN, ITS_TIME, PAUSES, PLAYS},
             stops::CURVE,
         },
@@ -915,6 +915,84 @@ fn an_effect_is_drawn_in_every_window_with_nothing_cut_short() {
             );
         }
     }
+}
+
+#[test]
+fn what_plays_is_seen_in_place_of_the_canvas_when_asked_and_the_canvas_comes_back_to_add_a_node() {
+    let Some(mut driven) = Driven::with_puffs_open("effect-larger") else {
+        return;
+    };
+    let room = |driven: &mut Driven| driven.where_is("puffs, as it plays");
+
+    let beside = room(&mut driven);
+
+    driven.asks_of(PLAYS_OVER_THE_CANVAS, Action::Click);
+    driven.frame(&[]);
+
+    let larger = room(&mut driven);
+    let playing = &driven.editor.panels.nodes.playing;
+    let (_, seen) = playing.what_is_seen().expect("it is seen");
+
+    assert!(larger.area() > beside.area() * 2.0, "{larger:?}");
+    assert!((seen.size.width as f32 - larger.width()).abs() <= 1.0);
+    assert!(driven.finds("Nodes of the effect").is_none());
+
+    driven.chooses_the_node("goes");
+
+    assert!(room(&mut driven).width() < larger.width());
+    assert!(driven.finds("Burst").is_some(), "{:?}", driven.said());
+
+    driven.editor.remembers();
+
+    assert!(driven.editor.memory.effects_play_over_the_canvas);
+
+    driven.stops_only_at_what_has_a_name("an effect in place of its canvas");
+    driven.asks_of(PLAYS_OVER_THE_CANVAS, Action::Click);
+    driven.frame(&[]);
+
+    assert_eq!(room(&mut driven), beside);
+    assert!(driven.finds("Nodes of the effect").is_some());
+
+    driven.asks_of(PLAYS_OVER_THE_CANVAS, Action::Click);
+    driven.frame(&[]);
+    driven.editor.bench.noding.asks_to_add(None, None);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert!(driven.finds("Nodes of the effect").is_some());
+    assert!(!driven.editor.panels.nodes.plays_over_the_canvas);
+}
+
+#[test]
+fn what_plays_is_never_a_sliver_in_a_small_window_with_a_large_scale() {
+    const LEAST_HIGH: f32 = 80.0;
+    const SCALE: f32 = 1.5;
+
+    let Some(mut driven) = Driven::with_puffs_open("effect-small") else {
+        return;
+    };
+    let small = Size {
+        width: 1280,
+        height: 720,
+    };
+
+    for _ in 0..4 {
+        driven.frame_at(&[], small, SCALE);
+    }
+
+    let (_, seen) = driven
+        .editor
+        .panels
+        .nodes
+        .playing
+        .what_is_seen()
+        .expect("it is seen");
+
+    assert!(
+        seen.size.height as f32 / SCALE >= LEAST_HIGH,
+        "{:?}",
+        seen.size
+    );
 }
 
 #[test]

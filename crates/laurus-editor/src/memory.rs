@@ -39,6 +39,7 @@ const FROM: &str = "from";
 const HIGH: &str = "high";
 const MARKS: &str = "marks";
 const LINE: &str = "line";
+const EFFECTS_OVER_THE_CANVAS: &str = "effects_play_over_the_canvas";
 const ONLY_IF: &str = "only_if";
 const HIGH_SHOWN: RangeInclusive<f64> = 0.01..=1e6;
 const MOST_STOOD: usize = 64;
@@ -90,6 +91,7 @@ pub struct Memory {
     stood: Vec<Stood>,
     arranged: Option<Arranged>,
     marks: Vec<(PathBuf, Mark)>,
+    pub effects_play_over_the_canvas: bool,
     pub(crate) besides: Table,
 }
 
@@ -380,6 +382,11 @@ impl Memory {
             })
             .unwrap_or_default();
 
+        let effects_play_over_the_canvas = table
+            .remove(EFFECTS_OVER_THE_CANVAS)
+            .and_then(|over| over.as_bool())
+            .unwrap_or_default();
+
         let arranged = workspaces.map(|workspaces| Arranged {
             workspaces,
             now,
@@ -392,6 +399,7 @@ impl Memory {
             stood,
             arranged,
             marks,
+            effects_play_over_the_canvas,
             besides: table,
         })
     }
@@ -435,6 +443,10 @@ impl Memory {
                 MARKS.to_owned(),
                 Value::Array(self.marks.iter().filter_map(mark_written).collect()),
             );
+        }
+
+        if self.effects_play_over_the_canvas {
+            table.insert(EFFECTS_OVER_THE_CANVAS.to_owned(), Value::Boolean(true));
         }
 
         if let Some(Arranged {
@@ -799,6 +811,30 @@ shares = [1.5, 0.5]
             "[\"mind\", \"timeline\", \"files\", \"clips\"]"
         );
         assert_eq!(animate["down"][1]["front"].as_integer(), Some(2));
+    }
+
+    #[test]
+    fn an_effect_seen_in_place_of_its_canvas_is_so_again_and_a_memory_that_never_said_so_has_both()
+    {
+        let settings =
+            env::temp_dir().join(format!("laurus-editor-effect-larger-{}", process::id()));
+
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::write(settings.join(FILE), OPENED_BEFORE_IT_SAID_WHEN).expect("a file");
+
+        let mut older = Memory::within(&settings).expect("a memory");
+
+        assert!(!older.effects_play_over_the_canvas);
+
+        older.effects_play_over_the_canvas = true;
+        older.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert!(again.effects_play_over_the_canvas);
+        assert_eq!(again.opened(), older.opened());
     }
 
     #[test]

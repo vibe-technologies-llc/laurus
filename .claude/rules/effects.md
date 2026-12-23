@@ -143,6 +143,11 @@ The Nodes pane of `materials.md` lays an effect out as it does a material: one c
   where something strikes, half a metre below where the effect stands (`what_strikes_is_seen_no_lower_than_the_floor_it_lands_on`). It is no onlooker, so it wakes no region, no sowing and no streaming by nearness, and it bounces no light, so the probes of the scene never learn from it. Its picture
   costs what a small view lit by raster does, and only while the pane is seen
   (`what_plays_has_the_shape_of_the_room_it_is_given_and_nothing_is_drawn_once_the_pane_is_left`). `an_effect_pictured` draws the same with no scene and no window, for the agent of `mcp.md`.
+- **It is seen in place of the canvas when asked** (`plays_over_the_canvas`, a toggle in the head of the pane), with the rows of the node that is chosen beside it and the whole pane where none is, so numbers are
+  turned over a picture as large as the pane. The canvas comes back by the same toggle or as a node is added
+  (`what_plays_is_seen_in_place_of_the_canvas_when_asked_and_the_canvas_comes_back_to_add_a_node`), and `editor.toml` keeps which it was, as it keeps the sizes of the panes
+  (`an_effect_seen_in_place_of_its_canvas_is_so_again_and_a_memory_that_never_said_so_has_both`). Beside the canvas it is never a sliver: in a low pane it takes from the rows, which scroll, until it is
+  `LEAST_HIGH_PLAYED_IN` or most of the side (`what_plays_is_never_a_sliver_in_a_small_window_with_a_large_scale`).
 - **It goes by the fixed step and its trails are gone over again** wherever it is stood in its time, so a moment looks as it would have come to
   (`where_it_is_put_in_its_time_is_where_it_would_have_come_to`). What ends begins again by itself, what does not has a bar of ten seconds. A change goes over the time that passed with what
   it says now, held still or not (`a_change_is_seen_though_it_is_paused_and_what_else_is_in_the_air_stays`).
