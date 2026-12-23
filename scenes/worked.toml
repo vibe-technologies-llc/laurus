@@ -1,0 +1,50 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 16.0
+sun_bearing = 232.0
+
+[entities.eyes]
+place = { at = [0.0, 1.25, 6.2], pitch = -8.0 }
+view.field = 36.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/flagstones.toml" }
+
+[entities.mossy]
+place = { at = [-2.2, 0.5, 0.0], bearing = 20.0 }
+model = { file = "models/ball.glb", wears = "materials/mossy.toml" }
+
+[entities.wet]
+place = { at = [-2.9, 0.75, -2.4], bearing = 80.0, scale = 1.5 }
+model = { file = "models/ball.glb", wears = "materials/wet-rock.toml" }
+
+[entities.old]
+place.at = [-1.0, 0.5, 0.5]
+model = { file = "models/ball.glb", wears = "materials/patina.toml" }
+
+[entities.new]
+place.at = [0.45, 0.5, -0.4]
+model = { file = "models/ball.glb", wears = "materials/new-copper.toml" }
+
+[entities.wood]
+place = { at = [1.6, 0.5, 0.4], pitch = 35.0, bearing = 40.0 }
+model = { file = "models/ball.glb", wears = "materials/turned.toml" }
+
+[entities.ember]
+place.at = [2.7, 0.5, -0.9]
+model = { file = "models/ball.glb", wears = "materials/crust.toml" }
+
+[entities.glass]
+place = { at = [0.55, 0.3, 1.6], scale = 0.6 }
+model = { file = "models/ball.glb", wears = "materials/glass.toml" }
+
+[entities.crate]
+place = { at = [1.4, 0.6, -2.8], bearing = 25.0 }
+model = { file = "models/crate.glb", wears = "materials/turned.toml" }
+
+[entities.figure]
+place = { at = [-0.6, 0.0, -2.6], bearing = 10.0 }
+model = { file = "models/figure.glb", wears = "materials/patina.toml" }

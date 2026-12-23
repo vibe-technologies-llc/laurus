@@ -1,0 +1,8 @@
+laurus = "material"
+version = 1
+
+after = "materials/patina.toml"
+
+[values]
+age = 0.05
+blows = 14.0
