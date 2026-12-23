@@ -189,6 +189,12 @@ pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<S
     captured_under(gpu, stage, view, capture, (Area::whole(capture.size), None))
 }
 
+pub fn captured_as_png(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Vec<u8>> {
+    let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
+
+    encoded_under(gpu, stage, view, capture, (Area::whole(capture.size), None)).map(|(png, _)| png)
+}
+
 pub fn captured_under(
     gpu: &Gpu,
     stage: &mut Stage,

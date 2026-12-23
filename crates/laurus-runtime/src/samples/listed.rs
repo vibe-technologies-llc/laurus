@@ -1,0 +1,273 @@
+#[derive(Debug, PartialEq)]
+pub struct Sample {
+    pub name: &'static str,
+    pub called: &'static str,
+    pub shows: &'static str,
+    pub pictured_from: Option<&'static str>,
+    pub pictured_after: f32,
+}
+
+pub const SAMPLES: &[Sample] = &[
+    Sample::of(
+        "cave",
+        "The cave",
+        "A hill with a way in: grass above, halls lit by lamps and a shaft beneath",
+    )
+    .from("mouth"),
+    Sample::of(
+        "parkour",
+        "Over the rooftops",
+        "A whole game: run, vault and climb over a town, against the clock",
+    ),
+    Sample::of(
+        "cove",
+        "The cove",
+        "Surf on a beach, a river that comes down to it and boats on the water",
+    )
+    .from("mouth"),
+    Sample::of(
+        "lands",
+        "A land in four parts",
+        "Country with a road and a river, brought in as one nears it",
+    )
+    .from("road"),
+    Sample::of(
+        "lens",
+        "Through a lens",
+        "Depth of field and motion blur, as a camera takes them",
+    ),
+    Sample::of(
+        "worked",
+        "Surfaces of code",
+        "Moss, patina, crust and flagstones worked out by a few lines of Slang",
+    ),
+    Sample::of(
+        "yard",
+        "The yard",
+        "A 2D world of sprites and tiles, lit as any other and full of things to use",
+    ),
+    Sample::of(
+        "arrival",
+        "The arrival",
+        "A cutscene: cameras, lines, a lamp and the sky led along one time",
+    )
+    .after(12.0),
+    Sample::of(
+        "puddles",
+        "After the rain",
+        "One value a script turns wets the paving, the wall and the paint",
+    ),
+    Sample::of(
+        "effects",
+        "Fire and fireworks",
+        "Effects made of nodes, whose values the scene sets",
+    )
+    .after(4.0),
+    Sample::of(
+        "weather",
+        "A front comes in",
+        "Rain, then snow at night: what is under a roof, wet, white and trodden",
+    )
+    .after(75.0),
+    Sample::of(
+        "campfire",
+        "The campfire",
+        "Flames, sparks and smoke of particles, beside a lamp",
+    )
+    .after(4.0),
+    Sample::of(
+        "climbs",
+        "Ways up and over",
+        "People who find ways by ladder, ramp, drop and leap",
+    )
+    .after(6.0),
+    Sample::of(
+        "breaking",
+        "Things that break",
+        "Crates and a wall cut into pieces that fly by how hard they are struck",
+    )
+    .after(2.0),
+    Sample::of(
+        "wired",
+        "Surfaces of nodes",
+        "Materials made on the canvas of nodes: moss on tiles, and rust",
+    ),
+    Sample::of(
+        "dressed",
+        "Things dressed anew",
+        "The same models in tiles, clay, gold, glass and embers",
+    ),
+    Sample::of(
+        "cloths",
+        "Cloths in the wind",
+        "A flag, washing on a line and a sheet thrown over a crate",
+    )
+    .after(3.0),
+    Sample::of(
+        "cape",
+        "A cape",
+        "Cloth pinned to the shoulders of a figure that walks its laps",
+    )
+    .after(3.0),
+    Sample::of(
+        "spray",
+        "Water, sparks and smoke",
+        "Particles that strike a wall, splash, wet it, bounce and part",
+    )
+    .after(3.0),
+    Sample::of(
+        "marks",
+        "Marks and signs",
+        "Decals: a sign and dirt laid on, and holes a script leaves",
+    )
+    .after(2.0),
+    Sample::of(
+        "smash",
+        "Breaking in 2D",
+        "Flat shapes and sprites that go to pieces where they are struck",
+    )
+    .after(1.4),
+    Sample::of(
+        "drive",
+        "A car to drive",
+        "Springs, tyres and an engine to hear, a ramp and a second car",
+    )
+    .from("overlook")
+    .after(3.0),
+    Sample::of(
+        "basin",
+        "The basin",
+        "A boat to steer over deep water, and another that circles",
+    )
+    .from("overlook")
+    .after(6.0),
+    Sample::of(
+        "crowd",
+        "The crowd",
+        "Walkers sent across each other who step round one another",
+    )
+    .after(4.0),
+    Sample::of(
+        "watch",
+        "The watch",
+        "Characters with minds: one patrols, one sees a stranger and gives chase",
+    )
+    .after(3.0),
+    Sample::of(
+        "ragdoll",
+        "Struck down",
+        "A figure that goes limp where it is hit, and gets up again",
+    )
+    .after(1.4),
+    Sample::of(
+        "gale",
+        "The gale",
+        "A door, a sign and barrels that the wind has its way with",
+    )
+    .after(2.0),
+    Sample::of(
+        "heads-up",
+        "Over the play",
+        "A compass, a map, a mirror and health, laid over a game and in it",
+    ),
+    Sample::of(
+        "market",
+        "The market stall",
+        "Panels, buttons and a field, in English and in Arabic",
+    ),
+    Sample::of(
+        "tunes",
+        "Music in layers",
+        "A piece whose parts come in by where one stands, and turns into a storm",
+    ),
+    Sample::of(
+        "speaks",
+        "A face that speaks",
+        "Lips that follow the sound of a voice",
+    )
+    .after(1.0),
+    Sample::of(
+        "figure",
+        "A figure that moves",
+        "A graph of motion: gaits blended by pace, turned to by their conditions",
+    ),
+    Sample::of(
+        "roams",
+        "Clips that match",
+        "A rover whose clip is chosen by where it is steered",
+    )
+    .after(2.0),
+    Sample::of(
+        "sketches",
+        "What a maker sees",
+        "Lines, shapes and values a script draws while a game is made",
+    )
+    .after(1.0),
+    Sample::of(
+        "bistro",
+        "The bistro at dusk",
+        "A street corner of Paris under its own lamps",
+    ),
+    Sample::of(
+        "bistro-day",
+        "The bistro by day",
+        "The same street in full sun",
+    ),
+    Sample::of(
+        "bistro-fog",
+        "The bistro in fog",
+        "The same street at dusk, in fog that takes the light",
+    ),
+    Sample::of("sponza", "Sponza", "An atrium with the sun high over it"),
+    Sample::of(
+        "sponza-night",
+        "Sponza at night",
+        "Lanterns that swing, a menu, sounds and things to throw",
+    ),
+    Sample::of(
+        "intel-sponza",
+        "Sponza by lanterns",
+        "A finer Sponza after sunset, with its curtains",
+    ),
+    Sample::of(
+        "valley",
+        "The valley",
+        "Mountains, forest and a lake, sown over kilometres of ground",
+    )
+    .from("above"),
+    Sample::of(
+        "valley-night",
+        "The valley at night",
+        "The valley under the moon and the stars",
+    ),
+];
+
+impl Sample {
+    const fn of(name: &'static str, called: &'static str, shows: &'static str) -> Self {
+        Self {
+            name,
+            called,
+            shows,
+            pictured_from: None,
+            pictured_after: 0.0,
+        }
+    }
+
+    const fn from(self, view: &'static str) -> Self {
+        Self {
+            pictured_from: Some(view),
+            ..self
+        }
+    }
+
+    const fn after(self, seconds: f32) -> Self {
+        Self {
+            pictured_after: seconds,
+            ..self
+        }
+    }
+
+    pub fn scene(&self) -> String {
+        format!("{}.toml", self.name)
+    }
+}

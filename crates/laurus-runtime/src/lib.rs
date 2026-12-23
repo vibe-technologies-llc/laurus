@@ -127,6 +127,8 @@ mod roots;
 #[cfg(target_os = "linux")]
 mod rumble;
 #[cfg(target_os = "linux")]
+mod samples;
+#[cfg(target_os = "linux")]
 mod saves;
 #[cfg(target_os = "linux")]
 mod scenario;
@@ -182,7 +184,7 @@ mod water;
 mod weather;
 mod workshop;
 
-pub use laurus_asset::{Block, Plain, Plant, Stale, Swept, Why};
+pub use laurus_asset::{Block, Plain, Plant, Shipped, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, Sees, Speech, Style, Styles, Wears,
@@ -263,6 +265,7 @@ pub use crate::{
     record::Record,
     roots::Roots,
     rumble::Rumbling,
+    samples::{PICTURES_OF_SAMPLES, SAMPLES, Sample, Samples, sample_pictured},
     saves::Saves,
     scenario::Scenario,
     scoring::{FRAMES_THE_TRUTH_SETTLES_OVER, Score, Scored},

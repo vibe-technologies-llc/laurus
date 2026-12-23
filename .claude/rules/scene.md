@@ -210,11 +210,36 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   (`a_project_is_begun_from_each_template_with_its_own_first_scene`). Each also holds `definitions/`, what an editor
   reads of the scripts (`script.md`, *What a script can reach*). What is already there is never written over
   (`AlreadyThere`).
+- **A sample is copied into a project of its own** (*Samples*, below).
 - **A file a scene names is looked for** beside the scene, in the project's folder, then among the
   sources (`Roots`). The project is the nearest folder above the scene with a `project.toml`
   (`Opened::around`); one that cannot be read is said in the log and passed over, so a scene still opens.
 - **What is asked for by a word** is a project's folder, a file, or a scene of `scenes/` by its name
   (`scene_asked_for`).
+
+### Samples
+
+`SAMPLES` (`samples/listed.rs`) is the list of scenes of `scenes/` that the editor offers on its hub (`editor.md`, *Samples*), each a
+`Sample`: the name of its file or folder, what it is called, a short sentence of what it shows, and the view and the moment
+its picture is taken at. `Samples` reads them where the program carries them (`asset.md`, *Files a program carries*) and never from the checkout.
+
+- **One is added by an entry in the list and its picture**: the line, then `laurus samples <name>`. A scene of
+  `scenes/` that is neither listed nor among those a test leaves out by name (`LEFT_OUT`, parts and fixtures of others and
+  not worth opening by themselves) fails `every_scene_is_a_sample_with_a_picture_or_is_left_out_by_name`.
+- **A copy holds what its sample needs and no more**: `Gathered`, which an export gathers by, begun with the one scene
+  (`begun_with`), so prefabs, scripts, materials, sounds, models and other scenes that are named come along, and a sample that is a
+  project (`parkour`) brings its folder whole
+  (`a_copy_holds_only_what_its_sample_needs`,
+  `a_copy_of_each_sample_holds_all_it_names_and_opens_without_what_was_shipped`). Files lie as they do under
+  `scenes/`, the scene at the root of the project, so every name in them says what it said.
+- **What is named and not carried is looked for among the person's sources** (`Samples::missing`). While any of it is
+  missing, nothing is made and the error says which files and where they were looked for (`SampleWithoutItsFiles`,
+  `a_sample_whose_models_are_not_there_says_which_and_leaves_nothing_behind`). Once all is there the copy opens
+  with them where they are, since a copy of gigabytes is nobody's wish
+  (`a_sample_whose_models_are_among_the_sources_is_copied_without_them`).
+- **A copy is never written over anything**: its folder is one that was not there, taken by making it, `cave`, then
+  `cave-2` and on (`a_sample_copied_again_goes_beside_the_first_and_never_over_anything`). `project.toml` is
+  written last, and a copy that fails takes its folder away with it.
 
 ### Packs
 

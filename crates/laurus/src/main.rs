@@ -31,13 +31,13 @@ mod here {
         Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template,
         Timed, Validation, account_into, block_into, captured, definitions_written, exported,
         hills_into, key_of_this_person, pack_made, packed_beside, plain_into, plant_into,
-        reference_written, rendezvous_of_this_person, scene_asked_for,
+        reference_written, rendezvous_of_this_person, sample_pictured, scene_asked_for,
         scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
         without_a_window_beside,
     };
 
     use crate::{
-        asked::Asked,
+        asked::{Asked, SCENES},
         error::{Error, Result},
         filming::{self, filming_of, grain_told},
         looking::Looking,
@@ -425,6 +425,16 @@ mod here {
             Asked::Block { block, into } => {
                 block_into(&into, &block)?;
                 println!("{}", into.display());
+            }
+
+            Asked::Samples { named } => {
+                let folders = Folders::of_this_person()?;
+
+                for sample in named {
+                    let into = sample_pictured(sample, Path::new(SCENES), &folders)?;
+
+                    println!("{}", into.display());
+                }
             }
 
             Asked::Views { scene } => {

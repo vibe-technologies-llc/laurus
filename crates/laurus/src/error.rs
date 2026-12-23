@@ -21,6 +21,8 @@ pub enum Error {
         word: String,
         known: Vec<&'static str>,
     },
+    #[error("{word} is no sample; laurus samples takes the pictures of all there are")]
+    NoSuchSample { word: String },
     #[error("a plain model is asked for as what and into which file, as laurus plain box box.glb")]
     NoPlain,
     #[error("{word} is no plain model; there are {}", known.join(", "))]

@@ -294,6 +294,29 @@ pub enum Error {
     OpensNoScene { path: PathBuf },
     #[error("there already is a file {}", path.display())]
     AlreadyThere { path: PathBuf },
+    #[error("{sample} needs {}, looked for in {}", missing.join(", "), sources.display())]
+    SampleWithoutItsFiles {
+        sample: &'static str,
+        missing: Vec<String>,
+        sources: PathBuf,
+    },
+    #[error("no folder is free for a copy of the sample {sample} in {}", within.display())]
+    NoFolderForASample {
+        sample: &'static str,
+        within: PathBuf,
+    },
+    #[error("the folder {} could not be made for a copy of a sample", path.display())]
+    MakingAFolderForASample {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} of a sample could not be read", path.display())]
+    ReadingASample {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("what a pack holds, {}, could not be read", path.display())]
     ReadingAManifest {
         path: PathBuf,

@@ -7,12 +7,12 @@ use std::{
 
 use laurus_runtime::{
     Block, Brand, Language, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role,
-    UpscaledBy, settings::understood,
+    SAMPLES, Sample, UpscaledBy, settings::understood,
 };
 
 use crate::error::{Error, Result};
 
-const SCENES: &str = "scenes";
+pub const SCENES: &str = "scenes";
 const EXPORT: &str = "export";
 const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
@@ -52,6 +52,7 @@ laurus hills <file.png> [--samples n] [--number n]
 laurus plant <what> <file.glb> [--number n]
 laurus plain <what> <file.glb>
 laurus block <WxHxD> <file.glb> [--colour rrggbb] [--top rrggbb] [--glows times] [--round]
+laurus samples [name]...
 laurus views <scene>
 laurus aspects
 laurus bindings [scene]
@@ -86,6 +87,9 @@ The flag and the cape are sheets to be made cloth, and the crate and the wall th
 
 Block makes a painted box with eased edges, so many metres wide, high and deep, or with --round a drum:
 in one colour, or with --top in another on top, which glows so many times as bright as white with --glows.
+
+Samples takes the picture the editor shows of each sample scene, or of those named, from the
+folder scenes one stands in, and writes it to scenes/pictures.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
@@ -274,6 +278,10 @@ pub enum Asked {
         into: PathBuf,
     },
 
+    Samples {
+        named: Vec<&'static Sample>,
+    },
+
     Views {
         scene: PathBuf,
     },
@@ -405,6 +413,24 @@ fn plain(word: &str) -> Result<Plain> {
         word: word.to_owned(),
         known: Plain::ALL.map(Plain::name).to_vec(),
     })
+}
+
+fn samples_named(words: &[&str]) -> Result<Vec<&'static Sample>> {
+    if words.is_empty() {
+        return Ok(SAMPLES.iter().collect());
+    }
+
+    words
+        .iter()
+        .map(|word| {
+            SAMPLES
+                .iter()
+                .find(|sample| sample.name == *word)
+                .ok_or_else(|| Error::NoSuchSample {
+                    word: (*word).to_owned(),
+                })
+        })
+        .collect()
 }
 
 fn metres(value: &str) -> Option<[f32; 3]> {
@@ -794,6 +820,10 @@ impl Asked {
                 removes: options.removes,
             }),
 
+            ["samples", named @ ..] => Ok(Self::Samples {
+                named: samples_named(named)?,
+            }),
+
             ["views", named] => Ok(Self::Views {
                 scene: scene(named),
             }),
@@ -846,7 +876,8 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     use laurus_runtime::{
-        Aspect, Block, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role, UpscaledBy,
+        Aspect, Block, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role, SAMPLES,
+        UpscaledBy,
     };
 
     use super::{Asked, Wants};
@@ -876,6 +907,21 @@ mod tests {
             asked("elsewhere/my.toml").unwrap(),
             window("elsewhere/my.toml")
         );
+    }
+
+    #[test]
+    fn pictures_are_taken_of_every_sample_or_of_those_named() {
+        let named = |line: &str| match asked(line).expect("samples") {
+            Asked::Samples { named } => named.iter().map(|sample| sample.name).collect(),
+            _ => Vec::new(),
+        };
+
+        assert_eq!(named("samples").len(), SAMPLES.len());
+        assert_eq!(named("samples yard cove"), ["yard", "cove"]);
+        assert!(matches!(
+            asked("samples yard moon"),
+            Err(Error::NoSuchSample { word }) if word == "moon"
+        ));
     }
 
     #[test]

@@ -765,6 +765,18 @@ impl Gathered {
 
         found.retain(|path| !linked.contains(path));
 
+        let named = found
+            .into_iter()
+            .filter_map(|path| Some((named_within(&opened.folder, &path)?, path)));
+
+        Ok(Self::begun_with(named, opened, sources))
+    }
+
+    pub fn begun_with(
+        named: impl IntoIterator<Item = (String, PathBuf)>,
+        opened: &Opened,
+        sources: &Path,
+    ) -> Self {
         let mut gathering = Gathering {
             opened,
             sources,
@@ -772,15 +784,13 @@ impl Gathered {
             gathered: Self::default(),
         };
 
-        for path in found {
-            if let Some(name) = named_within(&opened.folder, &path) {
-                gathering.takes(name, path);
-            }
+        for (name, path) in named {
+            gathering.takes(name, path);
         }
 
         gathering.takes_the_files_it_lists();
         gathering.takes_what_its_packs_hold();
 
-        Ok(gathering.gathered)
+        gathering.gathered
     }
 }
