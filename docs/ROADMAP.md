@@ -35,3 +35,4 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 
 1. Materials of a project's own, made in the editor.
 2. Materials made of nodes, which open as Slang.
+3. Particles that meet what is around them.
