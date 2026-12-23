@@ -346,8 +346,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sound
 
-- [M] **Music that follows the game** (`sound.md`): a piece in several layers that go in step, each brought in and out by a value a script or a mind sets, and one piece going over into another on the next beat or bar, by the tempo the piece says it has.
-  To be settled: the beat is the sound card's and not the world's, so music goes on evenly while a game is slowed or paused, unless it is told to stop.
+- [S] **Layered music, listened to** (`music.md`): it is held to numbers and nobody has heard it. Cross-fades, the stinger and the sample on speakers and on headphones.
+- [S] **Music carried from one scene into the next** (`music.md`): it falls silent today and the new scene's own begins.
+- [S] **A served game that knows how long its music is** (`music.md`): with no window it reads no files, so a piece goes over at once and never comes round.
+- [S] **A cue that names a piece of music** (`music.md`, `cutscenes.md`): only a lane reaches one now.
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
 - [S] **Echoes and doors, listened to** (`sound.md`): held to numbers and heard by no one. A door opening slowly on a steady sound, a

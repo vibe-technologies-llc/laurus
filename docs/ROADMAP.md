@@ -35,6 +35,5 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 
 1. Materials made of nodes, which open as Slang.
 2. Depth of field and motion blur, of what a camera does to a picture.
-3. Music that follows the game.
-4. What a script draws and watches while a game is made, and a console.
-5. Weather that is seen, heard and felt.
+3. What a script draws and watches while a game is made, and a console.
+4. Weather that is seen, heard and felt.
