@@ -436,7 +436,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [M] **An eye that follows in a flat scene** (`2d.md`): a view hung from who plays follows stiffly. Room to move before it follows, a lag, a look ahead, the edges of a level it stays within, and several players kept in one picture.
+- [S] **The edges and the room of a view that pans dragged where they are drawn** (`2d.md`): a chosen one shows them as lines and takes them by numbers alone. There are no handles for a box in the plane yet.
+- [S] **A cut asked for by the host's script is one for who joined too** (`2d.md`, `net.md`): a script that hears a press or a blow runs on the host alone, and its `cut_to` is not told as a `jolt` is, so who joined sees the view go over by itself.
+- [S] **A view that pans judged by hand** (`scenes/yard.toml`): its room, its lag and its look ahead were set by numbers and looked at in still pictures, never felt with keys or a pad, nor with two at one screen.
 - [L] **Figures of cut-out pieces** (`2d.md`): an arm, a leg and a head as sprites that turn about their joints, posed and played by clips, blended as a model's are and bent where a picture spans two joints. Today a
   sprite's picture changes by flipbook alone, and pieces are moved one by one by a script.
 - [M] **Tiles that are no squares** (`2d.md`): isometric ones, drawn in the order they stand behind one another, and hexagons, each with brushes, neighbours, solids and ways over them as squares have.
