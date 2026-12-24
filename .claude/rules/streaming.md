@@ -94,7 +94,7 @@ everything and mirrors ask for it (`tellsHowFineTheSkyIsWanted`); its word is ma
 ## What it gives
 
 Still views of Bistro and Intel's Sponza hold 790 and 1494 MB streamed against 2262 and 3350 whole, with frame times
-within 1 ms and the scene brought in twice as fast; a capture takes 0.2 to 0.4 s longer.
+about as before and the scene brought in sooner; a capture takes 0.2 to 0.4 s longer.
 
 ## Seeing it
 
