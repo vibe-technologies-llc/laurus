@@ -137,6 +137,7 @@ pub struct Embodied {
     pub body: RigidBodyHandle,
     pub stood: Place,
     pub moved: Moving,
+    pub(crate) lay: Pose,
 }
 
 #[derive(Component)]

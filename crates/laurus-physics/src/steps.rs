@@ -273,7 +273,7 @@ pub fn bodies_take_their_places(
             let is_turned = !place.is_turned_as(&embodied.stood);
 
             embodied.stood = place.clone();
-            sorting.is_put_where_it_stands(entity, handle);
+            embodied.lay = sorting.is_put_where_it_stands(entity, handle);
 
             if is_turned {
                 turned.push(entity);
@@ -471,7 +471,8 @@ pub fn bodies_move(
         }
         .felt_in(plane);
 
-        let is_at_rest = moves == *moving && moves == Moving::default();
+        let is_where_it_lay = *body.position() == embodied.lay;
+        let is_at_rest = is_where_it_lay && moves == *moving && moves == Moving::default();
 
         if !body.is_dynamic() || (is_at_rest && hangs_from == 0) {
             continue;
@@ -479,6 +480,7 @@ pub fn bodies_move(
 
         moving.set_if_neq(moves);
         embodied.moved = moves;
+        embodied.lay = *body.position();
 
         let parent = above.get(entity).map_or_else(
             |_| Standing::default(),

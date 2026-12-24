@@ -5,11 +5,13 @@ use laurus_physics::{
     Body, Cast, Form, Forms, Hearing, Moving, Past, Physics, Piece, Solid, Sounds, Touches, Walker,
     bytes_of_solids, would_meet,
 };
-use laurus_scene::{Model, Place, Terrain};
+use laurus_scene::{Flat, Model, Place, Terrain, Whole};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
 const A_HAIR: f64 = 0.02;
+const DEEPEST_ANYTHING_RESTS: f64 = 2e-4;
+const SHARE_OF_ITS_FALL_GIVEN_BACK: f64 = 0.05;
 
 fn led() -> Body {
     Body {
@@ -72,6 +74,92 @@ fn a_loose_box_falls_and_comes_to_rest_on_the_ground() {
     yard.steps(A_SECOND);
 
     assert_eq!(yard.at(dropped), rested);
+}
+
+struct Dropped {
+    what: String,
+    half: f64,
+    lands_at: f64,
+    entity: Entity,
+}
+
+fn dropped_in_a_row(yard: &mut Yard) -> Vec<Dropped> {
+    const ACROSS: [f64; 3] = [0.1, 0.5, 1.0];
+    const FALLS: [f64; 6] = [0.5, 1.0, 2.0, 8.0, 16.0, 40.0];
+
+    let mut dropped = Vec::new();
+
+    for shape in ["ball", "box", "capsule"] {
+        for across in ACROSS {
+            for falls in FALLS {
+                let along = dropped.len() as f64 * 3.0;
+                let tall = if shape == "capsule" {
+                    across * 2.0
+                } else {
+                    across
+                };
+
+                let entity = yard.put((
+                    at([along, falls + tall / 2.0, 0.0]),
+                    Solid {
+                        shape: shape.to_owned(),
+                        ..slab([across, tall, across])
+                    },
+                    Body::default(),
+                ));
+
+                dropped.push(Dropped {
+                    what: format!("a {shape} {across} across fell {falls}"),
+                    half: tall / 2.0,
+                    lands_at: (2.0 * 9.81 * falls).sqrt(),
+                    entity,
+                });
+            }
+        }
+    }
+
+    dropped
+}
+
+#[test]
+fn what_falls_into_the_ground_comes_out_of_it_before_it_sleeps_and_is_not_thrown_up() {
+    for is_flat in [true, false] {
+        let mut yard = Yard::empty();
+
+        if is_flat {
+            yard.put((Whole, Flat::default()));
+        }
+
+        yard.put((at([80.0, -0.5, 0.0]), slab([200.0, 1.0, 10.0])));
+
+        let dropped = dropped_in_a_row(&mut yard);
+        let mut deepest = 0.0_f64;
+
+        for _ in 0..A_SECOND * 6 {
+            yard.steps(1);
+
+            for one in &dropped {
+                let goes = yard.world.get::<Moving>(one.entity).expect("moving");
+                let given_back = f64::from(goes.velocity.y) / one.lands_at;
+
+                deepest = deepest.max(one.half - yard.at(one.entity).y);
+
+                assert!(
+                    given_back < SHARE_OF_ITS_FALL_GIVEN_BACK,
+                    "{}: {given_back}",
+                    one.what
+                );
+            }
+        }
+
+        assert!(deepest > A_HAIR, "none fell into it: {deepest}");
+
+        for one in dropped {
+            let sunk = one.half - yard.at(one.entity).y;
+
+            assert!(sunk.abs() < DEEPEST_ANYTHING_RESTS, "{}: {sunk}", one.what);
+        }
+    }
 }
 
 #[test]

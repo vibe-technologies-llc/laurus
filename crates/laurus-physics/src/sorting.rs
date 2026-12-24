@@ -360,6 +360,7 @@ impl Sorting<'_, '_, '_> {
                     body,
                     stood: place.clone(),
                     moved: Moving::default(),
+                    lay: pose,
                 },
                 Between { before: place },
             ))
@@ -409,13 +410,15 @@ impl Sorting<'_, '_, '_> {
         }
     }
 
-    pub fn is_put_where_it_stands(&mut self, entity: Entity, body: RigidBodyHandle) {
+    pub fn is_put_where_it_stands(&mut self, entity: Entity, body: RigidBodyHandle) -> Pose {
         let stands = self.physics.pose_of(&self.whereabouts.standing(entity));
         let body = &mut self.physics.world.bodies[body];
 
         if body.is_dynamic() {
             body.set_position(stands, true);
         }
+
+        stands
     }
 
     fn bearer(&self, entity: Entity) -> Option<Entity> {

@@ -90,6 +90,11 @@ moving the origin, is one more thing every system would have to know.
 - **A body taken away lets go of its shapes by a hook**, not by a list of what was removed, since
   that list is cleared each frame and not every frame has a step.
 
+- **A place follows its body and never its speed.** Rapier brings what is sunk out of what it fell into with no speed at all: a ball, met at one point,
+  is told to go at exactly nothing while it is lifted out by centimetres. So the pose a place was last told from is kept (`lay` of an `Embodied`), and a place is left as it is
+  only where the body has neither speed nor another pose. Told by speed alone, a ball that fell far was shown and saved up to centimetres deep in a floor its body had long left, in 3D as in a flat
+  scene. All that falls comes to rest within a tenth of a millimetre of the ground, from half a metre as from forty, and is given back less than a twentieth of the speed of its fall
+  (`what_falls_into_the_ground_comes_out_of_it_before_it_sleeps_and_is_not_thrown_up`).
 - **A body that hangs from another is placed after it**, and as long as that one may have moved, since its
   place is told from there (`bodies_that_hang_from_bodies_are_placed_from_where_those_are_now`).
 
