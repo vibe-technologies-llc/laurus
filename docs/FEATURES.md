@@ -201,12 +201,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Assets
 
-- [S] **Free assets, further** (`fetch.md`). Left: ambientCG's models, which come as OBJ and USD alone; and several skies let go over the view at once, of which each is set in turn
+- [S] **Free assets, further** (`fetch.md`). Left: ambientCG's models, whose OBJ is read now and which nothing takes out of their archive or offers; and several skies let go over the view at once, of which each is set in turn
   and undone by itself, and a ring that is shown for one while it is copied from outside.
 - [S] **A sky opened without reading all of it** (`asset.md`, *Pictures of a whole sky*): it is named by a digest of its whole source, so up to 2 GB is read at every opening.
-- [M] **OBJ brought in** (`asset.md`): with its MTL, which is also what ambientCG's models wait for (*Free assets, further*). In pure Rust, distrusted and fuzzed as glTF is.
-- [L] **FBX brought in** (`asset.md`): what most bought and captured models and clips come as: meshes, skins, clips, morphs and materials as near as they can be said, its units and axes put right. Pure Rust if a reader holds
-  up, or one of our own for what is used of it. USD is weighed after it.
+- [M] **FBX, further** (`asset.md`, *Formats that are not glTF*), each told now as left out: coats, highlights drawn out, light under the surface, thin films, displacement, layers of texture past the first, and textures of ShaderFX, Stingray and OSL; skins by dual
+  quaternions, more than one set of colours, NURBS and shapes kept frame by frame; constraints, and clips that move anything but nodes and morphs; lamps and cameras. And one modelled far from its origin is not brought back to it, as an OBJ is.
+- [L] **USD weighed** (`asset.md`): what scenes of films and of Omniverse come as, now that FBX and OBJ are read. Pure Rust or not at all.
 - [M] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: the authored text formats beyond the first. Hans's header had no type and
   one global version, and a changed component vanished from every scene.
