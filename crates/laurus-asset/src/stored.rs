@@ -119,6 +119,12 @@ fn beside(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+fn folder_of(path: &Path) -> &Path {
+    path.parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
 fn synced(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let mut file = File::create_new(path)?;
 
@@ -142,10 +148,7 @@ pub fn write_through(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
         source,
     };
     let unfinished = beside(path);
-    let folder = path
-        .parent()
-        .filter(|folder| !folder.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+    let folder = folder_of(path);
 
     fs::create_dir_all(folder).map_err(writing)?;
 
@@ -158,6 +161,31 @@ pub fn write_through(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
     written.map_err(writing)?;
 
     File::open(folder)
+        .and_then(|folder| folder.sync_all())
+        .map_err(writing)
+}
+
+pub fn write_a_folder_through(
+    path: &Path,
+    write: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<()> {
+    let writing = |source| Error::Writing {
+        path: path.to_owned(),
+        source,
+    };
+    let unfinished = beside(path);
+
+    let written = fs::create_dir_all(&unfinished)
+        .and_then(|()| write(&unfinished))
+        .and_then(|()| fs::rename(&unfinished, path));
+
+    if written.is_err() {
+        fs::remove_dir_all(&unfinished).ok();
+    }
+
+    written.map_err(writing)?;
+
+    File::open(folder_of(path))
         .and_then(|folder| folder.sync_all())
         .map_err(writing)
 }

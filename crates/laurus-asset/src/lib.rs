@@ -67,7 +67,9 @@ pub use crate::{
         Stretch, Track, Turns, Unpaired, Weighing, Weights, rows_of,
     },
     shipped::Shipped,
-    stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},
+    stored::{
+        Kind, Step, read_stored, write_a_folder_through, write_stored, write_through, write_whole,
+    },
     terrain::{
         Area, Bed, Beside, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER,
         Neighbour, PatchId, Pierced, Relief, Road, Side, Sides, Sowing, Stroke, Tile, TileId,
