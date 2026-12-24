@@ -17,6 +17,7 @@ pub use self::made::made;
 use self::{
     data::{Data, Source, json_of},
     document::Document,
+    moving::name_of_a_clip,
     pointed::Moved,
 };
 use crate::{
@@ -82,6 +83,15 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     links_in(&document)
         .map(|link| folder.inside(link))
         .collect()
+}
+
+pub fn clips_of(path: &Path) -> Result<Vec<String>> {
+    let document = document_in(&json_of(path)?, path)?;
+
+    Ok((0..)
+        .zip(&document.animations)
+        .map(|(number, animation)| name_of_a_clip(number, animation))
+        .collect())
 }
 
 pub struct GltfSourced {

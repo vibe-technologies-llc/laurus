@@ -12,7 +12,11 @@ pub use self::{
     coloured::{Coloured, colours_kept_in, is_told_otherwise_than_srgb, misread_of, shown_in_srgb},
     told::Misread,
 };
-use crate::error::{Coded, Error, Result, Unsupported};
+use crate::{
+    dds,
+    error::{Coded, Error, Result, Unsupported},
+    ktx2,
+};
 
 pub const LONGEST_SIDE: u32 = 16_384;
 
@@ -231,6 +235,43 @@ impl Is {
 
 pub fn is_a_plain_picture(beginning: &[u8]) -> bool {
     Is::of(beginning).is_some()
+}
+
+pub fn begins_as_a_picture(beginning: &[u8]) -> bool {
+    is_a_plain_picture(beginning) || dds::is_dds(beginning) || ktx2::is_ktx2(beginning)
+}
+
+pub fn size_of_a_picture(bytes: &[u8]) -> Result<[u32; 2]> {
+    let damaged = |coded| move || Error::DamagedPicture { coded };
+
+    let [width, height] = match Is::of(bytes) {
+        Some(Is::Png) => {
+            let reader = png_in(bytes, png::Transformations::IDENTITY)?;
+
+            [reader.info().width, reader.info().height]
+        }
+
+        Some(Is::Jpeg) => {
+            let mut decoder = JpegDecoder::new(ZCursor::new(bytes));
+
+            decoder
+                .decode_headers()
+                .ok()
+                .and_then(|()| decoder.info())
+                .map(|info| [info.width, info.height].map(u32::from))
+                .ok_or_else(damaged(Coded::Jpeg))?
+        }
+
+        Some(Is::Webp) => WebPDecoder::new(Cursor::new(bytes))
+            .map(|decoder| <[u32; 2]>::from(decoder.dimensions()))
+            .map_err(|_| damaged(Coded::Webp)())?,
+
+        None => return Err(Error::Unsupported(Unsupported::ImageCoding)),
+    };
+
+    sound(width, height)?;
+
+    Ok([width, height])
 }
 
 fn deep_png(bytes: &[u8]) -> Result<Option<Deep>> {

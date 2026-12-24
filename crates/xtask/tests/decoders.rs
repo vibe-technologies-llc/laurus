@@ -165,6 +165,7 @@ const FETCHED_BEFORE: &[&str] =
     &["where_what_was_fetched_lies_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const FOLLOWED: &[&str] =
     &["an_id_followed_into_any_scene_leaves_it_as_it_was_but_for_it_or_untouched"];
+const CHECKED: &[&str] = &["a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time"];
 const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SCRIPTS: &[&str] = &[
     "a_script_of_any_text_plays_within_its_bounds_or_is_refused",
@@ -607,6 +608,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/upscaling.rs",
         TriedBy(LIBRARIES_OF_OTHERS),
     ),
+    ("laurus-runtime/src/uses.rs", TriedBy(CHECKED)),
+    ("laurus-runtime/src/uses/placed.rs", TriedBy(CHECKED)),
+    ("laurus-runtime/src/uses/read.rs", TriedBy(CHECKED)),
     ("laurus-scene/src/any_of.rs", TriedBy(FILES_A_LINE_EACH)),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
     ("laurus-scene/src/clips.rs", TriedBy(CLIPS)),

@@ -383,6 +383,13 @@ fn morphings_of(node: &Node, mesh: &document::Mesh, joint: u32) -> Vec<Morphing>
         .collect()
 }
 
+pub fn name_of_a_clip(number: usize, animation: &Animation) -> String {
+    animation
+        .name
+        .as_deref()
+        .map_or_else(|| format!("clip {}", number + 1), name_short_enough_to_keep)
+}
+
 fn clip_of(
     data: &Data<'_>,
     number: usize,
@@ -412,10 +419,7 @@ fn clip_of(
         .collect();
 
     Ok(Clip {
-        name: animation
-            .name
-            .as_deref()
-            .map_or_else(|| format!("clip {}", number + 1), name_short_enough_to_keep),
+        name: name_of_a_clip(number, animation),
         seconds: tracks
             .iter()
             .map(|track| &track.seconds)

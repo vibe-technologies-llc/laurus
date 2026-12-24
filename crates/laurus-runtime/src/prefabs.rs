@@ -226,6 +226,10 @@ impl PrefabFiles {
     }
 
     pub fn looked_into(&mut self, path: &Path, registry: &Registry) -> Result<Scene> {
+        Ok(self.laid_out(path, registry)?.scene)
+    }
+
+    pub(crate) fn laid_out(&mut self, path: &Path, registry: &Registry) -> Result<Unfolded> {
         let scene = read_and_noted(
             path,
             registry,
@@ -233,9 +237,7 @@ impl PrefabFiles {
             (&path.display().to_string(), Holds::TheScene),
         )?;
 
-        Ok(self
-            .placed_out(&scene, None, registry, MOST_IN_A_SCENE)?
-            .scene)
+        self.placed_out(&scene, None, registry, MOST_IN_A_SCENE)
     }
 
     pub fn folded(&self, scene: &Scene, registry: &Registry) -> Result<Scene> {

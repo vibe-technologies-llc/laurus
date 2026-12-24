@@ -17,7 +17,7 @@ pub use crate::{
     build::{Built, Request, build},
     desk::{At, Desk, Message, Severity, Vocabulary, WorkedOut, version_of, worked_out},
     error::{Error, Op, Result, Unmirrored},
-    gathered::Sources,
+    gathered::{BroughtIn, Sources, brought_in_by},
     program::{Binding, Count, Entry, Field, Kind, Program, Scalar, Shape, Stage, Struct},
     property::Unheld,
 };

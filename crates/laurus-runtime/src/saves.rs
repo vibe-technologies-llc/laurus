@@ -57,7 +57,7 @@ use crate::{
 const KIND: &str = "save";
 const EXTENSION: &str = "toml";
 const PICTURED_AS: &str = "png";
-const PICTURE_OF: &str = "save:";
+pub const PICTURE_OF: &str = "save:";
 const STEPS: &[Step] = &[];
 const MOST_BYTES_OF_A_SAVE: u64 = 64 << 20;
 const MOST_SAVES: usize = 1000;

@@ -17,7 +17,7 @@ use crate::{
     called::{CALLED_ANEW, CalledAnew},
     error::{Error, Result},
     form::{Form, Grids},
-    header::{headed, undated},
+    header::{headed, is_headed_as, undated},
     id::{Id, Known},
     order::Order,
     part::{Part, Wrong},
@@ -424,6 +424,10 @@ impl Written {
 }
 
 impl Scene {
+    pub fn is_one(beginning: &str) -> bool {
+        is_headed_as(beginning, KIND)
+    }
+
     pub fn read(text: &str, registry: &Registry) -> Result<Self> {
         let mut table = undated(text, KIND, STEPS)?;
 

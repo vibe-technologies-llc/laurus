@@ -210,6 +210,10 @@ fn speech_of(roots: &Roots, project: &SaidByTheProject) -> Speech {
     Speech::of(tongues, project.made_in, project.fonts.clone())
 }
 
+pub fn speech_within(roots: &Roots, project: Option<&Opened>) -> Speech {
+    speech_of(roots, &SaidByTheProject::of(project))
+}
+
 impl WordFiles {
     pub fn within(roots: Roots, project: Option<&Opened>, watcher: &Watcher, tells: Tells) -> Self {
         let (eye, written_again) = watcher.eye();

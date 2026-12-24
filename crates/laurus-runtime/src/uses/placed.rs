@@ -1,0 +1,379 @@
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use laurus_asset::clips_of;
+use laurus_scene::{Amiss, Id, Kind, Parts, Scene, Written};
+use parking_lot::Mutex;
+use rayon::prelude::*;
+use toml::Table;
+
+use super::{Over, finding::Finding};
+use crate::{
+    gathered::named_within, models::made::FilesOfClips, prefabs::PrefabFiles, roots::Roots,
+};
+
+const HIGHEST: usize = 256;
+const MODEL: &str = "model";
+const FILE: &str = "file";
+const MOTION: &str = "motion";
+const CLIPS_OF: &str = "clips_of";
+const ACT: &str = "act";
+const OF: &str = "of";
+const CLIP: &str = "clip";
+const BETWEEN_CLIPS: char = ',';
+const NAME_A_CLIP: [(&str, &str); 10] = [
+    (MOTION, CLIP),
+    (MOTION, "next"),
+    ("over", "from"),
+    ("gait", CLIP),
+    ("repertoire", "clips"),
+    ("state", "plays"),
+    (ACT, CLIP),
+    ("mark", CLIP),
+    ("ragdoll", "rises_with"),
+    ("intent", "plays"),
+];
+const NAME_WHAT_IS_PLAYED_AS_A_CLIP: [(&str, &str); 4] = [
+    ("space", "name"),
+    ("repertoire", "name"),
+    ("state", OF),
+    ("gait", OF),
+];
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Said {
+    pub file: String,
+    pub entity: Option<Id>,
+    pub part: String,
+    pub field: String,
+    pub is: String,
+}
+
+#[derive(Default)]
+struct OfOne {
+    told: Vec<Told>,
+    changes_nothing: Vec<(String, Id)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Told {
+    pub said: Said,
+    pub is: Option<Finding>,
+}
+
+type NamesOfClips = Option<Arc<BTreeSet<String>>>;
+
+#[derive(Default)]
+pub struct ClipsOfModels(Mutex<HashMap<PathBuf, NamesOfClips>>);
+
+struct Around<'a> {
+    over: &'a Over<'a>,
+    prefabs: &'a PrefabFiles,
+    roots: &'a Roots,
+    clips: &'a ClipsOfModels,
+    scene: &'a Scene,
+    played_by_name: BTreeSet<&'a str>,
+}
+
+fn text<'a>(parts: &'a Parts, (part, field): (&str, &str)) -> Option<&'a str> {
+    parts
+        .get(part)?
+        .get(field)?
+        .as_str()
+        .filter(|held| !held.is_empty())
+}
+
+impl ClipsOfModels {
+    fn that_came_with(&self, path: &Path) -> NamesOfClips {
+        if let Some(known) = self.0.lock().get(path) {
+            return known.clone();
+        }
+
+        let named = clips_of(path)
+            .ok()
+            .flatten()
+            .map(|clips| Arc::new(BTreeSet::from_iter(clips)));
+
+        self.0.lock().insert(path.to_owned(), named.clone());
+        named
+    }
+
+    fn of(&self, model: &str, roots: &Roots) -> Option<BTreeSet<String>> {
+        let came_with_it = self.that_came_with(&roots.found(model).ok()?)?;
+        let made = FilesOfClips::beside(model, roots).files.into_keys();
+
+        Some(came_with_it.iter().cloned().chain(made).collect())
+    }
+}
+
+impl<'a> Around<'a> {
+    fn written_in(&self, path: &Path, said: (&Id, &str, &str)) -> Option<(String, Id)> {
+        let (id, part, field) = said;
+        let mut file = named_within(self.over.folder, path)?;
+        let mut within = id.clone();
+        let mut scene = Arc::clone(self.over.scenes.get(&file)?);
+
+        for _ in 0..HIGHEST {
+            let says_it = scene
+                .entities
+                .get(&within)
+                .and_then(|written| written.parts.get(part))
+                .is_some_and(|table| table.contains_key(field));
+
+            if says_it {
+                return Some((file, within));
+            }
+
+            let (outer, from) = within.around().find_map(|outer| {
+                Some((outer.clone(), scene.entities.get(&outer)?.from.clone()?))
+            })?;
+            let inner = within.as_said_in(&outer)?;
+
+            file = named_within(self.over.folder, &self.roots.found(&from).ok()?)?;
+            scene = self.prefabs.as_written(&from, self.over.registry).ok()?;
+            within = inner;
+        }
+
+        None
+    }
+
+    fn found(&self, asking: Option<&Id>, named: &str) -> Option<Id> {
+        Id::new(named)?
+            .may_mean_to(asking)
+            .find(|id| self.scene.entities.contains_key(id) || self.scene.strays.contains_key(id))
+    }
+
+    fn figure_at_or_above(&self, id: &Id) -> Option<&Written> {
+        let mut at = id.clone();
+
+        for _ in 0..HIGHEST {
+            let written = self.scene.entities.get(&at)?;
+
+            if text(&written.parts, (MODEL, FILE)).is_some() {
+                return Some(written);
+            }
+
+            at = written.parent.clone()?;
+        }
+
+        None
+    }
+
+    fn clips_known_to(&self, id: &Id) -> Option<(String, BTreeSet<String>)> {
+        let figure = self.figure_at_or_above(id)?;
+        let model = text(&figure.parts, (MODEL, FILE))?;
+        let mut clips = self.clips.of(model, self.roots)?;
+
+        if let Some(other) = text(&figure.parts, (MOTION, CLIPS_OF)) {
+            clips.extend(self.clips.of(other, self.roots)?);
+        }
+
+        Some((model.to_owned(), clips))
+    }
+
+    fn entities_named(
+        &self,
+        asking: Option<&Id>,
+        parts: &'a Parts,
+    ) -> impl Iterator<Item = (&'a str, &'a str, &'a str, Option<Finding>)> {
+        let of_a_part = |(name, table): (&'a String, &'a Table)| {
+            let part = self.over.registry.part(name)?;
+
+            Some(
+                part.fields
+                    .iter()
+                    .filter(|field| field.kind == Kind::Entity)
+                    .filter_map(move |field| {
+                        let named = table.get(field.name)?.as_str()?;
+
+                        (!named.is_empty()).then_some((name.as_str(), field.name, named))
+                    }),
+            )
+        };
+
+        parts
+            .iter()
+            .filter_map(of_a_part)
+            .flatten()
+            .map(move |(part, field, named)| {
+                let lacks = self
+                    .found(asking, named)
+                    .is_none()
+                    .then(|| Finding::NoSuchEntity {
+                        field: format!("{part}.{field}"),
+                        id: named.to_owned(),
+                    });
+
+                (part, field, named, lacks)
+            })
+    }
+
+    fn clips_named(
+        &self,
+        id: &Id,
+        parts: &'a Parts,
+    ) -> Vec<(&'static str, &'static str, &'a str, Option<Finding>)> {
+        NAME_A_CLIP
+            .into_iter()
+            .filter_map(|(part, field)| Some((part, field, text(parts, (part, field))?)))
+            .filter_map(|(part, field, held)| {
+                let plays = if part == ACT {
+                    self.found(Some(id), text(parts, (ACT, OF))?)?
+                } else {
+                    id.clone()
+                };
+                let (model, clips) = self.clips_known_to(&plays)?;
+
+                let lacks = held
+                    .split(BETWEEN_CLIPS)
+                    .map(str::trim)
+                    .filter(|clip| !clip.is_empty() && !clips.contains(held))
+                    .find(|clip| !clips.contains(*clip) && !self.played_by_name.contains(clip))
+                    .map(|clip| Finding::NoSuchClip {
+                        clip: clip.to_owned(),
+                        model,
+                    });
+
+                Some((part, field, held, lacks))
+            })
+            .collect()
+    }
+
+    fn told(&self, path: &Path) -> Vec<Told> {
+        let of_the_whole =
+            self.entities_named(None, &self.scene.whole)
+                .filter_map(|(part, field, named, is)| {
+                    Some(Told {
+                        said: Said {
+                            file: named_within(self.over.folder, path)?,
+                            entity: None,
+                            part: part.to_owned(),
+                            field: field.to_owned(),
+                            is: named.to_owned(),
+                        },
+                        is,
+                    })
+                });
+        let of_entities = self.scene.entities.iter().flat_map(|(id, written)| {
+            self.entities_named(Some(id), &written.parts)
+                .chain(self.clips_named(id, &written.parts))
+                .filter_map(|(part, field, named, is)| {
+                    let (file, entity) = self.written_in(path, (id, part, field))?;
+
+                    Some(Told {
+                        said: Said {
+                            file,
+                            entity: Some(entity),
+                            part: part.to_owned(),
+                            field: field.to_owned(),
+                            is: named.to_owned(),
+                        },
+                        is,
+                    })
+                })
+                .collect::<Vec<_>>()
+        });
+
+        of_the_whole.chain(of_entities).collect()
+    }
+}
+
+fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModels) -> OfOne {
+    let roots = Roots::of(path, over.opened, over.sources);
+    let mut prefabs = PrefabFiles::within(roots.clone());
+
+    let Ok(unfolded) = prefabs.laid_out(path, over.registry) else {
+        return OfOne::default();
+    };
+
+    let around = Around {
+        over,
+        prefabs: &prefabs,
+        roots: &roots,
+        clips,
+        played_by_name: unfolded
+            .scene
+            .entities
+            .values()
+            .flat_map(|written| {
+                NAME_WHAT_IS_PLAYED_AS_A_CLIP
+                    .into_iter()
+                    .filter_map(|named| text(&written.parts, named))
+            })
+            .collect(),
+        scene: &unfolded.scene,
+    };
+    let changes_nothing = unfolded
+        .amiss
+        .iter()
+        .filter_map(|amiss| match amiss {
+            Amiss::NoLongerThere { id } if scene.entities.contains_key(id) => {
+                Some((named_within(over.folder, path)?, id.clone()))
+            }
+
+            _ => None,
+        })
+        .collect();
+
+    OfOne {
+        told: around.told(path),
+        changes_nothing,
+    }
+}
+
+pub fn what_scenes_lack(
+    over: &Over<'_>,
+    are_brought_in_by_scripts: &BTreeSet<String>,
+) -> Vec<(Said, Finding)> {
+    let clips = ClipsOfModels::default();
+
+    let told: Vec<OfOne> = over
+        .scenes
+        .par_iter()
+        .map(|(file, scene)| told_of_one(over, &over.folder.join(file), scene, &clips))
+        .collect();
+
+    let mut held_somewhere = BTreeSet::new();
+    let mut lacking = BTreeMap::new();
+    let mut found = Vec::new();
+
+    for OfOne {
+        told,
+        changes_nothing,
+    } in told
+    {
+        for Told { said, is } in told {
+            match is {
+                None => {
+                    held_somewhere.insert(said);
+                }
+
+                Some(is) => {
+                    lacking.entry(said).or_insert(is);
+                }
+            }
+        }
+
+        found.extend(changes_nothing.into_iter().map(|(file, id)| {
+            let said = Said {
+                file,
+                entity: Some(id.clone()),
+                part: String::new(),
+                field: String::new(),
+                is: id.to_string(),
+            };
+
+            (said, Finding::ChangesNothing { id })
+        }));
+    }
+
+    let of_what_is_whole = lacking.into_iter().filter(|(said, _)| {
+        !held_somewhere.contains(said) && !are_brought_in_by_scripts.contains(&said.file)
+    });
+
+    found.extend(of_what_is_whole);
+    found
+}

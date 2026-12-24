@@ -1,43 +1,41 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, iter,
+    fs,
     path::{Path, PathBuf},
 };
 
 use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
 use laurus_core::is_named_as_a_model;
-use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Effect, Flat, Ground, Lamp, MadeClip, Material, MaterialFile, Model, Particles,
-    Profile, Registry, Resolved, Row, Scene, Sky, Spot, Sprite, Strewn, Terrain, Tilemap, Value,
-    View, Wears, effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
+    Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles, Registry,
+    Resolved, Scene, Sky, Spot, Sprite, Tilemap, Value, effect::EffectFile, file_of_a_made_clip,
+    name_of_a_made_clip,
 };
-use laurus_script::{Script, files_used_by, quoted_in};
 
 use crate::{
     decals::pictures_of_a_decal,
     error::{Error, Result},
     export::GAME,
-    films::Video,
     game::Game,
-    lamps::{picture_of_a_spot, profile_of_a_lamp},
+    lamps::picture_of_a_spot,
     materials::{material_among, pictures_of_a_material},
     models::{broken::looked_through_as_written, made::FilesOfClips},
-    motion::Motion,
-    music::{Layer, Music},
+    named::{
+        files_named_in,
+        scripts::{How, looks_like_a_file, named_in_a_script},
+    },
     packs::{PACKS, is_a_pack, is_cooked},
     particles::picture_of_particles,
     pictured::Pictured,
     prefabs::PrefabFiles,
     project::Opened,
-    roots::Roots,
+    roots::{Roots, roots_around},
     shared_values::SharedValues,
     skies::picture_of_the_sky,
     sound::{Sound, VOICES},
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     subtitles::{may_be_subtitled, names_beside},
-    tables::table_of_a_view,
     terrains::pictures_of,
     voices::Voices,
     watch::Eye,
@@ -45,11 +43,6 @@ use crate::{
 };
 
 const DEEPEST: usize = 32;
-const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 21] = [
-    "toml", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg", "webp", "ktx2",
-    "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies",
-];
 
 #[derive(Debug, Default)]
 pub struct Gathered {
@@ -110,7 +103,7 @@ pub fn named_within(folder: &Path, path: &Path) -> Option<String> {
     Some(parts?.join("/"))
 }
 
-fn files_in(
+pub fn files_in(
     folder: &Path,
     but_not: Option<&Path>,
     deep: usize,
@@ -141,39 +134,11 @@ fn files_in(
     Ok(())
 }
 
-fn looks_like_a_file(text: &str) -> bool {
-    let is_plain = text
-        .chars()
-        .all(|letter| !letter.is_whitespace() && !letter.is_control() && letter != '\\');
-
-    let Some((stem, extension)) = text.rsplit_once('.') else {
-        return false;
-    };
-
-    is_plain
-        && !stem.is_empty()
-        && !stem.ends_with('/')
-        && (is_named_as_a_model(Path::new(text))
-            || EXTENSIONS_OF_FILES_A_SCRIPT_NAMES
-                .contains(&extension.to_ascii_lowercase().as_str()))
-}
-
 fn files_named_by(script: &str) -> BTreeSet<String> {
-    files_used_by(script)
+    named_in_a_script(script)
         .into_iter()
-        .chain(
-            quoted_in(script)
-                .into_iter()
-                .flat_map(|quoted| {
-                    quoted
-                        .text
-                        .replace(A_LINE_ENDS_IN_A_TEXT, "\n")
-                        .lines()
-                        .map(|line| line.trim().to_owned())
-                        .collect::<Vec<_>>()
-                })
-                .filter(|text| looks_like_a_file(text)),
-        )
+        .filter(|named| named.how == How::ToBeThere || looks_like_a_file(&named.text))
+        .map(|named| named.text)
         .collect()
 }
 
@@ -184,83 +149,20 @@ fn sky_pictured_in(scene: &Scene) -> Option<String> {
 }
 
 fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
+    let placed = scene
+        .entities
+        .values()
+        .filter_map(|entity| entity.from.clone())
+        .filter(|file| !file.is_empty());
+
     scene
         .entities
         .values()
-        .flat_map(|entity| {
-            let terrain = entity.part::<Terrain>().unwrap_or_default();
-            let ground = entity.part::<Ground>().unwrap_or_default();
-            let strewn = entity.part::<Strewn>().unwrap_or_default();
-            let sprite = entity.part::<Sprite>().unwrap_or_default();
-            let tilemap = entity.part::<Tilemap>().unwrap_or_default();
-            let decal = entity.part::<Decal>().unwrap_or_default();
-            let row = entity.part::<Row>().unwrap_or_default();
-            let profile = entity.part::<Profile>().unwrap_or_default();
-            let worn_in_a_row = Wears::read(&row.wears);
-            let worn = entity
-                .part::<Model>()
-                .map(|model| Wears::read(&model.wears))
-                .unwrap_or_default();
-            let heard = entity
-                .part::<Sound>()
-                .map(|sound| sound.files())
-                .unwrap_or_default();
-
-            [
-                Some(terrain.heights),
-                Some(terrain.holes),
-                Some(ground.colour),
-                Some(ground.relief),
-                Some(ground.rough),
-                Some(ground.painted),
-                Some(strewn.model),
-                Some(strewn.painted),
-                Some(profile.material),
-                entity.from.clone(),
-                entity.part::<Model>().map(|model| model.file),
-                entity.part::<Motion>().map(|motion| motion.clips_of),
-                entity.part::<Music>().map(|music| music.stinger),
-                entity.part::<Layer>().map(|layer| layer.file),
-                entity.part::<Video>().map(|video| video.file),
-                entity.part::<Script>().map(|script| script.file),
-                entity.part::<Words>().map(|words| words.font),
-                entity.part::<Picture>().map(|picture| picture.file),
-                Some(sprite.picture),
-                Some(sprite.normals),
-                Some(sprite.glow),
-                Some(tilemap.tileset),
-                Some(tilemap.normals),
-                Some(tilemap.glow),
-                Some(decal.picture),
-                Some(decal.relief),
-                Some(decal.finish),
-                entity
-                    .part::<Particles>()
-                    .map(|particles| particles.picture),
-                entity.part::<Effect>().map(|effect| effect.file),
-                entity
-                    .part::<View>()
-                    .and_then(|view| table_of_a_view(&view).map(str::to_owned)),
-                entity
-                    .part::<Lamp>()
-                    .and_then(|lamp| profile_of_a_lamp(&lamp).map(str::to_owned)),
-                entity
-                    .part::<Spot>()
-                    .and_then(|spot| Some(picture_of_a_spot(&spot)?.file.to_owned())),
-            ]
-            .into_iter()
-            .flatten()
-            .chain(
-                worn.files()
-                    .chain(worn_in_a_row.files())
-                    .chain(row.files())
-                    .chain(heard.files())
-                    .map(str::to_owned),
-            )
-            .collect::<Vec<_>>()
-        })
-        .filter(|file| !file.is_empty())
-        .chain(sky_pictured_in(scene))
+        .map(|entity| &entity.parts)
+        .chain([&scene.whole])
+        .flat_map(files_named_in)
+        .map(|named| named.file)
+        .chain(placed)
         .collect()
 }
 
@@ -403,14 +305,7 @@ impl Gathering<'_> {
     }
 
     fn roots_around(&self, by: &Path) -> Vec<Roots> {
-        let within_the_project = by
-            .ancestors()
-            .take_while(|above| *above != self.opened.folder);
-
-        iter::once(by)
-            .chain(within_the_project.skip(1))
-            .map(|by| Roots::of(by, Some(self.opened), self.sources))
-            .collect()
+        roots_around(by, &self.opened.folder, Some(self.opened), self.sources)
     }
 
     fn read(&self, path: &Path, text: &str) -> Option<Scene> {

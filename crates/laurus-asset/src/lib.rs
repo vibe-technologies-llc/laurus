@@ -39,7 +39,7 @@ pub use crate::{
         Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong, row_along,
     },
     breaking::{Cutout, Cutting, FlatChip, Uncut},
-    brought::{begun, imported, links_of, name_of_a_model, plain_cooked},
+    brought::{begun, clips_of, imported, links_of, name_of_a_model, plain_cooked},
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
@@ -56,8 +56,8 @@ pub use crate::{
     panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SkyLevels, SunWithin},
     photometry::{Misprint, Photometry, photometry_of},
     picture::{
-        Coloured, Misread, Picture, as_small_webp, colours_kept_in, decoded, misread_of,
-        shown_in_srgb,
+        Coloured, Misread, Picture, as_small_webp, begins_as_a_picture, colours_kept_in, decoded,
+        misread_of, shown_in_srgb, size_of_a_picture,
     },
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{

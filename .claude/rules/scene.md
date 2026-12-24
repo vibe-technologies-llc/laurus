@@ -330,7 +330,7 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
   that has one in any other or is a `sound` of the group `voices`, as a hum is owed none
   (`an_export_says_which_lines_lack_a_language_the_game_has_voices_in`, `the_voices_of_every_language_are_packed_with_their_line_and_what_each_lacks_is_said`). `laurus export` prints a line for each, the editor one
   message for each language. `laurus cook` does nothing for a voice, as for any sound: it is packed as it is.
-- **A script's text is read for the files it names** (`files_named_by`): what `use` takes (`files_used_by`), and every
+- **A script's text is read for the files it names** (`files_named_by`, over `named_in_a_script`): what `use` takes (`files_used_by`), and every
   text quoted in it (`quoted_in`, `laurus-script`) that looks like a file (`looks_like_a_file`: no space, and an
   extension of a kind the engine reads). One is looked for as a file an entity names is, packed under the name it is
   quoted by, and read in turn if it is a scene or a script; of a text of several lines each is a name; one not found is said and stops nothing
@@ -369,8 +369,8 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
 ### Cooking ahead
 
 - **What a project needs is gathered once, for both** (`Gathered`, `gathered.rs`): `exported` packs it and
-  `laurus cook [project]` (`cooked_ahead`, `cook.rs`) cooks what of it is cooked, so a part that names another kind of file
-  is added to `files_asked_for` and both know of it, as a video's file is. A ground's pictures are cooked by what each is for, which
+  `laurus cook [project]` (`cooked_ahead`, `cook.rs`) cooks what of it is cooked, so a part that names another file
+  says so in one table, `FIELDS` (`named.rs`), and all of them know of it. A ground's pictures are cooked by what each is for, which
   `pictures_of` says to them and to the terrain alike.
 - **Nothing is left to cook when it is opened** (`a_project_cooked_ahead_is_opened_with_nothing_left_to_cook`), and
   a second cook makes nothing. One that fails is said, stops nothing, and the command ends with an error.
@@ -380,6 +380,41 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
   a busy machine, no more memory than Intel's Sponza takes alone.
 - **`laurus sweep [--remove] [--days n]`** says what can go of the library and frees it (`asset.md`).
 - **`laurus words [project]`** says what the tables of words lack and takes them out for translators and in again (`interface.md`, *Words in every language*).
+
+### What uses a file, and what is broken
+
+`laurus check [project|scene]`, the editor's Findings pane and its word before a file is deleted (`editor.md`), and an agent's
+tool (`mcp.md`) all ask one function, `Uses::of` (`uses.rs`): who names each file, and what is wrong over the whole.
+
+- **What names a file is known once.** `FIELDS` (`named.rs`) is every field of a part, and of a material, that names one, what kind
+  it takes and how several are spelt in it (`Spelt`); the exporter, the check and the inspector's lists of files go by it, with a lane's
+  keys where what it sets is such a field. A new field that says it holds a file and is not there fails
+  `every_field_that_says_it_holds_a_file_or_a_picture_is_known_to_name_one`, and
+  `an_export_and_a_check_miss_the_same_files_in_every_field_that_names_one` holds the two readers together. A move in the editor
+  asks another question and reads more loosely on purpose (`filing.rs`): whether any quoted text at all may lie in what moves, since one missed
+  is a name left dangling, while one too many only refuses.
+- **What counts as naming is wide, and what counts as missing is narrow.** Any text of a TOML file and any quoted in a script that is the name
+  of a file there names it, so it is not told as unused; a file is told as missing only where a field of `FIELDS` names it, a link of a
+  model, an import of Slang, or a script in a place that can hold nothing else: `use`, a field of `FIELDS` it sets, or the first word of
+  `play`, `bring` and `go_to`, unless it puts the name together (`How::ToBeThere`). Remarks name nothing
+  (`a_script_does_not_surely_name_what_it_puts_together_compares_or_only_remarks_on`).
+- **A finding is data** (`Found`: a `Where` and a `Finding`), and says itself as `file:line: entity: what`. `Finding::is_broken` parts what is named and
+  not there or does not read, which fails the command, from what nothing names and what is larger than it need be, which is told and
+  fails nothing. They come in one order whatever the threads that read did.
+- **Named and missing**: files, packs, a script or a prefab that does not read (with its line where there is one), ids in fields that take one,
+  a change to an entity that is not in what is placed, clips no model has, and keys of `words` that no table has and that say nothing beside.
+  A prefab's names of others are looked for in every scene that places it and told only where none has them
+  (`what_a_prefab_names_around_itself_is_looked_for_wherever_it_is_placed`). A scene with a prefab missing cannot be laid out, so what its ids and
+  clips name is looked at once that is mended. What scripts say of ids is not looked at, nor the clips of an FBX, which are known once it is cooked.
+- **"Nothing names it" is said of a kind of file that is only ever named**, within a project or a folder and never for a lone scene, and is no
+  proof: a name a script puts together as it runs is not seen, as those of the sounds of `scenes/parkour`. So nothing is deleted by it, and
+  nothing offers to. Not told are tables of words, what a pack or its `pack.toml` holds, what stands in `definitions/` or is hidden, what goes along with a file that
+  is named (a voice in another language, subtitles, a model's clips and what it links to), and a project within the project, which is checked by itself
+  (`what_goes_along_with_a_file_that_is_named_is_not_told_to_be_named_by_nothing`).
+- **Larger than it need be is said only for certain**: two files of 64 KiB and more that hold the same bytes, a sound recorded faster than is
+  played, and a picture named by spots alone that is wider than one is ever thrown. How large a picture is seen on a wall depends on where one stands, so nothing is said of it.
+- **All of it is read from what is written**, on as many threads as there are, and nothing is cooked: `scenes/`, some 580 files, takes a tenth of a second.
+  `nothing_in_the_scenes_of_this_repository_is_broken` keeps them so, but for what of the sources is fetched apart.
 
 ### Files written again
 

@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeSet,
+    iter,
     path::{self, Component, Path, PathBuf},
 };
 
@@ -21,6 +22,20 @@ fn stays_within(relative: &Path) -> bool {
     relative
         .components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
+pub fn roots_around(
+    by: &Path,
+    within: &Path,
+    project: Option<&Opened>,
+    sources: &Path,
+) -> Vec<Roots> {
+    let above = by.ancestors().take_while(|above| *above != within).skip(1);
+
+    iter::once(by)
+        .chain(above)
+        .map(|by| Roots::of(by, project, sources))
+        .collect()
 }
 
 impl Roots {

@@ -1,0 +1,238 @@
+use std::{
+    cmp::Ordering,
+    error::{self, Error as _},
+    fmt::{self, Write as _},
+    io,
+    sync::Arc,
+};
+
+use laurus_scene::Id;
+
+const BETWEEN_CAUSES: &str = ": ";
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Where {
+    pub file: String,
+    pub line: Option<usize>,
+    pub entity: Option<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tie {
+    Names,
+    GoesWith,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Namer {
+    pub at: Where,
+    pub tie: Tie,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Unread {
+    #[error("it could not be opened")]
+    File {
+        #[source]
+        source: io::Error,
+    },
+    #[error("it is {bytes} bytes long, which none is")]
+    TooLarge { bytes: u64 },
+    #[error(transparent)]
+    Written { source: laurus_scene::Error },
+    #[error(transparent)]
+    Words { source: laurus_interface::Error },
+    #[error("{fault}")]
+    Word { fault: laurus_interface::Fault },
+    #[error("{fault}")]
+    Script { fault: laurus_script::Wrong },
+    #[error(transparent)]
+    Code { source: laurus_shader::Error },
+    #[error(transparent)]
+    Asset { source: laurus_asset::Error },
+    #[error(transparent)]
+    Sound { source: laurus_audio::Error },
+    #[error("it is no picture of a kind that is read")]
+    NoPicture,
+    #[error("it does not say what it is, as every file of ours does in its first lines")]
+    OfNoKind,
+}
+
+#[derive(Clone, Debug)]
+pub enum Finding {
+    DoesNotRead { why: Arc<Unread> },
+    NoSuchFile { file: String },
+    NoSuchPack { name: String },
+    NoSuchEntity { field: String, id: String },
+    ChangesNothing { id: Id },
+    NoSuchClip { clip: String, model: String },
+    NoSuchWords { key: String },
+    NothingNamesIt,
+    HoldsTheSameAs { file: String, bytes: u64 },
+    RecordedFasterThanPlayed { rate: u32, played: u32 },
+    WiderThanShown { across: u32, shown: u32 },
+}
+
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub at: Where,
+    pub is: Finding,
+}
+
+impl Where {
+    pub fn of(file: &str) -> Self {
+        Self {
+            file: file.to_owned(),
+            line: None,
+            entity: None,
+        }
+    }
+}
+
+impl Finding {
+    pub const fn is_broken(&self) -> bool {
+        match self {
+            Self::DoesNotRead { .. }
+            | Self::NoSuchFile { .. }
+            | Self::NoSuchPack { .. }
+            | Self::NoSuchEntity { .. }
+            | Self::ChangesNothing { .. }
+            | Self::NoSuchClip { .. }
+            | Self::NoSuchWords { .. } => true,
+
+            Self::NothingNamesIt
+            | Self::HoldsTheSameAs { .. }
+            | Self::RecordedFasterThanPlayed { .. }
+            | Self::WiderThanShown { .. } => false,
+        }
+    }
+}
+
+impl Found {
+    pub fn in_order(&self, other: &Self) -> Ordering {
+        self.at
+            .cmp(&other.at)
+            .then_with(|| self.is.to_string().cmp(&other.is.to_string()))
+    }
+}
+
+fn on_one_line(formatter: &mut fmt::Formatter<'_>, said: &str) -> fmt::Result {
+    for letter in said.chars() {
+        formatter.write_char(if letter.is_control() { ' ' } else { letter })?;
+    }
+
+    Ok(())
+}
+
+fn said_of_a_cause(cause: &(dyn error::Error + 'static)) -> String {
+    match cause.downcast_ref::<toml::de::Error>() {
+        Some(misspelt) => misspelt.message().to_owned(),
+        None => cause.to_string(),
+    }
+}
+
+fn said_with_its_causes(why: &Unread) -> String {
+    let mut said = said_of_a_cause(why);
+    let mut cause = why.source();
+
+    while let Some(beneath) = cause {
+        said.push_str(BETWEEN_CAUSES);
+        said.push_str(&said_of_a_cause(beneath));
+        cause = beneath.source();
+    }
+
+    said
+}
+
+impl fmt::Display for Finding {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DoesNotRead { why } => {
+                formatter.write_str("does not read: ")?;
+                on_one_line(formatter, &said_with_its_causes(why))
+            }
+
+            Self::NoSuchFile { file } => {
+                on_one_line(formatter, file)?;
+                formatter.write_str(" is named and is not there")
+            }
+
+            Self::NoSuchPack { name } => {
+                write!(formatter, "the pack {name} is used and is not there")
+            }
+
+            Self::NoSuchEntity { field, id } => {
+                write!(formatter, "{field} names ")?;
+                on_one_line(formatter, id)?;
+                formatter.write_str(", and no entity is called that")
+            }
+
+            Self::ChangesNothing { id } => write!(
+                formatter,
+                "{id} is changed here and is not in what is placed here"
+            ),
+
+            Self::NoSuchClip { clip, model } => {
+                on_one_line(formatter, clip)?;
+                write!(formatter, " is no clip of {model}")
+            }
+
+            Self::NoSuchWords { key } => {
+                on_one_line(formatter, key)?;
+                formatter.write_str(" is a key of words that no table has")
+            }
+
+            Self::NothingNamesIt => formatter.write_str("nothing names it"),
+
+            Self::HoldsTheSameAs { file, bytes } => {
+                write!(formatter, "holds the same {bytes} bytes as {file}")
+            }
+
+            Self::RecordedFasterThanPlayed { rate, played } => write!(
+                formatter,
+                "is recorded at {rate} samples a second, and {played} are played"
+            ),
+
+            Self::WiderThanShown { across, shown } => write!(
+                formatter,
+                "is {across} pixels along its longer side, and where it is named no more than {shown} are shown"
+            ),
+        }
+    }
+}
+
+impl fmt::Display for Where {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        on_one_line(formatter, &self.file)?;
+
+        self.line
+            .map_or(Ok(()), |line| write!(formatter, ":{line}"))
+    }
+}
+
+impl fmt::Display for Namer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.tie == Tie::GoesWith {
+            formatter.write_str("goes along with ")?;
+        }
+
+        self.at.fmt(formatter)?;
+
+        self.at
+            .entity
+            .as_ref()
+            .map_or(Ok(()), |entity| write!(formatter, ": {entity}"))
+    }
+}
+
+impl fmt::Display for Found {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: ", self.at)?;
+
+        if let Some(entity) = &self.at.entity {
+            write!(formatter, "{entity}: ")?;
+        }
+
+        self.is.fmt(formatter)
+    }
+}

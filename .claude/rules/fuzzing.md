@@ -109,6 +109,8 @@ its file to the list.
   (`a_line_of_any_text_is_helped_and_run_on_a_world_within_its_bounds_or_refused`).
   What the person types into a field, and what the editor only copies, hashes or looks through for a
   name (`filing.rs`, before a file is moved), is left out.
+- **A folder of files of any text is checked** (`laurus-runtime/src/uses/fuzzed.rs`, `scene.md`): one text as a scene, a material, a table of words, a script, code and a model at
+  once, named by a scene that stands; every finding is one line, of a line the file has, and the same the second time.
 - **A seed that is taken may carry what the reader must drop** (a direction of no length, a picture that leads out of its
   folder, an entry of no absolute path): a reader broken to keep it fails on the seed itself, in the gate's second, where
   random breaking would take longer to meet it.

@@ -34,6 +34,7 @@ pub use symphonia::core::io::MediaSource;
 
 pub use crate::{
     clip::Clip,
+    decoding::rate_recorded_at,
     desk::{Desk, Piece, ScoreId, VoiceId, desk_and_mixer},
     envelope::Envelope,
     error::{Error, Result},

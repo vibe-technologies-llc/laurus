@@ -87,6 +87,8 @@ mod models;
 mod motion;
 mod music;
 #[cfg(target_os = "linux")]
+mod named;
+#[cfg(target_os = "linux")]
 mod naming;
 #[cfg(target_os = "linux")]
 mod navigation;
@@ -180,6 +182,8 @@ mod terrains;
 #[cfg(target_os = "linux")]
 mod upscaling;
 #[cfg(target_os = "linux")]
+mod uses;
+#[cfg(target_os = "linux")]
 mod verbs;
 #[cfg(target_os = "linux")]
 mod voices;
@@ -259,6 +263,7 @@ pub use crate::{
         State, TRIGGER, Value, Values, Way, triangles_between,
     },
     music::{Layer, Music},
+    named::{NamedAs, NamedFile, Spelt, files_named_in, names_a_file},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
     net::{Heard as HeardOverTheNetwork, Measured, Net, PORT, Role, Shared},
@@ -304,6 +309,7 @@ pub use crate::{
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
+    uses::{Finding, Found, Namer, Tie, Unread, Uses, Where},
     voices::{HeardIn, VoicedIn, beside_each},
     workshop::{CodeDrafts, Looked, Texts, Worked, Workshop, drafts_by_nodes},
 };

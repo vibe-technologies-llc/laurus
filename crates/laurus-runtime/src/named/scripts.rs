@@ -1,0 +1,192 @@
+use std::path::Path;
+
+use laurus_core::is_named_as_a_model;
+use laurus_script::{Quoted, Sort, Token, quoted_in, tokens_in, used_in, where_in};
+
+use super::{FieldOfAFile, names_a_file};
+
+const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
+const ESCAPES: char = '\\';
+const EXTENSIONS: [&str; 21] = [
+    "toml", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg", "webp", "ktx2",
+    "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies",
+];
+const END_A_VALUE: [&str; 5] = [";", ",", ")", "]", "}"];
+const OPEN: [&str; 4] = ["(", "[", "{", "#{"];
+const CLOSE: [&str; 3] = [")", "]", "}"];
+const DEFINES: &str = "fn";
+const REACHES_INTO: [&str; 2] = [".", "?."];
+
+pub const VERBS_OF_FILES: [&str; 3] = ["play", "bring", "go_to"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    ToBeThere,
+    AsAnyText,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InAScript {
+    pub text: String,
+    pub line: usize,
+    pub how: How,
+}
+
+struct Reading<'a> {
+    source: &'a str,
+    tokens: Vec<Token>,
+}
+
+pub fn looks_like_a_file(text: &str) -> bool {
+    let is_plain = text
+        .chars()
+        .all(|letter| !letter.is_whitespace() && !letter.is_control() && letter != ESCAPES);
+
+    let Some((stem, extension)) = text.rsplit_once('.') else {
+        return false;
+    };
+
+    is_plain
+        && !stem.is_empty()
+        && !stem.ends_with('/')
+        && (is_named_as_a_model(Path::new(text))
+            || EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
+}
+
+fn lines_of(text: &str) -> Vec<String> {
+    text.replace(A_LINE_ENDS_IN_A_TEXT, "\n")
+        .lines()
+        .map(|line| line.trim().to_owned())
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+impl Reading<'_> {
+    fn said(&self, at: usize) -> &str {
+        self.tokens
+            .get(at)
+            .map_or("", |token| &self.source[token.span.clone()])
+    }
+
+    fn before(&self, at: usize, by: usize) -> &str {
+        at.checked_sub(by).map_or("", |at| self.said(at))
+    }
+
+    fn opened_around(&self, at: usize) -> Option<usize> {
+        let mut deep = 0_usize;
+
+        (0..at).rev().find(|token| {
+            let said = self.said(*token);
+
+            if CLOSE.contains(&said) {
+                deep += 1;
+            } else if OPEN.contains(&said) {
+                if deep == 0 {
+                    return true;
+                }
+
+                deep -= 1;
+            }
+
+            false
+        })
+    }
+
+    fn part_a_table_is_of(&self, at: usize) -> Option<&str> {
+        let opened = self.opened_around(at)?;
+        let before = if self.before(opened, 1) == "#" {
+            opened - 1
+        } else {
+            opened
+        };
+
+        (self.before(before, 1) == ":").then(|| self.before(before, 2))
+    }
+
+    fn field_set_to(&self, at: usize) -> Option<FieldOfAFile> {
+        let field = self.before(at, 2);
+
+        match self.before(at, 1) {
+            "=" if REACHES_INTO.contains(&self.before(at, 3)) => {
+                names_a_file(self.before(at, 4), field)
+            }
+
+            ":" => names_a_file(self.part_a_table_is_of(at - 2)?, field),
+            _ => None,
+        }
+    }
+
+    fn defines(&self, name: &str) -> bool {
+        (1..self.tokens.len()).any(|at| self.said(at) == name && self.before(at, 1) == DEFINES)
+    }
+
+    fn is_asked_of_a_verb(&self, at: usize) -> bool {
+        let verb = self.before(at, 2);
+
+        self.before(at, 1) == "("
+            && VERBS_OF_FILES.contains(&verb)
+            && !REACHES_INTO.contains(&self.before(at, 3))
+            && !self.defines(verb)
+    }
+
+    fn certainly_named(&self, at: usize) -> Vec<InAScript> {
+        let is_whole = END_A_VALUE.contains(&self.said(at + 1)) || at + 1 == self.tokens.len();
+        let quoted = self
+            .said(at)
+            .strip_prefix('"')
+            .and_then(|text| text.strip_suffix('"'))
+            .filter(|_| is_whole);
+
+        let Some(quoted) = quoted else {
+            return Vec::new();
+        };
+
+        let line = where_in(self.source, self.tokens[at].span.start).line;
+        let held = lines_of(quoted);
+
+        let files = if let Some(field) = self.field_set_to(at) {
+            field.files_in(&held.join("\n"))
+        } else if self.is_asked_of_a_verb(at) {
+            held
+        } else {
+            Vec::new()
+        };
+
+        files
+            .into_iter()
+            .map(|text| InAScript {
+                text,
+                line,
+                how: How::ToBeThere,
+            })
+            .collect()
+    }
+}
+
+pub fn named_in_a_script(source: &str) -> Vec<InAScript> {
+    let tokens = tokens_in(source)
+        .into_iter()
+        .filter(|token| token.sort != Sort::Remark)
+        .collect();
+    let reading = Reading { source, tokens };
+
+    let used = used_in(source).into_iter().map(|used| InAScript {
+        line: where_in(source, used.span.start).line,
+        text: used.file,
+        how: How::ToBeThere,
+    });
+    let certain = (0..reading.tokens.len())
+        .filter(|at| reading.tokens[*at].sort == Sort::Text)
+        .flat_map(|at| reading.certainly_named(at));
+    let any = quoted_in(source)
+        .into_iter()
+        .flat_map(|Quoted { line, text }| {
+            lines_of(&text).into_iter().map(move |text| InAScript {
+                text,
+                line,
+                how: How::AsAnyText,
+            })
+        });
+
+    used.chain(certain).chain(any).collect()
+}

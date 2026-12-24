@@ -54,6 +54,13 @@ struct Asked {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BroughtIn {
+    pub named: String,
+    pub line: u32,
+    pub may_be: Vec<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sources {
     pub main: PathBuf,
     pub files: BTreeMap<PathBuf, String>,
@@ -357,6 +364,24 @@ fn spelt(asked: &Asked) -> Vec<String> {
     }
 }
 
+pub fn brought_in_by(file: &Path, text: &str) -> Result<Vec<BroughtIn>> {
+    let folder = file.parent().unwrap_or(Path::new(""));
+
+    Ok(asked_by(file, text)?
+        .into_iter()
+        .filter(|asked| !is_the_vocabulary(asked))
+        .map(|asked| BroughtIn {
+            may_be: folder
+                .ancestors()
+                .flat_map(|folder| spelt(&asked).into_iter().map(move |spelt| (folder, spelt)))
+                .filter_map(|(folder, spelt)| within_the_project(folder, Path::new(&spelt)))
+                .collect(),
+            named: asked.named,
+            line: asked.line,
+        })
+        .collect())
+}
+
 fn is_the_vocabulary(asked: &Asked) -> bool {
     asked.named == VOCABULARY
         || Path::new(&asked.named)
@@ -395,26 +420,16 @@ impl Sources {
                 return Err(Error::TooManySources { most: MOST_FILES });
             }
 
-            let folder = file.parent().unwrap_or(Path::new("")).to_owned();
-
-            for asked in asked_by(&file, &text)? {
-                if is_the_vocabulary(&asked) {
-                    continue;
-                }
-
+            for BroughtIn {
+                named,
+                line,
+                may_be,
+            } in brought_in_by(&file, &text)?
+            {
+                let lies_within = !may_be.is_empty();
                 let mut found = None;
-                let mut lies_within = false;
 
-                for (folder, spelt) in folder
-                    .ancestors()
-                    .flat_map(|folder| spelt(&asked).into_iter().map(move |spelt| (folder, spelt)))
-                {
-                    let Some(path) = within_the_project(folder, Path::new(&spelt)) else {
-                        continue;
-                    };
-
-                    lies_within = true;
-
+                for path in may_be {
                     if let Some(text) = taken(&path)? {
                         found = Some((path, text));
 
@@ -423,7 +438,7 @@ impl Sources {
                 }
 
                 left.push(found.ok_or_else(|| {
-                    let (file, line, named) = (file.clone(), asked.line, asked.named);
+                    let file = file.clone();
 
                     if lies_within {
                         Error::BringsInWhatIsNotThere { file, line, named }

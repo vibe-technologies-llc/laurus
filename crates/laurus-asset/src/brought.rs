@@ -125,6 +125,18 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     }
 }
 
+pub fn clips_of(path: &Path) -> Result<Option<Vec<String>>> {
+    if files::pack_around(path).is_some() {
+        return Ok(None);
+    }
+
+    match Format::of(path) {
+        Format::Fbx => Ok(None),
+        Format::Gltf => gltf::clips_of(path).map(Some),
+        Format::Obj => Ok(Some(Vec::new())),
+    }
+}
+
 pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
     if files::pack_around(path).is_some() {
         return Ok(Library::name_of_a_packed_model(path));

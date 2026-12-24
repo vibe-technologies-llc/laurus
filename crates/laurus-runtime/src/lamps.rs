@@ -25,7 +25,7 @@ use crate::{
 };
 
 const BRINGS_PATTERNS: &str = "laurus-lamps";
-const MOST_ACROSS_A_THROWN_PICTURE: u32 = 2048;
+pub const MOST_ACROSS_A_THROWN_PICTURE: u32 = 2048;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Asked {

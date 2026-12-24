@@ -165,6 +165,13 @@ fn breaks_off(source: Foreign) -> Error {
     }
 }
 
+pub fn rate_recorded_at(
+    source: Box<dyn MediaSource>,
+    extension: Option<&str>,
+) -> Result<Option<u32>> {
+    Decoding::of(source, extension).map(|decoding| decoding.recorded_at())
+}
+
 impl Decoding {
     pub fn of(source: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Self> {
         let no_known_form = |source| Error::OfNoKnownForm {
@@ -240,6 +247,15 @@ impl Decoding {
 
     pub const fn lasts(&self) -> Option<Duration> {
         self.lasts
+    }
+
+    fn recorded_at(&self) -> Option<u32> {
+        self.format
+            .default_track(TrackType::Audio)?
+            .codec_params
+            .as_ref()?
+            .audio()?
+            .sample_rate
     }
 
     pub fn next(&mut self, into: &mut Vec<f32>) -> Result<Option<f64>> {
