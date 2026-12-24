@@ -244,6 +244,20 @@ impl Form {
         )
     }
 
+    pub fn joined(of: impl IntoIterator<Item = (Self, DVec3)>) -> Self {
+        Self::of(
+            of.into_iter()
+                .flat_map(|(form, at)| {
+                    form.parts.into_iter().map(move |(mut pose, shape)| {
+                        pose.translation += vector(at);
+
+                        (pose, shape)
+                    })
+                })
+                .collect(),
+        )
+    }
+
     pub fn ground(wide: usize, deep: usize, height: impl Fn(usize, usize) -> f64) -> Option<Self> {
         Self::ground_left_by(wide, deep, height, &Gaps::default())
     }

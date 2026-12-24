@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::{DVec3, Mat3, Quat, Vec2, Vec3};
 use laurus_physics::{
-    Body, Cast, Form, Forms, Grows, Moving, Past, Physics, Piece, Solid, Stem, Thicket, Walker,
-    Walking,
+    Body, Cast, Form, Forms, Grows, LaidForm, Moving, Past, Physics, Piece, Solid, Stem, Thicket,
+    Walker, Walking,
 };
 use laurus_scene::{Place, Strewn};
 
@@ -12,6 +12,7 @@ use crate::yard::{A_SECOND, Yard, at, slab};
 
 const APART: f32 = 4.0;
 const STONE: &str = "stone.glb";
+const PILLAR: &str = "pillar.glb";
 
 struct InRows;
 
@@ -34,6 +35,7 @@ impl Grows for InRows {
                 at: Vec3::new(at.x, 0.0, at.y),
                 turned: Quat::IDENTITY,
                 size: 2.0,
+                model: 0,
             })
             .collect()
     }
@@ -215,22 +217,6 @@ fn what_is_solid_as_its_model_is_felt_once_the_model_is_here_and_alters_with_it(
         ..Solid::default()
     };
     let first = DVec3::new(4.0, 0.0, 4.0);
-    let across = |half: f32| {
-        let corners = [-half, half].into_iter().flat_map(|x| {
-            [-half, half]
-                .into_iter()
-                .flat_map(move |y| [-half, half].map(|z| [x, y, z]))
-        });
-
-        Form::cast(
-            Cast::Hull,
-            &[Piece {
-                points: corners.collect(),
-                triangles: Vec::new(),
-                placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
-            }],
-        )
-    };
     let gap = |yard: &Yard| {
         yard.world
             .resource::<Physics>()
@@ -252,7 +238,7 @@ fn what_is_solid_as_its_model_is_felt_once_the_model_is_here_and_alters_with_it(
     for (half, wanted) in [(0.25, 1.5), (0.5, 1.0)] {
         yard.world
             .resource_mut::<Forms>()
-            .keep(STONE.to_owned(), Cast::Hull, across(half));
+            .keep(STONE.to_owned(), Cast::Hull, a_cube(half));
         yard.steps(2);
 
         let found = gap(&yard).expect("a stone");
@@ -388,4 +374,113 @@ fn a_ray_meets_the_first_of_a_whole_wood_and_passes_what_it_is_told_to() {
     assert_eq!(between_the_rows, None);
     assert_eq!(over_them, None);
     assert_eq!(past_them_all, None);
+}
+
+struct OfTwoModels([String; 2]);
+
+impl Grows for OfTwoModels {
+    fn largest(&self) -> f32 {
+        1.0
+    }
+
+    fn around(&self) -> [Vec3; 2] {
+        [Vec3::ZERO, Vec3::X * APART]
+    }
+
+    fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
+        [0, 1]
+            .into_iter()
+            .map(|model| Stem {
+                at: Vec3::X * APART * model as f32,
+                turned: Quat::IDENTITY,
+                size: 1.0,
+                model,
+            })
+            .filter(|stem| {
+                let at = Vec2::new(stem.at.x, stem.at.z);
+
+                at.cmpge(least).all() && at.cmplt(most).all()
+            })
+            .collect()
+    }
+
+    fn models(&self) -> &[String] {
+        &self.0
+    }
+}
+
+fn a_cube(half: f32) -> Form {
+    let corners = [-half, half].into_iter().flat_map(|x| {
+        [-half, half]
+            .into_iter()
+            .flat_map(move |y| [-half, half].map(|z| [x, y, z]))
+    });
+
+    Form::cast(
+        Cast::Hull,
+        &[Piece {
+            points: corners.collect(),
+            triangles: Vec::new(),
+            placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
+        }],
+    )
+}
+
+fn gap_before(yard: &Yard, at: DVec3) -> Option<f64> {
+    yard.world
+        .resource::<Physics>()
+        .ray(at + DVec3::Z * 2.0, Vec3::NEG_Z, 2.0, Past::default())
+        .map(|met| met.distance)
+}
+
+#[test]
+fn each_of_a_row_is_solid_by_its_own_model_where_the_row_itself_stands() {
+    let mut yard = Yard::with_ground();
+    let hull = Solid {
+        shape: "hull".to_owned(),
+        ..Solid::default()
+    };
+    let row = OfTwoModels([STONE, PILLAR].map(str::to_owned));
+
+    {
+        let mut forms = yard.world.resource_mut::<Forms>();
+
+        forms.keep(STONE.to_owned(), Cast::Hull, a_cube(0.25));
+        forms.keep(PILLAR.to_owned(), Cast::Hull, a_cube(0.5));
+    }
+
+    yard.put((Thicket(Arc::new(row)), hull, at([1.0, 0.1, 0.0])));
+    yard.put((at([2.0, 0.05, 4.0]), Walker::default()));
+    yard.steps(2);
+
+    for (across, wanted) in [(1.0, Some(1.75)), (5.0, Some(1.5)), (3.0, None)] {
+        let found = gap_before(&yard, DVec3::new(across, 0.1, 0.0));
+
+        assert_eq!(
+            found.map(|gap| (gap * 1e3).round()),
+            wanted.map(|gap: f64| gap * 1e3),
+            "{across}"
+        );
+    }
+}
+
+#[test]
+fn what_is_laid_on_an_entity_is_its_shape_whatever_shape_its_solid_names() {
+    let mut yard = Yard::with_ground();
+
+    let laid = yard.put((at([0.0, 0.5, 0.0]), slab([1.0; 3]), LaidForm(None)));
+    let before = DVec3::new(0.0, 0.5, 0.0);
+
+    yard.steps(2);
+
+    assert_eq!(gap_before(&yard, before), None);
+
+    yard.world
+        .entity_mut(laid)
+        .insert(LaidForm(Some(a_cube(0.25))));
+    yard.steps(2);
+
+    let gap = gap_before(&yard, before).expect("it is solid");
+
+    assert!((gap - 1.75).abs() < 1e-3, "{gap}");
 }

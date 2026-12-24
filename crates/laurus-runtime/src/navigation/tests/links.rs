@@ -583,6 +583,7 @@ impl Grows for InRows {
                 at: Vec3::new(at.x, 0.0, at.y) * TRUNKS_APART,
                 turned: Quat::IDENTITY,
                 size: 1.0,
+                model: 0,
             })
             .collect()
     }

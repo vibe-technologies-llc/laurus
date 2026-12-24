@@ -577,6 +577,7 @@ impl Grows for InAHedge {
                 at,
                 turned: Quat::IDENTITY,
                 size: 1.0,
+                model: 0,
             })
             .collect()
     }

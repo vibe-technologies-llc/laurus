@@ -3,7 +3,7 @@ mod upwind;
 
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
-    mem,
+    mem, slice,
     sync::Arc,
 };
 
@@ -28,10 +28,10 @@ pub(crate) use upwind::Screens;
 pub use upwind::{Stature, Windbreak};
 
 use crate::{
-    form::{Form, Forms, pose, vector},
+    form::{Cast, Form, Forms, pose, vector},
     hanging::{Hanging, Whereabouts},
     parts::{Solid, Walker},
-    physics::{Embodied, Physics, pose_of, solid_of, wide},
+    physics::{Embodied, IS_STREWN, Physics, pose_of, solid_of, wide},
     sorting::{made_of, plain_shape_of},
     still,
 };
@@ -46,7 +46,7 @@ type Cell = [i32; 2];
 type Growing<'a> = (
     Entity,
     &'a Thicket,
-    &'a Strewn,
+    Option<&'a Strewn>,
     &'a Solid,
     Option<&'a ChildOf>,
 );
@@ -56,6 +56,7 @@ pub struct Stem {
     pub at: Vec3,
     pub turned: Quat,
     pub size: f32,
+    pub model: usize,
 }
 
 pub trait Grows: Send + Sync {
@@ -64,6 +65,10 @@ pub trait Grows: Send + Sync {
     fn around(&self) -> [Vec3; 2];
 
     fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem>;
+
+    fn models(&self) -> &[String] {
+        &[]
+    }
 }
 
 #[derive(Clone, Component)]
@@ -78,13 +83,14 @@ struct Stood {
 struct Growth {
     grows: Arc<dyn Grows>,
     solid: Solid,
-    form: Option<Form>,
+    cast: Option<Cast>,
+    forms: Vec<Option<Form>>,
     standing: Standing,
 }
 
 struct Felt {
     growth: Growth,
-    model: String,
+    models: Vec<String>,
     meets: InteractionGroups,
     number: u64,
     reach: f64,
@@ -110,10 +116,6 @@ struct Near {
 }
 
 impl Thickets {
-    pub(crate) fn holds(&self, entity: Entity) -> bool {
-        self.felt.contains_key(&entity)
-    }
-
     fn met(&self, past: InteractionGroups) -> impl Iterator<Item = &Felt> {
         self.felt.values().filter(move |felt| felt.is_met(past))
     }
@@ -144,8 +146,23 @@ impl Thicket {
     }
 }
 
-fn shapes_of(solid: &Solid, form: Option<&Form>, scale: f64) -> Vec<(Pose, SharedShape)> {
-    match solid.cast() {
+fn models_of<'a>(grows: &'a dyn Grows, strewn: Option<&'a Strewn>) -> &'a [String] {
+    strewn.map_or_else(|| grows.models(), |strewn| slice::from_ref(&strewn.model))
+}
+
+fn cast_of(solid: &Solid, strewn: Option<&Strewn>) -> Option<Cast> {
+    match strewn {
+        Some(_) => solid.cast(),
+        None => Some(solid.cast_along()),
+    }
+}
+
+fn shapes_of(
+    (solid, cast): (&Solid, Option<Cast>),
+    form: Option<&Form>,
+    scale: f64,
+) -> Vec<(Pose, SharedShape)> {
+    match cast {
         Some(_) => form.map(|form| form.scaled(scale)).unwrap_or_default(),
 
         None => plain_shape_of(solid, scale)
@@ -217,14 +234,12 @@ impl Growth {
                 DQuat::from_array(stem.turned.to_array().map(f64::from)).normalize(),
             );
 
-        shapes_of(
-            &self.solid,
-            self.form.as_ref(),
-            scale * f64::from(stem.size),
-        )
-        .into_iter()
-        .map(|(part, shape)| (stands * part, shape))
-        .collect()
+        let form = self.forms.get(stem.model).and_then(Option::as_ref);
+
+        shapes_of((&self.solid, self.cast), form, scale * f64::from(stem.size))
+            .into_iter()
+            .map(|(part, shape)| (stands * part, shape))
+            .collect()
     }
 }
 
@@ -268,41 +283,48 @@ impl Felt {
     fn is_still_what_grows(
         &self,
         Thicket(grows): &Thicket,
-        strewn: &Strewn,
+        strewn: Option<&Strewn>,
         solid: &Solid,
         standing: &Standing,
     ) -> bool {
         Arc::ptr_eq(&self.growth.grows, grows)
-            && self.model == strewn.model
+            && self.models == models_of(&**grows, strewn)
             && self.growth.solid == *solid
             && self.growth.standing == *standing
     }
 
     fn of(
         Thicket(grows): &Thicket,
-        strewn: &Strewn,
+        strewn: Option<&Strewn>,
         solid: &Solid,
         standing: Standing,
         forms: &Forms,
         meets: InteractionGroups,
         number: u64,
     ) -> Self {
-        let form = solid
-            .cast()
-            .and_then(|cast| forms.of(&strewn.model, cast))
-            .cloned();
+        let cast = cast_of(solid, strewn);
+        let models = models_of(&**grows, strewn).to_vec();
+        let forms: Vec<Option<Form>> = models
+            .iter()
+            .map(|model| cast.and_then(|cast| forms.of(model, cast)).cloned())
+            .collect();
+
+        let reach = forms
+            .iter()
+            .map(|form| farthest_from_its_foot(&shapes_of((solid, cast), form.as_ref(), 1.0)))
+            .fold(0.0, f64::max);
 
         Self {
-            model: strewn.model.clone(),
+            models,
             meets,
             number,
-            reach: farthest_from_its_foot(&shapes_of(solid, form.as_ref(), 1.0))
-                * f64::from(grows.largest()),
+            reach: reach * f64::from(grows.largest()),
             cells: BTreeMap::new(),
             growth: Growth {
                 grows: Arc::clone(grows),
                 solid: solid.clone(),
-                form,
+                cast,
+                forms,
                 standing,
             },
         }
@@ -335,7 +357,7 @@ impl Felt {
                     made_of(solid, shape)
                         .position(stands)
                         .collision_groups(self.meets)
-                        .user_data(solid_of(entity, solid)),
+                        .user_data(solid_of(entity, solid) | IS_STREWN),
                     None,
                 )
             })
@@ -387,13 +409,17 @@ pub fn thickets_stand(
         .collect();
 
     for (entity, thicket, strewn, solid, hangs_from) in &growing {
-        let boxed = strewn.box_about(&whereabouts.standing(entity));
-        let standing = match (boxed, hangs_from) {
-            (Some((bottom, _)), _) => bottom,
-            (None, Some(hangs_from)) => whereabouts.standing(hangs_from.parent()),
-            (None, None) => continue,
+        let own = whereabouts.standing(entity);
+        let standing = match (strewn, hangs_from) {
+            (None, _) => own,
+
+            (Some(strewn), hangs_from) => match (strewn.box_about(&own), hangs_from) {
+                (Some((bottom, _)), _) => bottom,
+                (None, Some(hangs_from)) => whereabouts.standing(hangs_from.parent()),
+                (None, None) => continue,
+            },
         };
-        let is_cast_anew = forms.is_changed() && solid.cast().is_some();
+        let is_cast_anew = forms.is_changed() && cast_of(solid, strewn).is_some();
 
         let before = thickets.remove(&entity).and_then(|felt| {
             let goes_on =

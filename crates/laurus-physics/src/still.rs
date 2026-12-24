@@ -14,7 +14,7 @@ use rapier3d_f64::{
 
 use crate::{
     form::vector,
-    physics::{Past, Physics, is_a_platform, is_climbed, is_of_tiles, owner, wide},
+    physics::{Past, Physics, is_a_platform, is_climbed, is_of_tiles, is_strewn, owner, wide},
     thickets::Grove,
     tiled::{
         Tiled,
@@ -211,9 +211,6 @@ impl Physics {
                     .get(body)
                     .is_some_and(|body| body.is_fixed())
             });
-            let is_strewn =
-                owner(solid.user_data).is_some_and(|entity| self.thickets.holds(entity));
-
             let is_told_by_its_tiles = self.plane.is_some()
                 && is_of_tiles(solid.user_data)
                 && owner(solid.user_data)
@@ -221,7 +218,7 @@ impl Physics {
                     .is_none_or(|tiled| !tiled.made_of.lets_through());
 
             stands
-                && !is_strewn
+                && !is_strewn(solid.user_data)
                 && !is_told_by_its_tiles
                 && (!solid.is_sensor() || self.is_climbed_in_front_of(solid))
         };

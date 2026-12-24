@@ -10,7 +10,7 @@ use rapier3d_f64::prelude::{Aabb, Collider, ColliderHandle, QueryFilter, Ray};
 use crate::{
     form::vector,
     hearing::Drawn,
-    physics::{Physics, near, owner, wide},
+    physics::{Physics, is_strewn, near, owner, wide},
     plane::Plane,
     still::is_filled,
     thickets::{Screens, Windbreak},
@@ -273,10 +273,7 @@ impl Physics {
             unsolid.itself.is_some() && borne_by == unsolid.itself
         };
         let is_a_shelter = |_: ColliderHandle, solid: &Collider| {
-            let is_strewn =
-                owner(solid.user_data).is_some_and(|entity| self.thickets.holds(entity));
-
-            !is_strewn && is_broad_enough(solid) && !is_of_itself(solid)
+            !is_strewn(solid.user_data) && is_broad_enough(solid) && !is_of_itself(solid)
         };
         let filter = QueryFilter::new()
             .exclude_sensors()

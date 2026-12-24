@@ -21,7 +21,7 @@ use laurus_asset::{Area, Ground, Heights, Library, PatchId, Sowing, Wanted};
 use laurus_core::span;
 use laurus_physics::{Grows, Stature, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
-use laurus_scene::{Standing, Strewn};
+use laurus_scene::{Row, Standing, Strewn};
 
 use crate::{
     error::{Error, Result},
@@ -175,6 +175,7 @@ impl Grows for Growing {
                 at: grown.at,
                 turned: grown.turned(),
                 size: grown.size,
+                model: 0,
             })
             .collect()
     }
@@ -629,7 +630,7 @@ impl Strewing {
 
     fn can_be_felt(&self, entities: &mut Entities) {
         let no_longer_there: Vec<Entity> = entities
-            .query_filtered::<Entity, With<Thicket>>()
+            .query_filtered::<Entity, (With<Thicket>, Without<Row>)>()
             .iter(entities)
             .filter(|entity| !self.held.contains_key(entity))
             .collect();

@@ -174,10 +174,16 @@ pub enum Made<'a> {
 
 impl<'a> Made<'a> {
     pub fn of(solid: &'a Solid, looks: Looks<'a>, forms: &'a Forms) -> Option<Self> {
+        let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
+        let model = looks.model.filter(|model| !model.file.is_empty());
+
+        if let (None, None, Some(LaidForm(laid))) = (terrain, model, looks.laid) {
+            return Some(laid.as_ref().map_or(Self::OfNothing, Self::AsItsModel));
+        }
+
         let Some(cast) = solid.cast() else {
             return Some(Self::Plainly(solid));
         };
-        let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
 
         if let Some(terrain) = terrain {
             return looks
@@ -191,7 +197,7 @@ impl<'a> Made<'a> {
                 });
         }
 
-        if let Some(model) = looks.model.filter(|model| !model.file.is_empty()) {
+        if let Some(model) = model {
             return looks
                 .shard
                 .map_or_else(
@@ -202,9 +208,7 @@ impl<'a> Made<'a> {
         }
 
         if looks.shard.is_some() {
-            return looks
-                .laid
-                .map(|LaidForm(form)| form.as_ref().map_or(Self::OfNothing, Self::AsItsModel));
+            return None;
         }
 
         let outline = match (looks.tilemap, looks.shape) {

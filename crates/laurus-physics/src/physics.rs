@@ -49,6 +49,7 @@ pub const IS_OF_TILES: u128 = IS_A_PLATFORM << 1;
 const ARE_LEGS: u128 = IS_OF_TILES << 1;
 const LETS_BY: u128 = ARE_LEGS << 1;
 pub const IS_A_PIECE: u128 = LETS_BY << 1;
+pub const IS_STREWN: u128 = IS_A_PIECE << 1;
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -283,6 +284,10 @@ pub fn is_a_platform(of: u128) -> bool {
 
 pub fn is_a_piece(of: u128) -> bool {
     of & IS_A_PIECE != 0
+}
+
+pub fn is_strewn(of: u128) -> bool {
+    of & IS_STREWN != 0
 }
 
 pub fn is_of_tiles(of: u128) -> bool {

@@ -176,7 +176,7 @@ impl Groundwork {
         }
     }
 
-    pub(crate) fn still_bounds(
+    pub fn still_bounds(
         &self,
         least: DVec3,
         most: DVec3,
@@ -211,6 +211,23 @@ impl Groundwork {
             .flat_map(|laid| &laid.shapes)
             .map(|(pose, shape)| Stood::solid(shape.clone(), *pose, region))
             .collect()
+    }
+
+    pub fn height_under(
+        &self,
+        from: DVec3,
+        farthest: f64,
+        counts: impl Fn(Entity) -> bool,
+    ) -> Option<f64> {
+        let down = Ray::new(vector(from), vector(DVec3::NEG_Y));
+        let (_, fell) = self.tree.cast_ray(&down, farthest, |leaf, nearest| {
+            let entity = (*self.by_leaf.get(leaf as usize)?)?;
+            let laid = self.laid.get(&entity).filter(|_| counts(entity))?;
+
+            Some(laid.met_by(&down, nearest)?.time_of_impact)
+        })?;
+
+        Some(from.y - fell)
     }
 
     pub fn ground_under(

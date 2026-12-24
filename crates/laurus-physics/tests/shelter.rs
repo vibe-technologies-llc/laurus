@@ -284,6 +284,7 @@ impl Grows for Rows {
                 at: Vec3::new(at.x * self.apart, 0.0, at.y * self.apart),
                 turned: Quat::IDENTITY,
                 size: 1.0,
+                model: 0,
             })
             .collect()
     }

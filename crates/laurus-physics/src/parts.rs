@@ -170,6 +170,10 @@ impl Solid {
             _ => None,
         }
     }
+
+    pub fn cast_along(&self) -> Cast {
+        self.cast().unwrap_or(Cast::Mesh)
+    }
 }
 
 impl Walker {
