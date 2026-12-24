@@ -1,4 +1,8 @@
-use std::path::{Component, Path, PathBuf};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use crate::{
     error::{Error, Result, Unsupported},
@@ -87,6 +91,27 @@ impl Folder {
         } else {
             Err(Error::LeavesTheFolder { path: relative })
         }
+    }
+
+    pub fn stamp_of(&self, link: &str) -> Vec<u8> {
+        let mut stamp = link.as_bytes().to_vec();
+
+        if let Some(held) = self
+            .inside(link)
+            .ok()
+            .and_then(|path| fs::metadata(path).ok())
+        {
+            let changed = held
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_nanos());
+
+            stamp.extend_from_slice(&held.len().to_le_bytes());
+            stamp.extend_from_slice(&changed.to_le_bytes());
+        }
+
+        stamp
     }
 
     pub fn fetched(&self, link: &str) -> Result<Vec<u8>> {

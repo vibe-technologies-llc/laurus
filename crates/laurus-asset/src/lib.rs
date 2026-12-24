@@ -1,6 +1,7 @@
 mod along;
 mod block;
 mod breaking;
+mod brought;
 mod cells;
 mod clusters;
 mod cube;
@@ -36,10 +37,10 @@ pub use crate::{
         Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong, row_along,
     },
     breaking::{Cutout, Cutting, FlatChip, Uncut},
+    brought::{begun, imported, links_of, name_of_a_model, plain_cooked},
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
-    gltf::{begun, imported, links_of, name_of_a_model, plain_cooked},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, sky_shown},
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, InLevels, Inside, Lamp, Light,

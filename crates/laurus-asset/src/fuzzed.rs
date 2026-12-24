@@ -20,11 +20,11 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
     breaking::{Cutting, chipped},
+    brought::{imported, links_of},
     cells::{Cells, ReadAs},
     dds,
     files::{self, Opened},
     folder::Folder,
-    gltf::{imported, links_of},
     ktx2::{
         self, Held,
         tests::{ZSTD, around_blocks, by_basis, sloped},

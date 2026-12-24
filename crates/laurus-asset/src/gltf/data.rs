@@ -40,6 +40,7 @@ pub struct Source {
 
 pub struct Data<'a> {
     pub document: &'a Document,
+    folder: &'a Folder,
     buffers: Vec<Vec<u8>>,
     unpacked: Vec<Option<Vec<u8>>>,
     columns: BTreeMap<usize, Column>,
@@ -192,7 +193,7 @@ fn whole_number(kind: u32, bytes: &[u8]) -> Option<u32> {
 impl<'a> Data<'a> {
     pub fn fetched(
         document: &'a Document,
-        folder: &Folder,
+        folder: &'a Folder,
         mut inside: Option<Vec<u8>>,
     ) -> Result<Self> {
         let only_stands_in = |index: usize| {
@@ -222,6 +223,7 @@ impl<'a> Data<'a> {
 
         let mut data = Self {
             document,
+            folder,
             buffers,
             unpacked: Vec::new(),
             columns: BTreeMap::new(),
@@ -355,6 +357,20 @@ impl<'a> Data<'a> {
 
         self.within(index, view.buffer, view.byte_offset, view.byte_length)
             .map(|bytes| (bytes, view.byte_stride))
+    }
+
+    pub fn picture(&self, index: usize) -> Result<Vec<u8>> {
+        let missing = || Error::Missing {
+            part: Part::Image,
+            index,
+        };
+        let image = self.document.images.get(index).ok_or_else(missing)?;
+
+        match (&image.uri, image.buffer_view) {
+            (Some(link), _) => self.folder.fetched(link),
+            (None, Some(view)) => self.view(view).map(|(bytes, _)| bytes.to_vec()),
+            (None, None) => Err(missing()),
+        }
     }
 
     fn mended(

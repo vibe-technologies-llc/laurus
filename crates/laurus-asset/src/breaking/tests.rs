@@ -4,7 +4,7 @@ use laurus_core::Further;
 use laurus_fuzz::Scratch;
 
 use super::{Cutting, chipped};
-use crate::{gltf::imported, library::Library, plain::Plain};
+use crate::{brought::imported, library::Library, plain::Plain};
 
 #[test]
 #[ignore = "it measures and proves nothing"]

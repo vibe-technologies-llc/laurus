@@ -679,15 +679,14 @@ impl Library {
         })
     }
 
-    pub(crate) fn model_from(
+    pub(crate) fn model_named(
         &self,
-        source: &[&[u8]],
+        name: [u8; BYTES_OF_A_NAME],
         how_far: Option<HowFar<'_>>,
         make: impl FnOnce() -> Result<(Model, Tidied)>,
     ) -> Result<Cooked<Begun>> {
         self.wanted.still()?;
 
-        let name = Self::name_of_a_model_from(source);
         let path = self.path_of_model(&name);
 
         if let Ok(it) = begun_on_a_shelf(&path, how_far) {

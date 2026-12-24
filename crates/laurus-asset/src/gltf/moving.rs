@@ -7,9 +7,9 @@ use serde_json::Value;
 use crate::{
     error::{Error, Part, Result},
     gltf::{
-        Placed,
         data::Data,
         document::{self, Animation, Channel, Interpolation, Node, Sampler},
+        made::Placed,
         pointed::{Moved, Moves, moved_by},
     },
     model::Mesh,

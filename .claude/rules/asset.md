@@ -32,6 +32,10 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 
 ## Import
 
+- **Every reader hands on the same thing**: glTF's document (`gltf/document.rs`) and the `Data` its accessors and images are read
+  from. `made` (`gltf/made.rs`) turns that into a `Model`, and everything after it, tangents, clusters, rigs, breaking, knows
+  of no file. `brought.rs` chooses the reader and asks it, as a `Sourced`, for two things: the `parts` a model is named by, which
+  are read without cooking anything, and the model itself where the library has none.
 - **glTF is read by a reader of our own** over `serde_json` (`gltf.rs`), text or binary. The
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
