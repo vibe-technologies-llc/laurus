@@ -612,7 +612,7 @@ fn begins(
 
     let answer = answered(ui, |ui| {
         if confirm(ui, "Create", is_said) {
-            return folder.clone().map(&given);
+            return folder.clone().map(given);
         }
 
         cancels(ui)

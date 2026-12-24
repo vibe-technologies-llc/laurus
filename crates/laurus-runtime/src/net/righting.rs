@@ -759,7 +759,7 @@ fn is_shifted(
         kept.place = shifted(&kept.place);
     }
 
-    if let Some(place) = world.get::<Place>(entity).map(&shifted) {
+    if let Some(place) = world.get::<Place>(entity).map(shifted) {
         let before = world
             .get::<Between>(entity)
             .map(|between| shifted(&between.before));

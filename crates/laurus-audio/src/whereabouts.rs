@@ -71,7 +71,7 @@ impl Whereabouts {
     pub fn most_of_its_time_taken(&self) -> Option<f32> {
         let parts = self.most_of_its_time_taken.swap(0, Ordering::Relaxed);
 
-        (parts > 0).then(|| parts as f32 / PARTS_OF_A_SHARE)
+        (parts > 0).then_some(parts as f32 / PARTS_OF_A_SHARE)
     }
 
     pub fn of(&self, slot: usize, turn: u32) -> Option<f64> {

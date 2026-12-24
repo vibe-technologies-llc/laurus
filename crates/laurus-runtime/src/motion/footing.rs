@@ -127,7 +127,7 @@ pub(super) fn smooth(share: f32) -> f32 {
 }
 
 fn quickness(eases_over: f32) -> Option<f32> {
-    (eases_over > 0.0).then(|| TIMES_AS_QUICK_AS_IT_EASES / eases_over)
+    (eases_over > 0.0).then_some(TIMES_AS_QUICK_AS_IT_EASES / eases_over)
 }
 
 fn moved_toward(from: f32, to: f32, by: f32) -> f32 {

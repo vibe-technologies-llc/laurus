@@ -188,7 +188,7 @@ impl Mouth {
 
                 let (wide, weighed) = self.free_at((from + to) * 0.5, shut_by);
 
-                (wide * open > LEAST_STRIP).then(|| Strip {
+                (wide * open > LEAST_STRIP).then_some(Strip {
                     from,
                     to,
                     wide: wide * open,

@@ -318,7 +318,9 @@ fn it_goes_as_the_surface_leans_from_it_and_never_lies_on_the_other_side() {
 
         lit.heard_nothing();
 
-        (bare > 0.0).then(|| 1.0 - laid / bare).expect("it is lit")
+        (bare > 0.0)
+            .then_some(1.0 - laid / bare)
+            .expect("it is lit")
     };
 
     let straight = share_at(0.0, looking_down());

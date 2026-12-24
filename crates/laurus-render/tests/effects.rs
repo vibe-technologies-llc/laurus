@@ -174,7 +174,7 @@ fn where_it_is(light: &[[f32; 4]]) -> Option<(f32, f32)> {
         whole += light[1];
     }
 
-    (whole > 0.0).then(|| (across / whole, down / whole))
+    (whole > 0.0).then_some((across / whole, down / whole))
 }
 
 fn beside(at: DVec3) -> View {

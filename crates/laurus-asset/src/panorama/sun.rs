@@ -224,7 +224,7 @@ impl Sky {
                 )
             });
 
-        (all > 0.0).then(|| Ring {
+        (all > 0.0).then_some(Ring {
             mean: light / all,
             brightest,
         })

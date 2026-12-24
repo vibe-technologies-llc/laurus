@@ -435,10 +435,12 @@ fn goes_by_keys(
 fn axes(ui: &Ui, seen: &Seen<'_>, plane: &Plane, whole: Rect) {
     let rect = plane.rect;
     let painter = ui.painter();
-    let [x, y] = seen.chart.space(seen.space).map_or_else(
-        || ["along", "across"],
-        |space| [space.x.as_str(), space.y.as_str()],
-    );
+    let [x, y] = seen
+        .chart
+        .space(seen.space)
+        .map_or(["along", "across"], |space| {
+            [space.x.as_str(), space.y.as_str()]
+        });
 
     painter.rect_filled(rect, 0.0, look::INPUT);
 

@@ -84,7 +84,7 @@ impl Line {
         let before = self.at(from) - other.at(from);
         let after = self.at(to) - other.at(to);
 
-        (before * after < 0.0).then(|| from + (to - from) * (before / (before - after)))
+        (before * after < 0.0).then_some(from + (to - from) * (before / (before - after)))
     }
 }
 

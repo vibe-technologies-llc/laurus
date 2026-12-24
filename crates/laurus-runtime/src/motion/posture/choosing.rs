@@ -392,10 +392,9 @@ impl Posture {
             return false;
         };
 
-        let is_its_turn = number.map_or_else(
-            || matched.sought >= asking.repertoire.every,
-            |number| asking.is_its_turn(number, self.turn_to_choose),
-        );
+        let is_its_turn = number.map_or(matched.sought >= asking.repertoire.every, |number| {
+            asking.is_its_turn(number, self.turn_to_choose)
+        });
         let chooses = is_its_turn
             || asking.is_sudden(matched.wished)
             || asking.matching.moments.is_over_soon(clip, seconds);
