@@ -26,6 +26,7 @@ use crate::{
     roots::Roots,
     sound::{Sounds, recorded_at},
     stage::hears_what_plays,
+    voices::tests::{a_tone, asked, hertz},
     watch::Watcher,
 };
 
@@ -41,6 +42,8 @@ const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const A_FRAME_OF_THE_FILM: f64 = 1.0 / 24.0;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(5);
 const TURNS_TO_CATCH_UP: usize = 400;
+const IN_GERMAN: f64 = 700.0;
+const IN_FRENCH: f64 = 1500.0;
 const ROLLS_ON_FOR: Duration = Duration::from_millis(60);
 
 struct Bench {
@@ -116,7 +119,7 @@ impl Bench {
         );
     }
 
-    fn hears(&mut self, seconds: f64) {
+    fn hears(&mut self, seconds: f64) -> Vec<f32> {
         let channels = self.mixer.bytes_of_a_frame() / size_of::<f32>();
         let frames = (seconds * f64::from(RATE)) as usize;
 
@@ -126,13 +129,18 @@ impl Bench {
             (&EARS, 1.0),
             &[],
         );
-        self.mixer.fill(&mut vec![0.0; frames * channels]);
+
+        let mut samples = vec![0.0; frames * channels];
+
+        self.mixer.fill(&mut samples);
         self.films.hear(
             &mut self.game.world,
             Some(&mut self.desk),
             (&EARS, 1.0),
             &[],
         );
+
+        samples.chunks(channels).map(|frame| frame[0]).collect()
     }
 
     fn playhead(&self) -> Playhead {
@@ -192,6 +200,50 @@ fn the_picture_follows_where_its_sound_is_heard_and_not_the_clock_of_the_world()
         "{shown} at {heard_at}"
     );
     assert!(bench.films.on_screen().is_some());
+}
+
+#[test]
+fn a_film_is_heard_in_the_language_of_the_voices_and_goes_over_to_another_where_it_is() {
+    let Some(mut bench) = Bench::new("dubbed") else {
+        return;
+    };
+
+    for (language, tone) in [("de", IN_GERMAN), ("fr", IN_FRENCH)] {
+        fs::write(
+            bench.folder.join(format!("cut.{language}.wav")),
+            a_tone(1.0, tone),
+        )
+        .expect("a voice");
+    }
+
+    let follows_in = |bench: &mut Bench, language: &'static str| {
+        bench.game.world.insert_resource(asked(Some(language)));
+        bench.films.follow_until_all_is_here(
+            &mut bench.game.world,
+            &mut bench.world,
+            Shows::AsTheWorldSays,
+        );
+    };
+
+    follows_in(&mut bench, "de");
+
+    let in_german = bench.hears(0.15);
+
+    follows_in(&mut bench, "fr");
+
+    let went_over_at = bench.playhead().seconds;
+    let in_french = bench.hears(0.15);
+    let heard_in = bench.films.heard_in_of("cut.webm");
+    let is_near = |heard: f64, meant: f64| (heard - meant).abs() < meant * 0.1;
+
+    bench.follows(0.0);
+
+    assert!(is_near(hertz(&in_german), IN_GERMAN));
+    assert!(is_near(hertz(&in_french[in_french.len() / 3..]), IN_FRENCH));
+    assert!(is_within_a_block_of(went_over_at, 0.15), "{went_over_at}");
+    assert!(is_within_a_block_of(bench.playhead().seconds, 0.3));
+    assert_eq!(heard_in, Some("fr"));
+    assert_eq!(bench.films.languages(), ["de", "fr"].into_iter().collect());
 }
 
 #[test]

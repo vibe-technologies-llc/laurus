@@ -24,6 +24,7 @@ use crate::{
     motion::{Posture, Rigs},
     roots::Roots,
     sound::{GoesWhenHeard, PlayedBy, Sound, Sounds},
+    voices::tests::asked,
     watch::Watcher,
 };
 
@@ -50,6 +51,9 @@ const SAID: [(f32, Said); 7] = [
     (0.6, AH),
     (0.4, QUIET),
 ];
+const SAID_IN_GERMAN: [(f32, Said); 2] = [(1.0, OO), (2.4, QUIET)];
+const LONGER_IN_GERMAN: [(f32, Said); 2] = [(4.4, OO), (0.2, QUIET)];
+const CUE_IS_OVER_AT: f64 = 4.4;
 const IN_AH: f64 = 0.6;
 const IN_EE: f64 = 1.1;
 const IN_OO: f64 = 1.6;
@@ -62,6 +66,22 @@ model.file = "face.glb"
 [entities.voice]
 parent = "guard"
 sound = { file = "voice.wav", group = "voices" }
+"#;
+
+const ARRIVES: &str = r#"
+[entities.guard]
+model.file = "face.glb"
+
+[entities.voice]
+parent = "guard"
+sound = { file = "voice.wav", group = "voices", plays = false }
+
+[entities.arrival]
+cutscene = { plays = true, lasts = 6.0 }
+
+[entities.greets]
+parent = "arrival"
+cue = { begins = 1.0, lasts = 3.0, of = "voice" }
 "#;
 
 type Said = Option<[f32; 3]>;
@@ -259,6 +279,21 @@ impl Bench {
             game,
             sounds,
         }
+    }
+
+    fn is_also_said_in_german(&mut self, said: &[(f32, Said)]) {
+        fs::write(self.folder.join("voice.de.wav"), wave(&voiced(said))).expect("a voice");
+
+        let roots = Roots::of(&self.folder.join("scene.toml"), None, Path::new(""));
+
+        self.sounds = Sounds::within(roots.clone(), &Watcher::within(roots));
+        self.is_heard_in(Some("de"));
+        self.sounds.is_heard_in(asked(Some("de")));
+        self.sounds.bring(&["voice.wav".to_owned()].into());
+    }
+
+    fn is_heard_in(&mut self, language: Option<&'static str>) {
+        self.game.world.insert_resource(asked(language));
     }
 
     fn talking() -> Self {
@@ -528,6 +563,64 @@ fn a_mouth_is_shaped_the_same_at_any_frame_rate() {
     }
 
     assert!(watched[0].iter().any(|weights| weights[0] > 0.5));
+}
+
+#[test]
+fn lips_say_what_is_heard_and_go_over_to_another_language_in_the_middle_of_a_line() {
+    for frames_a_second in [30, 60, 144] {
+        let mut bench = Bench::talking();
+
+        bench.is_also_said_in_german(&SAID_IN_GERMAN);
+        bench.goes_on_for(IN_AH, frames_a_second);
+
+        let oo = bench.weights("guard");
+
+        bench.is_heard_in(Some("en"));
+        bench.goes_on_for(IN_EE - IN_AH, frames_a_second);
+
+        let ee = bench.weights("guard");
+
+        assert!(oo[2] > 0.45 && oo[0] + oo[1] < 0.3, "{oo:?}");
+        assert!(ee[1] > 0.45 && ee[0] + ee[2] < 0.3, "{ee:?}");
+    }
+}
+
+#[test]
+fn a_line_longer_in_a_language_is_spoken_past_its_cue_and_a_skip_shuts_the_mouth() {
+    let face = [("face.glb", with_shapes(&FIVE))];
+    let as_long_as_the_line = ARRIVES.replace("lasts = 3.0", "lasts = 3.4");
+
+    for frames_a_second in [30, 60, 144] {
+        let mut said_out = Bench::with(&as_long_as_the_line, &face);
+        let mut skipped = Bench::with(&as_long_as_the_line, &face);
+
+        for bench in [&mut said_out, &mut skipped] {
+            bench.is_also_said_in_german(&LONGER_IN_GERMAN);
+            bench.goes_on_for(CUE_IS_OVER_AT + 0.4, frames_a_second);
+
+            assert!(!bench.sound().plays);
+            assert!(bench.weights("guard")[2] > 0.4);
+        }
+
+        skipped
+            .game
+            .world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::Key {
+                key: Key::Enter,
+                press: Press::Pressed,
+            });
+        said_out.goes_on_for(0.3, frames_a_second);
+        skipped.goes_on_for(0.3, frames_a_second);
+
+        assert!(said_out.weights("guard")[2] > 0.4);
+        assert_eq!(skipped.weights("guard"), [0.0; 5]);
+
+        said_out.goes_on_for(1.5, frames_a_second);
+
+        assert_eq!(said_out.weights("guard"), [0.0; 5]);
+    }
 }
 
 #[test]
@@ -843,24 +936,9 @@ fn a_voice_none_can_speak_costs_no_working_out() {
 
 #[test]
 fn a_line_of_a_cutscene_is_spoken_kept_halfway_and_skipped_with_the_mouth_shut() {
-    let arrives = r#"
-[entities.guard]
-model.file = "face.glb"
-
-[entities.voice]
-parent = "guard"
-sound = { file = "voice.wav", group = "voices", plays = false }
-
-[entities.arrival]
-cutscene = { plays = true, lasts = 6.0 }
-
-[entities.greets]
-parent = "arrival"
-cue = { begins = 1.0, lasts = 3.0, of = "voice" }
-"#;
     let face = [("face.glb", with_shapes(&FIVE))];
 
-    let mut watched = Bench::with(arrives, &face);
+    let mut watched = Bench::with(ARRIVES, &face);
 
     watched.goes_on_for(0.9, 60);
 

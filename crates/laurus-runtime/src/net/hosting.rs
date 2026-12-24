@@ -6,6 +6,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Controls, Player};
+use laurus_interface::Language;
 use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId};
 use laurus_physics::{Body, Tracks, rests};
 use laurus_scene::{Clock, Packs, Registry, Tide};
@@ -33,6 +34,7 @@ use crate::{
         telling::{ToTell, ToldTo},
         tides::{self, tide_of},
         trodden::{TracksToTell, TracksToldTo, tracks_written},
+        voiced::HeardBy,
     },
     record::Contents,
     regions::{AlsoLooked, where_it_truly_is},
@@ -75,6 +77,8 @@ impl Peer {
             tellings: 0,
             files: Compared::default(),
             recorded: Arc::default(),
+            voiced: None,
+            voices_told: None,
         }
     }
 }
@@ -93,6 +97,8 @@ pub(super) struct Peer {
     pub(super) tellings: u32,
     pub(super) files: Compared,
     pub(super) recorded: Arc<Contents>,
+    pub(super) voiced: Option<Option<Language>>,
+    pub(super) voices_told: Option<HeardBy>,
 }
 
 fn presses_anew(before: &Holds, now: &Holds) -> bool {

@@ -15,13 +15,16 @@ use laurus_core::Reading;
 use laurus_interface::{Around, Rect, Shows, Speech};
 use laurus_scene::{Id, Known, Place, Scene, Written};
 
-use super::{Asked, Captions, HeardFrom, Speaking, Subtitled, TypedWith, WaitNoted, names_beside};
+use super::{
+    Asked, Captions, Heard, HeardFrom, Speaking, Subtitled, TypedWith, WaitNoted, names_beside,
+};
 use crate::{
     cutscenes::{SKIPPING_WAITS_FOR_YOU, Voices},
     game::Game,
     roots::Roots,
     sound::{Sound, Sounds},
     speech::engine::in_english,
+    voices::tests::{Folder, a_tone, asked},
     watch::{Eye, Watcher},
 };
 
@@ -105,7 +108,16 @@ fn spoken_by(file: &str, seconds: f64) -> Speaking {
         file: file.to_owned(),
         seconds,
         heard: HeardFrom::Everywhere,
+        heard_in: None,
+        spoken: None,
     }
+}
+
+fn in_two_halves(first: &str, second: &str, seconds: f64) -> Vec<u8> {
+    let [half, whole] = [seconds * 0.5, seconds].map(|at| format!("00:{at:06.3}"));
+
+    format!("WEBVTT\n\n00:00.000 --> {half}\n{first}\n\n{half} --> {whole}\n{second}\n")
+        .into_bytes()
 }
 
 fn ink(colour: [f32; 3], opacity: f32) -> [f32; 4] {
@@ -128,12 +140,20 @@ fn subtitles_are_found_beside_their_file_and_said_in_the_language_asked_for() {
     let said = |subtitled: &Subtitled, language: Option<&str>| {
         subtitled
             .in_language(language)
-            .map(|subtitles| subtitles.at(0.5)[0].plain())
+            .map(|beside| beside.at(0.5, None)[0].plain())
+    };
+    let found = |file: &str| {
+        let heard = Heard {
+            file: file.to_owned(),
+            language: None,
+        };
+
+        Subtitled::found_beside(&scratch.roots(), &heard, &Eye::default())
     };
 
-    let intro = Subtitled::found_beside(&scratch.roots(), "intro.webm", &Eye::default());
-    let outro = Subtitled::found_beside(&scratch.roots(), "outro.ogg", &Eye::default());
-    let none = Subtitled::found_beside(&scratch.roots(), "nothing.ogg", &Eye::default());
+    let intro = found("intro.webm");
+    let outro = found("outro.ogg");
+    let none = found("nothing.ogg");
 
     assert_eq!(said(&intro, Some("fr")).as_deref(), Some("en français"));
     assert_eq!(said(&intro, Some("de")).as_deref(), Some("as made"));
@@ -236,6 +256,64 @@ fn a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over() {
     assert!(heard.iter().any(|(_, said)| said == &["Hello there"]));
     assert!(heard.iter().any(|(_, said)| said == &["Goodbye"]));
     assert_eq!(heard.last().map(|(_, said)| said.len()), Some(0));
+}
+
+#[test]
+fn subtitles_are_those_of_the_words_and_keep_pace_with_the_voice_that_is_heard() {
+    let folder = Folder::holding([
+        ("line.wav", a_tone(1.0, 220.0)),
+        ("line.de.wav", a_tone(2.0, 440.0)),
+        ("line.fr.wav", a_tone(0.5, 880.0)),
+        ("line.vtt", in_two_halves("one", "two", 1.0)),
+        ("line.de.vtt", in_two_halves("eins", "zwei", 2.0)),
+        ("line.de.fr.vtt", in_two_halves("un", "deux", 1.0)),
+    ]);
+    let roots = folder.roots();
+
+    let said_at = |voice: &'static str, words: &'static str, share: f64| {
+        let watcher = Watcher::within(roots.clone());
+
+        let mut sounds = Sounds::within(roots.clone(), &watcher);
+        let mut captions = Captions::within(roots.clone(), &watcher);
+
+        sounds.is_heard_in(asked(Some(voice)));
+        sounds.bring(&HashSet::from(["line.wav".to_owned()]));
+
+        let spoken = sounds.spoken("line.wav").cloned();
+        let lasts = spoken
+            .as_ref()
+            .map_or(1.0, |spoken| spoken.lasts_in(spoken.heard_in));
+
+        let speaking = [Speaking {
+            heard_in: sounds.heard_in_of("line.wav"),
+            spoken,
+            ..spoken_by("line.wav", share * lasts)
+        }];
+        let asked = Asked {
+            language: Some(words),
+            ..SAID
+        };
+
+        captions.wait_for_all_of(&speaking);
+        captions.follow((&speaking, &[]), EARS.at, asked, (&Speech::default(), ""));
+
+        captions.said().join(" ")
+    };
+
+    for (voice, words, first, second) in [
+        ("en", "en", "one", "two"),
+        ("de", "de", "eins", "zwei"),
+        ("de", "en", "one", "two"),
+        ("en", "de", "eins", "zwei"),
+        ("fr", "de", "eins", "zwei"),
+    ] {
+        assert_eq!(said_at(voice, words, 0.4), first, "{voice} {words}");
+        assert_eq!(said_at(voice, words, 0.6), second, "{voice} {words}");
+    }
+
+    assert_eq!(said_at("de", "fr", 0.2), "un");
+    assert_eq!(said_at("de", "fr", 0.4), "deux");
+    assert_eq!(said_at("en", "fr", 0.4), "one");
 }
 
 #[test]

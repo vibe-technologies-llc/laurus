@@ -2,7 +2,7 @@ use std::fmt;
 
 use laurus_scene::{Registry, Unpacked, Wire};
 
-pub const PROTOCOL: u32 = 12;
+pub const PROTOCOL: u32 = 13;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Greeting {

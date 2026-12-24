@@ -197,6 +197,10 @@ Everyone in a session sees the same one, a quarter of a second later where they 
   (`a_piece_a_cutscene_cues_comes_in_and_goes_for_who_joined_as_for_the_host`). An edited world is silent, so none is heard as the timeline is scrubbed.
   The menu of the Timeline that adds a cue offers a piece as it does a sound or a video
   (`a_piece_of_music_is_offered_among_what_can_be_cued_and_laid_as_a_cue`).
+- **A cutscene is as long in every language.** Its cues lie where they were laid for the voice as it was made, so it leaves the same world whatever its lines are said in
+  (`a_cutscene_leaves_all_as_it_would_whatever_its_lines_are_said_in`). A line that is longer in the language heard rings on past its cue to its own end, lips and subtitles with it, and one that is shorter is
+  silent until the cue after it; a cue is given room for the longest by whoever lays it. A skip cuts what rings on
+  (`a_line_longer_in_a_language_is_spoken_past_its_cue_and_a_skip_shuts_the_mouth`). Moving the cues by the language heard was passed over: two who play together would watch two cutscenes.
 - A `line` is shown by `Captions` beside the subtitles of what is heard (`video.md`), by the settings for those: hidden where a
   person turned subtitles off unless it is there `always`. Its `key` is looked up in the language played (`interface.md`).
 

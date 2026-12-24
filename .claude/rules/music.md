@@ -29,6 +29,9 @@ One piece plays at a time, in layers that go in step, and goes over into another
 - **Music is of the group `music`** (`MUSIC`) and is heard everywhere: no wall, no room, no ears, and it is no voice among `MOST_VOICES`.
 - **Music makes way for voices where a game says so** (`gives_way`, `sound.md`): a part on any entity sinks one group of sounds while another is well heard. A piece
   counts as heard while it sounds and is not on its way out, so what plays can make others sink too.
+- **What is sung may have a language**, as any voice (`sound.md`, *In the language that is spoken*): `sung.de.ogg` beside the `sung.ogg` a layer names. It is read in step with the rest, so it has to be as
+  long as the file named to within 20 ms, and one that is not is said in the log and left out (`what_is_sung_lasts_as_long_as_the_piece_it_is_a_layer_of_or_is_left_out`). Changed as it plays, it goes on
+  from the very sample (`what_is_sung_in_another_language_goes_on_from_the_same_sample_as_the_piece`).
 - **An edited world is silent**, and another scene begins with its own music, unless the piece that leads as one goes there `carries`.
 
 ## Into the next scene

@@ -54,6 +54,7 @@ pub(crate) mod tides;
 pub(crate) mod timeline;
 pub(crate) mod trodden;
 pub(crate) mod unconfirmed;
+pub(crate) mod voiced;
 
 pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
 pub use telling::Shared;
@@ -76,6 +77,7 @@ const RECORDED: u8 = 12;
 const TIDE: u8 = 13;
 const JOLTS: u8 = 14;
 const TRACKS: u8 = 15;
+const VOICED: u8 = 16;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 pub(crate) const SEED_OF_A_BAD_NETWORK: u64 = 5;
@@ -467,6 +469,7 @@ pub fn hears(world: &mut World, passed: Duration) {
 
     net.lets_go_of_who_never_greeted();
     net.joiner_takes_their_seat(world);
+    net.knows_in_what_languages_it_is_heard(world);
 
     if net.joins() {
         world.init_resource::<ToldRolls>();
@@ -501,6 +504,7 @@ pub fn tells(world: &mut World) {
     }
 
     net.tells_what_files_hold(world);
+    net.tells_in_what_languages_it_is_heard(world);
     net.tells_the_steps_taken();
 
     let now = net.now();
@@ -562,6 +566,10 @@ impl Net {
                 } else if self.peers().contains(&peer) {
                     match &self.side {
                         _ if kind == FILES => self.hears_what_files_hold(peer, rest),
+
+                        _ if kind == VOICED => {
+                            self.hears_in_what_languages_it_is_heard(peer, rest);
+                        }
 
                         Side::Hosts { .. } => self.host_heard(peer, kind, rest, world),
 

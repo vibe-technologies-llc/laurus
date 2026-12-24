@@ -1,6 +1,7 @@
 mod carried;
 mod cued;
 mod unheard;
+mod voiced;
 
 use std::{fs, path::Path, sync::Arc, time::Duration};
 

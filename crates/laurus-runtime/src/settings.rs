@@ -93,6 +93,7 @@ const LARGER: [u32; 5] = [100, 125, 150, 175, 200];
 const ON: EngineWords = EngineWords::by("engine.on");
 const OFF: EngineWords = EngineWords::by("engine.off");
 const AUTOMATIC: &str = "automatic";
+const LIKE_THE_WORDS: &str = "Like the words";
 const LANGUAGES: [&str; 30] = [
     AUTOMATIC, "en", "fr", "de", "es", "it", "pt", "nl", "pl", "cs", "sv", "da", "nb", "fi", "hu",
     "ro", "el", "tr", "ru", "uk", "ar", "he", "fa", "hi", "th", "vi", "id", "ja", "ko", "zh",
@@ -216,6 +217,12 @@ pub const LANGUAGE: Setting = Setting {
     kind: Kind::Choice(&LANGUAGES),
     default: 0.0,
 };
+pub const VOICE_LANGUAGE: Setting = Setting {
+    key: "voice_language",
+    label: "Voice language",
+    kind: Kind::Choice(&LANGUAGES),
+    default: 0.0,
+};
 pub const HEARD_THROUGH: Setting = Setting {
     key: "heard_through",
     label: "Heard through",
@@ -300,7 +307,16 @@ impl Page {
     pub fn settings(self) -> Vec<Setting> {
         match self {
             Self::Graphics => vec![
-                QUALITY, UPSCALER, MODEL, GENERATED, RATE, FULL, TEARS, LATENCY, LANGUAGE,
+                QUALITY,
+                UPSCALER,
+                MODEL,
+                GENERATED,
+                RATE,
+                FULL,
+                TEARS,
+                LATENCY,
+                LANGUAGE,
+                VOICE_LANGUAGE,
             ],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
@@ -466,6 +482,14 @@ impl Setting {
             return chosen(DISPLAY);
         }
 
+        if self == VOICE_LANGUAGE && language(value).is_none() {
+            return chosen(LIKE_THE_WORDS);
+        }
+
+        if self == VOICE_LANGUAGE {
+            return LANGUAGE.shown_by(speech, value);
+        }
+
         if self == LANGUAGE {
             return NAMES_OF_LANGUAGES
                 .get(value as usize)
@@ -579,6 +603,13 @@ pub fn language(chosen: f32) -> Option<&'static str> {
         .get(chosen as usize)
         .copied()
         .filter(|code| *code != AUTOMATIC)
+}
+
+pub fn chosen_as(language: Option<&str>) -> f32 {
+    LANGUAGES
+        .iter()
+        .position(|code| Some(*code) == language)
+        .unwrap_or_default() as f32
 }
 
 pub fn language_of_the_system(said: impl Fn(&str) -> Option<String>) -> Option<&'static str> {

@@ -6,7 +6,7 @@ use std::{
     },
 };
 
-use laurus_audio::{Envelope, Piece};
+use laurus_audio::Envelope;
 use laurus_core::span;
 use laurus_video::Film;
 
@@ -14,6 +14,7 @@ use super::Stage;
 use crate::{
     roots::Roots,
     sound::recorded_at,
+    voices::{HeardIn, Voices, folder_of},
     watch::{Eye, Watcher},
 };
 
@@ -36,7 +37,8 @@ struct Held {
 }
 
 pub(super) struct Recordings {
-    roots: Roots,
+    voices: Voices,
+    heard_in: HeardIn,
     held: BTreeMap<String, Held>,
     known: BTreeMap<String, Arc<Recording>>,
     asked: u64,
@@ -46,14 +48,20 @@ pub(super) struct Recordings {
     written_again: Receiver<String>,
 }
 
-fn read(roots: &Roots, file: &str, tells: impl Fn(Option<Recording>, bool)) {
-    let Ok(path) = roots.found(file) else {
+fn read(voices: &Voices, file: &str, heard_in: HeardIn, tells: impl Fn(Option<Recording>, bool)) {
+    let Ok(path) = voices.roots().found(file) else {
         return tells(None, true);
     };
-    let piece = Piece::read_through(&path, recorded_at).ok();
     let of_a_film = Film::open(&path, recorded_at)
         .ok()
         .and_then(|film| film.lasts());
+    let piece = match of_a_film {
+        Some(lasts) => voices.read_for_a_film(file, lasts, heard_in).sound,
+        None => voices
+            .read(file, heard_in, false)
+            .ok()
+            .map(|heard| heard.piece),
+    };
 
     let lasts = piece
         .as_ref()
@@ -94,7 +102,8 @@ impl Recordings {
         let (eye, written_again) = watcher.eye();
 
         Self {
-            roots,
+            voices: Voices::within(roots, eye.clone()),
+            heard_in: HeardIn::default(),
             held: BTreeMap::new(),
             known: BTreeMap::new(),
             asked: 0,
@@ -108,7 +117,8 @@ impl Recordings {
     fn reads(&mut self, file: &str) {
         self.asked += 1;
 
-        let (asked, roots, says) = (self.asked, self.roots.clone(), self.says.clone());
+        let (asked, voices, says) = (self.asked, self.voices.clone(), self.says.clone());
+        let heard_in = self.heard_in;
         let file = file.to_owned();
         let held = Held {
             asked,
@@ -120,7 +130,7 @@ impl Recordings {
         rayon::spawn(move || {
             let _reads = span("read how loud a sound is");
 
-            read(&roots, &file, |recording, is_all| {
+            read(&voices, &file, heard_in, |recording, is_all| {
                 says.send(Told {
                     file: file.clone(),
                     asked,
@@ -164,8 +174,25 @@ impl Recordings {
         }
     }
 
-    fn follows(&mut self, files: &BTreeSet<String>) {
+    fn is_told_beside_what_was_written(&self, file: &str, written: &BTreeSet<String>) -> bool {
+        !written.is_empty()
+            && self
+                .voices
+                .beside(file)
+                .values()
+                .any(|beside| written.contains(beside))
+    }
+
+    fn follows(&mut self, files: &BTreeSet<String>, heard_in: HeardIn) {
         let written_again: BTreeSet<String> = self.written_again.try_iter().collect();
+        let is_heard_otherwise = heard_in != self.heard_in;
+
+        let looked_through_again: BTreeSet<String> = written_again
+            .iter()
+            .filter_map(|written| self.voices.forgets_what_lies_in(written))
+            .collect();
+
+        self.heard_in = heard_in;
 
         self.takes_what_was_read();
         self.held.retain(|file, _| files.contains(file));
@@ -178,7 +205,14 @@ impl Recordings {
                 self.eye.on(file);
             }
 
-            if is_new || written_again.contains(file) {
+            let may_have_another_voice = is_heard_otherwise && !self.voices.beside(file).is_empty()
+                || looked_through_again.contains(folder_of(file));
+
+            if is_new
+                || may_have_another_voice
+                || written_again.contains(file)
+                || self.is_told_beside_what_was_written(file, &written_again)
+            {
                 self.reads(file);
             }
         }
@@ -194,9 +228,10 @@ impl Stage {
         &mut self,
         files: &BTreeSet<String>,
     ) -> Option<(&BTreeMap<String, Arc<Recording>>, bool)> {
+        let heard_in = self.voices_in();
         let recordings = &mut self.edited.as_mut()?.recordings;
 
-        recordings.follows(files);
+        recordings.follows(files, heard_in);
 
         Some((&recordings.known, recordings.are_all_read()))
     }

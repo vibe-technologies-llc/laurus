@@ -275,6 +275,7 @@ eye were tried and passed over: the shadows on a map from 24 m up were gone but 
   or its subtitles have. `project.toml` says which one the game is made in, `language = "en"`, English unless said. While a scene is
   edited, and for a picture of `laurus capture`, that is the one spoken; `--language` and the viewport ask for another
   (`SpokenIn`).
+- **The language of the voices is a row of its own** beneath it, there only in a game whose voices are in several (`sound.md`, *In the language that is spoken*).
 - **A key the language lacks is said in the one the game is made in, then in English, then in any that has it**, and one no
   table has is shown as `says`, or as the key itself where that is empty. Never nothing, and each is told of once
   (`a_key_one_language_lacks_is_said_in_the_one_the_game_was_made_in_then_english_then_any`,

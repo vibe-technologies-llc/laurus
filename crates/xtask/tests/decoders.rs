@@ -524,6 +524,12 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["what_a_host_says_is_trodden_into_snow_in_any_bytes_is_read_back_or_refused"]),
     ),
     (
+        "laurus-runtime/src/net/voiced.rs",
+        TriedBy(&[
+            "the_languages_voices_are_said_to_be_heard_in_are_read_back_from_any_bytes_or_refused",
+        ]),
+    ),
+    (
         "laurus-runtime/src/net/stood.rs",
         TriedBy(&["where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused"]),
     ),

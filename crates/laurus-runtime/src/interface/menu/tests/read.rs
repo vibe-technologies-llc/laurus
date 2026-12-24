@@ -9,7 +9,7 @@ use laurus_platform::{Caps, Key, Writes};
 use super::{SIZE, Seen, opened};
 use crate::{
     game::Bound,
-    settings::{FULL, KEEPS_TO_THE_KEYBOARD, Kind, Page, Setting, title_in},
+    settings::{FULL, KEEPS_TO_THE_KEYBOARD, Kind, Page, Setting, VOICE_LANGUAGE, title_in},
 };
 
 fn is_a_button(part: &Read) -> bool {
@@ -62,6 +62,7 @@ fn every_setting_is_told_by_its_name_and_what_it_says_now() {
     let keeps = title_of(&seen, KEEPS_TO_THE_KEYBOARD);
 
     assert!(for_one.parts.iter().all(|part| part.name != keeps));
+    assert!(!seen.stage.means_something_here(VOICE_LANGUAGE));
 
     seen.stage
         .game
@@ -84,7 +85,7 @@ fn every_setting_is_told_by_its_name_and_what_it_says_now() {
         assert_eq!(named(&reading, page.title()).is, Is::Tab { is_open: true });
 
         for setting in page.settings() {
-            if seen.stage.unavailable(setting).is_some() {
+            if seen.stage.unavailable(setting).is_some() || setting == VOICE_LANGUAGE {
                 continue;
             }
 

@@ -358,6 +358,10 @@ every language*), for a text a script makes itself; what a part shows by its `ke
 writes values as `words.given` holds them, `language()` is the code of the language, and the hook `speaks(language)` is
 called of every script once it changes, or once a table was written again. They are `VERBS` of `scripted.rs`.
 
+**`voices_in()` is the code of the language voices are asked for in**, `voice_languages()` those the game has them in, none where it has them in one, and `set_voices_in(code)` chooses as the Settings do and is
+kept with them, `""` for that of the words (`a_script_has_voices_heard_in_a_language_or_as_the_words_and_in_none_that_is_not_one`). They are `VERBS` of `voices/scripted.rs`. `voices_in` is what the person of
+this machine hears, so what a script makes of it is theirs alone where several play (`sound.md`, *In the language that is spoken*).
+
 **`rumble(low, high, seconds)` shakes the pad that is played with**, the slow motor and the quick one from 0 to 1, and `rumble(low, high,
 seconds, player)` that player's alone; a plugin calls `feels` or `is_felt_by` of `Rumbling`. Several at once are the strongest of each motor, so one asked for every frame adds up to
 nothing more. It ends with the game's pause, when the window loses the keyboard, in the settings and with the scene, and is not

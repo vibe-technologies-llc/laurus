@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     thread::sleep,
     time::{Duration, Instant},
@@ -14,6 +14,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_audio::{Bands, Desk, Ears, MOST_REFLECTIONS, Piece, Sounding, VoiceId};
 use laurus_core::{Besides, Coding, Corner, Grid, span};
+use laurus_interface::Language;
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Finish, Footage, Gpu, Material, MeshId, ParcelId, Placing, Projected, Shape,
@@ -35,6 +36,8 @@ use crate::{
         ways::{group_of, is_well_heard},
     },
     subtitles::{HeardFrom, Speaking},
+    voices::{Dubbed, HeardIn, Voices},
+    watch::Eye,
 };
 
 mod developing;
@@ -95,11 +98,14 @@ impl Playhead {
 #[derive(Clone)]
 struct Opened {
     film: Film,
-    sound: Option<Piece>,
+    dubbed: Dubbed,
     left: LeftToTheProcessor,
 }
 
-type WasOpened = (String, Option<Opened>);
+enum Was {
+    Opened(Option<Box<Opened>>),
+    Dubbed(Dubbed),
+}
 
 enum Held {
     Opening,
@@ -108,8 +114,8 @@ enum Held {
 }
 
 impl Held {
-    fn of(opened: Option<Opened>) -> Self {
-        opened.map_or(Self::Missing, |opened| Self::Here(Box::new(opened)))
+    fn of(opened: Option<Box<Opened>>) -> Self {
+        opened.map_or(Self::Missing, Self::Here)
     }
 }
 
@@ -155,10 +161,12 @@ struct Wanted {
 }
 
 pub struct Films {
-    roots: Roots,
+    voices: Voices,
+    heard_in: HeardIn,
     held: HashMap<String, Held>,
-    says: Sender<WasOpened>,
-    said: Receiver<WasOpened>,
+    being_dubbed: HashSet<String>,
+    says: Sender<(String, Was)>,
+    said: Receiver<(String, Was)>,
     of: Option<WorldId>,
     playing: BTreeMap<Entity, Playing>,
     surfaces: BTreeMap<Entity, Surface>,
@@ -274,32 +282,24 @@ fn changed(
     Ok(Said::Nothing)
 }
 
-fn opened(roots: &Roots, file: &str) -> Result<Opened> {
-    let path = roots.found(file)?;
+fn opened(voices: &Voices, file: &str, heard_in: HeardIn) -> Result<Opened> {
+    let path = voices.roots().found(file)?;
 
     let film = Film::open(&path, recorded_at).map_err(|source| Error::Film {
         path: path.clone(),
         source,
     })?;
-    let sound = Piece::read_through(&path, recorded_at)
-        .inspect_err(|error| {
-            tracing::info!(
-                error = error as &dyn std::error::Error,
-                file,
-                "a video is shown without its sound"
-            );
-        })
-        .ok();
+    let dubbed = voices.read_for_a_film(file, film.lasts().unwrap_or_default(), heard_in);
 
     Ok(Opened {
         film,
-        sound,
+        dubbed,
         left: LeftToTheProcessor::default(),
     })
 }
 
-fn opened_or_said(roots: &Roots, file: &str) -> Option<Opened> {
-    opened(roots, file)
+fn opened_or_said(voices: &Voices, file: &str, heard_in: HeardIn) -> Option<Opened> {
+    opened(voices, file, heard_in)
         .inspect(|opened| tracing::info!(file, film = ?opened.film, "opened a video"))
         .inspect_err(|error| {
             tracing::error!(
@@ -479,7 +479,13 @@ impl Playing {
     }
 
     const fn is_heard(&self) -> bool {
-        self.opened.sound.is_some() && self.has_shown && !self.sound_is_over
+        self.opened.dubbed.sound.is_some() && self.has_shown && !self.sound_is_over
+    }
+
+    fn is_heard_as(&mut self, dubbed: &Dubbed, leaving: &mut Vec<VoiceId>) {
+        self.opened.dubbed = dubbed.clone();
+        self.sound_is_over = false;
+        leaving.extend(self.voice.take());
     }
 
     fn has_ended(&mut self) -> bool {
@@ -497,8 +503,10 @@ impl Films {
         let (says, said) = channel();
 
         Self {
-            roots,
+            voices: Voices::within(roots, Eye::default()),
+            heard_in: HeardIn::default(),
             held: HashMap::new(),
+            being_dubbed: HashSet::new(),
             says,
             said,
             of: None,
@@ -540,6 +548,8 @@ impl Films {
                     file: playing.file.clone(),
                     seconds: playing.seconds,
                     heard,
+                    heard_in: self.heard_in_of(&playing.file),
+                    spoken: None,
                 })
             })
             .collect()
@@ -565,8 +575,78 @@ impl Films {
     }
 
     fn takes_what_was_opened(&mut self) {
-        while let Ok((file, opened)) = self.said.try_recv() {
-            self.held.insert(file, Held::of(opened));
+        while let Ok((file, was)) = self.said.try_recv() {
+            self.takes(file, was);
+        }
+    }
+
+    fn takes(&mut self, file: String, was: Was) {
+        match was {
+            Was::Opened(opened) => {
+                self.held.insert(file, Held::of(opened));
+            }
+
+            Was::Dubbed(dubbed) => self.takes_what_was_dubbed(&file, &dubbed),
+        }
+    }
+
+    fn takes_what_was_dubbed(&mut self, file: &str, dubbed: &Dubbed) {
+        self.being_dubbed.remove(file);
+
+        if let Some(Held::Here(opened)) = self.held.get_mut(file) {
+            opened.dubbed = dubbed.clone();
+        }
+
+        for playing in self.playing.values_mut().filter(|one| one.file == file) {
+            playing.is_heard_as(dubbed, &mut self.leaving);
+        }
+    }
+
+    pub fn is_heard_in(&mut self, heard_in: HeardIn) {
+        self.heard_in = heard_in;
+
+        let heard_otherwise: Vec<(String, f64)> = self
+            .held
+            .iter()
+            .filter(|(file, _)| !self.being_dubbed.contains(*file))
+            .filter_map(|(file, held)| {
+                let Held::Here(opened) = held else {
+                    return None;
+                };
+                let is_as_asked = opened.dubbed.spoken.as_ref()?.is_as_asked(heard_in);
+
+                (!is_as_asked).then(|| (file.clone(), opened.film.lasts().unwrap_or_default()))
+            })
+            .collect();
+
+        for (file, lasts) in heard_otherwise {
+            let (voices, says) = (self.voices.clone(), self.says.clone());
+
+            self.being_dubbed.insert(file.clone());
+            rayon::spawn(move || {
+                let _reads = span("read the voices of a video");
+                let dubbed = voices.read_for_a_film(&file, lasts, heard_in);
+
+                says.send((file, Was::Dubbed(dubbed))).ok();
+            });
+        }
+    }
+
+    pub fn languages(&self) -> BTreeSet<Language> {
+        self.held
+            .values()
+            .filter_map(|held| match held {
+                Held::Here(opened) => opened.dubbed.spoken.as_ref(),
+                Held::Opening | Held::Missing => None,
+            })
+            .flat_map(|spoken| spoken.languages())
+            .collect()
+    }
+
+    pub(crate) fn heard_in_of(&self, file: &str) -> Option<Language> {
+        match self.held.get(file)? {
+            Held::Here(opened) => opened.dubbed.spoken.as_ref()?.heard_in,
+            Held::Opening | Held::Missing => None,
         }
     }
 
@@ -576,14 +656,16 @@ impl Films {
             Some(Held::Opening | Held::Missing) => None,
 
             None => {
-                let (roots, says, file) = (self.roots.clone(), self.says.clone(), file.to_owned());
+                let (voices, says, file) =
+                    (self.voices.clone(), self.says.clone(), file.to_owned());
+                let heard_in = self.heard_in;
 
                 self.held.insert(file.clone(), Held::Opening);
                 rayon::spawn(move || {
                     let _opens = span("open a video");
-                    let opened = opened_or_said(&roots, &file);
+                    let opened = opened_or_said(&voices, &file, heard_in);
 
-                    says.send((file, opened)).ok();
+                    says.send((file, Was::Opened(opened.map(Box::new)))).ok();
                 });
 
                 None
@@ -630,6 +712,12 @@ impl Films {
     ) {
         self.forgets_another_world(entities, world);
         self.takes_what_was_opened();
+        self.is_heard_in(
+            entities
+                .get_resource::<HeardIn>()
+                .copied()
+                .unwrap_or_default(),
+        );
 
         let mut wanted = Self::wanted(entities);
 
@@ -755,7 +843,7 @@ impl Films {
 
     pub(crate) fn sound_of(&self, file: &str) -> Option<&Piece> {
         match self.held.get(file)? {
-            Held::Here(opened) => opened.sound.as_ref(),
+            Held::Here(opened) => opened.dubbed.sound.as_ref(),
             Held::Opening | Held::Missing => None,
         }
     }
@@ -1038,7 +1126,7 @@ impl Films {
                 None if one.is_on_a_sheet() => continue,
                 None => heard_everywhere(one, ears),
             };
-            let Some(sound) = &playing.opened.sound else {
+            let Some(sound) = &playing.opened.dubbed.sound else {
                 continue;
             };
 
@@ -1091,7 +1179,8 @@ impl Films {
         while began.elapsed() < LONGEST_WAIT_FOR_A_FILM {
             self.follow(entities, world, Duration::ZERO, shows);
 
-            let is_opening = self.held.values().any(|held| matches!(held, Held::Opening));
+            let is_opening = !self.being_dubbed.is_empty()
+                || self.held.values().any(|held| matches!(held, Held::Opening));
             let is_rolling_up = self
                 .playing
                 .values_mut()
@@ -1102,9 +1191,7 @@ impl Films {
             }
 
             match self.said.recv_timeout(LOOKS_AGAIN_AFTER) {
-                Ok((file, opened)) => {
-                    self.held.insert(file, Held::of(opened));
-                }
+                Ok((file, was)) => self.takes(file, was),
 
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                     sleep(LOOKS_AGAIN_AFTER);

@@ -24,7 +24,8 @@ use crate::{
     preferences::Preferences,
     project::Opened,
     roots::Roots,
-    settings::{LANGUAGE, language, language_of_the_system, languages, understood},
+    settings::{LANGUAGE, VOICE_LANGUAGE, language, language_of_the_system, languages, understood},
+    voices::{HeardIn, VoicedIn},
     watch::{Eye, Watcher},
 };
 
@@ -245,6 +246,34 @@ impl WordFiles {
             SpokenIn::WhatThePersonChose => person.and_then(|person| self.spoken_by(person)),
             SpokenIn::WhatItIsMadeIn => None,
             SpokenIn::This(language) => Some(language),
+        }
+    }
+
+    pub fn voices_asked_for(
+        &self,
+        spoken: SpokenIn,
+        voiced: VoicedIn,
+        person: Option<&Preferences>,
+    ) -> HeardIn {
+        let words = self.asked_for(spoken, person);
+        let chosen_apart = person
+            .filter(|_| spoken == SpokenIn::WhatThePersonChose)
+            .and_then(|person| language(person.value(VOICE_LANGUAGE)));
+
+        let as_the_words = if matches!(spoken, SpokenIn::This(_))
+            || self.speech.languages_of_the_game().is_empty()
+        {
+            words
+        } else {
+            Some(self.speech.speaking(words).language())
+        };
+
+        HeardIn {
+            asked: match voiced {
+                VoicedIn::This(language) => Some(language),
+                VoicedIn::WhatThePersonChose => chosen_apart.or(as_the_words),
+            },
+            made_in: Some(self.made_in()),
         }
     }
 

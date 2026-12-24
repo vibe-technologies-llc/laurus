@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
     mem::take,
     path::Path,
@@ -23,6 +23,7 @@ use laurus_audio::{
     Piece, Sounding, VoiceId,
 };
 use laurus_core::span;
+use laurus_interface::Language;
 use laurus_physics::Hearing;
 use laurus_scene::{Clock, Id, Kind, Standing};
 use rayon::prelude::*;
@@ -32,7 +33,6 @@ use crate::{
         self, Face, Medium, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached,
     },
     depths::Depths,
-    error::{Error, Result},
     lips::{Voiced, faces_hear, is_a_voice},
     music::MUSIC,
     preferences::Volumes,
@@ -47,6 +47,7 @@ use crate::{
         ways::{group_of, is_well_heard, ways_made},
     },
     subtitles::{HeardFrom, Speaking},
+    voices::{self, AlsoHeardIn, HeardIn, Spoken, Voices},
     watch::{Eye, Watcher},
 };
 
@@ -62,6 +63,7 @@ const AS_FAR_AS_ONE_WALL_MOVES: f64 = 0.5;
 const SECONDS_AN_ENGINE_GLIDES_OVER: f64 = 0.1;
 const LIPS_GLIDE_TO_WHAT_IS_HEARD_OVER: f64 = 0.1;
 const LIPS_JUMP_TO_WHAT_IS_HEARD_FROM: f64 = 0.15;
+const SECONDS_BEFORE_ITS_END_THAT_ARE_ITS_END: f64 = 0.1;
 
 pub const EFFECTS: &str = "effects";
 pub const VOICES: &str = "voices";
@@ -132,7 +134,13 @@ pub struct SentTo(pub f64);
 #[derive(Clone, Copy, Debug, Component)]
 pub(crate) struct TurnIsCounted;
 
-type WasRead = (String, Option<Piece>);
+#[derive(Clone, Copy, Debug, Component)]
+pub(crate) struct IsCutShort;
+
+struct WasRead {
+    file: String,
+    heard: Option<voices::Heard>,
+}
 
 enum Held {
     Reading,
@@ -156,8 +164,10 @@ struct Playing {
     turn: u32,
     file: String,
     seconds: f64,
+    gone: f64,
     goes: f64,
     heard_later_by: f64,
+    rings_on: bool,
     arriving: Arriving,
     revs: Option<Revs>,
     voice: Option<VoiceId>,
@@ -187,6 +197,7 @@ struct Wanted {
     sent: Option<f64>,
     passes: Bands,
     is_of_a_storm: bool,
+    rings_on: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -240,8 +251,13 @@ struct Audible {
 }
 
 pub struct Sounds {
-    roots: Roots,
+    voices: Voices,
     pieces: HashMap<String, Held>,
+    spoken: HashMap<String, Arc<Spoken>>,
+    heard_in: HeardIn,
+    also: AlsoHeardIn,
+    in_step: HashSet<String>,
+    going_over: HashSet<String>,
     mouthings: HashMap<String, Arc<Mouthing>>,
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
@@ -286,18 +302,16 @@ pub(crate) fn recorded_at(path: &Path) -> io::Result<Box<dyn MediaSource>> {
     Ok(Box::new(Recorded(files::opened(path)?)))
 }
 
-fn read(roots: &Roots, file: &str) -> Result<Piece> {
-    let path = roots.found(file)?;
+fn read_or_said(
+    voices: &Voices,
+    file: &str,
+    (heard_in, goes_in_step): (HeardIn, bool),
+) -> Option<voices::Heard> {
+    match voices.read(file, heard_in, goes_in_step) {
+        Ok(heard) => {
+            tracing::info!(file, piece = ?heard.piece, "read a sound");
 
-    Piece::read_through(&path, recorded_at).map_err(|source| Error::Sound { path, source })
-}
-
-fn read_or_said(roots: &Roots, file: &str) -> Option<Piece> {
-    match read(roots, file) {
-        Ok(piece) => {
-            tracing::info!(file, ?piece, "read a sound");
-
-            Some(piece)
+            Some(heard)
         }
 
         Err(error) => {
@@ -344,7 +358,9 @@ fn settles(world: &mut World, heeded: Heeded) {
     for of in ended {
         if world.get::<GoesWhenHeard>(of).is_some() {
             world.despawn(of);
-        } else if let Some(mut sound) = world.get_mut::<Sound>(of) {
+        } else if let Some(mut sound) = world.get_mut::<Sound>(of)
+            && sound.plays
+        {
             sound.plays = false;
             sound.is_over_for_this_turn();
         }
@@ -559,12 +575,36 @@ impl Playing {
             turn: wanted.said.turn,
             file: wanted.sound.file.clone(),
             seconds: 0.0,
+            gone: 0.0,
             goes: 0.0,
             heard_later_by: 0.0,
+            rings_on: wanted.rings_on,
             arriving: Arriving::default(),
             revs: None,
             voice: None,
         }
+    }
+
+    fn sent_to(wanted: &Wanted, seconds: f64) -> Self {
+        Self {
+            seconds,
+            gone: seconds,
+            ..Self::of(wanted)
+        }
+    }
+
+    fn goes_by(&mut self, seconds: f64) {
+        self.seconds += seconds;
+        self.gone += seconds;
+    }
+
+    fn goes_on_as(&self, wanted: &Wanted) -> bool {
+        self.is_of(&wanted.said) && self.rings_on == wanted.rings_on
+    }
+
+    fn is_heard_in_another_language(&mut self, times_as_long: f64) {
+        self.seconds *= times_as_long;
+        self.heard_later_by = 0.0;
     }
 
     fn is_of(&self, sound: &Sound) -> bool {
@@ -624,8 +664,13 @@ impl Sounds {
         let (eye, written_again) = watcher.eye();
 
         Self {
-            roots,
+            voices: Voices::within(roots, eye.clone()),
             pieces: HashMap::new(),
+            spoken: HashMap::new(),
+            heard_in: HeardIn::default(),
+            also: AlsoHeardIn::default(),
+            in_step: HashSet::new(),
+            going_over: HashSet::new(),
             mouthings: HashMap::new(),
             says,
             said,
@@ -648,16 +693,78 @@ impl Sounds {
             self.eye.on(file);
         }
 
+        let (voices, heard_in) = (&self.voices, self.heard_in);
+
         let read: Vec<WasRead> = files
             .par_iter()
             .map_init(
                 || span("read sounds"),
-                |_, file| (file.clone(), read_or_said(&self.roots, file)),
+                |_, file| WasRead {
+                    file: file.clone(),
+                    heard: read_or_said(voices, file, (heard_in, false)),
+                },
             )
             .collect();
 
-        self.pieces
-            .extend(read.into_iter().map(|(file, piece)| (file, held(piece))));
+        for WasRead { file, heard } in read {
+            self.holds(file, heard);
+        }
+    }
+
+    fn holds(&mut self, file: String, heard: Option<voices::Heard>) {
+        let (piece, spoken) = heard.map_or((None, None), |heard| (Some(heard.piece), heard.spoken));
+
+        match spoken {
+            Some(spoken) => self.spoken.insert(file.clone(), spoken),
+            None => self.spoken.remove(&file),
+        };
+
+        self.mouthings.remove(&file);
+        self.pieces.insert(file, held(piece));
+    }
+
+    pub fn is_heard_in(&mut self, heard_in: HeardIn) {
+        if heard_in == self.heard_in {
+            return;
+        }
+
+        self.heard_in = heard_in;
+
+        let heard_otherwise: Vec<String> = self
+            .spoken
+            .iter()
+            .filter(|(_, spoken)| !spoken.is_as_asked(heard_in))
+            .map(|(file, _)| file.clone())
+            .collect();
+
+        for file in heard_otherwise {
+            self.goes_over_to_what_is_asked(file);
+        }
+    }
+
+    fn follows_the_languages(&mut self, world: &World) {
+        let also = world.get_resource::<AlsoHeardIn>();
+
+        if also != Some(&self.also) {
+            self.also = also.cloned().unwrap_or_default();
+        }
+
+        self.is_heard_in(world.get_resource::<HeardIn>().copied().unwrap_or_default());
+    }
+
+    pub fn languages(&self) -> BTreeSet<Language> {
+        self.spoken
+            .values()
+            .flat_map(|spoken| spoken.languages())
+            .collect()
+    }
+
+    pub(crate) fn heard_in_of(&self, file: &str) -> Option<Language> {
+        self.spoken.get(file)?.heard_in
+    }
+
+    pub(crate) fn spoken(&self, file: &str) -> Option<&Arc<Spoken>> {
+        self.spoken.get(file)
     }
 
     fn piece(&mut self, file: &str) -> Option<Piece> {
@@ -722,30 +829,95 @@ impl Sounds {
     }
 
     fn sends_for(&self, file: String) {
-        let (roots, says) = (self.roots.clone(), self.says.clone());
+        let (voices, says) = (self.voices.clone(), self.says.clone());
+        let asked = (self.heard_in, self.in_step.contains(&file));
 
         rayon::spawn(move || {
             let _reads = span("read a sound");
-            let piece = read_or_said(&roots, &file);
+            let heard = read_or_said(&voices, &file, asked);
 
-            says.send((file, piece)).ok();
+            says.send(WasRead { file, heard }).ok();
         });
     }
 
-    pub fn read_again_what_was_written_again(&self) {
-        for file in self.written_again.try_iter() {
+    fn goes_over_to_what_is_asked(&mut self, file: String) {
+        if self.going_over.insert(file.clone()) {
             self.sends_for(file);
         }
     }
 
-    pub(crate) fn lasts_of(&self, file: &str) -> Option<f64> {
-        match self.pieces.get(file)? {
-            Held::Here(piece) => Some(piece.lasts().as_secs_f64()),
-            Held::Reading | Held::Missing => None,
+    pub fn read_again_what_was_written_again(&mut self) {
+        let written_again: HashSet<String> = self.written_again.try_iter().collect();
+
+        for written in &written_again {
+            if let Some(folder) = self.voices.forgets_what_lies_in(written) {
+                self.looks_again_beside_what_lies_in(&folder);
+            }
+
+            let is_beside: Vec<String> = self
+                .spoken
+                .iter()
+                .filter(|(_, spoken)| spoken.files().any(|file| file == written))
+                .map(|(file, _)| file.clone())
+                .collect();
+
+            for file in is_beside {
+                self.sends_for(file);
+            }
+
+            if self.pieces.contains_key(written) {
+                self.sends_for(written.clone());
+            }
         }
     }
 
+    fn looks_again_beside_what_lies_in(&self, folder: &str) {
+        for file in self
+            .pieces
+            .keys()
+            .filter(|file| voices::folder_of(file) == folder)
+        {
+            let there = self.voices.beside(file);
+            let is_as_it_was = match self.spoken.get(file) {
+                Some(spoken) => spoken.files().eq(there.values().map(String::as_str)),
+                None => there.is_empty(),
+            };
+
+            if !is_as_it_was {
+                self.sends_for(file.clone());
+            }
+        }
+    }
+
+    pub(crate) fn lasts_of(&self, file: &str) -> Option<f64> {
+        let Held::Here(piece) = self.pieces.get(file)? else {
+            return None;
+        };
+
+        Some(match self.spoken.get(file) {
+            Some(spoken) if !self.also.others.is_empty() => {
+                spoken.lasts_for_all(self.heard_in, &self.also)
+            }
+
+            _ => piece.lasts().as_secs_f64(),
+        })
+    }
+
     pub(crate) fn came(&mut self, file: &str) -> Option<Option<Piece>> {
+        if !self.in_step.contains(file) {
+            self.in_step.insert(file.to_owned());
+        }
+
+        if self
+            .spoken
+            .get(file)
+            .is_some_and(|spoken| !spoken.is_in_step())
+        {
+            self.goes_over_to_what_is_asked(file.to_owned());
+
+            return None;
+        }
+
         let piece = self.piece(file);
 
         match self.pieces.get(file) {
@@ -827,7 +999,7 @@ impl Sounds {
     pub(crate) fn wait_for_what_is_being_read(&mut self) {
         let is_reading = |held: &Held| matches!(held, Held::Reading);
 
-        while self.pieces.values().any(is_reading) {
+        while self.pieces.values().any(is_reading) || !self.going_over.is_empty() {
             let Ok(read) = self.said.recv_timeout(LONGEST_READING) else {
                 break;
             };
@@ -847,13 +1019,37 @@ impl Sounds {
     }
 
     fn takes(&mut self, read: impl IntoIterator<Item = WasRead>, mut desk: Option<&mut Desk>) {
-        for (file, piece) in read {
-            let goes_on_as_it_was =
-                piece.is_none() && matches!(self.pieces.get(&file), Some(Held::Here(_)));
+        for WasRead { file, heard } in read {
+            self.going_over.remove(&file);
+
+            let before = match self.pieces.get(&file) {
+                Some(Held::Here(piece)) => Some(piece.lasts().as_secs_f64()),
+                Some(Held::Reading | Held::Missing) | None => None,
+            };
+            let goes_on_as_it_was = heard.is_none() && before.is_some();
 
             if goes_on_as_it_was {
                 continue;
             }
+
+            let spoken = heard.as_ref().and_then(|heard| heard.spoken.as_deref());
+            let is_no_longer_asked_for =
+                spoken.is_some_and(|spoken| !spoken.is_as_asked(self.heard_in));
+
+            if is_no_longer_asked_for {
+                self.goes_over_to_what_is_asked(file);
+
+                continue;
+            }
+
+            let heard_in = spoken.and_then(|spoken| spoken.heard_in);
+            let was_heard_in = self.spoken.get(&file).and_then(|spoken| spoken.heard_in);
+
+            let times_as_long = heard
+                .as_ref()
+                .zip(before)
+                .filter(|_| heard_in != was_heard_in)
+                .map(|(heard, before)| heard.piece.lasts().as_secs_f64() / before);
 
             let of_the_file = self
                 .playing
@@ -861,6 +1057,10 @@ impl Sounds {
                 .filter(|playing| playing.file == file);
 
             for playing in of_the_file {
+                if let Some(times_as_long) = times_as_long {
+                    playing.is_heard_in_another_language(times_as_long);
+                }
+
                 if let Some(voice) = playing.voice.take()
                     && let Some(desk) = &mut desk
                 {
@@ -868,8 +1068,7 @@ impl Sounds {
                 }
             }
 
-            self.mouthings.remove(&file);
-            self.pieces.insert(file, held(piece));
+            self.holds(file, heard);
         }
     }
 
@@ -880,7 +1079,9 @@ impl Sounds {
                 let sound = world.get::<Sound>(*of)?;
                 let at = world.get::<Standing>(*of)?.at;
 
-                if !sound.plays || sound.file != playing.named || sound.file.is_empty() {
+                let is_heard = sound.plays || playing.rings_on;
+
+                if !is_heard || sound.file != playing.named || sound.file.is_empty() {
                     return None;
                 }
 
@@ -899,6 +1100,8 @@ impl Sounds {
                     file: playing.file.clone(),
                     seconds: playing.seconds,
                     heard,
+                    heard_in: self.heard_in_of(&playing.file),
+                    spoken: self.spoken.get(&playing.file).cloned(),
                 })
             })
             .collect()
@@ -946,6 +1149,7 @@ impl Sounds {
         on_sheets: &[OnASheet],
         really_passed: Duration,
     ) -> Vec<(Entity, Sounding)> {
+        self.follows_the_languages(world);
         self.takes_what_was_read(desk.as_deref_mut());
 
         if let Some(desk) = &mut desk {
@@ -1013,6 +1217,8 @@ impl Sounds {
             })
             .collect();
 
+        let rings_on = self.those_that_ring_on(world);
+
         sounding
             .into_iter()
             .map(|(of, said, at, sent)| {
@@ -1028,6 +1234,7 @@ impl Sounds {
                         sent,
                         passes: Bands::OPEN,
                         is_of_a_storm: false,
+                        rings_on: false,
                     };
                 };
                 let cued = self.cued((of, by), &said, at, seconds);
@@ -1041,12 +1248,58 @@ impl Sounds {
                     at,
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
+                    rings_on: false,
                 }
+            })
+            .chain(rings_on)
+            .collect()
+    }
+
+    fn those_that_ring_on(&self, world: &World) -> Vec<Wanted> {
+        self.playing
+            .iter()
+            .filter_map(|(of, playing)| {
+                let named = self.spoken.get(&playing.file)?.lasts_as_named();
+                let sound = world.get::<Sound>(*of)?;
+
+                let would_have_been_over =
+                    playing.gone >= named - SECONDS_BEFORE_ITS_END_THAT_ARE_ITS_END;
+                let goes_on_for_longer = self.lasts_of(&playing.file)? > named;
+                let has_only_stopped = !sound.plays && !sound.loops && sound.file == playing.named;
+
+                if !would_have_been_over
+                    || !goes_on_for_longer
+                    || !has_only_stopped
+                    || world.get::<IsCutShort>(*of).is_some()
+                {
+                    return None;
+                }
+
+                let said = Sound {
+                    turn: playing.turn,
+                    plays: true,
+                    ..sound.clone()
+                };
+                let by = whose_turn(world, *of, &said);
+
+                Some(Wanted {
+                    of: *of,
+                    sound: said.as_heard(&by, &playing.file),
+                    by,
+                    said,
+                    at: world.get::<Standing>(*of)?.at,
+                    sent: None,
+                    passes: Bands::OPEN,
+                    is_of_a_storm: false,
+                    rings_on: true,
+                })
             })
             .collect()
     }
 
     pub(crate) fn counts(&mut self, world: &mut World, passed: Duration) {
+        self.follows_the_languages(world);
+
         let clock = *world.resource::<Clock>();
         let wanted = self.wanted(world);
 
@@ -1065,13 +1318,14 @@ impl Sounds {
                 continue;
             };
 
-            let begins = || Playing {
-                seconds: one.sent.unwrap_or_default(),
-                ..Playing::of(one)
-            };
+            let begins = || Playing::sent_to(one, one.sent.unwrap_or_default());
             let playing = self.playing.entry(one.of).or_insert_with(begins);
 
-            if one.sent.is_some() || !playing.is_of(&one.said) {
+            if one.rings_on {
+                playing.rings_on = true;
+            }
+
+            if one.sent.is_some() || !playing.goes_on_as(one) {
                 *playing = begins();
             }
 
@@ -1087,7 +1341,7 @@ impl Sounds {
                 (false, false) => clock.passed.as_secs_f64(),
             };
 
-            playing.seconds += went * pitch;
+            playing.goes_by(went * pitch);
 
             let over_by = (playing.seconds - lasts) / pitch;
 
@@ -1115,7 +1369,11 @@ impl Sounds {
     }
 
     fn those_that_stopped_are_over(&self, world: &mut World, wanted: &[Wanted]) {
-        let is_wanted: HashSet<Entity> = wanted.iter().map(|wanted| wanted.of).collect();
+        let is_wanted: HashSet<Entity> = wanted
+            .iter()
+            .filter(|wanted| !wanted.rings_on)
+            .map(|wanted| wanted.of)
+            .collect();
         let mut counted = world.query_filtered::<Entity, With<TurnIsCounted>>();
 
         let counted: HashSet<Entity> = counted.iter(world).collect();
@@ -1135,6 +1393,14 @@ impl Sounds {
 
         for of in counted {
             world.entity_mut(of).remove::<TurnIsCounted>();
+        }
+
+        let mut cut_short = world.query_filtered::<Entity, With<IsCutShort>>();
+
+        let cut_short: Vec<Entity> = cut_short.iter(world).collect();
+
+        for of in cut_short {
+            world.entity_mut(of).remove::<IsCutShort>();
         }
     }
 
@@ -1187,6 +1453,7 @@ impl Sounds {
                     sent: strikes.map(|thunder| thunder.since),
                     passes,
                     is_of_a_storm: true,
+                    rings_on: false,
                 })
             })
             .collect()
@@ -1200,6 +1467,7 @@ impl Sounds {
         (cued, strays): (&[Cued], f64),
         passed: Duration,
     ) -> bool {
+        self.follows_the_languages(world);
         self.takes_what_was_read(desk.as_deref_mut());
 
         if let Some(desk) = &mut desk {
@@ -1243,6 +1511,7 @@ impl Sounds {
                     sent: has_strayed.then_some(seconds),
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
+                    rings_on: false,
                 })
             })
             .collect();
@@ -1265,7 +1534,13 @@ impl Sounds {
     }
 
     pub(crate) fn lends(&mut self, file: &str, piece: &Piece) {
-        if !self.pieces.contains_key(file) {
+        let is_lent_already = matches!(
+            self.pieces.get(file),
+            Some(Held::Here(held)) if held.is_the_very(piece)
+        );
+
+        if !is_lent_already {
+            self.mouthings.remove(file);
             self.pieces
                 .insert(file.to_owned(), Held::Here(piece.clone()));
         }
@@ -1417,10 +1692,16 @@ impl Sounds {
                 (passing.in_the_world, passing.pace)
             };
 
+            if one.rings_on
+                && let Some(playing) = self.playing.get_mut(of)
+            {
+                playing.rings_on = true;
+            }
+
             if self
                 .playing
                 .get(of)
-                .is_some_and(|playing| !playing.is_of(said))
+                .is_some_and(|playing| !playing.goes_on_as(one))
                 && let Some(voice) = self.playing.remove(of).and_then(|playing| playing.voice)
                 && let Some(desk) = &mut desk
             {
@@ -1428,13 +1709,7 @@ impl Sounds {
             }
 
             if let Some(seconds) = *sent {
-                let was = self.playing.insert(
-                    *of,
-                    Playing {
-                        seconds,
-                        ..Playing::of(one)
-                    },
-                );
+                let was = self.playing.insert(*of, Playing::sent_to(one, seconds));
 
                 heeded.sent.push(*of);
                 heeded.turned.push((*of, said.turn));
@@ -1445,6 +1720,13 @@ impl Sounds {
                     desk.leave(voice);
                 }
             }
+
+            let lasts = piece.lasts().as_secs_f64();
+            let is_over_at = if sound.loops {
+                lasts
+            } else {
+                self.lasts_of(&sound.file).unwrap_or(lasts)
+            };
 
             let playing = self.playing.entry(*of).or_insert_with(|| Playing::of(one));
             let revved = working.map(|working| playing.revs_toward(sound, working.wanted, passed));
@@ -1486,16 +1768,14 @@ impl Sounds {
                 continue;
             }
 
-            let lasts = piece.lasts().as_secs_f64();
-
             playing.goes = if passing.pace > 0.0 {
                 heard.pace() / passing.pace
             } else {
                 0.0
             };
-            playing.seconds += passed * heard.pace() / pace;
+            playing.goes_by(passed * heard.pace() / pace);
 
-            let over_by = (playing.seconds - lasts) / f64::from(sound.pitch);
+            let over_by = (playing.seconds - is_over_at) / f64::from(sound.pitch);
             let is_through = over_by >= 0.0;
 
             if sound.loops {
@@ -1563,6 +1843,7 @@ impl Sounds {
         playing.turn = come.turn;
         playing.file.clone_from(&come.sound.file);
         playing.seconds = come.seconds * f64::from(come.sound.pitch);
+        playing.gone = playing.seconds;
         playing.heard_later_by = 0.0;
         playing.voice = None;
 
@@ -1694,6 +1975,7 @@ impl Sounds {
                 match playing.voice {
                     Some(voice) => desk.hear(voice, one.heard),
                     None if ended.contains(&one.of) => {}
+                    None if !one.loops && playing.seconds >= one.piece.lasts().as_secs_f64() => {}
 
                     None => {
                         playing.voice =

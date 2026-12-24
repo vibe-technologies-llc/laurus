@@ -18,7 +18,7 @@ use crate::{
     game::STEP,
     motion::{Acted, Latecomers, LedByAnAct, Motion, Posture, Rigs, SetAt, carried, has_acted},
     music::Music,
-    sound::{SentTo, Sound, TurnIsCounted},
+    sound::{IsCutShort, SentTo, Sound, TurnIsCounted},
     verbs::{tells, tells_it_and_all_above},
 };
 
@@ -289,6 +289,12 @@ impl Rolling {
             },
         );
         self.lands(world, laid, lasts);
+
+        for (cue, said) in laid.cues.iter().filter(|(_, said)| !said.goes_on) {
+            if let Some(of) = named(world, *cue, &said.of) {
+                world.entity_mut(of).insert(IsCutShort);
+            }
+        }
     }
 
     fn goes(&mut self, world: &mut World, laid: &Laid, until: Until) {

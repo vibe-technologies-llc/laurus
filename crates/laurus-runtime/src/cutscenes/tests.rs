@@ -18,6 +18,7 @@ use crate::{
     person::ON_FOOT,
     roots::Roots,
     sound::{SentTo, Sound, Sounds},
+    voices::tests::{Folder, a_tone, asked},
     watch::Watcher,
 };
 
@@ -1140,4 +1141,117 @@ fn a_cutscene_taken_up_halfway_is_heard_in_the_files_it_would_have_been() {
     }
 
     assert!(watched.turn("field") > 1);
+}
+
+const TWO_LINES: &str = r#"laurus = "scene"
+version = 1
+
+[entities.arrival]
+cutscene = { plays = true, lasts = 3 }
+
+[entities.greets]
+parent = "arrival"
+cue = { begins = 0.5, lasts = 0.5, of = "guard" }
+
+[entities.asks]
+parent = "arrival"
+cue = { begins = 1.5, lasts = 0.5, of = "guard" }
+
+[entities.guard]
+place = {}
+sound = { file = "one.wav\ntwo.wav", plays = false }
+"#;
+
+struct Said {
+    game: Game,
+    sounds: Sounds,
+    _folder: Folder,
+}
+
+impl Said {
+    fn in_language(scene: &Scene, language: Option<&'static str>) -> Self {
+        let folder = Folder::holding([
+            ("one.wav", a_tone(0.5, 300.0)),
+            ("two.wav", a_tone(0.5, 300.0)),
+            ("one.de.wav", a_tone(0.8, 300.0)),
+            ("two.de.wav", a_tone(0.8, 300.0)),
+            ("one.fr.wav", a_tone(0.2, 300.0)),
+            ("two.fr.wav", a_tone(0.2, 300.0)),
+        ]);
+        let roots = folder.roots();
+
+        let mut sounds = Sounds::within(roots.clone(), &Watcher::within(roots));
+        let mut game = begun(scene);
+
+        sounds.is_heard_in(asked(language));
+        sounds.bring(&["one.wav".to_owned(), "two.wav".to_owned()].into());
+        game.world.insert_resource(asked(language));
+
+        Self {
+            game,
+            sounds,
+            _folder: folder,
+        }
+    }
+
+    fn goes_on_for(&mut self, seconds: f64, frames_a_second: u32) {
+        let frame = Duration::from_secs(1) / frames_a_second;
+
+        for _ in 0..(seconds * f64::from(frames_a_second)).round() as u32 {
+            self.game.advance(frame);
+            self.sounds.counts(&mut self.game.world, frame);
+        }
+    }
+
+    fn ends_as(mut self, frames_a_second: u32) -> Scene {
+        self.goes_on_for(4.0, frames_a_second);
+
+        snapshot(&mut self.game)
+    }
+}
+
+#[test]
+fn a_cutscene_leaves_all_as_it_would_whatever_its_lines_are_said_in() {
+    let scene = read(TWO_LINES);
+
+    let as_made = Said::in_language(&scene, None).ends_as(60);
+
+    for frames_a_second in RATES {
+        for language in [None, Some("de"), Some("fr")] {
+            let said = Said::in_language(&scene, language).ends_as(frames_a_second);
+
+            assert_eq!(said, as_made, "{language:?} at {frames_a_second}");
+        }
+    }
+
+    let mut said = Said::in_language(&scene, Some("de"));
+
+    said.goes_on_for(4.0, 60);
+
+    assert_eq!(part::<Sound>(&said.game, "guard").turn, 2);
+    assert!(!part::<Sound>(&said.game, "guard").plays);
+}
+
+#[test]
+fn a_save_made_in_the_middle_of_a_line_comes_back_to_the_same_end_in_another_language() {
+    let scene = read(TWO_LINES);
+
+    let as_made = Said::in_language(&scene, None).ends_as(60);
+
+    for frames_a_second in RATES {
+        for [saved_in, opened_in] in [
+            [Some("de"), None],
+            [None, Some("de")],
+            [Some("fr"), Some("de")],
+        ] {
+            let mut saved = Said::in_language(&scene, saved_in);
+
+            saved.goes_on_for(1.75, frames_a_second);
+
+            let halfway = snapshot(&mut saved.game).written(saved.game.registry());
+            let opened = Said::in_language(&read(&halfway), opened_in).ends_as(frames_a_second);
+
+            assert_eq!(opened, as_made, "{saved_in:?} {opened_in:?}");
+        }
+    }
 }

@@ -425,6 +425,13 @@ far where it says so, some 40 bytes, once, on the `Reliable` channel. It is felt
 - **One a script there makes alone stays theirs** (`a_jolt_a_script_of_who_joined_makes_alone_stays_theirs`), as all that shows on their screen.
 - **No more is heard than can be felt**: the last 64 of the host, 16 to a message, and none that is over by the time it is told, so who joins late hears of none before.
 
+## Voices
+
+Each hears voices in the language of their own Settings. So that a line is over for all at one moment, who joins tells the host the language they ask for and the host tells each the languages of all, each
+as it changes, on the `Reliable` channel (`voiced.rs`, kept in the world as `AlsoHeardIn`); a sound is over with the longest of them (`sound.md`,
+`a_line_lasts_as_long_for_whoever_plays_together_though_each_hears_it_in_their_own_language`). A served game hears none of its own and goes by those who joined. A script on the host cannot ask what who
+joined hears. What skips a cutscene for all cuts a line that rings on at the host; at who joined it is heard to its end.
+
 ## Cutscenes
 
 Which cutscene plays, where it is, how fast it goes and how it was over is told on the `Reliable` channel (`rolls.rs`), ahead of
@@ -594,5 +601,5 @@ wheels the host takes them by, and is put right where the host has it otherwise 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
 it and says nothing, what a rendezvous is asked and told is read back as written, what a host tells is followed or refused
-whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, which cutscenes play, what jolts the view, where one stands, the steps of one who joined and the number a host
+whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, which cutscenes play, what languages voices are heard in, what jolts the view, where one stands, the steps of one who joined and the number a host
 tells them are read back as written or refused.

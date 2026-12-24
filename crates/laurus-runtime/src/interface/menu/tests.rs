@@ -1,7 +1,13 @@
 mod bound;
 mod read;
 
-use std::{env, fs, path::PathBuf, process, time::Duration};
+use std::{
+    collections::BTreeSet,
+    env, fs,
+    path::PathBuf,
+    process, thread,
+    time::{Duration, Instant},
+};
 
 use laurus_interface::{Interface, Rect};
 use laurus_platform::{
@@ -14,12 +20,14 @@ use crate::{
     capture::without_a_window,
     game::Game,
     interface::Words,
-    settings::{Change, LANGUAGE, Page, Setting, WORDS},
+    settings::{Change, LANGUAGE, Page, Setting, VOICE_LANGUAGE, WORDS},
     stage::{Folders, Stage},
     upscaling::MAY_RUN_ANOTHER_MODEL,
+    voices::{HeardIn, VoicesWished, tests::a_tone},
 };
 
 const A_FRAME: Duration = Duration::from_millis(16);
+const LONGEST_LOOKED_FOR: Duration = Duration::from_secs(20);
 const SIZE: Size = Size {
     width: 1920,
     height: 1080,
@@ -426,6 +434,87 @@ fn the_menu_speaks_the_language_as_it_is_chosen_and_offers_only_those_the_game_h
     seen.taps(&[Key::Enter]);
 
     assert_eq!(seen.stage.setting(LANGUAGE), LANGUAGE.default);
+}
+
+#[test]
+fn the_voices_have_a_language_of_their_own_only_in_a_game_that_has_them_in_several() {
+    let named = "voiced";
+    let written_into = Scratch(folder_of(named));
+    let without_voices = opened("unvoiced");
+
+    fs::create_dir_all(written_into.0.join("said")).expect("a folder");
+    fs::write(
+        written_into.0.join("project.toml"),
+        "laurus = \"project\"\nversion = 2\nname = \"Voiced\"\nopens = \"scene.toml\"\nlanguage = \"en\"\n",
+    )
+    .expect("a project");
+
+    for (file, hertz) in [("said/hello.wav", 220.0), ("said/hello.de.wav", 440.0)] {
+        fs::write(written_into.0.join(file), a_tone(0.1, hertz)).expect("a voice");
+    }
+
+    let Some(((_, _, unvoiced), (scratch, gpu, mut seen))) = without_voices.zip(opened(named))
+    else {
+        return;
+    };
+
+    assert!(!unvoiced.stage.means_something_here(VOICE_LANGUAGE));
+
+    let looked_for_since = Instant::now();
+
+    while !seen.stage.means_something_here(VOICE_LANGUAGE) {
+        assert!(looked_for_since.elapsed() < LONGEST_LOOKED_FOR);
+
+        thread::sleep(A_FRAME);
+    }
+
+    let heard_in = |seen: &Seen| *seen.stage.game.world.resource::<HeardIn>();
+
+    seen.menu.build(&seen.stage, false);
+    seen.goes_down_to(VOICE_LANGUAGE);
+
+    assert_eq!(seen.stage.voice_languages(), BTreeSet::from(["de", "en"]));
+    assert!(seen.words().contains(&"Voice language".to_owned()));
+    assert!(seen.words().contains(&"Like the words".to_owned()));
+
+    seen.taps(&[Key::Enter]);
+    seen.hears(&[]);
+
+    assert!(seen.words().contains(&"English".to_owned()));
+    assert_eq!(heard_in(&seen).asked, Some("en"));
+
+    seen.taps(&[Key::Enter]);
+    seen.hears(&[]);
+
+    assert!(seen.words().contains(&"German".to_owned()));
+    assert_eq!(heard_in(&seen).asked, Some("de"));
+    assert_eq!(seen.stage.speech_as_asked().language(), "en");
+
+    seen.stage.keep_what_is_preferred();
+
+    let again = opened_again(&scratch, &gpu);
+
+    assert_eq!(again.game.world.resource::<HeardIn>().asked, Some("de"));
+
+    seen.taps(&[Key::Enter]);
+
+    assert_eq!(seen.stage.setting(VOICE_LANGUAGE), VOICE_LANGUAGE.default);
+
+    seen.stage
+        .game
+        .world
+        .insert_resource(VoicesWished(Some("de")));
+    seen.stage.follow_the_language();
+
+    assert_eq!(heard_in(&seen).asked, Some("de"));
+    assert_eq!(
+        seen.stage.shown_by(
+            &seen.stage.speech_as_asked(),
+            VOICE_LANGUAGE,
+            seen.stage.setting(VOICE_LANGUAGE)
+        ),
+        "German"
+    );
 }
 
 #[test]

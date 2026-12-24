@@ -63,6 +63,7 @@ depth_of_field = "Depth of field"
 motion_blur = "Motion blur"
 less_motion = "Less motion"
 language = "Language"
+voice_language = "Voice language"
 whole = "Master"
 effects = "Effects"
 music = "Music"
@@ -114,6 +115,9 @@ speakers = "Speakers"
 [engine.choice.crouch]
 hold = "Hold"
 press-once = "Press once"
+
+[engine.choice.voice_language]
+like-the-words = "Like the words"
 
 [engine.choice.language]
 automatic = "Automatic"

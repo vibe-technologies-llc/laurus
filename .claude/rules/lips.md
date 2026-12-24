@@ -57,6 +57,8 @@ sound, `Faces` (`lips.rs`) whose mouth it is, and `Speaks` (`lips/families.rs`) 
   voice, and its own count where nobody could hear it. A frame reads it where the sound will be when it is shown, by how fast it goes, so it
   is alike at any frame rate, pace and pitch (`a_mouth_is_shaped_the_same_at_any_frame_rate`,
   `a_paused_world_holds_the_mouth_and_one_at_half_its_pace_moves_it_half_as_fast`, `a_mouth_follows_a_voice_heard_quicker`).
+- **Lips say the file that is heard**, so they go by the voice of the language it is heard in and go over to another with it
+  (`lips_say_what_is_heard_and_go_over_to_another_language_in_the_middle_of_a_line`).
 - **Nothing of it is saved**: it is worked out from where the sound is, which a cutscene taken up halfway says
   (`a_line_of_a_cutscene_is_spoken_kept_halfway_and_skipped_with_the_mouth_shut`). A voice cut short lets the mouth go over
   `SECONDS_A_MOUTH_IS_LET_GO_OVER` (`a_mouth_is_let_go_smoothly_when_its_voice_is_cut_short`).

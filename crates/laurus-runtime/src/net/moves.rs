@@ -58,6 +58,7 @@ pub enum Garbled {
     NoSuchLimbs(usize),
     NoTurn,
     TooManyWheels(usize),
+    NoSuchLanguage,
 }
 
 impl From<Unpacking> for Garbled {

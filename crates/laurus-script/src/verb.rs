@@ -66,6 +66,7 @@ pub enum Refuses {
     NoSuchState,
     NotToBeSaid,
     NotToBeRecorded,
+    NoSuchLanguage,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -136,6 +137,8 @@ pub enum Refusal {
     NotToBeSaid { name: String },
     #[error("a number that is none, or what holds others too deep, is not recorded")]
     NotToBeRecorded,
+    #[error("{code} is no language the engine knows: a code of two letters is, as en")]
+    NoSuchLanguage { code: String },
     #[error("{what} may change the world, and the condition of a mark only asks")]
     OnlyAsked { what: String },
 }
@@ -264,6 +267,7 @@ impl fmt::Display for Refuses {
             Self::NoSuchKindOfTile => "when the tilemap has no kind of that name",
             Self::NoSuchState => "when nothing below the entity's mind is an intent of that name",
             Self::NotToBeSaid => "when a value is neither a number nor a text",
+            Self::NoSuchLanguage => "when no language has that code",
 
             Self::NotToBeRecorded => {
                 "when what is recorded holds a number that is none, or others too deep within each other"
@@ -311,6 +315,7 @@ impl Refusal {
             Self::NoSuchState { .. } => Refuses::NoSuchState,
             Self::NotToBeSaid { .. } => Refuses::NotToBeSaid,
             Self::NotToBeRecorded => Refuses::NotToBeRecorded,
+            Self::NoSuchLanguage { .. } => Refuses::NoSuchLanguage,
         })
     }
 }

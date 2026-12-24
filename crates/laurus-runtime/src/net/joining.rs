@@ -31,6 +31,7 @@ use crate::{
         stood::{Stood, stood_read},
         tides,
         trodden::tracks_read,
+        voiced::HeardBy,
     },
     person::ON_FOOT,
     record::Record,
@@ -53,6 +54,8 @@ pub(super) struct Joined {
     pub(super) follower: Option<Follower>,
     pub(super) has_said_what_is_left_out: bool,
     pub(super) files: Compared,
+    pub(super) voices: HeardBy,
+    pub(super) voices_told: Option<HeardBy>,
 }
 
 fn led_here(world: &mut World, plays: Option<Player>) -> EntityHashSet {
@@ -451,6 +454,8 @@ impl Joined {
             follower: None,
             has_said_what_is_left_out: false,
             files: Compared::default(),
+            voices: HeardBy::new(),
+            voices_told: None,
         }
     }
 

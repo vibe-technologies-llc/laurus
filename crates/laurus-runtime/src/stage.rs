@@ -128,6 +128,7 @@ use crate::{
     terrains::{Sight, Terrains},
     upscaling,
     verbs::PointerHeldBy,
+    voices::{VoicedIn, VoicesOfTheGame},
     waiting::Tidings,
     watch::{Eye, Watcher},
     water::Waters,
@@ -232,6 +233,8 @@ pub struct Stage {
     shared_values: SharedValueFiles,
     words: WordFiles,
     spoken: SpokenIn,
+    voiced: VoicedIn,
+    voices: VoicesOfTheGame,
     pub(crate) sounds: Sounds,
     captions: Captions,
     shown: Shown,
@@ -781,8 +784,13 @@ impl Stage {
         let played_by = (opened_to == OpenedTo::Play).then_some(&preferences);
 
         let speech = words.speech().speaking(words.asked_for(spoken, played_by));
+        let voiced = *game.world.get_resource_or_init::<VoicedIn>();
+        let heard_in = words.voices_asked_for(spoken, voiced, played_by);
+        let voices = VoicesOfTheGame::looked_for_in(roots.project(), words.made_in());
 
         game.world.insert_resource(speech.clone());
+        game.world.insert_resource(heard_in);
+        game.world.insert_resource(voices.clone());
 
         tidings.tell_of_the_panel(
             gpu,
@@ -884,6 +892,7 @@ impl Stage {
 
         let edited = match opened_to {
             OpenedTo::Play => {
+                sounds.is_heard_in(heard_in);
                 sounds.bring(&sounds_of(&written));
                 begun_or_come_back(&mut game, &began, leaving_regions, saved)?;
                 scripts.bring_what_is_asked_for(&mut game.world);
@@ -950,6 +959,8 @@ impl Stage {
             shared_values,
             words,
             spoken,
+            voiced,
+            voices,
             sounds,
             captions,
             shown: Shown::default(),
@@ -1320,6 +1331,12 @@ impl Stage {
 
         game.world
             .insert_resource(self.words.speech().speaking(asked));
+        game.world.insert_resource(self.words.voices_asked_for(
+            self.spoken,
+            self.voiced,
+            Some(&self.preferences),
+        ));
+        game.world.insert_resource(self.voices.clone());
 
         if let Err(error) = game.world.resource_mut::<Bound>().0.wishes_are(wishes) {
             tracing::warn!(

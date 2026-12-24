@@ -129,6 +129,10 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
 - **`video` is a part** (`Video`, `films.rs`): its file, whether it plays, is paused or loops, whether it fills the
   screen or stands as a sheet `wide` metres across that glows at `nits` for working white, its decibels and its group
   (`CUTSCENES` by default, a volume of its own). `Playhead` beside it says where it stands and takes a place sought.
+- **A film is heard in the language of the voices** (`sound.md`, *In the language that is spoken*): `intro.de.opus` beside `intro.webm` is heard in place of the film's own sound (`Dubbed`), any file a
+  sound can be, so a film may hold no sound at all and speak several languages (`a_film_without_a_sound_of_its_own_is_heard_in_the_languages_that_lie_beside_it`). The picture stays the film's and is as
+  long. Changed in the middle, the other is read off the frame and heard from the same moment
+  (`a_film_is_heard_in_the_language_of_the_voices_and_goes_over_to_another_where_it_is`).
 - **`Films` runs them all**: a file is opened on rayon with its sound (`Piece::read_through` over the same bytes), then
   rolled. Its clock starts at its first still, runs on the frame's own time when it fills the screen and on the world's
   when it stands in it (held while the world is paused), and stands still while it is paused. When its sound is heard,
@@ -218,6 +222,9 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
   words and what holds them grow) and, for all words, in which language. All three are kept in `preferences.toml` and followed as they
   change. While a scene is edited nothing is said but
   what a cutscene's timeline cues at the moment it stands at (`cutscenes.md`).
+- **Subtitles are those of the words and keep pace with the voice**: `line.fr.vtt` is timed by the French voice of the line (`sound.md`, *In the language that is spoken*), and while another is heard its
+  times are stretched to that one's length (`TimedBy`). `line.de.fr.vtt`, French words laid out for the German voice, goes before it and is shown as it is written
+  (`subtitles_are_those_of_the_words_and_keep_pace_with_the_voice_that_is_heard`).
 - **Packing**: an export packs the subtitles beside every sound or video it gathers from outside the project
   (`names_beside`), as everything inside the project goes anyway
   (`the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_found`).

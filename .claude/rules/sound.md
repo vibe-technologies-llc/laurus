@@ -317,6 +317,41 @@ water; and either way across the face
   (`who_joined_hears_the_same_file_each_time_as_the_host_and_as_a_host_that_nobody_hears`,
   `a_world_that_nobody_hears_counts_the_same_turns_as_one_that_is_heard`). A sound ends there too for that, and one whose file it was not given goes on.
 
+## In the language that is spoken
+
+- **The file of a language lies beside a voice as its subtitles do** (`voices.rs`): `line.de.ogg` beside `line.ogg`, in a code of the Settings and in whichever form a sound has
+  (`voices_are_found_beside_the_file_a_scene_names_in_whichever_form_they_are`); the same form is taken before another. A scene, a prefab, a script and a plugin go on naming one file, and the
+  file named is the voice as it was made. Everything about a sound is held by that name (`Sounds`), and `Spoken` says which language it is heard in and how long each lasts.
+- **Any `sound` may have them, by its files alone.** No group and no part says so, since what a game names a group is its own. A sound with none pays for one look at the names of its
+  folder, which is kept, and is the same to the sample (`a_game_with_no_voices_of_a_language_is_heard_to_the_sample_as_it_is_whatever_is_asked_for`).
+- **Which is heard** (`HeardIn`): the language asked for, else the one the game is made in where it lies beside too, else the file named
+  (`a_voice_is_the_one_asked_for_then_the_one_the_game_is_made_in_then_the_one_named`). The first time one asked for is not there is said in the log, once for each line and language. The file
+  named has to be there as well (`a_voice_that_is_beside_nothing_is_no_voice_of_what_is_missing`), as whoever has no voice of a language hears it.
+- **The language asked for is the person's**: *Voice language* in the Settings (`VOICE_LANGUAGE`), *Like the words* unless they say, offered only in a game that has voices in several and only in those it has
+  (`the_voices_have_a_language_of_their_own_only_in_a_game_that_has_them_in_several`). `VoicesOfTheGame` looks for them on a thread as a project opens, so nothing waits for it, and what is beside a sound
+  that is read counts too where there is no project. Scripts ask and set it (`voices_in`, `voice_languages`, `set_voices_in`, `script.md`); it is on the tape
+  (`a_script_is_told_what_the_voices_are_in_and_a_tape_tells_it_the_same`). While a scene is edited, in a capture and in a served game nobody chose, so it is that of the words shown unless `VoicedIn` says one:
+  `--voices` of `laurus` and the editor, and *Voices* under Display.
+- **Of several files each is heard in the language**, and which of them is taken goes by the files named, so the turn is the same in every language
+  (`whose_turn_it_is_of_several_files_is_the_same_in_every_language`).
+- **A sound is over when it is over for all who hear it.** `plays` ends, and with it what a script waits for and the turn, with the longest of the languages it is heard in at this screen and at those
+  who play together (`a_voice_lasts_as_long_as_for_whoever_hears_it_longest`, `net.md`). Alone that is the language heard
+  (`a_voice_is_heard_in_the_language_asked_for_and_lasts_as_long_as_it_does_there`). So a script that waits for `ends` waits the right time in each, and nothing says how long a line should be.
+- **What is stopped as the file named would have been over rings on to its own end** in a language that is longer (`those_that_ring_on`): a cue laid along the line as it was made does not cut off the German one
+  (`a_voice_that_is_stopped_where_the_one_named_is_over_rings_on_to_its_own_end`), and all it leaves in the world is as it was (`cutscenes.md`). Stopped before that it is cut, as anything stopped is
+  (`a_voice_that_is_stopped_before_the_one_named_is_over_is_cut_as_it_is`). What skips says so by the mark `IsCutShort`
+  (`a_voice_that_rings_on_is_cut_by_what_skips_it_and_begins_anew_when_it_is_played_again`).
+- **A language changed in the middle of a voice goes on at the same share of it** (`a_language_changed_in_the_middle_goes_on_at_the_same_share_of_the_voice`), as the same second would be another word. A file
+  is read off the frame and the one before is heard until it has come. A voice that stays in its language is not touched
+  (`a_language_that_is_there_for_none_of_the_voices_changes_nothing_that_is_heard`).
+- **A save holds no language**: it has the file named, its turn and whether it plays, so one made in German is loaded in English and comes to the same end
+  (`a_save_made_in_the_middle_of_a_line_comes_back_to_the_same_end_in_another_language`).
+- **A voice written beside a line as the game goes is heard from then on** (`a_voice_written_beside_the_one_that_is_played_is_heard_from_then_on`): the folders looked in are watched.
+- Lips (`lips.md`), subtitles (`video.md`), films, music (`music.md`) and an export (`scene.md`) each say what they do with it.
+- **What it costs** (`what_looking_for_the_voices_of_thousands_of_lines_costs`): in a release build, beside other work, about 1 µs a line to see that 5000 lines in 50 folders or in a pack have none, and 2 to 3 µs
+  where each is there in three more languages. The whole game is looked through in 4 ms, or 13 ms with them, off the frame. Reading all of them, as short as they are, takes about 50 ms, and 90 ms where
+  the lengths of the other three are read too. Only the voice that is heard is held.
+
 ## One group makes way for another
 
 - **The part `gives_way`** (`GivesWay`, `sound/ways.rs`) says that a `group` sinks `by` so many decibels while one of the group `to` is well heard, `over` how

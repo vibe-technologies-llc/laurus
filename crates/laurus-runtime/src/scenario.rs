@@ -17,6 +17,7 @@ use crate::{
     shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
     stage::{Changed, Folders, Owed, begun_or_come_back, watched},
+    voices::{VoicedIn, VoicesOfTheGame},
     watch::Watcher,
 };
 
@@ -83,7 +84,15 @@ impl Scenario {
 
         let asked = words.asked_for(spoken, None);
 
+        let voiced = *game.world.get_resource_or_init::<VoicedIn>();
+
         game.world.insert_resource(words.speech().speaking(asked));
+        game.world
+            .insert_resource(words.voices_asked_for(spoken, voiced, None));
+        game.world.insert_resource(VoicesOfTheGame::looked_for_in(
+            project.as_ref().map(|project| project.folder.as_path()),
+            words.made_in(),
+        ));
 
         if let Some(project) = project {
             project.makes_its_own(&mut game)?;

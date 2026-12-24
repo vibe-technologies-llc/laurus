@@ -40,6 +40,7 @@ use crate::{
         stood::{Goes, Rolls, Stood, stood_read, stood_written},
         tides,
         trodden::{ToldTrack, tracks_read, tracks_written},
+        voiced::{voiced_read, voiced_written},
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -1485,6 +1486,29 @@ fn what_a_host_says_jolts_the_view_in_any_bytes_is_read_back_or_refused() {
             assert_eq!(
                 jolts_read(&jolts_written(*at, jolts)).as_ref(),
                 Ok(&(*at, jolts.clone()))
+            );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn the_languages_voices_are_said_to_be_heard_in_are_read_back_from_any_bytes_or_refused() {
+    let seeds = [
+        vec![None],
+        vec![Some("de")],
+        vec![None, Some("en"), Some("fr"), Some("zh")],
+    ]
+    .map(|heard_by| voiced_written(&heard_by.into_iter().collect()));
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = voiced_read(bytes);
+
+        if let Ok(heard_by) = &read {
+            assert_eq!(
+                voiced_read(&voiced_written(heard_by)).as_ref(),
+                Ok(heard_by)
             );
         }
 

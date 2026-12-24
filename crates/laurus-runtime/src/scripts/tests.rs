@@ -26,7 +26,7 @@ use crate::{
     prefabs::PrefabFiles,
     ragdolls, record,
     roots::Roots,
-    shared_values, sketches, slowing, speech, sprites, verbs, weather,
+    shared_values, sketches, slowing, speech, sprites, verbs, voices, weather,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -492,6 +492,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         particles::VERBS,
         decals::VERBS,
         speech::VERBS,
+        voices::VERBS,
     ]
     .into_iter()
     .flat_map(known)

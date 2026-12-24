@@ -182,6 +182,8 @@ mod upscaling;
 #[cfg(target_os = "linux")]
 mod verbs;
 #[cfg(target_os = "linux")]
+mod voices;
+#[cfg(target_os = "linux")]
 mod waiting;
 #[cfg(target_os = "linux")]
 mod walk;
@@ -297,5 +299,6 @@ pub use crate::{
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
+    voices::{HeardIn, VoicedIn, beside_each},
     workshop::{CodeDrafts, Looked, Texts, Worked, Workshop, drafts_by_nodes},
 };

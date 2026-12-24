@@ -194,6 +194,8 @@ impl Stage {
             return Some(Speaking {
                 seconds: come_to(gone, sound.loops, self.sounds.lasts_of(&sound.file))?,
                 heard: heard(sound.everywhere, sound.decibels),
+                heard_in: self.sounds.heard_in_of(&sound.file),
+                spoken: self.sounds.spoken(&sound.file).cloned(),
                 file: sound.file,
             });
         }
@@ -204,6 +206,8 @@ impl Stage {
             file: video.file.clone(),
             seconds: come_to(seconds, video.loops, self.films.lasts_of(&video.file))?,
             heard: heard(video.fills_the_screen, video.decibels),
+            heard_in: self.films.heard_in_of(&video.file),
+            spoken: None,
         })
     }
 

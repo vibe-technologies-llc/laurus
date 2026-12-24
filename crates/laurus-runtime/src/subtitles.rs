@@ -31,6 +31,7 @@ use crate::{
     settings::{language_of_the_system, languages},
     sound::ways::QUIETEST_WELL_HEARD,
     speech::{engine::EngineWords, is_spoken_in},
+    voices::Spoken,
     watch::{Eye, Watcher},
 };
 
@@ -69,6 +70,27 @@ pub(crate) struct Speaking {
     pub file: String,
     pub seconds: f64,
     pub heard: HeardFrom,
+    pub heard_in: Option<Language>,
+    pub spoken: Option<Arc<Spoken>>,
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+struct Heard {
+    file: String,
+    language: Option<Language>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TimedBy {
+    TheVoiceThatIsHeard,
+    TheVoiceOf(Option<Language>),
+}
+
+#[derive(Debug)]
+struct Beside {
+    timed_by: TimedBy,
+    language: Option<Language>,
+    subtitles: Subtitles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,7 +102,7 @@ pub(crate) struct Asked {
 
 #[derive(Debug, Default)]
 pub(crate) struct Subtitled {
-    said: Vec<(Option<&'static str>, Subtitles)>,
+    said: Vec<Beside>,
     read_from: Vec<String>,
 }
 
@@ -103,16 +125,16 @@ pub(crate) struct TypedWith {
     pub into: Option<Rect>,
 }
 
-type WasFound = (String, Subtitled);
+type WasFound = (Heard, Subtitled);
 
 pub(crate) struct Captions {
     roots: Roots,
-    held: HashMap<String, Held>,
+    held: HashMap<Heard, Held>,
     says: Sender<WasFound>,
     said: Receiver<WasFound>,
     eye: Eye,
     written_again: Receiver<String>,
-    speaking: HashSet<String>,
+    speaking: HashSet<Heard>,
     of_the_system: Option<&'static str>,
     shown: Vec<Said>,
     larger: f32,
@@ -182,7 +204,7 @@ pub fn may_be_subtitled(file: &str) -> bool {
         .is_some_and(|(_, extension)| SPOKEN_IN.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
-pub fn names_beside(file: &str) -> impl Iterator<Item = (Option<&'static str>, String)> {
+pub fn names_beside(file: &str) -> impl Iterator<Item = (Option<&'static str>, String)> + use<> {
     let stem = stem_of(file).to_owned();
 
     std::iter::once(None)
@@ -244,19 +266,37 @@ impl From<&Cue> for Said {
 }
 
 impl Subtitled {
-    pub fn found_beside(roots: &Roots, file: &str, eye: &Eye) -> Self {
-        let found: Vec<(Option<&'static str>, String)> = names_beside(file)
-            .filter(|(_, name)| roots.found(name).is_ok())
+    fn found_beside(roots: &Roots, heard: &Heard, eye: &Eye) -> Self {
+        let of_the_voice = heard.language.map(|voice| {
+            let of_its_own = format!("{}.{voice}.{EXTENSION}", stem_of(&heard.file));
+
+            names_beside(&of_its_own)
+                .filter(|(words, _)| words.is_some())
+                .map(|(words, name)| (TimedBy::TheVoiceThatIsHeard, words, name))
+        });
+
+        let found: Vec<(TimedBy, Option<Language>, String)> = of_the_voice
+            .into_iter()
+            .flatten()
+            .chain(
+                names_beside(&heard.file)
+                    .map(|(words, name)| (TimedBy::TheVoiceOf(words), words, name)),
+            )
+            .filter(|(.., name)| roots.found(name).is_ok())
             .collect();
 
-        for (_, name) in &found {
+        for (.., name) in &found {
             eye.on(name);
         }
 
         let said = found
             .iter()
-            .filter_map(|(language, name)| match read(roots, name)? {
-                Ok(subtitles) => Some((*language, subtitles)),
+            .filter_map(|(timed_by, language, name)| match read(roots, name)? {
+                Ok(subtitles) => Some(Beside {
+                    timed_by: *timed_by,
+                    language: *language,
+                    subtitles,
+                }),
 
                 Err(error) => {
                     tracing::warn!(
@@ -271,22 +311,37 @@ impl Subtitled {
 
         Self {
             said,
-            read_from: found.into_iter().map(|(_, name)| name).collect(),
+            read_from: found.into_iter().map(|(.., name)| name).collect(),
         }
     }
 
-    pub fn in_language(&self, wanted: Option<&str>) -> Option<&Subtitles> {
-        let of = |language: Option<&str>| {
-            self.said
-                .iter()
-                .find(|(said_in, _)| *said_in == language)
-                .map(|(_, subtitles)| subtitles)
-        };
+    fn in_language(&self, wanted: Option<&str>) -> Option<&Beside> {
+        let of = |language: Option<&str>| self.said.iter().find(|one| one.language == language);
 
         wanted
             .and_then(|wanted| of(Some(wanted)))
             .or_else(|| of(None))
-            .or_else(|| self.said.first().map(|(_, subtitles)| subtitles))
+            .or_else(|| self.said.first())
+    }
+}
+
+impl Beside {
+    fn at(&self, seconds: f64, spoken: Option<&Spoken>) -> Vec<&Cue> {
+        let seconds = match (self.timed_by, spoken) {
+            (TimedBy::TheVoiceOf(language), Some(spoken)) => spoken.as_timed_in(language, seconds),
+            (TimedBy::TheVoiceThatIsHeard, _) | (_, None) => seconds,
+        };
+
+        self.subtitles.at(seconds)
+    }
+}
+
+impl Speaking {
+    fn as_heard(&self) -> Heard {
+        Heard {
+            file: self.file.clone(),
+            language: self.heard_in,
+        }
     }
 }
 
@@ -334,8 +389,8 @@ impl Captions {
         }
     }
 
-    fn is_found(&mut self, (file, subtitled): WasFound) {
-        let Some(held) = self.held.get_mut(&file) else {
+    fn is_found(&mut self, (heard, subtitled): WasFound) {
+        let Some(held) = self.held.get_mut(&heard) else {
             return;
         };
 
@@ -343,7 +398,7 @@ impl Captions {
         held.is_looked_for = false;
 
         if held.is_to_be_looked_for_again {
-            self.looks_for(&file);
+            self.looks_for(&heard);
         }
     }
 
@@ -353,8 +408,8 @@ impl Captions {
         }
     }
 
-    fn looks_for(&mut self, file: &str) {
-        let held = self.held.entry(file.to_owned()).or_default();
+    fn looks_for(&mut self, heard: &Heard) {
+        let held = self.held.entry(heard.clone()).or_default();
 
         if held.is_looked_for {
             held.is_to_be_looked_for_again = true;
@@ -366,13 +421,13 @@ impl Captions {
         held.is_to_be_looked_for_again = false;
 
         let (roots, says, eye) = (self.roots.clone(), self.says.clone(), self.eye.clone());
-        let file = file.to_owned();
+        let heard = heard.clone();
 
         rayon::spawn(move || {
             let _reads = span("read subtitles");
-            let subtitled = Subtitled::found_beside(&roots, &file, &eye);
+            let subtitled = Subtitled::found_beside(&roots, &heard, &eye);
 
-            says.send((file, subtitled)).ok();
+            says.send((heard, subtitled)).ok();
         });
     }
 
@@ -380,7 +435,7 @@ impl Captions {
         self.takes_what_was_found();
 
         let written_again: HashSet<String> = self.written_again.try_iter().collect();
-        let changed: Vec<String> = self
+        let changed: Vec<Heard> = self
             .held
             .iter()
             .filter(|(_, held)| {
@@ -391,29 +446,29 @@ impl Captions {
                         .any(|name| written_again.contains(name))
                 })
             })
-            .map(|(file, _)| file.clone())
+            .map(|(heard, _)| heard.clone())
             .collect();
 
-        for file in changed {
-            self.looks_for(&file);
+        for heard in changed {
+            self.looks_for(&heard);
         }
 
-        for one in speaking {
-            let begins = !self.speaking.contains(&one.file);
+        let speaking: HashSet<Heard> = speaking.iter().map(Speaking::as_heard).collect();
+
+        for heard in &speaking {
+            let begins = !self.speaking.contains(heard);
             let may_have_changed = begins && !self.roots.are_packed();
 
-            if may_have_changed || !self.held.contains_key(&one.file) {
-                self.looks_for(&one.file);
+            if may_have_changed || !self.held.contains_key(heard) {
+                self.looks_for(heard);
             }
         }
 
-        self.speaking.clear();
-        self.speaking
-            .extend(speaking.iter().map(|one| one.file.clone()));
+        self.speaking = speaking;
     }
 
-    fn subtitled(&self, file: &str) -> Option<Arc<Subtitled>> {
-        self.held.get(file)?.here.clone()
+    fn subtitled(&self, heard: &Heard) -> Option<Arc<Subtitled>> {
+        self.held.get(heard)?.here.clone()
     }
 
     pub fn are_said_in(&self, language: Language) -> bool {
@@ -421,7 +476,7 @@ impl Captions {
             .values()
             .filter_map(|held| held.here.as_ref())
             .flat_map(|subtitled| &subtitled.said)
-            .any(|(said_in, _)| *said_in == Some(language))
+            .any(|one| one.language == Some(language))
     }
 
     pub fn follow(
@@ -437,7 +492,7 @@ impl Captions {
         let mut said: Vec<(f32, Said)> = Vec::new();
 
         for one in speaking {
-            let Some(subtitled) = self.subtitled(&one.file) else {
+            let Some(subtitled) = self.subtitled(&one.as_heard()) else {
                 continue;
             };
             let loudness = one.heard.loudness(ears);
@@ -453,7 +508,7 @@ impl Captions {
 
             said.extend(
                 subtitles
-                    .at(one.seconds)
+                    .at(one.seconds, one.spoken.as_deref())
                     .into_iter()
                     .map(|cue| (loudness, Said::from(cue)))
                     .filter(|(_, said)| !said.says.trim().is_empty()),

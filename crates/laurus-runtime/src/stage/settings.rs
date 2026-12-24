@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
@@ -21,8 +21,8 @@ use crate::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
         HELPED_TO_SEE, INVERT, INVERT_STICK, KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, MOTION_BLUR,
         NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
-        SUBTITLES, Setting, UPSCALER, VIEW_MOVES, WORDS, effort, heard_through, helped_to_see,
-        language, read_as_asked, times_larger,
+        SUBTITLES, Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, effort,
+        heard_through, helped_to_see, language, read_as_asked, times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -35,6 +35,7 @@ use crate::{
         MAY_RUN_ANOTHER_MODEL, NOTHING_YET, NOW_RUNNING, Requested, Unavailable, UpscaledBy,
     },
     verbs::player,
+    voices::{HeardIn, VoicedIn, VoicesWished},
     walk::SWIVEL,
 };
 
@@ -116,6 +117,10 @@ impl Stage {
     }
 
     pub fn means_something_here(&self, setting: Setting) -> bool {
+        if setting == VOICE_LANGUAGE {
+            return !self.voice_languages().is_empty();
+        }
+
         setting != KEEPS_TO_THE_KEYBOARD || self.is_for_several()
     }
 
@@ -242,6 +247,56 @@ impl Stage {
         let speech = self.speech_as_asked();
 
         is_spoken_in(&mut self.game.world, speech);
+        self.follow_the_language_of_the_voices();
+    }
+
+    fn follow_the_language_of_the_voices(&mut self) {
+        let wished = self.game.world.remove_resource::<VoicesWished>();
+
+        if let Some(VoicesWished(language)) = wished {
+            self.adjust(Change::Set(VOICE_LANGUAGE, chosen_as(language)));
+        }
+
+        let played_by = (!self.is_still()).then_some(&self.preferences);
+        let heard_in = self
+            .words
+            .voices_asked_for(self.spoken, self.voiced, played_by);
+
+        self.sounds.is_heard_in(heard_in);
+        self.films.is_heard_in(heard_in);
+        self.follow_what_voices_there_are();
+
+        if self.game.world.get_resource::<HeardIn>() != Some(&heard_in) {
+            self.game.world.insert_resource(heard_in);
+        }
+    }
+
+    fn follow_what_voices_there_are(&mut self) {
+        let made_in = self.made_in();
+        let heard = self.sounds.languages();
+        let filmed = self.films.languages();
+
+        self.voices.is_made_in(made_in);
+        self.voices.are_also(heard);
+        self.voices.are_also(filmed);
+        self.game.world.insert_resource(self.voices.clone());
+    }
+
+    pub fn voiced(&mut self, voiced: VoicedIn) {
+        self.voiced = voiced;
+        self.follow_the_language_of_the_voices();
+    }
+
+    pub fn voices_in(&self) -> HeardIn {
+        self.game
+            .world
+            .get_resource::<HeardIn>()
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn voice_languages(&self) -> BTreeSet<Language> {
+        self.voices.known_by_now()
     }
 
     fn may_speak(&self, language: Language) -> bool {
@@ -329,6 +384,11 @@ impl Stage {
     pub fn offers(&self, setting: Setting, value: f32) -> bool {
         if setting == LANGUAGE {
             return language(value).is_none_or(|language| self.may_speak(language));
+        }
+
+        if setting == VOICE_LANGUAGE {
+            return language(value)
+                .is_none_or(|language| self.voice_languages().contains(&language));
         }
 
         setting != UPSCALER

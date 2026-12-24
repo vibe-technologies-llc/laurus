@@ -1,6 +1,7 @@
 mod treated;
 mod under_water;
 mod varied;
+mod voiced;
 mod ways;
 
 use std::{
@@ -26,7 +27,7 @@ use laurus_scene::{Clock, Id, Known, Model, Place, Scene, Weather, Whole, Writte
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
-    GoesWhenHeard, Held, MOST_ECHOING, OnASheet, SentTo, Sound, Sounds,
+    GoesWhenHeard, Held, MOST_ECHOING, OnASheet, SentTo, Sound, Sounds, WasRead,
     engine::{Engine, Revs},
     storm::{Storm, THUNDER},
 };
@@ -35,6 +36,7 @@ use crate::{
     motion::{Motion, Rigs},
     preferences::Volumes,
     roots::Roots,
+    voices,
     watch::Watcher,
 };
 
@@ -449,10 +451,16 @@ fn a_sound_written_again_goes_on_from_where_it_was_and_a_broken_one_as_it_was() 
     let mut room = Room::with([("bell", at([0.0, 0.0, -1.0]).with(&rings))]);
 
     let silent = Clip::of(8000, 1, vec![0.0; 8000]).expect("a clip");
-    let is_read = |room: &Room, piece| {
+    let is_read = |room: &Room, piece: Option<Piece>| {
         room.sounds
             .says
-            .send(("bell.wav".to_owned(), piece))
+            .send(WasRead {
+                file: "bell.wav".to_owned(),
+                heard: piece.map(|piece| voices::Heard {
+                    piece,
+                    spoken: None,
+                }),
+            })
             .expect("it is heard of");
     };
 

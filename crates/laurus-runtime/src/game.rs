@@ -132,6 +132,7 @@ use crate::{
     stage::{HeldByHand, what_is_held_stays_in_hand},
     systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
+    voices::{self, HeardIn},
     walk::{FLYING, flying},
     weather::{self, Blown, lightning::Stormed, weather_goes_on},
 };
@@ -241,6 +242,7 @@ pub struct Taped {
     pub crouch_stays: CrouchStays,
     pub unseen: Unseen,
     pub language: Option<Language>,
+    pub voices: Option<Language>,
     pub led: Vec<StepsOfEach>,
     pub also_looked: AlsoLooked,
     pub looks_beside: LooksBeside,
@@ -508,6 +510,7 @@ impl Default for Game {
             .resource_mut::<Scripts>()
             .also_know(interface::VERBS_OF_HANDLING);
         world.resource_mut::<Scripts>().also_know(speech::VERBS);
+        world.resource_mut::<Scripts>().also_know(voices::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
@@ -959,6 +962,7 @@ impl Game {
 
         self.world.resource_mut::<Record>().is_kept_no_more();
         is_spoken_as_asked(&mut self.world, taped.language);
+        self.world.get_resource_or_init::<HeardIn>().asked = taped.voices;
         self.ran(
             taped.passed,
             |game, step| {
@@ -1039,6 +1043,7 @@ impl Game {
         let pointing = self.world.resource::<Pointing>().clone();
         let unseen = self.world.resource::<Unseen>().clone();
         let language = self.world.resource::<Speech>().asked();
+        let voices = self.world.get_resource_or_init::<HeardIn>().asked;
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
@@ -1073,6 +1078,7 @@ impl Game {
             crouch_stays,
             unseen,
             language,
+            voices,
             led,
             also_looked,
             looks_beside,
