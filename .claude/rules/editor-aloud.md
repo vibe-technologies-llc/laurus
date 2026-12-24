@@ -55,7 +55,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - In the tree Control+Right and Left hang and unhang.
 - The view is walked by keys while stood in.
 - **A held brush is led by arrows, Space being the stroke** (`panels/guided.rs`), through the pointer's own stroke
-  (`Walked`). A brush led by keys is never out of sight; the pointer leads again once it moves.
+  (`Walked`). A brush led by keys is never out of sight; the pointer leads again once it moves. Work
+  that goes on with Space up says `waits`, which keeps Escape for it (`rooms.md`).
 - **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, shown in settings; add new ones there.
 - Menu or Shift+F10 asks for a menu.
 - **What is dropped has a way by keys**: materials from menus and inspector rows (`materials.md`), shared values by

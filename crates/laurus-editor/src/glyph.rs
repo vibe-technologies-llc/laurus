@@ -10,7 +10,7 @@ use crate::look;
 const HALVES_A_POINT: f32 = 2.0;
 const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 125] = [
+const PARTS: [(&str, Icon); 126] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -63,6 +63,7 @@ const PARTS: [(&str, Icon); 125] = [
     ("carried", Icon::Camera),
     ("pans", Icon::Camera),
     ("heads", Icon::Turn),
+    ("block", Icon::Block),
     ("solid", Icon::Solid),
     ("body", Icon::Body),
     ("hinge", Icon::Joint),
@@ -155,6 +156,12 @@ icons! {
     Scene,
     Model,
     Solid,
+    Block,
+    Ramp,
+    Stairs,
+    Doorway,
+    Window,
+    Rooms,
     Ball,
     Sound,
     Script,
@@ -463,6 +470,40 @@ impl Icon {
                 Line(&[[-10, 2], [2, -10]]),
                 Line(&[[-2, 10], [10, -2]]),
                 Line(&[[-10, 10], [10, -10]]),
+            ],
+            Self::Block => &[
+                Loop(&[[0, -12], [12, -6], [12, 6], [0, 12], [-12, 6], [-12, -6]]),
+                Line(&[[-12, -6], [0, 0], [12, -6]]),
+                Line(&[[0, 0], [0, 12]]),
+            ],
+            Self::Ramp => &[Loop(&[[-12, 8], [12, 8], [12, -8]])],
+            Self::Stairs => &[Line(&[
+                [-12, 10],
+                [-12, 4],
+                [-4, 4],
+                [-4, -4],
+                [4, -4],
+                [4, -10],
+                [12, -10],
+                [12, 10],
+                [-12, 10],
+            ])],
+            Self::Doorway => &[
+                Line(&[[-12, 12], [-12, -12], [12, -12], [12, 12]]),
+                Line(&[[-6, 12], [-6, -4], [6, -4], [6, 12]]),
+            ],
+            Self::Window => &[Frame([-12, -12], [12, 12], 0), Frame([-6, -6], [6, 4], 0)],
+            Self::Rooms => &[
+                Line(&[
+                    [-4, 12],
+                    [-12, 12],
+                    [-12, -12],
+                    [12, -12],
+                    [12, 12],
+                    [4, 12],
+                ]),
+                Line(&[[0, -12], [0, -2]]),
+                Line(&[[0, 4], [12, 4]]),
             ],
             Self::Ball => &[Ring([0, 0], 12), Arc([0, 0], 6, [180, 270])],
             Self::Sound => &[

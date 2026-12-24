@@ -9,6 +9,7 @@ mod beside;
 #[cfg(target_os = "linux")]
 mod bindings;
 #[cfg(target_os = "linux")]
+mod blocks;
 mod blown;
 mod breaking;
 mod brought;
@@ -233,6 +234,7 @@ pub use laurus_scene::Lighting;
 pub use laurus_shader::{At, Message, Severity};
 pub use laurus_video::Rate;
 
+pub use crate::blocks::shaped_as as block_shaped_as;
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,

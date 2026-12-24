@@ -171,5 +171,26 @@ pub fn caught(dragged: &[Boxed], others: &[Boxed], facing: Vec3, reach: f64) -> 
     })
 }
 
+pub fn caught_along(
+    (at, axis): (DVec3, Vec3),
+    dragged: &Boxed,
+    others: &[Boxed],
+    reach: f64,
+) -> Option<Caught> {
+    let axis = axis.as_dvec3();
+
+    others
+        .iter()
+        .filter(|other| dragged.is_within(other, reach))
+        .flat_map(|other| other.corners)
+        .map(|corner| ((corner - at).dot(axis), corner))
+        .filter(|(off, _)| off.abs() <= reach)
+        .min_by(|(near, _), (far, _)| near.abs().total_cmp(&far.abs()))
+        .map(|(off, corner)| Caught {
+            by: axis * off,
+            at: corner,
+        })
+}
+
 #[cfg(test)]
 mod tests;

@@ -90,7 +90,7 @@ pub use crate::{
         Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, limbs_follow, limbs_hold,
         limbs_lie_as, struck,
     },
-    parts::{Body, Solid, Walker},
+    parts::{Body, IsSolid, Solid, SolidByItself, Walker},
     physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
     plane::{Flattened, Plane},
     rapids::{Rapids, rapids_are_sounded, rapids_are_sounded_at_rest},

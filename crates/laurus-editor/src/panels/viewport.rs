@@ -8,7 +8,8 @@ use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Flat, Reveal, Standing as InTheWorld, View};
 use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, RoomToPan, Stage};
 use laurus_scene::{
-    DEEPEST, Decal, Id, Lamp, Parallax, Spot, Standing, Strewn, View as Seen, Written,
+    Block, BlockSort, DEEPEST, Decal, Id, Lamp, Parallax, Spot, Standing, Strewn, View as Seen,
+    Written,
 };
 
 use super::{
@@ -16,6 +17,7 @@ use super::{
     nudging, over,
     posing::{self, Joints, Posing},
     reaches::Reaches,
+    rooms::Beneath as BeneathAPress,
     seats, senses,
     settling::{Following, Settler},
     shaping::{Brushes, Pointed as PointedAt},
@@ -58,6 +60,15 @@ const RADIUS_OF_WHAT_HAS_NONE: f32 = 0.4;
 const SIDES_OF_A_CIRCLE: usize = 32;
 const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
 const PLACE: &str = "place";
+const MARKED: [&str; 7] = [
+    "view",
+    "lamp",
+    "sound",
+    "walker",
+    "particles",
+    "point",
+    "decal",
+];
 const SHOWN_BY_THEIR_REACH: [&str; 2] = ["basin", "opening"];
 const IN_THE_WORLD: [&str; 2] = [PLACE, "label"];
 const THE_SKY: &str = "the sky";
@@ -189,6 +200,7 @@ enum Why {
     Placing(Found),
     Carrying,
     Dropping(Ticket),
+    Drawing,
     Dressing {
         with: Dressing,
         all: bool,
@@ -346,19 +358,11 @@ impl Marks {
             .entities
             .iter()
             .filter(|(_, written)| {
+                let is_marked = || MARKED.iter().any(|part| written.parts.contains_key(*part));
+
                 has_a_place(written)
                     && !written.parts.contains_key("model")
-                    && [
-                        "view",
-                        "lamp",
-                        "sound",
-                        "walker",
-                        "particles",
-                        "point",
-                        "decal",
-                    ]
-                    .iter()
-                    .any(|part| written.parts.contains_key(*part))
+                    && (is_marked() || is_an_opening(written))
             })
             .take(MOST_MARKS)
             .map(|(id, written)| (id.clone(), glyph_of(written)))
@@ -983,6 +987,7 @@ impl Viewport {
             at: pointer,
             is_over_it: response.hovered(),
             clicked: response.clicked(),
+            is_on_a_mark: marked.is_some(),
         };
         let within = self.shown_in.shrink(look::PAD);
         let took = over::bars(ui, bench, within, views);
@@ -991,6 +996,13 @@ impl Viewport {
         let shapes = self
             .brushes
             .show(ui, bench, sight, (&camera, self.shown_in, below), &pointed);
+
+        if let Some(at) = self.brushes.rooms.looks_at() {
+            self.pointing = Some(Pointing {
+                at,
+                why: Why::Drawing,
+            });
+        }
 
         if self.brushes.guided.is_to_have_the_focus() {
             response.request_focus();
@@ -1201,6 +1213,17 @@ impl Viewport {
 
             (Why::Carrying, found) => {
                 self.would_stand = Some(self.point_under(camera, at, found.as_ref()));
+            }
+
+            (Why::Drawing, found) => {
+                let beneath = BeneathAPress {
+                    at: self.point_under(camera, at, found.as_ref()),
+                    on: found
+                        .as_ref()
+                        .map(|pointed| (pointed.id.clone(), pointed.facing)),
+                };
+
+                self.brushes.rooms.hears_what_is_beneath(beneath);
             }
 
             (Why::Dropping(ticket), found) => {
@@ -2100,6 +2123,12 @@ impl Viewport {
             }
         }
     }
+}
+
+fn is_an_opening(written: &Written) -> bool {
+    written
+        .part::<Block>()
+        .is_some_and(|block| block.sorted() == BlockSort::Doorway)
 }
 
 fn is_shown_by_its_reach(written: &Written) -> bool {

@@ -4,6 +4,7 @@ mod clusters;
 mod coding;
 mod corner;
 mod edges;
+mod filled;
 mod further;
 mod hold;
 mod models;
@@ -29,6 +30,7 @@ pub use crate::{
     coding::Coding,
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},
     edges::{Edge, Edges, Filter, Sampling},
+    filled::Filled,
     further::{
         FEWEST_PIECES_OF_A_PIECE, Further, MOST_PIECES_OF_A_PIECE, MOST_TIMES_A_PIECE_BREAKS,
     },

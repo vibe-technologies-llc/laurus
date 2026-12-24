@@ -10,7 +10,7 @@ use crate::{
     dock::workspaces::Workspace,
     document::Toward,
     handles::Tool,
-    panels::{shaping as brushes, tiling as tiles},
+    panels::{rooms, shaping as brushes, tiling as tiles},
     settings::TOOLS,
     tiling::tiles_are_chosen,
 };
@@ -31,6 +31,15 @@ pub const HELD: [(&str, &[Does]); 7] = [
             ("Paint or shape where it is led", "Space, held"),
             ("Turn the eye while a brush is held", "Ctrl and arrows"),
             ("Give a stroke up", "Escape"),
+            ("Lead where a block is drawn", "Arrows"),
+            ("Draw its footprint, or cut an opening", "Space, held"),
+            ("Raise it, and let it be", "Arrows, Space"),
+            ("Stretch the block selected that way", "Ctrl and arrows"),
+            ("Push that side of it in", "Ctrl, Shift and arrows"),
+            ("Raise and lower its top", "Ctrl and Page Up, Page Down"),
+            ("Slide an opening along its wall", "Ctrl, Left and Right"),
+            ("Raise and lower the top of an opening", "Ctrl, Up and Down"),
+            ("Widen and narrow an opening", "Ctrl, Shift, Left and Right"),
             ("Paint with the tile stood on", "Enter"),
             (
                 "Move what is selected in the game that plays",
@@ -339,7 +348,9 @@ fn of_the_view_worked_in(ui: &Ui, bench: &mut Bench) {
         bench.asks.push(Ask::Frame);
     }
 
-    if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
+    if bench.tool == Tool::Rooms {
+        rooms::shortcuts(bench, |key| pressed(Modifiers::NONE, key));
+    } else if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
         tiles::shortcuts(bench, |key| pressed(Modifiers::NONE, key));
     } else if bench.tool == Tool::Shape {
         brushes::shortcuts(bench, |key, with_shift| {

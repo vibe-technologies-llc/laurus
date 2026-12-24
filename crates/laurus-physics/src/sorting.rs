@@ -83,6 +83,7 @@ pub struct Looks<'a> {
     pub model: Option<&'a Model>,
     pub terrain: Option<&'a Terrain>,
     pub laid: Option<&'a LaidForm>,
+    pub is_by_itself: bool,
     pub shard: Option<&'a Shard>,
     pub tilemap: Option<&'a Tilemap>,
     pub shape: Option<&'a FlatShape>,
@@ -179,7 +180,9 @@ impl<'a> Made<'a> {
         let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
         let model = looks.model.filter(|model| !model.file.is_empty());
 
-        if let (None, None, Some(LaidForm(laid))) = (terrain, model, looks.laid) {
+        let is_as_laid = looks.is_by_itself || (terrain.is_none() && model.is_none());
+
+        if let Some(LaidForm(laid)) = looks.laid.filter(|_| is_as_laid) {
             return Some(laid.as_ref().map_or(Self::OfNothing, Self::AsItsModel));
         }
 
@@ -581,7 +584,7 @@ impl Sorting<'_, '_, '_> {
         let body = bearer.and_then(|bearer| self.borne.get(&bearer).copied());
         let would_tumble = body.is_some_and(|(_, is_loose)| is_loose);
 
-        if has_no_inside_to_be_loose_by(solid, would_tumble) {
+        if !looks.is_by_itself && has_no_inside_to_be_loose_by(solid, would_tumble) {
             tracing::warn!(
                 %entity,
                 "a loose body cannot be solid as a mesh; it is given no shape, a hull would do"
@@ -647,7 +650,7 @@ impl Sorting<'_, '_, '_> {
             (None, None) => as_drawn(is_in_a_plane),
         };
 
-        if shapes.is_empty() {
+        if shapes.is_empty() && !looks.is_by_itself {
             tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");
         }
 

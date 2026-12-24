@@ -35,6 +35,7 @@ pub enum Tool {
     Turn,
     Scale,
     Shape,
+    Rooms,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +192,7 @@ impl Handles {
         };
 
         match tool {
-            Tool::Select | Tool::Shape => None,
+            Tool::Select | Tool::Shape | Tool::Rooms => None,
 
             Tool::Move => {
                 let within = self.facing().iter().copied().find(|axis| {
@@ -352,7 +353,7 @@ impl Handles {
         };
 
         match tool {
-            Tool::Select | Tool::Shape => {}
+            Tool::Select | Tool::Shape | Tool::Rooms => {}
 
             Tool::Move => {
                 for &axis in self.facing() {

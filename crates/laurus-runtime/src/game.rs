@@ -48,6 +48,7 @@ use crate::{
         afoot::{Trails, a_view_trails},
         the_view_follows, the_view_is_chosen,
     },
+    blocks::{blocks_are_known, blocks_take_shape},
     blown::wind_blows_on_bodies,
     breaking::{
         flat::{FlatCuttings, flat_pieces_are_formed},
@@ -373,6 +374,7 @@ impl Default for Game {
         world.init_resource::<Forms>();
         world.register_required_components_with::<Row, LaidForm>(|| LaidForm(None));
         world.register_required_components_with::<Profile, LaidForm>(|| LaidForm(None));
+        blocks_are_known(&mut world);
         world.init_resource::<Air>();
         world.init_resource::<Layers>();
         world.init_resource::<Regions>();
@@ -586,6 +588,7 @@ impl Default for Game {
             (
                 (
                     flat_pieces_are_formed.told(),
+                    blocks_take_shape.told(),
                     bodies_take_their_places.told(),
                 )
                     .chain(),
@@ -733,6 +736,7 @@ impl Default for Game {
                     .chain(),
                 (
                     everything_stands.told(),
+                    blocks_take_shape.told(),
                     groundwork_is_laid.told().run_if(lies_on_the_ground),
                 )
                     .chain(),
@@ -805,6 +809,7 @@ impl Default for Game {
 
 fn waters_are_sounded_at_rest() -> ScheduleConfigs<ScheduleSystem> {
     (
+        blocks_take_shape.told(),
         groundwork_is_laid.told().run_if(
             any_with_component::<Foot>
                 .or_else(any_with_component::<Water>)

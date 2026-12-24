@@ -1,4 +1,5 @@
 mod block;
+mod blocks;
 mod face;
 mod figure;
 mod grown;
@@ -19,6 +20,7 @@ use serde_json::{Value, json};
 
 pub use self::{
     block::Block,
+    blocks::{Stands as BlockInAModel, as_one_glb as blocks_as_one_glb},
     grown::Plant,
     swatch::{Roughness, Swatch, cut_out, rough_and_metal},
 };
@@ -259,7 +261,7 @@ fn pictured(colours: png::ColorType, [width, height]: [u32; 2], pixels: &[u8]) -
     bytes.into_inner()
 }
 
-fn tile() -> Vec<u8> {
+pub fn tile() -> Vec<u8> {
     let quarter = ACROSS_A_TILE / TILES_IN_A_METRE;
     let pixels: Vec<u8> = (0..ACROSS_A_TILE)
         .flat_map(|row| (0..ACROSS_A_TILE).map(move |column| [row, column]))

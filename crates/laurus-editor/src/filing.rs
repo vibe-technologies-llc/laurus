@@ -22,12 +22,14 @@ pub const PROJECT: &str = "project.toml";
 const PREFABS: &str = "scenes";
 const MATERIALS: &str = "materials";
 const EFFECTS: &str = "effects";
+const MODELS: &str = "models";
 const WEARS: &str = "wears";
 const FILE: &str = "file";
 const A_LINE_ENDS_IN_A_SCRIPT: &str = "\\n";
 const TOML: &str = "toml";
 const SLANG: &str = "slang";
 const PNG: &str = "png";
+const GLB: &str = "glb";
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -458,6 +460,10 @@ impl Shelves {
         self.free_among(folder, EFFECTS, like)
     }
 
+    pub fn model_in(&self, like: &str) -> std::result::Result<PathBuf, Refused> {
+        free_in(&self.project.join(MODELS), called_after(like), GLB)
+    }
+
     fn free_among(
         &self,
         folder: Option<&str>,
@@ -604,6 +610,17 @@ pub fn makes_a_picture(path: &Path, bytes: &[u8]) -> Result<()> {
     }
 
     write_whole(path, &[bytes]).map_err(|source| Error::SavingAPicture {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+pub fn makes_a_model(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(folder) = path.parent() {
+        made(folder)?;
+    }
+
+    write_whole(path, &[bytes]).map_err(|source| Error::SavingAModel {
         path: path.to_owned(),
         source,
     })

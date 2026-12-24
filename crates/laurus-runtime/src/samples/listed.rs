@@ -101,6 +101,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(6.0),
     Sample::of(
+        "rooms",
+        "Rooms from blocks",
+        "Walls, a doorway, stairs and a ramp drawn in the view, before there are models",
+    )
+    .after(12.0),
+    Sample::of(
         "breaking",
         "Things that break",
         "Crates and a wall cut into pieces that fly by how hard they are struck",

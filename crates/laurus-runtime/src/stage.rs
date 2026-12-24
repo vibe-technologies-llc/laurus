@@ -2554,7 +2554,12 @@ impl Stage {
             With<Basin>,
             With<Opening>,
             With<scene::Strewn>,
-            Or<(With<scene::Row>, With<scene::Profile>, With<Cable>)>,
+            Or<(
+                With<scene::Row>,
+                With<scene::Profile>,
+                With<Cable>,
+                With<scene::Block>,
+            )>,
             With<Video>,
             With<scene::Sprite>,
             With<scene::Tilemap>,

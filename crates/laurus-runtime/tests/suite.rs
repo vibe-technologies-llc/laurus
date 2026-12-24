@@ -44,6 +44,7 @@ mod recording;
 mod regions;
 mod rehearsing;
 mod resting;
+mod rooms;
 mod saving;
 mod scripting;
 mod seeing_out;

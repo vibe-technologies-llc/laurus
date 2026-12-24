@@ -2,7 +2,7 @@ use std::f64::consts::FRAC_PI_2;
 
 use bevy_ecs::{
     entity::{Entity, EntityHashSet},
-    query::With,
+    query::{With, Without},
     world::World,
 };
 use glam::{DQuat, DVec3};
@@ -23,7 +23,7 @@ use crate::{
     form::{Forms, LaidForm, pose, vector},
     hanging::{Hanging, would_be_a_body},
     layers::Layers,
-    parts::Solid,
+    parts::{Solid, SolidByItself},
     physics::{pose_of, turn_of, wide},
     sorting::{Looks, Made},
 };
@@ -59,15 +59,22 @@ fn ground_of(world: &World, car: Entity) -> Vec<Ground> {
 
     let mut meets = |solid: &Solid| layers.of(&solid.layer, &solid.passes);
 
-    let of_the_car = world.get::<Solid>(car).map(&mut meets);
-    let Some(mut solids) = world.try_query_filtered::<Entity, With<Solid>>() else {
-        return Vec::new();
-    };
+    let of_the_car = Solid::of(world, car).map(&mut meets);
+    let said = world.try_query_filtered::<Entity, With<Solid>>();
+    let by_themselves = world.try_query_filtered::<Entity, (With<SolidByItself>, Without<Solid>)>();
+    let solids = said
+        .into_iter()
+        .flat_map(|mut said| said.iter(world).collect::<Vec<_>>())
+        .chain(
+            by_themselves
+                .into_iter()
+                .flat_map(|mut others| others.iter(world).collect::<Vec<_>>()),
+        );
 
     let mut grounds = Vec::new();
 
-    for entity in solids.iter(world) {
-        let Some(solid) = world.get::<Solid>(entity) else {
+    for entity in solids {
+        let Some(solid) = Solid::of(world, entity) else {
             continue;
         };
         let is_passed = own.contains(&entity)
@@ -84,6 +91,7 @@ fn ground_of(world: &World, car: Entity) -> Vec<Ground> {
             model: world.get::<Model>(entity),
             terrain: world.get::<Terrain>(entity),
             laid: world.get::<LaidForm>(entity),
+            is_by_itself: world.get::<SolidByItself>(entity).is_some(),
             tilemap: None,
             shape: None,
             shard: world.get::<Shard>(entity),

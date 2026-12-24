@@ -108,7 +108,10 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String
     }
 
     let Some(foremost) = &bench.foremost else {
-        return "View, nothing selected".to_owned();
+        return brush.map_or_else(
+            || "View, nothing selected".to_owned(),
+            |brush| format!("View, nothing selected, {brush}"),
+        );
     };
     let (named, more) = (named(document, foremost), and_more(bench));
 
@@ -208,7 +211,7 @@ fn changed(
         }
 
         Tool::Scale => Some((Grip::Whole, Change::Scaled(LARGER_A_PRESS.powi(by)))),
-        Tool::Shape => None,
+        Tool::Shape | Tool::Rooms => None,
     }
 }
 
@@ -290,6 +293,10 @@ impl Viewport {
         view: &mut View,
     ) -> bool {
         let mut pressed = aloud::pressed(ui, response);
+
+        if bench.tool == Tool::Rooms && !bench.edits_a_flat_scene() {
+            self.brushes.rooms.hears_the_keys(bench, &mut pressed);
+        }
 
         self.brushes.guided.is_heard(ui, response, &mut pressed);
 

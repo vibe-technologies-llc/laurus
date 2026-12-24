@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::{f32::consts::FRAC_PI_2, path::PathBuf};
 
-use glam::Vec3;
+use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{
-    Block, Cut, Error, Follows, Library, Light, Made, Model, Part, Plain, Plant, Playing,
-    RoughnessIn, Stuff, Surface, Unsupported, Wanted, imported,
+    Block, BlockInAModel, Blockout, Cut, Error, Follows, Library, Light, Made, Model, Part, Plain,
+    Plant, Playing, RoughnessIn, SortOfABlock, Stuff, Surface, Unsupported, Wanted,
+    blocks_as_one_glb, imported,
 };
 use laurus_core::{BYTES_OF_A_HOLD, Coding};
 use serde_json::{Value, json};
@@ -448,6 +449,87 @@ fn every_plain_shape_is_imported_and_faces_outward() {
             assert!(faces.dot(Vec3::from(a.normal)) > 0.0, "{plain:?} {side:?}");
         }
     }
+}
+
+#[test]
+fn drawn_blocks_made_one_model_stand_where_they_stood_and_wear_what_they_wore() {
+    let bench = Bench::set_up();
+
+    let floor = Blockout::of(
+        DVec3::new(6.0, 0.5, 4.0),
+        SortOfABlock::Box {
+            openings: Vec::new(),
+        },
+        1.0,
+    );
+    let stairs = Blockout::of(
+        DVec3::new(2.0, 3.0, 5.0),
+        SortOfABlock::Stairs { steps: 12 },
+        2.0,
+    );
+
+    let path = bench.scratch.write(
+        "room.glb",
+        &blocks_as_one_glb(
+            "room",
+            &[
+                BlockInAModel {
+                    shape: &floor,
+                    at: DVec3::ZERO,
+                    turned: Mat3::IDENTITY,
+                    slot: None,
+                },
+                BlockInAModel {
+                    shape: &stairs,
+                    at: DVec3::new(10.0, 0.5, 0.0),
+                    turned: Mat3::from_rotation_y(FRAC_PI_2),
+                    slot: Some("oak"),
+                },
+                BlockInAModel {
+                    shape: &floor,
+                    at: DVec3::new(0.0, 4.0, 0.0),
+                    turned: Mat3::IDENTITY,
+                    slot: None,
+                },
+            ],
+        ),
+    );
+    let model = imported(&path, &bench.library).expect("a model").it;
+
+    let reach_of = |material: &str| {
+        let slot = model
+            .slots
+            .iter()
+            .position(|slot| slot == material)
+            .expect("a slot by that name") as u32;
+        let corners = model
+            .meshes
+            .iter()
+            .filter(|mesh| mesh.material == slot)
+            .flat_map(|mesh| {
+                mesh.corners
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|corner| Vec3::from(mesh.grid.unpacked(corner).position))
+            });
+
+        corners.fold([Vec3::INFINITY, Vec3::NEG_INFINITY], |[least, most], at| {
+            [least.min(at), most.max(at)]
+        })
+    };
+
+    for (material, least, most) in [
+        ("grid", Vec3::new(-3.0, 0.0, -2.0), Vec3::new(3.0, 4.5, 2.0)),
+        ("oak", Vec3::new(7.5, 0.5, -1.0), Vec3::new(12.5, 3.5, 1.0)),
+    ] {
+        let [found_least, found_most] = reach_of(material);
+
+        assert!(found_least.abs_diff_eq(least, 1e-3), "{material}");
+        assert!(found_most.abs_diff_eq(most, 1e-3), "{material}");
+    }
+
+    assert_eq!(model.textures.len(), 1);
 }
 
 #[test]

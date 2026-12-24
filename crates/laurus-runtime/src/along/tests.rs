@@ -22,7 +22,6 @@ fn nothing_is_still_brought_once_what_is_laid_is_let_go_of() {
     let mut along = Along::kept_in(env::temp_dir(), Wanted::default());
 
     along.coming = Some(Coming {
-        entity: Entity::PLACEHOLDER,
         thread: thread::spawn({
             let is_done = Arc::clone(&is_done);
 
@@ -30,10 +29,10 @@ fn nothing_is_still_brought_once_what_is_laid_is_let_go_of() {
                 thread::sleep(LONGER_THAN_A_DROP_TAKES);
                 is_done.store(true, Ordering::Release);
 
-                Err(Error::NoDataFolder)
+                vec![Err(Error::NoDataFolder)]
             }
         }),
-        waited: Waited::Parts(Vec::new()),
+        waited: vec![(Entity::PLACEHOLDER, Waited::Parts(Vec::new()))],
     });
 
     drop(along);

@@ -19,13 +19,14 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{
-    DrawnAlong, Ground, Knot, Library, MOST_IN_A_ROW, Outline, SkinAlong, Spacing, Stood,
-    TrackAlong, Wanted, WayAlong, row_along,
+    Blockout, DrawnAlong, Draws, Ground, Knot, Library, MOST_IN_A_ROW, Outline, SkinAlong, Spacing,
+    Stood, TrackAlong, Wanted, WayAlong, row_along,
 };
 use laurus_core::{MOST_POINTS, span};
 use laurus_physics::{Body, Cast, Form, LaidForm, Solid, Thicket, Walker};
 use laurus_render::{Lamp, MeshId, OutfitId, ParcelId, Placing, Stillness, World};
-use laurus_scene::{Id, Place, Point, Profile, Row, Standing, Static, Strewn};
+use laurus_scene::{Block, Id, Place, Point, Profile, Row, Standing, Static, Strewn};
+use rayon::prelude::*;
 
 pub(crate) use self::bringing::plainly;
 use crate::{
@@ -34,6 +35,8 @@ use crate::{
         grounds::{Grounds, LiesOn, lands_in},
         rows::{Chunk, InARow},
     },
+    askers::material_of_a_block,
+    blocks::{Shaped, take_shape_at_once},
     error::{Error, Result},
     hands::SOON,
     materials::Materials,
@@ -62,14 +65,21 @@ const TALLEST_BEFORE_IT_IS_KNOWN: f64 = 2.0;
 struct Asked {
     row: Option<Row>,
     profile: Option<Profile>,
+    block: Option<OfABlock>,
     knots: Vec<Knot>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct OfABlock {
+    shape: Arc<Blockout>,
+    material: String,
 }
 
 #[derive(Clone, Default)]
 struct Plan {
     row: Option<Arc<InARow>>,
     chunks: Vec<Chunk>,
-    drawn: Option<Arc<DrawnAlong>>,
+    drawn: Option<Arc<dyn Draws>>,
     around: Option<[DVec3; 2]>,
 }
 
@@ -116,7 +126,7 @@ struct Held {
 }
 
 struct Felt {
-    drawn: Arc<DrawnAlong>,
+    drawn: Arc<dyn Draws>,
     cast: Cast,
     parts: BTreeMap<Name, Form>,
     whole: Option<Form>,
@@ -124,13 +134,45 @@ struct Felt {
 
 enum Waited {
     Parts(Vec<Name>),
-    Form { drawn: Arc<DrawnAlong>, cast: Cast },
+    Form { drawn: Arc<dyn Draws>, cast: Cast },
+}
+
+impl Waited {
+    fn of(need: &Need) -> Self {
+        match need {
+            Need::Parts(wanted) => Self::Parts(
+                wanted
+                    .iter()
+                    .map(|wanted| wanted.drawn.parts()[wanted.part].name)
+                    .collect(),
+            ),
+
+            Need::Form { drawn, cast, .. } => Self::Form {
+                drawn: Arc::clone(drawn),
+                cast: *cast,
+            },
+        }
+    }
+}
+
+fn as_many_as_go_at_once(needs: Vec<(Entity, Need)>) -> Vec<(Entity, Need)> {
+    let mut parts = 0;
+
+    needs
+        .into_iter()
+        .take_while(|(_, need)| {
+            let goes = parts < BROUGHT_AT_ONCE;
+
+            parts += need.parts();
+
+            goes
+        })
+        .collect()
 }
 
 struct Coming {
-    entity: Entity,
-    thread: JoinHandle<Result<Brought>>,
-    waited: Waited,
+    thread: JoinHandle<Vec<Result<Brought>>>,
+    waited: Vec<(Entity, Waited)>,
 }
 
 pub struct Along {
@@ -148,6 +190,7 @@ struct Stands {
     asked: Asked,
     standing: Standing,
     stillness: Stillness,
+    is_a_block: bool,
     solid: Option<Cast>,
 }
 
@@ -204,22 +247,39 @@ fn all_asked(entities: &mut Entities) -> Vec<Stands> {
         Entity,
         Option<&Row>,
         Option<&Profile>,
+        Option<(&Block, &Shaped)>,
         &Standing,
         Option<&Solid>,
-    ), (Or<(With<Row>, With<Profile>)>, Without<Afar>)>();
+    ), (Or<(With<Row>, With<Profile>, With<Block>)>, Without<Afar>)>();
     let entities = &*entities;
 
     laid.iter(entities)
-        .map(|(entity, row, profile, standing, solid)| Stands {
-            entity,
-            asked: Asked {
-                row: row.filter(|row| !row.model.is_empty()).cloned(),
-                profile: profile.cloned(),
-                knots: knots_of(entities, entity),
-            },
-            standing: *standing,
-            stillness: stillness_of(entities, entity),
-            solid: solid.map(Solid::cast_along),
+        .map(|(entity, row, profile, block, standing, solid)| {
+            let row = row.filter(|row| !row.model.is_empty());
+            let profile = profile.filter(|_| block.is_none());
+
+            Stands {
+                entity,
+                asked: Asked {
+                    knots: if row.is_some() || profile.is_some() {
+                        knots_of(entities, entity)
+                    } else {
+                        Vec::new()
+                    },
+                    row: row.cloned(),
+                    profile: profile.cloned(),
+                    block: block.and_then(|(block, Shaped(shape))| {
+                        Some(OfABlock {
+                            shape: Arc::clone(shape.as_ref()?),
+                            material: material_of_a_block(block).to_owned(),
+                        })
+                    }),
+                },
+                standing: *standing,
+                stillness: stillness_of(entities, entity),
+                is_a_block: block.is_some(),
+                solid: solid.filter(|_| block.is_none()).map(Solid::cast_along),
+            }
         })
         .collect()
 }
@@ -365,11 +425,15 @@ impl Asked {
             .as_ref()
             .and_then(|row| row_of(row, &self.knots, under))
             .map(Arc::new);
-        let drawn = self
-            .profile
-            .as_ref()
-            .and_then(|profile| drawn_of(profile, &self.knots, under))
-            .map(Arc::new);
+        let drawn = match &self.block {
+            Some(block) => Some(Arc::clone(&block.shape) as Arc<dyn Draws>),
+
+            None => self
+                .profile
+                .as_ref()
+                .and_then(|profile| drawn_of(profile, &self.knots, under))
+                .map(|drawn| Arc::new(drawn) as Arc<dyn Draws>),
+        };
 
         let of_the_row = row
             .iter()
@@ -377,7 +441,7 @@ impl Asked {
             .map(|stood| [stood.at; 2]);
         let of_the_parts = drawn
             .iter()
-            .flat_map(|drawn| &drawn.parts)
+            .flat_map(|drawn| drawn.parts())
             .map(|part| [part.middle - part.reach, part.middle + part.reach]);
 
         Plan {
@@ -456,16 +520,17 @@ impl Made {
 }
 
 impl Felt {
-    fn is_of(&self, drawn: &Arc<DrawnAlong>, cast: Cast) -> bool {
-        let lies = |drawn: &DrawnAlong| -> Vec<(Name, DVec3)> {
+    fn is_of(&self, drawn: &Arc<dyn Draws>, cast: Cast) -> bool {
+        let lies = |drawn: &dyn Draws| -> Vec<(Name, DVec3)> {
             drawn
-                .parts
+                .parts()
                 .iter()
                 .map(|part| (part.name, part.middle))
                 .collect()
         };
 
-        self.cast == cast && (Arc::ptr_eq(&self.drawn, drawn) || lies(&self.drawn) == lies(drawn))
+        self.cast == cast
+            && (Arc::ptr_eq(&self.drawn, drawn) || lies(&*self.drawn) == lies(&**drawn))
     }
 }
 
@@ -487,10 +552,14 @@ impl Held {
     }
 
     fn material(&self) -> &str {
+        let of_the_profile = || Some(self.asked.profile.as_ref()?.material.as_str());
+
         self.asked
-            .profile
+            .block
             .as_ref()
-            .map_or("", |profile| profile.material.as_str())
+            .map(|block| block.material.as_str())
+            .or_else(of_the_profile)
+            .unwrap_or_default()
     }
 
     fn is_calm(&self) -> bool {
@@ -525,7 +594,7 @@ impl Held {
         let across = drawn.across();
 
         let mut near: Vec<(f64, usize)> = drawn
-            .parts
+            .parts()
             .iter()
             .enumerate()
             .map(|(number, part)| {
@@ -555,7 +624,7 @@ impl Held {
         self.near
             .iter()
             .copied()
-            .filter(|part| !self.has_what_does(&drawn.parts[*part].name, made_for))
+            .filter(|part| !self.has_what_does(&drawn.parts()[*part].name, made_for))
             .collect()
     }
 
@@ -571,7 +640,14 @@ impl Held {
             .lacking(made_for)
             .into_iter()
             .take(DRAFTED_AT_ONCE)
-            .map(|part| drafted(&drawn, &drawn.parts[part], made_for.clone(), world.loader()))
+            .map(|part| {
+                drafted(
+                    &*drawn,
+                    &drawn.parts()[part],
+                    made_for.clone(),
+                    world.loader(),
+                )
+            })
             .collect::<laurus_render::Result<_>>()?;
 
         for draft in drafts {
@@ -624,9 +700,9 @@ impl Held {
         let near: BTreeSet<Name> = self
             .near
             .iter()
-            .map(|part| drawn.parts[*part].name)
+            .map(|part| drawn.parts()[*part].name)
             .collect();
-        let still_there: BTreeSet<Name> = drawn.parts.iter().map(|part| part.name).collect();
+        let still_there: BTreeSet<Name> = drawn.parts().iter().map(|part| part.name).collect();
 
         for (name, made) in &mut self.parts {
             made.unseen = if near.contains(name) {
@@ -747,11 +823,11 @@ impl Held {
         let near: BTreeSet<usize> = self.near.iter().copied().collect();
 
         self.pieces.retain(|number, (name, _)| {
-            near.contains(number) && drawn.parts[*number].name == *name
+            near.contains(number) && drawn.parts()[*number].name == *name
         });
 
         for number in &self.near {
-            let part = &drawn.parts[*number];
+            let part = &drawn.parts()[*number];
 
             if self.pieces.contains_key(number) {
                 continue;
@@ -825,6 +901,8 @@ impl Along {
             self.arrived(coming, entities, world);
         }
 
+        take_shape_at_once(entities);
+
         let all = all_asked(entities);
 
         self.lets_go_of_what_is_gone(&all, entities, world);
@@ -862,10 +940,8 @@ impl Along {
             self.is_felt(&stands, entities);
         }
 
-        if self.coming.is_none()
-            && let Some((entity, need)) = needs.into_iter().next()
-        {
-            self.sends_for(entity, need);
+        if self.coming.is_none() && !needs.is_empty() {
+            self.sends_for(as_many_as_go_at_once(needs));
         }
     }
 
@@ -913,6 +989,7 @@ impl Along {
             if let Ok(mut entity) = entities.get_entity_mut(entity)
                 && !entity.contains::<Row>()
                 && !entity.contains::<Profile>()
+                && !entity.contains::<Block>()
             {
                 entity.remove::<LaidForm>();
 
@@ -926,6 +1003,8 @@ impl Along {
     }
 
     pub fn follow_with_no_picture(&mut self, entities: &mut Entities, terrains: &Terrains) {
+        take_shape_at_once(entities);
+
         let all = all_asked(entities);
 
         self.takes_out_what_is_gone(&all, entities);
@@ -962,9 +1041,9 @@ impl Along {
             return;
         };
 
-        match self.bringer.brings(stands.entity, need) {
+        match self.bringer.brings(need) {
             Ok(brought) => {
-                self.takes_what_is_felt(brought, entities);
+                self.takes_what_is_felt(stands.entity, brought, entities);
             }
 
             Err(error) => says_it_is_left_out(&error),
@@ -1138,6 +1217,10 @@ impl Along {
             entity.remove::<Thicket>();
         }
 
+        if stands.is_a_block {
+            return;
+        }
+
         let is_laid = entity
             .get::<LaidForm>()
             .is_some_and(|LaidForm(form)| form.is_some());
@@ -1152,21 +1235,12 @@ impl Along {
         }
     }
 
-    fn sends_for(&mut self, entity: Entity, need: Need) {
+    fn sends_for(&mut self, needs: Vec<(Entity, Need)>) {
         let bringer = Arc::clone(&self.bringer);
-        let waited = match &need {
-            Need::Parts(wanted) => Waited::Parts(
-                wanted
-                    .iter()
-                    .map(|wanted| wanted.drawn.parts[wanted.part].name)
-                    .collect(),
-            ),
-
-            Need::Form { drawn, cast, .. } => Waited::Form {
-                drawn: Arc::clone(drawn),
-                cast: *cast,
-            },
-        };
+        let waited = needs
+            .iter()
+            .map(|(entity, need)| (*entity, Waited::of(need)))
+            .collect();
 
         let sent = Builder::new()
             .name(BRINGS_WHAT_IS_LAID.to_owned())
@@ -1174,23 +1248,25 @@ impl Along {
                 SOON.do_it(|| {
                     let _brings = span("bring what is laid along a curve");
 
-                    bringer.brings(entity, need)
+                    needs
+                        .into_par_iter()
+                        .map(|(_, need)| bringer.brings(need))
+                        .collect()
                 })
             })
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {
             Ok(thread) => {
-                self.coming = Some(Coming {
-                    entity,
-                    thread,
-                    waited,
-                });
+                self.coming = Some(Coming { thread, waited });
             }
 
             Err(error) => {
                 says_it_is_left_out(&error);
-                self.gives_up(entity, waited);
+
+                for (entity, waited) in waited {
+                    self.gives_up(entity, waited);
+                }
             }
         }
     }
@@ -1215,32 +1291,30 @@ impl Along {
     }
 
     fn arrived(&mut self, coming: Coming, entities: &mut Entities, world: &mut World) {
-        let Coming {
-            entity,
-            thread,
-            waited,
-        } = coming;
-
-        let taken_in = thread
+        let Coming { thread, waited } = coming;
+        let brought = thread
             .join()
-            .unwrap_or_else(|why| panic::resume_unwind(why))
-            .and_then(|brought| self.takes_in(brought, entities, world));
+            .unwrap_or_else(|why| panic::resume_unwind(why));
 
-        if let Err(error) = taken_in {
-            says_it_is_left_out(&error);
-            self.gives_up(entity, waited);
+        for ((entity, waited), brought) in waited.into_iter().zip(brought) {
+            let taken_in =
+                brought.and_then(|brought| self.takes_in(entity, brought, entities, world));
+
+            if let Err(error) = taken_in {
+                says_it_is_left_out(&error);
+                self.gives_up(entity, waited);
+            }
         }
     }
 
     fn takes_in(
         &mut self,
+        entity: Entity,
         brought: Brought,
         entities: &mut Entities,
         world: &mut World,
     ) -> Result<()> {
-        let Some((entity, parts)) = self.takes_what_is_felt(brought, entities) else {
-            return Ok(());
-        };
+        let parts = self.takes_what_is_felt(entity, brought, entities);
         let Some(held) = self.held.get_mut(&entity) else {
             return Ok(());
         };
@@ -1255,19 +1329,19 @@ impl Along {
 
     fn takes_what_is_felt(
         &mut self,
+        entity: Entity,
         brought: Brought,
         entities: &mut Entities,
-    ) -> Option<(Entity, Vec<Loaded>)> {
-        let (entity, drawn, cast, felt, form) = match brought {
-            Brought::Parts { entity, parts } => return Some((entity, parts)),
+    ) -> Vec<Loaded> {
+        let (drawn, cast, felt, form) = match brought {
+            Brought::Parts(parts) => return parts,
 
             Brought::Form {
-                entity,
                 drawn,
                 cast,
                 felt,
                 form,
-            } => (entity, drawn, cast, felt, form),
+            } => (drawn, cast, felt, form),
         };
 
         if let Some(held) = self.held.get_mut(&entity) {
@@ -1283,7 +1357,7 @@ impl Along {
             }
         }
 
-        None
+        Vec::new()
     }
 
     pub const fn lacks_a_form(&self) -> bool {

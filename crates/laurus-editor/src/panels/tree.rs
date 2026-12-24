@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, mem};
 
 use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
-use laurus_scene::{EVERY_SLOT, Id, Place, Written};
+use laurus_scene::{Block, BlockSort, EVERY_SLOT, Id, Place, Written};
 
 use crate::{
     aloud::{self, End, Laid, Shown, Thing},
@@ -84,7 +84,7 @@ struct Rowed {
 }
 
 fn kind_of(written: &Written) -> Option<&'static str> {
-    const FIRST_SAID: [&str; 56] = [
+    const FIRST_SAID: [&str; 57] = [
         "style",
         "cutscene",
         "dolly",
@@ -112,6 +112,7 @@ fn kind_of(written: &Written) -> Option<&'static str> {
         "row",
         "profile",
         "cable",
+        "block",
         "strewn",
         "ground",
         "footing",
@@ -149,7 +150,14 @@ fn kind_of(written: &Written) -> Option<&'static str> {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    kind_of(written).map_or(Icon::Entity, Icon::of_part)
+    let sort = written.part::<Block>().map(|block| block.sorted());
+
+    match sort {
+        Some(BlockSort::Doorway) => Icon::Doorway,
+        Some(BlockSort::Ramp) => Icon::Ramp,
+        Some(BlockSort::Stairs { .. }) => Icon::Stairs,
+        _ => kind_of(written).map_or(Icon::Entity, Icon::of_part),
+    }
 }
 
 fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
@@ -943,12 +951,13 @@ const fn addable(
     }
 }
 
-pub const ADDABLE: [Addable; 19] = [
+pub const ADDABLE: [Addable; 20] = [
     addable("Empty", "entity", &[], Icon::Entity),
     addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
     addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
     addable("View", "view", &["view"], Icon::Camera),
     addable("Solid box", "solid", &["solid"], Icon::Solid),
+    addable("Box to try a level", "box", &["block"], Icon::Block),
     addable("Mist", "murk", &["murk"], Icon::Fog),
     addable("Kind of ground", "footing", &["footing"], Icon::Terrain),
     addable("Basin of water", "basin", &["basin"], Icon::Water),

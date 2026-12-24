@@ -22,8 +22,8 @@ use egui::{
 };
 use laurus_runtime::{Lane, NamedAs, Sets, Spelt};
 use laurus_scene::{
-    Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model,
-    Onward, Part as _, Particles, Parts, Registered, Shown as As, Value, Written,
+    Block, Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material,
+    Model, Onward, Part as _, Particles, Parts, Registered, Shown as As, Value, Written,
 };
 
 use self::{
@@ -32,7 +32,7 @@ use self::{
 };
 use crate::{
     bench::{Ask, Bench, FieldOf, FieldOfAFile},
-    commands::MAKES_AN_EFFECT_OF_IT,
+    commands::{Command, MAKES_A_MODEL_OF_BLOCKS, MAKES_AN_EFFECT_OF_IT},
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
@@ -259,7 +259,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
     let mut given = None;
     let mut removed = None;
     let mut opens = None;
-    let mut makes_an_effect = false;
+    let mut asked = None;
     let mut added = None;
     let mut preview = bench.preview.clone();
 
@@ -295,7 +295,9 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                 Some(BesideItsName::TheScript(file))
             } else if registered.name == Particles::NAME && MAKES_AN_EFFECT_OF_IT.is_possible(bench)
             {
-                Some(BesideItsName::AnEffectOfIt)
+                Some(BesideItsName::Does(MAKES_AN_EFFECT_OF_IT))
+            } else if registered.name == Block::NAME && MAKES_A_MODEL_OF_BLOCKS.is_possible(bench) {
+                Some(BesideItsName::Does(MAKES_A_MODEL_OF_BLOCKS))
             } else {
                 None
             };
@@ -303,7 +305,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
             match band(ui, &mut section, registered.name, beside) {
                 Some(Banded::Removes) => removed = Some(registered.name),
                 Some(Banded::OpensTheScript) => opens = script,
-                Some(Banded::MakesAnEffect) => makes_an_effect = true,
+                Some(Banded::Asks(command)) => asked = Some(command),
                 None => {}
             }
 
@@ -406,8 +408,8 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         bench.asks.push(Ask::OpenScript(file));
     }
 
-    if makes_an_effect {
-        (MAKES_AN_EFFECT_OF_IT.does)(bench, ui.ctx());
+    if let Some(command) = asked {
+        (command.does)(bench, ui.ctx());
     }
 
     if let Some(DroppedOn(Some((into, files)))) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
@@ -567,13 +569,13 @@ fn within_apart<Shown>(
 enum Banded {
     Removes,
     OpensTheScript,
-    MakesAnEffect,
+    Asks(Command),
 }
 
 #[derive(Clone, Copy)]
 enum BesideItsName<'a> {
     TheScript(&'a str),
-    AnEffectOfIt,
+    Does(Command),
 }
 
 fn file_of_every(tables: &[&Parts]) -> Option<String> {
@@ -658,11 +660,11 @@ fn band(
                 Banded::OpensTheScript,
             ),
 
-            BesideItsName::AnEffectOfIt => (
-                MAKES_AN_EFFECT_OF_IT.icon,
-                MAKES_AN_EFFECT_OF_IT.said,
-                MAKES_AN_EFFECT_OF_IT.says.to_owned(),
-                Banded::MakesAnEffect,
+            BesideItsName::Does(command) => (
+                command.icon,
+                command.said,
+                command.says.to_owned(),
+                Banded::Asks(command),
             ),
         };
 

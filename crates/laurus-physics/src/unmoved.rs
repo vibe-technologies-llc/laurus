@@ -1,6 +1,6 @@
 use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
-    query::{Has, With, Without},
+    query::{Has, Without},
     system::{Query, Res},
     world::World,
 };
@@ -11,7 +11,7 @@ use crate::{
     fluids::Fluid,
     form::{Forms, LaidForm},
     hanging::{Hanging, Whereabouts},
-    parts::{Body, Solid, Walker},
+    parts::{Body, IsSolid, Solid, SolidByItself, Walker},
     physics::Physics,
     plane::Flattened,
     sorting::{Looks, Sorting},
@@ -19,15 +19,19 @@ use crate::{
 
 type Solids<'a> = (
     Entity,
-    &'a Solid,
+    Option<&'a Solid>,
     Option<&'a Model>,
-    (Option<&'a Terrain>, Option<&'a LaidForm>),
+    (
+        Option<&'a Terrain>,
+        Option<&'a LaidForm>,
+        Has<SolidByItself>,
+    ),
     Option<&'a Tilemap>,
     Option<&'a FlatShape>,
     Option<&'a Shard>,
     Has<Fluid>,
 );
-type AsOneThing = (With<Solid>, Without<Strewn>);
+type AsOneThing = (IsSolid, Without<Strewn>);
 
 fn placed_apart(
     forms: Res<'_, Forms>,
@@ -54,7 +58,9 @@ fn placed_apart(
             .is_ok_and(|(is_a_body, walks)| is_a_body || walks)
     };
 
-    for (entity, solid, model, (terrain, laid), tilemap, shape, shard, is_a_fluid) in &solids {
+    for (entity, solid, model, (terrain, laid, is_by_itself), tilemap, shape, shard, is_a_fluid) in
+        &solids
+    {
         if whereabouts.itself_or_above(entity, moves).is_some() {
             continue;
         }
@@ -63,12 +69,13 @@ fn placed_apart(
             model,
             terrain,
             laid,
+            is_by_itself,
             tilemap,
             shape,
             shard,
         };
 
-        sorting.built(entity, solid, is_a_fluid, looks, &forms);
+        sorting.built(entity, Solid::said_or_not(solid), is_a_fluid, looks, &forms);
     }
 
     physics.finds_what_was_placed();

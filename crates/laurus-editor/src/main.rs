@@ -102,6 +102,8 @@ mod played;
 
 mod profiling;
 #[cfg(target_os = "linux")]
+mod rooms;
+#[cfg(target_os = "linux")]
 mod samples;
 #[cfg(target_os = "linux")]
 mod scripts;

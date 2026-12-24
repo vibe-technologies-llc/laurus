@@ -48,7 +48,7 @@ impl Joints {
     pub fn seen(bench: &Bench, stage: &Stage) -> Option<Self> {
         let clipping = &bench.clipping;
 
-        if !clipping.poses() || bench.tool == Tool::Shape {
+        if !clipping.poses() || matches!(bench.tool, Tool::Shape | Tool::Rooms) {
             return None;
         }
 

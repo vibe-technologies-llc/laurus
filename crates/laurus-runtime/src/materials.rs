@@ -23,6 +23,7 @@ use parking_lot::Mutex;
 
 use crate::{
     askers::{Ask, Askers},
+    blocks::grid,
     error::{Error, Result},
     finer::{self, Shelf, Tail},
     hands::SOON,
@@ -393,7 +394,7 @@ impl Tails {
 
             bringer.eye.on(file);
             picture
-                .found(|file| bringer.roots.found(file))
+                .found(|file| bringer.found(file))
                 .and_then(|found| {
                     found
                         .cooked(&bringer.library, bringer.since)
@@ -507,7 +508,15 @@ impl MaterialBringer {
         self
     }
 
+    fn found(&self, picture: &str) -> Result<PathBuf> {
+        grid::found(picture).map_or_else(|| self.roots.found(picture), Ok)
+    }
+
     fn resolved(&self, file: &str) -> Result<Resolved> {
+        if let Some(grid) = grid::material_of(file) {
+            return resolved(file, |_| Ok(grid.clone())).map_err(|Unresolved(error)| *error);
+        }
+
         let drafts = self.drafts.lock().clone();
 
         material_among(file, &drafts, |file| {

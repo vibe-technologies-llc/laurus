@@ -68,6 +68,12 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the model could not be saved as {}", path.display())]
+    SavingAModel {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("the clip could not be saved as {}", path.display())]
     SavingAClip {
         path: PathBuf,

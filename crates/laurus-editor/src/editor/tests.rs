@@ -64,6 +64,7 @@ mod patterned;
 mod played;
 mod profiler;
 mod read_aloud;
+mod rooms;
 mod scripts;
 mod settling;
 mod several;

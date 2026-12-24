@@ -1,3 +1,11 @@
+use std::sync::LazyLock;
+
+use bevy_ecs::{
+    component::Component,
+    entity::Entity,
+    query::{Or, With},
+    world::World,
+};
 use laurus_scene::Kind;
 use rapier3d_f64::prelude::SharedShape;
 
@@ -19,6 +27,13 @@ const DENSITY: Kind = Kind::number(1e-3, 1e6, "kg/m³");
 const A_SECOND: Kind = Kind::number(0.0, 1000.0, "1/s");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
 const METRES_OR_NONE: Kind = Kind::number(0.0, 100.0, "m");
+
+static UNSAID: LazyLock<Solid> = LazyLock::new(Solid::default);
+
+#[derive(Clone, Copy, Debug, Default, Component)]
+pub struct SolidByItself;
+
+pub type IsSolid = Or<(With<Solid>, With<SolidByItself>)>;
 
 laurus_scene::part! {
     "solid" => Solid says "What a thing is made of to the touch, which stands still unless a body moves it." {
@@ -149,6 +164,18 @@ pub enum Shape {
 }
 
 impl Solid {
+    pub(crate) fn said_or_not(said: Option<&Self>) -> &Self {
+        said.unwrap_or(&UNSAID)
+    }
+
+    pub fn of(world: &World, entity: Entity) -> Option<&Self> {
+        let entity = world.get_entity(entity).ok()?;
+
+        entity
+            .get::<Self>()
+            .or_else(|| entity.contains::<SolidByItself>().then_some(&*UNSAID))
+    }
+
     pub fn shape(&self) -> Shape {
         match self.shape.as_str() {
             BALL => Shape::Ball,

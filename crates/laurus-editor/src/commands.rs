@@ -34,6 +34,8 @@ pub enum Needs {
     SeveralWhoPlay,
     SomethingToSetDown,
     ParticlesOfOne,
+    AWall,
+    ABlock,
 }
 
 #[derive(Clone, Copy)]
@@ -111,6 +113,8 @@ impl Command {
             }
 
             Needs::ParticlesOfOne => bench.particles_that_may_be_an_effect().is_some(),
+            Needs::AWall => bench.has_a_wall_chosen(),
+            Needs::ABlock => bench.blocks_that_may_be_a_model().is_some(),
             Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),
 
             Needs::AnotherView => {
@@ -359,6 +363,24 @@ pub const MAKES_AN_EFFECT_OF_IT: Command = asks(
     },
 )
 .hinted("Writes a file of nodes that lets go the same particles, and plays it in their place");
+pub const CUTS_A_DOORWAY: Command = asks(
+    "Cut a doorway",
+    "",
+    Icon::Doorway,
+    Needs::AWall,
+    |bench, _| bench.cuts_a_doorway(),
+)
+.hinted(
+    "Opens the box that is selected in its middle, with a doorway below it to slide and stretch",
+);
+pub const MAKES_A_MODEL_OF_BLOCKS: Command = asks(
+    "Make a model of its blocks",
+    "",
+    Icon::Model,
+    Needs::ABlock,
+    |bench, _| bench.makes_a_model_of_its_blocks(),
+)
+.hinted("Writes the boxes, ramps and stairs selected as one model of the project and puts it in their place");
 pub const CLEAR_PARENT: Command = asks(
     "Clear parent",
     "",
@@ -619,7 +641,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 61] = [
+pub const ALL: [Command; 63] = [
     PLAY,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
@@ -652,6 +674,8 @@ pub const ALL: [Command; 61] = [
     CLEAR_PARENT,
     CUT_INTO_REGIONS,
     MAKES_AN_EFFECT_OF_IT,
+    CUTS_A_DOORWAY,
+    MAKES_A_MODEL_OF_BLOCKS,
     ADDS_A_VIEW,
     ONE_VIEW,
     TWO_VIEWS,

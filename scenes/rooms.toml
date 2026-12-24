@@ -1,0 +1,103 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 40.0
+sun_bearing = 60.0
+
+[entities.ground]
+name = "the ground"
+place.at = [0.0, -0.5, 0.0]
+block.size = [60.0, 0.5, 60.0]
+static = {}
+
+[entities.eye]
+name = "the camera"
+place = { at = [10.5, 5.6, 8.5], bearing = -48.0, pitch = -23.0 }
+view = {}
+
+[entities.front]
+name = "the front wall"
+place.at = [0.0, 0.0, 4.0]
+block.size = [10.0, 3.0, 0.3]
+static = {}
+
+[entities.front-door]
+name = "the way in"
+parent = "front"
+place.at = [-1.5, 0.0, 0.0]
+block = { sort = "doorway", size = [1.2, 2.2, 1.0] }
+
+[entities.front-window]
+name = "the window"
+parent = "front"
+place.at = [2.5, 0.9, 0.0]
+block = { sort = "doorway", size = [2.4, 1.3, 1.0] }
+
+[entities.side]
+name = "the side wall"
+place = { at = [-4.85, 0.0, 0.0], bearing = 90.0 }
+block.size = [7.7, 3.0, 0.3]
+static = {}
+
+[entities.back]
+name = "the back wall"
+place.at = [0.0, 0.0, -4.0]
+block.size = [10.0, 3.0, 0.3]
+static = {}
+
+[entities.landing]
+name = "the landing"
+place.at = [3.0, 0.0, -2.35]
+block.size = [4.0, 1.8, 3.0]
+static = {}
+
+[entities.stairs]
+name = "the stairs"
+place.at = [2.0, 0.0, 0.65]
+block = { sort = "stairs", size = [1.4, 1.8, 3.0] }
+static = {}
+
+[entities.ramp]
+name = "the ramp"
+place = { at = [7.5, 0.0, -2.35], bearing = -90.0 }
+block = { sort = "ramp", size = [1.6, 1.8, 5.0] }
+static = {}
+
+[entities.visitor]
+from = "climbs/climber.toml"
+name = "the visitor"
+place = { at = [-1.5, 0.02, 8.0], bearing = 0.0 }
+walker = {}
+navigates = {}
+mind = {}
+
+[entities.goes-in]
+parent = "visitor"
+intent = {
+    name = "goes-in",
+    does = "go",
+    to = [-3.0, 0.0, 0.0],
+    then = "looks-round",
+    begins = true
+}
+
+[entities.looks-round]
+parent = "visitor"
+intent = { name = "looks-round", lasts = 1.0, then = "goes-up" }
+
+[entities.goes-up]
+parent = "visitor"
+intent = { name = "goes-up", does = "go", to = [3.0, 1.8, -2.4], then = "looks-out" }
+
+[entities.looks-out]
+parent = "visitor"
+intent = { name = "looks-out", lasts = 1.0, then = "goes-down" }
+
+[entities.goes-down]
+parent = "visitor"
+intent = { name = "goes-down", does = "go", to = [11.0, 0.0, -2.4], then = "goes-round" }
+
+[entities.goes-round]
+parent = "visitor"
+intent = { name = "goes-round", does = "go", to = [-1.5, 0.0, 8.0], then = "goes-in" }

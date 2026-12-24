@@ -48,10 +48,16 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
     ui.spacing_mut().item_spacing.x = look::TIGHT;
 
     let plays = bench.plays;
+    let is_flat = bench.edits_a_flat_scene();
+
     let offered = crate::settings::TOOLS
         .into_iter()
         .zip(bench.tool_keys)
-        .filter(|((_, tool, ..), _)| !plays || *tool != Tool::Shape);
+        .filter(|((_, tool, ..), _)| match tool {
+            Tool::Shape => !plays,
+            Tool::Rooms => !plays && !is_flat,
+            Tool::Select | Tool::Move | Tool::Turn | Tool::Scale => true,
+        });
 
     for ((setting, tool, icon, more), key) in offered {
         let named = setting.label;

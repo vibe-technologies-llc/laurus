@@ -1,8 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
-use laurus_asset::{BYTES_OF_A_NAME, DrawnAlong, Library, PartAlong, Strip};
+use laurus_asset::{BYTES_OF_A_NAME, Draws, Library, PartAlong, Strip};
 use laurus_core::{Besides, span};
 use laurus_physics::{Cast, Form, Piece};
 use laurus_render::{
@@ -21,7 +20,7 @@ const FIRST_PAGE: usize = 1;
 pub type Name = [u8; BYTES_OF_A_NAME];
 
 pub struct Wanted {
-    pub drawn: Arc<DrawnAlong>,
+    pub drawn: Arc<dyn Draws>,
     pub part: usize,
     pub made_for: MadeFor,
     pub loader: Loader,
@@ -30,7 +29,7 @@ pub struct Wanted {
 pub enum Need {
     Parts(Vec<Wanted>),
     Form {
-        drawn: Arc<DrawnAlong>,
+        drawn: Arc<dyn Draws>,
         cast: Cast,
         known: BTreeMap<Name, Form>,
     },
@@ -44,13 +43,9 @@ pub struct Loaded {
 }
 
 pub enum Brought {
-    Parts {
-        entity: Entity,
-        parts: Vec<Loaded>,
-    },
+    Parts(Vec<Loaded>),
     Form {
-        entity: Entity,
-        drawn: Arc<DrawnAlong>,
+        drawn: Arc<dyn Draws>,
         cast: Cast,
         felt: BTreeMap<Name, Form>,
         form: Form,
@@ -85,7 +80,7 @@ pub(crate) fn plainly(
 }
 
 pub fn drafted(
-    drawn: &DrawnAlong,
+    drawn: &dyn Draws,
     part: &PartAlong,
     made_for: MadeFor,
     mut loader: Loader,
@@ -124,12 +119,12 @@ fn piece_of(strip: &Strip) -> Piece {
 }
 
 fn felt(
-    drawn: &DrawnAlong,
+    drawn: &dyn Draws,
     cast: Cast,
     known: &BTreeMap<Name, Form>,
 ) -> (BTreeMap<Name, Form>, Form) {
     let each: Vec<(Name, DVec3, Form)> = drawn
-        .parts
+        .parts()
         .par_iter()
         .map(|part| {
             let form = known
@@ -151,6 +146,15 @@ fn felt(
     )
 }
 
+impl Need {
+    pub const fn parts(&self) -> usize {
+        match self {
+            Self::Parts(wanted) => wanted.len(),
+            Self::Form { .. } => 1,
+        }
+    }
+}
+
 impl Bringer {
     fn part(&self, wanted: Wanted) -> Result<Loaded> {
         let Wanted {
@@ -160,11 +164,11 @@ impl Bringer {
             mut loader,
         } = wanted;
 
-        let part = &drawn.parts[part];
+        let part = &drawn.parts()[part];
 
         let begun = self
             .library
-            .part_along(&drawn, part, Some(&|_, _, _| FIRST_PAGE))
+            .part_along(&*drawn, part, Some(&|_, _, _| FIRST_PAGE))
             .map_err(|source| Error::Asset { source })?
             .it;
         let rendering = |source| Error::Render { source };
@@ -185,25 +189,22 @@ impl Bringer {
         })
     }
 
-    pub fn brings(&self, entity: Entity, need: Need) -> Result<Brought> {
+    pub fn brings(&self, need: Need) -> Result<Brought> {
         match need {
-            Need::Parts(wanted) => Ok(Brought::Parts {
-                entity,
-                parts: wanted
-                    .into_par_iter()
-                    .map_init(
-                        || span("bring parts laid along a curve"),
-                        |_, wanted| self.part(wanted),
-                    )
-                    .collect::<Result<_>>()?,
-            }),
+            Need::Parts(wanted) => wanted
+                .into_par_iter()
+                .map_init(
+                    || span("bring parts laid along a curve"),
+                    |_, wanted| self.part(wanted),
+                )
+                .collect::<Result<_>>()
+                .map(Brought::Parts),
 
             Need::Form { drawn, cast, known } => {
                 let _casts = span("cast what is laid along a curve");
-                let (felt, form) = felt(&drawn, cast, &known);
+                let (felt, form) = felt(&*drawn, cast, &known);
 
                 Ok(Brought::Form {
-                    entity,
                     drawn,
                     cast,
                     felt,

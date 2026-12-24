@@ -211,6 +211,8 @@ body = {}
   (`local_support_feature`), so 8-sided columns fell. Our dispatcher adds the whole overlap where a side has over four corners,
   keeping parry's deepest point and pressures; goes once mended upstream.
 - **A `LaidForm` without model or terrain is the solid whatever `shape` says**, and nothing until it arrives (`along.md`).
+- **What is `SolidByItself` needs no `Solid`** (blocks, `rooms.md`): ask `IsSolid` in a query and `Solid::of` for what it says, or
+  such things are passed over.
 
 ## What is strewn
 

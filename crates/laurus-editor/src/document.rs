@@ -7,6 +7,7 @@ mod own;
 mod own_files;
 mod pictures;
 mod standing_in;
+mod to_a_model;
 mod to_an_effect;
 
 use std::{
@@ -41,6 +42,7 @@ pub use self::{
     own_files::{Drafted, OwnFile, Stands},
     pictures::Drawn,
     standing_in::{Placing, Texts},
+    to_a_model::Taken,
     to_an_effect::Forgone,
 };
 use self::{

@@ -72,9 +72,23 @@ pub struct Part {
     pub name: [u8; BYTES_OF_A_NAME],
     pub middle: DVec3,
     pub reach: DVec3,
+    number: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Piece {
+    middle: DVec3,
     stations: Range<usize>,
     run: usize,
     lidded: [bool; 2],
+}
+
+pub trait Draws: Send + Sync {
+    fn parts(&self) -> &[Part];
+
+    fn across(&self) -> f64;
+
+    fn strip(&self, part: &Part) -> Strip;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +97,7 @@ pub struct Drawn {
     skin: Skin,
     runs: Vec<Run>,
     half: f32,
+    pieces: Vec<Piece>,
     pub parts: Vec<Part>,
 }
 
@@ -263,7 +278,7 @@ fn faces(station: &Station, out: Vec2) -> Vec3 {
         .as_vec3()
 }
 
-fn tangent(along: Vec3, normal: Vec3) -> [f32; 4] {
+pub(crate) fn tangent(along: Vec3, normal: Vec3) -> [f32; 4] {
     along
         .reject_from(normal)
         .try_normalize()
@@ -376,6 +391,7 @@ impl Drawn {
             skin,
             runs,
             half,
+            pieces: Vec::new(),
             parts: Vec::new(),
         };
 
@@ -383,7 +399,7 @@ impl Drawn {
             return drawn;
         }
 
-        drawn.parts = of_stretches
+        let pieces: Vec<(usize, Range<usize>)> = of_stretches
             .iter()
             .enumerate()
             .flat_map(|(run, of)| {
@@ -396,8 +412,11 @@ impl Drawn {
                     .into_iter()
                     .map(move |stations| (run, stations))
             })
-            .map(|(run, stations)| drawn.part(run, stations))
             .collect();
+
+        for (run, stations) in pieces {
+            drawn.takes(run, stations);
+        }
 
         drawn
     }
@@ -414,7 +433,7 @@ impl Drawn {
         f64::from(self.half) / f64::from(i16::MAX)
     }
 
-    fn part(&self, run: usize, stations: Range<usize>) -> Part {
+    fn takes(&mut self, run: usize, stations: Range<usize>) {
         let ends = !self.track.closes && self.skin.is_closed;
         let lidded = [
             ends && stations.start == 0,
@@ -433,33 +452,35 @@ impl Drawn {
         let middle = (least.midpoint(most) / step).round() * step;
         let reach = (most - least) / 2.0 + f64::from(self.skin.reach()) + step;
 
-        let mut part = Part {
-            name: [0; BYTES_OF_A_NAME],
+        let piece = Piece {
             middle,
-            reach,
             stations,
             run,
             lidded,
         };
 
-        part.name = self.name_of(&part);
-
-        part
+        self.parts.push(Part {
+            name: self.name_of(&piece),
+            middle,
+            reach,
+            number: self.pieces.len(),
+        });
+        self.pieces.push(piece);
     }
 
-    fn name_of(&self, part: &Part) -> [u8; BYTES_OF_A_NAME] {
+    fn name_of(&self, piece: &Piece) -> [u8; BYTES_OF_A_NAME] {
         let mut hasher = blake3::Hasher::new();
 
         hasher.update(b"drawn along a curve");
         hasher.update(&DRAWN_AS.to_le_bytes());
         hasher.update(&self.half.to_le_bytes());
         hasher.update(&self.skin.covers.to_le_bytes());
-        hasher.update(&part.lidded.map(u8::from));
+        hasher.update(&piece.lidded.map(u8::from));
         self.skin.hashed_into(&mut hasher);
 
         let reach = f64::from(self.skin.reach());
 
-        for number in part.stations.clone().chain([part.stations.end]) {
+        for number in piece.stations.clone().chain([piece.stations.end]) {
             let station = &self.track.stations[number];
             let bends = station
                 .bends
@@ -472,7 +493,7 @@ impl Drawn {
             });
 
             for way in [
-                station.at - part.middle,
+                station.at - piece.middle,
                 station.leads,
                 station.up,
                 station.side,
@@ -488,7 +509,7 @@ impl Drawn {
             }
         }
 
-        for along in self.along_of(part) {
+        for along in self.along_of(piece) {
             for gone in along {
                 hasher.update(&gone.to_le_bytes());
             }
@@ -497,10 +518,10 @@ impl Drawn {
         *hasher.finalize().as_bytes()
     }
 
-    fn along_of(&self, part: &Part) -> Vec<Vec<f32>> {
-        let run = &self.runs[part.run];
-        let first = part.stations.start - run.stations.start;
-        let last = part.stations.end - run.stations.start;
+    fn along_of(&self, piece: &Piece) -> Vec<Vec<f32>> {
+        let run = &self.runs[piece.run];
+        let first = piece.stations.start - run.stations.start;
+        let last = piece.stations.end - run.stations.start;
 
         run.along
             .iter()
@@ -516,12 +537,13 @@ impl Drawn {
     }
 
     pub fn strip(&self, part: &Part) -> Strip {
+        let piece = &self.pieces[part.number];
         let step = self.step();
         let grid = Grid {
             centre: [0.0; 3],
             half: self.half,
         };
-        let stations = &self.track.stations[part.stations.start..=part.stations.end];
+        let stations = &self.track.stations[piece.stations.start..=piece.stations.end];
 
         let mut strip = Strip {
             grid,
@@ -534,7 +556,7 @@ impl Drawn {
             (((at / step).round() - origin) * step).as_vec3().to_array()
         };
 
-        for (face, along) in self.skin.faces.iter().zip(self.along_of(part)) {
+        for (face, along) in self.skin.faces.iter().zip(self.along_of(piece)) {
             let first = strip.corners.len() as u32;
             let row = face.rims.len() as u32;
             let handed = if face.runs_back { -1.0 } else { 1.0 };
@@ -567,7 +589,7 @@ impl Drawn {
 
         for ((station, seen_from), _) in ends
             .into_iter()
-            .zip(part.lidded)
+            .zip(piece.lidded)
             .filter(|(_, is_lidded)| *is_lidded)
         {
             let normal = (station.side.cross(station.up) * seen_from).as_vec3();
@@ -603,8 +625,33 @@ impl Drawn {
     }
 }
 
+impl Draws for Drawn {
+    fn parts(&self) -> &[Part] {
+        &self.parts
+    }
+
+    fn across(&self) -> f64 {
+        Self::across(self)
+    }
+
+    fn strip(&self, part: &Part) -> Strip {
+        Self::strip(self, part)
+    }
+}
+
+impl Part {
+    pub(crate) const fn alone(name: [u8; BYTES_OF_A_NAME], middle: DVec3, reach: DVec3) -> Self {
+        Self {
+            name,
+            middle,
+            reach,
+            number: 0,
+        }
+    }
+}
+
 impl Strip {
-    fn takes(&mut self, triangle: [u32; 3]) {
+    pub(crate) fn takes(&mut self, triangle: [u32; 3]) {
         let [a, b, c] = triangle.map(|corner| self.corners[corner as usize].position);
 
         if a != b && b != c && c != a {

@@ -1,5 +1,6 @@
 mod along;
 mod block;
+mod blockout;
 mod breaking;
 mod brought;
 mod cells;
@@ -35,9 +36,11 @@ mod worked;
 
 pub use crate::{
     along::{
-        Drawn as DrawnAlong, Knot, MOST_IN_A_ROW, Outline, Part as PartAlong, Skin as SkinAlong,
-        Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong, row_along,
+        Drawn as DrawnAlong, Draws, Knot, MOST_IN_A_ROW, Outline, Part as PartAlong,
+        Skin as SkinAlong, Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong,
+        row_along,
     },
+    blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     brought::{begun, clips_of, imported, links_of, name_of_a_model, plain_cooked},
     cells::{Cells, Laid, ReadAs, Tags},
@@ -59,7 +62,10 @@ pub use crate::{
         Coloured, Misread, Picture, as_small_webp, begins_as_a_picture, colours_kept_in, decoded,
         misread_of, shown_in_srgb, size_of_a_picture,
     },
-    plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
+    plain::{
+        Block, BlockInAModel, Plain, Plant, Roughness, Swatch, blocks_as_one_glb, cut_out,
+        rough_and_metal, tile as grid_of_metres,
+    },
     rig::{
         Above, Ahead, Between, BothSides, Carried, Clip, Dial, Drawn, Found, Gone, Joint, Keys,
         LaidKeys, Led, Likeness, MOMENTS_AHEAD, Measured, Moments, Morphing, Nudge, OfALamp,

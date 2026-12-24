@@ -3,9 +3,11 @@ use std::iter;
 use bevy_ecs::{
     entity::{Entity, EntityHashSet},
     hierarchy::{ChildOf, Children},
-    world::World,
+    world::{EntityRef, World},
 };
-use laurus_physics::{Barriers, Body, Cloth, Drawn, Forms, Hearing, Physics, Shard, Solid, Walker};
+use laurus_physics::{
+    Barriers, Body, Cloth, Drawn, Forms, Hearing, Physics, Shard, Solid, SolidByItself, Walker,
+};
 use laurus_scene::{Model, Standing};
 
 use crate::{
@@ -29,10 +31,14 @@ fn and_above(world: &World, of: Entity) -> impl Iterator<Item = Entity> {
     })
 }
 
+fn is_solid(of: EntityRef<'_>) -> bool {
+    of.contains::<Solid>() || of.contains::<SolidByItself>()
+}
+
 fn is_solid_or_goes_about(world: &World, of: Entity) -> bool {
     let of = world.entity(of);
 
-    of.contains::<Solid>()
+    is_solid(of)
         || of.contains::<Body>()
         || of.contains::<Walker>()
         || of.contains::<Shard>()
@@ -54,7 +60,7 @@ fn has_a_solid_below(world: &World, of: Entity) -> bool {
 
     while let Some(one) = below.pop() {
         for child in world.get::<Children>(one).into_iter().flatten() {
-            if world.get::<Solid>(*child).is_some() {
+            if is_solid(world.entity(*child)) {
                 return true;
             }
 

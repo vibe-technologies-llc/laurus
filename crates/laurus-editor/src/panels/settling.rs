@@ -92,7 +92,11 @@ fn has_no_body(written: &Written) -> bool {
     written.part::<Decal>().is_some() || written.part::<Particles>().is_some()
 }
 
-fn boxes_of(document: &Document, stage: &Stage, ids: impl IntoIterator<Item = Id>) -> Vec<Boxed> {
+pub fn boxes_of(
+    document: &Document,
+    stage: &Stage,
+    ids: impl IntoIterator<Item = Id>,
+) -> Vec<Boxed> {
     let entities = &document.scene().entities;
 
     ids.into_iter()

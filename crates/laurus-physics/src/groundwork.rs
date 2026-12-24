@@ -1,7 +1,7 @@
 use bevy_ecs::{
     change_detection::DetectChanges,
     entity::{Entity, EntityHashMap},
-    query::{Changed, Or, With},
+    query::{Changed, Or},
     resource::Resource,
     system::{Query, Res, ResMut},
     world::World,
@@ -23,7 +23,7 @@ use crate::{
     form::{Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
     layers::Layers,
-    parts::{Solid, Walker},
+    parts::{IsSolid, Solid, SolidByItself, Walker},
     physics::{Met, pose_of, wide},
     plane::Flattened,
     sorting::{Looks, Made},
@@ -35,16 +35,16 @@ const LAID_AT_ONCE_PAST: usize = 2;
 const FEWEST_SORTED_AT_ONCE: usize = 3;
 
 type Looked<'a> = (
-    &'a Solid,
+    Option<&'a Solid>,
     Option<&'a Model>,
     Option<&'a Terrain>,
-    Option<&'a LaidForm>,
+    (Option<&'a LaidForm>, Option<&'a SolidByItself>),
     Option<&'a Shard>,
     Option<&'a Fluid>,
     Option<&'a Strewn>,
 );
 type Touched = (
-    With<Solid>,
+    IsSolid,
     Or<(
         Changed<Solid>,
         Changed<Model>,
@@ -94,15 +94,17 @@ fn sorted(leaves: Vec<(u32, Aabb)>) -> Bvh {
 
 impl Laid {
     fn of(
-        (solid, model, terrain, laid, shard, fluid, strewn): Looked<'_>,
+        (solid, model, terrain, (laid, is_by_itself), shard, fluid, strewn): Looked<'_>,
         standing: &Standing,
         forms: &Forms,
         layers: &mut Layers,
     ) -> Self {
+        let solid = Solid::said_or_not(solid);
         let looks = Looks {
             model,
             terrain,
             laid,
+            is_by_itself: is_by_itself.is_some(),
             shard,
             tilemap: None,
             shape: None,
@@ -249,7 +251,7 @@ impl Groundwork {
             let entity = (*self.by_leaf.get(leaf as usize)?)?;
             let laid = self.laid.get(&entity)?;
 
-            let is_ground = world.get::<Solid>(entity).is_some()
+            let is_ground = Solid::of(world, entity).is_some()
                 && laid.meets.test(meets)
                 && is_ground_for(world, entity, top);
 
@@ -272,7 +274,7 @@ pub fn groundwork_is_laid(
     forms: Res<'_, Forms>,
     whereabouts: Whereabouts<'_, '_>,
     flattened: Flattened<'_, '_>,
-    solids: Query<'_, '_, (Entity, Looked<'_>)>,
+    solids: Query<'_, '_, (Entity, Looked<'_>), IsSolid>,
     touched: Query<'_, '_, Entity, Touched>,
     walkers: Query<'_, '_, (Entity, &Walker), Changed<Walker>>,
 ) {
@@ -301,7 +303,8 @@ pub fn groundwork_is_laid(
         groundwork.lets_go_of(&gone);
     }
 
-    let is_cast_anew = |solid: &Solid| forms.is_changed() && solid.cast().is_some();
+    let is_cast_anew =
+        |solid: Option<&Solid>| forms.is_changed() && solid.and_then(Solid::cast).is_some();
 
     let mut changed: Vec<Entity> = touched.iter().collect();
 
@@ -309,7 +312,7 @@ pub fn groundwork_is_laid(
         let waiting = solids
             .iter()
             .filter(|(entity, (solid, ..))| {
-                !groundwork.laid.contains_key(entity) || is_cast_anew(solid)
+                !groundwork.laid.contains_key(entity) || is_cast_anew(*solid)
             })
             .map(|(entity, _)| entity);
 

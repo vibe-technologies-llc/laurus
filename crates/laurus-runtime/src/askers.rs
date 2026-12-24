@@ -14,9 +14,10 @@ use bevy_ecs::{
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
 use laurus_physics::{Breaks, Cast, Cloth, Shard, Solid};
-use laurus_scene::{Model, Profile, Row, Rows, Strewn};
+use laurus_scene::{Block, BlockSort, Model, Profile, Row, Rows, Strewn};
 
 use crate::{
+    blocks::grid::GRID,
     cables::Cable,
     models::{Guise, Shade, broken::LookedThrough},
     motion::Motion,
@@ -44,7 +45,7 @@ pub enum Ask<File> {
     },
 }
 
-const MOST_ASKS: usize = 9;
+const MOST_ASKS: usize = 10;
 
 type AsksOf<File> = [Option<Ask<File>>; MOST_ASKS];
 type Kept = [Option<Arc<Ask<String>>>; MOST_ASKS];
@@ -60,7 +61,7 @@ type Watching = (
     Parts<Model>,
     Parts<Strewn>,
     Parts<Motion>,
-    (Parts<Row>, Parts<Profile>, Parts<Cable>),
+    (Parts<Row>, Parts<Profile>, Parts<Cable>, Parts<Block>),
     Parts<Solid, Or<(With<Model>, With<Strewn>, With<Row>)>>,
     Parts<Cloth, With<Model>>,
     Parts<Breaks, With<Model>>,
@@ -182,14 +183,28 @@ fn is_worn_as_asked(worn: &Option<Arc<Ask<String>>>, material: &str) -> bool {
 }
 
 impl MayAsk for Profile {
-    fn surely_asks_as(&self, [.., worn, _]: &Kept) -> bool {
+    fn surely_asks_as(&self, [.., worn, _, _]: &Kept) -> bool {
         is_worn_as_asked(worn, &self.material)
     }
 }
 
 impl MayAsk for Cable {
-    fn surely_asks_as(&self, [.., worn]: &Kept) -> bool {
+    fn surely_asks_as(&self, [.., worn, _]: &Kept) -> bool {
         is_worn_as_asked(worn, &self.material)
+    }
+}
+
+pub fn material_of_a_block(block: &Block) -> &str {
+    match block.sorted() {
+        BlockSort::Doorway => "",
+        _ if block.material.is_empty() => GRID,
+        _ => &block.material,
+    }
+}
+
+impl MayAsk for Block {
+    fn surely_asks_as(&self, [.., worn]: &Kept) -> bool {
+        is_worn_as_asked(worn, material_of_a_block(self))
     }
 }
 
@@ -222,6 +237,7 @@ fn asks_of<'a>(entity: EntityRef<'a>) -> Option<AsksOf<&'a str>> {
     let row = entity.get::<Row>();
     let profile = entity.get::<Profile>();
     let cable = entity.get::<Cable>();
+    let block = entity.get::<Block>();
 
     if model.is_none()
         && strewn.is_none()
@@ -229,6 +245,7 @@ fn asks_of<'a>(entity: EntityRef<'a>) -> Option<AsksOf<&'a str>> {
         && row.is_none()
         && profile.is_none()
         && cable.is_none()
+        && block.is_none()
     {
         return None;
     }
@@ -265,13 +282,10 @@ fn asks_of<'a>(entity: EntityRef<'a>) -> Option<AsksOf<&'a str>> {
     let [along, first, last, at_points] = row.map_or([None; 4], |row| {
         asks_of_a_row(row, solid.map(Solid::cast_along))
     });
-    let wears = |file: &'a String| {
-        (!file.is_empty()).then_some(Ask::Wears {
-            file: file.as_str(),
-        })
-    };
+    let wears = |file: &'a str| (!file.is_empty()).then_some(Ask::Wears { file });
     let worn_along = profile.and_then(|profile| wears(&profile.material));
     let worn_by_a_cable = cable.and_then(|cable| wears(&cable.material));
+    let worn_by_a_block = block.and_then(|block| wears(material_of_a_block(block)));
 
     Some([
         seen,
@@ -283,6 +297,7 @@ fn asks_of<'a>(entity: EntityRef<'a>) -> Option<AsksOf<&'a str>> {
         at_points,
         worn_along,
         worn_by_a_cable,
+        worn_by_a_block,
     ])
 }
 
@@ -310,6 +325,7 @@ impl Askers {
         hears_of_the_loss_of::<Row>(entities);
         hears_of_the_loss_of::<Profile>(entities);
         hears_of_the_loss_of::<Cable>(entities);
+        hears_of_the_loss_of::<Block>(entities);
         hears_of_the_loss_of::<Solid>(entities);
         hears_of_the_loss_of::<Cloth>(entities);
         hears_of_the_loss_of::<Breaks>(entities);
@@ -353,7 +369,7 @@ impl Askers {
             models,
             strewn,
             motions,
-            (rows, profiles, cables),
+            (rows, profiles, cables, blocks),
             solids,
             cloths,
             breaking,
@@ -369,6 +385,7 @@ impl Askers {
             + self.stir(&mut stirred, &rows)
             + self.stir(&mut stirred, &profiles)
             + self.stir(&mut stirred, &cables)
+            + self.stir(&mut stirred, &blocks)
             + self.stir(&mut stirred, &solids)
             + self.stir(&mut stirred, &cloths)
             + self.stir(&mut stirred, &breaking)

@@ -20,7 +20,7 @@ use crate::{
     fluids::Fluid,
     form::{Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
-    parts::{Body, Solid, Walker},
+    parts::{Body, IsSolid, Solid, SolidByItself, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
     plane::{Flattened, Plane},
     sorting::{Looks, Sorting, dressed},
@@ -38,12 +38,16 @@ type Bodies<'a> = (
     Option<&'a mut Embodied>,
     Option<&'a mut Between>,
 );
-type AsOneThing = (With<Solid>, Without<Strewn>);
+type AsOneThing = (IsSolid, Without<Strewn>);
 type Solids<'a> = (
     Entity,
-    &'a Solid,
+    Option<&'a Solid>,
     Option<&'a Model>,
-    (Option<&'a Terrain>, Option<&'a LaidForm>),
+    (
+        Option<&'a Terrain>,
+        Option<&'a LaidForm>,
+        Has<SolidByItself>,
+    ),
     Option<&'a Tilemap>,
     Option<&'a FlatShape>,
     Option<&'a Shard>,
@@ -53,7 +57,7 @@ type Solids<'a> = (
 );
 type Rebuilt = (
     Entity,
-    Ref<'static, Solid>,
+    Option<Ref<'static, Solid>>,
     Option<Ref<'static, Model>>,
     Option<Ref<'static, Terrain>>,
     Option<Ref<'static, LaidForm>>,
@@ -61,15 +65,18 @@ type Rebuilt = (
     Option<Ref<'static, FlatShape>>,
     Option<Ref<'static, Fluid>>,
 );
-type NotBuilt = (With<Solid>, Without<Strewn>, Without<InSolids>);
+type NotBuilt = (IsSolid, Without<Strewn>, Without<InSolids>);
 type IsABody = Or<(With<Body>, With<Walker>)>;
 type NoLongerABody = (With<Embodied>, Without<Body>, Without<Walker>);
-type NoLongerSolid = (With<InSolids>, Or<(Without<Solid>, With<Strewn>)>);
+type NoLongerSolid = (
+    With<InSolids>,
+    Or<((Without<Solid>, Without<SolidByItself>), With<Strewn>)>,
+);
 
 #[derive(SystemParam)]
 pub struct Changes<'w, 's> {
     elsewhere: Elsewhere<'w, 's>,
-    rebuilt: Query<'w, 's, Rebuilt, Without<Strewn>>,
+    rebuilt: Query<'w, 's, Rebuilt, AsOneThing>,
     not_built: Query<'w, 's, Entity, NotBuilt>,
     solid: Query<'w, 's, (), AsOneThing>,
     no_longer_bodies: Query<'w, 's, Entity, NoLongerABody>,
@@ -108,7 +115,7 @@ impl Changes<'_, '_> {
             .contiguous_iter()
             .expect("parts stand in tables")
         {
-            let (_, solids) = Rows::changed_among(solids);
+            let (_, solids) = solids.map(Rows::changed_among).unzip();
             let (_, models) = models.map(Rows::changed_among).unzip();
             let (_, terrains) = terrains.map(Rows::changed_among).unzip();
             let (_, laid) = laid.map(Rows::changed_among).unzip();
@@ -117,7 +124,7 @@ impl Changes<'_, '_> {
             let (_, fluids) = fluids.map(Rows::changed_among).unzip();
 
             let changed = [
-                solids,
+                solids.flatten(),
                 models.flatten(),
                 terrains.flatten(),
                 laid.flatten(),
@@ -196,11 +203,22 @@ pub fn bodies_take_their_places(
             solids
                 .iter()
                 .filter(
-                    |(_, _, model, (terrain, laid), tilemap, shape, shard, held, ..)| {
+                    |(
+                        _,
+                        _,
+                        model,
+                        (terrain, laid, is_by_itself),
+                        tilemap,
+                        shape,
+                        shard,
+                        held,
+                        ..,
+                    )| {
                         let looks = Looks {
                             model: *model,
                             terrain: *terrain,
                             laid: *laid,
+                            is_by_itself: *is_by_itself,
                             tilemap: *tilemap,
                             shape: *shape,
                             shard: *shard,
@@ -322,16 +340,28 @@ pub fn bodies_take_their_places(
     }
 
     for entity in by_number(mem::take(&mut sorting.to_build)) {
-        let Ok((_, solid, model, (terrain, laid), tilemap, shape, shard, held, walks, is_a_fluid)) =
-            solids.get_mut(entity)
+        let Ok((
+            _,
+            solid,
+            model,
+            (terrain, laid, is_by_itself),
+            tilemap,
+            shape,
+            shard,
+            held,
+            walks,
+            is_a_fluid,
+        )) = solids.get_mut(entity)
         else {
             continue;
         };
+        let solid = Solid::said_or_not(solid);
 
         let looks = Looks {
             model,
             terrain,
             laid,
+            is_by_itself,
             tilemap,
             shape,
             shard,
@@ -375,7 +405,9 @@ pub fn bodies_take_their_places(
             let made_of = solids
                 .get(entity)
                 .ok()
-                .and_then(|(_, solid, .., shard, _, _, _)| shard.map(|_| solid.density));
+                .and_then(|(_, solid, .., shard, _, _, _)| {
+                    shard.map(|_| Solid::said_or_not(solid).density)
+                });
 
             if let (Some(density), Some(kilograms)) = (made_of, body.kilograms) {
                 sorting.fills_what_it_weighs(entity, handle, f64::from(kilograms / density));

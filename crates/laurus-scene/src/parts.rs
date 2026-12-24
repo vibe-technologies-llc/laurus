@@ -17,6 +17,11 @@ const IN_THE_PLANE: Kind = Kind::number(-1e7, 1e7, "m");
 const HIGH_IN_A_VIEW: Kind = Kind::number(0.01, 1e5, "m");
 const BOX: &str = "box";
 const BALL: &str = "ball";
+const RAMP: &str = "ramp";
+const STAIRS: &str = "stairs";
+const DOORWAY: &str = "doorway";
+const MOST_STEPS: u32 = 256;
+const HIGHEST_STEP_UNSAID: f64 = 0.18;
 const POINT: &str = "point";
 const PASSES: &str = "passes";
 const BOUNCES: &str = "bounces";
@@ -411,6 +416,67 @@ crate::part! {
 crate::part! {
     "point" => Point says "A point the dolly, the river, the road, the row, the profile or the cable above it goes through, where its entity stands; its roll leans what is laid along a curve there." {
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the way; the lowest is where it leaves from.";
+    }
+}
+
+crate::part! {
+    "block" => Block says "A box, a ramp or a flight of stairs that stands on its place, to try a level before it has models: it is solid without a solid beside it, and its pictures go by its size in metres. A doorway or a window is one below the box it is cut through." {
+        sort: String = BOX.to_owned(), Kind::OneOf(&[BOX, RAMP, STAIRS, DOORWAY]), "What it is: box, ramp and stairs, which climb the way their entity faces, or doorway, which is nothing itself and is cut through the box it hangs from, the way it faces.";
+        size: [f64; 3] = [1.0; 3], Kind::Size, "How wide, how high and how deep it is, in metres; a doorway goes through however deep the box is.";
+        steps: Option<u32> = None, Kind::number(1.0, MOST_STEPS as f64, ""), "How many steps stairs have; nothing makes as many as leave none higher than 18 cm.";
+        material: String = String::new(), Kind::Text, "The material of the project's own it wears; nothing is a grey grid with a line every metre and a fainter one every quarter.";
+        covers: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How many metres one time of the material's pictures covers.";
+    },
+    shown: {
+        "" [
+            sort,
+            size,
+            steps,
+        ]
+        "Look" [
+            material,
+            covers as "Picture size" in 0.1 .. 10.0,
+        ]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockSort {
+    Box,
+    Ramp,
+    Stairs { steps: u32 },
+    Doorway,
+}
+
+impl BlockSort {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Box => BOX,
+            Self::Ramp => RAMP,
+            Self::Stairs { .. } => STAIRS,
+            Self::Doorway => DOORWAY,
+        }
+    }
+}
+
+impl Block {
+    pub fn sorted(&self) -> BlockSort {
+        let as_many_as_are_easy = || {
+            let steps = (self.size[1] / HIGHEST_STEP_UNSAID).ceil();
+
+            (steps as u32).clamp(1, MOST_STEPS)
+        };
+
+        match self.sort.as_str() {
+            RAMP => BlockSort::Ramp,
+            DOORWAY => BlockSort::Doorway,
+
+            STAIRS => BlockSort::Stairs {
+                steps: self.steps.unwrap_or_else(as_many_as_are_easy),
+            },
+
+            _ => BlockSort::Box,
+        }
     }
 }
 

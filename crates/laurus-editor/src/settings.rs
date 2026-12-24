@@ -55,7 +55,7 @@ const fn shortcut(key: &'static str, label: &'static str, default: f32) -> Setti
     }
 }
 
-pub const TOOLS: [(Setting, Tool, Icon, &str); 5] = [
+pub const TOOLS: [(Setting, Tool, Icon, &str); 6] = [
     (
         shortcut("select_key", "Select", 0.0),
         Tool::Select,
@@ -85,6 +85,12 @@ pub const TOOLS: [(Setting, Tool, Icon, &str); 5] = [
         Tool::Shape,
         Icon::Terrain,
         "\nBrushes over the terrain or the tilemap that is chosen",
+    ),
+    (
+        shortcut("rooms_key", "Rooms", 6.0),
+        Tool::Rooms,
+        Icon::Rooms,
+        "\nDraws boxes, ramps and stairs, stretches them and cuts doorways, to try a level",
     ),
 ];
 
@@ -141,7 +147,7 @@ impl Memory {
         }
     }
 
-    pub fn tool_keys(&self) -> [Key; 5] {
+    pub fn tool_keys(&self) -> [Key; 6] {
         let mut keys = TOOLS.map(|(setting, ..)| key(setting.default));
 
         for (index, (setting, ..)) in TOOLS.iter().enumerate() {
@@ -843,7 +849,10 @@ mod tests {
         TOOLS[0].0.store(&mut memory.besides, 1.0);
 
         assert_eq!(memory.scale(), 1.0);
-        assert_eq!(memory.tool_keys(), [Key::W, Key::Q, Key::E, Key::R, Key::B]);
+        assert_eq!(
+            memory.tool_keys(),
+            [Key::W, Key::Q, Key::E, Key::R, Key::B, Key::C]
+        );
 
         let mut settings = Settings {
             section: Section::Editor(laurus_runtime::settings::Page::Controls),
@@ -852,6 +861,9 @@ mod tests {
 
         settings.reset(&mut memory.besides);
 
-        assert_eq!(memory.tool_keys(), [Key::Q, Key::W, Key::E, Key::R, Key::B]);
+        assert_eq!(
+            memory.tool_keys(),
+            [Key::Q, Key::W, Key::E, Key::R, Key::B, Key::C]
+        );
     }
 }

@@ -352,6 +352,11 @@ The Shape tool on a chosen terrain, or one under a chosen `ground` or `strewn` (
   same deed.
 - `Cannot` says why in the bar; a click still chooses.
 
+## Drawing rooms
+
+The Rooms tool draws, stretches and cuts blocks (`panels/rooms.rs`, `rooms/`): `rooms.md`. A tool that asks what lies under a press
+waits for the answer (`Why::Drawing`) before it begins.
+
 ## Painting tiles
 
 The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).

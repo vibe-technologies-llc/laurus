@@ -14,7 +14,7 @@ use laurus_core::{Further, Through, span};
 
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
-    along::{Drawn, Part},
+    along::{Draws, Part},
     breaking::{Cutting, chipped},
     cells::{ReadAs, Tags},
     error::{Error, Result},
@@ -490,7 +490,7 @@ impl Library {
 
     pub fn part_along(
         &self,
-        drawn: &Drawn,
+        drawn: &dyn Draws,
         part: &Part,
         how_far: Option<HowFar<'_>>,
     ) -> Result<Cooked<Begun>> {

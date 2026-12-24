@@ -45,6 +45,7 @@ cross-section drawn out), or both, sharing only the curve.
   only neighbours**), upright and never mirrored.
 - **A part is named by what made it** (`Library::part_along`, `DRAWN_AS`, `MODELS_COOKED_AS`), cooked once; a moved point remakes
   the two stretches each side; material is lent. Exports make them on the playing machine.
+- **`Draws` is all the bringing asks of a shape**: its parts by name and a strip each. Blocks (`rooms.md`) come the same way.
 
 ## Stood in a row
 

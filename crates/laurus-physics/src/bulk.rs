@@ -9,7 +9,7 @@ use crate::{
     form::{Form, Forms, LaidForm, vector},
     hanging::{Hanging, would_be_a_body},
     outline::Outline,
-    parts::{Body, Solid, Walker},
+    parts::{Body, Solid, SolidByItself, Walker},
     physics::{pose_of, turn_of, wide},
     plane::Plane,
     sorting::{Looks, Made, has_no_inside_to_be_loose_by, legs_of, plain_shape_of},
@@ -57,21 +57,48 @@ fn contour_of(shape: &dyn Shape) -> Option<Contour> {
     })
 }
 
+fn edges_of_a_box(half: Vector) -> Vec<[Vector; 2]> {
+    let [x, y, z] = half.to_array();
+    let sides = [-1.0, 1.0];
+
+    sides
+        .into_iter()
+        .flat_map(|one| sides.map(|other| [one, other]))
+        .flat_map(|[one, other]| {
+            [
+                [-1.0, 1.0].map(|end| Vector::new(x * end, y * one, z * other)),
+                [-1.0, 1.0].map(|end| Vector::new(x * one, y * end, z * other)),
+                [-1.0, 1.0].map(|end| Vector::new(x * one, y * other, z * end)),
+            ]
+        })
+        .collect()
+}
+
 fn edges_of(form: &Form, scale: f64) -> Option<Vec<[DVec3; 2]>> {
     let mut edges = Vec::new();
 
     for (pose, shape) in &form.parts {
-        let hull = shape.as_convex_polyhedron()?;
-        let points = hull.points();
+        let of_this: Vec<[Vector; 2]> = if let Some(cuboid) = shape.as_cuboid() {
+            edges_of_a_box(cuboid.half_extents)
+        } else {
+            let hull = shape.as_convex_polyhedron()?;
+            let points = hull.points();
 
-        if edges.len() + hull.edges().len() > MOST_EDGES_TOLD_OF_A_HULL {
+            hull.edges()
+                .iter()
+                .map(|edge| edge.vertices.map(|corner| points[corner as usize]))
+                .collect()
+        };
+
+        if edges.len() + of_this.len() > MOST_EDGES_TOLD_OF_A_HULL {
             return None;
         }
 
-        edges.extend(hull.edges().iter().map(|edge| {
-            edge.vertices
-                .map(|corner| wide(*pose * points[corner as usize]) * scale)
-        }));
+        edges.extend(
+            of_this
+                .into_iter()
+                .map(|edge| edge.map(|corner| wide(*pose * corner) * scale)),
+        );
     }
 
     Some(edges)
@@ -200,7 +227,7 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
         return Some(Bulk::standing(pose, contour_of(&*shape)?));
     }
 
-    let Some(solid) = world.get::<Solid>(entity) else {
+    let Some(solid) = Solid::of(world, entity) else {
         let pin = world.get::<Pin>(entity)?;
 
         return Some(pin.holds_within(&standing));
@@ -219,6 +246,7 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
         model: world.get::<Model>(entity),
         terrain: world.get::<Terrain>(entity),
         laid: world.get::<LaidForm>(entity),
+        is_by_itself: world.get::<SolidByItself>(entity).is_some(),
         tilemap: world.get::<Tilemap>(entity),
         shape: world.get::<FlatShape>(entity),
         shard: world.get::<Shard>(entity),

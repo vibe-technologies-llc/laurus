@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::{component::Component, resource::Resource};
 use glam::{DMat3, DQuat, DVec2, DVec3, Mat3, Vec3};
-use laurus_core::{Further, Through, span};
+use laurus_core::{Filled, Further, Through, span};
 use laurus_scene::Dress;
 use rapier3d_f64::{
     parry::{
@@ -205,6 +205,23 @@ impl Piece {
     }
 }
 
+fn cast_filled(with: Filled) -> Option<(Pose, SharedShape)> {
+    match with {
+        Filled::Box([least, most]) => {
+            let half = (most - least) / 2.0;
+
+            Some((
+                pose((least + most) / 2.0, DQuat::IDENTITY),
+                SharedShape::cuboid(half.x, half.y, half.z),
+            ))
+        }
+
+        Filled::Wedge(corners) => {
+            SharedShape::convex_hull(&corners.map(vector)).map(|hull| (Pose::IDENTITY, hull))
+        }
+    }
+}
+
 impl Default for Form {
     fn default() -> Self {
         Self::of(Vec::new())
@@ -228,6 +245,10 @@ impl Form {
                 .flatten_iter()
                 .collect(),
         }
+    }
+
+    pub fn filled(with: impl IntoIterator<Item = Filled>) -> Self {
+        Self::of(with.into_iter().filter_map(cast_filled).collect())
     }
 
     pub fn of_a_piece(points: impl IntoIterator<Item = [f32; 3]>) -> Self {
@@ -372,6 +393,12 @@ impl Form {
 fn scaled(shape: &SharedShape, scale: f64) -> Option<SharedShape> {
     if let Some(mesh) = shape.as_trimesh() {
         return Some(SharedShape::new(mesh.clone().scaled(Vector::splat(scale))));
+    }
+
+    if let Some(cuboid) = shape.as_cuboid() {
+        let half = cuboid.half_extents * scale;
+
+        return Some(SharedShape::cuboid(half.x, half.y, half.z));
     }
 
     shape

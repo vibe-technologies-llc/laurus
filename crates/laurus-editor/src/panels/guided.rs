@@ -35,6 +35,7 @@ pub struct Guided {
     eye_goes: Option<DVec3>,
     said: Option<String>,
     takes_the_focus: bool,
+    waits: bool,
 }
 
 pub fn begins_a_stroke(event: &Event) -> bool {
@@ -81,14 +82,15 @@ impl Guided {
             )
         });
         let was_down = self.led.is_down;
+        let waits = mem::take(&mut self.waits);
 
         self.led = Led {
             begins: begins && !was_down,
             is_down: (begins || was_down) && is_space_down && !gives_up,
-            gives_up: was_down && gives_up,
+            gives_up: (was_down || waits) && gives_up,
         };
 
-        if was_down || begins {
+        if was_down || begins || waits {
             aloud::keeps_escape(ui, view);
         }
 
@@ -149,6 +151,14 @@ impl Guided {
 
     pub fn takes_the_eye_along(&mut self) -> Option<DVec3> {
         self.eye_goes.take()
+    }
+
+    pub const fn waits(&mut self) {
+        self.waits = true;
+    }
+
+    pub const fn stands_at(&mut self, at: DVec3) {
+        self.at = Some(at);
     }
 
     pub const fn takes_the_focus(&mut self) {

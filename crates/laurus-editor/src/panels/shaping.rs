@@ -9,6 +9,7 @@ use glam::{Vec2, Vec3};
 use super::{
     corners::Cornerwork,
     guided::{Guided, Led},
+    rooms::Roomwork,
     tiling::Tilework,
 };
 use crate::{
@@ -52,6 +53,7 @@ pub struct Brushes {
     stroking: Option<Stroking>,
     tiles: Tilework,
     corners: Cornerwork,
+    pub rooms: Roomwork,
     pub hold_the_wheel: bool,
 }
 
@@ -59,6 +61,7 @@ pub struct Pointed {
     pub at: Option<Pos2>,
     pub is_over_it: bool,
     pub clicked: bool,
+    pub is_on_a_mark: bool,
 }
 
 struct Held {
@@ -95,7 +98,10 @@ impl Held {
 
 impl Brushes {
     pub const fn are_at_work(&self) -> bool {
-        self.stroking.is_some() || self.tiles.is_at_work() || self.corners.is_at_work()
+        self.stroking.is_some()
+            || self.tiles.is_at_work()
+            || self.corners.is_at_work()
+            || self.rooms.is_at_work()
     }
 
     pub fn hear_the_wheel(&mut self, ui: &Ui, bench: &mut Bench, is_over_it: bool) {
@@ -119,6 +125,7 @@ impl Brushes {
     pub fn let_go(&mut self, bench: &mut Bench) {
         self.tiles.let_go(bench);
         self.corners.let_go(bench);
+        self.rooms.let_go(bench);
         self.lets_go_of_the_ground(bench);
     }
 
@@ -138,11 +145,27 @@ impl Brushes {
         (camera, within, below): (&Camera, Rect, Rect),
         pointed: &Pointed,
     ) -> bool {
+        if bench.tool == Tool::Rooms && !bench.edits_a_flat_scene() {
+            self.tiles.let_go(bench);
+            self.corners.let_go(bench);
+            self.lets_go_of_the_ground(bench);
+
+            return self.rooms.show(
+                ui,
+                bench,
+                sight,
+                (camera, within, below),
+                (pointed, &mut self.guided),
+            );
+        }
+
         if bench.tool != Tool::Shape {
             self.let_go(bench);
 
             return false;
         }
+
+        self.rooms.let_go(bench);
 
         if tiles_are_chosen(bench) {
             self.lets_go_of_the_ground(bench);
