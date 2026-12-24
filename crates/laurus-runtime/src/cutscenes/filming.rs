@@ -2,7 +2,7 @@ use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_core::{OnARail, Rail};
 use laurus_render::{Exposure, Flat, View};
-use laurus_scene::{self as scene, Clock, Curve, Id, Point, Standing};
+use laurus_scene::{self as scene, Clock, Curve, Id, Point, Profile, River, Road, Row, Standing};
 
 use super::{
     Rollings,
@@ -126,8 +126,23 @@ pub fn points_of(world: &World, dolly: Entity) -> Vec<(Entity, DVec3)> {
         .collect()
 }
 
+fn closes(world: &World, goes_along: Entity) -> Option<bool> {
+    let dolly = world.get::<Dolly>(goes_along).map(|dolly| dolly.closes);
+    let row = world.get::<Row>(goes_along).map(|row| row.closes);
+    let profile = world
+        .get::<Profile>(goes_along)
+        .map(|profile| profile.closes);
+    let ways = world.get::<River>(goes_along).map(|_| false);
+    let roads = world.get::<Road>(goes_along).map(|_| false);
+
+    [dolly, row, profile, ways, roads]
+        .into_iter()
+        .flatten()
+        .reduce(|one, other| one || other)
+}
+
 pub fn rail_of(world: &World, dolly: Entity) -> Option<Rail> {
-    let closes = world.get::<Dolly>(dolly)?.closes;
+    let closes = closes(world, dolly)?;
     let points: Vec<DVec3> = points_of(world, dolly)
         .into_iter()
         .map(|(_, at)| at)

@@ -24,8 +24,8 @@ use glam::DVec3;
 use laurus_core::span;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
-    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Standing,
-    Strewn, Terrain, Unfolded, truly_standing,
+    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Row, Scene,
+    Standing, Strewn, Terrain, Unfolded, truly_standing,
 };
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
@@ -239,13 +239,18 @@ fn names_in(scene: &Scene) -> BTreeSet<String> {
         .entities
         .values()
         .flat_map(|written| {
+            let in_a_row = written.part::<Row>().unwrap_or_default();
+
             [
                 written.part::<Model>().map(|model| model.file),
                 written.part::<Strewn>().map(|strewn| strewn.model),
                 written.part::<Terrain>().map(|terrain| terrain.heights),
             ]
+            .into_iter()
+            .flatten()
+            .chain(in_a_row.files().map(str::to_owned))
+            .collect::<Vec<_>>()
         })
-        .flatten()
         .filter(|file| !file.is_empty())
         .collect()
 }
@@ -309,13 +314,23 @@ impl Entering {
         let forms = stands
             .entities
             .values()
-            .filter_map(|written| {
-                let cast = written.part::<Solid>()?.cast()?;
+            .flat_map(|written| {
+                let solid = written.part::<Solid>();
+                let cast = solid.as_ref().and_then(Solid::cast);
+                let along = written
+                    .part::<Row>()
+                    .zip(solid.as_ref().map(Solid::cast_along));
 
-                match written.part::<Terrain>() {
+                let itself = cast.and_then(|cast| match written.part::<Terrain>() {
                     Some(terrain) => Some((terrain.heights, Cast::Mesh)),
                     None => Some((written.part::<Model>()?.file, cast)),
-                }
+                });
+
+                let in_a_row = along
+                    .into_iter()
+                    .flat_map(|(row, cast)| row.files().map(|file| (file.to_owned(), cast)));
+
+                itself.into_iter().chain(in_a_row).collect::<Vec<_>>()
             })
             .filter(|(file, _)| !file.is_empty())
             .collect();

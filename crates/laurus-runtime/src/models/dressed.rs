@@ -7,7 +7,7 @@ use laurus_scene::{self as scene, Wears};
 use super::{Guise, Held, Models, which_is_worn_by};
 use crate::{
     askers::{Ask, Askers},
-    materials::Materials,
+    materials::{Materials, Worn},
 };
 
 const CUT_AS_IF: f32 = 0.5;
@@ -26,6 +26,22 @@ pub struct Dressed {
 }
 
 impl MadeFor {
+    pub fn all_of_one(worn: Option<&Worn>) -> Self {
+        const THE_ONLY_ONE: usize = 0;
+
+        let which = |is_so: fn(&Worn) -> bool| {
+            worn.filter(|worn| is_so(worn))
+                .map(|_| THE_ONLY_ONE)
+                .into_iter()
+                .collect()
+        };
+
+        Self {
+            cut: which(|worn| worn.is_cut),
+            glowing: which(|worn| worn.glows),
+        }
+    }
+
     pub fn does_for(&self, wanted: &Self) -> bool {
         wanted.cut.is_subset(&self.cut) && wanted.glowing.is_subset(&self.glowing)
     }

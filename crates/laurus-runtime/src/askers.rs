@@ -14,7 +14,7 @@ use bevy_ecs::{
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
 use laurus_physics::{Breaks, Cast, Cloth, Shard, Solid};
-use laurus_scene::{Model, Rows, Strewn};
+use laurus_scene::{Model, Profile, Row, Rows, Strewn};
 
 use crate::{
     models::{Guise, Shade, broken::LookedThrough},
@@ -38,10 +38,15 @@ pub enum Ask<File> {
     Moves {
         file: File,
     },
+    Wears {
+        file: File,
+    },
 }
 
-type AsksOf<File> = [Option<Ask<File>>; 3];
-type Kept = [Option<Arc<Ask<String>>>; 3];
+const MOST_ASKS: usize = 8;
+
+type AsksOf<File> = [Option<Ask<File>>; MOST_ASKS];
+type Kept = [Option<Arc<Ask<String>>>; MOST_ASKS];
 
 #[derive(Debug, Default)]
 struct Asking {
@@ -54,7 +59,8 @@ type Watching = (
     Parts<Model>,
     Parts<Strewn>,
     Parts<Motion>,
-    Parts<Solid, Or<(With<Model>, With<Strewn>)>>,
+    (Parts<Row>, Parts<Profile>),
+    Parts<Solid, Or<(With<Model>, With<Strewn>, With<Row>)>>,
     Parts<Cloth, With<Model>>,
     Parts<Breaks, With<Model>>,
     Parts<Shard, With<Model>>,
@@ -101,6 +107,10 @@ impl Ask<&str> {
             Self::Moves { file } => Ask::Moves {
                 file: file.to_owned(),
             },
+
+            Self::Wears { file } => Ask::Wears {
+                file: file.to_owned(),
+            },
         }
     }
 }
@@ -124,6 +134,7 @@ impl Ask<String> {
 
             Self::Felt { file, cast } => Ask::Felt { file, cast: *cast },
             Self::Moves { file } => Ask::Moves { file },
+            Self::Wears { file } => Ask::Wears { file },
         }
     }
 }
@@ -150,7 +161,7 @@ impl MayAsk for Model {
 }
 
 impl MayAsk for Motion {
-    fn surely_asks_as(&self, [.., moves]: &Kept) -> bool {
+    fn surely_asks_as(&self, [_, _, moves, ..]: &Kept) -> bool {
         match moves.as_deref() {
             Some(Ask::Moves { file }) => *file == self.clips_of,
             _ => self.clips_of.is_empty(),
@@ -159,6 +170,17 @@ impl MayAsk for Motion {
 }
 
 impl MayAsk for Strewn {}
+
+impl MayAsk for Row {}
+
+impl MayAsk for Profile {
+    fn surely_asks_as(&self, [.., worn]: &Kept) -> bool {
+        match worn.as_deref() {
+            Some(Ask::Wears { file }) => *file == self.material,
+            _ => self.material.is_empty(),
+        }
+    }
+}
 
 impl MayAsk for Solid {}
 
@@ -170,20 +192,36 @@ impl MayAsk for Shard {}
 
 impl MayAsk for LookedThrough {}
 
+fn asks_of_a_row(row: &Row, cast: Option<Cast>) -> [Option<Ask<&str>>; 4] {
+    row.files().map(|file| {
+        (!file.is_empty()).then(|| Ask::Seen {
+            file,
+            variant: row.variant.as_str(),
+            wears: row.wears.as_str(),
+            shade: Shade::of(&row.dressed_as(file), Guise::Whole),
+            cast,
+        })
+    })
+}
+
 fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
     let model = entity.get::<Model>();
     let strewn = entity.get::<Strewn>();
     let motion = entity.get::<Motion>();
+    let row = entity.get::<Row>();
+    let profile = entity.get::<Profile>();
 
-    if model.is_none() && strewn.is_none() && motion.is_none() {
+    if model.is_none() && strewn.is_none() && motion.is_none() && row.is_none() && profile.is_none()
+    {
         return None;
     }
 
     if entity.contains::<Afar>() {
-        return Some([None; 3]);
+        return Some([None; MOST_ASKS]);
     }
 
-    let cast = entity.get::<Solid>().and_then(Solid::cast);
+    let solid = entity.get::<Solid>();
+    let cast = solid.and_then(Solid::cast);
 
     let seen = model
         .filter(|model| !model.file.is_empty())
@@ -207,7 +245,16 @@ fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
             file: motion.clips_of.as_str(),
         });
 
-    Some([seen, felt, moves])
+    let [along, first, last, at_points] = row.map_or([None; 4], |row| {
+        asks_of_a_row(row, solid.map(Solid::cast_along))
+    });
+    let worn = profile
+        .filter(|profile| !profile.material.is_empty())
+        .map(|profile| Ask::Wears {
+            file: profile.material.as_str(),
+        });
+
+    Some([seen, felt, moves, along, first, last, at_points, worn])
 }
 
 fn is_stirred(mut entities: DeferredWorld<'_>, context: HookContext) {
@@ -231,6 +278,8 @@ impl Askers {
         hears_of_the_loss_of::<Model>(entities);
         hears_of_the_loss_of::<Strewn>(entities);
         hears_of_the_loss_of::<Motion>(entities);
+        hears_of_the_loss_of::<Row>(entities);
+        hears_of_the_loss_of::<Profile>(entities);
         hears_of_the_loss_of::<Solid>(entities);
         hears_of_the_loss_of::<Cloth>(entities);
         hears_of_the_loss_of::<Breaks>(entities);
@@ -270,13 +319,25 @@ impl Askers {
             .unwrap_or_else(|| SystemState::new(entities));
         let mut stirred = mem::take(&mut self.stirred);
 
-        let (models, strewn, motions, solids, cloths, breaking, shards, looked_through) = watching
+        let (
+            models,
+            strewn,
+            motions,
+            (rows, profiles),
+            solids,
+            cloths,
+            breaking,
+            shards,
+            looked_through,
+        ) = watching
             .get(entities)
             .expect("queries that only read a world");
 
         let rows_gone_through = self.stir(&mut stirred, &models)
             + self.stir(&mut stirred, &strewn)
             + self.stir(&mut stirred, &motions)
+            + self.stir(&mut stirred, &rows)
+            + self.stir(&mut stirred, &profiles)
             + self.stir(&mut stirred, &solids)
             + self.stir(&mut stirred, &cloths)
             + self.stir(&mut stirred, &breaking)

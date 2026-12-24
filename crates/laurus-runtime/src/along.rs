@@ -1,0 +1,1262 @@
+mod bringing;
+pub mod grounds;
+mod rows;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    panic,
+    path::PathBuf,
+    sync::Arc,
+    thread::{Builder, JoinHandle},
+    time::Duration,
+};
+
+use bevy_ecs::{
+    entity::Entity,
+    hierarchy::{ChildOf, Children},
+    query::{Or, With, Without},
+    world::World as Entities,
+};
+use glam::{DVec3, Mat3, Vec3};
+use laurus_asset::{
+    DrawnAlong, Ground, Knot, Library, MOST_IN_A_ROW, Outline, SkinAlong, Spacing, Stood,
+    TrackAlong, Wanted, WayAlong, row_along,
+};
+use laurus_core::{MOST_POINTS, span};
+use laurus_physics::{Body, Cast, Form, LaidForm, Solid, Thicket, Walker};
+use laurus_render::{Lamp, MeshId, OutfitId, ParcelId, Placing, Stillness, World};
+use laurus_scene::{Id, Place, Point, Profile, Row, Standing, Static, Strewn};
+
+use crate::{
+    along::{
+        bringing::{Bringer, Brought, Loaded, Name, Need, Wanted as WantedPart, drafted},
+        grounds::{Grounds, LiesOn, lands_in},
+        rows::{Chunk, InARow},
+    },
+    error::{Error, Result},
+    hands::SOON,
+    materials::Materials,
+    models::{Guise, Models, dressed::MadeFor},
+    regions::Afar,
+    terrains::{Sight, Terrains},
+};
+
+const BRINGS_WHAT_IS_LAID: &str = "laurus-along";
+const PIXELS_WORTH_DRAWING: f64 = 0.5;
+const GOES_FARTHER_OFF: f64 = 1.25;
+const METRES_BETWEEN_STATIONS: f64 = 4.0;
+const METRES_BETWEEN_STATIONS_ON_THE_GROUND: f64 = 1.0;
+const BROUGHT_AT_ONCE: usize = 64;
+const DRAFTED_AT_ONCE: usize = 48;
+const CALM_AFTER_A_CHANGE: Duration = Duration::from_millis(400);
+const KEPT_WHILE_UNSEEN: Duration = Duration::from_secs(8);
+const FRAMES_BETWEEN_LOOKS_AT_THE_GROUND: u32 = 15;
+const DEEPEST_HANGING: usize = 64;
+const IS_LAID_ALONG: u64 = 1 << 31;
+const IS_A_PART: u64 = 1 << 30;
+const BITS_OF_ITS_OWN_PLACINGS: u32 = 12;
+const TALLEST_BEFORE_IT_IS_KNOWN: f64 = 2.0;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Asked {
+    row: Option<Row>,
+    profile: Option<Profile>,
+    knots: Vec<Knot>,
+}
+
+#[derive(Clone, Default)]
+struct Plan {
+    row: Option<Arc<InARow>>,
+    chunks: Vec<Chunk>,
+    drawn: Option<Arc<DrawnAlong>>,
+    around: Option<[DVec3; 2]>,
+}
+
+struct Made {
+    meshes: Vec<MeshId>,
+    parcel: ParcelId,
+    made_for: MadeFor,
+    worn: Option<Worn>,
+    is_a_draft: bool,
+    unseen: Duration,
+}
+
+struct Worn {
+    outfit: OutfitId,
+    meshes: Vec<MeshId>,
+}
+
+pub struct Shown {
+    pub changed: u64,
+    pub placings: Vec<Placing>,
+    pub lamps: Vec<Lamp>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct ShownAs {
+    standing: Standing,
+    stillness: Stillness,
+    models: u64,
+    materials: u64,
+}
+
+struct Held {
+    asked: Asked,
+    lies_on: LiesOn,
+    plan: Plan,
+    since_it_changed: Duration,
+    parts: BTreeMap<Name, Made>,
+    near: Vec<usize>,
+    shown_as: Option<ShownAs>,
+    chunks: BTreeMap<usize, Shown>,
+    pieces: BTreeMap<usize, (Name, Shown)>,
+    felt: Option<Felt>,
+    given_up: BTreeSet<Name>,
+}
+
+struct Felt {
+    drawn: Arc<DrawnAlong>,
+    cast: Cast,
+    parts: BTreeMap<Name, Form>,
+    whole: Option<Form>,
+}
+
+enum Waited {
+    Parts(Vec<Name>),
+    Form { drawn: Arc<DrawnAlong>, cast: Cast },
+}
+
+struct Coming {
+    entity: Entity,
+    thread: JoinHandle<Result<Brought>>,
+    waited: Waited,
+}
+
+pub struct Along {
+    bringer: Arc<Bringer>,
+    wanted: Wanted,
+    held: BTreeMap<Entity, Held>,
+    coming: Option<Coming>,
+    changes: u64,
+    frames: u32,
+    lacks_a_form: bool,
+}
+
+struct Stands {
+    entity: Entity,
+    asked: Asked,
+    standing: Standing,
+    stillness: Stillness,
+    solid: Option<Cast>,
+}
+
+fn knots_of(entities: &Entities, whose: Entity) -> Vec<Knot> {
+    let mut points: Vec<(i32, Option<&Id>, Entity, Knot)> = entities
+        .get::<Children>(whose)
+        .into_iter()
+        .flat_map(|children| children.iter())
+        .filter_map(|child| {
+            let point = entities.get::<Point>(*child)?;
+            let place = entities.get::<Place>(*child);
+
+            Some((
+                point.rank,
+                entities.get::<Id>(*child),
+                *child,
+                Knot {
+                    at: place.map_or(DVec3::ZERO, |place| DVec3::from(place.at)),
+                    rolled: place.map_or(0.0, |place| f64::from(place.roll).to_radians()),
+                },
+            ))
+        })
+        .collect();
+
+    points.sort_by_key(|(rank, id, point, _)| (*rank, *id, *point));
+
+    points.into_iter().map(|(.., knot)| knot).collect()
+}
+
+fn stillness_of(entities: &Entities, entity: Entity) -> Stillness {
+    let mut at = Some(entity);
+
+    for _ in 0..DEEPEST_HANGING {
+        let Some(above) = at.and_then(|entity| entities.get_entity(entity).ok()) else {
+            break;
+        };
+
+        if above.contains::<Body>() || above.contains::<Walker>() {
+            return Stillness::Moves;
+        }
+
+        at = above.get::<ChildOf>().map(ChildOf::parent);
+    }
+
+    if entities.get::<Static>(entity).is_some() {
+        Stillness::Still
+    } else {
+        Stillness::Stands
+    }
+}
+
+fn all_asked(entities: &mut Entities) -> Vec<Stands> {
+    let mut laid = entities.query_filtered::<(
+        Entity,
+        Option<&Row>,
+        Option<&Profile>,
+        &Standing,
+        Option<&Solid>,
+    ), (Or<(With<Row>, With<Profile>)>, Without<Afar>)>();
+    let entities = &*entities;
+
+    laid.iter(entities)
+        .map(|(entity, row, profile, standing, solid)| Stands {
+            entity,
+            asked: Asked {
+                row: row.filter(|row| !row.model.is_empty()).cloned(),
+                profile: profile.cloned(),
+                knots: knots_of(entities, entity),
+            },
+            standing: *standing,
+            stillness: stillness_of(entities, entity),
+            solid: solid.map(Solid::cast_along),
+        })
+        .collect()
+}
+
+fn spacing_of(row: &Row) -> Spacing {
+    let radians = |degrees: f32| f64::from(degrees).to_radians();
+
+    Spacing {
+        every: f64::from(row.every),
+        aside: f64::from(row.aside),
+        above: f64::from(row.above),
+        turned: radians(row.turned),
+        upright: row.upright,
+        turned_unevenly: radians(row.turns_unevenly),
+        sized_unevenly: f64::from(row.sizes_unevenly),
+        number: row.number,
+        at_each_point: !row.at_points.is_empty(),
+    }
+}
+
+fn skin_of(profile: &Profile) -> Option<SkinAlong> {
+    let outlines = profile
+        .outlines()
+        .inspect_err(|error| {
+            tracing::error!(
+                error = error as &dyn std::error::Error,
+                "nothing is drawn along a curve by an outline that makes no sense"
+            );
+        })
+        .ok()?;
+    let outlines: Vec<Outline<'_>> = outlines
+        .iter()
+        .map(|cut| Outline {
+            corners: &cut.points,
+            triangles: &cut.triangles,
+        })
+        .collect();
+
+    Some(SkinAlong::of(
+        &outlines,
+        profile.aside,
+        profile.covers,
+        profile.ends_closed,
+    ))
+}
+
+fn row_of(row: &Row, knots: &[Knot], ground: impl Fn(DVec3) -> Option<DVec3>) -> Option<InARow> {
+    let track = TrackAlong::through(&WayAlong {
+        knots,
+        closes: row.closes,
+        upright: row.upright,
+        longest: METRES_BETWEEN_STATIONS,
+    })?;
+
+    let spacing = spacing_of(row);
+    let would_be = track.metres() / spacing.every;
+
+    if would_be > MOST_IN_A_ROW as f64 {
+        tracing::warn!(
+            would_be,
+            most = MOST_IN_A_ROW,
+            "a row is longer than so many of its models make; they stand farther apart"
+        );
+    }
+
+    let stood: Vec<Stood> = if row.grounded {
+        row_along(&track, &spacing, ground)
+    } else {
+        row_along(&track, &spacing, |_| None)
+    };
+
+    Some(InARow::of(row.clone(), stood))
+}
+
+fn drawn_of(
+    profile: &Profile,
+    knots: &[Knot],
+    ground: impl Fn(DVec3) -> Option<DVec3>,
+) -> Option<DrawnAlong> {
+    let skin = skin_of(profile)?;
+    let track = TrackAlong::through(&WayAlong {
+        knots,
+        closes: profile.closes,
+        upright: profile.upright,
+        longest: if profile.grounded {
+            METRES_BETWEEN_STATIONS_ON_THE_GROUND
+        } else {
+            METRES_BETWEEN_STATIONS
+        },
+    })?;
+    let above = f64::from(profile.above);
+
+    let track = if profile.grounded {
+        track.on_the_ground(f64::from(profile.aside), above, ground)
+    } else if above == 0.0 {
+        track
+    } else {
+        track.on_the_ground(0.0, above, |_| None)
+    };
+
+    Some(DrawnAlong::of(track, skin))
+}
+
+impl Asked {
+    fn is_grounded(&self) -> bool {
+        self.row.as_ref().is_some_and(|row| row.grounded)
+            || self
+                .profile
+                .as_ref()
+                .is_some_and(|profile| profile.grounded)
+    }
+
+    fn around(&self, standing: &Standing) -> [DVec3; 2] {
+        let to_the_world = standing.turned.as_dmat3();
+        let points = || {
+            self.knots
+                .iter()
+                .map(|knot| standing.at + to_the_world * knot.at)
+        };
+        let least = points().fold(DVec3::INFINITY, DVec3::min);
+        let most = points().fold(DVec3::NEG_INFINITY, DVec3::max);
+
+        let beyond = (most - least).max_element().max(1.0);
+
+        [least - beyond, most + beyond]
+    }
+
+    fn planned(&self, standing: &Standing, grounds: &Grounds<'_>) -> Plan {
+        let _plans = span("lay things along a curve");
+
+        if self.knots.len() > MOST_POINTS {
+            tracing::warn!(
+                points = self.knots.len(),
+                most = MOST_POINTS,
+                "a curve goes through more points than it may; the last are left out"
+            );
+        }
+
+        let under = |local: DVec3| grounds.under(standing, local);
+
+        let row = self
+            .row
+            .as_ref()
+            .and_then(|row| row_of(row, &self.knots, under))
+            .map(Arc::new);
+        let drawn = self
+            .profile
+            .as_ref()
+            .and_then(|profile| drawn_of(profile, &self.knots, under))
+            .map(Arc::new);
+
+        let of_the_row = row
+            .iter()
+            .flat_map(|row| &row.stood)
+            .map(|stood| [stood.at; 2]);
+        let of_the_parts = drawn
+            .iter()
+            .flat_map(|drawn| &drawn.parts)
+            .map(|part| [part.middle - part.reach, part.middle + part.reach]);
+
+        Plan {
+            chunks: row
+                .as_ref()
+                .map(|row| row.chunks().collect())
+                .unwrap_or_default(),
+            around: of_the_row
+                .chain(of_the_parts)
+                .reduce(|one, other| [one[0].min(other[0]), one[1].max(other[1])]),
+            row,
+            drawn,
+        }
+    }
+}
+
+fn seen_within(sights: &[Sight], standing: &Standing, (middle, reach): (DVec3, f64)) -> f64 {
+    let scale = f64::from(standing.scale());
+    let at = standing.at + standing.turned.as_dmat3() * middle;
+
+    sights
+        .iter()
+        .map(|sight| {
+            let away = (sight.at.distance(at) - reach * scale).max(0.0);
+
+            away * f64::from(sight.angle_of_a_pixel) * PIXELS_WORTH_DRAWING / scale
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn stem_stands(standing: &Standing, stood: &Stood) -> Standing {
+    Standing {
+        at: standing.at + standing.turned.as_dmat3() * stood.at,
+        turned: standing.turned * Mat3::from_quat(stood.turned.as_quat()) * stood.size as f32,
+    }
+}
+
+impl Made {
+    fn goes(self, world: &mut World) {
+        if let Some(worn) = self.worn {
+            world.takes_off(worn.outfit);
+        }
+
+        world.let_go(self.parcel);
+    }
+
+    fn meshes_shown(&self) -> &[MeshId] {
+        self.worn.as_ref().map_or(&self.meshes, |worn| &worn.meshes)
+    }
+
+    fn is_dressed(
+        &mut self,
+        worn: Option<&crate::materials::Worn>,
+        world: &mut World,
+    ) -> laurus_render::Result<()> {
+        if let Some(before) = self.worn.take() {
+            world.takes_off(before.outfit);
+        }
+
+        let Some(worn) = worn.filter(|_| !self.meshes.is_empty()) else {
+            return Ok(());
+        };
+        let fitted = world.puts_on_what_is_lent(self.parcel, &[(0, worn.lent)])?;
+
+        self.worn = Some(Worn {
+            outfit: fitted.id,
+            meshes: self
+                .meshes
+                .iter()
+                .map(|mesh| fitted.instead.get(mesh).copied().unwrap_or(*mesh))
+                .collect(),
+        });
+
+        Ok(())
+    }
+}
+
+impl Felt {
+    fn is_of(&self, drawn: &Arc<DrawnAlong>, cast: Cast) -> bool {
+        let lies = |drawn: &DrawnAlong| -> Vec<(Name, DVec3)> {
+            drawn
+                .parts
+                .iter()
+                .map(|part| (part.name, part.middle))
+                .collect()
+        };
+
+        self.cast == cast && (Arc::ptr_eq(&self.drawn, drawn) || lies(&self.drawn) == lies(drawn))
+    }
+}
+
+impl Held {
+    fn of(asked: Asked, lies_on: LiesOn, plan: Plan) -> Self {
+        Self {
+            asked,
+            lies_on,
+            plan,
+            since_it_changed: Duration::MAX,
+            parts: BTreeMap::new(),
+            near: Vec::new(),
+            shown_as: None,
+            chunks: BTreeMap::new(),
+            pieces: BTreeMap::new(),
+            felt: None,
+            given_up: BTreeSet::new(),
+        }
+    }
+
+    fn material(&self) -> &str {
+        self.asked
+            .profile
+            .as_ref()
+            .map_or("", |profile| profile.material.as_str())
+    }
+
+    fn is_calm(&self) -> bool {
+        self.since_it_changed >= CALM_AFTER_A_CHANGE
+    }
+
+    fn lacks_what_is_felt(&self, cast: Cast) -> bool {
+        self.plan.drawn.as_ref().is_some_and(|drawn| {
+            self.felt
+                .as_ref()
+                .is_none_or(|felt| !felt.is_of(drawn, cast))
+        })
+    }
+
+    fn finds_what_is_near(&mut self, standing: &Standing, sights: &[Sight]) {
+        self.near.clear();
+
+        let Some(drawn) = &self.plan.drawn else {
+            return;
+        };
+        let across = drawn.across();
+
+        let mut near: Vec<(f64, usize)> = drawn
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(number, part)| {
+                let seen = seen_within(sights, standing, (part.middle, part.reach.length()));
+
+                (seen, number)
+            })
+            .filter(|(seen, _)| *seen <= across)
+            .collect();
+
+        near.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(&other.1)));
+        self.near.extend(near.into_iter().map(|(_, number)| number));
+    }
+
+    fn has_what_does(&self, name: &Name, made_for: &MadeFor) -> bool {
+        self.given_up.contains(name)
+            || self.parts.get(name).is_some_and(|made| {
+                made.made_for.does_for(made_for) && !(made.is_a_draft && self.is_calm())
+            })
+    }
+
+    fn lacking(&self, made_for: &MadeFor) -> Vec<usize> {
+        let Some(drawn) = &self.plan.drawn else {
+            return Vec::new();
+        };
+
+        self.near
+            .iter()
+            .copied()
+            .filter(|part| !self.has_what_does(&drawn.parts[*part].name, made_for))
+            .collect()
+    }
+
+    fn drafts_what_changed(
+        &mut self,
+        made_for: &MadeFor,
+        world: &mut World,
+    ) -> laurus_render::Result<()> {
+        let Some(drawn) = self.plan.drawn.clone() else {
+            return Ok(());
+        };
+        let drafts: Vec<Loaded> = self
+            .lacking(made_for)
+            .into_iter()
+            .take(DRAFTED_AT_ONCE)
+            .map(|part| drafted(&drawn, &drawn.parts[part], made_for.clone(), world.loader()))
+            .collect::<laurus_render::Result<_>>()?;
+
+        for draft in drafts {
+            self.takes(draft, true, world)?;
+        }
+
+        Ok(())
+    }
+
+    fn takes(
+        &mut self,
+        loaded: Loaded,
+        is_a_draft: bool,
+        world: &mut World,
+    ) -> laurus_render::Result<()> {
+        let Loaded {
+            name,
+            made_for,
+            meshes,
+            parcel,
+        } = loaded;
+
+        let made = Made {
+            meshes,
+            parcel: world.take_in(parcel)?,
+            made_for,
+            worn: None,
+            is_a_draft,
+            unseen: Duration::ZERO,
+        };
+
+        if let Some(before) = self.parts.insert(name, made) {
+            before.goes(world);
+        }
+
+        self.pieces.retain(|_, (shown, _)| *shown != name);
+
+        Ok(())
+    }
+
+    fn lets_go_of_what_is_unseen(&mut self, passed: Duration, world: &mut World) {
+        let Some(drawn) = &self.plan.drawn else {
+            for (_, made) in std::mem::take(&mut self.parts) {
+                made.goes(world);
+            }
+
+            return;
+        };
+
+        let near: BTreeSet<Name> = self
+            .near
+            .iter()
+            .map(|part| drawn.parts[*part].name)
+            .collect();
+        let still_there: BTreeSet<Name> = drawn.parts.iter().map(|part| part.name).collect();
+
+        for (name, made) in &mut self.parts {
+            made.unseen = if near.contains(name) {
+                Duration::ZERO
+            } else {
+                made.unseen + passed
+            };
+        }
+
+        let gone = self.parts.extract_if(.., |name, made| {
+            made.unseen >= KEPT_WHILE_UNSEEN || !still_there.contains(name)
+        });
+
+        for (_, made) in gone {
+            made.goes(world);
+        }
+    }
+
+    fn shows_its_row(
+        &mut self,
+        entity: Entity,
+        models: &Models,
+        shown_as: &ShownAs,
+        sights: &[Sight],
+        changes: &mut u64,
+    ) {
+        let Some(row) = &self.plan.row else {
+            self.chunks.clear();
+
+            return;
+        };
+
+        let dressed = row.files().each_ref().map(|file| row.row.dressed_as(file));
+        let worn = dressed
+            .each_ref()
+            .map(|model| models.worn_by(model, Guise::Whole));
+        let across = worn
+            .iter()
+            .flatten()
+            .filter_map(|held| held.reach(None))
+            .map(|[least, most]| f64::from((most - least).length()))
+            .reduce(f64::max)
+            .unwrap_or(TALLEST_BEFORE_IT_IS_KNOWN);
+
+        for (number, chunk) in self.plan.chunks.iter().enumerate() {
+            let seen = seen_within(
+                sights,
+                &shown_as.standing,
+                (chunk.middle, chunk.reach + across),
+            );
+
+            if seen > across * GOES_FARTHER_OFF {
+                self.chunks.remove(&number);
+
+                continue;
+            }
+
+            if seen > across || self.chunks.contains_key(&number) {
+                continue;
+            }
+
+            let mut placings = Vec::new();
+            let mut lamps = Vec::new();
+
+            for (which, stood) in row.in_chunk(number) {
+                let file = row.file_of(stood);
+                let known = row.files().iter().position(|one| one == file);
+                let Some((held, model)) =
+                    known.and_then(|known| Some((worn[known]?, &dressed[known])))
+                else {
+                    continue;
+                };
+                let stands = stem_stands(&shown_as.standing, stood);
+
+                let own = |whose: u64| {
+                    let within = whose & ((1 << BITS_OF_ITS_OWN_PLACINGS) - 1);
+
+                    u64::from(entity.index_u32()) << 32
+                        | IS_LAID_ALONG
+                        | (which as u64) << BITS_OF_ITS_OWN_PLACINGS
+                        | within
+                };
+
+                placings.extend(
+                    held.stood(
+                        entity.index_u32(),
+                        model,
+                        &stands,
+                        None,
+                        (shown_as.stillness, None),
+                    )
+                    .map(|placing| Placing {
+                        whose: own(placing.whose),
+                        ..placing
+                    }),
+                );
+                lamps.extend(held.lit(model, &stands, None));
+            }
+
+            *changes += 1;
+            self.chunks.insert(
+                number,
+                Shown {
+                    changed: *changes,
+                    placings,
+                    lamps,
+                },
+            );
+        }
+    }
+
+    fn shows_its_parts(&mut self, entity: Entity, shown_as: &ShownAs, changes: &mut u64) {
+        let Some(drawn) = &self.plan.drawn else {
+            self.pieces.clear();
+
+            return;
+        };
+        let near: BTreeSet<usize> = self.near.iter().copied().collect();
+
+        self.pieces.retain(|number, (name, _)| {
+            near.contains(number) && drawn.parts[*number].name == *name
+        });
+
+        for number in &self.near {
+            let part = &drawn.parts[*number];
+
+            if self.pieces.contains_key(number) {
+                continue;
+            }
+
+            let Some(made) = self.parts.get(&part.name) else {
+                continue;
+            };
+            let placings = made
+                .meshes_shown()
+                .iter()
+                .map(|mesh| Placing {
+                    whose: u64::from(entity.index_u32()) << 32
+                        | IS_LAID_ALONG
+                        | IS_A_PART
+                        | *number as u64,
+                    mesh: *mesh,
+                    turned: shown_as.standing.turned,
+                    at: shown_as.standing.at + shown_as.standing.turned.as_dmat3() * part.middle,
+                    pose: None,
+                    stillness: shown_as.stillness,
+                })
+                .collect();
+
+            *changes += 1;
+            self.pieces.insert(
+                *number,
+                (
+                    part.name,
+                    Shown {
+                        changed: *changes,
+                        placings,
+                        lamps: Vec::new(),
+                    },
+                ),
+            );
+        }
+    }
+
+    fn goes(self, world: &mut World) {
+        for made in self.parts.into_values() {
+            made.goes(world);
+        }
+    }
+}
+
+impl Along {
+    pub fn kept_in(library: PathBuf, wanted: Wanted) -> Self {
+        Self {
+            bringer: Arc::new(Bringer {
+                library: Library::in_folder(library).while_it_is(wanted.clone()),
+            }),
+            wanted,
+            held: BTreeMap::new(),
+            coming: None,
+            changes: 0,
+            frames: 0,
+            lacks_a_form: false,
+        }
+    }
+
+    pub fn follow(
+        &mut self,
+        entities: &mut Entities,
+        (models, terrains): (&Models, &Terrains),
+        world: &mut World,
+        sights: &[Sight],
+        passed: Duration,
+    ) {
+        if let Some(coming) = self.coming.take_if(|coming| coming.thread.is_finished()) {
+            self.arrived(coming, entities, world);
+        }
+
+        let all = all_asked(entities);
+
+        self.lets_go_of_what_is_gone(&all, entities, world);
+
+        if all.is_empty() {
+            self.lacks_a_form = false;
+
+            return;
+        }
+
+        self.frames = self.frames.wrapping_add(1);
+
+        let looks_at_the_ground = passed.is_zero()
+            || self
+                .frames
+                .is_multiple_of(FRAMES_BETWEEN_LOOKS_AT_THE_GROUND);
+        let lands = if all.iter().any(|stands| stands.asked.is_grounded()) {
+            lands_in(entities, terrains)
+        } else {
+            Vec::new()
+        };
+
+        self.lacks_a_form = false;
+
+        let mut needs = Vec::new();
+
+        for stands in all {
+            self.is_planned(&stands, entities, &lands, looks_at_the_ground, passed);
+
+            match self.follows_one(&stands, models, world, sights, passed) {
+                Ok(need) => needs.extend(need.map(|need| (stands.entity, need))),
+                Err(error) => says_it_is_left_out(&Error::Render { source: error }),
+            }
+
+            self.is_felt(&stands, entities);
+        }
+
+        if self.coming.is_none()
+            && let Some((entity, need)) = needs.into_iter().next()
+        {
+            self.sends_for(entity, need);
+        }
+    }
+
+    pub fn follow_until_all_is_here(
+        &mut self,
+        entities: &mut Entities,
+        (models, terrains): (&Models, &Terrains),
+        world: &mut World,
+        sights: &[Sight],
+    ) {
+        for held in self.held.values_mut() {
+            held.since_it_changed = Duration::MAX;
+        }
+
+        self.follow(entities, (models, terrains), world, sights, Duration::ZERO);
+
+        while let Some(coming) = self.coming.take() {
+            self.arrived(coming, entities, world);
+            self.follow(entities, (models, terrains), world, sights, Duration::ZERO);
+        }
+    }
+
+    fn lets_go_of_what_is_gone(
+        &mut self,
+        all: &[Stands],
+        entities: &mut Entities,
+        world: &mut World,
+    ) {
+        let stands: BTreeSet<Entity> = all.iter().map(|stands| stands.entity).collect();
+
+        for (entity, held) in self
+            .held
+            .extract_if(.., |entity, _| !stands.contains(entity))
+        {
+            held.goes(world);
+
+            if let Ok(mut entity) = entities.get_entity_mut(entity)
+                && !entity.contains::<Row>()
+                && !entity.contains::<Profile>()
+            {
+                entity.remove::<LaidForm>();
+
+                if !entity.contains::<Strewn>() {
+                    entity.remove::<Thicket>();
+                }
+            }
+        }
+    }
+
+    fn is_planned(
+        &mut self,
+        stands: &Stands,
+        entities: &Entities,
+        lands: &[(Arc<Ground>, Standing)],
+        looks_at_the_ground: bool,
+        passed: Duration,
+    ) {
+        let Stands {
+            entity,
+            asked,
+            standing,
+            ..
+        } = stands;
+        let grounds = Grounds::of(lands, entities);
+
+        let before = self.held.get_mut(entity);
+        let has_moved = before.as_ref().is_some_and(|held| {
+            asked.is_grounded()
+                && held
+                    .shown_as
+                    .is_some_and(|shown| shown.standing != *standing)
+        });
+
+        let is_asked_otherwise = before.as_ref().is_none_or(|held| held.asked != *asked);
+        let looks = asked.is_grounded() && (is_asked_otherwise || has_moved || looks_at_the_ground);
+
+        let lies_on = looks.then(|| grounds.between(asked.around(standing)));
+
+        let Some(held) = before else {
+            let plan = asked.planned(standing, &grounds);
+
+            self.held.insert(
+                *entity,
+                Held::of(asked.clone(), lies_on.unwrap_or_default(), plan),
+            );
+
+            return;
+        };
+
+        let lies_otherwise = lies_on
+            .as_ref()
+            .is_some_and(|lies_on| held.lies_on != *lies_on);
+
+        if !is_asked_otherwise && !has_moved && !lies_otherwise {
+            held.since_it_changed = held.since_it_changed.saturating_add(passed);
+
+            return;
+        }
+
+        held.plan = asked.planned(standing, &grounds);
+        held.asked.clone_from(asked);
+        held.lies_on = lies_on.unwrap_or_default();
+        held.since_it_changed = Duration::ZERO;
+        held.given_up.clear();
+        held.chunks.clear();
+    }
+
+    fn follows_one(
+        &mut self,
+        stands: &Stands,
+        models: &Models,
+        world: &mut World,
+        sights: &[Sight],
+        passed: Duration,
+    ) -> laurus_render::Result<Option<Need>> {
+        let Some(held) = self.held.get_mut(&stands.entity) else {
+            return Ok(None);
+        };
+        let materials: &Materials = models.materials();
+
+        let worn = materials.worn(held.material());
+        let made_for = MadeFor::all_of_one(worn.as_ref());
+
+        let shown_as = ShownAs {
+            standing: stands.standing,
+            stillness: stands.stillness,
+            models: models.changes(),
+            materials: materials.changes(),
+        };
+
+        held.finds_what_is_near(&stands.standing, sights);
+
+        if held.since_it_changed.is_zero() && !passed.is_zero() {
+            held.drafts_what_changed(&made_for, world)?;
+        }
+
+        let is_shown_otherwise = held.shown_as != Some(shown_as);
+
+        for made in held.parts.values_mut() {
+            let is_dressed_otherwise = held
+                .shown_as
+                .is_none_or(|before| before.materials != shown_as.materials)
+                || made.worn.is_none() && worn.is_some();
+
+            if is_dressed_otherwise {
+                made.is_dressed(worn.as_ref(), world)?;
+            }
+        }
+
+        if is_shown_otherwise {
+            held.chunks.clear();
+            held.pieces.clear();
+            held.shown_as = Some(shown_as);
+        }
+
+        held.shows_its_row(stands.entity, models, &shown_as, sights, &mut self.changes);
+        held.shows_its_parts(stands.entity, &shown_as, &mut self.changes);
+        held.lets_go_of_what_is_unseen(passed, world);
+
+        if let Some(cast) = stands.solid
+            && held.lacks_what_is_felt(cast)
+        {
+            self.lacks_a_form = true;
+
+            if held.is_calm()
+                && let Some(drawn) = &held.plan.drawn
+            {
+                let known = held.felt.as_ref().filter(|felt| felt.cast == cast);
+
+                return Ok(Some(Need::Form {
+                    drawn: Arc::clone(drawn),
+                    cast,
+                    known: known.map(|felt| felt.parts.clone()).unwrap_or_default(),
+                }));
+            }
+        }
+
+        if !held.is_calm() {
+            return Ok(None);
+        }
+
+        let Some(drawn) = &held.plan.drawn else {
+            return Ok(None);
+        };
+        let wanted: Vec<WantedPart> = held
+            .lacking(&made_for)
+            .into_iter()
+            .take(BROUGHT_AT_ONCE)
+            .map(|part| WantedPart {
+                drawn: Arc::clone(drawn),
+                part,
+                made_for: made_for.clone(),
+                loader: world.loader(),
+            })
+            .collect();
+
+        Ok((!wanted.is_empty()).then_some(Need::Parts(wanted)))
+    }
+
+    fn is_felt(&self, stands: &Stands, entities: &mut Entities) {
+        let Some(held) = self.held.get(&stands.entity) else {
+            return;
+        };
+        let Ok(mut entity) = entities.get_entity_mut(stands.entity) else {
+            return;
+        };
+
+        if let Some(row) = &held.plan.row
+            && !entity.contains::<Strewn>()
+        {
+            let grows: Arc<dyn laurus_physics::Grows> = Arc::clone(row) as _;
+
+            if !entity
+                .get::<Thicket>()
+                .is_some_and(|thicket| thicket.is_of(&grows))
+            {
+                entity.insert(Thicket(grows));
+            }
+        } else if entity.contains::<Thicket>() && !entity.contains::<Strewn>() {
+            entity.remove::<Thicket>();
+        }
+
+        let is_laid = entity
+            .get::<LaidForm>()
+            .is_some_and(|LaidForm(form)| form.is_some());
+        let whole = held
+            .felt
+            .as_ref()
+            .filter(|_| held.plan.drawn.is_some())
+            .and_then(|felt| felt.whole.as_ref());
+
+        if whole.is_some() != is_laid {
+            entity.insert(LaidForm(whole.cloned()));
+        }
+    }
+
+    fn sends_for(&mut self, entity: Entity, need: Need) {
+        let bringer = Arc::clone(&self.bringer);
+        let waited = match &need {
+            Need::Parts(wanted) => Waited::Parts(
+                wanted
+                    .iter()
+                    .map(|wanted| wanted.drawn.parts[wanted.part].name)
+                    .collect(),
+            ),
+
+            Need::Form { drawn, cast, .. } => Waited::Form {
+                drawn: Arc::clone(drawn),
+                cast: *cast,
+            },
+        };
+
+        let sent = Builder::new()
+            .name(BRINGS_WHAT_IS_LAID.to_owned())
+            .spawn(move || {
+                SOON.do_it(|| {
+                    let _brings = span("bring what is laid along a curve");
+
+                    bringer.brings(entity, need)
+                })
+            })
+            .map_err(|source| Error::NoThreadToReadOn { source });
+
+        match sent {
+            Ok(thread) => {
+                self.coming = Some(Coming {
+                    entity,
+                    thread,
+                    waited,
+                });
+            }
+
+            Err(error) => {
+                says_it_is_left_out(&error);
+                self.gives_up(entity, waited);
+            }
+        }
+    }
+
+    fn gives_up(&mut self, entity: Entity, waited: Waited) {
+        let Some(held) = self.held.get_mut(&entity) else {
+            return;
+        };
+
+        match waited {
+            Waited::Parts(names) => held.given_up.extend(names),
+
+            Waited::Form { drawn, cast } => {
+                held.felt = Some(Felt {
+                    drawn,
+                    cast,
+                    parts: BTreeMap::new(),
+                    whole: None,
+                });
+            }
+        }
+    }
+
+    fn arrived(&mut self, coming: Coming, entities: &mut Entities, world: &mut World) {
+        let Coming {
+            entity,
+            thread,
+            waited,
+        } = coming;
+
+        let taken_in = thread
+            .join()
+            .unwrap_or_else(|why| panic::resume_unwind(why))
+            .and_then(|brought| self.takes_in(brought, entities, world));
+
+        if let Err(error) = taken_in {
+            says_it_is_left_out(&error);
+            self.gives_up(entity, waited);
+        }
+    }
+
+    fn takes_in(
+        &mut self,
+        brought: Brought,
+        entities: &mut Entities,
+        world: &mut World,
+    ) -> Result<()> {
+        match brought {
+            Brought::Parts { entity, parts } => {
+                let Some(held) = self.held.get_mut(&entity) else {
+                    return Ok(());
+                };
+
+                for part in parts {
+                    held.takes(part, false, world)
+                        .map_err(|source| Error::Render { source })?;
+                }
+            }
+
+            Brought::Form {
+                entity,
+                drawn,
+                cast,
+                felt,
+                form,
+            } => {
+                if let Some(held) = self.held.get_mut(&entity) {
+                    held.felt = Some(Felt {
+                        drawn,
+                        cast,
+                        parts: felt,
+                        whole: Some(form.clone()),
+                    });
+
+                    if let Ok(mut entity) = entities.get_entity_mut(entity) {
+                        entity.insert(LaidForm(Some(form)));
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    pub const fn lacks_a_form(&self) -> bool {
+        self.lacks_a_form
+    }
+
+    pub fn shown(&self) -> impl Iterator<Item = ((Entity, u64), &Shown)> {
+        self.held.iter().flat_map(|(entity, held)| {
+            let chunks = held
+                .chunks
+                .iter()
+                .map(|(number, shown)| (*number as u64, shown));
+            let pieces = held
+                .pieces
+                .iter()
+                .map(|(number, (_, shown))| (*number as u64 | IS_A_PART, shown));
+
+            chunks
+                .chain(pieces)
+                .map(|(number, shown)| ((*entity, number), shown))
+        })
+    }
+
+    pub fn reach_of(&self, entity: Entity) -> Option<[Vec3; 2]> {
+        let around = self.held.get(&entity)?.plan.around?;
+
+        Some(around.map(|corner| corner.as_vec3()))
+    }
+}
+
+fn says_it_is_left_out(error: &Error) {
+    tracing::error!(
+        error = error as &dyn std::error::Error,
+        "what is laid along a curve is left as it was"
+    );
+}
+
+impl Drop for Along {
+    fn drop(&mut self) {
+        self.wanted.give_up();
+
+        if let Some(coming) = self.coming.take() {
+            coming.thread.join().ok();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

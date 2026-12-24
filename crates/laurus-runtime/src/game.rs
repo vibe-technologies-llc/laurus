@@ -18,9 +18,9 @@ use laurus_interface::{
     Scrolls, Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Air, Basin, Basins, Boat, Body, Breaks, Cloth, Fluid, Forms, Gauge, Groundwork, Hinge, Opening,
-    Physics, Pin, Rail, Rapids, Rivers, Rope, Rudder, Screw, Seating, Shard, Shores, Socket, Solid,
-    Spring, Stirs, Touches, Tracks, Trodden, Vehicle, Walker, Weld, Wheel,
+    Air, Basin, Basins, Boat, Body, Breaks, Cloth, Fluid, Forms, Gauge, Groundwork, Hinge,
+    LaidForm, Opening, Physics, Pin, Rail, Rapids, Rivers, Rope, Rudder, Screw, Seating, Shard,
+    Shores, Socket, Solid, Spring, Stirs, Touches, Tracks, Trodden, Vehicle, Walker, Weld, Wheel,
     basins_are_sounded_at_rest, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
     groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow, limbs_hold,
     pieces_lean_on_walkers, rapids_are_sounded, rapids_are_sounded_at_rest, rivers_are_laid,
@@ -30,7 +30,7 @@ use laurus_physics::{
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
 use laurus_scene::{
-    Clock, Known, Part, Registry, River, Scene, Tide, Water, everything_stands,
+    Clock, Known, Part, Profile, Registry, River, Row, Scene, Tide, Water, everything_stands,
     remembers_where_it_was,
 };
 use laurus_script::{
@@ -39,6 +39,7 @@ use laurus_script::{
 };
 
 use crate::{
+    along::grounds::lies_on_the_ground,
     askers::Askers,
     behind::{
         Trailing, ViewsBehind,
@@ -344,6 +345,8 @@ impl Default for Game {
         world.init_resource::<Basins>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
+        world.register_required_components_with::<Row, LaidForm>(|| LaidForm(None));
+        world.register_required_components_with::<Profile, LaidForm>(|| LaidForm(None));
         world.init_resource::<Air>();
         world.init_resource::<Layers>();
         world.init_resource::<Regions>();
@@ -665,7 +668,11 @@ impl Default for Game {
                     what_is_held_stays_in_hand.told(),
                 )
                     .chain(),
-                everything_stands,
+                (
+                    everything_stands,
+                    groundwork_is_laid.told().run_if(lies_on_the_ground),
+                )
+                    .chain(),
                 cutscenes_are_known,
                 who_is_put_right_is_eased,
                 (particles_begin.told(), effects_begin.told()).chain(),
@@ -728,7 +735,8 @@ fn waters_are_sounded_at_rest() -> ScheduleConfigs<ScheduleSystem> {
             any_with_component::<Foot>
                 .or_else(any_with_component::<Water>)
                 .or_else(any_with_component::<River>)
-                .or_else(any_with_component::<Basin>),
+                .or_else(any_with_component::<Basin>)
+                .or_else(lies_on_the_ground),
         ),
         rivers_are_laid.told(),
         (

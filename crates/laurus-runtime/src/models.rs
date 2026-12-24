@@ -1,8 +1,8 @@
 pub mod broken;
-mod dressed;
+pub mod dressed;
 pub mod heard;
 pub mod made;
-mod paged;
+pub mod paged;
 mod turned;
 pub mod woven;
 
@@ -29,7 +29,7 @@ use laurus_render::{
     MaterialId, MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Sheen, Shutter,
     Stillness, Texels, TextureId, Textured, View, World, bytes_of_a_hierarchy,
 };
-use laurus_scene::{self as scene, Dress, Standing, Strewn, folder_of_the_clips_of};
+use laurus_scene::{self as scene, Dress, Row, Standing, Strewn, folder_of_the_clips_of};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -1315,7 +1315,8 @@ impl Needed {
                 )),
                 entity
                     .part::<Solid>()
-                    .filter(|_| entity.part::<Shard>().is_none()),
+                    .filter(|_| entity.part::<Shard>().is_none())
+                    .and_then(|solid| solid.cast()),
             ))
         });
 
@@ -1332,8 +1333,18 @@ impl Needed {
             (!model.is_empty()).then(|| only_felt(&model, cast))
         });
 
+        let in_rows = written.entities.values().flat_map(|entity| {
+            let row = entity.part::<Row>();
+            let cast = entity.part::<Solid>().as_ref().map(Solid::cast_along);
+
+            row.into_iter().flat_map(move |row| {
+                row.files()
+                    .map(|file| (row.dressed_as(file), Guise::Whole, cast))
+            })
+        });
+
         Self(
-            needs_of(asked)
+            needs_of(asked.chain(in_rows))
                 .into_iter()
                 .chain(strewn)
                 .chain(moves.iter().map(|file| only_moves(file)))
@@ -1350,11 +1361,10 @@ impl Needed {
     }
 }
 
-fn needs_of(models: impl Iterator<Item = (scene::Model, Guise, Option<Solid>)>) -> Vec<Need> {
+fn needs_of(models: impl Iterator<Item = (scene::Model, Guise, Option<Cast>)>) -> Vec<Need> {
     let mut needs: Vec<Need> = Vec::new();
 
-    for (asked, guise, solid) in models.filter(|(model, ..)| !model.file.is_empty()) {
-        let cast = solid.and_then(|solid| solid.cast());
+    for (asked, guise, cast) in models.filter(|(model, ..)| !model.file.is_empty()) {
         let same = needs.iter().position(|need| {
             need.asked.file == asked.file
                 && need.asked.variant == asked.variant
@@ -1495,6 +1505,10 @@ impl Models {
 
     pub fn missing(&self) -> impl Iterator<Item = &String> {
         self.missing.iter().chain(self.materials.missing())
+    }
+
+    pub const fn materials(&self) -> &Materials {
+        &self.materials
     }
 
     pub const fn materials_mut(&mut self) -> &mut Materials {
@@ -1721,6 +1735,8 @@ impl Models {
                         felt.push((since, only_felt(file, *cast)));
                     }
                 }
+
+                Ask::Wears { .. } => {}
 
                 Ask::Moves { file } => {
                     if !self.only_moves.contains(file) {

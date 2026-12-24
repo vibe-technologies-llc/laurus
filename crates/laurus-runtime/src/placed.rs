@@ -15,6 +15,7 @@ use laurus_scene::{
 };
 
 use crate::{
+    along::Along,
     breaking::flat::Asunder,
     cloths::Draped,
     models::{Dressing, Guise, Models, broken::LookedThrough},
@@ -91,6 +92,7 @@ pub struct Placed {
     models: EntityHashMap<Vec<u32>>,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
+    along: BTreeMap<(Entity, u64), (u64, Vec<u32>)>,
     sprites: InThePlane<Sprite>,
     shapes: InThePlane<FlatShape>,
     flat: BTreeMap<(Entity, u32), Vec<u32>>,
@@ -185,6 +187,11 @@ impl Placed {
             .chain(self.sprites.slots.get(&entity))
             .chain(self.shapes.slots.get(&entity))
             .chain(
+                self.along
+                    .range((entity, 0)..=(entity, u64::MAX))
+                    .map(|(_, (_, slots))| slots),
+            )
+            .chain(
                 self.flat
                     .range((entity, 0)..=(entity, u32::MAX))
                     .map(|(_, slots)| slots),
@@ -221,6 +228,31 @@ impl Placed {
             |entity, shape, standing| shapes.stood(entity, shape, standing),
         );
         self.follow_the_tilemaps(entities, sprites);
+    }
+
+    pub fn follow_what_is_laid_along(&mut self, along: &Along) {
+        let mut before = mem::take(&mut self.along);
+
+        for (of, shown) in along.shown() {
+            let mut stood = before.remove(&of);
+
+            if stood
+                .as_ref()
+                .is_none_or(|(changed, _)| *changed != shown.changed)
+            {
+                let (changed, slots) = stood.get_or_insert_default();
+
+                *changed = shown.changed;
+                self.placings
+                    .stand_as(slots, shown.placings.iter().cloned());
+            }
+
+            self.along.extend(stood.map(|stood| (of, stood)));
+        }
+
+        for (_, mut slots) in before.into_values() {
+            self.placings.stand_as(&mut slots, []);
+        }
     }
 
     fn follow_the_models(&mut self, entities: &mut Entities, models: &Models) {

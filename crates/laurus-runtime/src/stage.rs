@@ -63,6 +63,7 @@ pub(crate) use self::{
     listening::hears_what_plays,
 };
 use crate::{
+    along::Along,
     attending::Attending,
     behind::{Trailing, ViewsBehind},
     beside::{Beside, Onlooker, angle_of_a_pixel},
@@ -209,6 +210,7 @@ pub struct Stage {
     models: Models,
     terrains: Terrains,
     strewing: Strewing,
+    along: Along,
     waters: Waters,
     rivers: Rivers,
     films: Films,
@@ -827,6 +829,7 @@ impl Stage {
         let mut terrains =
             Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let strewing = Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let along = Along::kept_in(folders.library.clone(), wanted.clone());
         let sprites = Sprites::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_effects = EffectFiles::of(roots.clone(), &watcher);
         let of_particles =
@@ -929,6 +932,7 @@ impl Stage {
             models,
             terrains,
             strewing,
+            along,
             waters: Waters::default(),
             rivers: Rivers::default(),
             films,
@@ -1062,6 +1066,7 @@ impl Stage {
                 .reach_of(entity)
                 .or_else(|| self.waters.reach_of(entity))
                 .or_else(|| self.rivers.reach_of(entity, world.get(entity)?))
+                .or_else(|| self.along.reach_of(entity))
                 .or_else(|| self.films.reach_of(entity))
                 .or_else(|| self.sprites.reach_of(world, entity))
                 .or_else(|| self.shapes.reach_of(world, entity))
@@ -1751,7 +1756,8 @@ impl Stage {
             waits = waits && !regions.are_settled(world);
         });
 
-        let waits = waits || (self.waits_for_regions && self.terrains.lacks_a_form());
+        let lacks_a_form = self.terrains.lacks_a_form() || self.along.lacks_a_form();
+        let waits = waits || (self.waits_for_regions && lacks_a_form);
 
         self.waits_for_regions = waits;
         self.steps(if waits { Duration::ZERO } else { passed });
@@ -2003,6 +2009,12 @@ impl Stage {
             &mut self.world,
             &sights,
         );
+        self.along.follow_until_all_is_here(
+            &mut self.game.world,
+            (&self.models, &self.terrains),
+            &mut self.world,
+            &sights,
+        );
     }
 
     fn follows_the_regions<T>(
@@ -2093,6 +2105,13 @@ impl Stage {
             &sights,
             passed,
         );
+        self.along.follow(
+            &mut self.game.world,
+            (&self.models, &self.terrains),
+            &mut self.world,
+            &sights,
+            passed,
+        );
         self.waters.follow(&mut self.game.world, &mut self.world);
         self.rivers.follow(&mut self.game.world, &mut self.world);
         drop(grounds);
@@ -2166,6 +2185,7 @@ impl Stage {
             models,
             terrains,
             strewing,
+            along,
             waters,
             rivers,
             films,
@@ -2214,9 +2234,13 @@ impl Stage {
                 (terrains, waters, rivers, &screens),
                 LaidFlat { sprites, shapes },
             );
+            shown.placed.follow_what_is_laid_along(along);
         }
 
         shown.lamps.extend(shown.placed.lamps());
+        shown
+            .lamps
+            .extend(along.shown().flat_map(|(_, shown)| &shown.lamps).copied());
 
         for (entity, outline) in all_that_hangs_from(world, pointed_out) {
             shown.outlined.extend(
@@ -2420,6 +2444,7 @@ impl Stage {
             With<Basin>,
             With<Opening>,
             With<scene::Strewn>,
+            Or<(With<scene::Row>, With<scene::Profile>)>,
             With<Video>,
             With<scene::Sprite>,
             With<scene::Tilemap>,

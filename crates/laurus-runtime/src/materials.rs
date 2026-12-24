@@ -954,10 +954,17 @@ impl Materials {
         let asked: BTreeSet<String> = askers
             .asks()
             .filter_map(|(ask, _)| match ask {
-                Ask::Seen { wears, .. } if !wears.is_empty() => Some(Wears::read(wears)),
+                Ask::Seen { wears, .. } if !wears.is_empty() => Some(
+                    Wears::read(wears)
+                        .files()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                ),
+
+                Ask::Wears { file } => Some(vec![file.clone()]),
                 _ => None,
             })
-            .flat_map(|wears| wears.files().map(str::to_owned).collect::<Vec<_>>())
+            .flatten()
             .collect();
 
         for (file, held) in &mut self.held {

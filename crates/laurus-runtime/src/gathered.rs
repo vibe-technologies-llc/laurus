@@ -9,8 +9,8 @@ use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
     Decal, Dress, Effect, Flat, Ground, Lamp, MadeClip, Material, MaterialFile, Model, Particles,
-    Registry, Resolved, Scene, Sky, Spot, Sprite, Strewn, Terrain, Tilemap, Value, View, Wears,
-    effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
+    Profile, Registry, Resolved, Row, Scene, Sky, Spot, Sprite, Strewn, Terrain, Tilemap, Value,
+    View, Wears, effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -186,6 +186,9 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             let sprite = entity.part::<Sprite>().unwrap_or_default();
             let tilemap = entity.part::<Tilemap>().unwrap_or_default();
             let decal = entity.part::<Decal>().unwrap_or_default();
+            let row = entity.part::<Row>().unwrap_or_default();
+            let profile = entity.part::<Profile>().unwrap_or_default();
+            let worn_in_a_row = Wears::read(&row.wears);
             let worn = entity
                 .part::<Model>()
                 .map(|model| Wears::read(&model.wears))
@@ -204,6 +207,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 Some(ground.painted),
                 Some(strewn.model),
                 Some(strewn.painted),
+                Some(profile.material),
                 entity.from.clone(),
                 entity.part::<Model>().map(|model| model.file),
                 entity.part::<Motion>().map(|motion| motion.clips_of),
@@ -238,7 +242,13 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             ]
             .into_iter()
             .flatten()
-            .chain(worn.files().chain(heard.files()).map(str::to_owned))
+            .chain(
+                worn.files()
+                    .chain(worn_in_a_row.files())
+                    .chain(row.files())
+                    .chain(heard.files())
+                    .map(str::to_owned),
+            )
             .collect::<Vec<_>>()
         })
         .filter(|file| !file.is_empty())

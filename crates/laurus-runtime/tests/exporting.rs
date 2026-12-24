@@ -7,7 +7,10 @@ use std::{
 use laurus_asset::{Heights, Pack, Plain};
 use laurus_runtime::exported;
 
-use crate::{staging::Scratch, tagged::as_a_ktx2};
+use crate::{
+    staging::{GLOWING_SQUARE, Scratch},
+    tagged::as_a_ktx2,
+};
 
 const PROJECT: &str =
     "laurus = \"project\"\nversion = 1\nname = \"A Game: of mine\"\nopens = \"first.toml\"\n";
@@ -427,4 +430,59 @@ fn the_picture_of_the_holes_of_a_terrain_is_packed_beside_its_heights() {
     assert!(named.contains(&"land/hill.png"), "{named:?}");
     assert!(named.contains(&"land/hill-holes.png"), "{named:?}");
     assert!(made.missing.is_empty());
+}
+
+#[test]
+fn what_is_laid_along_a_curve_is_packed_with_all_it_names() {
+    const NAMED: [&str; 6] = [
+        "models/post.gltf",
+        "models/first.gltf",
+        "models/last.gltf",
+        "models/at.gltf",
+        "wood.toml",
+        "stone.toml",
+    ];
+
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+    let scene = format!(
+        "{SCENE}\n[entities.fence]\nrow = {{ model = \"{}\", first = \"{}\", last = \"{}\", at_points = \"{}\", wears = \"{}\" }}\nprofile = {{ material = \"{}\" }}\n",
+        NAMED[0], NAMED[1], NAMED[2], NAMED[3], NAMED[4], NAMED[5]
+    );
+
+    fs::create_dir_all(project.join("models")).expect("a folder");
+
+    for (at, file) in NAMED.into_iter().enumerate() {
+        let written = if at < 4 {
+            GLOWING_SQUARE
+        } else {
+            "laurus = \"material\"\nversion = 1\n"
+        };
+
+        fs::write(project.join(file), written).expect("a file");
+    }
+
+    fs::copy(
+        scratch.path("models/square.bin"),
+        project.join("models/square.bin"),
+    )
+    .expect("a buffer");
+    fs::write(project.join("first.toml"), scene).expect("a scene");
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    for file in NAMED {
+        assert!(named.contains(&file), "{file} in {named:?}");
+    }
+
+    assert!(made.missing.is_empty(), "{:?}", made.missing);
 }
