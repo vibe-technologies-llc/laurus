@@ -15,7 +15,7 @@ use laurus_scene::{Clock, Flat, Id, Model as Wears, Part, Place, Scene, Standing
 use toml::Table;
 
 use super::{
-    A_SIXTIETH, FAST, RATES, back_from, begun, entity, is_broken, knows_its_pieces, lie,
+    A_SIXTIETH, FAST, RATES, back_from, begun, begun_lifted_by, entity, is_broken, lie,
     plays_until, section, shards_of,
 };
 use crate::{
@@ -470,28 +470,21 @@ fn a_crate_turned_out_of_the_picture_any_way_breaks_into_pieces_no_floor_presses
 }
 
 #[test]
-fn a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered() {
-    const NUMBERED_AFTER: [usize; 5] = [0, 3, 12, 25, 34];
+fn a_heap_about_a_ball_comes_to_rest_from_wherever_its_things_fall() {
+    const LIFTED_BY_MILLIMETRES: [u32; 5] = [0, 3, 12, 25, 34];
 
     let scene = scene(SEEN_FROM_THE_SIDE);
 
-    for before in NUMBERED_AFTER {
-        let mut game = Game::default();
+    for lifted_by in LIFTED_BY_MILLIMETRES {
+        let mut game = begun_lifted_by(lifted_by, &scene);
 
-        knows_its_pieces(&mut game, &scene);
-
-        for _ in 0..before {
-            game.world.spawn_empty();
-        }
-
-        game.begin(&scene).expect("it begins");
         goes_at(&mut game, "ball", Vec3::X * BALL_COMES_AT);
 
         let broke_at = breaks_after(&mut game, "dropped");
 
         plays_until(&mut game, A_SIXTIETH, broke_at + STEPS_TILL_ALL_LIES);
 
-        assert!(all_lies_still(&mut game), "numbered after {before}");
+        assert!(all_lies_still(&mut game), "lifted by {lifted_by} mm");
     }
 }
 

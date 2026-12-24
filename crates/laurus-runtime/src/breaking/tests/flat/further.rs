@@ -9,14 +9,14 @@ use super::{
 };
 use crate::{
     breaking::tests::{
-        back_from, begun, begun_numbered_after, entity, lie, plays_until, section, shards_of,
+        back_from, begun, begun_lifted_by, entity, lie, plays_until, section, shards_of,
     },
     game::{Game, Taped},
     motion::stands_now,
 };
 
 const WHILE_PIECES_TUMBLE: u64 = 150;
-const NUMBERED_AFTER: [usize; 6] = [0, 1, 2, 4, 5, 11];
+const LIFTED_BY_MILLIMETRES: [u32; 6] = [0, 1, 2, 4, 5, 11];
 const MOST_PIECES_OF_PIECES_PRESSED_APART_ARE_GIVEN: f64 = 0.015;
 
 fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {
@@ -86,8 +86,8 @@ fn pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_ener
         .entities
         .retain(|id, _| ["floor", "dropped"].contains(&id.as_str()));
 
-    for before in NUMBERED_AFTER {
-        let mut game = begun_numbered_after(before, &scene);
+    for lifted_by in LIFTED_BY_MILLIMETRES {
+        let mut game = begun_lifted_by(lifted_by, &scene);
 
         let fell_from = stands_now(&game.world, entity(&game, "dropped")).at.y;
         let of_the_fall = CRATE_WEIGHS * GRAVITY * fell_from;
@@ -129,7 +129,7 @@ fn pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_ener
         let sunk = deepest_sunk(&mut game, "dropped");
 
         assert!(smaller_pieces(&mut game, "dropped", 28).len() > 3);
-        assert!(sunk < MOST_SUNK_AT_REST, "{sunk} numbered after {before}");
+        assert!(sunk < MOST_SUNK_AT_REST, "{sunk} lifted by {lifted_by} mm");
     }
 }
 

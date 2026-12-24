@@ -15,7 +15,7 @@ use super::{
 use crate::{
     breaking::{
         is_struck,
-        tests::{begun, begun_numbered_after, flat::cards::knows_its_pictures, shards_of},
+        tests::{begun, begun_lifted_by, flat::cards::knows_its_pictures, shards_of},
     },
     game::Game,
 };
@@ -187,7 +187,7 @@ fn a_wall_of_a_flat_scene_breaks_for_who_joined_into_the_pieces_the_host_has() {
     breaks_alike_on_both(true, DVec3::X * 500.0);
 }
 
-fn a_crate_overhead(breaks: Breaks, numbered_after: usize) -> Game {
+fn a_crate_overhead(breaks: Breaks, lifted_by: u32) -> Game {
     let crate_ = Written::default()
         .with(&at([-20.0, 6.0, 0.0]))
         .with(&Model {
@@ -206,8 +206,8 @@ fn a_crate_overhead(breaks: Breaks, numbered_after: usize) -> Game {
         .chain(someone(1, [0.0; 3]))
         .chain(someone(2, [3.0, 0.0, 0.0]));
 
-    begun_numbered_after(
-        numbered_after,
+    begun_lifted_by(
+        lifted_by,
         &Scene {
             entities: entities.collect(),
             ..Scene::default()
@@ -243,8 +243,8 @@ fn break_into_the_same_smaller_ones() {
         ..Breaks::default()
     };
 
-    for numbered_after in [0, 1, 5, 11] {
-        let [host, guest] = [(), ()].map(|()| a_crate_overhead(breaks.clone(), numbered_after));
+    for lifted_by in [0, 1, 5, 11] {
+        let [host, guest] = [(), ()].map(|()| a_crate_overhead(breaks.clone(), lifted_by));
 
         let mut played = Played::by(host, guest, FOUL);
 
@@ -266,7 +266,7 @@ fn break_into_the_same_smaller_ones() {
             assert_eq!((&here.0, &here.1), (&there.0, &there.1));
             assert!(
                 here.2.distance(there.2) < 5e-3,
-                "{} {} numbered after {numbered_after}",
+                "{} {} lifted by {lifted_by} mm",
                 here.2,
                 there.2
             );

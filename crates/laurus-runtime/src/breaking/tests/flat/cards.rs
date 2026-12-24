@@ -20,8 +20,8 @@ use crate::{
         flat::{FlatCuttings, FlatPieces, Parting, ShapeCut},
         is_struck,
         tests::{
-            asleep::STEPS_TILL_A_HEAP_SLEEPS, back_from, begun, begun_numbered_after, entity,
-            is_broken, lie, plays_until, section, shards_of,
+            asleep::STEPS_TILL_A_HEAP_SLEEPS, back_from, begun, begun_lifted_by, entity, is_broken,
+            lie, plays_until, section, shards_of,
         },
     },
     game::{Game, Taped},
@@ -457,14 +457,14 @@ breaks = {{ struck_over = 100.0, pieces = 32, seed = {nth}, goes_after = 0.0 }}
 }
 
 #[test]
-fn what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_however_it_is_numbered() {
-    const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+fn what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_from_wherever_it_falls() {
+    const LIFTED_BY_MILLIMETRES: [u32; 4] = [0, 1, 5, 11];
     const STEPS_TILL_IT_BREAKS: u64 = 60;
 
     let scene = heaps_dropped(16, false);
 
-    for before in NUMBERED_AFTER {
-        let mut game = begun_numbered_after(before, &scene);
+    for lifted_by in LIFTED_BY_MILLIMETRES {
+        let mut game = begun_lifted_by(lifted_by, &scene);
 
         plays_until(&mut game, A_SIXTIETH, STEPS_TILL_IT_BREAKS);
 
@@ -475,7 +475,7 @@ fn what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_however_it_is_number
 
             assert!(
                 steps < STEPS_TILL_A_HEAP_SLEEPS,
-                "numbered after {before}: awake after {steps}"
+                "lifted by {lifted_by} mm: awake after {steps}"
             );
 
             game.advance(A_SIXTIETH);

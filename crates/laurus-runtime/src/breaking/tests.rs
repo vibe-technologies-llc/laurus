@@ -164,6 +164,21 @@ pub fn begun(scene: &Scene) -> Game {
     begun_numbered_after(0, scene)
 }
 
+pub fn begun_lifted_by(millimetres: u32, scene: &Scene) -> Game {
+    let mut scene = scene.clone();
+
+    for written in scene.entities.values_mut() {
+        if written.part::<Body>().is_some() {
+            let mut place = written.part::<Place>().expect("it stands somewhere");
+
+            place.at[1] += f64::from(millimetres) / 1000.0;
+            written.put(&place);
+        }
+    }
+
+    begun(&scene)
+}
+
 pub fn begun_numbered_after(before: usize, scene: &Scene) -> Game {
     let mut game = Game::default();
 

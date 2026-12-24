@@ -151,6 +151,13 @@ fn is_set_down_elsewhere(from: &Place, to: &Place) -> bool {
     DVec3::from(from.at).distance(DVec3::from(to.at)) > METRES_A_STEP_THAT_ARE_A_LEAP
 }
 
+fn by_number(entities: EntityHashSet) -> Vec<Entity> {
+    let mut entities: Vec<Entity> = entities.into_iter().collect();
+
+    entities.sort_unstable();
+    entities
+}
+
 pub fn bodies_take_their_places(
     mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
@@ -314,7 +321,7 @@ pub fn bodies_take_their_places(
         });
     }
 
-    for entity in mem::take(&mut sorting.to_build) {
+    for entity in by_number(mem::take(&mut sorting.to_build)) {
         let Ok((_, solid, model, (terrain, laid), tilemap, shape, shard, held, walks, is_a_fluid)) =
             solids.get_mut(entity)
         else {

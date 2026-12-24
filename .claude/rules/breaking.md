@@ -120,6 +120,9 @@ Rapier sleeps only whole islands, so one stirring piece keeps all awake. Three t
 - **Asleep, it wakes as any body** (support taken, hit, walked into, water, storm; too steep never sleeps).
 - **Counted in steps**, so alike at any rate; how long a piece has stayed is not saved, that it slept is (*What slept when
   saved* in `physics.md`), so a heap saved asleep is asleep once loaded, no piece moved.
+- **A heap falls the same however many entities were made before it** (`by_number`,
+  `a_heap_falls_the_same_to_the_bit_however_many_things_were_made_before_it`). A millimetre more of height is another heap, so
+  tests that hold of any heap drop several (`begun_lifted_by`).
 - **Pieces a hundred times heavier than their neighbours sleep too**; a thousand times is not held, and in one in fifty of
   extreme heaps a chip wedged between heavy ones never sleeps.
 - **Tried and mending nothing for equal weights in 3D**: higher sleep speed, more solver turns, stiffer or softer contacts,

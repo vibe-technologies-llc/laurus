@@ -84,6 +84,9 @@ at once in the next, so no contact is solved and none moves by a bit. An island 
 - **They wake as any body does.** One given speed is awake from the start, and so is one that nothing bears any more, as where the
   scene edited since has no table: what is borne is followed upward from what bears by itself (`borne_among`), so pieces that only lean on
   one another do not hang in the air (`a_heap_asleep_whose_table_the_scene_no_longer_has_falls_once_it_is_loaded`).
+- **Solids are handed to rapier in the order of their entities' numbers** (`by_number`), never in that of a hash: the order says how a
+  heap falls, and one more resource in the world moves every entity's number by one. Numbers given back and given out in another order still draw
+  another heap.
 
 ## Heavy on light
 

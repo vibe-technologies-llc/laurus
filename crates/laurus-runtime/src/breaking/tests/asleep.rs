@@ -7,8 +7,8 @@ use laurus_scene::{Clock, Place, Scene, Whole, Wind};
 use toml::Table;
 
 use super::{
-    A_SIXTIETH, FAST, Lies, RATES, back_from, begun, begun_numbered_after, entity, lie, scene_of,
-    section,
+    A_SIXTIETH, FAST, Lies, RATES, back_from, begun, begun_lifted_by, begun_numbered_after, entity,
+    lie, scene_of, section,
 };
 use crate::{
     breaking::MOST_LOOSE_PIECES,
@@ -20,7 +20,8 @@ use crate::{
 pub const STEPS_TILL_A_HEAP_SLEEPS: u64 = 900;
 const STEPS_IT_STAYS_ASLEEP: u64 = 300;
 const STEPS_INTO_A_FALL: u64 = 20;
-const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+const STEPS_TILL_ALL_HAVE_MET: u64 = 200;
+const LIFTED_BY_MILLIMETRES: [u32; 4] = [0, 1, 5, 11];
 const HEAPED_IN_A_ROW: usize = 3;
 
 const GROUND: &str = r#"
@@ -271,8 +272,8 @@ fn is_every_one_asleep_as_it_lay(game: &mut Game, lay: &[Lies]) {
 fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, ground: &str, at_least: usize) {
     let scene = heap.on(ground);
 
-    for before in NUMBERED_AFTER {
-        let mut game = begun_numbered_after(before, &scene);
+    for lifted_by in LIFTED_BY_MILLIMETRES {
+        let mut game = begun_lifted_by(lifted_by, &scene);
 
         let slept_after = sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS);
         let still_awake = awake(&mut game);
@@ -280,7 +281,7 @@ fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, ground: &str, at_least: 
 
         assert!(
             slept_after.is_some(),
-            "numbered after {before}: {still_awake}"
+            "lifted by {lifted_by} mm: {still_awake}"
         );
         assert!(lay.len() >= at_least, "{}", lay.len());
 
@@ -295,27 +296,43 @@ fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, ground: &str, at_least: 
 }
 
 #[test]
-fn as_many_heavy_pieces_as_may_lie_fall_asleep_in_a_heap_however_they_are_numbered() {
+fn a_heap_falls_the_same_to_the_bit_however_many_things_were_made_before_it() {
+    const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+
+    let scene = CRATES_THAT_BREAK_AGAIN.on(GROUND);
+
+    let [first, others @ ..] = NUMBERED_AFTER.map(|before| {
+        let mut game = begun_numbered_after(before, &scene);
+
+        goes_on(&mut game, STEPS_TILL_ALL_HAVE_MET);
+        lie(&mut game)
+    });
+
+    assert!(others.iter().all(|lies| *lies == first));
+}
+
+#[test]
+fn as_many_heavy_pieces_as_may_lie_fall_asleep_in_a_heap_from_wherever_they_fall() {
     is_every_one_asleep_in_time_and_stays_so(HEAVY_CRATES, GROUND, MOST_LOOSE_PIECES);
 }
 
 #[test]
-fn splinters_that_weigh_little_fall_asleep_in_a_heap_however_they_are_numbered() {
+fn splinters_that_weigh_little_fall_asleep_in_a_heap_from_wherever_they_fall() {
     is_every_one_asleep_in_time_and_stays_so(CRATES_IN_SPLINTERS, GROUND, 300);
 }
 
 #[test]
-fn pieces_of_pieces_fall_asleep_in_a_heap_however_they_are_numbered() {
+fn pieces_of_pieces_fall_asleep_in_a_heap_from_wherever_they_fall() {
     is_every_one_asleep_in_time_and_stays_so(CRATES_THAT_BREAK_AGAIN, GROUND, 120);
 }
 
 #[test]
-fn what_is_left_of_walls_falls_asleep_in_a_heap_however_it_is_numbered() {
+fn what_is_left_of_walls_falls_asleep_in_a_heap_from_wherever_it_falls() {
     is_every_one_asleep_in_time_and_stays_so(WALLS, GROUND, 200);
 }
 
 #[test]
-fn pieces_a_hundred_times_as_heavy_as_others_fall_asleep_among_them_however_they_are_numbered() {
+fn pieces_a_hundred_times_as_heavy_as_others_fall_asleep_among_them_from_wherever_they_fall() {
     for ground in [GROUND, GROUND_SEEN_FROM_THE_SIDE] {
         is_every_one_asleep_in_time_and_stays_so(
             CRATES_A_HUNDRED_TIMES_AS_HEAVY_AS_OTHERS,
@@ -370,6 +387,10 @@ fn is_thrown_at_it(game: &mut Game) {
     ));
 }
 
+fn highest(stand: &BTreeMap<Entity, DVec3>) -> f64 {
+    stand.values().map(|at| at.y).fold(0.0, f64::max)
+}
+
 fn falls_when_what_bore_it_is_taken_and_sleeps_again_below(game: &mut Game) {
     let stood = stand(game);
     let table = entity(game, "table");
@@ -393,10 +414,13 @@ fn falls_when_what_bore_it_is_taken_and_sleeps_again_below(game: &mut Game) {
     );
 
     let slept_after = sleeps_by(game, STEPS_TILL_A_HEAP_SLEEPS);
-    let highest = stand(game).values().map(|at| at.y).fold(0.0, f64::max);
+    let [stood_up_to, lies_up_to] = [&stood, &stand(game)].map(highest);
 
     assert!(slept_after.is_some());
-    assert!(highest < HIGH_AS_THE_TABLE, "{highest}");
+    assert!(
+        lies_up_to < stood_up_to - HIGH_AS_THE_TABLE,
+        "{lies_up_to} where it stood up to {stood_up_to}"
+    );
 }
 
 #[test]

@@ -10,7 +10,7 @@ const PLANKS: [([f64; 3], f32); 3] = [
     ([0.6, 0.1, 0.4], 1.0),
     ([1.2, 0.3, 0.6], 0.5),
 ];
-const NUMBERED_AFTER: [usize; 3] = [0, 3, 12];
+const WHETHER_WHAT_IS_BORNE_IS_PUT_FIRST: [bool; 2] = [false, true];
 const SECONDS_UNTIL_ALL_RESTS: usize = 45;
 const MOST_A_SWING_IS_WIDER_THAN_THE_LAST: f32 = 1.2;
 const MOST_IT_ENDS_ASIDE: f64 = 0.02;
@@ -108,6 +108,24 @@ fn nudged_over(yard: &mut Yard, top: f64, (size, spin): ([f64; 3], f32)) -> Enti
     ))
 }
 
+fn put_with_a_plank(
+    yard: &mut Yard,
+    (round, across): (Round, f64),
+    plank: ([f64; 3], f32),
+    is_the_plank_first: bool,
+) -> (Entity, Entity) {
+    if is_the_plank_first {
+        let plank = nudged_over(yard, across, plank);
+
+        (put_round(yard, round, across), plank)
+    } else {
+        (
+            put_round(yard, round, across),
+            nudged_over(yard, across, plank),
+        )
+    }
+}
+
 #[test]
 fn a_plank_nudged_on_something_round_that_stands_rocks_less_and_less_and_rests_on_it() {
     for round in [
@@ -118,20 +136,15 @@ fn a_plank_nudged_on_something_round_that_stands_rocks_less_and_less_and_rests_o
     ] {
         for across in [0.7, 1.0, 1.6] {
             for plank in PLANKS {
-                for before in NUMBERED_AFTER {
+                for is_put_first in WHETHER_WHAT_IS_BORNE_IS_PUT_FIRST {
                     let mut yard = flat();
 
-                    for _ in 0..before {
-                        yard.world.spawn_empty();
-                    }
-
-                    put_round(&mut yard, round, across);
-
-                    let is = nudged_over(&mut yard, across, plank);
+                    let (_, is) = put_with_a_plank(&mut yard, (round, across), plank, is_put_first);
                     let swings = swings_until_it_rests(&mut yard, is);
                     let lies = yard.at(is);
 
-                    let what = format!("{round:?} {across} {plank:?} {before}: {swings:?} {lies}");
+                    let what =
+                        format!("{round:?} {across} {plank:?} {is_put_first}: {swings:?} {lies}");
                     let swings = swings.expect(&what);
 
                     assert!(
@@ -156,25 +169,20 @@ fn a_plank_nudged_on_something_round_that_stands_rocks_less_and_less_and_rests_o
 fn a_plank_on_a_loose_barrel_comes_to_rest_on_it_or_beside_it() {
     for round in [Round::Ball, Round::BarrelSeenFromItsEnd] {
         for plank in PLANKS {
-            for before in NUMBERED_AFTER {
+            for is_put_first in WHETHER_WHAT_IS_BORNE_IS_PUT_FIRST {
                 let mut yard = flat();
-
-                for _ in 0..before {
-                    yard.world.spawn_empty();
-                }
 
                 yard.put((at([0.0, -0.5, 0.0]), slab([200.0, 1.0, 20.0])));
 
-                let barrel = put_round(&mut yard, round, 1.0);
+                let (barrel, is) = put_with_a_plank(&mut yard, (round, 1.0), plank, is_put_first);
 
                 yard.world.entity_mut(barrel).insert(Body::default());
 
-                let is = nudged_over(&mut yard, 1.0, plank);
                 let swings = swings_until_it_rests(&mut yard, is);
 
                 assert!(
                     swings.is_some(),
-                    "{round:?} {plank:?} {before}: {}",
+                    "{round:?} {plank:?} {is_put_first}: {}",
                     yard.at(is)
                 );
             }
