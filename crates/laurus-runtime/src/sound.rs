@@ -47,7 +47,7 @@ use crate::{
         ways::{group_of, is_well_heard, ways_made},
     },
     subtitles::{HeardFrom, Speaking},
-    voices::{self, AlsoHeardIn, HeardIn, Spoken, Voices},
+    voices::{self, AlsoHeardIn, HeardIn, Spoken, Voices, voices_asked_for_in},
     watch::{Eye, Watcher},
 };
 
@@ -749,7 +749,7 @@ impl Sounds {
             self.also = also.cloned().unwrap_or_default();
         }
 
-        self.is_heard_in(world.get_resource::<HeardIn>().copied().unwrap_or_default());
+        self.is_heard_in(voices_asked_for_in(world));
     }
 
     pub fn languages(&self) -> BTreeSet<Language> {

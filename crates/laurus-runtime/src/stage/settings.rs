@@ -35,7 +35,7 @@ use crate::{
         MAY_RUN_ANOTHER_MODEL, NOTHING_YET, NOW_RUNNING, Requested, Unavailable, UpscaledBy,
     },
     verbs::player,
-    voices::{HeardIn, VoicedIn, VoicesWished},
+    voices::{HeardIn, VoicedIn, VoicesWished, voices_asked_for_in},
     walk::SWIVEL,
 };
 
@@ -288,11 +288,7 @@ impl Stage {
     }
 
     pub fn voices_in(&self) -> HeardIn {
-        self.game
-            .world
-            .get_resource::<HeardIn>()
-            .copied()
-            .unwrap_or_default()
+        voices_asked_for_in(&self.game.world)
     }
 
     pub fn voice_languages(&self) -> BTreeSet<Language> {

@@ -8,7 +8,7 @@ use super::{Net, Side, VOICED, moves::Garbled};
 use crate::{
     cutscenes::AtTheScreen,
     settings::languages,
-    voices::{AlsoHeardIn, HeardIn, known},
+    voices::{AlsoHeardIn, known, voices_asked_for_in},
 };
 
 const BETWEEN: char = '\n';
@@ -69,11 +69,7 @@ impl Net {
     }
 
     pub(super) fn tells_in_what_languages_it_is_heard(&mut self, world: &World) {
-        let here = world
-            .get_resource::<HeardIn>()
-            .copied()
-            .unwrap_or_default()
-            .asked;
+        let here = voices_asked_for_in(world).asked;
         let is_nobody_here = world
             .get_resource::<AtTheScreen>()
             .is_some_and(|there| there.is_nobody);

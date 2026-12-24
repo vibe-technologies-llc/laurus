@@ -132,7 +132,7 @@ use crate::{
     stage::{HeldByHand, what_is_held_stays_in_hand},
     systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
-    voices::{self, HeardIn},
+    voices::{self, hears_voices_in, voices_asked_for_in},
     walk::{FLYING, flying},
     weather::{self, Blown, lightning::Stormed, weather_goes_on},
 };
@@ -962,7 +962,7 @@ impl Game {
 
         self.world.resource_mut::<Record>().is_kept_no_more();
         is_spoken_as_asked(&mut self.world, taped.language);
-        self.world.get_resource_or_init::<HeardIn>().asked = taped.voices;
+        hears_voices_in(&mut self.world, taped.voices);
         self.ran(
             taped.passed,
             |game, step| {
@@ -1043,7 +1043,7 @@ impl Game {
         let pointing = self.world.resource::<Pointing>().clone();
         let unseen = self.world.resource::<Unseen>().clone();
         let language = self.world.resource::<Speech>().asked();
-        let voices = self.world.get_resource_or_init::<HeardIn>().asked;
+        let voices = voices_asked_for_in(&self.world).asked;
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;

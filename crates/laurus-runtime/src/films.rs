@@ -36,7 +36,7 @@ use crate::{
         ways::{group_of, is_well_heard},
     },
     subtitles::{HeardFrom, Speaking},
-    voices::{Dubbed, HeardIn, Voices},
+    voices::{Dubbed, HeardIn, Voices, voices_asked_for_in},
     watch::Eye,
 };
 
@@ -712,12 +712,7 @@ impl Films {
     ) {
         self.forgets_another_world(entities, world);
         self.takes_what_was_opened();
-        self.is_heard_in(
-            entities
-                .get_resource::<HeardIn>()
-                .copied()
-                .unwrap_or_default(),
-        );
+        self.is_heard_in(voices_asked_for_in(entities));
 
         let mut wanted = Self::wanted(entities);
 

@@ -1,7 +1,7 @@
 use laurus_interface::ENGLISH;
 use laurus_script::{Gives, Refusal, Refuses, Said, Takes, Verb};
 
-use super::{HeardIn, VoicesOfTheGame, VoicesWished, known};
+use super::{VoicesOfTheGame, VoicesWished, known, voices_asked_for_in};
 
 const LIKE_THE_WORDS: &str = "";
 
@@ -14,7 +14,7 @@ pub const VERBS: &[Verb] = &[
         says: "The code of the language voices are heard in, as en or ar. A voice that is not there in it is heard in the one the game is made in.",
         example: "if voices_in() != language() {\n    print(\"the voices are not in the language of the words\");\n}",
         does: |world, _| {
-            let heard = world.get_resource::<HeardIn>().copied().unwrap_or_default();
+            let heard = voices_asked_for_in(world);
 
             Ok(Said::Text(
                 heard.in_turn().next().unwrap_or(ENGLISH).to_owned(),

@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use bevy_ecs::resource::Resource;
+use bevy_ecs::{resource::Resource, world::World};
 use laurus_asset::files;
 use laurus_audio::Piece;
 use laurus_core::span;
@@ -87,6 +87,18 @@ pub(crate) struct Voices {
     roots: Roots,
     eye: Eye,
     beside: Arc<Beside>,
+}
+
+pub(crate) fn voices_asked_for_in(world: &World) -> HeardIn {
+    world.get_resource::<HeardIn>().copied().unwrap_or_default()
+}
+
+pub(crate) fn hears_voices_in(world: &mut World, asked: Option<Language>) {
+    let heard_in = voices_asked_for_in(world);
+
+    if heard_in.asked != asked {
+        world.insert_resource(HeardIn { asked, ..heard_in });
+    }
 }
 
 pub(crate) fn known(code: &str) -> Option<Language> {
