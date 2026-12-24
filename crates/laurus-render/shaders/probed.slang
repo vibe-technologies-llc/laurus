@@ -47,6 +47,7 @@ float3 givenBackBy(Surface surface, float3 along, float far)
     asked.metresClear = far;
     asked.looksBehind = lobes.letsThrough > 0.0;
     asked.looksAhead = false;
+    asked.isInTheAir = false;
 
     Heard heard = heardAround(asked, frame.exposure);
     float3 beyond = heard.beyond * meanGivenTheFirst(harmonics[0].rgb);

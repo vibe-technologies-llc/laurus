@@ -1082,6 +1082,7 @@ public Surrounded fromAround(Surface surface, Lobes lobes, float metresClear)
     asked.metresClear = metresClear;
     asked.looksBehind = lobes.letsThrough > 0.0;
     asked.looksAhead = true;
+    asked.isInTheAir = false;
 
     Heard heard = heardAround(asked, frame.exposure);
     float3 around = heard.around + heard.beyond * irradianceOn(lobes.normal) / PI;

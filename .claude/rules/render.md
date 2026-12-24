@@ -1063,6 +1063,8 @@ that is.
   the probe is, and the place along the ray is taken by the angle it is seen under from there (`metAbout`), so what comes back grows as the ray nears the lamp and not as its square.
   A place taken anywhere along the ray lay at the lamp once in some thousand rays, and then lit a house across the street for ten frames
   (`fog_close_about_a_lamp_never_flashes_over_a_wall_far_from_it`). In a murk it is still taken anywhere.
+- **What is heard in the air is blended by its root** (`isInTheAir`), and squared again: near a lamp the light of its fog falls as one over the distance, and drawn straight between probes 2.5 m apart it lay half too bright beside the shaft of a stencil
+  (`a_stencil_and_a_profile_hang_in_dust_and_are_given_back_by_raster_as_traced`). Surfaces are still told it straight.
 - **`BLOCKS_LIT_A_FRAME` blocks are lit a frame**, those longest unlit first, the finer oftener. One never lit goes before all, the coarsest first and all
   of it at once, so nothing is black on a cut. A round weighs four in as many as were heard, so the first, which knew no bounce, are soon
   forgotten. After `ROUNDS_BEFORE_REST` rounds in a still world a probe is lit no more

@@ -192,6 +192,7 @@ public struct Asked
     public float metresClear;
     public bool looksBehind;
     public bool looksAhead;
+    public bool isInTheAir;
 
     public static Asked inTheAir(float3 place, float3 along)
     {
@@ -205,8 +206,19 @@ public struct Asked
         asked.metresClear = 0.0;
         asked.looksBehind = true;
         asked.looksAhead = false;
+        asked.isInTheAir = true;
 
         return asked;
+    }
+
+    float3 asBlended(float3 light)
+    {
+        return isInTheAir ? sqrt(light) : light;
+    }
+
+    float3 asLight(float3 blended)
+    {
+        return isInTheAir ? blended * blended : blended;
     }
 };
 
@@ -350,14 +362,16 @@ Heard heardFrom(Stand stand, uint index, Asked asked)
         reached += weight;
         weight *= max(around.a, LEAST_SOUND);
         together += weight;
-        heard.around += around.rgb * weight;
+        heard.around += asked.asBlended(around.rgb) * weight;
 
         if (asked.looksBehind)
         {
-            heard.behind += probesAround.SampleLevel(
+            float4 behind = probesAround.SampleLevel(
                 repeated,
                 onTheTile(tile, -asked.normal, TEXELS_OF_LIGHT, size * float(TEXELS_OF_LIGHT)),
-                0.0).rgb * weight;
+                0.0);
+
+            heard.behind += asked.asBlended(behind.rgb) * weight;
         }
 
         if (asked.looksAhead)
@@ -374,12 +388,12 @@ Heard heardFrom(Stand stand, uint index, Asked asked)
 
     heard.heed = saturate(reached / LEAST_HEARD);
 
-    float over = together > 0.0 ? heard.heed / together : 0.0;
+    float overTogether = together > 0.0 ? 1.0 / together : 0.0;
 
-    heard.around *= over;
-    heard.behind *= over;
-    heard.ahead *= over;
-    heard.skyAhead *= over;
+    heard.around = asked.asLight(heard.around * overTogether) * heard.heed;
+    heard.behind = asked.asLight(heard.behind * overTogether) * heard.heed;
+    heard.ahead *= overTogether * heard.heed;
+    heard.skyAhead *= overTogether * heard.heed;
     heard.share = known;
 
     return heard;
