@@ -9,12 +9,11 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 - [S] **A small lamp behind what is very thick is spread too wide** (`render.md`, *Light that seeps*): through twenty times as far as light gets it is about a fifth too dim in the middle and too bright at the sides.
 - [M] **What is mirrored is strewn with bright specks as it is played, by raster** (`render.md`, *Rasterized lighting*): on wet setts and in panes under small bright lamps and signs, and the streak of the green cross on the setts is far shorter than settled, where it is as long
   as traced if dimmer. To see it: `scenes/street`, "Under the awning of the cafe" and "Down the street", with `--walking 0.7`.
-- [M] **Thick fog under a low sun is too bright by raster** (`render.md`, *Rasterized lighting*): where one sees 100 m, dull ground is 28 % brighter than traced and a mirror of the sky 36 %. In fog of a kilometre at noon the sky in a mirror is 8 % too dark, 17 % in the worst block.
-- [S] **Dust beside a lamp's stencil is too bright by raster, and a test fails on it** (`render.md`): since what is mirrored is followed by a ray,
-  `a_stencil_and_a_profile_hang_in_dust_and_are_given_back_by_raster_as_traced` fails every time. Of sixteen blocks three dark ones are 54, 31 and 18 %
-  brighter than traced, the rest within 8 %. Not looked into: the light around is now weighed by how far the fog scatters ahead (`turnedBy`),
-  which is the first thing to try.
-- [S] **No fog lit by lamps lies before what is mirrored by raster** (`render.md`): it is lit there by the sun and the probes alone.
+- [M] **Thick fog is too dark traced** (`render.md`, *Eight bounces do not settle thick fog*): where one sees 100 m, the 8 bounces of a still give 0.66 to 0.8 of its light, and 0.4 where the fog takes none of what it meets; played, with 3, less yet, not measured. By raster
+  it is worked out as deep as it goes, so the two pictures of one foggy scene differ.
+- [S] **Fog that scatters far ahead, and fog that takes no light, are off by raster** (`render.md`, *Rasterized lighting*): with `forward` at 0.8 a mirror under a high sun shows it about 24 % too bright, and fog that takes half the light there up to 82 % in the worst rows, more than half of it
+  since probes know light by two halves of all directions. White fog one sees 100 m through is up to 11 % too dark.
+- [S] **Fog past glass is lit by no lamp by raster** (`render.md`): what lies before a mirror is, and what is seen through a pane by `beyond` is not.
 - [M] **What a pane mirrors is specks and streaks as it is played, traced** (`render.md`, *Reconstruction*): signs and lamps across the street of `scenes/street` stand in the bookshop's window as torn blobs with
   lines drawn out beside them, and the café's window under its awning is strewn with coloured dots, where settled both are clear. To see it: its views "Before the window of the books" and "Under the awning of the cafe", with `--walking 1.4`.
 - [S] **Light that is hardly ever found comes back late as it is played** (`render.md`, *Reconstruction*): what a path may not bring is given back by how many finds tell of it, so after
