@@ -84,7 +84,7 @@ struct Rowed {
 }
 
 fn kind_of(written: &Written) -> Option<&'static str> {
-    const FIRST_SAID: [&str; 54] = [
+    const FIRST_SAID: [&str; 55] = [
         "style",
         "cutscene",
         "dolly",
@@ -113,6 +113,7 @@ fn kind_of(written: &Written) -> Option<&'static str> {
         "profile",
         "strewn",
         "ground",
+        "footing",
         "region",
         "video",
         "option",
@@ -941,13 +942,14 @@ const fn addable(
     }
 }
 
-pub const ADDABLE: [Addable; 17] = [
+pub const ADDABLE: [Addable; 18] = [
     addable("Empty", "entity", &[], Icon::Entity),
     addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
     addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
     addable("View", "view", &["view"], Icon::Camera),
     addable("Solid box", "solid", &["solid"], Icon::Solid),
     addable("Mist", "murk", &["murk"], Icon::Fog),
+    addable("Kind of ground", "footing", &["footing"], Icon::Terrain),
     addable("Basin of water", "basin", &["basin"], Icon::Water),
     addable("Opening for water", "opening", &["opening"], Icon::Water),
     addable(

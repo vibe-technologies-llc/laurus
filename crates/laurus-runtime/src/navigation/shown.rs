@@ -1,10 +1,12 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use bevy_ecs::{
     entity::Entity,
     query::{Has, Or, With, Without},
     world::World,
 };
 use glam::DVec3;
-use laurus_navigation::{By, Link, Mesh, Seen as SeenFrom};
+use laurus_navigation::{By, Footing, Link, Mesh, Seen as SeenFrom};
 use laurus_physics::{
     Body, Embodied, Moving, Physics, Walker, Walking, bodies_take_their_places, thickets_stand,
 };
@@ -13,6 +15,7 @@ use laurus_scene::{Between, Place};
 
 use super::{
     agents::Headings,
+    footings::Numbers,
     tiles::{Navigation, tiles_are_laid},
 };
 use crate::{
@@ -35,7 +38,16 @@ const GROUNDS: [[f32; 3]; 4] = [
     [0.6, 0.35, 0.95],
     [0.35, 0.8, 0.25],
 ];
+const KINDS: [[f32; 3]; 6] = [
+    [0.95, 0.8, 0.2],
+    [0.85, 0.25, 0.15],
+    [0.15, 0.7, 0.2],
+    [0.9, 0.35, 0.75],
+    [0.55, 0.3, 0.1],
+    [0.2, 0.25, 0.9],
+];
 const HIDES_THE_GROUND: f32 = 0.28;
+const HIDES_AS_A_KIND: f32 = 0.5;
 const HIDES_AS_AN_EDGE: f32 = 0.75;
 const OF_A_WAY: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
@@ -59,6 +71,7 @@ struct AsFound {
 struct Survey<'a> {
     sight: Sight<'a>,
     seen: SeenFrom,
+    kinds: BTreeSet<&'a str>,
 }
 
 pub struct Grounds {
@@ -106,12 +119,32 @@ impl Survey<'_> {
         self.sight.adds_a_line(stood_up, times_as_wide, colour);
     }
 
-    fn adds_a_mesh(&mut self, mesh: &Mesh, number: usize) {
-        let colour = GROUNDS[number % GROUNDS.len()];
+    fn colours_of(&self, numbers: &Numbers) -> BTreeMap<Footing, [f32; 3]> {
+        numbers
+            .iter()
+            .filter_map(|(kind, number)| {
+                let place = self.kinds.iter().position(|known| known == kind)?;
+
+                Some((*number, KINDS[place % KINDS.len()]))
+            })
+            .collect()
+    }
+
+    fn adds_a_mesh(&mut self, mesh: &Mesh, numbers: &Numbers, number: usize) {
+        let of_none = GROUNDS[number % GROUNDS.len()];
+        let of_kinds = self.colours_of(numbers);
         let raised = DVec3::Y * RAISED_OFF_THE_GROUND * (number + 1) as f64;
 
         for tile in mesh.tiles() {
-            for outline in tile.outlines() {
+            for (outline, footing) in tile.outlines().zip(tile.footings()) {
+                let of_a_kind = of_kinds.get(&footing).copied();
+                let colour = of_a_kind.unwrap_or(of_none);
+                let hides = if of_a_kind.is_some() {
+                    HIDES_AS_A_KIND
+                } else {
+                    HIDES_THE_GROUND
+                };
+
                 let thick = |corner: usize| {
                     if self.seen == SeenFrom::FromTheSide && corner >= outline.len() / 2 {
                         DVec3::Y * THICK_FROM_THE_SIDE
@@ -125,7 +158,7 @@ impl Survey<'_> {
                     .map(|(corner, at)| *at + raised + thick(corner))
                     .collect();
 
-                self.adds_a_face(&points, hiding(colour, HIDES_THE_GROUND));
+                self.adds_a_face(&points, hiding(colour, hides));
 
                 for (one, other) in points.iter().zip(points.iter().cycle().skip(1)) {
                     self.adds_a_line([*one, *other], 1.0, hiding(colour, HIDES_AS_AN_EDGE));
@@ -310,13 +343,19 @@ impl Grounds {
             return;
         }
 
+        let navigation = world.resource::<Navigation>();
+
         let mut survey = Survey {
             sight: Sight::of(view, world_in, FARTHEST_SHOWN),
-            seen: world.resource::<Navigation>().seen(),
+            seen: navigation.seen(),
+            kinds: navigation
+                .meshes_and_kinds()
+                .flat_map(|(_, numbers)| numbers.keys().map(String::as_str))
+                .collect(),
         };
 
-        for (number, mesh) in world.resource::<Navigation>().meshes().enumerate() {
-            survey.adds_a_mesh(mesh, number);
+        for (number, (mesh, numbers)) in navigation.meshes_and_kinds().enumerate() {
+            survey.adds_a_mesh(mesh, numbers, number);
         }
 
         for points in world.resource::<Headings>().ways() {

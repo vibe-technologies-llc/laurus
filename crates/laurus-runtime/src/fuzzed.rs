@@ -9,6 +9,7 @@ use bevy_ecs::{entity::EntityHashSet, resource::Resource, world::Mut};
 use glam::{DQuat, DVec3, Vec3};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
+use laurus_navigation::Toll;
 use laurus_physics::{Doing, Driving, Hands, Moving, Track};
 use laurus_scene::{
     Clock, Id, MadeClip, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles,
@@ -27,6 +28,7 @@ use crate::{
     jolts::{Jolted, Reaches},
     models::made::{made, tests::figure},
     motion::Condition,
+    navigation::{Costs, LEAST_COST, MOST_COST, NEVER},
     net::{
         driven::{Driven, Runs, driven_read, driven_written},
         files::{Digest, Files, Held, Holds as FileHolds, files_read, files_written},
@@ -606,6 +608,13 @@ const CONDITIONS: [&str; 3] = [
 const OF_CONDITIONS: [&str; 12] = [
     " and ", "not", "<", "<=", ">", ">=", "==", "!=", "speed", "1.5", "-0", "inf",
 ];
+const WHAT_GROUND_COSTS: [&str; 2] = [
+    "road: 0.5\nmud: 4\nlawn: never",
+    "wet sand : 0.01\n\nroad: 1000\nroad: 2\nice\n: 3\nsnow: deep",
+];
+const OF_COSTS: [&str; 10] = [
+    ": ", "\n", "never", "road", "1000", "0.01", "-0", "inf", "NaN", "1e-300",
+];
 const MEMORY: u64 = 1 << 30;
 const AS_LONG_AS_COLLISIONS_OF_THE_FASTEST_TAKE: Duration = Duration::from_secs(20);
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -786,6 +795,35 @@ fn a_condition_of_any_text_is_read_and_written_as_the_same_or_refused() {
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_ground_costs_in_any_text_is_told_line_by_line_and_read_back_as_the_same() {
+    Fuzzer::of_text(WHAT_GROUND_COSTS, OF_COSTS).texts(|text| {
+        let (costs, misread) = Costs::read(text);
+
+        let said = text.lines().filter(|line| !line.trim().is_empty()).count();
+        let written: String = costs
+            .iter()
+            .map(|(kind, toll)| match toll {
+                Toll::Times(times) => format!("{kind}: {times}\n"),
+                Toll::Never => format!("{kind}: {NEVER}\n"),
+            })
+            .collect();
+
+        for (_, toll) in costs.iter() {
+            assert!(match toll {
+                Toll::Times(times) => (LEAST_COST..=MOST_COST).contains(&times),
+                Toll::Never => true,
+            });
+        }
+
+        assert!(misread.len() + costs.iter().count() <= said);
+        assert!(misread.iter().all(|why| !why.to_string().is_empty()));
+        assert_eq!(Costs::read(&written), (costs, Vec::new()));
+
+        Verdict::Taken
     });
 }
 

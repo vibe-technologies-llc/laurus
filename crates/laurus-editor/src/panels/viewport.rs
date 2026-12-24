@@ -2073,6 +2073,10 @@ impl Viewport {
                 room_and_edges(&room, standing.at.z, line);
             }
 
+            for [from, to] in stage.edges_of_a_footing(id) {
+                line(from, to);
+            }
+
             if let Some(decal) = written.part::<Decal>() {
                 box_of_a_decal(&standing, &decal, line);
             }

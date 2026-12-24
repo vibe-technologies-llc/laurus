@@ -1,6 +1,8 @@
 mod agents;
 mod asides;
+mod costs;
 mod crossings;
+mod footings;
 mod leading;
 mod passing;
 mod promised;
@@ -9,6 +11,8 @@ mod shown;
 mod tiles;
 mod verbs;
 
+#[cfg(test)]
+pub(crate) use self::costs::{Costs, LEAST_COST, MOST_COST, NEVER};
 pub(crate) use self::{
     agents::turned_toward,
     verbs::{feet_of, reaches},
@@ -16,6 +20,7 @@ pub(crate) use self::{
 pub use self::{
     agents::{Headings, Navigates, agents_go},
     crossings::Crossing,
+    footings::{Covers, Footing, Footings},
     promised::Promised,
     shown::{Grounds, a_still_world_is_surveyed, what_stands_still_is_placed},
     tiles::{Navigation, REACH_OF_AN_AGENT, tiles_are_laid},

@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, f64::consts::TAU};
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec2, DVec3};
-use laurus_navigation::{Mesh, Seen};
+use laurus_navigation::{Able, Mesh, Seen};
 
 const SECONDS_IT_LOOKS_AHEAD: f64 = 2.5;
 const FARTHEST_ONE_LOOKED_AHEAD: f64 = 6.0;
@@ -32,6 +32,7 @@ pub struct Standing<'a> {
     pub radius: f64,
     pub height: f64,
     pub mesh: &'a Mesh,
+    pub able: &'a Able,
     pub seen: Seen,
 }
 
@@ -263,7 +264,9 @@ fn is_walked_straight_to(one: &Standing<'_>, at: DVec3) -> bool {
         .max(1.0) as u32;
 
     (1..=parts).all(|part| {
-        one.mesh
-            .stands(one.feet.lerp(at, f64::from(part) / f64::from(parts)))
+        one.mesh.stands_of(
+            one.able,
+            one.feet.lerp(at, f64::from(part) / f64::from(parts)),
+        )
     })
 }

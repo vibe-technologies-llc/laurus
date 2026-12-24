@@ -12,13 +12,17 @@ use bevy_ecs::{
     system::{Query, ResMut, SystemParam},
 };
 use glam::DVec3;
-use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Seen, Shape, Stride, Tile, TileAt};
+use laurus_navigation::{
+    Able, Footing as Number, METRES_OF_A_TILE, Mesh, Seen, Shape, Stride, Tile, TileAt,
+};
 use laurus_physics::{Felt, Grove, Past, Physics, Stood, Walker};
 use laurus_scene::{Place, truly_standing};
 
 use super::{
     agents::Navigates,
+    costs::Costs,
     crossings::{Crossings, Placed, kept_from},
+    footings::{Beneath, Footings, Numbers, Underfoot},
     promised::Promised,
 };
 
@@ -33,6 +37,7 @@ const MOST_LOOKED_AT_IN_A_STEP: usize = 32;
 const HIGHEST: f64 = 1.0e7;
 const CENTIMETRES: f64 = 100.0;
 const PAST_THE_BORDER: f64 = 0.1;
+const MOST_TEXTS_SAID_TO_BE_MISREAD: usize = 256;
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Kind {
@@ -50,6 +55,7 @@ enum Making {
 struct Building {
     due: u64,
     signed: u64,
+    beneath: Option<Arc<Beneath>>,
     making: Making,
 }
 
@@ -59,6 +65,9 @@ struct Grown {
     building: BTreeMap<TileAt, Building>,
     looked_at: usize,
     placed: BTreeMap<Entity, Placed>,
+    numbers: Numbers,
+    of_kinds: BTreeSet<TileAt>,
+    kinds_laid: u64,
 }
 
 #[derive(Default, Resource)]
@@ -68,6 +77,7 @@ pub struct Navigation {
     steps: u64,
     looked_at_from: Option<DVec3>,
     seen: Seen,
+    misread: BTreeSet<String>,
 }
 
 type Agents<'a> = (
@@ -123,8 +133,13 @@ impl Kind {
     }
 }
 
-fn built(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Tile {
-    Tile::built(at, stride, shapes).unwrap_or_else(|failed| {
+fn built(at: TileAt, stride: &Stride, shapes: &[Shape], beneath: Option<Arc<Beneath>>) -> Tile {
+    let laid = match beneath.map(Beneath::felt) {
+        Some(felt) => Tile::built_over(at, stride, shapes, Some(&|laid| felt.at(laid))),
+        None => Tile::built(at, stride, shapes),
+    };
+
+    laid.unwrap_or_else(|failed| {
         tracing::warn!(%at, %failed, "a tile could not be laid; nothing is walked there");
 
         Tile::built(at, stride, &[]).unwrap_or_default()
@@ -140,7 +155,7 @@ fn steps_to_lay(shapes: &[Shape]) -> u64 {
     STEPS_TO_LAY_A_TILE + pieces as u64 / TRIANGLES_LAID_IN_A_STEP
 }
 
-fn seen_in(physics: &Physics) -> Seen {
+pub(super) fn seen_in(physics: &Physics) -> Seen {
     match physics.plane() {
         None => Seen::InDepth,
         Some(plane) if plane.falls => Seen::FromTheSide,
@@ -160,6 +175,21 @@ fn shaped(felt: Felt) -> Shape {
     }
 }
 
+struct Around<'a> {
+    physics: &'a Physics,
+    footings: &'a Footings,
+    passes: &'a str,
+}
+
+impl Around<'_> {
+    const fn past(&self) -> Past<'_> {
+        Past {
+            one: None,
+            layers: self.passes,
+        }
+    }
+}
+
 impl Grown {
     fn new(stride: Stride) -> Self {
         Self {
@@ -168,6 +198,9 @@ impl Grown {
             building: BTreeMap::new(),
             looked_at: 0,
             placed: BTreeMap::new(),
+            numbers: Numbers::new(),
+            of_kinds: BTreeSet::new(),
+            kinds_laid: 0,
         }
     }
 
@@ -225,7 +258,35 @@ impl Grown {
             .collect()
     }
 
-    fn signed(&self, physics: &Physics, at: TileAt, past: Past<'_>) -> u64 {
+    fn heeds(&mut self, kinds: &BTreeSet<String>) {
+        for kind in kinds {
+            if self.numbers.contains_key(kind) {
+                continue;
+            }
+
+            let Some(number) = Number::numbered(self.numbers.len() + 1) else {
+                tracing::warn!(
+                    kind,
+                    most = Number::MOST,
+                    "more kinds of ground than can be told apart"
+                );
+
+                return;
+            };
+
+            self.numbers.insert(kind.clone(), number);
+        }
+    }
+
+    fn beneath(&self, footings: &Footings, at: TileAt) -> Option<Beneath> {
+        let (least, most) = self.bounds(at);
+
+        footings.between(&self.numbers, least, most)
+    }
+
+    fn signed(&self, world: &Around<'_>, at: TileAt, beneath: Option<&Beneath>) -> u64 {
+        let Around { physics, .. } = world;
+        let past = world.past();
         let (least, most) = self.solids_between(at);
         let mut hasher = DefaultHasher::new();
 
@@ -241,15 +302,17 @@ impl Grown {
             }
         }
 
+        if let Some(beneath) = beneath {
+            beneath.sign(&mut hasher);
+        }
+
         hasher.finish()
     }
 
-    fn begin(&mut self, at: TileAt, physics: &Physics, passes: &str, step: u64) {
+    fn begin(&mut self, at: TileAt, world: &Around<'_>, step: u64) {
+        let Around { physics, .. } = world;
         let (least, most) = self.solids_between(at);
-        let past = Past {
-            one: None,
-            layers: passes,
-        };
+        let past = world.past();
 
         let doors = self.doors_beside(at);
         let mut stands = physics.still_between(least, most, past);
@@ -259,7 +322,8 @@ impl Grown {
         }
 
         let groves = physics.groves_between(least, most, past);
-        let signed = self.signed(physics, at, past);
+        let beneath = self.beneath(world.footings, at);
+        let signed = self.signed(world, at, beneath.as_ref());
 
         let gathered = Promised::to("gather what a tile is made of", move || {
             stands
@@ -276,6 +340,7 @@ impl Grown {
             Building {
                 due: step + STEPS_TO_GATHER_A_TILE,
                 signed,
+                beneath: beneath.map(Arc::new),
                 making: Making::Gathered(gathered),
             },
         );
@@ -287,9 +352,12 @@ impl Grown {
                 let shapes = gathered.kept();
                 let stride = *self.mesh.stride();
 
+                let beneath = building.beneath.clone();
+
                 let due = step + steps_to_lay(&shapes);
-                let laid =
-                    Promised::to("lay a tile to walk on", move || built(at, &stride, &shapes));
+                let laid = Promised::to("lay a tile to walk on", move || {
+                    built(at, &stride, &shapes, beneath)
+                });
 
                 self.building.insert(
                     at,
@@ -302,7 +370,20 @@ impl Grown {
             }
 
             Making::Laid(laid) => {
-                self.mesh.lay(laid.kept());
+                let tile = laid.kept();
+
+                let is_of_kinds = tile.footings().any(|number| number != Number::PLAIN);
+                let was_of_kinds = self.of_kinds.remove(&at);
+
+                if is_of_kinds {
+                    self.of_kinds.insert(at);
+                }
+
+                if is_of_kinds || was_of_kinds {
+                    self.kinds_laid += 1;
+                }
+
+                self.mesh.lay(tile);
                 self.kept.insert(at, building.signed);
             }
         }
@@ -328,7 +409,7 @@ impl Grown {
         self.placed.clone_from(placed);
     }
 
-    fn follow(&mut self, physics: &Physics, passes: &str, near: &[DVec3], step: u64) {
+    fn follow(&mut self, world: &Around<'_>, near: &[DVec3], step: u64) {
         let nearest = |tile: TileAt| {
             near.iter()
                 .map(|at| tile.distance_to(*at))
@@ -346,6 +427,7 @@ impl Grown {
         for tile in gone {
             self.kept.remove(&tile);
             self.building.remove(&tile);
+            self.of_kinds.remove(&tile);
             self.mesh.lift(tile);
         }
 
@@ -371,7 +453,7 @@ impl Grown {
             .collect();
 
         for (_, tile) in wanted.into_iter().take(MOST_BEGUN_IN_A_STEP) {
-            self.begin(tile, physics, passes, step);
+            self.begin(tile, world, step);
         }
 
         let kept: Vec<TileAt> = self.kept.keys().copied().collect();
@@ -379,17 +461,12 @@ impl Grown {
 
         for index in 0..looked_at {
             let tile = kept[(self.looked_at + index) % kept.len()];
-            let signed = self.signed(
-                physics,
-                tile,
-                Past {
-                    one: None,
-                    layers: passes,
-                },
-            );
+            let beneath = self.beneath(world.footings, tile);
+
+            let signed = self.signed(world, tile, beneath.as_ref());
 
             if self.kept.get(&tile) != Some(&signed) && !self.building.contains_key(&tile) {
-                self.begin(tile, physics, passes, step);
+                self.begin(tile, world, step);
             }
         }
 
@@ -410,11 +487,49 @@ impl Navigation {
         self.grown.get(kind).map(|grown| &grown.mesh)
     }
 
-    pub(super) fn able(&self, walker: &Walker, navigates: &Navigates) -> Able {
-        Able {
+    pub(super) fn able(&self, kind: &Kind, walker: &Walker, navigates: &Navigates) -> Able {
+        let mut able = Able {
             keeps_from: kept_from(&self.placed, &walker.layer).collect(),
             ..able(walker, navigates)
+        };
+
+        if navigates.costs.is_empty() {
+            return able;
         }
+
+        if let Some(grown) = self.grown.get(kind) {
+            for (kind, toll) in Costs::read(&navigates.costs).0.iter() {
+                if let Some(number) = grown.numbers.get(kind) {
+                    able.tolls.costs(*number, toll);
+                }
+            }
+        }
+
+        able
+    }
+
+    pub(super) fn kinds_laid(&self, kind: &Kind) -> u64 {
+        self.grown.get(kind).map_or(0, |grown| grown.kinds_laid)
+    }
+
+    fn kinds_heeded_by(&mut self, navigates: &Navigates) -> Vec<String> {
+        if navigates.costs.is_empty() {
+            return Vec::new();
+        }
+
+        let (costs, misread) = Costs::read(&navigates.costs);
+
+        let is_to_be_told = !misread.is_empty()
+            && self.misread.len() < MOST_TEXTS_SAID_TO_BE_MISREAD
+            && self.misread.insert(navigates.costs.clone());
+
+        if is_to_be_told {
+            for why in misread {
+                tracing::warn!(%why, "what ground costs a walker makes no sense in part, and the rest holds");
+            }
+        }
+
+        costs.iter().map(|(kind, _)| kind.to_owned()).collect()
     }
 
     pub(super) fn has_seen_to(&self, kind: &Kind, at: DVec3) -> bool {
@@ -435,6 +550,12 @@ impl Navigation {
 
     pub fn meshes(&self) -> impl Iterator<Item = &Mesh> {
         self.grown.values().map(|grown| &grown.mesh)
+    }
+
+    pub(super) fn meshes_and_kinds(&self) -> impl Iterator<Item = (&Mesh, &Numbers)> {
+        self.grown
+            .values()
+            .map(|grown| (&grown.mesh, &grown.numbers))
     }
 
     pub fn laid(&self) -> BTreeSet<TileAt> {
@@ -476,19 +597,33 @@ pub fn tiles_are_laid(
     mut navigation: ResMut<'_, Navigation>,
     agents: Query<'_, '_, Agents<'_>, With<Navigates>>,
     crossings: Crossings<'_, '_>,
+    (underfoot, mut footings): (Underfoot<'_, '_>, ResMut<'_, Footings>),
     lineage: Lineage<'_, '_>,
 ) {
     let seen = seen_in(&physics);
     let mut near: BTreeMap<Kind, Vec<DVec3>> = BTreeMap::new();
+    let mut heeded: BTreeMap<Kind, BTreeSet<String>> = BTreeMap::new();
 
     let mut agents: Vec<_> = agents.iter().collect();
 
     agents.sort_by_key(|(entity, ..)| *entity);
 
     for (entity, walker, navigates, place, parent) in agents {
-        near.entry(Kind::of(seen, walker, navigates))
+        let kind = Kind::of(seen, walker, navigates);
+
+        let heeds = navigation.kinds_heeded_by(navigates);
+
+        if !heeds.is_empty() {
+            heeded.entry(kind.clone()).or_default().extend(heeds);
+        }
+
+        near.entry(kind)
             .or_default()
             .push(seen.laid(lineage.feet_of(entity, place, parent)));
+    }
+
+    if !heeded.is_empty() || navigation.looked_at_from.is_some() {
+        underfoot.is_now(&mut footings, seen);
     }
 
     if let Some(from) = navigation.looked_at_from {
@@ -501,6 +636,12 @@ pub fn tiles_are_laid(
 
         near.values_mut()
             .for_each(|near| near.push(seen.laid(from)));
+
+        for kind in near.keys() {
+            let all = footings.kinds().into_iter().map(str::to_owned);
+
+            heeded.entry(kind.clone()).or_default().extend(all);
+        }
     }
 
     navigation.grown.retain(|kind, _| near.contains_key(kind));
@@ -530,8 +671,18 @@ pub fn tiles_are_laid(
             .entry(kind.clone())
             .or_insert_with(|| Grown::new(kind.stride()));
 
+        if let Some(kinds) = heeded.get(&kind) {
+            grown.heeds(kinds);
+        }
+
+        let around = Around {
+            physics: &physics,
+            footings: &footings,
+            passes: &kind.passes,
+        };
+
         grown.takes_up(placed);
-        grown.follow(&physics, &kind.passes, &near, *steps);
+        grown.follow(&around, &near, *steps);
     }
 }
 

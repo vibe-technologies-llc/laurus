@@ -88,7 +88,10 @@ use crate::{
         motions_go_on, motions_hold_still, strides_are_taken, swings_feel_a_step,
     },
     music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
-    navigation::{self, Crossing, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
+    navigation::{
+        self, Crossing, Footing, Footings, Headings, Navigates, Navigation, agents_go,
+        tiles_are_laid,
+    },
     net::{
         self, Shared,
         leading::{
@@ -384,6 +387,7 @@ impl Default for Game {
         world.init_resource::<TriedOut>();
         world.init_resource::<KnownEffects>();
         world.init_resource::<Navigation>();
+        world.init_resource::<Footings>();
         world.init_resource::<Blown>();
         world.init_resource::<Stormed>();
         world.init_resource::<Headings>();
@@ -400,6 +404,7 @@ impl Default for Game {
                 .with::<Walker>()
                 .with::<Navigates>()
                 .with::<Crossing>()
+                .with::<Footing>()
                 .with::<Mind>()
                 .with::<Intent>()
                 .with::<Turn>()

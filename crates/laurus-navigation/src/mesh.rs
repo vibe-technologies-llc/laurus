@@ -604,6 +604,10 @@ impl Mesh {
         best.map(|(_, spot, on)| (spot, on))
     }
 
+    pub fn is_never_walked(&self, able: &Able, at: DVec3) -> bool {
+        self.nearest(at).is_some() && self.nearest_allowed(able, at).is_none()
+    }
+
     pub fn stands(&self, at: DVec3) -> bool {
         self.stands_of(&Able::default(), at)
     }

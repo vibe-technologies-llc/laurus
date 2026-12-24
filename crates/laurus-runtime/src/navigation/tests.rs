@@ -17,6 +17,7 @@ use crate::{
 
 mod asides;
 mod flat;
+mod footings;
 mod heaps;
 mod links;
 mod room;

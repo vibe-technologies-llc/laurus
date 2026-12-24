@@ -144,6 +144,7 @@ crate::part! {
         lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The lowest height it lies at, in metres; nothing sets no least.";
         highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The highest height it lies at, in metres; nothing sets no most.";
         painted: String = String::new(), Kind::Text, "A picture that says where it lies, white where it does and black where it does not.";
+        kind: String = String::new(), Kind::Text, "What kind of ground it is where it lies thickest, as walkers name it in what they say it costs: road, mud, lawn.";
     },
     shown: {
         "" [
@@ -166,6 +167,9 @@ crate::part! {
             lowest as "Least height",
             highest as "Most height",
             painted as "Mask",
+        ]
+        "To walk on" [
+            kind as "Kind of ground",
         ]
     }
 }

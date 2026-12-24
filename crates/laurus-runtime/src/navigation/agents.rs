@@ -11,7 +11,8 @@ use bevy_ecs::{
 use glam::{DVec2, DVec3, Vec3};
 use laurus_core::span;
 use laurus_navigation::{
-    Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, Seen, TileAt, Way,
+    Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, Seen, TileAt,
+    Tolls, Way,
 };
 use laurus_physics::{Doing, Moving, Physics, Walker, Walking};
 use laurus_scene::{Clock, Kind as Unit, Place};
@@ -35,6 +36,7 @@ const SPEED: Unit = Unit::number(0.0, 100.0, "m/s");
 const METRES: Unit = Unit::number(0.01, 1000.0, "m");
 const MOST_PLANNED_IN_A_STEP: usize = 16;
 const STEPS_BEFORE_A_WAY_SHORT_OF_IT_IS_SOUGHT_AGAIN: u64 = 60;
+const STEPS_BEFORE_KINDS_ARE_HEEDED_AGAIN: u64 = 30;
 const STEPS_JUDGED_OVER: u64 = 30;
 const SHARE_OF_THE_PACE_THAT_IS_NOT_STUCK: f64 = 0.2;
 const CORNER_REACHED_WITHIN: f64 = 0.3;
@@ -65,10 +67,12 @@ laurus_scene::part! {
         drops: f32 = 0.0, METRES_DOWN, "How far down it is led off an edge, in metres; 0 never is.";
         leaps: f32 = 0.0, SPEED, "How fast up it leaps over a gap it is led across, in metres a second; 0 never leaps.";
         runs: f32 = 4.0, SPEED, "How fast it runs at the most to leap a gap or vault a wall, in metres a second.";
+        costs: String = String::new(), Unit::Text, "What a metre of each kind of ground costs it, a kind a line, as road: 0.5, mud: 4 or lawn: never, which it never walks. What is not said costs 1.";
     },
     shown: {
         "" [to as "Sent to", speed in 0.0 .. 10.0, within as "Arrives within" in 0.0 .. 5.0, radius as "Keeps away" in 0.0 .. 5.0]
         "Off the ground" [climbs as "Climbs ladders", drops as "Drops up to", leaps as "Leaps up at" in 0.0 .. 10.0, runs as "Runs up at" in 0.0 .. 12.0]
+        "Ground" [costs as "Costs of kinds"]
         "Now" folded [arrived as "Has arrived", falls_short as "Falls short", stood_at as "Stood at"]
     }
 }
@@ -80,6 +84,8 @@ struct Heading {
     next: usize,
     laid: Vec<(TileAt, Option<u64>)>,
     planned_at: u64,
+    planned_by: Tolls,
+    kinds_laid: u64,
     velocity: DVec2,
     judged_at: u64,
     judged_from: DVec3,
@@ -154,7 +160,9 @@ fn flat(at: DVec3) -> DVec2 {
 }
 
 impl Heading {
-    fn needs_a_way(&self, navigation: &Navigation, kind: &Kind, step: u64) -> bool {
+    fn needs_a_way(&self, navigation: &Navigation, agent: &Agent, step: u64) -> bool {
+        let kind = &agent.kind;
+
         if self.led.is_some() {
             return false;
         }
@@ -166,7 +174,14 @@ impl Heading {
             return true;
         };
 
+        let heeds_kinds_again = !agent.able.tolls.is_empty()
+            && step >= self.planned_at + STEPS_BEFORE_KINDS_ARE_HEEDED_AGAIN
+            && (self.kinds_laid != navigation.kinds_laid(kind)
+                || mesh.is_never_walked(&agent.able, agent.feet));
+
         self.is_stuck
+            || heeds_kinds_again
+            || self.planned_by != agent.able.tolls
             || self
                 .laid
                 .iter()
@@ -215,7 +230,8 @@ impl Heading {
         }
     }
 
-    fn takes(&mut self, way: Option<Way>, navigation: &Navigation, kind: &Kind, step: u64) {
+    fn takes(&mut self, way: Option<Way>, navigation: &Navigation, agent: &Agent, step: u64) {
+        let kind = &agent.kind;
         let laid = navigation.mesh_of(kind).map(|mesh| {
             way.iter()
                 .flat_map(Way::tiles)
@@ -227,6 +243,8 @@ impl Heading {
         self.way = way;
         self.next = 1;
         self.planned_at = step;
+        self.planned_by.clone_from(&agent.able.tolls);
+        self.kinds_laid = navigation.kinds_laid(kind);
         self.is_stuck = false;
     }
 
@@ -370,7 +388,7 @@ fn off_a_ladder(mesh: &Mesh, agent: &Agent) -> Option<Link> {
     Some(if is_better_down { back } else { link })
 }
 
-fn runs_up_from(mesh: &Mesh, link: &Link) -> Option<DVec3> {
+fn runs_up_from(mesh: &Mesh, able: &Able, link: &Link) -> Option<DVec3> {
     if !Led::needs_a_run_up(link) {
         return None;
     }
@@ -380,7 +398,11 @@ fn runs_up_from(mesh: &Mesh, link: &Link) -> Option<DVec3> {
     RUN_UPS
         .into_iter()
         .map(|far| link.from - DVec3::new(toward.x, 0.0, toward.y) * far)
-        .find(|back| mesh.stands(*back) && mesh.stands(back.midpoint(link.from)))
+        .find(|back| {
+            [*back, back.midpoint(link.from)]
+                .iter()
+                .all(|at| mesh.stands_of(able, *at))
+        })
 }
 
 struct Steps<'a> {
@@ -545,7 +567,7 @@ impl Heading {
         }
 
         queues.is_begun_by_one_from(link, agent.feet);
-        self.led = Some(Led::over(*link, runs_up_from(mesh, link)));
+        self.led = Some(Led::over(*link, runs_up_from(mesh, &agent.able, link)));
 
         Wish {
             is_steered: false,
@@ -575,7 +597,10 @@ fn kept_off_an_edge(mesh: &Mesh, link: &Link, agent: &Agent, backs: DVec2) -> DV
     let toward = backs.normalize_or_zero() * METRES_OF_GROUND_FELT_BEHIND_ONE_WHO_BACKS_OFF;
 
     let goes_away = toward.dot(flat(agent.feet) - flat(link.from)) >= 0.0;
-    let is_ground = mesh.stands(agent.feet + DVec3::new(toward.x, 0.0, toward.y));
+    let is_ground = mesh.stands_of(
+        &agent.able,
+        agent.feet + DVec3::new(toward.x, 0.0, toward.y),
+    );
 
     if goes_away && !is_ground {
         DVec2::ZERO
@@ -629,10 +654,11 @@ pub fn agents_go(
 
     let mut found: Vec<Agent> = agents
         .iter()
-        .map(
-            |(entity, walker, navigates, walking, place, parent)| Agent {
+        .map(|(entity, walker, navigates, walking, place, parent)| {
+            let kind = navigation.kind_of(walker, navigates);
+
+            Agent {
                 entity,
-                kind: navigation.kind_of(walker, navigates),
                 feet: seen.laid(lineage.feet_of(entity, place, parent)),
                 goal: navigates.to.map(|to| seen.laid(DVec3::from(to))),
                 speed: f64::from(navigates.speed),
@@ -641,13 +667,14 @@ pub fn agents_go(
                 width: f64::from(walker.width),
                 step: f64::from(walker.step),
                 within: f64::from(navigates.within),
-                able: navigation.able(walker, navigates),
+                able: navigation.able(&kind, walker, navigates),
+                kind,
                 goes: seen.laid(walking.goes()),
                 walking: *walking,
                 has_arrived: navigates.arrived,
                 stood_at: navigates.stood_at.map(|at| seen.laid(DVec3::from(at))),
-            },
-        )
+            }
+        })
         .collect();
 
     found.sort_by_key(|agent| agent.entity);
@@ -703,7 +730,7 @@ pub fn agents_go(
     let asked: Vec<&Agent> = found
         .iter()
         .filter(|agent| {
-            agent.goal.is_some() && of[&agent.entity].needs_a_way(&navigation, &agent.kind, step)
+            agent.goal.is_some() && of[&agent.entity].needs_a_way(&navigation, agent, step)
         })
         .take(MOST_PLANNED_IN_A_STEP)
         .collect();
@@ -725,7 +752,7 @@ pub fn agents_go(
         if let Some(agent) = found.iter().find(|agent| agent.entity == entity) {
             of.entry(entity)
                 .or_default()
-                .takes(way, &navigation, &agent.kind, step);
+                .takes(way, &navigation, agent, step);
         }
     }
 
@@ -850,6 +877,7 @@ pub fn agents_go(
             radius: agent.radius,
             height: agent.height,
             mesh,
+            able: &agent.able,
             seen,
         };
         let begins = || agent.walking.wanted == Vec3::ZERO && ground.asks_to_step_aside(&one);

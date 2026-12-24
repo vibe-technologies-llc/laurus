@@ -241,22 +241,51 @@ asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) kno
   `speed` and `within`, and sends it again as what it goes to moves.
 - **Arriving stops it** and tells it and all above it `arrived` (`an_agent_walks_round_the_wall_and_up_the_stair_to_where_it_was_sent`).
 
+## What ground is called and what it costs whom
+
+- **A kind of ground is a name a game gives** and the engine has no list of. It is said in three places, each where such words were already said: by a `footing` on an entity, a box, a ball or an
+  outline from its place; by the `kind` of a cover of a terrain (`terrain.md`), a road's too; and by the kind of a tile (`2d.md`). There is no second word for any of them.
+- **One rule says which holds** (`Footings::kind_at`): a `footing` over all else, of several the one with the highest `over` and then the one whose id comes last; then the tile under the feet, of the highest
+  layer; then the cover that lies thickest on a terrain, within half a metre of its ground, so a bridge is not of the road under it. A cover with no `kind` that lies thickest is ground of none
+  (`the_highest_of_footings_holds_and_over_a_terrain_any_does`,
+  `what_covers_a_terrain_thickest_is_the_kind_of_ground_there_and_painting_it_lays_only_what_it_touches`).
+- **From the side a tile counts under the feet and only of a solid map**, so what is painted behind says nothing and one that feels open is nothing to stand on
+  (`tiles_seen_from_the_side_are_ground_of_their_kind_under_the_feet`); from above every map counts (`tiles_of_a_kind_are_ground_of_it_from_above_and_paths_painted_are_kept_to`).
+- **`costs` of `navigates` says what each costs whoever walks**, a line a kind: `road: 0.5`, `mud: 4`, `lawn: never`. What is not said costs 1. A line that cannot be read is left out and said once in the log,
+  and the others hold (`Costs`, `Misread`, `what_ground_costs_in_any_text_is_told_line_by_line_and_read_back_as_the_same`).
+- **Only kinds somebody minds are laid**: a name is given its number (`Footings::kinds` knows names, the mesh numbers) when a walker first says what it costs, so a world full of named ground nobody minds has the
+  tiles it had (`kinds_nobody_minds_are_not_laid_and_leave_the_mesh_as_it_was`), and one with no `costs` at all looks nothing up.
+- **What lies underfoot is signed with a tile** (`Beneath::sign`), so a `footing` moved, renamed or taken away, a tile painted and a cover brushed on lay anew what they touch as a solid does
+  (`a_kind_moved_renamed_or_taken_away_changes_the_ways_over_it`): a volume by its shape, a map and a terrain by counters of patches of sixteen cells (`Patches`), so a stroke reaches no further than its
+  patch. What a tile asks of a terrain is copied on its thread (`Felt`).
+- **One who minds kinds looks for a way again** when what it says of them changes, and, half a second after the last way at the earliest, when kinds were laid since anywhere in its mesh, for a cheap road may have
+  come where its way never went, or when it stands on ground it never walks, as one shoved there does (`Mesh::is_never_walked`,
+  `one_shoved_onto_ground_it_never_walks_goes_off_it_and_on`). One whose only way is over what it never walks `falls_short`
+  (`a_way_over_what_is_never_walked_is_not_taken_and_the_walker_says_it_falls_short`).
+- **A way runs along the very border of a kind**, as round a corner, with half the walker over it, since nothing is worn back between kinds. Feet are up to a cell or two over it, and the crowd, which knows walls alone,
+  may shove one over while they step round one another. `never` is a rule of ways and no wall: what must keep one out is solid.
+- **`costs` is a field as any other**: a save keeps it (`a_save_keeps_what_ground_costs_and_the_cart_keeps_to_its_road_once_loaded`), a script writes it, and it ends the same at every rate of frames and from
+  a tape (`a_walk_over_kinds_ends_alike_at_every_rate_of_frames_and_from_its_tape`).
+- **What it costs**: nothing where no kind is minded. A tile parted into stripes takes up to a sixth longer; a way over a hundred metres of stripes of two costs takes 2.5 ms in a `dev` build where one that minds nothing takes 0.06,
+  the search looking at far more since nothing says which stripe is best (`what_a_tile_and_a_way_cost`).
+
 ## Scripts
 
 `VERBS` of `navigation/verbs.rs`: `go_to` sends a walker (and gives it `navigates` if it had none), `stop` sends it
 nowhere, `arrived` says whether it is there, and `path` gives the points of a way from a walker or a place to a
-place, or nothing where there is none; `can_reach` says whether a walker finds a way to a place by all it can do, and `crosses_by` by what it leaves the ground now
+place, or nothing where there is none; `ground_at` says what the ground at a place is called, or `()`
+(`a_script_asks_what_ground_there_is_and_says_what_it_costs`); `can_reach` says whether a walker finds a way to a place by all it can do, and `crosses_by` by what it leaves the ground now
 (`a_script_hears_that_its_walker_falls_short_and_asks_what_it_crosses_by`,
 `a_script_sends_a_walker_along_the_path_it_asked_for_and_hears_it_arrive`).
 
 ## Seen
 
 - **Tiles, links and ways are drawn over the picture** (`Grounds`, `navigation/shown.rs`) as an overlay that stands in the world (`Standing`), sliced (`Sliced`, shared with what scripts draw, `making.md`) by how far it
-  is so what hides it leaves it faint: each kind of walker's ground in a colour, ways white, ladders yellow, drops red, leaps pink, vaults
+  is so what hides it leaves it faint: each kind of walker's ground in a colour, and kinds of ground in colours of their own (`KINDS`), ways white, ladders yellow, drops red, leaps pink, vaults
   green, doors blue. `--shows navigation` asks for it of `laurus` and of the editor, F3 comes to it after the aspects (`OnShow`), and the editor's Display menu has it.
   It lies over any aspect and changes nothing of what is played.
 - **A world that stands still is surveyed for it** (`a_still_world_is_surveyed`): bodies take their places, what is strewn is looked over and tiles are laid around the
-  walkers and the eye, for a plain walker where none navigates, and what that added to the world (`AsFound`) is taken away again and nothing else, so the scene edited is the one saved
+  walkers and the eye, for a plain walker where none navigates and with every kind of ground there is, minded or not, and what that added to the world (`AsFound`) is taken away again and nothing else, so the scene edited is the one saved
   (`where_one_walks_is_shown_over_a_scene_that_plays_and_one_that_is_edited_and_changes_neither`).
 - A capture with it plays two and a half seconds at the least, or the heaviest tiles would not be laid yet.
 

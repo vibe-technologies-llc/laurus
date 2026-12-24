@@ -2182,6 +2182,7 @@ fn may_be_of_lines(part: &str, field: &str) -> bool {
     [
         ("flipbook", "clips"),
         ("line", "says"),
+        ("navigates", "costs"),
         ("tilemap", "kinds"),
         ("tilemap", "tiles"),
         ("words", "given"),

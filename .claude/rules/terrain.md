@@ -87,6 +87,8 @@ paths:
   `road` on one entity are a river in its bed (`water.md`).
 - **A `ground` beside the `road` is its cover**, over all others, with an edge that wanders. It counts among the
   `MOST_LAID_OVER`; roads of the same cover share one, and what does not fit is left out and said.
+- **A `ground` may say its `kind`**, a name for whoever finds a way over it (`navigation.md`): the cover that lies thickest gives it. It is kept beside the covers (`Covers`) and no part of how one looks, so a kind
+  renamed cooks and cuts nothing again.
 - A solid terrain that something is beside, a road crosses or a hole opens is felt by a form of its own (`LaidForm`, `physics.md`).
 
 ## Holes

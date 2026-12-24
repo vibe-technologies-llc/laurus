@@ -529,6 +529,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/interface/pictures.rs",
         TriedBy(PICTURES),
     ),
+    (
+        "laurus-runtime/src/navigation/costs.rs",
+        TriedBy(&["what_ground_costs_in_any_text_is_told_line_by_line_and_read_back_as_the_same"]),
+    ),
     ("laurus-runtime/src/net.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/samples.rs", LeftOut(MadeByOurBuild)),
     (

@@ -90,7 +90,7 @@ use crate::{
     },
     motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
     music::{self, Layer, Music},
-    navigation::{Grounds, a_still_world_is_surveyed},
+    navigation::{Footing, Grounds, a_still_world_is_surveyed},
     overseer::Pointed,
     pace::A_SIXTIETH,
     packs::PACKS,
@@ -1089,6 +1089,12 @@ impl Stage {
             Some([-half, half])
         };
 
+        let of_its_footing = || {
+            let reach = world.get::<Footing>(entity)?.reach(self.is_flat())?;
+
+            Some(reach.map(|corner| corner.as_vec3()))
+        };
+
         Some(Reach {
             standing: *world.get::<Standing>(entity)?,
             within: self
@@ -1105,7 +1111,26 @@ impl Stage {
                 .or_else(|| world.get(entity).map(reach_of_a_basin))
                 .or_else(|| world.get(entity).map(reach_of_an_opening))
                 .or_else(|| world.get(entity).map(reach_of_a_decal))
+                .or_else(of_its_footing)
                 .or_else(|| world.get(entity).map(reach_of_particles))?,
+        })
+    }
+
+    fn is_flat(&self) -> bool {
+        flat_of(&self.game.world).is_some()
+    }
+
+    pub fn edges_of_a_footing(&self, id: &Id) -> Vec<[DVec3; 2]> {
+        let world = &self.game.world;
+        let found = world.resource::<Known>().entity(id).and_then(|entity| {
+            Some((
+                world.get::<Footing>(entity)?,
+                world.get::<Standing>(entity)?,
+            ))
+        });
+
+        found.map_or_else(Vec::new, |(footing, standing)| {
+            footing.edges(standing, self.is_flat())
         })
     }
 

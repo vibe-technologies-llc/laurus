@@ -1,7 +1,12 @@
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use bevy_ecs::{
+    entity::Entity,
+    hierarchy::ChildOf,
+    system::{Res, ResMut},
+    world::World,
+};
 use glam::DVec3;
 use laurus_navigation::{Able, Mesh};
-use laurus_physics::Walker;
+use laurus_physics::{Physics, Walker};
 use laurus_scene::{Part, Place, truly_standing};
 use laurus_script::{
     Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_put, a_script_wrote,
@@ -10,7 +15,8 @@ use laurus_script::{
 use super::{
     agents::{Headings, Navigates},
     crossings,
-    tiles::Navigation,
+    footings::{Footings, Underfoot},
+    tiles::{Navigation, seen_in},
 };
 
 const WALKER: (&str, Takes) = ("walker", Takes::Entity);
@@ -123,16 +129,54 @@ pub const VERBS: &[Verb] = &[
             }))
         },
     },
+    Verb {
+        name: "ground_at",
+        takes: &[("place", Takes::Vector)],
+        gives: Gives::OrNothing(&Gives::Text),
+        refuses: &[],
+        says: "What kind of ground is at a place, as a footing, a cover of a terrain or a tile calls it, or () where none says.",
+        example: "if ground_at(me.place.at) == \"mud\" {\n    print(\"it squelches\");\n}",
+        does: |world, call| {
+            let place = call.vector(0)?;
+
+            Ok(kind_at(world, place).map_or(Said::Nothing, Said::Text))
+        },
+    },
 ];
+
+fn footings_are_now(
+    underfoot: Underfoot<'_, '_>,
+    physics: Res<'_, Physics>,
+    mut footings: ResMut<'_, Footings>,
+) {
+    underfoot.is_now(&mut footings, seen_in(&physics));
+}
+
+pub(crate) fn kind_at(world: &mut World, place: DVec3) -> Option<String> {
+    if !place.is_finite() {
+        return None;
+    }
+
+    if let Err(failed) = world.run_system_cached(footings_are_now) {
+        tracing::warn!(%failed, "what kinds of ground there are could not be looked over");
+    }
+
+    world
+        .resource::<Footings>()
+        .kind_at(place)
+        .map(str::to_owned)
+}
 
 fn how_one_goes(world: &World, walker: Entity) -> Option<(&Mesh, Able)> {
     let walks = world.get::<Walker>(walker)?;
     let navigates = world.get::<Navigates>(walker).cloned().unwrap_or_default();
     let navigation = world.resource::<Navigation>();
 
+    let kind = navigation.kind_of(walks, &navigates);
+
     Some((
-        navigation.mesh_of(&navigation.kind_of(walks, &navigates))?,
-        navigation.able(walks, &navigates),
+        navigation.mesh_of(&kind)?,
+        navigation.able(&kind, walks, &navigates),
     ))
 }
 
