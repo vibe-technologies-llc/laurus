@@ -288,7 +288,7 @@ mod tests {
 
     use laurus_input::Player;
     use laurus_platform::{
-        Event, Gamepads, Key, PadButton, PadId, Press, Rumble, WiredPad, Wirings,
+        Event, Gamepads, Key, PadButton, PadId, PadLight, Press, Rumble, WiredPad, Wirings,
     };
     use laurus_scene::{Clock, Scene};
     use laurus_script::{Faults, Script, Scripts};
@@ -422,6 +422,10 @@ mod tests {
         fn rumble(&mut self, pad: PadId, rumble: Rumble) {
             self.told.push((pad, motors(rumble)));
         }
+
+        fn feel_motion(&mut self, _: bool) {}
+
+        fn light(&mut self, _: PadId, _: Option<PadLight>) {}
 
         fn wired(&self) -> &[WiredPad] {
             &[]

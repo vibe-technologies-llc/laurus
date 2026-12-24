@@ -3706,7 +3706,9 @@ name = "laurus-evdev"
 version = "0.1.0"
 dependencies = [
  "evdev",
+ "laurus-fuzz",
  "laurus-platform",
+ "rustix",
  "tracing",
 ]
 

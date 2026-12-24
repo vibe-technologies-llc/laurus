@@ -90,6 +90,16 @@ A scene names its models, which are looked for in `$XDG_DATA_HOME/laurus/sources
 move the view, E and Q go up and down, the wheel sets the pace and the digits stand at the
 scene's views. Without a scene the window shows a test pattern.
 
+A pad's motion, which one can aim by (Settings, Controls), and its coloured light are not a person's to use on most
+systems, though its buttons are; the game says so once and goes on. These rules in `/etc/udev/rules.d/71-pads.rules`, and
+the pad plugged in again, let whoever sits at the screen feel the one and anyone set the other:
+
+```
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_ACCELEROMETER}=="1", ATTRS{uniq}=="?*", TAG+="uaccess"
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="input*:rgb:indicator", RUN+="/bin/chmod a+w /sys%p/multi_intensity /sys%p/brightness"
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="input*:red|input*:green|input*:blue|input*:global", RUN+="/bin/chmod a+w /sys%p/brightness"
+```
+
 An AI agent works on a project through `laurus mcp`, which speaks the Model Context Protocol over its
 standard input and output: it reads and changes scenes in deeds that can be undone, sees pictures of
 them, plays them and checks scripts. It needs both programs built, `laurus` and `laurus-editor`, in one

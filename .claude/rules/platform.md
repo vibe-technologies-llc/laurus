@@ -16,7 +16,7 @@ paths:
 - **Only `laurus-runtime` names a backend**, so tests drive the rest with one that opens nothing.
 - **What a picture is presented through crosses unnamed** (`presented_through`): the backend and `laurus-vk` agree on the
   type, so no raw pointer passes between crates that forbid `unsafe`.
-- Pads are behind `Gamepads` (events, list, `Rumble`, which may be named), knowing no players; a screen reader behind
+- Pads are behind `Gamepads` (events, list, `Rumble`, `Motion`, `PadLight`, which may be named), knowing no players; a screen reader behind
   `Reader`, told a `Reading` or a `TreeUpdate` (`accessibility.md`, `editor-aloud.md`).
 - **Display and pixel colour cross as `ImageDescription`** of `laurus-color`: `preferred`, `declare`,
   `PreferredDescriptionChanged`. A backend managing no colour takes only what an undescribed surface is read as (`color.md`).
@@ -78,7 +78,26 @@ paths:
   them (`Wires`). A known one may be named too, for a driver that has them wrong, and reads through the driver again once
   forgotten. Kept per `PadModel` (vendor, product, version) in `pads.toml` (`NamedPads`), for all games since wiring is the
   pad's. An untouched axis is not believed; a lone trigger takes the whole axis, two sharing have half each.
-- `LAURUS_VIRTUAL_PAD=1` runs tests over virtual pads; opt-in since the desktop sees them, and they take turns.
+- `LAURUS_VIRTUAL_PAD=1` runs tests over virtual pads; opt-in since the desktop sees them, and they take turns. The kernel
+  says nothing of whose a virtual motion device is, so the test describes them itself (`looked_for_in`).
+
+### Motion
+
+- **A `Motion` is turning in radians a second, gravity in g and how long it lasted**, in the pad's own axes: right, up out of
+  its face, toward who holds it, turning by the right hand. A backend turns its own into these (`Lies`: Nintendo's sensor lies
+  otherwise).
+- **The kernel gives it a device of its own**, paired with its pad by the parent both hang from, else by name, else by port
+  (`Kin`), never by order. Akin to no pad, as a laptop's, it is never opened.
+- **It is open only while it is wanted** (`feel_motion`), as that may switch a Steam pad's sensor on,
+  and read on its own thread (`Feeler`): the kernel keeps some fourteen readings, fewer than a slow frame lasts. Time is the
+  pad's clock, a gap counted to `Motion::LONGEST`.
+
+### Light
+
+- `Lamp` writes a pad's colour on its own thread, only when it changes, to one lamp of three colours or three of one, and gives
+  back what it found at leaving; a crash does not. Nintendo's and Steam's have no coloured light.
+- **Neither motion nor light is a person's by default**: systemd hands over the pad's own device alone. Refused, each is tried for
+  a second, said once and gone without; the README has the udev rules.
 
 ### Players
 

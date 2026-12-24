@@ -20,8 +20,8 @@ pub use crate::{
     icon::Icon,
     key::Key,
     pad::{
-        Gamepads, Lean, MOST_PADS, PadButton, PadId, PadModel, PadPart, Rumble, Side, Toward, Way,
-        Wire, WiredPad, Wiring, Wirings,
+        Gamepads, Lean, MOST_PADS, Motion, PadButton, PadId, PadLight, PadModel, PadPart, Rumble,
+        Side, Toward, Way, Wire, WiredPad, Wiring, Wirings,
     },
     pad_state::PadState,
     pen::{Pen, PenButton, PenEnd, tilted_by},

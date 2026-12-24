@@ -22,7 +22,7 @@ use laurus_platform::{
 const ASKED_FOR: &str = "LAURUS_VIRTUAL_PAD";
 const RUMBLES_AND_DIES: &str = "rumbles-and-dies";
 const ONE_AT_A_TIME: &str = "laurus-virtual-pad";
-const A_LONG_WAIT: Duration = Duration::from_secs(5);
+pub const A_LONG_WAIT: Duration = Duration::from_secs(5);
 const A_SLOW_ANSWER: Duration = Duration::from_millis(400);
 const WIRED: PadModel = PadModel {
     vendor: 0x1209,
@@ -47,7 +47,7 @@ struct Plugged {
     feels: Receiver<Felt>,
 }
 
-fn alone_with_the_pads() -> Option<File> {
+pub fn alone_with_the_pads() -> Option<File> {
     env::var_os(ASKED_FOR)?;
 
     let file = File::create(Path::new(env!("CARGO_TARGET_TMPDIR")).join(ONE_AT_A_TIME))
@@ -240,7 +240,7 @@ const fn is_pressed(event: &Event) -> bool {
     )
 }
 
-fn pressed_on(pads: &mut Pads, mut taps: impl FnMut()) -> PadId {
+pub fn pressed_on(pads: &mut Pads, mut taps: impl FnMut()) -> PadId {
     let began = Instant::now();
 
     loop {
@@ -260,7 +260,7 @@ fn pressed_on(pads: &mut Pads, mut taps: impl FnMut()) -> PadId {
     }
 }
 
-fn emits(device: &mut VirtualDevice, code: KeyCode) {
+pub fn emits(device: &mut VirtualDevice, code: KeyCode) {
     for value in [1, 0] {
         device
             .emit(&[*KeyEvent::new(code, value)])

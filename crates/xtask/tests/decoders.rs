@@ -114,6 +114,8 @@ const SCENES: &[&str] = &[
 ];
 const TELLINGS: &[&str] =
     &["what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused"];
+const LAMPS: &[&str] =
+    &["what_a_lamp_says_of_itself_in_any_words_is_an_order_of_three_colours_or_none"];
 const VERSIONS_OF_A_SCENE: &[&str] = &[
     "a_scene_of_any_text_is_read_and_written_as_the_same_or_refused",
     "a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered",
@@ -319,6 +321,12 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-core/src/beside.rs", TriedBy(MODELS)),
     ("laurus-core/src/corner.rs", TriedBy(MODELS)),
     ("laurus-core/src/hold.rs", TriedBy(MODELS)),
+    (
+        "laurus-evdev/src/feeler.rs",
+        TriedBy(&["how_a_pad_moved_by_any_numbers_is_told_in_finite_ones"]),
+    ),
+    ("laurus-evdev/src/kin.rs", LeftOut(GivenByTheSystem)),
+    ("laurus-evdev/src/lamp.rs", TriedBy(LAMPS)),
     ("laurus-evdev/src/pads.rs", LeftOut(GivenByTheSystem)),
     ("laurus-editor/src/asked.rs", LeftOut(GivenByThePerson)),
     (

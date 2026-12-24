@@ -6,7 +6,7 @@ use std::{
 use crate::{
     geometry::{Position, Scale, Size},
     key::Key,
-    pad::{Lean, PadButton, PadId, PadModel, Side, Wire},
+    pad::{Lean, Motion, PadButton, PadId, PadModel, Side, Wire},
     pen::{Pen, PenButton},
 };
 
@@ -102,6 +102,10 @@ pub enum Event {
         pad: PadId,
         side: Side,
         to: f32,
+    },
+    PadMoved {
+        pad: PadId,
+        motion: Motion,
     },
     PadWired {
         pad: PadId,

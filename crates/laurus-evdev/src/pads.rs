@@ -13,10 +13,14 @@ use std::{
 
 use evdev::{Device, EventType, FFEffectCode, KeyCode};
 use laurus_platform::{
-    Event, Gamepads, MOST_PADS, PadId, PadModel, PadState, Rumble, WiredPad, Wiring, Wirings,
+    Event, Gamepads, MOST_PADS, PadId, PadLight, PadModel, PadState, Rumble, WiredPad, Wiring,
+    Wirings,
 };
 
 use crate::{
+    feeler::{Feeler, Lies},
+    kin::{Kin, has_bit, is_of_motion},
+    lamp::Lamp,
     layout::{Layout, Maker, Reach},
     numbers::{KnownBy, Numbers},
     shaker::Shaker,
@@ -45,18 +49,36 @@ enum Laid {
     Wired(Wires),
 }
 
+struct Nodes {
+    devices: PathBuf,
+    described: PathBuf,
+}
+
 struct Pad {
     id: PadId,
+    node: PathBuf,
     device: Device,
     laid: Laid,
     state: PadState,
     about: WiredPad,
     rumbles: bool,
     shaker: Option<Shaker>,
+    kin: Kin,
+    lies: Lies,
+    feeler: Option<Feeler>,
+    may_be_lit: bool,
+    lamp: Option<Lamp>,
+}
+
+#[derive(Default)]
+struct Refused {
+    motion: bool,
+    light: bool,
 }
 
 #[derive(Default)]
 pub struct Pads {
+    nodes: Nodes,
     pads: BTreeMap<OsString, Pad>,
     passed_over: BTreeMap<OsString, Plugged>,
     tried: BTreeMap<OsString, u32>,
@@ -66,21 +88,39 @@ pub struct Pads {
     there: Vec<PadId>,
     wirings: Wirings,
     wired: Vec<WiredPad>,
+    motions: BTreeMap<OsString, Kin>,
+    wants_motion: bool,
+    lights: BTreeMap<PadId, PadLight>,
+    refused: Refused,
 }
 
-fn has_bit(words: &str, bit: usize) -> bool {
-    let a_word = usize::BITS as usize;
-
-    words
-        .split_whitespace()
-        .rev()
-        .nth(bit / a_word)
-        .and_then(|word| usize::from_str_radix(word, 16).ok())
-        .is_some_and(|word| word >> (bit % a_word) & 1 == 1)
+impl Default for Nodes {
+    fn default() -> Self {
+        Self {
+            devices: DEVICES.into(),
+            described: DESCRIBED.into(),
+        }
+    }
 }
 
-fn described(name: &OsString) -> PathBuf {
-    Path::new(DESCRIBED).join(name).join("device")
+impl Nodes {
+    fn device(&self, name: &OsString) -> PathBuf {
+        self.devices.join(name)
+    }
+
+    fn described(&self, name: &OsString) -> PathBuf {
+        self.described.join(name).join("device")
+    }
+
+    fn there_are(&self) -> BTreeMap<OsString, Plugged> {
+        fs::read_dir(&self.devices)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| (entry.file_name(), Plugged(entry.ino())))
+            .filter(|(name, _)| name.to_string_lossy().starts_with(AN_EVENT_DEVICE))
+            .collect()
+    }
 }
 
 fn kind_said_by(keys: &str) -> Option<Kind> {
@@ -96,12 +136,12 @@ fn kind_said_by(keys: &str) -> Option<Kind> {
     }
 }
 
-fn kind_of(name: &OsString) -> io::Result<Option<Kind>> {
-    fs::read_to_string(described(name).join("capabilities/key")).map(|keys| kind_said_by(&keys))
+fn kind_of(described: &Path) -> io::Result<Option<Kind>> {
+    fs::read_to_string(described.join("capabilities/key")).map(|keys| kind_said_by(&keys))
 }
 
-fn driver_of(name: &OsString) -> String {
-    fs::read_link(described(name).join("device/driver"))
+fn driver_of(described: &Path) -> String {
+    fs::read_link(described.join("device/driver"))
         .ok()
         .and_then(|driver| {
             driver
@@ -111,29 +151,19 @@ fn driver_of(name: &OsString) -> String {
         .unwrap_or_default()
 }
 
-fn there_are() -> BTreeMap<OsString, Plugged> {
-    fs::read_dir(DEVICES)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| (entry.file_name(), Plugged(entry.ino())))
-        .filter(|(name, _)| name.to_string_lossy().starts_with(AN_EVENT_DEVICE))
-        .collect()
-}
-
 impl Pad {
     fn open(
-        name: &OsString,
+        (node, described): (PathBuf, &Path),
         kind: Kind,
         wirings: &Wirings,
         numbered: impl FnOnce(&KnownBy) -> PadId,
     ) -> io::Result<Self> {
-        let device = Device::open(Path::new(DEVICES).join(name))?;
+        let device = Device::open(&node)?;
 
         device.set_nonblocking(true)?;
 
         let called = device.name().unwrap_or_default().to_owned();
-        let driver = driver_of(name);
+        let driver = driver_of(described);
         let leans: BTreeMap<u16, (Reach, i32)> = if device.supported_absolute_axes().is_some() {
             device
                 .get_absinfo()?
@@ -210,6 +240,7 @@ impl Pad {
 
         Ok(Self {
             id,
+            node,
             device,
             laid,
             state,
@@ -220,6 +251,11 @@ impl Pad {
             },
             rumbles,
             shaker: None,
+            kin: Kin::of(described),
+            lies: Lies::of(model.vendor, &driver),
+            feeler: None,
+            may_be_lit: true,
+            lamp: None,
         })
     }
 
@@ -273,7 +309,7 @@ impl Pad {
         Ok(())
     }
 
-    fn rumble(&mut self, name: &OsString, rumble: Rumble) {
+    fn rumble(&mut self, rumble: Rumble) {
         if rumble.is_nothing() {
             if let Some(shaker) = &self.shaker {
                 shaker.shake(rumble);
@@ -287,7 +323,7 @@ impl Pad {
         }
 
         if self.shaker.is_none() {
-            match Shaker::of(Path::new(DEVICES).join(name)) {
+            match Shaker::of(self.node.clone()) {
                 Ok(shaker) => self.shaker = Some(shaker),
 
                 Err(error) => {
@@ -306,7 +342,80 @@ impl Pad {
     }
 }
 
+impl Refused {
+    fn hears(has_been_told: &mut bool, error: &io::Error, what: &'static str) {
+        if error.kind() != ErrorKind::PermissionDenied {
+            tracing::debug!(error = error as &dyn error::Error, what, "it is done with");
+        } else if !*has_been_told {
+            *has_been_told = true;
+            tracing::warn!(
+                error = error as &dyn error::Error,
+                what,
+                "this person is not let at a part of a pad, and the README says how they are"
+            );
+        }
+    }
+}
+
+impl Pad {
+    fn feels_its_motion(&mut self, nodes: &Nodes, motions: &BTreeMap<OsString, Kin>) {
+        if self.feeler.is_some() {
+            return;
+        }
+
+        let its_own = motions
+            .iter()
+            .find(|(_, kin)| kin.is_one_pad_with(&self.kin));
+
+        if let Some((name, _)) = its_own {
+            self.feeler = Feeler::of(nodes.device(name), self.lies)
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        error = error as &dyn error::Error,
+                        "how a pad is turned cannot be felt"
+                    );
+                })
+                .ok();
+        }
+    }
+
+    fn says_how_it_moved(&self, events: &mut Vec<Event>) -> io::Result<()> {
+        self.feeler.as_ref().map_or(Ok(()), |feeler| {
+            feeler.tells(|motion| {
+                events.push(Event::PadMoved {
+                    pad: self.id,
+                    motion,
+                });
+            })
+        })
+    }
+
+    fn shines(&mut self, light: Option<PadLight>) {
+        if self.lamp.is_none() && self.may_be_lit && light.is_some() {
+            self.lamp = self.kin.parent().and_then(|parent| {
+                Lamp::of(parent)
+                    .inspect_err(|error| {
+                        tracing::warn!(error = error as &dyn error::Error, "a pad cannot be lit");
+                    })
+                    .ok()
+            });
+            self.may_be_lit = self.lamp.is_some();
+        }
+
+        if let Some(lamp) = &self.lamp {
+            lamp.shines(light);
+        }
+    }
+}
+
 impl Pads {
+    pub fn looked_for_in(devices: PathBuf, described: PathBuf) -> Self {
+        let mut pads = Self::default();
+
+        pads.nodes = Nodes { devices, described };
+        pads
+    }
+
     fn looks_for_pads(&mut self) -> bool {
         let is_soon = self
             .looked
@@ -318,11 +427,13 @@ impl Pads {
 
         self.looked = Some(Instant::now());
 
-        let there_are = there_are();
+        let there_are = self.nodes.there_are();
 
         self.passed_over
             .retain(|name, plugged| there_are.get(name) == Some(plugged));
         self.tried.retain(|name, _| there_are.contains_key(name));
+        self.motions
+            .retain(|name, _| self.passed_over.contains_key(name));
 
         for (name, plugged) in there_are {
             if self.pads.len() >= MOST_PADS {
@@ -333,10 +444,15 @@ impl Pads {
                 continue;
             }
 
-            let kind = match kind_of(&name) {
+            let described = self.nodes.described(&name);
+            let kind = match kind_of(&described) {
                 Ok(Some(kind)) => kind,
 
                 Ok(None) => {
+                    if is_of_motion(&described) {
+                        self.motions.insert(name.clone(), Kin::of(&described));
+                    }
+
                     self.passed_over.insert(name, plugged);
 
                     continue;
@@ -349,11 +465,19 @@ impl Pads {
             let numbers = &mut self.numbers;
             let is_there = |id| there.values().any(|pad| pad.id == id);
 
-            match Pad::open(&name, kind, &self.wirings, |known_by| {
-                numbers.number_of(known_by, is_there)
-            }) {
-                Ok(pad) => {
+            match Pad::open(
+                (self.nodes.device(&name), &described),
+                kind,
+                &self.wirings,
+                |known_by| numbers.number_of(known_by, is_there),
+            ) {
+                Ok(mut pad) => {
                     self.tried.remove(&name);
+
+                    if let Some(light) = self.lights.get(&pad.id) {
+                        pad.shines(Some(*light));
+                    }
+
                     self.pads.insert(name, pad);
                 }
 
@@ -361,7 +485,23 @@ impl Pads {
             }
         }
 
+        if self.wants_motion {
+            for pad in self.pads.values_mut() {
+                pad.feels_its_motion(&self.nodes, &self.motions);
+            }
+        }
+
         true
+    }
+
+    fn motion_ended(&mut self, name: &OsString, error: &io::Error) {
+        Refused::hears(&mut self.refused.motion, error, "how it is turned");
+
+        if let Some(pad) = self.pads.get_mut(name) {
+            pad.feeler = None;
+
+            self.motions.retain(|_, kin| !kin.is_one_pad_with(&pad.kin));
+        }
     }
 
     fn was_not_opened(&mut self, name: OsString, plugged: Plugged, error: &io::Error) {
@@ -412,6 +552,7 @@ impl Pads {
             let is_there = self.there.contains(pad);
 
             if !is_there {
+                self.lights.remove(pad);
                 PadState::default().says_since(said, *pad, events);
                 events.push(Event::PadGone { pad: *pad });
             }
@@ -421,10 +562,19 @@ impl Pads {
     }
 }
 
+impl Drop for Pads {
+    fn drop(&mut self) {
+        for lamp in self.pads.values_mut().filter_map(|pad| pad.lamp.take()) {
+            lamp.gives_the_light_back();
+        }
+    }
+}
+
 impl Gamepads for Pads {
     fn pump(&mut self, is_listened_to: bool, events: &mut Vec<Event>) {
         let has_looked = self.looks_for_pads();
         let mut gone = Vec::new();
+        let mut felt_no_more = Vec::new();
 
         self.says_who_came(events);
 
@@ -447,9 +597,23 @@ impl Gamepads for Pads {
                 gone.push(name.clone());
             }
 
+            if let Err(error) = pad.says_how_it_moved(heard) {
+                felt_no_more.push((name.clone(), error));
+            }
+
+            if let Some(error) = pad.lamp.as_ref().and_then(Lamp::why_it_ended) {
+                Refused::hears(&mut self.refused.light, &error, "its light");
+                pad.lamp = None;
+                pad.may_be_lit = false;
+            }
+
             if !is_listened_to {
                 *said = PadState::default();
             }
+        }
+
+        for (name, error) in &felt_no_more {
+            self.motion_ended(name, error);
         }
 
         if has_looked || !gone.is_empty() {
@@ -464,8 +628,34 @@ impl Gamepads for Pads {
     }
 
     fn rumble(&mut self, id: PadId, rumble: Rumble) {
-        for (name, pad) in self.pads.iter_mut().filter(|(_, pad)| pad.id == id) {
-            pad.rumble(name, rumble);
+        for pad in self.pads.values_mut().filter(|pad| pad.id == id) {
+            pad.rumble(rumble);
+        }
+    }
+
+    fn feel_motion(&mut self, is_wanted: bool) {
+        if mem::replace(&mut self.wants_motion, is_wanted) == is_wanted {
+            return;
+        }
+
+        if is_wanted {
+            self.passed_over.clear();
+            self.looked = None;
+        } else {
+            for pad in self.pads.values_mut() {
+                pad.feeler = None;
+            }
+        }
+    }
+
+    fn light(&mut self, id: PadId, light: Option<PadLight>) {
+        match light {
+            Some(light) => self.lights.insert(id, light),
+            None => self.lights.remove(&id),
+        };
+
+        for pad in self.pads.values_mut().filter(|pad| pad.id == id) {
+            pad.shines(light);
         }
     }
 
@@ -490,20 +680,7 @@ impl Gamepads for Pads {
 mod tests {
     use laurus_platform::{Event, Gamepads as _};
 
-    use super::{Kind, Pads, has_bit, kind_said_by};
-
-    #[test]
-    fn a_key_is_found_among_the_words_the_kernel_writes() {
-        let of_a_pad = "7cdb000000000000 0 0 0 0";
-        let of_a_mouse = "1f0000 0 0 0 0";
-
-        assert!(has_bit(of_a_pad, 0x130));
-        assert!(!has_bit(of_a_pad, 0x132));
-        assert!(!has_bit(of_a_mouse, 0x130));
-        assert!(has_bit(of_a_mouse, 0x110));
-        assert!(!has_bit("", 0x130));
-        assert!(!has_bit("this is text", 0x130));
-    }
+    use super::{Kind, Pads, kind_said_by};
 
     #[test]
     fn what_has_a_joysticks_buttons_and_no_gamepads_is_one_to_ask_about() {

@@ -96,12 +96,26 @@ pub struct Rumble {
     pub lasts: Duration,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Motion {
+    pub radians_a_second: [f32; 3],
+    pub gravity: [f32; 3],
+    pub lasts: Duration,
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct PadLight([u8; 3]);
+
 pub trait Gamepads {
     fn pump(&mut self, is_listened_to: bool, events: &mut Vec<Event>);
 
     fn there(&self) -> &[PadId];
 
     fn rumble(&mut self, pad: PadId, rumble: Rumble);
+
+    fn feel_motion(&mut self, is_wanted: bool);
+
+    fn light(&mut self, pad: PadId, light: Option<PadLight>);
 
     fn wired(&self) -> &[WiredPad];
 
@@ -236,11 +250,37 @@ impl Rumble {
     }
 }
 
+impl Motion {
+    pub const LONGEST: Duration = Duration::from_millis(100);
+}
+
+impl PadLight {
+    pub fn of(red_green_blue: [f32; 3]) -> Self {
+        Self(red_green_blue.map(|part| {
+            let part = if part.is_finite() { part } else { 0.0 };
+
+            (part.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
+        }))
+    }
+
+    pub const fn red_green_blue(self) -> [u8; 3] {
+        self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{PadModel, Rumble, Toward, Wire};
+    use super::{PadLight, PadModel, Rumble, Toward, Wire};
+
+    #[test]
+    fn a_light_is_held_to_what_a_lamp_can_do() {
+        let light = PadLight::of([2.0, 0.5, f32::NAN]);
+
+        assert_eq!(light.red_green_blue(), [255, 128, 0]);
+        assert_eq!(PadLight::of([-1.0, f32::INFINITY, 1.0]).0, [0, 0, 255]);
+    }
 
     #[test]
     fn a_wire_and_a_model_are_found_again_by_what_they_are_written_as() {
