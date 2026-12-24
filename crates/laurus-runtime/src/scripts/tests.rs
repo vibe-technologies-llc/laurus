@@ -10,7 +10,7 @@ use std::{
 use bevy_ecs::entity::Entity;
 use laurus_interface::{Panel, Words};
 use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
-use laurus_scene::{Id, Known, Lamp, Place, Scene, Written};
+use laurus_scene::{Id, Known, Lamp, Place, Scene, View, Written};
 use laurus_script::{
     Dice, Faults, Gives, Hook, Later, Said, Script, Scripting, Scripts, Takes, Told, Verb,
     hook_written, part_example, scripts_answer,
@@ -22,7 +22,9 @@ use crate::{
     course::{self, Wished},
     cutscenes, decals, driving, films, flooding,
     game::Game,
-    interface, jolts, minds, motion, music, navigation, net, particles, players,
+    interface, jolts, minds, motion, music, navigation, net,
+    panning::{self, Pans},
+    particles, players,
     prefabs::PrefabFiles,
     ragdolls, record,
     roots::Roots,
@@ -93,6 +95,12 @@ fn small_world() -> Scene {
         ),
         ("guard", at([3.0, 0.0, 0.0]).with(&Walker::default())),
         ("door", at([0.0, 0.0, -6.0])),
+        (
+            "eyes",
+            at([0.0, 0.0, 6.0])
+                .with(&View::default())
+                .with(&Pans::default()),
+        ),
         ("lamp", at([0.0, 3.0, 0.0]).with(&Lamp::default())),
         (
             "label",
@@ -488,6 +496,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         music::VERBS,
         ragdolls::VERBS,
         flooding::VERBS,
+        panning::VERBS,
         shared_values::VERBS,
         particles::VERBS,
         decals::VERBS,

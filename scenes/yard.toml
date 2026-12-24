@@ -420,3 +420,14 @@ script.file = "yard/runner.rhai"
 parent = "runner"
 place.at = [0.0, 1.5, 0.0]
 view = { rank = 10, high = 8.0 }
+pans = {
+    room_across = 0.8,
+    room_up = 0.6,
+    after = 0.25,
+    after_up = 0.3,
+    ahead = 1.2,
+    turns = 0.7,
+    left = -16.0,
+    right = 78.0,
+    bottom = -7.0
+}

@@ -564,6 +564,7 @@ mind = { watches = "hut/lamp" }
 [changes.entities.guard]
 place.at = [3.0, 4.0, 5.0]
 mind = { watches = "hut/lamp" }
+pans = { follows = "guard\nhut/lamp\npost" }
 script = { file = "a.rhai", near = "post", said = "a lamp" }
 
 [changes.entities."hut/lamp"]
@@ -596,6 +597,9 @@ coins = 4
 
 [sheltered]
 "hut/lamp" = 0.25
+
+[pans]
+"hut/lamp" = { held = [1.0, 2.0] }
 
 [about_to_break."hut/lamp"]
 since = 4
@@ -646,15 +650,18 @@ fn a_field_that_named_one_taken_out_names_nobody_where_another_has_its_name_now(
     let after = one("lamp>lantern", &["guard", "lantern"]);
     let save = format!(
         "laurus = \"save\"\nversion = 1\nscene = \"{SCENE}\"\n\n[called_anew]\n\"{SCENE}\" = []\n\n\
-         [changes.entities.guard]\nmind = {{ watches = \"lantern\", sight = 4.0 }}\n\n\
+         [changes.entities.guard]\nmind = {{ watches = \"lantern\", sight = 4.0 }}\npans = {{ follows = \
+         \"lantern\\nguard\" }}\n\n\
          [changes.entities.lantern]\n"
     );
 
     let (now, _) = heard_after(&after, &save);
-    let mind = &now.changes.entities()[&id("guard")].parts["mind"];
+    let parts = &now.changes.entities()[&id("guard")].parts;
+    let mind = &parts["mind"];
 
     assert_eq!(mind.get("watches"), None);
     assert_eq!(mind.get("sight"), Some(&Value::Float(4.0)));
+    assert_eq!(parts["pans"]["follows"].as_str(), Some("guard"));
     assert!(!now.changes.entities().contains_key(&id("lantern")));
 }
 

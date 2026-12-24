@@ -66,6 +66,8 @@ fn each_frame(seconds) {
 - **`jolt(hard)` shakes the view of whoever plays and `jolt(hard, from, reaches)` less the farther off it stands**, to nothing at
   `reaches` metres. They are the `VERBS` of `jolts.rs` in `laurus-runtime`; what it moves and what it leaves is *When it is jolted* in
   `physics.md`. Nothing need be asked first: `Less motion` keeps the view still by itself.
+- **`cut_to(view)` stands a view that `pans` where it is bound for at once**, as a cut, for one just told to follow another or to stay within another level. It is the `VERBS` of
+  `panning.rs`; when it cuts by itself is *A view that comes after whom it follows* in `2d.md`.
 - **`bring(scene, at, given)` makes a prefab with what is its own.** `at` is a vector to stand at or an entity to hang from,
   `given` a table of the ids within it, of their parts and of their fields, checked before anything is made
   (`what_cannot_be_brought_is_refused_with_why_and_leaves_nothing_behind`). `goes_after(entity, seconds)` and

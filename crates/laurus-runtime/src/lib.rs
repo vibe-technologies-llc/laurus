@@ -120,6 +120,7 @@ mod record;
 #[cfg(target_os = "linux")]
 mod acoustics;
 mod along;
+mod panning;
 mod parallax;
 mod particles;
 #[cfg(target_os = "linux")]
@@ -274,6 +275,7 @@ pub use crate::{
         packs_in,
     },
     pads::PadThere,
+    panning::{Pans, RoomToPan},
     particles::EffectAlone,
     person::Person,
     portrait::{Fitting, PIXELS_ACROSS_A_PORTRAIT, Portrait, Portraits},

@@ -125,6 +125,29 @@ fn namers(uses: &Uses, file: &str) -> Vec<String> {
 }
 
 #[test]
+fn each_of_several_entities_a_field_names_is_looked_for() {
+    let made = Made::of_a_scene(
+        r#"
+[flat]
+high = 9.0
+
+[entities.miller]
+place.at = [1.0, 0.0, 0.0]
+
+[entities.eyes]
+view = {}
+pans.follows = "miller\nhelper"
+"#,
+        &[],
+    );
+
+    assert_eq!(
+        made.told(),
+        ["scenes/mill.toml:12: eyes: pans.follows names helper, and no entity is called that"]
+    );
+}
+
+#[test]
 fn what_is_named_and_not_there_is_told_with_its_line_and_whose_it_is() {
     let made = Made::of_a_scene(
         r#"

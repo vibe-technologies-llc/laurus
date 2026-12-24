@@ -98,6 +98,7 @@ use crate::{
         righting::{Taken, who_is_put_right_is_eased, who_is_put_right_stands_again},
         what_is_told_is_shown,
     },
+    panning::{self, Pans, views_go_where_whom_they_follow_jumped, views_pan},
     parallax::{Layers, layers_come_back},
     particles::{
         self, KnownEffects, TriedOut, effects_begin, effects_go_on, effects_hold_still,
@@ -425,6 +426,7 @@ impl Default for Game {
                 .with::<Sets>()
                 .with::<Trails>()
                 .with::<Carried>()
+                .with::<Pans>()
                 .with::<Heads>()
                 .with::<Ragdoll>()
                 .with::<Bone>()
@@ -514,6 +516,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(voices::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);
+        world.resource_mut::<Scripts>().also_know(panning::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         world
             .resource_mut::<Scripts>()
@@ -667,6 +670,12 @@ impl Default for Game {
                 .in_set(Scripted::Decides),
         );
         fixed.add_systems(scripts_feel_what_touches.told().in_set(Scripted::Answers));
+        fixed.add_systems(
+            views_pan
+                .told()
+                .run_if(any_with_component::<Pans>)
+                .after(Scripted::Answers),
+        );
         frame.add_systems(
             (
                 scripts_hear_the_language,
@@ -702,7 +711,13 @@ impl Default for Game {
                 wheels_turn,
                 the_view_follows,
                 a_view_trails,
-                a_view_is_carried,
+                (
+                    a_view_is_carried.told(),
+                    views_go_where_whom_they_follow_jumped
+                        .told()
+                        .run_if(any_with_component::<Pans>),
+                )
+                    .chain(),
                 the_interface_follows,
                 the_interface_eases,
                 what_is_let_go_goes,

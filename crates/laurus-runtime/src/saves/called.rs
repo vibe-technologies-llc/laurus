@@ -14,7 +14,7 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT, KEPT_BEFORE,
-    LATER, LIMP, MIDWAY, MOVING, NOTHING, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING,
+    LATER, LIMP, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING,
     WATCHES, changes_in,
 };
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
     prefabs::PrefabFiles,
 };
 
-const NAMED_BY_ENTITY: [&str; 11] = [
+const NAMED_BY_ENTITY: [&str; 12] = [
     SCRIPTS,
     MOVING,
     WALKING,
@@ -31,6 +31,7 @@ const NAMED_BY_ENTITY: [&str; 11] = [
     LIMP,
     CLOTHS,
     SHELTERED,
+    PANS,
     SWINGS,
     FILMS,
     ABOUT_TO_BREAK,

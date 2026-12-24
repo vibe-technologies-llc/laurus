@@ -45,6 +45,7 @@ use crate::{
     game::{Bound, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
     motion::{Hung, Midway},
+    panning::Panned,
     project::Opened,
     ragdolls::Lain,
     regions::Regions,
@@ -93,6 +94,7 @@ const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
 const SHELTERED: &str = "sheltered";
+const PANS: &str = "pans";
 const SWINGS: &str = "swings";
 const FILMS: &str = "films";
 const PLAYED: &str = "played";
@@ -544,6 +546,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let sheltered: Vec<(Entity, Sheltered)> = table(SHELTERED)
         .filter_map(|(id, value)| Some((entity(id)?, Sheltered::read(value)?)))
         .collect();
+    let panned: Vec<(Entity, Panned)> = table(PANS)
+        .filter_map(|(id, value)| Some((entity(id)?, Panned::read(value)?)))
+        .collect();
     let about_to_break: Vec<(Entity, AboutToBreak)> = table(ABOUT_TO_BREAK)
         .filter_map(|(id, value)| Some((entity(id)?, AboutToBreak::read(value, known)?)))
         .collect();
@@ -622,6 +627,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
         world.entity_mut(entity).insert(sheltered);
     }
 
+    for (entity, panned) in panned {
+        world.entity_mut(entity).insert(panned);
+    }
+
     for (entity, waits) in about_to_break {
         world.entity_mut(entity).insert(waits);
     }
@@ -667,7 +676,7 @@ impl Saved {
         Ok(saved)
     }
 
-    fn understood(text: &str, registry: &Registry) -> laurus_scene::Result<Self> {
+    pub(crate) fn understood(text: &str, registry: &Registry) -> laurus_scene::Result<Self> {
         let mut held = undated(text, KIND, STEPS)?;
 
         let not_one = || laurus_scene::Error::NotOfItsKind { kind: KIND };

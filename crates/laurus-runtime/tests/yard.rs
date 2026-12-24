@@ -18,6 +18,8 @@ const STEPS_HELD_UP_BEFORE_A_LEAP: usize = 6;
 const METRES_A_STEP_WHEN_HELD_UP: f64 = 0.01;
 const THE_FAR_END: f64 = 31.0;
 const THE_NEAR_END: f64 = -14.0;
+const THE_LEFT_OF_THE_GROUND: f64 = -16.0;
+const THE_BOTTOM_OF_THE_GROUND: f64 = -7.0;
 const THE_FOOT_OF_THE_LADDER: [f64; 3] = [30.4, -4.0, 0.4];
 const BESIDE_THE_CART: [f64; 3] = [37.2, -4.0, 0.4];
 const ABOARD_THE_BOAT: [f64; 3] = [54.2, -3.75, 0.4];
@@ -246,6 +248,46 @@ fn the_yard_is_run_and_leapt_through_to_its_end_and_back_within_its_plane() {
         yard.played.iter().map(String::as_str).collect::<Vec<_>>(),
         ["falls", "leaps", "stands", "walks"]
     );
+}
+
+#[test]
+fn the_eyes_of_the_yard_show_the_runner_all_the_way_and_nothing_past_the_ends_of_the_ground() {
+    let mut yard = Yard::begun();
+    let mut last: Option<f64> = None;
+
+    let mut looks = |yard: &Yard| {
+        let view = yard.scenario.seen_from().expect("it is watched");
+        let high = f64::from(view.flat.expect("it is flat").high);
+        let half = high * 0.5 * 16.0 / 9.0;
+        let [across, up] = yard.feet();
+
+        let off = across - view.position.x;
+
+        assert!(view.position.x - half >= THE_LEFT_OF_THE_GROUND - 1e-6);
+        assert!(view.position.y - high * 0.5 >= THE_BOTTOM_OF_THE_GROUND - 1e-6);
+        assert!(off.abs() < half - 0.5, "{off}");
+        assert!((up - view.position.y).abs() < high * 0.5 - 0.4);
+
+        if let Some(last) = last.replace(view.position.x) {
+            assert!((view.position.x - last).abs() < 0.3);
+        }
+
+        view.position.x - half
+    };
+
+    looks(&yard);
+
+    while yard.at() < THE_FAR_END {
+        yard.goes(1.0);
+        looks(&yard);
+    }
+
+    while yard.at() > THE_NEAR_END {
+        yard.goes(-1.0);
+        looks(&yard);
+    }
+
+    assert!((looks(&yard) - THE_LEFT_OF_THE_GROUND).abs() < 1e-6);
 }
 
 #[test]

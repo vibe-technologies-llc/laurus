@@ -11,6 +11,7 @@ use crate::{
     beside::{Beside, Onlooker, Sizes},
     interface::eye_in,
     lenses::{heeds_its_turning, kept_in_focus},
+    panning::{as_it_pans, aspect_of},
     regions::LooksBeside,
 };
 
@@ -34,7 +35,14 @@ fn seen_from(world: &Everything, laid: &EyeLaid) -> Option<View> {
 
     let seen = kept_in_focus(world, from, view_of(view, standing));
 
-    Some(as_the_world_sees(world, heeds_its_turning(seen)))
+    let seen = as_the_world_sees(world, heeds_its_turning(seen));
+
+    Some(as_it_pans(
+        world,
+        from,
+        seen,
+        aspect_of(laid.size.map(f64::from)),
+    ))
 }
 
 fn pixels_of(laid: &EyeLaid) -> Size {

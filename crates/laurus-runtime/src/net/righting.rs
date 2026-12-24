@@ -282,6 +282,10 @@ impl Taken {
         world.insert_resource(Self::default());
     }
 
+    pub fn is_eased_by(&self, entity: Entity) -> DVec3 {
+        self.off.get(&entity).map_or(DVec3::ZERO, |off| off.by)
+    }
+
     pub fn remembers(&mut self, step: &Stepped, things: EntityHashMap<Kept>) {
         self.remembered.push_back(Remembered {
             number: step.number,

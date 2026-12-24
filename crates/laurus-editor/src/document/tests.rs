@@ -828,6 +828,7 @@ const YARD: &str = "laurus = \"scene\"\nversion = 1\n\
      [entities.\"hut/bench\"]\nparent = \"hut/shelf\"\ngaze.at = \"hut/lamp\"\n\
      [entities.cup]\nparent = \"hut/shelf\"\n\
      [entities.guard]\ngaze.at = \"hut/lamp\"\nreach.at = \"cup\"\n\
+     pans.follows = \"cup\\nhut\\nhut/lamp\"\n\
      script = { file = \"guard.rhai\", watches = \"hut\", says = \"hello\", near = \"hut/shelf\" }\n";
 
 fn a_yard(scratch: &Scratch) -> Document {
@@ -862,6 +863,7 @@ fn every_place_that_names_an_entity_follows_it_to_another_id_and_comes_back_at_o
     for (of, part, field, says) in [
         ("guard", "gaze", "at", "shed/lamp"),
         ("guard", "reach", "at", "cup"),
+        ("guard", "pans", "follows", "cup\nshed\nshed/lamp"),
         ("guard", "script", "watches", "shed"),
         ("guard", "script", "near", "shed/shelf"),
         ("guard", "script", "says", "hello"),

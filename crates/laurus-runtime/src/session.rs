@@ -42,6 +42,7 @@ use crate::{
     music::Carried,
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
+    panning::times_it_cut,
     person::stands_where_one_flew,
     reading::Aloud,
     rumble::{Shaking, felt_by_one},
@@ -492,10 +493,14 @@ impl Playing {
 
         let steady =
             filmed.map_or_else(|| self.stage.as_it_is_looked_at(eye), |filmed| filmed.view);
+        let world = &self.stage.game.world;
+        let through = world.resource::<Seat>().watches;
+
         let looking = Looking {
-            through: self.stage.game.world.resource::<Seat>().watches,
+            through,
             take: filmed.map(|filmed| filmed.take),
             from: steady.position,
+            times_it_cut: through.map_or(0, |eyes| times_it_cut(world, eyes)),
         };
 
         Looks {

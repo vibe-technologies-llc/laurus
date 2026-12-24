@@ -18,6 +18,7 @@ pub struct Looking {
     pub through: Option<Entity>,
     pub take: Option<Take>,
     pub from: DVec3,
+    pub times_it_cut: u32,
 }
 
 impl Looking {
@@ -40,7 +41,11 @@ impl Looking {
         let is_handed_over =
             self.through == last.through && last.ends_with_who_plays() && self.leaves_who_plays();
 
+        let has_cut = self.times_it_cut != last.times_it_cut
+            && (self.leaves_who_plays() || self.ends_with_who_plays());
+
         (self.is_of_the_take_of(last) || is_handed_over)
+            && !has_cut
             && self.from.distance(last.from) <= farthest
     }
 }
@@ -74,6 +79,7 @@ mod tests {
             through: Entity::from_raw_u32(eyes),
             take: None,
             from,
+            times_it_cut: 0,
         }
     }
 
@@ -103,11 +109,25 @@ mod tests {
             through: None,
             take: None,
             from: DVec3::ZERO,
+            times_it_cut: 0,
         };
 
         assert!(!cuts.is_one_to(through(1, DVec3::ZERO), A_FRAME));
         assert!(cuts.is_one_to(through(2, DVec3::ZERO), A_FRAME));
         assert!(cuts.is_one_to(flying, A_FRAME));
+    }
+
+    #[test]
+    fn an_eye_that_says_it_cut_is_cut_however_near_and_once() {
+        let mut cuts = Cuts::default();
+        let cut = Looking {
+            times_it_cut: 1,
+            ..through(1, DVec3::X)
+        };
+
+        assert!(!cuts.is_one_to(through(1, DVec3::ZERO), A_FRAME));
+        assert!(cuts.is_one_to(cut, A_FRAME));
+        assert!(!cuts.is_one_to(cut, A_FRAME));
     }
 
     #[test]

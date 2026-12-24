@@ -6,7 +6,7 @@ use egui::{
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Flat, Reveal, Standing as InTheWorld, View};
-use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
+use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, RoomToPan, Stage};
 use laurus_scene::{
     DEEPEST, Decal, Id, Lamp, Parallax, Spot, Standing, Strewn, View as Seen, Written,
 };
@@ -46,6 +46,7 @@ const MOST_MARKS: usize = 4096;
 pub const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
 pub const SHARE_OF_WHAT_IS_HIDDEN: f32 = 0.25;
 pub const MOST_OUTLINED: usize = 256;
+const METRES_AN_OPEN_LEVEL_IS_DRAWN: f64 = 1000.0;
 const FARTHEST_MARK: f64 = 250.0;
 pub const AROUND_A_MARK: f32 = 13.0;
 const METRES_AHEAD_AT_FIRST: f32 = 5.0;
@@ -2068,6 +2069,10 @@ impl Viewport {
                 );
             }
 
+            if let Some(room) = stage.room_to_pan(id) {
+                room_and_edges(&room, standing.at.z, line);
+            }
+
             if let Some(decal) = written.part::<Decal>() {
                 box_of_a_decal(&standing, &decal, line);
             }
@@ -2133,6 +2138,49 @@ fn rounded(stands: DVec3) -> [f64; 3] {
     stands
         .to_array()
         .map(|part| (part * 1000.0).round() / 1000.0)
+}
+
+fn room_and_edges(room: &RoomToPan, deep: f64, line: impl Fn(DVec3, DVec3)) {
+    let at = |[across, up]: [f64; 2]| DVec3::new(across, up, deep);
+    let about = |[least, most]: [[f64; 2]; 2], drawn: [bool; 4]| {
+        let corners = [
+            [least[0], least[1]],
+            [most[0], least[1]],
+            [most[0], most[1]],
+            [least[0], most[1]],
+        ];
+
+        for (side, is_drawn) in drawn.into_iter().enumerate() {
+            if is_drawn {
+                line(at(corners[side]), at(corners[(side + 1) % corners.len()]));
+            }
+        }
+    };
+
+    let [least, most] = room.moves_in.map(|corner| corner.to_array());
+    let ends = |said: [Option<f64>; 2], otherwise: [f64; 2]| {
+        [0, 1].map(|axis| said[axis].unwrap_or(otherwise[axis]))
+    };
+
+    about([least, most], [true; 4]);
+    about(
+        [
+            ends(
+                room.least,
+                least.map(|side| side - METRES_AN_OPEN_LEVEL_IS_DRAWN),
+            ),
+            ends(
+                room.most,
+                most.map(|side| side + METRES_AN_OPEN_LEVEL_IS_DRAWN),
+            ),
+        ],
+        [
+            room.least[1].is_some(),
+            room.most[0].is_some(),
+            room.most[1].is_some(),
+            room.least[0].is_some(),
+        ],
+    );
 }
 
 fn edges_between(corners: [DVec3; 8], line: impl Fn(DVec3, DVec3)) {

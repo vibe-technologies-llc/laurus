@@ -8,7 +8,11 @@ use super::{
     played::{Played, entity, place, presses, shown},
     seeds::over_seeds,
 };
-use crate::game::Game;
+use crate::{
+    game::{Game, Seat},
+    panning::{Pans, times_it_cut},
+    stage::watched,
+};
 
 const TWO: &str = r#"
 [entities.someone-1]
@@ -384,4 +388,59 @@ navigates = { to = [-12.0, 0.0, 0.0], speed = 1.5 }
     assert!(is_let_by);
     assert!(person > comes, "{person} {comes}");
     assert!(slowest > 0.2, "{slowest}");
+}
+
+#[test]
+fn a_view_that_pans_with_who_joined_goes_evenly_while_they_are_put_right_and_cuts_as_they_jump() {
+    let mut played = two_in(SEEN_FROM_ABOVE, "", 60);
+
+    for game in [&mut played.host, &mut played.guest] {
+        let eyes = entity(game, "eyes-2").expect("known");
+
+        game.world.entity_mut(eyes).insert(Pans::default());
+    }
+
+    let seat = played.guest.world.resource::<Seat>().watches;
+    let eyes = entity(&played.guest, "eyes-2").expect("known");
+    let looks = |played: &Played| {
+        watched(&played.guest.world)
+            .expect("who joined looks")
+            .position
+            .truncate()
+    };
+    let shoves = |played: &mut Played, metres: f64| {
+        let shoved = entity(&played.host, "someone-2").expect("known");
+        let mut place = played.host.world.get_mut::<Place>(shoved).expect("placed");
+
+        place.at[0] += metres;
+    };
+
+    assert_eq!(seat, Some(eyes));
+
+    presses(&mut played.guest, Pressed::KeyD, Press::Pressed);
+    played.milliseconds(1500);
+    shoves(&mut played, -0.6);
+
+    let seen: Vec<_> = (0..90)
+        .map(|_| {
+            played.frame();
+            looks(&played)
+        })
+        .collect();
+    let least_even = seen
+        .windows(3)
+        .map(|three| (three[2] - three[1]).distance(three[1] - three[0]))
+        .fold(0.0, f64::max);
+
+    assert!(least_even < 0.02, "{least_even}");
+    assert_eq!(times_it_cut(&played.guest.world, eyes), 0);
+
+    presses(&mut played.guest, Pressed::KeyD, Press::Released);
+    shoves(&mut played, 60.0);
+    played.milliseconds(1500);
+
+    let stands = shown(&played.guest, "someone-2").truncate();
+
+    assert_eq!(times_it_cut(&played.guest.world, eyes), 1);
+    assert!(looks(&played).distance(stands) < 3.0);
 }

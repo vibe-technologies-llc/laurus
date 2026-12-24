@@ -536,14 +536,14 @@ gone = true
   is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene, and `another_after` has the players of the one before.
 - **A session tells the renderer when the view has jumped** (`Cuts`, `cuts.rs`): when it looks through other eyes than a frame
   before, when the eyes moved farther than anything carries them (340 m/s, and two metres at least), when a cutscene cuts from one shot to the next however
-  near they stand (`Take`, `cutscenes.md`), and when a scene is started over or a save comes back. The frame then follows nothing (`Eye::jumps`, `render.md`) and no ghost of where one was is left
+  near they stand (`Take`, `cutscenes.md`), when a view that pans says it cut (`times_it_cut`, `2d.md`), and when a scene is started over or a save comes back. The frame then follows nothing (`Eye::jumps`, `render.md`) and no ghost of where one was is left
   (`a_step_across_the_world_is_a_cut_and_the_frame_after_it_is_not`).
 - **`Kept` goes from scene to scene**: plain values by name, `keep` and `kept` for scripts. Started over,
   it is what it was as the scene began. An entity is of its own scene and is refused. What outlives the game is recorded
   (`script.md`, *What is kept from run to run*).
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
-  bodies move, how walkers go and what they hold (`walking`, `physics.md`), what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), how hair and tails swing (`motion.md`), how much of the wind reaches what it blows on and how far it has blown (`physics.md`), what is about to break (`breaking.md`), where videos stand (`video.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  bodies move, how walkers go and what they hold (`walking`, `physics.md`), what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), how hair and tails swing (`motion.md`), where a view that pans had come to (`2d.md`), how much of the wind reaches what it blows on and how far it has blown (`physics.md`), what is about to break (`breaking.md`), where videos stand (`video.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene

@@ -232,3 +232,31 @@ fn a_layer_looked_for_comes_to_the_middle_though_it_goes_by_as_the_view_does() {
         "{shown} is not in the middle, {middle}"
     );
 }
+
+#[test]
+fn a_chosen_view_that_pans_shows_the_room_there_is_to_move_in_and_the_edges_of_the_level() {
+    let room = [[-0.5, 0.25], [2.5, 1.75]];
+    let level = [[-3.0, -2.0], [3.0, 2.5]];
+    let pans = "\npans = { follows = \"lamp\", room_across = 1.5, room_up = 0.75, left = -3, \
+                right = 3, bottom = -2, top = 2.5 }\n";
+
+    for (named, says, are_drawn) in [("flat-pans", pans, true), ("flat-stands", "", false)] {
+        let Some(mut driven) = Driven::with(named, |folder| {
+            fs::write(folder.join("scene.toml"), format!("{FLAT}{says}")).expect("a scene");
+        }) else {
+            return;
+        };
+
+        driven.editor.choose("view").expect("a view");
+        driven.frame(&[]);
+
+        for [least, most] in [room, level] {
+            let drawn = egui::Rect::from_two_pos(
+                driven.shown(DVec3::new(least[0], least[1], 0.0)),
+                driven.shown(DVec3::new(most[0], most[1], 0.0)),
+            );
+
+            assert_eq!(driven.is_outlined(drawn), are_drawn, "{drawn:?}");
+        }
+    }
+}

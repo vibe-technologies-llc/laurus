@@ -95,6 +95,7 @@ use crate::{
     pace::A_SIXTIETH,
     packs::PACKS,
     pads::Pads,
+    panning::{RoomToPan, as_it_pans_on_the_screen, room_to_pan},
     parallax::{Layers, layers_go_by},
     particles::{
         EffectFiles, PicturesOfParticles, emitters_into, reach_of_particles, the_tried_go_on,
@@ -468,7 +469,7 @@ fn lamp_of(
     }
 }
 
-fn flat_of(world: &Everything) -> Option<scene::Flat> {
+pub(crate) fn flat_of(world: &Everything) -> Option<scene::Flat> {
     let mut whole = world.try_query_filtered::<&scene::Flat, With<Whole>>()?;
 
     whole.iter(world).next().cloned()
@@ -539,13 +540,15 @@ pub fn watched(world: &Everything) -> Option<View> {
 
     let view = view_of(world.get::<scene::View>(watched)?, &stands);
 
-    Some(flattened(
+    let seen = flattened(
         View {
             vertical_field: (view.vertical_field + wider.to_radians()).min(WIDEST_FIELD),
             ..kept_in_focus(world, watched, view)
         },
         flat.as_ref(),
-    ))
+    );
+
+    Some(as_it_pans_on_the_screen(world, watched, seen))
 }
 
 fn made_as_its_project_says(game: &mut Game, project: &Opened) {
@@ -1127,6 +1130,12 @@ impl Stage {
         world
             .get::<Standing>(world.resource::<Known>().entity(id)?)
             .copied()
+    }
+
+    pub fn room_to_pan(&self, id: &Id) -> Option<RoomToPan> {
+        let world = &self.game.world;
+
+        room_to_pan(world, world.resource::<Known>().entity(id)?)
     }
 
     pub fn gone_by(&self, id: &Id) -> DVec3 {
@@ -1907,6 +1916,7 @@ impl Stage {
 
     pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
         self.wait_for_what_is_coming();
+        self.game.world.resource_mut::<Pointing>().screen = [size.width, size.height];
 
         let filmed = view
             .is_none()
@@ -2876,9 +2886,13 @@ impl Stage {
             .into_iter()
             .map(|(eye, id, name, view, standing, _)| Named {
                 name: name.map_or_else(|| id.to_string(), |name| name.0.clone()),
-                view: flattened(
-                    kept_in_focus(world, eye, view_of(view, standing)),
-                    flat.as_ref(),
+                view: as_it_pans_on_the_screen(
+                    world,
+                    eye,
+                    flattened(
+                        kept_in_focus(world, eye, view_of(view, standing)),
+                        flat.as_ref(),
+                    ),
                 ),
             })
             .collect();

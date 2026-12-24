@@ -12,6 +12,7 @@ use super::{
 use crate::{
     cuts::Take,
     lenses::{heeds_its_turning, kept_in_focus},
+    panning::as_it_pans_on_the_screen,
     stage::{as_the_world_sees, view_of},
 };
 
@@ -170,7 +171,13 @@ fn seen_in(world: &World, (shot, said): &(Entity, Shot), ends: f64, seconds: f64
     let lasts = (ends - said.begins).max(f64::MIN_POSITIVE);
 
     let on_a_rail = led(world, *shot, said, (seconds - said.begins) / lasts);
-    let mut seen = view_of(&view, &stands(eye).unwrap_or_default());
+    let stood = view_of(&view, &stands(eye).unwrap_or_default());
+
+    let mut seen = if on_a_rail.is_some() {
+        stood
+    } else {
+        as_it_pans_on_the_screen(world, eye, stood)
+    };
 
     if let Some(on) = on_a_rail {
         seen.position = on.at;
