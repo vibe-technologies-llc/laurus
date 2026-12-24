@@ -28,6 +28,7 @@ mod shelter;
 mod shores;
 mod still;
 mod stirs;
+mod strings;
 mod swimming;
 mod swinging;
 mod telling;

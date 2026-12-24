@@ -17,7 +17,8 @@ paths:
 # Cloth
 
 `laurus-physics` holds the cloth itself (`Weave`, `Hung`), blind to figures and frames; `laurus-runtime` says what holds it,
-what is near it and when it goes on (`cloths.rs`), and draws it.
+what is near it and when it goes on (`cloths.rs`), and draws it. The same solver hangs a rope, as strands and no triangles; what is
+otherwise for one is in `ropes.md`.
 
 ## The parts
 

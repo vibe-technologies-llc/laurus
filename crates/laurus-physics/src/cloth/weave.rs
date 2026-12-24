@@ -1,6 +1,7 @@
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap, HashMap},
+    num::NonZeroU16,
 };
 
 use glam::Vec3;
@@ -38,6 +39,7 @@ pub struct Weave {
     pub(super) along: Vec<u32>,
     pub(super) areas: Vec<f32>,
     pub(super) triangles: Vec<[u32; 3]>,
+    pub(super) strands: Vec<[u32; 2]>,
     pub(super) threads: Vec<Thread>,
     pub(super) slants: Vec<Thread>,
     pub(super) folds: Vec<Thread>,
@@ -230,11 +232,67 @@ impl Weave {
             along,
             areas,
             triangles,
+            strands: Vec::new(),
             threads,
             slants,
             folds,
             stands_for,
         })
+    }
+
+    pub fn strand(strands: NonZeroU16) -> Self {
+        let many = u32::from(strands.get());
+        let long = 1.0 / many as f32;
+        let last = many;
+
+        let rest: Vec<Vec3> = (0..=many)
+            .map(|corner| Vec3::X * (corner as f32 * long))
+            .collect();
+        let areas = (0..=many)
+            .map(|corner| {
+                if corner == 0 || corner == last {
+                    long * 0.5
+                } else {
+                    long
+                }
+            })
+            .collect();
+        let apart = |many_apart: u32| {
+            (many_apart..=last)
+                .map(|corner| Thread {
+                    between: [corner - many_apart, corner],
+                    length: long * many_apart as f32,
+                })
+                .collect::<Vec<Thread>>()
+        };
+        let threads = apart(1);
+
+        Self {
+            facing: vec![Vec3::Z; rest.len()],
+            along: (0..=many).map(|corner| (corner + 1).min(last)).collect(),
+            areas,
+            triangles: Vec::new(),
+            strands: threads.iter().map(|thread| thread.between).collect(),
+            folds: apart(2),
+            threads,
+            slants: Vec::new(),
+            longest_thread: long,
+            middles: Vec::new(),
+            stands_for: (0..=many).collect(),
+            rest,
+        }
+    }
+
+    pub const fn is_a_strand(&self) -> bool {
+        !self.strands.is_empty()
+    }
+
+    pub(super) const fn measure(&self, scale: f32) -> f32 {
+        if self.is_a_strand() {
+            scale
+        } else {
+            scale * scale
+        }
     }
 
     pub fn corners(&self) -> usize {

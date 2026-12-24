@@ -1,11 +1,14 @@
-use std::sync::Arc;
+use std::{array, sync::Arc};
 
 use bevy_ecs::entity::Entity;
 use glam::{DAffine3, DVec3, Vec3};
 use rapier3d_f64::{
     geometry::BoundingVolume,
-    parry::query::{PointQuery, Ray, contact},
-    prelude::{Aabb, Collider, ColliderHandle, Pose, SharedShape, Triangle, Vector},
+    parry::{
+        query::{Contact, PointQuery, Ray, contact},
+        shape::Shape,
+    },
+    prelude::{Aabb, Collider, ColliderHandle, Pose, Segment, SharedShape, Triangle, Vector},
 };
 
 use super::hung::Wears;
@@ -15,11 +18,13 @@ use crate::{
 };
 
 const METRES_LOOKED_AHEAD: f32 = 0.03;
+const METRES_ONE_GOES_IN_A_STEP_AT_MOST: f64 = 2.0;
 const METRES_UNDER_THE_GROUND_IT_IS_FOUND: f64 = 2.0;
 const SHARE_THAT_IS_AT_A_CORNER: f32 = 0.97;
 const SHORTEST_WAY_OUT: f32 = 1e-6;
 const SHARE_OF_ITS_THICKNESS_GONE_UNSEEN: f64 = 0.5;
 const MOST_PLACES_ALONG_ITS_WAY: usize = 16;
+const FACES_OUT_OF_THE_PLANE: f32 = 0.9;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Capsule {
@@ -53,9 +58,9 @@ pub(super) struct Touching {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Across {
-    pub corners: [u32; 3],
-    pub shares: [f32; 3],
+pub(super) struct Across<const CORNERS: usize> {
+    pub corners: [u32; CORNERS],
+    pub shares: [f32; CORNERS],
     pub kept: Kept,
 }
 
@@ -63,6 +68,12 @@ pub(super) struct Meets {
     pub origin: DVec3,
     pub seconds: f32,
     pub thick: f32,
+    pub is_in_a_plane: bool,
+}
+
+pub(super) trait Spanned<const CORNERS: usize> {
+    fn met(self, shape: &SharedShape, ahead: f64) -> Option<Contact>;
+    fn shares_at(self, at: Vector) -> Option<[f32; CORNERS]>;
 }
 
 impl PartialEq for Nearby {
@@ -99,19 +110,56 @@ pub(super) fn held_back(moved: Vec3, facing: Vec3, pressed: f32, friction: f32) 
     }
 }
 
-fn shares_at(at: Vector, [a, b, c]: [Vector; 3]) -> Option<[f32; 3]> {
-    let faces = (b - a).cross(c - a);
-    let whole = faces.length_squared();
+fn met_by(shape: &SharedShape, own: &dyn Shape, ahead: f64) -> Option<Contact> {
+    contact(&Pose::IDENTITY, own, &Pose::IDENTITY, &*shape.0, ahead).ok()?
+}
 
-    if whole <= f64::MIN_POSITIVE {
-        return None;
+impl Spanned<3> for [Vector; 3] {
+    fn met(self, shape: &SharedShape, ahead: f64) -> Option<Contact> {
+        let [a, b, c] = self;
+
+        met_by(shape, &Triangle::new(a, b, c), ahead)
     }
 
-    let of = |one: Vector, other: Vector| {
-        ((one - at).cross(other - at).dot(faces) / whole).clamp(0.0, 1.0) as f32
-    };
+    fn shares_at(self, at: Vector) -> Option<[f32; 3]> {
+        let [a, b, c] = self;
 
-    Some([of(b, c), of(c, a), of(a, b)])
+        let faces = (b - a).cross(c - a);
+        let whole = faces.length_squared();
+
+        if whole <= f64::MIN_POSITIVE {
+            return None;
+        }
+
+        let of = |one: Vector, other: Vector| {
+            ((one - at).cross(other - at).dot(faces) / whole).clamp(0.0, 1.0) as f32
+        };
+
+        Some([of(b, c), of(c, a), of(a, b)])
+    }
+}
+
+impl Spanned<2> for [Vector; 2] {
+    fn met(self, shape: &SharedShape, ahead: f64) -> Option<Contact> {
+        let [a, b] = self;
+
+        met_by(shape, &Segment::new(a, b), ahead)
+    }
+
+    fn shares_at(self, at: Vector) -> Option<[f32; 2]> {
+        let [a, b] = self;
+
+        let along = b - a;
+        let long = along.length_squared();
+
+        if long <= f64::MIN_POSITIVE {
+            return None;
+        }
+
+        let share = ((at - a).dot(along) / long).clamp(0.0, 1.0) as f32;
+
+        Some([1.0 - share, share])
+    }
 }
 
 impl Capsule {
@@ -258,25 +306,43 @@ impl Nearby {
             .then(|| (wide(way.point_at(met.time_of_impact)), facing))
     }
 
+    pub(super) fn stands_still(&self) -> bool {
+        self.velocity == DVec3::ZERO && self.spin == DVec3::ZERO
+    }
+
+    pub(super) fn is_the_one(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shape.0, &other.shape.0)
+            && (self.pose.translation - other.pose.translation).length()
+                < METRES_ONE_GOES_IN_A_STEP_AT_MOST
+    }
+
+    pub(super) fn is_run_into_along(&self, from: DVec3, goes: DVec3) -> Option<(f64, DVec3)> {
+        let way = Ray::new(vector(from), vector(goes));
+        let met = self
+            .shape
+            .cast_ray_and_get_normal(&self.pose, &way, 1.0, false)?;
+        let facing = wide(met.normal);
+
+        (facing.dot(goes) < 0.0).then_some((met.time_of_impact, facing))
+    }
+
     fn fits_between_threads(&self, longest_thread: f32) -> bool {
         self.shape.as_support_map().is_some() && self.thinnest() < f64::from(longest_thread)
     }
 
-    fn met_across(&self, stands: [DVec3; 3], ahead: f64) -> Option<([f32; 3], DVec3, Vec3)> {
-        let [a, b, c] = stands.map(|at| self.pose.inverse_transform_point(vector(at)));
+    fn met_across<const CORNERS: usize>(
+        &self,
+        stands: [DVec3; CORNERS],
+        ahead: f64,
+    ) -> Option<([f32; CORNERS], DVec3, Vec3)>
+    where
+        [Vector; CORNERS]: Spanned<CORNERS>,
+    {
+        let own = stands.map(|at| self.pose.inverse_transform_point(vector(at)));
+        let met = own.met(&self.shape, ahead)?;
 
-        let triangle = Triangle::new(a, b, c);
+        let shares = own.shares_at(met.point1)?;
 
-        let met = contact(
-            &Pose::IDENTITY,
-            &triangle,
-            &Pose::IDENTITY,
-            &*self.shape.0,
-            ahead,
-        )
-        .ok()??;
-
-        let shares = shares_at(met.point1, [a, b, c])?;
         let is_at_a_corner = shares
             .iter()
             .any(|share| *share > SHARE_THAT_IS_AT_A_CORNER);
@@ -286,12 +352,15 @@ impl Nearby {
             .then(|| (shares, wide(self.pose.transform_point(met.point2)), facing))
     }
 
-    fn swept_across(
+    fn swept_across<const CORNERS: usize>(
         &self,
-        stands: [DVec3; 3],
-        goes: [DVec3; 3],
+        stands: [DVec3; CORNERS],
+        goes: [DVec3; CORNERS],
         (seconds, thick): (f64, f64),
-    ) -> Option<([f32; 3], DVec3, Vec3)> {
+    ) -> Option<([f32; CORNERS], DVec3, Vec3)>
+    where
+        [Vector; CORNERS]: Spanned<CORNERS>,
+    {
         let places = self
             .places_along_its_way(seconds)
             .min(MOST_PLACES_ALONG_ITS_WAY);
@@ -301,7 +370,7 @@ impl Nearby {
             let still_to_go = self.velocity * (seconds - gone);
 
             let as_it_was =
-                [0, 1, 2].map(|corner| stands[corner] + goes[corner] * gone + still_to_go);
+                array::from_fn(|corner| stands[corner] + goes[corner] * gone + still_to_go);
 
             self.met_across(as_it_was, thick)
         })
@@ -375,11 +444,13 @@ impl Meets {
                     .then(|| solid.sweeps_up(place, speed.as_dvec3(), seconds))
                     .flatten();
 
+                let corner = corner as u32;
+
                 if let Some((on, facing)) = swept_up {
-                    touching.push(Touching {
-                        corner: corner as u32,
-                        kept: self.kept_from(solid, on, facing),
-                    });
+                    touching.extend(
+                        self.kept_from(solid, on, facing)
+                            .map(|kept| Touching { corner, kept }),
+                    );
                     continue;
                 }
 
@@ -399,33 +470,49 @@ impl Meets {
 
                 let facing = (out / away).as_vec3();
 
-                touching.push(Touching {
-                    corner: corner as u32,
-                    kept: self.kept_from(solid, on, facing),
-                });
+                touching.extend(
+                    self.kept_from(solid, on, facing)
+                        .map(|kept| Touching { corner, kept }),
+                );
             }
         }
 
         touching
     }
 
-    fn kept_from(&self, solid: &Nearby, on: DVec3, facing: Vec3) -> Kept {
-        Kept {
+    fn kept_from(&self, solid: &Nearby, on: DVec3, facing: Vec3) -> Option<Kept> {
+        let facing = if self.is_in_a_plane {
+            facing
+                .with_z(0.0)
+                .try_normalize()
+                .filter(|_| facing.z.abs() < FACES_OUT_OF_THE_PLANE)?
+        } else {
+            facing
+        };
+
+        Some(Kept {
             facing,
             lies_at: (on - self.origin).as_vec3().dot(facing) + self.thick,
             velocity: solid.moves_at(on).as_vec3(),
             friction: solid.friction,
-        }
+        })
     }
 
-    pub fn thin_solids(
+    pub fn thin_solids<const CORNERS: usize>(
         &self,
         (at, speeds): (&[Vec3], &[Vec3]),
-        triangles: &[[u32; 3]],
+        spans: &[[u32; CORNERS]],
         longest_thread: f32,
         nearby: &[Nearby],
-    ) -> Vec<Across> {
+    ) -> Vec<Across<CORNERS>>
+    where
+        [Vector; CORNERS]: Spanned<CORNERS>,
+    {
         let mut across = Vec::new();
+
+        if spans.is_empty() {
+            return across;
+        }
 
         for solid in nearby
             .iter()
@@ -436,7 +523,7 @@ impl Meets {
             let reach = solid.sweeps(seconds);
             let moves = solid.velocity.length() as f32 * self.seconds;
 
-            for corners in triangles {
+            for corners in spans {
                 let [stands, goes] =
                     [at, speeds].map(|all| corners.map(|corner| all[corner as usize]));
 
@@ -468,11 +555,12 @@ impl Meets {
 
                 if let Some((shares, on, facing)) =
                     swept_up.or_else(|| solid.met_across(stands, f64::from(ahead)))
+                    && let Some(kept) = self.kept_from(solid, on, facing)
                 {
                     across.push(Across {
                         corners: *corners,
                         shares,
-                        kept: self.kept_from(solid, on, facing),
+                        kept,
                     });
                 }
             }

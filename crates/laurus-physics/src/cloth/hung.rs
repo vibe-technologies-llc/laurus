@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{num::NonZeroU16, sync::Arc};
 
 use glam::{DAffine3, DVec3, Mat3, Vec3};
 
@@ -8,6 +8,7 @@ use super::{
     upon::{Corners, Felt, Side, Upon},
     weave::{Tether, Thread, Weave},
 };
+use crate::plane::{Plane, WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE};
 
 const TURNS_A_STEP: usize = 8;
 const GRAVITY: Vec3 = Vec3::new(0.0, -9.81, 0.0);
@@ -17,6 +18,11 @@ const LOSES_A_SECOND: f32 = 0.35;
 const FASTEST: f32 = 60.0;
 const FASTEST_AIR_FELT: f32 = 25.0;
 const GIVES_ALONG_A_THREAD: f32 = 2e-6;
+const GIVES_ALONG_A_STRAND: f32 = 1e-7;
+const SLACK_THAT_IS_PULLED_OUT: f32 = 0.005;
+const TIMES_ITS_WEIGHT_A_TAUT_ONE_IS_PULLED: f32 = 60.0;
+const SHARE_OF_A_PULL_THAT_SHAKES_IT_APART: f32 = 0.25;
+const SHARE_THAT_STILL_SLIDES: f64 = 0.1;
 const GIVES_ACROSS_A_SQUARE: f32 = 2e-3;
 const GIVES_WHERE_SILK_FOLDS: f32 = 10.0;
 const GIVES_WHERE_CARD_FOLDS: f32 = 1e-4;
@@ -65,6 +71,15 @@ pub(super) struct Pinned {
     pub(super) within: DVec3,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Strung<'a> {
+    pub at: &'a [DVec3],
+    pub metres: f32,
+    pub wears: Wears,
+    pub holders: &'a [DAffine3],
+    pub plane: Option<Plane>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hanging {
     pub from: DVec3,
@@ -75,6 +90,7 @@ pub struct Hanging {
 pub struct Hung {
     pub(super) weave: Arc<Weave>,
     wears: Wears,
+    plane: Option<Plane>,
     scale: f32,
     pub(super) origin: DVec3,
     was: Vec<Vec3>,
@@ -99,7 +115,8 @@ struct Turns {
     targets: Vec<[Vec3; 2]>,
     drifts: Vec3,
     touching: Vec<Touching>,
-    across: Vec<Across>,
+    across: Vec<Across<3>>,
+    along: Vec<Across<2>>,
     limbs: Vec<(u32, u32)>,
     folded: Vec<Upon>,
     blows: Vec<Vec3>,
@@ -218,6 +235,70 @@ fn whole_metres(at: DVec3) -> DVec3 {
     at.round()
 }
 
+fn run_into(nearby: &[Nearby], from: DVec3, goes: DVec3) -> Option<DVec3> {
+    nearby
+        .iter()
+        .filter_map(|solid| solid.is_run_into_along(from, goes))
+        .min_by(|(one, _), (other, _)| one.total_cmp(other))
+        .map(|(_, facing)| facing)
+}
+
+fn is_clear(way: &[DVec3], nearby: &[Nearby]) -> bool {
+    way.windows(2)
+        .all(|two| run_into(nearby, two[0], two[1] - two[0]).is_none())
+}
+
+fn turned_over(way: &[DVec3]) -> Vec<DVec3> {
+    let [Some(first), Some(last)] = [way.first(), way.last()] else {
+        return Vec::new();
+    };
+
+    let along = (last - first).normalize_or(DVec3::X);
+
+    way.iter()
+        .map(|at| {
+            let on = first + (at - first).project_onto_normalized(along);
+
+            on + (on - at)
+        })
+        .collect()
+}
+
+fn laid_over(way: &[DVec3], nearby: &[Nearby], aside: DVec3) -> Vec<DVec3> {
+    let mut laid = Vec::with_capacity(way.len());
+    let mut at = way.first().copied().unwrap_or_default();
+
+    laid.push(at);
+
+    for two in way.windows(2) {
+        let goes = two[1] - two[0];
+        let far = goes.length();
+
+        at += match run_into(nearby, at, goes) {
+            None => goes,
+
+            Some(facing) => {
+                let slides = goes.reject_from_normalized(facing);
+                let slides = if slides.length() > far * SHARE_THAT_STILL_SLIDES {
+                    slides
+                } else {
+                    aside.reject_from_normalized(facing)
+                };
+                let slides = slides.normalize_or(facing) * far;
+
+                if run_into(nearby, at, slides).is_some() {
+                    facing * far
+                } else {
+                    slides
+                }
+            }
+        };
+        laid.push(at);
+    }
+
+    laid
+}
+
 fn pulled<'a>(
     at: &mut [Vec3],
     lightness: &[f32],
@@ -254,6 +335,67 @@ fn pulled<'a>(
     }
 }
 
+fn pulled_all_at_once(
+    at: &mut [Vec3],
+    lightness: &[f32],
+    threads: &[Thread],
+    scale: f32,
+    gives: f32,
+) {
+    let ends = |thread: &Thread| thread.between.map(|corner| corner as usize);
+
+    let goes: Vec<(Vec3, f32)> = threads
+        .iter()
+        .map(|thread| {
+            let [one, other] = ends(thread);
+
+            let apart = at[other] - at[one];
+            let long = apart.length();
+
+            (apart.normalize_or(Vec3::Y), long - thread.length * scale)
+        })
+        .collect();
+
+    let mut left: Vec<[f32; 2]> = Vec::with_capacity(threads.len());
+
+    for (number, thread) in threads.iter().enumerate() {
+        let [one, other] = ends(thread);
+
+        let whole = lightness[one] + lightness[other] + gives;
+        let shared = |number: usize| -lightness[one] * goes[number].0.dot(goes[number - 1].0);
+
+        let (from_before, pulls_before) = match left.last() {
+            Some([passes_on, pulls]) => {
+                let shared = shared(number);
+
+                (shared * passes_on, shared * pulls)
+            }
+
+            None => (0.0, 0.0),
+        };
+        let own = (whole - from_before).max(f32::MIN_POSITIVE);
+        let passes_on = goes
+            .get(number + 1)
+            .map_or(0.0, |next| -lightness[other] * goes[number].0.dot(next.0));
+
+        left.push([passes_on / own, (goes[number].1 - pulls_before) / own]);
+    }
+
+    let mut pulls_after = 0.0;
+
+    for (number, thread) in threads.iter().enumerate().rev() {
+        let [one, other] = ends(thread);
+        let [passes_on, pulls] = left[number];
+
+        let pulls = pulls - passes_on * pulls_after;
+        let by = goes[number].0 * pulls;
+
+        at[one] += by * lightness[one];
+        at[other] -= by * lightness[other];
+        pulls_after = pulls;
+    }
+}
+
 impl Wears {
     fn gives_where_it_folds(&self) -> f32 {
         GIVES_WHERE_SILK_FOLDS * (GIVES_WHERE_CARD_FOLDS / GIVES_WHERE_SILK_FOLDS).powf(self.stiff)
@@ -282,20 +424,14 @@ impl Hung {
     ) -> Self {
         let origin = whole_metres(stands.translation);
         let scale = stands.matrix3.x_axis.length() as f32;
-        let area = scale * scale;
 
-        let mut at: Vec<Vec3> = weave
+        let at = weave
             .at_rest()
             .iter()
             .map(|corner| near(stands.transform_point3(corner.as_dvec3()), origin))
             .collect();
-        let mut lightness: Vec<f32> = weave
-            .areas
-            .iter()
-            .map(|own| 1.0 / (own.max(LIGHTEST_AREA) * area * wears.weighs))
-            .collect();
 
-        let pins: Vec<Pinned> = weave
+        let pins = weave
             .at_rest()
             .iter()
             .zip(0_u32..)
@@ -311,6 +447,49 @@ impl Hung {
                     within: holds[by].into_the_holder.transform_point3(rests.as_dvec3()),
                 })
             })
+            .collect();
+
+        Self::held((weave, wears, None), (origin, scale), at, pins, holders)
+    }
+
+    pub fn strung(strung: &Strung<'_>) -> Option<Self> {
+        let strands = u16::try_from(strung.at.len().checked_sub(1)?).ok()?;
+        let weave = Arc::new(Weave::strand(NonZeroU16::new(strands)?));
+
+        let origin = whole_metres(*strung.at.first()?);
+        let at = strung.at.iter().map(|at| near(*at, origin)).collect();
+        let pins = [0, u32::from(strands)]
+            .into_iter()
+            .zip(0..)
+            .take(strung.holders.len())
+            .map(|(corner, by)| Pinned {
+                corner,
+                by,
+                within: DVec3::ZERO,
+            })
+            .collect();
+
+        Some(Self::held(
+            (weave, strung.wears, strung.plane),
+            (origin, strung.metres),
+            at,
+            pins,
+            strung.holders,
+        ))
+    }
+
+    fn held(
+        (weave, wears, plane): (Arc<Weave>, Wears, Option<Plane>),
+        (origin, scale): (DVec3, f32),
+        mut at: Vec<Vec3>,
+        pins: Vec<Pinned>,
+        holders: &[DAffine3],
+    ) -> Self {
+        let measure = weave.measure(scale);
+        let mut lightness: Vec<f32> = weave
+            .areas
+            .iter()
+            .map(|own| 1.0 / (own.max(LIGHTEST_AREA) * measure * wears.weighs))
             .collect();
 
         for pin in &pins {
@@ -361,6 +540,7 @@ impl Hung {
             at,
             weave,
             wears,
+            plane,
             scale,
             origin,
             lightness,
@@ -479,6 +659,71 @@ impl Hung {
         }
     }
 
+    pub fn is_run_through_by_what_came(&self, nearby: &[Nearby]) -> bool {
+        let came: Vec<Nearby> = nearby
+            .iter()
+            .filter(|solid| solid.stands_still())
+            .filter(|solid| !self.nearby.iter().any(|was| was.is_the_one(solid)))
+            .cloned()
+            .collect();
+
+        if came.is_empty() {
+            return false;
+        }
+
+        let way: Vec<DVec3> = self.how_it_hangs().corners().collect();
+
+        !is_clear(&way, &came)
+    }
+
+    pub fn is_laid_along(&mut self, way: impl Fn(f64) -> DVec3) {
+        let last = (self.at.len() - 1).max(1) as f64;
+
+        for (corner, at) in self.at.iter_mut().enumerate() {
+            *at = near(way(corner as f64 / last), self.origin);
+        }
+
+        self.was.clone_from(&self.at);
+        self.speeds.fill(Vec3::ZERO);
+        self.still_for = 0;
+    }
+
+    pub fn is_laid_clear_of(&mut self, nearby: &[Nearby], aside: DVec3) {
+        let way: Vec<DVec3> = self.how_it_hangs().corners().collect();
+
+        if !self.weave.is_a_strand() || is_clear(&way, nearby) {
+            return;
+        }
+
+        let laid = if self.pins.len() > 1 {
+            turned_over(&way)
+        } else {
+            laid_over(&way, nearby, aside)
+        };
+
+        for (at, laid) in self.at.iter_mut().zip(laid) {
+            *at = near(laid, self.origin);
+        }
+
+        self.was.clone_from(&self.at);
+        self.still_for = 0;
+    }
+
+    pub fn is_as_long_as(&mut self, metres: f32) {
+        if self.scale.to_bits() == metres.to_bits() {
+            return;
+        }
+
+        let heavier = self.weave.measure(self.scale) / self.weave.measure(metres);
+
+        for lightness in &mut self.lightness {
+            *lightness *= heavier;
+        }
+
+        self.scale = metres;
+        self.still_for = 0;
+    }
+
     fn is_still(&self) -> bool {
         self.speeds
             .iter()
@@ -546,19 +791,40 @@ impl Hung {
         }
     }
 
+    fn goes_with(&self, corner: usize) -> [(usize, f64); 2] {
+        if self.weave.is_a_strand()
+            && let [first, last] = self.pins[..]
+        {
+            let along = corner as f64 / (self.at.len() - 1).max(1) as f64;
+
+            return [(first.by as usize, 1.0 - along), (last.by as usize, along)];
+        }
+
+        let by = self.carried_by[corner] as usize;
+
+        [(by, 1.0), (by, 0.0)]
+    }
+
     fn is_carried_with(&mut self, holders: &[DAffine3]) {
         let to = holders
             .first()
             .map_or(self.origin, |holder| whole_metres(holder.translation));
 
-        for (corner, by) in self.carried_by.iter().enumerate() {
-            let by = holders[*by as usize] * self.holders[*by as usize].inverse();
-            let at = by.transform_point3(self.origin + self.at[corner].as_dvec3());
+        for corner in 0..self.at.len() {
+            let stood = self.origin + self.at[corner].as_dvec3();
+            let went = self.speeds[corner].as_dvec3();
+
+            let [mut at, mut speed] = [DVec3::ZERO; 2];
+
+            for (by, share) in self.goes_with(corner) {
+                let by = holders[by] * self.holders[by].inverse();
+
+                at += by.transform_point3(stood) * share;
+                speed += by.transform_vector3(went) * share;
+            }
 
             self.at[corner] = near(at, to);
-            self.speeds[corner] = by
-                .transform_vector3(self.speeds[corner].as_dvec3())
-                .as_vec3();
+            self.speeds[corner] = speed.as_vec3();
         }
 
         self.origin = to;
@@ -588,7 +854,11 @@ impl Hung {
         let seconds = (around.seconds / TURNS_A_STEP as f64) as f32;
         let gives = |by: f32| by / (seconds * seconds);
         let [threads_give, slants_give, folds_give] = [
-            gives(GIVES_ALONG_A_THREAD),
+            gives(if self.weave.is_a_strand() {
+                GIVES_ALONG_A_STRAND
+            } else {
+                GIVES_ALONG_A_THREAD
+            }),
             gives(GIVES_ACROSS_A_SQUARE),
             gives(self.wears.gives_where_it_folds()),
         ];
@@ -616,6 +886,7 @@ impl Hung {
             origin: self.origin,
             seconds: around.seconds as f32,
             thick: self.wears.thick,
+            is_in_a_plane: self.plane.is_some(),
         };
         let touching = meets.solids(&self.at, &self.speeds, &self.lightness, around.nearby);
         let across = meets.thin_solids(
@@ -624,21 +895,30 @@ impl Hung {
             self.weave.longest_thread * self.scale,
             around.nearby,
         );
+        let along = meets.thin_solids(
+            (&self.at, &self.speeds),
+            &self.strands_that_give(),
+            f32::INFINITY,
+            around.nearby,
+        );
         let limbs = meets.limbs(&self.at, &self.speeds, &self.lightness, around.limbs);
 
         let gusts = Gusts::about(self.origin, &around.blowing);
-        let blows: Vec<Vec3> = self
-            .weave
-            .triangles
-            .iter()
-            .map(|corners| {
-                gusts.at(corners
-                    .map(|corner| self.at[corner as usize])
-                    .iter()
-                    .sum::<Vec3>()
-                    / 3.0)
-            })
-            .collect();
+        let at = |corner: u32| self.at[corner as usize];
+
+        let blows: Vec<Vec3> = if self.weave.is_a_strand() {
+            let strands = self.weave.strands.iter();
+
+            strands
+                .map(|[from, to]| gusts.at(at(*from).midpoint(at(*to))))
+                .collect()
+        } else {
+            let triangles = self.weave.triangles.iter();
+
+            triangles
+                .map(|corners| gusts.at(corners.map(at).iter().sum::<Vec3>() / 3.0))
+                .collect()
+        };
 
         let folded = if self.wears.meets_itself {
             let felt = self.felt(seconds_of_a_step);
@@ -655,11 +935,23 @@ impl Hung {
             drifts,
             touching,
             across,
+            along,
             limbs,
             folded,
             blows,
             before: Vec::new(),
         }
+    }
+
+    fn strands_that_give(&self) -> Vec<[u32; 2]> {
+        let gives = |corner: &u32| self.lightness[*corner as usize] > 0.0;
+
+        self.weave
+            .strands
+            .iter()
+            .filter(|strand| strand.iter().all(gives))
+            .copied()
+            .collect()
     }
 
     fn felt(&self, seconds: f32) -> Felt<'_> {
@@ -702,7 +994,6 @@ impl Hung {
         for (threads, gives) in [
             (&self.weave.folds, folds_give),
             (&self.weave.slants, slants_give),
-            (&self.threads, threads_give),
         ] {
             pulled(
                 &mut self.at,
@@ -713,13 +1004,7 @@ impl Hung {
             );
         }
 
-        pulled(
-            &mut self.at,
-            &self.lightness,
-            self.threads.iter().rev(),
-            self.scale,
-            threads_give,
-        );
+        self.is_pulled_by_its_threads(threads_give, turns);
         self.is_kept_on_its_tethers();
 
         let friction = self.wears.friction;
@@ -728,8 +1013,65 @@ impl Hung {
             .parts_from_itself(&turns.folded, friction);
     }
 
+    fn metres_as_it_is_pulled(&self, turns: &Turns) -> f32 {
+        let meets_nothing = turns.touching.is_empty() && turns.along.is_empty();
+        let [first, last] = match self.pins[..] {
+            [first, last] if meets_nothing => [first, last].map(|pin| pin.corner as usize),
+            _ => return self.scale,
+        };
+
+        let apart = self.at[first].distance(self.at[last]);
+        let slack = self.scale / apart.max(SHORTEST_LENGTH) - 1.0;
+
+        if slack >= SLACK_THAT_IS_PULLED_OUT {
+            return self.scale;
+        }
+
+        let threads = self.weave.threads.len() as f32;
+        let own = apart / threads;
+
+        let by_its_weight =
+            -GRAVITY.y * self.wears.weighs * apart * TIMES_ITS_WEIGHT_A_TAUT_ONE_IS_PULLED;
+        let without_shaking = SHARE_OF_A_PULL_THAT_SHAKES_IT_APART
+            * self.wears.weighs
+            * (own / turns.seconds).powi(2);
+
+        let shorter = apart - by_its_weight.min(without_shaking) * GIVES_ALONG_A_STRAND * threads;
+        let share = (1.0 - slack / SLACK_THAT_IS_PULLED_OUT).clamp(0.0, 1.0);
+
+        self.scale + (shorter - self.scale) * share * share * (3.0 - 2.0 * share)
+    }
+
+    fn is_pulled_by_its_threads(&mut self, gives: f32, turns: &Turns) {
+        if self.weave.is_a_strand() {
+            let metres = self.metres_as_it_is_pulled(turns);
+
+            pulled_all_at_once(
+                &mut self.at,
+                &self.lightness,
+                &self.weave.threads,
+                metres,
+                gives,
+            );
+
+            return;
+        }
+
+        let Self {
+            at,
+            lightness,
+            threads,
+            scale,
+            ..
+        } = self;
+
+        pulled(at, lightness, threads.iter(), *scale, gives);
+        pulled(at, lightness, threads.iter().rev(), *scale, gives);
+    }
+
     fn is_kept_out(&mut self, turns: &Turns, around: &Around<'_>, share: f32) {
         self.is_kept_out_across(&turns.before, &turns.across, turns.seconds);
+        self.is_kept_out_across(&turns.before, &turns.along, turns.seconds);
         self.is_kept_out_at_corners(&turns.before, &turns.touching, turns.seconds);
 
         for (corner, limb) in &turns.limbs {
@@ -744,6 +1086,14 @@ impl Hung {
             );
         }
 
+        if self.plane.is_some() {
+            let plane = near(DVec3::ZERO, self.origin).z;
+
+            for at in &mut self.at {
+                at.z = plane;
+            }
+        }
+
         for ((speed, at), before) in self.speeds.iter_mut().zip(&self.at).zip(&turns.before) {
             *speed = (*at - *before) / turns.seconds;
         }
@@ -753,7 +1103,9 @@ impl Hung {
         let presses =
             0.5 * KILOGRAMS_OF_A_CUBIC_METRE_OF_AIR * self.wears.drag * seconds / self.wears.weighs;
 
-        if presses > 0.0 {
+        if presses > 0.0 && self.weave.is_a_strand() {
+            self.is_blown_along(blows, presses);
+        } else if presses > 0.0 {
             let mut pushed = vec![Vec3::ZERO; self.at.len()];
 
             for (corners, blows) in self.weave.triangles.iter().zip(blows) {
@@ -794,15 +1146,67 @@ impl Hung {
         }
 
         let kept = 1.0 - LOSES_A_SECOND * seconds;
+        let (falls, grips) = match self.plane {
+            Some(plane) if plane.is_seen_from_above() => (
+                Vec3::ZERO,
+                self.wears.friction * WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE as f32 * seconds,
+            ),
+
+            _ => (GRAVITY, 0.0),
+        };
 
         for (speed, lightness) in self.speeds.iter_mut().zip(&self.lightness) {
             if *lightness == 0.0 {
                 continue;
             }
 
-            let own = (*speed + GRAVITY * seconds - drifts) * kept;
+            let own = (*speed + falls * seconds - drifts) * kept;
+            let most = if grips > 0.0 {
+                (own.length() - grips).clamp(0.0, FASTEST)
+            } else {
+                FASTEST
+            };
 
-            *speed = drifts + own.clamp_length_max(FASTEST);
+            *speed = drifts + own.clamp_length_max(most);
+        }
+    }
+
+    fn is_blown_along(&mut self, blows: &[Vec3], presses: f32) {
+        let mut pushed = vec![Vec3::ZERO; self.at.len()];
+
+        for ([from, to], blows) in self.weave.strands.iter().zip(blows) {
+            let ends = [from, to].map(|corner| *corner as usize);
+            let [from, to] = ends;
+
+            let along = self.at[to] - self.at[from];
+            let long = along.length();
+
+            if long < SHORTEST_LENGTH {
+                continue;
+            }
+
+            let own = self.speeds[from].midpoint(self.speeds[to]);
+            let passes = (*blows - own).clamp_length_max(FASTEST_AIR_FELT);
+
+            let slides = passes.project_onto_normalized(along / long);
+            let through = passes - slides;
+
+            let taken = |speed: f32| {
+                let of_it = presses * speed;
+
+                of_it / (1.0 + of_it)
+            };
+            let push = (through * taken(through.length())
+                + slides * taken(slides.length() * SHARE_OF_THE_WIND_ALONG_IT_THAT_PULLS))
+                * (long * 0.5);
+
+            for end in ends {
+                pushed[end] += push;
+            }
+        }
+
+        for ((speed, push), share) in self.speeds.iter_mut().zip(&pushed).zip(&self.weave.areas) {
+            *speed += *push / (share * self.scale);
         }
     }
 
@@ -818,7 +1222,12 @@ impl Hung {
         }
     }
 
-    fn is_kept_out_across(&mut self, before: &[Vec3], across: &[Across], seconds: f32) {
+    fn is_kept_out_across<const CORNERS: usize>(
+        &mut self,
+        before: &[Vec3],
+        across: &[Across<CORNERS>],
+        seconds: f32,
+    ) {
         for Across {
             corners,
             shares,
@@ -895,12 +1304,18 @@ impl Hung {
             self.was
                 .iter()
                 .zip(&self.at)
-                .zip(&self.carried_by)
-                .map(|((was, is), by)| {
-                    let [were, are] = &carries[*by as usize];
+                .enumerate()
+                .map(|(corner, (was, is))| {
+                    self.goes_with(corner)
+                        .into_iter()
+                        .map(|(by, part)| {
+                            let [were, are] = &carries[by];
 
-                    were.transform_point3(was.as_dvec3())
-                        .lerp(are.transform_point3(is.as_dvec3()), f64::from(share))
+                            were.transform_point3(was.as_dvec3())
+                                .lerp(are.transform_point3(is.as_dvec3()), f64::from(share))
+                                * part
+                        })
+                        .sum::<DVec3>()
                         .as_vec3()
                 })
                 .collect()

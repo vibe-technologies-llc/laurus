@@ -1,4 +1,5 @@
 mod air;
+mod catenary;
 mod hung;
 mod met;
 #[cfg(test)]
@@ -10,7 +11,8 @@ use laurus_scene::Kind;
 
 pub use self::{
     air::{Blowing, Gusts},
-    hung::{Around, Hanging, Holds, Hung, Wears, go_on_together},
+    catenary::Catenary,
+    hung::{Around, Hanging, Holds, Hung, Strung, Wears, go_on_together},
     met::{Capsule, Nearby},
     weave::{MOST_CORNERS_OF_A_CLOTH, Unwoven, Weave},
 };
