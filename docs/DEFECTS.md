@@ -33,13 +33,8 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Physics
 
-- [M] **A solid turned out of the picture is felt in a flat scene as if it were not turned** (`breaking.md`, `physics.md`): a crate with a `pitch` and a
-  `bearing` is drawn up to 0.2 m into the floor it stands on, and its pieces begin there and are pressed out. Mending it changes how every flat scene with
-  such a thing is felt.
 - [S] **A heap of very unequal weights may never sleep** (`breaking.md`, *A heap comes to rest*): with pieces a hundred times as heavy as others mixed among them at random, about one heap in three stays awake in 3D and costs what it does while it stirs.
-- [S] **Water raised by its `place` alone does not wake what sleeps in it** (`water.md`, `physics.md`): a script or a lane that moves a `fluid` up over a heap at rest leaves it lying, until something else stirs it. `fluids.rs` looks for changes of the `Fluid` and its solid and of no place.
-- [S] **Loose things balanced on something round never lie still in a flat scene** (`physics.md`, `breaking.md`): a plank on a barrel rocks ever wider, as pieces did
-  before they were held back from rolling, which only they are.
+- [S] **A ball that falls far in a flat scene may fall asleep sunk in the floor** (`physics.md`, *In a flat scene*): one of a radius of 0.25 m dropped from 2 m lay with its middle at 0.2285 m, two centimetres in, until something stirred it.
 
 ## Network
 
