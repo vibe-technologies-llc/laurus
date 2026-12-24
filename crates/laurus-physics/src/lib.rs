@@ -1,3 +1,4 @@
+mod airs;
 mod allowed;
 mod apart;
 mod around;
@@ -47,6 +48,7 @@ mod swells;
 mod thickets;
 mod tiled;
 mod tracks;
+mod trailing;
 mod trodden;
 mod underfoot;
 mod underway;
@@ -57,6 +59,7 @@ mod walking;
 mod weighed;
 
 pub use crate::{
+    airs::{blown_through_at, winds_laid_out},
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
     barriers::{Barrier, Barriers, Leaf, Traced},
     basins::{
@@ -98,6 +101,10 @@ pub use crate::{
     stirs::{Stir, Stirred, Stirs, waters_are_stirred},
     thickets::{Grove, Grows, Stature, Stem, Thicket, Windbreak, thickets_stand},
     tracks::{LaidBy, LaidTrack, MOST_TRACKS, Track, Tracks, snow_is_trodden},
+    trailing::{
+        Led, MOST_BONES_OF_A_TRAIL, Trail, Trailed, Trails, apart_at_rest, leaps,
+        turned_clear_of_limbs,
+    },
     trodden::{SECONDS_UNTIL_IT_STANDS_AGAIN, Trod, Trodden, growth_is_trodden},
     underfoot::{ground_under, who_walks},
     underway::{

@@ -45,7 +45,7 @@ const STREAM_THAT_WAKES_WHAT_LIES_IN_IT: f64 = 0.3;
 const LEAST_OF_ITS_DENSITY_THAT_OUTDOES_IT: f64 = 0.5;
 const SIDES: [f64; 2] = [-0.5, 0.5];
 const PARTS: f64 = 8.0;
-const LIGHTEST_THAT_IS_WATER: f64 = 100.0;
+pub(crate) const LIGHTEST_THAT_IS_WATER: f64 = 100.0;
 const HALF_OF_A_POINT: f64 = 1e-6;
 const METRES_RIDDEN_TOGETHER: f64 = 1.0;
 
