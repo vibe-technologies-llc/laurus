@@ -230,6 +230,10 @@ fn phrase_for<'a>(language: Language, saying: &'a Saying, values: &Values) -> Op
         .counted_by(is_a_number)
         .and_then(|name| values.get(name))
         .map_or(Form::Other, |given| match given {
+            Given::Number(number) if number.is == 0.0 && forms.contains_key(&Form::Zero) => {
+                Form::Zero
+            }
+
             Given::Number(number) => form_of(language, number),
             Given::Text(_) => Form::Other,
         });

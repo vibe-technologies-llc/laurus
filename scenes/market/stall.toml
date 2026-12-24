@@ -59,44 +59,44 @@ words = {}
 field = { hint_key = "who.hint", most = 24 }
 button.tells = "name"
 
+[entities.apples-said]
+parent = "stall"
+panel.rank = 4
+words = { key = "stall.apples", size = 28.0 }
+
 [entities.apples]
 parent = "stall"
-panel = { rank = 4, holds = "across", gathers = "middle", gap = 14.0 }
-
-[entities.apples-said]
-parent = "apples"
-panel = { rank = 1, fills = true }
-words = { key = "stall.apples", size = 28.0 }
+panel = { rank = 5, holds = "across", gathers = "middle", gap = 14.0 }
 
 [entities.buy]
 parent = "apples"
 wears.style = "chosen"
-panel.rank = 2
+panel.rank = 1
 words = { key = "stall.buy", given = "price = 2" }
 button.tells = "buy"
 
 [entities.eat]
 parent = "apples"
 wears.style = "chosen"
-panel.rank = 3
+panel.rank = 2
 words.key = "stall.eat"
 button.tells = "eat"
 
 [entities.coins]
 parent = "stall"
-panel.rank = 5
+panel.rank = 6
 words = { key = "coins.have", size = 26.0 }
 follows = { variable = "coins", counts_over = 0.3 }
 
 [entities.keys]
 parent = "stall"
-panel.rank = 6
+panel.rank = 7
 words = { key = "stall.keys", size = 24.0, colour = [0.62, 0.68, 0.76] }
 
 [entities.leave]
 parent = "stall"
 wears.style = "chosen"
-panel.rank = 7
+panel.rank = 8
 words.key = "stall.leave"
 button.tells = "leave"
 

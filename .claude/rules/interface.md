@@ -121,12 +121,17 @@ A panel with `eye = { of = "above", every = 2 }` shows the world from another en
   that name. A missing value shows its name, told once a game gives values.
 - Plural forms are CLDR's (`zero`, `two`, `few`, `many`, `one`, `other`, by the first number or `by`); `other` is owed.
   `icu_plurals`, `icu_decimal`.
+- **A form `zero` is said for exactly 0 in every language**, before CLDR's rule is asked, so a table may have words for
+  none; without one CLDR's form stands. It is owed only where CLDR counts by it.
 - Made-up `en-XA` (accented, a third longer, bracketed) and `ar-XB` (turned, right to left) (`MadeUp`) are computed, never
   written; they reach no script, subtitle or voice, only `--language` and the viewport, and exports only with `making_aids`.
 - `Speech::incomplete` and `laurus words [project]` (`WordTables`) report missing keys, forms and values (owed by `other`) and
   fail.
 - **Translators get gettext `.po`** (`--out`, `--in`, `--language`): key as `msgctxt`, game language `msgid`, CLDR forms
   (`plurals.rs`); forms never counted by are left out, too few forms refused by key.
+- **The form for none has no place in gettext's forms** of a language that does not count by it: it goes as an entry of its
+  own, `msgctxt` the key and `#zero`, after the key's, where the language or the game's words have one. It is not counted
+  among the keys, and it comes in only beside an `other`. A real key spelled so is itself.
 - **A table is amended, never rewritten** (`Vocabulary::amended`, `toml_edit`), byte-identical where unchanged, read back before
   writing, all worked out before any is written (`write_whole`).
 - Incoming `.po` is distrusted (`Catalogue`: capped, `Slip` with line; language from file name or `--language` only). Fuzzy

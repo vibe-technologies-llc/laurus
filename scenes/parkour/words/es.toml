@@ -39,6 +39,7 @@ line = {
     by = "falls",
     zero = "Mejor {best}. No te has caído.",
     one = "Mejor {best}. Te has caído una vez.",
+    many = "Mejor {best}. Te has caído {falls} de veces.",
     other = "Mejor {best}. Te has caído {falls} veces."
 }
 again = "R o Back para correr otra vez"

@@ -82,7 +82,7 @@ fn counted<const FORMS: usize>(by: Option<&str>, forms: [(Form, &str); FORMS]) -
 fn what_is_taken_out_and_brought_in_again_changes_nothing_in_any_language() {
     let speech = of_all();
 
-    for (language, forms) in [("en", 2), ("ar", 6), ("ja", 1)] {
+    for (language, forms) in [("en", 2), ("ar", 6), ("ja", 1), ("pl", 4)] {
         let catalogue = out(&speech, language, None);
         let coins = &catalogue.entries[0];
 
@@ -178,8 +178,8 @@ fn a_translation_no_table_would_take_is_refused_by_its_key_and_the_rest_is_broug
     translates(&mut arabic, "menu.braces", &["fine"]);
     translates(&mut polish, "coins.have", &["a", "b", "c", ""]);
     translates(&mut polish, "menu.play", &["Graj"]);
-    polish.entries[1].key = "menu.gone".to_owned();
-    polish.entries[1].translated = vec!["x".to_owned()];
+    polish.entries[2].key = "menu.gone".to_owned();
+    polish.entries[2].translated = vec!["x".to_owned()];
 
     let brought = speech.brought_in("ar", &arabic);
 
@@ -262,7 +262,7 @@ fn a_guess_for_words_no_table_says_yet_is_kept_when_they_are_taken_out_again() {
     let mut polish = out(&speech, "pl", None);
 
     translates(&mut polish, "menu.play", &["Graj?"]);
-    polish.entries[2].is_fuzzy = true;
+    polish.entries[3].is_fuzzy = true;
 
     assert_eq!(speech.keys_that_would_be_lost("pl", &polish), 0);
     assert_eq!(out(&speech, "pl", Some(&polish)), polish);
@@ -289,4 +289,108 @@ fn words_told_in_the_language_a_game_is_made_in_and_left_as_they_were_never_undo
         speech.brought_in("en", &told).changes,
         [("menu.play".to_owned(), Said::Plain("Begin".to_owned()))].into()
     );
+}
+
+const NONE: &str = "coins.have#zero";
+
+fn entry<'a>(catalogue: &'a Catalogue, key: &str) -> Option<&'a crate::speech::gettext::Entry> {
+    catalogue.entries.iter().find(|entry| entry.key == key)
+}
+
+#[test]
+fn a_form_for_none_goes_out_as_an_entry_of_its_own_where_the_language_does_not_count_by_it() {
+    let speech = of_all();
+
+    let english = out(&speech, "en", None);
+    let none = entry(&english, NONE).expect("an entry for none");
+
+    assert_eq!(none.worded.says, "none");
+    assert_eq!(none.worded.of_many, None);
+    assert_eq!(none.translated, ["none"]);
+    assert_eq!(
+        entry(&out(&speech, "ja", None), NONE)
+            .expect("an entry")
+            .translated,
+        [""]
+    );
+    assert!(entry(&out(&speech, "ar", None), NONE).is_none());
+
+    let older = Catalogue {
+        entries: english
+            .entries
+            .iter()
+            .filter(|entry| entry.key != NONE)
+            .cloned()
+            .collect(),
+        ..english.clone()
+    };
+
+    assert_eq!(speech.brought_in("en", &older), Brought::default());
+    assert_eq!(out(&speech, "en", Some(&older)), english);
+}
+
+#[test]
+fn a_form_for_none_translated_comes_in_beside_the_other_forms_and_is_kept() {
+    let speech = of_all();
+    let mut polish = out(&speech, "pl", None);
+    let mut japanese = out(&speech, "ja", None);
+
+    translates(&mut polish, "coins.have", &["a", "b", "c", "d"]);
+    translates(&mut polish, NONE, &["zilch"]);
+    translates(&mut japanese, NONE, &["なし"]);
+
+    assert_eq!(
+        speech.brought_in("pl", &polish).changes,
+        [(
+            "coins.have".to_owned(),
+            counted(
+                Some("coins"),
+                [
+                    (Form::Zero, "zilch"),
+                    (Form::One, "a"),
+                    (Form::Few, "b"),
+                    (Form::Many, "c"),
+                    (Form::Other, "d")
+                ]
+            )
+        )]
+        .into()
+    );
+    assert_eq!(
+        speech.brought_in("ja", &japanese).changes,
+        [(
+            "coins.have".to_owned(),
+            counted(
+                Some("coins"),
+                [(Form::Zero, "なし"), (Form::Other, "{who} {coins}枚")]
+            )
+        )]
+        .into()
+    );
+    assert_eq!(speech.keys_that_would_be_lost("ja", &japanese), 1);
+
+    let changes = speech.brought_in("ja", &japanese).changes;
+    let written = Vocabulary::amended(JAPANESE, &changes, &[]).expect("a table");
+    let after = speech_of_a_table_brought_in(&written);
+    let again = out(&after, "ja", Some(&japanese));
+
+    assert_eq!(entry(&again, NONE).expect("an entry").translated, ["なし"]);
+    assert_eq!(after.brought_in("ja", &again), Brought::default());
+}
+
+#[test]
+fn a_form_for_none_of_a_language_nothing_else_was_said_in_is_refused_by_its_entry() {
+    let speech = of_all();
+    let mut polish = out(&speech, "pl", None);
+
+    translates(&mut polish, NONE, &["zilch"]);
+
+    assert_eq!(
+        speech.brought_in("pl", &polish).refused,
+        [(NONE.to_owned(), Refused::Wrong(Wrong::NoFormForTheOthers))]
+    );
+}
+
+fn speech_of_a_table_brought_in(japanese: &str) -> Speech {
+    speech(&[("en", ENGLISH), ("ar", ARABIC), ("ja", japanese)])
 }

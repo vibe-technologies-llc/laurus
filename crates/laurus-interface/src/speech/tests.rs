@@ -110,6 +110,46 @@ fn a_count_is_said_in_the_form_its_language_has_for_it() {
 }
 
 #[test]
+fn a_form_for_none_is_said_for_a_count_of_nothing_whether_or_not_the_language_counts_by_it() {
+    let english = r#"laurus = "words"
+version = 1
+coins.have = { zero = "No coins", one = "{coins} coin", other = "{coins} coins" }
+apples.have = { one = "{apples} apple", other = "{apples} apples" }
+"#;
+    let spanish = r#"laurus = "words"
+version = 1
+coins.have = { zero = "Sin monedas", one = "{coins} moneda", other = "{coins} monedas" }
+"#;
+
+    let speech = Speech::of(
+        vec![tongue("en", english), tongue("es", spanish)],
+        Some("en"),
+        [].into(),
+    );
+    let says = |language, key, value: &str, count| {
+        speech
+            .speaking(Some(language))
+            .says(key, &[(value.to_owned(), Given::number(count))].into())
+            .says
+            .expect("words")
+    };
+
+    assert_eq!(says("en", "coins.have", "coins", 0.0), "No coins");
+    assert_eq!(says("en", "coins.have", "coins", -0.0), "No coins");
+    assert_eq!(says("en", "coins.have", "coins", 1.0), "1 coin");
+    assert_eq!(says("en", "coins.have", "coins", 0.5), "0.5 coins");
+    assert_eq!(says("es", "coins.have", "coins", 0.0), "Sin monedas");
+    assert_eq!(says("en", "apples.have", "apples", 0.0), "0 apples");
+    assert!(speech.incomplete().iter().all(|what| !matches!(
+        what.gap,
+        Gap::WithoutForm {
+            form: Form::Zero,
+            ..
+        }
+    )));
+}
+
+#[test]
 fn a_count_goes_by_the_first_number_it_names_or_by_the_one_it_says() {
     let forms = "one = \"{of} of {all}: one\", other = \"{of} of {all}: more\"";
     let text = format!(

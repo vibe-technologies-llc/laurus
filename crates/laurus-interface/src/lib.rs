@@ -47,7 +47,7 @@ pub use crate::{
         keys::{Around, Keys, Shows},
         language::{ENGLISH, Form, Number, is_written_from_right_to_left},
         made_up::MadeUp,
-        translated::{Brought, Refused},
+        translated::{Brought, Refused, is_the_form_for_none},
     },
     typed::{in_lines, on_one_line},
     worn::{

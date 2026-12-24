@@ -11,6 +11,8 @@ use super::{
     vocabulary::{MOST_BYTES_OF_ONE, Said, Wrong},
 };
 
+const FOR_NONE: &str = "#zero";
+
 const OF_US: [&str; 6] = [
     "Project-Id-Version",
     "Language",
@@ -73,6 +75,28 @@ fn worded(source: &Saying, is_counted: bool) -> Worded {
             says: of_many,
             of_many: None,
         }
+    }
+}
+
+pub fn is_the_form_for_none(key: &str) -> bool {
+    key.ends_with(FOR_NONE)
+}
+
+fn said_for_none(saying: &Saying) -> Option<String> {
+    match saying {
+        Saying::Plain(_) => None,
+        Saying::Counted { forms, .. } => forms.get(&Form::Zero).map(Phrase::as_written),
+    }
+}
+
+fn counts_for_none_by_itself(language: Language) -> bool {
+    forms_in(language).contains(&Form::Zero)
+}
+
+fn by_of(source: &Saying) -> Option<String> {
+    match source {
+        Saying::Counted { by, .. } => by.clone(),
+        Saying::Plain(_) => None,
     }
 }
 
@@ -178,12 +202,60 @@ fn change_by(
         return Err(Refused::Wrong(Wrong::NoFormForTheOthers));
     }
 
-    let by = match source {
-        Saying::Counted { by, .. } => by.clone(),
-        Saying::Plain(_) => None,
+    Ok(Some(Said::Counted {
+        by: by_of(source),
+        forms: given,
+    }))
+}
+
+fn zero_translated_by(
+    entry: &Entry,
+    is_made_in_it: bool,
+    now: Option<&Saying>,
+) -> Result<Option<String>, Refused> {
+    if !entry.is_translated() {
+        return Ok(None);
+    }
+
+    let [text] = &entry.translated[..] else {
+        return Err(Refused::OtherForms {
+            are: entry.translated.len(),
+            needed: 1,
+        });
     };
 
-    Ok(Some(Said::Counted { by, forms: given }))
+    if let Some(wrong) = what_is_wrong_with(text) {
+        return Err(Refused::Wrong(wrong));
+    }
+
+    let is_untouched = is_made_in_it && now.is_some() && *text == entry.worded.says;
+    let is_said_already = is_the_same(text, now.and_then(said_for_none));
+
+    Ok((!is_untouched && !is_said_already).then(|| text.clone()))
+}
+
+fn with_the_form_for_none(
+    text: String,
+    change: Option<&Said>,
+    source: &Saying,
+    now: Option<&Saying>,
+) -> Result<Said, Refused> {
+    let (by, mut forms) = match (change, now) {
+        (Some(Said::Counted { by, forms }), _) => (by.clone(), forms.clone()),
+
+        (Some(Said::Plain(others)), _) => (by_of(source), [(Form::Other, others.clone())].into()),
+        (None, Some(Saying::Counted { .. })) => (None, BTreeMap::new()),
+
+        (None, Some(Saying::Plain(others))) => {
+            (by_of(source), [(Form::Other, others.as_written())].into())
+        }
+
+        (None, None) => return Err(Refused::Wrong(Wrong::NoFormForTheOthers)),
+    };
+
+    forms.insert(Form::Zero, text);
+
+    Ok(Said::Counted { by, forms })
 }
 
 fn remembers(entry: &mut Entry, before: &Entry) {
@@ -241,6 +313,53 @@ impl Speech {
         })
     }
 
+    fn entry_for_none(&self, language: Language, key: &str) -> Option<Entry> {
+        let marked = format!("{key}{FOR_NONE}");
+
+        if counts_for_none_by_itself(language) || self.saying(&marked).is_some() {
+            return None;
+        }
+
+        let (_, source) = self.saying(key)?;
+        let of_source = said_for_none(source);
+        let now = self
+            .said_by_the_game_in(language, key)
+            .and_then(said_for_none);
+
+        (of_source.is_some() || now.is_some()).then(|| Entry {
+            key: marked,
+            worded: Worded {
+                says: of_source.unwrap_or_else(|| source.as_written()),
+                of_many: None,
+            },
+            translated: vec![now.unwrap_or_default()],
+            ..Entry::default()
+        })
+    }
+
+    fn key_it_is_the_form_for_none_of<'a>(
+        &self,
+        language: Language,
+        marked: &'a str,
+    ) -> Option<&'a str> {
+        marked.strip_suffix(FOR_NONE).filter(|key| {
+            !counts_for_none_by_itself(language)
+                && self.saying(marked).is_none()
+                && self.saying(key).is_some()
+        })
+    }
+
+    fn says_already(&self, language: Language, told_as: &str) -> bool {
+        if self.said_by_the_game_in(language, told_as).is_some() {
+            return true;
+        }
+
+        self.key_it_is_the_form_for_none_of(language, told_as)
+            .and_then(|key| self.said_by_the_game_in(language, key))
+            .and_then(said_for_none)
+            .is_some()
+    }
+
     pub fn taken_out(
         &self,
         language: Language,
@@ -257,14 +376,18 @@ impl Speech {
 
         let entries = keys
             .iter()
-            .filter_map(|key| {
-                let mut entry = as_it_is_made.entry_for(language, key)?;
-
-                if let Some(before) = known.get(key.as_str()) {
+            .flat_map(|key| {
+                as_it_is_made
+                    .entry_for(language, key)
+                    .into_iter()
+                    .chain(as_it_is_made.entry_for_none(language, key))
+            })
+            .map(|mut entry| {
+                if let Some(before) = known.get(entry.key.as_str()) {
                     remembers(&mut entry, before);
                 }
 
-                Some(entry)
+                entry
             })
             .collect();
 
@@ -307,7 +430,7 @@ impl Speech {
             .filter(|(_, refused)| *refused != Refused::NobodySays);
         let beside_words_there_are = unsure
             .iter()
-            .filter(|key| self.said_by_the_game_in(language, key).is_some());
+            .filter(|key| self.speaking(None).says_already(language, key));
 
         changes.len() + of_keys_there_are.count() + beside_words_there_are.count()
     }
@@ -315,9 +438,17 @@ impl Speech {
     pub fn brought_in(&self, language: Language, catalogue: &Catalogue) -> Brought {
         let as_it_is_made = self.speaking(None);
         let mut brought = Brought::default();
+        let mut for_none = Vec::new();
 
         for entry in &catalogue.entries {
             let key = &entry.key;
+
+            if let Some(of) = as_it_is_made.key_it_is_the_form_for_none_of(language, key) {
+                for_none.push((of, entry));
+
+                continue;
+            }
+
             let now = self.said_by_the_game_in(language, key);
 
             let change = as_it_is_made
@@ -341,6 +472,34 @@ impl Speech {
                 }
 
                 Err(refused) => brought.refused.push((key.clone(), refused)),
+            }
+        }
+
+        for (key, entry) in for_none {
+            let Some((made_in, source)) = as_it_is_made.saying(key) else {
+                continue;
+            };
+            let now = self.said_by_the_game_in(language, key);
+
+            let change = zero_translated_by(entry, language == made_in, now).and_then(|text| {
+                text.map(|text| with_the_form_for_none(text, brought.changes.get(key), source, now))
+                    .transpose()
+            });
+
+            match change {
+                Ok(None) => {}
+
+                Ok(Some(_)) | Err(_)
+                    if entry.is_fuzzy || (now.is_none() && brought.unsure.contains(key)) =>
+                {
+                    brought.unsure.insert(entry.key.clone());
+                }
+
+                Ok(Some(said)) => {
+                    brought.changes.insert(key.to_owned(), said);
+                }
+
+                Err(refused) => brought.refused.push((entry.key.clone(), refused)),
             }
         }
 

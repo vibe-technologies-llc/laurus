@@ -7,7 +7,7 @@ use std::{
 use laurus_asset::{files, write_whole};
 use laurus_interface::{
     Brought, Catalogue, ENGLISH, Gap, Incomplete, Language, MOST_BYTES_OF_A_CATALOGUE, Refused,
-    Said, Speech, Tongue, Vocabulary,
+    Said, Speech, Tongue, Vocabulary, is_the_form_for_none,
 };
 
 use super::{SaidByTheProject, engine, file_of, is_a_table_of_words, read_with_its_text};
@@ -335,7 +335,11 @@ impl WordTables {
             .map(|(into, language, catalogue)| {
                 written(&into, &catalogue.written())?;
 
-                let entries = &catalogue.entries;
+                let entries: Vec<_> = catalogue
+                    .entries
+                    .iter()
+                    .filter(|entry| !is_the_form_for_none(&entry.key))
+                    .collect();
 
                 Ok(TakenOut {
                     language,
