@@ -1021,3 +1021,5 @@ fn an_action_asked_for_by_its_name_is_not_heard_under_a_menu_that_has_its_key_no
     assert!(controls.asks_by_name("jump").is_some());
     assert!(controls.asks_by_name("fly").is_none());
 }
+
+mod turned;

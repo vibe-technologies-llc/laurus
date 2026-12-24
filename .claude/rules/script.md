@@ -157,7 +157,8 @@ and tables; lists at most 2000 (rhai recurses nested ones, 10 000 overran the st
 ## Keys and players
 
 - **A key is asked for by what it does** (`asks("open", "KeyE, PadWest")`, context `scripted`, `+` for chords); the person rebinds
-  it even before the script ran. Two key texts make an axis, four a way; `toward`, `along`; pen inputs in `platform.md`. A changed
+  it even before the script ran. Two key texts make an axis, four a way; `toward`, `along`; pen inputs in `platform.md`;
+  `PadMotion` alone is the pad's turning in degrees. A changed
   kind drops the old binding. Asks are taped and saved. `laurus bindings [scene]` prints them after the first frame.
 - `hold_pointer(true)` takes relative motion until released, stop, fault or replacement; focus loss, interface, settings and
   editor win.

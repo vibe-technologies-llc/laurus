@@ -20,10 +20,11 @@ use crate::{
     capture::without_a_window,
     game::Game,
     interface::Words,
-    settings::{Change, LANGUAGE, Page, Setting, VOICE_LANGUAGE, WORDS},
+    settings::{Change, LANGUAGE, MOTION_AIM, Page, Setting, VOICE_LANGUAGE, WORDS},
     stage::{Folders, Stage},
     upscaling::MAY_RUN_ANOTHER_MODEL,
     voices::{HeardIn, VoicesWished, tests::a_tone},
+    walk::AIM,
 };
 
 const A_FRAME: Duration = Duration::from_millis(16);
@@ -434,6 +435,68 @@ fn the_menu_speaks_the_language_as_it_is_chosen_and_offers_only_those_the_game_h
     seen.taps(&[Key::Enter]);
 
     assert_eq!(seen.stage.setting(LANGUAGE), LANGUAGE.default);
+}
+
+#[test]
+fn what_is_held_to_aim_by_moving_the_pad_is_shown_only_where_something_is_held_for_it() {
+    let Some((_scratch, _gpu, mut seen)) = opened("aims") else {
+        return;
+    };
+    let held = |seen: &Seen| {
+        seen.menu
+            .bindings
+            .iter()
+            .filter(|binding| binding.action == AIM)
+            .count()
+    };
+
+    seen.shows(Page::Controls);
+    seen.goes_down_to(MOTION_AIM);
+
+    let as_made = (seen.stage.setting(MOTION_AIM), held(&seen));
+
+    seen.taps(&[Key::Enter]);
+
+    let always = held(&seen);
+
+    seen.taps(&[Key::Enter]);
+
+    let while_held = held(&seen);
+
+    assert_eq!(as_made, (0.0, 0));
+    assert_eq!(always, 0);
+    assert_eq!(while_held, 3);
+    assert!(matches!(seen.over(), Some(Does::Alter(MOTION_AIM))));
+
+    let shown = seen
+        .menu
+        .bindings
+        .iter()
+        .find(|binding| binding.action == AIM && !binding.sources.is_empty())
+        .cloned()
+        .expect("what is held");
+
+    seen.stage
+        .adjust(Change::Bind(shown.clone(), Some(vec![Key::KeyR.into()])));
+    seen.stage.adjust(Change::Reset(Page::Controls));
+    seen.stage.adjust(Change::Set(MOTION_AIM, 3.0));
+
+    let after = seen
+        .stage
+        .bindings()
+        .into_iter()
+        .find(|binding| binding.is_of_the_same(&shown));
+
+    assert_eq!(after, Some(shown));
+
+    seen.stage.follow_the_motion();
+
+    assert!(seen.stage.wants_motion());
+
+    seen.stage.adjust(Change::Reset(Page::Controls));
+    seen.stage.follow_the_motion();
+
+    assert!(!seen.stage.wants_motion());
 }
 
 #[test]

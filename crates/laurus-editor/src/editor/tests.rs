@@ -2141,6 +2141,10 @@ lift = { less = [\"KeyQ\"], more = [\"KeyE\"] }
 
 impl Driven {
     fn scrolls_to(&mut self, row: &str) {
+        self.scrolls_between(["Keys", "Save"], row);
+    }
+
+    fn scrolls_between(&mut self, [head, foot]: [&str; 2], row: &str) {
         self.frame(&[]);
 
         for notches_down in [-3.0, 3.0] {
@@ -2149,7 +2153,7 @@ impl Driven {
                     return;
                 }
 
-                let (Some(top), Some(foot)) = (self.finds("Keys"), self.finds("Save")) else {
+                let (Some(top), Some(foot)) = (self.finds(head), self.finds(foot)) else {
                     return;
                 };
 

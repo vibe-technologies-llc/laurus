@@ -2,7 +2,7 @@ use egui::{
     Align, ComboBox, Context, DragValue, FontId, Id, Label, Layout, RichText, ScrollArea, Shape,
     Ui, epaint::RectShape, vec2,
 };
-use laurus_input::{Made, Making, Reads};
+use laurus_input::{Acts, Made, Making, Reads};
 use laurus_platform::{Caps, Event};
 use laurus_runtime::{
     Binding, Source, making_of,
@@ -18,6 +18,13 @@ const MOST_TIMES: f32 = 100.0;
 const LOWEST: f32 = 120.0;
 const HIGHEST: f32 = 340.0;
 const TIMES: f32 = 72.0;
+const WIDEST_WAY_OF_ACTING: f32 = 124.0;
+const WAYS_OF_ACTING: [(&str, Acts); 4] = [
+    ("Never", Acts::Never),
+    ("Always", Acts::Always),
+    ("While held", Acts::WhileHeld),
+    ("While not held", Acts::WhileNotHeld),
+];
 pub const ADDS_A_BINDING: &str = "Add binding";
 pub const REMOVES_A_BINDING: &str = "Remove binding";
 pub const TAKES_OUT_OF_THE_PROJECT: &str = "Take out of the project";
@@ -30,6 +37,7 @@ enum Sort {
     Way,
     Push,
     Wheel,
+    Turn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,12 +63,13 @@ enum Asks {
 }
 
 impl Sort {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Button,
         Self::Between,
         Self::Way,
         Self::Push,
         Self::Wheel,
+        Self::Turn,
     ];
 
     const fn name(self) -> &'static str {
@@ -70,6 +79,7 @@ impl Sort {
             Self::Way => "Four ways",
             Self::Push => "Pointer",
             Self::Wheel => "Wheel",
+            Self::Turn => "Pad motion",
         }
     }
 
@@ -82,6 +92,7 @@ impl Sort {
             Self::Way => Reads::way(none(), none(), none(), none()),
             Self::Push => Reads::Push { times: 1.0 },
             Self::Wheel => Reads::wheel(1.0),
+            Self::Turn => Reads::turn(1.0),
         }
     }
 }
@@ -241,6 +252,7 @@ fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
     let (said, mut times) = match reads {
         Reads::Push { times } => ("Pointer", *times),
         Reads::Wheel { times, .. } => ("Wheel", *times),
+        Reads::Turn { times, .. } => ("Pad motion", *times),
         _ => return None,
     };
 
@@ -264,7 +276,41 @@ fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
             less: less.clone(),
             more: more.clone(),
         },
+        Reads::Turn { acts, held, .. } => Reads::Turn {
+            times,
+            acts: *acts,
+            held: held.clone(),
+        },
         _ => Reads::Push { times },
+    })
+}
+
+fn when_it_acts(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
+    let Reads::Turn { times, acts, held } = reads else {
+        return None;
+    };
+    let mut chosen = *acts;
+    let said = WAYS_OF_ACTING
+        .iter()
+        .find(|(_, one)| one == acts)
+        .map_or("", |(said, _)| *said);
+
+    ui.name_inputs("When the pad's motion is heard", |ui| {
+        ComboBox::from_id_salt("acts")
+            .icon(look::chevron)
+            .selected_text(said)
+            .width(WIDEST_WAY_OF_ACTING)
+            .show_ui(ui, |ui| {
+                for (said, acts) in WAYS_OF_ACTING {
+                    look::choice(ui, &mut chosen, acts, said);
+                }
+            });
+    });
+
+    (chosen != *acts).then(|| Reads::Turn {
+        times: *times,
+        acts: chosen,
+        held: held.clone(),
     })
 }
 
@@ -460,13 +506,17 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
     let mut asked = None;
 
     ui.push_id((made.context, made.action.as_ref()), |ui| {
-        if bindings.is_empty() || matches!(made.reads, Reads::Wheel { .. }) {
-            ui.horizontal(|ui| {
+        if bindings.is_empty() || matches!(made.reads, Reads::Wheel { .. } | Reads::Turn { .. }) {
+            ui.horizontal_wrapped(|ui| {
                 let title = title_of_an_action(made.context, &made.action);
 
                 label(ui, &title, &made.action, made.is_said);
 
                 if let Some(reads) = times(ui, &made.reads) {
+                    asked = Some(Asks::Says(made.clone(), reads));
+                }
+
+                if let Some(reads) = when_it_acts(ui, &made.reads) {
                     asked = Some(Asks::Says(made.clone(), reads));
                 }
 

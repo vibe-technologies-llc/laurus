@@ -65,6 +65,7 @@ pub struct Around<'a> {
 pub struct Another {
     pub holds_the_pointer: bool,
     pub rumbles: Rumble,
+    pub feels_motion: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

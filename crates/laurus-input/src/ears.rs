@@ -16,6 +16,7 @@ const PADS_AS_ONE: PadId = PadId(0);
 pub struct Heard {
     pub struck: BTreeSet<Source>,
     pub pushed: [f32; 2],
+    pub turned: [f32; 2],
     pub notches: f32,
     pub named: BTreeMap<Word, [f32; 2]>,
     pub pushed_by_name: BTreeMap<Word, [f32; 2]>,
@@ -177,6 +178,14 @@ impl Ears {
         }
     }
 
+    pub fn feel_a_turn(&mut self, by: [f32; 2]) {
+        for heard in [&mut self.frame, &mut self.step] {
+            for (all, by) in heard.turned.iter_mut().zip(by) {
+                *all += by;
+            }
+        }
+    }
+
     pub fn hear_pads<'a>(
         &mut self,
         pads: impl IntoIterator<Item = &'a PadState>,
@@ -217,6 +226,7 @@ impl Ears {
         for heard in [&mut self.frame, &mut self.step] {
             heard.struck.clear();
             heard.pushed = [0.0; 2];
+            heard.turned = [0.0; 2];
             heard.notches = 0.0;
             heard.named.clear();
             heard.pushed_by_name.clear();

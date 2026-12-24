@@ -30,6 +30,7 @@ use crate::{
 pub const SCRIPTED: &str = "scripted";
 pub const THE_POINTER: &str = "Pointer";
 pub const THE_WHEEL: &str = "Wheel";
+pub const THE_TURN_OF_THE_PAD: &str = "PadMotion";
 
 const BROKE: &str = "broke";
 const MOST_ACTIONS: usize = 256;
@@ -104,7 +105,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[("action", Takes::Text), ("keys", Takes::Text)],
         gives: Gives::Nothing,
         refuses: &[Refuses::NotAnId, Refuses::NoSuchKey, Refuses::TooMany],
-        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, or two together as ControlLeft+KeyS, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned, and PenPressure how hard a pen is pressed.",
+        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, or two together as ControlLeft+KeyS, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned, PadMotion alone how many degrees to the right and down the pad itself is turned, and PenPressure how hard a pen is pressed.",
         example: "asks(\"open\", \"KeyE, PadWest\");",
         does: asks,
     },
@@ -588,6 +589,7 @@ fn asked_for(call: &Call<'_>) -> Result<Reads, Refusal> {
     Ok(match (call.text(1)?.trim(), call.count()) {
         (THE_POINTER, 2) => Reads::Push { times: 1.0 },
         (THE_WHEEL, 2) => Reads::wheel(1.0),
+        (THE_TURN_OF_THE_PAD, 2) => Reads::turn(1.0),
         (_, 3) => Reads::between(sources(1)?, sources(2)?),
         (_, 5) => Reads::way(sources(1)?, sources(2)?, sources(3)?, sources(4)?),
         _ => Reads::Button(sources(1)?),

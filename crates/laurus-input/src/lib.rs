@@ -8,6 +8,7 @@ mod fuzzed;
 mod input;
 mod listening;
 mod made;
+mod motion;
 mod named;
 mod picking;
 mod players;
@@ -18,7 +19,7 @@ mod written;
 pub use crate::{
     afar::{FromAfar, asked_between},
     binding::Binding,
-    controls::{Context, Controls, Reads},
+    controls::{Acts, Context, Controls, HELD, Reads, TurnsBy},
     error::{Error, Result},
     input::{Input, Now, Word, is_a_word},
     listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},

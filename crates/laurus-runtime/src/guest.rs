@@ -335,6 +335,10 @@ impl Guest {
         self.stage().rumbles()
     }
 
+    pub fn feels_motion(&self) -> bool {
+        self.stage().wants_motion()
+    }
+
     pub fn writes_at(&mut self, shown_in: Area) -> Option<Writing> {
         self.stage_mut().writes_at(shown_in)
     }

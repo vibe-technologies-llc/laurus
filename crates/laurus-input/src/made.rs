@@ -5,7 +5,7 @@ use toml::{Table, Value};
 use crate::{
     Binding, Word,
     binding::{shared, used_twice},
-    controls::{Context, Controls, Reads},
+    controls::{Context, Controls, HELD, Reads},
     error::{Error, Result},
     input::is_a_word,
     source::Source,
@@ -88,6 +88,16 @@ impl Reads {
                 times: *times,
                 less: held("less", less),
                 more: held("more", more),
+            },
+
+            Self::Turn {
+                times,
+                acts,
+                held: all,
+            } => Self::Turn {
+                times: *times,
+                acts: *acts,
+                held: held(HELD, all),
             },
 
             Self::Push { .. } => self.clone(),

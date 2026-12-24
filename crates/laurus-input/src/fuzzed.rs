@@ -3,7 +3,7 @@ use laurus_platform::{Button, Key, PadButton, Side};
 use toml::{Table, Value};
 
 use crate::{
-    controls::{Context, Controls, Reads},
+    controls::{Acts, Context, Controls, Reads},
     made::Making,
     named::NamedPads,
     source::Source,
@@ -31,6 +31,7 @@ jump = ["KeyJ", "Mouse9", "MouseLeft", "WheelUp", "PadSouth"]
 rise = { less = ["KeyQ"], more = "as-it-is-made" }
 walk = { left = [], right = ["ArrowRight"], forward = ["PadLeftStickUp"] }
 look = { pointer = 1.5 }
+aim = { motion = 0.5, acts = "while-held", held = ["PadLeftTrigger"] }
 pace = { wheel = -2, more = ["KeyZ", "WheelUp"] }
 hop = ["Mouse7"]
 
@@ -40,7 +41,7 @@ close = "as-it-is-made"
 const PRESSED_ONCE: &str = "[press-once]
 on-foot = [\"jump\", \"walk forward\"]
 ";
-const WORDS: [&str; 36] = [
+const WORDS: [&str; 41] = [
     "laurus",
     "version",
     "bindings",
@@ -56,6 +57,11 @@ const WORDS: [&str; 36] = [
     "more",
     "pointer",
     "wheel",
+    "aim",
+    "motion",
+    "acts",
+    "\"while-not-held\"",
+    "{ motion = -3e38, held = [] }",
     "\"as-it-is-made\"",
     "\"Mouse4294967295\"",
     "\"PadLeftStickUp\"",
@@ -97,6 +103,14 @@ fn controls() -> Controls {
                 )
                 .with("look", Reads::Push { times: 0.5 })
                 .with("pace", Reads::wheel(1.0))
+                .with(
+                    "aim",
+                    Reads::Turn {
+                        times: 1.0,
+                        acts: Acts::Never,
+                        held: vec![PadButton::LeftShoulder.into()],
+                    },
+                )
                 .with("lean", {
                     let [left, right, back, forward] = Source::four_ways_of(Side::Left);
 
@@ -118,7 +132,10 @@ fn are_finite(controls: &Controls) -> bool {
         .values()
         .flat_map(|context| context.actions.values())
         .all(|reads| match reads {
-            Reads::Push { times } | Reads::Wheel { times, .. } => times.is_finite(),
+            Reads::Push { times } | Reads::Wheel { times, .. } | Reads::Turn { times, .. } => {
+                times.is_finite()
+            }
+
             _ => true,
         })
 }

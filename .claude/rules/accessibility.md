@@ -35,6 +35,9 @@ depth of field and smear off where the person turned them off.
   its opposite; `pressed` is still heard each press.
 - Stick settings `STICK_SPEED` (a root of the choice, as turning goes by lean squared, `follow_the_stick`),
   `INVERT_STICK`, `STICK_REST`; applied before taping.
+- Aiming by moving the pad (`platform.md`, *Motion*): `MOTION_AIM` says when, as the project has it until said, `MOTION_SPEED`
+  how much and two settings turn either axis about. What is held for it is listed only where that counts
+  (`heeds_what_is_held`).
 - Left or right stays in the row while it has anything that way; down from a tab goes into its page.
 
 ## What is seen

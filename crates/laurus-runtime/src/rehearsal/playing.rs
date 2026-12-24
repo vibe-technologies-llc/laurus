@@ -116,7 +116,10 @@ fn asked_as(action: &str, reads: &Reads, asks: Asks) -> std::result::Result<[f32
         }
 
         (Reads::Way { .. }, Asks::Leant(by)) => return Ok(within_a_lean(by)),
-        (Reads::Push { .. } | Reads::Wheel { .. }, Asks::Pushed(by)) => return Ok(by),
+
+        (Reads::Push { .. } | Reads::Wheel { .. } | Reads::Turn { .. }, Asks::Pushed(by)) => {
+            return Ok(by);
+        }
 
         (Reads::Button(_) | Reads::Between { .. } | Reads::Way { .. }, Asks::LetGo) => {
             return Ok([0.0; 2]);
@@ -124,7 +127,10 @@ fn asked_as(action: &str, reads: &Reads, asks: Asks) -> std::result::Result<[f32
 
         (Reads::Button(_), _) => ("a button", "press, release and tap are for"),
         (Reads::Between { .. } | Reads::Way { .. }, _) => ("leant", "stick is for"),
-        (Reads::Push { .. } | Reads::Wheel { .. }, _) => ("pushed", "push is for"),
+
+        (Reads::Push { .. } | Reads::Wheel { .. } | Reads::Turn { .. }, _) => {
+            ("pushed", "push is for")
+        }
     };
 
     Err(Refusal::AnotherActionThan {

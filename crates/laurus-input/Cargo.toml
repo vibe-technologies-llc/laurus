@@ -8,6 +8,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+glam.workspace = true
 laurus-platform.workspace = true
 thiserror.workspace = true
 toml.workspace = true

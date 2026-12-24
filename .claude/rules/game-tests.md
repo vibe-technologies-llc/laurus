@@ -54,7 +54,8 @@ fn the_gate_opens() {
 
 ## Tapes
 
-- **A tape is actions by step, not keys** (`Tape`), writable by hand (`scenes/parkour/tests/roofs.tape`).
+- **A tape is actions by step, not keys** (`Tape`), writable by hand (`scenes/parkour/tests/roofs.tape`); pointer, wheel and the
+  pad's turning are `pushes`.
 - `plays` runs one through; `begin_tape` returns at once, waits cut at its moments.
 - `--tape <file>` records from a window (`Deck`), ending where the first scene is left.
 - Not on a tape: pointer positions, typed text, other players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.

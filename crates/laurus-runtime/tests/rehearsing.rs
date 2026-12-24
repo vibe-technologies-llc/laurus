@@ -1,7 +1,8 @@
 use std::{collections::BTreeSet, env, fs, path::PathBuf, time::Duration};
 
 use glam::DVec3;
-use laurus_platform::Position;
+use laurus_input::{Acts, TurnsBy};
+use laurus_platform::{Motion, PadId, Position};
 use laurus_runtime::{
     Bound, Deck, Error, Event, Fell, Game, Key, Opened, Press, Rehearsal, Rehearsed, Result,
     Scenario, Tape, block_into,
@@ -429,6 +430,13 @@ fn a_tape_of_what_was_played_ends_where_the_play_did() {
     )
     .expect("a scene");
 
+    scenario.game.world.resource_mut::<Bound>().0.turns_by(
+        "aim",
+        TurnsBy {
+            acts: Some(Acts::Always),
+            ..TurnsBy::AS_MADE
+        },
+    );
     scenario.game.record();
 
     for frame in 0..300 {
@@ -443,6 +451,14 @@ fn a_tape_of_what_was_played_ends_where_the_play_did() {
                 key(Key::Space, Press::Pressed),
                 key(Key::Space, Press::Released),
             ],
+            130..170 => vec![Event::PadMoved {
+                pad: PadId(1),
+                motion: Motion {
+                    radians_a_second: [0.1, 0.8, 0.0],
+                    gravity: [0.0, -1.0, 0.0],
+                    lasts: Duration::from_micros(7_013),
+                },
+            }],
             200 => vec![key(Key::KeyW, Press::Released)],
             _ => Vec::new(),
         };
@@ -463,6 +479,11 @@ fn a_tape_of_what_was_played_ends_where_the_play_did() {
         .at;
 
     assert_eq!(deck.tape(), tape);
+    assert!(
+        tape.moments
+            .values()
+            .any(|moment| moment.pushes.contains_key("aim"))
+    );
 
     tape.write(&project.scratch.path("tests/run.tape"))
         .expect("a tape");

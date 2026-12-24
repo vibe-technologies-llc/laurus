@@ -389,6 +389,8 @@ fn a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window() {
         .editor
         .settings
         .opens_at(Section::Game(Page::Controls));
+    driven.frame(&[]);
+    driven.scrolls_between(["Restore defaults", BESIDE], "At the wheel");
     driven.cuts_nothing_short("the pads");
 
     assert!(driven.finds("Pads unknown to the system").is_some());

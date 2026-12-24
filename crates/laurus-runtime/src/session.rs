@@ -278,6 +278,8 @@ impl Playing {
 
     fn settings(&mut self, gpu: &Gpu, events: &[Event], area: Area, passed: Duration) -> bool {
         if let Some(menu) = &mut self.menu {
+            self.stage.learns_how_pads_rest(events);
+
             if !menu.hear(&mut self.stage, events, area, passed) {
                 self.menu = None;
             }
@@ -358,6 +360,7 @@ impl Playing {
 
         self.stage.follow_the_mouse();
         self.stage.follow_the_stick();
+        self.stage.follow_the_motion();
         self.stage.follow_how_one_crouches();
         self.stage.follow_who_keeps_to_the_keyboard();
         self.stage.follow_how_much_the_view_moves();
@@ -1332,6 +1335,13 @@ impl Session {
                         );
                     }
                 }
+
+                let is_felt = playing.stage.wants_motion()
+                    || overseen
+                        .plays_another
+                        .is_some_and(|another| another.feels_motion);
+
+                self.pads.feel_motion(is_felt);
 
                 if let Some(wirings) = playing.stage.take_what_pads_were_named() {
                     self.pads.are_wired_as(wirings);

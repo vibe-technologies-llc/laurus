@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use toml::{Table, Value};
 
 use crate::{
-    controls::{Controls, Reads},
+    controls::{Acts, Controls, HELD, Reads},
     error::{Error, Result},
     listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},
     made::Making,
@@ -17,6 +17,8 @@ const VERSION_KEY: &str = "version";
 const DEAD_ZONE_KEY: &str = "dead_zone";
 const PUSH: &str = "pointer";
 const WHEEL: &str = "wheel";
+const TURN: &str = "motion";
+const ACTS: &str = "acts";
 const AS_IT_IS_MADE: &str = "as-it-is-made";
 
 pub type Step = fn(Table) -> Table;
@@ -166,10 +168,16 @@ impl Reads {
         }
     }
 
-    fn turned_by(&self) -> Option<(String, Value)> {
+    fn turned_by(&self) -> Vec<(String, Value)> {
         match self {
-            Self::Wheel { times, .. } => Some((WHEEL.to_owned(), f64::from(*times).into())),
-            _ => None,
+            Self::Wheel { times, .. } => vec![(WHEEL.to_owned(), f64::from(*times).into())],
+
+            Self::Turn { times, acts, .. } => vec![
+                (TURN.to_owned(), f64::from(*times).into()),
+                (ACTS.to_owned(), acts.name().into()),
+            ],
+
+            _ => Vec::new(),
         }
     }
 
@@ -179,11 +187,10 @@ impl Reads {
             Self::Push { times } => format!("{{ {PUSH} = {times:?} }}"),
 
             sided => {
-                let turned_by = sided
+                let sides: Vec<_> = sided
                     .turned_by()
-                    .map(|(wheel, times)| format!("{wheel} = {times}"));
-                let sides: Vec<_> = turned_by
                     .into_iter()
+                    .map(|(key, value)| format!("{key} = {value}"))
                     .chain(
                         sided
                             .sides()
@@ -209,6 +216,8 @@ impl Reads {
 
         if says(&[WHEEL]) {
             Some(Self::wheel(1.0))
+        } else if says(&[TURN]) {
+            Some(Self::turn(1.0))
         } else if says(&["less", "more"]) {
             Some(Self::between(sides(), sides()))
         } else if says(&["left", "right", "back", "forward"]) {
@@ -262,6 +271,29 @@ impl Reads {
                 is_turned_by
                     .zip(side("less", less)?.zip(side("more", more)?))
                     .map(|(times, (less, more))| Self::Wheel { times, less, more })
+            }
+
+            Self::Turn {
+                times: unsaid,
+                acts: acted,
+                held,
+            } => {
+                let said = |key: &str| written.as_table().and_then(|table| table.get(key));
+                let says_something = [TURN, ACTS, HELD].iter().any(|key| said(key).is_some());
+
+                let turns_by = match said(TURN) {
+                    Some(_) => times(written, TURN),
+                    None => says_something.then_some(*unsaid),
+                };
+                let acts = match said(ACTS) {
+                    Some(acts) => acts.as_str().and_then(Acts::named),
+                    None => Some(*acted),
+                };
+
+                turns_by
+                    .zip(acts)
+                    .zip(side(HELD, held)?)
+                    .map(|((times, acts), held)| Self::Turn { times, acts, held })
             }
 
             Self::Between { less, more } => side("less", less)?

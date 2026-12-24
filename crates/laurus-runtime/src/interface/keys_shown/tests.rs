@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use laurus_input::{Controls, Reads, Source};
+use laurus_input::{Acts, Controls, Reads, Source};
 use laurus_interface::{
     Around, Interface, Shows, Sign, SignToward, Speech, Tongue, Vocabulary, Words,
 };
@@ -206,6 +206,29 @@ fn a_way_to_go_shows_its_keys_as_they_lie_and_a_whole_stick_as_one() {
     presses(&mut game, PadButton::East);
 
     assert_eq!(letters(&game, "go"), [format!("L{}", Sign::Stick.letter())]);
+}
+
+#[test]
+fn a_turn_of_the_pad_shows_what_is_held_for_it_and_itself_where_nothing_is() {
+    let turn = |acts| {
+        let game = asking(
+            "tilt",
+            Reads::Turn {
+                times: 1.0,
+                acts,
+                held: vec![Key::KeyR.into()],
+            },
+        );
+
+        letters(&game, "tilt")
+    };
+
+    assert_eq!(turn(Acts::WhileHeld), ["R"]);
+    assert_eq!(turn(Acts::Always), ["Pad motion"]);
+    assert_eq!(
+        letters(&asking("tilt", Reads::turn(1.0)), "tilt"),
+        ["Pad motion"]
+    );
 }
 
 #[test]

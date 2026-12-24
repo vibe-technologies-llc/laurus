@@ -47,6 +47,8 @@ paths:
   - **Sticks and triggers give by how much** (`gives_by_how_much`): the largest of two sides counts, a key giving all. As a
     button, pressed past a half and released under two fifths. `dead_zone` is round, taken off first. `SWIVEL` is apart from
     a pointer's turn, going by the square of the lean.
+  - **The pad's own turning is `Reads::Turn`**, degrees right and down (*Motion*), and a context above that takes the pointer or
+    a turning takes it.
   - **An action is asked by name** (`holds_by_name`, `pushes_by_name`) for tests and tapes, masked by contexts as keys are.
 - **A key is a place, not a character** (`Key`, US labels; `Unplaced` keeps the number).
 - **What is on a cap is asked of the window** (`caps`, `Caps::of_a_board_that`): capitals only where the board has them with
@@ -88,9 +90,20 @@ paths:
   otherwise).
 - **The kernel gives it a device of its own**, paired with its pad by the parent both hang from, else by name, else by port
   (`Kin`), never by order. Akin to no pad, as a laptop's, it is never opened.
-- **It is open only while it is wanted** (`feel_motion`), as that may switch a Steam pad's sensor on,
+- **It is open only while an action turns by it** (`feel_motion`, `wants_motion`), as that may switch a Steam pad's sensor on,
   and read on its own thread (`Feeler`): the kernel keeps some fourteen readings, fewer than a slow frame lasts. Time is the
   pad's clock, a gap counted to `Motion::LONGEST`.
+- **An action gets angles, not a speed**: a share of the pad's own turn, alike at any frame rate.
+  `aim = { motion = 1.0, acts = "while-held", held = ["PadLeftTrigger"] }`, `acts` one of `Acts`. The engine's `aim` acts
+  `never` until project or person says otherwise. What is held for it is heeded, not taken, so it may be another action's.
+- **Yaw is about the way up, however the pad is tilted** (`Steady`): gravity, carried on by the turning and levelled over a
+  second. Pitch is about its right laid level, fading where it stands on edge; rolling turns nothing.
+- **Drift is learnt at rest alone**, never from a turn on purpose: after a second lying (`LIES_AFTER`), or held still for three
+  within half a degree a second of what is known, which follows warmth. A hand trembles, a table does not; a turn as steady as
+  a table is taken for rest after ten seconds.
+- **Until a pad first lay, turns under 2 degrees a second are not heard** and under 4 in part, its drift being unknown. It is
+  kept across scenes, learnt under the settings too, and forgotten at unplugging.
+- Under 8 degrees a second a turn is eased over 60 ms, what is held back paid whole; quicker ones pass at once.
 
 ### Light
 

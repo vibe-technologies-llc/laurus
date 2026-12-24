@@ -1,7 +1,7 @@
 use std::{f32::consts::FRAC_PI_2, time::Duration};
 
 use glam::Vec3;
-use laurus_input::{Context, Input, Reads, Source};
+use laurus_input::{Acts, Context, Input, Reads, Source};
 use laurus_platform::{Button, Key, PadButton, Side};
 use laurus_render::View;
 
@@ -20,6 +20,7 @@ const LONGEST_STEP: Duration = Duration::from_millis(100);
 const STILL: f32 = 1e-3;
 
 pub const SWIVEL: &str = "swivel";
+pub const AIM: &str = "aim";
 pub const FLYING: &str = "flying";
 const VIEWS: [(&str, Key); 9] = [
     ("view-1", Key::Digit1),
@@ -61,13 +62,28 @@ pub fn swivels() -> Reads {
     Reads::way([left], [right], [down], [up])
 }
 
-pub fn swivelled(input: &Input, passed: Duration) -> [f32; 2] {
+fn swivelled(input: &Input, passed: Duration) -> [f32; 2] {
     let [right, up] = input.toward(SWIVEL);
 
     let gently = right.hypot(up);
     let degrees = DEGREES_A_SECOND * gently * passed.min(LONGEST_STEP).as_secs_f32();
 
     [right * degrees, -up * degrees]
+}
+
+pub const fn aims(while_held: Vec<Source>) -> Reads {
+    Reads::Turn {
+        times: 1.0,
+        acts: Acts::Never,
+        held: while_held,
+    }
+}
+
+pub fn swivelled_and_aimed(input: &Input, passed: Duration) -> [f32; 2] {
+    let [right, down] = swivelled(input, passed);
+    let [aimed_right, aimed_down] = input.toward(AIM);
+
+    [right + aimed_right, down + aimed_down]
 }
 
 pub fn flying() -> Context {
@@ -78,6 +94,7 @@ pub fn flying() -> Context {
         .with("turn", Reads::button([Button::Left, Button::Right]))
         .with("look", Reads::Push { times: 1.0 })
         .with(SWIVEL, swivels())
+        .with(AIM, aims(vec![PadButton::LeftShoulder.into()]))
         .with("pace", Reads::wheel(1.0))
         .with(
             "hurry",
@@ -171,7 +188,7 @@ impl Walk {
             }
         }
 
-        let [right, down] = swivelled(input, passed);
+        let [right, down] = swivelled_and_aimed(input, passed);
 
         if [right, down] != [0.0; 2] {
             self.turn(right.to_radians(), down.to_radians());

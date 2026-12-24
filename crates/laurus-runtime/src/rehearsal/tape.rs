@@ -288,7 +288,7 @@ impl<'a> Heard<'a> {
 
                 if matches!(
                     context.reads(action),
-                    Some(Reads::Push { .. } | Reads::Wheel { .. })
+                    Some(Reads::Push { .. } | Reads::Wheel { .. } | Reads::Turn { .. })
                 ) {
                     pushed.insert(action);
                 }

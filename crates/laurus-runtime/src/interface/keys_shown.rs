@@ -1,12 +1,16 @@
 use std::iter;
 
 use bevy_ecs::world::World;
-use laurus_input::{Context, Controls, Reads, Source};
+use laurus_input::{Acts, Context, Controls, Reads, Source};
 use laurus_interface::{Around, Shows, Sign, SignToward, Speech};
 use laurus_platform::{Caps, Event, PadButton, Press, Side, Way, WiredPad};
 
 use super::{Pointing, menu::UNBOUND};
-use crate::{game::Bound, speech::engine::said_by_the_name, verbs::SCRIPTED};
+use crate::{
+    game::Bound,
+    speech::engine::{EngineWords, said_by_the_name},
+    verbs::{SCRIPTED, THE_TURN_OF_THE_PAD},
+};
 
 const MICROSOFT: u16 = 0x045e;
 const NINTENDO: u16 = 0x057e;
@@ -16,6 +20,7 @@ const LETTERED: [u16; 3] = [MICROSOFT, VALVE, LOGITECH];
 
 const LEANS_AS_USED: f32 = 0.5;
 const THE_POINTER: &str = "Mouse";
+const PAD_MOTION: EngineWords = EngineWords::by("engine.pad-motion");
 const SHORTER_ON_A_CAP: [(&str, &str); 8] = [
     ("ShiftLeft", "Shift"),
     ("ControlLeft", "Ctrl"),
@@ -299,7 +304,22 @@ impl Naming<'_> {
             })
     }
 
+    fn turned_itself(&self) -> Shows {
+        let called = said_by_the_name(self.speech, "source", THE_TURN_OF_THE_PAD)
+            .unwrap_or_else(|| PAD_MOTION.said_by(self.speech));
+
+        Shows {
+            letters: called.clone(),
+            around: Around::Cap,
+            called,
+        }
+    }
+
     fn bound(&self, reads: &Reads, by_a_pad: bool) -> Vec<Shows> {
+        if matches!(reads, Reads::Turn { .. }) {
+            return vec![self.turned_itself()];
+        }
+
         if matches!(reads, Reads::Push { .. }) {
             return vec![Shows {
                 letters: Sign::Mouse.letter().to_string(),
@@ -367,7 +387,18 @@ fn reads_of<'a>(controls: &'a Controls, action: &str) -> Option<&'a Reads> {
 }
 
 pub fn keys_of(world: &World, action: &str) -> Option<Vec<Shows>> {
-    let reads = reads_of(&world.get_resource::<Bound>()?.0, action)?;
+    let controls = &world.get_resource::<Bound>()?.0;
+    let reads = reads_of(controls, action)?;
+
+    let turns_while_held = reads
+        .held_to_turn()
+        .filter(|held| !held.is_empty())
+        .filter(|_| {
+            controls
+                .how_it_acts(action, reads)
+                .is_some_and(Acts::heeds_what_is_held)
+        })
+        .map(|held| Reads::button(held.iter().copied()));
     let speech = world.get_resource::<Speech>().cloned().unwrap_or_default();
     let pointing = world.get_resource::<Pointing>()?;
 
@@ -377,7 +408,10 @@ pub fn keys_of(world: &World, action: &str) -> Option<Vec<Shows>> {
         pads: pointing.pads,
     };
 
-    Some(naming.bound(reads, pointing.is_by_a_pad))
+    Some(naming.bound(
+        turns_while_held.as_ref().unwrap_or(reads),
+        pointing.is_by_a_pad,
+    ))
 }
 
 #[cfg(test)]

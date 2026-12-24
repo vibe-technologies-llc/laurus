@@ -6,7 +6,7 @@ use std::{
 
 use laurus_audio::HeardThrough;
 use laurus_color::Dichromacy;
-use laurus_input::{Binding, DEAD_ZONE, NamedPad, Picking, Source, WIDEST_DEAD_ZONE};
+use laurus_input::{Acts, Binding, DEAD_ZONE, NamedPad, Picking, Source, WIDEST_DEAD_ZONE};
 use laurus_interface::{MadeUp, Sees, Speech};
 use laurus_net::Conditions;
 use laurus_platform::{Event, Key, PadButton, PadModel};
@@ -258,6 +258,19 @@ pub const STICK_REST: Setting = Setting {
     },
     default: DEAD_ZONE,
 };
+pub const MOTION_AIM: Setting = Setting {
+    key: "motion_aim",
+    label: "Aim by moving the pad",
+    kind: Kind::Choice(&["Off", "Always", "While held", "While not held"]),
+    default: 0.0,
+};
+pub const MOTION_SPEED: Setting = Setting {
+    key: "motion_sensitivity",
+    label: "Motion sensitivity",
+    ..SPEED
+};
+pub const INVERT_MOTION_X: Setting = Setting::toggle("invert_motion_x", "Invert motion X", false);
+pub const INVERT_MOTION_Y: Setting = Setting::toggle("invert_motion_y", "Invert motion Y", false);
 pub const RUMBLE: Setting = Setting::volume("rumble", "Pad rumble");
 pub const CROUCH: Setting = Setting {
     key: "crouch",
@@ -328,6 +341,10 @@ impl Page {
                 STICK_SPEED,
                 INVERT_STICK,
                 STICK_REST,
+                MOTION_AIM,
+                MOTION_SPEED,
+                INVERT_MOTION_X,
+                INVERT_MOTION_Y,
                 RUMBLE,
                 CROUCH,
                 KEEPS_TO_THE_KEYBOARD,
@@ -558,6 +575,19 @@ pub fn model(chosen: f32) -> Option<Model> {
     let at = (chosen as usize).checked_sub(1)?;
 
     Model::ALL.get(at).copied()
+}
+
+pub fn how_motion_acts(chosen: f32) -> Acts {
+    Acts::ALL
+        .get(chosen as usize)
+        .map_or(Acts::Never, |(_, acts)| *acts)
+}
+
+pub fn chosen_to_act(acts: Acts) -> f32 {
+    Acts::ALL
+        .iter()
+        .position(|(_, one)| *one == acts)
+        .unwrap_or_default() as f32
 }
 
 pub fn network(chosen: f32) -> Conditions {

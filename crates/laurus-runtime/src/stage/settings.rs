@@ -2,9 +2,9 @@ use std::{collections::BTreeSet, time::Duration};
 
 use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
-use laurus_input::{Binding, Player};
+use laurus_input::{Acts, Binding, Player, TurnsBy};
 use laurus_interface::{Given, Inked, Interface, Language, Speech};
-use laurus_platform::{Caps, Rumble, WiredPad, Wirings};
+use laurus_platform::{Caps, Event, Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, Helped, Lens, MadeWhole, Renderer, Shutter, View};
 
 use super::Stage;
@@ -19,10 +19,11 @@ use crate::{
     rumble::felt_in,
     settings::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
-        HELPED_TO_SEE, INVERT, INVERT_STICK, KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, MOTION_BLUR,
-        NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
-        SUBTITLES, Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, effort,
-        heard_through, helped_to_see, language, read_as_asked, times_larger,
+        HELPED_TO_SEE, INVERT, INVERT_MOTION_X, INVERT_MOTION_Y, INVERT_STICK,
+        KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, MOTION_AIM, MOTION_BLUR, MOTION_SPEED, NETWORK,
+        Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES,
+        Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act, effort,
+        heard_through, helped_to_see, how_motion_acts, language, read_as_asked, times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -36,7 +37,7 @@ use crate::{
     },
     verbs::player,
     voices::{HeardIn, VoicedIn, VoicesWished, voices_asked_for_in},
-    walk::SWIVEL,
+    walk::{AIM, SWIVEL},
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +96,39 @@ impl Stage {
             .resource_mut::<Bound>()
             .0
             .leans_by(SWIVEL, [of_a_lean_that_is_squared, upward]);
+    }
+
+    pub(crate) fn follow_the_motion(&mut self) {
+        let speed = self.setting(MOTION_SPEED);
+        let along = |inverted: Setting| {
+            if self.setting(inverted) == 0.0 {
+                speed
+            } else {
+                -speed
+            }
+        };
+        let by = TurnsBy {
+            times: [along(INVERT_MOTION_X), along(INVERT_MOTION_Y)],
+            acts: if self.is_still() {
+                Some(Acts::Never)
+            } else {
+                self.preferences.said(MOTION_AIM).map(how_motion_acts)
+            },
+        };
+
+        self.game.world.resource_mut::<Bound>().0.turns_by(AIM, by);
+    }
+
+    pub(crate) fn wants_motion(&self) -> bool {
+        !self.is_still() && self.game.world.resource::<Bound>().0.wants_motion()
+    }
+
+    pub(crate) fn learns_how_pads_rest(&mut self, events: &[Event]) {
+        let controls = &mut self.game.world.resource_mut::<Bound>().0;
+
+        for event in events {
+            controls.learn_how_a_pad_rests(event);
+        }
     }
 
     pub(crate) fn follow_how_one_crouches(&mut self) {
@@ -482,6 +516,16 @@ impl Stage {
             return self.preferences.said(setting).unwrap_or(asked);
         }
 
+        if setting == MOTION_AIM {
+            let made = || {
+                let controls = &self.game.world.resource::<Bound>().0;
+
+                chosen_to_act(controls.made_to_act(AIM))
+            };
+
+            return self.preferences.said(MOTION_AIM).unwrap_or_else(made);
+        }
+
         if setting == CROUCH {
             let world = &self.game.world;
             let as_made = || {
@@ -560,6 +604,15 @@ impl Stage {
     }
 
     pub fn bindings(&self) -> Vec<Binding> {
+        let heeds_what_is_held = how_motion_acts(self.setting(MOTION_AIM)).heeds_what_is_held();
+        let mut bindings = self.all_bindings();
+
+        bindings.retain(|binding| heeds_what_is_held || binding.action != AIM);
+
+        bindings
+    }
+
+    fn all_bindings(&self) -> Vec<Binding> {
         let mut bindings = self.game.world.resource::<Bound>().0.bindings();
 
         bindings.retain(|binding| self.is_being_made || binding.context != MAKING);
@@ -626,7 +679,7 @@ impl Stage {
                     return;
                 }
 
-                self.bindings()
+                self.all_bindings()
                     .into_iter()
                     .map(|binding| (binding, None))
                     .collect()

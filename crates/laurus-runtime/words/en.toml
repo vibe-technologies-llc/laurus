@@ -4,6 +4,7 @@ version = 1
 [engine]
 on = "On"
 off = "Off"
+pad-motion = "Pad motion"
 
 [engine.cutscenes]
 skipping-waits = "{asked} of {of} want to skip"
@@ -76,6 +77,10 @@ invert_y = "Invert mouse Y"
 stick_sensitivity = "Stick sensitivity"
 invert_stick_y = "Invert stick Y"
 stick_dead_zone = "Stick dead zone"
+motion_aim = "Aim by moving the pad"
+motion_sensitivity = "Motion sensitivity"
+invert_motion_x = "Invert motion X"
+invert_motion_y = "Invert motion Y"
 rumble = "Pad rumble"
 crouch = "Crouch"
 first_keeps_to_the_keyboard = "Player 1 keeps to the keyboard"
@@ -106,6 +111,12 @@ tritanopia = "Tritanopia"
 off = "Off"
 on = "On"
 when-turning-too = "When turning too"
+
+[engine.choice.motion_aim]
+off = "Off"
+always = "Always"
+while-held = "While held"
+while-not-held = "While not held"
 
 [engine.choice.heard_through]
 automatic = "Automatic"
@@ -270,6 +281,7 @@ pages = "PAGES"
 window = "WINDOW"
 
 [engine.action.at-the-wheel]
+aim-held = "Aiming by moving the pad"
 get-out = "Get out"
 handbrake = "Handbrake"
 shift-down = "Shift down"
@@ -291,6 +303,7 @@ pick-up = "Pick up or drop"
 skip-cutscene = "Skip cutscene"
 
 [engine.action.flying]
+aim-held = "Aiming by moving the pad"
 go-on-foot = "Go on foot"
 hurry = "Hurry"
 pace = "How fast one flies"
@@ -353,6 +366,7 @@ open-the-console = "Open the console"
 show-what-scripts-draw = "Show what scripts draw"
 
 [engine.action.on-foot]
+aim-held = "Aiming by moving the pad"
 crouch = "Crouch"
 fly = "Fly"
 get-in = "Get in"

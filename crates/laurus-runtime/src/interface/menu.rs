@@ -22,8 +22,8 @@ use crate::{
     person::ON_FOOT,
     screen::WINDOW as OF_THE_WINDOW,
     settings::{
-        CROUCH, Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, VOICE_LANGUAGE, WORDS,
-        opens, title_in,
+        CROUCH, Change, Kind, LANGUAGE, Listening, MOTION_AIM, Page, Setting, UPSCALER,
+        VOICE_LANGUAGE, WORDS, opens, title_in,
     },
     sketches::MAKING,
     speech::engine::{EngineWords, said_by_the_name},
@@ -1281,6 +1281,12 @@ impl Menu {
 
         if setting == LANGUAGE {
             stage.follow_the_language();
+            self.build(stage, true);
+
+            return;
+        }
+
+        if setting == MOTION_AIM {
             self.build(stage, true);
 
             return;

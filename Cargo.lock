@@ -3762,6 +3762,7 @@ dependencies = [
 name = "laurus-input"
 version = "0.1.0"
 dependencies = [
+ "glam 0.34.4",
  "laurus-fuzz",
  "laurus-platform",
  "thiserror 2.0.24",

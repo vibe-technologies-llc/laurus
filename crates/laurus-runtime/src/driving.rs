@@ -24,7 +24,7 @@ use crate::{
     net::{input::Gets, leading::Led},
     person::Person,
     rumble::Rumbling,
-    walk::{SWIVEL, swivels},
+    walk::{AIM, SWIVEL, aims, swivels},
 };
 
 pub const DRIVING: &str = "at-the-wheel";
@@ -63,6 +63,7 @@ pub fn driving() -> Context {
     Context::default()
         .with(LOOK, Reads::Push { times: 1.0 })
         .with(SWIVEL, swivels())
+        .with(AIM, aims(Vec::new()))
         .with(
             THROTTLE,
             Reads::between(

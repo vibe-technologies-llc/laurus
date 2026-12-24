@@ -3,18 +3,21 @@ use std::{
     iter, mem,
 };
 
-use laurus_platform::{Event, MOST_PADS, PadId, PadState, Press};
+use laurus_platform::{Event, MOST_PADS, Motion, PadId, PadState, Press};
 
 use crate::{
     afar::{Far, FromAfar, Since},
     ears::{Ears, Heard, PressedOnce, is_a_key},
     input::{Apart, Input, Now, Word},
     listening::Listening,
+    motion::Steady,
     players::{Player, Players, Taken},
     source::Source,
     stays::Stays,
     written::Wishes,
 };
+
+pub const HELD: &str = "held";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reads {
@@ -37,6 +40,26 @@ pub enum Reads {
         less: Vec<Source>,
         more: Vec<Source>,
     },
+    Turn {
+        times: f32,
+        acts: Acts,
+        held: Vec<Source>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Acts {
+    #[default]
+    Never,
+    Always,
+    WhileHeld,
+    WhileNotHeld,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TurnsBy {
+    pub times: [f32; 2],
+    pub acts: Option<Acts>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -57,6 +80,7 @@ pub struct Controls {
     pub(crate) defaults: BTreeMap<&'static str, Context>,
     pub(crate) pointer: Option<[f32; 2]>,
     leaning: BTreeMap<&'static str, [f32; 2]>,
+    turning: BTreeMap<&'static str, TurnsBy>,
     entered: Vec<&'static str>,
     heard_only_by: BTreeMap<&'static str, BTreeSet<Player>>,
     everyone: Ears,
@@ -64,6 +88,7 @@ pub struct Controls {
     far: BTreeMap<Player, Far>,
     players: Players,
     pub(crate) pads: BTreeMap<PadId, PadState>,
+    steadies: BTreeMap<PadId, Steady>,
     keys_are_typed_with: bool,
     pub(crate) listening: Listening,
     pub(crate) wishes: Wishes,
@@ -77,9 +102,54 @@ struct Audible<'a> {
     taken: &'a BTreeSet<Source>,
     is_said_with_another: BTreeSet<Source>,
     push_is_taken: bool,
+    turn_is_taken: bool,
     keys_are_typed_with: bool,
     stays: &'a Stays,
     leaning: &'a BTreeMap<&'static str, [f32; 2]>,
+    turning: &'a BTreeMap<&'static str, TurnsBy>,
+}
+
+impl Acts {
+    pub const ALL: [(&'static str, Self); 4] = [
+        ("never", Self::Never),
+        ("always", Self::Always),
+        ("while-held", Self::WhileHeld),
+        ("while-not-held", Self::WhileNotHeld),
+    ];
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, acts)| *acts)
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::ALL
+            .iter()
+            .find(|(_, acts)| *acts == self)
+            .map_or("", |(name, _)| *name)
+    }
+
+    pub const fn heeds_what_is_held(self) -> bool {
+        matches!(self, Self::WhileHeld | Self::WhileNotHeld)
+    }
+
+    const fn now(self, is_held: bool) -> bool {
+        match self {
+            Self::Never => false,
+            Self::Always => true,
+            Self::WhileHeld => is_held,
+            Self::WhileNotHeld => !is_held,
+        }
+    }
+}
+
+impl TurnsBy {
+    pub const AS_MADE: Self = Self {
+        times: [1.0; 2],
+        acts: None,
+    };
 }
 
 impl Reads {
@@ -119,6 +189,14 @@ impl Reads {
         }
     }
 
+    pub const fn turn(times: f32) -> Self {
+        Self::Turn {
+            times,
+            acts: Acts::Always,
+            held: Vec::new(),
+        }
+    }
+
     pub fn sides(&self) -> Vec<(&'static str, &Vec<Source>)> {
         match self {
             Self::Button(sources) => vec![("", sources)],
@@ -139,13 +217,31 @@ impl Reads {
                 ("forward", forward),
             ],
 
+            Self::Turn { held, .. } => vec![(HELD, held)],
             Self::Push { .. } => Vec::new(),
         }
     }
 
+    pub fn held_to_turn(&self) -> Option<&[Source]> {
+        match self {
+            Self::Turn { held, .. } => Some(held),
+            _ => None,
+        }
+    }
+
+    const fn acts(&self) -> Option<Acts> {
+        match self {
+            Self::Turn { acts, .. } => Some(*acts),
+            _ => None,
+        }
+    }
+
     fn sources(&self) -> impl Iterator<Item = Source> {
+        let only_heeds = matches!(self, Self::Turn { .. });
+
         self.sides()
             .into_iter()
+            .filter(move |_| !only_heeds)
             .flat_map(|(_, sources)| sources.clone())
     }
 }
@@ -267,9 +363,32 @@ impl Audible<'_> {
         }
     }
 
+    const fn is_kept_from_turning(&self) -> bool {
+        self.push_is_taken || self.turn_is_taken
+    }
+
+    fn acts_now(
+        &self,
+        (action, acts): (&Word, Acts),
+        held: &[Source],
+        pressed_once: &PressedOnce,
+    ) -> bool {
+        let is_held = if self.stays.asks_it_of(self.context, action, HELD) {
+            self.of_a_side((action, HELD), held, pressed_once) > 0.0
+        } else {
+            self.is_held(held)
+        };
+
+        !self.is_kept_from_turning() && acts.now(is_held)
+    }
+
     fn may_be_asked_by_name(&self, reads: &Reads) -> bool {
         if matches!(reads, Reads::Push { .. }) {
             return !self.push_is_taken;
+        }
+
+        if matches!(reads, Reads::Turn { .. }) {
+            return !self.is_kept_from_turning();
         }
 
         let mut sources = reads.sources().peekable();
@@ -289,7 +408,7 @@ impl Audible<'_> {
         }
 
         let by = match reads {
-            Reads::Push { .. } | Reads::Wheel { .. } => pushed,
+            Reads::Push { .. } | Reads::Wheel { .. } | Reads::Turn { .. } => pushed,
             Reads::Button(_) => held,
             Reads::Between { .. } | Reads::Way { .. } => held.or(struck),
         }
@@ -365,6 +484,22 @@ impl Audible<'_> {
 
             Reads::Push { .. } if self.push_is_taken => moved([0.0; 2]),
             Reads::Push { times } => moved(self.heard.pushed.map(|part| part * times)),
+
+            Reads::Turn { times, acts, held } => {
+                let by = self
+                    .turning
+                    .get(action.as_ref())
+                    .unwrap_or(&TurnsBy::AS_MADE);
+                let acts = by.acts.unwrap_or(*acts);
+
+                if self.acts_now((action, acts), held, pressed_once) {
+                    let [right, down] = self.heard.turned.map(|part| part * times);
+
+                    moved([right * by.times[0], down * by.times[1]])
+                } else {
+                    moved([0.0; 2])
+                }
+            }
 
             Reads::Wheel { times, less, more } => {
                 let notches = |sources: &[Source]| -> f32 {
@@ -614,6 +749,37 @@ impl Controls {
         }
     }
 
+    pub fn turns_by(&mut self, action: &'static str, by: TurnsBy) {
+        if by.times.iter().all(|times| times.is_finite()) {
+            self.turning.insert(action, by);
+        }
+    }
+
+    pub fn made_to_act(&self, action: &str) -> Acts {
+        self.contexts
+            .values()
+            .filter_map(|context| context.reads(action)?.acts())
+            .find(|acts| *acts != Acts::Never)
+            .unwrap_or_default()
+    }
+
+    pub fn how_it_acts(&self, action: &str, reads: &Reads) -> Option<Acts> {
+        let said = self.turning.get(action).and_then(|by| by.acts);
+
+        reads.acts().map(|made| said.unwrap_or(made))
+    }
+
+    pub fn wants_motion(&self) -> bool {
+        self.contexts.values().any(|context| self.turns_in(context))
+    }
+
+    fn turns_in(&self, context: &Context) -> bool {
+        context.actions.iter().any(|(action, reads)| {
+            self.how_it_acts(action, reads)
+                .is_some_and(|acts| acts != Acts::Never)
+        })
+    }
+
     pub fn let_go(&mut self) {
         self.hear(&Event::Focused(false));
         self.hear(&Event::PointerLeft);
@@ -656,8 +822,11 @@ impl Controls {
             Event::PadGone { pad } => {
                 self.players.has_gone(*pad);
                 self.pads.remove(pad);
+                self.steadies.remove(pad);
                 self.follow_who_plays();
             }
+
+            Event::PadMoved { pad, motion } => self.feel_a_pad_turned(*pad, motion),
 
             Event::Focused(false) => {
                 self.pads.clear();
@@ -687,6 +856,32 @@ impl Controls {
         }
 
         self.everyone.hear(news, self.keys_are_typed_with);
+    }
+
+    pub fn learn_how_a_pad_rests(&mut self, event: &Event) {
+        if let Event::PadMoved { pad, motion } = event {
+            self.steadied(*pad, motion);
+        }
+    }
+
+    fn steadied(&mut self, pad: PadId, motion: &Motion) -> Option<[f32; 2]> {
+        let is_one_too_many = !self.steadies.contains_key(&pad) && self.steadies.len() >= MOST_PADS;
+
+        (!is_one_too_many).then(|| self.steadies.entry(pad).or_default().turns(motion))
+    }
+
+    fn feel_a_pad_turned(&mut self, pad: PadId, motion: &Motion) {
+        let Some(turned) = self.steadied(pad, motion) else {
+            return;
+        };
+
+        self.everyone.feel_a_turn(turned);
+
+        if let Some(player) = self.players.whose(pad)
+            && let Some(ears) = self.apart.get_mut(&player)
+        {
+            ears.feel_a_turn(turned);
+        }
     }
 
     fn hear_a_pad(&mut self, pad: PadId, event: &Event) {
@@ -810,12 +1005,14 @@ impl Controls {
 
     pub fn keep_the_players_of(&mut self, before: &Self) {
         self.players.stay_seated_as_in(&before.players);
+        self.steadies.clone_from(&before.steadies);
         self.follow_who_plays();
     }
 
     pub fn have_these_pads(&mut self, there: &[PadId]) {
         self.players.have_these_pads(there);
         self.pads.retain(|pad, _| there.contains(pad));
+        self.steadies.retain(|pad, _| there.contains(pad));
         self.follow_who_plays();
     }
 
@@ -831,6 +1028,7 @@ impl Controls {
         let mut pressed_once = heard.pressed_once.clone();
         let mut taken = BTreeSet::new();
         let mut push_is_taken = false;
+        let mut turn_is_taken = false;
         let mut input = Input::default();
 
         for entered in self.entered.iter().rev() {
@@ -853,9 +1051,11 @@ impl Controls {
                 taken: &taken,
                 is_said_with_another: is_said_with_another.clone(),
                 push_is_taken,
+                turn_is_taken,
                 keys_are_typed_with: self.keys_are_typed_with,
                 stays: &self.stays,
                 leaning: &self.leaning,
+                turning: &self.turning,
             };
 
             for (action, reads) in &context.actions {
@@ -877,6 +1077,8 @@ impl Controls {
             for reads in context.actions.values() {
                 push_is_taken |= matches!(reads, Reads::Push { .. });
             }
+
+            turn_is_taken |= self.turns_in(context);
 
             taken.extend(context.sources());
             taken.extend(is_said_with_another);

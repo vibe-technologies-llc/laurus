@@ -12,7 +12,7 @@ use bevy_ecs::{
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_input::{Context, Controls, Input, Player, Reads, Source};
 use laurus_physics::{Doing, Seating, Walker, Walking};
-use laurus_platform::{Key, PadButton};
+use laurus_platform::{Key, PadButton, Side};
 use laurus_render::View;
 use laurus_scene::{self as scene, Clock, Flat, Id, Kind, Place, Standing, Whole, truly_standing};
 
@@ -23,7 +23,7 @@ use crate::{
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
     net::leading::Led,
-    walk::{FLYING, SWIVEL, swivelled, swivels, walks},
+    walk::{AIM, FLYING, SWIVEL, aims, swivelled_and_aimed, swivels, walks},
 };
 
 pub const ON_FOOT: &str = "on-foot";
@@ -92,6 +92,7 @@ pub fn on_foot() -> Context {
         .with(LOOK, Reads::Push { times: 1.0 })
         .with(WALK, walks())
         .with(SWIVEL, swivels())
+        .with(AIM, aims(vec![Source::Trigger(Side::Left)]))
         .with(
             HURRY,
             Reads::button([Source::from(Key::ShiftLeft), PadButton::LeftStick.into()]),
@@ -311,9 +312,9 @@ pub fn eyes_look_around(
     for (player, person, eyes) in people.who_are_played(&seat, &companions) {
         let asked = asked.0.of(player);
         let pushed = asked.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
-        let swivelled = swivelled(asked, clock.passed);
+        let turned = swivelled_and_aimed(asked, clock.passed);
 
-        let [right, down] = [pushed[0] + swivelled[0], pushed[1] + swivelled[1]];
+        let [right, down] = [pushed[0] + turned[0], pushed[1] + turned[1]];
 
         if [right, down] == [0.0; 2] {
             continue;
@@ -562,12 +563,12 @@ mod tests {
     use std::time::Duration;
 
     use bevy_ecs::{entity::Entity, query::With};
-    use laurus_input::{Input, Now, Player};
+    use laurus_input::{Acts, Input, Now, Player, TurnsBy};
     use laurus_physics::{Solid, Walker};
-    use laurus_platform::{Event, Lean, PadButton, PadId, Position, Press, Side};
+    use laurus_platform::{Event, Lean, Motion, PadButton, PadId, Position, Press, Side};
     use laurus_scene::{Flat, Id, Known, Place, Scene, View, Whole, Written};
 
-    use super::{CrouchStays, Key, Person};
+    use super::{AIM, CrouchStays, Key, Person};
     use crate::game::{Bound, Game, Seat};
 
     const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -804,6 +805,66 @@ mod tests {
 
         assert!((0.8..1.1).contains(&over.at[0]), "{over:?}");
         assert!((1.0..1.4).contains(&over.at[1]), "{over:?}");
+    }
+
+    #[test]
+    fn eyes_turn_with_the_pad_by_the_share_asked_at_any_frame_rate_and_again_as_it_was_taped() {
+        const SAMPLE: Duration = Duration::from_millis(4);
+        const PAD: PadId = PadId(1);
+
+        let turned = |degrees_a_second: f32| Event::PadMoved {
+            pad: PAD,
+            motion: Motion {
+                radians_a_second: [0.0, -degrees_a_second.to_radians(), 0.0],
+                gravity: [0.0, -1.0, 0.0],
+                lasts: SAMPLE,
+            },
+        };
+
+        for frames_a_second in [30, 60, 144] {
+            let mut game = with_a_person_on_a_floor(true);
+            let mut again = with_a_person_on_a_floor(true);
+            let hears = |game: &mut Game, event: Event| {
+                game.world.resource_mut::<Bound>().0.hear(&event);
+            };
+
+            game.world.resource_mut::<Bound>().0.turns_by(
+                AIM,
+                TurnsBy {
+                    times: [0.5, -1.0],
+                    acts: Some(Acts::Always),
+                },
+            );
+
+            for _ in 0..300 {
+                hears(&mut game, turned(0.0));
+            }
+
+            game.record();
+
+            let mut heard = Duration::ZERO;
+            let frame = Duration::from_secs(1) / frames_a_second;
+
+            for number in 1..=frames_a_second * 2 {
+                while heard < frame * number && heard < Duration::from_secs(2) {
+                    hears(&mut game, turned(45.0));
+                    heard += SAMPLE;
+                }
+
+                game.advance(frame);
+            }
+
+            for taped in game.recorded() {
+                again.replay(&taped);
+            }
+
+            let eyes = place(&game, "eyes");
+            let replayed = place(&again, "eyes");
+
+            assert!((eyes.bearing - 45.0).abs() < 0.2, "{eyes:?}");
+            assert!(eyes.pitch.abs() < 0.05, "{eyes:?}");
+            assert_eq!(replayed.bearing, eyes.bearing);
+        }
     }
 
     #[test]
