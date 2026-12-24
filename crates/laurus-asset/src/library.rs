@@ -67,6 +67,7 @@ impl Wanted {
     }
 }
 
+#[derive(Clone)]
 pub struct Library {
     folder: PathBuf,
     wanted: Wanted,

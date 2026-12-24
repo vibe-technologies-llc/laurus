@@ -181,6 +181,8 @@ mod tables;
 mod telling;
 mod terrains;
 #[cfg(target_os = "linux")]
+mod undrawn;
+#[cfg(target_os = "linux")]
 mod upscaling;
 #[cfg(target_os = "linux")]
 mod uses;

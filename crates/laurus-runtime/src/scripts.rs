@@ -73,6 +73,7 @@ pub struct ScriptFiles {
     eye: Eye,
     written_again: Receiver<String>,
     to_take_up: BTreeSet<String>,
+    left_out: BTreeMap<String, Error>,
 }
 
 impl ScriptFiles {
@@ -84,7 +85,12 @@ impl ScriptFiles {
             eye,
             written_again,
             to_take_up: BTreeSet::new(),
+            left_out: BTreeMap::new(),
         }
+    }
+
+    pub fn take_what_was_left_out(&mut self) -> BTreeMap<String, Error> {
+        mem::take(&mut self.left_out)
     }
 
     pub fn has_rewritten_any_of(&mut self, files: &[String]) -> bool {
@@ -128,7 +134,7 @@ impl ScriptFiles {
         texts
     }
 
-    fn bring(&self, file: &str, world: &mut World) -> IsWritten {
+    fn bring(&mut self, file: &str, world: &mut World) -> IsWritten {
         self.eye.on(file);
 
         let played = world.get_resource::<FilesPlayed>().cloned();
@@ -146,7 +152,10 @@ impl ScriptFiles {
         });
 
         match read {
-            Ok(()) => tracing::info!(file, "read a script"),
+            Ok(()) => {
+                self.left_out.remove(file);
+                tracing::info!(file, "read a script");
+            }
 
             Err(error) => {
                 scripts.is_missing(file);
@@ -155,6 +164,7 @@ impl ScriptFiles {
                     file,
                     "a script is left out until it is written again"
                 );
+                self.left_out.insert(file.to_owned(), error);
             }
         }
 

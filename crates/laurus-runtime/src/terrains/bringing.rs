@@ -5,7 +5,7 @@ use std::{
 
 use laurus_asset::{
     Cooked, Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Pierced, Role, Texture, Tile,
-    TileId,
+    TileId, Touched,
 };
 use laurus_core::{Besides, span};
 use laurus_physics::{Form, Gaps};
@@ -41,7 +41,7 @@ pub struct Bringer {
     pub eye: Eye,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Laid(Vec<Covered>);
 
 pub struct Cutting {
@@ -53,14 +53,25 @@ pub struct Cutting {
 
 pub type Shaped = BTreeMap<String, Arc<Heights>>;
 
-pub struct Reshaping {
-    pub number: u64,
+pub struct Regrounding {
     pub before: Arc<Ground>,
     pub raw: Arc<Heights>,
     pub own: Option<Arc<Heights>>,
     pub holes: Option<Arc<Heights>>,
     pub lies: Lies,
     pub coverings: Vec<Covering>,
+}
+
+pub struct Grounded {
+    pub raw: Arc<Heights>,
+    pub own: Arc<Heights>,
+    pub holes: Option<Arc<Heights>>,
+    pub ground: Arc<Ground>,
+}
+
+pub struct Reshaping {
+    pub number: u64,
+    pub changes: Regrounding,
     pub laid: Laid,
     pub seen: Vec<SeenFrom>,
     pub held: BTreeSet<TileId>,
@@ -87,11 +98,8 @@ pub enum Need {
 }
 
 pub struct Made {
-    pub raw: Arc<Heights>,
-    pub own: Arc<Heights>,
-    pub holes: Option<Arc<Heights>>,
+    pub grounded: Grounded,
     pub refused: Option<String>,
-    pub ground: Arc<Ground>,
     pub covers: Vec<(MaterialId, f32)>,
     pub parcel: Parcel,
 }
@@ -100,10 +108,7 @@ pub type Tiles = Vec<(TileId, MeshId, Parcel)>;
 
 pub struct Reshaped {
     pub number: u64,
-    pub raw: Arc<Heights>,
-    pub own: Arc<Heights>,
-    pub holes: Option<Arc<Heights>>,
-    pub ground: Arc<Ground>,
+    pub grounded: Grounded,
     pub stale: BTreeSet<TileId>,
     pub tiles: Tiles,
 }
@@ -280,21 +285,15 @@ pub fn pictures_of(cover: &Cover) -> [Pictured<&str>; 3] {
     ]
 }
 
-impl Reshaping {
-    fn reshaped(self) -> laurus_render::Result<Reshaped> {
+impl Regrounding {
+    pub fn grounded(self) -> (Grounded, Touched) {
         let Self {
-            number,
             before,
             raw,
             own,
             holes,
             lies,
             mut coverings,
-            laid,
-            seen,
-            held,
-            drawn,
-            loader,
         } = self;
 
         let own = own.unwrap_or_else(|| {
@@ -313,7 +312,32 @@ impl Reshaping {
             .crossed_by(Arc::clone(&lies.roads))
             .pierced_by(lies.holes_together(&raw, holes.as_ref()));
 
-        let touched = touched.along_with(pierced);
+        let grounded = Grounded {
+            raw,
+            own,
+            holes,
+            ground: Arc::new(ground),
+        };
+
+        (grounded, touched.along_with(pierced))
+    }
+}
+
+impl Reshaping {
+    fn reshaped(self) -> laurus_render::Result<Reshaped> {
+        let Self {
+            number,
+            changes,
+            laid,
+            seen,
+            held,
+            drawn,
+            loader,
+        } = self;
+
+        let before = Arc::clone(&changes.before);
+        let (grounded, touched) = changes.grounded();
+        let ground = &grounded.ground;
 
         let stale: BTreeSet<TileId> = held
             .iter()
@@ -333,7 +357,7 @@ impl Reshaping {
             .chain(&anew)
             .copied()
             .collect();
-        let wanted = Cut::through(&ground, &seen, &held_after).wanted;
+        let wanted = Cut::through(ground, &seen, &held_after).wanted;
 
         anew.extend(wanted.into_iter().take(TILES_CUT_AT_ONCE));
 
@@ -344,11 +368,8 @@ impl Reshaping {
 
         Ok(Reshaped {
             number,
-            raw,
-            own,
-            holes,
-            tiles: all_cut(&ground, &laid, tiles)?,
-            ground: Arc::new(ground),
+            tiles: all_cut(ground, &laid, tiles)?,
+            grounded,
             stale,
         })
     }
@@ -367,6 +388,10 @@ fn gaps_of(pierced: Pierced) -> Gaps {
         corners: pierced.corners,
         triangles: pierced.triangles,
     }
+}
+
+fn covers_that_lie_on(asked: &Asked) -> &[Cover] {
+    &asked.covers[..asked.covers.len().min(MOST_LAID_OVER + 1)]
 }
 
 impl Bringer {
@@ -447,13 +472,12 @@ impl Bringer {
             .map_err(|source| Error::Asset { source })
     }
 
-    fn made(
+    pub fn grounded(
         &self,
         asked: &Asked,
         heights: Option<Arc<Heights>>,
         shaped: &Shaped,
-        mut loader: Loader,
-    ) -> Result<Made> {
+    ) -> Result<(Grounded, Option<String>)> {
         let file = &asked.terrain.heights;
 
         let raw = match heights {
@@ -475,17 +499,6 @@ impl Bringer {
                 (None, Some(file_of_holes.clone()))
             }
         };
-        let covers = &asked.covers[..];
-
-        if covers.len() > MOST_LAID_OVER + 1 {
-            tracing::warn!(
-                terrain = file,
-                most = MOST_LAID_OVER + 1,
-                "a terrain has more grounds than can lie on it; the uppermost are left out"
-            );
-        }
-
-        let covers = &covers[..covers.len().min(MOST_LAID_OVER + 1)];
         let lies = &asked.lies;
         let lay = Lay {
             across: asked.terrain.across,
@@ -496,7 +509,7 @@ impl Bringer {
         let sheets = lies.sheets(&raw, &lay);
         let not_along_a_road = asked.covers.len() - sheets.len();
 
-        let coverings: Vec<Covering> = covers
+        let coverings: Vec<Covering> = covers_that_lie_on(asked)
             .iter()
             .enumerate()
             .skip(1)
@@ -511,37 +524,71 @@ impl Bringer {
             .collect();
 
         let own = lies.own(&raw, &lay);
-        let heights = lies.together(&own);
+        let (ground, _) = Ground::among(lies.together(&own), lay, &coverings, lies.beside())
+            .crossed_by(Arc::clone(&lies.roads))
+            .pierced_by(lies.holes_together(&raw, holes.as_ref()));
 
-        let (ground, pictures) = rayon::join(
-            || {
-                let (ground, _) =
-                    Ground::among(Arc::clone(&heights), lay, &coverings, lies.beside())
-                        .crossed_by(Arc::clone(&lies.roads))
-                        .pierced_by(lies.holes_together(&raw, holes.as_ref()));
-
-                ground
-            },
-            || {
-                covers
-                    .par_iter()
-                    .map_init(
-                        || span("read covers"),
-                        |_, cover| {
-                            let [colour, relief, rough] =
-                                pictures_of(cover).map(|picture| self.picture(&picture));
-
-                            Pictures {
-                                colour,
-                                relief,
-                                rough,
-                            }
-                        },
-                    )
-                    .collect::<Vec<_>>()
-            },
+        tracing::info!(
+            terrain = file,
+            wide = raw.wide(),
+            deep = raw.deep(),
+            "brought in a terrain"
         );
+
+        Ok((
+            Grounded {
+                raw,
+                own,
+                holes,
+                ground: Arc::new(ground),
+            },
+            refused,
+        ))
+    }
+
+    fn pictures(&self, covers: &[Cover]) -> Vec<Pictures> {
+        covers
+            .par_iter()
+            .map_init(
+                || span("read covers"),
+                |_, cover| {
+                    let [colour, relief, rough] =
+                        pictures_of(cover).map(|picture| self.picture(&picture));
+
+                    Pictures {
+                        colour,
+                        relief,
+                        rough,
+                    }
+                },
+            )
+            .collect()
+    }
+
+    fn made(
+        &self,
+        asked: &Asked,
+        heights: Option<Arc<Heights>>,
+        shaped: &Shaped,
+        mut loader: Loader,
+    ) -> Result<Made> {
+        if asked.covers.len() > MOST_LAID_OVER + 1 {
+            tracing::warn!(
+                terrain = asked.terrain.heights,
+                most = MOST_LAID_OVER + 1,
+                "a terrain has more grounds than can lie on it; the uppermost are left out"
+            );
+        }
+
+        let covers = covers_that_lie_on(asked);
+
+        let (grounded, pictures) = rayon::join(
+            || self.grounded(asked, heights, shaped),
+            || self.pictures(covers),
+        );
+        let (grounded, refused) = grounded?;
         let render = |source| Error::Render { source };
+
         let materials = covers
             .iter()
             .zip(&pictures)
@@ -551,18 +598,8 @@ impl Bringer {
             .collect::<laurus_render::Result<_>>()
             .map_err(render)?;
 
-        tracing::info!(
-            terrain = file,
-            wide = heights.wide(),
-            deep = heights.deep(),
-            "brought in a terrain"
-        );
-
         Ok(Made {
-            ground: Arc::new(ground),
-            raw,
-            own,
-            holes,
+            grounded,
             refused,
             covers: materials,
             parcel: loader.parcel().map_err(render)?,

@@ -19,7 +19,7 @@ use bevy_ecs::{
 use glam::{Vec2, Vec3};
 use laurus_asset::{Area, Ground, Heights, Library, PatchId, Sowing, Wanted};
 use laurus_core::span;
-use laurus_physics::{Grows, Stature, Stem, Thicket};
+use laurus_physics::{Grows, Solid, Stature, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
 use laurus_scene::{Row, Standing, Strewn};
 
@@ -115,6 +115,7 @@ pub struct Strewing {
     boxes: Boxes,
     held: BTreeMap<Entity, Held>,
     dresses: BTreeMap<String, Dress>,
+    statures: BTreeMap<String, Stature>,
     written: BTreeMap<String, u32>,
     shaped: Shaped,
     missing: BTreeSet<String>,
@@ -512,6 +513,7 @@ impl Strewing {
             boxes: Boxes::default(),
             held: BTreeMap::new(),
             dresses: BTreeMap::new(),
+            statures: BTreeMap::new(),
             written: BTreeMap::new(),
             shaped: Shaped::new(),
             missing: BTreeSet::new(),
@@ -646,7 +648,8 @@ impl Strewing {
             let stature = self
                 .dresses
                 .get(&asked.strewn.model)
-                .map(|dress| dress.stature);
+                .map(|dress| dress.stature)
+                .or_else(|| self.statures.get(&asked.strewn.model).copied());
             let Ok(mut entity) = entities.get_entity_mut(*entity) else {
                 continue;
             };
@@ -817,6 +820,84 @@ impl Strewing {
         }
     }
 
+    fn sown(&mut self, asked: Asked, sowing: Sowing) -> Field {
+        self.fields_made += 1;
+
+        let sowing = Arc::new(sowing);
+
+        Field {
+            grows: Arc::new(Growing {
+                ground: Arc::clone(&asked.ground),
+                sowing: Arc::clone(&sowing),
+            }),
+            asked,
+            sowing,
+            number: self.fields_made,
+            sown: BTreeMap::new(),
+            near: Vec::new(),
+            lacks: Vec::new(),
+            is_followed: false,
+        }
+    }
+
+    fn sows_unseen(&mut self, asked: &Asked) -> Result<Field> {
+        let file = &asked.strewn.model;
+
+        if !self.statures.contains_key(file) {
+            let stature = self.bringer.stature(file)?;
+
+            self.statures.insert(file.clone(), stature);
+        }
+
+        let sowing = self.bringer.sowing(&asked.strewn, &self.shaped)?;
+
+        Ok(self.sown(asked.clone(), sowing))
+    }
+
+    pub fn follow_with_no_picture(&mut self, entities: &mut Entities, terrains: &Terrains) {
+        self.boxes.follow(entities, false, true);
+
+        let mut asked = self.asked(entities, terrains);
+
+        asked.retain(|stands| entities.get::<Solid>(stands.entity).is_some());
+        self.held
+            .retain(|entity, _| asked.iter().any(|stands| stands.entity == *entity));
+
+        for Stands { entity, asked, .. } in asked {
+            let is_asked = self
+                .held
+                .get(&entity)
+                .is_some_and(|held| held.is_asked(&asked));
+
+            if is_asked {
+                continue;
+            }
+
+            let held = match self.sows_unseen(&asked) {
+                Ok(field) => Held {
+                    stands: Some(field),
+                    ..Held::default()
+                },
+
+                Err(error) => {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "what is strewn about is left out"
+                    );
+
+                    Held {
+                        given_up: Some(asked),
+                        ..Held::default()
+                    }
+                }
+            };
+
+            self.held.insert(entity, held);
+        }
+
+        self.can_be_felt(entities);
+    }
+
     fn take_in(&mut self, brought: Brought, waited: &Waited, world: &mut World) -> Result<()> {
         let render = |source| Error::Render { source };
 
@@ -843,22 +924,7 @@ impl Strewing {
             }
 
             (Brought::Sowing(sowing), Waited::Sowing { entity, asked }) => {
-                self.fields_made += 1;
-
-                let sowing = Arc::new(sowing);
-                let field = Field {
-                    asked: asked.clone(),
-                    grows: Arc::new(Growing {
-                        ground: Arc::clone(&asked.ground),
-                        sowing: Arc::clone(&sowing),
-                    }),
-                    sowing,
-                    number: self.fields_made,
-                    sown: BTreeMap::new(),
-                    near: Vec::new(),
-                    lacks: Vec::new(),
-                    is_followed: false,
-                };
+                let field = self.sown(asked.clone(), sowing);
                 let held = self.held.entry(*entity).or_default();
 
                 held.given_up = None;

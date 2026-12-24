@@ -13,10 +13,12 @@ use crate::{
     project::Opened,
     regions::{Regions, with_the_regions},
     roots::Roots,
+    saves::Saved,
     scripts::ScriptFiles,
     shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
     stage::{Changed, Folders, Owed, begun_or_come_back, watched},
+    undrawn::{FollowedUndrawn, Undrawn, with_what_is_undrawn},
     voices::{VoicedIn, VoicesOfTheGame},
     watch::Watcher,
 };
@@ -29,6 +31,12 @@ pub struct Scenario {
     owed: Owed,
 }
 
+#[derive(Default)]
+struct Beginning {
+    undrawn: Option<Undrawn>,
+    saved: Option<Saved>,
+}
+
 impl Scenario {
     pub fn open(path: &Path, folders: &Folders, game: Game) -> Result<Self> {
         let project = Opened::around(path);
@@ -38,7 +46,39 @@ impl Scenario {
 
         let began = folded.opened_with_regions(path, game.registry())?;
 
-        Self::begun(began, (prefabs, folded), (project, roots), game)
+        Self::begun(
+            began,
+            (prefabs, folded),
+            (project, roots),
+            game,
+            Beginning::default(),
+        )
+    }
+
+    pub fn open_undrawn(
+        path: &Path,
+        folders: &Folders,
+        saved: Option<Saved>,
+        game: Game,
+    ) -> Result<Self> {
+        let project = Opened::around(path);
+        let roots = Roots::of(path, project.as_ref(), &folders.sources);
+        let prefabs = PrefabFiles::within(roots.clone());
+        let mut folded = prefabs.clone().leaving_regions_folded();
+
+        let began = folded.opened_with_regions(path, game.registry())?;
+        let undrawn = Undrawn::within(&roots, folders.library.clone());
+
+        Self::begun(
+            began,
+            (prefabs, folded),
+            (project, roots),
+            game,
+            Beginning {
+                undrawn: Some(undrawn),
+                saved,
+            },
+        )
     }
 
     pub fn of_what_is_edited(
@@ -56,7 +96,13 @@ impl Scenario {
 
         Ok(Self {
             written: scene.clone(),
-            ..Self::begun(began, (prefabs.clone(), folded), (project, roots), game)?
+            ..Self::begun(
+                began,
+                (prefabs.clone(), folded),
+                (project, roots),
+                game,
+                Beginning::default(),
+            )?
         })
     }
 
@@ -73,6 +119,7 @@ impl Scenario {
         (prefabs, folded): (PrefabFiles, PrefabFiles),
         (project, roots): (Option<Opened>, Roots),
         mut game: Game,
+        Beginning { mut undrawn, saved }: Beginning,
     ) -> Result<Self> {
         let words = WordFiles::within(
             roots.clone(),
@@ -100,14 +147,26 @@ impl Scenario {
 
         SharedValueFiles::within(roots.clone(), &Watcher::default()).lends_them_to(&mut game.world);
 
+        if let Some(undrawn) = &mut undrawn {
+            undrawn.brings_what_is_written(&began.scene, &mut game.world)?;
+        }
+
         game.world.insert_resource(prefabs);
-        begun_or_come_back(&mut game, &began, folded, None)?;
+        begun_or_come_back(&mut game, &began, folded, saved)?;
         with_the_regions(&mut game.world, Regions::settle);
 
         let mut scripts = ScriptFiles::within(roots, &Watcher::default());
 
-        scripts.bring_what_is_asked_for(&mut game.world);
-        game.advance(Duration::ZERO);
+        if let Some(mut undrawn) = undrawn {
+            undrawn.follow(&mut game.world);
+            game.advance(Duration::ZERO);
+            undrawn.follow(&mut game.world);
+            undrawn.has_found()?;
+            game.world.insert_resource(FollowedUndrawn::from(undrawn));
+        } else {
+            scripts.bring_what_is_asked_for(&mut game.world);
+            game.advance(Duration::ZERO);
+        }
 
         Ok(Self {
             game,
@@ -123,13 +182,24 @@ impl Scenario {
 
         self.game
             .hear(events, Area::whole(Size { width, height }), &|_| None);
-        self.scripts.bring_what_is_asked_for(&mut self.game.world);
+        self.brings_its_scripts();
         self.game.advance(passed);
+    }
+
+    fn brings_its_scripts(&mut self) {
+        if !self.game.world.contains_resource::<FollowedUndrawn>() {
+            self.scripts.bring_what_is_asked_for(&mut self.game.world);
+        }
+    }
+
+    pub fn what_went_wrong(&mut self) -> Result<()> {
+        with_what_is_undrawn(&mut self.game.world, |undrawn, _| undrawn.has_found())
+            .unwrap_or(Ok(()))
     }
 
     pub fn replay(&mut self, tape: &[Taped]) {
         for frame in tape {
-            self.scripts.bring_what_is_asked_for(&mut self.game.world);
+            self.brings_its_scripts();
             self.game.replay(frame);
         }
     }

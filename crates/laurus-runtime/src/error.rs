@@ -456,6 +456,10 @@ pub enum Error {
         #[source]
         source: laurus_script::Error,
     },
+    #[error(
+        "{id} is a sprite that breaks, and its picture is cut into pieces by a graphics device, which a test plays without"
+    )]
+    CutOnADevice { id: laurus_scene::Id },
     #[error("the scene has no view named {name}")]
     NoSuchView { name: String },
     #[error("a capture could not be encoded")]

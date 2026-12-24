@@ -31,8 +31,8 @@ use crate::{
     roots::Roots,
     terrains::{
         bringing::{
-            BARE, Bringer, Brought, Cutting, Laid, Need, Reshaped, Reshaping, TILES_CUT_AT_ONCE,
-            Tiles, covering_of,
+            BARE, Bringer, Brought, Cutting, Grounded, Laid, Need, Regrounding, Reshaped,
+            Reshaping, TILES_CUT_AT_ONCE, Tiles, covering_of,
         },
         detail::{Cut, SeenFrom},
         lying::{Lies, Spread, Theirs, Ways, alike, all_that_lead},
@@ -68,10 +68,7 @@ struct Tiled {
 
 struct ShapeToCome {
     asked: Asked,
-    raw: Arc<Heights>,
-    own: Arc<Heights>,
-    holes: Option<Arc<Heights>>,
-    ground: Arc<Ground>,
+    grounded: Grounded,
     stale: BTreeSet<TileId>,
     tiles: BTreeMap<TileId, Tiled>,
 }
@@ -84,7 +81,7 @@ struct State {
     numbers: [u64; 3],
     ground: Arc<Ground>,
     laid: Laid,
-    covers: ParcelId,
+    covers: Option<ParcelId>,
     tiles: BTreeMap<TileId, Tiled>,
     to_come: Option<ShapeToCome>,
     seen: Vec<SeenFrom>,
@@ -269,7 +266,7 @@ impl ShapeToCome {
             .iter()
             .chain([&whole])
             .filter(|tile| self.stale.contains(tile) && !self.tiles.contains_key(tile))
-            .filter(|tile| !self.ground.is_all_open(**tile))
+            .filter(|tile| !self.grounded.ground.is_all_open(**tile))
             .copied()
             .collect()
     }
@@ -291,7 +288,7 @@ impl State {
     fn lacks(&self) -> Option<(&Arc<Ground>, Vec<TileId>)> {
         let (ground, tiles) = match &self.to_come {
             Some(to_come) => (
-                &to_come.ground,
+                &to_come.grounded.ground,
                 to_come.lacks(&self.cut, self.ground.whole()),
             ),
 
@@ -329,10 +326,22 @@ impl State {
             }
         }
 
+        self.stands_on(shape.asked, shape.grounded, numbered);
+        self.is_cut();
+    }
+
+    fn stands_on(&mut self, asked: Asked, grounded: Grounded, numbered: &mut u64) {
+        let Grounded {
+            raw,
+            own,
+            holes,
+            ground,
+        } = grounded;
+
         let are_as_before = [
-            Arc::ptr_eq(&self.own, &shape.own),
-            Arc::ptr_eq(self.ground.relief(), shape.ground.relief()),
-            are_the_same(self.holes.as_ref(), shape.holes.as_ref()),
+            Arc::ptr_eq(&self.own, &own),
+            Arc::ptr_eq(self.ground.relief(), ground.relief()),
+            are_the_same(self.holes.as_ref(), holes.as_ref()),
         ];
 
         for (number, is_as_before) in self.numbers.iter_mut().zip(are_as_before) {
@@ -342,15 +351,14 @@ impl State {
             }
         }
 
-        self.asked = shape.asked;
-        self.raw = shape.raw;
-        self.own = shape.own;
-        self.holes = shape.holes;
-        self.ground = shape.ground;
-        self.is_cut();
+        self.asked = asked;
+        self.raw = raw;
+        self.own = own;
+        self.holes = holes;
+        self.ground = ground;
     }
 
-    fn reshaped_to(&self, asked: &Asked, shaped: &Shaped, world: &World) -> Option<Reshaping> {
+    fn regrounded_to(&self, asked: &Asked, shaped: &Shaped) -> Option<Regrounding> {
         if !asked.is_dressed_as(&self.asked, shaped) {
             return None;
         }
@@ -393,14 +401,20 @@ impl State {
             })
             .collect();
 
-        Some(Reshaping {
-            number: self.number,
+        Some(Regrounding {
             before: Arc::clone(&self.ground),
             raw: Arc::clone(raw),
             own,
             holes: holes.cloned(),
             lies: asked.lies.clone(),
             coverings,
+        })
+    }
+
+    fn reshaped_to(&self, asked: &Asked, shaped: &Shaped, world: &World) -> Option<Reshaping> {
+        Some(Reshaping {
+            number: self.number,
+            changes: self.regrounded_to(asked, shaped)?,
             laid: self.laid.clone(),
             seen: self.seen.clone(),
             held: self.tiles.keys().copied().collect(),
@@ -450,7 +464,9 @@ impl State {
             world.let_go(tiled.parcel);
         }
 
-        world.let_go(self.covers);
+        if let Some(covers) = self.covers {
+            world.let_go(covers);
+        }
     }
 }
 
@@ -498,7 +514,7 @@ impl Terrains {
                     .tiles
                     .values()
                     .map(|tiled| tiled.parcel)
-                    .chain([state.covers])
+                    .chain(state.covers)
             })
             .map(|parcel| world.least_bytes_of(parcel))
             .sum()
@@ -1105,15 +1121,7 @@ impl Terrains {
         }
     }
 
-    fn take_in(
-        &mut self,
-        brought: Brought,
-        need: &Waited,
-        entities: &mut Entities,
-        world: &mut World,
-    ) -> Result<()> {
-        let render = |source| Error::Render { source };
-
+    fn takes_what_is_felt(&mut self, brought: Brought, need: &Waited, entities: &mut Entities) {
         match (brought, need) {
             (Brought::Form { heights, form }, Waited::Form { file, written }) => {
                 if self.how_often_written(file) == *written {
@@ -1135,6 +1143,138 @@ impl Terrains {
                 }
             }
 
+            _ => {}
+        }
+    }
+
+    fn stood_on(&mut self, asked: Asked, grounded: Grounded) -> State {
+        let Grounded {
+            raw,
+            own,
+            holes,
+            ground,
+        } = grounded;
+
+        self.states_made += 1;
+        self.things_numbered += 3;
+
+        State {
+            asked,
+            raw,
+            own,
+            holes,
+            numbers: [2, 1, 0].map(|before| self.things_numbered - before),
+            ground,
+            laid: Laid::default(),
+            covers: None,
+            tiles: BTreeMap::new(),
+            to_come: None,
+            seen: Vec::new(),
+            cut: Cut::default(),
+            number: self.states_made,
+        }
+    }
+
+    fn grounds_unseen(&mut self, entity: Entity, asked: Asked) {
+        let file = asked.terrain.heights.clone();
+        let written = asked.written.get(&file).copied().unwrap_or(0);
+
+        let known = self.known_heights(&file, written);
+        let held = self.held.entry(entity).or_default();
+
+        let regrounding = held
+            .stands
+            .as_ref()
+            .and_then(|state| state.regrounded_to(&asked, &self.shaped));
+
+        if let (Some(state), Some(regrounding)) = (&mut held.stands, regrounding) {
+            let (grounded, _) = regrounding.grounded();
+
+            state.stands_on(asked, grounded, &mut self.things_numbered);
+
+            return;
+        }
+
+        match self.bringer.grounded(&asked, known, &self.shaped) {
+            Ok((grounded, refused)) => {
+                self.missing.extend(refused);
+                self.heights
+                    .insert(file, (written, Arc::clone(&grounded.raw)));
+
+                let state = self.stood_on(asked, grounded);
+
+                self.held.insert(
+                    entity,
+                    Held {
+                        stands: Some(state),
+                        ..Held::default()
+                    },
+                );
+            }
+
+            Err(error) => self.leaves_out(Waited::Made { entity, asked }, &error),
+        }
+    }
+
+    pub fn follow_with_no_picture(&mut self, entities: &mut Entities) {
+        self.keeps_what_went_beside = true;
+
+        loop {
+            let asked = self.asked(entities);
+
+            self.held
+                .retain(|entity, _| asked.iter().any(|(stands, ..)| stands == entity));
+
+            let otherwise: Vec<(Entity, Asked)> = asked
+                .iter()
+                .filter(|(entity, asked, _)| {
+                    !self
+                        .held
+                        .get(entity)
+                        .is_some_and(|held| held.is_asked(asked))
+                })
+                .map(|(entity, asked, _)| (*entity, asked.clone()))
+                .collect();
+
+            if !otherwise.is_empty() {
+                for (entity, asked) in otherwise {
+                    self.grounds_unseen(entity, asked);
+                }
+
+                continue;
+            }
+
+            self.sends_for_a_form(&asked);
+            self.sends_for_what_is_laid_otherwise(&asked, entities);
+
+            let Some(Coming { thread, need }) = self.forming.take() else {
+                return;
+            };
+
+            match thread
+                .join()
+                .unwrap_or_else(|why| panic::resume_unwind(why))
+            {
+                Ok(brought) => self.takes_what_is_felt(brought, &need, entities),
+                Err(error) => self.leaves_out(need, &error),
+            }
+        }
+    }
+
+    fn take_in(
+        &mut self,
+        brought: Brought,
+        need: &Waited,
+        entities: &mut Entities,
+        world: &mut World,
+    ) -> Result<()> {
+        let render = |source| Error::Render { source };
+
+        match (brought, need) {
+            (brought @ (Brought::Form { .. } | Brought::Laid(_)), need) => {
+                self.takes_what_is_felt(brought, need, entities);
+            }
+
             (Brought::Made(made), Waited::Made { entity, asked }) => {
                 let file = &asked.terrain.heights;
                 let written = asked.written.get(file).copied().unwrap_or(0);
@@ -1143,27 +1283,15 @@ impl Terrains {
 
                 if self.how_often_written(file) == written {
                     self.heights
-                        .insert(file.clone(), (written, Arc::clone(&made.raw)));
+                        .insert(file.clone(), (written, Arc::clone(&made.grounded.raw)));
                 }
 
                 self.missing.extend(made.refused);
-                self.states_made += 1;
-                self.things_numbered += 3;
 
                 let state = State {
-                    asked: asked.clone(),
-                    raw: made.raw,
-                    own: made.own,
-                    holes: made.holes,
-                    numbers: [2, 1, 0].map(|before| self.things_numbered - before),
-                    ground: made.ground,
                     laid,
-                    covers,
-                    tiles: BTreeMap::new(),
-                    to_come: None,
-                    seen: Vec::new(),
-                    cut: Cut::default(),
-                    number: self.states_made,
+                    covers: Some(covers),
+                    ..self.stood_on(asked.clone(), made.grounded)
                 };
 
                 let held = self.held.entry(*entity).or_default();
@@ -1191,10 +1319,7 @@ impl Terrains {
             (
                 Brought::Reshaped(Reshaped {
                     number,
-                    raw,
-                    own,
-                    holes,
-                    ground,
+                    grounded,
                     stale,
                     tiles,
                 }),
@@ -1206,10 +1331,7 @@ impl Terrains {
                     Some(state) => {
                         state.to_come = Some(ShapeToCome {
                             asked: asked.clone(),
-                            raw,
-                            own,
-                            holes,
-                            ground,
+                            grounded,
                             stale,
                             tiles: tiles.into_iter().collect(),
                         });

@@ -504,6 +504,17 @@ impl Held {
         })
     }
 
+    fn form_needed(&self, cast: Cast) -> Option<Need> {
+        let drawn = self.plan.drawn.as_ref()?;
+        let known = self.felt.as_ref().filter(|felt| felt.cast == cast);
+
+        Some(Need::Form {
+            drawn: Arc::clone(drawn),
+            cast,
+            known: known.map(|felt| felt.parts.clone()).unwrap_or_default(),
+        })
+    }
+
     fn finds_what_is_near(&mut self, standing: &Standing, sights: &[Sight]) {
         self.near.clear();
 
@@ -882,13 +893,21 @@ impl Along {
         entities: &mut Entities,
         world: &mut World,
     ) {
+        for held in self.takes_out_what_is_gone(all, entities) {
+            held.goes(world);
+        }
+    }
+
+    fn takes_out_what_is_gone(&mut self, all: &[Stands], entities: &mut Entities) -> Vec<Held> {
         let stands: BTreeSet<Entity> = all.iter().map(|stands| stands.entity).collect();
 
-        for (entity, held) in self
+        let gone: Vec<(Entity, Held)> = self
             .held
             .extract_if(.., |entity, _| !stands.contains(entity))
-        {
-            held.goes(world);
+            .collect();
+
+        for (entity, _) in &gone {
+            let entity = *entity;
 
             if let Ok(mut entity) = entities.get_entity_mut(entity)
                 && !entity.contains::<Row>()
@@ -900,6 +919,54 @@ impl Along {
                     entity.remove::<Thicket>();
                 }
             }
+        }
+
+        gone.into_iter().map(|(_, held)| held).collect()
+    }
+
+    pub fn follow_with_no_picture(&mut self, entities: &mut Entities, terrains: &Terrains) {
+        let all = all_asked(entities);
+
+        self.takes_out_what_is_gone(&all, entities);
+
+        if all.is_empty() {
+            return;
+        }
+
+        let lands = lands_in(entities, terrains);
+
+        for stands in all {
+            self.is_planned(&stands, entities, &lands, true, Duration::ZERO);
+            self.is_cast_unseen(&stands, entities);
+            self.is_felt(&stands, entities);
+        }
+    }
+
+    fn is_cast_unseen(&mut self, stands: &Stands, entities: &mut Entities) {
+        let Some(held) = self.held.get_mut(&stands.entity) else {
+            return;
+        };
+
+        held.shown_as = Some(ShownAs {
+            standing: stands.standing,
+            stillness: stands.stillness,
+            models: 0,
+            materials: 0,
+        });
+
+        let Some(cast) = stands.solid.filter(|cast| held.lacks_what_is_felt(*cast)) else {
+            return;
+        };
+        let Some(need) = held.form_needed(cast) else {
+            return;
+        };
+
+        match self.bringer.brings(stands.entity, need) {
+            Ok(brought) => {
+                self.takes_what_is_felt(brought, entities);
+            }
+
+            Err(error) => says_it_is_left_out(&error),
         }
     }
 
@@ -1019,15 +1086,9 @@ impl Along {
             self.lacks_a_form = true;
 
             if held.is_calm()
-                && let Some(drawn) = &held.plan.drawn
+                && let Some(need) = held.form_needed(cast)
             {
-                let known = held.felt.as_ref().filter(|felt| felt.cast == cast);
-
-                return Ok(Some(Need::Form {
-                    drawn: Arc::clone(drawn),
-                    cast,
-                    known: known.map(|felt| felt.parts.clone()).unwrap_or_default(),
-                }));
+                return Ok(Some(need));
             }
         }
 
@@ -1176,17 +1237,28 @@ impl Along {
         entities: &mut Entities,
         world: &mut World,
     ) -> Result<()> {
-        match brought {
-            Brought::Parts { entity, parts } => {
-                let Some(held) = self.held.get_mut(&entity) else {
-                    return Ok(());
-                };
+        let Some((entity, parts)) = self.takes_what_is_felt(brought, entities) else {
+            return Ok(());
+        };
+        let Some(held) = self.held.get_mut(&entity) else {
+            return Ok(());
+        };
 
-                for part in parts {
-                    held.takes(part, false, world)
-                        .map_err(|source| Error::Render { source })?;
-                }
-            }
+        for part in parts {
+            held.takes(part, false, world)
+                .map_err(|source| Error::Render { source })?;
+        }
+
+        Ok(())
+    }
+
+    fn takes_what_is_felt(
+        &mut self,
+        brought: Brought,
+        entities: &mut Entities,
+    ) -> Option<(Entity, Vec<Loaded>)> {
+        let (entity, drawn, cast, felt, form) = match brought {
+            Brought::Parts { entity, parts } => return Some((entity, parts)),
 
             Brought::Form {
                 entity,
@@ -1194,23 +1266,23 @@ impl Along {
                 cast,
                 felt,
                 form,
-            } => {
-                if let Some(held) = self.held.get_mut(&entity) {
-                    held.felt = Some(Felt {
-                        drawn,
-                        cast,
-                        parts: felt,
-                        whole: Some(form.clone()),
-                    });
+            } => (entity, drawn, cast, felt, form),
+        };
 
-                    if let Ok(mut entity) = entities.get_entity_mut(entity) {
-                        entity.insert(LaidForm(Some(form)));
-                    }
-                }
+        if let Some(held) = self.held.get_mut(&entity) {
+            held.felt = Some(Felt {
+                drawn,
+                cast,
+                parts: felt,
+                whole: Some(form.clone()),
+            });
+
+            if let Ok(mut entity) = entities.get_entity_mut(entity) {
+                entity.insert(LaidForm(Some(form)));
             }
         }
 
-        Ok(())
+        None
     }
 
     pub const fn lacks_a_form(&self) -> bool {

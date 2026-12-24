@@ -203,6 +203,17 @@ it stands in an editor, with nothing of it written
 `seen_from` is the view its picture would be drawn from. The caller drives time and supplies text events. Personal bindings, saves, file watching, rendering,
 sound output, mesh and terrain collision assets and travel between regions stay outside this harness.
 
+`Scenario::open_undrawn` is the same with what is solid as its mesh, for a game's own tests: what a stage brings in on
+threads and hands to a device is brought here on the spot and by halves, the half that is felt (`Undrawn`).
+
+- **Every model, terrain, strewn thing and thing laid along a curve goes through the code a stage has for it**, split where the upload
+  begins (`follow_with_no_picture` of each), so that a solid is the same one with a device and without. What only a picture needs is never read.
+- **It is brought before the step that first needs it** (`follows_what_is_undrawn`, called by the game itself before every fixed step), and
+  time stands still while it is: nothing depends on how fast a disk is, nor on whether the library had it cooked
+  (`a_scene_played_with_no_device_comes_to_the_same_whether_its_library_is_warm_or_not`).
+- **What cannot be read fails the scene** where a stage would leave it out and say so: a test over a hole in the floor tells nothing.
+- **A sprite that breaks is refused by its id** (`CutOnADevice`): its pieces are cut along its picture, which is decoded for a device alone. A film does not roll.
+
 ## Projects
 
 - **A project is a folder with a `project.toml`** (`Project`, read by `Opened`): `name`, and `opens`, the

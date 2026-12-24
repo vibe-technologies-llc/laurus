@@ -19,7 +19,9 @@ use std::{
 
 use bevy_ecs::world::{EntityRef, World as Entities};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_asset::{Begun, Follows, Library, Light, Made, Model, NoSuchVariant, Rig, Wanted};
+use laurus_asset::{
+    Begun, Follows, Library, Light, Made, Model, NoSuchVariant, Pages, Rig, Wanted,
+};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
 use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
@@ -118,7 +120,7 @@ struct Seen {
     placings: Vec<Following>,
     parcel: Parcel,
     weave: Option<Arc<Weave>>,
-    cut: Option<(Cuts, CutInto, Vec<Form>)>,
+    cut: Option<CutUp>,
     made_for: MadeFor,
 }
 
@@ -126,6 +128,20 @@ struct Brought {
     file: String,
     seen: Option<Seen>,
     moves: Option<Arc<Rig>>,
+    clips: Option<ClipsOfAModel>,
+    forms: Vec<(Cast, Form)>,
+    heard: Option<Option<Barrier>>,
+}
+
+type CutUp = (Cuts, CutInto, Vec<Form>);
+
+struct Prepared {
+    library: Library,
+    model: Model,
+    pages: Vec<Option<Arc<Pages>>>,
+    reach: Option<[Vec3; 2]>,
+    weave: Option<Arc<Weave>>,
+    cut: Option<CutUp>,
     clips: Option<ClipsOfAModel>,
     forms: Vec<(Cast, Form)>,
     heard: Option<Option<Barrier>>,
@@ -199,6 +215,7 @@ pub struct Models {
     clips_written_again: Receiver<String>,
     clips_outdated: BTreeSet<String>,
     materials: Materials,
+    unseen: BTreeSet<(Dress, Guise)>,
 }
 
 impl Guise {
@@ -1153,14 +1170,14 @@ impl Bringer {
         clips
     }
 
-    fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
+    fn prepared(&self, need: &Need) -> Result<Prepared> {
         let Need {
             asked,
             guise,
             is_seen,
             only_moves,
             casts,
-            made_for,
+            ..
         } = need;
 
         self.eye.on(&asked.file);
@@ -1170,8 +1187,10 @@ impl Bringer {
 
         self.eye.on_what_it_links_to(&asked.file, links);
 
-        let packed = self.library.of_the_pack_around(&file);
-        let library = packed.as_ref().unwrap_or(&self.library);
+        let library = self
+            .library
+            .of_the_pack_around(&file)
+            .unwrap_or_else(|| self.library.clone());
 
         let dress = asked.dress();
         let across = OnceLock::new();
@@ -1184,7 +1203,7 @@ impl Bringer {
             (true, false, _) => Reads::WhatMoves,
             _ => Reads::AllOfIt,
         };
-        let cooked = laurus_asset::begun(&file, library, &|head, mesh, pages| {
+        let cooked = laurus_asset::begun(&file, &library, &|head, mesh, pages| {
             reads.pages(head, mesh, pages)
         })
         .map_err(|source| Error::Asset { source })?;
@@ -1233,7 +1252,6 @@ impl Bringer {
             .then(|| wove(&mut model, &asked.file))
             .flatten();
 
-        let moves = only_moves.then(|| Arc::clone(&model.rig));
         let mut cut = None;
 
         if *guise != Guise::Whole {
@@ -1243,7 +1261,7 @@ impl Bringer {
         if let (true, Guise::Broken { cuts, inside }) = (*is_seen, *guise) {
             let broken = broken(
                 model,
-                (&asked.file, library),
+                (&asked.file, &library),
                 cuts,
                 inside.map(f32::from_bits),
             )?;
@@ -1252,10 +1270,45 @@ impl Bringer {
             cut = Some((cuts, broken.cut, broken.forms));
         }
 
+        Ok(Prepared {
+            library,
+            model,
+            pages,
+            reach,
+            weave,
+            cut,
+            clips,
+            forms,
+            heard,
+        })
+    }
+
+    fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
+        let Prepared {
+            library,
+            mut model,
+            pages,
+            reach,
+            weave,
+            cut,
+            clips,
+            forms,
+            heard,
+        } = self.prepared(need)?;
+        let Need {
+            asked,
+            is_seen,
+            only_moves,
+            made_for,
+            ..
+        } = need;
+
+        let moves = only_moves.then(|| Arc::clone(&model.rig));
+
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
 
-            let textures = tails_of(&mut loader, library, &model)?;
+            let textures = tails_of(&mut loader, &library, &model)?;
 
             let at_rest = at_its_farthest(&mut model);
             let mut materials = materials_of(&model, &textures, asked);
@@ -1498,6 +1551,7 @@ impl Models {
             only_moves: BTreeSet::new(),
             since_it_shed: Duration::MAX,
             changes: 0,
+            unseen: BTreeSet::new(),
         }
     }
 
@@ -1575,17 +1629,7 @@ impl Models {
     }
 
     fn take_in(&mut self, brought: Brought, forms: &mut Forms, world: &mut World) -> Result<()> {
-        for (cast, form) in brought.forms {
-            if let Some(outdated) = self.forms_outdated.get_mut(&brought.file) {
-                outdated.remove(&cast);
-            }
-
-            forms.keep(brought.file.clone(), cast, form);
-        }
-
-        if let Some(barrier) = brought.heard {
-            forms.keep_barrier(brought.file.clone(), barrier);
-        }
+        self.takes_what_is_felt(&brought.file, (brought.forms, brought.heard), forms);
 
         let marks = brought.clips.as_ref().map(ClipsOfAModel::marks);
 
@@ -1617,16 +1661,9 @@ impl Models {
         model.rig = self.moves_by(&brought.file, model.rig);
         self.keep_clips(&brought.file, brought.clips, marks);
 
+        self.takes_what_it_comes_to(&seen.dress, (seen.weave.as_ref(), seen.cut), forms);
+
         let held = self.held.entry(brought.file).or_default();
-
-        if let Some(weave) = &seen.weave {
-            self.weaves.keep(seen.dress.clone(), weave);
-        }
-
-        if let Some((cuts, cut, chips)) = seen.cut {
-            self.cuttings.keep(seen.dress.clone(), cuts, cut);
-            forms.keep_chips(seen.dress.clone(), cuts, chips);
-        }
 
         for before in held.extract_if(.., |held| {
             held.is_dressed_as(&seen.dress.variant, seen.shade)
@@ -1659,6 +1696,156 @@ impl Models {
         });
 
         Ok(())
+    }
+
+    fn takes_what_is_felt(
+        &mut self,
+        file: &str,
+        (felt, heard): (Vec<(Cast, Form)>, Option<Option<Barrier>>),
+        forms: &mut Forms,
+    ) {
+        for (cast, form) in felt {
+            if let Some(outdated) = self.forms_outdated.get_mut(file) {
+                outdated.remove(&cast);
+            }
+
+            forms.keep(file.to_owned(), cast, form);
+        }
+
+        if let Some(barrier) = heard {
+            forms.keep_barrier(file.to_owned(), barrier);
+        }
+    }
+
+    fn takes_what_it_comes_to(
+        &mut self,
+        dress: &Dress,
+        (weave, cut): (Option<&Arc<Weave>>, Option<CutUp>),
+        forms: &mut Forms,
+    ) {
+        if let Some(weave) = weave {
+            self.weaves.keep(dress.clone(), weave);
+        }
+
+        if let Some((cuts, cut, chips)) = cut {
+            self.cuttings.keep(dress.clone(), cuts, cut);
+            forms.keep_chips(dress.clone(), cuts, chips);
+        }
+    }
+
+    pub fn bring_all_unseen(
+        &mut self,
+        Needed(needs): Needed,
+        entities: &mut Entities,
+    ) -> Result<()> {
+        for need in needs {
+            self.brings_unseen(&need, entities)?;
+        }
+
+        self.lends_what_moves(entities);
+
+        Ok(())
+    }
+
+    fn brings_unseen(&mut self, need: &Need, entities: &mut Entities) -> Result<()> {
+        let dress = need.asked.dress();
+
+        if need.is_seen {
+            self.unseen.insert((dress.clone(), need.guise));
+        }
+
+        if need.only_moves {
+            self.only_moves.insert(dress.file.clone());
+        }
+
+        let Prepared {
+            model,
+            weave,
+            cut,
+            clips,
+            forms: felt,
+            heard,
+            ..
+        } = self.bringer.prepared(need)?;
+        let mut forms = entities.resource_mut::<Forms>();
+
+        self.takes_what_is_felt(&dress.file, (felt, heard), &mut forms);
+        self.takes_what_it_comes_to(&dress, (weave.as_ref(), cut), &mut forms);
+
+        if clips.is_some() {
+            let marks = clips.as_ref().map(ClipsOfAModel::marks);
+
+            self.moves_by(&dress.file, model.rig);
+            self.keep_clips(&dress.file, clips, marks);
+        }
+
+        Ok(())
+    }
+
+    fn lacking_unseen(&self, askers: &Askers, forms: &Forms) -> Vec<Need> {
+        askers
+            .asks()
+            .filter_map(|(ask, _)| match ask {
+                Ask::Seen {
+                    file,
+                    variant,
+                    shade,
+                    cast,
+                    ..
+                } => {
+                    let asked = shade.asked_of(file, variant);
+                    let cast = cast.filter(|cast| !forms.has(file, *cast));
+                    let is_seen = !self.unseen.contains(&(asked.dress(), shade.guise));
+
+                    (is_seen || cast.is_some()).then(|| Need {
+                        asked,
+                        guise: shade.guise,
+                        is_seen,
+                        only_moves: false,
+                        casts: cast.into_iter().collect(),
+                        made_for: MadeFor::default(),
+                    })
+                }
+
+                Ask::Felt { file, cast } => {
+                    (!forms.has(file, *cast)).then(|| only_felt(file, *cast))
+                }
+
+                Ask::Moves { file } => (!self.only_moves.contains(file)).then(|| only_moves(file)),
+
+                Ask::Wears { .. } => None,
+            })
+            .filter(|need| !self.missing.contains(&need.asked.file))
+            .collect()
+    }
+
+    pub fn follow_with_no_picture(&mut self, entities: &mut Entities) {
+        wholes_are_looked_through(entities);
+        Askers::catch_up_with(entities);
+
+        let lacking = self.lacking_unseen(entities.resource(), entities.resource());
+
+        for need in lacking {
+            if let Err(error) = self.brings_unseen(&need, entities) {
+                self.leave_out(need.asked.file, &error);
+            }
+        }
+
+        self.lends_what_moves(entities);
+    }
+
+    fn lends_what_moves(&self, entities: &mut Entities) {
+        if !entities.resource::<Rigs>().is(&self.rigs) {
+            entities.insert_resource(self.rigs.clone());
+        }
+
+        if !entities.resource::<Weaves>().is(&self.weaves) {
+            entities.insert_resource(self.weaves.clone());
+        }
+
+        if !entities.resource::<Cuttings>().is(&self.cuttings) {
+            entities.insert_resource(self.cuttings.clone());
+        }
     }
 
     fn moves_by(&mut self, file: &str, mut rig: Arc<Rig>) -> Arc<Rig> {
@@ -1878,17 +2065,7 @@ impl Models {
         self.keeps_to_the_room(world, passed);
         self.let_go_of_what_nothing_wears(entities, world);
 
-        if !entities.resource::<Rigs>().is(&self.rigs) {
-            entities.insert_resource(self.rigs.clone());
-        }
-
-        if !entities.resource::<Weaves>().is(&self.weaves) {
-            entities.insert_resource(self.weaves.clone());
-        }
-
-        if !entities.resource::<Cuttings>().is(&self.cuttings) {
-            entities.insert_resource(self.cuttings.clone());
-        }
+        self.lends_what_moves(entities);
 
         if let (None, Some(need)) = (&self.coming, lacking.into_iter().next()) {
             self.send_for(need, world);

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-use laurus_asset::{Area, Covering, Ground, Grown, Heights, Library, Mesh, PatchId, Sowing};
+use laurus_asset::{Area, Covering, Ground, Grown, Heights, Library, Mesh, Model, PatchId, Sowing};
 use laurus_core::span;
 use laurus_physics::Stature;
 use laurus_render::{BedId, Loader, MOST_DETAILS, MaterialId, MeshId, Parcel, Shape, Sprig};
@@ -240,7 +240,7 @@ fn sown(
 }
 
 impl Bringer {
-    fn model(&self, file: &str, mut loader: Loader) -> Result<Sapling> {
+    fn read(&self, file: &str) -> Result<(Model, Library)> {
         self.eye.on(file);
 
         let found = self.roots.found(file)?;
@@ -248,19 +248,33 @@ impl Bringer {
 
         self.eye.on_what_it_links_to(file, links);
 
-        let packed = self.library.of_the_pack_around(&found);
-        let library = packed.as_ref().unwrap_or(&self.library);
+        let library = self
+            .library
+            .of_the_pack_around(&found)
+            .unwrap_or_else(|| self.library.clone());
 
-        let model = laurus_asset::imported(&found, library)
+        let model = laurus_asset::imported(&found, &library)
             .map_err(|source| Error::Asset { source })?
             .it;
+
+        Ok((model, library))
+    }
+
+    pub fn stature(&self, file: &str) -> Result<Stature> {
+        let (model, _) = self.read(file)?;
+
+        Ok(stature_of(reach_of(&model, &[]).unwrap_or_default()))
+    }
+
+    fn model(&self, file: &str, mut loader: Loader) -> Result<Sapling> {
+        let (model, library) = self.read(file)?;
         let asked = scene::Model {
             file: file.to_owned(),
             ..scene::Model::default()
         };
         let render = |source| Error::Render { source };
 
-        let textures = tails_of(&mut loader, library, &model)?;
+        let textures = tails_of(&mut loader, &library, &model)?;
         let materials = materials_of(&model, &textures, &asked)
             .iter()
             .map(|material| loader.material(material))
@@ -297,6 +311,11 @@ impl Bringer {
         })
     }
 
+    pub fn sowing(&self, strewn: &Strewn, shaped: &Shaped) -> Result<Sowing> {
+        self.painted(&strewn.painted, shaped)
+            .map(|painted| sowing_of(strewn, painted))
+    }
+
     fn painted(&self, file: &str, shaped: &Shaped) -> Result<Option<Arc<Heights>>> {
         if file.is_empty() {
             return Ok(None);
@@ -319,9 +338,7 @@ impl Bringer {
                 .model(&file, *loader)
                 .map(|sapling| Brought::Model(Box::new(sapling))),
 
-            Need::Sowing { strewn, shaped } => self
-                .painted(&strewn.painted, &shaped)
-                .map(|painted| Brought::Sowing(sowing_of(&strewn, painted))),
+            Need::Sowing { strewn, shaped } => self.sowing(&strewn, &shaped).map(Brought::Sowing),
 
             Need::Resown(resowing) => resowing
                 .resown()

@@ -132,6 +132,7 @@ use crate::{
     sprites::{self, flipbooks_show, flipbooks_turn},
     stage::{HeldByHand, what_is_held_stays_in_hand},
     systems::Tells,
+    undrawn::follows_what_is_undrawn,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     voices::{self, hears_voices_in, voices_asked_for_in},
     walk::{FLYING, flying},
@@ -1042,6 +1043,7 @@ impl Game {
             self.world.resource_mut::<Asked>().0 = asked.clone();
             self.turns_the_tide();
             sketches::a_step_begins(&mut self.world);
+            follows_what_is_undrawn(&mut self.world);
 
             {
                 let _steps = span("take a fixed step");

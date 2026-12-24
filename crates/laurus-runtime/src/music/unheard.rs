@@ -11,6 +11,7 @@ use crate::{roots::Roots, sound::Sounds, watch::Watcher};
 pub struct Unheard {
     sounds: Sounds,
     music: Playing,
+    waits: bool,
 }
 
 impl Unheard {
@@ -18,6 +19,15 @@ impl Unheard {
         Self {
             sounds: Sounds::within(roots, &Watcher::default()),
             music: Playing::default(),
+            waits: false,
+        }
+    }
+
+    #[must_use]
+    pub fn waiting_for_its_files(self) -> Self {
+        Self {
+            waits: true,
+            ..self
         }
     }
 
@@ -36,6 +46,10 @@ impl Unheard {
     }
 
     pub fn counts(&mut self, world: &mut World, passed: Duration) {
+        if self.waits {
+            self.sounds.wait_for_what_is_being_read();
+        }
+
         self.sounds.takes_what_was_read(None);
         self.sounds.counts(world, passed);
 
