@@ -9,6 +9,7 @@ use bevy_ecs::{
 use toml::Table;
 
 use crate::{
+    any_of::AnyOf,
     error::{Error, Result},
     form::{Form, Grids},
     id::Id,
@@ -327,14 +328,19 @@ impl Registry {
             .flat_map(|(part, table)| {
                 table
                     .iter()
-                    .filter(|(key, _)| {
-                        part.fields
-                            .iter()
-                            .find(|field| field.name == *key)
-                            .is_none_or(|field| field.kind == Kind::Entity)
-                    })
-                    .filter_map(|(key, value)| {
-                        Some((part.name, key.as_str(), Id::new(value.as_str()?)?))
+                    .filter_map(|(key, value)| Some((key.as_str(), value.as_str()?)))
+                    .flat_map(move |(key, text)| {
+                        let field = part.fields.iter().find(|field| field.name == key);
+                        let named = match field.map(|field| field.kind) {
+                            None | Some(Kind::Entity) => vec![Id::new(text)],
+                            Some(Kind::Entities) => AnyOf::read(text).each().map(Id::new).collect(),
+                            Some(_) => Vec::new(),
+                        };
+
+                        named
+                            .into_iter()
+                            .flatten()
+                            .map(move |id| (part.name, key, id))
                     })
             })
     }

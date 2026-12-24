@@ -1,5 +1,5 @@
 use egui::{Id as Salt, Ui};
-use laurus_scene::{AnyOf, MOST_FILES, Value};
+use laurus_scene::{AnyOf, Kind, MOST_ENTITIES, MOST_FILES, Value};
 
 use super::{Offers, at_its_end, beside_its_end, names_a_file, text};
 use crate::{
@@ -10,14 +10,20 @@ use crate::{
 
 struct OneOf<'a> {
     at: usize,
-    files: &'a AnyOf,
+    all: &'a AnyOf,
     named: (&'a str, &'a str),
+    kind: Kind,
 }
 
 impl OneOf<'_> {
     fn said(&self) -> String {
-        let (part, _) = self.named;
-        let of = look::spoken(part);
+        let (part, field) = self.named;
+
+        let of = look::spoken(if self.kind == Kind::Entities {
+            field
+        } else {
+            part
+        });
 
         match self.at {
             0 => of,
@@ -27,7 +33,7 @@ impl OneOf<'_> {
 
     fn typed(&self, ui: &mut Ui, bench: &Bench) -> Option<Value> {
         let (part, field) = self.named;
-        let held = self.files.files().nth(self.at).unwrap_or_default();
+        let held = self.all.each().nth(self.at).unwrap_or_default();
 
         let offers = Offers {
             files: names_a_file(part, field).map(|takes| FieldOfAFile {
@@ -39,7 +45,10 @@ impl OneOf<'_> {
                 takes,
             }),
             names: Vec::new(),
-            entities: None,
+            entities: (self.kind == Kind::Entities)
+                .then_some(bench.document.as_ref())
+                .flatten()
+                .map(|document| &document.scene().entities),
             is_a_key: false,
             may_be_of_lines: false,
             called: self.said(),
@@ -49,9 +58,9 @@ impl OneOf<'_> {
     }
 
     fn show(&self, ui: &mut Ui, bench: &Bench) -> Option<AnyOf> {
-        let may_be_taken_out = self.files.is_several() && self.at < self.files.len();
+        let may_be_taken_out = self.all.is_several() && self.at < self.all.len();
         let with = |typed| match typed {
-            Some(Value::Text(file)) => Some(self.files.clone().with(self.at, file.trim())),
+            Some(Value::Text(one)) => Some(self.all.clone().with(self.at, one.trim())),
             _ => None,
         };
 
@@ -62,12 +71,12 @@ impl OneOf<'_> {
         ui.horizontal(|ui| {
             let (is_taken_out, room) = at_its_end(ui, look::CONTROL, |ui| {
                 look::icon_button(ui, Icon::Remove, &format!("Take out {}", self.said()))
-                    .on_hover_text("Take this file out of them")
+                    .on_hover_text("Take this out of them")
                     .clicked()
             });
 
             if is_taken_out {
-                return Some(self.files.clone().with(self.at, ""));
+                return Some(self.all.clone().with(self.at, ""));
             }
 
             with(beside_its_end(ui, room, |ui| self.typed(ui, bench)))
@@ -76,9 +85,21 @@ impl OneOf<'_> {
     }
 }
 
-pub fn show(ui: &mut Ui, held: &str, named: (&str, &str), bench: &Bench) -> Option<Value> {
-    let files = AnyOf::read(held);
-    let rows = (files.len() + 1).min(MOST_FILES);
+pub fn show(
+    ui: &mut Ui,
+    held: &str,
+    named: (&str, &str),
+    kind: Kind,
+    bench: &Bench,
+) -> Option<Value> {
+    let all = AnyOf::read(held);
+    let most = if kind == Kind::Entities {
+        MOST_ENTITIES
+    } else {
+        MOST_FILES
+    };
+
+    let rows = (all.len() + 1).min(most);
 
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = look::SMALL;
@@ -87,8 +108,9 @@ pub fn show(ui: &mut Ui, held: &str, named: (&str, &str), bench: &Bench) -> Opti
             .filter_map(|at| {
                 let row = OneOf {
                     at,
-                    files: &files,
+                    all: &all,
                     named,
+                    kind,
                 };
 
                 ui.push_id(Salt::unique("one of several").with(at), |ui| {
@@ -99,5 +121,5 @@ pub fn show(ui: &mut Ui, held: &str, named: (&str, &str), bench: &Bench) -> Opti
             .last()
     })
     .inner
-    .map(|files| Value::Text(files.written()))
+    .map(|all| Value::Text(all.written()))
 }

@@ -931,7 +931,7 @@ impl Sounds {
     }
 
     pub(crate) fn asks_for_every_file_of(&mut self, sound: &Sound) {
-        for file in sound.files().files() {
+        for file in sound.files().each() {
             self.asks_for(file);
         }
     }
@@ -951,7 +951,7 @@ impl Sounds {
         self.asks_for_every_file_of(sound);
 
         let is_being_read = files
-            .files()
+            .each()
             .find(|file| matches!(self.pieces.get(*file), Some(Held::Reading)));
 
         if let Some(file) = is_being_read {
@@ -960,7 +960,7 @@ impl Sounds {
 
         sound
             .come_to(by, seconds, |file| self.lasts_of(file))
-            .unwrap_or_else(|| as_it_is_named(files.files().next().unwrap_or_default()))
+            .unwrap_or_else(|| as_it_is_named(files.each().next().unwrap_or_default()))
     }
 
     fn as_it_is_heard(&mut self, of: Entity, by: &str, sound: &Sound) -> Sound {

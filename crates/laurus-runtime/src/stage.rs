@@ -660,7 +660,7 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
 
             of_the_sound
                 .unwrap_or_default()
-                .files()
+                .each()
                 .map(str::to_owned)
                 .chain(of_music.into_iter().flatten())
                 .collect::<Vec<_>>()

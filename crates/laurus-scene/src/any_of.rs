@@ -1,4 +1,7 @@
+use toml::{Table, Value};
+
 pub const MOST_FILES: usize = 64;
+pub const MOST_ENTITIES: usize = 16;
 const BETWEEN: char = '\n';
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,7 +18,7 @@ impl AnyOf {
             .fold(Self::default(), |all, file| all.and(file))
     }
 
-    pub fn files(&self) -> impl ExactSizeIterator<Item = &str> {
+    pub fn each(&self) -> impl ExactSizeIterator<Item = &str> {
         self.0.iter().map(String::as_str)
     }
 
@@ -62,7 +65,7 @@ impl AnyOf {
     pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
         let mut is_changed = false;
 
-        let renamed = self.files().fold(Self::default(), |all, file| {
+        let renamed = self.each().fold(Self::default(), |all, file| {
             let anew = called(file);
 
             is_changed |= anew.is_some();
@@ -77,15 +80,37 @@ impl AnyOf {
     }
 }
 
+pub fn names_anew_in(table: &mut Table, key: &str, anew: impl Fn(&str) -> Option<String>) {
+    let renamed = table
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|text| AnyOf::read(text).renamed(anew));
+
+    match renamed {
+        None => {}
+
+        Some(nobody) if nobody.is_empty() => {
+            table.remove(key);
+        }
+
+        Some(renamed) => {
+            table.insert(key.to_owned(), renamed.written().into());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::AnyOf;
+    use toml::Table;
+
+    use super::{AnyOf, MOST_ENTITIES, names_anew_in};
+    use crate::value::{Kind, Refused, Value};
 
     #[test]
     fn a_text_of_one_line_is_that_one_file_as_it_is_written() {
         let one = AnyOf::read(" a step.ogg");
 
-        assert_eq!(one.files().collect::<Vec<_>>(), [" a step.ogg"]);
+        assert_eq!(one.each().collect::<Vec<_>>(), [" a step.ogg"]);
         assert_eq!(one.written(), " a step.ogg");
         assert!(!one.is_several());
         assert!(AnyOf::read("").is_empty());
@@ -96,7 +121,7 @@ mod tests {
     fn a_file_a_line_is_one_of_them_and_none_is_among_them_twice() {
         let several = AnyOf::read("\n a.ogg \n\nb.ogg\na.ogg\n");
 
-        assert_eq!(several.files().collect::<Vec<_>>(), ["a.ogg", "b.ogg"]);
+        assert_eq!(several.each().collect::<Vec<_>>(), ["a.ogg", "b.ogg"]);
         assert_eq!(several.written(), "a.ogg\nb.ogg");
         assert!(several.is_several());
     }
@@ -124,5 +149,40 @@ mod tests {
             "steps/a.ogg\nb.ogg"
         );
         assert!(two.renamed(|_| None).is_none());
+    }
+
+    #[test]
+    fn several_are_named_anew_at_once_so_two_that_swapped_their_names_stay_both() {
+        let mut table = Table::from_iter([("follows".to_owned(), "hen\nfox\ncow".into())]);
+        let swapped = |said: &str| match said {
+            "hen" => Some("fox".to_owned()),
+            "fox" => Some("hen".to_owned()),
+            _ => None,
+        };
+
+        names_anew_in(&mut table, "follows", swapped);
+
+        assert_eq!(table["follows"].as_str(), Some("fox\nhen\ncow"));
+
+        names_anew_in(&mut table, "follows", |_| Some(String::new()));
+
+        assert!(table.is_empty());
+    }
+
+    #[test]
+    fn no_more_entities_are_named_by_one_field_than_there_may_be() {
+        let of = |many: usize| {
+            let named: Vec<String> = (0..many).map(|at| format!("hen_{at}")).collect();
+
+            Kind::Entities.refuses(&Value::Text(named.join("\n")))
+        };
+
+        assert_eq!(of(MOST_ENTITIES), None);
+        assert_eq!(
+            of(MOST_ENTITIES + 1),
+            Some(Refused::TooManyEntities {
+                most: MOST_ENTITIES
+            })
+        );
     }
 }

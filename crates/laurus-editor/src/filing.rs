@@ -146,7 +146,7 @@ fn named_a_line_each_in(table: &Table) -> Vec<String> {
             }
 
             Value::String(text) if key == FILE => {
-                AnyOf::read(text).files().map(str::to_owned).collect()
+                AnyOf::read(text).each().map(str::to_owned).collect()
             }
 
             _ => Vec::new(),

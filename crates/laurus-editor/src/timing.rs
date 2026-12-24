@@ -214,7 +214,7 @@ impl Played {
             by: id.to_string(),
             recordings: sound
                 .files()
-                .files()
+                .each()
                 .filter_map(|file| Some((file.to_owned(), Arc::clone(recordings.get(file)?))))
                 .collect(),
             sound: Box::new(sound.at_turn(turn)),
@@ -616,7 +616,7 @@ impl Timeline {
         self.bars()
             .filter_map(|bar| bar.plays.as_ref())
             .flat_map(|plays| {
-                let files: Vec<String> = plays.sound.files().files().map(str::to_owned).collect();
+                let files: Vec<String> = plays.sound.files().each().map(str::to_owned).collect();
 
                 files
             })

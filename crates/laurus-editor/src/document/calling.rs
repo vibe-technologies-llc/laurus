@@ -3,7 +3,7 @@ use std::{
     fmt, iter, mem,
 };
 
-use laurus_scene::{Id, Parts, Registry, Scene, Written};
+use laurus_scene::{Id, Parts, Registry, Scene, Written, names_anew_in};
 use laurus_script::quoted_in;
 
 use super::Editing;
@@ -481,19 +481,29 @@ impl<'a> Calling<'a> {
     }
 
     fn parts_after(&self, asking: Option<&Id>, parts: &Parts) -> Option<Parts> {
-        let mut after = None;
+        let mut anew: BTreeMap<(&str, &str), BTreeMap<String, String>> = BTreeMap::new();
 
         for (part, key, said) in self.named_in(parts) {
-            if let Some(anew) = self.said_anew(asking, &said) {
-                after
-                    .get_or_insert_with(|| parts.clone())
-                    .entry(part.to_owned())
+            if let Some(now) = self.said_anew(asking, &said) {
+                anew.entry((part, key))
                     .or_default()
-                    .insert(key.to_owned(), anew.to_string().into());
+                    .insert(said.to_string(), now.to_string());
             }
         }
 
-        after
+        if anew.is_empty() {
+            return None;
+        }
+
+        let mut after = parts.clone();
+
+        for ((part, key), anew) in &anew {
+            if let Some(table) = after.get_mut(*part) {
+                names_anew_in(table, key, |said| anew.get(said).cloned());
+            }
+        }
+
+        Some(after)
     }
 
     fn mistaken_by(&self) -> Option<&Id> {

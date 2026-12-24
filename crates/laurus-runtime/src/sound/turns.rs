@@ -149,7 +149,7 @@ impl Sound {
         }
 
         let there: Vec<(&str, f64)> = named
-            .files()
+            .each()
             .filter_map(|file| Some((file, lasts(file).filter(|lasts| *lasts > 0.0)?)))
             .collect();
         let mut come = Self::clone(self);

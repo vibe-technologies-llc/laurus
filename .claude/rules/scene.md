@@ -46,7 +46,8 @@ spot = { inner = 20.0, outer = 45.0 }
   refuses the second and `with`, which the engine lists its own by, stops the program
   (`every_part_the_engine_plays_with_has_a_name_of_its_own`). **A field that names an entity says so
   by its kind** (`Kind::Entity`), which is how the editor finds it as the entity gets another id; any text fits, since
-  who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`). **A field that is
+  who is meant may come later. **One that names several, one a line, says so too** (`Kind::Entities`, at most `MOST_ENTITIES`), and all of them are
+  named anew at once, so two that swapped their ids stay two (`names_anew_in`). From inside a prefab the nearest of that id is meant (`may_mean_to`). **A field that is
   text with a shape of its own says so by its kind too** (`Kind::Keys`, `cutscenes.md`), so what is wrong in it refuses the scene. **One that is a
   file or several, one a line, says that** (`Kind::Files`, `AnyOf`), and every one of them is read before the scene opens, packed with an export and named
   anew as it is moved in the Files pane (`every_file_of_a_sound_that_has_several_and_of_one_a_script_plays_is_packed`,

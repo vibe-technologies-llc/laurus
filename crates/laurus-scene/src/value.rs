@@ -3,7 +3,7 @@ use std::fmt;
 use toml::{Table, value::Array};
 
 use crate::{
-    any_of::{AnyOf, MOST_FILES},
+    any_of::{AnyOf, MOST_ENTITIES, MOST_FILES},
     keys::{Keys, Unkeyed},
     tiles::WrittenTiles,
 };
@@ -34,6 +34,7 @@ pub enum Kind {
     },
     Text,
     Entity,
+    Entities,
     Keys,
     Files,
     OneOf(&'static [&'static str]),
@@ -57,6 +58,8 @@ pub enum Refused {
     Unkeyed(Unkeyed),
     #[error("names more than {most} files")]
     TooManyFiles { most: usize },
+    #[error("names more than {most} entities")]
+    TooManyEntities { most: usize },
 }
 
 const NOTHING: &str = "nothing";
@@ -68,7 +71,7 @@ impl Kind {
         Self::Number { least, most, unit }
     }
 
-    fn refuses(self, value: &Value) -> Option<Refused> {
+    pub(crate) fn refuses(self, value: &Value) -> Option<Refused> {
         let fits = match (self, value) {
             (Self::Flag, Value::Flag(_)) | (Self::Text | Self::Entity, Value::Text(_)) => true,
 
@@ -97,6 +100,14 @@ impl Kind {
             (Self::Files, Value::Text(text)) => {
                 return (AnyOf::read(text).len() > MOST_FILES)
                     .then_some(Refused::TooManyFiles { most: MOST_FILES });
+            }
+
+            (Self::Entities, Value::Text(text)) => {
+                return (AnyOf::read(text).len() > MOST_ENTITIES).then_some(
+                    Refused::TooManyEntities {
+                        most: MOST_ENTITIES,
+                    },
+                );
             }
 
             (Self::OneOf(choices), Value::Text(text)) => choices.contains(&text.as_str()),
@@ -130,6 +141,7 @@ impl fmt::Display for Kind {
 
             Self::Text => formatter.write_str("text"),
             Self::Entity => formatter.write_str("the id of an entity"),
+            Self::Entities => formatter.write_str("the id of an entity, or of several, one a line"),
             Self::Keys => formatter.write_str("keys, one a line"),
             Self::Files => formatter.write_str("a file, or several, one a line"),
             Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),

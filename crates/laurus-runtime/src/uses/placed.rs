@@ -185,11 +185,13 @@ impl<'a> Around<'a> {
             Some(
                 part.fields
                     .iter()
-                    .filter(|field| field.kind == Kind::Entity)
-                    .filter_map(move |field| {
-                        let named = table.get(field.name)?.as_str()?;
-
-                        (!named.is_empty()).then_some((name.as_str(), field.name, named))
+                    .filter(|field| matches!(field.kind, Kind::Entity | Kind::Entities))
+                    .filter_map(move |field| Some((field.name, table.get(field.name)?.as_str()?)))
+                    .flat_map(move |(field, held)| {
+                        held.lines()
+                            .map(str::trim)
+                            .filter(|named| !named.is_empty())
+                            .map(move |named| (name.as_str(), field, named))
                     }),
             )
         };

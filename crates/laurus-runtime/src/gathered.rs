@@ -172,7 +172,7 @@ fn voices_asked_for(scene: &Scene) -> BTreeSet<String> {
         .values()
         .filter_map(|entity| entity.part::<Sound>())
         .filter(|sound| sound.group == VOICES)
-        .flat_map(|sound| sound.files().files().map(str::to_owned).collect::<Vec<_>>())
+        .flat_map(|sound| sound.files().each().map(str::to_owned).collect::<Vec<_>>())
         .collect()
 }
 

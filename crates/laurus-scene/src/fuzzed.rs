@@ -1080,7 +1080,7 @@ fn the_files_one_is_taken_of_are_read_of_any_text_and_written_as_the_same() {
     )
     .texts(|text| {
         let any = AnyOf::read(text);
-        let named: BTreeSet<&str> = any.files().collect();
+        let named: BTreeSet<&str> = any.each().collect();
 
         assert_eq!(AnyOf::read(&any.written()), any);
         assert_eq!(named.len(), any.len());

@@ -7,7 +7,9 @@ use std::{
     sync::Arc,
 };
 
-use laurus_scene::{CalledAnew, Changes, Id, Parts, Registry, Scene, Unfolded, Written};
+use laurus_scene::{
+    CalledAnew, Changes, Id, Parts, Registry, Scene, Unfolded, Written, names_anew_in,
+};
 use toml::{Table, Value};
 
 use super::{
@@ -469,30 +471,31 @@ impl<'a> Names<'a> {
             .map(|(part, key, said)| (part.to_owned(), key.to_owned(), said))
             .collect();
 
+        let mut anew: BTreeMap<(String, String), BTreeMap<String, String>> = BTreeMap::new();
+
         for (part, key, said) in named {
-            let refers = self.refers_now(asking, &said);
             let is_a_field = || {
                 registry
                     .part(&part)
                     .is_some_and(|part| part.fields.iter().any(|field| field.name == key))
             };
 
-            let Some(table) = parts.get_mut(&part) else {
-                continue;
+            let now = match self.refers_now(asking, &said) {
+                Refers::AsItDid => None,
+                Refers::To(now) => Some(now.to_string()),
+                Refers::ToNobody => is_a_field().then(String::new),
             };
 
-            match refers {
-                Refers::AsItDid => {}
+            if let Some(now) = now {
+                anew.entry((part, key))
+                    .or_default()
+                    .insert(said.to_string(), now);
+            }
+        }
 
-                Refers::To(said) => {
-                    table.insert(key, said.as_str().into());
-                }
-
-                Refers::ToNobody if is_a_field() => {
-                    table.remove(&key);
-                }
-
-                Refers::ToNobody => {}
+        for ((part, key), anew) in &anew {
+            if let Some(table) = parts.get_mut(part) {
+                names_anew_in(table, key, |said| anew.get(said).cloned());
             }
         }
     }

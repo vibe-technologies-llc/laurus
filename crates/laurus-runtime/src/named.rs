@@ -135,7 +135,7 @@ impl FieldOfAFile {
     pub fn files_in(self, held: &str) -> Vec<String> {
         let named: Vec<String> = match self.spelt {
             Spelt::Alone => vec![held.to_owned()],
-            Spelt::OneALine => AnyOf::read(held).files().map(str::to_owned).collect(),
+            Spelt::OneALine => AnyOf::read(held).each().map(str::to_owned).collect(),
             Spelt::BySlot => Wears::read(held).files().map(str::to_owned).collect(),
         };
 
