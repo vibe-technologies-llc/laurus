@@ -147,6 +147,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(4.0),
     Sample::of(
+        "polished",
+        "Car paint, lacquer and brushed steel",
+        "Clear coats over paint and wood, metal with a grain and satin thrown over a ball",
+    )
+    .after(4.0),
+    Sample::of(
         "skins",
         "Light that seeps",
         "A face, a candle about its flame and a slab of marble with a lamp behind it",

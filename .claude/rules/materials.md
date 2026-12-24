@@ -16,7 +16,7 @@ paths:
   - "crates/laurus-editor/src/**"
   - "scenes/materials/**"
   - "scenes/shaders/**"
-  - "scenes/{dressed,fabrics,skins,wired,worked}.toml"
+  - "scenes/{dressed,fabrics,polished,skins,wired,worked}.toml"
   - "scenes/puddles/**"
 ---
 
@@ -56,7 +56,7 @@ The materials a model brings are its own and stay in it (`asset.md`).
   mirrors sharply. Car paint is a metal that is rather rough under a smooth coat. `coat_relief_picture` is the coat's own relief, and without one it lies level over that of the base.
 - **Brushed and hair-lined metal and satin have a grain**: `grain`, how far what is mirrored is drawn out along it, and `grain_turned`, in degrees from the way the pictures run across. `roughness` is how rough it is across the grain. The scratches themselves are a picture's
   to show; a grain is what they do to light from too far to see them. Without a strength neither costs anything. Putting a picture of either on in the editor gives it a strength of one. `render.md` says how both are lit
-  (*Coats and grains*).
+  (*Coats and grains*). `scenes/polished.toml` wears car paint, lacquered wood, brushed steel and satin.
 - **One made after another says only what differs** (`after`, `resolved`): a field no file of the chain says is the usual one. A ring is
   refused by the name it comes back to, and so is a chain of more than `MOST_MADE_AFTER`
   (`a_ring_of_materials_one_too_long_and_one_that_is_not_there_are_told`).

@@ -3,5 +3,7 @@ version = 1
 
 colour = [0.02, 0.16, 0.2]
 roughness = 0.34
-sheen = [0.25, 0.5, 0.55]
+sheen = [0.1, 0.22, 0.25]
 sheen_roughness = 0.3
+grain = 0.75
+grain_turned = 90.0

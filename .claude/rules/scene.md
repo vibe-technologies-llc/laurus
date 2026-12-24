@@ -821,6 +821,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `marks` is a wall and two crates shot at, with a sign and dirt over them (`decals.md`), its pictures made by a program, nobody's.
   `fabrics` is velvet over a ball, linen over a crate, satin from a post, a curtain with a lamp behind it and a figure in a woollen cape
   (`materials.md`, `cloth.md`), in a low sun; its one picture, a weave, is made by a program, nobody's.
+  `polished` is a car and a ball in car paint, a crate of lacquered boards, a barrel and a ball of brushed steel and satin over a ball, for looking at coats and
+  grains (`materials.md`, *Coats and grains* in `render.md`); its boards are worked out by code, nobody's.
   `skins` is the plain face, a candle that burns and a slab of marble before a lamp, by night, for looking at light that seeps
   (`materials.md`, *Light that seeps* in `render.md`); the candle and the slab are made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.

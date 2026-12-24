@@ -1,0 +1,59 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 24.0
+sun_bearing = 235.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/clay.toml" }
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.car]
+place = { at = [-0.6, 0.66, -3.4], bearing = 68.0 }
+model = { file = "models/car.glb", wears = "car-0: materials/car-paint.toml" }
+
+[entities.painted]
+place = { at = [-2.0, 0.5, 0.2], scale = 1.0 }
+model = { file = "models/ball.glb", wears = "materials/car-paint.toml" }
+
+[entities.lacquered]
+place = { at = [-0.75, 0.5, 0.0], bearing = 28.0 }
+model = { file = "models/crate.glb", wears = "materials/lacquered.toml" }
+
+[entities.steel]
+place = { at = [0.55, 0.45, 0.1], bearing = 20.0 }
+model = { file = "models/barrel.glb", wears = "materials/brushed-steel.toml" }
+
+[entities.brushed]
+place = { at = [1.6, 0.5, 0.35], bearing = 180.0 }
+model = { file = "models/ball.glb", wears = "materials/brushed-steel.toml" }
+
+[entities.beneath]
+place = { at = [2.95, 0.4, 0.1], scale = 0.8 }
+model.file = "models/ball.glb"
+solid.shape = "ball"
+
+[entities.satin]
+place = { at = [2.2, 0.9, -0.5], pitch = -90.0 }
+model = { file = "models/flag.glb", wears = "materials/satin.toml" }
+cloth = { weighs = 0.2, drag = 0.0, thick = 0.012, friction = 1.0 }
+
+[entities.eye]
+name = "All of it"
+place = { at = [0.4, 1.35, 5.4], pitch = -8.0 }
+view.field = 34.0
+
+[entities.look-at-paint]
+name = "Paint and lacquer"
+place = { at = [-1.4, 0.95, 2.9], pitch = -10.0 }
+view.field = 34.0
+
+[entities.look-at-steel]
+name = "Steel and satin"
+place = { at = [1.75, 0.95, 3.1], pitch = -10.0 }
+view.field = 34.0
