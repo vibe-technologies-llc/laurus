@@ -1,23 +1,28 @@
 use std::{
     f32::consts::TAU,
+    fs,
+    path::Path,
     time::{Duration, Instant},
 };
 
 use glam::{DVec3, Mat3};
-use laurus_audio::{Clip, Ears, Piece, RATE};
+use laurus_audio::{Clip, Ears, Piece, RATE, desk_and_mixer};
 use laurus_physics::{Body, Fluid, Solid, Walker};
 use laurus_scene::{Id, Place, Scene, Standing, Water, Weather, Written};
+use laurus_script::{Faults, Scripts};
 
 use super::{
     A_SIXTIETH_OF_A_SECOND, A_TWENTIETH, EARS, Held, Room, at, in_a_storm, ringing_on, steepest,
 };
 use crate::{
     game::Game,
+    roots::Roots,
     sound::{
-        Sound,
+        Sound, Sounds,
         engine::Engine,
         storm::{Storm, THUNDER},
     },
+    watch::Watcher,
 };
 
 const LOW: f32 = 250.0;
@@ -415,6 +420,120 @@ fn a_scene_left_under_water_begins_the_next_one_dry() {
     passes_to(&mut room, &ears_at(DVec3::Y * 3.0), A_TWENTIETH);
 
     assert_eq!(room.sounds.flooded.share(), 0.0);
+}
+
+const SECONDS_OF_EACH_TURN: usize = 7;
+const TURNS: usize = 7;
+const TURNS_LAST: usize = 2 * RATE as usize * SECONDS_OF_EACH_TURN;
+
+struct Banded {
+    whole: f32,
+    lows: f32,
+    highs: f32,
+}
+
+fn banded(samples: &[f32]) -> Banded {
+    let below = |hertz: f32| {
+        let follows = 1.0 - (-TAU * hertz / RATE as f32).exp();
+
+        samples
+            .iter()
+            .scan([0.0; 2], |held, sample| {
+                held[0] += (sample - held[0]) * follows;
+                held[1] += (held[0] - held[1]) * follows;
+
+                Some(held[1])
+            })
+            .collect::<Vec<f32>>()
+    };
+    let decibels = |of: &mut dyn Iterator<Item = f32>| {
+        10.0 * (of.map(|one| one * one).sum::<f32>() / samples.len() as f32)
+            .max(1e-14)
+            .log10()
+    };
+    let not_high = below(3000.0);
+
+    Banded {
+        whole: decibels(&mut samples.iter().copied()),
+        lows: decibels(&mut below(200.0).into_iter()),
+        highs: decibels(&mut samples.iter().zip(not_high).map(|(one, low)| one - low)),
+    }
+}
+
+fn plays_the_sample_of_a_dive() -> Vec<f32> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+    let written = |file: &str| fs::read_to_string(folder.join(file)).expect("a sample");
+    let mut game = Game::default();
+
+    let scene = Scene::read(&written("dive.toml"), game.registry()).expect("a scene");
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("scripts/dive.rhai", &written("scripts/dive.rhai"))
+        .expect("a script");
+    game.begin(&scene).expect("it begins");
+
+    let roots = Roots::of(&folder.join("dive.toml"), None, Path::new(""));
+    let mut sounds = Sounds::within(roots.clone(), &Watcher::within(roots));
+
+    for sound in game.world.query::<&Sound>().iter(&game.world) {
+        sounds.asks_for_every_file_of(sound);
+    }
+
+    sounds.wait_for_what_is_being_read();
+
+    let (desk, mixer) = desk_and_mixer();
+
+    let mut room = Room {
+        game,
+        sounds,
+        desk,
+        mixer,
+    };
+
+    let eyes = room.entity("eyes");
+    let mut heard = Vec::new();
+
+    for _ in 0..TURNS * SECONDS_OF_EACH_TURN * 20 {
+        let at = room
+            .game
+            .world
+            .get::<Standing>(eyes)
+            .expect("the eyes stand")
+            .at;
+
+        heard.extend(passes_to(&mut room, &ears_at(at), A_TWENTIETH));
+    }
+
+    let faults = &room.game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+
+    heard
+}
+
+#[test]
+fn the_sample_of_a_dive_lets_water_and_four_treatments_be_told_from_the_air() {
+    let heard = plays_the_sample_of_a_dive();
+    let turns: Vec<Banded> = heard
+        .chunks(TURNS_LAST)
+        .map(|turn| {
+            let left: Vec<f32> = turn[TURNS_LAST / 2..].iter().step_by(2).copied().collect();
+
+            banded(&left)
+        })
+        .collect();
+
+    let [air, water, _, telephone, radio, door, ringing] = &turns[..] else {
+        panic!("{} turns", turns.len());
+    };
+
+    assert!(water.whole < air.whole - 10.0 && water.highs < air.highs - 9.0);
+    assert!(telephone.lows < air.lows - 5.0 && radio.lows < air.lows - 5.0);
+    assert!((telephone.whole - air.whole).abs() < 3.0);
+    assert!(radio.whole > telephone.whole);
+    assert!(door.highs < air.highs - 4.0 && door.lows > telephone.lows + 2.0);
+    assert!(ringing.whole < air.whole - 10.0);
 }
 
 const MANY: usize = 300;

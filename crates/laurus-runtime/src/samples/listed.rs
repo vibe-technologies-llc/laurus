@@ -252,6 +252,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(5.5),
     Sample::of(
+        "dive",
+        "Ears under water",
+        "A dive past a voice, a chime and a knocking pipe, and the voice over a telephone, a radio and through a door",
+    )
+    .after(1.0),
+    Sample::of(
         "figure",
         "A figure that moves",
         "A graph of motion: gaits blended by pace, turned to by their conditions",

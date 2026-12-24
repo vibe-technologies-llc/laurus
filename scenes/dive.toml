@@ -1,0 +1,94 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 205.0
+
+[wind]
+speed = 3.0
+
+[entities.pool]
+name = "The water one dives into"
+water = { wide = 16.0, long = 10.0, clear = 7.0, murky = 0.1, ripples = 0.5 }
+
+[entities.floor]
+place.at = [0.0, -4.25, 0.0]
+model = { file = "dive/floor.glb", wears = "materials/blue-tiles.toml" }
+solid.size = [18.0, 0.5, 12.0]
+
+[entities.north]
+place.at = [0.0, -1.85, -5.5]
+model = { file = "dive/long-side.glb", wears = "materials/tiles.toml" }
+solid.size = [18.0, 4.3, 1.0]
+
+[entities.south]
+place.at = [0.0, -1.85, 5.5]
+model = { file = "dive/long-side.glb", wears = "materials/tiles.toml" }
+solid.size = [18.0, 4.3, 1.0]
+
+[entities.east]
+place.at = [8.5, -1.85, 0.0]
+model = { file = "dive/short-side.glb", wears = "materials/tiles.toml" }
+solid.size = [1.0, 4.3, 10.0]
+
+[entities.west]
+place.at = [-8.5, -1.85, 0.0]
+model = { file = "dive/short-side.glb", wears = "materials/tiles.toml" }
+solid.size = [1.0, 4.3, 10.0]
+
+[entities.bank]
+place.at = [0.0, 0.05, -16.0]
+model.file = "dive/bank.glb"
+solid.size = [60.0, 0.5, 20.0]
+
+[entities.teller]
+name = "Who speaks beside the water"
+place = { at = [0.9, 1.05, -6.4], bearing = -14.0, scale = 1.4 }
+model.file = "models/face.glb"
+sound = { file = "sounds/voice.ogg", loops = true, group = "voices", decibels = 8.0 }
+
+[entities.stand]
+place = { at = [0.9, 0.67, -6.4], bearing = 10.0, scale = 0.75 }
+model.file = "models/crate.glb"
+
+[entities.knocks]
+name = "A pipe that knocks under the water"
+place = { at = [-2.6, -2.4, -4.6], roll = 90.0 }
+model.file = "models/pole.glb"
+sound = { file = "sounds/tap.ogg", loops = true, group = "effects", decibels = 6.0, pitch = 0.6 }
+
+[entities.chime]
+name = "A chime in the air"
+place = { at = [-2.6, 1.0, -5.2], scale = 0.4 }
+model.file = "models/pole.glb"
+sound = { file = "sounds/chimes/third.ogg", loops = true, group = "ambience", decibels = 0.0 }
+
+[entities.over-the-telephone]
+treats = { share = 0.0, keeps_from = 300.0, keeps_to = 3400.0, driven = 6.0, louder = 2.0 }
+
+[entities.over-a-bad-radio]
+treats = { share = 0.0, keeps_from = 500.0, keeps_to = 2400.0, driven = 26.0 }
+
+[entities.through-a-door]
+treats = { share = 0.0, over = 0.6, keeps_to = 380.0, louder = -3.0 }
+
+[entities.ears-that-ring]
+treats = {
+    group = "all",
+    share = 0.0,
+    over = 2.5,
+    keeps_to = 500.0,
+    louder = -12.0,
+    rings = -40.0,
+    rings_at = 4200.0
+}
+
+[entities.said]
+panel = { stands = "bottom", apart = 60.0, within = 18.0, opacity = 0.55, round = 10.0 }
+words = { says = "", size = 30.0, stands = "middle" }
+
+[entities.eyes]
+place = { at = [0.0, 1.4, 2.6], pitch = -14.0 }
+view.field = 52.0
+script.file = "scripts/dive.rhai"
