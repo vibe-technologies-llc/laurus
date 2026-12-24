@@ -25,6 +25,7 @@ mod section;
 mod speakers;
 mod stand;
 mod strand;
+mod taping;
 mod treating;
 #[cfg(test)]
 mod wave;
@@ -49,6 +50,7 @@ pub use crate::{
     mouth::{Mouth, Mouthing},
     score::{Enters, From, MOST_LAYERS, Score},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
+    taping::Taping,
     treating::{LOUDEST_RINGING, Treated, Treatment, Treatments},
 };
 

@@ -1,4 +1,9 @@
-use std::{f32::consts::TAU, sync::Arc, time::Duration};
+use std::{
+    f32::consts::TAU,
+    sync::Arc,
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
 use glam::Vec3;
 use rtrb::{Consumer, Producer};
@@ -21,6 +26,8 @@ use crate::{
     whereabouts::Whereabouts,
 };
 
+const LONGEST_WAIT_FOR_A_READER: Duration = Duration::from_secs(10);
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
 pub const FADES_OVER: f32 = 0.012;
 pub const SHARE_OF_A_FADE: f32 = Block::FRAMES as f32 / (FADES_OVER * RATE as f32);
 pub const INAUDIBLE: f32 = 1e-5;
@@ -174,6 +181,13 @@ impl Source {
         match self {
             Self::Clip { clip, at, .. } => Some(at / f64::from(clip.rate())),
             Self::Flow(flow) => flow.seconds(),
+        }
+    }
+
+    fn has_read_enough(&self) -> bool {
+        match self {
+            Self::Clip { .. } => true,
+            Self::Flow(flow) => flow.has_read_enough(),
         }
     }
 
@@ -738,6 +752,40 @@ impl Mixer {
             .mixed(&to_the_room, &diffused_to[..speakers], &mut block);
         self.treating.treats_all(&self.room.speakers, &mut block);
         self.limiter.limited(&block, &mut self.now);
+    }
+
+    fn has_read_enough(&self) -> bool {
+        self.stand.has_read_enough()
+            && self
+                .voices
+                .iter()
+                .flatten()
+                .all(|voice| voice.source.has_read_enough())
+    }
+
+    fn waits_for_what_it_reads(&mut self) {
+        let waits_since = Instant::now();
+
+        self.obeys();
+
+        while !self.has_read_enough() {
+            if waits_since.elapsed() > LONGEST_WAIT_FOR_A_READER {
+                tracing::warn!("a sound that is read as it goes is not waited for any longer");
+
+                return;
+            }
+
+            sleep(LOOKS_AGAIN_AFTER);
+        }
+    }
+
+    pub fn fill_without_haste(&mut self, into: &mut [f32]) {
+        let count = self.room.speakers.count();
+
+        for frames in into.chunks_mut(count * Block::FRAMES) {
+            self.waits_for_what_it_reads();
+            self.fill(frames);
+        }
     }
 
     pub fn fill(&mut self, into: &mut [f32]) {

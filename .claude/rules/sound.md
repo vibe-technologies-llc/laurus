@@ -35,6 +35,7 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
   first sample heard, so loops close exactly. The header gain is the decoder's.
 - **A Matroska packet may not say how long it lasts**, and is taken as the longest Opus has (`most_a_packet_of_opus_lasts`), or a
   film would lose its first.
+- **A film's sound is the same mixer without a sink** (`Taping`, `filming.md`).
 - **An Opus seek never lands on the last page**: the Ogg reader counts its padding and places the page early.
 - **A damaged Opus file is an error or what can be heard**, held by sweeps of cuts and junk under repaired checksums
   (`Recording`, `ogg.rs`).

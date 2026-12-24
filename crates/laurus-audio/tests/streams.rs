@@ -13,7 +13,7 @@ use std::{
 use glam::{DVec3, Vec3};
 use laurus_audio::{
     Bands, Clip, Desk, Ears, Heard, MOST_REFLECTIONS, Mixer, Piece, RATE as MIXED, Sounding,
-    VoiceId, desk_and_mixer,
+    Taping, VoiceId, desk_and_mixer,
 };
 
 use crate::{ogg::Recording, wave::wave};
@@ -260,6 +260,78 @@ fn how_long_a_file_lasts_is_told_without_hearing_it_through() {
             told.abs_diff(heard) < Duration::from_millis(1),
             "{} {told:?} {heard:?}",
             music.form
+        );
+    }
+}
+
+#[test]
+fn a_tape_of_music_read_as_it_goes_misses_nothing_of_it_from_the_first_frame_on() {
+    let scratch = Scratch::new();
+    let taped = |piece: &Piece| {
+        let (mut desk, mixer) = desk_and_mixer();
+        let mut taping = Taping::of(mixer);
+        let mut heard = Vec::new();
+
+        desk.begin(piece, 0.0, false, everywhere())
+            .expect("a voice");
+
+        for picture in 1..=24 * u64::from(LASTS) / 2 {
+            heard.extend(taping.until(picture * 2000));
+        }
+
+        heard
+    };
+
+    for written in music(LASTS) {
+        let form = written.form;
+        let music = Piece::read(&scratch.holding(&written)).expect("music");
+        let whole = Piece::Clip(Arc::new(
+            Clip::read(written.bytes, Some(form)).expect("a sound read whole"),
+        ));
+
+        let read = taped(&whole);
+        let streamed = taped(&music);
+
+        assert_eq!(streamed.len(), read.len());
+        assert!(read.iter().any(|sample| sample.abs() > 0.05));
+        assert!(farthest(&streamed, &read) < 0.01, "{form}");
+        assert!(streamed == taped(&music), "{form} is taped otherwise again");
+    }
+}
+
+#[test]
+fn a_sound_begun_with_a_picture_is_on_the_tape_within_a_block_of_that_picture() {
+    let (mut desk, mixer) = desk_and_mixer();
+    let mut taping = Taping::of(mixer);
+    let click = Piece::Clip(Arc::new(
+        Clip::of(48_000, 1, vec![0.5; 480]).expect("a click"),
+    ));
+    let mut heard = Vec::new();
+
+    for picture in 0..48_u64 {
+        if picture % 12 == 0 {
+            desk.begin(&click, 0.0, false, everywhere())
+                .expect("a voice");
+        }
+
+        heard.extend(taping.until((picture + 1) * 2000));
+        desk.tidy();
+    }
+
+    for picture in (0..48).step_by(12) {
+        let begins = picture * 2000 * SPEAKERS;
+        let late = heard[begins..]
+            .iter()
+            .position(|sample| *sample != 0.0)
+            .expect("a click")
+            / SPEAKERS;
+
+        assert!(late <= FRAMES_OF_A_BLOCK, "{late} frames after {picture}");
+        assert!(
+            picture == 0
+                || heard[begins - 2000 * SPEAKERS..begins]
+                    .iter()
+                    .all(|sample| *sample == 0.0)
         );
     }
 }

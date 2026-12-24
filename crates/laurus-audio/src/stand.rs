@@ -169,6 +169,10 @@ impl Stand {
         self.leads = begins;
     }
 
+    pub fn has_read_enough(&self) -> bool {
+        self.scores.iter().flatten().all(|score| score.is_ready())
+    }
+
     #[cfg(test)]
     pub fn is_a_second_ahead(&self) -> bool {
         self.scores

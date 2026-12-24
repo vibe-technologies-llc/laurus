@@ -301,16 +301,19 @@ impl Flow {
             .then(|| self.wraps_at.map_or(seconds, |lasts| seconds % lasts))
     }
 
+    pub fn has_read_enough(&self) -> bool {
+        let enough = (self.form.rate as f32 * SECONDS_BEFORE_IT_BEGINS) as usize;
+
+        self.has_ended.load(Ordering::Acquire)
+            || self.samples.slots() >= enough * self.form.channels
+    }
+
     pub fn begins(&mut self) -> bool {
         if self.has_begun {
             return true;
         }
 
-        let enough = (self.form.rate as f32 * SECONDS_BEFORE_IT_BEGINS) as usize;
-
-        if !self.has_ended.load(Ordering::Acquire)
-            && self.samples.slots() < enough * self.form.channels
-        {
+        if !self.has_read_enough() {
             return false;
         }
 
