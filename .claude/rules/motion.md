@@ -151,6 +151,10 @@ A `space` names the values its gaits are placed over; with no `y` it is a line (
 Ways are asked in a fixed order, children are read sorted by entity and only the frame's seconds are the clock, so a tape
 replays a graph and two frame rates end alike (`a_graph_ends_where_it_would_whatever_the_frame_rate`).
 
+**A clip a step asks for begins with that step**, not with the frame the step falls in (`a_step_asks_for_clips`, `AskedFor`): a
+frame of two steps would else be up to two steps ahead of a short one through all of the blend, and what swings after would
+stray. One asked for between frames begins with the next (`clips_were_asked_for`). A way of a graph is still asked by frames.
+
 A thousand figures with a graph of two states and a space of three gaits take about 1.0 ms of a frame against 0.5 ms
 playing one clip each (`what_a_crowd_with_a_graph_each_costs`).
 
@@ -224,7 +228,8 @@ A `swing` child names a joint; it and all below (or `to`) lag behind the clips a
   springs were refused: soft or bursting by step length, and sagging by bone count. Stiffer than
   `TIMES_ITS_WEIGHT_IT_HOLDS_AT_MOST` does nothing. It works about its root, so it is alike far from the origin.
 - **It goes by fixed steps and is shown by frames** (`swings_feel_a_step`), alike to the bit standing still; on a runner
-  within `METRES_APART_AT_ANOTHER_FRAME_RATE` but for a moment after a hard halt in wind.
+  within `METRES_APART_AT_ANOTHER_FRAME_RATE`, just after a hard halt in wind too. Where the clips themselves jump from one step
+  to the next, as the end of the sample's `turn` does, it is thrown and strays further for about half a second.
 - **A root that leaps takes the chain along** (`leaps`: a change of going or a turn past a radian no body makes), only one
   step in a row, so a quick halt is felt over a few. It is at rest from the first frame and costs a comparison unmoved.
 - **It is kept out of the limbs**, the ragdoll's capsules (`limbs_of`), at each step and again in the shown pose

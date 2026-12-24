@@ -236,7 +236,13 @@ fn it_hangs_as_it_comes_to_rest_from_the_first_frame_on_and_stays_there() {
 
 #[test]
 fn who_runs_halts_and_turns_is_followed_alike_at_every_frame_rate_at_bones_as_long_as_they_were() {
-    let moments = [90, 180, 300, 420, 560, 660, 700];
+    let just_after_the_halt = (600..=640).step_by(4);
+    let moments: Vec<u64> = [90, 180, 300, 420, 560]
+        .into_iter()
+        .chain(just_after_the_halt)
+        .chain([660, 700])
+        .collect();
+
     let [slowest, sixtieth, fast] = RATES.map(|frame| {
         let (mut game, _) = sample();
 
@@ -258,7 +264,7 @@ fn who_runs_halts_and_turns_is_followed_alike_at_every_frame_rate_at_bones_as_lo
     });
 
     for (others, frame) in [(&slowest, SLOWEST), (&sixtieth, A_SIXTIETH)] {
-        for ((is, was), step) in others.iter().zip(&fast).zip(moments) {
+        for ((is, was), step) in others.iter().zip(&fast).zip(&moments) {
             for ((is, was), tip) in is.iter().zip(was).zip(TIPS) {
                 assert!(
                     is.distance(*was) < METRES_APART_AT_ANOTHER_FRAME_RATE,

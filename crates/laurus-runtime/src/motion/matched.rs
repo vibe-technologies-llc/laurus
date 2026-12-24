@@ -68,6 +68,7 @@ pub(super) struct Paced<'a> {
     pub strides: &'a [Stride],
     pub each: f32,
     pub ahead: f32,
+    pub shown_at: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Component)]

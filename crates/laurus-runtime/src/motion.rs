@@ -28,7 +28,7 @@ use bevy_ecs::{
     hierarchy::{ChildOf, Children},
     query::{Has, Or, With, Without},
     resource::Resource,
-    system::{Query, SystemState},
+    system::{Query, Res, SystemState},
     world::World,
 };
 use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
@@ -1327,6 +1327,24 @@ fn is_carried(world: &mut World, entity: Entity, went: Gone, passed: Duration) {
     is_turned(world, entity, went.turned);
 }
 
+type Asked<'w, 's> = Query<'w, 's, (&'static Motion, &'static mut Posture)>;
+
+fn are_asked_for_by(step: u64, mut asked: Asked<'_, '_>) {
+    for (motion, mut posture) in &mut asked {
+        posture
+            .bypass_change_detection()
+            .is_asked_for(&motion.clip, step);
+    }
+}
+
+pub fn clips_were_asked_for(clock: Res<'_, Clock>, asked: Asked<'_, '_>) {
+    are_asked_for_by(clock.steps, asked);
+}
+
+pub fn a_step_asks_for_clips(clock: Res<'_, Clock>, asked: Asked<'_, '_>) {
+    are_asked_for_by(clock.steps + 1, asked);
+}
+
 fn move_on(world: &mut World, passed: Option<Duration>) {
     let rigs = world.resource::<Rigs>().clone();
 
@@ -1346,6 +1364,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     let strides = strides_of_each(world);
     let share = world.resource::<Clock>().share_of_a_step;
+    let shown_at = world.resource::<Clock>().steps as f64 + f64::from(share);
     let mut lying = world.query::<(Entity, &Posture)>();
 
     let limp: EntityHashSet = lying
@@ -1408,6 +1427,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                                     strides: ONE_STRIDE_ALONE,
                                     each: on_its_own.as_secs_f32(),
                                     ahead: 0.0,
+                                    shown_at: None,
                                 }
                             }
 
@@ -1415,6 +1435,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                                 strides: strides.get(&whose).map_or(&[], Vec::as_slice),
                                 each: STEP.as_secs_f32(),
                                 ahead: STEP.as_secs_f32() * share,
+                                shown_at: Some(shown_at),
                             },
                         };
 

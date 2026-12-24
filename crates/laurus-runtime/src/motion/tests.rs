@@ -15,7 +15,7 @@ use bevy_ecs::{bundle::Bundle, entity::Entity, hierarchy::ChildOf};
 use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing, rows_of};
 use laurus_physics::{Solid, Walker};
-use laurus_scene::{Id, Model, Place, Scene, Standing};
+use laurus_scene::{Clock, Id, Model, Place, Scene, Standing};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
@@ -226,6 +226,55 @@ fn a_clip_that_takes_over_starts_at_its_beginning_and_is_blended_in() {
 
     assert!(is_near(halfway, Vec3::new(1.1, 1.0, 0.0)), "{halfway}");
     assert!(is_near(over, Vec3::Y * 4.0), "{over}");
+}
+
+#[test]
+fn a_clip_a_step_asks_for_begins_with_that_step_and_is_blended_in_alike_at_any_frame_rate() {
+    const STEP_IT_IS_ASKED_IN: u64 = 7;
+
+    let asks = format!(
+        "let steps = 0;\nfn each_step(seconds) {{ steps += 1; if steps == {STEP_IT_IS_ASKED_IN} {{ me.motion.clip = \"up\"; }} }}"
+    );
+
+    for frames_a_second in [20, 30, 60, 144] {
+        let (mut game, arm, _) = with_an_arm(Motion {
+            blends_over: 0.4,
+            ..playing("out")
+        });
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read("a.rhai", &asks)
+            .expect("a script");
+        game.world.entity_mut(arm).insert(Script {
+            file: "a.rhai".to_owned(),
+            ..Script::default()
+        });
+
+        game.advance(Duration::ZERO);
+
+        for _ in 0..frames_a_second / 4 {
+            game.advance(Duration::from_secs(1) / frames_a_second);
+        }
+
+        let clock = game.world.resource::<Clock>();
+        let shown_at = clock.steps as f32 + clock.share_of_a_step;
+        let since = (shown_at - STEP_IT_IS_ASKED_IN as f32) / 60.0;
+
+        let plays = game.world.get::<Motion>(arm).expect("a motion").seconds;
+        let share = since / 0.4;
+        let blended = Vec3::new(shown_at / 60.0 * (1.0 - share), since * 10.0 * share, 0.0);
+        let found = hand(&game, arm);
+
+        assert!(
+            (plays - since).abs() < 1e-4,
+            "{frames_a_second} {plays} {since}"
+        );
+        assert!(
+            is_near(found, blended),
+            "{frames_a_second} {found} {blended}"
+        );
+    }
 }
 
 #[test]

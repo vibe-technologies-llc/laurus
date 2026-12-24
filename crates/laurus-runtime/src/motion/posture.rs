@@ -30,6 +30,7 @@ use super::{
     parts::{ACROSS, ALONG, Motion, State, Way},
     space::Laid,
 };
+use crate::game::STEP;
 
 pub(super) const MOST_BLENDED: usize = 4;
 const MOST_KEPT: usize = 8;
@@ -165,6 +166,12 @@ struct Wanted<'a> {
     at: Option<[f32; 2]>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct AskedFor {
+    clip: String,
+    by_step: u64,
+}
+
 #[derive(Debug, Default, Component)]
 #[component(summary_tick)]
 pub struct Posture {
@@ -201,6 +208,7 @@ pub struct Posture {
     turn_to_choose: u64,
     ran_ahead: Gone,
     went_by_choice: Option<Gone>,
+    asked_for: Option<AskedFor>,
 }
 
 fn gone_on(seconds: f32, by: f32, lasts: f32, loops: bool) -> (f32, bool) {
@@ -922,7 +930,7 @@ impl Posture {
         self.layers.drain(..past_the_most);
     }
 
-    fn advances(&mut self, passed: f32, plays: bool) -> bool {
+    fn advances(&mut self, passed: f32, of_the_top: f32, plays: bool) -> bool {
         let under = self.layers.len().saturating_sub(1);
 
         for layer in &mut self.layers[..under] {
@@ -933,10 +941,10 @@ impl Posture {
             inertia.goes_on(passed);
         }
 
-        self.since_taken_up += passed;
+        self.since_taken_up += of_the_top;
 
         match self.layers.last_mut() {
-            Some(top) if plays && !top.spread.is_empty() => top.goes(passed),
+            Some(top) if plays && !top.spread.is_empty() => top.goes(of_the_top),
 
             Some(top) => {
                 top.went = Went {
@@ -969,7 +977,44 @@ impl Posture {
         }
     }
 
-    fn goes_on_plainly(&mut self, motion: &mut Motion, passed: f32, below: &Below<'_>) {
+    pub(super) fn is_asked_for(&mut self, clip: &str, by_step: u64) {
+        let is_playing_it = self.layers.last().is_none_or(|top| top.clip == clip);
+
+        if is_playing_it {
+            self.asked_for = None;
+
+            return;
+        }
+
+        let is_asked_for_already = self
+            .asked_for
+            .as_ref()
+            .is_some_and(|asked| asked.clip == clip);
+
+        if !is_asked_for_already {
+            self.asked_for = Some(AskedFor {
+                clip: clip.to_owned(),
+                by_step,
+            });
+        }
+    }
+
+    fn since_asked_for(&mut self, clip: &str, shown_at: Option<f64>) -> Option<f32> {
+        let asked = self.asked_for.take().filter(|asked| asked.clip == clip)?;
+        let steps = (shown_at? - asked.by_step as f64).max(0.0);
+
+        Some((steps * STEP.as_secs_f64()) as f32)
+    }
+
+    fn goes_on_plainly(
+        &mut self,
+        motion: &mut Motion,
+        passed: f32,
+        shown_at: Option<f64>,
+        below: &Below<'_>,
+    ) {
+        let since_it_was_asked_for = self.since_asked_for(&motion.clip, shown_at);
+
         if self.layers.last().is_some_and(|top| top.matched.is_some()) {
             motion.state.clear();
         }
@@ -1013,7 +1058,11 @@ impl Posture {
         }
 
         let plays = motion.plays && self.layers.last().is_some_and(|top| !top.spread.is_empty());
-        let has_ended = self.advances(passed, plays);
+        let of_the_top = since_it_was_asked_for
+            .filter(|_| has_just_begun)
+            .map_or(passed, |since| since.min(passed));
+
+        let has_ended = self.advances(passed, of_the_top, plays);
 
         self.passages.clear();
 
@@ -1023,7 +1072,7 @@ impl Posture {
 
         if plays {
             self.passages
-                .extend(top.passage(&self.moves, has_just_begun, passed));
+                .extend(top.passage(&self.moves, has_just_begun, of_the_top));
             motion.plays = !has_ended;
 
             if has_ended && !motion.next.is_empty() {
@@ -1039,7 +1088,7 @@ impl Posture {
             top.fades_over = motion.blends_over;
         }
 
-        self.fades_in(passed);
+        self.fades_in(of_the_top);
         self.left_at = motion.seconds;
     }
 
@@ -1273,7 +1322,7 @@ impl Posture {
 
             false
         } else {
-            let has_ended = self.advances(passed, plays);
+            let has_ended = self.advances(passed, passed, plays);
             let passage = self
                 .layers
                 .last()
@@ -1517,7 +1566,7 @@ impl Posture {
             }
 
             Passing::By(passed) => {
-                self.goes_on_plainly(&mut moved, passed.as_secs_f32(), below);
+                self.goes_on_plainly(&mut moved, passed.as_secs_f32(), paced.shown_at, below);
 
                 Vec::new()
             }

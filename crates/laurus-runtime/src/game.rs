@@ -89,7 +89,8 @@ use crate::{
     motion::{
         self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Morph,
         Motion, Over, Reach, Repertoire, Rigs, Space, State, Swing, Value, Way, Worn,
-        motions_go_on, motions_hold_still, strides_are_taken, swings_feel_a_step,
+        a_step_asks_for_clips, clips_were_asked_for, motions_go_on, motions_hold_still,
+        strides_are_taken, swings_feel_a_step,
     },
     music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
     navigation::{
@@ -583,7 +584,11 @@ impl Default for Game {
             )
                 .chain(),
         );
-        fixed.add_systems(remembers_where_it_was.told().in_set(BeforeAStep));
+        fixed.add_systems(
+            (remembers_where_it_was, clips_were_asked_for)
+                .told()
+                .in_set(BeforeAStep),
+        );
         fixed.add_systems(
             (
                 (
@@ -705,9 +710,11 @@ impl Default for Game {
         );
         fixed.add_systems(scripts_feel_what_touches.told().in_set(Scripted::Answers));
         fixed.add_systems(
-            views_pan
-                .told()
-                .run_if(any_with_component::<Pans>)
+            (
+                a_step_asks_for_clips.told(),
+                views_pan.told().run_if(any_with_component::<Pans>),
+            )
+                .chain()
                 .after(Scripted::Answers),
         );
         frame.add_systems(
