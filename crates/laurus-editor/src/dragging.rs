@@ -77,6 +77,7 @@ pub enum Refused {
     PlacedHere,
     DrawnHere,
     ClipsAreChanged,
+    HasChangesNotSaved(String),
     IsUsed(String),
     NoScene,
     OfNoKind,
@@ -215,6 +216,11 @@ impl fmt::Display for Refused {
             Self::PlacedHere => write!(formatter, "It is placed in this scene as a prefab"),
             Self::DrawnHere => write!(formatter, "It is drawn in this scene and not saved"),
             Self::ClipsAreChanged => write!(formatter, "Its clips are changed and not saved"),
+
+            Self::HasChangesNotSaved(file) => {
+                write!(formatter, "{file} is changed and not saved")
+            }
+
             Self::IsUsed(name) => write!(formatter, "{name} is in the project already"),
             Self::NothingWears => write!(formatter, "Nothing here wears a material"),
             Self::NoScene => write!(formatter, "No scene is open"),

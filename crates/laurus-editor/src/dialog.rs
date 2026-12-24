@@ -11,11 +11,13 @@ use egui::{
 };
 use laurus_git::{Heavy, Lock, Spare, Tracks};
 use laurus_platform::Event;
-use laurus_runtime::Template;
+use laurus_runtime::{Namer, Template};
 use laurus_scene::{Id as EntityId, Project, Windowed};
 
 use crate::{
+    aloud,
     bench::Ask,
+    deleting::{Deleting, Goes, NamedBy},
     document::{Forgone, Grid, Kept},
     files::Kind,
     following::{Following, Follows},
@@ -24,6 +26,7 @@ use crate::{
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     look,
     panels::{
+        findings::Row,
         free::sized,
         git::{name_of, track_of},
         locks::since,
@@ -46,6 +49,10 @@ const SHARE_FOR_WHAT_IS_FORGONE: f32 = 0.4;
 pub const MAKES_THE_EFFECT: &str = "Make the effect";
 pub const COMMITS_WHOLE: &str = "Commit whole";
 pub const FREES: &str = "Free them";
+pub const DELETES: &str = "Delete";
+pub const SHOWS_WHO_NAMES: &str = "Show them";
+pub const NOTHING_NAMES_IT: &str =
+    "Nothing names it, unless a script puts its name together as it runs.";
 pub const TAKES_THE_LOCK: &str = "Take it";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +91,7 @@ pub enum Dialog {
     },
     Spare(Spare),
     TakeALock(Box<Lock>),
+    Delete(Deleting),
     AnEffectOf {
         of: EntityId,
         forgone: Vec<Forgone>,
@@ -126,6 +134,8 @@ pub enum Answer {
     CommitsTracking(Vec<Tracks>),
     FreesLargeFiles,
     TakesTheLock(Box<Lock>),
+    Deletes(Vec<Goes>),
+    ShowsWhoNames(Deleting),
     PlaysAnEffectInstead(EntityId),
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
@@ -274,6 +284,7 @@ impl Dialog {
                     Self::Heavy { files } => heavy(ui, files),
                     Self::Spare(spare) => frees(ui, *spare),
                     Self::TakeALock(lock) => takes_a_lock(ui, lock),
+                    Self::Delete(deleting) => deletes(ui, deleting),
                     Self::AnEffectOf { of, forgone } => an_effect_of(ui, of, forgone),
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
@@ -923,6 +934,98 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
 
         cancels(ui)
     })
+}
+
+fn deletes(ui: &mut Ui, deleting: &Deleting) -> Option<Answer> {
+    let along = match deleting.along.len() {
+        0 => "",
+        1 => " The clips made of it go along.",
+        _ => " The clips made of them go along.",
+    };
+
+    headed(
+        ui,
+        &format!("Delete {}?", deleting.called()),
+        &format!("It goes into the trash, and can be put back from there.{along}"),
+    );
+
+    let namers = match &deleting.named_by {
+        NamedBy::These(namers) => namers.as_slice(),
+        NamedBy::Awaited | NamedBy::NobodyKnows => &[],
+    };
+    let (said, tone) = match &deleting.named_by {
+        NamedBy::Awaited => ("Looking for what names it…".to_owned(), look::QUIET),
+
+        NamedBy::NobodyKnows => (
+            "What names it could not be worked out; the Findings pane says why".to_owned(),
+            look::WARNING,
+        ),
+
+        NamedBy::These(namers) => match namers.len() {
+            0 => (NOTHING_NAMES_IT.to_owned(), look::QUIET),
+            1 => (
+                "Named in 1 place, which would miss it:".to_owned(),
+                look::WARNING,
+            ),
+            places => (
+                format!("Named in {places} places, which would miss it:"),
+                look::WARNING,
+            ),
+        },
+    };
+
+    ui.add(egui::Label::new(RichText::new(said).color(tone)).wrap());
+
+    if !namers.is_empty() {
+        let room = ui.ctx().content_rect().height() * SHARE_OF_WHAT_NAMES_IT;
+
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+
+            ScrollArea::vertical().max_height(room).show_rows(
+                ui,
+                look::ROW,
+                namers.len(),
+                |ui, seen| {
+                    for namer in &namers[seen] {
+                        names_it(ui, namer);
+                    }
+                },
+            );
+        });
+    }
+
+    let is_known = deleting.named_by != NamedBy::Awaited;
+
+    answered(ui, |ui| {
+        let deletes = ui.add_enabled_ui(is_known, |ui| undoes(ui, DELETES)).inner;
+
+        if deletes {
+            return Some(Answer::Deletes(deleting.all().cloned().collect()));
+        }
+
+        let shows = !namers.is_empty()
+            && ui
+                .add(Button::new(SHOWS_WHO_NAMES).min_size(BUTTON))
+                .on_hover_text("Lists them in the Findings pane, and deletes nothing yet")
+                .clicked();
+
+        if shows {
+            return Some(Answer::ShowsWhoNames(deleting.clone()));
+        }
+
+        cancels(ui)
+    })
+}
+
+fn names_it(ui: &mut Ui, namer: &Namer) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), look::ROW), Sense::hover());
+    let said = namer.to_string();
+
+    Row::of_who_names(namer).paints(ui, rect);
+    aloud::line(ui, &response, &said);
+    response.on_hover_text(said);
 }
 
 fn named_elsewhere(ui: &mut Ui, following: &Following, then: Option<&Ask>) -> Option<Answer> {

@@ -20,7 +20,7 @@ use egui::{
     containers::menu::{MenuButton, MenuConfig},
     pos2, vec2,
 };
-use laurus_runtime::{Lane, Sets};
+use laurus_runtime::{Lane, NamedAs, Sets, Spelt};
 use laurus_scene::{
     Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model,
     Onward, Part as _, Particles, Parts, Registered, Shown as As, Value, Written,
@@ -31,7 +31,7 @@ use self::{
     noded::{NAMES_AN_EFFECT, NODE},
 };
 use crate::{
-    bench::{Ask, Bench, CODE, FieldOf, FieldOfAFile},
+    bench::{Ask, Bench, FieldOf, FieldOfAFile},
     commands::MAKES_AN_EFFECT_OF_IT,
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
@@ -2143,67 +2143,33 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
     })
 }
 
-pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 48] = [
-        (NODE, FILE, FileKind::Picture),
-        (NODE, NAMES_AN_EFFECT, FileKind::Effect),
-        ("effect", FILE, FileKind::Effect),
-        ("sound", FILE, FileKind::Sound),
-        ("layer", FILE, FileKind::Sound),
-        ("music", "stinger", FileKind::Sound),
-        (SCRIPT, FILE, FileKind::Script),
-        ("video", FILE, FileKind::Video),
-        ("picture", FILE, FileKind::Picture),
-        ("pointer", FILE, FileKind::Picture),
-        ("terrain", "heights", FileKind::Picture),
-        ("terrain", "holes", FileKind::Picture),
-        ("ground", "colour", FileKind::Picture),
-        ("ground", "relief", FileKind::Picture),
-        ("ground", "rough", FileKind::Picture),
-        ("ground", "painted", FileKind::Picture),
-        ("strewn", "painted", FileKind::Picture),
-        ("strewn", "model", FileKind::Model),
-        ("row", "model", FileKind::Model),
-        ("row", "first", FileKind::Model),
-        ("row", "last", FileKind::Model),
-        ("row", "at_points", FileKind::Model),
-        ("profile", "material", FileKind::Material),
-        ("sky", "picture", FileKind::Sky),
-        ("view", "table", FileKind::Table),
-        ("lamp", "profile", FileKind::Profile),
-        ("spot", "picture", FileKind::Picture),
-        ("sprite", "picture", FileKind::Picture),
-        ("sprite", "normals", FileKind::Picture),
-        ("sprite", "glow", FileKind::Picture),
-        ("particles", "picture", FileKind::Picture),
-        ("decal", "picture", FileKind::Picture),
-        ("decal", "relief", FileKind::Picture),
-        ("decal", "finish", FileKind::Picture),
-        ("tilemap", "tileset", FileKind::Picture),
-        ("tilemap", "normals", FileKind::Picture),
-        ("tilemap", "glow", FileKind::Picture),
-        ("words", "font", FileKind::Font),
-        (Material::NAME, "after", FileKind::Material),
-        (Material::NAME, CODE, FileKind::Shader),
-        (Material::NAME, "colour_picture", FileKind::Picture),
-        (Material::NAME, "finish_picture", FileKind::Picture),
-        (Material::NAME, "relief_picture", FileKind::Picture),
-        (Material::NAME, "occlusion_picture", FileKind::Picture),
-        (Material::NAME, "glow_picture", FileKind::Picture),
-        (Material::NAME, "sheen_picture", FileKind::Picture),
-        (Material::NAME, "seeps_picture", FileKind::Picture),
-        (Material::NAME, "seeps_forward_picture", FileKind::Picture),
-    ];
-
-    if part == VALUES {
-        return Some(FileKind::Picture);
+const fn kind_taken_as(takes: NamedAs) -> FileKind {
+    match takes {
+        NamedAs::Model => FileKind::Model,
+        NamedAs::Sound => FileKind::Sound,
+        NamedAs::Script => FileKind::Script,
+        NamedAs::Picture => FileKind::Picture,
+        NamedAs::Video => FileKind::Video,
+        NamedAs::Font => FileKind::Font,
+        NamedAs::Sky => FileKind::Sky,
+        NamedAs::Table => FileKind::Table,
+        NamedAs::Profile => FileKind::Profile,
+        NamedAs::Material => FileKind::Material,
+        NamedAs::Effect => FileKind::Effect,
+        NamedAs::Shader => FileKind::Shader,
     }
+}
 
-    NAMED
-        .into_iter()
-        .find(|(of, named, _)| *of == part && *named == field)
-        .map(|(.., kind)| kind)
-        .or_else(|| (field == FILE).then_some(FileKind::Model))
+pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
+    match (part, field) {
+        (VALUES, _) | (NODE, FILE) => Some(FileKind::Picture),
+        (NODE, NAMES_AN_EFFECT) => Some(FileKind::Effect),
+
+        _ => laurus_runtime::names_a_file(part, field)
+            .filter(|of| of.spelt != Spelt::BySlot)
+            .map(|of| kind_taken_as(of.takes))
+            .or_else(|| (field == FILE).then_some(FileKind::Model)),
+    }
 }
 
 fn may_be_of_lines(part: &str, field: &str) -> bool {

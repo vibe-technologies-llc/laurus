@@ -35,6 +35,7 @@ mod corners;
 mod curves;
 mod decals;
 mod decorations;
+mod deleting;
 mod dragging;
 mod dropped;
 mod effecting;

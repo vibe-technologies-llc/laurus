@@ -13,6 +13,8 @@ mod bringing;
 mod camera;
 mod catching;
 #[cfg(target_os = "linux")]
+mod checking;
+#[cfg(target_os = "linux")]
 mod clipping;
 #[cfg(target_os = "linux")]
 mod coding;
@@ -25,6 +27,8 @@ mod corners;
 mod curves;
 #[cfg(target_os = "linux")]
 mod decorations;
+#[cfg(target_os = "linux")]
+mod deleting;
 #[cfg(all(test, target_os = "linux"))]
 mod device;
 #[cfg(target_os = "linux")]
@@ -119,6 +123,8 @@ mod tiling;
 mod timing;
 #[cfg(target_os = "linux")]
 mod together;
+#[cfg(target_os = "linux")]
+mod trash;
 #[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]

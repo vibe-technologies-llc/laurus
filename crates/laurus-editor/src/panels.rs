@@ -6,6 +6,7 @@ pub mod corners;
 pub mod costs;
 pub mod dollies;
 pub mod files;
+pub mod findings;
 pub mod free;
 pub mod git;
 pub mod graph;

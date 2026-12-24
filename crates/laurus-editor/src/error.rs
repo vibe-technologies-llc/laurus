@@ -31,7 +31,7 @@ pub enum Error {
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
     #[error(
-        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips"
+        "{word} is not a pane: entities, view, scripts, parts, files, findings, git, messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips"
     )]
     NoSuchPane { word: String },
     #[error("{word} is no workspace of the editor; it has build, animate, script and measure")]
@@ -235,6 +235,25 @@ pub enum Error {
     NoGameToExport { path: PathBuf },
     #[error("an export into {} is still going", into.display())]
     ExportGoes { into: PathBuf },
+    #[error("what the project names could not be worked out on a thread of its own")]
+    CheckerNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that works out what {} names stopped before it was done", place.display())]
+    CheckerStopped { place: PathBuf },
+    #[error("what {} names could not be worked out", place.display())]
+    Checking {
+        place: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
+    #[error("{} could not be put into the trash, and stays", path.display())]
+    Trashing {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("the export could not be started on a thread of its own")]
     ExporterNotStarted {
         #[source]

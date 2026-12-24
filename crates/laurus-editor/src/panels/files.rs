@@ -7,8 +7,8 @@ mod folders;
 mod tile;
 
 use egui::{
-    Align, ComboBox, FontId, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Slider,
-    Ui, UiBuilder, Vec2, vec2,
+    Align, Button, ComboBox, FontId, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense,
+    Slider, Ui, UiBuilder, Vec2, vec2,
 };
 use folders::{Did, Folders};
 use laurus_git::{Kind as Changed, Lock};
@@ -64,6 +64,8 @@ pub const MAKES_AN_EFFECT: &str = "New effect";
 pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
+pub const DELETES_IT: &str = "Delete…";
+pub const SAYS_WHAT_NAMES_IT: &str = "What names it";
 pub const KIND_SHOWN: &str = "Kind of file shown";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -756,6 +758,14 @@ impl Files {
 
         aloud::ring(ui, &stop, within);
 
+        if stop.has_focus() {
+            bench.files_worked_in = self
+                .foremost
+                .as_deref()
+                .map(|key| self.chosen_with(key))
+                .unwrap_or_default();
+        }
+
         let told = aloud::things(
             ui,
             &stop,
@@ -970,6 +980,7 @@ impl Files {
 
                     makes_in(ui, bench, Some(name));
                     self.moves_into(ui, bench, name);
+                    self.goes_or_stays(ui, bench, &key);
                 });
 
                 if opens {
@@ -1095,6 +1106,37 @@ impl Files {
         }
     }
 
+    fn chosen_with(&self, key: &str) -> Vec<String> {
+        let whole = |key: &str| key.trim_end_matches('/').to_owned();
+
+        if self.chosen.contains(key) {
+            self.chosen.iter().map(|key| whole(key)).collect()
+        } else {
+            vec![whole(key)]
+        }
+    }
+
+    fn goes_or_stays(&self, ui: &mut Ui, bench: &mut Bench, key: &str) {
+        if bench.shelves().is_err() {
+            return;
+        }
+
+        ui.separator();
+
+        if ui
+            .button((Icon::Search.atom(), SAYS_WHAT_NAMES_IT))
+            .clicked()
+        {
+            bench.asks.push(Ask::WhoNames(self.chosen_with(key)));
+        }
+
+        let deletes = Button::new((Icon::Delete.atom(), DELETES_IT)).shortcut_text("Del");
+
+        if ui.add(deletes).clicked() {
+            bench.asks.push(Ask::Delete(self.chosen_with(key)));
+        }
+    }
+
     fn context_menu_of(
         &self,
         response: &Response,
@@ -1138,6 +1180,8 @@ impl Files {
             {
                 locks::of_a_file(ui, &bench.versions, &file, &mut bench.asks);
             }
+
+            self.goes_or_stays(ui, bench, &found.file);
         });
     }
 

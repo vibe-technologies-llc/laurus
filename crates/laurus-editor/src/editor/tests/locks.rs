@@ -251,7 +251,7 @@ impl Driven {
             .unwrap_or_default()
     }
 
-    fn opens_the_menu_of(&mut self, file: &str) {
+    pub fn opens_the_menu_of(&mut self, file: &str) {
         self.right_click(self.finds(file).expect("a row"));
         self.frame(&[]);
     }

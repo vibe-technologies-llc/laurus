@@ -12,8 +12,8 @@ use laurus_platform::{Cursor, Event, Key, Placed, Position, Press, Size, Steer, 
 use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
     Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
-    Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, Watched, Wish, begin_a_scene,
-    is_asked_of_what_is_played, scene_asked_for,
+    Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, Watched, Where, Wish,
+    begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
     settings::{Change as Adjust, NETWORK},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
@@ -27,12 +27,14 @@ use crate::{
     bench::{Ask, Bench, Offered},
     bringing::{Dropped, NotTaken, refused},
     camera::{as_a_view_of, rounded, stood_and_seen},
+    deleting::NamedBy,
     dialog::{Answer, Beginning, Dialog},
     dock::{
         Pane, Panels, Room, Shown, Wanted, absent, places, sheets, views_alone,
         workspaces::{Docks, Workspace, simplified},
     },
     document::{Document, Kept},
+    dragging::Refused,
     error::{Error, Result},
     face::{Face, pixels_of},
     files::Kind as FileKind,
@@ -227,6 +229,7 @@ impl Editor {
             || self.panels.nodes.is_shown && self.bench.is_looking_at_code()
             || self.panels.timeline.is_reading()
             || self.is_fetching()
+            || self.bench.checking.is_awaited()
     }
 
     pub fn is_joined_by_everyone_asked(&self) -> bool {
@@ -730,6 +733,88 @@ impl Editor {
         self.bench.tried(begun);
     }
 
+    fn unless_refused<Taken>(&self, asked: std::result::Result<Taken, Refused>) -> Option<Taken> {
+        asked
+            .inspect_err(|refused| self.bench.messages.say(Level::WARN, refused.to_string()))
+            .ok()
+    }
+
+    fn follows_the_checking(&mut self) {
+        if let Some(Dialog::Delete(deleting)) = &self.dialog
+            && deleting.named_by == NamedBy::Awaited
+        {
+            self.bench.checking.is_looked_at();
+        }
+
+        self.bench.follows_the_checking();
+
+        if let Some(Dialog::Delete(deleting)) = &mut self.dialog
+            && deleting.named_by == NamedBy::Awaited
+        {
+            deleting.named_by = self.bench.who_names(deleting);
+        }
+    }
+
+    fn goes_to_what_says_it(&mut self, at: &Where) {
+        let Some(path) = self
+            .bench
+            .is_checked_in()
+            .map(|folder| folder.join(&at.file))
+        else {
+            return;
+        };
+
+        let is_open = self
+            .bench
+            .document
+            .as_ref()
+            .and_then(|document| std::path::absolute(document.path()).ok())
+            .is_some_and(|open| open == path);
+
+        match (FileKind::of(&path), &at.entity) {
+            (Some(FileKind::Scene), Some(id)) if is_open => self.bench.chooses_and_scrolls_to(id),
+
+            (Some(FileKind::Scene), None) if is_open => {
+                self.bench.choose_nothing();
+                self.brings_up = Some(Pane::Parts);
+            }
+
+            (Some(FileKind::Scene), entity) => {
+                self.bench.chooses_once_open = entity.clone().map(|entity| (path.clone(), entity));
+                self.bench.asks.push(Ask::OpenThis(path));
+            }
+
+            (Some(FileKind::Script | FileKind::Shader), _) => {
+                let opened = self.opens_a_script(&at.file);
+
+                if self.bench.tried(opened).is_some()
+                    && let Some(line) = at.line
+                    && let Some(tab) = self.bench.scripts.front_mut()
+                {
+                    let begins = tab.begins_at(line);
+
+                    tab.selects = Some(begins..begins);
+                    tab.shows = Some(begins);
+                }
+            }
+
+            (Some(FileKind::Material), _) => {
+                self.bench.asks.push(Ask::OpenMaterial(at.file.clone()));
+            }
+
+            (Some(FileKind::Effect), _) => {
+                self.bench.asks.push(Ask::OpenNodes(at.file.clone()));
+            }
+
+            (Some(FileKind::Values), _) => {
+                self.bench.asks.push(Ask::OpenShared(Some(at.file.clone())));
+            }
+
+            _ if at.file == PROJECT => self.bench.asks.push(Ask::OfTheProject),
+            _ => self.bench.asks.push(Ask::Reveal(at.file.clone())),
+        }
+    }
+
     fn finishes_exporting(&mut self) {
         let Some(finished) = self.bench.exporting.finishes() else {
             return;
@@ -927,6 +1012,32 @@ impl Editor {
             Ask::Reveal(file) => {
                 self.panels.files.reveals(&file);
                 self.brings_up = Some(Pane::Files);
+            }
+
+            Ask::GoTo(at) => self.goes_to_what_says_it(&at),
+
+            Ask::Check => {
+                self.bench.checks_again();
+                self.panels.findings.shows_all();
+                self.brings_up = Some(Pane::Findings);
+            }
+
+            Ask::WhoNames(files) => {
+                let what = self.bench.what_goes(&files);
+
+                if let Some(deleting) = self.unless_refused(what) {
+                    self.panels.findings.shows_who_names(deleting);
+                    self.brings_up = Some(Pane::Findings);
+                }
+            }
+
+            Ask::Delete(files) => {
+                let would = self.bench.would_delete(&files);
+
+                if let Some(deleting) = self.unless_refused(would) {
+                    self.bench.checks_again();
+                    self.dialog = Some(Dialog::Delete(deleting));
+                }
             }
 
             Ask::OpenMaterial(file) => {
@@ -1611,6 +1722,13 @@ impl Editor {
             }
 
             Answer::FreesLargeFiles => self.bench.versions.frees_large_files(),
+            Answer::Deletes(goes) => self.bench.deletes(&goes),
+
+            Answer::ShowsWhoNames(deleting) => {
+                self.panels.findings.shows_who_names(deleting);
+                self.brings_up = Some(Pane::Findings);
+            }
+
             Answer::TakesTheLock(lock) => self.bench.versions.takes_the_lock_away(lock),
 
             Answer::PlaysAnEffectInstead(of) => {
@@ -2065,6 +2183,7 @@ impl Editor {
                 shortcuts(ui, bench, types);
             }
 
+            bench.files_worked_in.clear();
             bench.noding.is_worked_in = false;
             bench.noding.stops_are_worked_on = false;
 
@@ -2265,6 +2384,7 @@ impl Overseer for Editor {
         self.bench.lets_go_of_what_is_gone();
         self.finishes_saving();
         self.finishes_exporting();
+        self.follows_the_checking();
         self.bench.takes_in_what_was_fetched();
         self.hears_of_git(around.events, around.passed);
 

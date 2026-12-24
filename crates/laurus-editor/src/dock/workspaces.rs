@@ -11,12 +11,13 @@ use super::{
 };
 use crate::{glyph::Icon, layout, look, views::Divided};
 
-const BELOW: [Pane; 11] = [
+const BELOW: [Pane; 12] = [
     Pane::Files,
     Pane::Packs,
     Pane::Free,
     Pane::Git,
     Pane::Messages,
+    Pane::Findings,
     Pane::Timeline,
     Pane::Motion,
     Pane::Clips,
@@ -295,8 +296,8 @@ pub fn wraps(dock: &mut Tree<Pane>, stood: TileId, added: TileId, dir: LinearDir
     }
 }
 
-pub const fn stands_beside_the_view(pane: Pane) -> bool {
-    matches!(pane, Pane::Nodes)
+pub const fn is_shown_once_asked_for(pane: Pane) -> bool {
+    matches!(pane, Pane::Nodes | Pane::Findings)
 }
 
 fn adds(dock: &mut Tree<Pane>, pane: Pane) {
@@ -304,6 +305,7 @@ fn adds(dock: &mut Tree<Pane>, pane: Pane) {
     let companions = match pane {
         Pane::Entities | Pane::Parts => &[][..],
         Pane::Nodes => &[Pane::View][..],
+        Pane::Findings => &[Pane::Messages, Pane::Files, Pane::Git][..],
         _ => &BELOW[..],
     };
 
@@ -477,7 +479,7 @@ impl Docks {
     pub fn brings_up(&mut self, pane: Pane, size: Vec2) {
         self.dock(size);
 
-        if !self.has(pane) && !stands_beside_the_view(pane) {
+        if !self.has(pane) && !is_shown_once_asked_for(pane) {
             self.turns_to(Workspace::home_of(pane));
         }
 
@@ -507,15 +509,16 @@ impl Docks {
 mod tests {
     use egui::vec2;
 
-    use super::{Docks, Pane, Workspace, laid_out, stands_beside_the_view};
+    use super::{Docks, Pane, Workspace, is_shown_once_asked_for, laid_out};
     use crate::layout;
 
     const SIZE: egui::Vec2 = vec2(1600.0, 900.0);
 
     #[test]
-    fn every_pane_has_a_workspace_it_is_laid_out_in_and_the_view_and_the_scripts_are_in_each() {
+    fn every_pane_but_those_asked_for_is_laid_out_in_a_workspace_and_the_view_and_the_scripts_in_each()
+     {
         for pane in Pane::ALL {
-            if stands_beside_the_view(pane) {
+            if is_shown_once_asked_for(pane) {
                 continue;
             }
 
@@ -551,6 +554,19 @@ mod tests {
 
         assert_eq!(docks.now(), Workspace::Build);
         assert!(docks.has(Pane::Profiler));
+    }
+
+    #[test]
+    fn a_pane_laid_out_nowhere_is_shown_in_the_workspace_one_is_in() {
+        for workspace in Workspace::ALL {
+            let mut docks = Docks::default();
+
+            docks.turns_to(workspace);
+            docks.brings_up(Pane::Findings, SIZE);
+
+            assert_eq!(docks.now(), workspace);
+            assert!(docks.has(Pane::Findings));
+        }
     }
 
     #[test]

@@ -226,6 +226,16 @@ pub const PROJECT_SETTINGS: Command = asks(
     |bench, _| bench.asks.push(Ask::OfTheProject),
 )
 .hinted("The window, the frame rate and the keys of the game");
+pub const CHECK: Command = asks(
+    "Check project",
+    "",
+    Icon::Check,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::Check),
+)
+.hinted(
+    "Look for what is named and missing, what nothing names and what is larger than it need be",
+);
 pub const EXPORT: Command = asks(
     "Export project…",
     "",
@@ -605,7 +615,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 59] = [
+pub const ALL: [Command; 60] = [
     PLAY,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
@@ -656,6 +666,7 @@ pub const ALL: [Command; 59] = [
     INTERFACE,
     PROJECT_SETTINGS,
     OPENS_FIRST,
+    CHECK,
     EXPORT,
     PULL,
     PUSH,

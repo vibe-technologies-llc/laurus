@@ -420,7 +420,7 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   `each_workspace_is_kept_apart_and_put_back_alone`). Any pane can stand in any of them: the plus at the end of a strip of tabs and the View menu show one, a middle
   press or the tab's menu puts it away, and only the view stays (`a_pane_put_away_can_be_shown_again_in_every_workspace_but_the_view_stays`).
   A pane asked for that is not in the workspace in front is shown in the one it belongs to
-  (`a_pane_brought_up_turns_to_its_workspace_unless_it_is_already_here`).
+  (`a_pane_brought_up_turns_to_its_workspace_unless_it_is_already_here`); nodes and findings belong to none (`is_shown_once_asked_for`) and are shown in the one in front.
 - **Every action is a `Command`** (`commands.rs`): what it is called, its keys, its icon, what it needs to be possible and
   what it does. The menus, what a right press offers and the palette are made of them, so none is told in two ways
   (`no_two_commands_are_called_alike_or_asked_for_by_the_same_keys`). A new action is a new `Command`.
@@ -658,7 +658,16 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   path holds what is typed, from all folders, with its folder beside it in a list.
 - **A click chooses, Ctrl adds or takes away one and Shift takes all between** the last one clicked and this one; a
   click on the room below lets go of all (`a_click_chooses_a_file_control_adds_one_and_shift_takes_all_between`). The
-  choice is the pane's alone and nothing else reads it.
+  choice is the pane's alone; Delete is of it while the list has the keys, and of the chosen entities anywhere else
+  (`delete_pressed_among_the_files_asks_of_the_file_and_leaves_the_entities_alone`).
+- **A file or a folder is deleted by its menu or by Delete** (`deleting.rs`), never without being asked (`Dialog::Delete`). The dialog says who names it, by file, line and
+  entity, from the check of the whole project (*What is broken* below) and from the open scene as it stands unsaved
+  (`what_the_open_scene_names_and_has_not_saved_is_said_too`), and cannot be answered before that is known. *Show them* lists them in
+  the Findings pane and deletes nothing. Clips made of a model go along with it (`clips_made_of_a_model_go_along_with_it`). The scene that is open, a file
+  with changes not saved and what lies among the sources and not in the project are refused.
+- **What is deleted goes into the trash of the desktop** (`trash.rs`), that of the person's home or of the volume it lies on, with where it was, so a file manager puts it back;
+  undo does not, and where there is no trash to be made it stays and that is said
+  (`who_names_a_file_is_said_before_it_goes_and_it_goes_into_the_trash_once_that_is_answered`).
 - **What is carried is carried as from a row**: a tile gives its `Load`, a folder tile and every step of the path take a
   drop into that folder, a file tile beside it and the room below into the folder shown. Held over a folder tile or a
   step of the path for `OPENS_AFTER`, a drag opens it, so a file is carried anywhere in one gesture.
@@ -1000,6 +1009,14 @@ itself is `2d.md`).
   colour of a warning where no pass writes it any more, and the world is seen again while the pane is hidden
   (`a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_left`). Buffers and what was dropped
   have nothing to show, and neither has what an earlier frame left.
+- **What is broken over the whole project is the Findings pane** (`panels/findings.rs`), brought up by *Check project*, by its name, by *What names it* of a file and from the dialog
+  that deletes. It is laid out in no workspace, since it is looked at now and then, and is shown in the one that is in front, among the tabs messages are in
+  (`a_pane_laid_out_nowhere_is_shown_in_the_workspace_one_is_in`).
+  - Broken first, then what nothing names, then what is larger than it need be, each sort with a count that hides it. A row goes to the line of a script, to the
+    entity, opening its scene first where it is another, or to the file (`what_is_broken_over_a_project_is_listed_and_a_click_goes_to_what_says_it`). Nothing there deletes or mends.
+  - **It is worked out by `Uses::of` (`scene.md`) on a thread of its own** (`checking.rs`), and only while the pane or the dialog asks for it: a frame only looks whether it
+    has come. What it was worked out of is kept beside it (`AsItStands`), so it is asked for anew once a file came, went or was written, and what was found before is shown meanwhile
+    (`findings_follow_what_is_mended`). It reads what is saved.
 - **What git says of the project is the Git pane** (`git.md`), and a changed file is marked by its letter wherever it is
   named.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`, `panels/messages.rs`); only a window or a

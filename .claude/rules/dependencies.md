@@ -256,6 +256,9 @@ single-threaded runtime, all of which reqwest brings already. The MD5 that Poly 
 **`md-5`**, of the RustCrypto project: it tells a file cut short or changed on the way, and is no more than that. ambientCG's
 archives are read by **`zip`**, with nothing on but deflate through `zlib-rs`, which gix brings already.
 
+What the editor deletes goes into the trash of the desktop (`editor.md`), written by hand over `std` and `rustix`: a rename and a file of three lines that says where it was. The
+crate **`trash`** was passed over, as it describes itself as unmaintained. The date in that file is the person's own time, told by **`jiff`**, which gix brings already.
+
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.
 

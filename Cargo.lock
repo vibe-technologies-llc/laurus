@@ -3678,6 +3678,7 @@ dependencies = [
  "egui",
  "egui_tiles",
  "glam 0.34.4",
+ "jiff",
  "laurus-asset",
  "laurus-color",
  "laurus-core",

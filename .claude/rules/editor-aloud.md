@@ -80,6 +80,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   A joint is posed by the same arrows while a clip stands in the view, which says the joint, the clip, the moment and where the joint is
   (`a_joint_is_turned_and_hips_are_moved_by_keys_and_what_is_posed_is_told`), and is chosen in the rows of the Clips pane, whose keys and marks are gone through
   and moved along as those of a timeline (`every_joint_and_key_is_gone_through_and_moved_by_keys`).
+- **Findings are one stop** (`findings_are_gone_through_by_arrows_each_is_said_and_enter_goes_to_it`): each says what is wrong, where and of which entity, and Enter
+  goes there. Who names a file is read line by line in the dialog that deletes it, which Delete opens from the list of files.
 - **G and Shift+G set down what is chosen from anywhere but a field**, and with *Along surfaces* on (Ctrl+G) a step by the arrows ends on what lies
   under it: up a rise no steeper than the step is long, down any, caught by an edge nearer than `SHARE_OF_A_STEP_CAUGHT_WITHIN` of a step, so the next
   step always leaves it. The step and the fall are one deed (`keys_alone_set_down_and_move_along_what_lies_under_and_catch_at_its_edges`).

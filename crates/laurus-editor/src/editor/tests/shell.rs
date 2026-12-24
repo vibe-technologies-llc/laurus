@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, time::Duration};
 use egui::{FontId, Rect, vec2};
 use laurus_platform::{Key, Modifiers, PadModel, Size, WiredPad};
 use laurus_runtime::{
-    Template,
+    Namer, Template, Tie, Where,
     settings::{NETWORK, Page},
 };
 use laurus_scene::{Material, Part as _, Registry};
@@ -15,6 +15,7 @@ use crate::{
     bench::Ask,
     bringing::Copying,
     commands::CLEAR_PARENT,
+    deleting::{Deleting, Goes, NamedBy},
     dialog::Dialog,
     dock::{Pane, workspaces::Workspace},
     handles::Tool,
@@ -307,6 +308,18 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
 
     let folder = driven.folder.clone();
     let typed = || "scenes/start.toml".to_owned();
+    let deletes = |named_by| {
+        let goes = |file: &str| Goes {
+            file: file.to_owned(),
+            path: folder.join(file),
+        };
+
+        Dialog::Delete(Deleting {
+            goes: vec![goes("models/fox.glb")],
+            along: vec![goes("models/fox.clips")],
+            named_by,
+        })
+    };
 
     let dialogs = [
         Dialog::to_open(&folder, [folder.as_path()]),
@@ -326,6 +339,21 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
             files: vec![folder.join("door.rhai"), folder.join("lift.rhai")],
             then: Ask::Leave,
         },
+        deletes(NamedBy::Awaited),
+        deletes(NamedBy::NobodyKnows),
+        deletes(NamedBy::These(Vec::new())),
+        deletes(NamedBy::These(
+            ["lamp", "other"]
+                .map(|entity| Namer {
+                    at: Where {
+                        file: typed(),
+                        line: Some(12),
+                        entity: Some(id(entity)),
+                    },
+                    tie: Tie::Names,
+                })
+                .to_vec(),
+        )),
     ];
 
     for dialog in dialogs {

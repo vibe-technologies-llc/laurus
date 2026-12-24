@@ -200,7 +200,13 @@ fn tab_stops_at_nothing_that_has_no_name_and_comes_round_again() {
 
     driven.editor.choose("lamp").expect("a lamp");
 
-    for pane in [Pane::Files, Pane::Git, Pane::Packs, Pane::Profiler] {
+    for pane in [
+        Pane::Files,
+        Pane::Findings,
+        Pane::Git,
+        Pane::Packs,
+        Pane::Profiler,
+    ] {
         driven.brings_up(pane);
         driven.stops_only_at_what_has_a_name(pane.title());
     }

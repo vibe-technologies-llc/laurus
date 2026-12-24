@@ -14,7 +14,7 @@ use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
     CodeDrafts, Folders, Opened, PrefabFiles, Sample, SharedValues, Stage, Template, Volumes,
-    drafts_by_nodes, facing_out, material_among,
+    Where, drafts_by_nodes, facing_out, material_among,
 };
 use laurus_scene::{
     Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Place, Registry, Resolved,
@@ -25,6 +25,7 @@ use tracing::Level;
 
 use crate::{
     bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
+    checking::Checking,
     clipping::Clipping,
     coding::{Coding, Known, Sought, begun_as},
     curves::{curve_of, goes_on_after, lays_a_curve},
@@ -56,6 +57,7 @@ use crate::{
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
     together::{Joined, Seats},
+    trash::Trash,
     versions::Versions,
     views::{Divided, Facing, Showing, Split},
 };
@@ -91,6 +93,10 @@ pub enum Ask {
     ShowHere(Pane),
     Hide(Pane),
     Reveal(String),
+    GoTo(Where),
+    Check,
+    WhoNames(Vec<String>),
+    Delete(Vec<String>),
     Play,
     Stop,
     OneMoreJoins,
@@ -234,6 +240,10 @@ pub struct Bench {
     pub bringing: Bringing,
     pub dragging: Dragging,
     pub exporting: Exporting,
+    pub checking: Checking,
+    pub trash: Trash,
+    pub files_worked_in: Vec<String>,
+    pub chooses_once_open: Option<(PathBuf, Id)>,
     pub fetching: Fetching,
     pub versions: Versions,
     pub answers_git_at_once: bool,
@@ -322,6 +332,10 @@ fn is_a_panel(written: &Written) -> bool {
 impl Bench {
     pub fn new(messages: Messages, folders: Folders) -> Self {
         Self {
+            checking: Checking::default(),
+            trash: Trash::beside(&folders.upscalers),
+            files_worked_in: Vec::new(),
+            chooses_once_open: None,
             document: None,
             project: None,
             chosen: BTreeSet::new(),
@@ -431,6 +445,7 @@ impl Bench {
 
         self.document = Some(document);
         self.shared = stage.shared_values().clone();
+        self.chooses_what_was_gone_to(path);
     }
 
     pub fn adds_a_pack(&mut self, pack: &Path) {

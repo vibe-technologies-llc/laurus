@@ -17,7 +17,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 6] = [
+pub const HELD: [(&str, &[Does]); 7] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -50,6 +50,15 @@ pub const HELD: [(&str, &[Does]); 6] = [
             ("Carry it among the tabs that way", "Ctrl and arrows"),
             ("Part it to that side", "Ctrl, Shift and arrows"),
             ("Move its tab along", "Ctrl and Page Up, Page Down"),
+        ],
+    ),
+    (
+        "The files, once Tab stops at them",
+        &[
+            ("Go to the file that way", "Arrows"),
+            ("Open it, or place it", "Enter"),
+            ("Go to the folder above", "Backspace"),
+            ("Delete it, asking first", "Delete"),
         ],
     ),
     (
@@ -259,6 +268,14 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     if bench.noding.is_worked_in {
         works_on_the_nodes(ui, bench);
+
+        return;
+    }
+
+    if !bench.files_worked_in.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
+        let files = std::mem::take(&mut bench.files_worked_in);
+
+        bench.asks.push(Ask::Delete(files));
 
         return;
     }

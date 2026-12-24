@@ -10,6 +10,7 @@ base64.workspace = true
 egui.workspace = true
 egui_tiles.workspace = true
 glam.workspace = true
+jiff.workspace = true
 laurus-core.workspace = true
 laurus-git.workspace = true
 laurus-asset.workspace = true
@@ -22,7 +23,7 @@ laurus-runtime.workspace = true
 laurus-scene.workspace = true
 laurus-script.workspace = true
 parking_lot.workspace = true
-rustix = { workspace = true, features = ["stdio"] }
+rustix = { workspace = true, features = ["process", "stdio"] }
 serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true

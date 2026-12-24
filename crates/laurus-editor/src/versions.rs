@@ -187,6 +187,7 @@ pub struct Versions {
     changed: BTreeMap<PathBuf, Kind>,
     waits: usize,
     looks: bool,
+    times_changed: u64,
     since: Duration,
 }
 
@@ -887,6 +888,7 @@ impl Default for Versions {
             changed: BTreeMap::new(),
             waits: 0,
             looks: false,
+            times_changed: 0,
             since: Duration::ZERO,
         }
     }
@@ -969,6 +971,15 @@ impl Versions {
     }
 
     pub fn looks_again(&mut self) {
+        self.times_changed += 1;
+        self.looks_at_what_changed();
+    }
+
+    pub const fn times_changed(&self) -> u64 {
+        self.times_changed
+    }
+
+    fn looks_at_what_changed(&mut self) {
         if !self.looks && !matches!(self.serving, Serving::Nowhere) {
             self.looks = true;
             self.asks(Asked::Look);
@@ -979,7 +990,7 @@ impl Versions {
         self.since += passed;
 
         if is_seen && self.since >= LOOKS_EVERY {
-            self.looks_again();
+            self.looks_at_what_changed();
         }
     }
 

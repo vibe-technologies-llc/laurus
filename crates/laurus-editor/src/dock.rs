@@ -23,6 +23,7 @@ use crate::{
         clips::Clips,
         costs::Costs,
         files::Files,
+        findings::Findings,
         free::Free,
         git::Git,
         graph::Graph,
@@ -50,6 +51,7 @@ pub enum Pane {
     Scripts,
     Parts,
     Files,
+    Findings,
     Git,
     Messages,
     Costs,
@@ -65,12 +67,13 @@ pub enum Pane {
 }
 
 impl Pane {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
         Self::Parts,
         Self::Files,
+        Self::Findings,
         Self::Git,
         Self::Messages,
         Self::Costs,
@@ -92,6 +95,7 @@ impl Pane {
             Self::Scripts => "Scripts",
             Self::Parts => "Inspector",
             Self::Files => "Files",
+            Self::Findings => "Findings",
             Self::Git => "Git",
             Self::Messages => "Messages",
             Self::Costs => "Costs",
@@ -114,6 +118,7 @@ impl Pane {
             Self::Scripts => Icon::Script,
             Self::Parts => Icon::Adjust,
             Self::Files => Icon::Folder,
+            Self::Findings => Icon::Check,
             Self::Git => Icon::Branch,
             Self::Messages => Icon::Messages,
             Self::Costs => Icon::Gauge,
@@ -136,6 +141,7 @@ impl Pane {
             Self::Scripts => "scripts",
             Self::Parts => "parts",
             Self::Files => "files",
+            Self::Findings => "findings",
             Self::Git => "git",
             Self::Messages => "messages",
             Self::Costs => "costs",
@@ -161,6 +167,7 @@ pub struct Panels {
     pub entities: Entities,
     pub viewport: Viewport,
     pub files: Files,
+    pub findings: Findings,
     pub git: Git,
     pub scripts: Writing,
     pub costs: Costs,
@@ -318,6 +325,7 @@ impl Shown<'_, '_> {
             }
 
             Pane::Messages => self.panels.messages.show(ui, &self.bench.messages),
+            Pane::Findings => self.panels.findings.show(ui, self.bench),
             Pane::Costs => self.panels.costs.show(ui),
             Pane::Graph => self.panels.graph.show(ui),
             Pane::Profiler => self.panels.profiler.show(ui),
