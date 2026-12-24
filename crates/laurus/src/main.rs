@@ -30,12 +30,12 @@ mod here {
         Bound, Capture, Culled, CulledClusters, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER, Folders,
         Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, NetworkConditions, OnShow, Opened,
         Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step,
-        Streaming, Template, Timed, Validation, account_into, block_into, captured,
+        Streaming, Template, Timed, Validation, VoicedIn, account_into, block_into, captured,
         definitions_written, exported, hills_into, key_of_this_person, network_played_over,
         pack_made, packed_beside, plain_into, plant_into, reference_written,
         rendezvous_of_this_person, sample_pictured, scene_asked_for,
-        scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
-        without_a_window_beside,
+        scored as scored_against_the_truth, settings::name_of_a_language, upscaler_taken_in,
+        upscalers_for, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -54,7 +54,8 @@ mod here {
     fn staged(
         scene: &Path,
         held_to: Option<u64>,
-        (language, shows): (Option<Language>, Option<OnShow>),
+        (language, voices): (Option<Language>, Option<Language>),
+        shows: Option<OnShow>,
     ) -> Result<(Gpu, Stage)> {
         let folders = Folders::of_this_person()?;
         let gpu = without_a_window_beside(&folders, Validation::of_this_build())?;
@@ -69,6 +70,8 @@ mod here {
 
         game.world
             .insert_resource(language.map_or(SpokenIn::WhatItIsMadeIn, SpokenIn::This));
+        game.world
+            .insert_resource(voices.map_or(VoicedIn::WhatThePersonChose, VoicedIn::This));
 
         game.shows_sketches(shows == Some(OnShow::Sketches));
 
@@ -370,6 +373,12 @@ mod here {
                 for file in &exported.missing {
                     println!("{file} is asked for and was not found");
                 }
+
+                for (language, files) in &exported.voices_lacking {
+                    for file in files {
+                        println!("{file} has no voice in {}", name_of_a_language(language));
+                    }
+                }
             }
 
             Asked::Cook { project } => cooked(&project)?,
@@ -440,7 +449,7 @@ mod here {
             }
 
             Asked::Views { scene } => {
-                let (_, mut stage) = staged(&scene, None, (None, None))?;
+                let (_, mut stage) = staged(&scene, None, (None, None), None)?;
 
                 for named in stage.views() {
                     println!("{}", named.name);
@@ -500,6 +509,7 @@ mod here {
                 upscaler,
                 latency,
                 language,
+                voices,
             } => {
                 let scene = asked_for(scene)?;
 
@@ -545,6 +555,10 @@ mod here {
 
                         if let Some(language) = language {
                             game.world.insert_resource(SpokenIn::This(language));
+                        }
+
+                        if let Some(voices) = voices {
+                            game.world.insert_resource(VoicedIn::This(voices));
                         }
 
                         if let (Some(role), Some(key)) = (role, &key) {
@@ -610,11 +624,12 @@ mod here {
                 upscaler,
                 lighting,
                 language,
+                voices,
                 graph,
                 into,
             } => {
                 let started = Instant::now();
-                let (gpu, mut stage) = staged(&scene, memory, (language, shows))?;
+                let (gpu, mut stage) = staged(&scene, memory, (language, voices), shows)?;
                 let staged = started.elapsed();
                 let upscalers = upscalers_for(upscaler, gpu.vendor(), &Folders::of_this_person()?)?;
 
