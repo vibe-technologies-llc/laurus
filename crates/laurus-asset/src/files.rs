@@ -17,6 +17,9 @@ use crate::{
 
 pub const PACKED: &str = "laurus";
 
+const THE_ROOT: &str = "";
+const DEEPEST_FOLDER: usize = 32;
+
 static OPENED: Mutex<BTreeMap<PathBuf, Arc<Pack>>> = Mutex::new(BTreeMap::new());
 static LAID: Mutex<BTreeMap<PathBuf, Vec<Layer>>> = Mutex::new(BTreeMap::new());
 
@@ -250,14 +253,38 @@ fn names_beside(folder: &str, holds: &Holds) -> Vec<String> {
         .names()
         .into_iter()
         .filter_map(|name| {
-            let (above, name) = name.rsplit_once('/')?;
+            let (above, name) = name.rsplit_once('/').unwrap_or((THE_ROOT, name));
 
             (above == folder).then(|| name.to_owned())
         })
         .collect()
 }
 
-fn names_laid_over(folder: &Path) -> Vec<String> {
+fn folder_within(inside: &Path) -> Option<String> {
+    if inside.components().next().is_none() {
+        return Some(THE_ROOT.to_owned());
+    }
+
+    name_within(inside)
+}
+
+fn names_deep_in(folder: &str, holds: &Holds) -> Vec<String> {
+    holds
+        .names()
+        .into_iter()
+        .filter_map(|name| {
+            if folder == THE_ROOT {
+                return Some(name.to_owned());
+            }
+
+            name.strip_prefix(folder)?
+                .strip_prefix('/')
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+fn names_of_the_layers(folder: &Path, names: impl Fn(&Path, &Layer) -> Vec<String>) -> Vec<String> {
     let laid = LAID.lock();
 
     if laid.is_empty() {
@@ -278,22 +305,52 @@ fn names_laid_over(folder: &Path) -> Vec<String> {
         return Vec::new();
     };
 
-    layers
-        .iter()
-        .filter_map(|layer| {
-            let within = name_within(rest.strip_prefix(&layer.under).ok()?)?;
-
-            Some(names_beside(&within, &layer.holds))
-        })
-        .flatten()
-        .collect()
+    layers.iter().flat_map(|layer| names(rest, layer)).collect()
 }
 
-fn names_packed_in(folder: &Path) -> Option<Vec<String>> {
-    let around = pack_on_the_way(folder)?;
-    let within = name_within(folder.strip_prefix(around).ok()?)?;
+fn names_laid_over(folder: &Path) -> Vec<String> {
+    names_of_the_layers(folder, |rest, layer| {
+        rest.strip_prefix(&layer.under)
+            .ok()
+            .and_then(folder_within)
+            .map(|within| names_beside(&within, &layer.holds))
+            .unwrap_or_default()
+    })
+}
 
-    Some(names_beside(&within, &Holds::Pack(pack_at(around).ok()?)))
+fn names_laid_under(folder: &Path) -> Vec<String> {
+    names_of_the_layers(folder, |rest, layer| {
+        if let Ok(inside) = rest.strip_prefix(&layer.under) {
+            return folder_within(inside)
+                .map(|within| names_deep_in(&within, &layer.holds))
+                .unwrap_or_default();
+        }
+
+        let Some(before) = layer.under.strip_prefix(rest).ok().and_then(name_within) else {
+            return Vec::new();
+        };
+
+        names_deep_in(THE_ROOT, &layer.holds)
+            .into_iter()
+            .map(|name| format!("{before}/{name}"))
+            .collect()
+    })
+}
+
+fn names_packed_in(
+    folder: &Path,
+    names: impl Fn(&str, &Holds) -> Vec<String>,
+) -> Option<Vec<String>> {
+    let around = pack_on_the_way(folder)?;
+    let within = folder_within(folder.strip_prefix(around).ok()?)?;
+
+    Some(names(&within, &Holds::Pack(pack_at(around).ok()?)))
+}
+
+fn is_a_loose_file(entry: &fs::DirEntry) -> bool {
+    entry
+        .file_type()
+        .is_ok_and(|kind| kind.is_file() || kind.is_symlink() && entry.path().is_file())
 }
 
 fn names_loose_in(folder: &Path) -> Vec<String> {
@@ -303,15 +360,50 @@ fn names_loose_in(folder: &Path) -> Vec<String> {
 
     entries
         .flatten()
-        .filter(|entry| entry.path().is_file())
+        .filter(is_a_loose_file)
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
+}
+
+fn names_loose_under(folder: &Path, before: &str, deep: usize, names: &mut BTreeSet<String>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+
+        if name.starts_with('.') {
+            continue;
+        }
+
+        let is_a_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+
+        if is_a_folder && deep < DEEPEST_FOLDER {
+            names_loose_under(&entry.path(), &format!("{before}{name}/"), deep + 1, names);
+        } else if is_a_loose_file(&entry) {
+            names.insert(format!("{before}{name}"));
+        }
+    }
+}
+
+pub fn names_under(folder: &Path) -> BTreeSet<String> {
+    let mut names: BTreeSet<String> = names_laid_under(folder)
+        .into_iter()
+        .chain(names_packed_in(folder, names_deep_in).unwrap_or_default())
+        .collect();
+
+    names_loose_under(folder, "", 0, &mut names);
+
+    names
 }
 
 pub fn names_in(folder: &Path) -> BTreeSet<String> {
     names_laid_over(folder)
         .into_iter()
-        .chain(names_packed_in(folder).unwrap_or_default())
+        .chain(names_packed_in(folder, names_beside).unwrap_or_default())
         .chain(names_loose_in(folder))
         .collect()
 }

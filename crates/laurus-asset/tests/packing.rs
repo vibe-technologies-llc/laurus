@@ -473,6 +473,16 @@ fn packs_laid_one_over_another_are_read_the_later_first_and_what_neither_holds_f
         ["rock.glb", "tree.glb"].map(str::to_owned).into()
     );
     assert!(files::names_in(&game.join("models/tree.glb")).is_empty());
+    assert_eq!(
+        files::names_under(&game),
+        ["models/rock.glb", "models/tree.glb", "scenes/start.toml"]
+            .map(str::to_owned)
+            .into()
+    );
+    assert_eq!(
+        files::names_under(&game.join("models")),
+        ["rock.glb", "tree.glb"].map(str::to_owned).into()
+    );
 
     let refused = files::lay(&game, &[laid(&later), laid(&scratch.path("gone.laurus"))]);
 
@@ -537,6 +547,16 @@ fn a_pack_laid_under_a_name_is_read_as_a_folder_of_that_name_and_nowhere_else() 
         files::names_in(&project.join("models")),
         ["tree.glb"].map(str::to_owned).into()
     );
+    assert_eq!(
+        files::names_under(&project),
+        [
+            "models/tree.glb",
+            "packs/forest/models/own.toml",
+            "packs/forest/models/tree.glb",
+        ]
+        .map(str::to_owned)
+        .into()
+    );
     assert_eq!(files::when_written(&tree), None);
     assert!(!files::is_file(
         &project.join("packs/forest/models/rock.glb")
@@ -548,4 +568,35 @@ fn a_pack_laid_under_a_name_is_read_as_a_folder_of_that_name_and_nowhere_else() 
     files::lay(&project, &[]);
 
     assert!(!files::is_file(&tree));
+}
+
+#[test]
+fn what_lies_at_the_root_of_a_pack_is_listed_as_what_lies_deeper_is() {
+    let scratch = Scratch::made();
+    let pack = scratch.path("game.laurus");
+
+    Pack::written(
+        &pack,
+        &[
+            packing(&scratch, "voice.ogg", b"a voice"),
+            packing(&scratch, "voice.de.ogg", b"a voice in German"),
+            packing(&scratch, "sounds/bell.ogg", b"a bell"),
+        ],
+    )
+    .expect("a pack");
+
+    assert_eq!(
+        files::names_in(&pack),
+        ["voice.de.ogg", "voice.ogg"].map(str::to_owned).into()
+    );
+    assert_eq!(
+        files::names_in(&pack.join("sounds")),
+        ["bell.ogg"].map(str::to_owned).into()
+    );
+    assert_eq!(
+        files::names_under(&pack),
+        ["sounds/bell.ogg", "voice.de.ogg", "voice.ogg"]
+            .map(str::to_owned)
+            .into()
+    );
 }
