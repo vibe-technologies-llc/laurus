@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     env, fs,
     path::PathBuf,
     process,
@@ -13,7 +13,7 @@ use laurus_scene::Name;
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
-    AlsoHeardIn, Dubbed, HeardIn, Voices, VoicesOfTheGame, VoicesWished, beside_each,
+    AlsoHeardIn, Dubbed, HeardIn, Voices, VoicesOfTheGame, VoicesWished, Voicing, beside_each,
     languages_within, told_in,
 };
 use crate::{
@@ -342,6 +342,60 @@ fn the_languages_of_a_game_are_those_of_its_voices_and_the_one_it_is_made_in() {
     assert_eq!(
         without_a_project.known_by_now(),
         BTreeSet::from(["de", "en"])
+    );
+}
+
+#[test]
+fn an_export_says_which_lines_lack_a_language_the_game_has_voices_in() {
+    let files = names(&[
+        "said/hello.ogg",
+        "said/hello.de.ogg",
+        "said/hello.fr.ogg",
+        "said/bye.ogg",
+        "said/bye.fr.ogg",
+        "said/bye.en.ogg",
+        "said/alone.ogg",
+        "hum.ogg",
+        "hum.vtt",
+    ]);
+    let spoken = names(&["said/hello.ogg", "said/bye.ogg", "said/alone.ogg"]);
+
+    let told = |listed: &[&str]| {
+        let listed: Vec<String> = listed.iter().map(|code| (*code).to_owned()).collect();
+
+        Voicing::of(&files, &spoken, (&listed, "en"))
+    };
+
+    let as_they_lie = told(&[]);
+    let of_french_alone = told(&["fr"]);
+    let also_in_polish = told(&["pl", "fr", "de", "klingon"]);
+
+    assert_eq!(
+        as_they_lie.lacking,
+        BTreeMap::from([
+            ("de", names(&["said/alone.ogg", "said/bye.ogg"])),
+            ("fr", names(&["said/alone.ogg"])),
+        ])
+    );
+    assert!(as_they_lie.left_out.is_empty());
+
+    assert_eq!(
+        of_french_alone.lacking,
+        BTreeMap::from([("fr", names(&["said/alone.ogg"]))])
+    );
+    assert_eq!(of_french_alone.left_out, names(&["said/hello.de.ogg"]));
+
+    assert_eq!(also_in_polish.lacking["pl"], spoken);
+    assert!(also_in_polish.left_out.is_empty());
+}
+
+#[test]
+fn a_game_with_no_voices_of_another_language_lacks_none() {
+    let files = names(&["said/hello.ogg", "said/hello.de.vtt", "alone.de.ogg"]);
+
+    assert_eq!(
+        Voicing::of(&files, &names(&["said/hello.ogg"]), (&[], "en")),
+        Voicing::default()
     );
 }
 

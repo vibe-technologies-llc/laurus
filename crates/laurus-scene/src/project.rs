@@ -26,6 +26,7 @@ const WINDOW: &str = "window";
 const SIZE: &str = "size";
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const PACKS: &str = "packs";
+const VOICES: &str = "voices";
 const VALUES: &str = "values";
 const LONGEST_NAME_OF_A_PACK: usize = 64;
 const LIGHTING: &str = "lighting";
@@ -57,6 +58,7 @@ pub struct Project {
     pub window: Windowed,
     pub bindings: Table,
     pub packs: Vec<String>,
+    pub voices: Vec<String>,
     pub values: Option<String>,
     pub language: Option<String>,
     pub fonts: BTreeMap<String, String>,
@@ -86,6 +88,7 @@ impl Default for Project {
             window: Windowed::default(),
             bindings: Table::new(),
             packs: Vec::new(),
+            voices: Vec::new(),
             values: None,
             language: None,
             fonts: BTreeMap::new(),
@@ -104,6 +107,14 @@ pub fn is_a_pack_name(word: &str) -> bool {
 }
 
 fn packs(said: Value) -> Option<Vec<String>> {
+    each_once(said, is_a_pack_name)
+}
+
+fn languages(said: Value) -> Option<Vec<String>> {
+    each_once(said, |code| !code.is_empty())
+}
+
+fn each_once(said: Value, is_one: impl Fn(&str) -> bool) -> Option<Vec<String>> {
     let Value::Array(said) = said else {
         return None;
     };
@@ -114,7 +125,7 @@ fn packs(said: Value) -> Option<Vec<String>> {
             return None;
         };
 
-        if !is_a_pack_name(&name) || names.contains(&name) {
+        if !is_one(&name) || names.contains(&name) {
             return None;
         }
 
@@ -293,6 +304,7 @@ impl Project {
             window: Windowed::read(window)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
+            voices: said(&mut says, VOICES, languages)?.unwrap_or_default(),
             values,
             language: said(&mut says, LANGUAGE, text)?,
             fonts,
@@ -342,11 +354,13 @@ impl Project {
             says.insert(MEMORY_FOR_REGIONS.to_owned(), i64::from(megabytes).into());
         }
 
-        if !self.packs.is_empty() {
-            says.insert(
-                PACKS.to_owned(),
-                Value::Array(self.packs.iter().cloned().map(Value::String).collect()),
-            );
+        for (key, listed) in [(PACKS, &self.packs), (VOICES, &self.voices)] {
+            if !listed.is_empty() {
+                says.insert(
+                    key.to_owned(),
+                    Value::Array(listed.iter().cloned().map(Value::String).collect()),
+                );
+            }
         }
 
         if let Some(lighting) = self.lighting {
@@ -482,6 +496,9 @@ leap = ["KeyJ"]
             ("packs = [3]", "packs"),
             ("packs = [\"../forest\"]", "packs"),
             ("packs = [\"forest\", \"forest\"]", "packs"),
+            ("voices = \"de\"", "voices"),
+            ("voices = [\"\"]", "voices"),
+            ("voices = [\"de\", \"de\"]", "voices"),
             ("language = 7", "language"),
             ("fonts = \"arabic.ttf\"", "fonts"),
             ("fonts.arabic = [\"arabic.ttf\"]", "fonts"),
@@ -569,6 +586,19 @@ leap = ["KeyJ"]
         assert_eq!(older.values, None);
         assert_eq!(newer.values.as_deref(), Some("values.toml"));
         assert!(!older.written().contains("values"));
+        assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
+    }
+
+    #[test]
+    fn a_project_lists_the_languages_of_its_voices_and_one_written_before_it_could_lists_none() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let newer = format!("{older}voices = [\"de\", \"fr\"]\n");
+
+        let [older, newer] = [older, &newer].map(|text| Project::read(text).expect("a project"));
+
+        assert!(older.voices.is_empty());
+        assert_eq!(newer.voices, ["de", "fr"]);
+        assert!(!older.written().contains("voices"));
         assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
     }
 

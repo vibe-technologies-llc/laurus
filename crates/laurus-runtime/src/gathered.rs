@@ -33,11 +33,13 @@ use crate::{
     roots::Roots,
     shared_values::SharedValues,
     skies::picture_of_the_sky,
-    sound::Sound,
+    sound::{Sound, VOICES},
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     subtitles::{may_be_subtitled, names_beside},
     tables::table_of_a_view,
     terrains::pictures_of,
+    voices::Voices,
+    watch::Eye,
     workshop::{CodeDrafts, Texts, drafts_by_nodes},
 };
 
@@ -55,6 +57,8 @@ pub struct Gathered {
     pub pictures: BTreeMap<Pictured<PathBuf>, String>,
     pub skies: BTreeMap<PathBuf, String>,
     pub codes: BTreeMap<PathBuf, Code>,
+    pub named: BTreeSet<String>,
+    pub spoken: BTreeSet<String>,
     pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pub missing: BTreeSet<String>,
 }
@@ -80,6 +84,7 @@ struct Gathering<'a> {
     opened: &'a Opened,
     sources: &'a Path,
     registry: Registry,
+    in_the_sources: Voices,
     gathered: Gathered,
 }
 
@@ -253,6 +258,16 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         })
         .filter(|file| !file.is_empty())
         .chain(sky_pictured_in(scene))
+        .collect()
+}
+
+fn voices_asked_for(scene: &Scene) -> BTreeSet<String> {
+    scene
+        .entities
+        .values()
+        .filter_map(|entity| entity.part::<Sound>())
+        .filter(|sound| sound.group == VOICES)
+        .flat_map(|sound| sound.files().files().map(str::to_owned).collect::<Vec<_>>())
         .collect()
 }
 
@@ -677,7 +692,17 @@ impl Gathering<'_> {
             }
         }
 
+        for file in voices_asked_for(&scene) {
+            if let Some(path) = found_among(&roots, &file) {
+                self.gathered.spoken.insert(self.packed_as(file, &path));
+            }
+        }
+
         self.takes_what_is_asked_for(&roots, files_asked_for(&scene));
+    }
+
+    fn packed_as(&self, file: String, path: &Path) -> String {
+        named_within(&self.opened.folder, path).unwrap_or(file)
     }
 
     fn takes(&mut self, name: String, path: PathBuf) {
@@ -741,14 +766,19 @@ impl Gathering<'_> {
     }
 
     fn takes_what_is_asked_for(&mut self, roots: &[Roots], asked_for: BTreeSet<String>) {
+        let voices: BTreeSet<String> = asked_for
+            .iter()
+            .flat_map(|file| self.in_the_sources.beside(file).into_values())
+            .collect();
         let subtitles: BTreeSet<String> = asked_for
             .iter()
+            .chain(&voices)
             .filter(|file| may_be_subtitled(file))
             .flat_map(|file| names_beside(file))
             .map(|(_, name)| name)
             .collect();
 
-        for file in subtitles {
+        for file in voices.into_iter().chain(subtitles) {
             if let Some(path) = found_among(roots, &file)
                 && !path.starts_with(&self.opened.folder)
             {
@@ -757,7 +787,15 @@ impl Gathering<'_> {
         }
 
         for file in asked_for {
-            match found_among(roots, &file) {
+            let found = found_among(roots, &file);
+
+            if let Some(path) = &found {
+                self.gathered
+                    .named
+                    .insert(self.packed_as(file.clone(), path));
+            }
+
+            match found {
                 Some(path) if path.starts_with(&self.opened.folder) => {}
                 Some(path) => self.takes(file, path),
 
@@ -814,6 +852,10 @@ impl Gathered {
             opened,
             sources,
             registry: Game::default().registry().clone(),
+            in_the_sources: Voices::within(
+                Roots::of(&sources.join(GAME), None, sources),
+                Eye::default(),
+            ),
             gathered: Self::default(),
         };
 

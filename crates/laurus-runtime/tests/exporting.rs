@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::BufReader,
     path::{Path, PathBuf},
@@ -183,6 +184,80 @@ fn the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_fou
     }
 
     assert!(!named.contains(&"voices/other.en.vtt"), "{named:?}");
+}
+
+#[test]
+fn the_voices_of_every_language_are_packed_with_their_line_and_what_each_lacks_is_said() {
+    let scratch = Scratch::with_a_scene();
+    let into = scratch.path("export");
+    let said = "WEBVTT\n\n00:00.000 --> 00:01.000\nwords\n";
+    let scene = "laurus = \"scene\"\nversion = 1\n\n[entities.greets]\nsound = { file = \"voices/hello.ogg\\nvoices/bye.ogg\", group = \"voices\" }\n\n[entities.hums]\nsound = { file = \"hum.ogg\" }\n";
+
+    let exported_with = |of_the_project: &str| {
+        let project = begun(&scratch, &format!("{PROJECT}{of_the_project}"));
+
+        fs::write(project.join("first.toml"), scene).expect("a scene");
+        fs::create_dir_all(scratch.path("sources/voices")).expect("a folder");
+
+        for file in [
+            "voices/hello.ogg",
+            "voices/hello.de.opus",
+            "voices/hello.fr.ogg",
+            "voices/bye.ogg",
+            "voices/bye.fr.ogg",
+            "voices/other.fr.ogg",
+            "hum.ogg",
+        ] {
+            fs::write(scratch.path("sources").join(file), file).expect("a sound");
+        }
+
+        fs::write(scratch.path("sources/voices/hello.de.en.vtt"), said).expect("subtitles");
+
+        let made = exported(
+            &project,
+            &into,
+            &scratch.folders(),
+            &scratch.path("program"),
+        )
+        .expect("an export");
+
+        let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+        let named: BTreeSet<String> = pack
+            .names()
+            .filter(|name| name.starts_with("voices/"))
+            .map(str::to_owned)
+            .collect();
+
+        (named, made.voices_lacking)
+    };
+    let names = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+
+    let (all, lacking_of_all) = exported_with("");
+    let (in_french, lacking_of_french) = exported_with("voices = [\"fr\", \"it\"]\n");
+
+    assert_eq!(
+        all,
+        names(&[
+            "voices/bye.fr.ogg",
+            "voices/bye.ogg",
+            "voices/hello.de.en.vtt",
+            "voices/hello.de.opus",
+            "voices/hello.fr.ogg",
+            "voices/hello.ogg",
+        ])
+    );
+    assert_eq!(
+        lacking_of_all,
+        BTreeMap::from([("de", names(&["voices/bye.ogg"]))])
+    );
+    assert!(!in_french.contains("voices/hello.de.opus"));
+    assert!(in_french.contains("voices/hello.fr.ogg"));
+    assert_eq!(
+        lacking_of_french,
+        BTreeMap::from([("it", names(&["voices/bye.ogg", "voices/hello.ogg"]))])
+    );
 }
 
 #[test]

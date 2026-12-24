@@ -10,6 +10,7 @@ use laurus_asset::{
     files::{self, Laying},
     write_whole,
 };
+use laurus_interface::{ENGLISH, Language};
 use laurus_scene::{Credit, Manifest};
 
 use crate::{
@@ -19,7 +20,9 @@ use crate::{
     gathered::{Gathered, named_within},
     packs::{PACKS, manifest_of, manifests_beside_what_they_say, packs_in},
     project::Opened,
+    settings::understood,
     stage::Folders,
+    voices::Voicing,
 };
 
 pub const GAME: &str = "game.laurus";
@@ -37,6 +40,25 @@ pub struct Exported {
     pub files: usize,
     pub bytes: u64,
     pub missing: BTreeSet<String>,
+    pub voices_lacking: BTreeMap<Language, BTreeSet<String>>,
+}
+
+fn voicing_of(gathered: &mut Gathered, opened: &Opened) -> Voicing {
+    let names: BTreeSet<String> = gathered.plain.keys().cloned().collect();
+    let made_in = opened
+        .project
+        .language
+        .as_deref()
+        .and_then(understood)
+        .unwrap_or(ENGLISH);
+
+    let voicing = Voicing::of(&names, &gathered.spoken, (&opened.project.voices, made_in));
+
+    for left_out in voicing.left_out.difference(&gathered.named) {
+        gathered.plain.remove(left_out);
+    }
+
+    voicing
 }
 
 pub(crate) fn words_of(name: &str) -> String {
@@ -262,6 +284,7 @@ pub fn exported(
     let mut gathered = Gathered::of(&opened, &folders.sources, Some(into))?;
 
     let missing = mem::take(&mut gathered.missing);
+    let voicing = voicing_of(&mut gathered, &opened);
     let beside = manifests_beside_what_they_say(&opened, &gathered);
 
     let packed: Vec<Packing> = cooked_for_a_pack(gathered, &library)?
@@ -285,5 +308,6 @@ pub fn exported(
         files: packed.len(),
         bytes,
         missing,
+        voices_lacking: voicing.lacking,
     })
 }

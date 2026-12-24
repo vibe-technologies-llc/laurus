@@ -237,6 +237,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   (`interface.md`, *Words in every language*). One laurus does not know is said in the log and left out.
   `subtitle_font = "fonts/film.ttf"` is the font subtitles are written in (`video.md`). All three are
   chosen in the editor's project settings (`editor.md`, *The language of a project*).
+- **`voices = ["en", "de", "fr"]` lists the languages the game has voices in** (`sound.md`, *In the language that is spoken*). It is for an export alone: a project that says nothing exports the voices there
+  are. The editor keeps the line and has no row for it (`a_project_lists_the_languages_of_its_voices_and_one_written_before_it_could_lists_none`).
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
   one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit
   ground and a person who walks it; `Template::Empty` with a sky and a view
@@ -323,6 +325,11 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
   for and not found is said and stops nothing. The subtitles beside a sound or a video found there come with it
   (`video.md`), and the clips made of a model with the models they are from (`motion.md`,
   `clips_made_of_a_model_are_packed_with_it_and_so_is_the_model_they_are_from`).
+- **The voices of every language go with their line**, from the person's `sources` too, with the subtitles laid out for them, unless the project lists its `voices`: then those of other languages stay behind,
+  but for one a scene names itself. An export says which lines lack a voice in which language (`Voicing`, `Exported::voices_lacking`): of the languages listed, else of all that any line has a voice in, each line
+  that has one in any other or is a `sound` of the group `voices`, as a hum is owed none
+  (`an_export_says_which_lines_lack_a_language_the_game_has_voices_in`, `the_voices_of_every_language_are_packed_with_their_line_and_what_each_lacks_is_said`). `laurus export` prints a line for each, the editor one
+  message for each language. `laurus cook` does nothing for a voice, as for any sound: it is packed as it is.
 - **A script's text is read for the files it names** (`files_named_by`): what `use` takes (`files_used_by`), and every
   text quoted in it (`quoted_in`, `laurus-script`) that looks like a file (`looks_like_a_file`: no space, and an
   extension of a kind the engine reads). One is looked for as a file an entity names is, packed under the name it is

@@ -190,6 +190,87 @@ pub fn beside_each(names: &BTreeSet<String>) -> BTreeMap<String, BTreeMap<Langua
         .collect()
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Voicing {
+    pub lacking: BTreeMap<Language, BTreeSet<String>>,
+    pub left_out: BTreeSet<String>,
+}
+
+impl Voicing {
+    pub fn of(
+        names: &BTreeSet<String>,
+        spoken: &BTreeSet<String>,
+        (listed, made_in): (&[String], Language),
+    ) -> Self {
+        let there = beside_each(names);
+
+        let of_the_game: BTreeSet<Language> = if listed.is_empty() {
+            there.values().flat_map(BTreeMap::keys).copied().collect()
+        } else {
+            listed
+                .iter()
+                .filter_map(|said| known_or_said(said))
+                .collect()
+        };
+        let voices: BTreeSet<&String> = there.values().flat_map(BTreeMap::values).collect();
+        let beside: BTreeSet<(&str, Language)> = there
+            .iter()
+            .filter_map(|(line, voices)| Some((stem_and_form(line)?.0, voices)))
+            .flat_map(|(stem, voices)| voices.keys().map(move |language| (stem, *language)))
+            .collect();
+        let lines: BTreeSet<&String> = there
+            .keys()
+            .chain(spoken)
+            .filter(|line| !voices.contains(line))
+            .collect();
+
+        let lacks = |line: &str, language: Language| {
+            there
+                .get(line)
+                .is_none_or(|voices| !voices.contains_key(language))
+        };
+        let lacking = of_the_game
+            .iter()
+            .filter(|language| **language != made_in)
+            .map(|language| {
+                let lines = lines
+                    .iter()
+                    .filter(|line| lacks(line, language))
+                    .map(|line| (*line).clone())
+                    .collect();
+
+                (*language, lines)
+            })
+            .filter(|(_, lines): &(Language, BTreeSet<String>)| !lines.is_empty())
+            .collect();
+        let left_out = names
+            .iter()
+            .filter(|name| {
+                told_in(name).is_some_and(|(_, language)| {
+                    language != made_in && !of_the_game.contains(language)
+                })
+            })
+            .filter(|name| told_in(name).is_some_and(|told| beside.contains(&told)))
+            .cloned()
+            .collect();
+
+        Self { lacking, left_out }
+    }
+}
+
+fn known_or_said(said: &str) -> Option<Language> {
+    let language = known(said);
+
+    if language.is_none() {
+        tracing::warn!(
+            language = said,
+            "a project lists voices in a language laurus does not know"
+        );
+    }
+
+    language
+}
+
 pub fn languages_within(folder: &Path) -> BTreeSet<Language> {
     beside_each(&files::names_under(folder))
         .into_values()
