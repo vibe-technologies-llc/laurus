@@ -52,6 +52,23 @@ the walkers (`navigation/` beside `game.rs`).
 - **`Mesh::lay` and `Mesh::lift` add and take away one tile** and its joins, and `Mesh::laid_as` counts how often a
   place was laid, so a way knows when what it went over changed.
 
+## Kinds of ground
+
+- **A polygon is all of one kind** (`Footing`, a small number; `Footing::PLAIN` is ground of none). `Tile::built_over` asks what is underfoot at the middle of every cell that is walked, once
+  it is worn back by the radius, and Recast keeps areas apart from there on: no region, contour or polygon spans two. Both tiles at an edge ask at the same places, so a border goes on
+  over it (`borders_of_kinds_meet_across_tiles_and_leave_no_gap_between_them`), and a patch smaller than what Recast drops as an island is kept, since it is joined to what is around it
+  (`a_patch_of_a_kind_however_small_is_no_hole`). From the side a run is parted where the kind under its columns changes. The crate knows numbers alone; whose names they are is said above it.
+- **What a kind costs is on who walks and never in the mesh** (`Able::tolls`): so many `Toll::Times` a metre gone, from a hundredth to a thousand, 1 where nothing is said, or `Toll::Never`. So those
+  who mind different things share tiles, and links keep the cost they have.
+- **The guess never overstates**: what is left is counted at the least a metre costs of what is laid now (`Tolls::least_of`), at most 1, so a cheap road far aside is found
+  (`a_road_that_costs_next_to_nothing_is_found_far_off_and_left_as_soon_as_it_pays`), and who finds nothing cheap searches as little as before.
+- **Between two kinds a way bends as light does**: a side between them is crossed where both parts together cost least (`Gate::touched_between`), and the funnel is pulled taut in stretches of one cost, their
+  ends moved until none gains (`pulled_over_kinds`). It is pulled within the polygons the search went over, so it cuts no corner through what it was led round
+  (`dear_ground_that_must_be_crossed_is_crossed_nearly_straight_across`).
+- **Ground never walked is no ground to whoever never walks it**: no way goes onto it, by a side or by a link, and a goal on it is not reached
+  (`a_way_only_over_dear_ground_is_taken_and_one_over_what_is_never_walked_is_refused`), unless what is allowed is within the two cells a border is rounded by. One who stands on it all the same, shoved there, leaves it by
+  the shortest and goes on (`one_shoved_onto_ground_never_walked_leaves_it_by_the_shortest_and_goes_on`).
+
 ## Links
 
 - **A link leads from one place of the mesh to another over what the mesh does not lay** (`Link`: two ends, `By` what one gets

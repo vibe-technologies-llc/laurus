@@ -4,6 +4,7 @@ use glam::{DVec2, DVec3};
 
 use crate::{
     filling::Shape,
+    footing::{Footing, Underfoot},
     ladders::ladder_of,
     mesh::{Join, Spot},
     runs::past_the_ends_of,
@@ -434,7 +435,11 @@ impl<'a> Profile<'a> {
         kept
     }
 
-    fn lays(&self, tile: &mut Tile, piece: &[usize]) -> Ends {
+    fn footing_of(&self, top: usize, underfoot: Option<Underfoot<'_>>) -> Footing {
+        underfoot.map_or(Footing::PLAIN, |underfoot| underfoot(self.place_of(top)))
+    }
+
+    fn lays(&self, tile: &mut Tile, piece: &[usize], underfoot: Option<Underfoot<'_>>) -> Ends {
         let (from, to) = (piece[0], piece[piece.len() - 1]);
 
         let is_at_the_west =
@@ -442,15 +447,28 @@ impl<'a> Profile<'a> {
         let is_at_the_east =
             self.tops[to].column + 1 == self.within.end && !self.rightward[to].is_empty();
 
-        let outline = self.outline_of(piece);
+        let of_a_kind: Vec<(usize, Footing)> = piece
+            .iter()
+            .map(|top| (*top, self.footing_of(*top, underfoot)))
+            .collect();
+        let stretches: Vec<([DVec2; 2], Footing)> = of_a_kind
+            .chunk_by(|(_, one), (_, other)| one == other)
+            .flat_map(|stretch| {
+                let tops: Vec<usize> = stretch.iter().map(|(top, _)| *top).collect();
+
+                self.outline_of(&tops)
+                    .windows(2)
+                    .map(|ends| ([ends[0], ends[1]], stretch[0].1))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
         let first = tile.polygons.len() as u32;
 
-        let last = first + outline.len() as u32 - 2;
+        let last = first + stretches.len() as u32 - 1;
 
-        for (index, ends) in outline.windows(2).enumerate() {
+        for (index, ([west, east], footing)) in stretches.into_iter().enumerate() {
             let polygon = first + index as u32;
             let corners = tile.corners.len() as u32;
-            let [west, east] = [ends[0], ends[1]];
 
             let ring = [
                 west.extend(-HALF_AS_DEEP),
@@ -483,6 +501,7 @@ impl<'a> Profile<'a> {
                 middle: west.midpoint(east).extend(0.0),
                 least: ring.into_iter().fold(DVec3::INFINITY, DVec3::min),
                 most: ring.into_iter().fold(DVec3::NEG_INFINITY, DVec3::max),
+                footing,
             });
         }
 
@@ -534,7 +553,12 @@ impl<'a> Profile<'a> {
     }
 }
 
-pub(crate) fn seen_from_the_side(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Tile {
+pub(crate) fn seen_from_the_side(
+    at: TileAt,
+    stride: &Stride,
+    shapes: &[Shape],
+    underfoot: Option<Underfoot<'_>>,
+) -> Tile {
     let profile = Profile::of(at, stride, shapes);
     let mut tile = Tile {
         at,
@@ -551,7 +575,7 @@ pub(crate) fn seen_from_the_side(at: TileAt, stride: &Stride, shapes: &[Shape]) 
                 .filter(|top| profile.is_within(profile.tops[*top].column))
                 .collect();
 
-            (!piece.is_empty()).then(|| profile.lays(&mut tile, &piece))
+            (!piece.is_empty()).then(|| profile.lays(&mut tile, &piece, underfoot))
         })
         .collect();
 

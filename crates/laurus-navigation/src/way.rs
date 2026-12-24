@@ -17,6 +17,9 @@ pub const MOST_SEARCHED: usize = 4096;
 
 const TOO_LITTLE_TO_MATTER: f64 = 1e-9;
 const STOOD_ON_WITHIN: f64 = 1e-6;
+const TIMES_A_PLACE_ON_A_SIDE_IS_HALVED: usize = 14;
+const TIMES_A_WAY_OVER_KINDS_IS_PULLED: usize = 8;
+const PULLED_ENOUGH_WITHIN: f64 = 1e-3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Way {
@@ -24,6 +27,7 @@ pub struct Way {
     pub spots: Vec<Spot>,
     pub reaches: bool,
     pub crossed: Vec<Crossed>,
+    pub(crate) costs_more: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,8 +37,15 @@ pub struct Crossed {
 }
 
 #[derive(Clone, Copy, Debug)]
+struct Gate {
+    between: [DVec3; 2],
+    at: DVec3,
+    times: [f64; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Through {
-    Side([DVec3; 2]),
+    Side(Gate),
     Link(Link),
 }
 
@@ -52,9 +63,52 @@ struct Reached {
 }
 
 impl Reached {
-    fn guess(&self, to: DVec3) -> f64 {
-        self.gone + self.at.distance(to)
+    fn guess(&self, to: DVec3, least_times: f64) -> f64 {
+        self.gone + self.at.distance(to) * least_times
     }
+}
+
+impl Gate {
+    fn is_between_kinds(&self) -> bool {
+        self.times[0] != self.times[1]
+    }
+
+    fn touched_between(&self, from: DVec3, to: DVec3) -> DVec3 {
+        if !self.is_between_kinds() {
+            return touched_between(from, to, self.between);
+        }
+
+        let [one, other] = self.between;
+
+        let along = flat(other) - flat(one);
+
+        let gains = |share: f64| {
+            let at = flat(one) + along * share;
+            let away = |end: DVec3| (at - flat(end)).normalize_or_zero().dot(along);
+
+            self.times[0] * away(from) + self.times[1] * away(to)
+        };
+
+        let (mut least, mut most) = (0.0_f64, 1.0);
+
+        for _ in 0..TIMES_A_PLACE_ON_A_SIDE_IS_HALVED {
+            let share = least.midpoint(most);
+
+            if gains(share) > 0.0 {
+                most = share;
+            } else {
+                least = share;
+            }
+        }
+
+        one.lerp(other, least.midpoint(most))
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct Pulled {
+    points: Vec<DVec3>,
+    costs_more: f64,
 }
 
 impl PartialEq for Open {
@@ -222,42 +276,139 @@ fn along_the_line(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> Vec<DVec3> 
     points
 }
 
-fn pulled_taut_between_links(
+fn length_of(points: &[DVec3]) -> f64 {
+    points
+        .windows(2)
+        .map(|pair| pair[0].distance(pair[1]))
+        .sum()
+}
+
+fn pulled_over_kinds(from: DVec3, to: DVec3, gates: &[Gate], begins_at: f64) -> Pulled {
+    let portals: Vec<[DVec3; 2]> = gates.iter().map(|gate| gate.between).collect();
+    let borders: Vec<usize> = (0..gates.len())
+        .filter(|gate| gates[*gate].is_between_kinds())
+        .collect();
+
+    let stretch = |nth: usize| {
+        let begins = nth.checked_sub(1).map_or(0, |before| borders[before] + 1);
+        let ends = borders.get(nth).copied().unwrap_or(portals.len());
+
+        &portals[begins..ends]
+    };
+
+    let mut ends = vec![from];
+
+    ends.extend(borders.iter().map(|gate| gates[*gate].at));
+    ends.push(to);
+
+    let mut stretches: Vec<Vec<DVec3>> = (0..=borders.len())
+        .map(|nth| pulled_taut(ends[nth], ends[nth + 1], stretch(nth)))
+        .collect();
+
+    for _ in 0..TIMES_A_WAY_OVER_KINDS_IS_PULLED {
+        let mut moved: f64 = 0.0;
+
+        for (nth, gate) in borders.iter().enumerate() {
+            let comes_from = stretches[nth].iter().rev().nth(1).unwrap_or(&ends[nth]);
+            let goes_to = stretches[nth + 1].get(1).unwrap_or(&ends[nth + 2]);
+
+            let at = gates[*gate].touched_between(*comes_from, *goes_to);
+
+            moved = moved.max(at.distance(ends[nth + 1]));
+            ends[nth + 1] = at;
+            stretches[nth] = pulled_taut(ends[nth], at, stretch(nth));
+            stretches[nth + 1] = pulled_taut(at, ends[nth + 2], stretch(nth + 1));
+        }
+
+        if moved < PULLED_ENOUGH_WITHIN {
+            break;
+        }
+    }
+
+    let costs_more = stretches
+        .iter()
+        .enumerate()
+        .map(|(nth, points)| {
+            let times = nth
+                .checked_sub(1)
+                .map_or(begins_at, |before| gates[borders[before]].times[1]);
+
+            (times - 1.0) * length_of(points)
+        })
+        .sum();
+
+    let mut points = stretches.concat();
+
+    points.dedup_by(|one, other| one.distance_squared(*other) < 1e-12);
+
+    Pulled { points, costs_more }
+}
+
+fn pulled(from: DVec3, to: DVec3, gates: &[Gate], begins_at: f64, seen: Seen) -> Pulled {
+    if seen != Seen::FromTheSide {
+        return pulled_over_kinds(from, to, gates, begins_at);
+    }
+
+    let portals: Vec<[DVec3; 2]> = gates.iter().map(|gate| gate.between).collect();
+
+    let turns_at: Vec<DVec3> = std::iter::once(from)
+        .chain(portals.iter().map(|[one, other]| one.midpoint(*other)))
+        .chain([to])
+        .collect();
+    let times = std::iter::once(begins_at).chain(gates.iter().map(|gate| gate.times[1]));
+
+    Pulled {
+        points: along_the_line(from, to, &portals),
+        costs_more: turns_at
+            .windows(2)
+            .zip(times)
+            .map(|(ends, times)| (times - 1.0) * ends[0].distance(ends[1]))
+            .sum(),
+    }
+}
+
+fn pulled_between_links(
     from: DVec3,
     to: DVec3,
     through: &[Through],
+    times: &[f64],
     seen: Seen,
-) -> (Vec<DVec3>, Vec<Crossed>) {
-    let pulled = if seen == Seen::FromTheSide {
-        along_the_line
-    } else {
-        pulled_taut
+) -> (Pulled, Vec<Crossed>) {
+    let mut whole = Pulled::default();
+    let mut crossed = Vec::new();
+    let mut gates = Vec::new();
+    let mut begins = from;
+    let mut begins_at = times[0];
+
+    let mut goes_on = |begins: DVec3, ends: DVec3, gates: &mut Vec<Gate>, begins_at: f64| {
+        let more = pulled(begins, ends, gates, begins_at, seen);
+
+        gates.clear();
+        whole.points.extend(more.points);
+        whole.costs_more += more.costs_more;
+        whole.points.len()
     };
 
-    let mut points = Vec::new();
-    let mut crossed = Vec::new();
-    let mut portals = Vec::new();
-    let mut begins = from;
-
-    for passed in through {
+    for (nth, passed) in through.iter().enumerate() {
         match passed {
-            Through::Side(portal) => portals.push(*portal),
+            Through::Side(gate) => gates.push(*gate),
 
             Through::Link(link) => {
-                points.extend(pulled(begins, link.from, &portals));
-                portals.clear();
+                let points = goes_on(begins, link.from, &mut gates, begins_at);
+
                 crossed.push(Crossed {
-                    begins: points.len() - 1,
+                    begins: points - 1,
                     link: *link,
                 });
                 begins = link.to;
+                begins_at = times[nth + 1];
             }
         }
     }
 
-    points.extend(pulled(begins, to, &portals));
+    goes_on(begins, to, &mut gates, begins_at);
 
-    (points, crossed)
+    (whole, crossed)
 }
 
 impl Mesh {
@@ -289,15 +440,25 @@ impl Mesh {
         to: DVec3,
         most_searched: usize,
     ) -> Result<Way> {
-        let (start, from) = self.nearest(from).ok_or(Error::OffTheMesh {
-            at: from.to_array(),
-        })?;
-        let goal = self.nearest(to);
+        let (start, from) = self
+            .nearest_allowed(able, from)
+            .or_else(|| self.nearest(from))
+            .ok_or(Error::OffTheMesh {
+                at: from.to_array(),
+            })?;
+        let goal = self.nearest_allowed(able, to);
         let (end, to) = goal.map_or((None, to), |(spot, on)| (Some(spot), on));
+
+        let least_times = able.tolls.least_of(|footing| self.has_laid(footing));
+        let begins_allowed = self.is_allowed(able, start);
 
         let mut reached: BTreeMap<Spot, Reached> = BTreeMap::new();
         let mut open = BinaryHeap::new();
-        let mut nearest = (flat(from).distance(flat(to)), start);
+        let mut nearest = if begins_allowed {
+            (flat(from).distance(flat(to)), start)
+        } else {
+            (f64::INFINITY, start)
+        };
         let mut searched = 0;
         let mut found = Some(start) == end;
 
@@ -310,7 +471,7 @@ impl Mesh {
             },
         );
         open.push(Reverse(Open {
-            guess: from.distance(to),
+            guess: from.distance(to) * least_times,
             spot: start,
         }));
 
@@ -322,7 +483,7 @@ impl Mesh {
                 continue;
             };
 
-            if guess > here.guess(to) + TOO_LITTLE_TO_MATTER {
+            if guess > here.guess(to, least_times) + TOO_LITTLE_TO_MATTER {
                 continue;
             }
 
@@ -334,36 +495,57 @@ impl Mesh {
 
             searched += 1;
 
-            let sides = self.next_to(spot).into_iter().map(|(next, portal)| {
-                let at = touched_between(here.at, to, portal);
+            let times = self.times(able, spot);
+            let is_allowed = self.is_allowed(able, spot);
 
-                (next, Through::Side(portal), at, here.at.distance(at))
-            });
+            let sides = self
+                .next_to(spot)
+                .into_iter()
+                .filter(|(next, _)| !is_allowed || self.is_allowed(able, *next))
+                .map(|(next, between)| {
+                    let gate = Gate {
+                        between,
+                        at: here.at,
+                        times: [times, self.times(able, next)],
+                    };
+                    let at = gate.touched_between(here.at, to);
+
+                    (
+                        next,
+                        Through::Side(Gate { at, ..gate }),
+                        at,
+                        here.at.distance(at) * times,
+                    )
+                });
             let links = self
                 .led_from(spot)
                 .iter()
-                .filter(|leads| able.crosses(&leads.link))
+                .filter(|leads| able.crosses(&leads.link) && self.is_allowed(able, leads.to))
                 .map(|Leads { to: next, link }| {
                     (
                         *next,
                         Through::Link(*link),
                         link.to,
-                        here.at.distance(link.from) + link.costs,
+                        here.at.distance(link.from) * times + link.costs,
                     )
                 });
 
             for (next, through, at, far) in sides.chain(links) {
                 let is_the_end = Some(next) == end;
 
-                let gone = here.gone + far + if is_the_end { at.distance(to) } else { 0.0 };
+                let to_the_end = if is_the_end {
+                    at.distance(to) * self.times(able, next)
+                } else {
+                    0.0
+                };
+                let gone = here.gone + far + to_the_end;
                 let at = if is_the_end { to } else { at };
 
-                let guess = gone + at.distance(to);
+                let guess = gone + at.distance(to) * least_times;
 
-                if reached
-                    .get(&next)
-                    .is_some_and(|before| before.guess(to) <= guess + TOO_LITTLE_TO_MATTER)
-                {
+                if reached.get(&next).is_some_and(|before| {
+                    before.guess(to, least_times) <= guess + TOO_LITTLE_TO_MATTER
+                }) {
                     continue;
                 }
 
@@ -378,7 +560,9 @@ impl Mesh {
 
                 let left = flat(at).distance(flat(to));
 
-                if left < nearest.0 || (left == nearest.0 && next < nearest.1) {
+                let is_nearer = left < nearest.0 || (left == nearest.0 && next < nearest.1);
+
+                if is_nearer && (is_allowed || self.is_allowed(able, next)) {
                     nearest = (left, next);
                 }
 
@@ -399,10 +583,13 @@ impl Mesh {
             .and_then(|reached| reached.from)
         {
             through.push(match passed {
-                Through::Side(portal) => {
-                    let middle = self.middle_of(before).unwrap_or(portal[0]);
+                Through::Side(gate) => {
+                    let middle = self.middle_of(before).unwrap_or(gate.between[0]);
 
-                    Through::Side(is_left_of(middle, portal))
+                    Through::Side(Gate {
+                        between: is_left_of(middle, gate.between),
+                        ..gate
+                    })
                 }
 
                 Through::Link(_) => passed,
@@ -421,13 +608,17 @@ impl Mesh {
             tile.map_or(from, |tile| tile.nearest_within(last.polygon, flat(to)))
         };
 
-        let (points, crossed) = pulled_taut_between_links(from, ends, &through, self.stride().seen);
+        let times: Vec<f64> = spots.iter().map(|spot| self.times(able, *spot)).collect();
+
+        let (Pulled { points, costs_more }, crossed) =
+            pulled_between_links(from, ends, &through, &times, self.stride().seen);
 
         Ok(Way {
             points,
             spots,
             reaches: found,
             crossed,
+            costs_more,
         })
     }
 }
@@ -442,10 +633,7 @@ impl Way {
     }
 
     pub fn length(&self) -> f64 {
-        self.points
-            .windows(2)
-            .map(|pair| pair[0].distance(pair[1]))
-            .sum()
+        length_of(&self.points)
     }
 
     pub fn costs(&self) -> f64 {
@@ -455,6 +643,6 @@ impl Way {
             .map(|Crossed { link, .. }| link.costs - link.from.distance(link.to))
             .sum();
 
-        self.length() + more
+        self.length() + self.costs_more + more
     }
 }

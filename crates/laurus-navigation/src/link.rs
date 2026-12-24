@@ -1,6 +1,6 @@
 use glam::{DVec2, DVec3};
 
-use crate::tile::TileAt;
+use crate::{footing::Tolls, tile::TileAt};
 
 const FALLS_AS_ON_EARTH: f64 = 9.81;
 const METRES_A_CLIMB_COSTS_FOR_EACH: f64 = 2.0;
@@ -66,6 +66,7 @@ pub struct Able {
     pub runs: f64,
     pub vaults: f64,
     pub keeps_from: Vec<LinkId>,
+    pub tolls: Tolls,
 }
 
 impl Default for Able {
@@ -78,6 +79,7 @@ impl Default for Able {
             runs: 0.0,
             vaults: 0.0,
             keeps_from: Vec::new(),
+            tolls: Tolls::default(),
         }
     }
 }

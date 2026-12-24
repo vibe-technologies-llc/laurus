@@ -1,14 +1,15 @@
-use std::fmt;
+use std::{collections::BTreeSet, fmt};
 
 use glam::{DVec2, DVec3};
 use rerecast::{
-    Aabb3d, AreaType, BuildContoursFlags, Heightfield, HeightfieldBuilder, PolygonNavmesh,
-    RegionId, TriMesh,
+    Aabb3d, AreaType, BuildContoursFlags, CompactHeightfield, Heightfield, HeightfieldBuilder,
+    PolygonNavmesh, RegionId, TriMesh,
 };
 
 use crate::{
     error::{Error, Result},
     filling::{Shape, slices},
+    footing::{Footing, Underfoot},
     ladders::ladder_of,
     ledges::{Columns, past_the_ledges_of},
     link::Sought,
@@ -51,6 +52,7 @@ pub(crate) struct Polygon {
     pub middle: DVec3,
     pub least: DVec3,
     pub most: DVec3,
+    pub footing: Footing,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -224,8 +226,58 @@ fn side_of(neighbour: u16) -> Side {
     }
 }
 
+fn area_of(footing: Footing) -> AreaType {
+    match footing.number() {
+        0 => AreaType::DEFAULT_WALKABLE,
+        number => AreaType::from(number as u8),
+    }
+}
+
+fn footing_of(area: AreaType) -> Footing {
+    if area == AreaType::DEFAULT_WALKABLE {
+        Footing::PLAIN
+    } else {
+        Footing::numbered(usize::from(area.0)).unwrap_or(Footing::PLAIN)
+    }
+}
+
+fn parted_by_kind(compact: &mut CompactHeightfield, origin: DVec3, underfoot: Underfoot<'_>) {
+    let across = f64::from(compact.cell_size);
+    let rise = f64::from(compact.cell_height);
+    let corner = origin
+        + DVec3::new(
+            f64::from(compact.aabb.min.x),
+            f64::from(compact.aabb.min.y),
+            f64::from(compact.aabb.min.z),
+        );
+    let wide = usize::from(compact.width);
+
+    for (index, cell) in compact.cells.iter().enumerate() {
+        let [x, z] = [index % wide, index / wide].map(|along| (along as f64 + 0.5) * across);
+
+        for span in cell.index_range() {
+            if !compact.areas[span].is_walkable() {
+                continue;
+            }
+
+            let up = f64::from(compact.spans[span].y) * rise;
+
+            compact.areas[span] = area_of(underfoot(corner + DVec3::new(x, up, z)));
+        }
+    }
+}
+
 impl Tile {
     pub fn built(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Result<Self> {
+        Self::built_over(at, stride, shapes, None)
+    }
+
+    pub fn built_over(
+        at: TileAt,
+        stride: &Stride,
+        shapes: &[Shape],
+        underfoot: Option<Underfoot<'_>>,
+    ) -> Result<Self> {
         let [lowest, highest] = reach_of(shapes);
 
         if shapes.iter().all(|shape| shape.triangles.is_empty()) && stride.seen != Seen::FromAbove {
@@ -245,8 +297,8 @@ impl Tile {
         }
 
         match stride.seen {
-            Seen::InDepth => Self::laid_in_cells(at, stride, shapes, [lowest, highest]),
-            Seen::FromTheSide => Ok(seen_from_the_side(at, stride, shapes)),
+            Seen::InDepth => Self::laid_in_cells(at, stride, shapes, [lowest, highest], underfoot),
+            Seen::FromTheSide => Ok(seen_from_the_side(at, stride, shapes, underfoot)),
 
             Seen::FromAbove => {
                 let shapes = stood_upright(at, stride, shapes);
@@ -255,7 +307,7 @@ impl Tile {
                     ..*stride
                 };
 
-                Self::laid_in_cells(at, &stride, &shapes, reach_of(&shapes))
+                Self::laid_in_cells(at, &stride, &shapes, reach_of(&shapes), underfoot)
             }
         }
     }
@@ -265,6 +317,7 @@ impl Tile {
         stride: &Stride,
         shapes: &[Shape],
         [lowest, highest]: [f64; 2],
+        underfoot: Option<Underfoot<'_>>,
     ) -> Result<Self> {
         let empty = Self {
             at,
@@ -311,6 +364,11 @@ impl Tile {
             framed,
             [&still, &loose],
             stride.leaves_the_ground,
+            |compact| {
+                if let Some(underfoot) = underfoot {
+                    parted_by_kind(compact, origin, underfoot);
+                }
+            },
         )?;
         let Some((polygons, columns)) = laid else {
             return Ok(Self {
@@ -352,7 +410,8 @@ impl Tile {
             .polygons
             .chunks_exact(corners_of_one)
             .zip(built.polygon_neighbors.chunks_exact(corners_of_one))
-            .map(|(around, neighbours)| {
+            .zip(&built.areas)
+            .map(|((around, neighbours), area)| {
                 let count = around
                     .iter()
                     .position(|corner| *corner == PolygonNavmesh::NO_INDEX)
@@ -373,6 +432,7 @@ impl Tile {
                     middle,
                     least,
                     most,
+                    footing: footing_of(*area),
                 }
             })
             .collect();
@@ -396,6 +456,16 @@ impl Tile {
 
     pub fn polygons(&self) -> usize {
         self.polygons.len()
+    }
+
+    pub fn footings(&self) -> impl Iterator<Item = Footing> + '_ {
+        self.polygons.iter().map(|polygon| polygon.footing)
+    }
+
+    pub(crate) fn footings_but_plain(&self) -> BTreeSet<Footing> {
+        self.footings()
+            .filter(|footing| *footing != Footing::PLAIN)
+            .collect()
     }
 
     pub fn outlines(&self) -> impl Iterator<Item = Vec<DVec3>> + '_ {
@@ -496,6 +566,7 @@ fn polygons_of(
     framed: Aabb3d,
     [still, loose]: [&TriMesh; 2],
     leaves_the_ground: bool,
+    parted: impl FnOnce(&mut CompactHeightfield),
 ) -> Result<Option<(PolygonNavmesh, Option<Columns>)>> {
     let mut heights = HeightfieldBuilder {
         aabb: framed,
@@ -533,6 +604,7 @@ fn polygons_of(
         })?;
 
     compact.erode_walkable_area(cells.radius);
+    parted(&mut compact);
     compact.build_distance_field();
     compact
         .build_regions(cells.border, cells.least_region, cells.merged_region)

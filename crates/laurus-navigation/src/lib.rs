@@ -1,6 +1,7 @@
 mod crowd;
 mod error;
 mod filling;
+mod footing;
 mod ladders;
 mod ledges;
 mod link;
@@ -18,6 +19,7 @@ pub use crate::{
     crowd::{Crowd, Mover},
     error::{Error, Result},
     filling::Shape,
+    footing::{Footing, Toll, Tolls, Underfoot},
     ledges::DROPPED_AT_MOST,
     link::{Able, By, End, Link, LinkId, Sought},
     mesh::{Mesh, Spot},

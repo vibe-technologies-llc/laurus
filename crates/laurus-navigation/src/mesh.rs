@@ -6,7 +6,8 @@ use std::{
 use glam::{DVec2, DVec3};
 
 use crate::{
-    link::{By, End, Link, LinkId, Sought},
+    footing::Footing,
+    link::{Able, By, End, Link, LinkId, Sought},
     stride::Stride,
     tile::{Edge, Side, Tile, TileAt},
 };
@@ -15,6 +16,7 @@ const LEAST_OVERLAP_OF_A_JOIN: f64 = 0.05;
 const SOUGHT_ACROSS: f64 = 2.0;
 const HEIGHT_COUNTS_TIMES: f64 = 2.0;
 const FARTHEST_ASIDE_OF_A_LINK: f64 = 0.3;
+const CELLS_A_BORDER_IS_ROUNDED_BY: f64 = 2.0;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Spot {
@@ -42,6 +44,7 @@ pub struct Mesh {
     tiles: BTreeMap<TileAt, Laid>,
     lays: u64,
     links: Links,
+    footings: BTreeMap<Footing, usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -203,6 +206,7 @@ impl Mesh {
             tiles: BTreeMap::new(),
             lays: 0,
             links: Links::default(),
+            footings: BTreeMap::new(),
         }
     }
 
@@ -263,6 +267,10 @@ impl Mesh {
             for (polygon, more) in joins_across(&beyond.tile, &tile, edge.opposite(), climb) {
                 beyond.joins.entry(polygon).or_default().extend(more);
             }
+        }
+
+        for footing in tile.footings_but_plain() {
+            *self.footings.entry(footing).or_default() += 1;
         }
 
         self.lays += 1;
@@ -414,6 +422,16 @@ impl Mesh {
 
         let lifted = lifted?;
 
+        for footing in lifted.tile.footings_but_plain() {
+            if let Some(tiles) = self.footings.get_mut(&footing) {
+                *tiles -= 1;
+
+                if *tiles == 0 {
+                    self.footings.remove(&footing);
+                }
+            }
+        }
+
         for edge in Edge::ALL {
             if let Some(beyond) = self.tiles.get_mut(&at.beyond(edge)) {
                 for joins in beyond.joins.values_mut() {
@@ -438,6 +456,47 @@ impl Mesh {
                 .get(spot.polygon as usize)?
                 .middle,
         )
+    }
+
+    pub fn footing(&self, spot: Spot) -> Footing {
+        self.tile(spot.tile)
+            .and_then(|tile| tile.polygons.get(spot.polygon as usize))
+            .map_or(Footing::PLAIN, |polygon| polygon.footing)
+    }
+
+    pub(crate) fn has_laid(&self, footing: Footing) -> bool {
+        self.footings.contains_key(&footing)
+    }
+
+    pub(crate) fn times(&self, able: &Able, spot: Spot) -> f64 {
+        if able.tolls.is_empty() {
+            1.0
+        } else {
+            able.tolls.times(self.footing(spot))
+        }
+    }
+
+    pub(crate) fn is_allowed(&self, able: &Able, spot: Spot) -> bool {
+        able.tolls.is_empty() || able.tolls.allows(self.footing(spot))
+    }
+
+    pub(crate) fn nearest_allowed(&self, able: &Able, at: DVec3) -> Option<(Spot, DVec3)> {
+        let (spot, on) = self.nearest(at)?;
+
+        if self.is_allowed(able, spot) {
+            return Some((spot, on));
+        }
+
+        let beside = End {
+            at: on,
+            across: CELLS_A_BORDER_IS_ROUNDED_BY * self.stride.cells().across,
+            below: self.stride.step,
+            above: self.stride.step,
+        };
+
+        self.nearest_among(&beside, HEIGHT_COUNTS_TIMES, |spot| {
+            self.is_allowed(able, spot)
+        })
     }
 
     pub(crate) fn next_to(&self, spot: Spot) -> Vec<(Spot, [DVec3; 2])> {
@@ -481,14 +540,19 @@ impl Mesh {
             above: self.stride.height,
         };
 
-        self.nearest_among(&end, HEIGHT_COUNTS_TIMES)
+        self.nearest_among(&end, HEIGHT_COUNTS_TIMES, |_| true)
     }
 
     fn found_at(&self, end: &End) -> Option<(Spot, DVec3)> {
-        self.nearest_among(end, 0.0)
+        self.nearest_among(end, 0.0, |_| true)
     }
 
-    fn nearest_among(&self, end: &End, height_counts: f64) -> Option<(Spot, DVec3)> {
+    fn nearest_among(
+        &self,
+        end: &End,
+        height_counts: f64,
+        counts: impl Fn(Spot) -> bool,
+    ) -> Option<(Spot, DVec3)> {
         let End {
             at,
             across,
@@ -528,7 +592,10 @@ impl Mesh {
                     polygon: index,
                 };
 
-                if apart <= across * across && best.is_none_or(|(nearest, ..)| apart < nearest) {
+                if apart <= across * across
+                    && best.is_none_or(|(nearest, ..)| apart < nearest)
+                    && counts(spot)
+                {
                     best = Some((apart, spot, on));
                 }
             }
@@ -538,9 +605,14 @@ impl Mesh {
     }
 
     pub fn stands(&self, at: DVec3) -> bool {
-        self.nearest(at).is_some_and(|(_, on)| {
+        self.stands_of(&Able::default(), at)
+    }
+
+    pub fn stands_of(&self, able: &Able, at: DVec3) -> bool {
+        self.nearest(at).is_some_and(|(spot, on)| {
             DVec2::new(on.x, on.z).distance(DVec2::new(at.x, at.z)) < 1e-6
                 && (on.y - at.y).abs() <= self.stride.step + self.stride.cells().rise
+                && self.is_allowed(able, spot)
         })
     }
 }
