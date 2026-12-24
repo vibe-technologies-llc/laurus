@@ -6,6 +6,7 @@ use crate::{
     handle::{HANDLES, Handle, Member, Way},
     hook::Hook,
     tongue::reached,
+    trials::VERBS_OF_TESTS,
     verb::{Gives, Takes, Verb},
 };
 
@@ -13,6 +14,7 @@ use crate::{
 pub struct Scripting {
     pub hooks: Vec<Hook>,
     pub verbs: Vec<Verb>,
+    pub of_tests: Vec<Verb>,
     pub handles: Vec<Handle>,
     pub parts: Vec<Registered>,
 }
@@ -28,6 +30,7 @@ impl Scripting {
         Self {
             hooks: Hook::ALL.to_vec(),
             verbs: verbs.to_vec(),
+            of_tests: VERBS_OF_TESTS.to_vec(),
             handles: HANDLES.to_vec(),
             parts: registry.parts().copied().collect(),
         }
@@ -209,6 +212,12 @@ impl fmt::Display for Scripting {
         writeln!(formatter, "\nand can call")?;
 
         for verb in &self.verbs {
+            writeln!(formatter, "  {}\n      {}", verb.signature(), verb.says)?;
+        }
+
+        writeln!(formatter, "\nand in a test of the game alone")?;
+
+        for verb in &self.of_tests {
             writeln!(formatter, "  {}\n      {}", verb.signature(), verb.says)?;
         }
 

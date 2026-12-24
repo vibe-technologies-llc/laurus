@@ -13,6 +13,7 @@ use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 use crate::{
     halting::Halting,
     said::Said,
+    trials::are_for_tests_alone,
     used::USE,
     verb::{Refusal, Takes, Verb},
     verbs::{Allowance, THAT_ONLY_ASK, may_say_more, says},
@@ -89,6 +90,10 @@ impl Host {
         self.world.insert_resource(Allowance::default());
     }
 
+    pub fn may_do_as_much_again(&mut self) {
+        self.world.insert_resource(Allowance::default());
+    }
+
     pub fn may_be_asked(&mut self, verbs: &[&'static str]) {
         self.only_ask.extend(THAT_ONLY_ASK);
         self.only_ask.extend(verbs);
@@ -121,7 +126,7 @@ impl Host {
     }
 }
 
-fn refused(refusal: Refusal) -> Box<EvalAltResult> {
+pub fn refused(refusal: Refusal) -> Box<EvalAltResult> {
     Box::new(EvalAltResult::ErrorRuntime(
         refusal.to_string().into(),
         Position::NONE,
@@ -663,6 +668,7 @@ pub fn engine<'a>(
     vectors_are_known(&mut engine);
     entities_are_known(&mut engine, host);
     what_is_taken_is_heard_of(&mut engine, taken);
+    are_for_tests_alone(&mut engine);
 
     for verb in verbs {
         a_verb_is_known(&mut engine, host, *verb);

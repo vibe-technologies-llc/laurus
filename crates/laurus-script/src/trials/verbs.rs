@@ -1,0 +1,154 @@
+use crate::verb::{Gives, Refusal, Refuses, Takes, Verb};
+
+const ACTION: &[(&str, Takes)] = &[("action", Takes::Text)];
+
+const fn heard_in_a_test(
+    (name, takes, gives): (&'static str, &'static [(&'static str, Takes)], Gives),
+    refuses: &'static [Refuses],
+    (says, example): (&'static str, &'static str),
+) -> Verb {
+    Verb {
+        name,
+        takes,
+        gives,
+        refuses,
+        says,
+        example,
+        does: |_, _| Err(Refusal::ForATestAlone),
+    }
+}
+
+pub const VERBS_OF_TESTS: &[Verb] = &[
+    heard_in_a_test(
+        ("wait", &[("seconds", Takes::Number)], Gives::Nothing),
+        &[Refuses::PlayedNoMore],
+        (
+            "Lets so many seconds of the game pass, by whole steps of a sixtieth and one at least. The seconds are the game's own and never a clock's, so that a test comes to the same however fast it is run.",
+            "press(\"interact\");\nwait(0.5);\nrelease(\"interact\");",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "wait_until",
+            &[("claim", Takes::Flag), ("at_most", Takes::Number)],
+            Gives::Number,
+        ),
+        &[Refuses::PlayedNoMore],
+        (
+            "Lets time pass until what is claimed is so, worked out anew before any has passed and after every frame, and gives how many seconds that took. It fails the case where so many seconds pass and it still is not.",
+            "let took = wait_until(find(\"scripted\") != (), 2.0);\n\nclaim(took < 1.0);",
+        ),
+    ),
+    heard_in_a_test(
+        ("press", ACTION, Gives::Nothing),
+        &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
+        (
+            "Holds the button of an action down, by the action's name and whatever it is bound to, until release. It is heard where a key bound to it would be: not under a menu that has the key.",
+            "press(\"jump\");",
+        ),
+    ),
+    heard_in_a_test(
+        ("release", ACTION, Gives::Nothing),
+        &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
+        (
+            "Lets go of the button of an action.",
+            "press(\"jump\");\nwait(0.2);\nrelease(\"jump\");",
+        ),
+    ),
+    heard_in_a_test(
+        ("tap", ACTION, Gives::Nothing),
+        &[
+            Refuses::NoSuchAction,
+            Refuses::AnotherActionThan,
+            Refuses::PlayedNoMore,
+        ],
+        (
+            "Presses the button of an action, lets a tenth of a second pass and lets go of it.",
+            "tap(\"jump\");",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "stick",
+            &[
+                ("action", Takes::Text),
+                ("across", Takes::Number),
+                ("forward", Takes::Number),
+            ],
+            Gives::Nothing,
+        ),
+        &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
+        (
+            "Leans the stick of an action that goes two ways or four, each from -1 to 1, and holds it there until it is leant otherwise; with 0 and 0 it is let go. An action of two ways hears across alone.",
+            "stick(\"move\", 0.0, 1.0);\nwait(1.0);\nstick(\"move\", 0.0, 0.0);",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "push",
+            &[
+                ("action", Takes::Text),
+                ("across", Takes::Number),
+                ("down", Takes::Number),
+            ],
+            Gives::Nothing,
+        ),
+        &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
+        (
+            "Pushes an action that hears a pointer or a wheel once, by as much as the action would be told: the pointer's units across and down, or the wheel's notches across.",
+            "push(\"look\", 120.0, 0.0);",
+        ),
+    ),
+    heard_in_a_test(
+        ("plays", &[("tape", Takes::Text)], Gives::Number),
+        &[Refuses::NoTape, Refuses::PlayedNoMore],
+        (
+            "Plays a tape of what was pressed, a file beside the test or in the project, from its beginning to its end, and gives how many seconds it took. What was held before is let go.",
+            "try {\n    plays(\"run.tape\");\n} catch {\n    print(\"there is no such tape\");\n}",
+        ),
+    ),
+    heard_in_a_test(
+        ("has_left", &[], Gives::Flag),
+        &[],
+        (
+            "Whether the game was left, as by a button that ends it. No time passes any more once it was.",
+            "claim(!has_left());",
+        ),
+    ),
+    heard_in_a_test(
+        ("claim", &[("holds", Takes::Flag)], Gives::Nothing),
+        &[],
+        (
+            "Fails the case where what is claimed is false, telling the file and the line it stands on.",
+            "claim(find(\"scripted\") != ());",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "claim_equal",
+            &[("found", Takes::Anything), ("wanted", Takes::Anything)],
+            Gives::Nothing,
+        ),
+        &[],
+        (
+            "Fails the case where the two are not the same, telling both. A whole number is the same as one that is not whole of the same worth.",
+            "claim_equal(all_with(\"sky\").len(), 0);",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "claim_near",
+            &[
+                ("found", Takes::Anything),
+                ("wanted", Takes::Anything),
+                ("within", Takes::Number),
+            ],
+            Gives::Nothing,
+        ),
+        &[],
+        (
+            "Fails the case where two numbers, or two vectors, lie farther apart than given, telling both.",
+            "claim_near(vec(0, 1, 0), vec(0, 1.01, 0), 0.1);",
+        ),
+    ),
+];

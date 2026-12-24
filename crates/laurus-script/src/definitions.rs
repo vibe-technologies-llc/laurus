@@ -11,6 +11,7 @@ use crate::{
     hook::Hook,
     scripting::{Scripting, part_example},
     tongue::is_reached_by_a_dot,
+    trials::is_of_a_test,
     verb::{Gives, Takes, Verb},
 };
 
@@ -18,6 +19,7 @@ pub const DEFINITIONS: &str = "laurus.d.rhai";
 
 const OPENING: &str = "What a laurus script is called with, can call and can hold, for an editor's language server.\nWritten by laurus scripting --definitions from the engine's own declarations: write it again rather than change it.";
 const HOOKS: &str = "hooks";
+const IN_A_TEST_ALONE: &str = "There in a test of the game alone.";
 const ME: &str = "The entity the script is the part of.";
 
 fn taken(takes: Takes) -> &'static str {
@@ -134,6 +136,10 @@ fn type_of_part(part: &Registered) -> String {
 
 fn verb_written(text: &mut String, verb: &Verb) {
     let mut says = verb.says.to_owned();
+
+    if is_of_a_test(verb) {
+        write!(says, "\n{IN_A_TEST_ALONE}").ok();
+    }
 
     for refuses in verb.refuses {
         write!(says, "\nRefused {refuses}.").ok();
@@ -311,6 +317,10 @@ fn definitions_of(scripting: &Scripting) -> String {
         .iter()
         .filter(|verb| is_a_function_name(verb.name))
     {
+        verb_written(&mut text, verb);
+    }
+
+    for verb in &scripting.of_tests {
         verb_written(&mut text, verb);
     }
 

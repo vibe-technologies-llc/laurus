@@ -67,6 +67,10 @@ pub enum Refuses {
     NotToBeSaid,
     NotToBeRecorded,
     NoSuchLanguage,
+    NoSuchAction,
+    AnotherActionThan,
+    NoTape,
+    PlayedNoMore,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -141,6 +145,26 @@ pub enum Refusal {
     NoSuchLanguage { code: String },
     #[error("{what} may change the world, and the condition of a mark only asks")]
     OnlyAsked { what: String },
+    #[error("this is for a test of the game alone, and no script of the game may ask for it")]
+    ForATestAlone,
+    #[error("what is claimed does not hold")]
+    DidNotHold,
+    #[error("no action is called {name}: there are {there_are}")]
+    NoSuchAction { name: String, there_are: String },
+    #[error("{name} is {is}: {asks_for} it")]
+    AnotherActionThan {
+        name: String,
+        is: &'static str,
+        asks_for: &'static str,
+    },
+    #[error("the tape {file} cannot be played; the log says why")]
+    NoTape { file: String },
+    #[error("a case plays for at most {most} seconds of the game")]
+    PlaysTooLong { most: u64 },
+    #[error("the game was left, and no time passes in it any more")]
+    WasLeft,
+    #[error("the game itself went wrong")]
+    TheGameWentWrong,
 }
 
 #[derive(Clone, Copy)]
@@ -268,6 +292,10 @@ impl fmt::Display for Refuses {
             Self::NoSuchState => "when nothing below the entity's mind is an intent of that name",
             Self::NotToBeSaid => "when a value is neither a number nor a text",
             Self::NoSuchLanguage => "when no language has that code",
+            Self::NoSuchAction => "when the game asks for no action of that name",
+            Self::AnotherActionThan => "when the action is asked for otherwise: a button is pressed, a stick is leant and a pointer or a wheel is pushed",
+            Self::NoTape => "when there is no such tape or it makes no sense, and the log says why",
+            Self::PlayedNoMore => "when the case has played for ten minutes of the game, when the game was left, or when a script of the game went wrong",
 
             Self::NotToBeRecorded => {
                 "when what is recorded holds a number that is none, or others too deep within each other"
@@ -282,7 +310,9 @@ impl Refusal {
             Self::OfAnotherKind { .. }
             | Self::NothingIsPlayed
             | Self::GaveOtherwise { .. }
-            | Self::OnlyAsked { .. } => {
+            | Self::OnlyAsked { .. }
+            | Self::ForATestAlone
+            | Self::DidNotHold => {
                 return None;
             }
 
@@ -316,6 +346,13 @@ impl Refusal {
             Self::NotToBeSaid { .. } => Refuses::NotToBeSaid,
             Self::NotToBeRecorded => Refuses::NotToBeRecorded,
             Self::NoSuchLanguage { .. } => Refuses::NoSuchLanguage,
+            Self::NoSuchAction { .. } => Refuses::NoSuchAction,
+            Self::AnotherActionThan { .. } => Refuses::AnotherActionThan,
+            Self::NoTape { .. } => Refuses::NoTape,
+
+            Self::PlaysTooLong { .. } | Self::WasLeft | Self::TheGameWentWrong => {
+                Refuses::PlayedNoMore
+            }
         })
     }
 }

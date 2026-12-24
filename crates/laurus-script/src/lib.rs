@@ -21,6 +21,7 @@ mod scripting;
 mod shown;
 mod token;
 mod tongue;
+mod trials;
 mod used;
 mod verb;
 mod verbs;
@@ -48,6 +49,7 @@ pub use crate::{
     scripting::{Scripting, Signature, hook_written, part_example},
     shown::Shown,
     token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
+    trials::{Asks, Case, Claimed, Missed, Outcome, Plays, Trials, Tried, VERBS_OF_TESTS},
     used::{Used, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
     verbs::{Allowance, Dice, Later, MOST_MADE, THAT_ONLY_ASK, Telling, Told, VERBS},

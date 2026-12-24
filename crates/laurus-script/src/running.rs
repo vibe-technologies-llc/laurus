@@ -16,7 +16,7 @@ use bevy_ecs::{
 };
 use laurus_scene::{Clock, Value};
 use parking_lot::Mutex;
-use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope};
+use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope, ScriptFnMetadata};
 
 pub use self::slate::{Answered, CONSOLE, Helped, Slate};
 use crate::{
@@ -62,10 +62,10 @@ enum Lacking {
     TooMany,
 }
 
-struct Tools {
-    engine: Engine,
+pub struct Tools {
+    pub engine: Engine,
     halting: Option<Arc<Halting>>,
-    host: Shared,
+    pub host: Shared,
     taken: Taken,
 }
 
@@ -257,11 +257,26 @@ impl Program {
         })
     }
 
+    pub const fn keeps(&self) -> &Scope<'static> {
+        &self.keeps
+    }
+
+    pub const fn tree(&self) -> &AST {
+        &self.tree
+    }
+
+    pub fn functions_of(&self, file: &str) -> impl Iterator<Item = ScriptFnMetadata<'_>> {
+        self.made_of
+            .iter()
+            .filter(move |(made_of, _)| made_of == file)
+            .flat_map(|(_, written)| written.tree.iter_functions())
+    }
+
     pub fn functions_with(&self, asked: &AST) -> AST {
         self.tree.clone_functions_only().merge(asked)
     }
 
-    fn went_wrong(&self, hook: Option<Hook>, source: Box<EvalAltResult>) -> Error {
+    pub fn went_wrong(&self, hook: Option<Hook>, source: Box<EvalAltResult>) -> Error {
         let (file, at) = self.homes.innermost(&self.file, &source);
 
         Error::WentWrong {
@@ -461,12 +476,38 @@ impl Scripts {
         Ok(taken)
     }
 
-    fn is_put_together(&self, file: &str) -> Result<Option<Program>> {
+    pub fn is_written(&mut self, tools: &Tools, file: &str, text: &str) -> Result<()> {
+        let written = Written::read(tools, file, text)?;
+
+        self.files.insert(file.to_owned(), Some(Arc::new(written)));
+
+        Ok(())
+    }
+
+    pub fn put_together_by(&mut self, tools: &Tools, file: &str) -> Result<Program> {
+        let lacking: BTreeSet<String> = self
+            .files
+            .values()
+            .flatten()
+            .flat_map(|written| &written.takes)
+            .filter(|taken| !self.files.contains_key(*taken))
+            .cloned()
+            .collect();
+
+        self.files
+            .extend(lacking.into_iter().map(|lacking| (lacking, None)));
+
+        self.is_put_together(tools, file)?
+            .ok_or_else(|| Error::TakesWhatIsNotThere {
+                file: file.to_owned(),
+                taken: file.to_owned(),
+            })
+    }
+
+    fn is_put_together(&self, tools: &Tools, file: &str) -> Result<Option<Program>> {
         match self.taken_by(file) {
             Ok(taken) => match taken.split_first() {
-                Some(((_, written), taken)) => {
-                    Program::of(&self.tools, file, written, taken).map(Some)
-                }
+                Some(((_, written), taken)) => Program::of(tools, file, written, taken).map(Some),
 
                 None => Ok(None),
             },
@@ -515,7 +556,7 @@ impl Scripts {
         let mut first_wrong = Ok(());
 
         for file in using {
-            match self.is_put_together(&file) {
+            match self.is_put_together(&self.tools, &file) {
                 Ok(Some(program)) => {
                     self.programs.insert(file, Arc::new(program));
                 }
@@ -566,7 +607,7 @@ impl Scripts {
 }
 
 impl Tools {
-    fn knowing(verbs: &[Verb]) -> Self {
+    pub fn knowing(verbs: &[Verb]) -> Self {
         let host = Arc::new(Mutex::new(Host::default()));
         let taken = Taken::default();
 

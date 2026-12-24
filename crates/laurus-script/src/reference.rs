@@ -12,9 +12,11 @@ use crate::{
 const TITLE: &str = "What a script can reach";
 const OPENING: &str = "Everything a script of this laurus is called with, can call and can hold, written from the engine's own declarations by laurus scripting --reference. A script is the part script of an entity: me is that entity, the variables declared at the top with let are its own from call to call, and use \"other.rhai\"; takes the functions of another file.";
 const REFUSING: &str = "A verb refuses what is given of another kind than it takes, and everything at the top of a file, where nothing is played yet. A refusal is an error a script can catch with try and catch; one that is not caught switches the script off until its file is written again.";
-const SECTIONS: [(&str, &str); 4] = [
+const OF_TESTS: &str = "A test is a script under tests in the project's folder, run by laurus test. Each of its functions that takes nothing and is not private is a case, played in the scene the variable scene names, or in the one the project opens with. A test looks at the game and changes it with all of the above, and has these beside. A script of the game that asks for one of them is refused.";
+const SECTIONS: [(&str, &str); 5] = [
     ("hooks", "What a script is called with"),
     ("verbs", "What a script can call"),
+    ("tests", "What a test can call"),
     ("handles", "What a script holds"),
     ("parts", "The parts of an entity"),
 ];
@@ -106,6 +108,10 @@ fn blocks_named(scripting: &Scripting, name: &str) -> Vec<Block> {
         verb_blocks(&mut blocks, name, &forms);
     }
 
+    for verb in scripting.of_tests.iter().filter(|verb| verb.name == name) {
+        verb_blocks(&mut blocks, name, &[verb]);
+    }
+
     if let Some(handle) = scripting.handle_named(name) {
         handle_blocks(&mut blocks, handle);
     }
@@ -130,7 +136,7 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
         ),
     ];
 
-    let [hooks, verbs, handles, parts] = SECTIONS;
+    let [hooks, verbs, tests, handles, parts] = SECTIONS;
 
     blocks.push(heading(2, hooks.0, hooks.1));
 
@@ -151,6 +157,13 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
         let forms: Vec<&Verb> = scripting.verbs_named(name).collect();
 
         verb_blocks(&mut blocks, name, &forms);
+    }
+
+    blocks.push(heading(2, tests.0, tests.1));
+    blocks.push(Block::Words(OF_TESTS.to_owned()));
+
+    for verb in &scripting.of_tests {
+        verb_blocks(&mut blocks, verb.name, &[verb]);
     }
 
     blocks.push(heading(2, handles.0, handles.1));
