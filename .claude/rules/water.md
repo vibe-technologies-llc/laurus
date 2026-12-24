@@ -31,6 +31,8 @@ paths:
   - "crates/laurus-render/shaders/shared/scattering.slang"
   - "crates/laurus-render/shaders/lit.slang"
   - "crates/laurus-render/shaders/blended.slang"
+  - "crates/laurus-runtime/src/depths.rs"
+  - "crates/laurus-runtime/src/depths/**"
   - "crates/laurus-runtime/src/water.rs"
   - "crates/laurus-runtime/src/water/**"
   - "crates/laurus-runtime/src/rivers.rs"
@@ -307,7 +309,10 @@ paths:
 
 ## An eye under it
 
-**Beneath the sheet the scene's fog is the water's own** (`Beneath::murk`), chosen by where the eye is as the frame is
-made (`scene_seen_from`), and beneath a river's as deep as it goes: as thick everywhere below the level and ending at it, in the water's colour. The level is that of the wave over the eye
-(`murk_seen_from`), so an eye at the face goes under as a crest passes. So beams, murk and
+**Beneath the sheet the scene's fog is the water's own** (`Depths::murk_seen_from`), chosen by where the eye is as the frame is
+made (`scene_seen_from`), and beneath a river's as deep as it goes: as thick everywhere below the level and ending at it, in the water's colour. The level is that of the wave
+over it, so an eye at the face goes under as a crest passes. So beams, murk and
 the surface seen from below come from what the fog already does.
+
+`Depths` (`depths.rs`) is gathered of the world as it stands in a frame and is the only one to say which water is over a place, and how high its face is there: what a room holds first, then the first
+open sheet, then a river, and none in a room that `keeps_out` the rest. The ears ask it too (`sound.md`), so nobody hears water they do not see.

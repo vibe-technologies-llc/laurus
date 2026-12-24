@@ -12,6 +12,7 @@ use rapier3d_f64::prelude::{Collider, RigidBody};
 use crate::{
     cloth::{Blowing, Gusts},
     form::vector,
+    hanging::{Hanging as _, would_be_a_body},
     parts::Body,
     physics::{Embodied, Physics, cubic_metres_of, thinness_of, turn_of, wide},
     plane::WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE,
@@ -140,6 +141,20 @@ pub fn middle_of_a_body(world: &World, entity: Entity) -> Option<DVec3> {
         .get(world.get::<Embodied>(entity)?.body)?;
 
     Some(wide(body.center_of_mass()))
+}
+
+pub fn lowest_and_highest_of_what_carries(world: &World, entity: Entity) -> Option<[f64; 2]> {
+    let carries = world.itself_or_above(entity, |entity| would_be_a_body(world, entity))?;
+    let physics = world.get_resource::<Physics>()?;
+
+    let body = physics
+        .world
+        .bodies
+        .get(world.get::<Embodied>(carries)?.body)?;
+
+    let around = physics.solids_around(body)?;
+
+    Some([around.mins.y, around.maxs.y])
 }
 
 pub fn winds_push(

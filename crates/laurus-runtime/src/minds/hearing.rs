@@ -4,7 +4,7 @@ use laurus_physics::{Hearing, Physics};
 
 use super::thinking::{eyes_of, is_of, standing};
 use crate::{
-    acoustics::{self, Reached},
+    acoustics::{self, Medium, Reached},
     sound::{EFFECTS, PlayedBy, Sound, VOICES},
 };
 
@@ -27,7 +27,7 @@ fn is_heeded(sound: &Sound) -> bool {
 
 fn let_through(world: &World, noise: &Noise, ears: DVec3) -> f64 {
     let hearing = Hearing::by_the_solids(world.resource::<Physics>(), Some(noise.of));
-    let Reached { passes, bent } = acoustics::reached(&hearing, noise.at, ears);
+    let Reached { passes, bent } = acoustics::reached(Medium::Air, &hearing, noise.at, ears);
     let round = bent.map_or(0.0, |bent| bent.kept.loudness());
 
     f64::from(passes.loudness().max(round))

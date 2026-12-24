@@ -1,3 +1,4 @@
+mod under_water;
 mod varied;
 mod ways;
 
@@ -80,6 +81,16 @@ fn at(at: [f64; 3]) -> Written {
 
 impl Room {
     fn with(entities: impl IntoIterator<Item = (&'static str, Written)>) -> Self {
+        Self::of(&Scene {
+            entities: entities
+                .into_iter()
+                .map(|(name, written)| (Id::new(name).expect("an id"), written))
+                .collect(),
+            ..Scene::default()
+        })
+    }
+
+    fn of(scene: &Scene) -> Self {
         let mut game = Game::default();
         let roots = Roots::of(Path::new("nowhere/scene.toml"), None, Path::new(""));
         let watcher = Watcher::within(roots.clone());
@@ -91,14 +102,7 @@ impl Room {
         sounds
             .pieces
             .insert("bell.wav".to_owned(), Held::Here(Piece::Clip(bell())));
-        game.begin(&Scene {
-            entities: entities
-                .into_iter()
-                .map(|(name, written)| (Id::new(name).expect("an id"), written))
-                .collect(),
-            ..Scene::default()
-        })
-        .expect("a scene");
+        game.begin(scene).expect("a scene");
 
         Self {
             game,

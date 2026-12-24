@@ -2,7 +2,7 @@ use glam::DVec3;
 use laurus_audio::{MOST_REFLECTIONS, Mirrored};
 use laurus_physics::Hearing;
 
-use super::{ROOM_REACHES, SHORT_OF_THE_EARS, bands};
+use super::{Medium, ROOM_REACHES, SHORT_OF_THE_EARS, bands};
 
 const SHARE_NOT_SCATTERED: f32 = 0.6;
 const METRES_THAT_ONLY_COLOUR: f64 = 0.7;
@@ -44,7 +44,13 @@ pub fn faces_around(
 }
 
 impl Face {
-    fn mirrors(&self, hearing: &Hearing<'_>, from: DVec3, ears: DVec3) -> Option<Mirrored> {
+    fn mirrors(
+        &self,
+        medium: Medium,
+        hearing: &Hearing<'_>,
+        from: DVec3,
+        ears: DVec3,
+    ) -> Option<Mirrored> {
         let before = |at: DVec3| (at - self.at).dot(self.facing);
         let (sound_before, ears_before) = (before(from), before(ears));
 
@@ -56,8 +62,9 @@ impl Face {
         let way = at - ears;
         let farther_by = way.length() - from.distance(ears);
 
-        let is_heard_apart =
-            ((farther_by - METRES_THAT_ONLY_COLOUR) / METRES_TO_BE_HEARD_APART).clamp(0.0, 1.0);
+        let is_heard_apart = ((farther_by / medium.times_as_fast() - METRES_THAT_ONLY_COLOUR)
+            / METRES_TO_BE_HEARD_APART)
+            .clamp(0.0, 1.0);
 
         if is_heard_apart <= 0.0 {
             return None;
@@ -86,13 +93,14 @@ impl Face {
 
         (is_the_face && comes_from_the_sound()).then(|| Mirrored {
             at,
-            kept: bands(stopped.sounds.reflects())
+            kept: bands(medium.given_back_by(stopped.sounds))
                 .scaled(SHARE_NOT_SCATTERED * is_heard_apart as f32),
         })
     }
 }
 
 pub fn mirrored(
+    medium: Medium,
     hearing: &Hearing<'_>,
     from: DVec3,
     ears: DVec3,
@@ -112,7 +120,7 @@ pub fn mirrored(
         heard[side] = [around_the_ears[side], around_the_sound[side]]
             .into_iter()
             .flatten()
-            .filter_map(|face| face.mirrors(hearing, from, ears))
+            .filter_map(|face| face.mirrors(medium, hearing, from, ears))
             .find(is_new);
     }
 

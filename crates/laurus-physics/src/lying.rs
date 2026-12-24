@@ -72,7 +72,7 @@ impl Physics {
                 .is_none()
     }
 
-    fn solids_around(&self, body: &RigidBody) -> Option<Aabb> {
+    pub(crate) fn solids_around(&self, body: &RigidBody) -> Option<Aabb> {
         body.colliders()
             .iter()
             .filter_map(|solid| self.world.colliders.get(*solid))

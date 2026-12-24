@@ -75,6 +75,7 @@ use crate::{
     crashes,
     cutscenes::{Filmed, Shot, filmed, lines_said},
     decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
+    depths::Depths,
     error::{Error, Result},
     films::{Films, Shows, Video},
     finer::FinerLevels,
@@ -128,7 +129,7 @@ use crate::{
     upscaling,
     waiting::Tidings,
     watch::{Eye, Watcher},
-    water::{Beneath, Waters},
+    water::Waters,
     weather::{
         Blown, falls_of,
         lightning::{Stormed, flash_at},
@@ -293,7 +294,7 @@ struct Shown {
     murks: Vec<Murk>,
     decals: Vec<Decal>,
     emitters: Vec<Emitter>,
-    under_water: Vec<Beneath>,
+    depths: Depths,
     crowds: Vec<Crowd>,
     trod: Vec<Trod>,
     tracks: Option<Arc<[Track]>>,
@@ -681,10 +682,10 @@ impl Shown {
         &'a self,
         view: &View,
         (size, lit): (Size, Lit),
-        (waters, rivers): (&'a Waters, &Rivers),
+        (waters, world): (&'a Waters, &Everything),
     ) -> Pictured<'a> {
         Pictured {
-            scene: self.scene_seen_from(view.position, waters, rivers),
+            scene: self.scene_seen_from(view.position, waters, world),
             view: *view,
             effort: Effort {
                 lit,
@@ -696,21 +697,17 @@ impl Shown {
         }
     }
 
-    fn scene_seen_from<'a>(&'a self, eye: DVec3, waters: &'a Waters, rivers: &Rivers) -> Scene<'a> {
-        let of_open_water = || {
-            self.under_water
-                .iter()
-                .find_map(|beneath| beneath.murk_seen_from(eye))
-                .or_else(|| rivers.murk_seen_from(eye))
-                .filter(|_| !waters.is_kept_dry(eye))
-        };
-        let beneath = waters.murk_of_a_room_seen_from(eye).or_else(of_open_water);
-
+    fn scene_seen_from<'a>(
+        &'a self,
+        eye: DVec3,
+        waters: &'a Waters,
+        world: &Everything,
+    ) -> Scene<'a> {
         Scene {
             placings: self.placed.placings(),
             lamps: &self.lamps,
             sky: self.sky,
-            fog: beneath.or(self.fog),
+            fog: self.depths.murk_seen_from(world, eye).or(self.fog),
             murks: &self.murks,
             emitters: &self.emitters,
             decals: &self.decals,
@@ -2210,7 +2207,6 @@ impl Stage {
         shown.murks.clear();
         shown.crowds.clear();
         shown.trod.clear();
-        shown.under_water.clear();
         shown.outlined.clear();
         shown.colours.clear();
         shown
@@ -2251,14 +2247,7 @@ impl Stage {
             );
         }
 
-        let mut standing_waters =
-            world.query_filtered::<(Entity, &Standing), (With<scene::Water>, Without<Afar>)>();
-
-        shown.under_water.extend(
-            standing_waters
-                .iter(world)
-                .filter_map(|(entity, standing)| waters.beneath(entity, standing)),
-        );
+        shown.depths = Depths::of(world);
 
         let strews = span("stand what is strewn");
 
@@ -2556,7 +2545,8 @@ impl Stage {
     }
 
     pub(crate) fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
-        self.shown.scene_seen_from(eye, &self.waters, &self.rivers)
+        self.shown
+            .scene_seen_from(eye, &self.waters, &self.game.world)
     }
 
     pub(crate) fn brings_what_is_wanted(
@@ -2569,7 +2559,7 @@ impl Stage {
             world,
             shown,
             waters,
-            rivers,
+            game,
             finer,
             onlookers,
             asides,
@@ -2579,13 +2569,13 @@ impl Stage {
         finer.wait_for_what_comes(world);
 
         let of_other_eyes = onlookers.iter().map(|onlooker| {
-            let scene = shown.scene_seen_from(onlooker.looks.view.position, waters, rivers);
+            let scene = shown.scene_seen_from(onlooker.looks.view.position, waters, &game.world);
 
             onlooker.glance(scene, Duration::MAX).shot
         });
         let shots: Vec<Pictured<'_>> = views
             .iter()
-            .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, rivers)))
+            .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, &game.world)))
             .chain(of_other_eyes)
             .chain(asides.glance(Duration::MAX).map(|glance| glance.shot))
             .collect();
@@ -2601,7 +2591,7 @@ impl Stage {
             world,
             shown,
             waters,
-            rivers,
+            game,
             finer,
             ..
         } = self;
@@ -2610,7 +2600,7 @@ impl Stage {
 
         let shots: Vec<Pictured<'_>> = views
             .iter()
-            .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, rivers)))
+            .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, &game.world)))
             .collect();
 
         world

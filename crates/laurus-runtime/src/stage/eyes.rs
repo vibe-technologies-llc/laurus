@@ -153,7 +153,7 @@ impl Stage {
                 let scene = self.shown.scene_seen_from(
                     onlooker.looks.view.position,
                     &self.waters,
-                    &self.rivers,
+                    &self.game.world,
                 );
 
                 onlooker.glance(scene, since_the_last)

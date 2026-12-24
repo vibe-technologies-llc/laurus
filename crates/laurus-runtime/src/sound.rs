@@ -28,7 +28,10 @@ use laurus_scene::{Clock, Id, Kind, Standing};
 use rayon::prelude::*;
 
 use crate::{
-    acoustics::{self, Face, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached},
+    acoustics::{
+        self, Face, Medium, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached,
+    },
+    depths::Depths,
     error::{Error, Result},
     lips::{Voiced, faces_hear, is_a_voice},
     music::MUSIC,
@@ -37,6 +40,7 @@ use crate::{
     sound::{
         barred::Barred,
         engine::{Engine, Revs, Working},
+        sides::{Flooded, SIDES, Sided, Stands},
         storm::{RAIN_MADE_HERE, Storm, Stormy, THUNDER_MADE_HERE},
         turns::Come,
         ways::{group_of, is_well_heard, ways_made},
@@ -73,6 +77,7 @@ laurus_scene::part! {
         pitch: f32 = 1.0, Kind::number(0.01, 100.0, "×"), "How many times as fast it plays, which raises its pitch.";
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
         everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
+        everywhere_in: String = SIDES[0].to_owned(), Kind::OneOf(&SIDES), "Of a sound heard everywhere, on which side of the face of any water it is: in the air it is far off to ears that are under, in the water nothing is heard of it until they are, and on either it is the same to both.";
         group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
         pitch_strays: f32 = 0.0, Kind::number(0.0, 1.0, ""), "How far its pitch strays either way each time it begins, as a share of it: 0.05 is up to a twentieth higher or lower.";
         volume_strays: f32 = 0.0, Kind::number(0.0, 60.0, "dB"), "How many decibels louder or quieter it may be each time it begins.";
@@ -98,6 +103,7 @@ laurus_scene::part! {
         ]
         "Place" [
             everywhere as "Everywhere",
+            everywhere_in as "Everywhere in",
             across as "Size" in 0.0 .. 10.0,
         ]
     }
@@ -105,6 +111,7 @@ laurus_scene::part! {
 
 pub mod barred;
 pub(crate) mod engine;
+mod sides;
 pub(crate) mod storm;
 pub mod turns;
 pub mod ways;
@@ -139,6 +146,7 @@ struct Arriving {
     reached: Option<Reached>,
     stood: Option<DVec3>,
     mirrored: Mirrors,
+    sided: Option<Sided>,
 }
 
 struct Playing {
@@ -199,6 +207,7 @@ struct Asked<'a> {
     sound: &'a Sound,
     at: DVec3,
     past: Entity,
+    stands: Stands,
     was: Option<Reached>,
 }
 
@@ -238,6 +247,8 @@ pub struct Sounds {
     from_sheets: HashMap<Entity, Arriving>,
     barred: Barred,
     room: Option<Room>,
+    depths: Depths,
+    flooded: Flooded,
     thunders: HashMap<Entity, u64>,
     turn: u64,
     eye: Eye,
@@ -353,14 +364,28 @@ fn is_told_by_the_walls(sound: &Sound, at: DVec3, ears: &Ears) -> bool {
     !sound.everywhere && at.distance(ears.at) < WALLS_MATTER_WITHIN
 }
 
-fn loudest_first(asked: &[Asked<'_>], ears: &Ears, volumes: &Volumes) -> HashMap<Entity, usize> {
+fn stands(sound: &Sound) -> Stands {
+    if sound.everywhere {
+        Stands::of_all_around(&sound.everywhere_in)
+    } else {
+        Stands::WhereItIs
+    }
+}
+
+fn loudest_first(
+    asked: &[(Asked<'_>, Option<Sided>)],
+    ears: &Ears,
+    (volumes, flooded): (&Volumes, &Flooded),
+) -> HashMap<Entity, usize> {
     let mut told: Vec<(f64, Entity)> = asked
         .iter()
-        .filter(|one| is_told_by_the_walls(one.sound, one.at, ears))
-        .map(|one| {
+        .filter(|(one, _)| is_told_by_the_walls(one.sound, one.at, ears))
+        .map(|(one, sided)| {
             let away = one.at.distance(ears.at).max(f64::from(one.sound.across));
             let turned_to = f64::from(volumes.share(&one.sound.group)) / away.max(f64::EPSILON);
-            let loud = f64::from(one.sound.decibels) + 20.0 * turned_to.log10();
+            let lost = sided.map_or(0.0, |sided| flooded.parts(sided).decibels_lost());
+
+            let loud = f64::from(one.sound.decibels - lost) + 20.0 * turned_to.log10();
 
             (loud, one.of)
         })
@@ -374,15 +399,16 @@ fn loudest_first(asked: &[Asked<'_>], ears: &Ears, volumes: &Volumes) -> HashMap
 }
 
 fn carried(
+    medium: Medium,
     hearing: &Hearing<'_>,
     from: DVec3,
     ears: DVec3,
     around_the_ears: Option<&[Option<Face>; MOST_REFLECTIONS]>,
 ) -> Carried {
     Carried {
-        reached: reached(hearing, from, ears),
+        reached: reached(medium, hearing, from, ears),
         mirrored: around_the_ears.map_or([None; MOST_REFLECTIONS], |faces| {
-            mirrored(hearing, from, ears, faces)
+            mirrored(medium, hearing, from, ears, faces)
         }),
     }
 }
@@ -431,6 +457,7 @@ impl Default for Arriving {
             reached: None,
             stood: None,
             mirrored: [None; MOST_REFLECTIONS],
+            sided: None,
         }
     }
 }
@@ -478,6 +505,7 @@ impl Arriving {
         at: DVec3,
         ears: &Ears,
         (carried, room): (Carried, Option<Room>),
+        (sided, flooded): (Option<Sided>, &Flooded),
         passed: f64,
     ) -> Sounding {
         let distance = at.distance(ears.at);
@@ -490,6 +518,10 @@ impl Arriving {
         }
 
         self.follows(carried, at, passed);
+        self.sided = match (self.sided, sided) {
+            (Some(was), Some(is)) => Some(was.glides_toward(is, passed)),
+            (_, sided) => sided,
+        };
 
         let reaches_the_room = self
             .bent
@@ -512,7 +544,7 @@ impl Arriving {
             bent: self.bent,
             sent,
             mirrored: self.mirrored,
-            parted: None,
+            parted: self.sided.map(|sided| flooded.parts(sided)),
         }
     }
 }
@@ -598,6 +630,8 @@ impl Sounds {
             from_sheets: HashMap::new(),
             barred: Barred::default(),
             room: None,
+            depths: Depths::default(),
+            flooded: Flooded::default(),
             thunders: HashMap::new(),
             turn: 0,
             eye,
@@ -868,6 +902,7 @@ impl Sounds {
 
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
         self.from_sheets.clear();
+        self.flooded = Flooded::default();
 
         let voices = self
             .playing
@@ -914,6 +949,8 @@ impl Sounds {
             is_still: clock.is_paused,
         };
 
+        self.goes_under(world, ears, passing.in_the_world);
+
         let mut heeded = self.heeds(world, desk, (ears, volume), (&wanted, on_sheets), passing);
 
         let from_sheets = take(&mut heeded.from_sheets);
@@ -922,6 +959,14 @@ impl Sounds {
         settles(world, heeded);
 
         from_sheets
+    }
+
+    fn goes_under(&mut self, world: &mut World, ears: &Ears, passed: f64) {
+        self.depths = Depths::of(world);
+
+        let are_under = self.depths.face_over(world, ears.at).is_some();
+
+        self.flooded.follows(are_under, passed);
     }
 
     fn wanted(&mut self, world: &mut World) -> Vec<Wanted> {
@@ -1180,6 +1225,8 @@ impl Sounds {
             is_still: false,
         };
 
+        self.goes_under(world, ears, passed);
+
         let heeded = self.heeds(world, desk, (ears, volume), (&wanted, &[]), passing);
 
         !heeded.sent.is_empty()
@@ -1220,6 +1267,11 @@ impl Sounds {
             sound: &wanted.sound,
             at: wanted.at,
             past: working.map_or(wanted.of, |working| working.of),
+            stands: match (wanted.is_of_a_storm, wanted.sound.everywhere) {
+                (true, true) => Stands::OnTheFace,
+                (true, false) => Stands::InTheAir,
+                (false, _) => stands(&wanted.sound),
+            },
             was: self
                 .playing
                 .get(&wanted.of)
@@ -1230,14 +1282,30 @@ impl Sounds {
             sound: &sheet.sound,
             at: sheet.at,
             past: sheet.of,
+            stands: stands(&sheet.sound),
             was: self
                 .from_sheets
                 .get(&sheet.of)
                 .and_then(|arriving| arriving.reached),
         });
 
-        let asked: Vec<Asked<'_>> = of_the_wanted.chain(of_the_sheets).collect();
-        let ranks = loudest_first(&asked, ears, &volumes);
+        let (depths, flooded) = (&self.depths, self.flooded);
+        let sided_as = |asked: &Asked<'_>| {
+            Sided::of(
+                world,
+                depths,
+                (asked.of, asked.stands),
+                (asked.at, asked.sound.across),
+            )
+        };
+
+        let asked: Vec<(Asked<'_>, Option<Sided>)> = of_the_wanted
+            .chain(of_the_sheets)
+            .map(|asked| (sided_as(&asked), asked))
+            .map(|(sided, asked)| (asked, sided))
+            .collect();
+        let mut sided: Vec<Option<Sided>> = asked.iter().map(|(_, sided)| *sided).collect();
+        let ranks = loudest_first(&asked, ears, (&volumes, &flooded));
         let around_the_ears = self.barred.heard(world, None, |hearing| {
             faces_around(hearing, ears.at, SHORT_OF_THE_EARS)
         });
@@ -1247,7 +1315,7 @@ impl Sounds {
             .par_iter()
             .map_init(
                 || span("carry sounds"),
-                |_, asked| {
+                |_, (asked, sided)| {
                     let Some(rank) = ranks.get(&asked.of).copied() else {
                         return Carried::OPEN;
                     };
@@ -1264,13 +1332,16 @@ impl Sounds {
                     let around_the_ears = (rank < MOST_ECHOING).then_some(&around_the_ears);
 
                     barred.heard(world, Some(asked.past), |hearing| {
-                        carried(hearing, asked.at, ears.at, around_the_ears)
+                        let medium = flooded.medium_between(*sided);
+
+                        carried(medium, hearing, asked.at, ears.at, around_the_ears)
                     })
                 },
             )
             .collect();
 
         let carried_from_sheets = carried.split_off(wanted.len());
+        let sided_from_sheets = sided.split_off(wanted.len());
 
         self.hears_the_room(world, ears, desk.as_deref_mut(), passing.in_the_world);
 
@@ -1278,14 +1349,16 @@ impl Sounds {
         let mut audible = Vec::new();
         let mut heeded = Heeded {
             from_sheets: self.arrives_from_sheets(
-                (on_sheets, carried_from_sheets),
+                (on_sheets, carried_from_sheets, sided_from_sheets),
                 ears,
                 passing.in_the_world,
             ),
             ..Heeded::default()
         };
 
-        for ((one, carried), working) in wanted.iter().zip(carried).zip(&works) {
+        let come = wanted.iter().zip(carried).zip(sided);
+
+        for (((one, carried), sided), working) in come.zip(&works) {
             let Wanted {
                 of,
                 said,
@@ -1345,12 +1418,21 @@ impl Sounds {
             let revved = working.map(|working| playing.revs_toward(sound, working.wanted, passed));
             let sound = revved.as_ref().unwrap_or(sound);
 
-            let arrives = playing
-                .arriving
-                .sounding(sound, *at, ears, (carried, room), passed);
+            let arrives = playing.arriving.sounding(
+                sound,
+                *at,
+                ears,
+                (carried, room),
+                (sided, &flooded),
+                passed,
+            );
             let share_of_it = volumes.share(&sound.group) * volume * volume;
             let sounding = Sounding {
-                passes: arrives.passes.times(*passes),
+                passes: if stands(sound) == Stands::InTheWater {
+                    arrives.passes.times(*passes).scaled(flooded.share())
+                } else {
+                    arrives.passes.times(*passes)
+                },
                 ..arrives
             };
             let group = group_of(&sound.group);
@@ -1487,11 +1569,12 @@ impl Sounds {
 
     fn arrives_from_sheets(
         &mut self,
-        (on_sheets, carried): (&[OnASheet], Vec<Carried>),
+        (on_sheets, carried, sided): (&[OnASheet], Vec<Carried>, Vec<Option<Sided>>),
         ears: &Ears,
         passed: f64,
     ) -> Vec<(Entity, Sounding)> {
         let room = self.room;
+        let flooded = self.flooded;
 
         self.from_sheets
             .retain(|of, _| on_sheets.iter().any(|sheet| sheet.of == *of));
@@ -1499,10 +1582,17 @@ impl Sounds {
         on_sheets
             .iter()
             .zip(carried)
-            .map(|(sheet, carried)| {
+            .zip(sided)
+            .map(|((sheet, carried), sided)| {
                 let arriving = self.from_sheets.entry(sheet.of).or_default();
-                let sounding =
-                    arriving.sounding(&sheet.sound, sheet.at, ears, (carried, room), passed);
+                let sounding = arriving.sounding(
+                    &sheet.sound,
+                    sheet.at,
+                    ears,
+                    (carried, room),
+                    (sided, &flooded),
+                    passed,
+                );
 
                 (
                     sheet.of,
@@ -1517,7 +1607,7 @@ impl Sounds {
 
     fn hears_the_room(&mut self, world: &World, ears: &Ears, desk: Option<&mut Desk>, passed: f64) {
         let is = self.barred.heard(world, None, |hearing| {
-            acoustics::room(hearing, ears.at, self.turn)
+            acoustics::room(self.flooded.medium(), hearing, ears.at, self.turn)
         });
 
         self.turn += 1;

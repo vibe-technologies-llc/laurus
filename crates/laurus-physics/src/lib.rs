@@ -63,7 +63,9 @@ pub use crate::{
         Basin, Basins, Gauge, Opening, Ran, Room, basins_are_sounded, basins_are_sounded_at_rest,
         gauges_crossed, water_over, water_runs,
     },
-    blown::{Air, Blown, is_blown, middle_of_a_body, winds_push},
+    blown::{
+        Air, Blown, is_blown, lowest_and_highest_of_what_carries, middle_of_a_body, winds_push,
+    },
     boats::{Boat, Rudder, Screw, boats_sail},
     breaking::{Borne, Breaks, Hangs, Shard, Striker, jolted, strikers_of, weighs},
     bulk::{Bulk, Contour, all_one_with, bulk_of},

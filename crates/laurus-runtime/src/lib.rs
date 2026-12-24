@@ -34,6 +34,7 @@ mod cuts;
 #[cfg(target_os = "linux")]
 mod cutscenes;
 mod decals;
+mod depths;
 #[cfg(target_os = "linux")]
 mod driving;
 #[cfg(target_os = "linux")]

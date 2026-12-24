@@ -4,7 +4,7 @@ use glam::DVec3;
 use laurus_audio::{Bands, Bent};
 use laurus_physics::{Hearing, Stopped};
 
-use super::{BANDS_HEARD_AT, PAST_A_FACE, SHORT_OF_THE_EARS, SOUND_GOES, bands};
+use super::{BANDS_HEARD_AT, Medium, PAST_A_FACE, SHORT_OF_THE_EARS, bands};
 
 const MOST_CROSSED: usize = 4;
 const WAYS_ROUND: usize = 8;
@@ -26,6 +26,7 @@ pub struct Reached {
 }
 
 struct Way<'a> {
+    medium: Medium,
     hearing: &'a Hearing<'a>,
     from: DVec3,
     ears: DVec3,
@@ -53,9 +54,9 @@ impl Reached {
     };
 }
 
-fn kept_round(farther_by: f64) -> [f64; 3] {
+fn kept_round(medium: Medium, farther_by: f64) -> [f64; 3] {
     BANDS_HEARD_AT.map(|heard_at| {
-        let fresnel = 2.0 * farther_by * heard_at / SOUND_GOES;
+        let fresnel = 2.0 * farther_by * heard_at / medium.sound_goes();
         let lost = (10.0 * (3.0 + 20.0 * fresnel).log10()).min(MOST_LOST_ROUND_AN_EDGE);
 
         10.0_f64.powf(-lost / 20.0)
@@ -79,11 +80,12 @@ fn halved(clear_of_it: f64, within_it: f64, is_within: impl Fn(f64) -> bool) -> 
 }
 
 impl<'a> Way<'a> {
-    fn between(hearing: &'a Hearing<'a>, from: DVec3, ears: DVec3) -> Option<Self> {
+    fn between(medium: Medium, hearing: &'a Hearing<'a>, from: DVec3, ears: DVec3) -> Option<Self> {
         let way = ears - from;
         let straight = way.length();
 
         (straight > SHORT_OF_THE_EARS).then(|| Self {
+            medium,
             hearing,
             from,
             ears,
@@ -124,7 +126,7 @@ impl<'a> Way<'a> {
 
     fn told_apart_across(&self, depth: f64) -> [f64; 3] {
         BANDS_HEARD_AT.map(|heard_at| {
-            (SOUND_GOES / heard_at * depth * (self.straight - depth) / self.straight)
+            (self.medium.sound_goes() / heard_at * depth * (self.straight - depth) / self.straight)
                 .max(LEAST_TOLD_APART)
                 .sqrt()
                 .min(self.widest)
@@ -223,7 +225,7 @@ impl<'a> Way<'a> {
     }
 
     fn let_by(&self, by_way_of: DVec3) -> [f64; 3] {
-        let grazed = kept_round(0.0);
+        let grazed = kept_round(self.medium, 0.0);
         let axes = self.across().map(|along| {
             let (one, other) = (
                 self.open_beside(by_way_of, along),
@@ -265,7 +267,7 @@ impl<'a> Way<'a> {
         let mut best: Option<Bent> = None;
 
         for (farther_by, aside, edge) in edges {
-            let kept = kept_round(farther_by);
+            let kept = kept_round(self.medium, farther_by);
             let all_of_it = bands(kept.map(|kept| kept as f32));
 
             if best.is_some_and(|best| best.kept.loudness() >= all_of_it.loudness()) {
@@ -274,7 +276,7 @@ impl<'a> Way<'a> {
 
             let round = aside.by(edge);
             let let_by = self.let_by(round);
-            let grazed = kept_round(0.0);
+            let grazed = kept_round(self.medium, 0.0);
 
             let through = bands(
                 [0, 1, 2].map(|band| (kept[band] * (let_by[band] / grazed[band]).min(1.0)) as f32),
@@ -299,8 +301,8 @@ impl<'a> Way<'a> {
     }
 }
 
-pub fn reached(hearing: &Hearing<'_>, from: DVec3, ears: DVec3) -> Reached {
-    let Some(way) = Way::between(hearing, from, ears) else {
+pub fn reached(medium: Medium, hearing: &Hearing<'_>, from: DVec3, ears: DVec3) -> Reached {
+    let Some(way) = Way::between(medium, hearing, from, ears) else {
         return Reached::OPEN;
     };
     let crossed = hearing.crossed(

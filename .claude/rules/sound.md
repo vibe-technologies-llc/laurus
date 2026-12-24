@@ -104,7 +104,7 @@ for them (`Sink`, in `laurus-pipewire`).
 ## In a world
 
 - **`sound` is a part**: `file`, `plays`, `loops`, `decibels` (as it is heard a metre away), `pitch`,
-  `across` (within it a sound is all around) and `everywhere`. A file is found as a model is,
+  `across` (within it a sound is all around), `everywhere` and `everywhere_in` (*Ears under water*). A file is found as a model is,
   beside the scene or among the sources and never outside them (`Roots`).
 - **`file` may name several, one a line** (`AnyOf`, `Kind::Files`, at most `MOST_FILES`), and each time the sound begins another is taken
   (*One of several files* below). It stays one text, so what is said of one file reads as it ever did and nothing is migrated.
@@ -236,6 +236,54 @@ for them (`Sink`, in `laurus-pipewire`).
   that goes when it has been heard (`GoesWhenHeard`).
 - **The game and editor windows ask for sound** (`Session::with_sound`). A session, a capture or a
   test makes none by itself, and a sink that does not open is a warning and a silent game.
+
+## Ears under water
+
+Four cases, by which side of a face of water the ears and a sound are on: both in the air, which is every sample as it was; both in the
+water; and either way across the face
+(`each_of_the_four_ways_over_the_face_of_water_keeps_what_it_should_of_each_band`,
+`each_of_the_four_ways_over_the_face_of_a_sea_is_told_by_where_the_sound_and_the_ears_are`).
+
+- **The ears are under where the eye is.** `Depths` (`depths.rs`) is the one answer to what water is over a place, and both the murk an eye is in and the ears
+  ask it, so what is seen and what is heard never part: a sheet, a sea by the height of its wave there, a river as deep as it goes, what a `basin` holds, and
+  no room that `keeps_out` the rest (`ears_are_under_every_water_an_eye_is_under_and_nowhere_else`,
+  `waves_pass_over_the_ears_as_high_as_what_floats_in_them_feels_them`). A `fluid` without a sheet covers no eye and so no ears, and a flat scene, whose eye
+  stands far before the picture, is heard from the air.
+- **They go under and come up over 0.12 s** (`EARS_ARE_FLOODED_OVER`), not at once: a wave that washes over them is heard to wash over them, without a click
+  and alike at any frame rate (`a_wave_that_washes_over_the_ears_is_heard_to_wash_over_them`,
+  `ears_go_under_and_come_up_without_a_click_and_alike_at_any_frame_rate`). A scene begins with them where they are.
+- **What wet ears hear is a diver's account and not a microphone's.** Water carries highs far better than air, and nothing is taken from them with distance
+  (`water_takes_nothing_of_the_highs_with_distance_and_air_does`), but an ear whose drum is wet hears them badly: the threshold measured under water rises by about 6 dB an
+  octave above that in air (Brandt and Hollien, 1967). So all that reaches ears under water is dulled by two poles at `HIGHEST_HEARD_BY_WET_EARS`, 900 Hz: about 1, 7 and 26 dB
+  less at 250 Hz, 1 and 4 kHz.
+- **The face takes 29.5 dB** (`LOST_ACROSS_THE_FACE`), the share of a sound's strength that goes from one to the other by how much heavier water is and how much faster sound goes in it,
+  either way alike. What is lost is heard: a voice from the bank is a murmur and a loud one can still be told.
+- **What stands at the face is on both sides** (`Sided`, `sound/sides.rs`): within half a metre, or half its `across` where that is more, it comes through more the nearer it is
+  (`a_sound_at_the_face_is_heard_on_both_sides_and_comes_through_as_it_nears_it`). Physics agrees, as a source nearer to the face than its waves are long is not kept in by it, and a sound that
+  bobs in the waves would else be cut to pieces by them.
+- **A sound that is carried is where what carries it is**: one whose place is under water is heard in the air while the top of who bears it, or of the body it hangs from, still
+  is, so who wades and speaks is not drowned at the chest (`who_wades_and_speaks_is_heard_in_the_air_until_all_of_them_is_under`). An `engine` shakes the whole hull and is heard
+  above and below (`the_engine_of_a_hull_that_floats_is_heard_above_and_below_and_another_sound_on_it_above`).
+- **In water sound goes at 1480 m/s** (`SOUND_GOES_IN_WATER`) for the share of the way that is in it: pitch bends less by as much as one nears it, an echo comes the sooner
+  (`what_nears_and_what_a_wall_gives_back_go_by_how_fast_sound_goes_in_water`), and what the walls tell apart is told apart by waves 4.3 times as long
+  (`an_edge_shades_less_of_a_sound_in_water_whose_waves_are_longer`).
+- **Hardly anything says where a sound under water is.** The head is no obstacle to it, so of the two ears one hears it a quarter as much later as in air and as loud
+  (`ears_under_water_are_a_quarter_as_far_apart_in_time_and_have_no_head_between_them`), and before speakers a quarter of its side is left
+  (`a_side_is_hardly_told_under_water_by_speakers_and_by_headphones`).
+- **The room is a room under water too**: traced from where the ears are, ringing by how fast sound goes there and with walls that take at least half
+  (`a_room_under_water_rings_a_fraction_as_long_and_its_walls_give_an_echo_later_told_apart`), so a flooded cellar does not ring as the hall it was.
+- **Where physics is not followed, and why.** The way over the face is a straight one: bent as it truly is, a sound in the air would be heard from right overhead wherever it is and be silent a few
+  metres to the side, and a diver could tell nothing by it. A wall stops a sound in water as it does in air: strictly most would let it by, and a wreck would have no inside. The face
+  itself gives no echo.
+- **What is `everywhere` has no side** and is left as it was: music, a film over the whole screen, a narrator, a button
+  (`what_is_heard_everywhere_is_as_before_unless_it_says_which_side_it_is_on`). `everywhere_in` gives it one: `air`, as wind and birds, is lost over the face as anything in the air, and `water`, as the
+  hum of the deep, is heard only by ears that are under. No sound changes that does not ask, as nobody can tell a wind from a score by its file.
+- **Rain is dulled and as loud from below**, since it is the face it strikes, and thunder is of the air (`rain_is_dull_from_below_and_thunder_a_murmur`).
+- **A person's volumes, `gives_way`, subtitles and lips take no notice of water**, and minds hear as if there were none.
+- **What it costs** (`what_ears_under_water_and_treated_groups_cost`, `what_waves_among_many_sounds_cost_a_frame`): in a release build, beside other work and at best of many turns, 64 voices with the echoes of 16 cost 9.8% of a core before speakers and 13% through headphones,
+  under water as in the air. With 300 sounds strewn among the waves of a sea the side of each is worked out in
+  about 2 µs of a build for development, only for those the waves can reach, and with no water in the scene nothing is asked and
+  nothing is changed (`water_that_neither_is_in_leaves_every_sample_as_it_was`).
 
 ## One of several files
 

@@ -2,13 +2,14 @@ use std::time::Duration;
 
 use bevy_ecs::{
     entity::Entity,
+    hierarchy::ChildOf,
     schedule::{IntoScheduleConfigs, Schedule},
     world::World,
 };
 use glam::DVec3;
 use laurus_scene::{Clock, Place, Tide};
 
-use super::{Air, Blown, winds_push};
+use super::{Air, Blown, lowest_and_highest_of_what_carries, winds_push};
 use crate::{
     cloth::Blowing,
     form::Forms,
@@ -185,4 +186,27 @@ fn a_board_catches_more_of_the_wind_across_it_than_along_it() {
     });
 
     assert!(went[0] > went[1] * 5.0, "{went:?}");
+}
+
+#[test]
+fn what_carries_something_reaches_from_its_lowest_point_to_its_highest() {
+    let mut field = Field::with_ground();
+
+    let post = field.puts([0.5, 3.0, 0.5], 40.0);
+    let hung = field.world.spawn((at([0.0, 1.0, 0.0]), ChildOf(post))).id();
+    let loose = field.world.spawn(at([0.0, 1.0, 0.0])).id();
+
+    field.goes_on(1);
+
+    for borne in [post, hung] {
+        let [lowest, highest] =
+            lowest_and_highest_of_what_carries(&field.world, borne).expect("a post");
+
+        assert!(lowest.abs() < 0.05 && (highest - 3.0).abs() < 0.05);
+    }
+
+    assert_eq!(
+        lowest_and_highest_of_what_carries(&field.world, loose),
+        None
+    );
 }

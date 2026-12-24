@@ -14,7 +14,7 @@ use laurus_core::{
     },
 };
 use laurus_physics::Rapids;
-use laurus_render::{Fog, MeshId, Parcel, ParcelId, Placing, Shape, Stillness, World};
+use laurus_render::{MeshId, Parcel, ParcelId, Placing, Shape, Stillness, World};
 use laurus_scene::{River, Standing, Water};
 
 use crate::{
@@ -186,7 +186,7 @@ pub fn ribbons_down(course: &Course, shown: &Range<usize>) -> Vec<Ribbon> {
         .collect()
 }
 
-const fn filled(river: &River) -> Filled {
+pub const fn filled(river: &River) -> Filled {
     Filled {
         colour: river.colour,
         clear: river.clear,
@@ -433,18 +433,6 @@ impl Rivers {
                 pose: None,
                 stillness: Stillness::Moves,
             })
-    }
-
-    pub fn murk_seen_from(&self, eye: DVec3) -> Option<Fog> {
-        let mut near = self.of.values().filter(|laid| !laid.asked.is_afar);
-
-        near.find_map(|laid| {
-            let course = laid.course.as_ref()?;
-            let face = course.at(DVec2::new(eye.x, eye.z))?.height;
-
-            (eye.y < face && eye.y >= face - course.deep)
-                .then(|| filled(&laid.asked.river).murk(face))
-        })
     }
 }
 

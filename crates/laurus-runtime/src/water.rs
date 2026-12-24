@@ -3,14 +3,13 @@ mod falling;
 use std::{collections::BTreeMap, sync::Arc};
 
 use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
-use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_core::{
     Besides, Corner, Grid,
     sea::{
         Sea, SeaNow,
         coast::Coast,
         shore::{Shoals, Shore},
-        surf::{Ashore, Over},
     },
 };
 use laurus_physics::{Basin, Basins, Room, Shores, Stirs};
@@ -39,7 +38,7 @@ const LEAST_RUFFLED: f32 = 1e-4;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
 #[derive(Clone, Debug)]
-enum Sounded {
+pub enum Sounded {
     Shore(Arc<Shore>),
     Coast(Arc<Coast>),
 }
@@ -63,19 +62,9 @@ struct Sheet {
     made: Option<Made>,
 }
 
-pub struct Beneath {
-    sea: Option<(SeaNow, f64, Option<Sounded>)>,
-    from_the_sheet: Mat3,
-    at: DVec3,
-    half: Vec3,
-    bottom: f64,
-    murk: Fog,
-}
-
 struct Wet {
-    room: Room,
     standing: Standing,
-    beneath: Option<Beneath>,
+    is_dry: bool,
 }
 
 #[derive(Default)]
@@ -100,13 +89,13 @@ impl PartialEq for Sounded {
 }
 
 impl Sounded {
-    fn of(water: Entity, shores: &Shores) -> Option<Self> {
+    pub fn of(water: Entity, shores: &Shores) -> Option<Self> {
         let coast = || shores.coast_of(water).cloned().map(Self::Coast);
 
         shores.of(water).cloned().map(Self::Shore).or_else(coast)
     }
 
-    fn shoals(&self) -> &dyn Shoals {
+    pub fn shoals(&self) -> &dyn Shoals {
         match self {
             Self::Shore(shore) => &**shore,
             Self::Coast(coast) => &**coast,
@@ -140,7 +129,7 @@ impl Filled {
     }
 }
 
-const fn filled(water: &Water) -> Filled {
+pub const fn filled(water: &Water) -> Filled {
     Filled {
         colour: water.colour,
         clear: water.clear,
@@ -150,7 +139,7 @@ const fn filled(water: &Water) -> Filled {
     }
 }
 
-fn lies_in(basin: &Basin, room: &Room) -> Water {
+pub fn lies_in(basin: &Basin, room: &Room) -> Water {
     let [wide, _, long] = (room.half() * 2.0).as_vec3().to_array();
 
     Water {
@@ -189,7 +178,7 @@ pub fn dressed(filled: &Filled) -> Material {
     }
 }
 
-fn half_of(water: &Water) -> Vec3 {
+pub fn half_of(water: &Water) -> Vec3 {
     Vec3::new(water.wide, 0.0, water.long) * 0.5
 }
 
@@ -254,7 +243,7 @@ const fn flat(of: Vec3) -> Vec2 {
     Vec2::new(of.x, of.z)
 }
 
-fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
+pub fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
     let shown = entities.resource::<Tide>().shown;
     let wind = wind_that_blows(entities)?;
 
@@ -370,16 +359,9 @@ impl Waters {
             .into_iter()
             .map(|(entity, (_, room))| {
                 let standing = room.standing(self.share_of_a_step);
-                let beneath = self
-                    .of_rooms
-                    .get(&entity)
-                    .filter(|_| !room.is_dry())
-                    .map(|sheet| self.beneath_it(&sheet.asked, &standing, room.bottom()));
-
                 let wet = Wet {
-                    room,
                     standing,
-                    beneath,
+                    is_dry: room.is_dry(),
                 };
 
                 (entity, wet)
@@ -389,10 +371,7 @@ impl Waters {
 
     pub fn stood_in_rooms(&self) -> BTreeMap<Entity, Vec<Placing>> {
         let sheets = self.rooms.iter().filter_map(|(entity, wet)| {
-            let sheet = self
-                .of_rooms
-                .get(entity)
-                .filter(|_| wet.beneath.is_some())?;
+            let sheet = self.of_rooms.get(entity).filter(|_| !wet.is_dry)?;
 
             Some((*entity, self.placed(*entity, sheet, &wet.standing)?))
         });
@@ -403,17 +382,6 @@ impl Waters {
         }
 
         stood
-    }
-
-    pub fn murk_of_a_room_seen_from(&self, eye: DVec3) -> Option<Fog> {
-        self.rooms
-            .values()
-            .filter_map(|wet| wet.beneath.as_ref()?.murk_seen_from(eye))
-            .max_by(|one, other| one.level.total_cmp(&other.level))
-    }
-
-    pub fn is_kept_dry(&self, eye: DVec3) -> bool {
-        self.rooms.values().any(|wet| wet.room.keeps_dry(eye))
     }
 
     pub fn reach_of(&self, entity: Entity) -> Option<[Vec3; 2]> {
@@ -435,34 +403,6 @@ impl Waters {
             seconds_a_step: STEP.as_secs_f64(),
             share_of_a_step: self.share_of_a_step,
         })
-    }
-
-    pub fn beneath(&self, entity: Entity, standing: &Standing) -> Option<Beneath> {
-        let asked = &self.sheets.get(&entity)?.asked;
-
-        Some(self.beneath_it(asked, standing, f64::NEG_INFINITY))
-    }
-
-    fn beneath_it(
-        &self,
-        Asked { water, shore, .. }: &Asked,
-        standing: &Standing,
-        bottom: f64,
-    ) -> Beneath {
-        let sea = self
-            .sea
-            .clone()
-            .filter(|_| water.ripples > 0.0)
-            .map(|sea| (sea, f64::from(water.ripples), shore.clone()));
-
-        Beneath {
-            sea,
-            from_the_sheet: standing.turned.inverse(),
-            at: standing.at,
-            half: half_of(water),
-            bottom,
-            murk: filled(water).murk(standing.at.y),
-        }
     }
 
     pub fn stood(&self, entity: Entity, standing: &Standing) -> Option<Placing> {
@@ -498,40 +438,6 @@ impl Waters {
             },
             _ => still,
         })
-    }
-}
-
-impl Beneath {
-    fn risen_at(&self, eye: DVec3) -> f64 {
-        self.sea.as_ref().map_or(0.0, |(sea, strength, sounded)| {
-            let over = Over {
-                strength: *strength,
-                ashore: sounded.as_ref().map(|sounded| Ashore {
-                    shore: sounded.shoals(),
-                    middle: DVec2::new(self.at.x, self.at.z),
-                }),
-            };
-
-            sea.lifted(DVec2::new(eye.x, eye.z), 0.0, &over).height
-        })
-    }
-
-    pub fn murk_seen_from(&self, eye: DVec3) -> Option<Fog> {
-        let risen = self.risen_at(eye);
-
-        self.holds(eye, risen).then_some(Fog {
-            level: self.murk.level + risen,
-            ..self.murk
-        })
-    }
-
-    fn holds(&self, eye: DVec3, risen: f64) -> bool {
-        let within = self.from_the_sheet * (eye - self.at).as_vec3();
-
-        f64::from(within.y) < risen
-            && eye.y >= self.bottom
-            && within.x.abs() <= self.half.x
-            && within.z.abs() <= self.half.z
     }
 }
 
