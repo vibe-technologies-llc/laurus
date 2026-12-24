@@ -3353,9 +3353,9 @@ dependencies = [
 
 [[package]]
 name = "imgio"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "037a073166a7480fbaca6cf3612dce2483051479280fe8956c0da21e0e3e328d"
+checksum = "63bf347c1d2b8c80ffeb98c274246dd3cd108ec4e8c2b9da0283808d0d950b24"
 dependencies = [
  "bytemuck",
  "ruzstd",
@@ -5651,9 +5651,9 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "siphasher"
-version = "1.0.5"
+version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
+checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
 name = "skrifa"
@@ -6622,9 +6622,9 @@ dependencies = [
 
 [[package]]
 name = "vas"
-version = "0.42.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d648e35d4841492360299a284a61c0914bd9baa9742a1ea5daaa7e87d8a64236"
+checksum = "022d3d04f0b436d1716a37004caad218fb0173332e0b4f5fb265f0557dbc1feb"
 
 [[package]]
 name = "vello_common"
