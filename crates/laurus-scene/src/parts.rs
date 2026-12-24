@@ -302,7 +302,110 @@ crate::part! {
 }
 
 crate::part! {
-    "point" => Point says "A point the dolly, the river or the road above it goes through, where its entity stands." {
+    "row" => Row says "A model stood over and over along the curve through the points right below its entity: a fence, a hedge, a row of lamps. Its width, from left to right, lies along the curve." {
+        model: String = String::new(), Kind::Text, "The model that is stood along the curve.";
+        variant: String = String::new(), Kind::Text, "Which of the variants its files have they wear, by name; empty wears them as they were made.";
+        wears: String = String::new(), Kind::Text, "The materials of the project's own they wear, one a line: a file for all of each, or a slot, a colon and a file.";
+        nits: f32 = 1.0, TIMES, "How many times brighter what glows in them is made.";
+        lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in them are made.";
+        every: f32 = 2.0, Kind::number(0.01, 1e5, "m"), "How far one is from the next, in metres; it is made a little more or less so a whole number fits.";
+        turned: f32 = 0.0, WHOLE_TURNS, "How far each is turned to the right from lying along the curve, in degrees.";
+        upright: bool = true, Kind::Flag, "Whether each stands plumb however steep the curve is; otherwise it leans with it.";
+        aside: f32 = 0.0, Kind::number(-1e4, 1e4, "m"), "How far to the right of the curve they stand, in metres; negative is to the left.";
+        above: f32 = 0.0, Kind::number(-1e4, 1e4, "m"), "How far above the curve, or the ground, they stand, in metres; negative sinks them.";
+        grounded: bool = false, Kind::Flag, "Whether they stand on the ground under the curve, terrain or whatever is static and solid, and not on the curve itself.";
+        closes: bool = false, Kind::Flag, "Whether the curve goes on from its last point to its first.";
+        turns_unevenly: f32 = 0.0, Kind::number(0.0, 180.0, "°"), "How far each may be turned either way by chance, in degrees.";
+        sizes_unevenly: f32 = 0.0, Kind::number(0.0, 0.95, ""), "By how large a share of its size each may be larger or smaller by chance.";
+        number: u32 = 0, Kind::number(0.0, 1e9, ""), "Tells the chance of one row from another's.";
+        first: String = String::new(), Kind::Text, "The model that stands at the beginning instead; nothing stands the same there.";
+        last: String = String::new(), Kind::Text, "The model that stands at the end instead; nothing stands the same there.";
+        at_points: String = String::new(), Kind::Text, "The model that stands at every point instead, with the others fitted evenly between; nothing takes no heed of where the points are.";
+    },
+    shown: {
+        "" [
+            model,
+            every as "Spacing" in 0.1 .. 20.0,
+            grounded as "Follows ground",
+            closes as "Closed",
+        ]
+        "Each one" [
+            turned as "Turned by",
+            upright,
+            aside as "Offset" in -10.0 .. 10.0,
+            above as "Height" in -5.0 .. 5.0,
+            turns_unevenly as "Uneven turn" in 0.0 .. 45.0,
+            sizes_unevenly as "Uneven size" in 0.0 .. 0.5,
+            number as "Seed",
+        ]
+        "Others" [
+            first as "At beginning",
+            last as "At end",
+            at_points as "At points",
+        ]
+        "Look" [
+            variant,
+            wears,
+            nits as "Glow" in 0.0 .. 10.0,
+            lamps as "Lamps" in 0.0 .. 10.0,
+        ]
+    }
+}
+
+impl Row {
+    pub fn files(&self) -> [&str; 4] {
+        [&self.model, &self.first, &self.last, &self.at_points].map(String::as_str)
+    }
+
+    pub fn dressed_as(&self, file: &str) -> Model {
+        Model {
+            file: file.to_owned(),
+            variant: self.variant.clone(),
+            wears: self.wears.clone(),
+            nits: self.nits,
+            lamps: self.lamps,
+            ..Model::default()
+        }
+    }
+}
+
+crate::part! {
+    "profile" => Profile says "A cross-section drawn out along the curve through the points right below its entity: a wall, a kerb, a pipe, the rails of a fence." {
+        points: String = String::new(), Kind::Text, "The corners of what it looks like cut across, in metres to the right of the curve and up, as -0.2 0, 0.2 0, 0.2 1; a semicolon begins another beside it. Nothing draws a round.";
+        radius: f32 = 0.1, Kind::number(1e-3, 1e4, "m"), "How large a round is, in metres from its middle.";
+        sides: u32 = 16, Kind::number(3.0, 128.0, ""), "How many sides a round has.";
+        material: String = String::new(), Kind::Text, "The material of the project's own it wears.";
+        covers: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How many metres one time of the material's pictures covers.";
+        ends_closed: bool = true, Kind::Flag, "Whether its two ends are closed.";
+        upright: bool = false, Kind::Flag, "Whether it stands plumb however steep the curve is, as a wall does; otherwise it is square to it, as a pipe is.";
+        aside: f32 = 0.0, Kind::number(-1e4, 1e4, "m"), "How far to the right of the curve it lies, in metres; negative is to the left.";
+        above: f32 = 0.0, Kind::number(-1e4, 1e4, "m"), "How far above the curve, or the ground, it lies, in metres; negative sinks it.";
+        grounded: bool = false, Kind::Flag, "Whether it lies on the ground under the curve, terrain or whatever is static and solid, and not on the curve itself.";
+        closes: bool = false, Kind::Flag, "Whether the curve goes on from its last point to its first.";
+    },
+    shown: {
+        "" [
+            points as "Outline",
+            radius in 0.01 .. 2.0,
+            sides,
+            grounded as "Follows ground",
+            closes as "Closed",
+        ]
+        "Lies" [
+            upright,
+            aside as "Offset" in -10.0 .. 10.0,
+            above as "Height" in -5.0 .. 5.0,
+            ends_closed as "Closed ends",
+        ]
+        "Look" [
+            material,
+            covers as "Picture size" in 0.1 .. 10.0,
+        ]
+    }
+}
+
+crate::part! {
+    "point" => Point says "A point the dolly, the river, the road, the row or the profile above it goes through, where its entity stands; its roll leans what is laid along a curve there." {
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the way; the lowest is where it leaves from.";
     }
 }

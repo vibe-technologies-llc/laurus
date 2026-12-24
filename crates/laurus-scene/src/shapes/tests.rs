@@ -2,8 +2,14 @@ use std::f32::consts::PI;
 
 use glam::Vec2;
 
-use super::{Cut, MOST_CORNERS, MOST_POINTS, corners_of, corners_written};
-use crate::{error::Error, parts::FlatShape};
+use super::{
+    Cut, MOST_CORNERS, MOST_CORNERS_OF_A_PROFILE, MOST_POINTS, area_twice, corners_of,
+    corners_written,
+};
+use crate::{
+    error::{Error, Result},
+    parts::{FlatShape, Profile},
+};
 
 fn of(form: &str) -> FlatShape {
     FlatShape {
@@ -166,4 +172,61 @@ fn a_shape_of_as_many_corners_as_there_may_be_is_cut_with_no_more_points_than_it
 
         assert!(cut(&shape).points.len() <= MOST_POINTS + 64, "{form}");
     }
+}
+
+fn outlines(points: &str) -> Result<Vec<Cut>> {
+    Profile {
+        points: points.to_owned(),
+        ..Profile::default()
+    }
+    .outlines()
+}
+
+#[test]
+fn a_profile_is_as_many_outlines_as_its_text_parts_all_wound_one_way() {
+    let cuts = outlines("0 0, 1 0, 1 1; 3 0, 3 1, 2 1, 2 0;").expect("two outlines");
+
+    assert_eq!(cuts.len(), 2);
+    assert_eq!(cuts[1].points.len(), 4);
+    assert!(cuts.iter().all(|cut| area_twice(&cut.points) > 0.0));
+    assert_eq!(cuts[1].triangles.len(), 2);
+}
+
+#[test]
+fn a_profile_that_says_no_corners_is_a_round_of_its_radius() {
+    let round = Profile {
+        radius: 0.5,
+        sides: 12,
+        ..Profile::default()
+    };
+
+    let cuts = round.outlines().expect("a round");
+
+    assert_eq!(cuts.len(), 1);
+    assert_eq!(cuts[0].points.len(), 12);
+    assert_eq!(cuts[0].triangles.len(), 10);
+    assert!(
+        cuts[0]
+            .points
+            .iter()
+            .all(|corner| (corner.length() - 0.5).abs() < 1e-6)
+    );
+    assert!(area_twice(&cuts[0].points) > 0.0);
+}
+
+#[test]
+fn a_profile_that_makes_no_sense_is_told_and_one_that_crosses_itself_is_drawn() {
+    let many = vec!["0 0, 1 0, 1 1, 0 1"; MOST_CORNERS_OF_A_PROFILE / 4 + 1].join(";");
+
+    assert!(matches!(
+        outlines("0 0, 1 1"),
+        Err(Error::TooFewCorners { .. })
+    ));
+    assert!(matches!(
+        outlines("0 0, 0 0, 0 0"),
+        Err(Error::TooFewCorners { .. })
+    ));
+    assert!(matches!(outlines(&many), Err(Error::TooManyCorners { .. })));
+    assert!(outlines("0 0, 1").is_err());
+    assert!(outlines("0 0, 1 1, 1 0, 0 1").is_ok());
 }

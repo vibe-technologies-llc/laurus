@@ -4,13 +4,15 @@ use glam::Vec2;
 
 use crate::{
     error::{Error, Result},
-    parts::{DISC, FlatShape, LINE, POLYGON},
+    parts::{DISC, FlatShape, LINE, POLYGON, Profile},
 };
 
 pub const MOST_CORNERS: usize = 1024;
 pub const MOST_POINTS: usize = 4096;
 pub const FARTHEST_CORNER: f32 = 1e6;
+pub const MOST_CORNERS_OF_A_PROFILE: usize = 256;
 const BETWEEN_CORNERS: char = ',';
+const BETWEEN_OUTLINES: char = ';';
 const SIDES_OF_A_DISC: usize = 128;
 const RADIANS_A_SIDE_OF_AN_ARC: f32 = PI / 32.0;
 const MOST_SIDES_OF_AN_ARC: usize = 32;
@@ -223,6 +225,63 @@ fn filled(mut points: Vec<Vec2>) -> Cut {
         around: vec![(0..points.len() as u32).collect()],
         triangles,
         points,
+    }
+}
+
+fn outlined(said: &str) -> Result<Cut> {
+    let mut points = without_repeats(&corners_of(said)?, true);
+
+    if points.len() < 3 {
+        return Err(Error::TooFewCorners {
+            text: said.trim().to_owned(),
+        });
+    }
+
+    if area_twice(&points) < 0.0 {
+        points.reverse();
+    }
+
+    Ok(Cut {
+        around: vec![(0..points.len() as u32).collect()],
+        triangles: cut_into_triangles(&points),
+        points,
+    })
+}
+
+fn round(radius: f32, sides: usize) -> Cut {
+    let turn = 2.0 * PI / sides as f32;
+
+    Cut {
+        points: (0..sides)
+            .map(|side| Vec2::from_angle((side as f32 - 0.5) * turn - PI / 2.0) * radius)
+            .collect(),
+        triangles: (1..sides as u32 - 1)
+            .map(|side| [0, side, side + 1])
+            .collect(),
+        around: vec![(0..sides as u32).collect()],
+    }
+}
+
+impl Profile {
+    pub fn outlines(&self) -> Result<Vec<Cut>> {
+        if self.points.trim().is_empty() {
+            return Ok(vec![round(self.radius, self.sides.max(3) as usize)]);
+        }
+
+        let cuts: Vec<Cut> = self
+            .points
+            .split(BETWEEN_OUTLINES)
+            .filter(|said| !said.trim().is_empty())
+            .map(outlined)
+            .collect::<Result<_>>()?;
+
+        if cuts.iter().map(|cut| cut.points.len()).sum::<usize>() > MOST_CORNERS_OF_A_PROFILE {
+            return Err(Error::TooManyCorners {
+                most: MOST_CORNERS_OF_A_PROFILE,
+            });
+        }
+
+        Ok(cuts)
     }
 }
 

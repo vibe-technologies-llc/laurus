@@ -92,15 +92,18 @@ pub use crate::{
     parts::{
         ACES_CCT, Clouds, DISC, Decal, Dress, Effect, Flat, FlatShape, Flipbook, Fog, Grain,
         Ground, LINE, LOG_C3, Lamp, Model, Murk, OnStriking, POLYGON, Parallax, Particles, Place,
-        Point, RECTANGLE, Region, River, Road, Shines, Sky, Spot, Sprite, Static, Strewn, Terrain,
-        Tilemap, View, Water, Wind,
+        Point, Profile, RECTANGLE, Region, River, Road, Row, Shines, Sky, Spot, Sprite, Static,
+        Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},
     registry::{Registered, Registry},
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
-    shapes::{Cut, FARTHEST_CORNER, MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
+    shapes::{
+        Cut, FARTHEST_CORNER, MOST_CORNERS, MOST_CORNERS_OF_A_PROFILE, MOST_POINTS, corners_of,
+        corners_written,
+    },
     shared::{
         BEFORE_A_NAME_OF_A_PACK, MOST_SHARED, SharedFile, SharedIs, SharedValue,
         may_name_a_shared_value, may_read_a_shared_value,
