@@ -237,7 +237,8 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   the step began, so what rocks is righted by where it was and gains up to 2 % of its energy a step: a plank on a barrel swung ever wider. Once a step is done,
   what pressed at a ball or at the end of a capsule is taken at the arm it has there now, and the difference is the twist each side is given. That takes a little out of rocking and nothing out of rolling, whose arm does not
   change, so a barrel goes as far as in 3D (`a_plank_nudged_on_something_round_that_stands_rocks_less_and_less_and_rests_on_it`,
-  `a_plank_on_a_loose_barrel_comes_to_rest_on_it_or_beside_it`). It is all worked out from the contacts of that step, so nothing of it is kept in a save. In 3D rapier is left
+  `a_plank_on_a_loose_barrel_comes_to_rest_on_it_or_beside_it`). It is all worked out from the contacts of that step, so nothing of it is kept in a save. How hard a body is to
+  turn is asked about the axis through the picture (`as_hard_to_turn_in_the_picture`), since the principal axes of one made of several solids come in any order. In 3D rapier is left
   as it is. Mended in rapier itself it would be the arms worked out anew at each turn of the solver from where the two shapes are then, as it does for how deep they are.
 - **Contacts spring twice as fast as in 3D** (`contacts_felt_in`, `TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS`), 60 times a second, which is a quarter of the turns the solver takes and as stiff as those can follow. A contact in
   rapier is a spring as stiff as the lighter of the two is heavy, so what is light is sunk into by as many times a fixed depth as what it bears is heavier than it is: 0.3 mm at the 30 rapier has, and a quarter

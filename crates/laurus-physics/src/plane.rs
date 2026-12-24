@@ -252,11 +252,19 @@ impl Physics {
                 .map(Collider::friction)
                 .reduce(f64::max)
                 .unwrap_or_default();
-            let reach = body.mass_properties().local_mprops.principal_inertia().z / body.mass();
+            let reach = as_hard_to_turn_in_the_picture(body) / body.mass();
 
             Plane::grips(body, friction, reach.sqrt(), seconds);
         }
     }
+}
+
+pub fn as_hard_to_turn_in_the_picture(body: &RigidBody) -> f64 {
+    body.mass_properties()
+        .local_mprops
+        .reconstruct_inertia_matrix()
+        .z_axis
+        .z
 }
 
 pub fn flat(moves: Vec3) -> Vec3 {
@@ -397,7 +405,7 @@ pub fn prism(corners: &[DVec2], half_as_deep: f64) -> Option<SharedShape> {
 mod tests {
     use rapier3d_f64::prelude::{ColliderBuilder, RigidBodyBuilder, Vector};
 
-    use super::Plane;
+    use super::{Plane, as_hard_to_turn_in_the_picture};
     use crate::{apart::KeptApart, physics::Physics};
 
     const STEP: f64 = 1.0 / 60.0;
@@ -406,6 +414,48 @@ mod tests {
     const HALF_A_BLOCK: [f64; 3] = [0.6, 0.2, 0.2];
     const CHIP_WEIGHS: f64 = 1.0;
     const BLOCK_WEIGHS: f64 = 80.0;
+
+    #[test]
+    fn what_is_made_of_several_solids_is_as_hard_to_turn_in_the_picture_as_one_of_them_all() {
+        const DEEP_PLANKS_BESIDE_ONE_ANOTHER: [f64; 2] = [-0.5, 0.5];
+        const HALF: [f64; 3] = [0.5, 0.05, 2.0];
+
+        let mut physics = Physics::default();
+        let [wide, high, deep] = HALF;
+
+        let one = physics.world.insert_body(RigidBodyBuilder::dynamic());
+        let several = physics.world.insert_body(RigidBodyBuilder::dynamic());
+
+        physics
+            .world
+            .insert_collider(ColliderBuilder::cuboid(wide * 2.0, high, deep), Some(one));
+
+        for along in DEEP_PLANKS_BESIDE_ONE_ANOTHER {
+            physics.world.insert_collider(
+                ColliderBuilder::cuboid(wide, high, deep).translation(Vector::X * along),
+                Some(several),
+            );
+        }
+
+        physics.world.step();
+
+        let kilograms = wide * high * deep * 16.0;
+        let across = (wide * 4.0).powi(2) + (high * 2.0).powi(2);
+
+        for body in [one, several] {
+            let hard = as_hard_to_turn_in_the_picture(&physics.world.bodies[body]);
+
+            assert!((hard - kilograms * across / 12.0).abs() < 1e-9, "{hard}");
+        }
+
+        let taken_by_its_principal_axis = physics.world.bodies[several]
+            .mass_properties()
+            .local_mprops
+            .principal_inertia()
+            .z;
+
+        assert!((taken_by_its_principal_axis - kilograms * across / 12.0).abs() > 1e-3);
+    }
 
     fn sunk_into_two_chips_under_a_heavy_block(plane: Option<Plane>) -> f64 {
         let kept_apart = KeptApart::over_steps_of(STEP, plane);

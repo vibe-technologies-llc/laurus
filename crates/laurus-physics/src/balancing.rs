@@ -2,7 +2,7 @@ use rapier3d_f64::prelude::{
     Collider, ContactData, ContactManifold, ContactPair, RigidBody, RigidBodyHandle, Vector,
 };
 
-use crate::physics::Physics;
+use crate::{physics::Physics, plane::as_hard_to_turn_in_the_picture};
 
 const LEAST_COSINE_A_CONTACT_TURNS_BY_IN_A_STEP: f64 = 0.9;
 const WITHIN_THE_PICTURE: Vector = Vector::new(1.0, 1.0, 0.0);
@@ -151,7 +151,7 @@ impl Physics {
             let Some(body) = self.world.bodies.get_mut(body) else {
                 continue;
             };
-            let holds_back = body.mass_properties().local_mprops.principal_inertia().z;
+            let holds_back = as_hard_to_turn_in_the_picture(body);
 
             let spin = body.angvel().z + by / holds_back;
 
