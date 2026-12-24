@@ -68,7 +68,7 @@ impl fmt::Debug for Reel {
     }
 }
 
-fn opened(path: &Path, opens: Opens) -> Result<Decoding> {
+pub(crate) fn opened(path: &Path, opens: Opens) -> Result<Decoding> {
     let file = opens(path).map_err(|source| Error::Opening { source })?;
 
     Decoding::of(

@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    fs::{self, File},
     path::PathBuf,
     process,
     sync::{
@@ -242,5 +242,24 @@ fn a_file_that_goes_while_it_is_named_is_silent_and_a_short_one_is_read_whole() 
         let short = Piece::read(&scratch.holding(&short)).expect("a sound");
 
         assert!(matches!(short, Piece::Clip(_)), "{short:?}");
+    }
+}
+
+#[test]
+fn how_long_a_file_lasts_is_told_without_hearing_it_through() {
+    let scratch = Scratch::new();
+
+    for music in music(2).into_iter().chain(music(LASTS)) {
+        let path = scratch.holding(&music);
+
+        let told =
+            Piece::told_to_last(&path, |path| Ok(Box::new(File::open(path)?))).expect("a length");
+        let heard = Piece::read(&path).expect("a piece").lasts();
+
+        assert!(
+            told.abs_diff(heard) < Duration::from_millis(1),
+            "{} {told:?} {heard:?}",
+            music.form
+        );
     }
 }

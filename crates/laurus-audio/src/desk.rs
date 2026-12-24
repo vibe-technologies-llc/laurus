@@ -7,7 +7,7 @@ use crate::{
     clip::Clip,
     decoding::Form,
     error::{Error, Result},
-    flow::{Opens, Reel},
+    flow::{Opens, Reel, opened},
     giving_way::{Group, Way, Ways},
     heard::{Bands, Heard},
     mixer::{HeardThrough, Mixer, Source},
@@ -76,6 +76,13 @@ impl Piece {
         let extension = path.extension().and_then(|extension| extension.to_str());
 
         Clip::read(read, extension).map(|clip| Self::Clip(Arc::new(clip)))
+    }
+
+    pub fn told_to_last(path: &Path, opens: Opens) -> Result<Duration> {
+        match opened(path, opens)?.lasts() {
+            Some(lasts) => Ok(lasts),
+            None => Self::read_through(path, opens).map(|piece| piece.lasts()),
+        }
     }
 
     pub(crate) fn form(&self) -> Form {
