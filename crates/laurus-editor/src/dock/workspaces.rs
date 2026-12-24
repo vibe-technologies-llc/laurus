@@ -297,7 +297,7 @@ pub fn wraps(dock: &mut Tree<Pane>, stood: TileId, added: TileId, dir: LinearDir
 }
 
 pub const fn is_shown_once_asked_for(pane: Pane) -> bool {
-    matches!(pane, Pane::Nodes | Pane::Findings)
+    matches!(pane, Pane::Nodes | Pane::Findings | Pane::Tests)
 }
 
 fn adds(dock: &mut Tree<Pane>, pane: Pane) {
@@ -306,6 +306,7 @@ fn adds(dock: &mut Tree<Pane>, pane: Pane) {
         Pane::Entities | Pane::Parts => &[][..],
         Pane::Nodes => &[Pane::View][..],
         Pane::Findings => &[Pane::Messages, Pane::Files, Pane::Git][..],
+        Pane::Tests => &[Pane::Findings, Pane::Messages, Pane::Files, Pane::Git][..],
         _ => &BELOW[..],
     };
 

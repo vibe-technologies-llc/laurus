@@ -2,7 +2,7 @@ use std::{fmt::Write as _, time::Duration};
 
 use laurus_platform::Size;
 use laurus_render::Aspect;
-use laurus_runtime::{OnShow, OneCooked, Uses, cooked_ahead};
+use laurus_runtime::{Game, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, cooked_ahead};
 use laurus_script::{Hook, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -48,6 +48,7 @@ const READ: &str = "read";
 const FILE: &str = "file";
 const TEXT: &str = "text";
 const TOPIC: &str = "topic";
+const NAME: &str = "name";
 const ELSEWHERE: &str = "elsewhere";
 const RENAMES_THERE: &str = "rename";
 const LEANS: &str = "leans_with_the_slope";
@@ -151,7 +152,7 @@ const THE_HEIGHT: Takes = Takes::may(
     "How many pixels down; 540 when it is not said.",
 );
 
-pub const TOOLS: [Tool; 17] = [
+pub const TOOLS: [Tool; 18] = [
     Tool {
         name: "read_project",
         title: "Read the project",
@@ -448,6 +449,18 @@ pub const TOOLS: [Tool; 17] = [
         ],
         effect: Effect::Reads,
         does: check_project,
+    },
+    Tool {
+        name: "run_tests",
+        title: "Run the tests",
+        says: "Plays the project's own tests, the scripts among its tests, as they and the scenes are saved, with no window and no device, and says which cases hold and which do not, with the file, the line and why. With a name only that file, or the cases called that, are played.",
+        takes: &[Takes::may(
+            NAME,
+            Kind::Text,
+            "A test's file, its name without the extension, or the name of a case; all are played when none is said.",
+        )],
+        effect: Effect::Reads,
+        does: run_tests,
     },
     Tool {
         name: "cook",
@@ -835,6 +848,23 @@ fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer>
         Some((file, _)) => telling::who_names(&uses, &file, &page(given)),
         None => telling::found_by(&uses, &page(given)),
     };
+
+    told["scenes_not_saved"] = held.unsaved().into();
+
+    Ok(told.into())
+}
+
+fn run_tests(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
+    let chosen = given
+        .says(NAME)
+        .map_or(TestsChosen::All, |name| TestsChosen::Named(name.to_owned()));
+
+    let rehearsal = Rehearsal::of(held.project.clone(), &held.folders, || Ok(Game::default()))?;
+    let rehearsed = rehearsal.plays_chosen(&chosen, halt.stops(), |_| {})?;
+
+    halt.goes_on()?;
+
+    let mut told = telling::rehearsed(&rehearsed);
 
     told["scenes_not_saved"] = held.unsaved().into();
 

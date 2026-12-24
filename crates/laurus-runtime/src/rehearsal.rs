@@ -7,11 +7,14 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
-use laurus_script::{Outcome, Scripts, Trials, Verb, files_used_by};
+use laurus_script::{Case, Outcome, Scripts, Trials, Verb, Where, files_used_by};
 
 pub use self::fell::Fell;
 use self::{
@@ -53,6 +56,28 @@ pub struct Rehearsed {
     pub fell: Option<Fell>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Stops(Arc<AtomicBool>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TestsChosen {
+    All,
+    Named(String),
+    File(String),
+    Case { file: String, case: String },
+}
+
+pub enum TestTurn<'a> {
+    Begins { file: &'a str, case: &'a str },
+    Played(&'a Rehearsed),
+}
+
+#[derive(Debug)]
+pub struct Listed {
+    pub file: String,
+    pub cases: std::result::Result<Vec<Case>, Fell>,
+}
+
 struct Read {
     file: String,
     roots: Roots,
@@ -88,6 +113,42 @@ fn is_named(file: &str, name: &str) -> bool {
     let is_its_stem = Path::new(file).file_stem().is_some_and(|stem| stem == name);
 
     file == name || is_its_stem
+}
+
+impl Stops {
+    pub fn asks(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_asked(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+impl TestsChosen {
+    fn takes_the_file(&self, file: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Named(name) => is_named(file, name),
+            Self::File(meant) | Self::Case { file: meant, .. } => meant == file,
+        }
+    }
+
+    fn takes_the_case(&self, of_the_file: bool, case: &str) -> bool {
+        match self {
+            Self::All | Self::File(_) => of_the_file,
+            Self::Named(name) => of_the_file || name == case,
+            Self::Case { case: meant, .. } => of_the_file && meant == case,
+        }
+    }
+
+    fn named(&self) -> Option<&str> {
+        match self {
+            Self::All => None,
+            Self::Named(name) | Self::File(name) => Some(name),
+            Self::Case { case, .. } => Some(case),
+        }
+    }
 }
 
 impl Rehearsed {
@@ -177,7 +238,7 @@ impl Rehearsal {
         })
     }
 
-    fn stages(&self, read: &Read) -> Result<Staged> {
+    fn stages(&self, read: &Read, stops: &Stops) -> Result<Staged> {
         let scene = match read.trials.scene() {
             Some(scene) => read.roots.found(&scene)?,
             None => self.opened.first_scene()?,
@@ -193,10 +254,11 @@ impl Rehearsal {
             },
             makes: self.makes.clone(),
             frame: self.frame,
+            stops: stops.clone(),
         })
     }
 
-    fn tries(&self, read: &Read, case: &str) -> Rehearsed {
+    fn tries(&self, read: &Read, case: &str, stops: &Stops) -> Rehearsed {
         let rehearsed = |seconds, printed, fell| Rehearsed {
             file: read.file.clone(),
             case: Some(case.to_owned()),
@@ -205,7 +267,7 @@ impl Rehearsal {
             fell,
         };
 
-        let playing = match self.stages(read).and_then(Playing::begun) {
+        let playing = match self.stages(read, stops).and_then(Playing::begun) {
             Ok(playing) => playing,
             Err(error) => return rehearsed(0.0, Vec::new(), Some(Fell::NotBegun { error })),
         };
@@ -231,23 +293,70 @@ impl Rehearsal {
         rehearsed(playing.seconds(), tried.printed, fell)
     }
 
-    pub fn plays(
-        &self,
-        named: Option<&str>,
-        mut tells: impl FnMut(&Rehearsed),
-    ) -> Result<Vec<Rehearsed>> {
-        let verbs = self
+    fn verbs(&self) -> Result<Vec<Verb>> {
+        Ok(self
             .makes
             .another()?
             .world
             .resource::<Scripts>()
             .verbs()
-            .to_vec();
+            .to_vec())
+    }
+
+    pub fn listed(&self) -> Result<Vec<Listed>> {
+        let verbs = self.verbs()?;
+
+        Ok(self
+            .files()?
+            .into_iter()
+            .map(|file| {
+                let cases = self
+                    .read(&file, &verbs)
+                    .map(|read| read.trials.cases().to_vec())
+                    .map_err(|error| Fell::NotRead { error });
+
+                Listed { file, cases }
+            })
+            .collect())
+    }
+
+    pub fn written_in(&self, rehearsed: &Rehearsed) -> Option<(PathBuf, Where)> {
+        let (file, at) = rehearsed.fell.as_ref()?.stands_at()?;
+        let test = self.opened.folder.join(&rehearsed.file);
+
+        Some((self.roots_of(&test).found(file).ok()?, at))
+    }
+
+    pub fn plays(
+        &self,
+        named: Option<&str>,
+        mut tells: impl FnMut(&Rehearsed),
+    ) -> Result<Vec<Rehearsed>> {
+        let chosen = named.map_or(TestsChosen::All, |name| TestsChosen::Named(name.to_owned()));
+
+        self.plays_chosen(&chosen, &Stops::default(), |turn| {
+            if let TestTurn::Played(rehearsed) = turn {
+                tells(rehearsed);
+            }
+        })
+    }
+
+    pub fn plays_chosen(
+        &self,
+        chosen: &TestsChosen,
+        stops: &Stops,
+        mut tells: impl FnMut(TestTurn<'_>),
+    ) -> Result<Vec<Rehearsed>> {
+        let verbs = self.verbs()?;
         let mut all = Vec::new();
         let mut unread_besides = Vec::new();
 
         for file in self.files()? {
-            let is_the_file_meant = named.is_none_or(|name| is_named(&file, name));
+            if stops.is_asked() {
+                return Ok(all);
+            }
+
+            let is_the_file_meant = chosen.takes_the_file(&file);
 
             let read = match self.read(&file, &verbs) {
                 Ok(read) => read,
@@ -255,7 +364,7 @@ impl Rehearsal {
                 Err(error) if is_the_file_meant => {
                     let unread = Rehearsed::unread(file, error);
 
-                    tells(&unread);
+                    tells(TestTurn::Played(&unread));
                     all.push(unread);
 
                     continue;
@@ -272,23 +381,34 @@ impl Rehearsal {
                 .trials
                 .cases()
                 .iter()
-                .filter(|case| is_the_file_meant || named == Some(case.name.as_str()));
+                .filter(|case| chosen.takes_the_case(is_the_file_meant, &case.name));
 
             for case in cases {
-                let rehearsed = self.tries(&read, &case.name);
+                tells(TestTurn::Begins {
+                    file: &read.file,
+                    case: &case.name,
+                });
 
-                tells(&rehearsed);
+                let rehearsed = self.tries(&read, &case.name, stops);
+
+                if stops.is_asked() {
+                    return Ok(all);
+                }
+
+                tells(TestTurn::Played(&rehearsed));
                 all.push(rehearsed);
             }
         }
 
         if all.is_empty() {
-            unread_besides.iter().for_each(&mut tells);
+            unread_besides
+                .iter()
+                .for_each(|unread| tells(TestTurn::Played(unread)));
             all = unread_besides;
         }
 
         if all.is_empty() {
-            return Err(match named {
+            return Err(match chosen.named() {
                 Some(name) => Error::NoSuchTest {
                     name: name.to_owned(),
                 },

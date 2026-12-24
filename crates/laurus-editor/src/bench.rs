@@ -55,6 +55,7 @@ use crate::{
     settings::Section,
     shaping::Shaping,
     speaking::Speaking,
+    testing::Testing,
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
     together::{Joined, Seats},
@@ -95,6 +96,11 @@ pub enum Ask {
     Hide(Pane),
     Reveal(String),
     GoTo(Where),
+    GoToLine {
+        path: PathBuf,
+        line: usize,
+    },
+    RunTests,
     Check,
     WhoNames(Vec<String>),
     Delete(Vec<String>),
@@ -244,6 +250,7 @@ pub struct Bench {
     pub exporting: Exporting,
     pub filming: Filming,
     pub checking: Checking,
+    pub testing: Testing,
     pub trash: Trash,
     pub files_worked_in: Vec<String>,
     pub chooses_once_open: Option<(PathBuf, Id)>,
@@ -342,6 +349,7 @@ impl Bench {
     pub fn new(messages: Messages, folders: Folders) -> Self {
         Self {
             checking: Checking::default(),
+            testing: Testing::default(),
             trash: Trash::beside(&folders.upscalers),
             files_worked_in: Vec::new(),
             chooses_once_open: None,
@@ -417,6 +425,10 @@ impl Bench {
         self.foremost = None;
         self.project = Opened::around(path);
         self.scripts.scripting = Some(Arc::new(stage.game.scripting()));
+        self.scripts.has_tests_in(
+            self.project.as_ref().map(Opened::tests),
+            stage.game.scripting(),
+        );
 
         if let Some(project) = &self.project
             && let Err(error) = project.keeps_the_definitions_of(&stage.game.scripting())

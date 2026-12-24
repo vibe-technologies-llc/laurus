@@ -13,6 +13,7 @@ use crate::{
     document::Document,
     dragging::Refused,
     filing::{Shelves, with_the_clips_beside},
+    testing::Now,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +107,24 @@ impl Bench {
         });
 
         self.checking.follows(now);
+    }
+
+    pub fn follows_the_testing(&mut self) {
+        let now = self
+            .project
+            .as_ref()
+            .filter(|_| self.document.is_some())
+            .map(|project| Now {
+                as_it_stands: AsItStands {
+                    place: project.folder.clone(),
+                    sources: self.folders.sources.clone(),
+                    listing: self.files.revision(),
+                    changes: self.versions.times_changed(),
+                },
+                folders: self.folders.clone(),
+            });
+
+        self.testing.follows(now);
     }
 
     pub fn chooses_what_was_gone_to(&mut self, opened: &Path) {

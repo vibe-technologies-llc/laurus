@@ -10,7 +10,7 @@ use crate::{
     commands::{
         CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, EXPORT, NEW_MATERIAL, NEW_PROJECT,
         NEW_SCENE, ONE_MORE_JOINS, OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT,
-        SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, UNDO,
+        RUN_TESTS, SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, UNDO,
     },
     decorations,
     dock::{
@@ -269,7 +269,14 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
         if bench.project.is_some() {
             ui.separator();
 
-            for command in [OPENS_FIRST, SHARED_VALUES, PROJECT_SETTINGS, CHECK, EXPORT] {
+            for command in [
+                OPENS_FIRST,
+                SHARED_VALUES,
+                PROJECT_SETTINGS,
+                CHECK,
+                RUN_TESTS,
+                EXPORT,
+            ] {
                 command.offered(ui, bench);
             }
         }

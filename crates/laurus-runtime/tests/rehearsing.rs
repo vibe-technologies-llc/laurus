@@ -5,7 +5,7 @@ use laurus_input::{Acts, TurnsBy};
 use laurus_platform::{Motion, PadId, Position};
 use laurus_runtime::{
     Bound, Deck, Error, Event, Fell, Game, Key, Opened, Press, Rehearsal, Rehearsed, Result,
-    Scenario, Tape, block_into,
+    Scenario, Stops, Tape, TestTurn, TestsChosen, block_into,
 };
 use laurus_scene::{Id, Known, Standing};
 use laurus_script::{Claimed, VERBS_OF_TESTS};
@@ -616,4 +616,97 @@ fn every_example_of_what_a_test_can_call_runs_in_a_test() {
             why(&rehearsed)
         );
     }
+}
+
+const TWO_CASES: &str = r#"
+fn holds() { wait(0.1); }
+
+fn falls() { wait(0.2); claim_equal(1, 2); }
+"#;
+
+const WAITS_AT_LENGTH: &str = r#"
+fn waits() { wait(600.0); }
+
+fn waits_after() { wait(600.0); }
+"#;
+
+#[test]
+fn the_cases_of_a_project_are_listed_and_one_or_a_file_of_them_is_chosen() {
+    let project = Project::holding(&[
+        ("tests/a.rhai", TWO_CASES),
+        ("tests/b.rhai", "fn also() {}"),
+    ]);
+    let rehearsal = project.rehearsal();
+
+    let listed = rehearsal.listed().expect("a listing");
+    let names = listed.iter().map(|listed| {
+        let cases = listed.cases.as_ref().expect("cases");
+
+        (
+            listed.file.clone(),
+            cases
+                .iter()
+                .map(|case| case.name.clone())
+                .collect::<Vec<_>>(),
+        )
+    });
+
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        [
+            (
+                "tests/a.rhai".to_owned(),
+                vec!["holds".to_owned(), "falls".to_owned()]
+            ),
+            ("tests/b.rhai".to_owned(), vec!["also".to_owned()]),
+        ]
+    );
+
+    let mut begun = Vec::new();
+    let one = TestsChosen::Case {
+        file: "tests/a.rhai".to_owned(),
+        case: "falls".to_owned(),
+    };
+
+    let fell = rehearsal
+        .plays_chosen(&one, &Stops::default(), |turn| {
+            if let TestTurn::Begins { case, .. } = turn {
+                begun.push(case.to_owned());
+            }
+        })
+        .expect("a run");
+
+    assert_eq!(begun, ["falls"]);
+    assert!(matches!(fell[0].fell, Some(Fell::Missed(_))));
+
+    let (path, at) = rehearsal.written_in(&fell[0]).expect("a place");
+
+    assert!(path.ends_with("tests/a.rhai"));
+    assert_eq!(at.line, 4);
+
+    let whole = TestsChosen::File("tests/b.rhai".to_owned());
+    let of_a_file = rehearsal
+        .plays_chosen(&whole, &Stops::default(), |_| {})
+        .expect("a run");
+
+    assert_eq!(of_a_file.len(), 1);
+    assert_eq!(of_a_file[0].case.as_deref(), Some("also"));
+}
+
+#[test]
+fn a_run_asked_to_stop_ends_within_the_case_it_plays() {
+    let project = Project::holding(&[("tests/a.rhai", WAITS_AT_LENGTH)]);
+    let rehearsal = project.rehearsal();
+    let stops = Stops::default();
+    let mut played = 0;
+
+    let all = rehearsal
+        .plays_chosen(&TestsChosen::All, &stops, |turn| match turn {
+            TestTurn::Begins { .. } => stops.asks(),
+            TestTurn::Played(_) => played += 1,
+        })
+        .expect("a run");
+
+    assert!(all.is_empty());
+    assert_eq!(played, 0);
 }

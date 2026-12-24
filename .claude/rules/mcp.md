@@ -51,6 +51,8 @@ signals reach it. No window, and nothing sent but down the pipe.
   `mcp/nodes.rs`), and `read_project` lists them.
 - **`show_effect` checks and draws one without a scene** (`an_effect_pictured`, `effects.md`); faults are its answer,
   not a refusal, and need no device. `looked_at` and `metres_down` turn the eye.
+- `run_tests` plays the project's tests as saved, failing cases first, with no device; a cancelled call stops the case
+  being played (`game-tests.md`).
 - `check_project` reads what is saved and says which scenes are not (`scene.md`). No tool deletes a file.
 - Warnings, errors and script prints come with each answer (`Messages`).
 

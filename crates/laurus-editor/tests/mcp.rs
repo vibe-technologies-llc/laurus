@@ -1643,3 +1643,40 @@ fn what_is_not_there_and_a_flat_scene_are_refused_before_anything_is_set_down() 
 
     client.ends_well();
 }
+
+#[test]
+fn the_projects_own_tests_are_played_and_told_case_by_case() {
+    let scratch = Scratch::made();
+    let tests = scratch.project().join("tests");
+
+    fs::create_dir_all(&tests).expect("a folder");
+    fs::write(
+        tests.join("street.rhai"),
+        "let scene = \"scenes/street.toml\";\n\nfn holds() { print(\"walked\"); }\n\nfn falls() {\n    claim_equal(1, 2);\n}\n",
+    )
+    .expect("a test");
+
+    let mut client = scratch.client();
+
+    let all = client.does("run_tests", json!({}));
+    let one = client.does("run_tests", json!({ "name": "holds" }));
+    let none = client.is_refused("run_tests", json!({ "name": "gone" }));
+
+    assert_eq!(all["how_many"], 2, "{all}");
+    assert_eq!(all["how_many_fail"], 1, "{all}");
+    assert_eq!(all["cases"][0]["case"], "falls");
+    assert_eq!(all["cases"][0]["holds"], false);
+    assert_eq!(
+        all["cases"][0]["at"],
+        json!({ "file": "tests/street.rhai", "line": 6 })
+    );
+    assert!(
+        all["cases"][0]["says"]
+            .as_str()
+            .is_some_and(|says| says.contains("wanted 2")),
+        "{all}"
+    );
+    assert_eq!(all["cases"][1]["printed"], json!(["walked"]));
+    assert_eq!(one["how_many"], 1, "{one}");
+    assert!(none.contains("gone"), "{none}");
+}

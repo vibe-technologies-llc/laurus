@@ -165,6 +165,8 @@ pub enum Refusal {
     WasLeft,
     #[error("the game itself went wrong")]
     TheGameWentWrong,
+    #[error("the run was stopped")]
+    WasStopped,
 }
 
 #[derive(Clone, Copy)]
@@ -350,9 +352,10 @@ impl Refusal {
             Self::AnotherActionThan { .. } => Refuses::AnotherActionThan,
             Self::NoTape { .. } => Refuses::NoTape,
 
-            Self::PlaysTooLong { .. } | Self::WasLeft | Self::TheGameWentWrong => {
-                Refuses::PlayedNoMore
-            }
+            Self::PlaysTooLong { .. }
+            | Self::WasLeft
+            | Self::WasStopped
+            | Self::TheGameWentWrong => Refuses::PlayedNoMore,
         })
     }
 }

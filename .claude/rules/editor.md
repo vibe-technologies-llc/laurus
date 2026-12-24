@@ -414,6 +414,8 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
 - **What git says of the project is the Git pane** (`git.md`); changed files are marked by letter.
 - Errors and logs go to messages (`log.rs`, `panels/messages.rs`); only a failed window or renderer ends the editor.
 - An editor crash is written to `crashes/laurus-editor` (`scene.md`, *Crashes*) and said at next start, no dialog.
+- **Tests** (`panels/tests.rs`): the project's own, from *Run tests*; in no workspace, played by `testing.rs` off the
+  frame (`game-tests.md`).
 
 ## The Scripts pane
 

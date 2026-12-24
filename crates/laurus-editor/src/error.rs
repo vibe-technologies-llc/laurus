@@ -31,7 +31,7 @@ pub enum Error {
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
     #[error(
-        "{word} is not a pane: entities, view, scripts, parts, files, findings, git, messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips"
+        "{word} is not a pane: entities, view, scripts, parts, files, findings, tests, git, messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips"
     )]
     NoSuchPane { word: String },
     #[error("{word} is no workspace of the editor; it has build, animate, script and measure")]
@@ -244,6 +244,19 @@ pub enum Error {
     CheckerStopped { place: PathBuf },
     #[error("what {} names could not be worked out", place.display())]
     Checking {
+        place: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
+    #[error("the project's tests could not be played on a thread of their own")]
+    TesterNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that plays the tests of {} stopped before it was done", place.display())]
+    TesterStopped { place: PathBuf },
+    #[error("the tests of {} could not be played", place.display())]
+    Testing {
         place: PathBuf,
         #[source]
         source: Box<laurus_runtime::Error>,

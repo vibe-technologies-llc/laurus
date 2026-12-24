@@ -70,6 +70,7 @@ pub struct Scripts {
     pub reached: Arc<Reached>,
     reached_when: Option<ReachedWhen>,
     pub scripting: Option<Arc<Scripting>>,
+    of_tests: Option<(PathBuf, Arc<Scripting>)>,
     pub is_open: bool,
     pub is_typed_in: bool,
     pub shows_the_reference: bool,
@@ -109,6 +110,24 @@ impl Scripts {
         self.front = self.tabs.len() - 1;
 
         Ok(())
+    }
+
+    pub fn has_tests_in(&mut self, folder: Option<PathBuf>, mut scripting: Scripting) {
+        self.of_tests = folder.map(|folder| {
+            scripting.verbs.extend(scripting.of_tests.clone());
+
+            (whole(&folder), Arc::new(scripting))
+        });
+    }
+
+    pub fn scripting_for(&self, path: Option<&Path>) -> Option<Arc<Scripting>> {
+        match &self.of_tests {
+            Some((folder, of_tests)) if path.is_some_and(|path| path.starts_with(folder)) => {
+                Some(of_tests.clone())
+            }
+
+            _ => self.scripting.clone(),
+        }
     }
 
     pub fn front(&self) -> Option<&Tab> {

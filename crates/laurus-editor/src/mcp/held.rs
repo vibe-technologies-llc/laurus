@@ -1,14 +1,10 @@
 use std::{
     env, fs,
     path::{Component, Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
 };
 
 use laurus_asset::files;
-use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
+use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Stops};
 use laurus_scene::{Id, Registry, Written};
 use laurus_script::Scripting;
 use serde_json::Value;
@@ -29,7 +25,7 @@ const HOME: &str = "HOME";
 const THE_PROJECT: &str = "the project";
 
 #[derive(Clone, Debug, Default)]
-pub struct Halt(Arc<AtomicBool>);
+pub struct Halt(Stops);
 
 pub struct Open {
     pub scene: String,
@@ -51,11 +47,15 @@ pub struct Held {
 
 impl Halt {
     pub fn asks(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.asks();
     }
 
     pub fn is_asked(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.0.is_asked()
+    }
+
+    pub const fn stops(&self) -> &Stops {
+        &self.0
     }
 
     pub fn goes_on(&self) -> Result<()> {

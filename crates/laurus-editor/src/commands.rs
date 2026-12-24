@@ -236,6 +236,10 @@ pub const CHECK: Command = asks(
 .hinted(
     "Look for what is named and missing, what nothing names and what is larger than it need be",
 );
+pub const RUN_TESTS: Command = asks("Run tests", "", Icon::Flag, Needs::AProject, |bench, _| {
+    bench.asks.push(Ask::RunTests)
+})
+.hinted("Play the project's own tests and say which claims do not hold");
 pub const EXPORT: Command = asks(
     "Export project…",
     "",
@@ -615,7 +619,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 60] = [
+pub const ALL: [Command; 61] = [
     PLAY,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
@@ -667,6 +671,7 @@ pub const ALL: [Command; 60] = [
     PROJECT_SETTINGS,
     OPENS_FIRST,
     CHECK,
+    RUN_TESTS,
     EXPORT,
     PULL,
     PUSH,

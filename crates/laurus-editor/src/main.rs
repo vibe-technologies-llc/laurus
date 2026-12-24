@@ -119,6 +119,7 @@ mod speaking;
 #[cfg(target_os = "linux")]
 mod status;
 #[cfg(target_os = "linux")]
+mod testing;
 mod tiling;
 #[cfg(target_os = "linux")]
 mod timing;

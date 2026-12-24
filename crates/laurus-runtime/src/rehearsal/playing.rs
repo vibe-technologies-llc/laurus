@@ -13,6 +13,7 @@ use laurus_script::{Asks, Faults, Plays, Refusal, Said, Scripts, Telling, Told, 
 use parking_lot::Mutex;
 
 use super::{
+    Stops,
     fell::Fell,
     tape::{Held, Tape, Winding},
 };
@@ -39,6 +40,7 @@ pub struct Staged {
     pub folders: Folders,
     pub makes: Makes,
     pub frame: Duration,
+    pub stops: Stops,
 }
 
 type WentWrong = Arc<Mutex<Option<Fell>>>;
@@ -357,6 +359,10 @@ impl Playing {
     fn a_frame_passes(&mut self, most: Duration) -> std::result::Result<Duration, Refusal> {
         if self.is_left {
             return Err(Refusal::WasLeft);
+        }
+
+        if self.staged.stops.is_asked() {
+            return Err(Refusal::WasStopped);
         }
 
         let lasts = self

@@ -30,6 +30,7 @@ pub mod senses;
 pub mod settling;
 pub mod shaping;
 pub mod spoken;
+pub mod tests;
 pub mod tiling;
 pub mod timeline;
 pub mod touch;

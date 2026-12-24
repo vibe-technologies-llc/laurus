@@ -6,12 +6,14 @@ paths:
   - "crates/laurus-runtime/src/rehearsal/**"
   - "crates/laurus-runtime/tests/rehearsing.rs"
   - "crates/laurus/src/tested.rs"
+  - "crates/laurus-editor/src/testing.rs"
+  - "crates/laurus-editor/src/panels/tests.rs"
   - "scenes/parkour/tests/**"
 ---
 
 # A game's own tests
 
-A project says in its game's language what must hold, and `laurus test` plays it.
+A project says in its game's language what must hold, and `laurus test`, the editor and an agent play it.
 
 ```rhai
 let scene = "yard.toml";
@@ -60,6 +62,19 @@ fn the_gate_opens() {
 - `--tape <file>` records from a window (`Deck`), ending where the first scene is left.
 - `laurus film --tape` draws one as a film (`filming.md`).
 - Not on a tape: pointer positions, typed text, other players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
+
+## In the editor
+
+- The **Tests pane** (`testing.rs`, `panels/tests.rs`) lists files and their cases, each not run, running, held or
+  fallen with what `Fell` says, a line a row. All, the chosen file or case are run and stopped.
+- **They are listed and played on a thread** through `Rehearsal`, never on the editor's frame, with `Game::default()`.
+  They play what is on the disk, and the pane says so while something is unsaved. The list follows the files.
+- **Stopping reaches into the case**: `Stops` is asked about before every frame, and what was stopped is not told as
+  run. A case that only computes runs out of operations.
+- A click on a failure, or Enter on any row, opens the test's text in the Scripts pane at the line.
+- **The Scripts pane knows a test by its folder** (`Scripts::scripting_for`): there `VERBS_OF_TESTS` are coloured,
+  offered, told and in the reference.
+- An agent's `run_tests` plays all, or what a name means to `laurus test` (`mcp.md`).
 
 ## What a failure says
 

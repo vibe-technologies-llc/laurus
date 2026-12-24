@@ -12,8 +12,8 @@ use laurus_platform::{Cursor, Event, Key, Placed, Position, Press, Size, Steer, 
 use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
     Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
-    Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, Watched, Where, Wish,
-    Wrapped, begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
+    Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, TestsChosen, Watched, Where,
+    Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
     settings::{Change as Adjust, NETWORK},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
@@ -231,6 +231,7 @@ impl Editor {
             || self.panels.timeline.is_reading()
             || self.is_fetching()
             || self.bench.checking.is_awaited()
+            || self.bench.testing.is_awaited()
     }
 
     pub fn is_joined_by_everyone_asked(&self) -> bool {
@@ -849,12 +850,8 @@ impl Editor {
 
                 if self.bench.tried(opened).is_some()
                     && let Some(line) = at.line
-                    && let Some(tab) = self.bench.scripts.front_mut()
                 {
-                    let begins = tab.begins_at(line);
-
-                    tab.selects = Some(begins..begins);
-                    tab.shows = Some(begins);
+                    self.shows_the_line(line);
                 }
             }
 
@@ -872,6 +869,15 @@ impl Editor {
 
             _ if at.file == PROJECT => self.bench.asks.push(Ask::OfTheProject),
             _ => self.bench.asks.push(Ask::Reveal(at.file.clone())),
+        }
+    }
+
+    fn shows_the_line(&mut self, line: usize) {
+        if let Some(tab) = self.bench.scripts.front_mut() {
+            let begins = tab.begins_at(line);
+
+            tab.selects = Some(begins..begins);
+            tab.shows = Some(begins);
         }
     }
 
@@ -1081,6 +1087,20 @@ impl Editor {
             }
 
             Ask::GoTo(at) => self.goes_to_what_says_it(&at),
+
+            Ask::GoToLine { path, line } => {
+                let opened = self.bench.scripts.opens(&path);
+
+                if self.bench.tried(opened).is_some() {
+                    self.shows_the_line(line);
+                    self.brings_up = Some(Pane::Scripts);
+                }
+            }
+
+            Ask::RunTests => {
+                self.bench.testing.runs(TestsChosen::All);
+                self.brings_up = Some(Pane::Tests);
+            }
 
             Ask::Check => {
                 self.bench.checks_again();
@@ -2453,6 +2473,7 @@ impl Overseer for Editor {
         self.finishes_exporting();
         self.finishes_filming();
         self.follows_the_checking();
+        self.bench.follows_the_testing();
         self.bench.takes_in_what_was_fetched();
         self.hears_of_git(around.events, around.passed);
 

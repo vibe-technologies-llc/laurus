@@ -3,7 +3,7 @@ use std::{
     error::Error,
 };
 
-use laurus_runtime::{Found, Uses, Where};
+use laurus_runtime::{Found, Rehearsed, Uses, Where};
 use laurus_scene::{
     Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry, Scene,
     Standing, View, Written,
@@ -25,6 +25,8 @@ pub const MOST_LETTERS_OF_A_TEXT: usize = 2000;
 
 const A_FILE: &str = "a file of the project, which model.wears names";
 const MOST_VIEWS: usize = 50;
+const MOST_CASES_TOLD: usize = 200;
+const MOST_LINES_SAID_BY_A_CASE: usize = 20;
 const MOST_MESSAGES: usize = 200;
 
 #[derive(Clone, Debug, Default)]
@@ -195,6 +197,58 @@ pub fn kept(keeps: &BTreeMap<String, Said>) -> Value {
             })
             .collect(),
     )
+}
+
+fn case_told(rehearsed: &Rehearsed) -> Value {
+    let Rehearsed {
+        file,
+        case,
+        seconds,
+        printed,
+        fell,
+    } = rehearsed;
+
+    let mut told = json!({
+        "file": file,
+        "case": case,
+        "holds": fell.is_none(),
+        "seconds": seconds,
+    });
+
+    if !printed.is_empty() {
+        let shown: Vec<&String> = printed.iter().take(MOST_LINES_SAID_BY_A_CASE).collect();
+
+        told["printed"] = json!(shown);
+    }
+
+    if let Some(fell) = fell {
+        told["says"] = fell.to_string().into();
+
+        if let Some((file, at)) = fell.stands_at() {
+            told["at"] = json!({ "file": file, "line": at.line });
+        }
+    }
+
+    told
+}
+
+pub fn rehearsed(all: &[Rehearsed]) -> Value {
+    let (fallen, held): (Vec<&Rehearsed>, Vec<&Rehearsed>) =
+        all.iter().partition(|rehearsed| rehearsed.fell.is_some());
+    let how_many_fail = fallen.len();
+
+    let cases: Vec<Value> = fallen
+        .into_iter()
+        .chain(held)
+        .take(MOST_CASES_TOLD)
+        .map(case_told)
+        .collect();
+
+    json!({
+        "cases": cases,
+        "how_many": all.len(),
+        "how_many_fail": how_many_fail,
+    })
 }
 
 pub fn said(error: &dyn Error) -> String {

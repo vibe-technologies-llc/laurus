@@ -114,6 +114,8 @@ fn a_project(scratch: &Scratch) -> PathBuf {
     );
     write("street.toml", STREET);
     write("lamp.rhai", "let speed = 1.0;\n");
+    fs::create_dir_all(project.join("tests")).expect("a folder");
+    write("tests/lamp.rhai", "fn holds() { claim(true); }\n");
     write(
         "sparks.toml",
         "laurus = \"effect\"\nversion = 1\n\n[nodes.sparks]\nis = \"emitter\"\nmotion = \"gone\"\n",
@@ -176,6 +178,7 @@ fn seeds() -> Vec<String> {
         ("check_script", json!({ "file": "lamp.rhai" })),
         ("check_project", json!({ "contains": "p", "limit": 5 })),
         ("check_project", json!({ "file": "lamp.rhai" })),
+        ("run_tests", json!({ "name": "lamp" })),
         ("scripting_reference", json!({ "topic": "place" })),
     ]
     .iter()

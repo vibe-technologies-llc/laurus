@@ -311,12 +311,14 @@ struct Reads<'a> {
     tongue: Tongue,
 }
 
-type Lately = Option<(Tongue, String, Arc<Lexed>)>;
+type Lately = Option<((Tongue, usize), String, Arc<Lexed>)>;
 
 impl<'a> Reads<'a> {
     fn lexed(&self, cached: &mut Lately, text: &str) -> Arc<Lexed> {
+        let read_as = (self.tongue, self.scripting.verbs.len());
+
         match cached {
-            Some((tongue, of, lexed)) if *tongue == self.tongue && of == text => lexed.clone(),
+            Some((as_it_was, of, lexed)) if *as_it_was == read_as && of == text => lexed.clone(),
 
             _ => {
                 let lexed = Arc::new(match self.tongue {
@@ -324,7 +326,7 @@ impl<'a> Reads<'a> {
                     Tongue::Slang => Lexed::of_tokens(slang::tokens_in(text)),
                 });
 
-                *cached = Some((self.tongue, text.to_owned(), lexed.clone()));
+                *cached = Some((read_as, text.to_owned(), lexed.clone()));
                 lexed
             }
         }
@@ -496,7 +498,8 @@ impl Writing {
             );
         }
 
-        if let Some(scripting) = scripts.scripting.clone()
+        if let Some(scripting) =
+            scripts.scripting_for(scripts.front().map(|tab| tab.path.as_path()))
             && scripts.shows_the_reference
         {
             ui.painter().rect_filled(between, 0.0, look::UNDER_ALL);
@@ -609,7 +612,8 @@ impl Writing {
     }
 
     fn writes(&mut self, ui: &mut Ui, scripts: &mut Scripts, asks: &mut Vec<Ask>, now: f64) {
-        let Some(scripting) = scripts.scripting.clone() else {
+        let Some(scripting) = scripts.scripting_for(scripts.front().map(|tab| tab.path.as_path()))
+        else {
             look::nothing(
                 ui,
                 Icon::Script,
