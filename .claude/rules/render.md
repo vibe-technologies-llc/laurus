@@ -215,6 +215,16 @@ How true it is, by the tests that hold it, none of whose numbers are a known stu
   for each query a program names, 2 KB of what a group shares, before it leaves out a branch never taken. The walk's, never asked, left room for two waves of `glinted` at a time instead of five, and it took a third longer.
   For the same reason the steps of the walk and both ends of its chord are cast from one place in one loop (`wanders`). Programs joined with materials' code always have the walk in them.
 
+What it costs, on a Radeon RX 9070 XT at 2560 by 1440 walked through, in ms a frame beside other work, before there was any and after. Where nothing seeps: `scenes/bistro.toml` 72.7 and 72.4 traced, 12.6 and 12.5
+rasterized; `scenes/bistro-fog.toml` 84.8 and 85.0 traced; `scenes/fabrics.toml`, which has sheens, 10.1 and 10.1 traced, 2.46 and 2.50 rasterized. `scenes/skins.toml`, against the same with nothing seeping in its materials:
+
+| | `seeped` | `bounced` | `lit` | `sunk`, `risen` and `surfaced` | in all |
+|---|---|---|---|---|---|
+| "All of it", traced | 0.55 | 1.04 to 1.43 | 2.19 to 2.52 | | 10.9 to 12.1 |
+| "The marble", close, traced | 1.09 | 1.28 to 1.82 | 2.30 to 2.74 | | 11.8 to 13.7 |
+| "All of it", rasterized | | | | 0.28 | 2.69 to 2.99 |
+| "The marble", close, rasterized | | | | 0.57 | 2.98 to 3.34 |
+
 - **Not there**: where light leaves, a material of code is asked neither for its normal nor for its numbers, only where it enters: the corners' own normal and the material's own relief are used. By raster what is off the
   screen or hidden is not spread, and light comes through the way the surface faces and no other. What a mirror played shows of it loses about a tenth, as what is smooth mirrors is repaid by no filter. There is no layer
   within that differs from the rest, such as bone under a hand.
