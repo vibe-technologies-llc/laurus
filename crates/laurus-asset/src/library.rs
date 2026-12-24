@@ -14,6 +14,7 @@ use laurus_core::{Further, Through, span};
 
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
+    along::{Drawn, Part},
     breaking::{Cutting, chipped},
     cells::{ReadAs, Tags},
     error::{Error, Result},
@@ -176,6 +177,10 @@ fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
         .collect();
 
     named(kind, CUT_AS, &parts)
+}
+
+fn name_of_a_part_along(part: &Part) -> [u8; BYTES_OF_A_NAME] {
+    named(b"drawn along a curve", MODELS_COOKED_AS, &[&part.name])
 }
 
 fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
@@ -473,6 +478,43 @@ impl Library {
         if !self.is_packed() {
             MODELS.keeps(&path, &it.pressed())?;
         }
+
+        Ok(Cooked {
+            name,
+            made: Made::JustNow,
+            tidied: None,
+            it,
+        })
+    }
+
+    pub fn part_along(
+        &self,
+        drawn: &Drawn,
+        part: &Part,
+        how_far: Option<HowFar<'_>>,
+    ) -> Result<Cooked<Begun>> {
+        self.wanted.still()?;
+
+        let name = name_of_a_part_along(part);
+        let path = self.path_of_model(&name);
+
+        if let Ok(it) = begun_on_a_shelf(&path, how_far) {
+            return Ok(Cooked::before(name, it));
+        }
+
+        let it = {
+            let _cooks = span("cook a part drawn along a curve");
+
+            drawn.strip(part).cooked().unwrap_or_default()
+        };
+
+        if !self.is_packed() {
+            MODELS.keeps(&path, &it.pressed())?;
+        }
+
+        let it = how_far
+            .and_then(|_| begun_on_a_shelf(&path, how_far).ok())
+            .unwrap_or_else(|| Begun::of_a_whole(it));
 
         Ok(Cooked {
             name,

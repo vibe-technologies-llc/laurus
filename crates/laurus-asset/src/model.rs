@@ -105,6 +105,37 @@ pub struct Material {
     pub sheen: Option<Sheen>,
 }
 
+impl Material {
+    pub const PLAIN: Self = Self {
+        colour: Textured {
+            factor: [1.0; 4],
+            texture: None,
+        },
+        surface: Surface::MetalAndRoughness {
+            metalness: 0.0,
+            roughness: 1.0,
+            texture: None,
+        },
+        glow: Textured {
+            factor: [0.0; 3],
+            texture: None,
+        },
+        relief: Textured {
+            factor: 1.0,
+            texture: None,
+        },
+        cut: Cut::Nothing,
+        transmission: 0.0,
+        index: 1.5,
+        inside: Inside::Nothing,
+        lets_through: 0.0,
+        reflects: Reflects::AS_ITS_INDEX_SAYS,
+        sets: Sets::THE_CORNERS_OWN,
+        said_to_be: None,
+        sheen: None,
+    };
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mesh {
     pub grid: Grid,

@@ -15,8 +15,10 @@ pub struct OnARail {
     pub leads: DVec3,
 }
 
-fn between(points: [DVec3; 4], share: f64) -> DVec3 {
-    let [before, from, to, after] = points;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch([DVec3; 4]);
+
+fn between(Stretch([before, from, to, after]): Stretch, share: f64) -> DVec3 {
     let knot = |one: DVec3, other: DVec3| one.distance(other).sqrt().max(LEAST_KNOT);
 
     let first = knot(before, from);
@@ -41,14 +43,14 @@ fn between(points: [DVec3; 4], share: f64) -> DVec3 {
     )
 }
 
-impl Rail {
-    pub fn through(points: &[DVec3], closes: bool) -> Self {
-        let points = &points[..points.len().min(MOST_POINTS)];
-        let Some(first) = points.first() else {
-            return Self::default();
-        };
-
+impl Stretch {
+    pub fn all_through(points: &[DVec3], closes: bool) -> Vec<Self> {
         let count = points.len();
+
+        if count == 0 {
+            return Vec::new();
+        }
+
         let closes = closes && count > 2;
 
         let point = |index: isize| {
@@ -64,15 +66,30 @@ impl Rail {
         };
         let stretches = if closes { count } else { count - 1 };
 
+        (0..stretches as isize)
+            .map(|stretch| Self([-1, 0, 1, 2].map(|by| point(stretch + by))))
+            .collect()
+    }
+
+    pub fn at(self, share: f64) -> DVec3 {
+        between(self, share)
+    }
+}
+
+impl Rail {
+    pub fn through(points: &[DVec3], closes: bool) -> Self {
+        let points = &points[..points.len().min(MOST_POINTS)];
+        let Some(first) = points.first() else {
+            return Self::default();
+        };
+
         let mut walked = vec![(0.0, *first)];
         let mut far = 0.0;
         let mut was = *first;
 
-        for stretch in 0..stretches as isize {
-            let around = [-1, 0, 1, 2].map(|by| point(stretch + by));
-
+        for stretch in Stretch::all_through(points, closes) {
             for sample in 1..=SAMPLES_BETWEEN_POINTS {
-                let is = between(around, sample as f64 / SAMPLES_BETWEEN_POINTS as f64);
+                let is = stretch.at(sample as f64 / SAMPLES_BETWEEN_POINTS as f64);
 
                 far += was.distance(is);
                 was = is;

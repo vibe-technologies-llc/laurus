@@ -1,3 +1,4 @@
+mod along;
 mod block;
 mod breaking;
 mod cells;
@@ -30,6 +31,10 @@ mod tidied;
 mod worked;
 
 pub use crate::{
+    along::{
+        Drawn as DrawnAlong, Knot, MOST_IN_A_ROW, Outline, Part as PartAlong, Skin as SkinAlong,
+        Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong, row_along,
+    },
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},

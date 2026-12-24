@@ -17,7 +17,12 @@ use laurus_core::{
 use rayon::prelude::*;
 
 use crate::{
-    clusters::{borders::that_must_stay, climb::climbed, pages::laid_in_pages, surface::Surface},
+    clusters::{
+        borders::{open_places_of, that_must_stay},
+        climb::climbed,
+        pages::laid_in_pages,
+        surface::Surface,
+    },
     error::Result,
     model::{Mesh, Model, Placing},
     packed::{Reader, Told, Writer},
@@ -238,6 +243,23 @@ fn hierarchies_of(
         .collect()
 }
 
+fn hierarchy_that_keeps_its_borders(mesh: &Mesh) -> Hierarchy {
+    if mesh.deforms() {
+        return Hierarchy::default();
+    }
+
+    let _cuts = span("cut a mesh into clusters");
+
+    let surface = Surface::of(mesh);
+    let mut stays = vec![false; surface.places_met];
+
+    for place in open_places_of(&surface) {
+        stays[place as usize] = true;
+    }
+
+    climbed(&surface, mesh.grid, &stays)
+}
+
 impl Mesh {
     fn is_drawn_by(&mut self, hierarchy: &Hierarchy) {
         (self.hierarchy, self.pages) = laid_in_pages(hierarchy);
@@ -267,6 +289,16 @@ impl Model {
                     .collect()
             })
             .collect()
+    }
+
+    pub(crate) fn in_hierarchies_that_keep_their_borders(mut self) -> Self {
+        for mesh in &mut self.meshes {
+            let hierarchy = hierarchy_that_keeps_its_borders(mesh);
+
+            mesh.is_drawn_by(&hierarchy);
+        }
+
+        self
     }
 
     pub fn in_hierarchies(mut self) -> Self {

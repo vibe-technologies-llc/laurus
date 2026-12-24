@@ -6,7 +6,7 @@ use std::{
 use glam::{Vec2, Vec3};
 use laurus_core::{
     BYTES_OF_A_CORNER, Besides, Cluster, Hierarchy, Hold, MOST_CORNERS_OF_A_CLUSTER,
-    MOST_TRIANGLES_OF_A_CLUSTER, OneCluster, Seen, Sets, spot_of_a_corner,
+    MOST_TRIANGLES_OF_A_CLUSTER, OneCluster, Seen, spot_of_a_corner,
 };
 
 use super::{
@@ -17,40 +17,11 @@ use super::{
     surface::Surface,
 };
 use crate::{
-    model::{
-        Cut, Follows, Inside, Material, Mesh, Model, Placing, Reflects, Surface as Finish, Textured,
-    },
+    model::{Follows, Material, Mesh, Model, Placing},
     tidied::{Place, Rough, Spots, place_of},
 };
 
-const PLAIN: Material = Material {
-    colour: Textured {
-        factor: [1.0; 4],
-        texture: None,
-    },
-    surface: Finish::MetalAndRoughness {
-        metalness: 0.0,
-        roughness: 1.0,
-        texture: None,
-    },
-    glow: Textured {
-        factor: [0.0; 3],
-        texture: None,
-    },
-    relief: Textured {
-        factor: 1.0,
-        texture: None,
-    },
-    cut: Cut::Nothing,
-    transmission: 0.0,
-    index: 1.5,
-    inside: Inside::Nothing,
-    lets_through: 0.0,
-    reflects: Reflects::AS_ITS_INDEX_SAYS,
-    sets: Sets::THE_CORNERS_OWN,
-    said_to_be: None,
-    sheen: None,
-};
+const PLAIN: Material = Material::PLAIN;
 
 const IN_PLACE: [[f32; 4]; 3] = [
     [1.0, 0.0, 0.0, 0.0],

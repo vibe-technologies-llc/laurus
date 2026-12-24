@@ -34,7 +34,7 @@ pub use crate::{
     hold::{BYTES_OF_A_HOLD, Hold},
     morph::{Morph, PackedShift, Shift, WORDS_OF_A_SHIFT},
     property::{MOST_PROPERTIES, PictureOf, Property, PropertyKind, SharedKind},
-    rail::{MOST_POINTS, OnARail, Rail},
+    rail::{MOST_POINTS, OnARail, Rail, Stretch},
     reading::{Asking, Asks, Is, Read, ReadId, Reading, Slid, Typed},
     spans::{
         Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Running, Span, Spanning, are_spans_recorded,
