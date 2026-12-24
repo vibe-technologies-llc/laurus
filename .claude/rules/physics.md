@@ -108,7 +108,8 @@ allow is read from the parts alone.
   lets through and what the car's `layer` passes. What is strewn is not met
   (`a_wheel_touches_solid_ground_within_its_travel_and_hangs_past_it`).
 - **`Groundwork` is what a foot stands on** (`groundwork.rs`): every solid as its parts have it, sorted by where it is, so a
-  ray meets what is near it alone. `groundwork_is_laid` keeps it, only while a scene has a `foot`, and builds again just
+  ray meets what is near it alone. `groundwork_is_laid` keeps it, only while a scene has a `foot`, water or something laid on the ground
+  (`along.md`, for which it is kept while played too), and builds again just
   the solids that were moved, changed, brought in or taken out. Which of them are ground is asked as a game asks it, and a
   flat scene has none (`ground_is_met_as_the_parts_have_it_and_follows_what_is_moved_taken_out_or_let_through`).
 - **`Hanging` is how both climb**: the world itself or a system's `Whereabouts`, so what a system finds above and below an
@@ -365,6 +366,9 @@ has more than four corners, lays the whole of one over the whole of the other an
 what each contact pressed with goes on to the one that takes its place. Sides of three and four corners are left as parry has them: boxes, triangles and all that is felt in a
 plane. Upstream it would be mended by taking all the corners there, or the four that span the most, and then this goes.
 
+**An entity with a `LaidForm` and neither a model nor a terrain is solid by that form**, whatever `shape` its `solid` names, and by nothing while it is
+not there yet (`what_is_laid_on_an_entity_is_its_shape_whatever_shape_its_solid_names`). What is drawn out along a curve is felt so (`along.md`).
+
 ## What is strewn
 
 A `strewn` part with a `solid` beside it makes each plant solid, its size that of the plant as its model is and grown with
@@ -380,6 +384,8 @@ it (`thickets.rs`, `plants.md`).
   is met: some five microseconds for eight metres of a wood, so a shot of a hundred metres is well under a tenth of
   a millisecond and one that skims a kilometre of it about one. What goes straight through the world (`room_toward`, what is heard) meets
   what stands alone.
+- **What stands in a row along a curve is a `Thicket` too** (`along.md`), of several models, each solid by its own, and stands with its own entity
+  (`each_of_a_row_is_solid_by_its_own_model_where_the_row_itself_stands`).
 - **What grows is asked through `Grows`**, which knows nothing of terrains; the runtime answers from the sowing that is
   drawn, so nothing is stored or sent. All of them are the one entity, which is what is met and touched.
 - Such an entity is no solid of its own: `bodies_take_their_places` passes it by.

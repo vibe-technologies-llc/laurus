@@ -164,7 +164,7 @@ Everyone in a session sees the same one, a quarter of a second later where they 
   `point`s right below the dolly by their `rank`: a centripetal Catmull-Rom, which has no loops or cusps where points
   are unevenly apart, walked by its length (`Rail`), so a share of it is a share of its metres. `MOST_POINTS` are read.
   It is called a dolly since `rail` is a joint of the physics. `Rail` lies in `laurus-core` and `point` in `laurus-scene`, since a
-  river runs through points as well (`water.md`).
+  river runs through points as well (`water.md`), and fences and walls do (`along.md`).
 - `faces_along` turns it the way it is led, `sees` keeps its face to an entity, level.
 - **Regions, feet and the detail of a terrain follow the camera and not who plays** (`from_where_one_looks`, `films_from`).
   Of two that play at once, the first by its id films.
@@ -282,6 +282,6 @@ it last showed, else the first of the scene.
   (`who_flies_while_looking_through_the_shots_goes_on_from_there_with_their_own_lens`).
 - **What is added is added at the playhead**, a shot and a dolly where the view stands, a point after the one chosen
   (`adds_a_point`), a lane with one key of what the scene says.
-- **A dolly is drawn in the viewport** (`Dollies`) as the runtime works it out (`Stage::led_by`), and its points are entities with a
+- **A dolly is drawn in the viewport** (`Dollies`), with all else that goes along a curve (`along.md`), as the runtime works it out (`Stage::led_by`), and its points are entities with a
   mark each, chosen and dragged as everything else that has a place
   (`a_dolly_is_drawn_in_the_view_and_its_points_are_dragged_there`).

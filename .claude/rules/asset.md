@@ -682,7 +682,7 @@ took 0.8, in 2.5 where it took 0.9 in a debug build. Measured and passed over: *
   first with sides no longer than so many texels. One kept in one piece, as the first two versions were, is read whole,
   stepped up and written again as they are today, unless it is in a pack, with the versions it was cooked by left as they
   were (`a_texture_kept_in_one_piece_is_read_by_its_levels_and_kept_so_from_then_on`).
-- **There are six shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
+- **There are six shelves** (`Shelf`, `library/shelf.rs`): `models`, where the parts drawn out along a curve lie too (`along.md`), `textures`, which models name,
   `pictures`, textures cooked for themselves as a ground's are (`Library::picture`, `Library::levels_of_a_picture`), kept apart because no model
   would name them and they would look like orphans, `portraits`, `panoramas` (`Library::levels_of_a_sky`, `PANORAMAS_COOKED_AS`), and `surfaces`, what a project's own code compiled to
   (`Library::worked_surface`, `SURFACES_WORKED_AS`, `materials.md`), named by a digest of its texts. Beside them `desk` is where that is compiled, a folder at a time that goes as the compile ends. One found among the textures is copied over rather
