@@ -51,7 +51,7 @@ graph, the exceptions, the names set aside, the list of decoders) is in the test
 | Module | Holds | Rules file |
 |---|---|---|
 | `comments` | no source carries a comment | `rust-style.md` |
-| `manifests` | pinning, inheritance, lints, membership, no minimum toolchain, no doctests | `dependencies.md` |
+| `manifests` | pinning, inheritance, lints, membership, no minimum toolchain, no doctests, no profile with incremental off | `dependencies.md` |
 | `layering` | no crate reaches one the graph keeps from it | `dependencies.md` |
 | `rules` | a rule names only code that is written | `rust-style.md` |
 | `variables` | every `LAURUS_*` variable the source names is in `README.md`, and every one it lists is named | `build.md` |
@@ -223,7 +223,10 @@ native builds is never restored there.
   their own and are long to compile (the manifest lists them) stay at 0. Debug info was a third of what lay in `target`, so
   a panic names its file and line but the lines of a backtrace are left out; `CARGO_PROFILE_DEV_DEBUG=line-tables-only`
   brings them back for one build, as does `profiling`.
-- `release`: `opt-level = 3`, one codegen unit, thin LTO, symbols stripped, `panic = "abort"`.
+- `quick`: `release` for whoever works on the engine, and what every picture of a change is taken with. **It is built incrementally**, with no LTO and many
+  codegen units. Cargo builds `release` anew at each edit unless told otherwise, and `rustc` refuses incremental together with LTO, so it is a profile of its own.
+  **Incremental is never turned off**: no `incremental = false` in a profile (`a_profile_that_turns_incremental_builds_off_is_refused`) and no variable that does the same.
+- `release`: what is shipped, and what a frame is timed in. `opt-level = 3`, one codegen unit, thin LTO, symbols stripped, `panic = "abort"`.
   **A panic ends the process**, so nothing a script, a file or the network supplies may reach
   one: a clamp with bounds from outside sorts them first, and a budget, not `catch_unwind`,
   stops a runaway script.

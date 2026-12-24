@@ -272,6 +272,21 @@ fn a_library_that_would_run_doctests_is_refused() {
 }
 
 #[test]
+fn a_profile_that_turns_incremental_builds_off_is_refused() {
+    let with = |incremental: bool| {
+        format!("{ROOT_MANIFEST}\n[profile.quick]\nincremental = {incremental}\n")
+    };
+
+    assert_eq!(found_in(&with(true), CORE_MANIFEST, VK_MANIFEST), []);
+    assert_eq!(
+        found_in(&with(false), CORE_MANIFEST, VK_MANIFEST),
+        [Fault::IncrementalOff {
+            profile: "quick".to_owned(),
+        }]
+    );
+}
+
+#[test]
 fn a_manifest_that_is_not_toml_is_an_error_naming_it() {
     let refused =
         xtask::manifests::Manifest::parsed("crates/broken/Cargo.toml", "[package\n", true);

@@ -222,7 +222,7 @@ Decided; do not propose again without new evidence.
   crate's integration tests are one binary, `suite`, a module a file, so `edges::` runs one file. **Not
   `-p <crate>`**: it builds most dependencies a second time, with other features (`build.md`).
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
-- `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
+- `cargo run --profile quick -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
   `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself,
   `-- serve <scene>` plays one with no window for others to join, `--hosts` and `--join <address or code>` in a window, `--network good|poor|far|<numbers>` with any of them for a bad network on purpose,
   `-- rendezvous` lets hosts be found, and `--rendezvous <address>` or `rendezvous` in `preferences.toml` says which to ask (`net.md`), `-- cook [project]` cooks all it needs ahead, `-- check [project|scene]` says what is named and missing, what nothing names and what is larger than it need be, and fails where something is broken, `-- words [project]` says what its tables of words lack, and `--out <folder>` and `--in <file or folder>` take them out as `.po` for translators and in again (`interface.md`), `-- test [project] [name]` plays its own tests with no window and says which claims do not hold, and `-- <scene> --tape <file>` writes a game played down for them (`game-tests.md`), `-- pack <folder> [--name …]` makes a pack of a folder for projects to take in and `-- sweep [--remove] [--days n]` frees what the library no longer needs
@@ -232,8 +232,9 @@ Decided; do not propose again without new evidence.
   `--shows <aspect>` of one part of it alone (`render.md`), `--lighting rasterized` lit by raster and not by paths, `--language ar` in a language of its tables or `en-XA` in a made-up one that shows what is in no table or does not fit (`interface.md`), `--voices de` heard in one of its voices and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do, `--reference <folder>` writes it with an example of each as Markdown and
   HTML and `--definitions <folder>` as rhai's definitions for an editor's language server (`script.md`).
-- `cargo run --release -p laurus-editor -- <scene>` edits one, and with none it opens on the hub; `--picture file.png`
+- `cargo run --profile quick -p laurus-editor -- <scene>` edits one, and with none it opens on the hub; `--picture file.png`
   draws the editor into a file instead, which is how a change to it is looked at (`editor.md`).
+- **Work with `--profile quick`, never `--release`**: it is `release` built incrementally. `--release` is for what is shipped and for timing a frame (`build.md`).
 - `cargo build --profile profiling`: release with symbols. A `dev` build has no debug info (`build.md`).
 - A window of either on the person's own screen is for when they ask: the skill `run-laurus`
   finds the session's environment and stops what it started by pid.

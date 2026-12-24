@@ -175,6 +175,9 @@ pub enum Fault {
     Doctests {
         manifest: PathBuf,
     },
+    IncrementalOff {
+        profile: String,
+    },
 }
 
 impl fmt::Display for Fault {
@@ -257,6 +260,13 @@ impl fmt::Display for Fault {
                     manifest.display()
                 )
             }
+
+            Self::IncrementalOff { profile } => {
+                write!(
+                    formatter,
+                    "[profile.{profile}] turns incremental builds off"
+                )
+            }
         }
     }
 }
@@ -266,6 +276,7 @@ pub fn faults(workspace: &Workspace, unsafe_exceptions: &[&str]) -> Vec<Fault> {
 
     pins(workspace, &mut found);
     membership(workspace, &mut found);
+    profiles(workspace, &mut found);
 
     for member in &workspace.members {
         inheritance(member, &mut found);
@@ -378,6 +389,18 @@ fn membership(workspace: &Workspace, found: &mut Vec<Fault>) {
         found.push(Fault::FolderNotAMember {
             folder: folder.clone(),
         });
+    }
+}
+
+fn profiles(workspace: &Workspace, found: &mut Vec<Fault>) {
+    let profiles = within(&workspace.root.table, &["profile"]).and_then(Value::as_table);
+
+    for (profile, says) in profiles.into_iter().flatten() {
+        if within_value(says, "incremental") == Some(&Value::Boolean(false)) {
+            found.push(Fault::IncrementalOff {
+                profile: profile.clone(),
+            });
+        }
     }
 }
 

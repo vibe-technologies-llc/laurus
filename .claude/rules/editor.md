@@ -263,7 +263,7 @@ unpacked until a sample is opened.
 - Cargo runs the script again only when a file of `scenes/` or the script changed, and the editor is compiled again after it.
 
 **Their pictures are `scenes/pictures/<name>.webp`**, 480 by 272 and about ten kilobytes each, taken by
-`cargo run --release -p laurus -- samples [name]...` from the root of the repository: all of them, or those named, each
+`cargo run --profile quick -p laurus -- samples [name]...` from the root of the repository: all of them, or those named, each
 captured until its grain is too fine to be seen, from the view and at the moment its `Sample` says (`sample_pictured`). They are made again when a
 scene comes to look otherwise, by hand and on a machine that has the large models among its sources. They are
 illustrations and no golden images: a test asks only that each is there and small, and none compares one.

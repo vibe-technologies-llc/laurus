@@ -10,8 +10,8 @@ look at what a change does to the picture, write a PNG and read it, no window an
 needed:
 
 ```bash
-cargo run --release -p laurus -- capture sponza --out /path/to/scratch/sponza.png
-cargo run --release -p laurus-editor -- sponza --picture /path/to/scratch/editor.png
+cargo run --profile quick -p laurus -- capture sponza --out /path/to/scratch/sponza.png
+cargo run --profile quick -p laurus-editor -- sponza --picture /path/to/scratch/editor.png
 ```
 
 `capture --shows <aspect>` shows one part of the picture (`-- aspects` lists them). The window
@@ -42,7 +42,7 @@ session to show on: stop and say so; do not start a compositor on the person's b
 
 ## Play a scene or open the editor
 
-Build the profile the binary runs from first (`cargo build --release -p laurus -p laurus-editor`),
+Build the profile the binary runs from first (`cargo build --profile quick -p laurus -p laurus-editor`),
 then start it in a session of its own, writing its pid to a file so it can be stopped by that pid
 alone. Shell variables do not carry from one Bash call to the next, so recover the session
 environment and start the engine in the same call:
@@ -50,13 +50,13 @@ environment and start the engine in the same call:
 ```bash
 export RUN=/path/to/scratch/run
 mkdir -p "$RUN"
-setsid sh -c 'echo $$ > "$RUN/laurus.pid"; exec ./target/release/laurus sponza' \
+setsid sh -c 'echo $$ > "$RUN/laurus.pid"; exec ./target/quick/laurus sponza' \
     > "$RUN/laurus.log" 2>&1 < /dev/null &
 sleep 2
 cat "$RUN/laurus.pid"
 ```
 
-The editor is the same with `./target/release/laurus-editor sponza`. A scene is a file of `scenes/`
+The editor is the same with `./target/quick/laurus-editor sponza`. A scene is a file of `scenes/`
 by name, a path, or a project's folder; `laurus help` and `laurus-editor help` list the flags.
 `setsid` and the `exec` are load-bearing: a plain `&` dies with the tool call's shell, and the
 `exec` makes the recorded pid the engine's own. `LAURUS_LOG=laurus_runtime=debug` in front of the

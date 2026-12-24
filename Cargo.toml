@@ -278,6 +278,13 @@ lto = "thin"
 strip = "symbols"
 panic = "abort"
 
+[profile.quick]
+inherits = "release"
+incremental = true
+codegen-units = 256
+lto = "off"
+strip = "debuginfo"
+
 [profile.profiling]
 inherits = "release"
 strip = false
