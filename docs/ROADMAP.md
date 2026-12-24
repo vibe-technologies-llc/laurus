@@ -33,7 +33,6 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
-1. A bright patch that spreads as a game is played.
-2. A coat over paint, and metal with a grain.
-3. What comes to rest, and many things afloat.
-4. What is mirrored, lit by raster.
+1. A coat over paint, and metal with a grain.
+2. What comes to rest, and many things afloat.
+3. What is mirrored, lit by raster.
