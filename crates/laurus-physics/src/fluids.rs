@@ -1,4 +1,4 @@
-use std::{borrow::Borrow, collections::HashMap, ptr};
+use std::{borrow::Borrow, collections::HashMap, mem, ptr};
 
 use bevy_ecs::{
     change_detection::{DetectChanges, Ref},
@@ -12,7 +12,8 @@ use laurus_scene::{Clock, Kind, Standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
     prelude::{
-        Aabb, Collider, ColliderHandle, InteractionGroups, QueryFilter, RigidBody, RigidBodyHandle,
+        Aabb, Collider, ColliderHandle, InteractionGroups, Pose, QueryFilter, RigidBody,
+        RigidBodyHandle,
     },
 };
 
@@ -24,6 +25,7 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     parts::Walker,
     physics::{InSolids, Physics, are_legs, is_a_piece, owner, turn_of, volume_of, wide},
+    poured::{Lay, Vessel},
     rivers::Rivers,
     stirs::Stirs,
     swells::{Seas, Sheet, Swells},
@@ -57,6 +59,7 @@ laurus_scene::part! {
 
 type Together = HashMap<[i64; 3], Ridden>;
 
+#[derive(PartialEq)]
 pub(crate) struct Push {
     pub(crate) at: DVec3,
     pub(crate) impulse: DVec3,
@@ -67,6 +70,7 @@ pub(crate) enum Within<'a> {
     Solid {
         solid: &'a Collider,
         handle: ColliderHandle,
+        stands: Pose,
     },
     Tiles(Pool<'a>),
     Course {
@@ -76,6 +80,7 @@ pub(crate) enum Within<'a> {
     Basin(&'a Room),
 }
 
+#[derive(Clone, Copy)]
 pub struct Flow<'a> {
     within: Within<'a>,
     density: f64,
@@ -182,7 +187,7 @@ impl Keel {
 impl Within<'_> {
     fn reaches(&self) -> Aabb {
         match self {
-            Within::Solid { solid, .. } => solid.compute_aabb(),
+            Within::Solid { solid, stands, .. } => solid.shape().compute_aabb(stands),
             Within::Tiles(pool) => pool.reaches(),
 
             Within::Course { course, .. } => {
@@ -197,13 +202,31 @@ impl Within<'_> {
 
     fn holds(&self, at: DVec3) -> bool {
         match self {
-            Within::Solid { solid, .. } => {
-                solid.shape().contains_point(solid.position(), vector(at))
-            }
+            Within::Solid { solid, stands, .. } => solid.shape().contains_point(stands, vector(at)),
 
             Within::Tiles(pool) => pool.holds(at),
             Within::Course { course, speed } => face_down(course, *speed, at).is_some(),
             Within::Basin(room) => room.has_in_it(at),
+        }
+    }
+
+    fn vessel(&self) -> Option<(Vessel, Pose)> {
+        match self {
+            Within::Solid { handle, stands, .. } => Some((Vessel::Solid(*handle), *stands)),
+            Within::Tiles(pool) => Some((Vessel::Tiles(pool.whose), pool.stands)),
+            Within::Course { .. } | Within::Basin(_) => None,
+        }
+    }
+
+    const fn standing_at(self, stands: Pose) -> Self {
+        match self {
+            Within::Solid { solid, handle, .. } => Within::Solid {
+                solid,
+                handle,
+                stands,
+            },
+            Within::Tiles(pool) => Within::Tiles(pool.standing_at(stands)),
+            Within::Course { .. } | Within::Basin(_) => self,
         }
     }
 
@@ -299,6 +322,29 @@ impl<'a> Flow<'a> {
         }
     }
 
+    fn in_its_vessel(&self) -> Option<(Vessel, Lay)> {
+        let (vessel, stands) = self.within.vessel()?;
+
+        Some((
+            vessel,
+            Lay {
+                stands,
+                velocity: self.velocity,
+                reaches: self.reaches,
+                meets: self.groups(),
+            },
+        ))
+    }
+
+    const fn as_it_lay(self, lay: Lay) -> Self {
+        Self {
+            within: self.within.standing_at(lay.stands),
+            velocity: lay.velocity,
+            reaches: lay.reaches,
+            ..self
+        }
+    }
+
     const fn is_a_river(&self) -> bool {
         matches!(self.within, Within::Course { .. })
     }
@@ -307,21 +353,27 @@ impl<'a> Flow<'a> {
         matches!(self.within, Within::Basin(room) if room.is_dry())
     }
 
-    fn may_be_in_it(&self, physics: &Physics) -> Vec<ColliderHandle> {
+    fn may_be_in_it(&self, physics: &Physics, before: Option<&Self>) -> Vec<ColliderHandle> {
         if self.is_of_a_dry_room() {
             return Vec::new();
         }
 
         let not_led = QueryFilter::exclude_fixed().exclude_sensors();
         let with_its_pairs = match self.within {
-            Within::Solid { handle, .. } if !self.is_reshaped => Some(handle),
+            Within::Solid { handle, .. } if !self.is_reshaped && before.is_none() => Some(handle),
             _ => None,
         };
         let Some(handle) = with_its_pairs else {
             let groups = self.groups();
+            let reaches = before
+                .into_iter()
+                .fold(self.reaches_with_its_crests(), |reaches, before| {
+                    reaches.merged(&before.reaches_with_its_crests())
+                });
+
             let mut found: Vec<ColliderHandle> = physics
                 .world
-                .intersect_aabb_conservative(self.reaches_with_its_crests(), not_led)
+                .intersect_aabb_conservative(reaches, not_led)
                 .filter(|(_, solid)| {
                     self.within.is_told_apart_by_its_height()
                         || groups.test(solid.collision_groups())
@@ -498,6 +550,13 @@ impl<'a> Flow<'a> {
             && others.mins.x <= own.maxs.x
             && own.mins.z <= others.maxs.z
             && others.mins.z <= own.maxs.z
+    }
+
+    fn all_over_its_ground<'b>(&self, among: &'b [Self]) -> Vec<&'b Self> {
+        among
+            .iter()
+            .filter(|other| self.stands_over_the_ground_of(other))
+            .collect()
     }
 
     fn is_kept_out(&self, among: &[impl Borrow<Self>], at: DVec3) -> bool {
@@ -735,7 +794,7 @@ impl Physics {
     pub(crate) fn pool_of(&self, entity: Entity) -> Option<Pool<'_>> {
         let tiled = self.tiled.get(&entity)?;
 
-        tiled.pool(self.stands(tiled))
+        tiled.pool(entity, self.stands(tiled))
     }
 
     pub(crate) fn flows_of<'a>(
@@ -751,9 +810,12 @@ impl Physics {
         let gravity = wide(self.world.gravity);
 
         let solids = held.solids.iter().filter_map(|(_, handle)| {
+            let solid = self.world.colliders.get(*handle)?;
+
             Some(Within::Solid {
-                solid: self.world.colliders.get(*handle)?,
+                solid,
                 handle: *handle,
+                stands: *solid.position(),
             })
         });
 
@@ -780,6 +842,7 @@ pub fn fluids_push(
     let seconds = clock.passed.as_secs_f64();
     let gravity = wide(physics.world.gravity);
     let sea = seas.now();
+    let mut poured = mem::take(&mut physics.poured);
 
     let flows: Vec<Flow<'_>> = fluids
         .iter()
@@ -807,20 +870,42 @@ pub fn fluids_push(
         .chain(rivers.flows(gravity, seconds))
         .chain(basins.flows(gravity, seconds, &sea))
         .collect();
+    let vessels: Vec<Vessel> = flows
+        .iter()
+        .filter_map(|flow| Some(flow.within.vessel()?.0))
+        .collect();
+    let lay: Vec<Option<Flow<'_>>> = flows
+        .iter()
+        .map(|flow| {
+            let (vessel, now) = flow.in_its_vessel()?;
+
+            Some(flow.as_it_lay(poured.stands_now(vessel, now)?))
+        })
+        .collect();
+    let all_as_they_lay: Vec<Flow<'_>> = if lay.iter().any(Option::is_some) {
+        flows
+            .iter()
+            .zip(&lay)
+            .map(|(flow, lay)| lay.unwrap_or(*flow))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     let mut pushed: Vec<(RigidBodyHandle, bool, Vec<Push>)> = Vec::new();
+    let mut let_down: Vec<RigidBodyHandle> = Vec::new();
     let mut together = Together::default();
 
-    for flow in &flows {
-        let may_be_in_it = flow.may_be_in_it(&physics);
+    for (nth, flow) in flows.iter().enumerate() {
+        let before = lay[nth].and_then(|_| all_as_they_lay.get(nth));
+        let may_be_in_it = flow.may_be_in_it(&physics, before);
 
         if may_be_in_it.is_empty() {
             continue;
         }
 
-        let over_one_ground: Vec<&Flow<'_>> = flows
-            .iter()
-            .filter(|other| flow.stands_over_the_ground_of(other))
-            .collect();
+        let over_one_ground = flow.all_over_its_ground(&flows);
+        let as_it_lay = before.map(|before| (before, before.all_over_its_ground(&all_as_they_lay)));
 
         for solid in may_be_in_it {
             let Some(solid) = physics.world.colliders.get(solid) else {
@@ -856,7 +941,11 @@ pub fn fluids_push(
             };
             let is_stirred = flow.is_new || flow.rocks(solid) || flow.stirs(solid) || rides.rocks();
 
-            let is_pushed = may_be_pushed && (!body.is_sleeping() || is_stirred);
+            let was_where_it_lay = as_it_lay
+                .as_ref()
+                .filter(|_| body.is_sleeping() && !is_stirred);
+            let is_pushed =
+                may_be_pushed && (!body.is_sleeping() || is_stirred || was_where_it_lay.is_some());
 
             if !is_pushed {
                 continue;
@@ -869,13 +958,24 @@ pub fn fluids_push(
 
                     boat.keel(turn_of(craft.borne_by(*body.position())))
                 });
-            let wakes = is_stirred || (keel.is_some() && flow.carries(body));
+            let pushes = flow.pushes_a_body(&over_one_ground, solid, body, keel.as_ref(), &rides);
 
-            pushed.push((
-                handle,
-                wakes,
-                flow.pushes_a_body(&over_one_ground, solid, body, keel.as_ref(), &rides),
-            ));
+            let is_pushed_as_it_was = was_where_it_lay.is_some_and(|(before, among)| {
+                before.pushes_a_body(among, solid, body, keel.as_ref(), &rides) == pushes
+            });
+
+            if is_pushed_as_it_was {
+                continue;
+            }
+
+            if pushes.is_empty() && was_where_it_lay.is_some() {
+                let_down.push(handle);
+            }
+
+            let wakes =
+                is_stirred || was_where_it_lay.is_some() || (keel.is_some() && flow.carries(body));
+
+            pushed.push((handle, wakes, pushes));
         }
     }
 
@@ -886,6 +986,18 @@ pub fn fluids_push(
         .filter(|(.., pushes)| !pushes.is_empty())
         .map(|(body, ..)| *body)
         .collect();
+
+    for body in let_down {
+        if let Some(body) = physics.world.bodies.get_mut(body) {
+            body.wake_up(true);
+        }
+    }
+
+    for left in poured.lets_go_of_all_but(&vessels) {
+        physics.wakes_what_is_loose_in(left.reaches, left.meets);
+    }
+
+    physics.poured = poured;
 
     for (body, wakes, pushes) in pushed {
         let Some(body) = physics.world.bodies.get_mut(body) else {

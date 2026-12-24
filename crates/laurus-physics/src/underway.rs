@@ -745,7 +745,11 @@ fn fluids_within<'a>(world: &'a World, physics: &'a Physics, reaches: Aabb) -> V
                     .flatten()
                     .map(Within::Tiles)?
             } else {
-                Within::Solid { solid, handle }
+                Within::Solid {
+                    solid,
+                    handle,
+                    stands: *solid.position(),
+                }
             };
 
             Some(Filled {

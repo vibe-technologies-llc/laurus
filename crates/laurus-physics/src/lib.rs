@@ -28,6 +28,7 @@ mod outline;
 mod parts;
 mod physics;
 mod plane;
+mod poured;
 mod rapids;
 mod resting;
 mod rivers;

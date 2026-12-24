@@ -3,6 +3,7 @@ use std::{
     time::Instant,
 };
 
+use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_scene::{Tilemap, Tiles};
 use rapier3d_f64::prelude::{InteractionGroups, Pose, Vector};
@@ -265,7 +266,9 @@ fn a_pool_painted_again_and_again_has_the_levels_of_one_made_afresh_and_is_whole
     let mut tiled = laid_as(&tiles, true);
 
     let levels = |tiled: &Tiled| -> Vec<(bool, Option<Level>)> {
-        let pool = tiled.pool(Pose::IDENTITY).expect("water");
+        let pool = tiled
+            .pool(Entity::PLACEHOLDER, Pose::IDENTITY)
+            .expect("water");
 
         (0..WIDE * HIGH)
             .map(|cell| {

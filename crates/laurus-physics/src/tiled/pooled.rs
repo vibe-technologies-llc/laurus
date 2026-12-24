@@ -4,6 +4,7 @@ use std::{
     ops::Range,
 };
 
+use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_scene::Feel;
 use rapier3d_f64::prelude::{Aabb, InteractionGroups, Pose};
@@ -32,7 +33,8 @@ pub struct Pool<'a> {
     paving: &'a Paving,
     columns: &'a Columns,
     fills: Cells,
-    stands: Pose,
+    pub whose: Entity,
+    pub stands: Pose,
     pub meets: InteractionGroups,
 }
 
@@ -183,6 +185,10 @@ impl Columns {
 }
 
 impl Pool<'_> {
+    pub const fn standing_at(self, stands: Pose) -> Self {
+        Self { stands, ..self }
+    }
+
     pub fn reaches(&self) -> Aabb {
         self.paving.around(&self.stands, self.fills)
     }
@@ -300,13 +306,14 @@ impl Pool<'_> {
 }
 
 impl Tiled {
-    pub fn pool(&self, stands: Pose) -> Option<Pool<'_>> {
+    pub fn pool(&self, whose: Entity, stands: Pose) -> Option<Pool<'_>> {
         let columns = self.water.as_ref()?;
 
         Some(Pool {
             paving: &self.paving,
             columns,
             fills: columns.fills?,
+            whose,
             stands,
             meets: self.meets,
         })

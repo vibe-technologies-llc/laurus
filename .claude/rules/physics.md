@@ -319,8 +319,16 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
 - **It holds back alike whichever way a thing goes**, by one face told from its volume. Only the hull of a `boat` is held
   by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
-  anything does, until the fluid itself is changed. One whose shape changes under what floats in it wakes that and takes it along
+  anything does, until the fluid itself is changed or taken away
+  (`what_floated_asleep_falls_once_its_water_is_taken_away_or_grows_shallower_at_once`). One whose shape changes under what floats in it wakes that and takes it along
   (`what_floats_goes_down_with_water_that_grows_shallower_a_little_each_step`).
+- **A fluid moved by its place alone wakes what feels it otherwise and nothing else** (`Poured`): where each stood in the last step is kept, and for one that stands elsewhere now
+  whatever sleeps where it was or is gets worked out by both. What it newly reaches, leaves or lifts is woken
+  (`a_sheet_raised_by_its_place_alone_lifts_what_slept_dry_and_lets_go_of_it_once_it_sinks_again`,
+  `a_sheet_taken_aside_lets_go_of_what_it_leaves_and_lifts_what_it_comes_to_alone`), be it moved itself or what bears it
+  (`a_sheet_borne_by_what_is_moved_lifts_what_slept_dry`), and a pool of tiles as well (`a_pool_of_tiles_raised_by_its_place_alone_lifts_what_slept_dry`). A stone deep under a tide sleeps on
+  (`water_that_rises_over_what_it_covers_already_wakes_what_floats_in_it_and_no_stone_under_it`), and so does all in a sheet that goes along with the eye every step
+  (`a_sheet_moved_every_step_leaves_asleep_what_it_neither_reaches_nor_leaves`). Water at rest costs a look at where it stands. A level that creeps keeps awake what floats on it, since that goes with it.
 - **In a pool of tiles the surface is the top of the water one is in**: of the tiles filled without a gap over the place in its column (`Columns`), so a
   pool with steps stands as high in each part as that part is filled
   (`a_raft_floats_at_the_top_of_a_pool_with_steps_and_in_its_lower_part_at_the_top_of_that`). In one that leans it is the highest corner of all that is
