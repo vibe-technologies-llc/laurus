@@ -196,7 +196,7 @@ impl Physics {
         self.lie_as_deep_as_they_did(&lie_at);
         self.world.step_with_events(kept_apart, heard);
         self.lie_as_deep_as_they_did(&lie_at);
-        self.holds_back_rolling_pieces();
+        self.takes_what_balances_where_it_is_met();
         self.lets_pieces_that_only_rock_sleep();
     }
 

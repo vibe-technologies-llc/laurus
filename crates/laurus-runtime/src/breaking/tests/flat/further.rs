@@ -3,9 +3,9 @@ use laurus_scene::{Clock, Scene};
 use toml::Table;
 
 use super::{
-    A_SIXTIETH, CRATE_WEIGHS, FAST, GRAVITY, MOST_PRESSING_APART_EVER_GIVES, MOST_SUNK_AT_REST,
-    RATES, SEEN_FROM_ABOVE, SEEN_FROM_THE_SIDE, STEPS_TILL_ALL_LIES, all_lies_still, breaks_after,
-    cards, deepest_sunk, joules_of_all, loose_of, scene, thrown,
+    A_SIXTIETH, CRATE_WEIGHS, FAST, GRAVITY, MOST_SUNK_AT_REST, RATES, SEEN_FROM_ABOVE,
+    SEEN_FROM_THE_SIDE, STEPS_TILL_ALL_LIES, all_lies_still, breaks_after, cards, deepest_sunk,
+    joules_of_all, loose_of, scene, thrown,
 };
 use crate::{
     breaking::tests::{
@@ -17,6 +17,7 @@ use crate::{
 
 const WHILE_PIECES_TUMBLE: u64 = 150;
 const NUMBERED_AFTER: [usize; 6] = [0, 1, 2, 4, 5, 11];
+const MOST_PIECES_OF_PIECES_PRESSED_APART_ARE_GIVEN: f64 = 0.015;
 
 fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {
     for entity in scene.entities.values_mut() {
@@ -118,7 +119,7 @@ fn pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_ener
             let now = joules(&mut game);
 
             assert!(
-                now < left + of_the_fall * MOST_PRESSING_APART_EVER_GIVES,
+                now < left + of_the_fall * MOST_PIECES_OF_PIECES_PRESSED_APART_ARE_GIVEN,
                 "{now} after {left}"
             );
 

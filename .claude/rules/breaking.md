@@ -264,16 +264,12 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   gravity does but for a thousandth of the fall, which is what pressing them apart after the crash gives
   (`what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_beside_one_another`), four thousandths at the worst of the ways a crate was turned, and the same to the bit at every frame rate
   (`what_breaks_in_a_plane_lies_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`).
-- **A piece is slow to roll** (`holds_back_rolling_pieces`): where one presses on anything, the turning of the two against each other is held back by what
-  presses them together at an arm of 4 mm (`METRES_A_ROLLING_PIECE_IS_HELD_BACK_BY`), as ragged edges that crush are. A piece that lies on a ball touches it at one place and
-  rocks there, and rapier gives such rocking 2 % more energy a step than it takes: over the four turns of a step a contact keeps the arms it had as the step began. So one
-  nudged swung ever wider instead of coming to rest, and kept the heap around it awake for as long as it lay there
-  (`a_piece_nudged_on_a_ball_rests_there_where_anything_else_swings_ever_wider`). Of 49 ways of numbering the same entities all rest within 250 steps, where two took over
-  1200 (`a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered`). Only pieces are held back, so a barrel rolls in a plane as far as it does in 3D.
+- **A piece that lies on a ball rocks there less and less and rests**, as whatever balances on something round does (*In a flat scene* in `physics.md`), or it would keep the heap around it
+  awake for as long as it lay there. Of 49 ways of numbering the same entities all rest within 250 steps (`a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered`).
 - **Pieces of pieces are prisms as their pieces are**, and break again, tell and come to rest by all of the above
   (`pieces_seen_from_the_side_and_from_above_break_again_the_same_to_the_bit_and_on_a_tape`,
   `pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_energy_than_the_fall`). Of 49 ways of
-  numbering the crate of the tests all rest within 4.5 seconds.
+  numbering the crate of the tests all rest within 4.5 seconds, and pressing them apart gives less than three thousandths of the fall in most, and six in the worst of them.
 - **The whole is felt as it is seen as well** (`physics.md`, *In a flat scene*), so its pieces begin where it was felt, no deeper in the floor it struck than it fell in that step
   (`a_crate_turned_out_of_the_picture_any_way_breaks_into_pieces_no_floor_presses_out_of_itself`), and the `solid` of a wall seen from its end is given its true size.
 

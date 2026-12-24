@@ -201,8 +201,8 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   pushed back, which holds up less than it should and never sleeps
   (`a_model_whose_faces_lean_out_of_the_picture_bears_and_stops_as_if_they_did_not`). Less than 1e-12 m or m/s a step is left be, since a body
   put back is a body moved and wakes all it touches. So a stack sleeps
-  (`a_stack_in_a_plane_stands_and_sleeps_and_what_lies_on_a_crate_goes_with_it`): 400 things at rest cost 0.05 ms a step, and 1.4 ms when shoved
-  about in heaps, against 1.2 in 3D.
+  (`a_stack_in_a_plane_stands_and_sleeps_and_what_lies_on_a_crate_goes_with_it`): 400 things at rest cost 0.06 ms a step, and 0.8 ms when shoved
+  about in heaps, against 0.5 in 3D (`what_hundreds_of_things_cost_at_rest_and_shoved_about`).
 - **Things slide, roll, tow and stop as they do in 3D**, to within 3%
   (`what_is_shoved_rolled_or_leant_on_in_a_plane_goes_as_far_as_it_does_where_there_is_depth`,
   `what_is_welded_and_what_is_tied_in_a_plane_slides_to_rest_as_it_does_where_there_is_depth`,
@@ -233,6 +233,12 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   anything out of the picture, so what only tumbles is made once. A thing spun like a coin is made anew every step, for as long as it spins. Fluids, what `lets_through`,
   platforms and the hulls of vehicles and boats are outlined as any solid is. A walker's own capsule stands upright whatever its place says, and the limbs of a figure lie
   where its bones do.
+- **What balances on something round is turned by where it is met as the step ends** (`takes_what_balances_where_it_is_met`). Over the four turns of a step rapier keeps the arms a contact had as
+  the step began, so what rocks is righted by where it was and gains up to 2 % of its energy a step: a plank on a barrel swung ever wider. Once a step is done,
+  what pressed at a ball or at the end of a capsule is taken at the arm it has there now, and the difference is the twist each side is given. That takes a little out of rocking and nothing out of rolling, whose arm does not
+  change, so a barrel goes as far as in 3D (`a_plank_nudged_on_something_round_that_stands_rocks_less_and_less_and_rests_on_it`,
+  `a_plank_on_a_loose_barrel_comes_to_rest_on_it_or_beside_it`). It is all worked out from the contacts of that step, so nothing of it is kept in a save. In 3D rapier is left
+  as it is. Mended in rapier itself it would be the arms worked out anew at each turn of the solver from where the two shapes are then, as it does for how deep they are.
 - **Contacts spring twice as fast as in 3D** (`contacts_felt_in`, `TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS`), 60 times a second, which is a quarter of the turns the solver takes and as stiff as those can follow. A contact in
   rapier is a spring as stiff as the lighter of the two is heavy, so what is light is sunk into by as many times a fixed depth as what it bears is heavier than it is: 0.3 mm at the 30 rapier has, and a quarter
   of that here (`what_is_light_is_sunk_into_by_what_lies_on_it_a_quarter_as_far_in_a_plane`). A chip under a wall lay 11 mm deep in it, which is seen from the side, where nothing hides it. In 3D it is left as rapier has it, as
@@ -348,7 +354,8 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   `a_sheet_taken_aside_lets_go_of_what_it_leaves_and_lifts_what_it_comes_to_alone`), be it moved itself or what bears it
   (`a_sheet_borne_by_what_is_moved_lifts_what_slept_dry`), and a pool of tiles as well (`a_pool_of_tiles_raised_by_its_place_alone_lifts_what_slept_dry`). A stone deep under a tide sleeps on
   (`water_that_rises_over_what_it_covers_already_wakes_what_floats_in_it_and_no_stone_under_it`), and so does all in a sheet that goes along with the eye every step
-  (`a_sheet_moved_every_step_leaves_asleep_what_it_neither_reaches_nor_leaves`). Water at rest costs a look at where it stands. A level that creeps keeps awake what floats on it, since that goes with it.
+  (`a_sheet_moved_every_step_leaves_asleep_what_it_neither_reaches_nor_leaves`). Water at rest costs a look at where it stands, 0.06 ms a step
+  for a hundred sheets (`what_waters_cost_with_what_lies_and_floats_in_them_at_rest`). A level that creeps keeps awake what floats on it, since that goes with it.
 - **In a pool of tiles the surface is the top of the water one is in**: of the tiles filled without a gap over the place in its column (`Columns`), so a
   pool with steps stands as high in each part as that part is filled
   (`a_raft_floats_at_the_top_of_a_pool_with_steps_and_in_its_lower_part_at_the_top_of_that`). In one that leans it is the highest corner of all that is
