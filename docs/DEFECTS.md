@@ -29,6 +29,13 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 - [S] **By raster a pane does not mirror what is behind the eye, and a puddle shows the far house as a black block** (`render.md`): both are seen in `scenes/street`.
 - [S] **The sky in fog by night is blotchy as it is played, traced** (`render.md`): over `scenes/street`.
 
+## Interface
+
+- [S] **Words for none are never shown where a language does not count by them** (`interface.md`, *Words in every language*): `zero` of `coins.have` in English in `scenes/market`, and of `done.line` in English and Spanish in `scenes/parkour`, stand in
+  their tables and `other` is said for 0, as CLDR has it. Either a form `zero` is said for 0 in every language, or the tables lose theirs and are told of it.
+- [S] **The row of apples in `scenes/market` is squeezed to a letter a line where its words are longer**: seen with `--language en-XA`.
+- [S] **`done.line` in Spanish of `scenes/parkour` has no form `many`**, for whole millions of falls: `laurus words scenes/parkour` says so and fails. Somebody who speaks it is to say the form.
+
 ## Physics
 
 - [S] **A few heaps of very unequal weights stay awake in 3D** (`breaking.md`, *A heap comes to rest*): of 516 pieces, some 30 to 100 times as heavy as others, one to three heaps in a hundred never sleep. A chip is wedged between two heavy ones or was pressed through the

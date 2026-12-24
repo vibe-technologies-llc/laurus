@@ -301,8 +301,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Keys whose letters no font here can draw** (`interface.md`, *Words that name a key*): they keep their name on a board of the United States unless the project names a font for their script.
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
-  table each once somebody can vouch for it. For who makes a game: a made-up language that is longer and accented, which shows words that were never put in a table or do not fit; a list of the keys a language lacks; and tables taken out for
-  translators and brought in again.
+  table each once somebody can vouch for it.
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
 - [S] **A pen's cursor by the game's own picture** (`interface.md`, *The pointer*): a `pointer` draws a mouse's alone, and a pen's is always a shape of the system.
 - [S] **Where a wide line of a field was wrapped, told to a reader** (`accessibility.md`): it hears the breaks a person made and no others, so up and down go by rows it does not know of.
