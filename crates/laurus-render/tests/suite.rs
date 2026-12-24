@@ -47,6 +47,7 @@ mod projecting;
 mod rasterized;
 mod rays;
 mod reconstructing;
+mod seeping;
 mod shafted;
 mod shaping;
 mod slivers;

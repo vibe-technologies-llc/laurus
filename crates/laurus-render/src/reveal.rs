@@ -166,6 +166,7 @@ impl Revealer {
             .shares(revealed::bound::FRAME, &readied.frame)
             .reads_heap(revealed::bound::HEAP, &world.heap)
             .reads(revealed::bound::DIFFUSE, told.surfaces.diffuse)
+            .reads(revealed::bound::SEEPINGS, told.surfaces.seepings)
             .reads(revealed::bound::SPECULAR, told.surfaces.specular)
             .reads(revealed::bound::GLOW, told.surfaces.glow)
             .reads(revealed::bound::FACING, told.surfaces.facing)

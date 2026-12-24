@@ -924,13 +924,14 @@ mod tests {
         "HintAttribute",
         "WordsOf",
     ];
-    const CALLED_BY_THE_JOINT: [&str; 6] = [
+    const CALLED_BY_THE_JOINT: [&str; 7] = [
         "propertiesOf",
         "placeOf",
         "laurusCut",
         "laurusCutInTime",
         "laurusLets",
         "laurusSheens",
+        "laurusSeeps",
     ];
 
     fn sort_of(word: &str) -> Vec<Sort> {

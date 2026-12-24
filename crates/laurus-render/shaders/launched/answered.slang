@@ -52,6 +52,7 @@ void computeMain(inout Coded coded)
     coded = workedOutBy(0, coded);
     coded.metres = letsThroughByCode;
     coded.thing = sheenOfTheCode(coded.finish.z);
+    coded.rows.xy = seepingOfTheCode();
 }
 
 [shader("callable")]

@@ -160,6 +160,9 @@ void pixelWants(Material material, Laying laying)
 
         wants(uncommon.sheenTexture, laying.byTheSet(uncommon.setOfTheSheen()).reach, BY_PIXELS);
         wants(uncommon.sheenRoughnessTexture, laying.byTheSet(uncommon.setOfItsRoughness()).reach, BY_PIXELS);
+        wants(uncommon.metresSeepedTexture, laying.byTheSet(uncommon.setOfTheMetresSeeped()).reach, BY_PIXELS);
+        wants(uncommon.shareThatSeepsTexture, laying.byTheSet(uncommon.setOfTheShareThatSeeps()).reach, BY_PIXELS);
+        wants(uncommon.seepsForwardTexture, laying.byTheSet(uncommon.setOfHowForwardItSeeps()).reach, BY_PIXELS);
     }
 
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)
@@ -206,6 +209,9 @@ void rayWants(Material material, float level)
 
         asks(uncommon.sheenTexture, told, BY_RAYS);
         asks(uncommon.sheenRoughnessTexture, told, BY_RAYS);
+        asks(uncommon.metresSeepedTexture, told, BY_RAYS);
+        asks(uncommon.shareThatSeepsTexture, told, BY_RAYS);
+        asks(uncommon.seepsForwardTexture, told, BY_RAYS);
     }
 
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)

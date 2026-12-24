@@ -220,7 +220,10 @@ public float3 diffuseShareOf(Surface surface, float3 from)
     float cosine = max(dot(surface.normal, from), 1e-3);
     float3 brightened;
     float3 whole = wholeOf(surface, cosine, brightened);
-    float3 diffused = surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
+    float3 scatters = any(surface.seeps != 0)
+        ? surface.diffuse + Seeping.of(surface.seeps).gives()
+        : surface.diffuse;
+    float3 diffused = scatters * (1.0 - whole) * (1.0 - surface.transmission);
 
     if (surface.sheen == 0)
     {
@@ -230,6 +233,14 @@ public float3 diffuseShareOf(Surface surface, float3 from)
     Sheened sheened = sheenedBy(surface, cosine);
 
     return max(diffused * sheened.leaves + sheened.gives, 1e-3);
+}
+
+public float3 passedBeneath(Surface surface, float3 from)
+{
+    float cosine = max(dot(surface.normal, from), 1e-3);
+    float3 brightened;
+
+    return (1.0 - wholeOf(surface, cosine, brightened)) * sheenedBy(surface, cosine).leaves;
 }
 
 public Lobes lobesOf(Surface surface, float3 from)

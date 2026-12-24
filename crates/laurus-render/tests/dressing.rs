@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_core::{Beside, Besides, Coding, Sets, packed_spot, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
-    Cut, Effort, Error, Finish, Lamp, Loader, Material, Reflects, RoughnessIn, Sheen, Texels,
-    TextureId, Textured, View,
+    Cut, Effort, Error, Finish, Lamp, Loader, Material, Reflects, RoughnessIn, Seeping, Sheen,
+    Texels, TextureId, Textured, View,
 };
 
 use crate::{
@@ -432,7 +432,8 @@ fn a_mesh_is_refused_where_not_every_corner_has_what_stands_beside_it() {
 }
 
 const SIDE: usize = 64;
-const USES_OF_A_TEXTURE: usize = 7;
+const USES_OF_A_TEXTURE: usize = 10;
+const FIRST_USE_BY_WHAT_SEEPS: usize = 7;
 const FIRST_USE_BY_A_SHEEN: usize = 5;
 
 fn woven(loader: &mut Loader) -> TextureId {
@@ -467,7 +468,12 @@ fn woven(loader: &mut Loader) -> TextureId {
 
 fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
     let mut sets = [0; 5];
-    let mut material = matt(if use_of_it < 3 { 0.5 } else { 0.0 }, 0.0);
+    let reflects_of_itself = match use_of_it {
+        0..3 => 0.5,
+        3..FIRST_USE_BY_WHAT_SEEPS => 0.0,
+        _ => 0.9,
+    };
+    let mut material = matt(reflects_of_itself, 0.0);
     let mut reflects = Reflects::AS_ITS_INDEX_SAYS;
 
     if let Some(kept) = sets.get_mut(use_of_it) {
@@ -521,7 +527,7 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
             None
         }
 
-        _ => {
+        6 => {
             material.sheen = Some(Sheen {
                 colour: Textured {
                     factor: Vec3::ONE,
@@ -533,6 +539,39 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
                     texture: Some(texture),
                 },
                 roughness_set: set,
+            });
+
+            None
+        }
+
+        _ => {
+            let by_the = |use_by_it: usize| {
+                if use_of_it == FIRST_USE_BY_WHAT_SEEPS + use_by_it {
+                    (Some(texture), set)
+                } else {
+                    (None, 0)
+                }
+            };
+            let (metres, metres_set) = by_the(0);
+            let (share, share_set) = by_the(1);
+            let (forward, forward_set) = by_the(2);
+
+            material.seeps = Some(Seeping {
+                metres: Textured {
+                    factor: Vec3::splat(0.3),
+                    texture: metres,
+                },
+                metres_set,
+                share: Textured {
+                    factor: 1.0,
+                    texture: share,
+                },
+                share_set,
+                forward: Textured {
+                    factor: 0.9,
+                    texture: forward,
+                },
+                forward_set,
             });
 
             None
@@ -582,6 +621,11 @@ fn every_use_of_a_texture_is_read_by_its_own_set_at_the_level_that_set_asks_for(
         .collect();
 
     for use_of_it in 0..USES_OF_A_TEXTURE {
+        let told_apart = if use_of_it < FIRST_USE_BY_WHAT_SEEPS {
+            0.02
+        } else {
+            0.005
+        };
         let seen_by = |laid, set, what, bytes| {
             let dressing = Dressing {
                 laid,
@@ -625,7 +669,7 @@ fn every_use_of_a_texture_is_read_by_its_own_set_at_the_level_that_set_asks_for(
             let [found, by_another] = [found, by_another].map(|picture| apart(wanted, picture));
 
             assert!(found < 1e-3, "use {use_of_it}: {found}");
-            assert!(by_another > 0.02, "use {use_of_it}: {by_another}");
+            assert!(by_another > told_apart, "use {use_of_it}: {by_another}");
         }
     }
 }

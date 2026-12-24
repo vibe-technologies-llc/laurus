@@ -12,10 +12,13 @@ import shared.viewed;
 import shared.scattering;
 import shared.shape;
 import shared.shedding;
+import shared.things;
 import shared.wanting;
 import shared.wearing;
 import shared.weathering;
 import shared.world;
+
+__include seeping;
 
 static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;
 public static const float SHORT_OF_THE_LIGHT = 0.999;
@@ -156,11 +159,23 @@ public Struck struckByWhatIsThereAtAll(float3 from, float3 along, float nearest,
     return struckFrom<true>(from, along, nearest, chance);
 }
 
+Struck committedTo(RayQuery<RAY_FLAG_NONE> query)
+{
+    Struck result;
+
+    result.anything = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+    result.instance = query.CommittedInstanceID();
+    result.triangle = query.CommittedPrimitiveIndex();
+    result.between = query.CommittedTriangleBarycentrics();
+    result.far = query.CommittedRayT();
+
+    return result;
+}
+
 Struck struckFrom<let BLENDS_ARE_WHOLE : bool>(float3 from, float3 along, float nearest, inout Chance chance)
 {
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
-    Struck result;
 
     ray.Origin = from;
     ray.Direction = along;
@@ -184,13 +199,7 @@ Struck struckFrom<let BLENDS_ARE_WHOLE : bool>(float3 from, float3 along, float 
         }
     }
 
-    result.anything = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
-    result.instance = query.CommittedInstanceID();
-    result.triangle = query.CommittedPrimitiveIndex();
-    result.between = query.CommittedTriangleBarycentrics();
-    result.far = query.CommittedRayT();
-
-    return result;
+    return committedTo(query);
 }
 
 static const float WATER_OVER_WATER_AT_MOST = 32.0;
@@ -1361,7 +1370,17 @@ Along gathered<let SHOWS_DECALS : bool>(
                     -ray.along);
             }
 
+            if (anySeeps())
+            {
+                surface.partsWithWhatSeeps(width);
+            }
+
             lobes = lobesOf(surface, -ray.along);
+
+            if (anySeeps())
+            {
+                through *= maySeep(hit.instance, surface, lobes, width, chance);
+            }
         }
 
         if (isOpening || !isSpent)

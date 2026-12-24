@@ -16,6 +16,7 @@ import shared.world;
 [[vk::binding(10, 0)]] RWTexture2D<float> away;
 [[vk::binding(11, 0)]] RWTexture2D<float4> motion;
 [[vk::binding(66, 0)]] RWTexture2D<uint> sheens;
+[[vk::binding(68, 0)]] RWTexture2D<uint2> seepings;
 
 static const float MOST_IN_A_HALF = 60000.0;
 static const float DEEP_IN_THE_CLOUDS = 0.3;
@@ -95,6 +96,11 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
             sheens[pixel] = 0;
         }
 
+        if (frame.seeps != 0)
+        {
+            seepings[pixel] = 0;
+        }
+
         return;
     }
 
@@ -103,6 +109,8 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
 
     tellsWhatAPixelWants(covered.material, covered.laying);
     tellsHowFineTheSkyIsWanted(radiansOfTheSkyIn(surface), BY_RAYS);
+
+    surface.partsWithWhatSeeps(metresOfAShownPixel(length(surface.place)));
 
     diffuse[pixel] = float4(surface.diffuse, transmissionOf(surface));
     specular[pixel] = float4(surface.specular, surface.roughness);
@@ -118,5 +126,10 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
     if (frame.sheens != 0)
     {
         sheens[pixel] = surface.sheen;
+    }
+
+    if (frame.seeps != 0)
+    {
+        seepings[pixel] = surface.seeps;
     }
 }

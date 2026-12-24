@@ -6,8 +6,9 @@ use super::{CodeId, HOOK, SEAM, SurfaceCode, Words, opened};
 use crate::{
     error::{Error, Result},
     rays::{COUNTS_RAYS, Either},
-    shaders::{bathed, cut, flown, holed, lit, pierced, plumbed, reused, roofed, silhouette},
-    sheened::Sheened,
+    shaders::{bathed, cut, flown, holed, lit, pierced, plumbed, reused, roofed, silhouette, sunk},
+    shone::ByGlass,
+    uncommonly::Uncommonly,
     watered::Watered,
 };
 
@@ -48,8 +49,8 @@ pub(crate) struct Holes {
     pub holed: Raster,
     pub pierced: Raster,
     pub silhouette: Raster,
-    pub lit: Sheened<Watered<Either>>,
-    pub reused: Sheened<Watered<Either>>,
+    pub lit: Uncommonly<Watered<Either>>,
+    pub reused: Uncommonly<Watered<Either>>,
     pub flown: Compute,
     pub flown_by_steps: Compute,
     pub bathed: Compute,
@@ -58,6 +59,7 @@ pub(crate) struct Holes {
     pub roofs_that_stand: Compute,
     pub roofs_that_move: Compute,
     pub plumbed: Compute,
+    pub sunk: ByGlass,
 }
 
 fn numbers_of(codes: &[(u32, SurfaceCode)]) -> Vec<u32> {
@@ -76,18 +78,19 @@ impl Holes {
             asking!(codes, pierced),
             asking!(codes, silhouette),
         ];
-        let [lit, reused, flown, bathed, roofed, plumbed] = [
+        let [lit, reused, flown, bathed, roofed, plumbed, sunk] = [
             asking!(codes, lit),
             asking!(codes, reused),
             asking!(codes, flown),
             asking!(codes, bathed),
             asking!(codes, roofed),
             asking!(codes, plumbed),
+            asking!(codes, sunk),
         ];
 
         let once_there = |of, entry: &Entry| Compute::joined(&once_used, of, entry, Switches::NONE);
         let either = |(program, words): (_, _), entry: &Entry| {
-            Sheened::made(|sheens| {
+            Uncommonly::made(|sheens| {
                 Watered::made(|waters| {
                     let switches = sheens.and(waters);
 
@@ -144,6 +147,10 @@ impl Holes {
             roofs_that_stand: once_there(roofed, &roofed::COMPUTE_MAIN)?,
             roofs_that_move: once_there(roofed, &roofed::MOVING_MAIN)?,
             plumbed: once_there(plumbed, &plumbed::COMPUTE_MAIN)?,
+            sunk: ByGlass {
+                without: Compute::joined(device, sunk, &sunk::COMPUTE_MAIN, Switches::NONE)?,
+                with: Compute::joined(device, sunk, &sunk::STAINED_MAIN, Switches::NONE)?,
+            },
         })
     }
 

@@ -67,7 +67,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     Surface surface = filledSurfaceAt(pixel, through * far);
     Lobes lobes = lobesOf(surface, -along);
-    float3 found = surface.glow + arrivingAt(surface, lobes, frame.candidates, chance);
+    float3 glowing = surface.glow;
+    float3 goesOn = 1.0;
+
+    if (anySeeps())
+    {
+        goesOn = maySeep(instanceSeenAt(pixel), surface, lobes, metresOfAShownPixel(metres), chance);
+    }
+
+    float3 found = arrivingAt(surface, lobes, frame.candidates, chance);
     Scattered next = scattered(surface, lobes, chance);
 
     if (frame.bounces > 0 && any(next.weight > 0.0))
@@ -78,7 +86,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         found += sound(next.weight * gatheredAlong(ray, bounces, chance).light, most);
     }
 
-    found = hazedBefore(along, metres).over(found);
+    found = hazedBefore(along, metres).over(glowing + goesOn * found);
     light[pixel] = float4(sound(throughCloudsAndFog(found, clouded, along, fogged, fog), MOST_LIGHT), 1.0);
     tallysTheRays(pixel);
     tellsWhatTheRaysMet();

@@ -408,6 +408,9 @@ public struct Surface
     public float letsThrough;
     public float3 sheen;
     public float sheenRoughness;
+    public float seeps;
+    public float3 seepsFar;
+    public float seepsForward;
 
     public __init(Place place)
     {
@@ -422,6 +425,9 @@ public struct Surface
         letsThrough = 0.0;
         sheen = 0.0;
         sheenRoughness = 0.5;
+        seeps = 0.0;
+        seepsFar = 0.01;
+        seepsForward = 0.0;
     }
 };
 
@@ -617,6 +623,9 @@ public Surface surfaced(
     surface.letsThrough = 0.0;
     surface.sheen = 0.0;
     surface.sheenRoughness = 0.5;
+    surface.seeps = 0.0;
+    surface.seepsFar = 0.01;
+    surface.seepsForward = 0.0;
 
     return surface;
 }
@@ -637,6 +646,9 @@ public Surface layered(Surface under, Surface over, float share)
     surface.letsThrough = lerp(under.letsThrough, over.letsThrough, part);
     surface.sheen = lerp(under.sheen, over.sheen, part);
     surface.sheenRoughness = lerp(under.sheenRoughness, over.sheenRoughness, part);
+    surface.seeps = lerp(under.seeps, over.seeps, part);
+    surface.seepsFar = lerp(under.seepsFar, over.seepsFar, part);
+    surface.seepsForward = lerp(under.seepsForward, over.seepsForward, part);
 
     return surface;
 }
@@ -712,6 +724,12 @@ public float laurusLets(float share, float metal)
 public float laurusSheens(float3 colour, float roughness, float metal)
 {
     return dot(colour, float3(roughness)) * metal;
+}
+
+[noinline]
+public float laurusSeeps(float3 metres, float share, float forward, float metal)
+{
+    return dot(metres, float3(share, forward, metal));
 }
 
 public struct WordsOf<let COUNT : uint>

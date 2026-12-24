@@ -11,19 +11,19 @@ use crate::{
     heavens::knows_the_heavens,
     kindled::{Kindled, Kindler, written},
     lampward::{Mapped, Maps, Shines, Wanting, lit_by, spread_of},
-    lasting::Given,
-    painter::shows_the_world_and_its_decals,
+    lasting::{Given, knows_the_surfaces},
+    painter::{shows_the_world, shows_the_world_and_its_decals},
     patterned::{Patterned, Spared},
     probes::{Atlases, Probed, Prober, Probes, knows_the_probes},
     scene::Lamp,
     shaders::{
-        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, shafted, shone,
-        skyward,
+        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, risen, shafted,
+        shone, skyward, sunk, surfaced,
     },
-    sheened::Sheened,
     stained::Stainer,
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
+    uncommonly::Uncommonly,
     wanted::room_for_what_no_one_heeds,
     world::World,
 };
@@ -107,7 +107,10 @@ pub struct Shiner {
     skyward: Compute,
     celled: Compute,
     beyond: Spared<ByGlass>,
-    shone: Sheened<Patterned<ByGlass>>,
+    shone: Uncommonly<Patterned<ByGlass>>,
+    sunk: ByGlass,
+    risen: Compute,
+    surfaced: Compute,
     shafted: Patterned<ByGlass>,
     aired: Compute,
     prober: Prober,
@@ -373,6 +376,7 @@ impl Lights<'_> {
             .reads(shone::bound::FACING, given.surfaces.facing)
             .reads(shone::bound::AWAY, given.surfaces.away)
             .reads(shone::bound::SHEENS, given.surfaces.sheens)
+            .reads(shone::bound::SEEPINGS, given.surfaces.seepings)
             .reads_records(shone::bound::HARMONICS, self.harmonics)
             .is_given(shone::bound::CASCADES, &cascades)
             .reads(shone::bound::NEAREST_CASCADE, nearest)
@@ -402,7 +406,7 @@ impl Shiner {
                     with: entered(&beyond::STAINED_MAIN)?,
                 })
             })?,
-            shone: Sheened::made(|sheens| {
+            shone: Uncommonly::made(|sheens| {
                 Patterned::made(|patterns| {
                     let entered = |entry| {
                         Compute::switched(device, &shone::PROGRAM, entry, sheens.and(patterns))
@@ -422,6 +426,12 @@ impl Shiner {
                     with: entered(&shafted::STAINED_MAIN)?,
                 })
             })?,
+            sunk: ByGlass {
+                without: Compute::new(device, &sunk::PROGRAM, &sunk::COMPUTE_MAIN)?,
+                with: Compute::new(device, &sunk::PROGRAM, &sunk::STAINED_MAIN)?,
+            },
+            risen: Compute::new(device, &risen::PROGRAM, &risen::COMPUTE_MAIN)?,
+            surfaced: Compute::new(device, &surfaced::PROGRAM, &surfaced::COMPUTE_MAIN)?,
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
             stainer: Stainer::new(gpu)?,
@@ -567,6 +577,17 @@ impl Shiner {
 
         let lit = pass.writes(shone::bound::LIGHT, blank);
         let ahead = pass.writes(shone::bound::AHEAD, blank_ahead);
+        let lit = if readied.shows.seeps {
+            self.surfaced(
+                graph,
+                world,
+                (readied, shone, given),
+                &shining,
+                (&mapped, lit),
+            )
+        } else {
+            lit
+        };
 
         let shafts = readied
             .sees_fog()
@@ -579,6 +600,52 @@ impl Shiner {
             harmonics,
             cells,
         })
+    }
+
+    fn surfaced<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        (readied, shone, given): (&Readied, &Shone, &Given),
+        shining: &Shining,
+        (mapped, lit): (&Lights<'_>, Picture),
+    ) -> Picture {
+        let blank = graph.picture(readied.size, Format::FourHalves);
+        let mut pass = graph.compute(
+            world
+                .holes()
+                .map_or(&self.sunk, |holes| &holes.sunk)
+                .stained(readied.stains),
+            readied.size,
+            &shining.bytes(),
+        );
+
+        shows_the_world(&mut pass, world, readied);
+        mapped.light(&mut pass, (shone, given));
+        pass.traces(sunk::bound::TRACED, given.structure)
+            .reads(sunk::bound::SEEN, given.seen);
+
+        let sunk = pass.writes(sunk::bound::SUNK, blank);
+
+        let blank = graph.picture(readied.size, Format::FourHalves);
+        let mut pass = graph.compute(&self.risen, readied.size, &[]);
+
+        shows_the_world(&mut pass, world, readied);
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.reads(risen::bound::SEEN, given.seen)
+            .reads(risen::bound::SUNK, sunk);
+
+        let risen = pass.writes(risen::bound::RISEN, blank);
+        let blank = graph.picture(readied.size, readied.format_of_the_light());
+        let mut pass = graph.compute(&self.surfaced, readied.size, &[]);
+
+        shows_the_world(&mut pass, world, readied);
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.reads(surfaced::bound::SEEN, given.seen)
+            .reads(surfaced::bound::LIT, lit)
+            .reads(surfaced::bound::RISEN, risen);
+
+        pass.writes(surfaced::bound::LIGHT, blank)
     }
 
     fn beyond<'a>(
@@ -656,6 +723,7 @@ impl Shiner {
             .reads(aired::bound::FACING, given.surfaces.facing)
             .reads(aired::bound::AWAY, given.surfaces.away)
             .reads(aired::bound::SHEENS, given.surfaces.sheens)
+            .reads(aired::bound::SEEPINGS, given.surfaces.seepings)
             .reads(
                 aired::bound::CLOUDS_SEEN,
                 given.clouded.unwrap_or(given.charts.sky),

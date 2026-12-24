@@ -29,6 +29,7 @@ public static const uint REFLECTS_IN_COLOUR = 512;
 public static const uint RUNS = 1 << 25;
 public static const uint CUT_BY_CODE = 1 << 27;
 public static const uint UNCOMMON = 1 << 28;
+public static const uint SEEPS = 1 << 29;
 public static const uint NOTHING_BESIDE = 0xffffffff;
 
 static const float HELD_OF_A_SOLID = 1.0;
@@ -80,8 +81,19 @@ static const float LEAST_OF_A_WAVE_SEEN = 1e-3;
 static const float LEAST_ABOVE_THE_WATER = 0.01;
 static const float STEPS_OF_A_BYTE = 255.0;
 static const uint BITS_OF_A_BYTE = 8;
-static const uint BITS_OF_A_SHEENS_COLOUR = 0xffffff;
-static const uint WORDS_AN_UNCOMMON_ONE_HAS_LEFT = 29;
+static const uint BITS_OF_THREE_BYTES = 0xffffff;
+static const uint WORDS_AN_UNCOMMON_ONE_HAS_LEFT = 21;
+static const float FEWEST_METRES_SEEPED = 1e-6;
+static const float DOUBLINGS_OF_THE_METRES_SEEPED = 26.0;
+static const uint BITS_OF_THE_METRES_SEEPED = 9;
+static const uint BITS_OF_HOW_FORWARD_IT_SEEPS = 5;
+static const uint BITS_OF_THE_SHARE_THAT_SEEPS = 7;
+static const uint SHARE_THAT_SEEPS_FROM = 24;
+static const uint SEEPS_FROM_BEHIND = 1u << 31;
+static const uint ROOTS_OF_WHAT_IS_GIVEN_BACK = 0xffffff;
+static const float MOST_FORWARD_IT_SEEPS = 0.93;
+static const float WIDTHS_SEEPED_UNSEEN = 1.0 / 32.0;
+static const float WIDTHS_SEEPED_WHOLLY_SEEN = 1.0 / 8.0;
 
 public static const uint SHINES_AS_A_LAMP = 0x80000000;
 
@@ -136,16 +148,131 @@ public struct Uncommon
     public uint sheenTexture;
     public uint sheenRoughnessTexture;
     public uint sets;
+    public float3 metresSeeped;
+    public float shareThatSeeps;
+    public float seepsForward;
+    public uint metresSeepedTexture;
+    public uint shareThatSeepsTexture;
+    public uint seepsForwardTexture;
     uint left[WORDS_AN_UNCOMMON_ONE_HAS_LEFT];
+
+    uint setOf(uint use)
+    {
+        return (sets >> (use * BITS_OF_A_SET)) & ((1 << BITS_OF_A_SET) - 1);
+    }
 
     public uint setOfTheSheen()
     {
-        return sets & ((1 << BITS_OF_A_SET) - 1);
+        return setOf(0);
     }
 
     public uint setOfItsRoughness()
     {
-        return (sets >> BITS_OF_A_SET) & ((1 << BITS_OF_A_SET) - 1);
+        return setOf(1);
+    }
+
+    public uint setOfTheMetresSeeped()
+    {
+        return setOf(2);
+    }
+
+    public uint setOfTheShareThatSeeps()
+    {
+        return setOf(3);
+    }
+
+    public uint setOfHowForwardItSeeps()
+    {
+        return setOf(4);
+    }
+};
+
+float ofAStep(uint word, uint from, uint bits)
+{
+    uint most = (1u << bits) - 1;
+
+    return float((word >> from) & most) / float(most);
+}
+
+uint toAStep(float share, uint from, uint bits)
+{
+    return uint(round(saturate(share) * float((1u << bits) - 1))) << from;
+}
+
+public struct Seeping
+{
+    public float3 metres;
+    public float forward;
+    public float3 givesBack;
+    public float share;
+    public bool isFromBehind;
+
+    public float3 gives()
+    {
+        return givesBack * share;
+    }
+
+    public static Seeping of(uint2 packed)
+    {
+        float3 doublings = float3(
+            ofAStep(packed.x, 0, BITS_OF_THE_METRES_SEEPED),
+            ofAStep(packed.x, BITS_OF_THE_METRES_SEEPED, BITS_OF_THE_METRES_SEEPED),
+            ofAStep(packed.x, 2 * BITS_OF_THE_METRES_SEEPED, BITS_OF_THE_METRES_SEEPED));
+        float3 root = float3(
+            ofAStep(packed.y, 0, BITS_OF_A_BYTE),
+            ofAStep(packed.y, BITS_OF_A_BYTE, BITS_OF_A_BYTE),
+            ofAStep(packed.y, 2 * BITS_OF_A_BYTE, BITS_OF_A_BYTE));
+        Seeping seeping;
+
+        seeping.metres = FEWEST_METRES_SEEPED * exp2(doublings * DOUBLINGS_OF_THE_METRES_SEEPED);
+        seeping.forward = (ofAStep(packed.x, 3 * BITS_OF_THE_METRES_SEEPED, BITS_OF_HOW_FORWARD_IT_SEEPS)
+            * ((1 << BITS_OF_HOW_FORWARD_IT_SEEPS) - 1) - (1 << (BITS_OF_HOW_FORWARD_IT_SEEPS - 1)))
+            / float((1 << (BITS_OF_HOW_FORWARD_IT_SEEPS - 1)) - 1) * MOST_FORWARD_IT_SEEPS;
+        seeping.givesBack = root * root;
+        seeping.share = ofAStep(packed.y, SHARE_THAT_SEEPS_FROM, BITS_OF_THE_SHARE_THAT_SEEPS);
+        seeping.isFromBehind = (packed.y & SEEPS_FROM_BEHIND) != 0;
+
+        return seeping;
+    }
+
+    public static uint2 givingBack(uint2 packed, float3 givesBack)
+    {
+        return max(givesBack.r, max(givesBack.g, givesBack.b)) > 0.0
+            ? uint2(packed.x, packed.y & ~ROOTS_OF_WHAT_IS_GIVEN_BACK | rootsOf(givesBack))
+            : uint2(0);
+    }
+
+    static uint rootsOf(float3 givesBack)
+    {
+        float3 root = sqrt(saturate(givesBack));
+
+        return toAStep(root.r, 0, BITS_OF_A_BYTE)
+            | toAStep(root.g, BITS_OF_A_BYTE, BITS_OF_A_BYTE)
+            | toAStep(root.b, 2 * BITS_OF_A_BYTE, BITS_OF_A_BYTE);
+    }
+
+    public uint2 packed()
+    {
+        uint shared = toAStep(share, SHARE_THAT_SEEPS_FROM, BITS_OF_THE_SHARE_THAT_SEEPS);
+
+        if (shared == 0 || !(max(givesBack.r, max(givesBack.g, givesBack.b)) > 0.0))
+        {
+            return 0;
+        }
+
+        float3 doublings = log2(max(metres, FEWEST_METRES_SEEPED) / FEWEST_METRES_SEEPED)
+            / DOUBLINGS_OF_THE_METRES_SEEPED;
+        float middling = float(1 << (BITS_OF_HOW_FORWARD_IT_SEEPS - 1));
+        float turned = clamp(forward / MOST_FORWARD_IT_SEEPS, -1.0, 1.0) * (middling - 1.0) + middling;
+
+        return uint2(
+            toAStep(doublings.r, 0, BITS_OF_THE_METRES_SEEPED)
+                | toAStep(doublings.g, BITS_OF_THE_METRES_SEEPED, BITS_OF_THE_METRES_SEEPED)
+                | toAStep(doublings.b, 2 * BITS_OF_THE_METRES_SEEPED, BITS_OF_THE_METRES_SEEPED)
+                | (uint(round(turned)) << (3 * BITS_OF_THE_METRES_SEEPED)),
+            rootsOf(givesBack)
+                | shared
+                | (isFromBehind ? SEEPS_FROM_BEHIND : 0));
     }
 };
 
@@ -454,6 +581,7 @@ public struct Surface
     public float bulge;
     public float strays;
     public uint sheen;
+    public uint2 seeps;
 
     public float3 colourOfTheSheen()
     {
@@ -476,6 +604,43 @@ public struct Surface
         if (sheen != 0 && share < 1.0)
         {
             sheen = packedSheen(colourOfTheSheen() * share, roughnessOfTheSheen());
+        }
+    }
+
+    [mutating]
+    public void showsOfWhatSeeps(float share, float givesBack)
+    {
+        if (any(seeps != 0) && (share < 1.0 || givesBack < 1.0))
+        {
+            Seeping seeping = Seeping.of(seeps);
+
+            seeping.share *= share;
+            seeping.givesBack *= givesBack;
+            seeps = seeping.packed();
+        }
+    }
+
+    [mutating]
+    public void partsWithWhatSeeps(float width)
+    {
+        if (all(seeps == 0))
+        {
+            return;
+        }
+
+        Seeping seeping = Seeping.of(seeps);
+        float farthest = max(seeping.metres.r, max(seeping.metres.g, seeping.metres.b));
+
+        seeping.share *= smoothstep(
+            WIDTHS_SEEPED_UNSEEN,
+            WIDTHS_SEEPED_WHOLLY_SEEN,
+            farthest / max(width, FEWEST_METRES_SEEPED));
+        seeps = seeping.packed();
+
+        if (any(seeps != 0))
+        {
+            seeping = Seeping.of(seeps);
+            diffuse = max(diffuse - seeping.gives(), 0.0);
         }
     }
 
@@ -548,12 +713,12 @@ public uint packedSheen(float3 colour, float roughness)
         | (steps.b << (2 * BITS_OF_A_BYTE))
         | (steps.a << (3 * BITS_OF_A_BYTE));
 
-    return (packed & BITS_OF_A_SHEENS_COLOUR) != 0 ? packed : 0;
+    return (packed & BITS_OF_THREE_BYTES) != 0 ? packed : 0;
 }
 
 public bool isUncommon(Material material)
 {
-    return anyHasASheen() && (material.flags & UNCOMMON) != 0;
+    return anyIsUncommon() && (material.flags & UNCOMMON) != 0;
 }
 
 public Uncommon uncommonOf(Material material)
@@ -870,9 +1035,54 @@ float openToTheLight(Material material, Laying laying)
     return saturate(lerp(1.0, open, material.occlusion));
 }
 
+uint2 seepingOf(Material material, Laying laying, float3 givesBack)
+{
+    if (!anySeeps() || !isUncommon(material))
+    {
+        return 0;
+    }
+
+    Uncommon uncommon = uncommonOf(material);
+    Seeping seeping;
+
+    seeping.metres = uncommon.metresSeeped;
+    seeping.share = uncommon.shareThatSeeps;
+    seeping.forward = uncommon.seepsForward;
+    seeping.givesBack = givesBack;
+    seeping.isFromBehind = false;
+
+    if (seeping.share <= 0.0)
+    {
+        return 0;
+    }
+
+    if (uncommon.metresSeepedTexture != NO_TEXTURE)
+    {
+        seeping.metres *= sampled(
+            uncommon.metresSeepedTexture,
+            laying.byTheSet(uncommon.setOfTheMetresSeeped())).rgb;
+    }
+
+    if (uncommon.shareThatSeepsTexture != NO_TEXTURE)
+    {
+        seeping.share *= sampled(
+            uncommon.shareThatSeepsTexture,
+            laying.byTheSet(uncommon.setOfTheShareThatSeeps())).a;
+    }
+
+    if (uncommon.seepsForwardTexture != NO_TEXTURE)
+    {
+        seeping.forward *= sampled(
+            uncommon.seepsForwardTexture,
+            laying.byTheSet(uncommon.setOfHowForwardItSeeps())).r;
+    }
+
+    return seeping.packed();
+}
+
 uint sheenOf(Material material, Laying laying, float open)
 {
-    if (!isUncommon(material))
+    if (!anyHasASheen() || !isUncommon(material))
     {
         return 0;
     }
@@ -1564,6 +1774,20 @@ float3 mirroringWhatIsAbove(float3 normal, float3 facing, float3 toward)
     return lacks > 0.0 ? normalize(toward + normalize(mirrored + facing * lacks)) : normal;
 }
 
+public float3 normalOf(Reached reached, Material material, Laying laying)
+{
+    if (material.reliefTexture == NO_TEXTURE || dot(reached.tangent, reached.tangent) <= 0.0)
+    {
+        return reached.normal;
+    }
+
+    float3 leaned = leanedBy(material, laying.by(material, SET_OF_THE_RELIEF));
+    float3 tangent = normalize(reached.tangent);
+    float3 other = cross(reached.normal, tangent) * reached.handed;
+
+    return normalize(tangent * leaned.x + other * leaned.y + reached.normal * leaned.z);
+}
+
 public float3 leaningToward(float3 normal, float3 toward)
 {
     float leaning = dot(normal, toward);
@@ -1593,6 +1817,7 @@ public Surface surfaceOf(
     surface.letsThrough = material.letsThrough;
     surface.absorbed = material.absorbed;
     surface.sheen = 0;
+    surface.seeps = 0;
 
     float foam = 0.0;
     float2 foamLies = whereFoamLies(reached.place.xz);
@@ -1632,17 +1857,13 @@ public Surface surfaceOf(
             looks.roughness = roughenedBy(looks.roughness, sea.unseen);
             foam = max(rings.foam, sea.foam);
         }
-        else if (material.reliefTexture != NO_TEXTURE && dot(reached.tangent, reached.tangent) > 0.0)
+        else
         {
-            float3 leaned = leanedBy(material, laying.by(material, SET_OF_THE_RELIEF));
-            float3 tangent = normalize(reached.tangent);
-            float3 other = cross(reached.normal, tangent) * reached.handed;
-
-            surface.normal = normalize(
-                tangent * leaned.x + other * leaned.y + reached.normal * leaned.z);
+            surface.normal = normalOf(reached, material, laying);
         }
 
         surface.sheen = sheenOf(material, laying, looks.open);
+        surface.seeps = seepingOf(material, laying, looks.diffuse);
         worksOut(instance, reached, laying, material, looks, surface);
     }
 
@@ -1663,6 +1884,11 @@ public Surface surfaceOf(
         surface.normal = -surface.normal;
         surface.within = surface.solid;
         bulge = reached.bulgeUnder;
+
+        if (any(surface.seeps != 0))
+        {
+            surface.seeps.y |= SEEPS_FROM_BEHIND;
+        }
     }
 
     surface.bulge = surface.waved ? 0.0 : max(dot(bulge, surface.facing), 0.0);

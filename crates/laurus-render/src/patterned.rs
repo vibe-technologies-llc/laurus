@@ -1,6 +1,8 @@
 use laurus_vk::Switches;
 
-use crate::{error::Result, eye::Readied, sheened::KNOWS_NO_SHEEN, weather::KNOWS_NO_WEATHER};
+use crate::{
+    error::Result, eye::Readied, uncommonly::KNOWS_NOTHING_UNCOMMON, weather::KNOWS_NO_WEATHER,
+};
 
 const KNOWS_NO_PATTERN: Switches = Switches::on(6);
 
@@ -34,17 +36,17 @@ impl<T> Patterned<T> {
 
 impl<T> Spared<T> {
     pub fn made(make: impl Fn(Switches) -> Result<T>) -> Result<Self> {
-        let neither_weather_nor_a_sheen = KNOWS_NO_WEATHER.and(KNOWS_NO_SHEEN);
+        let nothing_but_patterns = KNOWS_NO_WEATHER.and(KNOWS_NOTHING_UNCOMMON);
 
         Ok(Self {
             whole: make(Switches::NONE)?,
-            of_patterns_alone: make(neither_weather_nor_a_sheen)?,
-            of_none: make(neither_weather_nor_a_sheen.and(KNOWS_NO_PATTERN))?,
+            of_patterns_alone: make(nothing_but_patterns)?,
+            of_none: make(nothing_but_patterns.and(KNOWS_NO_PATTERN))?,
         })
     }
 
     pub const fn by(&self, readied: &Readied) -> &T {
-        if readied.lookout.is_some() || readied.shows_sheens {
+        if readied.lookout.is_some() || readied.shows.sheens || readied.shows.seeps {
             &self.whole
         } else if readied.throws_patterns {
             &self.of_patterns_alone

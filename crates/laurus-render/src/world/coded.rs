@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     CUT_BY_CHANCE, CUT_BY_CODE, CodedMaterial, ColoursIn, Loader, Material, MaterialId,
     MaterialNumber, NO_TEXTURE, ParcelId, RoughnessIn, TextureId, ValueRow, World, put_at,
-    slot_among, uncommon::as_common, written,
+    slot_among,
+    uncommon::{SEEPS, as_common},
+    written,
 };
 use crate::{
     coded::CodeId,
@@ -204,6 +206,14 @@ fn cut_as(flags: u32, code: &CodeId) -> u32 {
     }
 }
 
+fn seeping_as(flags: u32, code: &CodeId) -> u32 {
+    if code.code().seeps() {
+        flags | SEEPS
+    } else {
+        flags
+    }
+}
+
 fn working_by(looks: &shaders::Material, code: &CodeId, rows: &[ValueRow]) -> shaders::Material {
     let row = |at: usize| {
         rows.get(at)
@@ -212,7 +222,7 @@ fn working_by(looks: &shaders::Material, code: &CodeId, rows: &[ValueRow]) -> sh
     };
 
     shaders::Material {
-        flags: cut_as(as_common(looks.flags & !CODED), code),
+        flags: seeping_as(cut_as(as_common(looks.flags & !CODED), code), code),
         ground: code.number(),
         absorbed: [row(0), row(1), row(2)],
         reflected: [row(3), 0.0, 0.0],

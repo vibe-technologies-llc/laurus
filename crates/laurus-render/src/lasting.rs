@@ -20,9 +20,10 @@ use crate::{
     reveal::Live,
     shaders::{
         Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, Starring, bounced,
-        composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
+        composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, seeped, softened,
+        starred,
     },
-    sheened::Sheened,
+    uncommonly::{Uncommonly, Wandered},
     watered::{Bouncing, Watered},
     withholding::{self, Fresh, Withheld},
     world::World,
@@ -137,6 +138,7 @@ struct Bounces {
 struct Found {
     chosen: Chosen,
     bounces: Bounces,
+    seeped: Option<Picture>,
     fog: Option<Fog>,
 }
 
@@ -154,13 +156,14 @@ pub(crate) struct Before {
 }
 
 pub struct Reconstruction {
-    reused: Sheened<Watered<Either>>,
-    bounced: Sheened<Bouncing>,
+    reused: Uncommonly<Watered<Either>>,
+    bounced: Wandered<Bouncing>,
+    seeped: Bouncing,
     merged: Compute,
-    lit: Sheened<Patterned<Watered<Either>>>,
+    lit: Uncommonly<Patterned<Watered<Either>>>,
     denoiser: Denoiser,
     reconstructed_by: ReconstructedBy,
-    composed: Sheened<Compute>,
+    composed: Uncommonly<Compute>,
     resolved: Compute,
     handed: Compute,
     upscaler: Option<Upscaler>,
@@ -271,7 +274,8 @@ pub(crate) fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
         .reads(lit::bound::GLOW, surfaces.glow)
         .reads(lit::bound::FACING, surfaces.facing)
         .reads(lit::bound::AWAY, surfaces.away)
-        .reads(lit::bound::SHEENS, surfaces.sheens);
+        .reads(lit::bound::SHEENS, surfaces.sheens)
+        .reads(lit::bound::SEEPINGS, surfaces.seepings);
 }
 
 impl Before {
@@ -312,22 +316,25 @@ impl Reconstruction {
         let (denoiser, reconstructed_by) = Denoiser::chosen(gpu)?;
 
         Ok(Self {
-            reused: Sheened::made(|sheens| {
+            reused: Uncommonly::made(|sheens| {
                 Watered::made(|waters| {
                     let switches = sheens.and(waters);
 
                     Either::switched(device, &reused::PROGRAM, &reused::COMPUTE_MAIN, switches)
                 })
             })?,
-            bounced: Sheened::made(|sheens| {
+            bounced: Wandered::made(|uncommon| {
                 Bouncing::made(|others| {
-                    let switches = sheens.and(others);
+                    let switches = uncommon.and(others);
 
                     Either::switched(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN, switches)
                 })
             })?,
+            seeped: Bouncing::made(|switches| {
+                Either::switched(device, &seeped::PROGRAM, &seeped::COMPUTE_MAIN, switches)
+            })?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
-            lit: Sheened::made(|sheens| {
+            lit: Uncommonly::made(|sheens| {
                 Patterned::made(|patterns| {
                     Watered::made(|waters| {
                         let switches = sheens.and(patterns).and(waters);
@@ -338,7 +345,7 @@ impl Reconstruction {
             })?,
             denoiser,
             reconstructed_by,
-            composed: Sheened::made(|switches| {
+            composed: Uncommonly::made(|switches| {
                 Ok(Compute::switched(
                     device,
                     &composed::PROGRAM,
@@ -626,6 +633,43 @@ impl Reconstruction {
         }
     }
 
+    fn seeped<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        readied: &Readied,
+        given: &Given,
+        tally: &mut Tally,
+    ) -> Picture {
+        let blank = graph.picture(readied.size, Format::FourHalves);
+        let room = tally.room(graph);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or_else(|| self.seeped.by(readied), |joint| &joint.seeped)
+                .by(tally),
+            readied.traced_over(),
+            &[],
+        );
+
+        shows_the_world_and_its_decals(&mut pass, world, readied);
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.traces(seeped::bound::TRACED, given.structure)
+            .shares(seeped::bound::LIGHTS, &readied.lights)
+            .shares(seeped::bound::BOUGHS, &readied.boughs)
+            .shares(seeped::bound::LAMPS, &readied.lamps)
+            .reads(seeped::bound::SEEN, given.seen)
+            .reads(
+                seeped::bound::METERED,
+                given.metered.unwrap_or(given.charts.sky),
+            );
+        knows_the_heavens(&mut pass, &given.charts);
+        tally.writes(&mut pass, seeped::bound::RAY_COUNTS, room);
+        tally.tells(&mut pass, seeped::bound::WANTED, room);
+
+        pass.writes(seeped::bound::SEEPED, blank)
+    }
+
     fn merged<'a>(
         &'a self,
         graph: &mut Graph<'a>,
@@ -676,6 +720,7 @@ impl Reconstruction {
         let Found {
             chosen,
             bounces,
+            seeped,
             fog,
         } = found;
 
@@ -710,6 +755,8 @@ impl Reconstruction {
             .reads(lit::bound::FRESH_LIGHT, chosen.fresh)
             .reads(lit::bound::FRESH_BOUNCE, bounces.fresh)
             .reads(lit::bound::SHARP_BOUNCE, bounces.sharp)
+            .reads(lit::bound::SEEPED_LIGHT, seeped.unwrap_or(given.charts.sky))
+            .reads(lit::bound::THOSE_SEEN, given.seen)
             .reads(
                 lit::bound::CLOUDS_SEEN,
                 given.clouded.unwrap_or(given.charts.sky),
@@ -1035,6 +1082,10 @@ impl Reconstruction {
             .map(|(facing, away)| Before { facing, away });
 
         let chosen = self.reused(graph, world, lasting, (readied, given), tally, before);
+        let seeped = readied
+            .shows
+            .seeps
+            .then(|| self.seeped(graph, world, readied, given, tally));
         let bounces = self.bounced(graph, world, readied, given, tally);
         let bounces = self.merged(graph, lasting, readied, given, bounces, before);
 
@@ -1055,6 +1106,7 @@ impl Reconstruction {
             Found {
                 chosen,
                 bounces,
+                seeped,
                 fog: met,
             },
             tally,

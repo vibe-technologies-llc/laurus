@@ -160,6 +160,60 @@ guard, so what it learnt of probes is read before those are built.
   says how often it is drawn and never how bright it is. They are said from a place near the eye and not from the eye, so nothing is
   sent while nothing moves.
 
+### Light that seeps
+
+Light that enters some stuffs turns about beneath and leaves at another place of the same thing. A `Material` may say a `Seeping`: the share
+of its scattered light that does so, how far it gets in metres in red, green and blue, and how much it goes on ahead at each turn, each
+times a picture. What comes back is the material's own colour. No stuff is known by name here: these numbers are all there is, any of them holds, and a
+name belongs in a material file of a project.
+
+- **It is walked, not looked up in a profile** (`seeping.slang`). The colour a wide flat piece is to give back is turned into how much is lost at a turn,
+  and light walks from the place it entered through the triangles of the thing itself, eight steps, the first four as much ahead as is said and then evenly.
+  What is still within goes on along a chord to one of the two faces it lies between, as often as light spreading between them would come to
+  each, and keeps what it would have left: the arithmetic for a slab, a ball and one flat face, mixed by how the two faces lie to one another (`roundnessBetween`). So a
+  long walk costs no more than a short one, and nothing white is lost.
+- **A profile was measured beside it and passed over.** Burley's, sent out on a disc and found by a ray along each of three axes, holds for what is flat and
+  endless. In an even glow a white cube was 3 % too bright by it, a slab twice as thick as light gets 18 % and thinner ones 59 and 87 %, where the walk was within
+  0.01 %. One sample of it spread 1.03 to 1.75 of its mean with a lamp in front, the walk 0.49 to 1.10 (2.35 in the thinnest slab); with the lamp behind, 1.8 to 12.9 against 0.4 to
+  10.2. The walk takes 1.7 times as long, 1.8 to 6.5 ms a frame of 512 by 512, traced and all, so it is even or better for the time as well, and it alone knows of
+  thin parts, corners and light that goes ahead. The profile is kept where there is no path: by raster.
+- **It holds from far below a pixel to farther than the thing is thick.** Under an eighth of a ray's width the share fades, and under a thirty-second it is the plain
+  surface to the last digit (`light_that_goes_no_farther_than_a_grain_leaves_as_from_a_plain_surface`); nothing gets farther than 60 m.
+- **It leaves by the thing it entered by**: rays within ask only for what light seeps in (`LETS_LIGHT_SEEP`) and pass over every hit of another thing, told by who it was
+  placed for (`isOfOneThing`), so two that touch are apart (`light_never_seeps_out_of_one_thing_into_another_that_touches_it`: under 2 % of what one thing would show) and the
+  meshes of one model are one. A shell within a shell is gone round, and a sheet with no far side is as deep as it is wide
+  (`light_leaves_an_open_sheet_as_it_would_what_has_no_far_side`, within 1.5 % of the same closed).
+
+How true it is, by the tests that hold it, none of whose numbers are a known stuff:
+
+| | traced to the end | played | by raster |
+|---|---|---|---|
+| white in an even glow, or under an even sky (`a_white_stuff_cannot_be_told_from_an_even_glow_however_far_light_goes_in_it`, `a_white_stuff_is_as_bright_by_raster_as_the_even_sky_it_stands_under`) | 0.2 % | 2 %, walked 3 % | 2 % |
+| about the edge of a shadow (`light_about_the_edge_of_a_shadow_goes_as_far_as_worked_out_by_hand`), as shares of the lit side | 0.02 of a walk of any length worked out on the processor | 0.06, and 0.15 within two pixels of it | 0.03 of the profile's own integral, itself within 0.04 of the walk |
+| a ball, against the same by hand (`what_is_round_gives_back_as_much_more_than_what_is_flat_as_worked_out_by_hand`) | 0.04, found within 0.007 | 0.04 | |
+| in a mirror (`what_seeps_is_in_a_mirror_as_it_is_seen_straight`) | 1 % | 12 % | |
+
+- **What is thin is brighter from behind, and the colour that gets farthest longest**
+  (`what_is_lit_from_behind_shows_it_where_it_is_thin_and_the_colour_that_goes_farthest_longest`), under all three.
+- **Every path does it** (`maySeep`): the one from the eye settled, bounces, mirrors, probes. At each surface it goes within by chance, as often as its light is of what the surface scatters, and is scattered
+  from where it leaves as from white. It costs no bounce. Shadow rays do not go through: light behind a thing is found by who walks to its far side.
+- **Played, the first hit's is told apart** (`seeped`): what stays on top is lit, reused and filtered as any surface's is, in `Diffuse` with what seeps taken out of it. One path a turn walks within,
+  is lit where it leaves and written with the colour of the place taken out, so eight taps about a pixel no wider than 0.4 of the way each colour gets (`seepedAround`) clean it, and
+  a picture on the skin of a thing stays as sharp as it is while light beneath goes softly. It joins the scattered light after that and
+  goes through the same denoiser, under one albedo with both in it (`diffuseShareOf`). A vendor's guide for skin is that picture.
+- **In the G-buffer it is a picture more, of 64 bits** (`seepings`): 9 bits of how far in each colour, doublings from a micrometre, 5 of how far ahead, the roots of what comes back in 24, 7 of the
+  share. Like a sheen's it is a pixel wide where nothing loaded has any, and it lies in the same second row.
+- **By raster it is spread over the screen** in three passes that run only while something seeps: `sunk` works out what enters, `risen` spreads it, `surfaced` cleans and lays it on. `sunk` sends one ray through the thing and lights both ends: what falls in front comes
+  back and what falls behind comes through by the two-stream sums of a slab that thick (`Passage`), which add up to one for white. `risen` takes Burley's profile, eighteen taps drawn evenly from its three colours
+  on the plane of the surface, with those of another thing passed over.
+- **A world without any runs programs with none of it in them** (`KNOWS_NOTHING_THAT_SEEPS`, `Wandered`, `Uncommonly`), is the same to the bit, and the same but for rounding beside a thing that has some
+  (`what_nothing_seeps_in_is_the_same_to_the_bit_and_to_a_rounding_where_another_lets_it`). `bounced` and `traced`, which have the walk in them, are made a third time for a world with a sheen and nothing that
+  seeps.
+
+- **Not there**: where light leaves, a material of code is asked neither for its normal nor for its numbers, only where it enters: the corners' own normal and the material's own relief are used. By raster what is off the
+  screen or hidden is not spread, and light comes through the way the surface faces and no other. What a mirror played shows of it loses about a tenth, as what is smooth mirrors is repaid by no filter. There is no layer
+  within that differs from the rest, such as bone under a hand.
+
 ## The path tracer
 
 - **`visible` and `cut` write which triangle of which instance covers a pixel; `surface` reads
@@ -377,14 +431,14 @@ say a `Sheen` over all the layers it has: a colour and a roughness, each times a
 
 - **What most materials have none of lies in a row of its own** (`world/uncommon.rs`, `Uncommon`): the row every material has stays
   as it was, marked `UNCOMMON`, and names a second row of the same table by the number that a terrain's material keeps its ground in, since none is both. So a material
-  that has none of it costs neither room nor a read. A second row has 29 words left, and that is where a further layer of a few materials belongs, not in the
+  that has none of it costs neither room nor a read. A second row has 21 words left, and that is where a further layer of a few materials belongs, not in the
   row of all. It is written, dressed anew, worn over another and let go with its own
   (`a_sheen_is_put_on_and_taken_off_with_the_materials_that_say_it`).
 - **In the G-buffer it is a picture more, of 32 bits**: the roots of its colour in eight bits each and its roughness in eight (`packedSheen`).
-  It is of the frame's size only while something loaded has a sheen (`Readied::shows_sheens`), and a pixel wide else.
-- **A world without one runs programs with none of it in them** (`KNOWS_NO_SHEEN`, `Sheened`), as with weather and water: `lit`, `reused`,
+  It is of the frame's size only while something loaded has a sheen (`Uncommon::sheens` of a `Readied`), and a pixel wide else.
+- **A world without one runs programs with none of it in them** (`KNOWS_NO_SHEEN`, `Uncommonly`), as with weather and water: `lit`, `reused`,
   `bounced`, `composed`, `withheld`, `shone` and `traced` are made twice, since a branch never taken took a ninth of `lit`. `glazed`
-  and `glinted` have one form for neither weather nor a sheen and one for both (`Weathered`), and so have `beyond` and `probed` beside their patterns (`Spared`), so no more of them are compiled. A material that has none is
+  and `glinted` have one form for neither weather nor anything uncommon and one for all of it (`Weathered`), and so have `beyond` and `probed` beside their patterns (`Spared`), so no more of them are compiled. A material that has none is
   the same to the bit in such a world, and beside one that has it differs by what another program rounds, the last bit
   (`what_has_no_sheen_is_the_same_to_the_bit_and_to_a_rounding_where_another_has_one`).
 
@@ -730,7 +784,7 @@ on Linux; NVIDIA's RTX cards) denoises and upscales in one and writes the shown 
   pixels (`Motion`, scale one, as `handed` writes it for the upscalers), the jitter and a reset.
 - A guide of what is mirrored: how far a mirrored path went, with the view and projection (`Mirrored`'s alpha), or
   the motion of what is reflected. Optional: what is laid over transparent, a mask of how fast to follow, and guides
-  for skin and depth of field.
+  for skin and depth of field: what comes out of things light goes about in is a picture of its own (`seeped`, *Light that seeps*).
 
 #### What taking one in adds
 
@@ -1999,7 +2053,7 @@ twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the e
 - **A specialization constant is no binding** (`[vk::constant_id(0)]`): the reflection lists it and the build leaves it out
   (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::switched` makes a pipeline with those
   of its `Switches` on, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.
-  What only some scenes ask for is left out of the rest the same way (`Weathered`, `weather.md`; `Sheened`, *Cloth and its sheen*).
+  What only some scenes ask for is left out of the rest the same way (`Weathered`, `weather.md`; `Uncommonly`, *Cloth and its sheen*).
 - **A shader that warns does not build**, and a compiler that is not installed is
   `CompilerMissing`, which says what to install.
 - **One layout, and it is the scalar one.** Every program is compiled with scalar block

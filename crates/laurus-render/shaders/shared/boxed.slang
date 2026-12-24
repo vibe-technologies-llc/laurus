@@ -9,6 +9,7 @@ public static const uint STOOD_NOWHERE = 0xffffffff;
 
 static const uint SEEN_FROM_BOTH_SIDES = 0x01000000;
 public static const uint LETS_LIGHT_THROUGH = 0x08;
+public static const uint LETS_LIGHT_SEEP = 0x10;
 
 static const uint MASK_BEGINS_AT = 24;
 
@@ -65,14 +66,14 @@ public struct Standing
         return standing;
     }
 
-    public static Standing of(float3x4 rows, uint slot, uint2 bottom, uint stillness)
+    public static Standing of(float3x4 rows, uint slot, uint2 bottom, uint kinds)
     {
         Standing standing;
 
         standing.rows[0] = rows[0];
         standing.rows[1] = rows[1];
         standing.rows[2] = rows[2];
-        standing.number = slot | (stillness << MASK_BEGINS_AT);
+        standing.number = slot | (kinds << MASK_BEGINS_AT);
         standing.flags = SEEN_FROM_BOTH_SIDES;
         standing.bottom = bottom;
 

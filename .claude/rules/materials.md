@@ -173,7 +173,7 @@ Surface surfaceAt(Place place, Properties my) { … }
   (`what_is_written_to_have_a_hole_has_it_in_a_mirror_too_and_closes_once_it_is_not`).
 - **Whether code cuts is read from its text** (`what_is_heeded_of`): one that names a field `.alpha` anywhere does, one that names `.seconds` beside it cuts otherwise as time
   goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, and any other is compiled as if there were no such fields
-  (`only_code_that_speaks_of_them_cuts_lets_light_through_or_has_a_sheen`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
+  (`only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
   `surface` says any of them only where its socket is wired or set (`a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any`,
   `a_surface_says_its_sheen_only_where_it_has_one`). The sheen code gives is the one a file says
   (`a_sheen_given_by_code_is_the_one_a_material_says`).

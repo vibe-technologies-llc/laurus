@@ -14,6 +14,19 @@ public static const float MOST_LIGHT = 60000.0;
 [[vk::binding(13, 0)]] public Texture2D<float4> facing;
 [[vk::binding(14, 0)]] public Texture2D<float> away;
 [[vk::binding(65, 0)]] Texture2D<uint> sheens;
+[[vk::binding(67, 0)]] Texture2D<uint2> seepings;
+
+public bool lightSeepsAt(uint2 pixel)
+{
+    return anySeeps() && any(seepings[pixel] != 0);
+}
+
+public float3 scatteredColourAt(uint2 pixel)
+{
+    float3 left = diffuse[pixel].rgb;
+
+    return lightSeepsAt(pixel) ? left + Seeping.of(seepings[pixel]).gives() : left;
+}
 
 public Surface surfaceAt(uint2 pixel, float3 place)
 {
@@ -35,6 +48,7 @@ public Surface surfaceAt(uint2 pixel, float3 place)
     surface.bulge = abs(shining.a);
     surface.strays = max(-shining.a, 0.0);
     surface.sheen = anyHasASheen() ? sheens[pixel] : 0;
+    surface.seeps = anySeeps() ? seepings[pixel] : uint2(0);
 
     return surface;
 }

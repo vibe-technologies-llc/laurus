@@ -28,7 +28,6 @@ use laurus_platform::Size;
 use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pace, Pixels, Placed, Room, Texture};
 use parking_lot::Mutex;
 
-pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes};
 use self::{
     coded::{Holing, row_of, words_of},
     outfits::Outfit,
@@ -38,7 +37,11 @@ pub use self::{
     coded::{MOST_WORDS_OF_VALUES, PictureHolds, Reworded, Value, Works},
     outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
-    uncommon::Sheen,
+    uncommon::{Seeping, Sheen},
+};
+pub(crate) use self::{
+    shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes},
+    uncommon::Uncommon,
 };
 use crate::{
     bodies::{Held, Reach},
@@ -200,6 +203,7 @@ pub struct Material {
     pub occlusion: Textured<f32>,
     pub laid: Tiling,
     pub sheen: Option<Sheen>,
+    pub seeps: Option<Seeping>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -483,13 +487,17 @@ impl Contents {
         )
     }
 
-    fn shows_sheens(&self) -> bool {
-        !self.uncommon.is_empty()
-            || self
-                .outfits
-                .values()
-                .any(|outfit| !outfit.uncommon.is_empty())
-            || self.coded.values().any(|coded| coded.code.code().sheens())
+    fn shows_what_is_uncommon(&self) -> Uncommon {
+        let worn_over = self.outfits.values().map(|outfit| outfit.uncommon.shows());
+        let by_codes = self.coded.values().map(|coded| Uncommon {
+            sheens: coded.code.code().sheens(),
+            seeps: coded.code.code().seeps(),
+        });
+
+        iter::once(self.uncommon.shows())
+            .chain(worn_over)
+            .chain(by_codes)
+            .fold(Uncommon::default(), Uncommon::and)
     }
 }
 
@@ -610,6 +618,7 @@ impl Default for Material {
             },
             laid: Tiling::AS_THE_CORNERS_SAY,
             sheen: None,
+            seeps: None,
         }
     }
 }
@@ -2110,8 +2119,11 @@ impl World {
         self.materials.get(material as usize).is_some_and(is_a_pane)
     }
 
-    pub(crate) fn shows_sheens(&self) -> bool {
-        self.parcels.values().any(Contents::shows_sheens)
+    pub(crate) fn shows_what_is_uncommon(&self) -> Uncommon {
+        self.parcels
+            .values()
+            .map(Contents::shows_what_is_uncommon)
+            .fold(Uncommon::default(), Uncommon::and)
     }
 
     pub(crate) fn lets_light_through(&self, material: u32) -> bool {

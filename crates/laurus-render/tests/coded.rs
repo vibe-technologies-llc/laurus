@@ -5,8 +5,8 @@ use laurus_core::{Besides, Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     CodeId, ColoursIn, Effort, Finish, Fog, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    ParcelId, PictureHolds, Placing, Reworded, RoughnessIn, Shape, Sheen, Stillness, SurfaceCode,
-    Texels, TextureId, Textured, VOCABULARY, Value, View, Weather, Works,
+    ParcelId, PictureHolds, Placing, Reworded, RoughnessIn, Seeping, Shape, Sheen, Stillness,
+    SurfaceCode, Texels, TextureId, Textured, VOCABULARY, Value, View, Weather, Works,
 };
 use laurus_shader::{Desk, Sources, Vocabulary, worked_out};
 
@@ -132,10 +132,10 @@ fn pictures(loader: &mut Loader) -> Pictures {
 }
 
 fn plainly(loader: &mut Loader, glow: Vec3) -> MaterialId {
-    said_plainly(loader, glow, None)
+    said_plainly(loader, glow, |_| {})
 }
 
-fn said_plainly(loader: &mut Loader, glow: Vec3, sheen: Option<Sheen>) -> MaterialId {
+fn said_plainly(loader: &mut Loader, glow: Vec3, says: impl Fn(&mut Material)) -> MaterialId {
     let Pictures {
         colours,
         finish,
@@ -143,34 +143,35 @@ fn said_plainly(loader: &mut Loader, glow: Vec3, sheen: Option<Sheen>) -> Materi
         open,
     } = pictures(loader);
 
-    loader
-        .material(&Material {
-            colour: Textured {
-                factor: TINT.extend(1.0).to_array(),
-                texture: Some(colours),
-            },
-            finish: Finish::MetalAndRoughness {
-                metalness: METAL,
-                roughness: ROUGHNESS,
-                texture: Some((finish, RoughnessIn::Green)),
-            },
-            nits: Textured {
-                factor: glow,
-                texture: None,
-            },
-            relief: Textured {
-                factor: 0.8,
-                texture: Some(bumps),
-            },
-            occlusion: Textured {
-                factor: 1.0,
-                texture: Some(open),
-            },
-            colours_in: ColoursIn::Bt709,
-            sheen,
-            ..Material::default()
-        })
-        .expect("a material")
+    let mut material = Material {
+        colour: Textured {
+            factor: TINT.extend(1.0).to_array(),
+            texture: Some(colours),
+        },
+        finish: Finish::MetalAndRoughness {
+            metalness: METAL,
+            roughness: ROUGHNESS,
+            texture: Some((finish, RoughnessIn::Green)),
+        },
+        nits: Textured {
+            factor: glow,
+            texture: None,
+        },
+        relief: Textured {
+            factor: 0.8,
+            texture: Some(bumps),
+        },
+        occlusion: Textured {
+            factor: 1.0,
+            texture: Some(open),
+        },
+        colours_in: ColoursIn::Bt709,
+        ..Material::default()
+    };
+
+    says(&mut material);
+
+    loader.material(&material).expect("a material")
 }
 
 pub(crate) fn words(numbers: &[f32]) -> impl Iterator<Item = Value> {
@@ -426,16 +427,66 @@ fn a_sheen_given_by_code_is_the_one_a_material_says() {
     assert_ne!(text, PLAIN);
 
     for weather in [None, Some(soaked)] {
-        let plain = room(|loader| said_plainly(loader, NO_GLOW, Some(sheen)));
+        let plain =
+            room(|loader| said_plainly(loader, NO_GLOW, |material| material.sheen = Some(sheen)));
         let coded = room(|loader| in_code(loader, &code, NO_GLOW));
 
         are_one_picture_in(plain, coded, weather);
     }
 
     let mut plain = room(|loader| plainly(loader, NO_GLOW));
-    let mut cloth = room(|loader| said_plainly(loader, NO_GLOW, Some(sheen)));
+    let mut cloth =
+        room(|loader| said_plainly(loader, NO_GLOW, |material| material.sheen = Some(sheen)));
 
     let [one, other] = [&mut plain, &mut cloth].map(|lit| seen(lit, Effort::REFERENCE, FRAMES));
+
+    assert!(farthest_apart(&one, &other) > 0.1);
+}
+
+#[test]
+fn what_code_lets_light_seep_through_is_what_a_material_says_of_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let text = PLAIN.replace(
+        "    surface.glow = my.glow;\n",
+        "    surface.glow = my.glow;\n\
+         \x20   surface.seeps = 0.75;\n\
+         \x20   surface.seepsFar = float3(0.3, 0.1, 0.05);\n\
+         \x20   surface.seepsForward = 0.5;\n",
+    );
+    let text = text.replace("my.bumps.isGiven()", "false");
+    let alone = |factor| Textured {
+        factor,
+        texture: None,
+    };
+    let seeping = Seeping {
+        metres: Textured {
+            factor: Vec3::new(0.3, 0.1, 0.05),
+            texture: None,
+        },
+        share: alone(0.75),
+        forward: alone(0.5),
+        ..Seeping::default()
+    };
+    let code = CodeId::of(&code_of(&text));
+    let seeps = |material: &mut Material| {
+        material.seeps = Some(seeping);
+        material.relief.texture = None;
+    };
+
+    assert_ne!(text, PLAIN);
+
+    let plain = room(|loader| said_plainly(loader, NO_GLOW, seeps));
+    let coded = room(|loader| in_code(loader, &code, NO_GLOW));
+
+    are_one_picture_in(plain, coded, None);
+
+    let mut plain = room(|loader| plainly(loader, NO_GLOW));
+    let mut seeping = room(|loader| said_plainly(loader, NO_GLOW, seeps));
+
+    let [one, other] = [&mut plain, &mut seeping].map(|lit| seen(lit, Effort::REFERENCE, FRAMES));
 
     assert!(farthest_apart(&one, &other) > 0.1);
 }

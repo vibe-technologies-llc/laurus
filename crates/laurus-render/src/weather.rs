@@ -13,7 +13,7 @@ use crate::{
     error::Result,
     eye::{Basis, Readied},
     shaders::{self, Curtain, Emitted},
-    sheened::KNOWS_NO_SHEEN,
+    uncommonly::KNOWS_NOTHING_UNCOMMON,
 };
 
 pub(crate) const KNOWS_NO_WEATHER: Switches = Switches::on(1);
@@ -42,12 +42,12 @@ impl<T> Weathered<T> {
     pub fn made(make: impl Fn(Switches) -> Result<T>) -> Result<Self> {
         Ok(Self {
             within: make(Switches::NONE)?,
-            without: make(KNOWS_NO_WEATHER.and(KNOWS_NO_SHEEN))?,
+            without: make(KNOWS_NO_WEATHER.and(KNOWS_NOTHING_UNCOMMON))?,
         })
     }
 
     pub const fn by(&self, readied: &Readied) -> &T {
-        if readied.lookout.is_some() || readied.shows_sheens {
+        if readied.lookout.is_some() || readied.shows.sheens || readied.shows.seeps {
             &self.within
         } else {
             &self.without

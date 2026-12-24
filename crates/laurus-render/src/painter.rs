@@ -31,9 +31,9 @@ use crate::{
         self, Cast, Casting, Finding, Metering, Placing, Settling, Share, Stand, Strewing, bent,
         found, grounded, metered, placed, settled, silhouette, strewn, surface, traced,
     },
-    sheened::Sheened,
     shone::Shiner,
     smearing::Smearing,
+    uncommonly::Wandered,
     wanted::{Heeder, Telling},
     weather::Roofer,
     world::World,
@@ -58,7 +58,7 @@ pub struct Painter {
     grounded: Compute,
     charting: Charting,
     forecast: Forecast,
-    traced: Sheened<Either>,
+    traced: Wandered<Either>,
     settled: Compute,
     metered: Compute,
     found: Compute,
@@ -119,6 +119,7 @@ pub(crate) struct Surfaces {
     pub away: Picture,
     pub motion: Picture,
     pub sheens: Picture,
+    pub seepings: Picture,
 }
 
 pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
@@ -201,7 +202,7 @@ impl Painter {
             grounded: Compute::new(device, &grounded::PROGRAM, &grounded::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
-            traced: Sheened::made(|switches| {
+            traced: Wandered::made(|switches| {
                 Either::switched(
                     &for_what_stands_still,
                     &traced::PROGRAM,
@@ -354,14 +355,9 @@ impl Painter {
         let facing = picture_of(graph, Guide::Facing);
         let away = picture_of(graph, Guide::Away);
         let motion = picture_of(graph, Guide::Motion);
-        let sheens = graph.picture(
-            if readied.shows_sheens {
-                size
-            } else {
-                ONE_NUMBER
-            },
-            Format::OneUint,
-        );
+        let where_shown = |is_shown| if is_shown { size } else { ONE_NUMBER };
+        let sheens = graph.picture(where_shown(readied.shows.sheens), Format::OneUint);
+        let seepings = graph.picture(where_shown(readied.shows.seeps), Format::TwoUints);
         let room = telling.room(graph);
         let (plain, with_decals, in_weather) = world.joint().map_or(
             (
@@ -400,6 +396,7 @@ impl Painter {
             away: pass.writes(surface::bound::AWAY, away),
             motion: pass.writes(surface::bound::MOTION, motion),
             sheens: pass.writes(surface::bound::SHEENS, sheens),
+            seepings: pass.writes(surface::bound::SEEPINGS, seepings),
         }
     }
 
@@ -499,7 +496,8 @@ impl Painter {
 
         let mut pass = graph.compute(&self.strewn, over_groups(groups), &strewing.bytes());
 
-        pass.reads_heap(strewn::bound::HEAP, &world.heap)
+        pass.reads_ledger(strewn::bound::MATERIALS, &world.table)
+            .reads_heap(strewn::bound::HEAP, &world.heap)
             .is_given(strewn::bound::CROWDS, &strewn.crowds)
             .is_given(strewn::bound::DETAILS, &strewn.details)
             .is_given(strewn::bound::SHARES, &strewn.shares)
@@ -543,6 +541,7 @@ impl Painter {
             .reads(traced::bound::FACING, given.surfaces.facing)
             .reads(traced::bound::AWAY, given.surfaces.away)
             .reads(traced::bound::SHEENS, given.surfaces.sheens)
+            .reads(traced::bound::SEEPINGS, given.surfaces.seepings)
             .reads(
                 traced::bound::METERED,
                 given.metered.unwrap_or(given.charts.sky),

@@ -1,0 +1,72 @@
+import shared.buffered;
+import shared.chance;
+import shared.filled;
+import shared.lighting;
+import shared.scattering;
+import shared.shape;
+import shared.viewed;
+import shared.wanting;
+import shared.world;
+
+static const uint STREAM_OF_WHAT_SEEPS = 31;
+
+[[vk::binding(17, 0)]] Texture2D<float4> metered;
+[[vk::binding(18, 0)]] RWTexture2D<float4> seeped;
+
+float3 seepedTo(uint2 pixel, float far, inout Chance chance)
+{
+    float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
+    uint instance = instanceSeenAt(pixel);
+    Surface surface = filledSurfaceAt(pixel, through * far);
+    float3 givesBack = Seeping.of(surface.seeps).givesBack;
+    float width = metresOfAShownPixel(length(surface.place));
+    float3 came = leavesElsewhere(instance, surface, width, chance) / max(givesBack, LEAST_GIVEN_BACK);
+
+    if (all(came <= 0.0))
+    {
+        return 0.0;
+    }
+
+    Lobes lobes = lobesOf(surface, surface.normal);
+    float3 found = arrivingAt(surface, lobes, frame.candidates, chance);
+    Scattered next = scattered(surface, lobes, chance);
+
+    if (frame.bounces > 0 && any(next.weight > 0.0))
+    {
+        float most = frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6);
+        Ray ray = leaving(instance, surface, next, far);
+
+        found += sound(next.weight * gatheredAlong(ray, frame.bounces - 1, chance).light, most);
+    }
+
+    return came * found;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 pixel = pixelWhoseTurnItIs(thread.xy);
+
+    if (any(pixel >= frame.size))
+    {
+        return;
+    }
+
+    float far = away[pixel];
+
+    if (far <= 0.0 || !lightSeepsAt(pixel))
+    {
+        seeped[pixel] = 0.0;
+
+        return;
+    }
+
+    takesItsTurnToTell(thread.xy);
+
+    Chance chance = Chance.of(pixel, frame.index, STREAM_OF_WHAT_SEEPS);
+
+    seeped[pixel] = toTheNearestHalf(float4(sound(seepedTo(pixel, far, chance), MOST_LIGHT), 1.0));
+    tallysTheRays(pixel);
+    tellsWhatTheRaysMet();
+}

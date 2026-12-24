@@ -137,6 +137,7 @@ public struct Frame
     public float turnsOfThePicture;
     public uint sunIsOfThePicture;
     public uint sheens;
+    public uint seeps;
     public uint isSeenStraightOn;
     public float3 sunOfThePicture;
     public Weather weather;
@@ -146,10 +147,21 @@ public struct Frame
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
 
 [vk::constant_id(4)] const bool KNOWS_NO_SHEEN = false;
+[vk::constant_id(5)] const bool KNOWS_NOTHING_THAT_SEEPS = false;
 
 public bool anyHasASheen()
 {
     return !KNOWS_NO_SHEEN && frame.sheens != 0;
+}
+
+public bool anySeeps()
+{
+    return !KNOWS_NOTHING_THAT_SEEPS && frame.seeps != 0;
+}
+
+public bool anyIsUncommon()
+{
+    return anyHasASheen() || anySeeps();
 }
 
 public float aboveTheSea(float3 place)

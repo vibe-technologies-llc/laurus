@@ -71,8 +71,10 @@ public struct Rungs
 
 public float arrivingAt(uint2 pixel, float3 scattered, float3 mirrored)
 {
-    return luminance(scattered * diffuse[pixel].rgb + mirrored * specular[pixel].rgb)
-        / max(luminance(diffuse[pixel].rgb + specular[pixel].rgb), 1e-6);
+    float3 scatters = scatteredColourAt(pixel);
+
+    return luminance(scattered * scatters + mirrored * specular[pixel].rgb)
+        / max(luminance(scatters + specular[pixel].rgb), 1e-6);
 }
 
 public uint2 cellsOver(uint2 size)

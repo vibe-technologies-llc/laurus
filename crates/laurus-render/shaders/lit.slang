@@ -11,6 +11,7 @@ import shared.reservoir;
 import shared.scattering;
 import shared.shape;
 import shared.starlit;
+import shared.things;
 import shared.veiled;
 import shared.viewed;
 import shared.world;
@@ -19,6 +20,13 @@ static const float REACH = 24.0;
 static const float ALIKE = 0.9;
 static const float ON_ONE_PLANE = 0.02;
 static const float REACH_OF_A_BOUNCE = 40.0;
+static const float LEAST_SCATTERED = 1e-4;
+static const uint TAPS_OF_WHAT_SEEPED = 8;
+static const float GOLDEN_TURN = 2.39996323;
+static const float SHARE_OF_THE_WAY_ALIKE = 0.4;
+static const float NEAREST_TAPS_REACH = 1.5;
+static const float FARTHEST_TAPS_REACH = 32.0;
+static const float LEAST_STEEPNESS = 0.2;
 static const uint PIXELS_OF_A_TILE = 8;
 static const uint AT_THE_SUN = 0;
 static const uint LIGHT_FROM_THEM = 1;
@@ -47,6 +55,8 @@ static const uint ASKED_AT_LAST = 2;
 [[vk::binding(29, 0)]] Texture2D<float4> panePassed;
 [[vk::binding(30, 0)]] Texture2D<float4> paneScattered;
 [[vk::binding(44, 0)]] Texture2D<float4> paneMirrored;
+[[vk::binding(69, 0)]] Texture2D<float4> seepedLight;
+[[vk::binding(70, 0)]] Texture2D<uint2> thoseSeen;
 
 float3 throughThePanes(uint2 pixel, float3 found)
 {
@@ -85,6 +95,7 @@ struct Gathered
 {
     float3 diffuse;
     float3 sheen;
+    float3 seeped;
     float3 specular;
     float4 leaning;
 
@@ -107,9 +118,9 @@ struct Gathered
 
     float3 scattered(Surface surface, Lobes lobes)
     {
-        return surface.sheen == 0
+        return surface.sheen == 0 && all(surface.seeps == 0)
             ? diffuse
-            : (diffuse * lobes.diffuse + sheen) / diffuseShareOf(surface, lobes.from);
+            : (diffuse * lobes.diffuse + sheen + seeped) / max(diffuseShareOf(surface, lobes.from), LEAST_SCATTERED);
     }
 };
 
@@ -138,6 +149,59 @@ bool besides(uint2 pixel, Surface surface, float reach, inout Chance chance, out
 
     return dot(other.facing, surface.facing) >= ALIKE
         && abs(dot(other.place - surface.place, surface.facing)) <= ON_ONE_PLANE * away[pixel];
+}
+
+uint2 withItsTurnNear(uint2 pixel)
+{
+    switch (frame.turns)
+    {
+        case 1:
+            return pixel;
+        case 2:
+            return pixelWhoseTurnItIs(uint2(pixel.x / 2, pixel.y));
+        default:
+            return pixelWhoseTurnItIs(pixel / 2);
+    }
+}
+
+float3 seepedAround(uint2 pixel, Surface surface, inout Chance chance)
+{
+    float metresOfAPixel = frame.angleOfAPixel * length(surface.place)
+        / max(abs(dot(surface.facing, normalize(surface.place))), LEAST_STEEPNESS);
+    float3 alike = max(Seeping.of(surface.seeps).metres * SHARE_OF_THE_WAY_ALIKE, metresOfAPixel);
+    float farthest = clamp(
+        max(alike.r, max(alike.g, alike.b)) / metresOfAPixel,
+        NEAREST_TAPS_REACH,
+        FARTHEST_TAPS_REACH);
+    float turned = 2.0 * PI * chance.one();
+    float3 sum = 0.0;
+    float3 together = 0.0;
+
+    for (uint tap = 0; tap < TAPS_OF_WHAT_SEEPED; tap++)
+    {
+        float out = sqrt(float(tap) / float(TAPS_OF_WHAT_SEEPED - 1)) * farthest;
+        float around = turned + GOLDEN_TURN * float(tap);
+        int2 there = int2(pixel) + int2(round(float2(cos(around), sin(around)) * out));
+        uint2 at = withItsTurnNear(uint2(clamp(there, int2(0), int2(frame.size) - 1)));
+
+        if (any(at >= frame.size)
+            || away[at] <= 0.0
+            || !lightSeepsAt(at)
+            || !isOfOneThing(thoseSeen[pixel].x - 1, thoseSeen[at].x - 1))
+        {
+            continue;
+        }
+
+        Surface other = surfaceSeenAt(at);
+        float3 apart = (other.place - surface.place) / alike.r;
+        float3 squared = dot(apart, apart) * (alike.r * alike.r) / (alike * alike);
+        float3 weight = exp(-squared) * saturate(dot(other.facing, surface.facing)) + LEAST_SCATTERED;
+
+        sum += seepedLight[at].rgb * weight;
+        together += weight;
+    }
+
+    return sum / max(together, 1e-12);
 }
 
 bool isAskedAgain(uint2 pixel)
@@ -461,10 +525,21 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     gathered.diffuse = 0.0;
     gathered.sheen = 0.0;
+    gathered.seeped = 0.0;
     gathered.leaning = 0.0;
     gathered.specular = isSeenThrough
         ? float3(0.0)
         : sharp.rgb * (surface.waved ? 1.0 - lobes.oftenThrough : 1.0);
+
+    float3 seepedFreshly = 0.0;
+
+    if (anySeeps() && any(surface.seeps != 0))
+    {
+        float3 shows = Seeping.of(surface.seeps).gives() * passedBeneath(surface, lobes.from);
+
+        gathered.seeped = shows * seepedAround(pixel, surface, chance);
+        seepedFreshly = traced ? shows * seepedLight[pixel].rgb * float(frame.turns) : float3(0.0);
+    }
 
     Asked first[ASKED_AT_FIRST];
     Sunward sunward;
@@ -578,7 +653,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
     else
     {
-        bool isTold = bounce.count() > 0.0;
+        bool isTold = bounce.count() > 0.0 || any(surface.seeps != 0);
 
         scatteredLight[pixel] = toTheNearestHalf(float4(
             sound(gathered.scattered(surface, lobes), MOST_LIGHT),
@@ -597,6 +672,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         along,
         far * length(through),
         hazedBefore(along, far * length(through)).over(
-            surface.glow + sunlight + freshLight[pixel].rgb + freshest));
+            surface.glow + sunlight + freshLight[pixel].rgb + freshest + seepedFreshly));
     tallysTheRays(pixel);
 }

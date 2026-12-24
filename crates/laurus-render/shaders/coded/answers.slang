@@ -12,6 +12,8 @@ static Coded asked;
 static float isThereByCode = WHOLLY_THERE;
 static float letsThroughByCode = 0.0;
 static float4 sheenByCode = 0.0;
+static float4 seepingByCode = 0.0;
+static float seepsForwardByCode = 0.0;
 
 bool isOfThisTable(uint texture)
 {
@@ -164,6 +166,30 @@ float laurusSheens(float3 colour, float roughness, float metal)
     sheenByCode = float4(colour, roughness);
 
     return metal;
+}
+
+[noinline]
+float laurusSeeps(float3 metres, float share, float forward, float metal)
+{
+    seepingByCode = float4(metres, share);
+    seepsForwardByCode = forward;
+
+    return metal;
+}
+
+uint2 seepingOfTheCode()
+{
+    Seeping seeping;
+
+    seeping.metres = seepingByCode.rgb;
+    seeping.share = seepingByCode.a;
+    seeping.forward = seepsForwardByCode;
+    seeping.givesBack = 1.0;
+    seeping.isFromBehind = false;
+
+    return all(isfinite(seepingByCode)) && isfinite(seepsForwardByCode) && any(seepingByCode.rgb > 0.0)
+        ? seeping.packed()
+        : uint2(0);
 }
 
 uint sheenOfTheCode(float open)

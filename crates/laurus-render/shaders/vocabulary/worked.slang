@@ -50,6 +50,10 @@ void laurusWorks(
     metal = laurusSheens(found.sheen, found.sheenRoughness, metal);
 #endif
 
+#ifdef LETS_LIGHT_SEEP
+    metal = laurusSeeps(found.seepsFar, found.seeps, found.seepsForward, metal);
+#endif
+
     colour = found.colour;
     finish = float3(metal, found.roughness, found.occlusion);
     leaned = found.normal;

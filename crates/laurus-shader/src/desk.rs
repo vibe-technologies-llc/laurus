@@ -33,11 +33,13 @@ const TEXT: &str = "TEXT_OF_THE_MATERIAL";
 const SAYS_ALPHA: &str = "alpha";
 const SAYS_WHAT_IT_LETS_THROUGH: &str = "letsThrough";
 const SAYS_ITS_SHEEN: &str = "sheen";
+const SAYS_HOW_MUCH_SEEPS: &str = "seeps";
 const HEEDS_THE_CLOCK: &str = "seconds";
 const CUTS: &str = "-DCUTS_BY_ITS_ALPHA";
 const CUTS_IN_TIME: &str = "-DCUTS_AS_TIME_GOES";
 const LETS_THROUGH: &str = "-DLETS_LIGHT_THROUGH";
 const GIVES_A_SHEEN: &str = "-DGIVES_A_SHEEN";
+const LETS_LIGHT_SEEP: &str = "-DLETS_LIGHT_SEEP";
 #[cfg(target_os = "linux")]
 const MOST_MEMORY: u64 = 4 << 30;
 
@@ -356,7 +358,15 @@ fn what_is_heeded_of(sources: &Sources) -> Vec<&'static str> {
         .then_some(LETS_THROUGH);
     let sheens = sources.speaks_of(SAYS_ITS_SHEEN).then_some(GIVES_A_SHEEN);
 
-    cuts.into_iter().chain(lets_through).chain(sheens).collect()
+    let seeps = sources
+        .speaks_of(SAYS_HOW_MUCH_SEEPS)
+        .then_some(LETS_LIGHT_SEEP);
+
+    cuts.into_iter()
+        .chain(lets_through)
+        .chain(sheens)
+        .chain(seeps)
+        .collect()
 }
 
 pub fn worked_out(desk: &Desk<'_>, sources: &Sources) -> Result<WorkedOut> {

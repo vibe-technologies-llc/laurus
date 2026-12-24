@@ -207,6 +207,7 @@ void wears(inout Surface surface, Coat coat, Bared bared)
     surface.roughness = saturate(coat.finish.x + surface.roughness * coat.bare.z);
     surface.normal = normalize(surface.normal + coat.leans);
     surface.showsOfItsSheen(coat.bare.x);
+    surface.showsOfWhatSeeps(coat.bare.x, 1.0);
 }
 
 public void wearsItsDecals(

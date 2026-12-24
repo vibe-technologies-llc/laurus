@@ -135,7 +135,7 @@ float4 revealedOf(uint2 pixel, uint2 shownAt)
     switch (revealing.aspect)
     {
     case COLOUR:
-        return float4(diffuse[pixel].rgb, ALREADY_A_COLOUR);
+        return float4(scatteredColourAt(pixel), ALREADY_A_COLOUR);
 
     case MIRRORED_COLOUR:
         return float4(specular[pixel].rgb, ALREADY_A_COLOUR);

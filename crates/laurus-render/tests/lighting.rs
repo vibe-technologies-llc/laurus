@@ -148,6 +148,7 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
         },
         laid: Tiling::AS_THE_CORNERS_SAY,
         sheen: None,
+        seeps: None,
     }
 }
 

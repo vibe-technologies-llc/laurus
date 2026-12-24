@@ -20,7 +20,7 @@ pub(crate) use self::holes::Holes;
 use crate::{
     error::{Error, Result},
     rays::{COUNTS_RAYS, Either},
-    shaders::{basked, beyond, bounced, fogged, glazed, glinted, probed, surface, traced},
+    shaders::{basked, beyond, bounced, fogged, glazed, glinted, probed, seeped, surface, traced},
     shone::ByGlass,
 };
 
@@ -34,6 +34,7 @@ const CUTS: &str = "laurusCut";
 const CUTS_IN_TIME: &str = "laurusCutInTime";
 const LETS_THROUGH: &str = "laurusLets";
 const SHEENS: &str = "laurusSheens";
+const SEEPS: &str = "laurusSeeps";
 const SEAM: Seam = Seam {
     works: Signature {
         name: "laurusWorks",
@@ -131,6 +132,16 @@ const SEAM: Seam = Seam {
             gives: Passed::Float(1),
             takes: &[Passed::Float(3), Passed::Float(1), Passed::Float(1)],
         },
+        Signature {
+            name: SEEPS,
+            gives: Passed::Float(1),
+            takes: &[
+                Passed::Float(3),
+                Passed::Float(1),
+                Passed::Float(1),
+                Passed::Float(1),
+            ],
+        },
     ],
 };
 
@@ -171,6 +182,10 @@ impl SurfaceCode {
 
     pub fn sheens(&self) -> bool {
         self.0.asks_for(&SEAM, SHEENS)
+    }
+
+    pub fn seeps(&self) -> bool {
+        self.0.asks_for(&SEAM, SEEPS)
     }
 }
 
@@ -235,7 +250,7 @@ macro_rules! those_that_meet_surfaces {
 }
 
 those_that_meet_surfaces!(
-    basked, beyond, bounced, fogged, glazed, glinted, probed, surface, traced,
+    basked, beyond, bounced, fogged, glazed, glinted, probed, seeped, surface, traced,
 );
 
 static GIVEN: AtomicU32 = AtomicU32::new(0);
@@ -270,6 +285,7 @@ struct Launches {
 struct Counting {
     traced: Launch,
     bounced: Launch,
+    seeped: Launch,
     fogged: Launch,
     glazed: Launch,
     glinted: Launch,
@@ -299,6 +315,7 @@ impl Launches {
             counting: Counting {
                 traced: counting(&traced::PROGRAM, &words.traced, &traced::COMPUTE_MAIN)?,
                 bounced: counting(&bounced::PROGRAM, &words.bounced, &bounced::COMPUTE_MAIN)?,
+                seeped: counting(&seeped::PROGRAM, &words.seeped, &seeped::COMPUTE_MAIN)?,
                 fogged: counting(&fogged::PROGRAM, &words.fogged, &fogged::COMPUTE_MAIN)?,
                 glazed: counting(&glazed::PROGRAM, &words.glazed, &glazed::COMPUTE_MAIN)?,
                 glinted: counting(&glinted::PROGRAM, &words.glinted, &glinted::COMPUTE_MAIN)?,
@@ -307,6 +324,7 @@ impl Launches {
                 basked: plain(&basked::PROGRAM, &words.basked, &basked::COMPUTE_MAIN)?,
                 beyond: plain(&beyond::PROGRAM, &words.beyond, &beyond::COMPUTE_MAIN)?,
                 bounced: plain(&bounced::PROGRAM, &words.bounced, &bounced::COMPUTE_MAIN)?,
+                seeped: plain(&seeped::PROGRAM, &words.seeped, &seeped::COMPUTE_MAIN)?,
                 fogged: plain(&fogged::PROGRAM, &words.fogged, &fogged::COMPUTE_MAIN)?,
                 glazed: plain(&glazed::PROGRAM, &words.glazed, &glazed::COMPUTE_MAIN)?,
                 glinted: plain(&glinted::PROGRAM, &words.glinted, &glinted::COMPUTE_MAIN)?,
@@ -352,6 +370,7 @@ impl Launches {
             basked: answer(&of.basked)?,
             beyond: answer(&of.beyond)?,
             bounced: answer(&of.bounced)?,
+            seeped: answer(&of.seeped)?,
             fogged: answer(&of.fogged)?,
             glazed: answer(&of.glazed)?,
             glinted: answer(&of.glinted)?,
@@ -387,6 +406,7 @@ pub(crate) struct Joint {
     pub surface_in_weather: Compute,
     pub traced: Either,
     pub bounced: Either,
+    pub seeped: Either,
     pub fogged: Either,
     pub glazed: Either,
     pub glinted: Either,
@@ -439,6 +459,7 @@ impl Joint {
                 &each.traced
             })?,
             bounced: either(device, &of.bounced, &counting.bounced, |each| &each.bounced)?,
+            seeped: either(device, &of.seeped, &counting.seeped, |each| &each.seeped)?,
             fogged: either(device, &of.fogged, &counting.fogged, |each| &each.fogged)?,
             glazed: either(device, &of.glazed, &counting.glazed, |each| &each.glazed)?,
             glinted: either(device, &of.glinted, &counting.glinted, |each| &each.glinted)?,

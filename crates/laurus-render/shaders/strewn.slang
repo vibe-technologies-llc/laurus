@@ -333,7 +333,13 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     boxed.kind = detail.kind;
     boxed.slotBefore = member < crowd.countBefore ? crowd.firstSlotBefore + member : STOOD_NOWHERE;
 
+    uint letsLightSeep = (materials[detail.material].flags & SEEPS) != 0 ? LETS_LIGHT_SEEP : 0;
+
     allInstances[slot] = instance;
-    allStanding[slot] = Standing.of(rows, slot, isGone ? uint2(0) : detail.bottom, MOVES);
+    allStanding[slot] = Standing.of(
+        rows,
+        slot,
+        isGone ? uint2(0) : detail.bottom,
+        MOVES | letsLightSeep);
     allBoxes[slot] = boxed;
 }

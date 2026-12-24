@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     Material, MaterialId, MaterialNumber, Mesh, MeshId, ParcelId, Raster, World, brightest_of,
     casts_as, is_cut, put_at,
-    uncommon::{Rows, UncommonRows, is_uncommon},
+    uncommon::{Rows, UncommonRows, is_uncommon, lets_light_seep, seeps},
 };
 use crate::{
     error::{Error, Result},
@@ -281,7 +281,8 @@ impl World {
             casts_otherwise |= casts_as(had) != casts_as(&now.own);
             is_lit_or_cut_otherwise |= had.glow != now.own.glow
                 || is_cut(had) != is_cut(&now.own)
-                || is_uncommon(had) != now.uncommon.is_some();
+                || is_uncommon(had) != now.uncommon.is_some()
+                || seeps(had) != now.uncommon.as_ref().is_some_and(lets_light_seep);
             dressed.push((numbered.number, now));
         }
 

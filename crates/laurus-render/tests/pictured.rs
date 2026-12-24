@@ -147,7 +147,7 @@ fn metal(roughness: f32) -> Material {
     }
 }
 
-fn ball(loader: &mut Loader, material: Material) -> MeshId {
+pub(crate) fn ball(loader: &mut Loader, material: Material) -> MeshId {
     let corners: Vec<Corner> = (0..=ROWS_OF_A_BALL)
         .flat_map(|row| (0..=FACES_OF_A_BALL).map(move |face| (row, face)))
         .map(|(row, face)| {
