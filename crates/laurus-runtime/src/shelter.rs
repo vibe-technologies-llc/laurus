@@ -15,6 +15,7 @@ use toml::Value;
 use crate::{
     cloths::{Hangs, wind_of},
     game::STEP,
+    motion::Swings,
     regions::Afar,
     shelter::unsolid::{Walls, all_that_grows},
 };
@@ -71,6 +72,8 @@ impl Sheltered {
 fn who_is_blown(world: &mut World) -> Vec<Entity> {
     let mut cloths = world.query_filtered::<(Entity, &Hangs, &Cloth), Without<Afar>>();
     let mut figures = world.query_filtered::<Entity, With<Limbs>>();
+    let mut swinging = world
+        .query_filtered::<(Entity, &Swings), (Without<Limbs>, Without<Blown>, Without<Afar>)>();
     let mut bodies = world.query_filtered::<Entity, (With<Blown>, Without<Afar>)>();
 
     cloths
@@ -79,6 +82,12 @@ fn who_is_blown(world: &mut World) -> Vec<Entity> {
         .map(|(entity, ..)| entity)
         .chain(figures.iter(world))
         .chain(bodies.iter(world))
+        .chain(
+            swinging
+                .iter(world)
+                .filter(|(_, swings)| swings.feels_the_wind())
+                .map(|(entity, _)| entity),
+        )
         .collect()
 }
 
@@ -112,7 +121,10 @@ fn where_it_is_blown(world: &World, entity: Entity) -> Option<DVec3> {
     match world.get::<Hangs>(entity) {
         Some(hangs) => hangs.middle_at(world, number),
         None if world.get::<Blown>(entity).is_some() => middle_of_a_body(world, entity),
-        None => world.get::<Limbs>(entity)?.middle(),
+        None => match world.get::<Limbs>(entity) {
+            Some(limbs) => limbs.middle(),
+            None => world.get::<Swings>(entity)?.middle_of(world, entity),
+        },
     }
 }
 

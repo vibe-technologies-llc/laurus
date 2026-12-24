@@ -21,7 +21,7 @@ use super::{
     HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD,
     KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING,
     NOTHING, PACE, PLAYED, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER,
-    STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES,
+    STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES,
     midstride, names_what_has_none, three, track_written,
 };
 use crate::{
@@ -33,7 +33,7 @@ use crate::{
     films::{Playhead, Video},
     game::{Bound, Seat},
     holdings::{self, Holdings},
-    motion::{Midway, Over, Posture},
+    motion::{Hung, Midway, Over, Posture, Swings},
     ragdolls::{Fallen, Lain},
     regions::{Here, Regions, from_where_one_looks},
     shelter::Sheltered,
@@ -52,6 +52,7 @@ struct GoesOn {
     midway: Vec<(Entity, Midway)>,
     limp: Vec<(Entity, Lain)>,
     cloths: Vec<(Entity, Lies)>,
+    hung: Vec<(Entity, Hung)>,
     sheltered: Vec<(Entity, Sheltered)>,
     films: Vec<(Entity, f64)>,
     about_to_break: Vec<(Entity, AboutToBreak)>,
@@ -122,6 +123,7 @@ impl GoesOn {
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
         let mut limp = world.query::<(Entity, &Limbs, &Fallen)>();
         let mut cloths = world.query::<(Entity, AnyOf<(&Hangs, &Lies)>)>();
+        let mut hung = world.query::<(Entity, AnyOf<(&Swings, &Hung)>)>();
         let mut sheltered = world.query::<(Entity, &Sheltered)>();
         let mut films = world.query_filtered::<(Entity, &Playhead), With<Video>>();
 
@@ -158,6 +160,14 @@ impl GoesOn {
                     let lies = lies.cloned().or_else(|| hangs?.lies())?;
 
                     Some((entity, lies))
+                })
+                .collect(),
+            hung: hung
+                .iter(world)
+                .filter_map(|(entity, (swings, hung))| {
+                    let hung = hung.cloned().or_else(|| swings?.hung())?;
+
+                    Some((entity, hung))
                 })
                 .collect(),
             sheltered: sheltered
@@ -205,6 +215,10 @@ impl GoesOn {
                 .cloths
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            hung: self
+                .hung
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             sheltered: self
                 .sheltered
                 .extract_if(.., |(entity, _)| among.contains(entity))
@@ -224,7 +238,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 11] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 12] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -286,6 +300,11 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, lies)| Some((names(*entity)?.to_string(), lies.written())))
             .collect();
+        let hung: Table = self
+            .hung
+            .iter()
+            .filter_map(|(entity, hung)| Some((names(*entity)?.to_string(), hung.written())))
+            .collect();
         let sheltered: Table = self
             .sheltered
             .iter()
@@ -324,6 +343,7 @@ impl GoesOn {
             (MIDWAY, midway.into()),
             (LIMP, limp.into()),
             (CLOTHS, cloths.into()),
+            (SWINGS, hung.into()),
             (SHELTERED, sheltered.into()),
             (FILMS, films.into()),
             (ABOUT_TO_BREAK, about_to_break.into()),

@@ -4,6 +4,8 @@ paths:
   - "crates/laurus-runtime/src/motion/**"
   - "crates/laurus-runtime/src/ragdolls.rs"
   - "crates/laurus-runtime/src/ragdolls/**"
+  - "crates/laurus-physics/src/trailing.rs"
+  - "crates/laurus-physics/src/trailing/**"
   - "crates/laurus-asset/src/rig.rs"
   - "crates/laurus-asset/src/rig/**"
   - "crates/laurus-runtime/src/models/made.rs"
@@ -398,6 +400,53 @@ and the sole is turned to the slope, no further than `most`
   (`physics.md`) and stand at once where they would come to stand in a game
   (`feet_in_a_scene_that_is_only_looked_at_stand_where_they_come_to_stand_in_a_game`).
 
+## What swings after
+
+A `swing` on a child names the joint it begins at, and that joint and all below it lag behind the clips and swing past them: hair, a
+tail, an ear, a strap (`swings.rs`). `to` ends it at a joint further down. `scenes/swings.toml` has a ponytail, two ends of a scarf and
+a heavy pouch on a figure that runs, halts and turns in a wind.
+
+- **`stiff` is said in the kilograms a metre can carry, against what a metre `weighs`**, so what counts is the one over the other: as much as it
+  weighs and it stays as it was modelled while its figure stands, which is what the defaults say and suits hair with nothing but its joint
+  named; less and it sags, nothing and it hangs as a rope. How far it sags does not hang on how many bones it is made of
+  (`how_far_it_sags_hangs_on_how_stiff_it_is_and_not_on_how_many_bones_it_has`). `slowed` is a share of what just does not swing past, and
+  `most` bounds the angle at each joint.
+- **A chain follows the longest way down** (`Chains`), and what branches off is a chain of its own on the bone it leaves
+  (`what_branches_off_hangs_from_the_longest_way_down_and_a_joint_beside_it_stays`). A last joint goes on half as far as the one above it. A chain has
+  `MOST_BONES_OF_A_TRAIL` bones; what lies beyond goes with the last.
+- **It comes after all else that poses a figure** (`what_hangs_swings`, last in `move_on` but for grips): clips, layers, feet, gazes, a mouth, and lying limp. The pose under it is
+  `Posture::settled` and what is shown is `Posture::stood`, so clips that key the joints are what it swings about, `share` goes from
+  one to the other, a script and a lane lead it as any number, and what is gripped to such a joint goes with it
+  (`what_is_gripped_goes_where_a_joint_that_swings_is`).
+- **The solver is one of our own** (`Trail`, `trailing.rs`): points at the ends of bones, how they bend solved for all of a chain at once
+  and into the step to come, so no stiffness can burst it (`no_number_a_scene_can_say_bursts_it_or_changes_its_lengths`), and
+  bones laid out from the root at the end of a step, so their lengths are exact. Springs from bone to bone were passed over: they are soft or burst by the length of a step, and
+  sag by how many there are. More than `TIMES_ITS_WEIGHT_IT_HOLDS_AT_MOST` is no stiffer. It works about its own root, so it is alike far from the
+  middle of the world (`a_figure_swings_alike_at_the_origin_and_far_from_it`).
+- **It goes by fixed steps and is shown by frames**, as cloths are: `swings_feel_a_step` notes the wind and the place at each step, and the frame takes the
+  steps it has come to, the pose between that of the frame before and its own. Standing still it is alike to the bit at every frame rate, and on
+  who runs within `METRES_APART_AT_ANOTHER_FRAME_RATE`, for the pose at a step is known only from the frames around it.
+- **A root that leaps takes the chain along** (`leaps`): a change of its going no body makes in a step, or a turn past a radian, moves the chain with it as it hangs, so who is set elsewhere
+  whips nothing (`who_is_set_elsewhere_takes_what_swings_along_without_a_whip`). Only one step in a row counts as one. A quick halt is felt over a few steps.
+- **It is at rest from the first frame** and costs a comparison while nothing moves it
+  (`it_hangs_as_it_comes_to_rest_from_the_first_frame_on_and_stays_there`).
+- **It is kept out of the limbs**, the capsules of the ragdoll (`limbs_of`), so a `bone` fits them: a head is guessed small, and long hair wants one of
+  its own width there. A bone modelled within a limb stays as deep as it was and gets no deeper (`apart_at_rest`). It is looked at once more in the
+  pose that is shown (`turned_clear_of_limbs`), for limbs move between a step and a frame (`nothing_swings_into_a_limb_of_who_wears_it`).
+  **What swings is no limb** (`all_below`): it is neither a bone of the ragdoll nor says how long the limb it hangs from is, unless a `bone` names it, and then the
+  physics has it while the figure lies limp.
+- **The air holds it** by `thick`, `drag` and how fast it goes: the scene's wind with its gusts and its shelter (`physics.md`, *Shelter from the wind*), and a `fluid` lighter than
+  water that flows and that it is in (`blown_through_at`).
+- **One no eye is near is left alone** past `LENGTHS_ONE_IS_SEEN_TO_SWING_FROM` of its own lengths, or behind the eyes, as a cloth is; it keeps its bends and is taken up again going
+  with its figure (`one_no_eye_is_near_is_left_alone_and_taken_up_again_without_a_jerk`).
+- **A save keeps how it swung** in `swings`, by the figure's id (`Hung`), and one without it lets it come to rest. Nothing is told over the network: each machine works it out.
+- **In the editor it swings where a clip goes on** and rests where the time is dragged to; a clip shown alone swings nothing
+  (`it_swings_where_a_clip_is_looked_at_as_it_goes_and_rests_where_it_is_dragged_to`). No wind blows there. A chosen `swing` shows its bones, as thick as they are, and the limbs they
+  keep out of (`what_swings_of`).
+- **It meets no ground, no solid and no water**, nor another chain, so long hair of who lies limp sinks into the floor.
+- **A hundred running figures cost 0.3 ms a frame more with a ponytail each and 0.6 with four chains, where a cape each costs 6.5**
+  (`what_swinging_costs_beside_a_cape_and_in_a_hundred_figures`, ignored, optimised as tests are, on a Ryzen 7 7700 beside other work).
+
 ## Lying limp and rising
 
 A figure whose `ragdoll` has gone limp is posed by the physics (`physics.md`, *Ragdolls*), and its motion is the way
@@ -406,7 +455,7 @@ that pose reaches the skins.
 - **`Posture` holds how it lies** (`Lying`, `lying.rs`): standing, limp in a pose the physics gave, or rising from one.
   While limp it follows no gait and its feet tread nothing, and `limp_figures_are_posed`, before the motions go on each
   frame, lays the joints where the limbs lie between the last two steps; a joint that is no limb hangs from the one
-  above as it hung when the figure fell. `figures_are_glimpsed`, after them, keeps the last two poses shown, which a fall starts from.
+  above as it hung when the figure fell, but for what a `swing` moves, which goes on swinging from the limbs. `figures_are_glimpsed`, after them, keeps the last two poses shown, which a fall starts from.
 - **Rising blends each joint from how it lay to what the motion plays** (`risen`), in the joint's own space so a limb
   turns about its joint and never cuts across, eased in and out over `rises_over`, the graph playing under it all the
   while; `rises_with` is a clip played over the whole, as `play_over` plays one, fading in over the same time. The pose

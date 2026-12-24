@@ -84,8 +84,8 @@ use crate::{
     models::broken::Cuttings,
     motion::{
         self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Morph,
-        Motion, Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
-        motions_hold_still, strides_are_taken,
+        Motion, Over, Reach, Repertoire, Rigs, Space, State, Swing, Value, Way, Worn,
+        motions_go_on, motions_hold_still, strides_are_taken, swings_feel_a_step,
     },
     music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
     navigation::{self, Crossing, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
@@ -448,6 +448,7 @@ impl Default for Game {
                 .with::<Gaze>()
                 .with::<Reach>()
                 .with::<Foot>()
+                .with::<Swing>()
                 .with::<Morph>()
                 .with::<Lips>()
                 .with::<Mark>()
@@ -631,6 +632,7 @@ impl Default for Game {
                 (particles_let_go.told(), effects_go_on.told()).chain(),
                 shelter_is_looked_for,
                 cloths_feel_a_step,
+                swings_feel_a_step,
                 a_view_is_borne,
                 strides_are_taken,
             )

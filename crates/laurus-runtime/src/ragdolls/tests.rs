@@ -197,7 +197,7 @@ fn hips(game: &Game, name: &str) -> Laid {
 fn a_figure_with_no_word_of_its_bones_is_jointed_at_its_knees_and_elbows_by_their_names() {
     let rig = figure();
 
-    let plan = planned(&rig, &[]);
+    let plan = planned(&rig, &[], &vec![false; rig.joints.len()]);
     let named = |joint: usize| rig.joints[joint].name.as_str();
 
     let limbs: Vec<&str> = plan.iter().map(|limb| named(limb.joint)).collect();
@@ -236,7 +236,7 @@ fn a_figure_with_no_word_of_its_bones_is_jointed_at_its_knees_and_elbows_by_thei
             ..Bone::default()
         },
     ];
-    let plan = planned(&rig, &said);
+    let plan = planned(&rig, &said, &vec![false; rig.joints.len()]);
     let head = plan
         .iter()
         .find(|limb| named(limb.joint) == "head")

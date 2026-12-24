@@ -13,7 +13,7 @@ const FASTEST: f32 = 1e3;
 #[derive(Clone, Debug, PartialEq, Component)]
 pub struct Lies(pub Hanging);
 
-fn number(value: &Value) -> Option<f64> {
+pub(crate) fn number(value: &Value) -> Option<f64> {
     match value {
         Value::Float(number) => Some(*number),
         Value::Integer(number) => Some(*number as f64),
@@ -26,7 +26,7 @@ fn as_short_as_it_can_be_said(part: f32) -> Value {
     Value::Float(part.to_string().parse().unwrap_or_default())
 }
 
-fn threes(value: &Value, most: f32) -> Option<Vec<Vec3>> {
+pub(crate) fn threes(value: &Value, most: f32) -> Option<Vec<Vec3>> {
     let (threes, []) = value.as_array()?.as_chunks::<3>() else {
         return None;
     };
@@ -45,7 +45,7 @@ fn threes(value: &Value, most: f32) -> Option<Vec<Vec3>> {
         .collect()
 }
 
-fn written(threes: &[Vec3]) -> Value {
+pub(crate) fn written(threes: &[Vec3]) -> Value {
     Value::Array(
         threes
             .iter()

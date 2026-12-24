@@ -12,6 +12,7 @@ mod parts;
 mod posture;
 mod shaped;
 mod space;
+mod swings;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -41,7 +42,6 @@ use laurus_scene::{Between, Clock, Id, Known, Model, Part, Place, Standing, trul
 use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 use rayon::prelude::*;
 
-pub(crate) use self::parts::ALIKE;
 pub use self::{
     acted::{Acted, Latecomers, LedByAnAct, SetAt, carried, has_acted},
     condition::{Clause, Compared, Condition, Heeded, Values},
@@ -49,10 +49,11 @@ pub use self::{
     midway::Midway,
     parts::{
         ACROSS, ALONG, COLOUR, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, HOW_IT_IS_ENTERED, Mark,
-        Morph, Motion, NUMBER, Over, Reach, Repertoire, Space, State, TRIGGER, Value, Way,
+        Morph, Motion, NUMBER, Over, Reach, Repertoire, Space, State, Swing, TRIGGER, Value, Way,
     },
     posture::{Matches, Posture},
     shaped::VERBS as VERBS_OF_MORPHS,
+    swings::{Hung, Swings, swings_feel_a_step},
 };
 use self::{
     footing::{Carriage, Footing, Tread, Under, smooth},
@@ -60,6 +61,11 @@ use self::{
     matched::{ALONE, Paced, Stride, names_in, strides_of_each, turn_to_choose},
     posture::{Bend, Followed, LaidOver, Passing, Trodden},
     space::Laid,
+    swings::what_hangs_swings,
+};
+pub(crate) use self::{
+    parts::ALIKE,
+    swings::{stands_as_it_falls, what_swings_of},
 };
 use crate::{
     game::STEP,
@@ -1508,6 +1514,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
             },
         );
 
+    what_hangs_swings(world, passed.is_some(), held_alone.map(|held| held.of));
     what_is_gripped_follows(world);
     what_was_played_over_leaves(world);
 }

@@ -178,6 +178,7 @@ pub struct Posture {
     left_in: String,
     carries: Option<Carried>,
     stands: Vec<Affine3A>,
+    swung: Option<Vec<Affine3A>>,
     poses: Vec<Pose>,
     set: Vec<Weighs>,
     weights: Vec<f32>,
@@ -544,7 +545,33 @@ impl Posture {
     }
 
     pub(crate) fn stood(&self) -> &[Affine3A] {
+        self.swung.as_deref().unwrap_or(&self.stands)
+    }
+
+    pub(crate) fn settled(&self) -> &[Affine3A] {
         &self.stands
+    }
+
+    pub(super) fn swings(&mut self, swung: Option<Vec<Affine3A>>) -> bool {
+        if self.swung == swung {
+            return false;
+        }
+
+        self.swung = swung;
+        self.poses = self.poses_of(self.stood());
+        true
+    }
+
+    fn poses_of(&self, stands: &[Affine3A]) -> Vec<Pose> {
+        (0..self.rig.skins.len())
+            .map(|skin| Pose::of(self.rig.bends(skin, stands)))
+            .collect()
+    }
+
+    fn is_posed_unless_it_swings(&mut self) {
+        if self.swung.is_none() {
+            self.poses = self.poses_of(&self.stands);
+        }
     }
 
     pub(crate) fn is_limp(&self) -> bool {
@@ -1690,9 +1717,7 @@ impl Posture {
             }
 
             self.stands.clone_from(lies);
-            self.poses = (0..self.rig.skins.len())
-                .map(|skin| Pose::of(self.rig.bends(skin, &self.stands)))
-                .collect();
+            self.is_posed_unless_it_swings();
 
             return true;
         }
@@ -1747,10 +1772,8 @@ impl Posture {
             return false;
         }
 
-        self.poses = (0..self.rig.skins.len())
-            .map(|skin| Pose::of(self.rig.bends(skin, &stands)))
-            .collect();
         self.stands = stands;
+        self.is_posed_unless_it_swings();
 
         true
     }
@@ -1818,10 +1841,10 @@ impl Posture {
     }
 
     pub fn joint(&self, joint: u32) -> Option<&Affine3A> {
-        self.stands.get(joint as usize)
+        self.stood().get(joint as usize)
     }
 
     pub(super) fn joint_named(&self, name: &str) -> Option<&Affine3A> {
-        self.stands.get(self.rig.joint_named(name)?)
+        self.stood().get(self.rig.joint_named(name)?)
     }
 }

@@ -869,6 +869,8 @@ bone = { joint = "head", width = 0.22 }
   goes on to; a root with a single child moves the figure and is none, and so are fingers, toes and a short head. A
   `bone` below the figure names a joint and says what it `bends` by (`socket`, `hinge`, or `stiff` to have no limb of
   it), its `length`, its `width`, how far it `leans` and `twists`, and a hinge's `least` and `most`.
+- **What a `swing` moves is no limb**, and the limb it hangs from is as long as if it were not there, unless a `bone` names it (`motion.md`,
+  *What swings after*).
 - **The joint's name says its kind**: forearms and shins are hinges, one bending forward and the other back, thighs,
   arms, collars, hands, feet and the neck are sockets of their own reach, and the rest is the trunk. Weight is shared
   as a person's is, a tenth to each thigh and half to the trunk spread along its length, and no limb weighs less than a

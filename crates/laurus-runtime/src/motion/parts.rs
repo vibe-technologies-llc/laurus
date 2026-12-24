@@ -13,6 +13,7 @@ pub const NEVER: &str = "never";
 pub const HIGHEST_RANK: i32 = 1_000_000;
 
 const A_SHARE: Kind = Kind::number(0.0, 1.0, "×");
+const KILOGRAMS_A_METRE: Kind = Kind::number(0.0, 1e5, "kg/m");
 const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
@@ -198,6 +199,30 @@ laurus_scene::part! {
         share: f32 = 1.0, A_SHARE, "How much of the way it reaches the ground, from 0 to 1.";
         eases_over: f32 = 0.25, Kind::number(0.0, 60.0, "s"), "How many seconds it takes to go to a new ground.";
         holds: f32 = 0.0, METRES, "How far the body may go from where the clip has it before a foot that was put down is dragged along, in metres; 0 lets it go with the clip.";
+    }
+}
+
+laurus_scene::part! {
+    "swing" => Swing says "Lets a joint of its parent's model and those that hang from it lag behind and swing after, as hair, a tail, an ear or a strap does." {
+        joint: String = String::new(), Kind::Text, "The joint it begins at.";
+        to: String = String::new(), Kind::Text, "The last joint that swings; nothing swings all that hangs from the first.";
+        share: f32 = 1.0, A_SHARE, "How much of its swinging shows over what the clips say, from 0 to 1.";
+        stiff: f32 = 0.2, KILOGRAMS_A_METRE, "What each metre of it can carry, in kilograms: with as much as it weighs it stays as it was made while its figure stands, with more it swings back the harder, and with nothing it hangs as a rope.";
+        weighs: f32 = 0.2, Kind::number(1e-3, 1e5, "kg/m"), "How heavy each metre of it is, in kilograms: the more, the lower it hangs, the slower it swings and the less the wind moves it.";
+        slowed: f32 = 0.3, Kind::number(0.0, 2.0, "×"), "How soon it comes to rest: at 1 it just does not swing past, at 0 it swings on and on.";
+        most: f32 = 70.0, Kind::number(0.0, 180.0, "°"), "How far each of its joints bends from the clips, in degrees.";
+        thick: f32 = 0.02, Kind::number(0.0, 100.0, "m"), "How thick it is from its middle outward, in metres: it is kept that far from the limbs, and that much of it the wind takes hold of.";
+        drag: f32 = 1.0, Kind::number(0.0, 1000.0, "×"), "How many times as strongly the air holds it as it does a cord that thick.";
+    },
+    shown: {
+        "" [joint, to as "Down to", share]
+        "Swinging" [
+            stiff as "Stiffness" in 0.0 .. 2.0,
+            weighs as "Weight" in 0.0 .. 2.0,
+            slowed as "Slowed" in 0.0 .. 1.0,
+            most as "Bends by",
+        ]
+        "Contact" [thick as "Thickness" in 0.0 .. 0.2, drag as "Air drag" in 0.0 .. 4.0]
     }
 }
 

@@ -135,6 +135,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(3.0),
     Sample::of(
+        "swings",
+        "Hair in the wind",
+        "A ponytail, a scarf and a pouch that swing after a figure that runs and halts",
+    )
+    .after(4.0),
+    Sample::of(
         "fabrics",
         "Velvet, linen, satin and wool",
         "Cloths with the sheen of their fibres in a low sun, and a curtain lit from behind",

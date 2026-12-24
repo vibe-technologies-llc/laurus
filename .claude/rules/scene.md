@@ -506,7 +506,7 @@ gone = true
   (`script.md`, *What is kept from run to run*).
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
-  bodies move, how walkers go and what they hold (`walking`, `physics.md`), what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), how much of the wind reaches what it blows on and how far it has blown (`physics.md`), what is about to break (`breaking.md`), where videos stand (`video.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  bodies move, how walkers go and what they hold (`walking`, `physics.md`), what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), how hair and tails swing (`motion.md`), how much of the wind reaches what it blows on and how far it has blown (`physics.md`), what is about to break (`breaking.md`), where videos stand (`video.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene

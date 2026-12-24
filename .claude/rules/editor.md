@@ -502,6 +502,7 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   its hub from let out to all in, and its circle where it would touch solid ground below, with a mark across the bottom of
   the tyre, or faint where it is let out and hangs (`a_chosen_car_shows_the_circle_and_the_travel_of_each_wheel`,
   `a_wheel_is_drawn_as_its_circle_and_its_travel_where_it_would_touch`).
+- **A chosen `swing` shows its bones and the limbs they are kept out of** (`motion.md`, *What swings after*).
 - **A chosen room of water shows its box and a chosen opening its hole**, where neither has a picture of its own
   (`a_chosen_room_of_water_is_shown_as_its_box_and_an_opening_as_its_hole`); the level is the sheet, outlined as anything is.
 - **The lines of what is chosen are in the colour of its outline**, and the two bodies of a joint, which one does not have

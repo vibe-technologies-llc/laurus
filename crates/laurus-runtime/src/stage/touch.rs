@@ -8,6 +8,7 @@ use laurus_physics::{
 use laurus_scene::{Id, Known};
 
 use super::Stage;
+use crate::motion::what_swings_of;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Felt {
@@ -30,7 +31,10 @@ impl Stage {
             .resource::<Known>()
             .entity(id)
             .map_or_else(Felt::default, |entity| Felt {
-                bulks: bulk_of(world, entity).into_iter().collect(),
+                bulks: what_swings_of(world, entity).map_or_else(
+                    || bulk_of(world, entity).into_iter().collect(),
+                    |[bones, _]| bones,
+                ),
                 joints: joint_of(world, entity).into_iter().collect(),
                 treads: Vec::new(),
             })
@@ -41,6 +45,18 @@ impl Stage {
         let Some(entity) = world.resource::<Known>().entity(id) else {
             return Touch::default();
         };
+
+        if let Some([bones, limbs]) = what_swings_of(world, entity) {
+            let of = |bulks| Felt {
+                bulks,
+                ..Felt::default()
+            };
+
+            return Touch {
+                own: of(bones),
+                held_with: of(limbs),
+            };
+        }
 
         let solids_of = |body: Entity| {
             all_one_with(world, body)

@@ -10,6 +10,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{Affine3A, DVec3, Vec3};
+use laurus_asset::Rig;
 use laurus_physics::{
     Blow, Doing, Laid, Limbs, Limp, Walker, Walking, ground_under, struck, who_walks,
 };
@@ -19,7 +20,7 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_w
 pub use self::{fallen::Fallen, lain::Lain};
 use self::{
     fallen::{Made, Seen, made},
-    plan::planned,
+    plan::{Planned, all_below, planned},
 };
 use crate::{
     breaking::{is_struck as is_struck_to_break, may_break},
@@ -27,7 +28,8 @@ use crate::{
     companions::who_is_played_here,
     game::Asked,
     motion::{
-        HIGHEST_RANK, Motion, Over, Posture, shown_now, stands_now, turned_about_the_upright,
+        HIGHEST_RANK, Motion, Over, Posture, Swing, shown_now, stands_as_it_falls, stands_now,
+        turned_about_the_upright,
     },
     net::Net,
     person::LEAP,
@@ -103,12 +105,24 @@ fn bones_below(world: &World, figure: Entity) -> Vec<Bone> {
     bones
 }
 
+fn planned_of(world: &World, figure: Entity, rig: &Rig) -> Vec<Planned> {
+    let hung: Vec<&str> = world
+        .get::<Children>(figure)
+        .into_iter()
+        .flatten()
+        .filter_map(|child| world.get::<Swing>(*child))
+        .map(|swing| swing.joint.as_str())
+        .collect();
+
+    planned(rig, &bones_below(world, figure), &all_below(rig, &hung))
+}
+
 pub fn limbs_of(world: &World, figure: Entity) -> Vec<Limb> {
     let Some(posture) = world.get::<Posture>(figure) else {
         return Vec::new();
     };
 
-    planned(posture.rig(), &bones_below(world, figure))
+    planned_of(world, figure, posture.rig())
         .into_iter()
         .map(|planned| Limb {
             joint: planned.joint,
@@ -244,7 +258,7 @@ fn goes_limp(world: &mut World, figure: Entity) -> bool {
 
     let walker = who_walks(world, figure);
     let carrier = walker.unwrap_or(figure);
-    let plan = planned(posture.rig(), &bones_below(world, figure));
+    let plan = planned_of(world, figure, posture.rig());
     let kilograms = ragdoll.kilograms.map_or_else(
         || {
             walker
@@ -267,6 +281,7 @@ fn goes_limp(world: &mut World, figure: Entity) -> bool {
             stands: &glimpse.stands,
         },
     );
+    let hangs = stands_as_it_falls(world, figure);
     let earlier = now.zip(before).map(|(now, before)| {
         (
             Seen {
@@ -280,7 +295,15 @@ fn goes_limp(world: &mut World, figure: Entity) -> bool {
     let Some(Made {
         mut limbs,
         mut fallen,
-    }) = made(posture.rig(), &plan, seen, earlier, kilograms, carrier)
+    }) = made(
+        posture.rig(),
+        &plan,
+        seen,
+        hangs.as_deref().unwrap_or(seen.stands),
+        earlier,
+        kilograms,
+        carrier,
+    )
     else {
         return false;
     };

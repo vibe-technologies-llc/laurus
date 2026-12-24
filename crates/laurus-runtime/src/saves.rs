@@ -44,7 +44,7 @@ use crate::{
     films::Playhead,
     game::{Bound, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
-    motion::Midway,
+    motion::{Hung, Midway},
     project::Opened,
     ragdolls::Lain,
     regions::Regions,
@@ -93,6 +93,7 @@ const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
 const SHELTERED: &str = "sheltered";
+const SWINGS: &str = "swings";
 const FILMS: &str = "films";
 const PLAYED: &str = "played";
 const ABOUT_TO_BREAK: &str = "about_to_break";
@@ -537,6 +538,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
         .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
         .collect();
+    let hung: Vec<(Entity, Hung)> = table(SWINGS)
+        .filter_map(|(id, value)| Some((entity(id)?, Hung::read(value)?)))
+        .collect();
     let sheltered: Vec<(Entity, Sheltered)> = table(SHELTERED)
         .filter_map(|(id, value)| Some((entity(id)?, Sheltered::read(value)?)))
         .collect();
@@ -608,6 +612,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, lies) in cloths {
         world.entity_mut(entity).insert(lies);
+    }
+
+    for (entity, hung) in hung {
+        world.entity_mut(entity).insert(hung);
     }
 
     for (entity, sheltered) in sheltered {

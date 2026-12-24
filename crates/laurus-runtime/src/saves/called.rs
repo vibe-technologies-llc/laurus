@@ -12,15 +12,15 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT, KEPT_BEFORE,
-    LATER, LIMP, MIDWAY, MOVING, NOTHING, SCRIPTS, SHELTERED, Saved, TABLE, WALKING, WATCHES,
-    changes_in,
+    LATER, LIMP, MIDWAY, MOVING, NOTHING, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING,
+    WATCHES, changes_in,
 };
 use crate::{
     breaking::{STRIKERS, WHO},
     prefabs::PrefabFiles,
 };
 
-const NAMED_BY_ENTITY: [&str; 10] = [
+const NAMED_BY_ENTITY: [&str; 11] = [
     SCRIPTS,
     MOVING,
     WALKING,
@@ -29,6 +29,7 @@ const NAMED_BY_ENTITY: [&str; 10] = [
     LIMP,
     CLOTHS,
     SHELTERED,
+    SWINGS,
     FILMS,
     ABOUT_TO_BREAK,
 ];

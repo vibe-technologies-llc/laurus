@@ -1,0 +1,75 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 34.0
+sun_bearing = 150.0
+
+[wind]
+toward = 70.0
+speed = 6.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.runner]
+place.at = [0.0, 0.0, 0.0]
+walker = {}
+model.file = "models/runner.glb"
+motion = { clip = "stand", blends_over = 0.3 }
+script.file = "scripts/halts.rhai"
+
+[entities.runner-head]
+parent = "runner"
+bone = { joint = "head", width = 0.2, length = 0.2 }
+
+[entities.runner-hair]
+parent = "runner"
+swing.joint = "hair 1"
+
+[entities.runner-left-scarf]
+parent = "runner"
+swing = { joint = "left scarf 1", stiff = 0.004, weighs = 0.06, thick = 0.012, drag = 3.0 }
+
+[entities.runner-right-scarf]
+parent = "runner"
+swing = { joint = "right scarf 1", stiff = 0.004, weighs = 0.06, thick = 0.012, drag = 3.0 }
+
+[entities.runner-pouch]
+parent = "runner"
+swing = { joint = "strap 1", stiff = 0.1, weighs = 4.0, slowed = 0.15, thick = 0.03 }
+
+[entities.waits]
+place = { at = [2.0, 0.0, -1.0], bearing = 20.0 }
+model.file = "models/runner.glb"
+motion.clip = "stand"
+
+[entities.waits-head]
+parent = "waits"
+bone = { joint = "head", width = 0.2, length = 0.2 }
+
+[entities.waits-hair]
+parent = "waits"
+swing.joint = "hair 1"
+
+[entities.waits-left-scarf]
+parent = "waits"
+swing = { joint = "left scarf 1", stiff = 0.004, weighs = 0.06, thick = 0.012, drag = 3.0 }
+
+[entities.waits-right-scarf]
+parent = "waits"
+swing = { joint = "right scarf 1", stiff = 0.004, weighs = 0.06, thick = 0.012, drag = 3.0 }
+
+[entities.waits-pouch]
+parent = "waits"
+swing = { joint = "strap 1", stiff = 0.1, weighs = 4.0, slowed = 0.15, thick = 0.03 }
+
+[entities.view]
+parent = "runner"
+place = { at = [-1.9, 1.5, -2.2], bearing = 140.0, pitch = -8.0 }
+view = {}

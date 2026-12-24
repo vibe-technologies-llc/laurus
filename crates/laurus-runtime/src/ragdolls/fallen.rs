@@ -90,6 +90,7 @@ pub(super) fn made(
     rig: &Rig,
     plan: &[Planned],
     now: Seen<'_>,
+    hung: &[Affine3A],
     before: Option<(Seen<'_>, f32)>,
     kilograms: f64,
     carrier: Entity,
@@ -97,7 +98,10 @@ pub(super) fn made(
     let joints = rig.joints.len();
     let hips = plan.first()?;
 
-    if now.stands.len() != joints || plan.iter().any(|limb| limb.joint >= joints) {
+    if now.stands.len() != joints
+        || hung.len() != joints
+        || plan.iter().any(|limb| limb.joint >= joints)
+    {
         return None;
     }
 
@@ -160,7 +164,7 @@ pub(super) fn made(
             {
                 Some(above) => Hangs::Below {
                     above,
-                    own: now.stands[above].inverse() * now.stands[joint],
+                    own: hung[above].inverse() * hung[joint],
                 },
                 None => Hangs::Kept(now.stands[joint]),
             }

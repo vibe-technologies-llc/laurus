@@ -19,6 +19,7 @@ pub const GAIT: &str = "gait";
 pub const GAZE: &str = "gaze";
 pub const REACH: &str = "reach";
 pub const FOOT: &str = "foot";
+pub const SWING: &str = "swing";
 pub const MORPH: &str = "morph";
 pub const SPACE: &str = "space";
 pub const REPERTOIRE: &str = "repertoire";
@@ -34,6 +35,7 @@ const CLIPS_OF: &str = "clips_of";
 const CARRIES: &str = "carries";
 const JOINT: &str = "joint";
 const HIPS: &str = "hips";
+const TO: &str = "to";
 const ROOT: &str = "root";
 const NAME: &str = "name";
 const PACE: &str = "pace";
@@ -109,7 +111,8 @@ impl Moves {
 
         let has = |part: &str| written.parts.contains_key(part);
         let of = if [
-            MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT, SPACE, REPERTOIRE, STATE, WAY, VALUE, MORPH,
+            MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT, SWING, SPACE, REPERTOIRE, STATE, WAY, VALUE,
+            MORPH,
         ]
         .into_iter()
         .any(has)
@@ -181,8 +184,9 @@ impl Moves {
                 clips.clips.iter().map(|clip| clip.name.as_str()).collect()
             }
 
-            (GRIP | OVER | GAZE | REACH | FOOT | PIN, JOINT)
+            (GRIP | OVER | GAZE | REACH | FOOT | SWING | PIN, JOINT)
             | (FOOT, HIPS)
+            | (SWING, TO)
             | (REPERTOIRE, ROOT)
             | (MOTION, CARRIES) => rig.joints.iter().map(|joint| joint.name.as_str()).collect(),
 

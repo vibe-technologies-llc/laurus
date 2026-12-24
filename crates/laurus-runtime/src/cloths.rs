@@ -27,6 +27,7 @@ use laurus_scene::{Clock, Dress, Model, Standing, wind_that_blows};
 use rayon::prelude::*;
 
 use self::dressing::{Dressing, Said};
+pub(crate) use self::lying::{number, threes, written};
 pub use self::{dressing::Limb, lying::Lies};
 use crate::{
     game::{MOST_STEPS_IN_A_FRAME, STEP},
@@ -67,6 +68,10 @@ impl Blows {
             blown,
             ..Blowing::default()
         }))
+    }
+
+    pub fn blowing(&self) -> Blowing {
+        self.0.unwrap_or_default()
     }
 
     pub fn has_blown(&self) -> Option<DVec3> {
@@ -121,7 +126,7 @@ struct Now {
 
 type Stepping<'a> = (&'a mut Box<Hanging>, &'a Now, AStep);
 
-struct Eyes {
+pub(crate) struct Eyes {
     at: DVec3,
     toward: Option<Vec3>,
 }
@@ -186,7 +191,7 @@ impl Hangs {
 }
 
 impl Eyes {
-    fn all_in(world: &World) -> Vec<Self> {
+    pub(crate) fn all_in(world: &World) -> Vec<Self> {
         let Some(at) = from_where_one_looks(world) else {
             return Vec::new();
         };
@@ -211,12 +216,12 @@ impl Eyes {
             .collect()
     }
 
-    fn leave_alone(&self, [least, most]: [DVec3; 2]) -> bool {
+    pub(crate) fn leave_alone(&self, [least, most]: [DVec3; 2], farthest: f64) -> bool {
         let middle = least.midpoint(most);
         let round = least.distance(most) * 0.5;
         let from = middle - self.at;
 
-        let is_far = from.length() - round > METRES_ONE_IS_SEEN_TO_MOVE_FROM;
+        let is_far = from.length() - round > farthest;
         let is_behind = self.toward.is_some_and(|toward| {
             from.dot(toward.as_dvec3()) + round < -METRES_BEHIND_THE_EYES_ONE_IS_LEFT_ALONE
         });
@@ -443,7 +448,7 @@ pub fn wind_of(world: &World) -> DVec3 {
     wind_that_blows(world).map_or(DVec3::ZERO, |wind| blows_toward(&wind))
 }
 
-fn it_and_all_above(world: &World, entity: Entity) -> impl Iterator<Item = Entity> {
+pub(crate) fn it_and_all_above(world: &World, entity: Entity) -> impl Iterator<Item = Entity> {
     successors(Some(entity), |entity| {
         world.get::<ChildOf>(*entity).map(ChildOf::parent)
     })
@@ -608,7 +613,10 @@ fn now_of(world: &World, hanging: &Hanging, eyes: &[Eyes], (at, share): (f64, f3
     Now {
         at,
         share,
-        is_left_alone: !eyes.is_empty() && eyes.iter().all(|eyes| eyes.leave_alone(reaches)),
+        is_left_alone: !eyes.is_empty()
+            && eyes
+                .iter()
+                .all(|eyes| eyes.leave_alone(reaches, METRES_ONE_IS_SEEN_TO_MOVE_FROM)),
         joints,
         held,
     }

@@ -139,7 +139,7 @@ impl Kind {
 }
 
 impl Rest {
-    fn of(rig: &Rig) -> Option<Self> {
+    fn of(rig: &Rig, hangs: &[bool]) -> Option<Self> {
         let stands = rig.stands(&[]);
         let count = rig.joints.len().min(stands.len());
 
@@ -168,14 +168,16 @@ impl Rest {
         let mut below = vec![Vec::new(); count];
         let mut held = vec![1_usize; count];
 
+        let is_hung_on_it = |joint: usize, above: usize| hangs[joint] && !hangs[above];
+
         for (joint, above) in above.iter().enumerate() {
-            if let Some(above) = above {
-                below[*above].push(joint);
+            if let Some(above) = above.filter(|above| !is_hung_on_it(joint, *above)) {
+                below[above].push(joint);
             }
         }
 
         for joint in (0..count).rev() {
-            if let Some(above) = above[joint] {
+            if let Some(above) = above[joint].filter(|above| !is_hung_on_it(joint, *above)) {
                 held[above] += held[joint];
             }
         }
@@ -294,8 +296,23 @@ fn bends_of(kind: Kind, said: Option<&Bone>, along: Vec3) -> (Bends, Vec3) {
     )
 }
 
-pub(super) fn planned(rig: &Rig, said: &[Bone]) -> Vec<Planned> {
-    let Some(rest) = Rest::of(rig) else {
+pub(super) fn all_below(rig: &Rig, named: &[&str]) -> Vec<bool> {
+    let mut below = vec![false; rig.joints.len()];
+
+    for (joint, of) in rig.joints.iter().enumerate() {
+        let is_below = of
+            .under
+            .and_then(|above| below.get(above as usize).copied())
+            .unwrap_or(false);
+
+        below[joint] = is_below || named.contains(&of.name.as_str());
+    }
+
+    below
+}
+
+pub(super) fn planned(rig: &Rig, said: &[Bone], hangs: &[bool]) -> Vec<Planned> {
+    let Some(rest) = Rest::of(rig, hangs) else {
         return Vec::new();
     };
 
@@ -321,7 +338,7 @@ pub(super) fn planned(rig: &Rig, said: &[Bone]) -> Vec<Planned> {
         let length = end.distance(rest.at[joint]);
         let is_a_limb = match said {
             Some(bone) => bone.bends != STIFF,
-            None => rest.may_be_a_limb(joint, length),
+            None => !hangs[joint] && rest.may_be_a_limb(joint, length),
         };
 
         if !is_a_limb {
