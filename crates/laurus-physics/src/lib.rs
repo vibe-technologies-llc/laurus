@@ -6,6 +6,7 @@ mod as_they_stood;
 mod balancing;
 mod barriers;
 mod basins;
+mod bearing;
 mod blown;
 mod boats;
 mod breaking;

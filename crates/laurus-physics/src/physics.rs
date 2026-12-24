@@ -31,7 +31,7 @@ use crate::{
     layers::Layers,
     lying::Lying,
     parts::Solid,
-    plane::{Plane, contacts_felt_in, flat, within_the_plane},
+    plane::{Plane, flat, within_the_plane},
     poured::Poured,
     rocking::Stays,
     seen::TurnedOut,
@@ -541,7 +541,6 @@ impl Physics {
             } else {
                 PhysicsWorld::default().gravity
             };
-            self.world.integration_parameters.contact_softness = contacts_felt_in(plane);
         }
 
         self.is_laid_anew

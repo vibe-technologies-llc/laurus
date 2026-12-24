@@ -32,6 +32,21 @@ place.at = [0.0, -0.5, 0.0]
 solid = { size = [80.0, 1.0, 80.0], friction = 0.7 }
 "#;
 
+const GROUND_SEEN_FROM_THE_SIDE: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+
+[wind]
+toward = 90.0
+speed = 0.0
+
+[entities.ground]
+place.at = [0.0, -0.5, 0.0]
+solid = { size = [2000.0, 1.0, 1.0], friction = 0.7 }
+"#;
+
 const A_TABLE: &str = r#"
 [entities.table]
 place.at = [0.0, 2.0, 0.0]
@@ -73,7 +88,7 @@ struct Heap {
     file: &'static str,
     of: usize,
     metres_apart: [f64; 2],
-    kilograms_a_cubic_metre: f64,
+    kilograms_a_cubic_metre: [f64; 2],
     breaks: &'static str,
 }
 
@@ -81,7 +96,7 @@ const HEAVY_CRATES: Heap = Heap {
     file: "models/crate.glb",
     of: 43,
     metres_apart: [1.4, 1.1],
-    kilograms_a_cubic_metre: 2400.0,
+    kilograms_a_cubic_metre: [2400.0; 2],
     breaks: "pieces = 12, seed = 8",
 };
 const HEAVY_CRATE_ALONE: Heap = Heap {
@@ -92,21 +107,28 @@ const CRATES_IN_SPLINTERS: Heap = Heap {
     file: "models/crate.glb",
     of: 12,
     metres_apart: [1.3, 1.1],
-    kilograms_a_cubic_metre: 180.0,
+    kilograms_a_cubic_metre: [180.0; 2],
     breaks: "pieces = 28, seed = 2",
 };
 const CRATES_THAT_BREAK_AGAIN: Heap = Heap {
     file: "models/crate.glb",
     of: 9,
     metres_apart: [1.2, 1.6],
-    kilograms_a_cubic_metre: 600.0,
+    kilograms_a_cubic_metre: [600.0; 2],
     breaks: "pieces = 12, seed = 3, further = 1, further_into = 4, further_over = 40.0",
+};
+const CRATES_A_HUNDRED_TIMES_AS_HEAVY_AS_OTHERS: Heap = Heap {
+    file: "models/crate.glb",
+    of: 27,
+    metres_apart: [1.4, 1.1],
+    kilograms_a_cubic_metre: [100.0, 10_000.0],
+    breaks: "pieces = 12, seed = 8",
 };
 const WALLS: Heap = Heap {
     file: "models/wall.glb",
     of: 9,
     metres_apart: [2.6, 2.6],
-    kilograms_a_cubic_metre: 2400.0,
+    kilograms_a_cubic_metre: [2400.0; 2],
     breaks: "pieces = 24, seed = 3",
 };
 
@@ -121,18 +143,28 @@ impl Heap {
             file,
             of,
             metres_apart: [across, up],
-            kilograms_a_cubic_metre,
+            kilograms_a_cubic_metre: [light, heavy],
             breaks,
         } = self;
+        let rows_deep = if ground.contains("[flat]") {
+            1
+        } else {
+            HEAPED_IN_A_ROW
+        };
         let middle = (HEAPED_IN_A_ROW - 1) as f64 / 2.0;
         let mut text = ground.to_owned();
 
         for nth in 0..of {
             let [right, back, layer] = [
                 nth % HEAPED_IN_A_ROW,
-                nth / HEAPED_IN_A_ROW % HEAPED_IN_A_ROW,
-                nth / (HEAPED_IN_A_ROW * HEAPED_IN_A_ROW),
+                nth / HEAPED_IN_A_ROW % rows_deep,
+                nth / (HEAPED_IN_A_ROW * rows_deep),
             ];
+            let kilograms_a_cubic_metre = if is_among_the_heavy(nth) {
+                heavy
+            } else {
+                light
+            };
 
             let at = [
                 (right as f64 - middle) * across,
@@ -155,6 +187,10 @@ breaks = {{ is_broken = true, goes_after = 0.0, {breaks} }}
 
         scene_of(&text)
     }
+}
+
+fn is_among_the_heavy(nth: usize) -> bool {
+    nth * 5 % 7 < 3
 }
 
 fn steps(game: &Game) -> u64 {
@@ -198,8 +234,8 @@ fn asleep(heap: Heap, ground: &str) -> Game {
     game
 }
 
-fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, at_least: usize) {
-    let scene = heap.on(GROUND);
+fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, ground: &str, at_least: usize) {
+    let scene = heap.on(ground);
 
     for before in NUMBERED_AFTER {
         let mut game = begun_numbered_after(before, &scene);
@@ -226,22 +262,33 @@ fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, at_least: usize) {
 
 #[test]
 fn as_many_heavy_pieces_as_may_lie_fall_asleep_in_a_heap_however_they_are_numbered() {
-    is_every_one_asleep_in_time_and_stays_so(HEAVY_CRATES, MOST_LOOSE_PIECES);
+    is_every_one_asleep_in_time_and_stays_so(HEAVY_CRATES, GROUND, MOST_LOOSE_PIECES);
 }
 
 #[test]
 fn splinters_that_weigh_little_fall_asleep_in_a_heap_however_they_are_numbered() {
-    is_every_one_asleep_in_time_and_stays_so(CRATES_IN_SPLINTERS, 300);
+    is_every_one_asleep_in_time_and_stays_so(CRATES_IN_SPLINTERS, GROUND, 300);
 }
 
 #[test]
 fn pieces_of_pieces_fall_asleep_in_a_heap_however_they_are_numbered() {
-    is_every_one_asleep_in_time_and_stays_so(CRATES_THAT_BREAK_AGAIN, 120);
+    is_every_one_asleep_in_time_and_stays_so(CRATES_THAT_BREAK_AGAIN, GROUND, 120);
 }
 
 #[test]
 fn what_is_left_of_walls_falls_asleep_in_a_heap_however_it_is_numbered() {
-    is_every_one_asleep_in_time_and_stays_so(WALLS, 200);
+    is_every_one_asleep_in_time_and_stays_so(WALLS, GROUND, 200);
+}
+
+#[test]
+fn pieces_a_hundred_times_as_heavy_as_others_fall_asleep_among_them_however_they_are_numbered() {
+    for ground in [GROUND, GROUND_SEEN_FROM_THE_SIDE] {
+        is_every_one_asleep_in_time_and_stays_so(
+            CRATES_A_HUNDRED_TIMES_AS_HEAVY_AS_OTHERS,
+            ground,
+            300,
+        );
+    }
 }
 
 fn stand(game: &mut Game) -> BTreeMap<Entity, DVec3> {

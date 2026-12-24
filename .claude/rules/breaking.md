@@ -8,6 +8,7 @@ paths:
   - "crates/laurus-asset/tests/breaking.rs"
   - "crates/laurus-core/src/further.rs"
   - "crates/laurus-core/src/through.rs"
+  - "crates/laurus-physics/src/bearing.rs"
   - "crates/laurus-physics/src/breaking.rs"
   - "crates/laurus-physics/src/facets.rs"
   - "crates/laurus-physics/src/felt.rs"
@@ -160,8 +161,8 @@ too, by the same cells (*Flat shapes and sprites*), and from there on all is one
 
 ### A heap comes to rest
 
-Rapier puts to sleep only a whole island at once, so one piece that stirs keeps awake every piece it lies among. In 3D three things are done about it. The
-last alone mends nothing, since it lets nothing sleep that is thrown up again and again, and without it some heaps never sleep. With all three, heaps of 448 to 512 pieces, of heavy crates, of splinters, of crates broken twice and of
+Rapier puts to sleep only a whole island at once, so one piece that stirs keeps awake every piece it lies among. In 3D three things are done about it beside what is done for the heavy on the light everywhere (`physics.md`, *Heavy on light*). The
+last of the three mends nothing alone, since it lets nothing sleep that is thrown up again and again, and without it some heaps never sleep. With all three, heaps of 448 to 512 pieces, of heavy crates, of splinters, of crates broken twice and of
 walls, are asleep 3 to 6 seconds after they are let fall, and of flat plates 6 to 10. The tests hold all of them to 15 (`STEPS_TILL_A_HEAP_SLEEPS`;
 `as_many_heavy_pieces_as_may_lie_fall_asleep_in_a_heap_however_they_are_numbered` and those beside it,
 `what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_however_it_is_numbered`), and they stay so.
@@ -182,8 +183,12 @@ walls, are asleep 3 to 6 seconds after they are let fall, and of flat plates 6 t
   `a_heap_asleep_in_a_breeze_is_blown_apart_by_a_storm`, `a_heap_sleeps_on_a_slope_that_holds_it_and_never_on_one_too_steep_for_it`).
 - **Counted in steps, so it is the same to the bit at every frame rate and on a tape** (`a_heap_falls_asleep_the_same_to_the_bit_at_every_frame_rate_on_a_tape_and_after_a_save`). How long a piece has stayed is not saved:
   a heap loaded is judged afresh and sleeps a second later, a few pieces in a hundred having shifted as contacts begin anew.
-- **Heavy on light is what still fails at times**: with pieces a hundred times as heavy as those they lie on, mixed at random, one heap in three may stay awake.
-- Raising the speed below which things sleep, more turns of the solver, stiffer or softer contacts, more damping and holding pieces back from rolling, as is done in a plane, were each tried in 3D and mend none of this.
+- **Pieces a hundred times as heavy as those they lie among sleep too**, 324 of them mixed at random, on ground in 3D and in a plane alike
+  (`pieces_a_hundred_times_as_heavy_as_others_fall_asleep_among_them_however_they_are_numbered`), which none did while the light were crushed. Of 49 ways of numbering them all in
+  a plane sleep 6 to 9 seconds after they are let fall, and in 3D 48 within 11 and one after 18. Of heaps of 516 pieces put otherwise 147 times over, one in fifty takes longer than 15 seconds and some of those
+  never sleep: a chip is wedged there between two that weigh a hundred times what it does, or was pressed through the ground. A thousand times as heavy is not held.
+- **For what weighs alike nothing else helped in 3D**: raising the speed below which things sleep, more turns of the solver, stiffer or softer contacts, more damping and holding pieces back from rolling, as is done
+  in a plane, were each tried and mend none of what the three do.
 
 ### What pieces strike is told
 
@@ -329,6 +334,8 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
 - **A step**: 5000 things that may break and do not are a third of a millisecond. A crate that breaks into 28 is about one, once. A loose piece
   is some 7 to 10 microseconds while it tumbles among others and half of one once its heap sleeps: 512 of them 2.9 to 3.6 milliseconds a step at the worst second and 0.23
   after, which is why `MOST_LOOSE_PIECES` is 512 and a scene that breaks much gives a shorter `goes_after`.
+- **Pieces a hundred times as heavy as others among them** (`physics.md`, *Heavy on light*), 516 in 3D and 504 in a plane, the least of three runs: 4 to 4.6 and 1.5 milliseconds a step over the first fifteen seconds, 8.5 to 10.6 and 4.6 in the worst second, and
+  0.1 once they sleep. With the turns and springs of any other step it was 6 to 7 and 3.5, for as long as they lay there. Where all weigh alike nothing is asked of who touches whom, and a heap or a yard costs what it did.
 - **A step while pieces tumble in a flat scene** (`what_a_step_costs_while_pieces_tumble_in_a_flat_scene`), plates of 32 pieces falling on a floor and on one another, the
   least of five runs of each step: with 64 loose 0.5 milliseconds in the worst second, with 256 1.5 and with 512 3, the slowest step of all 5.2. The same plates in 3D take 0.6,
   1.8 and 3.8, so the plane saves a fifth while they tumble. By the seventh second it is 0.18, 0.21 and 0.26 milliseconds in the plane. In 3D it is 0.18 and 0.19, and 2.3 for

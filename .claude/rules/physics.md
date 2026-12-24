@@ -124,6 +124,17 @@ allow is read from the parts alone.
 - **A hull is told by its edges**, up to `MOST_EDGES_TOLD_OF_A_HULL`; what has more, a mesh and a terrain by the box around it.
   What waits for its form, is strewn or is a loose mesh has no shape to tell.
 
+## Heavy on light
+
+- **While anything loose bears another more than forty times as heavy, all that is awake is solved harder** (`holds_what_is_heavy_on_what_is_light`, `bearing.rs`): 24 turns of the solver a step for 4, and
+  contacts that spring 120 times a second. A contact is a spring as stiff as the lighter of its two is heavy, so under what weighs a hundred times as much a chip was pressed 17 to 20 centimetres into it and into the ground, was squeezed out,
+  thrown up and landed under it again, for good, or went through the ground. A light thing is now sunk into by a few centimetres where it is jammed and by less than under something only heavy where it lies free
+  (`what_is_light_is_sunk_into_less_by_what_is_far_heavier_than_by_what_is_only_heavy`).
+- **It must be pressed by it, by five times its own weight**, so a pebble that leans on a boulder or is pushed along the ground by a car asks for nothing. It is told from the contacts of the step before, so it is the same at every
+  frame rate, and is over in the step after the last of them.
+- **It is the whole step that is solved harder and not those two alone.** Rapier has one stiffness for all contacts, and turns given only to who bears and who is borne let heaps sleep and left the light as deep in the heavy.
+  Stiffer still throws things up in a plane, and fewer turns cannot follow springs as stiff. It costs what the turns cost, and in a heap of both next to nothing, for what is not crushed touches less (*What it costs* in `breaking.md`).
+
 ## Joints
 
 `hinge`, `rail`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity that stands where
@@ -248,7 +259,10 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
 - **Contacts spring twice as fast as in 3D** (`contacts_felt_in`, `TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS`), 60 times a second, which is a quarter of the turns the solver takes and as stiff as those can follow. A contact in
   rapier is a spring as stiff as the lighter of the two is heavy, so what is light is sunk into by as many times a fixed depth as what it bears is heavier than it is: 0.3 mm at the 30 rapier has, and a quarter
   of that here (`what_is_light_is_sunk_into_by_what_lies_on_it_a_quarter_as_far_in_a_plane`). A chip under a wall lay 11 mm deep in it, which is seen from the side, where nothing hides it. In 3D it is left as rapier has it, as
-  vehicles and boats are tuned to that.
+  vehicles and boats are tuned to that, but where the light bear what is far heavier (*Heavy on light*).
+- **Nothing is turned out of the plane by its own spin** (`Plane::holds`). Rapier turns what spins as a top does, and where a piece is harder to turn about one way across the picture than about the other,
+  a last bit of rounding grew to a full turn out of it within seconds, though both those turns are locked: a place is told without it, so the piece was drawn upright and felt lying down. In a plane there is nothing for a top
+  to do, so that is left out (`what_spins_long_in_a_plane_never_turns_out_of_it`).
 - **A piece of what broke is solid as its silhouette**, drawn out in the same way, since a thing in a flat scene is cut from front to back (*In a flat scene* in
   `breaking.md`).
 - **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it as its `feels` says (*How tiles

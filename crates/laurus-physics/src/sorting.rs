@@ -7,8 +7,8 @@ use bevy_ecs::{
 use laurus_scene::{Between, FlatShape, Model, Place, Standing, Terrain, Tilemap};
 use rapier3d_f64::prelude::{
     ActiveCollisionTypes, ActiveEvents, ActiveHooks, Collider, ColliderBuilder, ColliderHandle,
-    InteractionGroups, LockedAxes, MassProperties, Pose, RigidBody, RigidBodyBuilder,
-    RigidBodyHandle, RigidBodyType, SharedShape, Vector,
+    InteractionGroups, MassProperties, Pose, RigidBody, RigidBodyBuilder, RigidBodyHandle,
+    RigidBodyType, SharedShape, Vector,
 };
 
 use crate::{
@@ -49,7 +49,7 @@ pub fn dressed(body: &mut RigidBody, as_written: &Body, is_in_a_plane: bool) {
     if is_in_a_plane {
         Plane::holds(body);
     } else if !body.locked_axes().is_empty() {
-        body.set_locked_axes(LockedAxes::empty(), true);
+        Plane::lets_go_of(body);
     }
 }
 

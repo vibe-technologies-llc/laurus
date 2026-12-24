@@ -154,6 +154,12 @@ impl Plane {
             LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Y,
             true,
         );
+        body.enable_gyroscopic_forces(false);
+    }
+
+    pub fn lets_go_of(body: &mut RigidBody) {
+        body.set_locked_axes(LockedAxes::empty(), true);
+        body.enable_gyroscopic_forces(true);
     }
 
     pub fn grips(body: &mut RigidBody, friction: f64, reach: f64, seconds: f64) {
@@ -178,6 +184,8 @@ impl Plane {
 
 impl Physics {
     pub(crate) fn goes_a_step(&mut self, kept_apart: &KeptApart, heard: &dyn EventHandler) {
+        self.holds_what_is_heavy_on_what_is_light();
+
         if self.plane.is_none() {
             self.world.step_with_events(kept_apart, heard);
             self.lets_pieces_that_only_rock_sleep();
@@ -403,9 +411,10 @@ pub fn prism(corners: &[DVec2], half_as_deep: f64) -> Option<SharedShape> {
 
 #[cfg(test)]
 mod tests {
+    use glam::DVec2;
     use rapier3d_f64::prelude::{ColliderBuilder, RigidBodyBuilder, Vector};
 
-    use super::{Plane, as_hard_to_turn_in_the_picture};
+    use super::{Plane, as_hard_to_turn_in_the_picture, prism};
     use crate::{apart::KeptApart, physics::Physics};
 
     const STEP: f64 = 1.0 / 60.0;
@@ -413,7 +422,8 @@ mod tests {
     const HALF_A_CHIP: f64 = 0.05;
     const HALF_A_BLOCK: [f64; 3] = [0.6, 0.2, 0.2];
     const CHIP_WEIGHS: f64 = 1.0;
-    const BLOCK_WEIGHS: f64 = 80.0;
+    const HEAVY_BLOCK_WEIGHS: f64 = 39.0;
+    const FAR_HEAVIER_BLOCK_WEIGHS: f64 = 80.0;
 
     #[test]
     fn what_is_made_of_several_solids_is_as_hard_to_turn_in_the_picture_as_one_of_them_all() {
@@ -457,7 +467,49 @@ mod tests {
         assert!((taken_by_its_principal_axis - kilograms * across / 12.0).abs() > 1e-3);
     }
 
-    fn sunk_into_two_chips_under_a_heavy_block(plane: Option<Plane>) -> f64 {
+    #[test]
+    fn what_spins_long_in_a_plane_never_turns_out_of_it() {
+        const CORNERS_OF_A_PIECE: [DVec2; 4] = [
+            DVec2::new(-0.2, -1.0),
+            DVec2::new(0.1, -0.9),
+            DVec2::new(0.15, 1.0),
+            DVec2::new(-0.1, 0.8),
+        ];
+        const HALF_AS_DEEP: f64 = 0.5;
+        const A_SECOND_IT_TURNS: f64 = 20.0;
+        const STEPS_IT_SPINS: usize = 1200;
+        const MOST_OUT_OF_IT: f64 = 1e-9;
+
+        let plane = Some(Plane { falls: true });
+        let kept_apart = KeptApart::over_steps_of(STEP, plane);
+        let piece = prism(&CORNERS_OF_A_PIECE, HALF_AS_DEEP).expect("it has corners");
+
+        let mut physics = Physics::default();
+        let mut spins = RigidBodyBuilder::dynamic()
+            .gravity_scale(0.0)
+            .angvel(Vector::Z * A_SECOND_IT_TURNS)
+            .build();
+
+        physics.is_laid_in(plane);
+        physics.world.integration_parameters.dt = STEP;
+        Plane::holds(&mut spins);
+
+        let (spins, _) = physics.world.insert(spins, ColliderBuilder::new(piece));
+
+        for step in 0..STEPS_IT_SPINS {
+            physics.goes_a_step(&kept_apart, &());
+
+            let spins = &physics.world.bodies[spins];
+            let through = *spins.rotation() * Vector::Z;
+
+            assert!(
+                (through - Vector::Z).length() < MOST_OUT_OF_IT,
+                "step {step}: {through}"
+            );
+        }
+    }
+
+    fn sunk_into_two_chips_under_a_block(plane: Option<Plane>, block_weighs: f64) -> f64 {
         let kept_apart = KeptApart::over_steps_of(STEP, plane);
         let mut physics = Physics::default();
 
@@ -495,7 +547,7 @@ mod tests {
         });
         let [_, half_as_high, _] = HALF_A_BLOCK;
         let lies_at = 2.0 * HALF_A_CHIP + half_as_high;
-        let block = put(HALF_A_BLOCK, Vector::new(0.0, lies_at, 0.0), BLOCK_WEIGHS);
+        let block = put(HALF_A_BLOCK, Vector::new(0.0, lies_at, 0.0), block_weighs);
 
         for _ in 0..STEPS {
             physics.goes_a_step(&kept_apart, &());
@@ -508,13 +560,24 @@ mod tests {
 
     #[test]
     fn what_is_light_is_sunk_into_by_what_lies_on_it_a_quarter_as_far_in_a_plane() {
-        let in_space = sunk_into_two_chips_under_a_heavy_block(None);
-        let in_a_plane = sunk_into_two_chips_under_a_heavy_block(Some(Plane { falls: true }));
+        let [in_space, in_a_plane] = [None, Some(Plane { falls: true })]
+            .map(|plane| sunk_into_two_chips_under_a_block(plane, HEAVY_BLOCK_WEIGHS));
 
-        assert!((0.008..0.014).contains(&in_space), "{in_space}");
+        assert!((0.003..0.006).contains(&in_space), "{in_space}");
         assert!(
-            (0.2..0.3).contains(&(in_a_plane / in_space)),
-            "{in_a_plane}"
+            (0.15..0.3).contains(&(in_a_plane / in_space)),
+            "{in_space} {in_a_plane}"
+        );
+    }
+
+    #[test]
+    fn what_is_light_is_sunk_into_less_by_what_is_far_heavier_than_by_what_is_only_heavy() {
+        let [heavy, far_heavier] = [HEAVY_BLOCK_WEIGHS, FAR_HEAVIER_BLOCK_WEIGHS]
+            .map(|block| sunk_into_two_chips_under_a_block(None, block));
+
+        assert!(
+            (0.0..heavy / 2.0).contains(&far_heavier),
+            "{heavy} {far_heavier}"
         );
     }
 }
