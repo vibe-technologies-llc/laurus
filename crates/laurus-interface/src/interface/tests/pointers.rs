@@ -3,8 +3,8 @@ use laurus_scene::{Known, Registry, Scene};
 
 use super::{SIZE, with_a_menu};
 use crate::{
-    interface::Interface,
-    parts::{Panel, Pointer, Style, Wears},
+    interface::{Interface, is_of_the_interface, is_shown_by_itself},
+    parts::{Choice, Panel, Pointer, Style, Wears},
 };
 
 const WORN: &str = r#"laurus = "scene"
@@ -103,4 +103,20 @@ fn a_pointer_wears_a_style_and_the_style_itself_draws_none() {
 
     assert_eq!(worn.file, "gold.png");
     assert_eq!([worn.high, worn.across], [48.0, 0.5]);
+}
+
+#[test]
+fn a_choice_and_a_pointer_are_of_the_interface_though_no_panel_is_beside_them() {
+    let mut world = World::new();
+
+    let choice = world.spawn(Choice::default()).id();
+    let pointer = world.spawn(Pointer::default()).id();
+    let style = world.spawn((Pointer::default(), Style::default())).id();
+    let nothing = world.spawn_empty().id();
+
+    let is_of_it = |of| is_of_the_interface(world.entity(of));
+
+    assert!(is_of_it(choice) && is_of_it(pointer));
+    assert!(!is_of_it(style) && !is_of_it(nothing));
+    assert!(!is_shown_by_itself(world.entity(choice)));
 }

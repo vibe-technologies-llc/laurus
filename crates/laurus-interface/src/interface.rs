@@ -702,7 +702,7 @@ struct Gathered {
     unsaid: Vec<Unsaid>,
 }
 
-pub fn is_of_the_interface(entity: EntityRef<'_>) -> bool {
+pub fn is_shown_by_itself(entity: EntityRef<'_>) -> bool {
     let shows = entity.contains::<Panel>()
         || entity.contains::<Words>()
         || entity.contains::<Picture>()
@@ -712,6 +712,12 @@ pub fn is_of_the_interface(entity: EntityRef<'_>) -> bool {
     shows && !entity.contains::<Style>()
 }
 
+pub fn is_of_the_interface(entity: EntityRef<'_>) -> bool {
+    let says_what_is_shown = entity.contains::<Choice>() || entity.contains::<Pointer>();
+
+    is_shown_by_itself(entity) || says_what_is_shown && !entity.contains::<Style>()
+}
+
 pub fn are_of_the_interface(parts: &Parts) -> bool {
     let shows = [
         Panel::NAME,
@@ -719,6 +725,8 @@ pub fn are_of_the_interface(parts: &Parts) -> bool {
         Picture::NAME,
         Eyepiece::NAME,
         Bar::NAME,
+        Choice::NAME,
+        Pointer::NAME,
     ]
     .into_iter()
     .any(|name| parts.contains_key(name));

@@ -27,7 +27,8 @@ pub use crate::{
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
         Eye, EyeLaid, Handled, Interface, Lying, Seen, Sight, Stroke, Taken, Toward,
-        UNITS_DOWN_THE_SCREEN, Way, WritesAt, are_of_the_interface, is_of_the_interface, read_as,
+        UNITS_DOWN_THE_SCREEN, Way, WritesAt, are_of_the_interface, is_of_the_interface,
+        is_shown_by_itself, read_as,
     },
     laid::Rect,
     parts::{

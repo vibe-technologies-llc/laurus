@@ -7,7 +7,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_interface::{
-    Eases, Interface, Over, PARTS_WITH_A_COLOUR, colour_as_seen, is_of_the_interface,
+    Eases, Interface, Over, PARTS_WITH_A_COLOUR, colour_as_seen, is_shown_by_itself,
 };
 use laurus_scene::{Clock, Curve};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
@@ -142,7 +142,7 @@ fn nearest_shown(world: &World, of: Entity) -> Vec<Entity> {
     let mut left = vec![of];
 
     while let Some(one) = left.pop() {
-        if world.get_entity(one).is_ok_and(is_of_the_interface) {
+        if world.get_entity(one).is_ok_and(is_shown_by_itself) {
             found.push(one);
         } else {
             left.extend(world.get::<Children>(one).into_iter().flatten());
