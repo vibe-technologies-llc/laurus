@@ -42,6 +42,7 @@ const BYTES_TOLD_AHEAD: usize = LARGEST_MESSAGE;
 const A_GREETING_IS_WAITED_FOR: Duration = Duration::from_secs(3);
 const JOLTS_IN_A_MESSAGE: usize = 16;
 const TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS: u32 = 8;
+const TELLINGS_BETWEEN_THOSE_OF_THE_TIME_ALONE: u32 = 5;
 
 struct ToSend {
     to: PeerId,
@@ -50,7 +51,7 @@ struct ToSend {
     driven: DrivenToTell,
     rolls: Vec<(Entity, Roll)>,
     tracks: Option<TracksToTell>,
-    stands: Stands,
+    stands: Option<Stands>,
 }
 
 struct Stands {
@@ -211,6 +212,11 @@ impl Net {
                 peer.tracks.tells(world.resource::<Tracks>(), shows, moves)
             });
 
+            let says_where_they_stand = peer.plays.is_some()
+                || peer
+                    .tellings
+                    .is_multiple_of(TELLINGS_BETWEEN_THOSE_OF_THE_TIME_ALONE);
+
             peer.tellings = peer.tellings.wrapping_add(1);
             also_looked.extend(from);
             to_send.push(ToSend {
@@ -226,10 +232,10 @@ impl Net {
                     .rolls
                     .to_tell(at, &rolls, |entity| peer.told.number_told(entity)),
                 tracks,
-                stands: Stands {
+                stands: says_where_they_stand.then_some(Stands {
                     after: peer.queued.last_taken.number,
                     all,
-                },
+                }),
             });
         }
 
@@ -331,9 +337,11 @@ impl Net {
             }
         }
 
-        let written = stood_written(stands.after, &stands.all, PART_BYTES - 1 - stamp.len());
+        if let Some(Stands { after, all }) = stands {
+            let written = stood_written(after, &all, PART_BYTES - 1 - stamp.len());
 
-        self.sends(id, Channel::Sequenced, STANDS, &[stamp, written].concat());
+            self.sends(id, Channel::Sequenced, STANDS, &[stamp, written].concat());
+        }
 
         let has_heard_it_all = self.told_to(id).is_none_or(|told| told.has_heard_it_all);
 

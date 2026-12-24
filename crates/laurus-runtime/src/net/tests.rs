@@ -578,6 +578,7 @@ mod afloat;
 mod alone;
 mod blown;
 mod breaking;
+mod costs;
 mod edited;
 mod flat;
 mod flooded;

@@ -231,13 +231,17 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   waits until enough of them are.
 - **What it costs**: a market of 157 things of which 36 move was 26 KB at first and 121 KB a second as text; it is 10 KB
   and 11 KB a second sealed and acknowledged, and half of that where most of it is far
-  (`a_market_day_is_told_in_a_fraction_of_the_bytes_its_changes_took_as_text`).
+  (`a_market_day_is_told_in_a_fraction_of_the_bytes_its_changes_took_as_text`). Of the scenes of `scenes/` with much going on, over ten seconds and sixteen seeds at `FOUL`, who plays is told
+  2.7 KB a second in `rubble`, 4.6 in `smash`, 5.2 in `drive`, 5.9 in `crowd` and 7.9 in `yard`, and who only watches 0.5, 3.0, 1.8, 4.5 and 6.6
+  (`what_who_joined_is_told_of_the_scenes_with_much_going_on`). Saying the time is 40 bytes of it, 230 at most for who watches a world that stands still: what is lost is made up for by how it is shown,
+  and nothing on the `Unreliable` channel is said twice.
 - **Who joined shows the host's world 100 ms late** (`MILLISECONDS_BEHIND`), two tellings, on a clock led by the
   host's stamps. So what others move goes evenly between the moments told, and lies as far in the past as the way there takes and a
   tenth of a second (`what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past`). What moves faster than
   150 m/s between two of them is put there at once.
-  - **Every telling says the time**, that of a world where nothing stirs too, as `Stood` is told to all who joined whether or not they play. Where the only thing told had been
-    lost or late, the clock stood late by as much, and all that came after was shown so much later.
+  - **The time is told where nothing else is**, with where they stand at every telling to who plays and every quarter second to who only watches
+    (`TELLINGS_BETWEEN_THOSE_OF_THE_TIME_ALONE`). In a world where nothing stirs the clock would else go by the one thing told, late by as much as that was held up, and all that came after
+    would be shown so much later.
   - **The clock is put right a little every frame** over a second (`HostsClock`), and at once only past half a second or while it has heard the host fewer than ten times and
     finds itself late (`TIMES_HEARD_BEFORE_IT_GOES_EVENLY`): what is heard first may be what was held up longest. Put right by a share at each telling heard, everything that moves went
     a little faster in the one frame and slower in the next (`a_clock_that_is_off_is_put_right_a_little_every_frame_and_never_by_a_leap`).
