@@ -87,9 +87,8 @@ and holds what comes next.
   square's.
 - [M] **Light that seeps, further** (`render.md`, *Light that seeps*). Left: layers within a thing that differ, as bone under a hand and the coats of a skin; a material of code asked for its normal and its numbers where light leaves and not only where it
   enters; by raster what is off the screen and light that comes through another way than straight; the texture of glTF's scattering colour and the colour of its diffuse transmission; and `seeped` handed to the makers' upscalers as their guide for skin.
-- [L] **A coat over paint, and metal with a grain** (`materials.md`): car paint, lacquer and varnish, whose clear layer mirrors sharply over what is rough, and brushed metal, hair-lined steel and satin, whose
-  mirrored light is drawn out along the tangent. For the eye, every ray and raster alike, held to arithmetic and a reference, read from `KHR_materials_clearcoat` and `KHR_materials_anisotropy`, with a scene that shows
-  both. Satin is only smooth today, its highlight round and not drawn out. What few materials have goes in the second row a sheen lies in (`render.md`, *Cloth and its sheen*).
+- [M] **Coats and grains, further** (`render.md`, *Coats and grains*). Left: a coat with a colour of its own, as tinted varnish and candy paint have, which takes more of the light the longer its way through; a coat on glass; a coat's relief that
+  makes it rougher from afar, as a surface's own does; the 5 % of the light a smooth coat over dull metal loses as it is played; and by raster the screen and the probes asked along a grain and not only across it.
 - [S] **A sheen on what transmits** (`render.md`, *Cloth and its sheen*): dusty glass and gauze show none, and the light of fibres that comes through a cloth is told by `lets_through` alone.
 - [L] **Lamps with a face** (`render.md`): a rectangle, a disc and a tube that shine as wide as they are, with their own highlights and soft shadows. A lamp is a ball or a cone today, and what glows stands in for them: grainy
   where it is small, and by raster one disc for the whole of it.
@@ -204,7 +203,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Free assets, further** (`fetch.md`). Left: ambientCG's models, whose OBJ is read now and which nothing takes out of their archive or offers; and several skies let go over the view at once, of which each is set in turn
   and undone by itself, and a ring that is shown for one while it is copied from outside.
 - [S] **A sky opened without reading all of it** (`asset.md`, *Pictures of a whole sky*): it is named by a digest of its whole source, so up to 2 GB is read at every opening.
-- [M] **FBX, further** (`asset.md`, *Formats that are not glTF*), each told now as left out: coats, highlights drawn out, light under the surface, thin films, displacement, layers of texture past the first, and textures of ShaderFX, Stingray and OSL; skins by dual
+- [M] **FBX, further** (`asset.md`, *Formats that are not glTF*), each told now as left out: light under the surface, thin films, displacement, layers of texture past the first, and textures of ShaderFX, Stingray and OSL; skins by dual
   quaternions, more than one set of colours, NURBS and shapes kept frame by frame; constraints, and clips that move anything but nodes and morphs; lamps and cameras. And one modelled far from its origin is not brought back to it, as an OBJ is.
 - [L] **USD weighed** (`asset.md`): what scenes of films and of Omniverse come as, now that FBX and OBJ are read. Pure Rust or not at all.
 - [M] **Stored formats, further.** Cooked files have one header and a chain of steps
