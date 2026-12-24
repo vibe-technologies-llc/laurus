@@ -106,7 +106,7 @@ An `ImageDescription` is primaries, curve, black, peak and reference luminances 
   undescribed (`ColourUnmanaged`). Never guess wider.
 - **Undescribed is sRGB primaries under 2.2** (`UNDESCRIBED`).
 - KWin 6.8 takes explicit primaries, luminances, target volume, 2.2, PQ, extended linear and piecewise (`Accepted` tests).
-- **A capture is tagged** (cICP in PNG, `scene.md`); recordings and EXR are not built. Windows fills the same seam.
+- **A capture is tagged** (cICP in PNG, `scene.md`); a film by its stream and container (`filming.md`); EXR is not built. Windows fills the same seam.
 
 ## Written once
 

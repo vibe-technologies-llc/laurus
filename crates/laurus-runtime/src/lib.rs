@@ -163,6 +163,8 @@ mod shapes;
 mod shared_values;
 mod shelter;
 #[cfg(target_os = "linux")]
+mod shooting;
+#[cfg(target_os = "linux")]
 mod sketches;
 #[cfg(target_os = "linux")]
 mod skies;
@@ -227,6 +229,7 @@ pub use laurus_render::{
 };
 pub use laurus_scene::Lighting;
 pub use laurus_shader::{At, Message, Severity};
+pub use laurus_video::Rate;
 
 #[cfg(target_os = "linux")]
 pub use crate::{
@@ -310,6 +313,7 @@ pub use crate::{
     },
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
+    shooting::{FilmShot, Reached, Shooting, Subject, Wrapped, shoots_a_film},
     sound::{Sound, engine::Engine, storm::Storm, treatments::Treats, ways::GivesWay},
     speech::{
         SpokenIn,

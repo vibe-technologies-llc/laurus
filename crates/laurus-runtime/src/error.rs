@@ -1,4 +1,4 @@
-use std::{io, path::PathBuf};
+use std::{io, path::PathBuf, time::Duration};
 
 use bevy_ecs::schedule::ScheduleBuildError;
 use laurus_render::RefusedCode;
@@ -474,7 +474,7 @@ pub enum Error {
     },
     #[error("the tape {} cannot be played: {why}", path.display())]
     NotToBePlayed { path: PathBuf, why: Unplayable },
-    #[error("the folder {} for what tests write could not be made", folder.display())]
+    #[error("the folder {} for what is written only in passing could not be made", folder.display())]
     NoScratch {
         folder: PathBuf,
         #[source]
@@ -486,6 +486,32 @@ pub enum Error {
     NoTests { folder: PathBuf },
     #[error("the scene has no view named {name}")]
     NoSuchView { name: String },
+    #[error("the scene has no cutscene")]
+    NoCutscene,
+    #[error("the scene has no cutscene named {name}")]
+    NoSuchCutscene { name: String },
+    #[error("nothing is left to film after {:.2} s of {:.2} s", after.as_secs_f64(), lasts.as_secs_f64())]
+    NothingLeftToFilm { after: Duration, lasts: Duration },
+    #[error("{} is made neither into a folder of pictures nor into a .webm", path.display())]
+    NoFilmByItsName { path: PathBuf },
+    #[error("a film was asked to stop before it was over")]
+    FilmStopped,
+    #[error("the sound of a film could not be written into {}", path.display())]
+    WritingTheSoundOfAFilm {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("no thread could be started to write a film on")]
+    NoThreadToFilmOn {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the film could not be written")]
+    WritingAFilm {
+        #[source]
+        source: laurus_video::Error,
+    },
     #[error("a capture could not be encoded")]
     EncodingACapture {
         #[source]

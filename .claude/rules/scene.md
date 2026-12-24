@@ -428,6 +428,7 @@ The samples in `scenes/` are committed, their models never:
   - Looks fall on rounds of `FRAMES_THAT_COVER_A_PIXEL` (36) or edges read as grain; 73 frames are the fewest. Overlaid other
     eyes are not judged; the editor uses a count.
   - Some scenes (`valley`, Sponza) end at the most, 6 to 9 times as long: use `--frames` to look at a change.
+- **`laurus film` settles every picture of a film the same way** (`filming.md`).
 - `--scored` (`scored`, `Studio::played`) holds a played walk to settled truth (`truth_of`, `FRAMES_THE_TRUTH_SETTLES_OVER`):
   `error_against`, `bias_against`, `flicker_against` (`render.md`, *Reconstruction*). No picture.
 - **Portraits** (`Portraits`) draw a model alone in its own `World` and `Studio` at held daylight exposure, backdrop cleared by

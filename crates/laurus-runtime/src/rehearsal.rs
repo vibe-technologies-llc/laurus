@@ -1,6 +1,6 @@
 mod fell;
 mod playing;
-mod scratch;
+pub mod scratch;
 pub mod tape;
 
 use std::{

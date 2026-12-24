@@ -24,7 +24,7 @@ cutscene or on a sheet in the world. Its sound goes through the mixer and the pi
 
 ## The crate
 
-`laurus-video` reads, decodes and converts. It reaches `laurus-color` and `laurus-core` alone (`ALLOWED`) and knows
+`laurus-video` reads, decodes and converts, and writes films (`filming.md`). It reaches `laurus-color` and `laurus-core` alone (`ALLOWED`) and knows
 nothing of the renderer, the mixer or the scene.
 
 - **symphonia's Matroska reader** (`Reading`) seeks to the frame covering a time, not to a key picture, so `Rolling`

@@ -23,8 +23,8 @@ use crate::{
     lights::lit_as_who_plays,
     net::Net,
     reading::is_asked_of_what_is_played,
-    session::{Looks, OPENS_A_SCENE, Playing},
-    stage::{Folders, OpenedTo, Stage},
+    session::{OPENS_A_SCENE, Playing},
+    stage::{Folders, Looks, OpenedTo, Stage},
     waiting::Tidings,
 };
 

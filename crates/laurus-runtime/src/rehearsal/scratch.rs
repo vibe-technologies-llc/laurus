@@ -63,7 +63,7 @@ impl Drop for Scratch {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,
                 folder = %self.0.display(),
-                "what tests wrote is left where it is"
+                "what was written only in passing is left where it is"
             );
         }
     }

@@ -1,14 +1,15 @@
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_audio::{Desk, Ears, Piece};
 use laurus_scene::Standing;
 
+use super::Stage;
 use crate::{
     cutscenes::{CuedSince, cued_at, cued_ever},
     films::{self, Films, Video},
     lips::{Voiced, is_a_voice},
-    music,
+    music::{self, Layer, Music},
     sound::{Cued, Sound, Sounds, whose_turn},
 };
 
@@ -59,6 +60,27 @@ pub(crate) fn hears_what_plays(
             is_held: false,
         },
     );
+}
+
+impl Stage {
+    pub(crate) fn asks_for_all_that_may_sound(&mut self) {
+        let world = &mut self.game.world;
+        let mut sounds = world.query::<&Sound>();
+        let mut layers = world.query::<&Layer>();
+        let mut music = world.query::<&Music>();
+
+        let files: BTreeSet<String> = sounds
+            .iter(world)
+            .flat_map(|sound| sound.files().each().map(str::to_owned).collect::<Vec<_>>())
+            .chain(layers.iter(world).map(|layer| layer.file.clone()))
+            .chain(music.iter(world).map(|music| music.stinger.clone()))
+            .filter(|file| !file.is_empty())
+            .collect();
+
+        for file in files {
+            self.sounds.asks_for(&file);
+        }
+    }
 }
 
 fn cued<'a>(

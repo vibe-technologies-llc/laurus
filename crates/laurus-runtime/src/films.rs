@@ -1179,7 +1179,7 @@ impl Films {
             let is_rolling_up = self
                 .playing
                 .values_mut()
-                .any(|playing| !playing.has_shown && !playing.rolling.has_ended());
+                .any(|playing| playing.rolling.waits_for_what_comes_next());
 
             if !is_opening && !is_rolling_up {
                 return;

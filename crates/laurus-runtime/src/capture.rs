@@ -23,7 +23,7 @@ use crate::{
 
 const APPLICATION: &CStr = c"laurus";
 const FRAME: Duration = Duration::from_nanos(16_666_667);
-const HDR: ImageDescription = ImageDescription {
+pub const HDR: ImageDescription = ImageDescription {
     primaries: Primaries::BT2020,
     transfer: Transfer::Pq,
     luminances: Luminances {

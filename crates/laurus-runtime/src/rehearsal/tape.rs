@@ -4,12 +4,13 @@ mod tests;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Write as _},
-    io,
+    io, mem,
     path::Path,
     sync::{
         Arc,
         atomic::{AtomicU32, Ordering},
     },
+    time::Duration,
 };
 
 use bevy_ecs::{resource::Resource, world::World};
@@ -21,7 +22,7 @@ use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    game::{Bound, Game, Taped},
+    game::{Bound, Game, STEP, Taped},
     screen::WINDOW,
     sketches::MAKING,
 };
@@ -75,6 +76,14 @@ impl fmt::Display for Unplayable {
             Self::More => formatter.write_str("it says what no tape does"),
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Held(BTreeSet<String>);
+
+pub(crate) struct Winding {
+    tape: Tape,
+    began: Duration,
 }
 
 #[derive(Default)]
@@ -272,6 +281,76 @@ impl Tape {
         }
 
         recording.tape
+    }
+}
+
+impl Held {
+    pub(crate) fn notes(&mut self, action: &str, by: [f32; 2]) {
+        if by == [0.0; 2] {
+            self.0.remove(action);
+        } else {
+            self.0.insert(action.to_owned());
+        }
+    }
+
+    pub(crate) fn are_let_go(&mut self, controls: &mut Controls) {
+        for action in mem::take(&mut self.0) {
+            controls.holds_by_name(&action, [0.0; 2]);
+        }
+    }
+
+    fn is_asked(&mut self, moment: &Moment, controls: &mut Controls) {
+        for (action, by) in &moment.holds {
+            self.0.insert(action.clone());
+            controls.holds_by_name(action, *by);
+        }
+
+        for action in &moment.lets_go {
+            self.0.remove(action);
+            controls.holds_by_name(action, [0.0; 2]);
+        }
+
+        for (action, by) in &moment.pushes {
+            controls.pushes_by_name(action, *by);
+        }
+    }
+}
+
+impl Winding {
+    pub(crate) const fn of(tape: Tape, began: Duration) -> Self {
+        Self { tape, began }
+    }
+
+    fn at(&self, step: u32) -> Duration {
+        self.began.saturating_add(STEP.saturating_mul(step))
+    }
+
+    pub(crate) fn end(&self) -> Duration {
+        self.at(self.tape.steps)
+    }
+
+    pub(crate) fn next_moment(&self) -> Duration {
+        self.tape
+            .moments
+            .first_key_value()
+            .map_or_else(|| self.end(), |(step, _)| self.at(*step))
+    }
+
+    fn moment_due_by(&mut self, now: Duration) -> Option<Moment> {
+        let step = *self.tape.moments.first_key_value()?.0;
+
+        (self.at(step) <= now).then(|| self.tape.moments.remove(&step))?
+    }
+
+    pub(crate) fn asks_what_is_due_by(
+        &mut self,
+        now: Duration,
+        held: &mut Held,
+        controls: &mut Controls,
+    ) {
+        while let Some(moment) = self.moment_due_by(now) {
+            held.is_asked(&moment, controls);
+        }
     }
 }
 

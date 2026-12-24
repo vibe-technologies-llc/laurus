@@ -14,7 +14,7 @@ use parking_lot::Mutex;
 
 use super::{
     fell::Fell,
-    tape::{Moment, Tape},
+    tape::{Held, Tape, Winding},
 };
 use crate::{
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
@@ -41,11 +41,6 @@ pub struct Staged {
     pub frame: Duration,
 }
 
-struct Winding {
-    tape: Tape,
-    began: Duration,
-}
-
 type WentWrong = Arc<Mutex<Option<Fell>>>;
 
 pub struct Playing {
@@ -56,7 +51,7 @@ pub struct Playing {
     kept_before: Kept,
     elapsed: Duration,
     is_left: bool,
-    held: BTreeSet<String>,
+    held: Held,
     winds: Option<Winding>,
     went_wrong: WentWrong,
 }
@@ -155,7 +150,7 @@ impl Playing {
             kept_before: Kept::default(),
             elapsed: Duration::ZERO,
             is_left: false,
-            held: BTreeSet::new(),
+            held: Held::default(),
             winds: None,
             went_wrong: WentWrong::default(),
         };
@@ -218,7 +213,7 @@ impl Playing {
             &self.staged.folders.sources,
         );
         self.staged.scene = scene;
-        self.held.clear();
+        self.held = Held::default();
 
         Ok(())
     }
@@ -420,25 +415,9 @@ impl Playing {
     }
 
     fn lets_go(&mut self) {
-        for action in mem::take(&mut self.held) {
-            self.controls_do(|controls| controls.holds_by_name(&action, [0.0; 2]));
-        }
-    }
+        let mut bound = self.scenario.game.world.resource_mut::<Bound>();
 
-    fn is_asked_as_on_the_tape(&mut self, moment: &Moment) {
-        for (action, by) in &moment.holds {
-            self.held.insert(action.clone());
-            self.controls_do(|controls| controls.holds_by_name(action, *by));
-        }
-
-        for action in &moment.lets_go {
-            self.held.remove(action);
-            self.controls_do(|controls| controls.holds_by_name(action, [0.0; 2]));
-        }
-
-        for (action, by) in &moment.pushes {
-            self.controls_do(|controls| controls.pushes_by_name(action, *by));
-        }
+        self.held.are_let_go(&mut bound.0);
     }
 
     fn goes_on_with_the_tape(&mut self) {
@@ -446,38 +425,15 @@ impl Playing {
             return;
         };
 
-        while let Some(moment) = winds.moment_due_by(self.elapsed) {
-            self.is_asked_as_on_the_tape(&moment);
-        }
+        let mut bound = self.scenario.game.world.resource_mut::<Bound>();
+
+        winds.asks_what_is_due_by(self.elapsed, &mut self.held, &mut bound.0);
 
         if self.elapsed < winds.end() {
             self.winds = Some(winds);
         } else {
             self.lets_go();
         }
-    }
-}
-
-impl Winding {
-    fn at(&self, step: u32) -> Duration {
-        self.began.saturating_add(STEP.saturating_mul(step))
-    }
-
-    fn end(&self) -> Duration {
-        self.at(self.tape.steps)
-    }
-
-    fn next_moment(&self) -> Duration {
-        self.tape
-            .moments
-            .first_key_value()
-            .map_or_else(|| self.end(), |(step, _)| self.at(*step))
-    }
-
-    fn moment_due_by(&mut self, now: Duration) -> Option<Moment> {
-        let step = *self.tape.moments.first_key_value()?.0;
-
-        (self.at(step) <= now).then(|| self.tape.moments.remove(&step))?
     }
 }
 
@@ -523,12 +479,7 @@ impl Plays for Playing {
             return Ok(());
         }
 
-        if by == [0.0; 2] {
-            self.held.remove(action);
-        } else {
-            self.held.insert(action.to_owned());
-        }
-
+        self.held.notes(action, by);
         self.controls_do(|controls| controls.holds_by_name(action, by));
 
         Ok(())
@@ -551,11 +502,8 @@ impl Plays for Playing {
                 file: tape.to_owned(),
             }
         })?;
-        let winds = Winding {
-            tape,
-            began: self.elapsed,
-        };
-        let lasts = winds.end() - winds.began;
+        let winds = Winding::of(tape, self.elapsed);
+        let lasts = winds.end() - self.elapsed;
 
         self.may_pass(lasts)?;
         self.lets_go();

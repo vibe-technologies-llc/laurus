@@ -58,6 +58,7 @@ fn the_gate_opens() {
   pad's turning are `pushes`.
 - `plays` runs one through; `begin_tape` returns at once, waits cut at its moments.
 - `--tape <file>` records from a window (`Deck`), ending where the first scene is left.
+- `laurus film --tape` draws one as a film (`filming.md`).
 - Not on a tape: pointer positions, typed text, other players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
 
 ## What a failure says

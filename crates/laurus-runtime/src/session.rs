@@ -33,24 +33,22 @@ use crate::{
     capture::SDR,
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     crashes::{self, Crashes, Lookout},
-    cuts::{Cuts, Looking},
+    cuts::Cuts,
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu},
-    jolts::as_it_is_shaken,
     latency::{Lags, Latency},
     lights::Lighting,
     music::Carried,
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
-    panning::times_it_cut,
     person::stands_where_one_flew,
     reading::Aloud,
     rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
     settings::{FULL, LATENCY, RUMBLE, TEARS, opens},
-    stage::{Folders, OpenedTo, Stage},
+    stage::{Folders, Looks, OpenedTo, Stage},
     telling::{Drew, Teller},
     upscaling::{Unavailable, UpscaledBy, upscalers_for},
     waiting::{Progress, Tidings, Waiting},
@@ -98,12 +96,6 @@ enum Shown {
     Pattern,
     Opening(Opening),
     Playing(Box<Playing>),
-}
-
-pub(crate) struct Looks {
-    pub(crate) view: View,
-    pub(crate) steady: View,
-    pub(crate) looking: Looking,
 }
 
 pub(crate) struct Playing {
@@ -493,28 +485,7 @@ impl Playing {
     }
 
     pub(crate) fn looks(&self) -> Looks {
-        let eye = self.stage.watched().unwrap_or_else(|| self.walk.view());
-        let filmed = self.stage.filmed(Some(eye));
-
-        let steady =
-            filmed.map_or_else(|| self.stage.as_it_is_looked_at(eye), |filmed| filmed.view);
-        let world = &self.stage.game.world;
-        let through = world.resource::<Seat>().watches;
-
-        let looking = Looking {
-            through,
-            take: filmed.map(|filmed| filmed.take),
-            from: steady.position,
-            times_it_cut: through.map_or(0, |eyes| times_it_cut(world, eyes)),
-        };
-
-        Looks {
-            view: self
-                .stage
-                .as_the_person_has_it(as_it_is_shaken(&self.stage.game.world, steady)),
-            steady,
-            looking,
-        }
+        self.stage.looks_or(self.walk.view())
     }
 
     fn is_being_played(&self) -> bool {

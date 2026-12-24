@@ -117,7 +117,7 @@ A `cutscene` is a stretch of time on an entity; the entities right below lie alo
 ## Verbs
 
 `play_cutscene`, `stop_cutscene`, `skip_cutscene`, `seek_cutscene`, `cutscene_at`, `cutscene_plays`, `asked_to_skip`, hook
-`ends`. Look with `laurus -- capture scenes/arrival.toml --after 6.5`.
+`ends`. Look with `laurus -- capture scenes/arrival.toml --after 6.5`; `laurus film` makes a film of one (`filming.md`).
 
 ## The Timeline pane
 

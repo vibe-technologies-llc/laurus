@@ -4,6 +4,7 @@ mod edits;
 mod eyes;
 mod halted;
 mod listening;
+mod looks;
 mod panels;
 mod recordings;
 mod scrubbed;
@@ -61,6 +62,7 @@ pub use self::{
 pub(crate) use self::{
     edits::{HeldByHand, Owed, what_is_held_stays_in_hand},
     listening::hears_what_plays,
+    looks::Looks,
 };
 use crate::{
     along::Along,
@@ -1983,6 +1985,10 @@ impl Stage {
         if let Some(view) = self.watched().or_else(|| self.view(None).ok()) {
             self.hear(None, &view, really_passed);
         }
+    }
+
+    pub(crate) const fn waits_for_its_regions(&self) -> bool {
+        self.waits_for_regions
     }
 
     pub fn wait_for_what_is_coming(&mut self) {

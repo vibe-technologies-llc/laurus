@@ -51,6 +51,7 @@ mod shapes;
 mod shaping;
 mod sharing;
 mod sharpening;
+mod shooting;
 mod sketching;
 mod skies;
 mod sprites;
