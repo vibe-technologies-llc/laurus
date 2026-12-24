@@ -104,10 +104,7 @@ pub use crate::{
     stirs::{Stir, Stirred, Stirs, waters_are_stirred},
     thickets::{Grove, Grows, Stature, Stem, Thicket, Windbreak, thickets_stand},
     tracks::{LaidBy, LaidTrack, MOST_TRACKS, Track, Tracks, snow_is_trodden},
-    trailing::{
-        Led, MOST_BONES_OF_A_TRAIL, Trail, Trailed, Trails, apart_at_rest, leaps,
-        turned_clear_of_limbs,
-    },
+    trailing::{Led, MOST_BONES_OF_A_TRAIL, Trail, Trailed, Trails, apart_at_rest, leaps},
     trodden::{SECONDS_UNTIL_IT_STANDS_AGAIN, Trod, Trodden, growth_is_trodden},
     underfoot::{ground_under, who_walks},
     underway::{

@@ -1,4 +1,7 @@
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::{
+    f64::consts::{FRAC_PI_2, PI, TAU},
+    iter,
+};
 
 use glam::{DQuat, DVec3, Vec3};
 
@@ -448,5 +451,71 @@ fn one_taken_up_on_what_already_goes_is_not_jerked() {
         trail.goes_on(&hangs, &Led { at, ..led(&bones) });
 
         assert!((tip(&trail) - at).distance(began) < 4e-3, "{step}");
+    }
+}
+
+fn crosses(trail: &Trail, height: f64) -> Option<f64> {
+    let ends: Vec<DVec3> = iter::once(DVec3::ZERO).chain(trail.ends()).collect();
+
+    ends.windows(2)
+        .find(|bone| bone[0].y >= height && bone[1].y < height)
+        .map(|bone| {
+            let share = (bone[0].y - height) / (bone[0].y - bone[1].y);
+
+            bone[0].lerp(bone[1], share).x
+        })
+}
+
+#[test]
+fn a_limb_pressed_between_two_others_leaves_it_on_the_side_it_hung_and_throws_it_nowhere() {
+    const BEGINS: f64 = -0.4;
+    const STEPS_HELD: usize = 60;
+
+    let bones = [Vec3::new(0.0, -0.08, 0.0); 6];
+    let across =
+        |x: f64, y: f64| Capsule::standing([DVec3::new(x, y, -0.5), DVec3::new(x, y, 0.5)], 0.06);
+    let limbs = |x: f64| [across(0.1, -0.1), across(0.1, -0.3), across(x, -0.2)];
+
+    let apart = apart_at_rest(DVec3::ZERO, &bones, &limbs(BEGINS), HAIR.thick);
+
+    for deepest in [0.0, 0.04, 0.08] {
+        for speed in [0.5, 1.0, 2.0, 4.0] {
+            let mut trail = Trail::settled(&HAIR, &led(&bones));
+
+            let steps = ((deepest - BEGINS) / (speed * STEP)).ceil() as usize;
+            let comes = (0..=steps).map(|step| (BEGINS + speed * STEP * step as f64).min(deepest));
+            let way: Vec<f64> = comes
+                .clone()
+                .chain(iter::repeat_n(deepest, STEPS_HELD))
+                .chain(comes.rev())
+                .collect();
+
+            for (step, x) in way.into_iter().enumerate() {
+                let limbs = limbs(x);
+
+                trail.goes_on(
+                    &HAIR,
+                    &Led {
+                        limbs: &limbs,
+                        apart: &apart,
+                        ..led(&bones)
+                    },
+                );
+
+                let lies = crosses(&trail, -0.2);
+
+                assert!(
+                    lies.is_none_or(|lies| lies > x),
+                    "{deepest} {speed} {step}: {lies:?} {x}"
+                );
+                assert!(
+                    trail.fastest() < 2.0,
+                    "{deepest} {speed} {step}: {}",
+                    trail.fastest()
+                );
+            }
+
+            long_enough(&trail, DVec3::ZERO, &bones);
+        }
     }
 }

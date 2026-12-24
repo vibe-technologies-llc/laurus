@@ -30,6 +30,7 @@ const SHARE_OF_ITS_SWING_A_LONG_STEP_LASTS: f64 = 0.3;
 const SHARE_OF_ITS_SPEED_KEPT_AS_IT_SETTLES: f64 = 0.6;
 const METRES_ONE_AT_REST_CREEPS: f64 = 1e-6;
 const STEPS_STILL_BEFORE_IT_RESTS: u8 = 20;
+const TURNS_ALL_OF_IT_IS_KEPT_OUT_OVER: usize = 6;
 const LEAST_SHARE_OF_A_BONE_THAT_IS_PUSHED: f64 = 0.25;
 
 type Bones<T> = [T; MOST_BONES_OF_A_TRAIL];
@@ -72,6 +73,7 @@ pub struct Trail {
     ends: Vec<DVec3>,
     speeds: Vec<DVec3>,
     aims: Vec<DVec3>,
+    sides: Sides,
     has_leapt: bool,
     still_for: u8,
 }
@@ -87,6 +89,9 @@ struct Nearest {
     share: f64,
     out: DVec3,
 }
+
+#[derive(Clone, Debug, Default)]
+struct Sides(Vec<Vec3>);
 
 pub fn leaps(otherwise: DVec3, turns: DQuat) -> bool {
     otherwise.length_squared() > METRES_A_STEP_CHANGES_BY_AT_A_LEAP.powi(2)
@@ -153,15 +158,64 @@ fn ends_of(limb: &Capsule, about: DVec3) -> [DVec3; 2] {
     limb.is.map(|end| end - about)
 }
 
-struct Near(Vec<(usize, [DVec3; 2])>);
+struct NearLimb {
+    limb: usize,
+    ends: [DVec3; 2],
+}
+
+struct Near(Vec<NearLimb>);
+
+impl Sides {
+    fn follow(&mut self, led: &Led<'_>, near: &Near, ends: &[DVec3]) {
+        let limbs = led.limbs.len();
+        let mut from = DVec3::ZERO;
+        let mut sides = vec![Vec3::ZERO; led.bones.len() * limbs];
+
+        for (bone, end) in ends.iter().enumerate() {
+            for NearLimb { limb, ends } in &near.0 {
+                let which = bone * limbs + limb;
+                let out = nearest_between([from, *end], *ends).out;
+                let was = self.of(which);
+
+                let is_pressed_through =
+                    out.dot(was) < 0.0 && out.length() < f64::from(led.apart[which]);
+
+                sides[which] = if is_pressed_through {
+                    was.as_vec3()
+                } else {
+                    out.normalize_or_zero().as_vec3()
+                };
+            }
+
+            from = *end;
+        }
+
+        self.0 = sides;
+    }
+
+    fn turn(&mut self, by: DQuat) {
+        for side in &mut self.0 {
+            *side = by.as_quat() * *side;
+        }
+    }
+
+    fn of(&self, which: usize) -> DVec3 {
+        self.0
+            .get(which)
+            .map_or(DVec3::ZERO, |side| side.as_dvec3())
+    }
+}
 
 fn limbs_near(led: &Led<'_>, reaches: f64) -> Near {
     let near = led
         .limbs
         .iter()
         .enumerate()
-        .map(|(limb, capsule)| (limb, ends_of(capsule, led.at)))
-        .filter(|(limb, ends)| {
+        .map(|(limb, capsule)| NearLimb {
+            limb,
+            ends: ends_of(capsule, led.at),
+        })
+        .filter(|NearLimb { limb, ends }| {
             let reaches = reaches + led.limbs[*limb].round;
 
             nearest_between([DVec3::ZERO; 2], *ends)
@@ -174,27 +228,62 @@ fn limbs_near(led: &Led<'_>, reaches: f64) -> Near {
     Near(near)
 }
 
+struct Meets {
+    way: DVec3,
+    deep: f64,
+    share: f64,
+}
+
+impl NearLimb {
+    fn meets(&self, led: &Led<'_>, sides: &Sides, bone: usize, ends: [DVec3; 2]) -> Option<Meets> {
+        let which = bone * led.limbs.len() + self.limb;
+        let least = f64::from(led.apart[which]);
+        let nearest = nearest_between(ends, self.ends);
+        let side = sides.of(which);
+        let away = nearest.out.length();
+
+        if away >= least {
+            return None;
+        }
+
+        let (way, away) = if nearest.out.dot(side) < 0.0 || away <= SHORTEST_BONE {
+            (side, nearest.out.dot(side))
+        } else {
+            (nearest.out / away, away)
+        };
+
+        (way != DVec3::ZERO).then_some(Meets {
+            way,
+            deep: least - away,
+            share: nearest.share,
+        })
+    }
+}
+
 impl Near {
-    fn pushes_out(&self, led: &Led<'_>, bone: usize, from: DVec3, lies: DVec3) -> DVec3 {
+    fn pushes_out(
+        &self,
+        led: &Led<'_>,
+        sides: &Sides,
+        bone: usize,
+        from: DVec3,
+        lies: DVec3,
+    ) -> DVec3 {
         let long = lies.length();
-        let mut lies = lies;
+        let mut pushed = lies;
 
         for _ in 0..TURNS_IT_IS_KEPT_OUT_OVER {
             let mut is_out = true;
 
-            for (limb, ends) in &self.0 {
-                let least = f64::from(led.apart[bone * led.limbs.len() + limb]);
-                let nearest = nearest_between([from, from + lies], *ends);
-                let away = nearest.out.length();
-
-                if away >= least || away <= SHORTEST_BONE {
+            for limb in &self.0 {
+                let Some(meets) = limb.meets(led, sides, bone, [from, from + pushed]) else {
                     continue;
-                }
+                };
+                let share = meets.share.max(LEAST_SHARE_OF_A_BONE_THAT_IS_PUSHED);
 
-                let share = nearest.share.max(LEAST_SHARE_OF_A_BONE_THAT_IS_PUSHED);
-                let pushed = lies + nearest.out * ((least - away) / (away * share));
+                let put = pushed + meets.way * (meets.deep / share);
 
-                lies = pushed.try_normalize().map_or(lies, |way| way * long);
+                pushed = put.try_normalize().map_or(pushed, |way| way * long);
                 is_out = false;
             }
 
@@ -203,11 +292,49 @@ impl Near {
             }
         }
 
-        lies
+        pushed
+    }
+
+    fn pushes_all_out(&self, led: &Led<'_>, sides: &Sides, rod: &Rod, ends: &mut [DVec3]) {
+        for _ in 0..TURNS_ALL_OF_IT_IS_KEPT_OUT_OVER {
+            let mut is_out = true;
+
+            for bone in 0..ends.len() {
+                for limb in &self.0 {
+                    let above = bone.checked_sub(1);
+                    let from = above.map_or(DVec3::ZERO, |above| ends[above]);
+
+                    let Some(meets) = limb.meets(led, sides, bone, [from, ends[bone]]) else {
+                        continue;
+                    };
+
+                    let (before, below) = if above.is_some() {
+                        (1.0 - meets.share, meets.share)
+                    } else {
+                        (0.0, meets.share.max(LEAST_SHARE_OF_A_BONE_THAT_IS_PUSHED))
+                    };
+
+                    let put = meets.way * (meets.deep / (before * before + below * below));
+
+                    if let Some(above) = above {
+                        ends[above] += put * before;
+                    }
+
+                    ends[bone] += put * below;
+                    is_out = false;
+                }
+            }
+
+            if is_out {
+                break;
+            }
+
+            keeps_its_lengths(rod, ends);
+        }
     }
 }
 
-pub fn turned_clear_of_limbs(led: &Led<'_>, turned: &[Quat]) -> Option<Vec<Quat>> {
+fn turned_clear(led: &Led<'_>, sides: &Sides, turned: &[Quat]) -> Option<Vec<Quat>> {
     let whole: f64 = led.bones.iter().map(|bone| f64::from(bone.length())).sum();
     let thickest = led.apart.iter().copied().fold(0.0, f32::max);
 
@@ -227,7 +354,7 @@ pub fn turned_clear_of_limbs(led: &Led<'_>, turned: &[Quat]) -> Option<Vec<Quat>
         .enumerate()
         .map(|(bone, (along, turned))| {
             let lay = (*turned * *along).as_dvec3();
-            let lies = near.pushes_out(led, bone, from, lay);
+            let lies = near.pushes_out(led, sides, bone, from, lay);
 
             from += lies;
 
@@ -562,6 +689,7 @@ impl Trail {
             speeds: vec![DVec3::ZERO; led.bones.len()],
             aims: aims_of(led.bones, &ends),
             ends,
+            sides: Sides::default(),
             has_leapt: false,
             still_for: 0,
         }
@@ -635,6 +763,10 @@ impl Trail {
             .collect()
     }
 
+    pub fn turned_clear_of_limbs(&self, led: &Led<'_>, turned: &[Quat]) -> Option<Vec<Quat>> {
+        turned_clear(led, &self.sides, turned)
+    }
+
     fn comes_along(&mut self, led: &Led<'_>) -> DVec3 {
         let moved = led.at - self.at;
         let turns = led.turned * self.turned.inverse();
@@ -660,6 +792,8 @@ impl Trail {
             {
                 *three = turns * *three;
             }
+
+            self.sides.turn(turns);
 
             went = turns * went;
         } else {
@@ -741,7 +875,7 @@ impl Trail {
             }
         }
 
-        self.is_put_right(hangs, led, &rod);
+        let thrown = self.is_put_right(hangs, led, &rod, &ends_were);
 
         if self.ends.iter().any(|end| !end.is_finite()) {
             *self = Self::as_led(led);
@@ -752,7 +886,7 @@ impl Trail {
         let mut farthest = 0.0_f64;
 
         for (bone, speed) in self.speeds.iter_mut().enumerate() {
-            let gone = self.ends[bone] - lay[bone];
+            let gone = self.ends[bone] - lay[bone] - thrown[bone];
 
             farthest = farthest.max(gone.distance(felt)).max(gone.length());
             *speed = gone / led.seconds;
@@ -765,18 +899,31 @@ impl Trail {
         };
     }
 
-    fn is_put_right(&mut self, hangs: &Trails, led: &Led<'_>, rod: &Rod) {
+    fn is_put_right(
+        &mut self,
+        hangs: &Trails,
+        led: &Led<'_>,
+        rod: &Rod,
+        ends_were: &[DVec3],
+    ) -> Bones<DVec3> {
         let whole: f64 = rod.long.iter().sum();
         let near = limbs_near(led, whole + hangs.thick);
+        let bent_to = self.ends.clone();
+
+        near.pushes_all_out(led, &self.sides, rod, &mut self.ends);
+
+        let mut thrown = [DVec3::ZERO; MOST_BONES_OF_A_TRAIL];
         let mut turned = DQuat::IDENTITY;
         let mut from = DVec3::ZERO;
 
         for (bone, along) in led.bones.iter().enumerate() {
             let long = rod.long[bone];
+            let bent = bent_to[bone];
             let aim = (turned * along.as_dvec3()).normalize_or(DVec3::NEG_Y);
             let lies = (self.ends[bone] - from).normalize_or(aim);
 
-            let mut way = near.pushes_out(led, bone, from, lies * long) / long;
+            let pushed = near.pushes_out(led, &self.sides, bone, from, lies * long);
+            let mut way = pushed / long;
 
             let by = arc(aim, way);
             let angle = by.angle_between(DQuat::IDENTITY);
@@ -789,6 +936,20 @@ impl Trail {
             turned = (arc(aim, way) * turned).normalize();
             from += way * long;
             self.ends[bone] = from;
+            thrown[bone] = thrown_by(from - bent, bent - ends_were[bone]);
         }
+
+        self.sides.follow(led, &near, &self.ends);
+        thrown
     }
+}
+
+fn thrown_by(put: DVec3, went: DVec3) -> DVec3 {
+    let Some(way) = put.try_normalize() else {
+        return DVec3::ZERO;
+    };
+    let went = went.dot(way);
+    let goes = went + put.length();
+
+    way * (goes - went.max(0.0).min(goes))
 }

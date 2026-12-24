@@ -17,7 +17,7 @@ use glam::{Affine3A, DAffine3, DQuat, DVec3, Quat, Vec3};
 use laurus_core::span;
 use laurus_physics::{
     Blowing, Bulk, Capsule, Contour, Led, Trail, Trailed, Trails, apart_at_rest, blown_through_at,
-    leaps, turned_clear_of_limbs, winds_laid_out,
+    leaps, winds_laid_out,
 };
 use laurus_scene::{Between, Clock, Id};
 use rayon::prelude::*;
@@ -582,9 +582,9 @@ impl Swinging {
             let swung = &self.swung[strand];
             let bends: Vec<Quat> = swung.at_a_share(now.share).collect();
 
-            if swung.trail.is_none() {
+            let Some(trail) = &swung.trail else {
                 return of_a_share(bends, of_it);
-            }
+            };
 
             let stood = &within.stood;
             let seen = Seen {
@@ -601,14 +601,16 @@ impl Swinging {
             let way = Way::of(&self.chains, strand, &within, begins);
             let led = way.led(&limbs, &self.apart[strand], &within.airs);
 
-            let bends = turned_clear_of_limbs(&led, &turns).map_or(bends, |clear| {
-                let turns: Vec<Quat> = clear
-                    .into_iter()
-                    .map(|turned| seen.in_the_model(turned))
-                    .collect();
+            let bends = trail
+                .turned_clear_of_limbs(&led, &turns)
+                .map_or(bends, |clear| {
+                    let turns: Vec<Quat> = clear
+                        .into_iter()
+                        .map(|turned| seen.in_the_model(turned))
+                        .collect();
 
-                self.chains.bends(strand, stood, begins, &turns)
-            });
+                    self.chains.bends(strand, stood, begins, &turns)
+                });
 
             of_a_share(bends, of_it)
         })

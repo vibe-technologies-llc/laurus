@@ -235,6 +235,12 @@ A `swing` child names a joint; it and all below (or `to`) lag behind the clips a
 - **It is kept out of the limbs**, the ragdoll's capsules (`limbs_of`), at each step and again in the shown pose
   (`turned_clear_of_limbs`). A bone modelled inside one gets no deeper (`apart_at_rest`). Give a head a `bone` of its width
   under long hair. **What swings is no limb** (`all_below`) unless a `bone` names it.
+- **It keeps to the side of a limb it lay on** (`Sides`, by bone and limb): a limb that has come past the middle of a bone in one step
+  pushes it back the way it came from. The whole chain is pushed out at once (`pushes_all_out`), so that one between two others
+  gives way along all its length and not at the last bone alone. This holds as far as the limbs leave room between them; one
+  that goes clean through two others takes the chain along.
+- **What a limb pushes it by is not speed** (`thrown_by`): a push stops what goes into the limb and throws nothing off it, or a
+  chain wedged between chest and arm would be shot over the shoulder.
 - **Air holds it** by `thick`, `drag` and speed: the scene's wind and shelter (`physics.md`, *Shelter from the wind*) and a
   flowing `fluid` lighter than water (`blown_through_at`).
 - **Past `LENGTHS_ONE_IS_SEEN_TO_SWING_FROM` or behind the eyes it is left alone**, keeping its bends.
