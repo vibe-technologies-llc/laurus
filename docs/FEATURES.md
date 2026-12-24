@@ -242,8 +242,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
 - [M] **Walkers go around what moves** (`navigation.md`): what lies loose and is at rest is gone around. Left: one that moves is stepped around as a walker is, a lift is a way between floors, and what a joint holds, as a door that stands open,
   is laid into the mesh too.
-- [M] **Ground that costs more to walk** (`navigation.md`): only links have a cost. Kinds of ground a game names, as a road, mud or a lawn, by a box, by what covers a terrain or by a tile, and what each costs whoever walks, so carts keep to
-  the road and deer off it.
+- [S] **Ways that keep in from the border of a kind of ground** (`navigation.md`): a way runs along the very edge of a road or of a lawn never walked, half the walker over it. Left: as much room as the walker is wide wherever the kind is
+  wider than that, and a crowd that steps round one another without stepping onto what one of them never walks.
+- [S] **The corners of a footing dragged in the view** (`editor.md`): an outline of a kind of ground is typed as points in the inspector and drawn over the view. Left: a handle at each corner, one added on a side and one taken out, as the points
+  of a curve have.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 
 ## Animation
