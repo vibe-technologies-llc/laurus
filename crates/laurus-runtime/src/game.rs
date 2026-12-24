@@ -669,7 +669,7 @@ impl Default for Game {
                 )
                     .chain(),
                 (
-                    everything_stands,
+                    everything_stands.told(),
                     groundwork_is_laid.told().run_if(lies_on_the_ground),
                 )
                     .chain(),
