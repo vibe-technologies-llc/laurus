@@ -47,6 +47,7 @@ use crate::{
     project::Opened,
     record::{self, Record},
     regions::with_the_regions,
+    rehearsal::tape::Tape,
     roots::Roots,
     saves::{Saved, picture_meant, plain, taken},
     settings::Page,
@@ -346,6 +347,16 @@ body = {}
 
 [entities.mill]
 script.file = "a.rhai"
+"#;
+const TAPE: &str = r#"laurus = "tape"
+version = 1
+
+steps = 900
+moments = [
+    { at = 0, holds = { walk = [0.0, 1.0] } },
+    { at = 12, holds = { leap = [1.0, 0.0] }, lets_go = ["leap"], pushes = { look = [12.5, -0.1] } },
+    { at = 40, lets_go = ["walk", "hurry"] },
+]
 "#;
 const RECORD: &str = r#"laurus = "record"
 version = 1
@@ -857,6 +868,28 @@ fn lines_typed_of_any_text_are_read_and_written_as_the_same_or_refused() {
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_tape_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text([TAPE], WORDS).texts(|text| {
+        let read = Tape::in_text(text);
+
+        if let Ok(Ok(tape)) = &read {
+            assert!(tape.moments.keys().all(|at| *at < tape.steps));
+            assert_eq!(
+                Tape::in_text(&tape.written())
+                    .expect("what was written is a tape")
+                    .as_ref(),
+                Ok(tape)
+            );
+        }
+
+        match &read {
+            Ok(read) => Verdict::of(read),
+            Err(why) => Verdict::refused_for(why),
+        }
     });
 }
 

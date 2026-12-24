@@ -130,6 +130,8 @@ mod project;
 #[cfg(target_os = "linux")]
 mod reading;
 mod regions;
+#[cfg(target_os = "linux")]
+mod rehearsal;
 mod rivers;
 #[cfg(target_os = "linux")]
 mod roots;
@@ -283,9 +285,13 @@ pub use crate::{
     portrait::{Fitting, PIXELS_ACROSS_A_PORTRAIT, Portrait, Portraits},
     prefabs::PrefabFiles,
     preferences::Volumes,
-    project::{DEFINED_IN, Opened, Template, begin_a_scene, making_of, scene_asked_for},
+    project::{DEFINED_IN, Opened, TESTED_IN, Template, begin_a_scene, making_of, scene_asked_for},
     reading::{Aloud, Overheard, is_asked_of_what_is_played},
     record::Record,
+    rehearsal::{
+        Fell, Rehearsal, Rehearsed,
+        tape::{Deck, Tape},
+    },
     roots::Roots,
     rumble::Rumbling,
     samples::{PICTURES_OF_SAMPLES, SAMPLES, Sample, Samples, sample_pictured},

@@ -25,6 +25,7 @@ const SCENES: &str = "scenes";
 const MODELS: &str = "models";
 const FIRST_SCENE: &str = "scenes/start.toml";
 pub const DEFINED_IN: &str = "definitions";
+pub const TESTED_IN: &str = "tests";
 const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
 const HIGHEST: usize = 16;
 
@@ -291,6 +292,11 @@ impl Opened {
         }
 
         definitions_kept(scripting, &folder)
+    }
+
+    pub fn tests(&self) -> PathBuf {
+        self.folder
+            .join(self.project.tests.as_deref().unwrap_or(TESTED_IN))
     }
 
     pub fn scenes(&self) -> PathBuf {

@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use bevy_ecs::world::Mut;
 use laurus_platform::{Event, Size};
@@ -6,6 +6,7 @@ use laurus_render::{Area, View};
 use laurus_scene::{Registry, Scene, Unfolded, Unled};
 
 use crate::{
+    course::Kept,
     error::Result,
     game::{Game, Taped},
     interface::Pointing,
@@ -13,7 +14,7 @@ use crate::{
     project::Opened,
     regions::{Regions, with_the_regions},
     roots::Roots,
-    saves::Saved,
+    saves::{self, Saved, Taken},
     scripts::ScriptFiles,
     shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
@@ -195,6 +196,14 @@ impl Scenario {
     pub fn what_went_wrong(&mut self) -> Result<()> {
         with_what_is_undrawn(&mut self.game.world, |undrawn, _| undrawn.has_found())
             .unwrap_or(Ok(()))
+    }
+
+    pub(crate) fn taken(&mut self, scene: &str, kept_before: &Kept) -> Taken {
+        let began = Arc::new(self.began.clone());
+
+        with_the_regions(&mut self.game.world, |regions, world| {
+            saves::taken(world, regions, scene, &began, kept_before)
+        })
     }
 
     pub fn replay(&mut self, tape: &[Taped]) {

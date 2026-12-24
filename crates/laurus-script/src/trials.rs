@@ -1,6 +1,6 @@
 mod heard;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 mod told;
 mod verbs;
 
@@ -14,7 +14,7 @@ use laurus_scene::Whole;
 use parking_lot::Mutex;
 use rhai::{CallFnOptions, Dynamic, FnAccess, Position};
 
-pub use self::{heard::are_for_tests_alone, verbs::VERBS_OF_TESTS};
+pub use self::{heard::are_for_tests_alone, told::line_at, verbs::VERBS_OF_TESTS};
 use crate::{
     error::{Error, Result, Where},
     outline::Outline,
@@ -22,7 +22,7 @@ use crate::{
     said::Said,
     token::ME,
     tongue::{Handle, said},
-    trials::{heard::is_heard_by, told::line_at},
+    trials::heard::is_heard_by,
     verb::{Refusal, Verb},
 };
 
@@ -36,7 +36,7 @@ pub trait Plays: Send {
     fn passes(&mut self, seconds: f64) -> std::result::Result<(), Refusal>;
     fn passes_a_frame_of(&mut self, seconds: f64) -> std::result::Result<f64, Refusal>;
     fn holds(&mut self, action: &str, asks: Asks) -> std::result::Result<(), Refusal>;
-    fn plays(&mut self, tape: &str) -> std::result::Result<f64, Refusal>;
+    fn begins_tape(&mut self, tape: &str) -> std::result::Result<f64, Refusal>;
     fn has_left(&self) -> bool;
 }
 
@@ -183,6 +183,12 @@ impl Trials {
 
     pub fn cases(&self) -> &[Case] {
         &self.cases
+    }
+
+    pub fn line_of(&self, error: &Error) -> String {
+        let text = self.texts.get(error.file()).map_or("", String::as_str);
+
+        line_at(text, error.at())
     }
 
     fn begins(&self, case: &str) -> Position {

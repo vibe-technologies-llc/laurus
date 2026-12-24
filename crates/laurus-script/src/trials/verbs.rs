@@ -24,7 +24,7 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         &[Refuses::PlayedNoMore],
         (
             "Lets so many seconds of the game pass, by whole steps of a sixtieth and one at least. The seconds are the game's own and never a clock's, so that a test comes to the same however fast it is run.",
-            "press(\"interact\");\nwait(0.5);\nrelease(\"interact\");",
+            "press(\"leap\");\nwait(0.5);\nrelease(\"leap\");",
         ),
     ),
     heard_in_a_test(
@@ -44,7 +44,7 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
         (
             "Holds the button of an action down, by the action's name and whatever it is bound to, until release. It is heard where a key bound to it would be: not under a menu that has the key.",
-            "press(\"jump\");",
+            "press(\"leap\");",
         ),
     ),
     heard_in_a_test(
@@ -52,7 +52,7 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
         (
             "Lets go of the button of an action.",
-            "press(\"jump\");\nwait(0.2);\nrelease(\"jump\");",
+            "press(\"leap\");\nwait(0.2);\nrelease(\"leap\");",
         ),
     ),
     heard_in_a_test(
@@ -64,7 +64,7 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         ],
         (
             "Presses the button of an action, lets a tenth of a second pass and lets go of it.",
-            "tap(\"jump\");",
+            "tap(\"leap\");",
         ),
     ),
     heard_in_a_test(
@@ -80,7 +80,7 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         &[Refuses::NoSuchAction, Refuses::AnotherActionThan],
         (
             "Leans the stick of an action that goes two ways or four, each from -1 to 1, and holds it there until it is leant otherwise; with 0 and 0 it is let go. An action of two ways hears across alone.",
-            "stick(\"move\", 0.0, 1.0);\nwait(1.0);\nstick(\"move\", 0.0, 0.0);",
+            "stick(\"walk\", 0.0, 1.0);\nwait(1.0);\nstick(\"walk\", 0.0, 0.0);",
         ),
     ),
     heard_in_a_test(
@@ -105,6 +105,14 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         (
             "Plays a tape of what was pressed, a file beside the test or in the project, from its beginning to its end, and gives how many seconds it took. What was held before is let go.",
             "try {\n    plays(\"run.tape\");\n} catch {\n    print(\"there is no such tape\");\n}",
+        ),
+    ),
+    heard_in_a_test(
+        ("begin_tape", &[("tape", Takes::Text)], Gives::Number),
+        &[Refuses::NoTape, Refuses::PlayedNoMore],
+        (
+            "Begins a tape as plays does, but comes back at once with how many seconds it lasts: what is on it is pressed as the case lets time pass, so that claims can be made at moments of it.",
+            "try {\n    begin_tape(\"run.tape\");\n    wait(0.5);\n    claim(!has_left());\n} catch {\n    print(\"there is no such tape\");\n}",
         ),
     ),
     heard_in_a_test(

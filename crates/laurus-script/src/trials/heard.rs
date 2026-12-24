@@ -269,8 +269,19 @@ fn time_is_let_pass(engine: &mut Engine, hearing: &Hearing) {
     is_waited_for(engine, hearing.clone());
 }
 
+fn goes_through(plays: &mut dyn Plays, tape: &str) -> std::result::Result<f64, Refusal> {
+    let began = plays.seconds();
+    let lasts = plays.begins_tape(tape)?;
+
+    if lasts > 0.0 {
+        plays.passes(lasts)?;
+    }
+
+    Ok(plays.seconds() - began)
+}
+
 fn actions_are_asked_for(engine: &mut Engine, hearing: &Hearing) {
-    let [presses, releases, taps, leans, pushes, plays] = [(); 6].map(|()| hearing.clone());
+    let [presses, releases, taps, leans, pushes, begins, plays] = [(); 7].map(|()| hearing.clone());
 
     engine
         .register_fn("press", move |action: Dynamic| {
@@ -303,7 +314,12 @@ fn actions_are_asked_for(engine: &mut Engine, hearing: &Hearing) {
         .register_fn("plays", move |tape: Dynamic| {
             let tape = text("tape", &tape)?;
 
-            plays.heard(|plays| plays.plays(&tape))
+            plays.heard(|plays| goes_through(plays, &tape))
+        })
+        .register_fn("begin_tape", move |tape: Dynamic| {
+            let tape = text("tape", &tape)?;
+
+            begins.heard(|plays| plays.begins_tape(&tape))
         });
 }
 

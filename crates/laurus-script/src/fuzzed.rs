@@ -12,10 +12,11 @@ use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 
 use crate::{
-    Attended, Halt, Halts, Hook, Onward, Result, Resumes, Script, Scripting, Scripts, Slate,
-    THAT_ONLY_ASK, VERBS, defined_in, faults_of, files_used_by, quoted_in, script_keeps,
-    scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step, scripts_hear,
-    scripts_touch, span_of, used_in, what_is_wrong_with_a_condition, where_it_halts,
+    Attended, Halt, Halts, Hook, Onward, Outcome, Result, Resumes, Script, Scripting, Scripts,
+    Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS, defined_in, faults_of, files_used_by,
+    quoted_in, script_keeps, scripts_are_known, scripts_begin, scripts_each_frame,
+    scripts_each_step, scripts_hear, scripts_touch, span_of, trials::tests::Stand, used_in,
+    what_is_wrong_with_a_condition, where_it_halts,
 };
 
 const SHIPPED: [&str; 4] = [
@@ -66,6 +67,23 @@ fn each_frame(seconds) { let it = []; loop { it = [#{ it: it }]; } }
 fn touches(other) { loop { kept.push("a".pad(10000, "b")); } }
 fn lets_go(other) { loop { make(); after(1e9, "again"); } }
 "#;
+const A_TEST: &str = r#"use "shared.rhai";
+let scene = "yard.toml";
+fn opens() {
+    let gate = find("gate");
+    press("leap");
+    let took = wait_until(gate == () || gate.place.at.x > 1.0, 2.0);
+    stick("walk", 0, 1);
+    push("look", 12, -3.5);
+    release("leap");
+    claim_near(took, 0.0, 0.1);
+    claim(!has_left());
+    claim_equal([1, #{ a: 2.0 }], [1.0, #{ a: 2 }]);
+}
+private fn helps() { tap("leap"); }
+fn waits() { helps(); loop { wait(7.5); print(`${1 + 1}`); } }
+fn plays_one() { try { plays("run.tape"); } catch { claim(false); } }
+"#;
 const DEEP: &str = r#"fn deeper(by) { if by > 0 { if by > 1 { switch by { _ => { for i in 0..1 { deeper(by + 1 * (1 + (1 + (1 + (1 + 0)))));
 } } } } } }
 fn begins() { [deeper(2)]; }
@@ -79,6 +97,7 @@ const LINES: [&str; 6] = [
     "let many = []; for one in 0..100 { many.push(`${one}`); } many",
 ];
 const MOST_STANDS: usize = 24;
+const MOST_CASES: usize = 3;
 const WAYS_ON: [Onward; 4] = [
     Onward::IntoACall,
     Onward::ToTheNextLine,
@@ -308,6 +327,37 @@ fn a_script_of_any_text_plays_within_its_bounds_or_is_refused() {
             again.plays();
 
             assert!(stood.is_sound() && again.is_sound());
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn a_test_of_any_text_plays_its_cases_within_their_bounds_or_is_refused() {
+    let seeds = [A_TEST, EVERY_HOOK, DEEP];
+    let verbs = VERBS_OF_TESTS.iter().map(|verb| verb.name.to_owned());
+
+    Fuzzer::of_text(seeds, words().into_iter().chain(verbs))
+        .within(MEMORY)
+        .no_longer_than(LONGEST)
+        .texts(|text| {
+            let texts = [("a.rhai", text), ("shared.rhai", SHARED)]
+                .map(|(file, text)| (file.to_owned(), text.to_owned()));
+            let read = Trials::read(VERBS, "a.rhai", texts.into());
+
+            if let Ok(trials) = &read {
+                for case in trials.cases().iter().take(MOST_CASES) {
+                    assert!((1..=text.lines().count()).contains(&case.line), "{case:?}");
+
+                    let (stood, _) = Stood::with(SHARED);
+                    let stand = Stand::over(stood.world);
+                    let (tried, _) = trials.tries(&case.name, Box::new(stand));
+
+                    if let Outcome::Missed(missed) = tried.outcome {
+                        assert!(missed.at.line > 0, "{missed:?}");
+                    }
+                }
+            }
 
             Verdict::of(&read)
         });

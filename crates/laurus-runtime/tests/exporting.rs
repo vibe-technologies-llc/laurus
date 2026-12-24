@@ -411,6 +411,43 @@ fn a_made_up_language_is_spoken_while_a_game_is_made_and_in_no_export_but_one_wi
 }
 
 #[test]
+fn tests_and_their_tapes_are_never_packed_and_what_else_lies_beside_them_is() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::create_dir_all(project.join("tests")).expect("a folder");
+
+    for (file, text) in [
+        ("tests/gate.rhai", "fn opens() { claim(true); }"),
+        (
+            "tests/run.tape",
+            "laurus = \"tape\"\nversion = 1\nsteps = 1\n",
+        ),
+        ("tests/arena.toml", SCENE),
+        ("tests.rhai", A_SCRIPT),
+    ] {
+        fs::write(project.join(file), text).expect("a file");
+    }
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack
+        .names()
+        .filter(|name| name.starts_with("tests"))
+        .collect();
+
+    assert_eq!(named, ["tests.rhai", "tests/arena.toml"]);
+}
+
+#[test]
 fn the_definitions_an_editor_reads_beside_the_scripts_are_never_packed() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);

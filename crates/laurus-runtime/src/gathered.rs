@@ -30,6 +30,7 @@ use crate::{
     pictured::Pictured,
     prefabs::PrefabFiles,
     project::Opened,
+    rehearsal::{SCRIPT, tape::TAPE},
     roots::{Roots, roots_around},
     shared_values::SharedValues,
     skies::picture_of_the_sky,
@@ -132,6 +133,13 @@ pub fn files_in(
     }
 
     Ok(())
+}
+
+pub fn is_of_a_test(path: &Path, tests: &Path) -> bool {
+    path.starts_with(tests)
+        && path
+            .extension()
+            .is_some_and(|extension| extension == SCRIPT || extension == TAPE)
 }
 
 fn files_named_by(script: &str) -> BTreeSet<String> {
@@ -724,6 +732,7 @@ impl Gathered {
 
         files_in(&opened.folder, but_not, 0, &mut found)?;
         found.retain(|path| !path.starts_with(opened.definitions()));
+        found.retain(|path| !is_of_a_test(path, &opened.tests()));
         found.sort();
 
         let mut linked = BTreeSet::new();

@@ -346,6 +346,9 @@ fn what_nothing_names_is_told_and_fails_no_check() {
             ("models/box.glb", &Plain::Box.as_glb()),
             ("scenes/attic.toml", scene("").as_bytes()),
             ("scripts/old.rhai", b"fn starts() {}\n"),
+            ("tests/mill.rhai", b"fn it_turns() {}\n"),
+            ("tests/turns.tape", b""),
+            ("tests/spare.wav", &wave(PLAYED, 8)),
             (
                 "models/oak.toml",
                 b"laurus = \"material\"\nversion = 1\nafter = \"models/oak.toml\"\n",
@@ -364,6 +367,7 @@ fn what_nothing_names_is_told_and_fails_no_check() {
             "scripts/old.rhai: nothing names it",
             "sounds/1.ogg: nothing names it",
             "sounds/remarked.wav: nothing names it",
+            "tests/spare.wav: nothing names it",
         ]
     );
     assert_eq!(uses.how_many_are_broken(), 0);

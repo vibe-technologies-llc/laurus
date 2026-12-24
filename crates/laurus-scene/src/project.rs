@@ -28,6 +28,7 @@ const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const PACKS: &str = "packs";
 const VOICES: &str = "voices";
 const VALUES: &str = "values";
+const TESTS: &str = "tests";
 const LONGEST_NAME_OF_A_PACK: usize = 64;
 const LIGHTING: &str = "lighting";
 const LANGUAGE: &str = "language";
@@ -60,6 +61,7 @@ pub struct Project {
     pub packs: Vec<String>,
     pub voices: Vec<String>,
     pub values: Option<String>,
+    pub tests: Option<String>,
     pub language: Option<String>,
     pub fonts: BTreeMap<String, String>,
     pub subtitle_font: Option<String>,
@@ -90,6 +92,7 @@ impl Default for Project {
             packs: Vec::new(),
             voices: Vec::new(),
             values: None,
+            tests: None,
             language: None,
             fonts: BTreeMap::new(),
             subtitle_font: None,
@@ -287,6 +290,7 @@ impl Project {
         let icon = file_within(&mut says, ICON)?;
         let waiting = file_within(&mut says, WAITING)?;
         let values = file_within(&mut says, VALUES)?;
+        let tests = file_within(&mut says, TESTS)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
         let fonts = files_by_name(&mut says, FONTS)?;
         let subtitle_font = file_within(&mut says, SUBTITLE_FONT)?;
@@ -306,6 +310,7 @@ impl Project {
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
             voices: said(&mut says, VOICES, languages)?.unwrap_or_default(),
             values,
+            tests,
             language: said(&mut says, LANGUAGE, text)?,
             fonts,
             subtitle_font,
@@ -330,6 +335,7 @@ impl Project {
             (ICON, &self.icon),
             (WAITING, &self.waiting),
             (VALUES, &self.values),
+            (TESTS, &self.tests),
             (LANGUAGE, &self.language),
             (SUBTITLE_FONT, &self.subtitle_font),
         ] {
@@ -409,6 +415,7 @@ name = "Walk"
 lighting = "rasterized"
 icon = "pictures/walk.png"
 waiting = "panels/waiting.toml"
+tests = "checks"
 flight = false
 making_aids = true
 frames_a_second = 120
@@ -430,6 +437,7 @@ leap = ["KeyJ"]
         assert!(project.making_aids && !plain.making_aids);
         assert_eq!(project.icon.as_deref(), Some("pictures/walk.png"));
         assert_eq!(project.waiting.as_deref(), Some("panels/waiting.toml"));
+        assert_eq!(project.tests.as_deref(), Some("checks"));
         assert_eq!(project.frames_a_second, Some(120.0));
         assert_eq!(project.memory_for_regions, Some(3000));
         assert_eq!(project.lighting, Some(Lighting::Rasterized));
@@ -482,6 +490,7 @@ leap = ["KeyJ"]
             ("icon = [\"walk.png\"]", "icon"),
             ("waiting = 3", "waiting"),
             ("values = [\"values.toml\"]", "values"),
+            ("tests = true", "tests"),
             ("flight = 0", "flight"),
             ("making_aids = \"yes\"", "making_aids"),
             ("frames_a_second = 0", "frames_a_second"),
@@ -512,6 +521,7 @@ leap = ["KeyJ"]
 
         for (key, file) in [
             ("opens", "../other.toml"),
+            ("tests", "../checks"),
             ("opens", "/etc/scene.toml"),
             ("icon", "../other.png"),
             ("icon", "/etc/icon.png"),

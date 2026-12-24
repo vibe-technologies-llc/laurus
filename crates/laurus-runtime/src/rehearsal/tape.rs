@@ -1,0 +1,434 @@
+#[cfg(test)]
+mod tests;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::{self, Write as _},
+    io,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+};
+
+use bevy_ecs::{resource::Resource, world::World};
+use laurus_asset::{files, write_whole};
+use laurus_input::{Controls, Input, Now, Reads, is_a_word};
+use laurus_scene::{Step, headed, undated};
+use parking_lot::Mutex;
+use toml::{Table, Value};
+
+use crate::{
+    error::{Error, Result},
+    game::{Bound, Game, Taped},
+    screen::WINDOW,
+    sketches::MAKING,
+};
+
+pub const TAPE: &str = "tape";
+const KIND: &str = TAPE;
+const STEPS: &[Step] = &[];
+const LASTS: &str = "steps";
+const MOMENTS: &str = "moments";
+const AT: &str = "at";
+const HOLDS: &str = "holds";
+const LETS_GO: &str = "lets_go";
+const PUSHES: &str = "pushes";
+const MOST_BYTES_OF_A_TAPE: u64 = 16 << 20;
+const MOST_STEPS_OF_A_TAPE: u32 = 36_000;
+const LONGEST_ACTION: usize = 64;
+const PRESSED: [f32; 2] = [1.0, 0.0];
+
+type By = BTreeMap<String, [f32; 2]>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Moment {
+    pub holds: By,
+    pub lets_go: BTreeSet<String>,
+    pub pushes: By,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tape {
+    pub steps: u32,
+    pub moments: BTreeMap<u32, Moment>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unplayable {
+    Lasts,
+    NoMoments,
+    Moment(usize),
+    More,
+}
+
+impl fmt::Display for Unplayable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Lasts => write!(
+                formatter,
+                "its steps are no whole number up to {MOST_STEPS_OF_A_TAPE}"
+            ),
+            Self::NoMoments => formatter.write_str("its moments are no list"),
+            Self::Moment(number) => write!(formatter, "its moment {number} makes no sense"),
+            Self::More => formatter.write_str("it says what no tape does"),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Recording {
+    held: By,
+    tape: Tape,
+}
+
+struct Heard<'a> {
+    pushed: BTreeSet<&'a str>,
+    passed_over: BTreeSet<&'a str>,
+}
+
+fn number(value: &Value) -> Option<f32> {
+    let number = value
+        .as_float()
+        .or_else(|| value.as_integer().map(|whole| whole as f64))? as f32;
+
+    number.is_finite().then_some(number)
+}
+
+fn way(value: &Value) -> Option<[f32; 2]> {
+    let [across, along] = value.as_array()?.as_slice() else {
+        return None;
+    };
+
+    Some([number(across)?, number(along)?])
+}
+
+fn is_an_action(word: &str) -> bool {
+    word.len() <= LONGEST_ACTION && is_a_word(word)
+}
+
+fn by_action(said: Option<Value>) -> Option<By> {
+    let Some(said) = said else {
+        return Some(By::new());
+    };
+    let Value::Table(said) = said else {
+        return None;
+    };
+
+    said.into_iter()
+        .map(|(action, by)| Some((action, way(&by)?)))
+        .collect::<Option<By>>()
+        .filter(|by| by.keys().all(|action| is_an_action(action)))
+}
+
+fn actions(said: Option<Value>) -> Option<BTreeSet<String>> {
+    let Some(said) = said else {
+        return Some(BTreeSet::new());
+    };
+
+    said.as_array()?
+        .iter()
+        .map(|action| {
+            action
+                .as_str()
+                .filter(|action| is_an_action(action))
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+fn count(said: Option<Value>) -> Option<u32> {
+    u32::try_from(said?.as_integer()?).ok()
+}
+
+fn moment(said: Value) -> Option<(u32, Moment)> {
+    let Value::Table(mut said) = said else {
+        return None;
+    };
+
+    let at = count(said.remove(AT))?;
+    let moment = Moment {
+        holds: by_action(said.remove(HOLDS))?,
+        lets_go: actions(said.remove(LETS_GO))?,
+        pushes: by_action(said.remove(PUSHES))?,
+    };
+
+    said.is_empty().then_some((at, moment))
+}
+
+fn as_it_is_said(number: f32) -> Value {
+    Value::Float(number.to_string().parse().unwrap_or(f64::from(number)))
+}
+
+fn by_action_written(by: &By) -> Value {
+    Value::Table(
+        by.iter()
+            .map(|(action, by)| (action.clone(), Value::Array(by.map(as_it_is_said).to_vec())))
+            .collect(),
+    )
+}
+
+impl Moment {
+    fn written(&self, at: u32) -> Value {
+        let mut said = Table::from_iter([(AT.to_owned(), i64::from(at).into())]);
+
+        for (key, by) in [(HOLDS, &self.holds), (PUSHES, &self.pushes)] {
+            if !by.is_empty() {
+                said.insert(key.to_owned(), by_action_written(by));
+            }
+        }
+
+        if !self.lets_go.is_empty() {
+            let lets_go = self.lets_go.iter().cloned().map(Value::String).collect();
+
+            said.insert(LETS_GO.to_owned(), Value::Array(lets_go));
+        }
+
+        Value::Table(said)
+    }
+}
+
+impl Tape {
+    pub fn in_text(text: &str) -> laurus_scene::Result<std::result::Result<Self, Unplayable>> {
+        Ok(Self::of_table(undated(text, KIND, STEPS)?))
+    }
+
+    fn of_table(mut said: Table) -> std::result::Result<Self, Unplayable> {
+        let steps = count(said.remove(LASTS))
+            .filter(|steps| *steps <= MOST_STEPS_OF_A_TAPE)
+            .ok_or(Unplayable::Lasts)?;
+        let mut moments = BTreeMap::new();
+
+        let Value::Array(all) = said
+            .remove(MOMENTS)
+            .unwrap_or_else(|| Value::Array(Vec::new()))
+        else {
+            return Err(Unplayable::NoMoments);
+        };
+
+        for (number, one) in (1..).zip(all) {
+            let (at, moment) = moment(one)
+                .filter(|(at, _)| *at < steps && !moments.contains_key(at))
+                .ok_or(Unplayable::Moment(number))?;
+
+            moments.insert(at, moment);
+        }
+
+        if !said.is_empty() {
+            return Err(Unplayable::More);
+        }
+
+        Ok(Self { steps, moments })
+    }
+
+    pub fn read(path: &Path) -> Result<Self> {
+        let reading = |source| Error::ReadingATape {
+            path: path.to_owned(),
+            source,
+        };
+
+        if files::bytes_of(path).map_err(reading)? > MOST_BYTES_OF_A_TAPE {
+            return Err(reading(io::ErrorKind::FileTooLarge.into()));
+        }
+
+        let text = files::read_to_string(path).map_err(reading)?;
+
+        Self::in_text(&text)
+            .map_err(|source| Error::Tape {
+                path: path.to_owned(),
+                source,
+            })?
+            .map_err(|why| Error::NotToBePlayed {
+                path: path.to_owned(),
+                why,
+            })
+    }
+
+    pub fn written(&self) -> String {
+        let mut text = format!(
+            "{}\n{LASTS} = {}\n{MOMENTS} = [\n",
+            headed(KIND, STEPS),
+            self.steps
+        );
+
+        for (at, moment) in &self.moments {
+            writeln!(text, "    {},", moment.written(*at)).ok();
+        }
+
+        text.push_str("]\n");
+        text
+    }
+
+    pub fn write(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::Asset { source })
+    }
+
+    pub fn of(recorded: &[Taped], controls: &Controls) -> Self {
+        let mut recording = Recording::default();
+
+        for frame in recorded {
+            recording.takes(frame, controls);
+        }
+
+        recording.tape
+    }
+}
+
+impl<'a> Heard<'a> {
+    fn over(controls: &'a Controls) -> Self {
+        let mut pushed = BTreeSet::new();
+        let mut passed_over = BTreeSet::new();
+
+        for (name, context) in controls.contexts() {
+            for action in context.actions() {
+                if [WINDOW, MAKING].contains(&name) {
+                    passed_over.insert(action);
+                }
+
+                if matches!(
+                    context.reads(action),
+                    Some(Reads::Push { .. } | Reads::Wheel { .. })
+                ) {
+                    pushed.insert(action);
+                }
+            }
+        }
+
+        Self {
+            pushed,
+            passed_over,
+        }
+    }
+
+    fn is_held(&self, action: &str) -> bool {
+        is_an_action(action) && !self.passed_over.contains(action) && !self.pushed.contains(action)
+    }
+
+    fn is_pushed(&self, action: &str) -> bool {
+        is_an_action(action) && !self.passed_over.contains(action) && self.pushed.contains(action)
+    }
+}
+
+impl Recording {
+    fn takes(&mut self, frame: &Taped, controls: &Controls) {
+        let heard = Heard::over(controls);
+
+        for step in &frame.steps {
+            if self.is_full() {
+                return;
+            }
+
+            self.takes_a_step(step, &heard);
+        }
+
+        if !self.is_full() {
+            self.takes_a_frame(&frame.frame, &heard);
+        }
+    }
+
+    const fn is_full(&self) -> bool {
+        self.tape.steps == MOST_STEPS_OF_A_TAPE
+    }
+
+    fn is_asked(&mut self, action: &str, now: Now, moment: &mut Moment) {
+        let by = if now.by == [0.0; 2] { PRESSED } else { now.by };
+
+        if now.held {
+            if self.held.insert(action.to_owned(), by) != Some(by) {
+                moment.holds.insert(action.to_owned(), by);
+            }
+
+            return;
+        }
+
+        if self.held.remove(action).is_some() {
+            moment.lets_go.insert(action.to_owned());
+        } else if now.pressed {
+            moment.holds.insert(action.to_owned(), by);
+            moment.lets_go.insert(action.to_owned());
+        }
+    }
+
+    fn takes_a_step(&mut self, asked: &Input, heard: &Heard<'_>) {
+        let mut moment = Moment::default();
+
+        for (action, now) in asked.actions() {
+            if heard.is_held(action) {
+                self.is_asked(action, now, &mut moment);
+            }
+        }
+
+        if moment != Moment::default() {
+            self.tape.moments.insert(self.tape.steps, moment);
+        }
+
+        self.tape.steps += 1;
+    }
+
+    fn takes_a_frame(&mut self, asked: &Input, heard: &Heard<'_>) {
+        let Some(at) = self.tape.steps.checked_sub(1) else {
+            return;
+        };
+
+        for (action, now) in asked.actions() {
+            if now.by == [0.0; 2] || !heard.is_pushed(action) {
+                continue;
+            }
+
+            let pushes = &mut self.tape.moments.entry(at).or_default().pushes;
+            let all = pushes.entry(action.to_owned()).or_default();
+
+            for (all, by) in all.iter_mut().zip(now.by) {
+                *all += by;
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Spun {
+    by: Option<u32>,
+    recording: Recording,
+}
+
+#[derive(Clone, Default)]
+pub struct Deck(Arc<Mutex<Spun>>);
+
+#[derive(Resource)]
+pub struct OnADeck {
+    deck: Deck,
+    game: u32,
+}
+
+impl Deck {
+    pub fn tape(&self) -> Tape {
+        self.0.lock().recording.tape.clone()
+    }
+}
+
+impl Game {
+    pub fn is_taped_on(&mut self, deck: &Deck) {
+        static GAMES: AtomicU32 = AtomicU32::new(0);
+
+        self.world.insert_resource(OnADeck {
+            deck: deck.clone(),
+            game: GAMES.fetch_add(1, Ordering::Relaxed),
+        });
+    }
+}
+
+pub fn a_deck_takes(world: &World, frame: &Taped) {
+    let Some(OnADeck { deck, game }) = world.get_resource::<OnADeck>() else {
+        return;
+    };
+    let mut spun = deck.0.lock();
+
+    if spun.by.is_none() && !frame.steps.is_empty() {
+        spun.by = Some(*game);
+    }
+
+    if spun.by == Some(*game) {
+        spun.recording.takes(frame, &world.resource::<Bound>().0);
+    }
+}

@@ -117,6 +117,7 @@ use crate::{
     },
     record::{self, Record},
     regions::{AlsoLooked, Faded, LooksBeside, LooksFrom, Regions, far_regions_fade},
+    rehearsal::tape::a_deck_takes,
     rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
     screen::{WINDOW, of_the_window},
@@ -953,6 +954,7 @@ impl Game {
         );
 
         net::tells(&mut self.world);
+        a_deck_takes(&self.world, &taped);
 
         if let Some(tape) = &mut self.tape {
             let record = tape

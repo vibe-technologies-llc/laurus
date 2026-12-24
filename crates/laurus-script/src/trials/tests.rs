@@ -18,7 +18,7 @@ const A_FRAME: f64 = 0.25;
 const LONGEST: f64 = 60.0;
 
 #[derive(Default)]
-struct Stand {
+pub struct Stand {
     world: World,
     seconds: f64,
     asked: Vec<(String, Asks)>,
@@ -30,6 +30,13 @@ impl Stand {
 
         stand.world.spawn(Whole);
         stand
+    }
+
+    pub fn over(world: World) -> Self {
+        Self {
+            world,
+            ..Self::default()
+        }
     }
 }
 
@@ -66,7 +73,7 @@ impl Plays for Stand {
         Ok(())
     }
 
-    fn plays(&mut self, tape: &str) -> Result<f64, Refusal> {
+    fn begins_tape(&mut self, tape: &str) -> Result<f64, Refusal> {
         Err(Refusal::NoTape {
             file: tape.to_owned(),
         })

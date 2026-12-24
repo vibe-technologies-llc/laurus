@@ -2,6 +2,9 @@
 paths:
   - "crates/laurus-script/src/trials.rs"
   - "crates/laurus-script/src/trials/**"
+  - "crates/laurus-runtime/src/rehearsal.rs"
+  - "crates/laurus-runtime/src/rehearsal/**"
+  - "crates/laurus-runtime/tests/rehearsing.rs"
 ---
 
 # A game's own tests
@@ -14,7 +17,7 @@ let scene = "yard.toml";
 fn the_gate_opens() {
     let gate = find("gate");
 
-    stick("move", 0, 1);
+    stick("walk", 0, 1);
     wait_until(gate.place.bearing > 80.0, 6.0);
     claim_near(gate.place.at, vec(0, 0, -6), 0.01);
 }
@@ -39,3 +42,45 @@ fn the_gate_opens() {
   both values as the editor's slate shows them, and the moment (`Missed`). The first one counts, even where the test catches it.
 - **A case has a budget of operations** (`MOST_OPERATIONS_OF_A_CASE`), the same for one that waits and one that turns in a loop, and may do as much in the world between two waits as
   a hook does in a call (`a_case_that_never_ends_is_ended_by_its_budget_whether_time_passes_in_it_or_not`).
+- **A function that takes nothing is no case where the game has a hook of its name**: rhai hears it as a hook of another shape, and the file is refused with a word.
+
+## What is played
+
+`Rehearsal` finds the tests of a project and plays each case as `Playing`, a `Scenario` with no device (`scene.md`, *Headless scenarios*), one after another.
+
+- **Tests are the scripts under `tests/`** (`TESTED_IN`), or under the folder `project.toml` names as `tests`. One that another `use`s helps it and is none itself. Neither they nor their
+  tapes are packed or cooked, but what else lies there is, since a scene may name it (`tests_and_their_tapes_are_never_packed_and_what_else_lies_beside_them_is`).
+- **Each case begins its scene anew**, and what is solid stands before the first step. A scene that cannot run without a device fails its cases with the reason.
+- **Nothing of the person's is read or written**: saves and the record go to a folder of the case's own in a scratch place that is gone afterwards (`Scratch`), bindings are the engine's and the project's, never
+  the person's, and the game speaks the language it is made in. The library of cooked files alone is shared, as it changes no result
+  (`a_game_goes_from_scene_to_scene_saves_comes_back_and_is_left_and_none_of_it_reaches_the_person`).
+- **What a game wishes for is granted as in a window** (`grants`): another scene, beginning anew, saving, loading, leaving. A handle of an entity is found again by its id in the scene
+  that came, and what was held is let go. After leaving no more time passes, and a case asks `has_left`.
+- **What goes wrong in the game fails the case with its own place**, not the test's: a fault of a script, a model that is not there, a scene to go to that is not
+  (`a_fault_of_the_games_own_script_fails_the_case_with_the_place_it_is_at`). In a window the game would say so and go on; a test that did would hold over a broken game.
+
+## Time
+
+- **It is the game's own and passes by whole steps**, never a clock's: `wait` rounds to them. A case is played in frames of a step, a frame begins a hair after its step is due (`AHEAD_OF_THE_FIRST_STEP`) so that each holds exactly one, and
+  waits are held to the whole steps they were asked for whatever a frame lasts. So a case comes to the same twice, and at any rate of frames where nothing it does goes by frames
+  (`a_test_comes_to_the_same_twice_and_at_any_number_of_frames_a_second`).
+- **`wait_until` looks after every frame**, a step where it is played by `laurus test`.
+- **Turning goes by frames**, as in a window, so a `push` on the way of a walk ends within the rounding of a turn and not bit by bit the same at another rate.
+- **A case plays for ten minutes of the game at most** (`LONGEST_CASE`), refused before a wait that would go over begins.
+
+## Tapes
+
+- **A tape is what was asked of the game, action by action**, and no keys, so it holds whatever is bound to them: a text of moments, each at a step from its beginning, with what is held from then on, let go and
+  pushed (`Tape`). It says only what changes, a line a moment, and can be written by hand.
+- **`plays` goes through one to its end, `begin_tape` comes back at once** and leaves it running under the case's own waits, which are cut at its moments, so that claims are made on the way
+  (`a_tape_of_what_was_played_ends_where_the_play_did`). A second begun ends the first, and at its end everything held is let go.
+- **A `Deck` writes one of a game as it is played**, lent to every game a session makes, and the first that takes a step owns it: a tape ends where the game leaves
+  its first scene, since the scene after has another beginning.
+- **What is not on one**: where a pointer pointed, text that was typed, other players, and what the window and whoever makes a game have actions for. It holds up to `MOST_STEPS_OF_A_TAPE`.
+- **Played back it comes to the same but for the rounding of turning**, for what was pushed over a frame of the display is given to the step it fell in.
+
+## What a failure says
+
+- What fell (`Fell`) says the place, the moment, the line as it is written, and what was found and wanted
+  (`a_claim_that_does_not_hold_is_told_by_its_file_its_line_both_values_and_the_moment`).
+- A test that cannot be read is told as one that fails, and the others are played.

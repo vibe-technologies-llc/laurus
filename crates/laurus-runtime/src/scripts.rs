@@ -99,7 +99,7 @@ impl ScriptFiles {
         files.iter().any(|file| self.to_take_up.contains(file))
     }
 
-    fn text(&self, file: &str) -> Result<String> {
+    pub fn text(&self, file: &str) -> Result<String> {
         let path = self.roots.found(file)?;
         let reading = |source| Error::ReadingAScript {
             path: path.clone(),

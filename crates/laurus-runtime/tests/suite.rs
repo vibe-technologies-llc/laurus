@@ -41,6 +41,7 @@ mod patterned;
 mod presenting;
 mod recording;
 mod regions;
+mod rehearsing;
 mod resting;
 mod saving;
 mod scripting;

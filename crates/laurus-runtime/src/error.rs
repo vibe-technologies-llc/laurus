@@ -5,7 +5,7 @@ use laurus_render::RefusedCode;
 use laurus_scene::nodes::Fault;
 use laurus_shader::{Error as Uncompiled, Message, Severity};
 
-use crate::backend;
+use crate::{backend, rehearsal::tape::Unplayable};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -460,6 +460,30 @@ pub enum Error {
         "{id} is a sprite that breaks, and its picture is cut into pieces by a graphics device, which a test plays without"
     )]
     CutOnADevice { id: laurus_scene::Id },
+    #[error("the tape {} could not be read", path.display())]
+    ReadingATape {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is no tape", path.display())]
+    Tape {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("the tape {} cannot be played: {why}", path.display())]
+    NotToBePlayed { path: PathBuf, why: Unplayable },
+    #[error("the folder {} for what tests write could not be made", folder.display())]
+    NoScratch {
+        folder: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("no test and no case of one is called {name}")]
+    NoSuchTest { name: String },
+    #[error("there are no tests in {}", folder.display())]
+    NoTests { folder: PathBuf },
     #[error("the scene has no view named {name}")]
     NoSuchView { name: String },
     #[error("a capture could not be encoded")]

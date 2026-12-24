@@ -133,6 +133,7 @@ readers.
   whose example does not call it with as many as it takes. `refuses` lists the `Refuses` it may raise beyond a value of
   another kind, which every verb refuses. `the_description_lists_every_verb_the_runtime_registers` holds the
   description to what the engine registers and to every `VERBS`.
+- **What only a game's tests can call is described apart** (`Scripting`'s `of_tests`, `game-tests.md`), under a heading of its own, and refused with a word to any other script.
 - **Every example is run** (`every_example_runs_in_a_small_world`): a verb's and a member's inside `begins`, a hook's
   called with a value of each kind it takes, and a part's, which `part_example` makes from its first field, each in a
   world of its own: a floor, a crate with a body, a guard who walks, a door, a lamp, a label, and `lantern.toml` to

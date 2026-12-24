@@ -1,0 +1,598 @@
+use std::{collections::BTreeSet, env, fs, path::PathBuf, time::Duration};
+
+use glam::DVec3;
+use laurus_platform::Position;
+use laurus_runtime::{
+    Bound, Deck, Error, Event, Fell, Game, Key, Opened, Press, Rehearsal, Rehearsed, Result,
+    Scenario, Tape, block_into,
+};
+use laurus_scene::{Id, Known, Standing};
+use laurus_script::{Claimed, VERBS_OF_TESTS};
+
+use crate::staging::Scratch;
+
+const AS_NEAR_AS_TURNING_ROUNDS: f64 = 1e-3;
+
+const PROJECT: &str = r#"
+laurus = "project"
+version = 2
+name = "Tested"
+opens = "yard.toml"
+flight = false
+"#;
+
+const YARD: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.someone]
+place.at = [0.0, 0.02, 10.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+carried = {}
+
+[entities.gate]
+place.at = [0.0, 0.0, -6.0]
+script.file = "gate.rhai"
+"#;
+
+const A_FLOOR: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+solid.size = [40.0, 1.0, 40.0]
+"#;
+
+const GATE: &str = r#"
+let opened = 0;
+
+fn begins() { asks("open", "KeyG"); }
+
+fn told(what, about) {
+    if what == "break" { this_is_not_there(); }
+
+    me.name = what;
+}
+
+fn each_step(seconds) {
+    if pressed("open") { opened += 1; me.place.bearing = 90.0 * opened; }
+    if player() != () && player().place.at.z < 5.0 { me.name = "someone came"; }
+}
+"#;
+
+const HOLDS: &str = r#"
+use "tests/helps/walks.rhai";
+
+fn the_gate_opens() {
+    let gate = find("gate");
+
+    claim_near(gate.place.bearing, 0.0, 0.01);
+    tap("open");
+    claim_near(gate.place.bearing, 90.0, 0.01);
+}
+
+fn who_walks_there_is_met() {
+    let someone = find("someone");
+
+    walks_ahead();
+
+    let took = wait_until(find("gate").name == "someone came", 10.0);
+
+    claim(took > 1.0);
+    claim_near(someone.place.at.x, 0.0, 0.01);
+    wait(1.0);
+    claim(someone.place.at.z < 5.0);
+}
+"#;
+
+const HELPS: &str = r#"
+fn walks_ahead() { stick("walk", 0.0, 1.0); }
+
+fn is_right(number) { claim_equal(number, 3); }
+"#;
+
+struct Project {
+    scratch: Scratch,
+}
+
+impl Project {
+    fn holding(files: &[(&str, &str)]) -> Self {
+        let project = Self {
+            scratch: Scratch::with_a_scene(),
+        };
+
+        for (file, text) in [
+            ("project.toml", PROJECT),
+            ("yard.toml", YARD),
+            ("gate.rhai", GATE),
+        ]
+        .into_iter()
+        .chain(files.iter().copied())
+        {
+            project.holds(file, text);
+        }
+
+        project
+    }
+
+    fn holds(&self, file: &str, text: &str) {
+        let path = self.scratch.path(file);
+
+        fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        fs::write(path, text).expect("a file");
+    }
+
+    fn rehearsal(&self) -> Rehearsal {
+        let opened = Opened::at(&self.scratch.path("")).expect("a project");
+
+        Rehearsal::of(opened, &self.scratch.folders(), || Ok(Game::default())).expect("a rehearsal")
+    }
+
+    fn plays(&self, named: Option<&str>) -> Result<Vec<Rehearsed>> {
+        self.rehearsal().plays(named, |_| {})
+    }
+
+    fn only(&self) -> Rehearsed {
+        let mut all = self.plays(None).expect("tests");
+
+        assert_eq!(all.len(), 1);
+        all.remove(0)
+    }
+}
+
+fn why(rehearsed: &Rehearsed) -> String {
+    rehearsed
+        .fell
+        .as_ref()
+        .map_or_else(String::new, ToString::to_string)
+}
+
+fn fell_of(files: &[(&str, &str)]) -> Rehearsed {
+    let rehearsed = Project::holding(files).only();
+
+    assert!(rehearsed.fell.is_some(), "it held");
+    rehearsed
+}
+
+#[test]
+fn what_holds_is_said_to_hold_case_by_case_in_the_order_it_is_written() {
+    let project = Project::holding(&[
+        ("tests/gate.rhai", HOLDS),
+        ("tests/helps/walks.rhai", HELPS),
+    ]);
+
+    let all = project.plays(None).expect("tests");
+
+    for rehearsed in &all {
+        assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
+    }
+
+    assert!(
+        all.iter()
+            .map(|rehearsed| (rehearsed.file.as_str(), rehearsed.case.as_deref()))
+            .eq([
+                ("tests/gate.rhai", Some("the_gate_opens")),
+                ("tests/gate.rhai", Some("who_walks_there_is_met")),
+            ])
+    );
+    assert!(all[1].seconds > 2.0);
+}
+
+#[test]
+fn a_claim_that_does_not_hold_is_told_by_its_file_its_line_both_values_and_the_moment() {
+    let project = Project::holding(&[
+        (
+            "tests/gate.rhai",
+            "use \"helps/walks.rhai\";\n\nfn fails() {\n    wait(1.5);\n    claim_near(find(\"gate\").place.bearing, 90.0, 0.5);\n    wait(100.0);\n}\n\nfn holds() { claim(true); }\n\nfn fails_afar() { is_right(4); }",
+        ),
+        ("tests/helps/walks.rhai", HELPS),
+    ]);
+
+    let all = project.plays(None).expect("tests");
+    let [near, holds, afar] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+
+    assert_eq!(
+        why(near),
+        "tests/gate.rhai:5:5, 1.50 seconds in\nclaim_near(find(\"gate\").place.bearing, 90.0, 0.5);\nfound  0.0\nwanted 90.0, within 0.5"
+    );
+    assert!(holds.fell.is_none());
+    assert!(
+        matches!(
+            &afar.fell,
+            Some(Fell::Missed(missed))
+                if missed.file == "helps/walks.rhai"
+                    && missed.at.line == 4
+                    && matches!(missed.claimed, Claimed::Another { .. })
+        ),
+        "{afar:?}"
+    );
+}
+
+#[test]
+fn a_fault_of_the_games_own_script_fails_the_case_with_the_place_it_is_at() {
+    let fell = fell_of(&[(
+        "tests/gate.rhai",
+        "fn it_breaks() {\n    tell(find(\"gate\"), \"break\");\n    wait(3.0);\n    claim(false);\n}",
+    )]);
+
+    let told = why(&fell);
+
+    assert!(told.starts_with("gate.rhai:7:"), "{told}");
+    assert!(told.contains("this_is_not_there();"), "{told}");
+    assert!(fell.seconds < 0.1);
+}
+
+#[test]
+fn a_fault_as_the_scene_begins_or_a_script_that_cannot_be_read_fails_the_case_too() {
+    let begins = fell_of(&[
+        ("gate.rhai", "fn begins() {\n    nobody.place;\n}"),
+        ("tests/gate.rhai", "fn it_begins() { wait(1.0); }"),
+    ]);
+    let unread = fell_of(&[
+        ("gate.rhai", "fn begins() {"),
+        ("tests/gate.rhai", "fn it_begins() { wait(1.0); }"),
+    ]);
+
+    assert!(why(&begins).starts_with("gate.rhai:2:"), "{}", why(&begins));
+    assert!(
+        matches!(&unread.fell, Some(Fell::NotBegun { .. })),
+        "{unread:?}"
+    );
+    assert!(why(&unread).contains("gate.rhai"), "{}", why(&unread));
+}
+
+#[test]
+fn a_test_that_goes_wrong_itself_or_never_ends_is_ended_and_the_others_go_on() {
+    let project = Project::holding(&[
+        ("yard.toml", A_FLOOR),
+        (
+            "tests/gate.rhai",
+            "fn asks_for_nothing() {\n    press(\"fly-away\");\n}\nfn leans_a_button() { stick(\"leap\", 0, 1); }\nfn never_ends() {\n    loop { wait(1.0); wait(599.5); }\n}\nfn turns() {\n    let x = 0;\n    loop { x += 1; }\n}\nfn goes_on() { claim(true); }",
+        ),
+    ]);
+
+    let all = project.plays(None).expect("tests");
+    let told: Vec<String> = all.iter().map(why).collect();
+
+    assert!(told[0].starts_with("tests/gate.rhai:2:"), "{}", told[0]);
+    assert!(
+        told[0].contains("fly-away") && told[0].contains("leap"),
+        "{}",
+        told[0]
+    );
+    assert!(told[1].contains("leap is a button"), "{}", told[1]);
+    assert!(told[2].contains("at most 600 seconds"), "{}", told[2]);
+    assert!(told[3].starts_with("tests/gate.rhai:8:"), "{}", told[3]);
+    assert_eq!(told[4], "");
+    assert_eq!(all[2].seconds.round(), 1.0);
+}
+
+#[test]
+fn a_test_comes_to_the_same_twice_and_at_any_number_of_frames_a_second() {
+    let project = Project::holding(&[
+        ("tests/gate.rhai", HOLDS),
+        ("tests/helps/walks.rhai", HELPS),
+        (
+            "tests/where.rhai",
+            "fn where_it_comes_to() {\n    stick(\"walk\", 0.3, 1.0);\n    wait(0.7);\n    tap(\"leap\");\n    wait(1.3);\n    let at = find(\"someone\").place.at;\n    print(`${at.x} ${at.y} ${at.z}`);\n}",
+        ),
+    ]);
+    let at = |frames: Option<u32>| {
+        let mut rehearsal = project.rehearsal();
+
+        if let Some(frames) = frames {
+            rehearsal = rehearsal.in_frames_of(Duration::from_secs(1) / frames);
+        }
+
+        let all = rehearsal.plays(None, |_| {}).expect("tests");
+
+        assert!(
+            all.iter().all(|rehearsed| rehearsed.fell.is_none()),
+            "{frames:?} {all:?}"
+        );
+        all.last().expect("the last").printed.clone()
+    };
+
+    let once = at(None);
+
+    assert_eq!(once.len(), 1);
+    assert_eq!(at(None), once);
+
+    for frames in [30, 60, 144, 250] {
+        assert_eq!(at(Some(frames)), once, "{frames}");
+    }
+}
+
+#[test]
+fn a_game_goes_from_scene_to_scene_saves_comes_back_and_is_left_and_none_of_it_reaches_the_person()
+{
+    let project = Project::holding(&[
+        (
+            "gate.rhai",
+            "fn told(what, about) {\n    switch what {\n        \"cellar\" => { keep(\"crowns\", 3); go_to(\"cellar.toml\"); }\n        \"save\" => { record(\"best\", 4); me.place.bearing = 45.0; save(\"here\"); }\n        \"load\" => load(\"here\"),\n        \"load nothing\" => load(\"nowhere\"),\n        \"over\" => start_over(),\n        \"leave\" => leave(),\n        _ => { me.name = what; }\n    }\n}",
+        ),
+        (
+            "cellar.toml",
+            "laurus = \"scene\"\nversion = 1\n[entities.barrel]\nplace.at = [1, 0, 0]\n",
+        ),
+        (
+            "tests/course.rhai",
+            r#"
+fn goes_down() {
+    tell(find("gate"), "cellar");
+    wait_until(find("barrel") != (), 1.0);
+    claim_equal(find("gate"), ());
+    claim_equal(kept("crowns"), 3);
+}
+
+fn comes_back() {
+    let gate = find("gate");
+
+    tell(gate, "save");
+    wait_until(gate.name == "saved", 1.0);
+    claim_equal(saves().len(), 1);
+    gate.place.bearing = 10.0;
+    tell(find("gate"), "load");
+    wait(0.1);
+    claim_near(find("gate").place.bearing, 45.0, 0.01);
+    claim_equal(recorded("best"), 4);
+}
+
+fn knows_nothing_of_another_case() {
+    claim_equal(saves().len(), 0);
+    claim_equal(recorded("best"), ());
+    tell(find("gate"), "load nothing");
+    wait_until(find("gate").name == "not loaded", 1.0);
+}
+
+fn starts_over() {
+    let gate = find("gate");
+
+    gate.place.bearing = 10.0;
+    tell(gate, "over");
+    wait(0.1);
+    claim_near(find("gate").place.bearing, 0.0, 0.01);
+}
+
+fn is_left() {
+    tell(find("gate"), "leave");
+    wait(0.1);
+    claim(has_left());
+}
+
+fn is_left_and_waits() {
+    tell(find("gate"), "leave");
+    wait(0.1);
+    wait(0.1);
+}
+"#,
+        ),
+    ]);
+    let left_behind = || -> BTreeSet<PathBuf> {
+        let mine = format!("laurus-test-{}-", std::process::id());
+
+        fs::read_dir(env::temp_dir())
+            .expect("a folder")
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.to_string_lossy().contains(&mine))
+            .collect()
+    };
+
+    let all = project.plays(None).expect("tests");
+    let folders = project.scratch.folders();
+
+    assert_eq!(all.len(), 6, "{}", why(&all[0]));
+
+    for rehearsed in &all[..5] {
+        assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
+    }
+
+    assert!(
+        why(&all[5]).contains("the game was left"),
+        "{}",
+        why(&all[5])
+    );
+    assert!(!folders.saves.exists() && !folders.settings.exists());
+    assert!(left_behind().is_empty(), "{:?}", left_behind());
+}
+
+#[test]
+fn a_tape_of_what_was_played_ends_where_the_play_did() {
+    let project = Project::holding(&[(
+        "tests/run.rhai",
+        "fn runs() {\n    let took = plays(\"run.tape\");\n    let at = find(\"someone\").place.at;\n    print(`${at.x} ${at.y} ${at.z}`);\n    claim(took > 1.0);\n}\nfn is_looked_at_on_the_way() {\n    let someone = find(\"someone\");\n    let stood = someone.place.at;\n    let lasts = begin_tape(\"run.tape\");\n    wait(0.1);\n    claim_near(someone.place.at, stood, 0.05);\n    let at = 0.1 + wait_until((someone.place.at - stood).length() > 1.0, 1.4);\n    claim(at < lasts);\n    wait(lasts - at);\n    let at = someone.place.at;\n    print(`${at.x} ${at.y} ${at.z}`);\n    wait(0.5);\n    claim_near(someone.place.at, at, 0.05);\n}\nfn finds_no_tape() { plays(\"walk.tape\"); }",
+    )]);
+    let key = |key, press| Event::Key { key, press };
+    let deck = Deck::default();
+    let mut game = Game::default();
+
+    game.is_taped_on(&deck);
+
+    let mut scenario = Scenario::open_undrawn(
+        &project.scratch.path("yard.toml"),
+        &project.scratch.folders(),
+        None,
+        game,
+    )
+    .expect("a scene");
+
+    scenario.game.record();
+
+    for frame in 0..300 {
+        let events = match frame {
+            20 => vec![key(Key::KeyW, Press::Pressed)],
+
+            50..90 => vec![Event::PointerPushed {
+                by: Position { x: 7.25, y: -0.5 },
+            }],
+
+            120 => vec![
+                key(Key::Space, Press::Pressed),
+                key(Key::Space, Press::Released),
+            ],
+            200 => vec![key(Key::KeyW, Press::Released)],
+            _ => Vec::new(),
+        };
+
+        scenario.advance(Duration::from_micros(7_013), &events);
+    }
+
+    let tape = Tape::of(
+        &scenario.game.recorded(),
+        &scenario.game.world.resource::<Bound>().0,
+    );
+    let world = &scenario.game.world;
+    let ended = world
+        .resource::<Known>()
+        .entity(&Id::new("someone").expect("an id"))
+        .and_then(|someone| world.get::<Standing>(someone))
+        .expect("someone stands")
+        .at;
+
+    assert_eq!(deck.tape(), tape);
+
+    tape.write(&project.scratch.path("tests/run.tape"))
+        .expect("a tape");
+
+    let all = project.plays(None).expect("tests");
+
+    assert!(all[0].fell.is_none(), "{}", why(&all[0]));
+    assert!(all[1].fell.is_none(), "{}", why(&all[1]));
+    assert_eq!(all[1].printed, all[0].printed);
+
+    let came_to: Vec<f64> = all[0].printed[0]
+        .split(' ')
+        .map(|along| along.parse().expect("a number"))
+        .collect();
+
+    assert!(
+        ended.distance(DVec3::from_slice(&came_to)) < AS_NEAR_AS_TURNING_ROUNDS,
+        "{ended} {came_to:?}"
+    );
+    assert!(ended.x.abs() > 0.5 && ended.z < 9.0, "{ended}");
+    assert!(why(&all[2]).contains("walk.tape"), "{}", why(&all[2]));
+}
+
+#[test]
+fn a_test_is_found_by_its_file_or_its_case_and_none_by_another_name() {
+    let project = Project::holding(&[
+        ("tests/gate.rhai", "fn opens() {}\nfn closes() {}"),
+        ("tests/deeper/walk.rhai", "fn walks() {}\nfn opens() {}"),
+        ("tests/broken.rhai", "fn opens() {"),
+    ]);
+    let played = |named: &str| -> Vec<String> {
+        project
+            .plays(Some(named))
+            .expect("tests")
+            .into_iter()
+            .map(|rehearsed| format!("{} {}", rehearsed.file, rehearsed.case.unwrap_or_default()))
+            .collect()
+    };
+
+    assert_eq!(
+        played("gate"),
+        ["tests/gate.rhai opens", "tests/gate.rhai closes"]
+    );
+    assert_eq!(
+        played("tests/deeper/walk.rhai"),
+        [
+            "tests/deeper/walk.rhai walks",
+            "tests/deeper/walk.rhai opens"
+        ]
+    );
+    assert_eq!(played("closes"), ["tests/gate.rhai closes"]);
+    assert_eq!(played("broken"), ["tests/broken.rhai "]);
+    assert_eq!(played("runs"), ["tests/broken.rhai "]);
+
+    fs::remove_file(project.scratch.path("tests/broken.rhai")).expect("it was there");
+
+    assert!(matches!(
+        project.plays(Some("flies")),
+        Err(Error::NoSuchTest { name }) if name == "flies"
+    ));
+    assert!(matches!(
+        Project::holding(&[]).plays(None),
+        Err(Error::NoTests { .. })
+    ));
+}
+
+#[test]
+fn a_test_says_the_scene_it_plays_and_a_project_the_folder_its_tests_are_in() {
+    let project = Project::holding(&[
+        (
+            "project.toml",
+            "laurus = \"project\"\nversion = 2\nname = \"Tested\"\ntests = \"checks\"\n",
+        ),
+        (
+            "checks/floor.toml",
+            "laurus = \"scene\"\nversion = 1\n[entities.slab]\nplace.at = [0, 0, 0]\nmodel.file = \"slab.glb\"\nsolid.shape = \"mesh\"\n[entities.someone]\nplace.at = [0, 2, 0]\nwalker = {}\n",
+        ),
+        (
+            "checks/floor.rhai",
+            "let scene = \"floor.toml\";\nfn is_stood_on() {\n    wait(2.0);\n    claim_near(find(\"someone\").place.at.y, 0.25, 0.05);\n}",
+        ),
+        (
+            "checks/nowhere.rhai",
+            "fn plays_what_the_project_opens() {}",
+        ),
+        (
+            "checks/gone.rhai",
+            "let scene = \"gone.toml\";\nfn plays() {}",
+        ),
+    ]);
+    let slab = laurus_asset::Block {
+        size: [4.0, 0.5, 4.0],
+        is_round: false,
+        colour: [150, 110, 70],
+        top: None,
+        glows: 0.0,
+    };
+
+    block_into(&project.scratch.path("slab.glb"), &slab).expect("a slab");
+
+    let all = project.plays(None).expect("tests");
+    let [floor, gone, nowhere] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+
+    assert!(floor.fell.is_none(), "{}", why(floor));
+    assert!(why(gone).contains("gone.toml"), "{}", why(gone));
+    assert!(matches!(
+        nowhere.fell,
+        Some(Fell::NotBegun {
+            error: Error::OpensNoScene { .. }
+        })
+    ));
+}
+
+#[test]
+fn every_example_of_what_a_test_can_call_runs_in_a_test() {
+    for verb in VERBS_OF_TESTS {
+        let text = format!(
+            "fn shows() {{\n{}\n}}",
+            verb.example.replace("\"scripted\"", "\"gate\"")
+        );
+
+        let rehearsed = Project::holding(&[("tests/example.rhai", &text)]).only();
+
+        assert!(
+            rehearsed.fell.is_none(),
+            "{}: {}",
+            verb.name,
+            why(&rehearsed)
+        );
+    }
+}

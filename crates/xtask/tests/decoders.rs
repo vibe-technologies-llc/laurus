@@ -143,6 +143,9 @@ const PREFERENCES: &[&str] =
 const TYPED_LINES: &[&str] =
     &["lines_typed_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SAVES: &[&str] = &["a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused"];
+const TAPES: &[&str] = &["a_tape_of_any_text_is_read_and_written_as_the_same_or_refused"];
+const TESTS_OF_GAMES: &[&str] =
+    &["a_test_of_any_text_plays_its_cases_within_their_bounds_or_is_refused"];
 const RECORDS: &[&str] = &[
     "a_record_of_any_text_is_read_and_written_as_the_same_or_refused",
     "what_a_host_says_is_recorded_in_any_bytes_is_taken_whole_or_refused",
@@ -592,6 +595,8 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/project.rs", TriedBy(PROJECTS)),
     ("laurus-runtime/src/record.rs", TriedBy(RECORDS)),
     ("laurus-runtime/src/regions.rs", TriedBy(SAVES)),
+    ("laurus-runtime/src/rehearsal.rs", TriedBy(TESTS_OF_GAMES)),
+    ("laurus-runtime/src/rehearsal/tape.rs", TriedBy(TAPES)),
     ("laurus-runtime/src/roots.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/saves/called.rs", TriedBy(SAVES)),

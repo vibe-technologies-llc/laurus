@@ -251,6 +251,7 @@ threads and hands to a device is brought here on the spot and by halves, the hal
   chosen in the editor's project settings (`editor.md`, *The language of a project*).
 - **`voices = ["en", "de", "fr"]` lists the languages the game has voices in** (`sound.md`, *In the language that is spoken*). It is for an export alone: a project that says nothing exports the voices there
   are. The editor keeps the line and has no row for it (`a_project_lists_the_languages_of_its_voices_and_one_written_before_it_could_lists_none`).
+- **`tests = "checks"` is the folder the game's own tests are in** (`game-tests.md`), inside the folder as `opens` is, `tests` where nothing is said. The editor keeps the line and has no row for it.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
   one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit
   ground and a person who walks it; `Template::Empty` with a sky and a view
@@ -420,7 +421,7 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
   clips name is looked at once that is mended. What scripts say of ids is not looked at, nor the clips of an FBX, which are known once it is cooked.
 - **"Nothing names it" is said of a kind of file that is only ever named**, within a project or a folder and never for a lone scene, and is no
   proof: a name a script puts together as it runs is not seen, as those of the sounds of `scenes/parkour`. So nothing is deleted by it, and
-  nothing offers to. Not told are tables of words, what a pack or its `pack.toml` holds, what stands in `definitions/` or is hidden, what goes along with a file that
+  nothing offers to. Not told are tables of words, what a pack or its `pack.toml` holds, what stands in `definitions/` or is hidden, a project's tests and their tapes (`game-tests.md`), what goes along with a file that
   is named (a voice in another language, subtitles, a model's clips and what it links to), and a project within the project, which is checked by itself
   (`what_goes_along_with_a_file_that_is_named_is_not_told_to_be_named_by_nothing`).
 - **Larger than it need be is said only for certain**: two files of 64 KiB and more that hold the same bytes, a sound recorded faster than is

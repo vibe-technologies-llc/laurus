@@ -142,9 +142,9 @@ use crate::{
 pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
 const ANGLE_OF_A_PIXEL_UNTIL_SEEN: f32 = 0.8 / 1080.0;
-const SAVED: &str = "saved";
-const NOT_SAVED: &str = "not saved";
-const NOT_LOADED: &str = "not loaded";
+pub const SAVED: &str = "saved";
+pub const NOT_SAVED: &str = "not saved";
+pub const NOT_LOADED: &str = "not loaded";
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

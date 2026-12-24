@@ -29,7 +29,7 @@ use self::{
 use crate::{
     error::{Error, Result},
     game::Game,
-    gathered::{files_in, named_within},
+    gathered::{files_in, is_of_a_test, named_within},
     lamps::MOST_ACROSS_A_THROWN_PICTURE,
     named::scripts::looks_like_a_file,
     packs::{PACKS, packs_in},
@@ -479,11 +479,16 @@ fn held_twice(folder: &Path, reads: &Reads, linked: &BTreeSet<String>) -> Vec<Fo
         .collect()
 }
 
-fn named_by_nothing(reads: &Reads, sorted: &Sorted, is_a_project: bool) -> Vec<Found> {
+fn named_by_nothing(reads: &Reads, sorted: &Sorted, opened: Option<&Opened>) -> Vec<Found> {
+    let is_played_as_a_test = |file: &str| {
+        opened.is_some_and(|opened| is_of_a_test(&opened.folder.join(file), &opened.tests()))
+    };
+
     reads
         .iter()
+        .filter(|(file, _)| !is_played_as_a_test(file))
         .filter(|(_, read)| match read.is {
-            Is::Scene => is_a_project,
+            Is::Scene => opened.is_some(),
             Is::Written | Is::Model | Is::Sound | Is::Picture | Is::Other => true,
             Is::Said | Is::Unknown => false,
         })
@@ -623,7 +628,7 @@ impl<'a> Gone<'a> {
             self.lacks(),
             thrown_too_wide(folder, &self.sorted),
             held_twice(folder, &self.reads, &self.sorted.linked),
-            named_by_nothing(&self.reads, &self.sorted, opened.is_some()),
+            named_by_nothing(&self.reads, &self.sorted, opened),
             opened.map(packs_amiss).unwrap_or_default(),
         ]
         .concat();
