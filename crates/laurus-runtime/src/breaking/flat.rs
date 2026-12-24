@@ -6,10 +6,10 @@ use bevy_ecs::{
     resource::Resource,
     world::World,
 };
-use glam::{Mat3, Vec2, Vec3};
+use glam::{Vec2, Vec3};
 use laurus_asset::{Chip, Cutout, Cutting, FlatChip, Uncut};
 use laurus_core::{Besides, Corner, Further, Grid, Through};
-use laurus_physics::{Breaks, Cast, Cuts, Form, LaidForm, Piece, Shard, Solid};
+use laurus_physics::{Breaks, Cuts, Form, LaidForm, Shard, Solid};
 use laurus_render::{Loader, MaterialId, MeshId, Shape};
 use laurus_scene::{FlatShape, Model, Sprite};
 
@@ -173,15 +173,10 @@ impl FlatPieces {
         });
 
         Some(in_the_plane.unwrap_or_else(|| {
-            Form::cast(
-                Cast::Hull,
-                &[Piece {
-                    points: iter::chain(laid_at(-metres_deep / 2.0), laid_at(metres_deep / 2.0))
-                        .collect(),
-                    triangles: Vec::new(),
-                    placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
-                }],
-            )
+            Form::of_a_piece(iter::chain(
+                laid_at(-metres_deep / 2.0),
+                laid_at(metres_deep / 2.0),
+            ))
         }))
     }
 

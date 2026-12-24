@@ -20,6 +20,7 @@ use rayon::prelude::*;
 use crate::{
     barriers::Barrier,
     breaking::Shard,
+    felt::hull_felt_around,
     plane::{area_of, prism, silhouette},
 };
 
@@ -227,6 +228,20 @@ impl Form {
                 .flatten_iter()
                 .collect(),
         }
+    }
+
+    pub fn of_a_piece(points: impl IntoIterator<Item = [f32; 3]>) -> Self {
+        let points: Vec<Vector> = points
+            .into_iter()
+            .map(|point| vector(Vec3::from(point).as_dvec3()))
+            .collect();
+
+        Self::of(
+            hull_felt_around(&points)
+                .map(|hull| (Pose::IDENTITY, hull))
+                .into_iter()
+                .collect(),
+        )
     }
 
     pub fn ground(wide: usize, deep: usize, height: impl Fn(usize, usize) -> f64) -> Option<Self> {

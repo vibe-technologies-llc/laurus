@@ -181,8 +181,8 @@ asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) kno
   changed is built again. That is how a region that comes or goes changes the mesh, as anything placed or removed
   does (`tiles_come_with_what_is_solid_and_go_with_it_and_a_way_over_them_goes_too`).
 - **What lies loose is gone around** (`Physics::lying_between`, `lying.rs`): pieces, crates, a parked car, any loose body that has stayed within 5 cm and a tenth of a radian for half a second, or is at rest as it is
-  first seen, as after a load. It is laid where it lay down and stays so while it stirs less than that. One that creeps, as the pieces of a heap do that never quite rest, is laid anew each time it has
-  crept so far and is at no time missing. It is taken out as it goes
+  first seen, as after a load. It is laid where it lay down and stays so while it stirs less than that. One that creeps, as down a slope that barely fails to hold it, is laid anew each time it has
+  crept so far and is at no time missing. A heap is laid once, for it falls asleep (`breaking.md`, *A heap comes to rest*). It is taken out as it goes
   (`what_lies_is_laid_into_the_mesh_and_taken_out_as_it_goes`, `a_walker_goes_round_loose_things_that_lie_in_its_way_and_moves_none_of_them`). `Physics::lying_as_it_did` signs it with the rest, so it costs
   a few tiles a step and no more. `Physics::notes_what_lies` is asked only while somebody finds a way.
 - **Left out is what is lighter than `LIGHTEST_GONE_AROUND`**, a stone a fifth of a metre across: the walk steps on nothing loose but shoves it, and that much is shoved without slowing

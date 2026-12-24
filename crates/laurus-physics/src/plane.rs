@@ -166,6 +166,7 @@ impl Physics {
     pub(crate) fn goes_a_step(&mut self, kept_apart: &KeptApart, heard: &dyn EventHandler) {
         if self.plane.is_none() {
             self.world.step_with_events(kept_apart, heard);
+            self.lets_pieces_that_only_rock_sleep();
 
             return;
         }
@@ -182,6 +183,7 @@ impl Physics {
         self.world.step_with_events(kept_apart, heard);
         self.lie_as_deep_as_they_did(&lie_at);
         self.holds_back_rolling_pieces();
+        self.lets_pieces_that_only_rock_sleep();
     }
 
     fn lie_as_deep_as_they_did(&mut self, lie_at: &[(RigidBodyHandle, f64)]) {

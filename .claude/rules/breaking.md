@@ -9,7 +9,10 @@ paths:
   - "crates/laurus-core/src/further.rs"
   - "crates/laurus-core/src/through.rs"
   - "crates/laurus-physics/src/breaking.rs"
+  - "crates/laurus-physics/src/facets.rs"
+  - "crates/laurus-physics/src/felt.rs"
   - "crates/laurus-physics/src/leant_on.rs"
+  - "crates/laurus-physics/src/rocking.rs"
   - "crates/laurus-physics/src/rolling.rs"
   - "crates/laurus-physics/tests/breaking.rs"
   - "crates/laurus-physics/tests/loose_pieces.rs"
@@ -155,6 +158,33 @@ too, by the same cells (*Flat shapes and sprites*), and from there on all is one
   (`a_save_that_says_nothing_of_breaking_further_comes_back_as_it_lay`). After a load bodies touch anew, so what tumbles on from there comes to lie nearly, not to the
   bit, where it would have, as anything loose does.
 
+### A heap comes to rest
+
+Rapier puts to sleep only a whole island at once, so one piece that stirs keeps awake every piece it lies among. In 3D three things are done about it. The
+last alone mends nothing, since it lets nothing sleep that is thrown up again and again, and without it some heaps never sleep. With all three, heaps of 448 to 512 pieces, of heavy crates, of splinters, of crates broken twice and of
+walls, are asleep 3 to 6 seconds after they are let fall, and of flat plates 6 to 10. The tests hold all of them to 15 (`STEPS_TILL_A_HEAP_SLEEPS`;
+`as_many_heavy_pieces_as_may_lie_fall_asleep_in_a_heap_however_they_are_numbered` and those beside it,
+`what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_however_it_is_numbered`), and they stay so.
+
+- **A piece is held up by every corner of the side it lies on** (`WholeFacets`, `physics.md`, *Solid models*). By four of them alone it leans over the rest, topples, digs in and is
+  thrown up again, for good.
+- **A piece is felt by fewer corners than it is drawn with** (`Form::of_a_piece`, `hull_felt_around`): the fewest of its own such that none left out stands further out than a fiftieth of its longest
+  side, a tenth of its narrowest or 2 cm, whichever is least. The hull of a piece cut from a model has some forty corners and sides a fraction of a degree from one another, and a thing on
+  such a side rocks from one to the next. What a piece weighs comes from its volume, never from what is felt.
+- **A loose piece that only rocks where it lies may sleep** (`lets_pieces_that_only_rock_sleep`, `rocking.rs`): one whose farthest point has stayed within
+  5 cm of one place for a second, however fast it shakes there. A thin piece pressed between others swings to and fro by
+  millimetres for good, at a speed that never lets rapier call it still. It asks nothing of who it lies among: each piece answers for itself and the island sleeps
+  once all may. It is no laxer about what goes somewhere than rapier, which lets anything sleep that goes 5 cm in half a second
+  (`a_piece_that_only_shakes_where_it_is_sleeps_within_two_seconds_and_nothing_else_does`, `a_piece_that_goes_somewhere_however_slowly_never_sleeps`,
+  `a_piece_thrown_up_is_not_caught_where_it_turns_to_fall`). It holds for loose pieces alone and never for one in water: a slow door, a rail or a boat would be stopped by it.
+- **What is asleep wakes as any body does**: it falls when what bore it is taken, and is stirred by what is thrown at it, who walks into it, water that comes and a storm, and a slope too steep for it never lets it sleep
+  (`a_heap_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below`, `a_heap_asleep_is_woken_by_who_walks_into_it`, `a_heap_asleep_is_lifted_by_water_that_comes_and_bobs_on_it`,
+  `a_heap_asleep_in_a_breeze_is_blown_apart_by_a_storm`, `a_heap_sleeps_on_a_slope_that_holds_it_and_never_on_one_too_steep_for_it`).
+- **Counted in steps, so it is the same to the bit at every frame rate and on a tape** (`a_heap_falls_asleep_the_same_to_the_bit_at_every_frame_rate_on_a_tape_and_after_a_save`). How long a piece has stayed is not saved:
+  a heap loaded is judged afresh and sleeps a second later, a few pieces in a hundred having shifted as contacts begin anew.
+- **Heavy on light is what still fails at times**: with pieces a hundred times as heavy as those they lie on, mixed at random, one heap in three may stay awake.
+- Raising the speed below which things sleep, more turns of the solver, stiffer or softer contacts, more damping and holding pieces back from rolling, as is done in a plane, were each tried in 3D and mend none of this.
+
 ### What pieces strike is told
 
 - **`tells_over` newton-seconds asks for it**, and at 0, which is what a `breaks` says unless told otherwise, nothing is worked out and no script hears anything new. What a loose
@@ -298,10 +328,10 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
   further into 5 each 10, 9800 and 410; a crate into 28 is 6, 5800 and 200, once further 21, 24 000 and 810 and twice 74, 85 000 and 2900; a ball of 2208 triangles into 32 is 14, 17 000 and
   520, once further 46, 63 000 and 2000 and twice 143, 197 000 and 6400. So each level is about four times the one before it: one is enough for most, and twice is for what
   breaks into few pieces at first and is looked at closely.
-- **Pieces that may break again or tell what they strike** (`what_a_step_costs_while_pieces_that_may_break_again_tumble`): sixteen crates of 28 dropped at once, 448 loose, take 3.5 to
-  3.7 milliseconds a step in the worst second, and 0.1 to 0.4 more where each is asked what struck it, under a microsecond a piece.
+- **Pieces that may break again or tell what they strike** (`what_a_step_costs_while_pieces_that_may_break_again_tumble`): sixteen crates of 28 dropped at once, 448 loose, take 3.3 to
+  3.8 milliseconds a step in the worst second, no more where each is asked what struck it than runs differ by, and 0.2 to 0.6 in the seventh second.
 - **A step**: 5000 things that may break and do not are a third of a millisecond. A crate that breaks into 28 is about one, once. A loose piece
-  is some 10 microseconds while it tumbles among others and 2 to 4 once it lies: 476 of them 4.5 to 7.5 milliseconds a step at the worst second and 1 to 3
+  is some 7 to 10 microseconds while it tumbles among others and half of one once its heap sleeps: 512 of them 2.9 to 3.6 milliseconds a step at the worst second and 0.23
   after, which is why `MOST_LOOSE_PIECES` is 512 and a scene that breaks much gives a shorter `goes_after`.
 - **A step while pieces tumble in a flat scene** (`what_a_step_costs_while_pieces_tumble_in_a_flat_scene`), plates of 32 pieces falling on a floor and on one another, the
   least of five runs of each step: with 64 loose 0.47 milliseconds in the worst second, with 256 1.38 and with 512 2.9, the slowest step of all 5.4. The same plates in 3D take 0.52,
@@ -312,11 +342,11 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
 - **5000 wholes of a flat scene that stand still are looked through** in 7 microseconds a frame, and nothing is looked at in 3D
   (`what_it_costs_to_look_through_thousands_of_wholes_that_stand_still`).
 - **Sixteen walls of 56 pieces struck together** (`what_a_row_of_walls_struck_together_costs`): the steps they break in take 1.1 to 1.9 milliseconds each. Broken all in one
-  they took 7 in the step their pieces became solid and 8.5 when these met one another. What tumbles afterwards is 4 at the worst.
-- **512 pieces in water** (`what_a_step_costs_while_as_many_pieces_as_may_float`), 43 crates that break as they fall on a pond, the least of three runs of each step: 4.9 milliseconds in the
-  worst second and 4.1 as all of them float, where the same over dry ground are 3.4 and 2.3. The slowest step is 6.7.
-- **512 pieces in the mesh** (`what_a_step_costs_while_somebody_walks_among_as_many_pieces_as_may_lie`), as one walks among them: 4.2 milliseconds in the worst second and 2.7 as they lie, where the same are
-  3.8 and 2.3 with nobody to go around them. The tiles themselves are laid on threads. A scene where nobody finds a way pays nothing.
+  they took 7 in the step their pieces became solid and 8.5 when these met one another. The slowest step of all, with what tumbles, is 7, as other work goes on beside it.
+- **512 pieces in water** (`what_a_step_costs_while_as_many_pieces_as_may_float`), 43 crates that break as they fall on a pond, the least of three runs of each step: 3.9 milliseconds in the
+  worst second and 2.9 as all of them float, where the same over dry ground are 2.9 and 0.24. The slowest step is 6.2. What floats jostles and is awake still.
+- **512 pieces in the mesh** (`what_a_step_costs_while_somebody_walks_among_as_many_pieces_as_may_lie`), as one walks among them: 3.4 milliseconds in the worst second and 0.38 as they lie, where the same are
+  3.6 and 0.23 with nobody to go around them. The worst second is the same with and without one, and runs beside other work differ by more. The tiles themselves are laid on threads. A scene where nobody finds a way pays nothing.
 - **A frame at 1920 by 1080**: `scenes/breaking.toml` broken into some 130 pieces takes 0.07 milliseconds more to build its structure for and 0.6 more
   to trace than whole.
 

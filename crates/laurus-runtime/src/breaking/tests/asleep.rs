@@ -1,0 +1,477 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::{entity::Entity, query::With};
+use glam::{DVec3, Vec3};
+use laurus_physics::{Body, Moving, Shard, Solid, Walking};
+use laurus_scene::{Clock, Place, Scene, Whole, Wind};
+
+use super::{
+    A_SIXTIETH, FAST, RATES, back_from, begun, begun_numbered_after, entity, lie, scene_of, section,
+};
+use crate::{
+    breaking::MOST_LOOSE_PIECES,
+    game::{Game, Taped},
+    motion::stands_now,
+};
+
+pub const STEPS_TILL_A_HEAP_SLEEPS: u64 = 900;
+const STEPS_IT_STAYS_ASLEEP: u64 = 300;
+const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+const HEAPED_IN_A_ROW: usize = 3;
+
+const GROUND: &str = r#"
+laurus = "scene"
+version = 1
+
+[wind]
+toward = 90.0
+speed = 0.0
+
+[entities.ground]
+place.at = [0.0, -0.5, 0.0]
+solid = { size = [80.0, 1.0, 80.0], friction = 0.7 }
+"#;
+
+const A_TABLE: &str = r#"
+[entities.table]
+place.at = [0.0, 2.0, 0.0]
+solid = { size = [12.0, 0.2, 12.0], friction = 0.7 }
+"#;
+
+const WHO_WALKS_INTO_IT: &str = r#"
+[entities.walker]
+place.at = [-7.0, 0.02, 0.0]
+walker = {}
+"#;
+
+const WATER_FAR_BELOW: &str = r#"
+[entities.water]
+place.at = [0.0, -20.0, 0.0]
+solid.size = [80.0, 2.0, 80.0]
+fluid = {}
+"#;
+
+const A_SLOPE: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.slope]
+place = { at = [0.0, -1.0, 0.0], pitch = PITCHED }
+solid = { size = [400.0, 1.0, 400.0], friction = 0.7 }
+"#;
+
+const TOO_STEEP_TO_LIE_ON: &str = "40.0";
+const GENTLE_ENOUGH_TO_LIE_ON: &str = "20.0";
+const FLOODED_TO: f64 = 44.0;
+const HIGH_AS_THE_TABLE: f64 = 2.0;
+const METRES_THAT_COUNT_AS_MOVED: f64 = 0.05;
+const A_BREEZE: f32 = 1.0;
+const A_STORM: f32 = 40.0;
+
+#[derive(Clone, Copy)]
+struct Heap {
+    file: &'static str,
+    of: usize,
+    metres_apart: [f64; 2],
+    kilograms_a_cubic_metre: f64,
+    breaks: &'static str,
+}
+
+const HEAVY_CRATES: Heap = Heap {
+    file: "models/crate.glb",
+    of: 43,
+    metres_apart: [1.4, 1.1],
+    kilograms_a_cubic_metre: 2400.0,
+    breaks: "pieces = 12, seed = 8",
+};
+const HEAVY_CRATE_ALONE: Heap = Heap {
+    of: 1,
+    ..HEAVY_CRATES
+};
+const CRATES_IN_SPLINTERS: Heap = Heap {
+    file: "models/crate.glb",
+    of: 12,
+    metres_apart: [1.3, 1.1],
+    kilograms_a_cubic_metre: 180.0,
+    breaks: "pieces = 28, seed = 2",
+};
+const CRATES_THAT_BREAK_AGAIN: Heap = Heap {
+    file: "models/crate.glb",
+    of: 9,
+    metres_apart: [1.2, 1.6],
+    kilograms_a_cubic_metre: 600.0,
+    breaks: "pieces = 12, seed = 3, further = 1, further_into = 4, further_over = 40.0",
+};
+const WALLS: Heap = Heap {
+    file: "models/wall.glb",
+    of: 9,
+    metres_apart: [2.6, 2.6],
+    kilograms_a_cubic_metre: 2400.0,
+    breaks: "pieces = 24, seed = 3",
+};
+
+impl Heap {
+    fn on(self, ground: &str) -> Scene {
+        let above = if ground.contains(A_TABLE) {
+            HIGH_AS_THE_TABLE
+        } else {
+            0.0
+        };
+        let Self {
+            file,
+            of,
+            metres_apart: [across, up],
+            kilograms_a_cubic_metre,
+            breaks,
+        } = self;
+        let middle = (HEAPED_IN_A_ROW - 1) as f64 / 2.0;
+        let mut text = ground.to_owned();
+
+        for nth in 0..of {
+            let [right, back, layer] = [
+                nth % HEAPED_IN_A_ROW,
+                nth / HEAPED_IN_A_ROW % HEAPED_IN_A_ROW,
+                nth / (HEAPED_IN_A_ROW * HEAPED_IN_A_ROW),
+            ];
+
+            let at = [
+                (right as f64 - middle) * across,
+                (layer as f64 + 0.7) * up + above,
+                (back as f64 - middle) * across,
+            ];
+
+            text += &format!(
+                r#"
+[entities.whole-{nth}]
+place = {{ at = {at:?}, bearing = {} }}
+model.file = "{file}"
+solid.density = {kilograms_a_cubic_metre:.1}
+body = {{ blown = 1.0 }}
+breaks = {{ is_broken = true, goes_after = 0.0, {breaks} }}
+"#,
+                nth * 37 % 360,
+            );
+        }
+
+        scene_of(&text)
+    }
+}
+
+fn steps(game: &Game) -> u64 {
+    game.world.resource::<Clock>().steps
+}
+
+fn awake(game: &mut Game) -> usize {
+    let mut pieces = game.world.query_filtered::<&Moving, With<Shard>>();
+
+    pieces
+        .iter(&game.world)
+        .filter(|moving| **moving != Moving::default())
+        .count()
+}
+
+fn loose(game: &mut Game) -> Vec<Entity> {
+    let mut pieces = game.world.query_filtered::<Entity, With<Shard>>();
+
+    pieces.iter(&game.world).collect()
+}
+
+fn sleeps_by(game: &mut Game, steps_at_most: u64) -> Option<u64> {
+    let began = steps(game);
+
+    while steps(game) - began < steps_at_most {
+        game.advance(A_SIXTIETH);
+
+        if awake(game) == 0 && !loose(game).is_empty() {
+            return Some(steps(game) - began);
+        }
+    }
+
+    None
+}
+
+fn asleep(heap: Heap, ground: &str) -> Game {
+    let mut game = begun(&heap.on(ground));
+
+    assert!(sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS).is_some());
+
+    game
+}
+
+fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, at_least: usize) {
+    let scene = heap.on(GROUND);
+
+    for before in NUMBERED_AFTER {
+        let mut game = begun_numbered_after(before, &scene);
+
+        let slept_after = sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS);
+        let still_awake = awake(&mut game);
+        let lay = lie(&mut game);
+
+        assert!(
+            slept_after.is_some(),
+            "numbered after {before}: {still_awake}"
+        );
+        assert!(lay.len() >= at_least, "{}", lay.len());
+
+        for _ in 0..STEPS_IT_STAYS_ASLEEP {
+            game.advance(A_SIXTIETH);
+
+            assert_eq!(awake(&mut game), 0);
+        }
+
+        assert!(lay == lie(&mut game));
+    }
+}
+
+#[test]
+fn as_many_heavy_pieces_as_may_lie_fall_asleep_in_a_heap_however_they_are_numbered() {
+    is_every_one_asleep_in_time_and_stays_so(HEAVY_CRATES, MOST_LOOSE_PIECES);
+}
+
+#[test]
+fn splinters_that_weigh_little_fall_asleep_in_a_heap_however_they_are_numbered() {
+    is_every_one_asleep_in_time_and_stays_so(CRATES_IN_SPLINTERS, 300);
+}
+
+#[test]
+fn pieces_of_pieces_fall_asleep_in_a_heap_however_they_are_numbered() {
+    is_every_one_asleep_in_time_and_stays_so(CRATES_THAT_BREAK_AGAIN, 120);
+}
+
+#[test]
+fn what_is_left_of_walls_falls_asleep_in_a_heap_however_it_is_numbered() {
+    is_every_one_asleep_in_time_and_stays_so(WALLS, 200);
+}
+
+fn stand(game: &mut Game) -> BTreeMap<Entity, DVec3> {
+    loose(game)
+        .into_iter()
+        .map(|piece| (piece, stands_now(&game.world, piece).at))
+        .collect()
+}
+
+fn moved(from: &BTreeMap<Entity, DVec3>, game: &mut Game) -> usize {
+    let now = stand(game);
+
+    from.iter()
+        .filter(|(piece, stood)| {
+            now.get(*piece)
+                .is_none_or(|stands| stands.distance(**stood) > METRES_THAT_COUNT_AS_MOVED)
+        })
+        .count()
+}
+
+fn goes_on(game: &mut Game, steps: u64) {
+    for _ in 0..steps {
+        game.advance(A_SIXTIETH);
+    }
+}
+
+fn is_thrown_at_it(game: &mut Game) {
+    game.world.spawn((
+        Place {
+            at: [-8.0, 0.8, 0.0],
+            ..Place::default()
+        },
+        Solid {
+            size: [0.6; 3],
+            ..Solid::default()
+        },
+        Body {
+            kilograms: Some(900.0),
+            ..Body::default()
+        },
+        Moving {
+            velocity: Vec3::X * 20.0,
+            ..Moving::default()
+        },
+    ));
+}
+
+#[test]
+fn a_heap_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below() {
+    let mut game = asleep(WALLS, &format!("{GROUND}{A_TABLE}"));
+
+    let stood = stand(&mut game);
+    let table = entity(&game, "table");
+
+    let upon_it: Vec<Entity> = stood
+        .iter()
+        .filter(|(_, at)| at.y > HIGH_AS_THE_TABLE)
+        .map(|(piece, _)| *piece)
+        .collect();
+
+    game.world.entity_mut(table).remove::<Solid>();
+    goes_on(&mut game, 60);
+
+    let falls = stand(&mut game);
+
+    assert!(upon_it.len() > 100, "{}", upon_it.len());
+    assert!(
+        upon_it
+            .iter()
+            .all(|piece| falls[piece].y < stood[piece].y - 0.3)
+    );
+
+    let slept_after = sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS);
+    let highest = stand(&mut game).values().map(|at| at.y).fold(0.0, f64::max);
+
+    assert!(slept_after.is_some());
+    assert!(highest < HIGH_AS_THE_TABLE, "{highest}");
+}
+
+#[test]
+fn a_heap_asleep_is_woken_by_what_is_thrown_at_it_and_sleeps_again() {
+    let mut game = asleep(WALLS, GROUND);
+
+    let stood = stand(&mut game);
+
+    is_thrown_at_it(&mut game);
+    goes_on(&mut game, 60);
+
+    let struck = moved(&stood, &mut game);
+
+    assert!(struck > 5, "{struck}");
+    assert!(sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS).is_some());
+}
+
+#[test]
+fn a_heap_asleep_is_woken_by_who_walks_into_it() {
+    let mut game = asleep(CRATES_IN_SPLINTERS, &format!("{GROUND}{WHO_WALKS_INTO_IT}"));
+
+    let stood = stand(&mut game);
+    let walker = entity(&game, "walker");
+
+    for _ in 0..240 {
+        game.world
+            .get_mut::<Walking>(walker)
+            .expect("it walks")
+            .wanted = Vec3::X * 2.0;
+        game.advance(A_SIXTIETH);
+    }
+
+    let shoved = moved(&stood, &mut game);
+
+    assert!(shoved > 0, "{shoved}");
+}
+
+#[test]
+fn a_heap_asleep_is_lifted_by_water_that_comes_and_bobs_on_it() {
+    let mut game = asleep(CRATES_IN_SPLINTERS, &format!("{GROUND}{WATER_FAR_BELOW}"));
+
+    let stood = stand(&mut game);
+    let water = entity(&game, "water");
+
+    game.world
+        .get_mut::<Solid>(water)
+        .expect("it is solid")
+        .size[1] = FLOODED_TO;
+    goes_on(&mut game, 240);
+
+    let floats = stand(&mut game);
+    let lifted = stood
+        .iter()
+        .filter(|(_, stood)| stood.y < 0.5)
+        .filter(|(piece, stood)| floats[*piece].y > stood.y + 0.5)
+        .count();
+
+    assert!(lifted > 50, "{lifted}");
+}
+
+#[test]
+fn a_heap_asleep_in_a_breeze_is_blown_apart_by_a_storm() {
+    let mut game = asleep(CRATES_IN_SPLINTERS, GROUND);
+
+    let blows = |game: &mut Game, speed: f32| {
+        let mut winds = game.world.query_filtered::<&mut Wind, With<Whole>>();
+
+        winds.single_mut(&mut game.world).expect("a wind").speed = speed;
+    };
+    let stood = stand(&mut game);
+
+    blows(&mut game, A_BREEZE);
+    goes_on(&mut game, 240);
+
+    let by_a_breeze = moved(&stood, &mut game);
+
+    blows(&mut game, A_STORM);
+    goes_on(&mut game, 240);
+
+    let by_a_storm = moved(&stood, &mut game);
+
+    assert_eq!(by_a_breeze, 0);
+    assert!(by_a_storm > 20, "{by_a_storm}");
+}
+
+#[test]
+fn a_heap_falls_asleep_the_same_to_the_bit_at_every_frame_rate_on_a_tape_and_after_a_save() {
+    let scene = CRATES_THAT_BREAK_AGAIN.on(GROUND);
+    let plays = |game: &mut Game, frame| {
+        while steps(game) < STEPS_TILL_A_HEAP_SLEEPS {
+            game.advance(frame);
+        }
+
+        lie(game)
+    };
+
+    let [slowest, sixtieth, fast] = RATES.map(|frame| plays(&mut begun(&scene), frame));
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+
+    let mut game = begun(&scene);
+    let mut again = begun(&scene);
+
+    game.record();
+
+    let lay = plays(&mut game, FAST);
+    let tape: Vec<Taped> = game.recorded();
+
+    for taped in &tape {
+        again.replay(taped);
+    }
+
+    assert!(lay == sixtieth);
+    assert!(lay == lie(&mut again));
+
+    let saved = section(&mut game, &scene);
+    let mut back = back_from(&saved, &scene, steps(&game));
+
+    goes_on(&mut back, STEPS_IT_STAYS_ASLEEP);
+
+    let stirred = lay
+        .iter()
+        .zip(lie(&mut back))
+        .filter(|((_, _, lay, _), (_, _, lies, _))| {
+            DVec3::from(lay.at).distance(DVec3::from(lies.at)) > METRES_THAT_COUNT_AS_MOVED
+        })
+        .count();
+
+    assert_eq!(awake(&mut back), 0);
+    assert!(stirred * 20 < lay.len(), "{stirred} of {}", lay.len());
+}
+
+#[test]
+fn a_heap_sleeps_on_a_slope_that_holds_it_and_never_on_one_too_steep_for_it() {
+    let sloped = |pitched| HEAVY_CRATE_ALONE.on(&A_SLOPE.replace("PITCHED", pitched));
+
+    let mut held = begun(&sloped(GENTLE_ENOUGH_TO_LIE_ON));
+    let mut slides = begun(&sloped(TOO_STEEP_TO_LIE_ON));
+
+    assert!(sleeps_by(&mut held, STEPS_TILL_A_HEAP_SLEEPS).is_some());
+
+    goes_on(&mut slides, 60);
+
+    let mut stood = stand(&mut slides);
+
+    for _ in 0..6 {
+        goes_on(&mut slides, 60);
+
+        let stands = stand(&mut slides);
+
+        assert!(awake(&mut slides) == stood.len());
+        assert!(stands.iter().all(|(piece, at)| at.y < stood[piece].y - 0.3));
+
+        stood = stands;
+    }
+}

@@ -1,3 +1,4 @@
+mod asleep;
 pub mod flat;
 mod further;
 mod heaps;
@@ -447,7 +448,7 @@ fn what_breaks_a_wall_goes_on_through_it_with_what_breaking_left_it() {
         let goes_on_at = speed_of(&game, ball);
 
         assert!(is_broken(&game, "wall"));
-        assert!(goes_on_at.z < 0.2 * came_at.z, "{goes_on_at}");
+        assert!(goes_on_at.z < 0.05 * came_at.z, "{goes_on_at}");
         assert!(goes_on_at.length() < came_at.length(), "{goes_on_at}");
     }
 }

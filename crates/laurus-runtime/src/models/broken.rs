@@ -9,10 +9,9 @@ use bevy_ecs::{
     system::{Commands, Local, Query},
     world::World,
 };
-use glam::{Mat3, Vec3};
 use laurus_asset::{Chip, Cutting, Library, MOST_CHIPS_IN_ALL, Model, Placing};
 use laurus_core::{Further, Through, span};
-use laurus_physics::{Breaks, Cast, Cuts, Form, Piece, Plane, Shard};
+use laurus_physics::{Breaks, Cuts, Form, Plane, Shard};
 use laurus_scene::{
     Dress, Flat, Id, Model as Wears, Place, Scene, Standing, Whole, truly_standing,
 };
@@ -153,16 +152,7 @@ fn hull_of(cut: &Model, chip: &Chip, placings: &[Placing], through: Option<Throu
 
     through
         .and_then(|through| Form::as_seen_through(&points, through, f64::from(chip.cubic_metres)))
-        .unwrap_or_else(|| {
-            Form::cast(
-                Cast::Hull,
-                &[Piece {
-                    points,
-                    triangles: Vec::new(),
-                    placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
-                }],
-            )
-        })
+        .unwrap_or_else(|| Form::of_a_piece(points))
 }
 
 fn hulls_of(cut: &Model, through: Option<Through>) -> Vec<Form> {

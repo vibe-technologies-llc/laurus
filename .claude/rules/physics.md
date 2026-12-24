@@ -354,6 +354,13 @@ half of a dense model's triangles go, and what is left stays where it was. **Wha
 through is not solid**: leaves and curtains are walked through. Intel's Sponza takes 80 ms and
 Bistro 120 ms.
 
+**A hull is held up by every corner of the side it lies on** (`WholeFacets`, `facets.rs`). Parry 0.31 finds well which way two shapes are parted, but of a side of a hull it looks at the first four corners alone
+(`local_support_feature` of `ConvexPolyhedron`), so a column of eight sides stood on half its foot and fell over
+(`a_column_of_eight_sides_is_held_up_all_around_and_not_by_four_corners_of_one_half`). `Physics` hands rapier a dispatcher of its own, which asks parry first and, only where one of two sides that face each other
+has more than four corners, lays the whole of one over the whole of the other and takes the corners of what they share as the contact. It keeps parry's deepest point if that is not among them, and
+what each contact pressed with goes on to the one that takes its place. Sides of three and four corners are left as parry has them: boxes, triangles and all that is felt in a
+plane. Upstream it would be mended by taking all the corners there, or the four that span the most, and then this goes.
+
 ## What is strewn
 
 A `strewn` part with a `solid` beside it makes each plant solid, its size that of the plant as its model is and grown with

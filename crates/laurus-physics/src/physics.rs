@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::mpsc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::mpsc,
+};
 
 use bevy_ecs::{
     component::Component,
@@ -20,11 +23,13 @@ use rapier3d_f64::{
 };
 
 use crate::{
+    facets::WholeFacets,
     form::{pose, vector},
     layers::Layers,
     lying::Lying,
     parts::Solid,
     plane::{Plane, flat, within_the_plane},
+    rocking::Stays,
     sounds::Sounds,
     thickets::{Line, Thickets},
     tiled::{
@@ -73,7 +78,7 @@ pub struct Past<'a> {
     pub layers: &'a str,
 }
 
-#[derive(Default, Resource)]
+#[derive(Resource)]
 pub struct Physics {
     pub(crate) world: PhysicsWorld,
     pub(crate) layers: Layers,
@@ -89,6 +94,33 @@ pub struct Physics {
     pub(crate) afloat: HashSet<RigidBodyHandle>,
     pub(crate) is_laid_anew: bool,
     pub(crate) lying: Lying,
+    pub(crate) staying: HashMap<RigidBodyHandle, Stays>,
+}
+
+impl Default for Physics {
+    fn default() -> Self {
+        let mut world = PhysicsWorld::default();
+
+        world.narrow_phase.set_query_dispatcher(WholeFacets);
+
+        Self {
+            world,
+            layers: Layers::default(),
+            thickets: Thickets::default(),
+            tiled: EntityHashMap::default(),
+            tiles_touched: TilesTouched::default(),
+            maps_numbered: 0,
+            let_go_bodies: Vec::new(),
+            let_go_solids: Vec::new(),
+            let_go_limbs: Vec::new(),
+            ground: None,
+            plane: None,
+            afloat: HashSet::new(),
+            is_laid_anew: false,
+            lying: Lying::default(),
+            staying: HashMap::new(),
+        }
+    }
 }
 
 #[derive(Component)]

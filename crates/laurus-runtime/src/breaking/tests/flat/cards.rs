@@ -19,7 +19,10 @@ use crate::{
     breaking::{
         flat::{FlatCuttings, FlatPieces, Parting, ShapeCut},
         is_struck,
-        tests::{back_from, begun, entity, is_broken, lie, plays_until, section, shards_of},
+        tests::{
+            asleep::STEPS_TILL_A_HEAP_SLEEPS, back_from, begun, begun_numbered_after, entity,
+            is_broken, lie, plays_until, section, shards_of,
+        },
     },
     game::{Game, Taped},
     sprites::PictureCut,
@@ -451,6 +454,33 @@ breaks = {{ struck_over = 100.0, pieces = 32, seed = {nth}, goes_after = 0.0 }}
     scene(&format!(
         "laurus = \"scene\"\nversion = 1\n{flat}\n[entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [80.0, 1.0, 20.0]\n{plates}"
     ))
+}
+
+#[test]
+fn what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_however_it_is_numbered() {
+    const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+    const STEPS_TILL_IT_BREAKS: u64 = 60;
+
+    let scene = heaps_dropped(16, false);
+
+    for before in NUMBERED_AFTER {
+        let mut game = begun_numbered_after(before, &scene);
+
+        plays_until(&mut game, A_SIXTIETH, STEPS_TILL_IT_BREAKS);
+
+        assert!(!all_lies_still(&mut game));
+
+        while !all_lies_still(&mut game) {
+            let steps = game.world.resource::<Clock>().steps;
+
+            assert!(
+                steps < STEPS_TILL_A_HEAP_SLEEPS,
+                "numbered after {before}: awake after {steps}"
+            );
+
+            game.advance(A_SIXTIETH);
+        }
+    }
 }
 
 #[test]
