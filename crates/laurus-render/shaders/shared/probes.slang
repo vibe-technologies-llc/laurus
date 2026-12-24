@@ -29,6 +29,7 @@ static const float SHARE_HIDDEN_AT_MOST = 1.0 / 3.0;
 static const float SHARE_HIDDEN_AT_MOST_FROM_AFAR = 1e-3;
 static const uint TIERS_THAT_TELL_ROOMS_APART = 2;
 static const float CELLS_SHORT_OF_A_WALL = 0.1;
+static const float MEAN_COSINE_OF_A_HALF = 2.0 / 3.0;
 static const float LEAST_FACED = 0.02;
 static const float LEAST_SOUND = 1e-3;
 static const float LEAST_HEARD = 0.02;
@@ -171,6 +172,13 @@ public struct Heard
         heard.heed = 0.0;
 
         return heard;
+    }
+
+    public float3 turnedBy(float forward)
+    {
+        float before = saturate(0.5 + forward / (2.0 * MEAN_COSINE_OF_A_HALF));
+
+        return lerp(behind, around, before);
     }
 };
 

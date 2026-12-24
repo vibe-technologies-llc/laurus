@@ -20,7 +20,9 @@ pub(crate) use self::holes::Holes;
 use crate::{
     error::{Error, Result},
     rays::{COUNTS_RAYS, Either},
-    shaders::{basked, beyond, bounced, fogged, glazed, glinted, probed, seeped, surface, traced},
+    shaders::{
+        basked, beyond, bounced, fogged, followed, glazed, glinted, probed, seeped, surface, traced,
+    },
     shone::ByGlass,
 };
 
@@ -275,7 +277,7 @@ macro_rules! those_that_meet_surfaces {
 }
 
 those_that_meet_surfaces!(
-    basked, beyond, bounced, fogged, glazed, glinted, probed, seeped, surface, traced,
+    basked, beyond, bounced, fogged, followed, glazed, glinted, probed, seeped, surface, traced,
 );
 
 static GIVEN: AtomicU32 = AtomicU32::new(0);
@@ -351,6 +353,7 @@ impl Launches {
                 bounced: plain(&bounced::PROGRAM, &words.bounced, &bounced::SEEPING_MAIN)?,
                 seeped: plain(&seeped::PROGRAM, &words.seeped, &seeped::COMPUTE_MAIN)?,
                 fogged: plain(&fogged::PROGRAM, &words.fogged, &fogged::SEEPING_MAIN)?,
+                followed: plain(&followed::PROGRAM, &words.followed, &followed::COMPUTE_MAIN)?,
                 glazed: plain(&glazed::PROGRAM, &words.glazed, &glazed::COMPUTE_MAIN)?,
                 glinted: plain(&glinted::PROGRAM, &words.glinted, &glinted::SEEPING_MAIN)?,
                 probed: plain(&probed::PROGRAM, &words.probed, &probed::COMPUTE_MAIN)?,
@@ -397,6 +400,7 @@ impl Launches {
             bounced: answer(&of.bounced)?,
             seeped: answer(&of.seeped)?,
             fogged: answer(&of.fogged)?,
+            followed: answer(&of.followed)?,
             glazed: answer(&of.glazed)?,
             glinted: answer(&of.glinted)?,
             probed: answer(&of.probed)?,
@@ -436,6 +440,7 @@ pub(crate) struct Joint {
     pub glazed: Either,
     pub glinted: Either,
     pub beyond: ByGlass,
+    pub followed: Compute,
     pub probed: Compute,
     pub basked: Compute,
 }
@@ -492,6 +497,7 @@ impl Joint {
                 without: alone(&of.beyond, |each| &each.beyond)?,
                 with: alone(beyond_by_stains, |each| &each.beyond)?,
             },
+            followed: alone(&of.followed, |each| &each.followed)?,
             probed: alone(&of.probed, |each| &each.probed)?,
             basked: alone(&of.basked, |each| &each.basked)?,
         })

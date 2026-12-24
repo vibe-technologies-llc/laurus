@@ -17,8 +17,8 @@ use crate::{
     probes::{Atlases, Probed, Prober, Probes, knows_the_probes},
     scene::Lamp,
     shaders::{
-        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, risen, shafted,
-        shone, skyward, sunk, surfaced,
+        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, followed, glimpsed,
+        risen, shafted, shone, skyward, sunk, surfaced,
     },
     stained::Stainer,
     stood::{Ball, Moved},
@@ -98,6 +98,12 @@ struct Lights<'a> {
     lamps: Option<Records>,
 }
 
+#[derive(Clone, Copy)]
+struct Mirrored {
+    glimpsed: Picture,
+    followed: Picture,
+}
+
 pub(crate) struct ByGlass {
     pub without: Compute,
     pub with: Compute,
@@ -112,6 +118,8 @@ pub struct Shiner {
     risen: Compute,
     surfaced: Compute,
     shafted: Patterned<ByGlass>,
+    glimpsed: Compute,
+    followed: Spared<Compute>,
     aired: Compute,
     prober: Prober,
     stainer: Stainer,
@@ -357,6 +365,15 @@ impl Shone {
 
 impl Lights<'_> {
     fn light(&self, pass: &mut Pass<'_, '_>, (shone, given): (&Shone, &Given)) {
+        self.light_by_all_but_the_lamps(pass, (shone, given));
+        shone.lamplit.lights(pass, self.lamps);
+    }
+
+    fn light_by_all_but_the_lamps(
+        &self,
+        pass: &mut Pass<'_, '_>,
+        (shone, given): (&Shone, &Given),
+    ) {
         let cascades = shone.sunward.as_ref().map_or_else(
             || Cascade::ZEROED.bytes().to_vec(),
             |sunward| sunward.cascades.clone(),
@@ -386,7 +403,6 @@ impl Lights<'_> {
             .reads(shone::bound::FARTHEST_CASCADE, farthest)
             .reads(shone::bound::SUNWARD_STAINS, sunward_stains)
             .reads(shone::bound::LAMPWARD_STAINS, lampward_stains);
-        shone.lamplit.lights(pass, self.lamps);
         knows_the_heavens(pass, &given.charts);
         knows_the_probes(pass, self.probed, given.charts.sky);
     }
@@ -433,6 +449,15 @@ impl Shiner {
             },
             risen: Compute::new(device, &risen::PROGRAM, &risen::COMPUTE_MAIN)?,
             surfaced: Compute::new(device, &surfaced::PROGRAM, &surfaced::COMPUTE_MAIN)?,
+            glimpsed: Compute::new(device, &glimpsed::PROGRAM, &glimpsed::COMPUTE_MAIN)?,
+            followed: Spared::made(|switches| {
+                Ok(Compute::switched(
+                    device,
+                    &followed::PROGRAM,
+                    &followed::COMPUTE_MAIN,
+                    switches,
+                )?)
+            })?,
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
             stainer: Stainer::new(gpu)?,
@@ -543,6 +568,7 @@ impl Shiner {
             celling: shone.lamplit.celling,
             shadowed: cast.is_some().into(),
             starry: (!readied.reconstructs()).into(),
+            least_light_of_a_lamp: LEAST_LIGHT_A_LAMP_REACHES,
         };
         let lamps = shone.kindlings.as_ref().map(|kindlings| {
             self.kindler.kindled(
@@ -594,10 +620,25 @@ impl Shiner {
             .sees_fog()
             .then(|| self.shafted(graph, (readied, shone, given), &shining, &mapped));
 
+        let mirrored = mapped.probed.is_some().then(|| {
+            self.mirrored(
+                graph,
+                world,
+                (readied, shone, given),
+                &shining,
+                (&mapped, lit),
+            )
+        });
+
         Some(Lit {
             probes: mapped.probed.map(|(_, atlases)| atlases),
             lamps,
-            light: self.aired(graph, (readied, given), (lit, ahead), (harmonics, shafts)),
+            light: self.aired(
+                graph,
+                (readied, given),
+                (lit, ahead, mirrored),
+                (harmonics, shafts),
+            ),
             harmonics,
             cells,
         })
@@ -680,6 +721,58 @@ impl Shiner {
         pass.writes(beyond::bound::BEHELD, blank)
     }
 
+    fn mirrored<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        (readied, shone, given): (&Readied, &Shone, &Given),
+        shining: &Shining,
+        (mapped, lit): (&Lights<'_>, Picture),
+    ) -> Mirrored {
+        let blank = graph.picture(readied.size, Format::FourHalves);
+        let mut pass = graph.compute(&self.glimpsed, readied.size, &shining.bytes());
+
+        mapped.light(&mut pass, (shone, given));
+        pass.shares(glimpsed::bound::FRAME, &readied.frame)
+            .samples_with(glimpsed::bound::REPEATED, Sampler::SmoothRepeated)
+            .reads(glimpsed::bound::LIT, lit);
+
+        let glimpsed = pass.writes(glimpsed::bound::GLIMPSED, blank);
+
+        let over = if readied.reconstructs() {
+            readied.fogged_over()
+        } else {
+            readied.size
+        };
+        let blank = graph.picture(over, Format::FourHalves);
+        let unheeded = room_for_what_no_one_heeds(graph, world);
+        let mut pass = graph.compute(
+            world
+                .joint()
+                .map_or_else(|| self.followed.by(readied), |joint| &joint.followed),
+            over,
+            &shining.bytes(),
+        );
+
+        shows_the_world_and_its_decals(&mut pass, world, readied);
+        mapped.light_by_all_but_the_lamps(&mut pass, (shone, given));
+        pass.traces(followed::bound::TRACED, given.structure)
+            .shares(followed::bound::LIGHTS, &readied.lights)
+            .shares(followed::bound::BOUGHS, &readied.boughs)
+            .shares(followed::bound::LAMPS, &readied.lamps)
+            .reads(followed::bound::LIT, lit)
+            .reads(followed::bound::GLIMPSED, glimpsed);
+
+        if let Some(unheeded) = unheeded {
+            pass.writes_records(followed::bound::WANTED, unheeded);
+        }
+
+        Mirrored {
+            glimpsed,
+            followed: pass.writes(followed::bound::MIRRORED, blank),
+        }
+    }
+
     fn shafted<'a>(
         &'a self,
         graph: &mut Graph<'a>,
@@ -706,13 +799,17 @@ impl Shiner {
         &'a self,
         graph: &mut Graph<'a>,
         (readied, given): (&Readied, &Given),
-        (lit, ahead): (Picture, Picture),
+        (lit, ahead, mirrored): (Picture, Picture, Option<Mirrored>),
         (harmonics, shafts): (Records, Option<Picture>),
     ) -> Picture {
         let airing = Airing {
             in_floats: (!readied.reconstructs()).into(),
-            glances: readied.probed.is_some().into(),
+            glances: mirrored.is_some().into(),
         };
+        let Mirrored { glimpsed, followed } = mirrored.unwrap_or(Mirrored {
+            glimpsed: given.charts.sky,
+            followed: given.charts.sky,
+        });
         let blank = graph.picture(readied.size, readied.format_of_the_light());
         let mut pass = graph.compute(&self.aired, readied.size, &airing.bytes());
 
@@ -733,6 +830,8 @@ impl Shiner {
             .reads_records(aired::bound::HARMONICS, harmonics)
             .reads(aired::bound::LIT, lit)
             .reads(aired::bound::AHEAD, ahead)
+            .reads(aired::bound::MIRRORED, followed)
+            .reads(aired::bound::GLIMPSED, glimpsed)
             .reads(aired::bound::SHAFTS, shafts.unwrap_or(given.charts.sky));
         knows_the_heavens(&mut pass, &given.charts);
 

@@ -20,6 +20,7 @@ public struct Shining
     public Celling celling;
     public uint shadowed;
     public uint starry;
+    public float leastLightOfALamp;
 };
 
 static const int TEXELS_OF_THE_FILTER = 4;
@@ -47,6 +48,7 @@ static const float LEAST_TOGETHER = 1e-30;
 static const float TEXELS_BLURRED_BY_THE_TENT = 1.5;
 static const float LIGHT_A_PENUMBRA_BEGINS_AT = 0.0005;
 static const float LIGHT_A_PENUMBRA_IS_WHOLE_AT = 0.002;
+static const float LEAST_FOG_SEEN = 0.004;
 
 [[vk::binding(22, 0)]] StructuredBuffer<Cascade> cascades;
 [[vk::binding(23, 0)]] Texture2D<float> nearestCascade;
@@ -988,16 +990,77 @@ public float3 scatteredOfTheSun<let STAINED : bool>(Met met, float3 place, float
     return any(seen > 0.0) ? sun * seen * clearOver(place, toward, WITHOUT_END) : float3(0.0);
 }
 
-public float3 arrivingAround(float3 place, float3 along)
+public float3 arrivingAround(Met met, float3 place, float3 along)
 {
     Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
+    float forward = met.forward();
 
-    return (heard.around + heard.behind) * 0.5 + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
+    return heard.turnedBy(forward) + (heard.beyond > 0.0 ? heard.beyond * skyInTheFogBy(place, along, forward) : float3(0.0));
 }
 
 public float3 scatteredWithoutLamps<let STAINED : bool>(Met met, float3 place, float3 along)
 {
-    return scatteredOfTheSun<STAINED>(met, place, along) + arrivingAround(place, along);
+    return scatteredOfTheSun<STAINED>(met, place, along) + arrivingAround(met, place, along);
+}
+
+float3 fogSeenFrom<let STAINED : bool>(float3 from, float3 along, float reach)
+{
+    if (!thereIsFog())
+    {
+        return 0.0;
+    }
+
+    Met met = metInTheMiddle(from, along, reach);
+
+    if (met.share <= LEAST_FOG_SEEN)
+    {
+        return 0.0;
+    }
+
+    return met.colour() * scatteredWithoutLamps<STAINED>(met, from + along * met.far, along) * met.share;
+}
+
+public struct Before
+{
+    public float3 light;
+    public float3 passes;
+
+    public static Before along<let STAINED : bool>(float3 from, float3 along, float reach, bool isBeforeTheSky)
+    {
+        Before before;
+        Hazed air = Hazed.notAtAll();
+
+        if (!isBeforeTheSky)
+        {
+            air = hazedAlong(from, along, reach);
+        }
+
+        before.light = air.light + fogSeenFrom<STAINED>(from, along, reach);
+        before.passes = air.passed * clearOver(from, along, reach);
+
+        return before;
+    }
+
+    public float3 over(float3 found)
+    {
+        return found * passes + light;
+    }
+};
+
+float3 skyMirroredThroughTheFog(Heard heard, Lobes lobes, float3 place, float3 mirrored)
+{
+    float3 sky = (heard.skyAhead + heard.beyond) * skyMirroredBy(lobes, mirrored);
+
+    if (!thereIsFog())
+    {
+        return sky;
+    }
+
+    float reach = metresOfNothing(place, mirrored);
+
+    sky *= clearOver(place, mirrored, reach);
+
+    return heard.beyond > 0.0 ? sky + heard.beyond * fogSeenFrom<false>(place, mirrored, reach) : sky;
 }
 
 public struct Surrounded
@@ -1025,7 +1088,7 @@ public Surrounded fromAround(Surface surface, Lobes lobes, float metresClear)
     float3 behind = heard.behind + heard.beyond * irradianceOn(-lobes.normal) / PI;
     Surrounded found;
 
-    found.ahead = heard.ahead + (heard.skyAhead + heard.beyond) * skyMirroredBy(lobes, mirrored);
+    found.ahead = heard.ahead + skyMirroredThroughTheFog(heard, lobes, surface.place, mirrored);
     found.light = lobes.diffuse * lerp(around, behind, lobes.letsThrough)
         + lobes.sheen * around
         + mirroringOf(surface, lobes) * found.ahead;
@@ -1039,7 +1102,7 @@ public Surrounded fromAround(Surface surface, Lobes lobes, float metresClear)
 
         Heard above = heardAround(asked, frame.exposure);
         float3 mirroredAbove = above.ahead
-            + (above.skyAhead + above.beyond) * skyMirrored(asked.mirrored, coat.alpha);
+            + skyMirroredThroughTheFog(above, coat, surface.place, asked.mirrored);
 
         found.light += lobes.coatWhole * mirroredAbove;
         found.ahead = surface.hidesUnderASmootherCoat() ? mirroredAbove : found.ahead;

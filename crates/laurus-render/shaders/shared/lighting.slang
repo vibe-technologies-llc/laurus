@@ -581,7 +581,7 @@ public float3 sunToward(float3 from, float3 along)
     return light;
 }
 
-float densityOfASpotOn(float3 spanned, float3 along, float far)
+public float densityOfASpotOn(float3 spanned, float3 along, float far)
 {
     float area = length(spanned) * 0.5;
     float cosine = abs(dot(spanned, along)) / max(area * 2.0, 1e-20);
@@ -707,7 +707,7 @@ public float heededAsALight(float share, float densityOfASpot, float byChance)
         : heeded(share * densityOfASpot, byChance);
 }
 
-float heededAsFound(float byChance, float densityOfASpot, Instance instance, uint triangle, Stands stands)
+public float heededAsFound(float byChance, float densityOfASpot, Instance instance, uint triangle, Stands stands)
 {
     return isSeldomFound(byChance, densityOfASpot)
         ? 0.0

@@ -10,6 +10,7 @@ import shared.probes;
 import shared.scattering;
 import shared.shape;
 import shared.shedding;
+import shared.skied;
 import shared.slots;
 import shared.viewed;
 import shared.weathering;
@@ -22,7 +23,6 @@ static const float LEAST_ROUGH = 0.7;
 static const float LEAST_LET_THROUGH = 0.01;
 
 [[vk::binding(20, 0)]] StructuredBuffer<Lighting> lighting;
-[[vk::binding(21, 0)]] StructuredBuffer<float4> harmonics;
 [[vk::binding(22, 0)]] RWStructuredBuffer<Echo> echoes;
 
 struct Look
@@ -70,8 +70,8 @@ float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chan
 
     float3 place = from + along * met.far;
     Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
-    float3 around = (heard.around + heard.behind) * 0.5
-        + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
+    float forward = met.forward();
+    float3 around = heard.turnedBy(forward) + heard.beyond * skyInTheFogBy(place, along, forward);
 
     return byALight + met.share
         * (arrivingInTheFog(met, place, along, SPREAD_OF_A_RAY * met.far, CANDIDATES, chance) + around * met.colour() * met.weight);

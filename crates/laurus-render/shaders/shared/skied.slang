@@ -1,5 +1,6 @@
 module skied;
 
+import shared.fog;
 import shared.harmonics;
 import shared.haze;
 import shared.overcast;
@@ -11,6 +12,11 @@ import shared.world;
 
 static const float ALPHA_THAT_SMOOTHS_THE_SKY = 0.3;
 static const float SHARE_OF_THE_GRAIN_A_TAP_SMOOTHS = 0.25;
+static const float3 UP = float3(0.0, 1.0, 0.0);
+static const float LEAST_LEANED = 0.02;
+static const float LEAST_CLEAR = 1e-6;
+static const float THICKNESS_THAT_DIMS = 0.75;
+static const float SLANT_OF_THE_SKY = 2.0;
 static const uint TAPS_ALONG_A_GRAIN = 5;
 static const float LEANS_ALONG_A_GRAIN[TAPS_ALONG_A_GRAIN] = { -1.3333, -0.4364, 0.0, 0.4364, 1.3333 };
 
@@ -32,6 +38,42 @@ float3 skyBy(float3 along, float3 weights)
 public float3 irradianceOn(float3 normal)
 {
     return skyBy(normal, float3(cosineOfTheBand(0), cosineOfTheBand(1), cosineOfTheBand(2)));
+}
+
+float thicknessAbove(float3 place)
+{
+    return -log(max(clearOver(place, UP, WITHOUT_END), LEAST_CLEAR));
+}
+
+public float3 skyInTheFogBy(float3 place, float3 along, float forward)
+{
+    float3 clear = skyBy(along, float3(1.0, forward, forward * forward));
+    float thick = thicknessAbove(place);
+    float3 fromAbove = irradianceOn(UP) / (2.0 * PI) / (1.0 + THICKNESS_THAT_DIMS * thick);
+
+    return lerp(fromAbove, clear, exp(-SLANT_OF_THE_SKY * thick)) + sunSpreadByTheFog(place, along, forward);
+}
+
+float3 sunSpreadByTheFog(float3 place, float3 along, float forward)
+{
+    float3 toward = frame.towardTheSun;
+    float3 sun = sunlightAt(place);
+
+    if (all(sun <= 0.0))
+    {
+        return 0.0;
+    }
+
+    float straight = clearOver(place, toward, WITHOUT_END);
+    float slanted = -log(max(straight, LEAST_CLEAR));
+    float leaned = clamp(thicknessAbove(place) / max(slanted, LEAST_CLEAR), LEAST_LEANED, 1.0);
+    float leftAhead = exp(-(1.0 - forward) * slanted);
+    float cameDown = leaned * (2.0 / 3.0 + leaned + (2.0 / 3.0 - leaned) * leftAhead)
+        / (4.0 / 3.0 + (1.0 - forward) * leaned * slanted);
+    float turned = phasesOf(float4(forward * forward), float4(dot(along, toward))).x;
+    float lost = max(cameDown - leaned * leftAhead, 0.0) / (2.0 * PI);
+
+    return sun * frame.fogColour * (max(leftAhead - straight, 0.0) * turned + lost);
 }
 
 public float3 skyMirrored(float3 mirrored, float alpha)

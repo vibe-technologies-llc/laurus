@@ -61,7 +61,7 @@ void fills<let STAINED : bool>(uint2 half)
 
             if (one == STEP_THAT_HEARS_WHAT_ARRIVES_AROUND)
             {
-                arriving += arrivingAround(place, along) * float(STEPS_AT_ONCE);
+                arriving += arrivingAround(mets[one], place, along) * float(STEPS_AT_ONCE);
             }
 
             found += arriving * mets[one].colour() * mets[one].weight;

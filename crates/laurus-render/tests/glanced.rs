@@ -1,21 +1,54 @@
-use glam::Vec3;
-use laurus_render::{Exposure, Finish, Grading, Lens, Material, Shutter, View};
+use glam::{DVec3, Vec3};
+use laurus_platform::Size;
+use laurus_render::{
+    Effort, Exposure, Finish, Fog, Grading, Lamp, Lens, Lit as Lighting, Material, Shutter, Sky,
+    View,
+};
 
 use crate::{
     gpu_is_skipped,
-    lighting::{NIGHT, Square, floor, matt},
-    probed::{Differs, compared},
+    lighting::{Lit, NIGHT, Square, floor, matt, mean_nits},
+    probed::{Differs, compared, compared_in},
 };
 
 const MIRRORED: Differs = Differs {
-    together: 0.08,
-    a_block: 0.4,
-    a_block_by_the_mean: 0.25,
+    together: 0.03,
+    a_block: 0.1,
+    a_block_by_the_mean: 0.02,
 };
-const HEARD_OF_BY_PROBES: Differs = Differs {
-    together: 0.16,
-    a_block: 0.5,
-    a_block_by_the_mean: 0.35,
+const FOLLOWED: Differs = Differs {
+    together: 0.03,
+    a_block: 0.08,
+    a_block_by_the_mean: 0.02,
+};
+const OPEN_SKY: Differs = Differs {
+    together: 0.01,
+    a_block: 0.03,
+    a_block_by_the_mean: 0.0,
+};
+const SKY_IN_HAZE: Differs = Differs {
+    together: 0.02,
+    a_block: 0.05,
+    a_block_by_the_mean: 0.0,
+};
+const SKY_IN_FOG: Differs = Differs {
+    together: 0.1,
+    a_block: 0.2,
+    a_block_by_the_mean: 0.0,
+};
+const NOON: Vec3 = Vec3::new(0.0, 1.0, 0.3);
+const LOW_SUN: Vec3 = Vec3::new(0.3, 0.15, 1.0);
+const CANDELA_THAT_REACHES_NOT_FAR: f32 = 0.5;
+const PICTURE: Size = Size {
+    width: 192,
+    height: 192,
+};
+const FRAMES_STILL: usize = 16;
+const FRAMES_LOOKING_DOWN: usize = 24;
+const MOST_OF_A_JUMP: f32 = 0.03;
+const PLAYED: Effort = Effort {
+    lit: Lighting::Rasterized,
+    ..Effort::LIVE
 };
 
 fn polished(gloss: f32) -> Square {
@@ -38,6 +71,24 @@ fn bright(centre: Vec3, half: Vec3) -> Square {
         right: Vec3::X * half.x,
         up: Vec3::Y * half.y + Vec3::Z * half.z,
         material: matt(0.0, 100.0),
+    }
+}
+
+fn above_the_picture(material: Material) -> Square {
+    Square {
+        material,
+        ..bright(Vec3::new(0.3, 3.5, -2.0), Vec3::new(1.7, 0.7, 0.0))
+    }
+}
+
+fn lamp(at: DVec3, candela: f32) -> Lamp {
+    Lamp {
+        at,
+        toward: Vec3::NEG_Y,
+        candela: Vec3::splat(candela),
+        radius: 0.05,
+        cone: None,
+        pattern: None,
     }
 }
 
@@ -77,19 +128,163 @@ fn what_is_on_the_screen_is_mirrored_as_traced() {
 }
 
 #[test]
-fn what_is_past_the_edge_of_the_screen_is_mirrored_dully_from_the_probes() {
+fn what_is_past_the_edge_of_the_screen_is_mirrored_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    for gloss in [1.0, 0.7, 0.45, 0.35] {
+        let seen = compared(
+            &[polished(gloss), above_the_picture(matt(0.0, 100.0))],
+            (&[], NIGHT),
+            toward(Vec3::new(0.0, 1.5, 3.0), Vec3::ZERO),
+        );
+
+        seen.is_within(&FOLLOWED);
+    }
+}
+
+#[test]
+fn what_a_lamp_lights_past_the_edge_of_the_screen_is_mirrored_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    for gloss in [0.7, 0.45] {
+        let seen = compared(
+            &[polished(gloss), above_the_picture(matt(0.6, 0.0))],
+            (&[lamp(DVec3::new(0.5, 3.2, -0.8), 100.0)], NIGHT),
+            toward(Vec3::new(0.0, 1.5, 3.0), Vec3::ZERO),
+        );
+
+        seen.is_within(&FOLLOWED);
+    }
+}
+
+#[test]
+fn a_pane_mirrors_what_is_behind_the_eye_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let pane = Square {
+        centre: Vec3::new(0.0, 1.0, -1.0),
+        right: Vec3::X,
+        up: Vec3::Y,
+        material: Material {
+            finish: Finish::MetalAndRoughness {
+                metalness: 0.0,
+                roughness: 0.1,
+                texture: None,
+            },
+            transmission: 1.0,
+            ..matt(1.0, 0.0)
+        },
+    };
+    let behind_the_eye = Square {
+        centre: Vec3::new(0.3, 1.2, 3.0),
+        right: Vec3::NEG_X * 0.8,
+        up: Vec3::Y * 0.5,
+        material: matt(0.0, 1000.0),
+    };
+
+    let seen = compared(
+        &[pane, behind_the_eye],
+        (&[], NIGHT),
+        toward(Vec3::new(0.0, 1.0, 1.0), Vec3::new(0.0, 1.0, -1.0)),
+    );
+
+    seen.is_within(&FOLLOWED);
+}
+
+#[test]
+fn a_mirror_shows_the_open_sky_behind_its_fog_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    for (toward_the_sun, stops) in [(NOON, 14.0), (LOW_SUN, 12.0)] {
+        for (lost_a_metre, most) in [(0.0, OPEN_SKY), (0.0005, SKY_IN_HAZE), (0.003, SKY_IN_FOG)] {
+            for gloss in [1.0, 0.7] {
+                let mut lit = Lit::of(&[polished(gloss)]);
+
+                lit.fog = (lost_a_metre > 0.0).then_some(Fog {
+                    lost_a_metre,
+                    reflects: Vec3::splat(0.95),
+                    forward: 0.6,
+                    level: 0.0,
+                    thins_over: 60.0,
+                });
+
+                let sky = Sky {
+                    toward_the_sun: toward_the_sun.normalize(),
+                    ..Sky::default()
+                };
+                let view = View {
+                    exposure: Exposure::Held { stops },
+                    ..toward(Vec3::new(0.0, 1.5, 3.0), Vec3::new(0.0, 0.0, -1.0))
+                };
+
+                compared_in(lit, (&[], sky), view).is_within(&most);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_glint_of_a_lamp_goes_on_past_where_it_lights_what_is_dull() {
     if gpu_is_skipped() {
         return;
     }
 
     let seen = compared(
-        &[
-            polished(0.45),
-            bright(Vec3::new(0.3, 3.5, -2.0), Vec3::new(1.7, 0.7, 0.0)),
-        ],
-        (&[], NIGHT),
-        toward(Vec3::new(0.0, 1.5, 3.0), Vec3::ZERO),
+        &[polished(0.6)],
+        (
+            &[lamp(
+                DVec3::new(0.0, 1.0, -6.0),
+                CANDELA_THAT_REACHES_NOT_FAR,
+            )],
+            NIGHT,
+        ),
+        toward(Vec3::new(0.0, 1.0, 3.0), Vec3::new(0.0, 0.0, -1.0)),
     );
 
-    seen.is_within(&HEARD_OF_BY_PROBES);
+    seen.is_within(&FOLLOWED);
+}
+
+#[test]
+fn a_mirrored_light_does_not_jump_as_it_leaves_the_screen_while_one_looks_down() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[
+        polished(1.0),
+        bright(Vec3::new(0.0, 1.5, -2.0), Vec3::new(1.5, 0.5, 0.0)),
+    ])
+    .seen_at(PICTURE);
+    let looks_down = |frame: usize| {
+        let part = frame.saturating_sub(FRAMES_STILL) as f32 / FRAMES_LOOKING_DOWN as f32;
+
+        toward(
+            Vec3::new(0.0, 1.5, 3.0),
+            Vec3::new(0.0, 0.3 - 2.0 * part, -2.0),
+        )
+    };
+
+    let lower_parts: Vec<f32> = (FRAMES_STILL..FRAMES_STILL + FRAMES_LOOKING_DOWN)
+        .map(|last| {
+            let picture = lit.filmed(&[], NIGHT, PLAYED, (0..=last).map(looks_down));
+
+            mean_nits(&picture[picture.len() * 3 / 8..]).x
+        })
+        .collect();
+
+    let mean = lower_parts.iter().sum::<f32>() / lower_parts.len() as f32;
+    let furthest = lower_parts
+        .windows(3)
+        .map(|three| (three[1] - (three[0] + three[2]) * 0.5).abs() / mean)
+        .fold(0.0, f32::max);
+
+    assert!(furthest <= MOST_OF_A_JUMP, "{furthest} of the mean at once");
 }

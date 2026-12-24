@@ -289,29 +289,37 @@ struct Coated
     }
 };
 
+Facets facetsOf(Surface surface, float3 from, float cosine)
+{
+    float alpha = max(surface.roughness * surface.roughness, SMOOTHEST);
+
+    if (!surface.isPolished() || surface.itsPolish().grain <= 0.0)
+    {
+        return Facets.of(alpha, surface.roughness, cosine);
+    }
+
+    Polish polish = surface.itsPolish();
+    float runs = dot(from, polish.along);
+
+    return Facets.along(
+        alphaAlongTheGrain(alpha, polish.grain),
+        alpha,
+        saturate(runs * runs / max(1.0 - cosine * cosine, 1e-6)),
+        cosine);
+}
+
 float3 wholeOf(Surface surface, float3 from, float cosine, out float3 brightened)
 {
-    float3 specular = reflectedToward(surface, cosine);
-    float alpha = max(surface.roughness * surface.roughness, SMOOTHEST);
-    Facets facets;
+    return wholeBy(facetsOf(surface, from, cosine), reflectedToward(surface, cosine), brightened);
+}
 
-    if (surface.isPolished() && surface.itsPolish().grain > 0.0)
-    {
-        Polish polish = surface.itsPolish();
-        float runs = dot(from, polish.along);
+public float leftOfWhatItMirrors(Surface surface, Lobes lobes)
+{
+    float cosine = max(dot(lobes.normal, lobes.from), 1e-3);
 
-        facets = Facets.along(
-            alphaAlongTheGrain(alpha, polish.grain),
-            alpha,
-            saturate(runs * runs / max(1.0 - cosine * cosine, 1e-6)),
-            cosine);
-    }
-    else
-    {
-        facets = Facets.of(alpha, surface.roughness, cosine);
-    }
-
-    return wholeBy(facets, specular, brightened);
+    return 1.0 - (surface.hidesUnderASmootherCoat()
+        ? lostAmongFacets(lobes.coatAlpha, max(dot(lobes.coatNormal, lobes.from), 1e-3))
+        : facetsOf(surface, lobes.from, cosine).lost);
 }
 
 float3 wholeBy(Facets facets, float3 specular, out float3 brightened)
@@ -558,6 +566,28 @@ public float passedAmongFacets(Lobes lobes, float3 toward)
     return leaving > 0.0 ? 4.0 * arriving * leaving * maskedAlong(lobes, toward, arriving, leaving) : 0.0;
 }
 
+public float leavesFacetsToward(Lobes lobes, float3 toward)
+{
+    float leaving = dot(lobes.normal, toward);
+
+    if (leaving <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
+    float2 slants = lobes.hasAGrain()
+        ? float2(length(lobes.drawnOut(lobes.from)), length(lobes.drawnOut(toward)))
+        : float2(slantedBy(lobes.alpha, arriving), slantedBy(lobes.alpha, leaving));
+
+    return leaving * (arriving + slants.x) / (leaving * slants.x + arriving * slants.y);
+}
+
+float slantedBy(float alpha, float cosine)
+{
+    return sqrt(alpha * alpha + (1.0 - alpha * alpha) * cosine * cosine);
+}
+
 float maskedAlong(Lobes lobes, float3 toward, float arriving, float leaving)
 {
     return 0.5 / (leaving * length(lobes.drawnOut(lobes.from)) + arriving * length(lobes.drawnOut(toward)));
@@ -741,7 +771,7 @@ float densityOfTheCoat(Lobes lobes, float3 toward)
     return dot(lobes.coatNormal, toward) > 0.0 ? densityMirrored(lobes.asItsCoat(), toward) : 0.0;
 }
 
-float densityMirrored(Lobes lobes, float3 toward)
+public float densityMirrored(Lobes lobes, float3 toward)
 {
     float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
     float3 between = normalize(lobes.from + toward);

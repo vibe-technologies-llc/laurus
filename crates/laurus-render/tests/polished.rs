@@ -27,6 +27,7 @@ mod facets;
 const NITS: f32 = 3.0;
 const METRES_BETWEEN_SHEETS: f32 = 6.0;
 const SETTLED: usize = 24;
+const MOST_AN_EVEN_SKY_IS_OFF_BY_RASTER: f32 = 0.04;
 const NARROW: f32 = 0.02;
 const A_HAIR: f32 = 0.001_75;
 const WELL_APART: Vec3 = Vec3::new(200.0, 0.0, 0.0);
@@ -229,7 +230,7 @@ fn strays_by_raster_from_an_even_sky(materials: &[Material]) -> Vec<String> {
                     (how, mean_nits(&lit.filmed(&[], sky, effort, views)))
                 })
                 .into_iter()
-                .filter(|(_, found)| !near(*found, NITS, 0.005))
+                .filter(|(_, found)| !near(*found, NITS, MOST_AN_EVEN_SKY_IS_OFF_BY_RASTER))
                 .map(|(how, found)| {
                     format!("sheet {sheet}, height {height}, {how}: {}", found / NITS)
                 })

@@ -46,9 +46,9 @@ const COMPUTES: &str = "[shader(\"compute\")]\n[numthreads(";
 const LAUNCHES: &str = "[shader(\"raygeneration\")]\n";
 const GIVEN_WHETHER_READ_OR_NOT: &str = "wanted";
 const PACKED: &str = "lz4";
-const THAT_MEET_SURFACES: [&str; 10] = [
-    "basked", "beyond", "bounced", "fogged", "glazed", "glinted", "probed", "seeped", "surface",
-    "traced",
+const THAT_MEET_SURFACES: [&str; 11] = [
+    "basked", "beyond", "bounced", "fogged", "followed", "glazed", "glinted", "probed", "seeped",
+    "surface", "traced",
 ];
 const THAT_ASK_WHERE_HOLES_ARE: [&str; 11] = [
     "bathed",

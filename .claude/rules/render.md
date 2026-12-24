@@ -494,7 +494,7 @@ and how far turned from the tangent, with a picture that holds both.
 - **Everything that meets a surface knows both**, since all ask the one `Surface`: paths, mirrors
   (`what_is_coated_or_brushed_is_in_a_mirror_as_it_is_seen_straight`), probes, fog, raster. A picture of occlusion darkens a coat; a decal, a puddle and snow cover both; rain smooths a coat, fills its relief, and hides a grain, and
   what is coated soaks less (`snow_hides_a_coat_and_a_grain_and_what_is_wet_keeps_its_coat_and_loses_its_grain`). What transmits, water and the covers of a terrain have neither.
-- **By raster a coat asks the probes and the sky a second time**, along its own mirrored way, and the screen is searched for the smoother of the two alone (`aired`). Along a grain the sky is asked five times,
+- **By raster a coat asks the probes and the sky a second time**, along its own mirrored way, and the screen is searched and a ray sent for the smoother of the two alone (`Mirror`). Along a grain the sky is asked five times,
   at leans that share the facets evenly (`LEANS_ALONG_A_GRAIN`), each weighed by what passes among them, and the probes once.
 - **A world without any runs programs with neither in them** (`KNOWS_NOTHING_POLISHED`, beside those of a sheen and of light that seeps in `Uncommonly`), is the same to the bit, and the same but for rounding beside a thing that has one
   (`what_is_not_polished_is_the_same_to_the_bit_and_to_a_rounding_where_another_is`). There is no program that knows of a sheen and of no coat, which would double what is compiled.
@@ -503,7 +503,7 @@ How true they are:
 
 | | traced to the end | played | by raster |
 |---|---|---|---|
-| a coat over white paint, white metal and brushed white metal, in an even glow or under an even sky (`a_coat_over_white_cannot_be_told_from_an_even_glow_however_rough_or_slanted`, `what_is_coated_or_has_a_grain_is_as_bright_by_raster_as_the_even_sky_it_lies_under`) | 2 % | 5.5 %, most where a smooth coat lies over what is dull and mirrors all | 0.5 % |
+| a coat over white paint, white metal and brushed white metal, in an even glow or under an even sky (`a_coat_over_white_cannot_be_told_from_an_even_glow_however_rough_or_slanted`, `what_is_coated_or_has_a_grain_is_as_bright_by_raster_as_the_even_sky_it_lies_under`) | 2 % | 5.5 %, most where a smooth coat lies over what is dull and mirrors all | 4 % |
 | white with a grain of any turn, the same (`a_white_metal_with_a_grain_cannot_be_told_from_an_even_glow_however_it_is_turned`) | 2.5 % | 4.5 % | 0.5 % |
 | the sun and a lamp (`a_highlight_drawn_out_along_a_grain_is_as_bright_as_worked_out`, `a_highlight_on_a_coat_is_as_bright_as_worked_out_and_is_taken_from_what_lies_beneath`, `a_coat_with_a_relief_of_its_own_mirrors_by_it_and_leaves_what_lies_beneath_level`), against arithmetic | 3 % | 3 % | 3 %, and what the probes add, up to 0.04 of white |
 | in a mirror | 2 % | 2 % | |
@@ -988,7 +988,7 @@ once and nothing of colour is written twice.
   those of its cells by what it gives is asked of its map for all of them, and at every fourth what comes from around of the probes; a murk colours what it sends on. `aired` lays it over the
   picture by what each pixel has met, as `composed` does. The way of the light to a surface goes through the fog too, and the rays of a probe see it glow, so its light goes
   round. Held to the tracer: shafts beside a roof under the sun and under a lamp to within 4 %
-  (`light_falls_in_shafts_through_dust_as_traced`), as is dust under sixty lamps too far to tell apart
+  (`light_falls_in_shafts_through_dust_as_traced`), as is, to within 5 %, dust under sixty lamps too far to tell apart
   (`many_lamps_too_far_to_tell_apart_light_the_dust_together_as_traced`), two murks of two colours, a dense one
   among them, to within 13 %, and darker, since light that goes round within one is known no finer than the probes are apart.
   - **What it costs is how many lamps it visits**, not their maps, so four steps are worked out at once for each lamp (`StepsOfTheEye`) and few lamps are visited: a cell also keeps a
@@ -1006,13 +1006,18 @@ once and nothing of colour is written twice.
   0.16 ms of 1.29 in the yard of `scenes/weather.toml`. And
   ground the sun grazes, below `COSINE_A_MAP_IS_TOO_COARSE_FOR`: the lift that keeps a map from shading its own surface there clears the very rise that shades it, so
   hills in deep shade showed their triangles. A pixel of neither kind asks for nothing.
-- **A mirror shows the screen, and the probes past it** (`aired`, `shared/glanced.slang`). `shone` gives each surface what the probes know ahead of its mirror
-  (`ahead`), and `aired` goes along the mirrored ray over the depths of the picture and puts what it meets there in the place of that: the light of this very frame. At most 32
-  steps, crowded toward the start, then halved to the crossing. The ray leaves by the lobe of the surface, so a rough one is blurred as it should be, and
-  past `ROUGHEST_GLANCED` nothing is looked for. A ray that ends over open sky meets the sky, sharp for what is smooth. No fog lies before the sky it shows. What is behind something nearer, seen from its back or
-  past the edge is left to the probes, faded over the last of the picture, so a mirror never makes up what it does not know. Efforts without bounces have neither.
-  Held to the tracer (`glanced` tests): what stands on a polished floor is mirrored to within 8 % together, and what is past the
-  edge of the screen is there in a dull floor to within 16 %.
+- **A mirror shows the screen, and past it what a ray finds** (`glimpsed`, `followed`, `aired`, `shared/glanced.slang`). `shone` gives each surface what the probes know ahead of its mirror
+  (`ahead`), and `aired` puts what the two passes before it found in the place of that. What mirrors little for how dull it is (`LEAST_MIRRORED_DULLY`), or is rougher than `ROUGHEST_GLANCED`, keeps the probes.
+  - **`glimpsed` goes along the mirrored way over the depths of the picture**, for what is smooth: at most 32 steps, crowded toward the start, then halved to the crossing, the light being that of this very frame. What is
+    behind something nearer, seen from its back or past the edge is left to the ray, faded over the last of the picture.
+  - **`followed` sends one ray where that knew nothing, and for all that is dull** (`seenAlong` of `shared/gazing.slang`, as `beyond` has it). It takes the picture's own light where what it meets is seen there; else it is lit by one light of
+    the tree, by the sun and by the probes. A still picture asks every pixel, a played one a pixel in four by turns, and `aired` gathers eight of those that lie and face alike.
+  - **What glows is also drawn for by its light where the mirror is dull**, weighed against the ray as a path does (`litByWhatGlows`), or a neon tube would be all sparks. A lamp drawn so gives what `shone` left out past its reach
+    (`leftPastItsReach`), so its glint goes on. Played, a sharp mirror is asked in the middle of its lobe alone.
+  - **Haze and fog lie before all it shows** (`Before` of `shared/mapped.slang`), lit by the sun and the probes but by no lamp. Fog under the open sky takes of the sky what its phase would and of the sun what thick fog spreads (`skyInTheFogBy`), in shafts and probes too.
+  - Held to the tracer (`glanced` tests), a block of the picture each: what is on the screen and past its edge, smooth and dull, what a lamp lights there, a pane with what is behind the eye and the glint of a lamp past its reach to within
+    3 % together and 8 to 10 % a block. The open sky at noon and under a low sun is within 1 % in clear air, 2 % in haze and 10 % in fog one sees a kilometre through, 20 % a block. As one looks down until a light has left the screen, its mirrored light never jumps by 3 %.
+  - It costs 1.4 ms in `scenes/bistro.toml` at 1920x1080, 9.8 ms of the device where it was 8.4 (the one scene measured, four rounds by turns).
 - **The air is laid over what was lit and mirrored** in `aired`: haze, fog and clouds.
 - **Held to the tracer, not to pictures** (`rasterized` tests): the shadow of a roof takes the sun away, as traced
   without bounces, to within 2% and leaves the sky

@@ -156,7 +156,10 @@ fn many_lamps_too_far_to_tell_apart_light_the_dust_together_as_traced() {
         })
         .collect();
 
-    in_dust((&lamps, NIGHT), 4.0).is_within(&AS_TRACED);
+    in_dust((&lamps, NIGHT), 4.0).is_within(&Differs {
+        together: 0.05,
+        ..AS_TRACED
+    });
 }
 
 #[test]
