@@ -10,6 +10,9 @@ import shared.viewed;
 import shared.world;
 
 static const float ALPHA_THAT_SMOOTHS_THE_SKY = 0.3;
+static const float SHARE_OF_THE_GRAIN_A_TAP_SMOOTHS = 0.25;
+static const uint TAPS_ALONG_A_GRAIN = 5;
+static const float LEANS_ALONG_A_GRAIN[TAPS_ALONG_A_GRAIN] = { -1.3333, -0.4364, 0.0, 0.4364, 1.3333 };
 
 [[vk::binding(21, 0)]] public StructuredBuffer<float4> harmonics;
 
@@ -50,7 +53,39 @@ public float3 skyMirrored(float3 mirrored, float alpha)
     return lerp(sharp, skyBy(mirrored, spread), smoothed);
 }
 
+public float3 skyMirroredBy(Lobes lobes, float3 mirrored)
+{
+    if (!lobes.hasAGrain())
+    {
+        return skyMirrored(mirrored, lobes.alpha);
+    }
+
+    float narrowed = max(lobes.alpha, lobes.alphaAlong * SHARE_OF_THE_GRAIN_A_TAP_SMOOTHS);
+    float3 sum = 0.0;
+    float together = 0.0;
+
+    for (uint tap = 0; tap < TAPS_ALONG_A_GRAIN; tap++)
+    {
+        float3 leaned = lobes.normal + lobes.along * (lobes.alphaAlong * LEANS_ALONG_A_GRAIN[tap]);
+        float3 toward = reflect(-lobes.from, normalize(leaned));
+        float leaves = max(dot(lobes.from, leaned), 0.0) * passedAmongFacets(lobes, toward);
+
+        if (leaves > 0.0)
+        {
+            sum += skyMirrored(toward, narrowed) * leaves;
+            together += leaves;
+        }
+    }
+
+    return together > 0.0 ? sum / together : skyMirrored(mirrored, narrowed);
+}
+
 public float3 mirroringOf(Surface surface, Lobes lobes)
 {
+    if (surface.isPolished())
+    {
+        return lobes.whole;
+    }
+
     return surface.transmission > 0.0 ? float3(lobes.reflected) : specularShareOf(surface, lobes.from);
 }

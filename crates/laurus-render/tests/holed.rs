@@ -407,10 +407,12 @@ fn a_line_let_down_and_the_line_drawn_around_a_thing_go_by_the_holes_its_code_cu
 }
 
 #[test]
-fn only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen() {
+fn only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen_a_coat_or_a_grain() {
     let plain = include_str!("slang/plain.slang");
     let soft = plain.replace("surface.glow = my.glow;", "surface.sheen = my.glow;");
     let seeping = plain.replace("surface.glow = my.glow;", "surface.seeps = my.glow.x;");
+    let coated = plain.replace("surface.glow = my.glow;", "surface.coat = my.glow.x;");
+    let grained = plain.replace("surface.glow = my.glow;", "surface.grain = my.glow.x;");
     let is = |text: &str| {
         let code = code_of(text);
 
@@ -420,13 +422,32 @@ fn only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen() {
             code.lets_through(),
             code.sheens(),
             code.seeps(),
+            code.coats(),
+            code.grains(),
         ]
     };
 
-    assert_eq!(is(HOLED), [true, false, true, false, false]);
-    assert_eq!(is(BY_A_VALUE), [true, false, false, false, false]);
-    assert_eq!(is(BY_THE_CLOCK), [true, true, false, false, false]);
-    assert_eq!(is(&soft), [false, false, false, true, false]);
-    assert_eq!(is(&seeping), [false, false, false, false, true]);
-    assert_eq!(is(plain), [false; 5]);
+    assert_eq!(is(HOLED), [true, false, true, false, false, false, false]);
+    assert_eq!(
+        is(BY_A_VALUE),
+        [true, false, false, false, false, false, false]
+    );
+    assert_eq!(
+        is(BY_THE_CLOCK),
+        [true, true, false, false, false, false, false]
+    );
+    assert_eq!(is(&soft), [false, false, false, true, false, false, false]);
+    assert_eq!(
+        is(&seeping),
+        [false, false, false, false, true, false, false]
+    );
+    assert_eq!(
+        is(&coated),
+        [false, false, false, false, false, true, false]
+    );
+    assert_eq!(
+        is(&grained),
+        [false, false, false, false, false, false, true]
+    );
+    assert_eq!(is(plain), [false; 7]);
 }

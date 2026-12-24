@@ -249,6 +249,7 @@ public void isLeftWhite(inout Surface surface)
     surface.letsThrough = 0.0;
     surface.sheen = 0;
     surface.seeps = 0;
+    surface.polish = 0;
 }
 
 void emergesAt(inout Surface surface, Emerging emerging, float3 along, float width)

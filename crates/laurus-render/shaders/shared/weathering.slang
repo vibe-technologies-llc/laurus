@@ -184,6 +184,19 @@ public float2 leansByTheRain(float2 aside, float metresAcross)
 void soaks(inout Surface surface, Bared bared, Under under, float wet)
 {
     float porous = smoothstep(POROUS_FROM, POROUS_WHOLLY_FROM, surface.roughness) * (1.0 - bared.metalness);
+
+    if (surface.isPolished())
+    {
+        Polish polish = surface.itsPolish();
+        float smoothedAbove = max(polish.coatRoughness * WET_IS_AS_ROUGH_BY, LEAST_ROUGH_WET);
+
+        porous *= 1.0 - polish.coat;
+        polish.coatRoughness = lerp(polish.coatRoughness, min(smoothedAbove, polish.coatRoughness), wet);
+        polish.coatNormal = normalize(lerp(polish.coatNormal, under.smooth, wet * WET_LEVELS_RELIEF));
+        polish.grain *= 1.0 - wet;
+        surface.isPolishedAs(polish);
+    }
+
     float givesBack = lerp(WET_AND_DENSE_GIVES_BACK, WET_AND_POROUS_GIVES_BACK, porous);
     float smoothed = max(surface.roughness * WET_IS_AS_ROUGH_BY, LEAST_ROUGH_WET);
 
@@ -200,6 +213,7 @@ void lieUnderWater(inout Surface surface, Under under, float covered)
 
     surface.diffuse *= lerp(1.0, A_PUDDLE_GIVES_BACK, covered);
     surface.showsOfItsSheen(1.0 - covered);
+    surface.showsOfItsPolish(1.0 - covered, 1.0 - covered);
     surface.showsOfWhatSeeps(1.0, lerp(1.0, A_PUDDLE_GIVES_BACK, covered));
     surface.specular = lerp(surface.specular, float3(REFLECTED_BY_WATER), covered);
     surface.roughness = lerp(surface.roughness, A_PUDDLE_IS_AS_ROUGH_AS, covered);
@@ -235,6 +249,7 @@ void liesUnderSnow(inout Surface surface, Under under, float metres)
     surface.roughness = lerp(surface.roughness, SNOW_IS_AS_ROUGH_AS, covered);
     surface.letsThrough *= 1.0 - covered;
     surface.showsOfItsSheen(1.0 - covered);
+    surface.showsOfItsPolish(1.0 - covered, 1.0 - covered);
     surface.showsOfWhatSeeps(1.0 - covered, 1.0);
     surface.normal = normalize(lerp(
         surface.normal,

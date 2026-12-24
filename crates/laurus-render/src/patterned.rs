@@ -46,7 +46,7 @@ impl<T> Spared<T> {
     }
 
     pub const fn by(&self, readied: &Readied) -> &T {
-        if readied.lookout.is_some() || readied.shows.sheens || readied.shows.seeps {
+        if readied.lookout.is_some() || readied.shows.is_anything() {
             &self.whole
         } else if readied.throws_patterns {
             &self.of_patterns_alone

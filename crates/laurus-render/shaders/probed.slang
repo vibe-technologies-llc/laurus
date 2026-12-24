@@ -51,7 +51,8 @@ float3 givenBackBy(Surface surface, float3 along, float far)
     Heard heard = heardAround(asked, frame.exposure);
     float3 beyond = heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
     float3 whole = lobes.diffuse
-        + surface.specular * (lobes.shareOfSpecular * leftBeneath(lobes.sheen));
+        + surface.specular * (lobes.shareOfSpecular * leftBeneath(lobes.sheen) * (1.0 - lobes.coatWhole))
+        + lobes.coatWhole;
 
     return (heard.around + beyond) * (whole * (1.0 - lobes.letsThrough) + lobes.sheen)
         + (heard.behind + beyond) * lobes.diffuse * lobes.letsThrough;
@@ -152,6 +153,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
 
         look.far = min(look.far, crossed);
         surface.roughness = max(surface.roughness, LEAST_ROUGH);
+        surface.isDulledTo(LEAST_ROUGH);
 
         Lobes lobes = lobesOf(surface, -along);
 

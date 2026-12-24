@@ -70,12 +70,12 @@ Returned returned<let LIGHT_SEEPS : bool>(uint instance, Surface surface, Lobes 
 
     found.kept = kept;
 
-    if (surface.roughness < SMOOTH_AS_A_MIRROR)
+    if (mirrorsSharply(surface))
     {
-        float scattered = luminance(softOf(lobes, next.toward));
+        float scattered = luminance(softOf(lobes, next.toward) + dulledOf(lobes, next.toward));
 
-        found.kept = lerp(1.0, kept, scattered / max(scattered + luminance(specularOf(lobes, next.toward)), 1e-9));
-        found.sharp = arriving * specularOf(lobes, next.toward) / next.density;
+        found.kept = lerp(1.0, kept, scattered / max(scattered + luminance(mirroredOf(lobes, next.toward)), 1e-9));
+        found.sharp = arriving * mirroredOf(lobes, next.toward) / next.density;
     }
 
     found.bounce.place = ray.from + ray.along * along.far;

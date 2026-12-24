@@ -35,6 +35,8 @@ const CUTS_IN_TIME: &str = "laurusCutInTime";
 const LETS_THROUGH: &str = "laurusLets";
 const SHEENS: &str = "laurusSheens";
 const SEEPS: &str = "laurusSeeps";
+const COATS: &str = "laurusCoats";
+const GRAINS: &str = "laurusGrains";
 const SEAM: Seam = Seam {
     works: Signature {
         name: "laurusWorks",
@@ -142,6 +144,21 @@ const SEAM: Seam = Seam {
                 Passed::Float(1),
             ],
         },
+        Signature {
+            name: COATS,
+            gives: Passed::Float(1),
+            takes: &[
+                Passed::Float(1),
+                Passed::Float(1),
+                Passed::Float(3),
+                Passed::Float(1),
+            ],
+        },
+        Signature {
+            name: GRAINS,
+            gives: Passed::Float(1),
+            takes: &[Passed::Float(1), Passed::Float(3), Passed::Float(1)],
+        },
     ],
 };
 
@@ -186,6 +203,14 @@ impl SurfaceCode {
 
     pub fn seeps(&self) -> bool {
         self.0.asks_for(&SEAM, SEEPS)
+    }
+
+    pub fn coats(&self) -> bool {
+        self.0.asks_for(&SEAM, COATS)
+    }
+
+    pub fn grains(&self) -> bool {
+        self.0.asks_for(&SEAM, GRAINS)
     }
 }
 

@@ -175,6 +175,13 @@ public struct Place
         return within(normal);
     }
 
+    public float3 alongTurned(float degrees)
+    {
+        float turned = radians(degrees);
+
+        return tangent * cos(turned) + bitangent * sin(turned);
+    }
+
     float3 standsAt(uint corner)
     {
         float4 stands = float4(laurusCorner(cornersAt, corner), 1.0);
@@ -411,6 +418,11 @@ public struct Surface
     public float seeps;
     public float3 seepsMillimetres;
     public float seepsForward;
+    public float coat;
+    public float coatRoughness;
+    public float3 coatNormal;
+    public float grain;
+    public float3 grainAlong;
 
     public __init(Place place)
     {
@@ -428,6 +440,11 @@ public struct Surface
         seeps = 0.0;
         seepsMillimetres = 10.0;
         seepsForward = 0.0;
+        coat = 0.0;
+        coatRoughness = 0.05;
+        coatNormal = place.normal;
+        grain = 0.0;
+        grainAlong = place.tangent;
     }
 };
 
@@ -626,6 +643,11 @@ public Surface surfaced(
     surface.seeps = 0.0;
     surface.seepsMillimetres = 10.0;
     surface.seepsForward = 0.0;
+    surface.coat = 0.0;
+    surface.coatRoughness = 0.05;
+    surface.coatNormal = 0.0;
+    surface.grain = 0.0;
+    surface.grainAlong = 0.0;
 
     return surface;
 }
@@ -649,6 +671,11 @@ public Surface layered(Surface under, Surface over, float share)
     surface.seeps = lerp(under.seeps, over.seeps, part);
     surface.seepsMillimetres = lerp(under.seepsMillimetres, over.seepsMillimetres, part);
     surface.seepsForward = lerp(under.seepsForward, over.seepsForward, part);
+    surface.coat = lerp(under.coat, over.coat, part);
+    surface.coatRoughness = lerp(under.coatRoughness, over.coatRoughness, part);
+    surface.coatNormal = lerp(under.coatNormal, over.coatNormal, part);
+    surface.grain = lerp(under.grain, over.grain, part);
+    surface.grainAlong = lerp(under.grainAlong, over.grainAlong, part);
 
     return surface;
 }
@@ -730,6 +757,18 @@ public float laurusSheens(float3 colour, float roughness, float metal)
 public float laurusSeeps(float3 metres, float share, float forward, float metal)
 {
     return dot(metres, float3(share, forward, metal));
+}
+
+[noinline]
+public float laurusCoats(float strength, float roughness, float3 normal, float metal)
+{
+    return dot(normal, float3(strength, roughness, metal));
+}
+
+[noinline]
+public float laurusGrains(float strength, float3 along, float metal)
+{
+    return dot(along, float3(strength)) * metal;
 }
 
 public struct WordsOf<let COUNT : uint>

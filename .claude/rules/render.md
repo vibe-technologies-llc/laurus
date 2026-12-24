@@ -446,7 +446,7 @@ say a `Sheen` over all the layers it has: a colour and a roughness, each times a
 
 - **What most materials have none of lies in a row of its own** (`world/uncommon.rs`, `Uncommon`): the row every material has stays
   as it was, marked `UNCOMMON`, and names a second row of the same table by the number that a terrain's material keeps its ground in, since none is both. So a material
-  that has none of it costs neither room nor a read. A second row has 21 words left, and that is where a further layer of a few materials belongs, not in the
+  that has none of it costs neither room nor a read. A second row has 11 words left, and that is where a further layer of a few materials belongs, not in the
   row of all. It is written, dressed anew, worn over another and let go with its own
   (`a_sheen_is_put_on_and_taken_off_with_the_materials_that_say_it`).
 - **In the G-buffer it is a picture more, of 32 bits**: the roots of its colour in eight bits each and its roughness in eight (`packedSheen`).
@@ -467,7 +467,64 @@ What it costs, on a Radeon RX 9070 XT at 2560 by 1440 walked through, in ms a fr
 
 The programs made twice take a third more of the processor's time to compile, once on a machine.
 
-- **Not there**: glTF's fibres that let light through the cloth itself, threads that run one way (satin is only smooth here, its highlight round and not drawn out), and a sheen on glass.
+- **Not there**: glTF's fibres that let light through the cloth itself, and a sheen on glass. Threads that run one way are a grain (*Coats and grains*).
+
+### Coats and grains
+
+Lacquer, varnish and the clear over car paint mirror sharply over what is rough beneath, and brushed metal, hair-lined steel and satin draw what
+they mirror out along one way. A `Material` may say a `Coat`: how much of it there is, how rough, and a relief of its own, each with a picture; and a `Grain`: how strong
+and how far turned from the tangent, with a picture that holds both.
+
+- **A coat is that of glTF**: a dielectric that gives back 0.04 straight on (`REFLECTED_BY_A_COAT`), mirrored by the same facets as any surface, by its own roughness and its own
+  normal, and laid over the sheen as over the base. What it gives back, times how much of it there is, is taken from all that lies beneath
+  (`Coated`), so white under a coat stays white. Without a relief of its own it is level over the relief beneath. What glows beneath is not dimmed by it.
+- **A grain is that of glTF**: along it the facets are as rough as `alphaAlongTheGrain` says, a mix of their own roughness and the roughest there is by the square of its strength, and across it as rough as the surface is.
+  They are drawn from as they are seen (`facet`), whose density is one line
+  (`the_density_of_what_is_drawn_along_a_grain_adds_up_to_one_over_all_directions`). A mesh without a tangent shows none.
+- **What light finds only after several facets is given back along a grain too.** How much that is, and how much of an edge is seen, are polynomials over both roughnesses, the slant and how far
+  one looks along it (`LOST`, `NEARER`, in `brushed/fit.rs`, written into a Slang module by the build script), laid over the ones of a surface without
+  (`what_facets_along_a_grain_lose_and_give_at_an_edge_is_as_near_as_it_is_said_to_be`: within 5 % and 3 % of the light against facets drawn one by one).
+- **One is picked by the number that picks a sheen or a mirror** (`shareOfTheCoat`), so what has neither goes the ways it always did.
+- **What is sharp is mirrored and what is dull is scattered, wherever the two are kept apart.** Under `SMOOTH_AS_A_MIRROR` a surface repays what it mirrors and reuses only the rest. A coat and what
+  lies beneath it each have a roughness, so where only one is smooth, the other joins the scattered light and is counted in `diffuseShareOf` (`dulledOf`, `mirroredOf`); where both are of a kind both are mirrored. The
+  roughness the denoiser and the upscaler are told is that of the smoother of the two (`roughnessOfTheSmoothest`): it is whose reflection moves and may be smeared.
+- **In the G-buffer it is a picture more, of 64 bits** (`polishes`): the coat's normal in 32, how much of it there is in 7, a roughness in 8, the grain in 7 and its turn about the normal in 8, half a turn being all
+  there is. Under 256 steps of a turn a narrow highlight was seen as a fan of streaks, so a surface with a grain takes 6 bits more for it from the coat's normal, which is held in 26 there
+  (`a_grain_turned_by_a_hair_turns_its_highlight_by_a_hair`). The roughness there is the rougher of the two, as the smoother stands where every surface's does. It is a pixel wide where nothing loaded has either, and lies in the same second row as a sheen.
+- **Everything that meets a surface knows both**, since all ask the one `Surface`: paths, mirrors
+  (`what_is_coated_or_brushed_is_in_a_mirror_as_it_is_seen_straight`), probes, fog, raster. A picture of occlusion darkens a coat; a decal, a puddle and snow cover both; rain smooths a coat, fills its relief, and hides a grain, and
+  what is coated soaks less (`snow_hides_a_coat_and_a_grain_and_what_is_wet_keeps_its_coat_and_loses_its_grain`). What transmits, water and the covers of a terrain have neither.
+- **By raster a coat asks the probes and the sky a second time**, along its own mirrored way, and the screen is searched for the smoother of the two alone (`aired`). Along a grain the sky is asked five times,
+  at leans that share the facets evenly (`LEANS_ALONG_A_GRAIN`), each weighed by what passes among them, and the probes once.
+- **A world without any runs programs with neither in them** (`KNOWS_NOTHING_POLISHED`, beside those of a sheen and of light that seeps in `Uncommonly`), is the same to the bit, and the same but for rounding beside a thing that has one
+  (`what_is_not_polished_is_the_same_to_the_bit_and_to_a_rounding_where_another_is`). There is no program that knows of a sheen and of no coat, which would double what is compiled.
+
+How true they are:
+
+| | traced to the end | played | by raster |
+|---|---|---|---|
+| a coat over white paint, white metal and brushed white metal, in an even glow or under an even sky (`a_coat_over_white_cannot_be_told_from_an_even_glow_however_rough_or_slanted`, `what_is_coated_or_has_a_grain_is_as_bright_by_raster_as_the_even_sky_it_lies_under`) | 2 % | 5.5 %, most where a smooth coat lies over what is dull and mirrors all | 0.5 % |
+| white with a grain of any turn, the same (`a_white_metal_with_a_grain_cannot_be_told_from_an_even_glow_however_it_is_turned`) | 2.5 % | 4.5 % | 0.5 % |
+| the sun and a lamp (`a_highlight_drawn_out_along_a_grain_is_as_bright_as_worked_out`, `a_highlight_on_a_coat_is_as_bright_as_worked_out_and_is_taken_from_what_lies_beneath`, `a_coat_with_a_relief_of_its_own_mirrors_by_it_and_leaves_what_lies_beneath_level`), against arithmetic | 3 % | 3 % | 3 %, and what the probes add, up to 0.04 of white |
+| in a mirror | 2 % | 2 % | |
+| a sky that is no even one, against the tracer (`what_is_coated_or_brushed_mirrors_a_sky_by_raster_much_as_it_does_traced`) | | | 15 % |
+
+What it costs, on a Radeon RX 9070 XT at 2560 by 1440 walked through, in ms a frame beside other work, medians of six or seven runs in turn, before there was any and after. Where nothing has either: `scenes/bistro.toml`
+73.2 and 73.2 traced, 13.4 and 13.5 rasterized; `scenes/fabrics.toml` as it was, whose sheens are drawn by the programs that know of a coat too, 10.6 and 10.8 traced, and nothing told from noise rasterized. `scenes/polished.toml`, against the same
+with neither in its materials:
+
+| | `surface` | `lit` or `shone` | `aired` | in all |
+|---|---|---|---|---|
+| "All of it", traced | 0.33 to 0.36 | 1.82 to 1.95 | | 12.9 to 13.1 |
+| "Steel and satin", traced | 0.46 to 0.53 | 2.19 to 2.39 | | 16.2 to 16.6 |
+| "All of it", rasterized | 0.38 to 0.43 | 0.87 to 1.07 | 0.40 to 0.28 | 3.35 to 3.54 |
+| "Steel and satin", rasterized | 0.52 to 0.58 | 0.98 to 1.21 | 0.83 to 0.53 | 4.10 to 4.06 |
+
+`aired` falls in every view, all of which have the car in them: the screen is searched by its smooth coat and no longer by the rough metal beneath. Compiled with nothing cached, the programs of a world with a sheen or with materials of code take about a fifth
+more of the processor than they did.
+
+- **Not there**: a coat with a colour of its own or thin as a film, one on glass, and layers of more than one. A coat's relief does not make it rougher from afar as a surface's own does (`asset.md`), so far away it is
+  smoother than it was near. A grain changes neither the probes a raster mirror asks nor how the screen is searched for it, which go by the roughness across it.
 
 ## Reconstruction
 

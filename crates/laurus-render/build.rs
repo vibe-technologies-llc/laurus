@@ -1,5 +1,7 @@
 #[path = "src/aspect.rs"]
 mod aspect;
+#[path = "src/brushed/fit.rs"]
+mod brushed;
 #[path = "src/sheen/fit.rs"]
 mod fit;
 #[path = "src/stillness.rs"]
@@ -15,6 +17,7 @@ use std::{
 };
 
 use aspect::Aspect;
+use brushed::{LOST, NEARER, SHARE_ALONG};
 use fit::{Fitted, GIVEN, LEANT, LEAST_COSINE, LEAST_ROUGHNESS, NARROWED};
 use laurus_shader::{Binding, Program, Request};
 use lz4_flex::block::compress_prepend_size;
@@ -30,6 +33,7 @@ const COLOUR_MODULE_NAME: &str = "colour";
 const ASPECT_MODULE: &str = "generated/aspect.slang";
 const STILLNESS_MODULE: &str = "generated/stillness.slang";
 const SHEEN_MODULE: &str = "generated/sheen.slang";
+const BRUSHED_MODULE: &str = "generated/brushed.slang";
 const VOCABULARY: &str = "laurus_vk::shader";
 const WITHOUT_CODES: &str = "plain";
 const WITH_CODES: &str = "coded";
@@ -144,6 +148,17 @@ fn rows_of(name: &str, fitted: &Fitted) -> String {
         "public static const float4x4 {name} = float4x4(\n{});\n",
         rows.join(",\n")
     )
+}
+
+fn brushed() -> String {
+    [
+        format!(
+            "module brushed;\n\npublic static const float SHARE_OF_THE_GRAIN = {SHARE_ALONG:?};\n"
+        ),
+        rows_of("LOST", &LOST),
+        rows_of("NEARER", &NEARER),
+    ]
+    .concat()
 }
 
 fn sheen() -> String {
@@ -288,6 +303,7 @@ fn built() -> Result<(), Error> {
     written(&generated.join(ASPECT_MODULE), aspects())?;
     written(&generated.join(STILLNESS_MODULE), stillness())?;
     written(&generated.join(SHEEN_MODULE), sheen())?;
+    written(&generated.join(BRUSHED_MODULE), brushed())?;
 
     let [without_codes, with_codes, with_holes] =
         [WITHOUT_CODES, WITH_CODES, WITH_HOLES].map(|variant| sources.join(variant));

@@ -25,6 +25,7 @@ float4 lightOn<let LIGHT_SEEPS : bool>(uint2 layer, uint way, float2 at, float3 
     float3 toward = normalize(along);
 
     surface.transmission = 0.0;
+    surface.polish = 0;
 
     Lobes lobes = lobesOf(surface, -toward);
     float mirrored = max(lobes.reflected, 1e-3);

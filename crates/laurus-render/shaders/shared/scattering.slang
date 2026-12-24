@@ -1,9 +1,11 @@
 module scattering;
 
 import generated.colour;
+import generated.brushed;
 import generated.sheen;
 import shared.chance;
 import shared.shape;
+import shared.viewed;
 import shared.world;
 
 static const float SMOOTHEST = 0.002;
@@ -15,6 +17,7 @@ static const float WENT_THROUGH = -2.0;
 static const float LEAST_OFTEN_EITHER_WAY = 0.25;
 static const float SHARE_A_LEAF_SENDS_EVENLY = 0.25;
 static const float MEAN_SHARE_OF_AN_EDGE = 1.0 / 21.0;
+public static const float REFLECTED_BY_A_COAT = 0.04;
 
 public struct Scattered
 {
@@ -42,6 +45,63 @@ public struct Lobes
     public float shareOfSheen;
     public float sheenNarrowed;
     public float sheenLeant;
+    public float3 whole;
+    public float3 along;
+    public float alphaAlong;
+    public float coat;
+    public float coatWhole;
+    public float coatBrightened;
+    public float coatAlpha;
+    public float3 coatNormal;
+    public float shareOfTheCoat;
+    public bool mirrorsBeneath;
+    public bool mirrorsByItsCoat;
+
+    public bool hasAGrain()
+    {
+        return anyIsPolished() && alphaAlong > alpha;
+    }
+
+    public bool isCoated()
+    {
+        return anyIsPolished() && coat > 0.0;
+    }
+
+    float3 drawnOut(float3 way)
+    {
+        return float3(
+            dot(way, along) * alphaAlong,
+            dot(way, cross(normal, along)) * alpha,
+            dot(way, normal));
+    }
+
+    [mutating]
+    public void hasNoPolish()
+    {
+        along = 0.0;
+        alphaAlong = alpha;
+        coat = 0.0;
+        coatWhole = 0.0;
+        coatBrightened = 1.0;
+        coatAlpha = SMOOTHEST;
+        coatNormal = normal;
+        shareOfTheCoat = 0.0;
+        mirrorsBeneath = true;
+        mirrorsByItsCoat = false;
+    }
+
+    public Lobes asItsCoat()
+    {
+        Lobes lobes = this;
+
+        lobes.normal = coatNormal;
+        lobes.specular = REFLECTED_BY_A_COAT;
+        lobes.brightened = coatBrightened;
+        lobes.alpha = coatAlpha;
+        lobes.hasNoPolish();
+
+        return lobes;
+    }
 };
 
 struct Sheened
@@ -98,13 +158,19 @@ float3 reflectedToward(Surface surface, float cosine)
 
 float lostAmongFacets(float alpha, float cosine)
 {
+    float squared = alpha * alpha;
+
+    return lostWhereOpen(alpha, cosine / sqrt(squared + (1.0 - squared) * cosine * cosine));
+}
+
+float lostWhereOpen(float alpha, float open)
+{
     static const float3 SHUT = float3(-0.01051, 0.2127, 0.1614);
     static const float3 ROUGH = float3(0.06678, 0.06765, -0.186);
     static const float2 ROUGHER = float2(-0.0913, 0.6938);
     static const float ROUGHEST = 0.03685;
 
     float squared = alpha * alpha;
-    float open = cosine / sqrt(squared + (1.0 - squared) * cosine * cosine);
     float3 opened = float3(1.0, open, open * open);
     float lost = dot(SHUT, opened) * (1.0 - open)
         + dot(ROUGH, opened) * alpha
@@ -130,13 +196,130 @@ float reflectedAsAnEdge(float roughness, float cosine)
     return saturate(away * away * away * reflected / over);
 }
 
-float3 wholeOf(Surface surface, float cosine, out float3 brightened)
+float alphaAlongTheGrain(float alpha, float grain)
+{
+    return lerp(alpha, 1.0, grain * grain);
+}
+
+struct Facets
+{
+    float lost;
+    float ofAnEdge;
+
+    static Facets of(float alpha, float roughness, float cosine)
+    {
+        Facets facets;
+
+        facets.lost = lostAmongFacets(alpha, cosine);
+        facets.ofAnEdge = min(reflectedAsAnEdge(roughness, cosine), 1.0 - facets.lost);
+
+        return facets;
+    }
+
+    static Facets along(float alphaAlong, float alpha, float runs, float cosine)
+    {
+        float2 squares = float2(alphaAlong * alphaAlong, alpha * alpha);
+        float toward = sqrt(lerp(squares.y, squares.x, runs));
+        float open = cosine
+            / sqrt(toward * toward + (1.0 - toward * toward) * cosine * cosine);
+        float even = sqrt(dot(squares, float2(SHARE_OF_THE_GRAIN, 1.0 - SHARE_OF_THE_GRAIN)));
+        float4 drawnOut = float4(1.0, alpha, alphaAlong, alpha * alphaAlong);
+        float4 seen = float4(1.0, cosine, cosine * cosine, open);
+        float4 towardIt = float4(1.0, alphaAlong, toward, alphaAlong * alpha);
+        float4 opened = float4(1.0, cosine, open, cosine * open);
+        Facets facets;
+
+        facets.lost = saturate(
+            lostWhereOpen(even, open) + (alphaAlong - alpha) * dot(drawnOut, mul(LOST, seen)));
+
+        float away = saturate(1.0 - cosine - dot(towardIt, mul(NEARER, opened)));
+        float squared = away * away;
+
+        facets.ofAnEdge = squared * squared * away * (1.0 - facets.lost);
+
+        return facets;
+    }
+};
+
+struct Coated
+{
+    float whole;
+    float brightened;
+    float leaves;
+    float alpha;
+    float3 normal;
+
+    static Coated none()
+    {
+        Coated coated;
+
+        coated.whole = 0.0;
+        coated.brightened = 1.0;
+        coated.leaves = 1.0;
+        coated.alpha = SMOOTHEST;
+        coated.normal = 0.0;
+
+        return coated;
+    }
+
+    static Coated by(Polish polish, float3 from)
+    {
+        if (polish.coat <= 0.0)
+        {
+            return none();
+        }
+
+        Coated coated;
+        float3 brightened;
+
+        coated.normal = leaningToward(polish.coatNormal, from);
+        coated.alpha = max(polish.coatRoughness * polish.coatRoughness, SMOOTHEST);
+
+        float cosine = max(dot(coated.normal, from), 1e-3);
+        float whole = wholeBy(
+            Facets.of(coated.alpha, polish.coatRoughness, cosine),
+            float3(REFLECTED_BY_A_COAT),
+            brightened).g;
+
+        coated.whole = whole * polish.coat;
+        coated.brightened = brightened.g * polish.coat;
+        coated.leaves = 1.0 - coated.whole;
+
+        return coated;
+    }
+};
+
+float3 wholeOf(Surface surface, float3 from, float cosine, out float3 brightened)
 {
     float3 specular = reflectedToward(surface, cosine);
+    float alpha = max(surface.roughness * surface.roughness, SMOOTHEST);
+    Facets facets;
+
+    if (surface.isPolished() && surface.itsPolish().grain > 0.0)
+    {
+        Polish polish = surface.itsPolish();
+        float runs = dot(from, polish.along);
+
+        facets = Facets.along(
+            alphaAlongTheGrain(alpha, polish.grain),
+            alpha,
+            saturate(runs * runs / max(1.0 - cosine * cosine, 1e-6)),
+            cosine);
+    }
+    else
+    {
+        facets = Facets.of(alpha, surface.roughness, cosine);
+    }
+
+    return wholeBy(facets, specular, brightened);
+}
+
+float3 wholeBy(Facets facets, float3 specular, out float3 brightened)
+{
     float edge = saturate(50.0 * dot(specular, float3(1.0 / 3.0)));
-    float lost = lostAmongFacets(max(surface.roughness * surface.roughness, SMOOTHEST), cosine);
+    float lost = facets.lost;
     float once = 1.0 - lost;
-    float ofAnEdge = min(reflectedAsAnEdge(surface.roughness, cosine), once);
+    float ofAnEdge = facets.ofAnEdge;
     float3 fromAnyFacet = lerp(specular, float3(edge), MEAN_SHARE_OF_AN_EDGE);
     float leaves = sqrt(once);
 
@@ -192,9 +375,23 @@ public bool wentThrough(float far)
     return far <= WENT_THROUGH;
 }
 
+public bool mirrorsSharply(Surface surface)
+{
+    return surface.roughnessOfTheSmoothest() < SMOOTH_AS_A_MIRROR;
+}
+
 public float3 specularShareOf(Surface surface, float3 from)
 {
     float3 brightened;
+
+    if (surface.isPolished())
+    {
+        Lobes lobes = lobesOf(surface, from);
+        float3 mirrored = (lobes.mirrorsBeneath ? lobes.whole : float3(0.0))
+            + (lobes.mirrorsByItsCoat ? lobes.coatWhole : 0.0);
+
+        return max(mirrored, 1e-3);
+    }
 
     if (surface.waved)
     {
@@ -205,7 +402,7 @@ public float3 specularShareOf(Surface surface, float3 from)
 
     return surface.transmission > 0.0
         ? float3(1.0)
-        : max(wholeOf(surface, cosine, brightened) * sheenedBy(surface, cosine).leaves, 1e-3);
+        : max(wholeOf(surface, from, cosine, brightened) * sheenedBy(surface, cosine).leaves, 1e-3);
 }
 
 public float3 diffuseShareOf(Surface surface, float3 from)
@@ -217,9 +414,21 @@ public float3 diffuseShareOf(Surface surface, float3 from)
         return max(lobes.through + luminance(lobes.diffuse), 1e-3);
     }
 
+    if (surface.isPolished())
+    {
+        Lobes lobes = lobesOf(surface, from);
+        float3 seeped = surface.letsLightSeep()
+            ? Seeping.of(surface.seeps).gives() * passedBeneath(surface, from)
+            : float3(0.0);
+        float3 dulled = (lobes.mirrorsBeneath ? float3(0.0) : lobes.whole)
+            + (lobes.isCoated() && !lobes.mirrorsByItsCoat ? lobes.coatWhole : 0.0);
+
+        return max(lobes.diffuse + seeped + lobes.sheen + dulled, 1e-3);
+    }
+
     float cosine = max(dot(surface.normal, from), 1e-3);
     float3 brightened;
-    float3 whole = wholeOf(surface, cosine, brightened);
+    float3 whole = wholeOf(surface, from, cosine, brightened);
     float3 scatters = surface.letsLightSeep()
         ? surface.diffuse + Seeping.of(surface.seeps).gives()
         : surface.diffuse;
@@ -240,14 +449,16 @@ public float3 passedBeneath(Surface surface, float3 from)
     float cosine = max(dot(surface.normal, from), 1e-3);
     float3 brightened;
 
-    return (1.0 - wholeOf(surface, cosine, brightened)) * sheenedBy(surface, cosine).leaves;
+    float3 passed = (1.0 - wholeOf(surface, from, cosine, brightened)) * sheenedBy(surface, cosine).leaves;
+
+    return surface.isPolished() ? passed * Coated.by(surface.itsPolish(), from).leaves : passed;
 }
 
 public Lobes lobesOf(Surface surface, float3 from)
 {
     float cosine = max(dot(surface.normal, from), 1e-3);
     float3 brightened;
-    float3 whole = wholeOf(surface, cosine, brightened);
+    float3 whole = wholeOf(surface, from, cosine, brightened);
     Lobes lobes;
 
     lobes.from = from;
@@ -266,6 +477,35 @@ public Lobes lobesOf(Surface surface, float3 from)
     lobes.sheen = sheened.gives;
     lobes.sheenNarrowed = sheened.narrowed;
     lobes.sheenLeant = sheened.leant;
+
+    lobes.hasNoPolish();
+
+    float ofTheCoat = 0.0;
+
+    if (surface.isPolished())
+    {
+        Polish polish = surface.itsPolish();
+        Coated coated = Coated.by(polish, from);
+        bool isSharpBeneath = surface.roughness < SMOOTH_AS_A_MIRROR;
+        bool isSharpAbove = polish.coat > 0.0 && polish.coatRoughness < SMOOTH_AS_A_MIRROR;
+
+        lobes.along = polish.along;
+        lobes.alphaAlong = alphaAlongTheGrain(lobes.alpha, polish.grain);
+        lobes.coat = polish.coat;
+        lobes.coatWhole = coated.whole;
+        lobes.coatBrightened = coated.brightened;
+        lobes.coatAlpha = coated.alpha;
+        lobes.coatNormal = coated.normal;
+        lobes.mirrorsBeneath = isSharpBeneath || !isSharpAbove;
+        lobes.mirrorsByItsCoat = polish.coat > 0.0 && (isSharpAbove || !isSharpBeneath);
+        ofTheCoat = coated.whole;
+        whole *= coated.leaves;
+        lobes.brightened *= coated.leaves;
+        lobes.diffuse *= coated.leaves;
+        lobes.sheen *= coated.leaves;
+    }
+
+    lobes.whole = whole;
 
     float once = lobes.alpha > SMOOTHEST
         ? whole.g
@@ -291,6 +531,14 @@ public Lobes lobesOf(Surface surface, float3 from)
         ? clamp(ofSheen / (ofSheen + together), LEAST_SHARE_OF_A_LOBE, 1.0 - LEAST_SHARE_OF_A_LOBE)
         : 0.0;
 
+    if (ofTheCoat > 0.0)
+    {
+        lobes.shareOfTheCoat = clamp(
+            ofTheCoat / (ofTheCoat + ofSheen + together),
+            LEAST_SHARE_OF_A_LOBE,
+            1.0 - LEAST_SHARE_OF_A_LOBE);
+    }
+
     return lobes;
 }
 
@@ -300,6 +548,31 @@ float spread(float alpha, float cosine)
     float part = cosine * cosine * (squared - 1.0) + 1.0;
 
     return squared / (PI * part * part);
+}
+
+public float passedAmongFacets(Lobes lobes, float3 toward)
+{
+    float leaving = dot(lobes.normal, toward);
+    float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
+
+    return leaving > 0.0 ? 4.0 * arriving * leaving * maskedAlong(lobes, toward, arriving, leaving) : 0.0;
+}
+
+float maskedAlong(Lobes lobes, float3 toward, float arriving, float leaving)
+{
+    return 0.5 / (leaving * length(lobes.drawnOut(lobes.from)) + arriving * length(lobes.drawnOut(toward)));
+}
+
+float spreadAlong(Lobes lobes, float3 between)
+{
+    float3 beside = cross(lobes.normal, lobes.along);
+    float3 leans = float3(
+        dot(between, lobes.along) / lobes.alphaAlong,
+        dot(between, beside) / lobes.alpha,
+        dot(between, lobes.normal));
+    float part = dot(leans, leans);
+
+    return 1.0 / (PI * lobes.alphaAlong * lobes.alpha * part * part);
 }
 
 float shadowed(float alpha, float cosine)
@@ -320,12 +593,38 @@ public float3 specularOf(Lobes lobes, float3 toward)
     }
 
     float3 between = normalize(lobes.from + toward);
+
+    if (lobes.hasAGrain())
+    {
+        return reflectedHead(lobes.specular, dot(between, toward)) * lobes.brightened
+            * (spreadAlong(lobes, between) * maskedAlong(lobes, toward, arriving, leaving) * leaving);
+    }
+
     float squared = lobes.alpha * lobes.alpha;
     float masked = 0.5 / (leaving * sqrt(squared + (1.0 - squared) * arriving * arriving)
         + arriving * sqrt(squared + (1.0 - squared) * leaving * leaving));
 
     return reflectedHead(lobes.specular, dot(between, toward)) * lobes.brightened
         * (spread(lobes.alpha, saturate(dot(lobes.normal, between))) * masked * leaving);
+}
+
+public float3 coatOf(Lobes lobes, float3 toward)
+{
+    return lobes.isCoated() ? specularOf(lobes.asItsCoat(), toward) : float3(0.0);
+}
+
+public float3 mirroredOf(Lobes lobes, float3 toward)
+{
+    float3 beneath = lobes.mirrorsBeneath ? specularOf(lobes, toward) : float3(0.0);
+
+    return lobes.mirrorsByItsCoat ? beneath + coatOf(lobes, toward) : beneath;
+}
+
+public float3 dulledOf(Lobes lobes, float3 toward)
+{
+    float3 beneath = lobes.mirrorsBeneath ? float3(0.0) : specularOf(lobes, toward);
+
+    return lobes.isCoated() && !lobes.mirrorsByItsCoat ? beneath + coatOf(lobes, toward) : beneath;
 }
 
 public float diffusedToward(Lobes lobes, float3 toward)
@@ -420,22 +719,45 @@ public float3 softOf(Lobes lobes, float3 toward)
 
 public float3 scatteredBy(Lobes lobes, float3 toward)
 {
-    return softOf(lobes, toward) + specularOf(lobes, toward);
+    float3 beneath = softOf(lobes, toward) + specularOf(lobes, toward);
+
+    return lobes.isCoated() ? beneath + coatOf(lobes, toward) : beneath;
 }
 
 public float densityOf(Lobes lobes, float3 toward)
 {
     float beneath = densityBeneathTheSheen(lobes, toward);
-
-    return lobes.shareOfSheen > 0.0
+    float under = lobes.shareOfSheen > 0.0
         ? lerp(beneath, densityOfTheSheen(lobes, toward), lobes.shareOfSheen)
         : beneath;
+
+    return lobes.shareOfTheCoat > 0.0
+        ? lerp(under, densityOfTheCoat(lobes, toward), lobes.shareOfTheCoat)
+        : under;
+}
+
+float densityOfTheCoat(Lobes lobes, float3 toward)
+{
+    return dot(lobes.coatNormal, toward) > 0.0 ? densityMirrored(lobes.asItsCoat(), toward) : 0.0;
+}
+
+float densityMirrored(Lobes lobes, float3 toward)
+{
+    float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
+    float3 between = normalize(lobes.from + toward);
+
+    if (lobes.hasAGrain())
+    {
+        return spreadAlong(lobes, between) / (2.0 * (arriving + length(lobes.drawnOut(lobes.from))));
+    }
+
+    return spread(lobes.alpha, saturate(dot(lobes.normal, between)))
+        * shadowed(lobes.alpha, arriving) / (4.0 * arriving);
 }
 
 float densityBeneathTheSheen(Lobes lobes, float3 toward)
 {
     float leaving = dot(lobes.normal, toward);
-    float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
     float diffused = densityOfTheDiffused(lobes, toward);
 
     if (leaving <= 0.0)
@@ -443,14 +765,10 @@ float densityBeneathTheSheen(Lobes lobes, float3 toward)
         return diffused * (1.0 - lobes.shareOfSpecular);
     }
 
-    float3 between = normalize(lobes.from + toward);
-    float visible = spread(lobes.alpha, saturate(dot(lobes.normal, between)))
-        * shadowed(lobes.alpha, arriving) / (4.0 * arriving);
-
-    return lerp(diffused, visible, lobes.shareOfSpecular) * (1.0 - lobes.oftenThrough);
+    return lerp(diffused, densityMirrored(lobes, toward), lobes.shareOfSpecular) * (1.0 - lobes.oftenThrough);
 }
 
-float3 facet(float3 from, float alpha, float2 chance)
+float3 facet(float3 from, float2 alpha, float2 chance)
 {
     float3 stretched = normalize(float3(from.xy * alpha, from.z));
     float around = 2.0 * PI * chance.x;
@@ -466,10 +784,18 @@ public float3 facetOf(Lobes lobes, float2 chance)
     float3 first;
     float3 second;
 
-    across(lobes.normal, first, second);
+    if (lobes.hasAGrain())
+    {
+        first = lobes.along;
+        second = cross(lobes.normal, lobes.along);
+    }
+    else
+    {
+        across(lobes.normal, first, second);
+    }
 
     float3 from = float3(dot(lobes.from, first), dot(lobes.from, second), dot(lobes.from, lobes.normal));
-    float3 between = facet(from, lobes.alpha, chance);
+    float3 between = facet(from, float2(lobes.alphaAlong, lobes.alpha), chance);
 
     return first * between.x + second * between.y + lobes.normal * between.z;
 }
@@ -537,7 +863,14 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
 
     float picked = chance.one();
     float2 two = chance.two();
-    bool sheens = picked < lobes.shareOfSheen;
+    bool coats = picked < lobes.shareOfTheCoat;
+
+    if (lobes.shareOfTheCoat > 0.0)
+    {
+        picked = saturate((picked - lobes.shareOfTheCoat) / (1.0 - lobes.shareOfTheCoat));
+    }
+
+    bool sheens = !coats && picked < lobes.shareOfSheen;
 
     if (lobes.shareOfSheen > 0.0)
     {
@@ -546,14 +879,19 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
 
     bool mirrors = !sheens && picked < lobes.shareOfSpecular;
 
-    if (sheens)
+    if (coats)
+    {
+        result.toward = reflect(-lobes.from, facetOf(lobes.asItsCoat(), two));
+        result.spread = spreadOf(lobes.coatAlpha);
+    }
+    else if (sheens)
     {
         result.toward = sheenedToward(lobes, two);
     }
     else if (mirrors)
     {
         result.toward = reflect(-lobes.from, facetOf(lobes, two));
-        result.spread = spreadOf(lobes.alpha);
+        result.spread = spreadOf(lobes.hasAGrain() ? sqrt(lobes.alpha * lobes.alphaAlong) : lobes.alpha);
     }
     else
     {

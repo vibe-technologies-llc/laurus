@@ -1262,6 +1262,7 @@ impl Eye {
             sun_is_of_the_picture: sun_of_the_picture.is_some().into(),
             sheens: shows.sheens.into(),
             seeps: shows.seeps.into(),
+            polished: shows.polished.into(),
             is_seen_straight_on: is_seen_straight_on.into(),
             sun_of_the_picture: sun_of_the_picture
                 .map_or(Vec3::ZERO, |sun| sun.lux * exposure)

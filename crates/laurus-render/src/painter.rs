@@ -120,6 +120,7 @@ pub(crate) struct Surfaces {
     pub motion: Picture,
     pub sheens: Picture,
     pub seepings: Picture,
+    pub polishes: Picture,
 }
 
 pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
@@ -359,6 +360,7 @@ impl Painter {
         let where_shown = |is_shown| if is_shown { size } else { ONE_NUMBER };
         let sheens = graph.picture(where_shown(readied.shows.sheens), Format::OneUint);
         let seepings = graph.picture(where_shown(readied.shows.seeps), Format::TwoUints);
+        let polishes = graph.picture(where_shown(readied.shows.polished), Format::TwoUints);
         let room = telling.room(graph);
         let (plain, with_decals, in_weather) = world.joint().map_or(
             (
@@ -398,6 +400,7 @@ impl Painter {
             motion: pass.writes(surface::bound::MOTION, motion),
             sheens: pass.writes(surface::bound::SHEENS, sheens),
             seepings: pass.writes(surface::bound::SEEPINGS, seepings),
+            polishes: pass.writes(surface::bound::POLISHES, polishes),
         }
     }
 
@@ -543,6 +546,7 @@ impl Painter {
             .reads(traced::bound::AWAY, given.surfaces.away)
             .reads(traced::bound::SHEENS, given.surfaces.sheens)
             .reads(traced::bound::SEEPINGS, given.surfaces.seepings)
+            .reads(traced::bound::POLISHES, given.surfaces.polishes)
             .reads(
                 traced::bound::METERED,
                 given.metered.unwrap_or(given.charts.sky),

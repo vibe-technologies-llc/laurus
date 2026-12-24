@@ -143,6 +143,8 @@ public Layers layersBefore(uint2 pixel, uint2 found, float2 at, float3 along)
             break;
         }
 
+        covered.surface.polish = 0;
+
         Lobes lobes = lobesOf(covered.surface, -toward);
         float3 scatters = layers.passed * (lobes.diffuse + lobes.sheen) * alpha;
         float mirrors = luminance(layers.passed) * lobes.reflected * alpha;

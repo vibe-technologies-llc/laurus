@@ -2,7 +2,6 @@ implementing world;
 
 #include "met.slang"
 
-static const float AS_GOOD_AS_ONE = 1e-4;
 static const float NOTHING_IS = -1e38;
 static const uint ANSWERS_OF_A_CODE = 2;
 static const uint WHETHER_IT_IS_THERE = 1;
@@ -78,7 +77,6 @@ void worksOut(
     float4 glow = coded.glow;
     float metalness = saturate(coded.finish.x);
     float open = saturate(coded.finish.z);
-    float bent = dot(leaned, leaned);
 
     looks.diffuse = saturate(working(colour * (1.0 - metalness), IN_BT709)) * open;
     looks.specular = saturate(working(lerp(float3(glow.w), colour, metalness), IN_BT709)) * open;
@@ -97,14 +95,8 @@ void worksOut(
         surface.glow = 0.0;
     }
 
-    if (!isfinite(bent) || bent < 1e-12)
-    {
-        surface.normal = reached.normal;
-    }
-    else
-    {
-        surface.normal = abs(bent - 1.0) < AS_GOOD_AS_ONE ? leaned : leaned / sqrt(bent);
-    }
+    surface.normal = leanedTo(leaned, reached.normal);
+    surface.polish = anyIsPolished() ? coded.rows.zw : uint2(0);
 }
 
 void baresWhatWorkedOut(Material material, inout Bared bared)

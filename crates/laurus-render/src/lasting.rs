@@ -275,7 +275,8 @@ pub(crate) fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
         .reads(lit::bound::FACING, surfaces.facing)
         .reads(lit::bound::AWAY, surfaces.away)
         .reads(lit::bound::SHEENS, surfaces.sheens)
-        .reads(lit::bound::SEEPINGS, surfaces.seepings);
+        .reads(lit::bound::SEEPINGS, surfaces.seepings)
+        .reads(lit::bound::POLISHES, surfaces.polishes);
 }
 
 impl Before {

@@ -4,9 +4,10 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_core::{Besides, Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    CodeId, ColoursIn, Effort, Finish, Fog, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    ParcelId, PictureHolds, Placing, Reworded, RoughnessIn, Seeping, Shape, Sheen, Stillness,
-    SurfaceCode, Texels, TextureId, Textured, VOCABULARY, Value, View, Weather, Works,
+    Coat, CodeId, ColoursIn, Effort, Finish, Fog, Grain, Inside, Lamp, Loader, Material,
+    MaterialId, MeshId, ParcelId, PictureHolds, Placing, Reworded, RoughnessIn, Seeping, Shape,
+    Sheen, Stillness, SurfaceCode, Texels, TextureId, Textured, VOCABULARY, Value, View, Weather,
+    Works,
 };
 use laurus_shader::{Desk, Sources, Vocabulary, worked_out};
 
@@ -56,6 +57,7 @@ const SHARE_A_GLOW_MAY_DIFFER_BY: f32 = 0.05;
 const SHARE_A_LAMP_MAY_DIFFER_FROM_THE_PROBES_BY: f32 = 0.12;
 pub(crate) const SLIGHTLY_APART: f32 = 1e-3;
 pub(crate) const FARTHER_ONCE_RECONSTRUCTED: f32 = 5e-3;
+const ROUNDED_TO_ANOTHER_TURN: usize = 100;
 
 pub(crate) fn code_of(text: &str) -> SurfaceCode {
     let scratch = scratch();
@@ -324,12 +326,21 @@ fn seen(lit: &mut Lit, effort: Effort, frames: usize) -> Vec<[f32; 4]> {
     lit.filmed(&a_lamp(), NIGHT, effort, repeat_n(into_the_room(), frames))
 }
 
-pub(crate) fn farthest_apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
+fn each_apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> impl Iterator<Item = f32> {
     one.as_flattened()
         .iter()
         .zip(other.as_flattened())
         .map(|(one, other)| (one - other).abs() / one.abs().max(other.abs()).max(1e-3))
-        .fold(0.0, f32::max)
+}
+
+pub(crate) fn farthest_apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
+    each_apart(one, other).fold(0.0, f32::max)
+}
+
+fn how_many_are_apart(one: &[[f32; 4]], other: &[[f32; 4]], most: f32) -> usize {
+    each_apart(one, other)
+        .filter(|apart| apart.is_nan() || *apart > most)
+        .count()
 }
 
 fn are_alike(one: Vec3, other: Vec3, share: f32) -> bool {
@@ -358,7 +369,16 @@ fn is_the_picture_of_the_plain_one_in(weather: Option<Weather>) {
     are_one_picture_in(plain, coded, weather);
 }
 
-fn are_one_picture_in(mut plain: Lit, mut coded: Lit, weather: Option<Weather>) {
+fn are_one_picture_in(plain: Lit, coded: Lit, weather: Option<Weather>) {
+    are_one_picture_but_for(0, plain, coded, weather);
+}
+
+fn are_one_picture_but_for(
+    most_strays: usize,
+    mut plain: Lit,
+    mut coded: Lit,
+    weather: Option<Weather>,
+) {
     let straight = Effort {
         bounces: 0,
         ..Effort::REFERENCE
@@ -377,9 +397,13 @@ fn are_one_picture_in(mut plain: Lit, mut coded: Lit, weather: Option<Weather>) 
         let [one, other] = [&mut plain, &mut coded].map(|lit| seen(lit, effort, FRAMES));
 
         let apart = farthest_apart(&one, &other);
+        let strays = how_many_are_apart(&one, &other, most_apart);
 
         assert!(mean_nits(&one).min_element() > 0.0);
-        assert!(apart <= most_apart, "{apart} apart by {effort:?}");
+        assert!(
+            strays <= most_strays,
+            "{strays} apart, {apart} at most, by {effort:?}"
+        );
     }
 
     plain.heard_nothing();
@@ -439,6 +463,62 @@ fn a_sheen_given_by_code_is_the_one_a_material_says() {
         room(|loader| said_plainly(loader, NO_GLOW, |material| material.sheen = Some(sheen)));
 
     let [one, other] = [&mut plain, &mut cloth].map(|lit| seen(lit, Effort::REFERENCE, FRAMES));
+
+    assert!(farthest_apart(&one, &other) > 0.1);
+}
+
+#[test]
+fn a_coat_and_a_grain_given_by_code_are_those_a_material_says() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let text = PLAIN.replace(
+        "    surface.glow = my.glow;\n",
+        "    surface.glow = my.glow;\n\
+         \x20   surface.coat = 0.8;\n\
+         \x20   surface.coatRoughness = 0.2;\n\
+         \x20   surface.grain = 0.75;\n\
+         \x20   surface.grainAlong = place.alongTurned(30.0);\n",
+    );
+    let alone = |factor| Textured {
+        factor,
+        texture: None,
+    };
+    let coat = Coat {
+        strength: alone(0.8),
+        roughness: alone(0.2),
+        ..Coat::default()
+    };
+    let grain = Grain {
+        strength: alone(0.75),
+        turned: 30.0_f32.to_radians(),
+        ..Grain::default()
+    };
+
+    let polished = |material: &mut Material| {
+        material.coat = Some(coat);
+        material.grain = Some(grain);
+    };
+    let soaked = Weather {
+        wet: 0.5,
+        ..Weather::default()
+    };
+    let code = CodeId::of(&code_of(&text));
+
+    assert_ne!(text, PLAIN);
+
+    for weather in [None, Some(soaked)] {
+        let plain = room(|loader| said_plainly(loader, NO_GLOW, polished));
+        let coded = room(|loader| in_code(loader, &code, NO_GLOW));
+
+        are_one_picture_but_for(ROUNDED_TO_ANOTHER_TURN, plain, coded, weather);
+    }
+
+    let mut plain = room(|loader| plainly(loader, NO_GLOW));
+    let mut shining = room(|loader| said_plainly(loader, NO_GLOW, polished));
+
+    let [one, other] = [&mut plain, &mut shining].map(|lit| seen(lit, Effort::REFERENCE, FRAMES));
 
     assert!(farthest_apart(&one, &other) > 0.1);
 }

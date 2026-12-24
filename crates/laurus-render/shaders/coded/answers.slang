@@ -14,6 +14,10 @@ static float letsThroughByCode = 0.0;
 static float4 sheenByCode = 0.0;
 static float4 seepingByCode = 0.0;
 static float seepsForwardByCode = 0.0;
+static float2 coatByCode = 0.0;
+static float3 coatFacesByCode = 0.0;
+static float grainByCode = 0.0;
+static float3 grainRunsByCode = 0.0;
 
 bool isOfThisTable(uint texture)
 {
@@ -175,6 +179,42 @@ float laurusSeeps(float3 metres, float share, float forward, float metal)
     seepsForwardByCode = forward;
 
     return metal;
+}
+
+[noinline]
+float laurusCoats(float strength, float roughness, float3 normal, float metal)
+{
+    coatByCode = float2(strength, roughness);
+    coatFacesByCode = normal;
+
+    return metal;
+}
+
+[noinline]
+float laurusGrains(float strength, float3 along, float metal)
+{
+    grainByCode = strength;
+    grainRunsByCode = along;
+
+    return metal;
+}
+
+uint2 polishOfTheCode(Coded coded)
+{
+    if (!all(isfinite(coatByCode)) || !isfinite(grainByCode))
+    {
+        return 0;
+    }
+
+    Polish polish = Polish.none(leanedTo(coatFacesByCode, coded.normal));
+
+    polish.coat = coatByCode.x * saturate(coded.finish.z);
+    polish.coatRoughness = coatByCode.y;
+
+    polish.grain = grainByCode;
+    polish.along = leanedTo(grainRunsByCode, coded.tangent.xyz);
+
+    return polish.packedAbout(leanedTo(coded.leaned, coded.normal));
 }
 
 uint2 seepingOfTheCode()

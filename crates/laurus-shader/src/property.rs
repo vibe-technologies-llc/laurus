@@ -32,7 +32,7 @@ impl fmt::Display for Unheld {
             Self::Saying => {
                 "what is said of it is of another kind: a float takes Number(usual, least, most), a float3 \
                  Colour(red, green, blue), a bool Switch(0 or 1) and a Picture Picture(\"colour\"), \
-                 \"relief\", \"finish\" or \"data\""
+                 \"relief\", \"finish\", \"data\" or \"channels\""
             }
 
             Self::Range => "its usual value lies outside its range, or the range is none",

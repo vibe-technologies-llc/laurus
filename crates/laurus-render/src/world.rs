@@ -37,7 +37,7 @@ pub use self::{
     coded::{MOST_WORDS_OF_VALUES, PictureHolds, Reworded, Value, Works},
     outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
-    uncommon::{Seeping, Sheen},
+    uncommon::{Coat, Grain, Seeping, Sheen},
 };
 pub(crate) use self::{
     shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes},
@@ -204,6 +204,8 @@ pub struct Material {
     pub laid: Tiling,
     pub sheen: Option<Sheen>,
     pub seeps: Option<Seeping>,
+    pub coat: Option<Coat>,
+    pub grain: Option<Grain>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -492,6 +494,7 @@ impl Contents {
         let by_codes = self.coded.values().map(|coded| Uncommon {
             sheens: coded.code.code().sheens(),
             seeps: coded.code.code().seeps(),
+            polished: coded.code.code().coats() || coded.code.code().grains(),
         });
 
         iter::once(self.uncommon.shows())
@@ -619,6 +622,8 @@ impl Default for Material {
             laid: Tiling::AS_THE_CORNERS_SAY,
             sheen: None,
             seeps: None,
+            coat: None,
+            grain: None,
         }
     }
 }

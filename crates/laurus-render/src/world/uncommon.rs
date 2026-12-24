@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, iter};
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use laurus_core::MOST_SETS_BESIDE;
 use laurus_vk::Texture;
 
@@ -21,8 +21,17 @@ const METRES_SEEPED_AT: usize = 7;
 const SHARE_THAT_SEEPS_AT: usize = 10;
 const SEEPS_FORWARD_AT: usize = 11;
 const PICTURES_OF_WHAT_SEEPS_AT: [usize; 3] = [12, 13, 14];
+const COAT_AT: usize = 15;
+const ROUGHNESS_OF_A_COAT_AT: usize = 16;
+const PICTURES_OF_THE_COAT_AT: [usize; 3] = [17, 18, 19];
+const RELIEF_OF_A_COAT_AT: usize = 20;
+const GRAIN_AT: usize = 21;
+const TURN_OF_A_GRAIN_AT: usize = 22;
+const PICTURE_OF_THE_GRAIN_AT: usize = 24;
 const BITS_OF_A_SET: u32 = 3;
 const SETS_OF_THE_SHEEN: usize = 2;
+const SETS_BEFORE_THE_COAT: usize = 5;
+const SETS_BEFORE_THE_GRAIN: usize = 8;
 const FARTHEST_SEEPED: f32 = 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +52,23 @@ pub struct Seeping {
     pub forward_set: u8,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coat {
+    pub strength: Textured<f32>,
+    pub strength_set: u8,
+    pub roughness: Textured<f32>,
+    pub roughness_set: u8,
+    pub relief: Textured<f32>,
+    pub relief_set: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grain {
+    pub strength: Textured<f32>,
+    pub set: u8,
+    pub turned: f32,
+}
+
 pub(super) struct Rows {
     pub own: shaders::Material,
     pub uncommon: Option<shaders::Material>,
@@ -57,6 +83,7 @@ pub(super) struct Entered {
 pub(crate) struct Uncommon {
     pub sheens: bool,
     pub seeps: bool,
+    pub polished: bool,
 }
 
 #[derive(Default)]
@@ -100,6 +127,37 @@ impl Default for Seeping {
     }
 }
 
+impl Default for Coat {
+    fn default() -> Self {
+        let of = |factor| Textured {
+            factor,
+            texture: None,
+        };
+
+        Self {
+            strength: of(0.0),
+            strength_set: 0,
+            roughness: of(0.0),
+            roughness_set: 0,
+            relief: of(1.0),
+            relief_set: 0,
+        }
+    }
+}
+
+impl Default for Grain {
+    fn default() -> Self {
+        Self {
+            strength: Textured {
+                factor: 0.0,
+                texture: None,
+            },
+            set: 0,
+            turned: 0.0,
+        }
+    }
+}
+
 fn nothing_uncommon() -> RowWords {
     let mut words = [0; WORDS_OF_A_ROW];
 
@@ -114,6 +172,8 @@ fn pictures_at() -> impl Iterator<Item = usize> {
     PICTURES_OF_THE_SHEEN_AT
         .into_iter()
         .chain(PICTURES_OF_WHAT_SEEPS_AT)
+        .chain(PICTURES_OF_THE_COAT_AT)
+        .chain([PICTURE_OF_THE_GRAIN_AT])
 }
 
 fn sets_from<const COUNT: usize>(first: usize, sets: [u8; COUNT]) -> u32 {
@@ -180,6 +240,42 @@ impl Seeping {
     }
 }
 
+impl Coat {
+    fn enters(&self, words: &mut RowWords, textures: &[Texture]) -> Result<()> {
+        words[COAT_AT] = self.strength.factor.clamp(0.0, 1.0).to_bits();
+        words[ROUGHNESS_OF_A_COAT_AT] = self.roughness.factor.clamp(0.0, 1.0).to_bits();
+        words[RELIEF_OF_A_COAT_AT] = self.relief.factor.to_bits();
+
+        for (at, texture) in PICTURES_OF_THE_COAT_AT.into_iter().zip([
+            self.strength.texture,
+            self.roughness.texture,
+            self.relief.texture,
+        ]) {
+            words[at] = slot_among(textures, texture)?;
+        }
+
+        words[SETS_AT] |= sets_from(
+            SETS_BEFORE_THE_COAT,
+            [self.strength_set, self.roughness_set, self.relief_set],
+        );
+
+        Ok(())
+    }
+}
+
+impl Grain {
+    fn enters(&self, words: &mut RowWords, textures: &[Texture]) -> Result<()> {
+        let turned = Vec2::from_angle(self.turned).to_array().map(f32::to_bits);
+
+        words[GRAIN_AT] = self.strength.factor.clamp(0.0, 1.0).to_bits();
+        words[TURN_OF_A_GRAIN_AT..][..turned.len()].copy_from_slice(&turned);
+        words[PICTURE_OF_THE_GRAIN_AT] = slot_among(textures, self.strength.texture)?;
+        words[SETS_AT] |= sets_from(SETS_BEFORE_THE_GRAIN, [self.set]);
+
+        Ok(())
+    }
+}
+
 impl Material {
     fn has_a_solid_face(&self) -> bool {
         self.transmission <= 0.0 && self.waves <= 0.0 && self.runs.is_none()
@@ -199,11 +295,25 @@ impl Material {
         })
     }
 
+    fn coat_that_shows(&self) -> Option<&Coat> {
+        self.coat
+            .as_ref()
+            .filter(|coat| self.has_a_solid_face() && coat.strength.factor > 0.0)
+    }
+
+    fn grain_that_shows(&self) -> Option<&Grain> {
+        self.grain
+            .as_ref()
+            .filter(|grain| self.has_a_solid_face() && grain.strength.factor > 0.0)
+    }
+
     fn uncommon_row(&self, textures: &[Texture]) -> Result<Option<shaders::Material>> {
         let sheen = self.sheen_that_shows();
         let seeping = self.seeping_that_shows();
+        let coat = self.coat_that_shows();
+        let grain = self.grain_that_shows();
 
-        if sheen.is_none() && seeping.is_none() {
+        if sheen.is_none() && seeping.is_none() && coat.is_none() && grain.is_none() {
             return Ok(None);
         }
 
@@ -215,6 +325,14 @@ impl Material {
 
         if let Some(seeping) = seeping {
             seeping.enters(&mut words, textures)?;
+        }
+
+        if let Some(coat) = coat {
+            coat.enters(&mut words, textures)?;
+        }
+
+        if let Some(grain) = grain {
+            grain.enters(&mut words, textures)?;
         }
 
         Ok(Some(row_of(&words)))
@@ -272,6 +390,7 @@ impl Uncommon {
         Self {
             sheens: says(row, SHEEN_AT, 3),
             seeps: says(row, SHARE_THAT_SEEPS_AT, 1),
+            polished: says(row, COAT_AT, 1) || says(row, GRAIN_AT, 1),
         }
     }
 
@@ -279,7 +398,12 @@ impl Uncommon {
         Self {
             sheens: self.sheens || other.sheens,
             seeps: self.seeps || other.seeps,
+            polished: self.polished || other.polished,
         }
+    }
+
+    pub const fn is_anything(self) -> bool {
+        self.sheens || self.seeps || self.polished
     }
 }
 

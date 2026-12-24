@@ -15,6 +15,7 @@ public static const float MOST_LIGHT = 60000.0;
 [[vk::binding(14, 0)]] public Texture2D<float> away;
 [[vk::binding(65, 0)]] Texture2D<uint> sheens;
 [[vk::binding(67, 0)]] Texture2D<uint2> seepings;
+[[vk::binding(71, 0)]] public Texture2D<uint2> polishes;
 
 public bool lightSeepsAt(uint2 pixel)
 {
@@ -49,6 +50,12 @@ public Surface surfaceAt(uint2 pixel, float3 place)
     surface.strays = max(-shining.a, 0.0);
     surface.sheen = anyHasASheen() ? sheens[pixel] : 0;
     surface.seeps = anySeeps() ? seepings[pixel] : uint2(0);
+    surface.polish = 0;
+
+    if (anyIsPolished())
+    {
+        surface.isPolishedBeside(polishes[pixel], mirrored.a);
+    }
 
     return surface;
 }

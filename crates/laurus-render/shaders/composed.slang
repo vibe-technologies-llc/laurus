@@ -110,7 +110,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float3 scattered = scatteredLight[pixel].rgb;
         float3 mirrored = mirroredLight[pixel].rgb;
         float3 times = timesOnTheLadder(pixel, arrivingAt(pixel, scattered, mirrored), 0);
-        float3 timesMirrored = surface.roughness < SMOOTH_AS_A_MIRROR ? float3(1.0) : times;
+        float3 timesMirrored = mirrorsSharply(surface) ? float3(1.0) : times;
 
         found = surface.glow
             + sunReached[pixel].rgb * sunlightWithNothingInItsWay(surface.place, lobes)

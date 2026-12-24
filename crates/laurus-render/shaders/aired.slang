@@ -33,6 +33,13 @@ float3 mirroredBesides(uint2 pixel, Surface surface, Lobes lobes)
 {
     float3 mirroring = mirroringOf(surface, lobes);
 
+    if (surface.hidesUnderASmootherCoat())
+    {
+        mirroring = lobes.coatWhole;
+        lobes = lobes.asItsCoat();
+        surface.roughness = surface.roughnessOfTheSmoothest();
+    }
+
     if (airing.glances == 0 || surface.roughness >= ROUGHEST_GLANCED || luminance(mirroring) < LEAST_MIRRORED)
     {
         return 0.0;

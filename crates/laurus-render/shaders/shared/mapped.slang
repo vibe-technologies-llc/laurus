@@ -1025,10 +1025,25 @@ public Surrounded fromAround(Surface surface, Lobes lobes, float metresClear)
     float3 behind = heard.behind + heard.beyond * irradianceOn(-lobes.normal) / PI;
     Surrounded found;
 
-    found.ahead = heard.ahead + (heard.skyAhead + heard.beyond) * skyMirrored(mirrored, lobes.alpha);
+    found.ahead = heard.ahead + (heard.skyAhead + heard.beyond) * skyMirroredBy(lobes, mirrored);
     found.light = lobes.diffuse * lerp(around, behind, lobes.letsThrough)
         + lobes.sheen * around
         + mirroringOf(surface, lobes) * found.ahead;
+
+    if (lobes.isCoated())
+    {
+        Lobes coat = lobes.asItsCoat();
+
+        asked.normal = coat.normal;
+        asked.mirrored = reflect(-lobes.from, coat.normal);
+
+        Heard above = heardAround(asked, frame.exposure);
+        float3 mirroredAbove = above.ahead
+            + (above.skyAhead + above.beyond) * skyMirrored(asked.mirrored, coat.alpha);
+
+        found.light += lobes.coatWhole * mirroredAbove;
+        found.ahead = surface.hidesUnderASmootherCoat() ? mirroredAbove : found.ahead;
+    }
 
     return found;
 }

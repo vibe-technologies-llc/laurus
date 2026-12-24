@@ -32,7 +32,11 @@ public float3 unfolded(float2 packed)
 
 public void across(float3 normal, out float3 first, out float3 second)
 {
-    float side = signed(normal.z);
+    acrossFrom(signed(normal.z), normal, first, second);
+}
+
+public void acrossFrom(float side, float3 normal, out float3 first, out float3 second)
+{
     float a = -1.0 / (side + normal.z);
     float b = normal.x * normal.y * a;
 

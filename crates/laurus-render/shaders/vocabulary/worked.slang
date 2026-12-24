@@ -56,6 +56,14 @@ void laurusWorks(
     metal = laurusSeeps(found.seepsMillimetres * METRES_A_MILLIMETRE, found.seeps, found.seepsForward, metal);
 #endif
 
+#ifdef GIVES_A_COAT
+    metal = laurusCoats(found.coat, found.coatRoughness, found.coatNormal, metal);
+#endif
+
+#ifdef GIVES_A_GRAIN
+    metal = laurusGrains(found.grain, found.grainAlong, metal);
+#endif
+
     colour = found.colour;
     finish = float3(metal, found.roughness, found.occlusion);
     leaned = found.normal;

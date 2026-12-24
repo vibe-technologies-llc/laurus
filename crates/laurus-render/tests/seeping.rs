@@ -595,6 +595,8 @@ fn light_that_goes_no_farther_than_a_grain_leaves_as_from_a_plain_surface() {
 
     let plain = seen(Material {
         seeps: None,
+        coat: None,
+        grain: None,
         ..stuff(reflects, 0.0, Vec3::ZERO, 0.0)
     });
 

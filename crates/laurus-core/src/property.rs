@@ -6,6 +6,7 @@ pub enum PictureOf {
     Relief,
     Finish,
     Data,
+    Channels,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,7 +34,13 @@ pub struct Property {
 }
 
 impl PictureOf {
-    pub const ALL: [Self; 4] = [Self::Colour, Self::Relief, Self::Finish, Self::Data];
+    pub const ALL: [Self; 5] = [
+        Self::Colour,
+        Self::Relief,
+        Self::Finish,
+        Self::Data,
+        Self::Channels,
+    ];
 
     pub const fn name(self) -> &'static str {
         match self {
@@ -41,6 +48,7 @@ impl PictureOf {
             Self::Relief => "relief",
             Self::Finish => "finish",
             Self::Data => "data",
+            Self::Channels => "channels",
         }
     }
 

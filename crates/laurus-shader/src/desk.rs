@@ -34,12 +34,16 @@ const SAYS_ALPHA: &str = "alpha";
 const SAYS_WHAT_IT_LETS_THROUGH: &str = "letsThrough";
 const SAYS_ITS_SHEEN: &str = "sheen";
 const SAYS_HOW_MUCH_SEEPS: &str = "seeps";
+const SAYS_ITS_COAT: &str = "coat";
+const SAYS_ITS_GRAIN: &str = "grain";
 const HEEDS_THE_CLOCK: &str = "seconds";
 const CUTS: &str = "-DCUTS_BY_ITS_ALPHA";
 const CUTS_IN_TIME: &str = "-DCUTS_AS_TIME_GOES";
 const LETS_THROUGH: &str = "-DLETS_LIGHT_THROUGH";
 const GIVES_A_SHEEN: &str = "-DGIVES_A_SHEEN";
 const LETS_LIGHT_SEEP: &str = "-DLETS_LIGHT_SEEP";
+const GIVES_A_COAT: &str = "-DGIVES_A_COAT";
+const GIVES_A_GRAIN: &str = "-DGIVES_A_GRAIN";
 #[cfg(target_os = "linux")]
 const MOST_MEMORY: u64 = 4 << 30;
 
@@ -361,11 +365,15 @@ fn what_is_heeded_of(sources: &Sources) -> Vec<&'static str> {
     let seeps = sources
         .speaks_of(SAYS_HOW_MUCH_SEEPS)
         .then_some(LETS_LIGHT_SEEP);
+    let coats = sources.speaks_of(SAYS_ITS_COAT).then_some(GIVES_A_COAT);
+    let grains = sources.speaks_of(SAYS_ITS_GRAIN).then_some(GIVES_A_GRAIN);
 
     cuts.into_iter()
         .chain(lets_through)
         .chain(sheens)
         .chain(seeps)
+        .chain(coats)
+        .chain(grains)
         .collect()
 }
 

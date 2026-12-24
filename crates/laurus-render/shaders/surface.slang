@@ -17,6 +17,7 @@ import shared.world;
 [[vk::binding(11, 0)]] RWTexture2D<float4> motion;
 [[vk::binding(66, 0)]] RWTexture2D<uint> sheens;
 [[vk::binding(68, 0)]] RWTexture2D<uint2> seepings;
+[[vk::binding(72, 0)]] RWTexture2D<uint2> polishes;
 
 static const float MOST_IN_A_HALF = 60000.0;
 static const float DEEP_IN_THE_CLOUDS = 0.3;
@@ -38,7 +39,7 @@ float4 whereTheSkyWas(float3 along)
 
 float radiansOfTheSkyIn(Surface surface)
 {
-    float alpha = surface.transmission > 0.0 ? 0.0 : surface.roughness * surface.roughness;
+    float alpha = surface.transmission > 0.0 ? 0.0 : surface.roughnessOfTheSmoothest() * surface.roughnessOfTheSmoothest();
 
     return max(frame.angleOfAPixel, alpha * RADIANS_MIRRORED_FOR_AN_ALPHA);
 }
@@ -101,6 +102,11 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
             seepings[pixel] = 0;
         }
 
+        if (frame.polished != 0)
+        {
+            polishes[pixel] = 0;
+        }
+
         return;
     }
 
@@ -113,7 +119,7 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
     surface.partsWithWhatSeeps(metresOfAShownPixel(length(surface.place)));
 
     diffuse[pixel] = float4(surface.diffuse, transmissionOf(surface));
-    specular[pixel] = float4(surface.specular, surface.roughness);
+    specular[pixel] = float4(surface.specular, surface.roughnessOfTheSmoothest());
     glow[pixel] = float4(
         min(surface.glow, MOST_IN_A_HALF),
         found.y < covered.instance.coarseFrom
@@ -131,5 +137,10 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
     if (frame.seeps != 0)
     {
         seepings[pixel] = surface.seeps;
+    }
+
+    if (frame.polished != 0)
+    {
+        polishes[pixel] = surface.polishBesideTheSmoothest();
     }
 }

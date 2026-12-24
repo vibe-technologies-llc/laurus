@@ -41,6 +41,7 @@ mod pattern;
 mod patterned;
 mod pictured;
 mod plumbed;
+mod polished;
 mod posing;
 mod probed;
 mod projecting;

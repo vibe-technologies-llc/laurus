@@ -142,7 +142,7 @@ pub const SHELVES: [Shelf; 7] = [
             mark(
                 "Picture",
                 "[Picture(\"colour\")] Picture bark;",
-                "A picture, and what it holds: colour, relief, finish or data.",
+                "A picture, and what it holds: colour, relief, finish, data or channels.",
             ),
             mark(
                 "Shared",
@@ -271,6 +271,12 @@ pub const SHELVES: [Shelf; 7] = [
                 "facedBy",
                 "float2 facedBy(float3 leaned, float sharpness)",
                 "How squarely that way faces the eye, and its edge where it turns away.",
+            ),
+            of(
+                "Place",
+                "alongTurned",
+                "float3 alongTurned(float degrees)",
+                "The way pictures run across the surface, turned by that many degrees towards the way they run up; what a grain runs along.",
             ),
             of(
                 "Place",
@@ -476,6 +482,36 @@ pub const SHELVES: [Shelf; 7] = [
                 "seepsForward",
                 "float seepsForward",
                 "How much that light goes on ahead where it turns: 0 is every way alike, towards 1 straight on, below 0 back.",
+            ),
+            of(
+                "Surface",
+                "coat",
+                "float coat",
+                "How much of it lies under a clear coat that mirrors by a finish of its own, as lacquer and the clear over car paint do, from 0 to 1.",
+            ),
+            of(
+                "Surface",
+                "coatRoughness",
+                "float coatRoughness",
+                "How rough that coat is, whatever lies beneath it.",
+            ),
+            of(
+                "Surface",
+                "coatNormal",
+                "float3 coatNormal",
+                "Which way the coat faces in the world; it is the way the corners say, without the relief beneath it, until it is said.",
+            ),
+            of(
+                "Surface",
+                "grain",
+                "float grain",
+                "How far what it mirrors is drawn out along its grain, as on brushed metal and satin, from 0 to 1.",
+            ),
+            of(
+                "Surface",
+                "grainAlong",
+                "float3 grainAlong",
+                "Which way its grain runs in the world; it is the tangent until it is said.",
             ),
             alone(
                 "surfaced",
@@ -942,7 +978,7 @@ mod tests {
         "HintAttribute",
         "WordsOf",
     ];
-    const CALLED_BY_THE_JOINT: [&str; 7] = [
+    const CALLED_BY_THE_JOINT: [&str; 9] = [
         "propertiesOf",
         "placeOf",
         "laurusCut",
@@ -950,6 +986,8 @@ mod tests {
         "laurusLets",
         "laurusSheens",
         "laurusSeeps",
+        "laurusCoats",
+        "laurusGrains",
     ];
 
     fn sort_of(word: &str) -> Vec<Sort> {

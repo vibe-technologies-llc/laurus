@@ -138,6 +138,7 @@ public struct Frame
     public uint sunIsOfThePicture;
     public uint sheens;
     public uint seeps;
+    public uint polished;
     public uint isSeenStraightOn;
     public float3 sunOfThePicture;
     public Weather weather;
@@ -148,6 +149,7 @@ public struct Frame
 
 [vk::constant_id(4)] const bool KNOWS_NO_SHEEN = false;
 [vk::constant_id(5)] const bool KNOWS_NOTHING_THAT_SEEPS = false;
+[vk::constant_id(7)] const bool KNOWS_NOTHING_POLISHED = false;
 
 public bool anyHasASheen()
 {
@@ -159,9 +161,14 @@ public bool anySeeps()
     return !KNOWS_NOTHING_THAT_SEEPS && frame.seeps != 0;
 }
 
+public bool anyIsPolished()
+{
+    return !KNOWS_NOTHING_POLISHED && frame.polished != 0;
+}
+
 public bool anyIsUncommon()
 {
-    return anyHasASheen() || anySeeps();
+    return anyHasASheen() || anySeeps() || anyIsPolished();
 }
 
 public float aboveTheSea(float3 place)

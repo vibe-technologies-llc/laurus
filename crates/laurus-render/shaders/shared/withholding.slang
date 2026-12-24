@@ -3,6 +3,7 @@ module withholding;
 import shared.buffered;
 import shared.scattering;
 import shared.viewed;
+import shared.world;
 
 public static const uint PIXELS_OF_A_CELL = 32;
 public static const uint RUNGS = 8;
@@ -77,12 +78,26 @@ public struct Rungs
     }
 };
 
+bool onlyTheCoatMirrorsAt(uint2 pixel)
+{
+    return anyIsPolished()
+        && specular[pixel].a < SMOOTH_AS_A_MIRROR
+        && Polish.roughnessBeneath(polishes[pixel]) >= SMOOTH_AS_A_MIRROR;
+}
+
 public float arrivingAt(uint2 pixel, float3 scattered, float3 mirrored)
 {
     float3 scatters = scatteredColourAt(pixel);
+    float3 mirrors = specular[pixel].rgb;
 
-    return luminance(scattered * scatters + mirrored * specular[pixel].rgb)
-        / max(luminance(scatters + specular[pixel].rgb), 1e-6);
+    if (onlyTheCoatMirrorsAt(pixel))
+    {
+        scatters += mirrors;
+        mirrors = REFLECTED_BY_A_COAT;
+    }
+
+    return luminance(scattered * scatters + mirrored * mirrors)
+        / max(luminance(scatters + mirrors), 1e-6);
 }
 
 public uint2 cellsOver(uint2 size)

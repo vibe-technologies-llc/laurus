@@ -187,6 +187,21 @@ Coat coatOver(uint instance, Surface surface, uint smooth, Footprint footprint)
     return coat;
 }
 
+void isPolishedUnder(inout Surface surface, Coat coat)
+{
+    if (!surface.isPolished())
+    {
+        return;
+    }
+
+    Polish polish = surface.itsPolish();
+
+    polish.coat *= coat.bare.z;
+    polish.coatNormal = normalize(polish.coatNormal + coat.leans);
+    polish.grain *= coat.bare.z;
+    surface.isPolishedAs(polish);
+}
+
 void wears(inout Surface surface, Coat coat, Bared bared)
 {
     float metalness = bared.metalness;
@@ -205,6 +220,7 @@ void wears(inout Surface surface, Coat coat, Bared bared)
     surface.diffuse = saturate(colour * (1.0 - metalness));
     surface.specular = saturate(lerp(reflected, colour, metalness));
     surface.roughness = saturate(coat.finish.x + surface.roughness * coat.bare.z);
+    isPolishedUnder(surface, coat);
     surface.normal = normalize(surface.normal + coat.leans);
     surface.showsOfItsSheen(coat.bare.x);
     surface.showsOfWhatSeeps(coat.bare.x, 1.0);

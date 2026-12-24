@@ -66,12 +66,14 @@ public struct Bounce
 
 public float3 reusedBy(Surface surface, Lobes lobes, float3 toward)
 {
-    return surface.roughness < SMOOTH_AS_A_MIRROR ? softOf(lobes, toward) : scatteredBy(lobes, toward);
+    return mirrorsSharply(surface)
+        ? softOf(lobes, toward) + dulledOf(lobes, toward)
+        : scatteredBy(lobes, toward);
 }
 
 float3 wantedFromAnywhere(Lobes lobes)
 {
-    return (lobes.diffuse + lobes.specular + lobes.sheen) * WANTED_FROM_ANYWHERE;
+    return (lobes.diffuse + lobes.specular + lobes.sheen + lobes.coatWhole) * WANTED_FROM_ANYWHERE;
 }
 
 public float strengthOf(Bounce bounce, Surface surface, Lobes lobes)

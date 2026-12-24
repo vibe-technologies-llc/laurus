@@ -82,7 +82,7 @@ static const float LEAST_ABOVE_THE_WATER = 0.01;
 static const float STEPS_OF_A_BYTE = 255.0;
 static const uint BITS_OF_A_BYTE = 8;
 static const uint BITS_OF_THREE_BYTES = 0xffffff;
-static const uint WORDS_AN_UNCOMMON_ONE_HAS_LEFT = 21;
+static const uint WORDS_AN_UNCOMMON_ONE_HAS_LEFT = 11;
 static const float FEWEST_METRES_SEEPED = 1e-6;
 static const float DOUBLINGS_OF_THE_METRES_SEEPED = 26.0;
 static const uint BITS_OF_THE_METRES_SEEPED = 9;
@@ -94,6 +94,21 @@ static const uint ROOTS_OF_WHAT_IS_GIVEN_BACK = 0xffffff;
 static const float MOST_FORWARD_IT_SEEPS = 0.93;
 static const float WIDTHS_SEEPED_UNSEEN = 1.0 / 32.0;
 static const float WIDTHS_SEEPED_WHOLLY_SEEN = 1.0 / 8.0;
+static const uint BITS_OF_A_COAT = 7;
+static const uint BITS_OF_THE_ROUGHNESS_OF_A_COAT = 8;
+static const uint BITS_OF_A_GRAIN = 7;
+static const uint BITS_OF_THE_TURN_OF_A_GRAIN = 8;
+static const uint FINER_BITS_OF_THE_TURN_OF_A_GRAIN = 6;
+static const uint BITS_OF_A_COAT_LEANING_OVER_A_GRAIN = 13;
+static const uint FINER_TURN_FROM = 2 * BITS_OF_A_COAT_LEANING_OVER_A_GRAIN;
+static const uint TURNS_OF_A_GRAIN = 1u << (BITS_OF_THE_TURN_OF_A_GRAIN + FINER_BITS_OF_THE_TURN_OF_A_GRAIN);
+static const uint ROUGHNESS_OF_A_COAT_FROM = BITS_OF_A_COAT;
+static const uint GRAIN_FROM = ROUGHNESS_OF_A_COAT_FROM + BITS_OF_THE_ROUGHNESS_OF_A_COAT;
+static const uint TURN_OF_A_GRAIN_FROM = GRAIN_FROM + BITS_OF_A_GRAIN;
+static const uint TURNS_ABOUT_THE_UNDERSIDE = 1u << 30;
+static const uint HOLDS_THE_ROUGHNESS_BENEATH = 1u << 31;
+static const float LEAST_ALONG = 1e-6;
+static const float AS_GOOD_AS_ONE = 1e-4;
 
 public static const uint SHINES_AS_A_LAMP = 0x80000000;
 
@@ -154,6 +169,15 @@ public struct Uncommon
     public uint metresSeepedTexture;
     public uint shareThatSeepsTexture;
     public uint seepsForwardTexture;
+    public float coat;
+    public float coatRoughness;
+    public uint coatTexture;
+    public uint coatRoughnessTexture;
+    public uint coatReliefTexture;
+    public float coatRelief;
+    public float grain;
+    public float2 grainTurned;
+    public uint grainTexture;
     uint left[WORDS_AN_UNCOMMON_ONE_HAS_LEFT];
 
     uint setOf(uint use)
@@ -185,6 +209,26 @@ public struct Uncommon
     {
         return setOf(4);
     }
+
+    public uint setOfTheCoat()
+    {
+        return setOf(5);
+    }
+
+    public uint setOfTheRoughnessOfTheCoat()
+    {
+        return setOf(6);
+    }
+
+    public uint setOfTheReliefOfTheCoat()
+    {
+        return setOf(7);
+    }
+
+    public uint setOfTheGrain()
+    {
+        return setOf(8);
+    }
 };
 
 float ofAStep(uint word, uint from, uint bits)
@@ -198,6 +242,130 @@ uint toAStep(float share, uint from, uint bits)
 {
     return uint(round(saturate(share) * float((1u << bits) - 1))) << from;
 }
+
+public struct Polish
+{
+    public float coat;
+    public float coatRoughness;
+    public float3 coatNormal;
+    public float grain;
+    public float3 along;
+
+    public static Polish none(float3 normal)
+    {
+        Polish polish;
+
+        polish.coat = 0.0;
+        polish.coatRoughness = 0.0;
+        polish.coatNormal = normal;
+        polish.grain = 0.0;
+        polish.along = 0.0;
+
+        return polish;
+    }
+
+    public static Polish of(uint2 packed, float3 normal)
+    {
+        float3 first;
+        float3 second;
+
+        acrossFrom((packed.y & TURNS_ABOUT_THE_UNDERSIDE) != 0 ? -1.0 : 1.0, normal, first, second);
+
+        uint coarse = (packed.y >> TURN_OF_A_GRAIN_FROM) & ((1u << BITS_OF_THE_TURN_OF_A_GRAIN) - 1);
+        uint turns = (coarse << FINER_BITS_OF_THE_TURN_OF_A_GRAIN) | (packed.x >> FINER_TURN_FROM);
+        float turned = PI * float(turns) / float(TURNS_OF_A_GRAIN);
+        Polish polish;
+
+        polish.coat = ofAStep(packed.y, 0, BITS_OF_A_COAT);
+        polish.coatRoughness = ofAStep(
+            packed.y,
+            ROUGHNESS_OF_A_COAT_FROM,
+            BITS_OF_THE_ROUGHNESS_OF_A_COAT);
+        polish.grain = ofAStep(packed.y, GRAIN_FROM, BITS_OF_A_GRAIN);
+        polish.coatNormal = polish.coat > 0.0 ? leaningOf(packed.x, polish.grain > 0.0) : normal;
+        polish.along = first * cos(turned) + second * sin(turned);
+
+        return polish;
+    }
+
+    public static float roughnessBeneath(uint2 packed)
+    {
+        return (packed.y & HOLDS_THE_ROUGHNESS_BENEATH) != 0
+            ? ofAStep(packed.y, ROUGHNESS_OF_A_COAT_FROM, BITS_OF_THE_ROUGHNESS_OF_A_COAT)
+            : 0.0;
+    }
+
+    static float3 leaningOf(uint packed, bool overAGrain)
+    {
+        if (!overAGrain)
+        {
+            return unfolded(unpackSnorm2x16ToFloat(packed));
+        }
+
+        float2 held = float2(
+            ofAStep(packed, 0, BITS_OF_A_COAT_LEANING_OVER_A_GRAIN),
+            ofAStep(packed, BITS_OF_A_COAT_LEANING_OVER_A_GRAIN, BITS_OF_A_COAT_LEANING_OVER_A_GRAIN));
+
+        return unfolded(held * 2.0 - 1.0);
+    }
+
+    uint leaningPacked(bool overAGrain)
+    {
+        float2 leans = folded(normalize(coatNormal));
+
+        if (!overAGrain)
+        {
+            return packSnorm2x16(leans);
+        }
+
+        float2 held = leans * 0.5 + 0.5;
+
+        return toAStep(held.x, 0, BITS_OF_A_COAT_LEANING_OVER_A_GRAIN)
+            | toAStep(held.y, BITS_OF_A_COAT_LEANING_OVER_A_GRAIN, BITS_OF_A_COAT_LEANING_OVER_A_GRAIN);
+    }
+
+    uint2 turnedAbout(float3 normal)
+    {
+        float side = normal.z >= 0.0 ? 1.0 : -1.0;
+        float3 first;
+        float3 second;
+
+        acrossFrom(side, normal, first, second);
+
+        float turned = atan2(dot(along, second), dot(along, first)) / PI;
+        uint turns = uint(round((turned - floor(turned)) * float(TURNS_OF_A_GRAIN))) & (TURNS_OF_A_GRAIN - 1);
+        uint coarse = turns >> FINER_BITS_OF_THE_TURN_OF_A_GRAIN;
+
+        return uint2(
+            turns << FINER_TURN_FROM,
+            (coarse << TURN_OF_A_GRAIN_FROM) | (side < 0.0 ? TURNS_ABOUT_THE_UNDERSIDE : 0));
+    }
+
+    public uint2 packedAbout(float3 normal)
+    {
+        float3 lies = along - normal * dot(along, normal);
+        uint coated = toAStep(coat, 0, BITS_OF_A_COAT);
+        uint grained = dot(lies, lies) > LEAST_ALONG ? toAStep(grain, GRAIN_FROM, BITS_OF_A_GRAIN) : 0;
+        uint2 packed = 0;
+
+        if (coated != 0)
+        {
+            packed.x = leaningPacked(grained != 0);
+            packed.y = coated | toAStep(
+                coatRoughness,
+                ROUGHNESS_OF_A_COAT_FROM,
+                BITS_OF_THE_ROUGHNESS_OF_A_COAT);
+        }
+
+        if (grained != 0)
+        {
+            packed |= turnedAbout(normal);
+            packed.y |= grained;
+        }
+
+        return packed;
+    }
+};
 
 public struct Seeping
 {
@@ -587,6 +755,109 @@ public struct Surface
     public float strays;
     public uint sheen;
     public uint2 seeps;
+    public uint2 polish;
+
+    public bool isPolished()
+    {
+        return anyIsPolished() && polish.y != 0;
+    }
+
+    public Polish itsPolish()
+    {
+        return Polish.of(polish, normal);
+    }
+
+    public bool hidesUnderASmootherCoat()
+    {
+        return isPolished()
+            && ofAStep(polish.y, 0, BITS_OF_A_COAT) > 0.0
+            && ofAStep(polish.y, ROUGHNESS_OF_A_COAT_FROM, BITS_OF_THE_ROUGHNESS_OF_A_COAT) < roughness;
+    }
+
+    public float roughnessOfTheSmoothest()
+    {
+        return hidesUnderASmootherCoat()
+            ? ofAStep(polish.y, ROUGHNESS_OF_A_COAT_FROM, BITS_OF_THE_ROUGHNESS_OF_A_COAT)
+            : roughness;
+    }
+
+    public uint2 polishBesideTheSmoothest()
+    {
+        if (!hidesUnderASmootherCoat())
+        {
+            return polish;
+        }
+
+        uint within = ((1u << BITS_OF_THE_ROUGHNESS_OF_A_COAT) - 1) << ROUGHNESS_OF_A_COAT_FROM;
+        uint beneath = toAStep(roughness, ROUGHNESS_OF_A_COAT_FROM, BITS_OF_THE_ROUGHNESS_OF_A_COAT);
+
+        return uint2(polish.x, (polish.y & ~within) | beneath | HOLDS_THE_ROUGHNESS_BENEATH);
+    }
+
+    [mutating]
+    public void isPolishedBeside(uint2 beside, float smoothest)
+    {
+        roughness = smoothest;
+        polish = beside;
+
+        if ((beside.y & HOLDS_THE_ROUGHNESS_BENEATH) != 0)
+        {
+            uint within = ((1u << BITS_OF_THE_ROUGHNESS_OF_A_COAT) - 1) << ROUGHNESS_OF_A_COAT_FROM;
+            uint ofTheCoat = toAStep(smoothest, ROUGHNESS_OF_A_COAT_FROM, BITS_OF_THE_ROUGHNESS_OF_A_COAT);
+
+            roughness = ofAStep(beside.y, ROUGHNESS_OF_A_COAT_FROM, BITS_OF_THE_ROUGHNESS_OF_A_COAT);
+            polish.y = (beside.y & ~(within | HOLDS_THE_ROUGHNESS_BENEATH)) | ofTheCoat;
+        }
+    }
+
+    [mutating]
+    public void showsOfItsPolish(float ofTheCoat, float ofTheGrain)
+    {
+        if (isPolished() && (ofTheCoat < 1.0 || ofTheGrain < 1.0))
+        {
+            Polish shown = itsPolish();
+
+            shown.coat *= ofTheCoat;
+            shown.grain *= ofTheGrain;
+            isPolishedAs(shown);
+        }
+    }
+
+    [mutating]
+    public void isDulledTo(float least)
+    {
+        if (isPolished())
+        {
+            Polish dull = itsPolish();
+
+            dull.coatRoughness = max(dull.coatRoughness, least);
+            dull.grain = 0.0;
+            isPolishedAs(dull);
+        }
+    }
+
+    [mutating]
+    void turnsOver()
+    {
+        if (!isPolished())
+        {
+            normal = -normal;
+
+            return;
+        }
+
+        Polish turned = itsPolish();
+
+        turned.coatNormal = -turned.coatNormal;
+        normal = -normal;
+        isPolishedAs(turned);
+    }
+
+    [mutating]
+    public void isPolishedAs(Polish other)
+    {
+        polish = other.packedAbout(normal);
+    }
 
     public bool letsLightSeep()
     {
@@ -1175,7 +1446,12 @@ Looks looksOf(Material material, Laying laying)
 
 public float3 leanedBy(Material material, Read read)
 {
-    float2 slope = (sampled(material.reliefTexture, read).rg * 2.0 - 1.0) * material.relief;
+    return leanedBy(material.reliefTexture, material.relief, read);
+}
+
+float3 leanedBy(uint relief, float times, Read read)
+{
+    float2 slope = (sampled(relief, read).rg * 2.0 - 1.0) * times;
 
     return float3(slope, max(sqrt(max(1.0 - dot(slope, slope), 0.0)), 1e-3));
 }
@@ -1798,6 +2074,85 @@ public float3 normalOf(Reached reached, Material material, Laying laying)
     return normalize(tangent * leaned.x + other * leaned.y + reached.normal * leaned.z);
 }
 
+public float3 leanedTo(float3 leaned, float3 normal)
+{
+    float bent = dot(leaned, leaned);
+
+    if (!isfinite(bent) || bent < 1e-12)
+    {
+        return normal;
+    }
+
+    return abs(bent - 1.0) < AS_GOOD_AS_ONE ? leaned : leaned / sqrt(bent);
+}
+
+uint2 polishOf(Reached reached, Material material, Laying laying, float3 normal, float open)
+{
+    if (!anyIsPolished() || !isUncommon(material))
+    {
+        return 0;
+    }
+
+    Uncommon uncommon = uncommonOf(material);
+    Polish polish = Polish.none(reached.normal);
+
+    polish.coat = uncommon.coat * open;
+    polish.coatRoughness = uncommon.coatRoughness;
+    polish.grain = uncommon.grain;
+
+    if (polish.coat <= 0.0 && polish.grain <= 0.0)
+    {
+        return 0;
+    }
+
+    if (uncommon.coatTexture != NO_TEXTURE)
+    {
+        polish.coat *= sampled(uncommon.coatTexture, laying.byTheSet(uncommon.setOfTheCoat())).r;
+    }
+
+    if (uncommon.coatRoughnessTexture != NO_TEXTURE)
+    {
+        polish.coatRoughness *= sampled(
+            uncommon.coatRoughnessTexture,
+            laying.byTheSet(uncommon.setOfTheRoughnessOfTheCoat())).g;
+    }
+
+    if (dot(reached.tangent, reached.tangent) <= 0.0)
+    {
+        return polish.packedAbout(normal);
+    }
+
+    float3 tangent = normalize(reached.tangent);
+    float3 other = cross(reached.normal, tangent) * reached.handed;
+
+    if (uncommon.coatReliefTexture != NO_TEXTURE)
+    {
+        float3 leaned = leanedBy(
+            uncommon.coatReliefTexture,
+            uncommon.coatRelief,
+            laying.byTheSet(uncommon.setOfTheReliefOfTheCoat()));
+
+        polish.coatNormal = tangent * leaned.x + other * leaned.y + reached.normal * leaned.z;
+    }
+
+    float2 way = float2(1.0, 0.0);
+
+    if (uncommon.grainTexture != NO_TEXTURE)
+    {
+        float3 held = sampled(uncommon.grainTexture, laying.byTheSet(uncommon.setOfTheGrain())).rgb;
+
+        way = held.rg * 2.0 - 1.0;
+        polish.grain *= held.b;
+    }
+
+    float2 turned = uncommon.grainTurned;
+
+    way = float2(way.x * turned.x - way.y * turned.y, way.x * turned.y + way.y * turned.x);
+    polish.along = normalize(tangent * way.x + other * way.y + reached.normal * 1e-4);
+
+    return polish.packedAbout(normal);
+}
+
 public float3 leaningToward(float3 normal, float3 toward)
 {
     float leaning = dot(normal, toward);
@@ -1828,6 +2183,7 @@ public Surface surfaceOf(
     surface.absorbed = material.absorbed;
     surface.sheen = 0;
     surface.seeps = 0;
+    surface.polish = 0;
 
     float foam = 0.0;
     float2 foamLies = whereFoamLies(reached.place.xz);
@@ -1874,6 +2230,7 @@ public Surface surfaceOf(
 
         surface.sheen = sheenOf(material, laying, looks.open);
         surface.seeps = seepingOf(material, laying, looks.diffuse);
+        surface.polish = polishOf(reached, material, laying, surface.normal, looks.open);
         worksOut(instance, reached, laying, material, looks, surface);
     }
 
@@ -1891,7 +2248,7 @@ public Surface surfaceOf(
     if (dot(surface.facing, toward) < 0.0)
     {
         surface.facing = -surface.facing;
-        surface.normal = -surface.normal;
+        surface.turnsOver();
         surface.within = surface.solid;
         bulge = reached.bulgeUnder;
 

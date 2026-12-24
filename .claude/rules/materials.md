@@ -156,7 +156,7 @@ Surface surfaceAt(Place place, Properties my) { … }
 - **One function over one small vocabulary** (`shaders/vocabulary/laurus.slang`), which is all the text is given: a `Place` (where it is in
   the world and on the thing, `spot` on its pictures, the other sets, tints, which way it faces, `seconds`) gives a `Surface` (colour, metal,
   roughness, reflectance, occlusion, normal, glow, `alpha`, `letsThrough`, `sheen`, `sheenRoughness`, `seeps`,
-  `seepsMillimetres`, `seepsForward`). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
+  `seepsMillimetres`, `seepsForward`, `coat`, `coatRoughness`, `coatNormal`, `grain`, `grainAlong`). The last is a way in the world, and `Place` turns the tangent by degrees for it (`alongTurned`). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
   of the finish gives roughness in red and metal in green, however it is stored. A change of the vocabulary changes its digest, so
   everything is worked out anew.
 - **How wide a pixel or a ray is comes with the spot**, and the code never asks for a derivative of the screen, which a ray has not:
@@ -164,7 +164,7 @@ Surface surfaceAt(Place place, Properties my) { … }
   wide it is for whoever fades a pattern of its own out before it is finer than a pixel. What is read through them also asks the levels of
   its pictures as any material does (`streaming.md`).
 - **Properties are declared in the text and read from the compiler's reflection**: a number within its range, a colour, a switch, or a
-  picture and what it holds. One of another kind is refused by its name (`PropertyNotHeld`), as are more than `MOST_PROPERTIES`.
+  picture and what it holds: a colour, a relief, a finish, one value (`data`) or four of them as they are (`channels`). One of another kind is refused by its name (`PropertyNotHeld`), as are more than `MOST_PROPERTIES`.
 - **`code` names the text and `[values]` sets its properties**, by the names the text gives them. Each is kept, inherited by `after`, renamed with its
   picture and merged as any field is. One the code does not declare, or of another kind, is left be and said; a number past its range is held to it. **A value set
   anew is a row written**: nothing is compiled
@@ -179,12 +179,13 @@ Surface surfaceAt(Place place, Properties my) { … }
   `a_line_let_down_and_the_line_drawn_around_a_thing_go_by_the_holes_its_code_cuts`). A mesh is made anew for code that begins to cut
   (`what_is_written_to_have_a_hole_has_it_in_a_mirror_too_and_closes_once_it_is_not`).
 - **Whether code cuts is read from its text** (`what_is_heeded_of`): one that names a field `.alpha` anywhere does, one that names `.seconds` beside it cuts otherwise as time
-  goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, one that names `.seeps` lets light seep, and any other is compiled as if there were no such fields
-  (`only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
+  goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, one that names `.seeps` lets light seep, one that names `.coat` or `.grain` has one, and any other is compiled as if there were no such fields
+  (`only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen_a_coat_or_a_grain`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
   `surface` says any of them only where its socket is wired or set (`a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any`,
   `a_surface_says_its_sheen_only_where_it_has_one`,
-  `a_surface_says_how_light_seeps_only_where_some_does`). The sheen code gives is the one a file says, and so is what seeps
-  (`a_sheen_given_by_code_is_the_one_a_material_says`, `what_code_lets_light_seep_through_is_what_a_material_says_of_it`).
+  `a_surface_says_how_light_seeps_only_where_some_does`, `a_surface_says_its_coat_and_its_grain_only_where_it_has_them`). The sheen code gives is the one a file says, and so is what seeps
+  (`a_sheen_given_by_code_is_the_one_a_material_says`, `what_code_lets_light_seep_through_is_what_a_material_says_of_it`,
+  `a_coat_and_a_grain_given_by_code_are_those_a_material_says`).
 - **What code does not do is refused with a word**: beside `code`, a file that says `alpha`, `transmission` or `lets_through` shows that it does not work and
   says which field it was (`NotByCode`): the first and the last are the code's to say, and it is never glass. What it makes glow is found by light that happens on it and never aimed at,
   so a small bright one is grainy; a lamp or a plain material is meant there. It moves no corner. Everything

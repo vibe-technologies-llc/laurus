@@ -3,6 +3,8 @@ mod aspect;
 mod berths;
 mod bodies;
 mod boughs;
+#[cfg(test)]
+mod brushed;
 mod clouds;
 mod clustered;
 mod coded;
@@ -139,10 +141,10 @@ pub use crate::{
     wanted::Tells,
     weather::{Flash, Track, Weather},
     world::{
-        ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, LampProfile, Lent, Loader,
-        MOST_WORDS_OF_VALUES, Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId, Part,
-        PictureHolds, Reflects, Reworded, RoughnessIn, Seeping, Shape, Shaped, Sheen, SkyPicture,
-        StoredShape, StreamedShape, Texels, TextureId, Textured, ThrownPicture, Throws, Tiling,
-        Value, Works, World,
+        Coat, ColoursIn, Cut, Finish, Fitted, Grain, INDEX_OF_GLASS, Inside, LampProfile, Lent,
+        Loader, MOST_WORDS_OF_VALUES, Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId,
+        Part, PictureHolds, Reflects, Reworded, RoughnessIn, Seeping, Shape, Shaped, Sheen,
+        SkyPicture, StoredShape, StreamedShape, Texels, TextureId, Textured, ThrownPicture, Throws,
+        Tiling, Value, Works, World,
     },
 };

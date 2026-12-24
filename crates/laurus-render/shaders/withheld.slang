@@ -88,7 +88,7 @@ float3 shownOn(uint2 pixel, float3 scattered, float3 mirrored)
     Surface surface = surfaceAt(pixel, through * away[pixel]);
     float3 shown = scattered * diffuseShareOf(surface, from);
 
-    return surface.roughness < SMOOTH_AS_A_MIRROR ? shown : shown + mirrored * specularShareOf(surface, from);
+    return mirrorsSharply(surface) ? shown : shown + mirrored * specularShareOf(surface, from);
 }
 
 void findsOnTheSurfaceAt(uint2 pixel, uint thread, float4 bounced, bool saysWhatIsShown)

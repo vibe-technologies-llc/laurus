@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_core::{Beside, Besides, Coding, Sets, packed_spot, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
-    Cut, Effort, Error, Finish, Lamp, Loader, Material, Reflects, RoughnessIn, Seeping, Sheen,
-    Texels, TextureId, Textured, View,
+    Coat, Cut, Effort, Error, Finish, Grain, Lamp, Loader, Material, Reflects, RoughnessIn,
+    Seeping, Sheen, Texels, TextureId, Textured, View,
 };
 
 use crate::{
@@ -432,9 +432,11 @@ fn a_mesh_is_refused_where_not_every_corner_has_what_stands_beside_it() {
 }
 
 const SIDE: usize = 64;
-const USES_OF_A_TEXTURE: usize = 10;
+const USES_OF_A_TEXTURE: usize = 14;
 const FIRST_USE_BY_WHAT_SEEPS: usize = 7;
 const FIRST_USE_BY_A_SHEEN: usize = 5;
+const FIRST_USE_BY_A_COAT: usize = 10;
+const USE_BY_A_GRAIN: usize = 13;
 
 fn woven(loader: &mut Loader) -> TextureId {
     let levels: Vec<Vec<u8>> = (0..=SIDE.ilog2())
@@ -470,7 +472,7 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
     let mut sets = [0; 5];
     let reflects_of_itself = match use_of_it {
         0..3 => 0.5,
-        3..FIRST_USE_BY_WHAT_SEEPS => 0.0,
+        3..FIRST_USE_BY_WHAT_SEEPS | FIRST_USE_BY_A_COAT..USE_BY_A_GRAIN => 0.0,
         _ => 0.9,
     };
     let mut material = matt(reflects_of_itself, 0.0);
@@ -544,6 +546,45 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
             None
         }
 
+        USE_BY_A_GRAIN => {
+            material.grain = Some(Grain {
+                strength: Textured {
+                    factor: 1.0,
+                    texture: Some(texture),
+                },
+                set,
+                turned: 0.0,
+            });
+
+            None
+        }
+
+        FIRST_USE_BY_A_COAT.. => {
+            let by_the = |use_by_it: usize, factor| {
+                let is_this = use_of_it == FIRST_USE_BY_A_COAT + use_by_it;
+                let held = Textured {
+                    factor,
+                    texture: is_this.then_some(texture),
+                };
+
+                (held, if is_this { set } else { 0 })
+            };
+            let (strength, strength_set) = by_the(0, 1.0);
+            let (roughness, roughness_set) = by_the(1, 1.0);
+            let (relief, relief_set) = by_the(2, 1.0);
+
+            material.coat = Some(Coat {
+                strength,
+                strength_set,
+                roughness,
+                roughness_set,
+                relief,
+                relief_set,
+            });
+
+            None
+        }
+
         _ => {
             let by_the = |use_by_it: usize| {
                 if use_of_it == FIRST_USE_BY_WHAT_SEEPS + use_by_it {
@@ -580,7 +621,11 @@ fn wearing(use_of_it: usize, texture: TextureId, set: u8) -> Material {
 
     Material {
         finish: Finish::MetalAndRoughness {
-            metalness: if use_of_it == 0 { 1.0 } else { 0.0 },
+            metalness: if matches!(use_of_it, 0 | USE_BY_A_GRAIN) {
+                1.0
+            } else {
+                0.0
+            },
             roughness: 0.6,
             texture: roughness,
         },

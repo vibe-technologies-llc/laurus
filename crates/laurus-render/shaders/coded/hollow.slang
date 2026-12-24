@@ -39,6 +39,8 @@ void laurusChosen(
     glow.x = laurusLets(laurusCutInTime(glow.y, laurusCut(glow.z, glow.w)), glow.x);
     glow.x = laurusSheens(colour, spot.x, glow.x);
     glow.x = laurusSeeps(finish, spot.y, spot.x, glow.x);
+    glow.x = laurusCoats(spot.x, spot.y, finish, glow.x);
+    glow.x = laurusGrains(spot.x, finish, glow.x);
 }
 
 Coded workedOutBy(uint number, Coded coded)

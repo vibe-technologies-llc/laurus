@@ -4,7 +4,10 @@ use crate::{error::Result, eye::Readied};
 
 const KNOWS_NO_SHEEN: Switches = Switches::on(4);
 const KNOWS_NOTHING_THAT_SEEPS: Switches = Switches::on(5);
-pub(crate) const KNOWS_NOTHING_UNCOMMON: Switches = KNOWS_NO_SHEEN.and(KNOWS_NOTHING_THAT_SEEPS);
+const KNOWS_NOTHING_POLISHED: Switches = Switches::on(7);
+pub(crate) const KNOWS_NOTHING_UNCOMMON: Switches = KNOWS_NO_SHEEN
+    .and(KNOWS_NOTHING_THAT_SEEPS)
+    .and(KNOWS_NOTHING_POLISHED);
 
 pub(crate) struct Uncommonly<T> {
     where_some_are: T,
@@ -36,7 +39,7 @@ impl<T> Uncommonly<T> {
     }
 
     pub const fn by(&self, readied: &Readied) -> &T {
-        if readied.shows.sheens || readied.shows.seeps {
+        if readied.shows.is_anything() {
             &self.where_some_are
         } else {
             &self.where_none_is
@@ -79,7 +82,7 @@ impl<T> Wandered<T> {
     pub const fn by(&self, readied: &Readied) -> &T {
         if readied.shows.seeps {
             &self.where_light_seeps
-        } else if readied.shows.sheens {
+        } else if readied.shows.is_anything() {
             &self.where_some_shine
         } else {
             &self.where_neither_is

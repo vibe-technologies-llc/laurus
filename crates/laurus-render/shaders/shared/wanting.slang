@@ -163,6 +163,10 @@ void pixelWants(Material material, Laying laying)
         wants(uncommon.metresSeepedTexture, laying.byTheSet(uncommon.setOfTheMetresSeeped()).reach, BY_PIXELS);
         wants(uncommon.shareThatSeepsTexture, laying.byTheSet(uncommon.setOfTheShareThatSeeps()).reach, BY_PIXELS);
         wants(uncommon.seepsForwardTexture, laying.byTheSet(uncommon.setOfHowForwardItSeeps()).reach, BY_PIXELS);
+        wants(uncommon.coatTexture, laying.byTheSet(uncommon.setOfTheCoat()).reach, BY_PIXELS);
+        wants(uncommon.coatRoughnessTexture, laying.byTheSet(uncommon.setOfTheRoughnessOfTheCoat()).reach, BY_PIXELS);
+        wants(uncommon.coatReliefTexture, laying.byTheSet(uncommon.setOfTheReliefOfTheCoat()).reach, BY_PIXELS);
+        wants(uncommon.grainTexture, laying.byTheSet(uncommon.setOfTheGrain()).reach, BY_PIXELS);
     }
 
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)
@@ -212,6 +216,10 @@ void rayWants(Material material, float level)
         asks(uncommon.metresSeepedTexture, told, BY_RAYS);
         asks(uncommon.shareThatSeepsTexture, told, BY_RAYS);
         asks(uncommon.seepsForwardTexture, told, BY_RAYS);
+        asks(uncommon.coatTexture, told, BY_RAYS);
+        asks(uncommon.coatRoughnessTexture, told, BY_RAYS);
+        asks(uncommon.coatReliefTexture, told, BY_RAYS);
+        asks(uncommon.grainTexture, told, BY_RAYS);
     }
 
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)

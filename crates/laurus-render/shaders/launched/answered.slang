@@ -53,6 +53,7 @@ void computeMain(inout Coded coded)
     coded.metres = letsThroughByCode;
     coded.thing = sheenOfTheCode(coded.finish.z);
     coded.rows.xy = seepingOfTheCode();
+    coded.rows.zw = polishOfTheCode(coded);
 }
 
 [shader("callable")]

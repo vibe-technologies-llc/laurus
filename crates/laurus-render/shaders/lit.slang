@@ -105,7 +105,7 @@ struct Gathered
     void adds(Lobes lobes, float3 toward, float3 light)
     {
         scatters(lobes, toward, light);
-        specular += light * specularOf(lobes, toward);
+        specular += light * mirroredOf(lobes, toward);
     }
 
     [mutating]
@@ -114,13 +114,13 @@ struct Gathered
         float3 found = light * diffusedToward(lobes, toward);
 
         diffuse += found;
-        sheen += light * sheenOf(lobes, toward);
+        sheen += light * (sheenOf(lobes, toward) + dulledOf(lobes, toward));
         leaning += leaningOf(toward, luminance(found), abs(dot(lobes.normal, toward)));
     }
 
     float3 scattered(Surface surface, Lobes lobes)
     {
-        return surface.sheen == 0 && !surface.letsLightSeep()
+        return surface.sheen == 0 && !surface.letsLightSeep() && !surface.isPolished()
             ? diffuse
             : (diffuse * lobes.diffuse + sheen + seeped) / max(diffuseShareOf(surface, lobes.from), LEAST_SCATTERED);
     }
@@ -654,9 +654,9 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
         gathered.scatters(lobes, asked.toward, light);
 
-        if (surface.roughness >= SMOOTH_AS_A_MIRROR)
+        if (!mirrorsSharply(surface))
         {
-            gathered.specular += light * specularOf(lobes, asked.toward);
+            gathered.specular += light * mirroredOf(lobes, asked.toward);
         }
     }
 
@@ -675,7 +675,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             isTold ? 1.0 : NOT_TRACED));
         mirroredLight[pixel] = toTheNearestHalf(float4(
             sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),
-            surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 || !isTold
+            mirrorsSharply(surface) || surface.transmission > 0.0 || !isTold
                 ? sharp.a
                 : max(sharp.a, 0.0)));
     }

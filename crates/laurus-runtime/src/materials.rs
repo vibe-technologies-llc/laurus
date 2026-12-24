@@ -299,6 +299,8 @@ fn dressed(material: &scene::Material, hung: &Hung) -> Material {
             },
             ..Seeping::default()
         }),
+        coat: None,
+        grain: None,
         laid: Tiling {
             times: Vec2::new(material.across, material.down),
             moved: Vec2::new(material.moved_across, material.moved_down),

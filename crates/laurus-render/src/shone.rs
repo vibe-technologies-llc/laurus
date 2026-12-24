@@ -377,6 +377,7 @@ impl Lights<'_> {
             .reads(shone::bound::AWAY, given.surfaces.away)
             .reads(shone::bound::SHEENS, given.surfaces.sheens)
             .reads(shone::bound::SEEPINGS, given.surfaces.seepings)
+            .reads(shone::bound::POLISHES, given.surfaces.polishes)
             .reads_records(shone::bound::HARMONICS, self.harmonics)
             .is_given(shone::bound::CASCADES, &cascades)
             .reads(shone::bound::NEAREST_CASCADE, nearest)
@@ -724,6 +725,7 @@ impl Shiner {
             .reads(aired::bound::AWAY, given.surfaces.away)
             .reads(aired::bound::SHEENS, given.surfaces.sheens)
             .reads(aired::bound::SEEPINGS, given.surfaces.seepings)
+            .reads(aired::bound::POLISHES, given.surfaces.polishes)
             .reads(
                 aired::bound::CLOUDS_SEEN,
                 given.clouded.unwrap_or(given.charts.sky),

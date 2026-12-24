@@ -41,6 +41,7 @@ pub const fn role_of(of: PictureOf) -> Role {
         PictureOf::Relief => Role::Normal,
         PictureOf::Finish => Role::RoughnessAndMetalness,
         PictureOf::Data => Role::Occlusion,
+        PictureOf::Channels => Role::Data,
     }
 }
 
@@ -49,7 +50,7 @@ const fn held_in(of: PictureOf, (colours, coding): (ColoursIn, Coding)) -> Pictu
         PictureOf::Colour => PictureHolds::Colour(colours),
         PictureOf::Relief => PictureHolds::Relief,
         PictureOf::Finish => PictureHolds::Finish(roughness_as_held_in(coding)),
-        PictureOf::Data => PictureHolds::Data,
+        PictureOf::Data | PictureOf::Channels => PictureHolds::Data,
     }
 }
 
