@@ -1,0 +1,7 @@
+laurus = "material"
+version = 1
+
+colour = [0.5, 0.27, 0.18]
+roughness = 0.42
+seeps = 1.0
+seeps_millimetres = [2.2, 1.4, 0.87]

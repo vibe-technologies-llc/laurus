@@ -2,8 +2,8 @@ use std::{fs, path::Path, time::Duration};
 
 use laurus_asset::{Library, Picture, Wanted};
 use laurus_runtime::{
-    Capture, Filming, Fitting, Game, Gpu, MaterialDrafts, Portraits, Roots, SharedValues, Size,
-    Stage, captured, cooked_ahead, exported,
+    Capture, Filming, Fitting, Game, Gpu, Lighting, MaterialDrafts, Portraits, Roots, SharedValues,
+    Size, Stage, captured, cooked_ahead, exported,
 };
 use laurus_scene::{MaterialFile, Value};
 use serde_json::json;
@@ -75,13 +75,23 @@ fn opened(scratch: &Scratch, gpu: &Gpu) -> Stage {
 }
 
 fn middle_of(stage: &mut Stage, gpu: &Gpu, into: &Path) -> [u8; 3] {
+    middle_as_seen_by("eyes", 1, stage, gpu, into)
+}
+
+fn middle_as_seen_by(
+    view: &str,
+    frames: u32,
+    stage: &mut Stage,
+    gpu: &Gpu,
+    into: &Path,
+) -> [u8; 3] {
     let capture = Capture {
-        view: Some("eyes"),
+        view: Some(view),
         size: Size {
             width: 33,
             height: 33,
         },
-        frames: 1,
+        frames,
         filming: Filming::Settled,
         hdr: false,
         upscalers: None,
@@ -456,4 +466,51 @@ fn a_material_and_its_pictures_are_cooked_ahead_and_carried_by_an_export() {
             "{file} is not carried"
         );
     }
+}
+
+#[test]
+fn a_slab_before_a_lamp_glows_by_what_seeps_and_is_dark_without_it_under_either_lighting() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const MARBLE: &str = "materials/marble.toml";
+
+    let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    let marble = fs::read_to_string(scenes.join(MARBLE)).expect("the marble of the sample");
+    let marble = MaterialFile::read(&marble).expect("a material");
+    let mut without = marble.clone();
+
+    without.leaves_unsaid("seeps");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scenes.join("skins.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("the sample");
+
+    for lighting in [Lighting::Traced, Lighting::Rasterized] {
+        stage.lit_by(Some(lighting));
+
+        let [seeping, matt] = [&marble, &without].map(|material| {
+            stage.drafts_a_material(MARBLE, Some(material.clone()));
+            stage.wait_for_what_is_coming();
+
+            middle_as_seen_by("The marble", 32, &mut stage, &gpu, &into)
+        });
+
+        assert!(
+            u32::from(seeping[0]) > 2 * u32::from(matt[0]),
+            "{lighting:?}: {seeping:?} against {matt:?}"
+        );
+    }
+
+    assert!(stage.missing().is_empty(), "{:?}", stage.missing());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

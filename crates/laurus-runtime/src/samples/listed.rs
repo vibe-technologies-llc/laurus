@@ -141,6 +141,11 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(4.0),
     Sample::of(
+        "skins",
+        "Light that seeps",
+        "A face, a candle about its flame and a slab of marble with a lamp behind it",
+    ),
+    Sample::of(
         "spray",
         "Water, sparks and smoke",
         "Particles that strike a wall, splash, wet it, bounce and part",

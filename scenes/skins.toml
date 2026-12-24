@@ -1,0 +1,61 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -14.0
+sun_bearing = 300.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/clay.toml" }
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.face]
+place = { at = [-0.45, 0.0, 0.0], bearing = 20.0, scale = 0.33 }
+model = { file = "models/face.glb", wears = "materials/skin.toml" }
+
+[entities.lamp-before-the-face]
+place.at = [-0.95, 0.62, 0.7]
+lamp = { lumens = 60.0, kelvin = 5000.0, radius = 0.04 }
+
+[entities.lamp-behind-the-face]
+place.at = [-0.72, 0.36, -0.28]
+lamp = { lumens = 160.0, kelvin = 5000.0, radius = 0.015 }
+
+[entities.candle]
+place.at = [0.02, 0.0, 0.12]
+model = {
+    file = "models/candle.glb",
+    wears = "body: materials/wax.toml\nflame: materials/flame.toml"
+}
+
+[entities.slab]
+place = { at = [0.46, 0.15, 0.0], bearing = -14.0 }
+model = { file = "models/slab.glb", wears = "materials/marble.toml" }
+
+[entities.lamp-behind-the-slab]
+place.at = [0.5, 0.17, -0.12]
+lamp = { lumens = 500.0, kelvin = 3500.0, radius = 0.02 }
+
+[entities.eye]
+name = "All of it"
+place = { at = [0.0, 0.32, 1.75], pitch = -4.0 }
+view.field = 26.0
+
+[entities.look-at-the-face]
+name = "The face"
+place = { at = [-0.45, 0.34, 1.0], pitch = -2.0 }
+view.field = 26.0
+
+[entities.look-at-the-candle]
+name = "The candle"
+place = { at = [0.02, 0.15, 0.55], pitch = -11.0 }
+view.field = 26.0
+
+[entities.look-at-the-slab]
+name = "The marble"
+place = { at = [0.42, 0.24, 1.0], pitch = -5.0 }
+view.field = 26.0

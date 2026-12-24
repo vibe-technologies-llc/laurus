@@ -777,6 +777,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `marks` is a wall and two crates shot at, with a sign and dirt over them (`decals.md`), its pictures made by a program, nobody's.
   `fabrics` is velvet over a ball, linen over a crate, satin from a post, a curtain with a lamp behind it and a figure in a woollen cape
   (`materials.md`, `cloth.md`), in a low sun; its one picture, a weave, is made by a program, nobody's.
+  `skins` is the plain face, a candle that burns and a slab of marble before a lamp, by night, for looking at light that seeps
+  (`materials.md`, *Light that seeps* in `render.md`); the candle and the slab are made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
   `street`, a project of its own, is a street at night in the rain to walk down: a café, a bookshop, a hotel and a bar by their signs, setts and puddles that mirror them, water that runs
   off an awning, a canopy and two spouts, a letter of the hotel's sign that fails, a flag in the wind, and the rain heard in it, quieter under a roof. Its houses are prefabs turned to either side, its models,

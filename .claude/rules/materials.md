@@ -16,7 +16,7 @@ paths:
   - "crates/laurus-editor/src/**"
   - "scenes/materials/**"
   - "scenes/shaders/**"
-  - "scenes/{dressed,fabrics,wired,worked}.toml"
+  - "scenes/{dressed,fabrics,skins,wired,worked}.toml"
   - "scenes/puddles/**"
 ---
 
@@ -51,6 +51,7 @@ The materials a model brings are its own and stay in it (`asset.md`).
   far red, green and blue get, and `seeps_forward`, how much of the way they keep where they turn. They are measures of a stuff, published for many, and hold whatever the size of the thing: the
   same numbers let light through an ear and not through a head. What comes back is `colour`. Nothing here is a kind of stuff: a name for one is the name of a file. Without a share it costs nothing. It is
   in millimetres in a file, a node and code alike. `render.md` says how it is lit (*Light that seeps*).
+  `scenes/skins.toml` wears three: skin on a face, the wax of a candle and marble.
 - **One made after another says only what differs** (`after`, `resolved`): a field no file of the chain says is the usual one. A ring is
   refused by the name it comes back to, and so is a chain of more than `MOST_MADE_AFTER`
   (`a_ring_of_materials_one_too_long_and_one_that_is_not_there_are_told`).
