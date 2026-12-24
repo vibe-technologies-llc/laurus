@@ -4,6 +4,11 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Rendering
 
+- [M] **A bright patch spreads over the picture as it is played, traced, near what shines under a low sun** (`render.md`, *Reconstruction*): within a few hundred frames it is 10 to 35 times too bright, where settled there is none. To see it: boxes of metal
+  of a roughness of 0.34 with the sun 16 degrees up. What is given back for what a path may not bring is held to 32 times what is shown (`MOST_TIMES_WHAT_IS_SHOWN` in `restored.slang`), about where the patch ends, so that is where to look first.
+- [S] **What seeps is mottled as it is played, and dimmer in a mirror** (`render.md`, *Light that seeps*): a slab of marble with a lamp behind it shows soft patches, and a mirror played shows about 12 % less of it. By raster a candle has soft bands down its side and a
+  lamp behind a slab a spot that is too narrow. To see all of it: `scenes/skins.toml`.
+- [S] **A small lamp behind what is very thick is spread too wide** (`render.md`, *Light that seeps*): through twenty times as far as light gets it is about a fifth too dim in the middle and too bright at the sides.
 - [M] **A mirror lit by raster shows the sky with no fog before it** (`render.md`, `weather.md`): at noon it is 18 to 55 % brighter than traced, and more in thicker fog.
 - [M] **What a pane mirrors is specks and streaks as it is played, traced** (`render.md`, *Reconstruction*): signs and lamps across the street of `scenes/street` stand in the bookshop's window as torn blobs with
   lines drawn out beside them, and the café's window under its awning is strewn with coloured dots, where settled both are clear. To see it: its views "Before the window of the books" and "Under the awning of the cafe", with `--walking 1.4`.

@@ -85,9 +85,8 @@ and holds what comes next.
 - [M] **Decals, further** (`decals.md`). Left: marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
   crack, which stays on one piece as the thing breaks; and a dropped picture whose box has the proportions of the picture, and not a
   square's.
-- [L] **Light that goes about under a surface** (`render.md`): skin, wax, marble and milk are lit as paint, and only what is as thin as a leaf lets light through (`lets_through`). A share that
-  enters and leaves elsewhere, farther for red than for blue, traced and by raster, told apart from what the denoiser smooths, held to a diffusion profile's own numbers, read from glTF, and a
-  scene of `scenes/` with a face, a candle and a hand's breadth of marble lit from behind.
+- [M] **Light that seeps, further** (`render.md`, *Light that seeps*). Left: layers within a thing that differ, as bone under a hand and the coats of a skin; a material of code asked for its normal and its numbers where light leaves and not only where it
+  enters; by raster what is off the screen and light that comes through another way than straight; the texture of glTF's scattering colour and the colour of its diffuse transmission; and `seeped` handed to the makers' upscalers as their guide for skin.
 - [L] **A coat over paint, and metal with a grain** (`materials.md`): car paint, lacquer and varnish, whose clear layer mirrors sharply over what is rough, and brushed metal, hair-lined steel and satin, whose
   mirrored light is drawn out along the tangent. For the eye, every ray and raster alike, held to arithmetic and a reference, read from `KHR_materials_clearcoat` and `KHR_materials_anisotropy`, with a scene that shows
   both. Satin is only smooth today, its highlight round and not drawn out. What few materials have goes in the second row a sheen lies in (`render.md`, *Cloth and its sheen*).
@@ -99,7 +98,7 @@ and holds what comes next.
   into finer triangles by the cook: to be weighed by what rays, shadows and outlines see of each. Shares its cooked picture with *Relief of covers*.
 - [L] **Hair and fur** (`render.md`): strands with a shading of their own, thin enough to need their share of a pixel, traced and by raster, coarser from afar, and moved as cloth is; cards of hair, as most models have, shaded
   so too.
-- [M] **Eyes** (`render.md`): a clear, wet cornea that bends what is seen of the iris behind it, a white that light goes about in and the gleam at the lid. After *Light that goes about under a surface*.
+- [M] **Eyes** (`render.md`): a clear, wet cornea that bends what is seen of the iris behind it, a white that light goes about in and the gleam at the lid.
 - [M] **What a lens does to light, further** (`lens.md`, `color.md`): ghosts and streaks from what is bright, and colours that part toward the corners of the picture. Off unless a view asks.
 - [M] **A game's own effect over the whole picture** (`materials.md`, `render.md`): a project's Slang works out surfaces alone. One function over the finished picture, with its depth and what is chosen by an entity, and values a script
   sets: a scanner, a drunken sway, ink. It runs before the interface, is told to the upscalers for what it is, and reaches nothing else, as code of a material does not.
@@ -155,10 +154,12 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
 - [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
-- [L] **Things laid along a curve** (`scene.md`): a fence, a wall, a pipe, a rail or a power line is placed piece by piece today, where points lead roads, rivers and dollies alone. A model repeated or bent along points, or a
-  profile drawn out along them, that follows the ground when asked, is solid, streams and has levels as a model does, and is laid by hand in the editor.
+- [M] **A model joined end to end and bent along a curve** (`along.md`): a balustrade, a rail or a gutter that comes as one modelled length. A model is stood in a row or an outline drawn out today. Its triangles cut where the stations are and carried by them:
+  the frame, the parts, the library and the ground are there.
+- [S] **Parts laid along a curve cooked ahead** (`along.md`): `cook` and an export leave them to the first time they are played, 50 ms a kilometre on a thread.
 - [M] **Ropes and cables that are seen** (`physics.md`): a `rope` holds two bodies and nothing draws it. One that hangs by its length between what holds it, swings in the wind, lies over what it meets and is drawn as thick as it
-  says; and one that only hangs, as a power line does, for next to nothing.
+  says; and one that only hangs, as a power line does, for next to nothing:
+  the drawing of `along.md` given a list of points of its own.
 
 ## Level of detail
 
