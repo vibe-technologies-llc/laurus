@@ -38,7 +38,6 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Network
 
-- [M] **What loss does to a joined game** (`net.md`): its tests over a bad network hold at the one seed a game has (`SEED_OF_A_BAD_NETWORK`), and three fail at most others. Over twelve seeds at 100 ms each way and one datagram in twenty lost: a figure that falls
-  limp jumps about a metre in one frame at eight (`a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined`), a mark that fades vanishes with 0.13 to 0.63 of its fade left at ten (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`), and the wheels of a car the host drives
-  end up turned otherwise at four (`the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`). A mark on a posed figure and tracks in snow for who joins late often fail too, by tight times in the tests as it seems.
-- [S] **`laurus serve` of a project's folder fails** with *Is a directory* (`net.md`), where a window takes one.
+- [S] **A press to get in or out, or a landing, is lost with an outage of six steps** (`net.md`, *Who joined plays*): each is sent only in the six datagrams after it, some 100 ms, so the host never hears it where all six are lost and who joined is put back where they were.
+  `Conditions` lose datagrams one by one and never several in a row on purpose, so no test shows it: they need a way to say an outage.
+- [S] **A crate shoved at 30 frames a second wobbles by up to 9 cm** (`net.md`, *What one shoves*) as it is put right after two datagrams in a row are lost.
