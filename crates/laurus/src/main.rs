@@ -452,7 +452,9 @@ mod here {
                 port,
                 conditions,
             } => {
+                let scene = scene_asked_for(&scene)?;
                 let folders = Folders::of_this_person()?;
+
                 let conditions =
                     network_played_over(Role::Hosts { port }, &scene, conditions, &folders)?;
 

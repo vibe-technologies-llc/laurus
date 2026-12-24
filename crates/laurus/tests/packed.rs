@@ -1,53 +1,14 @@
 use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process::{self, Command},
-    sync::atomic::{AtomicUsize, Ordering},
-    thread,
+    env, fs, thread,
     time::{Duration, Instant},
 };
 
-use crate::hosted::Compositor;
+use crate::{
+    hosted::Compositor,
+    scratch::{PROGRAM, Scratch},
+};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_laurus");
 const TIME_ALLOWED: Duration = Duration::from_secs(60);
-
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn made() -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
-
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "game-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
-    }
-
-    fn program(&self, path: impl AsRef<Path>) -> Command {
-        let mut command = Command::new(path.as_ref());
-
-        command
-            .current_dir(&self.0)
-            .env("XDG_DATA_HOME", self.0.join("data"))
-            .env("XDG_CONFIG_HOME", self.0.join("config"))
-            .env("PIPEWIRE_REMOTE", self.0.join("no-sound"))
-            .env_remove("WAYLAND_SOCKET");
-
-        command
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 #[test]
 fn the_exported_program_presents_its_game_without_the_project_or_library() {

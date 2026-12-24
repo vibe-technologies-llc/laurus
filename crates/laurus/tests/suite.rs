@@ -4,3 +4,5 @@
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod packed;
+mod scratch;
+mod serving;

@@ -291,7 +291,8 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   joined), and `heard()`, this frame's words, each a table of `from` (the peer's number, `()` from the host) and
   `says`. Words are at most `MOST_WORDS` bytes. In a game nobody else plays `send` is `Refusal::NotConnected`
   (`a_game_played_by_nobody_else_refuses_to_send_and_hears_nothing`).
-- **`laurus serve <scene> [--port n]`** plays a scene headless through a `Scenario` at sixty steps a second (`Server`), its sounds and music counted though nobody hears them (`sound.md`),
+- **`laurus serve <scene> [--port n]`** plays a scene, or a project's folder by the scene it opens with
+  (`a_projects_folder_is_served_by_the_scene_the_project_opens_with`), headless through a `Scenario` at sixty steps a second (`Server`), its sounds and music counted though nobody hears them (`sound.md`),
   saying its address and key; `--hosts [--port n]` hosts from a window and `--join <address or code>` joins one;
   `--join` is read as an address, else as a `Code` of any case, else refused
   (`a_join_is_by_an_address_or_by_a_code_in_any_case_and_by_nothing_else`); a code with no rendezvous set is refused
