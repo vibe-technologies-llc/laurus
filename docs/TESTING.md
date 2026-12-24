@@ -34,6 +34,8 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   Then twenty rounds of all the pacing tests beside a build and a capture.
   Beside three builds, some 60 threads waiting for 16, one run never came nearer to real time than 303 ms and failed on that bound,
   which `Judge` does not weigh.
+- [S] **A pacing test that fails on a quiet machine** (`scene.md`): `frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_where_the_queue_is_let_fill`
+  failed two of eight runs with nothing beside it, with every picture held for one refresh as asked and some twenty not shown in their place. Not looked into.
 - [M] **A picture held back until its turn** (`scene.md`): frames held for two refreshes come one early or late where the card takes 12 to
   24 ms by turns, as nothing holds a finished picture back. Beside a capture 71 to 73 of a hundred were shown for as long as held.
 - [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
