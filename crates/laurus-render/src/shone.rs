@@ -118,7 +118,7 @@ pub struct Shiner {
     risen: Compute,
     surfaced: Compute,
     shafted: Patterned<ByGlass>,
-    glimpsed: Compute,
+    glimpsed: Patterned<Compute>,
     followed: Spared<Compute>,
     aired: Compute,
     prober: Prober,
@@ -449,7 +449,14 @@ impl Shiner {
             },
             risen: Compute::new(device, &risen::PROGRAM, &risen::COMPUTE_MAIN)?,
             surfaced: Compute::new(device, &surfaced::PROGRAM, &surfaced::COMPUTE_MAIN)?,
-            glimpsed: Compute::new(device, &glimpsed::PROGRAM, &glimpsed::COMPUTE_MAIN)?,
+            glimpsed: Patterned::made(|switches| {
+                Ok(Compute::switched(
+                    device,
+                    &glimpsed::PROGRAM,
+                    &glimpsed::COMPUTE_MAIN,
+                    switches,
+                )?)
+            })?,
             followed: Spared::made(|switches| {
                 Ok(Compute::switched(
                     device,
@@ -730,7 +737,7 @@ impl Shiner {
         (mapped, lit): (&Lights<'_>, Picture),
     ) -> Mirrored {
         let blank = graph.picture(readied.size, Format::FourHalves);
-        let mut pass = graph.compute(&self.glimpsed, readied.size, &shining.bytes());
+        let mut pass = graph.compute(self.glimpsed.by(readied), readied.size, &shining.bytes());
 
         mapped.light(&mut pass, (shone, given));
         pass.shares(glimpsed::bound::FRAME, &readied.frame)

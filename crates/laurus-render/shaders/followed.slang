@@ -84,6 +84,11 @@ struct InAMirror : IMetByAGaze
         return known;
     }
 
+    float3 fogOfTheLampsAlong(float3 from, float3 along, float reach, float width, inout Chance chance)
+    {
+        return sound(arrivingAlongTheFogByALamp(from, along, reach, width, chance), MOST_LIGHT);
+    }
+
     float glowLeftToIt(Instance instance, Triangle triangle, uint number, float3 along, float far)
     {
         if (!asksWhatGlows || instance.firstLight == NO_LIGHT)

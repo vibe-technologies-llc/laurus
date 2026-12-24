@@ -49,6 +49,7 @@ static const float TEXELS_BLURRED_BY_THE_TENT = 1.5;
 static const float LIGHT_A_PENUMBRA_BEGINS_AT = 0.0005;
 static const float LIGHT_A_PENUMBRA_IS_WHOLE_AT = 0.002;
 static const float LEAST_FOG_SEEN = 0.004;
+static const uint STEPS_THROUGH_MIRRORED_FOG = 2;
 
 [[vk::binding(22, 0)]] StructuredBuffer<Cascade> cascades;
 [[vk::binding(23, 0)]] Texture2D<float> nearestCascade;
@@ -948,6 +949,111 @@ struct StepsOfTheEye
         return float3(reds[one], greens[one], blues[one]) * seen * clearOver(place, to / far, far);
     }
 };
+
+struct InTheAir : ILitByALamp
+{
+    Met met;
+    float3 along;
+    Catching catching;
+    float3 light;
+    float together;
+    float turn;
+    uint chosen;
+
+    static InTheAir at(Met met, float3 place, float3 along, float wide, float turn)
+    {
+        InTheAir lit;
+
+        lit.met = met;
+        lit.along = along;
+        lit.catching = Catching.inTheAir(place, wide);
+        lit.light = 0.0;
+        lit.together = 0.0;
+        lit.turn = turn;
+        lit.chosen = 0;
+
+        return lit;
+    }
+
+    [mutating]
+    void isReachedBy(uint index)
+    {
+        Shed shed = Shed.by(index, catching);
+        float3 arriving = shed.light * met.phase(dot(along, shed.toward));
+        float weight = luminance(arriving);
+
+        if (weight <= 0.0)
+        {
+            return;
+        }
+
+        light += arriving;
+        together += weight;
+
+        float drawn = turn * together;
+        bool isTaken = drawn < weight;
+
+        chosen = isTaken ? index : chosen;
+        turn = min(isTaken ? drawn / weight : (drawn - weight) / (together - weight), JUST_BELOW_ONE);
+    }
+
+    float3 scattered()
+    {
+        if (together <= 0.0)
+        {
+            return 0.0;
+        }
+
+        float3 place = catching.place;
+        float3 to = lamps[chosen].position - place;
+        float far = max(length(to), 1e-4);
+
+        return light
+            * met.colour()
+            * met.weight
+            * lampSeenFrom<false>(gleams[chosen], place)
+            * clearOver(place, to / far, far);
+    }
+};
+
+public float3 fogOfTheLampsOnTheScreen(float3 from, float3 along, float reach, inout Chance chance)
+{
+    if (!thereIsFog() || !thereAreLamps())
+    {
+        return 0.0;
+    }
+
+    float offset = chance.one();
+    float3 found = 0.0;
+    float share = 0.0;
+
+    for (uint step = 0; step < STEPS_THROUGH_MIRRORED_FOG; step++)
+    {
+        Met met = metInTurn(
+            from,
+            along,
+            reach,
+            (float(step) + offset) / float(STEPS_THROUGH_MIRRORED_FOG),
+            chance);
+
+        share = met.share;
+
+        if (share <= LEAST_FOG_SEEN)
+        {
+            return 0.0;
+        }
+
+        float3 place = from + along * met.far;
+        float3 seen = onTheScreen(place);
+        float wide = PIXELS_ACROSS_A_SHAFT * frame.angleOfAPixel * (length(from) + met.far);
+        InTheAir lit = InTheAir.at(met, place, along, wide, chance.one());
+
+        asksTheLampsOfTheCell(uint2(clamp(seen.xy, 0.0, float2(frame.size) - 1.0)), 1.0 / seen.z, lit);
+        found += lit.scattered();
+    }
+
+    return found * share / float(STEPS_THROUGH_MIRRORED_FOG);
+}
 
 public bool thereAreLamps()
 {

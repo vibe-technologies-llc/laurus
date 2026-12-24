@@ -1021,6 +1021,29 @@ public float3 arrivingInTheFog(
     return arrivedAt(scatterer, candidates, met.far, chance).light;
 }
 
+float3 arrivingWhereItIsMet(
+    Met met,
+    Drawn drawn,
+    float2 spot,
+    float3 from,
+    float3 along,
+    float wide,
+    inout Chance chance)
+{
+    float3 place = from + along * met.far;
+    Offered offered = offeredByWhatWasDrawn(drawn, spot, Catching.inTheAir(place, wide));
+    float density = drawn.share * offered.densityOfASpot;
+
+    if (density <= 0.0 || luminance(offered.light) <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float3 light = offered.light * met.colour() * (met.phase(dot(along, offered.toward)) * met.weight / density);
+
+    return Aimed.atALight(light, place, offered.toward, offered.far).reached(chance);
+}
+
 public float3 arrivingAlongTheFogByALight(
     float3 from,
     float3 along,
@@ -1037,18 +1060,72 @@ public float3 arrivingAlongTheFogByALight(
     float2 spot = chance.two();
     Offered seen = offeredByWhatWasDrawn(drawn, spot, Catching.inTheAir(from, 0.0));
     Met met = metAbout(from + seen.toward * seen.far, from, along, far, chance.one());
-    float3 place = from + along * met.far;
-    Offered offered = offeredByWhatWasDrawn(drawn, spot, Catching.inTheAir(place, spread * met.far));
-    float density = drawn.share * offered.densityOfASpot;
 
-    if (density <= 0.0 || luminance(offered.light) <= 0.0)
+    return arrivingWhereItIsMet(met, drawn, spot, from, along, spread * met.far, chance);
+}
+
+bool shinesAsALamp(Drawn drawn)
+{
+    return drawn.share > 0.0
+        && (drawn.lamp != NO_LIGHT || (instances[drawn.instance].slotAmongTheBoughs & SHINES_AS_A_LAMP) != 0);
+}
+
+float3 arrivingAlongTheWholeFogByALamp(float3 from, float3 along, float far, float width, inout Chance chance)
+{
+    Drawn drawn = drawnWhicheverWayItFaces(from, chance.one(), chance.one());
+
+    if (!shinesAsALamp(drawn))
     {
         return 0.0;
     }
 
-    float3 light = offered.light * met.colour() * (met.phase(dot(along, offered.toward)) * met.weight / density);
+    float2 spot = chance.two();
+    Offered seen = offeredByWhatWasDrawn(drawn, spot, Catching.inTheAir(from, 0.0));
+    Met met = metAbout(from + seen.toward * seen.far, from, along, far, chance.one());
 
-    return Aimed.atALight(light, place, offered.toward, offered.far).reached(chance);
+    return arrivingWhereItIsMet(met, drawn, spot, from, along, width + frame.angleOfAPixel * met.far, chance);
+}
+
+float3 arrivingAlongTheMurksByALamp(float3 from, float3 along, float far, float width, inout Chance chance)
+{
+    Met met = metSomewhere(from, along, far, chance);
+
+    if (met.share <= 0.0 || met.isOfTheWhole())
+    {
+        return 0.0;
+    }
+
+    Drawn drawn = drawnFor(Stands.at(from + along * met.far, float3(0.0)), chance.one(), chance.one());
+
+    if (!shinesAsALamp(drawn))
+    {
+        return 0.0;
+    }
+
+    return met.share
+        * arrivingWhereItIsMet(met, drawn, chance.two(), from, along, width + frame.angleOfAPixel * met.far, chance);
+}
+
+public float3 arrivingAlongTheFogByALamp(float3 from, float3 along, float far, float width, inout Chance chance)
+{
+    float3 arriving = 0.0;
+
+    if (frame.lights == 0)
+    {
+        return arriving;
+    }
+
+    if (frame.fogThickness > 0.0)
+    {
+        arriving += arrivingAlongTheWholeFogByALamp(from, along, far, width, chance);
+    }
+
+    if (frame.murks > 0)
+    {
+        arriving += arrivingAlongTheMurksByALamp(from, along, far, width, chance);
+    }
+
+    return arriving;
 }
 
 public struct Ray

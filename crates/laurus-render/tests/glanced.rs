@@ -1,14 +1,15 @@
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Finish, Fog, Grading, Lamp, Lens, Lit as Lighting, Material, Shutter, Sky,
-    View,
+    Cone, Effort, Exposure, Finish, Fog, Grading, Lamp, Lens, Lit as Lighting, Material, Shutter,
+    Sky, View,
 };
 
 use crate::{
     gpu_is_skipped,
     lighting::{Lit, NIGHT, Square, floor, matt, mean_nits},
     probed::{Differs, compared, compared_in},
+    shafted::DUSTY,
 };
 
 const MIRRORED: Differs = Differs {
@@ -35,6 +36,11 @@ const SKY_IN_FOG: Differs = Differs {
     together: 0.1,
     a_block: 0.2,
     a_block_by_the_mean: 0.0,
+};
+const FOG_OF_A_LAMP: Differs = Differs {
+    together: 0.07,
+    a_block: 0.15,
+    a_block_by_the_mean: 0.05,
 };
 const NOON: Vec3 = Vec3::new(0.0, 1.0, 0.3);
 const LOW_SUN: Vec3 = Vec3::new(0.3, 0.15, 1.0);
@@ -227,6 +233,34 @@ fn a_mirror_shows_the_open_sky_behind_its_fog_as_traced() {
 
                 compared_in(lit, (&[], sky), view).is_within(&most);
             }
+        }
+    }
+}
+
+#[test]
+fn a_mirror_shows_the_fog_a_lamp_lights_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let beam = Lamp {
+        toward: Vec3::Y,
+        cone: Some(Cone {
+            inner: 0.5,
+            outer: 0.6,
+        }),
+        ..lamp(DVec3::new(1.0, 0.5, 0.0), 1000.0)
+    };
+    let across_the_floor = toward(Vec3::new(0.0, 2.0, 9.0), Vec3::new(0.0, 1.0, 0.0));
+    let down_at_the_floor = toward(Vec3::new(0.0, 2.0, 6.0), Vec3::new(0.0, 0.0, 3.0));
+
+    for view in [across_the_floor, down_at_the_floor] {
+        for gloss in [1.0, 0.7, 0.45] {
+            let mut lit = Lit::of(&[polished(gloss)]);
+
+            lit.fog = Some(DUSTY);
+
+            compared_in(lit, (&[beam], NIGHT), view).is_within(&FOG_OF_A_LAMP);
         }
     }
 }

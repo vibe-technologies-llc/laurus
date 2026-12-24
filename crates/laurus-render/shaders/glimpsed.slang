@@ -46,7 +46,8 @@ float4 glimpsedAt(uint2 pixel)
     }
 
     float3 light = Before.along<false>(surface.place, mirrored.toward, glanced.far, glanced.isOfTheSky)
-        .over(glanced.light);
+        .over(glanced.light)
+        + fogOfTheLampsOnTheScreen(surface.place, mirrored.toward, glanced.far, chance);
 
     return float4(sound(light * mirrored.heeded, MOST_LIGHT), glanced.share * looked * mirror.shows);
 }

@@ -81,6 +81,7 @@ public interface IMetByAGaze
 {
     float3 skyFrom(float3 from, float3 along, inout Chance chance);
     Known knownAt(Reached reached, float3 along, Material material);
+    float3 fogOfTheLampsAlong(float3 from, float3 along, float reach, float width, inout Chance chance);
     float glowLeftToIt(Instance instance, Triangle triangle, uint number, float3 along, float far);
     float3 lightOn(Filling filling, Surface surface, Lobes lobes, float far, inout Chance chance);
 };
@@ -148,7 +149,8 @@ public float3 seenAlong<T : IMetByAGaze, let STAINED : bool>(T met, Gaze first, 
         {
             Before before = Before.along<STAINED>(gaze.from, along, reach, !hit.anything);
 
-            found += gaze.through * before.light;
+            found += gaze.through
+                * (before.light + met.fogOfTheLampsAlong(gaze.from, along, reach, gaze.width, chance));
             gaze.through *= before.passes;
         }
 

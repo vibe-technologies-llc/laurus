@@ -43,6 +43,11 @@ struct ThroughGlass<let STAINED : bool> : IMetByAGaze
         return Known.nothing();
     }
 
+    float3 fogOfTheLampsAlong(float3 from, float3 along, float reach, float width, inout Chance chance)
+    {
+        return 0.0;
+    }
+
     float glowLeftToIt(Instance instance, Triangle triangle, uint number, float3 along, float far)
     {
         return 1.0;
