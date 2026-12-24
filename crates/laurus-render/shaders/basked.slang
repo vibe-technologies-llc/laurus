@@ -85,9 +85,7 @@ float3 anyWay(float2 two)
 groupshared float3 summed[THREADS][TERMS];
 groupshared uint looked[THREADS];
 
-[shader("compute")]
-[numthreads(THREADS, 1, 1)]
-void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+void basks<let LIGHT_SEEPS : bool>(uint3 at, uint thread)
 {
     if (at.x >= basking.emitters)
     {
@@ -120,7 +118,7 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
         bool isAtTheSun = dot(along, frame.towardTheSun) >= frame.cosineOfTheSun;
         float3 found = isAtTheSun
             ? float3(0.0)
-            : sound(gatheredAlong(lookingFrom(place, along), frame.bounces, chance).light, most);
+            : sound(gatheredAlong<LIGHT_SEEPS>(lookingFrom(place, along), frame.bounces, chance).light, most);
         Terms terms = Terms.toward(along);
 
         for (uint term = 0; term < TERMS; term++)
@@ -176,5 +174,19 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
     float3 now = together > 0.0 ? whole * (4.0 * PI / together) : before;
 
     gathered[first + thread] = float4(lerp(before, now, 1.0 / min(had + 1.0, MOST_FRAMES_HEEDED)), 0.0);
+}
+
+[shader("compute")]
+[numthreads(THREADS, 1, 1)]
+void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    basks<false>(at, thread);
+}
+
+[shader("compute")]
+[numthreads(THREADS, 1, 1)]
+void seepingMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    basks<true>(at, thread);
 }
 #endif

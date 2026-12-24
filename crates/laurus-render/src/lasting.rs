@@ -23,7 +23,7 @@ use crate::{
         composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, seeped, softened,
         starred,
     },
-    uncommonly::{Uncommonly, Wandered},
+    uncommonly::{Entries, Uncommonly, Walked, Wandered},
     watered::{Bouncing, Watered},
     withholding::{self, Fresh, Withheld},
     world::World,
@@ -172,7 +172,7 @@ pub struct Reconstruction {
     made_whole: MadeWhole,
     generator: Option<Generator>,
     eased: Compute,
-    fogged: Either,
+    fogged: Walked<Either>,
     drifted: Compute,
     softened: Compute,
     starred: Compute,
@@ -323,13 +323,19 @@ impl Reconstruction {
                     Either::switched(device, &reused::PROGRAM, &reused::COMPUTE_MAIN, switches)
                 })
             })?,
-            bounced: Wandered::made(|uncommon| {
-                Bouncing::made(|others| {
-                    let switches = uncommon.and(others);
+            bounced: Wandered::made(
+                &Entries {
+                    where_light_seeps: &bounced::SEEPING_MAIN,
+                    where_none_does: &bounced::COMPUTE_MAIN,
+                },
+                |entry, uncommon| {
+                    Bouncing::made(|others| {
+                        let switches = uncommon.and(others);
 
-                    Either::switched(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN, switches)
-                })
-            })?,
+                        Either::switched(device, &bounced::PROGRAM, entry, switches)
+                    })
+                },
+            )?,
             seeped: Bouncing::made(|switches| {
                 Either::switched(device, &seeped::PROGRAM, &seeped::COMPUTE_MAIN, switches)
             })?,
@@ -361,7 +367,13 @@ impl Reconstruction {
             made_whole: MadeWhole::NothingYet,
             generator: None,
             eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
-            fogged: Either::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
+            fogged: Walked::made(
+                &Entries {
+                    where_light_seeps: &fogged::SEEPING_MAIN,
+                    where_none_does: &fogged::COMPUTE_MAIN,
+                },
+                |entry, switches| Either::switched(device, &fogged::PROGRAM, entry, switches),
+            )?,
             drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
             starred: Compute::new(device, &starred::PROGRAM, &starred::COMPUTE_MAIN)?,
@@ -814,7 +826,7 @@ impl Reconstruction {
         let mut pass = graph.compute(
             world
                 .joint()
-                .map_or(&self.fogged, |joint| &joint.fogged)
+                .map_or_else(|| self.fogged.by(readied), |joint| &joint.fogged)
                 .by(tally),
             size,
             &[],

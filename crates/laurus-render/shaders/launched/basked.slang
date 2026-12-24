@@ -1,8 +1,7 @@
 #define LAUNCHED
 #include "../basked.slang"
 
-[shader("raygeneration")]
-void computeMain()
+void basks<let LIGHT_SEEPS : bool>()
 {
     uint launched = DispatchRaysIndex().x;
     uint at = launched / THREADS;
@@ -41,7 +40,7 @@ void computeMain()
             bool isAtTheSun = dot(along, frame.towardTheSun) >= frame.cosineOfTheSun;
             float3 found = isAtTheSun
                 ? float3(0.0)
-                : sound(gatheredAlong(lookingFrom(place, along), frame.bounces, chance).light, most);
+                : sound(gatheredAlong<LIGHT_SEEPS>(lookingFrom(place, along), frame.bounces, chance).light, most);
             Terms terms = Terms.toward(along);
 
             for (uint term = 0; term < TERMS; term++)
@@ -73,4 +72,16 @@ void computeMain()
         0.0,
         0.0,
         0.0);
+}
+
+[shader("raygeneration")]
+void computeMain()
+{
+    basks<false>();
+}
+
+[shader("raygeneration")]
+void seepingMain()
+{
+    basks<true>();
 }

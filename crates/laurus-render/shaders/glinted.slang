@@ -19,7 +19,7 @@ static const float FARTHEST_HIT = 1000.0;
 [[vk::binding(19, 0)]] RWTexture2D<float4> scatteredLight;
 [[vk::binding(20, 0)]] RWTexture2D<float4> mirroredLight;
 
-float4 lightOn(uint2 layer, uint way, float2 at, float3 along, float most, inout Chance chance)
+float4 lightOn<let LIGHT_SEEPS : bool>(uint2 layer, uint way, float2 at, float3 along, float most, inout Chance chance)
 {
     Surface surface = coveredBy<true, true>(layer, at, along).surface;
     float3 toward = normalize(along);
@@ -53,7 +53,7 @@ float4 lightOn(uint2 layer, uint way, float2 at, float3 along, float most, inout
 
     if (frame.bounces > 0 && any(next.weight > 0.0))
     {
-        Along gathered = gatheredAlong(
+        Along gathered = gatheredAlong<LIGHT_SEEPS>(
             leaving(NO_WATER, surface, next, dot(surface.place, frame.forward)),
             frame.bounces - 1,
             chance);
@@ -66,9 +66,7 @@ float4 lightOn(uint2 layer, uint way, float2 at, float3 along, float most, inout
     return float4(sound(way == SCATTERS ? light : light / mirrored, MOST_LIGHT), far);
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void computeMain(uint3 thread : SV_DispatchThreadID)
+void glints<let LIGHT_SEEPS : bool>(uint3 thread)
 {
     uint2 block = thread.xy;
 
@@ -94,7 +92,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     Chance chance = Chance.of(pixel, frame.index, 6);
     uint way = chance.one() < chanceToScatter(share) ? SCATTERS : MIRRORS;
     float most = frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6);
-    float4 light = toTheNearestHalf(lightOn(layers.chosen[way], way, at, along, most, chance));
+    float4 light = toTheNearestHalf(lightOn<LIGHT_SEEPS>(layers.chosen[way], way, at, along, most, chance));
 
     if (way == SCATTERS)
     {
@@ -106,4 +104,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
 
     tallysTheRays(pixel);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    glints<false>(thread);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void seepingMain(uint3 thread : SV_DispatchThreadID)
+{
+    glints<true>(thread);
 }

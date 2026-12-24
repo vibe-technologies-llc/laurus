@@ -588,6 +588,11 @@ public struct Surface
     public uint sheen;
     public uint2 seeps;
 
+    public bool letsLightSeep()
+    {
+        return anySeeps() && any(seeps != 0);
+    }
+
     public float3 colourOfTheSheen()
     {
         float3 root = float3(
@@ -615,7 +620,7 @@ public struct Surface
     [mutating]
     public void showsOfWhatSeeps(float share, float givesBack)
     {
-        if (any(seeps != 0) && (share < 1.0 || givesBack < 1.0))
+        if (letsLightSeep() && (share < 1.0 || givesBack < 1.0))
         {
             Seeping seeping = Seeping.of(seeps);
 
@@ -628,7 +633,7 @@ public struct Surface
     [mutating]
     public void partsWithWhatSeeps(float width)
     {
-        if (all(seeps == 0))
+        if (!letsLightSeep())
         {
             return;
         }
@@ -1890,7 +1895,7 @@ public Surface surfaceOf(
         surface.within = surface.solid;
         bulge = reached.bulgeUnder;
 
-        if (any(surface.seeps != 0))
+        if (surface.letsLightSeep())
         {
             surface.seeps.y |= SEEPS_FROM_BEHIND;
         }

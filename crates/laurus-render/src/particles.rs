@@ -32,6 +32,7 @@ use crate::{
         flown, mingled, puffed, ranked, splashed, wafted,
     },
     shone::{Lamplit, Shiner, may_be_seen},
+    uncommonly::{Entries, Walked},
     weather::{Fallen, Sown, Weather},
     world::World,
 };
@@ -224,7 +225,7 @@ pub(crate) struct Particles {
     flown_by_steps: Compute,
     splashed: Compute,
     splashed_by_steps: Compute,
-    basked: Compute,
+    basked: Walked<Compute>,
     bathed: Compute,
     bathed_where_some_lie: Compute,
     bathed_in_falling_weather: Compute,
@@ -995,7 +996,20 @@ impl Particles {
             flown_by_steps: Compute::new(device, &flown::PROGRAM, &flown::STEPPED_MAIN)?,
             splashed: Compute::new(device, &splashed::PROGRAM, &splashed::COMPUTE_MAIN)?,
             splashed_by_steps: Compute::new(device, &splashed::PROGRAM, &splashed::STEPPED_MAIN)?,
-            basked: Compute::new(device, &basked::PROGRAM, &basked::COMPUTE_MAIN)?,
+            basked: Walked::made(
+                &Entries {
+                    where_light_seeps: &basked::SEEPING_MAIN,
+                    where_none_does: &basked::COMPUTE_MAIN,
+                },
+                |entry, switches| {
+                    Ok(Compute::switched(
+                        device,
+                        &basked::PROGRAM,
+                        entry,
+                        switches,
+                    )?)
+                },
+            )?,
             bathed: Compute::new(device, &bathed::PROGRAM, &bathed::COMPUTE_MAIN)?,
             bathed_where_some_lie: Compute::new(device, &bathed::PROGRAM, &bathed::LYING_MAIN)?,
             bathed_in_falling_weather: Compute::new(
@@ -1240,7 +1254,9 @@ impl Particles {
         let room = had.unwrap_or_else(|| graph.records(bytes));
         let [uncounted, untold] = [(); 2].map(|()| graph.records(BYTES_OF_A_PLACE_IN_LINE));
         let mut pass = graph.compute(
-            world.joint().map_or(&self.basked, |joint| &joint.basked),
+            world
+                .joint()
+                .map_or_else(|| self.basked.by(readied), |joint| &joint.basked),
             over_groups(wafted.emitters),
             &basking.bytes(),
         );

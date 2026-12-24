@@ -120,7 +120,7 @@ struct Gathered
 
     float3 scattered(Surface surface, Lobes lobes)
     {
-        return surface.sheen == 0 && all(surface.seeps == 0)
+        return surface.sheen == 0 && !surface.letsLightSeep()
             ? diffuse
             : (diffuse * lobes.diffuse + sheen + seeped) / max(diffuseShareOf(surface, lobes.from), LEAST_SCATTERED);
     }
@@ -548,7 +548,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     float3 seepedFreshly = 0.0;
 
-    if (anySeeps() && any(surface.seeps != 0))
+    if (surface.letsLightSeep())
     {
         float3 shows = Seeping.of(surface.seeps).gives() * passedBeneath(surface, lobes.from);
 
@@ -668,7 +668,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
     else
     {
-        bool isTold = bounce.count() > 0.0 || any(surface.seeps != 0);
+        bool isTold = bounce.count() > 0.0 || surface.letsLightSeep();
 
         scatteredLight[pixel] = toTheNearestHalf(float4(
             sound(gathered.scattered(surface, lobes), MOST_LIGHT),

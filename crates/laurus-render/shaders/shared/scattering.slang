@@ -220,7 +220,7 @@ public float3 diffuseShareOf(Surface surface, float3 from)
     float cosine = max(dot(surface.normal, from), 1e-3);
     float3 brightened;
     float3 whole = wholeOf(surface, cosine, brightened);
-    float3 scatters = any(surface.seeps != 0)
+    float3 scatters = surface.letsLightSeep()
         ? surface.diffuse + Seeping.of(surface.seeps).gives()
         : surface.diffuse;
     float3 diffused = scatters * (1.0 - whole) * (1.0 - surface.transmission);

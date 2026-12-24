@@ -25,7 +25,7 @@ struct Returned
     float far;
 };
 
-Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout Chance chance)
+Returned returned<let LIGHT_SEEPS : bool>(uint instance, Surface surface, Lobes lobes, float far, inout Chance chance)
 {
     Returned found;
 
@@ -47,7 +47,7 @@ Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout 
     float shown = shownBy(metered[uint2(0, 0)].g);
     float most = frame.brightest / max(shown, 1e-6);
     Ray ray = leaving(instance, surface, next, far);
-    Along along = gatheredAlong(ray, frame.bounces - (next.passesThrough ? 0 : 1), chance);
+    Along along = gatheredAlong<LIGHT_SEEPS>(ray, frame.bounces - (next.passesThrough ? 0 : 1), chance);
 
     found.far = min(along.far, FARTHEST_HIT);
 
@@ -86,9 +86,7 @@ Returned returned(uint instance, Surface surface, Lobes lobes, float far, inout 
     return found;
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void computeMain(uint3 thread : SV_DispatchThreadID)
+void bounces<let LIGHT_SEEPS : bool>(uint3 thread)
 {
     uint2 pixel = pixelWhoseTurnItIs(thread.xy);
 
@@ -114,7 +112,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
         Surface surface = filledSurfaceAt(pixel, through * far);
 
-        now = returned(instanceSeenAt(pixel), surface, lobesOf(surface, -normalize(through)), far, chance);
+        now = returned<LIGHT_SEEPS>(instanceSeenAt(pixel), surface, lobesOf(surface, -normalize(through)), far, chance);
     }
 
     arrived[pixel.y * frame.size.x + pixel.x] = now.bounce;
@@ -122,4 +120,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     sharp[pixel] = toTheNearestHalf(float4(sound(now.sharp, MOST_LIGHT), now.far));
     tallysTheRays(pixel);
     tellsWhatTheRaysMet();
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    bounces<false>(thread);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void seepingMain(uint3 thread : SV_DispatchThreadID)
+{
+    bounces<true>(thread);
 }

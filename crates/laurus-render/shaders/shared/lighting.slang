@@ -1170,14 +1170,14 @@ struct Opening
     float seenAt;
 };
 
-public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
+public Along gatheredAlong<let LIGHT_SEEPS : bool>(Ray first, uint bounces, inout Chance chance)
 {
     Opening opening = {};
 
-    return gathered<true>(opening, first, bounces, chance);
+    return gathered<true, LIGHT_SEEPS>(opening, first, bounces, chance);
 }
 
-Along gathered<let SHOWS_DECALS : bool>(
+Along gathered<let SHOWS_DECALS : bool, let LIGHT_SEEPS : bool>(
     inout Opening opening,
     Ray first,
     uint bounces,
@@ -1370,14 +1370,14 @@ Along gathered<let SHOWS_DECALS : bool>(
                     -ray.along);
             }
 
-            if (anySeeps())
+            if (LIGHT_SEEPS && anySeeps())
             {
                 surface.partsWithWhatSeeps(width);
             }
 
             lobes = lobesOf(surface, -ray.along);
 
-            if (anySeeps())
+            if (LIGHT_SEEPS && anySeeps())
             {
                 through *= maySeep(hit.instance, surface, lobes, width, chance);
             }
@@ -1486,7 +1486,7 @@ public struct Glimpsed
     public float3 around;
 };
 
-public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, inout Chance chance)
+public Glimpsed scatteredTowardTheEye<let LIGHT_SEEPS : bool>(float3 along, float far, uint bounces, inout Chance chance)
 {
     Opening opening = {};
     Ray first = {};
@@ -1497,7 +1497,7 @@ public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, ino
     opening.along = along;
     opening.far = far;
 
-    Along gatheredAfter = gathered<false>(opening, first, bounces > 0 ? bounces - 1 : 0, chance);
+    Along gatheredAfter = gathered<false, LIGHT_SEEPS>(opening, first, bounces > 0 ? bounces - 1 : 0, chance);
 
     found.share = opening.met.share;
     found.far = opening.met.share > 0.0 ? opening.seenAt : opening.met.far;

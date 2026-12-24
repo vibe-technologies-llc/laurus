@@ -2,6 +2,7 @@ implementing lighting;
 
 static const uint STEPS_WANDERED = 8;
 static const uint STEPS_AS_FORWARD_AS_IT_SEEPS = 4;
+static const uint ENDS_OF_A_CHORD = 2;
 static const uint FACES_MET_AT_MOST = 8;
 static const float MEANS_BEYOND_A_FACE = 0.7104;
 static const float ROOT_OF_THREE = 1.7320508;
@@ -275,25 +276,64 @@ float3 wanders(uint instance, inout Surface surface, float width, inout Chance c
     float3 through = 1.0;
     Within within = Within.of(instance, seeping);
 
-    for (uint step = 0; step < STEPS_WANDERED; step++)
+    float3 onward = 0.0;
+    Within before = within;
+    Emerging ahead = Emerging.nowhere();
+    Emerging behind = Emerging.nowhere();
+
+    for (uint cast = 0; cast < STEPS_WANDERED + ENDS_OF_A_CHORD; cast++)
     {
-        float forward = step < STEPS_AS_FORWARD_AS_IT_SEEPS ? stuff.forward : 0.0;
+        bool isAStep = cast < STEPS_WANDERED;
+        bool goesAhead = cast == STEPS_WANDERED;
+        float forward = cast < STEPS_AS_FORWARD_AS_IT_SEEPS ? stuff.forward : 0.0;
         float3 turns = stuff.turnsAMetre / (1.0 - forward);
         float3 lost = turns + stuff.absorbsAMetre;
         float3 shares = sharesOf(through);
-        float farthest = -log(1.0 - chance.one()) / lost[colourPicked(shares, chance.one())];
-        Emerging emerging = within.emergingAlong(place, along, farthest, chance);
+        float3 toward = along;
+        float farthest = WITHOUT_END;
+
+        if (isAStep)
+        {
+            farthest = -log(1.0 - chance.one()) / lost[colourPicked(shares, chance.one())];
+        }
+        else if (goesAhead)
+        {
+            float2 two = chance.two();
+
+            onward = turnedFrom(along, 1.0 - 2.0 * two.x, two.y);
+            before = within;
+            toward = onward;
+        }
+        else
+        {
+            within = before;
+            toward = -onward;
+        }
+
+        Emerging emerging = within.emergingAlong(place, toward, farthest, chance);
+
+        if (!isAStep)
+        {
+            if (goesAhead)
+            {
+                ahead = emerging;
+            }
+            else
+            {
+                behind = emerging;
+            }
+
+            continue;
+        }
+
+        float3 passed = exp(-lost * (emerging.isAny ? emerging.far : farthest));
 
         if (emerging.isAny)
         {
-            float3 passed = exp(-lost * emerging.far);
-
             emergesAt(surface, emerging, along, width);
 
             return through * passed / dot(shares, passed);
         }
-
-        float3 passed = exp(-lost * farthest);
 
         through *= turns * passed / dot(shares, lost * passed);
 
@@ -307,12 +347,6 @@ float3 wanders(uint instance, inout Surface surface, float width, inout Chance c
         place += along * farthest;
         along = turnedFrom(along, turnedAhead(forward, two.x), two.y);
     }
-
-    float2 two = chance.two();
-    float3 onward = turnedFrom(along, 1.0 - 2.0 * two.x, two.y);
-    Within before = within;
-    Emerging ahead = within.emergingAlong(place, onward, WITHOUT_END, chance);
-    Emerging behind = before.emergingAlong(place, -onward, WITHOUT_END, chance);
 
     if (!ahead.isAny && !behind.isAny)
     {
@@ -415,7 +449,7 @@ public float3 maySeep(
     float width,
     inout Chance chance)
 {
-    if (all(surface.seeps == 0))
+    if (!surface.letsLightSeep())
     {
         return 1.0;
     }

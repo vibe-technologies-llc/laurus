@@ -17,9 +17,7 @@ float keptOf(float3 light, float most)
     return brightest > most ? most / brightest : 1.0;
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void computeMain(uint3 thread : SV_DispatchThreadID)
+void fogs<let LIGHT_SEEPS : bool>(uint3 thread)
 {
     uint2 size;
 
@@ -39,7 +37,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float shown = shownBy(metered[uint2(0, 0)].g);
     float most = min(frame.brightest / max(shown, 1e-6), MOST_LIGHT);
     bool looksAround = fogLooksAround(thread.xy) && frame.bounces > 0;
-    Glimpsed found = scatteredTowardTheEye(normalize(through), far, looksAround ? frame.bounces : 0, chance);
+    Glimpsed found = scatteredTowardTheEye<LIGHT_SEEPS>(
+        normalize(through),
+        far,
+        looksAround ? frame.bounces : 0,
+        chance);
 
     share[thread.xy] = found.share;
     straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, MOST_LIGHT), found.far));
@@ -48,4 +50,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         : float4(0.0);
     tallysTheRays(pixel);
     tellsWhatTheRaysMet();
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    fogs<false>(thread);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void seepingMain(uint3 thread : SV_DispatchThreadID)
+{
+    fogs<true>(thread);
 }

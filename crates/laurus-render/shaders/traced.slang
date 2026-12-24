@@ -15,9 +15,7 @@ import shared.world;
 [[vk::binding(9, 0)]] Texture2D<float4> metered;
 [[vk::binding(15, 0)]] RWTexture2D<float4> light;
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void computeMain(uint3 thread : SV_DispatchThreadID)
+void traces<let LIGHT_SEEPS : bool>(uint3 thread)
 {
     uint2 pixel = thread.xy;
 
@@ -44,7 +42,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         fogged = foggedBefore(along, metres);
 
-        Glimpsed found = scatteredTowardTheEye(along, metres, frame.bounces, chance);
+        Glimpsed found = scatteredTowardTheEye<LIGHT_SEEPS>(along, metres, frame.bounces, chance);
 
         fog = sound(found.straight + found.around, most);
     }
@@ -70,7 +68,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 glowing = surface.glow;
     float3 goesOn = 1.0;
 
-    if (anySeeps())
+    if (LIGHT_SEEPS && anySeeps())
     {
         goesOn = maySeep(instanceSeenAt(pixel), surface, lobes, metresOfAShownPixel(metres), chance);
     }
@@ -83,11 +81,25 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Ray ray = leaving(instanceSeenAt(pixel), surface, next, far);
         uint bounces = frame.bounces - (next.passesThrough ? 0 : 1);
 
-        found += sound(next.weight * gatheredAlong(ray, bounces, chance).light, most);
+        found += sound(next.weight * gatheredAlong<LIGHT_SEEPS>(ray, bounces, chance).light, most);
     }
 
     found = hazedBefore(along, metres).over(glowing + goesOn * found);
     light[pixel] = float4(sound(throughCloudsAndFog(found, clouded, along, fogged, fog), MOST_LIGHT), 1.0);
     tallysTheRays(pixel);
     tellsWhatTheRaysMet();
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    traces<false>(thread);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void seepingMain(uint3 thread : SV_DispatchThreadID)
+{
+    traces<true>(thread);
 }

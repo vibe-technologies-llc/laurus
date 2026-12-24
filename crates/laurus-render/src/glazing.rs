@@ -18,6 +18,7 @@ const STEPS_OF_WIPING: [u32; 3] = [1, 2, 4];
 pub(crate) struct Glazier {
     glazed: Weathered<Either>,
     glinted: Weathered<Either>,
+    glinted_where_light_seeps: Either,
     wiped: Compute,
     fronted: Compute,
 }
@@ -51,6 +52,11 @@ impl Glazier {
             glinted: Weathered::made(|switches| {
                 Either::switched(device, &glinted::PROGRAM, &glinted::COMPUTE_MAIN, switches)
             })?,
+            glinted_where_light_seeps: Either::new(
+                device,
+                &glinted::PROGRAM,
+                &glinted::SEEPING_MAIN,
+            )?,
             wiped: Compute::new(device, &wiped::PROGRAM, &wiped::COMPUTE_MAIN)?,
             fronted: Compute::new(device, &fronted::PROGRAM, &fronted::COMPUTE_MAIN)?,
         })
@@ -93,6 +99,7 @@ impl Glazier {
         let room = tally.room(graph);
         let glinted = match world.joint() {
             Some(joint) => joint.glinted.by(tally),
+            None if readied.shows.seeps => self.glinted_where_light_seeps.by(tally),
             None => self.glinted.by(readied).by(tally),
         };
 

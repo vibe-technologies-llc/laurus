@@ -38,7 +38,7 @@ float4 seepedTo(uint2 pixel, float far, inout Chance chance)
         float most = frame.brightest / max(shownBy(metered[uint2(0, 0)].g), 1e-6);
         Ray ray = leaving(instance, surface, next, far);
 
-        found += sound(next.weight * gatheredAlong(ray, frame.bounces - 1, chance).light, most);
+        found += sound(next.weight * gatheredAlong<true>(ray, frame.bounces - 1, chance).light, most);
     }
 
     return float4(sound(came * found, MOST_LIGHT), min(aside, MOST_LIGHT));

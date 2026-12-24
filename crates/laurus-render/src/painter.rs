@@ -33,7 +33,7 @@ use crate::{
     },
     shone::Shiner,
     smearing::Smearing,
-    uncommonly::Wandered,
+    uncommonly::{Entries, Wandered},
     wanted::{Heeder, Telling},
     weather::Roofer,
     world::World,
@@ -202,14 +202,15 @@ impl Painter {
             grounded: Compute::new(device, &grounded::PROGRAM, &grounded::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
-            traced: Wandered::made(|switches| {
-                Either::switched(
-                    &for_what_stands_still,
-                    &traced::PROGRAM,
-                    &traced::COMPUTE_MAIN,
-                    switches,
-                )
-            })?,
+            traced: Wandered::made(
+                &Entries {
+                    where_light_seeps: &traced::SEEPING_MAIN,
+                    where_none_does: &traced::COMPUTE_MAIN,
+                },
+                |entry, switches| {
+                    Either::switched(&for_what_stands_still, &traced::PROGRAM, entry, switches)
+                },
+            )?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
             found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,

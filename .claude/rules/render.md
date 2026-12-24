@@ -210,8 +210,10 @@ How true it is, by the tests that hold it, none of whose numbers are a known stu
   back and what falls behind comes through by the two-stream sums of a slab that thick (`Passage`), which add up to one for white. `risen` takes Burley's profile, eighteen taps drawn evenly from its three colours
   on the plane of the surface, with those of another thing passed over.
 - **A world without any runs programs with none of it in them** (`KNOWS_NOTHING_THAT_SEEPS`, `Wandered`, `Uncommonly`), is the same to the bit, and the same but for rounding beside a thing that has some
-  (`what_nothing_seeps_in_is_the_same_to_the_bit_and_to_a_rounding_where_another_lets_it`). `bounced` and `traced`, which have the walk in them, are made a third time for a world with a sheen and nothing that
-  seeps.
+  (`what_nothing_seeps_in_is_the_same_to_the_bit_and_to_a_rounding_where_another_lets_it`). Whatever follows paths further (`traced`, `bounced`, `glinted`, `fogged`, `basked`) has the
+  walk in an entry of its own (`seepingMain`, `LIGHT_SEEPS`), made beside the one without (`Wandered`, `Walked`). **A constant given to the pipeline is not enough for a ray query**: Mesa's RADV puts by a stack
+  for each query a program names, 2 KB of what a group shares, before it leaves out a branch never taken. The walk's, never asked, left room for two waves of `glinted` at a time instead of five, and it took a third longer.
+  For the same reason the steps of the walk and both ends of its chord are cast from one place in one loop (`wanders`). Programs joined with materials' code always have the walk in them.
 
 - **Not there**: where light leaves, a material of code is asked neither for its normal nor for its numbers, only where it enters: the corners' own normal and the material's own relief are used. By raster what is off the
   screen or hidden is not spread, and light comes through the way the surface faces and no other. What a mirror played shows of it loses about a tenth, as what is smooth mirrors is repaid by no filter. There is no layer
@@ -2058,6 +2060,7 @@ twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the e
   (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::switched` makes a pipeline with those
   of its `Switches` on, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.
   What only some scenes ask for is left out of the rest the same way (`Weathered`, `weather.md`; `Uncommonly`, *Cloth and its sheen*).
+  A part that asks rays is left out by an entry of its own instead (*Light that seeps*).
 - **A shader that warns does not build**, and a compiler that is not installed is
   `CompilerMissing`, which says what to install.
 - **One layout, and it is the scalar one.** Every program is compiled with scalar block
