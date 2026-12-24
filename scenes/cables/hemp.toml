@@ -1,0 +1,6 @@
+laurus = "material"
+version = 1
+
+colour_picture = "cables/hemp.png"
+relief_picture = "cables/hemp_relief.png"
+roughness = 0.9

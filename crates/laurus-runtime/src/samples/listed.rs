@@ -129,6 +129,13 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(3.0),
     Sample::of(
+        "cables",
+        "Ropes and wires",
+        "Power lines that sway, a rope thrown over a crate and what hangs from two more",
+    )
+    .from("At the frame")
+    .after(4.0),
+    Sample::of(
         "cape",
         "A cape",
         "Cloth pinned to the shoulders of a figure that walks its laps",
