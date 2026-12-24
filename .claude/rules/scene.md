@@ -413,7 +413,7 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
   (`what_goes_along_with_a_file_that_is_named_is_not_told_to_be_named_by_nothing`).
 - **Larger than it need be is said only for certain**: two files of 64 KiB and more that hold the same bytes, a sound recorded faster than is
   played, and a picture named by spots alone that is wider than one is ever thrown. How large a picture is seen on a wall depends on where one stands, so nothing is said of it.
-- **All of it is read from what is written**, on as many threads as there are, and nothing is cooked: `scenes/`, some 580 files, takes a tenth of a second.
+- **All of it is read from what is written**, on as many threads as there are, and nothing is cooked: `scenes/`, some 580 files, takes a few hundredths of a second once they are in cache.
   `nothing_in_the_scenes_of_this_repository_is_broken` keeps them so, but for what of the sources is fetched apart.
 
 ### Files written again

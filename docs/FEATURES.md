@@ -310,14 +310,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Editor
 
 - [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
-- [M] **What uses this, and what is broken** (`editor.md`, *The Files pane*): a rename is followed, but nobody is told who names a file before it goes, nor of a project as a whole what is named and missing, what nothing names and what is larger than it need be.
-  A list in the editor, a word before deleting, and `laurus check` for a machine to run.
 - [M] **A game's own tests** (`scene.md`, `script.md`): `Scenario` is in Rust and for the engine. `laurus test` plays a project's scenes and tapes without a window and says which of its scripts' claims did not hold, by file and line.
 - [L] **A run played again and gone through** (`scene.md`, `script.md`): tapes serve the engine's tests alone. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
 - [M] **Rooms drawn in the view** (`editor.md`): boxes, ramps, stairs and doorways drawn and stretched in the view, solid at once and tiled by their size in the world, to try a level before it has models; `laurus block` makes one box a file. Kept as text, and made a model of once it is
   settled.
 - [L] **Tools of a project's own in the editor** (`editor.md`, `mcp.md`): commands and small panels written in a project's scripts, each an entry of the palette and one deed that undo takes back, with the reach an agent's tools have.
+- [S] **A deleted file put back by undo** (`editor.md`, *The Files pane*): it goes into the trash of the desktop and a file manager puts it back, but undo does not, as it does a file that was moved.
+- [S] **More that is named and missing, told** (`scene.md`, *What uses a file, and what is broken*): clips of an FBX, which are known only once it is cooked; the clip and the joints a made clip is made of; and entities a script names by a quoted id.
 - [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
   wait until nothing plays, since they go by the scene as written.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
