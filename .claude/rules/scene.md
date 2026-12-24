@@ -384,7 +384,7 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
 ### What uses a file, and what is broken
 
 `laurus check [project|scene]`, the editor's Findings pane and its word before a file is deleted (`editor.md`), and an agent's
-tool (`mcp.md`) all ask one function, `Uses::of` (`uses.rs`): who names each file, and what is wrong over the whole.
+`check_project` (`mcp.md`) all ask one function, `Uses::of` (`uses.rs`): who names each file, and what is wrong over the whole.
 
 - **What names a file is known once.** `FIELDS` (`named.rs`) is every field of a part, and of a material, that names one, what kind
   it takes and how several are spelt in it (`Spelt`); the exporter, the check and the inspector's lists of files go by it, with a lane's

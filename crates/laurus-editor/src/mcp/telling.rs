@@ -3,6 +3,7 @@ use std::{
     error::Error,
 };
 
+use laurus_runtime::{Found, Uses, Where};
 use laurus_scene::{
     Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry, Scene,
     Standing, View, Written,
@@ -386,6 +387,61 @@ pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
     told["shares"] = values::shared_by(held);
     told["open_scenes"] = held.all_open().iter().map(unsaved).collect();
     told
+}
+
+fn where_it_is(at: &Where) -> Map<String, Value> {
+    let said = [
+        ("line", at.line.map(Value::from)),
+        ("entity", at.entity.as_ref().map(|id| id.as_str().into())),
+    ];
+
+    [("file".to_owned(), Value::from(at.file.as_str()))]
+        .into_iter()
+        .chain(
+            said.into_iter()
+                .filter_map(|(key, said)| Some((key.to_owned(), said?))),
+        )
+        .collect()
+}
+
+pub fn who_names(uses: &Uses, file: &str, page: &Page<'_>) -> Value {
+    let namers = uses.who_names(&[file]);
+    let sought = |said: &str| page.contains.is_none_or(|contains| holds(said, contains));
+
+    let rows: Vec<Value> = namers
+        .iter()
+        .filter(|namer| sought(&namer.to_string()))
+        .take(page.limit)
+        .map(|namer| Value::Object(where_it_is(&namer.at)))
+        .collect();
+
+    json!({ "file": file, "named_by": rows, "how_many_name_it": namers.len() })
+}
+
+pub fn found_by(uses: &Uses, page: &Page<'_>) -> Value {
+    let (broken, besides): (Vec<&Found>, Vec<&Found>) =
+        uses.found.iter().partition(|found| found.is.is_broken());
+    let sought = |said: &str| page.contains.is_none_or(|contains| holds(said, contains));
+
+    let rows: Vec<Value> = broken
+        .iter()
+        .chain(&besides)
+        .filter(|found| sought(&found.to_string()))
+        .take(page.limit)
+        .map(|found| {
+            let mut told = where_it_is(&found.at);
+
+            told.insert("says".to_owned(), found.is.to_string().into());
+            told.insert("is_broken".to_owned(), found.is.is_broken().into());
+            Value::Object(told)
+        })
+        .collect();
+
+    json!({
+        "found": rows,
+        "how_many_are_broken": broken.len(),
+        "how_many_besides": besides.len(),
+    })
 }
 
 pub const KINDS: [&str; 14] = [

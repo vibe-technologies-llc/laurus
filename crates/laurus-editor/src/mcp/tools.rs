@@ -2,7 +2,7 @@ use std::{fmt::Write as _, time::Duration};
 
 use laurus_platform::Size;
 use laurus_render::Aspect;
-use laurus_runtime::{OnShow, OneCooked, cooked_ahead};
+use laurus_runtime::{OnShow, OneCooked, Uses, cooked_ahead};
 use laurus_script::{Hook, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -151,7 +151,7 @@ const THE_HEIGHT: Takes = Takes::may(
     "How many pixels down; 540 when it is not said.",
 );
 
-pub const TOOLS: [Tool; 16] = [
+pub const TOOLS: [Tool; 17] = [
     Tool {
         name: "read_project",
         title: "Read the project",
@@ -428,6 +428,26 @@ pub const TOOLS: [Tool; 16] = [
         ],
         effect: Effect::Reads,
         does: check_script,
+    },
+    Tool {
+        name: "check_project",
+        title: "Check the project",
+        says: "Reads every file of the project as it is saved and says what is broken, with its file, line and entity: files, entities, clips and words that are named and not there, and what does not read. Then says what nothing names and what is larger than it need be; a name a script puts together as it runs is not seen, so nothing is proven unused. With a file it says instead who names that one, which is worth asking before it is moved or deleted.",
+        takes: &[
+            Takes::may(
+                FILE,
+                Kind::Text,
+                "A file or a folder, from the project's folder: who names it, instead of what is wrong.",
+            ),
+            Takes::may(
+                CONTAINS,
+                Kind::Text,
+                "Only what holds this in the line that says it, whatever its case.",
+            ),
+            THE_LIMIT,
+        ],
+        effect: Effect::Reads,
+        does: check_project,
     },
     Tool {
         name: "cook",
@@ -805,6 +825,20 @@ fn check_script(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> 
         "uses": files_used_by(&text),
     })
     .into())
+}
+
+fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let asked_of = given.says(FILE).map(|file| held.inside(file)).transpose()?;
+    let uses = Uses::of(&held.project.folder, &held.folders.sources)?;
+
+    let mut told = match asked_of {
+        Some((file, _)) => telling::who_names(&uses, &file, &page(given)),
+        None => telling::found_by(&uses, &page(given)),
+    };
+
+    told["scenes_not_saved"] = held.unsaved().into();
+
+    Ok(told.into())
 }
 
 fn cook(held: &mut Held, _: &Given<'_>, _: &Halt) -> Result<Answer> {

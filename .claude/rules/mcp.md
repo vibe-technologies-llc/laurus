@@ -108,6 +108,9 @@ agent started is the one it speaks to and signals. No window is opened, and noth
   (`an_effect_is_written_as_described_checked_at_its_nodes_and_told_by_what_it_offers`). With none it tells the emitters, what lets each go, what is offered and how long it plays, and draws it at
   `at_seconds` by what draws it beside its canvas (`an_effect_pictured`, `effects.md`), so an agent sees what a person does. An agent cannot turn the eye by hand, so it says `looked_at` and `metres_down`,
   and is told both back (`an_effect_is_drawn_by_itself_at_a_moment_and_then_plays_in_a_scene`).
+- **`check_project` is `laurus check` asked by an agent** (`scene.md`, *What uses a file, and what is broken*): what is broken first, each with its file, line and entity, or who names one file or
+  folder. It reads what is saved, so its answer names the scenes that are not
+  (`a_project_is_checked_as_it_is_saved_and_who_names_a_file_is_told_without_where_it_lies`). No tool deletes a file.
 - **The log of a call comes with its answer** (`Messages`, cleared before each): warnings and errors, and what scripts print.
 
 ## What is refused, and what is not said

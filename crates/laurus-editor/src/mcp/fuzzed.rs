@@ -174,6 +174,8 @@ fn seeds() -> Vec<String> {
         ("change_scene", changed),
         ("check_script", json!({ "text": "fn begins() {}" })),
         ("check_script", json!({ "file": "lamp.rhai" })),
+        ("check_project", json!({ "contains": "p", "limit": 5 })),
+        ("check_project", json!({ "file": "lamp.rhai" })),
         ("scripting_reference", json!({ "topic": "place" })),
     ]
     .iter()

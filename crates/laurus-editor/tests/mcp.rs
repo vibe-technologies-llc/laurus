@@ -1178,6 +1178,66 @@ fn a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at
     client.ends_well();
 }
 
+#[test]
+fn a_project_is_checked_as_it_is_saved_and_who_names_a_file_is_told_without_where_it_lies() {
+    const BROKEN: &str = "laurus = \"scene\"
+version = 1
+
+[entities.post]
+script.file = \"scripts/lamp.rhai\"
+model.file = \"models/gone.glb\"
+gaze.at = \"nobody\"
+";
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let whole = client.does("check_project", json!({}));
+
+    assert_eq!(whole["how_many_are_broken"], 0, "{whole}");
+
+    fs::write(scratch.project().join("scenes/broken.toml"), BROKEN).expect("a scene");
+    client.does("change_scene", three_changes());
+
+    let checked = client.does("check_project", json!({ "limit": 2 }));
+    let sought = client.does("check_project", json!({ "contains": "NOBODY" }));
+    let named = client.does("check_project", json!({ "file": "scripts/lamp.rhai" }));
+    let outside = client.is_refused("check_project", json!({ "file": "../lamp.rhai" }));
+
+    assert_eq!(checked["how_many_are_broken"], 2);
+    assert_eq!(
+        checked["found"],
+        json!([
+            {
+                "file": "scenes/broken.toml",
+                "line": 6,
+                "entity": "post",
+                "says": "models/gone.glb is named and is not there",
+                "is_broken": true,
+            },
+            {
+                "file": "scenes/broken.toml",
+                "line": 7,
+                "entity": "post",
+                "says": "gaze.at names nobody, and no entity is called that",
+                "is_broken": true,
+            },
+        ])
+    );
+    assert_eq!(checked["scenes_not_saved"], json!([STREET]));
+    assert_eq!(sought["found"].as_array().map(Vec::len), Some(1));
+    assert!(
+        named["named_by"]
+            .as_array()
+            .expect("who names it")
+            .contains(&json!({ "file": "scenes/broken.toml", "line": 5, "entity": "post" })),
+        "{named}"
+    );
+    assert!(outside.contains("out of the project"), "{outside}");
+
+    client.ends_well();
+}
+
 fn picture_of(result: &Value) -> Vec<u8> {
     let picture = &result["content"][0];
 
