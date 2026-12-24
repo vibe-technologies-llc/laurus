@@ -30,7 +30,8 @@ to the bit, with no pass of theirs.** Costs are in `render.md`, *Through a lens*
 ## A still is traced through the lens
 
 Each frame of a still (`Effort::REFERENCE`) leaves from one lens point with sheared projection (`Leaving`), the shear in the
-jitter, so no world shader knows of a lens; culling and streaming use the lens middle. A still is never smeared.
+jitter, so no world shader knows of a lens; culling and streaming use the lens middle. A still is never smeared; a
+picture of a film is (`filming.md`).
 
 ## While played it is worked out from the depth
 
@@ -53,7 +54,8 @@ Depth and motion are those handed to upscalers (`fronted`, `mingled`); sky is in
 
 ## What is smeared
 
-- Motion is the upscalers', half either side, so frame generation changes nothing (`upscaling.md`). A cut has none.
+- Motion is the upscalers', half either side, so frame generation changes nothing (`upscaling.md`). A cut has none of
+  the eye's.
 - Passing things smear over sharp ground, followed ones stay sharp; a pixel takes its own smear and what passes before it
   (`neared`).
 - **An eye's own turning smears nothing unless heeded** (`turning`), or looking about is unreadable; shot cameras and panel eyes

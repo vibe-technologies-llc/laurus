@@ -19,6 +19,7 @@ use crate::{
     gpu::Gpu,
     heavens::{Charting, knows_the_heavens},
     lasting::{self, Given, Handed, Lost, MadeWhole, Reconstruction, Resolved},
+    lens::Shutter,
     overlay::Outlines,
     particles::{Bath, Mingled, Particles},
     placings::Placings,
@@ -809,7 +810,7 @@ impl Painter {
         });
 
         let filmed = resolved.map_or(light, |resolved| {
-            self.filmed(graph, readied, light, &resolved)
+            self.filmed(graph, (eye, readied), light, &resolved)
         });
 
         Ok(Painted {
@@ -830,7 +831,7 @@ impl Painter {
     fn filmed<'a>(
         &'a self,
         graph: &mut Graph<'a>,
-        readied: &Readied,
+        (eye, readied): (&'a Eye, &Readied),
         light: Picture,
         resolved: &Resolved,
     ) -> Picture {
@@ -841,8 +842,36 @@ impl Painter {
         });
 
         readied.shutter().map_or(light, |shutter| {
-            self.smearing
-                .while_open(graph, readied, shutter, light, (away, motion))
+            self.smearing.while_open(
+                graph,
+                readied,
+                (shutter, eye.strides.as_ref()),
+                light,
+                (away, motion),
+            )
+        })
+    }
+
+    pub(crate) fn smeared_as_was_played<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        eye: &'a Eye,
+        painted: Painted,
+        (shown, shutter): (Size, Shutter),
+    ) -> Painted {
+        let smeared = eye
+            .strides
+            .as_ref()
+            .filter(|_| shutter.is_open())
+            .and_then(|played| {
+                self.smearing
+                    .as_was_played(graph, shown, played, painted.light)
+            });
+
+        smeared.map_or(painted, |light| Painted {
+            light,
+            glare: self.glare.around(graph, shown, light),
+            ..painted
         })
     }
 

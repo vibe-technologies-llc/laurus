@@ -1,13 +1,14 @@
 use std::time::Duration;
 
 use glam::{DQuat, DVec3, Vec3};
+use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_render::{Effort, Lens, Placing, Placings, Shutter, View};
+use laurus_render::{Effort, Lens, Placing, Placings, Scene, Shot, Shutter, Strip, Until, View};
 
 use crate::{
     gpu_is_skipped,
     lensed::{card, filmed},
-    lighting::{Lit, NO_STOPS, held},
+    lighting::{Lit, NIGHT, NO_STOPS, held},
 };
 
 const PICTURE: Size = Size {
@@ -15,6 +16,7 @@ const PICTURE: Size = Size {
     height: 320,
 };
 const FRAMES: u32 = 16;
+const PICTURES_A_SECOND: u32 = 24;
 const FAR: f32 = 8.0;
 const AWAY: f32 = 4.0;
 const HALF: f32 = 0.6;
@@ -128,6 +130,18 @@ fn changes_along(row: &[f32]) -> f32 {
     row.windows(2).map(|two| (two[1] - two[0]).abs()).sum()
 }
 
+fn pixels_midway(row: &[f32]) -> usize {
+    let [least, most] = [f32::min, f32::max].map(|of| row.iter().copied().reduce(of));
+
+    let (least, most) = least.zip(most).expect("a row");
+
+    let quarter = (most - least) / 4.0;
+
+    row.iter()
+        .filter(|light| (least + quarter..most - quarter).contains(light))
+        .count()
+}
+
 fn turning(shutter: Shutter) -> impl Fn(f64) -> View {
     move |seconds| View {
         toward: (DQuat::from_rotation_y(TURNED_A_SECOND * seconds) * DVec3::NEG_Z).as_vec3(),
@@ -217,6 +231,119 @@ fn the_turning_of_an_eye_smears_nothing_unless_it_is_heeded() {
 
     assert!(unheeded > 0.98 * closed, "{unheeded} of {closed}");
     assert!(heeded < 0.6 * closed, "{heeded} of {closed}");
+
+    lit.heard_nothing();
+}
+
+fn filmed_onto_a_strip(
+    lit: &mut Lit,
+    shutter: Shutter,
+    (places, cut_before): (&[[f64; 2]], Option<usize>),
+) -> Vec<Vec<[f32; 4]>> {
+    let mut strip = Strip::new();
+    let mut placings = lit.placings.clone();
+
+    places
+        .iter()
+        .enumerate()
+        .map(|(number, [card, eye])| {
+            moved_to(&mut placings, *card);
+
+            if cut_before == Some(number) {
+                strip.cuts();
+            }
+
+            let shot = Shot {
+                scene: Scene {
+                    placings: &placings,
+                    sky: NIGHT,
+                    ..Scene::default()
+                },
+                view: View {
+                    position: DVec3::X * *eye,
+                    ..eyes(shutter)
+                },
+                effort: Effort::REFERENCE,
+                size: PICTURE,
+                since_the_last: a_frame_of(PICTURES_A_SECOND),
+                reveals: None,
+            };
+
+            lit.studio
+                .filmed_onto(
+                    &lit.world,
+                    &mut strip,
+                    &shot,
+                    Until::after(FRAMES),
+                    (&ImageDescription::UNDESCRIBED, None),
+                )
+                .expect("a picture of a film")
+                .light
+        })
+        .collect()
+}
+
+#[test]
+fn a_picture_of_a_film_is_smeared_as_it_would_be_played_and_no_eye_is_smeared_by_a_cut() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = a_card_before_a_striped_wall();
+    let a_picture = METRES_A_SECOND / f64::from(PICTURES_A_SECOND);
+    let passing = [-2.0, -1.0, 0.0].map(|pictures| [pictures * a_picture, 0.0]);
+
+    let sharp = filmed_onto_a_strip(&mut lit, Shutter::NONE, (&passing, None));
+    let [starts, ends] = passes(&row_of(&sharp[2], 0), 0.5);
+
+    for seconds in [0.01, 0.02, 0.04] {
+        let light = filmed_onto_a_strip(&mut lit, open_for(seconds), (&passing, None));
+
+        let wanted = seconds * METRES_A_SECOND as f32 * PIXELS_A_METRE;
+        let long = length_of_the_edges(&light[2]);
+        let [from, to] = passes(&row_of(&light[2], 0), 0.5);
+        let at_first = length_of_the_edges(&light[0]);
+
+        assert!(
+            long.iter().all(|long| (long - wanted).abs() < 0.75),
+            "{long:?}, wanted {wanted}"
+        );
+        assert!((from - starts).abs() < 0.5 && (to - ends).abs() < 0.5);
+        assert!(at_first.iter().all(|long| *long < 2.0), "{at_first:?}");
+    }
+
+    let looks_from_elsewhere = [[0.0; 2], [0.0; 2], [0.0, 0.3]];
+
+    let [closed, carried, cut] =
+        [(0.0, None), (0.04, None), (0.04, Some(2))].map(|(seconds, cut_before)| {
+            let light = filmed_onto_a_strip(
+                &mut lit,
+                open_for(seconds),
+                (&looks_from_elsewhere, cut_before),
+            );
+
+            pixels_midway(&row_of(&light[2], 1)[330..])
+        });
+
+    assert!(carried > 4 * closed, "{carried} of {closed}");
+    assert_eq!(cut, closed);
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_film_made_twice_has_the_same_light_in_every_picture() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = a_card_before_a_striped_wall();
+    let passing = [-0.2, 0.0, 0.2].map(|across| [across, 0.0]);
+
+    let [one, other] =
+        [(), ()].map(|()| filmed_onto_a_strip(&mut lit, open_for(0.02), (&passing, None)));
+
+    assert!(one == other);
 
     lit.heard_nothing();
 }

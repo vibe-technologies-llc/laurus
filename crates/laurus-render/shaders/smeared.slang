@@ -1,17 +1,18 @@
 import shared.chance;
 import shared.smear;
 
-static const float PIXELS_BETWEEN_TAPS = 2.0;
 static const float LEAST_TAPS = 5.0;
-static const float MOST_TAPS = 25.0;
 static const float SHARE_NEARER_FROM = 0.01;
 static const float SHARE_NEARER_UP_TO = 0.04;
 static const uint STREAM_OF_THE_SMEAR = 0x5ea2;
+static const uint NEVER_SHAKEN = 0xffffffff;
 
 struct Smearing
 {
     uint2 size;
     uint frame;
+    float pixelsBetweenTaps;
+    float mostTaps;
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> light;
@@ -23,7 +24,7 @@ struct Smearing
 
 float tapsAlong(float long)
 {
-    return clamp(ceil(long / PIXELS_BETWEEN_TAPS) + 1.0, LEAST_TAPS, MOST_TAPS);
+    return clamp(ceil(long / smearing.pixelsBetweenTaps) + 1.0, LEAST_TAPS, smearing.mostTaps);
 }
 
 int2 within(float2 at)
@@ -116,7 +117,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 at = float2(pixel) + 0.5;
     float4 own = strode[pixel];
     Chance chance = Chance.of(pixel, smearing.frame, STREAM_OF_THE_SMEAR);
-    float shaken = chance.one();
+    float shaken = smearing.frame == NEVER_SHAKEN ? 0.5 : chance.one();
     float4 over = passedBefore(at, own.z, longest, shaken);
 
     smeared[pixel] = float4(passedHere(at, own, shaken) * (1.0 - over.a) + over.rgb, 1.0);

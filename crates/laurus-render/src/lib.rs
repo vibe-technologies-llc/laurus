@@ -62,6 +62,7 @@ mod stained;
 mod stillness;
 mod stood;
 mod streaming;
+mod strip;
 mod studio;
 mod sunward;
 mod swell;
@@ -135,6 +136,7 @@ pub use crate::{
     sight::{Seeable, Sight},
     stillness::Stillness,
     streaming::{Brought, HeldAndWanted, Raise, Stored, Streamed, Streaming},
+    strip::Strip,
     studio::{Filmed, Played, Sighting, Spent, Studio},
     swell::Swell,
     trodden::Trod,

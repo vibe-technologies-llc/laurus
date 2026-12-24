@@ -36,6 +36,7 @@ use crate::{
     scene::Exposure,
     shaders::shown,
     shone::LampsLit,
+    strip::Strip,
     wanted::{SLOTS_HEEDED_AT_ONCE, Tells},
     world::World,
 };
@@ -391,13 +392,34 @@ impl Studio {
         pixels: &ImageDescription,
         cover: Option<(&Cover<'_>, Size)>,
     ) -> Result<Filmed> {
-        let cover = self.heeds(cover);
-        let has_grain_told = !shot.effort.reconstructed && shot.reveals.is_none();
         let mut eye = self.adapted(world, Some(shot))?;
+
+        self.settles(
+            world,
+            &mut eye,
+            shot,
+            (until, &|| false),
+            (pixels, self.heeds(cover)),
+        )
+    }
+
+    fn settles(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+        (until, is_to_stop): (Until, &dyn Fn() -> bool),
+        (pixels, cover): (&ImageDescription, Option<(&Cover<'_>, Size)>),
+    ) -> Result<Filmed> {
+        let has_grain_told = !shot.effort.reconstructed && shot.reveals.is_none();
         let mut looks = Looks::new(until);
         let mut times = Times::default();
 
         for left in (0..until.frames).rev() {
+            if is_to_stop() {
+                return Err(Error::Stopped);
+            }
+
             let then = if left == 0 || looks.is_clean() {
                 Then::IsKept((pixels, cover))
             } else if has_grain_told {
@@ -410,9 +432,7 @@ impl Studio {
                 Then::GoesOn
             };
 
-            if let Some(filmed) =
-                self.filmed_and_timed(world, &mut eye, shot, (then, &mut times))?
-            {
+            if let Some(filmed) = self.filmed_and_timed(world, eye, shot, (then, &mut times))? {
                 return Ok(Filmed {
                     spent: Spent {
                         grain: looks.left(),
@@ -424,6 +444,60 @@ impl Studio {
         }
 
         Err(Error::NothingToSee)
+    }
+
+    pub fn filmed_onto(
+        &mut self,
+        world: &World,
+        strip: &mut Strip,
+        shot: &Shot<'_>,
+        until: Until,
+        (pixels, cover): (&ImageDescription, Option<(&Cover<'_>, Size)>),
+    ) -> Result<Filmed> {
+        let as_played = Shot {
+            effort: Effort {
+                lit: shot.effort.lit,
+                ..Effort::LIVE
+            },
+            reveals: None,
+            ..*shot
+        };
+
+        self.painter.counts_rays(self.counts_rays);
+
+        if strip.begins() {
+            let metering = Shot {
+                since_the_last: Duration::MAX,
+                ..as_played
+            };
+
+            for _ in 0..FRAMES_PLAYED_TO_METER_BY {
+                self.filmed_once(world, &mut strip.played, &metering, Then::GoesOn)?;
+            }
+        }
+
+        self.filmed_once(world, &mut strip.played, &as_played, Then::GoesOn)?;
+
+        let standing_still = Shot {
+            since_the_last: Duration::ZERO,
+            ..*shot
+        };
+
+        let is_to_stop = strip.is_to_stop();
+
+        strip.lends_what_was_played();
+
+        let settled = self.settles(
+            world,
+            &mut strip.still,
+            &standing_still,
+            (until, &is_to_stop),
+            (pixels, self.heeds(cover)),
+        );
+
+        strip.lends_what_was_played();
+
+        settled
     }
 
     fn heeds<'c, 'o>(&self, cover: Option<(&'c Cover<'o>, Size)>) -> Option<(&'c Cover<'o>, Size)> {
@@ -834,6 +908,16 @@ impl Studio {
         let mut graph = Graph::new();
 
         let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
+        let painted = if pixels.is_some() && !readied.reconstructs() {
+            self.painter.smeared_as_was_played(
+                &mut graph,
+                eye,
+                painted,
+                (readied.shown, shot.view.shutter),
+            )
+        } else {
+            painted
+        };
         let readings = match pixels {
             Some((pixels, cover)) => {
                 let display = readied.display(pixels).ok_or(Error::NoDisplay)?;

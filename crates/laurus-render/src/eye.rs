@@ -37,6 +37,7 @@ use crate::{
     shaders,
     shone::{self, Lamplit, LampsLit, Shone, matters_within},
     stood::{Ball, Disturbed, Moved, Stood, Strewing},
+    strip::Strides,
     sunward::Sunward,
     swell::{Tide, gusting, part_of_the_round, raised_over},
     trodden::{Listed, Treading, Treads, Trod, those_near},
@@ -331,6 +332,7 @@ pub struct Eye {
     pub(crate) mean: Kept,
     pub(crate) squares: Kept,
     pub(crate) metered: Kept,
+    pub(crate) strides: Option<Strides>,
     pub(crate) lasting: Lasting,
     pub(crate) seen: Remembered,
     pub(crate) rays: Kept,
@@ -903,6 +905,10 @@ impl Eye {
 
     pub const fn tells(&mut self, tells: Tells) {
         self.tells = tells;
+    }
+
+    pub(crate) fn keeps_its_strides(&mut self) {
+        self.strides = Some(Strides::default());
     }
 
     pub const fn start_over(&mut self) {

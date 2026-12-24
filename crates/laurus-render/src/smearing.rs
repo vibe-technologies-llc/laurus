@@ -7,11 +7,40 @@ use crate::{
     gpu::Gpu,
     lens::Shutter,
     shaders::{Hurrying, Nearing, Smearing as Smeared, Striding, hurried, neared, smeared, strode},
+    strip::Strides,
 };
 
 const LONGEST_SHARE_OF_THE_HEIGHT: f32 = 0.1;
 const PIXELS_OF_A_TILE: u32 = 32;
 const THREADS_ALONG_A_TILE: u32 = 16;
+const NEVER_SHAKEN: u32 = u32::MAX;
+const WHILE_PLAYED: Taps = Taps {
+    pixels_between: 2.0,
+    most: 25.0,
+};
+const IN_A_FILM: Taps = Taps {
+    pixels_between: 1.0,
+    most: 256.0,
+};
+
+#[derive(Clone, Copy)]
+struct Taps {
+    pixels_between: f32,
+    most: f32,
+}
+
+#[derive(Clone, Copy)]
+struct Strode {
+    strode: Picture,
+    neared: Picture,
+}
+
+const fn tiles_over(shown: Size) -> Size {
+    Size {
+        width: shown.width.div_ceil(PIXELS_OF_A_TILE),
+        height: shown.height.div_ceil(PIXELS_OF_A_TILE),
+    }
+}
 
 pub struct Smearing {
     strode: Compute,
@@ -36,15 +65,45 @@ impl Smearing {
         &'a self,
         graph: &mut Graph<'a>,
         readied: &Readied,
-        shutter: &Shutter,
+        (shutter, kept): (&Shutter, Option<&'a Strides>),
         light: Picture,
         (away, motion): (Picture, Picture),
     ) -> Picture {
         let shown = readied.shown;
-        let tiles = Size {
-            width: shown.width.div_ceil(PIXELS_OF_A_TILE),
-            height: shown.height.div_ceil(PIXELS_OF_A_TILE),
+        let strode = self.strode(graph, readied, shutter, (away, motion));
+
+        if let Some(kept) = kept {
+            graph.keep_picture(strode.strode, &kept.strode);
+            graph.keep_picture(strode.neared, &kept.neared);
+        }
+
+        self.smeared(graph, (shown, readied.index()), light, strode, WHILE_PLAYED)
+    }
+
+    pub fn as_was_played<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        shown: Size,
+        played: &'a Strides,
+        light: Picture,
+    ) -> Option<Picture> {
+        let strode = Strode {
+            strode: graph.picture_left_in(&played.strode, shown, Format::FourHalves)?,
+            neared: graph.picture_left_in(&played.neared, tiles_over(shown), Format::TwoHalves)?,
         };
+
+        Some(self.smeared(graph, (shown, NEVER_SHAKEN), light, strode, IN_A_FILM))
+    }
+
+    fn strode<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        shutter: &Shutter,
+        (away, motion): (Picture, Picture),
+    ) -> Strode {
+        let shown = readied.shown;
+        let tiles = tiles_over(shown);
 
         let threads = Size {
             width: tiles.width * THREADS_ALONG_A_TILE,
@@ -86,9 +145,22 @@ impl Smearing {
 
         let neared = pass.writes(neared::bound::NEARED, blank);
 
+        Strode { strode, neared }
+    }
+
+    fn smeared<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        (shown, frame): (Size, u32),
+        light: Picture,
+        Strode { strode, neared }: Strode,
+        taps: Taps,
+    ) -> Picture {
         let smearing = Smeared {
             size: [shown.width, shown.height],
-            frame: readied.index(),
+            frame,
+            pixels_between_taps: taps.pixels_between,
+            most_taps: taps.most,
         };
         let blank = graph.picture(shown, Format::FourFloats);
         let mut pass = graph.compute(&self.smeared, shown, &smearing.bytes());
