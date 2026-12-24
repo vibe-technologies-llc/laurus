@@ -4,7 +4,7 @@ mod tests;
 use std::slice;
 
 use glam::DVec3;
-use laurus_runtime::Dolly;
+use laurus_runtime::{Cable, Dolly};
 use laurus_scene::{Id, Part, Place, Point, Profile, River, Road, Row, Standing, Written};
 
 use crate::{
@@ -14,12 +14,13 @@ use crate::{
 };
 
 pub const ADDS_A_CURVE: &str = "add something along a curve";
-const GO_ALONG_A_CURVE: [&str; 5] = [
+const GO_ALONG_A_CURVE: [&str; 6] = [
     Dolly::NAME,
     River::NAME,
     Road::NAME,
     Row::NAME,
     Profile::NAME,
+    Cable::NAME,
 ];
 const FIRST_POINTS: [f32; 2] = [-2.0, 2.0];
 const METRES_TO_ANOTHER_POINT: f64 = 4.0;
