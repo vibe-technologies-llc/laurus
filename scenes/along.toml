@@ -1,0 +1,296 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 16.0
+sun_bearing = 250.0
+
+[wind]
+toward = 80.0
+speed = 2.5
+
+[entities.land]
+name = "the land"
+terrain = { heights = "along/heights.png", across = 128.0, rises = 12.0 }
+solid.shape = "mesh"
+static = {}
+
+[entities.grass]
+parent = "land"
+ground = { tint = [0.17, 0.23, 0.08], roughness = 0.95 }
+
+[entities.earth]
+parent = "land"
+ground = { over = 1, tint = [0.2, 0.15, 0.09], roughness = 0.95, flattest = 36.0 }
+
+[entities.blades]
+parent = "land"
+strewn = { model = "lands/grass.glb", a_square_metre = 5.0, sways = 1.0 }
+
+[entities.lane]
+name = "the lane"
+road = { wide = 3.6, shoulders = 2.5, clears = 0.3 }
+ground = { over = 2, tint = [0.36, 0.29, 0.2], roughness = 0.95 }
+
+[entities.lane-1]
+parent = "lane"
+place.at = [4.11, 1.42, 26.00]
+point.rank = 1
+
+[entities.lane-2]
+parent = "lane"
+place.at = [4.13, 2.65, 16.00]
+point.rank = 2
+
+[entities.lane-3]
+parent = "lane"
+place.at = [1.39, 4.38, 6.00]
+point.rank = 3
+
+[entities.lane-4]
+parent = "lane"
+place.at = [-2.63, 2.92, -4.00]
+point.rank = 4
+
+[entities.lane-5]
+parent = "lane"
+place.at = [-5.77, 3.04, -14.00]
+point.rank = 5
+
+[entities.lane-6]
+parent = "lane"
+place.at = [-6.36, 3.78, -24.00]
+point.rank = 6
+
+[entities.lane-7]
+parent = "lane"
+place.at = [-4.07, 2.52, -34.00]
+point.rank = 7
+
+[entities.lane-8]
+parent = "lane"
+place.at = [0.67, 3.31, -46.00]
+point.rank = 8
+
+[entities.fence]
+name = "the fence"
+row = {
+    model = "along/post.glb",
+    every = 2.2,
+    grounded = true,
+    first = "along/gatepost.glb",
+    last = "along/gatepost.glb",
+    turns_unevenly = 5.0,
+    sizes_unevenly = 0.04,
+    number = 3
+}
+profile = {
+    points = "-0.10 0.42, -0.055 0.42, -0.055 0.54, -0.10 0.54; -0.10 0.88, -0.055 0.88, -0.055 1.00, -0.10 1.00",
+    material = "along/timber.toml",
+    upright = true,
+    grounded = true
+}
+solid.shape = "mesh"
+
+[entities.fence-1]
+parent = "fence"
+place.at = [1.24, 1.61, 25.56]
+point.rank = 1
+
+[entities.fence-2]
+parent = "fence"
+place.at = [1.26, 2.67, 16.43]
+point.rank = 2
+
+[entities.fence-3]
+parent = "fence"
+place.at = [-1.33, 4.00, 7.01]
+point.rank = 3
+
+[entities.fence-4]
+parent = "fence"
+place.at = [-5.32, 2.47, -2.94]
+point.rank = 4
+
+[entities.fence-5]
+parent = "fence"
+place.at = [-8.61, 3.14, -13.42]
+point.rank = 5
+
+[entities.fence-6]
+parent = "fence"
+place.at = [-9.24, 4.23, -24.27]
+point.rank = 6
+
+[entities.fence-7]
+parent = "fence"
+place.at = [-6.81, 2.51, -34.94]
+point.rank = 7
+
+[entities.wall]
+name = "the wall"
+profile = {
+    points = "-0.34 -0.5, 0.34 -0.5, 0.24 1.02, 0.30 1.02, 0.30 1.16, 0.12 1.26, -0.12 1.26, -0.30 1.16, -0.30 1.02, -0.24 1.02",
+    material = "along/stones.toml",
+    covers = 1.5,
+    upright = true,
+    grounded = true
+}
+solid.shape = "mesh"
+static = {}
+
+[entities.wall-1]
+parent = "wall"
+place.at = [7.32, 1.71, 25.38]
+point.rank = 1
+
+[entities.wall-2]
+parent = "wall"
+place.at = [7.19, 2.48, 15.54]
+point.rank = 2
+
+[entities.wall-3]
+parent = "wall"
+place.at = [5.04, 4.46, 7.00]
+point.rank = 3
+
+[entities.wall-4]
+parent = "wall"
+place.at = [1.87, 3.61, -1.18]
+point.rank = 4
+
+[entities.wall-beyond]
+name = "the wall beyond the gap"
+profile = {
+    points = "-0.34 -0.5, 0.34 -0.5, 0.24 1.02, 0.30 1.02, 0.30 1.16, 0.12 1.26, -0.12 1.26, -0.30 1.16, -0.30 1.02, -0.24 1.02",
+    material = "along/stones.toml",
+    covers = 1.5,
+    upright = true,
+    grounded = true
+}
+solid.shape = "mesh"
+static = {}
+
+[entities.wall-beyond-1]
+parent = "wall-beyond"
+place.at = [0.65, 3.02, -4.16]
+point.rank = 1
+
+[entities.wall-beyond-2]
+parent = "wall-beyond"
+place.at = [-2.31, 2.65, -12.77]
+point.rank = 2
+
+[entities.wall-beyond-3]
+parent = "wall-beyond"
+place.at = [-3.40, 3.67, -20.99]
+point.rank = 3
+
+[entities.wall-beyond-4]
+parent = "wall-beyond"
+place.at = [-2.28, 2.69, -29.22]
+point.rank = 4
+
+[entities.wall-beyond-5]
+parent = "wall-beyond"
+place.at = [1.09, 2.11, -38.83]
+point.rank = 5
+
+[entities.lamps]
+name = "the lamps"
+row = {
+    model = "along/lamp.glb",
+    every = 13.0,
+    grounded = true,
+    aside = -2.35,
+    turned = 180.0,
+    lamps = 1.0,
+    nits = 9000.0
+}
+solid.shape = "mesh"
+
+[entities.lamps-1]
+parent = "lamps"
+place.at = [4.44, 2.07, 19.00]
+point.rank = 1
+
+[entities.lamps-2]
+parent = "lamps"
+place.at = [1.39, 4.38, 6.00]
+point.rank = 2
+
+[entities.lamps-3]
+parent = "lamps"
+place.at = [-3.76, 2.42, -7.00]
+point.rank = 3
+
+[entities.lamps-4]
+parent = "lamps"
+place.at = [-6.49, 3.82, -20.00]
+point.rank = 4
+
+[entities.lamps-5]
+parent = "lamps"
+place.at = [-4.40, 2.64, -33.00]
+point.rank = 5
+
+[entities.pipe]
+name = "the pipe"
+profile = { radius = 0.22, sides = 24, material = "along/enamel.toml" }
+row = { model = "along/stand.glb", at_points = "along/stand.glb", every = 4.0 }
+solid.shape = "mesh"
+
+[entities.pipe-1]
+parent = "pipe"
+place.at = [6.20, 4.82, -1.50]
+point.rank = 1
+
+[entities.pipe-2]
+parent = "pipe"
+place.at = [9.00, 5.19, -1.80]
+point.rank = 2
+
+[entities.pipe-3]
+parent = "pipe"
+place.at = [12.50, 6.84, -2.20]
+point.rank = 3
+
+[entities.pipe-4]
+parent = "pipe"
+place.at = [16.00, 8.25, -2.40]
+point.rank = 4
+
+[entities.pipe-5]
+parent = "pipe"
+place.at = [18.60, 8.18, -3.40]
+point.rank = 5
+
+[entities.pipe-6]
+parent = "pipe"
+place.at = [19.60, 7.80, -6.00]
+point.rank = 6
+
+[entities.pipe-7]
+parent = "pipe"
+place.at = [19.80, 7.14, -12.00]
+point.rank = 7
+
+[entities.pipe-8]
+parent = "pipe"
+place.at = [19.00, 7.99, -20.00]
+point.rank = 8
+
+[entities.eyes]
+name = "Down the lane"
+place = { at = [2.6, 6.39, 17.5], pitch = -13.0, bearing = -4.0 }
+view.field = 54.0
+
+[entities.looks-at-the-pipe]
+name = "Beside the pipe"
+place = { at = [7.0, 7.56, 8.0], pitch = -10.0, bearing = 42.0 }
+view.field = 55.0
+
+[entities.over]
+name = "Over it all"
+place = { at = [-26.0, 24.0, 26.0], pitch = -34.0, bearing = 48.0 }
+view.field = 50.0

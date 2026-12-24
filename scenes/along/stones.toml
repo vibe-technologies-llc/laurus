@@ -1,0 +1,6 @@
+laurus = "material"
+version = 1
+
+colour_picture = "along/stones.png"
+relief_picture = "along/stones_relief.png"
+roughness = 0.92

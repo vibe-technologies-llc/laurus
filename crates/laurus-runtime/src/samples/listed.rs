@@ -39,6 +39,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .from("road"),
     Sample::of(
+        "along",
+        "Along a lane",
+        "A fence, a wall, lamps and a pipe laid along a few points",
+    )
+    .from("Down the lane"),
+    Sample::of(
         "lens",
         "Through a lens",
         "Depth of field and motion blur, as a camera takes them",

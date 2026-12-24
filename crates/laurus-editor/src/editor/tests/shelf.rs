@@ -36,7 +36,10 @@ impl Driven {
     }
 
     fn opens_a_copy_of(&mut self, sample: &Sample) -> PathBuf {
-        self.asks_of(sample.called, Action::Click);
+        self.asks_of(
+            &format!("{}, {}", sample.called, sample.shows),
+            Action::Click,
+        );
 
         let scene = self.editor.take_what_to_open().expect("a scene to open");
 
