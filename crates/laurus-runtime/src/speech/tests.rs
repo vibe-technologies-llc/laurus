@@ -30,10 +30,10 @@ use crate::{
 const LONG_ENOUGH: Duration = Duration::from_secs(10);
 const A_FRAME: Duration = Duration::from_millis(16);
 
-struct Scratch(PathBuf);
+pub struct Scratch(pub PathBuf);
 
 impl Scratch {
-    fn new(named: &str) -> Self {
+    pub fn new(named: &str) -> Self {
         let folder = env::temp_dir().join(format!("laurus-words-{named}-{}", process::id()));
 
         fs::create_dir_all(&folder).expect("a folder");
@@ -41,14 +41,14 @@ impl Scratch {
         Self(folder)
     }
 
-    fn says(&self, file: &str, text: &str) {
+    pub fn says(&self, file: &str, text: &str) {
         let path = self.0.join(file);
 
         fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
         fs::write(path, text).expect("a file");
     }
 
-    fn table(&self, file: &str, says: &str) {
+    pub fn table(&self, file: &str, says: &str) {
         self.says(file, &format!("laurus = \"words\"\nversion = 1\n{says}"));
     }
 

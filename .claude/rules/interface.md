@@ -294,13 +294,36 @@ eye were tried and passed over: the shadows on a map from 24 m up were gone but 
   written as the language writes them (`a_number_is_written_as_its_language_writes_it`). `icu_plurals` and `icu_decimal`
   hold both (`dependencies.md`).
 - **Two made-up languages show what is wrong before a translator does**, CLDR's own pseudo-locales (`MadeUp`): `en-XA`, the words of the language the
-  game is made in with accents on their Latin letters, a third to a half longer and in brackets, and `ar-XB`, the same words each turned around, laid out as a
+  game is made in with accents on their Latin letters, at least a third longer and in brackets, and `ar-XB`, the same words each turned around, laid out as a
   language written from the right. What stands without accents is in no table, and what lacks its last bracket is cut. They are worked out from the phrase
   as it is said, so no table of them is ever made or written; values, keys of actions and the forms a count has are the real language's
   (`a_made_up_language_counts_as_the_one_the_game_is_made_in_and_lacks_what_that_one_does`), and so is what scripts hear from `language`, what subtitles
   are looked for in and what voices are heard: no script or file knows the code. They are for who makes a game: `--language` and the language menu of the viewport
   offer them, never the Settings, and an export speaks neither unless its project keeps its `making_aids`
   (`a_made_up_language_is_spoken_while_a_game_is_made_and_in_no_export_but_one_with_making_aids`).
+- **What a language lacks is told beside the language the game is made in** (`Speech::incomplete`): a key, a form its counts take, a value its phrase leaves out or
+  names alone, and what makes no sense in it. A value is owed by the form called `other` and by words without forms, for a form that stands for one count alone may
+  well say it in letters (`what_a_language_lacks_beside_the_others_is_told_whole`). `laurus words [project]` (`WordTables`) says each by its table and key, as the game hears
+  them, packs included, and ends with an error where there is any, for a script to go by
+  (`a_table_that_lacks_a_key_a_form_or_a_value_is_told_and_fails_until_it_is_translated`). A key lacking is told by the table it would go into. It looks where the scene the project
+  opens does, and names the tables only other scenes hear; one of those scenes in the project's place looks at them.
+- **Translators are given gettext's `.po`**, which every tool of theirs opens, one a language: `laurus words --out <folder>` and `--in <file or folder>`, `--language` for one alone or
+  for one there is no table of yet. The key is `msgctxt`, the words of the language the game is made in `msgid`, and forms are CLDR's in its order, with a
+  rule in the header that counts as the language does (`plurals.rs`, held to ICU in `a_tool_is_told_to_count_as_the_language_does_in_every_language_there_is`). That is a form more in Polish
+  or Czech than most files have, for counts with a fraction, since a table owes it; a file whose forms are fewer is refused by its key. A form a language never counts by, as `zero` in English, is never shown, is left out of the file
+  and stays in the table.
+- **A table is amended and never written anew** (`Vocabulary::amended`, `toml_edit`): what says the same is not touched, so a table that goes out and comes in is the same to the byte and a word changed
+  is a line changed, its remark kept (`the_tables_of_the_samples_go_out_and_come_in_again_as_the_same_to_the_byte`, `one_word_changed_by_a_translator_changes_one_line_of_the_table`). A new key goes into the
+  table of names it belongs to, beside the table that says it in the language the game is made in. What was written is read back before it goes to the
+  disk and must say what was meant and all it said before, or nothing is written. All tables are worked out before the first is written, through `write_whole`.
+- **What comes in is distrusted** (`Catalogue`): capped in bytes, entries, letters of a text and forms, refused by its line and what is wrong there (`Slip`), the language told by the file's name or by `--language` and by nothing in
+  it. A translation no table would take is left out, told by its key and fails; one that names other values is brought in and told by the next look. What is marked fuzzy is a guess and is left out
+  (`a_translation_no_table_would_take_is_refused_by_its_key_and_the_rest_is_brought`).
+- **What changed since it was last told is marked fuzzy, by the file that is there**: taken out over an older one, a translation whose `msgid` is another now is marked and
+  keeps the older beside it, as `msgmerge` does, and so do remarks and lines of the header that others wrote
+  (`words_that_changed_since_they_were_told_are_marked_until_somebody_looks_at_them`). Nothing else remembers what was told. A file that holds what the tables do not say is never written
+  over (`Error::TranslationsNotBroughtIn`), which also holds up whoever changed a translation in its table by hand and takes out over the older file: that cannot be told from a translator's work. In the
+  language the game is made in it can, so its words may change between (`words_told_in_the_language_a_game_is_made_in_and_left_as_they_were_never_undo_a_later_change`).
 - **The engine's own words are a table like a game's**, `words/en.toml` of `laurus-runtime` under `engine.`
   (`EngineWords`), so the menus follow the language with everything else, and a game's table says any of them otherwise or
   in a language laurus has none for

@@ -8,6 +8,8 @@ mod looking;
 mod network;
 #[cfg(target_os = "linux")]
 mod shelved;
+#[cfg(target_os = "linux")]
+mod worded;
 
 use std::{env, error::Error as Failure, process::ExitCode};
 
@@ -44,6 +46,7 @@ mod here {
         filming::{self, filming_of, grain_told},
         looking::Looking,
         shelved::{cooked, swept},
+        worded::{Translating, worded},
     };
 
     const EDITOR: &str = "laurus-editor";
@@ -382,6 +385,19 @@ mod here {
             }
 
             Asked::Cook { project } => cooked(&project)?,
+            Asked::Words {
+                at,
+                language,
+                from,
+                into,
+            } => worded(
+                &at,
+                &Translating {
+                    language,
+                    from,
+                    into,
+                },
+            )?,
             Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
 
             Asked::Pack { folder, name, into } => {

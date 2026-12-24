@@ -76,6 +76,7 @@ cargo run --release -p laurus -- new my-game       # begin a project
 cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
 cargo run --release -p laurus -- cook my-game      # cook all it needs before it is opened
 cargo run --release -p laurus -- sweep             # what can go of the library of cooked files
+cargo run --release -p laurus -- words my-game     # what its tables of words lack; --out and --in for translators
 cargo run --release -p laurus -- mcp my-game       # let an AI agent work on it
 cargo run --release -p laurus -- help
 ```

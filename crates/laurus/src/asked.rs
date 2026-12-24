@@ -6,8 +6,8 @@ use std::{
 };
 
 use laurus_runtime::{
-    Block, Brand, Language, Latency, Lighting, MeetingCode, NetworkConditions, OnShow, PORT, Plain,
-    Plant, Role, SAMPLES, Sample, UpscaledBy,
+    Block, Brand, Language, Latency, Lighting, MadeUp, MeetingCode, NetworkConditions, OnShow,
+    PORT, Plain, Plant, Role, SAMPLES, Sample, UpscaledBy,
     settings::{understood, understood_while_made},
 };
 
@@ -45,6 +45,7 @@ laurus export [project] [--out folder]
 laurus cook [project]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
+laurus words [project] [--out folder] [--in file.po|folder] [--language code]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
@@ -114,6 +115,16 @@ Sweep says what can go of the library everything cooked is kept in, and --remove
 an older laurus cooked otherwise, textures no model names, and what was not used for so many
 days, 30 unless said. Files from before laurus wrote down how it cooked them go by their age alone.
 Whatever of it is asked for again is cooked again.
+
+Words looks through a project's tables of words and says what each language lacks beside the one the
+game is made in, by its table and its key: keys, forms its counts take, values a phrase leaves out or
+names alone, and what makes no sense. It fails where there is any, for a script to go by. With --out it
+writes them for translators, a file of gettext a language, as pl.po, which their tools open, with
+--language one language alone, which may be new. What changed since the same folder was written before
+is marked fuzzy. With --in what was translated is written into the tables, their remarks, their order
+and every line that says the same left as they are; what is still marked fuzzy is left out, and what no
+table would take is said and fails. A file is of the language it is named after, or of --language.
+With a scene in place of the project, the tables beside that scene are heeded as they are when it is played.
 
 Mcp lets a program that starts it, such as an AI agent, work on a project as a person does in the
 editor, over standard input and output in the Model Context Protocol: read scenes and change them
@@ -264,6 +275,13 @@ pub enum Asked {
         project: PathBuf,
     },
 
+    Words {
+        at: PathBuf,
+        language: Option<Language>,
+        from: Option<PathBuf>,
+        into: Option<PathBuf>,
+    },
+
     Pack {
         folder: PathBuf,
         name: Option<String>,
@@ -376,6 +394,7 @@ struct Options {
     reference: Option<PathBuf>,
     definitions: Option<PathBuf>,
     out: Option<PathBuf>,
+    from: Option<PathBuf>,
     name: Option<String>,
     samples: Option<u32>,
     number: Option<u32>,
@@ -532,6 +551,14 @@ fn samples(value: &str) -> Option<u32> {
         .filter(|samples| (FEWEST_SAMPLES..=MOST_SAMPLES).contains(samples))
 }
 
+fn one_there_is(language: Language) -> Result<Language> {
+    if MadeUp::named(language).is_some() {
+        return Err(Error::MadeUpLanguage { language });
+    }
+
+    Ok(language)
+}
+
 fn scene(word: &str) -> PathBuf {
     let path = Path::new(word);
 
@@ -608,6 +635,7 @@ impl Options {
                 }
 
                 "--out" => options.out = Some(value()?.into()),
+                "--in" => options.from = Some(value()?.into()),
                 "--name" => options.name = Some(value()?),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
@@ -860,6 +888,15 @@ impl Asked {
 
             ["mcp", project @ ..] if project.len() <= 1 => Ok(Self::Mcp {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
+            }),
+
+            ["words", at @ ..] if at.len() <= 1 => Ok(Self::Words {
+                at: at
+                    .first()
+                    .map_or_else(|| PathBuf::from("."), |at| scene(at)),
+                language: options.language.map(one_there_is).transpose()?,
+                from: options.from,
+                into: options.out,
             }),
 
             ["sweep"] => Ok(Self::Sweep {
@@ -1206,6 +1243,36 @@ mod tests {
         assert!(matches!(
             asked("capture bistro --voices klingon"),
             Err(Error::NoSuchLanguage { word }) if word == "klingon"
+        ));
+    }
+
+    #[test]
+    fn words_are_looked_through_taken_out_or_brought_in_for_a_language_there_is() {
+        assert_eq!(
+            asked("words").expect("words"),
+            Asked::Words {
+                at: PathBuf::from("."),
+                language: None,
+                from: None,
+                into: None,
+            }
+        );
+        assert_eq!(
+            asked("words my.toml --in a/pl.po --out b --language PL").expect("words"),
+            Asked::Words {
+                at: PathBuf::from("my.toml"),
+                language: Some("pl"),
+                from: Some(PathBuf::from("a/pl.po")),
+                into: Some(PathBuf::from("b")),
+            }
+        );
+        assert!(matches!(
+            asked("words --out b --language en-XA"),
+            Err(Error::MadeUpLanguage { language: "en-XA" })
+        ));
+        assert!(matches!(
+            asked("words one two"),
+            Err(Error::OneWordTooMany { .. })
         ));
     }
 

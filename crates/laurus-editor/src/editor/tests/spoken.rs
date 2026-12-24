@@ -128,6 +128,9 @@ fn the_inspector_shows_what_a_key_says_in_the_language_the_view_is_looked_at_in(
 
     driven.click_on("Display");
     driven.click_on("Language");
+
+    assert!(driven.finds("1 lacking").is_some(), "{:?}", driven.said());
+
     driven.click_on("Arabic");
 
     assert_eq!(driven.editor.bench.speaking.looked_at_in, Some("ar"));

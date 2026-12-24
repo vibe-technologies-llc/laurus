@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use egui::{
-    Area, FontId, Frame, Id as Salt, Key, Modifiers, Order, PointerButton, Rect, Response,
+    Area, Atoms, FontId, Frame, Id as Salt, Key, Modifiers, Order, PointerButton, Rect, Response,
     RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
 use laurus_runtime::{Lack, Language, MadeUp, settings::name_of_a_language};
@@ -16,6 +16,7 @@ const ROWS_OFFERED: f32 = 8.0;
 const MOST_OFFERED: usize = 200;
 const LABEL_SHARE: f32 = 0.5;
 const FILES_NAMED: usize = 5;
+const LACKS_NAMED: usize = 12;
 const A_VOICE_IN_ANOTHER_LANGUAGE: &str =
     "line.de.ogg beside line.ogg is heard for it where the voices are in German";
 const WHAT_IS_LONGER_SHOWS: &str = "The words of the language the project is made in, a third longer and between brackets: what has no accents is in no table, and what lacks its last bracket does not fit";
@@ -238,6 +239,20 @@ fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool) -> boo
         && ui.input(|input| input.pointer.button_pressed(PointerButton::Primary))
 }
 
+fn said_of_what_is_lacking(lacking: &[String]) -> String {
+    let mut lines: Vec<String> = lacking.iter().take(LACKS_NAMED).cloned().collect();
+
+    if let Some(more) = lacking
+        .len()
+        .checked_sub(LACKS_NAMED)
+        .filter(|more| *more > 0)
+    {
+        lines.push(format!("and {more} more, which laurus words tells"));
+    }
+
+    lines.join("\n")
+}
+
 pub fn languages(ui: &mut Ui, speaking: &mut Speaking) {
     let spoken = speaking.speech.languages_of_the_game();
 
@@ -253,12 +268,23 @@ pub fn languages(ui: &mut Ui, speaking: &mut Speaking) {
     ui.separator();
 
     for language in spoken {
-        look::choice(
-            ui,
-            &mut speaking.looked_at_in,
-            Some(language),
-            name_of_a_language(language),
-        );
+        let lacking = speaking
+            .lacking
+            .get(language)
+            .map_or(&[][..], Vec::as_slice);
+        let mut named = Atoms::new(name_of_a_language(language));
+
+        if !lacking.is_empty() {
+            named.push_right(
+                RichText::new(format!("{} lacking", lacking.len())).color(look::WARNING),
+            );
+        }
+
+        let chosen = look::choice(ui, &mut speaking.looked_at_in, Some(language), named);
+
+        if !lacking.is_empty() {
+            chosen.on_hover_text(said_of_what_is_lacking(lacking));
+        }
     }
 
     ui.separator();
@@ -358,7 +384,29 @@ pub fn said_of_the_voices_lacking(language: Language, files: &BTreeSet<String>) 
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::said_of_the_voices_lacking;
+    use super::{LACKS_NAMED, said_of_the_voices_lacking, said_of_what_is_lacking};
+
+    #[test]
+    fn what_a_language_lacks_is_said_a_line_each_and_no_more_than_fit() {
+        let lacking = |count: usize| -> Vec<String> {
+            (0..count).map(|at| format!("`{at}` is not said")).collect()
+        };
+
+        assert_eq!(
+            said_of_what_is_lacking(&lacking(2)),
+            "`0` is not said\n`1` is not said"
+        );
+        assert_eq!(
+            said_of_what_is_lacking(&lacking(LACKS_NAMED))
+                .lines()
+                .count(),
+            LACKS_NAMED
+        );
+        assert!(
+            said_of_what_is_lacking(&lacking(LACKS_NAMED + 3))
+                .ends_with("\nand 3 more, which laurus words tells")
+        );
+    }
 
     #[test]
     fn voices_a_language_lacks_are_said_in_one_line_that_stays_short() {

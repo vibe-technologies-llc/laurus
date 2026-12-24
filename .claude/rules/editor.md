@@ -903,7 +903,8 @@ itself is `2d.md`).
 - **The view speaks the language chosen under Display**, that of the project unless said; it is the bench's and not the
   scene's, holds while the game plays too, and no person's setting changes with it. What a table lacks beside the others is said among
   the messages as it is read (`Tells`, `keys_missing_in_a_language_are_listed_among_the_messages`), which a game played
-  alone keeps to itself. A table is edited as a file, and is no scene among them (`is_a_table_of_words`).
+  alone keeps to itself, and counted beside the language in that menu, the first of it under the pointer. After the languages of the project come the two made-up ones
+  (`interface.md`, `a_made_up_language_is_offered_after_those_there_are_and_shows_what_is_in_no_table`). A table is edited as a file, and is no scene among them (`is_a_table_of_words`).
 - **A field that names a sound or a video says beneath itself which languages lie beside it**, and which of those the project has voices in do not (`OfAVoice`, `Files::voices_of`), as the Files pane says
   of the file under the pointer and to a screen reader (`the_inspector_and_the_files_say_what_languages_lie_beside_a_voice`). A file that is the voice of another says of which. It is worked out as the files
   are listed, off the frame. *Voices* under Display has the view heard in one of them, that of the words unless said

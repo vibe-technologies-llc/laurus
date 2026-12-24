@@ -121,6 +121,34 @@ pub enum Error {
         #[source]
         source: laurus_interface::Error,
     },
+    #[error("there is no table of words in {}, as words/en.toml", path.display())]
+    NoTablesOfWords { path: PathBuf },
+    #[error("what was translated could not be written into the table of words {}", path.display())]
+    WordsNotWritten {
+        path: PathBuf,
+        #[source]
+        source: laurus_interface::Error,
+    },
+    #[error("the translations {} could not be read", path.display())]
+    ReadingTranslations {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the translations {} are {bytes} bytes long, which none of a table of words are", path.display())]
+    TranslationsTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the translations {} make no sense", path.display())]
+    Translations {
+        path: PathBuf,
+        #[source]
+        source: laurus_interface::Error,
+    },
+    #[error("{} is named after no language laurus knows, as pl.po is; --language says which it is", path.display())]
+    OfNoLanguage { path: PathBuf },
+    #[error("there are no translations in {}, as pl.po", path.display())]
+    NoTranslations { path: PathBuf },
+    #[error("{} holds {keys} translations the tables do not say, which would be lost: bring them in with --in, settle those marked fuzzy, or take the tables out to another folder", path.display())]
+    TranslationsNotBroughtIn { path: PathBuf, keys: usize },
     #[error("the network could not be begun")]
     Network {
         #[source]

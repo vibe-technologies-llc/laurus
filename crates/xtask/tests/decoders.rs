@@ -601,6 +601,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/scripts.rs", TriedBy(SCRIPTS)),
     ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
     ("laurus-runtime/src/speech.rs", TriedBy(TABLES_OF_WORDS)),
+    ("laurus-runtime/src/speech/tables.rs", TriedBy(CATALOGUES)),
     ("laurus-runtime/src/subtitles.rs", TriedBy(SUBTITLES)),
     (
         "laurus-runtime/src/upscaling.rs",

@@ -379,6 +379,7 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
   than that is cooked alone. Both Sponzas and the valley, 1.9 GB of cooked files, take 16 to 22 s and 4.5 to 5.1 GB of memory on
   a busy machine, no more memory than Intel's Sponza takes alone.
 - **`laurus sweep [--remove] [--days n]`** says what can go of the library and frees it (`asset.md`).
+- **`laurus words [project]`** says what the tables of words lack and takes them out for translators and in again (`interface.md`, *Words in every language*).
 
 ### Files written again
 

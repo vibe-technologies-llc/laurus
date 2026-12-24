@@ -1,5 +1,6 @@
 pub mod engine;
 mod scripted;
+pub mod tables;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -141,7 +142,7 @@ pub fn is_a_table_of_words(path: &Path) -> bool {
             .any(|language| path.ends_with(file_of(language)))
 }
 
-fn read(path: &Path) -> Result<Vocabulary> {
+fn read_with_its_text(path: &Path) -> Result<(Vocabulary, String)> {
     let reading = |source| Error::ReadingWords {
         path: path.to_owned(),
         source,
@@ -158,10 +159,12 @@ fn read(path: &Path) -> Result<Vocabulary> {
 
     let text = files::read_to_string(path).map_err(reading)?;
 
-    Vocabulary::read(&text).map_err(|source| Error::Words {
+    let words = Vocabulary::read(&text).map_err(|source| Error::Words {
         path: path.to_owned(),
         source,
-    })
+    })?;
+
+    Ok((words, text))
 }
 
 fn tongue_of(language: Language, roots: &Roots, packs: &[String]) -> Option<Tongue> {
@@ -178,7 +181,7 @@ fn tongue_of(language: Language, roots: &Roots, packs: &[String]) -> Option<Tong
         .filter(|path| files::is_file(path))
         .chain(of_the_packs)
         .filter_map(|path| {
-            read(&path)
+            read_with_its_text(&path)
                 .inspect_err(|error| {
                     tracing::warn!(
                         error = error as &dyn std::error::Error,
@@ -187,7 +190,7 @@ fn tongue_of(language: Language, roots: &Roots, packs: &[String]) -> Option<Tong
                 })
                 .ok()
         })
-        .map(Arc::new)
+        .map(|(words, _)| Arc::new(words))
         .collect();
     let of_the_engine = engine::words_in(language);
 

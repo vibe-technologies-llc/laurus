@@ -28,6 +28,7 @@ pub struct Speaking {
     pub voiced_in: Option<Language>,
     pub voices: BTreeSet<Language>,
     pub speech: Speech,
+    pub lacking: BTreeMap<Language, Vec<String>>,
     drawn: BTreeMap<String, Drawn>,
     drawn_at: f32,
 }
@@ -51,6 +52,19 @@ fn is_spoken_in(speech: &Speech, language: Language) -> bool {
 
     of_the_game.contains(&language)
         || (!of_the_game.is_empty() && MadeUp::named(language).is_some())
+}
+
+fn lacking_in(speech: &Speech) -> BTreeMap<Language, Vec<String>> {
+    let mut lacking: BTreeMap<Language, Vec<String>> = BTreeMap::new();
+
+    for one in speech.incomplete() {
+        lacking
+            .entry(one.language)
+            .or_default()
+            .push(one.to_string());
+    }
+
+    lacking
 }
 
 fn image_of(inked: &Inked) -> ColorImage {
@@ -110,6 +124,7 @@ impl Speaking {
             self.looked_at_in = self
                 .looked_at_in
                 .filter(|language| is_spoken_in(&speech, language));
+            self.lacking = lacking_in(&speech);
             self.speech = speech;
             self.drawn_at = points_a_pixel;
             self.drawn.clear();

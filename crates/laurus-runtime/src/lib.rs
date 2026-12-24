@@ -291,7 +291,12 @@ pub use crate::{
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     sound::{Sound, engine::Engine, storm::Storm, treatments::Treats, ways::GivesWay},
-    speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
+    speech::{
+        SpokenIn,
+        engine::EngineWords,
+        is_a_table_of_words,
+        tables::{BroughtIn, Lacking, TakenOut, WordTables},
+    },
     stage::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,
         PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, an_effect_pictured,

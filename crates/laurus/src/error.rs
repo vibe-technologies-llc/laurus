@@ -105,6 +105,8 @@ pub enum Error {
     NoSuchLatency { word: String },
     #[error("{word} is no language laurus knows; one is said by its code, as en or ar")]
     NoSuchLanguage { word: String },
+    #[error("{language} is a made-up language, which no table is of")]
+    MadeUpLanguage { language: laurus_runtime::Language },
     #[error("{word} is no lighting; there are traced and rasterized")]
     NoSuchLighting { word: String },
     #[error("{word} is one word too many")]
@@ -134,6 +136,12 @@ pub enum Error {
     #[cfg(target_os = "linux")]
     #[error("{failed} of what the project needs could not be cooked")]
     NotAllCooked { failed: usize },
+    #[cfg(target_os = "linux")]
+    #[error("{count} lacking or wrong in the tables of words")]
+    WordsLacking { count: usize },
+    #[cfg(target_os = "linux")]
+    #[error("{keys} of the keys translated were left out")]
+    NotAllBroughtIn { keys: usize },
     #[cfg(target_os = "linux")]
     #[error(transparent)]
     Runtime(#[from] laurus_runtime::Error),
