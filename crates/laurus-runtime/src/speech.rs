@@ -15,7 +15,7 @@ use bevy_ecs::{resource::Resource, world::World};
 use laurus_asset::files;
 use laurus_core::span;
 use laurus_interface::{
-    ENGLISH, Gap, Language, MOST_BYTES_OF_WORDS, Speech, Tongue, Vocabulary, is_a_script,
+    ENGLISH, Gap, Language, MOST_BYTES_OF_WORDS, MadeUp, Speech, Tongue, Vocabulary, is_a_script,
 };
 
 pub use self::scripted::{LastHeard, VERBS, scripts_hear_the_language};
@@ -40,6 +40,7 @@ struct SaidByTheProject {
     fonts: BTreeMap<String, String>,
     subtitle_font: String,
     packs: Vec<String>,
+    keeps_its_making_aids: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,12 @@ pub enum SpokenIn {
     WhatThePersonChose,
     WhatItIsMadeIn,
     This(Language),
+}
+
+impl SpokenIn {
+    fn is_made_up(self) -> bool {
+        matches!(self, Self::This(language) if MadeUp::named(language).is_some())
+    }
 }
 
 impl SaidByTheProject {
@@ -113,6 +120,7 @@ impl SaidByTheProject {
             fonts,
             subtitle_font: project.subtitle_font.clone().unwrap_or_default(),
             packs: project.packs.clone(),
+            keeps_its_making_aids: project.making_aids,
         }
     }
 }
@@ -241,8 +249,30 @@ impl WordFiles {
         language(preferences.value(LANGUAGE)).or(self.of_the_system)
     }
 
+    fn is_being_made(&self) -> bool {
+        self.project.keeps_its_making_aids || !self.roots.are_packed()
+    }
+
+    fn heeded(&self, spoken: SpokenIn) -> SpokenIn {
+        if spoken.is_made_up() && !self.is_being_made() {
+            SpokenIn::WhatThePersonChose
+        } else {
+            spoken
+        }
+    }
+
+    pub fn as_nobody_made_up(&self, spoken: SpokenIn) -> SpokenIn {
+        let heeded = self.heeded(spoken);
+
+        if heeded.is_made_up() {
+            SpokenIn::WhatItIsMadeIn
+        } else {
+            heeded
+        }
+    }
+
     pub fn asked_for(&self, spoken: SpokenIn, person: Option<&Preferences>) -> Option<Language> {
-        match spoken {
+        match self.heeded(spoken) {
             SpokenIn::WhatThePersonChose => person.and_then(|person| self.spoken_by(person)),
             SpokenIn::WhatItIsMadeIn => None,
             SpokenIn::This(language) => Some(language),
@@ -255,6 +285,7 @@ impl WordFiles {
         voiced: VoicedIn,
         person: Option<&Preferences>,
     ) -> HeardIn {
+        let spoken = self.as_nobody_made_up(spoken);
         let words = self.asked_for(spoken, person);
         let chosen_apart = person
             .filter(|_| spoken == SpokenIn::WhatThePersonChose)

@@ -4,7 +4,10 @@ use std::{
 };
 
 use laurus_platform::{Key, Modifiers};
-use laurus_runtime::{Language, OnShow, settings::understood};
+use laurus_runtime::{
+    Language, OnShow,
+    settings::{understood, understood_while_made},
+};
 
 use crate::{
     dock::{Pane, workspaces::Workspace},
@@ -53,8 +56,9 @@ is searched for a text.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
-With --language the view speaks that language, by its code: en, pl, ar, and with
---voices its voices are heard in one of their own.
+With --language the view speaks that language, by its code: en, pl, ar, or a made-up one, en-XA with
+accents and longer and ar-XB from right to left, and with --voices its voices are heard in one of
+their own.
 With --project the settings of its project are open. With --hub the scene is not opened
 and the start is shown instead, with the projects opened before, as the editor started with
 nothing shows it. With --crashed it is asked whether to recover the scene, as after a crash, and
@@ -260,8 +264,10 @@ impl Asked {
                 "--language" => {
                     let asked = value()?;
 
-                    stands.language =
-                        Some(understood(&asked).ok_or(Error::NoSuchLanguage { word: asked })?);
+                    stands.language = Some(
+                        understood_while_made(&asked)
+                            .ok_or(Error::NoSuchLanguage { word: asked })?,
+                    );
                 }
 
                 "--voices" => {

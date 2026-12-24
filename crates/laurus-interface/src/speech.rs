@@ -1,10 +1,12 @@
 pub mod given;
 pub mod keys;
 pub mod language;
+pub mod made_up;
 mod phrase;
 mod vocabulary;
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt,
     sync::Arc,
@@ -20,6 +22,7 @@ use self::{
         ENGLISH, Form, form_of, forms_in, is_written_from_right_to_left, number_in, running_as,
         set_apart,
     },
+    made_up::MadeUp,
     phrase::{Phrase, Piece},
 };
 use crate::faces::is_built_in_or_of;
@@ -48,6 +51,7 @@ pub struct Speech {
     order: Arc<[usize]>,
     asked: Option<Language>,
     language: Language,
+    laid_as: Language,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,6 +102,7 @@ impl Default for Speech {
             order: Arc::default(),
             asked: None,
             language: ENGLISH,
+            laid_as: ENGLISH,
         }
     }
 }
@@ -107,6 +112,7 @@ impl PartialEq for Speech {
         Arc::ptr_eq(&self.held, &other.held)
             && self.asked == other.asked
             && self.language == other.language
+            && self.laid_as == other.laid_as
     }
 }
 
@@ -214,20 +220,31 @@ fn phrase_for<'a>(language: Language, saying: &'a Saying, values: &Values) -> Op
     forms.get(&form).or_else(|| forms.get(&Form::Other))
 }
 
-fn said_with(language: Language, saying: &Saying, values: &Values, keys: KeysOf<'_>) -> Answer {
+fn said_with(
+    (language, made_up): (Language, Option<MadeUp>),
+    saying: &Saying,
+    values: &Values,
+    keys: KeysOf<'_>,
+) -> Answer {
     let Some(phrase) = phrase_for(language, saying, values) else {
         return Answer::default();
     };
+
+    let laid_as = made_up.map_or(language, MadeUp::language);
+    let pieces = made_up.map_or_else(
+        || Cow::Borrowed(phrase.pieces()),
+        |made_up| Cow::Owned(made_up.says(phrase)),
+    );
     let mut lacks = Vec::new();
     let mut writing = Writing::default();
 
-    for piece in phrase.pieces() {
+    for piece in pieces.iter() {
         match piece {
             Piece::Text(text) => writing.writes(text),
 
             Piece::Value(name) => match values.get(name) {
                 Some(Given::Number(number)) => writing.writes(&number_in(language, number)),
-                Some(Given::Text(text)) => writing.writes(&set_apart(language, text)),
+                Some(Given::Text(text)) => writing.writes(&set_apart(laid_as, text)),
 
                 None => match keys(name) {
                     Some(shows) => writing.names(&shows),
@@ -241,7 +258,7 @@ fn said_with(language: Language, saying: &Saying, values: &Values, keys: KeysOf<
         }
     }
 
-    let (says, named) = writing.laid_within(|says| running_as(language, says));
+    let (says, named) = writing.laid_within(|says| running_as(laid_as, says));
 
     Answer {
         says: Some(says),
@@ -300,13 +317,23 @@ impl Speech {
             order: self.held.order_after(asked),
             asked,
             language: ENGLISH,
+            laid_as: ENGLISH,
         };
 
         if let Some(language) = speech.spoken_by_the_game() {
             speech.language = language;
+            speech.laid_as = speech.laid_as_one_of(language);
         }
 
         speech
+    }
+
+    fn made_up(&self) -> Option<MadeUp> {
+        self.asked.and_then(MadeUp::named)
+    }
+
+    fn laid_as_one_of(&self, language: Language) -> Language {
+        self.made_up().map_or(language, MadeUp::language)
     }
 
     fn spoken_by_the_game(&self) -> Option<Language> {
@@ -317,13 +344,13 @@ impl Speech {
 
     #[must_use]
     pub fn as_it_says(&self, key: &str) -> Self {
-        let language = self
-            .in_order()
-            .find(|tongue| tongue.says(key).is_some())
-            .map_or(self.language, |tongue| tongue.language);
+        let Some((language, _)) = self.saying(key) else {
+            return self.clone();
+        };
 
         Self {
             language,
+            laid_as: self.laid_as_one_of(language),
             ..self.clone()
         }
     }
@@ -337,7 +364,7 @@ impl Speech {
     }
 
     pub fn runs_left(&self) -> bool {
-        is_written_from_right_to_left(self.language)
+        is_written_from_right_to_left(self.laid_as)
     }
 
     pub fn fonts(&self) -> &BTreeMap<String, String> {
@@ -388,9 +415,13 @@ impl Speech {
             };
         };
 
-        let mut answer = said_with(language, saying, values, keys);
+        let made_up = self.made_up();
+        let mut answer = said_with((language, made_up), saying, values, keys);
 
-        let asked = self.asked.unwrap_or(self.language);
+        let asked = self
+            .asked
+            .filter(|_| made_up.is_none())
+            .unwrap_or(self.language);
 
         if language != asked && self.is_spoken_beside(asked, key) {
             answer.lacks.push(Lack::SaidIn {

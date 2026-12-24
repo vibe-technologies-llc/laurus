@@ -4,7 +4,7 @@ use egui::{
     Area, FontId, Frame, Id as Salt, Key, Modifiers, Order, PointerButton, Rect, Response,
     RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
-use laurus_runtime::{Lack, Language, settings::name_of_a_language};
+use laurus_runtime::{Lack, Language, MadeUp, settings::name_of_a_language};
 
 use crate::{
     files::OfAVoice,
@@ -18,6 +18,8 @@ const LABEL_SHARE: f32 = 0.5;
 const FILES_NAMED: usize = 5;
 const A_VOICE_IN_ANOTHER_LANGUAGE: &str =
     "line.de.ogg beside line.ogg is heard for it where the voices are in German";
+const WHAT_IS_LONGER_SHOWS: &str = "The words of the language the project is made in, a third longer and between brackets: what has no accents is in no table, and what lacks its last bracket does not fit";
+const WHAT_IS_TURNED_SHOWS: &str = "The words of the language the project is made in, each read from the right, to see how the interface is mirrored";
 const STEPS: [(Key, isize); 2] = [(Key::ArrowDown, 1), (Key::ArrowUp, -1)];
 
 #[derive(Clone, Copy, Default)]
@@ -67,7 +69,7 @@ pub fn what_a_key_says(ui: &mut Ui, speaking: &Speaking, key: &str, given: &str,
         writes(ui, speaking, within, says);
         response.on_hover_text(format!(
             "What {key} says in {}",
-            name_of_a_language(speaking.speech.language())
+            name_of_a_language(speaking.spoken())
         ));
     }
 
@@ -257,6 +259,21 @@ pub fn languages(ui: &mut Ui, speaking: &mut Speaking) {
             Some(language),
             name_of_a_language(language),
         );
+    }
+
+    ui.separator();
+
+    for made_up in MadeUp::ALL {
+        look::choice(
+            ui,
+            &mut speaking.looked_at_in,
+            Some(made_up.language()),
+            name_of_a_language(made_up.language()),
+        )
+        .on_hover_text(match made_up {
+            MadeUp::LongerAndAccented => WHAT_IS_LONGER_SHOWS,
+            MadeUp::TurnedAround => WHAT_IS_TURNED_SHOWS,
+        });
     }
 }
 

@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
-use laurus_runtime::{Answer, Inked, Language, Speech, SpokenIn, Stage, VoicedIn, values_read};
+use laurus_runtime::{
+    Answer, Inked, Language, MadeUp, Speech, SpokenIn, Stage, VoicedIn, values_read,
+};
 use laurus_scene::Written;
 
 use crate::look;
@@ -44,6 +46,13 @@ fn said<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
     written.parts.get(part)?.get(field)?.as_str()
 }
 
+fn is_spoken_in(speech: &Speech, language: Language) -> bool {
+    let of_the_game = speech.languages_of_the_game();
+
+    of_the_game.contains(&language)
+        || (!of_the_game.is_empty() && MadeUp::named(language).is_some())
+}
+
 fn image_of(inked: &Inked) -> ColorImage {
     let pixels = inked
         .pixels
@@ -71,6 +80,12 @@ impl Speaking {
         }
     }
 
+    pub fn spoken(&self) -> Language {
+        self.looked_at_in
+            .filter(|language| MadeUp::named(language).is_some())
+            .unwrap_or_else(|| self.speech.language())
+    }
+
     pub fn says(&self, key: &str, given: &str) -> Answer {
         let values = values_read(given).unwrap_or_default();
 
@@ -94,7 +109,7 @@ impl Speaking {
         if self.speech != speech || self.drawn_at != points_a_pixel {
             self.looked_at_in = self
                 .looked_at_in
-                .filter(|language| speech.languages_of_the_game().contains(language));
+                .filter(|language| is_spoken_in(&speech, language));
             self.speech = speech;
             self.drawn_at = points_a_pixel;
             self.drawn.clear();

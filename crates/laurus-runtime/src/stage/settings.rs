@@ -208,7 +208,7 @@ impl Stage {
         Asked {
             on: self.setting(SUBTITLES) != 0.0,
             larger: times_larger(self.setting(SUBTITLE_SIZE)),
-            language: match self.spoken {
+            language: match self.words.as_nobody_made_up(self.spoken) {
                 SpokenIn::WhatThePersonChose => language(self.setting(LANGUAGE)),
                 SpokenIn::WhatItIsMadeIn => Some(self.made_in()),
                 SpokenIn::This(language) => Some(language),

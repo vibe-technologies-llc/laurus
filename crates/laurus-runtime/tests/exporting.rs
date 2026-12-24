@@ -6,10 +6,11 @@ use std::{
 };
 
 use laurus_asset::{Heights, Library, Made, Pack, Plain, imported};
-use laurus_runtime::exported;
+use laurus_runtime::{Game, SpokenIn, Stage, exported, scene_asked_for};
 
 use crate::{
-    staging::{GLOWING_SQUARE, Scratch},
+    gpu_is_skipped,
+    staging::{GLOWING_SQUARE, Scratch, gpu},
     tagged::as_a_ktx2,
 };
 
@@ -357,6 +358,56 @@ fn the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export() {
     }
 
     assert!(exported.missing.contains("fonts/thai.ttf"));
+}
+
+#[test]
+fn a_made_up_language_is_spoken_while_a_game_is_made_and_in_no_export_but_one_with_making_aids() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = gpu();
+
+    for (project, spoken_in_the_export) in [
+        (PROJECT.to_owned(), None),
+        (format!("{PROJECT}making_aids = true\n"), Some("en-XA")),
+    ] {
+        let scratch = Scratch::with_a_scene();
+        let folder = begun(&scratch, &project);
+        let into = scratch.path("export");
+
+        fs::create_dir_all(folder.join("words")).expect("a folder");
+        fs::write(
+            folder.join("words/en.toml"),
+            "laurus = \"words\"\nversion = 1\nplay = \"Play\"\n",
+        )
+        .expect("a table");
+        exported(&folder, &into, &scratch.folders(), &scratch.path("program")).expect("an export");
+
+        let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+        let tables: Vec<&str> = pack
+            .names()
+            .filter(|name| name.starts_with("words/"))
+            .collect();
+
+        assert_eq!(tables, ["words/en.toml"]);
+
+        for (opens, spoken) in [
+            (folder, Some("en-XA")),
+            (into.join("game.laurus"), spoken_in_the_export),
+        ] {
+            let scene = scene_asked_for(&opens).expect("the scene it opens");
+            let mut stage =
+                Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a stage");
+
+            stage.speaks(SpokenIn::This("en-XA"));
+
+            let asked = stage.speech_as_asked().asked();
+
+            assert_eq!(asked.filter(|language| *language == "en-XA"), spoken);
+            assert_eq!(stage.speech_as_asked().language(), "en");
+        }
+    }
 }
 
 #[test]

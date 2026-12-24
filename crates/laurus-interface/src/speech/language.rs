@@ -5,8 +5,8 @@ use unicode_bidi::{BidiClass, bidi_class};
 
 pub const ENGLISH: &str = "en";
 
-const WRITTEN_FROM_RIGHT_TO_LEFT: [&str; 11] = [
-    "ar", "ckb", "dv", "fa", "he", "ks", "ps", "sd", "syr", "ug", "ur",
+const WRITTEN_FROM_RIGHT_TO_LEFT: [&str; 12] = [
+    "ar", "ar-XB", "ckb", "dv", "fa", "he", "ks", "ps", "sd", "syr", "ug", "ur",
 ];
 const FROM_LEFT_TO_RIGHT: char = '\u{200e}';
 const FROM_RIGHT_TO_LEFT: char = '\u{200f}';

@@ -3,6 +3,8 @@ use std::sync::Arc;
 use super::{
     Fault, Form, Gap, Incomplete, Lack, Language, Saying, Speech, Tongue, Vocabulary, Wrong,
     given::{Given, Values},
+    language::is_written_from_right_to_left,
+    made_up::MadeUp,
 };
 use crate::error::Error;
 
@@ -322,4 +324,134 @@ fn a_key_holds_words_or_forms_and_a_table_of_other_names_holds_keys() {
     assert!(matches!(words.says("a"), Some(Saying::Counted { .. })));
     assert!(matches!(words.says("b.one"), Some(Saying::Plain(_))));
     assert_eq!(words.keys().collect::<Vec<_>>(), ["a", "b.last", "b.one"]);
+}
+
+fn made_up(made_up: MadeUp, made_in: Language) -> Speech {
+    speech(Some(made_in)).speaking(Some(made_up.language()))
+}
+
+fn letters(says: &str) -> usize {
+    says.chars().count()
+}
+
+#[test]
+fn a_made_up_language_is_accented_longer_and_bracketed_and_keeps_its_values_whole() {
+    let english = speech(None);
+    let accented = made_up(MadeUp::LongerAndAccented, "en");
+
+    let says = |count| {
+        accented
+            .says("coins.have", &coins(count))
+            .says
+            .expect("words")
+    };
+
+    assert_eq!(says(1.0), "[Ada ĥåš 1 çöîñ öñé ţŵö]");
+    assert_eq!(says(1200.0), "[Ada ĥåš 1,200 çöîñš öñé ţŵö]");
+    assert_eq!(
+        accented.says("coins.have", &Values::new()).says.as_deref(),
+        Some("[{who} ĥåš {coins} çöîñš öñé ţŵö]")
+    );
+
+    for key in english.keys() {
+        let plainly = letters(&english.says(key, &Values::new()).says.expect("words"));
+        let longer = letters(&accented.says(key, &Values::new()).says.expect("words"));
+
+        assert!(longer * 3 >= plainly * 4, "{key}: {plainly} {longer}");
+    }
+
+    let long = "It is well said that a market is a place where many people talk at once. ";
+    let text = format!("laurus = \"words\"\nversion = 1\nlong = \"{long}\"\n");
+    let long_words = Speech::of(vec![tongue("en", &text)], None, [].into());
+    let longer = letters(
+        &long_words
+            .speaking(Some("en-XA"))
+            .says("long", &Values::new())
+            .says
+            .expect("words"),
+    );
+
+    assert!(longer * 3 >= letters(long) * 4 && longer * 2 <= letters(long) * 3);
+}
+
+#[test]
+fn a_made_up_language_counts_as_the_one_the_game_is_made_in_and_lacks_what_that_one_does() {
+    let accented = made_up(MadeUp::LongerAndAccented, "pl");
+    let says = |count| {
+        accented
+            .says("coins.have", &coins(count))
+            .says
+            .expect("words")
+    };
+
+    assert_eq!(says(3.0), "[Ada ɱå 3 ɱöñéţý öñé ţŵö]");
+    assert_eq!(says(12.0), "[Ada ɱå 12 ɱöñéţ öñé ţŵö]");
+    assert_eq!(says(1.5), "[Ada ɱå 1,5 ɱöñéţý öñé ţŵö]");
+    assert_eq!(accented.language(), "pl");
+    assert!(!accented.runs_left());
+
+    let answer = accented.says("menu.leave", &Values::new());
+
+    assert_eq!(answer.says.as_deref(), Some("[Ļéåṽé öñé]"));
+    assert_eq!(
+        answer.lacks,
+        [Lack::SaidIn {
+            language: "pl",
+            instead: "en"
+        }]
+    );
+}
+
+#[test]
+fn words_no_table_has_stay_as_they_are_in_a_made_up_language_and_empty_ones_stay_empty() {
+    let accented = made_up(MadeUp::LongerAndAccented, "en");
+
+    assert_eq!(accented.says("menu.nothing", &Values::new()).says, None);
+
+    let empty = Speech::of(
+        vec![tongue(
+            "en",
+            "laurus = \"words\"\nversion = 1\nnone = \"\"\n",
+        )],
+        None,
+        [].into(),
+    )
+    .speaking(Some("en-XA"));
+
+    assert_eq!(empty.says("none", &Values::new()).says.as_deref(), Some(""));
+}
+
+#[test]
+fn a_made_up_language_that_runs_left_turns_each_word_and_the_layout_and_no_value() {
+    let turned = made_up(MadeUp::TurnedAround, "en");
+
+    assert!(turned.runs_left());
+    assert_eq!(turned.language(), "en");
+    assert_eq!(
+        turned.says("coins.have", &coins(3.0)).says.as_deref(),
+        Some(
+            "\u{2068}Ada\u{2069} \u{200f}\u{202e}has\u{202c}\u{200f} 3 \u{200f}\u{202e}coins\u{202c}\u{200f}"
+        )
+    );
+
+    let without_words = Speech::default().speaking(Some("ar-XB"));
+
+    assert!(!without_words.runs_left());
+}
+
+#[test]
+fn a_made_up_language_is_known_by_its_code_in_any_case_and_is_none_of_a_game() {
+    assert_eq!(MadeUp::named("EN-xa"), Some(MadeUp::LongerAndAccented));
+    assert_eq!(MadeUp::named("ar-XB"), Some(MadeUp::TurnedAround));
+    assert_eq!(MadeUp::named("en"), None);
+
+    for made_up in MadeUp::ALL {
+        let speech = speech(None).speaking(Some(made_up.language()));
+
+        assert_eq!(speech.languages_of_the_game(), ["ar", "en", "pl"]);
+        assert_eq!(
+            is_written_from_right_to_left(made_up.language()),
+            made_up == MadeUp::TurnedAround
+        );
+    }
 }

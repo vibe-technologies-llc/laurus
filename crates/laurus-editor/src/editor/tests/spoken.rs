@@ -147,6 +147,31 @@ fn the_inspector_shows_what_a_key_says_in_the_language_the_view_is_looked_at_in(
 }
 
 #[test]
+fn a_made_up_language_is_offered_after_those_there_are_and_shows_what_is_in_no_table() {
+    let Some(mut driven) = Driven::at_a_stall("made-up") else {
+        return;
+    };
+
+    driven.is_told_of("title");
+    driven.click_on("Panel");
+    driven.click_on("Display");
+    driven.click_on("Language");
+    driven.click_on("Made up, longer and accented");
+
+    assert_eq!(driven.editor.bench.speaking.looked_at_in, Some("en-XA"));
+
+    let of_the_title = driven.is_told_of("title");
+
+    assert!(has(&of_the_title, "[Ƒŕûîţ öñé]"), "{of_the_title:?}");
+    assert!(has(&driven.is_told_of("coins"), "[2 çöîñš öñé ţŵö]"));
+    assert!(has(
+        &driven.is_told_of("lost"),
+        "No table of words says this key"
+    ));
+    assert_eq!(driven.editor.bench.speaking.looked_at_in, Some("en-XA"));
+}
+
+#[test]
 fn what_a_screen_reader_calls_a_panel_is_shown_beside_its_key() {
     let Some(mut driven) = Driven::at_a_stall("called") else {
         return;

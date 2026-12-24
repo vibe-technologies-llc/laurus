@@ -7,7 +7,8 @@ use std::{
 
 use laurus_runtime::{
     Block, Brand, Language, Latency, Lighting, MeetingCode, NetworkConditions, OnShow, PORT, Plain,
-    Plant, Role, SAMPLES, Sample, UpscaledBy, settings::understood,
+    Plant, Role, SAMPLES, Sample, UpscaledBy,
+    settings::{understood, understood_while_made},
 };
 
 use crate::{
@@ -137,6 +138,10 @@ the sun and the lamps cast shadows from maps of what they see and the sky lights
 With --times it is also told how many lamps were lit so and how many of them by maps.
 With --language its words are said in that language, as ar or pl. A capture says them otherwise in
 the one its project is made in, and a game in a window in the one of its settings or the system.
+en-XA is no language but the one the game is made in with accents on its letters, a third longer and
+between brackets: what is shown without accents is in no table, and what lacks its last bracket does not
+fit. ar-XB is the same turned around, to see how it is laid out where one reads from the right. Neither is
+among a player's settings, nor spoken by an export unless its project says making_aids = true.
 With --voices its voices are heard in that language where they are there in it, and with neither in
 that of its words.
 With --shows one aspect of the picture is shown, as its normals or its roughness, or with
@@ -686,8 +691,10 @@ impl Options {
                 "--language" => {
                     let asked = value()?;
 
-                    options.language =
-                        Some(understood(&asked).ok_or(Error::NoSuchLanguage { word: asked })?);
+                    options.language = Some(
+                        understood_while_made(&asked)
+                            .ok_or(Error::NoSuchLanguage { word: asked })?,
+                    );
                 }
 
                 "--voices" => {
@@ -1173,6 +1180,14 @@ mod tests {
             Ok(Asked::Window {
                 language: Some("he"),
                 voices: None,
+                ..
+            })
+        ));
+        assert!(matches!(
+            asked("bistro --language en-xa --voices ar-XB"),
+            Ok(Asked::Window {
+                language: Some("en-XA"),
+                voices: Some("ar"),
                 ..
             })
         ));

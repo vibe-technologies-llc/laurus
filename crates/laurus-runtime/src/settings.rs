@@ -7,7 +7,7 @@ use std::{
 use laurus_audio::HeardThrough;
 use laurus_color::Dichromacy;
 use laurus_input::{Binding, DEAD_ZONE, NamedPad, Picking, Source, WIDEST_DEAD_ZONE};
-use laurus_interface::{Sees, Speech};
+use laurus_interface::{MadeUp, Sees, Speech};
 use laurus_net::Conditions;
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Model, Traced};
@@ -573,6 +573,13 @@ pub fn times_larger(chosen: f32) -> f32 {
 }
 
 pub fn name_of_a_language(code: &str) -> &'static str {
+    if let Some(made_up) = MadeUp::named(code) {
+        return match made_up {
+            MadeUp::LongerAndAccented => "Made up, longer and accented",
+            MadeUp::TurnedAround => "Made up, from right to left",
+        };
+    }
+
     LANGUAGES
         .iter()
         .position(|known| *known == code)
@@ -632,6 +639,12 @@ pub fn understood(named: &str) -> Option<&'static str> {
         .map_or(code.as_str(), |(_, meant)| meant);
 
     languages().iter().copied().find(|known| *known == code)
+}
+
+pub fn understood_while_made(named: &str) -> Option<&'static str> {
+    MadeUp::named(named)
+        .map(MadeUp::language)
+        .or_else(|| understood(named))
 }
 
 pub fn read_as_asked(value: impl Fn(Setting) -> f32) -> Pointing {
@@ -723,14 +736,15 @@ impl Listening {
 mod tests {
     use laurus_audio::HeardThrough;
     use laurus_input::{Context, Controls, Reads};
-    use laurus_interface::is_a_script;
+    use laurus_interface::{MadeUp, is_a_script};
     use laurus_platform::{Button, Event, Key, PadButton, PadId, Press};
     use toml::{Table, Value};
 
     use super::{
         Change, HEARD_THROUGH, LANGUAGE, Listening, Page, QUALITY, RATE, SPEED, SUBTITLE_SIZE,
-        SUBTITLES, WORDS, effort, heard_through, language, language_of_the_system, languages,
-        scripts_written_in, times_larger,
+        SUBTITLES, WORDS, chosen_as, effort, heard_through, language, language_of_the_system,
+        languages, name_of_a_language, scripts_written_in, times_larger, understood,
+        understood_while_made,
     };
 
     #[test]
@@ -865,6 +879,22 @@ mod tests {
         );
         assert_eq!(of(&[("LANGUAGE", ""), ("LANG", "nn_NO")]), Some("nb"));
         assert_eq!(of(&[("LANG", "../../etc")]), None);
+    }
+
+    #[test]
+    fn a_made_up_language_is_understood_while_a_game_is_made_and_never_offered_to_a_player() {
+        for made_up in MadeUp::ALL {
+            let code = made_up.language();
+
+            assert_eq!(understood_while_made(&code.to_lowercase()), Some(code));
+            assert_ne!(understood(code), Some(code));
+            assert!(!languages().contains(&code));
+            assert!(!name_of_a_language(code).is_empty());
+            assert_eq!(chosen_as(Some(code)), LANGUAGE.default);
+        }
+
+        assert_eq!(understood_while_made("pl_PL"), Some("pl"));
+        assert_eq!(understood_while_made("klingon"), None);
     }
 
     #[test]

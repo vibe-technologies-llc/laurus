@@ -45,6 +45,7 @@ pub use crate::{
         given::{Given, Values, values_read, values_written},
         keys::{Around, Keys, Shows},
         language::{ENGLISH, Form, Number, is_written_from_right_to_left},
+        made_up::MadeUp,
     },
     typed::{in_lines, on_one_line},
     worn::{

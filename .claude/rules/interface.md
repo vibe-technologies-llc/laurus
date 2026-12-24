@@ -293,6 +293,14 @@ eye were tried and passed over: the shadows on a map from 24 m up were gone but 
   owed always and stands for a form left out (`a_count_is_said_in_the_form_its_language_has_for_it`). Numbers are
   written as the language writes them (`a_number_is_written_as_its_language_writes_it`). `icu_plurals` and `icu_decimal`
   hold both (`dependencies.md`).
+- **Two made-up languages show what is wrong before a translator does**, CLDR's own pseudo-locales (`MadeUp`): `en-XA`, the words of the language the
+  game is made in with accents on their Latin letters, a third to a half longer and in brackets, and `ar-XB`, the same words each turned around, laid out as a
+  language written from the right. What stands without accents is in no table, and what lacks its last bracket is cut. They are worked out from the phrase
+  as it is said, so no table of them is ever made or written; values, keys of actions and the forms a count has are the real language's
+  (`a_made_up_language_counts_as_the_one_the_game_is_made_in_and_lacks_what_that_one_does`), and so is what scripts hear from `language`, what subtitles
+  are looked for in and what voices are heard: no script or file knows the code. They are for who makes a game: `--language` and the language menu of the viewport
+  offer them, never the Settings, and an export speaks neither unless its project keeps its `making_aids`
+  (`a_made_up_language_is_spoken_while_a_game_is_made_and_in_no_export_but_one_with_making_aids`).
 - **The engine's own words are a table like a game's**, `words/en.toml` of `laurus-runtime` under `engine.`
   (`EngineWords`), so the menus follow the language with everything else, and a game's table says any of them otherwise or
   in a language laurus has none for
