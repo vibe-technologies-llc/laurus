@@ -379,9 +379,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the 29.5 dB the face takes, the 0.12 s they go under in, and the telephone, the bad radio, the door and the ringing.
 - [S] **Water, for minds, captions and flat scenes** (`minds.md`, `sound.md`): a voice on the bank is heard by a mind that dives, and captioned for a player who does, as if in the air, and a `fluid` of a flat scene changes nothing that is heard.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
-- [M] **Playing with others from the editor** (`net.md`, `editor.md`): play mode plays alone, so a game for several is tried by hand from two terminals and the network chosen in the settings does nothing there. A play that hosts, and a second view or process that joins it over that network.
 - [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
   speaks stands or by all, and each silenced by whoever hears them.
+- [M] **Whoever joins from the editor, shown all a player is** (`editor.md`, *Several at play*, `scene.md`, *Staging*): a film over the whole screen, a pointer the game draws, colours helped and what is hidden behind what are not
+  shown to them, since the renderer has these for the picture of the frame alone.
+- [S] **An agent that plays with others** (`mcp.md`, `editor.md`): its tools play a scene alone, so a game for several is not tried by one.
+- [S] **A sample for several** (`scene.md`, *Samples*): none of the editor's samples has persons for more than one, so *One more joins the game* is shown by no scene.
+- [S] **Outages chosen in the editor** (`net.md`, *A bad network on purpose*): only `--network` says them, and the menu over who joined has the four kinds.
+- [S] **A mark that stops one who joined** (`script.md`, `editor.md`): a mark in a script stops the host's scripts, and those who joined stand still with it, but none stops in a script of theirs.
 
 ## Platform
 

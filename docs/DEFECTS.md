@@ -35,9 +35,3 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S] **A heap of very unequal weights may never sleep** (`breaking.md`, *A heap comes to rest*): with pieces a hundred times as heavy as others mixed among them at random, about one heap in three stays awake in 3D and costs what it does while it stirs.
 - [S] **A ball that falls far in a flat scene may fall asleep sunk in the floor** (`physics.md`, *In a flat scene*): one of a radius of 0.25 m dropped from 2 m lay with its middle at 0.2285 m, two centimetres in, until something stirred it.
-
-## Network
-
-- [S] **A press to get in or out, or a landing, is lost with an outage of six steps** (`net.md`, *Who joined plays*): each is sent only in the six datagrams after it, some 100 ms, so the host never hears it where all six are lost and who joined is put back where they were.
-  `Conditions` lose datagrams one by one and never several in a row on purpose, so no test shows it: they need a way to say an outage.
-- [S] **A crate shoved at 30 frames a second wobbles by up to 9 cm** (`net.md`, *What one shoves*) as it is put right after two datagrams in a row are lost.
