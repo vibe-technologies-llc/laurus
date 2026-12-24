@@ -266,8 +266,8 @@ asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) kno
   may shove one over while they step round one another. `never` is a rule of ways and no wall: what must keep one out is solid.
 - **`costs` is a field as any other**: a save keeps it (`a_save_keeps_what_ground_costs_and_the_cart_keeps_to_its_road_once_loaded`), a script writes it, and it ends the same at every rate of frames and from
   a tape (`a_walk_over_kinds_ends_alike_at_every_rate_of_frames_and_from_its_tape`).
-- **What it costs**: nothing where no kind is minded. A tile parted into stripes takes up to a sixth longer; a way over a hundred metres of stripes of two costs takes 2.5 ms in a `dev` build where one that minds nothing takes 0.06,
-  the search looking at far more since nothing says which stripe is best (`what_a_tile_and_a_way_cost`).
+- **What it costs**: a tile takes as long as before, with kinds in it or without, and a way where none is minded 0.023 ms over a hundred metres of 675 polygons where it took 0.020. Over the same ground in
+  stripes of three kinds, one of them at half and one at four times the cost, a way takes 0.8 ms, since nothing says which stripe is best and the search looks at far more (`what_a_tile_and_a_way_cost`, in release).
 
 ## Scripts
 

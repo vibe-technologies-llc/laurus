@@ -505,6 +505,7 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
 - **A chosen `swing` shows its bones and the limbs they are kept out of** (`motion.md`, *What swings after*).
 - **A chosen room of water shows its box and a chosen opening its hole**, where neither has a picture of its own
   (`a_chosen_room_of_water_is_shown_as_its_box_and_an_opening_as_its_hole`); the level is the sheet, outlined as anything is.
+- **A chosen `footing` is shown as the box, the ball or the outline it is** (`edges_of_a_footing`), seen or not, since nothing else of it is.
 - **The lines of what is chosen are in the colour of its outline**, and the two bodies of a joint, which one does not have
   hold of, in `TEXT` made fainter. `AXES` are not used: a hinge's axis is no X, Y or Z.
 - **A line is dim where it is hidden, not whole**: `Sliced` parts it by how far ahead it is, each slice a piece of its
