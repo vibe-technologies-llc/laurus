@@ -35,6 +35,7 @@ pub enum Role {
     Normal,
     RoughnessAndMetalness,
     Occlusion,
+    Data,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +88,7 @@ impl Role {
             Self::Normal => [2, 0],
             Self::RoughnessAndMetalness => [3, 0],
             Self::Occlusion => [4, 0],
+            Self::Data => [5, 0],
         }
     }
 
@@ -97,6 +99,8 @@ impl Role {
             Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion => {
                 Coding::TwoChannelBlocks
             }
+
+            Self::Data => Coding::FourChannelBlocks,
         }
     }
 
@@ -107,7 +111,7 @@ impl Role {
             }
 
             (
-                Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion,
+                Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion | Self::Data,
                 Coding::FourCurvedChannelBlocks,
             ) => Coding::FourChannelBlocks,
 
@@ -135,6 +139,7 @@ impl Role {
 
             Self::RoughnessAndMetalness => [plain[1], plain[2], 0.0, 1.0],
             Self::Occlusion => [plain[0], 0.0, 0.0, 1.0],
+            Self::Data => plain,
         }
     }
 
@@ -174,6 +179,8 @@ impl Role {
             Self::RoughnessAndMetalness | Self::Occlusion => {
                 [stepped(texel[0]), stepped(texel[1]), 0, 255]
             }
+
+            Self::Data => texel.map(stepped),
         }
     }
 }
@@ -382,7 +389,7 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>
 
     let finest = {
         let texels: Cow<'_, [[u8; 4]]> = match role {
-            Role::Colour | Role::CutColour { .. } => Cow::Borrowed(pixels),
+            Role::Colour | Role::CutColour { .. } | Role::Data => Cow::Borrowed(pixels),
             Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => pixels
                 .par_iter()
                 .map(|pixel| role.closed(role.opened(*pixel, &curve)))
@@ -443,7 +450,10 @@ fn cooked_in_cells(
 fn heeded(read_as: ReadAs) -> Tags {
     match read_as.role {
         Role::Colour | Role::CutColour { .. } => read_as.tags,
-        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => Tags::PassedOver,
+
+        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion | Role::Data => {
+            Tags::PassedOver
+        }
     }
 }
 
@@ -634,6 +644,28 @@ mod tests {
     }
 
     #[test]
+    fn numbers_kept_in_a_picture_halve_to_their_middle_and_colours_to_their_light() {
+        let coarsest = |role: Role| {
+            let texture = cooked(&checkered(8, 8), role, u32::MAX, None);
+            let coarser = Texture {
+                width: 4,
+                height: 4,
+                levels: texture.levels[1..].to_vec(),
+                ..texture
+            };
+
+            coarser
+                .unfolded_for(role)
+                .expect("its pixels")
+                .picture
+                .pixels[0][0]
+        };
+
+        assert!(coarsest(Role::Data).abs_diff(128) <= 2);
+        assert!(coarsest(Role::Colour).abs_diff(188) <= 2);
+    }
+
+    #[test]
     fn every_level_down_to_one_texel_is_made_whatever_the_shape() {
         for (width, height) in [(8, 8), (7, 3), (1, 5), (1, 1), (64, 2)] {
             for role in [
@@ -642,6 +674,7 @@ mod tests {
                 Role::Normal,
                 Role::RoughnessAndMetalness,
                 Role::Occlusion,
+                Role::Data,
             ] {
                 let texture = cooked(&checkered(width, height), role, u32::MAX, None);
 
@@ -683,6 +716,7 @@ mod tests {
         assert!(is_near(&kept(Role::Occlusion)[..1], &[40]));
         assert!(is_near(&kept(Role::RoughnessAndMetalness)[..2], &[90, 200]));
         assert!(is_near(&kept(Role::Colour)[..3], &[40, 90, 200]));
+        assert!(is_near(&kept(Role::Data)[..3], &[40, 90, 200]));
         assert_ne!(Role::Occlusion.tag(), Role::RoughnessAndMetalness.tag());
     }
 

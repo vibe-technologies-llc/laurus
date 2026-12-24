@@ -316,6 +316,10 @@ pub struct MaterialExtensions {
     pub specular: Specular,
     #[serde(rename = "KHR_materials_sheen")]
     pub sheen: Sheen,
+    #[serde(rename = "KHR_materials_clearcoat")]
+    pub clearcoat: Clearcoat,
+    #[serde(rename = "KHR_materials_anisotropy")]
+    pub anisotropy: Anisotropy,
     #[serde(rename = "KHR_materials_unlit")]
     pub unlit: Option<Unlit>,
 }
@@ -358,7 +362,55 @@ impl Sheen {
     }
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Clearcoat {
+    pub clearcoat_factor: f32,
+    pub clearcoat_texture: Option<TextureInfo>,
+    pub clearcoat_roughness_factor: f32,
+    pub clearcoat_roughness_texture: Option<TextureInfo>,
+    pub clearcoat_normal_texture: Option<TextureInfo>,
+}
+
+impl Clearcoat {
+    pub fn gives_nothing(&self) -> bool {
+        self.clearcoat_factor <= 0.0
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Anisotropy {
+    pub anisotropy_strength: f32,
+    pub anisotropy_rotation: f32,
+    pub anisotropy_texture: Option<TextureInfo>,
+}
+
+impl Anisotropy {
+    pub fn gives_nothing(&self) -> bool {
+        self.anisotropy_strength <= 0.0
+    }
+}
+
 impl MaterialExtensions {
+    pub fn textures_of_the_coat(&self) -> [Option<TextureInfo>; 3] {
+        if self.clearcoat.gives_nothing() {
+            [None; 3]
+        } else {
+            [
+                self.clearcoat.clearcoat_texture,
+                self.clearcoat.clearcoat_roughness_texture,
+                self.clearcoat.clearcoat_normal_texture,
+            ]
+        }
+    }
+
+    pub fn texture_of_the_grain(&self) -> Option<TextureInfo> {
+        self.anisotropy
+            .anisotropy_texture
+            .filter(|_| !self.anisotropy.gives_nothing())
+    }
+
     pub fn textures_of_the_sheen(&self) -> [Option<TextureInfo>; 2] {
         if self.sheen.gives_nothing() {
             [None; 2]

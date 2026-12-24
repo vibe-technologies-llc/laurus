@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    f32::consts::FRAC_PI_2,
     fs,
     path::{Path, PathBuf},
 };
@@ -476,5 +477,56 @@ fn what_an_mtl_says_the_old_way_is_a_material_as_near_as_it_can_be_said() {
             spots.iter().any(|held| held.distance(spot.into()) < 1e-3),
             "{spot:?} among {spots:?}"
         );
+    }
+}
+
+#[test]
+fn a_coat_and_a_highlight_drawn_out_that_an_mtl_says_are_read() {
+    let bench = Bench::set_up();
+    let faces = "mtllib made.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n";
+    let each: String = ["paint", "worn", "plain", "steel", "mirror"]
+        .iter()
+        .map(|name| format!("usemtl {name}\nf 1/1 2/2 3/3\n"))
+        .collect();
+    let materials = "newmtl paint\nPr 0.6\nPc 0.8\nPcr 0.05\n\
+        newmtl worn\nPr 0.6\nmap_Pc checks.png\nmap_Pcr rough.png\n\
+        newmtl plain\nPr 0.4\nPc 0\nPcr 0.03\naniso 0\nanisor 0\n\
+        newmtl steel\nPm 1\nPr 0.4\naniso 0.8\nanisor 0.25\n\
+        newmtl mirror\nPm 1\nPr 0\naniso 0.8\n";
+
+    bench.brings(&["checks.png", "rough.png"]);
+
+    let model = bench
+        .made(&[
+            ("made.obj", &(faces.to_owned() + &each)),
+            ("made.mtl", materials),
+        ])
+        .expect("a model");
+    let worn = |name: &str| material(&model, name);
+
+    let paint = worn("paint").coat.expect("a coat");
+    let of_pictures = worn("worn").coat.expect("a coat");
+    let steel = worn("steel").grain.expect("a grain");
+
+    assert_eq!([paint.strength.factor, paint.roughness.factor], [0.8, 0.05]);
+    assert_eq!(paint.strength.texture, None);
+    assert_eq!(finish(worn("paint")), [0.0, 0.6]);
+
+    assert_eq!(
+        [of_pictures.strength.factor, of_pictures.roughness.factor],
+        [1.0; 2]
+    );
+    assert!(of_pictures.strength.texture.is_some() && of_pictures.roughness.texture.is_some());
+
+    let narrowed = (1.0_f32 - 0.9 * 0.8).sqrt();
+    let across = finish(worn("steel"))[1].powi(2);
+    let along = across + (1.0 - across) * steel.strength.factor.powi(2);
+
+    assert!((across - 0.16 * narrowed).abs() < 1e-5);
+    assert!((along - 0.16 / narrowed).abs() < 1e-5);
+    assert!((steel.turned - FRAC_PI_2).abs() < 1e-6);
+
+    for plain in ["plain", "mirror"] {
+        assert_eq!((worn(plain).coat, worn(plain).grain), (None, None));
     }
 }

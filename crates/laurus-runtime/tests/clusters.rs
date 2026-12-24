@@ -63,6 +63,8 @@ const PLAIN: Finish = Finish {
     said_to_be: None,
     sheen: None,
     seeps: None,
+    coat: None,
+    grain: None,
 };
 
 struct Yard {

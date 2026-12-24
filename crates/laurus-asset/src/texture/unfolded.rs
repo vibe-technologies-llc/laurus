@@ -218,7 +218,8 @@ impl Texture {
             Role::Colour
             | Role::CutColour { .. }
             | Role::RoughnessAndMetalness
-            | Role::Occlusion => {}
+            | Role::Occlusion
+            | Role::Data => {}
         }
 
         Some(unfolded)

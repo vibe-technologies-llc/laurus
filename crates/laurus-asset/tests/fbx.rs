@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, fmt::Write as _};
+use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, fmt::Write as _};
 
 use glam::{DAffine3, DMat3, DQuat, DVec3, Vec3};
 use laurus_asset::{Cut, Error, Follows, Mesh, Model, Placing, Playing, links_of, name_of_a_model};
@@ -942,6 +942,12 @@ fn bound_to_a_shader(written: Written) -> Written {
         "specularIOR",
         "emission",
         "emissionColor",
+        "specularAnisotropy",
+        "specularRotation",
+        "coat",
+        "coatColor",
+        "coatRoughness",
+        "coatNormal",
     ]
     .iter()
     .map(|name| {
@@ -1132,6 +1138,7 @@ fn the_materials_of_other_programs_are_told_as_near_as_they_can_be_said() {
             "P: \"3dsMax|Parameters|base_color\", \"ColorAndAlpha\", \"\", \"A\", 0.1,0.2,0.3,1\n"
                 .to_owned(),
             number("3dsMax|Parameters|metalness", 0.75),
+            number("3dsMax|Parameters|anisotropy", 1.0),
             number("3dsMax|Parameters|roughness", 0.6),
             "P: \"3dsMax|Parameters|roughness_inv\", \"Bool\", \"\", \"A\", 1\n".to_owned(),
         ],
@@ -1143,6 +1150,33 @@ fn the_materials_of_other_programs_are_told_as_near_as_they_can_be_said() {
         is_near(&finish(&of_3ds_max), &[0.75, 0.4]),
         "{of_3ds_max:?}"
     );
+    assert_eq!((of_3ds_max.coat, of_3ds_max.grain), (None, None));
+
+    let lacquered = worn(
+        "unknown",
+        &[
+            "P: \"Maya\", \"Compound\", \"\", \"\"\n".to_owned(),
+            number("Maya|specularRoughness", 0.5),
+            number("Maya|specularAnisotropy", 0.5),
+            number("Maya|specularRotation", 0.25),
+            number("Maya|coat", 0.9),
+            coloured("Maya|coatColor", [1.0; 3]),
+            number("Maya|coatRoughness", 0.1),
+        ],
+        &[("bumps.png", "Maya|coatNormal")],
+    );
+    let coat = lacquered.coat.expect("a coat");
+    let grain = lacquered.grain.expect("a grain");
+
+    assert_eq!([coat.strength.factor, coat.roughness.factor], [0.9, 0.1]);
+    assert!(coat.relief.texture.is_some());
+    assert_eq!(lacquered.relief.texture, None);
+
+    let across = finish(&lacquered)[1].powi(2);
+    let along = across + (1.0 - across) * grain.strength.factor.powi(2);
+
+    assert!((along / across - 1.0 / 0.55).abs() < 1e-3);
+    assert!((grain.turned - FRAC_PI_2).abs() < 1e-6);
 }
 
 #[test]

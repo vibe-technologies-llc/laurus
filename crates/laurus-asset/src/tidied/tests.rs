@@ -44,6 +44,8 @@ const fn solid() -> Material {
         said_to_be: None,
         sheen: None,
         seeps: None,
+        coat: None,
+        grain: None,
     }
 }
 

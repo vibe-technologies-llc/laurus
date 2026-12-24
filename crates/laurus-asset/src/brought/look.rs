@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, f32::consts::TAU};
 
 use super::{
     drawn::{Channel, Covers, Drawn, Part, Source},
@@ -7,8 +7,8 @@ use super::{
 use crate::{
     error::Result,
     gltf::document::{
-        AlphaMode, Bending, EmissiveStrength, INDEX_OF_GLASS, Material, MaterialExtensions,
-        MetallicRoughness, Sheen, Specular, TextureInfo, Transmission,
+        AlphaMode, Anisotropy, Bending, Clearcoat, EmissiveStrength, INDEX_OF_GLASS, Material,
+        MaterialExtensions, MetallicRoughness, Sheen, Specular, TextureInfo, Transmission,
     },
 };
 
@@ -16,6 +16,7 @@ pub const REFLECTS_AS_GLASS: f32 = 0.5;
 const GREY: [f32; 3] = [0.8; 3];
 const NEITHER_SMOOTH_NOR_ROUGH: f32 = 0.5;
 const CUT_BELOW: f32 = 0.5;
+const NARROWED_AT_MOST: f32 = 0.9;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mapped {
@@ -35,6 +36,12 @@ pub enum Relief {
     EitherKind,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DrawnOut {
+    pub share: f32,
+    pub turns: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Look {
     pub name: Option<String>,
@@ -48,6 +55,10 @@ pub struct Look {
     pub reflects_in: Times<[f32; 3]>,
     pub sheen: Times<[f32; 3]>,
     pub sheen_roughness: f32,
+    pub coat: Times<f32>,
+    pub coat_roughness: Times<f32>,
+    pub coat_relief: Option<(Mapped, Relief, f32)>,
+    pub drawn_out: DrawnOut,
     pub transmission: f32,
     pub index: f32,
     pub left_out: BTreeSet<String>,
@@ -55,6 +66,25 @@ pub struct Look {
 
 pub fn shine_as_roughness(exponent: f32) -> f32 {
     (2.0 / (exponent.max(0.0) + 2.0)).powf(0.25)
+}
+
+impl DrawnOut {
+    fn as_a_grain(self, roughness: f32) -> (f32, Anisotropy) {
+        let narrowed = (1.0 - NARROWED_AT_MOST * share(self.share)).sqrt();
+        let along = (roughness * roughness / narrowed).min(1.0);
+        let across = roughness * roughness * narrowed;
+
+        let strength = ((along - across) / (1.0 - across)).max(0.0).sqrt();
+
+        (
+            narrowed.sqrt(),
+            Anisotropy {
+                anisotropy_strength: strength,
+                anisotropy_rotation: self.turns.rem_euclid(1.0) * TAU,
+                anisotropy_texture: None,
+            },
+        )
+    }
 }
 
 impl Mapped {
@@ -90,6 +120,10 @@ impl Default for Look {
             reflects_in: Times::of([1.0; 3]),
             sheen: Times::of([0.0; 3]),
             sheen_roughness: NEITHER_SMOOTH_NOR_ROUGH,
+            coat: Times::of(0.0),
+            coat_roughness: Times::of(0.0),
+            coat_relief: None,
+            drawn_out: DrawnOut::default(),
             transmission: 0.0,
             index: INDEX_OF_GLASS,
             left_out: BTreeSet::new(),
@@ -99,6 +133,17 @@ impl Default for Look {
 
 fn as_it_is(told: &mut Told, map: Option<Mapped>) -> Option<TextureInfo> {
     map.map(|Mapped { channel, laid }| told.texture(Drawn::AsItIs(channel.source), &laid, 1.0))
+}
+
+fn standing_out(told: &mut Told, relief: Option<(Mapped, Relief, f32)>) -> Option<TextureInfo> {
+    let (Mapped { channel, laid }, kind, times) = relief?;
+
+    let drawn = match kind {
+        Relief::Normals => Drawn::AsItIs(channel.source),
+        Relief::EitherKind => Drawn::ReliefOfEitherKind(channel.source),
+    };
+
+    Some(told.texture(drawn, &laid, times))
 }
 
 fn share(factor: f32) -> f32 {
@@ -210,23 +255,46 @@ impl Look {
         Ok((Some(told.texture(drawn, &laid, 1.0)), alpha_mode))
     }
 
-    fn relief(&mut self, told: &mut Told) -> Option<TextureInfo> {
-        let (Mapped { channel, laid }, kind, times) = self.relief.take()?;
+    fn grain(&mut self) -> Anisotropy {
+        if self.drawn_out.share <= 0.0 {
+            return Anisotropy::default();
+        }
 
-        let drawn = match kind {
-            Relief::Normals => Drawn::AsItIs(channel.source),
-            Relief::EitherKind => Drawn::ReliefOfEitherKind(channel.source),
+        let is_all_smooth = self.roughness.factor <= 0.0;
+        let roughness = match self.roughness.map {
+            Some(_) => NEITHER_SMOOTH_NOR_ROUGH,
+            None => share(self.roughness.factor),
         };
 
-        Some(told.texture(drawn, &laid, times))
+        if is_all_smooth {
+            return Anisotropy::default();
+        }
+
+        let (narrowed, grain) = self.drawn_out.as_a_grain(roughness);
+
+        self.roughness.factor *= narrowed;
+
+        grain
+    }
+
+    fn coat(&mut self, told: &mut Told) -> Clearcoat {
+        Clearcoat {
+            clearcoat_factor: share(self.coat.factor),
+            clearcoat_texture: as_it_is(told, self.coat.map.take()),
+            clearcoat_roughness_factor: share(self.coat_roughness.factor),
+            clearcoat_roughness_texture: as_it_is(told, self.coat_roughness.map.take()),
+            clearcoat_normal_texture: standing_out(told, self.coat_relief.take()),
+        }
     }
 
     pub fn told(mut self, told: &mut Told, model: &str) -> Result<usize> {
         self.keeps_what_can_be_taken_apart();
 
         let (base_color_texture, alpha_mode) = self.colour(told)?;
+        let anisotropy = self.grain();
         let metallic_roughness_texture = self.finish(told);
-        let normal_texture = self.relief(told);
+        let normal_texture = standing_out(told, self.relief.take());
+        let clearcoat = self.coat(told);
 
         let [red, green, blue] = self.colour.factor.map(|part| part.max(0.0));
         let brightest = self.glow.factor.into_iter().fold(1.0, f32::max);
@@ -264,6 +332,8 @@ impl Look {
                     sheen_roughness_factor: share(self.sheen_roughness),
                     sheen_roughness_texture: None,
                 },
+                clearcoat,
+                anisotropy,
                 ..MaterialExtensions::default()
             },
             name: self.name.take(),

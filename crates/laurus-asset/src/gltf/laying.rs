@@ -27,6 +27,8 @@ pub struct Layings {
     pub sets: Sets,
     pub sets_of_the_sheen: [u8; 2],
     pub set_of_what_seeps: u8,
+    pub sets_of_the_coat: [u8; 3],
+    pub set_of_the_grain: u8,
 }
 
 struct Uses<'a> {
@@ -34,6 +36,8 @@ struct Uses<'a> {
     others: [Option<&'a TextureInfo>; 5],
     of_the_sheen: [Option<TextureInfo>; 2],
     of_what_seeps: Option<TextureInfo>,
+    of_the_coat: [Option<TextureInfo>; 3],
+    of_the_grain: Option<TextureInfo>,
 }
 
 impl Laying {
@@ -116,6 +120,8 @@ impl<'a> Uses<'a> {
             .map(Option::as_ref),
             of_the_sheen: extensions.textures_of_the_sheen(),
             of_what_seeps: Scatters::of(extensions).and_then(|seeps| seeps.texture_of_the_share),
+            of_the_coat: extensions.textures_of_the_coat(),
+            of_the_grain: extensions.texture_of_the_grain(),
         }
     }
 }
@@ -148,6 +154,11 @@ impl Layings {
             .each_ref()
             .map(|texture| set_of(texture.as_ref()));
         let set_of_what_seeps = set_of(uses.of_what_seeps.as_ref());
+        let sets_of_the_coat = uses
+            .of_the_coat
+            .each_ref()
+            .map(|texture| set_of(texture.as_ref()));
+        let set_of_the_grain = set_of(uses.of_the_grain.as_ref());
 
         let mut all = all.into_iter();
 
@@ -157,6 +168,8 @@ impl Layings {
             sets: Sets::of_each(sets),
             sets_of_the_sheen,
             set_of_what_seeps,
+            sets_of_the_coat,
+            set_of_the_grain,
         }
     }
 }

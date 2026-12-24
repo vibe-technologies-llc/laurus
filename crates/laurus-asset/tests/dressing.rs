@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use laurus_asset::{
-    Cooked, Cut, Error, Material, Mesh, Model, Reflects, Sheen, Surface, Textured, imported,
+    Coat, Cooked, Cut, Error, Grain, Material, Mesh, Model, Reflects, Sheen, Surface, Textured,
+    imported,
 };
 use laurus_core::{Beside, Sets};
 use serde_json::{Value, json};
@@ -641,6 +642,76 @@ fn the_sheen_of_cloth_is_read_with_both_its_textures_and_the_sets_they_are_laid_
     );
     assert_eq!(sheen(json!({ "KHR_materials_sheen": black })), None);
     assert_eq!(sheen(json!({})), None);
+}
+
+#[test]
+fn a_clear_coat_is_read_with_its_three_textures_and_the_sets_they_are_laid_by() {
+    let coat = |asked: Value| {
+        Written::square()
+            .drawn(json!({ "extensions": { "KHR_materials_clearcoat": asked } }))
+            .made()
+            .1
+            .coat
+    };
+    let of = |factor, texture| Textured { factor, texture };
+
+    assert_eq!(
+        coat(json!({
+            "clearcoatFactor": 2.0,
+            "clearcoatTexture": { "index": 0 },
+            "clearcoatRoughnessFactor": 0.25,
+            "clearcoatRoughnessTexture": { "index": 0, "texCoord": 1 },
+            "clearcoatNormalTexture": { "index": 1, "scale": 0.5 },
+        })),
+        Some(Coat {
+            strength: of(1.0, Some(0)),
+            strength_set: 0,
+            roughness: of(0.25, Some(0)),
+            roughness_set: 1,
+            relief: of(0.5, Some(1)),
+            relief_set: 0,
+        })
+    );
+    assert_eq!(
+        coat(json!({ "clearcoatFactor": 0.5 })),
+        Some(Coat {
+            strength: of(0.5, None),
+            strength_set: 0,
+            roughness: of(0.0, None),
+            roughness_set: 0,
+            relief: of(1.0, None),
+            relief_set: 0,
+        })
+    );
+    assert_eq!(coat(json!({ "clearcoatTexture": { "index": 0 } })), None);
+}
+
+#[test]
+fn a_highlight_drawn_out_is_read_with_its_turn_and_the_picture_of_its_ways() {
+    let grain = |asked: Value| {
+        Written::square()
+            .drawn(json!({ "extensions": { "KHR_materials_anisotropy": asked } }))
+            .made()
+            .1
+            .grain
+    };
+
+    assert_eq!(
+        grain(json!({
+            "anisotropyStrength": 0.6,
+            "anisotropyRotation": 1.5,
+            "anisotropyTexture": { "index": 0, "texCoord": 1 },
+        })),
+        Some(Grain {
+            strength: Textured {
+                factor: 0.6,
+                texture: Some(0),
+            },
+            set: 0,
+            turned: 1.5,
+        })
+    );
+    assert_eq!(grain(json!({ "anisotropyRotation": 1.5 })), None);
 }
 
 #[test]

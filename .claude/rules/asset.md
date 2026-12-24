@@ -39,7 +39,7 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **glTF is read by a reader of our own** over `serde_json` (`gltf.rs`), text or binary. The
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
-  both textures), sheen (the same), transmission, index of refraction, volume, diffuse transmission (its share alone: its own colour is not
+  both textures), sheen (the same), clear coat (its three textures), anisotropy, transmission, index of refraction, volume, diffuse transmission (its share alone: its own colour is not
   read), what scatters in a volume, unlit, texture transforms, instances, quantised meshes, meshopt's and Draco's compression and textures in DDS, KTX2 and WebP, in that order where a texture has several, each
   before the picture that stands in for it. A document that requires anything else is `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
@@ -114,6 +114,14 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   (`model/seepings.rs`, `with_nothing_that_seeps`,
   `a_model_stored_before_light_seeped_in_any_is_stepped_up_and_it_seeps_in_none`), and the inside a model breaks open to
   lets light seep as its outside does, without the texture.
+- **A clear coat and a grain are kept where they are asked for at all** (`Material::coat` of `KHR_materials_clearcoat`, `Material::grain` of
+  `KHR_materials_anisotropy`; `a_clear_coat_is_read_with_its_three_textures_and_the_sets_they_are_laid_by`,
+  `a_highlight_drawn_out_is_read_with_its_turn_and_the_picture_of_its_ways`), both in one list beside the materials (`model/polishes.rs`,
+  `with_nothing_polished`, `a_model_stored_before_any_had_a_coat_or_a_grain_is_stepped_up_and_has_neither`). Their pictures hold numbers and no colours and are read by three
+  channels, so they are cooked by a role of their own, `Role::Data`: four plain channels, halved to their middle
+  (`numbers_kept_in_a_picture_halve_to_their_middle_and_colours_to_their_light`). A mesh whose material has no relief gets its tangents by
+  the coordinates the grain's picture is read by, or the coat's relief (`reads_relief_by`); one with no coordinates at all has no tangent and shows no grain. What a coat or a
+  grain would do to the inside of what breaks is left out: a fresh face is neither lacquered nor brushed.
 - **An index past the most the renderer bends light by reflects by its colour** (`reflects_of`): converters write 1000,
   or 0 for one without end, to let the specular colour alone say what is reflected.
 - **Factors stay in the primaries they were written in** (BT.709 for glTF, which says to ignore
@@ -270,7 +278,10 @@ runtime and the editor ask), and is the same to a scene whatever it was made in.
   before the last `|`, as Blender and Maya write, unless two would be alike then. Layers are mixed into it. What moves and is neither a node nor a morph is told once a clip.
 - **A file with clips and no mesh is a model** for others to take clips of (`clips_of`, `motion.md`).
 - **Phong and Lambert are turned into what they look like as MTL's older words are.** Blender writes roughness and metal into words of Phong's that mean otherwise, and says that it is
-  Blender. What a program says physically is taken as it is; coats, highlights drawn out, light under the surface and thin films are left out and told.
+  Blender. What a program says physically is taken as it is; light under the surface and thin films are left out and told.
+- **A coat is glTF's, with its colour left out, and a highlight drawn out is a grain that draws it as far** (`Look::coat`, `DrawnOut`, OBJ's `Pc`, `Pcr`, `aniso` and
+  `anisor` alike): these programs say a share by which it is narrowed across and widened along at once, glTF widens it along alone, so the roughness is brought
+  down with it (`a_coat_and_a_highlight_drawn_out_that_an_mtl_says_are_read`). Where the roughness is a picture it is reckoned as half rough. 3ds Max counts that share down from one.
 - **A picture's scale is how often it is repeated**, as Maya, 3ds Max and Blender write it and engines read it, though the crate's own matrix takes it the other way;
   its place and turn are those of the frame laid over the coordinates. Blender's turn is in radians, the other way round
   (`a_picture_an_fbx_moves_turns_and_scales_lies_as_in_the_gltf`). A picture in the file is taken from it, one beside is looked for as any is.

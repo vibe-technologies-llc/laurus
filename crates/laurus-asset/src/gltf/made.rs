@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    f32::consts::TAU,
     iter,
     sync::Arc,
 };
@@ -27,8 +28,8 @@ use crate::{
     error::{Error, Part, Result, Unsupported},
     library::{Cooked, Library},
     model::{
-        BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing,
-        Reflects, RoughnessIn, Seeping, Sheen, Stuff, Surface, Textured, View,
+        BYTES_OF_A_NAME, Coat, Cut, Edged, Follows, Grain, Inside, Lamp, Light, Material, Mesh,
+        Model, Placing, Reflects, RoughnessIn, Seeping, Sheen, Stuff, Surface, Textured, View,
     },
     rig::{name_short_enough_to_keep, rows_of},
     texture::{Bumps, FinishTimes, Over, Role},
@@ -149,6 +150,18 @@ fn images_beside_the_surface(
     .chain([Scatters::of(&material.extensions)
         .and_then(|seeps| seeps.texture_of_the_share)
         .map(|texture| (texture, Role::Colour))])
+    .chain(
+        material
+            .extensions
+            .textures_of_the_coat()
+            .into_iter()
+            .zip([Role::Data, Role::Data, Role::Normal])
+            .map(|(texture, role)| texture.map(|texture| (texture, role))),
+    )
+    .chain([material
+        .extensions
+        .texture_of_the_grain()
+        .map(|texture| (texture, Role::Data))])
     .flatten()
 }
 
@@ -297,15 +310,20 @@ impl Pictures {
 
                     let least_alpha = match role {
                         Role::Colour | Role::CutColour { .. } => it.least_alpha(),
-                        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => u8::MAX,
+                        Role::Normal
+                        | Role::RoughnessAndMetalness
+                        | Role::Occlusion
+                        | Role::Data => u8::MAX,
                     };
 
                     let metalness = match role {
                         Role::RoughnessAndMetalness => it.metalness(),
 
-                        Role::Colour | Role::CutColour { .. } | Role::Normal | Role::Occlusion => {
-                            0.0
-                        }
+                        Role::Colour
+                        | Role::CutColour { .. }
+                        | Role::Normal
+                        | Role::Occlusion
+                        | Role::Data => 0.0,
                     };
 
                     Ok((name, it.coding, least_alpha, metalness))
@@ -481,6 +499,60 @@ fn sheen_of(
     }))
 }
 
+fn coat_of(
+    material: &document::Material,
+    layings: &Layings,
+    mut place: impl FnMut(Option<TextureInfo>, Role) -> Result<Option<u32>>,
+) -> Result<Option<Coat>> {
+    let asked = &material.extensions.clearcoat;
+    let [strength_set, roughness_set, relief_set] = layings.sets_of_the_coat;
+
+    if asked.gives_nothing() {
+        return Ok(None);
+    }
+
+    Ok(Some(Coat {
+        strength: Textured {
+            factor: asked.clearcoat_factor.clamp(0.0, 1.0),
+            texture: place(asked.clearcoat_texture, Role::Data)?,
+        },
+        strength_set,
+        roughness: Textured {
+            factor: asked.clearcoat_roughness_factor.clamp(0.0, 1.0),
+            texture: place(asked.clearcoat_roughness_texture, Role::Data)?,
+        },
+        roughness_set,
+        relief: Textured {
+            factor: asked
+                .clearcoat_normal_texture
+                .map_or(1.0, |texture| texture.scale),
+            texture: place(asked.clearcoat_normal_texture, Role::Normal)?,
+        },
+        relief_set,
+    }))
+}
+
+fn grain_of(
+    material: &document::Material,
+    layings: &Layings,
+    mut place: impl FnMut(Option<TextureInfo>, Role) -> Result<Option<u32>>,
+) -> Result<Option<Grain>> {
+    let asked = &material.extensions.anisotropy;
+
+    if asked.gives_nothing() {
+        return Ok(None);
+    }
+
+    Ok(Some(Grain {
+        strength: Textured {
+            factor: asked.anisotropy_strength.clamp(0.0, 1.0),
+            texture: place(asked.anisotropy_texture, Role::Data)?,
+        },
+        set: layings.set_of_the_grain,
+        turned: asked.anisotropy_rotation.rem_euclid(TAU),
+    }))
+}
+
 fn inside_of(volume: &Volume) -> Inside {
     let after_metres = volume.attenuation_distance;
 
@@ -644,6 +716,8 @@ fn material_of(
                 })
             })
             .transpose()?,
+        coat: coat_of(material, &layings, place)?,
+        grain: grain_of(material, &layings, place)?,
     })
 }
 

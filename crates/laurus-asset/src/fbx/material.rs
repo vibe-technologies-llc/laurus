@@ -8,7 +8,7 @@ use crate::{
     brought::{
         beside::{Beside, Found},
         drawn::{Part, Source},
-        look::{Look, Mapped, REFLECTS_AS_GLASS, Relief, Times, shine_as_roughness},
+        look::{DrawnOut, Look, Mapped, REFLECTS_AS_GLASS, Relief, Times, shine_as_roughness},
         told::{Laid, Told},
     },
     error::Result,
@@ -17,6 +17,7 @@ use crate::{
 const BLENDER: &str = "Blender";
 const HELD_AT_ITS_EDGE: i64 = 1;
 const LEANS_FROM: f64 = 1e-4;
+const DRAWN_OUT_BY_3DS_MAX: &str = "3dsMax|Parameters|anisotropy";
 const NITS_THAT_COUNT_AS_ONE: f32 = 1000.0;
 const BEFORE_THE_TEXTURE: DVec2 = DVec2::Y;
 
@@ -512,9 +513,14 @@ impl Looking<'_, '_> {
             self.look.sheen_roughness = self.factor("sheen_roughness", 0.3);
         }
 
+        self.is_coated();
+        self.is_drawn_out();
+
         for (name, what) in [
-            ("coat_factor", "a clear coat"),
-            ("specular_anisotropy", "a highlight drawn out one way"),
+            (
+                "coat_anisotropy",
+                "a highlight of its coat drawn out one way",
+            ),
             ("subsurface_factor", "light that seeps under its surface"),
             ("thin_film_factor", "a thin film"),
         ] {
@@ -529,6 +535,65 @@ impl Looking<'_, '_> {
             .is_some_and(|map| map.texture.is_some())
         {
             self.look.leaves_out("displacement");
+        }
+    }
+
+    fn is_coated(&mut self) {
+        self.look.coat = self.measured("coat_factor", 0.0);
+
+        if self.look.coat.factor <= 0.0 {
+            return;
+        }
+
+        let material = self.material;
+
+        self.look.coat_roughness = if self.is("coat_roughness_as_glossiness") {
+            let glossy = self.measured("coat_glossiness", 1.0);
+
+            if glossy.map.is_some() {
+                self.look.leaves_out("the picture of the gloss of its coat");
+            }
+
+            Times::of(1.0 - glossy.factor)
+        } else {
+            self.measured("coat_roughness", 0.0)
+        };
+        self.look.coat_relief = self
+            .map(material.pbr_map("coat_normal"))
+            .map(|map| (map, Relief::EitherKind, 1.0));
+
+        let is_clear = material.pbr_map("coat_color").is_none_or(|said| {
+            said.texture.is_none() && (!said.has_value || colour(said) == [1.0; 3])
+        });
+
+        if !is_clear {
+            self.look.leaves_out("the colour of its coat");
+        }
+    }
+
+    fn is_drawn_out(&mut self) {
+        let said = self.factor("specular_anisotropy", 0.0);
+        let counts_down_from_one = self
+            .material
+            .source_property(DRAWN_OUT_BY_3DS_MAX.as_bytes())
+            .is_some();
+
+        self.look.drawn_out = DrawnOut {
+            share: if counts_down_from_one {
+                1.0 - said
+            } else {
+                said
+            },
+            turns: self.factor("specular_rotation", 0.0),
+        };
+
+        if ["specular_anisotropy", "specular_rotation"]
+            .iter()
+            .filter_map(|name| self.material.pbr_map(name))
+            .any(|map| map.texture.is_some())
+        {
+            self.look
+                .leaves_out("a picture of how far its highlight is drawn out");
         }
     }
 

@@ -18,7 +18,7 @@ use laurus_core::{
 use rayon::prelude::*;
 
 use crate::{
-    model::{Clump, Cut, Material, Mesh},
+    model::{Clump, Coat, Cut, Material, Mesh, Textured},
     tidied::{
         moves::{Moves, OfAMorph, Shifted, Spread},
         ordered::{Renumbered, misses},
@@ -181,9 +181,32 @@ impl Layers {
 }
 
 pub const fn reads_relief_by(material: &Material) -> u8 {
-    match material.relief.texture {
-        Some(_) => material.sets.relief,
-        None => THE_CORNERS_OWN_SET,
+    match material {
+        Material {
+            relief: Textured {
+                texture: Some(_), ..
+            },
+            ..
+        } => material.sets.relief,
+
+        Material {
+            grain: Some(grain), ..
+        } if grain.strength.texture.is_some() => grain.set,
+
+        Material {
+            coat:
+                Some(Coat {
+                    relief:
+                        Textured {
+                            texture: Some(_), ..
+                        },
+                    relief_set,
+                    ..
+                }),
+            ..
+        } => *relief_set,
+
+        _ => THE_CORNERS_OWN_SET,
     }
 }
 

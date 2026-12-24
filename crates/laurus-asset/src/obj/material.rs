@@ -4,7 +4,7 @@ use super::scanned::{Line, lines, number};
 use crate::brought::{
     beside::{Beside, Found},
     drawn::{Part, Source},
-    look::{Look, Mapped, REFLECTS_AS_GLASS, Relief, Times, shine_as_roughness},
+    look::{DrawnOut, Look, Mapped, REFLECTS_AS_GLASS, Relief, Times, shine_as_roughness},
     told::Laid,
 };
 
@@ -197,12 +197,6 @@ impl Written {
     fn map(&self, words: &[&str]) -> Option<&Map> {
         words.iter().find_map(|word| self.maps.get(*word))
     }
-
-    fn is_said(&self, word: &str) -> bool {
-        self.numbers
-            .get(word)
-            .is_some_and(|numbers| numbers.iter().any(|number| *number != 0.0))
-    }
 }
 
 impl Looking<'_> {
@@ -308,6 +302,7 @@ impl Materials {
 
         looking.colours(written);
         looking.finish(written, is_physical || has_a_highlight, self.is_of_blender);
+        looking.polish(written);
         looking.packed(written);
         looking.reflects(written, is_physical || has_a_highlight);
         looking.relief(written);
@@ -353,6 +348,19 @@ impl Looking<'_> {
             written.map(&["map_ps"]),
             [black, white, black],
         );
+    }
+
+    fn polish(&mut self, written: &Written) {
+        self.look.coat = self.times(written.one("pc"), written.map(&["map_pc"]), [0.0, 1.0, 0.0]);
+        self.look.coat_roughness = self.times(
+            written.one("pcr"),
+            written.map(&["map_pcr"]),
+            [0.0, 1.0, 0.0],
+        );
+        self.look.drawn_out = DrawnOut {
+            share: written.one("aniso").unwrap_or_default(),
+            turns: written.one("anisor").unwrap_or_default(),
+        };
     }
 
     fn finish(&mut self, written: &Written, has_a_highlight: bool, is_of_blender: bool) {
@@ -458,12 +466,10 @@ impl Looking<'_> {
     }
 
     fn leaves_out(&mut self, written: &Written) {
-        for (word, what) in [
-            ("pc", "a clear coat"),
-            ("aniso", "a highlight drawn out one way"),
-        ] {
-            if written.is_said(word) || written.maps.contains_key(&format!("map_{word}")) {
-                self.look.leaves_out(what);
+        for word in ["map_aniso", "map_anisor"] {
+            if written.maps.contains_key(word) {
+                self.look
+                    .leaves_out("a picture of how far its highlight is drawn out");
             }
         }
 

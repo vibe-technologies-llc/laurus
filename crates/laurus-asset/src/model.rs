@@ -1,5 +1,6 @@
 mod levels;
 pub mod pages;
+mod polishes;
 mod seepings;
 mod sheens;
 mod slots;
@@ -16,6 +17,7 @@ use laurus_core::{
 
 pub use self::{
     levels::{BreaksInto, InLevels, read_levels, write_levels},
+    polishes::{read_polishes, write_polishes},
     seepings::{read_seepings, write_seepings},
     sheens::{read_sheens, write_sheens},
     slots::{read_slots, write_slots},
@@ -99,6 +101,23 @@ pub struct Seeping {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coat {
+    pub strength: Textured<f32>,
+    pub strength_set: u8,
+    pub roughness: Textured<f32>,
+    pub roughness_set: u8,
+    pub relief: Textured<f32>,
+    pub relief_set: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grain {
+    pub strength: Textured<f32>,
+    pub set: u8,
+    pub turned: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub surface: Surface,
@@ -114,6 +133,8 @@ pub struct Material {
     pub said_to_be: Option<Stuff>,
     pub sheen: Option<Sheen>,
     pub seeps: Option<Seeping>,
+    pub coat: Option<Coat>,
+    pub grain: Option<Grain>,
 }
 
 impl Material {
@@ -145,6 +166,8 @@ impl Material {
         said_to_be: None,
         sheen: None,
         seeps: None,
+        coat: None,
+        grain: None,
     };
 }
 
@@ -393,6 +416,8 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
         said_to_be: None,
         sheen: None,
         seeps: None,
+        coat: None,
+        grain: None,
     })
 }
 
@@ -577,6 +602,8 @@ impl Material {
             .all(|part| part.is_finite())
             && self.sheen.as_ref().is_none_or(Sheen::is_finite)
             && self.seeps.as_ref().is_none_or(Seeping::is_finite)
+            && self.coat.as_ref().is_none_or(Coat::is_finite)
+            && self.grain.as_ref().is_none_or(Grain::is_finite)
     }
 
     fn textures(&self) -> impl Iterator<Item = u32> {
@@ -597,6 +624,8 @@ impl Material {
         .flatten()
         .chain(self.sheen.iter().flat_map(Sheen::textures))
         .chain(self.seeps.and_then(|seeping| seeping.share.texture))
+        .chain(self.coat.iter().flat_map(Coat::textures))
+        .chain(self.grain.and_then(|grain| grain.strength.texture))
     }
 }
 
@@ -899,6 +928,7 @@ impl Model {
         write_levels(&mut writer, &self.chips);
         write_sheens(&mut writer, &self.materials);
         write_seepings(&mut writer, &self.materials);
+        write_polishes(&mut writer, &self.materials);
         writer.done()
     }
 
@@ -1085,6 +1115,14 @@ impl Model {
                     .seeps
                     .as_ref()
                     .is_none_or(Seeping::is_read_by_a_set_there_may_be)
+                && material
+                    .coat
+                    .as_ref()
+                    .is_none_or(Coat::is_read_by_sets_there_may_be)
+                && material
+                    .grain
+                    .as_ref()
+                    .is_none_or(Grain::is_read_by_a_set_there_may_be)
         }) && self
             .edged
             .iter()
@@ -1149,6 +1187,7 @@ impl Model {
         read_levels(&mut reader, &mut model.chips)?;
         read_sheens(&mut reader, &mut model.materials)?;
         read_seepings(&mut reader, &mut model.materials)?;
+        read_polishes(&mut reader, &mut model.materials)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1289,10 +1328,10 @@ pub mod tests {
     };
 
     use super::{
-        Chip, Clump, Cut, Edged, Follows, InLevels as _, Inside, Lamp, Light, Material, Mesh,
-        Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Seeping, Sheen, Stuff,
-        Surface, Textured, Touch, Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips,
-        with_no_dials, with_no_hierarchy, with_no_morphs, with_no_variants,
+        Chip, Clump, Coat, Cut, Edged, Follows, Grain, InLevels as _, Inside, Lamp, Light,
+        Material, Mesh, Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Seeping,
+        Sheen, Stuff, Surface, Textured, Touch, Variant, View, Worn, with_every_mesh_in_one_clump,
+        with_no_chips, with_no_dials, with_no_hierarchy, with_no_morphs, with_no_variants,
         with_nothing_beside_its_corners, with_textures_that_repeat,
     };
     use crate::{
@@ -1328,7 +1367,8 @@ pub mod tests {
     pub const BYTES_OF_NO_SLOTS: usize = 4 + BYTES_OF_NO_LEVELS;
     pub const BYTES_OF_NO_LEVELS: usize = 4 + BYTES_OF_NO_SHEEN;
     pub const BYTES_OF_NO_SHEEN: usize = 4 + BYTES_OF_NOTHING_THAT_SEEPS;
-    pub const BYTES_OF_NOTHING_THAT_SEEPS: usize = 4;
+    pub const BYTES_OF_NOTHING_THAT_SEEPS: usize = 4 + BYTES_OF_NOTHING_POLISHED;
+    pub const BYTES_OF_NOTHING_POLISHED: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1541,6 +1581,31 @@ pub mod tests {
                 share_set: 2,
                 forward: 0.4,
             }),
+            coat: matches!(cut, Cut::Below(_)).then_some(Coat {
+                strength: Textured {
+                    factor: 0.9,
+                    texture: Some(1),
+                },
+                strength_set: 1,
+                roughness: Textured {
+                    factor: 0.1,
+                    texture: Some(2),
+                },
+                roughness_set: 2,
+                relief: Textured {
+                    factor: 0.5,
+                    texture: Some(0),
+                },
+                relief_set: 1,
+            }),
+            grain: matches!(cut, Cut::Below(_)).then_some(Grain {
+                strength: Textured {
+                    factor: 0.8,
+                    texture: Some(1),
+                },
+                set: 2,
+                turned: 0.75,
+            }),
         };
 
         let mesh = Mesh {
@@ -1708,7 +1773,26 @@ pub mod tests {
         model.materials[0].seeps.as_mut().expect("what seeps")
     }
 
-    pub fn before_light_seeped(mut model: Model) -> Model {
+    fn coat_of(model: &mut Model) -> &mut Coat {
+        model.materials[0].coat.as_mut().expect("a coat")
+    }
+
+    fn grain_of(model: &mut Model) -> &mut Grain {
+        model.materials[0].grain.as_mut().expect("a grain")
+    }
+
+    pub fn before_any_was_polished(mut model: Model) -> Model {
+        for material in &mut model.materials {
+            material.coat = None;
+            material.grain = None;
+        }
+
+        model
+    }
+
+    pub fn before_light_seeped(model: Model) -> Model {
+        let mut model = before_any_was_polished(model);
+
         for material in &mut model.materials {
             material.seeps = None;
         }
@@ -2189,7 +2273,7 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 50] = [
+        let naming_wrongly: [fn(&mut Model); 58] = [
             |model| model.variants[0].worn[0].mesh = 1,
             |model| model.variants[0].worn[0].material = 2,
             |model| model.variants[1].worn[0].instead = Some(1),
@@ -2235,6 +2319,14 @@ pub mod tests {
             |model| sheen_of(model).roughness_set = MOST_SETS_BESIDE + 1,
             |model| seeping_of(model).share.texture = Some(3),
             |model| seeping_of(model).share_set = MOST_SETS_BESIDE + 1,
+            |model| coat_of(model).strength.texture = Some(3),
+            |model| coat_of(model).roughness.texture = Some(3),
+            |model| coat_of(model).relief.texture = Some(3),
+            |model| coat_of(model).strength_set = MOST_SETS_BESIDE + 1,
+            |model| coat_of(model).roughness_set = MOST_SETS_BESIDE + 1,
+            |model| coat_of(model).relief_set = MOST_SETS_BESIDE + 1,
+            |model| grain_of(model).strength.texture = Some(3),
+            |model| grain_of(model).set = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].besides.bytes.truncate(24),
             |model| model.meshes[0].besides.what.sets = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].morphs[0].corners[1] = 7,

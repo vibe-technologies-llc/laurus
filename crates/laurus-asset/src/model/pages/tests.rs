@@ -11,11 +11,11 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NO_LEVELS, BYTES_OF_NO_SHEEN, BYTES_OF_NO_SLOTS,
+            BYTES_OF_NO_LEVELS, BYTES_OF_NO_SHEEN, BYTES_OF_NO_SLOTS, BYTES_OF_NOTHING_POLISHED,
             BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF, BYTES_OF_NOTHING_THAT_SEEPS,
-            before_any_came_in_pages, before_any_had_a_sheen, before_light_seeped,
-            before_pieces_broke_further, before_slots_were_named, before_stuff_was_told,
-            pressed_before_any_came_in_pages, with_a_hierarchy,
+            before_any_came_in_pages, before_any_had_a_sheen, before_any_was_polished,
+            before_light_seeped, before_pieces_broke_further, before_slots_were_named,
+            before_stuff_was_told, pressed_before_any_came_in_pages, with_a_hierarchy,
         },
     },
     packed::{Reader, Writer},
@@ -252,7 +252,7 @@ fn a_model_stored_before_any_came_in_pages_is_stepped_up_and_read() {
         pressed_before_any_came_in_pages(model.clone()),
     ]
     .concat();
-    let steps = &MODELS.steps[..MODELS.steps.len() - 6];
+    let steps = &MODELS.steps[..MODELS.steps.len() - 7];
 
     write_stored(&path, Kind::Model, steps, &older).expect("a stored model");
 
@@ -349,6 +349,10 @@ pub fn pressed_before_light_seeped(model: Model) -> Vec<u8> {
     pressed_without_the_last(BYTES_OF_NOTHING_THAT_SEEPS, &before_light_seeped(model))
 }
 
+pub fn pressed_before_any_was_polished(model: Model) -> Vec<u8> {
+    pressed_without_the_last(BYTES_OF_NOTHING_POLISHED, &before_any_was_polished(model))
+}
+
 fn stepped_up(cooked_as: [u32; 2], steps_since: usize, older: &[u8]) -> Model {
     let scratch = Scratch::made();
     let path = scratch.path("older");
@@ -366,7 +370,7 @@ fn stepped_up(cooked_as: [u32; 2], steps_since: usize, older: &[u8]) -> Model {
 #[test]
 fn a_model_stored_before_it_was_told_what_it_is_made_of_is_stepped_up_and_read() {
     let model = with_a_hierarchy();
-    let whole = stepped_up([14, 5], 5, &pressed_before_stuff_was_told(model.clone()));
+    let whole = stepped_up([14, 5], 6, &pressed_before_stuff_was_told(model.clone()));
 
     assert!(whole == before_stuff_was_told(model.clone()));
     assert!(whole != model);
@@ -375,7 +379,7 @@ fn a_model_stored_before_it_was_told_what_it_is_made_of_is_stepped_up_and_read()
 #[test]
 fn a_model_stored_before_its_slots_were_named_is_stepped_up_and_calls_them_by_number() {
     let model = with_a_hierarchy();
-    let whole = stepped_up([15, 5], 4, &pressed_before_slots_were_named(model.clone()));
+    let whole = stepped_up([15, 5], 5, &pressed_before_slots_were_named(model.clone()));
 
     assert!(whole == before_slots_were_named(model.clone()));
 
@@ -389,7 +393,7 @@ fn a_model_stored_before_its_pieces_broke_further_is_stepped_up_with_pieces_that
     let model = with_a_hierarchy();
     let whole = stepped_up(
         [17, 5],
-        3,
+        4,
         &pressed_before_pieces_broke_further(model.clone()),
     );
 
@@ -403,7 +407,7 @@ fn a_model_stored_before_its_pieces_broke_further_is_stepped_up_with_pieces_that
 #[test]
 fn a_model_stored_before_any_had_a_sheen_is_stepped_up_and_has_none() {
     let model = with_a_hierarchy();
-    let whole = stepped_up([18, 5], 2, &pressed_before_any_had_a_sheen(model.clone()));
+    let whole = stepped_up([18, 5], 3, &pressed_before_any_had_a_sheen(model.clone()));
 
     assert!(whole == before_any_had_a_sheen(model.clone()));
     assert!(whole != model);
@@ -412,8 +416,17 @@ fn a_model_stored_before_any_had_a_sheen_is_stepped_up_and_has_none() {
 #[test]
 fn a_model_stored_before_light_seeped_in_any_is_stepped_up_and_it_seeps_in_none() {
     let model = with_a_hierarchy();
-    let whole = stepped_up([19, 5], 1, &pressed_before_light_seeped(model.clone()));
+    let whole = stepped_up([19, 5], 2, &pressed_before_light_seeped(model.clone()));
 
     assert!(whole == before_light_seeped(model.clone()));
+    assert!(whole != model);
+}
+
+#[test]
+fn a_model_stored_before_any_had_a_coat_or_a_grain_is_stepped_up_and_has_neither() {
+    let model = with_a_hierarchy();
+    let whole = stepped_up([20, 5], 1, &pressed_before_any_was_polished(model.clone()));
+
+    assert!(whole == before_any_was_polished(model.clone()));
     assert!(whole != model);
 }

@@ -520,6 +520,8 @@ fn material_of_the_inside(outside: Material) -> Material {
             share_set: 0,
             ..seeping
         }),
+        coat: None,
+        grain: None,
     };
 
     if !is_seen_through {
