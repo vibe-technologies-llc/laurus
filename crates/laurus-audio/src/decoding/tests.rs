@@ -15,6 +15,8 @@ const ONE_FRAME_AND_PADDING: u8 = 0x41;
 const BYTES_A_FULL_LENGTH_OF_PADDING_ADDS: usize = 254;
 const PLACES_A_FILE_IS_CUT_AT: usize = 150;
 const FILES_DAMAGED: usize = 150;
+const FRAMES_OF_ITS_PACKETS: usize = 960;
+const FRAMES_BEFORE_IT_IS_HEARD: usize = 288;
 const MOST_FRAMES_OF_A_PACKET: usize = 5_760;
 
 struct Dice(u32);
@@ -412,4 +414,19 @@ fn the_sound_of_a_film_is_heard_whichever_codec_it_is_kept_in() {
             crossings(&clip)
         );
     }
+}
+
+#[test]
+fn a_film_whose_packets_do_not_say_how_long_they_last_loses_nothing_of_its_beginning() {
+    let film = Box::new(Cursor::new(OPUS_FILM.to_vec()));
+    let mut decoding = Decoding::of(film, Some("webm")).expect("the sound of a film");
+    let mut first = Vec::new();
+
+    let begins = decoding.next(&mut first).expect("sound");
+
+    assert_eq!(begins, Some(0.0));
+    assert_eq!(
+        first.len() / CHANNELS,
+        FRAMES_OF_ITS_PACKETS - FRAMES_BEFORE_IT_IS_HEARD
+    );
 }

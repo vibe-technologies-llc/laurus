@@ -11,6 +11,7 @@ use symphonia::{
         formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType, probe::Hint},
         io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions},
         meta::MetadataOptions,
+        packet::Packet,
         units::{Duration as Ticks, Time, TimeBase, Timestamp},
     },
     default::{get_probe, register_enabled_codecs},
@@ -29,6 +30,7 @@ const SECONDS_A_DECODER_SETTLES_IN: f64 = 0.1;
 const SECONDS_OPUS_SETTLES_IN: f64 = 1.0;
 const MOST_PACKETS_OF_A_PAGE: i64 = 255;
 const MOST_TICKS_OF_AN_OPUS_PACKET: i64 = 5_760;
+const OPUS_TICKS_A_SECOND: u32 = 48_000;
 
 static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     let mut codecs = CodecRegistry::new();
@@ -113,7 +115,14 @@ impl LeftToTrim {
         Timestamp::new(heard.get().saturating_add(self.is_heard_from.get()))
     }
 
-    fn is_passed_over(self, begins: Timestamp, lasts: Ticks) -> bool {
+    fn is_passed_over(self, packet: &Packet, ticks: Option<TimeBase>) -> bool {
+        let begins = packet.pts.saturating_add(packet.trim_start);
+        let lasts = if packet.dur == Ticks::ZERO {
+            most_a_packet_of_opus_lasts(ticks)
+        } else {
+            packet.dur
+        };
+
         begins.saturating_add(lasts) < self.is_decoded_from
     }
 
@@ -157,6 +166,15 @@ impl LeftToTrim {
 
         self.heard_at(begins.saturating_add(Ticks::from(trimmed)))
     }
+}
+
+fn most_a_packet_of_opus_lasts(ticks: Option<TimeBase>) -> Ticks {
+    let ticks_a_second = ticks.map_or(f64::from(OPUS_TICKS_A_SECOND), |ticks| {
+        f64::from(ticks.denom.get()) / f64::from(ticks.numer.get())
+    });
+    let seconds = MOST_TICKS_OF_AN_OPUS_PACKET as f64 / f64::from(OPUS_TICKS_A_SECOND);
+
+    Ticks::from((seconds * ticks_a_second).ceil() as u64)
 }
 
 fn breaks_off(source: Foreign) -> Error {
@@ -271,14 +289,14 @@ impl Decoding {
                 continue;
             }
 
-            let begins = packet.pts.saturating_add(packet.trim_start);
-
             if self
                 .left_to_trim
-                .is_some_and(|left| left.is_passed_over(begins, packet.dur))
+                .is_some_and(|left| left.is_passed_over(&packet, self.ticks))
             {
                 continue;
             }
+
+            let begins = packet.pts.saturating_add(packet.trim_start);
 
             let heard = match self.decoder.decode(&packet) {
                 Ok(heard) => heard,
