@@ -369,6 +369,7 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
 #[test]
 fn a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window() {
     const BESIDE: &str = "Accessibility";
+    const AROUND_THE_PAGE: [&str; 2] = ["Restore defaults", BESIDE];
 
     let Some(mut driven) = Driven::new("pads-cut-short") else {
         return;
@@ -390,7 +391,7 @@ fn a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window() {
         .settings
         .opens_at(Section::Game(Page::Controls));
     driven.frame(&[]);
-    driven.scrolls_between(["Restore defaults", BESIDE], "At the wheel");
+    driven.scrolls_between(AROUND_THE_PAGE, "At the wheel");
     driven.cuts_nothing_short("the pads");
 
     assert!(driven.finds("Pads unknown to the system").is_some());
@@ -407,6 +408,7 @@ fn a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window() {
     assert_eq!(driven.places_of(BESIDE), rail, "the settings grew");
 
     driven.press(Key::Escape);
+    driven.scrolls_between(AROUND_THE_PAGE, "Space");
     driven.click_on("Space");
     driven.cuts_nothing_short("a key being asked for");
 
