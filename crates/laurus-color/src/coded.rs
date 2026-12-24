@@ -76,6 +76,18 @@ impl Curve {
         }
     }
 
+    pub fn signal(self, light: f64) -> f64 {
+        match self {
+            Self::Bt1886 => mirrored(light, |light| light.powf(1.0 / BT1886_GAMMA)),
+            Self::Srgb => Transfer::Srgb.encoded(light),
+            Self::Linear => light,
+
+            Self::Pq => Transfer::Pq.encoded(light * REFERENCE_WHITE_NITS / Transfer::PQ_PEAK_NITS),
+
+            Self::Hlg => hlg_signal(light),
+        }
+    }
+
     pub fn displayed(self, channels: [f64; 3], weights: [f64; 3]) -> [f64; 3] {
         if self != Self::Hlg {
             return channels;
@@ -107,6 +119,16 @@ fn hlg_scene_light(signal: f64) -> f64 {
     }
 }
 
+fn hlg_signal(scene_light: f64) -> f64 {
+    let scene_light = scene_light.clamp(0.0, 1.0);
+
+    if scene_light <= 1.0 / 12.0 {
+        (3.0 * scene_light).sqrt()
+    } else {
+        HLG_A * (12.0 * scene_light - HLG_B).ln() + HLG_C
+    }
+}
+
 impl Mixing {
     pub fn weighed_as(primaries: Primaries) -> Option<Self> {
         let [red, _, blue] = primaries.luminance_weights()?;
@@ -118,6 +140,10 @@ impl Mixing {
         red: 0.299,
         blue: 0.114,
     };
+
+    const fn is_chroma(self, index: usize) -> bool {
+        index > 0 && matches!(self, Self::Ycbcr { .. })
+    }
 
     pub fn to_rgb(self) -> Matrix {
         match self {
@@ -139,16 +165,38 @@ impl Mixing {
 }
 
 impl Range {
+    pub fn codes(self, signal: [f64; 3], bits: u32, mixing: Mixing) -> [f64; 3] {
+        let most = f64::from((1u32 << bits.min(16)) - 1);
+        let middle = f64::from(1u32 << bits.clamp(1, 16).saturating_sub(1));
+        let steps = f64::from(1u32 << bits.saturating_sub(BITS_LIMITED_RANGE_IS_COUNTED_IN));
+
+        [0, 1, 2].map(|index| {
+            let part = signal[index];
+
+            match (self, mixing.is_chroma(index)) {
+                (Self::Full, false) => part * most,
+                (Self::Full, true) => part * most + middle,
+
+                (Self::Limited, false) => {
+                    (part * SPAN_OF_LIMITED_LUMA + BLACK_OF_LIMITED_LUMA) * steps
+                }
+
+                (Self::Limited, true) => {
+                    (part * SPAN_OF_LIMITED_CHROMA + MIDDLE_OF_LIMITED_CHROMA) * steps
+                }
+            }
+        })
+    }
+
     pub fn signal(self, codes: [u32; 3], bits: u32, mixing: Mixing) -> [f64; 3] {
         let most = f64::from((1u32 << bits.min(16)) - 1);
         let middle = f64::from(1u32 << bits.clamp(1, 16).saturating_sub(1));
         let steps = f64::from(1u32 << bits.saturating_sub(BITS_LIMITED_RANGE_IS_COUNTED_IN));
-        let is_chroma = |index: usize| index > 0 && matches!(mixing, Mixing::Ycbcr { .. });
 
         [0, 1, 2].map(|index| {
             let code = f64::from(codes[index]);
 
-            match (self, is_chroma(index)) {
+            match (self, mixing.is_chroma(index)) {
                 (Self::Full, false) => code / most,
                 (Self::Full, true) => (code - middle) / most,
 
@@ -167,6 +215,12 @@ impl Range {
 impl Coded {
     pub fn signal(self, codes: [u32; 3], bits: u32) -> [f64; 3] {
         self.mixing.to_rgb() * self.range.signal(codes, bits, self.mixing)
+    }
+
+    pub fn codes(self, signal: [f64; 3], bits: u32) -> Option<[f64; 3]> {
+        let mixed = self.mixing.to_rgb().inverse()? * signal;
+
+        Some(self.range.codes(mixed, bits, self.mixing))
     }
 
     pub fn to_working(self) -> Option<Matrix> {

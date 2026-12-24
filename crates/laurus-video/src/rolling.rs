@@ -399,6 +399,12 @@ impl<S: Screen> Rolling<S> {
         self.shown.is_none() && self.waiting.is_empty() && !self.has_ended
     }
 
+    pub fn waits_for_what_comes_next(&mut self) -> bool {
+        self.takes_what_came();
+
+        self.waiting.is_empty() && !self.has_ended
+    }
+
     pub fn has_ended(&mut self) -> bool {
         self.takes_what_came();
 

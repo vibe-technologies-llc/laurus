@@ -11,10 +11,13 @@ doctest = false
 [dependencies]
 laurus-color.workspace = true
 laurus-core.workspace = true
+opus-rs.workspace = true
 rav1d.workspace = true
+rav1e.workspace = true
 rayon.workspace = true
 symphonia.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 laurus-fuzz.workspace = true

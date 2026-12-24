@@ -168,3 +168,79 @@ fn every_curve_brings_black_to_nothing_and_rises() {
         }
     }
 }
+
+#[test]
+fn a_signal_turned_to_codes_comes_back_from_them_in_every_range_mixing_and_depth() {
+    let mixings = [
+        Mixing::BT601,
+        Mixing::Rgb,
+        Mixing::weighed_as(Primaries::BT709).expect("weights"),
+        Mixing::weighed_as(Primaries::BT2020).expect("weights"),
+    ];
+
+    for mixing in mixings {
+        for (range, bits) in [
+            (Range::Limited, 8),
+            (Range::Limited, 10),
+            (Range::Full, 8),
+            (Range::Full, 12),
+        ] {
+            let coded = Coded {
+                mixing,
+                range,
+                ..BT709_LIMITED
+            };
+            let of_a_step = 3.0 / f64::from((1u32 << bits) - 1);
+
+            for signal in [
+                [0.0, 0.0, 0.0],
+                [1.0, 1.0, 1.0],
+                [1.0, 0.0, 0.2],
+                [0.1, 0.7, 0.4],
+            ] {
+                let codes = coded.codes(signal, bits).expect("codes");
+                let back = coded.signal(codes.map(|code| code.round() as u32), bits);
+
+                assert!(
+                    signal
+                        .iter()
+                        .zip(back)
+                        .all(|(asked, came)| close(came, *asked, of_a_step)),
+                    "{coded:?} at {bits}: {signal:?} came back as {back:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn black_and_white_are_given_the_codes_bt709_prints() {
+    let black = BT709_LIMITED.codes([0.0; 3], 10).expect("codes");
+    let white = BT709_LIMITED.codes([1.0; 3], 10).expect("codes");
+
+    for (found, printed) in black
+        .iter()
+        .chain(&white)
+        .zip([64.0, 512.0, 512.0, 940.0, 512.0, 512.0])
+    {
+        assert!(close(*found, printed, 1e-9), "{found} for {printed}");
+    }
+}
+
+#[test]
+fn every_curve_gives_back_the_signal_its_light_was_made_from() {
+    for curve in [
+        Curve::Bt1886,
+        Curve::Srgb,
+        Curve::Pq,
+        Curve::Hlg,
+        Curve::Linear,
+    ] {
+        for step in 0..=100 {
+            let signal = f64::from(step) / 100.0;
+            let back = curve.signal(curve.channel(signal));
+
+            assert!(close(back, signal, 1e-5), "{curve:?} at {signal}: {back}");
+        }
+    }
+}

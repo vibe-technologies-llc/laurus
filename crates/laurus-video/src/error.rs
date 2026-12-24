@@ -1,4 +1,5 @@
 use rav1d::Rav1dError;
+use rav1e::{EncoderStatus, InvalidConfig};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -56,6 +57,35 @@ pub enum Error {
     SubtitlesTooLong { bytes: usize, most: usize },
     #[error("these subtitles hold more than {most} cues")]
     TooManyCues { most: usize },
+    #[error(
+        "a film is not made {width} by {height}: both sides are even, and between {} and {}",
+        crate::writing::FEWEST_A_SIDE,
+        crate::decoding::MOST_A_SIDE
+    )]
+    NoSizeOfAFilm { width: u32, height: u32 },
+    #[error("the encoder of AV1 would not start")]
+    NoEncoderOfPictures {
+        #[source]
+        source: Box<InvalidConfig>,
+    },
+    #[error("a picture could not be encoded")]
+    PictureRefused {
+        #[source]
+        source: EncoderStatus,
+    },
+    #[error("a picture of {size:?} in {bits} bits is not one of this film")]
+    OfAnotherShape { size: [u32; 2], bits: u32 },
+    #[error("the encoder of Opus would not start")]
+    NoEncoderOfSound,
+    #[error("packet {packet} of the sound could not be encoded")]
+    SoundRefused { packet: u64 },
+    #[error("the film could not be written")]
+    Writing {
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("the film broke off before this was to be written")]
+    BrokeOffBefore,
     #[error("the thread that decodes it would not start")]
     NoThread {
         #[source]
