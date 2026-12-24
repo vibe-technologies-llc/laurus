@@ -43,6 +43,7 @@ const fn solid() -> Material {
         sets: Sets::THE_CORNERS_OWN,
         said_to_be: None,
         sheen: None,
+        seeps: None,
     }
 }
 

@@ -21,7 +21,7 @@ use crate::{
     error::{Error, Result},
     model::{
         BreaksInto, Chip, Cut, Follows, Inside, MOST_CHIPS, MOST_CHIPS_IN_ALL, Material, Mesh,
-        Model, Placing, Reflects, Surface, Textured, Touch,
+        Model, Placing, Reflects, Seeping, Surface, Textured, Touch,
     },
     tidied::{Rough, Spots},
 };
@@ -512,6 +512,14 @@ fn material_of_the_inside(outside: Material) -> Material {
         sets: Sets::THE_CORNERS_OWN,
         said_to_be: outside.said_to_be,
         sheen: None,
+        seeps: outside.seeps.map(|seeping| Seeping {
+            share: Textured {
+                texture: None,
+                ..seeping.share
+            },
+            share_set: 0,
+            ..seeping
+        }),
     };
 
     if !is_seen_through {

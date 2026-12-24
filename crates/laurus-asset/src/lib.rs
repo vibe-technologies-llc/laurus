@@ -44,7 +44,8 @@ pub use crate::{
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, InLevels, Inside, Lamp, Light,
         MOST_CHIPS, MOST_CHIPS_IN_ALL, Material, Mesh, Model, NoSuchVariant, OneClump, Placing,
-        Reflects, RoughnessIn, Sheen, Stuff, Surface, Textured, Touch, Variant, View, Worn,
+        Reflects, RoughnessIn, Seeping, Sheen, Stuff, Surface, Textured, Touch, Variant, View,
+        Worn,
         pages::{Begun, HowFar, Pages},
     },
     pack::{Pack, PackedFile, Packing},

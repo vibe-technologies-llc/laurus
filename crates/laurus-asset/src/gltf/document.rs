@@ -308,6 +308,8 @@ pub struct MaterialExtensions {
     pub bending: Bending,
     #[serde(rename = "KHR_materials_volume")]
     pub volume: Volume,
+    #[serde(rename = "KHR_materials_volume_scatter")]
+    pub volume_scatter: Option<VolumeScatter>,
     #[serde(rename = "KHR_materials_emissive_strength")]
     pub emissive_strength: EmissiveStrength,
     #[serde(rename = "KHR_materials_specular")]
@@ -379,6 +381,14 @@ pub struct Transmission {
 #[serde(default, rename_all = "camelCase")]
 pub struct DiffuseTransmission {
     pub diffuse_transmission_factor: f32,
+    pub diffuse_transmission_texture: Option<TextureInfo>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct VolumeScatter {
+    pub multiscatter_color_factor: [f32; 3],
+    pub scatter_anisotropy: f32,
 }
 
 #[derive(Debug, Deserialize)]

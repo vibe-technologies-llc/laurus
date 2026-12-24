@@ -86,7 +86,7 @@ const A_MODEL: (Kind, &[Step]) = (
     Kind::Model,
     &[
         unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped,
-        unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped,
+        unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped,
     ],
 );
 const A_MODEL_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Model, &[unstepped]);

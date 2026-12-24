@@ -5,6 +5,7 @@ mod instanced;
 mod laying;
 mod moving;
 mod pointed;
+mod seeping;
 mod shape;
 pub mod squeezed;
 mod varied;
@@ -32,6 +33,7 @@ use self::{
     laying::{Laying, Layings},
     moving::{Rigged, Shining},
     pointed::Moved,
+    seeping::Scatters,
     varied::{Asked, Dressed, Varied},
 };
 use crate::{
@@ -41,7 +43,7 @@ use crate::{
     library::{Cooked, Library},
     model::{
         BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing,
-        Reflects, RoughnessIn, Sheen, Stuff, Surface, Textured, View,
+        Reflects, RoughnessIn, Seeping, Sheen, Stuff, Surface, Textured, View,
         pages::{Begun, HowFar},
     },
     plain::Plain,
@@ -50,7 +52,7 @@ use crate::{
     tidied::{Rough, Tidied},
 };
 
-const READ_EXTENSIONS: [&str; 21] = [
+const READ_EXTENSIONS: [&str; 22] = [
     "EXT_mesh_gpu_instancing",
     "EXT_meshopt_compression",
     "EXT_texture_webp",
@@ -67,6 +69,7 @@ const READ_EXTENSIONS: [&str; 21] = [
     "KHR_materials_unlit",
     "KHR_materials_variants",
     "KHR_materials_volume",
+    "KHR_materials_volume_scatter",
     "KHR_mesh_quantization",
     "KHR_meshopt_compression",
     "KHR_texture_basisu",
@@ -184,6 +187,9 @@ fn images_beside_the_surface(
             .textures_of_the_sheen()
             .map(|texture| texture.map(|texture| (texture, Role::Colour))),
     )
+    .chain([Scatters::of(&material.extensions)
+        .and_then(|seeps| seeps.texture_of_the_share)
+        .map(|texture| (texture, Role::Colour))])
     .flatten()
 }
 
@@ -623,6 +629,15 @@ fn material_of(
             )
         }
     };
+    let scatters = Scatters::of(&material.extensions);
+
+    let colour = Textured {
+        factor: scatters
+            .as_ref()
+            .filter(|_| colour.texture.is_none())
+            .map_or(colour.factor, |seeps| seeps.colours(colour.factor)),
+        ..colour
+    };
     let strength = material.extensions.emissive_strength.emissive_strength;
     let colour_texture = match &material.extensions.specular_glossiness {
         Some(gloss) => gloss.diffuse_texture,
@@ -660,15 +675,32 @@ fn material_of(
             .clamp(0.0, 1.0),
         index: index_of(material.extensions.bending.ior),
         inside: inside_of(&material.extensions.volume),
-        lets_through: material
-            .extensions
-            .diffuse_transmission
-            .diffuse_transmission_factor
-            .clamp(0.0, 1.0),
+        lets_through: if scatters.is_some() {
+            0.0
+        } else {
+            material
+                .extensions
+                .diffuse_transmission
+                .diffuse_transmission_factor
+                .clamp(0.0, 1.0)
+        },
         reflects: reflects_of(material, |texture| place(texture, Role::Colour))?,
         sets: layings.sets,
         said_to_be: said_to_be(document, pictures, material)?,
         sheen: sheen_of(material, &layings, |texture| place(texture, Role::Colour))?,
+        seeps: scatters
+            .map(|seeps| {
+                Ok(Seeping {
+                    metres: seeps.metres,
+                    share: Textured {
+                        factor: seeps.share,
+                        texture: place(seeps.texture_of_the_share, Role::Colour)?,
+                    },
+                    share_set: layings.set_of_what_seeps,
+                    forward: seeps.forward,
+                })
+            })
+            .transpose()?,
     })
 }
 

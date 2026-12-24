@@ -3,7 +3,10 @@ use std::f32::consts::FRAC_PI_2;
 use glam::{Mat2, Vec2};
 use laurus_core::{MOST_SETS_BESIDE, Sets};
 
-use crate::gltf::document::{Material, TextureInfo};
+use crate::gltf::{
+    document::{Material, TextureInfo},
+    seeping::Scatters,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Laying {
@@ -23,12 +26,14 @@ pub struct Layings {
     pub others: Vec<Laying>,
     pub sets: Sets,
     pub sets_of_the_sheen: [u8; 2],
+    pub set_of_what_seeps: u8,
 }
 
 struct Uses<'a> {
     colour: Option<&'a TextureInfo>,
     others: [Option<&'a TextureInfo>; 5],
     of_the_sheen: [Option<TextureInfo>; 2],
+    of_what_seeps: Option<TextureInfo>,
 }
 
 impl Laying {
@@ -110,6 +115,7 @@ impl<'a> Uses<'a> {
             ]
             .map(Option::as_ref),
             of_the_sheen: extensions.textures_of_the_sheen(),
+            of_what_seeps: Scatters::of(extensions).and_then(|seeps| seeps.texture_of_the_share),
         }
     }
 }
@@ -141,6 +147,7 @@ impl Layings {
             .of_the_sheen
             .each_ref()
             .map(|texture| set_of(texture.as_ref()));
+        let set_of_what_seeps = set_of(uses.of_what_seeps.as_ref());
 
         let mut all = all.into_iter();
 
@@ -149,6 +156,7 @@ impl Layings {
             others: all.collect(),
             sets: Sets::of_each(sets),
             sets_of_the_sheen,
+            set_of_what_seeps,
         }
     }
 }

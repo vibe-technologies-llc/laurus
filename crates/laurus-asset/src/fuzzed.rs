@@ -39,9 +39,9 @@ use crate::{
         pages::{
             Paged,
             tests::{
-                pressed_before_any_had_a_sheen, pressed_before_pieces_broke_further,
-                pressed_before_slots_were_named, pressed_before_stuff_was_told,
-                with_right_digests as with_right_digests_of_pages,
+                pressed_before_any_had_a_sheen, pressed_before_light_seeped,
+                pressed_before_pieces_broke_further, pressed_before_slots_were_named,
+                pressed_before_stuff_was_told, with_right_digests as with_right_digests_of_pages,
             },
         },
         tests::{
@@ -450,6 +450,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_slots = pressed_before_slots_were_named(with_a_hierarchy());
     let before_levels = pressed_before_pieces_broke_further(with_a_hierarchy());
     let before_sheens = pressed_before_any_had_a_sheen(with_a_hierarchy());
+    let before_seepings = pressed_before_light_seeped(with_a_hierarchy());
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -468,6 +469,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_slots,
         saying_before_levels,
         saying_before_sheens,
+        saying_before_seepings,
     ] = [
         before_besides,
         before_hierarchies,
@@ -482,6 +484,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &before_slots,
         &before_levels,
         &before_sheens,
+        &before_seepings,
     ]
     .map(saying_how);
 
@@ -515,6 +518,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_slots,
         &saying_before_levels,
         &saying_before_sheens,
+        &saying_before_seepings,
     ]
     .into_iter()
     .enumerate()

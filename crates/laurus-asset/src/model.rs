@@ -1,5 +1,6 @@
 mod levels;
 pub mod pages;
+mod seepings;
 mod sheens;
 mod slots;
 mod stuff;
@@ -15,6 +16,7 @@ use laurus_core::{
 
 pub use self::{
     levels::{BreaksInto, InLevels, read_levels, write_levels},
+    seepings::{read_seepings, write_seepings},
     sheens::{read_sheens, write_sheens},
     slots::{read_slots, write_slots},
     stuff::Stuff,
@@ -89,6 +91,14 @@ pub struct Sheen {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seeping {
+    pub metres: [f32; 3],
+    pub share: Textured<f32>,
+    pub share_set: u8,
+    pub forward: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub surface: Surface,
@@ -103,6 +113,7 @@ pub struct Material {
     pub sets: Sets,
     pub said_to_be: Option<Stuff>,
     pub sheen: Option<Sheen>,
+    pub seeps: Option<Seeping>,
 }
 
 impl Material {
@@ -133,6 +144,7 @@ impl Material {
         sets: Sets::THE_CORNERS_OWN,
         said_to_be: None,
         sheen: None,
+        seeps: None,
     };
 }
 
@@ -380,6 +392,7 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
         sets: Sets::THE_CORNERS_OWN,
         said_to_be: None,
         sheen: None,
+        seeps: None,
     })
 }
 
@@ -563,6 +576,7 @@ impl Material {
             .chain(&self.reflects.colour.factor)
             .all(|part| part.is_finite())
             && self.sheen.as_ref().is_none_or(Sheen::is_finite)
+            && self.seeps.as_ref().is_none_or(Seeping::is_finite)
     }
 
     fn textures(&self) -> impl Iterator<Item = u32> {
@@ -582,6 +596,7 @@ impl Material {
         .into_iter()
         .flatten()
         .chain(self.sheen.iter().flat_map(Sheen::textures))
+        .chain(self.seeps.and_then(|seeping| seeping.share.texture))
     }
 }
 
@@ -883,6 +898,7 @@ impl Model {
         write_slots(&mut writer, &self.slots);
         write_levels(&mut writer, &self.chips);
         write_sheens(&mut writer, &self.materials);
+        write_seepings(&mut writer, &self.materials);
         writer.done()
     }
 
@@ -1065,6 +1081,10 @@ impl Model {
                     .sheen
                     .as_ref()
                     .is_none_or(Sheen::is_read_by_sets_there_may_be)
+                && material
+                    .seeps
+                    .as_ref()
+                    .is_none_or(Seeping::is_read_by_a_set_there_may_be)
         }) && self
             .edged
             .iter()
@@ -1128,6 +1148,7 @@ impl Model {
         model.slots = read_slots(&mut reader)?;
         read_levels(&mut reader, &mut model.chips)?;
         read_sheens(&mut reader, &mut model.materials)?;
+        read_seepings(&mut reader, &mut model.materials)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1269,8 +1290,8 @@ pub mod tests {
 
     use super::{
         Chip, Clump, Cut, Edged, Follows, InLevels as _, Inside, Lamp, Light, Material, Mesh,
-        Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Sheen, Stuff, Surface,
-        Textured, Touch, Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips,
+        Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Seeping, Sheen, Stuff,
+        Surface, Textured, Touch, Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips,
         with_no_dials, with_no_hierarchy, with_no_morphs, with_no_variants,
         with_nothing_beside_its_corners, with_textures_that_repeat,
     };
@@ -1306,7 +1327,8 @@ pub mod tests {
     pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4 + BYTES_OF_NO_SLOTS;
     pub const BYTES_OF_NO_SLOTS: usize = 4 + BYTES_OF_NO_LEVELS;
     pub const BYTES_OF_NO_LEVELS: usize = 4 + BYTES_OF_NO_SHEEN;
-    pub const BYTES_OF_NO_SHEEN: usize = 4;
+    pub const BYTES_OF_NO_SHEEN: usize = 4 + BYTES_OF_NOTHING_THAT_SEEPS;
+    pub const BYTES_OF_NOTHING_THAT_SEEPS: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1510,6 +1532,15 @@ pub mod tests {
                 },
                 roughness_set: 2,
             }),
+            seeps: matches!(cut, Cut::Below(_)).then_some(Seeping {
+                metres: [0.03, 0.02, 0.01],
+                share: Textured {
+                    factor: 0.7,
+                    texture: Some(1),
+                },
+                share_set: 2,
+                forward: 0.4,
+            }),
         };
 
         let mesh = Mesh {
@@ -1673,7 +1704,21 @@ pub mod tests {
         model.materials[0].sheen.as_mut().expect("a sheen")
     }
 
-    pub fn before_any_had_a_sheen(mut model: Model) -> Model {
+    fn seeping_of(model: &mut Model) -> &mut Seeping {
+        model.materials[0].seeps.as_mut().expect("what seeps")
+    }
+
+    pub fn before_light_seeped(mut model: Model) -> Model {
+        for material in &mut model.materials {
+            material.seeps = None;
+        }
+
+        model
+    }
+
+    pub fn before_any_had_a_sheen(model: Model) -> Model {
+        let mut model = before_light_seeped(model);
+
         for material in &mut model.materials {
             material.sheen = None;
         }
@@ -2144,7 +2189,7 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 48] = [
+        let naming_wrongly: [fn(&mut Model); 50] = [
             |model| model.variants[0].worn[0].mesh = 1,
             |model| model.variants[0].worn[0].material = 2,
             |model| model.variants[1].worn[0].instead = Some(1),
@@ -2188,6 +2233,8 @@ pub mod tests {
             |model| sheen_of(model).roughness.texture = Some(3),
             |model| sheen_of(model).colour_set = MOST_SETS_BESIDE + 1,
             |model| sheen_of(model).roughness_set = MOST_SETS_BESIDE + 1,
+            |model| seeping_of(model).share.texture = Some(3),
+            |model| seeping_of(model).share_set = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].besides.bytes.truncate(24),
             |model| model.meshes[0].besides.what.sets = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].morphs[0].corners[1] = 7,

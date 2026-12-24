@@ -683,3 +683,66 @@ fn slots_are_called_as_the_document_calls_its_materials_and_by_number_where_it_d
     assert_eq!(model.slot(1), "material 2");
     assert_eq!(model.slots_of_its_own(), 0..2);
 }
+
+#[test]
+fn what_scatters_in_a_filled_material_seeps_by_how_far_its_light_gets_and_what_it_gives_back() {
+    let made = |extensions: Value| {
+        Written::square()
+            .drawn(json!({
+                "extensions": extensions,
+                "pbrMetallicRoughness": { "baseColorFactor": [0.2, 0.4, 0.6, 1.0] },
+                "emissiveTexture": { "index": 0 },
+            }))
+            .made()
+            .1
+    };
+    let filled = |gives_back: [f32; 3], forward: f32, thickness: f32| {
+        json!({
+            "KHR_materials_volume": {
+                "thicknessFactor": thickness,
+                "attenuationDistance": 0.01,
+                "attenuationColor": [(-1.0_f32).exp(), (-2.0_f32).exp(), 1.0],
+            },
+            "KHR_materials_volume_scatter": {
+                "multiscatterColorFactor": gives_back,
+                "scatterAnisotropy": forward,
+            },
+            "KHR_materials_diffuse_transmission": {
+                "diffuseTransmissionFactor": 0.75,
+                "diffuseTransmissionTexture": { "index": 1, "texCoord": 1 },
+            },
+        })
+    };
+    let near = |found: f32, wanted: f32| (found / wanted - 1.0).abs() < 1e-3;
+
+    let white = made(filled([1.0; 3], 0.0, 1.0));
+    let seeps = white.seeps.expect("light that seeps");
+
+    assert!(near(seeps.metres[0], 0.01) && near(seeps.metres[1], 0.005));
+    assert!(near(seeps.metres[2], 1e3));
+    assert_eq!(
+        seeps.share,
+        Textured {
+            factor: 0.75,
+            texture: Some(1)
+        }
+    );
+    assert_eq!((seeps.share_set, seeps.forward), (1, 0.0));
+    assert_eq!(white.lets_through, 0.0);
+    assert_eq!(white.colour.factor, [0.8, 0.85, 0.9, 1.0]);
+
+    let onward = made(filled([1.0; 3], 0.8, 1.0));
+    let grey = made(filled([0.5; 3], 0.8, 1.0));
+
+    assert!(near(onward.seeps.expect("it seeps").metres[0], 0.05));
+    assert!(grey.seeps.expect("it seeps").metres[0] < 0.05);
+
+    let hollow = made(filled([1.0; 3], 0.0, 0.0));
+    let black = made(filled([0.0; 3], 0.0, 1.0));
+
+    for without in [hollow, black] {
+        assert_eq!(without.seeps, None);
+        assert_eq!(without.lets_through, 0.75);
+        assert_eq!(without.colour.factor, [0.2, 0.4, 0.6, 1.0]);
+    }
+}
