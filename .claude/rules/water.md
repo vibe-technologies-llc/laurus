@@ -215,7 +215,8 @@ paths:
 - **Who joined runs no water** (`are_told_of`): the amounts come with the parts the host tells, the levels follow from them there, eased over a few steps, and the streams are worked out there for what they push
   (`who_joined_sees_the_levels_of_the_host_and_runs_no_water_of_their_own`).
 - **It costs by the room that is loaded and by what floats awake**: 200 rooms, a door between each two, take 0.25 ms a step beyond the same rooms dry, 20 of them 0.02, running or at rest. What the
-  water keeps moving costs more than the water, some 14 µs a step for each thing: 400 crates 5.5 ms while levels change and 0.5 once they sleep (`what_a_step_with_many_rooms_costs`). A thing is held against
+  water keeps moving costs some 2 µs a step for each thing, in rooms as in a plain sheet, where one that stirs on dry ground is under one: 400 crates 1.1 ms with the rooms they are in while levels change and 0.3 once they
+  sleep (`what_a_step_with_many_rooms_costs`). It is worked out on one thread: what water does to the eight parts of a thing is about a third of that, too little to hand to others. A thing, and the rings it makes, are held against
   the waters over its own ground alone (`stands_over_the_ground_of`), and an opening asks only the rooms whose round reaches it (`Round`).
 
 ### Seen
@@ -266,7 +267,10 @@ paths:
 - **It is felt as a plane through the middle of what rides it** (`Ridden`), by its hull, its screws and its rudders, and never by what made it: its own trough already holds it up.
   A river's rings are not lifted when drawn, so there they lean what floats and do not lift it.
 - **What went less than a metre in that time, or pushes less than a tenth of a cubic metre aside, is felt by nobody**, and no more than eight are, the heaviest. So a pond of
-  crates at rest costs nothing. A ship among twenty boats is 0.1 ms a step, eight of them 1.1 ms. A wake keeps no boat awake once it is under a centimetre.
+  crates at rest costs nothing. A wake keeps no boat awake once it is under a centimetre.
+- **What floats asks the rings that reach it and no others** (`Wakes::near`). Eight wakes are up to sixteen hundred rings, wherever in the world they are, and a ring is felt no farther out than it has come and its table goes
+  (`Ringing::reaches`, `a_wake_is_felt_nowhere_beyond_where_it_is_said_to_reach_and_somewhere_near_it`), so a wake is passed over whole by a box about its rings and each ring by its distance, in the order they were in. What is felt is
+  the same to the bit as if all had been asked (`what_floats_asks_the_rings_that_reach_it_alone_and_feels_the_same_to_the_bit`). Twenty boats a ship goes by are 0.1 ms a step, and with eight ships 0.6 (`what_it_costs_to_be_rocked_by_wakes`).
 - **A piece of what broke is rocked and rocks nobody** (`Stir::is_a_piece`, `a_piece_that_goes_by_rocks_nothing_and_a_crate_as_heavy_does`), though its rings are drawn as any thing's. Pieces are many, small and close,
   so those within a metre of one another feel a wake as one (`rides_together`, `pieces_afloat_are_rocked_by_a_ship_that_goes_by`).
 

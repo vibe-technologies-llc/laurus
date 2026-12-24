@@ -135,10 +135,9 @@ impl Wakes {
     }
 
     fn choose(&mut self) {
-        let mut felt: Vec<(u64, u64)> = self
+        let mut largest: Vec<(u64, u64)> = self
             .trails
             .iter()
-            .filter(|(_, trail)| self.goes(trail))
             .filter_map(|(whose, trail)| {
                 let most = trail
                     .iter()
@@ -149,14 +148,20 @@ impl Wakes {
             })
             .collect();
 
-        felt.sort_by_key(|(most, whose)| (Reverse(*most), *whose));
-        felt.truncate(MOST_FELT);
+        largest.sort_by_key(|(most, whose)| (Reverse(*most), *whose));
+
+        let felt: Vec<u64> = largest
+            .into_iter()
+            .map(|(_, whose)| whose)
+            .filter(|whose| self.trails.get(whose).is_some_and(|trail| self.goes(trail)))
+            .take(MOST_FELT)
+            .collect();
 
         if !felt.is_empty() && self.felt.is_empty() {
             rayon::spawn(works_out_the_answers_of_water);
         }
 
-        self.felt = felt.into_iter().map(|(_, whose)| whose).collect();
+        self.felt = felt;
     }
 
     fn goes(&self, trail: &VecDeque<Passed>) -> bool {

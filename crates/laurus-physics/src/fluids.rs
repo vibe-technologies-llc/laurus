@@ -552,7 +552,7 @@ impl<'a> Flow<'a> {
             && others.mins.z <= own.maxs.z
     }
 
-    fn all_over_its_ground<'b>(&self, among: &'b [Self]) -> Vec<&'b Self> {
+    pub(crate) fn all_over_its_ground<'b>(&self, among: &'b [Self]) -> Vec<&'b Self> {
         among
             .iter()
             .filter(|other| self.stands_over_the_ground_of(other))

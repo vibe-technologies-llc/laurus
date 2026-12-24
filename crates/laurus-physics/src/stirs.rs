@@ -274,6 +274,7 @@ pub fn waters_are_stirred(
             flow.reaches_with_its_crests(),
             QueryFilter::exclude_fixed().exclude_sensors(),
         );
+        let mut over_one_ground = None;
 
         for (_, solid) in found {
             let Some(body) = solid
@@ -284,9 +285,13 @@ pub fn waters_are_stirred(
             };
             let walking = owner(body.user_data).and_then(|entity| walkers.get(entity).ok());
 
-            if let Some((stir, is_moving)) = stirred_by(flow, solid, body, walking)
-                && !flow.is_under_another(&flows, stir.at)
-            {
+            let Some((stir, is_moving)) = stirred_by(flow, solid, body, walking) else {
+                continue;
+            };
+            let over_one_ground =
+                over_one_ground.get_or_insert_with(|| flow.all_over_its_ground(&flows));
+
+            if !flow.is_under_another(over_one_ground, stir.at) {
                 stirred.stirs.push(stir);
                 moves |= is_moving;
             }
