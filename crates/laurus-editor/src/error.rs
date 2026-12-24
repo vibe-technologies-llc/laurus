@@ -453,6 +453,14 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("what {key} says could not be written into its table of words")]
+    WritingWords {
+        key: String,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
+    #[error("words are kept in tables beside a scene, and none is open")]
+    NoProjectForWords,
     #[error("the engine failed")]
     Runtime {
         #[source]

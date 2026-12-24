@@ -2,18 +2,21 @@ use std::path::PathBuf;
 
 use egui::{Id as Salt, Image, Label, RichText, Ui, vec2};
 use laurus_scene::{
-    Id, Kind, Value,
+    Id,
     story::{Person, renaming},
 };
 
-use super::portrait;
+use super::{
+    portrait,
+    worded::{self, Asks, Worded, text},
+};
 use crate::{
     bench::{Bench, SpotOfAStory},
     glyph::Icon,
     look,
     panels::{
-        canvas::side::{aside, name_row_called, row_called, scrolled, title, titled},
-        inspector::noded::{KEY, OF_A_STORY, PORTRAIT, Row, take_what_was_dropped},
+        canvas::side::{name_row_called, scrolled, title, titled},
+        inspector::noded::{PORTRAIT, take_what_was_dropped},
     },
     pictured::Pictured,
 };
@@ -21,29 +24,6 @@ use crate::{
 const DELETES_A_PERSON: &str = "Delete the person";
 pub const ADDS_A_MOOD: &str = "Add a mood";
 const LARGE: f32 = 96.0;
-
-fn text(
-    ui: &mut Ui,
-    bench: &Bench,
-    (name, wide): (&str, f32),
-    (label, said): (&str, &str),
-    held: &str,
-) -> Option<String> {
-    let row = Row {
-        part: OF_A_STORY,
-        name,
-        said,
-        kind: Kind::Text,
-        usual: None,
-        is_whole: false,
-    };
-    let value = Value::Text(held.to_owned());
-
-    match row_called(ui, (label, said), wide, |ui| row.show(ui, &value, bench)) {
-        Some(Value::Text(text)) => Some(text),
-        _ => None,
-    }
-}
 
 fn seen(ui: &mut Ui, bench: &Bench, pictured: &mut Pictured, picture: &str) {
     if let Some(shown) = portrait(ui, bench, pictured, picture) {
@@ -95,7 +75,7 @@ pub fn show(ui: &mut Ui, (bench, pictured): (&mut Bench, &mut Pictured), file: &
             called_anew,
         } = ui
             .push_id(id, |ui| {
-                of_a_person(ui, (bench, pictured), &mut person, (id, wide))
+                of_a_person(ui, (bench, pictured), &mut person, (file, id, wide))
             })
             .inner;
 
@@ -132,33 +112,43 @@ struct Asked {
 
 fn of_a_person(
     ui: &mut Ui,
-    (bench, pictured): (&Bench, &mut Pictured),
+    (bench, pictured): (&mut Bench, &mut Pictured),
     person: &mut Person,
-    (id, wide): (&Id, f32),
+    (file, id, wide): (&str, &Id, f32),
 ) -> Asked {
     let mut asked = Asked::default();
     let moods: Vec<Id> = person.moods.keys().cloned().collect();
     let shown = [
-        ("name", "Shown as", "Name that is shown"),
-        (KEY, "Key", "Key of the name that is shown"),
         ("group", "Group", "Group of the person"),
         (PORTRAIT, "Portrait", "Portrait of the person"),
     ];
 
+    worded::show(
+        ui,
+        bench,
+        &Asks {
+            salt: Salt::unique("name of a person").with(id),
+            what: "the person",
+            words: "Name",
+            of_nothing: "Name that is shown",
+            file,
+            within: id.as_str(),
+            wide,
+        },
+        Worded {
+            key: &mut person.key,
+            says: &mut person.name,
+        },
+    );
+
     for (name, label, said) in shown {
         let held = match name {
-            KEY => &mut person.key,
-            "group" => &mut person.group,
             PORTRAIT => &mut person.portrait,
-            _ => &mut person.name,
+            _ => &mut person.group,
         };
 
         if let Some(typed) = text(ui, bench, (name, wide), (label, said), held) {
             typed.trim().clone_into(held);
-        }
-
-        if name == KEY && !held.is_empty() {
-            aside(ui, &super::words_of(&bench.speaking, held, ""));
         }
 
         if let Some((_, files)) = take_what_was_dropped(ui) {

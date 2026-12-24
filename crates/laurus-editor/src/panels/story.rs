@@ -2,10 +2,13 @@ mod adding;
 pub mod people;
 pub mod side;
 pub mod sidebar;
+pub mod worded;
 
 use std::collections::{BTreeMap, btree_map::Entry};
 
-use egui::{Button, Color32, Label, Layout, RichText, Sense, Ui, UiBuilder};
+use egui::{
+    Button, Color32, Label, Layout, Rect, RichText, Sense, Ui, UiBuilder, emath::GuiRounding, vec2,
+};
 use laurus_scene::{
     Id, Value,
     story::{Does, Fault, Node, Sets, Spoken, Way},
@@ -35,6 +38,7 @@ pub const ADDS_A_NODE: &str = "Add to the story";
 pub const MAKES_A_STORY: &str = "Make a story";
 pub const NODES_OF_A_STORY: &str = "Nodes of the story";
 pub const SHOWS_THE_SIDEBAR: &str = "Stories, people and variables";
+pub const SHOWS_IT_OVER_THE_SCENE: &str = "Show the line over the scene";
 const OPENS_ITS_CUTSCENE: &str = "Open its cutscene in the Timeline";
 const GOES_INTO_ITS_STORY: &str = "Open the story it goes on in";
 const NOTHING_LEADS_TO_IT: &str = "nothing leads to it";
@@ -48,12 +52,18 @@ const LEAST_WIDE_FOR_A_SIDE: f32 = 300.0;
 pub const LINES_SHOWN: usize = 3;
 const MOST_FAULTS_SHOWN: usize = 3;
 const MOST_OFFERED: usize = 6;
+const LEAST_HIGH_FOR_THE_SCENE: f32 = 620.0;
+const SHARE_OF_THE_SCENE: f32 = 0.42;
+const AS_WIDE_AS_HIGH: f32 = 16.0 / 9.0;
 
 type Portraits = BTreeMap<String, Option<Portrait>>;
 
 #[derive(Default)]
 pub struct Story {
     pub is_shown: bool,
+    pub shows_the_scene_in: Option<Rect>,
+    pub is_the_view_beside: bool,
+    is_seen_over_the_scene: bool,
     canvases: BTreeMap<String, Canvas>,
     held: Option<Held>,
     returns_to_the_canvas: bool,
@@ -406,11 +416,24 @@ impl Story {
         let wide = ui.available_width();
         let stands_beside = wide >= LEAST_WIDE_TO_STAND_BESIDE;
         let is_shown_unasked = wide >= LEAST_WIDE_FOR_A_SIDEBAR;
+        let is_high = ui.available_height() >= LEAST_HIGH_FOR_THE_SCENE;
+
+        self.is_seen_over_the_scene = told.is_some()
+            && bench
+                .storying
+                .is_seen_over_the_scene
+                .unwrap_or(is_high || self.is_the_view_beside);
+
         let has_a_sidebar =
             bench.document.is_some() && bench.storying.sidebar.unwrap_or(is_shown_unasked);
 
         if bench.document.is_some() {
-            head(ui, bench, told.as_deref(), has_a_sidebar);
+            head(
+                ui,
+                bench,
+                told.as_deref(),
+                (has_a_sidebar, self.is_seen_over_the_scene),
+            );
             look::rule(ui);
         }
 
@@ -484,11 +507,11 @@ impl Story {
             && above.max_rect().height() < LEAST_WIDE_FOR_A_SIDE;
 
         if has_no_side {
-            self.canvas(&mut above, (bench, pictured), told);
+            self.canvas_and_the_scene(&mut above, (bench, pictured), told);
         } else {
             let [mut drawn, mut beside] = drawn_and_its_side(&mut above);
 
-            self.canvas(&mut drawn, (bench, pictured), told);
+            self.canvas_and_the_scene(&mut drawn, (bench, pictured), told);
 
             match person {
                 Some((cast, id)) => {
@@ -498,6 +521,43 @@ impl Story {
                 None => side::show(&mut beside, bench, told),
             }
         }
+    }
+
+    pub const fn shows_a_line(&self) -> bool {
+        self.is_shown && self.is_seen_over_the_scene
+    }
+
+    fn canvas_and_the_scene(
+        &mut self,
+        ui: &mut Ui,
+        with: (&mut Bench, &mut Pictured),
+        told: &Told,
+    ) {
+        if !self.is_seen_over_the_scene || self.is_the_view_beside {
+            self.canvas(ui, with, told);
+
+            return;
+        }
+
+        let whole = ui.available_rect_before_wrap();
+        let high = (whole.height() * SHARE_OF_THE_SCENE)
+            .min(whole.width() / AS_WIDE_AS_HIGH)
+            .floor();
+
+        let (above, below) = whole.split_top_bottom_at_y(whole.max.y - high);
+        let across = vec2((high * AS_WIDE_AS_HIGH).floor(), high);
+
+        let seen_in =
+            Rect::from_center_size(below.center(), across).round_to_pixels(ui.pixels_per_point());
+
+        ui.allocate_rect(whole, Sense::hover());
+        self.canvas(
+            &mut ui.new_child(UiBuilder::new().max_rect(above)),
+            with,
+            told,
+        );
+        look::rule_over(ui, below);
+        self.shows_the_scene_in = Some(seen_in);
     }
 
     fn canvas(&mut self, ui: &mut Ui, (bench, pictured): (&mut Bench, &mut Pictured), told: &Told) {
@@ -630,12 +690,24 @@ fn does(ui: &Ui, asked: Asked, bench: &mut Bench, told: &Told) {
     }
 }
 
-fn head(ui: &mut Ui, bench: &mut Bench, told: Option<&Told>, has_a_sidebar: bool) {
+fn head(
+    ui: &mut Ui,
+    bench: &mut Bench,
+    told: Option<&Told>,
+    (has_a_sidebar, is_seen): (bool, bool),
+) {
     look::head(ui, |ui| {
         ui.spacing_mut().item_spacing.x = look::TIGHT;
 
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             if told.is_some() {
+                if look::icon_toggle(ui, Icon::OneView, SHOWS_IT_OVER_THE_SCENE, is_seen)
+                    .on_hover_text(SHOWS_IT_OVER_THE_SCENE)
+                    .clicked()
+                {
+                    bench.storying.is_seen_over_the_scene = Some(!is_seen);
+                }
+
                 if look::icon_button(ui, Icon::Region, FITS)
                     .on_hover_text(FITS)
                     .clicked()

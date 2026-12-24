@@ -182,6 +182,11 @@ fn shows(world: &mut World, story: Entity, said: &Story) -> Option<Shows> {
     (shows.is_in_a_box || shows.waits || !shows.answers.is_empty()).then_some(shows)
 }
 
+struct Laid {
+    root: Entity,
+    goes_on: Option<Entity>,
+}
+
 struct Laying<'a> {
     world: &'a mut World,
     rank: i32,
@@ -306,7 +311,7 @@ impl Laying<'_> {
         );
     }
 
-    fn lays(&mut self, shows: &Shows) -> Entity {
+    fn lays(&mut self, shows: &Shows) -> Laid {
         let root = self.panel(
             None,
             Panel {
@@ -352,8 +357,8 @@ impl Laying<'_> {
             }
         }
 
-        if shows.waits {
-            let button = self.button(
+        let goes_on = shows.waits.then(|| {
+            self.button(
                 root,
                 (Worded::of(GO_ON, "").sized(TYPE_OF_A_NAME, INK), "middle"),
                 true,
@@ -361,14 +366,10 @@ impl Laying<'_> {
                     story: shows.story,
                     chooses: Chooses::ToGoOn,
                 },
-            );
+            )
+        });
 
-            self.world
-                .resource_mut::<Wishes>()
-                .asks(button, Asks::StandsOnIt);
-        }
-
-        root
+        Laid { root, goes_on }
     }
 }
 
@@ -407,13 +408,27 @@ fn lines_of(world: &mut World, playing: &[(Entity, Story)]) -> Vec<SaidIn> {
 pub fn stories_are_shown(world: &mut World) {
     let playing = playing(world);
 
+    if let Some(goes_on) = are_shown(world, &playing) {
+        world
+            .resource_mut::<Wishes>()
+            .asks(goes_on, Asks::StandsOnIt);
+    }
+}
+
+pub(crate) fn is_shown_as_it_stands(world: &mut World, story: Option<&Story>) {
+    let playing = story.map(|story| (Entity::PLACEHOLDER, story.clone()));
+
+    are_shown(world, playing.as_slice());
+}
+
+fn are_shown(world: &mut World, playing: &[(Entity, Story)]) -> Option<Entity> {
     if playing.is_empty() && world.resource::<Shown>().now.is_none() {
         world.resource_mut::<Shown>().lines.clear();
 
-        return;
+        return None;
     }
 
-    let lines = lines_of(world, &playing);
+    let lines = lines_of(world, playing);
     let wanted = playing
         .iter()
         .filter(|(_, story)| [IN_A_BOX, IN_SUBTITLES].contains(&story.shown_as.as_str()))
@@ -429,7 +444,7 @@ pub fn stories_are_shown(world: &mut World) {
         };
 
         if is_as_wanted {
-            return;
+            return None;
         }
 
         if let Some((_, root)) = shown.now.take()
@@ -438,12 +453,13 @@ pub fn stories_are_shown(world: &mut World) {
             world.despawn(root);
         }
 
-        shown.now = wanted.map(|wanted| {
-            let root = Laying { world, rank: 0 }.lays(&wanted);
+        let wanted = wanted?;
+        let Laid { root, goes_on } = Laying { world, rank: 0 }.lays(&wanted);
 
-            (wanted, root)
-        });
-    });
+        shown.now = Some((wanted, root));
+
+        goes_on
+    })
 }
 
 pub(crate) fn lines_said(world: &World) -> &[SaidIn] {

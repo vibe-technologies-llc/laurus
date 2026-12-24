@@ -152,6 +152,16 @@ fn written(path: &Path, text: &str) -> Result<()> {
 
 impl WordTables {
     pub fn of(at: &Path) -> Result<Self> {
+        let found = Self::there(at)?;
+
+        if found.tables.is_empty() {
+            return Err(Error::NoTablesOfWords { path: found.folder });
+        }
+
+        Ok(found)
+    }
+
+    pub fn there(at: &Path) -> Result<Self> {
         let (scene, project) = if Opened::is_at(at) {
             let project = Opened::at(at)?;
             let scene = project
@@ -198,10 +208,6 @@ impl WordTables {
                 of_the_engine: engine::words_in(language),
             });
             tables.extend(found);
-        }
-
-        if tables.is_empty() {
-            return Err(Error::NoTablesOfWords { path: folder });
         }
 
         Ok(Self {
@@ -392,6 +398,15 @@ impl WordTables {
         }
 
         Ok(told)
+    }
+
+    pub fn says(&self, (language, key): (Language, &str), says: &str) -> Result<PathBuf> {
+        let path = self.place_of(language, key);
+        let changes = BTreeMap::from([(key.to_owned(), Said::Plain(says.to_owned()))]);
+
+        written(&path, &self.amended(&path, &changes, &self.keys())?)?;
+
+        Ok(path)
     }
 
     fn amended(

@@ -123,6 +123,16 @@ story*. It shows the document, never the world.
   (`Shelf`), people, and variables, which choose the nodes that read and set them. Shown unasked where there is room.
 - **On the right** what is chosen: a node (`side.rs`), a person (`people.rs`) or the whole. Text is a deed as it is left or
   entered, never with a `Hand`, or the press that leaves it would run into one deed with what it presses.
+- **Words are said in every language beside one another** (`panels/story/worded.rs`): a line, an answer or a name of its own
+  words is given a key by one press, `<story>.<node>.<line>` or the next free, and is then written in each language the game
+  has, or in one more. **What a key says is in its table on the disk at once** (`WordTables::says`, as `laurus words` writes
+  it) and is no deed: tables are read by the whole project, never drafted. So the table is written first and the key named
+  after, and undoing takes the key back and leaves the table. What is counted is shown and changed in its table alone.
+- **The line chosen is shown by the game's own box** (`Stage::shows_a_story_as_it_stands`, `is_shown_as_it_stands`), which lays
+  it out in a still world with no step taken, in the way the scene's `story` part shows it. It lies over the Viewport where
+  that is on the screen, and else over the scene in a strip the pane keeps free under its canvas
+  (`Panels::lends_the_scene_to_the_story`): the viewport is drawn beneath the editor, so its fill has a hole there.
+- A node that plays a cutscene opens it in the Timeline, whose head then leads back.
 - **A person or a mood called anew is followed by every story of that cast**, open or not, in one deed (`calls_a_person`).
 
 ## Looked at

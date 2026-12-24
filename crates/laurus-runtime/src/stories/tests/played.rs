@@ -23,7 +23,7 @@ use crate::{
     sound::{SentTo, Sound},
     stories::{
         Story, StoryFiles, VoiceOfAStory, lines_said,
-        shown::{Chooses, Pressed},
+        shown::{Chooses, Pressed, is_shown_as_it_stands},
     },
 };
 
@@ -814,4 +814,38 @@ fn a_talk_with_every_line_it_may_have_is_gone_through_without_a_word_to_say() {
     }
 
     assert!(!story(&game).plays);
+}
+
+#[test]
+fn a_story_is_shown_as_it_stands_with_no_step_of_the_world_taken() {
+    let mut game = begun(A_ROOM);
+
+    let asks = Story {
+        file: "talk.toml".to_owned(),
+        node: "asks".to_owned(),
+        offers: "pays\nhelps".to_owned(),
+        ..Story::default()
+    };
+
+    is_shown_as_it_stands(&mut game.world, Some(&asks));
+
+    assert_eq!(
+        words_shown(&mut game),
+        ["Mira", "Will you help?", "Here is gold.", "I will."]
+    );
+    assert!(!story(&game).plays);
+
+    let greets = Story {
+        node: "greets".to_owned(),
+        line: 1,
+        ..asks
+    };
+
+    is_shown_as_it_stands(&mut game.world, Some(&greets));
+
+    assert_eq!(words_shown(&mut game), ["Mira", "Sit down."]);
+
+    is_shown_as_it_stands(&mut game.world, None);
+
+    assert!(words_shown(&mut game).is_empty());
 }

@@ -8,8 +8,9 @@ use laurus_scene::{
 };
 
 use super::{
-    icon_of, kind_of, lines_of, name_of_a_person, opens, said_of_a_line, said_of_a_way, words_of,
-    wrong_at,
+    icon_of, kind_of, lines_of, name_of_a_person, opens, said_of_a_line, said_of_a_way,
+    worded::{self, Asks, Worded},
+    words_of, wrong_at,
 };
 use crate::{
     bench::{Bench, SpotOfAStory},
@@ -18,11 +19,11 @@ use crate::{
     panels::{
         canvas::side::{
             aside, choose_among, condition_row, condition_row_called, name_row, name_row_called,
-            row_called, scrolled, title, titled, words_called,
+            row_called, scrolled, title, titled,
         },
         inspector::{
             material::name_of,
-            noded::{KEY, OF_A_STORY, Row, VOICE, take_what_was_dropped},
+            noded::{OF_A_STORY, Row, VOICE, take_what_was_dropped},
         },
     },
     storying::Told,
@@ -360,24 +361,26 @@ impl Beside<'_> {
         (label, said): (&str, &str),
         held: &str,
     ) -> Option<String> {
-        let shown = Row {
-            part: OF_A_STORY,
-            name,
-            said,
-            kind: Kind::Text,
-            usual: None,
-            is_whole: false,
+        worded::text(ui, self.bench, (name, self.wide), (label, said), held)
+    }
+
+    fn of_words(
+        &mut self,
+        ui: &mut Ui,
+        (what, of_nothing, within): (&str, &str, &str),
+        worded: Worded<'_>,
+    ) {
+        let asks = Asks {
+            salt: Salt::unique("words of a story").with(within),
+            what,
+            words: WORDS,
+            of_nothing,
+            file: &self.told.file,
+            within,
+            wide: self.wide,
         };
-        let value = Value::Text(held.to_owned());
 
-        let changed = row_called(ui, (label, said), self.wide, |ui| {
-            shown.show(ui, &value, self.bench)
-        });
-
-        match changed {
-            Some(Value::Text(text)) => Some(text),
-            _ => None,
-        }
+        worded::show(ui, self.bench, &asks, worded);
     }
 
     fn number(
@@ -514,21 +517,14 @@ impl Beside<'_> {
 
         let named = |field: &str| format!("{field} of {what}");
 
-        let salt = Salt::unique("words of a line").with((self.id, line));
-
-        if let Some(typed) = words_called(ui, (salt, &named(WORDS)), &spoken.says, SAID) {
-            spoken.says = typed;
-        }
-
-        if let Some(typed) = self.text(ui, KEY, ("Key", &named("Key")), &spoken.key) {
-            typed.trim().clone_into(&mut spoken.key);
-        }
-
-        if !spoken.key.is_empty() {
-            let says = words_of(&self.bench.speaking, &spoken.key, "");
-
-            aside(ui, &says);
-        }
+        self.of_words(
+            ui,
+            (what, SAID, &format!("{}.{}", self.id, line + 1)),
+            Worded {
+                key: &mut spoken.key,
+                says: &mut spoken.says,
+            },
+        );
 
         if let Some(file) = self.text(ui, VOICE, ("Voice", &named("Voice")), &spoken.voice) {
             spoken.voice = file;
@@ -667,21 +663,15 @@ impl Beside<'_> {
 
                 ui.push_id(("answer", answer.id.clone()), |ui| {
                     let named = |field: &str| format!("{field} of {what}");
-                    let salt = Salt::unique("words of an answer").with((self.id, &answer.id));
 
-                    if let Some(typed) =
-                        words_called(ui, (salt, &named(WORDS)), &answer.says, ANSWERED)
-                    {
-                        answer.says = typed;
-                    }
-
-                    if let Some(typed) = self.text(ui, KEY, ("Key", &named("Key")), &answer.key) {
-                        typed.trim().clone_into(&mut answer.key);
-                    }
-
-                    if !answer.key.is_empty() {
-                        aside(ui, &words_of(&self.bench.speaking, &answer.key, ""));
-                    }
+                    self.of_words(
+                        ui,
+                        (&what, ANSWERED, &format!("{}.{}", self.id, answer.id)),
+                        Worded {
+                            key: &mut answer.key,
+                            says: &mut answer.says,
+                        },
+                    );
 
                     let salt = Salt::unique("condition of an answer").with((self.id, &answer.id));
 

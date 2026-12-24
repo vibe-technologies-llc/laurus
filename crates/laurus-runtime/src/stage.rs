@@ -76,7 +76,7 @@ use crate::{
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
-    cutscenes::{Filmed, Shot, filmed, lines_said},
+    cutscenes::{Filmed, SaidIn, Shot, filmed, lines_said},
     decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
     depths::Depths,
     error::{Error, Result},
@@ -126,7 +126,7 @@ use crate::{
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
-    stories::{self, StoryDrafts, StoryFiles},
+    stories::{self, Story, StoryDrafts, StoryFiles},
     strewn::Strewing,
     subtitles::{Captions, Speaking, WaitNoted},
     tables::{GradingTables, grading_of},
@@ -1231,6 +1231,12 @@ impl Stage {
 
     pub fn drafts_a_cast(&self, file: &str, draft: Option<scene::CastFile>) {
         self.story_drafts.drafts_a_cast(file, draft);
+    }
+
+    pub fn shows_a_story_as_it_stands(&mut self, story: Option<&Story>) {
+        if self.is_still() {
+            stories::is_shown_as_it_stands(&mut self.game.world, story);
+        }
     }
 
     pub const fn shared_values(&self) -> &SharedValues {
@@ -2871,16 +2877,14 @@ impl Stage {
     fn follows_what_is_said(&mut self, view: &View) {
         let speaking = self.speaking();
         let asked = self.subtitling();
-        let lines = if self.is_still() {
+        let of_cutscenes = if self.is_still() {
             self.lines_at_the_moment()
         } else {
-            let of_stories = stories::lines_said(&self.game.world).iter().cloned();
-
             lines_said(&self.game.world)
-                .into_iter()
-                .chain(of_stories)
-                .collect()
         };
+        let of_stories = stories::lines_said(&self.game.world).iter().cloned();
+
+        let lines: Vec<SaidIn> = of_cutscenes.into_iter().chain(of_stories).collect();
 
         self.captions.follow(
             (&speaking, &lines),

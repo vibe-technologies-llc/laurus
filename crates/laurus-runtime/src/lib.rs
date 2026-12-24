@@ -214,8 +214,8 @@ pub use laurus_asset::{Block, Plain, Plant, Shipped, Stale, Swept, Why};
 pub use laurus_audio::Desk;
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
-    Answer, FoundStyle, INTER, Inked, Lack, Language, MadeUp, Sees, Speech, Style, Styles, Wears,
-    values_read,
+    Answer, FoundStyle, INTER, Inked, Lack, Language, MadeUp, Saying, Sees, Speech, Style, Styles,
+    Wears, values_read,
 };
 pub use laurus_net::{
     Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey,

@@ -101,13 +101,16 @@ pub fn labels(told: &TreeUpdate) -> Vec<&str> {
 }
 
 pub fn one_that_starts<'a>(told: &'a TreeUpdate, starts: &str) -> (NodeId, &'a Node) {
-    told.nodes
-        .iter()
-        .find(|(_, node)| {
+    let that = |is_it: fn(&str, &str) -> bool| {
+        told.nodes.iter().find(|(_, node)| {
             node.label()
                 .or(node.value())
-                .is_some_and(|said| said.starts_with(starts))
+                .is_some_and(|said| is_it(said, starts))
         })
+    };
+
+    that(|said, starts| said == starts)
+        .or_else(|| that(|said, starts| said.starts_with(starts)))
         .map(|(id, node)| (*id, node))
         .unwrap_or_else(|| panic!("nothing starts with {starts} among {:?}", labels(told)))
 }

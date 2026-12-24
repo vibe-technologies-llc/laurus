@@ -1,10 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::{Duration, Instant},
+};
 
 use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
 use laurus_runtime::{
     Answer, Inked, Language, MadeUp, Speech, SpokenIn, Stage, VoicedIn, values_read,
 };
-use laurus_scene::Written;
+use laurus_scene::Written as OfAnEntity;
 
 use crate::{
     look,
@@ -19,6 +22,12 @@ const HINT_KEY: &str = "hint_key";
 const LINE: &str = "line";
 const PANEL: &str = "panel";
 const CALLED_KEY: &str = "called_key";
+const UNTIL_A_TABLE_IS_READ: Duration = Duration::from_secs(4);
+
+pub struct Written {
+    pub says: String,
+    pub at: Instant,
+}
 
 pub struct Drawn {
     pub texture: TextureHandle,
@@ -32,6 +41,8 @@ pub struct Speaking {
     pub voices: BTreeSet<Language>,
     pub speech: Speech,
     pub lacking: BTreeMap<Language, Vec<String>>,
+    pub written: BTreeMap<(Language, String), Written>,
+    wanted: BTreeSet<String>,
     drawn: BTreeMap<String, Drawn>,
     drawn_at: f32,
 }
@@ -47,7 +58,7 @@ pub fn is_a_key(part: &str, field: &str) -> bool {
         || (part, field) == (OF_A_STORY, noded::KEY)
 }
 
-fn said<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
+fn said<'a>(written: &'a OfAnEntity, part: &str, field: &str) -> Option<&'a str> {
     written.parts.get(part)?.get(field)?.as_str()
 }
 
@@ -110,6 +121,10 @@ impl Speaking {
         self.speech.says(key, &values)
     }
 
+    pub fn wants_drawn(&mut self, says: &str) {
+        self.wanted.insert(says.to_owned());
+    }
+
     pub fn drawn(&self, says: &str) -> Option<&Drawn> {
         self.drawn.get(says)
     }
@@ -117,7 +132,7 @@ impl Speaking {
     pub fn follows(
         &mut self,
         stage: &mut Stage,
-        foremost: Option<&Written>,
+        foremost: Option<&OfAnEntity>,
         (context, points_a_pixel): (&Context, f32),
     ) {
         let speech = stage.speech_as_asked();
@@ -134,6 +149,16 @@ impl Speaking {
             self.drawn.clear();
         }
 
+        self.written.retain(|(language, key), written| {
+            let is_read = self
+                .speech
+                .saying_in(language, key)
+                .is_some_and(|saying| saying.as_written() == written.says);
+
+            !is_read && written.at.elapsed() < UNTIL_A_TABLE_IS_READ
+        });
+
+        let wanted = std::mem::take(&mut self.wanted);
         let shown: Vec<String> = foremost
             .into_iter()
             .flat_map(|written| {
@@ -149,6 +174,7 @@ impl Speaking {
                     self.says(said(written, part, field)?, given).says
                 })
             })
+            .chain(wanted)
             .filter(|says| !says.is_ascii())
             .collect();
 

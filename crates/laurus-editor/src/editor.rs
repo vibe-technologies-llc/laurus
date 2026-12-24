@@ -1152,6 +1152,7 @@ impl Editor {
 
             Ask::OpenCutscene(id) => {
                 self.bench.choose(&id, false);
+                self.bench.storying.left_for = Some(id);
                 self.brings_up = Some(Pane::Timeline);
             }
 
@@ -2268,6 +2269,7 @@ impl Editor {
         panels.nodes.is_shown = false;
         panels.nodes.playing.is_out_of_sight();
         panels.story.is_shown = false;
+        panels.story.shows_the_scene_in = None;
         panels.timeline.is_shown = false;
         bench.clipping.begins_a_frame();
 
@@ -2705,6 +2707,15 @@ impl Overseer for Editor {
             watched
                 .stage
                 .shows_an_effect_alone(self.panels.nodes.playing.what_is_seen());
+
+            let line = self
+                .panels
+                .story
+                .shows_a_line()
+                .then(|| self.bench.is_seen_of_the_story())
+                .flatten();
+
+            watched.stage.shows_a_story_as_it_stands(line.as_ref());
             self.panels.timeline.stands_on(watched.stage);
             watched.stage.lets_particles_go(&self.bench.chosen);
             watched
@@ -2931,6 +2942,8 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
             dock.ui(&mut shown, ui);
         },
     );
+
+    shown.panels.lends_the_scene_to_the_story();
 
     if !shown.panels.viewport.is_shown {
         ui.painter().set(

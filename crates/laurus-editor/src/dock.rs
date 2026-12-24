@@ -3,7 +3,7 @@ pub mod workspaces;
 pub mod writing;
 
 use egui::{
-    Align2, Color32, FontId, Frame, HighlightState, Id, Rect, Response, Role, Sense, Stroke, Ui,
+    Align2, Color32, FontId, HighlightState, Id, Rect, Response, Role, Sense, Shape, Stroke, Ui,
     Visuals, WidgetInfo, WidgetText, vec2,
 };
 use egui_tiles::{
@@ -304,6 +304,40 @@ fn around(sheet: Rect) -> [Rect; 4] {
     ]
 }
 
+fn ground_around(pane: Rect, shows_through: Option<Rect>) -> Shape {
+    let sheets = shows_through.map_or_else(
+        || vec![pane],
+        |hole| {
+            vec![
+                pane.with_max_y(hole.top()),
+                pane.with_min_y(hole.bottom()),
+                Rect::from_x_y_ranges(pane.left()..=hole.left(), hole.y_range()),
+                Rect::from_x_y_ranges(hole.right()..=pane.right(), hole.y_range()),
+            ]
+        },
+    );
+
+    Shape::Vec(
+        sheets
+            .into_iter()
+            .map(|sheet| Shape::rect_filled(sheet, 0.0, look::PANEL))
+            .collect(),
+    )
+}
+
+impl Panels {
+    pub const fn lends_the_scene_to_the_story(&mut self) {
+        self.story.is_the_view_beside = self.viewport.is_shown;
+
+        if let Some(within) = self.story.shows_the_scene_in
+            && !self.viewport.is_shown
+        {
+            self.viewport.is_shown = true;
+            self.viewport.shown_in = within;
+        }
+    }
+}
+
 impl Shown<'_, '_> {
     fn room_for(tiles: &Tiles<Pane>, ui: &Ui, tabs: &Tabs) -> Room {
         let wide = |has_icons: bool| {
@@ -407,10 +441,19 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 .viewport
                 .show(ui, self.bench, self.sight, self.views);
         } else {
-            Frame::new().fill(look::PANEL).show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                self.shows_a_pane(ui, *pane);
-            });
+            let ground = ui.painter().add(Shape::Noop);
+
+            ui.set_min_size(ui.available_size());
+            self.shows_a_pane(ui, *pane);
+
+            let shows_through = self
+                .panels
+                .story
+                .shows_the_scene_in
+                .filter(|_| *pane == Pane::Story);
+
+            ui.painter()
+                .set(ground, ground_around(around, shows_through));
         }
 
         if let Some(way_in) = way_in {

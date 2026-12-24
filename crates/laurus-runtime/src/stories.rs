@@ -8,7 +8,7 @@ pub mod tests;
 mod verbs;
 mod voiced;
 
-pub(crate) use self::shown::{ShownOfAStory, lines_said};
+pub(crate) use self::shown::{ShownOfAStory, is_shown_as_it_stands, lines_said};
 pub use self::{
     files::{StoryDrafts, StoryFiles},
     going::{

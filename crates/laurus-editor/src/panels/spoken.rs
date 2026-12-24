@@ -83,6 +83,19 @@ pub fn what_a_key_says(ui: &mut Ui, speaking: &Speaking, key: &str, given: &str,
     }
 }
 
+pub fn what_egui_cannot_write(ui: &mut Ui, speaking: &mut Speaking, says: &str) {
+    if says.is_empty() || has_the_letters_of(ui, says) {
+        return;
+    }
+
+    let across = vec2(ui.available_width(), look::CONTROL);
+    let (row, response) = ui.allocate_exact_size(across, Sense::hover());
+
+    look::named(ui, &response, says);
+    speaking.wants_drawn(says);
+    writes(ui, speaking, row, says);
+}
+
 fn writes(ui: &Ui, speaking: &Speaking, within: Rect, says: &str) {
     if has_the_letters_of(ui, says) {
         look::name(ui, within, says, look::DIM);

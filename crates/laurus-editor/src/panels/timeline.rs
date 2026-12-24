@@ -31,6 +31,7 @@ pub const PAUSES: &str = "Pause (Space)";
 pub const STANDS_AT_THE_MOMENT: &str = "Show the scene as it is at the playhead";
 pub const LOOKS_THROUGH: &str = "Look through the shots";
 pub const SNAPS: &str = "Snap to edges and tenths of a second (Shift turns it round)";
+pub const GOES_BACK: &str = "Go back to the story";
 pub const FITS: &str = "Fit it in the view";
 pub const ADDS: &str = "Add at the playhead";
 pub const SETS_A_KEY: &str = "Set a key of the selected lane at the playhead";
@@ -184,6 +185,26 @@ fn films(ui: &mut Ui, bench: &mut Bench, cutscene: &Id) {
     } else {
         bench.asks.push(Ask::Film(cutscene.clone()));
     }
+}
+
+fn goes_back_to_the_story(ui: &mut Ui, bench: &mut Bench, cutscene: &Id) {
+    if bench.storying.left_for.as_ref() != Some(cutscene) {
+        return;
+    }
+
+    let Some(file) = bench.storying.open.clone() else {
+        return;
+    };
+
+    if look::icon_button(ui, Icon::Talk, GOES_BACK)
+        .on_hover_text(GOES_BACK)
+        .clicked()
+    {
+        bench.storying.left_for = None;
+        bench.asks.push(Ask::OpenStory(file));
+    }
+
+    ui.add_space(look::GAP);
 }
 
 impl Timeline {
@@ -419,6 +440,8 @@ impl Timeline {
     ) {
         look::head(ui, |ui| {
             ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+            goes_back_to_the_story(ui, bench, &timeline.cutscene);
 
             if !bench.plays {
                 self.watching(ui, timeline);

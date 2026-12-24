@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, fs};
 
 use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
 use laurus_platform::Key;
+use laurus_runtime::Cutscene;
 use laurus_scene::{
-    Id, StoryFile,
+    Id, StoryFile, Written,
     nodes::{A_SOCKET, HEAD},
     story::{Does, Node, Way},
 };
@@ -11,16 +12,20 @@ use laurus_scene::{
 use super::{Driven, aloud::one_that_starts, id};
 use crate::{
     bench::Ask,
-    document::OwnFile,
+    document::{Among, OwnFile},
     panels::{
         canvas::FITS,
         story::{
-            ADDS_A_NODE, LINES_SHOWN, NODES_OF_A_STORY, SHOWS_THE_SIDEBAR, WIDE,
+            ADDS_A_NODE, LINES_SHOWN, NODES_OF_A_STORY, SHOWS_IT_OVER_THE_SCENE, SHOWS_THE_SIDEBAR,
+            WIDE,
             people::ADDS_A_MOOD,
             side::{ADDS_A_LINE, ADDS_AN_ANSWER, MAKES_A_CAST},
             sidebar::ADDS_A_PERSON,
+            worded::KEEPS_ITS_WORDS,
         },
+        timeline::GOES_BACK,
     },
+    storying::InATable,
 };
 
 const TALK: &str = "stories/story.toml";
@@ -324,7 +329,7 @@ fn a_person_called_anew_is_followed_by_every_story_that_has_them_speak_in_one_de
     driven.click_what_is_told(SHOWS_THE_SIDEBAR);
     driven.click_what_is_told(MAKES_A_CAST);
     driven.click_what_is_told(ADDS_A_PERSON);
-    driven.writes_with_the_pointer("Name that is shown", "Mira");
+    driven.writes_with_the_pointer("Name of the person", "Mira");
     driven.click_what_is_told(ADDS_A_MOOD);
     driven.writes_with_the_pointer("Name of the mood mood", "glad");
 
@@ -406,4 +411,120 @@ fn every_stop_of_a_story_has_a_name() {
     driven.stops_only_at_what_has_a_name("a question");
     driven.adds_by_keys("talk");
     driven.stops_only_at_what_has_a_name("a talk");
+}
+
+#[test]
+fn words_are_kept_in_a_table_and_said_in_two_languages_from_the_pane() {
+    let Some(mut driven) = Driven::with_a_story("story-languages") else {
+        return;
+    };
+    let first = |driven: &Driven| {
+        let Does::Talk { lines, .. } = &driven.told_node("talk").does else {
+            panic!("it is a talk");
+        };
+        let spoken = &lines[0].spoken;
+
+        [spoken.key.clone(), spoken.says.clone()]
+    };
+    let table = |driven: &Driven, language: &str| {
+        let path = driven
+            .folder
+            .join("game/words")
+            .join(language)
+            .with_extension("toml");
+
+        fs::read_to_string(path).expect("a table")
+    };
+
+    driven.stands_among_the_story_with("talk");
+    driven.writes_by_keys("Words of line 1", "Halt!");
+    driven.click_what_is_told(KEEPS_ITS_WORDS);
+
+    assert_eq!(first(&driven), ["story.talk.1", ""]);
+    assert!(table(&driven, "en").contains("Halt!"));
+
+    driven.picks_by_keys("Say line 1 in another language", "Polish");
+    driven.writes_by_keys("Words of line 1 in Polish", "Stój!");
+    driven.writes_by_keys("Words of line 1 in English", "Stop!");
+
+    assert!(table(&driven, "pl").contains("Stój!"));
+    assert!(table(&driven, "en").contains("Stop!"));
+
+    driven.until("both are read", |driven| {
+        let bench = &driven.editor.bench;
+
+        bench.speaking.written.is_empty()
+            && ["en", "pl"].map(|language| bench.is_said_in(language, "story.talk.1"))
+                == ["Stop!", "Stój!"].map(|says| InATable::Plain(says.to_owned()))
+    });
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(first(&driven), ["", "Halt!"]);
+    assert!(table(&driven, "pl").contains("Stój!"));
+}
+
+#[test]
+fn the_line_that_is_chosen_is_shown_over_the_scene_as_the_game_would() {
+    let Some(mut driven) = Driven::with_a_story("story-seen") else {
+        return;
+    };
+
+    driven.stands_among_the_story_with("question");
+    driven.adds_by_keys("talk");
+    driven.click_what_is_told(ADDS_A_LINE);
+
+    let seen = |driven: &Driven| {
+        let seen = driven.editor.bench.is_seen_of_the_story().expect("a line");
+
+        (seen.node.clone(), seen.line, seen.offered().count())
+    };
+
+    assert_eq!(seen(&driven), ("talk".to_owned(), 1, 0));
+
+    driven.click_what_is_told("question, ");
+
+    assert_eq!(seen(&driven), ("question".to_owned(), 0, 1));
+
+    let was_shown = driven.editor.panels.story.shows_a_line();
+
+    driven.click_what_is_told(SHOWS_IT_OVER_THE_SCENE);
+
+    assert_eq!(driven.editor.panels.story.shows_a_line(), !was_shown);
+}
+
+#[test]
+fn a_node_that_plays_a_cutscene_opens_it_in_the_timeline_and_comes_back() {
+    let Some(mut driven) = Driven::with_a_story("story-stages") else {
+        return;
+    };
+
+    let arrival = Written::default().with(&Cutscene::default());
+
+    driven
+        .editor
+        .bench
+        .document
+        .as_mut()
+        .expect("a document")
+        .add("arrival", arrival, &Among::ByItsId);
+
+    driven.stands_among_the_story_with("cutscene");
+    driven.picks_by_keys("Cutscene", "arrival");
+
+    let staged = driven.editor.bench.storying.picked.foremost.clone();
+    let named = format!("{}, ", staged.as_ref().expect("a node"));
+
+    driven.tabs_to(&named);
+    driven.press(Key::Enter);
+    driven.frame(&[]);
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("arrival")));
+    assert!(driven.editor.panels.timeline.is_shown);
+
+    driven.click_what_is_told(GOES_BACK);
+    driven.frame(&[]);
+
+    assert!(driven.editor.panels.story.is_shown);
+    assert_eq!(driven.editor.bench.storying.picked.foremost, staged);
 }

@@ -1,5 +1,7 @@
 mod casting;
+mod seen;
 mod shelf;
+mod worded;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -7,14 +9,17 @@ use std::{
     sync::Arc,
 };
 
-use laurus_runtime::{Clause, Condition};
+use laurus_runtime::{Clause, Condition, Language};
 use laurus_scene::{
     CastFile, Id, StoryFile,
     story::{Does, Fault, Node, NotTold, Way},
 };
 use tracing::Level;
 
-pub use self::shelf::{OfAStory, Shelf};
+pub use self::{
+    shelf::{OfAStory, Shelf},
+    worded::InATable,
+};
 use crate::{
     bench::{Ask, Bench, SpotOfAStory},
     bringing::{Goes, NotTaken, refused},
@@ -79,7 +84,10 @@ pub struct Storying {
     pub cast: Option<String>,
     pub person: Option<Id>,
     pub sidebar: Option<bool>,
+    pub is_seen_over_the_scene: Option<bool>,
+    pub left_for: Option<Id>,
     pub seeks: String,
+    pub languages: BTreeSet<Language>,
     pub picked: Picked,
     pub line: usize,
     pub is_worked_in: bool,
@@ -218,6 +226,8 @@ impl Storying {
         let shelf = std::mem::take(&mut self.shelf);
         let seeks = std::mem::take(&mut self.seeks);
         let sidebar = self.sidebar;
+        let is_seen_over_the_scene = self.is_seen_over_the_scene;
+        let languages = std::mem::take(&mut self.languages);
 
         *self = Self {
             open: Some(file.to_owned()),
@@ -225,6 +235,8 @@ impl Storying {
             shelf,
             seeks,
             sidebar,
+            is_seen_over_the_scene,
+            languages,
             ..Self::default()
         };
     }
@@ -308,6 +320,10 @@ impl Bench {
             self.storying.sought = sought;
             self.takes_in_a_cast(file);
         }
+    }
+
+    fn what_was_told(&self) -> Option<&Told> {
+        self.storying.known.as_ref().map(|known| &*known.told)
     }
 
     pub fn what_is_told(&mut self) -> Option<Arc<Told>> {

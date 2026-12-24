@@ -433,6 +433,19 @@ impl Speech {
             .find_map(|tongue| Some((tongue.language, tongue.says(key)?)))
     }
 
+    pub fn saying_in(&self, language: Language, key: &str) -> Option<&Saying> {
+        let (_, tongue) = self.held.tongue(language)?;
+
+        tongue
+            .of_the_game
+            .iter()
+            .find_map(|vocabulary| vocabulary.says(key))
+    }
+
+    pub fn made_in(&self) -> Language {
+        self.held.made_in.unwrap_or(ENGLISH)
+    }
+
     pub fn says(&self, key: &str, values: &Values) -> Answer {
         self.says_naming(key, values, &none_of_the_keys)
     }

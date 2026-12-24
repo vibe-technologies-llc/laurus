@@ -316,3 +316,55 @@ fn tools_are_told_how_every_language_a_game_can_be_in_counts() {
 
     assert!(engine::words_in("en").is_some());
 }
+
+#[test]
+fn what_a_key_says_is_written_in_one_language_and_nothing_else_is_touched() {
+    let scratch = a_stall("one-key-said");
+
+    let says = |of: (&'static str, &str), says: &str| {
+        WordTables::there(&scratch.0)
+            .expect("a project")
+            .says(of, says)
+            .expect("words")
+    };
+    let read = |language: &str| {
+        fs::read_to_string(scratch.0.join("words").join(language)).expect("a table")
+    };
+
+    let into = says(("pl", "leave"), "Wyjdź");
+
+    assert_eq!(into.file_name(), Some("pl.toml".as_ref()));
+    assert!(read("pl.toml").contains("leave = \"Wyjdź\""));
+    assert!(read("en.toml").ends_with(IN_ENGLISH));
+
+    says(("en", "leave"), "Go \"away\"");
+    says(("en", "gate.hello.1"), "Halt!");
+
+    let english = read("en.toml");
+
+    assert!(english.contains(r#"leave = "Go \"away\"""#), "{english}");
+    assert!(english.contains("title = \"Fruit\""), "{english}");
+    assert!(english.contains("Halt!"), "{english}");
+}
+
+#[test]
+fn a_project_with_no_table_yet_is_given_its_first_by_what_a_key_says() {
+    let scratch = Scratch::new("first-table");
+
+    scratch.says("project.toml", PROJECT);
+
+    assert!(matches!(
+        WordTables::of(&scratch.0),
+        Err(Error::NoTablesOfWords { .. })
+    ));
+
+    WordTables::there(&scratch.0)
+        .expect("a project")
+        .says(("en", "gate.hello.1"), "Halt!")
+        .expect("words");
+
+    assert_eq!(
+        WordTables::of(&scratch.0).expect("tables").languages(),
+        ["en"]
+    );
+}
