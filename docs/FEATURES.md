@@ -285,6 +285,28 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
+- [L] **Stories, talks and cutscenes on a visual node graph** (`cutscenes.md`, `interface.md`). Cutscenes today are flat
+  timelines of shots, acts, cues, lines and prompts; branching talks, choices, remembered facts and staged moments have no
+  home of their own. Left: one node-based Story workspace and authored text format (migrated as others are) unifying
+  branching conversations (*Talks*) and staged sequences (*What happens*), built on the node canvas (`panels/canvas/wired.rs`).
+  - **Sidebar and cast**: *Sequences* grouped by talks and staged sequences (with line, answer, block and duration counts,
+    search and *New*), beside *People* (speakers, portraits, moods and voices) and *Items* / story state mapped onto the
+    project's own variables and hooks so the engine still imposes no gameplay schema (`CLAUDE.md`).
+  - **Graph and nodes**: a trigger saying what starts the sequence, zoom and *Play it* preview straight from the canvas,
+    and tools for *Move*, *Talk*, *Question*, *If* and *Connect*. *Talk* nodes hold speaker lines, durations and inline
+    staging cues (camera moves, shots, acts); *Question* nodes branch by player answers; *If* nodes branch on remembered
+    flags, items, variables or script predicates; nodes may remember state, take or give items, invoke script hooks, or jump
+    to another sequence or place.
+  - **Line inspector and voice**: a live preview of the line as shown in game, its text (*What is said*, backed by the
+    project's word tables for every language), *Mood*, *Shown as* presentation style (bottom box, bubble, subtitle and the
+    like), and *Voice* with playable waveform, replacement clip and toggles (*Letters keep pace with the voice*, *Music steps
+    back*, *Goes on by itself*).
+  - **Tweaks**: every node, line and cue supports fine-grained overrides beyond defaults — timing, pauses, text speed, voice
+    ducking and pitch, camera framing and easing, presentation styling, extra conditions, side effects and script hooks — and
+    a staged block can open into the Timeline (`cutscenes.md`) for exact keyframed shots, acts and lanes without losing its
+    place in the graph.
+  - Plays deterministically on the fixed step, saves and resumes mid-sequence, honours skipping, syncs across players
+    (`net.md`) and speaks to screen readers (`accessibility.md`).
 - [S] **Films written faster** (`filming.md`): at 1920x1080 `rav1e` with no assembly takes half a second to a second a picture. Weighed anew as pure Rust encoders grow up, or AV1 encoded by the card through Vulkan.
 - [M] **A film's shutter over all that moves** (`filming.md`, `lens.md`): surfaces are smeared, and moving shadows and what mirrors show stand sharp in each picture. The
   world traced at several moments of one open shutter would smear them all, where the reference has frames enough to spend.
