@@ -42,6 +42,7 @@ use crate::{
         engine::{Engine, Revs, Working},
         sides::{Flooded, SIDES, Sided, Stands},
         storm::{RAIN_MADE_HERE, Storm, Stormy, THUNDER_MADE_HERE},
+        treatments::treatments_made,
         turns::Come,
         ways::{group_of, is_well_heard, ways_made},
     },
@@ -113,6 +114,7 @@ pub mod barred;
 pub(crate) mod engine;
 mod sides;
 pub(crate) mod storm;
+pub mod treatments;
 pub mod turns;
 pub mod ways;
 
@@ -249,6 +251,7 @@ pub struct Sounds {
     room: Option<Room>,
     depths: Depths,
     flooded: Flooded,
+    has_treated: bool,
     thunders: HashMap<Entity, u64>,
     turn: u64,
     eye: Eye,
@@ -632,6 +635,7 @@ impl Sounds {
             room: None,
             depths: Depths::default(),
             flooded: Flooded::default(),
+            has_treated: false,
             thunders: HashMap::new(),
             turn: 0,
             eye,
@@ -903,6 +907,7 @@ impl Sounds {
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
         self.from_sheets.clear();
         self.flooded = Flooded::default();
+        self.has_treated = false;
 
         let voices = self
             .playing
@@ -913,6 +918,7 @@ impl Sounds {
             voices.for_each(|voice| {
                 desk.leave(voice);
             });
+            desk.lets_ringing_rest(true);
         }
     }
 
@@ -938,9 +944,7 @@ impl Sounds {
         wanted.extend(self.of_storms(world, ears));
         self.those_that_stopped_are_over(world, &wanted);
 
-        if let Some(desk) = &mut desk {
-            desk.give_way(&ways_made(world));
-        }
+        self.tells_what_groups_do(world, desk.as_deref_mut(), volume);
 
         let passing = Passing {
             in_the_world: clock.passed.as_secs_f64(),
@@ -959,6 +963,14 @@ impl Sounds {
         settles(world, heeded);
 
         from_sheets
+    }
+
+    fn tells_what_groups_do(&mut self, world: &mut World, desk: Option<&mut Desk>, volume: f32) {
+        if let Some(desk) = desk {
+            desk.give_way(&ways_made(world));
+            desk.treat(&treatments_made(world, volume), !self.has_treated);
+            self.has_treated = true;
+        }
     }
 
     fn goes_under(&mut self, world: &mut World, ears: &Ears, passed: f64) {
@@ -1179,6 +1191,12 @@ impl Sounds {
         }
 
         if cued.is_empty() && self.playing.is_empty() {
+            self.has_treated = false;
+
+            if let Some(desk) = &mut desk {
+                desk.lets_ringing_rest(true);
+            }
+
             return false;
         }
 
@@ -1213,9 +1231,7 @@ impl Sounds {
             })
             .collect();
 
-        if let Some(desk) = &mut desk {
-            desk.give_way(&ways_made(world));
-        }
+        self.tells_what_groups_do(world, desk.as_deref_mut(), volume);
 
         let passed = passed.as_secs_f64();
         let passing = Passing {

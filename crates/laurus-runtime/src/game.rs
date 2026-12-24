@@ -124,7 +124,9 @@ use crate::{
     shelter::shelter_is_looked_for,
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
-    sound::{Sound, engine::Engine, storm::Storm, turns::Played, ways::GivesWay},
+    sound::{
+        Sound, engine::Engine, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
+    },
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
     stage::{HeldByHand, what_is_held_stays_in_hand},
@@ -427,6 +429,7 @@ impl Default for Game {
                 .with::<Script>()
                 .with::<Sound>()
                 .with::<GivesWay>()
+                .with::<Treats>()
                 .with::<Engine>()
                 .with::<Music>()
                 .with::<Layer>()

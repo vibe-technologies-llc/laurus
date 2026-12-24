@@ -279,7 +279,7 @@ water; and either way across the face
   (`what_is_heard_everywhere_is_as_before_unless_it_says_which_side_it_is_on`). `everywhere_in` gives it one: `air`, as wind and birds, is lost over the face as anything in the air, and `water`, as the
   hum of the deep, is heard only by ears that are under. No sound changes that does not ask, as nobody can tell a wind from a score by its file.
 - **Rain is dulled and as loud from below**, since it is the face it strikes, and thunder is of the air (`rain_is_dull_from_below_and_thunder_a_murmur`).
-- **A person's volumes, `gives_way`, subtitles and lips take no notice of water**, and minds hear as if there were none.
+- **A person's volumes, `gives_way`, `treats`, subtitles and lips take no notice of water**, and minds hear as if there were none.
 - **What it costs** (`what_ears_under_water_and_treated_groups_cost`, `what_waves_among_many_sounds_cost_a_frame`): in a release build, beside other work and at best of many turns, 64 voices with the echoes of 16 cost 9.8% of a core before speakers and 13% through headphones,
   under water as in the air. With 300 sounds strewn among the waves of a sea the side of each is worked out in
   about 2 µs of a build for development, only for those the waves can reach, and with no water in the scene nothing is asked and
@@ -339,6 +339,34 @@ water; and either way across the face
 - **What it costs** (`what_making_way_costs`, release, measured beside other work): about 0.015% of one core with every one of the 64 ways a mixer has room for, and nothing where no
   game says one. Turning 64 voices down as they are read is lost in the noise of what they cost themselves, 7.4 to 8.2% either way. Nothing is allocated,
   locked or waited for.
+
+## A group that is treated
+
+- **The part `treats`** (`Treats`, `sound/treatments.rs`) changes what a `group` sounds like, or `all` that is heard, for as long as it is there: the pitches it keeps, `keeps_from` to `keeps_to`, how
+  hard it is `driven` in decibels, how much `louder` it comes out, its `share` beside what is untreated, and a tone that `rings` over it at `rings_at`. It stands on any entity as `gives_way` does, so a
+  script, a lane, a save and who joined have it as any part
+  (`a_script_brings_a_treatment_on_and_takes_it_off`, `a_lane_of_a_cutscene_leads_a_treatment_alike_at_any_frame_rate`,
+  `a_treatment_saved_midway_is_heard_from_the_first_moment_of_the_save`, `who_joined_hears_a_group_treated_as_the_host_does_and_as_it_changes`).
+- **The engine names no telephone.** What makes one is a few numbers a game sets, which `scenes/dive.toml` shows for a telephone, a bad radio, a door and ears that ring. A list of names would be asked for
+  the one that is missing, and a game's own radio is part of its feel.
+- **It is eased, `over` so many seconds** for all of the way and a share of them for less (`it_comes_over_the_time_said_and_goes_over_it_and_takes_a_share_of_it_for_less`), pitches by the octave and
+  loudness by the decibel, so half way is heard half way. No change is quicker than the 12 ms anything takes, whatever is asked
+  (`nothing_clicks_as_a_treatment_comes_at_once_turns_into_another_and_goes`). What a scene begins with, and a save comes back to, is there from the first sample.
+- **Of several on one group the one with the greatest `share` counts**, and of equals the first by id
+  (`of_several_on_one_group_the_one_there_is_most_of_counts_and_then_the_first`), and what changes from one to the other goes there from where it is. Two on one group are never chained: which came first
+  would be heard and could not be told. A group's own and that of `all` are both heard, the group's first.
+- **It is worked out in the mixer, by the block** (`treating.rs`). A group is treated voice by voice where each comes from, before it is panned, echoed and sent to the room, so a radio in a hall still
+  rings in the hall and stands where it stands; music is treated as a piece. `all` is treated at the end, before the limiter, as ears are. Speakers and headphones are treated alike.
+- **The band has slopes of 24 dB an octave below and above** (`a_band_is_kept_from_here_to_there_and_what_is_outside_it_falls_away`), and the drive bends between the two halves of the upper one, which takes
+  the harshest of what it adds. What is driven is as loud as it was at an ordinary level and what is quiet comes up beside it
+  (`what_is_driven_is_rough_and_as_loud_as_before_and_what_is_quiet_comes_up`).
+- **A tone that rings is never louder than -30 dB of the most there is** (`LOUDEST_RINGING`), nor are all of them together, whatever a scene or a script asks, follows the person's volumes and rests while the
+  world is paused (`a_ringing_is_as_loud_as_it_says_follows_the_person_and_is_still_while_the_world_is`).
+- **A treatment of nothing leaves every sample as it was** (`what_nobody_treats_and_what_is_treated_no_more_is_as_it_was_to_the_sample`,
+  `a_treatment_of_nothing_leaves_every_sample_as_it_was`), and a scene that is left goes silent still treated, or a voice would be let out of its telephone as it goes
+  (`a_scene_that_is_left_goes_silent_at_once_and_what_was_treated_is_not_let_out_as_it_goes`).
+- **What it costs** (`what_ears_under_water_and_treated_groups_cost`): in the same measure 0.15% of a core a voice that is treated, so 19.4% of one instead of 9.8% where every
+  group is and all 64 voices sound, `all` two or three tenths of a percent, no more on its way from one setting to another, and nothing that can be told from noise where no game treats any. Nothing is allocated, locked or waited for.
 
 ## PipeWire
 
