@@ -309,8 +309,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Editor
 
 - [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
-- [M] **A game's own tests** (`scene.md`, `script.md`): `Scenario` is in Rust and for the engine. `laurus test` plays a project's scenes and tapes without a window and says which of its scripts' claims did not hold, by file and line.
-- [L] **A run played again and gone through** (`scene.md`, `script.md`): tapes serve the engine's tests alone. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
+- [S] **A game's own tests from the editor** (`game-tests.md`): `laurus test` alone runs them. Left: a list of them in the editor that runs all or one and opens the line that did not hold, the verbs of a test offered and explained where one is written (they are in the reference and the definitions, and the Scripts pane does not know a test from a script), and a tool for an agent.
+- [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, and films, which stand still; a pointer over buttons, typed text and several players, in a test and on a tape;
+  claims about a picture; which scripts and lines no test came to; and cases played beside one another, where they go one after another now. A scene or a model that lies among the tests is packed by an export with the rest of the project.
+- [L] **A run played again and gone through** (`scene.md`, `script.md`): a tape is played by tests alone (`game-tests.md`), and holds what was asked and not what came of it. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
 - [M] **Rooms drawn in the view** (`editor.md`): boxes, ramps, stairs and doorways drawn and stretched in the view, solid at once and tiled by their size in the world, to try a level before it has models; `laurus block` makes one box a file. Kept as text, and made a model of once it is
   settled.
