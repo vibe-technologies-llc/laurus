@@ -26,7 +26,8 @@ use laurus_physics::{
     groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow, limbs_hold,
     pieces_lean_on_walkers, rapids_are_sounded, rapids_are_sounded_at_rest, rivers_are_laid,
     shores_are_sounded, shores_are_sounded_at_rest, snow_is_trodden, thickets_stand,
-    vehicles_drive, walkers_walk, waters_are_stirred, winds_push,
+    vehicles_drive, walkers_walk, waters_are_stirred, what_slept_finds_what_it_lay_on,
+    what_slept_sleeps_on, winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -581,7 +582,7 @@ impl Default for Game {
                 )
                     .chain(),
                 joints_hold,
-                limbs_hold,
+                (limbs_hold.told(), what_slept_finds_what_it_lay_on.told()).chain(),
                 (
                     fluids_push.told(),
                     wind_blows_on_bodies.told(),
@@ -590,7 +591,7 @@ impl Default for Game {
                     .chain(),
                 vehicles_drive,
                 boats_sail,
-                bodies_move,
+                (what_slept_sleeps_on.told(), bodies_move.told()).chain(),
                 limbs_follow,
                 (joints_break.told(), pieces_lean_on_walkers.told()).chain(),
                 walkers_walk,

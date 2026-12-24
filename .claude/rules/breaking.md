@@ -105,7 +105,7 @@ the parts and says how hard a hit was, `laurus-runtime` decides what comes loose
 - **A piece breaking as it breaks something spends one blow once** (`GivenBack`): the struck breaks first, the striker keeps
   the rest; a chain of floors gains no energy (slip-pressing gives up to 0.3% of the fall).
 - A `shard` keeps `further` and `further_into`, so save and network bring the same pieces; old saves break no further. After a
-  load bodies touch anew, so tumbling ends nearly, not to the bit.
+  load bodies touch anew, so what still tumbled ends nearly, not to the bit; what slept lies on to the bit.
 
 ### A heap comes to rest
 
@@ -118,7 +118,8 @@ Rapier sleeps only whole islands, so one stirring piece keeps all awake. Three t
 - **A piece that only rocks may sleep** (`rocking.rs`, `lets_pieces_that_only_rock_sleep`): farthest point within 5 cm for a
   second; no laxer than rapier's own. Loose pieces only, never in water, or slow doors and boats would stop.
 - **Asleep, it wakes as any body** (support taken, hit, walked into, water, storm; too steep never sleeps).
-- **Counted in steps**, so alike at any rate; the stay is not saved and is judged afresh after a load.
+- **Counted in steps**, so alike at any rate; how long a piece has stayed is not saved, that it slept is (*What slept when
+  saved* in `physics.md`), so a heap saved asleep is asleep once loaded, no piece moved.
 - **Pieces a hundred times heavier than their neighbours sleep too**; a thousand times is not held, and in one in fifty of
   extreme heaps a chip wedged between heavy ones never sleeps.
 - **Tried and mending nothing for equal weights in 3D**: higher sleep speed, more solver turns, stiffer or softer contacts,

@@ -543,6 +543,7 @@ const EVERYTHING: &str = r#"laurus = "save"
 version = 1
 scene = "scene.toml"
 watches = "hut/lamp"
+asleep = ["hut/shelf", "hut/lamp", "post"]
 later = [
     [13.0, "hut/lamp", "later", { table = { of = { entity = "hut/lamp" } } }],
     [13.0, "post", "later", { nothing = true }],
@@ -632,6 +633,7 @@ fn everything_in_a_save_that_names_an_entity_names_it_as_it_is_called_now_and_no
         .replace("hut/a", "cabin/a")
         .replace("by = \"hook\"", "by = \"nail\"")
         .replace("over = \"lamp\"", "over = \"lantern\"")
+        .replace("\"cabin/lantern\", \"post\"]", "\"cabin/lantern\"]")
         .replace("    [13.0, \"post\", \"later\", { nothing = true }],\n", "")
         .replace("[scripts.post]\ncoins = 4\n", "")
         .replace("{ who = \"post\" }, ", "")

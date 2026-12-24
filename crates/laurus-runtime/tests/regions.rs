@@ -7,6 +7,7 @@ use std::{
 use bevy_ecs::change_detection::Tick;
 use glam::DVec3;
 use laurus_asset::Plain;
+use laurus_physics::{Embodied, Physics};
 use laurus_runtime::{
     Beside, Effort, EyeId, Game, PrefabFiles, Size, Stage, Validation, without_a_window,
 };
@@ -62,6 +63,39 @@ version = 1
 
 [entities.hen]
 place.at = [0.5, 0.0, 0.0]
+"#;
+
+const A_STACK_FAR_OFF: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.eyes]
+place.at = [0.0, 2.0, 0.0]
+view = {}
+
+[entities.village]
+from = "village.toml"
+place = { at = [10.0, 0.3, 0.1], bearing = 33.0 }
+region.reach = 50.0
+"#;
+
+const A_STACK: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [20.0, 1.0, 20.0]
+
+[entities.low]
+place = { at = [1.0, 0.6, 0.0], bearing = 10.0 }
+solid = {}
+body = {}
+
+[entities.high]
+place = { at = [1.2, 1.7, 0.1], bearing = 50.0 }
+solid = {}
+body = {}
 "#;
 
 const COUNTS_HOW_OFTEN_IT_CAME: &str = r#"
@@ -249,6 +283,73 @@ fn a_region_comes_as_one_nears_it_and_is_found_as_it_was_left() {
     is_as_it_was_left(&again);
 
     assert!(until(&mut again, mill_turns));
+}
+
+fn is_asleep(stage: &Stage, id: &str) -> bool {
+    let world = &stage.game.world;
+
+    world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .and_then(|entity| world.get::<Embodied>(entity))
+        .is_some_and(|embodied| world.resource::<Physics>().is_asleep(embodied))
+}
+
+#[test]
+fn what_slept_in_a_region_sleeps_on_where_it_lay_once_the_region_is_back() {
+    const STACKED: [&str; 2] = ["village/low", "village/high"];
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(scratch.path("scene.toml"), A_STACK_FAR_OFF).expect("a file");
+    fs::write(scratch.path("village.toml"), A_STACK).expect("a file");
+
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let all_sleep = |stage: &Stage| STACKED.iter().all(|id| is_asleep(stage, id));
+    let lie = |stage: &Stage| STACKED.map(|id| place_of(stage, id));
+
+    assert!(until(&mut stage, all_sleep));
+
+    let lay = lie(&stage);
+
+    stage.looks_from(FAR);
+
+    assert!(until(&mut stage, |stage| !is_there(stage, "village/low")));
+
+    stage.looks_from(NEAR);
+
+    assert!(until(&mut stage, |stage| is_there(stage, "village/high")));
+
+    let mut woken = 0;
+
+    for _ in 0..60 {
+        let is_a_body = |stage: &Stage| {
+            let mut bodies = stage.game.world.try_query::<&Embodied>().expect("bodies");
+
+            bodies.iter(&stage.game.world).count() == STACKED.len()
+        };
+
+        stage.advance(A_SIXTIETH);
+        woken += usize::from(is_a_body(&stage) && !all_sleep(&stage));
+    }
+
+    assert_eq!(woken, 0);
+    assert!(all_sleep(&stage));
+    assert_eq!(lay, lie(&stage));
 }
 
 #[test]

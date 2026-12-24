@@ -1,24 +1,26 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     path::Path,
     sync::Arc,
 };
 
 use bevy_ecs::{
     entity::Entity,
-    query::{AnyOf, With},
+    query::{AnyOf, Has, With},
     world::{Mut, World},
 };
 use laurus_asset::write_whole;
 use laurus_input::Player;
-use laurus_physics::{Driving, Limbs, Midstride, Moving, Tracks, Walker, Walking};
+use laurus_physics::{
+    Body, Driving, Embodied, Limbs, Midstride, Moving, Physics, SleepsOn, Tracks, Walker, Walking,
+};
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
 use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASKS, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING, ENTITY,
-    FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED,
+    ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
+    ENTITY, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED,
     KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
     MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PANS, PLAYED, PLAYERS, REGIONS, RPM, SCENE,
     SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE, THROTTLE,
@@ -49,6 +51,7 @@ pub(crate) type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
 struct GoesOn {
     scripts: Vec<(Entity, BTreeMap<String, Said>)>,
     moving: Vec<(Entity, Moving)>,
+    asleep: Vec<Entity>,
     walking: Vec<(Entity, Midstride)>,
     driving: Vec<(Entity, Driving)>,
     midway: Vec<(Entity, Midway)>,
@@ -122,6 +125,8 @@ impl GoesOn {
             .collect();
 
         let mut moving = world.query::<(Entity, &Moving)>();
+        let mut bodies =
+            world.query_filtered::<(Entity, Option<&Embodied>, Has<SleepsOn>), With<Body>>();
         let mut walking = world.query_filtered::<(Entity, &Walking), With<Walker>>();
         let mut driving = world.query::<(Entity, &Driving)>();
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
@@ -133,11 +138,20 @@ impl GoesOn {
         let mut panned = world.query_filtered::<(Entity, &Panned), With<Pans>>();
         let mut films = world.query_filtered::<(Entity, &Playhead), With<Video>>();
 
+        let physics = world.resource::<Physics>();
+
         Self {
             moving: moving
                 .iter(world)
                 .filter(|(_, moving)| **moving != Moving::default())
                 .map(|(entity, moving)| (entity, *moving))
+                .collect(),
+            asleep: bodies
+                .iter(world)
+                .filter(|(_, embodied, sleeps_on)| {
+                    *sleeps_on || embodied.is_some_and(|embodied| physics.is_asleep(embodied))
+                })
+                .map(|(entity, ..)| entity)
                 .collect(),
             walking: walking
                 .iter(world)
@@ -213,6 +227,10 @@ impl GoesOn {
                 .moving
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            asleep: self
+                .asleep
+                .extract_if(.., |entity| among.contains(entity))
+                .collect(),
             walking: self
                 .walking
                 .extract_if(.., |(entity, _)| among.contains(entity))
@@ -264,7 +282,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 14] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 15] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -287,6 +305,12 @@ impl GoesOn {
                 Some((names(*entity)?.to_string(), Value::Array(ways)))
             })
             .collect();
+        let asleep: BTreeSet<Id> = self
+            .asleep
+            .iter()
+            .filter_map(|entity| names(*entity))
+            .collect();
+        let asleep: Vec<Value> = asleep.iter().map(|id| id.as_str().into()).collect();
         let walking: Table = self
             .walking
             .iter()
@@ -374,6 +398,7 @@ impl GoesOn {
         [
             (SCRIPTS, scripts.into()),
             (MOVING, moving.into()),
+            (ASLEEP, asleep.into()),
             (WALKING, walking.into()),
             (DRIVING, driving.into()),
             (MIDWAY, midway.into()),

@@ -391,6 +391,7 @@ watches = "eyes"
 looks_from = [0.0, 1.7, 3.0]
 has_blown = [40.0, 0.0, -12.5]
 players = 3
+asleep = ["ball", "door", "nobody"]
 later = [[13.0, "box", "later", { nothing = true }], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
 
 [called_anew]
@@ -519,7 +520,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 82] = [
+const WORDS: [&str; 83] = [
     "called_anew",
     "laurus",
     "version",
@@ -530,6 +531,7 @@ const WORDS: [&str; 82] = [
     "regions",
     "scripts",
     "moving",
+    "asleep",
     "driving",
     "gear",
     "rpm",

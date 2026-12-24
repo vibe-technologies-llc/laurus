@@ -13,7 +13,7 @@ use laurus_scene::{
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT,
+    ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT,
     KEPT_BEFORE, LATER, LIMP, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved,
     TABLE, WALKING, WATCHES, changes_in,
 };
@@ -619,6 +619,16 @@ impl<'a> Names<'a> {
                     _ => {}
                 }
             }
+        }
+
+        if let Some(Value::Array(asleep)) = held.get_mut(ASLEEP) {
+            asleep.retain_mut(|slept| {
+                let Value::String(id) = slept else {
+                    return true;
+                };
+
+                self.text_now(id).map(|now| *id = now).is_some()
+            });
         }
 
         if let Some(Value::Array(later)) = held.get_mut(LATER) {

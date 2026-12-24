@@ -214,7 +214,9 @@ pub fn shards_of(game: &mut Game, name: &str) -> Vec<(Entity, Shard)> {
     shards
 }
 
-fn lie(game: &mut Game) -> Vec<(u32, u32, Place, Shard)> {
+type Lies = (u32, u32, Place, Shard);
+
+fn lie(game: &mut Game) -> Vec<Lies> {
     let mut all = game.world.query::<(&Shard, &Place, &Solid)>();
 
     let mut all: Vec<_> = all

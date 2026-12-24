@@ -35,6 +35,7 @@ use crate::{
     poured::Poured,
     rocking::Stays,
     seen::TurnedOut,
+    sleeping_on::Waking,
     sounds::Sounds,
     thickets::{Line, Thickets},
     tiled::{
@@ -102,6 +103,7 @@ pub struct Physics {
     pub(crate) is_laid_anew: bool,
     pub(crate) lying: Lying,
     pub(crate) staying: HashMap<RigidBodyHandle, Stays>,
+    pub(crate) waking: Waking,
 }
 
 impl Default for Physics {
@@ -127,6 +129,7 @@ impl Default for Physics {
             is_laid_anew: false,
             lying: Lying::default(),
             staying: HashMap::new(),
+            waking: Waking::default(),
         }
     }
 }

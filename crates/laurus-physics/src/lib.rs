@@ -39,6 +39,7 @@ mod rocking;
 mod seen;
 mod shelter;
 mod shores;
+mod sleeping_on;
 mod sorting;
 mod sounding;
 mod sounds;
@@ -96,6 +97,7 @@ pub use crate::{
     rivers::{Rivers, rivers_are_laid},
     shelter::{Unsolid, Upwind},
     shores::{Shores, shores_are_sounded, shores_are_sounded_at_rest},
+    sleeping_on::{SleepsOn, what_slept_finds_what_it_lay_on, what_slept_sleeps_on},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
     still::{Felt, Stood},

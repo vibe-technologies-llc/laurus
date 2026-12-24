@@ -440,7 +440,11 @@ pub fn bodies_move(
 
     physics.world.integration_parameters.dt = seconds;
     physics.goes_a_step(&kept_apart, &heard);
-    touches.hear(&mut physics, events.try_iter());
+    physics.sleeps_as_lightly_as_ever();
+
+    let touched = physics.takes_what_it_found_to_touch();
+
+    touches.hear(&mut physics, touched.into_iter().chain(events.try_iter()));
 
     let mut in_order: Vec<(usize, Entity)> = bodies
         .iter()

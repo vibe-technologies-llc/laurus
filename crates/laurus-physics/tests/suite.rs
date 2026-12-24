@@ -26,6 +26,7 @@ mod rivers;
 mod rubbing;
 mod shelter;
 mod shores;
+mod sleeping_on;
 mod still;
 mod stirs;
 mod strings;

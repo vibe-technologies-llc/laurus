@@ -74,6 +74,17 @@ what is felt**.
   (`along.md`, then while played too), rebuilt only for changed solids. A flat scene has none. `Hanging` climbs both the world
   and a system's `Whereabouts`.
 
+## What slept when saved
+
+A save and a region that went name the loose bodies that slept (`SleepsOn`). A body made anew has touched nothing yet, and rapier wakes
+whatever begins to touch, so a heap would settle again and lie otherwise. Before the first step they are part of,
+`what_slept_finds_what_it_lay_on` has rapier find what touches what in a step of no time, and `what_slept_sleeps_on` lets them sleep
+at once in the next, so no contact is solved and none moves by a bit. An island still sleeps whole or not at all.
+
+- **They wake as any body does.** One given speed is awake from the start, and so is one that nothing bears any more, as where the
+  scene edited since has no table: what is borne is followed upward from what bears by itself (`borne_among`), so pieces that only lean on
+  one another do not hang in the air (`a_heap_asleep_whose_table_the_scene_no_longer_has_falls_once_it_is_loaded`).
+
 ## Heavy on light
 
 - **While anything loose bears another more than 40 times as heavy, everything awake is solved harder**

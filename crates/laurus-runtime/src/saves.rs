@@ -19,7 +19,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
-use laurus_physics::{Driving, Midstride, Moving, Track, Tracks, Walking};
+use laurus_physics::{Driving, Midstride, Moving, SleepsOn, Track, Tracks, Walking};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{
     BeforeAndAfter, CalledAnew, Changes, Clock, Id, Known, Part, Place, Registry, Step, Tide,
@@ -82,6 +82,7 @@ const KEPT: &str = "kept";
 const KEPT_BEFORE: &str = "kept_before";
 const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
+pub(crate) const ASLEEP: &str = "asleep";
 const WALKING: &str = "walking";
 const DRIVING: &str = "driving";
 const GEAR: &str = "gear";
@@ -444,10 +445,14 @@ pub fn with_what_was_changed(
 
     let place = |side: &Option<Written>| side.as_ref()?.parts.get(Place::NAME).cloned();
 
-    if place(&sides[0]) != place(&sides[1])
-        && let Some(moving) = section.get_mut(MOVING).and_then(Value::as_table_mut)
-    {
-        moving.remove(id.as_str());
+    if place(&sides[0]) != place(&sides[1]) {
+        if let Some(moving) = section.get_mut(MOVING).and_then(Value::as_table_mut) {
+            moving.remove(id.as_str());
+        }
+
+        if let Some(asleep) = section.get_mut(ASLEEP).and_then(Value::as_array_mut) {
+            asleep.retain(|slept| slept.as_str() != Some(id.as_str()));
+        }
     }
 
     section.insert(
@@ -522,6 +527,13 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
                 },
             ))
         })
+        .collect();
+    let asleep: Vec<Entity> = section
+        .get(ASLEEP)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| entity(id.as_str()?))
         .collect();
     let walking: Vec<(Entity, Midstride)> = table(WALKING)
         .filter_map(|(id, value)| Some((entity(id)?, midstride::read(value)?)))
@@ -602,6 +614,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, moving) in moving {
         world.entity_mut(entity).insert(moving);
+    }
+
+    for entity in asleep {
+        world.entity_mut(entity).insert(SleepsOn);
     }
 
     for (entity, midstride) in walking {

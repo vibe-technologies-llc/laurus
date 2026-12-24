@@ -297,6 +297,8 @@ gone = true
 - **A save is copied on the frame and written off it** (`Moment`, `Taken`, `Scribe`): at 30 000 things the frame spends 2.3 ms,
   not 320. Half-loaded regions settle first, on the frame.
 - A save holds `players` (without it: one), since `begins` is not called again, not who they are.
+- A save names the loose bodies that slept (`asleep`), which sleep on where they lay (*What slept when saved* in `physics.md`); without
+  the list all load awake.
 - `saved` is told once the file is there, only to the same game. Slots are written in order, a waiting slot once as last asked;
   load and remove wait; a leaving stage waits for all. More than `MOST_WAITING` slots make the frame wait.
 - **Renames are followed on load** (`Saved::with_the_names_of_now`): a save keeps each file's `called_anew` lines, those since

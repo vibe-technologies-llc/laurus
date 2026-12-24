@@ -2,20 +2,24 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{entity::Entity, query::With};
 use glam::{DVec3, Vec3};
-use laurus_physics::{Body, Moving, Shard, Solid, Walking};
+use laurus_physics::{Body, Embodied, Moving, Physics, Shard, Solid, Walking};
 use laurus_scene::{Clock, Place, Scene, Whole, Wind};
+use toml::Table;
 
 use super::{
-    A_SIXTIETH, FAST, RATES, back_from, begun, begun_numbered_after, entity, lie, scene_of, section,
+    A_SIXTIETH, FAST, Lies, RATES, back_from, begun, begun_numbered_after, entity, lie, scene_of,
+    section,
 };
 use crate::{
     breaking::MOST_LOOSE_PIECES,
     game::{Game, Taped},
     motion::stands_now,
+    saves::ASLEEP,
 };
 
 pub const STEPS_TILL_A_HEAP_SLEEPS: u64 = 900;
 const STEPS_IT_STAYS_ASLEEP: u64 = 300;
+const STEPS_INTO_A_FALL: u64 = 20;
 const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
 const HEAPED_IN_A_ROW: usize = 3;
 
@@ -234,6 +238,36 @@ fn asleep(heap: Heap, ground: &str) -> Game {
     game
 }
 
+fn sleeping(game: &mut Game) -> usize {
+    let mut pieces = game.world.query_filtered::<&Embodied, With<Shard>>();
+    let physics = game.world.resource::<Physics>();
+
+    pieces
+        .iter(&game.world)
+        .filter(|piece| physics.is_asleep(piece))
+        .count()
+}
+
+fn asleep_among(saved: &Table) -> usize {
+    saved[ASLEEP].as_array().expect("who slept").len()
+}
+
+fn loaded(game: &mut Game, scene: &Scene) -> Game {
+    let saved = section(game, scene).to_string();
+
+    back_from(&saved.parse().expect("toml"), scene, steps(game))
+}
+
+fn is_every_one_asleep_as_it_lay(game: &mut Game, lay: &[Lies]) {
+    for _ in 0..STEPS_IT_STAYS_ASLEEP {
+        game.advance(A_SIXTIETH);
+
+        assert_eq!(sleeping(game), lay.len());
+    }
+
+    assert!(lay == lie(game));
+}
+
 fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, ground: &str, at_least: usize) {
     let scene = heap.on(ground);
 
@@ -336,12 +370,9 @@ fn is_thrown_at_it(game: &mut Game) {
     ));
 }
 
-#[test]
-fn a_heap_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below() {
-    let mut game = asleep(WALLS, &format!("{GROUND}{A_TABLE}"));
-
-    let stood = stand(&mut game);
-    let table = entity(&game, "table");
+fn falls_when_what_bore_it_is_taken_and_sleeps_again_below(game: &mut Game) {
+    let stood = stand(game);
+    let table = entity(game, "table");
 
     let upon_it: Vec<Entity> = stood
         .iter()
@@ -350,9 +381,9 @@ fn a_heap_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below() {
         .collect();
 
     game.world.entity_mut(table).remove::<Solid>();
-    goes_on(&mut game, 60);
+    goes_on(game, 60);
 
-    let falls = stand(&mut game);
+    let falls = stand(game);
 
     assert!(upon_it.len() > 100, "{}", upon_it.len());
     assert!(
@@ -361,26 +392,37 @@ fn a_heap_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below() {
             .all(|piece| falls[piece].y < stood[piece].y - 0.3)
     );
 
-    let slept_after = sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS);
-    let highest = stand(&mut game).values().map(|at| at.y).fold(0.0, f64::max);
+    let slept_after = sleeps_by(game, STEPS_TILL_A_HEAP_SLEEPS);
+    let highest = stand(game).values().map(|at| at.y).fold(0.0, f64::max);
 
     assert!(slept_after.is_some());
     assert!(highest < HIGH_AS_THE_TABLE, "{highest}");
 }
 
 #[test]
+fn a_heap_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below() {
+    let mut game = asleep(WALLS, &format!("{GROUND}{A_TABLE}"));
+
+    falls_when_what_bore_it_is_taken_and_sleeps_again_below(&mut game);
+}
+
+fn is_woken_by_what_is_thrown_at_it_and_sleeps_again(game: &mut Game) {
+    let stood = stand(game);
+
+    is_thrown_at_it(game);
+    goes_on(game, 60);
+
+    let struck = moved(&stood, game);
+
+    assert!(struck > 5, "{struck}");
+    assert!(sleeps_by(game, STEPS_TILL_A_HEAP_SLEEPS).is_some());
+}
+
+#[test]
 fn a_heap_asleep_is_woken_by_what_is_thrown_at_it_and_sleeps_again() {
     let mut game = asleep(WALLS, GROUND);
 
-    let stood = stand(&mut game);
-
-    is_thrown_at_it(&mut game);
-    goes_on(&mut game, 60);
-
-    let struck = moved(&stood, &mut game);
-
-    assert!(struck > 5, "{struck}");
-    assert!(sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS).is_some());
+    is_woken_by_what_is_thrown_at_it_and_sleeps_again(&mut game);
 }
 
 #[test]
@@ -481,21 +523,143 @@ fn a_heap_falls_asleep_the_same_to_the_bit_at_every_frame_rate_on_a_tape_and_aft
     assert!(lay == sixtieth);
     assert!(lay == lie(&mut again));
 
+    let mut back = loaded(&mut game, &scene);
+
+    is_every_one_asleep_as_it_lay(&mut back, &lay);
+}
+
+#[test]
+fn a_heap_asleep_when_it_was_saved_sleeps_on_where_it_lay_to_the_bit() {
+    for (heap, ground) in [
+        (HEAVY_CRATES, GROUND),
+        (CRATES_IN_SPLINTERS, GROUND),
+        (WALLS, GROUND),
+        (HEAVY_CRATE_ALONE, GROUND),
+        (
+            CRATES_A_HUNDRED_TIMES_AS_HEAVY_AS_OTHERS,
+            GROUND_SEEN_FROM_THE_SIDE,
+        ),
+    ] {
+        let scene = heap.on(ground);
+        let mut game = asleep(heap, ground);
+
+        let lay = lie(&mut game);
+        let mut back = loaded(&mut game, &scene);
+
+        let mut back_again = loaded(&mut back, &scene);
+
+        for back in [&mut back, &mut back_again] {
+            is_every_one_asleep_as_it_lay(back, &lay);
+        }
+    }
+}
+
+#[test]
+fn a_heap_loaded_asleep_falls_when_what_bore_it_is_taken_and_sleeps_again_below() {
+    let ground = format!("{GROUND}{A_TABLE}");
+    let mut game = asleep(WALLS, &ground);
+
+    let mut back = loaded(&mut game, &WALLS.on(&ground));
+
+    goes_on(&mut back, 1);
+
+    assert_eq!(sleeping(&mut back), loose(&mut back).len());
+
+    falls_when_what_bore_it_is_taken_and_sleeps_again_below(&mut back);
+}
+
+#[test]
+fn a_heap_loaded_asleep_is_woken_by_what_is_thrown_at_it_and_sleeps_again() {
+    let mut game = asleep(WALLS, GROUND);
+
+    let mut back = loaded(&mut game, &WALLS.on(GROUND));
+
+    goes_on(&mut back, 1);
+
+    assert_eq!(sleeping(&mut back), loose(&mut back).len());
+
+    is_woken_by_what_is_thrown_at_it_and_sleeps_again(&mut back);
+}
+
+#[test]
+fn a_heap_asleep_whose_table_the_scene_no_longer_has_falls_once_it_is_loaded() {
+    let ground = format!("{GROUND}{A_TABLE}");
+    let mut game = asleep(WALLS, &ground);
+
+    let mut scene = WALLS.on(&ground).plainly(game.registry());
+
+    let saved = section(&mut game, &scene);
+
+    scene
+        .entities
+        .retain(|written, _| written.as_str() != "table");
+
+    let mut back = back_from(&saved, &scene, steps(&game));
+
+    let upon_it: Vec<(Entity, DVec3)> = stand(&mut back)
+        .into_iter()
+        .filter(|(_, at)| at.y > HIGH_AS_THE_TABLE)
+        .collect();
+
+    goes_on(&mut back, 60);
+
+    let falls = stand(&mut back);
+
+    assert!(upon_it.len() > 100, "{}", upon_it.len());
+    assert!(
+        upon_it
+            .iter()
+            .all(|(piece, stood)| falls[piece].y < stood.y - 0.3)
+    );
+}
+
+#[test]
+fn a_heap_saved_as_it_falls_is_loaded_awake_and_falls_on() {
+    let scene = WALLS.on(GROUND);
+    let mut game = begun(&scene);
+
+    goes_on(&mut game, STEPS_INTO_A_FALL);
+
+    let falling = awake(&mut game);
     let saved = section(&mut game, &scene);
     let mut back = back_from(&saved, &scene, steps(&game));
 
-    goes_on(&mut back, STEPS_IT_STAYS_ASLEEP);
+    goes_on(&mut back, 1);
 
-    let stirred = lay
-        .iter()
+    let fell = lie(&mut game)
+        .into_iter()
         .zip(lie(&mut back))
-        .filter(|((_, _, lay, _), (_, _, lies, _))| {
-            DVec3::from(lay.at).distance(DVec3::from(lies.at)) > METRES_THAT_COUNT_AS_MOVED
-        })
+        .filter(|((_, _, was, _), (_, _, is, _))| is.at[1] < was.at[1])
         .count();
 
-    assert_eq!(awake(&mut back), 0);
-    assert!(stirred * 20 < lay.len(), "{stirred} of {}", lay.len());
+    assert!(falling > 100, "{falling}");
+    assert_eq!(asleep_among(&saved), 0);
+    assert_eq!(sleeping(&mut back), 0);
+    assert!(fell * 2 > falling, "{fell} of {falling}");
+}
+
+#[test]
+fn a_save_from_before_it_was_said_who_slept_is_loaded_with_all_awake() {
+    let scene = WALLS.on(GROUND);
+    let mut game = asleep(WALLS, GROUND);
+
+    let mut saved = section(&mut game, &scene);
+
+    let slept = asleep_among(&saved);
+
+    saved.remove(ASLEEP);
+
+    let mut back = back_from(&saved, &scene, steps(&game));
+
+    goes_on(&mut back, 1);
+
+    let sleep_at_first = sleeping(&mut back);
+    let slept_after = sleeps_by(&mut back, STEPS_TILL_A_HEAP_SLEEPS);
+
+    assert_eq!(sleep_at_first, 0);
+    assert_eq!(slept, loose(&mut game).len());
+    assert_eq!(slept, loose(&mut back).len());
+    assert!(slept_after.is_some());
 }
 
 #[test]
