@@ -22,6 +22,7 @@ use parking_lot::Mutex;
 pub use self::copying::{Brought, Copying, Missing, NotTaken, Roots};
 use self::copying::{Hands, brought, kept};
 use crate::{
+    bench::SpotOfAStory,
     document::Among,
     dragging::Refused,
     error::{Error, Result},
@@ -85,6 +86,10 @@ pub enum Goes {
         file: String,
         within: Vec<Id>,
         id: Id,
+    },
+    IntoAStory {
+        file: String,
+        spot: SpotOfAStory,
     },
     AmongTheNodes {
         file: String,

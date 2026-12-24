@@ -15,6 +15,7 @@ use crate::{
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
     effect::{EffectFile, GIVEN_AT_ITS_BIRTH, Given, Gives, Others, tests::SPARKLER},
+    error::Result,
     feels::{Feel, Feels},
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
@@ -1345,7 +1346,7 @@ fn a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answer
         let read = text
             .splitn(3, BETWEEN_FILES)
             .map(|text| Scene::read(text, &registry))
-            .collect::<Result<Vec<_>, _>>();
+            .collect::<Result<Vec<_>>>();
         let sides = match read {
             Ok(sides) => sides,
             Err(error) => return Verdict::refused_for(&error),
@@ -1449,6 +1450,87 @@ fn a_cast_of_any_text_is_read_and_written_as_the_same_or_refused() {
             assert_eq!(&CastFile::read(&cast.written()).expect("a cast"), cast);
             assert!(cast.people.len() <= story::MOST_PEOPLE);
         }
+
+        Verdict::of(&read)
+    });
+}
+
+fn sides_of(before: &str, changed: [[&str; 2]; 2]) -> String {
+    let [mine, theirs] = changed.map(|[was, is]| before.replace(was, is));
+
+    [before, &mine, &theirs].join(BETWEEN_FILES)
+}
+
+fn three_read<File>(text: &str, reads: impl Fn(&str) -> Result<File>) -> Result<Option<[File; 3]>> {
+    let sides = text
+        .splitn(3, BETWEEN_FILES)
+        .map(reads)
+        .collect::<Result<Vec<_>>>()?;
+
+    Ok(sides.try_into().ok())
+}
+
+#[test]
+fn a_story_changed_in_two_places_is_one_that_reads_again() {
+    let words = words().into_iter().chain(words_of_stories());
+    let seeds = [
+        sides_of(
+            PROMISE,
+            [["You came.", "At last."], ["x = 200.0", "x = 320.0"]],
+        ),
+        sides_of(
+            PROMISE,
+            [
+                ["by = -3.0", "by = -2.0"],
+                ["name = \"gold\"", "name = \"silver\""],
+            ],
+        ),
+    ];
+
+    Fuzzer::of_text(seeds, words).texts(|text| {
+        let read = three_read(text, StoryFile::read);
+        let [before, mine, theirs] = match &read {
+            Ok(Some(sides)) => sides,
+            Ok(None) => return Verdict::REFUSED,
+            Err(error) => return Verdict::refused_for(error),
+        };
+
+        let together = mine.taking_what_changed(before, theirs);
+        let again = StoryFile::read(&together.written()).expect("a story");
+
+        assert_eq!(&mine.taking_what_changed(before, before), mine);
+        assert_eq!(&before.taking_what_changed(before, theirs), theirs);
+        assert_eq!(again, together);
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_cast_changed_in_two_places_is_one_that_reads_again() {
+    let words = words().into_iter().chain(words_of_stories());
+    let seeds = [sides_of(
+        PEOPLE,
+        [
+            ["\"Mira\"", "\"Mira of the gate\""],
+            ["mira-glad", "mira-smiles"],
+        ],
+    )];
+
+    Fuzzer::of_text(seeds, words).texts(|text| {
+        let read = three_read(text, CastFile::read);
+        let [before, mine, theirs] = match &read {
+            Ok(Some(sides)) => sides,
+            Ok(None) => return Verdict::REFUSED,
+            Err(error) => return Verdict::refused_for(error),
+        };
+
+        let together = mine.taking_what_changed(before, theirs);
+        let again = CastFile::read(&together.written()).expect("a cast");
+
+        assert_eq!(&mine.taking_what_changed(before, before), mine);
+        assert_eq!(&before.taking_what_changed(before, theirs), theirs);
+        assert_eq!(again, together);
 
         Verdict::of(&read)
     });

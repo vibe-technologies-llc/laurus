@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{write_through, write_whole};
-use laurus_scene::{AnyOf, EffectFile, Id, Wears, folder_of_the_clips_of};
+use laurus_scene::{AnyOf, CastFile, EffectFile, Id, StoryFile, Wears, folder_of_the_clips_of};
 use toml::{Table, Value};
 
 use crate::{
@@ -23,6 +23,7 @@ const PREFABS: &str = "scenes";
 const MATERIALS: &str = "materials";
 const EFFECTS: &str = "effects";
 const MODELS: &str = "models";
+const STORIES: &str = "stories";
 const WEARS: &str = "wears";
 const FILE: &str = "file";
 const A_LINE_ENDS_IN_A_SCRIPT: &str = "\\n";
@@ -49,7 +50,17 @@ pub struct Moving {
     pub names: BTreeMap<String, String>,
     pub materials: Vec<Drafted>,
     pub effects: Vec<Drafted<EffectFile>>,
+    pub stories: Vec<Drafted<StoryFile>>,
+    pub casts: Vec<Drafted<CastFile>>,
     pub called: Vec<[Stands; 2]>,
+}
+
+pub struct Naming {
+    pub others: Vec<PathBuf>,
+    pub materials: Vec<Stands>,
+    pub effects: Vec<Stands>,
+    pub stories: Vec<Stands>,
+    pub casts: Vec<Stands>,
 }
 
 fn tidied(path: &Path) -> PathBuf {
@@ -204,7 +215,7 @@ impl Shelves {
         name: &str,
         into: Option<&str>,
         document: &Document,
-        (others, materials, effects): (&[PathBuf], &[Stands], &[Stands]),
+        by: &Naming,
     ) -> std::result::Result<Moving, Refused> {
         let not_here = || Refused::NotInTheProject(name.to_owned());
         let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
@@ -296,21 +307,35 @@ impl Shelves {
         }
 
         let materials = self.naming(
-            (materials, &moved),
+            (&by.materials, &moved),
             |file| document.material(file),
             |material, anew| material.renamed(anew),
         )?;
         let effects = self.naming(
-            (effects, &moved),
+            (&by.effects, &moved),
             |file| document.effect(file),
             |effect, anew| effect.renamed(anew),
+        )?;
+        let stories = self.naming(
+            (&by.stories, &moved),
+            |file| document.story(file),
+            |story, anew| story.renamed(anew),
+        )?;
+        let casts = self.naming(
+            (&by.casts, &moved),
+            |file| document.cast(file),
+            |cast, anew| cast.renamed(anew),
         )?;
 
         let called = document
             .materials()
             .chain(document.effects())
+            .chain(document.stories())
+            .chain(document.casts())
             .chain(materials.iter().map(|drafted| drafted.stands.clone()))
             .chain(effects.iter().map(|drafted| drafted.stands.clone()))
+            .chain(stories.iter().map(|drafted| drafted.stands.clone()))
+            .chain(casts.iter().map(|drafted| drafted.stands.clone()))
             .filter_map(|stands| {
                 let path = moved_to(&stands.path, &moved)?;
                 let is_beside = self.beside.join(&stands.file) == stands.path;
@@ -325,7 +350,7 @@ impl Shelves {
 
         let project_file = self.project.join(PROJECT);
 
-        for other in others.iter().chain([&project_file]) {
+        for other in by.others.iter().chain([&project_file]) {
             let other = tidied(other);
 
             if other == opened || !other.starts_with(&self.project) {
@@ -342,6 +367,8 @@ impl Shelves {
             names,
             materials,
             effects,
+            stories,
+            casts,
             called,
         })
     }
@@ -462,6 +489,14 @@ impl Shelves {
 
     pub fn model_in(&self, like: &str) -> std::result::Result<PathBuf, Refused> {
         free_in(&self.project.join(MODELS), called_after(like), GLB)
+    }
+
+    pub fn story_in(
+        &self,
+        folder: Option<&str>,
+        like: &str,
+    ) -> std::result::Result<PathBuf, Refused> {
+        self.free_among(folder, STORIES, like)
     }
 
     fn free_among(

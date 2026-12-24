@@ -17,7 +17,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 7] = [
+pub const HELD: [(&str, &[Does]); 8] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -92,6 +92,23 @@ pub const HELD: [(&str, &[Does]); 7] = [
         ],
     ),
     (
+        "The nodes of a story, once Tab stops at them",
+        &[
+            ("Go to the node that way", "Arrows"),
+            ("Choose more on the way", "Shift and arrows"),
+            ("Move what is chosen", "Ctrl and arrows"),
+            ("Add one that the node stood on leads to", "A, Space"),
+            ("Open the cutscene or the story it goes on in", "Enter"),
+            ("Begin the story at it", "B"),
+            ("Choose all", "Ctrl+A"),
+            ("Copy, cut and paste", "Ctrl+C, Ctrl+X, Ctrl+V"),
+            ("Duplicate", "Ctrl+D"),
+            ("Delete", "Delete"),
+            ("Fit it in the view", "F"),
+            ("Go nearer and further", "+, -"),
+        ],
+    ),
+    (
         "The stops of a node, once Tab stops at them",
         &[
             ("Go to the stop beside", "Left, Right"),
@@ -122,17 +139,66 @@ pub const HELD: [(&str, &[Does]); 7] = [
     ),
 ];
 
-fn works_on_the_nodes(ui: &Ui, bench: &mut Bench) {
-    let handed: Vec<Heard> = ui.input(|input| {
+fn handed(ui: &Ui) -> Vec<Heard> {
+    ui.input(|input| {
         input
             .events
             .iter()
             .filter(|event| matches!(event, Heard::Copy | Heard::Cut | Heard::Paste(_)))
             .cloned()
             .collect()
-    });
+    })
+}
 
-    for event in handed {
+fn works_on_the_story(ui: &Ui, bench: &mut Bench) {
+    for event in handed(ui) {
+        if let Heard::Paste(text) = &event {
+            bench.pastes_into_the_story(text);
+
+            continue;
+        }
+
+        if let Some(text) = bench.copies_the_chosen_of_the_story() {
+            ui.ctx().copy_text(text);
+
+            if event == Heard::Cut {
+                bench.deletes_the_chosen_of_the_story();
+            }
+        }
+    }
+
+    let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if pressed(Modifiers::COMMAND, Pressed::D) {
+        bench.duplicates_the_chosen_of_the_story();
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::A) {
+        bench.chooses_all_of_the_story();
+    }
+
+    if !bench.storying.picked.chosen.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
+        bench.deletes_the_chosen_of_the_story();
+    }
+
+    if [Pressed::A, Pressed::Space]
+        .into_iter()
+        .any(|key| pressed(Modifiers::NONE, key))
+    {
+        bench.asks_to_add_to_the_story();
+    }
+
+    if pressed(Modifiers::NONE, Pressed::B) {
+        bench.begins_with_the_chosen();
+    }
+
+    if pressed(Modifiers::NONE, Pressed::F) {
+        bench.storying.fits = true;
+    }
+}
+
+fn works_on_the_nodes(ui: &Ui, bench: &mut Bench) {
+    for event in handed(ui) {
         if let Heard::Paste(text) = &event {
             bench.pastes_among_the_nodes(text);
 
@@ -166,7 +232,7 @@ fn works_on_the_nodes(ui: &Ui, bench: &mut Bench) {
         bench.chooses_every_node();
     }
 
-    if !bench.noding.chosen.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
+    if !bench.noding.picked.chosen.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
         bench.deletes_the_chosen_nodes();
     }
 
@@ -281,6 +347,12 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         return;
     }
 
+    if bench.storying.is_worked_in {
+        works_on_the_story(ui, bench);
+
+        return;
+    }
+
     if !bench.files_worked_in.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
         let files = std::mem::take(&mut bench.files_worked_in);
 
@@ -289,14 +361,7 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         return;
     }
 
-    let handed = ui.input(|input| {
-        input
-            .events
-            .iter()
-            .filter(|event| matches!(event, Heard::Copy | Heard::Cut | Heard::Paste(_)))
-            .cloned()
-            .collect::<Vec<_>>()
-    });
+    let handed = handed(ui);
 
     for event in handed {
         match event {

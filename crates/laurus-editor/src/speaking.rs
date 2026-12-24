@@ -6,7 +6,10 @@ use laurus_runtime::{
 };
 use laurus_scene::Written;
 
-use crate::look;
+use crate::{
+    look,
+    panels::inspector::noded::{self, OF_A_STORY},
+};
 
 const WORDS: &str = "words";
 const KEY: &str = "key";
@@ -41,6 +44,7 @@ pub fn is_a_key(part: &str, field: &str) -> bool {
         (PANEL, CALLED_KEY),
     ]
     .contains(&(part, field))
+        || (part, field) == (OF_A_STORY, noded::KEY)
 }
 
 fn said<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {

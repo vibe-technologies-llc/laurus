@@ -7,10 +7,15 @@ use super::{DroppedOn, Edited, FieldOfAFile};
 use crate::bench::Bench;
 
 pub const NODE: &str = "node";
+pub const OF_A_STORY: &str = "of a story";
+pub const VOICE: &str = "voice";
+pub const PORTRAIT: &str = "portrait";
+pub const KEY: &str = "key";
 pub const NAMES_AN_EFFECT: &str = "effect";
 
 #[derive(Clone, Copy)]
 pub struct Row<'a> {
+    pub part: &'static str,
     pub name: &'a str,
     pub said: &'a str,
     pub kind: Kind,
@@ -21,7 +26,7 @@ pub struct Row<'a> {
 impl Row<'_> {
     pub fn show(&self, ui: &mut Ui, value: &Value, bench: &Bench) -> Option<Value> {
         let edited = Edited {
-            part: NODE,
+            part: self.part,
             name: self.name,
             said: self.said,
             kind: self.kind,
@@ -29,7 +34,7 @@ impl Row<'_> {
             whole: self.is_whole,
         };
 
-        ui.push_id((NODE, self.name), |ui| edited.show(ui, value, bench))
+        ui.push_id((self.part, self.name), |ui| edited.show(ui, value, bench))
             .inner
     }
 }

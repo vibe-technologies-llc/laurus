@@ -46,7 +46,7 @@ paths:
   count it, or lists would be rebuilt at every dab.
 - **Saving writes pictures first and the scene last**, so a scene never names a missing one. A new picture no part names is not
   written.
-- **Materials, effects and shared values changed are of the document too** (`OwnFiles`, `Own`; `materials.md`, `effects.md`),
+- **Materials, effects, stories, casts and shared values changed are of the document too** (`OwnFiles`, `Own`; `materials.md`, `effects.md`),
   written between the two.
 - **Pictures are encoded and written on a thread**, temporary file and rename. `Document::save` only begins; `finishes_saving`
   writes the scene once they are done. A save asked meanwhile runs one more round with the newest. Any failure writes no scene,
@@ -504,7 +504,8 @@ The Motion pane (`panels/motion.rs`) edits the model's graph.
 - **No node-graph crate**: those draw data-flow pins, not conditioned states, with their own look, tied to one egui.
 - One canvas for states (`panels/canvas.rs`: `Boxed`, `Line`, `Words`, `Asked`, never touching the document), shared with Mind,
   rows in `panels/canvas/side.rs`. Socket nodes (`panels/canvas/wired.rs`) share the one `Canvas` (materials, effects; *On the
-  canvas* in `materials.md` and `effects.md`); words are dropped rather than cut.
+  canvas* in `materials.md` and `effects.md`; stories, `story.md`) and one search for what to add (`panels/canvas/adding.rs`);
+  words are dropped rather than cut.
 
 ## Graphs of minds
 
@@ -515,6 +516,10 @@ The Mind pane (`panels/mind.rs`, `minds.md`), on the motion canvas.
   deed.
 - Live in play (`Stage::mind_of`). Tried by hand (`Tried`) through the same `States` as a game, touching neither scene nor world.
 - Senses are drawn in the view (`panels/senses.rs`, `senses.rs`).
+
+## The nodes of a story
+
+The Story pane (`panels/story.rs`): *In the editor* in `story.md`.
 
 ## The timeline of a cutscene
 

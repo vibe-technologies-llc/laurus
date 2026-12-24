@@ -13,6 +13,7 @@ use std::{
 
 use toml::{Table, value::Array};
 
+pub(crate) use self::edited::free_name;
 use self::sorts::{
     COAT, COAT_NORMAL, COAT_ROUGHNESS, GRAIN, GRAIN_TURNED, HOLDS_CHANNELS, HOLDS_COLOUR,
     HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH, OPACITY, Of, SEEPS,

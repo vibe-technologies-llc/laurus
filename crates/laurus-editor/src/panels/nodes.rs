@@ -25,7 +25,7 @@ use crate::{
         canvas::{
             Canvas, FITS,
             side::drawn_and_its_side,
-            wired::{self, Asked, Boxed, Deed, End, Held, Port, Seen},
+            wired::{self, Asked, Boxed, Deed, End, Held, OPENS_A_GROUP, Passes, Port, Seen, WIDE},
         },
         inspector::material::name_of,
         scripts::coloured,
@@ -414,7 +414,7 @@ impl Nodes {
             && above.max_rect().height() < LEAST_WIDE_FOR_A_SIDE;
 
         if making == Making::Effect && self.plays_over_the_canvas {
-            if has_no_side || bench.noding.chosen.is_empty() {
+            if has_no_side || bench.noding.picked.chosen.is_empty() {
                 let whole = above.max_rect();
 
                 self.plays_in(&mut above, whole);
@@ -570,8 +570,9 @@ impl Nodes {
                     Making::Effect => NODES_OF_AN_EFFECT,
                 },
                 wires: wires(here, &wrong_wires(bench.noding.making, here)),
-                chosen: &bench.noding.chosen,
-                foremost: bench.noding.foremost.as_ref(),
+                chosen: &bench.noding.picked.chosen,
+                foremost: bench.noding.picked.foremost.as_ref(),
+                deeds: &Deed::OF_VALUES,
                 fits: &|end, id, port| {
                     let (wire, (to, socket)) = wire_of(here, end, (id, port));
 
@@ -602,10 +603,9 @@ impl Nodes {
         }
 
         if let Some(adding) = bench.noding.adding.take() {
-            let went = adding::show(ui, (bench, &mut self.pictures), here, &canvas, adding);
-
-            self.returns_to_the_canvas = went.is_closed();
-            bench.noding.adding = went.goes_on();
+            bench.noding.adding =
+                adding::show(ui, (bench, &mut self.pictures), here, &canvas, adding);
+            self.returns_to_the_canvas = bench.noding.adding.is_none();
         }
 
         self.canvases.insert(key, canvas);
@@ -636,7 +636,7 @@ impl Nodes {
 
                         Port {
                             said: look::spoken(&socket.name),
-                            carries: socket.takes,
+                            passes: Passes::Value(socket.takes),
                             says: said.map_or_else(
                                 || said_of_nothing_wired(socket.unwired, socket.takes),
                                 |said| shown_of_a_value(said, socket.takes),
@@ -651,7 +651,7 @@ impl Nodes {
                     .into_iter()
                     .map(|output| Port {
                         said: look::spoken(&output.name),
-                        carries: output.gives,
+                        passes: Passes::Value(output.gives),
                         says: output.says.into_owned(),
                         is_wired: false,
                         name: output.name.into_owned(),
@@ -660,17 +660,24 @@ impl Nodes {
 
                 Boxed {
                     id,
-                    title: node.is.about().title,
+                    title: node.is.about().title.into(),
                     lies: laid
                         .get(id)
                         .map_or([0.0; 2], |lies| lies.map(|part| part as f32)),
+                    wide: WIDE,
+                    lines: Vec::new(),
+                    begins: false,
+                    is_stood_on: false,
                     colour: colour_among(node.is),
                     icon: icon_of(node.is),
-                    picture: self.pictures.of(file, (within, id), pixels_across),
+                    picture: self
+                        .pictures
+                        .of(file, (within, id), pixels_across)
+                        .map(wired::Pictured::whole),
                     takes,
                     gives,
                     wrong: wrong_at(wrong, within, id),
-                    opens: node.is == Sort::Group,
+                    opens: (node.is == Sort::Group).then_some(OPENS_A_GROUP),
                     is_unread: is_unread(id).then_some(unread_said),
                 }
             })
@@ -701,7 +708,7 @@ fn wires<'a>(
         .map(|(from, output, to, wire)| wired::Wire {
             from: (from, output.name.into_owned()),
             to,
-            carries: output.gives,
+            passes: Passes::Value(output.gives),
             is_wrong: is_wrong(to.0, to.1, wire),
         })
         .collect()
@@ -1109,7 +1116,7 @@ fn does(ui: &Ui, asked: Asked, bench: &mut Bench) {
 
         Asked::Joins { from, to } => bench.joins_nodes(from, (&to.0, Some(&to.1))),
         Asked::JoinsWhereItFits { from, to } => bench.joins_nodes(from, (&to, None)),
-        Asked::Cuts { to } => bench.cuts_a_wire(&to.0, &to.1),
+        Asked::Cuts { at } => bench.cuts_a_wire(&at.0, &at.1),
         Asked::Adds { at, end } => bench.noding.asks_to_add(Some(at), end),
 
         Asked::Pastes(at) => {
@@ -1122,6 +1129,7 @@ fn does(ui: &Ui, asked: Asked, bench: &mut Bench) {
             Deed::Duplicates => bench.duplicates_the_chosen_nodes(),
             Deed::Groups => bench.groups_the_chosen_nodes(),
             Deed::Ungroups => bench.takes_the_chosen_groups_apart(),
+            Deed::Begins => {}
             Deed::Removes => bench.deletes_the_chosen_nodes(),
         },
 

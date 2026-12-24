@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use laurus_scene::{EffectFile, MaterialFile, SharedFile};
+use laurus_scene::{CastFile, EffectFile, MaterialFile, SharedFile, StoryFile};
 
 use super::own_files::{Drafted, OwnFile, OwnFiles, Sides, Stands};
 use crate::error::Result;
@@ -12,6 +12,8 @@ pub struct Own {
     pub materials: OwnFiles<MaterialFile>,
     pub effects: OwnFiles<EffectFile>,
     pub shared: OwnFiles<SharedFile>,
+    pub stories: OwnFiles<StoryFile>,
+    pub casts: OwnFiles<CastFile>,
 }
 
 #[derive(Default)]
@@ -19,6 +21,8 @@ pub struct OwnBefore {
     materials: BTreeMap<String, MaterialFile>,
     effects: BTreeMap<String, EffectFile>,
     shared: BTreeMap<String, SharedFile>,
+    stories: BTreeMap<String, StoryFile>,
+    casts: BTreeMap<String, CastFile>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,6 +30,8 @@ pub struct OwnSides {
     materials: SidesByFile<MaterialFile>,
     effects: SidesByFile<EffectFile>,
     shared: SidesByFile<SharedFile>,
+    stories: SidesByFile<StoryFile>,
+    casts: SidesByFile<CastFile>,
 }
 
 #[derive(Default)]
@@ -33,6 +39,8 @@ pub struct TakenUp {
     materials: Vec<(String, MaterialFile)>,
     effects: Vec<(String, EffectFile)>,
     shared: Vec<(String, SharedFile)>,
+    stories: Vec<(String, StoryFile)>,
+    casts: Vec<(String, CastFile)>,
 }
 
 fn goes_on<File: Clone>(all: &mut SidesByFile<File>, with: SidesByFile<File>) {
@@ -76,6 +84,14 @@ impl OwnBefore {
         becomes(&mut own.shared, &mut self.shared, (file, says));
     }
 
+    pub fn story(&mut self, own: &mut Own, file: &str, says: &StoryFile) {
+        becomes(&mut own.stories, &mut self.stories, (file, says));
+    }
+
+    pub fn cast(&mut self, own: &mut Own, file: &str, says: &CastFile) {
+        becomes(&mut own.casts, &mut self.casts, (file, says));
+    }
+
     pub fn takes_up(&mut self, own: &mut Own, taken_up: &TakenUp) {
         for (file, says) in &taken_up.materials {
             self.material(own, file, says);
@@ -88,12 +104,24 @@ impl OwnBefore {
         for (file, says) in &taken_up.shared {
             self.shared_values(own, file, says);
         }
+
+        for (file, says) in &taken_up.stories {
+            self.story(own, file, says);
+        }
+
+        for (file, says) in &taken_up.casts {
+            self.cast(own, file, says);
+        }
     }
 }
 
 impl TakenUp {
     pub fn is_empty(&self) -> bool {
-        self.materials.is_empty() && self.effects.is_empty() && self.shared.is_empty()
+        self.materials.is_empty()
+            && self.effects.is_empty()
+            && self.shared.is_empty()
+            && self.stories.is_empty()
+            && self.casts.is_empty()
     }
 }
 
@@ -103,25 +131,37 @@ impl OwnSides {
     }
 
     pub fn len(&self) -> usize {
-        self.materials.len() + self.effects.len() + self.shared.len()
+        self.materials.len()
+            + self.effects.len()
+            + self.shared.len()
+            + self.stories.len()
+            + self.casts.len()
     }
 
     pub fn goes_on_with(&mut self, sides: Self) {
         goes_on(&mut self.materials, sides.materials);
         goes_on(&mut self.effects, sides.effects);
         goes_on(&mut self.shared, sides.shared);
+        goes_on(&mut self.stories, sides.stories);
+        goes_on(&mut self.casts, sides.casts);
     }
 
     pub fn leaves_out_what_came_back(&mut self) {
         self.materials.retain(|_, [before, after]| before != after);
         self.effects.retain(|_, [before, after]| before != after);
         self.shared.retain(|_, [before, after]| before != after);
+        self.stories.retain(|_, [before, after]| before != after);
+        self.casts.retain(|_, [before, after]| before != after);
     }
 }
 
 impl Own {
     pub fn are_changed(&self) -> bool {
-        self.materials.are_changed() || self.effects.are_changed() || self.shared.are_changed()
+        self.materials.are_changed()
+            || self.effects.are_changed()
+            || self.shared.are_changed()
+            || self.stories.are_changed()
+            || self.casts.are_changed()
     }
 
     pub fn changed_since(&self, before: OwnBefore) -> OwnSides {
@@ -129,6 +169,8 @@ impl Own {
             materials: self.materials.changed_since(before.materials),
             effects: self.effects.changed_since(before.effects),
             shared: self.shared.changed_since(before.shared),
+            stories: self.stories.changed_since(before.stories),
+            casts: self.casts.changed_since(before.casts),
         }
     }
 
@@ -136,11 +178,15 @@ impl Own {
         goes_to(&mut self.materials, &sides.materials, after);
         goes_to(&mut self.effects, &sides.effects, after);
         goes_to(&mut self.shared, &sides.shared, after);
+        goes_to(&mut self.stories, &sides.stories, after);
+        goes_to(&mut self.casts, &sides.casts, after);
     }
 
     pub fn are_called(&mut self, before: &Stands, anew: &Stands) {
         self.materials.are_called(before, anew);
         self.effects.are_called(before, anew);
+        self.stories.are_called(before, anew);
+        self.casts.are_called(before, anew);
     }
 
     pub fn are_to_be_looked_at_again(&mut self) -> bool {
@@ -148,6 +194,8 @@ impl Own {
             self.materials.are_to_be_looked_at_again(),
             self.effects.are_to_be_looked_at_again(),
             self.shared.are_to_be_looked_at_again(),
+            self.stories.are_to_be_looked_at_again(),
+            self.casts.are_to_be_looked_at_again(),
         ];
 
         are_due.contains(&true)
@@ -157,14 +205,22 @@ impl Own {
         let (materials, materials_went) = self.materials.with_what_was_written_elsewhere();
         let (effects, effects_went) = self.effects.with_what_was_written_elsewhere();
         let (shared, shared_went) = self.shared.with_what_was_written_elsewhere();
+        let (stories, stories_went) = self.stories.with_what_was_written_elsewhere();
+        let (casts, casts_went) = self.casts.with_what_was_written_elsewhere();
 
         (
             TakenUp {
                 materials,
                 effects,
                 shared,
+                stories,
+                casts,
             },
-            materials_went.and(effects_went).and(shared_went),
+            materials_went
+                .and(effects_went)
+                .and(shared_went)
+                .and(stories_went)
+                .and(casts_went),
         )
     }
 
@@ -172,11 +228,15 @@ impl Own {
         stand(self.materials.changed())
             .chain(stand(self.effects.changed()))
             .chain(stand(self.shared.changed()))
+            .chain(stand(self.stories.changed()))
+            .chain(stand(self.casts.changed()))
     }
 
     pub fn write(&mut self) -> Result<()> {
         self.materials.write()?;
         self.effects.write()?;
-        self.shared.write()
+        self.shared.write()?;
+        self.stories.write()?;
+        self.casts.write()
     }
 }

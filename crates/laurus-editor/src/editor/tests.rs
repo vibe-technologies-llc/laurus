@@ -75,6 +75,7 @@ mod shell;
 mod skies;
 mod spoken;
 mod stood;
+mod storying;
 mod testing;
 mod tiles;
 mod timeline;

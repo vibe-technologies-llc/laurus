@@ -35,6 +35,7 @@ use crate::{
         packs::Packs,
         profiler::Profiler,
         scripts::Writing,
+        story::Story,
         tests::Tests,
         timeline::Timeline,
         tree::Tree as Entities,
@@ -66,10 +67,11 @@ pub enum Pane {
     Timeline,
     Clips,
     Nodes,
+    Story,
 }
 
 impl Pane {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -89,6 +91,7 @@ impl Pane {
         Self::Timeline,
         Self::Clips,
         Self::Nodes,
+        Self::Story,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -112,6 +115,7 @@ impl Pane {
             Self::Timeline => "Timeline",
             Self::Clips => "Clips",
             Self::Nodes => "Nodes",
+            Self::Story => "Story",
         }
     }
 
@@ -136,6 +140,7 @@ impl Pane {
             Self::Timeline => Icon::Timeline,
             Self::Clips => Icon::Pose,
             Self::Nodes => Icon::Ball,
+            Self::Story => Icon::Talk,
         }
     }
 
@@ -160,6 +165,7 @@ impl Pane {
             Self::Timeline => "timeline",
             Self::Clips => "clips",
             Self::Nodes => "nodes",
+            Self::Story => "story",
         }
     }
 
@@ -188,6 +194,7 @@ pub struct Panels {
     pub timeline: Timeline,
     pub clips: Clips,
     pub nodes: Nodes,
+    pub story: Story,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,6 +362,12 @@ impl Shown<'_, '_> {
                 let pictured = self.panels.files.pictured();
 
                 self.panels.nodes.show(ui, self.bench, pictured);
+            }
+
+            Pane::Story => {
+                let pictured = self.panels.files.pictured();
+
+                self.panels.story.show(ui, self.bench, pictured);
             }
 
             Pane::View => {}

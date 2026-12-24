@@ -424,7 +424,14 @@ fn an_effect_made_from_nothing_plays_is_changed_on_the_canvas_and_read_back_as_i
     driven.frame(&[]);
     driven.frame(&[]);
 
-    let added = driven.editor.bench.noding.foremost.clone().expect("a node");
+    let added = driven
+        .editor
+        .bench
+        .noding
+        .picked
+        .foremost
+        .clone()
+        .expect("a node");
 
     assert_eq!(driven.effect(made).count(), begun.count() + 1);
     assert_eq!(driven.document().can_undo(), Some("add a node"));
@@ -508,7 +515,14 @@ fn an_effect_within_itself_is_told_where_it_is_named() {
         .bench
         .adds_a_node(Sort::Effect, [0.0; 2], None);
 
-    let named = driven.editor.bench.noding.foremost.clone().expect("a node");
+    let named = driven
+        .editor
+        .bench
+        .noding
+        .picked
+        .foremost
+        .clone()
+        .expect("a node");
 
     driven
         .editor

@@ -27,7 +27,7 @@ use crate::{
         },
         inspector::{
             material::{picture, seen_on},
-            noded::{NAMES_AN_EFFECT, Row, take_what_was_dropped},
+            noded::{NAMES_AN_EFFECT, NODE, Row, take_what_was_dropped},
             three,
         },
         picker,
@@ -85,13 +85,13 @@ pub fn show(
             look::rule(ui);
         }
 
-        match bench.noding.chosen.len() {
+        match bench.noding.picked.chosen.len() {
             0 => {
                 small(ui, "Choose a node, or press A to add one", look::DIM);
             }
 
             1 => {
-                let foremost = bench.noding.foremost.clone();
+                let foremost = bench.noding.picked.foremost.clone();
 
                 if let Some((id, node)) = foremost.as_ref().and_then(|id| Some((id, here.get(id)?)))
                 {
@@ -325,6 +325,7 @@ fn of_a_setting(
 
     let changed = row(ui, &said, wide, |ui| {
         let shown = Row {
+            part: NODE,
             name: if matches!(setting.holds, Holds::EffectFile) {
                 NAMES_AN_EFFECT
             } else {
@@ -550,6 +551,7 @@ fn its_own_value(
         .and_then(|held| as_wide(held, socket.takes))
         .unwrap_or(usual);
     let shown = |kind, usual| Row {
+        part: NODE,
         name: &socket.name,
         said,
         kind,

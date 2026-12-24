@@ -28,7 +28,7 @@ use laurus_scene::{
 
 use self::{
     coded::VALUES,
-    noded::{NAMES_AN_EFFECT, NODE},
+    noded::{NAMES_AN_EFFECT, NODE, OF_A_STORY, PORTRAIT, VOICE},
 };
 use crate::{
     bench::{Ask, Bench, FieldOf, FieldOfAFile},
@@ -62,6 +62,7 @@ const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
 pub const OPENS_THE_MATERIAL: &str = "Open the material";
 pub const OPENS_THE_EFFECT: &str = "Open the effect";
+pub const OPENS_THE_STORY: &str = "Open the story";
 pub const OPENS_ITS_CODE: &str = "Open its code";
 pub const WRITES_ITS_CODE: &str = "Work it out by code";
 const WHAT_CODE_IS: &str =
@@ -419,10 +420,10 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
     }
 
     if let Some(OpensAFile(opens, file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
-        if opens == Opens::AnEffect {
-            bench.asks.push(Ask::OpenNodes(file));
-        } else {
-            bench.opens_a_material(&file);
+        match opens {
+            Opens::AnEffect => bench.asks.push(Ask::OpenNodes(file)),
+            Opens::AStory => bench.asks.push(Ask::OpenStory(file)),
+            _ => bench.opens_a_material(&file),
         }
 
         return;
@@ -2001,6 +2002,7 @@ impl Edited<'_> {
                         },
 
                         NODE => FieldOf::Node,
+                        OF_A_STORY => FieldOf::OfAStory,
 
                         _ => FieldOf::Part {
                             part: part.to_owned(),
@@ -2173,6 +2175,8 @@ pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
     match (part, field) {
         (VALUES, _) | (NODE, FILE) => Some(FileKind::Picture),
         (NODE, NAMES_AN_EFFECT) => Some(FileKind::Effect),
+        (OF_A_STORY, VOICE) => Some(FileKind::Sound),
+        (OF_A_STORY, PORTRAIT) => Some(FileKind::Picture),
 
         _ => laurus_runtime::names_a_file(part, field)
             .filter(|of| of.spelt != Spelt::BySlot)
@@ -2211,6 +2215,7 @@ enum Opens {
     #[default]
     AMaterial,
     AnEffect,
+    AStory,
     ItsCode,
     CodeToBeWritten,
 }
@@ -2223,6 +2228,7 @@ impl Opens {
         match (kind, held.is_empty()) {
             (FileKind::Material, false) => Some(Self::AMaterial),
             (FileKind::Effect, false) => Some(Self::AnEffect),
+            (FileKind::Story, false) => Some(Self::AStory),
             (FileKind::Shader, false) => Some(Self::ItsCode),
             (FileKind::Shader, true) => Some(Self::CodeToBeWritten),
             _ => None,
@@ -2231,7 +2237,7 @@ impl Opens {
 
     const fn glyph(self) -> Icon {
         match self {
-            Self::AMaterial | Self::AnEffect | Self::ItsCode => Icon::Edit,
+            Self::AMaterial | Self::AnEffect | Self::AStory | Self::ItsCode => Icon::Edit,
             Self::CodeToBeWritten => Icon::Add,
         }
     }
@@ -2240,6 +2246,7 @@ impl Opens {
         match self {
             Self::AMaterial => OPENS_THE_MATERIAL,
             Self::AnEffect => OPENS_THE_EFFECT,
+            Self::AStory => OPENS_THE_STORY,
             Self::ItsCode => OPENS_ITS_CODE,
             Self::CodeToBeWritten => WRITES_ITS_CODE,
         }
@@ -2407,6 +2414,7 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
             .on_hover_text(match opens {
                 Opens::AMaterial => format!("Open {held} here"),
                 Opens::AnEffect => format!("Open {held} in the Nodes pane"),
+                Opens::AStory => format!("Open {held} in the Story pane"),
                 Opens::ItsCode => format!("Open {held} in the Scripts pane"),
                 Opens::CodeToBeWritten => WHAT_CODE_IS.to_owned(),
             })

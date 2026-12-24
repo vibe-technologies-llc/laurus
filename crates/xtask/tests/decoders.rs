@@ -38,6 +38,10 @@ const EFFECTS: &[&str] =
     &["an_effect_of_any_nodes_is_read_and_written_as_the_same_and_made_whole_or_refused"];
 const STORIES: &[&str] = &["a_story_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const CASTS: &[&str] = &["a_cast_of_any_text_is_read_and_written_as_the_same_or_refused"];
+const MERGED_STORIES: &[&str] = &[
+    "a_story_changed_in_two_places_is_one_that_reads_again",
+    "a_cast_changed_in_two_places_is_one_that_reads_again",
+];
 const PICTURES: &[&str] = &[
     "a_png_of_any_bytes_is_a_picture_or_refused",
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
@@ -667,6 +671,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-scene/src/story/fields.rs",
         TriedBy(&[STORIES[0], CASTS[0]]),
     ),
+    ("laurus-scene/src/story/merged.rs", TriedBy(MERGED_STORIES)),
     ("laurus-scene/src/tiles.rs", TriedBy(TILES)),
     ("laurus-scene/src/value.rs", TriedBy(SCENES)),
     ("laurus-scene/src/wire.rs", TriedBy(TELLINGS)),

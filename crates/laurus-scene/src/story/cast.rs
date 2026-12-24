@@ -39,7 +39,7 @@ pub struct Person {
 }
 
 impl Person {
-    fn read(written: toml::Value) -> std::result::Result<Self, Misspelt> {
+    pub(super) fn read(written: toml::Value) -> std::result::Result<Self, Misspelt> {
         let mut fields = Fields::read(written).map_err(|why| (PEOPLE.to_owned(), why))?;
 
         let person = Self {
@@ -70,7 +70,7 @@ impl Person {
         Ok(person)
     }
 
-    fn table(&self) -> Table {
+    pub(super) fn table(&self) -> Table {
         let mut table = Table::new();
 
         text_put(&mut table, KEY, &self.key);

@@ -28,6 +28,7 @@ mod among;
 mod clips;
 mod effects;
 mod materials;
+mod stories;
 
 const HILLS: &str = "hills.png";
 const COMES_WITHIN: Duration = Duration::from_secs(20);

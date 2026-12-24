@@ -46,9 +46,9 @@ signals reach it. No window, and nothing sent but down the pipe.
   device those are left out and said. A game asking to leave or restart ends there; nothing is saved.
 - `play` takes `changes` midway, tried and taken back (`tried`), so the scene stays.
 - A script given as text runs on an entity of its own for one play.
-- **No tool writes scripts, materials, shared values, nodes or effects**: they are files the agent writes.
+- **No tool writes scripts, materials, shared values, nodes, effects, stories or casts**: they are files the agent writes.
   `describe_parts` tells their form with a whole example (`material`, `values`, `nodes`, `effect_nodes` from `Lore`,
-  `mcp/nodes.rs`), and `read_project` lists them.
+  `mcp/nodes.rs`; `story_nodes`, `cast`, `mcp/stories.rs`), and `read_project` lists them.
 - **`show_effect` checks and draws one without a scene** (`an_effect_pictured`, `effects.md`); faults are its answer,
   not a refusal, and need no device. `looked_at` and `metres_down` turn the eye.
 - `run_tests` plays the project's tests as saved, failing cases first, with no device; a cancelled call stops the case

@@ -94,6 +94,7 @@ mod passed;
 #[cfg(target_os = "linux")]
 mod pen;
 #[cfg(target_os = "linux")]
+mod picked;
 mod picture;
 #[cfg(target_os = "linux")]
 mod pictured;
@@ -120,6 +121,7 @@ mod shortcuts;
 mod speaking;
 #[cfg(target_os = "linux")]
 mod status;
+mod storying;
 #[cfg(target_os = "linux")]
 mod testing;
 mod tiling;

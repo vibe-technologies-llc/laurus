@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::Read as _,
+    io::{self, Read as _},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -220,16 +220,22 @@ impl Kind {
     }
 }
 
-fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
+fn beginning_of(path: &Path) -> io::Result<String> {
     let mut beginning = Vec::new();
 
-    let read =
-        files::opened(path).and_then(|file| file.take(BYTES_THAT_TELL).read_to_end(&mut beginning));
-    let beginning = String::from_utf8_lossy(&beginning);
+    files::opened(path)?
+        .take(BYTES_THAT_TELL)
+        .read_to_end(&mut beginning)?;
 
-    if read.is_err() {
-        Some(Kind::Scene)
-    } else if MaterialFile::is_one(&beginning) {
+    Ok(String::from_utf8_lossy(&beginning).into_owned())
+}
+
+fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
+    let Ok(beginning) = beginning_of(path) else {
+        return Some(Kind::Scene);
+    };
+
+    if MaterialFile::is_one(&beginning) {
         Some(Kind::Material)
     } else if SharedFile::is_one(&beginning) {
         Some(Kind::Values)
@@ -240,6 +246,10 @@ fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
     } else {
         Some(Kind::Scene)
     }
+}
+
+pub fn is_a_story(path: &Path) -> bool {
+    beginning_of(path).is_ok_and(|beginning| StoryFile::is_one(&beginning))
 }
 
 pub fn relative(root: &Path, path: &Path) -> Option<String> {

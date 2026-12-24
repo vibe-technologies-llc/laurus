@@ -6,6 +6,11 @@ paths:
   - "crates/laurus-runtime/src/stories/**"
   - "crates/laurus-runtime/src/net/tests/stories.rs"
   - "crates/laurus-runtime/tests/stories.rs"
+  - "crates/laurus-editor/src/storying.rs"
+  - "crates/laurus-editor/src/storying/**"
+  - "crates/laurus-editor/src/panels/story.rs"
+  - "crates/laurus-editor/src/panels/story/**"
+  - "crates/laurus-editor/src/editor/tests/storying.rs"
   - "scenes/gate.toml"
   - "scenes/gate/**"
   - "scenes/scripts/gate.rhai"
@@ -97,6 +102,28 @@ answers = [{ id = "pays", says = "Here is a coin.", when = "coins >= 1", to = "t
 - **With nobody at the host's screen** (`AtTheScreen`) lines go on by themselves and a question waits for a script's
   `answer_story`.
 - Stories and casts are among the files compared (`Holds`, `net.md`).
+
+## In the editor
+
+The Story pane (`panels/story.rs`, `storying.rs`), opened from the Files pane, the `story` part, the palette or its own *New
+story*. It shows the document, never the world.
+
+- **Stories and casts are files of the document** (`OwnFiles`, `editor.md`): an edit is one deed, undone in order with the
+  scene's, kept over a crash, written as the scene is. One written elsewhere meanwhile is merged by node, field and person
+  (`taking_what_changed`). The stage plays the drafts (`StoryDrafts`), so nothing need be saved to be seen.
+- **What a story may become is settled in `laurus-scene`** (`story/edited.rs`): `adds`, `joins`, `removes`, `calls`, `takes_in`,
+  each refused with a `NotTold`. The pane writes no node by itself.
+- **The canvas is that of the nodes** (`panels/canvas/wired.rs`) with ports that pass `Passes::Onward`. **A wire is owned by what
+  it leaves**: one from each way out, any number into a node. Dropped on nothing it adds what it is to lead to; what is added
+  after somebody has spoken is said by them. The way out of an `Answered` is named by the answer's id, so its wire stays as
+  answers are moved.
+- A box shows who speaks, their portrait, first lines, conditions, the cutscene; `faults` are marked on their node and said in
+  the strip below, and what nothing leads to is dim.
+- **On the left** (`panels/story/sidebar.rs`): stories with their lines and answers, read from disk only as a file changes
+  (`Shelf`), people, and variables, which choose the nodes that read and set them. Shown unasked where there is room.
+- **On the right** what is chosen: a node (`side.rs`), a person (`people.rs`) or the whole. Text is a deed as it is left or
+  entered, never with a `Hand`, or the press that leaves it would run into one deed with what it presses.
+- **A person or a mood called anew is followed by every story of that cast**, open or not, in one deed (`calls_a_person`).
 
 ## Looked at
 

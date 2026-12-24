@@ -41,6 +41,8 @@ fn what_was_changed_in_an_effect_and_not_saved_is_taken_up_again_and_written_wit
         materials: document.changed_materials(),
         effects: document.changed_effects(),
         shared: document.changed_shared_values(),
+        stories: document.changed_stories(),
+        casts: document.changed_casts(),
         called: Vec::new(),
     };
     let mut again = scratch.again();

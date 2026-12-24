@@ -1,7 +1,7 @@
 use egui::{
-    ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Rect, Response, RichText, ScrollArea,
-    Sense, Slider, SliderClamping, Stroke, TextBuffer, TextFormat, Ui, UiBuilder, text::LayoutJob,
-    vec2,
+    ComboBox, DragValue, FontId, Frame, Id as Salt, Key, KeyboardShortcut, Margin, Modifiers, Rect,
+    Response, RichText, ScrollArea, Sense, Slider, SliderClamping, Stroke, TextBuffer, TextEdit,
+    TextFormat, Ui, UiBuilder, text::LayoutJob, vec2,
 };
 
 use crate::{glyph::Icon, graphing::fault_in, look};
@@ -9,6 +9,7 @@ use crate::{glyph::Icon, graphing::fault_in, look};
 const LABEL_SHARE: f32 = 0.4;
 const WIDEST_LABEL: f32 = 112.0;
 const NUMBER_WIDE: f32 = 52.0;
+const ROWS_OF_WORDS: usize = 2;
 const SIDE_LEAST: f32 = 160.0;
 const SIDE_MOST: f32 = 288.0;
 const SIDE_SHARE: f32 = 0.4;
@@ -100,6 +101,15 @@ pub fn row<Shown>(
     wide: f32,
     shows: impl FnOnce(&mut Ui) -> Shown,
 ) -> Shown {
+    row_called(ui, (label, label), wide, shows)
+}
+
+pub fn row_called<Shown>(
+    ui: &mut Ui,
+    (label, name): (&str, &str),
+    wide: f32,
+    shows: impl FnOnce(&mut Ui) -> Shown,
+) -> Shown {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = look::GAP;
 
@@ -109,7 +119,7 @@ pub fn row<Shown>(
             response.on_hover_text(label);
         }
 
-        ui.name_inputs(label, shows)
+        ui.name_inputs(name, shows)
     })
     .inner
 }
@@ -175,6 +185,16 @@ pub fn name_row(
     held: &str,
     why_not: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
+    name_row_called(ui, (salt, "Name"), wide, held, why_not)
+}
+
+pub fn name_row_called(
+    ui: &mut Ui,
+    (salt, name): (Salt, &str),
+    wide: f32,
+    held: &str,
+    why_not: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     let (typed, given) = typed_in(
         ui,
         salt,
@@ -183,7 +203,7 @@ pub fn name_row(
         |ui, typed| {
             let colour = why_not(typed).map(|_| look::WRONG);
 
-            row(ui, "Name", wide, |ui| {
+            row_called(ui, ("Name", name), wide, |ui| {
                 ui.add(
                     look::field(typed)
                         .text_color_opt(colour)
@@ -198,6 +218,62 @@ pub fn name_row(
     }
 
     given
+}
+
+pub fn words_called(
+    ui: &mut Ui,
+    (salt, name): (Salt, &str),
+    held: &str,
+    of_nothing: &str,
+) -> Option<String> {
+    const BEGINS_A_LINE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter);
+
+    let mut typed = ui
+        .data(|data| data.get_temp::<String>(salt))
+        .unwrap_or_else(|| held.to_owned());
+
+    let framed = Frame::new()
+        .fill(look::INPUT)
+        .corner_radius(look::ROUND)
+        .inner_margin(Margin::symmetric(look::SMALL as i8, look::TIGHT as i8))
+        .show(ui, |ui| {
+            ui.add(
+                TextEdit::multiline(&mut typed)
+                    .id(salt)
+                    .frame(Frame::NONE)
+                    .margin(Margin::ZERO)
+                    .return_key(BEGINS_A_LINE)
+                    .desired_rows(ROWS_OF_WORDS)
+                    .desired_width(f32::INFINITY)
+                    .hint_text(of_nothing),
+            )
+        });
+    let response = framed.inner;
+
+    look::ring(ui, &response, framed.response.rect);
+    look::named_as(ui, &response, egui::Role::MultilineTextInput, name);
+
+    let (is_given_up, is_given) = ui.input(|input| {
+        (
+            input.key_pressed(Key::Escape),
+            input.key_pressed(Key::Enter) && !input.modifiers.shift,
+        )
+    });
+    let is_done = response.lost_focus() || response.has_focus() && is_given;
+
+    if response.has_focus() && !is_given {
+        ui.data_mut(|data| data.insert_temp(salt, typed));
+
+        return None;
+    }
+
+    ui.data_mut(|data| data.remove_temp::<String>(salt));
+
+    if is_given {
+        response.surrender_focus();
+    }
+
+    (is_done && !is_given_up && typed != held).then_some(typed)
 }
 
 fn condition_laid_out(ui: &Ui, text: &dyn TextBuffer, wrap: f32) -> std::sync::Arc<egui::Galley> {
@@ -226,6 +302,15 @@ fn condition_laid_out(ui: &Ui, text: &dyn TextBuffer, wrap: f32) -> std::sync::A
 }
 
 pub fn condition_row(ui: &mut Ui, salt: Salt, wide: f32, held: &str) -> Option<String> {
+    condition_row_called(ui, (salt, CONDITION), wide, held)
+}
+
+pub fn condition_row_called(
+    ui: &mut Ui,
+    (salt, name): (Salt, &str),
+    wide: f32,
+    held: &str,
+) -> Option<String> {
     let (typed, given) = typed_in(
         ui,
         salt,
@@ -240,7 +325,7 @@ pub fn condition_row(ui: &mut Ui, salt: Salt, wide: f32, held: &str) -> Option<S
                         .desired_width(f32::INFINITY),
                 );
 
-                look::named_as(ui, &response, egui::Role::TextInput, CONDITION);
+                look::named_as(ui, &response, egui::Role::TextInput, name);
                 response
             })
         },
@@ -260,13 +345,30 @@ pub fn choose(
     choices: &[&str],
     of_nothing: &str,
 ) -> Response {
+    let choices: Vec<[&str; 2]> = choices.iter().map(|choice| [*choice; 2]).collect();
+
+    choose_among(ui, salt, held, &choices, of_nothing)
+}
+
+pub fn choose_among(
+    ui: &mut Ui,
+    salt: &str,
+    held: &mut String,
+    choices: &[[&str; 2]],
+    of_nothing: &str,
+) -> Response {
     ui.spacing_mut().button_padding.x = look::SMALL;
 
     let said = |choice: &str| {
+        let said = choices
+            .iter()
+            .find(|[of, _]| *of == choice)
+            .map_or(choice, |[_, said]| said);
+
         if choice.is_empty() {
             RichText::new(of_nothing).color(look::DIM)
         } else {
-            RichText::new(choice)
+            RichText::new(said)
         }
     };
 
@@ -279,7 +381,7 @@ pub fn choose(
             look::long_menu(ui, |ui| {
                 let mut picked = None;
 
-                for choice in choices {
+                for [choice, _] in choices {
                     if ui.selectable_label(held == choice, said(choice)).clicked() {
                         picked = Some((*choice).to_owned());
                     }

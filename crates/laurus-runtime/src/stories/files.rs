@@ -18,9 +18,19 @@ use crate::{
 
 const MOST_BYTES_OF_A_STORY: u64 = 4 << 20;
 
+#[derive(Clone, Default)]
+pub struct StoryDrafts(Arc<Mutex<Drafted>>);
+
+#[derive(Default)]
+struct Drafted {
+    stories: BTreeMap<String, Arc<StoryFile>>,
+    casts: BTreeMap<String, Arc<CastFile>>,
+}
+
 #[derive(Default, Resource)]
 pub struct StoryFiles {
     within: Option<Within>,
+    drafts: StoryDrafts,
     stories: BTreeMap<String, Option<Arc<StoryFile>>>,
     casts: BTreeMap<String, Option<Arc<CastFile>>>,
 }
@@ -84,6 +94,31 @@ fn or_said<T>(file: &str, read: Result<(PathBuf, T)>) -> Option<(PathBuf, Arc<T>
     .map(|(path, read)| (path, Arc::new(read)))
 }
 
+fn drafts<File>(drafted: &mut BTreeMap<String, Arc<File>>, file: &str, draft: Option<File>) {
+    match draft {
+        Some(draft) => drafted.insert(file.to_owned(), Arc::new(draft)),
+        None => drafted.remove(file),
+    };
+}
+
+impl StoryDrafts {
+    pub fn drafts_a_story(&self, file: &str, draft: Option<StoryFile>) {
+        drafts(&mut self.0.lock().stories, file, draft);
+    }
+
+    pub fn drafts_a_cast(&self, file: &str, draft: Option<CastFile>) {
+        drafts(&mut self.0.lock().casts, file, draft);
+    }
+
+    fn story(&self, file: &str) -> Option<Arc<StoryFile>> {
+        self.0.lock().stories.get(file).cloned()
+    }
+
+    fn cast(&self, file: &str) -> Option<Arc<CastFile>> {
+        self.0.lock().casts.get(file).cloned()
+    }
+}
+
 impl StoryFiles {
     pub fn within(roots: Roots, watcher: &Watcher) -> Self {
         let (eye, written_again) = watcher.eye();
@@ -96,6 +131,12 @@ impl StoryFiles {
             }),
             ..Self::default()
         }
+    }
+
+    #[must_use]
+    pub fn drafted_by(mut self, drafts: &StoryDrafts) -> Self {
+        self.drafts = drafts.clone();
+        self
     }
 
     #[cfg(test)]
@@ -122,6 +163,12 @@ impl StoryFiles {
     }
 
     pub fn story(&mut self, file: &str, played: Option<&FilesPlayed>) -> Option<Arc<StoryFile>> {
+        if let Some(draft) = self.drafts.story(file) {
+            self.stories.remove(file);
+
+            return Some(draft);
+        }
+
         if let Some(known) = self.stories.get(file) {
             return known.clone();
         }
@@ -148,6 +195,12 @@ impl StoryFiles {
     pub fn cast(&mut self, file: &str, played: Option<&FilesPlayed>) -> Option<Arc<CastFile>> {
         if file.is_empty() {
             return None;
+        }
+
+        if let Some(draft) = self.drafts.cast(file) {
+            self.casts.remove(file);
+
+            return Some(draft);
         }
 
         if let Some(known) = self.casts.get(file) {

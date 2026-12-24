@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet, fmt};
 
 use egui::{
     Align2, Color32, CursorIcon, FontId, Id as Salt, Key, Pos2, Rect, Response, Role, Sense, Shape,
@@ -10,8 +10,8 @@ use laurus_scene::{
 };
 
 use super::{
-    Canvas, NEAR_A_LINE, NUDGED_BY, PORT, Pan, Place, any_is_pressed, distance_to, goes_by_keys,
-    within, words_within,
+    Canvas, NEAR_A_LINE, NUDGED_BY, PORT, Pan, Place, any_is_pressed, begins_before, distance_to,
+    goes_by_keys, within, words_within,
 };
 use crate::{
     aloud::{self, Shown, Thing},
@@ -19,7 +19,7 @@ use crate::{
     look,
 };
 
-const WIDE: f32 = 192.0;
+pub const WIDE: f32 = 192.0;
 pub const PICTURED: f32 = 48.0;
 const FOOT: f32 = 6.0;
 const FITTED: [f32; 2] = [0.46, 1.0];
@@ -36,34 +36,56 @@ const ROOM_FOR_A_MAP: Vec2 = vec2(360.0, 260.0);
 const STRIPE: f32 = 3.0;
 pub const ADDS_HERE: &str = "Add a node here…";
 pub const PASTES_HERE: &str = "Paste";
+pub const CUTS_THE_WIRE: &str = "Cut the wire";
 pub const OPENS_A_GROUP: &str = "Open the group";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Passes {
+    Value(Carries),
+    Onward,
+}
 
 pub struct Port {
     pub name: String,
     pub said: String,
-    pub carries: Carries,
+    pub passes: Passes,
     pub says: String,
     pub is_wired: bool,
 }
 
+pub struct Line {
+    pub says: String,
+    pub is_aside: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pictured {
+    pub texture: TextureId,
+    pub within: Rect,
+}
+
 pub struct Boxed<'a> {
     pub id: &'a Id,
-    pub title: &'a str,
+    pub title: Cow<'a, str>,
     pub lies: [f32; 2],
+    pub wide: f32,
+    pub lines: Vec<Line>,
+    pub begins: bool,
+    pub is_stood_on: bool,
     pub colour: Color32,
     pub icon: Icon,
-    pub picture: Option<TextureId>,
+    pub picture: Option<Pictured>,
     pub takes: Vec<Port>,
     pub gives: Vec<Port>,
     pub wrong: Option<String>,
-    pub opens: bool,
+    pub opens: Option<&'static str>,
     pub is_unread: Option<&'static str>,
 }
 
 pub struct Wire<'a> {
     pub from: (&'a Id, String),
     pub to: (&'a Id, &'a str),
-    pub carries: Carries,
+    pub passes: Passes,
     pub is_wrong: bool,
 }
 
@@ -73,6 +95,7 @@ pub struct Seen<'a> {
     pub wires: Vec<Wire<'a>>,
     pub chosen: &'a BTreeSet<Id>,
     pub foremost: Option<&'a Id>,
+    pub deeds: &'a [Deed],
     pub fits: &'a dyn Fn(&End, &Id, &str) -> bool,
 }
 
@@ -81,7 +104,7 @@ pub struct End {
     pub node: Id,
     pub port: String,
     pub is_given: bool,
-    pub carries: Carries,
+    pub passes: Passes,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +131,7 @@ pub enum Deed {
     Duplicates,
     Groups,
     Ungroups,
+    Begins,
     Removes,
 }
 
@@ -137,7 +161,7 @@ pub enum Asked {
         to: Id,
     },
     Cuts {
-        to: (Id, String),
+        at: (Id, String),
     },
     Adds {
         at: [f32; 2],
@@ -160,14 +184,45 @@ struct Plug<'a> {
     at: Pos2,
 }
 
+impl Pictured {
+    pub fn whole(texture: TextureId) -> Self {
+        Self {
+            texture,
+            within: Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+        }
+    }
+
+    pub fn squared(texture: TextureId, size: Vec2) -> Self {
+        let side = size.min_elem().max(1.0);
+        let share = vec2(side / size.x.max(1.0), side / size.y.max(1.0));
+
+        Self {
+            texture,
+            within: Rect::from_min_size(pos2((1.0 - share.x) * 0.5, 0.0), share),
+        }
+    }
+}
+
+impl End {
+    pub fn onward_from(node: &Id, port: String) -> Self {
+        Self {
+            node: node.clone(),
+            port,
+            is_given: true,
+            passes: Passes::Onward,
+        }
+    }
+}
+
 impl Deed {
-    pub const ALL: [Self; 5] = [
+    pub const OF_VALUES: [Self; 5] = [
         Self::Copies,
         Self::Duplicates,
         Self::Groups,
         Self::Ungroups,
         Self::Removes,
     ];
+    pub const OF_STORIES: [Self; 4] = [Self::Begins, Self::Copies, Self::Duplicates, Self::Removes];
 
     pub const fn said(self) -> &'static str {
         match self {
@@ -175,6 +230,7 @@ impl Deed {
             Self::Duplicates => "Duplicate",
             Self::Groups => "Group",
             Self::Ungroups => "Take the group apart",
+            Self::Begins => "Begin here",
             Self::Removes => "Delete",
         }
     }
@@ -185,7 +241,30 @@ impl Deed {
             Self::Duplicates => "Ctrl+D",
             Self::Groups => "Ctrl+G",
             Self::Ungroups => "Ctrl+Shift+G",
+            Self::Begins => "B",
             Self::Removes => "Delete",
+        }
+    }
+}
+
+impl Passes {
+    const fn is_owned_by_its_giver(self) -> bool {
+        matches!(self, Self::Onward)
+    }
+
+    const fn colour(self) -> Color32 {
+        match self {
+            Self::Value(carries) => colour_of(carries),
+            Self::Onward => look::TEXT,
+        }
+    }
+}
+
+impl fmt::Display for Passes {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Value(carries) => carries.fmt(formatter),
+            Self::Onward => formatter.write_str("what comes next"),
         }
     }
 }
@@ -205,10 +284,16 @@ pub const fn colour_of(carries: Carries) -> Color32 {
 
 impl Boxed<'_> {
     fn size(&self) -> Vec2 {
+        let rows = self.lines.len() + self.takes.len().max(self.gives.len());
+
         vec2(
-            WIDE,
-            HEAD as f32 + A_SOCKET as f32 * self.takes.len().max(self.gives.len()) as f32 + FOOT,
+            self.wide,
+            HEAD as f32 + A_SOCKET as f32 * rows as f32 + FOOT,
         )
+    }
+
+    fn row_of_a_port(&self, rect: Rect, zoom: f32, at: usize) -> Rect {
+        Self::row(rect, zoom, self.lines.len() + at)
     }
 
     fn row(rect: Rect, zoom: f32, at: usize) -> Rect {
@@ -221,7 +306,24 @@ impl Boxed<'_> {
     fn told(&self) -> String {
         let mut told = format!("{}, {}", self.id, self.title);
 
-        for port in &self.takes {
+        if self.begins {
+            told = format!("{told}, the story begins here");
+        }
+
+        for line in &self.lines {
+            told = format!("{told}, {}", line.says);
+        }
+
+        let given_onward = self
+            .gives
+            .iter()
+            .filter(|port| port.passes == Passes::Onward);
+        let taken = self
+            .takes
+            .iter()
+            .filter(|port| port.passes != Passes::Onward);
+
+        for port in taken.chain(given_onward) {
             told = format!("{told}, {} {}", port.said, port.says);
         }
 
@@ -245,13 +347,13 @@ fn plugs<'a>(drawn: &'a [Drawn<'a>], zoom: f32) -> Vec<Plug<'a>> {
                 of,
                 port,
                 is_given: false,
-                at: Boxed::row(*rect, zoom, at).left_center(),
+                at: of.row_of_a_port(*rect, zoom, at).left_center(),
             });
             let given = of.gives.iter().enumerate().map(|(at, port)| Plug {
                 of,
                 port,
                 is_given: true,
-                at: Boxed::row(*rect, zoom, at).right_center(),
+                at: of.row_of_a_port(*rect, zoom, at).right_center(),
             });
 
             taken.chain(given)
@@ -381,8 +483,8 @@ pub fn graph(
             id: drawn.of.id,
             at: drawn.rect,
             lies: Some(drawn.of.lies),
-            begins: false,
-            opens: drawn.of.opens,
+            begins: drawn.of.begins,
+            opens: drawn.of.opens.is_some(),
         })
         .collect();
     let steered = goes_by_keys(ui, (&stop, seen.foremost), canvas, &places);
@@ -457,7 +559,7 @@ fn wires(
         let colour = if wire.is_wrong {
             look::WRONG
         } else {
-            colour_of(wire.carries)
+            wire.passes.colour()
         };
         let is_dim = !is_chosen && !seen.chosen.is_empty() && !wire.is_wrong;
         let wide = look::RULE * canvas.zoom.clamp(0.5, 1.0);
@@ -493,7 +595,11 @@ fn wires(
     };
 
     let cut = || Asked::Cuts {
-        to: (wire.to.0.clone(), wire.to.1.to_owned()),
+        at: if wire.passes.is_owned_by_its_giver() {
+            (wire.from.0.clone(), wire.from.1.clone())
+        } else {
+            (wire.to.0.clone(), wire.to.1.to_owned())
+        },
     };
 
     if background.double_clicked() || ui.input(|input| input.key_pressed(Key::Delete)) {
@@ -519,7 +625,11 @@ fn plate(ui: &Ui, canvas: &Canvas, drawn: &Drawn<'_>, (is_chosen, is_hovered): (
         look::RAISED
     };
 
-    if of.opens {
+    if of.begins {
+        begins_before(&painter, rect.left_center(), zoom);
+    }
+
+    if of.opens.is_some() {
         painter.rect(
             rect.translate(Vec2::splat(super::STACKED * zoom)),
             look::ROUND,
@@ -544,6 +654,11 @@ fn plate(ui: &Ui, canvas: &Canvas, drawn: &Drawn<'_>, (is_chosen, is_hovered): (
         Some(look::WRONG)
     } else {
         is_chosen.then_some(look::ACCENT)
+    };
+    let edge = if of.is_stood_on {
+        Some(look::SUCCESS)
+    } else {
+        edge
     };
 
     if let Some(edge) = edge {
@@ -575,11 +690,11 @@ fn head_of(ui: &Ui, canvas: &Canvas, drawn: &Drawn<'_>, is_chosen: bool) {
     painter.rect_filled(pictured, look::NESTED, look::INPUT);
 
     match of.picture.filter(|_| zoom >= LEAST_ZOOM_WITH_PICTURES) {
-        Some(texture) => {
+        Some(Pictured { texture, within }) => {
             painter.image(
                 texture,
                 pictured.shrink(look::TIGHT * zoom),
-                Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+                within,
                 Color32::WHITE,
             );
         }
@@ -596,7 +711,7 @@ fn head_of(ui: &Ui, canvas: &Canvas, drawn: &Drawn<'_>, is_chosen: bool) {
     if let Some(size) = type_no_smaller(canvas, look::BODY, LEAST_TYPE_OF_A_HEAD) {
         let tone = if is_chosen { look::BRIGHT } else { look::TEXT };
 
-        words_within(ui, beside.with_max_y(middle), clip, of.title, size, tone);
+        words_within(ui, beside.with_max_y(middle), clip, &of.title, size, tone);
     }
 
     if let Some(size) = type_no_smaller(canvas, look::SMALL_TYPE, LEAST_TYPE_OF_A_HEAD) {
@@ -638,15 +753,35 @@ fn rows_of(ui: &Ui, canvas: &Canvas, drawn: &Drawn<'_>) {
     };
     let aside = look::SPACE * zoom;
 
-    for at in 0..of.takes.len().max(of.gives.len()) {
+    for (at, line) in of.lines.iter().enumerate() {
         let row = Boxed::row(*rect, zoom, at).shrink2(vec2(aside, 0.0));
+        let tone = if line.is_aside { look::DIM } else { look::TEXT };
+
+        words_within(ui, row, clip, &line.says, size, tone);
+    }
+
+    for at in 0..of.takes.len().max(of.gives.len()) {
+        let row = of.row_of_a_port(*rect, zoom, at).shrink2(vec2(aside, 0.0));
         let mut left = row;
 
         if let Some(port) = of.gives.get(at) {
             let given = (port.said.as_str(), size, look::QUIET);
-            let said = says_beside(ui, (row, clip), Align2::RIGHT_CENTER, given);
 
-            left.max.x = said.min.x - look::PAD * zoom;
+            if port.passes == Passes::Onward {
+                let taken = of.takes.get(at).map_or(0.0, |port| {
+                    super::width_of(ui, &port.said, size) + look::PAD
+                });
+                let room = row.with_min_x(row.min.x + taken);
+                let wide = super::width_of(ui, &port.said, size).min(room.width());
+
+                let within = room.with_min_x(room.max.x - wide - 1.0);
+
+                words_within(ui, within, clip, &port.said, size, look::QUIET);
+            } else {
+                let said = says_beside(ui, (row, clip), Align2::RIGHT_CENTER, given);
+
+                left.max.x = said.min.x - look::PAD * zoom;
+            }
         }
 
         if let Some(port) = of.takes.get(at) {
@@ -692,7 +827,7 @@ fn node(
 
     let adds = ui.input(|input| input.modifiers.shift || input.modifiers.command);
 
-    if response.double_clicked() && of.opens {
+    if response.double_clicked() && of.opens.is_some() {
         asked.push(Asked::Open(id.clone()));
     } else if response.clicked() {
         asked.push(Asked::Choose {
@@ -758,12 +893,14 @@ fn node(
     }
 
     response.context_menu(|ui| {
-        if of.opens && ui.button(OPENS_A_GROUP).clicked() {
+        if let Some(opens) = of.opens
+            && ui.button(opens).clicked()
+        {
             asked.push(Asked::Open(id.clone()));
         }
 
-        for deed in Deed::ALL {
-            if deed == Deed::Ungroups && !of.opens {
+        for deed in seen.deeds.iter().copied() {
+            if deed == Deed::Ungroups && of.opens.is_none() {
                 continue;
             }
 
@@ -806,16 +943,18 @@ fn ports(
                 Sense::CLICK | Sense::DRAG,
             )
             .on_hover_cursor(CursorIcon::Crosshair)
-            .on_hover_text(format!("{}: {}", plug.port.said, plug.port.carries));
+            .on_hover_text(format!("{}: {}", plug.port.said, plug.port.passes));
 
         if response.drag_started() {
             *held = Some(begins_a_wire(seen, plug));
         }
 
         response.context_menu(|ui| {
-            if !plug.is_given && plug.port.is_wired && ui.button("Cut the wire").clicked() {
+            let owns_a_wire = plug.is_given == plug.port.passes.is_owned_by_its_giver();
+
+            if owns_a_wire && plug.port.is_wired && ui.button(CUTS_THE_WIRE).clicked() {
                 asked.push(Asked::Cuts {
-                    to: (plug.of.id.clone(), plug.port.name.clone()),
+                    at: (plug.of.id.clone(), plug.port.name.clone()),
                 });
             }
         });
@@ -824,7 +963,7 @@ fn ports(
             continue;
         }
 
-        let colour = colour_of(plug.port.carries);
+        let colour = plug.port.passes.colour();
         let is_taker = led.as_ref().is_some_and(|end| {
             end.is_given != plug.is_given && (seen.fits)(end, plug.of.id, &plug.port.name)
         });
@@ -840,11 +979,9 @@ fn ports(
         } else {
             round
         };
-        let fill = if plug.is_given || plug.port.is_wired {
-            colour
-        } else {
-            look::PANEL
-        };
+        let is_filled = plug.port.is_wired || plug.is_given && plug.port.passes != Passes::Onward;
+
+        let fill = if is_filled { colour } else { look::PANEL };
 
         ui.painter_at(clip)
             .circle(plug.at, round, fill, Stroke::new(look::RULE * 0.75, colour));
@@ -856,7 +993,7 @@ fn begins_a_wire(seen: &Seen<'_>, plug: &Plug<'_>) -> Held {
     let wired = seen
         .wires
         .iter()
-        .filter(|_| !plug.is_given)
+        .filter(|_| !plug.is_given && plug.port.passes != Passes::Onward)
         .find(|wire| wire.to == (plug.of.id, plug.port.name.as_str()));
 
     match wired {
@@ -865,7 +1002,7 @@ fn begins_a_wire(seen: &Seen<'_>, plug: &Plug<'_>) -> Held {
                 node: wire.from.0.clone(),
                 port: wire.from.1.clone(),
                 is_given: true,
-                carries: wire.carries,
+                passes: wire.passes,
             },
             was_at: Some(of(&plug.port.name)),
         },
@@ -875,7 +1012,7 @@ fn begins_a_wire(seen: &Seen<'_>, plug: &Plug<'_>) -> Held {
                 node: plug.of.id.clone(),
                 port: plug.port.name.clone(),
                 is_given: plug.is_given,
-                carries: plug.port.carries,
+                passes: plug.port.passes,
             },
             was_at: None,
         },
@@ -912,7 +1049,7 @@ fn is_wired(
         ui.painter_at(canvas.shown_in).add(Shape::CubicBezier(curve(
             ends,
             canvas.zoom,
-            Stroke::new(look::RULE, colour_of(end.carries)),
+            Stroke::new(look::RULE, end.passes.colour()),
         )));
     }
 
@@ -936,7 +1073,7 @@ fn is_wired(
             return;
         }
 
-        asked.extend(was_at.map(|to| Asked::Cuts { to }));
+        asked.extend(was_at.map(|at| Asked::Cuts { at }));
         asked.push(if end.is_given {
             Asked::Joins {
                 from: own,
@@ -952,8 +1089,8 @@ fn is_wired(
         return;
     }
 
-    if let Some(to) = was_at {
-        asked.push(Asked::Cuts { to });
+    if let Some(at) = was_at {
+        asked.push(Asked::Cuts { at });
     }
 
     let over = drawn.iter().find(|drawn| drawn.rect.contains(pointer));

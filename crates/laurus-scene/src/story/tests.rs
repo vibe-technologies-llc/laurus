@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use super::{CastFile, Does, Fault, Line, Node, Sets, StoryFile};
+use super::{
+    Answer, CastFile, Does, Fault, Line, MOST_ANSWERS, Node, NotTold, Person, Sets, StoryFile, Way,
+};
 use crate::{error::Error, id::Id, nodes::Misread, value::Value};
 
 pub const PROMISE: &str = r#"laurus = "story"
@@ -326,4 +328,235 @@ fn an_empty_line_is_written_as_nothing_more_than_that_it_is_there() {
         StoryFile::read(&story.written()).expect("the same story"),
         story
     );
+}
+
+fn promise() -> StoryFile {
+    StoryFile::read(PROMISE).expect("a story")
+}
+
+#[test]
+fn a_story_is_made_from_nothing_by_adding_nodes_and_joining_them() {
+    let [talk, mut question, ..] = Does::begun();
+    let mut story = StoryFile::default();
+
+    let first = question.adds_an_answer().expect("a first answer");
+    let second = question.adds_an_answer().expect("a second answer");
+    let greets = story
+        .adds(Node::at(0.0, 0.0, talk.clone()), "talk")
+        .expect("a talk");
+    let asks = story
+        .adds(Node::at(280.0, 0.0, question), "question")
+        .expect("a question");
+    let leaves = story
+        .adds(Node::at(560.0, 0.0, talk), "talk")
+        .expect("another talk");
+
+    story
+        .joins((&greets, &Way::Then), Some(&asks))
+        .expect("a wire");
+    story
+        .joins((&asks, &Way::Answered(second.clone())), Some(&leaves))
+        .expect("a wire of an answer");
+
+    assert_eq!(story.begins, Some(id("talk")));
+    assert_eq!((leaves.as_str(), first.as_str()), ("talk-2", "answer"));
+    assert_eq!(second, id("answer-2"));
+    assert_eq!(
+        story.nodes[&asks].does.ways(),
+        [
+            (Way::Answered(first), None),
+            (Way::Answered(second), Some(&leaves)),
+            (Way::Then, None),
+        ]
+    );
+    assert_eq!(
+        StoryFile::read(&story.written()).expect("the same story"),
+        story
+    );
+}
+
+#[test]
+fn a_wire_that_cannot_be_is_refused_and_the_story_stays() {
+    let mut story = promise();
+
+    assert_eq!(
+        story.joins((&id("greets"), &Way::Then), Some(&id("nobody"))),
+        Err(NotTold::IsNotThere)
+    );
+    assert_eq!(
+        story.joins((&id("greets"), &Way::Otherwise), Some(&id("asks"))),
+        Err(NotTold::LeadsNowhere)
+    );
+    assert_eq!(
+        story.joins((&id("leaves"), &Way::Then), Some(&id("asks"))),
+        Err(NotTold::LeadsNowhere)
+    );
+    assert_eq!(story, promise());
+}
+
+#[test]
+fn every_way_is_known_by_its_name() {
+    let ways = [Way::Then, Way::Otherwise, Way::Answered(id("yes"))];
+
+    for way in ways {
+        assert_eq!(Way::named(&way.name()), Some(way));
+    }
+
+    assert_eq!(Way::named("in"), None);
+    assert_eq!(Way::named("answer:Yes!"), None);
+}
+
+#[test]
+fn what_led_to_a_node_follows_its_name_and_is_cut_as_it_goes() {
+    let mut story = promise();
+
+    let called = story.calls(&id("greets"), "hails").expect("a name");
+
+    story.calls(&id("asks"), "wonders").expect("a name");
+
+    assert_eq!(story.begins, Some(called.clone()));
+    assert_eq!(story.nodes[&called].does.leads_to(), [&id("wonders")]);
+    assert_eq!(
+        story.calls(&called, "wonders"),
+        Err(NotTold::IsTaken),
+        "two nodes are called the same"
+    );
+    assert_eq!(story.calls(&called, "Hails!"), Err(NotTold::IsNoName));
+
+    story.removes(&BTreeSet::from([called, id("leaves")]));
+
+    assert_eq!(story.begins, None);
+    assert_eq!(story.faults(), [Fault::BeginsNowhere]);
+    assert!(story.nodes[&id("watches")].does.leads_to().is_empty());
+}
+
+#[test]
+fn nodes_taken_in_from_a_copy_are_joined_among_themselves_alone() {
+    let mut story = promise();
+
+    let copied = story.copies(&BTreeSet::from([id("weighs"), id("marks")]));
+
+    let taken = story.takes_in(&copied, [10.0, 20.0]).expect("room");
+
+    assert_eq!(taken, BTreeSet::from([id("marks-2"), id("weighs-2")]));
+    assert_eq!(story.nodes.len(), 10);
+    assert_eq!(
+        story.nodes[&id("weighs-2")].does.ways(),
+        [(Way::Then, None), (Way::Otherwise, Some(&id("marks-2")))]
+    );
+    assert_eq!(story.nodes[&id("marks-2")].x, 10.0);
+    assert_eq!(story.begins, promise().begins);
+}
+
+#[test]
+fn a_question_holds_no_more_answers_than_can_be() {
+    let mut question = Does::begun()[1].clone();
+
+    for _ in 0..MOST_ANSWERS {
+        question.adds_an_answer().expect("room for an answer");
+    }
+
+    assert_eq!(question.adds_an_answer(), Err(NotTold::TooManyAnswers));
+}
+
+#[test]
+fn what_two_change_of_a_story_is_kept_of_both() {
+    let before = promise();
+    let (mut mine, mut theirs) = (before.clone(), before.clone());
+    let asks = id("asks");
+
+    mine.nodes.get_mut(&asks).expect("it asks").x = 900.0;
+    mine.removes(&BTreeSet::from([id("opens")]));
+    theirs
+        .joins((&asks, &Way::Then), Some(&id("marks")))
+        .expect("a wire");
+    theirs.calls(&id("leaves"), "goes").expect("a name");
+    theirs.cast = "others.toml".to_owned();
+
+    let together = mine.taking_what_changed(&before, &theirs);
+
+    assert_eq!(together.cast, "others.toml");
+    assert_eq!(together.nodes[&asks].x, 900.0);
+    assert_eq!(
+        together.nodes[&asks].does.ways().last(),
+        Some(&(Way::Then, Some(&id("marks"))))
+    );
+    assert!(together.nodes.contains_key(&id("goes")));
+    assert!(!together.nodes.contains_key(&id("opens")));
+    assert!(!together.nodes.contains_key(&id("leaves")));
+}
+
+#[test]
+fn a_node_another_made_of_another_kind_is_taken_whole() {
+    let before = promise();
+    let (mut mine, mut theirs) = (before.clone(), before.clone());
+    let pays = id("pays");
+
+    mine.nodes.get_mut(&pays).expect("it pays").x = 7.0;
+    theirs.nodes.get_mut(&pays).expect("it pays").does = Does::Told {
+        word: "paid".to_owned(),
+        to: None,
+    };
+
+    assert_eq!(
+        mine.taking_what_changed(&before, &theirs).nodes[&pays],
+        theirs.nodes[&pays]
+    );
+}
+
+#[test]
+fn what_two_change_of_a_cast_is_kept_of_both() {
+    let before = CastFile::read(PEOPLE).expect("a cast");
+    let (mut mine, mut theirs) = (before.clone(), before.clone());
+
+    mine.people.get_mut(&id("mira")).expect("mira").name = "Mira of the gate".to_owned();
+    mine.adds(Person::default(), "The Smith").expect("room");
+    theirs.people.get_mut(&id("mira")).expect("mira").group = "far".to_owned();
+    theirs.people.remove(&id("guard"));
+
+    let together = mine.taking_what_changed(&before, &theirs);
+    let mira = &together.people[&id("mira")];
+
+    assert_eq!(
+        (mira.name.as_str(), mira.group.as_str()),
+        ("Mira of the gate", "far")
+    );
+    assert!(together.people.contains_key(&id("the-smith")));
+    assert!(!together.people.contains_key(&id("guard")));
+}
+
+#[test]
+fn a_person_or_a_mood_called_anew_is_followed_by_who_speaks() {
+    let mut story = promise();
+    let mut cast = CastFile::read(PEOPLE).expect("a cast");
+    let (mira, greets) = (id("mira"), id("greets"));
+
+    let elder = cast.calls(&mira, "elder").expect("a name");
+
+    assert!(story.has_a_person_called(&mira, &elder));
+    assert!(!story.has_a_person_called(&mira, &elder));
+    assert!(cast.people.contains_key(&elder) && !cast.people.contains_key(&mira));
+    assert_eq!(cast.calls(&elder, "guard"), Err(NotTold::IsTaken));
+
+    let person = cast.people.get_mut(&elder).expect("the elder");
+    let calm = person
+        .calls_a_mood(&id("glad"), "calm")
+        .expect("another name");
+
+    assert!(story.has_a_mood_called((&elder, &id("glad")), &calm));
+
+    let spoken = story.nodes[&greets].does.spoken()[0];
+
+    assert_eq!(
+        (spoken.who.as_ref(), spoken.mood.as_str()),
+        (Some(&elder), "calm")
+    );
+}
+
+#[test]
+fn an_answer_begins_with_nothing_but_its_id() {
+    let answer = Answer::called(id("yes"));
+
+    assert!(answer.says.is_empty() && answer.key.is_empty() && answer.when.is_empty());
+    assert_eq!(answer.to, None);
 }

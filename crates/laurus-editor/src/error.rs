@@ -178,6 +178,50 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
     EffectOfSomebodyElse { path: PathBuf },
+    #[error("there is no story {file}, beside the scene, in the project or among the sources")]
+    NoSuchStory { file: String },
+    #[error("the story could not be read from {}", path.display())]
+    ReadingAStory {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is no story that makes sense", path.display())]
+    NoStory {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_scene::Error>,
+    },
+    #[error("the story could not be saved as {}", path.display())]
+    SavingAStory {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    StoryOfSomebodyElse { path: PathBuf },
+    #[error("there is no cast {file}, beside the scene, in the project or among the sources")]
+    NoSuchCast { file: String },
+    #[error("the cast could not be read from {}", path.display())]
+    ReadingACast {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is no cast that makes sense", path.display())]
+    NoCast {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_scene::Error>,
+    },
+    #[error("the cast could not be saved as {}", path.display())]
+    SavingACast {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    CastOfSomebodyElse { path: PathBuf },
     #[error("the values a project shares could not be read from {}", path.display())]
     ReadingSharedValues {
         path: PathBuf,

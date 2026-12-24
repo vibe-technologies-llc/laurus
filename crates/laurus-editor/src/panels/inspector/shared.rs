@@ -2,7 +2,12 @@ use egui::{Id as Salt, RichText, ScrollArea, Ui};
 use laurus_core::SharedKind;
 use laurus_scene::{Kind, SharedIs, SharedValue, Value, may_name_a_shared_value};
 
-use super::{headline_in, material::name_of, noded::Row, picker, within};
+use super::{
+    headline_in,
+    material::name_of,
+    noded::{NODE, Row},
+    picker, within,
+};
 use crate::{
     bench::{Ask, Bench},
     glyph::Icon,
@@ -59,6 +64,7 @@ fn of_the_value(ui: &mut Ui, bench: &Bench, name: &str, value: &SharedValue) -> 
     };
 
     let shown = Row {
+        part: NODE,
         name,
         said: name,
         kind,
@@ -81,6 +87,7 @@ fn of_the_value(ui: &mut Ui, bench: &Bench, name: &str, value: &SharedValue) -> 
 fn a_number(ui: &mut Ui, bench: &Bench, said: &str, wide: f32, held: f64) -> Option<f64> {
     row(ui, said, wide, |ui| {
         let shown = Row {
+            part: NODE,
             name: said,
             said,
             kind: number([-FARTHEST, FARTHEST]),
@@ -178,6 +185,7 @@ fn of_what_it_is(
 
     let hint = row(ui, "Hint", wide, |ui| {
         let shown = Row {
+            part: NODE,
             name: "hint",
             said: "Hint",
             kind: Kind::Text,

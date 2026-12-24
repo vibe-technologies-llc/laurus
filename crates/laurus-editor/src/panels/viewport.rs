@@ -1451,6 +1451,7 @@ impl Viewport {
                 | Goes::IntoAMaterial { .. }
                 | Goes::IntoAValue { .. }
                 | Goes::IntoANode { .. }
+                | Goes::IntoAStory { .. }
                 | Goes::AmongTheNodes { .. }
                 | Goes::IsWorn { .. }
                 | Goes::ToTheTree { .. }

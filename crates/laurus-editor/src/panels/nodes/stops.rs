@@ -14,7 +14,10 @@ use crate::{
     colour::Shades,
     glyph::Icon,
     look,
-    panels::{canvas::side::title, inspector::noded::Row},
+    panels::{
+        canvas::side::title,
+        inspector::noded::{NODE, Row},
+    },
 };
 
 pub const ADDS_A_STOP: &str = "Add a stop";
@@ -680,6 +683,7 @@ pub fn show(
 
                     if are_colours {
                         let row = Row {
+                            part: NODE,
                             name: STOPS,
                             said: &format!("{named} colour"),
                             kind: Kind::Colour,

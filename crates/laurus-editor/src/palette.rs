@@ -253,6 +253,7 @@ fn goes(bench: &mut Bench, context: &Context, goes: Goes) {
             (Kind::Script | Kind::Shader, _) => bench.asks.push(Ask::OpenScript(found.file)),
             (Kind::Material, _) => bench.asks.push(Ask::OpenMaterial(found.file)),
             (Kind::Effect, _) => bench.asks.push(Ask::OpenNodes(found.file)),
+            (Kind::Story, _) => bench.asks.push(Ask::OpenStory(found.file)),
             (Kind::Values, _) => bench.asks.push(Ask::OpenShared(Some(found.file))),
             _ => bench.asks.push(Ask::Reveal(found.file)),
         },

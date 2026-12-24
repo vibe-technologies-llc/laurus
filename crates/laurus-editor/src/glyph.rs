@@ -134,7 +134,7 @@ const PARTS: [(&str, Icon); 126] = [
     ("cue", Icon::Sound),
     ("line", Icon::Words),
     ("prompt", Icon::Messages),
-    ("story", Icon::Messages),
+    ("story", Icon::Talk),
     ("lane", Icon::Key),
     ("sets", Icon::List),
 ];
@@ -226,6 +226,7 @@ icons! {
     Flag,
     Mind,
     Messages,
+    Talk,
     Notice,
     Warning,
     Failure,
@@ -831,6 +832,19 @@ impl Icon {
                 [-8, 6],
                 [-12, 6],
             ])],
+            Self::Talk => &[
+                Loop(&[
+                    [-12, -10],
+                    [12, -10],
+                    [12, 6],
+                    [-2, 6],
+                    [-8, 12],
+                    [-8, 6],
+                    [-12, 6],
+                ]),
+                Line(&[[-6, -6], [6, -6]]),
+                Line(&[[-6, 0], [2, 0]]),
+            ],
             Self::Gauge => &[
                 Arc([0, 6], 12, [180, 360]),
                 Line(&[[-12, 6], [12, 6]]),

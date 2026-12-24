@@ -20,10 +20,11 @@ use crate::{
     bench::{Ask, CODE},
     coding::Known,
     panels::{
+        canvas::adding::SOUGHT,
         inspector::material::OPENS_ITS_NODES,
         nodes::{
             GOES_BACK, MAKES_IT_OF_NODES, SHOWS_THE_SLANG, TAKES_IT_OVER, TAKES_IT_OVER_NOW,
-            adding::SOUGHT, side::wires_to,
+            side::wires_to,
         },
     },
 };
@@ -182,7 +183,7 @@ impl Driven {
         self.frame(&[]);
 
         assert!(self.editor.bench.noding.is_worked_in);
-        assert!(self.editor.bench.noding.chosen.is_empty());
+        assert!(self.editor.bench.noding.picked.chosen.is_empty());
     }
 
     fn undoes(&mut self) {
@@ -302,7 +303,10 @@ fn nodes_are_worked_on_by_keys_alone() {
     driven.frame(&[]);
 
     assert_eq!(driven.a_node("cells").is, Sort::Cells);
-    assert_eq!(driven.editor.bench.noding.foremost, Some(id("cells")));
+    assert_eq!(
+        driven.editor.bench.noding.picked.foremost,
+        Some(id("cells"))
+    );
     assert!(
         driven.editor.bench.noding.is_worked_in,
         "the canvas is stood on again"
@@ -319,11 +323,11 @@ fn nodes_are_worked_on_by_keys_alone() {
     driven.press_with_control(Key::KeyD);
 
     assert_eq!(driven.nodes().count(), 6);
-    assert_eq!(driven.editor.bench.noding.chosen.len(), 1);
+    assert_eq!(driven.editor.bench.noding.picked.chosen.len(), 1);
 
     driven.press_with_control(Key::KeyA);
 
-    assert_eq!(driven.editor.bench.noding.chosen.len(), 6);
+    assert_eq!(driven.editor.bench.noding.picked.chosen.len(), 6);
 
     driven.editor.bench.noding.chooses(&id("wear"), false);
     driven.editor.bench.noding.chooses(&id("moss"), true);
@@ -333,6 +337,7 @@ fn nodes_are_worked_on_by_keys_alone() {
         .editor
         .bench
         .noding
+        .picked
         .foremost
         .clone()
         .expect("a group");
@@ -349,7 +354,7 @@ fn nodes_are_worked_on_by_keys_alone() {
     driven.frame(&[]);
 
     assert_eq!(driven.editor.bench.noding.within, []);
-    assert_eq!(driven.editor.bench.noding.foremost, Some(group));
+    assert_eq!(driven.editor.bench.noding.picked.foremost, Some(group));
 
     driven.press_with(CONTROL_AND_SHIFT, Key::KeyG);
 
@@ -388,7 +393,7 @@ fn a_wire_is_joined_and_cut_without_a_pointer_and_heard_by_a_screen_reader() {
 
     driven.asks_of("look, Surface", Action::Click);
 
-    assert_eq!(driven.editor.bench.noding.foremost, Some(id("look")));
+    assert_eq!(driven.editor.bench.noding.picked.foremost, Some(id("look")));
 
     driven.asks_of(&wires_to("Roughness"), Action::Click);
     driven.asks_of("wear, a number", Action::Click);
@@ -509,7 +514,14 @@ fn a_picture_dropped_or_pasted_becomes_a_node_with_what_it_holds_guessed() {
     driven.frame(&[dropped(nowhere, &[&rough])]);
     driven.until("it is a node", |driven| driven.nodes().count() == 5);
 
-    let brought = driven.editor.bench.noding.foremost.clone().expect("a node");
+    let brought = driven
+        .editor
+        .bench
+        .noding
+        .picked
+        .foremost
+        .clone()
+        .expect("a node");
     let node = driven.a_node(brought.as_str());
 
     assert_eq!(node.is, Sort::Picture);
@@ -521,7 +533,14 @@ fn a_picture_dropped_or_pasted_becomes_a_node_with_what_it_holds_guessed() {
     driven.frame(&[]);
     driven.frame(&[]);
 
-    let pasted = driven.editor.bench.noding.foremost.clone().expect("a node");
+    let pasted = driven
+        .editor
+        .bench
+        .noding
+        .picked
+        .foremost
+        .clone()
+        .expect("a node");
     let node = driven.a_node(pasted.as_str()).clone();
 
     assert_eq!(driven.nodes().count(), 6);
@@ -721,7 +740,10 @@ fn a_node_called_anew_takes_its_wires_with_it() {
     driven.editor.bench.calls_a_node(&id("moss"), "lichen");
 
     assert_eq!(driven.wire("look", "colour").as_deref(), Some("lichen"));
-    assert_eq!(driven.editor.bench.noding.foremost, Some(id("lichen")));
+    assert_eq!(
+        driven.editor.bench.noding.picked.foremost,
+        Some(id("lichen"))
+    );
 
     driven.editor.bench.calls_a_node(&id("lichen"), "look");
 
@@ -746,7 +768,7 @@ fn what_is_framed_with_shift_is_chosen() {
     driven.frame(&[button(Button::Left, Press::Released)]);
     driven.frame(&[Event::Modified(Modifiers::default())]);
 
-    let chosen: Vec<&Id> = driven.editor.bench.noding.chosen.iter().collect();
+    let chosen: Vec<&Id> = driven.editor.bench.noding.picked.chosen.iter().collect();
 
     assert_eq!(chosen, [&id("moss"), &id("wear")]);
 }

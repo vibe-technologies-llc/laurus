@@ -1,6 +1,8 @@
 mod cast;
+mod edited;
 mod faults;
 mod fields;
+mod merged;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -10,6 +12,7 @@ use toml::Table;
 
 pub use self::{
     cast::{CastFile, MOST_MOODS, MOST_PEOPLE, Person},
+    edited::{NotTold, Way, renaming},
     faults::Fault,
     fields::{LONGEST_NAME, LONGEST_WORDS},
 };
@@ -439,7 +442,7 @@ impl Does {
         }
     }
 
-    fn spoken_mut(&mut self) -> Vec<&mut Spoken> {
+    pub fn spoken_mut(&mut self) -> Vec<&mut Spoken> {
         match self {
             Self::Talk { lines, .. } => lines.iter_mut().map(|line| &mut line.spoken).collect(),
             Self::Question { asks, .. } => vec![asks],

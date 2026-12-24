@@ -6,12 +6,12 @@ use std::{
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_scene::{EffectFile, MaterialFile, SharedFile};
+use laurus_scene::{CastFile, EffectFile, MaterialFile, SharedFile, StoryFile};
 
 use super::what_is_at;
 use crate::error::{Error, Result};
 
-const MOST_BYTES: u64 = 1 << 20;
+const MOST_BYTES: u64 = 4 << 20;
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 
 pub trait OwnFile: Clone + Default + PartialEq {
@@ -153,6 +153,68 @@ impl OwnFile for SharedFile {
 
     fn is_of_somebody_else(path: &Path) -> Error {
         Error::SharedValuesOfSomebodyElse {
+            path: path.to_owned(),
+        }
+    }
+}
+
+impl OwnFile for StoryFile {
+    fn read(path: &Path) -> Result<Self> {
+        let text = text_at(path).map_err(|source| Error::ReadingAStory {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        Self::read(&text).map_err(|source| Error::NoStory {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingAStory {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::StoryOfSomebodyElse {
+            path: path.to_owned(),
+        }
+    }
+}
+
+impl OwnFile for CastFile {
+    fn read(path: &Path) -> Result<Self> {
+        let text = text_at(path).map_err(|source| Error::ReadingACast {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        Self::read(&text).map_err(|source| Error::NoCast {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingACast {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::CastOfSomebodyElse {
             path: path.to_owned(),
         }
     }

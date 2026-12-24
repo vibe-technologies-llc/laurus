@@ -309,6 +309,8 @@ impl Editor {
                 materials: document.changed_materials(),
                 effects: document.changed_effects(),
                 shared: document.changed_shared_values(),
+                stories: document.changed_stories(),
+                casts: document.changed_casts(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
 
@@ -474,6 +476,7 @@ impl Editor {
                 .and_then(|kind| match kind {
                     FileKind::Material => Some(Ask::OpenMaterial(word.to_owned())),
                     FileKind::Effect => Some(Ask::OpenNodes(word.to_owned())),
+                    FileKind::Story => Some(Ask::OpenStory(word.to_owned())),
                     _ => None,
                 });
 
@@ -863,6 +866,10 @@ impl Editor {
                 self.bench.asks.push(Ask::OpenNodes(at.file.clone()));
             }
 
+            (Some(FileKind::Story), _) => {
+                self.bench.asks.push(Ask::OpenStory(at.file.clone()));
+            }
+
             (Some(FileKind::Values), _) => {
                 self.bench.asks.push(Ask::OpenShared(Some(at.file.clone())));
             }
@@ -1136,6 +1143,16 @@ impl Editor {
             Ask::OpenNodes(file) => {
                 self.bench.opens_the_nodes(&file);
                 self.brings_up = Some(Pane::Nodes);
+            }
+
+            Ask::OpenStory(file) => {
+                self.bench.opens_a_story(&file);
+                self.brings_up = Some(Pane::Story);
+            }
+
+            Ask::OpenCutscene(id) => {
+                self.bench.choose(&id, false);
+                self.brings_up = Some(Pane::Timeline);
             }
 
             Ask::Save => {
@@ -2250,6 +2267,7 @@ impl Editor {
         panels.mind.is_shown = false;
         panels.nodes.is_shown = false;
         panels.nodes.playing.is_out_of_sight();
+        panels.story.is_shown = false;
         panels.timeline.is_shown = false;
         bench.clipping.begins_a_frame();
 
@@ -2272,6 +2290,7 @@ impl Editor {
 
             bench.files_worked_in.clear();
             bench.noding.is_worked_in = false;
+            bench.storying.is_worked_in = false;
             bench.noding.stops_are_worked_on = false;
 
             bench
@@ -2625,6 +2644,22 @@ impl Overseer for Editor {
                 }
 
                 watched.stage.drafts_an_effect(&file, draft);
+            }
+
+            for (file, draft) in document.take_what_is_drafted_of_stories() {
+                for stage in self.together.stages() {
+                    stage.drafts_a_story(&file, draft.clone());
+                }
+
+                watched.stage.drafts_a_story(&file, draft);
+            }
+
+            for (file, draft) in document.take_what_is_drafted_of_casts() {
+                for stage in self.together.stages() {
+                    stage.drafts_a_cast(&file, draft.clone());
+                }
+
+                watched.stage.drafts_a_cast(&file, draft);
             }
 
             for (file, draft) in document.take_what_is_drafted_of_what_is_shared() {

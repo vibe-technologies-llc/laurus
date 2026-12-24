@@ -67,18 +67,19 @@ impl fmt::Display for NotDone {
     }
 }
 
-fn numbered(like: &str, is_free: impl Fn(&str) -> bool) -> Option<Id> {
+pub fn free_name(like: &str, most: usize, is_taken: impl Fn(&Id) -> bool) -> Option<Id> {
+    let like = kept_as_a_name(like);
     let stem = like.trim_end_matches(|last: char| last.is_ascii_digit());
     let stem = stem.trim_end_matches('-');
     let stem = if may_name_a_node(stem) { stem } else { "node" };
 
-    [like.to_owned()]
+    [like.clone()]
         .into_iter()
         .filter(|name| may_name_a_node(name))
         .chain([stem.to_owned()])
-        .chain((2..=MOST_NODES * 2).map(|number| format!("{stem}-{number}")))
-        .find(|name| is_free(name))
-        .and_then(|name| Id::new(&name))
+        .chain((2..=most * 2).map(|number| format!("{stem}-{number}")))
+        .filter_map(|name| Id::new(&name))
+        .find(|id| !is_taken(id))
 }
 
 fn kept_as_a_name(text: &str) -> String {
@@ -196,9 +197,7 @@ impl Nodes {
     }
 
     pub fn free_name(&self, like: &str) -> Option<Id> {
-        numbered(&kept_as_a_name(like), |name| {
-            Id::new(name).is_some_and(|id| !self.each.contains_key(&id))
-        })
+        free_name(like, MOST_NODES, |id| self.each.contains_key(id))
     }
 
     pub fn adds(&mut self, node: Node, like: &str) -> std::result::Result<Id, NotDone> {

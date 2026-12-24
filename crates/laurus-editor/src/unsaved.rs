@@ -11,7 +11,8 @@ use std::{
 
 use laurus_asset::{Heights, write_whole};
 use laurus_scene::{
-    EffectFile, Id, MadeClip, MaterialFile, SharedFile, Step, headed, name_of_a_made_clip, undated,
+    CastFile, EffectFile, Id, MadeClip, MaterialFile, SharedFile, Step, StoryFile, headed,
+    name_of_a_made_clip, undated,
 };
 use toml::{Table, Value};
 
@@ -30,6 +31,8 @@ const DRAWN: &str = "drawn";
 const MATERIALS: &str = "materials";
 const EFFECTS: &str = "effects";
 const SHARED: &str = "shared";
+const STORIES: &str = "stories";
+const CASTS: &str = "casts";
 const SAYS: &str = "says";
 const CALLED: &str = "called";
 const CLIPS: &str = "clips";
@@ -39,6 +42,8 @@ const MOST_PICTURES: usize = 256;
 const MOST_MATERIALS: usize = 1024;
 const MOST_EFFECTS: usize = 1024;
 const MOST_SHARED_FILES: usize = 64;
+const MOST_STORIES: usize = 1024;
+const MOST_CASTS: usize = 256;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
 const MOST_BYTES: u64 = 64 << 20;
@@ -71,6 +76,8 @@ struct Changed<'a> {
     materials: &'a [Drafted],
     effects: &'a [Drafted<EffectFile>],
     shared: &'a [Drafted<SharedFile>],
+    stories: &'a [Drafted<StoryFile>],
+    casts: &'a [Drafted<CastFile>],
 }
 
 struct Beside {
@@ -157,12 +164,17 @@ fn a_clip_left(written: &Value) -> Option<Reclipped> {
     })
 }
 
-fn drafted_as_text(stands: &Stands, says: String) -> Value {
-    Value::Table(Table::from_iter([
-        (FILE.to_owned(), Value::String(stands.file.clone())),
-        (PATH.to_owned(), said(&stands.path)),
-        (SAYS.to_owned(), Value::String(says)),
-    ]))
+fn drafts_as_text<File>(drafts: &[Drafted<File>], written: impl Fn(&File) -> String) -> Vec<Value> {
+    drafts
+        .iter()
+        .map(|Drafted { stands, says }| {
+            Value::Table(Table::from_iter([
+                (FILE.to_owned(), Value::String(stands.file.clone())),
+                (PATH.to_owned(), said(&stands.path)),
+                (SAYS.to_owned(), Value::String(written(says))),
+            ]))
+        })
+        .collect()
 }
 
 fn written(
@@ -174,6 +186,8 @@ fn written(
         materials,
         effects,
         shared,
+        stories,
+        casts,
     }: &Changed<'_>,
     called: &[[Id; 2]],
 ) -> String {
@@ -205,31 +219,18 @@ fn written(
         table.insert(CLIPS.to_owned(), Value::Array(clips));
     }
 
-    if !materials.is_empty() {
-        let materials = materials
-            .iter()
-            .map(|Drafted { stands, says }| drafted_as_text(stands, says.written()))
-            .collect();
+    let drafted = [
+        (MATERIALS, drafts_as_text(materials, MaterialFile::written)),
+        (EFFECTS, drafts_as_text(effects, EffectFile::written)),
+        (SHARED, drafts_as_text(shared, SharedFile::written)),
+        (STORIES, drafts_as_text(stories, StoryFile::written)),
+        (CASTS, drafts_as_text(casts, CastFile::written)),
+    ];
 
-        table.insert(MATERIALS.to_owned(), Value::Array(materials));
-    }
-
-    if !effects.is_empty() {
-        let effects = effects
-            .iter()
-            .map(|Drafted { stands, says }| drafted_as_text(stands, says.written()))
-            .collect();
-
-        table.insert(EFFECTS.to_owned(), Value::Array(effects));
-    }
-
-    if !shared.is_empty() {
-        let shared = shared
-            .iter()
-            .map(|Drafted { stands, says }| drafted_as_text(stands, says.written()))
-            .collect();
-
-        table.insert(SHARED.to_owned(), Value::Array(shared));
+    for (kind, drafts) in drafted {
+        if !drafts.is_empty() {
+            table.insert(kind.to_owned(), Value::Array(drafts));
+        }
     }
 
     if !called.is_empty() {
@@ -305,6 +306,21 @@ fn drafted_by<File>(
         },
         says,
     })
+}
+
+fn drafts_in<File>(
+    table: &Table,
+    (kind, most): (&str, usize),
+    reads: impl Fn(&str) -> laurus_scene::Result<File>,
+) -> Vec<Drafted<File>> {
+    table
+        .get(kind)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(most)
+        .filter_map(|written| drafted_by(written, &reads))
+        .collect()
 }
 
 fn drawn_by(place: &Path, written: &Value) -> Option<Drawn> {
@@ -419,30 +435,11 @@ impl Unsaved {
             .take(MOST_CLIPS)
             .filter_map(a_clip_left)
             .collect();
-        let materials = table
-            .get(MATERIALS)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .take(MOST_MATERIALS)
-            .filter_map(|written| drafted_by(written, MaterialFile::read))
-            .collect();
-        let effects = table
-            .get(EFFECTS)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .take(MOST_EFFECTS)
-            .filter_map(|written| drafted_by(written, EffectFile::read))
-            .collect();
-        let shared = table
-            .get(SHARED)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .take(MOST_SHARED_FILES)
-            .filter_map(|written| drafted_by(written, SharedFile::read))
-            .collect();
+        let materials = drafts_in(&table, (MATERIALS, MOST_MATERIALS), MaterialFile::read);
+        let effects = drafts_in(&table, (EFFECTS, MOST_EFFECTS), EffectFile::read);
+        let shared = drafts_in(&table, (SHARED, MOST_SHARED_FILES), SharedFile::read);
+        let stories = drafts_in(&table, (STORIES, MOST_STORIES), StoryFile::read);
+        let casts = drafts_in(&table, (CASTS, MOST_CASTS), CastFile::read);
 
         Ok(Some(Left {
             kept: Kept {
@@ -452,6 +449,8 @@ impl Unsaved {
                 materials,
                 effects,
                 shared,
+                stories,
+                casts,
                 called,
             },
             ago,
@@ -500,6 +499,8 @@ impl Unsaved {
         let materials = document.changed_materials();
         let effects = document.changed_effects();
         let shared = document.changed_shared_values();
+        let stories = document.changed_stories();
+        let casts = document.changed_casts();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
 
@@ -512,6 +513,8 @@ impl Unsaved {
                 materials: &materials,
                 effects: &effects,
                 shared: &shared,
+                stories: &stories,
+                casts: &casts,
             };
             let text = written(&scene, text()?, &changed, &called);
             let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();

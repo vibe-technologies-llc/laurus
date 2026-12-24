@@ -6,7 +6,9 @@ use std::{
 
 use laurus_asset::Heights;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
-use laurus_scene::{EffectFile, Id, MadeClip, MaterialFile, SharedFile, name_of_a_made_clip};
+use laurus_scene::{
+    CastFile, EffectFile, Id, MadeClip, MaterialFile, SharedFile, StoryFile, name_of_a_made_clip,
+};
 
 use super::{
     Beside, Changed, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within,
@@ -20,7 +22,9 @@ const LEAP: &str = "fox.clips/leap.toml";
 const OAK: &str = "oak.toml";
 const SPARKS: &str = "sparks.toml";
 const VALUES: &str = "values.toml";
-const WORDS: [&str; 49] = [
+const TALK: &str = "talk.toml";
+const PEOPLE: &str = "people.toml";
+const WORDS: [&str; 57] = [
     "laurus",
     "version",
     "\"unsaved\"",
@@ -44,6 +48,14 @@ const WORDS: [&str; 49] = [
     "[[shared]]",
     "\"laurus = \\\"values\\\"\\nversion = 1\\n[values.rain]\\nis = \\\"number\\\"\\n\"",
     "\"/somewhere/values.toml\"",
+    "stories",
+    "[[stories]]",
+    "\"laurus = \\\"story\\\"\\nversion = 1\\n[nodes.a]\\nis = \\\"jump\\\"\\n\"",
+    "\"/somewhere/talk.toml\"",
+    "casts",
+    "[[casts]]",
+    "\"laurus = \\\"cast\\\"\\nversion = 1\\n[people.a]\\nname = \\\"A\\\"\\n\"",
+    "\"/somewhere/people.toml\"",
     "\"/somewhere/scene.toml\"",
     "\"/somewhere/hills.png\"",
     "\"hills.png\"",
@@ -148,6 +160,30 @@ fn weather() -> Drafted<SharedFile> {
     }
 }
 
+fn talk() -> Drafted<StoryFile> {
+    Drafted {
+        stands: Stands {
+            file: TALK.to_owned(),
+            path: PathBuf::from("/somewhere").join(TALK),
+        },
+        says: StoryFile::read(
+            "laurus = \"story\"\nversion = 1\nbegins = \"a\"\n[nodes.a]\nis = \"told\"\nword = \"gate\"\n",
+        )
+        .expect("a story"),
+    }
+}
+
+fn people() -> Drafted<CastFile> {
+    Drafted {
+        stands: Stands {
+            file: PEOPLE.to_owned(),
+            path: PathBuf::from("/somewhere").join(PEOPLE),
+        },
+        says: CastFile::read("laurus = \"cast\"\nversion = 1\n[people.mira]\nname = \"Mira\"\n")
+            .expect("a cast"),
+    }
+}
+
 fn beside_of(place: &Path, drawn: Drawn) -> Beside {
     Beside {
         place: picture_beside(place, &drawn.file),
@@ -203,6 +239,8 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 materials: &materials,
                 effects: &[sparks()],
                 shared: &[weather()],
+                stories: &[talk()],
+                casts: &[people()],
             },
             &called,
         ),
@@ -268,6 +306,8 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                         materials: &kept.materials,
                         effects: &kept.effects,
                         shared: &kept.shared,
+                        stories: &kept.stories,
+                        casts: &kept.casts,
                     },
                     &kept.called,
                 ),

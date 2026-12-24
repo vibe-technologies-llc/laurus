@@ -38,8 +38,8 @@ use crate::{
     error::{Error, Result},
     exporting::Exporting,
     fetching::{Fetching, Landed},
-    files::{Files, Found, Kind},
-    filing::{self, Moving, Shelves},
+    files::{Files, Found, Kind, is_a_story},
+    filing::{self, Moving, Naming, Shelves},
     filming::Filming,
     handles::Tool,
     log::Messages,
@@ -56,6 +56,7 @@ use crate::{
     settings::Section,
     shaping::Shaping,
     speaking::Speaking,
+    storying::Storying,
     testing::Testing,
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
@@ -132,6 +133,8 @@ pub enum Ask {
     OpenScript(String),
     OpenMaterial(String),
     OpenNodes(String),
+    OpenStory(String),
+    OpenCutscene(Id),
     OpenShared(Option<String>),
     CopyScript(PathBuf),
     GoIntoScript {
@@ -200,7 +203,14 @@ pub enum FieldOf {
         name: String,
     },
     Node,
+    OfAStory,
     Slot(Option<String>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpotOfAStory {
+    Voice { node: Id, line: usize },
+    Portrait { person: Id, mood: Option<Id> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -287,6 +297,7 @@ pub struct Bench {
     in_whole: Vec<InWhole>,
     codings: BTreeMap<String, Coding>,
     pub noding: Noding,
+    pub storying: Storying,
     pub holds_the_timeline: bool,
     pub scripts: Scripts,
     typed_at: Option<(Hand, f64)>,
@@ -406,6 +417,7 @@ impl Bench {
             in_whole: Vec::new(),
             codings: BTreeMap::new(),
             noding: Noding::default(),
+            storying: Storying::default(),
             holds_the_timeline: false,
             typed_at: None,
             scripts: Scripts::default(),
@@ -534,24 +546,26 @@ impl Bench {
     ) -> std::result::Result<Moving, Refused> {
         let shelves = self.shelves()?;
         let document = self.document.as_ref().ok_or(Refused::NoScene)?;
-        let others: Vec<PathBuf> = [Kind::Scene, Kind::Script]
-            .into_iter()
-            .flat_map(|kind| self.files.of(kind))
-            .filter_map(|found| shelves.path_of(&found.file))
-            .collect();
+        let of = |kind| {
+            self.files
+                .of(kind)
+                .filter_map(|found| self.stands_of(&found.file))
+        };
+        let (stories, casts) = of(Kind::Story).partition(|stands| is_a_story(&stands.path));
 
-        let materials: Vec<Stands> = self
-            .files
-            .of(Kind::Material)
-            .filter_map(|found| self.stands_of(&found.file))
-            .collect();
-        let effects: Vec<Stands> = self
-            .files
-            .of(Kind::Effect)
-            .filter_map(|found| self.stands_of(&found.file))
-            .collect();
+        let by = Naming {
+            others: [Kind::Scene, Kind::Script]
+                .into_iter()
+                .flat_map(|kind| self.files.of(kind))
+                .filter_map(|found| shelves.path_of(&found.file))
+                .collect(),
+            materials: of(Kind::Material).collect(),
+            effects: of(Kind::Effect).collect(),
+            stories,
+            casts,
+        };
 
-        shelves.moving(name, into, document, (&others, &materials, &effects))
+        shelves.moving(name, into, document, &by)
     }
 
     pub fn stands_of(&self, material: &str) -> Option<Stands> {
@@ -1342,7 +1356,11 @@ impl Bench {
         };
 
         for [before, now] in document.take_the_files_called_anew() {
-            for open in [&mut self.material, &mut self.noding.open] {
+            for open in [
+                &mut self.material,
+                &mut self.noding.open,
+                &mut self.storying.open,
+            ] {
                 if open.as_ref() == Some(&before) {
                     *open = Some(now.clone());
                 }
@@ -1727,7 +1745,11 @@ impl Bench {
             },
 
             (FieldOf::Node, _) => {
-                let Some((file, id)) = self.noding.open.clone().zip(self.noding.foremost.clone())
+                let Some((file, id)) = self
+                    .noding
+                    .open
+                    .clone()
+                    .zip(self.noding.picked.foremost.clone())
                 else {
                     return;
                 };
@@ -1749,7 +1771,9 @@ impl Bench {
                 name,
             },
 
-            (FieldOf::Material { .. } | FieldOf::Value { .. }, None) => return,
+            (FieldOf::Material { .. } | FieldOf::Value { .. }, None) | (FieldOf::OfAStory, _) => {
+                return;
+            }
         };
 
         let takes_several = matches!(goes, Goes::AmongFiles { .. });
@@ -1844,6 +1868,12 @@ impl Bench {
                         let picture = Value::Text(found.file.clone());
 
                         self.has_a_node_say(&id, FILE, Some(picture.into()), None);
+                    }
+                }
+
+                Goes::IntoAStory { file, spot } => {
+                    if let Some(found) = found.first() {
+                        self.has_a_story_name(&file, &spot, &found.file);
                     }
                 }
 

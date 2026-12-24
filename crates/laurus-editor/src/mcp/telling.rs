@@ -17,6 +17,7 @@ use super::{
     lowering::Lowered,
     nodes::{self, Lore},
     refusal::{Near, Refusal, Result},
+    stories::{self, Format},
     values,
 };
 use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
@@ -582,6 +583,7 @@ pub fn every_part(registry: &Registry) -> Value {
             }),
         ])
         .chain(nodes::ALL.into_iter().map(Lore::told_in_a_line))
+        .chain(stories::ALL.into_iter().map(Format::told_in_a_line))
         .collect();
 
     json!({ "parts": all })
@@ -615,6 +617,10 @@ pub fn parts_described<'a>(
 
             if let Some(lore) = Lore::named(name) {
                 return Ok(lore.described());
+            }
+
+            if let Some(format) = Format::named(name) {
+                return Ok(format.described());
             }
 
             if name == values::NAME {

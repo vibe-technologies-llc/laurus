@@ -13,7 +13,7 @@ use crate::{
     bench::Ask,
     dock::Pane,
     panels::{
-        canvas::wired::End,
+        canvas::wired::{End, Passes},
         inspector::shared::{ADDS_ONE, ALTERS_LIGHT, REMOVES_IT, TITLE, opens_with},
         nodes::side::READS_ONE,
     },
@@ -234,12 +234,19 @@ fn a_node_reads_the_value_that_fits_where_it_is_joined_and_the_one_chosen_after(
             node: super::id("look"),
             port: "colour".to_owned(),
             is_given: false,
-            carries: Carries::Colour,
+            passes: Passes::Value(Carries::Colour),
         }),
     );
     driven.frame(&[]);
 
-    let added = driven.editor.bench.noding.foremost.clone().expect("a node");
+    let added = driven
+        .editor
+        .bench
+        .noding
+        .picked
+        .foremost
+        .clone()
+        .expect("a node");
     let joined_to_a_colour = driven.reads_of(&added);
 
     driven.editor.bench.has_a_node_read(&added, "team");

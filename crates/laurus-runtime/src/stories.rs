@@ -10,10 +10,10 @@ mod voiced;
 
 pub(crate) use self::shown::{ShownOfAStory, lines_said};
 pub use self::{
-    files::StoryFiles,
+    files::{StoryDrafts, StoryFiles},
     going::{
-        Come, STORY, Stories, in_a_story, stories_are_heard, stories_are_known, stories_go_on,
-        stories_hear,
+        Come, STORY, Stories, in_a_story, seconds_to_read, stories_are_heard, stories_are_known,
+        stories_go_on, stories_hear,
     },
     parts::Story,
     shown::{Shown, stories_are_shown},

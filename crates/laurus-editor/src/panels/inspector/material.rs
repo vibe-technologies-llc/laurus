@@ -340,6 +340,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
         match opens {
             Opens::AMaterial => bench.opens_a_material(&other),
             Opens::AnEffect => bench.asks.push(Ask::OpenNodes(other)),
+            Opens::AStory => bench.asks.push(Ask::OpenStory(other)),
             Opens::ItsCode => bench.asks.push(Ask::OpenScript(other)),
             Opens::CodeToBeWritten => bench.works_the_material_out_by_code(file),
         }

@@ -20,6 +20,7 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   `name_inputs`, icons by their hint.
   - A field's full text is a hover hint of our own, or egui names the field by it. A number is named by its row,
     never its unit (`without_its_unit_for_a_name`).
+  - A hint names an empty field before any row does, so a field with one is named by `named_as`.
   - Pointer catchers use `Sense::CLICK`, unnamed containers are hidden, scroll bars are `titled`.
 - **What is painted by hand is told by `aloud.rs`** (`things`, `line`).
 - The view says what is chosen and where, anew on change; nothing else tells what is drawn in it.
@@ -48,8 +49,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   stood on is what is chosen.
 - **Control+arrows moves what is chosen** by the snap, one hold one undo step (`begins_a_nudge`): states, clips,
   entities and posed joints, by the view's tool.
-- One stop each, with Enter or Delete where it makes sense: findings, the rows of the tests, nodes of a material or effect (`A` or Space
-  adds; wires are joined in the rows beside), curve and colour stops, a playing effect, the tile palette.
+- One stop each, with Enter or Delete where it makes sense: findings, the rows of the tests, nodes of a material, an effect or a story
+  (`A` or Space adds, in a story what the node stood on leads to; wires are joined in the rows beside), curve and colour stops, a playing effect, the tile palette.
 - G and Shift+G set down the chosen; with *Along surfaces* (Ctrl+G) arrow steps follow what lies under, one deed
   (`SHARE_OF_A_STEP_CAUGHT_WITHIN`).
 - In the tree Control+Right and Left hang and unhang.

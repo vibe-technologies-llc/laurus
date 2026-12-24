@@ -22,7 +22,8 @@ use crate::{
     document::Hand,
     files::{Found, Kind},
     filing,
-    panels::canvas::wired::End,
+    panels::canvas::{adding::Search, wired::End},
+    picked::Picked,
 };
 
 const ADDS_A_NODE: &str = "add a node";
@@ -103,8 +104,7 @@ const SAID_OF_A_PICTURE: [(&str, &[&str]); 4] = [
 pub struct Adding {
     pub at: Option<[f32; 2]>,
     pub end: Option<End>,
-    pub sought: String,
-    pub stands_on: usize,
+    pub search: Search,
     pub offers: Option<Vec<Sort>>,
 }
 
@@ -120,8 +120,7 @@ pub struct Noding {
     pub making: Making,
     pub effecting: Effecting,
     pub within: Vec<Id>,
-    pub chosen: BTreeSet<Id>,
-    pub foremost: Option<Id>,
+    pub picked: Picked,
     pub is_worked_in: bool,
     pub middle: [f32; 2],
     pub pastes_at: Option<[f32; 2]>,
@@ -378,35 +377,18 @@ impl Noding {
     }
 
     pub fn chooses(&mut self, id: &Id, adds: bool) {
-        if !adds {
-            self.chosen.clear();
-        } else if self.chosen.remove(id) {
-            if self.foremost.as_ref() == Some(id) {
-                self.foremost = self.chosen.last().cloned();
-            }
-
-            return;
+        if self.picked.chooses(id, adds) {
+            self.stop = self.stop.take().filter(|(of, _)| of == id);
         }
-
-        self.stop = self.stop.take().filter(|(of, _)| of == id);
-        self.chosen.insert(id.clone());
-        self.foremost = Some(id.clone());
     }
 
     pub fn chooses_all(&mut self, ids: BTreeSet<Id>, adds: bool) {
-        if !adds {
-            self.chosen.clear();
-        }
-
-        self.foremost = ids.first().cloned().or(self.foremost.take());
-        self.chosen.extend(ids);
-        self.foremost = self.foremost.take().filter(|id| self.chosen.contains(id));
+        self.picked.chooses_all(ids, adds);
     }
 
     pub fn chooses_nothing(&mut self) {
         self.stop = None;
-        self.chosen.clear();
-        self.foremost = None;
+        self.picked.chooses_nothing();
     }
 
     pub fn goes_into(&mut self, group: &Id) {
@@ -456,15 +438,7 @@ impl Noding {
             return;
         };
 
-        self.chosen.retain(|id| here.each.contains_key(id));
-
-        if self
-            .foremost
-            .as_ref()
-            .is_none_or(|id| !self.chosen.contains(id))
-        {
-            self.foremost = self.chosen.last().cloned();
-        }
+        self.picked.keeps(|id| here.each.contains_key(id));
     }
 }
 
@@ -628,8 +602,8 @@ impl Bench {
     }
 
     pub fn moves_a_node(&mut self, id: &Id, to: [f32; 2], hand: Hand) {
-        let together = if self.noding.chosen.contains(id) {
-            self.noding.chosen.clone()
+        let together = if self.noding.picked.chosen.contains(id) {
+            self.noding.picked.chosen.clone()
         } else {
             BTreeSet::from([id.clone()])
         };
@@ -678,7 +652,7 @@ impl Bench {
     }
 
     pub fn deletes_the_chosen_nodes(&mut self) {
-        let chosen = self.noding.chosen.clone();
+        let chosen = self.noding.picked.chosen.clone();
 
         if chosen.is_empty() {
             return;
@@ -707,7 +681,7 @@ impl Bench {
     }
 
     pub fn copies_the_chosen_nodes(&self) -> Option<String> {
-        let copied = self.nodes_here()?.copies(&self.noding.chosen);
+        let copied = self.nodes_here()?.copies(&self.noding.picked.chosen);
 
         (!copied.0.is_empty()).then(|| copied.written())
     }
@@ -784,7 +758,7 @@ impl Bench {
     }
 
     pub fn groups_the_chosen_nodes(&mut self) {
-        let chosen = self.noding.chosen.clone();
+        let chosen = self.noding.picked.chosen.clone();
 
         let group = self.works_on_the_nodes((GROUPS_NODES, None), |nodes| nodes.groups(&chosen));
 
@@ -794,7 +768,7 @@ impl Bench {
     }
 
     pub fn takes_the_chosen_groups_apart(&mut self) {
-        let chosen = self.noding.chosen.clone();
+        let chosen = self.noding.picked.chosen.clone();
 
         let left = self.works_on_the_nodes((UNGROUPS_NODES, None), |nodes| {
             let groups: Vec<Id> = chosen
@@ -835,8 +809,7 @@ impl Bench {
         });
 
         if let Some(anew) = called {
-            self.noding.chosen.remove(id);
-            self.noding.chooses(&anew, true);
+            self.noding.picked.is_called(id, &anew);
         }
     }
 

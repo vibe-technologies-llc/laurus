@@ -126,7 +126,7 @@ use crate::{
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
-    stories::{self, StoryFiles},
+    stories::{self, StoryDrafts, StoryFiles},
     strewn::Strewing,
     subtitles::{Captions, Speaking, WaitNoted},
     tables::{GradingTables, grading_of},
@@ -229,6 +229,7 @@ pub struct Stage {
     shapes: Shapes,
     of_particles: PicturesOfParticles,
     of_effects: EffectFiles,
+    story_drafts: StoryDrafts,
     of_decals: PicturesOfDecals,
     of_the_sky: PictureOfTheSky,
     tables: GradingTables,
@@ -777,9 +778,11 @@ impl Stage {
 
         let shared_values = SharedValueFiles::within(roots.clone(), &watcher);
 
+        let story_drafts = StoryDrafts::default();
+
         shared_values.lends_them_to(&mut game.world);
         game.world
-            .insert_resource(StoryFiles::within(roots.clone(), &watcher));
+            .insert_resource(StoryFiles::within(roots.clone(), &watcher).drafted_by(&story_drafts));
 
         let words = WordFiles::within(
             roots.clone(),
@@ -960,6 +963,7 @@ impl Stage {
             shapes: Shapes::default(),
             of_particles,
             of_effects,
+            story_drafts,
             of_decals,
             of_the_sky,
             tables,
@@ -1221,6 +1225,14 @@ impl Stage {
         self.shared_values.drafts(file, draft);
     }
 
+    pub fn drafts_a_story(&self, file: &str, draft: Option<scene::StoryFile>) {
+        self.story_drafts.drafts_a_story(file, draft);
+    }
+
+    pub fn drafts_a_cast(&self, file: &str, draft: Option<scene::CastFile>) {
+        self.story_drafts.drafts_a_cast(file, draft);
+    }
+
     pub const fn shared_values(&self) -> &SharedValues {
         self.shared_values.values()
     }
@@ -1398,8 +1410,9 @@ impl Stage {
         game.has_the_music_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
         self.shared_values.lends_them_to(&mut game.world);
-        game.world
-            .insert_resource(StoryFiles::within(self.roots.clone(), &self.watcher));
+        game.world.insert_resource(
+            StoryFiles::within(self.roots.clone(), &self.watcher).drafted_by(&self.story_drafts),
+        );
         begun_or_come_back(
             &mut game,
             &played.began,

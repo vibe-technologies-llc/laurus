@@ -28,8 +28,8 @@ use laurus_asset::Heights;
 pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
-    AnyOf, EffectFile, Id, MOST_FILES, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry,
-    Scene, SharedFile, Standing, Value, Wears, Written,
+    AnyOf, CastFile, EffectFile, Id, MOST_FILES, MadeClip, MaterialFile, Model, Part, Parts, Place,
+    Registry, Scene, SharedFile, Standing, StoryFile, Value, Wears, Written,
     nodes::{Making, Nodes},
 };
 
@@ -79,7 +79,7 @@ pub struct Hand(pub u64);
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
 type Packs = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
-pub type TimesChanged = [u64; 6];
+pub type TimesChanged = [u64; 8];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placed {
@@ -128,6 +128,8 @@ pub struct Kept {
     pub materials: Vec<Drafted>,
     pub effects: Vec<Drafted<EffectFile>>,
     pub shared: Vec<Drafted<SharedFile>>,
+    pub stories: Vec<Drafted<StoryFile>>,
+    pub casts: Vec<Drafted<CastFile>>,
     pub called: Vec<[Id; 2]>,
 }
 
@@ -252,6 +254,14 @@ impl Editing<'_> {
 
     pub fn has_shared_values_say(&mut self, file: &str, says: &SharedFile) {
         self.own_before.shared_values(self.own, file, says);
+    }
+
+    pub fn has_a_story_say(&mut self, file: &str, story: &StoryFile) {
+        self.own_before.story(self.own, file, story);
+    }
+
+    pub fn has_a_cast_say(&mut self, file: &str, cast: &CastFile) {
+        self.own_before.cast(self.own, file, cast);
     }
 }
 
@@ -429,6 +439,8 @@ impl Document {
             self.own.materials.times_changed(),
             self.own.effects.times_changed(),
             self.own.shared.times_changed(),
+            self.own.stories.times_changed(),
+            self.own.casts.times_changed(),
         ]
     }
 
@@ -553,6 +565,63 @@ impl Document {
 
     pub fn take_what_is_drafted_of_what_is_shared(&mut self) -> Drafts<SharedFile> {
         self.own.shared.take_what_is_drafted()
+    }
+
+    pub fn story(&self, file: &str) -> Option<&StoryFile> {
+        self.own.stories.now(file)
+    }
+
+    pub fn cast(&self, file: &str) -> Option<&CastFile> {
+        self.own.casts.now(file)
+    }
+
+    pub fn stories(&self) -> impl Iterator<Item = Stands> + '_ {
+        self.own.stories.stand()
+    }
+
+    pub fn casts(&self) -> impl Iterator<Item = Stands> + '_ {
+        self.own.casts.stand()
+    }
+
+    pub fn takes_in_a_story(&mut self, stands: &Stands) -> Result<()> {
+        self.own.stories.takes_in(stands)
+    }
+
+    pub fn takes_in_a_cast(&mut self, stands: &Stands) -> Result<()> {
+        self.own.casts.takes_in(stands)
+    }
+
+    pub fn take_what_is_drafted_of_stories(&mut self) -> Drafts<StoryFile> {
+        self.own.stories.take_what_is_drafted()
+    }
+
+    pub fn take_what_is_drafted_of_casts(&mut self) -> Drafts<CastFile> {
+        self.own.casts.take_what_is_drafted()
+    }
+
+    pub fn has_a_story_say(
+        &mut self,
+        (named, hand): (&'static str, Option<Hand>),
+        file: &str,
+        story: &StoryFile,
+    ) {
+        self.edit(named, hand, |editing| editing.has_a_story_say(file, story));
+    }
+
+    pub fn has_a_cast_say(
+        &mut self,
+        (named, hand): (&'static str, Option<Hand>),
+        file: &str,
+        cast: &CastFile,
+        told_by_it: &[(String, StoryFile)],
+    ) {
+        self.edit(named, hand, |editing| {
+            editing.has_a_cast_say(file, cast);
+
+            for (file, story) in told_by_it {
+                editing.has_a_story_say(file, story);
+            }
+        });
     }
 
     pub fn has_shared_values_say(
@@ -689,7 +758,17 @@ impl Document {
         moving
             .effects
             .iter()
-            .try_for_each(|drafted| self.own.effects.takes_in(&drafted.stands))
+            .try_for_each(|drafted| self.own.effects.takes_in(&drafted.stands))?;
+
+        moving
+            .stories
+            .iter()
+            .try_for_each(|drafted| self.own.stories.takes_in(&drafted.stands))?;
+
+        moving
+            .casts
+            .iter()
+            .try_for_each(|drafted| self.own.casts.takes_in(&drafted.stands))
     }
 
     pub fn names_anew(&mut self, moving: &Moving) {
@@ -698,6 +777,8 @@ impl Document {
             names,
             materials,
             effects,
+            stories,
+            casts,
             called,
         } = moving;
         let anew = |table: &mut toml::Table| {
@@ -740,6 +821,14 @@ impl Document {
 
             for Drafted { stands, says } in effects {
                 editing.has_an_effect_say(&stands.file, says);
+            }
+
+            for Drafted { stands, says } in stories {
+                editing.has_a_story_say(&stands.file, says);
+            }
+
+            for Drafted { stands, says } in casts {
+                editing.has_a_cast_say(&stands.file, says);
             }
         });
 
@@ -1316,6 +1405,8 @@ impl Document {
             materials,
             effects,
             shared,
+            stories,
+            casts,
             ..
         }: &Kept,
     ) {
@@ -1355,6 +1446,14 @@ impl Document {
                 editing.has_an_effect_say(&stands.file, says);
             }
 
+            for Drafted { stands, says } in stories {
+                editing.has_a_story_say(&stands.file, says);
+            }
+
+            for Drafted { stands, says } in casts {
+                editing.has_a_cast_say(&stands.file, says);
+            }
+
             for Drafted { stands, says } in shared {
                 editing.has_shared_values_say(&stands.file, says);
             }
@@ -1379,6 +1478,14 @@ impl Document {
 
     pub fn changed_shared_values(&self) -> Vec<Drafted<SharedFile>> {
         self.own.shared.changed()
+    }
+
+    pub fn changed_stories(&self) -> Vec<Drafted<StoryFile>> {
+        self.own.stories.changed()
+    }
+
+    pub fn changed_casts(&self) -> Vec<Drafted<CastFile>> {
+        self.own.casts.changed()
     }
 
     pub fn put_into_text(&self) -> impl FnOnce() -> Result<String> + Send + use<> {
@@ -1419,6 +1526,14 @@ impl Document {
 
         for drafted in &kept.shared {
             self.own.shared.takes_up(drafted)?;
+        }
+
+        for drafted in &kept.stories {
+            self.own.stories.takes_up(drafted)?;
+        }
+
+        for drafted in &kept.casts {
+            self.own.casts.takes_up(drafted)?;
         }
 
         self.becomes("take up what was not saved", scene, kept);

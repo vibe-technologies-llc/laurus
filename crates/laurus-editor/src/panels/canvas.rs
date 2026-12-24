@@ -1,8 +1,9 @@
+pub mod adding;
 pub mod side;
 pub mod wired;
 
 use egui::{
-    Color32, Key, Pos2, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind,
+    Color32, Key, Painter, Pos2, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind,
     TextStyle, TextWrapMode, Ui, Vec2, WidgetText, vec2,
 };
 use laurus_scene::Id;
@@ -335,6 +336,13 @@ pub fn width_of(ui: &Ui, said: &str, size: f32) -> f32 {
         )
         .size()
         .x
+}
+
+fn begins_before(painter: &Painter, left: Pos2, zoom: f32) {
+    let begins = left - vec2(ENTRY * zoom, 0.0);
+
+    painter.circle_filled(begins, 3.0 * zoom.max(0.5), look::QUIET);
+    painter.line_segment([begins, left], Stroke::new(look::RULE * 0.5, look::QUIET));
 }
 
 fn words_within(ui: &Ui, rect: Rect, clip: Rect, said: &str, size: f32, colour: Color32) {
@@ -1037,11 +1045,7 @@ fn state(
     }
 
     if boxed.begins {
-        let left = rect.left_center();
-        let begins = left - vec2(ENTRY * canvas.zoom, 0.0);
-
-        painter.circle_filled(begins, 3.0 * canvas.zoom.max(0.5), look::QUIET);
-        painter.line_segment([begins, left], Stroke::new(look::RULE * 0.5, look::QUIET));
+        begins_before(&painter, rect.left_center(), canvas.zoom);
     }
 
     let inner = rect.shrink2(vec2(look::PAD * canvas.zoom, look::SMALL * canvas.zoom));

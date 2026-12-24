@@ -324,6 +324,12 @@ impl Bench {
             self.noding.open = None;
         }
 
+        if let Some(open) = self.storying.open.clone()
+            && is_gone(self, &open)
+        {
+            self.storying.closes();
+        }
+
         match gone.as_slice() {
             [] => {}
 
