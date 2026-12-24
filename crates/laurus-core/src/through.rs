@@ -25,6 +25,10 @@ impl Through {
         }))
     }
 
+    pub const fn is_straight_on(self) -> bool {
+        self.0[0] == 0 && self.0[1] == 0
+    }
+
     pub fn written(self) -> [f32; 3] {
         self.0.map(|step| f32::from(step) / STEPS)
     }
@@ -58,6 +62,8 @@ mod tests {
             Through::along(Vec3::new(1.0, 0.0, 4e-8))
         );
         assert_ne!(Through::along(Vec3::X), straight);
+        assert!(straight.is_some_and(Through::is_straight_on));
+        assert!(!Through::along(Vec3::new(0.0, 2e-3, 1.0)).is_some_and(Through::is_straight_on));
     }
 
     #[test]

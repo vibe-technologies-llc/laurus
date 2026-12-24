@@ -45,7 +45,7 @@ breaks = { struck_over = 250.0, pieces = 28, seed = 8, goes_after = 0.0 }
 [entities.wall]
 place = { at = [2.0, 1.2, -3.0], bearing = 90.0 }
 model.file = "models/wall.glb"
-solid.size = [0.24, 2.4, 4.0]
+solid.size = [4.0, 2.4, 0.24]
 breaks = {
     struck_over = 150.0,
     pieces = 40,
@@ -83,7 +83,7 @@ breaks = { struck_over = 250.0, pieces = 28, seed = 8, goes_after = 0.0 }
 [entities.wall]
 place = { at = [2.0, 1.2, -3.0], bearing = 90.0 }
 model.file = "models/wall.glb"
-solid.size = [0.24, 2.4, 4.0]
+solid.size = [4.0, 2.4, 0.24]
 breaks = {
     struck_over = 150.0,
     pieces = 40,
@@ -103,7 +103,8 @@ const MOST_SUNK_AS_IT_BREAKS: f64 = 1e-3;
 const MOST_SUNK_AT_REST: f64 = 5e-3;
 const STEPS_TILL_ALL_LIES: u64 = 300;
 const STEPS_TILL_ALL_HAS_SLID_TO_REST: u64 = 120;
-const SHARE_PRESSING_APART_GIVES: f64 = 0.005;
+const SHARE_PRESSING_APART_GIVES: f64 = 0.001;
+const MOST_PRESSING_APART_EVER_GIVES: f64 = 0.005;
 const MOST_IT_GOES_THROUGH_THE_PICTURE: f64 = 1e-3;
 const GRAVITY: f64 = 9.81;
 const BALL_WEIGHS: f64 = 150.0;
@@ -404,6 +405,66 @@ fn what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_be
 
             assert!(lowest > -MOST_SUNK_AT_REST, "{lowest}");
         }
+    }
+}
+
+#[test]
+fn a_crate_turned_out_of_the_picture_any_way_breaks_into_pieces_no_floor_presses_out_of_itself() {
+    const TURNED: [[f32; 2]; 9] = [
+        [0.0, 0.0],
+        [180.0, 0.0],
+        [-60.0, 10.0],
+        [10.0, 10.0],
+        [90.0, 0.0],
+        [0.0, 40.0],
+        [120.0, -50.0],
+        [35.0, 25.0],
+        [200.0, 70.0],
+    ];
+    const DEEPEST_IT_FALLS_IN_THE_STEP_IT_BREAKS_IN: f64 = 0.1;
+
+    for [bearing, pitch] in TURNED {
+        let mut scene = scene(&SEEN_FROM_THE_SIDE.replace(
+            "roll = 20.0",
+            &format!("roll = 20.0, bearing = {bearing:?}, pitch = {pitch:?}"),
+        ));
+
+        scene
+            .entities
+            .retain(|id, _| ["floor", "dropped"].contains(&id.as_str()));
+
+        let mut game = begun(&scene);
+
+        let fell_from = stands_now(&game.world, entity(&game, "dropped")).at.y;
+        let of_the_fall = CRATE_WEIGHS * GRAVITY * fell_from;
+
+        breaks_after(&mut game, "dropped");
+
+        let pieces = loose_of(&mut game, "dropped");
+        let begins_in_the_floor = pieces
+            .iter()
+            .flat_map(|(piece, _)| seen(&game, *piece))
+            .map(|corner| -corner.y)
+            .fold(0.0, f64::max);
+        let mut most = f64::NEG_INFINITY;
+
+        for _ in 0..STEPS_TILL_ALL_LIES {
+            let before = joules_of_all(&game, &pieces);
+            let pulled = joules_gravity_gives_in_a_step(&game, &pieces);
+
+            game.advance(A_SIXTIETH);
+            most = most.max(joules_of_all(&game, &pieces) - before - pulled);
+        }
+
+        assert!(
+            begins_in_the_floor < DEEPEST_IT_FALLS_IN_THE_STEP_IT_BREAKS_IN,
+            "{bearing} {pitch}: {begins_in_the_floor}"
+        );
+        assert!(
+            most < of_the_fall * MOST_PRESSING_APART_EVER_GIVES,
+            "{bearing} {pitch}: {most} of {of_the_fall}"
+        );
+        assert!(all_lies_still(&mut game), "{bearing} {pitch}");
     }
 }
 

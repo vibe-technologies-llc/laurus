@@ -63,6 +63,10 @@ impl Place {
         self
     }
 
+    pub fn is_turned_as(&self, other: &Self) -> bool {
+        [self.bearing, self.pitch, self.roll] == [other.bearing, other.pitch, other.roll]
+    }
+
     pub fn is_seen_to_differ_from(&self, other: &Self) -> bool {
         let far = DVec3::from(self.at).distance(DVec3::from(other.at));
         let turned = [

@@ -3,9 +3,9 @@ use laurus_scene::{Clock, Scene};
 use toml::Table;
 
 use super::{
-    A_SIXTIETH, CRATE_WEIGHS, FAST, GRAVITY, MOST_SUNK_AT_REST, RATES, SEEN_FROM_ABOVE,
-    SEEN_FROM_THE_SIDE, SHARE_PRESSING_APART_GIVES, STEPS_TILL_ALL_LIES, all_lies_still,
-    breaks_after, cards, deepest_sunk, joules_of_all, loose_of, scene, thrown,
+    A_SIXTIETH, CRATE_WEIGHS, FAST, GRAVITY, MOST_PRESSING_APART_EVER_GIVES, MOST_SUNK_AT_REST,
+    RATES, SEEN_FROM_ABOVE, SEEN_FROM_THE_SIDE, STEPS_TILL_ALL_LIES, all_lies_still, breaks_after,
+    cards, deepest_sunk, joules_of_all, loose_of, scene, thrown,
 };
 use crate::{
     breaking::tests::{
@@ -118,7 +118,7 @@ fn pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_ener
             let now = joules(&mut game);
 
             assert!(
-                now < left + of_the_fall * SHARE_PRESSING_APART_GIVES,
+                now < left + of_the_fall * MOST_PRESSING_APART_EVER_GIVES,
                 "{now} after {left}"
             );
 

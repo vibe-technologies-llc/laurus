@@ -215,7 +215,7 @@ pub fn bodies_take_their_places(
         to_weigh: EntityHashSet::default(),
         held_up: EntityHashSet::default(),
     };
-    let mut made_anew = Vec::new();
+    let (mut made_anew, mut turned) = (Vec::new(), Vec::new());
 
     for (entity, body, walker, embodied, between) in &mut bodies {
         let is_new = embodied.is_none();
@@ -270,13 +270,25 @@ pub fn bodies_take_their_places(
                 between.before = place.clone();
             }
 
+            let is_turned = !place.is_turned_as(&embodied.stood);
+
             embodied.stood = place.clone();
             sorting.is_put_where_it_stands(entity, handle);
+
+            if is_turned {
+                turned.push(entity);
+            }
         }
     }
 
     for entity in made_anew {
         sorting.rebuild_below(entity);
+    }
+
+    let held_by = |entity| solids.get(entity).ok()?.7;
+
+    for entity in turned {
+        sorting.is_turned_out_below(entity, held_by);
     }
 
     for top in asked.moved.entities {
@@ -287,6 +299,7 @@ pub fn bodies_take_their_places(
         whereabouts.each_below(top, |entity| {
             if let Some((body, _)) = sorting.borne.get(&entity).copied() {
                 sorting.is_put_where_it_stands(entity, body);
+                sorting.is_turned_out_below(entity, held_by);
 
                 return false;
             }

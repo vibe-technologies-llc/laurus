@@ -13,7 +13,10 @@ use bevy_ecs::{
 use glam::{DQuat, DVec3, Vec3};
 use laurus_scene::{Place, Standing};
 use rapier3d_f64::{
-    parry::{query::ShapeCastOptions, shape::ConvexPolyhedron},
+    parry::{
+        query::ShapeCastOptions,
+        shape::{ConvexPolyhedron, Shape},
+    },
     prelude::{
         Aabb, Ball, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
         EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose, QueryFilter,
@@ -31,6 +34,7 @@ use crate::{
     plane::{Plane, contacts_felt_in, flat, within_the_plane},
     poured::Poured,
     rocking::Stays,
+    seen::TurnedOut,
     sounds::Sounds,
     thickets::{Line, Thickets},
     tiled::{
@@ -140,6 +144,7 @@ pub struct Embodied {
 pub struct InSolids {
     pub solids: Vec<(Pose, ColliderHandle)>,
     pub scale: f32,
+    pub turned_out: Option<TurnedOut>,
     pub waits_for_its_form: bool,
 }
 
@@ -162,6 +167,7 @@ impl Default for InSolids {
         Self {
             solids: Vec::new(),
             scale: 1.0,
+            turned_out: None,
             waits_for_its_form: false,
         }
     }
@@ -237,7 +243,7 @@ pub fn thinness_of(of: u128) -> f64 {
     f64::from(f32::from_bits(u32::try_from(bits).unwrap_or_default()))
 }
 
-fn cubic_metres_of_a_hull(hull: &ConvexPolyhedron) -> f64 {
+pub(crate) fn cubic_metres_of_a_hull(hull: &ConvexPolyhedron) -> f64 {
     let corners = hull.points();
     let around = hull.vertices_adj_to_face();
     let from = corners.first().copied().unwrap_or_default();
@@ -257,11 +263,14 @@ fn cubic_metres_of_a_hull(hull: &ConvexPolyhedron) -> f64 {
         / 6.0
 }
 
-pub fn cubic_metres_of(solid: &Collider) -> f64 {
-    solid
-        .shape()
+pub fn cubic_metres_within(shape: &dyn Shape) -> f64 {
+    shape
         .as_convex_polyhedron()
-        .map_or_else(|| solid.volume(), cubic_metres_of_a_hull)
+        .map_or_else(|| shape.mass_properties(1.0).mass(), cubic_metres_of_a_hull)
+}
+
+pub fn cubic_metres_of(solid: &Collider) -> f64 {
+    cubic_metres_within(solid.shape())
 }
 
 pub fn pushes_aside(solid: &mut Collider, cubic_metres: f64) {
@@ -275,6 +284,17 @@ pub fn pushes_aside(solid: &mut Collider, cubic_metres: f64) {
 
 pub fn volume_of(solid: &Collider) -> f64 {
     cubic_metres_of(solid) * (1.0 - thinness_of(solid.user_data))
+}
+
+pub fn is_made_as_dense_as(solid: &mut Collider, density: f64) {
+    let mut weighed = solid.mass_properties();
+
+    if weighed == solid.shape().mass_properties(solid.density()) {
+        solid.set_density(density);
+    } else {
+        weighed.set_mass(density * cubic_metres_of(solid), true);
+        solid.set_mass_properties(weighed);
+    }
 }
 
 pub fn is_climbed(of: u128) -> bool {

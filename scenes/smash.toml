@@ -36,7 +36,7 @@ breaks = {
 [entities.wall]
 place = { at = [1.6, 1.2, 0.0], bearing = 90.0 }
 model.file = "models/wall.glb"
-solid.size = [0.24, 2.4, 4.0]
+solid.size = [4.0, 2.4, 0.24]
 breaks = {
     struck_over = 150.0,
     pieces = 40,

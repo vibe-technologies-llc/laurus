@@ -213,6 +213,26 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
   its own is packed into the collider (`thinned_to`, `volume_of`,
   `a_thing_as_thin_as_paper_stands_and_weighs_as_it_is_written`).
+- **What is turned out of the picture is felt as it is seen** (`TurnedOut`, `Fitted::seen`): a `pitch` or a `bearing` gives a solid the silhouette it is drawn
+  with, whichever its shape (`a_shape_turned_out_of_the_picture_is_felt_by_its_silhouette`,
+  `a_model_turned_out_of_the_picture_is_felt_by_its_silhouette`,
+  `a_flat_shape_turned_out_of_the_picture_is_felt_as_narrow_as_it_is_seen`). So the `solid.size` of one seen from its end is its true size, and one
+  that said the size as seen instead is felt as wide as it is deep. A ball stays one, a capsule is a shorter one, a cylinder seen from its end is a ball, whose one
+  point of contact is exact where rapier's on the rim of a cylinder wanders and sets a barrel rolling by itself, and seen from its side it is itself. The rest is the outline of its
+  corners, drawn out as deep as it is long, a box where that is a rectangle. What is turned within the picture alone goes through none of it.
+- **It weighs, floats and turns as what it is** (`thinned_to`, `Balance`): the share of the outline that is its own is packed into it as a thin box's is, and how hard it is to turn
+  is told from its true shape, since a cube seen from a corner fills a hexagon that would be two thirds harder to turn
+  (`a_box_seen_from_another_side_goes_floats_and_weighs_as_one_written_as_it_is_seen`,
+  `what_is_seen_aslant_turns_as_easily_as_what_it_is_and_not_as_its_silhouette_would`).
+- **A hollow `mesh` is turned and not outlined**, for the outline of a room is a block nobody can be in: each piece of a model that fills less than
+  nine tenths of its hull is felt where the plane cuts it (`a_hollow_model_turned_out_of_the_picture_still_holds_what_is_thrown_in_it`). A `tilemap` seen from behind is
+  mirrored as it is drawn (`tiles_seen_from_behind_are_felt_where_they_are_seen`), and one turned part of the way is felt as if it faced the viewer: a map is ground to be
+  walked along, and one leaning into the picture is a fault of the scene.
+- **It follows what turns it while played**, be that a script, a lane, a body it is under or what is led
+  (`what_is_turned_while_it_is_played_is_felt_anew_and_as_it_was_once_turned_back`): the solids of what the game turned otherwise are made anew, and physics itself never turns
+  anything out of the picture, so what only tumbles is made once. A thing spun like a coin is made anew every step, for as long as it spins. Fluids, what `lets_through`,
+  platforms and the hulls of vehicles and boats are outlined as any solid is. A walker's own capsule stands upright whatever its place says, and the limbs of a figure lie
+  where its bones do.
 - **Contacts spring twice as fast as in 3D** (`contacts_felt_in`, `TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS`), 60 times a second, which is a quarter of the turns the solver takes and as stiff as those can follow. A contact in
   rapier is a spring as stiff as the lighter of the two is heavy, so what is light is sunk into by as many times a fixed depth as what it bears is heavier than it is: 0.3 mm at the 30 rapier has, and a quarter
   of that here (`what_is_light_is_sunk_into_by_what_lies_on_it_a_quarter_as_far_in_a_plane`). A chip under a wall lay 11 mm deep in it, which is seen from the side, where nothing hides it. In 3D it is left as rapier has it, as
@@ -290,7 +310,7 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   above it heads up the picture, along its own +Y, and a `bearing` of 180° mirrors it with all it carries
   (`a_car_seen_from_the_side_stands_on_its_springs_and_drives_the_way_it_is_made_or_mirrored`). Everything the two are worked out by (*Vehicles*,
   *Boats*) is what they are in 3D, reckoned in the craft's own turning, so a wheel, a screw, a rudder and a seat are the same parts. One turned
-  90° into the picture is not taken: its solids have no such turn in a plane.
+  90° into the picture is not taken: it would head out of it, where nothing goes.
 - **From the side what steers drives**: there is nothing to steer into, so the wish to a side is a throttle that way
   (`within_the_picture`), whichever way the craft faces, and the throttle goes on along its own heading
   (`steering_right_drives_a_car_seen_from_the_side_to_the_right_whichever_way_it_faces`).

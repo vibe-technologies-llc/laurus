@@ -109,15 +109,19 @@ fn goes_alike(what: &str, happens: impl Fn(&mut Yard) -> Vec<f64>) {
 
 #[test]
 fn what_is_shoved_rolled_or_leant_on_in_a_plane_goes_as_far_as_it_does_where_there_is_depth() {
-    for (shape, size) in [
-        ("box", [1.0, 0.5, 1.0]),
-        ("ball", [0.7; 3]),
-        ("cylinder", [1.2, 0.5, 1.2]),
+    for (shape, size, pitch, rests_at) in [
+        ("box", [1.0, 0.5, 1.0], 0.0, 0.25),
+        ("ball", [0.7; 3], 0.0, 0.35),
+        ("cylinder", [1.2, 0.5, 1.2], 0.0, 0.25),
+        ("cylinder", [0.8, 1.1, 0.8], 90.0, 0.4),
+        ("box", [1.0, 0.5, 2.0], 90.0, 1.0),
     ] {
         goes_alike(shape, |yard| {
-            let rests_at = if shape == "ball" { 0.35 } else { 0.25 };
             let thrown = yard.put((
-                at([0.0, rests_at, 0.0]),
+                Place {
+                    pitch,
+                    ..at([0.0, rests_at, 0.0])
+                },
                 shaped(shape, size),
                 Body::default(),
             ));

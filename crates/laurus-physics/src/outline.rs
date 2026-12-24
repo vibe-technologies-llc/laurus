@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use glam::DVec2;
+use glam::{DMat2, DVec2};
 use laurus_scene::{Bulk, Cut, Feels, FeltTiles, FlatShape, Side, Tilemap, Tiles};
 use rapier3d_f64::prelude::{Pose, SharedShape};
 
@@ -13,6 +13,7 @@ use crate::{
 
 pub const SHARE_OF_A_TILE_A_PLATFORM_IS_THICK: f64 = 0.25;
 pub const TILES_A_WALL_BEGINS_BELOW_A_PLATFORM: f64 = 0.02;
+const LEAST_SHARE_SHOWN_OF_WHAT_IS_FLAT: f64 = 0.05;
 
 pub fn level_with_platforms(felt: &mut FeltTiles) {
     let corner_of = |at: DVec2| at.to_array().map(f64::to_bits);
@@ -46,6 +47,7 @@ impl Depth {
             shape,
             share: self.written / self.half,
             serves,
+            balance: None,
         }
     }
 
@@ -119,6 +121,7 @@ pub fn tiles_of(tilemap: &Tilemap) -> Option<Tiles> {
 pub struct Outline {
     felt: FeltTiles,
     metres_of_a_tile: f64,
+    share_shown: f64,
 }
 
 impl Outline {
@@ -133,6 +136,7 @@ impl Outline {
         Some(Self {
             felt,
             metres_of_a_tile: f64::from(tilemap.metres),
+            share_shown: 1.0,
         })
     }
 
@@ -162,6 +166,56 @@ impl Outline {
                 ..FeltTiles::default()
             },
             metres_of_a_tile: 1.0,
+            share_shown: 1.0,
+        })
+    }
+
+    pub fn shown(&self, across: DMat2) -> Option<Self> {
+        let share = across.determinant();
+        let around = |bulk: &Bulk| match bulk {
+            Bulk::Box([low, high]) => vec![
+                *low,
+                DVec2::new(high.x, low.y),
+                *high,
+                DVec2::new(low.x, high.y),
+            ],
+            Bulk::Wedge(corners) => corners.clone(),
+        };
+        let laid =
+            |corners: Vec<DVec2>| corners.into_iter().map(|corner| across * corner).collect();
+
+        (share.abs() >= LEAST_SHARE_SHOWN_OF_WHAT_IS_FLAT).then(|| Self {
+            felt: FeltTiles {
+                sides: self
+                    .felt
+                    .sides
+                    .iter()
+                    .map(|side| side.map(|corner| across * corner))
+                    .map(|[from, to]| if share < 0.0 { [to, from] } else { [from, to] })
+                    .collect(),
+                bulks: self
+                    .felt
+                    .bulks
+                    .iter()
+                    .map(|bulk| Bulk::Wedge(laid(around(bulk))))
+                    .collect(),
+                ..FeltTiles::default()
+            },
+            metres_of_a_tile: self.metres_of_a_tile,
+            share_shown: self.share_shown * share.abs(),
+        })
+    }
+
+    pub fn slab(&self, solid: &Solid, scale: f64) -> Option<Fitted> {
+        let half = solid.size[2] * scale / 2.0;
+        let corners: Vec<DVec2> = self.sides(scale).map(|[from, _]| from).collect();
+
+        prism(&corners, half).map(|shape| {
+            Depth {
+                half,
+                written: half,
+            }
+            .fitted(Pose::IDENTITY, shape, Serves::Solid)
         })
     }
 
@@ -222,7 +276,10 @@ impl Outline {
         } else {
             written
         };
-        let depth = Depth { half, written };
+        let depth = Depth {
+            half,
+            written: written / self.share_shown,
+        };
 
         let sides = || -> Vec<Side> {
             self.felt

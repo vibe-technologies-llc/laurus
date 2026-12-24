@@ -34,6 +34,7 @@ mod resting;
 mod rivers;
 mod rocking;
 mod rolling;
+mod seen;
 mod shelter;
 mod shores;
 mod sorting;

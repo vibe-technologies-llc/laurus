@@ -4,7 +4,7 @@ use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
     system::EntityCommands,
 };
-use laurus_scene::{Between, FlatShape, Model, Place, Terrain, Tilemap};
+use laurus_scene::{Between, FlatShape, Model, Place, Standing, Terrain, Tilemap};
 use rapier3d_f64::prelude::{
     ActiveCollisionTypes, ActiveEvents, ActiveHooks, Collider, ColliderBuilder, ColliderHandle,
     InteractionGroups, LockedAxes, MassProperties, Pose, RigidBody, RigidBodyBuilder,
@@ -19,10 +19,11 @@ use crate::{
     parts::{Body, Shape, Solid, Walker},
     physics::{
         Embodied, IS_A_PIECE, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics,
-        cubic_metres_of, is_a_platform, legs_of_one, owned_by, pushes_aside, solid_of, thinned_to,
-        volume_of,
+        cubic_metres_of, cubic_metres_within, is_a_platform, is_made_as_dense_as, legs_of_one,
+        owned_by, pushes_aside, solid_of, thinned_to, volume_of,
     },
     plane::Plane,
+    seen::{Balance, TurnedOut, all_as_seen},
     tiled::{BlockAt, MadeOf, Paving, Tiled},
     walking::Walking,
 };
@@ -100,6 +101,7 @@ pub struct Fitted {
     pub shape: SharedShape,
     pub share: f64,
     pub serves: Serves,
+    pub balance: Option<Balance>,
 }
 
 struct Told {
@@ -234,6 +236,7 @@ impl<'a> Made<'a> {
                     shape,
                     share,
                     serves: Serves::Solid,
+                    balance: None,
                 })
                 .collect()
         };
@@ -245,6 +248,7 @@ impl<'a> Made<'a> {
                     shape,
                     share: 1.0,
                     serves: Serves::Solid,
+                    balance: None,
                 })
                 .map(|fitted| {
                     if is_in_a_plane {
@@ -435,6 +439,56 @@ impl Sorting<'_, '_, '_> {
         (within, standing.scale())
     }
 
+    fn tiles_within(&self, entity: Entity, bearer: Option<Entity>) -> (Pose, f32) {
+        let (within, scale) = self.pose_within(entity, bearer);
+        let standing = self.whereabouts.standing(entity);
+        let mirrored = self
+            .turned_out(&standing)
+            .filter(|turned_out| turned_out.is_mirrored());
+
+        (
+            mirrored.map_or(within, |mirrored| within * mirrored.leans(&standing)),
+            scale,
+        )
+    }
+
+    fn turned_out(&self, standing: &Standing) -> Option<TurnedOut> {
+        self.physics.plane.and_then(|_| TurnedOut::of(standing))
+    }
+
+    fn is_turned_out_as_it_was(&self, entity: Entity, held: &InSolids) -> bool {
+        self.turned_out(&self.whereabouts.standing(entity)) == held.turned_out
+    }
+
+    fn lies_in_its_body_as_it_did(&self, entity: Entity, held: &InSolids) -> bool {
+        self.physics.tiled.get(&entity).map_or_else(
+            || self.is_turned_out_as_it_was(entity, held),
+            |tiled| self.tiles_within(entity, self.bearer(entity)).0 == tiled.within,
+        )
+    }
+
+    pub fn is_turned_out_below<'a>(
+        &mut self,
+        body: Entity,
+        held: impl Fn(Entity) -> Option<&'a InSolids>,
+    ) {
+        if self.physics.plane.is_none() {
+            return;
+        }
+
+        self.whereabouts.each_below(body, |entity| {
+            let is_its_own = entity == body || !self.borne.contains_key(&entity);
+
+            if is_its_own
+                && held(entity).is_some_and(|held| !self.lies_in_its_body_as_it_did(entity, held))
+            {
+                self.to_build.insert(entity);
+            }
+
+            is_its_own
+        });
+    }
+
     pub fn rebuild_below(&mut self, top: Entity) {
         let Self {
             whereabouts,
@@ -482,9 +536,18 @@ impl Sorting<'_, '_, '_> {
             return;
         }
 
-        if let Some(tiled) = self.physics.tiled.get_mut(&entity) {
-            tiled.within = within;
+        if self.physics.tiled.contains_key(&entity) {
+            let (within, _) = self.tiles_within(entity, bearer);
+
+            if let Some(tiled) = self.physics.tiled.get_mut(&entity) {
+                tiled.within = within;
+            }
+
             self.placed_anew_in_blocks(entity);
+        } else if !self.is_turned_out_as_it_was(entity, held) {
+            self.to_build.insert(entity);
+
+            return;
         }
 
         for (part, solid) in &held.solids {
@@ -510,6 +573,8 @@ impl Sorting<'_, '_, '_> {
     ) -> InSolids {
         let bearer = self.bearer(entity);
         let (within, scale) = self.pose_within(entity, bearer);
+        let standing = self.whereabouts.standing(entity);
+        let turned_out = self.turned_out(&standing);
         let body = bearer.and_then(|bearer| self.borne.get(&bearer).copied());
         let would_tumble = body.is_some_and(|(_, is_loose)| is_loose);
 
@@ -521,6 +586,7 @@ impl Sorting<'_, '_, '_> {
 
             return InSolids {
                 scale,
+                turned_out,
                 ..InSolids::default()
             };
         }
@@ -541,24 +607,42 @@ impl Sorting<'_, '_, '_> {
 
             return InSolids {
                 scale,
+                turned_out,
                 waits_for_its_form: true,
                 ..InSolids::default()
             };
         };
 
         let lets_through = solid.lets_through || is_a_fluid;
-        let mut shapes = made.shapes(f64::from(scale), self.physics.plane.is_some(), lets_through);
-        let leans = looks
+        let is_in_a_plane = self.physics.plane.is_some();
+        let cut_through = looks
             .shard
-            .filter(|_| self.physics.plane.is_some())
-            .and_then(|shard| shard.cuts().through)
-            .map(|through| Plane::leaning_out_of_it(&self.whereabouts.standing(entity), through));
+            .filter(|_| is_in_a_plane)
+            .and_then(|shard| shard.cuts().through);
 
-        if let Some(leans) = leans {
-            for fitted in &mut shapes {
-                fitted.at = leans * fitted.at;
+        let as_drawn = |is_in_a_plane| made.shapes(f64::from(scale), is_in_a_plane, lets_through);
+        let shapes: Vec<Fitted> = match (cut_through, turned_out) {
+            (Some(through), _) => {
+                let leans = Plane::leaning_out_of_it(&standing, through);
+
+                as_drawn(true)
+                    .into_iter()
+                    .map(|fitted| Fitted {
+                        at: leans * fitted.at,
+                        ..fitted
+                    })
+                    .collect()
             }
-        }
+
+            (None, Some(turned_out)) => all_as_seen(
+                &made,
+                f64::from(scale),
+                turned_out.leans(&standing),
+                lets_through,
+            ),
+
+            (None, None) => as_drawn(is_in_a_plane),
+        };
 
         if shapes.is_empty() {
             tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");
@@ -585,6 +669,7 @@ impl Sorting<'_, '_, '_> {
         InSolids {
             solids,
             scale,
+            turned_out,
             waits_for_its_form: false,
         }
     }
@@ -602,6 +687,7 @@ impl Sorting<'_, '_, '_> {
             shape,
             share,
             serves,
+            balance,
         } = fitted;
 
         let of = self
@@ -616,8 +702,20 @@ impl Sorting<'_, '_, '_> {
             hooks
         };
 
-        let built = made_of(solid, shape)
-            .density(f64::from(solid.density) * share)
+        let density = f64::from(solid.density) * share;
+        let made = made_of(solid, shape).density(density);
+
+        let weighed = match balance {
+            Some(balance) => {
+                let properties = balance.of_what_weighs(density, cubic_metres_within(&*made.shape));
+
+                made.mass_properties(properties)
+            }
+
+            None => made,
+        };
+
+        let built = weighed
             .position(within * at)
             .sensor(lets_through || is_a_ladder)
             .active_events(if tells {
@@ -672,7 +770,7 @@ impl Sorting<'_, '_, '_> {
 
     fn paved(&mut self, entity: Entity, (solid, is_a_fluid): (&Solid, bool), tilemap: &Tilemap) {
         let bearer = self.bearer(entity);
-        let (within, scale) = self.pose_within(entity, bearer);
+        let (within, scale) = self.tiles_within(entity, bearer);
         let body = bearer.and_then(|bearer| Some(self.borne.get(&bearer)?.0));
         let plane = self.physics.plane;
 
@@ -701,7 +799,7 @@ impl Sorting<'_, '_, '_> {
 
     pub fn painted(&mut self, entity: Entity, felt_as: (&Solid, bool), tilemap: &Tilemap) -> bool {
         let bearer = self.bearer(entity);
-        let (within, scale) = self.pose_within(entity, bearer);
+        let (within, scale) = self.tiles_within(entity, bearer);
         let borne = bearer.and_then(|bearer| self.borne.get(&bearer).copied());
         let would_tumble = borne.is_some_and(|(_, is_loose)| is_loose);
         let body = borne.map(|(body, _)| body);
@@ -802,7 +900,7 @@ impl Sorting<'_, '_, '_> {
                     if let Some(solid) = world.colliders.get_mut(solid) {
                         let share = volume_of(solid) / cubic_metres_of(solid);
 
-                        solid.set_density(f64::from(kilograms) / volume * share);
+                        is_made_as_dense_as(solid, f64::from(kilograms) / volume * share);
                     }
                 }
             }

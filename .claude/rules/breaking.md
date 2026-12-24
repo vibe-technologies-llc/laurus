@@ -261,8 +261,8 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   (`seen_from_above_pieces_slide_to_rest_and_what_no_blow_reached_stays`).
 - **They come to rest as in 3D**, within a millimetre of one another as they part and 5 mm as they lie, however small they are and however they are numbered (`physics.md`, *In a flat scene*, on how
   contacts spring there), and no step gives them more speed than
-  gravity does but for half a hundredth of the fall, which is what pressing them apart after the crash may give
-  (`what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_beside_one_another`), and the same to the bit at every frame rate
+  gravity does but for a thousandth of the fall, which is what pressing them apart after the crash gives
+  (`what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_beside_one_another`), four thousandths at the worst of the ways a crate was turned, and the same to the bit at every frame rate
   (`what_breaks_in_a_plane_lies_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`).
 - **A piece is slow to roll** (`holds_back_rolling_pieces`): where one presses on anything, the turning of the two against each other is held back by what
   presses them together at an arm of 4 mm (`METRES_A_ROLLING_PIECE_IS_HELD_BACK_BY`), as ragged edges that crush are. A piece that lies on a ball touches it at one place and
@@ -273,10 +273,9 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
 - **Pieces of pieces are prisms as their pieces are**, and break again, tell and come to rest by all of the above
   (`pieces_seen_from_the_side_and_from_above_break_again_the_same_to_the_bit_and_on_a_tape`,
   `pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_energy_than_the_fall`). Of 49 ways of
-  numbering the wall, the crate and the heavy ball of the tests, all rest within 3.5 seconds.
-- **Something solid is felt as if it were not turned out of the picture while it is whole**, as anything in a plane is, and its pieces are felt as they are seen. So a crate
-  with a `pitch` may break into pieces that begin some way in the floor and are pressed out of it, which gave them a fiftieth of the fall at the worst, and the `solid` of a wall seen from its end is given the size it has
-  as seen.
+  numbering the crate of the tests all rest within 4.5 seconds.
+- **The whole is felt as it is seen as well** (`physics.md`, *In a flat scene*), so its pieces begin where it was felt, no deeper in the floor it struck than it fell in that step
+  (`a_crate_turned_out_of_the_picture_any_way_breaks_into_pieces_no_floor_presses_out_of_itself`), and the `solid` of a wall seen from its end is given its true size.
 
 `scenes/smash.toml` is its sample: `breaking.toml` seen from the side, a crate dropped and a wall struck a second in, with a box on it, and a flat disc
 and the sprite of a wheel dropped beside them. `G` throws more.
