@@ -32,7 +32,7 @@ region.reach = 220.0
 [entities.track]
 name = "the road"
 road = { wide = 5.0, shoulders = 5.0 }
-ground = { over = 0, tint = [0.42, 0.36, 0.28], roughness = 0.95 }
+ground = { over = 0, tint = [0.42, 0.36, 0.28], roughness = 0.95, kind = "road" }
 
 [entities.stream]
 name = "the river"
@@ -164,6 +164,54 @@ gait = { of = "paces", clip = "stand" }
 [entities.stroller-walks]
 parent = "stroller"
 gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.carter]
+name = "who keeps to the road"
+from = "climbs/climber.toml"
+place.at = [-8.0, 9.0, -4.0]
+walker = {}
+navigates.costs = "road: 0.3"
+mind = {}
+
+[entities.carter-goes-1]
+parent = "carter"
+intent = { name = "goes-1", does = "go", to = [-6.0, 7.96, -62.0], then = "rests-1", begins = true }
+
+[entities.carter-rests-1]
+parent = "carter"
+intent = { name = "rests-1", lasts = 2.0, then = "goes-2" }
+
+[entities.carter-goes-2]
+parent = "carter"
+intent = { name = "goes-2", does = "go", to = [-8.0, 8.48, -4.0], then = "rests-2" }
+
+[entities.carter-rests-2]
+parent = "carter"
+intent = { name = "rests-2", lasts = 2.0, then = "goes-1" }
+
+[entities.herder]
+name = "who keeps off the road"
+from = "climbs/climber.toml"
+place.at = [-1.0, 9.6, 0.0]
+walker = {}
+navigates.costs = "road: never"
+mind = {}
+
+[entities.herder-goes-1]
+parent = "herder"
+intent = { name = "goes-1", does = "go", to = [2.0, 8.0, -64.0], then = "rests-1", begins = true }
+
+[entities.herder-rests-1]
+parent = "herder"
+intent = { name = "rests-1", lasts = 2.0, then = "goes-2" }
+
+[entities.herder-goes-2]
+parent = "herder"
+intent = { name = "goes-2", does = "go", to = [-1.0, 8.8, 0.0], then = "rests-2" }
+
+[entities.herder-rests-2]
+parent = "herder"
+intent = { name = "rests-2", lasts = 2.0, then = "goes-1" }
 
 [entities.ledge]
 name = "a ledge of stone"

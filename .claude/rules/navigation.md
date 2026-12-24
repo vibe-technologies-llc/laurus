@@ -301,3 +301,5 @@ over and back up again, each sent back where it came from as it arrives, all of 
 (`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).
 `scenes/yard.toml` is that of a plane: its porters go round by a ladder, down through a walkway and up an edge, past one another
 (`the_porters_of_the_yard_make_their_rounds_by_the_ladder_and_down_through_the_walkway_past_one_another`).
+`scenes/lands.toml` is that of kinds of ground: a carter for whom the road costs a third goes along its bend, and a herder who never walks it goes beside it
+(`the_carter_of_the_lands_keeps_to_the_road_and_the_herder_off_it`).

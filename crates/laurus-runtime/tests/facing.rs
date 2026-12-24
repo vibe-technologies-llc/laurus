@@ -23,6 +23,10 @@ const FRAMES_OF_A_ROUND: usize = 18 * 60;
 const METRES_ACROSS_HIS_ROUND_AT_LEAST: f64 = 6.0;
 const SECONDS_UNTIL_HE_IS_ON_HIS_WAY: u64 = 2;
 const METRES_OFF_WHERE_A_ROUND_BEGAN: f64 = 0.5;
+const FRAMES_THERE_AND_BACK: usize = 75 * 60;
+const HALF_A_ROAD: f64 = 2.5;
+const A_BORDER_IS_ROUNDED_BY: f64 = 0.5;
+const METRES_BETWEEN_THE_ENDS_OF_BOTH: f64 = 55.0;
 const FRAMES_SEEN_GOING_AT_LEAST: usize = 60;
 const METRES_A_SECOND_OF_WHO_GOES: f64 = 0.5;
 const SHARE_OF_THE_WAY_FACED_AT_LEAST: f64 = 0.9;
@@ -143,7 +147,7 @@ fn every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_go
 
     let gpu = gpu();
 
-    for (sample, figures) in [("climbs.toml", 5), ("lands.toml", 1)] {
+    for (sample, figures) in [("climbs.toml", 5), ("lands.toml", 3)] {
         let scratch = Scratch::with_a_scene();
         let mut stage = opened(&gpu, sample, &scratch);
         let mut seen = Seen::default();
@@ -158,6 +162,16 @@ fn every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_go
     }
 }
 
+fn stands(stage: &Stage, id: &str) -> DVec3 {
+    let world = &stage.game.world;
+    let entity = world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .expect("it is there");
+
+    world.get::<Standing>(entity).expect("it stands").at
+}
+
 #[test]
 fn the_stroller_of_the_lands_goes_round_and_round_the_meadow() {
     if gpu_is_skipped() {
@@ -167,25 +181,15 @@ fn the_stroller_of_the_lands_goes_round_and_round_the_meadow() {
     let scratch = Scratch::with_a_scene();
     let mut stage = opened(&gpu(), "lands.toml", &scratch);
 
-    let stands = |stage: &Stage| {
-        let world = &stage.game.world;
-        let stroller = world
-            .resource::<Known>()
-            .entity(&Id::new("stroller").expect("an id"))
-            .expect("he is there");
-
-        world.get::<Standing>(stroller).expect("he stands").at
-    };
-
     stage.play_for(Duration::from_secs(SECONDS_UNTIL_HE_IS_ON_HIS_WAY));
 
     for _ in 0..2 {
-        let began = stands(&stage);
+        let began = stands(&stage, "stroller");
         let away: Vec<f64> = (0..FRAMES_OF_A_ROUND)
             .map(|_| {
                 stage.play_for(A_SIXTIETH);
 
-                stands(&stage).distance(began)
+                stands(&stage, "stroller").distance(began)
             })
             .collect();
 
@@ -198,6 +202,70 @@ fn the_stroller_of_the_lands_goes_round_and_round_the_meadow() {
             "{comes_back_to}"
         );
     }
+
+    Seen::no_script_failed("lands.toml", &stage.game.world);
+}
+
+fn metres_from_the_road(points: &[DVec3], at: DVec3) -> f64 {
+    points
+        .windows(2)
+        .map(|ends| {
+            let [from, to] = [ends[0], ends[1]].map(|end| end.with_y(0.0));
+
+            let along = to - from;
+            let share = (at.with_y(0.0) - from).dot(along) / along.length_squared();
+
+            (from + along * share.clamp(0.0, 1.0)).distance(at.with_y(0.0))
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn the_carter_of_the_lands_keeps_to_the_road_and_the_herder_off_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let mut stage = opened(&gpu(), "lands.toml", &scratch);
+
+    stage.play_for(Duration::from_secs(SECONDS_UNTIL_HE_IS_ON_HIS_WAY));
+
+    let road: Vec<DVec3> = (0..=8)
+        .map(|nth| stands(&stage, &format!("track-{nth}")))
+        .collect();
+    let seen: Vec<[DVec3; 2]> = (0..FRAMES_THERE_AND_BACK)
+        .map(|_| {
+            stage.play_for(A_SIXTIETH);
+
+            ["carter", "herder"].map(|who| stands(&stage, who))
+        })
+        .collect();
+    let from_the_road = |who: usize| {
+        let (seen, road) = (&seen, &road);
+
+        seen.iter()
+            .map(move |at| metres_from_the_road(road, at[who]))
+    };
+    let gone = |who: usize| {
+        let along = seen.iter().map(|at| at[who].z);
+
+        along.clone().fold(f64::MIN, f64::max) - along.fold(f64::MAX, f64::min)
+    };
+
+    let farthest_of_the_carter = from_the_road(0).fold(0.0, f64::max);
+    let nearest_of_the_herder = from_the_road(1).fold(f64::INFINITY, f64::min);
+
+    assert!(gone(0) > METRES_BETWEEN_THE_ENDS_OF_BOTH, "{}", gone(0));
+    assert!(gone(1) > METRES_BETWEEN_THE_ENDS_OF_BOTH, "{}", gone(1));
+    assert!(
+        farthest_of_the_carter < HALF_A_ROAD + A_BORDER_IS_ROUNDED_BY,
+        "{farthest_of_the_carter}"
+    );
+    assert!(
+        nearest_of_the_herder > HALF_A_ROAD - A_BORDER_IS_ROUNDED_BY,
+        "{nearest_of_the_herder}"
+    );
 
     Seen::no_script_failed("lands.toml", &stage.game.world);
 }

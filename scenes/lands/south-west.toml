@@ -11,7 +11,7 @@ ground = { over = 0, tint = [0.24, 0.18, 0.11], roughness = 0.95 }
 
 [entities.meadow]
 parent = "land"
-ground = { over = 1, tint = [0.12, 0.19, 0.05], roughness = 0.95, steepest = 24.0 }
+ground = { over = 1, tint = [0.12, 0.19, 0.05], roughness = 0.95, steepest = 24.0, kind = "meadow" }
 
 [entities.rock]
 parent = "land"
