@@ -38,7 +38,7 @@ const SHARE_OF_ITS_REACH_NEARBY: f32 = 0.25;
 const BYTES_OF_A_WORD: u64 = 4;
 const NEAREST_SLICE: f32 = 0.1;
 const FEWEST_DOUBLINGS_SLICED: f32 = 1.0;
-const TERMS_OF_THE_SKY: u64 = 9;
+const TERMS_OF_THE_SKY: u64 = 11;
 const BYTES_OF_A_TERM: u64 = 16;
 const THREADS_OVER_THE_SKY: Size = Size {
     width: 64,

@@ -8,7 +8,7 @@ use laurus_render::{
 use crate::{
     gpu_is_skipped,
     lighting::{Lit, NIGHT, Square, floor, matt, mean_nits},
-    probed::{Differs, compared, compared_in},
+    probed::{Differs, UNTIL_IT_SCATTERS_NO_MORE, compared, compared_by, compared_in},
     shafted::DUSTY,
 };
 
@@ -41,6 +41,21 @@ const FOG_OF_A_LAMP: Differs = Differs {
     together: 0.07,
     a_block: 0.15,
     a_block_by_the_mean: 0.05,
+};
+const THICK_FOG: Differs = Differs {
+    together: 0.08,
+    a_block: 0.15,
+    a_block_by_the_mean: 0.0,
+};
+const THICK_FOG_THAT_TAKES_NO_LIGHT: Differs = Differs {
+    together: 0.12,
+    a_block: 0.17,
+    a_block_by_the_mean: 0.0,
+};
+const THICK_FOG_THAT_SENDS_LIGHT_AHEAD: Differs = Differs {
+    together: 0.14,
+    a_block: 0.22,
+    a_block_by_the_mean: 0.0,
 };
 const NOON: Vec3 = Vec3::new(0.0, 1.0, 0.3);
 const LOW_SUN: Vec3 = Vec3::new(0.3, 0.15, 1.0);
@@ -110,6 +125,20 @@ fn toward(position: Vec3, at: Vec3) -> View {
         grade: Grading::NONE,
         lens: Lens::NONE,
         shutter: Shutter::NONE,
+    }
+}
+
+fn under(toward_the_sun: Vec3) -> Sky {
+    Sky {
+        toward_the_sun: toward_the_sun.normalize(),
+        ..Sky::default()
+    }
+}
+
+fn across_the_open(stops: f32) -> View {
+    View {
+        exposure: Exposure::Held { stops },
+        ..toward(Vec3::new(0.0, 1.5, 3.0), Vec3::new(0.0, 0.0, -1.0))
     }
 }
 
@@ -222,16 +251,8 @@ fn a_mirror_shows_the_open_sky_behind_its_fog_as_traced() {
                     thins_over: 60.0,
                 });
 
-                let sky = Sky {
-                    toward_the_sun: toward_the_sun.normalize(),
-                    ..Sky::default()
-                };
-                let view = View {
-                    exposure: Exposure::Held { stops },
-                    ..toward(Vec3::new(0.0, 1.5, 3.0), Vec3::new(0.0, 0.0, -1.0))
-                };
-
-                compared_in(lit, (&[], sky), view).is_within(&most);
+                compared_in(lit, (&[], under(toward_the_sun)), across_the_open(stops))
+                    .is_within(&most);
             }
         }
     }
@@ -261,6 +282,44 @@ fn a_mirror_shows_the_fog_a_lamp_lights_as_traced() {
             lit.fog = Some(DUSTY);
 
             compared_in(lit, (&[beam], NIGHT), view).is_within(&FOG_OF_A_LAMP);
+        }
+    }
+}
+
+#[test]
+fn thick_fog_under_the_open_sky_is_as_bright_as_traced_until_it_scatters_no_more() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    for (toward_the_sun, stops) in [(NOON, 14.0), (LOW_SUN, 12.0)] {
+        for (lost_a_metre, reflects, forward, most) in [
+            (0.003, 0.95, 0.6, THICK_FOG),
+            (0.01, 0.95, 0.6, THICK_FOG),
+            (0.03, 0.95, 0.6, THICK_FOG),
+            (0.03, 1.0, 0.0, THICK_FOG_THAT_TAKES_NO_LIGHT),
+            (0.01, 0.95, 0.7, THICK_FOG_THAT_SENDS_LIGHT_AHEAD),
+            (0.03, 0.95, 0.7, THICK_FOG_THAT_SENDS_LIGHT_AHEAD),
+        ] {
+            for ground in [floor(0.3), polished(1.0)] {
+                let mut lit = Lit::of(&[ground]);
+
+                lit.fog = Some(Fog {
+                    lost_a_metre,
+                    reflects: Vec3::splat(reflects),
+                    forward,
+                    level: 0.0,
+                    thins_over: 60.0,
+                });
+
+                compared_by(
+                    lit,
+                    (&[], under(toward_the_sun)),
+                    across_the_open(stops),
+                    UNTIL_IT_SCATTERS_NO_MORE,
+                )
+                .is_within(&most);
+            }
         }
     }
 }

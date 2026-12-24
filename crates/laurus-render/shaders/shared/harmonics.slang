@@ -3,6 +3,9 @@ module harmonics;
 import shared.shape;
 
 public static const uint TERMS = 9;
+public static const uint TERM_FROM_ABOVE = TERMS;
+public static const uint TERM_FROM_BELOW = TERMS + 1;
+public static const uint TERMS_OF_THE_SKY = TERMS + 2;
 
 static const float OF_THE_MEAN = 0.282095;
 static const float OF_A_SLOPE = 0.488603;

@@ -905,7 +905,13 @@ once and nothing of colour is written twice.
   sixteen texels. The last tenth of each cascade fades into the next, and the last into sunlight.
 - **The sky lights by nine terms** (`skyward`): the sky a path would see, clouds and all, read in 2048 directions and
   kept as harmonics. A surface takes their irradiance and a mirror their light toward its reflection, smoothed by its
-  roughness. That is the light past the last probe, and all there is of it in an effort of no bounces, where nothing shades it.
+  roughness. That is the light past the last probe, and all there is of it in an effort of no bounces, where nothing shades it. Two more hold what comes down
+  from the upper half and up from the lower (`TERM_FROM_ABOVE`, `TERM_FROM_BELOW`), for the fog.
+- **Fog under the open sky is a bank as deep as what is above and below a place** (`skyInTheFogBy`, `Bank`): how light goes round within it is worked out in two streams, with what goes nearly
+  straight on counted as not met (delta-Eddington), once more turned by the fog where it is seen. It is lit by the sky from above, by the ground from below and by the sun, and gives shafts, mirrors and probes all their light of the sky.
+  Its few constants are fitted to random walks through such a bank, never to a picture. Under a thin veil it is exactly the sky by its bands. Held to the tracer to within 8 % together and 15 % a block from a kilometre of sight to a hundred metres, and 14 % and 22 %
+  where `forward` is 0.7; fog that takes no light at all is up to 11 % and 15 % too dark (`thick_fog_under_the_open_sky_is_as_bright_as_traced_until_it_scatters_no_more`). Past that, a mirror under a high sun shows it a quarter too bright at 0.8: the probes know light by two halves of all directions, too wide for such a fog.
+- **Eight bounces do not settle thick fog.** At a hundred metres of sight they give 0.66 to 0.8 of its light where the fog takes a twentieth of what it meets, and 64 as much as 256; where it takes none they give 0.4 and 64 still 0.95. So fog that lets one see less than some hundreds of metres is held to `UNTIL_IT_SCATTERS_NO_MORE`.
 - **What is given back is heard by probes** (*Probes*, below): the sky as far as a place sees it, what surfaces give back of the sun and the
   lamps, and what glows. A pixel asks them for its irradiance and for what a dull mirror of it shows.
 - **A lamp reaches as far as its light can be told** (`reach_of`): to `LEAST_LIGHT_A_LAMP_REACHES`, a thousandth of what

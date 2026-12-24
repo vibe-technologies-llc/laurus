@@ -13,7 +13,7 @@ static const float RADIANS_OF_A_LOOK = 0.0783;
 
 [[vk::binding(20, 0)]] RWStructuredBuffer<float4> harmonics;
 
-groupshared float3 summed[THREADS][TERMS];
+groupshared float3 summed[THREADS][TERMS_OF_THE_SKY];
 
 float3 lookingAlong(uint look)
 {
@@ -36,9 +36,9 @@ float3 skySeenAlong(float3 along)
 [numthreads(THREADS, 1, 1)]
 void computeMain(uint thread : SV_GroupIndex)
 {
-    float3 sums[TERMS];
+    float3 sums[TERMS_OF_THE_SKY];
 
-    for (uint term = 0; term < TERMS; term++)
+    for (uint term = 0; term < TERMS_OF_THE_SKY; term++)
     {
         sums[term] = 0.0;
     }
@@ -53,16 +53,19 @@ void computeMain(uint thread : SV_GroupIndex)
         {
             sums[term] += seen * terms.of[term];
         }
+
+        sums[TERM_FROM_ABOVE] += seen * max(along.y, 0.0);
+        sums[TERM_FROM_BELOW] += seen * max(-along.y, 0.0);
     }
 
-    for (uint term = 0; term < TERMS; term++)
+    for (uint term = 0; term < TERMS_OF_THE_SKY; term++)
     {
         summed[thread][term] = sums[term];
     }
 
     GroupMemoryBarrierWithGroupSync();
 
-    if (thread >= TERMS)
+    if (thread >= TERMS_OF_THE_SKY)
     {
         return;
     }

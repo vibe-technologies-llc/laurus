@@ -58,6 +58,10 @@ const RASTERIZED: Effort = Effort {
     lit: Lighting::Rasterized,
     ..Effort::REFERENCE
 };
+pub(crate) const UNTIL_IT_SCATTERS_NO_MORE: Effort = Effort {
+    bounces: 256,
+    ..Effort::REFERENCE
+};
 
 pub(crate) struct Differs {
     pub(crate) together: f32,
@@ -170,10 +174,19 @@ pub(crate) fn compared(squares: &[Square], light: (&[Lamp], Sky), view: View) ->
     compared_in(Lit::of(squares), light, view)
 }
 
-pub(crate) fn compared_in(lit: Lit, (lamps, sky): (&[Lamp], Sky), view: View) -> Compared {
+pub(crate) fn compared_in(lit: Lit, light: (&[Lamp], Sky), view: View) -> Compared {
+    compared_by(lit, light, view, Effort::REFERENCE)
+}
+
+pub(crate) fn compared_by(
+    lit: Lit,
+    (lamps, sky): (&[Lamp], Sky),
+    view: View,
+    reference: Effort,
+) -> Compared {
     let mut lit = lit.seen_at(PICTURE);
 
-    let [found, traced] = [(RASTERIZED, FRAMES), (Effort::REFERENCE, FRAMES_TRACED)]
+    let [found, traced] = [(RASTERIZED, FRAMES), (reference, FRAMES_TRACED)]
         .map(|(effort, frames)| blocks(&lit.filmed(lamps, sky, effort, repeat_n(view, frames))));
 
     lit.heard_nothing();

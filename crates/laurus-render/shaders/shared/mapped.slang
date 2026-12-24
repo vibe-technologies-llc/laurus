@@ -1101,7 +1101,7 @@ public float3 arrivingAround(Met met, float3 place, float3 along)
     Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
     float forward = met.forward();
 
-    return heard.turnedBy(forward) + (heard.beyond > 0.0 ? heard.beyond * skyInTheFogBy(place, along, forward) : float3(0.0));
+    return heard.turnedBy(forward) + (heard.beyond > 0.0 ? heard.beyond * skyInTheFogBy(place, along, met.colour(), forward) : float3(0.0));
 }
 
 public float3 scatteredWithoutLamps<let STAINED : bool>(Met met, float3 place, float3 along)

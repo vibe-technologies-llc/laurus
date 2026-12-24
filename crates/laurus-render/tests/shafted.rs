@@ -7,7 +7,7 @@ use crate::{
     gpu_is_skipped,
     lighting::{Lit, NIGHT, Square, floor, matt, walked},
     particles::RASTERIZED,
-    probed::{Compared, Differs, compared_in},
+    probed::{Compared, Differs, UNTIL_IT_SCATTERS_NO_MORE, compared_by, compared_in},
 };
 
 const SEEN: Size = Size {
@@ -215,5 +215,6 @@ fn the_fog_behind_a_pane_glows_as_traced() {
 
     lit.fog = Some(THICK);
 
-    compared_in(lit, (&[], noon), aside(13.0)).is_within(&THROUGH_A_PANE);
+    compared_by(lit, (&[], noon), aside(13.0), UNTIL_IT_SCATTERS_NO_MORE)
+        .is_within(&THROUGH_A_PANE);
 }

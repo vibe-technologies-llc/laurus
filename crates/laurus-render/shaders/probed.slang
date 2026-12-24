@@ -72,7 +72,7 @@ float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chan
     float3 place = from + along * met.far;
     Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
     float forward = met.forward();
-    float3 around = heard.turnedBy(forward) + heard.beyond * skyInTheFogBy(place, along, forward);
+    float3 around = heard.turnedBy(forward) + heard.beyond * skyInTheFogBy(place, along, met.colour(), forward);
 
     return byALight + met.share
         * (arrivingInTheFog(met, place, along, SPREAD_OF_A_RAY * met.far, CANDIDATES, chance) + around * met.colour() * met.weight);
