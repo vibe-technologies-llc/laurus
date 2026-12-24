@@ -278,7 +278,7 @@ impl Rolling {
         is_over
     }
 
-    pub fn skips(&mut self, world: &mut World, laid: &Laid, lasts: f64) {
+    pub fn lands_at_its_end(&mut self, world: &mut World, laid: &Laid, lasts: f64) {
         self.goes(
             world,
             laid,
@@ -289,6 +289,10 @@ impl Rolling {
             },
         );
         self.lands(world, laid, lasts);
+    }
+
+    pub fn skips(&mut self, world: &mut World, laid: &Laid, lasts: f64) {
+        self.lands_at_its_end(world, laid, lasts);
 
         for (cue, said) in laid.cues.iter().filter(|(_, said)| !said.goes_on) {
             if let Some(of) = named(world, *cue, &said.of) {

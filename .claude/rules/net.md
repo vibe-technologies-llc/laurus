@@ -430,7 +430,9 @@ far where it says so, some 40 bytes, once, on the `Reliable` channel. It is felt
 Each hears voices in the language of their own Settings. So that a line is over for all at one moment, who joins tells the host the language they ask for and the host tells each the languages of all, each
 as it changes, on the `Reliable` channel (`voiced.rs`, kept in the world as `AlsoHeardIn`); a sound is over with the longest of them (`sound.md`,
 `a_line_lasts_as_long_for_whoever_plays_together_though_each_hears_it_in_their_own_language`). A served game hears none of its own and goes by those who joined. A script on the host cannot ask what who
-joined hears. What skips a cutscene for all cuts a line that rings on at the host; at who joined it is heard to its end.
+joined hears. A line longer in the language of who joined
+rings on there as at the host, past the end of a cutscene and not past a skip
+(`a_longer_line_rings_on_at_who_joined_past_the_end_of_a_cutscene_and_not_past_a_skip`).
 
 ## Cutscenes
 

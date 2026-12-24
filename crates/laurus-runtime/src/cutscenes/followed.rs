@@ -147,9 +147,8 @@ fn is_over_as_told(
     match how {
         How::Stopped => rolling.stops(world),
 
-        How::Ended | How::Skipped => {
-            rolling.skips(world, &Laid::on(world, cutscene), said.lasts);
-        }
+        How::Ended => rolling.lands_at_its_end(world, &Laid::on(world, cutscene), said.lasts),
+        How::Skipped => rolling.skips(world, &Laid::on(world, cutscene), said.lasts),
     }
 
     is_over(world, cutscene);

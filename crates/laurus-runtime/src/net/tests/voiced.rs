@@ -1,12 +1,17 @@
 use std::{thread::sleep, time::Duration};
 
+use bevy_ecs::{
+    component::{Component, Mutable},
+    world::Mut,
+};
 use laurus_audio::Ears;
-use laurus_scene::{Id, Known, Written};
+use laurus_platform::{Event, Key as Pressed, Press};
+use laurus_scene::{Id, Known, Scene, Written};
 
 use super::{A_FRAME, game_of, hosted, joins, placed};
 use crate::{
-    cutscenes::AtTheScreen,
-    game::Game,
+    cutscenes::{AtTheScreen, Cutscene},
+    game::{Bound, Game},
     sound::{Sound, Sounds},
     voices::{
         AlsoHeardIn,
@@ -15,7 +20,8 @@ use crate::{
     watch::Watcher,
 };
 
-const MOST_SECONDS: f64 = 12.0;
+const MOST_SECONDS: f64 = 5.0;
+const SKIPPED_AT: f64 = 0.7;
 const EARS: Ears = Ears {
     at: glam::DVec3::ZERO,
     ahead: glam::Vec3::NEG_Z,
@@ -59,14 +65,32 @@ impl Listener {
         self.sounds.wait_for_what_is_being_read();
     }
 
-    fn line(&mut self) -> Option<bevy_ecs::world::Mut<'_, Sound>> {
-        let line = self
+    fn part_of<T: Component<Mutability = Mutable>>(&mut self, name: &str) -> Option<Mut<'_, T>> {
+        let of = self
             .game
             .world
             .resource::<Known>()
-            .entity(&Id::new("line").expect("an id"))?;
+            .entity(&Id::new(name).expect("an id"))?;
 
-        self.game.world.get_mut::<Sound>(line)
+        self.game.world.get_mut::<T>(of)
+    }
+
+    fn line(&mut self) -> Option<Mut<'_, Sound>> {
+        self.part_of("line")
+    }
+
+    fn cutscene(&mut self) -> Option<Mut<'_, Cutscene>> {
+        self.part_of("farewell")
+    }
+
+    fn taps(&mut self, key: Pressed) {
+        for press in [Press::Pressed, Press::Released] {
+            self.game
+                .world
+                .resource_mut::<Bound>()
+                .0
+                .hear(&Event::Key { key, press });
+        }
     }
 
     fn plays(&mut self) -> bool {
@@ -78,6 +102,90 @@ impl Listener {
             .world
             .get_resource::<AlsoHeardIn>()
             .map_or(0, |also| also.others.len())
+    }
+}
+
+const A_FAREWELL: &str = r#"laurus = "scene"
+version = 1
+
+[entities.farewell]
+cutscene = { plays = false, lasts = 1.2 }
+
+[entities.says]
+parent = "farewell"
+cue = { begins = 0.2, lasts = 1.0, of = "line" }
+
+[entities.line]
+place.at = [0.0, 0.0, -1.0]
+sound = { file = "line.wav", plays = false, everywhere = true, group = "voices" }
+"#;
+
+fn seconds_rung_on(is_skipped: bool, frames_a_second: u32) -> f64 {
+    let folder = three_languages();
+    let mut begun = Game::default();
+
+    let scene = Scene::read(A_FAREWELL, begun.registry()).expect("a scene");
+
+    begun.begin(&scene).expect("it begins");
+
+    let mut host = Listener::of(begun, &folder, None);
+    let mut client = Listener::of(game_of(Vec::new()), &folder, Some("de"));
+
+    let at = hosted(&mut host.game);
+
+    host.passes(A_FRAME);
+    joins(&mut client.game, at);
+
+    let frame = Duration::from_secs(1) / frames_a_second;
+    let mut since_it_began = None;
+    let mut rung_on = 0.0;
+
+    for _ in 0..(MOST_SECONDS / frame.as_secs_f64()) as u32 {
+        host.passes(frame);
+        client.passes(frame);
+        sleep(Duration::from_millis(1));
+
+        let Some(since) = &mut since_it_began else {
+            if client.others() > 0 && client.line().is_some() {
+                host.cutscene().expect("a cutscene").plays = true;
+                since_it_began = Some(0.0);
+            }
+
+            continue;
+        };
+
+        let asks_now = is_skipped && *since < SKIPPED_AT;
+
+        *since += frame.as_secs_f64();
+
+        if asks_now && *since >= SKIPPED_AT {
+            for listener in [&mut host, &mut client] {
+                listener.taps(Pressed::Enter);
+            }
+        }
+
+        let is_over =
+            *since > SKIPPED_AT + 0.3 && client.cutscene().is_some_and(|cutscene| !cutscene.plays);
+
+        if is_over && !client.sounds.speaking(&client.game.world).is_empty() {
+            rung_on += frame.as_secs_f64();
+        }
+    }
+
+    rung_on
+}
+
+#[test]
+fn a_longer_line_rings_on_at_who_joined_past_the_end_of_a_cutscene_and_not_past_a_skip() {
+    for frames_a_second in [30, 60, 144] {
+        let said_out = seconds_rung_on(false, frames_a_second);
+        let skipped = seconds_rung_on(true, frames_a_second);
+
+        assert!(
+            (said_out - 0.6).abs() < 0.2,
+            "{said_out} at {frames_a_second}"
+        );
+        assert!(skipped < 1e-9, "{skipped} at {frames_a_second}");
     }
 }
 
