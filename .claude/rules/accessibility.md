@@ -114,6 +114,10 @@ or the smear a person has turned off.
   bar is told only if it has one. Where a button is called something and also says something, the second is what it is set to
   (`what_is_shown_is_told_by_its_kind_its_name_and_what_it_says`). A row of words and one slider needs nothing said
   (`the_sample_menu_is_told_to_a_reader_and_gone_through_by_one`).
+- **An option is told with whether it is chosen**, as one of a list where it lies in one that dropped down and as a tab where it opens a page; what opens a list says whether it is open
+  (`options_are_told_with_which_of_them_is_chosen`). **The word that comes over a button is told as its description** (`described`) whether or not it has come
+  (`a_word_comes_for_whoever_goes_by_keys_and_is_told_as_a_description_before_it_does`), and what can be picked up says so there. While something is carried the places are told in its stead, each with whether it takes it as soon as that
+  is known, and a reader carries a thing by choosing it and then the place (`the_satchel_is_told_to_a_reader_and_gone_through_by_one`).
 - **A panel that says nothing is passed over** and what it holds is told in its place
   (`a_part_is_told_inside_what_holds_it_and_what_says_nothing_is_passed_over`). What is hidden or faded out is not told; what
   a list has scrolled out of sight is.

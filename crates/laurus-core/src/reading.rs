@@ -18,6 +18,7 @@ pub struct Read {
     pub is: Is,
     pub name: String,
     pub says: String,
+    pub described: String,
     pub at: [f32; 2],
     pub size: [f32; 2],
     pub holds: Vec<ReadId>,
@@ -34,6 +35,9 @@ pub enum Is {
     Button,
     Tick { is_ticked: bool },
     Tab { is_open: bool },
+    Option { is_chosen: bool, is_in_a_list: bool },
+    Opens { is_open: bool },
+    Place { takes: Option<bool> },
     Slider(Slid),
     Field(Typed),
 }
@@ -50,6 +54,7 @@ pub struct Slid {
 pub struct Typed {
     pub hint: String,
     pub chosen: [usize; 2],
+    pub is_of_lines: bool,
     pub is_secret: bool,
 }
 

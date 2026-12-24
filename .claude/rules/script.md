@@ -31,7 +31,9 @@ fn each_frame(seconds) {
   seconds, `leads` with a player's number and the seconds of a step (`net.md`, *What one plays moves at once*), `touches`
   and `lets_go` with the other entity, `told` with what `tell` or `after` said, `joins` and `leaves` with a player's number,
   `ends` with a video, a cutscene or a piece of music that ended, was stopped or gave way to another (`video.md`, `cutscenes.md`,
-  `music.md`), `turns_to` with the state a mind turned to (`minds.md`), `beats` with the music, the bar and the beat (`music.md`). A
+  `music.md`), `turns_to` with the state a mind turned to (`minds.md`), `beats` with the music, the bar and the beat (`music.md`), `picks_up` and `puts_back` with a thing,
+  `sets_down` with it and its place or `()` and `would_take` with both (`interface.md`, *What menus are made of*). `would_take` is the one that is asked (`script_is_asked`): what it `gives` is
+  heard, of the nearest script that has it, where the others are called for what they do (`scripts_answer_each`). A
   hook written to take another number of things is an error, never silence, since rhai finds a
   function by its name and its arity.
 - **What is declared at the top with `let` is what the script keeps**, for each entity its own, from
@@ -49,6 +51,7 @@ fn each_frame(seconds) {
   so `me.fade(0.0, 0.5, "out")`. They are the `VERBS` of `eased.rs` in `laurus-runtime`. The curve is one of `linear`, `in`,
   `out` and `in-out`, and another is a `Refusal` a script can `catch`; numbers past what makes sense are held to it. They
   start from where the part stands and run on the clock, so they are played again the same (`interface.md`, *What eases*).
+- **`stand_on(entity)` and `choose(entity)` go to a button and choose it** as whoever plays would, from the next time the interface hears on. They are the `VERBS` of `handling.rs`.
 - **`slow_down(to, seconds, eases)` slows the world for a while of the person's own time**, or stops it at 0, and `pace()` says how
   fast it goes. They are the `VERBS` of `slowing.rs` in `laurus-runtime`. `seconds` is how long it holds, and it is eased there
   and back over `eases` more each way, worked out exactly over each frame, so the world has come as far at any frame rate

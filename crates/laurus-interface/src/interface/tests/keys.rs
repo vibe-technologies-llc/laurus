@@ -199,8 +199,8 @@ fn a_cap_stands_around_its_letters_and_is_never_broken_from_them() {
     let letters = one.spans(&shown, at..at + LETTERS.len());
 
     assert_eq!(letters.len(), 1);
-    assert!(cap.rect.at[0] < letters[0][0]);
-    assert!(cap.rect.at[0] + cap.rect.size[0] > letters[0][1]);
+    assert!(cap.rect.at[0] < letters[0].ends[0]);
+    assert!(cap.rect.at[0] + cap.rect.size[0] > letters[0].ends[1]);
     assert!(cap.rect.at[1] >= 0.0 && cap.rect.at[1] + cap.rect.size[1] <= one.size[1]);
 
     for within in [240.0, 300.0, 400.0] {
@@ -237,7 +237,7 @@ fn a_sign_is_written_by_the_font_of_signs_and_the_same_from_right_to_left() {
     let sign = Sign::Place(Toward::Down).letter();
     let at = says.find(sign).expect("a sign");
 
-    let [from, to] = shaped.spans(&says, at..at + sign.len_utf8())[0];
+    let [from, to] = shaped.spans(&says, at..at + sign.len_utf8())[0].ends;
 
     assert!(shaped.runs_left);
     assert_eq!(shaped.caps.len(), 1);

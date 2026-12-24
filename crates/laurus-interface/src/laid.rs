@@ -83,6 +83,23 @@ pub struct Aim {
     pub toward: [f32; 2],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Beside {
+    Below,
+    Above,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leans {
+    pub toward: Beside,
+    pub along_it: f32,
+    pub is_as_wide: bool,
+    pub goes_round: bool,
+}
+
+const LEAST_SHARE_OF_THE_SCREEN: f32 = 0.2;
 const STRAIGHT_DOWN: [f32; 2] = [0.0, 1.0];
 const AS_LONG_AS_IT_LIKES: f32 = 1e7;
 const ACROSS: usize = 0;
@@ -190,6 +207,48 @@ impl Rect {
                 .map(|axis| self.at[axis] + (self.size[axis] - size[axis]) * shares[axis]),
             size,
         }
+    }
+}
+
+impl Beside {
+    const fn opposite(self) -> Self {
+        match self {
+            Self::Below => Self::Above,
+            Self::Above => Self::Below,
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+
+    const fn along(self) -> usize {
+        match self {
+            Self::Left | Self::Right => ACROSS,
+            Self::Below | Self::Above => DOWN,
+        }
+    }
+
+    const fn across(self) -> [Self; 2] {
+        match self {
+            Self::Left | Self::Right => [Self::Below, Self::Above],
+            Self::Below | Self::Above => [Self::Right, Self::Left],
+        }
+    }
+
+    fn room(self, of: &Rect, screen: [f32; 2]) -> f32 {
+        let along = self.along();
+
+        match self {
+            Self::Above | Self::Left => of.at[along],
+            Self::Below | Self::Right => screen[along] - of.at[along] - of.size[along],
+        }
+    }
+}
+
+impl Leans {
+    fn sides(&self) -> impl Iterator<Item = Beside> {
+        [self.toward, self.toward.opposite()]
+            .into_iter()
+            .chain(self.toward.across().into_iter().filter(|_| self.goes_round))
     }
 }
 
@@ -435,6 +494,63 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
         );
 
         held_toward
+    }
+
+    pub fn lay_beside(&mut self, block: usize, of: &Rect, leans: Leans, screen: [f32; 2]) {
+        let apart = self.blocks[block].shape.apart;
+        let within = screen.map(|side| (side - 2.0 * apart).max(0.0));
+        let room_at = |side: Beside| side.room(of, screen) - 2.0 * apart;
+
+        let wants = self.size(block, within);
+        let fits = leans
+            .sides()
+            .find(|side| room_at(*side) >= wants[side.along()]);
+        let toward = fits.unwrap_or_else(|| {
+            leans
+                .sides()
+                .reduce(|one, other| {
+                    if room_at(other) > room_at(one) {
+                        other
+                    } else {
+                        one
+                    }
+                })
+                .unwrap_or(leans.toward)
+        });
+
+        let along = toward.along();
+        let mut room = within;
+
+        if room_at(toward) >= screen[along] * LEAST_SHARE_OF_THE_SCREEN || fits.is_some() {
+            room[along] = room[along].min(room_at(toward));
+        }
+
+        let mut size = if wants[along] > room[along] {
+            self.size(block, room)
+        } else {
+            wants
+        };
+
+        if leans.is_as_wide && along == DOWN {
+            size[ACROSS] = size[ACROSS].max(of.size[ACROSS]);
+        }
+
+        let size = [ACROSS, DOWN].map(|axis| size[axis].min(room[axis]));
+
+        let at = [ACROSS, DOWN].map(|axis| {
+            let at = if axis != along {
+                of.at[axis] + (of.size[axis] - size[axis]) * leans.along_it
+            } else if matches!(toward, Beside::Above | Beside::Left) {
+                of.at[axis] - apart - size[axis]
+            } else {
+                of.at[axis] + of.size[axis] + apart
+            };
+
+            at.min(screen[axis] - apart - size[axis])
+                .max(apart.min(screen[axis] - size[axis]))
+        });
+
+        self.lay(block, Rect { at, size });
     }
 
     fn shared_among_fillers(

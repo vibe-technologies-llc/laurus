@@ -3,8 +3,8 @@ use std::ops::Range;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 use crate::{
-    faces::Shaped,
-    parts::{Field, LEFT, MOST_TYPED, Words},
+    faces::{Shaped, Span},
+    parts::{Field, LEFT, MOST_TYPED, STANDS, Words},
 };
 
 const OPACITY_OF_A_HINT: f32 = 0.45;
@@ -27,6 +27,7 @@ pub struct Written {
     pub words: Words,
     pub is_a_hint: bool,
     pub is_secret: bool,
+    pub lines: usize,
     pub chosen: [f32; 3],
     composed: Option<[usize; 2]>,
     stops: Vec<Stop>,
@@ -41,12 +42,27 @@ struct Stop {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Place {
     said: usize,
+    row: usize,
     x: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct At {
+    pub row: usize,
+    pub x: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Along {
+    top: f32,
+    high: f32,
+    runs_left: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Line {
-    from: f32,
+pub struct Lines {
+    from: [f32; 2],
+    rows: Vec<Along>,
     places: Vec<Place>,
 }
 
@@ -132,18 +148,28 @@ pub fn word_at(text: &str, at: usize) -> Range<usize> {
 }
 
 pub fn on_one_line(text: &str) -> String {
+    broken_by(text, ' ')
+}
+
+pub fn in_lines(text: &str) -> String {
+    broken_by(text, '\n')
+}
+
+fn broken_by(text: &str, breaks: char) -> String {
     let mut line = String::with_capacity(text.len());
     let mut before = None;
 
     for letter in text.chars().take(MOST_TYPED) {
         let ends_the_same_line = letter == '\n' && before == Some('\r');
-        let is_a_break = matches!(letter, '\u{2028}' | '\u{2029}');
+        let is_a_break = matches!(letter, '\n' | '\r' | '\u{2028}' | '\u{2029}');
 
         before = Some(letter);
 
-        if !letter.is_control() && !is_a_break {
+        if is_a_break {
+            line.extend((!ends_the_same_line).then_some(breaks));
+        } else if !letter.is_control() {
             line.push(letter);
-        } else if letter.is_whitespace() && !ends_the_same_line {
+        } else if letter.is_whitespace() {
             line.push(' ');
         }
     }
@@ -233,10 +259,20 @@ impl Composed {
 
 impl Written {
     pub fn of(field: &Field, words: Option<&Words>, composed: Option<(usize, &Composed)>) -> Self {
+        let lines = field.shows_lines();
+        let is_of_lines = lines > 1;
+        let kept = |says: &str| {
+            if is_of_lines {
+                in_lines(says)
+            } else {
+                on_one_line(says)
+            }
+        };
         let mut written = Self {
             words: words.cloned().unwrap_or_default(),
             is_a_hint: false,
             is_secret: field.is_secret,
+            lines,
             chosen: field.chosen,
             composed: None,
             stops: Vec::new(),
@@ -244,8 +280,8 @@ impl Written {
 
         let says = std::mem::take(&mut written.words.says);
 
-        written.words.wraps = false;
-        LEFT.clone_into(&mut written.words.stands);
+        written.words.wraps = is_of_lines;
+        written.words.stands = if is_of_lines { STANDS[0] } else { LEFT }.to_owned();
 
         let shown = &mut written.words.says;
 
@@ -253,7 +289,7 @@ impl Written {
             if field.is_secret {
                 A_SECRET.to_owned()
             } else {
-                on_one_line(piece)
+                kept(piece)
             }
         };
         let pieces = says.grapheme_indices(true).chain([(says.len(), "")]);
@@ -277,7 +313,7 @@ impl Written {
         }
 
         if shown.is_empty() {
-            *shown = on_one_line(&field.hint);
+            *shown = kept(&field.hint);
             written.words.opacity *= OPACITY_OF_A_HINT;
             written.is_a_hint = true;
         }
@@ -285,23 +321,44 @@ impl Written {
         written
     }
 
-    pub fn line(&self, shaped: &Shaped, from: f32) -> Line {
-        let x_of = |stop: &Stop| {
+    pub const fn is_of_lines(&self) -> bool {
+        self.lines > 1
+    }
+
+    pub fn lines(&self, shaped: &Shaped, from: [f32; 2]) -> Lines {
+        let stands_at = |stop: &Stop| {
             if self.is_a_hint {
-                0.0
+                (0, 0.0)
             } else {
-                shaped.starts_at(&self.words.says, stop.shown)
+                (
+                    shaped.row_of(stop.shown),
+                    shaped.starts_at(&self.words.says, stop.shown),
+                )
             }
         };
 
-        Line {
+        Lines {
             from,
+            rows: shaped
+                .rows
+                .iter()
+                .map(|row| Along {
+                    top: row.top,
+                    high: row.high,
+                    runs_left: row.runs_left,
+                })
+                .collect(),
             places: self
                 .stops
                 .iter()
-                .map(|stop| Place {
-                    said: stop.said,
-                    x: x_of(stop),
+                .map(|stop| {
+                    let (row, x) = stands_at(stop);
+
+                    Place {
+                        said: stop.said,
+                        row,
+                        x,
+                    }
                 })
                 .collect(),
         }
@@ -324,7 +381,7 @@ impl Written {
             .map_or(0, |stop| stop.shown)
     }
 
-    pub fn lit(&self, shaped: &Shaped, caret: Caret) -> Vec<[f32; 2]> {
+    pub fn lit(&self, shaped: &Shaped, caret: Caret) -> Vec<Span> {
         let chosen = caret.chosen();
 
         shaped.spans(
@@ -333,13 +390,13 @@ impl Written {
         )
     }
 
-    pub fn underlined(&self, shaped: &Shaped) -> Vec<[f32; 2]> {
+    pub fn underlined(&self, shaped: &Shaped) -> Vec<Span> {
         let [starts, ends] = self.composed.unwrap_or_default();
 
         shaped.spans(&self.words.says, starts..ends)
     }
 
-    pub fn caret_of(&self, shaped: &Shaped, composed: &Composed) -> Option<(f32, Vec<[f32; 2]>)> {
+    pub fn caret_of(&self, shaped: &Shaped, composed: &Composed) -> Option<(At, Vec<Span>)> {
         let [starts, ends] = self.composed?;
         let caret = composed.caret_where(self.is_secret)?;
 
@@ -348,64 +405,136 @@ impl Written {
         let lit = from.min(to)..from.max(to);
 
         Some((
-            shaped.starts_at(&self.words.says, to),
+            At {
+                row: shaped.row_of(to),
+                x: shaped.starts_at(&self.words.says, to),
+            },
             shaped.spans(&self.words.says, lit),
         ))
     }
 }
 
-impl Line {
-    pub fn x_of(&self, said: usize) -> f32 {
+fn nearest_of<'a>(places: impl Iterator<Item = &'a Place>, x: f32) -> Option<usize> {
+    let far = |place: &&Place| (place.x - x).abs();
+
+    places
+        .min_by(|one, other| far(one).total_cmp(&far(other)))
+        .map(|place| place.said)
+}
+
+impl Lines {
+    fn place_of(&self, said: usize) -> Option<&Place> {
         let after = self.places.partition_point(|place| place.said <= said);
 
-        self.from
-            + after
-                .checked_sub(1)
-                .and_then(|at| self.places.get(at))
-                .map_or(0.0, |place| place.x)
+        self.places.get(after.checked_sub(1)?)
     }
 
-    pub fn nearest_to(&self, x: f32) -> usize {
-        let far = |place: &&Place| (self.from + place.x - x).abs();
+    fn all_in(&self, row: usize) -> &[Place] {
+        let [first, past] =
+            [row, row + 1].map(|row| self.places.partition_point(|place| place.row < row));
 
-        self.places
-            .iter()
-            .min_by(|one, other| far(one).total_cmp(&far(other)))
-            .map_or(0, |place| place.said)
+        &self.places[first..past]
     }
 
-    pub fn letter_under(&self, x: f32) -> usize {
-        let under = self.places.windows(2).find(|ends| {
-            let [one, other] = [ends[0].x, ends[1].x].map(|place| self.from + place);
-
-            (one.min(other)..one.max(other)).contains(&x)
-        });
-
-        under.map_or_else(|| self.nearest_to(x), |ends| ends[0].said)
+    pub fn at(&self, said: usize) -> At {
+        self.place_of(said).map_or_else(At::default, |place| At {
+            row: place.row,
+            x: place.x,
+        })
     }
 
-    fn across(&self) -> Vec<Place> {
-        let mut across = self.places.clone();
+    pub fn x_of(&self, said: usize) -> f32 {
+        self.from[0] + self.at(said).x
+    }
+
+    fn row_under(&self, y: f32) -> usize {
+        self.rows
+            .partition_point(|row| self.from[1] + row.top <= y)
+            .saturating_sub(1)
+    }
+
+    pub fn nearest_to(&self, [x, y]: [f32; 2]) -> usize {
+        nearest_of(self.all_in(self.row_under(y)).iter(), x - self.from[0]).unwrap_or(0)
+    }
+
+    pub fn letter_under(&self, at: [f32; 2]) -> usize {
+        let x = at[0] - self.from[0];
+        let under = self
+            .all_in(self.row_under(at[1]))
+            .windows(2)
+            .find(|ends| (ends[0].x.min(ends[1].x)..ends[0].x.max(ends[1].x)).contains(&x));
+
+        under.map_or_else(|| self.nearest_to(at), |ends| ends[0].said)
+    }
+
+    fn across(&self, said: usize) -> (Vec<Place>, usize) {
+        let row = self.at(said).row;
+        let mut across = self.all_in(row).to_vec();
 
         across.sort_by(|one, other| one.x.total_cmp(&other.x).then(one.said.cmp(&other.said)));
 
-        across
+        (across, row)
+    }
+
+    fn past_the_row(&self, row: usize, is_onward: bool) -> Option<usize> {
+        let beside = if is_onward {
+            self.all_in(row + 1).first()
+        } else {
+            self.all_in(row.checked_sub(1)?).last()
+        };
+
+        beside.map(|place| place.said)
+    }
+
+    fn runs_left(&self, row: usize) -> bool {
+        self.rows.get(row).is_some_and(|row| row.runs_left)
+    }
+
+    pub fn runs_left_at(&self, said: usize) -> bool {
+        self.runs_left(self.at(said).row)
     }
 
     pub fn left_of(&self, said: usize) -> usize {
-        self.across()
+        let (across, row) = self.across(said);
+        let beside = across
             .iter()
             .take_while(|place| place.said != said)
             .last()
-            .map_or(said, |place| place.said)
+            .map(|place| place.said);
+
+        beside
+            .or_else(|| self.past_the_row(row, self.runs_left(row)))
+            .unwrap_or(said)
     }
 
     pub fn right_of(&self, said: usize) -> usize {
-        self.across()
+        let (across, row) = self.across(said);
+        let beside = across
             .iter()
             .skip_while(|place| place.said != said)
             .nth(1)
-            .map_or(said, |place| place.said)
+            .map(|place| place.said);
+
+        beside
+            .or_else(|| self.past_the_row(row, !self.runs_left(row)))
+            .unwrap_or(said)
+    }
+
+    pub fn rows_on(&self, said: usize, rows: isize, x: f32) -> Option<usize> {
+        let row = self.at(said).row;
+        let to = row
+            .saturating_add_signed(rows)
+            .min(self.rows.len().saturating_sub(1));
+
+        (to != row)
+            .then(|| nearest_of(self.all_in(to).iter(), x - self.from[0]))
+            .flatten()
+    }
+
+    pub fn ends_of_the_row(&self, said: usize) -> [usize; 2] {
+        let row = self.all_in(self.at(said).row);
+
+        [row.first(), row.last()].map(|end| end.map_or(said, |place| place.said))
     }
 }
 

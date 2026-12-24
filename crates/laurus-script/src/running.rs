@@ -592,7 +592,7 @@ impl Tools {
         program: &Arc<Program>,
         keeps: &mut Scope<'static>,
         wanted: Wanted,
-    ) -> Result<()> {
+    ) -> Result<Option<Said>> {
         let hook = wanted.hook;
         let options = CallFnOptions::new().eval_ast(false).rewind_scope(true);
         let before = keeps.len();
@@ -620,12 +620,10 @@ impl Tools {
             .as_ref()
             .is_some_and(|halting| halting.was_given_up())
         {
-            return Ok(());
+            return Ok(None);
         }
 
-        if let Err(source) = outcome {
-            return Err(program.went_wrong(Some(hook), source));
-        }
+        let gave = outcome.map_err(|source| program.went_wrong(Some(hook), source))?;
 
         if weighs_too_much(keeps) {
             return Err(Error::KeepsTooMuch {
@@ -634,22 +632,19 @@ impl Tools {
             });
         }
 
-        Ok(())
+        Ok(said(&gave))
     }
 
-    fn answer(&self, wanted: Wanted) {
+    fn answer(&self, wanted: Wanted) -> Option<Said> {
         let of = wanted.of;
 
-        let Some((program, mut keeps)) = self
+        let (program, mut keeps) = self
             .host
             .lock()
             .world()
             .get_mut::<Running>(of)
             .filter(|running| !running.is_off && running.program.hooks.contains(&wanted.hook))
-            .map(|mut running| (running.program.clone(), mem::take(&mut running.keeps)))
-        else {
-            return;
-        };
+            .map(|mut running| (running.program.clone(), mem::take(&mut running.keeps)))?;
 
         let outcome = self.called(&program, &mut keeps, wanted);
         let mut host = self.host.lock();
@@ -659,16 +654,22 @@ impl Tools {
             running.is_off = outcome.is_err();
         }
 
-        if let Err(error) = outcome {
-            tracing::error!(
-                error = &error as &dyn std::error::Error,
-                "a script is switched off until it is written again"
-            );
+        match outcome {
+            Ok(gave) => gave,
 
-            let faults = &mut host.world().resource_mut::<Faults>().0;
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "a script is switched off until it is written again"
+                );
 
-            if faults.len() < MOST_FAULTS_KEPT {
-                faults.push((of, error));
+                let faults = &mut host.world().resource_mut::<Faults>().0;
+
+                if faults.len() < MOST_FAULTS_KEPT {
+                    faults.push((of, error));
+                }
+
+                None
             }
         }
     }
@@ -846,6 +847,18 @@ pub fn any_script_answers(world: &mut World, hook: Hook) -> bool {
 
 pub fn scripts_answer_each(world: &mut World, hook: Hook, each: Vec<(Entity, Vec<Said>)>) {
     answers(world, hook, each);
+}
+
+pub fn script_is_asked(world: &mut World, of: Entity, hook: Hook, with: Vec<Said>) -> Option<Said> {
+    let tools = world.resource::<Scripts>().tools.clone();
+
+    tools.host.lock().change_places(world);
+
+    let gave = tools.answer(Wanted { of, hook, with });
+
+    tools.host.lock().change_places(world);
+
+    gave
 }
 
 pub fn scripts_each_frame(world: &mut World) {

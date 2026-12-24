@@ -1,3 +1,4 @@
+mod amiss;
 mod drawn;
 mod easing;
 mod emphasis;
@@ -18,19 +19,20 @@ mod typed;
 mod worn;
 
 pub use crate::{
+    amiss::Amiss,
     drawn::{Corner, Drawn, Run, Source},
     easing::{Ease, Eased, Eases, Over},
     emphasis::{Emphasis, Emphasised},
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
-        Eye, EyeLaid, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, UNITS_DOWN_THE_SCREEN,
-        Way, WritesAt, are_of_the_interface, is_of_the_interface, read_as,
+        Eye, EyeLaid, Handled, Interface, Lying, Seen, Sight, Stroke, Taken, Toward,
+        UNITS_DOWN_THE_SCREEN, Way, WritesAt, are_of_the_interface, is_of_the_interface, read_as,
     },
     laid::Rect,
     parts::{
-        Bar, Button, Eyepiece, Field, Followed, Follows, Label, LitAs, MOST_TYPED, Panel, Picture,
-        Scrolls, Slider, Style, Tick, Wears, Words,
+        Alternative, Aside, Bar, Button, Choice, Drags, Eyepiece, Field, Followed, Follows, Label,
+        LitAs, MOST_TYPED, Panel, Picture, Scrolls, Slider, Style, TakesIn, Tick, Wears, Words,
     },
     pictures::{Lacking, PictureId},
     sheet::Sheet,
@@ -42,7 +44,7 @@ pub use crate::{
         keys::{Around, Keys, Shows},
         language::{ENGLISH, Form, Number, is_written_from_right_to_left},
     },
-    typed::on_one_line,
+    typed::{in_lines, on_one_line},
     worn::{
         FoundStyle, LacksAStyle, MOST_STYLES_RESTED_ON, PARTS_WITH_A_COLOUR, Sees, Styles, Unworn,
         Wearer, colour_as_seen,

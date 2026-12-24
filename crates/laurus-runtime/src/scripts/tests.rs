@@ -298,6 +298,14 @@ fn calls(example: &str, name: &str, given: usize) -> bool {
     })
 }
 
+fn called_as(hook: Hook) -> String {
+    let written = hook_written(hook);
+
+    written
+        .split_once(" gives ")
+        .map_or_else(|| written.clone(), |(called, _)| called.to_owned())
+}
+
 fn says_one_line(says: &str) -> bool {
     !says.is_empty() && !says.contains('\n') && says.ends_with('.')
 }
@@ -331,7 +339,7 @@ fn every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example() {
     }
 
     for hook in &scripting.hooks {
-        if !says_one_line(hook.says()) || !hook.example().starts_with(&hook_written(*hook)) {
+        if !says_one_line(hook.says()) || !hook.example().starts_with(called_as(*hook).as_str()) {
             untold.push(hook.name().to_owned());
         }
     }
@@ -469,6 +477,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         motion::VERBS,
         motion::VERBS_OF_MORPHS,
         interface::VERBS,
+        interface::VERBS_OF_HANDLING,
         films::VERBS,
         cutscenes::VERBS,
         sprites::VERBS,

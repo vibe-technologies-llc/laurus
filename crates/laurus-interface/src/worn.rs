@@ -9,10 +9,12 @@ use bevy_ecs::{
 };
 use laurus_scene::{DEEPEST, Id, Known, Look, MadeFrom, Part, Spelling, Spelt};
 
-use crate::parts::{Bar, Panel, Picture, Scrolls, Slider, Style, Tick, Wears, Words};
+use crate::parts::{
+    Alternative, Bar, Panel, Picture, Scrolls, Slider, Style, TakesIn, Tick, Wears, Words,
+};
 
 pub const MOST_STYLES_RESTED_ON: usize = 16;
-pub const PARTS_WITH_A_COLOUR: [&str; 7] = [
+pub const PARTS_WITH_A_COLOUR: [&str; 9] = [
     Panel::NAME,
     Words::NAME,
     Picture::NAME,
@@ -20,6 +22,8 @@ pub const PARTS_WITH_A_COLOUR: [&str; 7] = [
     Tick::NAME,
     Slider::NAME,
     Scrolls::NAME,
+    Alternative::NAME,
+    TakesIn::NAME,
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -345,6 +349,8 @@ pub fn colour_as_seen(world: &World, of: Entity, part: &str, sees: Sees) -> Opti
         Tick::NAME => of_its::<Tick>(its, |tick| tick.colour),
         Slider::NAME => of_its::<Slider>(its, |slider| slider.colour),
         Scrolls::NAME => of_its::<Scrolls>(its, |scrolls| scrolls.colour),
+        Alternative::NAME => of_its::<Alternative>(its, |option| option.colour),
+        TakesIn::NAME => of_its::<TakesIn>(its, |takes| takes.colour),
         _ => None,
     }
 }

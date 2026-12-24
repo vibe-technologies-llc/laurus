@@ -122,6 +122,7 @@ enum Does {
     Delete,
     Shift,
     Layers,
+    Break,
     Done,
 }
 
@@ -142,6 +143,7 @@ struct Up {
     caps: Vec<Cap>,
     layer: Layer,
     is_shifted: bool,
+    is_of_lines: bool,
     going: Going,
 }
 
@@ -154,6 +156,7 @@ pub struct Keyboard {
 const SPACE: EngineWords = EngineWords::by("engine.keyboard.space");
 const DELETE: EngineWords = EngineWords::by("engine.keyboard.delete");
 const SHIFT: EngineWords = EngineWords::by("engine.keyboard.shift");
+const BREAK: EngineWords = EngineWords::by("engine.keyboard.break");
 const DONE: &str = "engine.keyboard.done";
 
 const ITSELF: EngineWords = EngineWords::by("engine.keyboard.itself");
@@ -200,7 +203,7 @@ fn called(key: &Key, speech: &Speech) -> String {
         Does::Delete => TAKES_BACK.said_by(speech),
         Does::Layers if key.label == LAYER_OF_SIGNS => TO_THE_SIGNS.said_by(speech),
         Does::Layers => TO_THE_LETTERS.said_by(speech),
-        Does::Space | Does::Shift | Does::Done => key.label.clone(),
+        Does::Space | Does::Shift | Does::Break | Does::Done => key.label.clone(),
     }
 }
 
@@ -213,13 +216,14 @@ fn key_of(does: Does, layer: Layer, is_shifted: bool, speech: &Speech) -> Key {
         Does::Shift => SHIFT.said_by(speech),
         Does::Layers if layer == Layer::Letters => LAYER_OF_SIGNS.to_owned(),
         Does::Layers => "ABC".to_owned(),
+        Does::Break => BREAK.said_by(speech),
         Does::Done => EngineWords::by(DONE).said_by(speech),
     };
 
     Key { does, label }
 }
 
-fn rows_of(layer: Layer, is_shifted: bool, speech: &Speech) -> Vec<Vec<Key>> {
+fn rows_of(layer: Layer, is_shifted: bool, is_of_lines: bool, speech: &Speech) -> Vec<Vec<Key>> {
     let key = |does| key_of(does, layer, is_shifted, speech);
     let letters = |letters: &str| -> Vec<Key> {
         letters
@@ -240,24 +244,28 @@ fn rows_of(layer: Layer, is_shifted: bool, speech: &Speech) -> Vec<Vec<Key>> {
     last_but_one.extend(letters(third));
     last_but_one.push(key(Does::Delete));
 
+    let mut last = vec![
+        key(Does::Layers),
+        key(Does::Letter(',')),
+        key(Does::Space),
+        key(Does::Letter('.')),
+    ];
+
+    last.extend(is_of_lines.then(|| key(Does::Break)));
+    last.push(key(Does::Done));
+
     vec![
         letters(DIGITS),
         letters(first),
         letters(second),
         last_but_one,
-        vec![
-            key(Does::Layers),
-            key(Does::Letter(',')),
-            key(Does::Space),
-            key(Does::Letter('.')),
-            key(Does::Done),
-        ],
+        last,
     ]
 }
 
 fn wide_of(does: Does) -> Option<f32> {
     match does {
-        Does::Layers | Does::Done => Some(BROAD_KEY_WIDE),
+        Does::Layers | Does::Break | Does::Done => Some(BROAD_KEY_WIDE),
         Does::Space => None,
         Does::Letter(_) | Does::Shift | Does::Delete => Some(KEY_WIDE),
     }
@@ -336,7 +344,7 @@ impl Builder {
 }
 
 impl Up {
-    fn new(pointing: &Pointing, speech: &Speech) -> Self {
+    fn new(is_of_lines: bool, pointing: &Pointing, speech: &Speech) -> Self {
         let layer = Layer::Letters;
         let mut builder = Builder {
             world: World::new(),
@@ -366,7 +374,7 @@ impl Up {
 
         let mut caps = Vec::new();
 
-        for row in rows_of(layer, false, speech) {
+        for row in rows_of(layer, false, is_of_lines, speech) {
             let above = builder.row(root);
             let is_centred = row.len() == KEYS_ACROSS - 1;
 
@@ -389,6 +397,7 @@ impl Up {
             caps,
             layer,
             is_shifted: false,
+            is_of_lines,
             going: Going::default(),
         };
 
@@ -419,7 +428,7 @@ impl Up {
 
     fn written_anew(&mut self) {
         let speech = self.world.get_resource_or_init::<Speech>().clone();
-        let rows = rows_of(self.layer, self.is_shifted, &speech);
+        let rows = rows_of(self.layer, self.is_shifted, self.is_of_lines, &speech);
 
         for (cap, key) in self.caps.iter_mut().zip(rows.into_iter().flatten()) {
             cap.key = key;
@@ -455,6 +464,7 @@ impl Up {
 
             Does::Space => Some(Stroke::Letter(' ')),
             Does::Delete => Some(Stroke::Takes(Taken::Back)),
+            Does::Break => Some(Stroke::Breaks),
             Does::Done => Some(Stroke::Done),
 
             Does::Shift => {
@@ -617,6 +627,7 @@ impl Keyboard {
     pub fn follows(
         &mut self,
         typing: Option<Entity>,
+        is_of_lines: bool,
         by_a_pad: bool,
         pointing: &Pointing,
         speech: &Speech,
@@ -626,7 +637,7 @@ impl Keyboard {
         }
 
         self.typing = typing;
-        self.up = (typing.is_some() && by_a_pad).then(|| Up::new(pointing, speech));
+        self.up = (typing.is_some() && by_a_pad).then(|| Up::new(is_of_lines, pointing, speech));
     }
 
     pub fn hears(

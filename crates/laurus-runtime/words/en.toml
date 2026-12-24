@@ -202,10 +202,16 @@ space = "Space"
 delete = "Del"
 shift = "Shift"
 done = "Done"
+break = "New line"
 itself = "Keyboard on the screen"
 takes-back = "Delete"
 to-the-signs = "Signs"
 to-the-letters = "Letters"
+
+[engine.reading]
+can-be-carried = "Can be picked up"
+takes-it = "Takes it"
+does-not-take-it = "Does not take it"
 
 [engine.sign]
 tilde = "Tilde"
@@ -248,12 +254,15 @@ not-for-who-joined = "Whoever joined a game has no console in it."
 
 [engine.context]
 at-the-wheel = "AT-THE-WHEEL"
+carrying = "CARRYING"
 cutscene = "CUTSCENE"
 flying = "FLYING"
 interface = "INTERFACE"
 keyboard = "KEYBOARD"
+lists = "LISTS"
 making = "MAKING"
 on-foot = "ON-FOOT"
+pages = "PAGES"
 window = "WINDOW"
 
 [engine.action.at-the-wheel]
@@ -270,6 +279,9 @@ swivel-right = "Look right"
 throttle-less = "Brake or reverse"
 throttle-more = "Accelerate"
 view-behind = "View behind"
+
+[engine.action.carrying]
+pick-up = "Pick up or drop"
 
 [engine.action.cutscene]
 skip-cutscene = "Skip cutscene"
@@ -312,6 +324,13 @@ look-at-nothing = "Point at buttons"
 wheel-at-nothing = "Scroll"
 wheel-at-nothing-less = "Scroll down"
 wheel-at-nothing-more = "Scroll up"
+
+[engine.action.lists]
+go-back = "Go back"
+
+[engine.action.pages]
+page-after = "Next page"
+page-before = "Page before"
 
 [engine.action.keyboard]
 caret-left = "Caret left"

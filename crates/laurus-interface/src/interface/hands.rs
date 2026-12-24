@@ -1,16 +1,15 @@
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_core::Asks;
 use laurus_scene::Id;
 
-use super::{Does, Interface, Lettered, LineOfAField, Pressed, Reachable, Scrolled, Typing, Way};
+use super::{Does, Interface, Pressed, Reachable, Scrolled, Typing, Way, carried::Hand};
 use crate::{
-    faces::Shaped,
-    parts::{Field, Scrolls, Slider, Tick, Words},
+    parts::{Drags, Field, Scrolls, Slider, Tick, Words},
     typed::{
-        Caret, Composed, Written, after, before, on_one_line, put_in, take_back, word_after,
-        word_at, word_before,
+        Caret, Composed, Lines, Written, after, before, in_lines, on_one_line, put_in, take_back,
+        word_after, word_at, word_before,
     },
     worn::Worn,
 };
@@ -21,6 +20,7 @@ const SCROLLED_BY_A_STEP: f32 = 90.0;
 const PRESSED_AGAIN_WITHIN: Duration = Duration::from_millis(400);
 const PRESSED_AGAIN_AS_NEAR_AS: f32 = 6.0;
 const MOVED_FARTHER_THAN: f32 = 3.0;
+const PICKED_UP_FARTHER_THAN: f32 = 6.0;
 const PRESSES_THAT_DIFFER: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,12 @@ pub enum Toward {
     WordRight,
     Start,
     End,
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +71,7 @@ pub enum Stroke {
     ChoosesAll,
     Copies,
     Cuts,
+    Breaks,
     Done,
     GivesUp,
     AsksOf {
@@ -73,10 +80,10 @@ pub enum Stroke {
     },
 }
 
-pub(super) struct Line {
+pub(super) struct Page {
     written: Written,
-    shaped: Arc<Shaped>,
-    pub(super) places: LineOfAField,
+    pub(super) rows_shown: usize,
+    pub(super) places: Lines,
 }
 
 impl Reachable {
@@ -106,9 +113,18 @@ impl Interface {
         if let Some(pressed) = &mut self.pressed {
             pressed.since += passed;
         }
+
+        if let Some(sought) = &mut self.sought {
+            sought.time_passes(passed);
+        }
+
+        self.rests.comes_to(self.over);
+        self.rests.since += passed;
     }
 
     pub fn points_at(&mut self, at: Option<[f32; 2]>) -> Option<Entity> {
+        self.is_carried_to(at);
+
         self.over = at.and_then(|at| {
             self.buttons
                 .iter()
@@ -121,6 +137,8 @@ impl Interface {
     }
 
     pub fn moves(&mut self, world: &mut World, way: Way) -> Option<Entity> {
+        self.is_carried_by_the_keys();
+
         let over = self.over.and_then(|over| self.reachable(over)).copied();
         let from = match over {
             Some(over) => over,
@@ -146,6 +164,7 @@ impl Interface {
         };
 
         if along == 0
+            && self.carried.is_none()
             && let Some(mut slider) = world.get_mut::<Slider>(from.of)
         {
             let to = slider.a_step_on(if self.laid.mirrors[from.block] {
@@ -258,12 +277,12 @@ impl Interface {
         }
     }
 
-    fn brings_into_sight(&self, world: &mut World, button: &Reachable) {
+    pub(super) fn brings_into_sight(&self, world: &mut World, button: &Reachable) -> bool {
         let Some((list, scrolled)) = button
             .list
             .and_then(|list| Some((list, *self.laid.scrolled.get(&list)?)))
         else {
-            return;
+            return false;
         };
         let Scrolled { inside, along, .. } = scrolled;
 
@@ -278,15 +297,17 @@ impl Interface {
         };
 
         if before > 0.0 {
-            self.scrolls_by(world, list, -before);
+            self.scrolls_by(world, list, -before)
         } else if past > 0.0 {
-            self.scrolls_by(world, list, past.min(-before));
+            self.scrolls_by(world, list, past.min(-before))
+        } else {
+            false
         }
     }
 
-    fn scrolls_by(&self, world: &mut World, list: usize, pixels: f32) {
+    fn scrolls_by(&self, world: &mut World, list: usize, pixels: f32) -> bool {
         let Some(scrolled) = self.laid.scrolled.get(&list) else {
-            return;
+            return false;
         };
         let to = (scrolled.at + pixels).clamp(0.0, scrolled.most);
 
@@ -294,10 +315,36 @@ impl Interface {
             && to != scrolled.at
         {
             scrolls.at = to / self.laid.scales[list].a_unit;
+
+            return true;
         }
+
+        false
     }
 
-    pub fn scrolls(&self, world: &mut World, at: [f32; 2], units: f32) -> bool {
+    fn looks_through_what_is_typed(&mut self, at: [f32; 2], units: f32) -> bool {
+        let is_over = self
+            .typed_in()
+            .and_then(|of| self.reachable(of))
+            .filter(|field| field.is_at(at))
+            .is_some_and(|field| match &self.laid.shown[field.block].does {
+                Does::Type(written) => written.is_of_lines(),
+                _ => false,
+            });
+
+        if let Some(typing) = self.typing.as_mut().filter(|_| is_over) {
+            typing.slid += units;
+            typing.is_looked_through = true;
+        }
+
+        is_over
+    }
+
+    pub fn scrolls(&mut self, world: &mut World, at: [f32; 2], units: f32) -> bool {
+        if self.looks_through_what_is_typed(at, units) {
+            return true;
+        }
+
         let list = self.laid.order.iter().rev().find(|ordered| {
             let is_under = |scrolled: &Scrolled| {
                 let cut = self.laid.within[ordered.block].cut;
@@ -306,6 +353,9 @@ impl Interface {
             };
 
             self.laid.scrolled.get(&ordered.block).is_some_and(is_under)
+                && self
+                    .laid
+                    .is_reached(ordered.block, self.laid.innermost_opened(&self.opened))
         });
 
         if let Some(list) = list {
@@ -320,6 +370,18 @@ impl Interface {
     }
 
     pub fn chooses(&mut self, world: &mut World) -> Option<Entity> {
+        self.chooses_by(world, Hand::OfTheKeys)
+    }
+
+    pub(super) fn chooses_by(&mut self, world: &mut World, hand: Hand) -> Option<Entity> {
+        if self.carried.is_some() {
+            self.is_set_down(self.over);
+
+            return None;
+        }
+
+        self.rests.is_hushed = true;
+
         let over = self
             .over
             .and_then(|over| self.reachable(over))
@@ -329,6 +391,22 @@ impl Interface {
         if self.typing.as_ref().is_some_and(|typing| typing.of == over) {
             return self.is_done_typing();
         }
+
+        if world
+            .get::<Drags>(over)
+            .is_some_and(|drags| drags.by_choosing)
+        {
+            self.is_picked_up(world, over, hand);
+
+            return None;
+        }
+
+        if self.opens_or_closes(over) {
+            return self.has_opened(over).then_some(over);
+        }
+
+        self.settles_on(world, over);
+        self.closes_once_chosen(world, over);
 
         if let Some(mut tick) = world.get_mut::<Tick>(over) {
             tick.is_ticked = !tick.is_ticked;
@@ -349,6 +427,10 @@ impl Interface {
     }
 
     pub fn presses(&mut self, world: &mut World, at: [f32; 2], chooses: bool) -> Option<Entity> {
+        if self.presses_beside_what_is_open(at) {
+            return None;
+        }
+
         let over = self.points_at(Some(at))?;
         let times = self.pressed.map_or(1, |before| {
             let is_again = before.of == over
@@ -370,6 +452,13 @@ impl Interface {
             has_moved: false,
             grips: [0; 2],
         });
+
+        if world.get::<Drags>(over).is_some() {
+            self.dragging = Some(over);
+            self.rests.is_hushed = true;
+
+            return None;
+        }
 
         if world.get::<Slider>(over).is_some() {
             self.dragging = Some(over);
@@ -393,33 +482,28 @@ impl Interface {
         None
     }
 
-    pub(super) fn line(&mut self, world: &World, of: Entity) -> Option<Line> {
+    pub(super) fn page(&mut self, world: &World, of: Entity) -> Option<Page> {
         let block = self.reachable(of)?.block;
-        let scale = self.laid.scales[block];
         let field = world.get::<Field>(of)?;
 
         let (worn, _) = Worn::by(world, of, self.sees);
         let words = worn.over_any(world.get::<Words>(of));
 
         let written = Written::of(field, words.as_ref(), None);
-        let mirrors = self.laid.mirrors[block];
-
-        let shaped = scale.shaped(
+        let penned = self.laid.penned(
             &mut self.pen.as_mut()?.faces,
-            Lettered::plainly(&written.words),
-            0.0,
-            mirrors,
+            (block, &written),
+            self.typing.as_ref(),
         );
-        let slid = self.typing.as_ref().map_or(0.0, |typing| typing.slid);
 
-        let begins = self
-            .laid
-            .line_begins_at(block, written.wide(&shaped), scale.pixels(slid));
-        let places = written.line(&shaped, begins);
+        let places = written.lines(&penned.shaped, penned.at);
 
-        Some(Line {
+        let high = penned.shaped.rows.first().map_or(1.0, |row| row.high);
+        let rows_shown = (self.laid.inside(block).size[1] / high) as usize;
+
+        Some(Page {
             written,
-            shaped,
+            rows_shown,
             places,
         })
     }
@@ -441,9 +525,9 @@ impl Interface {
         let Some(of) = self.typed_in() else {
             return;
         };
-        let Some(Line {
+        let Some(Page {
             places, written, ..
-        }) = self.line(world, of)
+        }) = self.page(world, of)
         else {
             return;
         };
@@ -451,11 +535,11 @@ impl Interface {
             return;
         };
 
-        let nearest = places.nearest_to(at[0]);
+        let nearest = places.nearest_to(at);
 
         pressed.grips = match pressed.times {
             1 => [nearest; 2],
-            2 => Self::word_under(world, of, places.letter_under(at[0])),
+            2 => Self::word_under(world, of, places.letter_under(at)),
             _ => [0, written.letters_end()],
         };
 
@@ -484,15 +568,15 @@ impl Interface {
             return;
         }
 
-        let Some(Line { places, .. }) = self.line(world, pressed.of) else {
+        let Some(Page { places, .. }) = self.page(world, pressed.of) else {
             return;
         };
-        let nearest = places.nearest_to(at[0]);
+        let nearest = places.nearest_to(at);
 
         let [starts, ends] = if pressed.times == 1 {
             [nearest; 2]
         } else {
-            Self::word_under(world, pressed.of, places.letter_under(at[0]))
+            Self::word_under(world, pressed.of, places.letter_under(at))
         };
         let [from, to] = pressed.grips;
 
@@ -512,7 +596,24 @@ impl Interface {
     }
 
     pub fn drags(&mut self, world: &mut World, at: [f32; 2]) -> Option<Entity> {
+        if self.carried.is_some() {
+            self.points_at(Some(at));
+
+            return None;
+        }
+
         let of = self.dragging?;
+
+        if world.get::<Drags>(of).is_some() {
+            if self
+                .pressed
+                .is_some_and(|pressed| apart(pressed.at, at) > PICKED_UP_FARTHER_THAN)
+            {
+                self.is_picked_up(world, of, Hand::OfThePointer { at, is_held: true });
+            }
+
+            return None;
+        }
 
         if self.typed_in() == Some(of) {
             self.drags_through_the_text(world, at);
@@ -549,8 +650,24 @@ impl Interface {
         Some(of)
     }
 
-    pub fn lets_go(&mut self) {
-        self.dragging = None;
+    pub fn lets_go(&mut self, world: &mut World) -> Option<Entity> {
+        if self.is_carried_by_a_held_pointer() {
+            self.is_set_down(self.over);
+
+            return None;
+        }
+
+        let dragged = self.dragging.take()?;
+
+        if world.get::<Drags>(dragged).is_none() || !self.is_there(dragged) {
+            return None;
+        }
+
+        let at = self.pressed?.at;
+
+        self.over = Some(dragged);
+
+        self.chooses_by(world, Hand::OfThePointer { at, is_held: false })
     }
 
     fn breaks_off_what_is_composed(&mut self) {
@@ -574,24 +691,29 @@ impl Interface {
         toward: Toward,
         chooses: bool,
     ) -> Option<Caret> {
-        let Line {
+        let Page {
             written,
-            shaped,
+            rows_shown,
             places,
-        } = self.line(world, self.typed_in()?)?;
+        } = self.page(world, self.typed_in()?)?;
         let says = world
             .get::<Words>(self.typed_in()?)
             .map_or("", |words| &words.says);
 
+        let goes_along = self.typing.as_mut()?.goes_along.take();
         let chosen = caret.chosen();
         let ends_across = |leftmost: bool| {
             let [start, end] = [chosen.start, chosen.end];
 
-            if (places.x_of(start) <= places.x_of(end)) == leftmost {
-                start
+            let [first, last] = [start, end].map(|said| places.at(said));
+
+            let is_in_order = if first.row == last.row {
+                first.x <= last.x
             } else {
-                end
-            }
+                !places.runs_left_at(start)
+            };
+
+            if is_in_order == leftmost { start } else { end }
         };
         let only_lets_go = !chooses && !chosen.is_empty();
 
@@ -600,13 +722,32 @@ impl Interface {
             Toward::Right if only_lets_go => ends_across(false),
             Toward::Left => places.left_of(caret.at),
             Toward::Right => places.right_of(caret.at),
-            Toward::Start => 0,
-            Toward::End => says.len(),
+            Toward::First => 0,
+            Toward::Last => says.len(),
+            Toward::Start => places.ends_of_the_row(caret.at)[0],
+            Toward::End => places.ends_of_the_row(caret.at)[1],
+
+            Toward::Up | Toward::Down | Toward::PageUp | Toward::PageDown => {
+                let along = goes_along.unwrap_or_else(|| places.x_of(caret.at));
+                let a_page = rows_shown.saturating_sub(1).max(1) as isize;
+
+                let (rows, end) = match toward {
+                    Toward::Up => (-1, 0),
+                    Toward::Down => (1, says.len()),
+                    Toward::PageUp => (-a_page, 0),
+                    _ => (a_page, says.len()),
+                };
+
+                self.typing.as_mut()?.goes_along = Some(along);
+
+                places.rows_on(caret.at, rows, along).unwrap_or(end)
+            }
+
             Toward::WordLeft if written.is_secret => 0,
             Toward::WordRight if written.is_secret => says.len(),
 
             Toward::WordLeft | Toward::WordRight => {
-                if (toward == Toward::WordLeft) == shaped.runs_left {
+                if (toward == Toward::WordLeft) == places.runs_left_at(caret.at) {
                     word_after(says, caret.at)
                 } else {
                     word_before(says, caret.at)
@@ -680,7 +821,7 @@ impl Interface {
             done
         };
 
-        let nearest = self.line(world, over)?.places.nearest_to(at[0]);
+        let nearest = self.page(world, over)?.places.nearest_to(at);
 
         self.typing.as_mut()?.caret = Caret::standing(nearest);
         self.types(world, Stroke::Writes(says.to_owned()));
@@ -691,6 +832,10 @@ impl Interface {
     pub fn types(&mut self, world: &mut World, stroke: Stroke) -> Option<Entity> {
         if let Stroke::PastesAt { at, says } = &stroke {
             return self.pastes_at(world, *at, says);
+        }
+
+        if self.typed_in().is_none() && self.is_open() {
+            return self.is_typed_where_it_is_open(world, stroke);
         }
 
         let of = self.typed_in()?;
@@ -715,7 +860,20 @@ impl Interface {
         let typing = self.typing.as_mut()?;
 
         typing.caret = typing.caret.held_in(&words.says);
+        typing.is_looked_through = false;
 
+        if !matches!(stroke, Stroke::Goes { .. }) {
+            typing.goes_along = None;
+        }
+
+        let is_of_lines = field.shows_lines() > 1;
+        let kept = |says: &str| {
+            if is_of_lines {
+                in_lines(says)
+            } else {
+                on_one_line(says)
+            }
+        };
         let caret = typing.caret;
         let chosen = caret.chosen();
         let all = words.says.len();
@@ -723,7 +881,7 @@ impl Interface {
 
         match stroke {
             Stroke::Letter(letter) => {
-                let letter = on_one_line(letter.encode_utf8(&mut [0; 4]));
+                let letter = kept(letter.encode_utf8(&mut [0; 4]));
 
                 if !letter.is_empty() {
                     typing.caret = put_in(&mut words.says, caret, &letter, most);
@@ -732,7 +890,7 @@ impl Interface {
 
             Stroke::Writes(says) => {
                 typing.composed = None;
-                typing.caret = put_in(&mut words.says, caret, &on_one_line(&says), most);
+                typing.caret = put_in(&mut words.says, caret, &kept(&says), most);
             }
 
             Stroke::PastesAt { .. } | Stroke::AsksOf { .. } => {}
@@ -785,7 +943,11 @@ impl Interface {
                 self.typing.as_mut()?.caret = to;
             }
 
-            Stroke::Done => return self.is_done_typing(),
+            Stroke::Breaks if is_of_lines => {
+                typing.caret = put_in(&mut words.says, caret, "\n", most);
+            }
+
+            Stroke::Breaks | Stroke::Done => return self.is_done_typing(),
 
             Stroke::GivesUp => {
                 words.says.clone_from(&typing.before);

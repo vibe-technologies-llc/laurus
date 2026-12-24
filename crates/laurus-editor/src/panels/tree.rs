@@ -84,7 +84,7 @@ struct Rowed {
 }
 
 fn kind_of(written: &Written) -> Option<&'static str> {
-    const FIRST_SAID: [&str; 48] = [
+    const FIRST_SAID: [&str; 53] = [
         "style",
         "cutscene",
         "dolly",
@@ -115,6 +115,11 @@ fn kind_of(written: &Written) -> Option<&'static str> {
         "ground",
         "region",
         "video",
+        "option",
+        "choice",
+        "aside",
+        "drags",
+        "takes",
         "button",
         "words",
         "picture",

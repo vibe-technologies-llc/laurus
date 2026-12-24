@@ -156,8 +156,9 @@ fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
 
             assert!(text.chars().count() <= ROOM && text.is_char_boundary(stands.at));
 
-            for field in [false, true].map(|is_secret| Field {
+            for field in [(false, 1), (true, 1), (false, 4)].map(|(is_secret, lines)| Field {
                 is_secret,
+                lines,
                 ..Field::default()
             }) {
                 let words = Words {
@@ -173,21 +174,30 @@ fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
                     says: &written.words.says,
                     font: FONT,
                     size: 24.0,
-                    within: None,
+                    within: written.is_of_lines().then_some(60.0),
                     across: 0.0,
                     emphasised: &emphasised,
                 });
 
-                let line = written.line(&shaped, 0.0);
+                let line = written.lines(&shaped, [0.0; 2]);
                 let spans = written
                     .lit(&shaped, stands)
                     .into_iter()
                     .chain(written.underlined(&shaped));
 
-                assert!(spans.flatten().all(f32::is_finite));
+                assert!(spans.flat_map(|span| span.ends).all(f32::is_finite));
                 assert!(line.x_of(stands.at).is_finite());
-                assert!(line.nearest_to(7.0) <= text.len());
+                assert!(line.nearest_to([7.0, 40.0]) <= text.len());
                 assert!(line.left_of(stands.at) <= text.len());
+                assert!(
+                    line.rows_on(stands.at, 1, 7.0)
+                        .is_none_or(|at| at <= text.len())
+                );
+                assert!(
+                    line.ends_of_the_row(stands.at)
+                        .iter()
+                        .all(|at| *at <= text.len())
+                );
 
                 if let Some(composed) = &composed {
                     assert!(composed.says.chars().count() <= MOST_TYPED);

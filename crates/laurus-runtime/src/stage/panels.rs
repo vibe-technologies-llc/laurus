@@ -2,6 +2,7 @@ use laurus_interface::Interface;
 use laurus_scene::{Id, Known};
 
 use super::Stage;
+use crate::interface::itself_and_above;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelThere {
@@ -42,5 +43,17 @@ impl Stage {
             at: rect.at,
             size: rect.size,
         })
+    }
+    pub fn looks_into_the_panels_of<'a>(&mut self, ids: impl IntoIterator<Item = &'a Id>) {
+        let world = &mut self.game.world;
+        let known = world.resource::<Known>();
+
+        let looked_at = ids
+            .into_iter()
+            .filter_map(|id| known.entity(id))
+            .flat_map(|of| itself_and_above(world, of))
+            .collect();
+
+        world.resource_mut::<Interface>().looks_into(looked_at);
     }
 }

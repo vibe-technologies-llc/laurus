@@ -24,6 +24,14 @@ pub const END: &str = "end";
 pub const STRETCHED: &str = "stretched";
 
 pub const LEFT: &str = "left";
+pub const RIGHT: &str = "right";
+pub const ABOVE: &str = "above";
+pub const BELOW: &str = "below";
+pub const ONCE_CHOSEN: &str = "chosen";
+pub const ONCE_POINTED_AT: &str = "pointed-at";
+const COMES: [&str; 2] = [ONCE_CHOSEN, ONCE_POINTED_AT];
+const BESIDE: [&str; 4] = [BELOW, ABOVE, LEFT, RIGHT];
+const BETWEEN_KINDS: char = ',';
 const HOLDS: [&str; 3] = [DOWN, ACROSS, OVER];
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
 const FILLS: [&str; 4] = [ACROSS, DOWN, UP, AROUND];
@@ -39,11 +47,15 @@ const A_VALUE: Kind = Kind::number(-1e9, 1e9, "");
 const LIT: [f32; 3] = [0.9, 0.62, 0.3];
 const GROUND: [f32; 3] = [0.1, 0.1, 0.12];
 const CHOSEN: [f32; 3] = [0.06, 0.17, 0.42];
+const TAKEN: [f32; 3] = [0.03, 0.2, 0.07];
+const REFUSED: [f32; 3] = [0.3, 0.03, 0.025];
+const A_MOMENT: f32 = 0.5;
 const A_STEP_OF_NONE: f32 = 0.05;
 const THE_VALUE: &str = "{}";
 const MOST_DECIMALS: i32 = 6;
 const COUNTS_OVER: Kind = Kind::number(0.0, 600.0, "s");
 pub const MOST_TYPED: usize = 4096;
+const MOST_LINES: i32 = 100;
 
 laurus_scene::part! {
     "panel" => Panel says "A box on the screen that holds what hangs from it and lays it out, down, across or over each other." {
@@ -175,6 +187,92 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
+    "choice" => Choice says "One of several: of the options that hang from it one is chosen, and where a button is beside it the words there say which." {
+        chosen: String = String::new(), Kind::Text, "What the option that is chosen means; nothing, or what none of them means, chooses none.";
+        tells: String = String::new(), Kind::Text, "What it tells its entity and what that hangs from once another is chosen, which they hear in told; nothing tells nothing.";
+    },
+    looks: [],
+    shown: {
+        "" [chosen, tells]
+    }
+}
+
+laurus_scene::part! {
+    "option" => Alternative says "One of the options of the choice it hangs from, beside a button that chooses it." {
+        means: String = String::new(), Kind::Text, "What the choice says while this one is chosen.";
+        opens: String = String::new(), Kind::Entity, "The panel that is shown only while this one is chosen, as the page of a tab, looked for beside this one first and then outward.";
+        size: f32 = 28.0, Kind::number(0.0, 1000.0, ""), "How large its round mark is; 0 shows none.";
+        colour: [f32; 3] = LIT, Kind::Colour, "The colour of the mark while it is chosen, and of its panel as far as the opacity says.";
+        opacity: f32 = 0.0, SHARE, "How much that colour fills its panel while it is chosen, from 0 to 1; at 0 the panel stays as it is.";
+        ground: [f32; 3] = GROUND, Kind::Colour, "The colour of the mark behind it.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
+    },
+    looks: [size, colour, opacity, ground, shines],
+    shown: {
+        "" [
+            means,
+            opens as "Page",
+        ]
+        "Look" [
+            size as "Mark" in 0.0 .. 100.0,
+            colour,
+            opacity as "Fills its panel",
+            ground as "Behind",
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+    }
+}
+
+laurus_scene::part! {
+    "aside" => Aside says "Lifts a panel out of the button it hangs from and stands it beside that, over everything else and inside the screen, once the button is chosen or a moment after it is pointed at." {
+        comes: String = ONCE_CHOSEN.to_owned(), Kind::OneOf(&COMES), "When it is shown: once its button is chosen, until something is chosen there or beside it, or while its button is pointed at or stood on.";
+        stands: String = BELOW.to_owned(), Kind::OneOf(&BESIDE), "The side of its button it stands at, or the other where there is more room.";
+        after: f32 = A_MOMENT, Kind::number(0.0, 60.0, "s"), "How many seconds its button is pointed at before it comes.";
+        sign: f32 = 16.0, Kind::number(0.0, 1000.0, ""), "How large the sign is at the end of a button that opens it once chosen; 0 shows none.";
+    },
+    looks: [stands, after, sign],
+    shown: {
+        "" [
+            comes as "Comes once",
+            stands as "Side",
+            after as "Waits" in 0.0 .. 5.0,
+            sign in 0.0 .. 60.0,
+        ]
+    }
+}
+
+laurus_scene::part! {
+    "drags" => Drags says "Lets what a button holds be picked up, carried and set down on a place that takes it; nothing is moved by itself, a script hears of it." {
+        kind: String = String::new(), Kind::Text, "What kind of thing it is, which a place may ask for.";
+        by_choosing: bool = true, Kind::Flag, "Whether choosing it picks it up; otherwise its button tells, and it is dragged or picked up by the key for it.";
+    },
+    looks: [by_choosing],
+    shown: {
+        "" [kind, by_choosing as "By choosing"]
+    }
+}
+
+laurus_scene::part! {
+    "takes" => TakesIn says "Makes a panel a place where what is carried is set down." {
+        kinds: String = String::new(), Kind::Text, "The kinds of thing it takes, commas between; nothing takes them all.";
+        colour: [f32; 3] = TAKEN, Kind::Colour, "The colour the panel has while something it takes is over it.";
+        refuses: [f32; 3] = REFUSED, Kind::Colour, "The colour the panel has while something it does not take is over it.";
+        opacity: f32 = 1.0, SHARE, "How much those colours hide what is behind them, from 0 to 1.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white they shine, for a screen that can show more.";
+    },
+    looks: [colour, refuses, opacity, shines],
+    shown: {
+        "" [kinds]
+        "Look" [
+            colour as "Where taken",
+            refuses as "Where refused",
+            opacity,
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+    }
+}
+
+laurus_scene::part! {
     "slider" => Slider says "A value dragged between two ends, beside a button that grips it." {
         at: f32 = 0.0, A_VALUE, "Where the value stands.";
         least: f32 = 0.0, A_VALUE, "The value at its start.";
@@ -205,16 +303,17 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "field" => Field says "A line of words that is typed into, beside a button that chooses it." {
+    "field" => Field says "Words that are typed into, a line of them or several, beside a button that chooses it." {
         hint: String = String::new(), Kind::Text, "What stands there while it is empty.";
         hint_key: String = String::new(), Kind::Text, "The key the hint is looked up by in the tables of each language.";
         most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, ""), "How many letters it holds at most.";
+        lines: i32 = 1, Kind::number(1.0, MOST_LINES as f64, ""), "How many lines it is high; with more than one what is typed goes on in the next, Enter breaks it and it is scrolled where it is longer. A hidden one has a single line.";
         is_secret: bool = false, Kind::Flag, "Whether what is typed is hidden, as a password is.";
         chosen: [f32; 3] = CHOSEN, Kind::Colour, "The colour behind the letters that are chosen.";
     },
     looks: [chosen],
     shown: {
-        "" [hint, hint_key as "Hint key", most as "Most letters", is_secret as "Hidden", chosen as "Behind chosen"]
+        "" [hint, hint_key as "Hint key", most as "Most letters", lines in 1.0 .. 12.0, is_secret as "Hidden", chosen as "Behind chosen"]
     }
 }
 
@@ -368,6 +467,25 @@ impl Eyepiece {
     }
 }
 
+impl Aside {
+    pub fn comes_once_chosen(&self) -> bool {
+        self.comes != ONCE_POINTED_AT
+    }
+}
+
+impl TakesIn {
+    pub fn takes_the_kind(&self, kind: &str) -> bool {
+        let mut kinds = self
+            .kinds
+            .split(BETWEEN_KINDS)
+            .map(str::trim)
+            .filter(|kind| !kind.is_empty())
+            .peekable();
+
+        kinds.peek().is_none() || kinds.any(|one| one == kind.trim())
+    }
+}
+
 impl Slider {
     pub fn share(&self) -> f32 {
         let whole = self.most - self.least;
@@ -464,6 +582,14 @@ impl Follows {
 impl Field {
     pub fn holds(&self) -> usize {
         (self.most.max(1) as usize).min(MOST_TYPED)
+    }
+
+    pub fn shows_lines(&self) -> usize {
+        if self.is_secret {
+            1
+        } else {
+            self.lines.clamp(1, MOST_LINES) as usize
+        }
     }
 }
 

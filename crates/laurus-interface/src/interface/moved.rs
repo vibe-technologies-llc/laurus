@@ -73,6 +73,12 @@ impl Moved<'_> {
         }
     }
 
+    pub(super) fn moves_by_pixels(&mut self, block: usize, by: [f32; 2]) {
+        let a_unit = self.scales[block].a_unit;
+
+        self.moves(block, by.map(|by| by / a_unit), 1.0);
+    }
+
     fn moves(&mut self, block: usize, offset: [f32; 2], grows: f32) {
         if offset == [0.0; 2] && grows == 1.0 {
             return;

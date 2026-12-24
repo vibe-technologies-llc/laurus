@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     emphasis::UNEMPHASISED,
-    faces::{Faces, Line as Asked, Shaped},
+    faces::{Faces, Line as Asked, Shaped, Span},
     parts::{Field, Words},
 };
 
@@ -103,7 +103,7 @@ fn a_caret_goes_across_what_runs_both_ways_one_place_at_a_time() {
     let written = written(MIXED, None);
     let shaped = shaped(&written);
 
-    let line = written.line(&shaped, 10.0);
+    let line = written.lines(&shaped, [10.0, 0.0]);
     let [end, letters] = [MIXED.len(), MIXED.chars().count()];
 
     let mut gone_over = vec![0];
@@ -122,7 +122,7 @@ fn a_caret_goes_across_what_runs_both_ways_one_place_at_a_time() {
     }
 
     for said in [0, 1, 4, 6, 9] {
-        assert_eq!(line.nearest_to(line.x_of(said)), said);
+        assert_eq!(line.nearest_to([line.x_of(said), 0.0]), said);
     }
 }
 
@@ -131,14 +131,14 @@ fn what_is_chosen_across_two_directions_is_lit_where_its_letters_are() {
     let written = written(MIXED, None);
     let shaped = shaped(&written);
 
-    let line = written.line(&shaped, 0.0);
+    let line = written.lines(&shaped, [0.0; 2]);
 
     let lit = written.lit(&shaped, Caret { at: 4, from: 0 });
 
     assert_eq!(lit.len(), 2, "{lit:?}");
-    assert_eq!(lit[0][0], 0.0);
-    assert!(lit[0][1] > line.x_of(1) && lit[0][1] < line.x_of(6));
-    assert_eq!(lit[1], [line.x_of(4), line.x_of(2)]);
+    assert_eq!(lit[0].ends[0], 0.0);
+    assert!(lit[0].ends[1] > line.x_of(1) && lit[0].ends[1] < line.x_of(6));
+    assert_eq!(lit[1].ends, [line.x_of(4), line.x_of(2)]);
     assert_eq!(
         written.lit(
             &shaped,
@@ -147,7 +147,10 @@ fn what_is_chosen_across_two_directions_is_lit_where_its_letters_are() {
                 from: MIXED.len()
             }
         ),
-        [[0.0, line.x_of(MIXED.len())]]
+        [Span {
+            row: 0,
+            ends: [0.0, line.x_of(MIXED.len())]
+        }]
     );
     assert!(written.lit(&shaped, Caret::standing(4)).is_empty());
 }
@@ -158,7 +161,7 @@ fn what_is_composed_stands_at_the_caret_and_is_not_yet_said() {
     let written = written("ab", Some((1, &composed)));
     let shaped = shaped(&written);
 
-    let line = written.line(&shaped, 0.0);
+    let line = written.lines(&shaped, [0.0; 2]);
 
     assert_eq!(written.words.says, "aにほb");
 
@@ -167,9 +170,10 @@ fn what_is_composed_stands_at_the_caret_and_is_not_yet_said() {
     };
     let (caret, lit) = written.caret_of(&shaped, &composed).expect("a caret");
 
-    assert_eq!(under, [shaped.starts_at("aにほb", 1), line.x_of(1)]);
-    assert_eq!(caret, line.x_of(1));
-    assert_eq!(lit, [[shaped.starts_at("aにほb", 4), caret]]);
+    assert_eq!(under.ends, [shaped.starts_at("aにほb", 1), line.x_of(1)]);
+    assert_eq!(caret, line.at(1));
+    assert_eq!(lit.len(), 1);
+    assert_eq!(lit[0].ends, [shaped.starts_at("aにほb", 4), caret.x]);
     assert_eq!(Composed::of("", Some([0, 0])), None);
     assert_eq!(
         Composed::of("に\nほ", Some([1, 900])).map(|composed| composed.caret),

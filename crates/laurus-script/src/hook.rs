@@ -1,4 +1,4 @@
-use crate::verb::Takes;
+use crate::verb::{Gives, Takes};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hook {
@@ -16,6 +16,10 @@ pub enum Hook {
     TurnsTo,
     Beats,
     Speaks,
+    PicksUp,
+    WouldTake,
+    SetsDown,
+    PutsBack,
 }
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
@@ -23,7 +27,7 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 18] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -38,6 +42,10 @@ impl Hook {
         Self::TurnsTo,
         Self::Beats,
         Self::Speaks,
+        Self::PicksUp,
+        Self::WouldTake,
+        Self::SetsDown,
+        Self::PutsBack,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -56,6 +64,10 @@ impl Hook {
             Self::TurnsTo => "turns_to",
             Self::Beats => "beats",
             Self::Speaks => "speaks",
+            Self::PicksUp => "picks_up",
+            Self::WouldTake => "would_take",
+            Self::SetsDown => "sets_down",
+            Self::PutsBack => "puts_back",
         }
     }
 
@@ -75,6 +87,16 @@ impl Hook {
                 ("beat", Takes::Number),
             ],
             Self::Speaks => &[("language", Takes::Text)],
+            Self::PicksUp | Self::PutsBack => &[("thing", Takes::Entity)],
+            Self::WouldTake => &[("thing", Takes::Entity), ("place", Takes::Entity)],
+            Self::SetsDown => &[("thing", Takes::Entity), ("place", Takes::Anything)],
+        }
+    }
+
+    pub const fn gives(self) -> Gives {
+        match self {
+            Self::WouldTake => Gives::Flag,
+            _ => Gives::Nothing,
         }
     }
 
@@ -126,6 +148,22 @@ impl Hook {
             Self::Speaks => {
                 "Called when the game speaks another language while it is played, with its code, so words written by words_of are written again."
             }
+
+            Self::PicksUp => {
+                "Called when something that drags is picked up in the interface, on it and on all it hangs from."
+            }
+
+            Self::WouldTake => {
+                "Asked as something carried comes over a place that takes and once more as it is set down there, of the nearest script from the place outward: false refuses it."
+            }
+
+            Self::SetsDown => {
+                "Called when what was carried is set down, on the place that takes it or beside every place, which is (); the engine has moved nothing, so this is where a script does."
+            }
+
+            Self::PutsBack => {
+                "Called when what was carried is given up, is set down where it was, or on a place that does not take it."
+            }
         }
     }
 
@@ -166,6 +204,20 @@ impl Hook {
             }
 
             Self::Speaks => "fn speaks(language) {\n    print(words_of(\"menu.play\"));\n}",
+
+            Self::PicksUp => "fn picks_up(thing) {\n    play(\"thud.ogg\", stands_at(me), -12);\n}",
+
+            Self::WouldTake => {
+                "fn would_take(thing, place) {\n    let there = place.children;
+
+    return there.len() == 0;\n}"
+            }
+
+            Self::SetsDown => {
+                "fn sets_down(thing, place) {\n    if place != () {\n        thing.parent = place;\n    }\n}"
+            }
+
+            Self::PutsBack => "fn puts_back(thing) {\n    print(`${thing.id} stays`);\n}",
         }
     }
 

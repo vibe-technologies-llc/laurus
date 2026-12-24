@@ -149,7 +149,10 @@ pub fn hook_written(hook: Hook) -> String {
         .collect::<Vec<_>>()
         .join(", ");
 
-    format!("fn {}({takes})", hook.name())
+    match hook.gives() {
+        Gives::Nothing => format!("fn {}({takes})", hook.name()),
+        gives => format!("fn {}({takes}) gives {gives}", hook.name()),
+    }
 }
 
 fn sample_of(field: &Field) -> String {

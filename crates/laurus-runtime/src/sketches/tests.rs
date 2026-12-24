@@ -37,6 +37,7 @@ const THE_GAMES_OWN: Read = Read {
     is: Is::Words,
     name: String::new(),
     says: String::new(),
+    described: String::new(),
     at: [0.0; 2],
     size: [0.0; 2],
     holds: Vec::new(),

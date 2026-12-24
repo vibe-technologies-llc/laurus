@@ -209,6 +209,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(2.0),
     Sample::of(
+        "satchel",
+        "A satchel",
+        "A menu: pages, a list that drops down and things carried between slots",
+    )
+    .after(1.0),
+    Sample::of(
         "heads-up",
         "Over the play",
         "A compass, a map, a mirror and health, laid over a game and in it",

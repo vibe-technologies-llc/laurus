@@ -15,6 +15,7 @@ const WIDTH_OF_A_CARET: i32 = 1;
 struct Told {
     at: [i32; 2],
     high: i32,
+    is_of_lines: bool,
     is_secret: bool,
     around: Option<Surrounding>,
 }
@@ -69,6 +70,7 @@ impl Told {
         Self {
             at: [writing.caret.x, writing.caret.y].map(in_points),
             high: in_points(writing.high).max(1),
+            is_of_lines: writing.is_of_lines,
             is_secret: writing.is_secret,
             around: writing
                 .around
@@ -236,6 +238,8 @@ impl Composing {
                         ContentHint::HiddenText | ContentHint::SensitiveData,
                         ContentPurpose::Password,
                     )
+                } else if told.is_of_lines {
+                    (ContentHint::Multiline, ContentPurpose::Normal)
                 } else {
                     (ContentHint::None, ContentPurpose::Normal)
                 };
@@ -269,7 +273,9 @@ impl Told {
     }
 
     const fn is_the_same_box_as(&self, other: &Self) -> bool {
-        self.is_secret == other.is_secret && self.around.is_some() == other.around.is_some()
+        self.is_secret == other.is_secret
+            && self.is_of_lines == other.is_of_lines
+            && self.around.is_some() == other.around.is_some()
     }
 }
 
@@ -331,6 +337,7 @@ mod tests {
         Told {
             at: [x, 20],
             high: 30,
+            is_of_lines: false,
             is_secret,
             around: None,
         }
@@ -533,6 +540,7 @@ mod tests {
             let writing = Writing {
                 caret: Position::default(),
                 high: 1.0,
+                is_of_lines: false,
                 is_secret,
                 around: Some(Surrounding::of(says, 0, 0)),
             };
@@ -550,6 +558,7 @@ mod tests {
         let writing = Writing {
             caret: Position { x: 300.0, y: 30.0 },
             high: 45.0,
+            is_of_lines: false,
             is_secret: false,
             around: None,
         };

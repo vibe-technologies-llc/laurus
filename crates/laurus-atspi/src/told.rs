@@ -7,13 +7,55 @@ use laurus_platform::Placed;
 
 pub const WINDOW: NodeId = NodeId(0);
 const WHOLE: f64 = 100.0;
+const ABOVE_AN_ENTITY: u32 = 40;
 
 const fn node_of(id: ReadId) -> NodeId {
     NodeId(id.0)
 }
 
-const fn run_of(id: ReadId) -> NodeId {
-    NodeId(!id.0)
+const fn run_of(id: ReadId, line: usize) -> NodeId {
+    NodeId(!id.0 ^ (line as u64) << ABOVE_AN_ENTITY)
+}
+
+fn lines_of(part: &Read) -> Vec<&str> {
+    let is_of_lines = matches!(
+        part.is,
+        Is::Field(Typed {
+            is_of_lines: true,
+            ..
+        })
+    );
+
+    if !is_of_lines {
+        return vec![&part.says];
+    }
+
+    let mut lines: Vec<_> = part.says.split_inclusive('\n').collect();
+
+    if part.says.is_empty() || part.says.ends_with('\n') {
+        lines.push("");
+    }
+
+    lines
+}
+
+fn stands_at(part: &Read, lines: &[&str], byte: usize) -> TextPosition {
+    let mut begins = 0;
+    let mut line = 0;
+
+    for (at, says) in lines.iter().enumerate().take(lines.len() - 1) {
+        if byte < begins + says.len() {
+            break;
+        }
+
+        begins += says.len();
+        line = at + 1;
+    }
+
+    TextPosition {
+        node: run_of(part.id, line),
+        character_index: letters_before(lines[line], byte.saturating_sub(begins)),
+    }
 }
 
 fn letters_before(says: &str, byte: usize) -> usize {
@@ -38,10 +80,19 @@ fn role(is: &Is) -> Role {
         Is::Button => Role::Button,
         Is::Tick { .. } => Role::CheckBox,
         Is::Tab { .. } => Role::Tab,
+        Is::Option {
+            is_in_a_list: true, ..
+        } => Role::ListBoxOption,
+        Is::Option { .. } => Role::RadioButton,
+        Is::Opens { .. } => Role::ComboBox,
+        Is::Place { .. } => Role::Button,
         Is::Slider(_) => Role::Slider,
         Is::Field(Typed {
             is_secret: true, ..
         }) => Role::PasswordInput,
+        Is::Field(Typed {
+            is_of_lines: true, ..
+        }) => Role::MultilineTextInput,
         Is::Field(_) => Role::TextInput,
     }
 }
@@ -81,10 +132,6 @@ fn told(part: &Read, goes_on_being_stood_on: bool) -> Node {
             node.set_min_numeric_value(0.0);
             node.set_max_numeric_value(WHOLE);
             node.set_numeric_value(share.clamp(0.0, 1.0) * WHOLE);
-
-            if !part.says.is_empty() {
-                node.set_description(part.says.as_str());
-            }
         }
 
         Is::Button => node.add_action(Action::Click),
@@ -94,8 +141,30 @@ fn told(part: &Read, goes_on_being_stood_on: bool) -> Node {
             node.add_action(Action::Click);
         }
 
-        Is::Tab { is_open } => {
-            node.set_selected(*is_open);
+        Is::Tab { is_open: is_chosen }
+        | Is::Option {
+            is_chosen,
+            is_in_a_list: true,
+        } => {
+            node.set_selected(*is_chosen);
+            node.add_action(Action::Click);
+        }
+
+        Is::Option { is_chosen, .. } => {
+            node.set_toggled(Toggled::from(*is_chosen));
+            node.add_action(Action::Click);
+        }
+
+        Is::Opens { is_open } => {
+            node.set_expanded(*is_open);
+            node.add_action(Action::Click);
+        }
+
+        Is::Place { takes } => {
+            if *takes == Some(false) {
+                node.set_disabled();
+            }
+
             node.add_action(Action::Click);
         }
 
@@ -105,32 +174,32 @@ fn told(part: &Read, goes_on_being_stood_on: bool) -> Node {
             node.set_max_numeric_value(slid.most);
             node.set_numeric_value_step(slid.step);
 
-            if !part.says.is_empty() {
-                node.set_description(part.says.as_str());
-            }
-
             for action in [Action::SetValue, Action::Increment, Action::Decrement] {
                 node.add_action(action);
             }
         }
 
         Is::Field(typed) => {
-            let run = run_of(part.id);
-            let [anchor, focus] = typed.chosen.map(|byte| TextPosition {
-                node: run,
-                character_index: letters_before(&part.says, byte),
-            });
+            let lines = lines_of(part);
+            let [anchor, focus] = typed.chosen.map(|byte| stands_at(part, &lines, byte));
+            let runs = (0..lines.len()).map(|line| run_of(part.id, line));
 
             if !typed.hint.is_empty() {
                 node.set_placeholder(typed.hint.as_str());
             }
 
             node.set_value(part.says.as_str());
-            node.set_children(vec![run]);
+            node.set_children(runs.collect::<Vec<_>>());
             node.set_text_selection(TextSelection { anchor, focus });
             node.add_action(Action::Click);
             node.add_action(Action::SetValue);
         }
+    }
+
+    let described = described(part);
+
+    if !described.is_empty() {
+        node.set_description(described);
     }
 
     if is_stood_on(&part.is) {
@@ -140,22 +209,31 @@ fn told(part: &Read, goes_on_being_stood_on: bool) -> Node {
     node
 }
 
+fn described(part: &Read) -> String {
+    let says = match part.is {
+        Is::Filled { .. } | Is::Slider(_) => part.says.as_str(),
+        _ => "",
+    };
+
+    [says, &part.described]
+        .into_iter()
+        .filter(|words| !words.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 const fn is_stood_on(is: &Is) -> bool {
-    matches!(
+    !matches!(
         is,
-        Is::Button | Is::Tick { .. } | Is::Tab { .. } | Is::Slider(_) | Is::Field(_)
+        Is::Group | Is::List | Is::Words | Is::Picture | Is::Filled { .. }
     )
 }
 
-fn run(part: &Read, runs: TextDirection) -> Node {
+fn run(says: &str, runs: TextDirection) -> Node {
     let mut run = Node::new(Role::TextRun);
-    let lengths: Vec<u8> = part
-        .says
-        .chars()
-        .map(|letter| letter.len_utf8() as u8)
-        .collect();
+    let lengths: Vec<u8> = says.chars().map(|letter| letter.len_utf8() as u8).collect();
 
-    run.set_value(part.says.as_str());
+    run.set_value(says);
     run.set_character_lengths(lengths);
     run.set_text_direction(runs);
 
@@ -197,7 +275,9 @@ pub fn tree_of(reading: &Reading, stood_on_before: Option<ReadId>) -> TreeUpdate
         nodes.push((node_of(part.id), told(part, goes_on_being_stood_on)));
 
         if matches!(part.is, Is::Field(_)) {
-            nodes.push((run_of(part.id), run(part, runs)));
+            let lines = lines_of(part).into_iter().enumerate();
+
+            nodes.extend(lines.map(|(line, says)| (run_of(part.id, line), run(says, runs))));
         }
     }
 

@@ -379,6 +379,7 @@ fn writing_of(
             y: f64::from(caret.min.y),
         },
         high: f64::from(caret.height()),
+        is_of_lines: false,
         is_secret: ime.purpose == IMEPurpose::Password,
         around: around.filter(|_| ime.purpose != IMEPurpose::Password),
     })

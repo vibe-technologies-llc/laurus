@@ -8,12 +8,14 @@ paths:
 # The interface of a game
 
 What a game shows over its world is entities of the scene with the parts `panel`, `words`, `picture`,
-`bar` and `button`, and what a button can be: `tick`, `slider`, `field`, hung from each other as anything else is. So the inspector edits them, scripts change them
+`bar` and `button`, and what a button can be: `tick`, `slider`, `field`, an `option` of a `choice`, hung from each other as anything else is; `aside` lifts a panel out beside its button,
+and `drags` and `takes` let what a button holds be carried (*What menus are made of*). So the inspector edits them, scripts change them
 (`me.words.says = "3 left"`), prefabs carry them (`scenes/menu.toml`), and they are saved and migrated
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
 `scenes/heads-up.toml` shows what a game is played under: shares and numbers that follow a script, a compass, a name over
 an entity, numbers that rise where something was struck, a world that stops for a moment at the hard ones and a view they jolt, a map from above and a mirror, every look of them from the styles of `scenes/looks.toml`.
+`scenes/satchel.toml` shows what a menu is made of: pages, a list that drops down, one of several, things carried between slots and a word over each.
 
 ## Player settings
 
@@ -493,9 +495,9 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   spells, as the editor's do.
 - **The caret stands between graphemes** (`typed.rs`), at the letter's own edge as it was shaped. Left and
   right go the way they say through both directions of writing, Home, End and what is chosen follow the order of the
-  text, so a part chosen across two directions is lit in pieces. A double press chooses a word and a third all.
-- **What is written is one line and bounded**: control characters go, breaks become spaces, and what is past
-  `most` is cut between graphemes. The text may be changed by a script at any time, so a caret is brought
+  text, so a part chosen across two directions is lit in pieces. Up is the beginning and down the end. A double press chooses a word and a third all.
+- **What is written is bounded and one line unless the field has several**: control characters go, breaks become spaces, and what
+  is past `most` is cut between graphemes. The text may be changed by a script at any time, so a caret is brought
   back to a boundary before it is used (`nothing_that_is_typed_stops_the_game`).
 - **A secret is never copied or cut**, and its words are not told by a double press or by going word by word
   (`a_secret_is_never_copied_and_its_words_are_not_given_away`).
@@ -519,6 +521,69 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
 - A box too narrow slides as far as the caret needs and no farther
   (`a_box_too_narrow_slides_only_as_far_as_the_caret_needs`).
 
+A `field` of several `lines` holds a note, a letter or a message; one of a single line is what it always was, and a secret has one whatever it says
+(`a_secret_and_a_wrong_number_of_lines_end_in_a_field_that_is_sound`):
+
+- **`lines` is how many are seen**, and how high it is where its `panel` says no `high`, at every size of words
+  (`larger_words_make_a_higher_field_that_still_holds_its_caret`). How many can be written is bounded by `most` alone. What is too wide is
+  broken as `words` that wrap are (`a_field_of_several_lines_is_as_high_as_they_are_and_breaks_what_is_too_wide`), and only a break a person
+  made is in its `words`, as `\n`, whatever ending a line had where it was pasted from.
+- **Enter breaks a line and Control with Enter is done**; choosing something else ends it too. The window tells of Enter as `Stroke::Breaks`,
+  which a field of one line takes as done, so nothing before the field has to know which one is typed in
+  (`a_line_is_broken_where_one_asks_and_the_field_is_done_with_where_one_says_so`,
+  `enter_breaks_a_line_where_a_field_has_several_and_is_done_with_it_once_control_is_held`). The pad's keyboard has a key of its own for it,
+  shown only over such a field (`a_pad_writes_a_new_line_only_in_a_field_that_has_several`).
+- **Up, down and a page go by the rows that are seen** and keep the place along them past a shorter one; Home and End are of the row, and with
+  Control of the whole (`a_caret_goes_by_lines_and_keeps_its_place_along_them_past_a_short_one`). Left and right pass from row to row the way
+  the row is written (`what_is_written_from_right_to_left_breaks_into_lines_that_begin_at_the_right`), which is how a pad's shoulders reach
+  every one.
+- **It follows its caret, and the wheel looks through it** without moving the caret, until the next stroke brings that back into sight
+  (`a_field_follows_its_caret_down_and_is_looked_through_by_a_wheel_until_something_is_typed`). It takes the wheel only while it is typed in, so a
+  list around it scrolls as ever. While it is not typed in it shows its beginning.
+- A reader is told a line a person broke as a line, and not where a wide one was wrapped (`accessibility.md`); an input method is told the box has
+  several lines (`Writing`).
+
+## What menus are made of
+
+- **A `choice` is one of several, and the truth is one word of it**: `chosen` is what the option that is chosen `means`. Its options are the
+  buttons with an `option` that hang anywhere below it, so the author lays them in a row, a column or a grid. Choosing one writes `chosen`
+  and, where that changed it, the choice `tells` like a button, with itself as `with_it`
+  (`one_of_several_is_chosen_by_keys_and_by_the_pointer_and_told_of_once_it_changes`); a script or a style that writes `chosen` is followed
+  and told nothing. So a save keeps a choice as it keeps a word (`what_was_chosen_and_set_down_is_the_same_after_a_save_and_no_list_is_open`).
+- **What makes no sense is said once and something sound is shown** (`Amiss`): `chosen` that no option means chooses none, and of several that
+  mean the same the first is chosen (`what_no_option_means_chooses_none_and_what_several_mean_the_first_and_each_is_said_once`).
+- **A tab is an option that `opens` a page**: the panel it names, looked for beside it first and then outward, is shown only while it is
+  chosen, and the first page stands in where nothing is
+  (`a_page_is_shown_only_while_its_tab_is_chosen_and_the_first_where_none_is`). It needs no part of its own. Ctrl with Tab, Page Up or Page Down and
+  the shoulders of a pad turn the pages, round past those that are off, and stand on the first button of the new one: of the pages around what one stands on, else the
+  first shown (`Interface::turns_the_page`).
+- **An `aside` is a panel lifted out of the button it hangs from**: laid after everything else, beside that button by its `stands` and `apart`, on the other side where
+  there is more room there, no longer than the screen leaves and never past its edge (`lay_beside`,
+  `a_list_opens_upward_where_it_does_not_fit_below_and_never_past_the_screen`), at larger words and from right to left alike. It is cut by no list its button is in.
+- **One that comes once `chosen` is a list that drops down**, or any panel of buttons. A `choice` beside the button, whose options lie in the aside, has the button's `words` say the first words of what is
+  chosen, and `sign` draws the wedge at its end. It is as wide as its button at least and opens standing on what is chosen. While it is open it alone is reached: arrows,
+  Home, End and Page Up and Down go through it, letters typed within a second find the option that begins so and the same letter again the next
+  (`an_option_is_found_by_its_first_letters_and_by_the_same_letter_again_the_next`), and what is typed is heard by nothing of the game, as in a field. Choosing in it, going back or a press
+  beside it closes it, and that press does nothing else (`a_list_is_closed_by_going_back_and_by_a_press_beside_it_which_does_nothing_else`). A tick, a slider and a field within leave it open.
+  One with no button in it does not open.
+- **One that comes once `pointed-at` is a word over what is pointed at or stood on**, `after` that long, and any panel with words and pictures. It stands clear of its button,
+  is never reached itself, and does not come while a list is open elsewhere, something is carried or typed. A press sends it away until one points at something else.
+- **What `drags` is picked up by dragging it past a few units, by a press that does not move, by choosing it or by `pick-up`** (X, the left button of a pad). A pointer that held it sets it down where it lets go;
+  otherwise the next press or choosing does, so nothing need be held (`a_press_that_does_not_move_picks_up_and_the_next_sets_down_so_no_button_need_be_held`). With
+  `by_choosing` off its button tells as any other and only dragging and the key pick it up. Carried, it is drawn over everything where the pointer or the place stood on is, and
+  **the places are what the keys go through**: every panel shown that `takes`, whether or not it is a button. Going back gives it up and `pick-up` once more drops it beside everything.
+- **The engine moves nothing.** A place `takes` the `kinds` it says, and the script nearest it may refuse by `would_take`; the place is drawn in its `colour` or its `refuses` while
+  something is over it. Then `picks_up`, `sets_down` with the place or `()` and `puts_back` are called on the thing, the place and everything they hang from, once each
+  (`script.md`), and the script hangs it where it belongs, stacks it, swaps it or takes it away. What is refused or set down where it was is put back and nothing else is told. What is gone meanwhile is no longer carried.
+- **Three contexts of the engine's hear them** (`OPENED`, `PAGES`, `CARRIES` of `handling.rs`), entered above every other only while there is something to go back from, a page to turn or
+  something that drags stood on, so a shoulder or Escape is the game's at every other time. They can be bound anew like the rest.
+- **What is open, carried or pointed at is the `Interface`'s and never saved**; it follows from what was heard, so a tape opens the same list and carries the same thing
+  (`the_satchel_is_gone_through_by_a_pointer_and_the_same_way_again_from_a_tape`).
+- **While edited, a panel lifted aside or a page that is not chosen is shown once it or what it holds is selected** (`Interface::looks_into`), and nothing is written.
+- **What it costs is laying out**, which goes by every row there is, seen or not, and is done twice a frame (once to hear, once to draw). A list of a thousand rows took about 1.3 ms each time while shut and
+  1.8 ms open, of ten thousand 16 and 35, and of a hundred 0.1 and 0.2 (`what_a_menu_of_a_thousand_rows_costs_a_frame`, half of 41 frames below, on a busy machine and in release much the same). Drawing goes by what is seen: a row
+  scrolled out of sight is passed over (`is_scrolled_out_of_sight`), 0.04 ms at a thousand rows. So hundreds of rows are free and a list of thousands is brought in a part at a time by its game.
+
 ## Letters on the screen
 
 - **A field typed into with a pad brings a keyboard over the game** (`Keyboard`). It comes when typing begins and the last
@@ -526,7 +591,7 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   ends, however it ends. A key or a button of the mouse never brings it
   (`a_press_of_a_key_never_brings_the_keyboard_on_the_screen`), so who types on a keyboard never sees it. It is a QWERTY of the
   Latin alphabet with the digits above it, a second page of signs (`?123`, `ABC`), a `Shift` that lasts one letter, `Space`,
-  `Del` and `Done`. Other layouts are not built.
+  `Del` and `Done`, and `New line` where the field has several. Other layouts are not built.
 - **It is the engine's and not the scene's**: it lays out a world and an `Interface` of its own as the settings `Menu` does,
   stands at the bottom, and is drawn by `Screen` after the game's interface from a sheet of its own. No script sees it and
   nothing of it is saved. Only the pad goes through it: its keys are not pressed by the pointer.

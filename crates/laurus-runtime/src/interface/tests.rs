@@ -25,6 +25,8 @@ use crate::{
     subtitles::TypedWith,
 };
 
+mod menus;
+
 const WORLD_IN: Area = Area {
     at: [0, 0],
     size: Size {
@@ -1087,6 +1089,100 @@ fn a_pad_that_chooses_a_field_brings_the_keyboard_and_types_into_it_and_the_tape
     assert_eq!(says(&again, "name"), "Ab1");
     assert_eq!(says(&again, "named"), "Ab1");
     assert_eq!(again.world.resource::<Interface>().typed_in(), None);
+}
+
+fn with_a_form_of_lines() -> Game {
+    let mut game = with_a_form();
+
+    let name = entity(&game, "name");
+
+    game.world.get_mut::<Field>(name).expect("a field").lines = 3;
+
+    game
+}
+
+#[test]
+fn a_pad_writes_a_new_line_only_in_a_field_that_has_several() {
+    let mut game = with_a_form();
+
+    begins_typing_with_the_pad(&mut game);
+
+    let has_the_key = |game: &Game| {
+        reads_the_game(&game.world, "A game".into())
+            .parts
+            .iter()
+            .any(|part| part.name == "New line")
+    };
+
+    assert!(!has_the_key(&game));
+
+    let mut game = with_a_form_of_lines();
+
+    begins_typing_with_the_pad(&mut game);
+
+    assert!(has_the_key(&game));
+
+    types_on_the_screen(&mut game, &["a", "New line", "b"]);
+
+    assert_eq!(says(&game, "name"), "a\nb");
+
+    types_on_the_screen(&mut game, &["Done"]);
+
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+}
+
+#[test]
+fn enter_breaks_a_line_where_a_field_has_several_and_is_done_with_it_once_control_is_held() {
+    let mut game = with_a_form_of_lines();
+
+    let name = entity(&game, "name");
+    let enters = |press| Event::Key {
+        key: Key::Enter,
+        press,
+    };
+
+    begins_typing_with_the_pad(&mut game);
+    game.record();
+
+    hears(
+        &mut game,
+        &[Event::Typed { what: 'a' }, enters(Press::Pressed)],
+    );
+    hears(
+        &mut game,
+        &[
+            enters(Press::Released),
+            Event::Written {
+                says: "b\nc".into(),
+            },
+        ],
+    );
+
+    assert_eq!(says(&game, "name"), "a\nb\nc");
+    assert_eq!(game.world.resource::<Interface>().typed_in(), Some(name));
+
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::default()
+    };
+
+    hears(
+        &mut game,
+        &[Event::Modified(control), enters(Press::Pressed)],
+    );
+
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+
+    hears(
+        &mut game,
+        &[
+            Event::Modified(Modifiers::default()),
+            enters(Press::Released),
+        ],
+    );
+
+    assert_eq!(says(&game, "name"), "a\nb\nc");
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
 }
 
 #[test]

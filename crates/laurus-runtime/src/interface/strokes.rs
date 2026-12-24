@@ -1,7 +1,7 @@
 use std::mem;
 
 use bevy_ecs::resource::Resource;
-use laurus_interface::{Stroke, Taken, Toward, on_one_line};
+use laurus_interface::{Stroke, Taken, Toward, in_lines};
 use laurus_platform::{Button, Event, Key, Modifiers, Press};
 
 const MOST_STROKES_IN_A_FRAME: usize = 256;
@@ -73,7 +73,7 @@ impl Strokes {
                     after: *after,
                 })),
 
-                Event::Written { says } => Some(Heard::Made(Stroke::Writes(on_one_line(says)))),
+                Event::Written { says } => Some(Heard::Made(Stroke::Writes(in_lines(says)))),
 
                 Event::Composing { says, caret } => Some(Heard::Made(Stroke::Composes {
                     says: says.clone(),
@@ -101,13 +101,13 @@ impl Strokes {
     }
 
     pub(crate) fn pastes(&mut self, text: &str) {
-        self.makes(Stroke::Writes(on_one_line(text)));
+        self.makes(Stroke::Writes(in_lines(text)));
     }
 
     pub(crate) fn pastes_at(&mut self, at: [f32; 2], text: &str) {
         self.makes(Stroke::PastesAt {
             at,
-            says: on_one_line(text),
+            says: in_lines(text),
         });
     }
 
@@ -137,9 +137,16 @@ fn of_a_key(key: Key, held: Modifiers) -> Option<Heard> {
         Key::ArrowLeft => goes(Toward::Left),
         Key::ArrowRight if by_words => goes(Toward::WordRight),
         Key::ArrowRight => goes(Toward::Right),
+        Key::ArrowUp => goes(Toward::Up),
+        Key::ArrowDown => goes(Toward::Down),
+        Key::PageUp => goes(Toward::PageUp),
+        Key::PageDown => goes(Toward::PageDown),
+        Key::Home if by_words => goes(Toward::First),
         Key::Home => goes(Toward::Start),
+        Key::End if by_words => goes(Toward::Last),
         Key::End => goes(Toward::End),
-        Key::Enter | Key::NumpadEnter => Stroke::Done,
+        Key::Enter | Key::NumpadEnter if by_words => Stroke::Done,
+        Key::Enter | Key::NumpadEnter => Stroke::Breaks,
         Key::Escape => Stroke::GivesUp,
         _ => return None,
     };
@@ -278,7 +285,7 @@ mod tests {
             strokes.made(),
             [Stroke::PastesAt {
                 at: [1.0, 2.0],
-                says: "a b".to_owned()
+                says: "a\nb".to_owned()
             }]
         );
     }

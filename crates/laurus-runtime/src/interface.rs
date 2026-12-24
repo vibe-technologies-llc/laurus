@@ -1,6 +1,7 @@
 pub(crate) mod console;
 mod eased;
 mod followed;
+mod handling;
 mod keyboard;
 mod keys_shown;
 pub(crate) mod menu;
@@ -23,10 +24,11 @@ use bevy_ecs::{
 };
 use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
+use laurus_core::Asks;
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Inked, Interface, PictureId, Run, Seen, Sees, Source as From, Speech,
-    Stroke, Unwritten, Way, Words, WritesAt,
+    Button, Eye as Eyes, Field, Inked, Interface, PictureId, Run, Seen, Sees, Source as From,
+    Speech, Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
     Button as PointerButton, Caps, Event, Key, PadButton, Position, Side, Size, Surrounding,
@@ -42,6 +44,10 @@ use self::pictures::{Bringing, Come, Held};
 pub use self::{
     eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
+    handling::{
+        CARRIES, OPENED, PAGES, VERBS as VERBS_OF_HANDLING, Wishes, among_pages, itself_and_above,
+        over_what_drags, while_something_is_open,
+    },
     keyboard::{KEYBOARD, Keyboard, LastPress, on_the_keyboard},
     keys_shown::{Pads, is_used_by_a_pad, keys_of},
     strokes::Strokes,
@@ -261,7 +267,7 @@ impl Hearing<'_> {
 
     fn the_pointer(&mut self, asked: &Input, pointing: &Pointing) {
         if !asked.held(CLICK) {
-            self.interface.lets_go();
+            self.chosen.extend(self.interface.lets_go(self.world));
         }
 
         let Some(at) = pointing.at else {
@@ -272,7 +278,10 @@ impl Hearing<'_> {
             return;
         };
 
-        if asked.pressed(CLICK) {
+        if asked.pressed(CLICK) && self.interface.carries().is_some() {
+            self.interface.points_at(Some(at));
+            self.interface.chooses(self.world);
+        } else if asked.pressed(CLICK) {
             self.interface.points_at(Some(at));
             self.no_longer_types_elsewhere();
             self.chosen.extend(self.interface.presses(
@@ -312,13 +321,16 @@ impl Hearing<'_> {
 
     fn the_keyboard_follows(&mut self, pointing: &Pointing) {
         let typed_in = self.interface.typed_in();
+        let is_of_lines = typed_in
+            .and_then(|of| self.world.get::<Field>(of))
+            .is_some_and(|field| field.shows_lines() > 1);
         let by_a_pad = *self.world.resource::<LastPress>() == LastPress::Pad;
         let speech = self.world.get_resource_or_init::<Speech>().clone();
 
         let room = self
             .world
             .resource_scope(|_, mut keyboard: Mut<'_, Keyboard>| {
-                keyboard.follows(typed_in, by_a_pad, pointing, &speech);
+                keyboard.follows(typed_in, is_of_lines, by_a_pad, pointing, &speech);
                 keyboard.room_below(pointing.screen)
             });
         let bound = &mut self.world.resource_mut::<Bound>().0;
@@ -383,6 +395,10 @@ fn says_what_is_unworn(interface: &mut Interface) {
 }
 
 pub(crate) fn says_what_is_not_said(interface: &mut Interface) {
+    for amiss in interface.take_what_is_newly_amiss() {
+        tracing::warn!("{amiss}");
+    }
+
     for unsaid in interface.take_what_is_newly_unsaid() {
         tracing::warn!("{unsaid}");
     }
@@ -411,6 +427,7 @@ pub fn the_interface_hears(world: &mut World) {
     let strokes = world.resource::<Strokes>().made().to_vec();
     let unseen = world.resource::<Unseen>().0.clone();
     let passed = world.resource::<Clock>().passed_outside;
+    let wishes = world.resource_mut::<Wishes>().are_taken();
     let eye = seen_by(watched(world), pointing.screen);
 
     let chosen = world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
@@ -425,6 +442,7 @@ pub fn the_interface_hears(world: &mut World) {
         if !interface.takes_the_keys() {
             world.resource_mut::<Bound>().0.leave(INTERFACE);
             world.resource_mut::<Bound>().0.leave(KEYBOARD);
+            handling::is_no_longer_heard(world);
             world.resource_mut::<Keyboard>().closes();
             interface.makes_room_below(0.0);
             *world.resource_mut::<Going>() = Going::default();
@@ -441,20 +459,43 @@ pub fn the_interface_hears(world: &mut World) {
             chosen: Vec::new(),
         };
 
+        for (of, asks) in wishes {
+            hearing
+                .chosen
+                .extend(hearing.interface.is_asked(hearing.world, of, &asks));
+
+            if asks == Asks::ChoosesIt {
+                hearing
+                    .interface
+                    .lays_out(hearing.world, pointing.screen, &eye);
+            }
+        }
+
         for stroke in strokes {
             hearing.is_made(stroke);
         }
+
+        hearing.chosen.extend(handling::hears_what_goes_on_beside(
+            hearing.interface,
+            hearing.world,
+            &asked,
+        ));
 
         hearing.the_keyboard_hears(&asked, passed, &pointing);
         hearing.the_pointer(&asked, &pointing);
         hearing.the_keys(&asked, goes);
         hearing.the_wheel(&asked, &pointing, &eye);
         hearing.the_keyboard_follows(&pointing);
+        handling::is_heard_while_it_lasts(hearing.interface, hearing.world);
 
         hearing.chosen
     });
 
-    let is_typed_in = world.resource::<Interface>().typed_in().is_some();
+    handling::scripts_hear_what_was_handled(world);
+
+    let interface = &mut *world.resource_mut::<Interface>();
+    let is_typed_in = interface.typed_in().is_some() || interface.is_open();
+    let choices = interface.take_choices_made();
 
     world
         .resource_mut::<Bound>()
@@ -465,7 +506,11 @@ pub fn the_interface_hears(world: &mut World) {
         is_told(world, *button);
     }
 
-    world.resource_mut::<Chosen>().0 = chosen;
+    for choice in &choices {
+        handling::is_told_of_a_choice(world, *choice);
+    }
+
+    world.resource_mut::<Chosen>().0 = chosen.into_iter().chain(choices).collect();
 }
 
 pub(crate) const fn eye_in(panel: Entity) -> EyeId {
@@ -515,7 +560,11 @@ pub(crate) fn hears_what_was_seen(world: &mut World, seen: &[Seeable]) {
 }
 
 pub(crate) fn writes_at(world: &mut World, world_in: Area) -> Option<Writing> {
-    let WritesAt { caret, is_secret } = world.resource_mut::<Interface>().writes_at()?;
+    let WritesAt {
+        caret,
+        is_of_lines,
+        is_secret,
+    } = world.resource_mut::<Interface>().writes_at()?;
     let around = world
         .resource::<Interface>()
         .what_is_typed(world)
@@ -526,6 +575,7 @@ pub(crate) fn writes_at(world: &mut World, world_in: Area) -> Option<Writing> {
     Some(Writing {
         caret: Position { x, y },
         high: f64::from(caret.size[1]),
+        is_of_lines,
         is_secret,
         around,
     })

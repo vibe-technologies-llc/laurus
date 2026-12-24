@@ -6,6 +6,7 @@ pub const MOST_BYTES_AROUND_A_CARET: usize = 4000;
 pub struct Writing {
     pub caret: Position,
     pub high: f64,
+    pub is_of_lines: bool,
     pub is_secret: bool,
     pub around: Option<Surrounding>,
 }

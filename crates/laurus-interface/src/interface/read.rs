@@ -6,9 +6,12 @@ use laurus_core::{Asks, Is, Read, ReadId, Reading, Slid, Typed};
 use super::{Does, Interface, Laid, Shown, Stroke, Typing};
 use crate::{
     parts::{Slider, Words},
-    speech::Speech,
+    speech::{Speech, given::Values},
 };
 
+const CAN_BE_CARRIED: &str = "engine.reading.can-be-carried";
+const TAKES_IT: &str = "engine.reading.takes-it";
+const DOES_NOT_TAKE_IT: &str = "engine.reading.does-not-take-it";
 const BETWEEN_WORDS: &str = " ";
 
 pub const fn read_as(of: Entity) -> ReadId {
@@ -17,8 +20,19 @@ pub const fn read_as(of: Entity) -> ReadId {
 
 struct Reads<'a> {
     laid: &'a Laid,
+    opened: &'a [Entity],
+    carried: Option<Entity>,
+    is_taken: Option<(Entity, bool)>,
     seen: Vec<usize>,
     button_around: BTreeMap<usize, usize>,
+}
+
+const fn is_one_to_choose(shown: &Shown, is_carrying: bool) -> bool {
+    if is_carrying {
+        shown.takes.is_some()
+    } else {
+        shown.button.is_some()
+    }
 }
 
 impl Shown {
@@ -44,21 +58,25 @@ fn joined<'a>(said: impl Iterator<Item = &'a str>) -> String {
 }
 
 impl<'a> Reads<'a> {
-    fn of(laid: &'a Laid) -> Self {
+    fn of(interface: &'a Interface) -> Self {
+        let laid = &interface.laid;
+        let carried = interface.carries();
         let seen: Vec<usize> = laid
             .opened()
             .filter(|ordered| {
                 laid.tops[ordered.top].opacity * laid.faded[ordered.block] > 0.0
                     && !laid.is_hidden(&laid.reached(ordered))
+                    && !laid.is_in_a_hint(ordered.block)
             })
             .map(|ordered| ordered.block)
             .collect();
+
         let button_around = seen
             .iter()
             .filter_map(|block| {
                 let button = laid
                     .itself_and_above(*block)
-                    .find(|above| laid.shown[*above].button.is_some())?;
+                    .find(|above| is_one_to_choose(&laid.shown[*above], carried.is_some()))?;
 
                 Some((*block, button))
             })
@@ -66,6 +84,11 @@ impl<'a> Reads<'a> {
 
         Self {
             laid,
+            opened: &interface.opened,
+            carried,
+            is_taken: interface
+                .over
+                .and_then(|over| Some((over, interface.is_taken_by(over)?))),
             seen,
             button_around,
         }
@@ -76,7 +99,86 @@ impl<'a> Reads<'a> {
     }
 
     fn is_a_button(&self, block: usize) -> bool {
-        self.shown(block).button.is_some()
+        is_one_to_choose(self.shown(block), self.carried.is_some())
+    }
+
+    fn opens(&self, block: usize) -> bool {
+        self.laid.opens_once_chosen(self.shown(block).of)
+    }
+
+    fn takes_what_is_carried(&self, block: usize, world: &World) -> Option<bool> {
+        let place = self.shown(block).of;
+        let carried = self.carried?;
+
+        self.shown(block).takes.as_ref()?;
+
+        self.is_taken
+            .filter(|(over, _)| *over == place)
+            .map(|(_, takes)| takes)
+            .or_else(|| (!Interface::takes_the_kind(world, carried, place)).then_some(false))
+    }
+
+    fn is_an_option(&self, block: usize) -> Is {
+        let shown = self.shown(block);
+        let is_chosen = shown.is_chosen;
+
+        let opens_a_page = self.laid.offered.values().any(|offered| {
+            offered
+                .options
+                .iter()
+                .any(|offer| offer.block == block && offer.page.is_some())
+        });
+
+        if opens_a_page {
+            Is::Tab { is_open: is_chosen }
+        } else {
+            Is::Option {
+                is_chosen,
+                is_in_a_list: self
+                    .laid
+                    .raised
+                    .iter()
+                    .any(|raised| self.laid.is_within(block, raised.block)),
+            }
+        }
+    }
+
+    fn describes(&self, block: usize, speech: Option<&Speech>, world: &World) -> String {
+        let shown = self.shown(block);
+
+        let of_hints = self
+            .laid
+            .hung
+            .iter()
+            .filter(|hung| {
+                hung.from == block
+                    && self.laid.shown[hung.block].panel.shown
+                    && self.laid.shown[hung.block]
+                        .aside
+                        .as_ref()
+                        .is_some_and(|aside| !aside.comes_once_chosen())
+            })
+            .flat_map(|hung| self.laid.all_in(hung.block))
+            .map(|block| {
+                let shown = self.shown(block);
+
+                if shown.is_called().is_empty() {
+                    shown.says()
+                } else {
+                    shown.is_called()
+                }
+            });
+        let said = |key: &str| speech.and_then(|speech| speech.says(key, &Values::new()).says);
+
+        let of_what_is_done = match self.takes_what_is_carried(block, world) {
+            Some(true) => said(TAKES_IT),
+            Some(false) => said(DOES_NOT_TAKE_IT),
+            None if shown.drags.is_some() && self.carried.is_none() => said(CAN_BE_CARRIED),
+            None => None,
+        }
+        .unwrap_or_default();
+
+        joined(of_hints.chain([of_what_is_done.as_str()]))
     }
 
     fn within(&self, above: usize) -> impl Iterator<Item = usize> {
@@ -128,6 +230,16 @@ impl<'a> Reads<'a> {
             return (shown.is_called().to_owned(), inside);
         }
 
+        if shown.is_a_choice {
+            let beside = self.told_beside(block);
+
+            return if beside.is_empty() {
+                (inside, String::new())
+            } else {
+                (beside, inside)
+            };
+        }
+
         if !inside.is_empty() {
             return (inside, String::new());
         }
@@ -146,9 +258,22 @@ impl<'a> Reads<'a> {
     fn is(&self, block: usize, typing: Option<&Typing>, world: &World) -> Option<Is> {
         let shown = self.shown(block);
 
+        if self.carried.is_some() && shown.takes.is_some() {
+            return Some(Is::Place {
+                takes: self.takes_what_is_carried(block, world),
+            });
+        }
+
         if self.is_a_button(block) {
             return Some(match &shown.does {
-                Does::Nothing => Is::Button,
+                _ if shown.option.is_some() => self.is_an_option(block),
+
+                Does::Nothing | Does::Offers(_) if !self.opens(block) => Is::Button,
+
+                Does::Nothing | Does::Offers(_) | Does::Opens(_) => Is::Opens {
+                    is_open: self.opened.contains(&shown.of),
+                },
+
                 Does::Tick(tick) => Is::Tick {
                     is_ticked: tick.is_ticked,
                 },
@@ -178,6 +303,7 @@ impl<'a> Reads<'a> {
                             String::new()
                         },
                         chosen: chosen.unwrap_or([end; 2]),
+                        is_of_lines: written.is_of_lines(),
                         is_secret: written.is_secret,
                     })
                 }
@@ -223,7 +349,16 @@ impl<'a> Reads<'a> {
                 (name, says)
             }
 
-            (Is::Button | Is::Tick { .. } | Is::Slider(_), _) => self.names_a_button(block),
+            (
+                Is::Button
+                | Is::Tick { .. }
+                | Is::Slider(_)
+                | Is::Tab { .. }
+                | Is::Option { .. }
+                | Is::Opens { .. }
+                | Is::Place { .. },
+                _,
+            ) => self.names_a_button(block),
             _ if called.is_empty() => (says, String::new()),
             _ => (called, says),
         }
@@ -242,7 +377,7 @@ fn slid(slider: &Slider) -> Slid {
 impl Interface {
     pub fn reads(&self, world: &World, title: String) -> Reading {
         let laid = &self.laid;
-        let reads = Reads::of(laid);
+        let reads = Reads::of(self);
         let speech = world.get_resource::<Speech>();
 
         let told: BTreeMap<usize, Is> = reads
@@ -252,7 +387,7 @@ impl Interface {
             .collect();
         let holds_others = |block: &usize| {
             matches!(told.get(block), Some(Is::Group | Is::List))
-                || told.contains_key(block) && reads.shown(*block).button.is_none()
+                || told.contains_key(block) && !reads.is_a_button(*block)
         };
 
         let mut held: BTreeMap<usize, Vec<ReadId>> = BTreeMap::new();
@@ -280,6 +415,7 @@ impl Interface {
                     is,
                     name,
                     says,
+                    described: reads.describes(*block, speech, world),
                     at: rect.at,
                     size: rect.size,
                     holds: held.remove(block).unwrap_or_default(),

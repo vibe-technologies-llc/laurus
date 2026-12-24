@@ -14,8 +14,8 @@ use bevy_ecs::{
 use laurus_core::span;
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Bar, Button, Eyepiece, Field, Follows, Interface, Keys, Label, Language, Panel, Picture,
-    Scrolls, Slider, Speech, Style, Tick, Wears, Words,
+    Alternative, Aside, Bar, Button, Choice, Drags, Eyepiece, Field, Follows, Interface, Keys,
+    Label, Language, Panel, Picture, Scrolls, Slider, Speech, Style, TakesIn, Tick, Wears, Words,
 };
 use laurus_physics::{
     Air, Basin, Basins, Boat, Body, Breaks, Cloth, Fluid, Forms, Gauge, Groundwork, Hinge,
@@ -72,9 +72,10 @@ use crate::{
     heading::{Heads, sprites_are_mirrored_the_way_they_head, who_goes_is_headed_there},
     holdings::{Holding, Holdings},
     interface::{
-        self, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress, Pointing,
-        Strokes, Unseen, among_buttons, on_the_keyboard, the_interface_eases,
-        the_interface_follows, the_interface_hears,
+        self, CARRIES, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress,
+        OPENED, PAGES, Pointing, Strokes, Unseen, Wishes, among_buttons, among_pages,
+        on_the_keyboard, over_what_drags, the_interface_eases, the_interface_follows,
+        the_interface_hears, while_something_is_open,
     },
     jolts::{self, Jolts},
     lips::{Faces, Lips},
@@ -277,6 +278,9 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
         .declare(DRIVING, driving::driving())
         .declare(CUTSCENE, in_a_cutscene())
         .declare(INTERFACE, among_buttons())
+        .declare(PAGES, among_pages())
+        .declare(CARRIES, over_what_drags())
+        .declare(OPENED, while_something_is_open())
         .declare(KEYBOARD, on_the_keyboard())
         .declare(SCRIPTED, Context::default());
 }
@@ -319,6 +323,7 @@ impl Default for Game {
         world.init_resource::<Easing>();
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
+        world.init_resource::<Wishes>();
         world.init_resource::<Speech>();
         world.init_resource::<LastHeard>();
         world.init_resource::<Volumes>();
@@ -450,6 +455,11 @@ impl Default for Game {
                 .with::<Label>()
                 .with::<Button>()
                 .with::<Tick>()
+                .with::<Choice>()
+                .with::<Alternative>()
+                .with::<Aside>()
+                .with::<Drags>()
+                .with::<TakesIn>()
                 .with::<Slider>()
                 .with::<Field>()
                 .with::<Scrolls>()
@@ -489,6 +499,9 @@ impl Default for Game {
             .resource_mut::<Scripts>()
             .also_know(motion::VERBS_OF_MORPHS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(interface::VERBS_OF_HANDLING);
         world.resource_mut::<Scripts>().also_know(speech::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);

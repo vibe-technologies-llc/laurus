@@ -1,0 +1,752 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -30.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.wall]
+place.at = [0.0, 1.8, -1.6]
+model.file = "models/backdrop.glb"
+
+[entities.barrel]
+place = { at = [-1.9, 0.45, -0.4], bearing = 20.0 }
+model.file = "models/barrel.glb"
+
+[entities.crate]
+place = { at = [1.9, 0.5, -0.6], bearing = 24.0 }
+model.file = "models/crate.glb"
+
+[entities.light]
+name = "What the lantern on the belt gives"
+place.at = [0.0, 2.3, 0.6]
+lamp = { lumens = 900.0, kelvin = 2400.0, radius = 0.06 }
+
+[entities.night]
+name = "What is left without it"
+place.at = [-3.0, 3.4, 2.5]
+lamp = { lumens = 60.0, kelvin = 9000.0, radius = 0.3 }
+
+[entities.looking]
+name = "From the front"
+place = { at = [0.0, 1.5, 5.0], pitch = -4.0 }
+view.field = 46.0
+
+[entities.tab]
+style = {}
+panel = { wide = 220.0, high = 56.0, within = 10.0, round = 10.0 }
+words = { size = 26.0, stands = "middle", wraps = false }
+option = { size = 0.0, colour = [0.16, 0.13, 0.08], opacity = 1.0 }
+button.over = [0.1, 0.11, 0.14]
+
+[entities.page]
+style = {}
+panel = { gap = 18.0, high = 420.0 }
+
+[entities.heading]
+style = {}
+panel.high = 34.0
+words = { size = 22.0, colour = [0.55, 0.6, 0.68], wraps = false }
+
+[entities.slot]
+style = {}
+panel = {
+    wide = 112.0,
+    high = 112.0,
+    within = 6.0,
+    holds = "over",
+    colour = [0.03, 0.034, 0.045],
+    opacity = 1.0,
+    round = 12.0
+}
+
+[entities.thing]
+style = {}
+panel = { fills = true, within = 12.0, round = 10.0 }
+button.over = [0.11, 0.12, 0.15]
+
+[entities.about]
+style = {}
+panel = {
+    wide = 360.0,
+    within = 16.0,
+    gap = 6.0,
+    apart = 12.0,
+    colour = [0.014, 0.016, 0.022],
+    opacity = 1.0,
+    round = 12.0
+}
+aside = { stands = "above", after = 0.35 }
+
+[entities.about-title]
+style = {}
+words = { size = 24.0, colour = [0.95, 0.72, 0.36] }
+
+[entities.about-text]
+style = {}
+words = { size = 20.0, colour = [0.75, 0.78, 0.83] }
+
+[entities.setting]
+style = {}
+panel = { holds = "across", gathers = "middle", gap = 18.0 }
+
+[entities.setting-said]
+style = {}
+panel.wide = 250.0
+words.wraps = false
+
+[entities.control]
+style = {}
+panel = { high = 56.0, within = 14.0, colour = [0.03, 0.034, 0.045], opacity = 1.0, round = 10.0 }
+words.wraps = false
+
+[entities.row]
+style = {}
+panel = { high = 46.0, within = 10.0, round = 8.0 }
+words.wraps = false
+option.size = 20.0
+
+[entities.window]
+name = "The satchel"
+panel = {
+    wide = 904.0,
+    within = 36.0,
+    gap = 22.0,
+    colour = [0.012, 0.014, 0.02],
+    opacity = 0.9,
+    round = 22.0
+}
+script.file = "scripts/satchel.rhai"
+
+[entities.tabs]
+name = "Pages"
+parent = "window"
+panel = { rank = 1, holds = "across", gathers = "middle", gap = 10.0, called = "Pages" }
+choice.chosen = "things"
+
+[entities.to-things]
+parent = "tabs"
+wears.style = "tab"
+panel.rank = 1
+words.says = "Things"
+option = { means = "things", opens = "things" }
+button = {}
+
+[entities.to-settings]
+parent = "tabs"
+wears.style = "tab"
+panel.rank = 2
+words.says = "The lamp"
+option = { means = "settings", opens = "settings" }
+button = {}
+
+[entities.to-notes]
+parent = "tabs"
+wears.style = "tab"
+panel.rank = 3
+words.says = "Notes"
+option = { means = "notes", opens = "notes" }
+button = {}
+
+[entities.to-help]
+parent = "tabs"
+wears.style = "tab"
+panel.rank = 4
+words.says = "How to"
+option = { means = "help", opens = "help" }
+button = {}
+
+[entities.things]
+name = "Page of things"
+parent = "window"
+wears.style = "page"
+panel = { rank = 2, holds = "across", gap = 48.0 }
+
+[entities.belt]
+parent = "things"
+panel = { rank = 1, gap = 12.0, called = "On the belt" }
+
+[entities.belt-said]
+parent = "belt"
+wears.style = "heading"
+panel.rank = 1
+words.says = "On the belt"
+
+[entities.for-light-row]
+parent = "belt"
+wears.style = "setting"
+panel.rank = 2
+
+[entities.for-light]
+name = "Belt, for a light"
+parent = "for-light-row"
+wears.style = "slot"
+panel = { rank = 1, called = "Belt, for a light" }
+takes.kinds = "light"
+
+[entities.for-light-said]
+parent = "for-light-row"
+wears.style = "heading"
+panel = { rank = 2, wide = 170.0 }
+words.says = "A light"
+
+[entities.for-drink-row]
+parent = "belt"
+wears.style = "setting"
+panel.rank = 3
+
+[entities.for-drink]
+name = "Belt, for food or drink"
+parent = "for-drink-row"
+wears.style = "slot"
+panel = { rank = 1, called = "Belt, for food or drink" }
+takes.kinds = "food, drink"
+
+[entities.for-drink-said]
+parent = "for-drink-row"
+wears.style = "heading"
+panel = { rank = 2, wide = 170.0 }
+words.says = "Food or drink"
+
+[entities.for-any-row]
+parent = "belt"
+wears.style = "setting"
+panel.rank = 4
+
+[entities.for-any]
+name = "Belt, for anything"
+parent = "for-any-row"
+wears.style = "slot"
+panel = { rank = 1, called = "Belt, for anything" }
+takes = {}
+
+[entities.for-any-said]
+parent = "for-any-row"
+wears.style = "heading"
+panel = { rank = 2, wide = 170.0 }
+words.says = "Anything"
+
+[entities.satchel]
+parent = "things"
+panel = { rank = 2, gap = 12.0, fills = true, called = "In the satchel" }
+
+[entities.satchel-said]
+parent = "satchel"
+wears.style = "heading"
+panel.rank = 1
+words.says = "In the satchel"
+
+[entities.row-1]
+parent = "satchel"
+panel = { rank = 2, holds = "across", gap = 12.0 }
+
+[entities.slot-1]
+name = "Slot 1"
+parent = "row-1"
+wears.style = "slot"
+panel = { rank = 1, called = "Slot 1" }
+takes = {}
+
+[entities.slot-2]
+name = "Slot 2"
+parent = "row-1"
+wears.style = "slot"
+panel = { rank = 2, called = "Slot 2" }
+takes = {}
+
+[entities.slot-3]
+name = "Slot 3"
+parent = "row-1"
+wears.style = "slot"
+panel = { rank = 3, called = "Slot 3" }
+takes = {}
+
+[entities.slot-4]
+name = "Slot 4"
+parent = "row-1"
+wears.style = "slot"
+panel = { rank = 4, called = "Slot 4" }
+takes = {}
+
+[entities.row-2]
+parent = "satchel"
+panel = { rank = 3, holds = "across", gap = 12.0 }
+
+[entities.slot-5]
+name = "Slot 5"
+parent = "row-2"
+wears.style = "slot"
+panel = { rank = 1, called = "Slot 5" }
+takes = {}
+
+[entities.slot-6]
+name = "Slot 6"
+parent = "row-2"
+wears.style = "slot"
+panel = { rank = 2, called = "Slot 6" }
+takes = {}
+
+[entities.slot-7]
+name = "Slot 7"
+parent = "row-2"
+wears.style = "slot"
+panel = { rank = 3, called = "Slot 7" }
+takes = {}
+
+[entities.slot-8]
+name = "Slot 8"
+parent = "row-2"
+wears.style = "slot"
+panel = { rank = 4, called = "Slot 8" }
+takes = {}
+
+[entities.row-3]
+parent = "satchel"
+panel = { rank = 4, holds = "across", gap = 12.0 }
+
+[entities.slot-9]
+name = "Slot 9"
+parent = "row-3"
+wears.style = "slot"
+panel = { rank = 1, called = "Slot 9" }
+takes = {}
+
+[entities.slot-10]
+name = "Slot 10"
+parent = "row-3"
+wears.style = "slot"
+panel = { rank = 2, called = "Slot 10" }
+takes = {}
+
+[entities.slot-11]
+name = "Slot 11"
+parent = "row-3"
+wears.style = "slot"
+panel = { rank = 3, called = "Slot 11" }
+takes = {}
+
+[entities.slot-12]
+name = "Slot 12"
+parent = "row-3"
+wears.style = "slot"
+panel = { rank = 4, called = "Slot 12" }
+takes = {}
+
+[entities.lantern]
+name = "Lantern"
+parent = "for-light"
+wears.style = "thing"
+panel.called = "Lantern"
+picture.file = "satchel/lantern.png"
+button = {}
+drags.kind = "light"
+
+[entities.about-lantern]
+parent = "lantern"
+wears.style = "about"
+panel = {}
+aside.comes = "pointed-at"
+
+[entities.about-lantern-title]
+parent = "about-lantern"
+wears.style = "about-title"
+panel.rank = 2
+words.says = "Lantern"
+
+[entities.about-lantern-text]
+parent = "about-lantern"
+wears.style = "about-text"
+panel.rank = 3
+words.says = "Lights what is around while it hangs from the belt."
+
+[entities.potion]
+name = "Potion"
+parent = "slot-1"
+wears.style = "thing"
+panel.called = "Potion"
+picture.file = "satchel/potion.png"
+button = {}
+drags.kind = "drink"
+
+[entities.about-potion]
+parent = "potion"
+wears.style = "about"
+panel = {}
+aside.comes = "pointed-at"
+
+[entities.about-potion-title]
+parent = "about-potion"
+wears.style = "about-title"
+panel.rank = 2
+words.says = "Potion"
+
+[entities.about-potion-text]
+parent = "about-potion"
+wears.style = "about-text"
+panel.rank = 3
+words.says = "Red, and it smells of cherries. Nobody has tried it."
+
+[entities.bread]
+name = "Bread"
+parent = "slot-2"
+wears.style = "thing"
+panel.called = "Bread"
+picture.file = "satchel/bread.png"
+button = {}
+drags.kind = "food"
+
+[entities.about-bread]
+parent = "bread"
+wears.style = "about"
+panel = {}
+aside.comes = "pointed-at"
+
+[entities.about-bread-title]
+parent = "about-bread"
+wears.style = "about-title"
+panel.rank = 2
+words.says = "Bread"
+
+[entities.about-bread-text]
+parent = "about-bread"
+wears.style = "about-text"
+panel.rank = 3
+words.says = "Yesterday's."
+
+[entities.key]
+name = "Key"
+parent = "slot-4"
+wears.style = "thing"
+panel.called = "Key"
+picture.file = "satchel/key.png"
+button = {}
+drags.kind = "tool"
+
+[entities.about-key]
+parent = "key"
+wears.style = "about"
+panel = {}
+aside.comes = "pointed-at"
+
+[entities.about-key-title]
+parent = "about-key"
+wears.style = "about-title"
+panel.rank = 2
+words.says = "Key"
+
+[entities.about-key-text]
+parent = "about-key"
+wears.style = "about-text"
+panel.rank = 3
+words.says = "Opens a door that is not in this room."
+
+[entities.map]
+name = "Map"
+parent = "slot-7"
+wears.style = "thing"
+panel.called = "Map"
+picture.file = "satchel/map.png"
+button = {}
+drags.kind = "paper"
+
+[entities.about-map]
+parent = "map"
+wears.style = "about"
+panel = {}
+aside.comes = "pointed-at"
+
+[entities.about-map-picture]
+parent = "about-map"
+panel = { rank = 1, high = 120.0 }
+picture.file = "satchel/map.png"
+
+[entities.about-map-title]
+parent = "about-map"
+wears.style = "about-title"
+panel.rank = 2
+words.says = "Map"
+
+[entities.about-map-text]
+parent = "about-map"
+wears.style = "about-text"
+panel.rank = 3
+words.says = "A cross marks where the lantern was found."
+
+[entities.coin]
+name = "Coin"
+parent = "slot-12"
+wears.style = "thing"
+panel.called = "Coin"
+picture.file = "satchel/coin.png"
+button = {}
+drags.kind = "coin"
+
+[entities.about-coin]
+parent = "coin"
+wears.style = "about"
+panel = {}
+aside.comes = "pointed-at"
+
+[entities.about-coin-title]
+parent = "about-coin"
+wears.style = "about-title"
+panel.rank = 2
+words.says = "Coin"
+
+[entities.about-coin-text]
+parent = "about-coin"
+wears.style = "about-text"
+panel.rank = 3
+words.says = "One. The rest went for the lantern."
+
+[entities.settings]
+name = "Page of the lamp"
+parent = "window"
+wears.style = "page"
+panel.rank = 2
+
+[entities.colour-row]
+parent = "settings"
+wears.style = "setting"
+panel.rank = 1
+
+[entities.colour-said]
+parent = "colour-row"
+wears.style = "setting-said"
+panel.rank = 1
+words.says = "Its colour"
+
+[entities.colour]
+name = "Its colour"
+parent = "colour-row"
+wears.style = "control"
+panel = { rank = 2, wide = 564.0, called = "Its colour" }
+words.says = "Choose one"
+choice = { chosen = "candle", tells = "colour" }
+button = {}
+
+[entities.colours]
+parent = "colour"
+panel = { within = 8.0, apart = 6.0, colour = [0.02, 0.023, 0.03], opacity = 1.0, round = 10.0 }
+aside = {}
+scrolls = {}
+
+[entities.candle]
+parent = "colours"
+wears.style = "row"
+panel.rank = 1
+words.says = "Candle"
+option.means = "candle"
+button = {}
+
+[entities.ember]
+parent = "colours"
+wears.style = "row"
+panel.rank = 2
+words.says = "Ember"
+option.means = "ember"
+button = {}
+
+[entities.amber]
+parent = "colours"
+wears.style = "row"
+panel.rank = 3
+words.says = "Amber"
+option.means = "amber"
+button = {}
+
+[entities.gold]
+parent = "colours"
+wears.style = "row"
+panel.rank = 4
+words.says = "Gold"
+option.means = "gold"
+button = {}
+
+[entities.straw]
+parent = "colours"
+wears.style = "row"
+panel.rank = 5
+words.says = "Straw"
+option.means = "straw"
+button = {}
+
+[entities.lime]
+parent = "colours"
+wears.style = "row"
+panel.rank = 6
+words.says = "Lime"
+option.means = "lime"
+button = {}
+
+[entities.leaf]
+parent = "colours"
+wears.style = "row"
+panel.rank = 7
+words.says = "Leaf"
+option.means = "leaf"
+button = {}
+
+[entities.sea]
+parent = "colours"
+wears.style = "row"
+panel.rank = 8
+words.says = "Sea"
+option.means = "sea"
+button = {}
+
+[entities.ice]
+parent = "colours"
+wears.style = "row"
+panel.rank = 9
+words.says = "Ice"
+option.means = "ice"
+button = {}
+
+[entities.sky]
+parent = "colours"
+wears.style = "row"
+panel.rank = 10
+words.says = "Sky"
+option.means = "sky"
+button = {}
+
+[entities.violet]
+parent = "colours"
+wears.style = "row"
+panel.rank = 11
+words.says = "Violet"
+option.means = "violet"
+button = {}
+
+[entities.rose]
+parent = "colours"
+wears.style = "row"
+panel.rank = 12
+words.says = "Rose"
+option.means = "rose"
+button = {}
+
+[entities.moon]
+parent = "colours"
+wears.style = "row"
+panel.rank = 13
+words.says = "Moon"
+option.means = "moon"
+button = {}
+
+[entities.strength-row]
+parent = "settings"
+wears.style = "setting"
+panel.rank = 2
+
+[entities.strength-said]
+parent = "strength-row"
+wears.style = "setting-said"
+panel.rank = 1
+words.says = "How bright"
+
+[entities.strength]
+name = "How bright"
+parent = "strength-row"
+panel = { rank = 2, holds = "across", gap = 12.0, called = "How bright" }
+choice = { chosen = "plain", tells = "strength" }
+
+[entities.dim]
+parent = "strength"
+wears.style = "control"
+panel = { rank = 1, wide = 180.0 }
+words.says = "Dim"
+option.means = "dim"
+button = {}
+
+[entities.plain]
+parent = "strength"
+wears.style = "control"
+panel = { rank = 2, wide = 180.0 }
+words.says = "Plain"
+option.means = "plain"
+button = {}
+
+[entities.bright]
+parent = "strength"
+wears.style = "control"
+panel = { rank = 3, wide = 180.0 }
+words.says = "Bright"
+option.means = "bright"
+button = {}
+
+[entities.sways-row]
+parent = "settings"
+wears.style = "setting"
+panel.rank = 3
+
+[entities.sways-said]
+parent = "sways-row"
+wears.style = "setting-said"
+panel.rank = 1
+words.says = "It sways"
+
+[entities.sways]
+name = "It sways"
+parent = "sways-row"
+wears.style = "control"
+panel = { rank = 2, wide = 56.0, called = "It sways" }
+tick = {}
+button = {}
+
+[entities.notes]
+name = "Page of notes"
+parent = "window"
+wears.style = "page"
+panel.rank = 2
+
+[entities.note-said]
+parent = "notes"
+panel = { rank = 1, within = 6.0 }
+words.says = "Whatever is worth keeping. Enter begins another line; Ctrl with Enter, or choosing something else, is done with it."
+
+[entities.note]
+name = "Note"
+parent = "notes"
+panel = {
+    rank = 2,
+    within = 16.0,
+    colour = [0.03, 0.034, 0.045],
+    opacity = 1.0,
+    round = 10.0,
+    called = "Note"
+}
+words.says = "The miller's daughter has the other key.\nShe asked for bread, a day old at most, and for news of the road."
+field = { lines = 7, most = 2000, hint = "Write something down" }
+button = {}
+
+[entities.help]
+name = "Page of help"
+parent = "window"
+wears.style = "page"
+panel.rank = 2
+
+[entities.help-1]
+parent = "help"
+panel = { rank = 1, within = 6.0 }
+words.says = "Drag a thing to another slot, or press it and press the slot. With keys or a pad, choose it, go to a slot and choose that; going back puts it where it was."
+
+[entities.help-2]
+parent = "help"
+panel = { rank = 2, within = 6.0 }
+words.says = "A slot is green under what it takes and red under what it does not: the belt has a place for a light and one for food or drink, and no slot holds two."
+
+[entities.help-3]
+parent = "help"
+panel = { rank = 3, within = 6.0 }
+words.says = "Hang the lantern from the belt to light the room. What it gives is chosen on the page beside this one."
+
+[entities.told]
+name = "What was done"
+parent = "window"
+panel = { rank = 3, high = 34.0, speaks_up = true }
+words = { says = "", size = 22.0, colour = [0.95, 0.72, 0.36], stands = "middle", wraps = false }

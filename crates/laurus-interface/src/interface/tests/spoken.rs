@@ -111,7 +111,7 @@ fn from_left_to_right<'a>(says: &'a str, parts: &[&'a str]) -> Vec<&'a str> {
         let of: Range<usize> = begins..begins + part.len();
 
         match shaped.spans(says, of)[..] {
-            [[left, _]] => left,
+            [span] => span.ends[0],
             ref spans => panic!("{part} lies in {spans:?}"),
         }
     };

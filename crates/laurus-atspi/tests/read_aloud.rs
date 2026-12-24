@@ -34,6 +34,7 @@ impl Played {
             is,
             name: name.to_owned(),
             says: says.to_owned(),
+            described: String::new(),
             at: [0.0, 0.0],
             size: [100.0, 20.0],
             holds: Vec::new(),
@@ -48,6 +49,7 @@ impl Played {
         let typed = Typed {
             hint: String::new(),
             chosen: [3, 3],
+            is_of_lines: false,
             is_secret: false,
         };
 

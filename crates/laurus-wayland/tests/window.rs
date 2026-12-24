@@ -264,6 +264,7 @@ fn a_window_that_takes_text_is_heard_by_a_compositor_with_no_input_method_and_he
     let writing = |x: f64, is_secret: bool| Writing {
         caret: Position { x, y: 40.0 },
         high: 30.0,
+        is_of_lines: false,
         is_secret,
         around: Some(Surrounding::of(&"日本".repeat(2000), 6000, 5000)),
     };

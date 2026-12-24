@@ -1,4 +1,8 @@
+mod beside;
+mod carried;
+mod choosing;
 mod hands;
+mod menus;
 mod mirrored;
 mod moved;
 mod read;
@@ -13,30 +17,37 @@ use std::{
 use bevy_ecs::{
     entity::Entity,
     hierarchy::ChildOf,
-    query::{Or, With, Without},
+    query::{Has, Or, With, Without},
     resource::Resource,
     world::{EntityRef, World},
 };
 use laurus_scene::{DEEPEST, Id, MadeFrom, Order, Part, Parts, Standing};
 
-pub use self::{
-    hands::{Stroke, Taken, Toward},
-    read::read_as,
-};
 use self::{
+    beside::{Hung, Raised, Raises, Rests},
+    carried::Carried,
+    choosing::{Offered, offered},
+    menus::{Sought, Stand},
     mirrored::{Mirrored, those_that_mirror},
     moved::Moved,
 };
+pub use self::{
+    carried::Handled,
+    hands::{Stroke, Taken, Toward},
+    read::read_as,
+};
 use crate::{
+    amiss::{Amiss, SaidAmiss},
     drawn::{Drawn, Source},
     easing::Eased,
     emphasis::{Emphasised, UNEMPHASISED},
-    faces::{Faces, Inked, Line, Shaped, Unwritten},
+    faces::{Faces, Inked, Line, Shaped, Span, Unwritten, high_of_a_row},
     filled::{Fill, Filled, Ring},
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
-        ACROSS, Bar, Button, END, Eyepiece, Field, Followed, Label, MIDDLE, OVER, Panel, Picture,
-        START, STRETCHED, Scrolls, Slider, Style, Tick, Words, shares_of,
+        ACROSS, Alternative, Aside, Bar, Button, Choice, Drags, END, Eyepiece, Field, Followed,
+        Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED, Scrolls, Slider, Style, TakesIn,
+        Tick, Words, shares_of,
     },
     pictures::{Cut, Lacking, PictureId, Pictures, all_of_it, cut, size_in, size_of_an_eye},
     sheet::{Form, Full, Sheet},
@@ -45,7 +56,7 @@ use crate::{
         given::{Values, values_read},
         keys::{Keys, KeysOf, Named, named_within},
     },
-    typed::{Caret, Composed, Line as LineOfAField, Written},
+    typed::{At, Caret, Composed, Written},
     worn::{SaidUnworn, Sees, Unworn, Worn},
 };
 
@@ -61,6 +72,9 @@ const FADES_OVER: f32 = 0.2;
 const BESIDE_A_TICK: f32 = 12.0;
 const WITHIN_A_TICK: f32 = 0.22;
 const ROUND_OF_A_TICK: f32 = 0.2;
+const AROUND_WHAT_IS_STOOD_ON: f32 = 3.0;
+const HEIGHT_OF_A_SIGN: f32 = 0.6;
+const SEEN_THROUGH_WHILE_CARRIED: f32 = 0.85;
 const A_PLAIN_SLIDER: [f32; 2] = [200.0, 28.0];
 const KNOB_TO_THICKNESS: f32 = 2.4;
 const A_PLAIN_FIELD: f32 = 240.0;
@@ -116,6 +130,7 @@ pub struct Lying {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WritesAt {
     pub caret: Rect,
+    pub is_of_lines: bool,
     pub is_secret: bool,
 }
 
@@ -140,6 +155,15 @@ pub struct Interface {
     followed: BTreeMap<Entity, Followed>,
     eased: BTreeMap<Entity, Eased>,
     unworn: SaidUnworn,
+    amiss: SaidAmiss,
+    opened: Vec<Entity>,
+    looked_at: BTreeSet<Entity>,
+    rests: Rests,
+    sought: Option<Sought>,
+    stands: Option<Stand>,
+    carried: Option<Carried>,
+    handled: Vec<Handled>,
+    choices_made: Vec<Entity>,
     unsaid: BTreeSet<Unsaid>,
     newly_unsaid: Vec<Unsaid>,
     has_its_values: bool,
@@ -166,6 +190,8 @@ struct Typing {
     before: String,
     composed: Option<Composed>,
     slid: f32,
+    goes_along: Option<f32>,
+    is_looked_through: bool,
     offered: Option<String>,
 }
 
@@ -196,6 +222,11 @@ struct Laid {
     within: Vec<Within>,
     faded: Vec<f32>,
     mirrors: Vec<bool>,
+    children: Vec<Vec<usize>>,
+    offered: BTreeMap<Entity, Offered>,
+    hung: Vec<Hung>,
+    raised: Vec<Raised>,
+    lifted: Option<usize>,
     backs_its_words: bool,
     screen: [f32; 2],
 }
@@ -227,6 +258,7 @@ enum StandsAt {
     TheScreen,
     APoint([f32; 2]),
     ItsEdge(Aim),
+    AButton,
 }
 
 struct Top {
@@ -256,11 +288,19 @@ struct Shown {
     label: Option<(Label, [f64; 3])>,
     does: Does,
     scrolls: Option<Scrolls>,
+    option: Option<Alternative>,
+    aside: Option<Aside>,
+    drags: Option<Drags>,
+    takes: Option<TakesIn>,
+    is_a_choice: bool,
+    is_chosen: bool,
     is_unseen: bool,
 }
 
 enum Does {
     Nothing,
+    Offers(f32),
+    Opens(f32),
     Tick(Tick),
     Slide(Slider),
     Type(Written),
@@ -363,6 +403,7 @@ impl Scale {
     fn beside_the_words(&self, does: &Does) -> f32 {
         match does {
             Does::Tick(tick) => self.pixels(tick.size + BESIDE_A_TICK),
+            Does::Offers(mark) | Does::Opens(mark) => self.pixels(mark + BESIDE_A_TICK),
             _ => 0.0,
         }
     }
@@ -371,8 +412,17 @@ impl Scale {
         match does {
             Does::Nothing => [0.0; 2],
             Does::Tick(tick) => [self.pixels(tick.size); 2],
+            Does::Offers(mark) => [self.pixels(*mark); 2],
+            Does::Opens(sign) => [self.pixels(*sign), self.pixels(sign * HEIGHT_OF_A_SIGN)],
             Does::Slide(_) => A_PLAIN_SLIDER.map(|side| self.pixels(side)),
-            Does::Type(_) => [self.pixels(A_PLAIN_FIELD) * self.letters, 0.0],
+            Does::Type(written) => [
+                self.pixels(A_PLAIN_FIELD) * self.letters,
+                if written.is_of_lines() {
+                    high_of_a_row(self.letters(&written.words)) * written.lines as f32
+                } else {
+                    0.0
+                },
+            ],
         }
     }
 
@@ -505,6 +555,7 @@ impl Shown {
 struct Knows<'a> {
     typing: Option<&'a Typing>,
     unseen: &'a BTreeSet<Id>,
+    looked_at: &'a BTreeSet<Entity>,
     followed: &'a BTreeMap<Entity, Followed>,
     speech: &'a Speech,
     sees: Sees,
@@ -644,7 +695,10 @@ struct Gathered {
     shown: Vec<Shown>,
     blocks: Vec<Block>,
     tops: Vec<usize>,
+    hung: Vec<Hung>,
+    offered: BTreeMap<Entity, Offered>,
     unworn: BTreeSet<Unworn>,
+    amiss: BTreeSet<Amiss>,
     unsaid: Vec<Unsaid>,
 }
 
@@ -710,6 +764,13 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
             Option<&Field>,
             Option<&Scrolls>,
         ),
+        (
+            Has<Choice>,
+            Option<&Alternative>,
+            Option<&Aside>,
+            Option<&Drags>,
+            Option<&TakesIn>,
+        ),
         (Option<&ChildOf>, Option<&Emphasised>),
     ), OfTheInterface>();
 
@@ -732,12 +793,15 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                 button,
                 ((picture, eye), bar, label, standing),
                 (tick, slider, field, scrolls),
+                (is_a_choice, option, aside, drags, takes),
                 (above, emphasised),
             )| {
                 let (worn, lacks) = Worn::by(world, of, knows.sees);
 
                 unworn.extend(lacks);
 
+                let option = worn.over_any(option);
+                let says_what_is_chosen = is_a_choice && button.is_some();
                 let authored = words;
                 let words = worn.over_any(words);
                 let does = match (tick, slider, field) {
@@ -750,13 +814,17 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                         Does::Type(knows.written(of, &field, words.as_ref()))
                     }
 
-                    _ => Does::Nothing,
+                    _ => option
+                        .as_ref()
+                        .filter(|option| button.is_some() && option.size > 0.0)
+                        .map_or(Does::Nothing, |option| Does::Offers(option.size)),
                 };
+
                 let (words, named) = match &does {
                     Does::Type(written) => (Some(written.words.clone()), Named::default()),
                     _ => words
                         .map(|words| knows.words(of, words, &keys, &mut unsaid))
-                        .filter(|(words, _)| !words.says.is_empty())
+                        .filter(|(words, _)| says_what_is_chosen || !words.says.is_empty())
                         .map(|(words, named)| (Some(words), named))
                         .unwrap_or_default(),
                 };
@@ -787,6 +855,12 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                     words,
                     does,
                     scrolls: worn.over_any(scrolls),
+                    option,
+                    aside: worn.over_any(aside),
+                    drags: worn.over_any(drags),
+                    takes: worn.over_any(takes),
+                    is_a_choice,
+                    is_chosen: false,
                     is_unseen: id.is_some_and(|id| knows.unseen.contains(id)),
                     button: worn.over_any(button),
                     picture,
@@ -829,7 +903,27 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
         }
     }
 
-    let shown: Vec<Shown> = all.into_iter().map(|(_, shown, _)| shown).collect();
+    let mut shown: Vec<Shown> = all.into_iter().map(|(_, shown, _)| shown).collect();
+
+    let has_choices = shown
+        .iter()
+        .any(|one| one.is_a_choice || one.option.is_some());
+
+    let (offered, amiss) = if has_choices {
+        let walk = gone_through(&tops, &children);
+
+        offered(
+            (world, knows.looked_at),
+            &walk,
+            &children,
+            &places,
+            &mut shown,
+        )
+    } else {
+        Default::default()
+    };
+
+    let hung = hung(&mut children, &mut shown);
 
     for children in &mut children {
         children.retain(|child| shown[*child].panel.shown);
@@ -849,9 +943,56 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
         shown,
         blocks,
         tops,
+        hung,
+        offered,
         unworn,
+        amiss,
         unsaid,
     }
+}
+
+fn gone_through(tops: &[usize], children: &[Vec<usize>]) -> Vec<usize> {
+    let mut left: Vec<usize> = tops.iter().rev().copied().collect();
+    let mut walk = Vec::with_capacity(children.len());
+
+    while let Some(block) = left.pop() {
+        walk.push(block);
+        left.extend(children[block].iter().rev());
+    }
+
+    walk
+}
+
+fn hung(children: &mut [Vec<usize>], shown: &mut [Shown]) -> Vec<Hung> {
+    let mut hung = Vec::new();
+
+    for (from, children) in children.iter_mut().enumerate() {
+        if shown[from].button.is_none() {
+            continue;
+        }
+
+        children.retain(|block| {
+            let Some(aside) = &shown[*block].aside else {
+                return true;
+            };
+
+            let sign = aside.sign;
+
+            if aside.comes_once_chosen() && sign > 0.0 && matches!(shown[from].does, Does::Nothing)
+            {
+                shown[from].does = Does::Opens(sign);
+            }
+
+            hung.push(Hung {
+                from,
+                block: *block,
+            });
+
+            false
+        });
+    }
+
+    hung
 }
 
 fn in_steps(times: f32) -> f32 {
@@ -954,25 +1095,34 @@ fn typed_in_at(
         .map(|ordered| (ordered.block, tops[ordered.top].block))
 }
 
-fn in_order(blocks: &[Block], shown: &[Shown], tops: &[Top]) -> Vec<Ordered> {
+fn in_order(
+    blocks: &[Block],
+    shown: &[Shown],
+    tops: impl DoubleEndedIterator<Item = Ordered>,
+    lifted: Option<Ordered>,
+) -> Vec<Ordered> {
     let mut order = Vec::new();
-    let mut left: Vec<(Ordered, usize)> = tops
-        .iter()
-        .enumerate()
-        .rev()
-        .map(|(index, top)| {
-            let ordered = Ordered {
-                block: top.block,
-                top: index,
-                closes: false,
+    let mut left: Vec<(Ordered, usize)> = tops.rev().map(|ordered| (ordered, 0)).collect();
+    let mut lifted = lifted;
+    let mut is_lifted = false;
+
+    loop {
+        let Some((ordered, depth)) = left.pop() else {
+            let Some(lifted) = lifted.take_if(|_| is_lifted) else {
+                break;
             };
 
-            (ordered, 0)
-        })
-        .collect();
+            left.push((lifted, 0));
 
-    while let Some((ordered, depth)) = left.pop() {
+            continue;
+        };
         let Ordered { block, top, .. } = ordered;
+
+        if lifted.is_some_and(|lifted| lifted.block == block) && !is_lifted {
+            is_lifted = true;
+
+            continue;
+        }
 
         order.push(ordered);
 
@@ -1063,7 +1213,9 @@ impl Interface {
                 .is_some_and(|scrolls| scrolls.takes_the_keys)
         };
 
-        !self.buttons.is_empty() || self.lists.iter().any(is_gone_through_alone)
+        !self.buttons.is_empty()
+            || self.carried.is_some()
+            || self.lists.iter().any(is_gone_through_alone)
     }
 
     pub fn knows_what_is_unseen(&mut self, unseen: &BTreeSet<Id>) {
@@ -1225,7 +1377,7 @@ impl Interface {
     }
 
     pub const fn is_dragged(&self) -> bool {
-        self.dragging.is_some()
+        self.dragging.is_some() || self.carried.is_some()
     }
 
     pub const fn over(&self) -> Option<Entity> {
@@ -1240,17 +1392,30 @@ impl Interface {
         self.over = self.over.filter(|over| self.is_there(*over));
         self.dragging = self.dragging.filter(|dragged| self.is_there(*dragged));
 
+        if self.laid.lifted.is_none() {
+            self.carried = None;
+        }
+
         if self.typed_in().is_some_and(|of| !self.is_there(of)) {
             self.is_done_typing();
         }
     }
 
     pub fn lays_out(&mut self, world: &mut World, size: [u32; 2], eye: Eye<'_>) {
+        self.lays_all_out(world, size, eye);
+
+        if self.stands_where_it_is_to(world) {
+            self.lays_all_out(world, size, eye);
+        }
+    }
+
+    fn lays_all_out(&mut self, world: &mut World, size: [u32; 2], eye: Eye<'_>) {
         let speech = world.get_resource::<Speech>().cloned().unwrap_or_default();
         let knows = Knows {
             speech: &speech,
             typing: self.typing.as_ref(),
             unseen: &self.unseen,
+            looked_at: &self.looked_at,
             followed: &self.followed,
             sees: self.sees,
         };
@@ -1258,11 +1423,15 @@ impl Interface {
             shown,
             mut blocks,
             tops,
+            hung,
+            offered,
             unworn,
+            amiss,
             unsaid,
         } = gathered(world, &knows);
 
         self.unworn.knows(world, &unworn);
+        self.amiss.knows(amiss);
         self.knows_what_is_unsaid(unsaid);
 
         let mut tops = standing(&shown, &tops, eye);
@@ -1283,19 +1452,65 @@ impl Interface {
             a_unit: size[1] as f32 / UNITS_DOWN_THE_SCREEN,
             letters,
         };
-        let order = in_order(&blocks, &shown, &tops);
-        let mirrors = those_that_mirror(speech.runs_left(), &blocks, &shown, &order);
+        let the_lifted = tops.len();
+        let lifted = self.carried.as_ref().and_then(|carried| {
+            let block = shown.iter().position(|one| one.of == carried.of)?;
+
+            Some(Ordered {
+                block,
+                top: the_lifted,
+                closes: false,
+            })
+        });
+
+        let on_the_screen = tops.iter().enumerate().map(|(index, top)| Ordered {
+            block: top.block,
+            top: index,
+            closes: false,
+        });
+        let order = in_order(&blocks, &shown, on_the_screen, lifted);
+
+        self.rests.comes_to(self.over);
+
+        let raised = Raises {
+            opened: &self.opened,
+            looked_at: &self.looked_at,
+            rests: self.rests.while_nothing_is_done(
+                self.carried.is_some() || self.dragging.is_some() || self.typing.is_some(),
+            ),
+        }
+        .raised(&hung, (&blocks, &shown), &order);
+
+        let of_the_raised: Vec<Vec<Ordered>> = raised
+            .iter()
+            .zip(the_lifted + usize::from(lifted.is_some())..)
+            .map(|(raised, top)| {
+                let top = Ordered {
+                    block: raised.block,
+                    top,
+                    closes: false,
+                };
+
+                in_order(&blocks, &shown, [top].into_iter(), lifted)
+            })
+            .collect();
+        let all_of_it: Vec<Ordered> =
+            in_drawn_order(&order, &of_the_raised, lifted.map(|lifted| lifted.top));
+
+        let mirrors = those_that_mirror(speech.runs_left(), &blocks, &shown, &all_of_it);
         let mut scales = vec![whole; blocks.len()];
 
         for Ordered { block, top, .. } in &order {
-            scales[*block] = whole.times(tops[*top].stands.share_of_its_size);
+            if let Some(top) = tops.get(*top) {
+                scales[*block] = whole.times(top.stands.share_of_its_size);
+            }
         }
 
         for ((block, shown), scale) in blocks.iter_mut().zip(&shown).zip(&scales) {
             block.shape = scale.shape(shown);
         }
 
-        for ordered in &order {
+        for ordered in &all_of_it {
             let shown = &shown[ordered.block];
 
             if let Some(picture) = shown.picture.as_ref().filter(|_| shown.eye.is_none()) {
@@ -1303,6 +1518,7 @@ impl Interface {
             }
         }
 
+        let typed_in = self.typed_in();
         let pictures = &self.pictures;
         let faces = &mut self.pen.get_or_insert_default().faces;
 
@@ -1311,6 +1527,7 @@ impl Interface {
 
         let is_larger = letters > 1.0;
         let room = size.map(|part| part as f32);
+        let as_laid = scales.clone();
 
         let mut laying = Laying {
             blocks: &blocks,
@@ -1322,8 +1539,8 @@ impl Interface {
             words: |block: usize, room: f32, letters: Letters| {
                 let shown = &shown[block];
                 let scale = match letters {
-                    Letters::AsAuthored => scales[block].as_authored(),
-                    Letters::Larger => scales[block],
+                    Letters::AsAuthored => as_laid[block].as_authored(),
+                    Letters::Larger => as_laid[block],
                 };
 
                 let beside = scale.beside_the_words(&shown.does);
@@ -1364,6 +1581,7 @@ impl Interface {
                     .map_or([0.0; 2], |bar| scale.size_of_a_bar(bar));
 
                 let words = match &shown.does {
+                    Does::Type(written) if written.is_of_lines() => [0.0; 2],
                     Does::Type(_) => [0.0, words[1]],
                     _ => words,
                 };
@@ -1380,20 +1598,94 @@ impl Interface {
         };
 
         for top in &mut tops {
-            let size = size.map(|part| part as f32);
-
             match &top.at {
-                StandsAt::TheScreen => laying.lay_over(top.block, Rect { at: [0.0; 2], size }),
-                StandsAt::APoint(at) => laying.lay_at(top.block, *at, size),
+                StandsAt::TheScreen => laying.lay_over(
+                    top.block,
+                    Rect {
+                        at: [0.0; 2],
+                        size: room,
+                    },
+                ),
+                StandsAt::APoint(at) => laying.lay_at(top.block, *at, room),
 
                 StandsAt::ItsEdge(aim) => {
-                    top.stands.held_toward = laying.lay_on_screen(top.block, aim, size);
+                    top.stands.held_toward = laying.lay_on_screen(top.block, aim, room);
 
                     if top.stands.held_toward.is_some() {
                         top.stands.ahead = None;
                     }
                 }
+
+                StandsAt::AButton => {}
             }
+        }
+
+        let mut faded = vec![1.0; blocks.len()];
+
+        let mut settles = Settles {
+            blocks: &blocks,
+            shown: &shown,
+            mirrors: &mirrors,
+            eased: &self.eased,
+            faded: &mut faded,
+            screen: room,
+        };
+        let lifts = (self.room_taken_below > 0.0)
+            .then(|| typed_in_at(&order, &shown, &tops, typed_in))
+            .flatten()
+            .map(|(field, root)| Lifts {
+                field,
+                root,
+                clear_to: size[1] as f32
+                    - self.room_taken_below
+                    - whole.pixels(ABOVE_WHAT_TAKES_ROOM),
+            });
+
+        settles.all_of(
+            (&order, &tops),
+            lifts,
+            (&mut laying.rects, &mut scales, &mut laying.scrolled),
+        );
+
+        let top_of: HashMap<usize, usize> = all_of_it
+            .iter()
+            .map(|ordered| (ordered.block, ordered.top))
+            .collect();
+        let mut stands: Vec<Stands> = tops.iter().map(|top| top.stands).collect();
+
+        if lifted.is_some() {
+            stands.push(Stands {
+                opacity: SEEN_THROUGH_WHILE_CARRIED,
+                ..ON_THE_SCREEN
+            });
+        }
+
+        for (raised, order) in raised.iter().zip(&of_the_raised) {
+            let Raised { from, block, .. } = *raised;
+            let of = laying.rects[from];
+
+            laying.lay_beside(block, &of, raised.leans(&shown, mirrors[from]), room);
+
+            let top = Top {
+                block,
+                at: StandsAt::AButton,
+                metres: 0.0,
+                stands: Stands {
+                    opacity: top_of
+                        .get(&from)
+                        .and_then(|top| stands.get(*top))
+                        .map_or(1.0, |stands| stands.opacity)
+                        * settles.faded[from],
+                    ..ON_THE_SCREEN
+                },
+            };
+
+            stands.push(top.stands);
+            settles.all_of(
+                (order, &[top]),
+                None,
+                (&mut laying.rects, &mut scales, &mut laying.scrolled),
+            );
         }
 
         let Laying {
@@ -1402,52 +1694,64 @@ impl Interface {
             ..
         } = laying;
 
-        let mut moved = Moved {
-            blocks: &blocks,
-            rects: &mut rects,
-            scales: &mut scales,
-            scrolled: &mut scrolled,
-        };
+        if let Some((lifted, carried)) = lifted.zip(self.carried.as_ref()) {
+            let over = self
+                .over
+                .and_then(|over| shown.iter().position(|one| one.of == over))
+                .map(|over| rects[over]);
+            let by = carried.moves(&rects[lifted.block], over.as_ref(), whole.a_unit);
 
-        let faded = moved.eased(&shown, &order, &self.eased);
-
-        if self.room_taken_below > 0.0
-            && let Some((field, root)) = typed_in_at(&order, &shown, &tops, self.typed_in())
-        {
-            let clear_to =
-                size[1] as f32 - self.room_taken_below - whole.pixels(ABOVE_WHAT_TAKES_ROOM);
-
-            moved.lifts(field, root, clear_to);
+            Moved {
+                blocks: &blocks,
+                rects: &mut rects,
+                scales: &mut scales,
+                scrolled: &mut scrolled,
+            }
+            .moves_by_pixels(lifted.block, by);
         }
 
-        Mirrored {
-            blocks: &blocks,
-            mirrors: &mirrors,
-            rects: &mut rects,
-            scrolled: &mut scrolled,
-        }
-        .lays(&order, &tops, room);
+        let lifted = lifted.map(|lifted| lifted.block);
 
         self.laid = Laid {
             scales,
-            within: within(&blocks, &order, &scrolled),
+            within: within(&blocks, &all_of_it, &scrolled, (&raised, &rects, lifted)),
             rects,
             scrolled,
             shown,
-            tops: tops.iter().map(|top| top.stands).collect(),
-            order,
+            tops: stands,
+            order: all_of_it,
             faded,
             mirrors,
+            children: blocks.into_iter().map(|block| block.children).collect(),
+            offered,
+            hung,
+            raised,
+            lifted,
             backs_its_words: self.backs_its_words,
             screen: room,
         };
-        self.buttons = self
-            .laid
-            .buttons()
-            .filter(|button| !self.laid.is_hidden(button) && self.laid.faded[button.block] > 0.0)
-            .collect();
-        self.lists = self.laid.lists_without(&self.buttons);
 
+        self.lets_go_of_what_is_closed();
+
+        self.buttons = if self.carried.is_some() {
+            self.laid.places().collect()
+        } else {
+            let innermost = self.laid.innermost_opened(&self.opened);
+
+            self.laid
+                .buttons()
+                .filter(|button| {
+                    !self.laid.is_hidden(button)
+                        && self.laid.faded[button.block] > 0.0
+                        && self.laid.is_reached(button.block, innermost)
+                })
+                .collect()
+        };
+        self.lists = if self.carried.is_some() {
+            Vec::new()
+        } else {
+            self.laid.lists_without(&self.buttons)
+        };
         self.lets_go_of_what_is_gone();
         self.keeps_the_caret_in_sight();
     }
@@ -1469,49 +1773,75 @@ impl Interface {
 
         let scale = self.laid.scales[block];
         let inside = self.laid.inside(block);
-        let mirrors = self.laid.mirrors[block];
 
-        let shaped = scale.shaped(
-            &mut pen.faces,
-            Lettered::plainly(&written.words),
-            0.0,
-            mirrors,
-        );
+        let Penned { shaped, .. } =
+            self.laid
+                .penned(&mut pen.faces, (block, written), Some(typing));
+        let At { row, x } = typing.drawn(written, &shaped).caret;
 
-        let caret = typing.drawn(written, &shaped).x;
-        let from_the_start = if mirrors {
-            written.wide(&shaped) - caret
-        } else {
-            caret
-        };
         let wide = scale.wide_of_a_caret();
-        let room = (inside.size[0] - wide).max(0.0);
-        let longest = if written.is_a_hint {
+        let across = (inside.size[0] - wide).max(0.0);
+
+        let [from, to, whole, room] = if written.is_of_lines() {
+            let row = shaped.rows.get(row).copied().unwrap_or_default();
+
+            [
+                row.top + row.high - inside.size[1],
+                row.top,
+                shaped.rows.last().map_or(0.0, |last| last.top + last.high),
+                inside.size[1],
+            ]
+        } else {
+            let from_the_start = if self.laid.mirrors[block] {
+                written.wide(&shaped) - x
+            } else {
+                x
+            };
+
+            [
+                from_the_start - across,
+                from_the_start,
+                shaped.size[0],
+                across,
+            ]
+        };
+
+        let farthest = if written.is_a_hint {
             0.0
         } else {
-            (shaped.size[0] - room).max(0.0)
+            (whole - room).max(0.0)
+        };
+        let slid = scale.pixels(typing.slid);
+        let slid = if typing.is_looked_through {
+            slid
+        } else {
+            slid.max(from).min(to)
         };
 
-        let slid = scale
-            .pixels(typing.slid)
-            .max(from_the_start - room)
-            .min(from_the_start)
-            .clamp(0.0, longest);
-        let high = scale.letters(&written.words);
-        let begins = self.laid.line_begins_at(block, written.wide(&shaped), slid);
+        typing.slid = slid.clamp(0.0, farthest) / scale.a_unit;
 
-        typing.slid = slid / scale.a_unit;
+        let high = scale.letters(&written.words);
+        let penned = self
+            .laid
+            .penned(&mut pen.faces, (block, written), Some(typing));
+
         self.writes_at = Some(WritesAt {
             caret: Rect {
-                at: [begins + caret, inside.middle()[1] - high / 2.0],
+                at: [
+                    penned.at[0] + x,
+                    penned.middle_of(row, &inside) - high / 2.0,
+                ],
                 size: [wide, high],
             },
+            is_of_lines: written.is_of_lines(),
             is_secret: written.is_secret,
         });
     }
 
     pub fn draws(&mut self, ink: Ink<'_>) {
         self.drawn.clear();
+
+        let takes = self.over.and_then(|over| self.is_taken_by(over));
 
         let Some(pen) = self.pen.as_mut().filter(|_| !self.laid.order.is_empty()) else {
             return;
@@ -1522,7 +1852,11 @@ impl Interface {
                 .draws(
                     &self.laid,
                     &self.pictures,
-                    (self.over, self.typing.as_ref()),
+                    Hands {
+                        over: self.over,
+                        typing: self.typing.as_ref(),
+                        takes,
+                    },
                     ink,
                     &mut self.drawn,
                 )
@@ -1539,6 +1873,81 @@ impl Interface {
 
             self.drawn.clear();
         }
+    }
+}
+
+fn in_drawn_order(
+    order: &[Ordered],
+    of_the_raised: &[Vec<Ordered>],
+    the_lifted: Option<usize>,
+) -> Vec<Ordered> {
+    let is_lifted = |ordered: &&Ordered| Some(ordered.top) == the_lifted;
+    let all = || order.iter().chain(of_the_raised.iter().flatten());
+
+    all()
+        .filter(|ordered| !is_lifted(ordered))
+        .chain(all().filter(is_lifted))
+        .copied()
+        .collect()
+}
+
+struct Lifts {
+    field: usize,
+    root: usize,
+    clear_to: f32,
+}
+
+struct Settles<'a> {
+    blocks: &'a [Block],
+    shown: &'a [Shown],
+    mirrors: &'a [bool],
+    eased: &'a BTreeMap<Entity, Eased>,
+    faded: &'a mut [f32],
+    screen: [f32; 2],
+}
+
+type WhereItLies<'a> = (
+    &'a mut Vec<Rect>,
+    &'a mut Vec<Scale>,
+    &'a mut BTreeMap<usize, Scrolled>,
+);
+
+impl Settles<'_> {
+    fn all_of(
+        &mut self,
+        (order, tops): (&[Ordered], &[Top]),
+        lifts: Option<Lifts>,
+        (rects, scales, scrolled): WhereItLies<'_>,
+    ) {
+        let mut moved = Moved {
+            blocks: self.blocks,
+            rects,
+            scales,
+            scrolled,
+        };
+
+        let faded = moved.eased(self.shown, order, self.eased);
+
+        for Ordered { block, .. } in order {
+            self.faded[*block] = faded[*block];
+        }
+
+        if let Some(Lifts {
+            field,
+            root,
+            clear_to,
+        }) = lifts
+        {
+            moved.lifts(field, root, clear_to);
+        }
+
+        Mirrored {
+            blocks: self.blocks,
+            mirrors: self.mirrors,
+            rects,
+            scrolled,
+        }
+        .lays(order, tops, self.screen);
     }
 }
 
@@ -1564,16 +1973,28 @@ fn within(
     blocks: &[Block],
     order: &[Ordered],
     scrolled: &BTreeMap<usize, Scrolled>,
+    (raised, rects, lifted): (&[Raised], &[Rect], Option<usize>),
 ) -> Vec<Within> {
     let mut within = vec![Within::default(); blocks.len()];
+    let raised: BTreeSet<usize> = raised.iter().map(|raised| raised.block).collect();
 
     for Ordered { block, .. } in order.iter().filter(|ordered| !ordered.closes) {
+        if lifted == Some(*block) {
+            within[*block].cut = None;
+            within[*block].list = None;
+        }
+
         let own = within[*block];
 
         let of_children = match scrolled.get(block) {
             Some(scrolled) => Within {
                 cut: Some(scrolled.inside.cut_to(own.cut.as_ref())),
                 list: Some(*block),
+                above: Some(*block),
+            },
+            None if raised.contains(block) => Within {
+                cut: Some(rects[*block]),
+                list: None,
                 above: Some(*block),
             },
             None => Within {
@@ -1590,11 +2011,92 @@ fn within(
     within
 }
 
+struct Hands<'a> {
+    over: Option<Entity>,
+    typing: Option<&'a Typing>,
+    takes: Option<bool>,
+}
+
+struct Ground {
+    colour: [f32; 3],
+    shines: f32,
+    opacity: f32,
+}
+
+impl Ground {
+    fn inked(&self, ink: Ink<'_>) -> [f32; 4] {
+        ink(shining(self.colour, self.shines), self.opacity)
+    }
+}
+
+impl Shown {
+    fn grounds(&self, is_over: bool, is_taken: Option<bool>) -> (Ground, Option<Ground>) {
+        let own = Ground {
+            colour: self.panel.colour,
+            shines: self.panel.shines,
+            opacity: self.panel.opacity,
+        };
+
+        if let Some((takes, is_taken)) = self.takes.as_ref().filter(|_| is_over).zip(is_taken) {
+            let ground = Ground {
+                colour: if is_taken {
+                    takes.colour
+                } else {
+                    takes.refuses
+                },
+                shines: takes.shines,
+                opacity: takes.opacity,
+            };
+
+            return (ground, None);
+        }
+
+        let stood_on = self
+            .button
+            .as_ref()
+            .filter(|_| is_over)
+            .map(|button| Ground {
+                colour: button.over,
+                shines: button.shines,
+                opacity: button.over_opacity,
+            });
+        let chosen = self
+            .option
+            .as_ref()
+            .filter(|option| self.is_chosen && option.opacity > 0.0)
+            .map(|option| Ground {
+                colour: option.colour,
+                shines: option.shines,
+                opacity: option.opacity,
+            });
+
+        match (chosen, stood_on) {
+            (Some(chosen), stood_on) => (chosen, stood_on),
+            (None, Some(stood_on)) => (stood_on, None),
+            (None, None) => (own, None),
+        }
+    }
+}
+
 struct Drawing {
-    x: f32,
+    caret: At,
     is_hidden: bool,
-    lit: Vec<[f32; 2]>,
-    underlined: Vec<[f32; 2]>,
+    lit: Vec<Span>,
+    underlined: Vec<Span>,
+}
+
+struct Penned {
+    shaped: Arc<Shaped>,
+    at: [f32; 2],
+}
+
+impl Penned {
+    fn middle_of(&self, row: usize, inside: &Rect) -> f32 {
+        self.shaped.rows.get(row).map_or_else(
+            || inside.middle()[1],
+            |row| self.at[1] + row.top + row.high / 2.0,
+        )
+    }
 }
 
 impl Typing {
@@ -1605,17 +2107,19 @@ impl Typing {
             before,
             composed: None,
             slid: 0.0,
+            goes_along: None,
+            is_looked_through: false,
             offered: None,
         }
     }
 
     fn drawn(&self, written: &Written, shaped: &Shaped) -> Drawing {
-        let line = written.line(shaped, 0.0);
+        let lines = written.lines(shaped, [0.0; 2]);
         let underlined = written.underlined(shaped);
 
         let Some(composed) = &self.composed else {
             return Drawing {
-                x: line.x_of(self.caret.at),
+                caret: lines.at(self.caret.at),
                 is_hidden: false,
                 lit: written.lit(shaped, self.caret),
                 underlined,
@@ -1624,10 +2128,10 @@ impl Typing {
 
         let caret = written.caret_of(shaped, composed);
         let is_hidden = caret.is_none();
-        let (x, lit) = caret.unwrap_or_else(|| (line.x_of(self.caret.at), Vec::new()));
+        let (caret, lit) = caret.unwrap_or_else(|| (lines.at(self.caret.at), Vec::new()));
 
         Drawing {
-            x,
+            caret,
             is_hidden,
             lit,
             underlined,
@@ -1672,6 +2176,20 @@ impl Laid {
         iter::successors(Some(block), |below| self.within[*below].above)
     }
 
+    fn is_scrolled_out_of_sight(&self, block: usize) -> bool {
+        let Some(cut) = &self.within[block].cut else {
+            return false;
+        };
+        let highest_it_writes = self.shown[block].words.as_ref().map_or(0.0, |words| {
+            self.scales[block].letters(words) * (words.says.len() + 1) as f32
+        });
+
+        let rect = &self.rects[block];
+
+        rect.at[1] - highest_it_writes > cut.at[1] + cut.size[1]
+            || rect.at[1] + rect.size[1] + highest_it_writes < cut.at[1]
+    }
+
     fn lacks_a_ground(&self, block: usize) -> bool {
         let is_seen_through: f32 = self
             .itself_and_above(block)
@@ -1700,6 +2218,44 @@ impl Laid {
         } else {
             inside.at[0] - slid
         }
+    }
+
+    fn penned(
+        &self,
+        faces: &mut Faces,
+        (block, written): (usize, &Written),
+        typing: Option<&Typing>,
+    ) -> Penned {
+        let scale = self.scales[block];
+        let inside = self.inside(block);
+
+        let room = inside.size[0] - scale.wide_of_a_caret();
+
+        let shaped = scale.shaped(
+            faces,
+            Lettered::plainly(&written.words),
+            room,
+            self.mirrors[block],
+        );
+        let slid = typing.map_or(0.0, |typing| scale.pixels(typing.slid));
+        let wide = if typing.is_some() {
+            written.wide(&shaped)
+        } else {
+            shaped.size[0]
+        };
+
+        let at = if written.is_of_lines() {
+            [self.line_begins_at(block, wide, 0.0), inside.at[1] - slid]
+        } else {
+            let high = shaped.rows.first().map_or(0.0, |row| row.high);
+
+            [
+                self.line_begins_at(block, wide, slid),
+                inside.middle()[1] - high / 2.0,
+            ]
+        };
+
+        Penned { shaped, at }
     }
 
     fn is_hidden(&self, button: &Reachable) -> bool {
@@ -1764,16 +2320,22 @@ impl Pen {
         &mut self,
         laid: &Laid,
         pictures: &Pictures,
-        (over, typing): (Option<Entity>, Option<&Typing>),
+        hands: Hands<'_>,
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
+        let Hands { over, typing, .. } = hands;
+
         for Ordered { block, top, closes } in &laid.order {
             let (shown, rect) = (&laid.shown[*block], &laid.rects[*block]);
             let (under, scale) = (&laid.tops[*top], laid.scales[*block]);
             let faded = under.opacity * laid.faded[*block];
             let mirrors = laid.mirrors[*block];
             let ink: Ink<'_> = &|colour, opacity| ink(colour, opacity * faded);
+
+            if laid.is_scrolled_out_of_sight(*block) {
+                continue;
+            }
 
             into.stands(under.ahead);
             into.is_cut_to(laid.within[*block].cut);
@@ -1784,23 +2346,23 @@ impl Pen {
                 continue;
             }
 
-            let colour = match &shown.button {
-                Some(button) if Some(shown.of) == over => {
-                    ink(shining(button.over, button.shines), button.over_opacity)
-                }
+            let round = scale.pixels(shown.panel.round);
+            let is_over = Some(shown.of) == over;
 
-                _ => ink(
-                    shining(shown.panel.colour, shown.panel.shines),
-                    shown.panel.opacity,
-                ),
-            };
+            let (ground, stood_on) = shown.grounds(is_over, hands.takes);
 
-            into.rounded(
-                rect,
-                scale.pixels(shown.panel.round),
-                colour,
-                &mut self.sheet,
-            )?;
+            into.rounded(rect, round, ground.inked(ink), &mut self.sheet)?;
+
+            if let Some(stood_on) = stood_on {
+                let edge = scale.pixels(AROUND_WHAT_IS_STOOD_ON);
+
+                into.rounded(
+                    &rect.within(edge),
+                    (round - edge).max(0.0),
+                    stood_on.inked(ink),
+                    &mut self.sheet,
+                )?;
+            }
 
             let inside = rect.within(scale.pixels(shown.panel.within));
 
@@ -1849,7 +2411,7 @@ impl Pen {
                 self.writes(words, &room, (scale, mirrors), ink, into)?;
             }
 
-            self.draws_what_it_does(&shown.does, &inside, (scale, mirrors), ink, into)?;
+            self.draws_what_it_does(shown, &inside, (scale, mirrors), ink, into)?;
         }
 
         Ok(())
@@ -1959,29 +2521,78 @@ impl Pen {
 
     fn draws_what_it_does(
         &mut self,
-        does: &Does,
+        shown: &Shown,
         inside: &Rect,
         (scale, mirrors): (Scale, bool),
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        match does {
+        let at_its_end = |[wide, high]: [f32; 2]| Rect {
+            at: [
+                if mirrors {
+                    inside.at[0]
+                } else {
+                    inside.at[0] + inside.size[0] - wide
+                },
+                inside.at[1] + (inside.size[1] - high) / 2.0,
+            ],
+            size: [wide, high],
+        };
+
+        match &shown.does {
             Does::Nothing | Does::Type(_) => Ok(()),
+
+            Does::Opens(sign) => {
+                let wide = scale.pixels(*sign).min(inside.size[0]);
+                let Rect {
+                    at: [left, top],
+                    size: [wide, high],
+                } = at_its_end([wide, wide * HEIGHT_OF_A_SIGN]);
+
+                let words = shown.words.as_ref();
+                let colour = words.map_or(ink([1.0; 3], 1.0), |words| {
+                    ink(shining(words.colour, words.shines), words.opacity)
+                });
+
+                into.wedge(
+                    [
+                        [left, top],
+                        [left + wide, top],
+                        [left + wide / 2.0, top + high],
+                    ],
+                    colour,
+                    &mut self.sheet,
+                )
+            }
+
+            Does::Offers(mark) => {
+                let across = scale.pixels(*mark).min(inside.size[0]);
+                let whole = at_its_end([across; 2]);
+                let Some(option) = &shown.option else {
+                    return Ok(());
+                };
+
+                into.rounded(
+                    &whole,
+                    across / 2.0,
+                    ink(option.ground, 1.0),
+                    &mut self.sheet,
+                )?;
+
+                if shown.is_chosen {
+                    let lit = whole.within(across * WITHIN_A_TICK);
+                    let colour = ink(shining(option.colour, option.shines), 1.0);
+
+                    into.rounded(&lit, lit.size[0] / 2.0, colour, &mut self.sheet)?;
+                }
+
+                Ok(())
+            }
 
             Does::Tick(tick) => {
                 let across = scale.pixels(tick.size).min(inside.size[0]);
                 let round = across * ROUND_OF_A_TICK;
-                let whole = Rect {
-                    at: [
-                        if mirrors {
-                            inside.at[0]
-                        } else {
-                            inside.at[0] + inside.size[0] - across
-                        },
-                        inside.at[1] + (inside.size[1] - across) / 2.0,
-                    ],
-                    size: [across; 2],
-                };
+                let whole = at_its_end([across; 2]);
 
                 into.rounded(&whole, round, ink(tick.ground, 1.0), &mut self.sheet)?;
 
@@ -2023,29 +2634,14 @@ impl Pen {
         into: &mut Drawn,
     ) -> Result<(), Full> {
         let (inside, scale) = (laid.inside(block), laid.scales[block]);
-        let mirrors = laid.mirrors[block];
         let words = &written.words;
 
-        let shaped = scale.shaped(
-            &mut self.faces,
-            Lettered::plainly(words),
-            inside.size[0],
-            mirrors,
-        );
+        let penned = laid.penned(&mut self.faces, (block, written), typing);
+        let drawing = typing.map(|typing| typing.drawn(written, &penned.shaped));
 
-        let drawing = typing.map(|typing| typing.drawn(written, &shaped));
-        let slid = typing.map_or(0.0, |typing| scale.pixels(typing.slid));
-
-        let wide = if typing.is_some() {
-            written.wide(&shaped)
-        } else {
-            shaped.size[0]
-        };
-        let left = laid.line_begins_at(block, wide, slid);
-        let middle = inside.middle()[1];
         let high = scale.letters(words);
         let across = |[from, to]: [f32; 2], top: f32, high: f32| Rect {
-            at: [left + from, top],
+            at: [penned.at[0] + from, top],
             size: [to - from, high],
         };
 
@@ -2053,18 +2649,34 @@ impl Pen {
 
         for span in drawing.iter().flat_map(|drawing| &drawing.lit) {
             let high = high * HEIGHT_OF_WHAT_IS_CHOSEN;
-            let lit = across(*span, middle - high / 2.0, high);
+            let middle = penned.middle_of(span.row, &inside);
+
+            let lit = across(span.ends, middle - high / 2.0, high);
 
             into.rounded(&lit, 0.0, ink(written.chosen, 1.0), &mut self.sheet)?;
         }
 
         if typing.is_none() || !written.is_a_hint {
-            let room = Rect {
-                at: [left, inside.at[1]],
-                size: [ROOM_FOR_ONE_LINE, inside.size[1]],
+            let (room, mirrors) = if written.is_of_lines() {
+                let room = Rect {
+                    at: [inside.at[0], penned.at[1]],
+                    size: [
+                        inside.size[0] - scale.wide_of_a_caret(),
+                        penned.shaped.size[1],
+                    ],
+                };
+
+                (room, laid.mirrors[block])
+            } else {
+                let room = Rect {
+                    at: [penned.at[0], inside.at[1]],
+                    size: [ROOM_FOR_ONE_LINE, inside.size[1]],
+                };
+
+                (room, false)
             };
 
-            self.writes(Lettered::plainly(words), &room, (scale, false), ink, into)?;
+            self.writes(Lettered::plainly(words), &room, (scale, mirrors), ink, into)?;
         }
 
         let Some(drawing) = drawing else {
@@ -2074,9 +2686,9 @@ impl Pen {
         for span in &drawing.underlined {
             let thick = scale.pixels(THICKNESS_OF_AN_UNDERLINE).max(1.0);
             let lowest = (inside.at[1] + inside.size[1]).floor() - thick.round();
-            let below = (middle + high * BELOW_THE_LETTERS).round().min(lowest);
+            let below = penned.middle_of(span.row, &inside) + high * BELOW_THE_LETTERS;
 
-            let line = across(*span, below, thick.round());
+            let line = across(span.ends, below.round().min(lowest), thick.round());
 
             into.rounded(&line, 0.0, ink(words.colour, 1.0), &mut self.sheet)?;
         }
@@ -2085,8 +2697,13 @@ impl Pen {
             return Ok(());
         }
 
+        let At { row, x } = drawing.caret;
+
         let caret = Rect {
-            at: [left + drawing.x, middle - high / 2.0],
+            at: [
+                penned.at[0] + x,
+                penned.middle_of(row, &inside) - high / 2.0,
+            ],
             size: [scale.wide_of_a_caret(), high],
         };
 

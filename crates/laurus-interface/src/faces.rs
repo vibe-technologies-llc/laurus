@@ -86,6 +86,22 @@ struct Cluster {
     runs_left: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Row {
+    pub from: usize,
+    pub to: usize,
+    pub top: f32,
+    pub high: f32,
+    pub runs_left: bool,
+    begins: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    pub row: usize,
+    pub ends: [f32; 2],
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cap {
     pub rect: Rect,
@@ -99,6 +115,7 @@ pub struct Shaped {
     pub underlines: Vec<Rect>,
     pub caps: Vec<Cap>,
     pub runs_left: bool,
+    pub rows: Vec<Row>,
     clusters: Vec<Cluster>,
 }
 
@@ -118,6 +135,7 @@ impl Shaped {
             + size_of_val(&self.glyphs[..])
             + size_of_val(&self.underlines[..])
             + size_of_val(&self.caps[..])
+            + size_of_val(&self.rows[..])
             + size_of_val(&self.clusters[..])
     }
 }
@@ -199,6 +217,16 @@ fn clustered(glyphs: impl Iterator<Item = Cluster>) -> Vec<Cluster> {
     clusters
 }
 
+fn the_first_of(says: &str, most: usize) -> &str {
+    if says.len() <= most {
+        return says;
+    }
+
+    let ends = says.char_indices().nth(most);
+
+    ends.map_or(says, |(at, _)| &says[..at])
+}
+
 fn whole_pixel(along: f32) -> f32 {
     (along.round() as i32).clamp(-FARTHEST_ALONG_A_LINE, FARTHEST_ALONG_A_LINE) as f32
 }
@@ -264,56 +292,106 @@ fn capped(glyphs: &[LayoutGlyph], line: f32, size: f32) -> Vec<Cap> {
         .collect()
 }
 
-impl Shaped {
-    fn holding(&self, at: usize) -> Option<&Cluster> {
-        let after = self
-            .clusters
-            .partition_point(|cluster| cluster.of.start <= at);
+fn holding(clusters: &[Cluster], at: usize) -> Option<&Cluster> {
+    let after = clusters.partition_point(|cluster| cluster.of.start <= at);
 
-        self.clusters.get(after.checked_sub(1)?)
+    clusters.get(after.checked_sub(1)?)
+}
+
+impl Shaped {
+    fn those_in(&self, row: usize) -> &[Cluster] {
+        let [from, to] = self.rows.get(row).map_or([0; 2], |row| [row.from, row.to]);
+
+        let [first, past] = [from, to].map(|at| {
+            self.clusters
+                .partition_point(|cluster| cluster.of.start < at)
+        });
+
+        &self.clusters[first..past]
+    }
+
+    pub fn row_of(&self, at: usize) -> usize {
+        self.rows
+            .partition_point(|row| row.from <= at)
+            .saturating_sub(1)
     }
 
     pub fn starts_at(&self, says: &str, at: usize) -> f32 {
-        let Some(cluster) = self.holding(at) else {
-            return self.clusters.first().map_or(0.0, |first| first.x_at(0.0));
-        };
+        let row = self.row_of(at);
+        let clusters = self.those_in(row);
 
-        cluster.x_at(cluster.share_before(says, at))
+        if let Some(cluster) = holding(clusters, at) {
+            return cluster.x_at(cluster.share_before(says, at));
+        }
+
+        clusters.first().map_or_else(
+            || self.rows.get(row).map_or(0.0, |row| row.begins),
+            |first| first.x_at(0.0),
+        )
     }
 
-    fn ends_at(&self, says: &str, at: usize) -> f32 {
-        let last = at.checked_sub(1).and_then(|last| self.holding(last));
+    fn ends_at(&self, says: &str, row: usize, at: usize) -> Option<f32> {
+        let last = holding(self.those_in(row), at.checked_sub(1)?)?;
 
-        last.map_or(0.0, |cluster| cluster.x_at(cluster.share_before(says, at)))
+        Some(last.x_at(last.share_before(says, at)))
     }
 
-    pub fn spans(&self, says: &str, range: Range<usize>) -> Vec<[f32; 2]> {
+    pub fn spans(&self, says: &str, range: Range<usize>) -> Vec<Span> {
         let letters = says
             .get(range.clone())
             .unwrap_or_default()
             .grapheme_indices(true);
-        let mut spans: Vec<[f32; 2]> = letters
+        let mut spans: Vec<Span> = letters
             .map(|(at, letter)| {
                 let starts = range.start + at;
+                let row = self.row_of(starts);
 
                 let one = self.starts_at(says, starts);
-                let other = self.ends_at(says, starts + letter.len());
+                let other = self
+                    .ends_at(says, row, starts + letter.len())
+                    .unwrap_or(one);
 
-                [one.min(other), one.max(other)]
+                Span {
+                    row,
+                    ends: [one.min(other), one.max(other)],
+                }
             })
             .collect();
 
-        spans.sort_by(|[one, _], [other, _]| one.total_cmp(other));
+        spans.sort_by(|one, other| {
+            one.row
+                .cmp(&other.row)
+                .then(one.ends[0].total_cmp(&other.ends[0]))
+        });
 
         spans.into_iter().fold(Vec::new(), |mut joined, span| {
             match joined.last_mut() {
-                Some([_, right]) if span[0] <= *right + TOUCHES => *right = right.max(span[1]),
+                Some(Span {
+                    row,
+                    ends: [_, right],
+                }) if *row == span.row && span.ends[0] <= *right + TOUCHES => {
+                    *right = right.max(span.ends[1]);
+                }
+
                 _ => joined.push(span),
             }
 
             joined
         })
     }
+}
+
+fn row_begun_after(says: &str, last: Option<&Row>) -> Option<Row> {
+    last.filter(|_| says.ends_with('\n')).map(|last| Row {
+        from: says.len(),
+        to: says.len(),
+        top: last.top + last.high,
+        ..*last
+    })
+}
+
+pub fn high_of_a_row(size: f32) -> f32 {
+    (size * LINE).round().max(1.0)
 }
 
 fn name_in_small(script: Script) -> String {
@@ -586,7 +664,7 @@ impl Faces {
     pub fn shaped(&mut self, line: &Line<'_>) -> Arc<Shaped> {
         let size = line.size.clamp(SMALLEST, LARGEST);
         let wanted = Wanted {
-            says: line.says.chars().take(MOST_LETTERS).collect(),
+            says: the_first_of(line.says, MOST_LETTERS).to_owned(),
             font: line.font.to_owned(),
             size: size.to_bits(),
             within: line.within.map(|within| within.max(1.0).ceil() as u32),
@@ -637,10 +715,7 @@ impl Faces {
             _ => Align::Right,
         };
 
-        let mut buffer = Buffer::new(
-            &mut self.system,
-            Metrics::new(size, (size * LINE).round().max(1.0)),
-        );
+        let mut buffer = Buffer::new(&mut self.system, Metrics::new(size, high_of_a_row(size)));
 
         buffer.set_wrap(if wanted.within.is_some() {
             Wrap::WordOrGlyph
@@ -674,10 +749,23 @@ impl Faces {
             buffer.shape_until_scroll(&mut self.system, false);
         }
 
+        let begin_at: Vec<usize> = buffer
+            .lines
+            .iter()
+            .scan(0, |next, line| {
+                let begins = *next;
+
+                *next += line.text().len() + line.ending().as_str().len();
+
+                Some(begins)
+            })
+            .collect();
+
         let mut high: f32 = 0.0;
         let mut glyphs = Vec::new();
         let mut underlines = Vec::new();
         let mut caps = Vec::new();
+        let mut rows: Vec<Row> = Vec::new();
         let mut clusters = Vec::new();
         let mut runs_left = false;
         let mut unwritten = Vec::new();
@@ -685,15 +773,31 @@ impl Faces {
         for run in buffer.layout_runs() {
             let laid = each_after_the_one_before(run.glyphs.to_vec());
 
-            if wanted.within.is_none() && clusters.is_empty() {
+            let begins_at = begin_at.get(run.line_i).copied().unwrap_or_default();
+
+            if wanted.within.is_none() && rows.is_empty() {
                 runs_left = run.rtl;
-                clusters = clustered(laid.iter().map(|glyph| Cluster {
-                    of: glyph.start..glyph.end,
-                    left: glyph.x,
-                    right: glyph.x + glyph.w,
-                    runs_left: glyph.level.is_rtl(),
-                }));
             }
+
+            let is_empty_and_runs_as_before = rows
+                .last()
+                .filter(|_| laid.is_empty())
+                .map(|before| before.runs_left);
+
+            rows.push(Row {
+                from: begins_at + laid.iter().map(|glyph| glyph.start).min().unwrap_or(0),
+                to: begins_at + laid.iter().map(|glyph| glyph.end).max().unwrap_or(0),
+                top: run.line_top,
+                high: run.line_height,
+                runs_left: is_empty_and_runs_as_before.unwrap_or(run.rtl),
+                begins: wide * f32::from(wanted.across.min(2)) / 2.0,
+            });
+            clusters.extend(clustered(laid.iter().map(|glyph| Cluster {
+                of: begins_at + glyph.start..begins_at + glyph.end,
+                left: glyph.x,
+                right: glyph.x + glyph.w,
+                runs_left: glyph.level.is_rtl(),
+            })));
 
             unwritten.extend(
                 laid.iter()
@@ -728,12 +832,15 @@ impl Faces {
             self.knows_what_is_unwritten(letter);
         }
 
+        rows.extend(row_begun_after(&wanted.says, rows.last()));
+
         Shaped {
             size: [wide, high],
             glyphs,
             underlines,
             caps,
             runs_left,
+            rows,
             clusters,
         }
     }

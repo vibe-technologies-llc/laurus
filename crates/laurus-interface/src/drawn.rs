@@ -205,6 +205,54 @@ impl Drawn {
         Ok(())
     }
 
+    pub fn wedge(
+        &mut self,
+        corners: [[f32; 2]; 3],
+        colour: [f32; 4],
+        sheet: &mut Sheet,
+    ) -> Result<(), Full> {
+        let Some(blank) = sheet
+            .spot(Form::Blank, || None)?
+            .filter(|_| colour != [0.0; 4])
+        else {
+            return Ok(());
+        };
+        let within = [0, 1].map(|axis| {
+            (blank.at[axis] as f32 + blank.size[axis] as f32 / 2.0) / sheet.across() as f32
+        });
+        let middle =
+            [0, 1].map(|axis| corners.iter().map(|corner| corner[axis]).sum::<f32>() / 3.0);
+
+        let outward = corners.map(|corner| {
+            let along = [0, 1].map(|axis| corner[axis] - middle[axis]);
+            let long = along[0].hypot(along[1]).max(f32::MIN_POSITIVE);
+
+            [0, 1].map(|axis| corner[axis] + along[axis] / long)
+        });
+        let pinned = |at: [f32; 2], colour: [f32; 4]| Pinned { at, within, colour };
+
+        self.fan(
+            Source::Sheet,
+            &around_cut_to(
+                self.cut.as_ref(),
+                corners.map(|corner| pinned(corner, colour)).to_vec(),
+            ),
+        );
+
+        for (one, other) in [(0, 1), (1, 2), (2, 0)] {
+            let edge = vec![
+                pinned(corners[one], colour),
+                pinned(outward[one], CLEAR),
+                pinned(outward[other], CLEAR),
+                pinned(corners[other], colour),
+            ];
+
+            self.fan(Source::Sheet, &around_cut_to(self.cut.as_ref(), edge));
+        }
+
+        Ok(())
+    }
+
     fn four(&mut self, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [f32; 4]) {
         self.four_of(Source::Sheet, at, within, colour);
     }

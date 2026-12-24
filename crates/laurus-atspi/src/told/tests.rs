@@ -1,5 +1,6 @@
 use accesskit::{
-    Action, ActionData, ActionRequest, Live, Node, NodeId, Role, TextDirection, TreeId, TreeUpdate,
+    Action, ActionData, ActionRequest, Live, Node, NodeId, Role, TextDirection, Toggled, TreeId,
+    TreeUpdate,
 };
 use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading, Slid, Typed};
 
@@ -11,6 +12,7 @@ fn part(id: u64, is: Is, name: &str, says: &str) -> Read {
         is,
         name: name.to_owned(),
         says: says.to_owned(),
+        described: String::new(),
         at: [10.0, 20.0],
         size: [30.0, 40.0],
         holds: Vec::new(),
@@ -135,6 +137,7 @@ fn a_box_tells_its_text_letter_by_letter_and_what_of_it_is_chosen() {
         Is::Field(Typed {
             hint: String::new(),
             chosen: [0, "é".len()],
+            is_of_lines: false,
             is_secret,
         })
     };
@@ -146,7 +149,7 @@ fn a_box_tells_its_text_letter_by_letter_and_what_of_it_is_chosen() {
         None,
     );
     let field = node(&told, NodeId(1));
-    let run = node(&told, run_of(ReadId(1)));
+    let run = node(&told, run_of(ReadId(1), 0));
     let chosen = field.text_selection().expect("what is chosen");
 
     assert_eq!(field.role(), Role::TextInput);
@@ -156,6 +159,96 @@ fn a_box_tells_its_text_letter_by_letter_and_what_of_it_is_chosen() {
         [0, 1]
     );
     assert_eq!(node(&told, NodeId(2)).role(), Role::PasswordInput);
+}
+
+#[test]
+fn a_box_of_several_lines_tells_each_as_a_run_and_where_among_them_one_stands() {
+    let says = "one\ntwo\n";
+    let typed = |chosen| {
+        Is::Field(Typed {
+            hint: String::new(),
+            chosen,
+            is_of_lines: true,
+            is_secret: false,
+        })
+    };
+
+    let told = tree_of(
+        &reading(vec![
+            part(1, typed([1, 5]), "Note", says),
+            part(2, typed([says.len(); 2]), "Another", says),
+            part(3, typed([0; 2]), "Empty", ""),
+        ]),
+        None,
+    );
+    let field = node(&told, NodeId(1));
+    let stands = |of: u64| node(&told, NodeId(of)).text_selection().expect("a caret");
+
+    let runs: Vec<_> = field
+        .children()
+        .iter()
+        .map(|run| node(&told, *run).value().expect("a line"))
+        .collect();
+
+    assert_eq!(field.role(), Role::MultilineTextInput);
+    assert_eq!(runs, ["one\n", "two\n", ""]);
+    assert_eq!(stands(1).anchor.node, run_of(ReadId(1), 0));
+    assert_eq!(stands(1).anchor.character_index, 1);
+    assert_eq!(stands(1).focus.node, run_of(ReadId(1), 1));
+    assert_eq!(stands(1).focus.character_index, 1);
+    assert_eq!(stands(2).focus.node, run_of(ReadId(2), 2));
+    assert_eq!(stands(3).focus.node, run_of(ReadId(3), 0));
+}
+
+#[test]
+fn what_menus_are_made_of_is_told_as_what_it_is_and_set_as_it_is() {
+    let told = tree_of(
+        &reading(vec![
+            part(1, Is::Tab { is_open: true }, "Sound", ""),
+            part(
+                2,
+                Is::Option {
+                    is_chosen: true,
+                    is_in_a_list: true,
+                },
+                "Hard",
+                "",
+            ),
+            part(
+                3,
+                Is::Option {
+                    is_chosen: false,
+                    is_in_a_list: false,
+                },
+                "Easy",
+                "",
+            ),
+            part(4, Is::Opens { is_open: true }, "Difficulty", "Hard"),
+            part(5, Is::Place { takes: Some(false) }, "Head", ""),
+            part(6, Is::Place { takes: Some(true) }, "Hand", ""),
+            Read {
+                described: "It is sharp.".to_owned(),
+                ..part(7, Is::Button, "Knife", "")
+            },
+        ]),
+        None,
+    );
+    let of = |id| node(&told, NodeId(id));
+
+    assert_eq!(
+        [1, 2, 3, 4].map(|id| of(id).role()),
+        [
+            Role::Tab,
+            Role::ListBoxOption,
+            Role::RadioButton,
+            Role::ComboBox
+        ]
+    );
+    assert_eq!([1, 2].map(|id| of(id).is_selected()), [Some(true); 2]);
+    assert_eq!(of(3).toggled(), Some(Toggled::False));
+    assert_eq!(of(4).is_expanded(), Some(true));
+    assert!(of(5).is_disabled() && !of(6).is_disabled());
+    assert_eq!(of(7).description(), Some("It is sharp."));
 }
 
 #[test]

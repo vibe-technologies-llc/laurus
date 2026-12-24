@@ -2210,6 +2210,12 @@ impl Overseer for Editor {
             }
         }
 
+        if let Some(watched) = &mut watched {
+            let edited = self.bench.chosen.iter().filter(|_| !self.bench.plays);
+
+            watched.stage.looks_into_the_panels_of(edited);
+        }
+
         if let Some(watched) = &mut watched
             && !self.bench.plays
             && let Some(document) = &mut self.bench.document

@@ -510,7 +510,7 @@ impl Console {
         let list = self.list;
 
         self.world
-            .resource_scope(|world, interface: Mut<'_, Interface>| {
+            .resource_scope(|world, mut interface: Mut<'_, Interface>| {
                 if let Some(laid) = interface.is_laid_in(list) {
                     interface.scrolls(world, laid.middle(), units);
                 }

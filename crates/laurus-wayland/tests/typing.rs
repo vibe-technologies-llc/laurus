@@ -30,6 +30,7 @@ fn typing(says: &str, caret: usize, from: usize) -> Writing {
     Writing {
         caret: Position { x: 10.0, y: 20.0 },
         high: 30.0,
+        is_of_lines: false,
         is_secret: false,
         around: Some(Surrounding::of(says, caret, from)),
     }

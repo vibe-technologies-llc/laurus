@@ -2,7 +2,7 @@ use std::{ops::Range, path::PathBuf};
 
 use laurus_scene::Registered;
 use laurus_script::{
-    Hook, ME, Member, Sort, Takes, Verb, hook_written, part_example,
+    Gives, Hook, ME, Member, Sort, Takes, Verb, hook_written, part_example,
     reading::{Function, Reached, Read, Written},
 };
 
@@ -49,7 +49,10 @@ pub fn of_a_hook(hook: Hook) -> Told {
         written: vec![hook_written(hook)],
         says: hook.says().to_owned(),
         takes: takes_of(hook.takes()),
-        gives: None,
+        gives: match hook.gives() {
+            Gives::Nothing => None,
+            gives => Some(gives.to_string()),
+        },
         example: hook.example().to_owned(),
     }
 }

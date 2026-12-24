@@ -1,4 +1,6 @@
 mod keys;
+mod lines;
+mod menus;
 mod read;
 mod spoken;
 
@@ -603,7 +605,7 @@ fn a_slider_is_dragged_past_its_end_and_moved_by_its_steps() {
     assert_eq!(interface.drags(&mut world, [6000.0, 0.0]), None);
     assert_eq!(at(&world), 1.0);
 
-    interface.lets_go();
+    interface.lets_go(&mut world);
 
     assert_eq!(interface.drags(&mut world, [0.0, 0.0]), None);
     assert_eq!(interface.moves(&mut world, Way::Left), Some(first));
@@ -838,7 +840,7 @@ fn presses_put_the_caret_choose_a_word_and_choose_all_and_a_drag_goes_on_from_th
     let field = interface.buttons[0].rect;
     let (left, y) = (field.at[0], field.middle()[1]);
     let x_of = |interface: &mut Interface, world: &World, at: usize| {
-        interface.line(world, of).expect("a line").places.x_of(at)
+        interface.page(world, of).expect("a page").places.x_of(at)
     };
     let within_two = x_of(&mut interface, &world, 5);
     let within_three = x_of(&mut interface, &world, 10);
@@ -850,14 +852,14 @@ fn presses_put_the_caret_choose_a_word_and_choose_all_and_a_drag_goes_on_from_th
 
     for wanted in [None, Some("two"), Some("one two three"), None] {
         interface.presses(&mut world, [within_two, y], false);
-        interface.lets_go();
+        interface.lets_go(&mut world);
 
         assert_eq!(copied(&mut interface, &mut world).as_deref(), wanted);
     }
 
     interface.time_passes(Duration::from_secs(1));
     interface.presses(&mut world, [within_two, y], false);
-    interface.lets_go();
+    interface.lets_go(&mut world);
     interface.time_passes(Duration::from_millis(100));
     interface.presses(&mut world, [within_two, y], false);
     interface.drags(&mut world, [within_two, y]);
@@ -878,10 +880,10 @@ fn presses_put_the_caret_choose_a_word_and_choose_all_and_a_drag_goes_on_from_th
         Some("one two")
     );
 
-    interface.lets_go();
+    interface.lets_go(&mut world);
     interface.time_passes(Duration::from_secs(1));
     interface.presses(&mut world, [left, y], false);
-    interface.lets_go();
+    interface.lets_go(&mut world);
     interface.presses(&mut world, [within_two, y], true);
 
     assert_eq!(copied(&mut interface, &mut world).as_deref(), Some("one t"));
@@ -936,7 +938,7 @@ fn what_is_chosen_is_offered_once_it_settles_and_a_secret_never_is() {
         "a drag goes on"
     );
 
-    interface.lets_go();
+    interface.lets_go(&mut world);
 
     assert!(interface.take_what_is_selected(&world).is_some());
 
@@ -963,7 +965,7 @@ fn a_paste_at_a_point_begins_typing_in_the_field_there_and_puts_the_caret_where_
 
     let place = |interface: &mut Interface, world: &World, of: Entity, at: usize| {
         let reached = interface.reachable(of).expect("reachable").rect;
-        let x = interface.line(world, of).expect("a line").places.x_of(at);
+        let x = interface.page(world, of).expect("a page").places.x_of(at);
 
         [x, reached.middle()[1]]
     };

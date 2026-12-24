@@ -274,9 +274,15 @@ fn part_written(text: &mut String, part: &Registered) {
 
 fn hook_declared(text: &mut String, hook: Hook) {
     doc(text, "    ", hook.says(), Some(hook.example()));
+
+    let gives = match hook.gives() {
+        Gives::Nothing => String::new(),
+        gives => format!(" -> {}", given(gives)),
+    };
+
     writeln!(
         text,
-        "    fn {}({});\n",
+        "    fn {}({}){gives};\n",
         hook.name(),
         parameters(hook.takes())
     )
