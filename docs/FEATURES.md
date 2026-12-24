@@ -285,10 +285,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
-- [L] **Stories, talks and cutscenes on a visual node graph** (`cutscenes.md`, `interface.md`). Cutscenes today are flat
-  timelines of shots, acts, cues, lines and prompts; branching talks, choices, remembered facts and staged moments have no
-  home of their own. Left: one node-based Story workspace and authored text format (migrated as others are) unifying
-  branching conversations (*Talks*) and staged sequences (*What happens*), built on the node canvas (`panels/canvas/wired.rs`).
+- [L] **Stories, talks and cutscenes on a visual node graph** (`story.md`, `cutscenes.md`). A story is a file of nodes that a game plays (`story.md`), written by hand
+  today. Left: a Story workspace in the editor over that file and its cast, built on the node canvas (`panels/canvas/wired.rs`):
   - **Sidebar and cast**: *Sequences* grouped by talks and staged sequences (with line, answer, block and duration counts,
     search and *New*), beside *People* (speakers, portraits, moods and voices) and *Items* / story state mapped onto the
     project's own variables and hooks so the engine still imposes no gameplay schema (`CLAUDE.md`).
@@ -305,8 +303,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
     ducking and pitch, camera framing and easing, presentation styling, extra conditions, side effects and script hooks — and
     a staged block can open into the Timeline (`cutscenes.md`) for exact keyframed shots, acts and lanes without losing its
     place in the graph.
-  - Plays deterministically on the fixed step, saves and resumes mid-sequence, honours skipping, syncs across players
-    (`net.md`) and speaks to screen readers (`accessibility.md`).
+- [S] **Stories, further** (`story.md`): a line that goes on by itself does not know how long its voice is, since a tape and who joined have read no sounds, so it says its `seconds` by hand; who joined chooses no
+  answers, and on a served game a script gives them; answers pressed from a screen reader are not on a tape; the box has one look and one story is laid out at a time; and no test answers by a pad.
 - [S] **Films written faster** (`filming.md`): at 1920x1080 `rav1e` with no assembly takes half a second to a second a picture. Weighed anew as pure Rust encoders grow up, or AV1 encoded by the card through Vulkan.
 - [M] **A film's shutter over all that moves** (`filming.md`, `lens.md`): surfaces are smeared, and moving shadows and what mirrors show stand sharp in each picture. The
   world traced at several moments of one open shutter would smear them all, where the reference has frames enough to spend.
