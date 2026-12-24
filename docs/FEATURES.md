@@ -156,9 +156,14 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **A model joined end to end and bent along a curve** (`along.md`): a balustrade, a rail or a gutter that comes as one modelled length. A model is stood in a row or an outline drawn out today. Its triangles cut where the stations are and carried by them:
   the frame, the parts, the library and the ground are there.
 - [S] **Parts laid along a curve cooked ahead** (`along.md`): `cook` and an export leave them to the first time they are played, 50 ms a kilometre on a thread.
-- [M] **Ropes and cables that are seen** (`physics.md`): a `rope` holds two bodies and nothing draws it. One that hangs by its length between what holds it, swings in the wind, lies over what it meets and is drawn as thick as it
-  says; and one that only hangs, as a power line does, for next to nothing:
-  the drawing of `along.md` given a list of points of its own.
+- [M] **A rope that holds by what it lies over** (`ropes.md`): a `rope` joint knows its two ends alone, so a body on one led over a beam or a crate hangs as if nothing were there. The way the solved rope
+  goes round what it meets, told to the joint as places it bends at, with what is left of its length beyond the last. It decides where bodies go, so it belongs to the step and to what is told and saved.
+- [M] **Ropes that are climbed** (`ropes.md`, `physics.md`): a walker has nothing to hold on a `cable`. Its way asked for as a ladder's is, hands and feet put on it, and the rope drawn down and swung by who hangs from it, which a rope that never pushes back cannot be.
+- [S] **Ropes that are cut** (`ropes.md`): a joint that `is_broken` lets go of what hung from it and the whole rope hangs from the joint. Parted at a place along it, each half held by its own end and as long as was left, by a script and by what cuts.
+- [M] **Ropes that meet one another and themselves** (`ropes.md`): coils, knots and cables that cross go through each other, and through cloths. Strand against strand, as thread against thread is wanting for cloth.
+- [S] **Thin bars of a mesh and ridges of ground met between a rope's corners** (`ropes.md`): strands meet solids that bulge everywhere, and a `mesh` or a terrain by corners 15 cm apart alone.
+- [S] **A solved rope shown lying over things in the editor's still** (`ropes.md`): it hangs as a catenary through what it lies over until the scene is played. Draped there once and again as its ends or what is under it move.
+- [S] **Wires that hang behind what shelters them** (`ropes.md`): one that only hangs takes the scene's whole wind, also between houses.
 
 ## Level of detail
 
@@ -434,7 +439,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   measured beside other work, a third of it bounced light and a fifth fog.
 - [S] **The parkour game played by hand**: its feel, sounds and music judged by a person, with keys and with a pad. It has been
   finished by tapes alone.
-- [M] **A sample of what no sample shows** (`scene.md`): a figure followed by an eye behind it, among a cone of light, fog in one place, a gaze, a grip, a film on a sheet, and things on a rope, a spring, a rail and a weld. Each has
+- [M] **A sample of what no sample shows** (`scene.md`): a figure followed by an eye behind it, among a cone of light, fog in one place, a gaze, a grip, a film on a sheet, and things on a spring, a rail and a weld. Each has
   code, and most have tests, but no scene file of `scenes/` says one.
 
 ## 2D
