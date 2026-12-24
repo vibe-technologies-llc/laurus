@@ -17,6 +17,8 @@ pub struct Heard {
     pub struck: BTreeSet<Source>,
     pub pushed: [f32; 2],
     pub notches: f32,
+    pub named: BTreeMap<Word, [f32; 2]>,
+    pub pushed_by_name: BTreeMap<Word, [f32; 2]>,
     pub before: Input,
     pub pressed_once: PressedOnce,
 }
@@ -28,6 +30,7 @@ pub struct PressedOnce(BTreeSet<(&'static str, Word, &'static str)>);
 pub struct Ears {
     pub held: BTreeSet<Source>,
     pub leans: BTreeMap<Source, f32>,
+    pub named: BTreeMap<Word, [f32; 2]>,
     pub frame: Heard,
     pub step: Heard,
     deaf_to: BTreeMap<&'static str, BTreeSet<Source>>,
@@ -150,6 +153,30 @@ impl Ears {
         self.hear_again_what_was_let_go();
     }
 
+    pub fn hear_by_name(&mut self, action: &Word, by: [f32; 2]) {
+        if by == [0.0; 2] {
+            self.named.remove(action);
+
+            return;
+        }
+
+        self.named.insert(action.clone(), by);
+
+        for heard in [&mut self.frame, &mut self.step] {
+            heard.named.insert(action.clone(), by);
+        }
+    }
+
+    pub fn hear_a_push_by_name(&mut self, action: &Word, by: [f32; 2]) {
+        for heard in [&mut self.frame, &mut self.step] {
+            let all = heard.pushed_by_name.entry(action.clone()).or_default();
+
+            for (all, by) in all.iter_mut().zip(by) {
+                *all += by;
+            }
+        }
+    }
+
     pub fn hear_pads<'a>(
         &mut self,
         pads: impl IntoIterator<Item = &'a PadState>,
@@ -176,6 +203,7 @@ impl Ears {
         self.held.clear();
         self.began_together.clear();
         self.leans.clear();
+        self.named.clear();
         self.pads = PadState::default();
 
         for heard in [&mut self.frame, &mut self.step] {
@@ -190,6 +218,8 @@ impl Ears {
             heard.struck.clear();
             heard.pushed = [0.0; 2];
             heard.notches = 0.0;
+            heard.named.clear();
+            heard.pushed_by_name.clear();
         }
     }
 

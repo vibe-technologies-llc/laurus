@@ -955,3 +955,69 @@ fn a_button_bound_to_what_gives_by_how_much_says_how_far_it_is_pressed() {
     assert!((half.along("gas") - 0.6).abs() < 1e-3, "{half:?}");
     assert_eq!(whole.along("gas"), 1.0);
 }
+
+#[test]
+fn an_action_asked_for_by_its_name_is_heard_as_the_key_it_is_bound_to() {
+    let mut by_name = controls();
+    let mut by_key = controls();
+
+    by_name.holds_by_name("jump", [1.0, 0.0]);
+    by_name.holds_by_name("walk", [0.0, 1.0]);
+    down(&mut by_key, Key::Space);
+    down(&mut by_key, Key::KeyW);
+
+    assert_eq!(by_name.since_the_last_step(), by_key.since_the_last_step());
+    assert_eq!(by_name.since_the_last_step(), by_key.since_the_last_step());
+
+    by_name.holds_by_name("jump", [0.0; 2]);
+    by_name.holds_by_name("walk", [0.0; 2]);
+    up(&mut by_key, Key::Space);
+    up(&mut by_key, Key::KeyW);
+
+    assert_eq!(by_name.since_the_last_step(), by_key.since_the_last_step());
+    assert_eq!(
+        by_name.since_the_last_frame(),
+        by_key.since_the_last_frame()
+    );
+}
+
+#[test]
+fn a_push_by_name_is_heard_once_and_by_what_it_says() {
+    let mut controls = controls();
+
+    controls.pushes_by_name("look", [3.0, 0.0]);
+    controls.pushes_by_name("look", [1.0, -2.0]);
+    controls.pushes_by_name("pace", [2.0, 0.0]);
+
+    let pushed = controls.since_the_last_step();
+    let after = controls.since_the_last_step();
+
+    assert_eq!(pushed.toward("look"), [4.0, -2.0]);
+    assert_eq!(pushed.along("pace"), 2.0);
+    assert_eq!(after.toward("look"), [0.0; 2]);
+    assert!(after.released("look"));
+}
+
+#[test]
+fn an_action_asked_for_by_its_name_is_not_heard_under_a_menu_that_has_its_key_nor_after_it() {
+    let mut controls = controls();
+
+    controls.holds_by_name("jump", [1.0, 0.0]);
+    controls.holds_by_name("walk", [0.0, 1.0]);
+
+    let before = controls.since_the_last_step();
+
+    controls.enter("menu");
+
+    let under_a_menu = controls.since_the_last_step();
+
+    controls.leave("menu");
+
+    let after = controls.since_the_last_step();
+
+    assert!(before.held("jump") && before.held("walk"));
+    assert!(!under_a_menu.held("jump") && under_a_menu.held("walk"));
+    assert!(!after.held("jump") && after.held("walk"));
+    assert!(controls.asks_by_name("jump").is_some());
+    assert!(controls.asks_by_name("fly").is_none());
+}

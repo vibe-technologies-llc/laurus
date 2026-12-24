@@ -92,6 +92,9 @@ paths:
     let go under two fifths, so it does not tremble
     (`a_trigger_that_trembles_where_it_is_pressed_is_pressed_once`). The `dead_zone` is round, is
     said once at the top of the bindings and is taken off before anything is asked.
+  - **An action is asked for by its name too** (`holds_by_name`, `pushes_by_name`), as a game's own tests and their tapes do: held, leant or
+    pushed as if by something bound to it, whatever is, and where nothing is. It is masked by contexts as its keys would be, not heard under a menu that has
+    them (`an_action_asked_for_by_its_name_is_heard_as_the_key_it_is_bound_to`).
   - What a stick turns is an action of its own (`SWIVEL`), since a stick says how fast and a pointer how
     far. It goes by the square of the lean, so it is fine near the middle.
 - **A key is a place on the board, not a character.** `Key` names each by the label a US

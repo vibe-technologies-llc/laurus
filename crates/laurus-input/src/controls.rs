@@ -267,6 +267,44 @@ impl Audible<'_> {
         }
     }
 
+    fn may_be_asked_by_name(&self, reads: &Reads) -> bool {
+        if matches!(reads, Reads::Push { .. }) {
+            return !self.push_is_taken;
+        }
+
+        let mut sources = reads.sources().peekable();
+
+        sources.peek().is_none() || sources.any(|source| self.is_heard(source))
+    }
+
+    fn asked_by_name(&self, action: &Word, reads: &Reads, was: Now) -> Option<Now> {
+        let held = self.ears.named.get(action).copied();
+        let struck = self.heard.named.get(action).copied();
+        let pushed = self.heard.pushed_by_name.get(action).copied();
+
+        if held.is_none() && struck.is_none() && pushed.is_none()
+            || !self.may_be_asked_by_name(reads)
+        {
+            return None;
+        }
+
+        let by = match reads {
+            Reads::Push { .. } | Reads::Wheel { .. } => pushed,
+            Reads::Button(_) => held,
+            Reads::Between { .. } | Reads::Way { .. } => held.or(struck),
+        }
+        .unwrap_or_default();
+        let is_held = by != [0.0; 2];
+        let began = !was.held && (is_held || struck.is_some());
+
+        Some(Now {
+            held: is_held,
+            pressed: began,
+            released: (was.held || began) && !is_held,
+            by,
+        })
+    }
+
     fn now(&self, action: &Word, reads: &Reads, was: Now, pressed_once: &PressedOnce) -> Now {
         let moved = |by: [f32; 2]| {
             let held = by != [0.0; 2];
@@ -516,6 +554,20 @@ impl Controls {
             .collect()
     }
 
+    fn wholly_bound_to(&self, contexts: &[&str], used: &BTreeSet<Source>) -> BTreeSet<Word> {
+        contexts
+            .iter()
+            .filter_map(|context| self.context(context))
+            .flat_map(|context| &context.actions)
+            .filter(|(_, reads)| {
+                let mut sources = reads.sources().peekable();
+
+                sources.peek().is_some() && sources.all(|source| used.contains(&source))
+            })
+            .map(|(action, _)| action.clone())
+            .collect()
+    }
+
     pub fn enter_above_all(&mut self, context: &'static str) {
         self.enter(context);
 
@@ -536,9 +588,11 @@ impl Controls {
         self.heard_only_by.remove(context);
 
         let entered = self.entered.clone();
+        let were_hidden = self.wholly_bound_to(&entered, &used_there);
 
         for ears in self.all_ears() {
             ears.leave(context, &entered, &used_there);
+            ears.named.retain(|action, _| !were_hidden.contains(action));
         }
     }
 
@@ -566,6 +620,32 @@ impl Controls {
 
         for ears in self.all_ears() {
             ears.forget_what_was_struck();
+        }
+    }
+
+    pub fn asks_by_name(&self, action: &str) -> Option<&Reads> {
+        self.contexts
+            .values()
+            .find_map(|context| context.reads(action))
+    }
+
+    fn ears_of_the_first(&mut self) -> impl Iterator<Item = &mut Ears> {
+        iter::once(&mut self.everyone).chain(self.apart.get_mut(&Player::FIRST))
+    }
+
+    pub fn holds_by_name(&mut self, action: &str, by: [f32; 2]) {
+        let action = Word::from(action.to_owned());
+
+        for ears in self.ears_of_the_first() {
+            ears.hear_by_name(&action, by);
+        }
+    }
+
+    pub fn pushes_by_name(&mut self, action: &str, by: [f32; 2]) {
+        let action = Word::from(action.to_owned());
+
+        for ears in self.ears_of_the_first() {
+            ears.hear_a_push_by_name(&action, by);
         }
     }
 
@@ -787,10 +867,11 @@ impl Controls {
 
                 let was = heard.before.now(action);
 
-                input = input.with(
-                    action.clone(),
-                    audible.now(action, reads, was, &pressed_once),
-                );
+                let now = audible
+                    .asked_by_name(action, reads, was)
+                    .unwrap_or_else(|| audible.now(action, reads, was, &pressed_once));
+
+                input = input.with(action.clone(), now);
             }
 
             for reads in context.actions.values() {
