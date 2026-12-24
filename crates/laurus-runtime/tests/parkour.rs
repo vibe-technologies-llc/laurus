@@ -9,7 +9,7 @@ use glam::{DVec2, DVec3, Vec3, Vec3Swizzles};
 use laurus_input::{Input, Now};
 use laurus_physics::{Doing, Past, Physics, Walking};
 use laurus_render::View;
-use laurus_runtime::{Folders, Game, Opened, Saves, Scenario, Taped};
+use laurus_runtime::{Folders, Game, Opened, Rehearsal, Saves, Scenario, Taped};
 use laurus_scene::{Clock, Id, Known, Place};
 use laurus_script::{Faults, Said, Telling, Told, script_keeps_the};
 
@@ -763,4 +763,27 @@ fn only_a_leap_or_an_edge_taken_hold_of_changes_how_fast_they_go_at_once() {
             );
         }
     }
+}
+
+#[test]
+fn what_the_sample_claims_of_itself_holds() {
+    let scratch = Scratch::with_a_scene();
+    let project = Opened::around(&course()).expect("the project the course is of");
+
+    let rehearsal =
+        Rehearsal::of(project, &scratch.folders(), || Ok(Game::default())).expect("a rehearsal");
+    let all = rehearsal.plays(None, |_| {}).expect("tests");
+    let fell: Vec<String> = all
+        .iter()
+        .filter_map(|rehearsed| {
+            Some(format!(
+                "{:?}: {}",
+                rehearsed.case,
+                rehearsed.fell.as_ref()?
+            ))
+        })
+        .collect();
+
+    assert!(fell.is_empty(), "{}", fell.join("\n"));
+    assert!(all.len() >= 6);
 }

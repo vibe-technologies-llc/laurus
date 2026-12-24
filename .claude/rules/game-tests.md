@@ -6,6 +6,7 @@ paths:
   - "crates/laurus-runtime/src/rehearsal/**"
   - "crates/laurus-runtime/tests/rehearsing.rs"
   - "crates/laurus/src/tested.rs"
+  - "scenes/parkour/tests/**"
 ---
 
 # A game's own tests
@@ -72,7 +73,7 @@ fn the_gate_opens() {
 ## Tapes
 
 - **A tape is what was asked of the game, action by action**, and no keys, so it holds whatever is bound to them: a text of moments, each at a step from its beginning, with what is held from then on, let go and
-  pushed (`Tape`). It says only what changes, a line a moment, and can be written by hand.
+  pushed (`Tape`). It says only what changes, a line a moment, and can be written by hand as `scenes/parkour/tests/roofs.tape` was.
 - **`plays` goes through one to its end, `begin_tape` comes back at once** and leaves it running under the case's own waits, which are cut at its moments, so that claims are made on the way
   (`a_tape_of_what_was_played_ends_where_the_play_did`). A second begun ends the first, and at its end everything held is let go.
 - **`laurus <scene> --tape <file>` writes one of a game played in a window.** A `Deck` is lent to every game the session makes, and the first that takes a step owns it: a tape ends where the game leaves
@@ -86,3 +87,4 @@ fn the_gate_opens() {
   is written, and what was found and wanted. It fails where one does (`a_projects_tests_are_told_a_line_a_case_and_fail_where_a_claim_does_not_hold`). A name is a file's or a case's; one word that is a
   project's folder is the project.
 - A test that cannot be read is told as one that fails, and the others are played.
+- `what_the_sample_claims_of_itself_holds` plays those of `scenes/parkour` in the gate.
