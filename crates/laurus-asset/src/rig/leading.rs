@@ -16,7 +16,7 @@ pub enum Led {
 }
 
 impl Rig {
-    fn above(&self, joint: usize) -> Option<usize> {
+    pub(super) fn above(&self, joint: usize) -> Option<usize> {
         self.joints.get(joint)?.under.map(|under| under as usize)
     }
 

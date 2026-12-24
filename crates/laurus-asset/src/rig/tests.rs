@@ -887,6 +887,115 @@ fn a_clip_between_skeletons_of_one_pose_is_turned_by_nothing() {
     assert!(found.abs_diff_eq(wanted.normalize(), 1e-6));
 }
 
+fn hung_in(outermost: &[(&str, Affine3A)], rig: Rig) -> Rig {
+    let by = outermost.len() as u32;
+    let into = outermost
+        .iter()
+        .fold(Affine3A::IDENTITY, |above, (_, own)| above * *own)
+        .inverse();
+
+    let above = (0..)
+        .zip(outermost)
+        .map(|(nth, (name, own)): (u32, _)| Joint {
+            name: (*name).to_owned(),
+            under: nth.checked_sub(1),
+            rows: rows_of(own),
+        });
+    let below = rig.joints.into_iter().map(|joint| match joint.under {
+        Some(under) => Joint {
+            under: Some(under + by),
+            ..joint
+        },
+
+        None => Joint {
+            under: by.checked_sub(1),
+            rows: rows_of(&(into * super::affine_of(&joint.rows))),
+            ..joint
+        },
+    });
+
+    Rig {
+        joints: above.chain(below).collect(),
+        ..Rig::default()
+    }
+}
+
+#[test]
+fn a_worn_clip_moves_the_hips_of_themselves_under_what_both_skeletons_hang_from() {
+    const HIPS: usize = 2;
+    const TWICE_AS_TALL: f32 = 2.0;
+
+    let laid_down = Affine3A::from_scale_rotation_translation(
+        Vec3::splat(0.01),
+        Quat::from_rotation_x(-FRAC_PI_2),
+        Vec3::ZERO,
+    );
+
+    let mut own = hung_in(
+        &[("Armature", Affine3A::IDENTITY)],
+        someone(0.0, 0.0, Quat::from_rotation_x(0.7)),
+    );
+    let mut theirs = hung_in(
+        &[("armature", laid_down), ("root", Affine3A::IDENTITY)],
+        someone(0.0, 0.0, Quat::IDENTITY),
+    );
+
+    own.joints[0].rows = rows_of(&Affine3A::from_scale(Vec3::splat(TWICE_AS_TALL)));
+
+    let hips = Vec3::from(super::affine_of(&theirs.joints[HIPS].rows).translation);
+    let turned = Quat::from_rotation_y(0.6) * turn(&[laid_down], 0);
+    let goes = |joint: usize, places: [Vec3; 2]| {
+        track(
+            joint as u32,
+            Between::Straight,
+            &[0.0, 1.0],
+            Keys::Places(places.map(|at| at.to_array()).to_vec()),
+        )
+    };
+
+    theirs.clips = vec![clip(
+        "crouches",
+        vec![
+            goes(0, [Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0)]),
+            goes(1, [Vec3::ZERO, Vec3::new(30.0, 0.0, 0.0)]),
+            goes(HIPS, [hips, hips + Vec3::new(0.0, 5.0, -40.0)]),
+            track(
+                0,
+                Between::Straight,
+                &[0.0, 1.0],
+                Keys::Turns(vec![turn(&[laid_down], 0).to_array(), turned.to_array()]),
+            ),
+        ],
+    )];
+
+    let pairing = own.paired_with(&theirs);
+    let worn = own.worn(&theirs, &pairing, 0).expect("a clip");
+
+    own.clips = vec![worn];
+
+    assert_eq!(pairing.unpaired, []);
+
+    for seconds in [0.0, 0.5, 1.0] {
+        let playing = [playing(0, seconds, 1.0)];
+        let [found, wanted] = [&own, &theirs].map(|rig| rig.stands(&playing));
+
+        for joint in HIPS..wanted.len() {
+            let wanted = at(&wanted, joint) * TWICE_AS_TALL;
+            let found = at(&found, joint - 1);
+
+            assert!(
+                found.distance(wanted) < 5e-3,
+                "{seconds} {joint}: {found} {wanted}"
+            );
+        }
+    }
+
+    assert!(own.clips[0].tracks.iter().all(|track| {
+        matches!(track.keys, Keys::Turns(_))
+            || ["Armature", "hips"].contains(&own.joints[track.joint as usize].name.as_str())
+    }));
+}
+
 #[test]
 fn joints_that_cannot_be_paired_are_named_and_the_others_go_on() {
     let own = someone(0.0, 0.0, Quat::IDENTITY);

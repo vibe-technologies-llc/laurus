@@ -1,4 +1,6 @@
-use glam::{Affine3A, Quat, Vec3};
+use std::iter::successors;
+
+use glam::{Affine3A, Mat3A, Quat, Vec3A};
 
 use super::{Between, Clip, Keys, Pairing, Playing, Rig, Track, pairing::Pair, posing::turn};
 
@@ -10,6 +12,23 @@ const LOWEST: f32 = 1e-3;
 struct Worn {
     pair: Pair,
     turns: Vec<[f32; 4]>,
+}
+
+struct OfTheTrunk {
+    joint: usize,
+    with: usize,
+    moves_by: Vec<usize>,
+    places: Vec<[f32; 3]>,
+}
+
+fn into(within: Mat3A) -> Mat3A {
+    let into = within.inverse();
+
+    if into.is_finite() {
+        into
+    } else {
+        Mat3A::IDENTITY
+    }
 }
 
 fn moments_of(lasts: f32) -> Vec<f32> {
@@ -43,18 +62,62 @@ impl Rig {
         }
     }
 
-    fn top_of(&self, pairing: &Pairing) -> Option<(usize, usize)> {
-        let pairs = || {
-            pairing
-                .pairs
+    fn trunk(&self, clips_of: &Self, pairing: &Pairing) -> Vec<OfTheTrunk> {
+        let pairs: Vec<(usize, usize)> = pairing
+            .pairs
+            .iter()
+            .enumerate()
+            .filter_map(|(joint, pair)| Some((joint, (*pair)?.with)))
+            .collect();
+        let below = |top: usize| {
+            pairs
                 .iter()
-                .enumerate()
-                .filter_map(|(joint, pair)| Some((joint, (*pair)?.with)))
+                .filter(move |(joint, _)| self.is_above(top, *joint))
         };
-        let carries_another =
-            |(joint, _): &(usize, usize)| pairs().any(|(other, _)| self.is_above(*joint, other));
 
-        pairs().find(carries_another).or_else(|| pairs().next())
+        let top = pairs
+            .iter()
+            .find(|(joint, _)| below(*joint).next().is_some())
+            .or_else(|| pairs.first())
+            .copied();
+
+        let holds_most_below = |(top, their_top): &(usize, usize)| {
+            let all = below(*top).count();
+
+            below(*top)
+                .find(|(joint, with)| {
+                    clips_of.is_above(*their_top, *with) && (below(*joint).count() + 1) * 2 > all
+                })
+                .copied()
+        };
+
+        let trunk: Vec<(usize, usize)> = successors(top, holds_most_below).collect();
+
+        trunk
+            .iter()
+            .enumerate()
+            .map(|(nth, (joint, with))| {
+                let above = nth.checked_sub(1).map(|above| trunk[above].1);
+
+                OfTheTrunk {
+                    joint: *joint,
+                    with: *with,
+                    moves_by: successors(Some(*with), |joint| clips_of.above(*joint))
+                        .take_while(|joint| above.is_some_and(|above| *joint != above))
+                        .collect(),
+                    places: Vec::new(),
+                }
+            })
+            .collect()
+    }
+
+    fn went_of_itself(&self, joint: usize, stands: &[Affine3A], rest: &[Affine3A]) -> Vec3A {
+        let above = self
+            .above(joint)
+            .map_or(Affine3A::IDENTITY, |above| stands[above]);
+        let at_rest = above.transform_point3a(rest[joint].translation);
+
+        stands[joint].translation - at_rest
     }
 
     pub fn worn(&self, clips_of: &Self, pairing: &Pairing, clip_index: usize) -> Option<Clip> {
@@ -62,8 +125,9 @@ impl Rig {
 
         let own_rest = self.rest();
         let rest = self.hung_together(own_rest.iter().copied());
-        let their_rest = clips_of.hung_together(clips_of.rest());
-        let top = self.top_of(pairing);
+        let their_own_rest = clips_of.rest();
+        let their_rest = clips_of.hung_together(their_own_rest.iter().copied());
+        let mut trunk = self.trunk(clips_of, pairing);
 
         let of_a_clip = Clip {
             name: clip.name.clone(),
@@ -72,32 +136,18 @@ impl Rig {
             weighings: self.worn_weighings(clips_of, clip),
             turnings: Vec::new(),
         };
-        let Some((top, their_top)) = top else {
+
+        if trunk.is_empty() {
             return Some(of_a_clip);
-        };
+        }
 
         let seconds = moments_of(clip.seconds);
 
-        let as_tall = {
-            let [own, theirs] =
-                [&rest[top], &their_rest[their_top]].map(|stands| stands.translation.y);
-
-            if own.abs() > LOWEST && theirs.abs() > LOWEST {
-                own / theirs
-            } else {
-                1.0
-            }
-        };
-        let within_what_is_above = self.joints[top]
-            .under
-            .map_or(Affine3A::IDENTITY, |under| rest[under as usize])
-            .inverse();
-
-        let within_what_is_above = if within_what_is_above.is_finite() {
-            within_what_is_above
-        } else {
-            Affine3A::IDENTITY
-        };
+        let as_tall = trunk
+            .iter()
+            .map(|of| [rest[of.joint], their_rest[of.with]].map(|stands| stands.translation.y))
+            .find(|heights| heights.iter().all(|height| height.abs() > LOWEST))
+            .map_or(1.0, |[own, theirs]| own / theirs);
         let their_way = pairing.faces.inverse();
 
         let mut turned: Vec<Option<Worn>> = pairing
@@ -110,7 +160,6 @@ impl Rig {
                 })
             })
             .collect();
-        let mut places = Vec::with_capacity(seconds.len());
 
         for at in &seconds {
             let theirs = clips_of.stands(&[Playing {
@@ -152,14 +201,26 @@ impl Rig {
                 turns.push(stands);
             }
 
-            let went =
-                Vec3::from(theirs[their_top].translation - their_rest[their_top].translation);
+            for of in &mut trunk {
+                let went = if of.moves_by.is_empty() {
+                    theirs[of.with].translation - their_rest[of.with].translation
+                } else {
+                    of.moves_by
+                        .iter()
+                        .map(|joint| clips_of.went_of_itself(*joint, &theirs, &their_own_rest))
+                        .sum()
+                };
+                let above = self.above(of.joint).map_or(Mat3A::IDENTITY, |above| {
+                    let turned = turns[above] * turn(&rest[above]).inverse();
 
-            places.push(
-                (Vec3::from(own_rest[top].translation)
-                    + within_what_is_above.transform_vector3(pairing.faces * went) * as_tall)
-                    .to_array(),
-            );
+                    Mat3A::from_quat(turned) * rest[above].matrix3
+                });
+
+                let at =
+                    own_rest[of.joint].translation + into(above) * (pairing.faces * went) * as_tall;
+
+                of.places.push(at.to_array());
+            }
         }
 
         let is_moved = |worn: &Worn, joint: usize| {
@@ -168,6 +229,16 @@ impl Rig {
             worn.turns
                 .iter()
                 .any(|turn| 1.0 - Quat::from_array(*turn).dot(rest).abs() > THE_SAME)
+        };
+        let is_carried = |of: &OfTheTrunk| {
+            let rest = own_rest[of.joint].translation;
+            let least = THE_SAME * rest.length().max(1.0);
+
+            of.moves_by.is_empty()
+                || of
+                    .places
+                    .iter()
+                    .any(|at| Vec3A::from_array(*at).distance(rest) > least)
         };
         let track = |joint: usize, keys: Keys| Track {
             joint: joint as u32,
@@ -186,7 +257,12 @@ impl Rig {
             })
             .collect();
 
-        tracks.push(track(top, Keys::Places(places)));
+        tracks.extend(
+            trunk
+                .into_iter()
+                .filter(is_carried)
+                .map(|of| track(of.joint, Keys::Places(of.places))),
+        );
 
         Some(Clip {
             tracks,

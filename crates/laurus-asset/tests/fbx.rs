@@ -415,12 +415,15 @@ fn a_rig_of_an_fbx_wears_the_clips_of_a_gltf_and_its_own_are_worn_by_the_other()
     let fbx = bench.model(&bench.brings(&["moves.fbx"]));
     let gltf = bench.model(&bench.brings(&["moves.glb"]));
 
-    for [wears, of] in [[&fbx, &gltf], [&gltf, &fbx]] {
+    for ([wears, of], above_the_hips) in [[&fbx, &gltf], [&gltf, &fbx]]
+        .into_iter()
+        .flat_map(|both| ["Figure", "elsewhere"].map(|named| (both, named)))
+    {
         let mut clips_of = (*of.rig).clone();
 
-        let above_the_hips = clips_of.joint_named("Figure").expect("a joint");
+        let figure = clips_of.joint_named("Figure").expect("a joint");
 
-        clips_of.joints[above_the_hips].name = "elsewhere".to_owned();
+        clips_of.joints[figure].name = above_the_hips.to_owned();
 
         let pairing = wears.rig.paired_with(&clips_of);
         let clip = clips_of.clip_named("Walk").expect("a clip");
@@ -445,7 +448,7 @@ fn a_rig_of_an_fbx_wears_the_clips_of_a_gltf_and_its_own_are_worn_by_the_other()
 
                 assert!(
                     own.distance(other) < 3e-3,
-                    "{name} at {seconds}: {own} and {other}"
+                    "{name} below {above_the_hips} at {seconds}: {own} and {other}"
                 );
             }
         }

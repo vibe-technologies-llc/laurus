@@ -255,9 +255,13 @@ A limp `ragdoll` is posed by physics (`physics.md`, *Ragdolls*).
 ## Clips of another model
 
 `clips_of` names a file whose clips this skeleton wears. Joints pair by name, ignoring case and what is before a colon; a
-joint turns from rest as much as its partner, in model space, and the first pair with another below takes the travel, scaled
-by height and unit. The file is read for its skeleton alone (`only_moves`) and a clip is worn when first played (`Worn`).
+joint turns from rest as much as its partner, in model space, and the trunk takes the travel, scaled by height and unit.
+The file is read for its skeleton alone (`only_moves`) and a clip is worn when first played (`Worn`).
 
+- **The trunk is the first pair with another below and on down by the joint that holds more than half of what is paired under it**
+  (`OfTheTrunk`), so what an armature does goes to the armature, what the hips do of themselves to the hips, and what a root between
+  them that has no pair does to the hips too. Limbs keep their lengths. Height is told from the first of the trunk off the ground in
+  both, as an armature stands at nought.
 - **Different rest poses and facings are handled once per file pair** (`pairing.rs`, `Pairing`): facing is the one turn
   about the upright that fits the paired joints best (snapped to a quarter); each joint is brought into the pose by where
   its bone points, a many-boned one about its longest, one with none as its parent.
