@@ -40,6 +40,8 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S] **A few heaps of very unequal weights stay awake in 3D** (`breaking.md`, *A heap comes to rest*): of 516 pieces, some 30 to 100 times as heavy as others, one to three heaps in a hundred never sleep. A chip is wedged between two heavy ones or was pressed through the
   ground, and single pieces are still thrown at tens of metres a second or more. A thousand times as heavy is not held at all.
+- [S] **A heap of several models may settle again once loaded** (`physics.md`, *What slept when saved*): a sleeper whose form is not made yet joins only once it is, and its first touch wakes those that lay down before it. Read in the code and seen by
+  no test. The sleepers of one heap are to wait for one another.
 
 ## Animation
 
