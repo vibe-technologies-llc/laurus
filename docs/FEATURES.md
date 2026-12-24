@@ -345,8 +345,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   claims about a picture; which scripts and lines no test came to; and cases played beside one another, where they go one after another now. A scene or a model that lies among the tests is packed by an export with the rest of the project.
 - [L] **A run played again and gone through** (`scene.md`, `script.md`): a tape is played by tests alone (`game-tests.md`), and holds what was asked and not what came of it. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
-- [M] **Rooms drawn in the view** (`editor.md`): boxes, ramps, stairs and doorways drawn and stretched in the view, solid at once and tiled by their size in the world, to try a level before it has models; `laurus block` makes one box a file. Kept as text, and made a model of once it is
-  settled.
+- [S] **Rooms drawn in the view, further** (`rooms.md`, `mcp.md`). Left: an agent has no tool that cuts a doorway or makes a model of blocks, and a block added by one is in no test; and undoing
+  *Make a model of its blocks* brings the blocks back but leaves the `.glb` in `models/`.
 - [L] **Tools of a project's own in the editor** (`editor.md`, `mcp.md`): commands and small panels written in a project's scripts, each an entry of the palette and one deed that undo takes back, with the reach an agent's tools have.
 - [S] **A deleted file put back by undo** (`editor.md`, *The Files pane*): it goes into the trash of the desktop and a file manager puts it back, but undo does not, as it does a file that was moved.
 - [S] **More that is named and missing, told** (`scene.md`, *What uses a file, and what is broken*): clips of an FBX, which are known only once it is cooked; the clip and the joints a made clip is made of; and entities a script names by a quoted id.
