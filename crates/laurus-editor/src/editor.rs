@@ -1174,6 +1174,16 @@ impl Editor {
                 }
             }
 
+            Ask::PlayTheStoryFrom(node) => {
+                let who = self.bench.who_plays_it_in_the_scene();
+
+                if let Some(((stage, view), who)) = stage.zip(who) {
+                    self.plays(stage, view);
+                    stage.sends_a_story_to(&who, &node);
+                    self.brings_up = Some(Pane::View);
+                }
+            }
+
             Ask::OneMoreJoins => {
                 if let Some((stage, view)) = stage {
                     self.has_one_more_join(stage, view);

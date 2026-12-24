@@ -200,27 +200,21 @@ impl Hands for OfTheWorld<'_> {
             return;
         }
 
-        let to = match sets {
-            Sets::To(Value::Number(number)) => Said::Number(*number),
-            Sets::To(Value::Flag(flag)) => Said::Flag(*flag),
-            Sets::To(Value::Text(text)) => Said::Text(text.clone()),
-            Sets::To(_) => Said::Nothing,
+        let remembered = Remembered {
+            world: self.world,
+            entity: self.entity,
+        };
+        let was = match remembered.said(name) {
+            Some(Said::Count(count)) => Some(count as f64),
+            Some(Said::Number(number)) => Some(number),
+            _ => None,
+        };
 
-            Sets::By(by) => {
-                let was = Remembered {
-                    world: self.world,
-                    entity: self.entity,
-                }
-                .said(name);
-
-                Said::Number(
-                    by + match was {
-                        Some(Said::Count(count)) => count as f64,
-                        Some(Said::Number(number)) => number,
-                        _ => 0.0,
-                    },
-                )
-            }
+        let to = match sets.after(was) {
+            Value::Number(number) => Said::Number(number),
+            Value::Flag(flag) => Said::Flag(flag),
+            Value::Text(text) => Said::Text(text),
+            _ => Said::Nothing,
         };
 
         if let Err(refused) = keeps(self.world, name, to) {

@@ -1,6 +1,7 @@
 mod casting;
 mod seen;
 mod shelf;
+mod trying;
 mod worded;
 
 use std::{
@@ -18,6 +19,7 @@ use tracing::Level;
 
 pub use self::{
     shelf::{OfAStory, Shelf},
+    trying::{Happened, Tried},
     worded::InATable,
 };
 use crate::{
@@ -86,6 +88,8 @@ pub struct Storying {
     pub sidebar: Option<bool>,
     pub is_seen_over_the_scene: Option<bool>,
     pub left_for: Option<Id>,
+    pub tried: Option<Tried>,
+    pub live: Option<Id>,
     pub seeks: String,
     pub languages: BTreeSet<Language>,
     pub picked: Picked,
@@ -227,6 +231,7 @@ impl Storying {
         let seeks = std::mem::take(&mut self.seeks);
         let sidebar = self.sidebar;
         let is_seen_over_the_scene = self.is_seen_over_the_scene;
+        let tried = self.tried.take().filter(|tried| tried.stand.file == file);
         let languages = std::mem::take(&mut self.languages);
 
         *self = Self {
@@ -237,6 +242,7 @@ impl Storying {
             sidebar,
             is_seen_over_the_scene,
             languages,
+            tried,
             ..Self::default()
         };
     }

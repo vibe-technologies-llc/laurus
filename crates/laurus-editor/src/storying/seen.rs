@@ -1,12 +1,27 @@
 use laurus_runtime::Story;
-use laurus_scene::{Written, story::Does};
+use laurus_scene::{Id, Written, story::Does};
 
-use crate::bench::Bench;
+use super::Tried;
+use crate::{bench::Bench, panels::viewport::Sight};
 
 const BY_SCRIPTS: &str = "nothing";
 
 impl Bench {
-    pub fn plays_it_in_the_scene(&self) -> Option<Story> {
+    pub fn who_plays_it_in_the_scene(&self) -> Option<Id> {
+        let file = self.storying.open.as_deref()?;
+        let entities = &self.document.as_ref()?.scene().entities;
+
+        entities
+            .iter()
+            .find(|(_, written)| {
+                written
+                    .part::<Story>()
+                    .is_some_and(|story| story.file == file)
+            })
+            .map(|(id, _)| id.clone())
+    }
+
+    fn plays_it_in_the_scene(&self) -> Option<Story> {
         let file = self.storying.open.as_deref()?;
 
         self.document
@@ -19,6 +34,10 @@ impl Bench {
     }
 
     pub fn is_seen_of_the_story(&self) -> Option<Story> {
+        if let Some(tried) = &self.storying.tried {
+            return self.is_seen_of_what_is_tried(tried);
+        }
+
         let told = self.what_was_told()?;
         let node = self.storying.picked.foremost.as_ref()?;
 
@@ -44,6 +63,31 @@ impl Bench {
             offers,
             ..self.is_shown_as_in_the_scene(&told.file)
         })
+    }
+
+    pub fn where_it_is_played(&self, sight: Option<&Sight<'_>>) -> Option<Id> {
+        let sight = sight.filter(|_| self.plays)?;
+        let story = sight
+            .stage
+            .story_played_in(&self.who_plays_it_in_the_scene()?)?;
+
+        if self.storying.open.as_deref() != Some(story.is_in()) {
+            return None;
+        }
+
+        Id::new(&story.node)
+    }
+
+    fn is_seen_of_what_is_tried(&self, tried: &Tried) -> Option<Story> {
+        if tried.has_ended || tried.stand.enters {
+            return None;
+        }
+
+        let mut story = self.is_shown_as_in_the_scene(&tried.stand.file);
+
+        story.stands_at(&tried.stand);
+
+        Some(story)
     }
 
     fn is_shown_as_in_the_scene(&self, file: &str) -> Story {

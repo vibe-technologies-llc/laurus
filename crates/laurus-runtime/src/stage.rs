@@ -1239,6 +1239,26 @@ impl Stage {
         }
     }
 
+    pub fn story_played_in(&self, id: &Id) -> Option<&Story> {
+        let world = &self.game.world;
+
+        world
+            .get::<Story>(world.resource::<Known>().entity(id)?)
+            .filter(|story| story.plays)
+    }
+
+    pub fn sends_a_story_to(&mut self, id: &Id, node: &Id) {
+        let world = &mut self.game.world;
+        let sent = world.resource::<Known>().entity(id);
+
+        if let Some(mut story) = sent.and_then(|entity| world.get_mut::<Story>(entity)) {
+            story.is_put_back();
+            story.plays = true;
+            story.enters = true;
+            node.as_str().clone_into(&mut story.node);
+        }
+    }
+
     pub const fn shared_values(&self) -> &SharedValues {
         self.shared_values.values()
     }

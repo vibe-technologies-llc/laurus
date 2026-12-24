@@ -329,7 +329,9 @@ pub use crate::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,
         PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, an_effect_pictured,
     },
-    stories::{Story, seconds_to_read},
+    stories::{
+        AsksOfAStory, Story, StoryComes, StoryHands, StoryStand, a_story_goes_on, seconds_to_read,
+    },
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},

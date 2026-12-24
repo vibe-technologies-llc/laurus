@@ -72,23 +72,37 @@ pub fn title(ui: &mut Ui, said: &str) {
     });
 }
 
-pub fn titled(ui: &mut Ui, (icon, said): (Icon, &str), deletes: &str) -> bool {
+pub fn titled(ui: &mut Ui, headed: (Icon, &str), deletes: &str) -> bool {
+    titled_with(ui, headed, deletes, |_| {})
+}
+
+pub fn titled_with(
+    ui: &mut Ui,
+    (icon, said): (Icon, &str),
+    deletes: &str,
+    more: impl FnOnce(&mut Ui),
+) -> bool {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = look::GAP;
-        ui.add(
-            egui::Button::new(icon.toned(look::QUIET))
-                .frame(false)
-                .sense(Sense::hover()),
-        );
-        ui.scope(|ui| {
-            ui.set_max_width((ui.available_width() - look::CONTROL - look::GAP).max(0.0));
-            ui.add(egui::Label::new(look::title(said)).truncate());
-        });
+        ui.spacing_mut().item_spacing.x = look::TIGHT;
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            look::icon_button(ui, Icon::Delete, deletes)
+            let is_deleted = look::icon_button(ui, Icon::Delete, deletes)
                 .on_hover_text(deletes)
-                .clicked()
+                .clicked();
+
+            more(ui);
+
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = look::GAP;
+                ui.add(
+                    egui::Button::new(icon.toned(look::QUIET))
+                        .frame(false)
+                        .sense(Sense::hover()),
+                );
+                ui.add(egui::Label::new(look::title(said)).truncate());
+            });
+
+            is_deleted
         })
         .inner
     })

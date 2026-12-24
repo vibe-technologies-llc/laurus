@@ -15,6 +15,10 @@ pub use self::{
         Come, STORY, Stories, in_a_story, seconds_to_read, stories_are_heard, stories_are_known,
         stories_go_on, stories_hear,
     },
+    machine::{
+        Asks as AsksOfAStory, Comes as StoryComes, Hands as StoryHands, Stand as StoryStand,
+        goes_on as a_story_goes_on,
+    },
     parts::Story,
     shown::{Shown, stories_are_shown},
     verbs::VERBS,

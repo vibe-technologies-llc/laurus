@@ -152,6 +152,15 @@ pub enum Sets {
     By(f64),
 }
 
+impl Sets {
+    pub fn after(&self, was: Option<f64>) -> Value {
+        match self {
+            Self::To(value) => value.clone(),
+            Self::By(by) => Value::Number(was.unwrap_or_default() + by),
+        }
+    }
+}
+
 fn within(what: &str, at: usize) -> impl Fn(Misspelt) -> Misspelt {
     let nth = at + 1;
     let what = what.to_owned();

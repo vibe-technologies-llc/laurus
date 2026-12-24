@@ -2,6 +2,7 @@ mod adding;
 pub mod people;
 pub mod side;
 pub mod sidebar;
+pub mod trying;
 pub mod worded;
 
 use std::collections::{BTreeMap, btree_map::Entry};
@@ -14,6 +15,7 @@ use laurus_scene::{
     story::{Does, Fault, Node, Sets, Spoken, Way},
 };
 
+use self::trying::{STOPS_TRYING, TRIES};
 use crate::{
     aloud,
     bench::{Ask, Bench},
@@ -28,6 +30,7 @@ use crate::{
             },
         },
         inspector::material::name_of,
+        viewport::Sight,
     },
     pictured::{Look, Pictured},
     speaking::Speaking,
@@ -365,7 +368,12 @@ fn portraits(ui: &Ui, bench: &Bench, pictured: &mut Pictured, told: &Told) -> Po
     portraits
 }
 
-fn boxes<'a>(told: &'a Told, speaking: &Speaking, portraits: &Portraits) -> Vec<Boxed<'a>> {
+fn boxes<'a>(
+    told: &'a Told,
+    speaking: &Speaking,
+    portraits: &Portraits,
+    stood_on: Option<&Id>,
+) -> Vec<Boxed<'a>> {
     told.story
         .nodes
         .iter()
@@ -376,7 +384,7 @@ fn boxes<'a>(told: &'a Told, speaking: &Speaking, portraits: &Portraits) -> Vec<
             wide: WIDE,
             lines: lines_of(told, speaking, does),
             begins: told.story.begins.as_ref() == Some(id),
-            is_stood_on: false,
+            is_stood_on: stood_on == Some(id),
             colour: colour_among(does),
             icon: icon_of(does),
             picture: portrait_in(told, does)
@@ -408,9 +416,23 @@ fn wires(told: &Told) -> Vec<wired::Wire<'_>> {
 }
 
 impl Story {
-    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, pictured: &mut Pictured) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        (bench, sight): (&mut Bench, Option<&Sight<'_>>),
+        pictured: &mut Pictured,
+    ) {
         self.is_shown = true;
         ui.spacing_mut().item_spacing.y = 0.0;
+
+        let passed = sight.map(|sight| sight.passed).unwrap_or_default();
+
+        if bench.plays {
+            bench.storying.tried = None;
+        }
+
+        bench.goes_on_trying(passed);
+        bench.storying.live = bench.where_it_is_played(sight);
 
         let told = bench.what_is_told();
         let wide = ui.available_width();
@@ -518,7 +540,13 @@ impl Story {
                     people::show(&mut beside, (bench, pictured), &cast, &id);
                 }
 
-                None => side::show(&mut beside, bench, told),
+                None => match bench.storying.tried.take() {
+                    Some(tried) => {
+                        bench.storying.tried = trying::show(&mut beside, bench, told, tried);
+                    }
+
+                    None => side::show(&mut beside, bench, told),
+                },
             }
         }
     }
@@ -568,12 +596,17 @@ impl Story {
         let mut canvas = self.canvases.get(&told.file).copied().unwrap_or_default();
         let mut held = self.held.take();
         let portraits = portraits(ui, bench, pictured, told);
+        let stood_on = bench.storying.live.as_ref().or_else(|| {
+            let tried = bench.storying.tried.as_ref()?;
+
+            tried.stand.node.as_ref().filter(|_| !tried.has_ended)
+        });
 
         let (stop, asked) = wired::graph(
             ui,
             &Seen {
                 named: NODES_OF_A_STORY,
-                boxes: boxes(told, &bench.speaking, &portraits),
+                boxes: boxes(told, &bench.speaking, &portraits, stood_on),
                 wires: wires(told),
                 chosen: &bench.storying.picked.chosen,
                 foremost: bench.storying.picked.foremost.as_ref(),
@@ -714,6 +747,26 @@ fn head(
                 {
                     bench.storying.fits = true;
                 }
+
+                let is_tried = bench.storying.tried.is_some();
+                let (icon, said) = if is_tried {
+                    (Icon::Stop, STOPS_TRYING)
+                } else {
+                    (Icon::Play, TRIES)
+                };
+
+                ui.add_enabled_ui(!bench.plays, |ui| {
+                    if look::icon_toggle(ui, icon, said, is_tried)
+                        .on_hover_text(said)
+                        .clicked()
+                    {
+                        if is_tried {
+                            bench.storying.tried = None;
+                        } else {
+                            bench.tries_the_story(None);
+                        }
+                    }
+                });
 
                 if look::icon_button(ui, Icon::Add, ADDS_A_NODE)
                     .on_hover_text(format!("{ADDS_A_NODE}, with A on the canvas"))

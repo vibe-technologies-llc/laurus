@@ -135,6 +135,7 @@ pub enum Ask {
     OpenNodes(String),
     OpenStory(String),
     OpenCutscene(Id),
+    PlayTheStoryFrom(Id),
     OpenShared(Option<String>),
     CopyScript(PathBuf),
     GoIntoScript {

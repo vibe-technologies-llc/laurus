@@ -9,6 +9,7 @@ use laurus_scene::{
 
 use super::{
     icon_of, kind_of, lines_of, name_of_a_person, opens, said_of_a_line, said_of_a_way,
+    trying::begins_from,
     worded::{self, Asks, Worded},
     words_of, wrong_at,
 };
@@ -19,7 +20,7 @@ use crate::{
     panels::{
         canvas::side::{
             aside, choose_among, condition_row, condition_row_called, name_row, name_row_called,
-            row_called, scrolled, title, titled,
+            row_called, scrolled, title, titled_with,
         },
         inspector::{
             material::name_of,
@@ -215,7 +216,8 @@ fn of_the_whole(ui: &mut Ui, bench: &mut Bench, told: &Told, wide: f32) {
 }
 
 fn of_a_node(ui: &mut Ui, bench: &mut Bench, told: &Told, (id, node): (&Id, &Node), wide: f32) {
-    let deletes = titled(ui, (icon_of(&node.does), kind_of(&node.does)), DELETES);
+    let headed = (icon_of(&node.does), kind_of(&node.does));
+    let deletes = titled_with(ui, headed, DELETES, |ui| begins_from(ui, bench, id));
 
     if let Some(wrong) = wrong_at(told, id) {
         small(ui, &wrong, look::WARNING);

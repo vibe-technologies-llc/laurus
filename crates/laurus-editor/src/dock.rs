@@ -401,7 +401,9 @@ impl Shown<'_, '_> {
             Pane::Story => {
                 let pictured = self.panels.files.pictured();
 
-                self.panels.story.show(ui, self.bench, pictured);
+                self.panels
+                    .story
+                    .show(ui, (self.bench, self.sight), pictured);
             }
 
             Pane::View => {}

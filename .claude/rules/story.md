@@ -132,6 +132,12 @@ story*. It shows the document, never the world.
   it out in a still world with no step taken, in the way the scene's `story` part shows it. It lies over the Viewport where
   that is on the screen, and else over the scene in a strip the pane keeps free under its canvas
   (`Panels::lends_the_scene_to_the_story`): the viewport is drawn beneath the editor, so its fill has a hole there.
+- **It is tried by hand by the machine the game runs** (`a_story_goes_on`, `storying/trying.rs`): `Tried` is the hands it is
+  given, whose variables are typed in, whose cutscenes are over when somebody says so and whose words to scripts are listed.
+  It waits, answers, skips and goes into other stories as the game does, the node it stands on is marked, and its line is the
+  one shown over the scene. What it sets is gone when it begins again, what was typed in stays.
+- **Played in the game from a node** (`Ask::PlayTheStoryFrom`): the scene is played and the first entity whose `story` part names
+  the file is sent there (`Stage::sends_a_story_to`). While the scene plays the node the story is at is marked.
 - A node that plays a cutscene opens it in the Timeline, whose head then leads back.
 - **A person or a mood called anew is followed by every story of that cast**, open or not, in one deed (`calls_a_person`).
 

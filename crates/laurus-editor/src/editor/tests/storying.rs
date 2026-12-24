@@ -2,7 +2,7 @@ use std::{collections::BTreeSet, fs};
 
 use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
 use laurus_platform::Key;
-use laurus_runtime::Cutscene;
+use laurus_runtime::{Cutscene, Story};
 use laurus_scene::{
     Id, StoryFile, Written,
     nodes::{A_SOCKET, HEAD},
@@ -21,6 +21,10 @@ use crate::{
             people::ADDS_A_MOOD,
             side::{ADDS_A_LINE, ADDS_AN_ANSWER, MAKES_A_CAST},
             sidebar::ADDS_A_PERSON,
+            trying::{
+                GOES_ON, PLAYS_IT_FROM_HERE, STOPS_TRYING, TRIES, TRIES_AGAIN,
+                said_of_what_happened,
+            },
             worded::KEEPS_ITS_WORDS,
         },
         timeline::GOES_BACK,
@@ -162,6 +166,52 @@ impl Driven {
         self.frame(&[]);
     }
 
+    fn stands_at_when_tried(&self) -> Option<String> {
+        let tried = self.editor.bench.storying.tried.as_ref()?;
+
+        tried.stand.node.as_ref().map(ToString::to_string)
+    }
+
+    fn went(&self) -> Vec<String> {
+        let tried = self.editor.bench.storying.tried.as_ref();
+
+        tried
+            .into_iter()
+            .flat_map(|tried| &tried.went)
+            .map(said_of_what_happened)
+            .collect()
+    }
+
+    fn plays_the_talk_in_the_game(&mut self, first: &Way) {
+        let plays = Story {
+            file: TALK.to_owned(),
+            ..Story::default()
+        };
+
+        self.editor
+            .bench
+            .document
+            .as_mut()
+            .expect("a document")
+            .add("speaks", Written::default().with(&plays), &Among::ByItsId);
+        self.click_what_is_told("question, ");
+        self.frame(&[]);
+        self.click_what_is_told(PLAYS_IT_FROM_HERE);
+        self.until("it is asked", |driven| {
+            let story = driven.stage.story_played_in(&id("speaks"));
+
+            story.is_some_and(|story| {
+                story.node == "question" && story.offered().map(answered).eq([first.clone()])
+            })
+        });
+
+        self.editor.bench.asks.push(Ask::Stop);
+        self.frame(&[]);
+        self.frame(&[]);
+
+        assert!(!self.editor.bench.plays);
+    }
+
     fn undoes_everything(&mut self) {
         while self.document().can_undo().is_some() {
             self.press_with_control(Key::KeyZ);
@@ -258,6 +308,7 @@ fn a_talk_with_a_question_and_a_condition_is_made_with_the_pointer_and_undone_to
 
     assert_eq!(driven.reads_the_story_back(), story);
 
+    driven.plays_the_talk_in_the_game(&first);
     driven.undoes_everything();
 
     assert_eq!(driven.told_story(), &before);
@@ -315,6 +366,45 @@ fn a_talk_with_a_question_and_a_condition_is_made_by_keys_alone_and_undone_to_no
 
     assert_eq!(driven.reads_the_story_back(), story);
 
+    driven.asks_of(TRIES, Action::Click);
+    driven.writes_by_keys("Value of coins", "0");
+    driven.tabs_to(GOES_ON);
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    assert_eq!(driven.stands_at_when_tried(), None);
+    assert_eq!(
+        driven.went().last().map(String::as_str),
+        Some("ended"),
+        "the only answer wants a coin"
+    );
+
+    driven.writes_by_keys("Value of coins", "2");
+    driven.tabs_to(TRIES_AGAIN);
+    driven.press(Key::Space);
+    driven.tabs_to(GOES_ON);
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    assert_eq!(driven.stands_at_when_tried().as_deref(), Some("question"));
+    assert_eq!(driven.stands_on(), "A coin for you.");
+
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    assert_eq!(driven.stands_at_when_tried().as_deref(), Some("talk"));
+    assert_eq!(
+        driven.went(),
+        [
+            "came to talk",
+            "came to question",
+            "came to if",
+            "came to talk"
+        ]
+    );
+
+    driven.tabs_to(STOPS_TRYING);
+    driven.press(Key::Space);
     driven.undoes_everything();
 
     assert_eq!(driven.told_story(), &before);
@@ -411,6 +501,8 @@ fn every_stop_of_a_story_has_a_name() {
     driven.stops_only_at_what_has_a_name("a question");
     driven.adds_by_keys("talk");
     driven.stops_only_at_what_has_a_name("a talk");
+    driven.asks_of(TRIES, Action::Click);
+    driven.stops_only_at_what_has_a_name("a talk tried by hand");
 }
 
 #[test]
