@@ -3,6 +3,7 @@
 mod abreast;
 mod along;
 mod breaking;
+mod cables;
 mod cards;
 mod climbing;
 mod cloths;

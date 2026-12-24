@@ -61,7 +61,10 @@ pub struct Bringer {
     pub library: Library,
 }
 
-fn plainly(loader: &mut Loader, made_for: &MadeFor) -> laurus_render::Result<MaterialId> {
+pub(crate) fn plainly(
+    loader: &mut Loader,
+    made_for: &MadeFor,
+) -> laurus_render::Result<MaterialId> {
     let mut material = [Material {
         colour: Textured {
             factor: Vec3::splat(GREY).extend(1.0).to_array(),

@@ -67,7 +67,7 @@ const fn by_slot(part: &'static str) -> FieldOfAFile {
     }
 }
 
-pub const FIELDS: [FieldOfAFile; 53] = [
+pub const FIELDS: [FieldOfAFile; 54] = [
     alone("model", FILE, NamedAs::Model),
     by_slot("model"),
     alone("motion", "clips_of", NamedAs::Model),
@@ -98,6 +98,7 @@ pub const FIELDS: [FieldOfAFile; 53] = [
     alone("row", "at_points", NamedAs::Model),
     by_slot("row"),
     alone("profile", "material", NamedAs::Material),
+    alone("cable", "material", NamedAs::Material),
     alone("sky", "picture", NamedAs::Sky),
     alone("view", "table", NamedAs::Table),
     alone("lamp", "profile", NamedAs::Profile),

@@ -13,6 +13,7 @@ use laurus_scene::{Clock, Id};
 use toml::Value;
 
 use crate::{
+    cables::Slung,
     cloths::{Hangs, wind_of},
     game::STEP,
     motion::Swings,
@@ -71,6 +72,7 @@ impl Sheltered {
 
 fn who_is_blown(world: &mut World) -> Vec<Entity> {
     let mut cloths = world.query_filtered::<(Entity, &Hangs, &Cloth), Without<Afar>>();
+    let mut cables = world.query_filtered::<(Entity, &Slung), Without<Afar>>();
     let mut figures = world.query_filtered::<Entity, With<Limbs>>();
     let mut swinging = world
         .query_filtered::<(Entity, &Swings), (Without<Limbs>, Without<Blown>, Without<Afar>)>();
@@ -80,6 +82,12 @@ fn who_is_blown(world: &mut World) -> Vec<Entity> {
         .iter(world)
         .filter(|(_, hangs, cloth)| cloth.drag > 0.0 && hangs.feels_the_wind())
         .map(|(entity, ..)| entity)
+        .chain(
+            cables
+                .iter(world)
+                .filter(|(_, slung)| slung.feels_the_wind())
+                .map(|(entity, _)| entity),
+        )
         .chain(figures.iter(world))
         .chain(bodies.iter(world))
         .chain(
@@ -123,6 +131,7 @@ fn where_it_is_blown(world: &World, entity: Entity) -> Option<DVec3> {
         None if world.get::<Blown>(entity).is_some() => middle_of_a_body(world, entity),
         None => match world.get::<Limbs>(entity) {
             Some(limbs) => limbs.middle(),
+            None if world.get::<Slung>(entity).is_some() => Slung::middle_of(world, entity),
             None => world.get::<Swings>(entity)?.middle_of(world, entity),
         },
     }

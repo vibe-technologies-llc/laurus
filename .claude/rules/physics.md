@@ -190,7 +190,8 @@ body = {}
   fall all the way over is given a `leans` too.
 - **A joint that nothing hangs from has no such place**: what it says of angles is from how it stood as it was made.
 - **A rope and a spring go from the joint to the middle of what hangs from them**, and the two still meet each
-  other; what the other joints hold does not touch what it is held to.
+  other; what the other joints hold does not touch what it is held to. A `cable` beside a rope draws it, and changes nothing of
+  what it holds (`ropes.md`).
 - **`breaks_over` is in newtons**, of the pull along and not of the twist. One that breaks says `is_broken` in
   its own part, so it is saved, and a script mends it by taking that back; the joint, what is above it and what
   hangs from it are told `broke`.
@@ -981,7 +982,7 @@ it catches: `blown`, 1 for a blunt thing of its size and more for what is spread
 
 ## Shelter from the wind
 
-A scene's `wind` is one for the whole world. How much of it reaches a cloth, a limp figure or a body that is `blown` is a share worked out from what stands
+A scene's `wind` is one for the whole world. How much of it reaches a cloth, a cable that is solved, a limp figure or a body that is `blown` is a share worked out from what stands
 upwind of its middle (`Physics::upwind_of`, `Upwind`), once for the whole of it.
 
 - **Seven rays look against the wind** (`LOOKS_UPWIND`): level, 8 and 20 degrees to either side, and 15 and 35 degrees up, each a

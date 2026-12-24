@@ -132,10 +132,8 @@ Release, on the development machine at 1920×1080, ten kilometres of either thro
 So a kilometre is about a millisecond to plan and 50 ms to make. One point moved makes 12 of the 498 parts again. **Planning is not cut into pieces**:
 dragging a point of something ten kilometres long costs its ten milliseconds each frame, which one of a kilometre does not show.
 
-## A cable that hangs
+## What is not laid
 
-Not built. It is the same drawing: a list of points of its own, worked out from how long it is and what it weighs, handed to `Track::through`
-in place of the entity's, and `DrawnAlong` for the rest. What sways each frame wants those points again each frame and so a mesh
-that is bent (`cloth.md`) and not one that is cooked. **Nor is a model joined end to end and bent**: it would be a
+What hangs by its own length between points is a `cable` and no curve (`ropes.md`). **No model is joined end to end and bent**: it would be a
 part made of the model's triangles, cut where stations are and carried by the same stations, and nothing of the frame, the parts, the
 library or the ground would be otherwise.

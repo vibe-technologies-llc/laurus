@@ -14,6 +14,7 @@ use super::{
     listening::{HeardAt, Listening},
 };
 use crate::{
+    cables::{Cable, way_of},
     cutscenes::{
         CuedSince, Cutscene, SaidIn, StoodAt, cued_at, filmed_at, lines_at, points_of, rail_of,
         stands_at,
@@ -215,14 +216,18 @@ impl Stage {
         let world = &self.game.world;
         let dolly = world.resource::<Known>().entity(dolly)?;
 
-        let rail = rail_of(world, dolly)?;
+        let along = if world.get::<Cable>(dolly).is_some() {
+            way_of(world, dolly).concat()
+        } else {
+            rail_of(world, dolly)?.drawn().collect()
+        };
 
         Some(Led {
             points: points_of(world, dolly)
                 .into_iter()
                 .filter_map(|(point, at)| Some((world.get::<Id>(point)?.clone(), at)))
                 .collect(),
-            along: rail.drawn().collect(),
+            along,
         })
     }
 

@@ -53,6 +53,7 @@ use crate::{
         pieces_go, things_break, vessels_drain,
     },
     brought::{self, what_is_let_go_goes},
+    cables::{Cable, cables_feel_a_step, cables_hang},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
     companions::{Companions, others_take_who_is_theirs, whoever_is_someone_may_play},
@@ -425,6 +426,7 @@ impl Default for Game {
                 .with::<Rudder>()
                 .with::<Seating>()
                 .with::<Cloth>()
+                .with::<Cable>()
                 .with::<Breaks>()
                 .with::<Shard>()
                 .with::<Pin>()
@@ -642,6 +644,7 @@ impl Default for Game {
                 (particles_let_go.told(), effects_go_on.told()).chain(),
                 shelter_is_looked_for,
                 cloths_feel_a_step,
+                cables_feel_a_step,
                 swings_feel_a_step,
                 a_view_is_borne,
                 strides_are_taken,
@@ -739,7 +742,7 @@ impl Default for Game {
                 .chain()
                 .in_set(Moving),
         );
-        frame.add_systems(cloths_hang.told().in_set(Hanging));
+        frame.add_systems((cloths_hang, cables_hang).told().chain().in_set(Hanging));
         still.add_systems(
             (
                 waters_are_sounded_at_rest(),

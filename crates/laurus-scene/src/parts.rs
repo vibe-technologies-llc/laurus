@@ -409,7 +409,7 @@ crate::part! {
 }
 
 crate::part! {
-    "point" => Point says "A point the dolly, the river, the road, the row or the profile above it goes through, where its entity stands; its roll leans what is laid along a curve there." {
+    "point" => Point says "A point the dolly, the river, the road, the row, the profile or the cable above it goes through, where its entity stands; its roll leans what is laid along a curve there." {
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the way; the lowest is where it leaves from.";
     }
 }

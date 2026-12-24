@@ -15,7 +15,7 @@ use laurus_scene::{
 };
 
 use crate::{
-    along::Along,
+    along::Shown,
     breaking::flat::Asunder,
     cloths::Draped,
     models::{Dressing, Guise, Models, broken::LookedThrough},
@@ -230,10 +230,13 @@ impl Placed {
         self.follow_the_tilemaps(entities, sprites);
     }
 
-    pub fn follow_what_is_laid_along(&mut self, along: &Along) {
+    pub fn follow_what_is_laid_along<'a>(
+        &mut self,
+        laid: impl Iterator<Item = ((Entity, u64), &'a Shown)>,
+    ) {
         let mut before = mem::take(&mut self.along);
 
-        for (of, shown) in along.shown() {
+        for (of, shown) in laid {
             let mut stood = before.remove(&of);
 
             if stood

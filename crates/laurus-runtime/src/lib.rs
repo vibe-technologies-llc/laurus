@@ -13,6 +13,8 @@ mod blown;
 mod breaking;
 mod brought;
 #[cfg(target_os = "linux")]
+mod cables;
+#[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
 mod carried;
@@ -229,6 +231,7 @@ pub use crate::{
     backend::Window,
     behind::afoot::Trails,
     beside::Beside,
+    cables::Cable,
     capture::{
         Capture, Covered, Filming, GRAIN_TOO_FINE_TO_SEE, Leadsman, MOST_FRAMES_UNTIL_CLEAN,
         account_into, as_png, captured, captured_under, frames_told, scored, settled_picture,

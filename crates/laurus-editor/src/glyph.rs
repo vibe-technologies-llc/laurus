@@ -23,6 +23,7 @@ const PARTS: [(&str, Icon); 123] = [
     ("road", Icon::Terrain),
     ("row", Icon::Tiles),
     ("profile", Icon::Dolly),
+    ("cable", Icon::Joint),
     ("fluid", Icon::Water),
     ("basin", Icon::Water),
     ("opening", Icon::Water),

@@ -27,6 +27,7 @@ use laurus_physics::{Body, Cast, Form, LaidForm, Solid, Thicket, Walker};
 use laurus_render::{Lamp, MeshId, OutfitId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{Id, Place, Point, Profile, Row, Standing, Static, Strewn};
 
+pub(crate) use self::bringing::plainly;
 use crate::{
     along::{
         bringing::{Bringer, Brought, Loaded, Name, Need, Wanted as WantedPart, drafted},
@@ -52,8 +53,8 @@ const CALM_AFTER_A_CHANGE: Duration = Duration::from_millis(400);
 const KEPT_WHILE_UNSEEN: Duration = Duration::from_secs(8);
 const FRAMES_BETWEEN_LOOKS_AT_THE_GROUND: u32 = 15;
 const DEEPEST_HANGING: usize = 64;
-const IS_LAID_ALONG: u64 = 1 << 31;
-const IS_A_PART: u64 = 1 << 30;
+pub(crate) const IS_LAID_ALONG: u64 = 1 << 31;
+pub(crate) const IS_A_PART: u64 = 1 << 30;
 const BITS_OF_ITS_OWN_PLACINGS: u32 = 12;
 const TALLEST_BEFORE_IT_IS_KNOWN: f64 = 2.0;
 

@@ -38,6 +38,7 @@ pub use self::{
 use crate::{
     breaking::AboutToBreak,
     brought::what_was_brought_is_counted_again,
+    cables::SlungAs,
     cloths::{Blows, Lies},
     course::Kept,
     error::{Error, Result},
@@ -93,6 +94,7 @@ const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
+const CABLES: &str = "cables";
 const SHELTERED: &str = "sheltered";
 const PANS: &str = "pans";
 const SWINGS: &str = "swings";
@@ -540,6 +542,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
         .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
         .collect();
+    let cables: Vec<(Entity, SlungAs)> = table(CABLES)
+        .filter_map(|(id, value)| Some((entity(id)?, SlungAs::read(value)?)))
+        .collect();
     let hung: Vec<(Entity, Hung)> = table(SWINGS)
         .filter_map(|(id, value)| Some((entity(id)?, Hung::read(value)?)))
         .collect();
@@ -617,6 +622,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, lies) in cloths {
         world.entity_mut(entity).insert(lies);
+    }
+
+    for (entity, slung) in cables {
+        world.entity_mut(entity).insert(slung);
     }
 
     for (entity, hung) in hung {

@@ -555,7 +555,7 @@ gone = true
   (`script.md`, *What is kept from run to run*).
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
-  bodies move, how walkers go and what they hold (`walking`, `physics.md`), what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), how hair and tails swing (`motion.md`), where a view that pans had come to (`2d.md`), how much of the wind reaches what it blows on and how far it has blown (`physics.md`), what is about to break (`breaking.md`), where videos stand (`video.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  bodies move, how walkers go and what they hold (`walking`, `physics.md`), what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths and ropes hang (`cloth.md`, `ropes.md`), how hair and tails swing (`motion.md`), where a view that pans had come to (`2d.md`), how much of the wind reaches what it blows on and how far it has blown (`physics.md`), what is about to break (`breaking.md`), where videos stand (`video.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene
@@ -835,6 +835,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   (`materials.md`, `cloth.md`), in a low sun; its one picture, a weave, is made by a program, nobody's.
   `polished` is a car and a ball in car paint, a crate of lacquered boards, a barrel and a ball of brushed steel and satin over a ball, for looking at coats and
   grains (`materials.md`, *Coats and grains* in `render.md`); its boards are worked out by code, nobody's.
+  `cables` is power lines over a hill, a tyre and a barrel on ropes and a rope thrown over a crate (`ropes.md`), its rope's picture made by a program, nobody's.
   `skins` is the plain face, a candle that burns and a slab of marble before a lamp, by night, for looking at light that seeps
   (`materials.md`, *Light that seeps* in `render.md`); the candle and the slab are made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.

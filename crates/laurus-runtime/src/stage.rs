@@ -68,6 +68,7 @@ use crate::{
     behind::{Trailing, ViewsBehind},
     beside::{Beside, Onlooker, angle_of_a_pixel},
     bindings::{BindingFiles, bound_as_this_person_likes},
+    cables::{Cable, Cables},
     carried::Bearing,
     console::{Lines, OPENS_THE_CONSOLE},
     counted::{HeldBesides, bytes_of_the_parts},
@@ -215,6 +216,7 @@ pub struct Stage {
     terrains: Terrains,
     strewing: Strewing,
     along: Along,
+    cables: Cables,
     waters: Waters,
     rivers: Rivers,
     films: Films,
@@ -943,6 +945,7 @@ impl Stage {
             terrains,
             strewing,
             along,
+            cables: Cables::default(),
             waters: Waters::default(),
             rivers: Rivers::default(),
             films,
@@ -1103,6 +1106,7 @@ impl Stage {
                 .or_else(|| self.waters.reach_of(entity))
                 .or_else(|| self.rivers.reach_of(entity, world.get(entity)?))
                 .or_else(|| self.along.reach_of(entity))
+                .or_else(|| self.cables.reach_of(entity, world.get(entity)?))
                 .or_else(|| self.films.reach_of(entity))
                 .or_else(|| self.sprites.reach_of(world, entity))
                 .or_else(|| self.shapes.reach_of(world, entity))
@@ -2194,6 +2198,18 @@ impl Stage {
             &sights,
             passed,
         );
+
+        {
+            let _cables = span("follow the cables");
+
+            self.cables.follow(
+                &mut self.game.world,
+                self.models.materials(),
+                &mut self.world,
+                &sights,
+            );
+        }
+
         self.waters.follow(&mut self.game.world, &mut self.world);
         self.rivers.follow(&mut self.game.world, &mut self.world);
         drop(grounds);
@@ -2268,6 +2284,7 @@ impl Stage {
             terrains,
             strewing,
             along,
+            cables,
             waters,
             rivers,
             films,
@@ -2315,7 +2332,9 @@ impl Stage {
                 (terrains, waters, rivers, &screens),
                 LaidFlat { sprites, shapes },
             );
-            shown.placed.follow_what_is_laid_along(along);
+            shown
+                .placed
+                .follow_what_is_laid_along(along.shown().chain(cables.shown()));
         }
 
         shown.lamps.extend(shown.placed.lamps());
@@ -2524,7 +2543,7 @@ impl Stage {
             With<Basin>,
             With<Opening>,
             With<scene::Strewn>,
-            Or<(With<scene::Row>, With<scene::Profile>)>,
+            Or<(With<scene::Row>, With<scene::Profile>, With<Cable>)>,
             With<Video>,
             With<scene::Sprite>,
             With<scene::Tilemap>,
