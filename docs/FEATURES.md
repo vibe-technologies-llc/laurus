@@ -301,8 +301,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   table each once somebody can vouch for it. For who makes a game: a made-up language that is longer and accented, which shows words that were never put in a table or do not fit; a list of the keys a language lacks; and tables taken out for
   translators and brought in again.
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
-- [M] **More of what menus are made of** (`interface.md`): a list that drops down, one choice of several, tabs, a word shown over what is pointed at, things dragged from one place and dropped in another, and a field of several lines, each by pointer, keys and
-  pad, told to a screen reader and in every direction of writing. And a pointer of a game's own picture (`platform.md`).
+- [S] **A pen's cursor by the game's own picture** (`interface.md`, *The pointer*): a `pointer` draws a mouse's alone, and a pen's is always a shape of the system.
+- [S] **Where a wide line of a field was wrapped, told to a reader** (`accessibility.md`): it hears the breaks a person made and no others, so up and down go by rows it does not know of.
+- [S] **A list of thousands of rows laid out by what is seen** (`interface.md`, *What menus are made of*): laying out goes by every row twice a frame, about a millisecond for a thousand, and a game brings a longer one in by parts.
 
 ## Editor
 
@@ -359,7 +360,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Several at one screen, seen and met as one is** (`platform.md`, *Players*): regions follow the first player alone, minds take only
   the first for the player, and all share one picture.
 - [S] **Seats, pens, input methods and the frame tried for real** (`platform.md`): a GNOME session, a tablet, two seats and an input method
-  that takes letters back, which the tests have only from a compositor of their own.
+  that takes letters back, and the pointer drawn by a game's picture on a sharp display and at a scale between whole ones, which the tests have only from a compositor of their own.
 - [S] **Rings, strips and dials of a tablet** (`platform.md`), which are not heard.
 
 ## Sound
