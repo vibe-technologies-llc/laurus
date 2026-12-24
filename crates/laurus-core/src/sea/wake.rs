@@ -23,6 +23,7 @@ const EARLIEST_BY_ITS_DISTANCE: f64 = 0.4;
 const NEAR_BY: f64 = 3.0;
 const LATEST_BY_ITS_DISTANCE: f64 = 3.9;
 const LINGERS: f64 = 14.0;
+const A_HAIR_FARTHER: f64 = 1.0 + 1e-9;
 
 const FILLED_OF_A_HULL: f64 = 0.64;
 const SPREAD_OF_A_HULL: f64 = 0.488;
@@ -213,9 +214,30 @@ impl Ringing {
             .filter_map(|rung| rung.felt(away - rung.aside))
             .fold(Wake::NONE, Wake::and)
     }
+
+    pub fn reaches(&self) -> f64 {
+        self.dents
+            .iter()
+            .flatten()
+            .map(Rung::reaches)
+            .fold(0.0, f64::max)
+    }
 }
 
 impl Rung {
+    fn reaches(&self) -> f64 {
+        let last_moment_kept = MOMENTS as f64 * MOMENTS_BETWEEN_TWO;
+
+        if self.late > last_moment_kept * A_HAIR_FARTHER {
+            return 0.0;
+        }
+
+        let come_so_far = (self.late + NEAR_BY) / EARLIEST_BY_ITS_DISTANCE;
+        let kept_so_far = PLACES as f64 * SPREADS_BETWEEN_TWO_PLACES;
+
+        (self.aside.length() + self.spread * come_so_far.min(kept_so_far)) * A_HAIR_FARTHER
+    }
+
     fn felt(&self, away: DVec2) -> Option<Wake> {
         let far = away.length();
         let answer = ANSWERS.at(far / self.spread, self.late)?;

@@ -152,3 +152,31 @@ fn what_is_passed_over_as_too_early_or_too_late_hardly_moves_the_water() {
 
     assert!(passed_over < 0.002 * kept, "{passed_over} beside {kept}");
 }
+
+#[test]
+fn a_wake_is_felt_nowhere_beyond_where_it_is_said_to_reach_and_somewhere_near_it() {
+    for (press, ago) in [round(), hull(DVec2::new(1.0, 4.0))]
+        .into_iter()
+        .flat_map(|press| [0.1, 0.8, 3.0, 9.0, 16.0].map(|ago| (press, ago)))
+    {
+        let ringing = press.pressing().after(ago);
+        let reaches = ringing.reaches();
+        let is_felt_at = |far: f64| {
+            (0..64).any(|way| {
+                let way = DVec2::from_angle(f64::from(way) * PI / 32.0);
+
+                ringing.felt(way * far) != Wake::NONE
+            })
+        };
+
+        assert!(
+            (0..400).all(|step| !is_felt_at(reaches * (1.0 + f64::from(step) * 0.01))),
+            "{ago}: {reaches}"
+        );
+        assert_eq!(
+            is_felt_at(reaches * 0.75),
+            reaches > 0.0,
+            "{ago}: {reaches}"
+        );
+    }
+}

@@ -29,17 +29,30 @@ struct Passed {
 
 #[derive(Clone, Copy, Debug)]
 struct Felt {
-    whose: u64,
     at: DVec3,
     lasted: f64,
     ringing: Ringing,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Near {
+    felt: Felt,
+    square_of_its_reach: f64,
+}
+
+#[derive(Clone, Debug)]
+struct Trail {
+    whose: u64,
+    least: DVec3,
+    most: DVec3,
+    rings: Vec<Near>,
 }
 
 #[derive(Debug, Default)]
 pub struct Wakes {
     trails: BTreeMap<u64, VecDeque<Passed>>,
     felt: Vec<u64>,
-    now: Vec<Felt>,
+    now: Vec<Trail>,
     step: u64,
     seconds_a_step: f64,
 }
@@ -87,7 +100,11 @@ impl Wakes {
             self.keep(stirred, seconds_a_step);
         }
 
-        self.now = self.felt(0).collect();
+        self.now = self
+            .felt
+            .iter()
+            .map(|whose| Trail::of(*whose, self.left_by(*whose, 0)))
+            .collect();
     }
 
     fn keep(&mut self, stirred: &Stirred, seconds_a_step: f64) {
@@ -164,21 +181,20 @@ impl Wakes {
         !self.felt.is_empty()
     }
 
-    fn felt(&self, steps_ago: u64) -> impl Iterator<Item = Felt> {
+    fn left_by(&self, whose: u64, steps_ago: u64) -> impl Iterator<Item = Felt> {
         let now = self.step.saturating_sub(steps_ago);
         let between = STEPS_BETWEEN_TWO_KEPT as f64 * self.seconds_a_step;
 
-        self.felt
-            .iter()
-            .filter_map(|whose| Some((*whose, self.trails.get(whose)?)))
-            .flat_map(|(whose, trail)| trail.iter().map(move |passed| (whose, passed)))
-            .filter(move |(_, passed)| passed.step < now)
-            .map(move |(whose, passed)| {
+        self.trails
+            .get(&whose)
+            .into_iter()
+            .flatten()
+            .filter(move |passed| passed.step < now)
+            .map(move |passed| {
                 let ago = (now - passed.step) as f64 * self.seconds_a_step;
                 let went = passed.carried * ago;
 
                 Felt {
-                    whose,
                     at: passed.at + DVec3::new(went.x, 0.0, went.y),
                     lasted: between.min(between / 2.0 + ago / 2.0),
                     ringing: passed.pressing.after(ago),
@@ -186,27 +202,74 @@ impl Wakes {
             })
     }
 
+    fn near(&self, at: DVec3, its_own: &[u64]) -> impl Iterator<Item = &Felt> {
+        self.now
+            .iter()
+            .filter(move |trail| !its_own.contains(&trail.whose) && trail.may_be_felt_at(at))
+            .flat_map(|trail| &trail.rings)
+            .filter(move |ring| {
+                flat(at).distance_squared(flat(ring.felt.at)) <= ring.square_of_its_reach
+            })
+            .map(|ring| &ring.felt)
+            .filter(move |felt| felt.is_of_the_water_at(at))
+    }
+
     pub(crate) fn about(&self, at: DVec3, its_own: &[u64], steps_ago: u64) -> Ridden {
-        let theirs = |felt: &Felt| {
-            (felt.at.y - at.y).abs() < OF_ANOTHER_WATER_FROM && !its_own.contains(&felt.whose)
-        };
-        let raised = |wake: Wake, felt: Felt| wake.and(felt.raises(at));
+        let raised = |wake: Wake, felt: &Felt| wake.and(felt.raises(at));
 
         let wake = if steps_ago == 0 {
-            self.now
-                .iter()
-                .copied()
-                .filter(theirs)
-                .fold(Wake::NONE, raised)
+            self.near(at, its_own).fold(Wake::NONE, raised)
         } else {
-            self.felt(steps_ago).filter(theirs).fold(Wake::NONE, raised)
+            self.felt
+                .iter()
+                .filter(|whose| !its_own.contains(whose))
+                .flat_map(|whose| self.left_by(*whose, steps_ago))
+                .filter(|felt| felt.is_of_the_water_at(at))
+                .fold(Wake::NONE, |wake, felt| raised(wake, &felt))
         };
 
         Ridden { at, wake }
     }
 }
 
+impl Trail {
+    fn of(whose: u64, rings: impl Iterator<Item = Felt>) -> Self {
+        let [mut least, mut most] = [DVec3::INFINITY, DVec3::NEG_INFINITY];
+
+        let rings = rings
+            .map(|felt| (felt.ringing.reaches(), felt))
+            .filter(|(reach, _)| *reach > 0.0)
+            .map(|(reach, felt)| {
+                let around = DVec3::new(reach, OF_ANOTHER_WATER_FROM, reach);
+
+                least = least.min(felt.at - around);
+                most = most.max(felt.at + around);
+
+                Near {
+                    felt,
+                    square_of_its_reach: reach * reach,
+                }
+            })
+            .collect();
+
+        Self {
+            whose,
+            least,
+            most,
+            rings,
+        }
+    }
+
+    fn may_be_felt_at(&self, at: DVec3) -> bool {
+        at.cmpge(self.least).all() && at.cmple(self.most).all()
+    }
+}
+
 impl Felt {
+    fn is_of_the_water_at(&self, at: DVec3) -> bool {
+        (self.at.y - at.y).abs() < OF_ANOTHER_WATER_FROM
+    }
+
     fn raises(&self, at: DVec3) -> Wake {
         self.ringing
             .felt(flat(at) - flat(self.at))
@@ -234,5 +297,84 @@ impl Ridden {
             height: lifted + self.wake.slope.dot(away),
             ..self.wake
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STEP: f64 = 1.0 / 60.0;
+    const GO_BY: u64 = 12;
+    const METRES_BETWEEN_TWO: f64 = 150.0;
+
+    fn boats_that_went_by(steps: u64) -> Wakes {
+        let mut wakes = Wakes::default();
+
+        for step in 0..steps {
+            let stirs = (0..GO_BY)
+                .map(|whose| Stir {
+                    whose,
+                    at: DVec3::new(
+                        whose as f64 * METRES_BETWEEN_TWO,
+                        0.0,
+                        step as f64 * STEP * (3.0 + whose as f64 * 0.3),
+                    ),
+                    right: Vec2::X,
+                    half: Vec2::new(0.6 + whose as f32 * 0.1, 2.0),
+                    carried: Vec2::ZERO,
+                    draught: 0.4,
+                    churn: 0.0,
+                    is_round: whose % 2 == 0,
+                    is_a_piece: false,
+                })
+                .collect();
+
+            wakes.hear(&Stirred { step, stirs }, STEP);
+        }
+
+        wakes
+    }
+
+    #[test]
+    fn what_floats_asks_the_rings_that_reach_it_alone_and_feels_the_same_to_the_bit() {
+        const PLACES: u32 = 600;
+
+        let wakes = boats_that_went_by(1500);
+        let kept: usize = wakes.now.iter().map(|trail| trail.rings.len()).sum();
+
+        let asked: usize = (0..PLACES)
+            .map(|place| {
+                let place = f64::from(place);
+                let at = DVec3::new(
+                    place * 3.1 - 20.0,
+                    (place * 0.7).sin() * 4.0,
+                    (place * 1.3).sin() * 90.0,
+                );
+                let its_own = [place as u64 % GO_BY];
+
+                let of_all = wakes
+                    .felt
+                    .iter()
+                    .filter(|whose| !its_own.contains(whose))
+                    .flat_map(|whose| wakes.left_by(*whose, 0))
+                    .filter(|felt| felt.is_of_the_water_at(at))
+                    .fold(Wake::NONE, |wake, felt| wake.and(felt.raises(at)));
+
+                assert_eq!(wakes.about(at, &its_own, 0).wake, of_all, "{at}");
+
+                wakes.near(at, &its_own).count()
+            })
+            .sum();
+        let felt_somewhere = (0..PLACES)
+            .map(|place| DVec3::new(f64::from(place) * 3.0, 0.0, 60.0))
+            .any(|at| wakes.about(at, &[], 0).rocks());
+
+        assert!(kept > 1000, "{kept}");
+        assert!(felt_somewhere);
+        assert!(
+            asked * 10 < kept * PLACES as usize,
+            "{asked} of {kept} each"
+        );
     }
 }
