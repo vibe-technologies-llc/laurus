@@ -52,6 +52,7 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   certificate checked against the system's roots and a credential helper asked, they have not been tried.
 - [S] **A film with super-resolution among the fixtures** (`video.md`): there is none, since rav1d ended the process on one in a
   debug build, by a check that is now off (`build.md`).
+- [S] **A test of a paused film that counts its sleeps** (`video.md`): `films::tests::a_paused_video_holds_its_place_and_its_sound_and_one_played_out_is_over` waits for the decoder's thread a fixed number of times and failed once on a loaded machine.
 - [S] **What a film playing costs a frame** (`video.md`): stills a second and the processor's share were measured, the frame time of
   a game beside a film decoded on the card was not.
 - [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,

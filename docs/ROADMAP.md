@@ -35,4 +35,5 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 
 1. A bright patch that spreads as a game is played.
 2. A coat over paint, and metal with a grain.
-3. What the ears are in.
+3. Voices in the language that is spoken.
+4. Playing with others from the editor.

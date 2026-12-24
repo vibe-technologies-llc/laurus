@@ -367,8 +367,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **A sound of several files, further** (`sound.md`): two of several files that loop do not close on one another to the sample, since a frame begins the next; `play` with several files is counted on each machine by itself, so two
   players may hear different ones for one step; and in the inspector the files of the list cannot be put in another order, nor is there an entry of its own in the Add menu for `gives_way`.
-- [M] **What the ears are in** (`sound.md`, `water.md`): under water all sounds as in the air, and a group has a volume and nothing more. Sound dulled for ears under water and between water and air, and a treatment a script eases onto a group: a telephone, a
-  radio, ears that ring.
 - [M] **Voices in the language that is spoken** (`interface.md`, *Words in every language*, `lips.md`): words and subtitles follow the language and sounds do not. The file of a language found beside a voice as its subtitles are, chosen apart from the language of
   the words, with lips that follow, and an export that says which languages lack a voice.
 - [S] **Layered music, listened to** (`music.md`): it is held to numbers and nobody has heard it. Cross-fades, the stinger and the sample on speakers and on headphones.
@@ -377,6 +375,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Echoes and doors, listened to** (`sound.md`): held to numbers and heard by no one. A door opening slowly on a steady sound, a
   clap beside a lone wall, walking along a wall, headphones, a scene of many models without a `solid`, a gate opened by its clip, a
   film on a sheet heard from the next room, and the output changed while a panel of volumes is open.
+- [S] **Ears under water, listened to** (`sound.md`, *Ears under water*, *A group that is treated*): `scenes/dive.toml` is held to numbers and heard by no one. To be settled by ear on speakers and on headphones: the 900 Hz wet ears are dulled from,
+  the 29.5 dB the face takes, the 0.12 s they go under in, and the telephone, the bad radio, the door and the ringing.
+- [S] **Water, for minds, captions and flat scenes** (`minds.md`, `sound.md`): a voice on the bank is heard by a mind that dives, and captioned for a player who does, as if in the air, and a `fluid` of a flat scene changes nothing that is heard.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
 - [M] **Playing with others from the editor** (`net.md`, `editor.md`): play mode plays alone, so a game for several is tried by hand from two terminals and the network chosen in the settings does nothing there. A play that hosts, and a second view or process that joins it over that network.
 - [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
