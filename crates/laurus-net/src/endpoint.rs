@@ -26,6 +26,7 @@ const COOKIE_LASTS: Duration = Duration::from_secs(30);
 const MOST_TAKEN_IN_A_TURN: usize = 4096;
 const MOST_MET: usize = 1024;
 const OPENING_FILLER: usize = 16;
+const TIMES_A_GOODBYE_IS_SAID: usize = 3;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PeerId(u64);
@@ -347,11 +348,13 @@ impl Endpoint {
         self.answering.retain(|_, answered| *answered != peer);
 
         if let Stage::Open { noise, link, .. } = &mut gone.stage {
-            link.close();
+            for _ in 0..TIMES_A_GOODBYE_IS_SAID {
+                link.close();
 
-            for (nonce, plain) in link.frames(now) {
-                if let Some(sealed) = sealed_for(gone.theirs, noise, nonce, &plain) {
-                    sent_to(&mut self.road, &gone.path, &sealed, Whose::Known, now);
+                for (nonce, plain) in link.frames(now) {
+                    if let Some(sealed) = sealed_for(gone.theirs, noise, nonce, &plain) {
+                        sent_to(&mut self.road, &gone.path, &sealed, Whose::Known, now);
+                    }
                 }
             }
         }

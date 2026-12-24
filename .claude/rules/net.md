@@ -61,7 +61,9 @@ with no world.
 - **What is waited for is bounded**: parts a reader says it has are checked against their count before anything is
   made for them, no more than 1024 messages ahead are taken, and no more than four of the largest wait at once.
 - **A quiet link still speaks** every quarter second, and one heard nothing of for ten seconds is let go
-  (`Why::TimedOut`); one that leaves says so, and is heard to (`Why::Closed`).
+  (`Why::TimedOut`); one that leaves says so, and is heard to (`Why::Closed`). Nobody is left to say it again once it is lost, so it is said
+  three times at once (`TIMES_A_GOODBYE_IS_SAID`): unheard, a car drove on for those ten seconds with nobody in it
+  (`a_goodbye_is_heard_though_the_network_loses_one_datagram_in_twenty`).
 - **Time is given, never read**: `turn(now)` takes in what came, sends what is due and says what happened as `Event`s,
   so tests run on a clock of their own and a frame of a game turns it once.
 

@@ -696,3 +696,38 @@ fn one_who_leaves_and_is_gone_at_once_is_still_heard_to_over_a_network_made_wors
         why: Why::Closed,
     }));
 }
+
+#[test]
+fn a_goodbye_is_heard_though_the_network_loses_one_datagram_in_twenty() {
+    for seed in 0..64 {
+        let mut clock = Clock::new();
+        let mut caller = endpoint();
+        let mut callee = endpoint();
+
+        caller
+            .calls(Path::Direct(address(&callee)), None, clock.0)
+            .expect("calling");
+
+        let (met, called) = both_meet(&mut caller, &mut callee, &mut clock, || {});
+
+        caller.worsens(
+            Conditions {
+                lost: Share::in_a_thousand(50),
+                ..Conditions::NONE
+            },
+            seed,
+        );
+        caller.leave(met, clock.0);
+        drop(caller);
+
+        let events = callee.turn(clock.tick()).expect("a turn");
+
+        assert!(
+            events.contains(&Event::Left {
+                peer: called,
+                why: Why::Closed,
+            }),
+            "{seed}"
+        );
+    }
+}
