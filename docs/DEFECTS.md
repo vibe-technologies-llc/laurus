@@ -35,12 +35,9 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S] **A few heaps of very unequal weights stay awake in 3D** (`breaking.md`, *A heap comes to rest*): of 516 pieces, some 30 to 100 times as heavy as others, one to three heaps in a hundred never sleep. A chip is wedged between two heavy ones or was pressed through the
   ground, and single pieces are still thrown at tens of metres a second or more. A thousand times as heavy is not held at all.
-- [S] **A heap of several models may settle again once loaded** (`physics.md`, *What slept when saved*): a sleeper whose form is not made yet joins only once it is, and its first touch wakes those that lay down before it. Read in the code and seen by
-  no test. The sleepers of one heap are to wait for one another.
 
 ## Animation
 
-- [S] **What swings on who halts hard in a wind strays between frame rates** (`motion.md`, *What swings after*): for a moment just after the halt the tip of a chain was 10.5 cm apart at 30, 60 and 144 frames a second, where the test, which does not look at that
-  moment, holds it to 8.
-- [S] **A limb pressed hard through a chain flips it to its other side** (`motion.md`, *What swings after*), where it lies between two others.
-- [S] **A worn clip may lose the hips' own travel** (`motion.md`, *Clips of another model*): where both skeletons have a node of the same name above the hips, as Blender's armature object is, the place goes to that one and what the hips do of themselves is lost.
+- [S] **What swings strays between frame rates where a clip jumps** (`motion.md`, *What swings after*): where the sample's `turn` ends its pose leaps from one step to the next, at a slightly other step for each frame rate, and a chain is up to 0.7 m
+  apart for about half a second.
+- [S] **A way of a graph is taken by frames** (`motion.md`), where a clip a step asks for begins with that step: it likely begins up to two steps early at 30 frames a second, as those clips did. Read in the code, not measured.
