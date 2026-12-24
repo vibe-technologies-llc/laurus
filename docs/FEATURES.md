@@ -285,24 +285,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
-- [L] **Stories, talks and cutscenes on a visual node graph** (`story.md`, `cutscenes.md`). A story is a file of nodes that a game plays (`story.md`), written by hand
-  today. Left: a Story workspace in the editor over that file and its cast, built on the node canvas (`panels/canvas/wired.rs`):
-  - **Sidebar and cast**: *Sequences* grouped by talks and staged sequences (with line, answer, block and duration counts,
-    search and *New*), beside *People* (speakers, portraits, moods and voices) and *Items* / story state mapped onto the
-    project's own variables and hooks so the engine still imposes no gameplay schema (`CLAUDE.md`).
-  - **Graph and nodes**: a trigger saying what starts the sequence, zoom and *Play it* preview straight from the canvas,
-    and tools for *Move*, *Talk*, *Question*, *If* and *Connect*. *Talk* nodes hold speaker lines, durations and inline
-    staging cues (camera moves, shots, acts); *Question* nodes branch by player answers; *If* nodes branch on remembered
-    flags, items, variables or script predicates; nodes may remember state, take or give items, invoke script hooks, or jump
-    to another sequence or place.
-  - **Line inspector and voice**: a live preview of the line as shown in game, its text (*What is said*, backed by the
-    project's word tables for every language), *Mood*, *Shown as* presentation style (bottom box, bubble, subtitle and the
-    like), and *Voice* with playable waveform, replacement clip and toggles (*Letters keep pace with the voice*, *Music steps
-    back*, *Goes on by itself*).
-  - **Tweaks**: every node, line and cue supports fine-grained overrides beyond defaults — timing, pauses, text speed, voice
-    ducking and pitch, camera framing and easing, presentation styling, extra conditions, side effects and script hooks — and
-    a staged block can open into the Timeline (`cutscenes.md`) for exact keyframed shots, acts and lanes without losing its
-    place in the graph.
+- [L] **Stories made in the editor, further** (`story.md`, *In the editor*; `cutscenes.md`). A talk is made on a canvas, said in every language, tried by hand and played from a node. Left, most of it with no field in the file yet:
+  - **What starts one**: a trigger said in the story itself, where the entity that plays it or a script starts it today; and staged sequences listed beside the talks, with how long they last.
+  - **Staging within a talk**: cues of a line that move a camera, take a shot or play an act, where only a whole cutscene is staged between two nodes.
+  - **How a line is shown and heard**: *Shown as* a bubble over who speaks beside the box and the subtitle, for one line and not for all of the story; *Letters keep pace with the voice*; *Music steps back*.
+  - **Tweaks**: every node and line may go beyond what is usual: pauses, speed of the text, ducking and pitch of the voice, framing and easing of the camera, looks, further conditions, what it does besides and hooks of scripts.
+  - **In the pane**: words of a key taken out of its table, and counted ones changed; a game played from a node with the variables of the trial; and a voice begun from its middle by keys.
 - [S] **Stories, further** (`story.md`): a line that goes on by itself does not know how long its voice is, since a tape and who joined have read no sounds, so it says its `seconds` by hand; who joined chooses no
   answers, and on a served game a script gives them; answers pressed from a screen reader are not on a tape; the box has one look and one story is laid out at a time; and no test answers by a pad.
 - [S] **Films written faster** (`filming.md`): at 1920x1080 `rav1e` with no assembly takes half a second to a second a picture. Weighed anew as pure Rust encoders grow up, or AV1 encoded by the card through Vulkan.
