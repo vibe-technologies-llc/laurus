@@ -1,11 +1,14 @@
+use std::time::Duration;
+
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_input::Player;
+use laurus_net::Conditions;
 use laurus_platform::{Key as Pressed, Press};
 use laurus_scene::Scene;
 
 use super::{
-    middle::{FAR_OFF, FOUL},
+    middle::{FAIR, FAR_OFF, FOUL},
     played::{Played, entity, presses, shown},
     seeds::over_seeds,
 };
@@ -69,6 +72,10 @@ const METRES_AHEAD_AT_LEAST: f64 =
 const METRES_AHEAD_BY_THE_WAY_THERE_AND_BACK: f64 = 0.28;
 const MILLISECONDS_UNTIL_NOTHING_IS_THEIRS: u64 = 5000;
 const FRAMES_TWO_LOST_IN_A_ROW_HOLD_UP: f64 = 3.0;
+const A_TIME_TWO_DATAGRAMS_ARE_LOST_IN: Duration = Duration::from_millis(70);
+const TIMES_ITS_PACE_THAT_ARE_NO_LEAP: f64 = 1.05;
+const METRES_LEAPT_THAT_ARE_NOT_SEEN: f64 = 0.065;
+const METRES_BACK_THAT_ARE_NOT_SEEN: f64 = 0.004;
 
 fn begun(scene: &str) -> Game {
     let mut game = Game::default();
@@ -299,5 +306,57 @@ fn stays_as_far_ahead() {
                 );
             }
         }
+    }
+}
+
+fn metres_leapt_ahead(before: f64, now: f64, frames_a_second: u32) -> f64 {
+    let at_its_pace = METRES_GONE_IN_A_SECOND / f64::from(frames_a_second);
+
+    (before - now - at_its_pace * TIMES_ITS_PACE_THAT_ARE_NO_LEAP).max(0.0)
+}
+
+#[test]
+fn a_crate_who_joined_shoves_is_put_right_once_and_not_to_and_fro_after_an_outage() {
+    const FRAMES_A_SECOND: u32 = 30;
+
+    let far = Conditions {
+        delay: Duration::from_millis(100),
+        ..FAIR
+    };
+    let scene = format!("{TWO_ON_A_FLOOR}{A_CRATE}");
+
+    for frames_later in 0..2 {
+        let mut played =
+            Played::by(begun(&scene), begun(&scene), far).at_frames_a_second(FRAMES_A_SECOND);
+
+        played.is_seated();
+        presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+        played.milliseconds(3000);
+        played.frames(frames_later);
+        played.meets_an_outage(far, A_TIME_TWO_DATAGRAMS_ARE_LOST_IN, |_| {});
+
+        let mut before = stands(&played.guest, "crate").z;
+        let mut leapt = 0.0;
+
+        for _ in 0..FRAMES_A_SECOND * 2 {
+            played.frame();
+
+            let now = stands(&played.guest, "crate").z;
+
+            leapt += metres_leapt_ahead(before, now, FRAMES_A_SECOND);
+
+            assert!(
+                before - now > -METRES_BACK_THAT_ARE_NOT_SEEN,
+                "{frames_later} frames later the crate goes back by {}",
+                now - before
+            );
+
+            before = now;
+        }
+
+        assert!(
+            leapt < METRES_LEAPT_THAT_ARE_NOT_SEEN,
+            "{frames_later} frames later the crate leaps ahead by {leapt} in all"
+        );
     }
 }

@@ -317,6 +317,9 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   (`a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking`,
   `a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_driving_and_dropping_out`). The tape of one who joined keeps what they
   did and not what they were told.
+- **A game is hosted for this machine alone where nobody else is meant to come** (`Role::HostsThisMachine`, `Net::on_this_machine`): bound to the loopback address
+  and a port the system picks, so no other machine reaches it, and joined by who is handed its `Net` (`Net::that_joins`), which knows its address and its key. Whoever calls a loopback
+  address calls from one (`whence_one_calls`). `Net::leaves` says goodbye to all that are met, and `Net::measured` says what `the_engine_watches` shows, for who draws it themselves.
 - **Scripts speak through verbs**: `hosts()`, `joined()`, `send(words)` to everyone there (to the host, from one who
   joined), and `heard()`, this frame's words, each a table of `from` (the peer's number, `()` from the host) and
   `says`. Words are at most `MOST_WORDS` bytes. In a game nobody else plays `send` is `Refusal::NotConnected`
@@ -446,6 +449,13 @@ script written for several at one screen plays over the network as it is
   `Wish` of who walks, `Levers` of who drives, or the `Flight` of who looks from the air), and whether they got in, got out
   (`Gets`), landed, or ask to skip a cutscene. The last six go together on
   the `Sequenced` channel each frame, whole each time, so five datagrams in a row may be lost and nothing with them.
+- **A step that must be heard is told until it is answered** (`must_be_heard`: one that got in or out, landed or changed gear), and not six times: it goes
+  beside the last six, as little as says what it did, until the host says it took that step or one after it (`steps_answered`). What is held is said anew by
+  every step after, but these happen once, and a host that missed one would put who joined back where they were. Four at most wait so
+  (`MOST_TOLD_UNTIL_HEARD`), the newest. They come before the six and are taken first, so the order of steps stays the order they were taken in, and one whose neighbours are gone
+  is walked from where the host last had them
+  (`who_gets_in_and_out_while_all_is_lost_on_the_way_is_heard_to_once_it_is_not`, `who_lands_while_all_is_lost_on_the_way_stands_there_on_the_host_once_it_is_not`,
+  `who_gets_in_and_out_again_within_one_outage_stands_beside_the_car_on_both_ends`). A queue with no room lets go of the oldest that need not be heard.
   A message fits one part: names longer than `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told, and that is said
   once.
 - **The host takes them one a step, in order** (`Queued`), two waiting before the first is taken so that a late one is
@@ -569,6 +579,13 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   where the host has it at that moment at 60 and 144 frames a second, 130 to 190 ms of the way it goes, and at 30, where a frame is 5 cm of that way,
   up to 0.35 m, by which packets were lost
   (`a_crate_who_joined_shoves_stays_as_far_ahead_of_the_hosts_at_every_frame_rate`).
+- **Who shoves and what they shove wait for each other, and for the host to have caught up** (`who_shoves_and_what`). While no step came, the host's crate slid on
+  without them; as it then takes two at once they run into it, and each telling in between has the crate somewhere it will not stay. Put right by every one of them, a crate shoved at
+  30 frames a second went to and fro by 9 cm after two datagrams in a row were lost; put right at another telling than who shoves it, it was
+  pushed back twice. So neither is until the host took a step for each that passed over two tellings
+  (`tells_of_what_is_shoved`), or ten have gone by, and both are then by the same one
+  (`a_crate_who_joined_shoves_is_put_right_once_and_not_to_and_fro_after_an_outage`). The host's word is what it was. What a vehicle does goes by the host's
+  clock and waits for nothing.
 - **What rests is told eight times more seldom** than what goes, and after it, where a message has no room for all.
 
 ## Broken input

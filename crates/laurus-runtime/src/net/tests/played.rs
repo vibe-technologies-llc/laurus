@@ -11,7 +11,7 @@ use laurus_script::{Faults, Script, Scripts};
 
 use super::{
     Scratch, hosted, joins, leaves,
-    middle::{FAIR, FOUL, Middle},
+    middle::{FAIR, FOUL, Middle, with_an_outage},
     seeds::{over_seeds, seed},
 };
 use crate::{
@@ -115,7 +115,10 @@ impl Played {
         let middle = Middle::toward((port, expects));
 
         joins(&mut guest, (middle.port(), expects));
-        guest.world.resource_mut::<Net>().goes_over(network, seed());
+        guest
+            .world
+            .resource_mut::<Net>()
+            .goes_over_by(network, seed());
 
         Self {
             host,
@@ -161,6 +164,36 @@ impl Played {
         while self.middle.now() < ends {
             self.frame();
         }
+    }
+
+    pub fn goes_over(&mut self, network: Conditions) {
+        self.guest
+            .world
+            .resource_mut::<Net>()
+            .goes_over_by(network, seed());
+    }
+
+    pub fn meets_an_outage(
+        &mut self,
+        over: Conditions,
+        lasts: Duration,
+        meanwhile: impl FnOnce(&mut Self),
+    ) {
+        let begins = self.middle.now() + self.a_frame + lasts * 2;
+
+        self.goes_over(with_an_outage(over, lasts * 2, lasts));
+
+        while self.middle.now() + self.a_frame < begins {
+            self.frame();
+        }
+
+        meanwhile(self);
+
+        while self.middle.now() < begins + lasts {
+            self.frame();
+        }
+
+        self.goes_over(over);
     }
 
     pub fn until(&mut self, holds: impl Fn(&Self) -> bool) -> bool {

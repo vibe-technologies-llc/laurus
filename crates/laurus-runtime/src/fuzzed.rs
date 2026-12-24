@@ -1328,6 +1328,18 @@ fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
                 ..step(7, &Holds::new(), Does::Walks(runs))
             },
         ],
+        vec![
+            Stepped {
+                gets: Some(Gets::Out),
+                ..step(3, &holds, Does::Drives(steers))
+            },
+            Stepped {
+                lands: Some(DVec3::new(9.0, 0.5, 1.0e7)),
+                ..step(40, &holds, Does::Walks(runs))
+            },
+            step(70_000, &holds, Does::Walks(runs)),
+            step(70_001, &holds, Does::Walks(leaps)),
+        ],
     ]
     .map(|steps| input::written(&steps).bytes);
 
@@ -1338,7 +1350,7 @@ fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
             let written = input::written(steps);
             let holds: Vec<_> = steps.iter().flat_map(|step| &step.holds).collect();
 
-            assert!(steps.len() <= input::MOST_STEPS_TOLD);
+            assert!(steps.len() <= input::MOST_STEPS_TOLD + input::MOST_TOLD_UNTIL_HEARD);
             assert!(
                 steps
                     .iter()

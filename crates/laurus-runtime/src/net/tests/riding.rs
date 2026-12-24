@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use bevy_ecs::hierarchy::ChildOf;
 use laurus_physics::{Driving, Moving, Rolling, all_go_on_as, underway};
 use laurus_platform::{Key as Pressed, Press};
@@ -212,6 +214,59 @@ fn gets_in_drives_and_gets_out() {
         apart(&played, "someone-2")
     );
     assert!(place(&played.host, "someone-2").distance(there) < 4.0);
+}
+
+const LONGER_THAN_EVERY_TELLING_OF_A_STEP: Duration = Duration::from_millis(400);
+
+#[test]
+fn who_gets_in_and_out_while_all_is_lost_on_the_way_is_heard_to_once_it_is_not() {
+    over_seeds(4, gets_in_and_out_over_outages);
+}
+
+fn gets_in_and_out_over_outages() {
+    let mut played = two_in_a_yard("");
+
+    for sits_after in [true, false] {
+        played.meets_an_outage(FAR_OFF, LONGER_THAN_EVERY_TELLING_OF_A_STEP, |played| {
+            taps(played, Pressed::KeyE);
+
+            assert_eq!(sits(&played.guest, "someone-2"), sits_after);
+        });
+
+        for _ in 0..90 {
+            played.frame();
+
+            assert_eq!(sits(&played.guest, "someone-2"), sits_after);
+        }
+
+        assert_eq!(sits(&played.host, "someone-2"), sits_after);
+        assert!(
+            apart(&played, "someone-2") < 5e-3,
+            "{}",
+            apart(&played, "someone-2")
+        );
+    }
+}
+
+#[test]
+fn who_gets_in_and_out_again_within_one_outage_stands_beside_the_car_on_both_ends() {
+    let mut played = two_in_a_yard("");
+
+    let from = place(&played.host, "someone-2");
+
+    played.meets_an_outage(FAR_OFF, LONGER_THAN_EVERY_TELLING_OF_A_STEP, |played| {
+        taps(played, Pressed::KeyE);
+        played.frames(6);
+        taps(played, Pressed::KeyE);
+    });
+    played.frames(120);
+
+    for game in [&played.host, &played.guest] {
+        assert!(!sits(game, "someone-2"));
+        assert!(place(game, "someone-2").distance(from) > 1e-3);
+    }
+
+    assert!(apart(&played, "someone-2") < 5e-3);
 }
 
 #[test]

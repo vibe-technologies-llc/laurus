@@ -44,7 +44,13 @@ impl Queued {
         }
 
         while self.waiting.len() > MOST_WAITING {
-            self.waiting.pop_front();
+            let left_out = self
+                .waiting
+                .iter()
+                .position(|step| !step.must_be_heard())
+                .unwrap_or(0);
+
+            self.waiting.remove(left_out);
         }
     }
 
@@ -100,7 +106,7 @@ mod tests {
         MOST_OWED, MOST_WAITING, OWED_FOR_A_CLOCK_THAT_RUNS_FASTER, Queued, STEPS_LOOKED_BACK_ON,
         WAIT_BEFORE_ONE_IS_TAKEN,
     };
-    use crate::net::input::Stepped;
+    use crate::net::input::{Gets, Stepped};
 
     fn steps(numbers: impl IntoIterator<Item = u32>) -> Vec<Stepped> {
         numbers
@@ -155,6 +161,25 @@ mod tests {
         }
 
         assert!((sent - queued.last_taken.number) as usize <= WAIT_BEFORE_ONE_IS_TAKEN + 1);
+    }
+
+    #[test]
+    fn what_must_be_heard_is_taken_though_more_waits_than_there_is_room_for() {
+        let mut queued = Queued::default();
+        let gets_in = Stepped {
+            number: 1,
+            gets: Some(Gets::In),
+            ..Stepped::default()
+        };
+
+        queued.hears(vec![gets_in]);
+        queued.hears(steps(2..=100));
+
+        assert_eq!(queued.waiting.len(), MOST_WAITING);
+
+        let first = queued.takes();
+
+        assert_eq!(first[0].gets, Some(Gets::In));
     }
 
     #[test]

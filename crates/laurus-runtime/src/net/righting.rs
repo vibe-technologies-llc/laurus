@@ -1,8 +1,8 @@
-use std::{collections::VecDeque, mem};
+use std::{collections::VecDeque, mem, time::Duration};
 
 use bevy_ecs::{
     change_detection::DetectChangesMut,
-    entity::{Entity, EntityHashMap},
+    entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::{ChildOf, Children},
     resource::Resource,
     world::World,
@@ -26,6 +26,8 @@ use crate::{
 
 const MOST_REMEMBERED: usize = 180;
 const MOST_STEPS_DRIVEN_AGAIN: usize = 40;
+const EVEN_ANSWERS_UNTIL_WHAT_IS_SHOVED_LIES_AS_IT_WILL: u8 = 2;
+const MOST_ANSWERS_A_SHOVED_THING_WAITS_FOR: u8 = 10;
 const METRES_THAT_ARE_THE_SAME: f64 = 1e-3;
 const METRES_A_SECOND_THAT_ARE_THE_SAME: f64 = 1e-2;
 const DEGREES_THAT_ARE_THE_SAME: f32 = 0.02;
@@ -72,10 +74,24 @@ struct Off {
     turned: Quat,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Answered {
+    after: After,
+    evenly: u8,
+    waited: u8,
+}
+
 #[derive(Debug, Default, Resource)]
 pub struct Taken {
     remembered: VecDeque<Remembered>,
     off: EntityHashMap<Off>,
+    answered_last: Option<Answered>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct After {
+    pub at: u32,
+    pub number: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +107,47 @@ impl Default for Off {
             by: DVec3::ZERO,
             turned: Quat::IDENTITY,
         }
+    }
+}
+
+impl Answered {
+    const fn first(after: After) -> Self {
+        Self {
+            after,
+            evenly: EVEN_ANSWERS_UNTIL_WHAT_IS_SHOVED_LIES_AS_IT_WILL,
+            waited: 0,
+        }
+    }
+
+    fn followed_by(self, after: After) -> Self {
+        let passed = Duration::from_millis(after.at.saturating_sub(self.after.at).into());
+        let steps_passed = (passed.as_secs_f64() / STEP.as_secs_f64()).round();
+        let steps_taken = after.number.saturating_sub(self.after.number);
+        let waited = if self.tells_of_what_is_shoved() {
+            0
+        } else {
+            self.waited
+        };
+
+        let next = Self {
+            after,
+            evenly: if steps_passed == f64::from(steps_taken) {
+                self.evenly.saturating_add(1)
+            } else {
+                0
+            },
+            waited,
+        };
+
+        Self {
+            waited: waited + u8::from(!next.tells_of_what_is_shoved()),
+            ..next
+        }
+    }
+
+    const fn tells_of_what_is_shoved(&self) -> bool {
+        self.evenly >= EVEN_ANSWERS_UNTIL_WHAT_IS_SHOVED_LIES_AS_IT_WILL
+            || self.waited >= MOST_ANSWERS_A_SHOVED_THING_WAITS_FOR
     }
 }
 
@@ -181,6 +238,36 @@ impl Remembered {
         walked && answer.stood.walks.is_some() && answer.sits_in.is_none()
     }
 
+    fn who_shoves_and_what(&self, world: &World, answers: &[Answer]) -> EntityHashSet {
+        let is_shoved = |entity: Entity| {
+            let goes_loose = self
+                .things
+                .get(&entity)
+                .is_some_and(|kept| kept.goes.is_some());
+
+            goes_loose
+                && !tied_to_as_it_went(world, entity, &self.things)
+                    .iter()
+                    .any(|one| is_driven(world, *one))
+        };
+        let shoved: EntityHashSet = answers
+            .iter()
+            .map(|answer| answer.entity)
+            .filter(|entity| is_shoved(*entity))
+            .collect();
+
+        if shoved.is_empty() {
+            return shoved;
+        }
+
+        let who_shoves = answers
+            .iter()
+            .filter(|answer| self.walks_on_as_told(answer))
+            .map(|answer| answer.entity);
+
+        shoved.into_iter().chain(who_shoves).collect()
+    }
+
     fn where_loose_things_stood(&self) -> EntityHashMap<Place> {
         self.things
             .iter()
@@ -209,8 +296,14 @@ impl Taken {
         }
     }
 
-    pub fn is_answered(world: &mut World, number: u32, answers: &[Answer]) {
+    pub fn is_answered(world: &mut World, after: After, answers: &[Answer]) {
         let mut taken = world.resource_mut::<Self>();
+        let After { number, .. } = after;
+        let answered = taken
+            .answered_last
+            .map_or_else(|| Answered::first(after), |last| last.followed_by(after));
+
+        taken.answered_last = Some(answered);
 
         while taken
             .remembered
@@ -230,8 +323,16 @@ impl Taken {
 
         let mut remembered = mem::take(&mut taken.remembered);
 
+        let waits = !answered.tells_of_what_is_shoved();
+        let is_put_off = waits.then(|| remembered[0].who_shoves_and_what(world, answers));
+
         let (walks_on, others): (Vec<&Answer>, Vec<&Answer>) = answers
             .iter()
+            .filter(|answer| {
+                is_put_off
+                    .as_ref()
+                    .is_none_or(|put_off| !put_off.contains(&answer.entity))
+            })
             .partition(|answer| remembered[0].walks_on_as_told(answer));
 
         as_long_as_a_step(world, |world| {

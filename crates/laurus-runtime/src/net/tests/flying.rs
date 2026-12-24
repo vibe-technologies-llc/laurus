@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use glam::{DVec3, Vec3};
 use laurus_physics::{Body, Solid};
 use laurus_platform::{Key as Pressed, Press};
@@ -9,7 +11,7 @@ use super::{
     played::{Played, at, begun, entity, floor, id, place, presses, someone},
 };
 use crate::{
-    game::{Bound, Seat},
+    game::{Bound, Game, Seat},
     person::{nobody_flies, stands_where_one_flew},
     regions::LooksFrom,
 };
@@ -112,6 +114,40 @@ fn who_joined_flies_sees_what_is_there_and_stands_where_they_land_at_once_and_on
     assert!(there.x > 881.0, "{there}");
     assert!(here.distance(there) < 2e-3, "{here} {there}");
     assert!(entity(&played.guest, "crate").is_some());
+}
+
+#[test]
+fn who_lands_while_all_is_lost_on_the_way_stands_there_on_the_host_once_it_is_not() {
+    for takes_off_unheard in [false, true] {
+        let mut played = two_who_may_fly();
+        let ahead = DVec3::new(60.0, 1.6, 4.0);
+        let is_there = |game: &Game| place(game, "someone-2").distance(ahead) < 2.0;
+
+        if !takes_off_unheard {
+            takes_off(&mut played, ahead);
+            played.frames(60);
+        }
+
+        played.meets_an_outage(FAR_OFF, Duration::from_millis(400), |played| {
+            if takes_off_unheard {
+                takes_off(played, ahead);
+                played.frames(8);
+            }
+
+            lands(played, ahead);
+        });
+
+        for _ in 0..90 {
+            played.frame();
+
+            assert!(is_there(&played.guest), "{takes_off_unheard}");
+        }
+
+        let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-2"));
+
+        assert!(is_there(&played.host), "{takes_off_unheard} {there}");
+        assert!(here.distance(there) < 2e-3, "{here} {there}");
+    }
 }
 
 #[test]

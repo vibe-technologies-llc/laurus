@@ -146,6 +146,61 @@ fn no_more_than_the_last_few_steps_are_told_and_none_that_asked_for_other_action
 }
 
 #[test]
+fn what_must_be_heard_is_told_beside_the_last_few_steps_until_it_is_too_long_ago() {
+    let nothing = |number| step(number, Holds::new(), Does::Nothing);
+    let gets = |number, gets| Stepped {
+        gets: Some(gets),
+        ..nothing(number)
+    };
+    let shifts = step(
+        7,
+        Holds::new(),
+        Does::Drives(Levers::of(
+            &Hands {
+                shifts: 1,
+                ..Hands::default()
+            },
+            Looks::default(),
+        )),
+    );
+    let lands = Stepped {
+        lands: Some(DVec3::new(4.0, 0.0, -2.5)),
+        ..nothing(9)
+    };
+    let last = (60..66).map(nothing);
+
+    let kept = [gets(3, Gets::In), shifts, gets(8, Gets::Out), lands];
+    let told: Vec<Stepped> = kept.iter().cloned().chain(last.clone()).collect();
+    let and_more: Vec<Stepped> = [gets(1, Gets::Out), nothing(2)]
+        .into_iter()
+        .chain(told.clone())
+        .collect();
+
+    assert_eq!(read(&written(&told).bytes), Ok(told.clone()));
+    assert_eq!(read(&written(&and_more).bytes), Ok(told));
+    assert_eq!(
+        read(&written(&last.clone().collect::<Vec<_>>()).bytes),
+        Ok(last.collect())
+    );
+}
+
+#[test]
+fn what_must_be_heard_is_told_though_other_actions_were_asked_for_by_then() {
+    let gets_in = Stepped {
+        gets: Some(Gets::In),
+        ..step(1, holds(&[("hop", hop(true, 1, [0.0; 2]))]), Does::Nothing)
+    };
+    let asked_since = holds(&[("steer", hop(false, 0, [0.0; 2]))]);
+
+    let read_back = read(&written(&[gets_in, step(2, asked_since.clone(), Does::Nothing)]).bytes)
+        .expect("what was written");
+
+    assert_eq!(read_back.len(), 2);
+    assert_eq!(read_back[0].gets, Some(Gets::In));
+    assert!(read_back.iter().all(|step| step.holds == asked_since));
+}
+
+#[test]
 fn what_cannot_be_told_is_left_out_and_what_is_beyond_bounds_is_brought_within_them() {
     let long = "a".repeat(65);
     let many: Vec<String> = (0..=MOST_ACTIONS).map(|n| format!("a{n}")).collect();
@@ -251,13 +306,39 @@ fn broken_input_is_refused_for_what_is_wrong_with_it() {
             message(&[], 1, 1, &[0, 1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0]),
             Garbled::TooFar,
         ),
+        (one(&[0, 1, 0, 0, 9]), Garbled::TooManySteps { steps: 9 }),
+    ];
+
+    let beside_step_nine = |earlier: &[u8]| message(&[], 1, 9, &[&[0, 0], earlier].concat());
+    let refused_beside_the_last = [
+        (beside_step_nine(&[0]), Garbled::TooManySteps { steps: 0 }),
+        (beside_step_nine(&[5]), Garbled::TooManySteps { steps: 5 }),
+        (beside_step_nine(&[1, 2]), SHORT),
+        (beside_step_nine(&[1, 2, 1, 0]), Garbled::Flags(1)),
+        (beside_step_nine(&[1, 2, 12, 0]), Garbled::Flags(12)),
         (
-            one(&[0, 1, 0, 0, 9]),
+            beside_step_nine(&[1, 0, 4, 0]),
+            Garbled::OutOfOrder { number: 9 },
+        ),
+        (
+            beside_step_nine(&[1, 9, 4, 0]),
+            Garbled::OutOfOrder { number: 0 },
+        ),
+        (
+            beside_step_nine(&[2, 3, 4, 0, 3, 8, 0]),
+            Garbled::OutOfOrder { number: 6 },
+        ),
+        (
+            beside_step_nine(&[1, 3, 0, 0]),
+            Garbled::NothingThatMustBeHeard { number: 6 },
+        ),
+        (
+            beside_step_nine(&[1, 2, 4, 0, 9]),
             Garbled::Unpacking(Unpacking::Trailing { bytes: 1 }),
         ),
     ];
 
-    for (bytes, garbled) in refused {
+    for (bytes, garbled) in refused.into_iter().chain(refused_beside_the_last) {
         assert_eq!(read(&bytes), Err(garbled), "{bytes:?}");
     }
 }

@@ -215,7 +215,7 @@ impl ByOne {
             Does::Nothing | Does::Walks(_) | Does::Drives(_) | Does::Flies(_) => None,
         };
 
-        if flew
+        if (flew || may_fly)
             && let (Some(figure), Some(lands)) = (figure, step.lands)
             && let Some(mut place) = world.get_mut::<Place>(figure)
             && place.at != lands.to_array()

@@ -13,6 +13,7 @@ pub type Holds = BTreeMap<Word, FromAfar>;
 pub const MOST_ACTIONS: usize = 64;
 pub const MOST_NAME_BYTES: usize = 64;
 pub const MOST_STEPS_TOLD: usize = 6;
+pub const MOST_TOLD_UNTIL_HEARD: usize = 4;
 pub const FARTHEST: f32 = 1.0e4;
 pub const ROOM: usize = PART_BYTES - 1;
 
@@ -48,7 +49,9 @@ const SHIFTS_DOWN: u8 = 1 << 7;
 const PARTS_OF_A_LEVER: f32 = 127.0;
 const PARTS_OF_A_METRE_FLOWN: f64 = 1024.0;
 const BYTES_OF_AN_ACTION: usize = 10;
-const BYTES_BESIDE_THE_ACTIONS: usize = 64;
+const BYTES_OF_A_STEP_WITHOUT_ITS_ACTIONS: usize = 64;
+const BYTES_BESIDE_THE_ACTIONS: usize =
+    BYTES_OF_A_STEP_WITHOUT_ITS_ACTIONS * (1 + MOST_TOLD_UNTIL_HEARD);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Garbled {
@@ -57,6 +60,8 @@ pub enum Garbled {
     TooMany { actions: u8 },
     TooManySteps { steps: u8 },
     BeforeTheFirst { number: u32, steps: u8 },
+    OutOfOrder { number: u32 },
+    NothingThatMustBeHeard { number: u32 },
     NameLength { bytes: u8 },
     NotAWord,
     Twice,
@@ -122,6 +127,12 @@ pub struct Stepped {
 impl From<Unpacking> for Garbled {
     fn from(source: Unpacking) -> Self {
         Self::Unpacking(source)
+    }
+}
+
+impl Stepped {
+    pub fn must_be_heard(&self) -> bool {
+        self.gets.is_some() || self.lands.is_some() || self.does.shifts()
     }
 }
 
@@ -350,6 +361,13 @@ impl Does {
         }
     }
 
+    const fn shifts(&self) -> bool {
+        match self {
+            Self::Drives(levers) => levers.shifts != 0,
+            Self::Nothing | Self::Walks(_) | Self::Flies(_) => false,
+        }
+    }
+
     pub const fn walks(&self) -> Option<&Wish> {
         match self {
             Self::Walks(wish) => Some(wish),
@@ -391,6 +409,12 @@ impl Does {
             FLIES => Flight::unpacked(bytes).map(Self::Flies),
             _ => Ok(Self::Nothing),
         }
+    }
+}
+
+fn landing_packed(lands: Option<DVec3>, into: &mut Vec<u8>) {
+    for along in lands.iter().flat_map(DVec3::to_array) {
+        into.extend_from_slice(&along.to_le_bytes());
     }
 }
 
@@ -463,6 +487,27 @@ fn names_told(holds: &Holds) -> Vec<&Word> {
         .collect()
 }
 
+fn flags_of_what_must_be_heard(step: &Stepped) -> u8 {
+    flag(GETS_IN, step.gets == Some(Gets::In))
+        | flag(GETS_OUT, step.gets == Some(Gets::Out))
+        | flag(LANDS, step.lands.is_some())
+}
+
+fn told_until_heard_packed(earlier: &[&Stepped], first: u32, into: &mut Vec<u8>) {
+    if earlier.is_empty() {
+        return;
+    }
+
+    into.push(earlier.len() as u8);
+
+    for step in earlier {
+        into.pack_count((first - step.number).into());
+        into.push(flags_of_what_must_be_heard(step));
+        step.does.packed(into);
+        landing_packed(step.lands, into);
+    }
+}
+
 fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
     let mut bytes = vec![names.len() as u8];
 
@@ -488,9 +533,7 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
         bytes.push(
             flag(HOLDS_THE_SAME, holds_the_same)
                 | flag(DOES_THE_SAME, does_the_same)
-                | flag(GETS_IN, step.gets == Some(Gets::In))
-                | flag(GETS_OUT, step.gets == Some(Gets::Out))
-                | flag(LANDS, step.lands.is_some())
+                | flags_of_what_must_be_heard(step)
                 | flag(SKIPS, step.skips.is_some()),
         );
 
@@ -504,9 +547,7 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
             step.does.packed(&mut bytes);
         }
 
-        for along in step.lands.iter().flat_map(DVec3::to_array) {
-            bytes.extend_from_slice(&along.to_le_bytes());
-        }
+        landing_packed(step.lands, &mut bytes);
 
         if let Some(skips) = step.skips {
             bytes.pack_count(skips.into());
@@ -516,6 +557,13 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
     }
 
     bytes
+}
+
+fn newest_that_must_be_heard(earlier: &[Stepped]) -> Vec<&Stepped> {
+    let all: Vec<&Stepped> = earlier.iter().filter(|step| step.must_be_heard()).collect();
+    let left_out = all.len().saturating_sub(MOST_TOLD_UNTIL_HEARD);
+
+    all[left_out..].to_vec()
 }
 
 pub fn written(steps: &[Stepped]) -> Written {
@@ -530,13 +578,26 @@ pub fn written(steps: &[Stepped]) -> Written {
     let alike = steps
         .iter()
         .rev()
+        .zip((0..=newest.number).rev())
         .take(MOST_STEPS_TOLD)
-        .take_while(|step| step.holds.keys().eq(newest.holds.keys()))
+        .take_while(|(step, number)| {
+            step.number == *number && step.holds.keys().eq(newest.holds.keys())
+        })
         .count();
 
     let bytes = (1..=alike)
         .rev()
-        .map(|told| steps_packed(&names, &steps[steps.len() - told..]))
+        .map(|told| {
+            let (earlier, last) = steps.split_at(steps.len() - told);
+            let mut bytes = steps_packed(&names, last);
+
+            told_until_heard_packed(
+                &newest_that_must_be_heard(earlier),
+                last[0].number,
+                &mut bytes,
+            );
+            bytes
+        })
         .find(|bytes| bytes.len() <= ROOM)
         .unwrap_or_default();
 
@@ -577,6 +638,65 @@ fn names_unpacked(bytes: &mut Unpacked<'_>) -> Result<Vec<Word>, Garbled> {
     Ok(names)
 }
 
+fn gets_unpacked(flags: u8) -> Result<Option<Gets>, Garbled> {
+    match (flags & GETS_IN != 0, flags & GETS_OUT != 0) {
+        (true, true) => Err(Garbled::Flags(flags)),
+        (true, false) => Ok(Some(Gets::In)),
+        (false, true) => Ok(Some(Gets::Out)),
+        (false, false) => Ok(None),
+    }
+}
+
+fn landing_where_flagged(flags: u8, bytes: &mut Unpacked<'_>) -> Result<Option<DVec3>, Garbled> {
+    (flags & LANDS != 0)
+        .then(|| landing_unpacked(bytes))
+        .transpose()
+}
+
+fn told_until_heard_unpacked(
+    first: &Stepped,
+    bytes: &mut Unpacked<'_>,
+) -> Result<Vec<Stepped>, Garbled> {
+    let count = bytes.byte()?;
+
+    if count == 0 || usize::from(count) > MOST_TOLD_UNTIL_HEARD {
+        return Err(Garbled::TooManySteps { steps: count });
+    }
+
+    let mut earlier: Vec<Stepped> = Vec::with_capacity(count.into());
+
+    for _ in 0..count {
+        let number = first.number.saturating_sub(bytes.small_count()?);
+        let flags = bytes.byte()?;
+        let comes_after = earlier.last().map_or(0, |before| before.number);
+
+        if flags & !(GETS_IN | GETS_OUT | LANDS) != 0 {
+            return Err(Garbled::Flags(flags));
+        }
+
+        if number <= comes_after || number >= first.number {
+            return Err(Garbled::OutOfOrder { number });
+        }
+
+        let step = Stepped {
+            number,
+            holds: first.holds.clone(),
+            gets: gets_unpacked(flags)?,
+            does: Does::unpacked(bytes)?,
+            lands: landing_where_flagged(flags, bytes)?,
+            skips: None,
+        };
+
+        if !step.must_be_heard() {
+            return Err(Garbled::NothingThatMustBeHeard { number });
+        }
+
+        earlier.push(step);
+    }
+
+    Ok(earlier)
+}
+
 pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
     if bytes.len() > ROOM {
         return Err(Garbled::TooLong { bytes: bytes.len() });
@@ -606,12 +726,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
         let before = steps.last();
 
         let copies = flags & (HOLDS_THE_SAME | DOES_THE_SAME) != 0;
-        let gets = match (flags & GETS_IN != 0, flags & GETS_OUT != 0) {
-            (true, true) => return Err(Garbled::Flags(flags)),
-            (true, false) => Some(Gets::In),
-            (false, true) => Some(Gets::Out),
-            (false, false) => None,
-        };
+        let gets = gets_unpacked(flags)?;
 
         if flags & !EVERY_FLAG != 0 || copies && before.is_none() {
             return Err(Garbled::Flags(flags));
@@ -629,11 +744,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
             Some(before) if flags & DOES_THE_SAME != 0 => before.does,
             _ => Does::unpacked(&mut bytes)?,
         };
-        let lands = if flags & LANDS == 0 {
-            None
-        } else {
-            Some(landing_unpacked(&mut bytes)?)
-        };
+        let lands = landing_where_flagged(flags, &mut bytes)?;
         let skips = if flags & SKIPS == 0 {
             None
         } else {
@@ -650,9 +761,15 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
         });
     }
 
-    bytes.ended()?;
+    let mut all = match steps.first() {
+        Some(first) if !bytes.is_over() => told_until_heard_unpacked(first, &mut bytes)?,
+        _ => Vec::new(),
+    };
 
-    Ok(steps)
+    bytes.ended()?;
+    all.append(&mut steps);
+
+    Ok(all)
 }
 
 pub fn seat_written(plays: Option<Player>) -> [u8; 1] {

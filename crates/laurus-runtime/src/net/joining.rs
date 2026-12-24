@@ -26,7 +26,7 @@ use crate::{
         leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
         limbs::limbs_read,
         moves::{Garbled, Moves},
-        righting::{Answer, Taken},
+        righting::{After, Answer, Taken},
         rolls::rolls_read,
         stood::{Stood, stood_read},
         tides,
@@ -46,6 +46,7 @@ pub(super) struct Joined {
     pub(super) steps: VecDeque<Stepped>,
     pub(super) steps_taken: u32,
     pub(super) steps_told: u32,
+    pub(super) steps_answered: u32,
     pub(super) has_stepped: bool,
     pub(super) since_a_step: Duration,
     pub(super) figure: Option<Entity>,
@@ -267,6 +268,7 @@ impl Net {
 
             STANDS => match (stood_as_told(rest), &mut joined.follower) {
                 (Ok((at, (after, stood))), Some(follower)) => {
+                    joined.steps_answered = after;
                     follower.hears_the_time(at);
 
                     let answers: Vec<Answer> = stood
@@ -282,7 +284,7 @@ impl Net {
                         })
                         .collect();
 
-                    Taken::is_answered(world, after, &answers);
+                    Taken::is_answered(world, After { at, number: after }, &answers);
                 }
 
                 (Ok(_), None) => {}
@@ -301,6 +303,7 @@ impl Net {
             SEAT => match seat_read(rest) {
                 Ok(seat) => {
                     joined.plays = seat;
+                    joined.steps_answered = joined.steps_taken;
                     joined.figure = None;
                     Led::is_let_go(world);
 
@@ -441,6 +444,7 @@ impl Joined {
             steps: VecDeque::new(),
             steps_taken: 0,
             steps_told: 0,
+            steps_answered: 0,
             has_stepped: false,
             since_a_step: Duration::ZERO,
             figure: None,
@@ -482,10 +486,23 @@ impl Joined {
 
         self.steps.push_back(step.clone());
 
-        while self.steps.len() > input::MOST_STEPS_TOLD {
-            self.steps.pop_front();
-        }
+        self.lets_go_of_steps_told_enough();
 
         step
+    }
+
+    fn lets_go_of_steps_told_enough(&mut self) {
+        let before_the_last_few = self
+            .steps_taken
+            .saturating_sub(input::MOST_STEPS_TOLD as u32);
+        let answered = self.steps_answered;
+
+        self.steps.retain(|step| {
+            step.number > before_the_last_few || step.must_be_heard() && step.number > answered
+        });
+
+        while self.steps.len() > input::MOST_STEPS_TOLD + input::MOST_TOLD_UNTIL_HEARD {
+            self.steps.pop_front();
+        }
     }
 }

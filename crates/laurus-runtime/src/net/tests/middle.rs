@@ -20,6 +20,16 @@ pub const FAR_OFF: Conditions = Conditions {
     ..FOUL
 };
 
+pub const fn with_an_outage(over: Conditions, after: Duration, lasts: Duration) -> Conditions {
+    Conditions {
+        outages: Outages {
+            each_lasts: lasts,
+            every: after,
+        },
+        ..over
+    }
+}
+
 pub struct Middle {
     socket: UdpSocket,
     host: SocketAddr,

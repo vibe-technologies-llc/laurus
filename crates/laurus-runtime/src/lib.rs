@@ -255,9 +255,9 @@ pub use crate::{
     music::{Layer, Music},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
-    net::{Heard as HeardOverTheNetwork, Net, PORT, Role, Shared},
+    net::{Heard as HeardOverTheNetwork, Measured, Net, PORT, Role, Shared},
     on_show::OnShow,
-    overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
+    overseer::{Another, Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
     packs::{
         MANIFEST, MadeAPack, PACKS, is_a_pack, is_cooked, manifest_of, name_of_a_pack, pack_made,
         packs_in,

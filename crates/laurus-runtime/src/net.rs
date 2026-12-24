@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    net::SocketAddr,
+    fmt,
+    net::{Ipv4Addr, SocketAddr},
     time::{Duration, Instant},
 };
 
@@ -85,6 +86,7 @@ pub enum Role {
     Hosts {
         port: u16,
     },
+    HostsThisMachine,
     HostsByCode {
         port: u16,
         rendezvous: SocketAddr,
@@ -109,6 +111,13 @@ impl Role {
 pub struct Heard {
     pub from: Option<PeerId>,
     pub says: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Measured {
+    pub player: Option<Player>,
+    pub there_and_back: Duration,
+    pub lost: f32,
 }
 
 enum Side {
@@ -146,6 +155,18 @@ pub struct Net {
     passed: Duration,
     last_told: Option<Duration>,
     unlike: Option<Unlike>,
+    is_measured_beside: bool,
+}
+
+impl fmt::Display for Measured {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{} ms there and back, {:.1}% lost",
+            self.there_and_back.as_millis(),
+            self.lost * 100.0
+        )
+    }
 }
 
 fn said(bytes: &[u8]) -> Option<(u8, &[u8])> {
@@ -156,8 +177,10 @@ fn message(kind: u8, bytes: &[u8]) -> Vec<u8> {
     [&[kind][..], bytes].concat()
 }
 
-fn unspecified_toward(address: SocketAddr, port: u16) -> SocketAddr {
+fn whence_one_calls(address: SocketAddr, port: u16) -> SocketAddr {
     match address {
+        SocketAddr::V4(at) if at.ip().is_loopback() => SocketAddr::from((*at.ip(), port)),
+        SocketAddr::V6(at) if at.ip().is_loopback() => SocketAddr::from((*at.ip(), port)),
         SocketAddr::V4(_) => SocketAddr::from(([0, 0, 0, 0], port)),
         SocketAddr::V6(_) => SocketAddr::from(([0_u16; 8], port)),
     }
@@ -184,15 +207,16 @@ impl Net {
     pub fn of(role: Role, key: Key) -> Result<Self> {
         let bound_at = match role {
             Role::Hosts { port } => SocketAddr::from(([0, 0, 0, 0], port)),
-            Role::HostsByCode { port, rendezvous } => unspecified_toward(rendezvous, port),
-            Role::Joins { at, .. } => unspecified_toward(at, 0),
-            Role::JoinsByCode { rendezvous, .. } => unspecified_toward(rendezvous, 0),
+            Role::HostsThisMachine => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            Role::HostsByCode { port, rendezvous } => whence_one_calls(rendezvous, port),
+            Role::Joins { at, .. } => whence_one_calls(at, 0),
+            Role::JoinsByCode { rendezvous, .. } => whence_one_calls(rendezvous, 0),
         };
         let mut endpoint = Endpoint::bind(bound_at, key).map_err(network)?;
         let now = Instant::now();
 
         let (side, lobby) = match role {
-            Role::Hosts { .. } => (Side::hosting(), None),
+            Role::Hosts { .. } | Role::HostsThisMachine => (Side::hosting(), None),
 
             Role::HostsByCode { rendezvous, .. } => (
                 Side::hosting(),
@@ -244,16 +268,40 @@ impl Net {
             passed: Duration::ZERO,
             last_told: None,
             unlike: None,
+            is_measured_beside: false,
         })
     }
 
-    pub fn over(mut self, conditions: Conditions) -> Self {
-        self.goes_over(conditions, SEED_OF_A_BAD_NETWORK);
+    pub fn on_this_machine() -> Result<Self> {
+        Self::of(Role::HostsThisMachine, Key::new().map_err(network)?).map(Self::measured_beside)
+    }
+
+    pub fn that_joins(host: &Self) -> Result<Self> {
+        let role = Role::Joins {
+            at: host.address()?,
+            expects: Some(host.key()),
+        };
+
+        Self::of(role, Key::new().map_err(network)?).map(Self::measured_beside)
+    }
+
+    const fn measured_beside(mut self) -> Self {
+        self.is_measured_beside = true;
 
         self
     }
 
-    pub(crate) fn goes_over(&mut self, conditions: Conditions, seed: u64) {
+    pub fn over(mut self, conditions: Conditions) -> Self {
+        self.goes_over(conditions);
+
+        self
+    }
+
+    pub fn goes_over(&mut self, conditions: Conditions) {
+        self.goes_over_by(conditions, SEED_OF_A_BAD_NETWORK);
+    }
+
+    pub(crate) fn goes_over_by(&mut self, conditions: Conditions, seed: u64) {
         if conditions != Conditions::NONE {
             tracing::warn!(%conditions, "the network is made worse on purpose");
         }
@@ -273,6 +321,18 @@ impl Net {
 
     pub fn address(&self) -> Result<SocketAddr> {
         self.endpoint.address().map_err(network)
+    }
+
+    pub const fn key(&self) -> PublicKey {
+        self.endpoint.key().public()
+    }
+
+    pub fn leaves(&mut self) {
+        let now = self.now();
+
+        for peer in self.peers() {
+            self.endpoint.leave(peer, now);
+        }
     }
 
     pub const fn hosts(&self) -> bool {
@@ -338,18 +398,27 @@ impl Net {
         self.is_told_the_world() || matches!(self.side, Side::Alone { was_told: true })
     }
 
+    pub fn measured(&self) -> Vec<Measured> {
+        self.peers()
+            .into_iter()
+            .filter_map(|peer| {
+                Some(Measured {
+                    player: self.player_of(peer),
+                    there_and_back: self.endpoint.there_and_back(peer)?,
+                    lost: self.endpoint.lost_on_the_way_here(peer)?,
+                })
+            })
+            .collect()
+    }
+
     fn says_how_the_network_is(&self) -> String {
-        let measured = self.peers().into_iter().filter_map(|peer| {
-            let there_and_back = self.endpoint.there_and_back(peer)?.as_millis();
-            let lost = self.endpoint.lost_on_the_way_here(peer)? * 100.0;
-            let who = self
-                .player_of(peer)
+        let measured = self.measured().into_iter().map(|measured| {
+            let who = measured
+                .player
                 .map(|player| format!("player {}: ", player.number()))
                 .unwrap_or_default();
 
-            Some(format!(
-                "{who}{there_and_back} ms there and back, {lost:.1}% lost"
-            ))
+            format!("{who}{measured}")
         });
 
         measured.collect::<Vec<_>>().join("; ")
@@ -439,7 +508,7 @@ pub fn tells(world: &mut World) {
 
     net.coming.extend(coming);
 
-    if !net.peers().is_empty() {
+    if !net.peers().is_empty() && !net.is_measured_beside {
         the_engine_watches(world, WATCHED_AS, || net.says_how_the_network_is());
     }
 
