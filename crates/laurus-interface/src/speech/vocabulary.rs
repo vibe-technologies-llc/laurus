@@ -1,8 +1,11 @@
+mod amended;
+
 use std::{collections::BTreeMap, fmt};
 
 use laurus_scene::{Step, undated};
 use toml::{Table, Value};
 
+pub use self::amended::Said;
 use super::{
     language::Form,
     phrase::{NamesNoValue, Phrase},
@@ -14,8 +17,8 @@ pub const KIND: &str = "words";
 
 const STEPS: &[Step] = &[];
 const BY: &str = "by";
-const MOST_KEYS: usize = 1 << 17;
-const MOST_BYTES_OF_ONE: usize = 1 << 14;
+pub const MOST_KEYS: usize = 1 << 17;
+pub const MOST_BYTES_OF_ONE: usize = 1 << 14;
 const DEEPEST: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

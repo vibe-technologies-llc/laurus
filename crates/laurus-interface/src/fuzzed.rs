@@ -1,3 +1,5 @@
+use std::{collections::BTreeMap, sync::Arc};
+
 use bevy_ecs::world::World;
 use laurus_fuzz::{Fuzzer, Verdict};
 
@@ -7,9 +9,12 @@ use crate::{
     interface::Interface,
     parts::{Field, MOST_TYPED, Panel, Words},
     speech::{
-        Lack, Language, Saying, Speech, Tongue, Vocabulary,
+        Lack, Language, Said, Saying, Speech, Tongue, Vocabulary,
+        gettext::Catalogue,
         given::{Values, values_read, values_written},
         keys::Around,
+        language::Form,
+        made_up::MadeUp,
     },
     typed::{Caret, Composed, Written, after, before, put_in, word_after, word_at, word_before},
 };
@@ -236,10 +241,10 @@ fn a_table_of_any_words_is_said_in_any_language_or_refused() {
             return Verdict::REFUSED;
         };
 
-        let words = std::sync::Arc::new(words);
+        let words = Arc::new(words);
         let tongues = SPOKEN.map(|language| Tongue {
             language,
-            of_the_game: vec![std::sync::Arc::clone(&words)],
+            of_the_game: vec![Arc::clone(&words)],
             of_the_engine: None,
         });
         let speech = Speech::of(tongues.into(), None, [].into());
@@ -264,6 +269,140 @@ fn a_table_of_any_words_is_said_in_any_language_or_refused() {
         }
 
         speech.incomplete();
+
+        for made_up in MadeUp::ALL {
+            let speech = speech.speaking(Some(made_up.language()));
+
+            for key in words.keys() {
+                assert!(speech.says(key, &values).says.is_some(), "{key}");
+            }
+        }
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn a_table_of_any_words_is_written_into_and_says_that_too_or_refuses() {
+    let changes: BTreeMap<String, Said> = [
+        ("menu.play", Said::Plain("Graj \"{who}\"\n".to_owned())),
+        ("menu.more.words", Said::Plain("Więcej".to_owned())),
+        (
+            "coins.have",
+            Said::Counted {
+                by: None,
+                forms: [
+                    (Form::Few, "{coins} monety".to_owned()),
+                    (Form::Other, "{coins} monet".to_owned()),
+                ]
+                .into(),
+            },
+        ),
+    ]
+    .map(|(key, said)| (key.to_owned(), said))
+    .into();
+
+    Fuzzer::of_text(
+        [A_TABLE, ANOTHER_TABLE],
+        [
+            "\r\n",
+            "[menu.more]",
+            "[[coins]]",
+            "more.words = 3",
+            "\"menu.play\" = \"\"",
+            "'''",
+            "# a remark",
+            "few = \"x\",",
+            "{ }",
+        ],
+    )
+    .within(MOST_OF_A_TABLE)
+    .texts(|text| {
+        let Ok(before) = Vocabulary::read(text) else {
+            return Verdict::REFUSED;
+        };
+        let Ok(amended) = Vocabulary::amended(text, &changes, &[]) else {
+            return Verdict::REFUSED;
+        };
+
+        let after = Vocabulary::read(&amended).expect("a table");
+
+        for key in changes.keys() {
+            assert!(after.says(key).is_some(), "{key}");
+        }
+
+        for key in before.keys().filter(|key| !changes.contains_key(*key)) {
+            assert_eq!(before.says(key), after.says(key), "{key}");
+        }
+
+        assert_eq!(
+            Vocabulary::amended(&amended, &changes, &[]).ok(),
+            Some(amended)
+        );
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn a_catalogue_of_any_text_is_read_and_written_as_the_same_and_brought_in_or_refused() {
+    let words = Arc::new(Vocabulary::read(A_TABLE).expect("words"));
+    let speech = Speech::of(
+        vec![Tongue {
+            language: "en",
+            of_the_game: vec![words],
+            of_the_engine: None,
+        }],
+        None,
+        [].into(),
+    );
+    let keys = ["menu.play", "coins.have"].map(str::to_owned);
+
+    let mut translated = speech.taken_out("pl", "A game", &keys, None);
+
+    translated.entries[0].translated = vec!["Graj {who}".to_owned()];
+    translated.entries[1].translated = ["a", "b", "c", "d"].map(str::to_owned).into();
+    translated.entries[1].notes = vec![" Of gold.".to_owned()];
+    translated.entries[1].worded_before = Some(translated.entries[0].worded.clone());
+
+    Fuzzer::of_text(
+        [
+            speech.taken_out("en", "", &keys, None).written(),
+            translated.written(),
+        ],
+        [
+            "#, fuzzy\n",
+            "#| msgid \"",
+            "msgctxt \"",
+            "msgid_plural \"",
+            "msgstr[4] \"",
+            "\\x7f",
+            "\\177",
+            "\\\\",
+            "\"\n\"",
+            "{",
+        ],
+    )
+    .no_larger_than(1 << 14)
+    .texts(|text| {
+        let Ok(read) = Catalogue::read(text) else {
+            return Verdict::REFUSED;
+        };
+
+        assert_eq!(Catalogue::read(&read.written()).ok().as_ref(), Some(&read));
+
+        for language in SPOKEN {
+            let brought = speech.brought_in(language, &read);
+
+            if let Ok(table) = Vocabulary::amended(&Vocabulary::begun(), &brought.changes, &keys) {
+                let table = Vocabulary::read(&table).expect("a table");
+
+                assert_eq!(table.faults(), []);
+                assert_eq!(table.keys().count(), brought.changes.len());
+            }
+
+            speech.taken_out(language, "A game", &keys, Some(&read));
+        }
 
         Verdict::Taken
     });

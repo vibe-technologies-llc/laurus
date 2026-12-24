@@ -219,6 +219,12 @@ const FILMS: &[&str] = &[
     "the_pictures_of_any_bytes_are_told_to_a_card_soundly_or_not_at_all",
 ];
 const TABLES_OF_WORDS: &[&str] = &["a_table_of_any_words_is_said_in_any_language_or_refused"];
+const TABLES_WRITTEN_INTO: &[&str] = &[
+    "a_table_of_any_words_is_written_into_and_says_that_too_or_refuses",
+    "a_catalogue_of_any_text_is_read_and_written_as_the_same_and_brought_in_or_refused",
+];
+const CATALOGUES: &[&str] =
+    &["a_catalogue_of_any_text_is_read_and_written_as_the_same_and_brought_in_or_refused"];
 const VALUES_OF_WORDS: &[&str] =
     &["values_of_any_text_are_read_back_as_they_are_written_or_refused"];
 const SUBTITLES: &[&str] = &["subtitles_of_any_text_are_read_and_written_as_the_same_or_refused"];
@@ -441,12 +447,20 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(VALUES_OF_WORDS),
     ),
     (
+        "laurus-interface/src/speech/gettext.rs",
+        TriedBy(CATALOGUES),
+    ),
+    (
         "laurus-interface/src/speech/language.rs",
         TriedBy(TABLES_OF_WORDS),
     ),
     (
         "laurus-interface/src/speech/vocabulary.rs",
         TriedBy(TABLES_OF_WORDS),
+    ),
+    (
+        "laurus-interface/src/speech/vocabulary/amended.rs",
+        TriedBy(TABLES_WRITTEN_INTO),
     ),
     ("laurus-interface/src/typed.rs", TriedBy(WORDS)),
     ("laurus-pe/src/image.rs", TriedBy(LIBRARIES_OF_OTHERS)),

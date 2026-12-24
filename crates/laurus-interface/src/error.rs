@@ -1,3 +1,5 @@
+use crate::speech::gettext::Slip;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
@@ -9,6 +11,15 @@ pub enum Error {
     },
     #[error("it holds more than {most} keys")]
     TooManyKeys { most: usize },
+    #[error("line {line} {slip}")]
+    NoCatalogue { line: usize, slip: Slip },
+    #[error("it could not be read to be written into")]
+    NotWrittenInto {
+        #[source]
+        source: Box<toml_edit::TomlError>,
+    },
+    #[error("there is no room in it for the key `{key}`, whose name something else in it has")]
+    NoRoomFor { key: String },
 }
 
 #[cfg(test)]

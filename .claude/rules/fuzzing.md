@@ -89,6 +89,8 @@ its file to the list.
   handed the broken ones: neither is ours to break, and the check stands before the driver for that. The nodes a text may be made from are tried as a file, as what was
   copied, as edits one after another and as the text they come to, and so is the file of values it may read
   (`a_file_of_shared_values_of_any_text_is_read_and_written_as_the_same_or_refused`, `laurus-scene/src/fuzzed.rs`).
+- **What a translator sends is tried as a file and as what it comes to in a table** (`laurus-interface/src/fuzzed.rs`, `interface.md`): what is taken is written and read back as the same, and what of it is brought
+  in makes a table with nothing wrong in it. A table of any text that is written into says what was meant and all it said before, or is refused.
 - **An effect is tried as a file and run by hand** (`laurus-scene/src/fuzzed.rs`, `effects.md`): what is taken is written and read back as the
   same, and its emitters come to steps within their caps that give finite numbers, or are refused.
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system

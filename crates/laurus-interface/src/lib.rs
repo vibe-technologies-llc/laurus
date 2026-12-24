@@ -41,11 +41,13 @@ pub use crate::{
     signs::{Sign, Toward as SignToward},
     speech::{
         Answer, Fault, Gap, Incomplete, KIND as KIND_OF_WORDS, Lack, Language, MOST_BYTES_OF_WORDS,
-        OF_THE_ENGINE, Saying, Speech, Tongue, Unsaid, Vocabulary, Wrong,
+        OF_THE_ENGINE, Said, Saying, Speech, Tongue, Unsaid, Vocabulary, Wrong,
+        gettext::{Catalogue, MOST_BYTES_OF_A_CATALOGUE, Slip, has_a_rule as is_counted_by_a_rule},
         given::{Given, Values, values_read, values_written},
         keys::{Around, Keys, Shows},
         language::{ENGLISH, Form, Number, is_written_from_right_to_left},
         made_up::MadeUp,
+        translated::{Brought, Refused},
     },
     typed::{in_lines, on_one_line},
     worn::{

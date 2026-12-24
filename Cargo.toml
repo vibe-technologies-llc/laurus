@@ -208,6 +208,7 @@ toml = {
     default-features = false,
     features = ["std", "parse", "display", "serde"]
 }
+toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
 
 [profile.dev]
 opt-level = 1

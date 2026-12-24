@@ -248,20 +248,21 @@ fn what_a_language_lacks_beside_the_others_is_told_whole() {
     assert_eq!(
         told,
         [
-            Incomplete {
-                language: "en",
-                key: "coins.have".to_owned(),
-                gap: Gap::NamesAlone {
-                    name: "who".to_owned()
-                },
-            },
             gap("coins.have", Gap::WithoutForm { form: Form::Few }),
             gap("coins.have", Gap::WithoutForm { form: Form::Many }),
+            gap(
+                "coins.have",
+                Gap::LeavesOut {
+                    name: "who".to_owned(),
+                    beside: "en"
+                }
+            ),
             gap("menu.leave", Gap::Missing { instead: "en" }),
             gap(
                 "menu.play",
                 Gap::NamesAlone {
-                    name: "now".to_owned()
+                    name: "now".to_owned(),
+                    beside: "en"
                 }
             ),
         ]

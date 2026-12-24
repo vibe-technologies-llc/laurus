@@ -1,8 +1,10 @@
+pub mod gettext;
 pub mod given;
 pub mod keys;
 pub mod language;
 pub mod made_up;
 mod phrase;
+pub mod translated;
 mod vocabulary;
 
 use std::{
@@ -14,7 +16,7 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 
-pub use self::vocabulary::{Fault, KIND, MOST_BYTES_OF_WORDS, Saying, Vocabulary, Wrong};
+pub use self::vocabulary::{Fault, KIND, MOST_BYTES_OF_WORDS, Said, Saying, Vocabulary, Wrong};
 use self::{
     given::{Given, Values},
     keys::{KeysOf, Named, Writing, none_of_the_keys},
@@ -84,7 +86,8 @@ pub struct Answer {
 pub enum Gap {
     Missing { instead: Language },
     WithoutForm { form: Form },
-    NamesAlone { name: String },
+    NamesAlone { name: String, beside: Language },
+    LeavesOut { name: String, beside: Language },
     Wrong(Wrong),
 }
 
@@ -162,9 +165,13 @@ impl fmt::Display for Incomplete {
                 "`{key}` in `{language}` has no form called {}, which that language counts by",
                 form.name()
             ),
-            Gap::NamesAlone { name } => write!(
+            Gap::NamesAlone { name, beside } => write!(
                 formatter,
-                "`{key}` in `{language}` names the value `{name}`, which no other language does"
+                "`{key}` in `{language}` names the value `{name}`, which it does not in `{beside}`"
+            ),
+            Gap::LeavesOut { name, beside } => write!(
+                formatter,
+                "`{key}` in `{language}` leaves out the value `{name}`, which it names in `{beside}`"
             ),
             Gap::Wrong(wrong) => write!(formatter, "`{key}` in `{language}` {wrong}"),
         }
@@ -200,6 +207,16 @@ fn names_in(saying: &Saying) -> BTreeSet<&str> {
         .into_iter()
         .flat_map(Phrase::names)
         .collect()
+}
+
+fn names_of_the_rest_in(saying: &Saying) -> BTreeSet<&str> {
+    match saying {
+        Saying::Plain(phrase) => Some(phrase),
+        Saying::Counted { forms, .. } => forms.get(&Form::Other),
+    }
+    .into_iter()
+    .flat_map(Phrase::names)
+    .collect()
 }
 
 fn phrase_for<'a>(language: Language, saying: &'a Saying, values: &Values) -> Option<&'a Phrase> {
@@ -384,6 +401,15 @@ impl Speech {
             .collect()
     }
 
+    pub fn keys_said_by_the_game(&self) -> BTreeSet<&str> {
+        self.held
+            .tongues
+            .iter()
+            .flat_map(|tongue| &tongue.of_the_game)
+            .flat_map(|vocabulary| vocabulary.keys())
+            .collect()
+    }
+
     pub fn keys(&self) -> BTreeSet<&str> {
         self.held
             .tongues
@@ -444,12 +470,7 @@ impl Speech {
     }
 
     pub fn incomplete(&self) -> Vec<Incomplete> {
-        let spoken: Vec<&Tongue> = self
-            .held
-            .tongues
-            .iter()
-            .filter(|tongue| tongue.has_words_of_the_game())
-            .collect();
+        let as_it_is_made = self.speaking(None);
         let keys = self.keys();
 
         self.held
@@ -468,29 +489,25 @@ impl Speech {
                 let gaps = keys
                     .iter()
                     .filter(|_| tongue.has_words_of_the_game())
-                    .flat_map(|key| self.gaps_of(tongue, key, &spoken));
+                    .flat_map(|key| as_it_is_made.gaps_of(tongue, key));
 
                 wrong.chain(gaps).collect::<Vec<_>>()
             })
             .collect()
     }
 
-    fn gaps_of(&self, tongue: &Tongue, key: &str, spoken: &[&Tongue]) -> Vec<Incomplete> {
+    fn gaps_of(&self, tongue: &Tongue, key: &str) -> Vec<Incomplete> {
         let gap = |gap| Incomplete {
             language: tongue.language,
             key: key.to_owned(),
             gap,
         };
-        let elsewhere: Vec<&Saying> = spoken
-            .iter()
-            .filter(|other| other.language != tongue.language)
-            .filter_map(|other| other.says(key))
-            .collect();
+        let Some((beside, source)) = self.saying(key) else {
+            return Vec::new();
+        };
 
         let Some(saying) = tongue.says(key) else {
-            let instead = self.saying(key).map_or(ENGLISH, |(language, _)| language);
-
-            return vec![gap(Gap::Missing { instead })];
+            return vec![gap(Gap::Missing { instead: beside })];
         };
 
         let lacking: Vec<Form> = match saying {
@@ -500,23 +517,32 @@ impl Speech {
                 .filter(|form| !forms.contains_key(form))
                 .collect(),
         };
-        let named_elsewhere: BTreeSet<&str> = elsewhere
-            .iter()
-            .flat_map(|saying| names_in(saying))
+        let named = |name: &str| name.to_owned();
+        let alone: BTreeSet<String> = names_in(saying)
+            .difference(&names_in(source))
+            .copied()
+            .map(named)
             .collect();
-        let alone: Vec<&str> = names_in(saying)
-            .into_iter()
-            .filter(|name| !elsewhere.is_empty() && !named_elsewhere.contains(name))
+        let left_out: BTreeSet<String> = names_of_the_rest_in(source)
+            .difference(&names_of_the_rest_in(saying))
+            .copied()
+            .map(named)
             .collect();
 
         lacking
             .into_iter()
-            .map(|form| gap(Gap::WithoutForm { form }))
-            .chain(alone.into_iter().map(|name| {
-                gap(Gap::NamesAlone {
-                    name: name.to_owned(),
-                })
-            }))
+            .map(|form| Gap::WithoutForm { form })
+            .chain(
+                alone
+                    .into_iter()
+                    .map(|name| Gap::NamesAlone { name, beside }),
+            )
+            .chain(
+                left_out
+                    .into_iter()
+                    .map(|name| Gap::LeavesOut { name, beside }),
+            )
+            .map(gap)
             .collect()
     }
 }

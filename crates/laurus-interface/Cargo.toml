@@ -20,6 +20,7 @@ laurus-scene.workspace = true
 swash.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+toml_edit.workspace = true
 tracing.workspace = true
 ttf-parser.workspace = true
 unicode-bidi.workspace = true

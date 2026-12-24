@@ -145,6 +145,9 @@ How a language counts and writes numbers is **`icu_plurals`** and **`icu_decimal
 some hundred and fifty kilobytes of a program, and rules found in under a microsecond, so none are kept. Dates, sorting and
 the rest of ICU stay out. **`unicode-bidi`** says which way a letter runs and **`unicode-script`** which script it is of; both were in the tree
 already, through `cosmic-text`. Fluent was passed over: its files are a language of their own beside our TOML.
+**`toml_edit`** writes a changed word into a table and leaves every other byte as it was; it was in the tree already, through `bevy_ecs`, and stands on the parser `toml` stands on. It is for text a person wrote and
+a program amends, and no reader goes through it. Gettext's `.po` is read by us, some four hundred lines over text: of what crates.io has, `polib` 0.3 panics on a line cut
+short, drops the words an entry had before and says what is wrong as a text without its line, and `rspolib` 0.2 brings four crates along for folding and sorting lines.
 
 IES files of lamps are read by us (`asset.md`), some five hundred lines over text. Of what crates.io has, `eulumdat` 0.9 is kept up and reads them, but is AGPL-3.0, which nothing that ships an engine
 into other people's games can take, brings `anyhow`, XML and JSON along and turns all into a document of its own; `lidrs` 0.2 says no licence that is known and is about writing them; `ies` is an empty name.
