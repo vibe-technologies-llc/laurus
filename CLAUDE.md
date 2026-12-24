@@ -74,7 +74,7 @@ traded away: a picture that is wrong is a defect, a frame that is late is a defe
   (`platform.md`). These two have priority. **macOS, Android and iOS** are considered after them and hold nothing
   back meanwhile; no other platform is.
 
-`docs/ROADMAP.md` is the roadmap, **open work only**: it holds `Next` and points to
+`docs/ROADMAP.md` is the roadmap, **open work only**: it holds `Next`, while anything is next, and points to
 `FEATURES.md`, `DEFECTS.md`, `TESTING.md` and `COST.md` beside it, each of `## Category` headings of `- [S] Item`
 bullets, most to least important. The bracket is the complexity (`S`, `M`, `L`) and, where the
 entry is put off, `· deferred: <what it waits for>`. An entry is deferred or it is not; none belongs to a release.

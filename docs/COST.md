@@ -4,6 +4,7 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
 
 ## Rendering
 
+- [M] **What is mirrored on a wet street, lit by raster** (`render.md`, *Rasterized lighting*): `followed` takes 2.3 to 2.7 ms and `glimpsed` 0.3 to 0.7 in `scenes/street` at 1920x1080. More than half of a ray's cost was the light of the lamps on what it meets.
 - [M] **Culling that pays in open views** (`render.md`, *What is drawn*). Where little is hidden, looking for it costs more than it
   spares: 0.12 ms in the valley, and 0.28 ms over a hundred thousand things seen from 30 metres up. To be tried: the second
   pass left out where the last frames hid little.

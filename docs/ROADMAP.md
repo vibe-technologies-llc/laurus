@@ -1,6 +1,6 @@
 # Roadmap
 
-Open work only. `Next` is below; the rest is split by kind into the files beside this one, each
+Open work only, split by kind into the files beside this one, each
 of `## Category` headings of `- Item` bullets, most to least important within a category.
 
 | File | Holds |
@@ -27,9 +27,3 @@ what it waits for. An entry is deferred or it is not: none belongs to a release,
 Each entry says what is to be built, then what is already known about it: a decision taken, a
 fact measured on the development machine (an RX 9070 XT on RADV, KWin 6.8 on Wayland), or what
 hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
-
-## Next
-
-What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
-
-1. What is mirrored, lit by raster.
