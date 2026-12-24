@@ -367,8 +367,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **A sound of several files, further** (`sound.md`): two of several files that loop do not close on one another to the sample, since a frame begins the next; `play` with several files is counted on each machine by itself, so two
   players may hear different ones for one step; and in the inspector the files of the list cannot be put in another order, nor is there an entry of its own in the Add menu for `gives_way`.
-- [M] **Voices in the language that is spoken** (`interface.md`, *Words in every language*, `lips.md`): words and subtitles follow the language and sounds do not. The file of a language found beside a voice as its subtitles are, chosen apart from the language of
-  the words, with lips that follow, and an export that says which languages lack a voice.
+- [S] **Voices in two languages, listened to** (`sound.md`, *In the language that is spoken*): `scenes/speaks.toml` says its line in two by voices made in code. By ear, with voices of people: a line that goes over to another language in the middle, and
+  one that rings on past its cue.
+- [S] **Voices in languages, further** (`sound.md`, `cutscenes.md`): the Timeline does not show how far a line rings on past its cue, so whoever lays one out does not see that it runs into the next; a voice laid beside a film while it is open is heard once
+  the film is opened anew; and `voices` of `project.toml`, which an export goes by, has no row in the editor's project settings.
 - [S] **Layered music, listened to** (`music.md`): it is held to numbers and nobody has heard it. Cross-fades, the stinger and the sample on speakers and on headphones.
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
