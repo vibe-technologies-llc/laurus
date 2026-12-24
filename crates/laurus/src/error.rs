@@ -143,6 +143,9 @@ pub enum Error {
     #[error("{keys} of the keys translated were left out")]
     NotAllBroughtIn { keys: usize },
     #[cfg(target_os = "linux")]
+    #[error("{broken} of what was found is broken: named and not there, or not to be read")]
+    FoundBroken { broken: usize },
+    #[cfg(target_os = "linux")]
     #[error(transparent)]
     Runtime(#[from] laurus_runtime::Error),
     #[cfg(not(target_os = "linux"))]

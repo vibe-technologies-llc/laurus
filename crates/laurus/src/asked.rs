@@ -43,6 +43,7 @@ laurus rendezvous [--port n]
 laurus new <folder>
 laurus export [project] [--out folder]
 laurus cook [project]
+laurus check [project|scene]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code]
@@ -110,6 +111,13 @@ Cook makes ready everything a project needs, so that nothing is left to cook whe
 the models in its folder, and the models and pictures of the ground its scenes ask for. What is
 there already is not cooked again. One that fails is said and the rest goes on. What only a
 script names is not seen unless it is in the project's folder.
+
+Check says what is wrong in a project, one finding a line with its file and line: files, entities,
+clips, words and packs that are named and are not there, and files that do not read. With any of
+those it ends as a failure, for a machine to run. It also says, and does not fail for, files that nothing
+names, files that hold the same, and sounds and pictures finer than anything plays or shows. A name
+a script puts together as it runs is not known, so a file only reached so is said to be named by
+nothing; nothing is ever removed. A scene's file checks that scene and what it reaches alone.
 
 Sweep says what can go of the library everything cooked is kept in, and --remove frees it: what
 an older laurus cooked otherwise, textures no model names, and what was not used for so many
@@ -269,6 +277,10 @@ pub enum Asked {
 
     Cook {
         project: PathBuf,
+    },
+
+    Check {
+        what: PathBuf,
     },
 
     Mcp {
@@ -886,6 +898,10 @@ impl Asked {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
             }),
 
+            ["check", what @ ..] if what.len() <= 1 => Ok(Self::Check {
+                what: PathBuf::from(what.first().unwrap_or(&".")),
+            }),
+
             ["mcp", project @ ..] if project.len() <= 1 => Ok(Self::Mcp {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
             }),
@@ -1376,6 +1392,21 @@ mod tests {
         );
         assert!(matches!(
             asked("cook games/mine games/yours"),
+            Err(Error::OneWordTooMany { .. })
+        ));
+    }
+
+    #[test]
+    fn a_project_is_checked_where_one_stands_unless_it_or_a_scene_is_named() {
+        let checked = |what: &str| Asked::Check { what: what.into() };
+
+        assert_eq!(asked("check").expect("the project here"), checked("."));
+        assert_eq!(
+            asked("check scenes/yard.toml").expect("a scene by its file"),
+            checked("scenes/yard.toml")
+        );
+        assert!(matches!(
+            asked("check games/mine games/yours"),
             Err(Error::OneWordTooMany { .. })
         ));
     }

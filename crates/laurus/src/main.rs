@@ -1,4 +1,6 @@
 mod asked;
+#[cfg(target_os = "linux")]
+mod checking;
 mod error;
 #[cfg(target_os = "linux")]
 mod filming;
@@ -42,6 +44,7 @@ mod here {
 
     use crate::{
         asked::{Asked, SCENES},
+        checking::checked,
         error::{Error, Result},
         filming::{self, filming_of, grain_told},
         looking::Looking,
@@ -384,6 +387,7 @@ mod here {
                 }
             }
 
+            Asked::Check { what } => checked(&what)?,
             Asked::Cook { project } => cooked(&project)?,
             Asked::Words {
                 at,
