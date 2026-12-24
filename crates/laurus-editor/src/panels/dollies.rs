@@ -1,11 +1,17 @@
 use std::collections::BTreeMap;
 
 use egui::Stroke;
-use laurus_runtime::{Dolly, Stage};
-use laurus_scene::{Id, Part};
+use laurus_runtime::Stage;
+use laurus_scene::Id;
 
 use super::viewport::colour_around;
-use crate::{bench::Bench, camera::Camera, look, timing::dolly_of};
+use crate::{
+    bench::Bench,
+    camera::Camera,
+    curves::{curve_of, goes_along_a_curve},
+    look,
+    timing::dolly_of,
+};
 
 const MOST_DRAWN: usize = 64;
 
@@ -33,7 +39,7 @@ impl Dollies {
                 .scene()
                 .entities
                 .iter()
-                .filter(|(_, written)| written.parts.contains_key(Dolly::NAME))
+                .filter(|(_, written)| written.parts.keys().any(|part| goes_along_a_curve(part)))
                 .map(|(id, _)| id.clone())
                 .take(MOST_DRAWN)
                 .collect();
@@ -42,7 +48,12 @@ impl Dollies {
         let chosen: BTreeMap<Id, &Id> = bench
             .chosen
             .iter()
-            .filter_map(|id| Some((dolly_of(document, id)?, id)))
+            .filter_map(|id| {
+                Some((
+                    dolly_of(document, id).or_else(|| curve_of(document, id))?,
+                    id,
+                ))
+            })
             .collect();
 
         for id in &self.all {

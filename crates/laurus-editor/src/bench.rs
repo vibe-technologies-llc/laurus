@@ -27,6 +27,7 @@ use crate::{
     bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
     clipping::Clipping,
     coding::{Coding, Known, Sought, begun_as},
+    curves::{curve_of, goes_on_after, lays_a_curve},
     dock::{Pane, workspaces::Workspace},
     document::{
         Among, Document, Grid, Hand, OwnFile, Placing, Refusal, Stands, StillSaid, Texts,
@@ -1510,6 +1511,32 @@ impl Bench {
             && let Some(id) = document.add(like, written, among)
         {
             self.choose(&id, false);
+            self.scrolls_to_the_foremost = true;
+        }
+    }
+
+    pub fn adds_a_curve(&mut self, like: &str, written: Written) {
+        if let Some(document) = &mut self.document
+            && let Some(id) = lays_a_curve(document, like, written)
+        {
+            self.choose(&id, false);
+            self.scrolls_to_the_foremost = true;
+        }
+    }
+
+    pub fn has_a_curve_chosen(&self) -> bool {
+        self.document
+            .as_ref()
+            .zip(self.foremost.as_ref())
+            .is_some_and(|(document, foremost)| curve_of(document, foremost).is_some())
+    }
+
+    pub fn adds_a_point_to_the_curve(&mut self) {
+        if let Some(foremost) = self.foremost.clone()
+            && let Some(document) = &mut self.document
+            && let Some(point) = goes_on_after(document, &foremost)
+        {
+            self.choose(&point, false);
             self.scrolls_to_the_foremost = true;
         }
     }

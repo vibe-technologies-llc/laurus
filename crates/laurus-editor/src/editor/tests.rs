@@ -32,6 +32,7 @@ mod clips;
 mod coding;
 mod colours;
 mod corners;
+mod curves;
 mod decals;
 mod decorations;
 mod dragging;

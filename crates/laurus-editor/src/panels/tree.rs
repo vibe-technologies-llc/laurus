@@ -10,6 +10,7 @@ use crate::{
         CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, MOVE_DOWN, MOVE_UP, PASTE, SET_DOWN,
         SET_DOWN_ON_THE_SLOPE,
     },
+    curves::goes_along_a_curve,
     document::{Among, Document, Placed, called_anew},
     dragging::{Does, Load, Mark, Refused, Where, Would, below_the_rows},
     files::Kind,
@@ -83,7 +84,7 @@ struct Rowed {
 }
 
 fn kind_of(written: &Written) -> Option<&'static str> {
-    const FIRST_SAID: [&str; 46] = [
+    const FIRST_SAID: [&str; 48] = [
         "style",
         "cutscene",
         "dolly",
@@ -108,6 +109,8 @@ fn kind_of(written: &Written) -> Option<&'static str> {
         "opening",
         "gauge",
         "road",
+        "row",
+        "profile",
         "strewn",
         "ground",
         "region",
@@ -909,6 +912,8 @@ fn scrolls_near_an_edge(ui: &Ui, bench: &Bench) {
 pub const WEARS: &str = "Wear a material";
 pub const AS_IT_WAS_MADE: &str = "As it was made";
 
+pub const POINT_OF_A_CURVE: &str = "Another point of the curve";
+
 pub struct Addable {
     pub said: &'static str,
     pub icon: Icon,
@@ -930,7 +935,7 @@ const fn addable(
     }
 }
 
-pub const ADDABLE: [Addable; 15] = [
+pub const ADDABLE: [Addable; 17] = [
     addable("Empty", "entity", &[], Icon::Entity),
     addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
     addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
@@ -946,6 +951,13 @@ pub const ADDABLE: [Addable; 15] = [
         Icon::Fire,
     ),
     addable("Decal", "decal", &["decal"], Icon::Paint),
+    addable("Row along a curve", "row", &["row"], Icon::Tiles),
+    addable(
+        "Outline along a curve",
+        "outline",
+        &["profile"],
+        Icon::Dolly,
+    ),
     addable("Sound", "sound", &["sound"], Icon::Sound),
     addable("Music", "music", &["music"], Icon::Sound),
     addable("Cutscene", "cutscene", &["cutscene"], Icon::Timeline),
@@ -964,7 +976,11 @@ impl Addable {
             written.parts.entry((*part).to_owned()).or_default();
         }
 
-        bench.add(self.like, written);
+        if self.parts.iter().any(|part| goes_along_a_curve(part)) {
+            bench.adds_a_curve(self.like, written);
+        } else {
+            bench.add(self.like, written);
+        }
     }
 }
 
@@ -973,6 +989,10 @@ pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
         if ui.button((kind.icon.atom(), kind.said)).clicked() {
             kind.is_added(bench);
         }
+    }
+
+    if bench.has_a_curve_chosen() && ui.button((Icon::Dolly.atom(), POINT_OF_A_CURVE)).clicked() {
+        bench.adds_a_point_to_the_curve();
     }
 
     ui.separator();

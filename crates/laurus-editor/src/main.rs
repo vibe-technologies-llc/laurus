@@ -22,6 +22,8 @@ mod commands;
 #[cfg(target_os = "linux")]
 mod corners;
 #[cfg(target_os = "linux")]
+mod curves;
+#[cfg(target_os = "linux")]
 mod decorations;
 #[cfg(all(test, target_os = "linux"))]
 mod device;
