@@ -19,6 +19,7 @@ use crate::{
     shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
     stage::{Changed, Folders, Owed, begun_or_come_back, watched},
+    stories::StoryFiles,
     undrawn::{FollowedUndrawn, Undrawn, with_what_is_undrawn},
     voices::{VoicedIn, VoicesOfTheGame},
     watch::Watcher,
@@ -147,6 +148,8 @@ impl Scenario {
         }
 
         SharedValueFiles::within(roots.clone(), &Watcher::default()).lends_them_to(&mut game.world);
+        game.world
+            .insert_resource(StoryFiles::within(roots.clone(), &Watcher::default()));
 
         if let Some(undrawn) = &mut undrawn {
             undrawn.brings_what_is_written(&began.scene, &mut game.world)?;

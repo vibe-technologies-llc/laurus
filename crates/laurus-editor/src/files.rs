@@ -14,7 +14,9 @@ use std::{
 use laurus_asset::files;
 use laurus_core::{is_named_as_a_model, span};
 use laurus_runtime::{Language, MANIFEST, beside_each, is_a_table_of_words};
-use laurus_scene::{EffectFile, MaterialFile, SharedFile, name_of_a_made_clip};
+use laurus_scene::{
+    CastFile, EffectFile, MaterialFile, SharedFile, StoryFile, name_of_a_made_clip,
+};
 
 use crate::glyph::Icon;
 
@@ -42,6 +44,7 @@ pub enum Kind {
     Effect,
     Shader,
     Values,
+    Story,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,7 +96,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -108,6 +111,7 @@ impl Kind {
         Self::Effect,
         Self::Shader,
         Self::Values,
+        Self::Story,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -148,6 +152,7 @@ impl Kind {
             Self::Effect => "Effects",
             Self::Shader => "Shaders",
             Self::Values => "Shared values",
+            Self::Story => "Stories",
         }
     }
 
@@ -167,6 +172,7 @@ impl Kind {
             Self::Effect => "effect",
             Self::Shader => "shader",
             Self::Values => "file of shared values",
+            Self::Story => "story",
         }
     }
 
@@ -184,6 +190,7 @@ impl Kind {
             Self::Material => Icon::Ball,
             Self::Effect => Icon::Fire,
             Self::Values => Icon::Adjust,
+            Self::Story => Icon::Script,
         }
     }
 
@@ -226,6 +233,8 @@ fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
         Some(Kind::Material)
     } else if SharedFile::is_one(&beginning) {
         Some(Kind::Values)
+    } else if StoryFile::is_one(&beginning) || CastFile::is_one(&beginning) {
+        Some(Kind::Story)
     } else if EffectFile::is_one(&beginning) {
         Some(Kind::Effect)
     } else {

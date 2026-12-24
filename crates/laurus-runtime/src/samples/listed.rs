@@ -66,6 +66,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(12.0),
     Sample::of(
+        "gate",
+        "At the gate",
+        "A talk that branches: a watchman, what one may answer and a gate that opens",
+    )
+    .after(4.0),
+    Sample::of(
         "puddles",
         "After the rain",
         "One value a script turns wets the paving, the wall and the paint",

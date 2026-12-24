@@ -25,6 +25,7 @@ pub enum NamedAs {
     Material,
     Effect,
     Shader,
+    Story,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,11 +68,12 @@ const fn by_slot(part: &'static str) -> FieldOfAFile {
     }
 }
 
-pub const FIELDS: [FieldOfAFile; 54] = [
+pub const FIELDS: [FieldOfAFile; 55] = [
     alone("model", FILE, NamedAs::Model),
     by_slot("model"),
     alone("motion", "clips_of", NamedAs::Model),
     alone("effect", FILE, NamedAs::Effect),
+    alone("story", FILE, NamedAs::Story),
     FieldOfAFile {
         part: "sound",
         field: FILE,

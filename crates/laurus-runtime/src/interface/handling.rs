@@ -35,11 +35,7 @@ fn wishes(world: &mut World, call: &Call<'_>, asks: Asks) -> Result<Said, Refusa
         return Err(Refusal::Without { part: "button" });
     }
 
-    let wishes = &mut world.resource_mut::<Wishes>().0;
-
-    if wishes.len() < MOST_WISHES {
-        wishes.push((of, asks));
-    }
+    world.resource_mut::<Wishes>().asks(of, asks);
 
     Ok(Said::Nothing)
 }
@@ -109,6 +105,12 @@ pub fn over_what_drags() -> Context {
 }
 
 impl Wishes {
+    pub(crate) fn asks(&mut self, of: Entity, asks: Asks) {
+        if self.0.len() < MOST_WISHES {
+            self.0.push((of, asks));
+        }
+    }
+
     pub(super) fn are_taken(&mut self) -> Vec<(Entity, Asks)> {
         mem::take(&mut self.0)
     }

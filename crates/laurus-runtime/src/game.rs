@@ -138,6 +138,11 @@ use crate::{
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
     stage::{HeldByHand, what_is_held_stays_in_hand},
+    stories::{
+        self, Come, STORY, Shown as ShownOfStories, Stories, Story, StoryFiles, Voiced, in_a_story,
+        stories_are_heard, stories_are_known, stories_are_shown, stories_are_voiced, stories_go_on,
+        stories_hear,
+    },
     systems::Tells,
     undrawn::follows_what_is_undrawn,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
@@ -291,6 +296,7 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
         .declare(ON_FOOT, on_foot())
         .declare(DRIVING, driving::driving())
         .declare(CUTSCENE, in_a_cutscene())
+        .declare(STORY, in_a_story())
         .declare(INTERFACE, among_buttons())
         .declare(PAGES, among_pages())
         .declare(CARRIES, over_what_drags())
@@ -401,6 +407,11 @@ impl Default for Game {
         world.init_resource::<AtTheScreen>();
         world.init_resource::<Latecomers>();
         world.init_resource::<Turned>();
+        world.init_resource::<StoryFiles>();
+        world.init_resource::<Stories>();
+        world.init_resource::<Come>();
+        world.init_resource::<Voiced>();
+        world.init_resource::<ShownOfStories>();
         world.insert_resource(
             Registry::default()
                 .with::<Solid>()
@@ -494,7 +505,8 @@ impl Default for Game {
                 .with::<Cue>()
                 .with::<Line>()
                 .with::<Prompt>()
-                .with::<Lane>(),
+                .with::<Lane>()
+                .with::<Story>(),
         );
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
@@ -539,6 +551,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);
         world.resource_mut::<Scripts>().also_know(minds::VERBS);
+        world.resource_mut::<Scripts>().also_know(stories::VERBS);
         world.resource_mut::<Scripts>().also_know(music::VERBS);
         world.resource_mut::<Scripts>().also_know(ragdolls::VERBS);
         world.resource_mut::<Scripts>().also_know(flooding::VERBS);
@@ -626,6 +639,8 @@ impl Default for Game {
         fixed.add_systems(
             (
                 others_take_who_is_theirs,
+                stories_go_on,
+                stories_are_voiced,
                 cutscenes_go_on,
                 weather_goes_on,
                 people_get_in_and_out,
@@ -663,6 +678,7 @@ impl Default for Game {
                 the_seat_is_taken_or_left,
                 the_view_is_chosen,
                 the_interface_hears,
+                stories_hear,
                 eyes_look_around,
                 eyes_go_down_and_up,
                 who_goes_is_headed_there,
@@ -676,6 +692,7 @@ impl Default for Game {
         fixed.add_systems(
             (
                 minds_are_heard,
+                stories_are_heard,
                 scripts_lead_who_plays_here,
                 scripts_each_step,
             )
@@ -719,7 +736,12 @@ impl Default for Game {
                     groundwork_is_laid.told().run_if(lies_on_the_ground),
                 )
                     .chain(),
-                cutscenes_are_known,
+                (
+                    cutscenes_are_known.told(),
+                    stories_are_known.told(),
+                    stories_are_shown.told(),
+                )
+                    .chain(),
                 who_is_put_right_is_eased,
                 (particles_begin.told(), effects_begin.told()).chain(),
                 wheels_turn,

@@ -36,6 +36,10 @@ use crate::{
     scene::{Parts, Scene, Written},
     shapes::{MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
     shared::{SharedFile, tests::WEATHERED},
+    story::{
+        self, CastFile, StoryFile,
+        tests::{PEOPLE, PROMISE},
+    },
     tiles::{MOST_TILES, Tiles},
     value,
     wears::Wears,
@@ -1372,5 +1376,80 @@ fn a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answer
         }
 
         Verdict::of(&merged)
+    });
+}
+
+fn words_of_stories() -> impl Iterator<Item = String> {
+    [
+        "story",
+        "cast",
+        "talk",
+        "question",
+        "if",
+        "set",
+        "told",
+        "staged",
+        "jump",
+        "lines",
+        "answers",
+        "begins",
+        "to",
+        "otherwise",
+        "when",
+        "value",
+        "by",
+        "goes_on",
+        "people",
+        "moods",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+}
+
+#[test]
+fn a_story_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let words = words().into_iter().chain(words_of_stories());
+
+    Fuzzer::of_text([PROMISE], words).texts(|text| {
+        let read = StoryFile::read(text);
+
+        if let Ok(story) = &read {
+            let again = StoryFile::read(&story.written()).expect("a story");
+
+            assert_eq!(&again, story);
+            assert!(story.nodes.len() <= story::MOST_NODES);
+            assert!(
+                story
+                    .nodes
+                    .values()
+                    .all(|node| node.x.is_finite() && node.y.is_finite())
+            );
+
+            for fault in story.faults() {
+                assert!(
+                    fault
+                        .node()
+                        .is_none_or(|node| story.nodes.contains_key(node))
+                );
+            }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_cast_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let words = words().into_iter().chain(words_of_stories());
+
+    Fuzzer::of_text([PEOPLE], words).texts(|text| {
+        let read = CastFile::read(text);
+
+        if let Ok(cast) = &read {
+            assert_eq!(&CastFile::read(&cast.written()).expect("a cast"), cast);
+            assert!(cast.people.len() <= story::MOST_PEOPLE);
+        }
+
+        Verdict::of(&read)
     });
 }

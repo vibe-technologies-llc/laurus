@@ -179,6 +179,8 @@ mod speech;
 mod sprites;
 #[cfg(target_os = "linux")]
 mod stage;
+#[cfg(target_os = "linux")]
+mod stories;
 mod strewn;
 #[cfg(target_os = "linux")]
 mod subtitles;
@@ -325,6 +327,7 @@ pub use crate::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,
         PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, an_effect_pictured,
     },
+    stories::Story,
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},

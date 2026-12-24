@@ -75,7 +75,8 @@ F10 and Guide open Settings anywhere. **A pointer-only player needs the game's m
 - `speaks_up` speaks a panel as it appears or changes, for one-off things, never what ticks.
 - A multi-line field is told line by line as typed (wraps unknown); a secret as dots.
 - **A reader's requests are done as a hand would** (`Asks`), for buttons alone: a `Stroke` by stable id in a game, so
-  taped. A rebuilt Settings page has new ids (`told_as`).
+  taped. A rebuilt Settings page has new ids (`told_as`), and a story's id-less buttons are pressed by `Wishes`
+  (`story.md`).
 - **`Reader` of `laurus-platform` is the seam**, `laurus-atspi` fills it (`accesskit_unix`) on its own thread, at most
   once in `BETWEEN_TELLINGS`. Nothing is done until a reader listens (`Aloud`).
 - A changed value on the stood-on part is announced as part of its name (AT-SPI values are numbers only).

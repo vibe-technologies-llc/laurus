@@ -72,6 +72,20 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the story {} could not be read", path.display())]
+    ReadingAStory {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the story {} is {bytes} bytes long, which no story is", path.display())]
+    StoryTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the story {} makes no sense", path.display())]
+    Story {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("a material makes no sense")]
     Material {
         #[source]

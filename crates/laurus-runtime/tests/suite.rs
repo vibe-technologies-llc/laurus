@@ -58,6 +58,7 @@ mod sprites;
 mod staging;
 mod standing;
 mod starting;
+mod stories;
 mod street;
 mod strewn;
 mod tagged;

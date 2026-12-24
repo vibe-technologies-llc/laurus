@@ -36,6 +36,8 @@ const NODES: &[&str] =
     &["a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_refused"];
 const EFFECTS: &[&str] =
     &["an_effect_of_any_nodes_is_read_and_written_as_the_same_and_made_whole_or_refused"];
+const STORIES: &[&str] = &["a_story_of_any_text_is_read_and_written_as_the_same_or_refused"];
+const CASTS: &[&str] = &["a_cast_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const PICTURES: &[&str] = &[
     "a_png_of_any_bytes_is_a_picture_or_refused",
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
@@ -621,6 +623,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
     ("laurus-runtime/src/speech.rs", TriedBy(TABLES_OF_WORDS)),
     ("laurus-runtime/src/speech/tables.rs", TriedBy(CATALOGUES)),
+    (
+        "laurus-runtime/src/stories/files.rs",
+        TriedBy(&[STORIES[0], CASTS[0]]),
+    ),
     ("laurus-runtime/src/subtitles.rs", TriedBy(SUBTITLES)),
     (
         "laurus-runtime/src/upscaling.rs",
@@ -655,6 +661,12 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/kinds.rs", TriedBy(KINDS)),
     ("laurus-scene/src/shared.rs", TriedBy(SHARED_VALUES)),
     ("laurus-scene/src/shapes.rs", TriedBy(SHAPES)),
+    ("laurus-scene/src/story.rs", TriedBy(STORIES)),
+    ("laurus-scene/src/story/cast.rs", TriedBy(CASTS)),
+    (
+        "laurus-scene/src/story/fields.rs",
+        TriedBy(&[STORIES[0], CASTS[0]]),
+    ),
     ("laurus-scene/src/tiles.rs", TriedBy(TILES)),
     ("laurus-scene/src/value.rs", TriedBy(SCENES)),
     ("laurus-scene/src/wire.rs", TriedBy(TELLINGS)),

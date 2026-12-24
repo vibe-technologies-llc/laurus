@@ -126,6 +126,7 @@ use crate::{
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
+    stories::{self, StoryFiles},
     strewn::Strewing,
     subtitles::{Captions, Speaking, WaitNoted},
     tables::{GradingTables, grading_of},
@@ -777,6 +778,8 @@ impl Stage {
         let shared_values = SharedValueFiles::within(roots.clone(), &watcher);
 
         shared_values.lends_them_to(&mut game.world);
+        game.world
+            .insert_resource(StoryFiles::within(roots.clone(), &watcher));
 
         let words = WordFiles::within(
             roots.clone(),
@@ -1395,6 +1398,8 @@ impl Stage {
         game.has_the_music_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
         self.shared_values.lends_them_to(&mut game.world);
+        game.world
+            .insert_resource(StoryFiles::within(self.roots.clone(), &self.watcher));
         begun_or_come_back(
             &mut game,
             &played.began,
@@ -2851,7 +2856,12 @@ impl Stage {
         let lines = if self.is_still() {
             self.lines_at_the_moment()
         } else {
+            let of_stories = stories::lines_said(&self.game.world).iter().cloned();
+
             lines_said(&self.game.world)
+                .into_iter()
+                .chain(of_stories)
+                .collect()
         };
 
         self.captions.follow(

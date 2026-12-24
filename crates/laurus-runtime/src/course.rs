@@ -277,16 +277,21 @@ pub(crate) fn weighed(name: &str, said: &Said) -> Refused<usize> {
 }
 
 fn keep(world: &mut World, call: &Call<'_>) -> Refused<Said> {
-    let (name, what) = (call.text(0)?, call.said(1));
+    keeps(world, call.text(0)?, call.said(1).clone())?;
+
+    Ok(Said::Nothing)
+}
+
+pub fn keeps(world: &mut World, name: &str, what: Said) -> Refused<()> {
     let kept = &mut world.resource_mut::<Kept>().0;
 
-    if *what == Said::Nothing {
+    if what == Said::Nothing {
         kept.remove(name);
 
-        return Ok(Said::Nothing);
+        return Ok(());
     }
 
-    let mut weight = weighed(name, what)?;
+    let mut weight = weighed(name, &what)?;
 
     for (other, said) in kept.iter().filter(|(other, _)| *other != name) {
         weight += weighed(other, said)?;
@@ -299,9 +304,9 @@ fn keep(world: &mut World, call: &Call<'_>) -> Refused<Said> {
         });
     }
 
-    kept.insert(name.to_owned(), what.clone());
+    kept.insert(name.to_owned(), what);
 
-    Ok(Said::Nothing)
+    Ok(())
 }
 
 #[cfg(test)]

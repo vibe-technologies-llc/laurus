@@ -1,0 +1,85 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -7.0
+sun_bearing = 200.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.wall-left]
+place.at = [-2.55, 1.2, -1.5]
+model.file = "models/wall.glb"
+
+[entities.wall-right]
+place.at = [2.55, 1.2, -1.5]
+model.file = "models/wall.glb"
+
+[entities.hinge]
+name = "What the gate turns on"
+place = { at = [-0.5, 1.0, -1.5], bearing = 90.0 }
+
+[entities.gate]
+parent = "hinge"
+place.at = [0.0, 0.0, -0.5]
+model.file = "models/door.glb"
+
+[entities.post-left]
+place.at = [-0.55, 1.6, -1.34]
+model.file = "models/pole.glb"
+
+[entities.post-right]
+place.at = [0.55, 1.6, -1.34]
+model.file = "models/pole.glb"
+
+[entities.watchman]
+name = "The watchman"
+place = { at = [1.05, 0.0, -0.75], bearing = -14.0 }
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips" }
+
+[entities.barrel]
+place.at = [1.85, 0.45, -0.7]
+model.file = "models/barrel.glb"
+
+[entities.candle]
+place.at = [1.8, 0.9, -0.55]
+model.file = "models/candle.glb"
+
+[entities.lantern]
+name = "The candle's light"
+parent = "candle"
+place.at = [0.0, 0.2, 0.0]
+lamp = { lumens = 420.0, kelvin = 2000.0, radius = 0.04 }
+
+[entities.town]
+name = "The light behind the wall"
+place.at = [-0.3, 2.0, -4.6]
+lamp = { lumens = 1600.0, kelvin = 2600.0, radius = 0.12 }
+
+[entities.eye]
+name = "Before the gate"
+place = { at = [0.35, 1.4, 3.3], bearing = 0.0, pitch = -7.0 }
+view.field = 44.0
+
+[entities.talk]
+name = "The talk at the gate"
+story = { file = "gate/talk.toml", plays = true }
+script.file = "scripts/gate.rhai"
+
+[entities.opens]
+name = "The gate opens"
+cutscene = { lasts = 4.0, comes_back_over = 1.0 }
+
+[entities.over-the-shoulder]
+name = "Through the gate"
+parent = "opens"
+place = { at = [1.75, 1.6, 1.6], bearing = -29.0, pitch = -8.0 }
+view.field = 46.0
+shot.eases_over = 1.0
+
+[entities.swings]
+parent = "opens"
+lane = { of = "hinge", sets = "place.bearing", keys = "0 90\n0.8 90 in-out\n3 -5" }

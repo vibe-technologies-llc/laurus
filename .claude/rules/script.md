@@ -17,8 +17,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
 ```
 
 - **A script is called by a `Hook`** (`begins`, `comes_back` instead of it after a load, `each_frame`, `each_step`, `leads`,
-  `touches`, `lets_go`, `told`, `joins`, `leaves`, `ends`, `turns_to`, `beats`, `picks_up`, `puts_back`, `sets_down`,
-  `would_take`; `laurus scripting` prints them). `would_take` is asked of the nearest script that has it (`script_is_asked`); the
+  `touches`, `lets_go`, `told`, `joins`, `leaves`, `ends`, `turns_to`, `comes_to`, `beats`, `picks_up`, `puts_back`,
+  `sets_down`, `would_take`; `laurus scripting` prints them). `would_take` is asked of the nearest script that has it (`script_is_asked`); the
   others are called on all (`scripts_answer_each`). A hook with the wrong arity is an error, not silence, as rhai finds by name
   and arity.
 - **Top-level `let` is what the script keeps**, per entity; the scene may set them (`script = { file = "door.rhai", opens_by =

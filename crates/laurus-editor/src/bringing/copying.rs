@@ -285,6 +285,7 @@ const fn folder_of(kind: Kind) -> &'static str {
         Kind::Effect => "effects",
         Kind::Shader => "shaders",
         Kind::Values => "values",
+        Kind::Story => "stories",
     }
 }
 

@@ -14,6 +14,7 @@ pub enum Hook {
     Leaves,
     Ends,
     TurnsTo,
+    ComesTo,
     Beats,
     Speaks,
     PicksUp,
@@ -27,7 +28,7 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -40,6 +41,7 @@ impl Hook {
         Self::Leaves,
         Self::Ends,
         Self::TurnsTo,
+        Self::ComesTo,
         Self::Beats,
         Self::Speaks,
         Self::PicksUp,
@@ -62,6 +64,7 @@ impl Hook {
             Self::Leaves => "leaves",
             Self::Ends => "ends",
             Self::TurnsTo => "turns_to",
+            Self::ComesTo => "comes_to",
             Self::Beats => "beats",
             Self::Speaks => "speaks",
             Self::PicksUp => "picks_up",
@@ -81,6 +84,7 @@ impl Hook {
             Self::Joins | Self::Leaves => PLAYER,
             Self::Ends => &[("what", Takes::Entity)],
             Self::TurnsTo => &[("state", Takes::Text)],
+            Self::ComesTo => &[("node", Takes::Text)],
             Self::Beats => &[
                 ("music", Takes::Entity),
                 ("bar", Takes::Number),
@@ -134,11 +138,15 @@ impl Hook {
             Self::Leaves => "Called when a player leaves, but never the first.",
 
             Self::Ends => {
-                "Called when a video, a cutscene or a piece of music ends, is stopped or gives way to another, with that entity; what loops never ends by itself."
+                "Called when a video, a cutscene, a story or a piece of music ends, is stopped or gives way to another, with that entity; what loops never ends by itself."
             }
 
             Self::TurnsTo => {
                 "Called when the entity's mind turns to another state, with the name of that state."
+            }
+
+            Self::ComesTo => {
+                "Called when the entity's story comes to another node, with the id of that node."
             }
 
             Self::Beats => {
@@ -198,6 +206,7 @@ impl Hook {
             Self::Leaves => "fn leaves(player) {\n    print(`player ${player} leaves`);\n}",
             Self::Ends => "fn ends(what) {\n    print(`${what.id} is over`);\n}",
             Self::TurnsTo => "fn turns_to(state) {\n    print(`now it ${state}`);\n}",
+            Self::ComesTo => "fn comes_to(node) {\n    print(`the story is at ${node}`);\n}",
 
             Self::Beats => {
                 "fn beats(music, bar, beat) {\n    let lamp = find(\"lamp\");\n\n    if beat == 1 {\n        lamp.lamp.lumens = 2000.0;\n    }\n}"

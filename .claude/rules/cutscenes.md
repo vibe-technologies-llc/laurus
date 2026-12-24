@@ -52,6 +52,7 @@ A `cutscene` is a stretch of time on an entity; the entities right below lie alo
   if `goes_on`, from where it would be. A skip cannot know physics or scripts meanwhile.
 - At the end `plays` is false, `seconds` 0, cues without `goes_on` stop, `ends` is called (`scripts_hear_what_is_over`).
 - **Stopped is not skipped**: `plays` false leaves things where they are and calls `ends`. A removed cutscene calls nothing.
+- A story plays one and goes on at its end (`story.md`).
 - `skip-cutscene` is in context `cutscene` while one that `skips` plays; while one that `holds` plays there are no walk,
   drive or flight contexts.
 

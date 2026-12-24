@@ -9,7 +9,7 @@ use laurus_scene::Id;
 use crate::{
     backend::{Reader, asked_by, tree_within},
     error::{Error, Result},
-    interface::{Keyboard, Strokes},
+    interface::{Keyboard, Strokes, Wishes},
     stage::Stage,
 };
 
@@ -111,14 +111,16 @@ pub(crate) fn is_asked_of(world: &mut World, asking: Asking) {
     }
 
     let ReadId(bits) = asking.of;
-    let id = Entity::try_from_bits(bits)
-        .and_then(|of| world.get::<Id>(of))
-        .cloned();
+    let Some(of) = Entity::try_from_bits(bits).filter(|of| world.get_entity(*of).is_ok()) else {
+        return;
+    };
 
-    if let Some(id) = id {
+    if let Some(id) = world.get::<Id>(of).cloned() {
         world.resource_mut::<Strokes>().makes(Stroke::AsksOf {
             id,
             asks: asking.what,
         });
+    } else {
+        world.resource_mut::<Wishes>().asks(of, asking.what);
     }
 }

@@ -2163,6 +2163,7 @@ const fn kind_taken_as(takes: NamedAs) -> FileKind {
         NamedAs::Material => FileKind::Material,
         NamedAs::Effect => FileKind::Effect,
         NamedAs::Shader => FileKind::Shader,
+        NamedAs::Story => FileKind::Story,
     }
 }
 

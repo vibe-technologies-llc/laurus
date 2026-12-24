@@ -200,6 +200,18 @@ pub enum Error {
         field: String,
         why: Misread,
     },
+    #[error("{field} of this {kind} cannot be: {why}")]
+    FileSaysWrong {
+        kind: &'static str,
+        field: String,
+        why: Misread,
+    },
+    #[error("{field} of {person} in this cast cannot be: {why}")]
+    PersonSaysWrong {
+        person: String,
+        field: String,
+        why: Misread,
+    },
     #[error("{file} is a material made after itself")]
     MadeAfterItself { file: String },
     #[error("{file} is a material made after more than {deepest} others, one after another")]

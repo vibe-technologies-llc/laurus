@@ -46,6 +46,7 @@ use crate::{
         turns::Come,
         ways::{group_of, is_well_heard, ways_made},
     },
+    stories::VoiceOfAStory,
     subtitles::{HeardFrom, Speaking},
     voices::{self, AlsoHeardIn, HeardIn, Spoken, Voices, voices_asked_for_in},
     watch::{Eye, Watcher},
@@ -1078,6 +1079,10 @@ impl Sounds {
             .filter_map(|(of, playing)| {
                 let sound = world.get::<Sound>(*of)?;
                 let at = world.get::<Standing>(*of)?.at;
+
+                if world.get::<VoiceOfAStory>(*of).is_some() {
+                    return None;
+                }
 
                 let is_heard = sound.plays || playing.rings_on;
 

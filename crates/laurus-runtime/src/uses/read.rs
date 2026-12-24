@@ -10,8 +10,8 @@ use laurus_audio::rate_recorded_at;
 use laurus_core::is_named_as_a_model;
 use laurus_interface::Vocabulary;
 use laurus_scene::{
-    EffectFile, Id, MadeClip, Manifest, MaterialFile, Project, Registry, Scene, SharedFile, Spot,
-    Written, name_of_a_made_clip,
+    CastFile, EffectFile, Id, MadeClip, Manifest, MaterialFile, Project, Registry, Scene,
+    SharedFile, Spot, StoryFile, Written, name_of_a_made_clip,
 };
 use laurus_script::faults_of;
 use laurus_shader::{BroughtIn, brought_in_by};
@@ -21,6 +21,7 @@ use super::{
     lines::{Lines, path_in_a_scene},
 };
 use crate::{
+    motion::Condition,
     named::{
         files_named_in,
         scripts::{How as InScript, looks_like_a_file, named_in_a_script},
@@ -34,6 +35,8 @@ use crate::{
 const MOST_BYTES_OF_A_TEXT: u64 = 16 << 20;
 const BYTES_THAT_TELL: u64 = 16;
 const FROM: &str = "from";
+const NODES: &str = "nodes";
+const PEOPLE: &str = "people";
 const KEYS_OF_WORDS: [(&str, &str); 4] = [
     ("words", "key"),
     ("panel", "called_key"),
@@ -271,6 +274,82 @@ fn written(text: &str, is: Is, read: Result<Vec<String>, laurus_scene::Error>) -
     }
 }
 
+fn a_story(text: &str) -> Read {
+    let lines = Lines::of(text);
+    let story = match StoryFile::read(text) {
+        Ok(story) => story,
+        Err(source) => return written(text, Is::Written, Err(source)),
+    };
+    let read = written(text, Is::Written, Ok(story.files().into_iter().collect()));
+
+    let line_of_a_node = |node: &Id| lines.of_a_key(&[NODES, node.as_str()]);
+
+    let faults = story.faults().into_iter().map(|fault| {
+        let line = fault.node().and_then(line_of_a_node);
+
+        (line, Unread::Story { fault })
+    });
+    let conditions = story.nodes.iter().flat_map(|(id, node)| {
+        node.does.conditions().into_iter().filter_map(|when| {
+            let source = Condition::read(when).err()?;
+            let line = lines
+                .naming(&[NODES, id.as_str()], when)
+                .or_else(|| line_of_a_node(id));
+
+            Some((
+                line,
+                Unread::Condition {
+                    when: when.to_owned(),
+                    source: Box::new(source),
+                },
+            ))
+        })
+    });
+    let keys = story.nodes.iter().flat_map(|(id, node)| {
+        node.does.keys().into_iter().map(|key| Key {
+            key: key.to_owned(),
+            line: lines.naming(&[NODES, id.as_str()], key),
+            entity: id.clone(),
+        })
+    });
+
+    Read {
+        wrong: read
+            .wrong
+            .into_iter()
+            .chain(faults)
+            .chain(conditions)
+            .collect(),
+        keys: keys.collect(),
+        names: read.names,
+        ..Read::of(Is::Written)
+    }
+}
+
+fn a_cast(text: &str) -> Read {
+    let lines = Lines::of(text);
+    let cast = CastFile::read(text);
+    let keys = cast
+        .iter()
+        .flat_map(|cast| {
+            cast.keys().map(|(id, key)| Key {
+                key: key.to_owned(),
+                line: lines.naming(&[PEOPLE, id.as_str()], key),
+                entity: id.clone(),
+            })
+        })
+        .collect();
+
+    Read {
+        keys,
+        ..written(
+            text,
+            Is::Written,
+            cast.map(|cast| cast.portraits().into_iter().collect()),
+        )
+    }
+}
+
 fn words(text: &str) -> Read {
     let lines = Lines::of(text);
 
@@ -400,6 +479,10 @@ fn authored(path: &Path, text: &str, (registry, within): (&Registry, &Path)) -> 
             Is::Written,
             EffectFile::read(text).map(|effect| effect.files().collect()),
         )
+    } else if StoryFile::is_one(text) {
+        a_story(text)
+    } else if CastFile::is_one(text) {
+        a_cast(text)
     } else if SharedFile::is_one(text) {
         written(
             text,

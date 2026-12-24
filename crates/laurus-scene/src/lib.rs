@@ -42,6 +42,7 @@ mod shared;
 mod showing;
 mod spelt;
 mod standing;
+pub mod story;
 mod tiles;
 mod value;
 mod wears;
@@ -111,6 +112,7 @@ pub use crate::{
     showing::{Group, Shown},
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
+    story::{CastFile, StoryFile},
     tiles::{MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tiles, Unlaid, WrittenTiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
     wears::{EVERY_SLOT, Wears},

@@ -45,6 +45,14 @@ pub enum Unread {
     #[error("{fault}")]
     Word { fault: laurus_interface::Fault },
     #[error("{fault}")]
+    Story { fault: laurus_scene::story::Fault },
+    #[error("the condition {when} is never met")]
+    Condition {
+        when: String,
+        #[source]
+        source: Box<crate::error::Error>,
+    },
+    #[error("{fault}")]
     Script { fault: laurus_script::Wrong },
     #[error(transparent)]
     Code { source: laurus_shader::Error },

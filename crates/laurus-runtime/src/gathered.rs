@@ -8,9 +8,9 @@ use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
 use laurus_core::is_named_as_a_model;
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles, Registry,
-    Resolved, Scene, Sky, Spot, Sprite, Tilemap, Value, effect::EffectFile, file_of_a_made_clip,
-    name_of_a_made_clip,
+    CastFile, Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles,
+    Registry, Resolved, Scene, Sky, Spot, Sprite, StoryFile, Tilemap, Value, effect::EffectFile,
+    file_of_a_made_clip, name_of_a_made_clip,
 };
 
 use crate::{
@@ -352,6 +352,10 @@ impl Gathering<'_> {
             self.material(path, &text);
         } else if EffectFile::is_one(&text) {
             self.effect(path, &text);
+        } else if StoryFile::is_one(&text) {
+            self.story(path, &text);
+        } else if CastFile::is_one(&text) {
+            self.cast(path, &text);
         } else {
             self.scene(path, &text);
         }
@@ -390,6 +394,39 @@ impl Gathering<'_> {
         }
 
         self.takes_what_is_asked_for(&roots, asked_for);
+    }
+
+    fn story(&mut self, path: &Path, text: &str) {
+        let story = match StoryFile::read(text) {
+            Ok(story) => story,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    story = %path.display(),
+                    "a story makes no sense, and what it asks for is not known"
+                );
+
+                return;
+            }
+        };
+
+        self.gathered
+            .spoken
+            .extend(story.voices().map(str::to_owned));
+        self.takes_what_is_asked_for(&self.roots_around(path), story.files());
+    }
+
+    fn cast(&mut self, path: &Path, text: &str) {
+        match CastFile::read(text) {
+            Ok(cast) => self.takes_what_is_asked_for(&self.roots_around(path), cast.portraits()),
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                cast = %path.display(),
+                "a cast makes no sense, and the portraits it asks for are not known"
+            ),
+        }
     }
 
     fn material(&mut self, path: &Path, text: &str) {

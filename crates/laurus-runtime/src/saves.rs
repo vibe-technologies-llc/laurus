@@ -53,6 +53,7 @@ use crate::{
     regions::Regions,
     shelter::Sheltered,
     sound::{GoesWhenHeard, turns::Played},
+    stories::ShownOfAStory,
     verbs::SCRIPTED,
     weather::lightning::Stormed,
 };
@@ -381,8 +382,12 @@ pub fn speaks_of(section: &Table, id: &Id) -> bool {
 }
 
 pub fn names_what_has_none(world: &mut World, regions: &Regions) {
-    let mut nameless = world
-        .query_filtered::<EntityRef<'_>, (Without<Id>, Without<Whole>, Without<GoesWhenHeard>)>();
+    let mut nameless = world.query_filtered::<EntityRef<'_>, (
+        Without<Id>,
+        Without<Whole>,
+        Without<GoesWhenHeard>,
+        Without<ShownOfAStory>,
+    )>();
     let registry = world.resource::<Registry>();
 
     let mut found: Vec<Entity> = nameless

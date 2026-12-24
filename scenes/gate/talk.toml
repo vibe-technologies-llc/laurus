@@ -1,0 +1,127 @@
+laurus = "story"
+version = 1
+cast = "gate/people.toml"
+begins = "looks"
+
+[nodes.looks]
+is = "if"
+x = 0.0
+y = 0.0
+when = "gate_is_open"
+to = "waves"
+otherwise = "greets"
+
+[nodes.waves]
+is = "talk"
+x = 280.0
+y = -160.0
+lines = [
+    {
+        who = "watchman",
+        says = "It is open. In with you, before I think better of it.",
+        mood = "glad"
+    }
+]
+
+[nodes.greets]
+is = "talk"
+x = 280.0
+y = 80.0
+to = "asks"
+lines = [
+    { who = "watchman", says = "Halt. The gate is shut at dark.", seconds = 2.5, goes_on = true },
+    { who = "watchman", says = "It was shut yesterday, and it will be shut tomorrow." }
+]
+
+[nodes.asks]
+is = "question"
+x = 560.0
+y = 80.0
+who = "watchman"
+says = "Well? What is it you want?"
+answers = [
+    { id = "enters", says = "Let me in.", to = "refuses" },
+    {
+        id = "wonders",
+        says = "What is behind the wall?",
+        when = "not heard_the_word",
+        to = "tells"
+    },
+    { id = "says-it", says = "Lantern.", when = "heard_the_word", to = "nods" },
+    { id = "pays", says = "There is a coin in it for you.", when = "coins >= 1", to = "takes" },
+    { id = "leaves", says = "Nothing. Good night.", to = "bids" }
+]
+
+[nodes.refuses]
+is = "talk"
+x = 840.0
+y = -160.0
+to = "asks"
+lines = [{ who = "watchman", says = "Not without the word. Or something that rings." }]
+
+[nodes.tells]
+is = "talk"
+x = 840.0
+y = 0.0
+to = "is-heard"
+lines = [
+    { who = "watchman", says = "A town, and people asleep in it." },
+    { who = "watchman", says = "They come and say “lantern” to me, and I let them by." },
+    { who = "watchman", says = "You never heard that from me.", seconds = 2.0, goes_on = true }
+]
+
+[nodes.is-heard]
+is = "set"
+x = 1120.0
+y = 0.0
+name = "heard_the_word"
+to = "asks"
+
+[nodes.nods]
+is = "talk"
+x = 840.0
+y = 160.0
+to = "opens"
+lines = [{ who = "watchman", says = "That is the word. Good evening to you.", mood = "glad" }]
+
+[nodes.takes]
+is = "set"
+x = 840.0
+y = 320.0
+name = "coins"
+by = -1
+to = "thanks"
+
+[nodes.thanks]
+is = "talk"
+x = 1120.0
+y = 320.0
+to = "opens"
+lines = [{ who = "watchman", says = "It rings. I must have misheard the hour.", mood = "glad" }]
+
+[nodes.opens]
+is = "staged"
+x = 1400.0
+y = 160.0
+cutscene = "opens"
+to = "is-open"
+
+[nodes.is-open]
+is = "set"
+x = 1680.0
+y = 160.0
+name = "gate_is_open"
+to = "tells-of-it"
+
+[nodes.tells-of-it]
+is = "told"
+x = 1960.0
+y = 160.0
+word = "gate"
+to = "waves"
+
+[nodes.bids]
+is = "talk"
+x = 840.0
+y = 480.0
+lines = [{ who = "watchman", says = "Good night, then.", seconds = 2.0, goes_on = true }]

@@ -490,7 +490,8 @@ impl Pictured {
             | Kind::Profile
             | Kind::Effect
             | Kind::Shader
-            | Kind::Values => None,
+            | Kind::Values
+            | Kind::Story => None,
         }
     }
 

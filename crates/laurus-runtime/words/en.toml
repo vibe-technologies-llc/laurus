@@ -10,6 +10,9 @@ pad-motion = "Pad motion"
 skipping-waits = "{asked} of {of} want to skip"
 skipping-waits-for-you = "{asked} of {of} want to skip   {skip-cutscene}"
 
+[engine.stories]
+go-on = "Go on"
+
 [engine.menu]
 settings = "Settings"
 keys-that-close = "F10   /   Esc"
@@ -278,6 +281,7 @@ lists = "LISTS"
 making = "MAKING"
 on-foot = "ON-FOOT"
 pages = "PAGES"
+story = "STORY"
 window = "WINDOW"
 
 [engine.action.at-the-wheel]
@@ -380,6 +384,9 @@ walk-back = "Walk back"
 walk-forward = "Walk forward"
 walk-left = "Walk left"
 walk-right = "Walk right"
+
+[engine.action.story]
+skip-story = "Skip to the next question"
 
 [engine.action.window]
 fill-the-screen = "Fill the screen"

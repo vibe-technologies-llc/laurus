@@ -1,0 +1,7 @@
+laurus = "cast"
+version = 1
+
+[people.watchman]
+name = "The watchman"
+portrait = "gate/watchman.png"
+moods.glad = "gate/watchman-glad.png"

@@ -26,10 +26,39 @@ const fn ends_in(takes: NamedAs) -> &'static str {
         NamedAs::Sky => "exr",
         NamedAs::Table => "cube",
         NamedAs::Profile => "ies",
-        NamedAs::Material | NamedAs::Effect => "toml",
+        NamedAs::Material | NamedAs::Effect | NamedAs::Story => "toml",
         NamedAs::Shader => "slang",
     }
 }
+
+const A_TALK: &str = r#"laurus = "story"
+version = 1
+cast = "people.toml"
+begins = "greets"
+
+[nodes.greets]
+is = "talk"
+to = "weighs"
+lines = [{ who = "mira", key = "talk.greets", says = "Hello", voice = "said.ogg" }]
+
+[nodes.weighs]
+is = "if"
+when = "gold ~ 3"
+to = "gone"
+otherwise = "leaves"
+
+[nodes.leaves]
+is = "jump"
+file = "farewell.toml"
+"#;
+const PEOPLE: &str = r#"laurus = "cast"
+version = 1
+
+[people.mira]
+key = "people.mira"
+portrait = "face.png"
+moods = { glad = "glad.png" }
+"#;
 
 #[test]
 fn an_export_and_a_check_miss_the_same_files_in_every_field_that_names_one() {
@@ -58,9 +87,20 @@ fn an_export_and_a_check_miss_the_same_files_in_every_field_that_names_one() {
     scene.push_str(
         "\n[entities.lane]\nlane = { sets = \"picture.file\", keys = '0 \"set.png\"' }\n\
          \n[entities.scripted]\nscript.file = \"turns.rhai\"\n\
-         \n[entities.dressed]\nmodel.wears = \"seat: worn.toml\"\n",
+         \n[entities.dressed]\nmodel.wears = \"seat: worn.toml\"\n\
+         \n[entities.talks]\nstory.file = \"talk.toml\"\n",
     );
-    names.extend(["set.png", "played.ogg"].map(str::to_owned));
+    names.extend(
+        [
+            "set.png",
+            "played.ogg",
+            "said.ogg",
+            "farewell.toml",
+            "face.png",
+            "glad.png",
+        ]
+        .map(str::to_owned),
+    );
 
     let scratch = Scratch::made();
     let project = scratch.path("project");
@@ -82,6 +122,9 @@ fn an_export_and_a_check_miss_the_same_files_in_every_field_that_names_one() {
         b"fn starts() {\n    play(\"played.ogg\", me.place.at, 60.0);\n}\n",
     );
 
+    scratch.write("project/talk.toml", A_TALK.as_bytes());
+    scratch.write("project/people.toml", PEOPLE.as_bytes());
+
     let opened = Opened::at(&project).expect("a project");
     let exported = Gathered::of(&opened, &sources, None).expect("what an export takes");
     let checked = missed(&project, &sources);
@@ -100,4 +143,45 @@ fn missed(project: &Path, sources: &Path) -> BTreeSet<String> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn a_story_is_checked_for_where_it_leads_what_it_weighs_and_the_words_it_names() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(project.join("words")).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        b"laurus = \"scene\"\nversion = 1\n[entities.talks]\nstory.file = \"talk.toml\"\n",
+    );
+    scratch.write(
+        "project/words/en.toml",
+        b"laurus = \"words\"\nversion = 1\n[people]\nmira = \"Mira\"\n",
+    );
+    scratch.write("project/talk.toml", A_TALK.as_bytes());
+    scratch.write("project/people.toml", PEOPLE.as_bytes());
+
+    let of_the_talk: Vec<String> = Uses::of(&project, &sources)
+        .expect("what uses what")
+        .found
+        .iter()
+        .filter(|found| !matches!(found.is, Finding::NoSuchFile { .. }))
+        .map(ToString::to_string)
+        .collect();
+
+    assert_eq!(
+        of_the_talk,
+        [
+            "talk.toml:9: greets: talk.greets is a key of words that no table has",
+            "talk.toml:11: does not read: weighs leads to gone, which is not in the story",
+            "talk.toml:13: does not read: the condition gold ~ 3 is never met: gold ~ 3 is no value, not and a value, nor a value, a comparison and a number",
+        ]
+    );
 }

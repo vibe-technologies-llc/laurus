@@ -23,6 +23,7 @@ use crate::{
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
     net::leading::Led,
+    stories::Stories,
     walk::{AIM, FLYING, SWIVEL, aims, swivelled_and_aimed, swivels, walks},
 };
 
@@ -233,10 +234,22 @@ fn is_heard_apart(
     }
 }
 
+#[derive(SystemParam)]
+pub struct HeldStill<'w> {
+    rollings: Res<'w, Rollings>,
+    stories: Res<'w, Stories>,
+}
+
+impl HeldStill<'_> {
+    fn is_who_plays(&self) -> bool {
+        self.rollings.holds_who_plays || self.stories.holds_who_plays
+    }
+}
+
 pub fn the_seat_is_taken_or_left(
-    (asked, rollings, led, companions): (
+    (asked, held, led, companions): (
         Res<'_, Asked>,
-        Res<'_, Rollings>,
+        HeldStill<'_>,
         Res<'_, Led>,
         Res<'_, Companions>,
     ),
@@ -290,7 +303,7 @@ pub fn the_seat_is_taken_or_left(
         .map(|(player, person)| (player, goes(person)))
         .collect();
 
-    if rollings.holds_who_plays {
+    if held.is_who_plays() {
         is_heard_apart(&mut bound.0, None, &BTreeMap::new());
     } else {
         is_heard_apart(&mut bound.0, of_the_first, &of_others);

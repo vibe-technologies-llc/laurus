@@ -2106,7 +2106,8 @@ impl Bench {
             | Kind::Profile
             | Kind::Material
             | Kind::Shader
-            | Kind::Values => {
+            | Kind::Values
+            | Kind::Story => {
                 return;
             }
 
