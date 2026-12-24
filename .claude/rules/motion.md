@@ -425,7 +425,7 @@ a heavy pouch on a figure that runs, halts and turns in a wind.
   middle of the world (`a_figure_swings_alike_at_the_origin_and_far_from_it`).
 - **It goes by fixed steps and is shown by frames**, as cloths are: `swings_feel_a_step` notes the wind and the place at each step, and the frame takes the
   steps it has come to, the pose between that of the frame before and its own. Standing still it is alike to the bit at every frame rate, and on
-  who runs within `METRES_APART_AT_ANOTHER_FRAME_RATE`, for the pose at a step is known only from the frames around it.
+  who runs within `METRES_APART_AT_ANOTHER_FRAME_RATE` but for a moment after a hard halt in a wind, for the pose at a step is known only from the frames around it.
 - **A root that leaps takes the chain along** (`leaps`): a change of its going no body makes in a step, or a turn past a radian, moves the chain with it as it hangs, so who is set elsewhere
   whips nothing (`who_is_set_elsewhere_takes_what_swings_along_without_a_whip`). Only one step in a row counts as one. A quick halt is felt over a few steps.
 - **It is at rest from the first frame** and costs a comparison while nothing moves it

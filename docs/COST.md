@@ -18,7 +18,3 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
   things share one stretch of memory (`render.md`). A stretch for buffers alone takes most of it back for 288 MB more there. Why
   is not known, and it was measured on one card.
 - [S] **A very long curve planned off the frame** (`along.md`): dragging a point of a wall of ten kilometres costs about 10 ms in each frame, a millisecond a kilometre.
-
-## Physics
-
-- [S] **Many things afloat at once** (`water.md`, *Rooms that hold an amount*): what water keeps moving costs some 14 µs a step for each thing, so 400 crates take 5.5 ms of a step while the levels about them change, and half a millisecond once they sleep. In their first second crates in rooms cost twice what they do in a plain sheet of water.

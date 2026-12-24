@@ -31,9 +31,12 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Physics
 
-- [S] **A heap of very unequal weights may never sleep** (`breaking.md`, *A heap comes to rest*): with pieces a hundred times as heavy as others mixed among them at random, about one heap in three stays awake in 3D and costs what it does while it stirs.
-- [S] **A ball that falls far in a flat scene may fall asleep sunk in the floor** (`physics.md`, *In a flat scene*): one of a radius of 0.25 m dropped from 2 m lay with its middle at 0.2285 m, two centimetres in, until something stirred it.
+- [S] **A few heaps of very unequal weights stay awake in 3D** (`breaking.md`, *A heap comes to rest*): of 516 pieces, some 30 to 100 times as heavy as others, one to three heaps in a hundred never sleep. A chip is wedged between two heavy ones or was pressed through the
+  ground, and single pieces are still thrown at tens of metres a second or more. A thousand times as heavy is not held at all.
 
 ## Animation
 
+- [S] **What swings on who halts hard in a wind strays between frame rates** (`motion.md`, *What swings after*): for a moment just after the halt the tip of a chain was 10.5 cm apart at 30, 60 and 144 frames a second, where the test, which does not look at that
+  moment, holds it to 8.
+- [S] **A limb pressed hard through a chain flips it to its other side** (`motion.md`, *What swings after*), where it lies between two others.
 - [S] **A worn clip may lose the hips' own travel** (`motion.md`, *Clips of another model*): where both skeletons have a node of the same name above the hips, as Blender's armature object is, the place goes to that one and what the hips do of themselves is lost.

@@ -255,8 +255,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   - A model that another's clip is taken from is moved without a word, and the clip then says why it plays no more. Two models of one stem in one folder share their clips.
   - A pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
 - [S] **Every field of the inspector named for a screen reader** (`editor-aloud.md`): the text of a file, as a model's, has no name.
-- [M] **Joints that swing after** (`motion.md`): tails, ponytails, antennae, straps and what hangs from a belt lag and swing over the clip, by how stiff and how heavy they are said to be, are kept out of the limbs, and feel the wind; the same at every
-  frame rate, and for a fraction of what a cloth costs.
+- [M] **What swings after, further** (`motion.md`, *What swings after*). Left:
+  - Ground, solids and water are met by nothing that swings, so long hair of who lies limp sinks into the floor. Chains do not meet one another either.
+  - A steady wind holds a ribbon out straight and never lets it flutter.
+  - A head's limb is guessed small, so long hair wants a `bone` of its own width there, as `scenes/swings.toml` has.
+  - The still view of the editor has no wind.
 - [L] **A graph of how a body moves, seen whole.** States and the ways between them are drawn in the Motion pane (`editor.md`, *Graphs of
   motion*), while layers, gazes, reaches, feet and grips (`motion.md`) are parts on children that no picture shows together. Left: one clean graph
   a pose flows through from left to right, as from the body's states to the layers over them, to where the feet stand, to what is shown.
