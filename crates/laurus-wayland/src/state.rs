@@ -42,6 +42,7 @@ use wayland_protocols::{
 use crate::{
     colour::Colour,
     frame::Frame,
+    pointers::Pointers,
     seats::{SeatName, Seats},
 };
 
@@ -90,6 +91,7 @@ pub struct State {
     pub blank: Option<WlBuffer>,
     pub seen_by: Option<ClockId>,
     pub points_with: Cursor,
+    pub pointers: Pointers,
     pub colour: Colour,
     pub seats: Seats,
 }

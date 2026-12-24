@@ -31,7 +31,7 @@ use laurus_audio::{Desk, Ears, ScoreId};
 use laurus_core::{Reading, span};
 use laurus_interface::{Interface, Rect};
 use laurus_physics::{Basin, Forms, Opening, Shard, Tracks, Trodden, bytes_of_solids};
-use laurus_platform::Size;
+use laurus_platform::{PointerPicture, Scale, Size};
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
     Found, Gpu, Grading, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines,
@@ -79,7 +79,7 @@ use crate::{
     films::{Films, Shows, Video},
     finer::FinerLevels,
     game::{Asked, Bound, Game, Revealed, Seat},
-    interface::Screen,
+    interface::{Pointing, Screen},
     jolts::as_it_is_shaken,
     lamps::{PatternsOfLamps, Thrown},
     lenses::{kept_in_focus, lens_of, shutter_of},
@@ -2631,6 +2631,24 @@ impl Stage {
             .filter_map(|(name, said)| Some((name, said.value()?)))
             .filter(|(_, value)| *value != Value::Nothing)
             .collect()
+    }
+
+    pub fn draws_the_pointer(
+        &mut self,
+        is_over_what_the_game_shows: bool,
+        scale: Scale,
+    ) -> Option<Arc<PointerPicture>> {
+        let world = &mut self.game.world;
+        let at = world
+            .resource::<Pointing>()
+            .at
+            .filter(|_| is_over_what_the_game_shows);
+
+        let pointer = world.resource_scope(|world, interface: Mut<'_, Interface>| {
+            interface.points_with(world, at)
+        });
+
+        self.screen.draws_the_pointer(pointer.as_ref(), scale)
     }
 
     pub const fn hides_its_interface(&mut self, is_hidden: bool) {

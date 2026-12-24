@@ -1,9 +1,11 @@
-use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
+use std::{
+    any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, sync::Arc, time::Instant,
+};
 
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    Board, Caps, Cursor, Decorations, Event, Framing, Key, Picture, Request, Scale, Size, Steer,
-    Wait, Writing,
+    Board, Caps, Cursor, Decorations, Event, Framing, Key, Picture, PointerPicture, Request, Scale,
+    Size, Steer, Wait, Writing,
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -53,6 +55,7 @@ use crate::{
     frame::{Frame, Means},
     held::Protocols,
     icon,
+    pointers::{Drawing, Pointers},
     seats::{Seats, Through},
     state::{Scaling, State, Suggested, points},
 };
@@ -197,6 +200,14 @@ impl Window {
             }
         };
 
+        let drawing = offered(&globals, &handle, SHARED_MEMORY)
+            .zip(viewporter)
+            .map(|(memory, viewporter)| Drawing {
+                compositor,
+                memory,
+                viewporter,
+            });
+
         let mut state = State {
             events: Vec::new(),
             queue: handle.clone(),
@@ -218,6 +229,7 @@ impl Window {
             blank: None,
             seen_by: None,
             points_with: Cursor::default(),
+            pointers: Pointers::through(drawing),
             colour: Colour::default(),
             seats: Seats::through(what_seats_are_heard_through(&globals, &handle)),
         };
@@ -488,6 +500,10 @@ impl laurus_platform::Window for Window {
 
     fn point_with(&mut self, cursor: Cursor) {
         self.state.point_with(cursor);
+    }
+
+    fn draw_the_pointer(&mut self, picture: Option<Arc<PointerPicture>>) {
+        self.state.draw_the_pointer(picture);
     }
 
     fn hold_the_pointer(&mut self, held: bool) {

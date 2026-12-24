@@ -31,6 +31,7 @@ use crate::{
     held::{Lock, Protocols},
     keys::{button_of, code_of, key_at},
     pens::Pens,
+    pointers::DrawnPointer,
     state::State,
     typing::Typing,
 };
@@ -60,6 +61,7 @@ pub struct Seated {
     pub name: SeatName,
     pub seat: WlSeat,
     pub cursor: Option<WpCursorShapeDeviceV1>,
+    pub drawn_pointer: Option<DrawnPointer>,
     pub pointer: Option<WlPointer>,
     pub entered: Option<u32>,
     pub lock: Option<Lock>,
@@ -120,6 +122,7 @@ impl Seated {
         Self {
             name,
             cursor: None,
+            drawn_pointer: None,
             pointer: None,
             entered: None,
             lock: None,
@@ -543,6 +546,10 @@ impl State {
 
         if let Some(cursor) = seated.cursor.take() {
             cursor.destroy();
+        }
+
+        if let Some(drawn) = seated.drawn_pointer.take() {
+            drawn.goes_back();
         }
 
         if let Some(pointer) = seated.pointer.take() {

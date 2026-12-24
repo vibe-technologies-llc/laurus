@@ -1,4 +1,6 @@
-use laurus_platform::{Cursor, Event};
+use std::sync::Arc;
+
+use laurus_platform::{Cursor, Event, PointerPicture};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     protocol::{wl_pointer::WlPointer, wl_surface::WlSurface},
@@ -16,6 +18,7 @@ use wayland_protocols::wp::{
 };
 
 use crate::{
+    pointers::Pointers,
     seats::{SeatName, Seated, Seats},
     state::State,
 };
@@ -73,14 +76,23 @@ impl Seated {
         self.pens.hide();
     }
 
-    fn shows(&self, cursor: Cursor) {
-        let shape = shape_of(self.hand.cursor().unwrap_or(cursor));
-
-        if let (Some(cursor), Some(serial)) = (&self.cursor, self.entered) {
-            cursor.set_shape(serial, shape);
-        }
+    fn shows(&mut self, cursor: Cursor, pointers: &Pointers, queue: &QueueHandle<State>) {
+        let of_the_frame = self.hand.cursor();
+        let shape = shape_of(of_the_frame.unwrap_or(cursor));
 
         self.pens.show(shape);
+
+        let Some(serial) = self.entered else {
+            return;
+        };
+        let is_drawn = of_the_frame.is_none()
+            && self.pointer.as_ref().is_some_and(|pointer| {
+                pointers.draws(&mut self.drawn_pointer, (pointer, serial), queue)
+            });
+
+        if let Some(cursor) = self.cursor.as_ref().filter(|_| !is_drawn) {
+            cursor.set_shape(serial, shape);
+        }
     }
 }
 
@@ -105,7 +117,7 @@ impl State {
         let shape = self.points_with;
 
         if let Some(seated) = self.seats.known(name) {
-            seated.shows(shape);
+            seated.shows(shape, &self.pointers, &self.queue);
         }
     }
 
@@ -115,9 +127,20 @@ impl State {
         }
 
         self.points_with = cursor;
+        self.show_every_cursor();
+    }
 
-        for seated in self.seats.iter().filter(|seated| !seated.is_held()) {
-            seated.shows(cursor);
+    pub fn draw_the_pointer(&mut self, picture: Option<Arc<PointerPicture>>) {
+        if self.pointers.are_drawn_as(picture) {
+            self.show_every_cursor();
+        }
+    }
+
+    fn show_every_cursor(&mut self) {
+        for seated in &mut self.seats.seated {
+            if !seated.is_held() {
+                seated.shows(self.points_with, &self.pointers, &self.queue);
+            }
         }
     }
 

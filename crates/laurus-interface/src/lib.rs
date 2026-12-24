@@ -32,7 +32,8 @@ pub use crate::{
     laid::Rect,
     parts::{
         Alternative, Aside, Bar, Button, Choice, Drags, Eyepiece, Field, Followed, Follows, Label,
-        LitAs, MOST_TYPED, Panel, Picture, Scrolls, Slider, Style, TakesIn, Tick, Wears, Words,
+        LitAs, MOST_TYPED, Panel, Picture, Pointer, Scrolls, Slider, Style, TakesIn, Tick, Wears,
+        Words,
     },
     pictures::{Lacking, PictureId},
     sheet::Sheet,

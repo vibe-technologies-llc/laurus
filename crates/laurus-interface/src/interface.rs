@@ -46,8 +46,8 @@ use crate::{
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
         ACROSS, Alternative, Aside, Bar, Button, Choice, Drags, END, Eyepiece, Field, Followed,
-        Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED, Scrolls, Slider, Style, TakesIn,
-        Tick, Words, shares_of,
+        Label, MIDDLE, OVER, Panel, Picture, Pointer, START, STRETCHED, Scrolls, Slider, Style,
+        TakesIn, Tick, Words, shares_of,
     },
     pictures::{Cut, Lacking, PictureId, Pictures, all_of_it, cut, size_in, size_of_an_eye},
     sheet::{Form, Full, Sheet},
@@ -1325,6 +1325,33 @@ impl Interface {
                 ahead: self.laid.tops[one.top].ahead,
             })
             .collect()
+    }
+
+    pub fn points_with(&self, world: &mut World, at: Option<[f32; 2]>) -> Option<Pointer> {
+        let is_said_by_a_panel = world
+            .query_filtered::<(), (With<Pointer>, With<Panel>)>()
+            .iter(world)
+            .next()
+            .is_some();
+        let over = at
+            .filter(|_| is_said_by_a_panel)
+            .map(|at| self.lies_at(at))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|lying| lying.of)
+            .find(|of| world.get::<Pointer>(*of).is_some());
+        let of = over.or_else(|| {
+            world
+                .query_filtered::<(Entity, Option<&Id>), (With<Pointer>, Without<Panel>, Without<Style>)>()
+                .iter(world)
+                .min_by_key(|(of, id)| (id.is_none(), *id, *of))
+                .map(|(of, _)| of)
+        })?;
+
+        let (worn, _) = Worn::by(world, of, self.sees);
+
+        worn.over_any(world.get::<Pointer>(of))
+            .filter(|pointer| !pointer.file.is_empty())
     }
 
     pub fn eyes(&self) -> Vec<EyeLaid> {

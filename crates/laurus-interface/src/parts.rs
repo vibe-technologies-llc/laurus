@@ -426,6 +426,24 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
+    "pointer" => Pointer says "The picture the pointer is drawn by while it is over the panel beside this and what hangs from that, or over all of the game where no panel is beside it." {
+        file: String = String::new(), Kind::Text, "The picture's file; while there is none or it cannot be shown, the pointer is the person's own.";
+        high: f32 = 32.0, Kind::number(4.0, 256.0, "points"), "How high it is in points of the display, which are as large on a sharp display as on any other.";
+        across: f32 = 0.0, SHARE, "How far from the left of the picture the spot is that points, from 0 to 1.";
+        down: f32 = 0.0, SHARE, "How far from the top of the picture the spot is that points, from 0 to 1.";
+    },
+    looks: [file, high, across, down],
+    shown: {
+        "" [
+            file,
+            high in 8.0 .. 128.0,
+            across as "Points across",
+            down as "Points down",
+        ]
+    }
+}
+
+laurus_scene::part! {
     "style" => Style says "Makes its entity a style: how the parts beside it look is taken by whatever wears it, and it is shown nowhere itself." {
         rests_on: String = String::new(), Kind::Entity, "Another style this one rests on, which says what this one leaves unsaid.";
         otherwise: String = String::new(), Kind::Entity, "A style that has the last word over this one for whoever asked for colours to be parted: what the colour means, said by another colour.";

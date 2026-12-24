@@ -15,7 +15,8 @@ use laurus_core::span;
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
     Alternative, Aside, Bar, Button, Choice, Drags, Eyepiece, Field, Follows, Interface, Keys,
-    Label, Language, Panel, Picture, Scrolls, Slider, Speech, Style, TakesIn, Tick, Wears, Words,
+    Label, Language, Panel, Picture, Pointer, Scrolls, Slider, Speech, Style, TakesIn, Tick, Wears,
+    Words,
 };
 use laurus_physics::{
     Air, Basin, Basins, Boat, Body, Breaks, Cloth, Fluid, Forms, Gauge, Groundwork, Hinge,
@@ -460,6 +461,7 @@ impl Default for Game {
                 .with::<Aside>()
                 .with::<Drags>()
                 .with::<TakesIn>()
+                .with::<Pointer>()
                 .with::<Slider>()
                 .with::<Field>()
                 .with::<Scrolls>()

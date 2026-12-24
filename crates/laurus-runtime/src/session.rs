@@ -3,7 +3,10 @@ use std::{
     ffi::CString,
     mem, panic,
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, channel},
+    },
     thread::{Builder, JoinHandle},
     time::{Duration, Instant},
 };
@@ -16,7 +19,8 @@ use laurus_core::{Asking, Reading, span, waiting};
 use laurus_input::{Player, Source};
 use laurus_interface::Interface;
 use laurus_platform::{
-    Board, Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _,
+    Board, Event, Gamepads as _, Key, PadId, PointerPicture, Request, Rumble, Scale, Size, Wait,
+    Window as _,
 };
 use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Eyes, Gpu, Likeness, LikenessId, Outlines, Overlay,
@@ -442,6 +446,13 @@ impl Playing {
                 window.ask_to_paste(Board::Primary);
             }
         }
+    }
+
+    fn draws_the_pointer(&mut self, scale: Scale) -> Option<Arc<PointerPicture>> {
+        let is_over_what_the_game_shows = self.menu.is_none();
+
+        self.stage
+            .draws_the_pointer(is_over_what_the_game_shows, scale)
     }
 
     fn looks(&self) -> Looks {
@@ -1165,7 +1176,16 @@ impl Session {
 
         drop(oversees);
 
+        let drawn_by_the_game = match &mut self.shown {
+            Shown::Playing(playing) if overseen.lets_the_game_draw_the_pointer => {
+                playing.draws_the_pointer(self.window.scale())
+            }
+
+            _ => None,
+        };
+
         self.window.point_with(overseen.cursor);
+        self.window.draw_the_pointer(drawn_by_the_game);
 
         let snaps = overseen.asks_for_a_snapshot;
 

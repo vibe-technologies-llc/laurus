@@ -6,6 +6,7 @@ mod keyboard;
 mod keys_shown;
 pub(crate) mod menu;
 pub(crate) mod pictures;
+mod pointer;
 pub(crate) mod rows;
 mod strokes;
 
@@ -27,12 +28,12 @@ use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_core::Asks;
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Field, Inked, Interface, PictureId, Run, Seen, Sees, Source as From,
-    Speech, Stroke, Unwritten, Way, Words, WritesAt,
+    Button, Eye as Eyes, Field, Inked, Interface, PictureId, Pointer, Run, Seen, Sees,
+    Source as From, Speech, Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
-    Button as PointerButton, Caps, Event, Key, PadButton, Position, Side, Size, Surrounding,
-    Way as Leaning, Writing,
+    Button as PointerButton, Caps, Event, Key, PadButton, PointerPicture, Position, Scale, Side,
+    Size, Surrounding, Way as Leaning, Writing,
 };
 use laurus_render::{
     Area, Corner, EyeId, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Shows, Sight, Standing,
@@ -40,7 +41,6 @@ use laurus_render::{
 };
 use laurus_scene::{Clock, Id, Known};
 
-use self::pictures::{Bringing, Come, Held};
 pub use self::{
     eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
@@ -51,6 +51,10 @@ pub use self::{
     keyboard::{KEYBOARD, Keyboard, LastPress, on_the_keyboard},
     keys_shown::{Pads, is_used_by_a_pad, keys_of},
     strokes::Strokes,
+};
+use self::{
+    pictures::{Bringing, Come, Held},
+    pointer::PointerDrawn,
 };
 use crate::{
     error::{Error, Result},
@@ -610,6 +614,7 @@ pub struct Screen {
     eye: Eye,
     written_again: Receiver<String>,
     fonts_written_again: Vec<String>,
+    pointer_drawn: PointerDrawn,
     saves: PathBuf,
     saved_again: Vec<String>,
     is_of_another_game: bool,
@@ -625,6 +630,7 @@ impl Screen {
             eye,
             written_again,
             fonts_written_again: Vec::new(),
+            pointer_drawn: PointerDrawn::new(watcher),
             saves: PathBuf::new(),
             saved_again: Vec::new(),
             roots: Arc::new(roots),
@@ -675,10 +681,19 @@ impl Screen {
         self.subtitles_sheet_shown = None;
         self.is_of_another_game = true;
         self.bringing.starts_over();
+        self.pointer_drawn.starts_over();
 
         for sheet in self.pictures_held.drain(..) {
             self.sheets.let_go(sheet);
         }
+    }
+
+    pub fn draws_the_pointer(
+        &mut self,
+        pointer: Option<&Pointer>,
+        scale: Scale,
+    ) -> Option<Arc<PointerPicture>> {
+        self.pointer_drawn.follows(&self.roots, pointer, scale)
     }
 
     fn takes_a_picture(&mut self, come: Come, interface: &mut Interface) -> Result<()> {

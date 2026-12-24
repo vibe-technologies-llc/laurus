@@ -44,7 +44,7 @@ pub fn once(
     }
 }
 
-fn is_listened_to(stands_in: &StandIn, window: &mut Window, number: u32) {
+pub fn is_listened_to(stands_in: &StandIn, window: &mut Window, number: u32) {
     once(
         stands_in,
         window,

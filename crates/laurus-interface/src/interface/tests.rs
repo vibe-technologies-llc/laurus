@@ -1,6 +1,7 @@
 mod keys;
 mod lines;
 mod menus;
+mod pointers;
 mod read;
 mod spoken;
 

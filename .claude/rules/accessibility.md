@@ -123,6 +123,8 @@ or the smear a person has turned off.
   a list has scrolled out of sight is.
 - **`speaks_up` has a panel spoken as it appears or changes**, wherever one stands: for what a game says once (a warning, what
   was found). Settings uses it for what it waits for and for a clash. It is never for what counts or ticks.
+- **A field of several lines is told as one, line by line** as a person broke them, so a reader goes by those and says on which the caret is; where a
+  wide one was wrapped is not told (`a_box_of_several_lines_tells_each_as_a_run_and_where_among_them_one_stands`).
 - **A secret is told as dots**, as many as are drawn
   (`a_box_one_types_in_tells_its_words_what_is_chosen_of_them_and_never_a_secret`).
 - **What a reader asks is done as a hand would** (`Asks`): stand on it, choose it, set it, a step more or less, write into it,

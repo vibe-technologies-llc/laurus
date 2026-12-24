@@ -12,6 +12,10 @@ use crate::{
 const ITSELF: &str = "read_aloud::a_reader_hears_a_game_and_plays_it";
 const A_FRAME: Duration = Duration::from_millis(10);
 
+const A_LIST_THAT_DROPS_DOWN: u64 = 11;
+const ONE_OF_A_LIST: u64 = 32;
+const A_PAGE: u64 = 37;
+const ONE_OF_SEVERAL: u64 = 44;
 const A_FRAME_WITH_A_TITLE: u64 = 23;
 const A_BUTTON: u64 = 43;
 const A_SLIDER: u64 = 51;
@@ -20,6 +24,12 @@ const AN_ENTRY: u64 = 79;
 const SHADOWS: ReadId = ReadId(1);
 const LOUDNESS: ReadId = ReadId(2);
 const NAME: ReadId = ReadId(3);
+const PAGE: ReadId = ReadId(4);
+const COLOUR: ReadId = ReadId(5);
+const CANDLE: ReadId = ReadId(6);
+const DIM: ReadId = ReadId(7);
+const NOTE: ReadId = ReadId(8);
+const A_NOTE: &str = "one\ntwo\n";
 
 struct Played {
     are_soft: bool,
@@ -46,10 +56,10 @@ impl Played {
             most: 1.0,
             step: 0.1,
         };
-        let typed = Typed {
+        let typed = |is_of_lines| Typed {
             hint: String::new(),
             chosen: [3, 3],
-            is_of_lines: false,
+            is_of_lines,
             is_secret: false,
         };
 
@@ -66,9 +76,30 @@ impl Played {
                     if self.are_soft { "Soft" } else { "Hard" },
                 ),
                 part(LOUDNESS, Is::Slider(loudness), "Loudness", ""),
-                part(NAME, Is::Field(typed), "Name", "Ada"),
+                part(NAME, Is::Field(typed(false)), "Name", "Ada"),
+                part(PAGE, Is::Tab { is_open: true }, "The lamp", ""),
+                part(COLOUR, Is::Opens { is_open: true }, "Its colour", "Candle"),
+                part(
+                    CANDLE,
+                    Is::Option {
+                        is_chosen: true,
+                        is_in_a_list: true,
+                    },
+                    "Candle",
+                    "",
+                ),
+                part(
+                    DIM,
+                    Is::Option {
+                        is_chosen: false,
+                        is_in_a_list: false,
+                    },
+                    "Dim",
+                    "",
+                ),
+                part(NOTE, Is::Field(typed(true)), "Note", A_NOTE),
             ],
-            tops: vec![SHADOWS, LOUDNESS, NAME],
+            tops: vec![SHADOWS, LOUDNESS, NAME, PAGE, COLOUR, CANDLE, DIM, NOTE],
             stands_on: Some(self.stands_on),
         }
     }
@@ -138,6 +169,22 @@ fn a_reader_hears_a_game_and_plays_it() {
     );
     assert_eq!(person.is_set_to(&loudness), Some(0.5));
     assert_eq!(person.reads_the_text_of(&name).as_deref(), Some("Ada"));
+
+    let note = person.hears_of("Note");
+    let of_a_menu =
+        ["The lamp", "Its colour: Candle", "Candle", "Dim"].map(|name| person.hears_of(name).role);
+
+    assert_eq!(
+        of_a_menu,
+        [
+            A_PAGE,
+            A_LIST_THAT_DROPS_DOWN,
+            ONE_OF_A_LIST,
+            ONE_OF_SEVERAL
+        ]
+    );
+    assert_eq!(note.role, AN_ENTRY);
+    assert_eq!(person.reads_the_text_of(&note).as_deref(), Some(A_NOTE));
 
     let heard = person.listens();
 

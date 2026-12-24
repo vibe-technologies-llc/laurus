@@ -7,6 +7,7 @@ mod framed;
 mod hosted;
 mod killed;
 mod narrowed;
+mod pointers;
 mod seats;
 mod session;
 mod standin;

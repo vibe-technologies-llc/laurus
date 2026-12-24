@@ -7,6 +7,7 @@ pub mod key;
 pub mod pad;
 pub mod pad_state;
 pub mod pen;
+pub mod pointer_picture;
 pub mod reader;
 pub mod window;
 pub mod writing;
@@ -24,6 +25,7 @@ pub use crate::{
     },
     pad_state::PadState,
     pen::{Pen, PenButton, PenEnd, tilted_by},
+    pointer_picture::PointerPicture,
     reader::{ActionRequest, Placed, Reader, TreeId, TreeUpdate, Trees, WHAT_IS_PLAYED},
     window::{Board, Cursor, Decorations, Edge, Framing, Request, Steer, Wait, Window},
     writing::{Surrounding, Writing},

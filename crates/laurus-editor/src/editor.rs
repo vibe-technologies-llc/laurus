@@ -9,7 +9,7 @@ use egui::{Key as Pressed, Pos2, Shape, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
 use laurus_platform::{
-    Button as PointerButton, Event, Key, Placed, Position, Press, Size, Steer, Trees,
+    Button as PointerButton, Cursor, Event, Key, Placed, Position, Press, Size, Steer, Trees,
 };
 use laurus_render::{Account, Area, Effort, Lit, Overlay, View};
 use laurus_runtime::{
@@ -2360,6 +2360,7 @@ impl Overseer for Editor {
                 passed_before && !passes,
             ),
             cursor,
+            lets_the_game_draw_the_pointer: self.is_in_the_game && cursor == Cursor::Arrow,
             stands_at: self.panels.viewport.stands_at.take(),
             beside,
             lets_the_pointer_go: !passes,

@@ -326,7 +326,13 @@ paths:
   (`caps_say_what_the_layout_the_compositor_tells_of_writes_and_change_as_the_person_switches`,
   `caps_say_what_the_layout_in_use_writes_and_a_dead_key_the_accent_it_puts_on_others`).
 - **The cursor is one of the shapes the compositor draws** (`Cursor`, `point_with`), so it is the
-  person's own theme at the display's own scale.
+  person's own theme at the display's own scale, **or a picture of the game's** (`PointerPicture`, `draw_the_pointer`): pixels, how
+  many points they cover and the point of them that points. The window gives it to the compositor as a surface of its own for each seat (`pointers.rs`),
+  as large as those points through a viewport at any scale, and never draws it itself
+  (`a_pointer_is_drawn_by_a_picture_as_large_as_it_is_in_points_and_is_the_persons_own_again_after`,
+  `a_pointer_that_comes_back_is_drawn_by_its_picture_again`, `a_compositor_takes_a_picture_for_the_pointer_at_a_scale_between_whole_ones`). A shape
+  is asked for beside it and stands in where there is no viewport or no shared memory
+  (`where_no_picture_can_be_shown_the_pointer_is_a_shape_as_ever`), over a frame the window draws itself, and for a pen, whose cursor is always a shape.
 - **What is copied is text, and pasting never waits** (`clipboard.rs`). `ask_to_paste` asks whoever
   holds the text, and it is there some frames later (`take_what_was_pasted`); both ways through pipes
   that never block, moved along by `pump`, capped in bytes and given up after five seconds, so a

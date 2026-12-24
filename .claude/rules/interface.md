@@ -15,7 +15,7 @@ like the rest. `laurus-interface` lays them out and draws them as triangles of o
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
 `scenes/heads-up.toml` shows what a game is played under: shares and numbers that follow a script, a compass, a name over
 an entity, numbers that rise where something was struck, a world that stops for a moment at the hard ones and a view they jolt, a map from above and a mirror, every look of them from the styles of `scenes/looks.toml`.
-`scenes/satchel.toml` shows what a menu is made of: pages, a list that drops down, one of several, things carried between slots and a word over each.
+`scenes/satchel.toml` shows what a menu is made of: pages, a list that drops down, one of several, things carried between slots, a word over each, a field of several lines and a pointer of its own.
 
 ## Player settings
 
@@ -641,6 +641,21 @@ A `field` of several `lines` holds a note, a letter or a message; one of a singl
   its own is told of only within or around one that is seen there, so a clear panel over the whole screen takes no click
   from the world (`what_lies_under_a_point_is_told_the_innermost_first_and_what_nobody_sees_is_not`).
 - `Stage::panels_at` and `Stage::panel_of` say the same by stable ids, and nothing while the interface is not shown.
+
+## The pointer
+
+- **A `pointer` is the picture the pointer is drawn by**: beside a `panel` while it is over that or anything that hangs from it, the innermost
+  first, and on an entity without a panel over all of the game
+  (`the_innermost_panel_under_the_pointer_says_what_it_is_drawn_by_and_elsewhere_the_whole_game`, `Interface::points_with`). A script writes its
+  `file` as any other value and a style lends it its look. It is the compositor's own cursor and never drawn by the renderer, so it is never late, and
+  neither a capture nor a tape has it (`platform.md`).
+- **Its size is in points of the display and not in units of the screen**, since a person's hand does not grow with the picture: `high` points, at
+  the sharpness the display has (`a_pointer_is_as_high_as_it_says_in_points_and_as_sharp_as_the_display`). `across` and `down` are where in it
+  the spot is that points, as shares, so another picture of the same shape points with the same spot.
+- **It is the person's own pointer until the picture has come**, which is read away from the frame (`PointerDrawn`), and where there is none or it cannot be read,
+  which is said once (`a_pointer_is_the_persons_own_until_its_picture_has_come_and_where_none_is_there`). What was read is kept until another
+  game is shown, so going from panel to panel reads nothing.
+- In the editor it shows while the game has the viewport, and over the editor's own panes never. Over Settings the one of the whole game stays.
 
 ## How it is seen
 

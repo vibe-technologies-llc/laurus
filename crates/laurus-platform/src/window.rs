@@ -1,4 +1,4 @@
-use std::{any::Any, error::Error, time::Duration};
+use std::{any::Any, error::Error, sync::Arc, time::Duration};
 
 use laurus_color::ImageDescription;
 
@@ -9,6 +9,7 @@ use crate::{
     geometry::{Extent, Scale, Size},
     icon::Icon,
     key::Key,
+    pointer_picture::PointerPicture,
     writing::Writing,
 };
 
@@ -171,6 +172,8 @@ pub trait Window {
     fn takes_text(&mut self, writing: Option<Writing>);
 
     fn point_with(&mut self, cursor: Cursor);
+
+    fn draw_the_pointer(&mut self, picture: Option<Arc<PointerPicture>>);
 
     fn hold_the_pointer(&mut self, held: bool);
 

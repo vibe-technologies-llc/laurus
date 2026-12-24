@@ -869,6 +869,7 @@ impl Overseer for Editing {
             stands_at: self.looks,
             beside: Vec::new(),
             lets_the_pointer_go: true,
+            lets_the_game_draw_the_pointer: false,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             asks_what_is_met: self.looks.map(|looks| {
                 Arc::new(Plumbs {
