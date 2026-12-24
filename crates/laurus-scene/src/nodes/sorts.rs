@@ -194,6 +194,9 @@ pub(super) const OPACITY: &str = "opacity";
 pub(super) const LETS_THROUGH: &str = "lets_through";
 pub(super) const SHEEN: &str = "sheen";
 pub(super) const SHEEN_ROUGHNESS: &str = "sheen_roughness";
+pub(super) const SEEPS: &str = "seeps";
+pub(super) const SEEPS_MILLIMETRES: &str = "seeps_millimetres";
+pub(super) const SEEPS_FORWARD: &str = "seeps_forward";
 pub(super) const WHOLLY_THERE: f64 = 1.0;
 pub(super) const NOTHING_GOES_THROUGH: f64 = 0.0;
 pub const HOLDS_COLOUR: &str = "colour";
@@ -952,6 +955,24 @@ pub(super) static ABOUT: [About; 30] = [
                 NUMBER,
                 own(0.5, 0.0, 1.0),
                 "How far that light spreads: low, it stays about the edges as on velvet; high, it lies over all of it as on wool.",
+            ),
+            takes(
+                SEEPS,
+                NUMBER,
+                own(0.0, 0.0, 1.0),
+                "How much of the light it scatters goes about beneath its surface first and comes out at another place of the same thing.",
+            ),
+            takes(
+                SEEPS_MILLIMETRES,
+                THREE,
+                own(10.0, 0.0, 60_000.0),
+                "How far red, green and blue light gets in it, in millimetres, before it has turned about.",
+            ),
+            takes(
+                SEEPS_FORWARD,
+                NUMBER,
+                own(0.0, -1.0, 1.0),
+                "How much that light goes on ahead where it turns: 0 is every way alike, towards 1 straight on, below 0 back.",
             ),
         ],
         gives: &[gives("surface", SURFACE, "The surface.")],

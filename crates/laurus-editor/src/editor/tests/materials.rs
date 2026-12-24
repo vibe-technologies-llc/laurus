@@ -218,6 +218,8 @@ fn a_picture_that_waits_for_a_value_is_given_it_in_the_same_deed() {
         ("finish_picture", "metal"),
         ("glow_picture", "nits"),
         ("sheen_picture", "sheen"),
+        ("seeps_picture", "seeps"),
+        ("seeps_forward_picture", "seeps_forward"),
     ] {
         driven
             .editor

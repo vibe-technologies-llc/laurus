@@ -4,8 +4,8 @@ use std::{
 };
 
 use super::{
-    Carries, FILE, HOLDS, Holds, MOST_NODES, Node, Nodes, OF, Said, Sort, USUAL, VALUE, What, Wire,
-    may_name_a_node, may_name_what_is_taken,
+    Carries, FILE, HOLDS, Holds, MOST_NODES, Node, Nodes, OF, Said, Sort, USUAL, VALUE, WAY, What,
+    Wire, may_name_a_node, may_name_what_is_taken,
 };
 use crate::{error::Result, id::Id, material::ALPHA_SOLID, value::Value};
 
@@ -689,9 +689,7 @@ impl Nodes {
 
             down += 200.0;
 
-            let Ok(id) = nodes.adds(node, like) else {
-                return;
-            };
+            let id = nodes.adds(node, like).ok()?;
 
             for (gives, socket) in sockets {
                 nodes
@@ -704,6 +702,8 @@ impl Nodes {
                     )
                     .ok();
             }
+
+            Some(id)
         };
         let picture = |file: &str, holds: &str| {
             Node::new(Sort::Picture)
@@ -781,6 +781,45 @@ impl Nodes {
             );
         }
 
+        let seeps = says.seeps > 0.0;
+        let [red, green, blue] = says.seeps_millimetres.map(crate::value::as_it_is_said);
+
+        if seeps && !says.seeps_picture.is_empty() {
+            let pictured = joins(
+                &mut nodes,
+                picture(&says.seeps_picture, super::HOLDS_COLOUR),
+                "seeping",
+                &[("alpha", super::SEEPS)],
+            );
+            let times = joins(
+                &mut nodes,
+                Node::new(Sort::Reckon)
+                    .saying(WAY, "multiply")
+                    .saying(OF, "three")
+                    .saying("b", [red, green, blue]),
+                "millimetres",
+                &[(VALUE, super::SEEPS_MILLIMETRES)],
+            );
+
+            if let Some((from, times)) = pictured.zip(times) {
+                let colours = Wire {
+                    from,
+                    gives: Some("colour".to_owned()),
+                };
+
+                nodes.joins(&colours, (&times, "a")).ok();
+            }
+        }
+
+        if seeps && !says.seeps_forward_picture.is_empty() {
+            joins(
+                &mut nodes,
+                picture(&says.seeps_forward_picture, super::HOLDS_DATA),
+                "ahead",
+                &[(VALUE, super::SEEPS_FORWARD)],
+            );
+        }
+
         if let Some(node) = nodes.each.get_mut(&surface) {
             for (socket, number) in [
                 ("roughness", says.roughness),
@@ -809,7 +848,16 @@ impl Nodes {
                 );
             }
 
+            if seeps && node.wire(super::SEEPS_MILLIMETRES).is_none() {
+                node.says.insert(
+                    super::SEEPS_MILLIMETRES.to_owned(),
+                    [red, green, blue].into(),
+                );
+            }
+
             for (socket, is_said, number) in [
+                (super::SEEPS, seeps, says.seeps),
+                (super::SEEPS_FORWARD, seeps, says.seeps_forward),
                 (super::SHEEN_ROUGHNESS, has_a_sheen, says.sheen_roughness),
                 (super::OPACITY, has_holes, says.opacity),
                 (

@@ -271,6 +271,40 @@ fn a_surface_says_its_sheen_only_where_it_has_one() {
 }
 
 #[test]
+fn a_surface_says_how_light_seeps_only_where_some_does() {
+    let mut milky = mossy();
+
+    let says = |nodes: &mut Nodes, socket: &str, said: Said| {
+        nodes
+            .each
+            .get_mut(&id("moss"))
+            .expect("moss")
+            .says
+            .insert(socket.to_owned(), said);
+    };
+
+    says(&mut milky, "seeps_millimetres", [3.0, 2.0, 1.0].into());
+    says(&mut milky, "seeps_forward", 0.5.into());
+    says(&mut milky, "seeps", 0.0.into());
+
+    assert_eq!(told(&milky, As::Read), told(&mossy(), As::Read));
+
+    says(&mut milky, "seeps", 0.75.into());
+
+    let text = told(&milky, As::Read);
+
+    for line in [
+        "    moss.seeps = 0.75;\n",
+        "    moss.seepsMillimetres = float3(3.0, 2.0, 1.0);\n",
+        "    moss.seepsForward = 0.5;\n",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+
+    assert!(!text.contains("rock.seeps"), "{text}");
+}
+
+#[test]
 fn a_number_changed_is_a_value_changed_and_no_other_text_and_a_wire_changed_is_another() {
     let mut brighter = mossy();
     let mut wired = mossy();
@@ -1091,6 +1125,34 @@ fn a_material_with_a_sheen_keeps_it_as_nodes() {
     assert_eq!(pictured.wire("sheen"), Some(&wire("sheen.colour")));
     assert_eq!(pictured.wire("sheen_roughness"), Some(&wire("sheen.alpha")));
     assert!(!none.says.contains_key("sheen") && !none.says.contains_key("sheen_roughness"));
+}
+
+#[test]
+fn a_material_light_seeps_in_keeps_it_as_nodes() {
+    let begun = |says: &str| Nodes::begun_from(read(says).expect("a material").says());
+
+    let plain = begun("seeps = 0.5\nseeps_millimetres = [4.0, 2.0, 1.0]\nseeps_forward = 0.75\n");
+    let pictured = begun(
+        "seeps = 1.0\nseeps_millimetres = [4.0, 2.0, 1.0]\nseeps_picture = \"far.png\"\nseeps_forward_picture = \"ahead.png\"\n",
+    );
+    let none = begun("seeps_forward = 0.75\nseeps_picture = \"far.png\"\n");
+
+    let [spoken, wired, silent] =
+        [&plain, &pictured, &none].map(|nodes| &nodes.each[&id("surface")]);
+    let times = &pictured.each[&id("millimetres")];
+
+    assert_eq!(spoken.number("seeps"), 0.5);
+    assert_eq!(spoken.says["seeps_millimetres"], [4.0, 2.0, 1.0].into());
+    assert_eq!(spoken.number("seeps_forward"), 0.75);
+    assert_eq!(wired.wire("seeps"), Some(&wire("seeping.alpha")));
+    assert_eq!(
+        wired.wire("seeps_millimetres"),
+        Some(&wire("millimetres.value"))
+    );
+    assert_eq!(wired.wire("seeps_forward"), Some(&wire("ahead.value")));
+    assert_eq!(times.wire("a"), Some(&wire("seeping.colour")));
+    assert_eq!(times.says["b"], [4.0, 2.0, 1.0].into());
+    assert!(silent.says.keys().all(|said| !said.starts_with("seeps")));
 }
 
 #[test]

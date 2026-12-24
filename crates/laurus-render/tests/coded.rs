@@ -453,7 +453,7 @@ fn what_code_lets_light_seep_through_is_what_a_material_says_of_it() {
         "    surface.glow = my.glow;\n",
         "    surface.glow = my.glow;\n\
          \x20   surface.seeps = 0.75;\n\
-         \x20   surface.seepsFar = float3(0.3, 0.1, 0.05);\n\
+         \x20   surface.seepsMillimetres = float3(300.0, 100.0, 50.0);\n\
          \x20   surface.seepsForward = 0.5;\n",
     );
     let text = text.replace("my.bumps.isGiven()", "false");

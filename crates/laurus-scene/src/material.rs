@@ -19,11 +19,12 @@ pub const ALPHA_CUT: &str = "cut";
 pub const ALPHA_BLENDED: &str = "blended";
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const TIMES: Kind = Kind::number(0.001, 1e4, "×");
+const FARTHEST_SEEPED: f64 = 6e4;
 const PICTURES: Kind = Kind::number(-1e4, 1e4, "");
 const VALUES: &str = "values";
 const NODES: &str = "nodes";
 const CODE: &str = "code";
-const NAME_A_FILE: [&str; 8] = [
+const NAME_A_FILE: [&str; 10] = [
     AFTER,
     CODE,
     "colour_picture",
@@ -32,6 +33,8 @@ const NAME_A_FILE: [&str; 8] = [
     "occlusion_picture",
     "glow_picture",
     "sheen_picture",
+    "seeps_picture",
+    "seeps_forward_picture",
 ];
 
 crate::part! {
@@ -62,6 +65,11 @@ crate::part! {
         sheen: [f32; 3] = [0.0; 3], Kind::Colour, "The colour of the light its fibres give back where one looks along them, as velvet and wool do, which its picture is multiplied by; black, it has none.";
         sheen_roughness: f32 = 0.5, SHARE, "How far that light spreads: low, it stays about the edges as on velvet and satin; high, it lies over all of it as on wool. Multiplied by the alpha of its picture.";
         sheen_picture: String = String::new(), Kind::Text, "The picture of its sheen: the colour, and in the alpha how far it spreads.";
+        seeps: f32 = 0.0, SHARE, "How much of the light it scatters goes about beneath its surface first and comes out at another place of the same thing. Multiplied by the alpha of its picture.";
+        seeps_millimetres: [f32; 3] = [10.0; 3], Kind::Channels { least: 0.0, most: FARTHEST_SEEPED }, "How far red, green and blue light gets in it, in millimetres, before it has turned about. Multiplied by the colours of its picture.";
+        seeps_forward: f32 = 0.0, Kind::number(-1.0, 1.0, ""), "How much that light goes on ahead where it turns: 0 is every way alike, towards 1 straight on, below 0 back. Multiplied by the red of its own picture.";
+        seeps_picture: String = String::new(), Kind::Text, "The picture of how light seeps: how far in its colours, and in the alpha how much of it.";
+        seeps_forward_picture: String = String::new(), Kind::Text, "The picture of how much seeping light goes on ahead, in red.";
         across: f32 = 1.0, TIMES, "How many times its pictures repeat across.";
         down: f32 = 1.0, TIMES, "How many times its pictures repeat down.";
         moved_across: f32 = 0.0, PICTURES, "How far its pictures are moved across, in pictures.";
@@ -75,6 +83,7 @@ crate::part! {
         occlusion_picture, occludes,
         glow, nits, glow_picture,
         sheen, sheen_roughness, sheen_picture,
+        seeps, seeps_millimetres, seeps_forward, seeps_picture, seeps_forward_picture,
         alpha, cut_below,
         transmission, index, filled, left, left_after, lets_through,
         across, down, moved_across, moved_down,
@@ -123,6 +132,13 @@ crate::part! {
             sheen as "Colour",
             sheen_roughness as "Roughness",
             sheen_picture as "Picture",
+        ]
+        "Seeping light" [
+            seeps as "Share",
+            seeps_millimetres as "Gets far",
+            seeps_picture as "Picture",
+            seeps_forward as "Ahead",
+            seeps_forward_picture as "Ahead picture",
         ]
     }
 }
@@ -825,6 +841,9 @@ tint = [0.2, 0.3, 0.1]
             ("nits = -1.0", "nits"),
             ("sheen = 1.0", "sheen"),
             ("sheen_roughness = 1.5", "sheen_roughness"),
+            ("seeps = 1.5", "seeps"),
+            ("seeps_millimetres = [1.0, -1.0, 1.0]", "seeps_millimetres"),
+            ("seeps_forward = 2.0", "seeps_forward"),
         ] {
             assert!(matches!(
                 refused(says),

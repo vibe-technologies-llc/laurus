@@ -14,7 +14,7 @@ use laurus_asset::{Cooked, Library, Role, Since, Tags, Wanted, files};
 use laurus_core::{Coding, span};
 use laurus_render::{
     ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId, Reworded,
-    RoughnessIn, Sheen, TextureId, Textured, Tiling, World,
+    RoughnessIn, Seeping, Sheen, TextureId, Textured, Tiling, World,
 };
 use laurus_scene::{
     self as scene, ALPHA_BLENDED, ALPHA_CUT, MaterialFile, Resolved, Wears, resolved,
@@ -39,11 +39,12 @@ const BRINGS_A_MATERIAL: &str = "laurus-material";
 const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
 const MOST_BYTES_OF_A_MATERIAL: u64 = 1 << 20;
 const STEPS_A_CUT_IS_COOKED_IN: f32 = 8.0;
-const WAYS_A_PICTURE_IS_USED: usize = 6;
+const WAYS_A_PICTURE_IS_USED: usize = 8;
 const SLOT_OF_THE_COLOUR: usize = 0;
 const SLOT_OF_THE_FINISH: usize = 1;
 const SLOT_OF_THE_GLOW: usize = 4;
 const SLOT_OF_THE_SHEEN: usize = 5;
+const METRES_A_MILLIMETRE: f32 = 1e-3;
 const SLOTS_OF_COLOURS: [usize; 3] = [SLOT_OF_THE_COLOUR, SLOT_OF_THE_GLOW, SLOT_OF_THE_SHEEN];
 
 const LOOK_WHERE_CODE_DOES_NOT_WORK: [f32; 3] = [0.75, 0.02, 0.35];
@@ -164,6 +165,8 @@ pub fn pictures_of_a_material(
         Pictured::alone(&material.occlusion_picture, Role::Occlusion),
         Pictured::alone(&material.glow_picture, Role::Colour),
         Pictured::alone(&material.sheen_picture, Role::Colour),
+        Pictured::alone(&material.seeps_picture, Role::Colour),
+        Pictured::alone(&material.seeps_forward_picture, Role::Occlusion),
     ]
 }
 
@@ -215,7 +218,17 @@ fn in_the_space(colour: [f32; 3], colours_in: ColoursIn) -> Vec3 {
 
 fn dressed(material: &scene::Material, hung: &Hung) -> Material {
     let Hung {
-        textures: [colour, finish, relief, occlusion, glow, sheen],
+        textures:
+            [
+                colour,
+                finish,
+                relief,
+                occlusion,
+                glow,
+                sheen,
+                seeping,
+                ahead,
+            ],
         colours_in,
         roughness_in,
     } = *hung;
@@ -270,6 +283,21 @@ fn dressed(material: &scene::Material, hung: &Hung) -> Material {
                 texture: sheen,
             },
             ..Sheen::default()
+        }),
+        seeps: (material.seeps > 0.0).then(|| Seeping {
+            metres: Textured {
+                factor: Vec3::from(material.seeps_millimetres) * METRES_A_MILLIMETRE,
+                texture: seeping,
+            },
+            share: Textured {
+                factor: material.seeps,
+                texture: seeping,
+            },
+            forward: Textured {
+                factor: material.seeps_forward,
+                texture: ahead,
+            },
+            ..Seeping::default()
         }),
         laid: Tiling {
             times: Vec2::new(material.across, material.down),

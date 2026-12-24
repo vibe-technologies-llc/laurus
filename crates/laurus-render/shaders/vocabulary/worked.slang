@@ -2,6 +2,8 @@ import laurus;
 
 #include TEXT_OF_THE_MATERIAL
 
+static const float METRES_A_MILLIMETRE = 1e-3;
+
 [noinline]
 void laurusWorks(
     uint4 rows,
@@ -51,7 +53,7 @@ void laurusWorks(
 #endif
 
 #ifdef LETS_LIGHT_SEEP
-    metal = laurusSeeps(found.seepsFar, found.seeps, found.seepsForward, metal);
+    metal = laurusSeeps(found.seepsMillimetres * METRES_A_MILLIMETRE, found.seeps, found.seepsForward, metal);
 #endif
 
     colour = found.colour;

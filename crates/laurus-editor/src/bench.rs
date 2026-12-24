@@ -295,6 +295,12 @@ fn value_a_picture_waits_for(
 
         "sheen_picture" if in_whole.sheen == [0.0; 3] => Some(("sheen", Value::Three([1.0; 3]))),
 
+        "seeps_picture" if in_whole.seeps == 0.0 => Some(("seeps", Value::Number(1.0))),
+
+        "seeps_forward_picture" if in_whole.seeps_forward == 0.0 => {
+            Some(("seeps_forward", Value::Number(1.0)))
+        }
+
         "glow_picture" if in_whole.nits == 0.0 => {
             Some(("nits", Value::Number(NITS_OF_A_GLOW.into())))
         }

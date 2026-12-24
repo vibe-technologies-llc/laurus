@@ -409,7 +409,7 @@ public struct Surface
     public float3 sheen;
     public float sheenRoughness;
     public float seeps;
-    public float3 seepsFar;
+    public float3 seepsMillimetres;
     public float seepsForward;
 
     public __init(Place place)
@@ -426,7 +426,7 @@ public struct Surface
         sheen = 0.0;
         sheenRoughness = 0.5;
         seeps = 0.0;
-        seepsFar = 0.01;
+        seepsMillimetres = 10.0;
         seepsForward = 0.0;
     }
 };
@@ -624,7 +624,7 @@ public Surface surfaced(
     surface.sheen = 0.0;
     surface.sheenRoughness = 0.5;
     surface.seeps = 0.0;
-    surface.seepsFar = 0.01;
+    surface.seepsMillimetres = 10.0;
     surface.seepsForward = 0.0;
 
     return surface;
@@ -647,7 +647,7 @@ public Surface layered(Surface under, Surface over, float share)
     surface.sheen = lerp(under.sheen, over.sheen, part);
     surface.sheenRoughness = lerp(under.sheenRoughness, over.sheenRoughness, part);
     surface.seeps = lerp(under.seeps, over.seeps, part);
-    surface.seepsFar = lerp(under.seepsFar, over.seepsFar, part);
+    surface.seepsMillimetres = lerp(under.seepsMillimetres, over.seepsMillimetres, part);
     surface.seepsForward = lerp(under.seepsForward, over.seepsForward, part);
 
     return surface;

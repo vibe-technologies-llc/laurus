@@ -35,9 +35,10 @@ The materials a model brings are its own and stay in it (`asset.md`).
   as it is dressed. The glow is a colour and absolute nits; neither `nits` nor `kelvin` of the model changes it.
 - **A finish picture is cooked over the relief picture beside it** and is rougher from afar where that has lost its bumps
   (`asset.md`), so changing how strongly the relief shows or how rough the material is may cook the finish again, behind the look it has.
-- **Six pictures, each read by the slot it stands in**: colour with alpha, glow and sheen as colours, the finish with roughness in
+- **Eight pictures, each read by the slot it stands in**: colour with alpha, glow and sheen as colours, the finish with roughness in
   green and metal in blue as glTF has it, relief as a normal map with green up, and occlusion by its red
-  (`pictures_of_a_material`). The alpha of the sheen is how rough it is, as glTF has it. One read by another role would be brightened as a colour is. Its value multiplies what a
+  (`pictures_of_a_material`). The alpha of the sheen is how rough it is, as glTF has it. How far light seeps is in the colours of its picture and the share in the alpha,
+  and how far ahead it goes in the red of another. One read by another role would be brightened as a colour is. Its value multiplies what a
   picture says, so a picture of metal beside `metal = 0` shows none. Colour, glow and sheen of other spaces are each brought into the working one.
 - **There is no switch for both sides**: nothing is culled by the way it faces, in 3D or in the plane, so every surface is
   seen from behind.
@@ -46,6 +47,10 @@ The materials a model brings are its own and stay in it (`asset.md`).
   wool a pale one of about their own colour, and satin a low `roughness` under a faint, thin one, since its threads lie side by side. A curtain
   says `lets_through` beside it. A picture of the sheen multiplies the colour, so putting one on in the editor makes a black sheen white, as it
   does with a glow. It is not shown on glass, and `render.md` says how it is lit. `scenes/fabrics.toml` wears one of each.
+- **What light goes about in says how much, how far and how straight**: `seeps`, the share of the light it scatters that comes out at another place, `seeps_millimetres`, how
+  far red, green and blue get, and `seeps_forward`, how much of the way they keep where they turn. They are measures of a stuff, published for many, and hold whatever the size of the thing: the
+  same numbers let light through an ear and not through a head. What comes back is `colour`. Nothing here is a kind of stuff: a name for one is the name of a file. Without a share it costs nothing. It is
+  in millimetres in a file, a node and code alike. `render.md` says how it is lit (*Light that seeps*).
 - **One made after another says only what differs** (`after`, `resolved`): a field no file of the chain says is the usual one. A ring is
   refused by the name it comes back to, and so is a chain of more than `MOST_MADE_AFTER`
   (`a_ring_of_materials_one_too_long_and_one_that_is_not_there_are_told`).
@@ -149,7 +154,8 @@ Surface surfaceAt(Place place, Properties my) { … }
 
 - **One function over one small vocabulary** (`shaders/vocabulary/laurus.slang`), which is all the text is given: a `Place` (where it is in
   the world and on the thing, `spot` on its pictures, the other sets, tints, which way it faces, `seconds`) gives a `Surface` (colour, metal,
-  roughness, reflectance, occlusion, normal, glow, `alpha`, `letsThrough`, `sheen`, `sheenRoughness`). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
+  roughness, reflectance, occlusion, normal, glow, `alpha`, `letsThrough`, `sheen`, `sheenRoughness`, `seeps`,
+  `seepsMillimetres`, `seepsForward`). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
   of the finish gives roughness in red and metal in green, however it is stored. A change of the vocabulary changes its digest, so
   everything is worked out anew.
 - **How wide a pixel or a ray is comes with the spot**, and the code never asks for a derivative of the screen, which a ray has not:
@@ -172,11 +178,12 @@ Surface surfaceAt(Place place, Properties my) { … }
   `a_line_let_down_and_the_line_drawn_around_a_thing_go_by_the_holes_its_code_cuts`). A mesh is made anew for code that begins to cut
   (`what_is_written_to_have_a_hole_has_it_in_a_mirror_too_and_closes_once_it_is_not`).
 - **Whether code cuts is read from its text** (`what_is_heeded_of`): one that names a field `.alpha` anywhere does, one that names `.seconds` beside it cuts otherwise as time
-  goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, and any other is compiled as if there were no such fields
+  goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, one that names `.seeps` lets light seep, and any other is compiled as if there were no such fields
   (`only_code_that_speaks_of_them_cuts_lets_light_through_seep_or_has_a_sheen`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
   `surface` says any of them only where its socket is wired or set (`a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any`,
-  `a_surface_says_its_sheen_only_where_it_has_one`). The sheen code gives is the one a file says
-  (`a_sheen_given_by_code_is_the_one_a_material_says`).
+  `a_surface_says_its_sheen_only_where_it_has_one`,
+  `a_surface_says_how_light_seeps_only_where_some_does`). The sheen code gives is the one a file says, and so is what seeps
+  (`a_sheen_given_by_code_is_the_one_a_material_says`, `what_code_lets_light_seep_through_is_what_a_material_says_of_it`).
 - **What code does not do is refused with a word**: beside `code`, a file that says `alpha`, `transmission` or `lets_through` shows that it does not work and
   says which field it was (`NotByCode`): the first and the last are the code's to say, and it is never glass. What it makes glow is found by light that happens on it and never aimed at,
   so a small bright one is grainy; a lamp or a plain material is meant there. It moves no corner. Everything

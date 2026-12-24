@@ -15,7 +15,7 @@ use toml::{Table, value::Array};
 
 use self::sorts::{
     HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH,
-    OPACITY, Of, SHEEN, SHEEN_ROUGHNESS, WHOLLY_THERE,
+    OPACITY, Of, SEEPS, SEEPS_FORWARD, SEEPS_MILLIMETRES, SHEEN, SHEEN_ROUGHNESS, WHOLLY_THERE,
 };
 pub use self::{
     by_hand::{Lent, Met, Seen, Untold, seen_by_hand},
@@ -443,8 +443,8 @@ impl Node {
         self
     }
 
-    fn has_a_sheen(&self) -> bool {
-        match self.says.get(SHEEN) {
+    fn gives_any(&self, socket: &str) -> bool {
+        match self.says.get(socket) {
             None => false,
             Some(Said::Value(Value::Number(grey))) => *grey > 0.0,
             Some(Said::Value(Value::Three(colour))) => colour.iter().any(|part| *part > 0.0),

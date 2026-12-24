@@ -459,6 +459,24 @@ pub const SHELVES: [Shelf; 7] = [
                 "float sheenRoughness",
                 "How far the light of its fibres spreads: low, it stays about the edges; high, it lies over all of it.",
             ),
+            of(
+                "Surface",
+                "seeps",
+                "float seeps",
+                "How much of the light it scatters goes about beneath its surface first and comes out at another place of the same thing, from 0 to 1.",
+            ),
+            of(
+                "Surface",
+                "seepsMillimetres",
+                "float3 seepsMillimetres",
+                "How far red, green and blue light gets in it, in millimetres, before it has turned about.",
+            ),
+            of(
+                "Surface",
+                "seepsForward",
+                "float seepsForward",
+                "How much that light goes on ahead where it turns: 0 is every way alike, towards 1 straight on, below 0 back.",
+            ),
             alone(
                 "surfaced",
                 "Surface surfaced(float3 colour, float metal, float roughness, float reflectance, float occlusion, float3 normal, float3 glow)",
