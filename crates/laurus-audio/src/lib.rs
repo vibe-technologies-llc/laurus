@@ -25,6 +25,7 @@ mod section;
 mod speakers;
 mod stand;
 mod strand;
+mod treating;
 #[cfg(test)]
 mod wave;
 mod whereabouts;
@@ -38,12 +39,16 @@ pub use crate::{
     error::{Error, Result},
     flow::{Opens, Reel},
     giving_way::{Group, MOST_GROUPS, Way, Ways},
-    heard::{Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Reflection, Sounding},
+    heard::{
+        Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Parted, Reflection, SOUND_GOES,
+        SOUND_GOES_IN_WATER, Sounding,
+    },
     meter::{Beat, Meter, When},
     mixer::{HeardThrough, Mixer},
     mouth::{Mouth, Mouthing},
     score::{Enters, From, MOST_LAYERS, Score},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
+    treating::{LOUDEST_RINGING, Treated, Treatment, Treatments},
 };
 
 pub const RATE: u32 = 48_000;

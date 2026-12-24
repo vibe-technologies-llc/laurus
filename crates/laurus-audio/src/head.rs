@@ -3,11 +3,11 @@ use std::{
     f32::consts::{FRAC_1_SQRT_2, PI},
 };
 
-use glam::Vec3;
+use glam::{FloatExt, Vec3};
 
 use crate::{
     RATE,
-    heard::{CLOSEST, SOUND_GOES},
+    heard::{CLOSEST, SOUND_GOES, SOUND_GOES_IN_WATER},
     kernel::{BEFORE, Kernel, TAPS},
     mixer::Block,
     section::{Abreast, Passed, Section},
@@ -16,6 +16,7 @@ use crate::{
 const FRAMES: f32 = RATE as f32;
 const HALF_A_HEAD: f32 = 0.0875;
 const FRAMES_OVER_HALF_A_HEAD: f32 = HALF_A_HEAD / SOUND_GOES as f32 * FRAMES;
+const FRAMES_A_METRE_IN_WATER: f32 = FRAMES / SOUND_GOES_IN_WATER as f32;
 const SOONEST: usize = TAPS - BEFORE;
 const LATEST: usize = 48;
 const FARTHER_IS_ALL_THE_SAME: f32 = 50.0;
@@ -62,6 +63,7 @@ pub struct Posed {
     pub toward: Vec3,
     pub away: f32,
     pub spread: f32,
+    pub under_water: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -94,6 +96,10 @@ fn path_to_an_ear(aside: f32, away: f32) -> f32 {
     }
 }
 
+fn path_through_the_water(aside: f32, away: f32) -> f32 {
+    (away * away + HALF_A_HEAD * HALF_A_HEAD - 2.0 * away * HALF_A_HEAD * aside).sqrt()
+}
+
 fn highs_past_the_head(aside: f32) -> f32 {
     let around = aside.acos() / PI;
     let least = HEARD_IN_THE_SHADE / 2.0;
@@ -112,6 +118,8 @@ impl Ear {
     };
 
     fn of(side: f32, posed: &Posed, kernel: &Kernel) -> Self {
+        let under_water = posed.under_water.clamp(0.0, 1.0);
+        let shades = 1.0 - under_water;
         let sure = 1.0 - posed.spread.clamp(0.0, 1.0);
         let away = posed.away.clamp(CLOSEST, FARTHER_IS_ALL_THE_SAME);
         let direction = posed.toward * sure;
@@ -120,29 +128,37 @@ impl Ear {
         let (ahead, behind) = (-direction.z, direction.z.max(0.0));
 
         let path = path_to_an_ear(aside, away);
-        let further = (path - away) / HALF_A_HEAD * FRAMES_OVER_HALF_A_HEAD;
+        let in_water = path_through_the_water(aside, away);
+
+        let further = ((path - away) / HALF_A_HEAD * FRAMES_OVER_HALF_A_HEAD)
+            .lerp((in_water - away) * FRAMES_A_METRE_IN_WATER, under_water);
         let waits = SOONEST as f32 + FRAMES_OVER_HALF_A_HEAD + further;
         let whole = waits.ceil();
 
-        let notch = NOTCH_ALL_AROUND * sure + DEEPER_AHEAD * ahead - SHALLOWER_ABOVE * above;
+        let notch =
+            (NOTCH_ALL_AROUND * sure + DEEPER_AHEAD * ahead - SHALLOWER_ABOVE * above) * shades;
         let notch_at = NOTCH_OF_THE_LEVEL * (NOTCH_RISES_BY * direction.y).exp2();
-        let shade = SHADE_OF_THE_OUTER_EAR * behind + SHADE_OF_THE_BODY * below;
+        let shade = (SHADE_OF_THE_OUTER_EAR * behind + SHADE_OF_THE_BODY * below) * shades;
         let shoulder_waits = SHOULDER_ANSWERS_AFTER * (1.0 + direction.y);
 
         Self {
             waits: (whole as usize).clamp(SOONEST, LATEST),
             taps: kernel.taps(0, whole - waits),
-            gain: away / path,
+            gain: away / path.lerp(in_water, under_water),
             shoulder_waits: (shoulder_waits as usize).min(SHOULDER_ANSWERS_WITHIN),
-            shoulder: SHOULDER_GIVES_BACK * above,
+            shoulder: SHOULDER_GIVES_BACK * above * shades,
             sections: [
                 Section::leaning(
                     2.0 * SOUND_GOES as f32 / HALF_A_HEAD,
-                    highs_past_the_head(aside),
+                    highs_past_the_head(aside).lerp(HIGHS_FROM_AHEAD, under_water),
                     HIGHS_FROM_AHEAD,
                 ),
                 Section::bell(notch_at, NOTCH_IS_NARROW_BY, -notch.max(0.0)),
-                Section::bell(CREST_IS_AT, CREST_IS_NARROW_BY, CREST_FROM_ABOVE * above),
+                Section::bell(
+                    CREST_IS_AT,
+                    CREST_IS_NARROW_BY,
+                    CREST_FROM_ABOVE * above * shades,
+                ),
                 Section::shelf_above(SHADES_ABOVE, -shade),
             ],
         }

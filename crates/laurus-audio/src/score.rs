@@ -10,6 +10,7 @@ use crate::{
     place::Place,
     speakers::{MOST_SPEAKERS, Speakers},
     strand::{LEAST_FADE_A_FRAME, Strand, Sum, a_frame_of, toward},
+    treating::{Eased, Line},
 };
 
 pub const MOST_LAYERS: usize = 16;
@@ -69,6 +70,7 @@ pub struct Performed {
     awake: f32,
     faded: f32,
     fades_by: f32,
+    line: Line<3>,
 }
 
 impl Score {
@@ -182,6 +184,7 @@ impl Score {
             awake: if enters.rests { 0.0 } else { 1.0 },
             faded: 0.0,
             fades_by: 0.0,
+            line: Line::NEW,
         })
     }
 }
@@ -292,7 +295,7 @@ impl Performed {
     pub fn plays(
         &mut self,
         kernel: &Kernel,
-        (speakers, sinks): (&Speakers, Slope),
+        (speakers, (sinks, treated)): (&Speakers, (Slope, &Eased)),
         into: &mut [[f32; MOST_SPEAKERS]],
     ) {
         if self.course != Course::Sounds || self.is_at_rest() {
@@ -325,6 +328,7 @@ impl Performed {
         let (one, two) = (speakers.plain(1), speakers.plain(2));
         let awake = if self.rests { 0.0 } else { 1.0 };
 
+        let treated = self.line.follows(treated, into.len());
         let samples = layers.iter().zip(&stung);
 
         for (at, (frame, (layers, stung))) in into.iter_mut().zip(samples).enumerate() {
@@ -341,14 +345,18 @@ impl Performed {
             };
 
             let loud = self.gain * self.awake * sinks.at(at);
-            let of_one = (layers.of_one * faded + stung.of_one) * loud;
-            let of_two =
-                [0, 1].map(|side| (layers.of_two[side] * faded + stung.of_two[side]) * loud);
+            let of_one = layers.of_one * faded + stung.of_one;
+            let [left, right] = [0, 1].map(|side| layers.of_two[side] * faded + stung.of_two[side]);
+
+            let played = [of_one, left, right];
+            let [of_one, left, right] = treated
+                .as_ref()
+                .map_or(played, |course| self.line.pass(course, at, played))
+                .map(|sample| sample * loud);
 
             for (speaker, heard) in frame.iter_mut().enumerate().take(speakers.count()) {
-                *heard += of_one * one[0][speaker]
-                    + of_two[0] * two[0][speaker]
-                    + of_two[1] * two[1][speaker];
+                *heard +=
+                    of_one * one[0][speaker] + left * two[0][speaker] + right * two[1][speaker];
             }
         }
 

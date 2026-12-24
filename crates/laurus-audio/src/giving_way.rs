@@ -59,6 +59,10 @@ impl Group {
             None
         }
     }
+
+    pub(crate) const fn number(self) -> usize {
+        self.0
+    }
 }
 
 impl Ways {

@@ -512,6 +512,7 @@ impl Arriving {
             bent: self.bent,
             sent,
             mirrored: self.mirrored,
+            parted: None,
         }
     }
 }

@@ -14,6 +14,7 @@ use crate::{
     score::{Enters, Performed, Score},
     stand::MOST_SCORES,
     strand::{Holds, Strand},
+    treating::{Treatment, Treatments},
     whereabouts::Whereabouts,
 };
 
@@ -144,6 +145,14 @@ pub(crate) enum Order {
         way: Way,
     },
 
+    Treat {
+        number: usize,
+        treatment: Option<Treatment>,
+        at_once: bool,
+    },
+
+    RingingRests(bool),
+
     Perform(Box<Performed>),
 
     Layer {
@@ -199,6 +208,7 @@ pub struct Desk {
     heard_through: HeardThrough,
     rings_for: Bands,
     ways: Ways,
+    treatments: Treatments,
 }
 
 pub fn desk_and_mixer() -> (Desk, Mixer) {
@@ -217,6 +227,7 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
             heard_through: HeardThrough::default(),
             rings_for: Bands::SHUT,
             ways: Ways::default(),
+            treatments: Treatments::default(),
         },
         Mixer::new(obeyed, gone, whereabouts),
     )
@@ -291,6 +302,35 @@ impl Desk {
             {
                 self.ways.takes(group, to, way);
             }
+        }
+    }
+
+    pub fn treat(&mut self, wanted: &Treatments, at_once: bool) {
+        if *wanted == self.treatments {
+            return;
+        }
+
+        for number in Treatments::every() {
+            let treatment = wanted.of(number);
+            let order = Order::Treat {
+                number,
+                treatment,
+                at_once,
+            };
+
+            if treatment != self.treatments.of(number) && self.orders.push(order).is_ok() {
+                self.treatments.takes(number, treatment);
+            }
+        }
+
+        self.lets_ringing_rest(wanted.ringing_rests);
+    }
+
+    pub fn lets_ringing_rest(&mut self, rests: bool) {
+        if rests != self.treatments.ringing_rests
+            && self.orders.push(Order::RingingRests(rests)).is_ok()
+        {
+            self.treatments.ringing_rests = rests;
         }
     }
 

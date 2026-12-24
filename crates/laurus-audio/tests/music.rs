@@ -11,7 +11,7 @@ use assert_no_alloc::assert_no_alloc;
 use glam::{DVec3, Vec3};
 use laurus_audio::{
     Bands, Clip, Desk, Ears, Enters, From, Group, Heard, MOST_REFLECTIONS, Meter, Mixer, Piece,
-    RATE, Score, Sounding, Way, Ways, When, desk_and_mixer,
+    RATE, Score, Sounding, Treated, Treatment, Treatments, Way, Ways, When, desk_and_mixer,
 };
 
 use crate::wave::wave;
@@ -104,11 +104,36 @@ fn heard_everywhere() -> Heard {
         bent: None,
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
+        parted: None,
     })
 }
 
 fn mixes(mixer: &mut Mixer, samples: &mut [f32]) {
     assert_no_alloc(|| mixer.fill(samples));
+}
+
+fn treated_by_turns(turn: usize, groups: [Treated; 2]) -> Treatments {
+    let mut treatments = Treatments::default();
+
+    for (number, whom) in groups.into_iter().chain([Treated::All]).enumerate() {
+        if !(turn + number).is_multiple_of(3) {
+            treatments.treats(
+                whom,
+                Treatment {
+                    share: 0.5 + 0.1 * (turn % 5) as f32,
+                    over: 0.02 * (turn % 4) as f32,
+                    keeps_from: 100.0 * (turn + 1) as f32,
+                    keeps_to: 5000.0,
+                    driven: turn as f32,
+                    louder: 0.0,
+                    rings_at: 4000.0,
+                    rings: -40.0,
+                },
+            );
+        }
+    }
+
+    treatments
 }
 
 #[test]
@@ -139,6 +164,10 @@ fn nothing_is_allocated_or_freed_where_music_is_mixed_whatever_is_asked_of_it() 
         }
 
         desk.give_way(&ways);
+        desk.treat(
+            &treated_by_turns(turn, [Treated::Group(voices), Treated::Group(music)]),
+            false,
+        );
 
         let voice = (turn % 4 == 1).then(|| {
             desk.begin(

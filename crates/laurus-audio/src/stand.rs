@@ -8,6 +8,7 @@ use crate::{
     mixer::Block,
     score::{Course, Performed},
     speakers::Speakers,
+    treating::Treating,
 };
 
 pub const MOST_SCORES: usize = 4;
@@ -115,8 +116,7 @@ impl Stand {
     pub fn mixed(
         &mut self,
         kernel: &Kernel,
-        speakers: &Speakers,
-        sinks: &[Slope; MOST_GROUPS],
+        (speakers, sinks, treating): (&Speakers, &[Slope; MOST_GROUPS], &Treating),
         into: &mut Block,
     ) {
         if self.scores.iter().all(Option::is_none) {
@@ -127,18 +127,21 @@ impl Stand {
         let until = changes_after.unwrap_or(Block::FRAMES);
 
         for score in self.scores.iter_mut().flatten() {
-            let sinks = of_group(sinks, score.group);
+            let within = (of_group(sinks, score.group), treating.of_group(score.group));
 
-            score.plays(kernel, (speakers, sinks), &mut into.frames[..until]);
+            score.plays(kernel, (speakers, within), &mut into.frames[..until]);
         }
 
         if changes_after.is_some() {
             self.changes();
 
             for score in self.scores.iter_mut().flatten() {
-                let sinks = of_group(sinks, score.group).after(until);
+                let within = (
+                    of_group(sinks, score.group).after(until),
+                    treating.of_group(score.group),
+                );
 
-                score.plays(kernel, (speakers, sinks), &mut into.frames[until..]);
+                score.plays(kernel, (speakers, within), &mut into.frames[until..]);
             }
         }
 

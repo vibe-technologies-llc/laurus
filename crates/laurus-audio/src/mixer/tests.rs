@@ -1,3 +1,5 @@
+mod across;
+
 use std::{f32::consts::TAU, sync::Arc};
 
 use glam::{DVec3, Vec3};
@@ -35,6 +37,7 @@ fn at(toward: DVec3, pitch: f32) -> Heard {
         bent: None,
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
+        parted: None,
     })
 }
 
@@ -50,6 +53,7 @@ fn everywhere() -> Heard {
         bent: None,
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
+        parted: None,
     })
 }
 
@@ -404,6 +408,7 @@ fn a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not()
             bent: None,
             sent: share,
             mirrored: [None; MOST_REFLECTIONS],
+            parted: None,
         })
     };
 
@@ -444,6 +449,7 @@ fn a_sound_nobody_hears_straight_is_heard_by_its_echo_and_its_echo_outlasts_it()
         bent: None,
         sent: 0.0,
         mirrored,
+        parted: None,
     });
     let (mut desk, mut mixer, voice) = playing(&clip, false, behind_a_wall);
 

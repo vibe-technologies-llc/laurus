@@ -3,7 +3,8 @@ use std::{f32::consts::TAU, sync::Arc, time::Instant};
 use glam::{DVec3, Vec3};
 use laurus_audio::{
     Bands, Clip, Ears, Group, HeardThrough, MOST_GROUPS, MOST_REFLECTIONS, MOST_VOICES, Mirrored,
-    Piece, RATE, Seat, Sounding, Speakers, Way, Ways, desk_and_mixer,
+    Parted, Piece, RATE, Seat, Sounding, Speakers, Treated, Treatment, Treatments, Way, Ways,
+    desk_and_mixer,
 };
 
 const FRAMES_OF_A_PICTURE: usize = RATE as usize / 60;
@@ -71,21 +72,35 @@ fn standing_around(voice: usize, echoing: usize) -> Sounding {
         } else {
             [None; MOST_REFLECTIONS]
         },
+        parted: None,
     }
 }
 
-fn as_a_head_turns(speakers: &Speakers, through: HeardThrough, echoing: usize) -> f64 {
+#[derive(Clone, Copy)]
+struct AsAHeadTurns<'a> {
+    echoing: usize,
+    parted: Option<Parted>,
+    treatments: &'a Treatments,
+}
+
+fn as_a_head_turns(speakers: &Speakers, through: HeardThrough, how: AsAHeadTurns<'_>) -> f64 {
     let (mut desk, mut mixer) = desk_and_mixer();
+    let standing = |voice: usize| Sounding {
+        parted: how.parted,
+        ..standing_around(voice, how.echoing)
+    };
 
     mixer.sits_before(speakers.clone());
     desk.hear_through(through);
+    desk.treat(how.treatments, true);
 
     let voices: Vec<_> = (0..MOST_VOICES)
         .map(|voice| {
-            let sounding = standing_around(voice, echoing);
-            let piece = hum(110.0 + 37.0 * voice as f32);
+            let heard = turned(0.0)
+                .hear(&standing(voice))
+                .of_group(Group::numbered(voice % MOST_GROUPS), false);
 
-            desk.begin(&piece, 0.0, true, turned(0.0).hear(&sounding))
+            desk.begin(&hum(110.0 + 37.0 * voice as f32), 0.0, true, heard)
                 .expect("a voice")
         })
         .collect();
@@ -97,7 +112,11 @@ fn as_a_head_turns(speakers: &Speakers, through: HeardThrough, echoing: usize) -
         let ears = turned(picture as f32 / 60.0);
 
         for (voice, id) in voices.iter().enumerate() {
-            desk.hear(*id, ears.hear(&standing_around(voice, echoing)));
+            let heard = ears
+                .hear(&standing(voice))
+                .of_group(Group::numbered(voice % MOST_GROUPS), false);
+
+            desk.hear(*id, heard);
         }
 
         let began = Instant::now();
@@ -119,12 +138,88 @@ fn what_all_voices_cost_as_a_head_turns() {
     ] {
         for echoing in [0, 16, MOST_VOICES] {
             let shares: Vec<f64> = (0..5)
-                .map(|_| as_a_head_turns(&speakers, through, echoing) * 100.0)
+                .map(|_| {
+                    let how = AsAHeadTurns {
+                        echoing,
+                        parted: None,
+                        treatments: &Treatments::default(),
+                    };
+
+                    as_a_head_turns(&speakers, through, how) * 100.0
+                })
                 .collect();
 
             println!(
                 "{through:?} {}, {echoing} with echoes: {shares:.2?} % of a core",
                 speakers.count()
+            );
+        }
+    }
+}
+
+fn every_group_and_all_treated() -> Treatments {
+    let mut treatments = Treatments::default();
+    let groups = (0..MOST_GROUPS)
+        .filter_map(Group::numbered)
+        .map(Treated::Group);
+
+    for whom in groups.chain([Treated::All]) {
+        treatments.treats(
+            whom,
+            Treatment {
+                share: 1.0,
+                over: 0.0,
+                keeps_from: 300.0,
+                keeps_to: 3400.0,
+                driven: 18.0,
+                louder: 0.0,
+                rings_at: 6000.0,
+                rings: -40.0,
+            },
+        );
+    }
+
+    treatments
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_ears_under_water_and_treated_groups_cost() {
+    let under_water = Parted {
+        ears_under: 1.0,
+        in_the_air: 0.0,
+        in_the_water: 1.0,
+    };
+    let treated = every_group_and_all_treated();
+
+    let ways = [
+        ("in the air", None, Treatments::default()),
+        ("under water", Some(under_water), Treatments::default()),
+        ("treated", None, treated),
+        ("treated under water", Some(under_water), treated),
+    ];
+
+    for through in [HeardThrough::Speakers, HeardThrough::Headphones] {
+        let mut shares = ways.map(|_| Vec::new());
+
+        for _ in 0..9 {
+            for ((_, parted, treatments), shares) in ways.iter().zip(&mut shares) {
+                let how = AsAHeadTurns {
+                    echoing: 16,
+                    parted: *parted,
+                    treatments,
+                };
+
+                shares.push(as_a_head_turns(&Speakers::default(), through, how) * 100.0);
+            }
+        }
+
+        for ((said, ..), shares) in ways.iter().zip(&mut shares) {
+            shares.sort_by(f64::total_cmp);
+
+            println!(
+                "{through:?}, {said}: {:.2} % of a core at best, {:.2} % in the middle",
+                shares[0], shares[4]
             );
         }
     }

@@ -4,12 +4,16 @@ use crate::{RATE, giving_way::Group, head::Posed};
 
 pub const CLOSEST: f32 = 0.25;
 pub const SOUND_GOES: f64 = 343.0;
+pub const SOUND_GOES_IN_WATER: f64 = 1480.0;
 const FASTEST: f64 = 250.0;
 const HIGHEST_HEARD: f32 = 20_000.0;
 const AIR_HALVES_THE_HIGHEST_OVER: f32 = 60.0;
 const HIGHEST_THROUGH_A_WALL: f32 = 700.0;
 const DECIBELS_OF_TEN_TIMES: f32 = 20.0;
 const LEAST_KEPT: f32 = 1e-4;
+const TOLD_OF_A_SIDE_UNDER_WATER: f32 = 0.25;
+const LOST_ACROSS_THE_FACE: f32 = 29.5;
+const HIGHEST_HEARD_BY_WET_EARS: f32 = 900.0;
 pub const MOST_REFLECTIONS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +52,13 @@ pub struct Ears {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Parted {
+    pub ears_under: f32,
+    pub in_the_air: f32,
+    pub in_the_water: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sounding {
     pub at: DVec3,
     pub decibels: f32,
@@ -59,6 +70,7 @@ pub struct Sounding {
     pub bent: Option<Bent>,
     pub sent: f32,
     pub mirrored: [Option<Mirrored>; MOST_REFLECTIONS],
+    pub parted: Option<Parted>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +81,7 @@ pub struct Heard {
     pub(crate) pace: f64,
     pub(crate) highest: f32,
     pub(crate) spread: f32,
+    pub(crate) under_water: f32,
     pub(crate) is_everywhere: bool,
     pub(crate) sent: f32,
     pub(crate) reflections: [Reflection; MOST_REFLECTIONS],
@@ -134,6 +147,46 @@ impl Bands {
     }
 }
 
+impl Parted {
+    pub const IN_THE_AIR: Self = Self {
+        ears_under: 0.0,
+        in_the_air: 1.0,
+        in_the_water: 0.0,
+    };
+
+    fn heard_on_their_side(self) -> f32 {
+        self.in_the_air.lerp(self.in_the_water, self.ears_under)
+    }
+
+    pub fn decibels_lost(self) -> f32 {
+        LOST_ACROSS_THE_FACE * (1.0 - self.heard_on_their_side())
+    }
+
+    fn share_of_the_way_in_the_air(self) -> f32 {
+        let from_the_air = f32::midpoint(1.0, self.in_the_air);
+        let from_the_water = (1.0 - self.in_the_water) / 2.0;
+
+        from_the_air.lerp(from_the_water, self.ears_under)
+    }
+
+    fn goes(self) -> f64 {
+        let in_the_air = f64::from(self.share_of_the_way_in_the_air());
+
+        SOUND_GOES / (in_the_air + (1.0 - in_the_air) * SOUND_GOES / SOUND_GOES_IN_WATER)
+    }
+
+    fn highest_to_wet_ears(self, highest: f32) -> f32 {
+        if self.ears_under <= 0.0 {
+            return highest;
+        }
+
+        highest
+            .ln()
+            .lerp(HIGHEST_HEARD_BY_WET_EARS.min(highest).ln(), self.ears_under)
+            .exp()
+    }
+}
+
 fn highest_heard(kept: Bands, over: f32) -> f32 {
     let through_air = HIGHEST_HEARD / (1.0 + over / AIR_HALVES_THE_HIGHEST_OVER);
     let dulled = 1.0 - kept.highs_kept();
@@ -154,7 +207,16 @@ impl Heard {
             toward: self.toward,
             away: self.away,
             spread: self.spread,
+            under_water: self.under_water,
         }
+    }
+
+    pub(crate) fn hardly_told(&self) -> f32 {
+        self.under_water * (1.0 - TOLD_OF_A_SIDE_UNDER_WATER)
+    }
+
+    pub(crate) fn spread_between_speakers(&self) -> f32 {
+        self.spread.lerp(1.0, self.hardly_told())
     }
 
     #[must_use]
@@ -209,7 +271,9 @@ impl Ears {
     }
 
     pub fn hear(&self, sounding: &Sounding) -> Heard {
-        let loud = 10.0_f32.powf(sounding.decibels / DECIBELS_OF_TEN_TIMES);
+        let parted = sounding.parted.unwrap_or(Parted::IN_THE_AIR);
+        let decibels = sounding.decibels - parted.decibels_lost();
+        let loud = 10.0_f32.powf(decibels / DECIBELS_OF_TEN_TIMES);
         let pitch = f64::from(sounding.pitch);
 
         if sounding.is_everywhere {
@@ -224,12 +288,13 @@ impl Ears {
                     loud * sounding.passes.loudness()
                 },
                 pace: pitch,
-                highest: if is_open {
+                highest: parted.highest_to_wet_ears(if is_open {
                     HIGHEST_HEARD
                 } else {
                     highest_heard(sounding.passes, 0.0)
-                },
+                }),
                 spread: 1.0,
+                under_water: 0.0,
                 is_everywhere: true,
                 sent: 0.0,
                 reflections: [Reflection::default(); MOST_REFLECTIONS],
@@ -258,11 +323,14 @@ impl Ears {
             .lerp(toward.normalize_or_zero(), 1.0 - straight_share)
             .normalize_or(apart.normalize_or_zero());
 
+        let in_the_air = parted.share_of_the_way_in_the_air();
+        let goes = parted.goes();
         let nears = sounding.comes_nearer;
+
         let doppler = if nears.abs() > FASTEST {
             1.0
         } else {
-            SOUND_GOES / (SOUND_GOES - nears)
+            goes / (goes - nears)
         };
 
         Heard {
@@ -270,13 +338,14 @@ impl Ears {
             away,
             gain: loud * heard.loudness(),
             pace: pitch * doppler,
-            highest: highest_heard(heard, distance),
+            highest: parted.highest_to_wet_ears(highest_heard(heard, distance * in_the_air)),
             spread: (1.0 - distance / around).clamp(0.0, 1.0),
+            under_water: parted.ears_under,
             is_everywhere: false,
             sent: loud * sounding.sent.max(0.0),
             reflections: sounding.mirrored.map(|mirrored| {
                 mirrored.map_or_else(Reflection::default, |mirrored| {
-                    self.reflection(&mirrored, loud, away)
+                    self.reflection(&mirrored, (loud, away), parted)
                 })
             }),
             group: None,
@@ -284,15 +353,23 @@ impl Ears {
         }
     }
 
-    fn reflection(&self, mirrored: &Mirrored, loud: f32, away: f32) -> Reflection {
+    fn reflection(
+        &self,
+        mirrored: &Mirrored,
+        (loud, away): (f32, f32),
+        parted: Parted,
+    ) -> Reflection {
         let apart = (mirrored.at - self.at).as_vec3();
         let way = apart.length().max(away);
 
         Reflection {
             toward: self.turned(apart.normalize_or_zero()),
-            after: (way - away) / SOUND_GOES as f32,
+            after: (way - away) / parted.goes() as f32,
             gain: loud * mirrored.kept.loudness() / way,
-            highest: highest_heard(mirrored.kept, way),
+            highest: parted.highest_to_wet_ears(highest_heard(
+                mirrored.kept,
+                way * parted.share_of_the_way_in_the_air(),
+            )),
         }
     }
 }
@@ -321,6 +398,7 @@ mod tests {
             bent: None,
             sent: 0.0,
             mirrored: [None; MOST_REFLECTIONS],
+            parted: None,
         }
     }
 

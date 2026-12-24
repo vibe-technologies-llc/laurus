@@ -6,7 +6,12 @@ use std::{
 use glam::Vec3;
 
 use super::{HALF_A_HEAD, Head, Posed, path_to_an_ear};
-use crate::{RATE, heard::SOUND_GOES, kernel::Kernel, mixer::Block};
+use crate::{
+    RATE,
+    heard::{SOUND_GOES, SOUND_GOES_IN_WATER},
+    kernel::Kernel,
+    mixer::Block,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Turning {
@@ -155,6 +160,14 @@ fn toward(bearing: f32, height: f32) -> Posed {
         toward: Vec3::new(aside * flat, up, -ahead * flat),
         away: 10.0,
         spread: 0.0,
+        under_water: 0.0,
+    }
+}
+
+fn toward_wet_ears(bearing: f32, height: f32) -> Posed {
+    Posed {
+        under_water: 1.0,
+        ..toward(bearing, height)
     }
 }
 
@@ -223,6 +236,39 @@ fn a_sound_at_the_side_is_heard_by_the_far_ear_two_thirds_of_a_millisecond_later
                 (heard / published - 1.0).abs() < 0.15,
                 "{bearing} {hertz} {heard} {published}"
             );
+        }
+    }
+}
+
+#[test]
+fn ears_under_water_are_a_quarter_as_far_apart_in_time_and_have_no_head_between_them() {
+    for bearing in [30.0_f32, 60.0, 90.0, 120.0, 150.0] {
+        let between = |posed: &Posed| {
+            let [far, near] = answers(posed);
+            let hertz = 500.0;
+
+            seconds_between(at_hertz(&far, hertz), at_hertz(&near, hertz), hertz)
+        };
+
+        let published = 2.0 * f64::from(HALF_A_HEAD) * f64::from(bearing.to_radians().sin())
+            / SOUND_GOES_IN_WATER;
+        let wet = between(&toward_wet_ears(bearing, 0.0));
+
+        assert!((wet - published).abs() < 2e-6, "{bearing} {wet}");
+        assert!(wet < 0.25 * between(&toward(bearing, 0.0)), "{bearing}");
+    }
+
+    for posed in [
+        toward_wet_ears(90.0, 0.0),
+        toward_wet_ears(180.0, 0.0),
+        toward_wet_ears(0.0, 80.0),
+    ] {
+        for answer in answers(&posed) {
+            for hertz in [250.0, 1000.0, 4000.0, 8000.0] {
+                let heard = level(&answer, hertz);
+
+                assert!(heard.abs() < 0.6, "{posed:?} {hertz} {heard}");
+            }
         }
     }
 }
@@ -441,6 +487,7 @@ fn nothing_that_makes_no_sense_stops_the_head() {
                         toward,
                         away,
                         spread,
+                        under_water: spread,
                     },
                     &kernel,
                 );
