@@ -391,13 +391,17 @@ navigates = { to = [-12.0, 0.0, 0.0], speed = 1.5 }
 }
 
 #[test]
-fn a_view_that_pans_with_who_joined_goes_evenly_while_they_are_put_right_and_cuts_as_they_jump() {
+fn a_view_that_pans_follows_who_joined_as_they_are_shown_put_right_and_cuts_as_they_jump() {
     let mut played = two_in(SEEN_FROM_ABOVE, "", 60);
 
     for game in [&mut played.host, &mut played.guest] {
         let eyes = entity(game, "eyes-2").expect("known");
 
-        game.world.entity_mut(eyes).insert(Pans::default());
+        game.world.entity_mut(eyes).insert(Pans {
+            room_across: 0.0,
+            after: 0.0,
+            ..Pans::default()
+        });
     }
 
     let seat = played.guest.world.resource::<Seat>().watches;
@@ -421,18 +425,15 @@ fn a_view_that_pans_with_who_joined_goes_evenly_while_they_are_put_right_and_cut
     played.milliseconds(1500);
     shoves(&mut played, -0.6);
 
-    let seen: Vec<_> = (0..90)
+    let farthest_off = (0..90)
         .map(|_| {
             played.frame();
-            looks(&played)
+
+            (looks(&played).x - shown(&played.guest, "someone-2").x).abs()
         })
-        .collect();
-    let least_even = seen
-        .windows(3)
-        .map(|three| (three[2] - three[1]).distance(three[1] - three[0]))
         .fold(0.0, f64::max);
 
-    assert!(least_even < 0.02, "{least_even}");
+    assert!(farthest_off < 0.25, "{farthest_off}");
     assert_eq!(times_it_cut(&played.guest.world, eyes), 0);
 
     presses(&mut played.guest, Pressed::KeyD, Press::Released);
