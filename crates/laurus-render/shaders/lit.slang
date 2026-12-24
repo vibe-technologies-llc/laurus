@@ -23,9 +23,11 @@ static const float REACH_OF_A_BOUNCE = 40.0;
 static const float LEAST_SCATTERED = 1e-4;
 static const uint TAPS_OF_WHAT_SEEPED = 8;
 static const float GOLDEN_TURN = 2.39996323;
-static const float SHARE_OF_THE_WAY_ALIKE = 0.4;
+static const uint RINGS = 3;
+static const float WAYS_ASIDE_FROM_RING[RINGS + 1] = { 0.0, 2.0, 6.0, 1e30 };
+static const float SHARE_OF_THE_WAY_ALIKE[RINGS] = { 0.4, 0.8, 1.6 };
 static const float NEAREST_TAPS_REACH = 1.5;
-static const float FARTHEST_TAPS_REACH = 32.0;
+static const float FARTHEST_TAPS_REACH = 48.0;
 static const float LEAST_STEEPNESS = 0.2;
 static const uint PIXELS_OF_A_TILE = 8;
 static const uint AT_THE_SUN = 0;
@@ -164,16 +166,13 @@ uint2 withItsTurnNear(uint2 pixel)
     }
 }
 
-float3 seepedAround(uint2 pixel, Surface surface, inout Chance chance)
+float3 seepedFrom(uint ring, uint2 pixel, Surface surface, float metresOfAPixel, float turned)
 {
-    float metresOfAPixel = frame.angleOfAPixel * length(surface.place)
-        / max(abs(dot(surface.facing, normalize(surface.place))), LEAST_STEEPNESS);
-    float3 alike = max(Seeping.of(surface.seeps).metres * SHARE_OF_THE_WAY_ALIKE, metresOfAPixel);
+    float3 alike = max(Seeping.of(surface.seeps).metres * SHARE_OF_THE_WAY_ALIKE[ring], metresOfAPixel);
     float farthest = clamp(
         max(alike.r, max(alike.g, alike.b)) / metresOfAPixel,
         NEAREST_TAPS_REACH,
         FARTHEST_TAPS_REACH);
-    float turned = 2.0 * PI * chance.one();
     float3 sum = 0.0;
     float3 together = 0.0;
 
@@ -193,15 +192,31 @@ float3 seepedAround(uint2 pixel, Surface surface, inout Chance chance)
         }
 
         Surface other = surfaceSeenAt(at);
+        float4 seeped = seepedLight[at];
         float3 apart = (other.place - surface.place) / alike.r;
         float3 squared = dot(apart, apart) * (alike.r * alike.r) / (alike * alike);
         float3 weight = exp(-squared) * saturate(dot(other.facing, surface.facing)) + LEAST_SCATTERED;
+        bool isOfTheRing = seeped.a >= WAYS_ASIDE_FROM_RING[ring] && seeped.a < WAYS_ASIDE_FROM_RING[ring + 1];
 
-        sum += seepedLight[at].rgb * weight;
+        sum += (isOfTheRing ? seeped.rgb : float3(0.0)) * weight;
         together += weight;
     }
 
     return sum / max(together, 1e-12);
+}
+
+float3 seepedAround(uint2 pixel, Surface surface, inout Chance chance)
+{
+    float metresOfAPixel = frame.angleOfAPixel * length(surface.place)
+        / max(abs(dot(surface.facing, normalize(surface.place))), LEAST_STEEPNESS);
+    float3 seeped = 0.0;
+
+    for (uint ring = 0; ring < RINGS; ring++)
+    {
+        seeped += seepedFrom(ring, pixel, surface, metresOfAPixel, 2.0 * PI * chance.one());
+    }
+
+    return seeped;
 }
 
 bool isAskedAgain(uint2 pixel)

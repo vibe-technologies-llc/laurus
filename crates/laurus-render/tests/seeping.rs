@@ -2,9 +2,10 @@ use std::iter::repeat_n;
 
 use glam::{DVec3, Mat3, Vec3};
 use laurus_core::{Besides, Corner, Grid};
+use laurus_platform::Size;
 use laurus_render::{
-    Effort, Finish, Lamp, Lit as Lighting, Loader, Material, MeshId, PicturedSky, PicturedSun,
-    Placing, Placings, Seeping, Shape, Sky, Stillness, Textured, View,
+    Effort, Exposure, Finish, Lamp, Lit as Lighting, Loader, Material, MeshId, PicturedSky,
+    PicturedSun, Placing, Placings, Seeping, Shape, Sky, Stillness, Textured, View,
 };
 
 use self::by_hand::{Stuff, field_across, from_an_edge};
@@ -22,6 +23,10 @@ const NITS: f32 = 3.0;
 const SETTLED: usize = 64;
 const ACROSS: usize = 48;
 const BITS_OF_A_PART: u32 = 32;
+const LARGE_ENOUGH_TO_LACK_LIGHT_BY_CELLS: Size = Size {
+    width: 640,
+    height: 360,
+};
 const RASTERIZED: Effort = Effort {
     lit: Lighting::Rasterized,
     ..Effort::REFERENCE
@@ -439,6 +444,62 @@ fn what_is_lit_from_behind_shows_it_where_it_is_thin_and_the_colour_that_goes_fa
             );
         }
     }
+}
+
+#[test]
+fn a_lamp_close_behind_a_thick_piece_leaves_no_hole_in_it_as_one_walks() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let halves = Vec3::new(0.2, 0.15, 0.04);
+    let material = stuff(
+        Vec3::new(0.95, 0.9, 0.8),
+        1.0,
+        Vec3::new(0.005, 0.004, 0.003),
+        0.0,
+    );
+    let lamp = Lamp {
+        at: DVec3::new(0.05, 0.02, -0.12),
+        candela: Vec3::splat(40.0),
+        radius: 0.02,
+        ..far_lamp(-1.0)
+    };
+
+    let mut lit = things(|loader| {
+        let ground = loaded(loader, &floor(0.5));
+
+        vec![
+            (boxed(loader, halves, &material), Vec3::ZERO),
+            (ground, Vec3::NEG_Y * halves.y),
+        ]
+    });
+
+    lit.size = LARGE_ENOUGH_TO_LACK_LIGHT_BY_CELLS;
+
+    let standing = View {
+        vertical_field: 0.45,
+        exposure: Exposure::Metered { brighter: 0.0 },
+        ..held(DVec3::Z, Vec3::NEG_Z, Vec3::Y, NO_STOPS)
+    };
+    let step = DVec3::X * 0.0008;
+
+    let views: Vec<View> = walked(standing, step, 256).collect();
+    let last = *views.last().expect("a view");
+
+    let settled = lit.filmed(&[lamp], NIGHT, Effort::REFERENCE, repeat_n(last, 256));
+    let played = lit.filmed(&[lamp], NIGHT, Effort::LIVE, views);
+
+    let darkened = settled
+        .iter()
+        .zip(&played)
+        .enumerate()
+        .filter(|(_, ([settled, ..], [played, ..]))| played * 20.0 < *settled)
+        .count();
+
+    assert!(darkened < settled.len() / 500, "{darkened} dark pixels");
+
+    lit.heard_nothing();
 }
 
 #[test]

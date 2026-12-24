@@ -212,6 +212,11 @@ public struct Seeping
         return givesBack * share;
     }
 
+    public float farthest()
+    {
+        return max(metres.r, max(metres.g, metres.b));
+    }
+
     public static Seeping of(uint2 packed)
     {
         float3 doublings = float3(
@@ -629,7 +634,7 @@ public struct Surface
         }
 
         Seeping seeping = Seeping.of(seeps);
-        float farthest = max(seeping.metres.r, max(seeping.metres.g, seeping.metres.b));
+        float farthest = seeping.farthest();
 
         seeping.share *= smoothstep(
             WIDTHS_SEEPED_UNSEEN,

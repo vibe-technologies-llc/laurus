@@ -171,7 +171,8 @@ name belongs in a material file of a project.
   and light walks from the place it entered through the triangles of the thing itself, eight steps, the first four as much ahead as is said and then evenly.
   What is still within goes on along a chord to one of the two faces it lies between, as often as light spreading between them would come to
   each, and keeps what it would have left: the arithmetic for a slab, a ball and one flat face, mixed by how the two faces lie to one another (`roundnessBetween`). So a
-  long walk costs no more than a short one, and nothing white is lost.
+  long walk costs no more than a short one, and nothing white is lost. Through what is many times thicker than light gets it spreads a small light a little too wide: a lamp
+  8 cm behind a slab twenty times as thick was about a fifth too dim in the middle and too bright at the sides against a walk of 400 steps.
 - **A profile was measured beside it and passed over.** Burley's, sent out on a disc and found by a ray along each of three axes, holds for what is flat and
   endless. In an even glow a white cube was 3 % too bright by it, a slab twice as thick as light gets 18 % and thinner ones 59 and 87 %, where the walk was within
   0.01 %. One sample of it spread 1.03 to 1.75 of its mean with a lamp in front, the walk 0.49 to 1.10 (2.35 in the thinnest slab); with the lamp behind, 1.8 to 12.9 against 0.4 to
@@ -198,7 +199,9 @@ How true it is, by the tests that hold it, none of whose numbers are a known stu
 - **Every path does it** (`maySeep`): the one from the eye settled, bounces, mirrors, probes. At each surface it goes within by chance, as often as its light is of what the surface scatters, and is scattered
   from where it leaves as from white. It costs no bounce. Shadow rays do not go through: light behind a thing is found by who walks to its far side.
 - **Played, the first hit's is told apart** (`seeped`): what stays on top is lit, reused and filtered as any surface's is, in `Diffuse` with what seeps taken out of it. One path a turn walks within,
-  is lit where it leaves and written with the colour of the place taken out, so eight taps about a pixel no wider than 0.4 of the way each colour gets (`seepedAround`) clean it, and
+  is lit where it leaves and written with the colour of the place taken out and with how far aside it left, so eight taps about a pixel no wider than 0.4 of the way each colour gets (`seepedAround`) clean it.
+  What left farther aside changes more slowly over a surface and is gathered by itself, twice and four times as wide (`RINGS`): a flame's light down the side of a candle, which few
+  paths find, was a blotch by one width for all. So
   a picture on the skin of a thing stays as sharp as it is while light beneath goes softly. It joins the scattered light after that and
   goes through the same denoiser, under one albedo with both in it (`diffuseShareOf`). A vendor's guide for skin is that picture.
 - **In the G-buffer it is a picture more, of 64 bits** (`seepings`): 9 bits of how far in each colour, doublings from a micrometre, 5 of how far ahead, the roots of what comes back in 24, 7 of the
@@ -535,7 +538,8 @@ The programs made twice take a third more of the processor's time to compile, on
   (`a_closed_room_lit_by_one_small_bright_spot_keeps_its_light_as_it_is_played_still_and_walked`,
   `a_room_does_not_swing_as_its_lamp_is_turned_up_and_down`).
   A cell is told apart into eight rungs of two stops by the light that arrives (`Rungs`): one ratio a cell gave a dim wall what the bright backs of the lanterns
-  before it lacked, five times its light. A ratio is heard over three widths of cells, the narrower the more is found, and
+  before it lacked, five times its light. How many finds a ratio rests on is held to `MOST_FINDS_TOLD`: where nothing new is found as one walks, being carried from cell to cell makes it seem ever more, and past the largest number
+  a hole was left in the picture (`a_lamp_close_behind_a_thick_piece_leaves_no_hole_in_it_as_one_walks`). A ratio is heard over three widths of cells, the narrower the more is found, and
   believed by how many finds it is made of (`FINDS_TO_BE_HALF_BELIEVED`), or one path that meets a bulb in a pane lights the room.
   So what is found hardly ever comes back late, as history gathers, and in part. What a smooth surface mirrors is not given back, nor what is seen through a pane.
   A ratio is never more than `MOST_TIMES_WHAT_IS_SHOWN`: where a rung is met by next to nothing in a cell, at the edge of a light in fog or on a thin
