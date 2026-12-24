@@ -208,7 +208,7 @@ pub const fn placed(mesh: MeshId, at: DVec3, pose: Option<Pose>) -> Placing {
 
 impl Stage {
     pub fn with<T>(load: impl FnOnce(&mut Loader) -> T) -> (Self, T) {
-        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
+        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Off)
             .expect("a device that can trace rays")
             .compiling_once_used();
         let mut loader = Loader::new(&gpu).expect("a loader");

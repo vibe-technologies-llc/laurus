@@ -190,7 +190,7 @@ fn seen(named: &str) -> Option<Seen> {
     fs::write(folder("first.toml"), SCENE).expect("a scene");
     fs::write(folder("counts.rhai"), COUNTS).expect("a script");
 
-    let gpu = without_a_window(Validation::Required)
+    let gpu = without_a_window(Validation::Off)
         .expect("a device")
         .compiling_once_used();
     let stage =

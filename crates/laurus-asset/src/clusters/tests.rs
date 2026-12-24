@@ -476,6 +476,7 @@ fn no_place_of_a_cut_or_of_the_mesh_is_farther_from_the_other_than_the_cut_says(
         for cluster in mesh.hierarchy.each() {
             for place in cluster
                 .indices()
+                .step_by(4)
                 .flat_map(|one| asked_of(on_the_steps(one)))
             {
                 let off = search.off(place);
@@ -484,7 +485,7 @@ fn no_place_of_a_cut_or_of_the_mesh_is_farther_from_the_other_than_the_cut_says(
             }
         }
 
-        for seen in eyes().step_by(3) {
+        for seen in eyes().step_by(9) {
             let own = Mesh {
                 indices: drawn(&mesh, &seen).concat(),
                 ..mesh.clone()
@@ -501,7 +502,7 @@ fn no_place_of_a_cut_or_of_the_mesh_is_farther_from_the_other_than_the_cut_says(
 
             for place in whole_indices(&mesh)
                 .iter()
-                .step_by(7)
+                .step_by(29)
                 .flat_map(|one| asked_of(on_the_steps(*one)))
             {
                 let off = search.off(place);

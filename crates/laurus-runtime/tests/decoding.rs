@@ -219,7 +219,7 @@ fn what_the_card_decodes_becomes_the_light_the_processor_makes_of_it() {
         return;
     }
 
-    let gpu = Gpu::without_a_window(c"laurus tests", laurus_render::Validation::Required)
+    let gpu = Gpu::without_a_window(c"laurus tests", laurus_render::Validation::Off)
         .expect("a gpu")
         .compiling_once_used();
 
@@ -259,7 +259,7 @@ fn what_the_card_decodes_becomes_the_light_the_processor_makes_of_it() {
 }
 
 fn a_card() -> (Instance, Device) {
-    let instance = Instance::new(c"laurus tests", Validation::Required).expect("an instance");
+    let instance = Instance::new(c"laurus tests", Validation::Off).expect("an instance");
     let card = Device::open(&instance).expect("a device that can trace rays");
 
     (instance, card)

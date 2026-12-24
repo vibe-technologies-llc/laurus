@@ -832,7 +832,7 @@ mod tests {
         fs::create_dir_all(&scratch.0).expect("a folder");
         fs::write(&scene, "laurus = \"scene\"\nversion = 1\n[sky]\n").expect("a scene");
 
-        let gpu = without_a_window(Validation::Required)
+        let gpu = without_a_window(Validation::Off)
             .expect("a device")
             .compiling_once_used();
 

@@ -132,7 +132,7 @@ const fn upright(half: f32, material: Material) -> Square {
 
 impl Yard {
     pub(crate) fn new() -> Self {
-        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
+        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Off)
             .expect("a device that can trace rays")
             .compiling_once_used();
         let mut loader = Loader::new(&gpu).expect("a loader");

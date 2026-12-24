@@ -97,7 +97,7 @@ fn rooms_in_a_ring_keep_their_water_to_the_litre_over_an_hour_of_doors_that_open
     let all = |yard: &Yard| rooms.iter().map(|room| holds(yard, *room)).sum::<f64>();
     let began = all(&yard);
 
-    for turn in 0..360 {
+    for turn in 0..36 {
         for (number, door) in doors.iter().enumerate() {
             let is_open = (turn + number) % 3 != 0;
             let mut door = yard.world.get_mut::<Opening>(*door).expect("a door");

@@ -6,7 +6,9 @@ alone-before-the-display.max-threads = 1
 
 [profile.default]
 fail-fast = false
+test-threads = 6
 slow-timeout = { period = "30s", terminate-after = 10 }
+default-filter = "not (test(/(^|::)fuzzed::/) | (binary(suite) & (package(laurus-render) | package(laurus-runtime) | package(laurus-pipewire) | package(laurus-wayland) | package(laurus-video) | package(laurus-physics) | package(laurus-audio))) | (package(laurus-editor) & test(/^editor::tests::/)) | (package(laurus-runtime) & test(/^(net|breaking|cloths|motion|navigation|sound|ragdolls|cutscenes|minds|weather|brought|askers|films|stage|terrains|sketches|sprites|water)::|^(interface::menu|scripts::tests::every_example)/)) | (package(laurus-asset) & (test(/^(clusters|texture::tests|model::pages|panorama::tests|along::tests)::/) | (binary(suite) & test(/^importing::every_plant/)))) | (package(laurus-audio) & test(/^(stand|decoding)::/)) | (package(laurus-fuzz) & test(/^tests::(a_run_that_sleeps_for_ever_is_found|a_slow_start_is_not_taken_for_a_run_that_never_ends)$/)) | (package(laurus-render) & test(=brushed::tests::the_density_of_what_is_drawn_along_a_grain_adds_up_to_one_over_all_directions)))"
 
 [[profile.default.overrides]]
 filter = "package(laurus-runtime) & binary(suite) & test(/^pacing::/)"
@@ -22,6 +24,12 @@ priority = 50
 filter = "test(=net::tests::seeds::every_test_of_the_network_holds_over_as_many_seeds_as_one_likes)"
 threads-required = "num-test-threads"
 slow-timeout = "6h"
+
+[profile.full]
+default-filter = "all()"
+fail-fast = false
+test-threads = 6
+slow-timeout = { period = "30s", terminate-after = 10 }
 
 [profile.fuzz]
 default-filter = "test(/(^|::)fuzzed::/)"

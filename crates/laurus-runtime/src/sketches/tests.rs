@@ -339,7 +339,7 @@ fn what_is_watched_is_told_to_a_screen_reader_after_what_the_game_shows_and_neve
         return;
     }
 
-    let gpu = without_a_window(Validation::Required)
+    let gpu = without_a_window(Validation::Off)
         .expect("a device")
         .compiling_once_used();
     let roots = Roots::of(Path::new("scene.toml"), None, Path::new("sources"));

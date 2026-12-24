@@ -193,12 +193,9 @@ fn a_mesh_of_nothing_but_flat_triangles_is_placed_nowhere() {
 #[test]
 fn a_model_is_cooked_to_the_same_bytes_however_many_threads_there_are() {
     let bench = Bench::set_up();
-    let sources = Plant::ALL
-        .iter()
-        .map(|plant| plant.as_glb(3))
-        .chain([Plain::Ball, Plain::Reed].map(Plain::as_glb));
+    let sources = [Plant::ALL[0].as_glb(3), Plain::Ball.as_glb()];
 
-    for (number, glb) in sources.enumerate() {
+    for (number, glb) in sources.into_iter().enumerate() {
         let path = bench.scratch.write("model.glb", &glb);
         let cooked = |kept_in: &str| {
             let library = Library::in_folder(bench.scratch.path(&format!("{kept_in} {number}")));

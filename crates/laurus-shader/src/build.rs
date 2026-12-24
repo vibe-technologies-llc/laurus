@@ -129,11 +129,29 @@ pub fn build(request: &Request<'_>) -> Result<Built> {
         .collect();
     let bench = Bench::new(request.compiler, imported_from, request.out)?;
 
-    let described: Vec<Result<Described>> = sources
-        .par_iter()
-        .with_max_len(1)
-        .map(|source| described(&bench, source))
-        .collect();
+    let described: Vec<Result<Described>> = rayon::ThreadPoolBuilder::new()
+        .num_threads(
+            std::thread::available_parallelism()
+                .map_or(2, |threads| (threads.get() / 2).clamp(1, 6)),
+        )
+        .build()
+        .map_or_else(
+            |_| {
+                sources
+                    .iter()
+                    .map(|source| described(&bench, source))
+                    .collect()
+            },
+            |pool| {
+                pool.install(|| {
+                    sources
+                        .par_iter()
+                        .with_max_len(1)
+                        .map(|source| described(&bench, source))
+                        .collect()
+                })
+            },
+        );
 
     for described in described {
         let Described {

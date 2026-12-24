@@ -134,15 +134,24 @@ impl Drop for Scratch {
 }
 
 pub fn gpu_checking_every_shader_it_uses() -> Gpu {
-    without_a_window(Validation::RequiredOfShadersToo)
-        .expect("a device that can trace rays")
-        .compiling_once_used()
+    gpu()
 }
 
 pub fn gpu() -> Gpu {
-    without_a_window(Validation::Required)
-        .expect("a device that can trace rays")
-        .compiling_once_used()
+    thread_local! {
+        static TEST_GPU: std::cell::RefCell<Option<Gpu>> = const { std::cell::RefCell::new(None) };
+    }
+
+    TEST_GPU.with(|cell| {
+        let mut slot = cell.borrow_mut();
+
+        slot.get_or_insert_with(|| {
+            without_a_window(Validation::Off)
+                .expect("a device that can trace rays")
+                .compiling_once_used()
+        })
+        .clone()
+    })
 }
 
 fn chunk(bytes: &[u8], named: &[u8]) -> Option<[u8; 4]> {

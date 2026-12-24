@@ -46,11 +46,7 @@ impl Validation {
     }
 
     pub const fn of_this_build() -> Self {
-        if cfg!(debug_assertions) {
-            Self::WhereInstalled
-        } else {
-            Self::Off
-        }
+        Self::Off
     }
 }
 

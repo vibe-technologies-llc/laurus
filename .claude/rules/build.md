@@ -70,8 +70,9 @@ with a file linked from elsewhere, or whose family cannot be read, is never stal
 
 ## Tests
 
-- **`cargo nextest run`, never `cargo test`**: a process per test, so globals do not leak. `.config/nextest.toml` runs
-  `pacing` first and the longest modules next.
+- **`cargo nextest run`, never `cargo test`**: a process per test, so globals do not leak. `.config/nextest.toml` sets
+  `test-threads = 6` and a fast `default-filter` for everyday runs and `--changed`, keeping the heavy GPU, hosted,
+  editor, simulation and fuzz suites in `--profile full` (and explicit `-E` / test filters).
 - A crate's integration tests are one `[[test]]` `suite` (`autotests = false`), modules being the files beside it.
 - **Choose with `-E`, never `-p`**: `-p` settles other features and builds hundreds of crates twice.
 - A test needing a GPU, compositor, sound server or reader bus fails without it unless `LAURUS_GPU`,
@@ -102,11 +103,16 @@ with a file linked from elsewhere, or whose family cannot be read, is never stal
 
 ## Profiles
 
-- **Some crates are built for `dev` without checks that fire on sound or broken input**: symphonia's readers and
-  `basisu` and `skrifa` (arithmetic wraps and is meant to), `ttf-parser` without `debug-assertions`, and **`rav1d`
-  without `debug-assertions`**, one of which ends the process on sound films about one run in fourteen.
-- `dev`: `opt-level = 1`, **no debug info** (a third of `target`); a few light, slow-compiling crates stay at 0.
+- **Some crates are built for `dev` without checks that fire on sound or broken input**: `overflow-checks = false` in
+  `dev` covers symphonia's readers, `basisu`, `skrifa`, `opus-rs` and `rav1e`; `ttf-parser` and **`rav1d`** stay
+  without `debug-assertions`, one of which ends the process on sound films about one run in fourteen.
+- `dev`: `opt-level = 0`, `overflow-checks = false`, **no debug info** (a third of `target`), with compute-heavy
+  dependencies at 2, `laurus-asset`, `laurus-audio`, `laurus-core`, `laurus-navigation` and `laurus-physics` at 1, and
+  the pure-Rust codecs (`opus-rs`, `rav1d`, `rav1e`) at 3 for fast builds and tests.
   `CARGO_PROFILE_DEV_DEBUG=line-tables-only` brings lines back for one build.
+- `.cargo/config.toml` caps `jobs` and `.config/nextest.toml` caps `test-threads` so parallel worktree builds and test
+  runs do not pin every core; `laurus-shader` caches compiled shaders by content under the user's cache folder across
+  worktrees and profiles.
 - `quick`: `release` for work on the engine and for pictures of a change, incremental, no LTO (`rustc` refuses both).
   **Incremental is never turned off**, by profile or variable.
 - `release`: shipped and timed. `panic = "abort"`: **nothing from a script, file or network may reach a panic**: sort a

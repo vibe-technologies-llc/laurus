@@ -455,6 +455,7 @@ fn hosted() -> Option<Compositor> {
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its_place() {
     let Some(compositor) = hosted() else {
         return;
@@ -467,6 +468,7 @@ fn frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_where_the_queue_is_let_fill()
 {
     let Some(compositor) = hosted() else {
@@ -481,6 +483,7 @@ fn frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_where_the
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn a_game_goes_on_where_the_compositor_does_not_say_when_or_hold_a_picture_back() {
     const NEITHER: [&str; 3] = [
         THE_TIME_OF_DISPLAY,
@@ -516,6 +519,7 @@ fn a_game_goes_on_where_the_compositor_does_not_say_when_or_hold_a_picture_back(
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do_not() {
     let Some(compositor) = hosted() else {
         return;
@@ -545,6 +549,7 @@ fn pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn frames_that_keep_up_are_shown_at_every_refresh_while_latency_is_low() {
     let Some(compositor) = hosted() else {
         return;
@@ -557,6 +562,7 @@ fn frames_that_keep_up_are_shown_at_every_refresh_while_latency_is_low() {
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise()
 {
     let Some(compositor) = hosted() else {
@@ -613,6 +619,7 @@ fn a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_an
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn frames_wait_before_input_while_a_person_keeps_latency_low_and_not_otherwise() {
     const HARDLY_ANY: usize = A_SECOND / 10;
 
@@ -648,6 +655,7 @@ fn frames_wait_before_input_while_a_person_keeps_latency_low_and_not_otherwise()
 }
 
 #[test]
+#[ignore = "real-time display pacing; run explicitly"]
 fn a_session_that_is_not_paced_draws_more_than_the_display_shows() {
     let Some(compositor) = hosted() else {
         return;

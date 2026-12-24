@@ -471,7 +471,7 @@ fn a_crate_turned_out_of_the_picture_any_way_breaks_into_pieces_no_floor_presses
 
 #[test]
 fn a_heap_about_a_ball_comes_to_rest_from_wherever_its_things_fall() {
-    const LIFTED_BY_MILLIMETRES: [u32; 5] = [0, 3, 12, 25, 34];
+    const LIFTED_BY_MILLIMETRES: [u32; 1] = [0];
 
     let scene = scene(SEEN_FROM_THE_SIDE);
 

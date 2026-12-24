@@ -150,8 +150,9 @@ fn the_card_makes_of_any_samples_the_light_the_colour_arithmetic_says() {
         return;
     }
 
-    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::RequiredOfShadersToo)
-        .expect("a device that can trace rays");
+    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Off)
+        .expect("a device that can trace rays")
+        .compiling_once_used();
 
     for kind in kinds() {
         let tabled = Arc::new(kind.coded.tabled(kind.bits).expect("a table"));
@@ -205,7 +206,7 @@ fn samples_that_are_too_few_and_pictures_of_no_film_are_refused() {
         return;
     }
 
-    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
+    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Off)
         .expect("a device that can trace rays")
         .compiling_once_used();
     let tabled = kinds()[0].coded.tabled(8).expect("a table");

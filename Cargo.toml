@@ -219,39 +219,90 @@ toml = {
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
 
 [profile.dev]
-opt-level = 1
+opt-level = 0
 debug = false
+overflow-checks = false
 
-[profile.dev.package.laurus-atspi]
-opt-level = 0
+[profile.dev.package.basisu]
+opt-level = 2
 
-[profile.dev.package.laurus-editor]
-opt-level = 0
+[profile.dev.package.bevy_ecs]
+opt-level = 2
 
-[profile.dev.package.laurus-evdev]
-opt-level = 0
+[profile.dev.package.bevy_mikktspace]
+opt-level = 2
 
-[profile.dev.package.laurus-fetch]
-opt-level = 0
+[profile.dev.package.blake3]
+opt-level = 2
 
-[profile.dev.package.laurus-git]
-opt-level = 0
+[profile.dev.package.cosmic-text]
+opt-level = 2
 
-[profile.dev.package.laurus-pipewire]
-opt-level = 0
+[profile.dev.package.draco-core]
+opt-level = 2
 
-[profile.dev.package.laurus-platform]
-opt-level = 0
+[profile.dev.package.ecolor]
+opt-level = 2
 
-[profile.dev.package.laurus-shader]
-opt-level = 0
+[profile.dev.package.egui]
+opt-level = 2
 
-[profile.dev.package.laurus-wayland]
-opt-level = 0
+[profile.dev.package.emath]
+opt-level = 2
+
+[profile.dev.package.epaint]
+opt-level = 2
+
+[profile.dev.package.exr]
+opt-level = 2
+
+[profile.dev.package.flate2]
+opt-level = 2
+
+[profile.dev.package.glam]
+opt-level = 2
+
+[profile.dev.package.harfrust]
+opt-level = 2
+
+[profile.dev.package.image-webp]
+opt-level = 2
+
+[profile.dev.package.laurus-asset]
+opt-level = 1
+
+[profile.dev.package.laurus-audio]
+opt-level = 1
+
+[profile.dev.package.laurus-core]
+opt-level = 1
+
+[profile.dev.package.laurus-navigation]
+opt-level = 1
+
+[profile.dev.package.laurus-physics]
+opt-level = 1
+
+[profile.dev.package.lz4_flex]
+opt-level = 2
+
+[profile.dev.package.meshoptimizer-rs]
+opt-level = 2
+
+[profile.dev.package.nalgebra]
+opt-level = 2
 
 [profile.dev.package.opus-rs]
 opt-level = 3
-overflow-checks = false
+
+[profile.dev.package.parry3d-f64]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.rapier3d-f64]
+opt-level = 2
 
 [profile.dev.package.rav1d]
 opt-level = 3
@@ -260,28 +311,46 @@ debug-assertions = false
 [profile.dev.package.rav1e]
 opt-level = 3
 debug-assertions = false
-overflow-checks = false
 
-[profile.dev.package.basisu]
-overflow-checks = false
+[profile.dev.package.rerecast]
+opt-level = 2
+
+[profile.dev.package.rhai]
+opt-level = 2
+
+[profile.dev.package.rustfft]
+opt-level = 2
+
+[profile.dev.package.ruzstd]
+opt-level = 2
+
+[profile.dev.package.simba]
+opt-level = 2
 
 [profile.dev.package.skrifa]
-overflow-checks = false
+opt-level = 2
 
-[profile.dev.package.symphonia-bundle-flac]
-overflow-checks = false
+[profile.dev.package.swash]
+opt-level = 2
 
-[profile.dev.package.symphonia-codec-vorbis]
-overflow-checks = false
-
-[profile.dev.package.symphonia-format-ogg]
-overflow-checks = false
-
-[profile.dev.package.symphonia-format-riff]
-overflow-checks = false
+[profile.dev.package.symphonia-core]
+opt-level = 2
 
 [profile.dev.package.ttf-parser]
+opt-level = 2
 debug-assertions = false
+
+[profile.dev.package.vello_common]
+opt-level = 2
+
+[profile.dev.package.vello_cpu]
+opt-level = 2
+
+[profile.dev.package.zlib-rs]
+opt-level = 2
+
+[profile.dev.package.zune-jpeg]
+opt-level = 2
 
 [profile.release]
 opt-level = 3

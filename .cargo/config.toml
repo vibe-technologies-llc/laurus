@@ -2,4 +2,5 @@
 xtask = "run --quiet --package xtask --"
 
 [build]
+jobs = 6
 rustflags = ["-C", "target-cpu=native"]

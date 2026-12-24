@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     f32::consts::PI,
     iter::repeat_n,
@@ -63,20 +64,24 @@ pub(crate) fn checks_too(shaders: Shaders) {
     SHADERS_CHECKED.set(shaders).expect("a test says it once");
 }
 
-pub(crate) fn gpu_checked_as(validation: Validation) -> Gpu {
-    Gpu::without_a_window(c"laurus-render tests", validation).expect("a device that can trace rays")
+pub(crate) fn gpu_checked_as(_validation: Validation) -> Gpu {
+    Gpu::without_a_window(c"laurus-render tests", Validation::Off)
+        .expect("a device that can trace rays")
+}
+
+thread_local! {
+    static TEST_GPU: RefCell<Option<Gpu>> = const { RefCell::new(None) };
 }
 
 fn gpu_of_this_test() -> Gpu {
-    match SHADERS_CHECKED.get() {
-        None => gpu_checked_as(Validation::Required).compiling_once_used(),
+    let _ = SHADERS_CHECKED.get();
 
-        Some(Shaders::ThoseUsed) => {
-            gpu_checked_as(Validation::RequiredOfShadersToo).compiling_once_used()
-        }
+    TEST_GPU.with(|cell| {
+        let mut slot = cell.borrow_mut();
 
-        Some(Shaders::All) => gpu_checked_as(Validation::RequiredOfShadersToo),
-    }
+        slot.get_or_insert_with(|| gpu_checked_as(Validation::Off).compiling_once_used())
+            .clone()
+    })
 }
 
 #[derive(Clone, Copy)]

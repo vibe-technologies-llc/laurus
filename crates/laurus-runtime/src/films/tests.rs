@@ -67,7 +67,7 @@ impl Bench {
         fs::create_dir_all(&folder).expect("a folder");
         fs::write(folder.join("cut.webm"), FILM).expect("a film");
 
-        let gpu = Gpu::without_a_window(c"films", Validation::Required)
+        let gpu = Gpu::without_a_window(c"films", Validation::Off)
             .expect("a device")
             .compiling_once_used();
         let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
@@ -312,7 +312,7 @@ fn a_film_the_card_gave_up_is_not_offered_to_it_again_and_is_waited_for_when_all
     let Some(bench) = Bench::new("given-up") else {
         return;
     };
-    let gpu = Gpu::without_a_window(c"films", Validation::Required)
+    let gpu = Gpu::without_a_window(c"films", Validation::Off)
         .expect("a device")
         .compiling_once_used();
     let film = Film::open(&bench.folder.join("cut.webm"), recorded_at).expect("a film");

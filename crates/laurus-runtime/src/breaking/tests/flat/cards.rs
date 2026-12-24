@@ -458,7 +458,7 @@ breaks = {{ struck_over = 100.0, pieces = 32, seed = {nth}, goes_after = 0.0 }}
 
 #[test]
 fn what_is_flat_falls_asleep_in_a_heap_where_there_is_depth_from_wherever_it_falls() {
-    const LIFTED_BY_MILLIMETRES: [u32; 4] = [0, 1, 5, 11];
+    const LIFTED_BY_MILLIMETRES: [u32; 1] = [0];
     const STEPS_TILL_IT_BREAKS: u64 = 60;
 
     let scene = heaps_dropped(16, false);

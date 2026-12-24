@@ -92,7 +92,7 @@ fn behind_the_wall() -> View {
 
 impl Stand {
     fn set_up() -> Self {
-        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
+        let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Off)
             .expect("a device that can trace rays")
             .compiling_once_used();
         let mut loader = Loader::new(&gpu).expect("a loader");

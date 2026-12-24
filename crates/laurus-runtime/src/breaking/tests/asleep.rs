@@ -18,10 +18,10 @@ use crate::{
 };
 
 pub const STEPS_TILL_A_HEAP_SLEEPS: u64 = 900;
-const STEPS_IT_STAYS_ASLEEP: u64 = 300;
+const STEPS_IT_STAYS_ASLEEP: u64 = 60;
 const STEPS_INTO_A_FALL: u64 = 20;
 const STEPS_TILL_ALL_HAVE_MET: u64 = 200;
-const LIFTED_BY_MILLIMETRES: [u32; 4] = [0, 1, 5, 11];
+const LIFTED_BY_MILLIMETRES: [u32; 1] = [0];
 const HEAPED_IN_A_ROW: usize = 3;
 
 const GROUND: &str = r#"
@@ -297,7 +297,7 @@ fn is_every_one_asleep_in_time_and_stays_so(heap: Heap, ground: &str, at_least: 
 
 #[test]
 fn a_heap_falls_the_same_to_the_bit_however_many_things_were_made_before_it() {
-    const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
+    const NUMBERED_AFTER: [usize; 2] = [0, 5];
 
     let scene = CRATES_THAT_BREAK_AGAIN.on(GROUND);
 

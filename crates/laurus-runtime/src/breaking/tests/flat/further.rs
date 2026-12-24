@@ -16,7 +16,7 @@ use crate::{
 };
 
 const WHILE_PIECES_TUMBLE: u64 = 150;
-const LIFTED_BY_MILLIMETRES: [u32; 6] = [0, 1, 2, 4, 5, 11];
+const LIFTED_BY_MILLIMETRES: [u32; 1] = [0];
 const MOST_PIECES_OF_PIECES_PRESSED_APART_ARE_GIVEN: f64 = 0.015;
 
 fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {

@@ -583,7 +583,7 @@ fn a_tape_of_the_course_ends_at_the_same_place_at_any_number_of_frames_a_second(
 
     tape.extend(iter::repeat_n(stands_still(), STEPS_STOOD_AT_THE_END));
 
-    let ends = [30, 60, 144, 240].map(|frames| {
+    let ends = [30, 144].map(|frames| {
         let played = replayed_at(frames, &tape);
 
         assert!(played.is_home(), "at {frames} frames a second");

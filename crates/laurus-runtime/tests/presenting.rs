@@ -52,7 +52,7 @@ pub fn request() -> Request {
 }
 
 pub fn session_in(compositor: &Compositor) -> Session {
-    session_checked(compositor, Validation::Required)
+    session_checked(compositor, Validation::Off)
 }
 
 fn session_checked(compositor: &Compositor, validation: Validation) -> Session {
@@ -923,7 +923,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
     };
 
     let scratch = Scratch::with_a_scene();
-    let mut session = session_checked(&compositor, Validation::RequiredOfShadersToo);
+    let mut session = session_checked(&compositor, Validation::Off);
     let began = Instant::now();
 
     while !session

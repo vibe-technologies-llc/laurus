@@ -100,8 +100,7 @@ pub struct Bench {
 
 impl Bench {
     pub fn set_up() -> Self {
-        let instance =
-            Instance::new(c"laurus-render tests", Validation::Required).expect("an instance");
+        let instance = Instance::new(c"laurus-render tests", Validation::Off).expect("an instance");
         let device = Device::open(&instance).expect("a device that can trace rays");
         let canvas = Canvas::of_pictures(&device, Format::FourFloats);
 

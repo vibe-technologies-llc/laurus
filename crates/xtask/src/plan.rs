@@ -117,7 +117,10 @@ fn only_of(names: &BTreeSet<String>) -> [String; 2] {
         .map(|name| format!("package(={name})"))
         .collect();
 
-    ["-E".to_owned(), packages.join(" | ")]
+    [
+        "-E".to_owned(),
+        format!("default() & ({})", packages.join(" | ")),
+    ]
 }
 
 fn lint(scope: &Scope) -> Option<Step> {
@@ -334,7 +337,7 @@ mod tests {
             [
                 "rust-formatter --check",
                 "cargo clippy --workspace --all-targets -- -D warnings",
-                "cargo nextest run --workspace -E package(=laurus-vk) | package(=xtask)",
+                "cargo nextest run --workspace -E default() & (package(=laurus-vk) | package(=xtask))",
             ]
         );
     }
