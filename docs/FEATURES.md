@@ -363,10 +363,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Input
 
-- [M] **Aiming by moving the pad, and the light on it** (`platform.md`, `accessibility.md`): the gyroscope of a PlayStation, Nintendo or Steam pad as a way to look that is bound as any other, with its drift taken off and held back unless wanted; and the
-  colour of a pad's light by a script and by player.
 - [S] **Rumble felt on real pads** (`platform.md`): an Xbox, a PlayStation and a Steam pad, for how strong each motor is.
   Only the kernel's virtual pads have been shaken.
+- [S] **A pad's motion and light tried on real ones** (`platform.md`, *Motion*, *Light*): no PlayStation, Nintendo or Steam pad has been
+  turned or lit. Only pads and motion devices made in the kernel by a test, streams made in code and lamps that are files have. To be settled by hand: whether each
+  maker's pad turns the eye the way it is turned, whether the figures by which one is said to lie, to be held still and to be turned slowly hold for real
+  sensors and hands, that motion is paired with its pad by cable and over Bluetooth, and that the README's udev rules let both through. A single Joy-Con held
+  on its side turns the eye wrongly.
 - [M] **Several at one screen, seen and met as one is** (`platform.md`, *Players*): regions follow the first player alone, minds take only
   the first for the player, and all share one picture.
 - [S] **Seats, pens, input methods and the frame tried for real** (`platform.md`): a GNOME session, a tablet, two seats and an input method
