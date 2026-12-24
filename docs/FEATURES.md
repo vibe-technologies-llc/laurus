@@ -245,9 +245,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Ground that costs more to walk** (`navigation.md`): only links have a cost. Kinds of ground a game names, as a road, mud or a lawn, by a box, by what covers a terrain or by a tile, and what each costs whoever walks, so carts keep to
   the road and deer off it.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
-- [S] **A ball on a heap of its own crumbs rests sooner** (`breaking.md`): in a flat scene a heavy one rocks there for 9 to 12 seconds in two of 21 ways of numbering the same entities, where the others rest within 3.
-- [S] **Heaps of heavy pieces fall asleep** (`breaking.md`, `navigation.md`): in 3D they creep about two centimetres a second for good, so 512 that lie still cost 2.3 ms a step, and the mesh around them is laid anew each time they have crept
-  five centimetres.
 
 ## Animation
 

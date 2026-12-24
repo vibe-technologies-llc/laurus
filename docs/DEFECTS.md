@@ -31,10 +31,8 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 - [M] **A solid turned out of the picture is felt in a flat scene as if it were not turned** (`breaking.md`, `physics.md`): a crate with a `pitch` and a
   `bearing` is drawn up to 0.2 m into the floor it stands on, and its pieces begin there and are pressed out. Mending it changes how every flat scene with
   such a thing is felt.
-- [S] **The smallest pieces come to rest up to 11 mm in one another in a flat scene** (`breaking.md`): pieces of pieces that fell in a heap are 6 to 11 mm deep in one another where larger ones are under 6, by how their entities are
-  numbered (`MOST_THE_SMALLER_SINK_AT_REST` in the tests).
-- [S] **A small piece creeps for ever on a pile it broke into** (`breaking.md`, `physics.md`): a crate that breaks `further` into 12 and then 4 leaves, by how its entities are numbered, a piece that goes on at 13 to 27 mm a second with the rest at rest, 40 seconds
-  and more after it fell. To see it: `pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined`, numbered after 1.
+- [S] **A heap of very unequal weights may never sleep** (`breaking.md`, *A heap comes to rest*): with pieces a hundred times as heavy as others mixed among them at random, about one heap in three stays awake in 3D and costs what it does while it stirs.
+- [S] **Water raised by its `place` alone does not wake what sleeps in it** (`water.md`, `physics.md`): a script or a lane that moves a `fluid` up over a heap at rest leaves it lying, until something else stirs it. `fluids.rs` looks for changes of the `Fluid` and its solid and of no place.
 - [S] **Loose things balanced on something round never lie still in a flat scene** (`physics.md`, `breaking.md`): a plank on a barrel rocks ever wider, as pieces did
   before they were held back from rolling, which only they are.
 
