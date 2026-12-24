@@ -688,15 +688,15 @@ The programs made twice take a third more of the processor's time to compile, on
 
   | View | Error, still | Light | All but the brightest | Blocks | Error, walked | Light | Blocks |
   |---|---|---|---|---|---|---|---|
-  | sponza atrium | 0.028 | −1.8 % | −1.7 % | 0.011 | | | |
-  | sponza arcade | 0.370 | −5.5 % | −4.1 % | 0.047 | 0.351 | −5.9 % | 0.058 |
-  | sponza gallery | 0.090 | −3.8 % | −3.6 % | 0.013 | 0.127 | −5.8 % | 0.028 |
-  | intel-sponza nave | 0.069 | −22.2 % | −6.1 % | 0.027 | | | |
-  | intel-sponza aisle | 0.149 | −21.5 % | −10.4 % | 0.033 | 0.562 | −22.1 % | 0.052 |
-  | intel-sponza lanterns | 0.323 | −22.4 % | −12.0 % | 0.038 | | | |
-  | bistro terrace | 0.214 | −18.0 % | −10.1 % | 0.021 | 0.570 | −17.1 % | 0.027 |
-  | bistro bakery | 0.153 | −13.8 % | −8.3 % | 0.017 | 1.281 | −14.8 % | 0.108 |
-  | bistro-fog terrace | 0.037 | −6.6 % | −1.5 % | 0.019 | | | |
+  | sponza atrium | 0.022 | −1.4 % | −1.3 % | 0.006 | | | |
+  | sponza arcade | 0.243 | −5.4 % | −4.2 % | 0.044 | 0.321 | −6.4 % | 0.049 |
+  | sponza gallery | 0.092 | −3.3 % | −3.0 % | 0.012 | 0.128 | −5.6 % | 0.029 |
+  | intel-sponza nave | 0.075 | −19.9 % | −3.3 % | 0.021 | | | |
+  | intel-sponza aisle | 0.154 | −19.2 % | −6.2 % | 0.026 | 0.459 | −22.7 % | 0.041 |
+  | intel-sponza lanterns | 0.302 | −21.1 % | −8.4 % | 0.030 | | | |
+  | bistro terrace | 0.121 | −17.2 % | −9.3 % | 0.019 | 0.427 | −16.3 % | 0.020 |
+  | bistro bakery | 0.131 | −12.5 % | −8.0 % | 0.016 | 1.169 | −14.3 % | 0.099 |
+  | bistro-fog terrace | 0.025 | −9.1 % | −4.1 % | 0.009 | | | |
   | valley meadow | 0.101 | −7.8 % | −7.8 % | 0.073 | 0.310 | −7.8 % | 0.068 |
 
   Blocks are the same error of the light of blocks of eight pixels, which is what an eye takes for a blotch or a room too dark. The
@@ -704,9 +704,9 @@ The programs made twice take a third more of the processor's time to compile, on
   cracks of its doors, a thousandth of the picture that holds much of its light; what the arcade gets wrong is in slivers of sun below
   its curtains. A figure says something only beside another measured
   against the same truths. **Nothing a path brings is held down in a truth**, or what the limit of `Effort::LIVE` costs is in no figure: with nothing given back the
-  arcade lacks 40 % of its light, the aisle 41 to 44, the lanterns 50, and their blocks stray by 0.16, 0.10 and 0.17. After 200 frames the arcade lacks 5.2 % still and 7.4 walked. The error of single pixels says the
-  opposite, for it weighs dark pixels most and being too dark costs it little: 0.24, 0.12 and 0.15 with nothing given back. What does stray more
-  for it is the terrace in fog, whose blocks went from 0.009 to 0.019, and the atrium, from 0.006 to 0.011.
+  arcade lacks 40 % of its light, the aisle 41 to 44, the lanterns 50, and their blocks stray by 0.16, 0.10 and 0.17. After 200 frames the arcade lacks 5.3 % still and 6.8 walked. The error of single pixels says the
+  opposite, for it weighs dark pixels most and being too dark costs it little: 0.24, 0.12 and 0.15 with nothing given back. The blocks of
+  the terrace in fog and of the atrium stray as much with it as without, 0.009 and 0.006.
   Gathering `resolved` more sharply on the move takes a twenty-fifth from the error of the meadow walked for half as many specks again, and
   holding samples to twice what is about them takes a sixth of the specks from the aisle and up to 1 % of the light everywhere.
   **The error of a whole view hides what is seen through a pane**: the bakery walked reads 1.04 with its shop window smeared and 1.05
