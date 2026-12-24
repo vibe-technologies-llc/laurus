@@ -23,6 +23,7 @@ use crate::{
 };
 
 const NOTHING_HAS_PASSED: f64 = -1.0;
+const MOST_STEPS_AN_ACT_IS_LATE: f64 = 1.5;
 
 #[derive(Clone, Debug)]
 struct Acting {
@@ -341,7 +342,11 @@ impl Rolling {
             return;
         };
 
-        if let Some(before) = self.acting.iter().position(|acting| acting.of == of) {
+        let before = self.acting.iter().position(|acting| acting.of == of);
+        let already_went_as_told =
+            before.is_none() && !is_skipped && ago > STEP.as_secs_f64() * MOST_STEPS_AN_ACT_IS_LATE;
+
+        if let Some(before) = before {
             self.moves(world, before, said.begins, is_skipped);
             self.acting.remove(before);
         }
@@ -349,11 +354,17 @@ impl Rolling {
         is_played(world, of, said);
         is_late(world, of, ago);
 
+        let (left, since) = if already_went_as_told {
+            (None, said.begins + ago)
+        } else {
+            (world.get::<Place>(of).cloned(), said.begins)
+        };
+
         self.acting.push(Acting {
             of,
             act: said.clone(),
-            left: world.get::<Place>(of).cloned(),
-            since: said.begins,
+            left,
+            since,
         });
 
         if is_led(world, of) {

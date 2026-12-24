@@ -97,7 +97,10 @@ Everyone in a session sees the same one, a quarter of a second later where they 
 - **Who joined plays it by themselves along what was told** (`follows`), on the clock their world is shown by, 100 ms behind what
   they hear (`net.md`): so the beginning is heard of before it is due, and the moment is the same for all as everything else in
   the world is. A small drift goes into the pace, up to a second is played through at once, more is taken up as a save is
-  (`one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all`). One who joins in the middle sees it from where it is
+  (`one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all`).
+  - **One heard of late begins where it already is**, the whole of the drift at its first step: led there by its pace, it would be behind the places of the same moment for a
+    second. An act that is over a step late as it begins leaves whoever acts where the host has them, as they have gone that far already.
+  - **One that holds still goes back to where it does**, as a halt is always heard of once it was gone past, and nothing in a cutscene that stands would ever make up for it. One who joins in the middle sees it from where it is
   (`one_who_joins_in_the_middle_sees_it_from_where_it_is_and_their_own_copy_waits_for_the_hosts`).
 - **What it moves there is moved by it alone** (`Covers`): the motion of who acts, the sounds, videos and music cued and the parts its lanes
   set are told ahead of when they are due, so they wait until it is over and are taken up as the host has them then. Without it a

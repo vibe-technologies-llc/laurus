@@ -24,6 +24,7 @@ use crate::{
 };
 
 const SHARE_OF_THE_DRIFT_PUT_RIGHT: f64 = 0.05;
+const DRIFT_NOT_SEEN: f64 = 1e-3;
 const DRIFT_LEFT_TO_ITS_PACE: f64 = 0.25;
 const DRIFT_PLAYED_THROUGH_AT_ONCE: f64 = 1.0;
 
@@ -160,12 +161,20 @@ fn taken_toward(
     before: Option<Rolling>,
     (lasts, wanted, by_its_pace): (f64, f64, f64),
 ) -> (Rolling, bool) {
+    let begins = before.is_none();
     let mut rolling = before.unwrap_or_else(Rolling::from_its_start);
 
     let drift = wanted - rolling.seconds;
+    let went_past_where_it_holds_still = by_its_pace <= 0.0 && drift < -DRIFT_NOT_SEEN;
 
-    if (-DRIFT_LEFT_TO_ITS_PACE..=DRIFT_LEFT_TO_ITS_PACE).contains(&drift) {
-        let by = (by_its_pace + drift * SHARE_OF_THE_DRIFT_PUT_RIGHT).max(0.0);
+    if !went_past_where_it_holds_still
+        && (-DRIFT_LEFT_TO_ITS_PACE..=DRIFT_LEFT_TO_ITS_PACE).contains(&drift)
+    {
+        let by = if begins {
+            drift.max(0.0)
+        } else {
+            (by_its_pace + drift * SHARE_OF_THE_DRIFT_PUT_RIGHT).max(0.0)
+        };
         let has_ended = rolling.goes_on_by(world, laid, lasts, by);
 
         return (rolling, has_ended);
