@@ -550,9 +550,17 @@ The programs made twice take a third more of the processor's time to compile, on
   (`a_closed_room_lit_by_one_small_bright_spot_keeps_its_light_as_it_is_played_still_and_walked`,
   `a_room_does_not_swing_as_its_lamp_is_turned_up_and_down`).
   A cell is told apart into eight rungs of two stops by the light that arrives (`Rungs`): one ratio a cell gave a dim wall what the bright backs of the lanterns
-  before it lacked, five times its light. How many finds a ratio rests on is held to `MOST_FINDS_TOLD`: where nothing new is found as one walks, being carried from cell to cell makes it seem ever more, and past the largest number
-  a hole was left in the picture (`a_lamp_close_behind_a_thick_piece_leaves_no_hole_in_it_as_one_walks`). A ratio is heard over three widths of cells, the narrower the more is found, and
-  believed by how many finds it is made of (`FINDS_TO_BE_HALF_BELIEVED`), or one path that meets a bulb in a pane lights the room.
+  before it lacked, five times its light. How many finds a ratio rests on is told from their squares, so what a cell takes over from the four
+  it lay between a frame ago is a part of the finds of each and not each find made weaker (`takesAPartOf`): split among cells and heard together again, one find counts as one. Weakened, it
+  would pass for twice as many every frame a cell stood halfway between two, and one that nobody walks past moves too, being followed by what its middle pixel does, which is a blade in the
+  wind or the jitter alone. Within some hundred frames the count then passes the largest number and the ratio is the most there is, a patch 10 to 35 times too bright near metal under a low sun
+  (`no_bright_patch_spreads_near_dull_metal_under_a_low_sun_as_one_sways`), or no number, a hole (`a_lamp_close_behind_a_thick_piece_leaves_no_hole_in_it_as_one_walks`); and long before that one
+  rare find is believed whole and lights all about it, up to three times too bright (`one_rare_find_lights_nothing_about_it_as_one_sways`). Holding the count to a largest one hides the first and
+  leaves the second. A ratio is heard over three widths of cells, the narrower the more is found, and
+  believed by how many finds it is made of, or one path that meets a bulb in a pane lights the room. How many it takes grows with the square of the share that light not brought has of all
+  (`FINDS_TO_BE_HALF_BELIEVED` where it is the whole): one find that would add a twentieth is taken at its word and nothing goes missing for want of others, one that would
+  multiply what is shown is not. Asked of every find alike, a closed room lit by few fell to six sevenths of its light. A cell is followed about its own middle, so that one
+  nothing moves in takes itself over whole (`Remembered`).
   So what is found hardly ever comes back late, as history gathers, and in part. What a smooth surface mirrors is not given back, nor what is seen through a pane.
   A ratio is never more than `MOST_TIMES_WHAT_IS_SHOWN`: where a rung is met by next to nothing in a cell, at the edge of a light in fog or on a thin
   thing against a dark sky, it is of two numbers near nothing and passes what a half float holds, and `sound` turns what it multiplies black

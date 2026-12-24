@@ -114,7 +114,10 @@ fn what_is_found_before_a_meter_has_spoken_leaves_no_bright_patch_still_and_walk
             .map(|(found, truth)| found / truth)
             .fold(0.0, f32::max);
 
-        assert!(brightest < 1.25, "{step}: {brightest} times the truth");
+        let kept = found.iter().sum::<f32>() / truth.iter().sum::<f32>();
+
+        assert!(brightest < 1.35, "{step}: {brightest} times the truth");
+        assert!((kept - 1.0).abs() < 0.05, "{step}: {kept} of the light");
     }
 
     lit.heard_nothing();

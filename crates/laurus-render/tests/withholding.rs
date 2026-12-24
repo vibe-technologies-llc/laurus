@@ -1,8 +1,17 @@
+use std::iter::repeat_n;
+
+use glam::{DVec3, Quat, Vec3};
 use laurus_platform::Size;
-use laurus_render::shaders::{Frame, restored};
+use laurus_render::{
+    Cone, Effort, Exposure, Finish, Lamp, Material, Sky, View,
+    shaders::{Frame, restored},
+};
 use laurus_vk::{Compute, Format, Graph};
 
-use crate::{Bench, gpu_is_skipped};
+use crate::{
+    Bench, gpu_is_skipped,
+    lighting::{Chamber, Lit, NIGHT, Square, floor, held, matt},
+};
 
 const CELLS: Size = Size {
     width: 10,
@@ -11,6 +20,27 @@ const CELLS: Size = Size {
 const RUNGS: u32 = 8;
 const PIXELS_OF_A_CELL: u32 = 32;
 const MOST_TIMES_WHAT_IS_SHOWN: f32 = 32.0;
+const SWAYED_IN: Size = Size {
+    width: 480,
+    height: 272,
+};
+const PIXELS_OF_A_BLOCK: usize = 16;
+const METRES_SWAYED: f64 = 0.1;
+const TURNED_A_FRAME: f64 = 0.21;
+const WITH_NOTHING_HELD: Effort = Effort {
+    bounces: Effort::LIVE.bounces,
+    brightest: f32::INFINITY,
+    ..Effort::REFERENCE
+};
+const ROUGHNESS_OF_THE_BOXES: f32 = 0.34;
+const HEIGHT_OF_A_LOW_SUN: f32 = 16.0;
+const BOXES: [(Vec3, f32); 5] = [
+    (Vec3::new(-1.41, 0.5, -1.92), 1.42),
+    (Vec3::new(-1.38, 0.5, -0.93), 0.89),
+    (Vec3::new(0.23, 0.5, -0.55), 2.15),
+    (Vec3::new(-1.38, 0.5, 1.16), 5.04),
+    (Vec3::new(1.08, 0.5, -0.06), 1.27),
+];
 
 #[derive(Clone, Copy)]
 struct Summed {
@@ -137,4 +167,161 @@ fn as_much_is_given_back_as_was_withheld_beside_what_is_shown() {
     );
 
     bench.heard_nothing();
+}
+
+fn swayed(view: View, frames: u32) -> impl Iterator<Item = View> {
+    let aside = view.toward.cross(view.up).normalize().as_dvec3() * METRES_SWAYED;
+
+    (0..frames).rev().map(move |left| View {
+        position: view.position + aside * (f64::from(left) * TURNED_A_FRAME).sin(),
+        ..view
+    })
+}
+
+fn mean_of_each_block(light: &[[f32; 4]]) -> Vec<f32> {
+    let width = SWAYED_IN.width as usize;
+    let across = width / PIXELS_OF_A_BLOCK;
+    let mut blocks = vec![0.0; across * (SWAYED_IN.height as usize / PIXELS_OF_A_BLOCK)];
+
+    for (index, pixel) in light.iter().enumerate() {
+        let block = index / width / PIXELS_OF_A_BLOCK * across + index % width / PIXELS_OF_A_BLOCK;
+
+        blocks[block] += pixel[1] / (PIXELS_OF_A_BLOCK * PIXELS_OF_A_BLOCK) as f32;
+    }
+
+    blocks
+}
+
+fn most_times_the_truth(found: &[[f32; 4]], truth: &[[f32; 4]]) -> f32 {
+    mean_of_each_block(found)
+        .iter()
+        .zip(&mean_of_each_block(truth))
+        .map(|(found, truth)| found / truth)
+        .fold(0.0, f32::max)
+}
+
+fn dull_metal() -> Material {
+    Material {
+        finish: Finish::SpecularAndGloss {
+            specular: Vec3::splat(0.85),
+            gloss: 1.0 - ROUGHNESS_OF_THE_BOXES,
+            texture: None,
+        },
+        ..matt(0.0, 0.0)
+    }
+}
+
+fn boxes_of_dull_metal() -> impl Iterator<Item = Square> {
+    let sides = Chamber {
+        half: 0.5,
+        material: dull_metal(),
+    }
+    .squares();
+
+    BOXES.into_iter().flat_map(move |(at, turned)| {
+        let turned = Quat::from_rotation_y(turned);
+
+        sides.map(|side| Square {
+            centre: at + turned * side.centre,
+            right: turned * side.right,
+            up: turned * side.up,
+            ..side
+        })
+    })
+}
+
+#[test]
+fn no_bright_patch_spreads_near_dull_metal_under_a_low_sun_as_one_sways() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let ground = floor(0.3);
+    let mut lit = Lit::of(&boxes_of_dull_metal().chain([ground]).collect::<Vec<_>>());
+
+    lit.size = SWAYED_IN;
+
+    let height = HEIGHT_OF_A_LOW_SUN.to_radians();
+    let evening = Sky {
+        toward_the_sun: Vec3::new(height.cos(), height.sin(), 0.0),
+        ..Sky::default()
+    };
+    let eye = Vec3::new(-4.95, 1.03, -1.37);
+    let view = View {
+        vertical_field: 0.9,
+        ..held(
+            eye.as_dvec3(),
+            (Vec3::Y * 0.4 - eye).normalize(),
+            Vec3::Y,
+            Exposure::Metered { brighter: 0.0 },
+        )
+    };
+
+    let truth = lit.filmed(&[], evening, WITH_NOTHING_HELD, repeat_n(view, 512));
+
+    for frames in [250, 400] {
+        let played = lit.filmed(&[], evening, Effort::LIVE, swayed(view, frames));
+        let most = most_times_the_truth(&played, &truth);
+
+        assert!(most < 1.3, "{most} times the truth after {frames} frames");
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn one_rare_find_lights_nothing_about_it_as_one_sways() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let walls = Chamber {
+        half: 2.0,
+        material: matt(0.6, 0.005),
+    };
+    let speck_on_the_ceiling = [Lamp {
+        at: DVec3::new(0.0, 1.9885, 0.9),
+        toward: Vec3::Y,
+        candela: Vec3::splat(10.0),
+        radius: 0.0005,
+        cone: Some(Cone {
+            inner: 0.45,
+            outer: 0.5,
+        }),
+        pattern: None,
+    }];
+    let view = View {
+        vertical_field: 1.0,
+        ..held(
+            DVec3::new(0.0, -0.6, 1.8),
+            Vec3::new(0.0, -0.1, -1.0),
+            Vec3::Y,
+            Exposure::Metered { brighter: 0.0 },
+        )
+    };
+
+    let mut lit = Lit::of(&walls.squares());
+
+    lit.size = SWAYED_IN;
+
+    let truth = lit.filmed(
+        &speck_on_the_ceiling,
+        NIGHT,
+        WITH_NOTHING_HELD,
+        repeat_n(view, 2048),
+    );
+
+    for frames in [200, 237, 274] {
+        let played = lit.filmed(
+            &speck_on_the_ceiling,
+            NIGHT,
+            Effort::LIVE,
+            swayed(view, frames),
+        );
+        let most = most_times_the_truth(&played, &truth);
+
+        assert!(most < 1.5, "{most} times the truth after {frames} frames");
+    }
+
+    lit.heard_nothing();
 }

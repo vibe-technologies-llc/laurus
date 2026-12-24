@@ -41,6 +41,14 @@ public struct Withheld
     }
 
     [mutating]
+    public void takesAPartOf(Withheld other, float part)
+    {
+        shown += other.shown * part;
+        beyond += other.beyond * part;
+        squares += other.squares * part;
+    }
+
+    [mutating]
     public void adds(Withheld other, float share)
     {
         shown += other.shown * share;

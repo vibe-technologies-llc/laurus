@@ -38,12 +38,15 @@ struct Remembered
 
     static Remembered at(uint2 cell)
     {
-        uint2 middle = min(cell * PIXELS_OF_A_CELL + PIXELS_OF_A_CELL / 2, frame.size - 1);
-        float2 was = (float2(middle) + 0.5 + motion[middle].xy) * float2(frame.sizeBefore) / float2(frame.size);
+        uint2 middle = cell * PIXELS_OF_A_CELL + PIXELS_OF_A_CELL / 2;
+        uint2 pixel = min(middle, frame.size - 1);
+        float2 moved = motion[pixel].xy;
+        float2 resized = float2(frame.sizeBefore) / float2(frame.size);
+        float2 was = (float2(pixel) + 0.5 + moved) * resized;
         bool isSeen = withholding.remembers != 0 && all(was >= 0.0) && all(was < float2(frame.sizeBefore));
         Remembered remembered;
 
-        remembered.corners = Corners.about(was);
+        remembered.corners = Corners.about((float2(middle) + moved) * resized);
         remembered.share = isSeen ? KEPT_OF_THE_PAST * frame.exposure / frame.exposureBefore : 0.0;
 
         return remembered;
@@ -63,7 +66,7 @@ struct Remembered
         {
             int2 aside = int2(tap & 1, tap >> 1);
 
-            past.adds(before[indexOf(corners.cell + aside, rung, cells)], corners.shareOf(aside));
+            past.takesAPartOf(before[indexOf(corners.cell + aside, rung, cells)], corners.shareOf(aside));
         }
 
         return past;
