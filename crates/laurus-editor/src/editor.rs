@@ -64,6 +64,7 @@ use crate::{
     shaping::Wielded,
     shortcuts::shortcuts,
     status::{Told, status},
+    storying::Read,
     together::{Frame, Joined, Together, says_what_was_not_led},
     unsaved::{Left, Unsaved},
     versions::{Done, refuses_what_wants_a_lock},
@@ -229,6 +230,7 @@ impl Editor {
             || self.panels.nodes.is_picturing()
             || self.panels.nodes.is_shown && self.bench.is_looking_at_code()
             || self.panels.timeline.is_reading()
+            || self.panels.story.is_shown && self.bench.storying.voice.is_awaited
             || self.is_fetching()
             || self.bench.checking.is_awaited()
             || self.bench.testing.is_awaited()
@@ -1450,6 +1452,45 @@ impl Editor {
                 Err(error) => self.bench.messages.complain(&error),
             }
         }
+    }
+
+    fn reads_what_is_heard(&mut self, stage: &mut Stage) {
+        let voice = self
+            .panels
+            .story
+            .is_shown
+            .then(|| self.bench.is_said_with_a_voice())
+            .flatten()
+            .map(|said| said.voice);
+
+        if voice.is_none() {
+            self.bench.storying.voice = Read::default();
+        }
+
+        if voice.is_none() && !self.panels.timeline.is_shown {
+            return;
+        }
+
+        let mut files = self.panels.timeline.files_played();
+
+        files.extend(voice.clone());
+
+        let Some((recordings, are_all_read)) = stage.follows_the_recordings(&files) else {
+            return;
+        };
+
+        if let Some(file) = voice {
+            let recording = recordings.get(&file).cloned();
+
+            self.bench
+                .storying
+                .voice
+                .comes(file, recording, are_all_read);
+        }
+
+        self.panels
+            .timeline
+            .takes_what_was_read(recordings, are_all_read);
     }
 
     fn grants(&mut self, wish: &Wish, stage: &mut Stage) {
@@ -2726,6 +2767,16 @@ impl Overseer for Editor {
                 .flatten();
 
             watched.stage.shows_a_story_as_it_stands(line.as_ref());
+
+            let said = self
+                .panels
+                .story
+                .is_shown
+                .then(|| self.bench.is_heard_of_the_story())
+                .flatten();
+
+            watched.stage.hears_a_story_as_it_stands(said);
+            self.reads_what_is_heard(watched.stage);
             self.panels.timeline.stands_on(watched.stage);
             watched.stage.lets_particles_go(&self.bench.chosen);
             watched

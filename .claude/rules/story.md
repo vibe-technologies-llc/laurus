@@ -132,6 +132,12 @@ story*. It shows the document, never the world.
   it out in a still world with no step taken, in the way the scene's `story` part shows it. It lies over the Viewport where
   that is on the screen, and else over the scene in a strip the pane keeps free under its canvas
   (`Panels::lends_the_scene_to_the_story`): the viewport is drawn beneath the editor, so its fill has a hole there.
+- **The voice of what is chosen is drawn and heard under its row** (`panels/story/voiced.rs`, `storying/heard.rs`): how loud it
+  is, as a cue is drawn (`levels.rs`), how long, and a press that plays it or begins it from there. `Stage::hears_a_story_as_it_stands`
+  says it everywhere in the group of whoever speaks (`heard_as_it_stands`) while the world stands still, in the language voices
+  are heard in, before any moment the Timeline stands at. A talk tried by hand says its voices so, by a clock of their own:
+  a line that waits stops counting at its length, a voice longer than it does not. **The files followed are asked for in one set**
+  with the Timeline's (`reads_what_is_heard`), since `follows_the_recordings` lets go of all it is not asked for.
 - **It is tried by hand by the machine the game runs** (`a_story_goes_on`, `storying/trying.rs`): `Tried` is the hands it is
   given, whose variables are typed in, whose cutscenes are over when somebody says so and whose words to scripts are listed.
   It waits, answers, skips and goes into other stories as the game does, the node it stands on is marked, and its line is the

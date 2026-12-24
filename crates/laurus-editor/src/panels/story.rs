@@ -3,6 +3,7 @@ pub mod people;
 pub mod side;
 pub mod sidebar;
 pub mod trying;
+pub mod voiced;
 pub mod worded;
 
 use std::collections::{BTreeMap, btree_map::Entry};
@@ -432,6 +433,7 @@ impl Story {
         }
 
         bench.goes_on_trying(passed);
+        bench.goes_on_saying(passed);
         bench.storying.live = bench.where_it_is_played(sight);
 
         let told = bench.what_is_told();

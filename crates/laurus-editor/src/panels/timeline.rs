@@ -2,7 +2,7 @@ mod lanes;
 mod laying;
 mod stepping;
 
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use egui::{
     Align, Color32, FontId, Key as Pressed, Layout, Rect, Role, ScrollArea, Sense, Ui, pos2, vec2,
@@ -231,16 +231,15 @@ impl Timeline {
         self.is_shown && (self.is_reading || self.has_heard_anew)
     }
 
-    fn follows_what_is_played(&mut self, stage: &mut Stage) {
-        let Some((.., timeline)) = self.read.as_ref().filter(|_| self.is_shown) else {
-            return;
-        };
-        let Some((recordings, are_all_read)) =
-            stage.follows_the_recordings(&timeline.files_played())
-        else {
-            return;
-        };
+    pub fn files_played(&self) -> BTreeSet<String> {
+        self.read
+            .as_ref()
+            .filter(|_| self.is_shown)
+            .map(|(.., timeline)| timeline.files_played())
+            .unwrap_or_default()
+    }
 
+    pub fn takes_what_was_read(&mut self, recordings: &Recordings, are_all_read: bool) {
         self.is_reading = !are_all_read;
 
         if *recordings != self.recordings {
@@ -250,8 +249,6 @@ impl Timeline {
     }
 
     pub fn stands_on(&mut self, stage: &mut Stage) {
-        self.follows_what_is_played(stage);
-
         let moment = self
             .read
             .as_ref()

@@ -13,12 +13,12 @@ use laurus_asset::{Joint, Morphing, Rig, rows_of};
 use laurus_audio::{Desk, Ears, Mixer, desk_and_mixer};
 use laurus_scene::{Id, Known, Scene};
 
-use super::{HeardAt, Listening};
+use super::{HeardAt, Listening, says_it_alone};
 use crate::{
     game::Game,
     motion::{Posture, Rigs},
     roots::Roots,
-    sound::Sounds,
+    sound::{Sound, Sounds},
     watch::Watcher,
 };
 
@@ -311,4 +311,51 @@ fn a_face_has_the_mouth_of_the_moment_a_timeline_stands_at_and_lets_go_of_it_pas
     assert_eq!(opens_at(6.5), 0.0);
     assert!((opens_at(8.0) - rings).abs() < 1e-5);
     assert_eq!(opens_at(9.5), 0.0);
+}
+
+#[test]
+fn a_line_is_said_alone_from_where_it_is_and_falls_silent_past_its_end() {
+    let mut bench = Bench::new("said-alone");
+    let voice = Sound {
+        file: "bell.wav".to_owned(),
+        everywhere: true,
+        group: "voices".to_owned(),
+        ..Sound::default()
+    };
+
+    let mut says = |seconds: f64| {
+        says_it_alone(
+            (&mut bench.game.world, &mut bench.sounds),
+            Some(&mut bench.desk),
+            (&voice, seconds),
+            (&EARS, 1.0),
+            A_FRAME,
+        );
+
+        let mut samples = vec![0.0; FRAMES_MIXED * 2];
+
+        bench.mixer.fill(&mut samples);
+
+        samples[samples.len() / 2..]
+            .iter()
+            .fold(0.0_f32, |loudest, sample| loudest.max(sample.abs()))
+    };
+
+    let begun = (0..12)
+        .map(|frame| says(f64::from(frame) / 60.0))
+        .fold(0.0, f32::max);
+    let later = (0..12)
+        .map(|frame| says(3.0 + f64::from(frame) / 60.0))
+        .fold(0.0, f32::max);
+    let past = (0..12).map(|_| says(4.5)).last().expect("a frame");
+
+    assert!(begun > 0.01, "{begun}");
+    assert!(later > 0.01, "{later}");
+    assert!(past < SILENT, "{past}");
+
+    for _ in 0..4 {
+        bench.hears(None);
+    }
+
+    assert_eq!(bench.desk.voices_taken(), 0);
 }

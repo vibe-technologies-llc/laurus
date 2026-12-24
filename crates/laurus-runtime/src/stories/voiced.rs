@@ -54,20 +54,15 @@ fn group_of_the_voice_of(world: &mut World, story: &Story, spoken: &Spoken) -> S
         .unwrap_or_else(|| VOICES.to_owned())
 }
 
-fn begins(world: &mut World, of: Entity, story: &Story, spoken: &Spoken) -> Option<Entity> {
+fn voice_of(world: &mut World, story: &Story, spoken: &Spoken) -> Option<Sound> {
     if spoken.voice.is_empty() {
         return None;
     }
 
-    let speaker = spoken
-        .who
-        .as_ref()
-        .and_then(|who| found(world, of, who))
-        .filter(|speaker| world.get::<Place>(*speaker).is_some());
     let group = group_of_the_voice_of(world, story, spoken);
     let mut sound = Sound {
         file: spoken.voice.clone(),
-        everywhere: speaker.is_none(),
+        everywhere: true,
         group: VOICES.to_owned(),
         ..Sound::default()
     };
@@ -79,6 +74,28 @@ fn begins(world: &mut World, of: Entity, story: &Story, spoken: &Spoken) -> Opti
             "whoever speaks in a story is of no group of sounds, and is heard as a voice"
         );
     }
+
+    Some(sound)
+}
+
+pub(crate) fn heard_as_it_stands(world: &mut World, story: &Story) -> Option<Sound> {
+    let (spoken, _) = spoken_now(world, story)?;
+
+    voice_of(world, story, &spoken)
+}
+
+fn begins(world: &mut World, of: Entity, story: &Story, spoken: &Spoken) -> Option<Entity> {
+    let voice = voice_of(world, story, spoken)?;
+    let speaker = spoken
+        .who
+        .as_ref()
+        .and_then(|who| found(world, of, who))
+        .filter(|speaker| world.get::<Place>(*speaker).is_some());
+
+    let sound = Sound {
+        everywhere: speaker.is_none(),
+        ..voice
+    };
 
     let standing = speaker
         .and_then(|speaker| world.get::<Standing>(speaker))

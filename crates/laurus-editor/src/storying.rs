@@ -1,4 +1,5 @@
 mod casting;
+mod heard;
 mod seen;
 mod shelf;
 mod trying;
@@ -18,6 +19,7 @@ use laurus_scene::{
 use tracing::Level;
 
 pub use self::{
+    heard::{Playing, Read},
     shelf::{OfAStory, Shelf},
     trying::{Happened, Tried},
     worded::InATable,
@@ -90,6 +92,8 @@ pub struct Storying {
     pub left_for: Option<Id>,
     pub tried: Option<Tried>,
     pub live: Option<Id>,
+    pub voice: Read,
+    pub playing: Option<Playing>,
     pub seeks: String,
     pub languages: BTreeSet<Language>,
     pub picked: Picked,

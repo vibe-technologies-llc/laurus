@@ -12,6 +12,7 @@ pub mod git;
 pub mod graph;
 pub mod guided;
 pub mod inspector;
+pub mod levels;
 pub mod locks;
 pub mod messages;
 pub mod mind;

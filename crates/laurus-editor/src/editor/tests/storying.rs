@@ -9,7 +9,7 @@ use laurus_scene::{
     story::{Does, Node, Way},
 };
 
-use super::{Driven, aloud::one_that_starts, id};
+use super::{Driven, aloud::one_that_starts, id, timeline::a_wave};
 use crate::{
     bench::Ask,
     document::{Among, OwnFile},
@@ -25,6 +25,7 @@ use crate::{
                 GOES_ON, PLAYS_IT_FROM_HERE, STOPS_TRYING, TRIES, TRIES_AGAIN,
                 said_of_what_happened,
             },
+            voiced::{STOPS_THE_VOICE, plays_the_voice_of},
             worded::KEEPS_ITS_WORDS,
         },
         timeline::GOES_BACK,
@@ -619,4 +620,68 @@ fn a_node_that_plays_a_cutscene_opens_it_in_the_timeline_and_comes_back() {
 
     assert!(driven.editor.panels.story.is_shown);
     assert_eq!(driven.editor.bench.storying.picked.foremost, staged);
+}
+
+#[test]
+fn the_voice_of_a_line_is_drawn_heard_until_it_ends_and_said_where_the_story_is_tried() {
+    let Some(mut driven) = Driven::with_a_story("story-voiced") else {
+        return;
+    };
+    let voice = driven.folder.join("game/halt.wav");
+
+    fs::write(voice, a_wave(1)).expect("a voice");
+    driven.stands_among_the_story_with("talk");
+    driven.writes_by_keys("Voice of line 1", "halt.wav");
+
+    let lasts = |driven: &Driven| {
+        driven
+            .editor
+            .bench
+            .recording_of_the_voice("halt.wav")
+            .map(|recording| recording.lasts)
+    };
+    let heard = |driven: &Driven| {
+        driven
+            .editor
+            .bench
+            .is_heard_of_the_story()
+            .map(|(story, seconds)| (story.node.clone(), seconds))
+    };
+
+    driven.until("the voice is read", |driven| lasts(driven).is_some());
+
+    assert_eq!(lasts(&driven), Some(1.0));
+    assert_eq!(heard(&driven), None);
+
+    driven.tabs_to(&plays_the_voice_of("line 1"));
+    driven.press(Key::Enter);
+
+    let (node, begun) = heard(&driven).expect("it is heard");
+
+    for _ in 0..10 {
+        driven.frame(&[]);
+    }
+
+    let later = heard(&driven).expect("it is heard still").1;
+
+    assert_eq!(node, "talk");
+    assert!(later > begun, "{begun} {later}");
+
+    driven.click_what_is_told(STOPS_THE_VOICE);
+
+    assert_eq!(heard(&driven), None);
+
+    driven.click_what_is_told(&plays_the_voice_of("line 1"));
+
+    assert!(heard(&driven).is_some());
+
+    driven.until("it is over", |driven| heard(driven).is_none());
+    driven.click_what_is_told(TRIES);
+    driven.frame(&[]);
+
+    assert_eq!(heard(&driven).expect("it is said").0, "talk");
+
+    driven.click_what_is_told(STOPS_TRYING);
+
+    assert_eq!(heard(&driven), None);
 }

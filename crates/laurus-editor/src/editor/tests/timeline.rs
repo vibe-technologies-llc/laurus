@@ -117,7 +117,7 @@ const BEFORE_THE_START: f32 = 0.1;
 const ACROSS: f32 = 10.5;
 const LANE: &str = "lamp lamp.lumens";
 
-fn a_wave(seconds: u32) -> Vec<u8> {
+pub(super) fn a_wave(seconds: u32) -> Vec<u8> {
     const RATE: u32 = 8000;
 
     let bytes = RATE * seconds * 2;

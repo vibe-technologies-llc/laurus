@@ -258,6 +258,7 @@ impl Bench {
             .unwrap_or_default();
 
         self.storying.person = None;
+        self.storying.playing = None;
         self.storying.tried = Some(Tried::begun(&file, from, given));
     }
 

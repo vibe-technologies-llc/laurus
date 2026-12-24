@@ -85,7 +85,7 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
   Speakers).
 - A sound's subtitles are WebVTT beside it, shown near enough to be heard well, whatever the volumes.
 - `SentTo` sends a sound to a moment of its file, for a cutscene taken up halfway. `play` makes a `GoesWhenHeard` entity.
-- **An edited world is silent but for timeline cues** (`hears_what_is_cued`, `cutscenes.md`), told where each sound must be.
+- **An edited world is silent but for timeline cues and the voice of a story** (`hears_what_is_cued`, `cutscenes.md`, `story.md`), told where each sound must be.
 - **Only windows ask for sound** (`Session::with_sound`); a sink that does not open is a warning and silence.
 
 ### What lies between, echoes and rooms

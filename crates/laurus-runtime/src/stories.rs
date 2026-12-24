@@ -8,7 +8,6 @@ pub mod tests;
 mod verbs;
 mod voiced;
 
-pub(crate) use self::shown::{ShownOfAStory, is_shown_as_it_stands, lines_said};
 pub use self::{
     files::{StoryDrafts, StoryFiles},
     going::{
@@ -23,4 +22,8 @@ pub use self::{
     shown::{Shown, stories_are_shown},
     verbs::VERBS,
     voiced::{VoiceOfAStory, Voiced, stories_are_voiced},
+};
+pub(crate) use self::{
+    shown::{ShownOfAStory, is_shown_as_it_stands, lines_said},
+    voiced::heard_as_it_stands,
 };

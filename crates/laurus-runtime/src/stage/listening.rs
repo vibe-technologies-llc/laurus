@@ -157,6 +157,32 @@ fn asks_for_all_that_is_cued(world: &World, sounds: &mut Sounds, cutscene: Entit
     }
 }
 
+pub(super) fn says_it_alone(
+    (world, sounds): (&mut World, &mut Sounds),
+    desk: Option<&mut Desk>,
+    (voice, seconds): (&Sound, f64),
+    (ears, volume): (&Ears, f32),
+    passed: Duration,
+) {
+    sounds.asks_for(&voice.file);
+
+    let said = sounds.cued(
+        (Entity::PLACEHOLDER, String::new()),
+        voice,
+        ears.at,
+        seconds,
+    );
+
+    moves_the_lips_at(world, sounds, &[]);
+    sounds.hears_what_is_cued(
+        world,
+        desk,
+        (ears, volume),
+        (&[said], SECONDS_OFF_WHILE_IT_GOES),
+        passed,
+    );
+}
+
 impl Listening {
     fn is_heard(&mut self, now: Option<HeardAt>, passed: Duration) -> bool {
         let last = std::mem::replace(&mut self.last, now);

@@ -11,7 +11,7 @@ use laurus_scene::{Id, Known, Registry, Standing, Whole};
 
 use super::{
     Stage, as_the_world_sees,
-    listening::{HeardAt, Listening},
+    listening::{HeardAt, Listening, says_it_alone},
 };
 use crate::{
     cables::{Cable, way_of},
@@ -23,6 +23,7 @@ use crate::{
     films::Video,
     motion::Rigs,
     sound::{Sound, turns::Come, whose_turn},
+    stories::{Story, heard_as_it_stands},
     subtitles::{HeardFrom, Speaking},
 };
 
@@ -43,6 +44,7 @@ pub(super) struct Scrubbed {
     has_touched_the_whole: bool,
     rigs: Rigs,
     listening: Listening,
+    said: Option<(Story, f64)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,6 +65,12 @@ impl Stage {
     pub fn stands_at_a_moment(&mut self, moment: Option<Moment>) {
         if let Some(edited) = &mut self.edited {
             edited.scrubbed.wanted = moment;
+        }
+    }
+
+    pub fn hears_a_story_as_it_stands(&mut self, said: Option<(Story, f64)>) {
+        if let Some(edited) = &mut self.edited {
+            edited.scrubbed.said = said;
         }
     }
 
@@ -127,6 +135,25 @@ impl Stage {
         (ears, volume): (&Ears, f32),
         passed: Duration,
     ) {
+        let said = self
+            .edited
+            .as_ref()
+            .and_then(|edited| edited.scrubbed.said.as_ref());
+
+        if let Some((story, seconds)) = said
+            && let Some(voice) = heard_as_it_stands(&mut self.game.world, story)
+        {
+            says_it_alone(
+                (&mut self.game.world, &mut self.sounds),
+                desk,
+                (&voice, *seconds),
+                (ears, volume),
+                passed,
+            );
+
+            return;
+        }
+
         let goes = self.moment().is_some_and(|moment| moment.goes);
         let at = self.scrubbed().map(|(cutscene, seconds)| HeardAt {
             cutscene,

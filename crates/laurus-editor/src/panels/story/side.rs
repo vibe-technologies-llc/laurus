@@ -10,6 +10,7 @@ use laurus_scene::{
 use super::{
     icon_of, kind_of, lines_of, name_of_a_person, opens, said_of_a_line, said_of_a_way,
     trying::begins_from,
+    voiced,
     worded::{self, Asks, Worded},
     words_of, wrong_at,
 };
@@ -531,6 +532,8 @@ impl Beside<'_> {
         if let Some(file) = self.text(ui, VOICE, ("Voice", &named("Voice")), &spoken.voice) {
             spoken.voice = file;
         }
+
+        voiced::show(ui, self.bench, (what, &spoken.voice));
 
         if let Some((_, files)) = take_what_was_dropped(ui) {
             self.drops.push((

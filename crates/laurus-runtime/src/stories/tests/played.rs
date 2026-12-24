@@ -20,9 +20,9 @@ use crate::{
     reading::is_asked_of,
     regions::with_the_regions,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
-    sound::{SentTo, Sound},
+    sound::{SentTo, Sound, VOICES},
     stories::{
-        Story, StoryFiles, VoiceOfAStory, lines_said,
+        Story, StoryFiles, VoiceOfAStory, heard_as_it_stands, lines_said,
         shown::{Chooses, Pressed, is_shown_as_it_stands},
     },
 };
@@ -658,8 +658,13 @@ fn a_line_is_heard_where_who_says_it_stands_and_from_its_middle_after_a_save() {
     steps(&mut back, 1);
 
     let come_back = voices(&mut back);
+    let stands = story(&game).clone();
+    let alone = heard_as_it_stands(&mut game.world, &stands).expect("it has a voice");
 
     assert_eq!(voices(&mut game), [("greets.ogg".to_owned(), false, None)]);
+    assert_eq!(alone.file, "greets.ogg");
+    assert_eq!(alone.group, VOICES);
+    assert!(alone.everywhere);
     assert_eq!(come_back.len(), 1);
     assert!(
         come_back[0].2.is_some_and(|sent| sent >= seconds),
