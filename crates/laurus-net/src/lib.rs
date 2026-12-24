@@ -12,7 +12,7 @@ mod road;
 mod wire;
 
 pub use crate::{
-    conditions::{Conditions, Share},
+    conditions::{Conditions, Outages, Share},
     endpoint::{Endpoint, Event, Meeting, Path, PeerId, Why},
     error::{Error, Result},
     key::{KEY_BYTES, Key, PublicKey},

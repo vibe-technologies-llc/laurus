@@ -1,15 +1,23 @@
 use std::time::Duration;
 
-use laurus_runtime::{NetworkConditions, ShareOfTheNetwork};
+use laurus_runtime::{NetworkConditions, NetworkOutages, ShareOfTheNetwork};
 
 use crate::error::{Error, Result};
 
 const TENTHS_IN_ALL: f64 = 1000.0;
 
+fn whole_milliseconds(word: &str) -> Option<Duration> {
+    word.parse().ok().map(Duration::from_millis)
+}
+
+fn milliseconds_of_an_outage(word: &str) -> Result<Duration> {
+    whole_milliseconds(word).ok_or_else(|| Error::NotMilliseconds {
+        word: word.to_owned(),
+    })
+}
+
 fn milliseconds(word: &str) -> Result<Duration> {
-    word.parse()
-        .ok()
-        .map(Duration::from_millis)
+    whole_milliseconds(word)
         .filter(|delay| *delay <= NetworkConditions::LONGEST_DELAY)
         .ok_or_else(|| Error::NotADelay {
             word: word.to_owned(),
@@ -38,6 +46,12 @@ pub fn network(word: &str) -> Result<NetworkConditions> {
             Some(("lost", said)) => network.lost = share(said)?,
             Some(("twice", said)) => network.twice = share(said)?,
 
+            Some(("outage", said)) => {
+                network.outages.each_lasts = milliseconds_of_an_outage(said)?;
+            }
+
+            Some(("every", said)) => network.outages.every = milliseconds_of_an_outage(said)?,
+
             None if index == 0
                 && let Some(kind) = NetworkConditions::named(part) =>
             {
@@ -59,6 +73,12 @@ pub fn network(word: &str) -> Result<NetworkConditions> {
         });
     }
 
+    if !network.outages.are_possible() {
+        let NetworkOutages { each_lasts, every } = network.outages;
+
+        return Err(Error::NoSuchOutages { each_lasts, every });
+    }
+
     Ok(network)
 }
 
@@ -66,7 +86,7 @@ pub fn network(word: &str) -> Result<NetworkConditions> {
 mod tests {
     use std::time::Duration;
 
-    use laurus_runtime::{NetworkConditions, ShareOfTheNetwork};
+    use laurus_runtime::{NetworkConditions, NetworkOutages, ShareOfTheNetwork};
 
     use super::network;
     use crate::error::Error;
@@ -78,6 +98,7 @@ mod tests {
             jitter: Duration::from_millis(15),
             lost: ShareOfTheNetwork::in_a_thousand(25),
             twice: ShareOfTheNetwork::in_a_thousand(10),
+            ..NetworkConditions::NONE
         };
 
         for (name, conditions) in NetworkConditions::KINDS {
@@ -93,6 +114,16 @@ mod tests {
             NetworkConditions {
                 lost: ShareOfTheNetwork::NONE,
                 ..NetworkConditions::FAR
+            }
+        );
+        assert_eq!(
+            network("poor,outage=150,every=4000").expect("a kind with outages"),
+            NetworkConditions {
+                outages: NetworkOutages {
+                    each_lasts: Duration::from_millis(150),
+                    every: Duration::from_secs(4),
+                },
+                ..NetworkConditions::POOR
             }
         );
     }
@@ -120,6 +151,14 @@ mod tests {
             ));
         }
 
+        for wrong in ["outage=150", "every=4000", "outage=9,every=9"] {
+            assert!(matches!(network(wrong), Err(Error::NoSuchOutages { .. })));
+        }
+
+        assert!(matches!(
+            network("outage=soon,every=9"),
+            Err(Error::NotMilliseconds { word }) if word == "soon"
+        ));
         assert!(matches!(
             network("delay=20,jitter=30"),
             Err(Error::JitterPastItsDelay { .. })

@@ -40,6 +40,7 @@ struct Held {
 struct Detour {
     conditions: Conditions,
     dice: Dice,
+    began: Option<Instant>,
     held: BTreeMap<Turn, Held>,
     taken: u64,
     bytes: usize,
@@ -74,11 +75,18 @@ impl Detour {
         Self {
             conditions,
             dice: Dice(seed),
+            began: None,
             held: BTreeMap::new(),
             taken: 0,
             bytes: 0,
             of_strangers: 0,
         }
+    }
+
+    fn goes_on_over(&mut self, conditions: Conditions, seed: u64) {
+        self.conditions = conditions;
+        self.dice = Dice(seed);
+        self.began = None;
     }
 
     fn has_room_for(&self, bytes: &[u8], whose: Whose) -> bool {
@@ -96,8 +104,13 @@ impl Detour {
 
     fn takes(&mut self, address: SocketAddr, bytes: &[u8], whose: Whose, now: Instant) {
         let [is_lost, is_twice, late, late_again] = [(); 4].map(|()| self.dice.rolls());
+        let began = *self.began.get_or_insert(now);
+        let is_out = self
+            .conditions
+            .outages
+            .take_all(now.saturating_duration_since(began));
 
-        if self.conditions.lost.takes(is_lost) {
+        if is_out || self.conditions.lost.takes(is_lost) {
             return;
         }
 
@@ -162,6 +175,16 @@ impl Worse {
         if let Some(since) = since {
             self.half_a_turn = (since / 2).min(MOST_AHEAD_OF_ITS_TIME);
         }
+
+        for detour in [&mut self.going, &mut self.coming] {
+            detour.began.get_or_insert(now);
+        }
+    }
+
+    fn is_over(&self) -> bool {
+        [&self.going, &self.coming]
+            .iter()
+            .all(|detour| detour.conditions == Conditions::NONE && detour.held.is_empty())
     }
 }
 
@@ -196,17 +219,30 @@ impl Road {
     }
 
     pub fn worsens(&mut self, conditions: Conditions, seed: u64) {
-        self.worse = (conditions != Conditions::NONE).then(|| {
-            Box::new(Worse {
+        let seed_of_what_comes = seed ^ APART_FROM_WHAT_GOES;
+
+        if let Some(worse) = &mut self.worse {
+            worse.going.goes_on_over(conditions, seed);
+            worse.coming.goes_on_over(conditions, seed_of_what_comes);
+        } else {
+            self.worse = Some(Box::new(Worse {
                 going: Detour::over(conditions, seed),
-                coming: Detour::over(conditions, seed ^ APART_FROM_WHAT_GOES),
+                coming: Detour::over(conditions, seed_of_what_comes),
                 turned: None,
                 half_a_turn: Duration::ZERO,
-            })
-        });
+            }));
+        }
+
+        self.is_as_it_was_once_nothing_is_held();
+    }
+
+    fn is_as_it_was_once_nothing_is_held(&mut self) {
+        self.worse.take_if(|worse| worse.is_over());
     }
 
     pub fn turns(&mut self, now: Instant) {
+        self.is_as_it_was_once_nothing_is_held();
+
         if let Some(worse) = &mut self.worse {
             worse.turns(now);
         }

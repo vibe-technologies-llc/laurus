@@ -6,7 +6,7 @@ use std::{
 
 use super::{Detour, MOST_BYTES_HELD, MOST_HELD, MOST_HELD_OF_STRANGERS, Road, Whose};
 use crate::{
-    conditions::{Conditions, Share},
+    conditions::{Conditions, Outages, Share},
     wire::LARGEST_DATAGRAM,
 };
 
@@ -152,6 +152,53 @@ fn what_is_held_is_bounded_under_a_flood_and_strangers_leave_room_for_who_is_kno
 
     assert!(detour.bytes <= MOST_BYTES_HELD);
     assert!(detour.bytes > MOST_BYTES_HELD - LARGEST_DATAGRAM);
+}
+
+#[test]
+fn an_outage_takes_all_that_is_sent_or_heard_in_it_and_nothing_before_or_after() {
+    let conditions = Conditions {
+        outages: Outages {
+            each_lasts: Duration::from_millis(150),
+            every: Duration::from_secs(4),
+        },
+        ..Conditions::NONE
+    };
+
+    let came = how_late_each_comes(conditions, 1);
+    let lost: Vec<u32> = (0..2000)
+        .filter(|number| !came.contains_key(number))
+        .collect();
+    let as_said: Vec<u32> = (800..830).chain(1600..1630).collect();
+
+    assert_eq!(lost, as_said);
+}
+
+#[test]
+fn a_network_changed_while_it_is_played_over_still_gives_what_it_held() {
+    let there = UdpSocket::bind("127.0.0.1:0").expect("a socket");
+    let mut road = Road::bound("127.0.0.1:0".parse().expect("an address")).expect("a road");
+    let to = there.local_addr().expect("an address");
+    let now = Instant::now();
+    let far = Conditions {
+        delay: Duration::from_millis(150),
+        ..Conditions::NONE
+    };
+
+    there
+        .set_nonblocking(true)
+        .expect("a socket that waits not");
+    road.worsens(far, 1);
+    road.turns(now);
+    road.sends(to, b"held", Whose::Known, now);
+    road.worsens(Conditions::NONE, 1);
+
+    assert!(road.is_worse());
+
+    road.sends_what_is_due(now + far.delay);
+    road.turns(now + far.delay);
+
+    assert_eq!(there.recv(&mut [0; 8]).ok(), Some(4));
+    assert!(!road.is_worse());
 }
 
 #[test]

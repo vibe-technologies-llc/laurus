@@ -178,8 +178,9 @@ what they hold is played there as one more player.
 is sent and what is heard is each held back, lost or doubled, so one side set so is enough. good is
 a good line across a country (20 ms each way, 3 more or less, 0.1% lost), poor a poor one (60 ms, 25,
 3%), far another continent over a line that loses much (150 ms, 20, 5%). Numbers say another, as
-delay=80,jitter=15,lost=2.5,twice=1, or change one of a kind, as far,lost=0. Without it a game
-that is joined goes by the network chosen in the editor's settings, and none leaves it as it is for a
+delay=80,jitter=15,lost=2.5,twice=1, or change one of a kind, as far,lost=0. outage=150,every=4000
+lets nothing through for 150 ms every 4000 ms, the first time 4000 ms after it began. Without it a
+game that is joined goes by the network chosen in the editor's settings, and none leaves it as it is for a
 run. An export has none of it unless its project says making_aids = true.
 Rendezvous gives hosts a code for others to find them by, and passes on what cannot go straight
 between them, unread. No rendezvous is named for anyone: --rendezvous says the address of one for

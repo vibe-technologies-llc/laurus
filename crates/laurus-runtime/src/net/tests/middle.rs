@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use laurus_net::{Conditions, PublicKey, Share};
+use laurus_net::{Conditions, Outages, PublicKey, Share};
 
 const LARGEST: usize = 2048;
 
@@ -13,6 +13,7 @@ pub const FOUL: Conditions = Conditions {
     jitter: Duration::from_millis(10),
     lost: Share::in_a_thousand(50),
     twice: Share::in_a_thousand(10),
+    outages: Outages::NONE,
 };
 pub const FAR_OFF: Conditions = Conditions {
     delay: Duration::from_millis(160),

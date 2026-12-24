@@ -195,8 +195,8 @@ pub use laurus_interface::{
     values_read,
 };
 pub use laurus_net::{
-    Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey, PublicKey,
-    Share as ShareOfTheNetwork,
+    Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey,
+    Outages as NetworkOutages, PublicKey, Share as ShareOfTheNetwork,
 };
 pub use laurus_physics::{
     Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Tread, Turning,

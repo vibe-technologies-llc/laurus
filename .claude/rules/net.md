@@ -79,6 +79,11 @@ handshake, the link, its acknowledgements and all above meet them as they would 
   (`a_delay_keeps_the_order_and_a_jitter_does_not`).
 - **It goes by the time `turn` is given**, so nothing waits and no frame is held up. What is held can go only as a turn is taken, so it goes at the turn nearest to when it is
   due, half a turn early as often as half a turn late: over many datagrams the delay is the one said at any frame rate.
+- **`Outages` take all there is, for as long and as often as they say**, whatever share is lost beside them: the first begins `every` after the network was made
+  worse and each lasts `each_lasts`, so a test names the very moment
+  (`an_outage_takes_all_that_is_sent_or_heard_in_it_and_nothing_before_or_after`). A share loses datagrams one by one and seldom six in a row; a real line drops out whole.
+- **It may be changed while it is played over** (`Net::goes_over`): what the network before it held still comes as late as it was to
+  (`a_network_changed_while_it_is_played_over_still_gives_what_it_held`).
 - **What befalls a datagram is by its number and a seed alone** (`the_same_seed_does_the_same_again_and_another_does_otherwise`). A game has one seed for every run (`SEED_OF_A_BAD_NETWORK`).
 - **What is held is bounded**: 4096 datagrams and 4 MB each way, of which strangers have 64, so a flood neither fills it nor parts an endpoint from who it met
   (`what_is_held_is_bounded_under_a_flood_and_strangers_leave_room_for_who_is_known`,
@@ -89,9 +94,9 @@ handshake, the link, its acknowledgements and all above meet them as they would 
 - **None of it is there while it is off**: a datagram goes from and to the socket as it did
   (`a_network_left_as_it_is_sends_every_datagram_at_once_as_it_was_given`).
 
-**`--network` says which**, beside `--hosts`, `--join` or `serve`, by a kind (`Conditions::KINDS`), by numbers as `delay=80,jitter=15,lost=2.5,twice=1`, or by a kind with numbers of its own
+**`--network` says which**, beside `--hosts`, `--join` or `serve`, by a kind (`Conditions::KINDS`), by numbers as `delay=80,jitter=15,lost=2.5,twice=1,outage=150,every=4000`, or by a kind with numbers of its own
 as `far,lost=0`. A game nobody else plays has no network to make worse and refuses it, as it does a jitter past its delay, a delay past two
-seconds and a share finer than a tenth of a percent.
+seconds, a share finer than a tenth of a percent, and an outage of more than a minute or as long as what lies between two.
 
 | Kind | Each way | Jitter | Lost | Twice | What it stands for |
 |---|---|---|---|---|---|
