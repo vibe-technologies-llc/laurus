@@ -528,7 +528,8 @@ impl Hand<'_> {
                 ("alpha", _) => [read[3], 0.0, 0.0, 0.0],
                 ("colour" | "normal", _) => read,
                 ("roughness", HOLDS_FINISH) => [read[1], 0.0, 0.0, 0.0],
-                ("metal", _) => [read[2], 0.0, 0.0, 0.0],
+                ("green", _) => [read[1], 0.0, 0.0, 0.0],
+                ("metal" | "blue", _) => [read[2], 0.0, 0.0, 0.0],
                 _ => [read[0], 0.0, 0.0, 0.0],
             })
             .collect();

@@ -67,7 +67,7 @@ const fn by_slot(part: &'static str) -> FieldOfAFile {
     }
 }
 
-pub const FIELDS: [FieldOfAFile; 50] = [
+pub const FIELDS: [FieldOfAFile; 53] = [
     alone("model", FILE, NamedAs::Model),
     by_slot("model"),
     alone("motion", "clips_of", NamedAs::Model),
@@ -123,6 +123,9 @@ pub const FIELDS: [FieldOfAFile; 50] = [
     alone(Material::NAME, "sheen_picture", NamedAs::Picture),
     alone(Material::NAME, "seeps_picture", NamedAs::Picture),
     alone(Material::NAME, "seeps_forward_picture", NamedAs::Picture),
+    alone(Material::NAME, "coat_picture", NamedAs::Picture),
+    alone(Material::NAME, "coat_relief_picture", NamedAs::Picture),
+    alone(Material::NAME, "grain_picture", NamedAs::Picture),
 ];
 
 pub fn names_a_file(part: &str, field: &str) -> Option<FieldOfAFile> {

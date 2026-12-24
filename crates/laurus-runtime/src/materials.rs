@@ -13,8 +13,8 @@ use glam::{Vec2, Vec3};
 use laurus_asset::{Cooked, Library, Role, Since, Tags, Wanted, files};
 use laurus_core::{Coding, span};
 use laurus_render::{
-    ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId, Reworded,
-    RoughnessIn, Seeping, Sheen, TextureId, Textured, Tiling, World,
+    Coat, ColoursIn, Cut, Finish, Grain, Inside, Lent, Loader, Material, MaterialId, Parcel,
+    ParcelId, Reworded, RoughnessIn, Seeping, Sheen, TextureId, Textured, Tiling, World,
 };
 use laurus_scene::{
     self as scene, ALPHA_BLENDED, ALPHA_CUT, MaterialFile, Resolved, Wears, resolved,
@@ -39,7 +39,7 @@ const BRINGS_A_MATERIAL: &str = "laurus-material";
 const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
 const MOST_BYTES_OF_A_MATERIAL: u64 = 1 << 20;
 const STEPS_A_CUT_IS_COOKED_IN: f32 = 8.0;
-const WAYS_A_PICTURE_IS_USED: usize = 8;
+const WAYS_A_PICTURE_IS_USED: usize = 11;
 const SLOT_OF_THE_COLOUR: usize = 0;
 const SLOT_OF_THE_FINISH: usize = 1;
 const SLOT_OF_THE_GLOW: usize = 4;
@@ -167,6 +167,9 @@ pub fn pictures_of_a_material(
         Pictured::alone(&material.sheen_picture, Role::Colour),
         Pictured::alone(&material.seeps_picture, Role::Colour),
         Pictured::alone(&material.seeps_forward_picture, Role::Occlusion),
+        Pictured::alone(&material.coat_picture, Role::Data),
+        Pictured::alone(&material.coat_relief_picture, Role::Normal),
+        Pictured::alone(&material.grain_picture, Role::Data),
     ]
 }
 
@@ -228,6 +231,9 @@ fn dressed(material: &scene::Material, hung: &Hung) -> Material {
                 sheen,
                 seeping,
                 ahead,
+                coat,
+                coat_relief,
+                grain,
             ],
         colours_in,
         roughness_in,
@@ -299,8 +305,29 @@ fn dressed(material: &scene::Material, hung: &Hung) -> Material {
             },
             ..Seeping::default()
         }),
-        coat: None,
-        grain: None,
+        coat: (material.coat > 0.0).then(|| Coat {
+            strength: Textured {
+                factor: material.coat,
+                texture: coat,
+            },
+            roughness: Textured {
+                factor: material.coat_roughness,
+                texture: coat,
+            },
+            relief: Textured {
+                factor: material.coat_stands_out,
+                texture: coat_relief,
+            },
+            ..Coat::default()
+        }),
+        grain: (material.grain > 0.0).then(|| Grain {
+            strength: Textured {
+                factor: material.grain,
+                texture: grain,
+            },
+            turned: material.grain_turned.to_radians(),
+            ..Grain::default()
+        }),
         laid: Tiling {
             times: Vec2::new(material.across, material.down),
             moved: Vec2::new(material.moved_across, material.moved_down),

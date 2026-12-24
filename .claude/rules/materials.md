@@ -35,16 +35,16 @@ The materials a model brings are its own and stay in it (`asset.md`).
   as it is dressed. The glow is a colour and absolute nits; neither `nits` nor `kelvin` of the model changes it.
 - **A finish picture is cooked over the relief picture beside it** and is rougher from afar where that has lost its bumps
   (`asset.md`), so changing how strongly the relief shows or how rough the material is may cook the finish again, behind the look it has.
-- **Eight pictures, each read by the slot it stands in**: colour with alpha, glow and sheen as colours, the finish with roughness in
+- **Eleven pictures, each read by the slot it stands in**: colour with alpha, glow and sheen as colours, the finish with roughness in
   green and metal in blue as glTF has it, relief as a normal map with green up, and occlusion by its red
   (`pictures_of_a_material`). The alpha of the sheen is how rough it is, as glTF has it. How far light seeps is in the colours of its picture and the share in the alpha,
-  and how far ahead it goes in the red of another. One read by another role would be brightened as a colour is. Its value multiplies what a
+  and how far ahead it goes in the red of another. A coat has two, how much of it there is in red and how rough it is in green of the one and a normal map of its own in the other, and a grain has one, the way it runs in red and green and its strength in blue, all as glTF has them. One read by another role would be brightened as a colour is. Its value multiplies what a
   picture says, so a picture of metal beside `metal = 0` shows none. Colour, glow and sheen of other spaces are each brought into the working one.
 - **There is no switch for both sides**: nothing is culled by the way it faces, in 3D or in the plane, so every surface is
   seen from behind.
 - **Cloth is told by its sheen**: `sheen`, the colour of the light its fibres send aside, and `sheen_roughness`, from a thin rim to
   one spread over all of it. Black, the usual, is none and costs nothing. Velvet is a dark colour under a bright sheen, linen and
-  wool a pale one of about their own colour, and satin a low `roughness` under a faint, thin one, since its threads lie side by side. A curtain
+  wool a pale one of about their own colour, and satin a faint, thin one over a low `roughness` with a strong `grain`, since its threads lie side by side. A curtain
   says `lets_through` beside it. A picture of the sheen multiplies the colour, so putting one on in the editor makes a black sheen white, as it
   does with a glow. It is not shown on glass, and `render.md` says how it is lit. `scenes/fabrics.toml` wears one of each.
 - **What light goes about in says how much, how far and how straight**: `seeps`, the share of the light it scatters that comes out at another place, `seeps_millimetres`, how
@@ -52,6 +52,11 @@ The materials a model brings are its own and stay in it (`asset.md`).
   same numbers let light through an ear and not through a head. What comes back is `colour`. Nothing here is a kind of stuff: a name for one is the name of a file. Without a share it costs nothing. It is
   in millimetres in a file, a node and code alike. `render.md` says how it is lit (*Light that seeps*).
   `scenes/skins.toml` wears three: skin on a face, the wax of a candle and marble.
+- **Lacquer, varnish and car paint are a coat over what lies beneath**: `coat`, how much of it there is, and `coat_roughness`, which is the coat's alone, so a rough or a brushed base stays as it is under one that
+  mirrors sharply. Car paint is a metal that is rather rough under a smooth coat. `coat_relief_picture` is the coat's own relief, and without one it lies level over that of the base.
+- **Brushed and hair-lined metal and satin have a grain**: `grain`, how far what is mirrored is drawn out along it, and `grain_turned`, in degrees from the way the pictures run across. `roughness` is how rough it is across the grain. The scratches themselves are a picture's
+  to show; a grain is what they do to light from too far to see them. Without a strength neither costs anything. Putting a picture of either on in the editor gives it a strength of one. `render.md` says how both are lit
+  (*Coats and grains*).
 - **One made after another says only what differs** (`after`, `resolved`): a field no file of the chain says is the usual one. A ring is
   refused by the name it comes back to, and so is a chain of more than `MOST_MADE_AFTER`
   (`a_ring_of_materials_one_too_long_and_one_that_is_not_there_are_told`).

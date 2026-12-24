@@ -4,10 +4,13 @@ use std::{
 };
 
 use super::{
-    Carries, FILE, HOLDS, Holds, MOST_NODES, Node, Nodes, OF, Said, Sort, USUAL, VALUE, WAY, What,
-    Wire, may_name_a_node, may_name_what_is_taken,
+    Carries, FILE, GIVES, HOLDS, Holds, MOST_NODES, Node, Nodes, OF, Said, Sort, TAKES, TEXT,
+    USUAL, VALUE, WAY, What, Wire, may_name_a_node, may_name_what_is_taken,
 };
 use crate::{error::Result, id::Id, material::ALPHA_SOLID, value::Value};
+
+const TURNS_BY_A_PICTURE: &str =
+    "return degrees(atan2(up * 2.0 - 1.0, across * 2.0 - 1.0)) + more;";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotDone {
@@ -820,6 +823,86 @@ impl Nodes {
             );
         }
 
+        let is_coated = says.coat > 0.0;
+        let has_a_grain = says.grain > 0.0;
+
+        if is_coated && !says.coat_picture.is_empty() {
+            let coat = joins(
+                &mut nodes,
+                picture(&says.coat_picture, super::HOLDS_CHANNELS),
+                "coat",
+                &[],
+            );
+
+            for (channel, times, socket) in [
+                ("red", says.coat, super::COAT),
+                ("green", says.coat_roughness, super::COAT_ROUGHNESS),
+            ] {
+                multiplied(
+                    &mut nodes,
+                    &mut joins,
+                    (coat.as_ref(), channel),
+                    times,
+                    socket,
+                );
+            }
+        }
+
+        if is_coated && !says.coat_relief_picture.is_empty() {
+            joins(
+                &mut nodes,
+                picture(&says.coat_relief_picture, super::HOLDS_RELIEF).saying(
+                    "strength",
+                    crate::value::as_it_is_said(says.coat_stands_out),
+                ),
+                "coat-relief",
+                &[("normal", super::COAT_NORMAL)],
+            );
+        }
+
+        if has_a_grain && !says.grain_picture.is_empty() {
+            let grain = joins(
+                &mut nodes,
+                picture(&says.grain_picture, super::HOLDS_CHANNELS),
+                "grain",
+                &[],
+            );
+
+            multiplied(
+                &mut nodes,
+                &mut joins,
+                (grain.as_ref(), "blue"),
+                says.grain,
+                super::GRAIN,
+            );
+
+            let number = |named: &str| (named.to_owned(), Carries::Number);
+            let turned = joins(
+                &mut nodes,
+                Node::new(Sort::Code)
+                    .saying(
+                        TAKES,
+                        Said::Named(["across", "up", "more"].map(number).to_vec()),
+                    )
+                    .saying(GIVES, "number")
+                    .saying(TEXT, TURNS_BY_A_PICTURE)
+                    .saying("more", crate::value::as_it_is_said(says.grain_turned)),
+                "runs",
+                &[(VALUE, super::GRAIN_TURNED)],
+            );
+
+            if let Some((from, turned)) = grain.zip(turned) {
+                for (channel, socket) in [("red", "across"), ("green", "up")] {
+                    let wire = Wire {
+                        from: from.clone(),
+                        gives: Some(channel.to_owned()),
+                    };
+
+                    nodes.joins(&wire, (&turned, socket)).ok();
+                }
+            }
+        }
+
         if let Some(node) = nodes.each.get_mut(&surface) {
             for (socket, number) in [
                 ("roughness", says.roughness),
@@ -859,6 +942,10 @@ impl Nodes {
                 (super::SEEPS, seeps, says.seeps),
                 (super::SEEPS_FORWARD, seeps, says.seeps_forward),
                 (super::SHEEN_ROUGHNESS, has_a_sheen, says.sheen_roughness),
+                (super::COAT, is_coated, says.coat),
+                (super::COAT_ROUGHNESS, is_coated, says.coat_roughness),
+                (super::GRAIN, has_a_grain, says.grain),
+                (super::GRAIN_TURNED, has_a_grain, says.grain_turned),
                 (super::OPACITY, has_holes, says.opacity),
                 (
                     super::LETS_THROUGH,
@@ -876,6 +963,33 @@ impl Nodes {
         }
 
         nodes
+    }
+}
+
+fn multiplied(
+    nodes: &mut Nodes,
+    joins: &mut impl FnMut(&mut Nodes, Node, &str, &[(&str, &str)]) -> Option<Id>,
+    (from, channel): (Option<&Id>, &str),
+    times: f32,
+    socket: &str,
+) {
+    let reckons = joins(
+        nodes,
+        Node::new(Sort::Reckon)
+            .saying(WAY, "multiply")
+            .saying(OF, "number")
+            .saying("b", crate::value::as_it_is_said(times)),
+        &socket.replace('_', "-"),
+        &[(VALUE, socket)],
+    );
+
+    if let Some((from, reckons)) = from.zip(reckons) {
+        let wire = Wire {
+            from: from.clone(),
+            gives: Some(channel.to_owned()),
+        };
+
+        nodes.joins(&wire, (&reckons, "a")).ok();
     }
 }
 

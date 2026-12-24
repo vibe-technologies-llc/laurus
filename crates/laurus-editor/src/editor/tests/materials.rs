@@ -220,6 +220,9 @@ fn a_picture_that_waits_for_a_value_is_given_it_in_the_same_deed() {
         ("sheen_picture", "sheen"),
         ("seeps_picture", "seeps"),
         ("seeps_forward_picture", "seeps_forward"),
+        ("coat_picture", "coat"),
+        ("coat_relief_picture", "coat"),
+        ("grain_picture", "grain"),
     ] {
         driven
             .editor

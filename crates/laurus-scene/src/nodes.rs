@@ -14,8 +14,9 @@ use std::{
 use toml::{Table, value::Array};
 
 use self::sorts::{
-    HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH,
-    OPACITY, Of, SEEPS, SEEPS_FORWARD, SEEPS_MILLIMETRES, SHEEN, SHEEN_ROUGHNESS, WHOLLY_THERE,
+    COAT, COAT_NORMAL, COAT_ROUGHNESS, GRAIN, GRAIN_TURNED, HOLDS_CHANNELS, HOLDS_COLOUR,
+    HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH, OPACITY, Of, SEEPS,
+    SEEPS_FORWARD, SEEPS_MILLIMETRES, SHEEN, SHEEN_ROUGHNESS, WHOLLY_THERE,
 };
 pub use self::{
     by_hand::{Lent, Met, Seen, Untold, seen_by_hand},
@@ -695,6 +696,12 @@ impl Node {
                     HOLDS_FINISH => vec![
                         output("roughness", Carries::Number, "How rough it is there."),
                         output("metal", Carries::Number, "How much of a metal it is there."),
+                    ],
+                    HOLDS_CHANNELS => vec![
+                        output("red", Carries::Number, "Its red there."),
+                        output("green", Carries::Number, "Its green there."),
+                        output("blue", Carries::Number, "Its blue there."),
+                        output("alpha", Carries::Number, "Its alpha there."),
                     ],
                     _ => vec![output(
                         VALUE,

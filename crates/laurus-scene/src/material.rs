@@ -21,10 +21,11 @@ const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const TIMES: Kind = Kind::number(0.001, 1e4, "×");
 const FARTHEST_SEEPED: f64 = 6e4;
 const PICTURES: Kind = Kind::number(-1e4, 1e4, "");
+const TURN: Kind = Kind::number(-360.0, 360.0, "°");
 const VALUES: &str = "values";
 const NODES: &str = "nodes";
 const CODE: &str = "code";
-const NAME_A_FILE: [&str; 10] = [
+const NAME_A_FILE: [&str; 13] = [
     AFTER,
     CODE,
     "colour_picture",
@@ -35,6 +36,9 @@ const NAME_A_FILE: [&str; 10] = [
     "sheen_picture",
     "seeps_picture",
     "seeps_forward_picture",
+    "coat_picture",
+    "coat_relief_picture",
+    "grain_picture",
 ];
 
 crate::part! {
@@ -70,6 +74,14 @@ crate::part! {
         seeps_forward: f32 = 0.0, Kind::number(-1.0, 1.0, ""), "How much that light goes on ahead where it turns: 0 is every way alike, towards 1 straight on, below 0 back. Multiplied by the red of its own picture.";
         seeps_picture: String = String::new(), Kind::Text, "The picture of how light seeps: how far in its colours, and in the alpha how much of it.";
         seeps_forward_picture: String = String::new(), Kind::Text, "The picture of how much seeping light goes on ahead, in red.";
+        coat: f32 = 0.0, SHARE, "How much of it lies under a clear coat that mirrors by a finish of its own, as lacquer, varnish and the clear over car paint do. Multiplied by the red of its picture.";
+        coat_roughness: f32 = 0.05, SHARE, "How rough that coat is, whatever lies beneath it. Multiplied by the green of its picture.";
+        coat_picture: String = String::new(), Kind::Text, "The picture of its coat: how much of one there is in red, how rough it is in green.";
+        coat_relief_picture: String = String::new(), Kind::Text, "The normal map of how the coat itself is raised and sunk; without one it lies smooth over the relief beneath it.";
+        coat_stands_out: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as strongly the relief of its coat shows.";
+        grain: f32 = 0.0, SHARE, "How far what it mirrors is drawn out along its grain, as on brushed metal and satin. Multiplied by the blue of its picture.";
+        grain_turned: f32 = 0.0, TURN, "How far that grain is turned from the way its pictures run across, towards the way they run up.";
+        grain_picture: String = String::new(), Kind::Text, "The picture of its grain: which way it runs in red and green, half of each being none, and in blue how much of it there is.";
         across: f32 = 1.0, TIMES, "How many times its pictures repeat across.";
         down: f32 = 1.0, TIMES, "How many times its pictures repeat down.";
         moved_across: f32 = 0.0, PICTURES, "How far its pictures are moved across, in pictures.";
@@ -84,6 +96,8 @@ crate::part! {
         glow, nits, glow_picture,
         sheen, sheen_roughness, sheen_picture,
         seeps, seeps_millimetres, seeps_forward, seeps_picture, seeps_forward_picture,
+        coat, coat_roughness, coat_picture, coat_relief_picture, coat_stands_out,
+        grain, grain_turned, grain_picture,
         alpha, cut_below,
         transmission, index, filled, left, left_after, lets_through,
         across, down, moved_across, moved_down,
@@ -127,6 +141,18 @@ crate::part! {
             filled as "Filled",
             left as "Leaves",
             left_after as "After" in 0.001 .. 10.0,
+        ]
+        "Coat" [
+            coat as "Share",
+            coat_roughness as "Roughness",
+            coat_picture as "Picture",
+            coat_relief_picture as "Relief picture",
+            coat_stands_out as "Relief" in 0.0 .. 4.0,
+        ]
+        "Grain" [
+            grain as "Strength",
+            grain_turned as "Turned" in -90.0 .. 90.0,
+            grain_picture as "Picture",
         ]
         "Sheen" [
             sheen as "Colour",
@@ -844,6 +870,10 @@ tint = [0.2, 0.3, 0.1]
             ("seeps = 1.5", "seeps"),
             ("seeps_millimetres = [1.0, -1.0, 1.0]", "seeps_millimetres"),
             ("seeps_forward = 2.0", "seeps_forward"),
+            ("coat = 1.5", "coat"),
+            ("coat_roughness = -0.5", "coat_roughness"),
+            ("grain = 2.0", "grain"),
+            ("grain_turned = 400.0", "grain_turned"),
         ] {
             assert!(matches!(
                 refused(says),
@@ -854,7 +884,7 @@ tint = [0.2, 0.3, 0.1]
         }
 
         assert!(matches!(
-            refused("coat = 1.0"),
+            refused("lacquer = 1.0"),
             Error::MaterialSaysWrong {
                 source: Wrong::NoSuchField { .. }
             }

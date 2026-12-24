@@ -197,12 +197,18 @@ pub(super) const SHEEN_ROUGHNESS: &str = "sheen_roughness";
 pub(super) const SEEPS: &str = "seeps";
 pub(super) const SEEPS_MILLIMETRES: &str = "seeps_millimetres";
 pub(super) const SEEPS_FORWARD: &str = "seeps_forward";
+pub(super) const COAT: &str = "coat";
+pub(super) const COAT_ROUGHNESS: &str = "coat_roughness";
+pub(super) const COAT_NORMAL: &str = "coat_normal";
+pub(super) const GRAIN: &str = "grain";
+pub(super) const GRAIN_TURNED: &str = "grain_turned";
 pub(super) const WHOLLY_THERE: f64 = 1.0;
 pub(super) const NOTHING_GOES_THROUGH: f64 = 0.0;
 pub const HOLDS_COLOUR: &str = "colour";
 pub const HOLDS_RELIEF: &str = "relief";
 pub const HOLDS_FINISH: &str = "finish";
 pub const HOLDS_DATA: &str = "data";
+pub const HOLDS_CHANNELS: &str = "channels";
 const KINDS_SHARED: &[&str] = &["number", "colour", "switch"];
 const WIDTHS: &[&str] = &["number", "two", "three", "colour"];
 const ALL_CARRIED: &[&str] = &[
@@ -366,8 +372,14 @@ pub(super) static ABOUT: [About; 30] = [
             setting(FILE, Holds::File, "The picture."),
             setting(
                 HOLDS,
-                Holds::OneOf(&[HOLDS_COLOUR, HOLDS_RELIEF, HOLDS_FINISH, HOLDS_DATA]),
-                "What it holds: a colour, a relief as a normal map, a finish with roughness in green and metal in blue, or one value, in red.",
+                Holds::OneOf(&[
+                    HOLDS_COLOUR,
+                    HOLDS_RELIEF,
+                    HOLDS_FINISH,
+                    HOLDS_DATA,
+                    HOLDS_CHANNELS,
+                ]),
+                "What it holds: a colour, a relief as a normal map, a finish with roughness in green and metal in blue, one value, in red, or channels, four values as they are.",
             ),
             OFFERS,
             HINTS,
@@ -973,6 +985,36 @@ pub(super) static ABOUT: [About; 30] = [
                 NUMBER,
                 own(0.0, -1.0, 1.0),
                 "How much that light goes on ahead where it turns: 0 is every way alike, towards 1 straight on, below 0 back.",
+            ),
+            takes(
+                COAT,
+                NUMBER,
+                own(0.0, 0.0, 1.0),
+                "How much of it lies under a clear coat that mirrors by a finish of its own, as lacquer and the clear over car paint do.",
+            ),
+            takes(
+                COAT_ROUGHNESS,
+                NUMBER,
+                own(0.05, 0.0, 1.0),
+                "How rough that coat is, whatever lies beneath it.",
+            ),
+            takes(
+                COAT_NORMAL,
+                THREE,
+                Unwired::Normal,
+                "Which way the coat faces; a relief of its own is wired here, and without one it lies smooth over the relief beneath.",
+            ),
+            takes(
+                GRAIN,
+                NUMBER,
+                own(0.0, 0.0, 1.0),
+                "How far what it mirrors is drawn out along its grain, as on brushed metal and satin.",
+            ),
+            takes(
+                GRAIN_TURNED,
+                NUMBER,
+                own(0.0, -180.0, 180.0),
+                "How far that grain is turned, in degrees, from the way pictures run across, towards the way they run up.",
             ),
         ],
         gives: &[gives("surface", SURFACE, "The surface.")],

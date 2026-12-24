@@ -317,6 +317,12 @@ fn value_a_picture_waits_for(
             Some(("seeps_forward", Value::Number(1.0)))
         }
 
+        "coat_picture" | "coat_relief_picture" if in_whole.coat == 0.0 => {
+            Some(("coat", Value::Number(1.0)))
+        }
+
+        "grain_picture" if in_whole.grain == 0.0 => Some(("grain", Value::Number(1.0))),
+
         "glow_picture" if in_whole.nits == 0.0 => {
             Some(("nits", Value::Number(NITS_OF_A_GLOW.into())))
         }

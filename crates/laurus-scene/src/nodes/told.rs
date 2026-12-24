@@ -6,10 +6,11 @@ use std::{
 use laurus_core::MOST_PROPERTIES;
 
 use super::{
-    Carries, EASED, FILE, Fault, GIVES, HINT, HOLDS, HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH,
-    HOLDS_RELIEF, LETS_THROUGH, Making, NOTHING_GOES_THROUGH, Node, Nodes, OF, OPACITY, READS,
-    SEEPS, SEEPS_FORWARD, SEEPS_MILLIMETRES, SHEEN, SHEEN_ROUGHNESS, STOPS, Said, Socket, Sort,
-    TEXT, USUAL, Unwired, VALUE, WAY, WHOLLY_THERE, What, Wire,
+    COAT, COAT_NORMAL, COAT_ROUGHNESS, Carries, EASED, FILE, Fault, GIVES, GRAIN, GRAIN_TURNED,
+    HINT, HOLDS, HOLDS_CHANNELS, HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF,
+    LETS_THROUGH, Making, NOTHING_GOES_THROUGH, Node, Nodes, OF, OPACITY, READS, SEEPS,
+    SEEPS_FORWARD, SEEPS_MILLIMETRES, SHEEN, SHEEN_ROUGHNESS, STOPS, Said, Socket, Sort, TEXT,
+    USUAL, Unwired, VALUE, WAY, WHOLLY_THERE, What, Wire,
 };
 use crate::{id::Id, material::Values, value::Value};
 
@@ -666,8 +667,9 @@ impl Teller {
         let part = match (node.is, output) {
             (Sort::Picture, "colour") | (Sort::Tint, "colour") => ".rgb",
             (Sort::Picture | Sort::Tint, "alpha") => ".a",
-            (Sort::Picture, "roughness" | VALUE) => ".r",
-            (Sort::Picture, "metal") => ".g",
+            (Sort::Picture, "roughness" | "red" | VALUE) => ".r",
+            (Sort::Picture, "metal" | "green") => ".g",
+            (Sort::Picture, "blue") => ".b",
             (Sort::Facing, "facing") | (Sort::Apart, "x") | (Sort::Cells, "middle") => ".x",
             (Sort::Facing, _) | (Sort::Apart, "y") | (Sort::Cells, "edge") => ".y",
             (Sort::Apart, "z") | (Sort::Cells, _) => ".z",
@@ -716,8 +718,19 @@ impl Teller {
             (SEEPS_MILLIMETRES, "seepsMillimetres"),
             (SEEPS_FORWARD, "seepsForward"),
         ];
+        const THE_COAT: &[(&str, &str)] = &[
+            (COAT, "coat"),
+            (COAT_ROUGHNESS, "coatRoughness"),
+            (COAT_NORMAL, "coatNormal"),
+        ];
+        const THE_GRAIN: &[(&str, &str)] = &[(GRAIN, "grain")];
 
-        for (first, fields) in [(SHEEN, THE_SHEEN), (SEEPS, WHAT_SEEPS)] {
+        for (first, fields) in [
+            (SHEEN, THE_SHEEN),
+            (SEEPS, WHAT_SEEPS),
+            (COAT, THE_COAT),
+            (GRAIN, THE_GRAIN),
+        ] {
             if !node.gives_any(first) {
                 continue;
             }
@@ -727,6 +740,15 @@ impl Teller {
 
                 frame.says(&full, format!("    {name}.{field} = {said};"));
             }
+        }
+
+        if node.gives_any(GRAIN) {
+            let (turned, _) = self.socket(frame, scope, (id, node), GRAIN_TURNED)?;
+
+            frame.says(
+                &full,
+                format!("    {name}.grainAlong = place.alongTurned({turned});"),
+            );
         }
 
         Ok(())
@@ -1230,6 +1252,7 @@ impl Teller {
                         HOLDS_COLOUR => HOLDS_COLOUR,
                         HOLDS_RELIEF => HOLDS_RELIEF,
                         HOLDS_FINISH => HOLDS_FINISH,
+                        HOLDS_CHANNELS => HOLDS_CHANNELS,
                         _ => HOLDS_DATA,
                     }
                 ),

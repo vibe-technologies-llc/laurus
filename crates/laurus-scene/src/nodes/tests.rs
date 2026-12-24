@@ -305,6 +305,43 @@ fn a_surface_says_how_light_seeps_only_where_some_does() {
 }
 
 #[test]
+fn a_surface_says_its_coat_and_its_grain_only_where_it_has_them() {
+    let mut polished = mossy();
+
+    let says = |nodes: &mut Nodes, socket: &str, said: Said| {
+        nodes
+            .each
+            .get_mut(&id("moss"))
+            .expect("moss")
+            .says
+            .insert(socket.to_owned(), said);
+    };
+
+    says(&mut polished, "coat_roughness", 0.25.into());
+    says(&mut polished, "coat", 0.0.into());
+    says(&mut polished, "grain_turned", 45.0.into());
+
+    assert_eq!(told(&polished, As::Read), told(&mossy(), As::Read));
+
+    says(&mut polished, "coat", 0.75.into());
+    says(&mut polished, "grain", 0.5.into());
+
+    let text = told(&polished, As::Read);
+
+    for line in [
+        "    moss.coat = 0.75;\n",
+        "    moss.coatRoughness = 0.25;\n",
+        "    moss.coatNormal = place.normal;\n",
+        "    moss.grain = 0.5;\n",
+        "    moss.grainAlong = place.alongTurned(45.0);\n",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+
+    assert!(!text.contains("rock.coat") && !text.contains("rock.grain"));
+}
+
+#[test]
 fn a_number_changed_is_a_value_changed_and_no_other_text_and_a_wire_changed_is_another() {
     let mut brighter = mossy();
     let mut wired = mossy();
@@ -1153,6 +1190,51 @@ fn a_material_light_seeps_in_keeps_it_as_nodes() {
     assert_eq!(times.wire("a"), Some(&wire("seeping.colour")));
     assert_eq!(times.says["b"], [4.0, 2.0, 1.0].into());
     assert!(silent.says.keys().all(|said| !said.starts_with("seeps")));
+}
+
+#[test]
+fn a_material_with_a_coat_and_a_grain_keeps_them_as_nodes() {
+    let begun = |says: &str| Nodes::begun_from(read(says).expect("a material").says());
+
+    let plain = begun("coat = 0.75\ngrain = 0.5\ngrain_turned = 30.0\n");
+    let pictured = begun(
+        "coat = 0.5\ncoat_roughness = 0.25\ncoat_picture = \"coat.png\"\ncoat_relief_picture = \"orange.png\"\ncoat_stands_out = 0.5\ngrain = 0.75\ngrain_turned = 30.0\ngrain_picture = \"hair.png\"\n",
+    );
+    let none = begun("coat_picture = \"coat.png\"\ngrain_picture = \"hair.png\"\n");
+
+    let [spoken, wired, silent] =
+        [&plain, &pictured, &none].map(|nodes| &nodes.each[&id("surface")]);
+    let by = |node: &str| &pictured.each[&id(node)];
+
+    assert_eq!(spoken.number("coat"), 0.75);
+    assert_eq!(spoken.number("coat_roughness"), 0.05);
+    assert_eq!(spoken.number("grain"), 0.5);
+    assert_eq!(spoken.number("grain_turned"), 30.0);
+
+    for (socket, (channel, times)) in [
+        ("coat", ("red", 0.5)),
+        ("coat_roughness", ("green", 0.25)),
+        ("grain", ("blue", 0.75)),
+    ] {
+        let reckons = by(wired.wire(socket).expect("a wire").from.as_str());
+        let picture = reckons.wire("a").expect("a wire");
+
+        assert_eq!(picture.gives.as_deref(), Some(channel));
+        assert_eq!(by(picture.from.as_str()).text("holds"), "channels");
+        assert_eq!(reckons.number("b"), times);
+    }
+
+    assert_eq!(wired.wire("coat_normal"), Some(&wire("coat-relief.normal")));
+    assert_eq!(by("coat-relief").number("strength"), 0.5);
+    assert_eq!(wired.wire("grain_turned"), Some(&wire("runs.value")));
+    assert_eq!(by("runs").number("more"), 30.0);
+    assert!(pictured.told(As::Read).is_ok());
+    assert!(
+        silent
+            .says
+            .keys()
+            .all(|said| !said.starts_with("coat") && !said.starts_with("grain"))
+    );
 }
 
 #[test]
