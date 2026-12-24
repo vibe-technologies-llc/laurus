@@ -7,6 +7,7 @@ use laurus_scene::{Id, Model, Scene, Written};
 use super::{
     middle::FOUL,
     played::{Played, at, entity, floor, id, place, presses, someone},
+    seeds::over_seeds,
 };
 use crate::{
     game::Game,
@@ -95,6 +96,10 @@ fn furthest_apart(one: &[Laid], other: &[Laid]) -> f64 {
 
 #[test]
 fn a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined() {
+    over_seeds(4, falls_evenly_and_lies_the_same);
+}
+
+fn falls_evenly_and_lies_the_same() {
     let mut played = two_with_bodies();
 
     is_struck(&mut played.host, "guard");

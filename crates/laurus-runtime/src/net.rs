@@ -50,6 +50,7 @@ pub(crate) mod rolls;
 pub(crate) mod stood;
 mod telling;
 pub(crate) mod tides;
+pub(crate) mod timeline;
 pub(crate) mod trodden;
 pub(crate) mod unconfirmed;
 
@@ -76,7 +77,7 @@ const JOLTS: u8 = 14;
 const TRACKS: u8 = 15;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
-const SEED_OF_A_BAD_NETWORK: u64 = 5;
+pub(crate) const SEED_OF_A_BAD_NETWORK: u64 = 5;
 const WATCHED_AS: &str = "network";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,17 +248,17 @@ impl Net {
     }
 
     pub fn over(mut self, conditions: Conditions) -> Self {
-        self.goes_over(conditions);
+        self.goes_over(conditions, SEED_OF_A_BAD_NETWORK);
 
         self
     }
 
-    pub(crate) fn goes_over(&mut self, conditions: Conditions) {
+    pub(crate) fn goes_over(&mut self, conditions: Conditions, seed: u64) {
         if conditions != Conditions::NONE {
             tracing::warn!(%conditions, "the network is made worse on purpose");
         }
 
-        self.endpoint.worsens(conditions, SEED_OF_A_BAD_NETWORK);
+        self.endpoint.worsens(conditions, seed);
     }
 
     pub fn says_its_code(mut self, says: impl Fn(Code) + Send + Sync + 'static) -> Self {
@@ -478,7 +479,11 @@ impl Net {
                 self.is_left(peer, world);
             }
 
-            Event::Heard { peer, bytes, .. } => {
+            Event::Heard {
+                peer,
+                channel,
+                bytes,
+            } => {
                 let Some((kind, rest)) = said(&bytes) else {
                     return;
                 };
@@ -492,7 +497,7 @@ impl Net {
                         Side::Hosts { .. } => self.host_heard(peer, kind, rest, world),
 
                         Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {
-                            self.joiner_heard(kind, rest, world)
+                            self.joiner_heard((channel, kind), rest, world)
                         }
                     }
                 }

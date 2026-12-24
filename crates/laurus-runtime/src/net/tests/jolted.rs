@@ -50,10 +50,14 @@ fn is_told(game: &mut Game, what: &str) {
     });
 }
 
-fn felt(game: &Game) -> usize {
+fn when_those_felt_began(game: &Game) -> Vec<f64> {
     let tide = game.world.resource::<Tide>();
 
-    game.world.resource::<Jolts>().felt_at(tide)
+    game.world.resource::<Jolts>().when_those_felt_began(tide)
+}
+
+fn felt(game: &Game) -> usize {
+    when_those_felt_began(game).len()
 }
 
 fn is_shaken(game: &Game, at: DVec3) -> bool {
@@ -72,6 +76,28 @@ fn most_felt_there(played: &mut Played, milliseconds: u64) -> usize {
     }
 
     most
+}
+
+fn all_felt_there(played: &mut Played, milliseconds: u64) -> usize {
+    let ends = played.middle.now() + Duration::from_millis(milliseconds);
+    let mut felt: Vec<(f64, usize)> = Vec::new();
+
+    while played.middle.now() < ends {
+        played.frame();
+
+        let began = when_those_felt_began(&played.guest);
+
+        for at in &began {
+            let together = began.iter().filter(|other| *other == at).count();
+
+            match felt.iter_mut().find(|(known, _)| known == at) {
+                Some((_, most)) => *most = together.max(*most),
+                None => felt.push((*at, together)),
+            }
+        }
+    }
+
+    felt.iter().map(|(_, most)| most).sum()
 }
 
 #[test]
@@ -133,7 +159,7 @@ fn as_many_jolts_as_the_host_makes_are_felt_where_some_are_made_by_both() {
 
     is_told(&mut played.guest, "shot");
 
-    assert_eq!(most_felt_there(&mut played, 600), 3);
+    assert_eq!(all_felt_there(&mut played, 2000), 3);
 }
 
 #[test]

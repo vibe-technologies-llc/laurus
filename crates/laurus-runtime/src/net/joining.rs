@@ -20,15 +20,15 @@ use crate::{
     net::{
         driven::driven_read,
         files::Compared,
-        following::Follower,
+        following::{Follower, stamp_read},
         input::{self, Stepped, seat_read},
         jolted::jolts_read,
         leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
         limbs::limbs_read,
-        moves::Moves,
+        moves::{Garbled, Moves},
         righting::{Answer, Taken},
         rolls::rolls_read,
-        stood::stood_read,
+        stood::{Stood, stood_read},
         tides,
         trodden::tracks_read,
     },
@@ -87,6 +87,12 @@ pub fn what_is_told_is_shown(world: &mut World) {
     }
 
     world.insert_resource(net);
+}
+
+fn stood_as_told(bytes: &[u8]) -> Result<(u32, (u32, Vec<Stood>)), Garbled> {
+    let (at, stood) = stamp_read(bytes)?;
+
+    Ok((at, stood_read(stood)?))
 }
 
 fn actions_of(controls: &Controls, context: &str) -> Vec<Word> {
@@ -163,7 +169,12 @@ pub fn asked_of_a_frame(world: &mut World, passed: Duration) -> Input {
 }
 
 impl Net {
-    pub(super) fn joiner_heard(&mut self, kind: u8, rest: &[u8], world: &mut World) {
+    pub(super) fn joiner_heard(
+        &mut self,
+        (channel, kind): (Channel, u8),
+        rest: &[u8],
+        world: &mut World,
+    ) {
         let Side::Joins(joined) = &mut self.side else {
             return;
         };
@@ -192,7 +203,10 @@ impl Net {
             },
 
             LIMBS => match (limbs_read(rest), &mut joined.follower) {
-                (Ok((at, limp)), Some(follower)) => follower.hears_limbs(world, at, limp),
+                (Ok((at, limp)), Some(follower)) => {
+                    follower.hears_limbs(at, limp, channel == Channel::Reliable);
+                }
+
                 (Ok(_), None) => {}
 
                 (Err(garbled), _) => {
@@ -251,8 +265,10 @@ impl Net {
                 }
             },
 
-            STANDS => match (stood_read(rest), &joined.follower) {
-                (Ok((after, stood)), Some(follower)) => {
+            STANDS => match (stood_as_told(rest), &mut joined.follower) {
+                (Ok((at, (after, stood))), Some(follower)) => {
+                    follower.hears_the_time(at);
+
                     let answers: Vec<Answer> = stood
                         .into_iter()
                         .filter_map(|stood| {

@@ -7,6 +7,7 @@ use laurus_script::{Said, Scripts, Telling, Told};
 use super::{
     middle::FOUL,
     played::{A_FRAME, Played, entity, place, presses},
+    seeds::over_seeds,
 };
 use crate::game::Game;
 
@@ -114,6 +115,10 @@ fn played_after_a_walk() -> (Played, Vec<Track>) {
 
 #[test]
 fn who_joins_is_told_of_the_tracks_laid_in_the_snow_before_they_came() {
+    over_seeds(8, is_told_of_the_tracks_before);
+}
+
+fn is_told_of_the_tracks_before() {
     let (played, before) = played_after_a_walk();
     let there = trodden(&played.guest);
 

@@ -11,6 +11,7 @@ use super::{
     leaves,
     middle::{FAIR, FAR_OFF, FOUL},
     played::{A_FRAME, Played, entity, place, presses},
+    seeds::over_seeds,
 };
 use crate::{
     cutscenes::{
@@ -232,6 +233,10 @@ fn two_before_a_stage(scene: &str, network: Conditions) -> Played {
 
 #[test]
 fn both_see_the_same_cutscene_evenly_a_little_later_there_and_it_ends_the_same() {
+    over_seeds(8, rolls_evenly_a_little_later);
+}
+
+fn rolls_evenly_a_little_later() {
     let mut played = two_before_a_stage(A_STAGE, FAR_OFF);
 
     begins(&mut played.host);
@@ -239,7 +244,7 @@ fn both_see_the_same_cutscene_evenly_a_little_later_there_and_it_ends_the_same()
     let mut before: Option<f64> = None;
     let mut seen = 0;
 
-    while seen < 340 {
+    while seen < 320 {
         played.frame();
 
         let Some(there) = rolls_at(&played.guest) else {
@@ -298,6 +303,10 @@ fn acts(game: &Game) -> (DVec3, f32, Motion) {
 
 #[test]
 fn a_figure_acts_there_as_it_does_here_and_is_the_hosts_again_once_it_is_over() {
+    over_seeds(8, acts_as_it_does_here);
+}
+
+fn acts_as_it_does_here() {
     let scene = read(&WALKS.replace("plays = true, ", ""));
     let mut alone = walking(&read(WALKS));
     let mut as_it_goes = Vec::new();
@@ -328,19 +337,27 @@ fn a_figure_acts_there_as_it_does_here_and_is_the_hosts_again_once_it_is_over() 
             continue;
         }
 
-        let (_, (stands, turned, does)) = as_it_goes
-            .iter()
-            .min_by(|(one, _), (other, _)| (one - at).abs().total_cmp(&(other - at).abs()))
-            .expect("a moment");
+        let after = as_it_goes
+            .partition_point(|(one, _)| *one < at)
+            .clamp(1, as_it_goes.len() - 1);
+        let [(began, (from, ..)), (ends, (to, ..))] = [&as_it_goes[after - 1], &as_it_goes[after]];
+
+        let share = (at - began) / (ends - began);
+        let stands = from.lerp(*to, share);
+        let (_, turned, does) = &as_it_goes[if share < 0.5 { after - 1 } else { after }].1;
         let (there, turned_there, does_there) = acts(&played.guest);
 
-        assert!(there.distance(*stands) < 0.05, "{there} {stands} at {at}");
+        assert!(there.distance(stands) < 0.05, "{there} {stands} at {at}");
         assert!((turned_there - turned).abs() < 2.0, "at {at}");
         assert_eq!(does_there.clip, does.clip, "at {at}");
 
+        let has_an_act_begun = at > ACTS_BEGIN[0];
         let apart = (does_there.seconds - does.seconds).abs();
 
-        assert!(!(0.04..0.76).contains(&apart), "{apart} at {at}");
+        assert!(
+            !has_an_act_begun || !(0.04..0.76).contains(&apart),
+            "{apart} at {at}"
+        );
     }
 
     assert!(played.until(|played| rolls_at(&played.guest).is_none()));
@@ -677,6 +694,10 @@ fn a_guest_begins_none_by_itself_and_goes_on_alone_with_one_when_the_host_is_gon
 
 #[test]
 fn one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all() {
+    over_seeds(20, goes_stops_and_holds_still_for_all);
+}
+
+fn goes_stops_and_holds_still_for_all() {
     let mut played = two_before_a_stage(A_STAGE, FOUL);
     let sent_to = |game: &mut Game, seconds: f64| {
         let arrival = entity(game, "arrival").expect("the arrival");

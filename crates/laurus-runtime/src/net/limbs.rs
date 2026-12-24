@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap},
@@ -9,7 +9,10 @@ use laurus_physics::{Laid, Limbs, limbs_lie_as};
 use laurus_scene::{Id, Known, Packs, Unpacked};
 
 use crate::{
-    net::moves::{Garbled, ROOM, metres_read, metres_told},
+    net::{
+        moves::{Garbled, ROOM, metres_read, metres_told},
+        timeline::{Moment, Timeline},
+    },
     ragdolls::Ragdoll,
 };
 
@@ -22,7 +25,6 @@ const PARTS_OF_A_TURN: f64 = 46_340.0;
 const LARGEST_OF_THREE: f64 = 1.0001;
 const METRES_THAT_ARE_SEEN: f64 = 2e-3;
 const RADIANS_THAT_ARE_SEEN: f64 = 5e-3;
-const MOST_KEPT: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lies {
@@ -284,16 +286,22 @@ impl LimbsToldTo {
     }
 }
 
+#[derive(Clone)]
 struct Sample {
     at: f64,
     limbs: Vec<Lies>,
 }
 
-#[derive(Default)]
-pub struct Lying(BTreeMap<Id, VecDeque<Sample>>);
+struct Falls {
+    told: Timeline<Sample>,
+    is_seen_to: bool,
+}
 
-fn lies_here(world: &World, id: &Id) -> Option<Vec<Lies>> {
-    let limbs = world.get::<Limbs>(world.resource::<Known>().entity(id)?)?;
+#[derive(Default)]
+pub struct Lying(BTreeMap<Id, Falls>);
+
+fn lies_here(world: &World, entity: Entity) -> Option<Vec<Lies>> {
+    let limbs = world.get::<Limbs>(entity)?;
 
     limbs.has_stepped().then(|| {
         limbs
@@ -307,77 +315,86 @@ fn lies_here(world: &World, id: &Id) -> Option<Vec<Lies>> {
     })
 }
 
-fn between(samples: &VecDeque<Sample>, at: f64) -> Option<Vec<Laid>> {
-    let from = samples.front()?;
-
-    if from.at > at {
-        return None;
+impl Moment for Sample {
+    fn at(&self) -> f64 {
+        self.at
     }
 
-    let share = |to: &Sample| ((at - from.at) / (to.at - from.at)).clamp(0.0, 1.0);
+    fn moved_to(self, at: f64) -> Self {
+        Self { at, ..self }
+    }
 
-    Some(match samples.get(1) {
-        Some(to) if to.limbs.len() == from.limbs.len() => from
-            .limbs
-            .iter()
-            .zip(&to.limbs)
-            .map(|(from, other)| {
-                Laid::still(
-                    from.at.lerp(other.at, share(to)),
-                    from.turned.slerp(other.turned, share(to)).normalize(),
-                )
-            })
-            .collect(),
+    fn toward(&self, to: &Self, at: f64) -> Self {
+        let share = (at - self.at) / (to.at - self.at);
 
-        _ => from
-            .limbs
-            .iter()
-            .map(|limb| Laid::still(limb.at, limb.turned))
-            .collect(),
-    })
+        if to.limbs.len() != self.limbs.len() {
+            return self.clone();
+        }
+
+        Self {
+            at,
+            limbs: self
+                .limbs
+                .iter()
+                .zip(&to.limbs)
+                .map(|(from, to)| Lies {
+                    at: from.at.lerp(to.at, share),
+                    turned: from.turned.slerp(to.turned, share).normalize(),
+                })
+                .collect(),
+        }
+    }
 }
 
 impl Lying {
-    pub fn hears(&mut self, world: &World, at: f64, shown: f64, id: &Id, limbs: Vec<Lies>) {
-        let samples = self.0.entry(id.clone()).or_insert_with(|| {
-            lies_here(world, id)
-                .map(|limbs| Sample { at: shown, limbs })
-                .into_iter()
-                .collect()
-        });
+    pub fn hears(&mut self, at: f64, shown: f64, id: &Id, limbs: Vec<Lies>, rests: bool) {
+        let told = Sample { at, limbs };
 
-        if samples.back().is_some_and(|last| last.at >= at) {
-            return;
-        }
+        match self.0.get_mut(id) {
+            Some(falls) => falls.told.goes_on(told, rests, shown),
 
-        samples.push_back(Sample { at, limbs });
-
-        while samples.len() > MOST_KEPT {
-            samples.pop_front();
+            None => {
+                self.0.insert(
+                    id.clone(),
+                    Falls {
+                        told: Timeline::beginning(told, rests),
+                        is_seen_to: false,
+                    },
+                );
+            }
         }
     }
 
     pub fn is_shown(&mut self, world: &mut World, at: f64) {
-        self.0.retain(|id, samples| {
+        self.0.retain(|id, falls| {
             let Some(entity) = world.resource::<Known>().entity(id) else {
                 return false;
             };
+            let here = lies_here(world, entity);
+            let begins = here.is_some() && !falls.is_seen_to;
 
-            while samples.get(1).is_some_and(|next| next.at <= at) {
-                samples.pop_front();
+            falls.is_seen_to = here.is_some();
+
+            if begins && let Some(limbs) = here {
+                falls.told.is_led_there_from(Sample { at, limbs });
             }
 
-            let is_over = samples.len() == 1
-                && samples.front().is_some_and(|last| last.at <= at)
-                && world
-                    .get::<Ragdoll>(entity)
-                    .is_none_or(|ragdoll| !ragdoll.is_limp);
+            if falls.is_seen_to
+                && let Some(Sample { limbs, .. }) = falls.told.shown(at)
+            {
+                let limbs: Vec<Laid> = limbs
+                    .iter()
+                    .map(|limb| Laid::still(limb.at, limb.turned))
+                    .collect();
 
-            if let Some(limbs) = between(samples, at) {
                 limbs_lie_as(world, entity, &limbs);
             }
 
-            !is_over
+            let rises = world
+                .get::<Ragdoll>(entity)
+                .is_none_or(|ragdoll| !ragdoll.is_limp);
+
+            !(rises && falls.told.has_run_out(at))
         });
     }
 }

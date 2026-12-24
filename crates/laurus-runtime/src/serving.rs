@@ -13,7 +13,7 @@ use crate::{
     error::{Error, Result},
     game::Game,
     music::Unheard,
-    net::{Net, Role},
+    net::{Net, Role, SEED_OF_A_BAD_NETWORK},
     preferences::Preferences,
     project::{Opened, is_being_made},
     regions::{Regions, with_the_regions},
@@ -92,7 +92,7 @@ impl Server {
 
     pub fn over(mut self, network: Conditions) -> Self {
         if let Some(mut net) = self.scenario.game.world.get_resource_mut::<Net>() {
-            net.goes_over(network);
+            net.goes_over(network, SEED_OF_A_BAD_NETWORK);
         }
 
         self

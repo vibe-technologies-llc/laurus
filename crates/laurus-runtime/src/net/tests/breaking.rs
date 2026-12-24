@@ -10,6 +10,7 @@ use laurus_scene::{
 use super::{
     middle::FOUL,
     played::{Played, at, entity, floor, id, shown, someone},
+    seeds::over_seeds,
 };
 use crate::{
     breaking::{
@@ -20,7 +21,6 @@ use crate::{
 };
 
 const BESIDE_WHO_WALKS_THERE: f64 = -20.0;
-const FRAMES_THE_HOST_IS_AHEAD_AT_MOST: usize = 20;
 
 fn wall(x: f64) -> (Id, Written) {
     (
@@ -229,6 +229,10 @@ fn pieces_as_shown(game: &mut Game) -> Vec<(Id, Shard, DVec3)> {
 
 #[test]
 fn pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined() {
+    over_seeds(4, break_into_the_same_smaller_ones);
+}
+
+fn break_into_the_same_smaller_ones() {
     let breaks = Breaks {
         struck_over: 250.0,
         pieces: 12,
@@ -245,16 +249,9 @@ fn pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined(
         let mut played = Played::by(host, guest, FOUL);
 
         played.is_seated();
-        played.frames(720);
+        played.frames(740);
 
-        let lately: Vec<_> = (0..FRAMES_THE_HOST_IS_AHEAD_AT_MOST)
-            .map(|_| {
-                played.frames(1);
-                pieces_as_shown(&mut played.host)
-            })
-            .collect();
-        let here = pieces_as_shown(&mut played.guest);
-        let there = lately.last().expect("a frame");
+        let [here, there] = [&mut played.guest, &mut played.host].map(pieces_as_shown);
 
         assert!(
             there
@@ -265,16 +262,10 @@ fn pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined(
         );
         assert_eq!(here.len(), there.len());
 
-        for (piece, here) in here.iter().enumerate() {
-            let there = &there[piece];
-            let away = lately
-                .iter()
-                .map(|there| here.2.distance(there[piece].2))
-                .fold(f64::INFINITY, f64::min);
-
+        for (here, there) in here.iter().zip(&there) {
             assert_eq!((&here.0, &here.1), (&there.0, &there.1));
             assert!(
-                away < 5e-3,
+                here.2.distance(there.2) < 5e-3,
                 "{} {} numbered after {numbered_after}",
                 here.2,
                 there.2

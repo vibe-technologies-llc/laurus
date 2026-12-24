@@ -1,9 +1,11 @@
-use std::{collections::VecDeque, f64::consts::PI};
+use std::f64::consts::PI;
 
 use glam::{DVec3, Quat};
 use laurus_net::PART_BYTES;
 use laurus_physics::{Doing, Walking};
 use laurus_scene::{Packs, Place, Unpacked, Unpacking};
+
+use crate::net::timeline::{Moment, Timeline};
 
 pub const ROOM: usize = PART_BYTES - 1;
 pub const MILLISECONDS_BETWEEN_TELLINGS: u32 = 50;
@@ -13,7 +15,6 @@ pub const FARTHEST: f64 = 1.0e7;
 const LARGEST_SCALE: f32 = 1.0e6;
 const FASTEST: f64 = 1.0e4;
 const PARTS_OF_A_HALF_TURN: f32 = 32_767.0;
-const MOST_KEPT: usize = 32;
 const METRES_A_SECOND_THAT_ARE_A_JUMP: f64 = 150.0;
 
 const TURNS_ABOUT_UP: u8 = 1;
@@ -312,84 +313,35 @@ pub struct Sample {
     pub walks: Option<Gone>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Path {
-    samples: VecDeque<Sample>,
-    rests: bool,
-}
+pub type Path = Timeline<Sample>;
 
 impl Path {
     pub fn standing(at: f64, place: Place) -> Self {
-        Self {
-            samples: [Sample {
-                at,
-                place,
-                walks: None,
-            }]
-            .into(),
-            rests: true,
-        }
-    }
-
-    pub fn goes_on(&mut self, sample: Sample, rests: bool) {
-        let Some(last) = self.samples.back() else {
-            self.samples.push_back(sample);
-            self.rests = rests;
-
-            return;
+        let stands = Sample {
+            at,
+            place,
+            walks: None,
         };
 
-        if sample.at <= last.at {
-            return;
-        }
-
-        let sets_off = sample.at - f64::from(MILLISECONDS_BETWEEN_TELLINGS);
-
-        if self.rests && last.at < sets_off {
-            self.samples.push_back(Sample {
-                at: sets_off,
-                ..last.clone()
-            });
-        }
-
-        self.samples.push_back(sample);
-        self.rests = rests;
-
-        while self.samples.len() > MOST_KEPT {
-            self.samples.pop_front();
-        }
+        Self::beginning(stands, true)
     }
 
     pub fn velocity(&self, at: f64) -> DVec3 {
-        let next = self.samples.iter().position(|sample| sample.at > at);
-        let ends = next
-            .and_then(|next| Some((self.samples.get(next.checked_sub(1)?)?, &self.samples[next])));
-
-        ends.filter(|(from, to)| !from.jumps_to(to))
-            .map_or(DVec3::ZERO, |(from, to)| {
-                (DVec3::from(to.place.at) - DVec3::from(from.place.at)) * 1000.0 / (to.at - from.at)
-            })
-    }
-
-    pub fn is_over(&self, at: f64) -> bool {
-        self.rests && self.samples.back().is_none_or(|last| last.at <= at)
-    }
-
-    pub fn shown(&mut self, at: f64) -> Option<Sample> {
-        while self.samples.get(1).is_some_and(|next| next.at <= at) {
-            self.samples.pop_front();
-        }
-
-        let from = self.samples.front()?;
-        let Some(to) = self.samples.get(1).filter(|_| from.at < at) else {
-            return Some(from.clone());
-        };
-
-        Some(from.toward(to, at))
+        self.goes_between(at).map_or(DVec3::ZERO, |(from, to)| {
+            (DVec3::from(to.place.at) - DVec3::from(from.place.at)) * 1000.0 / (to.at - from.at)
+        })
     }
 }
 
-impl Sample {
+impl Moment for Sample {
+    fn at(&self) -> f64 {
+        self.at
+    }
+
+    fn moved_to(self, at: f64) -> Self {
+        Self { at, ..self }
+    }
+
     fn jumps_to(&self, to: &Self) -> bool {
         let far = DVec3::from(self.place.at).distance(DVec3::from(to.place.at));
 
@@ -397,11 +349,8 @@ impl Sample {
     }
 
     fn toward(&self, to: &Self, at: f64) -> Self {
-        if self.jumps_to(to) {
-            return self.clone();
-        }
-
-        let share = ((at - self.at) / (to.at - self.at)).clamp(0.0, 1.0);
+        let share = (at - self.at) / (to.at - self.at);
+        let within = share.clamp(0.0, 1.0);
         let [one, other] = [&self.place, &to.place];
 
         let has_turned =
@@ -410,7 +359,7 @@ impl Sample {
             at: DVec3::from(one.at)
                 .lerp(DVec3::from(other.at), share)
                 .to_array(),
-            scale: one.scale + (other.scale - one.scale) * share as f32,
+            scale: one.scale + (other.scale - one.scale) * within as f32,
             ..one.clone()
         };
 
@@ -427,7 +376,7 @@ impl Sample {
         let walks = match (self.walks, to.walks) {
             (Some(one), Some(other)) => Some(Gone {
                 does: if share < 0.5 { one.does } else { other.does },
-                goes: one.goes.lerp(other.goes, share),
+                goes: one.goes.lerp(other.goes, within),
                 wall: if share < 0.5 { one.wall } else { other.wall },
             }),
 
@@ -552,10 +501,10 @@ mod tests {
     fn what_moves_is_shown_between_the_moments_told_and_past_one_that_was_lost() {
         let mut path = Path::standing(0.0, at(0.0));
 
-        path.goes_on(sample(1000.0, 1.0), false);
-        path.goes_on(sample(1050.0, 2.0), false);
-        path.goes_on(sample(1040.0, 9.0), false);
-        path.goes_on(sample(1150.0, 4.0), true);
+        path.goes_on(sample(1000.0, 1.0), false, 0.0);
+        path.goes_on(sample(1050.0, 2.0), false, 0.0);
+        path.goes_on(sample(1040.0, 9.0), false, 0.0);
+        path.goes_on(sample(1150.0, 4.0), true, 0.0);
 
         assert_eq!(shown(&mut path, 900.0), 0.0);
         assert_eq!(shown(&mut path, 975.0), 0.5);
@@ -570,7 +519,7 @@ mod tests {
     fn what_is_put_far_away_at_once_is_not_shown_on_the_way() {
         let mut path = Path::standing(0.0, at(0.0));
 
-        path.goes_on(sample(50.0, 100.0), true);
+        path.goes_on(sample(50.0, 100.0), true, 0.0);
 
         assert_eq!(shown(&mut path, 49.0), 0.0);
         assert_eq!(shown(&mut path, 50.0), 100.0);

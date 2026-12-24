@@ -2,6 +2,7 @@ use bevy_ecs::{
     component::Component,
     entity::Entity,
     hierarchy::ChildOf,
+    query::Has,
     world::{EntityWorldMut, World},
 };
 use glam::{DVec3, Mat3, Vec3};
@@ -63,6 +64,9 @@ pub const VERBS: &[Verb] = &[
 
 #[derive(Clone, Copy, Debug, PartialEq, Component)]
 pub struct Fading(f32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Component)]
+pub struct LeftToFade;
 
 #[derive(Clone, Copy)]
 struct Struck {
@@ -323,6 +327,19 @@ fn the_first_make_room(world: &mut World) {
     }
 }
 
+pub fn is_left_to_fade(world: &mut World, mark: Entity) -> bool {
+    let is_seen_to_fade = world.get::<Decal>(mark).is_some_and(|decal| decal.goes)
+        && world
+            .get::<Fading>(mark)
+            .is_none_or(|fading| fading.left() > 0.0);
+
+    if is_seen_to_fade {
+        world.entity_mut(mark).insert(LeftToFade);
+    }
+
+    is_seen_to_fade
+}
+
 pub fn marks_go(world: &mut World) {
     let the_host_says_which_go = world.get_resource::<Net>().is_some_and(Net::is_joined);
 
@@ -330,22 +347,24 @@ pub fn marks_go(world: &mut World) {
         the_first_make_room(world);
     }
 
-    let mut decals = world.query::<(Entity, &Decal, Option<&Fading>)>();
+    let mut decals = world.query::<(Entity, &Decal, Option<&Fading>, Has<LeftToFade>)>();
 
-    let fading: Vec<(Entity, bool, Fading)> = decals
+    let fading: Vec<(Entity, bool, Fading, bool)> = decals
         .iter(world)
-        .filter(|(_, decal, fading)| decal.goes || fading.is_some())
-        .map(|(entity, decal, fading)| {
+        .filter(|(_, decal, fading, _)| decal.goes || fading.is_some())
+        .map(|(entity, decal, fading, is_left_to_fade)| {
             let fading = fading.copied().unwrap_or(Fading(1.0));
 
-            (entity, decal.goes, fading.a_step_further())
+            (entity, decal.goes, fading.a_step_further(), is_left_to_fade)
         })
         .collect();
 
-    for (entity, goes, fading) in fading {
+    for (entity, goes, fading, is_left_to_fade) in fading {
+        let is_waited_for = the_host_says_which_go && !is_left_to_fade;
+
         if !goes {
-            world.entity_mut(entity).remove::<Fading>();
-        } else if fading.left() > 0.0 || the_host_says_which_go {
+            world.entity_mut(entity).remove::<(Fading, LeftToFade)>();
+        } else if fading.left() > 0.0 || is_waited_for {
             world.entity_mut(entity).insert(fading);
         } else {
             world.entity_mut(entity).despawn();

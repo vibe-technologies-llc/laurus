@@ -79,7 +79,7 @@ handshake, the link, its acknowledgements and all above meet them as they would 
   (`a_delay_keeps_the_order_and_a_jitter_does_not`).
 - **It goes by the time `turn` is given**, so nothing waits and no frame is held up. What is held can go only as a turn is taken, so it goes at the turn nearest to when it is
   due, half a turn early as often as half a turn late: over many datagrams the delay is the one said at any frame rate.
-- **What befalls a datagram is by its number and a seed alone** (`the_same_seed_does_the_same_again_and_another_does_otherwise`). A game has one seed for every run, and its tests the same one.
+- **What befalls a datagram is by its number and a seed alone** (`the_same_seed_does_the_same_again_and_another_does_otherwise`). A game has one seed for every run (`SEED_OF_A_BAD_NETWORK`).
 - **What is held is bounded**: 4096 datagrams and 4 MB each way, of which strangers have 64, so a flood neither fills it nor parts an endpoint from who it met
   (`what_is_held_is_bounded_under_a_flood_and_strangers_leave_room_for_who_is_known`,
   `strangers_who_flood_an_endpoint_made_worse_neither_fill_it_nor_part_it_from_who_it_met`). What there is no room for is lost, as in a router. A stranger is an address no peer is met
@@ -109,11 +109,20 @@ seconds and a share finer than a tenth of a percent.
   The first is how long the answer to any datagram took, the middle one of the last sixteen (`Link::there_and_back`), so with it the wait until the other end next speaks, up to the 50 ms between two tellings. It is
   apart from the round trip that says when to send again, which hears only of what must arrive and takes a guest's few datagrams of that long to learn. Loss is counted among the last 512 numbers heard of, the newest 32 left out as they may still come.
 - **Over each kind a game goes on, and what one plays moves at once**
-  (`over_every_kind_of_network_the_game_goes_on_and_what_who_joined_plays_moves_at_once`). The tests of `net/tests` that play over a bad network go over this one, at `FOUL` and `FAR_OFF`, where they went over a stand-in; their
-  `Middle` passes everything on, counts its bytes and keeps the clock. **They hold at the one seed a game has, and three of them do not at most others**: what they hold is not yet true
-  of every bad network, and `docs/DEFECTS.md` says how far off it is (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`,
-  `a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined`, `the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`). A change to how many datagrams are sent
-  meets other losses, so one of these failing after it is looked at over several seeds, and never answered by picking another.
+  (`over_every_kind_of_network_the_game_goes_on_and_what_who_joined_plays_moves_at_once`). The tests of `net/tests` that play over a bad network go over this one, at `FOUL` and `FAR_OFF`; their
+  `Middle` passes everything on, counts its bytes and keeps the clock.
+
+### Held at any seed
+
+One seed is one night on one line. What a test shows at it says nothing of the next, as a change to how many datagrams are sent meets other losses. So what is told holds at any,
+and the tests say so.
+
+- **What a loss can show is tried over several seeds in the suite** (`over_seeds`): the first of them, counted from none, and never ones picked. A test that needs a certain loss to be worth
+  anything is a unit test that makes that loss.
+- **`LAURUS_SEED_OF_A_BAD_NETWORK=7 cargo nextest run net::tests::` plays all of them over one seed**, which is how one that failed is looked at again.
+- **`LAURUS_SEEDS_OF_A_BAD_NETWORK=100 cargo nextest run --run-ignored only every_test_of_the_network` plays every one over as many as one likes**, 32 where none are said, and says each that failed and by
+  which (`every_test_of_the_network_holds_over_as_many_seeds_as_one_likes`): some five minutes for 32 on sixteen threads. Whoever changes what is told, when, or how it is shown runs it.
+- **One that fails at some seed is a fault of the game until it is shown that the bound is wrong**: that it is of the host's own frames, or shorter than the way there. It is never answered by another seed.
 
 ## Meeting
 
@@ -217,16 +226,28 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   (`Bearing`), so a figure leans off the right side
   (`who_joined_is_told_which_side_a_wall_is_on_that_another_runs_along`), on the `Unreliable` channel in some twenty bytes. As it stops, its
   exact place is told on the `Reliable` one, once, even where it was told before
-  (`what_moves_is_told_as_a_move_and_said_to_rest_once_even_where_it_was_told_before`). A move too small to be seen
+  (`what_moves_is_told_as_a_move_and_said_to_rest_once_even_where_it_was_told_before`). Who leads it themselves meanwhile keeps that place for when they
+  let it go, since it is not said again. A move too small to be seen
   waits until enough of them are.
 - **What it costs**: a market of 157 things of which 36 move was 26 KB at first and 121 KB a second as text; it is 10 KB
   and 11 KB a second sealed and acknowledged, and half of that where most of it is far
   (`a_market_day_is_told_in_a_fraction_of_the_bytes_its_changes_took_as_text`).
 - **Who joined shows the host's world 100 ms late** (`MILLISECONDS_BEHIND`), two tellings, on a clock led by the
-  host's stamps: with any less, one datagram lost leaves nothing to go toward and what moves stands and leaps. So what others
-  move goes evenly between the moments told, and lies as far in the past as the way there takes and a tenth of a
-  second (`what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past`). What moves faster than
+  host's stamps. So what others move goes evenly between the moments told, and lies as far in the past as the way there takes and a
+  tenth of a second (`what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past`). What moves faster than
   150 m/s between two of them is put there at once.
+  - **Every telling says the time**, that of a world where nothing stirs too, as `Stood` is told to all who joined whether or not they play. Where the only thing told had been
+    lost or late, the clock stood late by as much, and all that came after was shown so much later.
+  - **The clock is put right a little every frame** over a second (`HostsClock`), and at once only past half a second or while it has heard the host fewer than ten times and
+    finds itself late (`TIMES_HEARD_BEFORE_IT_GOES_EVENLY`): what is heard first may be what was held up longest. Put right by a share at each telling heard, everything that moves went
+    a little faster in the one frame and slower in the next (`a_clock_that_is_off_is_put_right_a_little_every_frame_and_never_by_a_leap`).
+- **What is told by moments goes along a `Timeline`**: places (`Path`) and the limbs of who lies limp (`Lying`) alike. The 100 ms make up for one datagram lost; two in a row, one time in 400 where one in
+  twenty is lost, leave nothing to go toward. They are not made up for by showing the world later still, which everybody would pay for at every moment, but by never leaping:
+  - **What is heard of no more goes on as it went for one telling**, and then stands (`what_no_more_is_heard_of_goes_on_for_one_telling_and_then_stands`). What rests goes no further than it was told.
+  - **A moment heard once it is past is gone to over one telling** from where the thing is seen, never set
+    (`a_moment_heard_once_it_is_past_is_gone_to_evenly_and_never_at_once`). A sure word sent again comes a round trip and a half late, which is every rest told by a datagram that is lost.
+  - **What begins to be led is led there over two**, from where it lies here: a figure that goes limp by the pose it had, and what who joined shoved or led as they let it go
+    (`what_is_led_here_and_let_go_is_gone_over_to_where_it_was_told`).
 - **So is the sea it shows** (`Tides`, `water.md`), and tiles and storms that go by it, on the same late clock, or a boat told would ride waves that are not
   there.
 - **What the host tells has the last word there** (`Follower`): a walker told is not walked by the physics of who joined
@@ -336,8 +357,9 @@ what it lies on breaks (`a_mark_on_a_wall_that_breaks_hangs_from_the_same_piece_
   a grip made for it with it, once nothing hangs there any more
   (`a_mark_a_script_of_who_joined_leaves_alone_goes_and_the_host_never_hears_of_it`).
 - **The host alone counts how many are too many.** That one goes is told once, as `goes` of its part; it fades there by itself and
-  is gone with the host's word, so fading costs one change and not thirty
-  (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`). Where the host is lost who joined counts on
+  is gone once it has faded, whatever is heard first (`LeftToFade`), so fading costs one change and not thirty
+  (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`). Where the word that it fades is lost it is told together with the one that it is
+  gone, and gone with that it would go out at once. Where the host is lost who joined counts on
   (`who_joined_counts_the_marks_themselves_once_the_host_is_gone`).
 - **Who joins late is told those that live** (`who_joins_late_sees_the_marks_that_live_and_none_twice`).
 - **What they cost**: a gun that leaves ten a second takes 1.2 KB of that second, sealed and acknowledged, some 120 bytes each,
@@ -350,7 +372,7 @@ what it lies on breaks (`a_mark_on_a_wall_that_breaks_hangs_from_the_same_piece_
 
 Two machines let one figure fall two ways, so how it falls is told (`limbs.rs`): where its hips are and, for each limb, how
 far from them and how turned, 13 bytes a limb, 20 times a second while it falls and once more, surely, as it lies still.
-Who joined shows it as late as all else, its limbs' bodies laid there (`limbs_lie_as`) so that what walks into them meets
+Who joined shows it as late as all else along a `Timeline`, its limbs' bodies laid there (`limbs_lie_as`) so that what walks into them meets
 them (`a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined`). Nobody falls or rises there but by the
 host's word; the leap of who joined, lying still, is heard by the host. A figure of more than `MOST_LIMBS`, or larger
 than a message, falls on each machine by itself.
@@ -453,7 +475,7 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   for who joined (`a_world_played_by_several_goes_at_one_pace_and_says_so_to_who_would_slow_it`).
 - **Both ends move them by the same steps**: the host moves the person of one who joined once for each step it takes from
   them and not by its own clock (`walks_alone`), so after step n both have done the same, whatever was late between.
-- **The host says where they stand after which step** (`Stood`), exactly, on the `Sequenced` channel. Who joined looks up
+- **The host says where they stand after which step** (`Stood`), exactly, on the `Sequenced` channel at every telling, so one lost is made up for by the next. Who joined looks up
   what they had after that step (`Taken`); the same within a millimetre changes nothing. Else they stand where the host
   says, walk every step since again, and what is seen of it goes over a tenth of a second or so, two metres and more at once
   (`a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once`). So with 100 ms and 5 % lost each way they go the

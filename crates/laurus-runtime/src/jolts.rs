@@ -204,10 +204,14 @@ impl Jolts {
     }
 
     #[cfg(test)]
-    pub fn felt_at(&self, tide: &Tide) -> usize {
+    pub fn when_those_felt_began(&self, tide: &Tide) -> Vec<f64> {
         let now = tide.stepped - tide.ahead;
 
-        self.felt.iter().filter(|jolt| !jolt.is_over(now)).count()
+        self.felt
+            .iter()
+            .filter(|jolt| !jolt.is_over(now))
+            .map(|jolt| jolt.begun)
+            .collect()
     }
 
     pub fn take_what_is_to_be_told(&mut self, tide: &Tide) -> Vec<(f64, Jolted)> {

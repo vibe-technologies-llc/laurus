@@ -12,6 +12,7 @@ use laurus_script::{Faults, Script, Scripts};
 use super::{
     Scratch, hosted, joins, leaves,
     middle::{FAIR, FOUL, Middle},
+    seeds::{over_seeds, seed},
 };
 use crate::{
     game::{Bound, Game, Seat},
@@ -114,7 +115,7 @@ impl Played {
         let middle = Middle::toward((port, expects));
 
         joins(&mut guest, (middle.port(), expects));
-        guest.world.resource_mut::<Net>().goes_over(network);
+        guest.world.resource_mut::<Net>().goes_over(network, seed());
 
         Self {
             host,
@@ -539,6 +540,10 @@ fn carts(network: Conditions) -> Played {
 
 #[test]
 fn what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it() {
+    over_seeds(16, is_led_at_once_and_put_right);
+}
+
+fn is_led_at_once_and_put_right() {
     let mut played = carts(FOUL);
 
     played.is_seated();

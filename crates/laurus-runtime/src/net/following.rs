@@ -22,6 +22,7 @@ use laurus_script::WhatScriptsWrote;
 
 use crate::{
     cutscenes::{Cutscene, Rollings},
+    decals::is_left_to_fade,
     driving::standing,
     game::STEP,
     jolts::{Jolted, Jolts},
@@ -44,7 +45,8 @@ use crate::{
 const MOST_JOLTS_AWAITED: usize = 256;
 pub const MILLISECONDS_BEHIND: f64 = 2.0 * MILLISECONDS_BETWEEN_TELLINGS as f64;
 const DRIFT_PUT_RIGHT_AT_ONCE: f64 = 500.0;
-const SHARE_OF_THE_DRIFT_PUT_RIGHT: f64 = 0.05;
+const MILLISECONDS_THE_DRIFT_IS_PUT_RIGHT_OVER: f64 = 1000.0;
+const TIMES_HEARD_BEFORE_IT_GOES_EVENLY: u32 = 10;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Unfollowed {
@@ -72,6 +74,8 @@ pub struct ToldLoose(Body);
 struct HostsClock {
     shown: Option<f64>,
     heard_last: f64,
+    times_heard: u32,
+    drift: f64,
 }
 
 #[derive(Default)]
@@ -88,6 +92,7 @@ pub struct Follower {
     tracks: VecDeque<(f64, ToldTrack)>,
     began_with: BTreeSet<Id>,
     has_heard_it_all: bool,
+    led_last: EntityHashSet,
     elsewhere: Option<SystemState<Elsewhere<'static, 'static>>>,
 }
 
@@ -98,22 +103,28 @@ impl HostsClock {
         }
 
         let wanted = at - MILLISECONDS_BEHIND;
-        let drift = self.shown.map(|shown| wanted - shown);
+        let drift = self.shown.map_or(f64::INFINITY, |shown| wanted - shown);
+        let first_were_late = drift > 0.0 && self.times_heard < TIMES_HEARD_BEFORE_IT_GOES_EVENLY;
 
         self.heard_last = at;
-        self.shown = Some(match (self.shown, drift) {
-            (Some(shown), Some(drift)) if drift.abs() < DRIFT_PUT_RIGHT_AT_ONCE => {
-                shown + drift * SHARE_OF_THE_DRIFT_PUT_RIGHT
-            }
+        self.times_heard = self.times_heard.saturating_add(1);
 
-            _ => wanted,
-        });
+        if drift.abs() >= DRIFT_PUT_RIGHT_AT_ONCE || first_were_late {
+            self.shown = Some(wanted);
+            self.drift = 0.0;
+        } else {
+            self.drift = drift;
+        }
     }
 
     fn passes(&mut self, passed: Duration) -> f64 {
+        let passed = passed.as_secs_f64() * 1000.0;
+        let put_right =
+            self.drift * (1.0 - (-passed / MILLISECONDS_THE_DRIFT_IS_PUT_RIGHT_OVER).exp());
         let shown = self.shown.get_or_insert_default();
 
-        *shown += passed.as_secs_f64() * 1000.0;
+        self.drift -= put_right;
+        *shown += passed + put_right;
         *shown
     }
 }
@@ -330,7 +341,7 @@ impl Follower {
     fn what_may_be_followed(
         &mut self,
         world: &mut World,
-        changed: BTreeSet<Id>,
+        mut changed: BTreeSet<Id>,
         at: f64,
     ) -> BTreeSet<Id> {
         let held: Vec<Entity> = self.alone.hung_elsewhere().collect();
@@ -347,11 +358,18 @@ impl Follower {
             }
         }
 
-        for id in &changed {
-            if !self.is_told_of(id)
-                && let Some(entity) = world.resource::<Known>().entity(id)
-            {
-                self.is_emptied_of_what_is_told(world, entity);
+        let gone: Vec<(Id, Entity)> = changed
+            .iter()
+            .filter(|id| !self.is_told_of(id))
+            .filter_map(|id| Some((id.clone(), world.resource::<Known>().entity(id)?)))
+            .collect();
+
+        for (id, entity) in gone {
+            self.is_emptied_of_what_is_told(world, entity);
+
+            if is_left_to_fade(world, entity) {
+                self.paths.remove(&id);
+                changed.remove(&id);
             }
         }
 
@@ -630,6 +648,7 @@ impl Follower {
         placed_at: Option<u32>,
         led: &EntityHashSet,
     ) -> Written {
+        let shown = self.clock.shown.unwrap_or_default();
         let here = world.resource::<Known>().entity(id);
         let is_led_here = here.is_some_and(|entity| led.contains(&entity));
 
@@ -669,6 +688,10 @@ impl Follower {
         }
 
         if is_led_here {
+            if let Some(at) = placed_at {
+                self.rests_there_once_it_is_let_go(id, at.into(), &place, shown);
+            }
+
             as_held_here(world, entity, &mut written);
 
             if hangs_elsewhere {
@@ -687,6 +710,7 @@ impl Follower {
                         walks: None,
                     },
                     true,
+                    shown,
                 );
             }
 
@@ -718,6 +742,7 @@ impl Follower {
                     walks: None,
                 },
                 true,
+                shown,
             );
         }
 
@@ -728,10 +753,28 @@ impl Follower {
         written
     }
 
+    fn rests_there_once_it_is_let_go(&mut self, id: &Id, at: f64, place: &Place, shown: f64) {
+        let rests = Sample {
+            at,
+            place: place.clone(),
+            walks: None,
+        };
+
+        match self.paths.get_mut(id) {
+            Some(path) => path.goes_on(rests, true, shown),
+
+            None => {
+                self.paths.insert(id.clone(), Path::beginning(rests, true));
+            }
+        }
+    }
+
     pub fn hears_moves(&mut self, world: &World, moves: Moves) {
         let at = f64::from(moves.at);
 
         self.clock.hears(at);
+
+        let shown = self.clock.shown.unwrap_or(at);
 
         for one in moves.all {
             let Some(id) = self.seen.id(one.number) else {
@@ -753,12 +796,12 @@ impl Follower {
             };
 
             if let Some(path) = self.paths.get_mut(id) {
-                path.goes_on(sample, false);
+                path.goes_on(sample, false, shown);
             } else if let Some(here) = here() {
                 let since = at - f64::from(MILLISECONDS_BETWEEN_TELLINGS);
                 let mut path = Path::standing(since, here);
 
-                path.goes_on(sample, false);
+                path.goes_on(sample, false, shown);
                 self.paths.insert(id.clone(), path);
             }
         }
@@ -794,6 +837,10 @@ impl Follower {
                 self.seeming.hears(at.into(), id, one);
             }
         }
+    }
+
+    pub fn hears_the_time(&mut self, at: u32) {
+        self.clock.hears(at.into());
     }
 
     pub fn hears_the_tide(&mut self, stood: Stood) {
@@ -843,7 +890,7 @@ impl Follower {
         }
     }
 
-    pub fn hears_limbs(&mut self, world: &World, at: u32, limp: Vec<LiesLimp>) {
+    pub fn hears_limbs(&mut self, at: u32, limp: Vec<LiesLimp>, rest: bool) {
         let at = f64::from(at);
 
         self.clock.hears(at);
@@ -852,7 +899,7 @@ impl Follower {
 
         for one in limp {
             if let Some(id) = self.seen.id(one.number) {
-                self.lying.hears(world, at, shown, id, one.limbs);
+                self.lying.hears(at, shown, id, one.limbs, rest);
             }
         }
     }
@@ -930,6 +977,7 @@ impl Follower {
             .collect();
 
         self.puts_back_what_was_moved_here(world, &kept_here);
+        self.takes_up_what_was_led(world, at, led, &kept_here);
 
         let mut over = Vec::new();
 
@@ -1034,6 +1082,31 @@ impl Follower {
         }
     }
 
+    fn takes_up_what_was_led(
+        &mut self,
+        world: &World,
+        at: f64,
+        led: &EntityHashSet,
+        kept_here: &EntityHashSet,
+    ) {
+        let was_led = mem::replace(&mut self.led_last, led.clone());
+
+        for entity in was_led.difference(kept_here) {
+            if world.get::<ToldLoose>(*entity).is_none()
+                && let Some(place) = world.get::<Place>(*entity).cloned()
+                && let Some(path) = world
+                    .get::<Id>(*entity)
+                    .and_then(|id| self.paths.get_mut(id))
+            {
+                path.is_led_there_from(Sample {
+                    at,
+                    place,
+                    walks: None,
+                });
+            }
+        }
+    }
+
     fn puts_back_what_was_moved_here(&mut self, world: &mut World, led: &EntityHashSet) {
         let elsewhere = self
             .elsewhere
@@ -1055,5 +1128,64 @@ impl Follower {
                 is_put(world, entity, &place);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{HostsClock, MILLISECONDS_BEHIND, TIMES_HEARD_BEFORE_IT_GOES_EVENLY};
+
+    const A_FRAME: Duration = Duration::from_millis(10);
+
+    fn hears_every_telling(clock: &mut HostsClock, tellings: u32) {
+        for telling in 1..=tellings {
+            for _ in 0..5 {
+                clock.passes(A_FRAME);
+            }
+
+            clock.hears(f64::from(telling) * 50.0);
+        }
+    }
+
+    #[test]
+    fn the_clock_of_a_host_first_heard_late_is_right_as_soon_as_it_is_heard_again() {
+        let mut clock = HostsClock::default();
+
+        clock.hears(1000.0);
+        clock.passes(Duration::from_millis(50));
+        clock.hears(1250.0);
+
+        assert_eq!(clock.shown, Some(1250.0 - MILLISECONDS_BEHIND));
+    }
+
+    #[test]
+    fn a_clock_that_is_off_is_put_right_a_little_every_frame_and_never_by_a_leap() {
+        let mut clock = HostsClock::default();
+
+        hears_every_telling(&mut clock, 2 * TIMES_HEARD_BEFORE_IT_GOES_EVENLY);
+
+        let told_last = f64::from(TIMES_HEARD_BEFORE_IT_GOES_EVENLY) * 100.0;
+        let was = clock.shown.expect("it was heard");
+
+        clock.hears(told_last + 150.0);
+
+        assert_eq!(clock.shown, Some(was));
+
+        let mut was = was;
+
+        for _ in 0..500 {
+            let is = clock.passes(A_FRAME);
+            let gone = is - was;
+
+            assert!((10.0..11.6).contains(&gone), "{gone}");
+
+            was = is;
+        }
+
+        let ends = told_last + 150.0 - MILLISECONDS_BEHIND + 5000.0;
+
+        assert!((was - ends).abs() < 2.0, "{was} {ends}");
     }
 }

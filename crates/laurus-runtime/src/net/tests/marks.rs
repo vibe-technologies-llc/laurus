@@ -13,6 +13,7 @@ use super::{
     leaves,
     middle::{FAIR, FOUL},
     played::{A_FRAME, Played, entity, shown},
+    seeds::over_seeds,
 };
 use crate::{
     decals::{
@@ -188,8 +189,18 @@ fn stand(game: &mut Game) -> Vec<DVec3> {
         .collect()
 }
 
+fn joint_gripped(game: &Game, grip: &str) -> String {
+    let grip = entity(game, grip).expect("known");
+
+    game.world.get::<Grip>(grip).expect("a grip").joint.clone()
+}
+
 #[test]
 fn a_mark_on_a_wall_a_crate_that_tumbles_and_a_posed_figure_is_seen_where_the_host_has_it() {
+    over_seeds(4, lie_where_the_host_has_them);
+}
+
+fn lie_where_the_host_has_them() {
     for frames_a_second in FRAMES_A_SECOND {
         let mut played = two_at_a_range(FOUL, frames_a_second);
 
@@ -243,17 +254,16 @@ fn a_mark_on_a_wall_a_crate_that_tumbles_and_a_posed_figure_is_seen_where_the_ho
 
         played.milliseconds(1000);
 
-        let grip = entity(&played.guest, "figure-joint-1").expect("a grip");
         let [here, there] = [&mut played.guest, &mut played.host].map(all_lie);
+        let grip = there[2].under.as_str();
+        let [joint_here, joint_there] =
+            [&played.guest, &played.host].map(|game| joint_gripped(game, grip));
 
         assert_eq!(here, there);
         assert_eq!(there[0].under.as_str(), "wall");
         assert_eq!(there[1].under.as_str(), "crate");
-        assert_eq!(there[2].under.as_str(), "figure-joint-1");
-        assert_eq!(
-            played.guest.world.get::<Grip>(grip).expect("a grip").joint,
-            "hand"
-        );
+        assert!(grip.starts_with("figure-joint-"), "{grip}");
+        assert_eq!(joint_here, joint_there);
         assert!(shown(&played.guest, "crate").distance(DVec3::new(-3.0, 0.5, -3.0)) > 0.3);
     }
 }
@@ -416,7 +426,10 @@ fn a_mark_a_script_of_who_joined_leaves_alone_goes_and_the_host_never_hears_of_i
 
         for game in [&mut played.guest, &mut played.host] {
             assert!(marks(game).is_empty());
-            assert_eq!(entity(game, "figure-joint-1"), None);
+
+            for joint in ["figure-joint-0", "figure-joint-1"] {
+                assert_eq!(entity(game, joint), None);
+            }
         }
     }
 }
@@ -432,6 +445,10 @@ fn left_of_what_fades(game: &mut Game) -> EntityHashMap<f32> {
 
 #[test]
 fn the_first_marks_fade_there_as_on_the_host_once_there_are_too_many() {
+    over_seeds(4, the_first_fade_as_on_the_host);
+}
+
+fn the_first_fade_as_on_the_host() {
     let mut played = two_at_a_range(FOUL, 60);
 
     is_told(&mut played.host, "fire", 100.0);

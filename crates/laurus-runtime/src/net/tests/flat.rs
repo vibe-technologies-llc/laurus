@@ -6,6 +6,7 @@ use laurus_scene::{Place, Scene};
 use super::{
     middle::FAR_OFF,
     played::{Played, entity, place, presses, shown},
+    seeds::over_seeds,
 };
 use crate::game::Game;
 
@@ -112,7 +113,7 @@ solid.size = [0.8, 0.8, 0.8]
 body.kilograms = 20.0
 "#;
 const FRAMES_A_SECOND: [u32; 3] = [30, 60, 144];
-const METRES_OF_A_JUMP: f64 = 0.15;
+const METRES_A_SECOND_IT_IS_PUT_RIGHT_AT: f64 = 6.0;
 const SECONDS_TO_COME_TO_REST: usize = 20;
 
 fn a_hill() -> String {
@@ -207,6 +208,10 @@ fn furthest_jump(played: &mut Played, what: &str, frames_a_second: u32, seconds:
     furthest
 }
 
+fn furthest_put_right_in_a_frame(frames_a_second: u32) -> f64 {
+    METRES_A_SECOND_IT_IS_PUT_RIGHT_AT / f64::from(frames_a_second)
+}
+
 fn comes_to_rest(played: &mut Played, what: &str) {
     let rests = (0..SECONDS_TO_COME_TO_REST).any(|_| {
         played.milliseconds(1000);
@@ -223,6 +228,10 @@ fn comes_to_rest(played: &mut Played, what: &str) {
 
 #[test]
 fn who_joined_drives_a_car_in_a_plane_at_once_and_it_ends_where_the_host_has_it() {
+    over_seeds(3, drives_in_a_plane);
+}
+
+fn drives_in_a_plane() {
     for (view, car, ahead) in [
         (SEEN_FROM_THE_SIDE, A_CAR_FROM_THE_SIDE, Pressed::KeyD),
         (SEEN_FROM_ABOVE, A_CAR_FROM_ABOVE, Pressed::KeyW),
@@ -242,7 +251,10 @@ fn who_joined_drives_a_car_in_a_plane_at_once_and_it_ends_where_the_host_has_it(
 
             let jumps = furthest_jump(&mut played, "car", frames_a_second, 2);
 
-            assert!(jumps < METRES_OF_A_JUMP, "{frames_a_second}: {jumps}");
+            assert!(
+                jumps < furthest_put_right_in_a_frame(frames_a_second),
+                "{frames_a_second}: {jumps}"
+            );
 
             presses(&mut played.guest, ahead, Press::Released);
             presses(&mut played.guest, Pressed::Space, Press::Pressed);
@@ -285,7 +297,7 @@ fn a_car_the_host_has_elsewhere_in_a_plane_is_put_right_without_a_jump_while_it_
         presses(&mut played.guest, Pressed::Space, Press::Pressed);
         comes_to_rest(&mut played, "car");
 
-        assert!(jumps < METRES_OF_A_JUMP * 1.5, "{jumps}");
+        assert!(jumps < furthest_put_right_in_a_frame(60) * 1.5, "{jumps}");
         assert!(apart(&played, "car") < 5e-3, "{}", apart(&played, "car"));
     }
 }
@@ -322,7 +334,7 @@ fn a_crate_who_joined_shoves_in_a_plane_moves_as_they_meet_it_and_both_end_where
             "{}",
             place(&played.host, "crate").distance(from)
         );
-        assert!(jumps < METRES_OF_A_JUMP, "{jumps}");
+        assert!(jumps < furthest_put_right_in_a_frame(60), "{jumps}");
 
         for (what, was) in [("crate", from), ("someone-2", stood)] {
             assert!(

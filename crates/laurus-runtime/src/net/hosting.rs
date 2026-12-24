@@ -50,7 +50,7 @@ struct ToSend {
     driven: DrivenToTell,
     rolls: Vec<(Entity, Roll)>,
     tracks: Option<TracksToTell>,
-    stands: Option<Stands>,
+    stands: Stands,
 }
 
 struct Stands {
@@ -226,10 +226,10 @@ impl Net {
                     .rolls
                     .to_tell(at, &rolls, |entity| peer.told.number_told(entity)),
                 tracks,
-                stands: peer.plays.map(|_| Stands {
+                stands: Stands {
                     after: peer.queued.last_taken.number,
                     all,
-                }),
+                },
             });
         }
 
@@ -331,11 +331,9 @@ impl Net {
             }
         }
 
-        if let Some(Stands { after, all }) = stands {
-            let written = stood_written(after, &all, PART_BYTES - 1);
+        let written = stood_written(stands.after, &stands.all, PART_BYTES - 1 - stamp.len());
 
-            self.sends(id, Channel::Sequenced, STANDS, &written);
-        }
+        self.sends(id, Channel::Sequenced, STANDS, &[stamp, written].concat());
 
         let has_heard_it_all = self.told_to(id).is_none_or(|told| told.has_heard_it_all);
 

@@ -54,6 +54,8 @@ GPU, a compositor, a sound server or a bus of screen readers, which a hosted run
 - `LAURUS_FUZZ` is how long each target is fuzzed, as `30s`, `10m` or `1h`, or how many inputs it is
   given, and `LAURUS_FUZZ_SEED` where its dice begin; `LAURUS_FUZZ_INPUT` names one input to give it
   instead. `cargo xtask fuzz` sets the three, and the fuzzer sets `LAURUS_FUZZ_WITHIN` for itself
+- `LAURUS_SEED_OF_A_BAD_NETWORK` is the seed the tests of a joined game go over a bad network by, and
+  `LAURUS_SEEDS_OF_A_BAD_NETWORK` over how many of them the ignored test that plays them all goes
 - `LAURUS_VIRTUAL_PAD`, when set, runs the tests over virtual gamepads of the kernel's, which the
   desktop sees too
 - `LAURUS_LOG` says what the game and the editor log: `warn` (the default, with what scripts print

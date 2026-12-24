@@ -7,6 +7,7 @@ use super::{
     leaves,
     middle::FAR_OFF,
     played::{Played, entity, place, presses, shown},
+    seeds::over_seeds,
 };
 use crate::{driving::standing, game::Game};
 
@@ -111,6 +112,16 @@ fn goes(game: &Game, what: &str) -> f32 {
         .length()
 }
 
+fn comes_to_rest(played: &mut Played, what: &str) {
+    assert!(played.until(|played| {
+        [&played.guest, &played.host]
+            .iter()
+            .all(|game| goes(game, what) < 1e-3)
+    }));
+
+    played.frames(60);
+}
+
 fn apart(played: &Played, what: &str) -> f64 {
     let [here, there] = [&played.guest, &played.host].map(|game| place(game, what));
 
@@ -154,6 +165,10 @@ fn drives_a_course(played: &mut Played) -> f64 {
 
 #[test]
 fn who_joined_gets_into_a_car_drives_it_at_once_and_gets_out_where_the_host_has_them() {
+    over_seeds(4, gets_in_drives_and_gets_out);
+}
+
+fn gets_in_drives_and_gets_out() {
     let mut played = two_in_a_yard("");
 
     taps(&mut played, Pressed::KeyE);
@@ -177,7 +192,7 @@ fn who_joined_gets_into_a_car_drives_it_at_once_and_gets_out_where_the_host_has_
 
     assert!(uneven < 0.08, "{uneven}");
 
-    played.frames(200);
+    comes_to_rest(&mut played, "car");
 
     let [here, there] = [&played.guest, &played.host].map(|game| place(game, "car"));
 
@@ -228,6 +243,10 @@ fn of_two_who_want_one_seat_the_host_says_who_has_it_and_the_other_stands_where_
 
 #[test]
 fn who_drops_out_while_driving_leaves_the_car_slowed_to_rest_and_stands_beside_it() {
+    over_seeds(8, drops_out_and_is_slowed_to_rest);
+}
+
+fn drops_out_and_is_slowed_to_rest() {
     let mut played = two_in_a_yard("");
 
     taps(&mut played, Pressed::KeyE);
@@ -267,6 +286,10 @@ fn who_drops_out_while_driving_leaves_the_car_slowed_to_rest_and_stands_beside_i
 
 #[test]
 fn the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined() {
+    over_seeds(8, the_wheels_turn_and_steer);
+}
+
+fn the_wheels_turn_and_steer() {
     let mut played = two_in_a_yard("");
     let wheel = |played: &Played, which: &str| {
         let game = &played.guest;
@@ -604,6 +627,10 @@ fn a_car_of_who_joined_left_against_a_crate_stays_as_still_as_the_host_has_it() 
 
 #[test]
 fn a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_driving_and_dropping_out() {
+    over_seeds(4, ends_where_the_tape_did);
+}
+
+fn ends_where_the_tape_did() {
     let scene = format!("{A_YARD}{A_CRATE}");
     let mut played = Played::by(begun(&scene), begun(&scene), FAR_OFF);
 
