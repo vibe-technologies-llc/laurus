@@ -45,7 +45,8 @@ a WebM or a folder of pictures with their sound. Both go through `shoots_a_film`
   waits for what is read as it goes, which the callback never does. What the limiter holds back is passed over.
 - **In step**: a sound begins within two blocks (128 frames, 2.7 ms) after the picture that shows it, and as many frames are
   written as the pictures last. Opus moves it by at most one; WebM tells pictures to the millisecond. Played back by our own
-  `video`, the flash is in its picture and the click within three blocks (`tests/shooting.rs`).
+  `video`, every picture of `arrival` came at its own number and its sound half a millisecond late, as a WebM's delay is read in
+  whole ones; the test allows three blocks (`tests/shooting.rs`).
 
 ## Written down
 
@@ -57,6 +58,8 @@ a WebM or a folder of pictures with their sound. Both go through `shoots_a_film`
   pure Rust cannot say colours. Sides are even; a key picture every two seconds; quality is fixed, not a rate of bits.
 - **SDR is BT.709 under BT.1886**, sRGB turned into it so that `Coded` reads the same light back; **HDR is HDR10** with what it
   was mastered on. The stream and the container say the same. `Coder` is held to `Converter`, its way back.
+- At 1920x1080 a picture of `arrival` settled and written took about 2 s, and 6 beside its fire (RX 9070 XT, shared with other
+  work); writing AV1 alone is half a second to a second of that.
 - A folder has `000000.png` and on, PQ in sixteen bits where HDR, and `sound.wav` in floats.
 
 ## Who asks

@@ -285,8 +285,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
-- [M] **A film made out of a game** (`cutscenes.md`, `video.md`): `capture` writes one picture. A cutscene, or a run that was recorded, drawn at a fixed rate with every frame as clean as a still, into pictures or a film with its sound, for trailers and for
-  cutscenes played as films; from the command line and the Timeline.
+- [S] **Films written faster** (`filming.md`): at 1920x1080 `rav1e` with no assembly takes half a second to a second a picture. Weighed anew as pure Rust encoders grow up, or AV1 encoded by the card through Vulkan.
+- [M] **A film's shutter over all that moves** (`filming.md`, `lens.md`): surfaces are smeared, and moving shadows and what mirrors show stand sharp in each picture. The
+  world traced at several moments of one open shutter would smear them all, where the reference has frames enough to spend.
+- [S] **Clean pictures beside a fire** (`filming.md`): the campfire of `arrival` has 2.1 steps of 255 left after the 2048 frames a picture takes at the most,
+  where its first shot is clean. Goes with the stills of large scenes above.
+- [S] **A game with a plugin filmed from the Timeline** (`filming.md`): the editor knows none, so its films lack what a plugin does.
+- [S] **Films in more speakers than two** (`filming.md`): the mixer has up to eight and the film takes a pair.
 - [S] **Lips judged on real voices** (`lips.md`): what a mouth does was made and tried on voices put together in code. Listened to and looked at beside
   recordings of several people, languages and rooms, and what it goes by mended where it misses.
 - [M] **Lips, further** (`lips.md`): m told from n; the front round vowels of French, German and Turkish, told as wide or as round now; and an ah in a dull recording, told as oh.
