@@ -2,7 +2,7 @@ use std::{io, path::PathBuf};
 
 use draco_core::DracoError;
 
-use crate::{breaking::Uncut, cube::Garbled, photometry::Misprint, stored::Kind};
+use crate::{breaking::Uncut, cube::Garbled, obj::Misspelt, photometry::Misprint, stored::Kind};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -170,6 +170,10 @@ pub enum Error {
     IndexPastTheEnd { corner: u32, corners: u32 },
     #[error("node {node} has more than one parent, or is its own")]
     TangledNodes { node: usize },
+    #[error("line {line} of the OBJ file holds {why}")]
+    MisspeltObj { line: u64, why: Misspelt },
+    #[error("{} has no face that could be shown", path.display())]
+    HoldsNoFace { path: PathBuf },
     #[error("line {line} of the table holds {why}")]
     GarbledTable { line: u32, why: Garbled },
     #[error("line {line} of what a lamp was measured to give holds {why}")]

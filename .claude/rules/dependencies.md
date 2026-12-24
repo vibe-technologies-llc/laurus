@@ -68,6 +68,9 @@ stays, and why:
 - **`slangc`**, run as a program while building (`render.md`) and by the editor for a project's own materials (`materials.md`), and never linked.
   A game that was exported runs none.
 
+OBJ and MTL are read by us (`asset.md`). `tobj` was passed over: it cuts every polygon as a fan, leaves smoothing groups out and reads on
+one thread; so was `earcut`, for eight uses of `unsafe` in what is a hundred lines.
+
 Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `image-webp`, `blake3` with its `pure` feature,
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
 compression is our own (`asset.md`).

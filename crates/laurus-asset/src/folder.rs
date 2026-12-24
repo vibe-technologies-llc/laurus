@@ -9,7 +9,7 @@ use crate::{
     stored::read_whole,
 };
 
-const MOST_BYTES: u64 = 4 << 30;
+pub const MOST_BYTES: u64 = 4 << 30;
 pub const INLINE: &str = "data:";
 const INLINE_CODING: &str = ";base64,";
 
@@ -67,6 +67,19 @@ fn out_of_base64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+pub fn length_and_time_of(file: &Path) -> Vec<u8> {
+    let Ok(held) = fs::metadata(file) else {
+        return Vec::new();
+    };
+    let changed = held
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos());
+
+    [&held.len().to_le_bytes()[..], &changed.to_le_bytes()[..]].concat()
+}
+
 impl Folder {
     pub fn holding(file: &Path) -> Self {
         Self {
@@ -96,19 +109,8 @@ impl Folder {
     pub fn stamp_of(&self, link: &str) -> Vec<u8> {
         let mut stamp = link.as_bytes().to_vec();
 
-        if let Some(held) = self
-            .inside(link)
-            .ok()
-            .and_then(|path| fs::metadata(path).ok())
-        {
-            let changed = held
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |since| since.as_nanos());
-
-            stamp.extend_from_slice(&held.len().to_le_bytes());
-            stamp.extend_from_slice(&changed.to_le_bytes());
+        if let Ok(path) = self.inside(link) {
+            stamp.extend(length_and_time_of(&path));
         }
 
         stamp

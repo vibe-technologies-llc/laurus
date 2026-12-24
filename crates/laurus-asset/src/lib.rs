@@ -15,6 +15,7 @@ mod gltf;
 mod ktx2;
 mod library;
 mod model;
+mod obj;
 mod pack;
 mod packed;
 mod panorama;
@@ -49,6 +50,7 @@ pub use crate::{
         Worn,
         pages::{Begun, HowFar, Pages},
     },
+    obj::Misspelt,
     pack::{Pack, PackedFile, Packing},
     panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SkyLevels, SunWithin},
     photometry::{Misprint, Photometry, photometry_of},

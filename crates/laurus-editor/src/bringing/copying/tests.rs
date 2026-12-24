@@ -257,6 +257,32 @@ fn what_a_model_links_to_comes_with_it_into_a_folder_of_their_own() {
 }
 
 #[test]
+fn an_obj_comes_with_its_materials_and_their_pictures_wherever_beside_it_they_lie() {
+    let scratch = Scratch::new();
+    let chair = scratch.put(
+        "elsewhere/chair.obj",
+        b"mtllib C:\\work\\Chair.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl oak\nf 1 2 3\n",
+    );
+
+    scratch.put(
+        "elsewhere/Chair.mtl",
+        b"newmtl oak\nmap_Kd C:\\work\\oak.tif\nmap_Bump gone.png\nmap_Pr ../secret.png\n",
+    );
+    scratch.put("elsewhere/textures/oak.png", b"oak");
+    scratch.put("elsewhere/unrelated.png", b"unrelated");
+    scratch.put("secret.png", b"secret");
+
+    assert_eq!(
+        scratch.brings(&chair).expect("taken"),
+        copied(Kind::Model, "models/chair/chair.obj")
+    );
+    assert_eq!(
+        scratch.holds("game/models/chair"),
+        ["Chair.mtl", "chair.obj", "textures/", "textures/oak.png"]
+    );
+}
+
+#[test]
 fn a_link_that_leads_out_of_its_folder_refuses_the_model() {
     let scratch = Scratch::new();
     let secret = scratch.put("secret.png", b"secret");

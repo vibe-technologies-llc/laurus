@@ -205,6 +205,51 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   `a_swatch_wears_every_picture_it_names`). What glTF has in one picture and others give in two is joined texel by texel, two of
   uneven sizes being refused: roughness with metal (`rough_and_metal`), colour with what it lets through (`cut_out`).
 
+### Formats that are not glTF
+
+A model is known by its extension, however its letters are written (`EXTENSIONS_OF_MODELS` in `laurus-core`, the one list the scene, the
+runtime and the editor ask), and is the same to a scene whatever it was made in.
+
+- **What is read of another format is told as a document of glTF in memory** (`Told`, `brought/told.rs`): columns the accessors name,
+  meshes, nodes, materials, and pictures to be drawn. So all that is known of glTF's meshes and materials holds for them, and nothing in the cook asks which it was.
+- **A material of another format is a `Look`** (`brought/look.rs`): factors and pictures by what they mean, each picture with
+  the part of it that is read. `Look::told` makes it glTF's: two pictures joined into one finish, a picture of what it covers put into the colour's
+  alpha, heights turned into normals (`Drawn`, `brought/drawn.rs`), a cut where the picture lets through all or nothing. A picture in
+  blocks cannot be taken apart, so it is taken whole or left out. **One warning a material names all of it that is not shown.**
+- **A file is looked for beside the model and never outside its folder** (`Beside`, `brought/beside.rs`). What exporters write is as often a path of
+  another machine, so any tail of the path will do, then the name alone, in any case, in the folder or in those
+  exporters make (`textures`, `maps`, `<model>.fbm` and their like), then a picture of the same stem in a coding that is read
+  (`a_picture_named_by_a_path_of_another_machine_is_found_beside_the_model_and_nowhere_else`). One that is not found is
+  told and the material goes without: these files name what was never shipped more often than not.
+- **A polygon of any number of corners is cut by its ears** (`brought/polygon.rs`), hollow ones too, a square across its shorter way
+  (`a_polygon_of_any_shape_is_cut_into_triangles_that_cover_it_once_and_no_more`). One of more than `MOST_CLIPPED` corners is a fan.
+- **Normals that are not given are worked out before anything is cut** (`brought/smoothed.rs`): by smoothing groups where the file
+  has them, each face weighed by its angle, and where it says nothing of smoothness wherever two faces fold by less than 40 degrees
+  (`a_ridge_is_smooth_where_a_group_or_a_gentle_fold_says_so_and_sharp_elsewhere`).
+
+**OBJ** (`obj.rs`):
+
+- **A reader of our own.** The published ones cut every polygon as a fan, which is wrong for a hollow one, know nothing of smoothing
+  groups, and read a line at a time on one thread; what is left of the work once those are ours is a loop over lines.
+- **A scan of hundreds of megabytes is the case to be ready for**: the text is counted and then read, both in pieces on
+  all threads (`obj/scanned.rs`), into columns of the counted length, and each is let go once its corners are welded. 484 MB of 4.5
+  million triangles take 2.7 GB at the most and no more time than the same as GLB but for 10 s in 80, for it is the cook that takes both.
+- **Metres, Y up, as written**: the format says neither. A model further than a kilometre from the origin, as scans of land are, is brought back to it
+  and placed there by its node (`a_scan_far_from_the_origin_keeps_its_shape_and_one_with_colours_wears_them`).
+- **An object is a node with a mesh; where the file has none its groups are.** A mesh has a primitive for each material.
+- **What is misspelt is told with its line** (`MisspeltObj`). A corner whose normal or coordinate the file does not have goes without,
+  as writers get those wrong; one whose place is missing refuses the file.
+- **MTL's materials with `Pr`, `Pm`, `Ps`, `norm` and their pictures are taken as they are.** The older words are turned into what they
+  look like: `Ns` into the roughness whose highlight is as wide, `Ks` into how much it reflects, half being what glass does, `illum` 0 and 1 into
+  none of it (`what_an_mtl_says_the_old_way_is_a_material_as_near_as_it_can_be_said`). Blender counts `Ns` its own way and says who it is.
+  `map_Bump` holds heights with some and normals with others, so the picture itself is asked.
+- Its materials and their pictures are part of its name (`Sourced::parts`), so a changed one is cooked again
+  (`an_obj_links_to_its_materials_and_their_pictures_and_is_another_once_one_of_them_changes`), and `links_of` names them, so they are
+  watched, copied into a project with it and left out of an export as glTF's are.
+
+Blender's export of one scene as glTF is what the others are held to, corner by corner and material by material (`tests/bringing.rs`, `tests/brought`;
+`an_obj_stands_and_is_worn_as_the_gltf_of_the_same_scene`). The files carry no path and no name of who made them.
+
 ## Tidied meshes
 
 `Rough::tidied` (`tidied.rs`) makes what is kept out of what a file holds, for every mesh, with nothing to author.

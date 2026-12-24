@@ -5,6 +5,7 @@ use std::{
 };
 
 use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
+use laurus_core::is_named_as_a_model;
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
@@ -45,9 +46,9 @@ use crate::{
 
 const DEEPEST: usize = 32;
 const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 23] = [
-    "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
-    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies",
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 21] = [
+    "toml", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg", "webp", "ktx2",
+    "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies",
 ];
 
 #[derive(Debug, Default)]
@@ -90,7 +91,7 @@ struct Gathering<'a> {
 
 fn kind_of(path: &Path) -> Is {
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some("gltf" | "glb") => Is::Model,
+        _ if is_named_as_a_model(path) => Is::Model,
         Some("toml") if name_of_a_made_clip(path).is_some() => Is::MadeClip,
         Some("toml") => Is::Authored,
         Some("rhai") => Is::Script,
@@ -152,7 +153,9 @@ fn looks_like_a_file(text: &str) -> bool {
     is_plain
         && !stem.is_empty()
         && !stem.ends_with('/')
-        && EXTENSIONS_OF_FILES_A_SCRIPT_NAMES.contains(&extension.to_ascii_lowercase().as_str())
+        && (is_named_as_a_model(Path::new(text))
+            || EXTENSIONS_OF_FILES_A_SCRIPT_NAMES
+                .contains(&extension.to_ascii_lowercase().as_str()))
 }
 
 fn files_named_by(script: &str) -> BTreeSet<String> {

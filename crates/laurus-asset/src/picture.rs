@@ -229,6 +229,10 @@ impl Is {
     }
 }
 
+pub fn is_a_plain_picture(beginning: &[u8]) -> bool {
+    Is::of(beginning).is_some()
+}
+
 fn deep_png(bytes: &[u8]) -> Result<Option<Deep>> {
     let damaged = || Error::DamagedPicture { coded: Coded::Png };
     let mut reader = png_in(bytes, png::Transformations::EXPAND)?;

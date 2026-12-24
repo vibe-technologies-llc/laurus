@@ -154,12 +154,14 @@ fn a_file_is_known_by_its_extension_unless_the_manifest_says_otherwise() {
     for (file, is) in [
         ("models/tree.GLB", Sort::Model),
         ("tree.gltf", Sort::Model),
+        ("scans/rock.OBJ", Sort::Model),
         ("wind.opus", Sort::Sound),
         ("lantern.toml", Sort::Prefab),
         ("sway.rhai", Sort::Script),
         ("bark.ktx2", Sort::Picture),
         ("words.otf", Sort::Font),
         ("LICENCE", Sort::Other),
+        ("rock.mtl", Sort::Other),
     ] {
         assert_eq!(Item::of(file).is, is, "{file}");
     }

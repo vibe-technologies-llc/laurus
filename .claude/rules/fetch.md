@@ -34,7 +34,7 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 - **Poly Haven** (`poly_haven.rs`) gives models as glTF with the files each names, materials as loose maps and skies as one file, every
   file with its length and MD5. Its API is free to use by whoever names it where its work is shown, which the pane does.
 - **ambientCG** (`ambient_cg.rs`) gives materials and skies as zip archives, with a length and no digest. Its few models come as OBJ, USD
-  and Blender's files, none of which is read, so none is offered.
+  and Blender's files in one archive. The engine reads the first (`asset.md`), but nothing here takes a model out of an archive yet, so none is offered.
 - **A sky is offered in the smaller of its codings, size by size** (`skies_of`). Poly Haven gives each in both, and its Radiance HDR is
   about a quarter of its OpenEXR; what the HDR rounds away is less than what is lost as a sky is cooked into blocks (`asset.md`).
   ambientCG gives OpenEXR alone, in an archive beside what else it makes of the sky, of which the one `.exr` is taken.

@@ -6,6 +6,7 @@ mod corner;
 mod edges;
 mod further;
 mod hold;
+mod models;
 mod morph;
 mod property;
 mod rail;
@@ -32,6 +33,7 @@ pub use crate::{
         FEWEST_PIECES_OF_A_PIECE, Further, MOST_PIECES_OF_A_PIECE, MOST_TIMES_A_PIECE_BREAKS,
     },
     hold::{BYTES_OF_A_HOLD, Hold},
+    models::{EXTENSIONS_OF_MODELS, is_named_as_a_model},
     morph::{Morph, PackedShift, Shift, WORDS_OF_A_SHIFT},
     property::{MOST_PROPERTIES, PictureOf, Property, PropertyKind, SharedKind},
     rail::{MOST_POINTS, OnARail, Rail, Stretch},

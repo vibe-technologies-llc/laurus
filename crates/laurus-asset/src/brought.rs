@@ -1,14 +1,23 @@
+pub mod beside;
+pub mod drawn;
+pub mod look;
+pub mod polygon;
+pub mod smoothed;
+pub mod told;
+
 use std::path::{Path, PathBuf};
 
 use crate::{
     error::Result,
     files,
+    folder::length_and_time_of,
     gltf::{self, GltfSourced, data::Source},
     library::{Cooked, Library},
     model::{
         BYTES_OF_A_NAME, Model,
         pages::{Begun, HowFar},
     },
+    obj::{self, ObjSourced},
     plain::Plain,
     tidied::Tidied,
 };
@@ -17,6 +26,34 @@ pub trait Sourced {
     fn parts(&self) -> Vec<&[u8]>;
 
     fn made(self, path: &Path, library: &Library) -> Result<(Model, Tidied)>;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Gltf,
+    Obj,
+}
+
+impl Format {
+    fn of(path: &Path) -> Self {
+        let says = |extension: &str| {
+            path.extension()
+                .is_some_and(|said| said.eq_ignore_ascii_case(extension))
+        };
+
+        if says("obj") { Self::Obj } else { Self::Gltf }
+    }
+}
+
+pub fn stamp_of(model: &Path, linked: &Path) -> Vec<u8> {
+    let within = linked
+        .strip_prefix(model.parent().unwrap_or(Path::new("")))
+        .unwrap_or(linked);
+    let mut stamp = within.as_os_str().as_encoded_bytes().to_vec();
+
+    stamp.extend(length_and_time_of(linked));
+
+    stamp
 }
 
 fn whole(cooked: Cooked<Begun>) -> Cooked<Model> {
@@ -60,11 +97,21 @@ fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Res
         return library.model_packed_at(path, how_far);
     }
 
-    cooked_from(GltfSourced::read(path)?, path, library, how_far)
+    match Format::of(path) {
+        Format::Gltf => cooked_from(GltfSourced::read(path)?, path, library, how_far),
+        Format::Obj => cooked_from(ObjSourced::read(path)?, path, library, how_far),
+    }
 }
 
 pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
-    gltf::links_of(path)
+    if files::pack_around(path).is_some() {
+        return Ok(Vec::new());
+    }
+
+    match Format::of(path) {
+        Format::Gltf => gltf::links_of(path),
+        Format::Obj => obj::links_of(path),
+    }
 }
 
 pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
@@ -72,7 +119,10 @@ pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
         return Ok(Library::name_of_a_packed_model(path));
     }
 
-    GltfSourced::read(path).map(|sourced| name_of(&sourced))
+    match Format::of(path) {
+        Format::Gltf => GltfSourced::read(path).map(|sourced| name_of(&sourced)),
+        Format::Obj => ObjSourced::read(path).map(|sourced| name_of(&sourced)),
+    }
 }
 
 pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {

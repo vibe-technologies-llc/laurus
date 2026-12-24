@@ -4,6 +4,7 @@ use std::{
     path::{Component, Path},
 };
 
+use laurus_core::is_named_as_a_model;
 use toml::{Table, Value};
 
 use crate::{
@@ -149,7 +150,7 @@ impl Sort {
             .unwrap_or_default();
 
         match extension.as_str() {
-            "gltf" | "glb" => Self::Model,
+            _ if is_named_as_a_model(Path::new(file)) => Self::Model,
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Self::Sound,
             "toml" if name_of_a_made_clip(Path::new(file)).is_none() => Self::Prefab,
             "rhai" => Self::Script,

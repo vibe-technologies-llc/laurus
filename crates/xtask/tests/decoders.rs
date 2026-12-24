@@ -79,6 +79,10 @@ const IMPORTS: &[&str] = &[
     "a_glb_of_views_made_small_is_a_model_or_refused",
     "a_gltf_document_that_says_anything_of_views_made_small_is_a_model_or_refused",
 ];
+const OBJS: &[&str] = &["an_obj_of_any_text_is_a_model_or_refused"];
+const MATERIALS_OF_AN_OBJ: &[&str] =
+    &["materials_of_any_text_are_worn_by_an_obj_that_stands_as_it_was"];
+const PICTURES_BESIDE: &[&str] = &["a_picture_of_any_name_is_found_inside_the_folder_or_nowhere"];
 const FOLDED: &[&str] = &[
     "a_folded_mesh_of_any_bytes_holds_no_more_than_was_promised_or_is_refused",
     "a_glb_of_views_made_small_is_a_model_or_refused",
@@ -217,6 +221,14 @@ const SUBTITLES: &[&str] = &["subtitles_of_any_text_are_read_and_written_as_the_
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
+    (
+        "laurus-asset/src/brought/beside.rs",
+        TriedBy(PICTURES_BESIDE),
+    ),
+    (
+        "laurus-asset/src/brought/drawn.rs",
+        TriedBy(MATERIALS_OF_AN_OBJ),
+    ),
     ("laurus-asset/src/cube.rs", TriedBy(GRADING_TABLES)),
     ("laurus-asset/src/dds.rs", TriedBy(TEXTURES)),
     ("laurus-asset/src/files.rs", TriedBy(STORED)),
@@ -250,6 +262,12 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-asset/src/pack/sealing.rs",
         LeftOut(ReadForTestsAlone),
     ),
+    ("laurus-asset/src/obj.rs", TriedBy(OBJS)),
+    (
+        "laurus-asset/src/obj/material.rs",
+        TriedBy(MATERIALS_OF_AN_OBJ),
+    ),
+    ("laurus-asset/src/obj/scanned.rs", TriedBy(OBJS)),
     ("laurus-asset/src/packed.rs", TriedBy(STORED)),
     ("laurus-asset/src/panorama/kept.rs", TriedBy(STORED)),
     ("laurus-asset/src/panorama/openexr.rs", TriedBy(OPENEXRS)),

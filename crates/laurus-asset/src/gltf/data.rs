@@ -4,6 +4,7 @@ use laurus_core::span;
 use rayon::prelude::*;
 
 use crate::{
+    brought::drawn::Drawn,
     error::{Error, Part, Result, Unsupported},
     files,
     folder::Folder,
@@ -40,11 +41,16 @@ pub struct Source {
 
 pub struct Data<'a> {
     pub document: &'a Document,
-    folder: &'a Folder,
+    pictures: Pictures<'a>,
     buffers: Vec<Vec<u8>>,
     unpacked: Vec<Option<Vec<u8>>>,
     columns: BTreeMap<usize, Column>,
     triangles: BTreeMap<usize, Vec<u32>>,
+}
+
+enum Pictures<'a> {
+    LinkedFrom(&'a Folder),
+    Told(&'a [Drawn]),
 }
 
 struct Span<'a> {
@@ -223,7 +229,7 @@ impl<'a> Data<'a> {
 
         let mut data = Self {
             document,
-            folder,
+            pictures: Pictures::LinkedFrom(folder),
             buffers,
             unpacked: Vec::new(),
             columns: BTreeMap::new(),
@@ -249,6 +255,21 @@ impl<'a> Data<'a> {
         data.unfold()?;
 
         Ok(data)
+    }
+
+    pub const fn told(
+        document: &'a Document,
+        columns: BTreeMap<usize, Column>,
+        pictures: &'a [Drawn],
+    ) -> Self {
+        Self {
+            document,
+            pictures: Pictures::Told(pictures),
+            buffers: Vec::new(),
+            unpacked: Vec::new(),
+            columns,
+            triangles: BTreeMap::new(),
+        }
     }
 
     fn most_out_of_it(&self) -> usize {
@@ -364,10 +385,14 @@ impl<'a> Data<'a> {
             part: Part::Image,
             index,
         };
+        let folder = match self.pictures {
+            Pictures::Told(drawn) => return drawn.get(index).ok_or_else(missing)?.bytes(),
+            Pictures::LinkedFrom(folder) => folder,
+        };
         let image = self.document.images.get(index).ok_or_else(missing)?;
 
         match (&image.uri, image.buffer_view) {
-            (Some(link), _) => self.folder.fetched(link),
+            (Some(link), _) => folder.fetched(link),
             (None, Some(view)) => self.view(view).map(|(bytes, _)| bytes.to_vec()),
             (None, None) => Err(missing()),
         }

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{Heights, Pack, Plain};
+use laurus_asset::{Heights, Library, Made, Pack, Plain, imported};
 use laurus_runtime::exported;
 
 use crate::{
@@ -560,4 +560,70 @@ fn what_is_laid_along_a_curve_is_packed_with_all_it_names() {
     }
 
     assert!(made.missing.is_empty(), "{:?}", made.missing);
+}
+
+#[test]
+fn a_model_brought_in_from_another_program_is_packed_cooked_and_without_what_it_was_made_from() {
+    const BROUGHT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../laurus-asset/tests/brought");
+    const IN_A_SCENE: &str = "models/things.obj";
+    const IN_A_SCRIPT: &str = "models/things-plain.obj";
+
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::create_dir_all(project.join("models")).expect("a folder");
+
+    for file in [
+        "things.obj",
+        "things.mtl",
+        "things-plain.obj",
+        "things-plain.mtl",
+        "checks.png",
+        "rough.png",
+        "bumps.png",
+    ] {
+        fs::copy(
+            Path::new(BROUGHT).join(file),
+            project.join("models").join(file),
+        )
+        .expect("a file brought in");
+    }
+
+    fs::write(
+        project.join("first.toml"),
+        format!("{SCENE}\n[entities.things]\nmodel.file = \"{IN_A_SCENE}\"\n"),
+    )
+    .expect("a scene");
+    fs::write(
+        project.join("turns.rhai"),
+        format!("fn begins() {{\n    let other = \"{IN_A_SCRIPT}\";\n}}\n"),
+    )
+    .expect("a script");
+
+    let folders = scratch.folders();
+    let made = exported(&project, &into, &folders, &scratch.path("program")).expect("an export");
+
+    let pack = into.join("game.laurus");
+    let packed = Pack::opened(&pack).expect("the pack");
+    let named: Vec<&str> = packed
+        .names()
+        .filter(|name| name.starts_with("models/"))
+        .collect();
+
+    assert!(made.missing.is_empty(), "{:?}", made.missing);
+    assert_eq!(named, [IN_A_SCRIPT, IN_A_SCENE]);
+
+    for file in [IN_A_SCENE, IN_A_SCRIPT] {
+        let [here, there] = [
+            (project.join(file), folders.library.clone()),
+            (pack.join(file), pack.join("cooked")),
+        ]
+        .map(|(model, library)| {
+            imported(&model, &Library::in_folder(library)).expect("a cooked model")
+        });
+
+        assert_eq!([here.made, there.made], [Made::Before; 2]);
+        assert!(here.it == there.it);
+    }
 }
