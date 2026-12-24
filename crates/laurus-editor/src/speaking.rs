@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
-use laurus_runtime::{Answer, Inked, Language, Speech, SpokenIn, Stage, values_read};
+use laurus_runtime::{Answer, Inked, Language, Speech, SpokenIn, Stage, VoicedIn, values_read};
 use laurus_scene::Written;
 
 use crate::look;
@@ -23,6 +23,8 @@ pub struct Drawn {
 #[derive(Default)]
 pub struct Speaking {
     pub looked_at_in: Option<Language>,
+    pub voiced_in: Option<Language>,
+    pub voices: BTreeSet<Language>,
     pub speech: Speech,
     drawn: BTreeMap<String, Drawn>,
     drawn_at: f32,
@@ -62,6 +64,13 @@ impl Speaking {
         }
     }
 
+    pub const fn heard_in(&self) -> VoicedIn {
+        match self.voiced_in {
+            Some(language) => VoicedIn::This(language),
+            None => VoicedIn::WhatThePersonChose,
+        }
+    }
+
     pub fn says(&self, key: &str, given: &str) -> Answer {
         let values = values_read(given).unwrap_or_default();
 
@@ -79,6 +88,8 @@ impl Speaking {
         (context, points_a_pixel): (&Context, f32),
     ) {
         let speech = stage.speech_as_asked();
+
+        self.voices = stage.voice_languages();
 
         if self.speech != speech || self.drawn_at != points_a_pixel {
             self.looked_at_in = self

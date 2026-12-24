@@ -43,7 +43,7 @@ use crate::{
     panels::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
-        spoken::{Keys, what_a_key_says},
+        spoken::{Keys, voices_of_a_file, what_a_key_says},
         timeline::{said_of_a_way, told},
         tree::glyph_of,
         viewport::Sight,
@@ -1479,6 +1479,16 @@ impl Row<'_> {
             };
 
             what_a_key_says(ui, &bench.speaking, key, &given, width_of_a_label(ui));
+        }
+
+        if let Value::Text(files) = &value
+            && alike
+        {
+            for file in files.lines() {
+                if let Some(voices) = bench.files.voices_of(file) {
+                    voices_of_a_file(ui, (file, voices), width_of_a_label(ui));
+                }
+            }
         }
 
         if let Some(playing) = playing {

@@ -26,7 +26,7 @@ pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
               [--workspace name] [--views count] [--finds text] [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
-              [--plays] [--joined count] [--project] [--language code]
+              [--plays] [--joined count] [--project] [--language code] [--voices code]
               [--hub] [--crashed] [--pad name] [--clicks X,Y] [--holds X,Y] [--points X,Y]
               [--menus X,Y] [--presses key] [--types text] [--carries file@X,Y] [--drops file@X,Y]
 laurus-editor --mcp [project]
@@ -53,7 +53,8 @@ is searched for a text.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
-With --language the view speaks that language, by its code: en, pl, ar.
+With --language the view speaks that language, by its code: en, pl, ar, and with
+--voices its voices are heard in one of their own.
 With --project the settings of its project are open. With --hub the scene is not opened
 and the start is shown instead, with the projects opened before, as the editor started with
 nothing shows it. With --crashed it is asked whether to recover the scene, as after a crash, and
@@ -99,6 +100,7 @@ pub struct Stands {
     pub picks: Option<String>,
     pub script: Option<String>,
     pub language: Option<Language>,
+    pub voices: Option<Language>,
     pub plays: bool,
     pub joined: usize,
     pub project: bool,
@@ -259,6 +261,13 @@ impl Asked {
                     let asked = value()?;
 
                     stands.language =
+                        Some(understood(&asked).ok_or(Error::NoSuchLanguage { word: asked })?);
+                }
+
+                "--voices" => {
+                    let asked = value()?;
+
+                    stands.voices =
                         Some(understood(&asked).ok_or(Error::NoSuchLanguage { word: asked })?);
                 }
 
@@ -428,7 +437,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --joined 2 --project --hub --crashed --selects post --pad Stick --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --joined 2 --project --hub --crashed --selects post --pad Stick --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG --voices de").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -445,6 +454,7 @@ mod tests {
                     picks: Some("panel.colour".to_owned()),
                     script: Some("door.rhai".to_owned()),
                     language: Some("ar"),
+                    voices: Some("de"),
                     plays: true,
                     joined: 2,
                     project: true,

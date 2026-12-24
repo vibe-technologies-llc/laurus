@@ -77,6 +77,7 @@ mod timeline;
 mod together;
 mod touch;
 mod views;
+mod voiced;
 mod worn;
 
 use super::Editor;

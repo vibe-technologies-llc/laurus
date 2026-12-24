@@ -903,6 +903,10 @@ itself is `2d.md`).
   scene's, holds while the game plays too, and no person's setting changes with it. What a table lacks beside the others is said among
   the messages as it is read (`Tells`, `keys_missing_in_a_language_are_listed_among_the_messages`), which a game played
   alone keeps to itself. A table is edited as a file, and is no scene among them (`is_a_table_of_words`).
+- **A field that names a sound or a video says beneath itself which languages lie beside it**, and which of those the project has voices in do not (`OfAVoice`, `Files::voices_of`), as the Files pane says
+  of the file under the pointer and to a screen reader (`the_inspector_and_the_files_say_what_languages_lie_beside_a_voice`). A file that is the voice of another says of which. It is worked out as the files
+  are listed, off the frame. *Voices* under Display has the view heard in one of them, that of the words unless said
+  (`the_view_is_heard_in_a_language_of_its_own_and_offers_those_there_are`). The Timeline lays a cue out by the voice the view is heard in, whose length may not be that of the file named (`cutscenes.md`).
 - **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), in `SUCCESS`, each with
   a Keep: a field, a variable of a script as it runs, a part, all of the entity, and what the game made
   that the scene does not have. Three numbers go on below where the pane is narrow, never cut
@@ -1282,7 +1286,7 @@ paints a name and a way by keys, or a test there fails.
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
   [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--joined count] [--project] [--hub] [--crashed]
-  [--pad name] [--language code] [--workspace name] [--views count] [--finds text]` draws it into a file, with several entities selected where
+  [--pad name] [--language code] [--voices code] [--workspace name] [--views count] [--finds text]` draws it into a file, with several entities selected where
   `--selects` is said more than once and a material open in the inspector where it names the file of one, with a brush held over the middle of the view, a pane brought to the
   front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, by as many who join it as well, in a language of its tables,
   in a workspace, with the palette open over it and a text sought,

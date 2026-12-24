@@ -27,7 +27,7 @@ use crate::{
     look::{self, Blank, Marked, ROW},
     panels::{
         free::SETS_THE_SKY, git, inspector::material::OPENS_ITS_NODES, locks,
-        nodes::MAKES_ONE_OF_NODES,
+        nodes::MAKES_ONE_OF_NODES, spoken::what_voices_it_has,
     },
     pictured::{Look, Pictured},
 };
@@ -1017,8 +1017,14 @@ impl Files {
                         Look::Icon | Look::Picture { .. } => String::new(),
                     };
 
+                    let voices = bench
+                        .files
+                        .voices_of(&found.file)
+                        .map(|voices| format!("\n{}", what_voices_it_has(voices)))
+                        .unwrap_or_default();
+
                     ui.label(format!(
-                        "{}\n{does}{unshown}\n{in_git}\n{locked}",
+                        "{}{voices}\n{does}{unshown}\n{in_git}\n{locked}",
                         found.file
                     ));
                 });
@@ -1512,8 +1518,9 @@ fn told_of(bench: &Bench, item: &Item) -> String {
             let changed = changed_in_git(bench, &found.file)
                 .map(|changed| git::letter_of(changed).2.to_owned());
             let locked = lock_in_git(bench, &found.file).map(locks::whose);
+            let voices = bench.files.voices_of(&found.file).map(what_voices_it_has);
 
-            [Some(format!("{name}, {kind}")), changed, locked]
+            [Some(format!("{name}, {kind}")), voices, changed, locked]
                 .into_iter()
                 .flatten()
                 .collect::<Vec<_>>()

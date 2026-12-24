@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use egui::{
     Area, FontId, Frame, Id as Salt, Key, Modifiers, Order, PointerButton, Rect, Response,
     RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
-use laurus_runtime::{Lack, settings::name_of_a_language};
+use laurus_runtime::{Lack, Language, settings::name_of_a_language};
 
 use crate::{
+    files::OfAVoice,
     look::{self, Marked},
     speaking::Speaking,
 };
@@ -12,6 +15,9 @@ use crate::{
 const ROWS_OFFERED: f32 = 8.0;
 const MOST_OFFERED: usize = 200;
 const LABEL_SHARE: f32 = 0.5;
+const FILES_NAMED: usize = 5;
+const A_VOICE_IN_ANOTHER_LANGUAGE: &str =
+    "line.de.ogg beside line.ogg is heard for it where the voices are in German";
 const STEPS: [(Key, isize); 2] = [(Key::ArrowDown, 1), (Key::ArrowUp, -1)];
 
 #[derive(Clone, Copy, Default)]
@@ -250,6 +256,108 @@ pub fn languages(ui: &mut Ui, speaking: &mut Speaking) {
             &mut speaking.looked_at_in,
             Some(language),
             name_of_a_language(language),
+        );
+    }
+}
+
+pub fn voices(ui: &mut Ui, speaking: &mut Speaking) {
+    if speaking.voices.is_empty() {
+        ui.label(RichText::new("Every voice is in one language").color(look::DIM))
+            .on_hover_text(A_VOICE_IN_ANOTHER_LANGUAGE);
+
+        return;
+    }
+
+    look::choice(ui, &mut speaking.voiced_in, None, "Like the words").on_hover_text(
+        "The language the words are looked at in, and while playing the one chosen in Settings",
+    );
+    ui.separator();
+
+    for language in &speaking.voices {
+        look::choice(
+            ui,
+            &mut speaking.voiced_in,
+            Some(*language),
+            name_of_a_language(language),
+        );
+    }
+}
+
+fn named_in_a_row(languages: &[Language]) -> String {
+    languages
+        .iter()
+        .map(|language| name_of_a_language(language))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn what_voices_it_has(of: &OfAVoice) -> String {
+    match of {
+        OfAVoice::IsHeardFor { file, language } => {
+            format!("Heard for {file} in {}", name_of_a_language(language))
+        }
+
+        OfAVoice::IsThereIn { there, lacking } if lacking.is_empty() => {
+            format!("Also in {}", named_in_a_row(there))
+        }
+
+        OfAVoice::IsThereIn { there, lacking } => format!(
+            "Also in {}, not in {}",
+            named_in_a_row(there),
+            named_in_a_row(lacking)
+        ),
+    }
+}
+
+pub fn voices_of_a_file(ui: &mut Ui, (file, of): (&str, &OfAVoice), label: f32) {
+    let across = ui.available_width();
+    let (row, response) = ui.allocate_exact_size(vec2(across, look::CONTROL), Sense::hover());
+    let within = row.with_min_x(row.left() + label + look::GAP);
+    let said = what_voices_it_has(of);
+
+    look::named(ui, &response, &said);
+
+    if look::name(ui, within, &said, look::DIM) {
+        response.on_hover_text(format!("{file}: {said}"));
+    }
+}
+
+pub fn said_of_the_voices_lacking(language: Language, files: &BTreeSet<String>) -> String {
+    let named = files
+        .iter()
+        .take(FILES_NAMED)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let language = name_of_a_language(language);
+
+    match files.len().saturating_sub(FILES_NAMED) {
+        0 => format!("Not heard in {language}: {named}"),
+        more => format!("Not heard in {language}: {named} and {more} more"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::said_of_the_voices_lacking;
+
+    #[test]
+    fn voices_a_language_lacks_are_said_in_one_line_that_stays_short() {
+        let files = |count: usize| {
+            (0..count)
+                .map(|at| format!("{at}.ogg"))
+                .collect::<BTreeSet<_>>()
+        };
+
+        assert_eq!(
+            said_of_the_voices_lacking("de", &files(2)),
+            "Not heard in German: 0.ogg, 1.ogg"
+        );
+        assert_eq!(
+            said_of_the_voices_lacking("de", &files(9)),
+            "Not heard in German: 0.ogg, 1.ogg, 2.ogg, 3.ogg, 4.ogg and 4 more"
         );
     }
 }

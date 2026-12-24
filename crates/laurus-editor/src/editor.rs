@@ -50,6 +50,7 @@ use crate::{
         graph::shown_as,
         guided::begins_a_stroke,
         seats,
+        spoken::said_of_the_voices_lacking,
         viewport::{Sight, pointed_out},
     },
     passed::Passed,
@@ -246,6 +247,10 @@ impl Editor {
 
     pub const fn speaks(&mut self, language: Option<Language>) {
         self.bench.speaking.looked_at_in = language;
+    }
+
+    pub const fn is_voiced(&mut self, language: Option<Language>) {
+        self.bench.speaking.voiced_in = language;
     }
 
     pub fn shows(&mut self, shown: Option<OnShow>) {
@@ -739,6 +744,12 @@ impl Editor {
                 Level::WARN,
                 format!("{file} is asked for and was not found, and is not in the export"),
             );
+        }
+
+        for (language, files) in &exported.voices_lacking {
+            self.bench
+                .messages
+                .say(Level::WARN, said_of_the_voices_lacking(language, files));
         }
 
         self.bench.messages.say(
@@ -2505,6 +2516,7 @@ impl Overseer for Editor {
                 .stage
                 .hides_its_interface(self.bench.hides_the_interface);
             watched.stage.speaks(self.bench.speaking.spoken_in());
+            watched.stage.voiced(self.bench.speaking.heard_in());
             watched.stage.sound_at(self.bench.volumes);
             watched.stage.preview(self.memory.preview());
 
@@ -2518,6 +2530,7 @@ impl Overseer for Editor {
                 stage.shows_sketches(self.bench.shows.what_scripts_draw);
                 stage.hides_its_interface(self.bench.hides_the_interface);
                 stage.speaks(self.bench.speaking.spoken_in());
+                stage.voiced(self.bench.speaking.heard_in());
                 stage.sound_at(self.bench.volumes);
                 stage.preview(self.memory.preview());
 

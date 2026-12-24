@@ -138,6 +138,7 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
     look::submenu(ui, "Language", |ui| {
         spoken::languages(ui, &mut bench.speaking)
     });
+    look::submenu(ui, "Voices", |ui| spoken::voices(ui, &mut bench.speaking));
 }
 
 fn views(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {

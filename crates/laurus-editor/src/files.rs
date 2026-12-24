@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::Read as _,
     path::{Path, PathBuf},
@@ -13,7 +13,7 @@ use std::{
 
 use laurus_asset::files;
 use laurus_core::span;
-use laurus_runtime::{MANIFEST, is_a_table_of_words};
+use laurus_runtime::{Language, MANIFEST, beside_each, is_a_table_of_words};
 use laurus_scene::{EffectFile, MaterialFile, SharedFile, name_of_a_made_clip};
 
 use crate::glyph::Icon;
@@ -50,9 +50,28 @@ pub struct Found {
     pub file: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OfAVoice {
+    IsThereIn {
+        there: Vec<Language>,
+        lacking: Vec<Language>,
+    },
+
+    IsHeardFor {
+        file: String,
+        language: Language,
+    },
+}
+
+#[derive(Default)]
+struct Listed {
+    found: Vec<Found>,
+    voices: BTreeMap<String, OfAVoice>,
+}
+
 #[derive(Default)]
 pub struct Files {
-    found: Vec<Found>,
+    is: Listed,
     following: Option<Following>,
     roots: Vec<PathBuf>,
     revision: u64,
@@ -60,7 +79,7 @@ pub struct Files {
 
 struct Following {
     refresh: SyncSender<()>,
-    listed: Receiver<Vec<Found>>,
+    listed: Receiver<Listed>,
 }
 
 type Folders = BTreeMap<PathBuf, Option<SystemTime>>;
@@ -243,7 +262,39 @@ fn laid_over(root: &Path) -> Vec<Found> {
         .collect()
 }
 
-fn listed(roots: &[&Path]) -> (Vec<Found>, Folders) {
+fn voices_among(found: &[Found]) -> BTreeMap<String, OfAVoice> {
+    let heard = found
+        .iter()
+        .filter(|found| matches!(found.kind, Kind::Sound | Kind::Video))
+        .map(|found| found.file.clone())
+        .collect();
+    let voiced = beside_each(&heard);
+    let of_the_game: BTreeSet<Language> =
+        voiced.values().flat_map(BTreeMap::keys).copied().collect();
+
+    let named = voiced.iter().map(|(file, voices)| {
+        let (there, lacking) = of_the_game
+            .iter()
+            .partition(|language| voices.contains_key(*language));
+
+        (file.clone(), OfAVoice::IsThereIn { there, lacking })
+    });
+    let heard_for_them = voiced.iter().flat_map(|(file, voices)| {
+        voices.iter().map(move |(language, voice)| {
+            (
+                voice.clone(),
+                OfAVoice::IsHeardFor {
+                    file: file.clone(),
+                    language,
+                },
+            )
+        })
+    });
+
+    named.chain(heard_for_them).collect()
+}
+
+fn listed(roots: &[&Path]) -> (Listed, Folders) {
     let mut left = MOST_LOOKED_AT;
     let mut found = Vec::new();
     let mut seen = Folders::new();
@@ -293,7 +344,9 @@ fn listed(roots: &[&Path]) -> (Vec<Found>, Folders) {
     found.sort();
     found.dedup();
 
-    (found, seen)
+    let voices = voices_among(&found);
+
+    (Listed { found, voices }, seen)
 }
 
 impl Following {
@@ -320,7 +373,7 @@ impl Following {
                         Ok(()) | Err(RecvTimeoutError::Timeout) => {}
                     }
 
-                    let (found, folders) = {
+                    let (is, folders) = {
                         let _listing = span("list the files");
 
                         listed(&roots)
@@ -328,7 +381,7 @@ impl Following {
 
                     seen = folders;
 
-                    if send.send(found).is_err() {
+                    if send.send(is).is_err() {
                         return;
                     }
                 }
@@ -353,7 +406,7 @@ impl Following {
 impl Files {
     pub fn within(folders: &[&Path]) -> Self {
         Self {
-            found: listed(folders).0,
+            is: listed(folders).0,
             following: None,
             roots: folders.iter().map(|root| root.to_path_buf()).collect(),
             revision: a_listing(),
@@ -369,10 +422,10 @@ impl Files {
             }
         }
 
-        let (found, seen) = listed(&roots);
+        let (is, seen) = listed(&roots);
 
         Self {
-            found,
+            is,
             following: Following::start(&roots, seen),
             roots: roots.into_iter().map(Path::to_owned).collect(),
             revision: a_listing(),
@@ -385,16 +438,16 @@ impl Files {
         } else {
             let roots = self.roots.iter().map(PathBuf::as_path).collect::<Vec<_>>();
 
-            self.found = listed(&roots).0;
+            self.is = listed(&roots).0;
             self.revision = a_listing();
         }
     }
 
     pub fn follow(&mut self) {
         if let Some(following) = &self.following
-            && let Ok(found) = following.listed.try_recv()
+            && let Ok(is) = following.listed.try_recv()
         {
-            self.found = found;
+            self.is = is;
             self.revision = a_listing();
         }
     }
@@ -404,11 +457,15 @@ impl Files {
     }
 
     pub fn all(&self) -> impl Iterator<Item = &Found> {
-        self.found.iter()
+        self.is.found.iter()
     }
 
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Found> {
-        self.found.iter().filter(move |found| found.kind == kind)
+        self.is.found.iter().filter(move |found| found.kind == kind)
+    }
+
+    pub fn voices_of(&self, file: &str) -> Option<&OfAVoice> {
+        self.is.voices.get(file)
     }
 
     pub fn path_of(&self, found: &Found) -> Option<PathBuf> {
@@ -431,7 +488,7 @@ mod tests {
         files::{self, Laying},
     };
 
-    use super::{Files, Found, Kind};
+    use super::{Files, Found, Kind, OfAVoice};
 
     #[test]
     fn files_are_found_by_what_a_scene_would_call_them() {
@@ -467,6 +524,53 @@ mod tests {
         assert_eq!(files.of(Kind::Script).count(), 0);
         assert_eq!(files.of(Kind::Video).count(), 2);
         assert_eq!(files.of(Kind::Font).count(), 2);
+
+        fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_sound_says_which_languages_lie_beside_it_and_which_of_the_games_do_not() {
+        let folder = env::temp_dir().join(format!("laurus-editor-voices-{}", process::id()));
+
+        fs::create_dir_all(folder.join("said")).expect("a folder");
+
+        for file in [
+            "said/hello.ogg",
+            "said/hello.de.ogg",
+            "said/hello.fr.opus",
+            "said/bye.ogg",
+            "said/bye.de.ogg",
+            "hum.ogg",
+            "hum.low.ogg",
+        ] {
+            fs::write(folder.join(file), []).expect("a file");
+        }
+
+        let files = Files::within(&[&folder]);
+
+        assert_eq!(
+            files.voices_of("said/hello.ogg"),
+            Some(&OfAVoice::IsThereIn {
+                there: vec!["de", "fr"],
+                lacking: Vec::new(),
+            })
+        );
+        assert_eq!(
+            files.voices_of("said/bye.ogg"),
+            Some(&OfAVoice::IsThereIn {
+                there: vec!["de"],
+                lacking: vec!["fr"],
+            })
+        );
+        assert_eq!(
+            files.voices_of("said/hello.fr.opus"),
+            Some(&OfAVoice::IsHeardFor {
+                file: "said/hello.ogg".to_owned(),
+                language: "fr",
+            })
+        );
+        assert_eq!(files.voices_of("hum.ogg"), None);
+        assert_eq!(files.voices_of("hum.low.ogg"), None);
 
         fs::remove_dir_all(&folder).ok();
     }

@@ -431,6 +431,19 @@ fn one_more_than_a_scene_has_persons_for_is_told_so() {
 }
 
 #[test]
+fn whoever_joined_hears_voices_in_the_language_the_view_is_heard_in() {
+    let Some(mut driven) = Driven::joined_by_one("together-voices") else {
+        return;
+    };
+
+    driven.editor.bench.speaking.voiced_in = Some("de");
+    driven.frame(&[]);
+
+    assert_eq!(driven.stage.voices_in().asked, Some("de"));
+    assert_eq!(driven.whoever_joined().voices_in().asked, Some("de"));
+}
+
+#[test]
 fn the_network_between_them_is_changed_while_they_play() {
     let Some(mut driven) = Driven::joined_by_one("together-network") else {
         return;

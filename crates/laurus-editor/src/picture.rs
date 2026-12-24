@@ -182,6 +182,7 @@ pub fn taken(
     editor.splits(stands.views);
     editor.brings_up(stands.pane);
     editor.speaks(stands.language);
+    editor.is_voiced(stands.voices);
 
     let mut view = stage.waits_for_all_seen_from(None, size).map_err(runtime)?;
     let mut world_in = Area::whole(size);
