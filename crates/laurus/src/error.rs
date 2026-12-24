@@ -8,6 +8,17 @@ pub enum Error {
     NoScene,
     #[error("the window closed with {left} frames still to show")]
     ClosedEarly { left: u32 },
+    #[error("a film is of a cutscene or of a tape, and both were asked for")]
+    FilmOfTwoThings,
+    #[error("{word} is not how many pictures a second a film has: 24, 30 or 60")]
+    NotARate { word: String },
+    #[error("nothing could be made to hear Ctrl+C")]
+    DeafToStops {
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("the film was stopped, and nothing of it is left")]
+    FilmStopped,
     #[error("no folder was named to begin a project in")]
     NoFolder,
     #[error("no folder was named to make a pack of")]

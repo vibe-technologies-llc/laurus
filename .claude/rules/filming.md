@@ -8,12 +8,13 @@ paths:
   - "crates/laurus-video/src/writing.rs"
   - "crates/laurus-video/src/writing/**"
   - "crates/laurus-video/src/coding.rs"
+  - "crates/laurus/src/shot.rs"
 ---
 
 # A film made out of a game
 
-A cutscene or a tape (`game-tests.md`) is drawn picture by picture, each as clean as a still, into
-a WebM or a folder of pictures with their sound, by `shoots_a_film`, which knows no window and no person.
+`laurus film` draws a cutscene or a tape (`game-tests.md`) picture by picture, each as clean as a still, into
+a WebM or a folder of pictures with their sound. It goes through `shoots_a_film`, which knows no window and no person.
 
 ## Time
 
@@ -56,3 +57,9 @@ a WebM or a folder of pictures with their sound, by `shoots_a_film`, which knows
 - **SDR is BT.709 under BT.1886**, sRGB turned into it so that `Coded` reads the same light back; **HDR is HDR10** with what it
   was mastered on. The stream and the container say the same. `Coder` is held to `Converter`, its way back.
 - A folder has `000000.png` and on, PQ in sixteen bits where HDR, and `sound.wav` in floats.
+
+## Who asks
+
+- `laurus film`: the first Ctrl+C stops and leaves nothing, the second quits at once.
+
+Look at one: `laurus film arrival --size 480x270 --for 2 --out <folder>`.

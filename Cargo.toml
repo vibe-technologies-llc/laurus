@@ -154,6 +154,7 @@ laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.3", default-features = false }
+signal-hook = { version = "0.4.6", default-features = false }
 opus-rs = { version = "0.1.42", default-features = false, features = ["heap"] }
 png = { version = "0.18.1", default-features = false }
 pipewire = { version = "0.10.1", default-features = false, features = ["v0_3_49"] }

@@ -11,6 +11,8 @@ mod network;
 #[cfg(target_os = "linux")]
 mod shelved;
 #[cfg(target_os = "linux")]
+mod shot;
+#[cfg(target_os = "linux")]
 mod tested;
 #[cfg(target_os = "linux")]
 mod worded;
@@ -51,6 +53,7 @@ mod here {
         filming::{self, filming_of, grain_told},
         looking::Looking,
         shelved::{cooked, swept},
+        shot::{shot, spoken_in},
         tested::tested,
         worded::{Translating, worded},
     };
@@ -75,12 +78,7 @@ mod here {
 
         let scene = scene_asked_for(scene)?;
 
-        let mut game = Game::default();
-
-        game.world
-            .insert_resource(language.map_or(SpokenIn::WhatItIsMadeIn, SpokenIn::This));
-        game.world
-            .insert_resource(voices.map_or(VoicedIn::WhatThePersonChose, VoicedIn::This));
+        let mut game = spoken_in(language, voices);
 
         game.shows_sketches(shows == Some(OnShow::Sketches));
 
@@ -643,6 +641,8 @@ mod here {
                     deck.tape().write(&tape)?;
                 }
             }
+
+            Asked::Film(film) => shot(&film)?,
 
             Asked::Capture {
                 scene,

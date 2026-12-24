@@ -6,8 +6,9 @@ use std::{
 };
 
 use laurus_runtime::{
-    Block, Brand, Language, Latency, Lighting, MadeUp, MeetingCode, NetworkConditions, OnShow,
-    PORT, Plain, Plant, Role, SAMPLES, Sample, UpscaledBy,
+    Block, Brand, GRAIN_TOO_FINE_TO_SEE, Language, Latency, Lighting, MOST_FRAMES_UNTIL_CLEAN,
+    MadeUp, MeetingCode, NetworkConditions, OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES,
+    Sample, Shooting, Size, Subject, UpscaledBy,
     settings::{understood, understood_while_made},
 };
 
@@ -53,6 +54,9 @@ laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out fi
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler dlss|fsr|xess|laurus]
                [--lighting traced|rasterized] [--language code] [--voices code] [--graph file.txt]
+laurus film <scene> [--cutscene name | --tape file.tape] [--fps 24|30|60] [--size WxH] [--out file.webm|folder]
+            [--hdr] [--frames n] [--after seconds] [--for seconds] [--lighting traced|rasterized]
+            [--language code] [--voices code]
 laurus dlss <folder>
 laurus fsr <folder>
 laurus xess <folder>
@@ -196,6 +200,17 @@ reads and writes, what it waits for and how long it took, what was dropped and w
 each picture and buffer lives, where, and what it weighs. It is for reading, and nothing reads it
 back. With --walking it is of a frame as it is played.
 
+Film draws a cutscene of a scene, or a game written down with --tape, as a film: the game goes on by
+one picture of the film at a time, stands still until that picture is as clean as a captured one, and
+what moved past while its shutter was open is smeared as its view says. How fast the machine is changes
+nothing in it, and the same film comes out each time. The cutscene is the one of that name, the one
+that plays as the scene opens, or the first there is. It is written into a .webm, AV1 in ten bits with
+its sound in Opus, or into a folder that is new or empty, as pictures 000000.png and on with
+sound.wav beside them; nothing is left of it where it is stopped by Ctrl+C or fails. Unless told
+otherwise it has 30 pictures a second, 1920x1080 of them, and is named after the scene. With --hdr it
+is HDR10. --frames settles each picture over so many frames and no other number, --after leaves out
+its first seconds, and --for ends it after so many. A cutscene that leaves its scene ends the film.
+
 Bindings are printed as they are written in bindings.toml. Those changed for a project's game are
 in games/<its name>/bindings.toml, in the laurus folder of $XDG_CONFIG_HOME (~/.config); what
 bindings.toml of that folder says counts beneath them, for every game. For a scene the listing includes its project and actions
@@ -257,6 +272,14 @@ impl Wants {
             (Self::JoinsByCode(code), None) => Err(Error::NoRendezvous { code }),
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Film {
+    pub scene: PathBuf,
+    pub shooting: Shooting,
+    pub language: Option<Language>,
+    pub voices: Option<Language>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -377,6 +400,8 @@ pub enum Asked {
         tape: Option<PathBuf>,
     },
 
+    Film(Film),
+
     Capture {
         scene: PathBuf,
         view: Option<String>,
@@ -412,6 +437,9 @@ struct Options {
     times: bool,
     scored: bool,
     after: Duration,
+    lasts: Option<Duration>,
+    rate: Option<Rate>,
+    cutscene: Option<String>,
     shows: Option<OnShow>,
     memory: Option<u64>,
     upscaler: Option<UpscaledBy>,
@@ -456,6 +484,40 @@ impl Options {
         }
 
         Ok(self.conditions)
+    }
+
+    fn film(self, named: &str) -> Result<Film> {
+        let subject = match (self.cutscene, self.tape) {
+            (Some(_), Some(_)) => return Err(Error::FilmOfTwoThings),
+            (None, Some(tape)) => Subject::Tape(tape),
+            (cutscene, None) => Subject::Cutscene(cutscene),
+        };
+        let [width, height] = self.size.unwrap_or(SIZE_OF_A_CAPTURE);
+        let (frames, grain) = self.frames.map_or(
+            (MOST_FRAMES_UNTIL_CLEAN, Some(GRAIN_TOO_FINE_TO_SEE)),
+            |frames| (frames, None),
+        );
+
+        Ok(Film {
+            scene: scene(named),
+            shooting: Shooting {
+                subject,
+                rate: self.rate.unwrap_or(Rate::Thirty),
+                size: Size { width, height },
+                frames,
+                grain,
+                hdr: self.hdr,
+                after: self.after,
+                lasts: self.lasts,
+                lighting: self.lighting,
+                into: self.out.unwrap_or_else(|| {
+                    Path::new(Path::new(named).file_stem().unwrap_or_default())
+                        .with_extension("webm")
+                }),
+            },
+            language: self.language,
+            voices: self.voices,
+        })
     }
 }
 
@@ -551,6 +613,12 @@ fn seconds(value: &str) -> Option<Duration> {
     Duration::try_from_secs_f32(value.parse().ok()?)
         .ok()
         .filter(|seconds| *seconds <= LONGEST_PLAYED)
+}
+
+fn rate(value: &str) -> Option<Rate> {
+    Rate::ALL
+        .into_iter()
+        .find(|rate| rate.a_second().to_string() == value)
 }
 
 fn days(value: &str) -> Option<u32> {
@@ -718,6 +786,20 @@ impl Options {
                     options.after = seconds(&asked).ok_or(Error::NotSeconds { word: asked })?;
                 }
 
+                "--for" => {
+                    let asked = value()?;
+
+                    options.lasts = Some(seconds(&asked).ok_or(Error::NotSeconds { word: asked })?);
+                }
+
+                "--fps" => {
+                    let asked = value()?;
+
+                    options.rate = Some(rate(&asked).ok_or(Error::NotARate { word: asked })?);
+                }
+
+                "--cutscene" => options.cutscene = Some(value()?),
+
                 "--shows" => {
                     let asked = value()?;
 
@@ -822,7 +904,7 @@ impl Asked {
             ["rendezvous"] => Ok(Self::Rendezvous {
                 port: options.port.unwrap_or(PORT),
             }),
-            ["capture" | "views"] => Err(Error::NoScene),
+            ["capture" | "film" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),
             ["pack"] => Err(Error::NothingToPack),
             ["pack", folder] => Ok(Self::Pack {
@@ -952,6 +1034,12 @@ impl Asked {
                 scene: scene(named),
             }),
 
+            ["film", named] => {
+                let named = (*named).to_owned();
+
+                options.film(&named).map(Self::Film)
+            }
+
             ["capture", named] => Ok(Self::Capture {
                 scene: scene(named),
                 view: options.view,
@@ -1007,11 +1095,11 @@ mod tests {
     };
 
     use laurus_runtime::{
-        Aspect, Block, Latency, Lighting, MeetingCode, NetworkConditions, OnShow, PORT, Plain,
-        Plant, Role, SAMPLES, UpscaledBy,
+        Aspect, Block, GRAIN_TOO_FINE_TO_SEE, Latency, Lighting, MeetingCode, NetworkConditions,
+        OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES, Shooting, Size, Subject, UpscaledBy,
     };
 
-    use super::{Asked, Wants};
+    use super::{Asked, Film, Wants};
     use crate::error::{Error, Result};
 
     fn asked(line: &str) -> Result<Asked> {
@@ -1387,6 +1475,57 @@ mod tests {
                 into: PathBuf::from("a.png"),
             }
         );
+    }
+
+    #[test]
+    fn a_film_is_of_a_cutscene_or_of_a_tape_and_goes_by_the_scene_unless_told() {
+        let film = |line| match asked(line) {
+            Ok(Asked::Film(film)) => film,
+            _ => panic!("a film was asked for"),
+        };
+        let unasked = film("film arrival").shooting;
+        let taped = film("film arrival --tape a.tape --frames 8 --out pictures").shooting;
+
+        assert_eq!(unasked.subject, Subject::Cutscene(None));
+        assert_eq!((unasked.rate, unasked.lasts), (Rate::Thirty, None));
+        assert_eq!(unasked.grain, Some(GRAIN_TOO_FINE_TO_SEE));
+        assert_eq!(unasked.into, PathBuf::from("arrival.webm"));
+        assert_eq!(taped.subject, Subject::Tape(PathBuf::from("a.tape")));
+        assert_eq!((taped.frames, taped.grain), (8, None));
+        assert_eq!(taped.into, PathBuf::from("pictures"));
+        assert_eq!(
+            film(
+                "film arrival --cutscene Sweep --fps 24 --size 640x360 --hdr --after 1.5 --for 2 --lighting rasterized --language ar --voices de --out a.webm"
+            ),
+            Film {
+                scene: PathBuf::from("scenes/arrival.toml"),
+                shooting: Shooting {
+                    subject: Subject::Cutscene(Some("Sweep".to_owned())),
+                    rate: Rate::TwentyFour,
+                    size: Size {
+                        width: 640,
+                        height: 360
+                    },
+                    hdr: true,
+                    after: Duration::from_millis(1500),
+                    lasts: Some(Duration::from_secs(2)),
+                    lighting: Some(Lighting::Rasterized),
+                    into: PathBuf::from("a.webm"),
+                    ..unasked
+                },
+                language: Some("ar"),
+                voices: Some("de"),
+            }
+        );
+        assert!(matches!(
+            asked("film arrival --cutscene Sweep --tape a.tape"),
+            Err(Error::FilmOfTwoThings)
+        ));
+        assert!(matches!(
+            asked("film arrival --fps 25"),
+            Err(Error::NotARate { word }) if word == "25"
+        ));
+        assert!(matches!(asked("film"), Err(Error::NoScene)));
     }
 
     #[test]

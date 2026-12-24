@@ -11,6 +11,9 @@ thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+signal-hook.workspace = true
+
 [[test]]
 name = "suite"
 path = "tests/suite.rs"

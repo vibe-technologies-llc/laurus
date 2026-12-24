@@ -67,9 +67,10 @@ Choices, each with what was passed over:
   `opura`, `opus-pure` (much `unsafe`), `ropus` (C). **`kodecs-opus`** is next to weigh; symphonia's own replaces it.
 - **Video** symphonia `mkv`, **`rav1d`** at a git `rev` (safe Rust API unreleased), no assembly, raised `opt-level` in
   `dev`. `rav1d-safe` is AGPL, `dav1d` binds C.
-- **Films written** `rav1e` with `threading` alone (no `asm`, so no nasm; slow) and **`opus-rs`**, which fails
+- **Films written** `rav1e` with `threading` alone (no `asm`, so no nasm; slow, `filming.md`) and **`opus-rs`**, which fails
   vectors as a decoder but whose encoder every decoder reads. Weighed: `zenrav1e` (AGPL), `zenav1-svt`, `rusty_av1e` (young),
   `kodecs-opus` (next to weigh), `webm-muxer` (cannot say colours).
+- **Ctrl+C** `signal-hook` flags, Linux, `laurus` only: safe, its registry in the lock already.
 - **`rustix`** for compositor socket, clocks, shared memory.
 - **Pads** `evdev` and sysfs (`gilrs` links libudev); `laurus-runtime` uses it for tests only.
 - **Keymaps** `kbvm` without X11 features; `xkbcommon-rs` states no licence.
