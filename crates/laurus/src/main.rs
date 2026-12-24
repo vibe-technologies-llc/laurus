@@ -11,6 +11,8 @@ mod network;
 #[cfg(target_os = "linux")]
 mod shelved;
 #[cfg(target_os = "linux")]
+mod tested;
+#[cfg(target_os = "linux")]
 mod worded;
 
 use std::{env, error::Error as Failure, process::ExitCode};
@@ -31,10 +33,10 @@ mod here {
     };
 
     use laurus_runtime::{
-        Bound, Capture, Culled, CulledClusters, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER, Folders,
-        Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, NetworkConditions, OnShow, Opened,
-        Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step,
-        Streaming, Template, Timed, Validation, VoicedIn, account_into, block_into, captured,
+        Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
+        Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, NetworkConditions, OnShow,
+        Opened, Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage,
+        Step, Streaming, Template, Timed, Validation, VoicedIn, account_into, block_into, captured,
         definitions_written, exported, hills_into, key_of_this_person, network_played_over,
         pack_made, packed_beside, plain_into, plant_into, reference_written,
         rendezvous_of_this_person, sample_pictured, scene_asked_for,
@@ -49,6 +51,7 @@ mod here {
         filming::{self, filming_of, grain_told},
         looking::Looking,
         shelved::{cooked, swept},
+        tested::tested,
         worded::{Translating, worded},
     };
 
@@ -402,6 +405,7 @@ mod here {
                     into,
                 },
             )?,
+            Asked::Test { words } => tested(&words)?,
             Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
 
             Asked::Pack { folder, name, into } => {
@@ -530,10 +534,11 @@ mod here {
                 latency,
                 language,
                 voices,
+                tape,
             } => {
                 let scene = asked_for(scene)?;
 
-                if frames.is_some() && scene.is_none() {
+                if (frames.is_some() || tape.is_some()) && scene.is_none() {
                     return Err(Error::NoScene);
                 }
 
@@ -552,6 +557,7 @@ mod here {
                     _ => NetworkConditions::NONE,
                 };
                 let request = window_for(scene.as_deref(), &folders);
+                let deck = Deck::default();
 
                 let mut session = Session::open(&request, Validation::of_this_build(), &folders)?
                     .upscaled_by(upscaler, &folders)?
@@ -568,8 +574,14 @@ mod here {
 
                     definitions_kept_around(&scene);
 
+                    let taped_on = tape.is_some().then(|| deck.clone());
+
                     session.play(&scene, view.as_deref(), folders, move || {
                         let mut game = Game::default();
+
+                        if let Some(deck) = &taped_on {
+                            game.is_taped_on(deck);
+                        }
 
                         game.shows_sketches(shows == Some(OnShow::Sketches));
 
@@ -625,6 +637,10 @@ mod here {
                     }
                 } else {
                     session.run_under(&mut looking)?;
+                }
+
+                if let Some(tape) = tape {
+                    deck.tape().write(&tape)?;
                 }
             }
 

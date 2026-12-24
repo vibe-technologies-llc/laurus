@@ -137,6 +137,9 @@ pub enum Error {
     #[error("{failed} of what the project needs could not be cooked")]
     NotAllCooked { failed: usize },
     #[cfg(target_os = "linux")]
+    #[error("{failed} of {of} tests failed")]
+    TestsFailed { failed: usize, of: usize },
+    #[cfg(target_os = "linux")]
     #[error("{count} lacking or wrong in the tables of words")]
     WordsLacking { count: usize },
     #[cfg(target_os = "linux")]

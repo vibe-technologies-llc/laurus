@@ -5,6 +5,7 @@ paths:
   - "crates/laurus-runtime/src/rehearsal.rs"
   - "crates/laurus-runtime/src/rehearsal/**"
   - "crates/laurus-runtime/tests/rehearsing.rs"
+  - "crates/laurus/src/tested.rs"
 ---
 
 # A game's own tests
@@ -74,13 +75,14 @@ fn the_gate_opens() {
   pushed (`Tape`). It says only what changes, a line a moment, and can be written by hand.
 - **`plays` goes through one to its end, `begin_tape` comes back at once** and leaves it running under the case's own waits, which are cut at its moments, so that claims are made on the way
   (`a_tape_of_what_was_played_ends_where_the_play_did`). A second begun ends the first, and at its end everything held is let go.
-- **A `Deck` writes one of a game as it is played**, lent to every game a session makes, and the first that takes a step owns it: a tape ends where the game leaves
+- **`laurus <scene> --tape <file>` writes one of a game played in a window.** A `Deck` is lent to every game the session makes, and the first that takes a step owns it: a tape ends where the game leaves
   its first scene, since the scene after has another beginning.
 - **What is not on one**: where a pointer pointed, text that was typed, other players, and what the window and whoever makes a game have actions for. It holds up to `MOST_STEPS_OF_A_TAPE`.
 - **Played back it comes to the same but for the rounding of turning**, for what was pushed over a frame of the display is given to the step it fell in.
 
 ## What a failure says
 
-- What fell (`Fell`) says the place, the moment, the line as it is written, and what was found and wanted
-  (`a_claim_that_does_not_hold_is_told_by_its_file_its_line_both_values_and_the_moment`).
+- `laurus test [project] [name]` says a line a case, `holds` or `fails`, its file, its name and how long it played, and below it what the test printed and why it fell (`Fell`): the place, the moment, the line as it
+  is written, and what was found and wanted. It fails where one does (`a_projects_tests_are_told_a_line_a_case_and_fail_where_a_claim_does_not_hold`). A name is a file's or a case's; one word that is a
+  project's folder is the project.
 - A test that cannot be read is told as one that fails, and the others are played.

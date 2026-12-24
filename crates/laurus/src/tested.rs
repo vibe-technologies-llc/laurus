@@ -1,0 +1,69 @@
+use std::path::{Path, PathBuf};
+
+use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed};
+
+use crate::error::{Error, Result};
+
+const SET_IN_BY: &str = "    ";
+
+fn meant_by(words: &[String]) -> (PathBuf, Option<&str>) {
+    match words {
+        [] => (PathBuf::from("."), None),
+        [word] if Opened::is_at(Path::new(word)) => (PathBuf::from(word), None),
+        [name] => (PathBuf::from("."), Some(name)),
+        [project, name, ..] => (PathBuf::from(project), Some(name)),
+    }
+}
+
+fn set_in(text: &str) {
+    for line in text.lines() {
+        println!("{SET_IN_BY}{line}");
+    }
+}
+
+fn told(rehearsed: &Rehearsed) {
+    let Rehearsed {
+        file,
+        case,
+        seconds,
+        printed,
+        fell,
+    } = rehearsed;
+    let holds = if fell.is_none() { "holds" } else { "fails" };
+
+    match case {
+        Some(case) => println!("{holds}  {file}  {case}  {seconds:.1} s"),
+        None => println!("{holds}  {file}"),
+    }
+
+    for line in printed {
+        set_in(&format!("said {line}"));
+    }
+
+    if let Some(fell) = fell {
+        set_in(&fell.to_string());
+    }
+}
+
+pub fn tested(words: &[String]) -> Result<()> {
+    let (project, name) = meant_by(words);
+    let opened = Opened::at(&project)?;
+    let rehearsal = Rehearsal::of(opened, &Folders::of_this_person()?, || Ok(Game::default()))?;
+
+    let all = rehearsal.plays(name, told)?;
+    let failed = all
+        .iter()
+        .filter(|rehearsed| rehearsed.fell.is_some())
+        .count();
+
+    if failed > 0 {
+        return Err(Error::TestsFailed {
+            failed,
+            of: all.len(),
+        });
+    }
+
+    println!("all {} hold", all.len());
+
+    Ok(())
+}

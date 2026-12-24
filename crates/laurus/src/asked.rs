@@ -37,7 +37,7 @@ const COLOUR_OF_A_BLOCK: [u8; 3] = [0xd8, 0xd4, 0xcc];
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler dlss|fsr|xess|laurus]
        [--language code] [--voices code] [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
-       [--network none|good|poor|far|delay=ms,jitter=ms,lost=percent,twice=percent]
+       [--network none|good|poor|far|delay=ms,jitter=ms,lost=percent,twice=percent] [--tape file.tape]
 laurus serve <scene> [--port n] [--network ...]
 laurus rendezvous [--port n]
 laurus new <folder>
@@ -47,6 +47,7 @@ laurus check [project|scene]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code]
+laurus test [project] [name]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
@@ -133,6 +134,17 @@ is marked fuzzy. With --in what was translated is written into the tables, their
 and every line that says the same left as they are; what is still marked fuzzy is left out, and what no
 table would take is said and fails. A file is of the language it is named after, or of --language.
 With a scene in place of the project, the tables beside that scene are heeded as they are when it is played.
+
+Test plays the tests of a project with no window, no sound and no graphics device, and says which of what
+they claim does not hold, by its file and its line, with what was found, what was wanted and how many
+seconds of the game had passed. It fails where one does. A name is that of a file of tests or of one of
+its cases. Tests are scripts in the project's folder tests, or in the one project.toml names as tests:
+every function of one that takes nothing is a case, which leads the game by its actions, lets time pass
+and claims what has to be so. What a test can call beside what any script can is in what scripting prints.
+Time in them is the game's own, so they come to the same each time, however fast they run, and what the
+game saves and records meanwhile goes to a folder that is gone afterwards.
+A game played in a window with --tape is written down as what was asked of it, action by action,
+from its first scene to where it leaves it, for a test to play again with plays.
 
 Mcp lets a program that starts it, such as an AI agent, work on a project as a person does in the
 editor, over standard input and output in the Model Context Protocol: read scenes and change them
@@ -287,6 +299,10 @@ pub enum Asked {
         project: PathBuf,
     },
 
+    Test {
+        words: Vec<String>,
+    },
+
     Words {
         at: PathBuf,
         language: Option<Language>,
@@ -358,6 +374,7 @@ pub enum Asked {
         latency: Option<Latency>,
         language: Option<Language>,
         voices: Option<Language>,
+        tape: Option<PathBuf>,
     },
 
     Capture {
@@ -407,6 +424,7 @@ struct Options {
     definitions: Option<PathBuf>,
     out: Option<PathBuf>,
     from: Option<PathBuf>,
+    tape: Option<PathBuf>,
     name: Option<String>,
     samples: Option<u32>,
     number: Option<u32>,
@@ -648,6 +666,7 @@ impl Options {
 
                 "--out" => options.out = Some(value()?.into()),
                 "--in" => options.from = Some(value()?.into()),
+                "--tape" => options.tape = Some(value()?.into()),
                 "--name" => options.name = Some(value()?),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
@@ -864,6 +883,7 @@ impl Asked {
                 latency: options.latency,
                 language: options.language,
                 voices: options.voices,
+                tape: options.tape,
             }),
 
             ["dlss", from] => Ok(Self::TakeIn {
@@ -904,6 +924,10 @@ impl Asked {
 
             ["mcp", project @ ..] if project.len() <= 1 => Ok(Self::Mcp {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
+            }),
+
+            ["test", words @ ..] if words.len() <= 2 => Ok(Self::Test {
+                words: words.iter().copied().map(str::to_owned).collect(),
             }),
 
             ["words", at @ ..] if at.len() <= 1 => Ok(Self::Words {
@@ -965,6 +989,7 @@ impl Asked {
                 latency: options.latency,
                 language: options.language,
                 voices: options.voices,
+                tape: options.tape,
             }),
 
             [_, extra, ..] => Err(Error::OneWordTooMany {
@@ -976,7 +1001,10 @@ impl Asked {
 
 #[cfg(test)]
 mod tests {
-    use std::{path::PathBuf, time::Duration};
+    use std::{
+        path::{Path, PathBuf},
+        time::Duration,
+    };
 
     use laurus_runtime::{
         Aspect, Block, Latency, Lighting, MeetingCode, NetworkConditions, OnShow, PORT, Plain,
@@ -1005,6 +1033,7 @@ mod tests {
             latency: None,
             language: None,
             voices: None,
+            tape: None,
         };
 
         assert_eq!(asked("bistro").unwrap(), window("scenes/bistro.toml"));
@@ -1233,6 +1262,7 @@ mod tests {
             Ok(Asked::Window {
                 language: Some("he"),
                 voices: None,
+                tape: None,
                 ..
             })
         ));
@@ -1259,6 +1289,27 @@ mod tests {
         assert!(matches!(
             asked("capture bistro --voices klingon"),
             Err(Error::NoSuchLanguage { word }) if word == "klingon"
+        ));
+    }
+
+    #[test]
+    fn a_projects_tests_are_asked_for_by_the_project_and_by_a_name_and_a_window_is_taped() {
+        let test = |words: &[&str]| Asked::Test {
+            words: words.iter().map(|word| (*word).to_owned()).collect(),
+        };
+
+        assert_eq!(asked("test").expect("tests"), test(&[]));
+        assert_eq!(
+            asked("test walk opens").expect("tests"),
+            test(&["walk", "opens"])
+        );
+        assert!(matches!(
+            asked("test walk opens closes"),
+            Err(Error::OneWordTooMany { .. })
+        ));
+        assert!(matches!(
+            asked("yard --tape run.tape").expect("a window"),
+            Asked::Window { tape: Some(tape), .. } if tape == Path::new("run.tape")
         ));
     }
 

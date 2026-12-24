@@ -6,4 +6,5 @@ mod hosted;
 mod packed;
 mod scratch;
 mod serving;
+mod tested;
 mod worded;
