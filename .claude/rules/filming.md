@@ -9,12 +9,13 @@ paths:
   - "crates/laurus-video/src/writing/**"
   - "crates/laurus-video/src/coding.rs"
   - "crates/laurus/src/shot.rs"
+  - "crates/laurus-editor/src/filming.rs"
 ---
 
 # A film made out of a game
 
-`laurus film` draws a cutscene or a tape (`game-tests.md`) picture by picture, each as clean as a still, into
-a WebM or a folder of pictures with their sound. It goes through `shoots_a_film`, which knows no window and no person.
+`laurus film` and the Timeline draw a cutscene or a tape (`game-tests.md`) picture by picture, each as clean as a still, into
+a WebM or a folder of pictures with their sound. Both go through `shoots_a_film`, which knows no window and no person.
 
 ## Time
 
@@ -61,5 +62,9 @@ a WebM or a folder of pictures with their sound. It goes through `shoots_a_film`
 ## Who asks
 
 - `laurus film`: the first Ctrl+C stops and leaves nothing, the second quits at once.
+- **The Timeline's *Film it*** (`Ask::Film`, `Dialog::Film`) asks about unsaved changes first, since the file is what is filmed,
+  and films on a thread with a device of its own (`Filming`); the status bar says how far, the same button stops it, and closing
+  the editor stops and waits. The editor knows no game plugin, so a game with one is filmed by its own program's
+  `shoots_a_film`.
 
 Look at one: `laurus film arrival --size 480x270 --for 2 --out <folder>`.

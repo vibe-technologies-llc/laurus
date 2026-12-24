@@ -267,6 +267,21 @@ pub enum Error {
         #[source]
         source: Box<laurus_runtime::Error>,
     },
+    #[error("a film into {} is still being made", into.display())]
+    FilmGoes { into: PathBuf },
+    #[error("the film could not be begun on a thread of its own")]
+    FilmerNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that films into {} stopped before it was done", into.display())]
+    FilmerStopped { into: PathBuf },
+    #[error("the cutscene could not be filmed into {}", into.display())]
+    Filming {
+        into: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
     #[error("{named} could not be fetched")]
     Fetching {
         named: String,

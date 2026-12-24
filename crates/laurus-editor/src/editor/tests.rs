@@ -41,6 +41,7 @@ mod dropped;
 mod effecting;
 mod exporting;
 mod files;
+mod filming;
 mod flat;
 mod following;
 mod free;

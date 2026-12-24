@@ -9,7 +9,7 @@ use xtask::source::{files_under, read};
 
 const EDITOR_SOURCE: &str = "crates/laurus-editor/src";
 const OPENS_A_DEVICE: &str = "without_a_window";
-const MAY_OPEN_ONE: [&str; 3] = ["device.rs", "picture.rs", "seeing.rs"];
+const MAY_OPEN_ONE: [&str; 4] = ["device.rs", "filming.rs", "picture.rs", "seeing.rs"];
 const NOT_SOURCE: [&str; 2] = ["target", ".git"];
 
 static FOLDERS_MADE: AtomicUsize = AtomicUsize::new(0);

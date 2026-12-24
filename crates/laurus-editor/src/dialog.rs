@@ -11,7 +11,7 @@ use egui::{
 };
 use laurus_git::{Heavy, Lock, Spare, Tracks};
 use laurus_platform::Event;
-use laurus_runtime::{Namer, Template};
+use laurus_runtime::{Namer, Rate, Template};
 use laurus_scene::{Id as EntityId, Project, Windowed};
 
 use crate::{
@@ -20,6 +20,7 @@ use crate::{
     deleting::{Deleting, Goes, NamedBy},
     document::{Forgone, Grid, Kept},
     files::Kind,
+    filming::{SIZES, ToFilm},
     following::{Following, Follows},
     glyph::Icon,
     hub::{TEMPLATES, by_its_end, from_home},
@@ -45,6 +46,8 @@ pub const MAKING_AIDS: &str = "Making aids";
 pub const RENAMES_ELSEWHERE: &str = "Rename there too";
 pub const LEAVES_ELSEWHERE: &str = "Leave them";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
+pub const FILMS: &str = "Film";
+pub const FILMS_INTO: &str = "Into";
 const SHARE_FOR_WHAT_IS_FORGONE: f32 = 0.4;
 pub const MAKES_THE_EFFECT: &str = "Make the effect";
 pub const COMMITS_WHOLE: &str = "Commit whole";
@@ -76,6 +79,7 @@ pub enum Dialog {
     Export {
         typed: String,
     },
+    Film(ToFilm),
     NewBranch {
         typed: String,
     },
@@ -126,6 +130,7 @@ pub enum Answer {
     NewProject(Beginning),
     SaveAs(String),
     Export(String),
+    Film(ToFilm),
     NewBranch(String),
     Cut {
         of: Option<BTreeSet<EntityId>>,
@@ -263,6 +268,8 @@ impl Dialog {
                         typed,
                         Answer::Export,
                     ),
+
+                    Self::Film(asked) => films(ui, asked),
 
                     Self::NewBranch { typed } => named(
                         ui,
@@ -612,6 +619,69 @@ fn begins(
     });
 
     answer.or_else(|| folder.filter(|_| entered).map(given))
+}
+
+fn films(ui: &mut Ui, asked: &mut ToFilm) -> Option<Answer> {
+    headed(
+        ui,
+        "Film the cutscene",
+        "Drawn picture by picture, each as clean as a still, with its sound",
+    );
+    ui.spacing_mut().item_spacing.y = look::SMALL;
+
+    let mut entered = false;
+
+    labelled(ui, FILMS_INTO, |ui| {
+        entered = typed_path(
+            ui,
+            "A .webm, or a folder for pictures and sound",
+            &mut asked.into,
+        );
+    });
+    labelled(ui, "Size", |ui| {
+        look::segments(ui, |ui| {
+            for size in SIZES {
+                let said = format!("{}p", size.height);
+
+                look::choice(ui, &mut asked.size, size, said.as_str());
+            }
+        });
+    });
+    labelled(ui, "Pictures a second", |ui| {
+        look::segments(ui, |ui| {
+            for rate in Rate::ALL {
+                look::choice(
+                    ui,
+                    &mut asked.rate,
+                    rate,
+                    rate.a_second().to_string().as_str(),
+                );
+            }
+        });
+    });
+    labelled(ui, "HDR", |ui| {
+        look::switch(ui, &mut asked.hdr, "HDR");
+    });
+
+    if Path::new(asked.into.trim()).is_file() {
+        labelled(ui, "", |ui| {
+            let said = RichText::new("Replaces the file that is there").small();
+
+            ui.label(said.color(look::WARNING));
+        });
+    }
+
+    let is_said = asked.is_said();
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, FILMS, is_said) {
+            return Some(Answer::Film(asked.clone()));
+        }
+
+        cancels(ui)
+    });
+
+    answer.or_else(|| (entered && is_said).then(|| Answer::Film(asked.clone())))
 }
 
 pub fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) -> Response {

@@ -16,7 +16,7 @@ use self::laying::adds;
 use crate::{
     along::{Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
     aloud,
-    bench::Bench,
+    bench::{Ask, Bench},
     glyph::Icon,
     look::{self, Blank},
     panels::viewport::Sight,
@@ -35,6 +35,8 @@ pub const FITS: &str = "Fit it in the view";
 pub const ADDS: &str = "Add at the playhead";
 pub const SETS_A_KEY: &str = "Set a key of the selected lane at the playhead";
 pub const MAKES_A_CUTSCENE: &str = "Make a cutscene";
+pub const FILMS_IT: &str = "Film it into a file…";
+pub const STOPS_FILMING: &str = "Stop filming and leave nothing of it";
 pub const RULER: &str = "Moments of the cutscene";
 pub const RULER_HIGH: f32 = 20.0;
 pub const LEAST_SECONDS_ACROSS: f64 = 0.1;
@@ -155,6 +157,32 @@ fn tick(seconds: f64, between: f64) -> String {
         format!("{minutes}:{left:0wide$.digits$}")
     } else {
         format!("{seconds:.digits$} s")
+    }
+}
+
+fn films(ui: &mut Ui, bench: &mut Bench, cutscene: &Id) {
+    let is_going = bench.filming.going_into().is_some();
+    let (icon, said) = if is_going {
+        (Icon::Stop, STOPS_FILMING)
+    } else {
+        (Icon::Picture, FILMS_IT)
+    };
+
+    let is_asked = ui
+        .add_enabled_ui(!bench.filming.is_stopping(), |ui| {
+            look::icon_button(ui, icon, said).on_hover_text(said)
+        })
+        .inner
+        .clicked();
+
+    if !is_asked {
+        return;
+    }
+
+    if is_going {
+        bench.filming.stops();
+    } else {
+        bench.asks.push(Ask::Film(cutscene.clone()));
     }
 }
 
@@ -404,6 +432,8 @@ impl Timeline {
                 {
                     self.across = None;
                 }
+
+                films(ui, bench, &timeline.cutscene);
 
                 if look::icon_toggle(ui, Icon::Grid, SNAPS, self.snaps)
                     .on_hover_text(SNAPS)

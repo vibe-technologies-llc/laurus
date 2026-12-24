@@ -143,7 +143,7 @@ impl Driven {
         Self::with_a_timeline(named, ARRIVES, "arrival")
     }
 
-    fn with_a_timeline(named: &str, scene: &str, chosen: &str) -> Option<Self> {
+    pub(super) fn with_a_timeline(named: &str, scene: &str, chosen: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             fs::write(folder.join("figure.glb"), Plain::Figure.as_glb()).expect("a model");
             fs::write(folder.join("scene.toml"), scene).expect("a scene");

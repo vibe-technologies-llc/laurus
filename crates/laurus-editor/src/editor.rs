@@ -13,7 +13,7 @@ use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
     Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
     Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, Watched, Where, Wish,
-    begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
+    Wrapped, begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
     settings::{Change as Adjust, NETWORK},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
@@ -39,6 +39,7 @@ use crate::{
     face::{Face, pixels_of},
     files::Kind as FileKind,
     filing::PROJECT,
+    filming::ToFilm,
     following::{Following, Follows},
     handles::Tool,
     hub::{Album, Hub, Portrayed},
@@ -733,6 +734,65 @@ impl Editor {
         self.bench.tried(begun);
     }
 
+    fn films(&mut self, asked: &ToFilm) {
+        let Some(scene) = self
+            .bench
+            .document
+            .as_ref()
+            .map(|document| document.path().to_owned())
+        else {
+            return;
+        };
+
+        let folders = self.bench.folders.clone();
+        let begun = self.bench.filming.begins(asked, scene, folders);
+
+        self.bench.tried(begun);
+    }
+
+    fn film_of(&self, cutscene: &Id) -> Option<ToFilm> {
+        let document = self.bench.document.as_ref()?;
+        let named = document
+            .scene()
+            .entities
+            .get(cutscene)?
+            .name
+            .clone()
+            .unwrap_or_else(|| cutscene.to_string());
+        let folder = match &self.bench.project {
+            Some(opened) => opened.folder.as_path(),
+            None => document.path().parent()?,
+        };
+        let film = named.replace(['/', '\\'], "-");
+
+        Some(ToFilm::of(
+            cutscene.clone(),
+            &folder.join(format!("{film}.webm")),
+        ))
+    }
+
+    fn finishes_filming(&mut self) {
+        let Some(finished) = self.bench.filming.finishes() else {
+            return;
+        };
+
+        let Some(wrapped) = self.bench.tried(finished.outcome) else {
+            return;
+        };
+
+        let said = match wrapped {
+            Wrapped::Made(shot) => format!(
+                "Filmed {} pictures, {:.2} s, into {}",
+                shot.pictures,
+                shot.seconds,
+                finished.into.display()
+            ),
+            Wrapped::Stopped => "Stopped filming, and left nothing of it".to_owned(),
+        };
+
+        self.bench.messages.say(Level::INFO, said);
+    }
+
     fn unless_refused<Taken>(&self, asked: std::result::Result<Taken, Refused>) -> Option<Taken> {
         asked
             .inspect_err(|refused| self.bench.messages.say(Level::WARN, refused.to_string()))
@@ -906,6 +966,12 @@ impl Editor {
                     self.dialog = Some(Dialog::Export {
                         typed: String::new(),
                     });
+                }
+            }
+
+            Ask::Film(cutscene) => {
+                if self.unless_unsaved(Ask::Film(cutscene.clone())) {
+                    self.dialog = self.film_of(&cutscene).map(Dialog::Film);
                 }
             }
 
@@ -1716,6 +1782,7 @@ impl Editor {
             }
 
             Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
+            Answer::Film(asked) => self.films(&asked),
 
             Answer::CommitsTracking(tracks) => {
                 self.bench.asks.push(Ask::CommitTracking(tracks));
@@ -2384,6 +2451,7 @@ impl Overseer for Editor {
         self.bench.lets_go_of_what_is_gone();
         self.finishes_saving();
         self.finishes_exporting();
+        self.finishes_filming();
         self.follows_the_checking();
         self.bench.takes_in_what_was_fetched();
         self.hears_of_git(around.events, around.passed);

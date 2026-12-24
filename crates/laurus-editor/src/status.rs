@@ -77,6 +77,21 @@ fn going_on(ui: &mut Ui, bench: &mut Bench, told: &Told) {
     } else if let Some(into) = bench.exporting.going_into() {
         ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
         ui.add(egui::Label::new(quiet(format!("Exporting into {}", into.display()))).truncate());
+    } else if let Some(into) = bench.filming.going_into() {
+        let named = into.file_name().unwrap_or_default().to_string_lossy();
+
+        match bench.filming.share() {
+            _ if bench.filming.is_stopping() => {
+                ui.add(egui::Label::new(quiet(format!("Stopping {named}"))).truncate());
+            }
+
+            Some(share) => how_far(ui, &format!("Filming {named}"), share),
+
+            None => {
+                ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
+                ui.add(egui::Label::new(quiet(format!("Filming {named}"))).truncate());
+            }
+        }
     } else if let Some(brings) = &told.brings {
         ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
         ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());

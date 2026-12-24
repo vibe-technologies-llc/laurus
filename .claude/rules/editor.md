@@ -60,6 +60,7 @@ paths:
   (`written_again`).
 - **Export** (`Ask::Export`, `Dialog::Export`) asks about unsaved changes first and runs the runtime's `exported` on a thread
   (`Exporting`). The program copied is the `laurus` beside the editor, since the editor is no game.
+- **Filming a cutscene** goes as an export does, from the Timeline (`Ask::Film`, `Filming`, `filming.md`).
 - **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change it is written on a thread to `unsaved/` in the
   person's settings, with changed pictures and `called` renames (absent reads as none). It is offered at open and taken up as a
   deed. It goes when saved or lost on purpose.
