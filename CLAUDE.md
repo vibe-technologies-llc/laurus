@@ -72,9 +72,9 @@ traded away: a picture that is wrong is a defect, a frame that is late is a defe
   back meanwhile; no other platform is.
 
 `docs/ROADMAP.md` is the roadmap, **open work only**: it holds `Next` and points to
-`FEATURES.md`, `DEFECTS.md`, `TESTING.md` and `COST.md` beside it, each of `## Category` headings of `- [S · 0.1.0] Item`
-bullets, most to least important. The bracket is the complexity (`S`, `M`, `L`), the release the
-entry is aimed at and, where it waits on something outside this tree, `· blocked: <blocker>`.
+`FEATURES.md`, `DEFECTS.md`, `TESTING.md` and `COST.md` beside it, each of `## Category` headings of `- [S] Item`
+bullets, most to least important. The bracket is the complexity (`S`, `M`, `L`) and, where the
+entry is put off, `· deferred: <what it waits for>`. An entry is deferred or it is not; none belongs to a release.
 Drop an item as it lands, add what the work uncovers; what a landed item established goes into
 `.claude/rules/`. A file beside the roadmap exists only while it has entries.
 

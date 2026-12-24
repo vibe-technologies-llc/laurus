@@ -21,7 +21,7 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   `laurus-color` predicts as the shader writes them (`color.md`); what the compositor then does
   with the declared description is not: a capture of the hosted compositor's output, with and
   without colour management, compared the same way.
-- [L · blocked: a colorimeter] **Colour measured off the glass**, on an SDR, a wide-gamut and
+- [L · deferred: a colorimeter] **Colour measured off the glass**, on an SDR, a wide-gamut and
   an HDR display.
 - [M] **Detail that can be held to a number.** A camera path flown through a dense scene,
   scored three ways: the picture's change between neighbouring frames stays under a bound
@@ -43,7 +43,7 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   service for core dumps, which is likely what it waited for; a process that asks for no core dump would tell.
 - [M] **Benchmarks against a machine-local baseline**, timed on Wayland through presentation
   feedback rather than by leaving it.
-- [S · blocked: an NVIDIA card] **Reflex, tried** (`render.md`, *Latency*). It is built from the registry and held by
+- [S · deferred: an NVIDIA card] **Reflex, tried** (`render.md`, *Latency*). It is built from the registry and held by
   tests of its order alone. On an NVIDIA card: validation silent with it on and off, `laurus <scene> --frames 600` with
   `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
   sleep with the present wait beside it does better than its sleep alone.
@@ -68,8 +68,8 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Tools and plumbing
 
-- [M · blocked: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
+- [M · deferred: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
   `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER`
   run on every push as the hosted job runs the rest (`build.md`, *CI*).
-- [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
+- [S · deferred: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.

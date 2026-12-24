@@ -26,7 +26,7 @@ and holds what comes next.
   opening one and building no structures there.
 - [S] **Stills of large scenes clean sooner** (`scene.md`): Sponza has 6.9 steps of 255 left after the 2048 frames a capture takes at the
   most, and `valley` 1.5, after six to nine times as long as 256 took. Left: a tracer that is less noisy there, or a filter over what is left.
-- [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
+- [M · deferred: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
 - [L] **The frame graph, further.** It sorts passes, drops those nothing needs, derives every barrier and lays what a frame makes
@@ -39,23 +39,23 @@ and holds what comes next.
 - [M] **FSR 4, further** (`upscaling.md`). Left: carrying AMD's libraries with an exported game, which their
   licence allows with its notice beside them; telling the upscaler where a reflection or glass moves apart from
   its surface, by a mask; and thin wires, which neither upscaler holds together at half of each side.
-- [S · blocked: an NVIDIA card] **NVIDIA's DLSS and DLAA, tried** (`upscaling.md`, *What has not been tried*). They are
+- [S · deferred: an NVIDIA card] **NVIDIA's DLSS and DLAA, tried** (`upscaling.md`, *What has not been tried*). They are
   built and tested up to the card. Left: running the slats and the walk on one, which tell whether the signs, the depth
   and the pre-exposure are right; its cost and its distance from the reference beside FSR's; whether validation is silent
   about it; and whether its version is told. A game exported with its library owes NVIDIA's marks, credits and notices,
   which exporting does not check.
-- [M · blocked: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, a second
+- [M · deferred: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, a second
   `Denoiser` behind the seam our `Filters` sit behind (`render.md`, *Behind a seam*), already first in the order on
   NVIDIA's cards and refused there as not taken in. Left: its library taken in and run through NGX as DLSS's is
   (`upscaling.md`); a pass handing it the guides its way (specular albedo from `specularShareOf`, normals
   and roughness, linear depth, the distance of mirrored paths on every pixel) and the noisy light composed; the
   upscaler set aside while it runs and its menus saying so; and a card to try it on.
-- [M · blocked: an NVIDIA card] **NVIDIA's frame generation** (DLSS FG): a frame between each two on NVIDIA's cards, as
+- [M · deferred: an NVIDIA card] **NVIDIA's frame generation** (DLSS FG): a frame between each two on NVIDIA's cards, as
   FSR's is on the others, through NVIDIA's Streamline, whose frame generation runs on Vulkan, with Reflex beside it as it
   asks.
 - [S] **XeSS, further** (`upscaling.md`). Left: running it on an Intel card, whose path through the driver's store and
   the configuration manager has not been; and the slats test moving, which XeSS passes at 0.152 against 0.16.
-- [M · blocked: the Windows backend] **Intel's frame generation** (XeFG): the 3.0.2 SDK offers it for Direct3D 12 alone,
+- [M · deferred: the Windows backend] **Intel's frame generation** (XeFG): the 3.0.2 SDK offers it for Direct3D 12 alone,
   through a swapchain of its own.
 - [M] **FSR frame generation, further** (`upscaling.md`, *Frame generation*). It runs on 3.1.6. Left: 4.0.2, which
   is refused on RADV until AMD writes valid SPIR-V or Mesa takes storage images of 16-bit floats, then held
@@ -65,13 +65,13 @@ and holds what comes next.
 - [S] **Grain as a look, further** (`color.md`). Left: looking at it in a window on a real display, in HDR and between generated frames; keeping
   it off what glows a little under white, as the shade of a lantern, where a traced picture has none; and off the pictures of single passes a
   person opens to look inside.
-- [M · 0.1.0] **A meadow walked through as clean as it was** (`render.md`): its blades are blurred by the wide gather on the move, so its walked error is
+- [M] **A meadow walked through as clean as it was** (`render.md`): its blades are blurred by the wide gather on the move, so its walked error is
   still above what it was before reuse, and gathering more sharply gives half as many specks again. The aisle of `intel-sponza` has more specks walked too, most of them lit threads beside dark folds.
-- [S · 0.1.0] **The bakery's frame as cheap as before reuse**: 19.4 to 19.9 ms where it was 14.6 at 1280x720 on an RX 9070 XT, for a view that looks through a
+- [S] **The bakery's frame as cheap as before reuse**: 19.4 to 19.9 ms where it was 14.6 at 1280x720 on an RX 9070 XT, for a view that looks through a
   shop window now pays for the light on its panes. `render.md` has what was tried: sharing lamps or paths every other frame saves 0.5 ms and costs light in a dim room.
 - [S] **A weave lit by one lamp far aside keeps its light** (`render.md`): it has 0.63 to 0.83 of it, by the estimate of how each thread faces the light
   (`answeredAgainstTheFlat`), without which it is whole.
-- [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
+- [M · deferred: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
   the same seam (`render.md`, *Behind a seam*), already first in the order on AMD's cards and kept from them as
   shipped for Direct3D 12 alone: FSR SDK 2.4 carries Ray Regeneration 1.2.1 for it and Windows 11 alone, on an RX
   9000 or later. Once a Vulkan one exists: its library taken in, pinned and loaded as FSR's is (`upscaling.md`), and a
@@ -227,7 +227,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   toes go into the riser; and figures no one sees, which ask for the ground as those in view do.
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
   points, and not corrected (`motion.md`).
-- [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
+- [S · deferred: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
 - [M] **Shelter from the wind, further** (`physics.md`): a leaf that a clip swings within a model without a solid shelters as it rests, since a clip is
@@ -287,7 +287,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **AV1 on cards that show what they refer to** (`video.md`): a device whose decoder writes the picture shown over the one
   later pictures refer to is left to rav1d.
 - [S] **Films with no colour on the card** (`video.md`): monochrome AV1 goes to rav1d.
-- [S · blocked: RADV tells no status of a decode] **Damage told by the card** (`video.md`): damage inside a tile ends a film
+- [S · deferred: RADV tells no status of a decode] **Damage told by the card** (`video.md`): damage inside a tile ends a film
   decoded by rav1d, and on the card the film plays on wrong until its next key picture. The status of a decode asked for where
   the queue offers it would hand such a film to rav1d.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
@@ -299,7 +299,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   sign whose words are in every language, lit and mirrored as anything that glows is, pressed by looking at it, and closed where nobody sees it.
 - [S] **Keys whose letters no font here can draw** (`interface.md`, *Words that name a key*): they keep their name on a board of the United States unless the project names a font for their script.
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
-- [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
+- [S] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
 - [S] **A pen's cursor by the game's own picture** (`interface.md`, *The pointer*): a `pointer` draws a mouse's alone, and a pen's is always a shape of the system.
@@ -400,18 +400,18 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **More than one window.** A second window is a connection of its own, which already works. As one process with several, the seam's
   events must say which window they are of, the backend's state must part into the connection with its seats and each window's own, the
   renderer must part into the card with its pipelines and each window's swapchain and history, and the editor needs a face for each.
-- [L · blocked: a Windows machine] **Windows.** A window and events backend, a sound backend,
+- [L · deferred: a Windows machine] **Windows.** A window and events backend, a sound backend,
   the swapchain's colour space described the Windows way, the upscaler DLLs loaded directly,
   and the workspace cross-checked from Linux before each push.
-- [L · blocked: Windows shipped, and a Mac] **macOS**, considered after Linux and Windows: a window, events, sound and a screen reader behind the seams there are, and Vulkan over Metal by a layer. To be weighed first: what such a layer has of
+- [L · deferred: Windows shipped, and a Mac] **macOS**, considered after Linux and Windows: a window, events, sound and a screen reader behind the seams there are, and Vulkan over Metal by a layer. To be weighed first: what such a layer has of
   what `render.md` asks of a device, ray tracing above all, against *Probes filled without ray tracing*.
-- [L · blocked: Windows shipped, and devices] **Android and iOS**, considered last: touch as a way to play and to press what a menu holds, a game that is put aside and taken up again at any moment, memory and heat of a telephone, and packages each store
+- [L · deferred: Windows shipped, and devices] **Android and iOS**, considered last: touch as a way to play and to press what a menu holds, a game that is put aside and taken up again at any moment, memory and heat of a telephone, and packages each store
   takes. The editor stays on a desk. Lit by raster, so it waits for *Probes filled without ray tracing*; iOS shares its layer with macOS.
-- [M · blocked: the Windows backend] **DirectStorage on Windows.** What is loaded is read through it there, batched past the
+- [M · deferred: the Windows backend] **DirectStorage on Windows.** What is loaded is read through it there, batched past the
   file cache and into memory the graphics card copies from, behind the seam `laurus-asset` reads files through, so nothing above
   knows. To decide: what becomes of the digests and the LZ4 blocks of a pack (`asset.md`), which are checked and undone on the
   processor today, and whether it may write straight into memory shared with Vulkan, since it knows Direct3D 12 alone.
-- [S · blocked: the Windows backend and XeLL for Vulkan] **Intel's XeLL.** The XeSS SDK (3.0.2) ships its low latency for
+- [S · deferred: the Windows backend and XeLL for Vulkan] **Intel's XeLL.** The XeSS SDK (3.0.2) ships its low latency for
   Direct3D 12 alone, so laurus, drawing through Vulkan, cannot call it anywhere yet (`render.md`, *Latency*). Once Intel
   ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
   as FSR's and XeSS's are (`upscaling.md`).

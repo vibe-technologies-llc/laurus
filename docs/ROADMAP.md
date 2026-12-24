@@ -15,9 +15,8 @@ of its own.
 
 ## Reading an entry
 
-`- [M · 0.1.0] text` or `- [L · blocked: a Windows machine] text`: complexity first, then the
-release the entry is aimed at, then the blocker when there is one. An entry with no release is
-not scheduled yet.
+`- [M] text` or `- [L · deferred: a Windows machine] text`: complexity first, then, where the entry is put off, `deferred` and
+what it waits for. An entry is deferred or it is not: none belongs to a release, and one that is not deferred may be taken at any time.
 
 | Complexity | Meaning |
 |---|---|
