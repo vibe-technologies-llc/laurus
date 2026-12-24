@@ -7,7 +7,7 @@ use bevy_ecs::{
     component::Component,
     entity::Entity,
     hierarchy::ChildOf,
-    query::With,
+    query::{Or, With},
     system::{Commands, Query, Res, ResMut},
 };
 use laurus_scene::Clock;
@@ -27,6 +27,17 @@ const AT_ONCE: f64 = 0.0;
 #[derive(Clone, Copy, Debug, Default, Component)]
 pub struct SleepsOn;
 
+#[derive(Clone, Copy, Debug, Default, Component)]
+pub struct LiesTillAllHaveCome;
+
+type WhatSlept = Or<(With<SleepsOn>, With<LiesTillAllHaveCome>)>;
+
+#[derive(Clone, Copy, Debug)]
+struct Come {
+    any: bool,
+    all: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Drowsy {
     body: RigidBodyHandle,
@@ -44,6 +55,29 @@ struct Met<'a> {
     pair: &'a ContactPair,
     other: ColliderHandle,
     faces: f64,
+}
+
+impl Come {
+    fn among(physics: &Physics, slept: &Query<'_, '_, &Embodied, With<SleepsOn>>) -> Self {
+        slept.iter().fold(
+            Self {
+                any: false,
+                all: true,
+            },
+            |come, embodied| {
+                let is_whole = physics.is_whole(embodied.body);
+
+                Self {
+                    any: come.any || is_whole,
+                    all: come.all && is_whole,
+                }
+            },
+        )
+    }
+
+    const fn is_to_be_felt(self, do_any_lie: bool) -> bool {
+        self.any || (self.all && do_any_lie)
+    }
 }
 
 impl<'a> Met<'a> {
@@ -205,13 +239,31 @@ impl Physics {
 }
 
 pub fn what_slept_finds_what_it_lay_on(
+    mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
     clock: Res<'_, Clock>,
     slept: Query<'_, '_, &Embodied, With<SleepsOn>>,
+    lying: Query<'_, '_, (Entity, &Embodied), With<LiesTillAllHaveCome>>,
     shards: Query<'_, '_, (Entity, &Shard, &ChildOf)>,
 ) {
-    if !slept.iter().any(|embodied| physics.is_whole(embodied.body)) {
+    let mut lies = Vec::new();
+
+    for (entity, embodied) in &lying {
+        if physics.is_asleep(embodied) {
+            lies.push(embodied.body);
+        } else {
+            commands.entity(entity).remove::<LiesTillAllHaveCome>();
+        }
+    }
+
+    let has_come = Come::among(&physics, &slept);
+
+    if !has_come.is_to_be_felt(!lies.is_empty()) {
         return;
+    }
+
+    for body in lies {
+        physics.world.wake_up(body, true);
     }
 
     let kept_apart = KeptApart::now(&clock, &shards, physics.plane);
@@ -223,11 +275,18 @@ pub fn what_slept_finds_what_it_lay_on(
 pub fn what_slept_sleeps_on(
     mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
-    slept: Query<'_, '_, (Entity, &Embodied, &Moving), With<SleepsOn>>,
+    slept: Query<'_, '_, &Embodied, With<SleepsOn>>,
+    lying: Query<'_, '_, (Entity, &Embodied, &Moving), WhatSlept>,
 ) {
+    let has_come = Come::among(&physics, &slept);
+
+    if !has_come.is_to_be_felt(!lying.is_empty()) {
+        return;
+    }
+
     let mut lay_still = Vec::new();
 
-    for (entity, embodied, moving) in &slept {
+    for (entity, embodied, moving) in &lying {
         let handle = embodied.body;
 
         let Some(body) = physics
@@ -238,15 +297,27 @@ pub fn what_slept_sleeps_on(
         else {
             continue;
         };
+        let lies = body.is_dynamic() && *moving == Moving::default();
+        let mut entity = commands.entity(entity);
 
-        if body.is_dynamic() && *moving == Moving::default() {
+        entity.remove::<SleepsOn>();
+
+        if lies {
             lay_still.push(handle);
         }
 
-        commands.entity(entity).remove::<SleepsOn>();
+        if lies && !has_come.all {
+            entity.insert(LiesTillAllHaveCome);
+        } else {
+            entity.remove::<LiesTillAllHaveCome>();
+        }
     }
 
-    let sleepers = physics.borne_among(lay_still);
+    let sleepers = if has_come.all {
+        physics.borne_among(lay_still)
+    } else {
+        lay_still
+    };
 
     if sleepers.is_empty() {
         return;

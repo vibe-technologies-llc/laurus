@@ -7,8 +7,8 @@ use laurus_scene::{Clock, Place, Scene, Whole, Wind};
 use toml::Table;
 
 use super::{
-    A_SIXTIETH, FAST, Lies, RATES, back_from, begun, begun_lifted_by, begun_numbered_after, entity,
-    lie, scene_of, section,
+    A_SIXTIETH, FAST, Lies, RATES, WALL, back_from, back_knowing, begun, begun_lifted_by,
+    begun_numbered_after, entity, id, knows_the_pieces_of, lie, scene_of, section,
 };
 use crate::{
     breaking::MOST_LOOSE_PIECES,
@@ -23,6 +23,8 @@ const STEPS_INTO_A_FALL: u64 = 20;
 const STEPS_TILL_ALL_HAVE_MET: u64 = 200;
 const LIFTED_BY_MILLIMETRES: [u32; 1] = [0];
 const HEAPED_IN_A_ROW: usize = 3;
+const STEPS_TILL_THE_OTHER_MODEL_IS_READ: u64 = 30;
+const METRES_THE_CRATES_FALL_ONTO_THE_WALLS_FROM: f64 = 8.0;
 
 const GROUND: &str = r#"
 laurus = "scene"
@@ -575,6 +577,53 @@ fn a_heap_asleep_when_it_was_saved_sleeps_on_where_it_lay_to_the_bit() {
         for back in [&mut back, &mut back_again] {
             is_every_one_asleep_as_it_lay(back, &lay);
         }
+    }
+}
+
+fn walls_and_crates_in_one_heap() -> Scene {
+    let mut scene = WALLS.on(GROUND);
+
+    let crates = CRATES_IN_SPLINTERS.on(GROUND).entities;
+
+    for (nth, mut whole) in crates
+        .into_iter()
+        .filter(|(written, _)| written.as_str() != "ground")
+        .map(|(_, whole)| whole)
+        .enumerate()
+    {
+        let mut place = whole.part::<Place>().expect("it stands somewhere");
+
+        place.at[1] += METRES_THE_CRATES_FALL_ONTO_THE_WALLS_FROM;
+        whole.put(&place);
+        scene.entities.insert(id(&format!("crate-{nth}")), whole);
+    }
+
+    scene
+}
+
+#[test]
+fn a_heap_of_two_models_sleeps_on_where_it_lay_whichever_of_them_is_read_last() {
+    let scene = walls_and_crates_in_one_heap();
+    let mut game = begun(&scene);
+
+    assert!(sleeps_by(&mut game, STEPS_TILL_A_HEAP_SLEEPS).is_some());
+
+    let lay = lie(&mut game);
+    let saved = section(&mut game, &scene);
+
+    for are_walls_last in [false, true] {
+        let is_first = |file: &str| (file != WALL) == are_walls_last;
+        let mut back = back_knowing(is_first, &saved, &scene, steps(&game));
+
+        goes_on(&mut back, STEPS_TILL_THE_OTHER_MODEL_IS_READ);
+
+        let slept_alone = sleeping(&mut back);
+
+        knows_the_pieces_of(&mut back, &scene, |file| !is_first(file));
+
+        assert!(slept_alone > 50 && slept_alone < lay.len(), "{slept_alone}");
+
+        is_every_one_asleep_as_it_lay(&mut back, &lay);
     }
 }
 

@@ -84,6 +84,10 @@ at once in the next, so no contact is solved and none moves by a bit. An island 
 - **They wake as any body does.** One given speed is awake from the start, and so is one that nothing bears any more, as where the
   scene edited since has no table: what is borne is followed upward from what bears by itself (`borne_among`), so pieces that only lean on
   one another do not hang in the air (`a_heap_asleep_whose_table_the_scene_no_longer_has_falls_once_it_is_loaded`).
+- **The sleepers of one save wait for one another.** One whose form is not made yet is no body to touch, and what lay on it would fall
+  through. Until the last is whole, those that are lie asleep whether borne or not (`LiesTillAllHaveCome`); with each that comes all of
+  them are felt out anew together, and what nothing bears falls once the last has come. One struck or sent off meanwhile goes, and is
+  not halted later. While a model is never found, what was loaded lies as it did until something touches it.
 - **Solids are handed to rapier in the order of their entities' numbers** (`by_number`), never in that of a hash: the order says how a
   heap falls, and one more resource in the world moves every entity's number by one. Numbers given back and given out in another order still draw
   another heap.

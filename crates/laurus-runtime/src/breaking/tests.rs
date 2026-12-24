@@ -136,9 +136,17 @@ fn cuts_of(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
 }
 
 fn knows_its_pieces(game: &mut Game, scene: &Scene) {
+    knows_the_pieces_of(game, scene, |_| true);
+}
+
+fn knows_the_pieces_of(game: &mut Game, scene: &Scene, is_known: impl Fn(&str) -> bool) {
     let workshop = Workshop::opened();
 
     for (dress, cuts) in cuts_of(scene) {
+        if !is_known(&dress.file) {
+            continue;
+        }
+
         let plain = if dress.file == WALL {
             Plain::Wall
         } else {
@@ -267,13 +275,22 @@ pub fn section(game: &mut Game, scene: &Scene) -> Table {
 }
 
 pub fn back_from(section: &Table, scene: &Scene, steps: u64) -> Game {
+    back_knowing(|_| true, section, scene, steps)
+}
+
+fn back_knowing(
+    is_known: impl Fn(&str) -> bool,
+    section: &Table,
+    scene: &Scene,
+    steps: u64,
+) -> Game {
     let mut back = Game::default();
 
     let changed = changes_in(section, back.registry())
         .and_then(|changes| changes.made_to(scene.clone()))
         .expect("a scene");
 
-    knows_its_pieces(&mut back, scene);
+    knows_the_pieces_of(&mut back, scene, is_known);
     back.fill(&changed).expect("it is filled");
     comes_back_in(&mut back.world, section);
     back.world.resource_mut::<Clock>().steps = steps;
