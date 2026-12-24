@@ -129,7 +129,7 @@ mod tests {
         let kept_apart = KeptApart::over_steps_of(STEP, plane);
         let mut physics = Physics::default();
 
-        physics.plane = plane;
+        physics.is_laid_in(plane);
 
         let [wide, high, deep] = HALF_A_PLANK;
         let mut plank = RigidBodyBuilder::dynamic()

@@ -212,6 +212,10 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
   its own is packed into the collider (`thinned_to`, `volume_of`,
   `a_thing_as_thin_as_paper_stands_and_weighs_as_it_is_written`).
+- **Contacts spring twice as fast as in 3D** (`contacts_felt_in`, `TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS`), 60 times a second, which is a quarter of the turns the solver takes and as stiff as those can follow. A contact in
+  rapier is a spring as stiff as the lighter of the two is heavy, so what is light is sunk into by as many times a fixed depth as what it bears is heavier than it is: 0.3 mm at the 30 rapier has, and a quarter
+  of that here (`what_is_light_is_sunk_into_by_what_lies_on_it_a_quarter_as_far_in_a_plane`). A chip under a wall lay 11 mm deep in it, which is seen from the side, where nothing hides it. In 3D it is left as rapier has it, as
+  vehicles and boats are tuned to that.
 - **A piece of what broke is solid as its silhouette**, drawn out in the same way, since a thing in a flat scene is cut from front to back (*In a flat scene* in
   `breaking.md`).
 - **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it as its `feels` says (*How tiles

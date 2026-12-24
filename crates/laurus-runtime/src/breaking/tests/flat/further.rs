@@ -16,8 +16,7 @@ use crate::{
 };
 
 const WHILE_PIECES_TUMBLE: u64 = 150;
-const NUMBERED_AFTER: [usize; 4] = [0, 1, 5, 11];
-const MOST_THE_SMALLER_SINK_AT_REST: f64 = 0.015;
+const NUMBERED_AFTER: [usize; 6] = [0, 1, 2, 4, 5, 11];
 
 fn breaking_on(mut scene: Scene, further_over: f32) -> Scene {
     for entity in scene.entities.values_mut() {
@@ -129,10 +128,7 @@ fn pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_ener
         let sunk = deepest_sunk(&mut game, "dropped");
 
         assert!(smaller_pieces(&mut game, "dropped", 28).len() > 3);
-        assert!(
-            sunk < MOST_THE_SMALLER_SINK_AT_REST,
-            "{sunk} numbered after {before}"
-        );
+        assert!(sunk < MOST_SUNK_AT_REST, "{sunk} numbered after {before}");
     }
 }
 

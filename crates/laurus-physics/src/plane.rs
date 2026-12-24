@@ -10,7 +10,7 @@ use rapier3d_f64::{
     parry::shape::TriMeshFlags,
     prelude::{
         Collider, EventHandler, LockedAxes, Pose, RigidBody, RigidBodyHandle, Rotation,
-        SharedShape, Vector,
+        SharedShape, SpringCoefficients, Vector,
     },
 };
 
@@ -26,6 +26,7 @@ const METRES_THROUGH_THE_PICTURE_LEFT_BE: f64 = 1e-12;
 const METRES_A_SECOND_THROUGH_THE_PICTURE_LEFT_BE: f64 = 1e-12;
 const METRES_SHOWN_OF_WHAT_GOES_ON: f64 = 1e-3;
 const LEAST_SHARE_OF_A_SILHOUETTE_SEEN: f64 = 1e-3;
+const TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS: f64 = 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plane {
@@ -40,6 +41,19 @@ pub struct Flattened<'w, 's> {
 impl Flattened<'_, '_> {
     pub fn plane(&self) -> Option<Plane> {
         self.flat.iter().next().map(Plane::of)
+    }
+}
+
+pub fn contacts_felt_in(plane: Option<Plane>) -> SpringCoefficients<f64> {
+    let in_space = SpringCoefficients::contact_defaults();
+
+    if plane.is_some() {
+        SpringCoefficients {
+            natural_frequency: TIMES_A_SECOND_A_CONTACT_IN_A_PLANE_SPRINGS,
+            ..in_space
+        }
+    } else {
+        in_space
     }
 }
 
@@ -377,4 +391,80 @@ pub fn prism(corners: &[DVec2], half_as_deep: f64) -> Option<SharedShape> {
         .collect();
 
     SharedShape::convex_hull(&points)
+}
+
+#[cfg(test)]
+mod tests {
+    use rapier3d_f64::prelude::{ColliderBuilder, RigidBodyBuilder, Vector};
+
+    use super::Plane;
+    use crate::{apart::KeptApart, physics::Physics};
+
+    const STEP: f64 = 1.0 / 60.0;
+    const STEPS: usize = 240;
+    const HALF_A_CHIP: f64 = 0.05;
+    const HALF_A_BLOCK: [f64; 3] = [0.6, 0.2, 0.2];
+    const CHIP_WEIGHS: f64 = 1.0;
+    const BLOCK_WEIGHS: f64 = 80.0;
+
+    fn sunk_into_two_chips_under_a_heavy_block(plane: Option<Plane>) -> f64 {
+        let kept_apart = KeptApart::over_steps_of(STEP, plane);
+        let mut physics = Physics::default();
+
+        physics.is_laid_in(plane);
+        physics.world.integration_parameters.dt = STEP;
+        physics.world.insert_collider(
+            ColliderBuilder::cuboid(5.0, 0.5, 5.0).translation(Vector::Y * -0.5),
+            None,
+        );
+
+        let mut put = |half: [f64; 3], at: Vector, kilograms: f64| {
+            let mut body = RigidBodyBuilder::dynamic().translation(at).build();
+
+            if plane.is_some() {
+                Plane::holds(&mut body);
+            }
+
+            let [wide, high, deep] = half;
+
+            physics
+                .world
+                .insert(
+                    body,
+                    ColliderBuilder::cuboid(wide, high, deep).mass(kilograms),
+                )
+                .0
+        };
+
+        let [_, chip] = [-0.5, 0.5].map(|along| {
+            put(
+                [HALF_A_CHIP; 3],
+                Vector::new(along, HALF_A_CHIP, 0.0),
+                CHIP_WEIGHS,
+            )
+        });
+        let [_, half_as_high, _] = HALF_A_BLOCK;
+        let lies_at = 2.0 * HALF_A_CHIP + half_as_high;
+        let block = put(HALF_A_BLOCK, Vector::new(0.0, lies_at, 0.0), BLOCK_WEIGHS);
+
+        for _ in 0..STEPS {
+            physics.goes_a_step(&kept_apart, &());
+        }
+
+        let [chip, block] = [chip, block].map(|body| physics.world.bodies[body].translation().y);
+
+        half_as_high + HALF_A_CHIP - (block - chip)
+    }
+
+    #[test]
+    fn what_is_light_is_sunk_into_by_what_lies_on_it_a_quarter_as_far_in_a_plane() {
+        let in_space = sunk_into_two_chips_under_a_heavy_block(None);
+        let in_a_plane = sunk_into_two_chips_under_a_heavy_block(Some(Plane { falls: true }));
+
+        assert!((0.008..0.014).contains(&in_space), "{in_space}");
+        assert!(
+            (0.2..0.3).contains(&(in_a_plane / in_space)),
+            "{in_a_plane}"
+        );
+    }
 }

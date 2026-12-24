@@ -259,7 +259,8 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   (`a_blow_told_at_another_depth_reaches_the_pieces_it_is_seen_at`). A piece is drawn at the depth it had in the whole and stays there.
 - **Seen from above there is no foot to hold by**: with `holds_below` above nothing, only what the blow reaches comes loose and the rest stays where it is
   (`seen_from_above_pieces_slide_to_rest_and_what_no_blow_reached_stays`).
-- **They come to rest as in 3D**, within a millimetre of one another as they part and 6 mm as they lie, and no step gives them more speed than
+- **They come to rest as in 3D**, within a millimetre of one another as they part and 5 mm as they lie, however small they are and however they are numbered (`physics.md`, *In a flat scene*, on how
+  contacts spring there), and no step gives them more speed than
   gravity does but for half a hundredth of the fall, which is what pressing them apart after the crash may give
   (`what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_beside_one_another`), and the same to the bit at every frame rate
   (`what_breaks_in_a_plane_lies_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`).
@@ -267,12 +268,12 @@ same place and press each other apart. So nothing there is cut in depth. A 3D sc
   presses them together at an arm of 4 mm (`METRES_A_ROLLING_PIECE_IS_HELD_BACK_BY`), as ragged edges that crush are. A piece that lies on a ball touches it at one place and
   rocks there, and rapier gives such rocking 2 % more energy a step than it takes: over the four turns of a step a contact keeps the arms it had as the step began. So one
   nudged swung ever wider instead of coming to rest, and kept the heap around it awake for as long as it lay there
-  (`a_piece_nudged_on_a_ball_rests_there_where_anything_else_swings_ever_wider`). Of 49 ways of numbering the same entities all rest within 230 steps, where two took over
+  (`a_piece_nudged_on_a_ball_rests_there_where_anything_else_swings_ever_wider`). Of 49 ways of numbering the same entities all rest within 250 steps, where two took over
   1200 (`a_heap_about_a_ball_comes_to_rest_however_its_things_are_numbered`). Only pieces are held back, so a barrel rolls in a plane as far as it does in 3D.
 - **Pieces of pieces are prisms as their pieces are**, and break again, tell and come to rest by all of the above
   (`pieces_seen_from_the_side_and_from_above_break_again_the_same_to_the_bit_and_on_a_tape`,
-  `pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_energy_than_the_fall`). A heavy ball that ends on a heap of its crumbs may rock on them for
-  long: of 21 ways of numbering and breaking the wall and the crate of the tests, 19 rest within 3 seconds and two in 9 and 12.
+  `pieces_of_pieces_in_a_plane_come_to_rest_beside_one_another_with_no_more_energy_than_the_fall`). Of 49 ways of
+  numbering the wall, the crate and the heavy ball of the tests, all rest within 3.5 seconds.
 - **Something solid is felt as if it were not turned out of the picture while it is whole**, as anything in a plane is, and its pieces are felt as they are seen. So a crate
   with a `pitch` may break into pieces that begin some way in the floor and are pressed out of it, which gave them a fiftieth of the fall at the worst, and the `solid` of a wall seen from its end is given the size it has
   as seen.
@@ -334,9 +335,9 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
   is some 7 to 10 microseconds while it tumbles among others and half of one once its heap sleeps: 512 of them 2.9 to 3.6 milliseconds a step at the worst second and 0.23
   after, which is why `MOST_LOOSE_PIECES` is 512 and a scene that breaks much gives a shorter `goes_after`.
 - **A step while pieces tumble in a flat scene** (`what_a_step_costs_while_pieces_tumble_in_a_flat_scene`), plates of 32 pieces falling on a floor and on one another, the
-  least of five runs of each step: with 64 loose 0.47 milliseconds in the worst second, with 256 1.38 and with 512 2.9, the slowest step of all 5.4. The same plates in 3D take 0.52,
-  1.6 and 3.4, so the plane saves a seventh while they tumble. By the seventh second it is 0.16, 0.18 and 0.22 milliseconds in the plane and
-  0.3, 0.8 and 1.6 in 3D.
+  least of five runs of each step: with 64 loose 0.5 milliseconds in the worst second, with 256 1.5 and with 512 3, the slowest step of all 5.2. The same plates in 3D take 0.6,
+  1.8 and 3.8, so the plane saves a fifth while they tumble. By the seventh second it is 0.18, 0.21 and 0.26 milliseconds in the plane. In 3D it is 0.18 and 0.19, and 2.3 for
+  512, which sleep two seconds later.
 - **Cutting what is flat** (`what_cutting_what_is_flat_costs`): a rounded rectangle into 24 pieces is 0.9 milliseconds and into 128 is 16, a picture 2.1 and 18 for each
   frame of its sheet, the frames side by side on the machine's threads. Once further into 5 each is some 9 and 11 for 24, and 65 for 128 of either. A script that makes a shape of 128 pieces so makes one late frame, and one of a few dozen does not.
 - **5000 wholes of a flat scene that stand still are looked through** in 7 microseconds a frame, and nothing is looked at in 3D

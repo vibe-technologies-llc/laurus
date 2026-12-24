@@ -100,7 +100,7 @@ body.kilograms = 150.0
 "#;
 
 const MOST_SUNK_AS_IT_BREAKS: f64 = 1e-3;
-const MOST_SUNK_AT_REST: f64 = 6e-3;
+const MOST_SUNK_AT_REST: f64 = 5e-3;
 const STEPS_TILL_ALL_LIES: u64 = 300;
 const STEPS_TILL_ALL_HAS_SLID_TO_REST: u64 = 120;
 const SHARE_PRESSING_APART_GIVES: f64 = 0.005;
