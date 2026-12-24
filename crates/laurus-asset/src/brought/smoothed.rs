@@ -27,7 +27,7 @@ struct Meeting {
     angle: f32,
 }
 
-fn angle_at(before: Vec3, at: Vec3, after: Vec3) -> f32 {
+pub fn angle_at(before: Vec3, at: Vec3, after: Vec3) -> f32 {
     let [one, other] = [before - at, after - at].map(|way| way.normalize_or_zero());
 
     one.cross(other).length().atan2(one.dot(other))

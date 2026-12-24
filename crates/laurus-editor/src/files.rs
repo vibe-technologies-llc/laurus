@@ -502,6 +502,7 @@ mod tests {
             "a/b/chair.bin",
             "a/b/rock.mtl",
             "a/b/rock.obj",
+            "a/b/walk.FBX",
             "hum.ogg",
             "hymn.opus",
             "a/intro.WebM",
@@ -525,6 +526,10 @@ mod tests {
                 &Found {
                     kind: Kind::Model,
                     file: "a/b/rock.obj".to_owned(),
+                },
+                &Found {
+                    kind: Kind::Model,
+                    file: "a/b/walk.FBX".to_owned(),
                 }
             ]
         );

@@ -12,6 +12,7 @@ use crate::{
     },
 };
 
+pub const REFLECTS_AS_GLASS: f32 = 0.5;
 const GREY: [f32; 3] = [0.8; 3];
 const NEITHER_SMOOTH_NOR_ROUGH: f32 = 0.5;
 const CUT_BELOW: f32 = 0.5;
@@ -50,6 +51,10 @@ pub struct Look {
     pub transmission: f32,
     pub index: f32,
     pub left_out: BTreeSet<String>,
+}
+
+pub fn shine_as_roughness(exponent: f32) -> f32 {
+    (2.0 / (exponent.max(0.0) + 2.0)).powf(0.25)
 }
 
 impl Mapped {

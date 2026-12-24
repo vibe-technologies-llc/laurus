@@ -82,6 +82,10 @@ const IMPORTS: &[&str] = &[
 const OBJS: &[&str] = &["an_obj_of_any_text_is_a_model_or_refused"];
 const MATERIALS_OF_AN_OBJ: &[&str] =
     &["materials_of_any_text_are_worn_by_an_obj_that_stands_as_it_was"];
+const FBXS: &[&str] = &[
+    "an_fbx_of_any_bytes_is_a_model_or_refused",
+    "an_fbx_of_any_text_is_a_model_or_refused",
+];
 const PICTURES_BESIDE: &[&str] = &["a_picture_of_any_name_is_found_inside_the_folder_or_nowhere"];
 const FOLDED: &[&str] = &[
     "a_folded_mesh_of_any_bytes_holds_no_more_than_was_promised_or_is_refused",
@@ -231,6 +235,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-asset/src/cube.rs", TriedBy(GRADING_TABLES)),
     ("laurus-asset/src/dds.rs", TriedBy(TEXTURES)),
+    ("laurus-asset/src/fbx.rs", TriedBy(FBXS)),
+    ("laurus-asset/src/fbx/clips.rs", TriedBy(FBXS)),
+    ("laurus-asset/src/fbx/walked.rs", TriedBy(FBXS)),
     ("laurus-asset/src/files.rs", TriedBy(STORED)),
     ("laurus-asset/src/folder.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-asset/src/gltf.rs", TriedBy(IMPORTS)),

@@ -1631,6 +1631,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "fbx-rs"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "340efa3034cf321cb905bcfb29a72915865b9a0f6b4476536c94e05269fe9694"
+dependencies = [
+ "miniz_oxide 0.8.9",
+]
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3597,6 +3606,7 @@ dependencies = [
  "blake3",
  "draco-core",
  "exr",
+ "fbx-rs",
  "glam 0.34.4",
  "half",
  "image-webp",

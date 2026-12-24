@@ -1,4 +1,4 @@
-use glam::{Quat, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 
 use super::{Between, Clip, Keys, Pairing, Playing, Rig, Track, pairing::Pair, posing::turn};
 
@@ -43,17 +43,27 @@ impl Rig {
         }
     }
 
+    fn top_of(&self, pairing: &Pairing) -> Option<(usize, usize)> {
+        let pairs = || {
+            pairing
+                .pairs
+                .iter()
+                .enumerate()
+                .filter_map(|(joint, pair)| Some((joint, (*pair)?.with)))
+        };
+        let carries_another =
+            |(joint, _): &(usize, usize)| pairs().any(|(other, _)| self.is_above(*joint, other));
+
+        pairs().find(carries_another).or_else(|| pairs().next())
+    }
+
     pub fn worn(&self, clips_of: &Self, pairing: &Pairing, clip_index: usize) -> Option<Clip> {
         let clip = clips_of.clips.get(clip_index)?;
 
         let own_rest = self.rest();
         let rest = self.hung_together(own_rest.iter().copied());
         let their_rest = clips_of.hung_together(clips_of.rest());
-        let top = pairing
-            .pairs
-            .iter()
-            .enumerate()
-            .find_map(|(joint, pair)| Some((joint, (*pair)?.with)));
+        let top = self.top_of(pairing);
 
         let of_a_clip = Clip {
             name: clip.name.clone(),
@@ -80,9 +90,14 @@ impl Rig {
         };
         let within_what_is_above = self.joints[top]
             .under
-            .map_or(Quat::IDENTITY, |under| turn(&rest[under as usize]))
+            .map_or(Affine3A::IDENTITY, |under| rest[under as usize])
             .inverse();
 
+        let within_what_is_above = if within_what_is_above.is_finite() {
+            within_what_is_above
+        } else {
+            Affine3A::IDENTITY
+        };
         let their_way = pairing.faces.inverse();
 
         let mut turned: Vec<Option<Worn>> = pairing
@@ -142,7 +157,7 @@ impl Rig {
 
             places.push(
                 (Vec3::from(own_rest[top].translation)
-                    + within_what_is_above * (pairing.faces * went) * as_tall)
+                    + within_what_is_above.transform_vector3(pairing.faces * went) * as_tall)
                     .to_array(),
             );
         }

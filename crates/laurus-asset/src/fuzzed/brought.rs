@@ -3,7 +3,10 @@ use std::{fs, path::Path};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use super::{imports, pngs, stays_inside};
-use crate::brought::beside::{Beside, Found};
+use crate::{
+    brought::beside::{Beside, Found},
+    fbx::binary::as_binary,
+};
 
 const SOLID: &str = "\
 # a corner cut off, in two groups
@@ -57,6 +60,8 @@ f 1/1 2/2 3/3
 usemtl leaf
 f 3/3 2/2 1/1
 ";
+const SMALL_FBX: &str = include_str!("../../tests/brought/small.fbx");
+const PICTURE_OF_THE_FBX: &str = "checks.png";
 const WORN: &str = "\
 newmtl leaf
 Kd 0.2 0.4 0.6
@@ -216,5 +221,83 @@ fn a_picture_of_any_name_is_found_inside_the_folder_or_nowhere() {
 
             Found::OfAKindNotRead | Found::Nowhere => Verdict::REFUSED,
         }
+    });
+}
+
+#[test]
+fn an_fbx_of_any_bytes_is_a_model_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("scene.fbx");
+    let shelved = scratch.path("library");
+
+    scratch.write(PICTURE_OF_THE_FBX, &pngs()[0]);
+
+    let seeds = [
+        as_binary(SMALL_FBX),
+        include_bytes!("../../tests/brought/laid.fbx").to_vec(),
+    ];
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        fs::write(&path, bytes).expect("a scratch file");
+
+        imports(&path, &shelved)
+    });
+}
+
+#[test]
+fn an_fbx_of_any_text_is_a_model_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("scene.fbx");
+    let shelved = scratch.path("library");
+
+    scratch.write(PICTURE_OF_THE_FBX, &pngs()[0]);
+
+    let words = [
+        "100",
+        "101",
+        "200",
+        "201",
+        "300",
+        "501",
+        "511",
+        "610",
+        "C: \"OO\",202,200\n",
+        "C: \"OO\",200,202\n",
+        "C: \"OO\",100,205\n",
+        "C: \"OP\",401,301, \"3dsMax|Parameters|roughness_map\"\n",
+        "C: \"OP\",401,300, \"TransparentColor\"\n",
+        "C: \"OP\",610,200, \"Lcl Scaling\"\n",
+        "Vertices: *3 { a: 1,2,3 }\n",
+        "PolygonVertexIndex: *3 { a: 0,1,-3 }\n",
+        "Indexes: *1 { a: 4000000000 }\n",
+        "P: \"RotationOrder\", \"enum\", \"\", \"\",6\n",
+        "P: \"UnitScaleFactor\", \"double\", \"\", \"\",0\n",
+        "P: \"LocalStop\", \"KTime\", \"Time\", \"\",9223372036854775807\n",
+        "P: \"UVSwap\", \"bool\", \"\", \"\",1\n",
+        "ByPolygon",
+        "ByVertice",
+        "ByEdge",
+        "AllSame",
+        "Direct",
+        "IndexToDirect",
+        "FBXVersion: 6100\n",
+        "7.1.0",
+        "*1000000000",
+        "9223372036854775807",
+        "-9223372036854775808",
+        "46186158000",
+        "1e308",
+        "1e39",
+        "1e-45",
+        "-0",
+        "nan",
+        "1.#INF",
+        "2147483648",
+    ];
+
+    Fuzzer::of_text([SMALL_FBX], words).texts(|text| {
+        fs::write(&path, text).expect("a scratch file");
+
+        imports(&path, &shelved)
     });
 }

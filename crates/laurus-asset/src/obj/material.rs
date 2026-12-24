@@ -4,13 +4,12 @@ use super::scanned::{Line, lines, number};
 use crate::brought::{
     beside::{Beside, Found},
     drawn::{Part, Source},
-    look::{Look, Mapped, Relief, Times},
+    look::{Look, Mapped, REFLECTS_AS_GLASS, Relief, Times, shine_as_roughness},
     told::Laid,
 };
 
 const WRITTEN_BY_BLENDER: &[u8] = b"# Blender";
 const SHINE_BLENDER_COUNTS_TO: f32 = 1000.0;
-const REFLECTS_AS_ANYTHING_FROM: f32 = 0.5;
 const WITHOUT_A_HIGHLIGHT: [f32; 2] = [0.0, 1.0];
 
 #[derive(Clone, Debug, Default)]
@@ -38,10 +37,6 @@ pub struct Materials {
 struct Looking<'a> {
     beside: &'a Beside,
     look: Look,
-}
-
-pub fn shine_as_roughness(exponent: f32) -> f32 {
-    (2.0 / (exponent.max(0.0) + 2.0)).powf(0.25)
 }
 
 fn is_a_map(word: &str) -> bool {
@@ -421,9 +416,7 @@ impl Looking<'_> {
     }
 
     fn reflects(&mut self, written: &Written, has_a_highlight: bool) {
-        let colour = written
-            .colour("ks")
-            .unwrap_or([REFLECTS_AS_ANYTHING_FROM; 3]);
+        let colour = written.colour("ks").unwrap_or([REFLECTS_AS_GLASS; 3]);
         let most = colour.into_iter().fold(0.0, f32::max);
 
         self.look.index = written
@@ -431,7 +424,7 @@ impl Looking<'_> {
             .filter(|index| *index >= 1.0)
             .unwrap_or(self.look.index);
         self.look.reflects = Times::of(if has_a_highlight {
-            most / REFLECTS_AS_ANYTHING_FROM
+            most / REFLECTS_AS_GLASS
         } else {
             0.0
         });

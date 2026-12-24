@@ -247,8 +247,38 @@ runtime and the editor ask), and is the same to a scene whatever it was made in.
   (`an_obj_links_to_its_materials_and_their_pictures_and_is_another_once_one_of_them_changes`), and `links_of` names them, so they are
   watched, copied into a project with it and left out of an export as glTF's are.
 
-Blender's export of one scene as glTF is what the others are held to, corner by corner and material by material (`tests/bringing.rs`, `tests/brought`;
-`an_obj_stands_and_is_worn_as_the_gltf_of_the_same_scene`). The files carry no path and no name of who made them.
+**FBX** (`fbx.rs`), binary and text, 7.1 to 7.7, and 5.8 to 6.1 as far as they go; another version is refused by its number (`FbxOfVersion`):
+
+- **Read by the crate `fbx-rs`** (`dependencies.md`), which knows what no reader of our own would for years: how each program fills the format, pivots,
+  orders of turning, scales that are not handed down, tangents of every kind, the materials of Maya, 3ds Max and Arnold. It gives metres, right-handed, Y up,
+  and a transform for each node with its pivots worked in. The rest is ours and is what glTF is told by.
+- **What the crate does not say is walked over beside it** (`Walked`, `fbx/walked.rs`), without unfolding an array: how a picture lies, whether a mesh says what
+  is smooth, which node is a group of levels, which pictures are not in the file, and what lies askew in a node.
+  That last is lost by the crate for a mesh several nodes show, as 3ds Max's instances are, and is laid by us
+  (`a_node_turns_in_its_own_order_about_its_pivots_and_carries_what_lies_askew_in_it`). `links_of` needs the walk alone.
+- **What a file may unfold into is `MOST_OUT_OF_A_BYTE_WE_UNFOLD` times its length**, and never more than `MOST_UNFOLDED`, checked before anything is allocated.
+- **The first level of a group is shown, and what is hidden is not**: levels are ours to make. Lamps and cameras are left out, as is what is not faces;
+  a warning a model says what.
+- **A mesh with normals keeps them; one without is smooth by its groups if it says anything of them**, by the 40 degrees of any other
+  format if not (`a_mesh_without_normals_is_smooth_where_it_hardly_folds_unless_it_says_where`).
+- **A skin has a joint for its own mesh beside the bones**, which holds the corners no bone does, so they stay where they were modelled instead of falling to the origin
+  (`a_corner_no_bone_holds_stays_with_its_mesh`). Four bones hold a corner, the strongest; how a skin keeps its girth is not taken.
+- **A morph with steps between is a morph a step** (`fbx/morphs.rs`), named after the last with the percent put after its name, each weighed so that one
+  weight goes through them as it was meant to (`a_morph_with_a_step_between_goes_through_it_at_rest_and_in_a_clip`). Its normals are worked out by us, exporters write noughts for them.
+- **A clip is baked into straight keys** (`fbx/clips.rs`): held and straight ones stay as they are and a curve is taken 30 times a second, as turns about three axes
+  cannot be told in one curve of glTF. It is cut to what its take says it plays and lasts as long though nothing moves at its end, and its name is without the object
+  before the last `|`, as Blender and Maya write, unless two would be alike then. Layers are mixed into it. What moves and is neither a node nor a morph is told once a clip.
+- **A file with clips and no mesh is a model** for others to take clips of (`clips_of`, `motion.md`).
+- **Phong and Lambert are turned into what they look like as MTL's older words are.** Blender writes roughness and metal into words of Phong's that mean otherwise, and says that it is
+  Blender. What a program says physically is taken as it is; coats, highlights drawn out, light under the surface and thin films are left out and told.
+- **A picture's scale is how often it is repeated**, as Maya, 3ds Max and Blender write it and engines read it, though the crate's own matrix takes it the other way;
+  its place and turn are those of the frame laid over the coordinates. Blender's turn is in radians, the other way round
+  (`a_picture_an_fbx_moves_turns_and_scales_lies_as_in_the_gltf`). A picture in the file is taken from it, one beside is looked for as any is.
+- 201 MB of 4.5 million triangles take 2.5 GB at the most and are cooked as fast as the same as GLB.
+
+Blender's export of one scene as glTF is what the others are held to, corner by corner, material by material and bone by bone at moments of a clip (`tests/bringing.rs`,
+`tests/fbx.rs`, `tests/brought`; `an_obj_stands_and_is_worn_as_the_gltf_of_the_same_scene`, `the_clips_of_an_fbx_move_its_skin_and_its_morphs_as_those_of_the_gltf_do`).
+What Blender never writes is written by hand in the test. The files carry no path and no name of who made them.
 
 ## Tidied meshes
 

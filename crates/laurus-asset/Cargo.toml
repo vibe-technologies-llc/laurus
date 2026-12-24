@@ -15,6 +15,7 @@ bevy_mikktspace.workspace = true
 blake3.workspace = true
 draco-core.workspace = true
 exr.workspace = true
+fbx-rs.workspace = true
 glam.workspace = true
 half.workspace = true
 image-webp.workspace = true

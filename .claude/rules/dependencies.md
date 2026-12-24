@@ -71,6 +71,12 @@ stays, and why:
 OBJ and MTL are read by us (`asset.md`). `tobj` was passed over: it cuts every polygon as a fan, leaves smoothing groups out and reads on
 one thread; so was `earcut`, for eight uses of `unsafe` in what is a hundred lines.
 
+**FBX is read through `fbx-rs`**, without its default features: `ufbx`, the one reader that has met what every program writes, carried over into safe Rust and held to the
+original's own answers, with nothing below it but an unpacker of deflate in Rust, and caps on all it unfolds and allocates. What was passed over: `ufbx` itself, which is C; `fbxcel` and its document
+layer, which hand over the tree of nodes and leave pivots, curves and materials to us; and a reader of our own, which would be the same
+thirty thousand lines found out again file by file. It is young (0.1), so it is held by our own comparison with glTF and by broken input (`fuzzing.md`), and what it misses is
+worked round beside it (`asset.md`).
+
 Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `image-webp`, `blake3` with its `pure` feature,
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
 compression is our own (`asset.md`).

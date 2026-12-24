@@ -420,7 +420,9 @@ that pose reaches the skins.
 
 `clips_of` names a file whose clips are worn by this skeleton. Joints are paired by name, without what is before a colon and
 whatever the case; a joint turns from its rest as much as the one it is paired with, in the model and not in its own
-axes, so bones may be laid otherwise, and the first pair takes the place along, as much as it is taller. The file is
+axes, so bones may be laid otherwise, and the first pair with another below it takes the place along, as much as it is taller and in metres
+whatever size it hangs in, as Blender's FBX puts a skeleton of centimetres under one a hundred times as large
+(`a_rig_of_an_fbx_wears_the_clips_of_a_gltf_and_its_own_are_worn_by_the_other`). The file is
 read for its skeleton alone, off the frame (`only_moves`), and a clip is worn through when first played (`Worn`), at
 thirty moments a second.
 

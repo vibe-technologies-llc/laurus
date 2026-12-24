@@ -7,6 +7,7 @@ mod clusters;
 mod cube;
 mod dds;
 mod error;
+mod fbx;
 pub mod files;
 mod folder;
 #[cfg(test)]

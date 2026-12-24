@@ -95,7 +95,7 @@ impl Rig {
         successors(above(joint), move |joint| above(*joint))
     }
 
-    fn is_above(&self, top: usize, joint: usize) -> bool {
+    pub(super) fn is_above(&self, top: usize, joint: usize) -> bool {
         self.all_above(joint).any(|above| above == top)
     }
 

@@ -567,6 +567,7 @@ fn a_model_brought_in_from_another_program_is_packed_cooked_and_without_what_it_
     const BROUGHT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../laurus-asset/tests/brought");
     const IN_A_SCENE: &str = "models/things.obj";
     const IN_A_SCRIPT: &str = "models/things-plain.obj";
+    const THAT_MOVES: &str = "models/moves.fbx";
 
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);
@@ -582,6 +583,7 @@ fn a_model_brought_in_from_another_program_is_packed_cooked_and_without_what_it_
         "checks.png",
         "rough.png",
         "bumps.png",
+        "moves.fbx",
     ] {
         fs::copy(
             Path::new(BROUGHT).join(file),
@@ -592,7 +594,7 @@ fn a_model_brought_in_from_another_program_is_packed_cooked_and_without_what_it_
 
     fs::write(
         project.join("first.toml"),
-        format!("{SCENE}\n[entities.things]\nmodel.file = \"{IN_A_SCENE}\"\n"),
+        format!("{SCENE}\n[entities.things]\nmodel.file = \"{IN_A_SCENE}\"\n\n[entities.figure]\nmodel.file = \"{THAT_MOVES}\"\n"),
     )
     .expect("a scene");
     fs::write(
@@ -612,9 +614,9 @@ fn a_model_brought_in_from_another_program_is_packed_cooked_and_without_what_it_
         .collect();
 
     assert!(made.missing.is_empty(), "{:?}", made.missing);
-    assert_eq!(named, [IN_A_SCRIPT, IN_A_SCENE]);
+    assert_eq!(named, [THAT_MOVES, IN_A_SCRIPT, IN_A_SCENE]);
 
-    for file in [IN_A_SCENE, IN_A_SCRIPT] {
+    for file in [IN_A_SCENE, IN_A_SCRIPT, THAT_MOVES] {
         let [here, there] = [
             (project.join(file), folders.library.clone()),
             (pack.join(file), pack.join("cooked")),

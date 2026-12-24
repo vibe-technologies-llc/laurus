@@ -283,6 +283,32 @@ fn an_obj_comes_with_its_materials_and_their_pictures_wherever_beside_it_they_li
 }
 
 #[test]
+fn an_fbx_comes_with_the_pictures_it_does_not_hold_and_one_that_cannot_be_walked_over_stays() {
+    let scratch = Scratch::new();
+    let walk = scratch.put(
+        "elsewhere/walk.fbx",
+        b"; FBX 7.4.0 project file\nObjects:  {\n\
+          Video: 1, \"Video::skin\", \"Clip\" {\nFilename: \"C:\\work\\skin.png\"\n}\n\
+          Video: 2, \"Video::held\", \"Clip\" {\nFilename: \"C:\\work\\held.png\"\n\
+          Content: \"aGVsZA==\"\n}\n}\n",
+    );
+    let old = scratch.put("elsewhere/old.fbx", b"; FBX 4.0.0 project file\n");
+
+    scratch.put("elsewhere/walk.fbm/skin.png", b"skin");
+    scratch.put("elsewhere/held.png", b"held");
+
+    assert_eq!(
+        scratch.brings(&walk).expect("taken"),
+        copied(Kind::Model, "models/walk/walk.fbx")
+    );
+    assert_eq!(
+        scratch.holds("game/models/walk"),
+        ["walk.fbm/", "walk.fbm/skin.png", "walk.fbx"]
+    );
+    assert!(scratch.brings(&old).is_err());
+}
+
+#[test]
 fn a_link_that_leads_out_of_its_folder_refuses_the_model() {
     let scratch = Scratch::new();
     let secret = scratch.put("secret.png", b"secret");

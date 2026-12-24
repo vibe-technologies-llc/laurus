@@ -155,6 +155,7 @@ fn a_file_is_known_by_its_extension_unless_the_manifest_says_otherwise() {
         ("models/tree.GLB", Sort::Model),
         ("tree.gltf", Sort::Model),
         ("scans/rock.OBJ", Sort::Model),
+        ("people/walk.fbx", Sort::Model),
         ("wind.opus", Sort::Sound),
         ("lantern.toml", Sort::Prefab),
         ("sway.rhai", Sort::Script),

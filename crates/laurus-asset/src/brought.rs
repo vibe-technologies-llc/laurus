@@ -4,11 +4,13 @@ pub mod look;
 pub mod polygon;
 pub mod smoothed;
 pub mod told;
+pub mod welded;
 
 use std::path::{Path, PathBuf};
 
 use crate::{
     error::Result,
+    fbx::{self, FbxSourced},
     files,
     folder::length_and_time_of,
     gltf::{self, GltfSourced, data::Source},
@@ -30,6 +32,7 @@ pub trait Sourced {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
+    Fbx,
     Gltf,
     Obj,
 }
@@ -41,7 +44,13 @@ impl Format {
                 .is_some_and(|said| said.eq_ignore_ascii_case(extension))
         };
 
-        if says("obj") { Self::Obj } else { Self::Gltf }
+        if says("obj") {
+            Self::Obj
+        } else if says("fbx") {
+            Self::Fbx
+        } else {
+            Self::Gltf
+        }
     }
 }
 
@@ -98,6 +107,7 @@ fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Res
     }
 
     match Format::of(path) {
+        Format::Fbx => cooked_from(FbxSourced::read(path)?, path, library, how_far),
         Format::Gltf => cooked_from(GltfSourced::read(path)?, path, library, how_far),
         Format::Obj => cooked_from(ObjSourced::read(path)?, path, library, how_far),
     }
@@ -109,6 +119,7 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     }
 
     match Format::of(path) {
+        Format::Fbx => fbx::links_of(path),
         Format::Gltf => gltf::links_of(path),
         Format::Obj => obj::links_of(path),
     }
@@ -120,6 +131,7 @@ pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
     }
 
     match Format::of(path) {
+        Format::Fbx => FbxSourced::read(path).map(|sourced| name_of(&sourced)),
         Format::Gltf => GltfSourced::read(path).map(|sourced| name_of(&sourced)),
         Format::Obj => ObjSourced::read(path).map(|sourced| name_of(&sourced)),
     }

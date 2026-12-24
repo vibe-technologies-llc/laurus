@@ -2,6 +2,7 @@ mod breaking;
 mod bringing;
 mod dialling;
 mod dressing;
+mod fbx;
 mod folding;
 mod importing;
 mod instancing;

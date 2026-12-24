@@ -159,7 +159,7 @@ pub fn material<'a>(model: &'a Model, name: &str) -> &'a Material {
         .expect("a material of that name")
 }
 
-fn finish(material: &Material) -> [f32; 2] {
+pub fn finish(material: &Material) -> [f32; 2] {
     match material.surface {
         Surface::MetalAndRoughness {
             metalness,
@@ -171,7 +171,7 @@ fn finish(material: &Material) -> [f32; 2] {
     }
 }
 
-fn is_near(one: &[f32], other: &[f32]) -> bool {
+pub fn is_near(one: &[f32], other: &[f32]) -> bool {
     one.iter()
         .zip(other)
         .all(|(one, other)| (one - other).abs() < 2e-3)

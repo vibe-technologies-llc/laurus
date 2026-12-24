@@ -1,4 +1,4 @@
-use std::{fmt, io::Read as _, path::PathBuf};
+use std::{fmt, io::Read as _, path::PathBuf, sync::Arc};
 
 use glam::Vec3;
 use laurus_core::span;
@@ -21,6 +21,7 @@ const ONE_IN_PARTLY_COVERED: usize = 20;
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
     File(PathBuf),
+    Within(Arc<[u8]>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -70,6 +71,7 @@ impl fmt::Debug for Source {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::File(path) => write!(formatter, "{}", path.display()),
+            Self::Within(bytes) => write!(formatter, "{} bytes", bytes.len()),
         }
     }
 }
@@ -78,6 +80,7 @@ impl Source {
     pub fn bytes(&self) -> Result<Vec<u8>> {
         match self {
             Self::File(path) => read_whole(path, MOST_BYTES),
+            Self::Within(bytes) => Ok(bytes.to_vec()),
         }
     }
 
@@ -90,6 +93,8 @@ impl Source {
                     .and_then(|file| file.take(BYTES_THAT_TELL).read_to_end(&mut beginning))
                     .is_ok_and(|_| is_a_plain_picture(&beginning))
             }
+
+            Self::Within(bytes) => is_a_plain_picture(bytes),
         }
     }
 

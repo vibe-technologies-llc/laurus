@@ -74,6 +74,8 @@ its file to the list.
   (`an_ies_file_of_any_text_is_a_lamp_that_gives_finite_light_or_refused`, `laurus-asset/src/fuzzed/lamps.rs`).
 - **An OBJ, its materials and the names of its pictures are tried each alone** (`laurus-asset/src/fuzzed/brought.rs`): any text is a model that holds together or
   refused, any materials leave the model standing, and a picture of any name is found inside the folder or nowhere.
+- **An FBX is tried as bytes and as text** (`laurus-asset/src/fuzzed/brought.rs`), from one small file written by hand that has a skin, steps between a morph, layers of a
+  clip, levels and pictures in it, the bytes being that text put into the binary kind (`as_binary`, `fbx/binary.rs`).
 - **A picture of a sky is tried in each of its files and as it is stored** (`laurus-asset/src/fuzzed/skies.rs`): what is taken is
   stored and read back as the same, a sun in it points one way, and it can be shown small if and only if it can be read.
 - **A grading table is tried as text** (`laurus-asset/src/fuzzed/tables.rs`): what is taken is written and read back as the same, and gives finite light

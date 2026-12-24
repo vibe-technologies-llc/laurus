@@ -11,13 +11,12 @@ use crate::{
         polygon::{Triangle, cut},
         smoothed::{Faces, Smoothing},
         told::Told,
+        welded::{Numbered, Welded},
     },
     gltf::document::{Mesh, Node, Primitive, PrimitiveExtensions},
 };
 
 const TRIANGLES: u32 = 4;
-const TIMES_AS_WIDE_AS_FULL: usize = 4;
-const MOST_COMPARED: usize = 64;
 const COUNTED_TO: f32 = 255.0;
 
 #[derive(Clone, Debug)]
@@ -46,11 +45,6 @@ struct Shape {
     spots: Vec<[f32; 2]>,
     tints: Vec<[f32; 4]>,
     indices: Vec<u32>,
-}
-
-enum Numbered {
-    Widely { first: u32, numbers: Vec<u32> },
-    Sparsely(Vec<u32>),
 }
 
 struct Worked {
@@ -182,60 +176,6 @@ fn lit(tints: &mut [[f32; 3]]) {
     });
 }
 
-impl Numbered {
-    fn over(places: impl Iterator<Item = u32> + Clone) -> Self {
-        let (least, most, count) = places
-            .clone()
-            .fold((u32::MAX, 0, 0_usize), |(least, most, count), place| {
-                (least.min(place), most.max(place), count + 1)
-            });
-
-        let width = most.saturating_sub(least) as usize + 1;
-
-        if width <= count.saturating_mul(TIMES_AS_WIDE_AS_FULL) {
-            let mut numbers = vec![0; width];
-            let mut next = 0;
-
-            for place in places.clone() {
-                numbers[(place - least) as usize] = 1;
-            }
-
-            for number in &mut numbers {
-                let is_used = *number == 1;
-
-                *number = next;
-                next += u32::from(is_used);
-            }
-
-            return Self::Widely {
-                first: least,
-                numbers,
-            };
-        }
-
-        let mut sorted: Vec<u32> = places.collect();
-
-        sorted.sort_unstable();
-        sorted.dedup();
-
-        Self::Sparsely(sorted)
-    }
-
-    fn of(&self, place: u32) -> u32 {
-        match self {
-            Self::Widely { first, numbers } => numbers[(place - first) as usize],
-            Self::Sparsely(sorted) => sorted.binary_search(&place).unwrap_or(0) as u32,
-        }
-    }
-
-    fn count(&self) -> usize {
-        match self {
-            Self::Widely { numbers, .. } => numbers.last().map_or(0, |last| *last as usize + 1),
-            Self::Sparsely(sorted) => sorted.len(),
-        }
-    }
-}
-
 impl Piece {
     fn corners<'a>(&'a self, scanned: &'a Scanned) -> impl Iterator<Item = &'a Corner> + Clone {
         self.runs
@@ -311,44 +251,6 @@ impl Piece {
     }
 }
 
-struct Welding<'a> {
-    scanned: &'a Scanned,
-    first: Vec<u32>,
-    next: Vec<u32>,
-    corners: Vec<Corner>,
-    normals: Vec<[f32; 3]>,
-}
-
-impl Welding<'_> {
-    fn corner(&mut self, number: u32, corner: Corner, normal: [f32; 3]) -> u32 {
-        let mut at = self.first[number as usize];
-        let mut compared = 0;
-
-        while at != NONE && compared < MOST_COMPARED {
-            let held = at as usize;
-
-            if self.corners[held].place == corner.place
-                && self.corners[held].spot == corner.spot
-                && self.normals[held] == normal
-            {
-                return at;
-            }
-
-            at = self.next[held];
-            compared += 1;
-        }
-
-        let made = self.corners.len() as u32;
-
-        self.next.push(self.first[number as usize]);
-        self.first[number as usize] = made;
-        self.corners.push(corner);
-        self.normals.push(normal);
-
-        made
-    }
-}
-
 impl Shape {
     fn of(
         scanned: &Scanned,
@@ -360,15 +262,8 @@ impl Shape {
             .iter()
             .flat_map(|(faces, _)| faces.clone())
             .flat_map(|face| scanned.face(face));
-        let numbered = Numbered::over(all.map(|corner| corner.place));
 
-        let mut welding = Welding {
-            scanned,
-            first: vec![NONE; numbered.count()],
-            next: Vec::new(),
-            corners: Vec::new(),
-            normals: Vec::new(),
-        };
+        let mut welding = Welded::over(all.map(|corner| corner.place));
         let mut indices = Vec::new();
         let mut around: Vec<Vec3> = Vec::new();
         let mut welded: Vec<u32> = Vec::new();
@@ -393,7 +288,7 @@ impl Shape {
                         .unwrap_or([0.0, 1.0, 0.0]);
 
                     around.push(Vec3::from(scanned.places[corner.place as usize]));
-                    welded.push(welding.corner(numbered.of(corner.place), *corner, normal));
+                    welded.push(welding.corner(corner.place, (*corner, normal)));
                     at += 1;
                 }
 
@@ -407,7 +302,7 @@ impl Shape {
             }
         }
 
-        welding.shape(material, indices)
+        Self::welded(scanned, material, &welding.corners, indices)
     }
 
     fn told(self, told: &mut Told, materials: &[usize]) -> Primitive {
@@ -435,17 +330,15 @@ impl Shape {
     }
 }
 
-impl Welding<'_> {
-    fn shape(self, material: usize, indices: Vec<u32>) -> Shape {
-        let Self {
-            scanned,
-            corners,
-            normals,
-            ..
-        } = self;
-
-        let has_spots = corners.iter().any(|corner| corner.spot != NONE);
-        let spot_of = |corner: &Corner| {
+impl Shape {
+    fn welded(
+        scanned: &Scanned,
+        material: usize,
+        corners: &[(Corner, [f32; 3])],
+        indices: Vec<u32>,
+    ) -> Self {
+        let has_spots = corners.iter().any(|(corner, _)| corner.spot != NONE);
+        let spot_of = |(corner, _): &(Corner, [f32; 3])| {
             let [across, up] = scanned
                 .spots
                 .get(corner.spot as usize)
@@ -454,19 +347,19 @@ impl Welding<'_> {
 
             [across, 1.0 - up]
         };
-        let tint_of = |corner: &Corner| {
+        let tint_of = |(corner, _): &(Corner, [f32; 3])| {
             let [red, green, blue] = scanned.tints[corner.place as usize];
 
             [red, green, blue, 1.0]
         };
 
-        Shape {
+        Self {
             material,
             places: corners
                 .iter()
-                .map(|corner| scanned.places[corner.place as usize])
+                .map(|(corner, _)| scanned.places[corner.place as usize])
                 .collect(),
-            normals,
+            normals: corners.iter().map(|(_, normal)| *normal).collect(),
             spots: if has_spots {
                 corners.iter().map(spot_of).collect()
             } else {

@@ -172,6 +172,15 @@ pub enum Error {
     TangledNodes { node: usize },
     #[error("line {line} of the OBJ file holds {why}")]
     MisspeltObj { line: u64, why: Misspelt },
+    #[error("an FBX file of version {}.{} is not read; one of 5.8 to 6.1 or of 7.1 to 7.7 is", version / 1000, version % 1000 / 100)]
+    FbxOfVersion { version: u32 },
+    #[error("the FBX file is garbled: {why:?}")]
+    GarbledFbx { why: fbx_rs::syntax::Error },
+    #[error("the scene of the FBX file does not hold together")]
+    BrokenFbx {
+        #[source]
+        source: fbx_rs::Error,
+    },
     #[error("{} has no face that could be shown", path.display())]
     HoldsNoFace { path: PathBuf },
     #[error("line {line} of the table holds {why}")]
