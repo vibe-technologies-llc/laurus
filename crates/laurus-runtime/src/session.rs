@@ -39,6 +39,7 @@ use crate::{
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu},
     jolts::as_it_is_shaken,
     latency::{Lags, Latency},
+    lights::Lighting,
     music::Carried,
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
@@ -143,6 +144,7 @@ pub struct Session {
     window: Window,
     pads: Pads,
     shaking: Shaking,
+    lighting: Lighting,
     is_focused: bool,
     keeps_the_screen_lit: bool,
     events: Vec<Event>,
@@ -566,6 +568,7 @@ impl Session {
             window,
             pads: Pads::default(),
             shaking: Shaking::default(),
+            lighting: Lighting::default(),
             is_focused: false,
             keeps_the_screen_lit: false,
             events: Vec::new(),
@@ -1336,11 +1339,21 @@ impl Session {
                     }
                 }
 
+                let lit = match overseen.plays_another {
+                    Some(another) => {
+                        let there = self.pads.there().iter();
+
+                        there.map(|pad| (*pad, another.lit_as)).collect()
+                    }
+
+                    None => playing.stage.lights(self.pads.there()),
+                };
                 let is_felt = playing.stage.wants_motion()
                     || overseen
                         .plays_another
                         .is_some_and(|another| another.feels_motion);
 
+                self.lighting.lights(&mut self.pads, &lit);
                 self.pads.feel_motion(is_felt);
 
                 if let Some(wirings) = playing.stage.take_what_pads_were_named() {

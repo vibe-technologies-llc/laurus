@@ -1,10 +1,13 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
 use laurus_input::{Acts, Binding, Player, TurnsBy};
 use laurus_interface::{Given, Inked, Interface, Language, Speech};
-use laurus_platform::{Caps, Event, Rumble, WiredPad, Wirings};
+use laurus_platform::{Caps, Event, PadId, PadLight, Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, Helped, Lens, MadeWhole, Renderer, Shutter, View};
 
 use super::Stage;
@@ -13,6 +16,7 @@ use crate::{
     error::Result,
     game::Bound,
     interface::{Pads, Pointing, Screen},
+    lights::lit_in,
     pads::PadThere,
     person::{CrouchStays, Person},
     project::Opened,
@@ -128,6 +132,14 @@ impl Stage {
 
         for event in events {
             controls.learn_how_a_pad_rests(event);
+        }
+    }
+
+    pub(crate) fn lights(&self, there: &[PadId]) -> BTreeMap<PadId, PadLight> {
+        if self.is_still() {
+            BTreeMap::new()
+        } else {
+            lit_in(&self.game.world, there)
         }
     }
 

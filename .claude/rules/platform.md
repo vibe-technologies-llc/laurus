@@ -107,8 +107,10 @@ paths:
 
 ### Light
 
-- `Lamp` writes a pad's colour on its own thread, only when it changes, to one lamp of three colours or three of one, and gives
-  back what it found at leaving; a crash does not. Nintendo's and Steam's have no coloured light.
+- **A pad shines in its player's colour** (`lit_in`), a joiner's in their number's, one nobody holds as it was found, until a script
+  says otherwise (`script.md`). What is edited lights nothing.
+- `Lighting` tells a pad only what changed; `Lamp` writes it on its own thread, to one lamp of three colours or three of one,
+  and gives back what it found at leaving; a crash does not. Nintendo's and Steam's have no coloured light.
 - **Neither motion nor light is a person's by default**: systemd hands over the pad's own device alone. Refused, each is tried for
   a second, said once and gone without; the README has the udev rules.
 

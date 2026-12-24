@@ -22,9 +22,10 @@ use super::{
     ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
     ENTITY, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED,
     KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
-    MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PANS, PLAYED, PLAYERS, REGIONS, RPM, SCENE,
-    SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE, THROTTLE,
-    TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three, track_written,
+    MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM,
+    SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE,
+    THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
+    track_written,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -36,6 +37,7 @@ use crate::{
     films::{Playhead, Video},
     game::{Bound, Seat},
     holdings::{self, Holdings},
+    lights::Lights,
     motion::{Hung, Midway, Over, Posture, Swings},
     panning::{Panned, Pans},
     ragdolls::{Fallen, Lain},
@@ -483,6 +485,10 @@ fn besides(world: &World, scene: &str) -> Table {
         .0
         .is_first_asked_to_keep_to_the_keyboard()
         .then(|| (KEEPS_TO_THE_KEYBOARD, true.into()));
+    let lights = world
+        .resource::<Lights>()
+        .written()
+        .map(|lights| (PAD_LIGHTS, lights.into()));
     let has_blown = world.resource::<Blows>().has_blown();
     let tracks = world.resource::<Tracks>();
     let trodden = (tracks.all().len() > 0).then(|| {
@@ -529,6 +535,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .chain(has_blown.map(|blown| (HAS_BLOWN, three(blown))))
     .chain(several)
     .chain(keeps)
+    .chain(lights)
     .chain(trodden)
     .chain(has_stormed)
     .chain(played)

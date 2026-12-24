@@ -45,6 +45,7 @@ use crate::{
     films::Playhead,
     game::{Bound, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
+    lights::Lights,
     motion::{Hung, Midway},
     panning::Panned,
     project::Opened,
@@ -108,6 +109,7 @@ const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
 const KEEPS_TO_THE_KEYBOARD: &str = "first_keeps_to_the_keyboard";
+const PAD_LIGHTS: &str = "pad_lights";
 const REGIONS: &str = "regions";
 const LOOKS_FROM: &str = "looks_from";
 const HAS_BLOWN: &str = "has_blown";
@@ -811,6 +813,7 @@ impl Saved {
         });
         self.sets_the_clock(world);
         self.asks_again(world);
+        world.insert_resource(Lights::read(self.table(PAD_LIGHTS)));
         world
             .resource_mut::<Tracks>()
             .comes_back(self.tracks_in_snow());

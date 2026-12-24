@@ -4,8 +4,8 @@ use glam::Vec3;
 use laurus_audio::Desk;
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    ActionRequest, Caps, Cursor, Event, Framing, Key, PadId, Rumble, Size, Steer, Trees, WiredPad,
-    Writing,
+    ActionRequest, Caps, Cursor, Event, Framing, Key, PadId, PadLight, Rumble, Size, Steer, Trees,
+    WiredPad, Writing,
 };
 use laurus_render::{
     Account, Area, Culled, Glance, Gpu, Overlay, Plumbs, Rays, Sounded, Spot, Timed, View,
@@ -66,6 +66,7 @@ pub struct Another {
     pub holds_the_pointer: bool,
     pub rumbles: Rumble,
     pub feels_motion: bool,
+    pub lit_as: PadLight,
 }
 
 #[derive(Clone, Debug, PartialEq)]

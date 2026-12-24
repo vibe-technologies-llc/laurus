@@ -566,6 +566,7 @@ impl Together {
                 Rumble::default()
             },
             feels_motion: guest.feels_motion(),
+            lit_as: guest.lit_as(),
         })
     }
 

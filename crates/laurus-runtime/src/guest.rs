@@ -9,7 +9,9 @@ use std::{
 use laurus_asset::Wanted;
 use laurus_audio::Desk;
 use laurus_core::span;
-use laurus_platform::{ActionRequest, Caps, Event, Key, PadId, Rumble, Size, WiredPad, Writing};
+use laurus_platform::{
+    ActionRequest, Caps, Event, Key, PadId, PadLight, Rumble, Size, WiredPad, Writing,
+};
 use laurus_render::{
     Area, Corner, Effort, EyeId, Glance, Gpu, Overlay, Piece, Sheets, Shows, Studio, View,
 };
@@ -18,6 +20,7 @@ use crate::{
     beside::Beside,
     error::{Error, Result},
     game::{Asked, Bound, Game},
+    lights::lit_as_who_plays,
     net::Net,
     reading::is_asked_of_what_is_played,
     session::{Looks, OPENS_A_SCENE, Playing},
@@ -337,6 +340,10 @@ impl Guest {
 
     pub fn feels_motion(&self) -> bool {
         self.stage().wants_motion()
+    }
+
+    pub fn lit_as(&self) -> PadLight {
+        lit_as_who_plays(&self.stage().game.world)
     }
 
     pub fn writes_at(&mut self, shown_in: Area) -> Option<Writing> {

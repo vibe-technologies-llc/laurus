@@ -54,6 +54,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     (`voices/scripted.rs`): this machine's person only (`sound.md`).
   - `rumble(low, high, seconds, player)`: strongest of each motor wins, ends on pause, focus loss, settings, scene; held by the
     world (`felt_in`, `felt_by_one`), plugins use `Rumbling`.
+  - `light_pad(colour, player)`, without a player everyone's here, until `light_pad_by_player` or a new scene; saved. This
+    machine's pads only (`lights.rs`, `platform.md`, *Light*).
   - `walk`, `leap`, `doing` (`physics.md`); `drive`, `gear`, `rpm`, `speed`, `wheels_touching`, `shift`, `driver`, `get_in`,
     `get_out` (`driving.rs`; asked values hold, throttle releases handbrake, a same-step script wins over the person; boats refuse
     `shift` and `wheels_touching`, add `screws_under_water`).

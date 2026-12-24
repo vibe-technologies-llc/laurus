@@ -6,7 +6,7 @@ use laurus_script::{Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, scri
 
 use crate::game::{Asked, Bound};
 
-const PLAYER: (&str, Takes) = ("player", Takes::Number);
+pub const PLAYER: (&str, Takes) = ("player", Takes::Number);
 
 #[derive(Debug, Default, Resource)]
 pub struct WhoPlayed(BTreeMap<Player, u64>);

@@ -81,6 +81,7 @@ use crate::{
         the_interface_hears, while_something_is_open,
     },
     jolts::{self, Jolts},
+    lights::{self, Lights},
     lips::{Faces, Lips},
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     models::broken::Cuttings,
@@ -344,6 +345,7 @@ impl Default for Game {
         world.init_resource::<Played>();
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
+        world.init_resource::<Lights>();
         world.init_resource::<SharedValues>();
         world.init_resource::<Slowing>();
         world.init_resource::<Jolts>();
@@ -504,6 +506,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(brought::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
+        world.resource_mut::<Scripts>().also_know(lights::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world
             .resource_mut::<Scripts>()

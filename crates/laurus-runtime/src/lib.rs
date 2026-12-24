@@ -77,6 +77,8 @@ mod latency;
 mod lamps;
 mod lenses;
 #[cfg(target_os = "linux")]
+mod lights;
+#[cfg(target_os = "linux")]
 mod lips;
 #[cfg(target_os = "linux")]
 mod making;

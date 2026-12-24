@@ -418,6 +418,10 @@ lamp = { lumens = 40 }
 open = ["KeyE", "PadWest"]
 steer = { less = ["KeyA"], more = ["KeyD"] }
 
+[pad_lights]
+2 = [255, 40, 0]
+9 = [0, 0, 256]
+
 [kept]
 coins = 4
 best = { vector = [1.0, 2.0, 3.0] }
