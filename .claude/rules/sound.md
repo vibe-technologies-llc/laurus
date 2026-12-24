@@ -347,7 +347,8 @@ water; and either way across the face
 - **A save holds no language**: it has the file named, its turn and whether it plays, so one made in German is loaded in English and comes to the same end
   (`a_save_made_in_the_middle_of_a_line_comes_back_to_the_same_end_in_another_language`).
 - **A voice written beside a line as the game goes is heard from then on** (`a_voice_written_beside_the_one_that_is_played_is_heard_from_then_on`): the folders looked in are watched.
-- Lips (`lips.md`), subtitles (`video.md`), films, music (`music.md`) and an export (`scene.md`) each say what they do with it.
+- Lips (`lips.md`), subtitles (`video.md`), films, music (`music.md`) and an export (`scene.md`) each say what they do with it. `scenes/speaks.toml` speaks two languages by voices made in code, `voice.ogg`
+  and `voice.de.ogg`.
 - **What it costs** (`what_looking_for_the_voices_of_thousands_of_lines_costs`): in a release build, beside other work, about 1 µs a line to see that 5000 lines in 50 folders or in a pack have none, and 2 to 3 µs
   where each is there in three more languages. The whole game is looked through in 4 ms, or 13 ms with them, off the frame. Reading all of them, as short as they are, takes about 50 ms, and 90 ms where
   the lengths of the other three are read too. Only the voice that is heard is held.

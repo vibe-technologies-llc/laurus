@@ -10,7 +10,7 @@ use laurus_asset::Shipped;
 use super::{PICTURES_OF_SAMPLES, SAMPLES, Sample, Samples};
 use crate::{
     error::Error, game::Game, gathered::Gathered, project::Opened, scenario::Scenario,
-    stage::Folders,
+    stage::Folders, voices::languages_within,
 };
 
 const LEFT_OUT: [&str; 7] = ["boat", "car", "lantern", "looks", "menu", "point", "struck"];
@@ -225,6 +225,24 @@ fn a_copy_holds_only_what_its_sample_needs() {
 
     assert_eq!(held, needed.map(str::to_owned).into());
     assert_eq!(copy.project.name, named("tunes").called);
+}
+
+#[test]
+fn a_sample_whose_voice_is_there_in_two_languages_is_copied_with_both() {
+    let scratch = Scratch::new("voiced");
+
+    let copy = shipped()
+        .copied(
+            named("speaks"),
+            &scratch.path("copies"),
+            &scratch.path("none"),
+        )
+        .expect("a copy");
+    let held = files_in(&copy.folder);
+
+    assert!(held.contains_key("sounds/voice.ogg"));
+    assert!(held.contains_key("sounds/voice.de.ogg"));
+    assert_eq!(languages_within(&copy.folder), BTreeSet::from(["de"]));
 }
 
 #[test]

@@ -242,7 +242,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample::of(
         "speaks",
         "A face that speaks",
-        "Lips that follow the sound of a voice",
+        "Lips that follow the sound of a voice, in two languages chosen in Settings",
     )
     .after(1.0),
     Sample::of(

@@ -85,5 +85,5 @@ sound, `Faces` (`lips.rs`) whose mouth it is, and `Speaks` (`lips/families.rs`) 
   to what the voice does, all else of the face stays the clips', and a `morph` on a child, which a lane and a script move, is over
   both (`a_voice_speaks_over_a_clip_and_a_shape_set_by_hand_is_over_both`).
 
-`scenes/speaks.toml` is a plain face that says a line made in code, over and over. Every test and the sample speak by a voice made of
+`scenes/speaks.toml` is a plain face that says a line made in code, over and over, in two languages (`sound.md`). Every test and the sample speak by a voice made of
 resonances, since no recording is kept in the tree.
