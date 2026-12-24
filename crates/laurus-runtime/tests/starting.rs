@@ -18,7 +18,6 @@ use crate::{
 };
 
 const FRAMES_OF_A_SECOND: usize = 60;
-const A_SECOND_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(4);
 const WHOLE_SCREEN: Size = Size {
     width: 1600,
     height: 1200,
@@ -100,7 +99,7 @@ fn a_window_moves_and_answers_while_what_draws_its_world_is_still_compiled() {
 
     while presented < FRAMES_OF_A_SECOND || !given_the_keyboard {
         assert!(
-            began.elapsed() < A_SECOND_ON_A_BUSY_MACHINE,
+            began.elapsed() < SETTLES_WITHIN,
             "{presented} frames, keyboard {given_the_keyboard}"
         );
 
