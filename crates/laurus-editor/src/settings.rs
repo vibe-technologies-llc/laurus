@@ -207,7 +207,7 @@ impl Section {
             }
 
             Self::Network => {
-                "Delay and loss made up for a game that is joined with laurus --join while it is made. Play mode and exports have none."
+                "Delay and loss made up for whoever joins a game while it is made, from the editor or with laurus --join. Exports have none."
             }
         }
     }

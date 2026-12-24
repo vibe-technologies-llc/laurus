@@ -1,6 +1,6 @@
 use std::{env, f32::consts::TAU, fs, process, sync::Arc, time::Duration};
 
-use laurus_audio::{Clip, Piece, RATE};
+use laurus_audio::{Clip, Piece, RATE, Treatments};
 use laurus_scene::{Clock, Scene};
 use laurus_script::{Faults, Script, Scripts};
 
@@ -92,6 +92,26 @@ fn a_treatment_of_a_group_changes_what_is_of_it_and_nothing_else() {
     assert!(of(VOICES) < -40.0, "{}", of(VOICES));
     assert!(of("all") < -40.0, "{}", of("all"));
     assert_eq!(of(EFFECTS), 0.0);
+}
+
+#[test]
+fn what_a_player_hears_treated_is_treated_at_once_as_the_ears_come_back_to_them_from_another() {
+    let mut room =
+        a_voice_and("[entities.line]\ntreats = { group = \"all\", over = 30.0, louder = -60.0 }\n");
+
+    let treated = settles(&mut room);
+
+    room.sounds.lets_its_voices_go(Some(&mut room.desk));
+    room.desk.treat(&Treatments::default(), true);
+
+    let mut heard_by_another = vec![0.0; RATE as usize];
+
+    room.mixer.fill(&mut heard_by_another);
+
+    let back = settles(&mut room);
+
+    assert!(treated < -60.0, "{treated}");
+    assert!((back - treated).abs() < 0.5, "{back} {treated}");
 }
 
 #[test]

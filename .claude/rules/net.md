@@ -106,7 +106,8 @@ seconds, a share finer than a tenth of a percent, and an outage of more than a m
 | `far` | 150 ms | 20 ms | 5% | 1% | a host on another continent over a line that loses much |
 
 - **The editor remembers a kind for games that are joined** (`NETWORK`, Network among its settings, `network` in `preferences.toml`), and a flag wins over it. A game that hosts or is
-  served does not go by it, for one who hosts and joins on one machine would have it twice. The editor itself plays alone and has no network to make worse.
+  served does not go by it, for one who hosts and joins on one machine would have it twice. Whoever joins from the
+  editor goes over it too, on their end alone, and it is changed there while they play (*Several at play* in `editor.md`).
 - **Only a game that is made has it** (`network_played_over`, `making.md`): an export refuses the flag and passes the setting over unless its project says `making_aids`
   (`a_bad_network_is_only_for_a_game_that_is_made_whether_it_is_asked_for_or_remembered`).
 - **It is said in the log as a warning**, as one who forgot it would look for a fault in the game.

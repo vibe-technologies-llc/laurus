@@ -51,6 +51,9 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   the view says. Settings the game asks for are the editor's own, so they take the keys (`settings_a_game_asks_for_take_the_keys_from_it`).
 - **The game's tree is told after the editor's and stood in only after that** (`Grafting` of `laurus-atspi`): `accesskit` ends the program over a
   focus within a tree it was not given yet, or a tree whose place it does not know. A reader come anew is told from the beginning.
+- **Where several play, each picture is a stop that says whose it is**, over which network, how long there and back and how much is lost, and Enter goes into the game as they play it. The panels of a game hang under the picture of
+  who has the keys and no other's, F4 gives them to the next from anywhere, and who has them is said as it changes
+  (`the_keys_go_from_one_player_to_the_next_without_a_pointer_and_a_reader_is_told_who_has_them`).
 - **What is chosen is changed by the same keys as while nothing plays** once Escape gave them back
   (`a_game_is_changed_by_keys_alone_and_what_became_of_it_is_said`): the view says who is chosen and where the game has it, or that it is not
   there now, Control with arrows moves it there, and where it came to stand is said after. It is not said as it falls, or a

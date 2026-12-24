@@ -92,7 +92,15 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String
             .map(|id| what_is_chosen_in_the_game(bench, document, sight.stage, id))
             .unwrap_or_default();
 
-        return format!("View, playing{chosen}. Enter goes into the game, Escape comes out of it");
+        let (as_the_host, goes_on) = if bench.seats.is_anyone_there() {
+            (" as Player 1, who hosts", ", F4 goes on to the next player")
+        } else {
+            ("", "")
+        };
+
+        return format!(
+            "View, playing{as_the_host}{chosen}. Enter goes into the game, Escape comes out of it{goes_on}"
+        );
     }
 
     if let Some(posed) = posing::told(bench, sight.stage) {

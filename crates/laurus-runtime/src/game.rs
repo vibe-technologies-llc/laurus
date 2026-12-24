@@ -911,12 +911,7 @@ impl Game {
         self.at_rest.run(&mut self.world);
     }
 
-    pub(crate) fn hear(
-        &mut self,
-        events: &[Event],
-        area: Area,
-        spells: &dyn Fn(Key) -> Option<char>,
-    ) {
+    pub fn hear(&mut self, events: &[Event], area: Area, spells: &dyn Fn(Key) -> Option<char>) {
         self.world.resource_mut::<Pointing>().hears(events, area);
         self.world.resource_mut::<Strokes>().hears(events, spells);
         self.world.resource_mut::<LastPress>().hears(events);

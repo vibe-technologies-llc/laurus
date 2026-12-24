@@ -85,6 +85,8 @@ mod palette;
 #[cfg(target_os = "linux")]
 mod panels;
 #[cfg(target_os = "linux")]
+mod passed;
+#[cfg(target_os = "linux")]
 mod pen;
 #[cfg(target_os = "linux")]
 mod picture;
@@ -115,6 +117,8 @@ mod status;
 mod tiling;
 #[cfg(target_os = "linux")]
 mod timing;
+#[cfg(target_os = "linux")]
+mod together;
 #[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]

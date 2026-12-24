@@ -606,6 +606,32 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   and 0.47 ms, the bistro at night 0.40 and 2.4, by day 1.3 and 3.0, the dearest being the one from above, which sees the whole quarter at once.
   Each holds 90 to 200 MB while its pane is seen (*What another eye sees* in `interface.md`).
 
+## Several at play
+
+A game for several is played here as its host and as up to three who join it (`together.rs`, `MOST_WHO_JOIN`): *One more joins the game* (Shift+F5, the person beside
+Play, the palette) plays the scene and has one join, or has one more join what plays.
+
+- **Whoever joins is played in this process, as a stage of their own** (`Guest`, *Staging* in `scene.md`), and not in a second program the editor starts. Theirs is the same `Net`, the same handshake and the
+  same way through a socket as from another machine, so what a game shows here it shows over a wire. It shares the device, its pipelines and the library, where a second program has all of them again; what is edited
+  reaches it as it reaches the host's; keys, pads, the reader and pictures are the editor's to give; and as there is no other process, none is left when the editor is killed, and the system
+  closes the sockets with it. What it costs: a world is on the card once a player, all of them advance on the editor's thread, and one that crashes takes the editor with it, as a game played alone does.
+  What crashes leave is in *Crashes* of `scene.md`.
+- **They play what is edited and not saved, both of them**: the stage is opened on a thread and brought to the document as it stands (`stands_as_it_is_edited`: entities, prefabs, drawn ground, drafts of
+  materials and effects, shared values, clips), then begins what the host began. From then on every change goes to each stage, where the host's game takes it and tells it, and a script saved is read by each
+  (`two_play_over_a_bad_network_and_a_press_of_each_is_heard_under_their_number`). Where the host's game starts over, goes elsewhere or loads, they join it there. While the host stands still at a mark so
+  do they; marks stop the host's scripts alone, where the rules of a game run.
+- **Nothing listens where another machine could reach it**: the host's game is bound to the loopback address (`Net::on_this_machine`) and only once somebody comes, whom it knows by key.
+- **They go over the network the settings name** (`NETWORK`), each on their own end, said over their picture with how long there and back and how much was lost. Another is chosen there or in the settings while they play
+  and holds for all of them at once: it is the one setting (`the_network_between_them_is_changed_while_they_play`).
+- **One has the keys** (`Together::has_the_keys`), and with them the pointer, the pads, the rumble, the sound and the reader; the rest hear that all was let go and play on. A click in a picture gives them to its player
+  (`a_click_in_the_picture_of_a_player_gives_them_the_keys`), and while a game holds the pointer a click is the game's. F4 gives them to the next, in the game or out of it, and no game hears it while
+  several play. Escape gives them back to the editor as ever, and tools then reach into the host's game, which is the one that says what holds.
+- **The Viewport pane is parted among them** (`beside_one_another`), the host first, each under a line that names them; the views it was parted into come back afterwards. Who has the keys is outlined and lit as
+  the game is, the others by raster, one frame in two. What a line has no room for it leaves out, from the figures on, and never the name
+  (`what_is_said_of_who_plays_is_whole_in_every_window`). One who joins a scene with no person left plays nobody and is told so (`one_more_than_a_scene_has_persons_for_is_told_so`).
+- **Stop ends it for everyone**, and closing one leaves the rest at play and their person free (`one_who_leaves_leaves_the_game_going_on`): they say goodbye over a network made good again, so it is heard at once.
+- An agent plays alone (`mcp.md`): its tools play a scene for seconds and tell what became of it, with nobody at the keys of either side.
+
 ## The Files pane
 
 The Files pane and file pickers share a list. A background thread checks directory modification times
@@ -1255,10 +1281,10 @@ paints a name and a way by keys, or a test there fails.
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--crashed]
+  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--joined count] [--project] [--hub] [--crashed]
   [--pad name] [--language code] [--workspace name] [--views count] [--finds text]` draws it into a file, with several entities selected where
   `--selects` is said more than once and a material open in the inspector where it names the file of one, with a brush held over the middle of the view, a pane brought to the
-  front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, in a language of its tables,
+  front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, by as many who join it as well, in a language of its tables,
   in a workspace, with the palette open over it and a text sought,
   the project's settings open over it, the question after a crash (`stopped_before`) or the hub instead of the scene, a pad of a
   name plugged in that the system does not know, with what this person's editor remembers read and never written (`recalling`),

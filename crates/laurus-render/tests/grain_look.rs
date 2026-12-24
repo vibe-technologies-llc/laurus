@@ -309,6 +309,7 @@ fn what_another_eye_sees_has_no_grain() {
         let mut others = Eyes::new();
         let glances = [Glance {
             eye: OTHER,
+            world: None,
             shot: shot(&placings, ahead(), grain),
             one_frame_in: 1,
             rests_after: None,

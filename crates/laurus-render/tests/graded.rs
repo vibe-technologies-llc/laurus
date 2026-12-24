@@ -707,6 +707,7 @@ fn another_eye_wears_the_grade_of_its_own_view_and_is_drawn_anew_when_that_chang
     let mut seen = |grading| {
         let glances = [Glance {
             eye: BESIDE,
+            world: None,
             shot: Shot {
                 scene: Scene {
                     placings: &lit.placings,

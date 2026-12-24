@@ -55,6 +55,7 @@ use crate::{
     speaking::Speaking,
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
+    together::{Joined, Seats},
     versions::Versions,
     views::{Divided, Facing, Showing, Split},
 };
@@ -92,6 +93,10 @@ pub enum Ask {
     Reveal(String),
     Play,
     Stop,
+    OneMoreJoins,
+    OneLeaves(Joined),
+    KeysGoTo(Option<Joined>),
+    PlayOver(usize),
     GoOn(Onward),
     OpenTheConsole,
     LookAtTheCall(usize),
@@ -234,6 +239,7 @@ pub struct Bench {
     pub answers_git_at_once: bool,
     pub asks: Vec<Ask>,
     pub plays: bool,
+    pub seats: Seats,
     pub shows: Showing,
     pub divided: Divided,
     pub scrolls_to_the_foremost: bool,
@@ -339,6 +345,7 @@ impl Bench {
             answers_git_at_once: false,
             asks: Vec::new(),
             plays: false,
+            seats: Seats::default(),
             shows: Showing::default(),
             divided: Divided::default(),
             scrolls_to_the_foremost: false,
@@ -763,6 +770,7 @@ impl Bench {
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
+        self.seats = Seats::default();
         self.scripts.stood = None;
     }
 

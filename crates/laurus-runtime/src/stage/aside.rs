@@ -178,6 +178,7 @@ impl Asides {
 
         Some(Glance {
             eye: aside.looks.eye,
+            world: None,
             shot: Shot {
                 scene: Scene {
                     placings: floor,

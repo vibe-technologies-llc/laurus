@@ -127,6 +127,7 @@ use crate::{
     tables::{GradingTables, grading_of},
     terrains::{Sight, Terrains},
     upscaling,
+    verbs::PointerHeldBy,
     waiting::Tidings,
     watch::{Eye, Watcher},
     water::Waters,
@@ -998,6 +999,24 @@ impl Stage {
         Ok(stage)
     }
 
+    fn leaves_the_pointer_free(&self) -> bool {
+        self.stands_still().is_some()
+            || self.is_its_console_open()
+            || self.game.world.resource::<Interface>().takes_the_keys()
+    }
+
+    pub fn holds_the_pointer(&self) -> bool {
+        let world = &self.game.world;
+
+        !self.leaves_the_pointer_free()
+            && (world.contains_resource::<PointerHeldBy>()
+                || world.resource::<Seat>().holds_the_pointer)
+    }
+
+    pub(crate) fn takes_the_pointer_to_look_around(&self) -> bool {
+        !self.leaves_the_pointer_free() && self.game.world.resource::<Seat>().watches.is_none()
+    }
+
     pub const fn is_still(&self) -> bool {
         matches!(
             &self.edited,
@@ -1257,6 +1276,20 @@ impl Stage {
 
         if let Some(edited) = &mut self.edited {
             edited.set_aside = Some(set_aside);
+        }
+
+        Ok(())
+    }
+
+    pub fn plays_what_another_does(&mut self, other: &Self, game: Game) -> Result<()> {
+        self.terrains.is_to_be_felt_at_once();
+
+        let before = self.plays(other.played.clone(), None, game)?;
+
+        if let Some(edited) = &mut self.edited
+            && edited.set_aside.is_none()
+        {
+            edited.set_aside = Some(before);
         }
 
         Ok(())
@@ -2371,6 +2404,12 @@ impl Stage {
 
     pub(crate) fn is_heard_no_more(&mut self, mut desk: Option<&mut Desk>) {
         self.sounds.fall_silent(desk.as_deref_mut());
+        self.films.fall_silent(desk.as_deref_mut());
+        self.music.falls_silent(desk);
+    }
+
+    pub(crate) fn lets_its_voices_go(&mut self, mut desk: Option<&mut Desk>) {
+        self.sounds.lets_its_voices_go(desk.as_deref_mut());
         self.films.fall_silent(desk.as_deref_mut());
         self.music.falls_silent(desk);
     }

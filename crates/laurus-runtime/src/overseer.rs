@@ -1,12 +1,14 @@
 use std::{sync::Arc, time::Duration};
 
 use glam::Vec3;
+use laurus_audio::Desk;
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    ActionRequest, Caps, Cursor, Event, Framing, Key, Size, Steer, Trees, Writing,
+    ActionRequest, Caps, Cursor, Event, Framing, Key, PadId, Rumble, Size, Steer, Trees, WiredPad,
+    Writing,
 };
 use laurus_render::{
-    Account, Area, Culled, Gpu, Overlay, Plumbs, Rays, Sounded, Spot, Timed, View,
+    Account, Area, Culled, Glance, Gpu, Overlay, Plumbs, Rays, Sounded, Spot, Timed, View,
 };
 use laurus_scene::Id;
 
@@ -53,7 +55,16 @@ pub struct Around<'a> {
     pub pasted_from_the_selection: Option<String>,
     pub picture_pasted: Option<Vec<u8>>,
     pub asked_aloud: Option<Vec<ActionRequest>>,
+    pub wired: &'a [WiredPad],
+    pub pads: &'a [PadId],
+    pub desk: Option<&'a mut Desk>,
     pub watched: Option<Watched<'a>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Another {
+    pub holds_the_pointer: bool,
+    pub rumbles: Rumble,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +76,7 @@ pub struct Oversight {
     pub stands_at: Option<View>,
     pub beside: Vec<Beside>,
     pub lets_the_pointer_go: bool,
+    pub plays_another: Option<Another>,
     pub asks_what_is_at: Option<[u32; 2]>,
     pub asks_what_is_met: Option<Arc<Plumbs>>,
     pub asks_for_an_account: bool,
@@ -86,6 +98,14 @@ pub trait Overseer {
 
     fn overlay(&self) -> Option<Overlay<'_>>;
 
+    fn overlays_beneath_it(&self) -> Vec<Overlay<'_>> {
+        Vec::new()
+    }
+
+    fn glances(&self, _since_the_last: Duration) -> Vec<Glance<'_>> {
+        Vec::new()
+    }
+
     fn tells_itself(&self) -> bool {
         false
     }
@@ -103,6 +123,7 @@ impl Overseer for Nobody {
             stands_at: None,
             beside: Vec::new(),
             lets_the_pointer_go: false,
+            plays_another: None,
             asks_what_is_at: None,
             asks_what_is_met: None,
             asks_for_an_account: false,

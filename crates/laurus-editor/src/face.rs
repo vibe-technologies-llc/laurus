@@ -1027,6 +1027,9 @@ mod tests {
             pasted_from_the_selection: pasted_from_the_selection.map(str::to_owned),
             picture_pasted: None,
             asked_aloud: None,
+            wired: &[],
+            pads: &[],
+            desk: None,
             watched: None,
         };
 

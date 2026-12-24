@@ -54,6 +54,8 @@ mod fuzzed;
 #[cfg(target_os = "linux")]
 mod game;
 mod gathered;
+#[cfg(target_os = "linux")]
+mod guest;
 mod hands;
 #[cfg(target_os = "linux")]
 mod heading;
@@ -189,6 +191,7 @@ mod weather;
 mod workshop;
 
 pub use laurus_asset::{Block, Plain, Plant, Shipped, Stale, Swept, Why};
+pub use laurus_audio::Desk;
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, Sees, Speech, Style, Styles, Wears,
@@ -216,9 +219,9 @@ pub use crate::{
     behind::afoot::Trails,
     beside::Beside,
     capture::{
-        Capture, Filming, GRAIN_TOO_FINE_TO_SEE, Leadsman, MOST_FRAMES_UNTIL_CLEAN, account_into,
-        as_png, captured, captured_under, frames_told, scored, settled_picture, sounded_under,
-        without_a_window, without_a_window_beside,
+        Capture, Covered, Filming, GRAIN_TOO_FINE_TO_SEE, Leadsman, MOST_FRAMES_UNTIL_CLEAN,
+        account_into, as_png, captured, captured_under, frames_told, scored, settled_picture,
+        sounded_under, without_a_window, without_a_window_beside,
     },
     carried::{Carried, ViewMoves},
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
@@ -231,6 +234,7 @@ pub use crate::{
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Systems, Taped},
+    guest::{Arriving, During, Guest, Has},
     heading::Heads,
     held::{Held, MadeInTheGame, Nameless},
     holdings::Holding,

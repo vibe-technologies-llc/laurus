@@ -919,6 +919,12 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   seen. What the frame's graph did is asked for and answered the same way (`asks_for_an_account`), two frames
   later, and is nothing where nobody asked. `peeks_at` names a picture of that graph to be seen where the world is
   (`render.md`, *Looking inside*).
+- **An `Overseer` may have others play beside the stage of the session** (`Guest`, `guest.rs`): a stage of its own that hears, advances, looks and lays out its interface as
+  the session's does, seen as a `Glance` with its own world under what the overseer lays over all (`overlays_beneath_it`, `glances`). `Around` lends it the pads, the rumble's wiring and the `Desk`, and
+  `plays_another` says that the pointer and the rumble go by it and that the stage of the session is not heard meanwhile. It plays from what the host's stage began with
+  (`plays_what_another_does`), and is opened on a thread that is given up and waited for when it is let go (`Arriving`). It is not shown a film over the whole screen, a pointer its game draws, colours
+  helped or what is hidden behind what (`Unseen`): the renderer has these for the picture of the frame alone
+  (`one_who_joins_plays_beside_the_host_in_its_window_and_leaves_it_to_go_on`).
 - **A snapshot of the world is asked for the same way** (`asks_for_a_snapshot`): the likeness a save's picture is made
   from, of that frame's world, handed over as a `Snapshot` by `take_the_snapshot` once it lands. A stage given up, by
   `Session::closes` or by opening another, lets it land first, so one asked in the last frame of a stage is not lost

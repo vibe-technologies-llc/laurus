@@ -1,5 +1,5 @@
 use std::{
-    mem,
+    iter, mem,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime},
@@ -8,14 +8,13 @@ use std::{
 use egui::{Key as Pressed, Pos2, Shape, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
-use laurus_platform::{
-    Button as PointerButton, Cursor, Event, Key, Placed, Position, Press, Size, Steer, Trees,
-};
-use laurus_render::{Account, Area, Effort, Lit, Overlay, View};
+use laurus_platform::{Cursor, Event, Key, Placed, Position, Press, Size, Steer, Trees};
+use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
-    Around, Beside, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overheard, Overseer,
-    Oversight, Sample, Samples, Snapshot, Stage, Watched, Wish, begin_a_scene,
+    Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
+    Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, Watched, Wish, begin_a_scene,
     is_asked_of_what_is_played, scene_asked_for,
+    settings::{Change as Adjust, NETWORK},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use laurus_script::Onward;
@@ -50,8 +49,10 @@ use crate::{
     panels::{
         graph::shown_as,
         guided::begins_a_stroke,
+        seats,
         viewport::{Sight, pointed_out},
     },
+    passed::Passed,
     played::{Under, asked_of_it, told_under_the_view},
     samples::shipped_with_the_editor,
     scripts::tab::copied_into,
@@ -59,6 +60,7 @@ use crate::{
     shaping::Wielded,
     shortcuts::shortcuts,
     status::{Told, status},
+    together::{Frame, Joined, Together, says_what_was_not_led},
     unsaved::{Left, Unsaved},
     versions::{Done, refuses_what_wants_a_lock},
     views::{Facing, Split},
@@ -69,12 +71,7 @@ const SEEN_FROM_AT_FIRST: f64 = 150.0;
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
 const ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN: u32 = 3;
 const FRAMES_UNTIL_A_STILL_VIEW_RESTS: u32 = 32;
-
-#[derive(Default)]
-struct Passed {
-    keys: Vec<Key>,
-    buttons: Vec<PointerButton>,
-}
+const GIVES_THE_KEYS_TO_THE_NEXT: Key = Key::F4;
 
 pub struct Editor {
     face: Face,
@@ -92,6 +89,8 @@ pub struct Editor {
     leaves: bool,
     is_in_the_game: bool,
     was_in_the_game_as_it_stood: bool,
+    together: Together,
+    holds_shift: bool,
     overheard: Overheard,
     stood_before_the_game: Option<View>,
     passed: Passed,
@@ -106,66 +105,6 @@ pub struct Editor {
     snaps: bool,
     snapshot_of: Option<Portrayed>,
     closes: bool,
-}
-
-impl Passed {
-    fn on(
-        &mut self,
-        events: &[Event],
-        (passes, with_escape): (bool, bool),
-        ends: bool,
-    ) -> Vec<Event> {
-        let mut heard = Vec::new();
-
-        for event in events {
-            let is_passed = match event {
-                Event::Focused(_) | Event::Resized { .. } => true,
-
-                Event::Key { key: Key::F5, .. } => false,
-
-                Event::Key {
-                    key: Key::Escape, ..
-                } => passes && with_escape,
-
-                Event::Key {
-                    key,
-                    press: Press::Pressed,
-                } if passes => {
-                    self.keys.push(*key);
-
-                    true
-                }
-
-                Event::PointerButton {
-                    button,
-                    press: Press::Pressed,
-                } if passes => {
-                    self.buttons.push(*button);
-
-                    true
-                }
-
-                _ => passes,
-            };
-
-            if is_passed {
-                heard.push(event.clone());
-            }
-        }
-
-        if ends {
-            heard.extend(self.keys.drain(..).map(|key| Event::Key {
-                key,
-                press: Press::Released,
-            }));
-            heard.extend(self.buttons.drain(..).map(|button| Event::PointerButton {
-                button,
-                press: Press::Released,
-            }));
-        }
-
-        heard
-    }
 }
 
 impl Editor {
@@ -186,6 +125,8 @@ impl Editor {
             leaves: false,
             is_in_the_game: false,
             was_in_the_game_as_it_stood: false,
+            together: Together::default(),
+            holds_shift: false,
             overheard: Overheard::default(),
             stood_before_the_game: None,
             passed: Passed::default(),
@@ -237,6 +178,7 @@ impl Editor {
 
     pub fn opens(&mut self, path: &Path) {
         self.remembers();
+        self.together.everyone_leaves();
         self.bench.puts_away();
         self.panels.viewport.forgets(&mut self.bench);
         self.opening = Some(path.to_owned());
@@ -286,6 +228,14 @@ impl Editor {
             || self.is_fetching()
     }
 
+    pub fn is_joined_by_everyone_asked(&self) -> bool {
+        !self.together.is_awaited()
+    }
+
+    pub fn waits_for_all_that_whoever_joined_sees(&mut self, gpu: &Gpu) -> Result<()> {
+        self.together.waits_for_all_they_see(gpu)
+    }
+
     pub fn is_fetching(&self) -> bool {
         self.panels.free.is_waiting() || self.bench.fetching.first().is_some()
     }
@@ -330,6 +280,10 @@ impl Editor {
         if stands.plays {
             self.bench.asks.push(Ask::Play);
         }
+
+        self.bench
+            .asks
+            .extend(iter::repeat_n(Ask::OneMoreJoins, stands.joined));
 
         if stands.project {
             self.bench.asks.push(Ask::OfTheProject);
@@ -406,6 +360,7 @@ impl Editor {
     fn closes_the_project(&mut self) {
         self.snapshot_of_the_scene();
         self.remembers();
+        self.together.everyone_leaves();
         self.bench.puts_away();
         self.bench.project = None;
         self.panels.viewport.forgets(&mut self.bench);
@@ -993,6 +948,29 @@ impl Editor {
                 }
             }
 
+            Ask::OneMoreJoins => {
+                if let Some((stage, view)) = stage {
+                    self.has_one_more_join(stage, view);
+                }
+            }
+
+            Ask::OneLeaves(joined) => {
+                if self.together.has_the_keys() == Some(joined) {
+                    self.is_in_the_game = false;
+                    self.overheard = Overheard::default();
+                }
+
+                self.together.one_leaves(joined);
+            }
+
+            Ask::KeysGoTo(joined) => self.gives_the_keys_to(joined),
+
+            Ask::PlayOver(network) => {
+                self.settings
+                    .changes
+                    .push(Adjust::Set(NETWORK, network as f32));
+            }
+
             Ask::GoOn(onward) => {
                 if let Some((stage, _)) = stage {
                     self.goes_on(onward, stage);
@@ -1002,7 +980,7 @@ impl Editor {
             Ask::OpenTheConsole => {
                 if let Some((stage, _)) = stage {
                     stage.wishes_for_its_console();
-                    self.is_in_the_game = true;
+                    self.gives_the_keys_to(None);
                 }
             }
 
@@ -1014,6 +992,7 @@ impl Editor {
 
             Ask::Stop => {
                 if let Some((stage, _)) = stage {
+                    self.together.everyone_leaves();
                     stage.stop();
                     self.bench.scripts.stood = None;
                     self.bench.plays = false;
@@ -1267,6 +1246,111 @@ impl Editor {
 
         if self.bench.tried(granted).is_none() {
             stage.says_it_could_not(wish);
+
+            return;
+        }
+
+        if !matches!(wish, Wish::Save { .. }) {
+            let network = network_over(stage);
+            let followed = self
+                .together
+                .follows_the_host_that_began_anew(stage, network);
+
+            self.bench.tried(followed);
+        }
+    }
+
+    fn grants_whoever_joined(&mut self) {
+        for (joined, wish) in self.together.takes_wishes() {
+            match wish {
+                Wish::FillTheScreen { .. } => {}
+
+                Wish::OpenSettings => {
+                    self.settings.open = true;
+                    self.is_in_the_game = false;
+                }
+
+                Wish::Leave => self.bench.asks.push(Ask::OneLeaves(joined)),
+                wish => self.together.says_it_could_not(joined, &wish),
+            }
+        }
+    }
+
+    fn has_one_more_join(&mut self, stage: &mut Stage, view: View) {
+        if !self.bench.plays {
+            self.plays(stage, view);
+        }
+
+        if self.bench.plays {
+            self.together.one_more_joins();
+        }
+    }
+
+    fn gives_the_keys_to(&mut self, joined: Option<Joined>) {
+        if self.together.has_the_keys() != joined {
+            self.overheard = Overheard::default();
+        }
+
+        self.together.has_the_keys_now(joined);
+        self.is_in_the_game = self.bench.plays && self.bench.scripts.stood.is_none();
+    }
+
+    fn goes_on_together(
+        &mut self,
+        watched: Option<&mut Watched<'_>>,
+        (during, events, desk): (During<'_>, &[Event], Option<&mut Desk>),
+        (pixels_a_point, size): (f32, Size),
+    ) {
+        let Some((watched, document)) = watched.zip(self.bench.document.as_ref()) else {
+            return;
+        };
+
+        if !self.bench.plays {
+            return;
+        }
+
+        if watched.stage.stands_still().is_some() {
+            self.together.stands_still();
+
+            return;
+        }
+
+        let network = network_over(watched.stage);
+
+        if mem::replace(&mut self.bench.seats.network, network) != network {
+            self.together.goes_over(network);
+        }
+
+        let set_out = self.together.whoever_is_asked_sets_out(
+            during.gpu,
+            document.path(),
+            &self.bench.folders,
+        );
+        let joined = self.together.whoever_is_ready_joins(
+            during.gpu,
+            (&mut *watched.stage, document),
+            network,
+        );
+
+        self.bench.tried(set_out);
+        self.bench.tried(joined);
+
+        let went_on = self.together.goes_on(Frame {
+            during,
+            events,
+            desk,
+            seats: &self.bench.seats,
+            pixels_a_point,
+            size,
+            is_in_the_game: self.is_in_the_game,
+            with_escape: self.bench.is_the_console_open,
+        });
+
+        self.bench.tried(went_on);
+        self.grants_whoever_joined();
+
+        for stage in self.together.stages() {
+            says_what_was_not_led(stage, &self.bench.messages);
         }
     }
 
@@ -1695,7 +1779,11 @@ impl Editor {
 
         for request in asked {
             self.is_in_the_game = true;
-            is_asked_of_what_is_played(watched.stage, request);
+
+            match self.together.who_has_the_keys() {
+                Some(guest) => guest.is_asked_aloud(request),
+                None => is_asked_of_what_is_played(watched.stage, request),
+            }
         }
     }
 
@@ -1706,10 +1794,15 @@ impl Editor {
     ) -> Option<Trees> {
         let whole = self.face.take_what_is_told()?;
         let viewport = &self.panels.viewport;
+        let guest = self.together.who_has_the_keys();
+        let canvas = match self.bench.seats.who_has_the_keys() {
+            Some(seat) => seat.canvas,
+            None => viewport.canvas,
+        };
 
         let Some((watched, canvas)) = watched
             .filter(|_| self.bench.plays && viewport.is_shown)
-            .zip(viewport.canvas)
+            .zip(canvas)
         else {
             self.overheard = Overheard::default();
 
@@ -1732,21 +1825,48 @@ impl Editor {
         Some(told_under_the_view(
             whole,
             &mut self.overheard,
-            watched.stage,
+            guest.map_or(&*watched.stage, |guest| guest.stage()),
             under,
         ))
     }
 
-    fn hears_of_the_game(&mut self, events: &[Event]) {
-        self.is_in_the_game |=
-            mem::take(&mut self.panels.viewport.asks_to_go_in) && self.bench.plays;
+    fn follows_shift(&mut self, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::Modified(held) => self.holds_shift = held.shift,
+                Event::Focused(false) => self.holds_shift = false,
+                _ => {}
+            }
+        }
+    }
+
+    fn hears_of_the_game(&mut self, events: &[Event], host: Option<&Stage>) {
+        let holds_the_pointer = match self.together.who_has_the_keys() {
+            Some(guest) => guest.holds_the_pointer(),
+            None => self.together.is_anyone_there() && host.is_some_and(Stage::holds_the_pointer),
+        };
+
+        if mem::take(&mut self.panels.viewport.asks_to_go_in) && self.bench.plays {
+            self.gives_the_keys_to(None);
+        }
 
         for event in events {
             match event {
                 Event::Key {
                     key: Key::F5,
                     press: Press::Pressed,
-                } => self.bench.asks.push(self.bench.what_playing_asks()),
+                } => self.bench.asks.push(if self.holds_shift {
+                    Ask::OneMoreJoins
+                } else {
+                    self.bench.what_playing_asks()
+                }),
+
+                Event::Key {
+                    key: GIVES_THE_KEYS_TO_THE_NEXT,
+                    press: Press::Pressed,
+                } if self.together.is_anyone_there() => {
+                    self.gives_the_keys_to(self.bench.seats.after_the_one_with_the_keys());
+                }
 
                 Event::Key {
                     key: Key::Escape,
@@ -1767,11 +1887,17 @@ impl Editor {
                 Event::PointerButton {
                     press: Press::Pressed,
                     ..
-                } if self.bench.plays => {
+                } if self.bench.plays && !(self.is_in_the_game && holds_the_pointer) => {
                     let viewport = &self.panels.viewport;
-
-                    self.is_in_the_game = viewport.is_hovered
+                    let is_over_the_host = viewport.is_hovered
                         && (self.is_in_the_game || !viewport.is_taken_by_a_handle());
+                    let is_over = seats::is_over(&self.bench.seats);
+
+                    if is_over.is_some() || is_over_the_host {
+                        self.gives_the_keys_to(is_over);
+                    } else {
+                        self.is_in_the_game = false;
+                    }
                 }
 
                 Event::Focused(false) => self.is_in_the_game = false,
@@ -2023,6 +2149,19 @@ impl Editor {
             .collect()
     }
 
+    fn where_whoever_joined_writes(
+        &mut self,
+        pixels_a_point: f32,
+        size: Size,
+    ) -> Option<laurus_platform::Writing> {
+        let shown_in = self.bench.seats.who_has_the_keys()?.shown_in;
+
+        self.together
+            .who_has_the_keys()
+            .filter(|_| self.is_in_the_game)?
+            .writes_at(pixels_of(shown_in, pixels_a_point, size))
+    }
+
     fn shows_the_world_in(&self, pixels_a_point: f32, size: Size) -> Area {
         if self.panels.viewport.is_shown {
             pixels_of(self.panels.viewport.shown_in, pixels_a_point, size)
@@ -2033,6 +2172,10 @@ impl Editor {
             })
         }
     }
+}
+
+fn network_over(stage: &Stage) -> usize {
+    stage.setting(NETWORK) as usize
 }
 
 impl Overseer for Editor {
@@ -2055,7 +2198,14 @@ impl Overseer for Editor {
         ];
 
         let pixels_a_point = 1.0 / around.points_a_pixel;
-        let passed_before = self.panels.viewport.is_flying || self.is_in_the_game;
+        let is_passed_to_the_host = |editor: &Self| {
+            editor.panels.viewport.is_flying
+                || editor.is_in_the_game && editor.together.has_the_keys().is_none()
+        };
+        let passed_before = is_passed_to_the_host(self);
+
+        self.together
+            .lets_go_of_who_left(around.desk.as_deref_mut());
 
         self.hears_what_is_asked_of_the_game(&mut around);
 
@@ -2075,7 +2225,11 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &around.watched {
-            self.bench.is_the_console_open = watched.stage.is_its_console_open();
+            self.bench.is_the_console_open = self
+                .together
+                .who_has_the_keys()
+                .map_or(&*watched.stage, |guest| guest.stage())
+                .is_its_console_open();
 
             if self.bench.plays {
                 self.bench.shows.what_scripts_draw = watched.stage.are_sketches_shown();
@@ -2087,10 +2241,14 @@ impl Overseer for Editor {
                 .hears_what_was_met(&mut self.bench, watched.stage, &watched.met);
         }
 
+        self.follows_shift(around.events);
+
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
 
         if !self.settings.open && !dialog_listens {
-            self.hears_of_the_game(around.events);
+            let host = around.watched.as_ref().map(|watched| &*watched.stage);
+
+            self.hears_of_the_game(around.events, host);
         }
 
         self.bench.lets_go_of_what_is_gone();
@@ -2153,6 +2311,7 @@ impl Overseer for Editor {
         }
 
         self.bench.follows_what_effects_offer();
+        self.bench.seats = self.together.says(self.bench.seats.network);
 
         let drawn = self.drawn(&around, &views);
         let cursor = self.bench.tried(drawn).unwrap_or_default();
@@ -2170,8 +2329,15 @@ impl Overseer for Editor {
         }
 
         let Around {
+            gpu,
             events,
             size,
+            passed,
+            spells,
+            caps,
+            wired,
+            pads,
+            desk,
             mut watched,
             ..
         } = around;
@@ -2186,16 +2352,15 @@ impl Overseer for Editor {
         {
             let _changing = span("change the scene");
 
-            if self.bench.plays {
-                watched.stage.knows_the_prefabs(document.prefabs());
+            for stage in iter::once(&mut *watched.stage).chain(self.together.stages()) {
+                if self.bench.plays {
+                    stage.knows_the_prefabs(document.prefabs());
+                }
+
+                if let Err(source) = stage.change(document.scene(), &changed) {
+                    self.bench.messages.complain(&Error::Runtime { source });
+                }
             }
-
-            let followed = watched
-                .stage
-                .change(document.scene(), &changed)
-                .map_err(|source| Error::Runtime { source });
-
-            self.bench.tried(followed);
         }
 
         if let Some(watched) = &mut watched
@@ -2205,9 +2370,7 @@ impl Overseer for Editor {
                 .stage
                 .holds_by_hand(&self.panels.viewport.held_by_hand());
 
-            for unled in watched.stage.take_what_was_not_led() {
-                self.bench.messages.say(Level::WARN, unled.to_string());
-            }
+            says_what_was_not_led(watched.stage, &self.bench.messages);
         }
 
         if let Some(watched) = &mut watched {
@@ -2229,14 +2392,26 @@ impl Overseer for Editor {
             && let Some(document) = &mut self.bench.document
         {
             for (file, draft) in document.take_what_is_drafted() {
+                for stage in self.together.stages() {
+                    stage.drafts_a_material(&file, draft.clone());
+                }
+
                 watched.stage.drafts_a_material(&file, draft);
             }
 
             for (file, draft) in document.take_what_is_drafted_of_effects() {
+                for stage in self.together.stages() {
+                    stage.drafts_an_effect(&file, draft.clone());
+                }
+
                 watched.stage.drafts_an_effect(&file, draft);
             }
 
             for (file, draft) in document.take_what_is_drafted_of_what_is_shared() {
+                for stage in self.together.stages() {
+                    stage.drafts_shared_values(&file, draft.clone());
+                }
+
                 watched.stage.drafts_shared_values(&file, draft);
             }
 
@@ -2252,6 +2427,10 @@ impl Overseer for Editor {
                 .unwrap_or_default();
 
             watched.stage.holds_clips(&held_over);
+
+            for stage in self.together.stages() {
+                stage.holds_clips(&held_over);
+            }
 
             match self.bench.clipping.shown() {
                 Some(alone) => watched.stage.shows_a_clip_alone(alone),
@@ -2329,8 +2508,22 @@ impl Overseer for Editor {
             watched.stage.sound_at(self.bench.volumes);
             watched.stage.preview(self.memory.preview());
 
-            for change in self.settings.changes.drain(..) {
-                watched.stage.adjust(change);
+            let changes = std::mem::take(&mut self.settings.changes);
+
+            for change in &changes {
+                watched.stage.adjust(change.clone());
+            }
+
+            for stage in self.together.stages() {
+                stage.shows_sketches(self.bench.shows.what_scripts_draw);
+                stage.hides_its_interface(self.bench.hides_the_interface);
+                stage.speaks(self.bench.speaking.spoken_in());
+                stage.sound_at(self.bench.volumes);
+                stage.preview(self.memory.preview());
+
+                for change in &changes {
+                    stage.adjust(change.clone());
+                }
             }
 
             let viewport = &mut self.panels.viewport;
@@ -2343,27 +2536,61 @@ impl Overseer for Editor {
             );
         }
 
-        let passes = self.panels.viewport.is_flying || self.is_in_the_game;
+        let to_the_games: Vec<Event> = events
+            .iter()
+            .filter(|event| {
+                !matches!(event, Event::Key { key, .. } if *key == GIVES_THE_KEYS_TO_THE_NEXT)
+                    || !self.together.is_anyone_there()
+            })
+            .cloned()
+            .collect();
+        let during = During {
+            gpu,
+            passed,
+            spells,
+            caps: &caps,
+            wired,
+            pads,
+        };
+
+        self.goes_on_together(
+            watched.as_mut(),
+            (during, &to_the_games, desk),
+            (pixels_a_point, size),
+        );
+
+        let passes = is_passed_to_the_host(self);
         let world_in = self.shows_the_world_in(pixels_a_point, size);
+        let played_in = self
+            .bench
+            .seats
+            .who_has_the_keys()
+            .map_or(world_in, |seat| {
+                pixels_of(seat.shown_in, pixels_a_point, size)
+            });
         let beside = watched
             .as_ref()
             .map(|watched| self.seen_beside(watched.stage, (pixels_a_point, size)))
             .unwrap_or_default();
 
-        let tells = self.tells(watched.as_ref(), (world_in, 1.0 / pixels_a_point));
+        let writes_there = self.where_whoever_joined_writes(pixels_a_point, size);
+        let tells = self.tells(watched.as_ref(), (played_in, 1.0 / pixels_a_point));
 
         Ok(Oversight {
             world_in,
             heard: self.passed.on(
-                events,
+                &to_the_games,
                 (passes || passed_before, self.bench.is_the_console_open),
                 passed_before && !passes,
             ),
             cursor,
-            lets_the_game_draw_the_pointer: self.is_in_the_game && cursor == Cursor::Arrow,
+            lets_the_game_draw_the_pointer: passes
+                && self.is_in_the_game
+                && cursor == Cursor::Arrow,
             stands_at: self.panels.viewport.stands_at.take(),
             beside,
             lets_the_pointer_go: !passes,
+            plays_another: self.together.plays_another(self.is_in_the_game),
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             asks_what_is_met: self.panels.viewport.asks_what_is_met(),
             asks_for_an_account: self.panels.graph.is_shown,
@@ -2375,7 +2602,7 @@ impl Overseer for Editor {
             selects: self.face.take_what_was_selected(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
             asks_to_paste_the_selection: self.face.takes_the_wish_to_paste_the_selection(),
-            writes_at: self.face.writes_at(),
+            writes_at: self.face.writes_at().or(writes_there),
             steers: self.steers.take(),
             tells,
         })
@@ -2383,6 +2610,14 @@ impl Overseer for Editor {
 
     fn overlay(&self) -> Option<Overlay<'_>> {
         self.face.overlay()
+    }
+
+    fn overlays_beneath_it(&self) -> Vec<Overlay<'_>> {
+        self.together.overlays()
+    }
+
+    fn glances(&self, since_the_last: Duration) -> Vec<Glance<'_>> {
+        self.together.glances(since_the_last)
     }
 
     fn tells_itself(&self) -> bool {

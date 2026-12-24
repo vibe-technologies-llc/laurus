@@ -74,6 +74,7 @@ mod spoken;
 mod stood;
 mod tiles;
 mod timeline;
+mod together;
 mod touch;
 mod views;
 mod worn;
@@ -287,6 +288,9 @@ impl Driven {
                 pasted_from_the_selection: self.pasted_from_the_selection.take(),
                 picture_pasted: self.picture_pasted.take(),
                 asked_aloud: self.asked_aloud.clone(),
+                wired: &[],
+                pads: &[],
+                desk: None,
                 watched: Some(Watched {
                     stage: &mut self.stage,
                     view: self.view,

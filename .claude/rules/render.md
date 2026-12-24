@@ -1553,6 +1553,8 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   drawn and after how many settled frames it rests. A `Cover` lists them, `Eyes` keeps what each remembers, and a `Piece` that
   `Shows::Eye` lays out what one saw last. Who draws the world lends the `Eyes` beside its own `Eye` (`Seen`), so a session, a
   picture and a test each have their own.
+- **An eye looks at the world of the frame unless its `Glance` names another** (`world`), lit, placed and streamed by itself: how one who joins a game from the
+  editor is seen beside its host (`an_eye_that_looks_at_another_world_than_the_frames_sees_what_it_would_there`).
 - **Each eye culls, cuts its clusters, streams, meters, denoises and accumulates by itself**: all of that is in its `Eye`, and its
   graph runs on a `Recorder` of its own, so what the device tells a frame later is told of that eye alone. Any number of them see to
   the bit what one alone would (`eyes_open_at_once_each_see_to_the_last_bit_what_one_alone_would`).

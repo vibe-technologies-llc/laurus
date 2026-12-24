@@ -12,8 +12,8 @@ use laurus_platform::{
 };
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
-    Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
-    captured_under, frames_told, scene_asked_for, sounded_under, without_a_window_beside,
+    Around, Capture, Covered, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation,
+    Watched, captured_under, frames_told, scene_asked_for, sounded_under, without_a_window_beside,
 };
 
 use crate::{
@@ -26,6 +26,7 @@ use crate::{
 
 const FRAMES_BEFORE_IT_SETTLES: usize = 4;
 const FRAMES_PLAYED: usize = 60;
+const FRAMES_PLAYED_TOGETHER: usize = 120;
 const FRAMES_A_DIALOG_COMES_IN: usize = 16;
 const FRAMES_A_HINT_COMES_IN: usize = 48;
 const FRAMES_OF_A_PICTURE: u32 = 128;
@@ -215,6 +216,7 @@ pub fn taken(
         (true, FRAMES_BEFORE_IT_SETTLES),
         (is_profiled, FRAMES_TO_PROFILE as usize),
         (stands.plays, FRAMES_PLAYED),
+        (stands.joined > 0, FRAMES_PLAYED_TOGETHER),
         (
             stands.project || stands.crashed || stands.picks.is_some() || stands.finds.is_some(),
             FRAMES_A_DIALOG_COMES_IN,
@@ -231,7 +233,8 @@ pub fn taken(
     let mut frame = 0;
 
     while frame < frames || editor.is_picturing() && began.elapsed() < LONGEST_WAITED_FOR_PICTURES {
-        let holds = editor.is_fetching() && began.elapsed() < LONGEST_WAITED_FOR_PICTURES;
+        let is_awaited = editor.is_fetching() || !editor.is_joined_by_everyone_asked();
+        let holds = is_awaited && began.elapsed() < LONGEST_WAITED_FOR_PICTURES;
 
         if holds || frame >= frames {
             thread::sleep(FRAME);
@@ -267,6 +270,9 @@ pub fn taken(
                 picture_pasted: None,
                 pasted_from_the_selection: None,
                 asked_aloud: None,
+                wired: &[],
+                pads: &[],
+                desk: None,
                 watched: Some(Watched {
                     stage: &mut stage,
                     view,
@@ -337,7 +343,7 @@ pub fn taken(
                 &mut stage,
                 view,
                 &taken_as(AS_PLAYED, FRAMES_TO_TIME),
-                (world_in, None),
+                Covered::by_nothing(world_in),
             )
             .map_err(runtime)?;
 
@@ -357,6 +363,8 @@ pub fn taken(
         taken_as(Filming::Settled, FRAMES_OF_A_PICTURE)
     };
 
+    editor.waits_for_all_that_whoever_joined_sees(&gpu)?;
+
     captured_under(
         &gpu,
         &mut stage,
@@ -365,7 +373,15 @@ pub fn taken(
             peeks_at,
             ..filming
         },
-        (world_in, editor.overlay()),
+        Covered {
+            world_in,
+            overlays: editor
+                .overlays_beneath_it()
+                .into_iter()
+                .chain(editor.overlay())
+                .collect(),
+            glances: editor.glances(Duration::MAX),
+        },
     )
     .map_err(runtime)?;
 

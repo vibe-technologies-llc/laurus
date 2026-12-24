@@ -5,8 +5,8 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Plumbs, Shot, Shutter, Sounded,
-    Spent, Spot, Studio, Until, Validation, View, World,
+    Account, Area, Cover, Effort, Eye, Glance, Gpu, Outlines, Overlay, Plumbs, Shot, Shutter,
+    Sounded, Spent, Spot, Studio, Until, Validation, View, World,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
@@ -186,13 +186,42 @@ pub fn account_into(into: &Path, account: &Account) -> Result<()> {
 pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Spent> {
     let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
 
-    captured_under(gpu, stage, view, capture, (Area::whole(capture.size), None))
+    captured_under(
+        gpu,
+        stage,
+        view,
+        capture,
+        Covered::by_nothing(Area::whole(capture.size)),
+    )
 }
 
 pub fn captured_as_png(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Vec<u8>> {
     let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
 
-    encoded_under(gpu, stage, view, capture, (Area::whole(capture.size), None)).map(|(png, _)| png)
+    encoded_under(
+        gpu,
+        stage,
+        view,
+        capture,
+        Covered::by_nothing(Area::whole(capture.size)),
+    )
+    .map(|(png, _)| png)
+}
+
+pub struct Covered<'a> {
+    pub world_in: Area,
+    pub overlays: Vec<Overlay<'a>>,
+    pub glances: Vec<Glance<'a>>,
+}
+
+impl Covered<'_> {
+    pub const fn by_nothing(world_in: Area) -> Self {
+        Self {
+            world_in,
+            overlays: Vec::new(),
+            glances: Vec::new(),
+        }
+    }
 }
 
 pub fn captured_under(
@@ -200,9 +229,9 @@ pub fn captured_under(
     stage: &mut Stage,
     view: View,
     capture: &Capture<'_>,
-    seen: (Area, Option<Overlay<'_>>),
+    covered: Covered<'_>,
 ) -> Result<Spent> {
-    let (png, spent) = encoded_under(gpu, stage, view, capture, seen)?;
+    let (png, spent) = encoded_under(gpu, stage, view, capture, covered)?;
 
     write_whole(capture.into, &[&png]).map_err(|source| Error::Asset { source })?;
 
@@ -335,7 +364,13 @@ pub fn settled_picture(
         into: Path::new(""),
     };
 
-    encoded_under(gpu, stage, view, &capture, (Area::whole(size), None))
+    encoded_under(
+        gpu,
+        stage,
+        view,
+        &capture,
+        Covered::by_nothing(Area::whole(size)),
+    )
 }
 
 fn encoded_under(
@@ -343,7 +378,11 @@ fn encoded_under(
     stage: &mut Stage,
     view: View,
     capture: &Capture<'_>,
-    (world_in, over): (Area, Option<Overlay<'_>>),
+    Covered {
+        world_in,
+        overlays: over,
+        glances: also_seen,
+    }: Covered<'_>,
 ) -> Result<(Vec<u8>, Spent)> {
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
@@ -397,7 +436,11 @@ fn encoded_under(
     )?;
 
     let overlays: Vec<Overlay<'_>> = stage.overlays().chain(over).collect();
-    let glances = stage.glances(Duration::MAX);
+    let glances: Vec<Glance<'_>> = stage
+        .glances(Duration::MAX)
+        .into_iter()
+        .chain(also_seen)
+        .collect();
 
     let cover = Cover {
         world_in,

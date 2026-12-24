@@ -11,12 +11,13 @@ use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Decorations, Event, Size, Wait, Window as _};
 use laurus_render::{
-    Account, Area, Drawn, Flat, Met, Named, Overlay, Plumb, Plumbs, Sheets, Sounded, Spot, View,
+    Account, Area, Drawn, Flat, Glance, Met, Named, Overlay, Plumb, Plumbs, Sheets, Sounded, Spot,
+    View,
 };
 use laurus_runtime::{
-    Around, Beside, Effort, Error, Extent, EyeId, Game, Kept, Key, Lit, Nobody, Overseer,
-    Oversight, Pointed, Press, Record, Request, Session, Stage, Step, Validation, Window,
-    window_for,
+    Around, Arriving, Beside, During, Effort, Error, Extent, EyeId, Folders, Game, Guest, Has,
+    Kept, Key, Lit, Net, Nobody, Overseer, Oversight, Pointed, Press, Record, Request, Session,
+    Stage, Step, Validation, Window, window_for,
 };
 use laurus_scene::{Clock, Id};
 use laurus_script::Said;
@@ -869,6 +870,7 @@ impl Overseer for Editing {
             stands_at: self.looks,
             beside: Vec::new(),
             lets_the_pointer_go: true,
+            plays_another: None,
             lets_the_game_draw_the_pointer: false,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             asks_what_is_met: self.looks.map(|looks| {
@@ -1695,6 +1697,167 @@ fn who_oversees_a_scene_looks_at_it_straight_on_and_has_another_view_of_it_drawn
     assert_eq!(looking.looked.last().copied(), looking.from_above);
     assert_eq!(looking.drew_another.last(), Some(&true));
     assert!(!looking.drew_another[0]);
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
+}
+
+struct Hosting {
+    scene: PathBuf,
+    folders: Folders,
+    coming: Option<Arriving>,
+    guest: Option<Guest>,
+    frames_together: usize,
+    drew_another: bool,
+}
+
+const PLAYED_BY_THE_GUEST_IN: Area = Area {
+    at: [400, 0],
+    size: Size {
+        width: 400,
+        height: 300,
+    },
+};
+
+impl Hosting {
+    fn plays_on(&mut self, around: &mut Around<'_>) {
+        let Some(watched) = &mut around.watched else {
+            return;
+        };
+
+        if watched.stage.is_still() {
+            let mut game = Game::default();
+
+            game.world
+                .insert_resource(Net::on_this_machine().expect("a network"));
+            watched.stage.play(game).expect("a game");
+            self.coming =
+                Some(Arriving::to(around.gpu, &self.scene, &self.folders).expect("a thread"));
+        }
+
+        if self.coming.as_ref().is_some_and(Arriving::is_there)
+            && let Some(mut arriving) = self.coming.take()
+        {
+            let stage = arriving
+                .take_the_stage()
+                .expect("one that came")
+                .expect("a stage");
+            let host = watched.stage.game.world.resource::<Net>();
+            let mut game = Game::default();
+
+            game.world
+                .insert_resource(Net::that_joins(host).expect("a network"));
+            self.guest =
+                Some(Guest::plays(around.gpu, stage, watched.stage, game).expect("one who plays"));
+        }
+
+        let Some(guest) = &mut self.guest else {
+            return;
+        };
+        let effort = Effort {
+            lit: Lit::Rasterized,
+            ..guest.stage().fixed_quality()
+        };
+
+        guest
+            .goes_on(
+                During {
+                    gpu: around.gpu,
+                    passed: around.passed,
+                    spells: around.spells,
+                    caps: &around.caps,
+                    wired: around.wired,
+                    pads: around.pads,
+                },
+                Has {
+                    events: around.events,
+                    shown_in: PLAYED_BY_THE_GUEST_IN,
+                    desk: around.desk.as_deref_mut(),
+                    is_heard: true,
+                    effort,
+                    one_frame_in: 1,
+                },
+            )
+            .expect("a frame of theirs");
+
+        if guest.net().is_some_and(Net::is_joined) {
+            self.frames_together += 1;
+        }
+    }
+}
+
+impl Overseer for Hosting {
+    fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+        self.drew_another |= around.timed.iter().any(|timed| timed.pass == "other eyes");
+        self.plays_on(&mut around);
+
+        Nobody.oversees(around)
+    }
+
+    fn overlay(&self) -> Option<Overlay<'_>> {
+        None
+    }
+
+    fn overlays_beneath_it(&self) -> Vec<Overlay<'_>> {
+        self.guest.as_ref().map(Guest::overlays).unwrap_or_default()
+    }
+
+    fn glances(&self, since_the_last: Duration) -> Vec<Glance<'_>> {
+        self.guest
+            .as_ref()
+            .map(|guest| guest.glances(since_the_last))
+            .unwrap_or_default()
+    }
+}
+
+#[test]
+fn one_who_joins_plays_beside_the_host_in_its_window_and_leaves_it_to_go_on() {
+    const FRAMES_TOGETHER: usize = 30;
+    const FRAMES_AFTERWARDS: usize = 10;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+    let mut hosting = Hosting {
+        scene: scratch.path("scene.toml"),
+        folders: scratch.folders(),
+        coming: None,
+        guest: None,
+        frames_together: 0,
+        drew_another: false,
+    };
+    let began = Instant::now();
+
+    session
+        .edit(&scratch.path("scene.toml"), scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    while hosting.frames_together < FRAMES_TOGETHER {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame_under(&mut hosting).expect("a frame");
+    }
+
+    assert!(hosting.drew_another);
+
+    hosting.guest = None;
+
+    for _ in 0..FRAMES_AFTERWARDS {
+        session.frame_under(&mut hosting).expect("a frame");
+    }
+
     assert_eq!(
         session.complaints().heard,
         0,

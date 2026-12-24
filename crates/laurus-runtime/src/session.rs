@@ -51,7 +51,6 @@ use crate::{
     stage::{Folders, OpenedTo, Stage},
     telling::{Drew, Teller},
     upscaling::{Unavailable, UpscaledBy, upscalers_for},
-    verbs::PointerHeldBy,
     waiting::{Progress, Tidings, Waiting},
     walk::{Walk, asked_to_stand_at},
 };
@@ -99,18 +98,19 @@ enum Shown {
     Playing(Box<Playing>),
 }
 
-struct Looks {
-    view: View,
-    steady: View,
-    looking: Looking,
+pub(crate) struct Looks {
+    pub(crate) view: View,
+    pub(crate) steady: View,
+    pub(crate) looking: Looking,
 }
 
-struct Playing {
-    stage: Stage,
+pub(crate) struct Playing {
+    pub(crate) stage: Stage,
     eye: Eye,
     others: Eyes,
-    cuts: Cuts,
-    walk: Walk,
+    pub(crate) cuts: Cuts,
+    pub(crate) walk: Walk,
+    is_heard: bool,
     menu: Option<Menu>,
     found: Option<Option<Pointed>>,
     met: Vec<Sounded>,
@@ -155,7 +155,7 @@ pub struct Session {
     looked_out_for: Option<Lookout>,
 }
 
-const OPENS_A_SCENE: &str = "laurus-scene";
+pub(crate) const OPENS_A_SCENE: &str = "laurus-scene";
 
 enum Granted {
     Here,
@@ -244,6 +244,37 @@ impl Shown {
 }
 
 impl Playing {
+    pub(crate) fn from(stage: Stage, view: View) -> Self {
+        Self {
+            stage,
+            eye: Eye::new(),
+            others: Eyes::new(),
+            cuts: Cuts::default(),
+            walk: Walk::from(view),
+            is_heard: true,
+            menu: None,
+            found: None,
+            met: Vec::new(),
+            awaits_what_is_pasted: false,
+            awaits_what_is_selected: None,
+            watched_before_it_stood: None,
+        }
+    }
+
+    pub(crate) fn hears(
+        &mut self,
+        mut desk: Option<&mut Desk>,
+        is_heard: bool,
+        (steady, passed): (&View, Duration),
+    ) {
+        if self.is_heard != is_heard {
+            self.is_heard = is_heard;
+            self.stage.lets_its_voices_go(desk.as_deref_mut());
+        }
+
+        self.stage.hear(desk.filter(|_| is_heard), steady, passed);
+    }
+
     fn settings(&mut self, gpu: &Gpu, events: &[Event], area: Area, passed: Duration) -> bool {
         if let Some(menu) = &mut self.menu {
             if !menu.hear(&mut self.stage, events, area, passed) {
@@ -291,7 +322,7 @@ impl Playing {
         self.menu = Some(Menu::new(self.stage.screen_for_settings(gpu), &self.stage));
     }
 
-    fn plays(
+    pub(crate) fn plays(
         &mut self,
         gpu: &Gpu,
         events: &[Event],
@@ -455,7 +486,7 @@ impl Playing {
             .draws_the_pointer(is_over_what_the_game_shows, scale)
     }
 
-    fn looks(&self) -> Looks {
+    pub(crate) fn looks(&self) -> Looks {
         let eye = self.stage.watched().unwrap_or_else(|| self.walk.view());
         let filmed = self.stage.filmed(Some(eye));
 
@@ -486,20 +517,9 @@ impl Playing {
             && self.stage.stands_still().is_none()
     }
 
-    fn holds_the_pointer(&self) -> bool {
-        let world = &self.stage.game.world;
-        let seat = world.resource::<Seat>();
-
-        if self.stage.stands_still().is_some()
-            || self.stage.is_its_console_open()
-            || world.resource::<Interface>().takes_the_keys()
-        {
-            return false;
-        }
-
-        world.contains_resource::<PointerHeldBy>()
-            || seat.holds_the_pointer
-            || (seat.watches.is_none() && self.walk.is_turning())
+    pub(crate) fn holds_the_pointer(&self) -> bool {
+        self.stage.holds_the_pointer()
+            || self.stage.takes_the_pointer_to_look_around() && self.walk.is_turning()
     }
 }
 
@@ -892,19 +912,7 @@ impl Session {
                 stage.goes_on_with_the_music(music);
                 self.pace.starts_over(Instant::now());
 
-                self.shown = Shown::Playing(Box::new(Playing {
-                    stage,
-                    eye: Eye::new(),
-                    others: Eyes::new(),
-                    cuts: Cuts::default(),
-                    walk: Walk::from(view),
-                    menu: None,
-                    found: None,
-                    met: Vec::new(),
-                    awaits_what_is_pasted: false,
-                    awaits_what_is_selected: None,
-                    watched_before_it_stood: None,
-                }));
+                self.shown = Shown::Playing(Box::new(Playing::from(stage, view)));
             }
 
             Shown::Opening(mut opening) => {
@@ -1163,6 +1171,9 @@ impl Session {
             pasted_from_the_selection: selected,
             picture_pasted,
             asked_aloud,
+            wired: self.pads.wired(),
+            pads: self.pads.there(),
+            desk: self.sounding.as_mut().map(|sounding| &mut sounding.desk),
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {
                     view: playing.looks().view,
@@ -1305,7 +1316,9 @@ impl Session {
                     });
                     playing.copies_and_pastes(&mut self.window);
 
-                    if self.is_focused && playing.stage.stands_still().is_none() {
+                    if let Some(another) = overseen.plays_another {
+                        rumble = another.rumbles;
+                    } else if self.is_focused && playing.stage.stands_still().is_none() {
                         rumble = playing.stage.rumbles();
                         of_one = felt_by_one(
                             &playing.stage.game.world,
@@ -1335,8 +1348,10 @@ impl Session {
                 self.window.hold_the_pointer(
                     self.is_focused
                         && !in_settings
-                        && playing.holds_the_pointer()
-                        && !overseen.lets_the_pointer_go,
+                        && match overseen.plays_another {
+                            Some(another) => another.holds_the_pointer,
+                            None => playing.holds_the_pointer() && !overseen.lets_the_pointer_go,
+                        },
                 );
 
                 if playing.stage.is_about_to_be_saved() || snaps {
@@ -1355,10 +1370,10 @@ impl Session {
 
                 playing.stage.also_shows(overseen.beside.iter().copied());
                 playing.stage.is_seen_by(&view, self.renderer.size());
-                playing.stage.hear(
+                playing.hears(
                     self.sounding.as_mut().map(|sounding| &mut sounding.desk),
-                    &steady,
-                    passed,
+                    overseen.plays_another.is_none(),
+                    (&steady, passed),
                 );
 
                 playing.stage.lays_its_interface(overseen.world_in, &view)?;
@@ -1426,7 +1441,9 @@ impl Session {
 
         let picture = self.window.ask_when_the_next_picture_is_seen();
 
+        overlays.extend(overseer.overlays_beneath_it());
         overlays.extend(overseer.overlay());
+        glances.extend(overseer.glances(passed));
 
         let cover = Cover {
             world_in: overseen.world_in,

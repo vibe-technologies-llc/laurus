@@ -904,6 +904,22 @@ impl Sounds {
             .collect()
     }
 
+    pub(crate) fn lets_its_voices_go(&mut self, desk: Option<&mut Desk>) {
+        self.has_treated = false;
+
+        let voices: Vec<_> = self
+            .playing
+            .values_mut()
+            .filter_map(|playing| playing.voice.take())
+            .collect();
+
+        if let Some(desk) = desk {
+            for voice in voices {
+                desk.leave(voice);
+            }
+        }
+    }
+
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
         self.from_sheets.clear();
         self.flooded = Flooded::default();

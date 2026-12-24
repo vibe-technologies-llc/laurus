@@ -10,7 +10,7 @@ use crate::{
     dock::{Pane, workspaces::Workspace},
     error::{Error, Result},
     shaping::Wielded,
-    views::Split,
+    views::{MOST_WHO_JOIN, Split},
 };
 
 const SCENES: &str = "scenes";
@@ -26,7 +26,7 @@ pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
               [--workspace name] [--views count] [--finds text] [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
-              [--plays] [--project] [--language code]
+              [--plays] [--joined count] [--project] [--language code]
               [--hub] [--crashed] [--pad name] [--clicks X,Y] [--holds X,Y] [--points X,Y]
               [--menus X,Y] [--presses key] [--types text] [--carries file@X,Y] [--drops file@X,Y]
 laurus-editor --mcp [project]
@@ -45,7 +45,8 @@ paint, unpaint, pierce or mend over a terrain, pencil, erase, rectangle, fill or
 With --pane a pane is brought to the front: entities, view, scripts, parts, files, git,
 messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips, with --script a script beside the
 scene, in the project or among the sources is open in the scripts pane, and with --plays
-the scene has played for a second. With --workspace the panes are laid out for one kind of
+the scene has played for a second, with --joined by as many who join it as well, one to three.
+With --workspace the panes are laid out for one kind of
 work: build, animate, script or measure, with --views the viewport is parted into one, two or
 four views of the scene, and with --finds everything the editor does and holds
 is searched for a text.
@@ -99,6 +100,7 @@ pub struct Stands {
     pub script: Option<String>,
     pub language: Option<Language>,
     pub plays: bool,
+    pub joined: usize,
     pub project: bool,
     pub hub: bool,
     pub crashed: bool,
@@ -228,6 +230,18 @@ impl Asked {
                 "help" | "--help" => return Ok(Self::Help),
                 "--picture" => picture = Some(PathBuf::from(value()?)),
                 "--plays" => stands.plays = true,
+
+                "--joined" => {
+                    let asked = value()?;
+
+                    stands.plays = true;
+                    stands.joined = asked
+                        .parse()
+                        .ok()
+                        .filter(|many| (1..=MOST_WHO_JOIN).contains(many))
+                        .ok_or(Error::NotAsManyAsMayJoin { word: asked })?;
+                }
+
                 "--project" => stands.project = true,
                 "--hub" => stands.hub = true,
                 "--selects" => stands.selects.push(value()?),
@@ -414,7 +428,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --project --hub --crashed --selects post --pad Stick --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --joined 2 --project --hub --crashed --selects post --pad Stick --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -432,6 +446,7 @@ mod tests {
                     script: Some("door.rhai".to_owned()),
                     language: Some("ar"),
                     plays: true,
+                    joined: 2,
                     project: true,
                     hub: true,
                     crashed: true,
@@ -519,6 +534,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --views nine"),
             Err(Error::NoSuchSplit { word }) if word == "nine"
+        ));
+        assert!(matches!(
+            asked("bistro --joined 4"),
+            Err(Error::NotAsManyAsMayJoin { word }) if word == "4"
         ));
         assert!(matches!(
             asked("bistro --scale 0"),

@@ -243,6 +243,7 @@ fn what_each_of_two_eyes_looks_at_is_brought_and_neither_takes_it_from_the_other
 
     let glance = |(eye, view): (u64, View)| Glance {
         eye: EyeId(eye),
+        world: None,
         shot: Shot {
             scene: Scene {
                 sky: NIGHT,

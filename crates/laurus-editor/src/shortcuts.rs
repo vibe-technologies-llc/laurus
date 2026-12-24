@@ -38,6 +38,8 @@ pub const HELD: [(&str, &[Does]); 6] = [
             ),
             ("Go into the game that plays", "Enter"),
             ("Come out of it, and then stop it", "Escape"),
+            ("Have one more join it", "Shift+F5"),
+            ("Give the keys to the next player", "F4"),
         ],
     ),
     (

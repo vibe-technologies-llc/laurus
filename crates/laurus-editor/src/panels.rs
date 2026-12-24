@@ -24,6 +24,7 @@ pub mod posing;
 pub mod profiler;
 pub mod reaches;
 pub mod scripts;
+pub mod seats;
 pub mod senses;
 pub mod settling;
 pub mod shaping;

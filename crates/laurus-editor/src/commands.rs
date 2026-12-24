@@ -30,6 +30,8 @@ pub enum Needs {
     AScriptShown,
     AGameThatStands,
     AGameThatRuns,
+    RoomForOneMore,
+    SeveralWhoPlay,
     SomethingToSetDown,
     ParticlesOfOne,
 }
@@ -118,6 +120,9 @@ impl Command {
             Needs::AScriptShown => bench.scripts.is_open && bench.scripts.front().is_some(),
             Needs::AGameThatStands => bench.scripts.stood.is_some(),
             Needs::AGameThatRuns => bench.plays && bench.scripts.stood.is_none(),
+
+            Needs::RoomForOneMore => document.is_some() && bench.seats.has_room(),
+            Needs::SeveralWhoPlay => bench.seats.is_anyone_there(),
 
             Needs::ARepository => {
                 bench.versions.is_a_repository() && bench.versions.going.is_none()
@@ -385,6 +390,26 @@ pub const PLAY: Command = asks(
     |bench, _| bench.asks.push(bench.what_playing_asks()),
 )
 .hinted("While playing, Esc releases the pointer, then stops");
+pub const ONE_MORE_JOINS: Command = asks(
+    "One more joins the game",
+    "Shift+F5",
+    Icon::Person,
+    Needs::RoomForOneMore,
+    |bench, _| bench.asks.push(Ask::OneMoreJoins),
+)
+.hinted("Plays the scene as who hosts it and as one who joins, over the network of the settings");
+pub const KEYS_TO_THE_NEXT: Command = asks(
+    "Give the keys to the next player",
+    "F4",
+    Icon::Key,
+    Needs::SeveralWhoPlay,
+    |bench, _| {
+        let next = bench.seats.after_the_one_with_the_keys();
+
+        bench.asks.push(Ask::KeysGoTo(next));
+    },
+)
+.hinted("The keys, the pointer, the pads and the sound go with them");
 pub const STOPS_HERE: Command = asks(
     "Stop at this line or not",
     "F9",
@@ -580,8 +605,10 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 57] = [
+pub const ALL: [Command; 59] = [
     PLAY,
+    ONE_MORE_JOINS,
+    KEYS_TO_THE_NEXT,
     RUNS_ON,
     TO_THE_NEXT_LINE,
     INTO_THE_CALL,

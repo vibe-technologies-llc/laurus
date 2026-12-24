@@ -24,9 +24,10 @@ const OTHER_EYES: &str = "other eyes";
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EyeId(pub u64);
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Glance<'a> {
     pub eye: EyeId,
+    pub world: Option<&'a World>,
     pub shot: Shot<'a>,
     pub one_frame_in: u32,
     pub rests_after: Option<u32>,
@@ -173,7 +174,9 @@ impl Open {
             since_the_last: self.passed,
             ..glance.shot
         };
-        let readied = by.painter.readied_beside(by.world, &mut self.eye, &shot)?;
+        let world = glance.world.unwrap_or(by.world);
+
+        let readied = by.painter.readied_beside(world, &mut self.eye, &shot)?;
         let drawn = Drawn {
             size,
             pixels: *by.pixels,
@@ -198,23 +201,21 @@ impl Open {
 
         let mut graph = Graph::new();
 
-        let painted = by
-            .painter
-            .painted(&mut graph, by.world, &self.eye, &readied)?;
+        let painted = by.painter.painted(&mut graph, world, &self.eye, &readied)?;
         let blank = graph.picture(size, LIGHT);
 
         let seen = by.developed.developed(
             &mut graph,
             blank,
             &painted,
-            (by.world, &readied),
+            (world, &readied),
             &unsignalled(&display),
         );
 
         graph.keep_picture(seen, &self.shown);
         recorder.run(graph)?;
 
-        by.world.hears(recorder.landed());
+        world.hears(recorder.landed());
         self.eye.saw(readied);
         self.drawn = Some(drawn);
         self.waited = 0;

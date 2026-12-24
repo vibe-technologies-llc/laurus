@@ -6,6 +6,7 @@ use toml::{Table, Value};
 use crate::{glyph::Icon, look};
 
 pub const MOST_VIEWS: usize = 4;
+pub const MOST_WHO_JOIN: usize = MOST_VIEWS - 1;
 pub const FREELY_AT_FIRST: Vec3 = Vec3::new(-0.48, -0.6, -0.64);
 const LEAST_A_VIEW: Vec2 = vec2(264.0, 150.0);
 const LEAST_HIGH: f32 = 0.05;
@@ -109,6 +110,41 @@ impl Split {
             .filter(|_| self != Self::One)
             .find(has_room)
             .unwrap_or(Self::One)
+    }
+}
+
+pub fn beside_one_another(whole: Rect, many: usize, pixels_a_point: f32) -> Vec<Rect> {
+    let is_wide = whole.width() >= whole.height();
+    let halves = |of: Rect, side_by_side: bool| {
+        let cut = |from, to| cut(from, to, 2, pixels_a_point);
+
+        if side_by_side {
+            cut(of.left(), of.right())
+                .into_iter()
+                .map(|[left, right]| of.with_min_x(left).with_max_x(right))
+                .collect::<Vec<_>>()
+        } else {
+            cut(of.top(), of.bottom())
+                .into_iter()
+                .map(|[top, bottom]| of.with_min_y(top).with_max_y(bottom))
+                .collect()
+        }
+    };
+
+    let sides = halves(whole, is_wide);
+
+    match many {
+        0 | 1 => vec![whole],
+        2 => sides,
+
+        3 => std::iter::once(sides[0])
+            .chain(halves(sides[1], !is_wide))
+            .collect(),
+
+        _ => halves(whole, false)
+            .into_iter()
+            .flat_map(|row| halves(row, true))
+            .collect(),
     }
 }
 

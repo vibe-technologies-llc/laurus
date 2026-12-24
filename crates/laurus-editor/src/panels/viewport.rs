@@ -16,7 +16,7 @@ use super::{
     nudging, over,
     posing::{self, Joints, Posing},
     reaches::Reaches,
-    senses,
+    seats, senses,
     settling::{Following, Settler},
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
@@ -36,7 +36,9 @@ use crate::{
     memory::{Eyed, Stood as Remembered},
     moving::is_held_by_a_joint,
     timing::Keying,
-    views::{FREELY_AT_FIRST, Facing, MOST_VIEWS, Showing, metres_to_the_middle, seen},
+    views::{
+        Divided, FREELY_AT_FIRST, Facing, MOST_VIEWS, Showing, Split, metres_to_the_middle, seen,
+    },
 };
 
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
@@ -737,8 +739,17 @@ impl Viewport {
 
         ui.allocate_rect(whole, Sense::hover());
 
-        let mut views_there: Vec<(usize, Response)> = bench
-            .divided
+        let whole = seats::shares_the_view(ui, bench, whole);
+        let divided = if bench.seats.is_anyone_there() {
+            Divided {
+                split: Split::One,
+                ..bench.divided
+            }
+        } else {
+            bench.divided
+        };
+
+        let mut views_there: Vec<(usize, Response)> = divided
             .within(whole, ui.pixels_per_point())
             .into_iter()
             .map(|(number, rect)| {
@@ -825,7 +836,11 @@ impl Viewport {
             }
 
             senses::paint(bench, sight.stage, &camera, &ui.painter_at(self.shown_in));
-            self.shows_that_it_plays(ui);
+
+            if bench.seats.has_the_keys.is_none() {
+                seats::has_the_keys(ui, self.shown_in);
+            }
+
             self.reaches_into_the_game(ui, &response, (bench, sight.stage), &camera);
 
             if !self.is_in_the_game {
@@ -1122,15 +1137,6 @@ impl Viewport {
         look::named_as(ui, response, Role::Canvas, &said);
         painter.rect_filled(within, look::ROUND, look::GLASS);
         painter.galley(within.min + vec2(look::PAD, look::SMALL), text, look::TEXT);
-    }
-
-    fn shows_that_it_plays(&self, ui: &Ui) {
-        ui.painter_at(self.shown_in).rect_stroke(
-            self.shown_in,
-            look::SHEET,
-            Stroke::new(look::RULE, look::SUCCESS),
-            egui::StrokeKind::Inside,
-        );
     }
 
     fn answer(&mut self, bench: &mut Bench, sight: &Sight<'_>, camera: &Camera) {

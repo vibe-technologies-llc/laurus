@@ -483,6 +483,7 @@ fn what_each_of_two_eyes_is_near_is_brought_whole() {
     for _ in 0..FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN {
         let glances = [0, 1].map(|plate| Glance {
             eye: EyeId(u64::from(plate) + 1),
+            world: None,
             shot: Shot {
                 scene: Scene {
                     placings: &lit.placings,

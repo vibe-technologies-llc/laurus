@@ -9,8 +9,8 @@ use crate::{
     bench::{Ask, Bench},
     commands::{
         CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, EXPORT, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE,
-        OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, SAVE, SAVE_AS, SETTINGS,
-        SHARED_VALUES, UNDO,
+        ONE_MORE_JOINS, OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, SAVE,
+        SAVE_AS, SETTINGS, SHARED_VALUES, UNDO,
     },
     decorations,
     dock::{
@@ -80,11 +80,15 @@ pub fn bar(ui: &mut Ui, bench: &mut Bench, docks: &Docks, framing: Framing) -> O
 
                 let play =
                     Rect::from_center_size(pos2(ends - PLAY.x * 0.5, whole.center().y), PLAY);
+                let joins = play
+                    .with_max_x(play.left() - look::SMALL)
+                    .with_min_x(play.left() - look::SMALL - look::CONTROL);
                 let free = whole
                     .with_min_x(ui.cursor().left() + look::PAD)
-                    .with_max_x(play.left() - look::PAD);
+                    .with_max_x(joins.left() - look::PAD);
 
                 finds_anything(ui, bench, field_within(whole, free));
+                join_button(ui, bench, joins);
                 play_button(ui, bench, play);
             });
 
@@ -378,6 +382,27 @@ fn sound_menu(ui: &mut Ui, bench: &mut Bench) {
         if is_changed {
             bench.volumes.set(named, volume);
         }
+    }
+}
+
+fn join_button(ui: &mut Ui, bench: &mut Bench, within: Rect) {
+    let has_room = ONE_MORE_JOINS.is_possible(bench);
+
+    let response = ui
+        .scope_builder(UiBuilder::new().max_rect(within), |ui| {
+            ui.add_enabled_ui(has_room, |ui| {
+                look::icon_button(ui, ONE_MORE_JOINS.icon, ONE_MORE_JOINS.said)
+            })
+            .inner
+        })
+        .inner
+        .on_hover_text(format!(
+            "{} ({})\n{}",
+            ONE_MORE_JOINS.said, ONE_MORE_JOINS.keys, ONE_MORE_JOINS.says
+        ));
+
+    if response.clicked() {
+        bench.asks.push(Ask::OneMoreJoins);
     }
 }
 

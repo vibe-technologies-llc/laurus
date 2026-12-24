@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{mem, time::Duration};
 
 use glam::{Affine3A, DVec3, Mat3, Vec3};
 use laurus_color::{ImageDescription, Transfer};
@@ -60,6 +60,7 @@ const RASTERIZED_WITHOUT_BOUNCES: Effort = Effort {
 struct Stand {
     studio: Studio,
     world: World,
+    seen_beside: Option<World>,
     floor: MeshId,
     wall: MeshId,
     figure: MeshId,
@@ -115,6 +116,7 @@ impl Stand {
         Self {
             studio: Studio::new(&gpu).expect("a studio"),
             world: loader.finish().expect("a world"),
+            seen_beside: None,
             floor,
             wall,
             figure,
@@ -193,6 +195,7 @@ impl Stand {
                 .iter()
                 .map(|(eye, view)| Glance {
                     eye: *eye,
+                    world: self.seen_beside.as_ref(),
                     shot: seen(*view),
                     one_frame_in: 1,
                     rests_after: None,
@@ -283,6 +286,31 @@ fn eyes_open_at_once_each_see_to_the_last_bit_what_one_alone_would() {
 }
 
 #[test]
+fn an_eye_that_looks_at_another_world_than_the_frames_sees_what_it_would_there() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut stand = Stand::set_up();
+    let views = [(FIRST, before_the_wall())];
+
+    let alone = stand.plays(&views, RASTERIZED_WITHOUT_BOUNCES, None);
+    let empty = Loader::new(&stand.gpu)
+        .expect("a loader")
+        .finish()
+        .expect("a world");
+
+    stand.seen_beside = Some(mem::replace(&mut stand.world, empty));
+
+    let beside_another = stand.plays(&views, RASTERIZED_WITHOUT_BOUNCES, None);
+
+    assert!(varies(&alone[0]));
+    assert!(alone == beside_another);
+
+    stand.heard_nothing();
+}
+
+#[test]
 fn an_eye_is_drawn_as_often_as_it_is_asked_for_and_rests_once_it_has_settled() {
     if gpu_is_skipped() {
         return;
@@ -297,6 +325,7 @@ fn an_eye_is_drawn_as_often_as_it_is_asked_for_and_rests_once_it_has_settled() {
     let mut drawn = |frames: u32, view: View, (one_frame_in, rests_after): (u32, Option<u32>)| {
         let glances = [FIRST, SECOND].map(|eye| Glance {
             eye,
+            world: None,
             shot: Shot {
                 scene: Scene {
                     placings: &placings,
@@ -419,6 +448,7 @@ fn what_an_eye_sees_is_laid_out_tinted_and_cut_as_any_picture_is() {
     let glances =
         [(FIRST, before_the_wall()), (SECOND, behind_the_wall())].map(|(eye, view)| Glance {
             eye,
+            world: None,
             shot: shot(view, PICTURE),
             one_frame_in: 1,
             rests_after: None,

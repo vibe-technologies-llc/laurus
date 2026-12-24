@@ -79,6 +79,7 @@ impl Onlooker {
 
         Glance {
             eye,
+            world: None,
             shot: Shot {
                 scene: Scene {
                     crowds: &self.crowds,
