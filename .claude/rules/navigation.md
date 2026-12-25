@@ -4,6 +4,7 @@ paths:
   - "crates/laurus-runtime/src/navigation.rs"
   - "crates/laurus-runtime/src/navigation/**"
   - "crates/laurus-physics/src/coming.rs"
+  - "crates/laurus-physics/src/decks.rs"
   - "crates/laurus-physics/src/lying.rs"
   - "crates/laurus-physics/src/still.rs"
   - "scenes/**"
@@ -53,6 +54,27 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **What one can do is asked by the search** (`Able`), a leap only if the arc carries (`Able::pace_of_a_leap`).
 - **`crossing` authors the rest** (`to`, `by`, `goes_back`, `shut`, `serves`, `costs`, `within`).
 - **A door is a wall in the mesh** across its crossing, since a swinging leaf is a body.
+
+### Lifts
+
+- **A `crossing` by `lift` rides the first led body below it in the tree**, so no id is named and a prefab of one works. None: a warning,
+  and nobody is led. The game moves the lift; the engine never calls or moves it. In a flat scene the crossing counts as shut.
+- **Its shaft is a loose wall in the mesh** from under the lower floor to over the upper one (`Shafts`, `lifts.rs`), so nobody walks where it
+  comes down, and it is relaid only once the lift has rested elsewhere for half a second. The ends lie beside it, 2 m off at the most.
+- **`Physics::deck_of` finds the floor one stands on** (`decks.rs`): the lowest top with 1.4 m of room over the middle of the footprint, so a
+  cabin's roof is none.
+- **It is in where it stands level (20 cm, or a step if less) and slower than 0.1 m/s**; only then is it stepped on or off. Where it leaves before one
+  is aboard, one goes back to wait; not aboard in 6 s and its way, it is avoided as any link that failed.
+- **As many ride as have places** (`Lift::place_for`, by their own widths, the farthest from the way in first), nobody boards while another
+  gets off there, and whoever is nearest the way out goes first. Who waits stands clear of the shaft (`waits_clear_of`), up and down in
+  queues of their own (`Line`).
+- **`asks_to_pass` is told each second to the crossing and to the lift**: by the first who waits while it is not level with them, by the first
+  aboard while it stands where they do not get off. `told` is heard by the frame, so a lift called so differs by a step between frame rates; one
+  moved in `each_step` alone does not.
+- **Given up after 30 s without its coming**, counted anew each time it is in; after 60 s aboard one gets off at either end, and
+  `falls_short` is said while it is in at neither.
+- **Its cost is a guess** (`By::Lift`): ten seconds of waiting and a metre a second of riding, as metres walked; `costs` adds what a slow one needs.
+- **Aboard with a goal and led by nothing one takes the better end** (`aboard_a_lift`): after a load, and when sent elsewhere on the way.
 
 ## In a flat scene
 
@@ -135,8 +157,8 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
   in the crowd it does not give way. A failed link is avoided 20 s (a ladder first come down).
 - **No link is saved**: a loaded walker on a ladder takes the shorter end (`off_a_ladder`).
 - **Links are queued** (`Queues`), ladders followed a third apart, never against comers; a first that does not come in 6 s goes
-  last.
-- **A door is asked**: `asks_to_pass` each second, passed when clear (`Physics::room_past`), given up at 10 s.
+  last (not for a lift, which nobody can come to while it is away).
+- **A door is asked**: `asks_to_pass` each second, passed when clear (`Physics::room_past`), given up at 10 s. A lift: *Lifts*.
 - **`falls_short`** is set when unreachable or short for 3 s, retried each second. Arriving stops and tells `arrived`. Minds
   send through `navigates` (`minds.md`).
 

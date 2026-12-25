@@ -12,6 +12,13 @@ const SECONDS_TO_BACK_OFF_IN: f64 = 0.4;
 const STANDS_WITHIN: f64 = 0.15;
 const STEPS_THE_FIRST_HAS_TO_COME: u64 = 6 * 60;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Line {
+    OneAtATime(LinkId),
+    UpByLift(LinkId),
+    DownByLift(LinkId),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Upon {
     pub from: DVec3,
@@ -26,20 +33,36 @@ struct Called {
 
 #[derive(Debug, Default)]
 pub struct Queues {
-    waiting: BTreeMap<LinkId, Vec<Entity>>,
-    called: BTreeMap<LinkId, Called>,
-    upon: BTreeMap<LinkId, Vec<Upon>>,
+    waiting: BTreeMap<Line, Vec<Entity>>,
+    called: BTreeMap<Line, Called>,
+    upon: BTreeMap<Line, Vec<Upon>>,
 }
 
 fn flat(at: DVec3) -> DVec2 {
     DVec2::new(at.x, at.z)
 }
 
+impl Line {
+    pub fn of(link: &Link) -> Self {
+        let is_up = link.from.y < link.to.y;
+
+        match link.by {
+            By::Lift if is_up => Self::UpByLift(link.id),
+            By::Lift => Self::DownByLift(link.id),
+            _ => Self::OneAtATime(link.id),
+        }
+    }
+
+    const fn is_called_one_by_one(self) -> bool {
+        matches!(self, Self::OneAtATime(_))
+    }
+}
+
 impl Queues {
     pub fn are_now(
         &mut self,
-        seek: &BTreeMap<Entity, LinkId>,
-        upon: impl Iterator<Item = (LinkId, Upon)>,
+        seek: &BTreeMap<Entity, Line>,
+        upon: impl Iterator<Item = (Line, Upon)>,
         step: u64,
     ) {
         self.waiting.retain(|id, waiting| {
@@ -74,7 +97,10 @@ impl Queues {
 
         called.retain(|id, _| waiting.contains_key(id) && !upon.contains_key(id));
 
-        for (id, waiting) in waiting.iter_mut().filter(|(id, _)| !upon.contains_key(id)) {
+        for (id, waiting) in waiting
+            .iter_mut()
+            .filter(|(id, _)| id.is_called_one_by_one() && !upon.contains_key(id))
+        {
             let Some(first) = waiting.first().copied() else {
                 continue;
             };
@@ -93,34 +119,59 @@ impl Queues {
     }
 
     pub fn is_begun_by_one_from(&mut self, link: &Link, feet: DVec3) {
-        self.upon.entry(link.id).or_default().push(Upon {
+        self.upon.entry(Line::of(link)).or_default().push(Upon {
             from: link.from,
             feet,
         });
     }
 
     fn is_free(&self, link: &Link, height: f64) -> bool {
-        self.upon.get(&link.id).into_iter().flatten().all(|one| {
-            link.by == By::Climb
-                && one.from == link.from
-                && (one.feet.y - link.from.y).abs() >= height * HEIGHTS_BETWEEN_CLIMBERS
-        })
+        self.upon
+            .get(&Line::of(link))
+            .into_iter()
+            .flatten()
+            .all(|one| {
+                link.by == By::Climb
+                    && one.from == link.from
+                    && (one.feet.y - link.from.y).abs() >= height * HEIGHTS_BETWEEN_CLIMBERS
+            })
+    }
+
+    pub fn before(&self, entity: Entity, link: &Link) -> usize {
+        self.waiting
+            .get(&Line::of(link))
+            .and_then(|waiting| waiting.iter().position(|waits| *waits == entity))
+            .unwrap_or_default()
     }
 
     pub fn place_of(&self, entity: Entity, link: &Link, height: f64) -> Option<usize> {
-        let before = self
-            .waiting
-            .get(&link.id)
-            .and_then(|waiting| waiting.iter().position(|waits| *waits == entity))
-            .unwrap_or_default();
+        let before = self.before(entity, link);
 
         (before > 0 || !self.is_free(link, height)).then_some(before)
     }
 }
 
+fn waits_off(place: usize) -> f64 {
+    METRES_THE_FIRST_WAITS_OFF
+        + METRES_THE_NEXT_WAITS_BEHIND * place.min(MOST_THAT_STAND_BEHIND) as f64
+}
+
+pub fn waits_clear_of(shaft: DVec2, link: &Link, place: usize, feet: DVec3, speed: f64) -> DVec2 {
+    let toward = (shaft - flat(link.from)).normalize_or_zero();
+    let away = flat(feet) - flat(link.from);
+
+    let clear = away - toward * away.dot(toward).max(0.0);
+    let left = clear.normalize_or(-toward) * waits_off(place) - away;
+
+    if left.length() <= STANDS_WITHIN {
+        return DVec2::ZERO;
+    }
+
+    (left / SECONDS_TO_BACK_OFF_IN).clamp_length_max(speed)
+}
+
 pub fn waits(link: &Link, place: usize, feet: DVec3, speed: f64) -> DVec2 {
-    let off = METRES_THE_FIRST_WAITS_OFF
-        + METRES_THE_NEXT_WAITS_BEHIND * place.min(MOST_THAT_STAND_BEHIND) as f64;
+    let off = waits_off(place);
     let away = flat(feet) - flat(link.from);
 
     let further = off - away.length();
@@ -138,7 +189,7 @@ pub fn waits(link: &Link, place: usize, feet: DVec3, speed: f64) -> DVec2 {
 mod tests {
     use super::*;
 
-    const A_LADDER: LinkId = LinkId::Placed(1);
+    const A_LADDER: Line = Line::OneAtATime(LinkId::Placed(1));
 
     #[test]
     fn the_first_of_a_queue_that_never_comes_lets_the_next_go_before_it() {

@@ -31,30 +31,49 @@ pub struct Comes {
     meets: InteractionGroups,
 }
 
-struct Shadow<'a> {
+pub(crate) struct Shadow<'a> {
     shape: &'a dyn SupportMap,
     pose: Pose,
     up: DVec3,
 }
 
 #[derive(Clone, Copy)]
-struct Span {
-    along: DVec3,
+pub(crate) struct Span {
+    pub along: DVec3,
     least: f64,
     most: f64,
 }
 
 impl Span {
-    fn wide(self) -> f64 {
+    pub fn wide(self) -> f64 {
         self.most - self.least
     }
 
-    fn middle(self) -> DVec3 {
+    pub fn middle(self) -> DVec3 {
         self.along * f64::midpoint(self.least, self.most)
     }
 }
 
 impl Shadow<'_> {
+    pub fn felt<T>(solid: &Collider, up: DVec3, feels: impl FnOnce(&Shadow<'_>) -> T) -> T {
+        let around = solid.shape().compute_local_aabb();
+        let boxed = Cuboid::new(around.half_extents());
+
+        feels(&match solid.shape().as_support_map() {
+            Some(shape) => Shadow {
+                shape,
+                pose: *solid.position(),
+                up,
+            },
+
+            None => Shadow {
+                shape: &boxed,
+                pose: *solid.position() * Pose::from_translation(around.center()),
+                up,
+            },
+        })
+    }
+
     fn farthest(&self, toward: DVec3) -> f64 {
         wide(self.shape.support_point(&self.pose, vector(toward))).dot(toward)
     }
@@ -67,7 +86,7 @@ impl Shadow<'_> {
         }
     }
 
-    fn across_and_along(&self) -> [Span; 2] {
+    pub fn across_and_along(&self) -> [Span; 2] {
         let sides = [DVec3::X, DVec3::Y, DVec3::Z]
             .into_iter()
             .map(|axis| wide(self.pose.rotation * vector(axis)).reject_from_normalized(self.up))
@@ -123,34 +142,17 @@ impl Physics {
             return Vec::new();
         };
 
-        let around = solid.shape().compute_local_aabb();
-        let boxed = Cuboid::new(around.half_extents());
         let up = if self.plane.is_some() {
             DVec3::Z
         } else {
             DVec3::Y
         };
 
-        let shadow = match solid.shape().as_support_map() {
-            Some(shape) => Shadow {
-                shape,
-                pose: *solid.position(),
-                up,
-            },
-
-            None => Shadow {
-                shape: &boxed,
-                pose: *solid.position() * Pose::from_translation(around.center()),
-                up,
-            },
-        };
-
-        let height = shadow.span(up);
+        let (height, rounds) = Shadow::felt(solid, up, |shadow| (shadow.span(up), shadow.rounds()));
         let seconds = self.world.integration_parameters.dt;
         let is_set_down = wide(body.linvel()).length() * seconds > METRES_A_STEP_THAT_ARE_A_LEAP;
 
-        shadow
-            .rounds()
+        rounds
             .into_iter()
             .map(|(middle, round)| Comes {
                 body: entity,

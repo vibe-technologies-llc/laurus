@@ -6,6 +6,9 @@ const FALLS_AS_ON_EARTH: f64 = 9.81;
 const METRES_A_CLIMB_COSTS_FOR_EACH: f64 = 2.0;
 const METRES_MORE_FOR_LEAVING_THE_GROUND: f64 = 1.0;
 const METRES_MORE_FOR_A_LEAP: f64 = 2.0;
+const SECONDS_A_LIFT_IS_USUALLY_WAITED_FOR: f64 = 10.0;
+const METRES_A_LIFT_USUALLY_GOES_IN_A_SECOND: f64 = 1.0;
+const METRES_WALKED_IN_A_SECOND_OF_IT: f64 = 1.4;
 const ANYONE_WHO_LEAPS_FALLS: f64 = 0.6;
 const CLEARED_BY: f64 = 0.08;
 const PACE_KEPT_FOR_A_LEAP: f64 = 1.1;
@@ -19,6 +22,7 @@ pub enum By {
     Drop,
     Leap,
     Vault,
+    Lift,
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,6 +111,12 @@ impl Link {
 
             By::Door | By::Drop | By::Vault => far + METRES_MORE_FOR_LEAVING_THE_GROUND,
             By::Leap => far + METRES_MORE_FOR_A_LEAP,
+
+            By::Lift => {
+                let rides = far / METRES_A_LIFT_USUALLY_GOES_IN_A_SECOND;
+
+                (SECONDS_A_LIFT_IS_USUALLY_WAITED_FOR + rides) * METRES_WALKED_IN_A_SECOND_OF_IT
+            }
         };
 
         Self {
@@ -148,7 +158,7 @@ impl Able {
 
     pub fn crosses(&self, link: &Link) -> bool {
         let can = match link.by {
-            By::Walk | By::Door => true,
+            By::Walk | By::Door | By::Lift => true,
             By::Climb => self.climbs,
             By::Drop => self.drops > 0.0 && -link.rises() <= self.drops + FORGIVEN_OF_A_HEIGHT,
             By::Leap => self.pace_of_a_leap(link).is_some(),
@@ -179,7 +189,15 @@ mod tests {
 
     #[test]
     fn no_link_costs_less_than_the_way_through_the_air() {
-        for by in [By::Walk, By::Door, By::Climb, By::Drop, By::Leap, By::Vault] {
+        for by in [
+            By::Walk,
+            By::Door,
+            By::Climb,
+            By::Drop,
+            By::Leap,
+            By::Vault,
+            By::Lift,
+        ] {
             for to in [[1.0, 0.0, 0.0], [0.1, 3.0, 0.0], [2.0, -4.0, 1.0]] {
                 let link = link(by, to).costing(-3.0);
 
@@ -210,6 +228,7 @@ mod tests {
         let over = link(By::Vault, [1.2, 0.0, 0.0]);
 
         assert!(walks.crosses(&link(By::Door, [1.0, 0.0, 0.0])));
+        assert!(walks.crosses(&link(By::Lift, [1.0, 9.0, 0.0])));
         assert!([&up, &down, &over].iter().all(|link| !walks.crosses(link)));
         assert!(climbs.crosses(&up) && !climbs.crosses(&down));
         assert!(drops.crosses(&down) && !drops.crosses(&far_down));

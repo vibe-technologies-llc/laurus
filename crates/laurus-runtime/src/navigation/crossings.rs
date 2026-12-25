@@ -1,13 +1,16 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use bevy_ecs::{
     entity::Entity,
-    hierarchy::ChildOf,
+    hierarchy::{ChildOf, Children},
     system::{Query, SystemParam},
 };
 use glam::DVec3;
 use laurus_navigation::{By, End, LinkId, Seen, Shape, Sought};
+use laurus_physics::{Body, Deck, Embodied, Physics};
 use laurus_scene::{Kind as Unit, Place, Standing, truly_standing};
+
+use super::lifts::Shafts;
 
 pub const WALK: &str = "walk";
 pub const DOOR: &str = "door";
@@ -15,6 +18,7 @@ pub const CLIMB: &str = "climb";
 pub const DROP: &str = "drop";
 pub const LEAP: &str = "leap";
 pub const VAULT: &str = "vault";
+pub const LIFT: &str = "lift";
 
 const GROUND_IS_BELOW_WITHIN: f64 = 1.0;
 const A_DOOR_IS_THICK: f64 = 0.2;
@@ -41,7 +45,7 @@ const CORNERS_OF_THE_FACES_OF_A_BOX: [[usize; 3]; 12] = [
 laurus_scene::part! {
     "crossing" => Crossing says "Leads walkers sent somewhere from where it stands to its other end, where the ground alone would not." {
         to: [f64; 3] = [0.0, 0.0, -2.0], Unit::Place, "Where its other end is, from its own place, in metres.";
-        by: String = WALK.to_owned(), Unit::OneOf(&[WALK, DOOR, CLIMB, DROP, LEAP, VAULT]), "How one gets over it: walk, door, which keeps everyone else from its middle and is told of who comes and waited for, climb, drop, leap or vault.";
+        by: String = WALK.to_owned(), Unit::OneOf(&[WALK, DOOR, CLIMB, DROP, LEAP, VAULT, LIFT]), "How one gets over it: walk, door, which keeps everyone else from its middle and is told of who comes and waited for, climb, drop, leap, vault or lift: the first led body below this in the tree, which a script moves between two floors with an end beside it on each, and which is waited for, ridden and told of who asks_to_pass.";
         goes_back: bool = true, Unit::Flag, "Whether it is crossed from its other end too, which a drop never is.";
         shut: bool = false, Unit::Flag, "Whether nobody is led over it now.";
         costs: f32 = 0.0, Unit::number(0.0, 10_000.0, "m"), "How much further than it is it counts as when ways are compared, in metres.";
@@ -59,6 +63,7 @@ pub(super) struct Placed {
     pub sought: Sought,
     pub serves: String,
     pub is_shut: bool,
+    pub shaft: Option<[DVec3; 8]>,
 }
 
 #[derive(SystemParam)]
@@ -66,6 +71,8 @@ pub struct Crossings<'w, 's> {
     placed: Query<'w, 's, (Entity, &'static Crossing)>,
     places: Query<'w, 's, &'static Place>,
     above: Query<'w, 's, &'static ChildOf>,
+    below: Query<'w, 's, &'static Children>,
+    bodies: Query<'w, 's, (&'static Body, Option<&'static Embodied>)>,
 }
 
 pub(super) const fn said(by: By) -> &'static str {
@@ -76,6 +83,7 @@ pub(super) const fn said(by: By) -> &'static str {
         By::Drop => DROP,
         By::Leap => LEAP,
         By::Vault => VAULT,
+        By::Lift => LIFT,
     }
 }
 
@@ -86,6 +94,7 @@ fn named(by: &str) -> By {
         DROP => By::Drop,
         LEAP => By::Leap,
         VAULT => By::Vault,
+        LIFT => By::Lift,
         _ => By::Walk,
     }
 }
@@ -140,8 +149,14 @@ impl Placed {
                 in_front_at: None,
             },
             serves: crossing.serves.clone(),
-            is_shut: crossing.shut,
+            is_shut: crossing.shut || by == By::Lift,
+            shaft: None,
         }
+    }
+
+    fn is_ridden_by(&mut self, shaft: Option<[DVec3; 8]>, is_shut: bool) {
+        self.is_shut = is_shut || shaft.is_none();
+        self.shaft = shaft;
     }
 
     fn is_somewhere(&self) -> bool {
@@ -180,8 +195,8 @@ impl Placed {
         Some(std::array::from_fn(corner))
     }
 
-    pub fn door_between(&self, least: DVec3, most: DVec3) -> Option<Shape> {
-        let corners = self.corners_of_the_door()?;
+    pub fn wall_between(&self, least: DVec3, most: DVec3) -> Option<Shape> {
+        let corners = self.shaft.or_else(|| self.corners_of_the_door())?;
         let lowest = corners.iter().copied().fold(DVec3::INFINITY, DVec3::min);
         let highest = corners
             .iter()
@@ -196,6 +211,7 @@ impl Placed {
                 .map(|face| face.map(|corner| corners[corner]))
                 .collect(),
             is_filled: true,
+            is_loose: self.shaft.is_some(),
             ..Shape::default()
         })
     }
@@ -255,7 +271,38 @@ pub(super) fn placed_as(id: LinkId) -> Option<Entity> {
 }
 
 impl Crossings<'_, '_> {
-    pub(super) fn now(&self, seen: Seen) -> BTreeMap<Entity, Placed> {
+    fn lift_below(&self, crossing: Entity, physics: &Physics) -> Option<(Entity, Option<Deck>)> {
+        let mut to_see = VecDeque::from([crossing]);
+
+        while let Some(entity) = to_see.pop_front() {
+            let below = self.below.get(entity).ok();
+
+            for one in below.into_iter().flatten().copied() {
+                if let Ok((body, embodied)) = self.bodies.get(one)
+                    && body.is_led()
+                {
+                    return Some((one, embodied.and_then(|body| physics.deck_of(body))));
+                }
+
+                to_see.push_back(one);
+            }
+        }
+
+        None
+    }
+
+    pub(super) fn now(
+        &self,
+        seen: Seen,
+        physics: &Physics,
+        shafts: &mut Shafts,
+    ) -> BTreeMap<Entity, Placed> {
+        shafts.keeps_those_of(|entity| {
+            self.placed
+                .get(entity)
+                .is_ok_and(|(_, crossing)| crossing.by == LIFT)
+        });
+
         self.placed
             .iter()
             .map(|(entity, crossing)| {
@@ -264,8 +311,16 @@ impl Crossings<'_, '_> {
                     |of| self.places.get(of).ok().cloned(),
                     |of| self.above.get(of).ok().map(ChildOf::parent),
                 );
+                let mut placed = Placed::of(crossing, &standing, seen);
 
-                (entity, Placed::of(crossing, &standing, seen))
+                if placed.sought.by == By::Lift && seen == Seen::InDepth {
+                    let ends = [placed.sought.from.at, placed.sought.to.at];
+                    let shaft = shafts.laid_for(entity, self.lift_below(entity, physics), ends);
+
+                    placed.is_ridden_by(shaft, crossing.shut);
+                }
+
+                (entity, placed)
             })
             .filter(|(_, placed)| placed.is_somewhere())
             .collect()

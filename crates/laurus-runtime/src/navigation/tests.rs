@@ -21,6 +21,7 @@ mod flat;
 mod footings;
 mod heaps;
 mod leaves;
+mod lifts;
 mod links;
 mod room;
 

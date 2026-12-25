@@ -24,6 +24,7 @@ use super::{
     costs::Costs,
     crossings::{Crossings, Placed, kept_from},
     footings::{Beneath, Footings, Numbers, Underfoot},
+    lifts::Shafts,
     promised::Promised,
 };
 
@@ -79,6 +80,7 @@ pub struct Navigation {
     looked_at_from: Option<DVec3>,
     seen: Seen,
     misread: BTreeSet<String>,
+    shafts: Shafts,
 }
 
 type Agents<'a> = (
@@ -255,20 +257,20 @@ impl Grown {
             .any(|placed| placed.is_barred_by(leaf, radius))
     }
 
-    fn doors_beside(&self, at: TileAt) -> Vec<Shape> {
+    fn walls_beside(&self, at: TileAt) -> Vec<Shape> {
         let (least, most) = self.bounds(at);
         let seen = self.mesh.stride().seen;
 
         self.placed
             .values()
-            .filter_map(|placed| placed.door_between(least, most))
-            .map(|door| Shape {
-                triangles: door
+            .filter_map(|placed| placed.wall_between(least, most))
+            .map(|wall| Shape {
+                triangles: wall
                     .triangles
                     .iter()
                     .map(|corners| corners.map(|corner| seen.stood_up(corner)))
                     .collect(),
-                ..door
+                ..wall
             })
             .collect()
     }
@@ -313,8 +315,8 @@ impl Grown {
                 .hash(&mut hasher);
         }
 
-        for door in self.doors_beside(at) {
-            for corner in door.triangles.iter().flatten() {
+        for wall in self.walls_beside(at) {
+            for corner in wall.triangles.iter().flatten() {
                 corner.to_array().map(f64::to_bits).hash(&mut hasher);
             }
         }
@@ -331,7 +333,7 @@ impl Grown {
         let (least, most) = self.solids_between(at);
         let past = world.past();
 
-        let doors = self.doors_beside(at);
+        let walls = self.walls_beside(at);
         let mut stands = physics.still_between(least, most, past);
 
         if self.goes_around_what_lies() {
@@ -350,7 +352,7 @@ impl Grown {
                 .filter_map(Stood::felt)
                 .chain(groves.iter().flat_map(Grove::felt))
                 .map(shaped)
-                .chain(doors)
+                .chain(walls)
                 .collect()
         });
 
@@ -527,6 +529,10 @@ impl Navigation {
         able
     }
 
+    pub(super) const fn shafts(&self) -> &Shafts {
+        &self.shafts
+    }
+
     pub(super) fn kinds_laid(&self, kind: &Kind) -> u64 {
         self.grown.get(kind).map_or(0, |grown| grown.kinds_laid)
     }
@@ -678,7 +684,7 @@ pub fn tiles_are_laid(
     } else {
         physics.notes_what_lies();
 
-        crossings.now(seen)
+        crossings.now(seen, &physics, &mut navigation.shafts)
     };
 
     navigation.steps += 1;

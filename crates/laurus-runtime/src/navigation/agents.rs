@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, iter};
 
 use bevy_ecs::{
     entity::Entity,
@@ -14,7 +14,7 @@ use laurus_navigation::{
     Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, Oncoming, Seen,
     TileAt, Tolls, Way,
 };
-use laurus_physics::{Doing, Moving, Physics, Walker, Walking};
+use laurus_physics::{Doing, Embodied, Moving, Physics, Walker, Walking};
 use laurus_scene::{Clock, Kind as Unit, Place};
 use rayon::prelude::*;
 
@@ -23,8 +23,10 @@ use super::{
     comers::{Meets, comers_near, kept_on_the_ground},
     crossings::placed_as,
     leading::{Goes, Leads, Led},
+    lifts::{Lift, Lifts, Rider},
     passing::{Does, Passer, Passes, made_room},
-    queues::{Queues, Upon, waits},
+    queues::{Line, Queues, Upon, waits, waits_clear_of},
+    riding::{Ride, Rides},
     tiles::{Kind, Lineage, Navigation},
 };
 use crate::verbs::{tells, tells_it_and_all_above};
@@ -49,6 +51,7 @@ const A_LINK_IS_SOUGHT_WITHIN: f64 = 4.0;
 const STEPS_A_LINK_THAT_FAILED_IS_KEPT_FROM: u64 = 20 * 60;
 const STEPS_BETWEEN_ASKING_TO_PASS: u64 = 60;
 const STEPS_A_DOOR_IS_WAITED_FOR: u64 = 10 * 60;
+const STEPS_A_LIFT_IS_WAITED_FOR: u64 = 30 * 60;
 const SHARE_OF_A_WIDTH_THAT_PASSES_A_DOOR: f64 = 0.8;
 const STEPS_BEFORE_IT_SAYS_IT_FALLS_SHORT: u64 = 3 * 60;
 const OFF_A_LADDER_WITHIN: f64 = 0.6;
@@ -94,6 +97,7 @@ struct Heading {
     led: Option<Led>,
     kept_from: Vec<(LinkId, u64)>,
     asks_since: Option<u64>,
+    has_seen_the_lift_in: bool,
     is_short_since: Option<u64>,
     steps_to: Option<DVec3>,
     held_up_since: Option<u64>,
@@ -141,7 +145,13 @@ type Agents<'a> = (
     &'a mut Place,
     Option<&'a ChildOf>,
 );
-type Others<'a> = (Entity, &'a Walker, &'a Place, Option<&'a Moving>);
+type Others<'a> = (
+    Entity,
+    &'a Walker,
+    &'a Place,
+    Option<&'a Moving>,
+    Option<&'a Walking>,
+);
 
 impl Headings {
     pub(super) fn ways(&self) -> impl Iterator<Item = Vec<DVec3>> + '_ {
@@ -370,6 +380,10 @@ fn off_a_ladder(mesh: &Mesh, agent: &Agent) -> Option<Link> {
     let goal = agent.goal.filter(|_| hangs && agent.able.climbs)?;
     let link = mesh.climb_beside(agent.feet, OFF_A_LADDER_WITHIN)?;
 
+    Some(toward_the_better_end(mesh, agent, link, goal))
+}
+
+fn toward_the_better_end(mesh: &Mesh, agent: &Agent, link: Link, goal: DVec3) -> Link {
     let back = Link {
         from: link.to,
         to: link.from,
@@ -387,7 +401,7 @@ fn off_a_ladder(mesh: &Mesh, agent: &Agent) -> Option<Link> {
 
     let is_better_down = down.0.cmp(&up.0).then(down.1.total_cmp(&up.1)).is_lt();
 
-    Some(if is_better_down { back } else { link })
+    if is_better_down { back } else { link }
 }
 
 fn runs_up_from(mesh: &Mesh, able: &Able, link: &Link) -> Option<DVec3> {
@@ -418,6 +432,87 @@ fn meets<'a>(agent: &'a Agent, physics: &'a Physics) -> Meets<'a> {
     }
 }
 
+fn aboard_a_lift(mesh: &Mesh, agent: &Agent, lifts: &Lifts) -> Option<Led> {
+    let goal = agent.goal.filter(|_| !agent.has_arrived)?;
+    let (id, lift) = lifts.under(agent.feet, &agent.borne_by)?;
+    let link = mesh.links().find(|link| link.id == id)?;
+
+    let place = lift.place_nearest(agent.feet, agent.radius);
+
+    Some(Led::by_lift(
+        toward_the_better_end(mesh, agent, *link, goal),
+        Ride::is_aboard_at(place),
+    ))
+}
+
+fn lifts_now(
+    agents: &[Agent],
+    of: &BTreeMap<Entity, Heading>,
+    others: &Query<'_, '_, Others<'_>, Without<Navigates>>,
+    (navigation, physics): (&Navigation, &Physics),
+    bodies: &Query<'_, '_, &Embodied>,
+) -> Lifts {
+    let mut lifts = Lifts::default();
+
+    for (id, body) in navigation.shafts().bodies() {
+        if let Some(deck) = bodies.get(body).ok().and_then(|body| physics.deck_of(body)) {
+            lifts.comes(id, Lift::new(body, deck));
+        }
+    }
+
+    for (id, lift) in lifts.each() {
+        let mut riders: Vec<Rider> = agents
+            .iter()
+            .filter_map(|agent| {
+                let led = of
+                    .get(&agent.entity)
+                    .and_then(|heading| heading.led)
+                    .filter(|led| led.link.id == id);
+                let ride = led.and_then(|led| led.ride);
+
+                let is_on_deck = agent.borne_by.contains(&lift.body) || lift.is_under(agent.feet);
+
+                (is_on_deck || ride.is_some()).then(|| Rider {
+                    entity: agent.entity,
+                    at: lift.off_its_middle(agent.feet),
+                    place: ride.map_or_else(|| lift.off_its_middle(agent.feet), |ride| ride.place),
+                    radius: agent.radius,
+                    gets_off_at: led.map(|led| led.link.to),
+                    is_on_deck,
+                })
+            })
+            .collect();
+
+        riders.extend(
+            others
+                .iter()
+                .filter(|(.., place, _, walking)| {
+                    let is_borne =
+                        walking.and_then(|walking| physics.bears(walking)) == Some(lift.body);
+
+                    is_borne || lift.is_under(DVec3::from(place.at))
+                })
+                .map(|(entity, walker, place, ..)| {
+                    let at = lift.off_its_middle(DVec3::from(place.at));
+
+                    Rider {
+                        entity,
+                        at,
+                        place: at,
+                        radius: f64::from(walker.width / 2.0),
+                        gets_off_at: None,
+                        is_on_deck: true,
+                    }
+                }),
+        );
+        riders.sort_by_key(|rider| rider.entity);
+
+        lift.riders = riders;
+    }
+
+    lifts
+}
+
 struct Steps<'a> {
     navigation: &'a Navigation,
     physics: &'a Physics,
@@ -431,6 +526,7 @@ struct Wish {
     leaps: f32,
     is_steered: bool,
     waits: bool,
+    is_by_a_shaft: bool,
     arrives: bool,
     falls_short: bool,
     asks_to_pass: Option<LinkId>,
@@ -443,6 +539,7 @@ impl Wish {
         leaps: 0.0,
         is_steered: true,
         waits: false,
+        is_by_a_shaft: false,
         arrives: false,
         falls_short: false,
         asks_to_pass: None,
@@ -461,9 +558,13 @@ impl Heading {
         &mut self,
         agent: &Agent,
         steps: &Steps<'_>,
-        queues: &mut Queues,
+        (queues, lifts): (&mut Queues, &mut Lifts),
         is_walker: &dyn Fn(Entity) -> bool,
     ) -> Wish {
+        if let Some(wish) = self.is_led_by_lift(agent, steps, lifts) {
+            return wish;
+        }
+
         if let Some(led) = &mut self.led {
             let leads = Leads {
                 able: &agent.able,
@@ -486,6 +587,7 @@ impl Heading {
                 }
 
                 Goes::Across => self.is_across(),
+                Goes::Back => self.led = None,
 
                 Goes::Astray => {
                     let link = led.link.id;
@@ -500,7 +602,7 @@ impl Heading {
         match self.follows(agent) {
             Follows::Stands => Wish::NOTHING,
             Follows::Goes(wanted) => Wish::going(wanted),
-            Follows::Seeks(link) => self.comes_to(&link, agent, steps, queues, is_walker),
+            Follows::Seeks(link) => self.comes_to(&link, agent, steps, (queues, lifts), is_walker),
 
             Follows::Arrives => Wish {
                 arrives: true,
@@ -527,7 +629,7 @@ impl Heading {
         link: &Link,
         agent: &Agent,
         steps: &Steps<'_>,
-        queues: &mut Queues,
+        (queues, lifts): (&mut Queues, &mut Lifts),
         is_walker: &dyn Fn(Entity) -> bool,
     ) -> Wish {
         let left = flat(link.from) - flat(agent.feet);
@@ -545,6 +647,10 @@ impl Heading {
 
             return Wish::NOTHING;
         };
+
+        if link.by == By::Lift {
+            return self.comes_to_a_lift(link, agent, steps, (queues, lifts));
+        }
 
         if let Some(place) = queues.place_of(agent.entity, link, agent.height) {
             let backs = waits(link, place, agent.feet, agent.speed);
@@ -588,6 +694,154 @@ impl Heading {
         }
     }
 
+    fn is_led_by_lift(&mut self, agent: &Agent, steps: &Steps<'_>, lifts: &Lifts) -> Option<Wish> {
+        let led = self.led.as_mut()?;
+        let link = led.link;
+        let ride = led.ride.as_mut()?;
+
+        let lift = lifts.of(&link);
+        let rides = Rides {
+            entity: agent.entity,
+            lift,
+            feet: agent.feet,
+            stands: agent.walking.stands,
+            is_borne: lift.is_some_and(|lift| agent.borne_by.contains(&lift.body)),
+            radius: agent.radius,
+            speed: agent.speed,
+            step: agent.step,
+        };
+
+        let went = ride.goes(&link, &rides, steps.seconds);
+
+        match went {
+            Goes::On { wanted, .. } => {
+                let is_stuck_there = ride.is_given_up() && wanted == DVec2::ZERO;
+                let is_to_be_sent_on = ride.is_ridden()
+                    && lift.is_some_and(|lift| {
+                        let is_first = lift
+                            .riders
+                            .iter()
+                            .find(|rider| rider.gets_off_at.is_some())
+                            .is_some_and(|rider| rider.entity == agent.entity);
+
+                        is_first && lift.is_slow() && !lift.is_level_with(link.to, agent.step)
+                    });
+                let asks = is_to_be_sent_on.then(|| self.asks_once_a_second(&link, steps.step));
+
+                Some(Wish {
+                    is_steered: false,
+                    falls_short: is_stuck_there,
+                    asks_to_pass: asks.flatten(),
+                    ..Wish::going(wanted)
+                })
+            }
+
+            Goes::Across => {
+                self.is_across();
+
+                None
+            }
+
+            Goes::Back => {
+                self.led = None;
+                self.asks_since = None;
+
+                None
+            }
+
+            Goes::Astray => {
+                self.keeps_from(link.id, steps.step);
+
+                Some(Wish::NOTHING)
+            }
+        }
+    }
+
+    fn comes_to_a_lift(
+        &mut self,
+        link: &Link,
+        agent: &Agent,
+        steps: &Steps<'_>,
+        (queues, lifts): (&Queues, &mut Lifts),
+    ) -> Wish {
+        let Some(lift) = lifts.of(link) else {
+            self.way = None;
+
+            return Wish::NOTHING;
+        };
+
+        let is_in = lift.is_in_at(link.from, agent.step);
+        let is_level = lift.is_level_with(link.from, agent.step);
+        let before = queues.before(agent.entity, link);
+
+        if is_in && !self.has_seen_the_lift_in {
+            self.asks_since = None;
+        }
+
+        self.has_seen_the_lift_in = is_in;
+
+        let Some(place) = lift
+            .place_for(agent.radius, link.from, before)
+            .filter(|_| is_in)
+        else {
+            let shaft = lift.at(DVec2::ZERO);
+            let asks = self.asks_once_a_second(link, steps.step);
+
+            if steps.step >= self.asks_since.unwrap_or(steps.step) + STEPS_A_LIFT_IS_WAITED_FOR {
+                self.keeps_from(link.id, steps.step);
+
+                return Wish::NOTHING;
+            }
+
+            return Wish {
+                waits: true,
+                is_by_a_shaft: true,
+                asks_to_pass: asks.filter(|_| !is_level && before == 0),
+                ..Wish::going(waits_clear_of(shaft, link, before, agent.feet, agent.speed))
+            };
+        };
+
+        let left = flat(link.from) - flat(agent.feet);
+
+        if left.length() > A_LINK_BEGINS_WITHIN || !agent.walking.stands {
+            let pace = agent.speed.min(left.length() / SLOWS_WITHIN_SECONDS);
+
+            return Wish {
+                is_by_a_shaft: true,
+                ..Wish::going(left.normalize_or_zero() * pace)
+            };
+        }
+
+        let at = lift.off_its_middle(agent.feet);
+
+        lifts.takes(
+            link,
+            Rider {
+                entity: agent.entity,
+                at,
+                place,
+                radius: agent.radius,
+                gets_off_at: Some(link.to),
+                is_on_deck: false,
+            },
+        );
+        self.asks_since = None;
+        self.led = Some(Led::by_lift(*link, Ride::boards(place)));
+
+        Wish {
+            is_steered: false,
+            ..Wish::NOTHING
+        }
+    }
+
+    fn asks_once_a_second(&mut self, link: &Link, step: u64) -> Option<LinkId> {
+        let since = *self.asks_since.get_or_insert(step);
+
+        (step - since)
+            .is_multiple_of(STEPS_BETWEEN_ASKING_TO_PASS)
+            .then_some(link.id)
+    }
+
     fn waits_to_pass(&mut self, link: &Link, step: u64) -> Wish {
         let since = *self.asks_since.get_or_insert(step);
 
@@ -598,9 +852,7 @@ impl Heading {
         }
 
         Wish {
-            asks_to_pass: (step - since)
-                .is_multiple_of(STEPS_BETWEEN_ASKING_TO_PASS)
-                .then_some(link.id),
+            asks_to_pass: self.asks_once_a_second(link, step),
             ..Wish::NOTHING
         }
     }
@@ -649,7 +901,7 @@ pub fn agents_go(
     mut headings: ResMut<'_, Headings>,
     mut agents: Query<'_, '_, Agents<'_>>,
     others: Query<'_, '_, Others<'_>, Without<Navigates>>,
-    lineage: Lineage<'_, '_>,
+    (lineage, bodies): (Lineage<'_, '_>, Query<'_, '_, &Embodied>),
 ) {
     let steps = Steps {
         navigation: &navigation,
@@ -714,7 +966,9 @@ pub fn agents_go(
                 goal: agent.goal,
                 judged_at: step,
                 judged_from: agent.feet,
-                led: heading.led.filter(|_| agent.goal.is_some()),
+                led: heading
+                    .led
+                    .filter(|led| agent.goal.is_some() && led.ride.is_none()),
                 ..Heading::default()
             };
 
@@ -742,6 +996,22 @@ pub fn agents_go(
         {
             heading.led = Some(Led::over(link, None));
             heading.way = None;
+        }
+    }
+
+    let mut lifts = lifts_now(&found, of, &others, (&navigation, &physics), &bodies);
+
+    for agent in &found {
+        let heading = of.entry(agent.entity).or_default();
+
+        if heading.led.is_none()
+            && let Some(led) = navigation
+                .mesh_of(&agent.kind)
+                .and_then(|mesh| aboard_a_lift(mesh, agent, &lifts))
+        {
+            heading.led = Some(led);
+            heading.way = None;
+            lifts.is_ridden_by(agent.entity, &led);
         }
     }
 
@@ -774,7 +1044,7 @@ pub fn agents_go(
         }
     }
 
-    let seek: BTreeMap<Entity, LinkId> = found
+    let seek: BTreeMap<Entity, Line> = found
         .iter()
         .filter_map(|agent| {
             let heading = of
@@ -783,7 +1053,7 @@ pub fn agents_go(
             let link = heading.seeks().filter(|_| agent.goal.is_some())?;
             let is_near = flat(agent.feet).distance(flat(link.from)) <= A_LINK_IS_SOUGHT_WITHIN;
 
-            is_near.then_some((agent.entity, link.id))
+            is_near.then_some((agent.entity, Line::of(&link)))
         })
         .collect();
 
@@ -796,7 +1066,7 @@ pub fn agents_go(
                 feet: agent.feet,
             };
 
-            Some((led.link.id, upon))
+            Some((Line::of(&led.link), upon))
         }),
         step,
     );
@@ -815,7 +1085,7 @@ pub fn agents_go(
         let is_led = agent.goal.is_some() && !agent.has_arrived;
 
         let wish = if is_led {
-            heading.is_led_on(agent, &steps, queues, &is_walker)
+            heading.is_led_on(agent, &steps, (queues, &mut lifts), &is_walker)
         } else {
             Wish::NOTHING
         };
@@ -835,6 +1105,15 @@ pub fn agents_go(
             gives_way,
         });
         wishes.push((is_led && !wish.arrives, wish));
+    }
+
+    for agent in &mut found {
+        let link = of
+            .get(&agent.entity)
+            .and_then(|heading| heading.led.map(|led| led.link).or_else(|| heading.seeks()));
+        let lift = link.and_then(|link| lifts.of(&link));
+
+        agent.borne_by.extend(lift.map(|lift| lift.body));
     }
 
     let mut others: Vec<_> = others.iter().collect();
@@ -876,7 +1155,7 @@ pub fn agents_go(
         }
     }
 
-    for (entity, walker, place, _) in &others {
+    for (entity, walker, place, ..) in &others {
         let room = [walker.width / 2.0, walker.height].map(f64::from);
 
         ground.is_stood_on(*entity, seen.laid(DVec3::from(place.at)), room);
@@ -940,7 +1219,7 @@ pub fn agents_go(
         asides.insert(agent.entity, aside);
     }
 
-    movers.extend(others.into_iter().map(|(_, walker, place, moving)| {
+    movers.extend(others.into_iter().map(|(_, walker, place, moving, _)| {
         let goes = moving.map_or(Vec3::ZERO, |moving| moving.velocity);
         let velocity = flat(seen.laid(goes.as_dvec3()));
 
@@ -1026,10 +1305,12 @@ pub fn agents_go(
 
         let mut steered = Crowd::default().steered_past(&movers, &come_at, seconds);
 
-        for ((agent, come_at), steered) in found.iter().zip(&come_at).zip(&mut steered) {
+        for (((agent, come_at), (_, wish)), steered) in
+            found.iter().zip(&come_at).zip(&wishes).zip(&mut steered)
+        {
             if let Some(mesh) = navigation
                 .mesh_of(&agent.kind)
-                .filter(|_| !come_at.is_empty())
+                .filter(|_| !come_at.is_empty() || wish.is_by_a_shaft)
             {
                 *steered = kept_on_the_ground(mesh, agent.feet, agent.radius, *steered);
             }
@@ -1070,7 +1351,13 @@ pub fn agents_go(
         }
 
         if let Some(asked) = wish.asks_to_pass.and_then(placed_as) {
-            commands.queue(move |world: &mut World| tells(world, asked, ASKS_TO_PASS, entity));
+            let lift = navigation.shafts().body_of(asked);
+
+            commands.queue(move |world: &mut World| {
+                for one in iter::once(asked).chain(lift) {
+                    tells(world, one, ASKS_TO_PASS, entity);
+                }
+            });
         }
 
         if let Some(aside) = asides.get(&entity) {
@@ -1123,7 +1410,7 @@ pub fn agents_go(
         }
 
         let faces = match &heading.led {
-            Some(led) if velocity != DVec2::ZERO => led.faces(),
+            Some(led) if velocity != DVec2::ZERO && led.ride.is_none() => led.faces(),
             _ => velocity,
         };
         let bearing = turned_toward(place.bearing, faces, seconds);

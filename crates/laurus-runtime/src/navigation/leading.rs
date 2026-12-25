@@ -2,6 +2,8 @@ use glam::{DVec2, DVec3};
 use laurus_navigation::{Able, By, Link};
 use laurus_physics::{Doing, Walking};
 
+use super::riding::Ride;
+
 const DONE_WITHIN: f64 = 0.25;
 const NEAR_A_RUN_UP_WITHIN: f64 = 0.15;
 const LEAPS_PAST_THE_START_BY: f64 = 0.05;
@@ -27,6 +29,7 @@ pub struct Led {
     seconds: f64,
     has_leapt: bool,
     is_given_up: bool,
+    pub ride: Option<Ride>,
 }
 
 pub struct Leads<'a> {
@@ -43,6 +46,7 @@ pub enum Goes {
         leaps: f32,
     },
     Across,
+    Back,
     Astray,
 }
 
@@ -58,6 +62,14 @@ impl Led {
             seconds: 0.0,
             has_leapt: false,
             is_given_up: false,
+            ride: None,
+        }
+    }
+
+    pub fn by_lift(link: Link, ride: Ride) -> Self {
+        Self {
+            ride: Some(ride),
+            ..Self::over(link, None)
         }
     }
 
@@ -101,7 +113,7 @@ impl Led {
         let left = flat(self.link.to).distance(flat(feet));
 
         match self.link.by {
-            By::Walk | By::Door | By::Climb => leads.speed,
+            By::Walk | By::Door | By::Climb | By::Lift => leads.speed,
 
             By::Drop if walking.stands => leads.speed.min(FASTEST_OFF_AN_EDGE),
 

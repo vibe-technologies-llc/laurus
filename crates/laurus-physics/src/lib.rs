@@ -16,6 +16,7 @@ mod closers;
 mod cloth;
 mod coming;
 mod craft;
+mod decks;
 mod facets;
 mod felt;
 mod fluids;
@@ -88,6 +89,7 @@ pub use crate::{
     },
     coming::Comes,
     craft::turned_as_seen,
+    decks::Deck,
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, Gaps, LaidForm, Piece},
     groundwork::{Groundwork, groundwork_is_laid},
