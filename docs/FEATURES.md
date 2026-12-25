@@ -384,9 +384,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Materials of code on more than models** (`materials.md`): the covers of a terrain, decals and particles are plain ones only.
 - [S] **Slang in the editor, further** (`materials.md`, `editor.md`): a text moved in the Files pane is not named where it went by those that import it; arguments are not hinted, and no name
   is gone to where it is defined.
-- [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a variable changed while the game stands, which rhai allows in the innermost
-  call alone; every mark of every file in one list; a script a scene names with a leading `./`, whose marks are not found; and a game that runs
-  outside of the editor, on its own, over the network or for an agent.
+- [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a game that runs outside of the editor, on its own, over the network or for an agent; and on a card the tests of
+  `editor/tests/stood.rs` and `editor/tests/together.rs` run, a variable typed over at a mark, the list of every mark in a low pane and one who joined standing at one looked at.
 - [S] **Effects on the canvas, further** (`effects.md`): the rows of what an effect offers show what the scene says and not what a game that plays or a cutscene has made of it at that moment; and an effect made of `particles` leaves out what
   they splash, which could be an emitter let go by a strike.
 - [S] **Effects tried further** (`effects.md`): a colour of a `value` over the network, in a save and on a lane of a cutscene, and an effect played under each maker's upscaler; no test has them.
@@ -444,12 +443,15 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Ears under water, listened to** (`sound.md`, *Ears under water*, *A group that is treated*): `scenes/dive.toml` is held to numbers and heard by no one. To be settled by ear on speakers and on headphones: the 900 Hz wet ears are dulled from,
   the 29.5 dB the face takes, the 0.12 s they go under in, and the telephone, the bad radio, the door and the ringing.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
-- [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
-  speaks stands or by all, and each silenced by whoever hears them.
+- [M] **Voices of those who play together, further** (`voices.md`). Left:
+  - The echo of loudspeakers and the noise past what the gate keeps out, which others hear today.
+  - Lips worked out more cheaply: eight who speak at once take 30 % of a core for theirs.
+  - What is lost sent twice, once a pure-Rust coder of Opus does both ways of it.
+  - The words that say the microphone is open are English alone, since a game could blank those of its own table; tables that ship with the engine itself.
+- [S] **Voices of those who play, tried for real** (`voices.md`): no microphone was ever opened. Left: one heard, unplugged and refused under PipeWire, the page of voices and what shows an open microphone looked at, over the editor's bar too, and two people talking over a real network.
 - [M] **Whoever joins from the editor, shown all a player is** (`editor.md`, *Several at play*, `scene.md`, *Staging*): a film over the whole screen, a pointer the game draws, colours helped and what is hidden behind what are not
   shown to them, since the renderer has these for the picture of the frame alone.
 - [S] **The sample for several, looked at** (`scene.md`, *Samples*): `plates` was made with no card at hand, so it has no picture in the hub: `laurus samples plates` on a card, then out of `WAITS_FOR_A_PICTURE`. The menu and settings of outages and an agent's pictures through the eyes of who joined were seen by nobody either.
-- [S] **A mark that stops one who joined** (`script.md`, `editor.md`): a mark in a script stops the host's scripts, and those who joined stand still with it, but none stops in a script of theirs.
 - [S] **Seeks and fades of sounds listened to** (`sound.md`): both are tested by the samples the mixer gives, and nobody has heard them on a device. Left: listening to a seek in a clip and in a reel, a fade and a bound on many at once.
 - [S] **Sounds that face a way, and sounds along a river, listened to** (`sound.md`): held to numbers alone. Left: a loudspeaker walked round in a room and a river walked along, heard on speakers and headphones; the fields greyed where a sound is `everywhere`; a mind that hears less behind one; and a film and a game joined with them.
 
