@@ -14,6 +14,7 @@ use egui::{
     vec2,
 };
 use laurus_platform::frame;
+pub use laurus_runtime::spoken;
 use laurus_script::Sort;
 
 use crate::glyph::Icon;
@@ -873,16 +874,6 @@ pub fn rule(ui: &mut Ui) {
 
 pub fn grabs(response: Response) -> Response {
     response.on_hover_cursor(CursorIcon::Grab)
-}
-
-pub fn spoken(name: &str) -> String {
-    let mut letters = name.replace(['_', '-'], " ").chars().collect::<Vec<_>>();
-
-    if let Some(first) = letters.first_mut() {
-        first.make_ascii_uppercase();
-    }
-
-    letters.into_iter().collect()
 }
 
 #[cfg(test)]

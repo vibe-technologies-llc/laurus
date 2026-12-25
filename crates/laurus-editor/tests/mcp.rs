@@ -838,6 +838,41 @@ fn requests_are_answered_in_order_and_one_called_off_is_not_answered() {
 }
 
 #[test]
+fn what_a_play_cost_is_told_when_asked_and_a_slow_script_is_named_by_its_system() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client_without_a_card();
+    let slow = "fn each_step(seconds) { let sum = 0; for at in 0..20000 { sum += at; } }";
+
+    let asked = client.does(
+        "play",
+        json!({ "scene": STREET, "seconds": 1, "script": slow, "costs": true }),
+    );
+    let unasked = client.does("play", json!({ "scene": STREET, "seconds": 1 }));
+
+    let costs = &asked["costs"];
+    let costliest = &costs["milliseconds_by_thread"]["named"][0];
+
+    assert!(unasked["costs"].is_null(), "{unasked}");
+    assert_eq!(costs["frames_counted"], 30, "{costs}");
+    assert_eq!(costs["frames_left_out"], 30, "{costs}");
+    assert_eq!(costliest["name"], "scripts_each_step", "{costs}");
+    assert!(
+        costliest["median"].as_f64().is_some_and(|took| took > 0.0),
+        "{costs}"
+    );
+    assert!(costs["no_card"].is_string(), "{costs}");
+    assert!(costs["milliseconds_by_pass"].is_null(), "{costs}");
+    assert!(
+        costs["there_is"]["entities"]
+            .as_u64()
+            .is_some_and(|all| all > 0),
+        "{costs}"
+    );
+
+    client.ends_well();
+}
+
+#[test]
 fn what_is_played_hands_back_its_log_its_faults_and_what_became_of_an_entity() {
     let scratch = Scratch::made();
     let mut client = scratch.client();

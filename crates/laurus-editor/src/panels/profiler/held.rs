@@ -2,7 +2,9 @@ use std::{borrow::Cow, cmp::Reverse};
 
 use egui::{Color32, Rect, ScrollArea, Sense, Ui, vec2};
 use laurus_render::{Gpu, HeldFor, Room, Weight};
-use laurus_runtime::{HeldBesides, Stage, Streaming, resident};
+use laurus_runtime::{
+    HeldBesides, Stage, Streaming, name_of_card_memory, name_of_processor_memory, resident,
+};
 
 use crate::{aloud, glyph::Icon, look};
 
@@ -28,66 +30,47 @@ struct Line {
 }
 
 const fn on_the_card(held: HeldFor) -> (&'static str, &'static str) {
-    match held {
-        HeldFor::Textures => (
-            "Textures",
-            "Pictures of models, terrains, skies and sprites",
-        ),
-        HeldFor::Meshes => ("Meshes", "Corners, triangles and clusters of models"),
-        HeldFor::Structures => (
-            "Ray tracing",
-            "What rays are traced against, built from the meshes",
-        ),
-        HeldFor::TheFrame => (
-            "Pictures of a frame",
-            "What the passes write for one another, in memory they share",
-        ),
-        HeldFor::Apart => (
-            "Kept between frames",
-            "Pictures and buffers a frame hands to the next, and those that share no memory",
-        ),
-        HeldFor::Tables => (
-            "Records",
-            "Tables of the scene: what stands where, lamps and materials",
-        ),
-        HeldFor::HandedOver => (
-            "Handed over",
-            "What the processor writes for the card anew each frame",
-        ),
-        HeldFor::Staging => (
-            "On its way",
-            "What is being copied to the card, built on it or read back from it",
-        ),
-        HeldFor::Films => ("Films", "Pictures of videos while the card decodes them"),
-    }
+    let told = match held {
+        HeldFor::Textures => "Pictures of models, terrains, skies and sprites",
+        HeldFor::Meshes => "Corners, triangles and clusters of models",
+        HeldFor::Structures => "What rays are traced against, built from the meshes",
+        HeldFor::TheFrame => "What the passes write for one another, in memory they share",
+
+        HeldFor::Apart => {
+            "Pictures and buffers a frame hands to the next, and those that share no memory"
+        }
+
+        HeldFor::Tables => "Tables of the scene: what stands where, lamps and materials",
+        HeldFor::HandedOver => "What the processor writes for the card anew each frame",
+        HeldFor::Staging => "What is being copied to the card, built on it or read back from it",
+        HeldFor::Films => "Pictures of videos while the card decodes them",
+    };
+
+    (name_of_card_memory(held), told)
 }
 
 const fn on_the_processor(held: HeldBesides) -> (&'static str, &'static str) {
-    match held {
-        HeldBesides::Motions => ("Motions", "Skeletons and clips of models"),
-        HeldBesides::Heights => (
-            "Heights",
-            "Heights of terrains, for solid shapes and plants",
-        ),
-        HeldBesides::Sounds => (
-            "Sounds",
-            "Sounds held whole, and what is read ahead of others",
-        ),
-        HeldBesides::Parts => ("Parts", "Parts of the entities of the world"),
-        HeldBesides::Solids => (
-            "Solid shapes",
-            "Shapes bodies meet, cast from models or simple, and the bodies themselves",
-        ),
-        HeldBesides::Scripts => (
-            "Scripts",
+    let told = match held {
+        HeldBesides::Motions => "Skeletons and clips of models",
+        HeldBesides::Heights => "Heights of terrains, for solid shapes and plants",
+        HeldBesides::Sounds => "Sounds held whole, and what is read ahead of others",
+        HeldBesides::Parts => "Parts of the entities of the world",
+
+        HeldBesides::Solids => {
+            "Shapes bodies meet, cast from models or simple, and the bodies themselves"
+        }
+
+        HeldBesides::Scripts => {
             "Variables that scripts keep. What is made of their text to run it is not told, and is \
-             in everything else",
-        ),
-        HeldBesides::Interface => (
-            "Interface",
-            "Fonts, words laid out and letters drawn for the panels of the game",
-        ),
-    }
+             in everything else"
+        }
+
+        HeldBesides::Interface => {
+            "Fonts, words laid out and letters drawn for the panels of the game"
+        }
+    };
+
+    (name_of_processor_memory(held), told)
 }
 
 impl Held {

@@ -128,5 +128,5 @@ pub use crate::{
         Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, Midstride, WalkedApart, Walking, walkers_walk,
         walks_alone, walks_over_again,
     },
-    weighed::bytes_of_solids,
+    weighed::{bodies_held, bytes_of_solids},
 };

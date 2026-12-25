@@ -50,6 +50,8 @@ const TIMES_ASKED: usize = 2;
 const FRAMES_UNTIL_ALL_LANDED: usize = 8;
 const FRAMES_ANOTHER_EYE_SETTLES_OVER: usize = 48;
 
+type HearsEachFrame = Box<dyn FnMut(&Measured)>;
+
 pub struct Studio {
     recorder: Recorder,
     painter: Painter,
@@ -72,6 +74,7 @@ pub struct Studio {
     cuts: Option<Cuts>,
     accounts: bool,
     counts_rays: bool,
+    hears: Option<HearsEachFrame>,
     gpu: Gpu,
 }
 
@@ -222,6 +225,7 @@ impl Studio {
                 cuts: None,
                 accounts: false,
                 counts_rays: false,
+                hears: None,
                 gpu: gpu.clone(),
             })
         })
@@ -595,6 +599,10 @@ impl Studio {
             times.sent += self.sent;
         }
 
+        if let Some(hears) = &mut self.hears {
+            hears(self.recorder.measured());
+        }
+
         times.adds(self.recorder.timed());
         times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
         times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
@@ -735,6 +743,18 @@ impl Studio {
 
     pub const fn measured(&self) -> &Measured {
         self.recorder.measured()
+    }
+
+    pub fn culled(&self) -> Option<Culled> {
+        Culled::landed(self.recorder.landed())
+    }
+
+    pub const fn particles_drawn(&self) -> ParticlesDrawn {
+        self.particles
+    }
+
+    pub fn hears_each_frame(&mut self, hears: impl FnMut(&Measured) + 'static) {
+        self.hears = Some(Box::new(hears));
     }
 
     pub fn screens(

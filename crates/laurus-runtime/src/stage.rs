@@ -36,9 +36,9 @@ use laurus_physics::{Basin, Forms, Opening, Shard, Tracks, Trodden, bytes_of_sol
 use laurus_platform::{PointerPicture, Scale, Size};
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
-    Found, Gpu, Grading, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines,
-    Overlay, Pattern, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Shutter,
-    Sky, Stars, Streaming, Studio, Track, Trod, View, Weather, Wind, World,
+    Found, Gpu, Grading, Holdings, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined,
+    Outlines, Overlay, Pattern, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured,
+    Shutter, Sky, Stars, Streaming, Studio, Track, Trod, View, Weather, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -77,6 +77,7 @@ use crate::{
     carried::Bearing,
     choices::AsSet,
     console::{Lines, OPENS_THE_CONSOLE},
+    costs::InTheRenderer,
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
@@ -2764,6 +2765,20 @@ impl Stage {
 
     pub fn flat(&self) -> Option<scene::Flat> {
         flat_of(&self.game.world)
+    }
+
+    pub(crate) fn holds_in_the_renderer(&self) -> InTheRenderer {
+        let Holdings {
+            meshes,
+            triangles,
+            materials,
+        } = self.world.holdings();
+
+        InTheRenderer {
+            meshes,
+            triangles,
+            materials,
+        }
     }
 
     pub fn streaming(&self) -> Streaming {

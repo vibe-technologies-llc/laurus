@@ -231,6 +231,13 @@ pub(crate) enum Raster {
     ByTheFirst,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holdings {
+    pub meshes: u32,
+    pub triangles: u64,
+    pub materials: u32,
+}
+
 pub(crate) struct Mesh {
     pub grid: Grid,
     pub over: Reach,
@@ -1361,6 +1368,25 @@ impl Loader {
 }
 
 impl World {
+    pub fn holdings(&self) -> Holdings {
+        let held = |mesh: &u32| self.meshes.get(*mesh as usize)?.as_ref();
+        let meshes = || {
+            self.parcels
+                .values()
+                .flat_map(|contents| contents.meshes.iter().filter_map(held))
+        };
+
+        Holdings {
+            meshes: meshes().count() as u32,
+            triangles: meshes().map(|mesh| u64::from(mesh.count / 3)).sum(),
+            materials: self
+                .parcels
+                .values()
+                .map(|contents| contents.materials.len() as u32)
+                .sum(),
+        }
+    }
+
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device();
 

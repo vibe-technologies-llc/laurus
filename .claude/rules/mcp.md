@@ -54,6 +54,9 @@ signals reach it. No window, and nothing sent but down the pipe.
   simulated, as a script's `place.at` says it; `stands_in_the_scene` is as drawn, between two steps.
 - Tests of a play without a card hide the drivers from the editor: `LAURUS_GPU` is not read by it.
 - A script given as text runs on an entity of its own for one play.
+- **`costs` asks what the play cost** (`profiling.md`): spans are recorded over its steps alone, the first
+  `FRAMES_LEFT_OUT` left out, and a device is wanted and each step drawn at the size asked for. With none there are no
+  passes of the card and the answer says so. A look is not in a frame.
 - **No tool writes scripts, materials, shared values, nodes, effects, stories or casts**: they are files the agent writes.
   `describe_parts` tells their form with a whole example (`material`, `values`, `nodes`, `effect_nodes` from `Lore`,
   `mcp/nodes.rs`; `story_nodes`, `cast`, `mcp/stories.rs`), and `read_project` lists them.

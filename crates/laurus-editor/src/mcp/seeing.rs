@@ -8,9 +8,9 @@ use glam::{DVec3, Vec3};
 use laurus_platform::Size;
 use laurus_render::{Gpu, View};
 use laurus_runtime::{
-    Changed, EffectAlone, EffectPictured, Folders, Game, OnShow, Roots, Scenario, SeenAlone, Stage,
-    Tape, Validation, Wish, Wished, Wound, an_effect_pictured, settled_picture,
-    without_a_window_beside,
+    Census, Changed, EffectAlone, EffectPictured, Folders, FramesOf, Game, MeasuredOn, Metering,
+    OnShow, Roots, Scenario, SeenAlone, Stage, Tape, Validation, Wish, Wished, Wound,
+    an_effect_pictured, settled_picture, without_a_window_beside,
 };
 use laurus_scene::{
     Id, Known, Registry, Scene, Standing, Unled, Written,
@@ -89,6 +89,7 @@ pub struct Play<'a> {
     pub hands: &'a Hands,
     pub looks: &'a [LookAt<'a>],
     pub size: Size,
+    pub costs: bool,
     pub messages: &'a Messages,
 }
 
@@ -143,16 +144,24 @@ impl Playing<'_> {
         }
     }
 
-    fn goes_on(&mut self, passed: Duration) {
-        match self {
-            Self::OnAStage(stage) => {
+    fn goes_on(&mut self, passed: Duration, metering: Option<&mut Metering>) -> Result<()> {
+        match (self, metering) {
+            (Self::OnAStage(stage), Some(metering)) => metering.plays_a_frame(stage, passed)?,
+
+            (Self::OnAStage(stage), None) => {
                 stage.advance(passed);
                 stage.hears_in_silence(passed);
                 stage.wait_for_what_is_coming();
             }
 
-            Self::Alone(scenario) => scenario.advance(passed, &[]),
+            (Self::Alone(scenario), Some(metering)) => {
+                metering.plays_a_frame_alone(|| scenario.advance(passed, &[]));
+            }
+
+            (Self::Alone(scenario), None) => scenario.advance(passed, &[]),
         }
+
+        Ok(())
     }
 
     fn eye(&self) -> Option<View> {
@@ -384,7 +393,7 @@ fn pictured(
 fn plays_on(
     playing: &mut Playing<'_>,
     steps: u32,
-    halt: &Halt,
+    (halt, mut metering): (&Halt, Option<&mut Metering>),
     mut turns: impl FnMut(&mut Playing<'_>, Turn) -> Result<()>,
 ) -> Result<Run> {
     let began = Instant::now();
@@ -402,7 +411,7 @@ fn plays_on(
         }
 
         turns(playing, Turn::Before(step))?;
-        playing.goes_on(Tape::STEP);
+        playing.goes_on(Tape::STEP, metering.as_deref_mut())?;
         turns(playing, Turn::After(step))?;
 
         let wished = playing.takes_wishes();
@@ -659,6 +668,27 @@ fn told_of_faults(world: &World) -> Vec<Value> {
         .collect()
 }
 
+fn costs_of(
+    metering: &Metering,
+    playing: &mut Playing<'_>,
+    gpu: Option<&Gpu>,
+    size: Size,
+) -> Value {
+    let (census, on) = match (playing, gpu) {
+        (Playing::OnAStage(stage), Some(gpu)) => (
+            metering.census_of_a_stage(gpu, stage),
+            MeasuredOn::of_a_stage(gpu, stage, size, FramesOf::Played),
+        ),
+
+        (playing, _) => (
+            Census::of(&mut playing.game().world),
+            MeasuredOn::alone(FramesOf::Played),
+        ),
+    };
+
+    metering.report(census, on).as_json()
+}
+
 fn told_of(
     playing: &mut Playing<'_>,
     registry: &Registry,
@@ -668,18 +698,30 @@ fn told_of(
     let halt = course.halt;
 
     if *play.hands != Hands::default() {
-        playing.goes_on(AHEAD_OF_THE_FIRST_STEP);
+        playing.goes_on(AHEAD_OF_THE_FIRST_STEP, None)?;
     }
+
+    let mut metering = match (play.costs, course.gpu, &*playing) {
+        (false, ..) => None,
+
+        (true, Some(gpu), Playing::OnAStage(_)) => Some(Metering::begins_drawing(gpu, play.size)?),
+
+        (true, ..) => Some(Metering::begins()),
+    };
 
     let steps = course.steps;
     let Run {
         played,
         end,
         wishes,
-    } = plays_on(playing, steps, halt, |playing, turn| {
-        course.turns(playing, turn)
-    })?;
+    } = plays_on(
+        playing,
+        steps,
+        (halt, metering.as_mut()),
+        |playing, turn| course.turns(playing, turn),
+    )?;
 
+    let costs = metering.map(|metering| costs_of(&metering, playing, course.gpu, play.size));
     let lasted = match end {
         End::AsAsked => play.lasts.as_secs_f64(),
         End::TookTooLong | End::ByTheGame => seconds_at(played),
@@ -694,6 +736,10 @@ fn told_of(
         "models_and_grounds_were_brought": has_a_stage,
         "script_faults": told_of_faults(world),
     });
+
+    if let Some(costs) = costs {
+        told["costs"] = costs;
+    }
 
     if play.changes.is_some() {
         told["took_the_changes"] = Value::from(course.taken.is_some());
@@ -866,7 +912,9 @@ impl Seeing {
         stage.play(game)?;
 
         let steps = Tape::steps_in(lasts);
-        let went = plays_on(&mut Playing::OnAStage(stage), steps, halt, |_, _| Ok(())).and_then(
+        let playing = &mut Playing::OnAStage(stage);
+
+        let went = plays_on(playing, steps, (halt, None), |_, _| Ok(())).and_then(
             |Run { played, end, .. }| {
                 let played = match end {
                     End::AsAsked => lasts,
@@ -919,7 +967,7 @@ impl Seeing {
         } else {
             "no graphics card draws what is looked at"
         };
-        let needs_a_device = is_shaped_by_models || !play.looks.is_empty();
+        let needs_a_device = is_shaped_by_models || play.costs || !play.looks.is_empty();
 
         if needs_a_device && self.has_a_device(folders, without_one) {
             let (gpu, stage) = self.stage_of(

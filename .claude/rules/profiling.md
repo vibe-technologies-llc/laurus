@@ -10,6 +10,8 @@ paths:
   - "crates/laurus-runtime/src/late/**"
   - "crates/laurus-runtime/src/systems.rs"
   - "crates/laurus-runtime/src/counted.rs"
+  - "crates/laurus-runtime/src/costs.rs"
+  - "crates/laurus-runtime/src/costs/**"
   - "crates/laurus-editor/src/profiling.rs"
   - "crates/laurus-editor/src/profiling/**"
   - "crates/laurus-editor/src/panels/profiler.rs"
@@ -54,6 +56,28 @@ Where each frame's time went by thread and pass, shown in the Profiler pane, and
   focus, size or scale forget the usual, and `FRAMES_TO_LEARN` frames are learnt again. A compositor tells no window moves.
 - The last `MOST_LATE_KEPT` are the session's, lent to the world (`LateFrames`) for `late_frames()` and the pane; a warning each
   `A_LINE_IS_LOGGED_EACH` at most, with how many were kept back.
+
+## What frames cost, told
+
+The Profiler pane, an agent's `play` and `laurus capture` share one reckoning (`costs` of `laurus-runtime`, no egui in it):
+`rows_of` lays a frame out and takes what ran inside from what holds it, and `costliest` sums a frame for the pane.
+
+- `Reckoning` is over a stretch of frames: the length (median, 95th, worst) and, by thread and name, work apart from
+  waits, and by pass on the card, the median and worst of what each took alone. A frame without a name counts as nothing
+  in its median. The `MOST_NAMES_TOLD` costliest in all are named and the rest summed frame by frame.
+- **The pool's threads are one** (the trailing number of a name is dropped), as which of them runs a system is chance.
+- **The first `FRAMES_LEFT_OUT` frames are left out**, while what is loaded comes in and tables fill.
+- A span laid over several frames is in each for what lay in it. A pass is counted once a run of the graph.
+- `Metering` records spans from its beginning until dropped, so nothing is recorded unless costs are asked for. A frame
+  is the step and, with a device, a drawing of the game's own eye at the size asked for; bringing in what is coming is not
+  in it.
+- `Census` is what there is, looked at once when asked: parts counted, bodies, what the renderer holds (`holdings`),
+  culled counts where the tally landed (triangles only of meshes in clusters) and memory. Nothing is counted per frame
+  for it.
+- `Report` says what it was measured on (size, lighting, card, a quick or debug build), with no path or name of the
+  machine or person. The profile is told by the build script, as `quick` differs from release in no `cfg`.
+- `capture --costs` tells of the frames the capture draws (`hears_each_frame`), which are not a game's; with `--for`,
+  of the scene played with no window.
 
 ## The pane
 

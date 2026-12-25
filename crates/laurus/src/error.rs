@@ -6,6 +6,15 @@ use tracing_subscriber::filter::ParseError;
 pub enum Error {
     #[error("no scene was named")]
     NoScene,
+    #[error(
+        "--for is how long {} is played for its costs, and no --costs was asked for", scene.display()
+    )]
+    PlayedForNoCosts { scene: std::path::PathBuf },
+    #[error(
+        "a walk that is scored against the truth is not timed; ask {} for --costs or --scored",
+        scene.display()
+    )]
+    CostsOfAScoredWalk { scene: std::path::PathBuf },
     #[error("the window closed with {left} frames still to show")]
     ClosedEarly { left: u32 },
     #[error("a film is of a cutscene or of a tape, and both were asked for")]

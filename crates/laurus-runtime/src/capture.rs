@@ -1,4 +1,4 @@
-use std::{ffi::CStr, iter::repeat_n, path::Path, time::Duration};
+use std::{cell::RefCell, ffi::CStr, iter::repeat_n, path::Path, rc::Rc, time::Duration};
 
 use glam::DVec3;
 use laurus_asset::write_whole;
@@ -11,6 +11,7 @@ use laurus_render::{
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
+    costs::Metering,
     error::{Error, Result},
     scoring::{
         FRAMES_THE_TRUTH_SETTLES_OVER, Score, Scored, bias_against, error_against, flicker_against,
@@ -203,7 +204,7 @@ pub fn captured_as_png(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> R
         stage,
         view,
         capture,
-        Covered::by_nothing(Area::whole(capture.size)),
+        (Covered::by_nothing(Area::whole(capture.size)), None),
     )
     .map(|(png, _)| png)
 }
@@ -224,6 +225,22 @@ impl Covered<'_> {
     }
 }
 
+pub fn captured_metered(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    capture: &Capture<'_>,
+    metering: Rc<RefCell<Metering>>,
+) -> Result<Spent> {
+    let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
+    let covered = Covered::by_nothing(Area::whole(capture.size));
+
+    let (png, spent) = encoded_under(gpu, stage, view, capture, (covered, Some(metering)))?;
+
+    write_whole(capture.into, &[&png]).map_err(|source| Error::Asset { source })?;
+
+    Ok(spent)
+}
+
 pub fn captured_under(
     gpu: &Gpu,
     stage: &mut Stage,
@@ -231,7 +248,7 @@ pub fn captured_under(
     capture: &Capture<'_>,
     covered: Covered<'_>,
 ) -> Result<Spent> {
-    let (png, spent) = encoded_under(gpu, stage, view, capture, covered)?;
+    let (png, spent) = encoded_under(gpu, stage, view, capture, (covered, None))?;
 
     write_whole(capture.into, &[&png]).map_err(|source| Error::Asset { source })?;
 
@@ -369,7 +386,7 @@ pub fn settled_picture(
         stage,
         view,
         &capture,
-        Covered::by_nothing(Area::whole(size)),
+        (Covered::by_nothing(Area::whole(size)), None),
     )
 }
 
@@ -378,14 +395,23 @@ fn encoded_under(
     stage: &mut Stage,
     view: View,
     capture: &Capture<'_>,
-    Covered {
-        world_in,
-        overlays: over,
-        glances: also_seen,
-    }: Covered<'_>,
+    (
+        Covered {
+            world_in,
+            overlays: over,
+            glances: also_seen,
+        },
+        metering,
+    ): (Covered<'_>, Option<Rc<RefCell<Metering>>>),
 ) -> Result<(Vec<u8>, Spent)> {
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
+
+    if let Some(metering) = metering {
+        studio.hears_each_frame(move |measured| {
+            metering.borrow_mut().hears_a_drawn_frame(measured);
+        });
+    }
 
     if stage.footage_on_screen().is_some() {
         stage.lays_its_whole_interface(world_in, &view)?;

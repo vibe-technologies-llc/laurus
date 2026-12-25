@@ -28,6 +28,7 @@ mod companions;
 #[cfg(target_os = "linux")]
 mod console;
 mod cook;
+mod costs;
 #[cfg(target_os = "linux")]
 mod counted;
 #[cfg(target_os = "linux")]
@@ -258,11 +259,17 @@ pub use crate::{
     cables::Cable,
     capture::{
         Capture, Covered, Filming, GRAIN_TOO_FINE_TO_SEE, Leadsman, MOST_FRAMES_UNTIL_CLEAN,
-        account_into, as_png, captured, captured_under, frames_told, scored, settled_picture,
-        sounded_under, without_a_window, without_a_window_beside,
+        account_into, as_png, captured, captured_metered, captured_under, frames_told, scored,
+        settled_picture, sounded_under, without_a_window, without_a_window_beside,
     },
     carried::{Carried, ViewMoves},
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
+    costs::{
+        Build, Census, Cost, Costs, Drawing, FramesOf, InTheRenderer, Laid, MOST_NAMES_TOLD,
+        MeasuredOn, Metering, OfAName, Reckoning, Report, Rest, Row, SpanLane, Spread, Stretched,
+        costliest, costs_of_a_stage_played, lays_a_span_into, name_of, name_of_card_memory,
+        name_of_processor_memory, rows_of, spoken, tells_something,
+    },
     counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},
     crashes::{Crashes, Ended, Lately, Lookout, RunLog, ends_the_run},

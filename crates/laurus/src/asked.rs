@@ -31,6 +31,7 @@ const MOST_DAYS: u32 = 36_500;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 const THINNEST_BLOCK: f32 = 0.01;
 const WIDEST_BLOCK: f32 = 10_000.0;
+const KIND_OF_COSTS: &str = ".json";
 const DIGITS_OF_A_COLOUR: usize = 6;
 const MOST_TIMES_AS_BRIGHT: f32 = 1e6;
 const COLOUR_OF_A_BLOCK: [u8; 3] = [0xd8, 0xd4, 0xcc];
@@ -54,6 +55,7 @@ laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out fi
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler dlss|fsr|xess|laurus]
                [--lighting traced|rasterized] [--language code] [--voices code] [--graph file.txt]
+               [--costs [file.json]] [--for seconds]
 laurus film <scene> [--cutscene name | --tape file.tape] [--fps 24|30|60] [--size WxH] [--out file.webm|folder]
             [--hdr] [--frames n] [--after seconds] [--for seconds] [--lighting traced|rasterized]
             [--language code] [--voices code]
@@ -171,6 +173,13 @@ With --after the game of the scene is played for so long before it is looked at.
 With --lighting it is lit as asked and not as its project says: traced, or rasterized, where
 the sun and the lamps cast shadows from maps of what they see and the sky lights what faces it.
 With --times it is also told how many lamps were lit so and how many of them by maps.
+With --costs it is told what the frames cost: how long a frame took (median, 95th, worst), the
+milliseconds of each system by thread and of each pass of the card, what there is and what memory
+holds, printed, or written as JSON into a file named after --costs that ends in .json. They are the
+frames the capture draws, which are not a game's. With --for the scene is played for so many seconds
+with no window instead, and the costs are of those frames; no picture is written. Either way the
+first 30 frames are left out, while what is loaded comes in, so a --for of half a second or less
+counts nothing. A quick or debug build says it is one, its numbers not being those of a shipped game.
 With --language its words are said in that language, as ar or pl. A capture says them otherwise in
 the one its project is made in, and a game in a window in the one of its settings or the system.
 en-XA is no language but the one the game is made in with accents on its letters, a third longer and
@@ -272,6 +281,12 @@ impl Wants {
             (Self::JoinsByCode(code), None) => Err(Error::NoRendezvous { code }),
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CostsTold {
+    Printed,
+    Written(PathBuf),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -420,6 +435,8 @@ pub enum Asked {
         language: Option<Language>,
         voices: Option<Language>,
         graph: Option<PathBuf>,
+        costs: Option<CostsTold>,
+        lasts: Option<Duration>,
         into: PathBuf,
     },
 }
@@ -448,6 +465,7 @@ struct Options {
     language: Option<Language>,
     voices: Option<Language>,
     graph: Option<PathBuf>,
+    costs: Option<CostsTold>,
     reference: Option<PathBuf>,
     definitions: Option<PathBuf>,
     out: Option<PathBuf>,
@@ -670,9 +688,19 @@ fn scene(word: &str) -> PathBuf {
 impl Options {
     fn parsed(words: impl IntoIterator<Item = String>) -> Result<Self> {
         let mut options = Self::default();
-        let mut words = words.into_iter();
+        let mut words = words.into_iter().peekable();
 
         while let Some(word) = words.next() {
+            if word == "--costs" {
+                options.costs = Some(
+                    words
+                        .next_if(|next| next.ends_with(KIND_OF_COSTS))
+                        .map_or(CostsTold::Printed, |file| CostsTold::Written(file.into())),
+                );
+
+                continue;
+            }
+
             let mut value = || {
                 words.next().ok_or_else(|| Error::WithoutItsValue {
                     option: word.clone(),
@@ -1040,6 +1068,18 @@ impl Asked {
                 options.film(&named).map(Self::Film)
             }
 
+            ["capture", named] if options.costs.is_some() && options.scored => {
+                Err(Error::CostsOfAScoredWalk {
+                    scene: scene(named),
+                })
+            }
+
+            ["capture", named] if options.costs.is_none() && options.lasts.is_some() => {
+                Err(Error::PlayedForNoCosts {
+                    scene: scene(named),
+                })
+            }
+
             ["capture", named] => Ok(Self::Capture {
                 scene: scene(named),
                 view: options.view,
@@ -1058,6 +1098,8 @@ impl Asked {
                 language: options.language,
                 voices: options.voices,
                 graph: options.graph,
+                costs: options.costs,
+                lasts: options.lasts,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -1099,7 +1141,7 @@ mod tests {
         OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES, Shooting, Size, Subject, UpscaledBy,
     };
 
-    use super::{Asked, Film, Wants};
+    use super::{Asked, CostsTold, Film, Wants};
     use crate::error::{Error, Result};
 
     fn asked(line: &str) -> Result<Asked> {
@@ -1472,9 +1514,43 @@ mod tests {
                 language: Some("ar"),
                 voices: Some("de"),
                 graph: Some(PathBuf::from("a.txt")),
+                costs: None,
+                lasts: None,
                 into: PathBuf::from("a.png"),
             }
         );
+    }
+
+    #[test]
+    fn costs_are_printed_unless_a_file_of_json_follows_and_are_of_a_game_played_for_some_seconds() {
+        let costs = |line| match asked(line).expect("a capture") {
+            Asked::Capture { costs, lasts, .. } => (costs, lasts),
+            other => panic!("{other:?}"),
+        };
+
+        assert_eq!(
+            costs("capture bistro --costs"),
+            (Some(CostsTold::Printed), None)
+        );
+        assert_eq!(
+            costs("capture --costs bistro"),
+            (Some(CostsTold::Printed), None)
+        );
+        assert_eq!(
+            costs("capture bistro --costs spent.json --for 5"),
+            (
+                Some(CostsTold::Written(PathBuf::from("spent.json"))),
+                Some(Duration::from_secs(5))
+            )
+        );
+        assert!(matches!(
+            asked("capture bistro --for 5"),
+            Err(Error::PlayedForNoCosts { .. })
+        ));
+        assert!(matches!(
+            asked("capture bistro --costs --scored"),
+            Err(Error::CostsOfAScoredWalk { .. })
+        ));
     }
 
     #[test]

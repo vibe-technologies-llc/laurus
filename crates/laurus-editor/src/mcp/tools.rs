@@ -47,6 +47,7 @@ const CHANGES_AFTER_SECONDS: &str = "changes_after_seconds";
 const SCRIPT: &str = "script";
 const HANDS: &str = "hands";
 const LOOKS: &str = "looks";
+const COSTS: &str = "costs";
 const LOOKING_AT: &str = "looking_at";
 const READ: &str = "read";
 const FILE: &str = "file";
@@ -441,6 +442,11 @@ pub const TOOLS: [Tool; 18] = [
                     most: MOST_HANDS,
                 },
                 "What is done at the controls, each with one of press, stick, push, release or button. A wrong name is refused with all there are.",
+            ),
+            Takes::may(
+                COSTS,
+                Kind::Flag,
+                "True to be told what the frames cost: how long a frame took (median, 95th, worst), the milliseconds of each system by thread and each pass by the card, what there is and what memory holds. The first 30 frames are left out, while what is loaded comes in. Without a graphics card there are no passes of the card, and steps and scripts are timed. A quick or debug build says it is one.",
             ),
             Takes::may(
                 LOOKS,
@@ -879,6 +885,7 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
             hands: &hands,
             looks: &looks,
             size,
+            costs: given.flag(COSTS),
             messages: &messages,
         };
         let played = held

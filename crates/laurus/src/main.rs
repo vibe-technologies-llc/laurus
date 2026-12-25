@@ -27,19 +27,22 @@ use crate::{
 #[cfg(target_os = "linux")]
 mod here {
     use std::{
+        cell::RefCell,
         env,
         os::unix::process::CommandExt as _,
         path::{Path, PathBuf},
         process::Command,
+        rc::Rc,
         time::{Duration, Instant},
     };
 
     use laurus_runtime::{
         Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
-        Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, NetworkConditions, OnShow,
-        Opened, Reaches, Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent,
-        SpokenIn, Stage, Step, Streaming, Template, Timed, Validation, VoicedIn, account_into,
-        block_into, captured, definitions_written, exported, hills_into, key_of_this_person,
+        Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Metering, Net,
+        NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score, Scored,
+        Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template, Timed,
+        Validation, VoicedIn, account_into, block_into, captured, captured_metered,
+        costs_of_a_stage_played, definitions_written, exported, hills_into, key_of_this_person,
         network_played_over, pack_made, packed_beside, plain_into, plant_into, reference_written,
         rendezvous_of_this_person, sample_pictured, scene_asked_for,
         scored as scored_against_the_truth, settings::name_of_a_language, upscaler_taken_in,
@@ -47,7 +50,7 @@ mod here {
     };
 
     use crate::{
-        asked::{Asked, SCENES},
+        asked::{Asked, CostsTold, SCENES},
         checking::checked,
         error::{Error, Result},
         filming::{self, filming_of, grain_told},
@@ -299,6 +302,19 @@ mod here {
                 room >> 20
             );
         }
+    }
+
+    fn tell_costs(report: &Report, told: Option<&CostsTold>) -> Result<()> {
+        match told {
+            Some(CostsTold::Written(into)) => {
+                report.writes(into)?;
+                println!("{}: what the frames cost", into.display());
+            }
+
+            Some(CostsTold::Printed) | None => print!("{report}"),
+        }
+
+        Ok(())
     }
 
     pub fn done(asked: Asked) -> Result<()> {
@@ -666,6 +682,8 @@ mod here {
                 language,
                 voices,
                 graph,
+                costs,
+                lasts,
                 into,
             } => {
                 let started = Instant::now();
@@ -677,6 +695,13 @@ mod here {
                 stage.reveals(shows.and_then(OnShow::reveal));
                 stage.shows_where_one_walks(shows == Some(OnShow::Navigation))?;
                 stage.lit_by(lighting);
+
+                if let Some(lasts) = lasts {
+                    let report =
+                        costs_of_a_stage_played(&gpu, &mut stage, Size { width, height }, lasts)?;
+
+                    return tell_costs(&report, costs.as_ref());
+                }
 
                 let pace = pace.or(scored.then_some(0.0));
                 let (filming, frames) = filming_of(filming::Asked {
@@ -711,7 +736,17 @@ mod here {
                     return Ok(());
                 }
 
-                let spent = captured(&gpu, &mut stage, &capture)?;
+                let metering = costs
+                    .is_some()
+                    .then(|| Rc::new(RefCell::new(Metering::begins())));
+
+                let spent = match &metering {
+                    Some(metering) => {
+                        captured_metered(&gpu, &mut stage, &capture, Rc::clone(metering))?
+                    }
+
+                    None => captured(&gpu, &mut stage, &capture)?,
+                };
 
                 println!(
                     "{}: {} frames in {:.1} s, the scene brought in in {:.1} s",
@@ -734,6 +769,17 @@ mod here {
                     print_times(&spent);
                     print_memory(&gpu);
                     print_streaming(stage.streaming());
+                }
+
+                if let Some(metering) = metering {
+                    let report = metering.borrow().report_of_a_capture(
+                        &gpu,
+                        &mut stage,
+                        capture.size,
+                        &spent,
+                    );
+
+                    tell_costs(&report, costs.as_ref())?;
                 }
             }
         }

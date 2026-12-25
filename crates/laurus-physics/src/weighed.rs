@@ -52,6 +52,12 @@ impl Weighed {
     }
 }
 
+pub fn bodies_held(world: &World) -> usize {
+    world
+        .get_resource::<Physics>()
+        .map_or(0, |physics| physics.world.bodies.len())
+}
+
 pub fn bytes_of_solids(world: &World) -> usize {
     let mut weighed = Weighed::default();
 
