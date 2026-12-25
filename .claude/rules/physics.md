@@ -42,11 +42,26 @@ Contacts, walk, fluids and `lets_through` heed it. 31 names (`Layers`); more are
 
 ## What can be asked
 
-- `ray`, `sweep` and `within` look past what `Past` names (an entity and layers).
+- `ray`, `sweep` and `within` look past what `Past` names (the asker, listed entities and layers). A script gives layers as
+  text or a list mixing entities and layer names (`Takes::Passed`).
+- `ray_all` gives each entity met once, nearest first, bounded by `Allowance::looks_at`.
+- `sweep`, `sweep_box` (whole size, turned to a bearing) and `sweep_capsule` (upright, whole height) are one cast over a shape,
+  taken from the middle of it.
 - `would_meet` sweeps a body's own solids, leaving out what it rests on or slides along.
 - `ground_under` is what feet ask (`motion.md`), by the walker's layers, past itself and other walkers; steep or begun-inside is
   no ground.
 - `lets_through` is never met. **Before the first step nothing is solid** and all find nothing.
+
+## Pushed by scripts
+
+`push` and `twist` queue a `Shove` on the entity (`shove`, `shoves.rs`), which `bodies_move` gives rapier as an impulse.
+
+- **Never worked into `Moving`**: writing a speed replaces what water, wind and wheels gave the body that step.
+- So `velocity` says it after the next step, shoves add up, and one lands on top of a `set_velocity` of the same step. A save
+  made between the call and the step does not hold it.
+- A body not yet made, or waiting for its form, keeps what it was given. Its mass is worked out anew before it is taken.
+- A led body, a walker and what has no `body` refuse. A force over time is an impulse of the force times a step's seconds.
+- In a flat scene only what lies in the picture pushes, and a twist turns about the way through it.
 
 ## The world in doubles
 

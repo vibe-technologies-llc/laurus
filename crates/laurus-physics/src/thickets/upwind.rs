@@ -64,16 +64,17 @@ impl Windbreak {
             .clamp(least, most)
     }
 
-    fn line(&self, from: DVec3, level: DVec3, farthest: f64) -> Line {
+    fn line(&self, from: DVec3, level: DVec3, farthest: f64) -> Line<'static> {
         Line {
             from,
             toward: level,
             farthest,
             across: self.looked_across(farthest),
+            swept: None,
         }
     }
 
-    fn grown_along(&self, line: &Line) -> Option<(Along, [f64; 2])> {
+    fn grown_along(&self, line: &Line<'_>) -> Option<(Along, [f64; 2])> {
         let along = Along::of(line, &self.standing);
         let reach = DVec3::Y * self.tall * f64::from(self.grows.largest())
             / f64::from(self.standing.scale());

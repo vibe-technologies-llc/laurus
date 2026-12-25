@@ -51,6 +51,7 @@ impl<'a> Hearing<'a> {
     const fn past(&self) -> Past<'a> {
         Past {
             one: self.of,
+            others: &[],
             layers: "",
         }
     }

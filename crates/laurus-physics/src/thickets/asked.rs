@@ -3,23 +3,24 @@ use glam::{DVec2, DVec3, Vec3};
 use laurus_scene::Standing;
 use rapier3d_f64::{
     parry::query::{ShapeCastOptions, cast_shapes},
-    prelude::{Ball, InteractionGroups, Pose, Ray, SharedShape, Vector},
+    prelude::{InteractionGroups, Pose, Ray, Rotation, Shape, SharedShape, Vector},
 };
 
 use super::{Felt, Growth, Stem, Thickets};
 use crate::{
     form::vector,
-    physics::{Met, near, wide},
+    physics::{Met, Past, near, wide},
 };
 
 const METRES_OF_A_STRETCH: f64 = 8.0;
 
 #[derive(Clone, Copy)]
-pub(crate) struct Line {
+pub(crate) struct Line<'a> {
     pub from: DVec3,
     pub toward: DVec3,
     pub farthest: f64,
     pub across: f64,
+    pub swept: Option<(&'a dyn Shape, Rotation)>,
 }
 
 pub(super) struct Along {
@@ -76,9 +77,9 @@ impl Along {
     }
 }
 
-impl Line {
+impl Line<'_> {
     fn met_by(&self, stands: &Pose, shape: &SharedShape) -> Option<Hit> {
-        if self.across <= 0.0 {
+        let Some((swept, turned)) = self.swept.filter(|_| self.across > 0.0) else {
             let ray = Ray::new(vector(self.from), vector(self.toward));
             let hit = shape.cast_ray_and_get_normal(stands, &ray, self.farthest, true)?;
 
@@ -87,15 +88,15 @@ impl Line {
                 at: self.from + self.toward * hit.time_of_impact,
                 facing: near(hit.normal),
             });
-        }
+        };
 
         let hit = cast_shapes(
             stands,
             Vector::ZERO,
             &*shape.0,
-            &Pose::from_translation(vector(self.from)),
+            &Pose::from_parts(vector(self.from), turned),
             vector(self.toward),
-            &Ball::new(self.across * 0.5),
+            swept,
             ShapeCastOptions::with_max_time_of_impact(self.farthest),
         )
         .ok()
@@ -110,7 +111,7 @@ impl Line {
 }
 
 impl Along {
-    pub(super) fn of(line: &Line, standing: &Standing) -> Self {
+    pub(super) fn of(line: &Line<'_>, standing: &Standing) -> Self {
         let scale = f64::from(standing.scale()).max(f64::MIN_POSITIVE);
         let back = standing.turned.transpose().as_dmat3() * (1.0 / (scale * scale));
 
@@ -123,7 +124,7 @@ impl Along {
 }
 
 impl Growth {
-    fn first_met(&self, line: &Line, reach: f64) -> Option<Hit> {
+    fn first_met(&self, line: &Line<'_>, reach: f64) -> Option<Hit> {
         let along = Along::of(line, &self.standing);
         let largest = f64::from(self.grows.largest()).max(f64::MIN_POSITIVE);
 
@@ -177,6 +178,7 @@ impl Growth {
                 toward: DVec3::ZERO,
                 farthest: 0.0,
                 across: within * 2.0,
+                swept: None,
             },
             &self.standing,
         );
@@ -199,22 +201,22 @@ impl Growth {
 }
 
 impl Thickets {
-    fn asked(
-        &self,
+    fn asked<'a>(
+        &'a self,
         past: InteractionGroups,
-        but: Option<Entity>,
-    ) -> impl Iterator<Item = (Entity, &Felt)> {
+        but: Past<'a>,
+    ) -> impl Iterator<Item = (Entity, &'a Felt)> {
         self.felt
             .iter()
-            .filter(move |(entity, felt)| felt.is_met(past) && Some(**entity) != but)
+            .filter(move |(entity, felt)| felt.is_met(past) && !but.passes(**entity))
             .map(|(entity, felt)| (*entity, felt))
     }
 
     pub(crate) fn first_met(
         &self,
-        line: Line,
+        line: Line<'_>,
         past: InteractionGroups,
-        but: Option<Entity>,
+        but: Past<'_>,
     ) -> Option<Met> {
         let mut line = line;
         let mut first = None;
@@ -236,13 +238,31 @@ impl Thickets {
         first
     }
 
-    pub(crate) fn within(
-        &self,
+    pub(crate) fn each_met<'a>(
+        &'a self,
+        line: Line<'a>,
+        past: InteractionGroups,
+        but: Past<'a>,
+    ) -> impl Iterator<Item = Met> + 'a {
+        self.asked(past, but).filter_map(move |(entity, felt)| {
+            let hit = felt.growth.first_met(&line, felt.reach)?;
+
+            Some(Met {
+                entity,
+                at: hit.at,
+                facing: hit.facing,
+                distance: hit.distance,
+            })
+        })
+    }
+
+    pub(crate) fn within<'a>(
+        &'a self,
         at: DVec3,
         reach: f64,
         past: InteractionGroups,
-        but: Option<Entity>,
-    ) -> impl Iterator<Item = (Entity, f64)> {
+        but: Past<'a>,
+    ) -> impl Iterator<Item = (Entity, f64)> + 'a {
         self.asked(past, but).filter_map(move |(entity, felt)| {
             Some((entity, felt.growth.nearest(at, reach, felt.reach)?))
         })

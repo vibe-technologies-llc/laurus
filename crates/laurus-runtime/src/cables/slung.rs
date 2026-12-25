@@ -208,6 +208,7 @@ impl Strand {
             self.hung.may_go_as_far_as(&holders),
             Past {
                 one: None,
+                others: &[],
                 layers: &cable.passes,
             },
             |owner| carried_by(world, owner).is_some_and(|by| carriers.contains(&by)),

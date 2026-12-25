@@ -23,6 +23,7 @@ use crate::{
     parts::{Body, IsSolid, Solid, SolidByItself, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
     plane::{Flattened, Plane},
+    shoves::Shoved,
     sorting::{Looks, Sorting, dressed},
     underway::place_after_a_step,
     vehicles::Vehicle,
@@ -177,7 +178,7 @@ pub fn bodies_take_their_places(
     for entity in &changes.no_longer_bodies {
         commands
             .entity(entity)
-            .remove::<(Embodied, Between, Moving, Walking)>();
+            .remove::<(Embodied, Between, Moving, Walking, Shoved)>();
     }
 
     for entity in &changes.no_longer_solid {
@@ -430,7 +431,13 @@ pub fn bodies_take_their_places(
     }
 }
 
-type Moved<'a> = (Entity, &'a mut Embodied, &'a mut Moving);
+type Moved<'a> = (
+    Entity,
+    &'a mut Embodied,
+    &'a mut Moving,
+    Option<&'a mut Shoved>,
+    Option<&'a InSolids>,
+);
 type Loose = (With<Body>, Without<Walker>);
 type Shards<'a> = (Entity, &'a Shard, &'a ChildOf);
 
@@ -447,7 +454,7 @@ pub fn bodies_move(
 
     physics.lets_go_of_solids();
 
-    for (_, embodied, moving) in &bodies {
+    for (_, embodied, moving, ..) in &bodies {
         if embodied.moved == *moving {
             continue;
         }
@@ -460,15 +467,25 @@ pub fn bodies_move(
         }
     }
 
+    for (_, embodied, _, shoved, held) in &mut bodies {
+        if let Some(mut shoved) = shoved
+            && !shoved.0.is_empty()
+        {
+            let waits = held.is_some_and(|held| held.waits_for_its_form);
+
+            physics.takes_its_shoves(embodied.body, &mut shoved, waits);
+        }
+    }
+
     let seconds = clock.passed.as_secs_f64();
 
     if physics.plane.is_some_and(Plane::is_seen_from_above) {
         let lying: Vec<RigidBodyHandle> = bodies
             .iter()
-            .filter(|(entity, embodied, _)| {
+            .filter(|(entity, embodied, ..)| {
                 !on_wheels.contains(*entity) && !physics.afloat.contains(&embodied.body)
             })
-            .map(|(_, embodied, _)| embodied.body)
+            .map(|(_, embodied, ..)| embodied.body)
             .collect();
 
         physics.grips_what_lies_on_it(lying, seconds);
@@ -502,7 +519,7 @@ pub fn bodies_move(
     in_order.sort_by_key(|(hangs_from, _)| *hangs_from);
 
     for (hangs_from, entity) in in_order {
-        let Ok((_, mut embodied, mut moving)) = bodies.get_mut(entity) else {
+        let Ok((_, mut embodied, mut moving, ..)) = bodies.get_mut(entity) else {
             continue;
         };
         let Some(body) = physics.world.bodies.get(embodied.body) else {
@@ -543,6 +560,26 @@ pub fn bodies_move(
 
         embodied.stood = stands.clone();
         place.set_if_neq(stands);
+    }
+}
+
+impl Physics {
+    fn takes_its_shoves(&mut self, body: RigidBodyHandle, shoved: &mut Shoved, waits: bool) {
+        let plane = self.plane;
+
+        let Some(body) = self.world.bodies.get_mut(body) else {
+            return;
+        };
+
+        body.recompute_mass_properties_from_colliders(&self.world.colliders);
+
+        if waits && body.mass() == 0.0 {
+            return;
+        }
+
+        for shove in shoved.0.drain(..) {
+            shove.is_taken_by(body, plane);
+        }
     }
 }
 

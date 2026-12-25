@@ -9,7 +9,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
-    Body, Doing, Met, Moving, Past, Physics, Touches, Walker, Walking, would_meet,
+    Body, Doing, Met, Moving, Past, Physics, Shove, Touches, Walker, Walking, shove, would_meet,
 };
 use laurus_platform::Rumble;
 use laurus_scene::{Part, Place, Standing, Value};
@@ -43,13 +43,19 @@ const FARTHEST: (&str, Takes) = ("farthest", Takes::Number);
 const ACROSS: (&str, Takes) = ("across", Takes::Number);
 const AT: (&str, Takes) = ("at", Takes::Vector);
 const REACH: (&str, Takes) = ("reach", Takes::Number);
-const PAST: (&str, Takes) = ("past", Takes::Text);
-const MET: Gives = Gives::OrNothing(&Gives::Table(&[
+const PAST: (&str, Takes) = ("past", Takes::Passed);
+const BEARING: (&str, Takes) = ("bearing", Takes::Number);
+const SIZE: (&str, Takes) = ("size", Takes::Vector);
+const HIGH: (&str, Takes) = ("high", Takes::Number);
+const IMPULSE: (&str, Takes) = ("impulse", Takes::Vector);
+const LOOSE_BODY: &str = "loose body";
+const EACH_MET: Gives = Gives::Table(&[
     ("entity", Gives::Entity),
     ("at", Gives::Vector),
     ("facing", Gives::Vector),
     ("distance", Gives::Number),
-]));
+]);
+const MET: Gives = Gives::OrNothing(&EACH_MET);
 
 #[derive(Resource)]
 pub struct PointerHeldBy {
@@ -290,9 +296,27 @@ pub const VERBS: &[Verb] = &[
         takes: &[FROM, TOWARD, FARTHEST, PAST],
         gives: MET,
         refuses: &[],
-        says: "The same, passing the solids of the layers named too, commas between.",
+        says: "The same, passing the solids of the layers named too, commas between, or of a list of entities and layer names.",
         example: "let seen = ray(stands_at(me) + vec(0, 1, 0), faces(me), 50, \"glass, cloth\");",
         does: ray,
+    },
+    Verb {
+        name: "ray_all",
+        takes: &[FROM, TOWARD, FARTHEST],
+        gives: Gives::List(&EACH_MET),
+        refuses: &[Refuses::TooMany],
+        says: "Everything a ray from a place along a way meets no farther than so many metres, nearest first, each entity once, passing the one who asks.",
+        example: "for met in ray_all(stands_at(me) + vec(0, 1, 0), faces(me), 50) {\n    print(met.entity.id);\n}",
+        does: ray_all,
+    },
+    Verb {
+        name: "ray_all",
+        takes: &[FROM, TOWARD, FARTHEST, PAST],
+        gives: Gives::List(&EACH_MET),
+        refuses: &[Refuses::TooMany],
+        says: "The same, passing the solids of the layers named too, commas between, or of a list of entities and layer names.",
+        example: "let seen = ray_all(stands_at(me) + vec(0, 1, 0), faces(me), 50, [find(\"crate\"), \"glass\"]);",
+        does: ray_all,
     },
     Verb {
         name: "sweep",
@@ -311,6 +335,42 @@ pub const VERBS: &[Verb] = &[
         says: "The same, passing the solids of the layers named too.",
         example: "let met = sweep(stands_at(me) + vec(0, 1, 0), faces(me), 5, 0.5, \"cloth\");",
         does: sweep,
+    },
+    Verb {
+        name: "sweep_box",
+        takes: &[FROM, SIZE, BEARING, TOWARD, FARTHEST],
+        gives: MET,
+        refuses: &[],
+        says: "What an upright box of so many metres, its middle at a place and turned to a bearing, first meets as it moves along a way, passing the one who asks.",
+        example: "let met = sweep_box(stands_at(me) + vec(0, 1, 0), vec(1, 2, 0.5), 90, faces(me), 5);",
+        does: sweep_box,
+    },
+    Verb {
+        name: "sweep_box",
+        takes: &[FROM, SIZE, BEARING, TOWARD, FARTHEST, PAST],
+        gives: MET,
+        refuses: &[],
+        says: "The same, passing what is named too.",
+        example: "let met = sweep_box(stands_at(me) + vec(0, 1, 0), vec(1, 2, 0.5), 0, faces(me), 5, \"cloth\");",
+        does: sweep_box,
+    },
+    Verb {
+        name: "sweep_capsule",
+        takes: &[FROM, HIGH, ACROSS, TOWARD, FARTHEST],
+        gives: MET,
+        refuses: &[],
+        says: "What an upright capsule so many metres high and across, its middle at a place, first meets as it moves along a way, passing the one who asks.",
+        example: "let met = sweep_capsule(stands_at(me) + vec(0, 1, 0), 1.8, 0.6, faces(me), 5);\n\nif met == () {\n    print(\"a person would pass\");\n}",
+        does: sweep_capsule,
+    },
+    Verb {
+        name: "sweep_capsule",
+        takes: &[FROM, HIGH, ACROSS, TOWARD, FARTHEST, PAST],
+        gives: MET,
+        refuses: &[],
+        says: "The same, passing what is named too.",
+        example: "let met = sweep_capsule(stands_at(me) + vec(0, 1, 0), 1.8, 0.6, faces(me), 5, [find(\"crate\")]);",
+        does: sweep_capsule,
     },
     Verb {
         name: "would_meet",
@@ -435,6 +495,46 @@ pub const VERBS: &[Verb] = &[
             let spin = finite(call, 1)?;
 
             changes(world, call, |moving| moving.spin = spin)
+        },
+    },
+    Verb {
+        name: "push",
+        takes: &[ENTITY, IMPULSE],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Gives a loose body an impulse in newton-seconds through its centre of mass, taken at the next step; a force held over time is the force times the seconds of the step, given in each each_step.",
+        example: "let seconds = 1.0 / 60.0;\n\npush(find(\"crate\"), vec(0, 200, 0) * seconds);",
+        does: |world, call| {
+            let impulse = finite(call, 1)?;
+
+            shoves(world, call, Shove::Push(impulse))
+        },
+    },
+    Verb {
+        name: "push",
+        takes: &[ENTITY, IMPULSE, AT],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "The same at a place of the world, so that the body turns as well.",
+        example: "let thing = find(\"crate\");\n\npush(thing, vec(0, 0, -5), stands_at(thing) + vec(0.5, 0, 0));",
+        does: |world, call| {
+            let impulse = finite(call, 1)?;
+            let at = call.vector(2)?;
+
+            shoves(world, call, Shove::PushAt { impulse, at })
+        },
+    },
+    Verb {
+        name: "twist",
+        takes: &[ENTITY, IMPULSE],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Gives a loose body an impulse to turn in newton-metre-seconds about the axis it is told by, taken at the next step.",
+        example: "twist(find(\"crate\"), vec(0, 2, 0));",
+        does: |world, call| {
+            let impulse = finite(call, 1)?;
+
+            shoves(world, call, Shove::Twist(impulse))
         },
     },
     Verb {
@@ -635,41 +735,129 @@ pub fn player(world: &World) -> Option<Entity> {
     at
 }
 
-fn past<'a>(call: &'a Call<'_>, index: usize) -> Past<'a> {
-    Past {
-        one: Some(call.me),
-        layers: call.text(index).unwrap_or_default(),
+#[derive(Default)]
+struct PassedOver {
+    others: Vec<Entity>,
+    layers: String,
+}
+
+impl PassedOver {
+    fn asked(call: &Call<'_>, index: usize) -> Self {
+        let mut passed = Self::default();
+
+        match call.said(index) {
+            Said::Text(layers) => passed.layers.clone_from(layers),
+
+            Said::List(list) => {
+                for one in list {
+                    match one {
+                        Said::Entity(entity) => passed.others.push(*entity),
+
+                        Said::Text(layer) => {
+                            passed.layers.push_str(layer);
+                            passed.layers.push(',');
+                        }
+
+                        _ => {}
+                    }
+                }
+            }
+
+            _ => {}
+        }
+
+        passed
+    }
+
+    fn past<'a>(&'a self, call: &Call<'_>) -> Past<'a> {
+        Past {
+            one: Some(call.me),
+            others: &self.others,
+            layers: &self.layers,
+        }
     }
 }
 
 fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let passed = PassedOver::asked(call, 3);
+
     let met = world.resource::<Physics>().ray(
         call.vector(0)?,
         finite(call, 1)?,
         call.number(2)?.max(0.0),
-        past(call, 3),
+        passed.past(call),
     );
 
     Ok(said_of(met))
 }
 
+fn ray_all(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let passed = PassedOver::asked(call, 3);
+
+    let met = world.resource::<Physics>().ray_all(
+        call.vector(0)?,
+        finite(call, 1)?,
+        call.number(2)?.max(0.0),
+        passed.past(call),
+    );
+
+    world.resource_mut::<Allowance>().looks_at(met.len())?;
+
+    Ok(Said::List(
+        met.into_iter().map(|met| said_of(Some(met))).collect(),
+    ))
+}
+
 fn sweep(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let passed = PassedOver::asked(call, 4);
+
     let met = world.resource::<Physics>().sweep(
         call.vector(0)?,
         finite(call, 1)?,
         call.number(2)?.max(0.0),
         call.number(3)?.max(0.0),
-        past(call, 4),
+        passed.past(call),
+    );
+
+    Ok(said_of(met))
+}
+
+fn sweep_box(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let passed = PassedOver::asked(call, 5);
+
+    let met = world.resource::<Physics>().sweep_box(
+        call.vector(0)?,
+        finite(call, 1)?,
+        call.number(2)?,
+        finite(call, 3)?,
+        call.number(4)?.max(0.0),
+        passed.past(call),
+    );
+
+    Ok(said_of(met))
+}
+
+fn sweep_capsule(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let passed = PassedOver::asked(call, 5);
+
+    let met = world.resource::<Physics>().sweep_capsule(
+        call.vector(0)?,
+        [call.number(1)?, call.number(2)?],
+        finite(call, 3)?,
+        call.number(4)?.max(0.0),
+        passed.past(call),
     );
 
     Ok(said_of(met))
 }
 
 fn within(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let passed = PassedOver::asked(call, 2);
+
     let found = world.resource::<Physics>().within(
         call.vector(0)?,
         call.number(1)?.max(0.0),
-        past(call, 2),
+        passed.past(call),
     );
 
     world.resource_mut::<Allowance>().looks_at(found.len())?;
@@ -751,6 +939,23 @@ fn changes(
 
     change(&mut moving);
     world.entity_mut(entity).insert(moving);
+
+    Ok(Said::Nothing)
+}
+
+fn shoves(world: &mut World, call: &Call<'_>, given: Shove) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+    let held = world.get_entity(entity).map_err(|_| Refusal::Gone)?;
+
+    let Some(body) = held.get::<Body>() else {
+        return Err(Refusal::Without { part: Body::NAME });
+    };
+
+    if body.is_led() || held.contains::<Walker>() {
+        return Err(Refusal::Without { part: LOOSE_BODY });
+    }
+
+    shove(world, entity, given);
 
     Ok(Said::Nothing)
 }
@@ -1347,6 +1552,150 @@ mod tests {
         runs(&mut game, 5);
 
         assert!((place(&game, "mark")[0] - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_script_pushes_and_twists_loose_bodies_and_is_refused_the_rest() {
+        let loose = || {
+            at([0.0, 0.5, 0.0]).with(&Solid::default()).with(&Body {
+                kilograms: Some(10.0),
+                ..Body::default()
+            })
+        };
+        let led = at([8.0, 0.5, 0.0]).with(&Solid::default()).with(&Body {
+            moves: "led".to_owned(),
+            ..Body::default()
+        });
+        let guard = at([-8.0, 0.0, 0.0]).with(&Walker::default());
+
+        let mut game = begun(
+            r#"
+            fn begins() {
+                let thing = find("thing");
+
+                push(thing, vec(20, 0, 0));
+                push(thing, vec(20, 0, 0));
+                twist(find("top"), vec(0, 5, 0));
+
+                for refused in [find("led"), find("guard"), find("floor")] {
+                    let taken = 0;
+
+                    try { push(refused, vec(0, 1, 0)); taken += 1; } catch {}
+                    try { push(refused, vec(0, 1, 0), vec(0, 0, 0)); taken += 1; } catch {}
+                    try { twist(refused, vec(0, 1, 0)); taken += 1; } catch {}
+
+                    if taken != 0 {
+                        throw `${refused.id} is pushed`;
+                    }
+                }
+            }
+
+            fn each_step(seconds) {
+                let speed = velocity(find("thing")).x;
+                let turning = spin(find("top")).y;
+                let mark = find("mark");
+
+                if mark.place.at.x == 0.0 && speed > 0.0 {
+                    mark.place.at = vec(speed, turning, 0);
+                }
+            }
+            "#,
+            [
+                ("thing", loose()),
+                ("top", {
+                    let mut top = loose();
+
+                    top = top.with(&Place {
+                        at: [4.0, 0.5, 0.0],
+                        ..Place::default()
+                    });
+                    top
+                }),
+                ("led", led),
+                ("guard", guard),
+                ("mark", at([0.0; 3])),
+            ],
+        );
+
+        runs(&mut game, 5);
+
+        let [speed, turning, _] = place(&game, "mark");
+
+        assert!((3.0..4.1).contains(&speed), "{speed}");
+        assert!(turning > 1.0, "{turning}");
+    }
+
+    #[test]
+    fn a_script_looks_on_past_the_first_and_sweeps_boxes_and_capsules_past_what_it_lists() {
+        let block = |x: f64| at([x, 1.0, 0.0]).with(&Solid::default());
+        let beam = at([0.0, 2.0, 5.0]).with(&Solid {
+            size: [4.0, 0.4, 0.5],
+            ..Solid::default()
+        });
+
+        let mut game = begun(
+            r#"
+            fn each_step(seconds) {
+                let from = vec(0, 1, 0);
+                let east = vec(1, 0, 0);
+                let ids = [];
+
+                if ray(from, east, 100) == () {
+                    return;
+                }
+
+                for met in ray_all(from, east, 100) {
+                    ids.push(met.entity.id);
+                }
+
+                if ids != ["near", "middle", "far"] {
+                    throw `met ${ids}`;
+                }
+
+                let listed = [find("near"), find("middle")];
+
+                if ray(from, east, 100, listed).entity.id != "far" {
+                    throw "the listed are not passed";
+                }
+
+                if ray_all(from, east, 100, listed).len() != 1 || within(from, 100, listed).len() > 3 {
+                    throw "the listed are still found";
+                }
+
+                let past = [find("near"), "no-such-layer"];
+
+                if sweep(from, east, 100, 0.5, past).entity.id != "middle" {
+                    throw "a ball is not stopped by the middle one";
+                }
+
+                if sweep_box(from, vec(0.5, 0.5, 0.5), 45, east, 100, past).entity.id != "middle" {
+                    throw "a box is not stopped by the middle one";
+                }
+
+                let south = vec(0, 0, 1);
+
+                if sweep(from, south, 100, 0.5) != () {
+                    throw "a ball meets the beam";
+                }
+
+                if sweep_capsule(from, 1.9, 0.5, south, 100).entity.id != "beam" {
+                    throw "a capsule passes the beam";
+                }
+
+                if sweep_capsule(from, 1.9, 0.5, south, 100, [find("beam")]) != () {
+                    throw "a listed beam still stands";
+                }
+            }
+            "#,
+            [
+                ("near", block(3.0)),
+                ("middle", block(6.0)),
+                ("far", block(9.0)),
+                ("beam", beam),
+            ],
+        );
+
+        runs(&mut game, 5);
     }
 
     #[test]

@@ -16,6 +16,7 @@ pub enum Takes {
     Entity,
     EntityOrNothing,
     VectorOrEntity,
+    Passed,
     Table,
     Anything,
 }
@@ -196,6 +197,7 @@ impl fmt::Display for Takes {
             Self::Entity => "an entity",
             Self::EntityOrNothing => "an entity or ()",
             Self::VectorOrEntity => "a vector or an entity",
+            Self::Passed => "text or a list of entities and layer names",
             Self::Table => "a table",
             Self::Anything => "anything",
         })
@@ -386,6 +388,12 @@ impl Takes {
             Self::Entity => matches!(said, Said::Entity(_)),
             Self::EntityOrNothing => matches!(said, Said::Entity(_) | Said::Nothing),
             Self::VectorOrEntity => Self::Vector.is_given(said) || Self::Entity.is_given(said),
+            Self::Passed => match said {
+                Said::List(list) => list
+                    .iter()
+                    .all(|said| matches!(said, Said::Text(_) | Said::Entity(_))),
+                said => Self::Text.is_given(said),
+            },
             Self::Table => matches!(said, Said::Table(_)),
 
             Self::Number => match said {

@@ -86,7 +86,11 @@ impl Stage {
             from,
             toward,
             FARTHEST_LOOKED_AT,
-            Past { one, layers: "" },
+            Past {
+                one,
+                others: &[],
+                layers: "",
+            },
         );
 
         if let Some(met) = met {

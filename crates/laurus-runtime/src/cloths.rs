@@ -478,6 +478,7 @@ fn a_step_of(world: &World, entity: Entity, number: f64, blowing: Blowing) -> Op
     });
     let past = Past {
         one: None,
+        others: &[],
         layers: &cloth.passes,
     };
 

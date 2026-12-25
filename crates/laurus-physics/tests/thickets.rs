@@ -138,7 +138,10 @@ fn trunks_are_felt_by_what_asks_where_they_stand_with_nobody_near_and_told_of_as
         DVec3::new(1007.0, -10.0, 7.0),
         DVec3::new(1017.0, 10.0, 17.0),
     );
-    let past = |layers| Past { one: None, layers };
+    let past = |layers| Past {
+        layers,
+        ..Past::default()
+    };
 
     let groves = |yard: &Yard, layers| {
         yard.world
@@ -374,6 +377,24 @@ fn a_ray_meets_the_first_of_a_whole_wood_and_passes_what_it_is_told_to() {
     assert_eq!(between_the_rows, None);
     assert_eq!(over_them, None);
     assert_eq!(past_them_all, None);
+
+    let all = physics.ray_all(
+        DVec3::new(-900.0, 1.0, 0.0),
+        Vec3::X,
+        2000.0,
+        Past::default(),
+    );
+    let swept = physics.sweep_box(
+        DVec3::new(-900.0, 1.0, 0.0),
+        Vec3::splat(0.5),
+        45.0,
+        Vec3::X,
+        2000.0,
+        Past::default(),
+    );
+
+    assert_eq!(all, [first]);
+    assert_eq!(swept.map(|met| met.entity), Some(grove));
 }
 
 struct OfTwoModels([String; 2]);

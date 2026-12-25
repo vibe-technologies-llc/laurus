@@ -205,6 +205,7 @@ pub(super) fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
                 distance,
                 Past {
                     one: Some(watched),
+                    others: &[],
                     layers: "",
                 },
             )

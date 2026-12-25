@@ -18,10 +18,10 @@ use rapier3d_f64::{
         shape::{ConvexPolyhedron, Shape},
     },
     prelude::{
-        Aabb, Ball, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
-        EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose, QueryFilter,
-        QueryFilterFlags, Ray, RigidBodyBuilder, RigidBodyHandle, RigidBodySet, ShapeCastHit,
-        SoftBodySet, SoftBodyTearEvent, Vector,
+        Aabb, Ball, Capsule, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
+        Cuboid, EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose,
+        QueryFilter, QueryFilterFlags, Ray, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
+        ShapeCastHit, SoftBodySet, SoftBodyTearEvent, Vector,
     },
 };
 
@@ -82,7 +82,14 @@ pub struct Met {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Past<'a> {
     pub one: Option<Entity>,
+    pub others: &'a [Entity],
     pub layers: &'a str,
+}
+
+struct Swept<'a> {
+    shape: &'a dyn Shape,
+    bearing: f64,
+    across: f64,
 }
 
 #[derive(Resource)]
@@ -424,7 +431,7 @@ impl Touches {
     }
 }
 
-impl Past<'_> {
+impl<'a> Past<'a> {
     pub fn one(entity: Entity) -> Self {
         Self {
             one: Some(entity),
@@ -432,8 +439,12 @@ impl Past<'_> {
         }
     }
 
-    fn predicate(self) -> impl Fn(ColliderHandle, &Collider) -> bool {
-        move |_, solid| self.one.is_none() || owner(solid.user_data) != self.one
+    pub(crate) fn passes(self, entity: Entity) -> bool {
+        self.one == Some(entity) || self.others.contains(&entity)
+    }
+
+    fn predicate(self) -> impl Fn(ColliderHandle, &Collider) -> bool + 'a {
+        move |_, solid| !owner(solid.user_data).is_some_and(|entity| self.passes(entity))
     }
 }
 
@@ -596,16 +607,80 @@ impl Physics {
         across: f64,
         past: Past<'_>,
     ) -> Option<Met> {
+        let ball = Ball::new(across / 2.0);
+        let swept = Swept {
+            shape: &ball,
+            bearing: 0.0,
+            across,
+        };
+
+        self.sweeps(&swept, from, toward, farthest, past)
+    }
+
+    pub fn sweep_box(
+        &self,
+        from: DVec3,
+        size: Vec3,
+        bearing: f64,
+        toward: Vec3,
+        farthest: f64,
+        past: Past<'_>,
+    ) -> Option<Met> {
+        let size = size.max(Vec3::ZERO).as_dvec3();
+        let cuboid = Cuboid::new(vector(size / 2.0));
+
+        let swept = Swept {
+            shape: &cuboid,
+            bearing,
+            across: size.length(),
+        };
+
+        self.sweeps(&swept, from, toward, farthest, past)
+    }
+
+    pub fn sweep_capsule(
+        &self,
+        from: DVec3,
+        [high, across]: [f64; 2],
+        toward: Vec3,
+        farthest: f64,
+        past: Past<'_>,
+    ) -> Option<Met> {
+        let across = across.max(0.0);
+        let capsule = Capsule::new_y((high - across).max(0.0) / 2.0, across / 2.0);
+
+        let swept = Swept {
+            shape: &capsule,
+            bearing: 0.0,
+            across: high.max(across),
+        };
+
+        self.sweeps(&swept, from, toward, farthest, past)
+    }
+
+    fn sweeps(
+        &self,
+        swept: &Swept<'_>,
+        from: DVec3,
+        toward: Vec3,
+        farthest: f64,
+        past: Past<'_>,
+    ) -> Option<Met> {
         let toward = self.along(toward).try_normalize()?;
         let is_met = past.predicate();
         let filter = self.filter(past).predicate(&is_met);
+        let pose = self.pose_of(&Standing::default().with(&Place {
+            at: from.to_array(),
+            bearing: swept.bearing as f32,
+            ..Place::default()
+        }));
 
         let met = self
             .world
             .cast_shape(
-                &Pose::from_translation(vector(self.felt_at(from))),
+                &pose,
                 vector(toward),
-                &Ball::new(across / 2.0),
+                swept.shape,
                 ShapeCastOptions::with_max_time_of_impact(farthest),
                 filter,
             )
@@ -615,7 +690,8 @@ impl Physics {
             from,
             toward,
             farthest,
-            across,
+            across: swept.across,
+            swept: Some((swept.shape, pose.rotation)),
         };
 
         self.or_what_grows(met, line, past)
@@ -682,7 +758,7 @@ impl Physics {
 
         let groups = self.layers.past(past.layers);
 
-        for (entity, distance) in self.thickets.within(at, reach, groups, past.one) {
+        for (entity, distance) in self.thickets.within(at, reach, groups, past) {
             let nearest = found.entry(entity).or_insert(distance);
 
             *nearest = nearest.min(distance);
@@ -735,19 +811,70 @@ impl Physics {
             toward,
             farthest,
             across: 0.0,
+            swept: None,
         };
 
         self.or_what_grows(met, line, past)
     }
 
-    fn or_what_grows(&self, met: Option<Met>, line: Line, past: Past<'_>) -> Option<Met> {
+    pub fn ray_all(&self, from: DVec3, toward: Vec3, farthest: f64, past: Past<'_>) -> Vec<Met> {
+        let Some(toward) = self.along(toward).try_normalize() else {
+            return Vec::new();
+        };
+        let is_met = past.predicate();
+        let filter = self.filter(past).predicate(&is_met);
+        let ray = Ray::new(vector(self.felt_at(from)), vector(toward));
+        let queries = self.world.query_pipeline_with_filter(filter);
+        let line = Line {
+            from,
+            toward,
+            farthest,
+            across: 0.0,
+            swept: None,
+        };
+
+        let solids = queries
+            .intersect_ray(ray, farthest, true)
+            .filter_map(|(_, solid, hit)| {
+                Some(Met {
+                    entity: owner(solid.user_data)?,
+                    at: from + toward * hit.time_of_impact,
+                    facing: near(hit.normal),
+                    distance: hit.time_of_impact,
+                })
+            });
+        let grown = self
+            .thickets
+            .each_met(line, self.layers.past(past.layers), past);
+
+        let mut nearest = EntityHashMap::<Met>::default();
+
+        for met in solids.chain(grown) {
+            let kept = nearest.entry(met.entity).or_insert(met);
+
+            if met.distance < kept.distance {
+                *kept = met;
+            }
+        }
+
+        let mut met: Vec<Met> = nearest.values().copied().collect();
+
+        met.sort_by(|one, other| {
+            one.distance
+                .total_cmp(&other.distance)
+                .then(one.entity.cmp(&other.entity))
+        });
+        met
+    }
+
+    fn or_what_grows(&self, met: Option<Met>, line: Line<'_>, past: Past<'_>) -> Option<Met> {
         let line = Line {
             farthest: met.map_or(line.farthest, |met| met.distance),
             ..line
         };
 
         self.thickets
-            .first_met(line, self.layers.past(past.layers), past.one)
+            .first_met(line, self.layers.past(past.layers), past)
             .filter(|grown| met.is_none_or(|met| grown.distance < met.distance))
             .or(met)
     }
