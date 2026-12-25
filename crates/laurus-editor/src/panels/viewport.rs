@@ -20,6 +20,7 @@ use super::{
     posing::{self, Joints, Posing},
     reaches::Reaches,
     rooms::Beneath as BeneathAPress,
+    run::Strip,
     seats, senses,
     settling::{Dragged, Following, Settler},
     shaping::{Brushes, Pointed as PointedAt},
@@ -315,6 +316,7 @@ pub struct Viewport {
     pub canvas: Option<egui::Id>,
     pub stands_at: Option<View>,
     pub brushes: Brushes,
+    run: Strip,
     outlining: Outlining,
     pub would_stand: Option<DVec3>,
     under_a_material: UnderAMaterial,
@@ -363,6 +365,7 @@ impl Default for Viewport {
             canvas: None,
             stands_at: None,
             brushes: Brushes::default(),
+            run: Strip::default(),
             outlining: Outlining::default(),
             gripped: None,
             posing: Posing::default(),
@@ -1197,7 +1200,7 @@ impl Viewport {
         (bench, sight): (&mut Bench, &Sight<'_>),
         (camera, view, views): (&Camera, &mut View, &[(String, View)]),
     ) {
-        let looks_about = bench.is_held && !self.is_in_the_game;
+        let looks_about = (bench.is_held || bench.looking_back.is_back()) && !self.is_in_the_game;
         let wait = waits(true, sight.stage);
         let brushes =
             wait.is_none() && !self.is_in_the_game && Brushes::works_while_a_game_plays(bench);
@@ -1285,6 +1288,10 @@ impl Viewport {
 
         let within = self.shown_in.shrink(look::PAD);
         let took = over::bars(ui, bench, within, views);
+
+        let left = within.with_min_y((within.top() + took + look::GAP).min(within.bottom()));
+
+        self.run.show(ui, bench, left);
 
         if !brushes {
             return;

@@ -29,6 +29,7 @@ pub mod posing;
 pub mod profiler;
 pub mod reaches;
 pub mod rooms;
+pub mod run;
 pub mod scripts;
 pub mod seats;
 pub mod senses;

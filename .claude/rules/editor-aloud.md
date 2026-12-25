@@ -70,6 +70,9 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   that goes on with Space up says `waits`, which keeps Escape for it (`rooms.md`).
 - Ctrl+F5 holds the game that plays or lets it go, Ctrl+Shift+F5 leads it on by a step, in or out of the game; the buttons
   beside Play and the palette say the same. What a script keeps is told row by row in the inspector.
+- The run looked back on is a slider in the view that says the moment and what happened there: arrows go by steps, with Shift
+  by frames, Page Up and Page Down by what happened, Home and End to its ends. F7 and F8 do so from anywhere
+  (`OF_THE_RUN`), and what strays is said once.
 - **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, shown in settings; add new ones there.
 - Menu or Shift+F10 asks for a menu.
 - **What is dropped has a way by keys**: materials from menus and inspector rows (`materials.md`), shared values by

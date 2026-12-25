@@ -9,6 +9,7 @@ use crate::{
     glyph::Icon,
     hub::MAKES_A_MOD,
     in_the_plane::{Flatness, flatness_of},
+    looking_back::Whither,
     scripts::marks::Marks,
     setting_down::Leans,
     views::{Facing, Split},
@@ -36,6 +37,8 @@ pub enum Needs {
     AGameThatStands,
     AMark,
     AGameThatRuns,
+    ARunKept,
+    AnEarlierMoment,
     RoomForOneMore,
     SeveralWhoPlay,
     SomethingToSetDown,
@@ -153,7 +156,13 @@ impl Command {
             Needs::AMark => bench.scripts.has_any_mark(),
             Needs::AGameThatRuns => bench.plays && bench.scripts.stood.is_none(),
 
-            Needs::RoomForOneMore => document.is_some() && bench.seats.has_room(),
+            Needs::ARunKept => bench.looking_back.kept().is_some(),
+            Needs::AnEarlierMoment => bench.looking_back.is_back_or_goes_there(),
+
+            Needs::RoomForOneMore => {
+                document.is_some() && bench.seats.has_room() && !bench.looking_back.is_back()
+            }
+
             Needs::SeveralWhoPlay => bench.seats.is_anyone_there(),
 
             Needs::ARepository => {
@@ -317,6 +326,10 @@ pub const UNDO: Command = asks(
     Icon::Undo,
     Needs::SomethingToUndo,
     |bench, _| {
+        if bench.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         if let Some(document) = &mut bench.document {
             document.undo();
         }
@@ -328,6 +341,10 @@ pub const REDO: Command = asks(
     Icon::Redo,
     Needs::SomethingToRedo,
     |bench, _| {
+        if bench.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         if let Some(document) = &mut bench.document {
             document.redo();
         }
@@ -572,6 +589,78 @@ pub const LEADS_ON_BY_A_STEP: Command = asks(
     |bench, _| bench.asks.push(Ask::LeadOnByAStep),
 )
 .hinted("One fixed step of the game, which is then held");
+pub const STEP_BACK: Command = asks(
+    "Go back a step in the run",
+    "F7",
+    Icon::StepBack,
+    Needs::ARunKept,
+    |bench, _| bench.asks.push(Ask::LookBack(Whither::AStepBack)),
+)
+.hinted("Shows the game that stands still as it was a step before");
+pub const STEP_ON: Command = asks(
+    "Go on a step in the run",
+    "F8",
+    Icon::StepOn,
+    Needs::AnEarlierMoment,
+    |bench, _| bench.asks.push(Ask::LookBack(Whither::AStepOn)),
+)
+.hinted("Shows the game a step after the earlier moment that is shown");
+pub const FRAME_BACK: Command = asks(
+    "Go back a frame in the run",
+    "Shift+F7",
+    Icon::StepBack,
+    Needs::ARunKept,
+    |bench, _| bench.asks.push(Ask::LookBack(Whither::AFrameBack)),
+)
+.hinted("Shows the game that stands still as it was a frame before");
+pub const FRAME_ON: Command = asks(
+    "Go on a frame in the run",
+    "Shift+F8",
+    Icon::StepOn,
+    Needs::AnEarlierMoment,
+    |bench, _| bench.asks.push(Ask::LookBack(Whither::AFrameOn)),
+)
+.hinted("Shows the game a frame after the earlier moment that is shown");
+pub const LAST_THAT_HAPPENED: Command = asks(
+    "Go back to the last thing that happened",
+    "Ctrl+F7",
+    Icon::LastThatHappened,
+    Needs::ARunKept,
+    |bench, _| {
+        bench
+            .asks
+            .push(Ask::LookBack(Whither::ToTheLastThatHappened))
+    },
+)
+.hinted("A script that failed, a scene gone to or a mark stopped at");
+pub const NEXT_THAT_HAPPENED: Command = asks(
+    "Go on to the next thing that happened",
+    "Ctrl+F8",
+    Icon::NextThatHappened,
+    Needs::AnEarlierMoment,
+    |bench, _| {
+        bench
+            .asks
+            .push(Ask::LookBack(Whither::ToTheNextThatHappened))
+    },
+)
+.hinted("A script that failed, a scene gone to or a mark stopped at");
+pub const BACK_TO_THE_RUN: Command = asks(
+    "Go back to where the game stands",
+    "Ctrl+Shift+F8",
+    Icon::Return,
+    Needs::AnEarlierMoment,
+    |bench, _| bench.asks.push(Ask::LookBack(Whither::ToTheRun)),
+)
+.hinted("Leaves the earlier moment; the game goes on from where it was held");
+pub const THROUGH_THE_GAMES_EYE: Command = asks(
+    "Look through the game's own eye",
+    "",
+    Icon::Camera,
+    Needs::ARunKept,
+    |bench, _| bench.asks.push(Ask::LookThroughTheGame),
+)
+.hinted("Until the view is moved again");
 pub const ONE_MORE_JOINS: Command = asks(
     "One more joins the game",
     "Shift+F5",
@@ -863,11 +952,19 @@ pub const SMOOTHS_THE_KEY: Command = asks(
     },
 );
 
-pub const ALL: [Command; 84] = [
+pub const ALL: [Command; 92] = [
     SMOOTHS_THE_KEY,
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
+    STEP_BACK,
+    STEP_ON,
+    FRAME_BACK,
+    FRAME_ON,
+    LAST_THAT_HAPPENED,
+    NEXT_THAT_HAPPENED,
+    BACK_TO_THE_RUN,
+    THROUGH_THE_GAMES_EYE,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
     RUNS_ON,

@@ -274,6 +274,11 @@ icons! {
     Duplicate,
     Delete,
     NextLine,
+    StepBack,
+    StepOn,
+    LastThatHappened,
+    NextThatHappened,
+    Return,
     IntoTheCall,
     OutOfTheCall,
     TurnLeft,
@@ -587,6 +592,29 @@ impl Icon {
             Self::Pause => &[
                 Solid(&[[-8, -10], [-2, -10], [-2, 10], [-8, 10]]),
                 Solid(&[[2, -10], [8, -10], [8, 10], [2, 10]]),
+            ],
+            Self::StepBack => &[
+                Solid(&[[8, -10], [-6, 0], [8, 10]]),
+                Line(&[[-10, -10], [-10, 10]]),
+            ],
+            Self::StepOn => &[
+                Solid(&[[-8, -10], [6, 0], [-8, 10]]),
+                Line(&[[10, -10], [10, 10]]),
+            ],
+            Self::LastThatHappened => &[
+                Line(&[[-2, -8], [-10, 0], [-2, 8]]),
+                Line(&[[-10, 0], [2, 0]]),
+                Ring([8, 0], 4),
+            ],
+            Self::NextThatHappened => &[
+                Line(&[[2, -8], [10, 0], [2, 8]]),
+                Line(&[[10, 0], [-2, 0]]),
+                Ring([-8, 0], 4),
+            ],
+            Self::Return => &[
+                Line(&[[-10, 0], [6, 0]]),
+                Line(&[[-2, -8], [6, 0], [-2, 8]]),
+                Line(&[[12, -10], [12, 10]]),
             ],
             Self::NextLine => &[
                 Line(&[[-12, -4], [-8, -8], [0, -10], [8, -8], [12, -2]]),

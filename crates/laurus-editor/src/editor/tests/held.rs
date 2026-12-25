@@ -1,4 +1,8 @@
-use std::fs;
+use std::{
+    fs,
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
 use laurus_platform::{Key, Modifiers};
 use laurus_runtime::Game;
@@ -6,6 +10,7 @@ use laurus_scene::Clock;
 
 use super::{CONTROL, Driven, id};
 
+const LOOKS_BACK_WITHIN: Duration = Duration::from_secs(30);
 const SCENE: &str = "laurus = \"scene\"
 version = 1
 
@@ -50,6 +55,23 @@ impl Driven {
 
     fn leads_the_game_on(&mut self) {
         self.press_with(CONTROL_AND_SHIFT, Key::F5);
+    }
+
+    fn waits_to_look_back(&mut self) {
+        let began = Instant::now();
+
+        while !self.stage.looks_back() {
+            assert!(began.elapsed() < LOOKS_BACK_WITHIN, "it never looks back");
+
+            sleep(Duration::from_millis(5));
+            self.frame(&[]);
+        }
+    }
+
+    fn entities(&self) -> usize {
+        let document = self.editor.bench.document.as_ref().expect("a document");
+
+        document.scene().entities.len()
     }
 
     fn the_clock(&self) -> Clock {
@@ -177,4 +199,42 @@ fn what_a_script_keeps_is_shown_of_the_one_chosen_while_it_is_held() {
         driven.editor.bench.variables.rows(),
         [format!("steps: {steps}")]
     );
+}
+
+#[test]
+fn a_held_game_is_looked_at_as_it_was_a_step_before_and_goes_on_from_where_it_stood() {
+    let Some(mut driven) = Driven::begins_to_play_and_is_held("held-looked-back") else {
+        return;
+    };
+
+    driven.holds_or_lets_go();
+
+    for _ in 0..60 {
+        driven.frame(&[]);
+    }
+
+    driven.holds_or_lets_go();
+    driven.frame(&[]);
+
+    let stood = driven.the_clock().steps;
+
+    driven.press(Key::F7);
+    driven.waits_to_look_back();
+
+    assert_eq!(driven.the_clock().steps, stood - 1);
+
+    driven.editor.bench.choose(&id("cart"), false);
+
+    let entities = driven.entities();
+
+    driven.press(Key::Delete);
+
+    assert_eq!(driven.entities(), entities);
+
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    assert!(!driven.stage.looks_back());
+    assert!(driven.editor.bench.plays);
+    assert_eq!(driven.the_clock().steps, stood);
 }

@@ -406,6 +406,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
     ("laurus-editor/src/log.rs", LeftOut(GivenByThePerson)),
     (
+        "laurus-editor/src/looking_back.rs",
+        LeftOut(GivenByThePerson),
+    ),
+    (
         "laurus-editor/src/mcp/changing.rs",
         TriedBy(MESSAGES_OF_AN_AGENT),
     ),

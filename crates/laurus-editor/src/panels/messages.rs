@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use egui::{Align, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
 use tracing::Level;
 
@@ -7,6 +9,7 @@ use crate::{
     glyph::Icon,
     log::{Message, Messages},
     look::{self, Marked},
+    looking_back::told,
 };
 
 pub const CLEARS: &str = "Clear the messages";
@@ -133,7 +136,13 @@ impl Told {
         look::rule(ui);
     }
 
-    pub fn show(&mut self, ui: &mut Ui, messages: &Messages, asks: &mut Vec<Ask>) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        messages: &Messages,
+        until: Option<Duration>,
+        asks: &mut Vec<Ask>,
+    ) {
         let is_empty = messages.count() == 0;
         let sought = self.sought.trim().to_lowercase();
 
@@ -150,11 +159,23 @@ impl Told {
             return;
         }
 
+        if let Some(until) = until {
+            let later = messages.looked_over(|kept| {
+                kept.iter()
+                    .filter(|message| is_after(message, until))
+                    .count()
+            });
+
+            look::quiet(ui, &said_of_the_later(later, until));
+        }
+
         let shown: Vec<usize> = messages.looked_over(|kept| {
             let is_shown = |message: &Message| {
                 let is_sought = sought.is_empty() || message.said.to_lowercase().contains(&sought);
 
-                is_sought && !self.hidden[Sort::of(message.level) as usize]
+                let is_yet_to_come = until.is_some_and(|until| is_after(message, until));
+
+                is_sought && !is_yet_to_come && !self.hidden[Sort::of(message.level) as usize]
             };
 
             kept.iter()
@@ -184,6 +205,20 @@ impl Told {
                     }
                 }
             });
+    }
+}
+
+fn is_after(message: &Message, until: Duration) -> bool {
+    message.at.is_some_and(|at| at >= until)
+}
+
+fn said_of_the_later(later: usize, until: Duration) -> String {
+    let until = told(until);
+
+    match later {
+        0 => format!("As it was at {until}"),
+        1 => format!("As it was at {until}: 1 later message is left out"),
+        _ => format!("As it was at {until}: {later} later messages are left out"),
     }
 }
 

@@ -1085,6 +1085,10 @@ fn would_land(
 }
 
 fn lands(bench: &mut Bench, load: Load, (under, among): (Option<Id>, Among), placed: Placed) {
+    if bench.refuses_at_an_earlier_moment() {
+        return;
+    }
+
     match load {
         Load::File(found) => bench.place_under(&found, under, among),
         Load::Outside(files) => bench.brings_into_the_tree(files, under, among),

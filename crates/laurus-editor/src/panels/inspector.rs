@@ -452,7 +452,9 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         }
 
         Some(OfItsPrefab::TakesBack(pieces)) => {
-            if let Some(placed) = bench.placed_about_the_chosen() {
+            if !bench.refuses_at_an_earlier_moment()
+                && let Some(placed) = bench.placed_about_the_chosen()
+            {
                 bench.takes_back_differences(&placed, &pieces);
             }
 
@@ -489,6 +491,18 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
             _ => bench.opens_a_material(&file),
         }
 
+        return;
+    }
+
+    let is_changed = change.is_some()
+        || kept.is_some()
+        || given.is_some()
+        || removed.is_some()
+        || added.is_some()
+        || headed.named.is_some()
+        || headed.hangs_from.is_some();
+
+    if is_changed && bench.refuses_at_an_earlier_moment() {
         return;
     }
 

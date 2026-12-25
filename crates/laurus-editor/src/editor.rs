@@ -11,7 +11,7 @@ use laurus_git::Tracks;
 use laurus_platform::{Cursor, Event, Key, Placed, Position, Press, Size, Steer, Trees};
 use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
-    Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
+    Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, Makes, OnShow, Opened,
     Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, TestsChosen, Watched, Where,
     Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, is_made_over_a_game, scene_asked_for,
     settings::{Change as Adjust, NetworkChosen},
@@ -49,6 +49,7 @@ use crate::{
     lettering::Lettering,
     log::Messages,
     look,
+    looking_back::{Whither, frame_for},
     memory::Memory,
     palette::Palette,
     panels::{
@@ -132,6 +133,7 @@ pub struct Editor {
     samples: Arc<Samples>,
     album: Album,
     snaps: bool,
+    looks_through_the_game: bool,
     portraying: Option<Portraying<Ask>>,
     snapshot_of: Option<Portrayed>,
     closes: bool,
@@ -172,6 +174,7 @@ impl Editor {
             samples: shipped_with_the_editor(),
             album: Album::default(),
             snaps: false,
+            looks_through_the_game: false,
             portraying: None,
             snapshot_of: None,
             closes: false,
@@ -1532,11 +1535,21 @@ impl Editor {
             }
 
             Ask::OpenTheConsole => {
-                if let Some((stage, _)) = stage {
+                if let Some((stage, _)) = stage
+                    && !self.bench.refuses_at_an_earlier_moment()
+                {
                     stage.wishes_for_its_console();
                     self.gives_the_keys_to(None);
                 }
             }
+
+            Ask::LookBack(whither) => {
+                if let Some((stage, _)) = stage {
+                    self.looks_back(whither, stage);
+                }
+            }
+
+            Ask::LookThroughTheGame => self.looks_through_the_game = true,
 
             Ask::OpenAMark { path, line } => self.opens_at_a_mark(&path, line),
 
@@ -1945,7 +1958,7 @@ impl Editor {
     }
 
     const fn sees_by_its_own_eye(&self) -> bool {
-        self.bench.is_held && !self.is_in_the_game
+        (self.bench.is_held || self.bench.looking_back.is_back()) && !self.is_in_the_game
     }
 
     fn can_be_held(&self) -> bool {
@@ -1992,6 +2005,7 @@ impl Editor {
         }
 
         if watched.stage.stands_still().is_some()
+            || watched.stage.looks_back()
             || one_who_joined_stands(&mut self.together, watched.stage)
         {
             self.together.stands_still();
@@ -2090,6 +2104,7 @@ impl Editor {
 
         if self.bench.tried(played).is_some() {
             stage.holds_still(false);
+            self.bench.messages.are_of_no_run();
             self.bench.begins_to_play();
             self.is_in_the_game = true;
             self.was_in_the_game_as_it_stood = false;
@@ -2111,7 +2126,50 @@ impl Editor {
         }
     }
 
+    fn looks_back(&mut self, whither: Whither, stage: &mut Stage) {
+        if whither == Whither::ToTheRun {
+            stage.comes_back_from_its_run();
+
+            return;
+        }
+
+        let Some(frame) = frame_for(stage, whither) else {
+            return;
+        };
+
+        let makes = Makes::from(|| Ok(Game::default()));
+        let looked = stage
+            .looks_back_to(frame, &makes)
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            });
+
+        self.bench.tried(looked);
+    }
+
+    fn follows_the_run(&mut self, stage: &mut Stage) {
+        stage.keeps_its_run(self.memory.keeps_the_run());
+
+        if let Some(source) = stage.takes_why_it_could_not_look_back() {
+            self.bench.messages.complain(&Error::Runtime {
+                source: Box::new(source),
+            });
+        }
+
+        let goes_on = self.bench.plays && !stage.is_held() && stage.stands_still().is_none();
+        let now = goes_on.then(|| stage.time_of_its_run()).flatten();
+
+        self.bench.messages.is_at(now);
+        self.bench
+            .looking_back
+            .follows(self.bench.plays.then_some(&*stage));
+    }
+
     fn goes_on(&mut self, onward: Onward, stage: &mut Stage) {
+        if matches!(onward, Onward::Sets { .. }) && self.bench.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         let runs_on = onward == Onward::RunsOn;
 
         if !matches!(onward, Onward::Sets { .. }) {
@@ -2681,7 +2739,9 @@ impl Editor {
             .watched
             .as_ref()
             .map(|watched| &*watched.stage)
-            .filter(|stage| self.bench.plays && stage.stands_still().is_none());
+            .filter(|stage| {
+                self.bench.plays && (stage.looks_back() || stage.stands_still().is_none())
+            });
         let chosen = (self.bench.chosen.len() == 1)
             .then(|| self.bench.chosen.first())
             .flatten()
@@ -2745,6 +2805,15 @@ impl Editor {
                     key: Key::Escape,
                     press: Press::Pressed,
                 } if self.bench.scripts.is_asked_what_first => {}
+
+                Event::Key {
+                    key: Key::Escape,
+                    press: Press::Pressed,
+                } if self.bench.looking_back.is_back_or_goes_there()
+                    && !self.panels.viewport.is_at_work() =>
+                {
+                    self.bench.asks.push(Ask::LookBack(Whither::ToTheRun));
+                }
 
                 Event::Key {
                     key: Key::Escape,
@@ -3138,6 +3207,10 @@ impl Overseer for Editor {
                 .hears_what_was_met(&mut self.bench, watched.stage, &watched.met);
         }
 
+        if let Some(watched) = &mut around.watched {
+            self.follows_the_run(watched.stage);
+        }
+
         self.follows_shift(around.events);
 
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
@@ -3180,7 +3253,10 @@ impl Overseer for Editor {
                 self.stands = Some(self.panels.timeline.stood_before(watched.view));
             }
 
-            self.bench.hears_the_faults_of(&watched.stage.game.world);
+            if !watched.stage.looks_back() {
+                self.bench.hears_the_faults_of(&watched.stage.game.world);
+            }
+
             self.bench.follows_the_motion(watched.stage, around.passed);
             self.bench.follows_the_clips(watched.stage, around.passed);
 
@@ -3434,7 +3510,10 @@ impl Overseer for Editor {
                 .stage
                 .points_out(pointed_out(&self.bench, 1.0 / around.points_a_pixel));
 
-            if watched.stage.stands_still().is_none() && self.together.standing().is_none() {
+            if watched.stage.stands_still().is_none()
+                && !watched.stage.looks_back()
+                && self.together.standing().is_none()
+            {
                 for wish in watched.stage.take_wishes() {
                     self.grants(&wish, watched.stage);
                 }
@@ -3587,6 +3666,7 @@ impl Overseer for Editor {
             asks_for_rays: self.panels.costs.is_shown,
             asks_for_spans: self.panels.profiler.asks_for_spans(),
             asks_for_a_snapshot: mem::take(&mut self.snaps),
+            looks_through_the_game: mem::take(&mut self.looks_through_the_game),
             peeks_at: self.panels.graph.peeks_at(),
             copies: self.face.take_what_was_copied(),
             selects: self.face.take_what_was_selected(),

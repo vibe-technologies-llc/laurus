@@ -195,7 +195,13 @@ pub fn status(ui: &mut Ui, bench: &mut Bench, told: &Told, is_in_the_game: bool,
                 ui.spacing_mut().item_spacing.x = look::SPACE;
 
                 if bench.plays {
-                    let (does, tone, said) = if bench.scripts.stood.is_some() {
+                    let (does, tone, said) = if bench.looking_back.is_back() {
+                        (
+                            "An earlier moment",
+                            look::WARNING,
+                            "F7 and F8 go a step back and on, Ctrl+Shift+F8 goes back to the run",
+                        )
+                    } else if bench.scripts.stood.is_some() {
                         (
                             "Stands still",
                             look::ACCENT,

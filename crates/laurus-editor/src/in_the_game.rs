@@ -7,6 +7,7 @@ use crate::document::{Document, Hand, Stood};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
+    LooksBack,
     StandsAtAMark,
     PlaysAnotherScene,
 }
@@ -14,6 +15,11 @@ pub enum Wait {
 impl fmt::Display for Wait {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::LooksBack => write!(
+                formatter,
+                "Nothing can be changed at an earlier moment: go back to the run first"
+            ),
+
             Self::StandsAtAMark => write!(formatter, "Not while the game stands at a mark"),
 
             Self::PlaysAnotherScene => {
@@ -26,6 +32,8 @@ impl fmt::Display for Wait {
 pub fn waits(plays: bool, stage: &Stage) -> Option<Wait> {
     if !plays {
         None
+    } else if stage.looks_back() {
+        Some(Wait::LooksBack)
     } else if stage.stands_still().is_some() {
         Some(Wait::StandsAtAMark)
     } else {

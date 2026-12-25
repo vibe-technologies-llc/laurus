@@ -4,8 +4,10 @@ use crate::{
     aloud,
     bench::{Ask, Bench},
     commands::{
-        Command, FOLLOWS_SURFACES, GOES_BACK, INTO_THE_CALL, OUT_OF_THE_CALL, SEARCHES_IN_SCRIPTS,
-        SET_DOWN, SET_DOWN_ON_THE_SLOPE, STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
+        BACK_TO_THE_RUN, Command, FOLLOWS_SURFACES, FRAME_BACK, FRAME_ON, GOES_BACK, INTO_THE_CALL,
+        LAST_THAT_HAPPENED, NEXT_THAT_HAPPENED, OUT_OF_THE_CALL, SEARCHES_IN_SCRIPTS, SET_DOWN,
+        SET_DOWN_ON_THE_SLOPE, STEP_BACK, STEP_ON, STOPS_HERE, STOPS_HERE_ONLY_IF,
+        TO_THE_NEXT_LINE,
     },
     dock::workspaces::Workspace,
     document::Toward,
@@ -59,6 +61,13 @@ pub const HELD: [(&str, &[Does]); 9] = [
             ("Hold it still, or let it go on", "Ctrl+F5"),
             ("Lead it on by one step", "Ctrl+Shift+F5"),
             ("Have one more join it", "Shift+F5"),
+            ("Go a step back and on in the run, once held", "F7, F8"),
+            ("Go a frame back and on", "Shift+F7, Shift+F8"),
+            (
+                "Go to the last and next thing that happened",
+                "Ctrl+F7, Ctrl+F8",
+            ),
+            ("Go back to where the game stands", "Ctrl+Shift+F8"),
             ("Give the keys to the next player", "F4"),
         ],
     ),
@@ -290,6 +299,19 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         (Pressed::N, Ask::New),
         (Pressed::P, Ask::Palette),
     ];
+    const OF_THE_RUN: [(Modifiers, Pressed, Command); 7] = [
+        (Modifiers::NONE, Pressed::F7, STEP_BACK),
+        (Modifiers::NONE, Pressed::F8, STEP_ON),
+        (Modifiers::SHIFT, Pressed::F7, FRAME_BACK),
+        (Modifiers::SHIFT, Pressed::F8, FRAME_ON),
+        (Modifiers::COMMAND, Pressed::F7, LAST_THAT_HAPPENED),
+        (Modifiers::COMMAND, Pressed::F8, NEXT_THAT_HAPPENED),
+        (
+            Modifiers::COMMAND.plus(Modifiers::SHIFT),
+            Pressed::F8,
+            BACK_TO_THE_RUN,
+        ),
+    ];
     const OF_A_SCRIPT: [(bool, Pressed, Command); 5] = [
         (false, Pressed::F9, STOPS_HERE),
         (true, Pressed::F9, STOPS_HERE_ONLY_IF),
@@ -342,6 +364,15 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         }
     }
 
+    for (held, key, command) in OF_THE_RUN {
+        let is_pressed = ui
+            .input_mut(|input| input.modifiers.matches_exact(held) && input.consume_key(held, key));
+
+        if is_pressed && command.is_possible(bench) {
+            (command.does)(bench, ui.ctx());
+        }
+    }
+
     for (is_with_shift, key, command) in OF_A_SCRIPT {
         let is_asked = command.is_possible(bench)
             && ui.input_mut(|input| {
@@ -359,6 +390,7 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     for (held, key) in REDOES {
         if pressed(held, key)
+            && !bench.refuses_at_an_earlier_moment()
             && let Some(document) = &mut bench.document
         {
             document.redo();
@@ -366,6 +398,7 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     }
 
     if pressed(Modifiers::COMMAND, Pressed::Z)
+        && !bench.refuses_at_an_earlier_moment()
         && let Some(document) = &mut bench.document
     {
         document.undo();

@@ -139,6 +139,12 @@ impl Messages {
         self.say(Level::ERROR, with_its_causes(error));
     }
 
+    pub fn are_of_no_run(&self) {
+        for message in self.kept.lock().iter_mut() {
+            message.at = None;
+        }
+    }
+
     pub fn clear(&self) {
         self.kept.lock().clear();
     }

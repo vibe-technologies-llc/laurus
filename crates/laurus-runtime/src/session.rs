@@ -458,7 +458,7 @@ impl Playing {
         passed: Duration,
         spells: &dyn Fn(Key) -> Option<char>,
     ) {
-        if self.stage.stands_still().is_some() {
+        if self.stage.stands_still().is_some() && !self.stage.looks_back() {
             self.stage.advance(passed);
 
             if self.stage.stands_still().is_some() {
@@ -466,7 +466,7 @@ impl Playing {
             }
         }
 
-        if self.stage.keeps_still() {
+        if self.stage.keeps_still() || self.stage.looks_back() {
             self.looks_about_while_held(events, passed);
 
             return;
@@ -2097,6 +2097,10 @@ impl Session {
             Shown::Playing(playing) => {
                 if let Some(view) = overseen.stands_at {
                     playing.walk.stand_at(view);
+                }
+
+                if overseen.looks_through_the_game {
+                    playing.held_eye = None;
                 }
 
                 let fills = self.window.fills_the_screen();

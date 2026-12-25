@@ -30,6 +30,11 @@ const SCALE: Setting = Setting {
 };
 const CAMERA: Setting = Setting::toggle("restore_camera", "Restore camera on open", true);
 const METRICS: Setting = Setting::toggle("show_metrics", "Frame time and GPU usage", true);
+const KEEPS_THE_RUN: Setting = Setting::toggle(
+    "keep_the_run",
+    "Keep the last two minutes of play to go back through",
+    true,
+);
 const MONITOR: Setting = Setting::volume("preview_volume", "Play mode volume");
 const MUTE: Setting = Setting::toggle("mute_preview", "Mute play mode", false);
 const STILL: Setting = Setting::toggle("less_motion", "Less motion", false);
@@ -127,6 +132,10 @@ impl Memory {
         METRICS.value(&self.besides) != 0.0
     }
 
+    pub fn keeps_the_run(&self) -> bool {
+        KEEPS_THE_RUN.value(&self.besides) != 0.0
+    }
+
     pub fn wants_less_motion(&self) -> bool {
         STILL.value(&self.besides) != 0.0
     }
@@ -220,7 +229,7 @@ impl Section {
 
     pub fn settings(self) -> Vec<Setting> {
         match self {
-            Self::General => vec![SCALE, CAMERA, METRICS, STILL],
+            Self::General => vec![SCALE, CAMERA, METRICS, STILL, KEEPS_THE_RUN],
             Self::Editor(Page::Graphics) => vec![QUALITY, RATE],
             Self::Editor(Page::Audio) => vec![MONITOR, MUTE],
             Self::Editor(Page::Controls) => vec![SPEED, INVERT],

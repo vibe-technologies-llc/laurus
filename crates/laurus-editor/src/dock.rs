@@ -379,9 +379,11 @@ impl Shown<'_, '_> {
             }
 
             Pane::Messages => {
+                let until = self.bench.looking_back.shown_to();
+
                 self.panels
                     .messages
-                    .show(ui, &self.bench.messages, &mut self.bench.asks)
+                    .show(ui, &self.bench.messages, until, &mut self.bench.asks);
             }
 
             Pane::Findings => self.panels.findings.show(ui, self.bench),

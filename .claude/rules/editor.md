@@ -342,6 +342,8 @@ stands at a mark (`holds_still`, `leads_on_by_a_step`, `stage/holding.rs`).
 - With several at play all are held and each led by a step, as a mark stops all of them.
 - **The inspector lists what the chosen entity's script keeps** (`panels/variables.rs`, `script_shows`, cut as a mark's values),
   read only, looked at four times a second, at most `MOST_ROWS` rows. Not at a mark, where the Scripts pane says.
+- **While it stands, a strip over the foot of the view goes back through the last of the run** (`rerun.md`); Escape at an
+  earlier moment goes back to the run before it would stop the game.
 
 ## Several at play
 

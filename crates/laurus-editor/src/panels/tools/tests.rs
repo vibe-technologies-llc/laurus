@@ -153,7 +153,7 @@ impl Panes {
 
         let mut output = context.run_ui(input, |ui| {
             if *shows_the_log {
-                told_pane.show(ui, &bench.messages, &mut bench.asks);
+                told_pane.show(ui, &bench.messages, None, &mut bench.asks);
             } else {
                 tools::show(ui, bench);
             }

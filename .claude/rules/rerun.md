@@ -3,6 +3,10 @@ paths:
   - "crates/laurus-runtime/src/rerun.rs"
   - "crates/laurus-runtime/src/rerun/**"
   - "crates/laurus-runtime/src/stage/looked_back.rs"
+  - "crates/laurus-editor/src/looking_back.rs"
+  - "crates/laurus-editor/src/looking_back/**"
+  - "crates/laurus-editor/src/panels/run.rs"
+  - "crates/laurus-editor/src/panels/run/**"
 ---
 
 # Looking back on a run
@@ -56,3 +60,17 @@ one sitting and one machine: nothing of it is written anywhere.
 - `keeps_its_run`, `looks_back_to`, `comes_back_from_its_run`; only while held or at a mark. **The game shown takes the place of
   the played one in the stage**, so the view, the inspector and what scripts keep read it as they read any other.
 - Going on, a step, stopping and a change of the hold come back first. Edits wait, as at a mark.
+
+## In the editor
+
+- **Kept unless turned off** (`KEEPS_THE_RUN`, in the general settings). `LookingBack` on the bench says each frame what the strip
+  shows (`RunKept`), so the strip is drawn and tested with no stage and no card.
+- The strip (`panels/run.rs`) has marks for scenes gone to, scripts that failed and marks stopped at; a press lands on one near it.
+  It takes the time since play began, dragged or typed (`typed`).
+- **Nothing is changed at an earlier moment, and a try says why** (`refuses_at_an_earlier_moment`, `Wait::LooksBack`): in the view,
+  the tree, the inspector, by keys and from menus, and by setting a script's value. Panes of files go on being worked in; what
+  they change waits as at a mark.
+- The eye flies as over any held game; *Look through the game's own eye* gives it back (`looks_through_the_game`).
+- **Messages after the moment are left out**, and how many is said: each is stamped with the time of the run (`Messages::is_at`),
+  which is taken off them as another play begins (`are_of_no_run`).
+- Who joined stays where the game stands, and the strip says so. The Scripts pane goes on showing the mark the run stands at.

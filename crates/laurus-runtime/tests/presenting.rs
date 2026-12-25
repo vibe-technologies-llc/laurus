@@ -975,6 +975,7 @@ impl Overseer for Editing {
             asks_for_rays: false,
             asks_for_spans: false,
             asks_for_a_snapshot: self.frames + 2 >= Self::FRAMES,
+            looks_through_the_game: false,
             peeks_at: self.asks_for_an_account().then_some(LIT),
             copies: None,
             selects: None,

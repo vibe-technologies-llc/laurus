@@ -47,6 +47,7 @@ use crate::{
     handles::{Steps, Tool},
     kept_back::KeptBack,
     log::Messages,
+    looking_back::{LookingBack, Whither},
     moving::{Moves, Preview},
     noding::Noding,
     offering::Offering,
@@ -138,6 +139,8 @@ pub enum Ask {
     Speaks(Joined, bool),
     HearsTheMicrophone(bool),
     GoOn(Onward),
+    LookBack(Whither),
+    LookThroughTheGame,
     OpenTheConsole,
     LookAtTheCall(usize),
     Save,
@@ -317,6 +320,7 @@ pub struct Bench {
     pub asks: Vec<Ask>,
     pub plays: bool,
     pub is_held: bool,
+    pub looking_back: LookingBack,
     pub variables: Variables,
     pub seats: Seats,
     pub shows: Showing,
@@ -449,6 +453,7 @@ impl Bench {
             asks: Vec::new(),
             plays: false,
             is_held: false,
+            looking_back: LookingBack::default(),
             variables: Variables::default(),
             seats: Seats::default(),
             shows: Showing::default(),
@@ -982,6 +987,16 @@ impl Bench {
         self.plays = true;
         self.is_held = false;
         self.made = Made::default();
+    }
+
+    pub fn refuses_at_an_earlier_moment(&self) -> bool {
+        let wait = self.looking_back.wait();
+
+        if let Some(wait) = wait {
+            self.messages.say(Level::INFO, wait.to_string());
+        }
+
+        wait.is_some()
     }
 
     pub fn puts_away(&mut self) {
@@ -1645,6 +1660,10 @@ impl Bench {
     }
 
     pub fn keeps(&mut self, what: Keeps, stage: &Stage) {
+        if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         let of_the_chosen = match &what {
             Keeps::Everything => self
                 .chosen
@@ -1712,6 +1731,10 @@ impl Bench {
     }
 
     pub fn delete_the_chosen(&mut self) {
+        if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         if let Some(document) = &mut self.document {
             document.delete(&self.chosen);
         }
@@ -1746,6 +1769,10 @@ impl Bench {
     }
 
     pub fn paste(&mut self, text: &str) {
+        if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         if self.pastes_into_the_clip(text) {
             return;
         }
@@ -1759,6 +1786,10 @@ impl Bench {
     }
 
     pub fn moves_the_chosen(&mut self, toward: Toward) {
+        if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         if let Some(document) = &mut self.document {
             document.moves_among_its_siblings(&self.chosen, toward);
             self.scrolls_to_the_foremost = true;
@@ -1766,6 +1797,10 @@ impl Bench {
     }
 
     pub fn duplicate_the_chosen(&mut self) {
+        if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
         if let Some(document) = &mut self.document {
             let copies = document.duplicate(&self.chosen);
 
