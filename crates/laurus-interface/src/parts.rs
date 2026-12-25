@@ -1,4 +1,4 @@
-use laurus_scene::{CURVES, Curve, EASED_OUT, Kind};
+use laurus_scene::{CURVES, Curve, EASED_OUT, FRAME, FRAMES_A_SIDE, Kind};
 
 use crate::speech::{given::Given, language::Number};
 
@@ -16,6 +16,8 @@ pub const STANDS: [&str; 9] = [
 pub const DOWN: &str = "down";
 pub const ACROSS: &str = "across";
 pub const OVER: &str = "over";
+pub const WRAPS: &str = "wraps";
+pub const GRID: &str = "grid";
 pub const UP: &str = "up";
 pub const AROUND: &str = "around";
 pub const START: &str = "start";
@@ -32,7 +34,10 @@ pub const ONCE_POINTED_AT: &str = "pointed-at";
 const COMES: [&str; 2] = [ONCE_CHOSEN, ONCE_POINTED_AT];
 const BESIDE: [&str; 4] = [BELOW, ABOVE, LEFT, RIGHT];
 const BETWEEN_KINDS: char = ',';
-const HOLDS: [&str; 3] = [DOWN, ACROSS, OVER];
+const HOLDS: [&str; 5] = [DOWN, ACROSS, OVER, WRAPS, GRID];
+const MOST_COLUMNS: i32 = 100;
+const COLUMNS: Kind = Kind::number(1.0, MOST_COLUMNS as f64, "");
+const TURNED: Kind = Kind::number(-360.0, 360.0, "°");
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
 const FILLS: [&str; 4] = [ACROSS, DOWN, UP, AROUND];
 const RASTERIZED: &str = "rasterized";
@@ -58,11 +63,12 @@ pub const MOST_TYPED: usize = 4096;
 const MOST_LINES: i32 = 100;
 
 laurus_scene::part! {
-    "panel" => Panel says "A box on the screen that holds what hangs from it and lays it out, down, across or over each other." {
+    "panel" => Panel says "A box on the screen that holds what hangs from it and lays it out: down, across, over each other, in rows that wrap or in a grid." {
         shown: bool = true, Kind::Flag, "Whether it and what hangs from it is shown.";
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes among what hangs from the same panel; the lowest comes first.";
         stands: String = MIDDLE.to_owned(), Kind::OneOf(&STANDS), "Which point of the screen it stands at where no panel is above it.";
-        holds: String = DOWN.to_owned(), Kind::OneOf(&HOLDS), "Which way what it holds is laid: down, across, or over each other.";
+        holds: String = DOWN.to_owned(), Kind::OneOf(&HOLDS), "Which way what it holds is laid: down, across, over each other, across in rows that go on in the next where they are full, or in a grid of equal columns.";
+        columns: i32 = 1, COLUMNS, "How many columns a grid has.";
         gathers: String = STRETCHED.to_owned(), Kind::OneOf(&GATHERS), "How what it holds is spread along its way: stretched to fill it, or at the start, the middle or the end.";
         wide: Option<f32> = None, LENGTH, "How wide it is; nothing makes it as wide as what it holds. A length is a share of the screen's height.";
         high: Option<f32> = None, LENGTH, "How high it is; nothing makes it as high as what it holds. A length is a share of the screen's height.";
@@ -71,6 +77,8 @@ laurus_scene::part! {
         gap: f32 = 0.0, LENGTH, "How much room lies between what it holds.";
         within: f32 = 0.0, LENGTH, "How much room lies between what it holds and its own edge.";
         apart: f32 = 0.0, LENGTH, "How much room lies around it, between it and what lies beside it.";
+        within_across: Option<f32> = None, LENGTH, "How much room lies between what it holds and its left and right edge; nothing is as much as above and below.";
+        apart_across: Option<f32> = None, LENGTH, "How much room lies to the left and right of it; nothing is as much as above and below.";
         colour: [f32; 3] = [0.02, 0.02, 0.025], Kind::Colour, "The colour it is filled with.";
         opacity: f32 = 0.0, SHARE, "How much it hides what is behind it, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
@@ -80,7 +88,7 @@ laurus_scene::part! {
         called_key: String = String::new(), Kind::Text, "The key that name is looked up by in the tables of each language.";
         speaks_up: bool = false, Kind::Flag, "Whether a screen reader says it at once as it comes or changes, as it would a notice.";
     },
-    looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round, mirrors],
+    looks: [stands, holds, columns, gathers, wide, high, share, fills, gap, within, apart, within_across, apart_across, colour, opacity, shines, round, mirrors],
     shown: {
         "" [
             shown,
@@ -89,10 +97,13 @@ laurus_scene::part! {
         ]
         "Layout" [
             holds as "Direction",
+            columns in 1.0 .. 12.0,
             gathers as "Align",
             gap in 0.0 .. 100.0,
             within as "Padding" in 0.0 .. 100.0,
+            within_across as "Padding across" in 0.0 .. 100.0,
             apart as "Margin" in 0.0 .. 100.0,
+            apart_across as "Margin across" in 0.0 .. 100.0,
         ]
         "Size" [
             wide as "Width",
@@ -339,15 +350,21 @@ laurus_scene::part! {
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
         share: f32 = 1.0, SHARE, "How much of it is shown, from 0 to 1.";
         way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS), "The way it is cut by its share: across, down, up or around.";
+        columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across.";
+        rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down.";
+        frame: u32 = 0, FRAME, "Which frame of the sheet it shows, counted along the rows.";
+        turned: f32 = 0.0, TURNED, "How far it is turned clockwise about its middle, in degrees; the room it takes stays that of one not turned.";
     },
-    looks: [file, edge, times, keeps_its_shape, colour, opacity, shines, way],
+    looks: [file, edge, times, keeps_its_shape, colour, opacity, shines, way, columns, rows, turned],
     shown: {
         "" [
             file,
             keeps_its_shape as "Keeps shape",
             times as "Scale" in 0.0 .. 4.0,
             edge as "Edge kept",
+            turned in -360.0 .. 360.0,
         ]
+        "Sheet" [columns, rows, frame]
         "Look" [
             colour,
             opacity,

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::{laid::Rect, parts::Picture};
 
 const UNITS_OF_AN_EYE: [f32; 2] = [320.0, 180.0];
+const TEXELS_INSET_FROM_THE_NEXT_FRAME: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PictureId(pub u32);
@@ -67,7 +68,47 @@ impl Pictures {
     }
 }
 
+fn frames_a_side(picture: &Picture) -> [u32; 2] {
+    [picture.columns.max(1), picture.rows.max(1)]
+}
+
+fn size_of_a_frame(picture: &Picture, size: [f32; 2]) -> [f32; 2] {
+    let frames = frames_a_side(picture);
+
+    [0, 1].map(|axis| size[axis] / frames[axis] as f32)
+}
+
+fn frame_shown(picture: &Picture, size: [f32; 2]) -> Option<Rect> {
+    let [columns, rows] = frames_a_side(picture);
+
+    let frames = columns.saturating_mul(rows);
+
+    if picture.frame >= frames {
+        return None;
+    }
+
+    let along = [picture.frame % columns, picture.frame / columns];
+    let cells = [columns, rows];
+
+    let [across, down] = [0, 1].map(|axis| {
+        let inset = if cells[axis] > 1 {
+            TEXELS_INSET_FROM_THE_NEXT_FRAME / size[axis].max(1.0)
+        } else {
+            0.0
+        };
+        let wide = 1.0 / cells[axis] as f32;
+
+        [along[axis] as f32 * wide + inset, wide - 2.0 * inset]
+    });
+
+    Some(Rect {
+        at: [across[0], down[0]],
+        size: [across[1], down[1]],
+    })
+}
+
 pub fn size_in(picture: &Picture, size: [f32; 2], pixels_a_unit: f32, room: f32) -> [f32; 2] {
+    let size = size_of_a_frame(picture, size);
     let times = picture.times * pixels_a_unit;
 
     if picture.edge > 0.0 {
@@ -87,6 +128,8 @@ pub fn size_in(picture: &Picture, size: [f32; 2], pixels_a_unit: f32, room: f32)
 pub fn size_of_an_eye(picture: &Picture, pixels_a_unit: f32, room: f32) -> [f32; 2] {
     let as_it_is = Picture {
         edge: 0.0,
+        columns: 1,
+        rows: 1,
         ..picture.clone()
     };
 
@@ -123,6 +166,35 @@ fn in_its_shape(size: [f32; 2], inside: &Rect) -> Rect {
 }
 
 pub fn cut(
+    picture: &Picture,
+    size: [f32; 2],
+    pixels_a_unit: f32,
+    whole: &Rect,
+    inside: &Rect,
+) -> Vec<Cut> {
+    let Some(frame) = frame_shown(picture, size) else {
+        return Vec::new();
+    };
+
+    cut_of_a_frame(
+        picture,
+        size_of_a_frame(picture, size),
+        pixels_a_unit,
+        whole,
+        inside,
+    )
+    .into_iter()
+    .map(|cut| Cut {
+        within: Rect {
+            at: [0, 1].map(|axis| frame.at[axis] + cut.within.at[axis] * frame.size[axis]),
+            size: [0, 1].map(|axis| cut.within.size[axis] * frame.size[axis]),
+        },
+        ..cut
+    })
+    .collect()
+}
+
+fn cut_of_a_frame(
     picture: &Picture,
     size: [f32; 2],
     pixels_a_unit: f32,

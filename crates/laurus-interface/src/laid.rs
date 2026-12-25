@@ -12,6 +12,8 @@ pub enum Holds {
     Down,
     Across,
     Over,
+    Wraps,
+    Grid,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -39,8 +41,9 @@ pub struct Shape {
     pub share: Option<f32>,
     pub fills: bool,
     pub gap: f32,
-    pub within: f32,
-    pub apart: f32,
+    pub columns: usize,
+    pub within: [f32; 2],
+    pub apart: [f32; 2],
     pub scrolls_to: Option<f32>,
 }
 
@@ -75,6 +78,19 @@ pub struct Laying<'a, Words> {
     pub grown_to: HashMap<Asked, [f32; 2]>,
     pub rects: Vec<Rect>,
     pub scrolled: BTreeMap<usize, Scrolled>,
+    pub rows: HashMap<usize, usize>,
+}
+
+struct Placed {
+    child: usize,
+    size: [f32; 2],
+}
+
+#[derive(Default)]
+struct Row {
+    placed: Vec<Placed>,
+    wide: f32,
+    high: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +120,7 @@ const STRAIGHT_DOWN: [f32; 2] = [0.0, 1.0];
 const AS_LONG_AS_IT_LIKES: f32 = 1e7;
 const ACROSS: usize = 0;
 const DOWN: usize = 1;
+const A_ROW_MAY_BE_OVER_BY: f32 = 0.01;
 
 impl Rect {
     pub fn holds(&self, at: [f32; 2]) -> bool {
@@ -117,7 +134,11 @@ impl Rect {
     }
 
     pub fn within(&self, edge: f32) -> Self {
-        let edges = self.size.map(|size| edge.min(size / 2.0));
+        self.within_by([edge; 2])
+    }
+
+    pub fn within_by(&self, edges: [f32; 2]) -> Self {
+        let edges = [ACROSS, DOWN].map(|axis| edges[axis].min(self.size[axis] / 2.0));
 
         Self {
             at: [self.at[0] + edges[0], self.at[1] + edges[1]],
@@ -264,9 +285,9 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
 
     fn needs(&mut self, block: usize, room: [f32; 2], given: [Option<f32>; 2]) -> [f32; 2] {
         let shape = self.blocks[block].shape;
-        let edges = 2.0 * shape.within;
+        let edges = shape.within.map(|edge| 2.0 * edge);
         let inside =
-            [ACROSS, DOWN].map(|axis| (given[axis].unwrap_or(room[axis]) - edges).max(0.0));
+            [ACROSS, DOWN].map(|axis| (given[axis].unwrap_or(room[axis]) - edges[axis]).max(0.0));
 
         let letters = match self.grows {
             Some(_) => Letters::Larger,
@@ -279,7 +300,7 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             children[along] = children[along].min(inside[along]);
         }
 
-        [ACROSS, DOWN].map(|axis| words[axis].max(children[axis]) + edges)
+        [ACROSS, DOWN].map(|axis| words[axis].max(children[axis]) + edges[axis])
     }
 
     fn needs_as_authored(
@@ -360,15 +381,21 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
     }
 
     fn outer(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
-        let apart = 2.0 * self.blocks[block].shape.apart;
+        let apart = self.blocks[block].shape.apart.map(|apart| 2.0 * apart);
+        let room = [ACROSS, DOWN].map(|axis| (room[axis] - apart[axis]).max(0.0));
+        let size = self.size(block, room);
 
-        self.size(block, room.map(|room| (room - apart).max(0.0)))
-            .map(|size| size + apart)
+        [ACROSS, DOWN].map(|axis| size[axis] + apart[axis])
     }
 
     fn size_of_children(&mut self, block: usize, inside: [f32; 2]) -> [f32; 2] {
         let blocks = self.blocks;
         let Block { shape, children } = &blocks[block];
+
+        if matches!(shape.holds, Holds::Wraps | Holds::Grid) {
+            return self.size_of_rows(block, inside);
+        }
+
         let mut whole = [0.0_f32; 2];
         let Some(along) = along(shape.holds) else {
             for child in children {
@@ -398,12 +425,153 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
         whole
     }
 
+    fn size_of_rows(&mut self, block: usize, inside: [f32; 2]) -> [f32; 2] {
+        let shape = self.blocks[block].shape;
+        let rows = self.rows_of(block, inside);
+
+        let high: f32 = rows.iter().map(|row| row.high).sum();
+        let gaps = shape.gap * rows.len().saturating_sub(1) as f32;
+
+        let wide = match shape.holds {
+            Holds::Grid => {
+                let columns = shape.columns.max(1);
+                let widest = rows
+                    .iter()
+                    .flat_map(|row| &row.placed)
+                    .map(|placed| placed.size[ACROSS])
+                    .fold(0.0, f32::max);
+
+                if rows.is_empty() {
+                    0.0
+                } else {
+                    widest * columns as f32 + shape.gap * (columns - 1) as f32
+                }
+            }
+
+            _ => rows.iter().map(|row| row.wide).fold(0.0, f32::max),
+        };
+
+        [wide, high + gaps]
+    }
+
+    fn rows_of(&mut self, block: usize, inside: [f32; 2]) -> Vec<Row> {
+        let blocks = self.blocks;
+        let Block { shape, children } = &blocks[block];
+
+        if shape.holds == Holds::Grid {
+            let columns = shape.columns.max(1);
+            let mut room = inside;
+
+            room[ACROSS] = shape.wide_of_a_cell(inside[ACROSS]);
+
+            return children
+                .chunks(columns)
+                .map(|children| {
+                    let mut row = Row::default();
+
+                    for child in children {
+                        let size = self.outer(*child, room);
+
+                        row.add(*child, size, shape.gap);
+                    }
+
+                    row
+                })
+                .collect();
+        }
+
+        let breaks = shape.has_a_width_of_its_own();
+        let mut room = inside;
+
+        if !breaks {
+            let gaps = shape.gap * children.len().saturating_sub(1) as f32;
+
+            room[ACROSS] = (room[ACROSS] - gaps).max(0.0);
+        }
+
+        let mut rows: Vec<Row> = Vec::new();
+
+        for child in children {
+            let size = self.outer(*child, room);
+
+            if !breaks {
+                room[ACROSS] = (room[ACROSS] - size[ACROSS]).max(0.0);
+            }
+
+            let is_full = rows.last().is_none_or(|row| {
+                breaks
+                    && row.wide + shape.gap + size[ACROSS] > inside[ACROSS] + A_ROW_MAY_BE_OVER_BY
+            });
+
+            if is_full {
+                rows.push(Row::default());
+            }
+
+            if let Some(row) = rows.last_mut() {
+                row.add(*child, size, shape.gap);
+            }
+        }
+
+        rows
+    }
+
+    fn lay_rows(&mut self, block: usize, inside: Rect) {
+        let shape = self.blocks[block].shape;
+        let rows = self.rows_of(block, inside.size);
+        let cell = shape.wide_of_a_cell(inside.size[ACROSS]);
+        let is_a_grid = shape.holds == Holds::Grid;
+
+        let mut top = inside.at[DOWN];
+
+        for (number, row) in rows.into_iter().enumerate() {
+            let mut left = inside.at[ACROSS];
+
+            for Placed { child, size } in row.placed {
+                let own = self.blocks[child].shape;
+                let is_given = self.given(child, inside.size)[DOWN].is_some();
+
+                let mut size = size;
+                let mut lower = 0.0;
+                let wide_of_its_place = if is_a_grid { cell } else { size[ACROSS] };
+
+                if is_a_grid && own.fills {
+                    size = [cell, row.high];
+                } else {
+                    match shape.gathers {
+                        Gathers::Stretched if !is_given => size[DOWN] = row.high,
+                        Gathers::Stretched => {}
+                        Gathers::At(share) => lower = (row.high - size[DOWN]) * share,
+                    }
+                }
+
+                let stands = Rect {
+                    at: [left, top + lower],
+                    size,
+                };
+
+                self.rows.insert(child, number);
+                self.lay(child, stands.within_by(own.apart));
+                left += wide_of_its_place + shape.gap;
+            }
+
+            top += row.high + shape.gap;
+        }
+    }
+
     pub fn lay(&mut self, block: usize, rect: Rect) {
         let blocks = self.blocks;
         let Block { shape, children } = &blocks[block];
-        let inside = rect.within(shape.within);
+        let inside = rect.within_by(shape.within);
 
         self.rects[block] = rect;
+
+        if matches!(shape.holds, Holds::Wraps | Holds::Grid) {
+            let inside = self.scrolled_to(block, DOWN, inside);
+
+            self.lay_rows(block, inside);
+
+            return;
+        }
 
         match along(shape.holds) {
             None => {
@@ -449,7 +617,7 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
 
     pub fn lay_over(&mut self, block: usize, inside: Rect) {
         let shape = self.blocks[block].shape;
-        let room = inside.within(shape.apart);
+        let room = inside.within_by(shape.apart);
 
         let rect = if shape.fills {
             room
@@ -481,7 +649,7 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             at: [0.0; 2],
             size: room,
         }
-        .within(shape.apart)
+        .within_by(shape.apart)
         .left_for(size, shape.stands);
         let (at, held_toward) = stands_within.held_inside(aim);
 
@@ -498,8 +666,8 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
 
     pub fn lay_beside(&mut self, block: usize, of: &Rect, leans: Leans, screen: [f32; 2]) {
         let apart = self.blocks[block].shape.apart;
-        let within = screen.map(|side| (side - 2.0 * apart).max(0.0));
-        let room_at = |side: Beside| side.room(of, screen) - 2.0 * apart;
+        let within = [ACROSS, DOWN].map(|axis| (screen[axis] - 2.0 * apart[axis]).max(0.0));
+        let room_at = |side: Beside| side.room(of, screen) - 2.0 * apart[side.along()];
 
         let wants = self.size(block, within);
         let fits = leans
@@ -541,13 +709,13 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             let at = if axis != along {
                 of.at[axis] + (of.size[axis] - size[axis]) * leans.along_it
             } else if matches!(toward, Beside::Above | Beside::Left) {
-                of.at[axis] - apart - size[axis]
+                of.at[axis] - apart[axis] - size[axis]
             } else {
-                of.at[axis] + of.size[axis] + apart
+                of.at[axis] + of.size[axis] + apart[axis]
             };
 
-            at.min(screen[axis] - apart - size[axis])
-                .max(apart.min(screen[axis] - size[axis]))
+            at.min(screen[axis] - apart[axis] - size[axis])
+                .max(apart[axis].min(screen[axis] - size[axis]))
         });
 
         self.lay(block, Rect { at, size });
@@ -638,15 +806,39 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             let mut stands = at;
 
             stands[across] += (inside.size[across] - size[across]) * shares;
-            self.lay(*child, Rect { at: stands, size }.within(own.apart));
+            self.lay(*child, Rect { at: stands, size }.within_by(own.apart));
             at[along] += size[along] + shape.gap;
         }
     }
 }
 
+impl Row {
+    fn add(&mut self, child: usize, size: [f32; 2], gap: f32) {
+        let gap = if self.placed.is_empty() { 0.0 } else { gap };
+
+        self.wide += gap + size[ACROSS];
+        self.high = self.high.max(size[DOWN]);
+        self.placed.push(Placed { child, size });
+    }
+}
+
 impl Shape {
     fn scrolls_along(&self) -> Option<usize> {
-        self.scrolls_to.and(along(self.holds))
+        self.scrolls_to.and(match self.holds {
+            Holds::Wraps | Holds::Grid => Some(DOWN),
+            holds => along(holds),
+        })
+    }
+
+    const fn has_a_width_of_its_own(&self) -> bool {
+        self.wide.is_some() || self.share.is_some()
+    }
+
+    fn wide_of_a_cell(&self, inside: f32) -> f32 {
+        let columns = self.columns.max(1);
+        let gaps = self.gap * (columns - 1) as f32;
+
+        ((inside - gaps) / columns as f32).max(0.0)
     }
 
     fn room_for_children(&self, inside: [f32; 2]) -> [f32; 2] {
@@ -701,7 +893,7 @@ fn along(holds: Holds) -> Option<usize> {
     match holds {
         Holds::Across => Some(ACROSS),
         Holds::Down => Some(DOWN),
-        Holds::Over => None,
+        Holds::Over | Holds::Wraps | Holds::Grid => None,
     }
 }
 
@@ -738,6 +930,7 @@ mod tests {
             grown_to: HashMap::new(),
             rects: vec![Rect::default(); blocks.len()],
             scrolled: BTreeMap::new(),
+            rows: HashMap::new(),
         };
 
         laying.lay_over(0, SCREEN);
@@ -761,8 +954,8 @@ mod tests {
             shape: Shape {
                 stands: [0.5, 1.0],
                 gap: 10.0,
-                within: 20.0,
-                apart: 5.0,
+                within: [20.0; 2],
+                apart: [5.0; 2],
                 ..Shape::default()
             },
             children: vec![1, 2],
@@ -871,7 +1064,7 @@ mod tests {
         let narrow = Block {
             shape: Shape {
                 wide: Some(120.0),
-                within: 10.0,
+                within: [10.0; 2],
                 ..Shape::default()
             },
             children: vec![1],
@@ -920,7 +1113,7 @@ mod tests {
         let blocks = around_words(Shape {
             wide: Some(120.0),
             high: Some(50.0),
-            within: 10.0,
+            within: [10.0; 2],
             ..Shape::default()
         });
         let grown = |wide, grows| laid_growing(&blocks, letters(wide), grows)[0].size;
@@ -982,7 +1175,7 @@ mod tests {
     fn one_inside_another(deep: usize, says: fn(f32) -> Shape) -> Vec<Block> {
         let panel = |level: usize| Block {
             shape: Shape {
-                within: 1.0,
+                within: [1.0; 2],
                 ..says(2.0 * (deep - level) as f32 + 10.0)
             },
             children: vec![level + 1],

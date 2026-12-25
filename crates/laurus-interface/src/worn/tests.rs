@@ -586,3 +586,37 @@ panel = { stands = "bottom" }
 
     assert_eq!(seen("danger", "words", Sees::Otherwise), None);
 }
+
+#[test]
+fn a_style_fills_the_room_across_the_columns_and_the_sheet_a_wearer_leaves_unsaid() {
+    let world = world_of(
+        r#"laurus = "scene"
+version = 1
+
+[entities.look]
+style = {}
+panel = { holds = "grid", columns = 3, within_across = 30.0 }
+picture = { columns = 4, rows = 2, turned = 90.0 }
+
+[entities.shelf]
+wears = { style = "look" }
+panel = {}
+picture = { file = "sheet.png", frame = 3 }
+"#,
+    );
+
+    let shelf = entity(&world, "shelf");
+    let (worn, _) = super::Worn::by(&world, shelf, Sees::default());
+
+    let panel = worn.over(world.get::<Panel>(shelf).expect("a panel"));
+    let picture = worn.over(world.get::<Picture>(shelf).expect("a picture"));
+
+    assert_eq!(
+        (panel.holds.as_str(), panel.columns, panel.within_across),
+        ("grid", 3, Some(30.0))
+    );
+    assert_eq!(
+        (picture.columns, picture.rows, picture.turned, picture.frame),
+        (4, 2, 90.0, 3)
+    );
+}

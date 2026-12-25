@@ -46,8 +46,8 @@ use crate::{
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
         ACROSS, Alternative, Aside, Bar, Button, Choice, Drags, END, Eyepiece, Field, Followed,
-        Label, MIDDLE, OVER, Panel, Picture, Pointer, START, STRETCHED, Scrolls, Slider, Style,
-        TakesIn, Tick, Words, shares_of,
+        GRID, Label, MIDDLE, OVER, Panel, Picture, Pointer, START, STRETCHED, Scrolls, Slider,
+        Style, TakesIn, Tick, WRAPS, Words, shares_of,
     },
     pictures::{Cut, Lacking, PictureId, Pictures, all_of_it, cut, size_in, size_of_an_eye},
     sheet::{Form, Full, Sheet},
@@ -73,6 +73,8 @@ const BESIDE_A_TICK: f32 = 12.0;
 const WITHIN_A_TICK: f32 = 0.22;
 const ROUND_OF_A_TICK: f32 = 0.2;
 const AROUND_WHAT_IS_STOOD_ON: f32 = 3.0;
+const STRAIGHT_UP: [f32; 2] = [0.0, -1.0];
+const WHOLE_TURN: f32 = 360.0;
 const HEIGHT_OF_A_SIGN: f32 = 0.6;
 const SEEN_THROUGH_WHILE_CARRIED: f32 = 0.85;
 const A_PLAIN_SLIDER: [f32; 2] = [200.0, 28.0];
@@ -219,6 +221,7 @@ struct Laid {
     rects: Vec<Rect>,
     order: Vec<Ordered>,
     scrolled: BTreeMap<usize, Scrolled>,
+    rows: HashMap<usize, usize>,
     within: Vec<Within>,
     faded: Vec<f32>,
     mirrors: Vec<bool>,
@@ -229,6 +232,12 @@ struct Laid {
     lifted: Option<usize>,
     backs_its_words: bool,
     screen: [f32; 2],
+}
+
+#[derive(Clone, Copy)]
+struct InARow {
+    of: usize,
+    row: usize,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -354,6 +363,20 @@ impl Scale {
         units * self.a_unit
     }
 
+    fn within(&self, panel: &Panel) -> [f32; 2] {
+        [
+            self.pixels(panel.within_across.unwrap_or(panel.within)),
+            self.pixels(panel.within),
+        ]
+    }
+
+    fn apart(&self, panel: &Panel) -> [f32; 2] {
+        [
+            self.pixels(panel.apart_across.unwrap_or(panel.apart)),
+            self.pixels(panel.apart),
+        ]
+    }
+
     fn wide_of_a_caret(&self) -> f32 {
         self.pixels(WIDTH_OF_A_CARET).max(1.0)
     }
@@ -376,6 +399,8 @@ impl Scale {
             holds: match panel.holds.as_str() {
                 ACROSS => Holds::Across,
                 OVER => Holds::Over,
+                WRAPS => Holds::Wraps,
+                GRID => Holds::Grid,
                 _ => Holds::Down,
             },
             gathers: match panel.gathers.as_str() {
@@ -391,8 +416,9 @@ impl Scale {
             share: panel.share,
             fills: panel.fills,
             gap: self.pixels(panel.gap),
-            within: self.pixels(panel.within),
-            apart: self.pixels(panel.apart),
+            columns: panel.columns.max(1) as usize,
+            within: self.within(panel),
+            apart: self.apart(panel),
             scrolls_to: shown
                 .scrolls
                 .as_ref()
@@ -1630,6 +1656,7 @@ impl Interface {
             },
             rects: vec![Rect::default(); blocks.len()],
             scrolled: BTreeMap::new(),
+            rows: HashMap::new(),
         };
 
         for top in &mut tops {
@@ -1726,6 +1753,7 @@ impl Interface {
         let Laying {
             mut rects,
             mut scrolled,
+            rows,
             ..
         } = laying;
 
@@ -1752,6 +1780,7 @@ impl Interface {
             within: within(&blocks, &all_of_it, &scrolled, (&raised, &rects, lifted)),
             rects,
             scrolled,
+            rows,
             shown,
             tops: stands,
             order: all_of_it,
@@ -2120,6 +2149,41 @@ struct Drawing {
     underlined: Vec<Span>,
 }
 
+#[derive(Clone, Copy)]
+enum Heading {
+    Upright,
+    Toward([f32; 2]),
+    Nowhere,
+}
+
+impl Heading {
+    fn of(picture: &Picture, held_toward: Option<[f32; 2]>) -> Self {
+        let turned = if picture.turned.is_finite() {
+            picture.turned % WHOLE_TURN
+        } else {
+            0.0
+        };
+        let toward = if picture.points {
+            let Some(toward) = held_toward else {
+                return Self::Nowhere;
+            };
+
+            toward
+        } else if turned == 0.0 {
+            return Self::Upright;
+        } else {
+            STRAIGHT_UP
+        };
+
+        let (sine, cosine) = turned.to_radians().sin_cos();
+
+        Self::Toward([
+            toward[0] * cosine - toward[1] * sine,
+            toward[0] * sine + toward[1] * cosine,
+        ])
+    }
+}
+
 struct Penned {
     shaped: Arc<Shaped>,
     at: [f32; 2],
@@ -2211,6 +2275,21 @@ impl Laid {
         iter::successors(Some(block), |below| self.within[*below].above)
     }
 
+    fn row_it_stands_in(&self, block: usize) -> Option<InARow> {
+        self.itself_and_above(block).find_map(|below| {
+            Some(InARow {
+                of: self.within[below].above?,
+                row: *self.rows.get(&below)?,
+            })
+        })
+    }
+
+    fn row_within(&self, panel: usize, block: usize) -> Option<usize> {
+        self.itself_and_above(block)
+            .find(|below| self.within[*below].above == Some(panel))
+            .and_then(|below| self.rows.get(&below).copied())
+    }
+
     fn is_scrolled_out_of_sight(&self, block: usize) -> bool {
         let Some(cut) = &self.within[block].cut else {
             return false;
@@ -2240,7 +2319,7 @@ impl Laid {
     }
 
     fn inside(&self, block: usize) -> Rect {
-        self.rects[block].within(self.scales[block].pixels(self.shown[block].panel.within))
+        self.rects[block].within_by(self.scales[block].within(&self.shown[block].panel))
     }
 
     fn line_begins_at(&self, block: usize, wide: f32, slid: f32) -> f32 {
@@ -2399,7 +2478,7 @@ impl Pen {
                 )?;
             }
 
-            let inside = rect.within(scale.pixels(shown.panel.within));
+            let inside = rect.within_by(scale.within(&shown.panel));
 
             if let Some(picture) = &shown.picture
                 && let Some((from, cuts)) = shown.pictured(pictures, scale, [rect, &inside])
@@ -2410,16 +2489,18 @@ impl Pen {
                         .regions(&covering(&cuts));
                 let regions = regions.as_deref();
 
+                let heading = Heading::of(picture, under.held_toward);
+
                 for cut in &cuts {
-                    if !picture.points {
-                        into.picture(from, (cut, regions), colour);
-                    } else if let Some(toward) = under.held_toward {
-                        into.turned_picture(
+                    match heading {
+                        Heading::Upright => into.picture(from, (cut, regions), colour),
+                        Heading::Toward(toward) => into.turned_picture(
                             from,
                             (cut, regions),
                             (inside.middle(), toward),
                             colour,
-                        );
+                        ),
+                        Heading::Nowhere => {}
                     }
                 }
             }

@@ -13,6 +13,50 @@ use crate::{
 
 const SATCHEL: &str = include_str!("../../../../../scenes/satchel.toml");
 const ITS_SCRIPT: &str = include_str!("../../../../../scenes/scripts/satchel.rhai");
+const WHERE_THE_SATCHEL_LIES: [(&str, [f32; 4]); 42] = [
+    ("window", [508.0, 227.0, 904.0, 626.0]),
+    ("tabs", [544.0, 263.0, 832.0, 56.0]),
+    ("to-things", [544.0, 263.0, 196.0, 56.0]),
+    ("to-settings", [750.0, 263.0, 196.0, 56.0]),
+    ("to-notes", [956.0, 263.0, 196.0, 56.0]),
+    ("to-help", [1162.0, 263.0, 196.0, 56.0]),
+    ("things", [544.0, 341.0, 832.0, 420.0]),
+    ("belt", [544.0, 341.0, 300.0, 420.0]),
+    ("belt-said", [544.0, 341.0, 300.0, 34.0]),
+    ("for-light-row", [544.0, 387.0, 300.0, 112.0]),
+    ("for-light", [544.0, 387.0, 112.0, 112.0]),
+    ("for-light-said", [674.0, 426.0, 170.0, 34.0]),
+    ("for-drink-row", [544.0, 511.0, 300.0, 112.0]),
+    ("for-drink", [544.0, 511.0, 112.0, 112.0]),
+    ("for-drink-said", [674.0, 550.0, 170.0, 34.0]),
+    ("for-any-row", [544.0, 635.0, 300.0, 112.0]),
+    ("for-any", [544.0, 635.0, 112.0, 112.0]),
+    ("for-any-said", [674.0, 674.0, 170.0, 34.0]),
+    ("satchel", [892.0, 341.0, 484.0, 420.0]),
+    ("satchel-said", [892.0, 341.0, 484.0, 34.0]),
+    ("row-1", [892.0, 387.0, 484.0, 112.0]),
+    ("slot-1", [892.0, 387.0, 112.0, 112.0]),
+    ("slot-2", [1016.0, 387.0, 112.0, 112.0]),
+    ("slot-3", [1140.0, 387.0, 112.0, 112.0]),
+    ("slot-4", [1264.0, 387.0, 112.0, 112.0]),
+    ("row-2", [892.0, 511.0, 484.0, 112.0]),
+    ("slot-5", [892.0, 511.0, 112.0, 112.0]),
+    ("slot-6", [1016.0, 511.0, 112.0, 112.0]),
+    ("slot-7", [1140.0, 511.0, 112.0, 112.0]),
+    ("slot-8", [1264.0, 511.0, 112.0, 112.0]),
+    ("row-3", [892.0, 635.0, 484.0, 112.0]),
+    ("slot-9", [892.0, 635.0, 112.0, 112.0]),
+    ("slot-10", [1016.0, 635.0, 112.0, 112.0]),
+    ("slot-11", [1140.0, 635.0, 112.0, 112.0]),
+    ("slot-12", [1264.0, 635.0, 112.0, 112.0]),
+    ("lantern", [550.0, 393.0, 100.0, 100.0]),
+    ("potion", [898.0, 393.0, 100.0, 100.0]),
+    ("bread", [1022.0, 393.0, 100.0, 100.0]),
+    ("key", [1270.0, 393.0, 100.0, 100.0]),
+    ("map", [1146.0, 517.0, 100.0, 100.0]),
+    ("coin", [1270.0, 641.0, 100.0, 100.0]),
+    ("told", [544.0, 783.0, 832.0, 34.0]),
+];
 
 fn with_a_script(scene: &str, file: &str, script: &str) -> Game {
     let mut game = Game::default();
@@ -576,4 +620,18 @@ fn a_script_stands_on_a_button_and_chooses_it_as_whoever_plays_would() {
 
     assert!(is_shown(&game, "kinds"));
     assert_eq!(stands_on(&game), "snow");
+}
+
+#[test]
+fn the_satchel_is_laid_out_to_the_point_where_it_was_before_rows_could_wrap() {
+    let game = with_the_satchel();
+    let interface = game.world.resource::<Interface>();
+
+    for (id, [left, top, wide, high]) in WHERE_THE_SATCHEL_LIES {
+        let rect = interface
+            .is_laid_in(entity(&game, id))
+            .unwrap_or_else(|| panic!("{id} is not laid out"));
+
+        assert_eq!((rect.at, rect.size), ([left, top], [wide, high]), "{id}");
+    }
 }

@@ -1,13 +1,13 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use bevy_ecs::world::World;
+use bevy_ecs::{hierarchy::ChildOf, world::World};
 use laurus_fuzz::{Fuzzer, Verdict};
 
 use crate::{
     emphasis::{Emphasis, Emphasised},
     faces::{Faces, Line},
     interface::Interface,
-    parts::{Field, MOST_TYPED, Panel, Words},
+    parts::{Field, GRID, MOST_TYPED, Panel, Picture, WRAPS, Words},
     speech::{
         Lack, Language, Said, Saying, Speech, Tongue, Vocabulary,
         gettext::Catalogue,
@@ -429,6 +429,85 @@ fn values_of_any_text_are_read_back_as_they_are_written_or_refused() {
         };
 
         assert_eq!(values_read(&values_written(&values)), Some(values));
+
+        Verdict::Taken
+    });
+}
+
+const LONGEST_FUZZED: f32 = 1e5;
+const PICTURE_FILE: &str = "sheet.png";
+
+fn word_at_byte(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(std::array::from_fn(|index| {
+        bytes.get(at + index).copied().unwrap_or_default()
+    }))
+}
+
+fn length_at_byte(bytes: &[u8], at: usize) -> f32 {
+    let length = f32::from_bits(word_at_byte(bytes, at));
+
+    if length.is_finite() {
+        length.abs().min(LONGEST_FUZZED)
+    } else {
+        0.0
+    }
+}
+
+#[test]
+fn rows_grids_and_sheets_of_any_numbers_are_laid_out_and_drawn() {
+    Fuzzer::of_bytes([[1_u8; 48], [0x40; 48]]).each(|bytes| {
+        let mut world = World::new();
+        let mut interface = Interface::default();
+
+        let holds = [WRAPS, GRID][usize::from(bytes.first().is_some_and(|byte| byte % 2 == 1))];
+        let above = world
+            .spawn(Panel {
+                holds: holds.to_owned(),
+                columns: word_at_byte(bytes, 1) as i32,
+                wide: Some(length_at_byte(bytes, 5)).filter(|wide| *wide > 1.0),
+                gap: length_at_byte(bytes, 9),
+                within: length_at_byte(bytes, 13),
+                within_across: Some(length_at_byte(bytes, 17)),
+                apart_across: Some(length_at_byte(bytes, 21)),
+                ..Panel::default()
+            })
+            .id();
+
+        for rank in 0..5 {
+            world.spawn((
+                Panel {
+                    rank,
+                    apart: length_at_byte(bytes, 25),
+                    ..Panel::default()
+                },
+                Picture {
+                    file: PICTURE_FILE.to_owned(),
+                    columns: word_at_byte(bytes, 29),
+                    rows: word_at_byte(bytes, 33),
+                    frame: word_at_byte(bytes, 37),
+                    turned: f32::from_bits(word_at_byte(bytes, 41)),
+                    edge: length_at_byte(bytes, 44),
+                    ..Picture::default()
+                },
+                ChildOf(above),
+            ));
+        }
+
+        interface.lays_out(&mut world, SIZE, &|_| None);
+        interface.give_picture(PICTURE_FILE, [64, 32]);
+        interface.lays_out(&mut world, SIZE, &|_| None);
+        interface.draws(&ink);
+
+        for corner in &interface.drawn().corners {
+            assert!(
+                corner
+                    .at
+                    .iter()
+                    .chain(&corner.within)
+                    .all(|part| part.is_finite()),
+                "{corner:?}"
+            );
+        }
 
         Verdict::Taken
     });

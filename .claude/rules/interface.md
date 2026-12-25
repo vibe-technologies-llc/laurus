@@ -28,11 +28,23 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
 ## Where things stand
 
 - **A length is a share of the screen's height** (1080 down it). Letters are rasterized at shown size, never scaled.
-- A panel lays its children `down`, `across` or `over`, by `rank`, then scene `order` and id (`scene.md`). It is as large as
-  content unless `wide`, `high` or `share`; `fills` takes the rest; a panel without a parent panel stands by `stands`.
+- A panel lays its children `down`, `across`, `over`, `wraps` or `grid`, by `rank`, then scene `order` and id (`scene.md`). It is
+  as large as content unless `wide`, `high` or `share`; `fills` takes the rest; a panel without a parent panel stands by
+  `stands`.
+- `within` and `apart` are all four sides unless `within_across` or `apart_across` say left and right.
 - Layout is arithmetic over blocks (`laid.rs`), redone each time; only shaping is remembered.
 - Drawing is one list on one `Sheet`; a full sheet starts over larger.
 - What hangs from a prefab top that shows nothing hangs from that top's parent (`held_by`).
+
+## Rows that wrap, and grids
+
+- `wraps` lays children across at their own size and goes on in the next row where the width is used up; a child wider than the
+  row is alone. **Only a `wide` or `share` of its own breaks rows**: without one it is one row, even where stretched or filling,
+  since it was measured so.
+- `grid` has `columns` equal columns over its width; without one of its own the widest child sets every column. A child's
+  `share` is of its cell and `fills` takes the whole cell.
+- In both, a row is as high as its highest and `gathers` places each child up and down in it, as `across` does in its panel.
+- Both scroll downwards, mirror as `across` does, and grow with larger words.
 
 ## Styles
 
@@ -68,6 +80,11 @@ A style **is an entity** with part `style`; `wears = "look/health"` names it.
 - Colours past sRGB stay (`Held::PastBt709`, half floats in the extended sRGB curve, `color.md`), else bytes. Icons go to the
   compositor as sRGB.
 - Followed on rewrite and packed with the project.
+- `columns`, `rows` and `frame` cut a sheet as a `sprite`'s do (`2d.md`): natural size, `edge`, `share`, `keeps_its_shape` and
+  `times` go by the frame, one past the last is not drawn, and it is sampled half a texel inside. `play_frames` and `flipbook`
+  are a sprite's alone.
+- `turned` is clockwise degrees about the middle, the same in every language, added to what `points` does. Layout, pointing and
+  cuts keep the unturned room.
 - `save:<slot>` is the save's picture (`picture_meant`, `scene.md`): only the game's saves, never packed, re-read on save.
 - `colour` tints by multiplying.
 
@@ -92,7 +109,7 @@ A panel with `eye = { of = "above", every = 2 }` shows the world from another en
 - A `bar` fills by `share`; no button. `way` is `across`, `down`, `up` or `around` (clockwise ring), `thick`, `ground`,
   `ground_opacity`, filled part `shines`.
 - The ring is triangles on the white texel, edges faded a pixel.
-- A `picture` is cut by its `share` the same ways, over the whole (nine-slice or pointing alike).
+- A `picture` is cut by its `share` the same ways, over the whole (nine-slice, frame or turn alike).
 - Shares outside 0 to 1 or NaN are clamped.
 
 ## What a part follows
@@ -208,7 +225,8 @@ Floating numbers are prefabs brought and let go (`brought.rs`, `scenes/scripts/h
   keys reach the game.
 - A chosen button `tells` its entity and ancestors (hook `told`, `with_it`); Rust reads `Chosen`.
 - A held way repeats (0.4 s, then 0.09 s; `Going`) by `Clock::passed_outside`, as menus run paused.
-- Nearest the way is by gap beside and ahead, not centres.
+- Nearest the way is by gap beside and ahead, not centres. In `wraps` and `grid` the rows win first: left and right stay in
+  the row, up and down take the next row that has a button, however much straighter a farther one stands.
 
 ## What a button can be
 

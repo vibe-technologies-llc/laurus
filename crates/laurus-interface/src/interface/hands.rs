@@ -218,9 +218,38 @@ impl Interface {
                 .map(|(button, _)| button)
         };
 
-        let to = from
-            .list
-            .and_then(|list| nearest(&|button| button.list == Some(list)))
+        let through_the_rows = || {
+            let here = self.laid.row_it_stands_in(from.block)?;
+            let row_of = |button: &Reachable| self.laid.row_within(here.of, button.block);
+
+            if along == 0 {
+                return nearest(&|button| row_of(button) == Some(here.row));
+            }
+
+            let rows_on = |button: &Reachable| {
+                let row = row_of(button)?;
+
+                (if sign > 0.0 {
+                    row.checked_sub(here.row)
+                } else {
+                    here.row.checked_sub(row)
+                })
+                .filter(|rows| *rows > 0)
+            };
+            let next = self
+                .all_reachable()
+                .filter(|button| how_far(button).is_some())
+                .filter_map(&rows_on)
+                .min()?;
+
+            nearest(&|button| rows_on(button) == Some(next))
+        };
+
+        let to = through_the_rows()
+            .or_else(|| {
+                from.list
+                    .and_then(|list| nearest(&|button| button.list == Some(list)))
+            })
             .or_else(|| nearest(&Reachable::is_seen));
 
         if let Some(to) = to {
