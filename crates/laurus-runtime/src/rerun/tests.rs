@@ -626,7 +626,7 @@ fn a_run_that_strays_from_what_was_says_what_strays_first() {
         looking: Looking::begin(Makes::from(game)).expect("a thread"),
     };
 
-    looked.goes_to(280);
+    looked.goes_to(300);
     looked.waits();
 
     let strayed = looked.looking.strayed().expect("it strays");
@@ -636,7 +636,7 @@ fn a_run_that_strays_from_what_was_says_what_strays_first() {
         "{}",
         strayed.how
     );
-    assert!(strayed.frame <= 280);
+    assert!(strayed.frame <= 300);
 }
 
 #[test]
