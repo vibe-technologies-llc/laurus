@@ -48,7 +48,8 @@ paths:
 - `WHO_PLAYS` tells joiners everybody's key, for silencing by key.
 - While the menu is open the game stands, but `talk_goes_on_while_the_game_stands` keeps passing voices; other events wait.
 - A relay passes them as it does all else (`a_relay_lets_the_voices_of_eight_who_speak_at_once_through`).
-- One who speaks costs 2.5 KB/s on average; a host of eight who all speak sends 100 KB/s for it.
+- One who speaks costs 2.5 KB/s on average; a host of eight who all speak sends 100 KB/s for it. Packing takes under 1 % of a
+  core, unpacking eight 1.5 %, and 30 % where all their lips are worked out (`what_eight_who_speak_at_once_cost`).
 
 ## Heard
 
