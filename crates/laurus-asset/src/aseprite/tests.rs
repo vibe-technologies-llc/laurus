@@ -184,6 +184,30 @@ fn tags(tags: &[(&str, [u16; 2], u8, u16)]) -> Chunk {
     (0x2018, bytes)
 }
 
+type Key = (u32, [i32; 2], [u32; 2], Option<[i32; 2]>);
+
+fn slice(name: &str, flags: u32, keys: &[Key]) -> Chunk {
+    let mut bytes = longs(&[keys.len() as u32, flags, 0]);
+
+    bytes.extend(text(name));
+
+    for (frame, origin, size, pivot) in keys {
+        bytes.extend(longs(&[*frame]));
+        bytes.extend(origin.iter().flat_map(|at| at.to_le_bytes()));
+        bytes.extend(longs(size));
+
+        if flags & 1 != 0 {
+            bytes.extend(longs(&[1, 1, 2, 2]));
+        }
+
+        if let Some(pivot) = pivot {
+            bytes.extend(pivot.iter().flat_map(|at| at.to_le_bytes()));
+        }
+    }
+
+    (0x2022, bytes)
+}
+
 fn drawing(size: [u16; 2], frames: Vec<Vec<Chunk>>) -> Drawing {
     Drawing {
         size,
@@ -286,6 +310,9 @@ pub fn of_every_kind() -> Vec<Vec<u8>> {
                     on(1).deflated([4, 4], &pixels),
                     on(2).raw([2, 2], &pixels[..16]),
                     tags(&[("walk", [0, 1], 2, 3), ("stand", [1, 1], 0, 0)]),
+                    slice("feet", 2, &[(0, [1, 0], [2, 4], Some([1, 3]))]),
+                    slice("hand", 3, &[(1, [0, 0], [2, 2], Some([0, 0]))]),
+                    slice("box", 0, &[(0, [0, 0], [4, 4], None)]),
                 ],
                 vec![on(1).linked(0)],
                 vec![on(2).linked(0)],
@@ -686,6 +713,77 @@ fn a_cel_lifted_past_a_layer_is_drawn_over_it() {
     assert_eq!(shown(0), GREEN);
     assert_eq!(shown(1), RED);
     assert_eq!(shown(2), RED);
+}
+
+fn of_three_frames(chunk: Chunk) -> Drawing {
+    drawing([10, 20], vec![vec![plain_layer(), chunk], vec![], vec![]])
+}
+
+#[test]
+fn a_pivot_of_a_slice_holds_from_its_key_until_the_next_up_from_the_bottom() {
+    let keys = [
+        (2, [0, 0], [10, 20], Some([5, 20])),
+        (1, [2, 4], [6, 6], Some([3, 6])),
+    ];
+
+    let film = Film::read(&of_three_frames(slice("feet", 3, &keys)).bytes()).expect("a film");
+
+    assert_eq!(film.slices.pivot("feet", 0), None);
+    assert_eq!(film.slices.pivot("feet", 1), Some([0.5, 0.5]));
+    assert_eq!(film.slices.pivot("feet", 2), Some([0.5, 0.0]));
+    assert_eq!(film.slices.pivot("tail", 2), None);
+}
+
+#[test]
+fn a_slice_with_no_pivot_or_hidden_from_a_frame_gives_none() {
+    let plain = [(0, [0, 0], [10, 20], None)];
+    let hidden = [
+        (0, [0, 0], [10, 20], Some([0, 0])),
+        (1, [0, 0], [0, 0], Some([0, 0])),
+    ];
+
+    let unmarked = Film::read(&of_three_frames(slice("box", 1, &plain)).bytes()).expect("a film");
+    let gone = Film::read(&of_three_frames(slice("feet", 2, &hidden)).bytes()).expect("a film");
+
+    assert_eq!(unmarked.slices.pivot("box", 0), None);
+    assert_eq!(gone.slices.pivot("feet", 0), Some([0.0, 1.0]));
+    assert_eq!(gone.slices.pivot("feet", 1), None);
+}
+
+#[test]
+fn a_pivot_may_lie_outside_the_frame_but_not_without_end() {
+    let keys = [(0, [0, 0], [10, 20], Some([i32::MAX, -20]))];
+
+    let film = Film::read(&of_three_frames(slice("far", 2, &keys)).bytes()).expect("a film");
+
+    assert_eq!(film.slices.pivot("far", 0), Some([16.0, 2.0]));
+}
+
+#[test]
+fn a_slice_that_tells_of_more_keys_than_it_holds_or_than_are_read_is_refused() {
+    let told = |count: u32| {
+        let mut bytes = longs(&[count, 0, 0]);
+
+        bytes.extend(text("feet"));
+
+        of_three_frames((0x2022, bytes)).refused()
+    };
+
+    assert!(matches!(
+        told(2),
+        Error::AmissInAseprite {
+            why: Amiss::CutShort
+        }
+    ));
+    assert!(matches!(
+        told(u32::MAX),
+        Error::AmissInAseprite {
+            why: Amiss::PastABound {
+                what: Bound::SliceKeys,
+                ..
+            }
+        }
+    ));
 }
 
 #[test]

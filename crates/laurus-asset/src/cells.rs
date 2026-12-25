@@ -95,6 +95,21 @@ impl Cells {
         }
     }
 
+    pub(crate) fn laid_by_a_colour(self) -> [u8; 9] {
+        let (kind, [across, down]) = match self {
+            Self::Whole => (0, [0; 2]),
+            Self::Squares(side) => (1, [side, side]),
+            Self::Frames(count) => (2, count),
+            Self::Adjoining(count) => (3, count),
+        };
+        let mut tag = [kind; 9];
+
+        tag[1..5].copy_from_slice(&across.to_le_bytes());
+        tag[5..].copy_from_slice(&down.to_le_bytes());
+
+        tag
+    }
+
     pub(crate) fn tag(self, source: &[u8]) -> Option<[u8; 9]> {
         let is_in_blocks = is_in_blocks(source);
         let lays_frames = is_aseprite(source) && self.frames_laid() != ONE_FRAME;

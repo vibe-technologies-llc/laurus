@@ -37,6 +37,7 @@ use crate::{
         shelf::{MODELS, PORTRAITS, SURFACES, TEXTURES},
         sweep::{is_of_an_unfinished_one, named_as_ours},
     },
+    loose_sheet::LooseSheet,
     model::{
         Mesh, Model,
         pages::{
@@ -917,6 +918,35 @@ fn a_webp_of_any_bytes_is_a_picture_or_refused() {
 }
 
 #[test]
+fn a_loose_sheet_of_any_picture_is_cut_apart_or_refused() {
+    Fuzzer::of_bytes(pngs())
+        .sealed_by(png_with_right_sums)
+        .within(LARGEST_PICTURE)
+        .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
+        .each(|bytes| {
+            let sheet = LooseSheet::of_a_source(bytes);
+
+            if let Ok(sheet) = &sheet {
+                let picture = decoded(bytes).expect("what was cut apart is a picture");
+                let laid = sheet.laid(&picture, [0; 4]).expect("its own colour");
+                let [wide, high] = [0, 1].map(|axis| sheet.cell[axis] * sheet.grid[axis]);
+
+                assert_eq!([laid.width, laid.height], [wide, high]);
+                assert_eq!(laid.pixels.len() as u64, u64::from(wide) * u64::from(high));
+                assert!(sheet.count() <= sheet.grid[0] * sheet.grid[1]);
+                assert!(sheet.frames.iter().all(|frame| {
+                    frame.right <= picture.width
+                        && frame.bottom <= picture.height
+                        && frame.wide() <= sheet.cell[0]
+                        && frame.high() <= sheet.cell[1]
+                }));
+            }
+
+            Verdict::of(&sheet)
+        });
+}
+
+#[test]
 fn an_aseprite_of_any_bytes_is_a_picture_or_refused() {
     Fuzzer::of_bytes(aseprite::tests::of_every_kind())
         .within(LARGEST_PICTURE)
@@ -934,6 +964,13 @@ fn an_aseprite_of_any_bytes_is_a_picture_or_refused() {
                 assert!(film.frames() <= film.grid[0] * film.grid[1]);
                 assert!(film.tags.iter().all(|tag| tag.from <= tag.to));
                 assert!(film.tags.iter().all(|tag| tag.to < film.frames()));
+                assert!(film.slices.each.iter().all(|slice| {
+                    (0..film.frames()).all(|frame| {
+                        film.slices
+                            .pivot(&slice.name, frame)
+                            .is_none_or(|shares| shares.iter().all(|share| share.is_finite()))
+                    })
+                }));
             }
 
             if is_aseprite(bytes) {

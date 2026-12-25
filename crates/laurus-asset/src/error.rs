@@ -216,6 +216,21 @@ pub enum Error {
     DamagedPicture { coded: Coded },
     #[error("a file of Aseprite {why}")]
     AmissInAseprite { why: Amiss },
+    #[error("a loose sheet of more than {most} frames")]
+    LooseSheetOfTooManyFrames { most: usize },
+    #[error("a loose sheet of more than {most} parts that do not touch")]
+    LooseSheetOfTooManyParts { most: usize },
+    #[error("a loose sheet whose {frames} frames of {wide} x {high} fit no even sheet")]
+    LooseSheetTooLarge { frames: usize, wide: u32, high: u32 },
+    #[error(
+        "a picture of {own:?} texels cannot be cut as the colour of a loose sheet, which is of {of_the_colour:?}"
+    )]
+    LooseSheetOfAnotherSize {
+        of_the_colour: [u32; 2],
+        own: [u32; 2],
+    },
+    #[error("a picture stored in blocks cannot be a loose sheet or follow one")]
+    LooseSheetInBlocks,
     #[error("a picture of {width} x {height} is empty or too large")]
     PictureSize { width: u32, height: u32 },
     #[error("the picture of a sky is {width} texels across, and at most {most} are read")]

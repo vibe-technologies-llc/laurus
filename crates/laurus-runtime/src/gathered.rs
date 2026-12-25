@@ -199,9 +199,12 @@ fn pictures_cooked_for(scene: &Scene, roots: &[Roots]) -> BTreeSet<Pictured<Stri
             let ground = entity
                 .part::<Ground>()
                 .map(|ground| pictures_of(&ground).map(Pictured::owned));
-            let sprite = entity
-                .part::<Sprite>()
-                .map(|sprite| pictures_of_a_sprite(&sprite, found).map(alone));
+            let sprite = entity.part::<Sprite>().map(|sprite| {
+                let (pictures, laid_by) = pictures_of_a_sprite(&sprite, found);
+
+                pictures
+                    .map(|(file, read_as)| Pictured::alone(file, read_as).laid_by(laid_by).owned())
+            });
             let tilemap = entity
                 .part::<Tilemap>()
                 .map(|tilemap| pictures_of_a_tilemap(&tilemap).map(alone));
@@ -229,24 +232,28 @@ fn pictures_cooked_for(scene: &Scene, roots: &[Roots]) -> BTreeSet<Pictured<Stri
         .collect()
 }
 
-fn shown_and_lit_by(scene: &Scene, roots: &[Roots]) -> BTreeSet<[(String, ReadAs); 2]> {
+fn shown_and_lit_by(scene: &Scene, roots: &[Roots]) -> BTreeSet<[Pictured<String>; 2]> {
     let found = |file: &str| found_among(roots, file);
-    let pair = |[shown, _, glow]: [(&str, ReadAs); 3]| [shown, glow].map(owned);
+    let pair = |[shown, _, glow]: [(&str, ReadAs); 3], laid_by: Option<&str>| {
+        [shown, glow].map(|(file, read_as)| Pictured::alone(file, read_as).laid_by(laid_by).owned())
+    };
 
     scene
         .entities
         .values()
         .flat_map(|entity| {
-            let sprite = entity
-                .part::<Sprite>()
-                .map(|sprite| pair(pictures_of_a_sprite(&sprite, found)));
+            let sprite = entity.part::<Sprite>().map(|sprite| {
+                let (pictures, laid_by) = pictures_of_a_sprite(&sprite, found);
+
+                pair(pictures, laid_by)
+            });
             let tilemap = entity
                 .part::<Tilemap>()
-                .map(|tilemap| pair(pictures_of_a_tilemap(&tilemap)));
+                .map(|tilemap| pair(pictures_of_a_tilemap(&tilemap), None));
 
             [sprite, tilemap].into_iter().flatten()
         })
-        .filter(|pair| pair.iter().all(|(file, _)| !file.is_empty()))
+        .filter(|pair| pair.iter().all(|picture| !picture.file.is_empty()))
         .collect()
 }
 
@@ -271,10 +278,6 @@ fn cut_for(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
             Some((dress, breaks.cuts(looked_through_as_written(scene, id))))
         })
         .collect()
-}
-
-fn owned((file, read_as): (&str, impl Into<ReadAs>)) -> (String, ReadAs) {
-    (file.to_owned(), read_as.into())
 }
 
 fn alone((file, read_as): (&str, impl Into<ReadAs>)) -> Pictured<String> {
@@ -396,6 +399,7 @@ impl Gathering<'_> {
                         file: found,
                         read_as: Role::Colour.into(),
                         over: None,
+                        laid_by: None,
                     })
                     .or_insert_with(|| file.clone());
             }
@@ -616,25 +620,30 @@ impl Gathering<'_> {
             self.gathered.skies.entry(found).or_insert(file);
         }
 
-        for [(shown, shown_as), (glow, glow_as)] in shown_and_lit_by(&scene, &roots) {
-            let Some((shown_at, glow_at)) =
-                found_among(&roots, &shown).zip(found_among(&roots, &glow))
-            else {
+        for pair in shown_and_lit_by(&scene, &roots) {
+            let [Some(shown), Some(glow)] = pair.clone().map(|picture| {
+                picture
+                    .found(|file| found_among(&roots, file).ok_or(()))
+                    .ok()
+            }) else {
                 continue;
             };
 
-            if !are_of_two_spaces([&shown_at, &glow_at]) {
+            if !are_of_two_spaces([&shown.file, &glow.file]) {
                 continue;
             }
 
-            for (file, found, read_as) in [(shown, shown_at, shown_as), (glow, glow_at, glow_as)] {
+            for (file, found) in pair
+                .into_iter()
+                .map(|picture| picture.file)
+                .zip([shown, glow])
+            {
                 let picture = Pictured {
-                    file: found,
                     read_as: ReadAs {
                         tags: Tags::IntoTheWorkingSpace,
-                        ..read_as
+                        ..found.read_as
                     },
-                    over: None,
+                    ..found
                 };
 
                 self.gathered.pictures.entry(picture).or_insert(file);

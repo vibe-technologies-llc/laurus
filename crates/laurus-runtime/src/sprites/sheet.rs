@@ -1,6 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
-use laurus_asset::film_at;
+use laurus_asset::{Slices, film_at, loose_at};
 use laurus_core::is_named_as_aseprite;
 use laurus_scene::Sprite;
 
@@ -10,39 +13,70 @@ pub struct Sheet {
     pub rows: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InFrames {
     pub sheet: Sheet,
     pub frames: u32,
+    pub is_loose: bool,
+    pub slices: Arc<Slices>,
 }
 
 impl InFrames {
-    const fn all_of(sheet: Sheet) -> Self {
+    fn all_of(sheet: Sheet) -> Self {
         Self {
             sheet,
             frames: sheet.frames(),
+            is_loose: false,
+            slices: Arc::default(),
         }
     }
 
     pub fn of_the_picture(
-        file: &str,
+        (file, is_loose): (&str, bool),
         written: Sheet,
         found: impl FnOnce(&str) -> Option<PathBuf>,
+        is_left_whole: impl FnOnce(laurus_asset::Error),
     ) -> Self {
-        if !is_named_as_aseprite(Path::new(file)) {
+        if is_named_as_aseprite(Path::new(file)) {
+            return found(file).and_then(|path| film_at(&path).ok()).map_or(
+                Self::all_of(written),
+                |film| {
+                    let [columns, rows] = film.grid;
+
+                    Self {
+                        sheet: Sheet { columns, rows },
+                        frames: film.frames(),
+                        is_loose: false,
+                        slices: Arc::new(film.slices),
+                    }
+                },
+            );
+        }
+
+        if !is_loose {
             return Self::all_of(written);
         }
 
-        found(file)
-            .and_then(|path| film_at(&path).ok())
-            .map_or(Self::all_of(written), |film| {
-                let [columns, rows] = film.grid;
+        match found(file).map(|path| loose_at(&path)) {
+            Some(Ok(loose)) => {
+                let [columns, rows] = loose.grid;
 
                 Self {
                     sheet: Sheet { columns, rows },
-                    frames: film.frames(),
+                    frames: loose.count(),
+                    is_loose: true,
+                    slices: Arc::default(),
                 }
-            })
+            }
+
+            Some(Err(why)) => {
+                is_left_whole(why);
+
+                Self::all_of(written)
+            }
+
+            None => Self::all_of(written),
+        }
     }
 }
 
@@ -53,7 +87,7 @@ impl Sheet {
     };
 
     pub fn of(sprite: &Sprite) -> Self {
-        if is_named_as_aseprite(Path::new(&sprite.picture)) {
+        if sprite.loose || is_named_as_aseprite(Path::new(&sprite.picture)) {
             return Self::ONE_PICTURE;
         }
 

@@ -1,6 +1,8 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use super::{Goes, MOST_FRAMES, MOST_TAGS, Tag, blend::Blend};
+use super::{
+    Goes, MOST_FRAMES, MOST_SLICE_KEYS, MOST_SLICES, MOST_TAGS, Slice, SliceKey, Tag, blend::Blend,
+};
 use crate::{
     error::{Error, Result, Unsupported},
     picture::sound,
@@ -33,6 +35,11 @@ const PROFILE: u16 = 0x2007;
 const TAGS: u16 = 0x2018;
 const PALETTE: u16 = 0x2019;
 const TILESET: u16 = 0x2023;
+const SLICE: u16 = 0x2022;
+const SLICES_HAVE_NINE_PATCHES: u32 = 1;
+const SLICES_HAVE_PIVOTS: u32 = 2;
+const BYTES_OF_A_NINE_PATCH: usize = 16;
+const LEAST_BYTES_OF_A_SLICE_KEY: usize = 20;
 
 const PROFILE_OF_NONE: u16 = 0;
 const PROFILE_OF_SRGB: u16 = 1;
@@ -53,6 +60,8 @@ pub enum Bound {
     GroupsWithinOneAnother,
     Frames,
     Tags,
+    Slices,
+    SliceKeys,
     PixelsLaid,
     PixelsMixed,
 }
@@ -168,6 +177,7 @@ pub struct File<'a> {
     pub frames: Vec<Frame<'a>>,
     pub tilesets: BTreeMap<u32, Tileset<'a>>,
     pub tags: Vec<Tag>,
+    pub slices: Vec<Slice>,
     pub has_a_profile: bool,
 }
 
@@ -235,6 +245,11 @@ impl<'a> Bytes<'a> {
 
     fn long(&mut self) -> Result<u32> {
         self.fixed().map(u32::from_le_bytes)
+    }
+
+    fn signed_long(&mut self) -> Result<i64> {
+        self.fixed()
+            .map(|bytes| i64::from(i32::from_le_bytes(bytes)))
     }
 
     fn passes(&mut self, count: usize) -> Result<()> {
@@ -660,6 +675,59 @@ impl<'a> Scan<'a> {
         Ok(())
     }
 
+    fn slice(&mut self, mut said: Bytes<'a>) -> Result<()> {
+        let count = said.long()? as usize;
+        let flags = said.long()?;
+
+        said.passes(4)?;
+
+        let name = said.text()?;
+
+        if self.file.slices.len() == MOST_SLICES {
+            return past(Bound::Slices, MOST_SLICES);
+        }
+
+        let kept: usize = self.file.slices.iter().map(|slice| slice.keys.len()).sum();
+
+        if count > MOST_SLICE_KEYS - kept {
+            return past(Bound::SliceKeys, MOST_SLICE_KEYS);
+        }
+
+        if count > said.0.len() / LEAST_BYTES_OF_A_SLICE_KEY {
+            return amiss(Amiss::CutShort);
+        }
+
+        let mut keys = Vec::with_capacity(count);
+
+        for _ in 0..count {
+            let frame = said.long()?;
+            let origin = [said.signed_long()?, said.signed_long()?];
+            let size = [said.long()?, said.long()?];
+
+            if flags & SLICES_HAVE_NINE_PATCHES != 0 {
+                said.passes(BYTES_OF_A_NINE_PATCH)?;
+            }
+
+            let pivot = if flags & SLICES_HAVE_PIVOTS != 0 {
+                let [across, down] = [said.signed_long()?, said.signed_long()?];
+
+                Some([origin[0] + across, origin[1] + down])
+            } else {
+                None
+            };
+
+            keys.push(SliceKey {
+                frame,
+                pivot: pivot.filter(|_| !size.contains(&0)),
+            });
+        }
+
+        keys.sort_by_key(|key| key.frame);
+        self.file.slices.push(Slice { name, keys });
+
+        Ok(())
+    }
+
     fn chunk(&mut self, kind: u16, said: Bytes<'a>, frame: &mut Frame<'a>) -> Result<()> {
         match kind {
             OLD_PALETTE if !self.has_a_new_palette => self.old_palette(said, |part| part),
@@ -678,6 +746,7 @@ impl<'a> Scan<'a> {
             PROFILE => self.profile(said),
             TAGS => self.tags(said),
             TILESET => self.tileset(said),
+            SLICE => self.slice(said),
             _ => Ok(()),
         }
     }
@@ -748,6 +817,7 @@ impl<'a> File<'a> {
                 frames: Vec::new(),
                 tilesets: BTreeMap::new(),
                 tags: Vec::new(),
+                slices: Vec::new(),
                 has_a_profile: false,
             },
             header,

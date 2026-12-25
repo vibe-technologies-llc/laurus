@@ -1,5 +1,6 @@
 use std::{
-    env,
+    env, fs,
+    path::Path,
     sync::{
         Arc,
         mpsc::{TryRecvError, channel},
@@ -9,21 +10,27 @@ use std::{
 
 use bevy_ecs::world::World as Entities;
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
-use laurus_asset::{Laid, Texture, Wanted};
+use laurus_asset::{Laid, Slice, SliceKey, Slices, Texture, Wanted};
 use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_render::{ColoursIn, Gpu, Validation, World};
 use laurus_scene::{Cycles, Lie, Sprite, Standing, Tile, Tilemap, Tiles};
 
 use super::{
-    HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, Sprites, laid_alike, reach_of_a_sprite,
-    sheet::Sheet,
+    HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, PictureCut, Sprites, laid_alike,
+    quad_of, reach_of_a_sprite,
+    sheet::{InFrames, Sheet},
     shows_what_is_gone, size_of_a_sprite, sprite_placed,
     tiled::{
         Chunks, Cut, LEAST_TEXELS_ACROSS_A_TILE, ReadAcross, TILES_A_CHUNK, Tileset, cut,
         keeps_still, levels_keeping_tiles_apart, quad, turned,
     },
 };
-use crate::{breaking::flat::FlatCuttings, parallax::Layers, roots::Roots, watch::Watcher};
+use crate::{
+    breaking::flat::{FlatCuttings, Parting},
+    parallax::Layers,
+    roots::Roots,
+    watch::Watcher,
+};
 
 const GPU: &str = "LAURUS_GPU";
 const SKIPPED: &str = "skip";
@@ -198,9 +205,9 @@ fn a_sprite_stands_by_its_pivot_as_large_as_it_says_and_before_what_is_on_a_lowe
     };
     let standing = standing_at(DVec3::new(5.0, 1.0, 0.0));
 
-    let size = size_of_a_sprite(&sprite, 0.25);
-    let (at, turned) = sprite_placed(&sprite, size, &standing);
-    let [least, most] = reach_of_a_sprite(&sprite, size);
+    let quad = quad_of(&sprite, 0.25, &Slices::default(), 0);
+    let (at, turned) = sprite_placed(&sprite, quad, &standing);
+    let [least, most] = reach_of_a_sprite(quad);
 
     let feet = at + (turned * Vec3::new(0.0, -0.5, 0.0)).as_dvec3();
 
@@ -697,4 +704,145 @@ fn a_turned_or_mirrored_tile_reads_its_picture_so_and_lights_its_relief_the_same
             );
         }
     }
+}
+
+fn slices_of_feet() -> Slices {
+    Slices {
+        size: [10, 20],
+        each: vec![Slice {
+            name: "feet".to_owned(),
+            keys: vec![
+                SliceKey {
+                    frame: 1,
+                    pivot: Some([2, 20]),
+                },
+                SliceKey {
+                    frame: 2,
+                    pivot: Some([10, 10]),
+                },
+            ],
+        }],
+    }
+}
+
+fn on_its_feet() -> Sprite {
+    Sprite {
+        high: Some(2.0),
+        pivot_of: "feet".to_owned(),
+        ..Sprite::default()
+    }
+}
+
+#[test]
+fn a_sprite_stands_on_the_pivot_of_the_frame_shown_mirrored_as_it_is_and_on_its_shares_where_none()
+{
+    let slices = slices_of_feet();
+    let pivot_of = |sprite: &Sprite, frame| quad_of(sprite, 0.5, &slices, frame).pivot;
+    let flipped = Sprite {
+        flips_across: true,
+        flips_up: true,
+        ..on_its_feet()
+    };
+    let of_no_slice = Sprite {
+        pivot_of: "tail".to_owned(),
+        pivot_across: 0.25,
+        ..on_its_feet()
+    };
+
+    assert_eq!(pivot_of(&on_its_feet(), 0), Vec2::new(0.5, 0.5));
+    assert_eq!(pivot_of(&on_its_feet(), 1), Vec2::new(0.2, 0.0));
+    assert_eq!(pivot_of(&on_its_feet(), 5), Vec2::new(1.0, 0.5));
+    assert_eq!(pivot_of(&flipped, 1), Vec2::new(0.8, 1.0));
+    assert_eq!(pivot_of(&of_no_slice, 2), Vec2::new(0.25, 0.5));
+}
+
+#[test]
+fn what_is_drawn_what_is_picked_and_what_breaks_lie_in_one_place() {
+    let slices = slices_of_feet();
+    let sprite = Sprite {
+        flips_across: true,
+        ..on_its_feet()
+    };
+    let standing = standing_at(DVec3::new(3.0, 4.0, 0.0));
+    let cut = PictureCut::of(
+        &sprite,
+        Parting {
+            pieces: 4,
+            seed: 1,
+            further: None,
+        },
+    );
+
+    for frame in 0..4 {
+        let quad = quad_of(&sprite, 0.5, &slices, frame);
+        let (at, turned) = sprite_placed(&sprite, quad, &standing);
+        let [least, most] = reach_of_a_sprite(quad);
+
+        let drawn = [Vec3::new(-0.5, -0.5, 0.0), Vec3::new(0.5, 0.5, 0.0)]
+            .map(|corner| at + (turned * corner).as_dvec3() - standing.at);
+
+        assert!((drawn[0] - least.as_dvec3()).length() < 1e-5, "{frame}");
+        assert!((drawn[1] - most.as_dvec3()).length() < 1e-5, "{frame}");
+        assert_eq!(
+            cut.reach(0.5, &slices, frame),
+            [least, most].map(Vec3::truncate)
+        );
+    }
+}
+
+#[test]
+fn a_loose_picture_is_told_by_what_is_found_in_it_and_is_shown_whole_where_it_cannot_be() {
+    let scratch = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tmp")
+        .join(format!("loose-{}", std::process::id()));
+
+    fs::create_dir_all(&scratch).expect("a folder");
+
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, 8, 2);
+
+    encoder.set_color(png::ColorType::GrayscaleAlpha);
+
+    let mut writer = encoder.write_header().expect("a header");
+    let texels: Vec<u8> = (0..16)
+        .flat_map(|at| {
+            [
+                255,
+                if [0, 1, 5].contains(&(at % 8)) {
+                    255
+                } else {
+                    0
+                },
+            ]
+        })
+        .collect();
+
+    writer.write_image_data(&texels).expect("texels");
+    drop(writer);
+
+    fs::write(scratch.join("loose.png"), bytes).expect("a file");
+    fs::write(scratch.join("broken.png"), b"no picture").expect("a file");
+
+    let written = Sheet {
+        columns: 7,
+        rows: 7,
+    };
+    let mut refused = 0;
+
+    let mut in_frames = |file: &str| {
+        InFrames::of_the_picture(
+            (file, true),
+            written,
+            |file| Some(scratch.join(file)),
+            |_| refused += 1,
+        )
+    };
+
+    let found = in_frames("loose.png");
+    let whole = in_frames("broken.png");
+
+    assert_eq!((found.frames, found.is_loose), (2, true));
+    assert_eq!(found.sheet.frames(), 2);
+    assert_eq!((whole.sheet, whole.is_loose, refused), (written, false, 1));
 }

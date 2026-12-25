@@ -261,6 +261,10 @@ A mesh with a hierarchy is read a page at a time, coarsest first (`streaming.md`
   palette, on which the `png` crate panics.
 - Tags are part of `ReadAs` (`Tags`, `color.md`) and of the name only where they change something (`tag_of_its_colours`);
   `flags_of` holds space and cells.
+- **A loose sheet** (`loose_sheet.rs`, `2d.md`) is found from the alpha of the colour and laid as an even grid before anything
+  else sees it, normals and glow by the same boxes. Its name holds the colour's bytes (`name_of_a_loose_texture`), so a file
+  read loose and not are two entries, and no side is held to (`most_across`). Exports and packs cook it so
+  (`Pictured::laid_by`).
 - A DDS is taken as is; tiles and frames are unfolded and given our levels (`unfolded_for`, `2d.md`), named so (`is_in_blocks`).
 - KTX2 (`ktx2.rs`): BC5 and BC7 as is; BC1, 3, 4 (`Older`) and Basis are unfolded to pixels and cooked, since direct Basis
   transcode loses more and brings wrongly halved levels. zstd levels unpack to the exact length. Cubes, layers, depths, other
@@ -276,7 +280,9 @@ A mesh with a hierarchy is read a page at a time, coarsest first (`streaming.md`
     frames (`Bound`), since one packed cel may be linked from every frame.
   - What is seen and cannot be shown rightly is refused by name (`Unsupported::AsepriteBlend` and its neighbours: tiles in another
     file, pixels that are not square); on a hidden layer it hinders nothing. Profiles but sRGB are read as sRGB and said
-    (`Misread::ProfileOfAseprite`). Slices are not read.
+    (`Misread::ProfileOfAseprite`).
+  - Of slices only the pivots by key are kept (`Slices`); 9-patches are passed over. `MOST_SLICES` and `MOST_SLICE_KEYS` bound
+    them before memory.
 
 ### Pictures of a whole sky
 

@@ -22,6 +22,7 @@ use crate::{
     dds,
     error::{Error, Result},
     ktx2::{self, Held},
+    loose_sheet::LooseSheet,
     picture::{Coloured, Picture, decoded, size_of_a_picture},
     stored::Kind,
 };
@@ -521,7 +522,48 @@ fn held_in(bytes: &[u8], cells: Cells, tags: Tags) -> Result<Held> {
     }
 }
 
+const FACING_STRAIGHT_OUT: [u8; 4] = [128, 128, 255, 255];
+
+fn clear_of(role: Role) -> [u8; 4] {
+    match role {
+        Role::Normal => FACING_STRAIGHT_OUT,
+        Role::Colour
+        | Role::CutColour { .. }
+        | Role::RoughnessAndMetalness
+        | Role::Occlusion
+        | Role::Data => [0; 4],
+    }
+}
+
+fn held_loose(bytes: &[u8], colour: &[u8], role: Role, tags: Tags) -> Result<Held> {
+    let loose = LooseSheet::of_a_source(colour)?;
+
+    if is_in_blocks(bytes) {
+        return Err(Error::LooseSheetInBlocks);
+    }
+
+    let Coloured { picture, colours } = pictured(bytes, tags)?;
+
+    Ok(Held::Picture(Coloured {
+        picture: loose.laid(&picture, clear_of(role))?,
+        colours,
+    }))
+}
+
 impl Texture {
+    pub fn from_a_loose_sheet(
+        bytes: &[u8],
+        colour: &[u8],
+        read_as: impl Into<ReadAs>,
+    ) -> Result<Self> {
+        let read_as = read_as.into();
+        let tags = heeded(read_as);
+
+        let held = held_loose(bytes, colour, read_as.role, tags)?;
+
+        Ok(Self::of_held(held, read_as, tags, None))
+    }
+
     pub fn from_source(bytes: &[u8], read_as: impl Into<ReadAs>) -> Result<Self> {
         Self::from_source_over(bytes, read_as, None)
     }
@@ -532,10 +574,15 @@ impl Texture {
         over: Option<Over<'_>>,
     ) -> Result<Self> {
         let read_as = read_as.into();
-        let role = read_as.role;
         let tags = heeded(read_as);
 
         let held = held_in(bytes, read_as.cells, tags)?;
+
+        Ok(Self::of_held(held, read_as, tags, over))
+    }
+
+    fn of_held(held: Held, read_as: ReadAs, tags: Tags, over: Option<Over<'_>>) -> Self {
+        let role = read_as.role;
 
         let given = match &held {
             Held::Blocks(texture) if matches!(read_as.cells, Cells::Adjoining(_)) => texture
@@ -554,7 +601,7 @@ impl Texture {
             held => held,
         };
 
-        Ok(match held {
+        match held {
             Held::Blocks(texture) => {
                 let mut texture = Self {
                     coding: role.coding_of_blocks(texture.coding),
@@ -595,7 +642,7 @@ impl Texture {
 
                 Self { colours, ..cooked }
             }
-        })
+        }
     }
 
     pub(crate) fn held_to(self, most: u32, role: Role) -> Self {

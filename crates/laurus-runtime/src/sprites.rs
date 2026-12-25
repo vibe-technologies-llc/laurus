@@ -23,7 +23,9 @@ use bevy_ecs::{
     world::World as Entities,
 };
 use glam::{DVec3, Mat3, Vec2, Vec3};
-use laurus_asset::{Cells, Cover, Cutout, Laid, Library, ReadAs, Role, Tags, Texture, Wanted};
+use laurus_asset::{
+    Cells, Cover, Cutout, Laid, Library, ReadAs, Role, Slices, Tags, Texture, Wanted,
+};
 use laurus_core::{Besides, Filter, span};
 use laurus_physics::Breaks;
 use laurus_platform::Size;
@@ -89,6 +91,7 @@ struct Dress {
     tint: [u32; 3],
     nits: u32,
     nearest: bool,
+    loose: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,6 +99,7 @@ struct Look {
     dress: Dress,
     flips: [bool; 2],
     sheet: Sheet,
+    pivot_of: String,
     breaks: Option<PictureCut>,
 }
 
@@ -107,6 +111,8 @@ pub struct PictureCut {
     sheet: Sheet,
     metres: [Option<u32>; 2],
     pivot: [u32; 2],
+    pivot_of: String,
+    loose: bool,
     parting: Parting,
 }
 
@@ -122,6 +128,7 @@ struct Worn {
     pieces: Vec<Vec<Option<DrawnPiece>>>,
     parcel: ParcelId,
     proportions: f32,
+    slices: Arc<Slices>,
     has: [bool; 3],
 }
 
@@ -168,7 +175,16 @@ struct Tiled {
     shown_until_held: Option<Box<Self>>,
 }
 
-type Kept = BTreeMap<(String, Use, Cells, Tags), Option<Arc<Texture>>>;
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Read {
+    file: String,
+    used: Use,
+    cells: Cells,
+    tags: Tags,
+    laid_by: Option<String>,
+}
+
+type Kept = BTreeMap<Read, Option<Arc<Texture>>>;
 
 struct Dresser {
     library: Library,
@@ -193,6 +209,7 @@ enum Brought {
         cut: Vec<CutFrame>,
         parcel: Parcel,
         proportions: f32,
+        slices: Arc<Slices>,
         has: [bool; 3],
     },
     Chunks {
@@ -219,6 +236,7 @@ pub struct Sprites {
     coming: Vec<Coming>,
     seen: Vec<Seen>,
     missing: BTreeSet<String>,
+    unknown_slices: BTreeSet<(String, String)>,
     written_again: Receiver<String>,
     wanted: Wanted,
 }
@@ -252,16 +270,20 @@ impl Dress {
             tint: tint.map(f32::to_bits),
             nits: nits.to_bits(),
             nearest,
+            loose: false,
         }
     }
 
     fn of_a_sprite(sprite: &Sprite) -> Self {
-        Self::of(
-            [&sprite.picture, &sprite.normals, &sprite.glow],
-            sprite.tint,
-            sprite.nits,
-            sprite.nearest,
-        )
+        Self {
+            loose: sprite.loose,
+            ..Self::of(
+                [&sprite.picture, &sprite.normals, &sprite.glow],
+                sprite.tint,
+                sprite.nits,
+                sprite.nearest,
+            )
+        }
     }
 
     fn of_a_tilemap(tilemap: &Tilemap) -> Self {
@@ -295,34 +317,48 @@ impl PictureCut {
             sheet: Sheet::of(sprite),
             metres: [sprite.wide, sprite.high].map(|metres| metres.map(f32::to_bits)),
             pivot: [sprite.pivot_across, sprite.pivot_up].map(f32::to_bits),
+            pivot_of: sprite.pivot_of.clone(),
+            loose: sprite.loose,
             parting,
         }
     }
 
-    fn reach(&self, proportions: f32) -> [Vec2; 2] {
+    fn reach(&self, proportions: f32, slices: &Slices, frame: u32) -> [Vec2; 2] {
         let [wide, high] = self.metres.map(|metres| metres.map(f32::from_bits));
         let [pivot_across, pivot_up] = self.pivot.map(f32::from_bits);
+        let [flips_across, flips_up] = self.flips;
 
         let sprite = Sprite {
             wide,
             high,
             pivot_across,
             pivot_up,
+            pivot_of: self.pivot_of.clone(),
+            flips_across,
+            flips_up,
             ..Sprite::default()
         };
 
-        reach_of_a_sprite(&sprite, size_of_a_sprite(&sprite, proportions)).map(Vec3::truncate)
+        reach_of_a_sprite(quad_of(&sprite, proportions, slices, frame)).map(Vec3::truncate)
     }
 
+    #[cfg(test)]
     pub fn in_pieces(
         &self,
         proportions: f32,
         shows: impl Fn(Vec2) -> bool,
     ) -> Option<Arc<FlatPieces>> {
-        let cutout = Cutout::pictured(
-            self.reach(proportions).map(|corner| corner.to_array()),
-            |shares| shows(shares.into()),
-        );
+        self.in_pieces_reaching(self.reach(proportions, &Slices::default(), 0), shows)
+    }
+
+    fn in_pieces_reaching(
+        &self,
+        reach: [Vec2; 2],
+        shows: impl Fn(Vec2) -> bool,
+    ) -> Option<Arc<FlatPieces>> {
+        let cutout = Cutout::pictured(reach.map(|corner| corner.to_array()), |shares| {
+            shows(shares.into())
+        });
 
         FlatPieces::of(&cutout, self.parting)
             .inspect_err(|why| {
@@ -343,6 +379,7 @@ impl Look {
             dress: Dress::of_a_sprite(sprite),
             flips: [sprite.flips_across, sprite.flips_up],
             sheet: Sheet::of(sprite),
+            pivot_of: sprite.pivot_of.clone(),
             breaks: asunder.map(|asunder| PictureCut::of(sprite, asunder.parting())),
         }
     }
@@ -465,16 +502,23 @@ pub fn whose(entity: Entity, chunk: u32) -> u64 {
 pub fn pictures_of_a_sprite(
     sprite: &Sprite,
     found: impl FnOnce(&str) -> Option<PathBuf>,
-) -> [(&str, ReadAs); 3] {
-    let InFrames { sheet, .. } =
-        InFrames::of_the_picture(&sprite.picture, Sheet::of(sprite), found);
+) -> ([(&str, ReadAs); 3], Option<&str>) {
+    let InFrames {
+        sheet, is_loose, ..
+    } = InFrames::of_the_picture(
+        (&sprite.picture, sprite.loose),
+        Sheet::of(sprite),
+        found,
+        |_| {},
+    );
     let cells = cells_of_a_sheet(sprite.nearest, sheet);
+    let pictures = [
+        (&sprite.picture[..], Use::Colour.in_cells(cells)),
+        (&sprite.normals[..], Use::Relief.in_cells(cells)),
+        (&sprite.glow[..], Use::Glow.in_cells(cells)),
+    ];
 
-    [
-        (&sprite.picture, Use::Colour.in_cells(cells)),
-        (&sprite.normals, Use::Relief.in_cells(cells)),
-        (&sprite.glow, Use::Glow.in_cells(cells)),
-    ]
+    (pictures, is_loose.then_some(&sprite.picture[..]))
 }
 
 pub fn pictures_of_a_tilemap(tilemap: &Tilemap) -> [(&str, ReadAs); 3] {
@@ -496,24 +540,42 @@ pub fn size_of_a_sprite(sprite: &Sprite, proportions: f32) -> Vec2 {
     }
 }
 
-pub fn sprite_placed(sprite: &Sprite, size: Vec2, standing: &Standing) -> (DVec3, Mat3) {
-    let offset = Vec3::new(
-        (0.5 - sprite.pivot_across) * size.x,
-        (0.5 - sprite.pivot_up) * size.y,
-        0.0,
-    );
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quad {
+    pub size: Vec2,
+    pub pivot: Vec2,
+}
+
+pub fn quad_of(sprite: &Sprite, proportions: f32, slices: &Slices, frame: u32) -> Quad {
+    let of_a_slice = (!sprite.pivot_of.is_empty())
+        .then(|| slices.pivot(&sprite.pivot_of, frame))
+        .flatten()
+        .map(|[across, up]| {
+            let flipped = |share: f32, flips: bool| if flips { 1.0 - share } else { share };
+
+            Vec2::new(
+                flipped(across, sprite.flips_across),
+                flipped(up, sprite.flips_up),
+            )
+        });
+
+    Quad {
+        size: size_of_a_sprite(sprite, proportions),
+        pivot: of_a_slice.unwrap_or_else(|| Vec2::new(sprite.pivot_across, sprite.pivot_up)),
+    }
+}
+
+pub fn sprite_placed(sprite: &Sprite, quad: Quad, standing: &Standing) -> (DVec3, Mat3) {
+    let offset = ((Vec2::splat(0.5) - quad.pivot) * quad.size).extend(0.0);
 
     (
         layered(standing.point(offset), sprite.layer),
-        standing.turned * Mat3::from_diagonal(size.extend(1.0)),
+        standing.turned * Mat3::from_diagonal(quad.size.extend(1.0)),
     )
 }
 
-pub fn reach_of_a_sprite(sprite: &Sprite, size: Vec2) -> [Vec3; 2] {
-    let size = size.extend(0.0);
-    let pivot = Vec3::new(sprite.pivot_across, sprite.pivot_up, 0.0);
-
-    [-pivot * size, (Vec3::new(1.0, 1.0, 0.0) - pivot) * size]
+pub fn reach_of_a_sprite(Quad { size, pivot }: Quad) -> [Vec3; 2] {
+    [-pivot, Vec2::ONE - pivot].map(|shares| (shares * size).extend(0.0))
 }
 
 fn cover_of(texture: &Texture, sheet: Sheet) -> Option<Cover> {
@@ -525,12 +587,24 @@ fn cover_of(texture: &Texture, sheet: Sheet) -> Option<Cover> {
 }
 
 impl Dresser {
-    fn picture(&self, file: &str, used: Use, (cells, tags): (Cells, Tags)) -> Option<Arc<Texture>> {
+    fn picture(
+        &self,
+        file: &str,
+        used: Use,
+        (cells, tags): (Cells, Tags),
+        laid_by: Option<&str>,
+    ) -> Option<Arc<Texture>> {
         if file.is_empty() {
             return None;
         }
 
-        let key = (file.to_owned(), used, cells, tags);
+        let key = Read {
+            file: file.to_owned(),
+            used,
+            cells,
+            tags,
+            laid_by: laid_by.map(str::to_owned),
+        };
 
         if let Some(kept) = self.kept.lock().get(&key) {
             return kept.clone();
@@ -538,16 +612,23 @@ impl Dresser {
 
         self.eye.on(file);
 
+        let read_as = ReadAs {
+            tags,
+            ..used.in_cells(cells)
+        };
         let read = self.roots.found(file).and_then(|path| {
-            self.library
-                .picture(
-                    &path,
-                    ReadAs {
-                        tags,
-                        ..used.in_cells(cells)
-                    },
-                )
-                .map_err(|source| Error::Asset { source })
+            let cooked = match laid_by {
+                Some(colour) => {
+                    let colour = self.roots.found(colour)?;
+
+                    self.library
+                        .picture_of_a_loose_sheet(&path, &colour, read_as)
+                }
+
+                None => self.library.picture(&path, read_as),
+            };
+
+            cooked.map_err(|source| Error::Asset { source })
         });
 
         let texture = match read {
@@ -569,11 +650,16 @@ impl Dresser {
         texture
     }
 
-    fn pictures(&self, dress: &Dress, cells: Cells) -> ([Option<Arc<Texture>>; 3], Option<Laid>) {
+    fn pictures(
+        &self,
+        dress: &Dress,
+        cells: Cells,
+        laid_by: Option<&str>,
+    ) -> ([Option<Arc<Texture>>; 3], Option<Laid>) {
         let read_in = |cells| {
             dress
                 .pictures()
-                .map(|(file, used)| self.picture(file, used, (cells, Tags::Heeded)))
+                .map(|(file, used)| self.picture(file, used, (cells, Tags::Heeded), laid_by))
         };
         let pictures = read_in(cells);
         let [colour, relief, glow] = &pictures;
@@ -596,7 +682,7 @@ impl Dresser {
         &self,
         dress: &Dress,
         ([colour, relief, glow], laid): ([Option<Arc<Texture>>; 3], Option<Laid>),
-        cells: Cells,
+        (cells, laid_by): (Cells, Option<&str>),
     ) -> [Option<Arc<Texture>>; 3] {
         let colours =
             |texture: &Option<Arc<Texture>>| texture.as_deref().map(|texture| texture.colours);
@@ -615,7 +701,7 @@ impl Dresser {
             cells.without_room()
         };
         let in_the_working_space =
-            |file, used| self.picture(file, used, (cells, Tags::IntoTheWorkingSpace));
+            |file, used| self.picture(file, used, (cells, Tags::IntoTheWorkingSpace), laid_by);
 
         [
             in_the_working_space(&dress.picture, Use::Colour),
@@ -625,18 +711,20 @@ impl Dresser {
     }
 
     fn forgets(&self, file: &str) {
-        self.kept.lock().retain(|(kept, ..), _| kept != file);
+        self.kept
+            .lock()
+            .retain(|kept, _| kept.file != file && kept.laid_by.as_deref() != Some(file));
     }
 
     fn dressed(
         &self,
         loader: &mut Loader,
         dress: &Dress,
-        (apart, cells): (Apart, Cells),
+        (apart, cells, laid_by): (Apart, Cells, Option<&str>),
     ) -> laurus_render::Result<Dressed> {
-        let (pictures, laid) = self.pictures(dress, cells);
+        let (pictures, laid) = self.pictures(dress, cells, laid_by);
 
-        let [colour, relief, glow] = self.in_one_space(dress, (pictures, laid), cells);
+        let [colour, relief, glow] = self.in_one_space(dress, (pictures, laid), (cells, laid_by));
 
         let colours_in = colour
             .as_deref()
@@ -714,17 +802,32 @@ impl Dresser {
     }
 
     fn frames_of(&self, look: &Look) -> InFrames {
-        InFrames::of_the_picture(&look.dress.picture, look.sheet, |file| {
-            self.eye.on(file);
-            self.roots.found(file).ok()
-        })
+        InFrames::of_the_picture(
+            (&look.dress.picture, look.dress.loose),
+            look.sheet,
+            |file| {
+                self.eye.on(file);
+                self.roots.found(file).ok()
+            },
+            |why| {
+                tracing::warn!(
+                    why = &why as &dyn std::error::Error,
+                    file = look.dress.picture,
+                    "the frames of a loose sheet are not found, and the picture is shown whole"
+                );
+            },
+        )
     }
 
     fn look(&self, look: &Look, mut loader: Loader) -> laurus_render::Result<Brought> {
         let InFrames {
             sheet,
             frames: frames_drawn,
+            is_loose,
+            slices,
         } = self.frames_of(look);
+        let laid_by = is_loose.then_some(look.dress.picture.as_str());
+
         let Dressed {
             material,
             colour,
@@ -734,7 +837,7 @@ impl Dresser {
         } = self.dressed(
             &mut loader,
             &look.dress,
-            (look.apart(sheet), look.cells(sheet)),
+            (look.apart(sheet), look.cells(sheet), laid_by),
         )?;
 
         let (size, inset) = colour.as_deref().map_or(([1, 1], 0.0), |texture| {
@@ -776,26 +879,25 @@ impl Dresser {
                 let cover = colour
                     .as_deref()
                     .and_then(|texture| cover_of(texture, sheet));
-                let [least, most] = cut.reach(proportions);
-
                 (0..frames_drawn)
                     .into_par_iter()
                     .map_init(
                         || span("cut a sprite into pieces"),
                         |_, frame| {
                             let read = read_across(frame);
+                            let reach = cut.reach(proportions, &slices, frame);
                             let shows = |shares: Vec2| {
                                 cover.as_ref().is_none_or(|cover| {
                                     cover.alpha_at(read.at(shares)) >= CUT_BELOW
                                 })
                             };
 
-                            (read, cut.in_pieces(proportions, shows))
+                            (read, reach, cut.in_pieces_reaching(reach, shows))
                         },
                     )
                     .collect::<Vec<_>>()
                     .into_iter()
-                    .map(|(read, pieces)| {
+                    .map(|(read, [least, most], pieces)| {
                         let dressed =
                             |at: Vec2| (read.tangent(), read.at((at - least) / (most - least)));
                         let drawn = pieces
@@ -816,6 +918,7 @@ impl Dresser {
             cut,
             parcel: loader.parcel()?,
             proportions,
+            slices,
             has,
         })
     }
@@ -841,7 +944,7 @@ impl Dresser {
         } = self.dressed(
             &mut loader,
             &Dress::of_a_tilemap(asked),
-            (apart, cells_of_a_tileset(asked)),
+            (apart, cells_of_a_tileset(asked), None),
         )?;
         let [wide, high] = tileset
             .as_ref()
@@ -1158,6 +1261,7 @@ impl Sprites {
             coming: Vec::new(),
             seen: Vec::new(),
             missing: BTreeSet::new(),
+            unknown_slices: BTreeSet::new(),
             written_again,
             wanted,
         }
@@ -1501,6 +1605,7 @@ impl Sprites {
                     cut,
                     parcel,
                     proportions,
+                    slices,
                     has,
                 },
             ) => {
@@ -1527,11 +1632,25 @@ impl Sprites {
                     Arc::make_mut(&mut self.pictures_cut).insert(cut.clone(), whole);
                 }
 
+                if !look.pivot_of.is_empty()
+                    && slices.named(&look.pivot_of).is_none()
+                    && self
+                        .unknown_slices
+                        .insert((look.dress.picture.clone(), look.pivot_of.clone()))
+                {
+                    tracing::warn!(
+                        file = look.dress.picture,
+                        slice = look.pivot_of,
+                        "a sprite stands on the pivot of a slice its picture does not have, so its pivot shares hold"
+                    );
+                }
+
                 let worn = Worn {
                     frames,
                     pieces,
                     parcel,
                     proportions,
+                    slices,
                     has,
                 };
 
@@ -1625,7 +1744,11 @@ impl Sprites {
 
             None => (
                 *worn.frames.get(sprite.frame as usize)?,
-                sprite_placed(sprite, size_of_a_sprite(sprite, worn.proportions), standing),
+                sprite_placed(
+                    sprite,
+                    quad_of(sprite, worn.proportions, &worn.slices, sprite.frame),
+                    standing,
+                ),
             ),
         };
 
@@ -1733,11 +1856,15 @@ impl Sprites {
         }
 
         let proportions = worn.map_or(1.0, |worn| worn.proportions);
+        let none = Slices::default();
+        let slices = worn.map_or(&none, |worn| &*worn.slices);
 
-        Some(reach_of_a_sprite(
+        Some(reach_of_a_sprite(quad_of(
             sprite,
-            size_of_a_sprite(sprite, proportions),
-        ))
+            proportions,
+            slices,
+            sprite.frame,
+        )))
     }
 }
 

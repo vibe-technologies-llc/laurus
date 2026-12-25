@@ -48,6 +48,7 @@ const PICTURES: &[&str] = &[
     "a_webp_of_any_bytes_is_a_picture_or_refused",
 ];
 const ASEPRITES: &[&str] = &["an_aseprite_of_any_bytes_is_a_picture_or_refused"];
+const LOOSE_SHEETS: &[&str] = &["a_loose_sheet_of_any_picture_is_cut_apart_or_refused"];
 const RADIANCES: &[&str] = &["a_radiance_file_of_any_bytes_is_a_sky_or_refused"];
 const OPENEXRS: &[&str] = &["an_openexr_file_of_any_bytes_is_a_sky_or_refused"];
 const PROFILES: &[&str] = &["a_profile_of_any_bytes_is_a_space_of_finite_colours_or_told_why_not"];
@@ -297,6 +298,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["a_file_of_any_name_in_a_library_is_ours_only_as_we_name_them"]),
     ),
     ("laurus-asset/src/library/sounds.rs", TriedBy(KEPT_SOUNDS)),
+    ("laurus-asset/src/loose_sheet.rs", TriedBy(LOOSE_SHEETS)),
     ("laurus-asset/src/model.rs", TriedBy(MODELS)),
     ("laurus-asset/src/model/pages.rs", TriedBy(PRESSED)),
     ("laurus-asset/src/pack.rs", TriedBy(STORED)),

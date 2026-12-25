@@ -1049,11 +1049,13 @@ crate::part! {
         high: Option<f32> = None, Kind::number(1e-3, 1e5, "m"), "How high it is, in metres; nothing follows the picture.";
         pivot_across: f32 = 0.5, SHARE, "Where across it stands on its place, from 0 at the left to 1 at the right.";
         pivot_up: f32 = 0.5, SHARE, "Where up it stands on its place, from 0 at the bottom to 1 at the top.";
+        pivot_of: String = String::new(), Kind::Text, "The name of a slice of a file of Aseprite whose pivot it stands on, frame by frame; empty, or where the slice gives none, the two shares hold.";
         flips_across: bool = false, Kind::Flag, "Whether it is mirrored from left to right.";
         flips_up: bool = false, Kind::Flag, "Whether it is mirrored from top to bottom.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
+        loose: bool = false, Kind::Flag, "Whether the frames of the picture lie anywhere in it and are found by what is clear between them; columns and rows are then not read, and a file of Aseprite does not heed it.";
         columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across; a file of Aseprite says so itself.";
         rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down; a file of Aseprite says so itself.";
         frame: u32 = 0, FRAME, "Which frame of the sheet it shows, counted along the rows.";
@@ -1066,10 +1068,11 @@ crate::part! {
             high as "Height",
             pivot_across as "Pivot across",
             pivot_up as "Pivot up",
+            pivot_of as "Pivot of slice",
             flips_across as "Flip across",
             flips_up as "Flip up",
         ]
-        "Sheet" [columns, rows, frame]
+        "Sheet" [loose as "Loose sheet", columns, rows, frame]
     }
 }
 

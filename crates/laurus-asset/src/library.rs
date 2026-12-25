@@ -16,7 +16,7 @@ use laurus_core::{Further, Through, span};
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
     along::{Draws, Part},
-    aseprite::Film,
+    aseprite::{Film, is_aseprite},
     breaking::{Cutting, chipped},
     cells::{Cells, ReadAs, Tags},
     error::{Error, Result},
@@ -25,6 +25,7 @@ use crate::{
         CUT_AS, MODELS, MODELS_COOKED_AS, PANORAMAS, PANORAMAS_COOKED_AS, PICTURES, PORTRAITS,
         PORTRAITS_DRAWN_AS, SURFACES, SURFACES_WORKED_AS, Shelf, TEXTURES, TEXTURES_COOKED_AS,
     },
+    loose_sheet::LooseSheet,
     model::{
         BYTES_OF_A_NAME, Model,
         pages::{Begun, HowFar},
@@ -161,6 +162,20 @@ fn name_of_a_texture(
     named(kind, TEXTURES_COOKED_AS, &parts)
 }
 
+fn name_of_a_loose_texture(source: &[u8], read_as: ReadAs, colour: &[u8]) -> [u8; BYTES_OF_A_NAME] {
+    let role = read_as.role.tag();
+    let cells = read_as.cells.laid_by_a_colour();
+    let colours = read_as.tag_of_its_colours(source);
+
+    let parts: Vec<&[u8]> = [&role[..], &cells[..], colour]
+        .into_iter()
+        .chain(colours)
+        .chain([source])
+        .collect();
+
+    named(b"texture of a loose sheet", TEXTURES_COOKED_AS, &parts)
+}
+
 fn name_of_a_panorama(source: &[u8]) -> [u8; BYTES_OF_A_NAME] {
     named(b"panorama", PANORAMAS_COOKED_AS, &[source])
 }
@@ -212,6 +227,10 @@ pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
 
 pub fn film_at(path: &Path) -> Result<Film> {
     Film::read(&source_of_a_picture(path)?)
+}
+
+pub fn loose_at(path: &Path) -> Result<LooseSheet> {
+    LooseSheet::of_a_source(&source_of_a_picture(path)?)
 }
 
 pub fn sky_shown(path: &Path) -> Result<Picture> {
@@ -558,6 +577,29 @@ impl Library {
         })
     }
 
+    pub fn picture_of_a_loose_sheet(
+        &self,
+        path: &Path,
+        colour: &Path,
+        read_as: impl Into<ReadAs>,
+    ) -> Result<Cooked<Texture>> {
+        let Cooked {
+            name,
+            unheld,
+            made,
+            tidied,
+            it,
+        } = self.levels_of_a_loose_sheet(path, colour, read_as, WHOLE)?;
+
+        Ok(Cooked {
+            name,
+            unheld,
+            made,
+            tidied,
+            it: it.into(),
+        })
+    }
+
     pub fn picture(&self, path: &Path, read_as: impl Into<ReadAs>) -> Result<Cooked<Texture>> {
         let Cooked {
             name,
@@ -619,7 +661,21 @@ impl Library {
         read_as: impl Into<ReadAs>,
         since: Since,
     ) -> Result<Cooked<Levels>> {
-        self.levels_cooked_of(path, read_as.into(), None, since)
+        self.levels_cooked_of(path, (read_as.into(), None, None), since)
+    }
+
+    pub fn levels_of_a_loose_sheet(
+        &self,
+        path: &Path,
+        colour: &Path,
+        read_as: impl Into<ReadAs>,
+        since: Since,
+    ) -> Result<Cooked<Levels>> {
+        let colour = source_of_a_picture(colour)?;
+
+        let colour = (!is_aseprite(&colour)).then_some(&colour[..]);
+
+        self.levels_cooked_of(path, (read_as.into(), None, colour), since)
     }
 
     pub fn levels_of_a_finish(
@@ -634,7 +690,11 @@ impl Library {
             bumps,
         };
 
-        self.levels_cooked_of(path, Role::RoughnessAndMetalness.into(), Some(over), since)
+        self.levels_cooked_of(
+            path,
+            (Role::RoughnessAndMetalness.into(), Some(over), None),
+            since,
+        )
     }
 
     fn most_across(
@@ -664,14 +724,19 @@ impl Library {
     fn levels_cooked_of(
         &self,
         path: &Path,
-        read_as: ReadAs,
-        over: Option<Over<'_>>,
+        (read_as, over, colour): (ReadAs, Option<Over<'_>>, Option<&[u8]>),
         since: Since,
     ) -> Result<Cooked<Levels>> {
         let source = source_of_a_picture(path)?;
-        let as_it_is = name_of_a_texture(&source, read_as, over);
+        let as_it_is = colour.map_or_else(
+            || name_of_a_texture(&source, read_as, over),
+            |colour| name_of_a_loose_texture(&source, read_as, colour),
+        );
 
-        let most = self.most_across(path, (&source, read_as), &as_it_is);
+        let most = colour.map_or_else(
+            || self.most_across(path, (&source, read_as), &as_it_is),
+            |_| None,
+        );
         let name = most.map_or(as_it_is, |most| name_held_to(&as_it_is, most));
 
         let told = |cooked| Cooked {
@@ -702,7 +767,15 @@ impl Library {
                         );
                     }
 
-                    cooked_texture(&source, read_as, (over, most))?
+                    match colour {
+                        Some(colour) => {
+                            let _cooks = span("cook a texture");
+
+                            Texture::from_a_loose_sheet(&source, colour, read_as)?
+                        }
+
+                        None => cooked_texture(&source, read_as, (over, most))?,
+                    }
                 },
             },
         };
@@ -799,7 +872,9 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use super::{TEXTURES_COOKED_AS, name_of_a_model, name_of_a_texture, named};
+    use super::{
+        TEXTURES_COOKED_AS, name_of_a_loose_texture, name_of_a_model, name_of_a_texture, named,
+    };
     use crate::{
         cells::{Cells, ReadAs},
         texture::Role,
@@ -827,6 +902,29 @@ mod tests {
         ];
 
         assert_eq!(names[0], before_cells);
+
+        for (at, one) in names.iter().enumerate() {
+            assert!(!names[at + 1..].contains(one), "{at}");
+        }
+    }
+
+    #[test]
+    fn a_loose_sheet_is_kept_apart_from_the_same_file_read_as_it_is() {
+        let read_as = |cells| ReadAs {
+            role: Role::Colour,
+            cells,
+            ..Role::Colour.into()
+        };
+        let whole = name_of_a_texture(b"a picture", read_as(Cells::Whole), None);
+        let loose = |cells, colour| name_of_a_loose_texture(b"a picture", read_as(cells), colour);
+
+        let names = [
+            whole,
+            loose(Cells::Whole, b"a picture"),
+            loose(Cells::Whole, b"another colour"),
+            loose(Cells::Frames([2, 1]), b"a picture"),
+            loose(Cells::Adjoining([2, 1]), b"a picture"),
+        ];
 
         for (at, one) in names.iter().enumerate() {
             assert!(!names[at + 1..].contains(one), "{at}");

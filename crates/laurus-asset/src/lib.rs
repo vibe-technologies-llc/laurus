@@ -17,6 +17,7 @@ mod fuzzed;
 mod gltf;
 mod ktx2;
 mod library;
+mod loose_sheet;
 mod model;
 mod obj;
 mod pack;
@@ -42,7 +43,7 @@ pub use crate::{
         Skin as SkinAlong, Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong,
         row_along,
     },
-    aseprite::{Amiss, Bound, Film, Goes, Tag},
+    aseprite::{Amiss, Bound, Film, Goes, Slice, SliceKey, Slices, Tag},
     blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     brought::{
@@ -52,9 +53,10 @@ pub use crate::{
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
     library::{
-        COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, sky_shown,
+        COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, loose_at, sky_shown,
         sounds::{SoundCut, SoundKept, SoundOnItsShelf, Uncooked},
     },
+    loose_sheet::{FrameArea, LooseSheet},
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Coat, Cut, Edged, Follows, Grain, InLevels, Inside, Lamp,
         Light, MOST_CHIPS, MOST_CHIPS_IN_ALL, Material, Mesh, Model, NoSuchVariant, OneClump,

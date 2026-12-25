@@ -1,10 +1,14 @@
 mod blend;
 mod composed;
 mod scanned;
+mod slices;
 #[cfg(test)]
 pub mod tests;
 
-pub use self::scanned::{Amiss, Bound};
+pub use self::{
+    scanned::{Amiss, Bound},
+    slices::{Slice, SliceKey, Slices},
+};
 use crate::{
     error::{Error, Result, Unsupported},
     picture::{LONGEST_SIDE, Misread},
@@ -13,6 +17,8 @@ use crate::{
 pub const MOST_FRAMES_A_SIDE: u32 = 32;
 pub const MOST_FRAMES: usize = (MOST_FRAMES_A_SIDE * MOST_FRAMES_A_SIDE) as usize;
 pub const MOST_TAGS: usize = 256;
+pub const MOST_SLICES: usize = 256;
+pub const MOST_SLICE_KEYS: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Goes {
@@ -37,13 +43,14 @@ pub struct Film {
     pub grid: [u32; 2],
     pub milliseconds: Vec<u32>,
     pub tags: Vec<Tag>,
+    pub slices: Slices,
 }
 
 pub fn is_aseprite(beginning: &[u8]) -> bool {
     scanned::is_one(beginning)
 }
 
-fn grid_for(frames: usize, [wide, high]: [u32; 2]) -> Result<[u32; 2]> {
+pub(crate) fn grid_for(frames: usize, [wide, high]: [u32; 2]) -> Option<[u32; 2]> {
     let frames = u32::try_from(frames).unwrap_or(u32::MAX);
 
     (1..=MOST_FRAMES_A_SIDE.min(frames))
@@ -58,18 +65,21 @@ fn grid_for(frames: usize, [wide, high]: [u32; 2]) -> Result<[u32; 2]> {
 
             (sides[0].max(sides[1]), columns * rows)
         })
-        .ok_or(Error::Unsupported(Unsupported::AsepriteFrames {
-            frames,
-            wide,
-            high,
-        }))
 }
 
 impl Film {
     pub fn read(bytes: &[u8]) -> Result<Self> {
         let file = scanned::File::read(bytes)?;
 
-        let grid = grid_for(file.frames.len(), file.size)?;
+        let [wide, high] = file.size;
+
+        let grid = grid_for(file.frames.len(), file.size).ok_or(Error::Unsupported(
+            Unsupported::AsepriteFrames {
+                frames: u32::try_from(file.frames.len()).unwrap_or(u32::MAX),
+                wide,
+                high,
+            },
+        ))?;
 
         file.can_be_shown()?;
         composed::can_be_laid(&file, grid)?;
@@ -79,6 +89,10 @@ impl Film {
             grid,
             milliseconds: file.frames.iter().map(|frame| frame.milliseconds).collect(),
             tags: file.tags,
+            slices: Slices {
+                size: file.size,
+                each: file.slices,
+            },
         })
     }
 

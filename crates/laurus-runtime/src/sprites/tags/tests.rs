@@ -2,13 +2,16 @@ use std::{
     env, fs,
     path::PathBuf,
     process,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::entity::Entity;
-use laurus_asset::{Cells, Goes, Tag};
+use laurus_asset::{Cells, Goes, Slices, Tag};
 use laurus_scene::{Clock, Flipbook, Sprite};
 use laurus_script::{Script, Scripts};
 use parking_lot::Mutex;
@@ -483,13 +486,18 @@ fn a_file_says_its_own_columns_and_rows_whatever_is_typed_and_any_other_picture_
     let in_frames = |picture: &str| {
         let sprite = sprite(picture);
 
-        InFrames::of_the_picture(&sprite.picture, Sheet::of(&sprite), found)
+        InFrames::of_the_picture((&sprite.picture, false), Sheet::of(&sprite), found, |_| {})
     };
     let sheet = |columns, rows| Sheet { columns, rows };
 
     assert_eq!(
         in_frames(FILE),
         InFrames {
+            is_loose: false,
+            slices: Arc::new(Slices {
+                size: [16, 8],
+                each: Vec::new(),
+            }),
             sheet: sheet(2, 3),
             frames: 5
         }
@@ -497,6 +505,8 @@ fn a_file_says_its_own_columns_and_rows_whatever_is_typed_and_any_other_picture_
     assert_eq!(
         in_frames("hero.png"),
         InFrames {
+            is_loose: false,
+            slices: Arc::default(),
             sheet: sheet(7, 3),
             frames: 21
         }
@@ -509,7 +519,7 @@ fn a_file_says_its_own_columns_and_rows_whatever_is_typed_and_any_other_picture_
             ..sprite(FILE)
         };
 
-        pictures_of_a_sprite(&sprite, found)[0].1.cells
+        pictures_of_a_sprite(&sprite, found).0[0].1.cells
     };
 
     assert_eq!(cells(true), Cells::Adjoining([2, 3]));

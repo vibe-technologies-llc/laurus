@@ -760,6 +760,16 @@ fn a_sheet_and_its_flipbook_go_through_a_world_and_back_to_the_same_text() {
 }
 
 #[test]
+fn a_sprite_written_before_loose_sheets_and_slices_loads_as_an_even_one_on_its_shares() {
+    let scene = Scene::read(FLAT, &Registry::default()).expect("a scene");
+
+    let sprite: Sprite = scene.entities[&id("lantern")].part().expect("a sprite");
+
+    assert!(!sprite.loose);
+    assert_eq!(sprite.pivot_of, "");
+}
+
+#[test]
 fn a_sprite_or_a_tilemap_that_says_what_it_cannot_is_refused() {
     let wrong = |from: &str, to: &str| {
         assert!(FLAT.contains(from), "{from}");
