@@ -11,13 +11,12 @@ use crate::{
     game::{Bound, Game},
     project::Opened,
     roots::Roots,
-    saves::plain,
+    saves::settings_of_the_game,
     settings,
     watch::{Eye, Watcher},
 };
 
 const FILE: &str = "bindings.toml";
-const OF_EACH_GAME: &str = "games";
 
 type Binds = fn(&mut Controls, &str) -> laurus_input::Result<()>;
 
@@ -60,7 +59,7 @@ fn file_of_the_game(settings: &Path, project: &Opened) -> PathBuf {
         name => name,
     };
 
-    settings.join(OF_EACH_GAME).join(plain(name)).join(FILE)
+    settings_of_the_game(settings, name).join(FILE)
 }
 
 pub fn bound_as_this_person_likes(

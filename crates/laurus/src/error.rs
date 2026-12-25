@@ -169,6 +169,9 @@ pub enum Error {
     #[error("{broken} of what was found is broken: named and not there, or not to be read")]
     FoundBroken { broken: usize },
     #[cfg(target_os = "linux")]
+    #[error("{amiss} of what the mod changes is not as it was written for")]
+    ChangesAmiss { amiss: usize },
+    #[cfg(target_os = "linux")]
     #[error(transparent)]
     Runtime(#[from] laurus_runtime::Error),
     #[cfg(not(target_os = "linux"))]

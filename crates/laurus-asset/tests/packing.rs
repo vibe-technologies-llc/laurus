@@ -6,7 +6,7 @@ use std::{
 
 use laurus_asset::{
     Error, Kind, Library, Made, Model, Pack, Packing, Plain, Shipped, Step,
-    files::{self, Laying},
+    files::{self, Laying, Overlaid},
     imported, links_of, write_stored,
 };
 
@@ -606,4 +606,91 @@ fn what_lies_at_the_root_of_a_pack_is_listed_as_what_lies_deeper_is() {
             .map(str::to_owned)
             .into()
     );
+}
+
+#[test]
+fn what_is_made_lies_over_every_pack_and_what_a_pack_is_laid_without_is_not_there() {
+    let scratch = Scratch::made();
+    let game = scratch.path("game.laurus");
+    let over = scratch.path("over.laurus");
+
+    for (pack, files) in [
+        (
+            &game,
+            &[("a.toml", "the game's a"), ("b.toml", "the game's b")][..],
+        ),
+        (
+            &over,
+            &[
+                ("a.toml", "a laid over"),
+                ("b.toml", "b laid over"),
+                ("code.slang", "code"),
+            ],
+        ),
+    ] {
+        let packed: Vec<Packing> = files
+            .iter()
+            .map(|(name, text)| packing(&scratch, name, text.as_bytes()))
+            .collect();
+
+        Pack::written(pack, &packed).expect("a pack");
+    }
+
+    let overlaid = || {
+        vec![Overlaid {
+            under: PathBuf::new(),
+            pack: over.clone(),
+            without: ["b.toml", "code.slang"].map(str::to_owned).into(),
+        }]
+    };
+    let made = [("a.toml", "a made"), ("new.toml", "new")]
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+        .into();
+    let read = |file: &str| files::read_to_string(&game.join(file)).ok();
+
+    assert!(files::lay_with(&game, overlaid(), made).is_empty());
+    assert_eq!(read("a.toml").as_deref(), Some("a made"));
+    assert_eq!(read("b.toml").as_deref(), Some("the game's b"));
+    assert_eq!(read("new.toml").as_deref(), Some("new"));
+    assert_eq!(read("code.slang"), None);
+    assert!(!files::is_file(&game.join("code.slang")));
+    assert_eq!(
+        files::names_under(&game),
+        ["a.toml", "b.toml", "new.toml"].map(str::to_owned).into()
+    );
+    assert_eq!(files::bytes_of(&game.join("a.toml")).ok(), Some(6));
+
+    assert!(files::lay_with(&game, overlaid(), [].into()).is_empty());
+    assert_eq!(read("a.toml").as_deref(), Some("a laid over"));
+    assert_eq!(read("new.toml"), None);
+}
+
+#[test]
+fn packs_are_alike_by_what_counts_of_them_and_by_nothing_else() {
+    let scratch = Scratch::made();
+
+    let digest = |pack: &str, files: &[(&str, &str)]| {
+        let path = scratch.path(pack);
+        let packed: Vec<Packing> = files
+            .iter()
+            .map(|(name, text)| packing(&scratch, name, text.as_bytes()))
+            .collect();
+
+        Pack::written(&path, &packed).expect("a pack");
+
+        Pack::opened(&path)
+            .expect("a pack")
+            .digest_of_all(|name| name != "wind.ogg")
+    };
+
+    let plain = digest("plain.laurus", &[("a.toml", "a")]);
+
+    assert!(plain.is_some());
+    assert_eq!(
+        digest("heard.laurus", &[("a.toml", "a"), ("wind.ogg", "wind")]),
+        plain
+    );
+    assert_ne!(digest("other.laurus", &[("a.toml", "b")]), plain);
+    assert_ne!(digest("named.laurus", &[("b.toml", "a")]), plain);
+    assert_eq!(digest("sound.laurus", &[("wind.ogg", "wind")]), None);
 }

@@ -6,8 +6,8 @@ use std::{
     time::Duration,
 };
 
+use bevy_ecs::world::World;
 use laurus_net::{Channel, Conditions, Error as Unlinked, Event};
-use laurus_scene::Registry;
 
 use crate::{
     course::Makes,
@@ -304,7 +304,7 @@ impl Meets {
                 }
             }
 
-            Some(Trying::Knocks(mut net)) => match net.knocks(game.registry(), passed)? {
+            Some(Trying::Knocks(mut net)) => match net.knocks(&mut game.world, passed)? {
                 Some(named) => {
                     let (from, folders) = (at.scene.to_owned(), at.folders.clone());
                     let makes = makes.clone();
@@ -328,7 +328,7 @@ impl Meets {
             },
 
             Some(Trying::Finds { mut net, scene }) => {
-                net.knocks(game.registry(), passed)?;
+                net.knocks(&mut game.world, passed)?;
 
                 if scene.is_finished() {
                     let scene = has_read(scene)?;
@@ -373,15 +373,15 @@ impl Net {
         }
     }
 
-    fn knocks(&mut self, registry: &Registry, passed: Duration) -> Result<Option<String>, Ended> {
-        let greeting = Greeting::of(registry);
+    fn knocks(&mut self, world: &mut World, passed: Duration) -> Result<Option<String>, Ended> {
+        let greeting = Greeting::of_the_game_in(world);
         let mut named = None;
 
         if self.line.has_room() {
             self.line.passes(passed);
 
             for event in self.line.turns() {
-                named = self.is_answered_by(event, greeting)?.or(named);
+                named = self.is_answered_by(event, &greeting, world)?.or(named);
             }
         }
 
@@ -398,7 +398,8 @@ impl Net {
     fn is_answered_by(
         &mut self,
         event: Event,
-        greeting: Greeting,
+        greeting: &Greeting,
+        world: &mut World,
     ) -> Result<Option<String>, Ended> {
         let from = match &event {
             Event::Met { peer, .. } | Event::Heard { peer, .. } | Event::Left { peer, .. } => *peer,
@@ -434,6 +435,7 @@ impl Net {
                 Some((GREETING, theirs)) if !joined.is_answered => {
                     if let Some(unlike) = greeting.unlike(theirs) {
                         tracing::warn!(%unlike, "who was called plays another game and is not joined");
+                        WithOthers::differ_in(world, &unlike);
 
                         return Err(unlike.into());
                     }

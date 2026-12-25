@@ -141,6 +141,12 @@ const PROJECTS: &[&str] = &[
     "a_project_of_any_text_makes_its_game_or_is_refused",
 ];
 const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
+const MODS_CHOSEN: &[&str] =
+    &["which_mods_are_played_in_any_text_is_read_and_written_as_the_same_or_refused"];
+const ALTERED: &[&str] = &[
+    "a_file_of_changes_of_any_text_alters_a_scene_and_a_table_or_is_refused",
+    "a_file_of_any_text_is_altered_or_refused",
+];
 const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
 const PROGRAMS: &[&str] = &["a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither"];
 const KEYS_OF_LANES: &[&str] = &["keys_of_any_text_are_read_and_written_as_the_same_or_refused"];
@@ -562,6 +568,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/named/tables.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/particles/brought.rs", TriedBy(EFFECTS)),
     ("laurus-runtime/src/program.rs", TriedBy(PROGRAMS)),
+    ("laurus-runtime/src/mods/chosen.rs", TriedBy(MODS_CHOSEN)),
+    ("laurus-runtime/src/mods/found.rs", TriedBy(MANIFESTS)),
+    ("laurus-runtime/src/mods/reckoned.rs", TriedBy(ALTERED)),
     ("laurus-runtime/src/models/made.rs", TriedBy(MADE_CLIPS)),
     (
         "laurus-runtime/src/lips/families.rs",
@@ -682,6 +691,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/uses/made.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/placed.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/read.rs", TriedBy(CHECKED)),
+    ("laurus-scene/src/altered.rs", TriedBy(ALTERED)),
     ("laurus-scene/src/any_of.rs", TriedBy(FILES_A_LINE_EACH)),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
     ("laurus-scene/src/clips.rs", TriedBy(CLIPS)),
@@ -701,6 +711,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
     ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),
     ("laurus-scene/src/project.rs", TriedBy(PROJECTS)),
+    ("laurus-scene/src/release.rs", TriedBy(MANIFESTS)),
     ("laurus-scene/src/registry.rs", TriedBy(SCENES)),
     ("laurus-scene/src/rewritten.rs", TriedBy(SCENES)),
     ("laurus-scene/src/scene.rs", TriedBy(SCENES)),

@@ -11,8 +11,10 @@ use laurus_script::Said;
 use toml::{Table, Value};
 
 use super::{
-    DEEPEST_SAID, KIND, LONGEST_PLAYED, SAYS, SCENE, STEPS, TIME_PLAYED, said_in, taking::table_of,
+    DEEPEST_SAID, KIND, LONGEST_PLAYED, MODS, SAYS, SCENE, STEPS, TIME_PLAYED, said_in,
+    taking::table_of,
 };
+use crate::mods::Named;
 
 const HEAD_BYTES: &str = "head_bytes";
 const MOST_BYTES_OF_A_HEAD: usize = 32 << 10;
@@ -26,10 +28,11 @@ pub struct Head {
     pub scene: Option<String>,
     pub played: Option<Duration>,
     pub says: Option<BTreeMap<String, Said>>,
+    pub mods: Option<Vec<Named>>,
 }
 
 pub fn headed_save(table: &mut Table) -> String {
-    let head: String = [SCENE, TIME_PLAYED, SAYS]
+    let head: String = [SCENE, TIME_PLAYED, SAYS, MODS]
         .into_iter()
         .filter_map(|key| Some(format!("{key} = {}\n", table.remove(key)?)))
         .collect();
@@ -84,10 +87,16 @@ impl Head {
             .and_then(Value::as_table)
             .map(|says| said_in(says, &Known::default(), DEEPEST_SAID));
 
+        let mods = table
+            .get(MODS)
+            .and_then(Value::as_array)
+            .map(|mods| mods.iter().filter_map(Named::read).collect());
+
         Self {
             scene,
             played,
             says,
+            mods,
         }
     }
 

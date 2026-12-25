@@ -1,3 +1,5 @@
+mod mods;
+
 use std::{collections::BTreeMap, mem, time::Duration};
 
 use bevy_ecs::{
@@ -15,8 +17,10 @@ use laurus_render::{Area, Overlay, View};
 
 use super::{Going, Hearing, INTERFACE, Pointing, Screen, among_buttons, goes, keys_shown::called};
 use crate::{
+    course::{Wish, is_wished},
     driving::DRIVING,
     error::Result,
+    mods::{Goes, ModsOfAGame, OthersThan},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     pads::PadThere,
     person::ON_FOOT,
@@ -87,11 +91,20 @@ const HELP_GRAPHICS: EngineWords = EngineWords::by("engine.help.graphics");
 const HELP_AUDIO: EngineWords = EngineWords::by("engine.help.audio");
 const HELP_CONTROLS: EngineWords = EngineWords::by("engine.help.controls");
 const HELP_BINDING: EngineWords = EngineWords::by("engine.help.binding");
+const HELP_MODS: EngineWords = EngineWords::by("engine.help.mods");
+const HELP_OTHER_MODS: EngineWords = EngineWords::by("engine.help.other-mods");
+const ON: EngineWords = EngineWords::by("engine.on");
+const OFF: EngineWords = EngineWords::by("engine.off");
 const HELP_ACCESSIBILITY: EngineWords = EngineWords::by("engine.help.accessibility");
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Does {
     Show(Page),
+    ShowMods,
+    TurnMod(usize),
+    MoveMod(usize, Goes),
+    BeginAnew,
+    LoadAllTheSame,
     Alter(Setting),
     Open(usize),
     Listen(usize),
@@ -113,6 +126,8 @@ enum Shows {
     ThePage,
     Sources(Binding),
     Clash(Clash),
+    Mods,
+    OtherMods(Wish, OthersThan),
 }
 
 #[derive(Clone)]
@@ -155,6 +170,23 @@ pub(crate) struct Menu {
     controls: Controls,
     is_written_anew: bool,
     times_built: u32,
+    mods: Option<ModsOfAGame>,
+}
+
+impl Shows {
+    const fn is_a_page(&self) -> bool {
+        matches!(self, Self::ThePage | Self::Mods)
+    }
+}
+
+impl Does {
+    const fn is_a_tab(&self) -> bool {
+        matches!(self, Self::Show(_) | Self::ShowMods)
+    }
+}
+
+const fn said_of_a_switch(is_on: bool) -> EngineWords {
+    if is_on { ON } else { OFF }
 }
 
 impl Capture {
@@ -749,7 +781,12 @@ impl Menu {
             controls,
             is_written_anew: false,
             times_built: 0,
+            mods: stage.mods().filter(|mods| !mods.rows().is_empty()),
         };
+
+        if menu.mods.as_ref().is_some_and(ModsOfAGame::has_failed) {
+            menu.shows = Shows::Mods;
+        }
 
         menu.build(stage, false);
 
@@ -824,16 +861,28 @@ impl Menu {
 
         let tabs = layout.row(root, 66.0);
 
-        for page in Page::ALL {
+        let is_asking = matches!(self.shows, Shows::OtherMods(..));
+
+        for page in Page::ALL.into_iter().filter(|_| !is_asking) {
             let tab = layout.button(tabs, &page.title_by(&speech), None, Does::Show(page));
 
-            if self.page == page {
+            if self.page == page && !matches!(self.shows, Shows::Mods) {
+                layout.highlight(tab, SELECTED, INK);
+            }
+        }
+
+        if self.mods.is_some() && !is_asking {
+            let tab = layout.button(tabs, &mods::TITLE.said_by(&speech), None, Does::ShowMods);
+
+            if matches!(self.shows, Shows::Mods) {
                 layout.highlight(tab, SELECTED, INK);
             }
         }
 
         let help = match self.page {
             _ if self.naming.is_some() => HELP_NAMING,
+            _ if matches!(self.shows, Shows::Mods) => HELP_MODS,
+            _ if is_asking => HELP_OTHER_MODS,
             _ if !matches!(self.shows, Shows::ThePage) => HELP_BINDING,
             Page::Graphics => HELP_GRAPHICS,
             Page::Audio => HELP_AUDIO,
@@ -872,7 +921,7 @@ impl Menu {
             return;
         }
 
-        if !matches!(self.shows, Shows::ThePage) {
+        if !self.shows.is_a_page() {
             let bottom = layout.row(root, 64.0);
 
             if matches!(self.shows, Shows::Sources(_)) {
@@ -892,12 +941,15 @@ impl Menu {
         } else {
             let bottom = layout.row(root, 64.0);
 
-            layout.button(
-                bottom,
-                &RESTORE_DEFAULTS.said_by(&speech),
-                Some(268.0),
-                Does::Reset,
-            );
+            if matches!(self.shows, Shows::ThePage) {
+                layout.button(
+                    bottom,
+                    &RESTORE_DEFAULTS.said_by(&speech),
+                    Some(268.0),
+                    Does::Reset,
+                );
+            }
+
             layout.text(bottom, "", TYPE, INK, None);
 
             let done = layout.button(bottom, &DONE.said_by(&speech), Some(192.0), Does::Close);
@@ -928,6 +980,20 @@ impl Menu {
 
             Shows::Clash(clash) => {
                 layout.clash(self.list, clash);
+
+                return;
+            }
+
+            Shows::Mods => {
+                if let Some(mods) = &self.mods {
+                    layout.mods(self.list, mods, &stage.mods_played());
+                }
+
+                return;
+            }
+
+            Shows::OtherMods(_, others) => {
+                layout.others(self.list, others);
 
                 return;
             }
@@ -1020,6 +1086,30 @@ impl Menu {
         }
     }
 
+    pub fn asks_whether_to_load(&mut self, stage: &Stage, wish: Wish, others: OthersThan) {
+        self.shows_now(stage, Shows::OtherMods(wish, others));
+    }
+
+    fn is_not_loaded(&self, stage: &mut Stage) -> bool {
+        let Shows::OtherMods(wish, _) = &self.shows else {
+            return false;
+        };
+
+        stage.says_it_could_not(wish);
+
+        true
+    }
+
+    fn builds_and_stands_on(&mut self, stage: &Stage, ways: &[Does]) {
+        self.build(stage, true);
+
+        let stands_on = ways
+            .iter()
+            .find_map(|way| self.layout.first_that(|does| does == way));
+
+        self.stands_on(stands_on);
+    }
+
     pub fn refresh(&mut self, stage: &Stage) {
         if self.capture.is_none() {
             self.follows_what_is_bound(stage);
@@ -1070,7 +1160,7 @@ impl Menu {
 
         let stands_on = self.layout.first_that(|does| match of_the_row {
             Some(row) => matches!(does, Does::Open(index) if *index == row),
-            None => !matches!(does, Does::Show(_)),
+            None => !does.is_a_tab(),
         });
 
         self.stands_on(stands_on);
@@ -1090,9 +1180,7 @@ impl Menu {
         let over = self.layout.world.resource::<Interface>().over();
 
         if over.is_none_or(|over| !self.layout.does.contains_key(&over)) {
-            let first = self
-                .layout
-                .first_that(|does| !matches!(does, Does::Show(_)));
+            let first = self.layout.first_that(|does| !does.is_a_tab());
 
             self.stands_on(first);
         }
@@ -1220,7 +1308,8 @@ impl Menu {
     fn goes_back(&mut self, stage: &Stage) {
         let to = match &self.shows {
             Shows::Clash(clash) => Shows::Sources(clash.binding.clone()),
-            Shows::Sources(_) | Shows::ThePage => Shows::ThePage,
+            Shows::Sources(_) | Shows::ThePage | Shows::OtherMods(..) => Shows::ThePage,
+            Shows::Mods => Shows::Mods,
         };
 
         self.shows_now(stage, to);
@@ -1309,12 +1398,10 @@ impl Menu {
         let over = self.layout.world.resource::<Interface>().over();
         let is_a_tab = over
             .and_then(|over| self.layout.does.get(&over))
-            .is_some_and(|does| matches!(does, Does::Show(_)));
+            .is_some_and(|does| does.is_a_tab());
 
         if is_a_tab && ways.first() == Some(&Way::Down) {
-            let first = self
-                .layout
-                .first_that(|does| !matches!(does, Does::Show(_)));
+            let first = self.layout.first_that(|does| !does.is_a_tab());
 
             ways.remove(0);
             self.layout
@@ -1349,10 +1436,14 @@ impl Menu {
 
         for event in events {
             match Source::struck(event) {
-                Some(source) if opens(source) => return false,
+                Some(source) if opens(source) => {
+                    self.is_not_loaded(stage);
+
+                    return false;
+                }
 
                 Some(Source::Key(Key::Escape) | Source::Pad(PadButton::East)) => {
-                    if matches!(self.shows, Shows::ThePage) {
+                    if self.is_not_loaded(stage) || self.shows.is_a_page() {
                         return false;
                     }
 
@@ -1436,8 +1527,25 @@ impl Menu {
         match self.layout.does.get(&entity) {
             Some(Does::Show(page)) => {
                 part.is = Is::Tab {
-                    is_open: *page == self.page,
+                    is_open: *page == self.page && !matches!(self.shows, Shows::Mods),
                 };
+            }
+
+            Some(Does::ShowMods) => {
+                part.is = Is::Tab {
+                    is_open: matches!(self.shows, Shows::Mods),
+                };
+            }
+
+            Some(Does::TurnMod(row)) => {
+                let is_ticked = self
+                    .mods
+                    .as_ref()
+                    .and_then(|mods| mods.rows().get(*row))
+                    .is_some_and(|row| row.is_on);
+
+                part.says.clear();
+                part.is = Is::Tick { is_ticked };
             }
 
             Some(Does::Alter(setting)) if matches!(setting.kind, Kind::Toggle) => {
@@ -1494,7 +1602,46 @@ impl Menu {
 
                 Does::UseItHereOnly => self.settles(stage, true),
                 Does::KeepBoth => self.settles(stage, false),
+                Does::Back if self.is_not_loaded(stage) => return false,
                 Does::Back => self.goes_back(stage),
+
+                Does::ShowMods => {
+                    self.shows = Shows::Mods;
+                    self.build(stage, false);
+                }
+
+                Does::TurnMod(row) => {
+                    if let Some(mods) = &mut self.mods {
+                        mods.turns(row);
+                    }
+
+                    self.builds_and_stands_on(stage, &[does]);
+                }
+
+                Does::MoveMod(row, goes) => {
+                    if let Some(mods) = &mut self.mods {
+                        let to = mods.goes(row, goes);
+
+                        self.builds_and_stands_on(
+                            stage,
+                            &[Does::MoveMod(to, goes), Does::TurnMod(to)],
+                        );
+                    }
+                }
+
+                Does::BeginAnew => {
+                    is_wished(&mut stage.game.world, Wish::BeginAnew);
+
+                    return false;
+                }
+
+                Does::LoadAllTheSame => {
+                    if let Shows::OtherMods(Wish::Load { slot, by }, _) = self.shows.clone() {
+                        is_wished(&mut stage.game.world, Wish::LoadAllTheSame { slot, by });
+                    }
+
+                    return false;
+                }
 
                 Does::Name(index) => {
                     self.naming = Some(Naming::of(self.pads[index].pad.clone()));

@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_asset::{Library, Pack, Packing, files, write_through};
-use laurus_scene::{Item, Manifest, Project, is_a_pack_name};
+use laurus_scene::{Alters, Item, Manifest, Project, altered_by, is_a_pack_name};
 
 use crate::{
     error::{Error, Result},
@@ -191,6 +191,28 @@ fn listed_as_packed<'a>(
     Ok(manifest)
 }
 
+fn reads_every_change(gathered: &Gathered) -> Result<()> {
+    let changes = gathered
+        .plain
+        .iter()
+        .filter(|(name, _)| altered_by(name).is_some());
+
+    for (_, path) in changes {
+        let text =
+            files::read_to_string(path).map_err(|source| Error::ReadingTheChangesOfAMod {
+                path: path.clone(),
+                source,
+            })?;
+
+        Alters::read(&text).map_err(|source| Error::ChangesOfAMod {
+            path: path.clone(),
+            source,
+        })?;
+    }
+
+    Ok(())
+}
+
 pub fn pack_made(
     folder: &Path,
     name: Option<&str>,
@@ -233,6 +255,10 @@ pub fn pack_made(
         .collect::<Result<BTreeMap<_, _>>>()?;
 
     gathered.plain.remove(MANIFEST);
+
+    if manifest.modifies.is_some() {
+        reads_every_change(&gathered)?;
+    }
 
     for under in beside.keys() {
         gathered.plain.remove(&format!("{under}/{MANIFEST}"));

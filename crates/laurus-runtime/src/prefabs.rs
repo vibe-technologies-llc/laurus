@@ -16,6 +16,7 @@ use laurus_scene::{
 
 use crate::{
     error::{Error, Result},
+    mods::ModsPlayed,
     net::files::{FilesPlayed, Holds},
     project::Opened,
     regions::Regions,
@@ -125,6 +126,14 @@ impl PrefabFiles {
             played: FilesPlayed::default(),
             ..self.clone()
         }
+    }
+
+    pub(crate) fn mods(&self) -> Option<ModsPlayed> {
+        ModsPlayed::over(self.roots.project()?)
+    }
+
+    pub(crate) fn named_in_the_game(&self, file: &str) -> Option<String> {
+        self.roots.named(&self.roots.found(file).ok()?)
     }
 
     pub(crate) fn is_there(&self, file: &str) -> bool {

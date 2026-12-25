@@ -19,6 +19,7 @@ use crate::{
     entry::entry_written,
     error::{Error, Result},
     gathered::{Gathered, named_within},
+    mods::is_a_mod,
     packs::{PACKS, manifest_of, manifests_beside_what_they_say, packs_in},
     program::{self, NotShipped},
     project::Opened,
@@ -98,6 +99,7 @@ pub fn packed_beside(program: &Path) -> Option<PathBuf> {
 
     let added: Vec<Laying> = packs_in(&folder.join(ADDED))
         .into_iter()
+        .filter(|added| !is_a_mod(added))
         .map(|pack| Laying {
             under: PathBuf::new(),
             pack,

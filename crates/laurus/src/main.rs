@@ -53,7 +53,7 @@ mod here {
 
     use crate::{
         asked::{Asked, CostsTold, SCENES},
-        checking::checked,
+        checking::{checked, checked_over},
         error::{Error, Result},
         filming::{self, filming_of, grain_told},
         looking::Looking,
@@ -416,6 +416,7 @@ mod here {
             }
 
             Asked::Check { what } => checked(&what)?,
+            Asked::CheckOver { folder, game } => checked_over(&folder, &game)?,
             Asked::Cook { project } => cooked(&project)?,
             Asked::Words {
                 at,
@@ -449,8 +450,26 @@ mod here {
                     made.bytes >> 20
                 );
 
+                let is_a_mod = made.manifest.modifies.is_some();
+
                 for file in &made.missing {
-                    println!("{file} is asked for and was not found");
+                    if is_a_mod {
+                        println!(
+                            "{file} is asked for and is not in the mod: the game has to have it"
+                        );
+                    } else {
+                        println!("{file} is asked for and was not found");
+                    }
+                }
+
+                if is_a_mod
+                    && made
+                        .manifest
+                        .files
+                        .keys()
+                        .any(|file| file.ends_with(".slang"))
+                {
+                    println!("a game does not let in the code a mod brings for the graphics card");
                 }
             }
 

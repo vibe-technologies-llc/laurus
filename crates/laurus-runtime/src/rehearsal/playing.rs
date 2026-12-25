@@ -375,7 +375,7 @@ impl Playing {
                 )
             }
 
-            Wish::StartOver => {
+            Wish::StartOver | Wish::BeginAnew => {
                 let kept = self.kept_before.clone();
                 let played = self.played_before;
 
@@ -395,7 +395,9 @@ impl Playing {
                 Ok(())
             }
 
-            Wish::Load { slot, by } => self.comes_back_to(&slot, by),
+            Wish::Load { slot, by } | Wish::LoadAllTheSame { slot, by } => {
+                self.comes_back_to(&slot, by)
+            }
 
             Wish::Leave => {
                 self.is_left = true;

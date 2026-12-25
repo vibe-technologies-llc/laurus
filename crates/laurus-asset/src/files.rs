@@ -36,9 +36,19 @@ pub struct Laid {
     pub names: Vec<String>,
 }
 
+pub struct Overlaid {
+    pub under: PathBuf,
+    pub pack: PathBuf,
+    pub without: BTreeSet<String>,
+}
+
+type Made = BTreeMap<String, Vec<u8>>;
+
 #[derive(Clone)]
 enum Holds {
     Pack(Arc<Pack>),
+    PackWithout(Arc<Pack>, Arc<BTreeSet<String>>),
+    Made(Arc<Made>),
     Program(Arc<Shipment>),
 }
 
@@ -68,6 +78,11 @@ impl Holds {
     fn names(&self) -> Vec<&str> {
         match self {
             Self::Pack(pack) => pack.names().collect(),
+            Self::PackWithout(pack, without) => pack
+                .names()
+                .filter(|name| !without.contains(*name))
+                .collect(),
+            Self::Made(made) => made.keys().map(String::as_str).collect(),
             Self::Program(shipment) => shipment.names().collect(),
         }
     }
@@ -75,6 +90,12 @@ impl Holds {
     fn bytes_of(&self, name: &str) -> Option<u64> {
         match self {
             Self::Pack(pack) => pack.bytes_of(name),
+
+            Self::PackWithout(pack, without) => {
+                pack.bytes_of(name).filter(|_| !without.contains(name))
+            }
+
+            Self::Made(made) => made.get(name).map(|bytes| bytes.len() as u64),
             Self::Program(shipment) => shipment.bytes_of(name),
         }
     }
@@ -82,6 +103,18 @@ impl Holds {
     fn file(&self, name: &str) -> io::Result<Opened> {
         match self {
             Self::Pack(pack) => pack.file(name).map(Opened::Packed),
+
+            Self::PackWithout(_, without) if without.contains(name) => {
+                Err(io::ErrorKind::NotFound.into())
+            }
+
+            Self::PackWithout(pack, _) => pack.file(name).map(Opened::Packed),
+            Self::Made(made) => made
+                .get(name)
+                .cloned()
+                .map(Cursor::new)
+                .map(Opened::Shipped)
+                .ok_or_else(|| io::ErrorKind::NotFound.into()),
             Self::Program(shipment) => shipment.read(name).map(Cursor::new).map(Opened::Shipped),
         }
     }
@@ -102,22 +135,60 @@ pub fn carry(over: &Path, files: impl IntoIterator<Item = Shipped>) {
 }
 
 pub fn lay(over: &Path, layings: &[Laying]) -> Vec<Error> {
+    let overlaid = layings.iter().map(|Laying { under, pack }| Overlaid {
+        under: under.clone(),
+        pack: pack.clone(),
+        without: BTreeSet::new(),
+    });
+
+    lay_with(over, overlaid.collect(), BTreeMap::new())
+}
+
+pub fn lay_with(
+    over: &Path,
+    layings: Vec<Overlaid>,
+    made: BTreeMap<String, Vec<u8>>,
+) -> Vec<Error> {
     let Ok(over) = paths::absolute(over) else {
         return Vec::new();
     };
     let mut refused = Vec::new();
-    let mut layers = Vec::with_capacity(layings.len());
+    let mut layers = Vec::with_capacity(layings.len() + 1);
 
-    for Laying { under, pack } in layings {
-        match Pack::opened(pack) {
-            Ok(opened) => layers.push(Layer {
-                under: under.clone(),
-                path: pack.clone(),
-                holds: Holds::Pack(Arc::new(opened)),
-            }),
+    for Overlaid {
+        under,
+        pack,
+        without,
+    } in layings
+    {
+        let opened = match Pack::opened(&pack) {
+            Ok(opened) => Arc::new(opened),
 
-            Err(error) => refused.push(error),
-        }
+            Err(error) => {
+                refused.push(error);
+
+                continue;
+            }
+        };
+        let holds = if without.is_empty() {
+            Holds::Pack(opened)
+        } else {
+            Holds::PackWithout(opened, Arc::new(without))
+        };
+
+        layers.push(Layer {
+            under,
+            path: pack,
+            holds,
+        });
+    }
+
+    if !made.is_empty() {
+        layers.push(Layer {
+            under: PathBuf::new(),
+            path: over.clone(),
+            holds: Holds::Made(Arc::new(made)),
+        });
     }
 
     let mut laid = LAID.lock();

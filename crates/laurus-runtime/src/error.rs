@@ -196,6 +196,30 @@ pub enum Error {
         #[source]
         source: laurus_input::Error,
     },
+    #[error("which mods are played could not be read from {}", path.display())]
+    ReadingTheModsChosen {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("which mods are played makes no sense in {}", path.display())]
+    ModsChosen {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("the changes a mod makes could not be read from {}", path.display())]
+    ReadingTheChangesOfAMod {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the changes a mod makes make no sense in {}", path.display())]
+    ChangesOfAMod {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("what was typed into the console could not be read from {}", path.display())]
     ReadingTypedLines {
         path: PathBuf,

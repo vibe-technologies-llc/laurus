@@ -150,7 +150,7 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
 
 `Net` (`net.rs`) is a resource turning the `Endpoint` before and after a frame, outside the schedule.
 
-- They greet first (`Greeting`): `PROTOCOL` (bump whenever any message changes) and parts digest. Unlike is said (`Unlike`,
+- They greet first (`Greeting`): `PROTOCOL` (bump whenever any message changes), parts digest and mods played (`mods.md`). Unlike is said (`Unlike`,
   `is_unlike`), told no world and let go; no greeting in 3 s lets go.
 - Then each tells digests of scene, prefabs, scripts, stories and tables it read (`FilesPlayed`, `Compared`); differences are said (`Differs`,
   `Net::differs`, verb `differs`). **One may join anyway**: the world is the host's, so refusing over a script comment would be

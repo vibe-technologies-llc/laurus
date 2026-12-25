@@ -103,6 +103,7 @@ use crate::{
         Dressing, Guise, METERED, Models, Named, Needed, light_through,
         made::{ClipsOfAModel, HeldOver},
     },
+    mods::{ModsOfAGame, ModsPlayed, OthersThan},
     motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
     music::{self, Layer, Music},
     navigation::{Footing, Grounds, a_still_world_is_surveyed},
@@ -208,6 +209,10 @@ impl Folders {
             upscalers: data,
         })
     }
+
+    pub fn mods_of(&self, game: &str) -> PathBuf {
+        self.saves.with_file_name("mods").join(game)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,6 +274,7 @@ pub struct Stage {
     is_being_made: bool,
     consoled: Consoled,
     settings: PathBuf,
+    folders: Folders,
     played: Played,
     saves: Saves,
     not_saved: Option<Error>,
@@ -678,6 +684,8 @@ pub(crate) fn begun_or_come_back(
     files: PrefabFiles,
     saved: Option<Saved>,
 ) -> Result<()> {
+    lends_its_mods(game, &files);
+
     let Some(saved) = saved else {
         is_filled(game, began, files)?;
         comes_to_life(game);
@@ -708,7 +716,14 @@ pub(crate) fn begun_or_come_back(
     Ok(())
 }
 
+fn lends_its_mods(game: &mut Game, files: &PrefabFiles) {
+    if let Some(mods) = files.mods() {
+        game.world.insert_resource(mods);
+    }
+}
+
 pub(crate) fn is_filled(game: &mut Game, began: &Unfolded, files: PrefabFiles) -> Result<()> {
+    lends_its_mods(game, &files);
     game.world.insert_resource(files.played());
     game.fill(&began.scene)?;
     looks_around(
@@ -1119,6 +1134,7 @@ impl Stage {
             is_being_made,
             consoled: Consoled::default(),
             settings: folders.settings.clone(),
+            folders: folders.clone(),
             played,
             saves,
             not_saved: None,
@@ -1816,6 +1832,25 @@ impl Stage {
         Ok((self.roots.found(&saved.scene)?, saved))
     }
 
+    pub(crate) fn others_than_in(&self, slot: &Id) -> Option<OthersThan> {
+        let played = self.game.world.get_resource::<ModsPlayed>()?;
+
+        self.saves.wait_for(slot);
+        played.others_than(&self.saves.head_of(slot).mods?)
+    }
+
+    pub(crate) fn mods(&self) -> Option<ModsOfAGame> {
+        ModsOfAGame::around(self.scene_played(), &self.folders)
+    }
+
+    pub(crate) fn mods_played(&self) -> ModsPlayed {
+        self.game
+            .world
+            .get_resource::<ModsPlayed>()
+            .cloned()
+            .unwrap_or_default()
+    }
+
     pub fn load(&mut self, slot: &Id, game: Game) -> Result<()> {
         let (path, saved) = self.saved(slot)?;
 
@@ -1842,7 +1877,7 @@ impl Stage {
     pub fn says_it_could_not(&mut self, wish: &Wish) {
         let (by, slot, what) = match wish {
             Wish::Save { by, slot, .. } => (by, slot, NOT_SAVED),
-            Wish::Load { by, slot } => (by, slot, NOT_LOADED),
+            Wish::Load { by, slot } | Wish::LoadAllTheSame { by, slot } => (by, slot, NOT_LOADED),
 
             Wish::MakeReady { .. } => {
                 Ahead::is_not_to_be_had(&mut self.game.world);

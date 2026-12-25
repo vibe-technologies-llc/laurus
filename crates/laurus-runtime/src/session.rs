@@ -29,6 +29,7 @@ use laurus_render::{
     Presents, Renderer, Seen, Shot, Showing, Sounded, Validation, View,
 };
 use laurus_scene::Clock;
+use parking_lot::Mutex;
 
 use crate::{
     ahead::{
@@ -46,6 +47,7 @@ use crate::{
     late::Conditions,
     latency::{Lags, Latency},
     lights::Lighting,
+    mods::{OthersThan, Trying, lays_the_mods_anew, lays_the_mods_of},
     music::Carried,
     net::{
         Meets, Net, Opens, Reaches, Whom,
@@ -55,6 +57,7 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
+    project::Opened,
     reading::Aloud,
     rumble::{Shaking, felt_by_one},
     saves::Saved,
@@ -154,6 +157,12 @@ struct Sounding {
     _sink: Sink,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mods {
+    AsTheyAre,
+    Anew,
+}
+
 #[derive(Clone)]
 struct Played {
     folders: Folders,
@@ -188,7 +197,11 @@ pub struct Session {
     looked_out_for: Option<Lookout>,
     ahead: Option<MadeAhead>,
     letting_go: LettingGo,
+    tries_its_mods: Arc<Mutex<Trying>>,
+    frames_played: u32,
 }
+
+const FRAMES_UNTIL_ITS_MODS_WENT_WELL: u32 = 30;
 
 pub(crate) const OPENS_A_SCENE: &str = "laurus-scene";
 
@@ -204,6 +217,8 @@ enum Granted {
     Hosts(Opens),
     Joins(Whom),
     Alone,
+    BeginsAnew,
+    AsksWhetherToLoad(OthersThan),
 }
 
 fn another_with_its_network(makes: &Makes, before: &Game) -> Result<Game> {
@@ -248,7 +263,15 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
 
         Wish::Save { slot, by, says } => stage.save_saying(slot, Some(*by), says.as_ref())?,
 
-        Wish::Load { slot, .. } => {
+        Wish::BeginAnew => return Ok(Granted::BeginsAnew),
+
+        Wish::Load { slot, .. } | Wish::LoadAllTheSame { slot, .. } => {
+            if matches!(wish, Wish::Load { .. })
+                && let Some(others) = stage.others_than_in(slot)
+            {
+                return Ok(Granted::AsksWhetherToLoad(others));
+            }
+
             let (path, saved) = stage.saved(slot)?;
 
             if !stage.is_of(&path) {
@@ -380,6 +403,14 @@ impl Playing {
         self.stage.closes_its_console();
         self.stage.lets_the_game_go();
         self.menu = Some(Menu::new(self.stage.screen_for_settings(gpu), &self.stage));
+    }
+
+    fn asks_whether_to_load(&mut self, gpu: &Gpu, wish: Wish, others: OthersThan) {
+        self.opens_the_settings(gpu);
+
+        if let Some(menu) = &mut self.menu {
+            menu.asks_whether_to_load(&self.stage, wish, others);
+        }
     }
 
     pub(crate) fn plays(
@@ -658,6 +689,8 @@ impl Session {
             looked_out_for: None,
             ahead: None,
             letting_go: LettingGo::default(),
+            tries_its_mods: Arc::default(),
+            frames_played: 0,
         })
     }
 
@@ -764,13 +797,18 @@ impl Session {
         folders: Folders,
         makes: impl Into<Makes>,
     ) -> Result<()> {
+        let makes = makes.into();
+
         self.looked_out_for = crashes::looked_out_for(Crashes::of_the_game_of(scene, &folders));
+        self.tries_its_mods = Arc::new(Mutex::new(lays_the_mods_of(scene, &folders, || {
+            Ok(makes.another()?.registry().clone())
+        })?));
         self.opens_anew(
             scene,
             view,
             Played {
                 folders,
-                makes: makes.into(),
+                makes,
                 opened_to: OpenedTo::Play,
             },
         )
@@ -799,7 +837,7 @@ impl Session {
             WithOthers::may_be_played(&mut game.world);
         }
 
-        self.opens(scene, view, &played, (game, None))?;
+        self.opens(scene, view, &played, (game, None), Mods::AsTheyAre)?;
         self.played = Some(played);
 
         Ok(())
@@ -811,6 +849,7 @@ impl Session {
         view: Option<&str>,
         played: &Played,
         mut game: (Game, Option<Saved>),
+        mods: Mods,
     ) -> Result<()> {
         let music = match &mut self.shown {
             Shown::Playing(playing) if game.0.world.contains_resource::<Carried>() => {
@@ -837,6 +876,7 @@ impl Session {
         let scene = scene.to_owned();
         let view = view.map(str::to_owned);
         let (folders, opened_to) = (played.folders.clone(), played.opened_to);
+        let tries_its_mods = Arc::clone(&self.tries_its_mods);
 
         let tidings = Tidings {
             progress: progress.clone(),
@@ -849,6 +889,11 @@ impl Session {
 
             let _opens = span("open a scene");
             let (mut game, saved) = game;
+
+            if mods == Mods::Anew {
+                *tries_its_mods.lock() =
+                    lays_the_mods_anew(&scene, &folders, || Ok(game.registry().clone()))?;
+            }
 
             if opened_to == OpenedTo::Play {
                 game.keeps_the_record_of_this_person(&scene, &folders);
@@ -1044,6 +1089,7 @@ impl Session {
         stage.goes_on_with_the_music(music);
         self.pace.starts_over(Instant::now());
         self.teller.starts_over();
+        self.frames_played = 0;
 
         self.shown = Shown::Playing(Box::new(Playing::from(stage, view)));
     }
@@ -1115,7 +1161,10 @@ impl Session {
         let (Shown::Playing(playing), Some(played)) = (&mut self.shown, self.played.clone()) else {
             return Ok(ControlFlow::Break(()));
         };
-        let begins_anew = matches!(wish, Wish::StartOver | Wish::Load { .. });
+        let begins_anew = matches!(
+            wish,
+            Wish::StartOver | Wish::Load { .. } | Wish::LoadAllTheSame { .. }
+        );
 
         if begins_anew {
             self.teller.starts_over();
@@ -1184,6 +1233,16 @@ impl Session {
                 self.meets.joins(&mut playing.stage.game, whom, at);
             }
 
+            Ok(Granted::BeginsAnew) => {
+                self.begins_anew(&played)?;
+
+                return Ok(ControlFlow::Break(()));
+            }
+
+            Ok(Granted::AsksWhetherToLoad(others)) => {
+                playing.asks_whether_to_load(self.renderer.gpu(), wish.clone(), others);
+            }
+
             Ok(Granted::Alone) => self.meets.goes_on_alone(&mut playing.stage.game),
 
             Err(error) => {
@@ -1196,6 +1255,38 @@ impl Session {
         }
 
         Ok(ControlFlow::Continue(()))
+    }
+
+    fn begins_anew(&mut self, played: &Played) -> Result<()> {
+        let Shown::Playing(playing) = &mut self.shown else {
+            return Ok(());
+        };
+        let first = Opened::around(playing.stage.scene_played())
+            .map(|opened| opened.first_scene())
+            .transpose()?
+            .unwrap_or_else(|| playing.stage.scene_played().to_owned());
+
+        self.meets.goes_on_alone(&mut playing.stage.game);
+
+        let mut game = played.makes.another()?;
+
+        game.has_the_players_of(&playing.stage.game);
+
+        if !game.is_being_taped() {
+            WithOthers::may_be_played(&mut game.world);
+        }
+
+        self.opens(&first, None, played, (game, None), Mods::Anew)
+    }
+
+    fn its_mods_went_well(&mut self) {
+        self.tries_its_mods.lock().went_well();
+    }
+
+    fn is_closed_while_played(&mut self) {
+        if self.is_playing() && self.frames_played > 0 {
+            self.its_mods_went_well();
+        }
     }
 
     fn goes_elsewhere(&mut self, path: &Path, saved: Option<Saved>, played: &Played) -> Result<()> {
@@ -1212,7 +1303,7 @@ impl Session {
 
         along.goes_into(&mut game);
 
-        self.opens(path, None, played, (game, saved))
+        self.opens(path, None, played, (game, saved), Mods::AsTheyAre)
     }
 
     fn meets_others(&mut self, passed: Duration) -> Result<()> {
@@ -1261,7 +1352,7 @@ impl Session {
         game.has_the_time_played_of(before);
         game.has_the_music_of(before);
 
-        self.opens(&scene, None, &played, (game, None))
+        self.opens(&scene, None, &played, (game, None), Mods::AsTheyAre)
     }
 
     pub fn closes(&mut self) {
@@ -1533,6 +1624,8 @@ impl Session {
         self.events.clear();
 
         if self.is_left {
+            self.is_closed_while_played();
+
             return Ok(Step::Closed);
         }
 
@@ -1553,7 +1646,12 @@ impl Session {
 
         for event in &self.events {
             match event {
-                Event::CloseRequested => return Ok(Step::Closed),
+                Event::CloseRequested => {
+                    self.is_closed_while_played();
+
+                    return Ok(Step::Closed);
+                }
+
                 Event::Focused(is_focused) => self.is_focused = *is_focused,
                 Event::Resized { size, .. } => self.renderer.resize(*size),
 
@@ -2005,6 +2103,15 @@ impl Session {
 
         self.keeps_the_screen_lit_while_played();
         self.grants()?;
+
+        if self.is_playing() {
+            self.frames_played = self.frames_played.saturating_add(1);
+
+            if self.frames_played == FRAMES_UNTIL_ITS_MODS_WENT_WELL {
+                self.its_mods_went_well();
+            }
+        }
+
         self.meets_others(passed)?;
         crashes::a_frame_passed();
         self.ends_a_frame(drawn);

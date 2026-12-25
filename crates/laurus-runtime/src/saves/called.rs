@@ -13,13 +13,14 @@ use laurus_scene::{
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING,
-    EASING, ENTITY, FELT, FILMS, KEPT, KEPT_BEFORE, LANDINGS, LATER, LIMP, LOOKS_THROUGH, MIDWAY,
-    MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, WEIGHED,
-    changes_in,
+    ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASLEEP, BROUGHT_BY_MODS, CABLES, CHANGES, CLOTHS,
+    DEEPEST_SAID, DRIVING, EASING, ENTITY, FELT, FILMS, KEPT, KEPT_BEFORE, LANDINGS, LATER, LIMP,
+    LOOKS_THROUGH, MIDWAY, MODS, MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE,
+    WALKING, WATCHES, WEIGHED, changes_in,
 };
 use crate::{
     breaking::{STRIKERS, WHO},
+    mods::Named,
     prefabs::PrefabFiles,
 };
 
@@ -55,6 +56,13 @@ struct Told {
     placed_from: HashMap<Id, String>,
 }
 
+#[derive(Default)]
+struct Lacks {
+    is_without_a_mod: bool,
+    brought: BTreeMap<String, BTreeSet<Id>>,
+    in_the_game: HashMap<String, String>,
+}
+
 struct Names<'a> {
     began: &'a Unfolded,
     files: PrefabFiles,
@@ -71,6 +79,7 @@ struct Names<'a> {
     taken_over_in: HashMap<Id, String>,
     left_alone: BTreeSet<String>,
     starts_over: bool,
+    lacks: Lacks,
 }
 
 struct Layer {
@@ -100,6 +109,57 @@ fn last_of(id: &Id) -> Id {
 
 fn nobody() -> Value {
     Table::from_iter([(NOTHING.to_owned(), true.into())]).into()
+}
+
+impl Lacks {
+    fn of(held: &Table, files: &PrefabFiles) -> Self {
+        let played = files.mods();
+        let is_missing = |name: &str| !played.as_ref().is_some_and(|played| played.has(name));
+        let mut lacks = Self {
+            is_without_a_mod: held
+                .get(MODS)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Named::read)
+                .any(|named| is_missing(&named.name)),
+            ..Self::default()
+        };
+
+        let brought = held.get(BROUGHT_BY_MODS).and_then(Value::as_table);
+
+        for (_, files) in brought
+            .into_iter()
+            .flatten()
+            .filter(|(name, _)| is_missing(name))
+        {
+            for (file, ids) in files.as_table().into_iter().flatten() {
+                let ids = ids.as_array().into_iter().flatten();
+
+                lacks
+                    .brought
+                    .entry(file.clone())
+                    .or_default()
+                    .extend(ids.filter_map(|id| Id::new(id.as_str()?)));
+            }
+        }
+
+        lacks
+    }
+
+    fn brought(&mut self, files: &PrefabFiles, (file, id): (&str, &Id)) -> bool {
+        if self.brought.is_empty() {
+            return false;
+        }
+
+        let named = self.in_the_game.entry(file.to_owned()).or_insert_with(|| {
+            files
+                .named_in_the_game(file)
+                .unwrap_or_else(|| file.to_owned())
+        });
+
+        self.brought.get(named).is_some_and(|ids| ids.contains(id))
+    }
 }
 
 impl Told {
@@ -144,6 +204,7 @@ impl<'a> Names<'a> {
             taken_over_in: HashMap::new(),
             left_alone: BTreeSet::new(),
             starts_over: false,
+            lacks: Lacks::of(&saved.held, files),
         }
     }
 
@@ -380,6 +441,22 @@ impl<'a> Names<'a> {
         }
 
         let last = last_of(id);
+        let is_made_from_what_is_gone = self.lacks.is_without_a_mod
+            && self
+                .told
+                .placed_from
+                .get(id)
+                .is_some_and(|from| !self.files.is_there(from));
+
+        let went_with_a_mod = is_made_from_what_is_gone
+            || file
+                .as_ref()
+                .is_some_and(|file| self.lacks.brought(&self.files, (file, &last)));
+
+        if went_with_a_mod {
+            return None;
+        }
+
         let becomes = file.as_ref().map(|file| self.becomes_in(file));
 
         let last = match becomes.as_ref().and_then(|becomes| becomes.get(&last)) {

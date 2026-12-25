@@ -10,6 +10,7 @@ use laurus_fuzz::{Fuzzer, Verdict};
 use toml::{Table, Value};
 
 use crate::{
+    altered::{Altered, Alters},
     any_of::AnyOf,
     changes::Changes,
     clips::{
@@ -184,6 +185,58 @@ text = "licences/tree.txt"
 
 [files."licences/tree.txt"]
 is = "other"
+"#;
+const MOD: &str = r#"laurus = "pack"
+version = 1
+
+name = "More lamps"
+release = "1.0"
+
+[mod]
+game = "Night walk"
+from_release = "1.2"
+to_release = "2.0.1"
+needs = ["Lamp kit"]
+cannot_be_with = ["No lamps", "Darkness"]
+"#;
+const PLACED: &str = r#"laurus = "scene"
+version = 1
+
+[entities.hook]
+from = "lantern"
+place = { at = [0, 1, 0] }
+
+[entities.flame]
+name = "A flame"
+parent = "hook"
+lamp = { lumens = 900, kelvin = 2000 }
+"#;
+const ALTERS: &str = r#"laurus = "changes"
+version = 1
+of_version = 1
+without = ["fog.thick", "sky"]
+called_anew = [["lantern", "lamp"]]
+
+[versions]
+lamp = 1
+
+[sky]
+haze = 2.0
+
+[added.fire]
+name = "A fire"
+parent = "hook"
+place = { at = [0, 1, 0] }
+
+[entities.flame]
+without = ["lamp.kelvin", "parent"]
+lamp = { lumens = 40 }
+
+[entities."hook/inside"]
+gone = true
+
+[entities.hook]
+gone = true
 "#;
 const PREFABS: &str = r#"laurus = "scene"
 version = 1
@@ -1164,7 +1217,7 @@ fn what_is_worn_by_any_text_is_read_and_written_as_the_same() {
 
 #[test]
 fn a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused() {
-    Fuzzer::of_text([MANIFEST], words()).texts(|text| {
+    Fuzzer::of_text([MANIFEST, MOD], words()).texts(|text| {
         let read = Manifest::read(text);
 
         if let Ok(manifest) = &read {
@@ -1178,6 +1231,58 @@ fn a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused() {
 
             assert_eq!(said(&again), said(manifest));
             assert!(named.into_iter().all(is_a_name_within));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_file_of_changes_of_any_text_alters_a_scene_and_a_table_or_is_refused() {
+    let registry = Registry::default();
+    let scene = Altered::read(PLACED, &registry).expect("a scene");
+    let table = Altered::read(
+        MANIFEST.trim_start_matches("laurus = \"pack\"\nversion = 1"),
+        &registry,
+    )
+    .expect("a table");
+
+    Fuzzer::of_text([ALTERS], words()).texts(|text| {
+        let read = Alters::read(text);
+
+        if let Ok(alters) = &read {
+            let again = Alters::read(&alters.written()).expect("changes");
+
+            assert_eq!(said(&again), said(alters));
+
+            for mut altered in [scene.clone(), table.clone()] {
+                altered.is_altered_by(alters, "One", &registry);
+                altered.is_altered_by(&again, "Another", &registry);
+
+                let written = altered.written();
+
+                assert!(written.parse::<Table>().is_ok(), "{written}");
+            }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_file_of_any_text_is_altered_or_refused() {
+    let registry = Registry::default();
+    let alters = Alters::read(ALTERS).expect("changes");
+
+    Fuzzer::of_text([EVERY_KEY, PLACED], words()).texts(|text| {
+        let read = Altered::read(text, &registry);
+
+        if let Ok(altered) = &read {
+            let mut altered = altered.clone();
+
+            altered.is_altered_by(&alters, "One", &registry);
+
+            assert!(altered.written().parse::<Table>().is_ok());
         }
 
         Verdict::of(&read)

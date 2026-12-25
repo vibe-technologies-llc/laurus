@@ -39,6 +39,11 @@ pub enum Wish {
         slot: Id,
         by: Entity,
     },
+    LoadAllTheSame {
+        slot: Id,
+        by: Entity,
+    },
+    BeginAnew,
     Host(Opens),
     Join(Whom),
     GoOnAlone,

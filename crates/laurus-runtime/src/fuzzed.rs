@@ -27,6 +27,7 @@ use crate::{
     holdings::Holding,
     jolts::{Jolted, Reaches},
     models::made::{made, tests::figure},
+    mods::{Choice, ModsPlayed, Named as NamedMod, PlayedMod},
     motion::Condition,
     navigation::{Costs, LEAST_COST, MOST_COST, NEVER},
     net::{
@@ -1429,8 +1430,33 @@ fn how_far_a_host_says_its_sea_has_come_in_any_bytes_is_read_back_or_refused() {
 }
 
 #[test]
+fn which_mods_are_played_in_any_text_is_read_and_written_as_the_same_or_refused() {
+    let chosen = "laurus = \"mods\"\nversion = 1\nis_trying = true\nhas_failed = false\nkept = 3\n\n[[mods]]\nname = \"Camp\"\nrelease = \"1.0\"\nis_on = true\n\n[[mods]]\nname = \"Gates\"\n";
+
+    Fuzzer::of_text([chosen], words(&Game::default())).texts(|text| {
+        let read = Choice::understood(text);
+
+        if let Ok(choice) = &read {
+            let again = Choice::understood(&choice.written()).expect("a choice");
+
+            assert_eq!(format!("{again:?}"), format!("{choice:?}"));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
 fn a_greeting_of_any_bytes_is_as_ours_or_told_apart() {
-    let ours = Greeting::of(&Registry::default());
+    let played = ModsPlayed::of(
+        vec![PlayedMod {
+            named: NamedMod::said("Camp", "1.0").expect("a name"),
+            digest: Some([7; 32]),
+            ..PlayedMod::default()
+        }],
+        Vec::new(),
+    );
+    let ours = Greeting::of(&Registry::default(), Some(&played));
 
     Fuzzer::of_bytes([ours.written()]).each(|bytes| {
         let unlike = ours.unlike(bytes);

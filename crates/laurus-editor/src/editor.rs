@@ -1705,10 +1705,10 @@ impl Editor {
                 return;
             }
 
-            Wish::StartOver => stage.start_over(game),
+            Wish::StartOver | Wish::BeginAnew => stage.start_over(game),
             Wish::GoTo { scene } => stage.go_to(scene, game),
             Wish::Save { slot, by, says } => stage.save_saying(slot, Some(*by), says.as_ref()),
-            Wish::Load { slot, .. } => stage.load(slot, game),
+            Wish::Load { slot, .. } | Wish::LoadAllTheSame { slot, .. } => stage.load(slot, game),
         };
         let granted = granted.map_err(|source| Error::Runtime {
             source: Box::new(source),

@@ -231,7 +231,8 @@ fn wished(wish: &Wish) -> String {
         Wish::Join(_) => "to join another's game over the network".to_owned(),
         Wish::GoOnAlone => "to go on alone".to_owned(),
         Wish::Save { slot, .. } => format!("to be saved as {slot}"),
-        Wish::Load { slot, .. } => format!("to load {slot}"),
+        Wish::Load { slot, .. } | Wish::LoadAllTheSame { slot, .. } => format!("to load {slot}"),
+        Wish::BeginAnew => "to begin the game anew".to_owned(),
     }
 }
 

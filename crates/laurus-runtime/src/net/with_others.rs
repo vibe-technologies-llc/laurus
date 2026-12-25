@@ -9,7 +9,10 @@ use laurus_script::{Call, Gives, Refusal, Said, Takes, Verb};
 
 use crate::{
     course::{Wish, is_wished},
-    net::{Net, PORT, greeting::Unlike},
+    net::{
+        Net, PORT,
+        greeting::{DiffersIn, Unlike},
+    },
 };
 
 const NOWHERE_ANYONE_IS: (Ipv4Addr, u16) = (Ipv4Addr::new(192, 0, 2, 1), 9);
@@ -41,6 +44,7 @@ pub enum Ended {
     NewerRelease,
     OlderRelease,
     AnotherGame,
+    OtherMods,
     NoSuchScene,
     HostLeft,
     Lost,
@@ -58,6 +62,7 @@ pub struct WithOthers {
     is_to_be_had: bool,
     tries: Option<Tries>,
     ended: Option<Ended>,
+    mods_that_differ: Vec<DiffersIn>,
 }
 
 impl Whom {
@@ -85,6 +90,7 @@ impl From<Unlike> for Ended {
         match unlike {
             Unlike::Protocol { theirs, ours } if theirs > ours => Self::NewerRelease,
             Unlike::Protocol { .. } => Self::OlderRelease,
+            Unlike::Mods(_) => Self::OtherMods,
             Unlike::Parts | Unlike::Garbled => Self::AnotherGame,
         }
     }
@@ -113,6 +119,7 @@ impl Ended {
             Self::NewerRelease => "newer-release",
             Self::OlderRelease => "older-release",
             Self::AnotherGame => "another-game",
+            Self::OtherMods => "other-mods",
             Self::NoSuchScene => "no-such-scene",
             Self::HostLeft => "host-left",
             Self::Lost => "lost",
@@ -131,6 +138,18 @@ impl WithOthers {
 
         stands.tries = None;
         stands.ended = Some(ended);
+    }
+
+    pub fn differ_in(world: &mut World, unlike: &Unlike) {
+        world.get_resource_or_init::<Self>().mods_that_differ = match unlike {
+            Unlike::Mods(differ) => differ.clone(),
+            Unlike::Protocol { .. } | Unlike::Parts | Unlike::Garbled => Vec::new(),
+        };
+    }
+
+    #[cfg(test)]
+    pub fn mods_that_differ(&self) -> &[DiffersIn] {
+        &self.mods_that_differ
     }
 
     pub fn tries_no_more(world: &mut World) {
@@ -232,6 +251,22 @@ fn who_is_there(net: &Net) -> Vec<Said> {
         .collect()
 }
 
+fn said_of_a_mod(differs: &DiffersIn) -> Said {
+    let release = |release: &Option<String>| release.clone().map_or(Said::Nothing, Said::Text);
+
+    Said::Table(BTreeMap::from([
+        ("name".to_owned(), Said::Text(differs.name.clone())),
+        ("there".to_owned(), release(&differs.theirs)),
+        ("here".to_owned(), release(&differs.ours)),
+    ]))
+}
+
+const MODS_THAT_DIFFER: Gives = Gives::List(&Gives::Table(&[
+    ("name", Gives::Text),
+    ("there", Gives::OrNothing(&Gives::Text)),
+    ("here", Gives::OrNothing(&Gives::Text)),
+]));
+
 const THERE: Gives = Gives::List(&Gives::Table(&[
     ("player", Gives::OrNothing(&Gives::Count)),
     ("milliseconds", Gives::OrNothing(&Gives::Number)),
@@ -322,12 +357,25 @@ pub const VERBS: &[Verb] = &[
         takes: &[],
         gives: Gives::OrNothing(&Gives::Text),
         refuses: &[],
-        says: "Why the last game with others, or the last try at one, came to its end, or () where none did: \"not-to-be-had\" where nobody plays in a window of their own, \"not-a-port\", \"not-an-address\", \"port-taken\", \"not-opened\", \"no-rendezvous\", \"rendezvous-silent\", \"no-such-code\", \"no-answer\", \"newer-release\" and \"older-release\" of the host's game, \"another-game\", \"no-such-scene\" where this project lacks the host's, \"host-left\", \"lost\" where the line went dead, or \"left\" by `go_on_alone`.",
+        says: "Why the last game with others, or the last try at one, came to its end, or () where none did: \"not-to-be-had\" where nobody plays in a window of their own, \"not-a-port\", \"not-an-address\", \"port-taken\", \"not-opened\", \"no-rendezvous\", \"rendezvous-silent\", \"no-such-code\", \"no-answer\", \"newer-release\" and \"older-release\" of the host's game, \"another-game\", \"other-mods\" where one plays with mods the other does not, which `mods_that_differ` names, \"no-such-scene\" where this project lacks the host's, \"host-left\", \"lost\" where the line went dead, or \"left\" by `go_on_alone`.",
         example: "switch network_ended() {\n    () => {}\n    \"no-answer\" => print(\"nobody answers there\"),\n    \"host-left\" => print(\"the host has left\"),\n    _ => print(\"something else ended it\"),\n}",
         does: |world, _| {
             let ended = world.resource::<WithOthers>().ended;
 
             Ok(ended.map_or(Said::Nothing, |ended| Said::Text(ended.word().to_owned())))
+        },
+    },
+    Verb {
+        name: "mods_that_differ",
+        takes: &[],
+        gives: MODS_THAT_DIFFER,
+        refuses: &[],
+        says: "The mods in which this game and the last one it was not to be played with differ, for who hosts as for who joined: the name of each and its release there and here, \"\" where it says none and () where it is not played. The same release in both is another file, or stands at another place in the order.",
+        example: "for one in mods_that_differ() {\n    print(`${one.name}: ${one.there} there, ${one.here} here`);\n}",
+        does: |world, _| {
+            let differ = &world.resource::<WithOthers>().mods_that_differ;
+
+            Ok(Said::List(differ.iter().map(said_of_a_mod).collect()))
         },
     },
     Verb {

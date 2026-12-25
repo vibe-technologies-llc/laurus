@@ -185,3 +185,64 @@ fn a_file_is_known_by_its_extension_unless_the_manifest_says_otherwise() {
         assert_eq!(is_a_name_within(file), is, "{file}");
     }
 }
+
+#[test]
+fn a_mod_says_its_game_the_releases_it_suits_and_whom_it_stands_with() {
+    let text = "laurus = \"pack\"\nversion = 1\nname = \"More lamps\"\n\n[mod]\ngame = \"Night walk\"\nfrom_release = \"1.2\"\nto_release = \"2\"\nneeds = [\"Lamp kit\"]\ncannot_be_with = [\"No lamps\"]\nkeeps = 3\n";
+
+    let manifest = Manifest::read(text).expect("a manifest");
+    let modifies = manifest.modifies.as_ref().expect("a mod");
+
+    assert_eq!(modifies.game, "Night walk");
+    assert_eq!(modifies.needs, ["Lamp kit"]);
+    assert_eq!(modifies.cannot_be_with, ["No lamps"]);
+    assert!(manifest.written().contains("keeps = 3"));
+    assert_eq!(
+        Manifest::read(&manifest.written()).expect("a manifest"),
+        manifest
+    );
+}
+
+#[test]
+fn a_mod_that_says_something_wrong_is_refused() {
+    let read = |name: &str, said: &str| {
+        Manifest::read(&format!(
+            "laurus = \"pack\"\nversion = 1\nname = \"{name}\"\n{said}"
+        ))
+    };
+
+    for (name, wrong, of) in [
+        ("Lamps", "mod = 3", "mod"),
+        ("Lamps", "[mod]", "game"),
+        ("Lamps", "[mod]\ngame = \"\"", "game"),
+        (
+            "Lamps",
+            "[mod]\ngame = \"Walk\"\nfrom_release = \"new\"",
+            "from_release",
+        ),
+        (
+            "Lamps",
+            "[mod]\ngame = \"Walk\"\nto_release = 2",
+            "to_release",
+        ),
+        (
+            "Lamps",
+            "[mod]\ngame = \"Walk\"\nfrom_release = \"3\"\nto_release = \"2\"",
+            "to_release",
+        ),
+        ("Lamps", "[mod]\ngame = \"Walk\"\nneeds = \"Kit\"", "needs"),
+        (
+            "Lamps",
+            "[mod]\ngame = \"Walk\"\ncannot_be_with = [1]",
+            "cannot_be_with",
+        ),
+        ("", "[mod]\ngame = \"Walk\"", "name"),
+    ] {
+        assert!(
+            matches!(read(name, wrong), Err(Error::SaysWrong { key, .. }) if key == of),
+            "{wrong}"
+        );
+    }
+
+    assert!(read("", "").is_ok());
+}

@@ -12,6 +12,7 @@ use crate::{
     cutscenes::AtTheScreen,
     error::{Error, Result},
     game::Game,
+    mods::lays_the_mods_of,
     music::Unheard,
     net::{Net, Role},
     preferences::Preferences,
@@ -74,15 +75,21 @@ impl Server {
         let address = net.address()?;
         let mut game = Game::default();
 
+        let mut tries_its_mods = lays_the_mods_of(scene, folders, || Ok(game.registry().clone()))?;
+
         game.world.insert_resource(net);
         game.world.insert_resource(AtTheScreen { is_nobody: true });
         game.keeps_the_record_of_this_person(scene, folders);
 
         let roots = Roots::of(scene, Opened::around(scene).as_ref(), &folders.sources);
 
+        let scenario = Scenario::open(scene, folders, game)?;
+
+        tries_its_mods.went_well();
+
         Ok(Self {
             music: Unheard::within(folders.library.clone(), roots),
-            scenario: Scenario::open(scene, folders, game)?,
+            scenario,
             address,
             key: public,
             next: Instant::now(),

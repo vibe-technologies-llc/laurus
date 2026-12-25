@@ -9,11 +9,14 @@ use toml::{Table, Value};
 use crate::{
     error::{Error, Result},
     header::{headed, undated},
+    release::Release,
     value::Step,
 };
 
 const KIND: &str = "project";
 const NAME: &str = "name";
+const RELEASE: &str = "release";
+const TAKES_MODS: &str = "takes_mods";
 const OPENS: &str = "opens";
 const ICON: &str = "icon";
 const WAITING: &str = "waiting";
@@ -50,6 +53,8 @@ pub enum Lighting {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Project {
     pub name: String,
+    pub release: Option<Release>,
+    pub takes_mods: bool,
     pub opens: Option<String>,
     pub icon: Option<String>,
     pub waiting: Option<String>,
@@ -83,6 +88,8 @@ impl Default for Project {
     fn default() -> Self {
         Self {
             name: String::new(),
+            release: None,
+            takes_mods: false,
             opens: None,
             icon: None,
             waiting: None,
@@ -318,6 +325,8 @@ impl Project {
 
         Ok(Self {
             name: said(&mut says, NAME, text)?.unwrap_or_default(),
+            release: said(&mut says, RELEASE, |said| Release::read(said.as_str()?))?,
+            takes_mods: said(&mut says, TAKES_MODS, |said| said.as_bool())?.unwrap_or_default(),
             opens,
             icon,
             waiting,
@@ -367,6 +376,14 @@ impl Project {
             if let Some(said) = said {
                 says.insert(key.to_owned(), Value::String(said.clone()));
             }
+        }
+
+        if let Some(release) = &self.release {
+            says.insert(RELEASE.to_owned(), release.to_string().into());
+        }
+
+        if self.takes_mods {
+            says.insert(TAKES_MODS.to_owned(), true.into());
         }
 
         if !self.flight {
@@ -559,6 +576,9 @@ leap = ["KeyJ"]
             ("waiting = 3", "waiting"),
             ("values = [\"values.toml\"]", "values"),
             ("tests = true", "tests"),
+            ("release = \"soon\"", "release"),
+            ("release = 1.2", "release"),
+            ("takes_mods = 1", "takes_mods"),
             ("flight = 0", "flight"),
             ("making_aids = \"yes\"", "making_aids"),
             ("frames_a_second = 0", "frames_a_second"),
@@ -664,6 +684,23 @@ leap = ["KeyJ"]
         assert_eq!(older.values, None);
         assert_eq!(newer.values.as_deref(), Some("values.toml"));
         assert!(!older.written().contains("values"));
+        assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
+    }
+
+    #[test]
+    fn a_project_says_its_release_and_whether_it_takes_mods_and_an_older_one_says_neither() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let newer = format!("{older}release = \"1.2\"\ntakes_mods = true\n");
+
+        let [older, newer] = [older, &newer].map(|text| Project::read(text).expect("a project"));
+
+        assert!(older.release.is_none() && !older.takes_mods);
+        assert!(!older.written().contains("mods") && !older.written().contains("release"));
+        assert!(newer.takes_mods);
+        assert_eq!(
+            newer.release.as_ref().map(ToString::to_string).as_deref(),
+            Some("1.2")
+        );
         assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
     }
 

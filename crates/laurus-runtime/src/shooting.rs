@@ -300,7 +300,12 @@ impl<'a> Set<'a> {
                     self.stage.wait_for_its_saves()?;
                 }
 
-                Wish::GoTo { .. } | Wish::StartOver | Wish::Load { .. } | Wish::Leave => {
+                Wish::GoTo { .. }
+                | Wish::StartOver
+                | Wish::BeginAnew
+                | Wish::Load { .. }
+                | Wish::LoadAllTheSame { .. }
+                | Wish::Leave => {
                     self.is_left = true;
                 }
 

@@ -10,7 +10,7 @@ use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
     Block, CastFile, Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Moulding,
     Part, Particles, Profile, Registry, Resolved, Scene, Sky, Spot, Sprite, StoryFile, Terrain,
-    Tilemap, Value, effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
+    Tilemap, Value, altered_by, effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
 };
 
 use crate::{
@@ -91,9 +91,14 @@ struct Gathering<'a> {
     gathered: Gathered,
 }
 
+fn is_of_changes(path: &Path) -> bool {
+    path.to_str().is_some_and(|path| altered_by(path).is_some())
+}
+
 fn kind_of(path: &Path) -> Is {
     match path.extension().and_then(|extension| extension.to_str()) {
         _ if is_named_as_a_model(path) => Is::Model,
+        _ if is_of_changes(path) => Is::Plain,
         Some("toml") if name_of_a_made_clip(path).is_some() => Is::MadeClip,
         Some("toml") => Is::Authored,
         Some("rhai") => Is::Script,

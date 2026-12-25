@@ -57,6 +57,10 @@ pub enum Error {
         #[source]
         source: Wrong,
     },
+    #[error("this nests its tables more than {deepest} deep")]
+    NestedTooDeep { deepest: usize },
+    #[error("a {kind} is not to be changed by a file laid over it")]
+    NotToBeAltered { kind: String },
     #[error("{entity} belongs to {parent}, which is not in the scene")]
     NoSuchParent { entity: String, parent: String },
     #[error("{entity} stands more than {deepest} deep, or belongs to itself")]

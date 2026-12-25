@@ -262,7 +262,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   straight alpha.
 - A project's packs go under `packs/<name>/`, cooked textures among the game's `cooked`; a pack is never packed whole.
 - **What others made is credited** in `licences.txt` (`LICENCES`, `manifests_beside_what_they_say`) with licence texts.
-- Packs in `added/` are laid over `game.laurus` in name order (`ADDED`).
+- Packs in `added/` are laid over `game.laurus` in name order (`ADDED`), and mods over those where the game takes them (`mods.md`).
 - **A packed game is cooked**, models and ground pictures, so nothing is cooked where played (pipelines may still be cached).
 - `--frames n` in a window counts presentations; the gate runs an exported program so with source and library removed.
 

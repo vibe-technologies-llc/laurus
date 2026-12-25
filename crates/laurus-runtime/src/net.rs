@@ -12,7 +12,6 @@ use laurus_net::{
     Asked, Channel, Code, Conditions, Endpoint, Event, Key, Meeting, Path as Way, PeerId,
     PublicKey, Told as ToldByRendezvous, Why,
 };
-use laurus_scene::Registry;
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use crate::{
@@ -408,8 +407,8 @@ impl Net {
         matches!(&self.side, Side::Joins(joined) if joined.is_greeted)
     }
 
-    pub const fn is_unlike(&self) -> Option<Unlike> {
-        self.unlike
+    pub const fn is_unlike(&self) -> Option<&Unlike> {
+        self.unlike.as_ref()
     }
 
     pub fn differs(&self) -> BTreeSet<Differs> {
@@ -698,7 +697,7 @@ impl Net {
 
     fn is_met(&mut self, peer: PeerId, world: &World) {
         let at = self.line.passed();
-        let greeting = Greeting::of(world.resource::<Registry>()).written();
+        let greeting = Greeting::of_the_game_in(world).written();
 
         match &mut self.side {
             Side::Hosts { peers, .. } => {
@@ -759,11 +758,12 @@ impl Net {
     }
 
     fn is_greeted(&mut self, peer: PeerId, greeting: &[u8], world: &mut World) {
-        let unlike = Greeting::of(world.resource::<Registry>()).unlike(greeting);
+        let unlike = Greeting::of_the_game_in(world).unlike(greeting);
 
-        if let Some(unlike) = unlike {
+        if let Some(unlike) = &unlike {
             tracing::warn!(?peer, %unlike, "one who was met plays another game and is not played with");
-            self.unlike = Some(unlike);
+            WithOthers::differ_in(world, unlike);
+            self.unlike = Some(unlike.clone());
         }
 
         match &mut self.side {

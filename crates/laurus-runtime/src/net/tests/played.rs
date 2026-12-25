@@ -16,8 +16,9 @@ use super::{
 };
 use crate::{
     game::{Bound, Game, Seat},
+    mods::{ModsPlayed, Named, PlayedMod},
     net::{
-        Net, Shared,
+        Net, Shared, WithOthers,
         greeting::{Greeting, Unlike},
     },
     person::Person,
@@ -706,9 +707,9 @@ fn one_whose_game_has_other_parts_is_refused_and_told_nothing_and_both_know_why(
 
     host.world.insert_resource(Registry::default());
 
-    let greeting = Greeting::of(guest.world.resource::<Registry>());
+    let greeting = Greeting::of_the_game_in(&guest.world);
 
-    assert_ne!(greeting, Greeting::of(host.world.resource::<Registry>()));
+    assert_ne!(greeting, Greeting::of_the_game_in(&host.world));
 
     let at = hosted(&mut host);
 
@@ -963,4 +964,82 @@ fn a_region_that_waits_for_a_script_comes_for_who_joined_once_the_host_brings_it
     });
 
     assert!(comes);
+}
+
+fn plays_with(game: &mut Game, mods: &[(&str, u8)]) {
+    let mods = mods
+        .iter()
+        .map(|(release, digest)| PlayedMod {
+            named: Named::said("Camp", release).expect("a name"),
+            digest: Some([*digest; 32]),
+            ..PlayedMod::default()
+        })
+        .collect();
+
+    game.world.insert_resource(ModsPlayed::of(mods, Vec::new()));
+}
+
+fn begun_with(mods: [&[(&str, u8)]; 2]) -> Played {
+    let mut host = begun([floor()], "");
+    let mut guest = begun([], "");
+
+    for (game, mods) in [&mut host, &mut guest].into_iter().zip(mods) {
+        plays_with(game, mods);
+    }
+
+    let at = hosted(&mut host);
+
+    joins(&mut guest, at);
+
+    Played {
+        middle: Middle::toward(at),
+        host,
+        guest,
+        a_frame: A_FRAME,
+    }
+}
+
+#[test]
+fn one_with_other_mods_is_refused_and_both_are_told_which() {
+    for (hosts, joins) in [
+        (&[("1.0", 1)][..], &[("1.1", 2)][..]),
+        (&[("1.0", 1)], &[("1.0", 2)]),
+        (&[("1.0", 1)], &[]),
+    ] {
+        let mut played = begun_with([hosts, joins]);
+        let differ = |game: &Game| {
+            let differ = game
+                .world
+                .get_resource::<WithOthers>()
+                .map(|with| with.mods_that_differ().to_vec());
+
+            differ.unwrap_or_default()
+        };
+
+        assert!(played.until(|played| {
+            [&played.host, &played.guest]
+                .into_iter()
+                .all(|game| !differ(game).is_empty())
+        }));
+
+        let (host, guest) = (differ(&played.host), differ(&played.guest));
+
+        assert_eq!(host.len(), 1);
+        assert_eq!(host[0].name, "Camp");
+        assert_eq!(guest[0].name, "Camp");
+        assert_eq!(host[0].ours, guest[0].theirs);
+        assert_eq!(host[0].theirs, guest[0].ours);
+        assert!(!played.guest.world.resource::<Net>().is_told_the_world());
+    }
+}
+
+#[test]
+fn two_with_the_same_mods_play_together() {
+    let mut played = begun_with([&[("1.0", 1)], &[("1.0", 1)]]);
+
+    assert!(played.until(|played| {
+        let net = played.guest.world.resource::<Net>();
+
+        net.is_told_the_world() && net.is_unlike().is_none()
+    }));
 }

@@ -103,6 +103,8 @@ mod materials;
 mod minds;
 #[cfg(target_os = "linux")]
 mod models;
+#[cfg(target_os = "linux")]
+mod mods;
 mod motion;
 mod music;
 #[cfg(target_os = "linux")]
@@ -290,7 +292,7 @@ pub use crate::{
     cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     decals::facing_out,
     error::{Error, Result},
-    export::{ADDED, Exported, LICENCES, exported, exported_with, packed_beside},
+    export::{ADDED, Exported, GAME, LICENCES, exported, exported_with, packed_beside},
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Systems, Taped},
     guest::{Arriving, During, Guest, Has},
@@ -310,6 +312,10 @@ pub use crate::{
             ClipsOfAModel, HeldOver, Made as MadeOfAModel, OrWhyNot, in_degrees, key_for_a_stance,
             read_a_made_clip, stance_by_a_key, turned_by_degrees,
         },
+    },
+    mods::{
+        Goes, LeftOut, ModsOfAGame, ModsPlayed, Named as NamedMod, Note as ModNote, OthersThan,
+        PlayedMod, Row as ModRow, lays_the_mods_anew, lays_the_mods_of, met_by_a_folder,
     },
     motion::{
         ACROSS, ALONG, COLOUR, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip,

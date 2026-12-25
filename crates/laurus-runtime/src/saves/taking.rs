@@ -20,13 +20,13 @@ use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS,
-    DICE, DRIVING, EASING, ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS,
-    HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LANDINGS, LATER, LIMP,
-    LOOKS_FROM, LOOKS_THROUGH, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS,
-    PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED,
-    STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN,
-    WALKING, WATCHES, WEIGHED,
+    ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASKS, ASLEEP, BRAKE, BROUGHT_BY_MODS, CABLES, CALLED_ANEW,
+    CHANGES, CLOTHS, DICE, DRIVING, EASING, ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN,
+    HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE,
+    LANDINGS, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH, MIDWAY, MODS, MOST_BYTES_OF_A_SAVE, MOVING,
+    NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS,
+    SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW,
+    VECTOR, WAITS_GIVEN, WALKING, WATCHES, WEIGHED,
     head::{headed_save, says_written},
     midstride, names_what_has_none, three, time_played, track_written, weighed,
 };
@@ -43,6 +43,7 @@ use crate::{
     game::{Bound, Seat},
     holdings::{self, Holdings},
     lights::Lights,
+    mods::{ModsPlayed, Named},
     motion::{Hung, Lands, LandsAgain, Midway, Over, Posture, Swings},
     panning::{Panned, Pans},
     ragdolls::{Fallen, Lain},
@@ -90,6 +91,7 @@ pub struct Taken {
     kept: Kept,
     kept_before: Kept,
     besides: Table,
+    mods: Option<ModsPlayed>,
 }
 
 fn single(key: &str, value: Value) -> Value {
@@ -691,6 +693,7 @@ pub fn taken(
         holds: world.resource::<Holdings>().copied(world),
         kept: world.resource::<Kept>().clone(),
         kept_before: kept_before.clone(),
+        mods: world.get_resource::<ModsPlayed>().cloned(),
         besides,
     }
 }
@@ -718,6 +721,39 @@ impl Here {
     }
 }
 
+fn sections_in(regions: &Table) -> impl Iterator<Item = &Table> {
+    regions.iter().filter_map(|(_, section)| section.as_table())
+}
+
+fn brought_by<'a>(mods: &ModsPlayed, sections: impl Iterator<Item = &'a Table>) -> Table {
+    let is_spoken_of: BTreeSet<&str> = sections
+        .filter_map(|section| section.get(CHANGES)?.get("entities")?.as_table())
+        .flat_map(Table::keys)
+        .flat_map(|id| id.split('/'))
+        .collect();
+
+    mods.all()
+        .iter()
+        .filter_map(|one| {
+            let files: Table = one
+                .brought
+                .iter()
+                .filter_map(|(file, ids)| {
+                    let ids: Vec<Value> = ids
+                        .iter()
+                        .filter(|id| is_spoken_of.contains(id.as_str()))
+                        .map(|id| id.as_str().into())
+                        .collect();
+
+                    (!ids.is_empty()).then(|| (file.clone(), ids.into()))
+                })
+                .collect();
+
+            (!files.is_empty()).then(|| (one.named.name.clone(), files.into()))
+        })
+        .collect()
+}
+
 impl Taken {
     pub fn saying(mut self, says: Option<&BTreeMap<String, Said>>) -> Self {
         if let Some(says) = says {
@@ -740,6 +776,7 @@ impl Taken {
             kept,
             kept_before,
             besides,
+            mods,
         } = self;
 
         let holds = holds.written()?;
@@ -768,6 +805,19 @@ impl Taken {
         let names: Names<'_> = &|entity| remembered.id(entity);
 
         let mut table = section((&began, &now), &goes_on, names, &registry);
+
+        if let Some(mods) = &mods {
+            let brought = brought_by(mods, [&table].into_iter().chain(sections_in(&regions)));
+
+            table.insert(
+                MODS.to_owned(),
+                Value::Array(mods.named().map(Named::written).collect()),
+            );
+
+            if !brought.is_empty() {
+                table.insert(BROUGHT_BY_MODS.to_owned(), brought.into());
+            }
+        }
 
         table.extend(besides);
         table.extend(

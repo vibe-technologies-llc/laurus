@@ -14,7 +14,7 @@ impl Drop for Served {
     }
 }
 
-fn first_said_as_it_serves(scratch: &Scratch, what: &str) -> String {
+pub fn first_said_as_it_serves(scratch: &Scratch, what: &str) -> String {
     let mut served = Served(
         scratch
             .program(PROGRAM)

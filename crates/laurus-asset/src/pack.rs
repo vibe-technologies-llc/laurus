@@ -613,6 +613,30 @@ impl Pack {
             .map(|entry| entry.chunks.iter().map(|chunk| chunk.digest).collect())
     }
 
+    pub fn digest_of_all(&self, counts: impl Fn(&str) -> bool) -> Option<[u8; 32]> {
+        let mut counted = self
+            .entries
+            .iter()
+            .filter(|(name, _)| counts(name))
+            .peekable();
+
+        counted.peek()?;
+
+        let mut hasher = blake3::Hasher::new();
+
+        for (name, entry) in counted {
+            hasher.update(&(name.len() as u64).to_le_bytes());
+            hasher.update(name.as_bytes());
+            hasher.update(&entry.bytes.to_le_bytes());
+
+            for chunk in &entry.chunks {
+                hasher.update(&chunk.digest);
+            }
+        }
+
+        Some(*hasher.finalize().as_bytes())
+    }
+
     pub fn file(&self, name: &str) -> io::Result<PackedFile> {
         let entry = self.entries.get(name).ok_or(io::ErrorKind::NotFound)?;
 

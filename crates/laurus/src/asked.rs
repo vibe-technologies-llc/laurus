@@ -46,6 +46,7 @@ laurus new <folder>
 laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch]
 laurus cook [project]
 laurus check [project|scene]
+laurus check <folder of a mod> --over <game>
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code]
@@ -122,6 +123,9 @@ cooked, with what it holds and where each file came from: what pack.toml in the 
 pack and of each file, its licence as SPDX and a file with the licence's words where it asks to be
 carried, is kept, and every file it leaves out is listed as the pack's own. It goes to packs in the
 laurus folder of $XDG_DATA_HOME (~/.local/share), where the editor finds it, named after the pack.
+A pack whose pack.toml has a table mod, with game naming the game it is for, is a mod: whoever plays
+puts it into the folder added beside a game that takes mods and turns it on there. A file of it lies over
+the game's own of that name, and first.changes.toml changes first.toml where it says so alone.
 
 Cook makes ready everything a project needs, so that nothing is left to cook when it is opened:
 the models in its folder, and the models and pictures of the ground its scenes ask for. What is
@@ -134,6 +138,8 @@ those it ends as a failure, for a machine to run. It also says, and does not fai
 names, files that hold the same, and sounds and pictures finer than anything plays or shows. A name
 a script puts together as it runs is not known, so a file only reached so is said to be named by
 nothing; nothing is ever removed. A scene's file checks that scene and what it reaches alone.
+With --over the folder is that of a mod, and what is checked is whether every change its files of
+changes make finds what it is of in the game named: the folder of an export or of a project.
 
 Sweep says what can go of the library everything cooked is kept in, and --remove frees it: what
 an older laurus cooked otherwise, textures no model names, and what was not used for so many
@@ -345,6 +351,11 @@ pub enum Asked {
         what: PathBuf,
     },
 
+    CheckOver {
+        folder: PathBuf,
+        game: PathBuf,
+    },
+
     Mcp {
         project: PathBuf,
     },
@@ -487,6 +498,7 @@ struct Options {
     program: Option<PathBuf>,
     sizes: Option<PathBuf>,
     from_scratch: bool,
+    over: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
     removes: bool,
@@ -782,6 +794,7 @@ impl Options {
                 "--program" => options.program = Some(value()?.into()),
                 "--sizes" => options.sizes = Some(value()?.into()),
                 "--from-scratch" => options.from_scratch = true,
+                "--over" => options.over = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
@@ -1047,6 +1060,11 @@ impl Asked {
 
             ["cook", project @ ..] if project.len() <= 1 => Ok(Self::Cook {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
+            }),
+
+            ["check", folder] if options.over.is_some() => Ok(Self::CheckOver {
+                folder: folder.into(),
+                game: options.over.unwrap_or_default(),
             }),
 
             ["check", what @ ..] if what.len() <= 1 => Ok(Self::Check {
@@ -1701,6 +1719,13 @@ mod tests {
         assert_eq!(
             asked("check scenes/yard.toml").expect("a scene by its file"),
             checked("scenes/yard.toml")
+        );
+        assert_eq!(
+            asked("check mods/camp --over games/walk").expect("a mod over its game"),
+            Asked::CheckOver {
+                folder: "mods/camp".into(),
+                game: "games/walk".into()
+            }
         );
         assert!(matches!(
             asked("check games/mine games/yours"),

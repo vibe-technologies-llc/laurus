@@ -78,6 +78,7 @@ const LONGEST_PLAYED: Duration = Duration::from_hours(24 * 365 * 100);
 const LONGEST_NAME: usize = 64;
 const MADE: &str = "made";
 const NAMELESS: &str = "game";
+const OF_EACH_GAME: &str = "games";
 
 const SCENE: &str = "scene";
 const CHANGES: &str = "changes";
@@ -132,6 +133,8 @@ const ASKED_OF_REGIONS: &str = "asked_of_regions";
 const LOOKS_FROM: &str = "looks_from";
 const HAS_BLOWN: &str = "has_blown";
 const HOLDS: &str = "holds";
+const MODS: &str = "mods";
+const BROUGHT_BY_MODS: &str = "brought_by_mods";
 const CALLED_ANEW: &str = "called_anew";
 
 const NOTHING: &str = "nothing";
@@ -183,6 +186,10 @@ pub(crate) fn game_named(scene: &Path, project: Option<&Opened>) -> String {
     });
 
     plain(name.as_deref().unwrap_or_default())
+}
+
+pub(crate) fn settings_of_the_game(settings: &Path, named: &str) -> PathBuf {
+    settings.join(OF_EACH_GAME).join(plain(named))
 }
 
 pub fn picture_meant(folder: &Path, file: &str) -> Option<PathBuf> {

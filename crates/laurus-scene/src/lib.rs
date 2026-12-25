@@ -1,3 +1,4 @@
+mod altered;
 mod any_of;
 mod at_rest;
 mod called;
@@ -36,6 +37,7 @@ mod parts;
 mod prefab;
 mod project;
 mod registry;
+mod release;
 mod rewritten;
 mod runs;
 mod scene;
@@ -54,6 +56,7 @@ mod wire;
 pub use bevy_ecs as ecs;
 
 pub use crate::{
+    altered::{Altered, Alters, Met, altered_by},
     any_of::{AnyOf, MOST_ENTITIES, MOST_FILES, names_anew_in},
     at_rest::{EvenAtRest, OutOfPlay, is_out_of_play, rest_is_known},
     called::{CALLED_ANEW, CalledAnew, MOST_CALLED_ANEW},
@@ -86,7 +89,7 @@ pub use crate::{
         MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, SLOWEST_PACE, TakenFrom,
         file_of_a_made_clip, folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
     },
-    manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
+    manifest::{Credit, Item, Licence, Manifest, Modifies, Sort, is_a_name_within, is_a_title},
     material::{
         ALPHA_BLENDED, ALPHA_CUT, ALPHA_SOLID, ByNodes, MOST_MADE_AFTER, Material, MaterialFile,
         Resolved, Values, resolved,
@@ -108,6 +111,7 @@ pub use crate::{
     prefab::{Amiss, Differing, Differs, Piece, Prefabs, Said, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},
     registry::{Registered, Registry},
+    release::Release,
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     shapes::{
