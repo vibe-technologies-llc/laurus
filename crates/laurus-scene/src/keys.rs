@@ -94,7 +94,7 @@ impl Keyed {
             Value::Number(number) => Some(Self::Number(*number)),
             Value::Three(three) => Some(Self::Three(*three)),
             Value::Text(text) => fits_a_line(text).then(|| Self::Text(text.as_str().into())),
-            Value::Nothing => None,
+            Value::Nothing | Value::Texts(_) => None,
         }
     }
 

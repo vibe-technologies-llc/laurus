@@ -1,3 +1,4 @@
+mod eased;
 mod said;
 mod waiting;
 

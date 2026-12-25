@@ -6,7 +6,7 @@ use super::{Followed, Garbled, MOST_BLOCKS_TOLD, SAYS_ITS_PARTS, Seen, Telling, 
 use crate::{
     id::Id,
     part::Part,
-    parts::{Lamp, Murk, Place, Tilemap},
+    parts::{KnownAs, Lamp, Murk, Place, Tilemap},
     registry::Registry,
     scene::{DEEPEST, Parts, Scene, Written},
     tiles::{Tiles, Unlaid, WrittenTiles},
@@ -80,6 +80,9 @@ fn what_is_told_is_seen_as_it_was_written_down_to_the_last_field() {
                 ..Place::default()
             })
             .with(&Murk::default())
+            .with(&KnownAs {
+                names: vec!["post".to_owned(), "street-furniture".to_owned()],
+            })
     };
     let after = Written {
         parent: Some(id("street")),

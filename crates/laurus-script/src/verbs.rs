@@ -1,11 +1,14 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With, resource::Resource, world::World};
 use glam::{DMat3, DVec3, Vec3};
-use laurus_scene::{Clock, Id, Known, Place, Registry, Standing, Whole, truly_standing};
+use laurus_scene::{
+    Clock, Id, Known, KnownAs, MOST_NAMES, Part, Place, Registry, Standing, Whole, is_a_name,
+    truly_standing,
+};
 
 use crate::{
     said::Said,
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
-    written::{Deed, a_script_did, a_script_takes_away, is_made_by_the_host_already},
+    written::{Deed, a_script_did, a_script_put, a_script_takes_away, is_made_by_the_host_already},
 };
 
 pub const MOST_MADE: usize = 1_000;
@@ -21,6 +24,8 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "scene",
     "find",
     "all_with",
+    "all_known_as",
+    "is_known_as",
     "exists",
     "stands_at",
     "faces",
@@ -63,6 +68,42 @@ pub const VERBS: &[Verb] = &[
         says: "Every entity that has the part, always in the same order.",
         example: "for lamp in all_with(\"lamp\") {\n    lamp.lamp.lumens = 0.0;\n}",
         does: all_with,
+    },
+    Verb {
+        name: "all_known_as",
+        takes: &[("name", Takes::Text)],
+        gives: Gives::List(&Gives::Entity),
+        refuses: &[Refuses::NotAnId, Refuses::TooMany],
+        says: "Every entity that is known_as the name, always in the same order. It costs by how many entities have names at all.",
+        example: "for guard in all_known_as(\"guard\") {\n    tell(guard, \"alarm\");\n}",
+        does: all_known_as,
+    },
+    Verb {
+        name: "is_known_as",
+        takes: &[("entity", Takes::Entity), ("name", Takes::Text)],
+        gives: Gives::Flag,
+        refuses: &[Refuses::Gone, Refuses::NotAnId],
+        says: "Whether the entity is known_as the name.",
+        example: "if me.is_known_as(\"guard\") {\n    print(\"on watch\");\n}",
+        does: is_known_as,
+    },
+    Verb {
+        name: "also_known_as",
+        takes: &[("entity", Takes::Entity), ("name", Takes::Text)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NotAnId, Refuses::TooMany],
+        says: "Has the entity known_as the name too, putting the part on it where it has none.",
+        example: "me.also_known_as(\"alerted\");",
+        does: also_known_as,
+    },
+    Verb {
+        name: "no_longer_known_as",
+        takes: &[("entity", Takes::Entity), ("name", Takes::Text)],
+        gives: Gives::Flag,
+        refuses: &[Refuses::Gone, Refuses::NotAnId],
+        says: "Takes the name from the entity, and its known_as with the last, and says whether it was known so.",
+        example: "me.no_longer_known_as(\"alerted\");",
+        does: no_longer_known_as,
     },
     Verb {
         name: "make",
@@ -396,6 +437,107 @@ fn all_with(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     found.sort_by_key(|entity| entity.index_u32());
 
     Ok(Said::List(found.into_iter().map(Said::Entity).collect()))
+}
+
+fn name_in(text: &str) -> Result<&str, Refusal> {
+    if is_a_name(text) {
+        Ok(text)
+    } else {
+        Err(Refusal::NotAnId {
+            text: text.to_owned(),
+        })
+    }
+}
+
+fn is_among_the_names(world: &World, entity: Entity, name: &str) -> bool {
+    world
+        .get::<KnownAs>(entity)
+        .is_some_and(|known| known.names.iter().any(|known| known == name))
+}
+
+fn all_known_as(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let name = name_in(call.text(0)?)?;
+    let mut named = world.query::<(Entity, &KnownAs)>();
+    let mut looked_at = 0;
+
+    let mut found: Vec<Entity> = named
+        .iter(world)
+        .inspect(|_| looked_at += 1)
+        .filter(|(_, known)| known.names.iter().any(|known| known == name))
+        .map(|(entity, _)| entity)
+        .collect();
+
+    world.resource_mut::<Allowance>().looks_at(looked_at)?;
+    found.sort_by_key(|entity| entity.index_u32());
+
+    Ok(Said::List(found.into_iter().map(Said::Entity).collect()))
+}
+
+fn there(world: &World, entity: Entity) -> Result<Entity, Refusal> {
+    world
+        .get_entity(entity)
+        .map(|_| entity)
+        .map_err(|_| Refusal::Gone)
+}
+
+fn is_known_as(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = there(world, call.entity(0)?)?;
+    let name = name_in(call.text(1)?)?;
+
+    Ok(Said::Flag(is_among_the_names(world, entity, name)))
+}
+
+fn also_known_as(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = there(world, call.entity(0)?)?;
+    let name = name_in(call.text(1)?)?;
+
+    if is_among_the_names(world, entity, name) {
+        return Ok(Said::Nothing);
+    }
+
+    let held = world.get::<KnownAs>(entity);
+
+    if held.is_some_and(|held| held.names.len() >= MOST_NAMES) {
+        return Err(Refusal::TooMany {
+            what: "names on one entity",
+            most: MOST_NAMES,
+        });
+    }
+
+    let mut entity_there = world.entity_mut(entity);
+
+    entity_there
+        .entry::<KnownAs>()
+        .or_default()
+        .get_mut()
+        .names
+        .push(name.to_owned());
+    a_script_put(world, entity, KnownAs::NAME);
+
+    Ok(Said::Nothing)
+}
+
+fn no_longer_known_as(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = there(world, call.entity(0)?)?;
+    let name = name_in(call.text(1)?)?;
+
+    if !is_among_the_names(world, entity, name) {
+        return Ok(Said::Flag(false));
+    }
+
+    let mut entity_there = world.entity_mut(entity);
+
+    if let Some(mut known) = entity_there.get_mut::<KnownAs>() {
+        known.names.retain(|known| known != name);
+
+        if known.names.is_empty() {
+            entity_there.remove::<KnownAs>();
+        }
+    }
+
+    a_script_put(world, entity, KnownAs::NAME);
+
+    Ok(Said::Flag(true))
 }
 
 fn make(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

@@ -74,6 +74,7 @@ name = "The street"
 order = "b"
 from = "town"
 place = { at = [1, 2.5, 3], scale = 1e-3 }
+known_as = { names = ["street", "lit-2"] }
 
 [entities."street/lamp"]
 parent = "street"
@@ -134,6 +135,7 @@ place = { at = [1, 2, 3] }
 [entities."street/lamp"]
 without = ["lamp.kelvin"]
 lamp = { lumens = 4 }
+known_as = { names = [] }
 
 [entities."street/stone"]
 gone = true

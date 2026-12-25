@@ -10,7 +10,7 @@ use std::{
 use bevy_ecs::entity::Entity;
 use laurus_interface::{Panel, Words};
 use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
-use laurus_scene::{Id, Known, Lamp, Place, Scene, View, Written};
+use laurus_scene::{Id, Known, KnownAs, Lamp, Place, Registry, Scene, View, Written};
 use laurus_script::{
     Dice, Faults, Gives, Hook, LONGEST_TEXT, Later, MOST_IN_A_LIST, MOST_IN_A_TABLE, Said, Script,
     Scripting, Scripts, Takes, Told, Verb, hook_written, part_example, scripts_answer,
@@ -20,7 +20,7 @@ use crate::{
     attending::THAT_ONLY_ASK,
     brought,
     course::{self, Wished},
-    cutscenes, decals, driving, films, flooding,
+    cutscenes, decals, driving, eased_fields, films, flooding,
     game::Game,
     interface, jolts, late, lights, minds, motion, music, navigation, net,
     panning::{self, Pans},
@@ -491,6 +491,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         slowing::VERBS,
         weather::VERBS,
         jolts::VERBS,
+        eased_fields::VERBS,
         sketches::VERBS,
         record::VERBS,
         project_tables::VERBS,
@@ -788,4 +789,73 @@ fn what_a_table_holds_is_handed_out_as_a_copy() {
     .expect("taken");
 
     assert_eq!(scripted_at(&game), [9.0, 2.0, 0.0]);
+}
+
+#[test]
+fn entities_are_asked_for_by_a_name_they_are_known_as_in_a_stable_order() {
+    let script = r#"fn begins() {
+    let enemies = all_known_as("enemy");
+
+    if enemies.len() != 2 { throw "two are"; }
+    if enemies[0] != find("bat") || enemies[1] != find("guard") { throw "out of order"; }
+    if all_known_as("nobody").len() != 0 { throw "nobody is"; }
+    if !find("bat").is_known_as("flying") || find("guard").is_known_as("flying") { throw "which"; }
+    if find("plain").is_known_as("enemy") { throw "the plain one"; }
+
+    find("plain").also_known_as("enemy");
+    find("plain").also_known_as("enemy");
+    find("guard").no_longer_known_as("enemy");
+
+    if find("guard").no_longer_known_as("enemy") { throw "gone twice"; }
+    if find("plain").known_as.names != ["enemy"] { throw "as set"; }
+    if all_known_as("enemy").len() != 2 { throw "after"; }
+
+    find("plain").no_longer_known_as("enemy");
+
+    if find("plain").known_as != () { throw "the last takes the part"; }
+
+    me.known_as = #{ names: ["box"] };
+    me.known_as.names += "crate";
+
+    if !me.is_known_as("crate") { throw "added to as any field"; }
+
+    let refused = 0;
+
+    try { all_known_as("Enemy"); } catch { refused += 1; }
+    try { me.also_known_as("two words"); } catch { refused += 1; }
+    try { me.known_as = #{ names: ["a/b"] }; } catch { refused += 1; }
+    try { me.known_as.names = [1]; } catch { refused += 1; }
+    try {
+        for n in 0..20 { me.also_known_as("n" + n); }
+    } catch { refused += 1; }
+
+    if refused != 5 { throw "refused " + refused; }
+}
+"#;
+    let scene = Scene::read(
+        "laurus = \"scene\"\nversion = 1\n\n[entities.box]\nscript = { file = \"a.rhai\" }\n\n[entities.guard]\nknown_as = { names = [\"guard\", \"enemy\"] }\n\n[entities.bat]\nknown_as = { names = [\"enemy\", \"flying\"] }\n\n[entities.plain]\nplace = {}\n",
+        &Registry::default(),
+    )
+    .expect("a scene");
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("a.rhai", script)
+        .expect("a script");
+    game.begin(&scene).expect("it begins");
+    game.advance(std::time::Duration::from_millis(20));
+
+    assert!(faults_of(&game).is_empty(), "{:?}", faults_of(&game));
+
+    let holder = Id::new("box").expect("an id");
+    let holder = game
+        .world
+        .resource::<Known>()
+        .entity(&holder)
+        .expect("it is known");
+    let known = game.world.get::<KnownAs>(holder).expect("named");
+
+    assert_eq!(known.names.len(), laurus_scene::MOST_NAMES);
+    assert_eq!(&known.names[..2], ["box", "crate"]);
 }

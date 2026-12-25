@@ -4,9 +4,10 @@ use super::{Amiss, Prefabs};
 use crate::{
     error::Error,
     id::{Id, Known},
-    parts::{Lamp, Place},
+    parts::{KnownAs, Lamp, Place},
     registry::Registry,
     scene::Scene,
+    value::{LONGEST_A_NAME, MOST_NAMES},
 };
 
 const MOST: usize = 1000;
@@ -525,4 +526,62 @@ fn an_order_named_from_inside_what_is_not_there_is_folded_back_as_it_was_said() 
     let folded = town().folded(&scene, &registry).expect("it folds");
 
     assert_eq!(folded, read(text).expect("a scene"));
+}
+
+#[test]
+fn the_names_of_what_is_placed_are_changed_as_a_whole_and_written_as_the_change() {
+    let flock = prefabs(&[(
+        "hen",
+        "[entities.hen]\nknown_as = { names = [\"bird\", \"prey\"] }\n",
+    )]);
+    let text = "[entities.one]\nfrom = \"hen\"\n\n[entities.\"one/hen\"]\nknown_as = { names = [\"bird\", \"boss\"] }\n";
+
+    let names = |scene: &Scene| {
+        scene.entities[&id("one/hen")]
+            .part::<KnownAs>()
+            .expect("named")
+            .names
+    };
+
+    let changed = unfolded(&flock, text);
+    let registry = Registry::default();
+
+    let written = flock
+        .folded(&changed, &registry)
+        .expect("it folds")
+        .written(&registry);
+
+    assert_eq!(names(&changed), ["bird", "boss"]);
+
+    let again = Scene::read(&written, &registry).expect("it is read");
+    let again = flock.unfolded(&again, MOST).expect("it unfolds").scene;
+
+    assert_eq!(names(&again), ["bird", "boss"]);
+}
+
+#[test]
+fn a_name_that_is_none_and_more_names_than_may_be_are_refused_and_so_is_what_is_no_list() {
+    let many: Vec<String> = (0..=MOST_NAMES).map(|at| format!("\"n{at}\"")).collect();
+    let many = many.join(", ");
+    let long = format!("\"{}\"", "a".repeat(LONGEST_A_NAME + 1));
+
+    for names in [
+        "\"bird\"",
+        "[1, 2, 3]",
+        "[\"Bird\"]",
+        "[\"two words\"]",
+        "[\"a/b\"]",
+        "[\"\"]",
+        many.as_str(),
+        long.as_str(),
+    ] {
+        let names = if names.starts_with('[') || names == "\"bird\"" {
+            names.to_owned()
+        } else {
+            format!("[{names}]")
+        };
+        let text = format!("[entities.one]\nknown_as = {{ names = {names} }}\n");
+
+        assert!(read(&text).is_err(), "{names}");
+    }
 }

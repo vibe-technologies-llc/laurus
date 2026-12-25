@@ -71,6 +71,7 @@ use crate::{
         self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
         wheels_turn,
     },
+    eased_fields::{self, fields_ease},
     error::{Error, Result},
     films::{self, Video},
     flooding::{self, water_goes_on},
@@ -542,6 +543,9 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(slowing::VERBS);
         world.resource_mut::<Scripts>().also_know(weather::VERBS);
         world.resource_mut::<Scripts>().also_know(jolts::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(eased_fields::VERBS);
         world.resource_mut::<Scripts>().also_know(sketches::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
         world
@@ -669,7 +673,7 @@ impl Default for Game {
                 others_take_who_is_theirs,
                 stories_go_on,
                 stories_are_voiced,
-                day_goes_on,
+                (day_goes_on, fields_ease).told().chain(),
                 cutscenes_go_on,
                 weather_goes_on,
                 people_get_in_and_out,

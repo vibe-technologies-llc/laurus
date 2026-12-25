@@ -162,7 +162,7 @@ fn said_of_a_value(value: &Value) -> String {
         Value::Flag(false) => "false".to_owned(),
         Value::Number(number) => egui::emath::format_with_decimals_in_range(*number, 0..=3),
         Value::Text(text) => format!("“{text}”"),
-        Value::Nothing | Value::Three(_) => String::new(),
+        Value::Nothing | Value::Three(_) | Value::Texts(_) => String::new(),
     }
 }
 

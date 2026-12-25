@@ -1,5 +1,5 @@
 use egui::{Id as Salt, Ui};
-use laurus_scene::{AnyOf, Kind, MOST_ENTITIES, MOST_FILES, Value};
+use laurus_scene::{AnyOf, Kind, MOST_ENTITIES, MOST_FILES, MOST_NAMES, Value};
 
 use super::{Offers, at_its_end, beside_its_end, names_a_file, text};
 use crate::{
@@ -19,7 +19,7 @@ impl OneOf<'_> {
     fn said(&self) -> String {
         let (part, field) = self.named;
 
-        let of = look::spoken(if self.kind == Kind::Entities {
+        let of = look::spoken(if matches!(self.kind, Kind::Entities | Kind::Names) {
             field
         } else {
             part
@@ -92,13 +92,30 @@ pub fn show(
     kind: Kind,
     bench: &Bench,
 ) -> Option<Value> {
-    let all = AnyOf::read(held);
     let most = if kind == Kind::Entities {
         MOST_ENTITIES
     } else {
         MOST_FILES
     };
 
+    rows(ui, &AnyOf::read(held), (named, kind, most), bench).map(|all| Value::Text(all.written()))
+}
+
+pub fn names(ui: &mut Ui, held: &[String], named: (&str, &str), bench: &Bench) -> Option<Value> {
+    let all = held
+        .iter()
+        .fold(AnyOf::default(), |all, name| all.and(name));
+
+    rows(ui, &all, (named, Kind::Names, MOST_NAMES), bench)
+        .map(|all| Value::Texts(all.each().map(str::to_owned).collect()))
+}
+
+fn rows(
+    ui: &mut Ui,
+    all: &AnyOf,
+    (named, kind, most): ((&str, &str), Kind, usize),
+    bench: &Bench,
+) -> Option<AnyOf> {
     let rows = (all.len() + 1).min(most);
 
     ui.vertical(|ui| {
@@ -108,7 +125,7 @@ pub fn show(
             .filter_map(|at| {
                 let row = OneOf {
                     at,
-                    all: &all,
+                    all,
                     named,
                     kind,
                 };
@@ -121,5 +138,4 @@ pub fn show(
             .last()
     })
     .inner
-    .map(|all| Value::Text(all.written()))
 }

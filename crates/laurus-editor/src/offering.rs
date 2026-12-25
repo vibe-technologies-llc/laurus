@@ -81,7 +81,7 @@ fn becomes(held: &mut Valued, value: &Value) {
             held.set = *set;
         }
 
-        Value::Text(_) | Value::Nothing => {}
+        Value::Text(_) | Value::Texts(_) | Value::Nothing => {}
     }
 }
 

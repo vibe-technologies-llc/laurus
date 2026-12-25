@@ -203,7 +203,7 @@ fn looks_said_in(table: &Table) -> Fields {
 
 fn can_be_a_value(value: &Value) -> bool {
     match value {
-        Value::Nothing => false,
+        Value::Nothing | Value::Texts(_) => false,
         Value::Number(number) => number.is_finite(),
         Value::Three(three) => three.iter().all(|part| part.is_finite()),
         Value::Flag(_) | Value::Text(_) => true,

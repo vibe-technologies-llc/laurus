@@ -20,7 +20,7 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
-    ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER,
+    EASING, ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER,
     IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH,
     MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS,
     REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS,
@@ -34,6 +34,7 @@ use crate::{
     cables::{Slung, SlungAs},
     cloths::{Blows, Hangs, Lies},
     course::Kept,
+    eased_fields::{Eases, FieldsEasing},
     error::{Error, Result},
     felt::{HasFelt, felt_by_scripts},
     films::{Playhead, Video},
@@ -70,6 +71,7 @@ struct GoesOn {
     about_to_break: Vec<(Entity, AboutToBreak)>,
     felt: Vec<(Entity, Vec<Entity>, HasFelt)>,
     later: Vec<Waiting>,
+    easing: Vec<Eases>,
 }
 
 pub struct Taken {
@@ -240,6 +242,10 @@ impl GoesOn {
             felt: felt_by_scripts(world),
             scripts: scripts_keep(world),
             later,
+            easing: world
+                .get_resource::<FieldsEasing>()
+                .map(|easing| easing.all().to_vec())
+                .unwrap_or_default(),
         }
     }
 
@@ -309,10 +315,14 @@ impl GoesOn {
                 .later
                 .extract_if(.., |waiting| among.contains(&waiting.telling.to))
                 .collect(),
+            easing: self
+                .easing
+                .extract_if(.., |eases| among.contains(&eases.of))
+                .collect(),
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 16] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 17] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -430,6 +440,12 @@ impl GoesOn {
             .filter_map(|waiting| waiting_written(waiting, names))
             .collect();
 
+        let easing: Vec<Value> = self
+            .easing
+            .iter()
+            .filter_map(|eases| eases.written(names))
+            .collect();
+
         [
             (SCRIPTS, scripts.into()),
             (MOVING, moving.into()),
@@ -447,6 +463,7 @@ impl GoesOn {
             (ABOUT_TO_BREAK, about_to_break.into()),
             (FELT, felt.into()),
             (LATER, later.into()),
+            (EASING, easing.into()),
         ]
     }
 }

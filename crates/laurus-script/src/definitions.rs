@@ -70,6 +70,8 @@ fn held(field: &Field) -> &'static str {
         Kind::Text | Kind::Entity | Kind::Entities | Kind::Keys | Kind::Files | Kind::OneOf(_) => {
             "String"
         }
+
+        Kind::Names => "[String]",
     }
 }
 

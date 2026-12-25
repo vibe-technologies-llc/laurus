@@ -53,6 +53,18 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   keeping its grid; what waits for a gone entity is dropped when due. What falls due in
   one frame is told together, so calling off from within `told` does not hold back another of the same frame. A saved entry is `[when, to, what, with_it]`, then the
   handle and the interval where it has them.
+- **Names** (`known_as`, `scene.md`): `all_known_as`, `is_known_as`, `also_known_as`, `no_longer_known_as`. `all_known_as` is in
+  the order of `all_with` and costs by the entities that have any name, not by the whole world; `all_with` costs by those
+  that have the part. The field is also set as any other (`me.known_as.names += "x"`).
+- **Fields eased** (`ease`, `stop_easing`; `eased_fields.rs`): a number, vector or colour of any part, named `"part.field"`, by a
+  `Curve` (in and out unsaid), refused as `set` refuses. By fixed steps, so alike at any frame rate and still while paused; a
+  whole-number field is rounded.
+  - **The ease has the last word**: a script that sets the field meanwhile is written over at the next step, and `stop_easing`
+    ends it. Another ease of the field takes over from where it is; 0 seconds sets at once.
+  - It runs after the clock of a `day` and before cutscenes, so it is over `day.hour`, a lane is over it, and a day still has
+    the last word over the sky.
+  - The asker's `told` hears `"eased"` with `of` and `field`, not for one stopped, taken over or whose entity has gone. Saved
+    as `easing`. Who joined eases nothing and is told the field by the host, but its script still hears the end.
 - **Sums about places**: `right_of`, `up_of`, `from_within`, `to_within` (zeros within no size), `bearing_to` (the parent's
   frame, as `place.bearing` is); vectors have `pitch` and `turned`, clockwise seen from the end of the axis.
 - **A verb that changes the world says so**, plugins' too (`a_script_wrote`, `a_script_put`, `a_script_did` with a `Deed`,

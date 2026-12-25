@@ -95,7 +95,7 @@ impl Playing {
         self
     }
 
-    fn keeps(&self, variable: &str) -> Said {
+    pub(super) fn keeps(&self, variable: &str) -> Said {
         let held = Id::new("box").expect("an id");
         let entity = self
             .game

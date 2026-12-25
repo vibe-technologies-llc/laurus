@@ -13,8 +13,8 @@ use laurus_scene::{
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FELT, FILMS,
-    KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS,
+    ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, EASING, ENTITY, FELT,
+    FILMS, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS,
     SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
 };
 use crate::{
@@ -635,6 +635,22 @@ impl<'a> Names<'a> {
 
         if let Some(Value::Array(asleep)) = held.get_mut(ASLEEP) {
             self.listed_now(asleep);
+        }
+
+        if let Some(Value::Array(easing)) = held.get_mut(EASING) {
+            easing.retain_mut(|eases| {
+                let Some([Value::String(of), .., Value::String(asked)]) =
+                    eases.as_array_mut().map(Vec::as_mut_slice)
+                else {
+                    return true;
+                };
+
+                if !asked.is_empty() {
+                    *asked = self.text_now(asked).unwrap_or_default();
+                }
+
+                self.text_now(of).map(|now| *of = now).is_some()
+            });
         }
 
         if let Some(Value::Array(later)) = held.get_mut(LATER) {

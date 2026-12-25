@@ -160,6 +160,14 @@ fn value_of(json: &Json) -> Option<Value> {
             .map(Value::Number),
         Json::String(text) => Some(Value::Text(text.clone())),
 
+        Json::Array(texts) if texts.iter().all(Json::is_string) => Some(Value::Texts(
+            texts
+                .iter()
+                .filter_map(Json::as_str)
+                .map(str::to_owned)
+                .collect(),
+        )),
+
         Json::Array(three) => {
             let three: Vec<f64> = three
                 .iter()
@@ -692,5 +700,29 @@ pub fn tried(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Trie
     match tried {
         Err(tried) => *tried,
         Ok(never) => match never {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_scene::Value;
+    use serde_json::json;
+
+    use super::value_of;
+
+    #[test]
+    fn a_list_of_texts_is_a_value_and_one_of_texts_and_numbers_is_none() {
+        assert_eq!(
+            value_of(&json!(["guard", "alerted"])),
+            Some(Value::Texts(vec!["guard".to_owned(), "alerted".to_owned()]))
+        );
+        assert_eq!(value_of(&json!([])), Some(Value::Texts(Vec::new())));
+        assert_eq!(
+            value_of(&json!([1, 2.5, 3])),
+            Some(Value::Three([1.0, 2.5, 3.0]))
+        );
+
+        assert_eq!(value_of(&json!(["guard", 1, 2])), None);
+        assert_eq!(value_of(&json!([1, 2])), None);
     }
 }

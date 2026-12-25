@@ -21,7 +21,7 @@ mod worn;
 pub use crate::{
     amiss::Amiss,
     drawn::{Corner, Drawn, Run, Source},
-    easing::{Ease, Eased, Eases, Over},
+    easing::{Between, Ease, Eased, Eases, Over},
     emphasis::{Emphasis, Emphasised},
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},

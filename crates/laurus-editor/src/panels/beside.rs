@@ -185,6 +185,8 @@ fn spelled(value: &Value, kind: Kind) -> String {
         (Value::Three(three), _) => three.map(number).join(BETWEEN_NUMBERS),
         (Value::Text(text), _) if text.is_empty() => "Nothing".to_owned(),
         (Value::Text(text), _) => text.clone(),
+        (Value::Texts(texts), _) if texts.is_empty() => "Nothing".to_owned(),
+        (Value::Texts(texts), _) => texts.join(", "),
     }
 }
 

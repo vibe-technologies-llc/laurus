@@ -29,6 +29,7 @@ impl From<Value> for Said {
             Value::Number(number) => Self::Number(number),
             Value::Three(three) => Self::Vector(DVec3::from(three)),
             Value::Text(text) => Self::Text(text),
+            Value::Texts(texts) => Self::List(texts.into_iter().map(Self::Text).collect()),
         }
     }
 }
@@ -42,7 +43,17 @@ impl Said {
             Self::Number(number) => Some(Value::Number(*number)),
             Self::Text(text) => Some(Value::Text(text.clone())),
             Self::Vector(vector) => Some(Value::Three(vector.to_array())),
-            Self::Entity(_) | Self::List(_) | Self::Table(_) => None,
+
+            Self::List(list) => list
+                .iter()
+                .map(|said| match said {
+                    Self::Text(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .collect::<Option<_>>()
+                .map(Value::Texts),
+
+            Self::Entity(_) | Self::Table(_) => None,
         }
     }
 

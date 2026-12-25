@@ -4,6 +4,7 @@ use toml::{Table, value::Array};
 
 use crate::{
     any_of::{AnyOf, MOST_ENTITIES, MOST_FILES},
+    id::Id,
     keys::{Keys, Unkeyed},
     tiles::WrittenTiles,
 };
@@ -15,6 +16,7 @@ pub enum Value {
     Number(f64),
     Three([f64; 3]),
     Text(String),
+    Texts(Vec<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +40,7 @@ pub enum Kind {
     Keys,
     Files,
     OneOf(&'static [&'static str]),
+    Names,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,11 +63,21 @@ pub enum Refused {
     TooManyFiles { most: usize },
     #[error("names more than {most} entities")]
     TooManyEntities { most: usize },
+    #[error("holds more than {most} names")]
+    TooManyNames { most: usize },
+    #[error("holds what is no name: small letters, digits and dashes, at most {longest} of them")]
+    NotAName { longest: usize },
 }
 
 const NOTHING: &str = "nothing";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
+pub const MOST_NAMES: usize = 16;
+pub const LONGEST_A_NAME: usize = 64;
+
+pub fn is_a_name(text: &str) -> bool {
+    text.len() <= LONGEST_A_NAME && Id::new(text).is_some_and(|id| !id.is_inside())
+}
 
 impl Kind {
     pub const fn number(least: f64, most: f64, unit: &'static str) -> Self {
@@ -111,6 +124,17 @@ impl Kind {
             }
 
             (Self::OneOf(choices), Value::Text(text)) => choices.contains(&text.as_str()),
+
+            (Self::Names, Value::Texts(names)) => {
+                if names.len() > MOST_NAMES {
+                    return Some(Refused::TooManyNames { most: MOST_NAMES });
+                }
+
+                return (!names.iter().all(|name| is_a_name(name))).then_some(Refused::NotAName {
+                    longest: LONGEST_A_NAME,
+                });
+            }
+
             _ => return Some(Refused::OfAnotherKind),
         };
 
@@ -145,6 +169,7 @@ impl fmt::Display for Kind {
             Self::Keys => formatter.write_str("keys, one a line"),
             Self::Files => formatter.write_str("a file, or several, one a line"),
             Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),
+            Self::Names => formatter.write_str("a list of names"),
         }
     }
 }
@@ -183,6 +208,15 @@ impl Value {
             toml::Value::String(text) => Some(Self::Text(text.clone())),
 
             toml::Value::Array(array) => {
+                let texts: Option<Vec<String>> = array
+                    .iter()
+                    .map(|written| written.as_str().map(str::to_owned))
+                    .collect();
+
+                if let Some(texts) = texts {
+                    return Some(Self::Texts(texts));
+                }
+
                 let three: Vec<f64> = array.iter().map(number).collect::<Option<_>>()?;
 
                 Some(Self::Three(three.try_into().ok()?))
@@ -221,6 +255,10 @@ impl Value {
             )),
 
             Self::Text(text) => Some(toml::Value::String(text.clone())),
+
+            Self::Texts(texts) => Some(toml::Value::Array(
+                texts.iter().cloned().map(toml::Value::String).collect(),
+            )),
         }
     }
 }
@@ -340,6 +378,19 @@ impl Holds for String {
     fn taken(value: &Value) -> Option<Self> {
         match value {
             Value::Text(text) => Some(text.clone()),
+            _ => None,
+        }
+    }
+}
+
+impl Holds for Vec<String> {
+    fn shown(&self) -> Value {
+        Value::Texts(self.clone())
+    }
+
+    fn taken(value: &Value) -> Option<Self> {
+        match value {
+            Value::Texts(texts) => Some(texts.clone()),
             _ => None,
         }
     }

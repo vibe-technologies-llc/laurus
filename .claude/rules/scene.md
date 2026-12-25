@@ -35,6 +35,9 @@ spot = { inner = 20.0, outer = 45.0 }
   - The `Kind` says what a field holds, so tools act on it: `Kind::Entity` and `Kind::Entities` (at most `MOST_ENTITIES`, all
     renamed at once so two that swapped stay two) follow an id change; `Kind::Keys` refuses what is wrong in it (`cutscenes.md`);
     `Kind::Files` has every file read before the scene opens, packed and renamed with a move.
+- **`known_as` is what entities are called together** (`KnownAs`, `Kind::Names`, `Value::Texts`): a list of at most
+  `MOST_NAMES` names of small letters, digits and dashes, `LONGEST_A_NAME` long at most (`is_a_name`). A prefab change replaces
+  the whole list. The editor's search over the tree finds by them; its inspector edits them a row each.
 - **The inspector's layout is declared with the part** (`shown:`, `Group`, `Shown`). It holds nothing a file stores, so
   rearranging is no format change.
 - **Only what differs from the unsaid value is written**, so changing an unsaid value is a format change and takes a step.

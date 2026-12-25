@@ -42,6 +42,8 @@ mod depths;
 #[cfg(target_os = "linux")]
 mod driving;
 #[cfg(target_os = "linux")]
+mod eased_fields;
+#[cfg(target_os = "linux")]
 mod entry;
 #[cfg(target_os = "linux")]
 mod error;

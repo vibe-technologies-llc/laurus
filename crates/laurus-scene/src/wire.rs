@@ -45,6 +45,7 @@ const CHOICE: u8 = 8;
 const NOTHING: u8 = 9;
 const GRID: u8 = 10;
 const CELLS: u8 = 11;
+const TEXTS: u8 = 12;
 
 const BITS_OF_A_NUMBER: usize = 2;
 const NUMBER_TAGS: [u8; 3] = [WHOLE_NUMBER, SINGLE, DOUBLE];
@@ -248,6 +249,15 @@ fn value_packed(value: &Value, kind: Kind, into: &mut Vec<u8>) {
             }
         }
 
+        Value::Texts(texts) => {
+            into.push(TEXTS);
+            into.pack_count(texts.len() as u64);
+
+            for text in texts {
+                into.pack_text(text);
+            }
+        }
+
         Value::Text(text) => {
             let choice = match kind {
                 Kind::OneOf(choices) => choices.iter().position(|choice| choice == text),
@@ -293,6 +303,16 @@ fn value_unpacked(
         }
 
         TEXT => Value::Text(bytes.text()?.to_owned()),
+
+        TEXTS => {
+            let count = bytes.count()?;
+
+            Value::Texts(
+                (0..count)
+                    .map(|_| bytes.text().map(str::to_owned))
+                    .collect::<std::result::Result<_, _>>()?,
+            )
+        }
 
         CHOICE => {
             let choice = bytes.count()?;

@@ -411,6 +411,7 @@ players = 3
 asleep = ["ball", "door", "nobody"]
 waits_given = 3
 later = [[13.0, "box", "later", { nothing = true }, 2, 0.5], [13.5, "box", "once", { nothing = true }, 3], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
+easing = [["box", "lamp.lumens", 0.0, 90.0, 2.0, 30, "in-out", "box"], ["ball", "place.at", [0.0, 1.0, 2.0], [3.0, 4.0, 5.0], 1.0, 0, "linear", ""]]
 
 [called_anew]
 "start.toml" = [["case", "box"]]
@@ -542,7 +543,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 85] = [
+const WORDS: [&str; 87] = [
     "called_anew",
     "laurus",
     "version",
@@ -560,6 +561,8 @@ const WORDS: [&str; 85] = [
     "rpm",
     "handbrake",
     "later",
+    "easing",
+    "\"lamp.lumens\"",
     "waits_given",
     "asks",
     "players",

@@ -45,6 +45,7 @@ use crate::{
     cables::SlungAs,
     cloths::{Blows, Lies},
     course::Kept,
+    eased_fields::{Eases, FieldsEasing, MOST_EASING},
     error::{Error, Result},
     felt::HasFelt,
     films::Playhead,
@@ -118,6 +119,7 @@ const ABOUT_TO_BREAK: &str = "about_to_break";
 const HAS_STORMED: &str = "has_stormed";
 const TRACKS_IN_SNOW: &str = "tracks_in_snow";
 const LATER: &str = "later";
+const EASING: &str = "easing";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
 const KEEPS_TO_THE_KEYBOARD: &str = "first_keeps_to_the_keyboard";
@@ -740,6 +742,8 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
         world.entity_mut(entity).insert(felt);
     }
 
+    goes_on_easing(world, section);
+
     let mut waits = world.resource_mut::<Later>();
 
     for waiting in &later {
@@ -748,6 +752,26 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     waits.waiting.extend(later);
     what_was_brought_is_counted_again(world);
+}
+
+fn goes_on_easing(world: &mut World, section: &Table) {
+    let known = world.resource::<Known>();
+    let registry = world.resource::<Registry>();
+
+    let easing: Vec<Eases> = section
+        .get(EASING)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(MOST_EASING)
+        .filter_map(|written| Eases::read(written, known, registry))
+        .collect();
+
+    if !easing.is_empty() {
+        world
+            .get_resource_or_init::<FieldsEasing>()
+            .goes_on_with(easing);
+    }
 }
 
 impl Saved {

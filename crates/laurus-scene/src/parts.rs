@@ -107,6 +107,17 @@ impl Model {
 }
 
 crate::part! {
+    "known_as" => KnownAs says "What the entity is called together with others, which scripts and the editor's search find it by." {
+        names: Vec<String> = Vec::new(), Kind::Names, "Its names, each of small letters, digits and dashes.";
+    },
+    shown: {
+        "" [
+            names,
+        ]
+    }
+}
+
+crate::part! {
     "static" => Static says "Says a thing never moves, so its light may be kept from one frame to the next." {
         bakes: bool = true, Kind::Flag, "Whether its light goes into what is kept of bounced light.";
     },

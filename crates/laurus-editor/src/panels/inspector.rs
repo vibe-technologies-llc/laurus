@@ -1742,6 +1742,7 @@ const fn kind_of(value: &Value) -> Kind {
         Value::Number(_) => Kind::number(-1e12, 1e12, ""),
         Value::Three(_) => Kind::Place,
         Value::Nothing | Value::Text(_) => Kind::Text,
+        Value::Texts(_) => Kind::Names,
     }
 }
 
@@ -1762,6 +1763,7 @@ fn unsaid(kind: Kind) -> Value {
         }
 
         Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
+        Kind::Names => Value::Texts(Vec::new()),
     }
 }
 
@@ -1980,6 +1982,7 @@ impl Edited<'_> {
             }
 
             (Kind::OneOf(choices), Value::Text(held)) => self.one_of(ui, held, choices),
+            (Kind::Names, Value::Texts(held)) => any_of::names(ui, held, (part, name), bench),
             (Kind::Keys, Value::Text(held)) => keys(ui, held, bench),
 
             (_, Value::Text(held)) if part == Model::NAME && name == WEARS => {

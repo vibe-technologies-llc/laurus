@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, mem};
 
 use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
-use laurus_scene::{Block, BlockSort, EVERY_SLOT, Id, Place, Written};
+use laurus_scene::{Block, BlockSort, EVERY_SLOT, Id, KnownAs, Place, Written};
 
 use crate::{
     aloud::{self, End, Laid, Shown, Thing},
@@ -160,6 +160,18 @@ pub fn glyph_of(written: &Written) -> Icon {
     }
 }
 
+fn is_sought(id: &Id, written: &Written, sought: &str) -> bool {
+    id.as_str().contains(sought)
+        || written
+            .name
+            .as_ref()
+            .is_some_and(|name| name.to_lowercase().contains(sought))
+        || written.parts.keys().any(|part| part == sought)
+        || written
+            .part::<KnownAs>()
+            .is_some_and(|known| known.names.iter().any(|name| name.contains(sought)))
+}
+
 fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
     let children = document.children();
     let entities = &document.scene().entities;
@@ -185,14 +197,7 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
     if !sought.is_empty() {
         return entities
             .iter()
-            .filter(|(id, written)| {
-                id.as_str().contains(&sought)
-                    || written
-                        .name
-                        .as_ref()
-                        .is_some_and(|name| name.to_lowercase().contains(&sought))
-                    || written.parts.keys().any(|part| *part == sought)
-            })
+            .filter(|(id, written)| is_sought(id, written, &sought))
             .filter_map(|(id, _)| row(id, 0))
             .collect();
     }
@@ -1223,5 +1228,24 @@ fn wears_menu(ui: &mut Ui, bench: &mut Bench) {
         let by = bench.chosen.clone();
 
         bench.has_worn(&by, EVERY_SLOT, &file);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_scene::{Id, KnownAs, Written};
+
+    use super::is_sought;
+
+    #[test]
+    fn an_entity_is_found_by_part_of_a_name_it_is_known_as() {
+        let id = Id::new("one").expect("an id");
+        let written = Written::default().with(&KnownAs {
+            names: vec!["night-guard".to_owned()],
+        });
+
+        assert!(is_sought(&id, &written, "guard"));
+        assert!(is_sought(&id, &written, "known_as"));
+        assert!(!is_sought(&id, &written, "thief"));
     }
 }

@@ -106,7 +106,7 @@ fn words_of_a_shared(value: &Value) -> Vec<u32> {
         Value::Number(number) => vec![(*number as f32).to_bits()],
         Value::Three(three) => three.map(|part| (part as f32).to_bits()).to_vec(),
         Value::Flag(is_on) => vec![u32::from(*is_on)],
-        Value::Nothing | Value::Text(_) => Vec::new(),
+        Value::Nothing | Value::Text(_) | Value::Texts(_) => Vec::new(),
     }
 }
 

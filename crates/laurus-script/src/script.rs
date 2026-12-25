@@ -17,7 +17,7 @@ fn is_finite(value: &Value) -> bool {
     match value {
         Value::Number(number) => number.is_finite(),
         Value::Three(three) => three.iter().all(|part| part.is_finite()),
-        Value::Nothing | Value::Flag(_) | Value::Text(_) => true,
+        Value::Nothing | Value::Flag(_) | Value::Text(_) | Value::Texts(_) => true,
     }
 }
 
@@ -45,6 +45,13 @@ impl Part for Script {
             (FILE, Value::Text(file)) => self.file.clone_from(file),
 
             (FILE, _) => {
+                return Err(Wrong::Field {
+                    field: FILE,
+                    refused: Refused::OfAnotherKind,
+                });
+            }
+
+            (_, Value::Texts(_)) => {
                 return Err(Wrong::Field {
                     field: FILE,
                     refused: Refused::OfAnotherKind,
