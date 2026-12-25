@@ -30,13 +30,16 @@ use self::{
     brought::what_rules_are_amiss,
     lines::Lines,
     made::what_made_clips_lack,
-    placed::{ClipsOfModels, EntitiesSeen, OfScenes, naming_the_clip_in, what_scenes_lack},
+    placed::{
+        ClipsOfModels, EntitiesSeen, OfScenes, naming_the_clip_in, naming_the_part_in,
+        what_scenes_lack,
+    },
     read::{Colouring, Is, Names, Naming, Read, read},
     sought::what_scripts_seek,
 };
 pub use self::{
     finding::{Finding, Found, Namer, SaidIn, Tie, Unread, Where},
-    placed::Said,
+    placed::{NamedPart, Said},
 };
 use crate::{
     error::{Error, Result},
@@ -721,6 +724,26 @@ pub fn who_names_a_clip(
     (folders, registry): (&Folders, &Registry),
     (clip_file, clip): (&Path, &str),
 ) -> Result<Vec<Said>> {
+    who_names(at_hand, (folders, registry), |over, around, clips| {
+        naming_the_clip_in(over, around, clips, (clip_file, clip))
+    })
+}
+
+pub fn who_names_a_part(
+    at_hand: SceneAtHand<'_>,
+    (folders, registry): (&Folders, &Registry),
+    (figure_file, part): (&Path, NamedPart<'_>),
+) -> Result<Vec<Said>> {
+    who_names(at_hand, (folders, registry), |over, around, clips| {
+        naming_the_part_in(over, around, clips, (figure_file, part))
+    })
+}
+
+fn who_names(
+    at_hand: SceneAtHand<'_>,
+    (folders, registry): (&Folders, &Registry),
+    naming: impl Fn(&Over<'_>, (&Path, &Scene), &ClipsOfModels<'_>) -> Vec<Said>,
+) -> Result<Vec<Said>> {
     let path = path::absolute(at_hand.path).unwrap_or_else(|_| at_hand.path.to_owned());
     let opened = Opened::around(&path);
     let folder = match &opened {
@@ -761,10 +784,9 @@ pub fn who_names_a_clip(
         registry,
         scenes,
     };
-    let mut said: BTreeSet<Said> =
-        naming_the_clip_in(&over, (&path, at_hand.laid_out), &clips, (clip_file, clip))
-            .into_iter()
-            .collect();
+    let mut said: BTreeSet<Said> = naming(&over, (&path, at_hand.laid_out), &clips)
+        .into_iter()
+        .collect();
 
     for file in over
         .scenes
@@ -775,12 +797,7 @@ pub fn who_names_a_clip(
         let mut prefabs = PrefabFiles::within(Roots::of(&other, opened.as_ref(), sources));
 
         if let Ok(unfolded) = prefabs.laid_out(&other, registry) {
-            said.extend(naming_the_clip_in(
-                &over,
-                (&other, &unfolded.scene),
-                &clips,
-                (clip_file, clip),
-            ));
+            said.extend(naming(&over, (&other, &unfolded.scene), &clips));
         }
     }
 

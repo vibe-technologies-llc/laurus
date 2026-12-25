@@ -726,6 +726,37 @@ impl Document {
         self.edit(named, hand, |editing| editing.has_a_figure_say(file, says));
     }
 
+    pub fn renames_a_part_of_a_figure(
+        &mut self,
+        named: &'static str,
+        (file, says): (&str, &Figure),
+        clips: Vec<(String, MadeClip)>,
+        respelled: Vec<Respelled>,
+    ) {
+        self.edit(named, None, |editing| {
+            editing.has_a_figure_say(file, says);
+
+            for (file, clip) in clips {
+                editing.clip(&file, Some(Arc::new(clip)));
+            }
+
+            for Respelled {
+                entity,
+                part,
+                field,
+                value,
+            } in respelled
+            {
+                if let Some(table) = editing
+                    .entity(&entity)
+                    .and_then(|written| written.parts.get_mut(&part))
+                {
+                    table.insert(field, toml::Value::String(value));
+                }
+            }
+        });
+    }
+
     pub fn story(&self, file: &str) -> Option<&StoryFile> {
         self.own.stories.now(file)
     }

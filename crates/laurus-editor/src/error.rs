@@ -264,6 +264,8 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the clip {clip} already keys something called {part}")]
+    AlreadyKeyed { clip: String, part: String },
     #[error("{file} is shown as it last held together")]
     FigureNotShown {
         file: String,

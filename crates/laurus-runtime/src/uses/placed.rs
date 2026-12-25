@@ -54,6 +54,82 @@ const NAME_WHAT_IS_PLAYED_AS_A_CLIP: [(&str, &str); 4] = [
     ("gait", OF),
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedPart<'a> {
+    Joint(&'a str),
+    Piece(&'a str),
+}
+
+#[derive(Clone, Copy)]
+enum Whose {
+    ItselfOrAbove,
+    Above,
+    AboveTheCloth,
+}
+
+const NAME_A_JOINT: [(&str, &str, Whose); 14] = [
+    ("motion", "carries", Whose::ItselfOrAbove),
+    ("repertoire", "feet", Whose::ItselfOrAbove),
+    ("repertoire", "root", Whose::ItselfOrAbove),
+    ("over", "joint", Whose::Above),
+    ("gaze", "joint", Whose::Above),
+    ("gaze", "along", Whose::Above),
+    ("reach", "joint", Whose::Above),
+    ("foot", "joint", Whose::Above),
+    ("foot", "hips", Whose::Above),
+    ("swing", "joint", Whose::Above),
+    ("swing", "to", Whose::Above),
+    ("landing", "joint", Whose::Above),
+    ("grip", "joint", Whose::Above),
+    ("pin", "joint", Whose::AboveTheCloth),
+];
+const NAME_A_BONE: (&str, &str, Whose) = ("bone", "joint", Whose::Above);
+const NAME_SEVERAL_JOINTS: [(&str, &str); 2] = [("gaze", "along"), ("repertoire", "feet")];
+
+impl NamedPart<'_> {
+    pub fn is_named_by(self, (part, field): (&str, &str), held: &str) -> bool {
+        self.called_anew((part, field), held, "")
+            .is_some_and(|anew| anew != held)
+    }
+
+    pub fn called_anew(
+        self,
+        (part, field): (&str, &str),
+        held: &str,
+        anew: &str,
+    ) -> Option<String> {
+        match self {
+            Self::Joint(joint) if NAME_SEVERAL_JOINTS.contains(&(part, field)) => Some(
+                held.split(BETWEEN_CLIPS)
+                    .map(|one| {
+                        if one.trim() == joint {
+                            one.replacen(joint, anew, 1)
+                        } else {
+                            one.to_owned()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(&BETWEEN_CLIPS.to_string()),
+            ),
+
+            Self::Joint(joint) => (held == joint).then(|| anew.to_owned()),
+
+            Self::Piece(piece) => Some(
+                held.split('\n')
+                    .map(|line| match line.split_once(':') {
+                        Some((of, picture)) if of.trim() == piece => {
+                            format!("{}:{picture}", of.replacen(piece, anew, 1))
+                        }
+
+                        _ => line.to_owned(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Said {
     pub file: String,
@@ -432,6 +508,60 @@ impl<'a> Around<'a> {
             .collect()
     }
 
+    fn naming_the_part(
+        &self,
+        path: &Path,
+        (figure_file, named): (&Path, NamedPart<'_>),
+    ) -> Vec<Said> {
+        let lies_at = |path: &Path| path::absolute(path).ok();
+        let wanted = lies_at(figure_file);
+
+        let fields: Vec<(&str, &str, Whose)> = match named {
+            NamedPart::Joint(_) => NAME_A_JOINT.into_iter().chain([NAME_A_BONE]).collect(),
+            NamedPart::Piece(_) => vec![(FIGURE, SHOWS, Whose::ItselfOrAbove)],
+        };
+        self.scene
+            .entities
+            .iter()
+            .flat_map(|(id, written)| {
+                fields.iter().filter_map(move |&(part, field, whose)| {
+                    let held = text(&written.parts, (part, field))?;
+
+                    Some((id, written, (part, field, whose), held))
+                })
+            })
+            .filter(|(_, _, (part, field, _), held)| named.is_named_by((part, field), held))
+            .filter_map(|(id, written, (part, field, whose), held)| {
+                let from = match whose {
+                    Whose::ItselfOrAbove => id.clone(),
+                    Whose::Above => written.parent.clone()?,
+                    Whose::AboveTheCloth => self
+                        .scene
+                        .entities
+                        .get(written.parent.as_ref()?)?
+                        .parent
+                        .clone()?,
+                };
+                let figure = self.figure_at_or_above(&from)?;
+                let model = text(&figure.parts, (MODEL, FILE))?;
+
+                if lies_at(&self.roots.found(model).ok()?) != wanted {
+                    return None;
+                }
+
+                let (file, entity) = self.written_in(path, (id, part, field))?;
+
+                Some(Said {
+                    file,
+                    entity: Some(entity),
+                    part: part.to_owned(),
+                    field: field.to_owned(),
+                    is: held.to_owned(),
+                })
+            })
+            .collect()
+    }
+
     fn told(&self, path: &Path) -> Vec<Told> {
         let of_the_whole =
             self.entities_named(None, &self.scene.whole)
@@ -510,6 +640,28 @@ fn played_by_name(scene: &Scene) -> BTreeSet<&str> {
                 .filter_map(|named| text(&written.parts, named))
         })
         .collect()
+}
+
+pub fn naming_the_part_in(
+    over: &Over<'_>,
+    (path, laid_out): (&Path, &Scene),
+    clips: &ClipsOfModels<'_>,
+    part: (&Path, NamedPart<'_>),
+) -> Vec<Said> {
+    let roots = Roots::of(path, over.opened, over.sources);
+    let prefabs = PrefabFiles::within(roots.clone());
+
+    let around = Around {
+        over,
+        prefabs: &prefabs,
+        roots: &roots,
+        clips,
+        played_by_name: BTreeSet::new(),
+        scene: laid_out,
+        uncooked: RefCell::default(),
+    };
+
+    around.naming_the_part(path, part)
 }
 
 pub fn naming_the_clip_in(

@@ -4,7 +4,7 @@ use egui::{Context, Modifiers, Pos2, Rect, vec2};
 use laurus_asset::Figure;
 use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Opened, PrefabFiles, Template};
-use laurus_scene::Registry;
+use laurus_scene::{Id, Registry};
 
 use super::{ADDS_A_JOINT, CHANGES_A_FIGURE, Part, REMOVES_A_JOINT};
 use crate::{
@@ -30,6 +30,10 @@ struct Benched {
 
 impl Benched {
     fn set_up() -> Self {
+        Self::set_up_with("")
+    }
+
+    fn set_up_with(entities: &str) -> Self {
         let scratch = Scratch::made();
         let game = scratch.path("game");
         let scene = game.join("scene.toml");
@@ -46,7 +50,11 @@ impl Benched {
         Opened::begun(&game, "game", Template::Walk).expect("a project");
         fs::create_dir_all(game.join("drawn")).expect("a folder");
         fs::create_dir_all(game.join("other")).expect("a folder");
-        fs::write(&scene, "laurus = \"scene\"\nversion = 1\n").expect("a scene");
+        fs::write(
+            &scene,
+            format!("laurus = \"scene\"\nversion = 1\n{entities}"),
+        )
+        .expect("a scene");
         fs::copy(Path::new(DRAWN_FOR_THE_PUPPET), game.join(SHEET)).expect("a picture");
 
         let registry = Registry::default();
@@ -276,4 +284,136 @@ fn a_changed_figure_is_drafted_for_the_stage_until_it_is_undone_and_nothing_is_w
     let drafted = benched.document().take_what_is_drafted_of_figures();
 
     assert!(matches!(&drafted[..], [(file, None)] if file == PERSON));
+}
+
+const PEOPLED: &str = r#"
+[entities.person]
+model.file = "drawn/person.figure"
+motion = { clip = "nods", carries = "piece 1" }
+figure.shows = "piece 1: nothing"
+
+[entities.eyes]
+parent = "person"
+gaze = { joint = "piece 1", along = "piece 2, piece 1" }
+"#;
+
+const NODS: &str = r#"laurus = "clip"
+version = 1
+lasts = 1.0
+
+[joints."piece 1"]
+turn = "0 0 0 0"
+
+[pieces."piece 1"]
+order = "0 1 hold"
+"#;
+
+impl Benched {
+    fn peopled() -> Self {
+        let mut benched = Self::set_up_with(PEOPLED);
+
+        let clips = benched.scratch.path("game/drawn/person.clips");
+
+        benched.bench.makes_a_figure_of(SHEET);
+        fs::create_dir_all(&clips).expect("a folder");
+        fs::write(clips.join("nods.toml"), NODS).expect("a clip");
+        benched.bench.opens_a_figure(PERSON);
+        benched.bench.asks.clear();
+
+        benched
+    }
+
+    fn field(&mut self, entity: &str, part: &str, field: &str) -> String {
+        let id = Id::new(entity).expect("an id");
+
+        self.document().scene().entities[&id].parts[part][field]
+            .as_str()
+            .expect("a text")
+            .to_owned()
+    }
+
+    fn nods(&mut self) -> Option<Vec<String>> {
+        let file = "drawn/person.clips/nods.toml";
+        let clip = self.document().clip(file)?;
+
+        Some(
+            clip.joints
+                .keys()
+                .chain(clip.pieces.keys())
+                .cloned()
+                .collect(),
+        )
+    }
+
+    fn renames(&mut self, part: Part, anew: &str) {
+        self.bench.figuring.chosen = Some(part);
+        self.bench.renames_the_part(anew);
+    }
+}
+
+#[test]
+fn a_joint_named_anew_is_followed_by_the_clips_and_the_scene_in_one_deed_and_undone_in_one() {
+    let mut benched = Benched::peopled();
+
+    let before = benched.figure().clone();
+
+    benched.renames(Part::Joint("piece 1".to_owned()), "arm");
+
+    assert!(benched.figure().joints.contains_key("arm"));
+    assert_eq!(
+        benched.nods(),
+        Some(vec!["arm".to_owned(), "piece 1".to_owned()])
+    );
+    assert_eq!(benched.field("person", "motion", "carries"), "arm");
+    assert_eq!(benched.field("eyes", "gaze", "joint"), "arm");
+    assert_eq!(benched.field("eyes", "gaze", "along"), "piece 2, arm");
+    assert_eq!(
+        benched.field("person", "figure", "shows"),
+        "piece 1: nothing"
+    );
+
+    benched.document().undo();
+
+    assert_eq!(benched.figure(), &before);
+    assert_eq!(
+        benched.nods(),
+        Some(vec!["piece 1".to_owned(), "piece 1".to_owned()])
+    );
+    assert_eq!(benched.field("eyes", "gaze", "along"), "piece 2, piece 1");
+}
+
+#[test]
+fn a_piece_named_anew_is_followed_by_the_clips_and_by_what_the_scene_shows() {
+    let mut benched = Benched::peopled();
+
+    benched.renames(Part::Piece("piece 1".to_owned()), "hand");
+
+    assert!(benched.figure().pieces.contains_key("hand"));
+    assert_eq!(
+        benched.nods(),
+        Some(vec!["piece 1".to_owned(), "hand".to_owned()])
+    );
+    assert_eq!(benched.field("person", "figure", "shows"), "hand: nothing");
+    assert_eq!(benched.field("person", "motion", "carries"), "piece 1");
+}
+
+#[test]
+fn a_part_that_another_scene_names_keeps_its_name() {
+    let mut benched = Benched::peopled();
+
+    let before = benched.figure().clone();
+
+    fs::write(
+        benched.scratch.path("game/other.toml"),
+        "laurus = \"scene\"\nversion = 1\n[entities.one]\nmodel.file = \"drawn/person.figure\"\n\
+         motion = { carries = \"piece 2\" }\n",
+    )
+    .expect("another scene");
+    benched.renames(Part::Joint("piece 2".to_owned()), "leg");
+
+    assert_eq!(benched.figure(), &before);
+
+    let said = benched.bench.messages.last().expect("a message").said;
+
+    assert!(said.contains("other.toml"), "{said}");
 }

@@ -700,7 +700,7 @@ impl Bench {
         }
     }
 
-    fn says_which_scripts_still_say(&mut self, was: &str) {
+    pub(crate) fn says_which_scripts_still_say(&mut self, was: &str) {
         let Ok(shelves) = self.shelves() else {
             return;
         };

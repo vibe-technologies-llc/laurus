@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{write_through, write_whole};
-use laurus_runtime::{Said, read_a_made_clip};
+use laurus_runtime::{NamedPart, Said, read_a_made_clip};
 use laurus_scene::{
     AnyOf, Began, CastFile, EffectFile, Id, MadeClip, StoryFile, Wears, folder_of_the_clips_of,
     may_name_a_clip, name_of_a_made_clip,
@@ -499,6 +499,37 @@ impl Shelves {
         }
 
         Ok(rewritten)
+    }
+
+    pub fn naming_a_part(
+        &self,
+        document: &Document,
+        said: Vec<Said>,
+        (part, anew): (NamedPart<'_>, &str),
+    ) -> std::result::Result<Vec<Respelled>, Refused> {
+        let opened = tidied(&std::path::absolute(document.path()).unwrap_or_default());
+        let opened = relative(&self.project, &opened);
+
+        said.into_iter()
+            .map(|said| {
+                let named_elsewhere = || Refused::NamedBy(said.file.clone());
+                let entity = said
+                    .entity
+                    .clone()
+                    .filter(|_| Some(&said.file) == opened.as_ref())
+                    .ok_or_else(named_elsewhere)?;
+                let value = part
+                    .called_anew((&said.part, &said.field), &said.is, anew)
+                    .ok_or_else(named_elsewhere)?;
+
+                Ok(Respelled {
+                    entity,
+                    value,
+                    part: said.part,
+                    field: said.field,
+                })
+            })
+            .collect()
     }
 
     pub fn renaming_a_clip(
