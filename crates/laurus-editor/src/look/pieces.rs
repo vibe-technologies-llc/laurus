@@ -211,13 +211,26 @@ pub fn fit_beside_each_other(ui: &Ui, said: impl Iterator<Item = String>) -> boo
     wide_beside_each_other(ui, said) <= ui.available_width()
 }
 
-pub fn icon_seen_when(
+pub fn icon_seen_when(ui: &mut Ui, within: Rect, said: (Icon, &str), is_seen: bool) -> Response {
+    shows_an_icon(ui, within, said, (is_seen, Sense::click()))
+}
+
+pub fn icon_within_a_stop(
+    ui: &mut Ui,
+    within: Rect,
+    said: (Icon, &str),
+    is_seen: bool,
+) -> Response {
+    shows_an_icon(ui, within, said, (is_seen, Sense::CLICK))
+}
+
+fn shows_an_icon(
     ui: &mut Ui,
     within: Rect,
     (icon, name): (Icon, &str),
-    is_seen: bool,
+    (is_seen, sense): (bool, Sense),
 ) -> Response {
-    let response = ui.interact(within, ui.make_persistent_id(name), Sense::click());
+    let response = ui.interact(within, ui.make_persistent_id(name), sense);
 
     if response.hovered() {
         ui.painter().rect_filled(within, ROUND, HOVERED);

@@ -165,7 +165,7 @@ impl Cornerwork {
         }
 
         if let Some(pulling) = &mut self.pulling {
-            pulling.goes(document, to);
+            pulling.goes(document, to, bench.steps);
         }
 
         if !held.down {

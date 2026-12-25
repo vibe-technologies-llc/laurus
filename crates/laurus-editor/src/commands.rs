@@ -33,6 +33,7 @@ pub enum Needs {
     RoomForOneMore,
     SeveralWhoPlay,
     SomethingToSetDown,
+    SomethingHidden,
     ParticlesOfOne,
     AWall,
     ABlock,
@@ -112,6 +113,7 @@ impl Command {
                     && !bench.edits_a_flat_scene()
             }
 
+            Needs::SomethingHidden => !bench.kept_back.hidden.is_empty(),
             Needs::ParticlesOfOne => bench.particles_that_may_be_an_effect().is_some(),
             Needs::AWall => bench.has_a_wall_chosen(),
             Needs::ABlock => bench.blocks_that_may_be_a_model().is_some(),
@@ -641,7 +643,47 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 63] = [
+pub const HIDES_IN_THE_EDITOR: Command = asks(
+    "Hide in the editor",
+    "",
+    Icon::Unseen,
+    Needs::SomethingChosen,
+    |bench, _| bench.kept_back.turns_hidden(&bench.chosen),
+)
+.hinted("Not drawn or picked here; play shows it. Again brings it back");
+pub const HOLDS_IN_PLACE: Command = asks(
+    "Hold in place",
+    "",
+    Icon::Locked,
+    Needs::SomethingChosen,
+    |bench, _| bench.kept_back.turns_held(&bench.chosen),
+)
+.hinted("The view picks past it and does not move it. Again lets it go");
+pub const SHOWS_ALL_HIDDEN: Command = asks(
+    "Show everything hidden",
+    "",
+    Icon::Marks,
+    Needs::SomethingHidden,
+    |bench, _| bench.kept_back.hidden.clear(),
+);
+pub const LARGER_SNAP_STEP: Command = asks(
+    "Larger snap step",
+    "",
+    Icon::Grid,
+    Needs::AScene,
+    |bench, _| bench.steps = bench.steps.larger_metres(),
+)
+.hinted("The next larger step in metres that moving snaps to");
+pub const SMALLER_SNAP_STEP: Command = asks(
+    "Smaller snap step",
+    "",
+    Icon::Grid,
+    Needs::AScene,
+    |bench, _| bench.steps = bench.steps.smaller_metres(),
+)
+.hinted("The next smaller step in metres that moving snaps to");
+
+pub const ALL: [Command; 68] = [
     PLAY,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
@@ -669,6 +711,11 @@ pub const ALL: [Command; 63] = [
     SET_DOWN,
     SET_DOWN_ON_THE_SLOPE,
     FOLLOWS_SURFACES,
+    HIDES_IN_THE_EDITOR,
+    HOLDS_IN_PLACE,
+    SHOWS_ALL_HIDDEN,
+    LARGER_SNAP_STEP,
+    SMALLER_SNAP_STEP,
     MOVE_UP,
     MOVE_DOWN,
     CLEAR_PARENT,

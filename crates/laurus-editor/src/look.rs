@@ -24,8 +24,8 @@ mod sheet;
 
 pub use blank::{Blank, blank, nothing};
 pub use pieces::{
-    Offered, card, eyebrow, fit_beside_each_other, icon_seen_when, number_between, offer,
-    over_the_view, segments, switch, wide_beside_each_other,
+    Offered, card, eyebrow, fit_beside_each_other, icon_seen_when, icon_within_a_stop,
+    number_between, offer, over_the_view, segments, switch, wide_beside_each_other,
 };
 pub use sheet::rounds_off;
 

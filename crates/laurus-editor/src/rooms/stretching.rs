@@ -23,6 +23,7 @@ pub struct Stretching {
     before: Drawn,
     wall: Option<Drawn>,
     hand: Hand,
+    metres: f64,
     deed: &'static str,
     hold: Hold,
     below: BTreeMap<Id, Place>,
@@ -73,7 +74,12 @@ fn room_for(face: Face, before: &Drawn, wall: &Block) -> f64 {
 }
 
 impl Stretching {
-    pub fn begun(document: &Document, hand: Hand, before: Drawn, hold: Hold) -> Option<Self> {
+    pub fn begun(
+        document: &Document,
+        (hand, metres): (Hand, f64),
+        before: Drawn,
+        hold: Hold,
+    ) -> Option<Self> {
         let wall = if before.is_an_opening() {
             Some(super::wall_of(document, &before.id)?)
         } else {
@@ -89,6 +95,7 @@ impl Stretching {
         Some(Self {
             wall,
             hand,
+            metres,
             deed: match hold {
                 Hold::Face(_) => STRETCHES,
                 Hold::Slides => SLIDES,
@@ -116,7 +123,7 @@ impl Stretching {
 
     pub fn cut(
         document: &mut Document,
-        hand: Hand,
+        (hand, metres): (Hand, f64),
         (cuts, wall): (Cuts, &Drawn),
         (at, facing): (DVec3, Option<Vec3>),
     ) -> Option<Self> {
@@ -137,7 +144,7 @@ impl Stretching {
         Some(Self {
             deed: CUTS,
             is_new: true,
-            ..Self::begun(document, hand, before, Hold::Slides)?
+            ..Self::begun(document, (hand, metres), before, Hold::Slides)?
         })
     }
 
@@ -211,7 +218,7 @@ impl Stretching {
                     if caught.is_some() {
                         None
                     } else {
-                        Some(step_of(snaps))
+                        Some(step_of(snaps, self.metres))
                     }
                 });
 
@@ -219,7 +226,7 @@ impl Stretching {
             }
 
             Hold::Slides => {
-                self.written = self.slid(by, step_of(snaps));
+                self.written = self.slid(by, step_of(snaps, self.metres));
 
                 None
             }

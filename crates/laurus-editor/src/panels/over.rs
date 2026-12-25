@@ -6,12 +6,12 @@ use crate::{
     bench::{Ask, Bench},
     commands::ADDS_A_VIEW,
     glyph::Icon,
-    handles::Tool,
+    handles::{DEGREES_OFFERED, METRES_OFFERED, SCALES_OFFERED, Steps, Tool},
     look,
     views::{Facing, Split},
 };
 
-const ROOM_FOR_EVERY_CONTROL: f32 = 440.0;
+const ROOM_FOR_EVERY_CONTROL: f32 = 480.0;
 const FOLLOWS_ITS_OWN_AXES: &str = "Axes the handles follow (X)";
 const MOVES_ALONG_SURFACES: &str = "Lie on what is under the pointer and catch at others (Ctrl+G)";
 const MARKS_WHAT_IS_NOT_SEEN: &str = "Marks of lamps, views, sounds and people";
@@ -91,6 +91,13 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
+    let named = format!("Snap steps: {}", said_of(bench.steps));
+
+    look::icon_menu(ui, Icon::Grid, &named, |ui| {
+        look::long_menu(ui, |ui| steps(ui, &mut bench.steps));
+    })
+    .on_hover_text(&named);
+
     if plays {
         return;
     }
@@ -108,6 +115,43 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         .clicked()
     {
         bench.shows.what_is_not_seen = !bench.shows.what_is_not_seen;
+    }
+}
+
+fn said_of(
+    Steps {
+        metres,
+        degrees,
+        scale,
+    }: Steps,
+) -> String {
+    format!("{metres} metres, {degrees} degrees, scale {scale}")
+}
+
+fn steps(ui: &mut Ui, steps: &mut Steps) {
+    look::quiet(ui, "Metres");
+
+    for metres in METRES_OFFERED {
+        look::choice(ui, &mut steps.metres, metres, format!("{metres} metres"));
+    }
+
+    ui.separator();
+    look::quiet(ui, "Degrees");
+
+    for degrees in DEGREES_OFFERED {
+        look::choice(
+            ui,
+            &mut steps.degrees,
+            degrees,
+            format!("{degrees} degrees"),
+        );
+    }
+
+    ui.separator();
+    look::quiet(ui, "Scale");
+
+    for scale in SCALES_OFFERED {
+        look::choice(ui, &mut steps.scale, scale, format!("Scale by {scale}"));
     }
 }
 
@@ -199,6 +243,9 @@ fn menus(ui: &mut Ui, bench: &mut Bench, standing: &[(String, View)], is_folded:
             ui.separator();
             look::checkbox(ui, &mut bench.in_its_own_axes, "Local axes")
                 .on_hover_text(FOLLOWS_ITS_OWN_AXES);
+            look::submenu(ui, "Snap steps", |ui| {
+                look::long_menu(ui, |ui| steps(ui, &mut bench.steps));
+            });
 
             if !bench.edits_a_flat_scene() {
                 look::checkbox(ui, &mut bench.follows_surfaces, "Along surfaces")

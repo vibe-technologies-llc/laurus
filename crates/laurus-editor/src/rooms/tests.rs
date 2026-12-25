@@ -53,7 +53,8 @@ fn the_face_that_is_not_pulled_stays_however_the_block_is_turned_and_scaled() {
         };
         let toward = before.toward(face).as_dvec3();
         let mut stretching =
-            Stretching::begun(&document, Hand(1), before.clone(), Hold::Face(face)).expect("one");
+            Stretching::begun(&document, (Hand(1), 0.25), before.clone(), Hold::Face(face))
+                .expect("one");
 
         stretching.goes_by_steps(&mut document, toward * 0.5);
 
@@ -84,7 +85,7 @@ fn an_opening_is_neither_wider_nor_higher_than_its_wall_nor_out_of_it() {
 
     let cut = Stretching::cut(
         &mut document,
-        Hand(1),
+        (Hand(1), 0.25),
         (Cuts::Window, &wall),
         (
             wall.middle(),
@@ -103,7 +104,7 @@ fn an_opening_is_neither_wider_nor_higher_than_its_wall_nor_out_of_it() {
         let before = Drawn::of(&document, &window).expect("a window");
         let toward = before.toward(face).as_dvec3();
         let mut stretching =
-            Stretching::begun(&document, Hand(2), before, Hold::Face(face)).expect("one");
+            Stretching::begun(&document, (Hand(2), 0.25), before, Hold::Face(face)).expect("one");
 
         stretching.goes_by_steps(&mut document, toward * 50.0);
     }
@@ -115,7 +116,7 @@ fn an_opening_is_neither_wider_nor_higher_than_its_wall_nor_out_of_it() {
     assert!(near(DVec3::from(whole.place.at), DVec3::ZERO), "{whole:?}");
 
     let mut slides =
-        Stretching::begun(&document, Hand(3), whole.clone(), Hold::Slides).expect("one");
+        Stretching::begun(&document, (Hand(3), 0.25), whole.clone(), Hold::Slides).expect("one");
 
     slides.goes_by_steps(&mut document, DVec3::new(7.0, 3.0, 7.0));
 
@@ -139,7 +140,7 @@ fn an_opening_goes_through_the_side_that_was_pressed_or_else_through_the_thinner
 
         Stretching::cut(
             &mut document,
-            Hand(1),
+            (Hand(1), 0.25),
             (Cuts::Doorway, &wall),
             (wall.middle(), facing),
         )
@@ -165,7 +166,7 @@ fn a_ramp_climbs_toward_where_it_was_drawn_to_on_ground_that_is_turned() {
     for (from, to) in [(from, to), (to, from)] {
         let mut drawing = Drawing::begun(
             &document,
-            (Climbs::Ramp, Hand(1)),
+            (Climbs::Ramp, Hand(1), 0.25),
             ground,
             Vec::new(),
             (from, false, 0.0),
@@ -217,4 +218,50 @@ fn a_spot_led_by_keys_lies_on_the_highest_box_below_the_eye() {
     assert_eq!(over(1.0, 10.0), Some(3.5));
     assert_eq!(over(1.0, 2.0), Some(0.5));
     assert_eq!(over(2.5, 10.0), None);
+}
+
+#[test]
+fn what_is_drawn_and_stretched_goes_by_the_step_in_metres() {
+    let scratch = Scratch::new("rooms-steps");
+    let mut document = scratch.opened(TURNED);
+
+    for metres in [0.05, 0.5, 1.0] {
+        let ground = Ground::level(0.0);
+        let mut drawing = Drawing::begun(
+            &document,
+            (Climbs::Box, Hand(1), metres),
+            ground,
+            Vec::new(),
+            (DVec3::ZERO, true, 0.0),
+        )
+        .expect("a drawing");
+
+        drawing.goes(&mut document, DVec3::new(2.3, 0.0, 3.4), (true, 0.0));
+
+        let [wide, _, deep] = drawing.size().expect("a box");
+        let on_a_step = |side: f64| (side / metres - (side / metres).round()).abs() < 1e-3;
+
+        assert!(
+            on_a_step(wide) && on_a_step(deep),
+            "{metres}: {wide} {deep}"
+        );
+
+        drawing.gives_up(&mut document);
+
+        let before = drawn(&document, "wall");
+        let face = Face::TOP;
+
+        let toward = before.toward(face).as_dvec3();
+        let mut stretching =
+            Stretching::begun(&document, (Hand(2), metres), before, Hold::Face(face)).expect("one");
+
+        stretching.goes_by_steps(&mut document, toward * 1.3);
+
+        assert!(
+            on_a_step(drawn(&document, "wall").block.size[1]),
+            "{metres}"
+        );
+
+        document.takes_back(Hand(2));
+    }
 }

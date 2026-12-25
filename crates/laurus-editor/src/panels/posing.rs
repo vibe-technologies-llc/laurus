@@ -278,7 +278,7 @@ impl Posing {
 
             let change = held
                 .handles
-                .change(held.grip, camera, held.from, to, snaps)
+                .change(held.grip, camera, held.from, to, (snaps, bench.steps))
                 .filter(|_| held.is_moved);
 
             if let Some(change) = change {

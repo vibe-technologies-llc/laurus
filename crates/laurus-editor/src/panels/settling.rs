@@ -223,7 +223,7 @@ impl SetDown {
 }
 
 impl Settler {
-    fn number(&mut self) -> u64 {
+    pub(super) fn number(&mut self) -> u64 {
         self.numbers += 1;
         self.numbers
     }
@@ -404,8 +404,15 @@ impl Viewport {
         let Some(document) = &bench.document else {
             return;
         };
-        let stood: Vec<Stood> = document
-            .outermost(&bench.chosen)
+        let (movable, stays) = bench
+            .kept_back
+            .movable(document, document.outermost(&bench.chosen));
+
+        if let Some(stays) = stays {
+            bench.messages.say(Level::WARN, stays.to_string());
+        }
+
+        let stood: Vec<Stood> = movable
             .into_iter()
             .filter_map(|id| where_it_stands(document, stage, id))
             .collect();
@@ -427,6 +434,7 @@ impl Viewport {
 
     pub fn hears_what_was_met(&mut self, bench: &mut Bench, stage: &Stage, sounded: &[Sounded]) {
         self.settler.hears(bench, stage, sounded);
+        self.hears_what_was_behind(bench, stage, sounded);
 
         if let Some(following) = self.following_mut() {
             following.hears(sounded);
@@ -440,7 +448,9 @@ impl Viewport {
             .as_mut()
             .and_then(|settling| settling.waiting.asks_now());
 
-        settling.or_else(|| mem::take(&mut self.settler.ahead))
+        settling
+            .or_else(|| mem::take(&mut self.settler.ahead))
+            .or_else(|| self.passing.asks())
     }
 
     pub(super) fn looks_past_what_is_dragged(&mut self, camera: &Camera, at: Pos2) {

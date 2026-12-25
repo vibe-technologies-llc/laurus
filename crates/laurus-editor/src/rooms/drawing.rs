@@ -28,6 +28,7 @@ pub struct Drawing {
     pub id: Id,
     pub climbs: Climbs,
     hand: Hand,
+    metres: f64,
     ground: Ground,
     others: Vec<Boxed>,
     from: DVec2,
@@ -50,7 +51,7 @@ fn facing(toward: DVec2) -> f32 {
 impl Drawing {
     pub fn begun(
         document: &Document,
-        (climbs, hand): (Climbs, Hand),
+        (climbs, hand, metres): (Climbs, Hand, f64),
         ground: Ground,
         others: Vec<Boxed>,
         (at, snaps, reach): (DVec3, bool, f64),
@@ -59,6 +60,7 @@ impl Drawing {
             id: document.unused(climbs.sort().name())?,
             climbs,
             hand,
+            metres,
             ground,
             others,
             from: DVec2::ZERO,
@@ -86,8 +88,8 @@ impl Drawing {
                 let plan = self.ground.plan(at);
 
                 DVec2::new(
-                    rounded(plan.x, step_of(snaps)),
-                    rounded(plan.y, step_of(snaps)),
+                    rounded(plan.x, step_of(snaps, self.metres)),
+                    rounded(plan.y, step_of(snaps, self.metres)),
                 )
             }
         }
@@ -181,7 +183,7 @@ impl Drawing {
         let caught = (!snaps).then(as_high_as_another).flatten();
 
         self.high = caught
-            .unwrap_or_else(|| rounded(wanted, step_of(snaps)))
+            .unwrap_or_else(|| rounded(wanted, step_of(snaps, self.metres)))
             .clamp(LEAST_METRES, MOST_METRES);
         self.writes(document);
     }

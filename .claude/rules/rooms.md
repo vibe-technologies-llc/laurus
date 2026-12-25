@@ -59,7 +59,8 @@ ramp, stairs, doorway, window.
 - **Faces are dragged by a hold at their middle** (`Stretching`), the far face staying. **What is below keeps its place in the
   world**, so a doorway stays where it was as its wall grows. A hold seen head on, or under a block seen from above, is not shown.
 - **A drag is measured from where it was pressed** (`pressed_at`), not from the first frame it moved in.
-- Sizes go by 5 cm, by 25 with Ctrl; without Ctrl they catch at corners and edges of others (`caught_along`, `catching.rs`).
+- Sizes go by 5 cm, by the metres step with Ctrl (`Steps`, `editor.md`); without Ctrl they catch at corners and edges of others
+  (`caught_along`, `catching.rs`). By keys everything goes by that step, and a held or hidden block is neither stretched nor cut.
 - **A doorway or window is cut where a box is pressed and slid along by the same drag**, never out of its wall nor larger than it.
   Its middle hold slides it later. On what is no box the bar says why not.
 - *Cut a doorway* cuts one in the middle of the chosen box with no tool.

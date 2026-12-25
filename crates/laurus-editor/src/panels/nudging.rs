@@ -3,6 +3,7 @@ use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_render::{Flat, View};
 use laurus_runtime::Stage;
 use laurus_scene::Id;
+use tracing::Level;
 
 use super::{
     posing,
@@ -10,11 +11,11 @@ use super::{
     viewport::{LEAST_HIGH, MOST_HIGH, Sight, Viewport, turned, where_it_stands},
 };
 use crate::{
-    aloud::{self, Steps},
+    aloud::{self, Steps as Arrows},
     bench::{Ask, Bench},
     camera::Camera,
     document::{Document, Hand, Stood, TakenHold},
-    handles::{Change, Grip, Handles, METRES_A_SNAP, RADIANS_A_SNAP, Tool},
+    handles::{Change, Grip, Handles, Steps, Tool},
     look,
     setting_down::Leans,
     timing::Keying,
@@ -25,7 +26,6 @@ const NEARER_A_PRESS: f32 = 0.85;
 const SHARE_PANNED: f32 = 0.1;
 const SHARE_OF_A_STEP_CAUGHT_WITHIN: f64 = 0.4;
 const TIMES_A_LONG_STEP: i32 = 4;
-const LARGER_A_PRESS: f32 = 1.1;
 const LEAST_METRES_TO_THE_MIDDLE: f32 = 0.2;
 
 fn named<'a>(document: &'a Document, id: &'a Id) -> &'a str {
@@ -168,7 +168,8 @@ fn changed(
     tool: Tool,
     handles: &Handles,
     camera: &Camera,
-    (steps, lifts): (Steps, i32),
+    (steps, lifts): (Arrows, i32),
+    snap: Steps,
 ) -> Option<(Grip, Change)> {
     let up = if handles.in_a_plane { Vec3::Z } else { Vec3::Y };
     let ahead = if handles.in_a_plane {
@@ -190,7 +191,7 @@ fn changed(
     match tool {
         Tool::Move | Tool::Select => {
             let (axis, toward) = nearest_axis(&handles.axes, wanted);
-            let metres = toward.as_dvec3() * f64::from(by) * METRES_A_SNAP;
+            let metres = toward.as_dvec3() * f64::from(by) * snap.metres;
 
             Some((Grip::Along(axis), Change::Moved(metres)))
         }
@@ -206,11 +207,11 @@ fn changed(
 
             Some((
                 Grip::Around(axis),
-                Change::Turned(Quat::from_axis_angle(toward, by as f32 * RADIANS_A_SNAP)),
+                Change::Turned(Quat::from_axis_angle(toward, by as f32 * snap.radians())),
             ))
         }
 
-        Tool::Scale => Some((Grip::Whole, Change::Scaled(LARGER_A_PRESS.powi(by)))),
+        Tool::Scale => Some((Grip::Whole, Change::Scaled((1.0 + snap.scale).powi(by)))),
         Tool::Shape | Tool::Rooms => None,
     }
 }
@@ -370,16 +371,26 @@ impl Viewport {
         &mut self,
         (bench, stage): (&mut Bench, &Stage),
         camera: &Camera,
-        steps: (Steps, i32),
+        steps: (Arrows, i32),
     ) {
+        let snap = bench.steps;
+
         if bench.clipping.poses() {
             let tool = bench.tool;
 
             self.poses_by_keys((bench, stage), |handles| {
-                changed(tool, handles, camera, steps)
+                changed(tool, handles, camera, steps, snap)
             });
 
             return;
+        }
+
+        if let Some(document) = &bench.document {
+            let chosen = document.outermost(&bench.chosen);
+
+            if let (_, Some(stays)) = bench.kept_back.movable(document, chosen) {
+                bench.messages.say(Level::WARN, stays.to_string());
+            }
         }
 
         let hand = bench.hand();
@@ -388,15 +399,22 @@ impl Viewport {
         let Some(handles) = self.handles(bench, stage) else {
             return;
         };
-        let Some((grip, change)) = changed(bench.tool, &handles, camera, steps) else {
+        let Some((grip, change)) = changed(bench.tool, &handles, camera, steps, snap) else {
             return;
         };
         let Some(document) = &mut bench.document else {
             return;
         };
 
-        let stood: Vec<Stood> = document
-            .outermost(&bench.chosen)
+        let (movable, _) = bench
+            .kept_back
+            .movable(document, document.outermost(&bench.chosen));
+
+        if movable.is_empty() {
+            return;
+        }
+
+        let stood: Vec<Stood> = movable
             .into_iter()
             .filter(|id| !plays || stage.hangs_as_written(id))
             .filter_map(|id| where_it_stands(document, stage, id))
@@ -452,6 +470,89 @@ impl Viewport {
             let falling = moved_with(falling(document, stage, &stood), change, handles.at);
 
             self.lets_down_what_moved(document, how, (falling, to));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Rect, pos2};
+    use glam::{DVec3, Mat3, Vec3};
+    use laurus_render::{Exposure, Grading, Lens, Shutter, View};
+
+    use super::{Arrows, changed};
+    use crate::{
+        camera::Camera,
+        handles::{Change, DEGREES_OFFERED, Handles, METRES_OFFERED, SCALES_OFFERED, Steps, Tool},
+    };
+
+    fn camera() -> Camera {
+        Camera::of(
+            &View {
+                position: DVec3::new(0.0, 2.0, 6.0),
+                toward: Vec3::new(0.0, -0.3, -1.0).normalize(),
+                up: Vec3::Y,
+                vertical_field: 1.0,
+                exposure: Exposure::Metered { brighter: 0.0 },
+                white: None,
+                flat: None,
+                grade: Grading::NONE,
+                lens: Lens::NONE,
+                shutter: Shutter::NONE,
+            },
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+        )
+    }
+
+    fn pressed_right(tool: Tool, steps: Steps) -> Change {
+        let handles = Handles {
+            at: DVec3::ZERO,
+            axes: Mat3::IDENTITY,
+            in_a_plane: false,
+        };
+        let right = Arrows { right: 1, down: 0 };
+
+        changed(tool, &handles, &camera(), (right, 0), steps)
+            .expect("a change")
+            .1
+    }
+
+    #[test]
+    fn a_nudge_goes_by_the_step_of_each_kind_that_is_chosen() {
+        for metres in METRES_OFFERED {
+            let steps = Steps {
+                metres,
+                ..Steps::default()
+            };
+            let Change::Moved(by) = pressed_right(Tool::Move, steps) else {
+                panic!("it moves");
+            };
+
+            assert!((by - DVec3::X * metres).length() < 1e-9, "{by}");
+        }
+
+        for degrees in DEGREES_OFFERED {
+            let steps = Steps {
+                degrees,
+                ..Steps::default()
+            };
+            let Change::Turned(turn) = pressed_right(Tool::Turn, steps) else {
+                panic!("it turns");
+            };
+
+            assert!((turn.to_axis_angle().1.to_degrees() - degrees).abs() < 1e-3);
+        }
+
+        for scale in SCALES_OFFERED {
+            let steps = Steps {
+                scale,
+                ..Steps::default()
+            };
+            let Change::Scaled(times) = pressed_right(Tool::Scale, steps) else {
+                panic!("it scales");
+            };
+
+            assert!((times - (1.0 + scale)).abs() < 1e-6);
         }
     }
 }

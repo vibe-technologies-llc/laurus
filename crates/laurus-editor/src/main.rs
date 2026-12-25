@@ -65,6 +65,7 @@ mod handles;
 #[cfg(target_os = "linux")]
 mod hub;
 #[cfg(target_os = "linux")]
+mod kept_back;
 mod keys;
 #[cfg(target_os = "linux")]
 mod layout;

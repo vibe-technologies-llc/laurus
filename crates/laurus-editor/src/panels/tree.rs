@@ -7,8 +7,8 @@ use crate::{
     aloud::{self, End, Laid, Shown, Thing},
     bench::{Ask, Bench},
     commands::{
-        CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, MOVE_DOWN, MOVE_UP, PASTE, SET_DOWN,
-        SET_DOWN_ON_THE_SLOPE,
+        CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, HIDES_IN_THE_EDITOR, HOLDS_IN_PLACE,
+        MOVE_DOWN, MOVE_UP, PASTE, SET_DOWN, SET_DOWN_ON_THE_SLOPE, SHOWS_ALL_HIDDEN,
     },
     curves::goes_along_a_curve,
     document::{Among, Document, Placed, called_anew},
@@ -426,7 +426,7 @@ impl Tree {
                     of: at,
                     shown: Shown::At(laid.at(at).intersect(ui.clip_rect())),
                     is: Role::Button,
-                    name: self.told_of(row),
+                    name: self.told_of(bench, row),
                     is_chosen: bench.chosen.contains(&row.id),
                 }
             }),
@@ -487,7 +487,7 @@ impl Tree {
         stood.filter(|_| turns).map(|row| row.id.clone())
     }
 
-    fn told_of(&self, row: &Row) -> String {
+    fn told_of(&self, bench: &Bench, row: &Row) -> String {
         let kind = row.kind;
         let turned = match (row.has_children, self.open.contains(&row.id)) {
             (false, _) => "",
@@ -500,7 +500,11 @@ impl Tree {
             format!(", level {}", row.depth + 1)
         };
 
-        format!("{}, {kind}{turned}{level}", row.named)
+        let Kept { hidden, held } = Kept::of(bench, &row.id);
+        let hidden = if hidden { ", hidden" } else { "" };
+        let held = if held { ", held" } else { "" };
+
+        format!("{}, {kind}{turned}{level}{hidden}{held}", row.named)
     }
 
     fn hangs(&self, bench: &mut Bench, now: Option<usize>, under_what_is_above: bool) {
@@ -591,7 +595,10 @@ impl Tree {
             opens = turn.clicked();
         }
 
-        let (colour, drawn) = if is_chosen {
+        let kept = Kept::of(bench, &row.id);
+        let (colour, drawn) = if kept.hidden || kept.held {
+            (look::DIM, look::DIM)
+        } else if is_chosen {
             (look::BRIGHT, look::TEXT)
         } else {
             (look::TEXT, look::QUIET)
@@ -603,6 +610,10 @@ impl Tree {
 
         text.min.x = icon_at.x + look::ICON * 0.5 + look::GAP;
         text.max.x -= look::PAD;
+
+        let actions = kept.offered(ui, bench, row, (&response, rect, text.max.x));
+
+        text.max.x -= actions;
 
         if row.is_placed {
             let mark_at = pos2(text.max.x - look::ICON * 0.5, rect.center().y);
@@ -690,6 +701,88 @@ impl Tree {
                 .collect(),
         );
         bench.foremost = foremost;
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Kept {
+    hidden: bool,
+    held: bool,
+}
+
+impl Kept {
+    fn of(bench: &Bench, id: &Id) -> Self {
+        let Some(document) = &bench.document else {
+            return Self {
+                hidden: false,
+                held: false,
+            };
+        };
+
+        Self {
+            hidden: bench.kept_back.hides(document, id),
+            held: bench.kept_back.holds(document, id),
+        }
+    }
+
+    fn offered(
+        self,
+        ui: &mut Ui,
+        bench: &mut Bench,
+        row: &Row,
+        (response, rect, right): (&Response, Rect, f32),
+    ) -> f32 {
+        let is_pointed_at = ui.rect_contains_pointer(rect) || response.has_focus();
+        let side = rect.height();
+        let slot = |from_the_end: f32| {
+            Rect::from_min_size(
+                pos2(right - side * from_the_end, rect.top()),
+                vec2(side, side),
+            )
+        };
+        let named = &row.named;
+        let holds = bench.kept_back.held.contains(&row.id);
+        let hides = bench.kept_back.hidden.contains(&row.id);
+        let (eye, shows) = match (hides, self.hidden) {
+            (true, _) => (Icon::Unseen, format!("Show {named}, hidden in the editor")),
+            (false, true) => (
+                Icon::Unseen,
+                format!("Hide {named}, hidden with what it hangs from"),
+            ),
+            (false, false) => (Icon::Marks, format!("Hide {named} in the editor")),
+        };
+        let lets = match (holds, self.held) {
+            (true, _) => format!("Let {named} go, held in place"),
+            (false, true) => format!("Hold {named}, held with what it hangs from"),
+            (false, false) => format!("Hold {named} in place"),
+        };
+
+        ui.push_id(&row.id, |ui| {
+            let itself = BTreeSet::from([row.id.clone()]);
+            let eye = look::icon_within_a_stop(
+                ui,
+                slot(2.0),
+                (eye, &shows),
+                is_pointed_at || self.hidden,
+            );
+
+            if eye.on_hover_text(&shows).clicked() {
+                bench.kept_back.turns_hidden(&itself);
+            }
+
+            let lock = look::icon_within_a_stop(
+                ui,
+                slot(1.0),
+                (Icon::Locked, &lets),
+                is_pointed_at || self.held,
+            );
+
+            if lock.on_hover_text(&lets).clicked() {
+                bench.kept_back.turns_held(&itself);
+            }
+        });
+
+        side * 2.0
     }
 }
 
@@ -1087,6 +1180,9 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
 
     for command in [
         FRAME,
+        HIDES_IN_THE_EDITOR,
+        HOLDS_IN_PLACE,
+        SHOWS_ALL_HIDDEN,
         SET_DOWN,
         SET_DOWN_ON_THE_SLOPE,
         MOVE_UP,

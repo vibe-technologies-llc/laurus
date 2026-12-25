@@ -4,6 +4,7 @@ use egui::{Key, Painter, Pos2, Rect, RichText, Stroke, Ui};
 use glam::{DVec3, Vec3};
 use laurus_runtime::Stage;
 use laurus_scene::{Block, Id, Part};
+use tracing::Level;
 
 use super::{
     guided::{Guided, Led, Walked},
@@ -17,7 +18,6 @@ use crate::{
     camera::{Camera, Ray},
     catching::Boxed,
     document::Document,
-    handles::METRES_A_SNAP,
     look,
     rooms::{
         Climbs, Cuts, Does, Drawn, Face, Ground, Hold, Lays, Rooms, boxes_beside, drawing::Drawing,
@@ -87,15 +87,17 @@ struct Held {
 struct Floor<'a> {
     document: &'a Document,
     level: Option<f64>,
+    metres: f64,
     eye: f64,
     middle: DVec3,
 }
 
 struct Pole {
     foot: DVec3,
+    metres: f64,
 }
 
-struct Wall<'a>(&'a Drawn);
+struct Wall<'a>(&'a Drawn, f64);
 
 impl fmt::Display for Refused {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -162,9 +164,9 @@ impl Walked for Floor<'_> {
         let [right, ahead] = along_the_ground(camera);
 
         let gone = right * f64::from(by.right) - ahead * f64::from(by.down);
-        let on_a_step = |metres: f64| (metres / METRES_A_SNAP).round() * METRES_A_SNAP;
+        let on_a_step = |metres: f64| (metres / self.metres).round() * self.metres;
 
-        Some(self.at((from + gone * METRES_A_SNAP).map(on_a_step)))
+        Some(self.at((from + gone * self.metres).map(on_a_step)))
     }
 }
 
@@ -178,9 +180,9 @@ impl Walked for Pole {
     }
 
     fn gone(&self, from: DVec3, by: Steps, _camera: &Camera) -> Option<DVec3> {
-        let high = from.y - self.foot.y + f64::from(by.right - by.down) * METRES_A_SNAP;
+        let high = from.y - self.foot.y + f64::from(by.right - by.down) * self.metres;
 
-        Some(self.foot + DVec3::Y * high.max(METRES_A_SNAP))
+        Some(self.foot + DVec3::Y * high.max(self.metres))
     }
 }
 
@@ -211,7 +213,7 @@ impl Walked for Wall<'_> {
 
         let gone = along * by.right as f32 - up * by.down as f32;
 
-        Some(from + gone.as_dvec3() * METRES_A_SNAP)
+        Some(from + gone.as_dvec3() * self.1)
     }
 }
 
@@ -227,6 +229,19 @@ fn beside(document: &Document, stage: &Stage, itself: Option<&Id>) -> Vec<Boxed>
 
     boxes.extend(boxes_of(document, stage, others));
     boxes
+}
+
+fn stays(bench: &Bench, id: &Id) -> bool {
+    let why = bench
+        .document
+        .as_ref()
+        .and_then(|document| bench.kept_back.why_it_stays(document, id));
+
+    if let Some(why) = &why {
+        bench.messages.say(Level::WARN, why.to_string());
+    }
+
+    why.is_some()
 }
 
 fn chosen(bench: &Bench) -> Option<Drawn> {
@@ -421,6 +436,7 @@ impl Roomwork {
         let floor = Floor {
             document,
             level: bench.rooms.level,
+            metres: bench.steps.metres,
             eye: camera.at.y,
             middle: bench.ahead,
         };
@@ -432,6 +448,7 @@ impl Roomwork {
                 guided.goes_over(
                     &Pole {
                         foot: drawing.foot_of_its_height(),
+                        metres: bench.steps.metres,
                     },
                     camera,
                 )
@@ -449,12 +466,12 @@ impl Roomwork {
             (Some(Work::Stretches { stretching, .. }), _) => {
                 let wall = wall_of(document, stretching.id())?;
 
-                guided.goes_over(&Wall(&wall), camera)
+                guided.goes_over(&Wall(&wall, bench.steps.metres), camera)
             }
 
             (_, Does::Cuts(_)) => match wall_chosen(bench) {
                 Some(wall) => {
-                    let (at, led) = guided.goes_over(&Wall(&wall), camera)?;
+                    let (at, led) = guided.goes_over(&Wall(&wall, bench.steps.metres), camera)?;
                     let [least, most] = wall.reach();
 
                     let local = wall.local(at).clamp(least, most);
@@ -533,7 +550,7 @@ impl Roomwork {
                         let drawing = bench.document.as_ref().and_then(|document| {
                             Drawing::begun(
                                 document,
-                                (climbs, hand),
+                                (climbs, hand, bench.steps.metres),
                                 ground,
                                 Vec::new(),
                                 (at, true, 0.0),
@@ -562,11 +579,17 @@ impl Roomwork {
         spot: (DVec3, Option<Vec3>),
         led_from: Option<DVec3>,
     ) {
+        if stays(bench, &wall.id) {
+            return;
+        }
+
         let hand = bench.hand();
+        let metres = bench.steps.metres;
+
         let cut = bench
             .document
             .as_mut()
-            .and_then(|document| Stretching::cut(document, hand, (cuts, wall), spot));
+            .and_then(|document| Stretching::cut(document, (hand, metres), (cuts, wall), spot));
 
         if let Some(cut) = cut {
             bench.choose(cut.id(), false);
@@ -594,14 +617,19 @@ impl Roomwork {
         if let Some((hold, (drawn, document))) =
             hold.zip(chosen(bench).zip(bench.document.as_ref()))
         {
+            if stays(bench, &drawn.id) {
+                return;
+            }
+
             let others = beside(document, stage, Some(&drawn.id));
 
-            self.work = Stretching::begun(document, bench.hand(), drawn, hold).map(|stretching| {
-                Work::Stretches {
-                    stretching: Box::new(stretching.beside(others).pressed_at(camera, at)),
-                    led_from: None,
-                }
-            });
+            self.work =
+                Stretching::begun(document, (bench.hand(), bench.steps.metres), drawn, hold).map(
+                    |stretching| Work::Stretches {
+                        stretching: Box::new(stretching.beside(others).pressed_at(camera, at)),
+                        led_from: None,
+                    },
+                );
 
             return;
         }
@@ -739,7 +767,7 @@ impl Roomwork {
 
         let drawing = Drawing::begun(
             document,
-            (climbs, bench.hand()),
+            (climbs, bench.hand(), bench.steps.metres),
             ground,
             beside(document, stage, None),
             (beneath.at, snaps, reach),
@@ -767,16 +795,22 @@ impl Roomwork {
     fn is_nudged(&mut self, bench: &mut Bench, camera: &Camera) {
         let nudged = mem::take(&mut self.nudged);
         let hand = bench.hand();
+        let metres = bench.steps.metres;
 
         let Some(drawn) = chosen(bench) else {
             if nudged.lifts != 0 {
                 let level = bench.rooms.level.unwrap_or_default();
 
-                bench.rooms.level = Some(level + f64::from(nudged.lifts) * METRES_A_SNAP);
+                bench.rooms.level = Some(level + f64::from(nudged.lifts) * bench.steps.metres);
             }
 
             return;
         };
+
+        if stays(bench, &drawn.id) {
+            return;
+        }
+
         let Some(document) = &mut bench.document else {
             return;
         };
@@ -797,10 +831,10 @@ impl Roomwork {
             }
         };
         let mut goes = |hold: Hold, by: Vec3| {
-            let begun = Stretching::begun(document, hand, drawn.clone(), hold);
+            let begun = Stretching::begun(document, (hand, metres), drawn.clone(), hold);
 
             if let Some(mut stretching) = begun {
-                stretching.goes_by_steps(document, by.as_dvec3() * METRES_A_SNAP);
+                stretching.goes_by_steps(document, by.as_dvec3() * metres);
             }
         };
 

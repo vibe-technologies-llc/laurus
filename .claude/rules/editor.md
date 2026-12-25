@@ -234,6 +234,23 @@ control comes from `look.rs`.
 - Lists are rebuilt when the document `revision` changes (keyed by value: `serial`, `revision`, unfolded, search), never each
   frame or mid-drag, never by remembering to invalidate. At most `MOST_MARKS`; only visible rows drawn (`below_the_rows`).
 
+## Snap steps, and what is hidden or held
+
+- **`Steps` on the bench are what everything snaps by**: metres, degrees and scale, each one of those offered (`METRES_OFFERED`,
+  `DEGREES_OFFERED`, `SCALES_OFFERED`), from a menu over the view or two commands for the metres. Drags, nudges, corners,
+  posed joints and the Rooms tool take them; nothing snaps to a constant of its own. Kept in `editor.toml`, a value not offered
+  being the usual one.
+- **Hidden and held are the editor's alone** (`KeptBack`): ids on the bench, never in the document, the undo stack or the memory.
+  What hangs from one is so too; they follow renames, go with what is removed and with the scene. A row's eye and lock turn
+  its own, as do the commands for the chosen.
+- **A hidden entity is not in the edited world**: the stage is handed the scene without it and told it changed, so it is
+  neither drawn nor picked, has no handles, marks or outlines, and what the world alone knows of it (a model's slots, a rig)
+  is not there to show. Playing hands over everything first. The document, the save and the game are never short of it.
+- **A held entity is drawn and passed over**: its mark and panels take no press, and a pick or a material let go on it is asked
+  again as a line through the pixel that passes all held things (`Passing`, a `Plumb`), which also passes what is strewn and
+  meets no water.
+- Handles, nudges, setting down and the Rooms tool move neither, and say why (`Stays`). The inspector and tree work as ever.
+
 ## Several views at once
 
 - **The Viewport pane is one, two or four views** (`Split`), one pane whichever, halved on whole pixels (`Divided`); below

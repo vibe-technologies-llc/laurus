@@ -28,6 +28,7 @@ impl Bench {
         self.another_gesture();
 
         let hand = self.hand();
+        let metres = self.steps.metres;
         let Some((document, id)) = self.document.as_mut().zip(self.foremost.as_ref()) else {
             return;
         };
@@ -36,9 +37,15 @@ impl Bench {
             return;
         };
 
+        if let Some(stays) = self.kept_back.why_it_stays(document, &wall.id) {
+            self.messages.say(Level::WARN, stays.to_string());
+
+            return;
+        }
+
         let cut = Stretching::cut(
             document,
-            hand,
+            (hand, metres),
             (Cuts::Doorway, &wall),
             (wall.middle(), None),
         );

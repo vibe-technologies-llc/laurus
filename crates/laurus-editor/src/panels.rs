@@ -21,6 +21,7 @@ pub mod nodes;
 pub mod nudging;
 pub mod over;
 pub mod packs;
+pub mod passing;
 pub mod picker;
 pub mod posing;
 pub mod profiler;

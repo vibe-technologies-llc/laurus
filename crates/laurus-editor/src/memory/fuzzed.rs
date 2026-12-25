@@ -4,7 +4,11 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_runtime::settings::{Page, QUALITY, RATE, SPEED};
 
 use super::{FILE, MOST_OPENED, MOST_STOOD, Memory};
-use crate::{scripts::marks::MOST_KEPT, views::MOST_VIEWS};
+use crate::{
+    handles::{DEGREES_OFFERED, METRES_OFFERED, SCALES_OFFERED},
+    scripts::marks::MOST_KEPT,
+    views::MOST_VIEWS,
+};
 
 const REMEMBERED: &str = r#"laurus = "editor"
 version = 1
@@ -117,6 +121,14 @@ views = [
     { view = 2, at = [0.0, nan, 2.0], toward = [0.0, 0.0, -1.0], high = inf },
 ]
 "#;
+const REMEMBERED_WITH_SNAPS: &str = r#"laurus = "editor"
+version = 5
+
+[snaps]
+metres = 0.5
+degrees = 45.0
+scale = 0.05
+"#;
 const REMEMBERED_WITH_MARKS: &str = r#"laurus = "editor"
 version = 5
 
@@ -157,7 +169,11 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 58] = [
+const WORDS: [&str; 62] = [
+    "[snaps]",
+    "metres",
+    "degrees",
+    "0.25",
     "[[marks]]",
     "line",
     "only_if",
@@ -253,6 +269,9 @@ fn is_sound(memory: &Memory) -> bool {
         .iter()
         .all(|number| number.is_finite())
         && memory.scale() > 0.0
+        && METRES_OFFERED.contains(&memory.steps.metres)
+        && DEGREES_OFFERED.contains(&memory.steps.degrees)
+        && SCALES_OFFERED.contains(&memory.steps.scale)
 }
 
 #[test]
@@ -267,6 +286,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             REMEMBERED_BY_WORKSPACE,
             REMEMBERED_WITH_VIEWS,
             REMEMBERED_WITH_MARKS,
+            REMEMBERED_WITH_SNAPS,
             MEANT_TO_BE_DROPPED,
         ],
         WORDS,
@@ -301,6 +321,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             assert_eq!(again.opened(), memory.opened());
             assert_eq!(again.stood, memory.stood);
             assert_eq!(again.marks(), memory.marks());
+            assert_eq!(again.steps, memory.steps);
         }
 
         fs::remove_file(path).expect("the memory");

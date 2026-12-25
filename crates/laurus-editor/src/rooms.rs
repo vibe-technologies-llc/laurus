@@ -14,7 +14,6 @@ use crate::{
     catching::{Boxed, Corners},
     document::Document,
     glyph::Icon,
-    handles::METRES_A_SNAP,
 };
 
 pub const LEAST_METRES: f64 = 0.05;
@@ -207,8 +206,8 @@ pub fn rounded(metres: f64, step: f64) -> f64 {
     (tidied * TENTHS_OF_A_MILLIMETRE).round() / TENTHS_OF_A_MILLIMETRE + 0.0
 }
 
-pub const fn step_of(snaps: bool) -> f64 {
-    if snaps { METRES_A_SNAP } else { LEAST_METRES }
+pub const fn step_of(snaps: bool, metres: f64) -> f64 {
+    if snaps { metres } else { LEAST_METRES }
 }
 
 fn tidied(at: DVec3) -> [f64; 3] {

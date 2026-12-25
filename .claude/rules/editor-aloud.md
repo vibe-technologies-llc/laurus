@@ -47,7 +47,7 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   Control+Page moves its tab.
 - **A pane of many things is one stop**, arrows within (`stop`, `pressed`), Shift takes more, Enter opens. What is
   stood on is what is chosen.
-- **Control+arrows moves what is chosen** by the snap, one hold one undo step (`begins_a_nudge`): states, clips,
+- **Control+arrows moves what is chosen** by the snap step chosen (`editor.md`), one hold one undo step (`begins_a_nudge`): states, clips,
   entities and posed joints, by the view's tool.
 - One stop each, with Enter or Delete where it makes sense: findings, the rows of the tests, nodes of a material, an effect or a story
   (`A` or Space adds, in a story what the node stood on leads to; wires are joined in the rows beside), curve and colour stops, a playing effect, the tile palette.
@@ -55,7 +55,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   line. Beginning a voice from its middle is left to the pointer.
 - G and Shift+G set down the chosen; with *Along surfaces* (Ctrl+G) arrow steps follow what lies under, one deed
   (`SHARE_OF_A_STEP_CAUGHT_WITHIN`).
-- In the tree Control+Right and Left hang and unhang.
+- In the tree Control+Right and Left hang and unhang. A row says whether it is hidden or held; its eye and lock are no stop
+  of their own (`icon_within_a_stop`), *Hide in the editor*, *Hold in place* and *Show everything hidden* being the keys' way.
 - The view is walked by keys while stood in.
 - **A held brush is led by arrows, Space being the stroke** (`panels/guided.rs`), through the pointer's own stroke
   (`Walked`). A brush led by keys is never out of sight; the pointer leads again once it moves. Work

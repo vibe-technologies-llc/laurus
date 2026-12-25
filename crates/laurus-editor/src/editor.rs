@@ -161,6 +161,7 @@ impl Editor {
             .is_marked_with(self.memory.marks().iter().cloned());
 
         self.panels.nodes.plays_over_the_canvas = self.memory.effects_play_over_the_canvas;
+        self.bench.steps = self.memory.steps;
 
         if let Some(arranged) = self.memory.arranged() {
             self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
@@ -203,6 +204,7 @@ impl Editor {
         }
 
         self.memory.effects_play_over_the_canvas = self.panels.nodes.plays_over_the_canvas;
+        self.memory.steps = self.bench.steps;
         self.memory.is_arranged(
             self.docks.written(),
             self.docks.now(),
@@ -1631,7 +1633,33 @@ impl Editor {
         }
     }
 
+    fn hands_the_stages_the_scene(&mut self, stage: &mut Stage, hides: bool) {
+        self.bench.lets_go_of_what_is_gone();
+
+        let Some(document) = &mut self.bench.document else {
+            return;
+        };
+        let Some((partly, changed)) = self.bench.kept_back.hands_over(document, hides) else {
+            return;
+        };
+        let _changing = span("change the scene");
+
+        let handed = partly.as_ref().unwrap_or_else(|| document.scene());
+
+        for stage in iter::once(stage).chain(self.together.stages()) {
+            if self.bench.plays {
+                stage.knows_the_prefabs(document.prefabs());
+            }
+
+            if let Err(source) = stage.change(handed, &changed) {
+                self.bench.messages.complain(&Error::Runtime { source });
+            }
+        }
+    }
+
     fn plays(&mut self, stage: &mut Stage, view: View) {
+        self.hands_the_stages_the_scene(stage, false);
+
         if let Some(document) = &self.bench.document {
             stage.game.world.insert_resource(document.prefabs().clone());
         }
@@ -2638,21 +2666,8 @@ impl Overseer for Editor {
             self.follows_what_was_written_again(watched.stage);
         }
 
-        if let Some(watched) = &mut watched
-            && let Some(document) = &mut self.bench.document
-            && let Some(changed) = document.take_what_changed()
-        {
-            let _changing = span("change the scene");
-
-            for stage in iter::once(&mut *watched.stage).chain(self.together.stages()) {
-                if self.bench.plays {
-                    stage.knows_the_prefabs(document.prefabs());
-                }
-
-                if let Err(source) = stage.change(document.scene(), &changed) {
-                    self.bench.messages.complain(&Error::Runtime { source });
-                }
-            }
+        if let Some(watched) = &mut watched {
+            self.hands_the_stages_the_scene(watched.stage, !self.bench.plays);
         }
 
         if let Some(watched) = &mut watched

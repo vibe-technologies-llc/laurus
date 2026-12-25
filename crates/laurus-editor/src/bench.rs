@@ -41,7 +41,8 @@ use crate::{
     files::{Files, Found, Kind, is_a_story},
     filing::{self, Moving, Naming, Shelves},
     filming::Filming,
-    handles::Tool,
+    handles::{Steps, Tool},
+    kept_back::KeptBack,
     log::Messages,
     moving::{Moves, Preview},
     noding::Noding,
@@ -255,6 +256,8 @@ pub struct Bench {
     pub orbit: [f32; 2],
     pub in_its_own_axes: bool,
     pub follows_surfaces: bool,
+    pub steps: Steps,
+    pub kept_back: KeptBack,
     pub messages: Messages,
     pub folders: Folders,
     pub files: Files,
@@ -380,6 +383,8 @@ impl Bench {
             orbit: [1.0; 2],
             in_its_own_axes: false,
             follows_surfaces: false,
+            steps: Steps::default(),
+            kept_back: KeptBack::default(),
             messages,
             folders,
             files: Files::default(),
@@ -439,6 +444,7 @@ impl Bench {
         self.closes_what_is_shown_of_a_file();
         self.chosen.clear();
         self.foremost = None;
+        self.kept_back = KeptBack::default();
         self.project = Opened::around(path);
         self.scripts.scripting = Some(Arc::new(stage.game.scripting()));
         self.scripts.has_tests_in(
@@ -824,6 +830,7 @@ impl Bench {
         self.closes_what_is_shown_of_a_file();
         self.chosen.clear();
         self.foremost = None;
+        self.kept_back = KeptBack::default();
         self.plays = false;
         self.seats = Seats::default();
         self.scripts.stood = None;
@@ -1383,6 +1390,7 @@ impl Bench {
                 })
                 .collect();
             self.foremost.iter_mut().for_each(follow);
+            self.kept_back.is_called_anew([&before, &now]);
             self.preview
                 .iter_mut()
                 .map(|preview| &mut preview.looked.of)
@@ -1498,6 +1506,7 @@ impl Bench {
         let entities = &document.scene().entities;
 
         self.chosen.retain(|id| entities.contains_key(id));
+        self.kept_back.keeps_only(|id| entities.contains_key(id));
 
         if self
             .foremost

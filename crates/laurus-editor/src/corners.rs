@@ -7,7 +7,7 @@ use crate::{
     bench::Bench,
     camera::Ray,
     document::{Document, Hand},
-    handles::snapped,
+    handles::Steps,
     shaping::Cannot,
 };
 
@@ -207,11 +207,11 @@ pub fn stands(standing: &Standing, corner: Vec2) -> DVec3 {
     standing.point(corner.extend(0.0))
 }
 
-fn tidied(corner: Vec2, snaps: bool) -> Vec2 {
+fn tidied(corner: Vec2, (snaps, steps): (bool, Steps)) -> Vec2 {
     corner
         .to_array()
         .map(|side| {
-            let side = snapped(f64::from(side), snaps) as f32;
+            let side = steps.snapped(f64::from(side), snaps) as f32;
 
             (side * STEPS_A_METRE).round() / STEPS_A_METRE + 0.0
         })
@@ -236,7 +236,9 @@ impl Pulling {
             }
 
             Does::Adds(corner) => {
-                corners.all.insert(corner, tidied(at, false));
+                corners
+                    .all
+                    .insert(corner, tidied(at, (false, Steps::default())));
 
                 Some(corner)
             }
@@ -275,12 +277,12 @@ impl Pulling {
         self.pulls
     }
 
-    pub fn goes(&mut self, document: &mut Document, to: Option<(Vec2, bool)>) {
+    pub fn goes(&mut self, document: &mut Document, to: Option<(Vec2, bool)>, steps: Steps) {
         if let (Some(pulled), Some((to, snaps))) = (self.pulls, to) {
             self.has_moved |= to != self.pressed;
 
             if self.has_moved {
-                self.corners.all[pulled] = tidied(to + self.away, snaps);
+                self.corners.all[pulled] = tidied(to + self.away, (snaps, steps));
             }
         }
 

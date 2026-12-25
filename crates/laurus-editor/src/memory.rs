@@ -14,6 +14,7 @@ use toml::{Table, Value};
 use crate::{
     dock::workspaces::Workspace,
     error::{Error, Result},
+    handles::{DEGREES_OFFERED, METRES_OFFERED, SCALES_OFFERED, Steps},
     layout::{
         leave_to_build_what_is_built_with, part_the_scripts_from_the_view,
         puts_the_clips_beside_the_motion, puts_the_mind_beside_the_motion,
@@ -41,6 +42,10 @@ const MARKS: &str = "marks";
 const LINE: &str = "line";
 const EFFECTS_OVER_THE_CANVAS: &str = "effects_play_over_the_canvas";
 const ONLY_IF: &str = "only_if";
+const SNAPS: &str = "snaps";
+const SNAPS_METRES: &str = "metres";
+const SNAPS_DEGREES: &str = "degrees";
+const SNAPS_SCALE: &str = "scale";
 const HIGH_SHOWN: RangeInclusive<f64> = 0.01..=1e6;
 const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
@@ -92,6 +97,7 @@ pub struct Memory {
     arranged: Option<Arranged>,
     marks: Vec<(PathBuf, Mark)>,
     pub effects_play_over_the_canvas: bool,
+    pub steps: Steps,
     pub(crate) besides: Table,
 }
 
@@ -300,6 +306,56 @@ impl Stood {
     }
 }
 
+fn offered<T: Copy + PartialEq>(
+    written: Option<&Value>,
+    offered: &[T],
+    usual: T,
+    of: fn(T) -> f64,
+) -> T {
+    let said = written.and_then(Value::as_float);
+
+    offered
+        .iter()
+        .copied()
+        .find(|one| said == Some(of(*one)))
+        .unwrap_or(usual)
+}
+
+fn steps_in(written: &Value) -> Steps {
+    let usual = Steps::default();
+
+    Steps {
+        metres: offered(
+            written.get(SNAPS_METRES),
+            &METRES_OFFERED,
+            usual.metres,
+            |one| one,
+        ),
+        degrees: offered(
+            written.get(SNAPS_DEGREES),
+            &DEGREES_OFFERED,
+            usual.degrees,
+            f64::from,
+        ),
+        scale: offered(
+            written.get(SNAPS_SCALE),
+            &SCALES_OFFERED,
+            usual.scale,
+            |one| f64::from((one * 100.0).round()) / 100.0,
+        ),
+    }
+}
+
+fn steps_written(steps: Steps) -> Value {
+    let scale = f64::from((steps.scale * 100.0).round()) / 100.0;
+
+    Value::Table(Table::from_iter([
+        (SNAPS_METRES.to_owned(), Value::Float(steps.metres)),
+        (SNAPS_DEGREES.to_owned(), Value::Float(steps.degrees.into())),
+        (SNAPS_SCALE.to_owned(), Value::Float(scale)),
+    ]))
+}
+
 fn mark_in(written: &Value) -> Option<(PathBuf, Mark)> {
     let path = PathBuf::from(written.get(PATH)?.as_str()?);
     let line = usize::try_from(written.get(LINE)?.as_integer()?).ok()?;
@@ -387,6 +443,10 @@ impl Memory {
             .and_then(|over| over.as_bool())
             .unwrap_or_default();
 
+        let steps = table
+            .remove(SNAPS)
+            .map_or_else(Steps::default, |written| steps_in(&written));
+
         let arranged = workspaces.map(|workspaces| Arranged {
             workspaces,
             now,
@@ -400,6 +460,7 @@ impl Memory {
             arranged,
             marks,
             effects_play_over_the_canvas,
+            steps,
             besides: table,
         })
     }
@@ -447,6 +508,10 @@ impl Memory {
 
         if self.effects_play_over_the_canvas {
             table.insert(EFFECTS_OVER_THE_CANVAS.to_owned(), Value::Boolean(true));
+        }
+
+        if self.steps != Steps::default() {
+            table.insert(SNAPS.to_owned(), steps_written(self.steps));
         }
 
         if let Some(Arranged {
@@ -583,6 +648,7 @@ mod tests {
             workspaces::{Docks, Workspace},
         },
         error::Error,
+        handles::Steps,
         views::{Facing, Split},
     };
 
@@ -759,6 +825,44 @@ shares = [1.5, 0.5]
         for pane in [Pane::View, Pane::Scripts, Pane::Files, Pane::Parts] {
             assert!(first.has(pane));
         }
+    }
+
+    #[test]
+    fn the_snap_steps_are_remembered_and_what_is_none_of_those_offered_is_the_usual_one() {
+        let settings = env::temp_dir().join(format!("laurus-editor-snaps-{}", process::id()));
+        let mut memory = Memory::within(&settings).expect("nothing yet");
+
+        memory.steps = Steps {
+            metres: 0.05,
+            degrees: 90.0,
+            scale: 0.25,
+        };
+        memory.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+
+        assert_eq!(again.steps, memory.steps);
+
+        fs::write(
+            settings.join(FILE),
+            "laurus = \"editor\"\nversion = 1\n[snaps]\nmetres = 0.3\ndegrees = \"15\"\nscale = nan\n",
+        )
+        .expect("a file");
+
+        let nonsense = Memory::within(&settings).expect("a memory");
+
+        fs::write(
+            settings.join(FILE),
+            "laurus = \"editor\"\nversion = 1\nsnaps = 4\n",
+        )
+        .expect("a file");
+
+        let no_table = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert_eq!(nonsense.steps, Steps::default());
+        assert_eq!(no_table.steps, Steps::default());
     }
 
     #[test]

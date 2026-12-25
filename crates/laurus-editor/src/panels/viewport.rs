@@ -5,16 +5,18 @@ use egui::{
     TextureId, Ui, Vec2, pos2, vec2,
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
-use laurus_render::{Flat, Reveal, Standing as InTheWorld, View};
+use laurus_render::{Flat, Reveal, Sounded, Standing as InTheWorld, View};
 use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, RoomToPan, Stage};
 use laurus_scene::{
     Block, BlockSort, DEEPEST, Decal, Id, Lamp, Parallax, Spot, Standing, Strewn, View as Seen,
     Written,
 };
+use tracing::Level;
 
 use super::{
     dollies::Dollies,
     nudging, over,
+    passing::{Passing, closest_named},
     posing::{self, Joints, Posing},
     reaches::Reaches,
     rooms::Beneath as BeneathAPress,
@@ -95,6 +97,21 @@ fn would_land_in_the_view(load: &Load) -> Option<Would> {
 
 fn dresses_all(ui: &Ui) -> bool {
     ui.input(|input| input.modifiers.shift)
+}
+
+fn is_passed_over(bench: &Bench, why: &Why, found: Option<&Pointed>) -> bool {
+    let picks_the_thing = match why {
+        Why::Choosing { .. } | Why::Dressing { .. } => true,
+        Why::Carrying => bench.dragging.load().is_some_and(Load::is_a_material),
+        Why::Placing(_) | Why::Dropping(_) | Why::Drawing => false,
+    };
+
+    picks_the_thing
+        && bench
+            .document
+            .as_ref()
+            .zip(found)
+            .is_some_and(|(document, pointed)| bench.kept_back.holds(document, &pointed.id))
 }
 
 fn beneath(bench: &Bench, found: Option<&Pointed>) -> UnderAMaterial {
@@ -221,7 +238,7 @@ enum UnderAMaterial {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Pointing {
+pub(super) struct Pointing {
     at: Pos2,
     why: Why,
 }
@@ -296,6 +313,7 @@ pub struct Viewport {
     had_the_keys: Option<usize>,
     pub(super) in_a_plane: bool,
     pub(super) settler: Settler,
+    pub(super) passing: Passing<Pointing>,
     caught: Option<DVec3>,
 }
 
@@ -341,6 +359,7 @@ impl Default for Viewport {
             worked_in: 0,
             in_a_plane: false,
             settler: Settler::default(),
+            passing: Passing::default(),
             caught: None,
         }
     }
@@ -829,6 +848,7 @@ impl Viewport {
             self.is_flying = false;
             self.posing.lets_go();
             self.pointing = None;
+            self.passing.gives_up();
             self.would_stand = None;
             self.brushes.let_go(bench);
 
@@ -1153,13 +1173,74 @@ impl Viewport {
     }
 
     fn answer(&mut self, bench: &mut Bench, sight: &Sight<'_>, camera: &Camera) {
+        if let Some((pointing, found)) = self.passing.takes_what_was_behind() {
+            self.is_answered(bench, camera, pointing, found.as_ref());
+        }
+
         let Some(found) = &sight.found else {
             return;
         };
-        let Some(Pointing { at, why }) = self.pointing.take() else {
+        let Some(pointing) = self.pointing.take() else {
             return;
         };
 
+        if is_passed_over(bench, &pointing.why, found.as_ref()) {
+            self.looks_behind(bench, sight.stage, camera, pointing);
+
+            return;
+        }
+
+        if pointing.why != Why::Carrying {
+            self.passing.gives_up();
+        }
+
+        self.is_answered(bench, camera, pointing, found.as_ref());
+    }
+
+    fn looks_behind(&mut self, bench: &Bench, stage: &Stage, camera: &Camera, pointing: Pointing) {
+        let is_looking_for_it = pointing.why == Why::Carrying
+            && self
+                .passing
+                .waits_for()
+                .is_some_and(|waits| waits.why == Why::Carrying);
+        let Some(document) = bench.document.as_ref().filter(|_| !is_looking_for_it) else {
+            return;
+        };
+        let held = stage.things_with_all_below(bench.kept_back.all_held(document));
+
+        self.passing.looks_behind(
+            (self.settler.number(), pointing.clone()),
+            (camera, pointing.at),
+            held,
+        );
+    }
+
+    pub(super) fn hears_what_was_behind(
+        &mut self,
+        bench: &Bench,
+        stage: &Stage,
+        sounded: &[Sounded],
+    ) {
+        let Some(document) = &bench.document else {
+            return;
+        };
+
+        self.passing.hears(sounded, |thing| {
+            closest_named(
+                document.scene().entities.keys(),
+                |id| stage.things_with_all_below([id.clone()]),
+                thing,
+            )
+        });
+    }
+
+    fn is_answered(
+        &mut self,
+        bench: &mut Bench,
+        camera: &Camera,
+        Pointing { at, why }: Pointing,
+        found: Option<&Pointed>,
+    ) {
         match (why, found) {
             (
                 Why::Choosing {
@@ -1167,7 +1248,7 @@ impl Viewport {
                     label: Some(label),
                 },
                 found,
-            ) if !is_hidden_by(&label, found.as_ref()) => {
+            ) if !is_hidden_by(&label, found) => {
                 bench.choose(&label.id, adds);
                 bench.scrolls_to_the_foremost = true;
             }
@@ -1185,15 +1266,15 @@ impl Viewport {
             (Why::Choosing { adds: true, .. }, None) => {}
 
             (Why::Placing(file), found) => {
-                bench.place(&file, self.spot_under(camera, at, found.as_ref()));
+                bench.place(&file, self.spot_under(camera, at, found));
             }
 
             (Why::Carrying, found) if bench.dragging.load().is_some_and(Load::is_a_material) => {
-                self.under_a_material = beneath(bench, found.as_ref());
+                self.under_a_material = beneath(bench, found);
             }
 
             (Why::Dressing { with, all }, found) => {
-                let (id, slot) = match beneath(bench, found.as_ref()) {
+                let (id, slot) = match beneath(bench, found) {
                     UnderAMaterial::Model { id, slot } => (Some(id), slot.filter(|_| !all)),
                     UnderAMaterial::NotLookedAt | UnderAMaterial::NothingThatWears => (None, None),
                 };
@@ -1212,22 +1293,20 @@ impl Viewport {
             }
 
             (Why::Carrying, found) => {
-                self.would_stand = Some(self.point_under(camera, at, found.as_ref()));
+                self.would_stand = Some(self.point_under(camera, at, found));
             }
 
             (Why::Drawing, found) => {
                 let beneath = BeneathAPress {
-                    at: self.point_under(camera, at, found.as_ref()),
-                    on: found
-                        .as_ref()
-                        .map(|pointed| (pointed.id.clone(), pointed.facing)),
+                    at: self.point_under(camera, at, found),
+                    on: found.map(|pointed| (pointed.id.clone(), pointed.facing)),
                 };
 
                 self.brushes.rooms.hears_what_is_beneath(beneath);
             }
 
             (Why::Dropping(ticket), found) => {
-                let spot = self.spot_under(camera, at, found.as_ref());
+                let spot = self.spot_under(camera, at, found);
 
                 bench.bringing.is_seen_to_stand(ticket, &spot);
             }
@@ -1642,6 +1721,7 @@ impl Viewport {
         let plays = bench.plays;
         let along_surfaces = bench.tool == Tool::Move && !self.in_a_plane && !plays;
         let is_always_along = bench.follows_surfaces;
+        let steps = bench.steps;
 
         let Some(document) = &mut bench.document else {
             return;
@@ -1662,8 +1742,15 @@ impl Viewport {
             (pressed, response.hovered(), handles, held, pointer)
             && !ui.input(|input| input.modifiers.alt)
         {
-            let stood: Vec<Stood> = document
-                .outermost(&bench.chosen)
+            let (movable, stays) = bench
+                .kept_back
+                .movable(document, document.outermost(&bench.chosen));
+
+            if let Some(stays) = stays {
+                bench.messages.say(Level::WARN, stays.to_string());
+            }
+
+            let stood: Vec<Stood> = movable
                 .into_iter()
                 .filter(|id| !plays || stage.hangs_as_written(id))
                 .filter_map(|id| where_it_stands(document, stage, id))
@@ -1711,7 +1798,7 @@ impl Viewport {
         let freely = || {
             gripped
                 .handles
-                .change(gripped.grip, camera, gripped.from, to?, snaps)
+                .change(gripped.grip, camera, gripped.from, to?, (snaps, steps))
         };
         let is_yet_to_hear = gripped
             .following
@@ -1882,7 +1969,11 @@ impl Viewport {
         (context, at): (&egui::Context, Pos2),
         adds: bool,
     ) -> Option<PanelThere> {
-        let there = stage.panels_at(self.in_pixels(context, at));
+        let mut there = stage.panels_at(self.in_pixels(context, at));
+
+        if let Some(document) = &bench.document {
+            there.retain(|panel| !bench.kept_back.holds(document, &panel.id));
+        }
 
         let stepped_to = self
             .stepped
@@ -2006,7 +2097,7 @@ impl Viewport {
             );
             glyph.paint(&painter, at, colour.gamma_multiply(faint));
 
-            if let Some(pointer) = pointer {
+            if let Some(pointer) = pointer.filter(|_| !bench.kept_back.holds(document, id)) {
                 let off = pointer.distance(at);
 
                 if off <= AROUND_A_MARK && marked.is_none_or(|(nearest, _)| off < nearest) {

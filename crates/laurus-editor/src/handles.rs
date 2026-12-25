@@ -19,13 +19,63 @@ const POINTS_TO_DOUBLE: f32 = 120.0;
 const ON_ONE_ANOTHER: f32 = 1.0;
 const THINNEST_PLANE: f32 = 48.0;
 
-pub const METRES_A_SNAP: f64 = 0.25;
-pub const RADIANS_A_SNAP: f32 = TAU / 24.0;
-const SCALE_A_SNAP: f32 = 0.1;
+pub const METRES_OFFERED: [f64; 6] = [0.05, 0.1, 0.25, 0.5, 1.0, 2.0];
+pub const DEGREES_OFFERED: [f32; 4] = [5.0, 15.0, 45.0, 90.0];
+pub const SCALES_OFFERED: [f32; 3] = [0.05, 0.1, 0.25];
 const SMALLEST: f32 = 0.01;
 const EVERY_AXIS: &[usize] = &[0, 1, 2];
 const ACROSS_THE_PLANE: &[usize] = &[0, 1];
 const OUT_OF_THE_PLANE: &[usize] = &[2];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Steps {
+    pub metres: f64,
+    pub degrees: f32,
+    pub scale: f32,
+}
+
+impl Default for Steps {
+    fn default() -> Self {
+        Self {
+            metres: 0.25,
+            degrees: 15.0,
+            scale: 0.1,
+        }
+    }
+}
+
+impl Steps {
+    pub fn snapped(self, metres: f64, snaps: bool) -> f64 {
+        if snaps {
+            (metres / self.metres).round() * self.metres
+        } else {
+            metres
+        }
+    }
+
+    pub fn radians(self) -> f32 {
+        self.degrees.to_radians()
+    }
+
+    pub fn larger_metres(self) -> Self {
+        let metres = METRES_OFFERED
+            .into_iter()
+            .find(|offered| *offered > self.metres)
+            .unwrap_or(self.metres);
+
+        Self { metres, ..self }
+    }
+
+    pub fn smaller_metres(self) -> Self {
+        let metres = METRES_OFFERED
+            .into_iter()
+            .rev()
+            .find(|offered| *offered < self.metres)
+            .unwrap_or(self.metres);
+
+        Self { metres, ..self }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
@@ -73,14 +123,6 @@ fn off_a_line(point: Pos2, [from, to]: [Pos2; 2]) -> f32 {
 
 fn others(axis: usize) -> [usize; 2] {
     [(axis + 1) % 3, (axis + 2) % 3]
-}
-
-pub fn snapped(metres: f64, snaps: bool) -> f64 {
-    if snaps {
-        (metres / METRES_A_SNAP).round() * METRES_A_SNAP
-    } else {
-        metres
-    }
 }
 
 impl Grip {
@@ -251,7 +293,7 @@ impl Handles {
         camera: &Camera,
         from: Pos2,
         to: Pos2,
-        snaps: bool,
+        (snaps, steps): (bool, Steps),
     ) -> Option<Change> {
         let rays = [from, to].map(|at| camera.ray(at));
 
@@ -260,7 +302,7 @@ impl Handles {
                 let axis = self.axis(axis);
                 let [from, to] = rays.map(|ray| ray.nearest_along(self.at, axis));
 
-                let metres = snapped(to? - from?, snaps);
+                let metres = steps.snapped(to? - from?, snaps);
 
                 Some(Change::Moved(axis.as_dvec3() * metres))
             }
@@ -275,7 +317,7 @@ impl Handles {
                     .map(|axis| {
                         let axis = self.axis(axis).as_dvec3();
 
-                        axis * snapped(moved.dot(axis), snaps)
+                        axis * steps.snapped(moved.dot(axis), snaps)
                     })
                     .sum();
 
@@ -285,7 +327,7 @@ impl Handles {
             Grip::Around(around) => {
                 let radians = self.turned_by(around, camera, from, to)?;
                 let radians = if snaps {
-                    (radians / RADIANS_A_SNAP).round() * RADIANS_A_SNAP
+                    (radians / steps.radians()).round() * steps.radians()
                 } else {
                     radians
                 };
@@ -300,7 +342,7 @@ impl Handles {
                 let moved = to - from;
                 let times = ((moved.x - moved.y) / POINTS_TO_DOUBLE).exp2();
                 let times = if snaps {
-                    (times / SCALE_A_SNAP).round() * SCALE_A_SNAP
+                    (times / steps.scale).round() * steps.scale
                 } else {
                     times
                 };
@@ -499,7 +541,10 @@ mod tests {
     use laurus_render::{Exposure, Flat, Grading, Lens, Shutter, View};
     use laurus_scene::Standing;
 
-    use super::{Change, Grip, Handles, PLANE_FROM, PLANE_TO, Tool, labels};
+    use super::{
+        Change, DEGREES_OFFERED, Grip, Handles, METRES_OFFERED, PLANE_FROM, PLANE_TO,
+        SCALES_OFFERED, Steps, Tool, labels,
+    };
     use crate::camera::Camera;
 
     const HANDLES: Handles = Handles {
@@ -560,11 +605,13 @@ mod tests {
             Some(Grip::Along(0))
         );
 
-        let Some(Change::Moved(by)) = HANDLES.change(Grip::Along(0), &camera, from, to, false)
+        let Some(Change::Moved(by)) =
+            HANDLES.change(Grip::Along(0), &camera, from, to, (false, Steps::default()))
         else {
             panic!("it moves");
         };
-        let Some(Change::Moved(snapped)) = HANDLES.change(Grip::Along(0), &camera, from, to, true)
+        let Some(Change::Moved(snapped)) =
+            HANDLES.change(Grip::Along(0), &camera, from, to, (true, Steps::default()))
         else {
             panic!("it moves");
         };
@@ -584,7 +631,7 @@ mod tests {
             &camera,
             shown(gripped),
             shown(gripped + moved),
-            false,
+            (false, Steps::default()),
         );
 
         let Some(Change::Moved(by)) = change else {
@@ -628,7 +675,13 @@ mod tests {
         let to = HANDLES.at - DVec3::Z * f64::from(radius);
 
         let change = HANDLES
-            .change(Grip::Around(1), &camera, shown(from), shown(to), false)
+            .change(
+                Grip::Around(1),
+                &camera,
+                shown(from),
+                shown(to),
+                (false, Steps::default()),
+            )
             .expect("it turns");
         let turned = change.made_to(
             &Standing {
@@ -657,7 +710,7 @@ mod tests {
             &camera,
             middle,
             middle + vec2(46.0, 0.0),
-            false,
+            (false, Steps::default()),
         );
 
         let Some(Change::Turned(turn)) = change else {
@@ -679,7 +732,7 @@ mod tests {
                 &camera,
                 middle,
                 middle + vec2(120.0, 0.0),
-                true,
+                (true, Steps::default()),
             )
             .expect("it scales");
         let scaled = change.made_to(
@@ -738,7 +791,7 @@ mod tests {
             &camera,
             middle,
             middle + vec2(40.0, -25.0),
-            false,
+            (false, Steps::default()),
         );
 
         assert!(grips.contains(&Grip::Across(2)));
@@ -755,5 +808,87 @@ mod tests {
         };
 
         assert!(by.z.abs() < 1e-9 && by.x > 0.0 && by.y > 0.0, "{by}");
+    }
+
+    #[test]
+    fn what_is_dragged_goes_by_the_step_of_each_kind_that_is_chosen() {
+        let camera = camera();
+        let from = shown(HANDLES.at + DVec3::X * 0.5);
+        let to = shown(HANDLES.at + DVec3::X * 2.1);
+
+        for metres in METRES_OFFERED {
+            let steps = Steps {
+                metres,
+                ..Steps::default()
+            };
+            let Some(Change::Moved(by)) =
+                HANDLES.change(Grip::Along(0), &camera, from, to, (true, steps))
+            else {
+                panic!("it moves");
+            };
+
+            assert!(
+                (by.x - (1.6 / metres).round() * metres).abs() < 1e-6,
+                "{metres}: {by}"
+            );
+        }
+
+        for degrees in DEGREES_OFFERED {
+            let steps = Steps {
+                degrees,
+                ..Steps::default()
+            };
+            let Some(Change::Turned(turn)) =
+                HANDLES.change(Grip::Around(1), &camera, from, to, (true, steps))
+            else {
+                panic!("it turns");
+            };
+            let turned = turn.to_axis_angle().1.to_degrees();
+
+            assert!(
+                (turned / degrees - (turned / degrees).round()).abs() < 1e-3,
+                "{degrees}: {turned}"
+            );
+        }
+
+        for scale in SCALES_OFFERED {
+            let steps = Steps {
+                scale,
+                ..Steps::default()
+            };
+            let middle = shown(HANDLES.at);
+
+            let Some(Change::Scaled(times)) = HANDLES.change(
+                Grip::Whole,
+                &camera,
+                middle,
+                middle + vec2(70.0, 0.0),
+                (true, steps),
+            ) else {
+                panic!("it scales");
+            };
+
+            assert!(
+                (times / scale - (times / scale).round()).abs() < 1e-3,
+                "{scale}: {times}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_step_in_metres_is_taken_to_the_next_offered_and_stops_at_the_ends() {
+        let mut steps = Steps::default();
+
+        for metres in [0.5, 1.0, 2.0, 2.0] {
+            steps = steps.larger_metres();
+
+            assert_eq!(steps.metres, metres);
+        }
+
+        for metres in [1.0, 0.5, 0.25, 0.1, 0.05, 0.05] {
+            steps = steps.smaller_metres();
+
+            assert_eq!(steps.metres, metres);
+        }
     }
 }
