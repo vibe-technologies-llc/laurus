@@ -1,0 +1,106 @@
+laurus = "clip"
+version = 1
+lasts = 0.9
+
+[joints.hips]
+place = """
+0 0 0.8 0 in-out
+0.225 0 0.835 0 in-out
+0.45 0 0.8 0 in-out
+0.675 0 0.835 0 in-out
+0.9 0 0.8 0
+"""
+
+[joints.chest]
+turn = "0 0 0 -4"
+
+[joints.neck]
+turn = "0 0 0 3"
+
+[joints.near-hip]
+turn = """
+0 0 0 28
+0.45 0 0 -24 in-out
+0.9 0 0 28
+"""
+
+[joints.near-knee]
+turn = """
+0 0 0 -6 in-out
+0.12 0 0 -14 in-out
+0.3 0 0 -4 in-out
+0.45 0 0 -22 in-out
+0.63 0 0 -62 in-out
+0.9 0 0 -6
+"""
+
+[joints.near-ankle]
+turn = """
+0 0 0 8 in-out
+0.12 0 0 0
+0.45 0 0 14 in-out
+0.6 0 0 -6 in-out
+0.9 0 0 8
+"""
+
+[joints.far-hip]
+turn = """
+0 0 0 -24 in-out
+0.45 0 0 28
+0.9 0 0 -24
+"""
+
+[joints.far-knee]
+turn = """
+0 0 0 -22 in-out
+0.18 0 0 -62 in-out
+0.45 0 0 -6 in-out
+0.57 0 0 -14 in-out
+0.75 0 0 -4 in-out
+0.9 0 0 -22
+"""
+
+[joints.far-ankle]
+turn = """
+0 0 0 14 in-out
+0.15 0 0 -6 in-out
+0.45 0 0 8 in-out
+0.57 0 0 0
+0.9 0 0 14
+"""
+
+[joints.near-shoulder]
+turn = """
+0 0 0 -30 in-out
+0.45 0 0 28 in-out
+0.9 0 0 -30
+"""
+
+[joints.near-elbow]
+turn = """
+0 0 0 12 in-out
+0.45 0 0 38 in-out
+0.9 0 0 12
+"""
+
+[joints.far-shoulder]
+turn = """
+0 0 0 28 in-out
+0.45 0 0 -30 in-out
+0.9 0 0 28
+"""
+
+[joints.far-elbow]
+turn = """
+0 0 0 38 in-out
+0.45 0 0 12 in-out
+0.9 0 0 38
+"""
+
+[[marks]]
+seconds = 0.0
+tells = "step"
+
+[[marks]]
+seconds = 0.45
+tells = "step"

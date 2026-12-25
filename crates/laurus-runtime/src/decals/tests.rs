@@ -383,6 +383,7 @@ pub fn two_joints_apart() -> Rig {
             }],
             weighings: Vec::new(),
             turnings: Vec::new(),
+            swappings: Vec::new(),
         }],
         ..Rig::default()
     }

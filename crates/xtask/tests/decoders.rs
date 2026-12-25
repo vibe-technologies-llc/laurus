@@ -47,6 +47,7 @@ const PICTURES: &[&str] = &[
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
     "a_webp_of_any_bytes_is_a_picture_or_refused",
 ];
+const FIGURES: &[&str] = &["a_figure_of_any_text_is_a_model_or_refused_and_written_as_the_same"];
 const ASEPRITES: &[&str] = &["an_aseprite_of_any_bytes_is_a_picture_or_refused"];
 const LOOSE_SHEETS: &[&str] = &["a_loose_sheet_of_any_picture_is_cut_apart_or_refused"];
 const RADIANCES: &[&str] = &["a_radiance_file_of_any_bytes_is_a_sky_or_refused"];
@@ -282,6 +283,8 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/fbx.rs", TriedBy(FBXS)),
     ("laurus-asset/src/fbx/clips.rs", TriedBy(FBXS)),
     ("laurus-asset/src/fbx/walked.rs", TriedBy(FBXS)),
+    ("laurus-asset/src/figure.rs", TriedBy(FIGURES)),
+    ("laurus-asset/src/figure/drawn.rs", TriedBy(FIGURES)),
     ("laurus-asset/src/files.rs", TriedBy(STORED)),
     ("laurus-asset/src/folder.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-asset/src/gltf.rs", TriedBy(IMPORTS)),

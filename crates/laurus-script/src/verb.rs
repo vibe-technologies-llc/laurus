@@ -61,6 +61,8 @@ pub enum Refuses {
     NoSuchCurve,
     NoSuchValue,
     NoSuchMorph,
+    NoSuchPiece,
+    NoSuchPicture,
     NoSuchSharedValue,
     SharedAsAnother,
     NoSuchClip,
@@ -186,6 +188,10 @@ pub enum Refusal {
     NoSuchValue { name: String },
     #[error("its model has no shape called {name}")]
     NoSuchMorph { name: String },
+    #[error("its figure has no piece called {name}")]
+    NoSuchPiece { name: String },
+    #[error("the piece {piece} has no picture called {name}")]
+    NoSuchPicture { piece: String, name: String },
     #[error("the project shares no value called {name}")]
     NoSuchSharedValue { name: String },
     #[error("the value {name} the project shares is a {}", is.name())]
@@ -382,6 +388,8 @@ impl fmt::Display for Refuses {
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
             Self::NoSuchMorph => "when the entity's model has no shape of that name",
+            Self::NoSuchPiece => "when the entity's figure has no piece of that name",
+            Self::NoSuchPicture => "when the piece has no picture of that name",
             Self::NoSuchSharedValue => "when the project shares no value of that name",
             Self::SharedAsAnother => "when what is given is of another kind than the value: a number, a vector of a colour, or true or false",
             Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
@@ -462,6 +470,8 @@ impl Refusal {
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
             Self::NoSuchMorph { .. } => Refuses::NoSuchMorph,
+            Self::NoSuchPiece { .. } => Refuses::NoSuchPiece,
+            Self::NoSuchPicture { .. } => Refuses::NoSuchPicture,
             Self::NoSuchSharedValue { .. } => Refuses::NoSuchSharedValue,
             Self::SharedAsAnother { .. } => Refuses::SharedAsAnother,
             Self::NoSuchClip { .. } => Refuses::NoSuchClip,

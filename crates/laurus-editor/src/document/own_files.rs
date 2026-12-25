@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Rules, files, write_whole};
+use laurus_asset::{Figure, Rules, files, write_whole};
 use laurus_scene::{CastFile, EffectFile, MaterialFile, SharedFile, StoryFile};
 
 use super::what_is_at;
@@ -246,6 +246,32 @@ impl OwnFile for Rules {
 
     fn is_of_somebody_else(path: &Path) -> Error {
         Error::RulesOfSomebodyElse {
+            path: path.to_owned(),
+        }
+    }
+}
+
+impl OwnFile for Figure {
+    fn read(path: &Path) -> Result<Self> {
+        Self::at(path).map_err(|source| Error::ReadingAFigure {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        self.keep(path).map_err(|source| Error::SavingAFigure {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::FigureOfSomebodyElse {
             path: path.to_owned(),
         }
     }

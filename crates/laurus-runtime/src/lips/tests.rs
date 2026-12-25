@@ -880,6 +880,7 @@ fn a_voice_speaks_over_a_clip_and_a_shape_set_by_hand_is_over_both() {
             })
             .into(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
     });
 
     let shown = |more: &str| {

@@ -14,6 +14,7 @@ use std::{
 use crate::{
     error::Result,
     fbx::{self, FbxSourced},
+    figure::{self, FIGURE, FigureSourced},
     files,
     folder::{length_and_time_of, what_is_asked_of},
     gltf::{self, GltfSourced, data::Source},
@@ -37,6 +38,7 @@ pub trait Sourced {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
     Fbx,
+    Figure,
     Gltf,
     Obj,
 }
@@ -52,6 +54,8 @@ impl Format {
             Self::Obj
         } else if says("fbx") {
             Self::Fbx
+        } else if says(FIGURE) {
+            Self::Figure
         } else {
             Self::Gltf
         }
@@ -121,6 +125,7 @@ fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Res
 
     match Format::of(path) {
         Format::Fbx => cooked_from(FbxSourced::read(path)?, path, library, how_far),
+        Format::Figure => cooked_from(FigureSourced::read(path)?, path, library, how_far),
         Format::Gltf => cooked_from(GltfSourced::read(path)?, path, library, how_far),
         Format::Obj => cooked_from(ObjSourced::read(path)?, path, library, how_far),
     }
@@ -133,6 +138,7 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
 
     match Format::of(path) {
         Format::Fbx => fbx::links_of(path),
+        Format::Figure => figure::links_of(path),
         Format::Gltf => gltf::links_of(path),
         Format::Obj => obj::links_of(path),
     }
@@ -146,7 +152,7 @@ pub fn clips_of(path: &Path) -> Result<Option<Vec<String>>> {
     match Format::of(path) {
         Format::Fbx => Ok(None),
         Format::Gltf => gltf::clips_of(path).map(Some),
-        Format::Obj => Ok(Some(Vec::new())),
+        Format::Figure | Format::Obj => Ok(Some(Vec::new())),
     }
 }
 
@@ -171,6 +177,7 @@ pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
 
     match Format::of(path) {
         Format::Fbx => FbxSourced::read(path).map(|sourced| name_of(&sourced)),
+        Format::Figure => FigureSourced::read(path).map(|sourced| name_of(&sourced)),
         Format::Gltf => GltfSourced::read(path).map(|sourced| name_of(&sourced)),
         Format::Obj => ObjSourced::read(path).map(|sourced| name_of(&sourced)),
     }

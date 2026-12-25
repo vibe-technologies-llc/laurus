@@ -767,6 +767,7 @@ fn who_goes_and_turns() -> Rig {
         ],
         weighings: Vec::new(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
     };
 
     Rig {
@@ -787,6 +788,7 @@ fn who_goes_and_turns() -> Rig {
         morphs: Vec::new(),
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     }
 }
 

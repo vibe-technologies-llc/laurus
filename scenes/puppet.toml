@@ -1,0 +1,78 @@
+laurus = "scene"
+version = 1
+
+[flat]
+high = 4.5
+
+[sky]
+sun_height = 38.0
+sun_bearing = 150.0
+
+[entities.hills]
+place.at = [0.0, -1.0, -8.0]
+shape = {
+    form = "polygon",
+    points = "-14 -4, -14 1.6, -9 2.9, -5 1.9, 0 3.1, 5 2.1, 9 3, 14 1.7, 14 -4",
+    round = 1.2,
+    colour = [0.16, 0.3, 0.24]
+}
+parallax = { across = 0.5, up = 0.8 }
+
+[entities.ground]
+place.at = [0.0, -1.0, 0.0]
+shape = { wide = 24.0, high = 2.0, round = 0.1, colour = [0.32, 0.22, 0.13] }
+solid = { size = [24.0, 2.0, 2.0], friction = 0.8 }
+
+[entities.grass]
+place.at = [0.0, -0.06, 0.0]
+shape = { wide = 24.0, high = 0.16, round = 0.08, layer = 1, colour = [0.2, 0.42, 0.12] }
+
+[entities.west-end]
+place.at = [-10.5, 0.9, 0.0]
+shape = { wide = 0.5, high = 1.8, round = 0.08, colour = [0.42, 0.4, 0.38] }
+solid.size = [0.5, 1.8, 2.0]
+
+[entities.east-end]
+place.at = [10.5, 0.9, 0.0]
+shape = { wide = 0.5, high = 1.8, round = 0.08, colour = [0.42, 0.4, 0.38] }
+solid.size = [0.5, 1.8, 2.0]
+
+[entities.tree]
+place.at = [-3.2, 1.0, -0.3]
+shape = { wide = 0.3, high = 2.2, round = 0.1, colour = [0.24, 0.15, 0.09] }
+
+[entities.crown]
+place.at = [-3.2, 2.7, -0.3]
+shape = { form = "disc", wide = 2.0, high = 1.9, layer = 1, colour = [0.14, 0.36, 0.13] }
+
+[entities.fence]
+place.at = [3.0, 0.45, 0.0]
+shape = { wide = 2.6, high = 0.12, layer = 6, colour = [0.55, 0.38, 0.2] }
+
+[entities.fence-west]
+place.at = [2.0, 0.35, 0.0]
+shape = { wide = 0.12, high = 0.7, layer = 7, colour = [0.5, 0.34, 0.18] }
+
+[entities.fence-east]
+place.at = [4.0, 0.35, 0.0]
+shape = { wide = 0.12, high = 0.7, layer = 7, colour = [0.5, 0.34, 0.18] }
+
+[entities.person]
+place.at = [0.0, 0.05, 0.0]
+walker = { height = 1.7, width = 0.5, step = 0.2, kilograms = 60.0 }
+person = { pace = 1.6, hurry = 1.8, leap = 0.6, is_played = true }
+script.file = "puppet/person.rhai"
+
+[entities.figure]
+parent = "person"
+place = {}
+model.file = "puppet/person.figure"
+figure.layer = 4
+motion.clip = "stands"
+heads = {}
+
+[entities.eyes]
+parent = "person"
+place.at = [0.0, 1.4, 0.0]
+view.rank = 10
+pans = { room_across = 1.0, room_up = 0.6, left = -11.0, right = 11.0, bottom = -1.2 }

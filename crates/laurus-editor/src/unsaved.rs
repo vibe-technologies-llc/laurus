@@ -9,7 +9,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{Heights, Rules, write_whole};
+use laurus_asset::{Figure, Heights, Rules, write_whole};
 use laurus_scene::{
     CastFile, EffectFile, Id, MadeClip, MaterialFile, SharedFile, Step, StoryFile, headed,
     name_of_a_made_clip, undated,
@@ -34,6 +34,7 @@ const SHARED: &str = "shared";
 const STORIES: &str = "stories";
 const CASTS: &str = "casts";
 const RULES: &str = "rules";
+const FIGURES: &str = "figures";
 const PREFABS: &str = "prefabs";
 const SAYS: &str = "says";
 const CALLED: &str = "called";
@@ -47,6 +48,7 @@ const MOST_SHARED_FILES: usize = 64;
 const MOST_STORIES: usize = 1024;
 const MOST_CASTS: usize = 256;
 const MOST_FILES_OF_RULES: usize = 1024;
+const MOST_FIGURES: usize = 1024;
 const MOST_PREFABS: usize = 1024;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
@@ -83,6 +85,7 @@ struct Changed<'a> {
     stories: &'a [Drafted<StoryFile>],
     casts: &'a [Drafted<CastFile>],
     rules: &'a [Drafted<Rules>],
+    figures: &'a [Drafted<Figure>],
     prefabs: &'a [Drafted<String>],
 }
 
@@ -170,6 +173,18 @@ fn a_clip_left(written: &Value) -> Option<Reclipped> {
     })
 }
 
+fn a_figure_as_text(figure: &Figure) -> String {
+    figure
+        .written()
+        .inspect_err(|error| {
+            tracing::warn!(
+                error = error as &dyn std::error::Error,
+                "what was changed in a figure is not kept"
+            );
+        })
+        .unwrap_or_default()
+}
+
 fn drafts_as_text<File>(drafts: &[Drafted<File>], written: impl Fn(&File) -> String) -> Vec<Value> {
     drafts
         .iter()
@@ -195,6 +210,7 @@ fn written(
         stories,
         casts,
         rules,
+        figures,
         prefabs,
     }: &Changed<'_>,
     called: &[[Id; 2]],
@@ -234,6 +250,7 @@ fn written(
         (STORIES, drafts_as_text(stories, StoryFile::written)),
         (CASTS, drafts_as_text(casts, CastFile::written)),
         (RULES, drafts_as_text(rules, Rules::written)),
+        (FIGURES, drafts_as_text(figures, a_figure_as_text)),
         (PREFABS, drafts_as_text(prefabs, String::clone)),
     ];
 
@@ -451,6 +468,7 @@ impl Unsaved {
         let stories = drafts_in(&table, (STORIES, MOST_STORIES), StoryFile::read);
         let casts = drafts_in(&table, (CASTS, MOST_CASTS), CastFile::read);
         let rules = drafts_in(&table, (RULES, MOST_FILES_OF_RULES), Rules::read);
+        let figures = drafts_in(&table, (FIGURES, MOST_FIGURES), Figure::read);
         let prefabs = drafts_in(&table, (PREFABS, MOST_PREFABS), |text| {
             Ok::<_, laurus_scene::Error>(text.to_owned())
         });
@@ -466,6 +484,7 @@ impl Unsaved {
                 stories,
                 casts,
                 rules,
+                figures,
                 prefabs,
                 called,
             },
@@ -518,6 +537,7 @@ impl Unsaved {
         let stories = document.changed_stories();
         let casts = document.changed_casts();
         let rules = document.changed_rules();
+        let figures = document.changed_figures();
         let prefabs = document.changed_prefabs();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
@@ -534,6 +554,7 @@ impl Unsaved {
                 stories: &stories,
                 casts: &casts,
                 rules: &rules,
+                figures: &figures,
                 prefabs: &prefabs,
             };
             let text = written(&scene, text()?, &changed, &called);

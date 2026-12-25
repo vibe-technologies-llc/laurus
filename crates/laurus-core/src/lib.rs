@@ -38,7 +38,8 @@ pub use crate::{
     },
     hold::{BYTES_OF_A_HOLD, Hold},
     models::{
-        EXTENSIONS_OF_ASEPRITE, EXTENSIONS_OF_MODELS, is_named_as_a_model, is_named_as_aseprite,
+        EXTENSIONS_OF_ASEPRITE, EXTENSIONS_OF_MODELS, FARTHEST_ORDER_OF_A_PIECE,
+        MOST_PIECES_OF_A_FIGURE, is_named_as_a_figure, is_named_as_a_model, is_named_as_aseprite,
     },
     morph::{Morph, PackedShift, Shift, WORDS_OF_A_SHIFT},
     property::{MOST_PROPERTIES, PictureOf, Property, PropertyKind, SharedKind},

@@ -722,10 +722,14 @@ fn slices_of_feet() -> Slices {
             keys: vec![
                 SliceKey {
                     frame: 1,
+                    origin: [0; 2],
+                    size: [0; 2],
                     pivot: Some([2, 20]),
                 },
                 SliceKey {
                     frame: 2,
+                    origin: [0; 2],
+                    size: [0; 2],
                     pivot: Some([10, 10]),
                 },
             ],

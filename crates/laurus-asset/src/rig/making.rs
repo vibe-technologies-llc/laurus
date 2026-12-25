@@ -127,6 +127,7 @@ impl Clip {
             tracks: Vec::new(),
             weighings: Vec::new(),
             turnings: Vec::new(),
+            swappings: Vec::new(),
         }
     }
 
@@ -157,6 +158,11 @@ impl Clip {
                 .collect(),
             weighings: weighed(&self.weighings),
             turnings: weighed(&self.turnings),
+            swappings: self
+                .swappings
+                .iter()
+                .map(|swapping| swapping.stretched(to))
+                .collect(),
         }
     }
 
@@ -173,6 +179,7 @@ impl Rig {
             && self.skins == other.skins
             && self.morphs == other.morphs
             && self.dials == other.dials
+            && self.pieces == other.pieces
     }
 
     pub fn holds(&self, clip: &Clip) -> bool {
@@ -190,6 +197,10 @@ impl Rig {
                 .turnings
                 .iter()
                 .all(|turning| turning.is_whole(self.dials.len()))
+            && clip
+                .swappings
+                .iter()
+                .all(|swapping| swapping.is_whole(&self.pieces))
     }
 
     pub fn sides(&self, said: &BTreeMap<String, String>) -> BothSides {
@@ -266,6 +277,7 @@ impl Rig {
                 })
                 .collect(),
             turnings: clip.turnings.clone(),
+            swappings: self.swappings_on_the_other_side(clip, sides),
         }
     }
 
@@ -353,6 +365,7 @@ impl Rig {
                 .collect(),
             weighings: joined(&clip.weighings),
             turnings: joined(&clip.turnings),
+            swappings: clip.swappings.clone(),
         }
     }
 

@@ -1,6 +1,9 @@
 use std::path::Path;
 
-pub const EXTENSIONS_OF_MODELS: [&str; 4] = ["gltf", "glb", "fbx", "obj"];
+pub const EXTENSION_OF_FIGURES: &str = "figure";
+pub const EXTENSIONS_OF_MODELS: [&str; 5] = ["gltf", "glb", "fbx", "obj", EXTENSION_OF_FIGURES];
+pub const MOST_PIECES_OF_A_FIGURE: usize = 64;
+pub const FARTHEST_ORDER_OF_A_PIECE: i32 = 1000;
 pub const EXTENSIONS_OF_ASEPRITE: [&str; 2] = ["aseprite", "ase"];
 
 fn ends_in_one_of(path: &Path, extensions: &[&str]) -> bool {
@@ -15,6 +18,10 @@ fn ends_in_one_of(path: &Path, extensions: &[&str]) -> bool {
 
 pub fn is_named_as_a_model(path: &Path) -> bool {
     ends_in_one_of(path, &EXTENSIONS_OF_MODELS)
+}
+
+pub fn is_named_as_a_figure(path: &Path) -> bool {
+    ends_in_one_of(path, &[EXTENSION_OF_FIGURES])
 }
 
 pub fn is_named_as_aseprite(path: &Path) -> bool {

@@ -1,6 +1,7 @@
 mod any_of;
 pub mod brought;
 mod coded;
+pub mod figure;
 pub mod material;
 pub mod noded;
 pub mod offered;
@@ -36,7 +37,7 @@ use self::{
 };
 use crate::{
     bench::{Ask, Bench, FieldOf, FieldOfAFile},
-    commands::{Command, MAKES_A_MODEL_OF_BLOCKS, MAKES_AN_EFFECT_OF_IT},
+    commands::{Command, MAKES_A_MODEL_OF_BLOCKS, MAKES_AN_EFFECT_OF_IT, OPENS_ITS_FIGURE},
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
@@ -192,6 +193,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>, pictured:
         return;
     }
 
+    if bench.figure_open().is_some() {
+        figure::show(ui, bench);
+
+        return;
+    }
+
     if bench.asked.is_some() && bench.document.is_some() {
         brought::show(ui, bench);
 
@@ -317,6 +324,8 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
             } else if registered.name == Particles::NAME && MAKES_AN_EFFECT_OF_IT.is_possible(bench)
             {
                 Some(BesideItsName::Does(MAKES_AN_EFFECT_OF_IT))
+            } else if registered.name == Model::NAME && OPENS_ITS_FIGURE.is_possible(bench) {
+                Some(BesideItsName::Does(OPENS_ITS_FIGURE))
             } else if registered.name == Block::NAME && MAKES_A_MODEL_OF_BLOCKS.is_possible(bench) {
                 Some(BesideItsName::Does(MAKES_A_MODEL_OF_BLOCKS))
             } else {

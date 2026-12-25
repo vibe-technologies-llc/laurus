@@ -353,7 +353,7 @@ impl Rigs {
     }
 }
 
-fn rig_of(world: &World, call: &Call<'_>) -> Result<Option<Arc<Rig>>, Refusal> {
+pub(crate) fn rig_of(world: &World, call: &Call<'_>) -> Result<Option<Arc<Rig>>, Refusal> {
     let entity = call.entity(0)?;
 
     Ok(world

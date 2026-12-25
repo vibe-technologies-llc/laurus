@@ -7,7 +7,7 @@ use crate::{
     aloud,
     bench::Bench,
     camera::Camera,
-    clipping::Posed,
+    clipping::{Posed, Whose},
     document::Hand,
     handles::{Change, Grip, Handles, Tool},
     look,
@@ -159,7 +159,7 @@ pub fn handles_of_the_joint(bench: &Bench, stage: &Stage) -> Option<Handles> {
         } else {
             Mat3::IDENTITY
         },
-        in_a_plane: false,
+        in_a_plane: bench.edits_a_flat_scene(),
     })
 }
 
@@ -211,7 +211,7 @@ impl Posing {
             };
 
             bench.clipping.chosen = None;
-            bench.clipping.joint = Some(joint.to_owned());
+            bench.clipping.stands_on(&Whose::Joint(joint.to_owned()));
 
             if !matches!(bench.tool, Tool::Move | Tool::Select) {
                 return;

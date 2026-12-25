@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use laurus_asset::Rules;
+use laurus_asset::{Figure, Rules};
 use laurus_scene::{CastFile, EffectFile, MaterialFile, SharedFile, StoryFile};
 
 use super::own_files::{Drafted, OwnFile, OwnFiles, Sides, Stands};
@@ -16,6 +16,7 @@ pub struct Own {
     pub stories: OwnFiles<StoryFile>,
     pub casts: OwnFiles<CastFile>,
     pub rules: OwnFiles<Rules>,
+    pub figures: OwnFiles<Figure>,
 }
 
 #[derive(Default)]
@@ -26,6 +27,7 @@ pub struct OwnBefore {
     stories: BTreeMap<String, StoryFile>,
     casts: BTreeMap<String, CastFile>,
     rules: BTreeMap<String, Rules>,
+    figures: BTreeMap<String, Figure>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -36,6 +38,7 @@ pub struct OwnSides {
     stories: SidesByFile<StoryFile>,
     casts: SidesByFile<CastFile>,
     rules: SidesByFile<Rules>,
+    figures: SidesByFile<Figure>,
 }
 
 #[derive(Default)]
@@ -46,6 +49,7 @@ pub struct TakenUp {
     stories: Vec<(String, StoryFile)>,
     casts: Vec<(String, CastFile)>,
     rules: Vec<(String, Rules)>,
+    figures: Vec<(String, Figure)>,
 }
 
 fn goes_on<File: Clone>(all: &mut SidesByFile<File>, with: SidesByFile<File>) {
@@ -101,6 +105,10 @@ impl OwnBefore {
         becomes(&mut own.rules, &mut self.rules, (file, says));
     }
 
+    pub fn figure(&mut self, own: &mut Own, file: &str, says: &Figure) {
+        becomes(&mut own.figures, &mut self.figures, (file, says));
+    }
+
     pub fn takes_up(&mut self, own: &mut Own, taken_up: &TakenUp) {
         for (file, says) in &taken_up.materials {
             self.material(own, file, says);
@@ -125,6 +133,10 @@ impl OwnBefore {
         for (file, says) in &taken_up.rules {
             self.rules(own, file, says);
         }
+
+        for (file, says) in &taken_up.figures {
+            self.figure(own, file, says);
+        }
     }
 }
 
@@ -136,6 +148,7 @@ impl TakenUp {
             && self.stories.is_empty()
             && self.casts.is_empty()
             && self.rules.is_empty()
+            && self.figures.is_empty()
     }
 }
 
@@ -151,6 +164,7 @@ impl OwnSides {
             + self.stories.len()
             + self.casts.len()
             + self.rules.len()
+            + self.figures.len()
     }
 
     pub fn goes_on_with(&mut self, sides: Self) {
@@ -160,6 +174,7 @@ impl OwnSides {
         goes_on(&mut self.stories, sides.stories);
         goes_on(&mut self.casts, sides.casts);
         goes_on(&mut self.rules, sides.rules);
+        goes_on(&mut self.figures, sides.figures);
     }
 
     pub fn leaves_out_what_came_back(&mut self) {
@@ -169,6 +184,7 @@ impl OwnSides {
         self.stories.retain(|_, [before, after]| before != after);
         self.casts.retain(|_, [before, after]| before != after);
         self.rules.retain(|_, [before, after]| before != after);
+        self.figures.retain(|_, [before, after]| before != after);
     }
 }
 
@@ -180,6 +196,7 @@ impl Own {
             || self.stories.are_changed()
             || self.casts.are_changed()
             || self.rules.are_changed()
+            || self.figures.are_changed()
     }
 
     pub fn changed_since(&self, before: OwnBefore) -> OwnSides {
@@ -190,6 +207,7 @@ impl Own {
             stories: self.stories.changed_since(before.stories),
             casts: self.casts.changed_since(before.casts),
             rules: self.rules.changed_since(before.rules),
+            figures: self.figures.changed_since(before.figures),
         }
     }
 
@@ -200,6 +218,7 @@ impl Own {
         goes_to(&mut self.stories, &sides.stories, after);
         goes_to(&mut self.casts, &sides.casts, after);
         goes_to(&mut self.rules, &sides.rules, after);
+        goes_to(&mut self.figures, &sides.figures, after);
     }
 
     pub fn are_called(&mut self, before: &Stands, anew: &Stands) {
@@ -207,6 +226,7 @@ impl Own {
         self.effects.are_called(before, anew);
         self.stories.are_called(before, anew);
         self.casts.are_called(before, anew);
+        self.figures.are_called(before, anew);
     }
 
     pub fn are_to_be_looked_at_again(&mut self) -> bool {
@@ -217,6 +237,7 @@ impl Own {
             self.stories.are_to_be_looked_at_again(),
             self.casts.are_to_be_looked_at_again(),
             self.rules.are_to_be_looked_at_again(),
+            self.figures.are_to_be_looked_at_again(),
         ];
 
         are_due.contains(&true)
@@ -229,6 +250,7 @@ impl Own {
         let (stories, stories_went) = self.stories.with_what_was_written_elsewhere();
         let (casts, casts_went) = self.casts.with_what_was_written_elsewhere();
         let (rules, rules_went) = self.rules.with_what_was_written_elsewhere();
+        let (figures, figures_went) = self.figures.with_what_was_written_elsewhere();
 
         (
             TakenUp {
@@ -238,13 +260,15 @@ impl Own {
                 stories,
                 casts,
                 rules,
+                figures,
             },
             materials_went
                 .and(effects_went)
                 .and(shared_went)
                 .and(stories_went)
                 .and(casts_went)
-                .and(rules_went),
+                .and(rules_went)
+                .and(figures_went),
         )
     }
 
@@ -255,6 +279,7 @@ impl Own {
             .chain(stand(self.stories.changed()))
             .chain(stand(self.casts.changed()))
             .chain(stand(self.rules.changed()))
+            .chain(stand(self.figures.changed()))
     }
 
     pub fn write(&mut self) -> Result<()> {
@@ -263,6 +288,7 @@ impl Own {
         self.shared.write()?;
         self.stories.write()?;
         self.casts.write()?;
-        self.rules.write()
+        self.rules.write()?;
+        self.figures.write()
     }
 }

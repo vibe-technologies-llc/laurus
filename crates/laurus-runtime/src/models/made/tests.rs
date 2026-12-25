@@ -1,11 +1,14 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use glam::{Affine3A, Quat, Vec3};
-use laurus_asset::{Between, Clip, Keys as KeysOfATrack, Plain, Playing, Rig, Stance};
+use laurus_asset::{
+    Between, Clip, Joint, Keys as KeysOfATrack, PictureOfAPiece, Piece, Plain, Playing, Rig, Skin,
+    Stance, Swaps, WornByAPiece,
+};
 use laurus_scene::{Channel, Curve, Key, Keyed, Keys, MadeClip, Onward};
 
 use super::{
-    ClipsOfAModel, HeldOver, Made, in_degrees, key_for_a_stance, made, stance_by_a_key,
+    ClipsOfAModel, HeldOver, Made, Unworn, in_degrees, key_for_a_stance, made, stance_by_a_key,
     turned_by_degrees,
 };
 use crate::{
@@ -324,4 +327,132 @@ fn a_key_for_a_stance_brings_it_back_whether_it_is_added_or_stands_in_place() {
         assert!(back.turn.dot(wanted.turn).abs() > 1.0 - 1e-5, "{back:?}");
         assert!(back.size.abs_diff_eq(wanted.size, 1e-5), "{back:?}");
     }
+}
+
+fn cut_out() -> Rig {
+    let straight = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let picture = |name: &str, first| PictureOfAPiece {
+        name: name.to_owned(),
+        first,
+        rows: 1,
+    };
+
+    Rig {
+        joints: vec![Joint {
+            name: "arm".to_owned(),
+            under: None,
+            rows: straight,
+        }],
+        skins: vec![Skin {
+            joints: vec![0; 2],
+            into_the_joints: vec![straight; 2],
+        }],
+        pieces: vec![Piece {
+            name: "hand".to_owned(),
+            joint: 0,
+            order: 3,
+            pictures: vec![picture("itself", 0), picture("open", 1)],
+        }],
+        ..Rig::default()
+    }
+}
+
+fn hand_worn(rig: &Rig, clip: &Clip, seconds: f32) -> WornByAPiece {
+    let rig = Rig {
+        clips: vec![clip.clone()],
+        ..rig.clone()
+    };
+
+    rig.worn_under(
+        &[Playing {
+            clip: 0,
+            seconds,
+            share: 1.0,
+        }],
+        &[],
+    )[0]
+}
+
+#[test]
+fn a_piece_swaps_at_its_keys_and_never_between_them() {
+    const OF: &str = r#"
+lasts = 2.0
+
+[pieces.hand]
+order = "0.5 -2\n1 9"
+shows = """
+0 \"itself\"
+1 \"open\"
+1.5 \"nothing\"
+"""
+"#;
+
+    let own = cut_out();
+    let made = laid(&own, "waves", OF).expect("a clip");
+
+    assert!(made.unworn.is_empty());
+
+    for (seconds, order, picture) in [
+        (0.0, -2, Some(0)),
+        (0.999, -2, Some(0)),
+        (1.0, 9, Some(1)),
+        (1.499, 9, Some(1)),
+        (1.5, 9, None),
+        (2.0, 9, None),
+    ] {
+        assert_eq!(
+            hand_worn(&own, &made.clip, seconds),
+            WornByAPiece { order, picture },
+            "{seconds}"
+        );
+    }
+}
+
+#[test]
+fn a_piece_keyed_anew_forgets_what_the_clip_it_was_made_from_swapped() {
+    let mut own = cut_out();
+
+    let waves = "lasts = 1.0\n[pieces.hand]\norder = \"0 7\"\nshows = '0 \"open\"'\n";
+    let points = "[from]\nclip = \"waves\"\n[pieces.hand]\norder = \"0 1\"\n";
+
+    own.clips
+        .push(laid(&own, "waves", waves).expect("a clip").clip);
+
+    let from = laid(&own, "points", points).expect("a clip");
+
+    assert_eq!(from.clip.swappings.len(), 2);
+    assert_eq!(
+        hand_worn(&own, &from.clip, 0.5),
+        WornByAPiece {
+            order: 1,
+            picture: Some(1),
+        }
+    );
+}
+
+#[test]
+fn a_piece_or_a_picture_the_figure_does_not_have_is_said_and_passed_over() {
+    const OF: &str = r#"
+lasts = 1.0
+pieces.tail.order = "0 1"
+pieces.hand.shows = "0 \"open\"\n0.5 \"fist\""
+"#;
+
+    let own = cut_out();
+    let made = laid(&own, "waves", OF).expect("a clip");
+    let unworn = |piece: &str, picture: Option<&str>| Unworn {
+        piece: piece.to_owned(),
+        picture: picture.map(str::to_owned),
+    };
+
+    assert_eq!(
+        made.unworn.into_iter().collect::<Vec<_>>(),
+        [unworn("hand", Some("fist")), unworn("tail", None)]
+    );
+    assert_eq!(made.clip.swappings.len(), 1);
+    assert_eq!(made.clip.swappings[0].swaps, Swaps::Pictures(vec![Some(1)]));
 }

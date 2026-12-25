@@ -5,6 +5,7 @@ mod leading;
 mod making;
 mod matching;
 mod pairing;
+mod pieces;
 mod posing;
 mod swinging;
 mod wearing;
@@ -24,11 +25,16 @@ pub use self::{
         Ahead, Drawn, Found, Likeness, MOMENTS_AHEAD, Moments, SECONDS_AHEAD, Sought, Weights,
     },
     pairing::{Pairing, Unpaired},
+    pieces::{
+        NO_PICTURE, PICTURE_AT_REST, PictureOfAPiece, Piece, Spread, Swapping, Swaps, Worn, depths,
+        from_the_back, moved_and_shown, seen_from_behind,
+    },
     posing::{Above, Nudge, Stance},
     weighing::{Morphing, Weighing},
 };
 pub(crate) use self::{
     dialling::{read_dial, write_dial},
+    pieces::{read_piece, write_piece},
     weighing::{read_morphing, read_weighing, write_morphing, write_weighing},
 };
 use crate::{
@@ -80,6 +86,7 @@ pub struct Clip {
     pub tracks: Vec<Track>,
     pub weighings: Vec<Weighing>,
     pub turnings: Vec<Weighing>,
+    pub swappings: Vec<Swapping>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,6 +104,7 @@ pub struct Rig {
     pub morphs: Vec<Morphing>,
     pub dials: Vec<Dial>,
     pub skulls: Vec<Skull>,
+    pub pieces: Vec<Piece>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,12 +146,16 @@ impl Rig {
             .iter()
             .flat_map(|clip| clip.weighings.iter().chain(&clip.turnings));
 
+        let swappings = self.clips.iter().flat_map(|clip| &clip.swappings);
+
         size_of_val(&self.joints[..])
             + skins
             + tracks.map(Track::bytes).sum::<usize>()
             + weighings.map(Weighing::bytes).sum::<usize>()
             + size_of_val(&self.morphs[..])
             + size_of_val(&self.dials[..])
+            + size_of_val(&self.pieces[..])
+            + swappings.map(Swapping::bytes).sum::<usize>()
     }
 }
 
@@ -381,6 +393,12 @@ impl Rig {
                 .iter()
                 .flat_map(|clip| &clip.turnings)
                 .all(|turning| turning.is_whole(self.dials.len()))
+            && self.pieces_are_whole()
+            && self
+                .clips
+                .iter()
+                .flat_map(|clip| &clip.swappings)
+                .all(|swapping| swapping.is_whole(&self.pieces))
     }
 
     pub(crate) fn write(&self, writer: &mut Writer) {
@@ -424,11 +442,13 @@ impl Rig {
                     tracks: reader.each(read_track)?,
                     weighings: Vec::new(),
                     turnings: Vec::new(),
+                    swappings: Vec::new(),
                 })
             })?,
             morphs: Vec::new(),
             dials: Vec::new(),
             skulls: Vec::new(),
+            pieces: Vec::new(),
         })
     }
 }

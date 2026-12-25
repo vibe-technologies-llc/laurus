@@ -6,17 +6,21 @@ use laurus_runtime::{
 };
 use laurus_scene::{
     Began, Channel, Key, Keyed, KeyedJoint, Keys, LONGEST_CLIP, MOST_JOINTS_KEYED,
-    MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, Onward, TakenFrom,
+    MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, Onward, Swapped, TakenFrom,
 };
 
-use super::{Kept, Whose, in_seconds, thousandths};
+use super::{
+    Kept, Whose, in_seconds,
+    swapping::{piece_keyed, puts_a_swap},
+    thousandths,
+};
 
 const WRITTEN_A_DEGREE: f64 = 1e2;
 const WRITTEN_A_METRE: f64 = 1e4;
 
 pub struct Beneath {
-    rig: Arc<Rig>,
-    clip: Clip,
+    pub(super) rig: Arc<Rig>,
+    pub(super) clip: Clip,
 }
 
 fn tidied(channel: Channel, value: [f64; 3]) -> [f64; 3] {
@@ -54,7 +58,7 @@ impl Beneath {
     }
 }
 
-fn key_at(keys: &Keys, at: u32) -> Option<usize> {
+pub fn key_at(keys: &Keys, at: u32) -> Option<usize> {
     keys.iter().position(|key| thousandths(key.at) == at)
 }
 
@@ -62,10 +66,34 @@ fn is_of(whose: &Whose, joint: &str) -> bool {
     match whose {
         Whose::All => true,
         Whose::Joint(named) => named == joint,
+        Whose::Piece(_) => false,
     }
 }
 
-fn with_keys(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
+fn is_of_a_piece(whose: &Whose, piece: &str) -> bool {
+    match whose {
+        Whose::All => true,
+        Whose::Joint(_) => false,
+        Whose::Piece(named) => named == piece,
+    }
+}
+
+fn keys_of<'a>(clip: &'a MadeClip, whose: &'a Whose) -> impl Iterator<Item = &'a Keys> {
+    let of_joints = clip
+        .joints
+        .iter()
+        .filter(|(joint, _)| is_of(whose, joint))
+        .flat_map(|(_, keyed)| Channel::ALL.map(|channel| keyed.keys(channel)));
+    let of_pieces = clip
+        .pieces
+        .iter()
+        .filter(|(piece, _)| is_of_a_piece(whose, piece))
+        .flat_map(|(_, keyed)| Swapped::ALL.map(|swapped| keyed.keys(swapped)));
+
+    of_joints.chain(of_pieces)
+}
+
+fn with_keys_of_joints(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
     for (_, keyed) in clip
         .joints
         .iter_mut()
@@ -77,16 +105,23 @@ fn with_keys(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)
     }
 }
 
+fn with_keys(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
+    with_keys_of_joints(clip, whose, &mut does);
+
+    for (_, keyed) in clip
+        .pieces
+        .iter_mut()
+        .filter(|(piece, _)| is_of_a_piece(whose, piece))
+    {
+        for swapped in Swapped::ALL {
+            does(keyed.keys_mut(swapped));
+        }
+    }
+}
+
 pub fn moments_of(clip: &MadeClip, whose: &Whose) -> Vec<f64> {
-    let moments: BTreeSet<u32> = clip
-        .joints
-        .iter()
-        .filter(|(joint, _)| is_of(whose, joint))
-        .flat_map(|(_, keyed)| {
-            Channel::ALL
-                .into_iter()
-                .flat_map(|channel| keyed.keys(channel).iter())
-        })
+    let moments: BTreeSet<u32> = keys_of(clip, whose)
+        .flat_map(Keys::iter)
         .map(|key| thousandths(key.at))
         .collect();
 
@@ -94,23 +129,14 @@ pub fn moments_of(clip: &MadeClip, whose: &Whose) -> Vec<f64> {
 }
 
 pub fn moment_of(clip: &MadeClip, whose: &Whose, at: u32) -> Option<Onward> {
-    clip.joints
-        .iter()
-        .filter(|(joint, _)| is_of(whose, joint))
-        .flat_map(|(_, keyed)| {
-            Channel::ALL.map(|channel| {
-                let keys = keyed.keys(channel);
-
-                key_at(keys, at).and_then(|key| keys.get(key))
-            })
-        })
-        .flatten()
+    keys_of(clip, whose)
+        .find_map(|keys| key_at(keys, at).and_then(|key| keys.get(key)))
         .map(|key| key.goes)
-        .next()
 }
 
-fn lets_go_of_joints_without_keys(clip: &mut MadeClip) {
+fn lets_go_of_what_has_no_keys(clip: &mut MadeClip) {
     clip.joints.retain(|_, keyed| !keyed.has_no_keys());
+    clip.pieces.retain(|_, keyed| !keyed.has_no_keys());
 }
 
 pub fn moves_to(seconds: f64) -> f64 {
@@ -138,7 +164,7 @@ pub fn moves_keys(clip: &mut MadeClip, whose: &Whose, at: u32, to: f64) {
 }
 
 pub fn eases_keys(clip: &mut MadeClip, whose: &Whose, at: u32, goes: Onward) {
-    with_keys(clip, whose, |keys| {
+    with_keys_of_joints(clip, whose, |keys| {
         if let Some(held) = key_at(keys, at).and_then(|key| keys.get(key)).cloned() {
             keys.put(Key { goes, ..held });
         }
@@ -151,7 +177,7 @@ pub fn removes_keys(clip: &mut MadeClip, whose: &Whose, at: u32) {
             keys.take(key);
         }
     });
-    lets_go_of_joints_without_keys(clip);
+    lets_go_of_what_has_no_keys(clip);
 }
 
 fn puts(keys: &mut Keys, at: f64, value: [f64; 3], goes: Option<Onward>) {
@@ -361,13 +387,29 @@ pub fn copied_from(clip: &MadeClip, whose: &Whose, at: u32) -> Option<MadeClip> 
         }
     }
 
-    (!copied.joints.is_empty()).then_some(copied)
+    for (piece, keyed) in clip
+        .pieces
+        .iter()
+        .filter(|(piece, _)| is_of_a_piece(whose, piece))
+    {
+        for swapped in Swapped::ALL {
+            let keys = keyed.keys(swapped);
+
+            if let Some(key) = key_at(keys, at).and_then(|key| keys.get(key))
+                && let Some(into) = piece_keyed(&mut copied, piece)
+            {
+                puts_a_swap(into.keys_mut(swapped), 0.0, key.is.clone());
+            }
+        }
+    }
+
+    (!copied.joints.is_empty() || !copied.pieces.is_empty()).then_some(copied)
 }
 
 pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Option<&Beneath>) {
     for (joint, keyed) in &copied.joints {
         let Some(into) = joint_keyed(clip, joint, keyed.adds) else {
-            return;
+            break;
         };
 
         for channel in Channel::ALL {
@@ -378,6 +420,18 @@ pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Opt
                     said_otherwise(channel, three(&key.is), stance, [keyed.adds, into.adds]);
 
                 puts(into.keys_mut(channel), to, value, Some(key.goes));
+            }
+        }
+    }
+
+    for (piece, keyed) in &copied.pieces {
+        let Some(into) = piece_keyed(clip, piece) else {
+            return;
+        };
+
+        for swapped in Swapped::ALL {
+            for key in keyed.keys(swapped).iter() {
+                puts_a_swap(into.keys_mut(swapped), at + key.at, key.is.clone());
             }
         }
     }
@@ -402,26 +456,24 @@ pub fn takes_otherwise(clip: &mut MadeClip, with: impl FnOnce(&mut TakenFrom)) {
 
     let moved = |at: f64| (at * before.pace + before.begins - begins) / pace;
 
-    for keyed in clip.joints.values_mut() {
-        for channel in Channel::ALL {
-            let mut later = Keys::default();
+    with_keys(clip, &Whose::All, |keys| {
+        let mut later = Keys::default();
 
-            for key in keyed.keys(channel).iter() {
-                let to = moved(key.at);
+        for key in keys.iter() {
+            let to = moved(key.at);
 
-                if (0.0..=LONGEST_CLIP).contains(&to) {
-                    later.put(Key {
-                        at: moves_to(to),
-                        ..key.clone()
-                    });
-                }
+            if (0.0..=LONGEST_CLIP).contains(&to) {
+                later.put(Key {
+                    at: moves_to(to),
+                    ..key.clone()
+                });
             }
-
-            *keyed.keys_mut(channel) = later;
         }
-    }
 
-    lets_go_of_joints_without_keys(clip);
+        *keys = later;
+    });
+
+    lets_go_of_what_has_no_keys(clip);
     clip.marks = mem::take(&mut clip.marks)
         .into_iter()
         .filter_map(|mark| {

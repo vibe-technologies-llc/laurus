@@ -429,6 +429,7 @@ fn clip_of(
             .fold(0.0, f32::max),
         weighings: weighings.into_iter().map(Weighing::thinned).collect(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
         tracks,
     })
 }
@@ -505,6 +506,7 @@ impl Rigged {
                 morphs,
                 dials: Vec::new(),
                 skulls: Vec::new(),
+                pieces: Vec::new(),
             },
             runs,
         })

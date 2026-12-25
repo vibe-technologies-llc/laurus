@@ -1,15 +1,15 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
-use laurus_asset::{Rig, files, rig_once_cooked};
+use laurus_asset::files;
 use laurus_core::is_named_as_a_model;
-use laurus_scene::{MadeClip, folder_of_the_clips_of, name_of_a_made_clip};
+use laurus_scene::{Keyed, MadeClip, Swapped, folder_of_the_clips_of, name_of_a_made_clip};
 
 use super::{
     Finding, Found, Is, Looking, Reads, Sorted, Where, folder_above,
+    hung::Hung,
     lines::Lines,
     placed::{CameWith, ClipsOfModels},
 };
@@ -18,6 +18,7 @@ use crate::gathered::named_within;
 const FROM: &str = "from";
 const CLIP: &str = "clip";
 const JOINTS: &str = "joints";
+const PIECES: &str = "pieces";
 const TRAVELS: &str = "travels";
 const PAIRS: &str = "pairs";
 
@@ -29,7 +30,7 @@ struct Model {
 struct Checked<'a> {
     looking: &'a Looking<'a>,
     clips: &'a ClipsOfModels<'a>,
-    rigs: BTreeMap<PathBuf, Option<Arc<Rig>>>,
+    hung: BTreeMap<PathBuf, Option<Hung>>,
     found: Vec<Found>,
 }
 
@@ -98,22 +99,22 @@ impl Checked<'_> {
         (!has_it && are_all_known).then(|| first.named.clone())
     }
 
-    fn rig_of(&mut self, path: &Path) -> Option<Arc<Rig>> {
+    fn hung_in(&mut self, path: &Path) -> Option<Hung> {
         let library = self.looking.library;
 
-        self.rigs
+        self.hung
             .entry(path.to_owned())
-            .or_insert_with(|| rig_once_cooked(path, library).ok().flatten())
+            .or_insert_with(|| Hung::of(path, library))
             .clone()
     }
 
-    fn rigs_of(&mut self, models: &[Model]) -> Option<Vec<Arc<Rig>>> {
-        let mut rigs = Vec::new();
+    fn all_hung_in(&mut self, models: &[Model]) -> Option<Vec<Hung>> {
+        let mut all = Vec::new();
         let mut are_all_known = true;
 
         for model in models {
-            match self.rig_of(&model.path) {
-                Some(rig) => rigs.push(rig),
+            match self.hung_in(&model.path) {
+                Some(hung) => all.push(hung),
 
                 None => {
                     are_all_known = false;
@@ -125,7 +126,7 @@ impl Checked<'_> {
             }
         }
 
-        are_all_known.then_some(rigs)
+        are_all_known.then_some(all)
     }
 
     fn clip(&mut self, file: &str, clip: &MadeClip, models: &[Model], lines: &Lines<'_>) {
@@ -161,6 +162,7 @@ impl Checked<'_> {
         }
 
         self.joints(file, clip, models, lines);
+        self.pieces(file, clip, models, lines);
     }
 
     fn joints(&mut self, file: &str, clip: &MadeClip, models: &[Model], lines: &Lines<'_>) {
@@ -179,12 +181,12 @@ impl Checked<'_> {
             return;
         };
 
-        let Some(rigs) = self.rigs_of(models) else {
+        let Some(hung) = self.all_hung_in(models) else {
             return;
         };
 
         for (joint, key) in named {
-            if rigs.iter().all(|rig| rig.joint_named(joint).is_none()) {
+            if !hung.iter().any(|hung| hung.has_a_joint(joint)) {
                 self.found.push(Found {
                     at: Where {
                         line: lines.of_a_key(&key),
@@ -196,6 +198,49 @@ impl Checked<'_> {
                     },
                 });
             }
+        }
+    }
+
+    fn pieces(&mut self, file: &str, clip: &MadeClip, models: &[Model], lines: &Lines<'_>) {
+        let Some(first) = models.first().filter(|_| !clip.pieces.is_empty()) else {
+            return;
+        };
+
+        let Some(hung) = self.all_hung_in(models) else {
+            return;
+        };
+
+        for (piece, keyed) in &clip.pieces {
+            let shown: BTreeSet<&str> = keyed
+                .keys(Swapped::Picture)
+                .iter()
+                .filter_map(|key| match &key.is {
+                    Keyed::Text(picture) => Some(picture.as_ref()),
+                    Keyed::Flag(_) | Keyed::Number(_) | Keyed::Three(_) => None,
+                })
+                .collect();
+
+            let lacking: BTreeMap<String, Finding> = [None]
+                .into_iter()
+                .chain(shown.into_iter().map(Some))
+                .filter_map(|picture| {
+                    let of_each: Option<Vec<Finding>> = hung
+                        .iter()
+                        .map(|hung| hung.lacks_of_a_piece((piece, picture), &first.named))
+                        .collect();
+
+                    of_each?.into_iter().next()
+                })
+                .map(|finding| (finding.to_string(), finding))
+                .collect();
+
+            self.found.extend(lacking.into_values().map(|is| Found {
+                at: Where {
+                    line: lines.of_a_key(&[PIECES, piece]),
+                    ..Where::of(file)
+                },
+                is,
+            }));
         }
     }
 }
@@ -219,7 +264,7 @@ pub fn what_made_clips_lack(
     let mut checked = Checked {
         looking,
         clips,
-        rigs: BTreeMap::new(),
+        hung: BTreeMap::new(),
         found: Vec::new(),
     };
 

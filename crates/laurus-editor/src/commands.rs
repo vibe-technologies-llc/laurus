@@ -39,6 +39,7 @@ pub enum Needs {
     SomethingToSetDown,
     SomethingHidden,
     ParticlesOfOne,
+    AFigure,
     AWall,
     ABlock,
     APrefabChosen,
@@ -122,6 +123,7 @@ impl Command {
 
             Needs::SomethingHidden => !bench.kept_back.hidden.is_empty(),
             Needs::ParticlesOfOne => bench.particles_that_may_be_an_effect().is_some(),
+            Needs::AFigure => bench.figure_of_the_chosen().is_some(),
             Needs::AWall => bench.has_a_wall_chosen(),
             Needs::ABlock => bench.blocks_that_may_be_a_model().is_some(),
             Needs::APrefabChosen => bench.prefab_chosen().is_some(),
@@ -389,6 +391,18 @@ pub const MAKES_AN_EFFECT_OF_IT: Command = asks(
     },
 )
 .hinted("Writes a file of nodes that lets go the same particles, and plays it in their place");
+pub const OPENS_ITS_FIGURE: Command = asks(
+    "Joints and pieces of its figure",
+    "",
+    Icon::Person,
+    Needs::AFigure,
+    |bench, _| {
+        let figure = bench.figure_of_the_chosen();
+
+        bench.asks.extend(figure.map(Ask::OpenFigure));
+    },
+)
+.hinted("Opens the figure that is selected, to change where its joints and pieces lie");
 pub const CUTS_A_DOORWAY: Command = asks(
     "Cut a doorway",
     "",
@@ -803,7 +817,7 @@ pub const OF_ITS_PREFAB: [Command; 4] = [
     PARTS_FROM_ITS_PREFAB,
 ];
 
-pub const ALL: [Command; 79] = [
+pub const ALL: [Command; 80] = [
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
@@ -851,6 +865,7 @@ pub const ALL: [Command; 79] = [
     WRITES_INTO_ITS_PREFAB,
     PARTS_FROM_ITS_PREFAB,
     MAKES_AN_EFFECT_OF_IT,
+    OPENS_ITS_FIGURE,
     CUTS_A_DOORWAY,
     MAKES_A_MODEL_OF_BLOCKS,
     ADDS_A_VIEW,

@@ -5,13 +5,17 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::{Library, clips_of, rig_once_cooked};
+use laurus_asset::{Library, clips_of, files, rig_once_cooked};
 use laurus_scene::{Amiss, Id, Kind, Parts, Scene, Written};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use toml::{Table, Value};
 
-use super::{Over, finding::Finding};
+use super::{
+    Over,
+    finding::Finding,
+    hung::{Hung, is_a_written_figure},
+};
 use crate::{
     gathered::named_within, models::made::FilesOfClips, prefabs::PrefabFiles, roots::Roots,
 };
@@ -19,6 +23,8 @@ use crate::{
 const HIGHEST: usize = 256;
 const MODEL: &str = "model";
 const FILE: &str = "file";
+const FIGURE: &str = "figure";
+const SHOWS: &str = "shows";
 const MOTION: &str = "motion";
 const CLIPS_OF: &str = "clips_of";
 const ACT: &str = "act";
@@ -332,6 +338,34 @@ impl<'a> Around<'a> {
             .collect()
     }
 
+    fn pieces_shown(
+        &self,
+        parts: &'a Parts,
+    ) -> Vec<(&'static str, &'static str, &'a str, Option<Finding>)> {
+        let of_a_figure = || {
+            let model = text(parts, (MODEL, FILE))?;
+            let path = self.roots.found(model).ok()?;
+            let is_known = is_a_written_figure(&path) || files::pack_around(&path).is_some();
+
+            let hung = is_known.then(|| Hung::of(&path, self.clips.library))??;
+            let shows = text(parts, (FIGURE, SHOWS))?;
+
+            let told = shows
+                .lines()
+                .filter_map(|line| Some((line, line.split_once(':')?)))
+                .map(|(line, (piece, picture))| {
+                    let lacks = hung.lacks_of_a_piece((piece.trim(), Some(picture.trim())), model);
+
+                    (FIGURE, SHOWS, line, lacks)
+                })
+                .collect();
+
+            Some(told)
+        };
+
+        of_a_figure().unwrap_or_default()
+    }
+
     fn told(&self, path: &Path) -> Vec<Told> {
         let of_the_whole =
             self.entities_named(None, &self.scene.whole)
@@ -350,6 +384,7 @@ impl<'a> Around<'a> {
         let of_entities = self.scene.entities.iter().flat_map(|(id, written)| {
             self.entities_named(Some(id), &written.parts)
                 .chain(self.clips_named(id, &written.parts))
+                .chain(self.pieces_shown(&written.parts))
                 .filter_map(|(part, field, named, is)| {
                     let (file, entity) = self.written_in(path, (id, part, field))?;
 

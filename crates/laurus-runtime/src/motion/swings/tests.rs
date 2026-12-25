@@ -866,6 +866,7 @@ fn with_branches(turned: Mat3) -> Arc<Rig> {
         morphs: Vec::new(),
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     })
 }
 

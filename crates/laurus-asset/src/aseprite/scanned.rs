@@ -718,6 +718,8 @@ impl<'a> Scan<'a> {
 
             keys.push(SliceKey {
                 frame,
+                origin,
+                size,
                 pivot: pivot.filter(|_| !size.contains(&0)),
             });
         }

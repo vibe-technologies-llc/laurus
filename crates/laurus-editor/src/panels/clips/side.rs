@@ -1,5 +1,6 @@
 use egui::{DragValue, Id as Salt, RichText, Role, Ui};
-use laurus_runtime::{HOW_IT_IS_ENTERED, Stage};
+use laurus_core::FARTHEST_ORDER_OF_A_PIECE;
+use laurus_runtime::{HOW_IT_IS_ENTERED, Stage, Unworn};
 use laurus_scene::{
     Began, Channel, FASTEST_PACE, LONGEST_CLIP, MadeClip, MarkOfAClip, Onward, SLOWEST_PACE,
     may_name_a_clip,
@@ -10,8 +11,8 @@ use crate::{
     bench::Bench,
     clipping::{
         CHANGES_A_CLIP, Chosen, EASES_KEYS, MARKS_A_CLIP, SETS_KEYS, Sheet, changes_a_mark,
-        eases_keys, is_added_or_not, moment_of, names_made_of, sets_a_key, takes_otherwise,
-        value_shown,
+        eases_keys, is_added_or_not, moment_of, names_made_of, pictures_of, sets_a_key,
+        swaps_a_picture, swaps_an_order, takes_otherwise, value_shown, wears_at,
     },
     glyph::Icon,
     log::with_its_causes,
@@ -29,6 +30,7 @@ const THE_MODEL_ITSELF: &str = "This model";
 const FARTHEST: f64 = 1e4;
 const THINNEST: f64 = 1e-3;
 const FASTEST_DRAG: f64 = 0.01;
+const ORDERS_A_POINT: f64 = 0.1;
 
 const fn named(channel: Channel) -> &'static str {
     match channel {
@@ -75,6 +77,9 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, stage: &Stage, sheet: &Sheet) {
             look::rule(ui);
         } else if let Some(joint) = bench.clipping.joint.clone() {
             joint_rows(ui, bench, stage, (sheet, &clip), (&joint, wide));
+            look::rule(ui);
+        } else if let Some(piece) = bench.clipping.piece.clone() {
+            piece_rows(ui, bench, (sheet, &clip), (&piece, wide));
             look::rule(ui);
         }
 
@@ -161,6 +166,18 @@ fn clip_rows(
 
     for gone in &sheet.gone {
         told(ui, "No such joint", wide, gone);
+    }
+
+    for Unworn { piece, picture } in &sheet.unworn {
+        match picture {
+            Some(picture) => {
+                let said = format!("{picture} of {piece}");
+
+                told(ui, "No such picture", wide, &said);
+            }
+
+            None => told(ui, "No such piece", wide, piece),
+        }
     }
 }
 
@@ -343,6 +360,55 @@ fn joint_rows(
     {
         bench.clipping.stands = true;
         bench.mirrors_the_pose(stage);
+    }
+}
+
+fn piece_rows(
+    ui: &mut Ui,
+    bench: &mut Bench,
+    (sheet, clip): (&Sheet, &MadeClip),
+    (piece, wide): (&str, f32),
+) {
+    title(ui, piece);
+
+    let at = bench.clipping.at;
+    let worn = wears_at(clip, &sheet.rig, piece, at);
+    let mut order = worn.order;
+    let mut picture = worn.picture.clone();
+
+    let is_moved = row(ui, "Order", wide, |ui| {
+        let given = look::number(
+            ui,
+            ui.available_width(),
+            DragValue::new(&mut order)
+                .speed(ORDERS_A_POINT)
+                .range(-FARTHEST_ORDER_OF_A_PIECE..=FARTHEST_ORDER_OF_A_PIECE)
+                .update_while_editing(false),
+        );
+
+        look::named_as(ui, &given, Role::SpinButton, "Order");
+        given.changed()
+    });
+
+    if is_moved {
+        bench.changes_the_clip_by_hand(SETS_KEYS, |clip| swaps_an_order(clip, piece, at, order));
+        goes_to(bench, at);
+    }
+
+    let pictures = pictures_of(&sheet.rig, piece);
+    let pictures: Vec<&str> = pictures.iter().map(String::as_str).collect();
+
+    row(ui, "Shows", wide, |ui| {
+        choose(ui, "shows", &mut picture, &pictures, "");
+    });
+
+    if picture != worn.picture {
+        bench.changes_the_clip(SETS_KEYS, |clip| swaps_a_picture(clip, piece, at, &picture));
+        goes_to(bench, at);
+    }
+
+    if !clip.pieces.contains_key(piece) {
+        aside(ui, "No keys yet");
     }
 }
 

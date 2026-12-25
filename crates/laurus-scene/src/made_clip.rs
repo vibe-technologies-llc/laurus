@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, path::Path};
 
+use laurus_core::{FARTHEST_ORDER_OF_A_PIECE, MOST_PIECES_OF_A_FIGURE};
 use toml::{Table, Value};
 
 use crate::{
@@ -38,6 +39,9 @@ const ADDS: &str = "adds";
 const PLACE: &str = "place";
 const TURN: &str = "turn";
 const SIZE: &str = "size";
+const PIECES: &str = "pieces";
+const ORDER: &str = "order";
+const SHOWS: &str = "shows";
 const MARKS: &str = "marks";
 const SECONDS: &str = "seconds";
 const TELLS: &str = "tells";
@@ -76,6 +80,18 @@ pub struct KeyedJoint {
     pub size: Keys,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Swapped {
+    Order,
+    Picture,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KeyedPiece {
+    pub order: Keys,
+    pub shows: Keys,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MarkOfAClip {
     pub seconds: f64,
@@ -91,6 +107,7 @@ pub struct MadeClip {
     pub joins_over: f64,
     pub travels: String,
     pub joints: BTreeMap<String, KeyedJoint>,
+    pub pieces: BTreeMap<String, KeyedPiece>,
     pub marks: Vec<MarkOfAClip>,
     besides: Table,
 }
@@ -356,6 +373,101 @@ impl KeyedJoint {
     }
 }
 
+fn keys_of_a_piece(table: &mut Table, piece: &str, swapped: Swapped) -> Result<Keys> {
+    let unkeyed = |why| Error::PieceUnkeyed {
+        piece: piece.to_owned(),
+        swapped: swapped.word(),
+        why,
+    };
+    let written = said(table, swapped.word(), text)?.unwrap_or_default();
+
+    let keys = Keys::read(&written).map_err(unkeyed)?;
+
+    for (key, held) in keys.iter().enumerate() {
+        swapped
+            .may_be(&held.is)
+            .then_some(())
+            .ok_or_else(|| unkeyed(swapped.is_no_value_of(key + 1)))?;
+    }
+
+    Ok(keys)
+}
+
+impl Swapped {
+    pub const ALL: [Self; 2] = [Self::Order, Self::Picture];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Order => ORDER,
+            Self::Picture => SHOWS,
+        }
+    }
+
+    pub fn may_be(self, value: &Keyed) -> bool {
+        match (self, value) {
+            (Self::Order, Keyed::Number(order)) => {
+                order.fract() == 0.0 && order.abs() <= f64::from(FARTHEST_ORDER_OF_A_PIECE)
+            }
+
+            (Self::Picture, Keyed::Text(name)) => !name.is_empty(),
+            _ => false,
+        }
+    }
+
+    const fn is_no_value_of(self, line: usize) -> Unkeyed {
+        match self {
+            Self::Order => Unkeyed::NotAnOrder { line },
+            Self::Picture => Unkeyed::NotAPicture { line },
+        }
+    }
+}
+
+impl KeyedPiece {
+    pub const fn keys(&self, swapped: Swapped) -> &Keys {
+        match swapped {
+            Swapped::Order => &self.order,
+            Swapped::Picture => &self.shows,
+        }
+    }
+
+    pub const fn keys_mut(&mut self, swapped: Swapped) -> &mut Keys {
+        match swapped {
+            Swapped::Order => &mut self.order,
+            Swapped::Picture => &mut self.shows,
+        }
+    }
+
+    pub fn has_no_keys(&self) -> bool {
+        Swapped::ALL
+            .into_iter()
+            .all(|swapped| self.keys(swapped).count() == 0)
+    }
+
+    fn read(piece: &str, written: Value) -> Result<Self> {
+        let Value::Table(mut table) = written else {
+            return Err(wrong(PIECES));
+        };
+
+        Ok(Self {
+            order: keys_of_a_piece(&mut table, piece, Swapped::Order)?,
+            shows: keys_of_a_piece(&mut table, piece, Swapped::Picture)?,
+        })
+    }
+
+    fn written(&self) -> Table {
+        Swapped::ALL
+            .into_iter()
+            .filter(|swapped| self.keys(*swapped).count() > 0)
+            .map(|swapped| {
+                (
+                    swapped.word().to_owned(),
+                    self.keys(swapped).written().into(),
+                )
+            })
+            .collect()
+    }
+}
+
 impl MarkOfAClip {
     fn read(written: Value) -> Result<Self> {
         let Value::Table(mut table) = written else {
@@ -395,6 +507,7 @@ impl MadeClip {
             joins_over: 0.0,
             travels: String::new(),
             joints: BTreeMap::new(),
+            pieces: BTreeMap::new(),
             marks: Vec::new(),
             besides: Table::new(),
         }
@@ -454,6 +567,21 @@ impl MadeClip {
             })
             .collect::<Result<BTreeMap<_, _>>>()?;
 
+        let swapped = said(&mut says, PIECES, table)?.unwrap_or_default();
+
+        if swapped.len() > MOST_PIECES_OF_A_FIGURE {
+            return Err(wrong(PIECES));
+        }
+
+        let pieces = swapped
+            .into_iter()
+            .map(|(piece, written)| {
+                let keyed = KeyedPiece::read(&piece, written)?;
+
+                Ok((piece, keyed))
+            })
+            .collect::<Result<BTreeMap<_, _>>>()?;
+
         let marks = said(&mut says, MARKS, |said| match said {
             Value::Array(marks) if marks.len() <= MOST_MARKS_OF_A_CLIP => Some(marks),
             _ => None,
@@ -469,6 +597,7 @@ impl MadeClip {
             joins_over,
             travels,
             joints,
+            pieces,
             marks,
             besides: says,
         })
@@ -508,6 +637,16 @@ impl MadeClip {
                 .collect();
 
             says.insert(JOINTS.to_owned(), joints.into());
+        }
+
+        if !self.pieces.is_empty() {
+            let pieces: Table = self
+                .pieces
+                .iter()
+                .map(|(piece, keyed)| (piece.clone(), keyed.written().into()))
+                .collect();
+
+            says.insert(PIECES.to_owned(), pieces.into());
         }
 
         if !self.marks.is_empty() {

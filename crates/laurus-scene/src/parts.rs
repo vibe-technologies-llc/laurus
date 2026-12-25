@@ -82,6 +82,7 @@ crate::part! {
         wears: String = String::new(), Kind::Text, "The materials of the project's own it wears, one a line: a file for all of it, or a slot, a colon and a file.";
         nits: f32 = 1.0, TIMES, "How many times brighter what glows in it is made.";
         lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
+        tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour all of its surfaces are multiplied by; white leaves them as they are.";
         kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
         keeps_volume: f32 = 0.0, SHARE, "How far what twists between two joints keeps its volume, from 0 to 1; 0 bends it as glTF does.";
     },
@@ -90,6 +91,7 @@ crate::part! {
             file,
             variant,
             wears,
+            tint,
         ]
         "Light" [
             nits as "Glow" in 0.0 .. 10.0,
@@ -106,6 +108,34 @@ crate::part! {
 pub struct Dress {
     pub file: String,
     pub variant: String,
+}
+
+impl Figure {
+    pub fn each_shown(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.shows.lines().filter_map(|line| {
+            let (piece, picture) = line.split_once(':')?;
+
+            Some((piece.trim(), picture.trim())).filter(|(piece, _)| !piece.is_empty())
+        })
+    }
+
+    pub fn shown_by(&self, piece: &str) -> Option<&str> {
+        self.each_shown()
+            .filter(|(named, _)| *named == piece)
+            .last()
+            .map(|(_, picture)| picture)
+    }
+
+    #[must_use]
+    pub fn showing(&self, piece: &str, picture: &str) -> String {
+        let others = self
+            .each_shown()
+            .filter(|(named, _)| *named != piece)
+            .map(|(named, picture)| format!("{named}: {picture}"));
+        let its_own = (!picture.is_empty()).then(|| format!("{piece}: {picture}"));
+
+        others.chain(its_own).collect::<Vec<_>>().join("\n")
+    }
 }
 
 impl Model {
@@ -1192,7 +1222,17 @@ crate::part! {
 }
 
 crate::part! {
-    "among" => Among says "Stands a sprite or a shape among the tiles of a tilemap that is not square: what is nearer the foot of the picture than its place hides it, and it hides what is farther. The layer is then the tilemap's." {
+    "figure" => Figure says "How a model that is a figure of cut-out pieces stands in a scene: its layer, and which picture each of its pieces shows instead of what its clip says." {
+        layer: i32 = 0, LAYERS, "Which is drawn before which in a flat scene; a higher layer is nearer, and all its pieces lie within the one.";
+        shows: String = String::new(), Kind::Text, "What its pieces show whatever its clips say, one a line: a piece, a colon and one of its pictures, itself for the one it rests with or nothing to hide it.";
+    },
+    shown: {
+        "" [layer, shows as "Shows"]
+    }
+}
+
+crate::part! {
+    "among" => Among says "Stands a sprite, a shape or a figure of cut-out pieces among the tiles of a tilemap that is not square: what is nearer the foot of the picture than its place hides it, and it hides what is farther. The layer is then the tilemap's." {
         tilemap: String = String::new(), Kind::Entity, "The tilemap it stands among.";
     },
     shown: {

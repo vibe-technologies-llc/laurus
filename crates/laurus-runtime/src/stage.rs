@@ -2657,6 +2657,8 @@ impl Stage {
 
         let world = &mut game.world;
 
+        let is_flat = flat_of(world).is_some();
+
         drawn.tells_the_seconds(world.resource::<Tide>().shown);
         shown.lamps.clear();
         shown.murks.clear();
@@ -2683,7 +2685,11 @@ impl Stage {
                 world,
                 models,
                 (terrains, waters, rivers, &screens),
-                LaidFlat { sprites, shapes },
+                LaidFlat {
+                    sprites,
+                    shapes,
+                    is_flat,
+                },
             );
             shown.placed.follow_what_is_laid_along(
                 along

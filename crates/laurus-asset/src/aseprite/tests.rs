@@ -208,6 +208,25 @@ fn slice(name: &str, flags: u32, keys: &[Key]) -> Chunk {
     (0x2022, bytes)
 }
 
+pub fn with_a_slice(
+    name: &str,
+    size: [u16; 2],
+    (origin, wide_and_high): ([i32; 2], [u32; 2]),
+    pivot: [i32; 2],
+) -> Vec<u8> {
+    let texels = usize::from(size[0]) * usize::from(size[1]);
+
+    drawing(
+        size,
+        vec![vec![
+            plain_layer(),
+            on(0).raw(size, &RED.repeat(texels)),
+            slice(name, 2, &[(0, origin, wide_and_high, Some(pivot))]),
+        ]],
+    )
+    .bytes()
+}
+
 fn drawing(size: [u16; 2], frames: Vec<Vec<Chunk>>) -> Drawing {
     Drawing {
         size,

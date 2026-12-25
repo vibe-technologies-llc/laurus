@@ -10,6 +10,7 @@ mod cube;
 mod dds;
 mod error;
 mod fbx;
+pub mod figure;
 pub mod files;
 mod folder;
 #[cfg(test)]
@@ -53,6 +54,7 @@ pub use crate::{
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
+    figure::{Figure, Misdrawn},
     library::{
         COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, loose_at, sky_shown,
         sounds::{SoundCut, SoundKept, SoundOnItsShelf, Uncooked},
@@ -79,9 +81,11 @@ pub use crate::{
     },
     rig::{
         Above, Ahead, Between, BothSides, Carried, Clip, Dial, Drawn, Found, Gone, Joint, Keys,
-        LaidKeys, Led, Likeness, MOMENTS_AHEAD, Measured, Moments, Morphing, Nudge, OfALamp,
-        OfAMaterial, Pairing, Playing, Reflection, Rig, SECONDS_AHEAD, Skin, Skull, Sole, Sought,
-        Stance, Stretch, Track, Turns, Unpaired, Weighing, Weights, rows_of,
+        LaidKeys, Led, Likeness, MOMENTS_AHEAD, Measured, Moments, Morphing, NO_PICTURE, Nudge,
+        OfALamp, OfAMaterial, PICTURE_AT_REST, Pairing, PictureOfAPiece, Piece, Playing,
+        Reflection, Rig, SECONDS_AHEAD, Skin, Skull, Sole, Sought, Spread, Stance, Stretch,
+        Swapping, Swaps, Track, Turns, Unpaired, Weighing, Weights, Worn as WornByAPiece, depths,
+        moved_and_shown, rows_of, seen_from_behind,
     },
     shipped::Shipped,
     stored::{

@@ -206,6 +206,7 @@ fn a_gate_that_slides(leaves: usize) -> Model {
             tracks: joints.map(slides).collect(),
             weighings: Vec::new(),
             turnings: Vec::new(),
+            swappings: Vec::new(),
         }],
         ..Rig::default()
     });

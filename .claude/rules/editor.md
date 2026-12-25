@@ -63,8 +63,8 @@ paths:
   count it, or lists would be rebuilt at every dab.
 - **Saving writes pictures first and the scene last**, so a scene never names a missing one. A new picture no part names is not
   written.
-- **Materials, effects, stories, casts, shared values and `brought.toml` changed are of the document too** (`OwnFiles`, `Own`;
-  `materials.md`, `effects.md`), written between the two.
+- **Materials, effects, stories, casts, shared values, figures and `brought.toml` changed are of the document too** (`OwnFiles`, `Own`;
+  `materials.md`, `effects.md`, `2d.md`), written between the two.
 - **Pictures are encoded and written on a thread**, temporary file and rename. `Document::save` only begins; `finishes_saving`
   writes the scene once they are done. A save asked meanwhile runs one more round with the newest. Any failure writes no scene,
   stays unsaved and is said.

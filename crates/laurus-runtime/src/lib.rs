@@ -58,6 +58,8 @@ mod export;
 #[cfg(target_os = "linux")]
 mod felt;
 #[cfg(target_os = "linux")]
+mod figures;
+#[cfg(target_os = "linux")]
 mod films;
 
 mod finer;
@@ -313,8 +315,8 @@ pub use crate::{
     models::{
         Named,
         made::{
-            ClipsOfAModel, HeldOver, Made as MadeOfAModel, OrWhyNot, in_degrees, key_for_a_stance,
-            read_a_made_clip, stance_by_a_key, turned_by_degrees,
+            ClipsOfAModel, HeldOver, Made as MadeOfAModel, OrWhyNot, Unworn, in_degrees,
+            key_for_a_stance, read_a_made_clip, stance_by_a_key, turned_by_degrees,
         },
     },
     mods::{

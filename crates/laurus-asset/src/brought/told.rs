@@ -6,8 +6,9 @@ use crate::{
     gltf::{
         data::{Data, FLOAT, UNSIGNED_INT},
         document::{
-            Accessor, Document, Image, Texture, TextureInfo, TextureInfoExtensions, TextureSampler,
-            TextureTransform, WRAPPED_BY_HOLDING, WRAPPED_BY_REPEATING,
+            Accessor, Document, FILTERED_TO_THE_NEAREST, Image, Texture, TextureInfo,
+            TextureInfoExtensions, TextureSampler, TextureTransform, WRAPPED_BY_HOLDING,
+            WRAPPED_BY_REPEATING,
         },
         folded::Column,
         made,
@@ -31,6 +32,7 @@ pub struct Laid {
     pub scale: [f32; 2],
     pub rotation: f32,
     pub is_held: [bool; 2],
+    pub is_nearest: bool,
 }
 
 impl Default for Laid {
@@ -41,6 +43,7 @@ impl Default for Laid {
             scale: [1.0; 2],
             rotation: 0.0,
             is_held: [false; 2],
+            is_nearest: false,
         }
     }
 }
@@ -50,6 +53,7 @@ impl Laid {
         let as_it_comes = Self {
             set: self.set,
             is_held: self.is_held,
+            is_nearest: self.is_nearest,
             ..Self::default()
         };
 
@@ -125,25 +129,26 @@ impl Told {
         self.column(UNSIGNED_INT, 1, values.len(), bytes)
     }
 
-    fn sampler(&mut self, is_held: [bool; 2]) -> usize {
-        let [across, down] = is_held.map(|is_held| {
+    fn sampler(&mut self, laid: &Laid) -> usize {
+        let [across, down] = laid.is_held.map(|is_held| {
             if is_held {
                 WRAPPED_BY_HOLDING
             } else {
                 WRAPPED_BY_REPEATING
             }
         });
+        let magnified = laid.is_nearest.then_some(FILTERED_TO_THE_NEAREST);
         let samplers = &mut self.document.samplers;
 
-        let known = samplers
-            .iter()
-            .position(|held| held.across == across && held.down == down);
+        let known = samplers.iter().position(|held| {
+            [held.across, held.down] == [across, down] && held.magnified == magnified
+        });
 
         known.unwrap_or_else(|| {
             samplers.push(TextureSampler {
                 across,
                 down,
-                magnified: None,
+                magnified,
             });
 
             samplers.len() - 1
@@ -157,7 +162,7 @@ impl Told {
             self.document.images.push(Image::default());
         }
 
-        let sampler = self.sampler(laid.is_held);
+        let sampler = self.sampler(laid);
         let textures = &mut self.document.textures;
 
         let known = textures

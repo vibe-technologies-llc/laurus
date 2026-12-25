@@ -13,6 +13,7 @@ use crate::{
     document::{Document, Drafted, Moved, OwnFile, Stands, called_after},
     dragging::Refused,
     error::{Error, Result},
+    figuring::is_a_figure,
     files::{Kind, relative},
 };
 
@@ -31,6 +32,7 @@ const TOML: &str = "toml";
 const SLANG: &str = "slang";
 const PNG: &str = "png";
 const GLB: &str = "glb";
+const FIGURE: &str = "figure";
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -226,6 +228,10 @@ impl Shelves {
             return Err(not_here());
         }
 
+        if from.is_file() && is_a_figure(name) {
+            return Err(Refused::LeavesItsPictures);
+        }
+
         let folder = self.folder(into)?;
         let to = folder.join(from.file_name().ok_or_else(not_here)?);
 
@@ -345,6 +351,7 @@ impl Shelves {
             .chain(document.effects())
             .chain(document.stories())
             .chain(document.casts())
+            .chain(document.figures())
             .chain(materials.iter().map(|drafted| drafted.stands.clone()))
             .chain(effects.iter().map(|drafted| drafted.stands.clone()))
             .chain(stories.iter().map(|drafted| drafted.stands.clone()))
@@ -502,6 +509,20 @@ impl Shelves {
 
     pub fn model_in(&self, like: &str) -> std::result::Result<PathBuf, Refused> {
         free_in(&self.project.join(MODELS), called_after(like), GLB)
+    }
+
+    pub fn figure_beside(&self, picture: &str) -> std::result::Result<(PathBuf, PathBuf), Refused> {
+        let not_here = || Refused::NotInTheProject(picture.to_owned());
+        let drawn = self
+            .path_of(picture)
+            .filter(|path| path.is_file() && path.starts_with(&self.project))
+            .ok_or_else(not_here)?;
+
+        let folder = drawn.parent().ok_or_else(not_here)?;
+
+        let figure = free_in(folder, called_after(picture), FIGURE)?;
+
+        Ok((drawn, figure))
     }
 
     pub fn story_in(

@@ -38,6 +38,7 @@ use crate::{
     error::{Error, Result},
     exporting::Exporting,
     fetching::{Fetching, Landed},
+    figuring::{Figuring, is_a_figure},
     files::{Files, Found, Kind, is_a_story},
     filing::{self, Moving, Naming, Shelves},
     filming::Filming,
@@ -152,6 +153,7 @@ pub enum Ask {
     OpenThis(PathBuf),
     OpenScript(String),
     OpenMaterial(String),
+    OpenFigure(String),
     OpenNodes(String),
     OpenStory(String),
     OpenCutscene(Id),
@@ -337,6 +339,7 @@ pub struct Bench {
     in_whole: Vec<InWhole>,
     codings: BTreeMap<String, Coding>,
     pub noding: Noding,
+    pub figuring: Figuring,
     pub storying: Storying,
     pub holds_the_timeline: bool,
     pub scripts: Scripts,
@@ -469,6 +472,7 @@ impl Bench {
             codings: BTreeMap::new(),
             noding: Noding::default(),
             storying: Storying::default(),
+            figuring: Figuring::default(),
             holds_the_timeline: false,
             typed_at: None,
             scripts: Scripts::default(),
@@ -608,10 +612,16 @@ impl Bench {
         };
         let (stories, casts) = of(Kind::Story).partition(|stands| is_a_story(&stands.path));
 
+        let figures = self
+            .files
+            .of(Kind::Model)
+            .filter(|found| is_a_figure(&found.file));
+
         let by = Naming {
             others: [Kind::Scene, Kind::Script, Kind::Data]
                 .into_iter()
                 .flat_map(|kind| self.files.of(kind))
+                .chain(figures)
                 .filter_map(|found| shelves.path_of(&found.file))
                 .collect(),
             materials: of(Kind::Material).collect(),
@@ -1112,6 +1122,7 @@ impl Bench {
     pub fn closes_what_is_shown_of_a_file(&mut self) {
         self.material = None;
         self.asked = None;
+        self.figuring.open = None;
         self.shows_what_is_shared = false;
     }
 
@@ -1396,6 +1407,7 @@ impl Bench {
                 &mut self.material,
                 &mut self.noding.open,
                 &mut self.storying.open,
+                &mut self.figuring.open,
             ] {
                 if open.as_ref() == Some(&before) {
                     *open = Some(now.clone());

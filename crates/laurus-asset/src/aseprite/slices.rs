@@ -3,6 +3,8 @@ const FARTHEST_PIVOT_IN_FRAMES: f32 = 16.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SliceKey {
     pub frame: u32,
+    pub origin: [i64; 2],
+    pub size: [u32; 2],
     pub pivot: Option<[i64; 2]>,
 }
 
@@ -18,11 +20,30 @@ pub struct Slices {
     pub each: Vec<Slice>,
 }
 
+impl SliceKey {
+    pub fn area_in(&self, [wide, high]: [u32; 2]) -> Option<[u32; 4]> {
+        let held = |axis: usize, side: u32| {
+            let from = self.origin[axis].clamp(0, i64::from(side));
+            let to = (self.origin[axis] + i64::from(self.size[axis])).clamp(from, i64::from(side));
+
+            [from as u32, (to - from) as u32]
+        };
+        let [left, across] = held(0, wide);
+        let [top, down] = held(1, high);
+
+        (across > 0 && down > 0).then_some([left, top, across, down])
+    }
+}
+
 impl Slice {
-    pub fn pivot_at(&self, frame: u32) -> Option<[i64; 2]> {
+    pub fn key_at(&self, frame: u32) -> Option<&SliceKey> {
         let held = self.keys.partition_point(|key| key.frame <= frame);
 
-        self.keys[..held].last()?.pivot
+        self.keys[..held].last()
+    }
+
+    pub fn pivot_at(&self, frame: u32) -> Option<[i64; 2]> {
+        self.key_at(frame)?.pivot
     }
 }
 

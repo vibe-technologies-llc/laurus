@@ -76,6 +76,7 @@ pub(crate) fn vaulting() -> Rig {
         tracks,
         weighings: Vec::new(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
     };
     let hips = Affine3A::from_translation(Vec3::Y);
     let hand = Affine3A::from_translation(Vec3::new(0.25, 0.5, 0.25));
@@ -120,6 +121,7 @@ pub(crate) fn vaulting() -> Rig {
         morphs: Vec::new(),
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     }
 }
 

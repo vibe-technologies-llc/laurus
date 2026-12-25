@@ -6,6 +6,10 @@ use super::{imports, pngs, stays_inside};
 use crate::{
     brought::beside::{Beside, Found},
     fbx::binary::as_binary,
+    figure::{
+        Figure,
+        tests::{PERSON, drawn_in},
+    },
 };
 
 const SOLID: &str = "\
@@ -185,6 +189,46 @@ fn materials_of_any_text_are_worn_by_an_obj_that_stands_as_it_was() {
 
         assert!(matches!(read, Verdict::Taken), "{text}");
         read
+    });
+}
+
+#[test]
+fn a_figure_of_any_text_is_a_model_or_refused_and_written_as_the_same() {
+    let scratch = Scratch::made();
+    let path = drawn_in(&scratch);
+    let shelved = scratch.path("library");
+
+    let words = [
+        "joints = [\"root\"]\n",
+        "under = \"fore\"\n",
+        "at = [1e30, -1]\n",
+        "at = [0, 0]\n",
+        "turned = 90\n",
+        "order = -3\n",
+        "within = [0, 0, 4294967295, 1]\n",
+        "slice = \"a\"\n",
+        "frame = 1\n",
+        "size = [0, 0]\n",
+        "pivot = [nan, inf]\n",
+        "normals = \"person.png\"\n",
+        "glow = \"../up.png\"\n",
+        "[joints.a]\n",
+        "[pieces.a]\n",
+        "[pieces.hand.others.nothing]\n",
+        "1e308",
+        "-1",
+    ];
+
+    Fuzzer::of_text([PERSON], words).texts(|text| {
+        if let Ok(figure) = Figure::read(text) {
+            let written = figure.written().expect("a figure as text");
+
+            assert_eq!(Figure::read(&written).expect("a figure again"), figure);
+        }
+
+        fs::write(&path, text).expect("a scratch file");
+
+        imports(&path, &shelved)
     });
 }
 

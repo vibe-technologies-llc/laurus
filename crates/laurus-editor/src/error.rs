@@ -242,6 +242,33 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
     RulesOfSomebodyElse { path: PathBuf },
+    #[error("the figure could not be read from {}", path.display())]
+    ReadingAFigure {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("the figure could not be saved as {}", path.display())]
+    SavingAFigure {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    FigureOfSomebodyElse { path: PathBuf },
+    #[error("there is no figure {file}")]
+    NoSuchFigure { file: String },
+    #[error("no figure can be made of {}", picture.display())]
+    NoFigureOf {
+        picture: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("the figure would not hold together")]
+    WouldNotHoldTogether {
+        #[source]
+        why: laurus_asset::Misdrawn,
+    },
     #[error("the values a project shares could not be read from {}", path.display())]
     ReadingSharedValues {
         path: PathBuf,

@@ -8,6 +8,7 @@ use crate::{
     bench::{Ask, Bench},
     commands,
     dock::{Pane, workspaces::Workspace},
+    figuring::is_a_figure,
     files::{Found, Kind},
     glyph::Icon,
     look::{self, Marked},
@@ -268,6 +269,11 @@ fn goes(bench: &mut Bench, context: &Context, goes: Goes) {
             (Kind::Scene, Some(path)) => bench.asks.push(Ask::OpenThis(path)),
             (Kind::Script | Kind::Shader, _) => bench.asks.push(Ask::OpenScript(found.file)),
             (Kind::Material, _) => bench.asks.push(Ask::OpenMaterial(found.file)),
+
+            (Kind::Model, _) if is_a_figure(&found.file) => {
+                bench.asks.push(Ask::OpenFigure(found.file));
+            }
+
             (Kind::Effect, _) => bench.asks.push(Ask::OpenNodes(found.file)),
             (Kind::Story, _) => bench.asks.push(Ask::OpenStory(found.file)),
             (Kind::Values, _) => bench.asks.push(Ask::OpenShared(Some(found.file))),

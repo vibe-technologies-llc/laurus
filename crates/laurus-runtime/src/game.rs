@@ -78,9 +78,13 @@ use crate::{
     },
     eased_fields::{self, fields_ease},
     error::{Error, Result},
+    figures,
     films::{self, Video},
     flooding::{self, water_goes_on},
-    heading::{Heads, sprites_are_mirrored_the_way_they_head, who_goes_is_headed_there},
+    heading::{
+        Heads, figures_are_turned_round_the_way_they_head, sprites_are_mirrored_the_way_they_head,
+        who_goes_is_headed_there,
+    },
     hidden::{
         marks_are_known, what_is_told_to_goes, what_is_told_to_goes_in_a_frame,
         what_is_told_to_goes_in_a_step,
@@ -612,6 +616,7 @@ impl Default for Game {
         world
             .resource_mut::<Scripts>()
             .also_know(motion::VERBS_OF_LANDINGS);
+        world.resource_mut::<Scripts>().also_know(figures::VERBS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world
             .resource_mut::<Scripts>()
@@ -793,6 +798,7 @@ impl Default for Game {
                 eyes_go_down_and_up,
                 who_goes_is_headed_there,
                 sprites_are_mirrored_the_way_they_head,
+                figures_are_turned_round_the_way_they_head,
                 the_driver_feels_the_road,
             )
                 .told()

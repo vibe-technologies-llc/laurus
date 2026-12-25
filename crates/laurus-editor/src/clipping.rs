@@ -1,6 +1,7 @@
 mod keying;
 mod opened;
 mod posing;
+mod swapping;
 
 use std::{mem, path::PathBuf, sync::Arc, time::Duration};
 
@@ -15,6 +16,7 @@ pub use self::{
     },
     opened::{Row, Sheet, names_made_of, stands_with_joints},
     posing::{Kept, Posed},
+    swapping::{pictures_of, swaps_a_picture, swaps_an_order, wears_at, wears_on},
 };
 use crate::{
     bench::Bench,
@@ -41,6 +43,7 @@ const MOST_TURNS: u32 = 10_000;
 pub enum Whose {
     All,
     Joint(String),
+    Piece(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +67,7 @@ pub struct Clipping {
     pub stands: bool,
     pub plays: bool,
     pub joint: Option<String>,
+    pub piece: Option<String>,
     pub chosen: Option<Chosen>,
     is_shown: bool,
     was_shown: bool,
@@ -111,6 +115,41 @@ impl Clipping {
         self.stands = true;
     }
 
+    pub fn stands_on(&mut self, whose: &Whose) {
+        match whose {
+            Whose::All => {}
+
+            Whose::Joint(joint) => {
+                self.joint = Some(joint.clone());
+                self.piece = None;
+            }
+
+            Whose::Piece(piece) => {
+                self.piece = Some(piece.clone());
+                self.joint = None;
+            }
+        }
+    }
+
+    pub fn whose_keys_are_set(&self) -> Option<Whose> {
+        let of_a_joint = self.joint.clone().map(Whose::Joint);
+
+        of_a_joint.or_else(|| self.piece.clone().map(Whose::Piece))
+    }
+
+    pub fn stands_on_nothing(&mut self) {
+        self.joint = None;
+        self.piece = None;
+    }
+
+    pub fn is_stood_on(&self, whose: &Whose) -> bool {
+        match whose {
+            Whose::All => false,
+            Whose::Joint(joint) => self.joint.as_ref() == Some(joint),
+            Whose::Piece(piece) => self.piece.as_ref() == Some(piece),
+        }
+    }
+
     fn follows_whose(&mut self, whose: Option<(Id, String)>) {
         let is_another = whose
             .as_ref()
@@ -122,7 +161,7 @@ impl Clipping {
             self.of = of;
             self.model = model.unwrap_or_default();
             self.opened = None;
-            self.joint = None;
+            self.stands_on_nothing();
             self.at = 0.0;
             self.lets_go();
         }
@@ -399,10 +438,7 @@ impl Bench {
     }
 
     pub fn chooses_keys(&mut self, whose: Whose, at: f64) {
-        if let Whose::Joint(joint) = &whose {
-            self.clipping.joint = Some(joint.clone());
-        }
-
+        self.clipping.stands_on(&whose);
         self.clipping.chosen = Some(Chosen::Keys {
             whose,
             at: thousandths(at),

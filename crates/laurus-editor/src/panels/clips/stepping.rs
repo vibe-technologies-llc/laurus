@@ -8,7 +8,7 @@ use crate::{
     along::{held_within, zoomed},
     aloud::{self, End, Pressed, Shown, Steps, Thing},
     bench::Bench,
-    clipping::{Chosen, Row, Whose, thousandths},
+    clipping::{Chosen, Row, thousandths},
     panels::timeline::{LEAST_SECONDS_ACROSS, told, whole_of},
 };
 
@@ -42,9 +42,7 @@ impl Spot<'_> {
 
             (Is::Mark(mark), Some(Chosen::Mark(chosen))) => mark == chosen,
 
-            (Is::Row(row), None) => {
-                matches!(&row.whose, Whose::Joint(joint) if clipping.joint.as_ref() == Some(joint))
-            }
+            (Is::Row(row), None) => clipping.is_stood_on(&row.whose),
 
             _ => false,
         }
@@ -74,10 +72,7 @@ impl Spot<'_> {
 
             Is::Row(row) => {
                 bench.clipping.chosen = None;
-
-                if let Whose::Joint(joint) = &row.whose {
-                    bench.clipping.joint = Some(joint.clone());
-                }
+                bench.clipping.stands_on(&row.whose);
             }
         }
     }

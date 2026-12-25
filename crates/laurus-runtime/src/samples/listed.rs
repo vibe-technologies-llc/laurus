@@ -65,6 +65,11 @@ pub const SAMPLES: &[Sample] = &[
         "Isometric tiles, with walls a gardener goes behind and before",
     ),
     Sample::of(
+        "puppet",
+        "The puppet",
+        "A figure of cut-out pieces that stands, walks and waves on its joints",
+    ),
+    Sample::of(
         "arrival",
         "The arrival",
         "A cutscene: cameras, lines, a lamp and the sky led along one time",

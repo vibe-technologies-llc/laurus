@@ -1,13 +1,18 @@
-use laurus_scene::{Began, Channel, Curve, Key, Keyed, MadeClip, Onward};
+use laurus_asset::{
+    Joint, NO_PICTURE, PICTURE_AT_REST, PictureOfAPiece, Piece, Rig, Skin, rows_of,
+};
+use laurus_scene::{Began, Channel, Curve, Key, Keyed, MadeClip, Onward, Swapped};
 
 use super::{
-    Whose, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not,
-    keying::moments_of, moment_of, moves_keys, moves_to, pastes_keys, removes_a_mark, removes_keys,
-    sets_a_key, stands_kept, takes_otherwise, thousandths, value_shown,
+    Clipping, Whose, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not,
+    keying::moments_of, moment_of, moves_keys, moves_to, pastes_keys, pictures_of, removes_a_mark,
+    removes_keys, sets_a_key, stands_kept, swapping::Wears, swaps_a_picture, swaps_an_order,
+    takes_otherwise, thousandths, value_shown, wears_at, wears_on,
 };
 
 const ARM: &str = "left arm";
 const HIPS: &str = "hips";
+const HAND: &str = "near hand";
 
 fn of(joint: &str) -> Whose {
     Whose::Joint(joint.to_owned())
@@ -231,4 +236,149 @@ fn a_joint_said_to_add_or_not_keeps_its_keys_where_nothing_is_beneath_them() {
 fn a_moment_is_held_to_a_thousandth_of_a_second() {
     assert_eq!(moves_to(0.123_456), 0.123);
     assert_eq!(thousandths(moves_to(0.123_456)), 123);
+}
+
+fn piece(name: &str) -> Whose {
+    Whose::Piece(name.to_owned())
+}
+
+fn figure() -> Rig {
+    let shown = |name: &str, first| PictureOfAPiece {
+        name: name.to_owned(),
+        first,
+        rows: 1,
+    };
+
+    Rig {
+        joints: vec![Joint {
+            name: ARM.to_owned(),
+            under: None,
+            rows: rows_of(&glam::Affine3A::IDENTITY),
+        }],
+        skins: vec![Skin {
+            joints: vec![0, 0],
+            into_the_joints: vec![rows_of(&glam::Affine3A::IDENTITY); 2],
+        }],
+        pieces: vec![Piece {
+            name: HAND.to_owned(),
+            joint: 0,
+            order: 4,
+            pictures: vec![shown(PICTURE_AT_REST, 0), shown("open", 1)],
+        }],
+        ..Rig::default()
+    }
+}
+
+fn swapping() -> MadeClip {
+    let mut clip = keyed();
+
+    swaps_an_order(&mut clip, HAND, 0.5, 9);
+    swaps_a_picture(&mut clip, HAND, 1.0, "open");
+
+    clip
+}
+
+#[test]
+fn a_piece_wears_what_its_last_key_says_and_what_it_does_at_rest_where_none_does() {
+    let rig = figure();
+    let clip = swapping();
+
+    let worn = |clip: &MadeClip, at| wears_at(clip, &rig, HAND, at);
+    let wears = |order, picture: &str| Wears {
+        order,
+        picture: picture.to_owned(),
+    };
+
+    assert_eq!(worn(&keyed(), 1.0), wears(4, PICTURE_AT_REST));
+    assert_eq!(worn(&clip, 0.0), wears(9, "open"));
+    assert_eq!(worn(&clip, 1.9), wears(9, "open"));
+    assert_eq!(
+        pictures_of(&rig, HAND),
+        [PICTURE_AT_REST, "open", NO_PICTURE]
+    );
+}
+
+#[test]
+fn a_key_of_a_piece_holds_until_the_next_and_is_never_eased() {
+    let mut clip = swapping();
+
+    eases_keys(&mut clip, &Whose::All, 1000, Onward::Eases(Curve::In));
+
+    let shows = clip.pieces[HAND].keys(Swapped::Picture);
+
+    assert_eq!(shows.get(0).map(|key| key.goes), Some(Onward::Holds));
+    assert_eq!(moments_of(&clip, &piece(HAND)), [0.5, 1.0]);
+    assert_eq!(moments_of(&clip, &Whose::All), [0.0, 0.5, 1.0, 1.5]);
+    assert_eq!(moments_of(&clip, &of(HAND)), [0.0; 0]);
+}
+
+#[test]
+fn a_key_set_of_a_piece_keeps_what_it_wears_of_what_is_keyed_and_of_all_where_nothing_is() {
+    let rig = figure();
+    let mut of_nothing = keyed();
+    let mut of_an_order = keyed();
+
+    swaps_an_order(&mut of_an_order, HAND, 0.0, 7);
+    wears_on(&mut of_nothing, &rig, HAND, 0.3);
+    wears_on(&mut of_an_order, &rig, HAND, 0.3);
+
+    let kept =
+        |clip: &MadeClip| Swapped::ALL.map(|swapped| clip.pieces[HAND].keys(swapped).count());
+
+    assert_eq!(kept(&of_nothing), [1, 1]);
+    assert_eq!(kept(&of_an_order), [2, 0]);
+    assert_eq!(wears_at(&of_an_order, &rig, HAND, 1.0).order, 7);
+}
+
+#[test]
+fn keys_of_a_piece_are_moved_copied_put_down_and_removed_as_a_joints_are() {
+    let mut clip = swapping();
+
+    moves_keys(&mut clip, &piece(HAND), 500, 1.0);
+
+    assert_eq!(moments_of(&clip, &piece(HAND)), [1.0]);
+
+    let copied = copied_from(&clip, &piece(HAND), 1000).expect("keys");
+    let read = MadeClip::read(&copied.written()).expect("a clip");
+
+    pastes_keys(&mut clip, &read, 1.7, None);
+
+    assert!(copied.joints.is_empty());
+    assert_eq!(moments_of(&clip, &piece(HAND)), [1.0, 1.7]);
+
+    removes_keys(&mut clip, &piece(HAND), 1000);
+    removes_keys(&mut clip, &Whose::All, 1700);
+
+    assert!(clip.pieces.is_empty());
+    assert_eq!(clip.joints, keyed().joints);
+}
+
+#[test]
+fn a_clip_sped_up_keeps_the_swaps_of_its_pieces_at_the_same_moment_of_what_it_came_of() {
+    let mut clip = MadeClip::from_a_clip("walk");
+
+    swaps_a_picture(&mut clip, HAND, 1.0, "open");
+    takes_otherwise(&mut clip, |taken| taken.pace = 2.0);
+
+    assert_eq!(moments_of(&clip, &piece(HAND)), [0.5]);
+}
+
+#[test]
+fn either_a_joint_or_a_piece_is_stood_on_and_never_both() {
+    let mut clipping = Clipping::default();
+
+    clipping.stands_on(&of(ARM));
+    clipping.stands_on(&piece(HAND));
+
+    assert!(clipping.is_stood_on(&piece(HAND)));
+    assert!(!clipping.is_stood_on(&of(ARM)));
+    assert_eq!(clipping.whose_keys_are_set(), Some(piece(HAND)));
+
+    clipping.stands_on(&of(ARM));
+
+    assert_eq!(clipping.whose_keys_are_set(), Some(of(ARM)));
+
+    clipping.stands_on_nothing();
+
+    assert_eq!(clipping.whose_keys_are_set(), None);
 }

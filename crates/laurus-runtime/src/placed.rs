@@ -11,13 +11,14 @@ use bevy_ecs::{
 use laurus_physics::{Body, Breaks, Cloth, Shard, Walker};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{
-    FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tide, Tilemap, Water,
+    Figure, FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tide, Tilemap, Water,
 };
 
 use crate::{
     along::Shown,
     breaking::flat::Asunder,
     cloths::Draped,
+    figures::CutOut,
     hidden::OutOfSight,
     meanings::{Coloured, as_meant},
     models::{Dressing, Guise, Models, broken::LookedThrough},
@@ -38,7 +39,7 @@ type Showing<'a> = (
     &'a Standing,
     Option<&'a Posture>,
     Option<&'a Static>,
-    (Dressing<'a>, Option<&'a Draped>),
+    (Dressing<'a>, Option<&'a Draped>, Option<&'a Figure>),
 );
 type MayStandOtherwise = (
     Entity,
@@ -52,7 +53,7 @@ type MayStandOtherwise = (
         Option<Ref<'static, LookedThrough>>,
     ),
     Option<Ref<'static, Shard>>,
-    Option<Ref<'static, Draped>>,
+    (Option<Ref<'static, Draped>>, Option<Ref<'static, Figure>>),
 );
 type Sheets<'a> = (
     &'a Terrains,
@@ -68,6 +69,11 @@ type Asked = (
     Query<'static, 'static, Entity, Shows>,
     Hanging<'static, 'static>,
 );
+
+enum StandOtherwise {
+    All,
+    These(Vec<Entity>),
+}
 
 struct Asking {
     of: WorldId,
@@ -85,6 +91,7 @@ struct InThePlane<P: Component> {
 pub struct LaidFlat<'a> {
     pub sprites: &'a Sprites,
     pub shapes: &'a Shapes,
+    pub is_flat: bool,
 }
 
 #[derive(Default)]
@@ -92,6 +99,8 @@ pub struct Placed {
     placings: Placings,
     asking: Option<Asking>,
     models: EntityHashMap<Vec<u32>>,
+    figures_among: EntityHashMap<f64>,
+    is_flat: bool,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
     along: BTreeMap<(Entity, u64), (u64, Vec<u32>)>,
@@ -239,7 +248,11 @@ impl Placed {
         entities: &mut Entities,
         models: &Models,
         (terrains, waters, rivers, screens): Sheets<'_>,
-        LaidFlat { sprites, shapes }: LaidFlat<'_>,
+        LaidFlat {
+            sprites,
+            shapes,
+            is_flat,
+        }: LaidFlat<'_>,
     ) {
         let of = entities.id();
 
@@ -247,7 +260,9 @@ impl Placed {
             *self = Self::default();
         }
 
-        self.follow_the_models(entities, models);
+        let stand_otherwise = self.figures_that_stand_otherwise(sprites.among(), is_flat);
+
+        self.follow_the_models(entities, models, stand_otherwise);
         self.follow_the_sheets(entities, (terrains, waters, rivers, screens));
         self.sprites.follow(
             entities,
@@ -315,7 +330,38 @@ impl Placed {
         }
     }
 
-    fn follow_the_models(&mut self, entities: &mut Entities, models: &Models) {
+    fn figures_that_stand_otherwise(
+        &mut self,
+        among: &EntityHashMap<f64>,
+        is_flat: bool,
+    ) -> StandOtherwise {
+        if mem::replace(&mut self.is_flat, is_flat) != is_flat {
+            self.figures_among.clone_from(among);
+
+            return StandOtherwise::All;
+        }
+
+        let moved = |entity: &&Entity| self.figures_among.get(*entity) != among.get(*entity);
+        let otherwise = self
+            .figures_among
+            .keys()
+            .filter(|entity| !among.contains_key(*entity))
+            .chain(among.keys().filter(moved))
+            .filter(|entity| self.models.contains_key(*entity))
+            .copied()
+            .collect();
+
+        self.figures_among.clone_from(among);
+
+        StandOtherwise::These(otherwise)
+    }
+
+    fn follow_the_models(
+        &mut self,
+        entities: &mut Entities,
+        models: &Models,
+        stand_otherwise: StandOtherwise,
+    ) {
         let changes = models.changes();
 
         let mut asking = self.asking.take().unwrap_or_else(|| Asking {
@@ -343,7 +389,7 @@ impl Placed {
             cloths,
             (breaking, looked_through),
             shards,
-            draped,
+            (draped, figures),
         ) in may_stand_otherwise
             .contiguous_iter()
             .expect("parts stand in tables")
@@ -358,6 +404,7 @@ impl Placed {
                 looked_through.map(Rows::changed_among).unzip();
             let (shards, are_shards) = shards.map(Rows::changed_among).unzip();
             let (draped, are_draped) = draped.map(Rows::changed_among).unzip();
+            let (figures, are_figured) = figures.map(Rows::changed_among).unzip();
 
             let changed = [
                 are_dressed,
@@ -369,6 +416,7 @@ impl Placed {
                 are_looked_through.flatten(),
                 are_shards.flatten(),
                 are_draped.flatten(),
+                are_figured.flatten(),
             ];
 
             if changed.iter().all(Option::is_none) {
@@ -391,6 +439,7 @@ impl Placed {
                         shards.map(|shards| &shards[row]),
                     ),
                     draped.map(|draped| &draped[row]),
+                    figures.map(|figures| &figures[row]),
                 );
 
                 self.shows(
@@ -421,7 +470,12 @@ impl Placed {
             }
         }
 
-        if are_dressed_otherwise {
+        let these = match stand_otherwise {
+            StandOtherwise::All => None,
+            StandOtherwise::These(these) => (!are_dressed_otherwise).then_some(these),
+        };
+
+        if these.as_ref().is_none_or(|these| !these.is_empty()) {
             let mut all = entities.query_filtered::<Showing<'_>, Without<OutOfSight>>();
 
             let mut hanging = SystemState::<Hanging<'static, 'static>>::new(entities);
@@ -430,8 +484,21 @@ impl Placed {
                 .get(entities)
                 .expect("a query that only reads a world");
 
-            for one in all.iter(entities) {
-                self.shows(one, &hanging, models);
+            match these {
+                None => {
+                    for one in all.iter(entities) {
+                        self.shows(one, &hanging, models);
+                    }
+                }
+
+                Some(these) => {
+                    for one in these
+                        .into_iter()
+                        .filter_map(|entity| all.get(entities, entity).ok())
+                    {
+                        self.shows(one, &hanging, models);
+                    }
+                }
             }
         }
 
@@ -462,7 +529,7 @@ impl Placed {
 
     fn shows(
         &mut self,
-        (entity, model, standing, posture, still, (dressing, draped)): Showing<'_>,
+        (entity, model, standing, posture, still, (dressing, draped, part)): Showing<'_>,
         hanging: &Hanging<'_, '_>,
         models: &Models,
     ) {
@@ -479,13 +546,18 @@ impl Placed {
         };
 
         let whose = entity.index_u32();
+        let cut_out = CutOut {
+            part,
+            among: self.figures_among.get(&entity).copied(),
+            is_flat: self.is_flat,
+        };
 
         match draped.and_then(|draped| held.hung(whose, model, draped)) {
             Some(hung) => self.placings.stand_as(slots, hung),
 
             None => self.placings.stand_as(
                 slots,
-                held.stood(whose, model, standing, posture, (stillness, shard)),
+                held.stood(whose, model, standing, posture, (stillness, shard, cut_out)),
             ),
         }
 

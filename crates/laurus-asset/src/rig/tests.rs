@@ -31,6 +31,7 @@ fn clip(name: &str, tracks: Vec<Track>) -> Clip {
         tracks,
         weighings: Vec::new(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
     }
 }
 
@@ -72,6 +73,7 @@ fn arm() -> Rig {
         morphs: Vec::new(),
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     }
 }
 
@@ -154,6 +156,7 @@ fn a_clip_holds_its_ends_and_is_read_as_its_keys_say() {
             morphs: Vec::new(),
             dials: Vec::new(),
             skulls: Vec::new(),
+            pieces: Vec::new(),
         };
 
         rig.stands(&[playing(0, at, 1.0)])[0].translation.x
@@ -196,6 +199,7 @@ fn turns_go_the_short_way_round() {
         morphs: Vec::new(),
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     };
 
     let halfway = rig.stands(&[playing(0, 0.5, 1.0)])[0];
@@ -579,6 +583,7 @@ fn turning() -> Rig {
         morphs: Vec::new(),
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     }
 }
 

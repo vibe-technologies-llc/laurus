@@ -185,6 +185,14 @@ impl Rig {
         }
     }
 
+    fn any_side_of(&self, ahead: Vec3) -> Vec3 {
+        let within_its_plane = (!self.pieces.is_empty())
+            .then(|| Vec3::Z.cross(ahead).try_normalize())
+            .flatten();
+
+        within_its_plane.unwrap_or_else(|| ahead.any_orthonormal_vector())
+    }
+
     fn side_it_bends_at_rest(&self, stands: &[Affine3A], bones: [usize; 3]) -> Option<Vec3> {
         let rest = self.hung_together(self.rest());
 
@@ -310,7 +318,7 @@ impl Rig {
                 Some(side.reject_from_normalized(ahead))
             })
             .and_then(Vec3::try_normalize)
-            .unwrap_or_else(|| ahead.any_orthonormal_vector());
+            .unwrap_or_else(|| self.any_side_of(ahead));
         let aside = toward.map_or(aside, |toward| {
             pointed_toward(aside, toward - from, ahead, upper, share)
         });

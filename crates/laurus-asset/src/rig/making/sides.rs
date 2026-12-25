@@ -5,6 +5,7 @@ use glam::{Quat, Vec3};
 use super::super::Rig;
 
 const LEFT_AND_RIGHT: [[&str; 2]; 3] = [["left", "right"], ["Left", "Right"], ["LEFT", "RIGHT"]];
+const LEAST_APART_WHEN_SEEN_FROM_THE_FRONT: f32 = 0.25;
 const L_AND_R: [[char; 2]; 2] = [['l', 'r'], ['L', 'R']];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,6 +21,7 @@ pub struct BothSides {
     pub(super) across: Across,
     joints: Vec<usize>,
     morphs: Vec<usize>,
+    pieces: Vec<usize>,
 }
 
 impl Across {
@@ -141,6 +143,21 @@ fn paired(names: &[&str], may_be: impl Fn(usize, usize) -> bool) -> Vec<usize> {
     sides
 }
 
+impl Rig {
+    fn is_drawn_from_its_side(&self, apart: Vec3) -> bool {
+        let heights = self
+            .stands(&[])
+            .into_iter()
+            .map(|stand| stand.translation.y);
+        let [lowest, highest] = heights.fold([f32::MAX, f32::MIN], |[lowest, highest], height| {
+            [lowest.min(height), highest.max(height)]
+        });
+
+        !self.pieces.is_empty()
+            && apart.x < (highest - lowest) * LEAST_APART_WHEN_SEEN_FROM_THE_FRONT
+    }
+}
+
 impl BothSides {
     pub(super) fn of(rig: &Rig, said: &BTreeMap<String, String>) -> Self {
         let names: Vec<&str> = rig.joints.iter().map(|joint| joint.name.as_str()).collect();
@@ -170,8 +187,15 @@ impl BothSides {
             .map(|(one, other)| (stands[one].translation - stands[*other].translation).abs())
             .fold(Vec3::ZERO, |all, apart| all + Vec3::from(apart));
 
+        let pieces: Vec<&str> = rig.pieces.iter().map(|piece| piece.name.as_str()).collect();
+
         Self {
-            across: Across::the_way_they_lie(apart),
+            across: if rig.is_drawn_from_its_side(apart) {
+                Across::Z
+            } else {
+                Across::the_way_they_lie(apart)
+            },
+            pieces: paired(&pieces, |_, _| true),
             morphs: paired(&morphs, |one, other| {
                 rig.morphs[one].joint == rig.morphs[other].joint
             }),
@@ -185,6 +209,10 @@ impl BothSides {
 
     pub(super) fn morph(&self, of: usize) -> usize {
         self.morphs.get(of).copied().unwrap_or(of)
+    }
+
+    pub(in crate::rig) fn piece(&self, of: usize) -> usize {
+        self.pieces.get(of).copied().unwrap_or(of)
     }
 
     pub fn pairs(&self) -> impl Iterator<Item = [usize; 2]> {

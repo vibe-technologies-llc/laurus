@@ -6,10 +6,12 @@ use std::{
 };
 
 use glam::{EulerRot, Quat, Vec3};
-use laurus_asset::{Clip, Keys as KeysOfATrack, LaidKeys, Rig, Stance, Stretch, files};
+use laurus_asset::{
+    Clip, Keys as KeysOfATrack, LaidKeys, Rig, Stance, Stretch, Swapping, Swaps, files,
+};
 use laurus_scene::{
-    Began, Channel, Curve, Keyed, Keys, MadeClip, MarkOfAClip, Onward, TakenFrom,
-    folder_of_the_clips_of, name_of_a_made_clip,
+    Began, Channel, Curve, Keyed, KeyedPiece, Keys, MadeClip, MarkOfAClip, Onward, Swapped,
+    TakenFrom, folder_of_the_clips_of, name_of_a_made_clip,
 };
 
 use crate::{
@@ -26,10 +28,17 @@ const MOST_MOMENTS_OF_A_CLIP: f64 = (1 << 20) as f64;
 pub type OrWhyNot<T> = std::result::Result<Arc<T>, Arc<Error>>;
 pub type HeldOver = BTreeMap<String, Option<Arc<MadeClip>>>;
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Unworn {
+    pub piece: String,
+    pub picture: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Made {
     pub clip: Clip,
     pub gone: BTreeSet<String>,
+    pub unworn: BTreeSet<Unworn>,
 }
 
 #[derive(Clone, Debug)]
@@ -290,6 +299,82 @@ fn begun_as(
     Ok(clip)
 }
 
+fn swapped_by<T>(
+    keys: &Keys,
+    lasts: f64,
+    understood: impl Fn(&Keyed) -> Option<T>,
+) -> Option<(Vec<f32>, Vec<T>)> {
+    let mut sampled = Sampled {
+        seconds: Vec::new(),
+        values: Vec::new(),
+    };
+
+    for key in keys.iter() {
+        if key.at > lasts && !sampled.seconds.is_empty() {
+            break;
+        }
+
+        if let Some(is) = understood(&key.is) {
+            sampled.takes(key.at.min(lasts), is);
+        }
+    }
+
+    (!sampled.seconds.is_empty()).then_some((sampled.seconds, sampled.values))
+}
+
+fn swaps_a_piece(
+    clip: &mut Clip,
+    rig: &Rig,
+    (name, keyed): (&str, &KeyedPiece),
+) -> BTreeSet<Unworn> {
+    let Some(at) = rig.piece_named(name) else {
+        return BTreeSet::from([Unworn {
+            piece: name.to_owned(),
+            picture: None,
+        }]);
+    };
+
+    let lasts = f64::from(clip.seconds);
+    let piece = &rig.pieces[at];
+
+    let orders = swapped_by(&keyed.order, lasts, |is| match is {
+        Keyed::Number(order) => Some(*order as i32),
+        Keyed::Flag(_) | Keyed::Three(_) | Keyed::Text(_) => None,
+    })
+    .map(|(seconds, keys)| (seconds, Swaps::Orders(keys)));
+
+    let pictures = swapped_by(&keyed.shows, lasts, |is| match is {
+        Keyed::Text(picture) => piece.picture_named(picture),
+        Keyed::Flag(_) | Keyed::Number(_) | Keyed::Three(_) => None,
+    })
+    .map(|(seconds, keys)| (seconds, Swaps::Pictures(keys)));
+
+    for (seconds, swaps) in [orders, pictures].into_iter().flatten() {
+        clip.swappings.retain(|before| {
+            before.piece as usize != at
+                || mem::discriminant(&before.swaps) != mem::discriminant(&swaps)
+        });
+        clip.swappings.push(Swapping {
+            piece: at as u32,
+            seconds,
+            swaps,
+        });
+    }
+
+    keyed
+        .keys(Swapped::Picture)
+        .iter()
+        .filter_map(|key| match &key.is {
+            Keyed::Text(picture) if piece.picture_named(picture).is_none() => Some(Unworn {
+                piece: name.to_owned(),
+                picture: Some(picture.to_string()),
+            }),
+
+            _ => None,
+        })
+        .collect()
+}
+
 pub fn made(
     name: &str,
     of: &MadeClip,
@@ -322,6 +407,12 @@ pub fn made(
         }
     }
 
+    let unworn = of
+        .pieces
+        .iter()
+        .flat_map(|(piece, keyed)| swaps_a_piece(&mut clip, own, (piece, keyed)))
+        .collect();
+
     let travels = own.joint_named(&of.travels);
 
     if travels.is_none() && !of.travels.is_empty() {
@@ -336,7 +427,7 @@ pub fn made(
         });
     }
 
-    Ok(Made { clip, gone })
+    Ok(Made { clip, gone, unworn })
 }
 
 fn are_one(was: &Option<Arc<MadeClip>>, is: &Option<Arc<MadeClip>>) -> bool {
@@ -434,7 +525,7 @@ impl FilesOfClips {
 }
 
 impl ClipsOfAModel {
-    pub(super) fn of(
+    pub(crate) fn of(
         model: &str,
         as_it_came: Arc<Rig>,
         written: BTreeMap<String, OrWhyNot<MadeClip>>,
@@ -500,15 +591,15 @@ impl ClipsOfAModel {
         }
     }
 
-    pub(super) fn lays(&mut self, over: &HeldOver) {
+    pub(crate) fn lays(&mut self, over: &HeldOver) {
         let there_are = self.there_are(over);
 
         self.over.clone_from(over);
 
-        let mut before = mem::take(&mut self.laid);
+        let mut laid_before = mem::take(&mut self.laid);
 
         for (name, of) in there_are {
-            let was = before.remove(&name);
+            let was = laid_before.remove(&name);
 
             if let Some(was) = &was
                 && (Arc::ptr_eq(&was.of, &of) || was.of == of)
@@ -528,11 +619,11 @@ impl ClipsOfAModel {
                 continue;
             }
 
-            let gone_before = was.and_then(|was| Some(was.is.ok()?.gone.clone()));
+            let before = was.and_then(|was| was.is.ok());
             let is = self.made(&name, &of);
 
             if let Ok(made) = &is
-                && gone_before.as_ref() != Some(&made.gone)
+                && before.as_ref().map(|before| &before.gone) != Some(&made.gone)
                 && !made.gone.is_empty()
             {
                 tracing::warn!(
@@ -540,6 +631,19 @@ impl ClipsOfAModel {
                     clip = name,
                     joints = ?made.gone,
                     "a clip keys joints its model does not have, and they are passed over"
+                );
+            }
+
+            if let Ok(made) = &is
+                && before.as_ref().map(|before| &before.unworn) != Some(&made.unworn)
+                && !made.unworn.is_empty()
+            {
+                tracing::warn!(
+                    model = self.model,
+                    clip = name,
+                    pieces = ?made.unworn,
+                    "a clip swaps pieces or pictures its model does not have, and they are \
+                     passed over"
                 );
             }
 
@@ -585,7 +689,7 @@ impl ClipsOfAModel {
             })
     }
 
-    pub(super) fn rig(&self) -> Arc<Rig> {
+    pub(crate) fn rig(&self) -> Arc<Rig> {
         let mut made = self
             .laid
             .values()

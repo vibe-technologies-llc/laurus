@@ -1,7 +1,7 @@
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use super::{
-    Began, Channel, KeyedJoint, LONGEST_CLIP, MadeClip, file_of_a_made_clip,
+    Began, Channel, KeyedJoint, KeyedPiece, LONGEST_CLIP, MadeClip, file_of_a_made_clip,
     folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
 };
 use crate::{
@@ -38,6 +38,10 @@ turn = """
 [joints.hips]
 place = "0 0 0.9 0 hold\n0.5 0 1 0"
 size = "0 1 1 1"
+
+[pieces."far hand"]
+order = "0 -3\n0.5 12 hold"
+shows = "0 \"open\"\n0.5 \"itself\""
 
 [[marks]]
 seconds = 0.25
@@ -201,4 +205,72 @@ fn a_joint_without_keys_says_so() {
     *keyed.keys_mut(Channel::Size) = Keys::read("0 1 1 1").expect("a key");
 
     assert!(!keyed.has_no_keys());
+}
+
+#[test]
+fn a_clip_from_before_there_were_pieces_reads_and_is_written_as_it_was() {
+    let of_a_model = MadeClip {
+        pieces: BTreeMap::new(),
+        ..MadeClip::read(CHANGED).expect("a clip")
+    };
+
+    let written = of_a_model.written();
+
+    assert!(!written.contains("pieces"));
+    assert_eq!(MadeClip::read(&written).expect("the same clip"), of_a_model);
+}
+
+#[test]
+fn what_a_piece_is_swapped_for_is_a_whole_order_or_the_name_of_a_picture() {
+    let clip = MadeClip::read(CHANGED).expect("a clip");
+    let hand = &clip.pieces["far hand"];
+
+    assert_eq!(
+        hand.order.iter().map(|key| key.at).collect::<Vec<_>>(),
+        [0.0, 0.5]
+    );
+    assert!(!hand.has_no_keys() && KeyedPiece::default().has_no_keys());
+
+    let unkeyed = |text: &str| match refused(&format!("lasts = 1\npieces.hand.{text}")) {
+        Error::PieceUnkeyed {
+            piece,
+            swapped,
+            why,
+        } if piece == "hand" => (swapped, why),
+        other => panic!("{other}"),
+    };
+
+    for order in ["0 1\\n0.5 1.5", "0 1\\n0.5 1001", "0 1\\n0.5 -1001"] {
+        assert_eq!(
+            unkeyed(&format!("order = \"{order}\"")),
+            ("order", Unkeyed::NotAnOrder { line: 2 }),
+            "{order}"
+        );
+    }
+
+    assert_eq!(
+        unkeyed("order = '0 \"open\"'"),
+        ("order", Unkeyed::NotAnOrder { line: 1 })
+    );
+    assert_eq!(
+        unkeyed("shows = '0 3'"),
+        ("shows", Unkeyed::NotAPicture { line: 1 })
+    );
+    assert_eq!(
+        unkeyed("shows = '0 \"\"'"),
+        ("shows", Unkeyed::NotAPicture { line: 1 })
+    );
+    assert!(matches!(
+        refused("lasts = 1\npieces = 3"),
+        Error::SaysWrong { key: "pieces", .. }
+    ));
+
+    let crowd: String = (0..=64)
+        .map(|piece| format!("pieces.p{piece}.order = \"0 1\"\n"))
+        .collect();
+
+    assert!(matches!(
+        refused(&format!("lasts = 1\n{crowd}")),
+        Error::SaysWrong { key: "pieces", .. }
+    ));
 }

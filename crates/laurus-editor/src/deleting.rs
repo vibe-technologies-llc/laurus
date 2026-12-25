@@ -125,6 +125,10 @@ fn paths_changed_and_not_saved(document: &Document, shelves: &Shelves) -> Vec<Pa
         .changed_rules()
         .into_iter()
         .map(|drafted| drafted.stands.path);
+    let figures = document
+        .changed_figures()
+        .into_iter()
+        .map(|drafted| drafted.stands.path);
 
     clips
         .chain(pictures)
@@ -132,6 +136,7 @@ fn paths_changed_and_not_saved(document: &Document, shelves: &Shelves) -> Vec<Pa
         .chain(effects)
         .chain(shared)
         .chain(rules)
+        .chain(figures)
         .map(|path| absolute(&path).unwrap_or(path))
         .collect()
 }

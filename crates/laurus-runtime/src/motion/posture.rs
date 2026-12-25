@@ -15,7 +15,7 @@ use bevy_ecs::{
     entity::Entity,
 };
 use glam::{Affine3A, Quat, Vec3};
-use laurus_asset::{Above, Carried, Clip, Gone, Playing, Rig};
+use laurus_asset::{Above, Carried, Clip, Gone, Playing, Rig, WornByAPiece};
 use laurus_render::Pose;
 
 use self::choosing::{Choice, clip_after};
@@ -248,6 +248,7 @@ pub struct Posture {
     weights: Vec<f32>,
     has_weighed: Vec<bool>,
     dials: Vec<f32>,
+    worn: Vec<WornByAPiece>,
     is_trodden: bool,
     inertia: Option<Inertia>,
     nudges: Nudges,
@@ -577,12 +578,13 @@ impl Layer {
 }
 
 impl Posture {
-    pub(super) fn of(file: &str, rig: &Arc<Rig>) -> Self {
+    pub(crate) fn of(file: &str, rig: &Arc<Rig>) -> Self {
         Self {
             file: file.to_owned(),
             rig: Arc::clone(rig),
             moves: Arc::clone(rig),
             dials: rig.dials_at_rest(),
+            worn: rig.worn_at_rest(),
             ..Self::default()
         }
     }
@@ -642,6 +644,10 @@ impl Posture {
     }
 
     fn poses_of(&self, stands: &[Affine3A]) -> Vec<Pose> {
+        if !self.rig.pieces.is_empty() {
+            return Vec::new();
+        }
+
         (0..self.rig.skins.len())
             .map(|skin| Pose::of(self.rig.bends(skin, stands)))
             .collect()
@@ -1942,7 +1948,7 @@ impl Posture {
             return false;
         }
 
-        let is_turned = self.is_turned(over);
+        let is_turned = self.is_turned(over) | self.is_worn_otherwise(over);
 
         if self.rig.morphs.is_empty() {
             return is_turned;
@@ -1984,6 +1990,18 @@ impl Posture {
 
         self.dials = said;
         is_turned
+    }
+
+    fn is_worn_otherwise(&mut self, over: &[LaidOver]) -> bool {
+        if self.worn.is_empty() {
+            return false;
+        }
+
+        let worn = self.moves.worn_under(&self.playing(), &all_above(over));
+        let is_worn_otherwise = self.worn != worn;
+
+        self.worn = worn;
+        is_worn_otherwise
     }
 
     pub(super) fn stands(
@@ -2126,6 +2144,10 @@ impl Posture {
 
             self.passed_over.insert(joint.to_owned());
         }
+    }
+
+    pub fn worn(&self) -> &[WornByAPiece] {
+        &self.worn
     }
 
     pub fn dials(&self) -> &[f32] {

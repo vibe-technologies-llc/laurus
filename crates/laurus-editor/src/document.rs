@@ -28,7 +28,7 @@ use std::{
     },
 };
 
-use laurus_asset::{Heights, Rules};
+use laurus_asset::{Figure, Heights, Rules};
 pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
@@ -91,7 +91,7 @@ pub struct Hand(pub u64);
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
 type Listed = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
-pub type TimesChanged = [u64; 9];
+pub type TimesChanged = [u64; 10];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Errand {
@@ -163,6 +163,7 @@ pub struct Kept {
     pub stories: Vec<Drafted<StoryFile>>,
     pub casts: Vec<Drafted<CastFile>>,
     pub rules: Vec<Drafted<Rules>>,
+    pub figures: Vec<Drafted<Figure>>,
     pub prefabs: Vec<Drafted<String>>,
     pub called: Vec<[Id; 2]>,
 }
@@ -301,6 +302,10 @@ impl Editing<'_> {
 
     pub fn has_rules_say(&mut self, file: &str, says: &Rules) {
         self.own_before.rules(self.own, file, says);
+    }
+
+    pub fn has_a_figure_say(&mut self, file: &str, says: &Figure) {
+        self.own_before.figure(self.own, file, says);
     }
 
     pub fn has_shared_values_say(&mut self, file: &str, says: &SharedFile) {
@@ -542,6 +547,7 @@ impl Document {
             self.own.stories.times_changed(),
             self.own.casts.times_changed(),
             self.own.rules.times_changed(),
+            self.own.figures.times_changed(),
         ]
     }
 
@@ -692,6 +698,28 @@ impl Document {
         says: &Rules,
     ) {
         self.edit(named, hand, |editing| editing.has_rules_say(file, says));
+    }
+
+    pub fn figure(&self, file: &str) -> Option<&Figure> {
+        self.own.figures.now(file)
+    }
+
+    pub fn figures(&self) -> impl Iterator<Item = Stands> + '_ {
+        self.own.figures.stand()
+    }
+
+    pub fn takes_in_a_figure(&mut self, stands: &Stands) -> Result<()> {
+        self.own.figures.takes_in(stands)
+    }
+
+    pub fn has_a_figure_say(
+        &mut self,
+        named: &'static str,
+        hand: Option<Hand>,
+        file: &str,
+        says: &Figure,
+    ) {
+        self.edit(named, hand, |editing| editing.has_a_figure_say(file, says));
     }
 
     pub fn story(&self, file: &str) -> Option<&StoryFile> {
@@ -1693,6 +1721,7 @@ impl Document {
             stories,
             casts,
             rules,
+            figures,
             ..
         }: &Kept,
         drafts: &Merged,
@@ -1749,6 +1778,10 @@ impl Document {
                 editing.has_rules_say(&stands.file, says);
             }
 
+            for Drafted { stands, says } in figures {
+                editing.has_a_figure_say(&stands.file, says);
+            }
+
             for (path, says) in drafts.says() {
                 editing.has_a_prefab_say(path, says);
             }
@@ -1785,6 +1818,10 @@ impl Document {
 
     pub fn changed_rules(&self) -> Vec<Drafted<Rules>> {
         self.own.rules.changed()
+    }
+
+    pub fn changed_figures(&self) -> Vec<Drafted<Figure>> {
+        self.own.figures.changed()
     }
 
     pub fn changed_casts(&self) -> Vec<Drafted<CastFile>> {
@@ -1855,6 +1892,10 @@ impl Document {
 
         for drafted in &kept.rules {
             self.own.rules.takes_up(drafted)?;
+        }
+
+        for drafted in &kept.figures {
+            self.own.figures.takes_up(drafted)?;
         }
 
         self.prefab_drafts.takes_up(&drafts);

@@ -4,7 +4,7 @@ use laurus_scene::{Channel, MadeClip};
 
 use super::{Hand, STREET, Scratch};
 use crate::{
-    clipping::{adds_a_mark, sets_a_key},
+    clipping::{adds_a_mark, sets_a_key, swaps_a_picture, swaps_an_order},
     document::{Among, Document, Kept},
     error::Error,
 };
@@ -156,6 +156,25 @@ fn what_was_written_elsewhere_of_a_clip_is_taken_up_beside_what_was_changed_here
 }
 
 #[test]
+fn pieces_swapped_here_and_elsewhere_are_both_kept() {
+    let (scratch, mut document, clip) = with_one_written("clip-pieces");
+    let with_the_hand = |clip: &MadeClip| {
+        let mut swapped = clip.clone();
+
+        swaps_a_picture(&mut swapped, "hand", 0.5, "open");
+        swapped
+    };
+    let mut theirs = clip.clone();
+
+    swaps_an_order(&mut theirs, "head", 0.25, 7);
+    becomes(&mut document, None, Some(Arc::new(with_the_hand(&clip))));
+    fs::write(path_of(&scratch), theirs.written()).expect("written elsewhere");
+    document.save().expect("it is saved");
+
+    assert_eq!(on_disk(&scratch), with_the_hand(&theirs));
+}
+
+#[test]
 fn a_broken_clip_is_not_taken_in_and_one_broken_elsewhere_keeps_the_scene_from_being_saved() {
     let (scratch, mut document, clip) = with_one_written("clip-broken");
 
@@ -196,6 +215,7 @@ fn a_clip_left_unsaved_by_a_crash_is_taken_up_again() {
         effects: Vec::new(),
         shared: document.changed_shared_values(),
         rules: document.changed_rules(),
+        figures: document.changed_figures(),
         stories: document.changed_stories(),
         casts: document.changed_casts(),
         prefabs: document.changed_prefabs(),

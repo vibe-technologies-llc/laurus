@@ -68,6 +68,9 @@ a prefab holds it, the inspector edits it and a script finds it by id.
 - **`gaze` turns a joint to see** its own entity or the one `at` names, no further than `most`. **`reach` puts a joint
   there** by bending the two above it. Both come after the clips and feet, every gaze before every reach and then in id
   order (`Bend::comes`), so a hand ends at its place however the back under it was turned.
+- **A figure of cut-out pieces moves by all of this** (*Figures of cut-out pieces* in `2d.md`). Its joints look along X, so a
+  `gaze` on one says `ahead = [1.0, 0.0, 0.0]`. A straight limb of one bends within its plane (`any_side_of`), forward; give an
+  elbow a small `turned` at rest to bend it the other way.
 - **`along` shares a gaze** among the named joints that the seeing one hangs from and itself, each an even share of one
   turn, so `ahead` still points at the thing: the turn is found again from where the shares have carried the seeing joint
   (`turn_to_see_along`). `most`, `share` and `eases_over` work on that whole turn, so nothing more is kept. Other names are
@@ -344,6 +347,9 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
   `lasts`; never as another made clip, so none go round in a ring.
 - **Keys per joint** (`turn`, `place`, `size`, the `Keys` of `cutscenes.md`) replace or, with `adds`, add. A turn goes the
   short way, so more than a half turn needs a key between.
+- **A piece of a figure is keyed under `pieces`** (`KeyedPiece`: `order`, `shows`), keys that hold and never ease or join. They
+  are cut, sped up and mirrored with the rest; a piece or picture that is not there is said once (`Unworn`) and passed over.
+  Without them the file is as it was.
 - **`joins_over` leads the end back to the start**, except the travel and upright turn of the joint that `travels`. `pairs`
   names left and right where names do not.
 - **Its path says what it is of**: `models/fox.clips/leap.toml` is `leap` of `models/fox.glb` (`file_of_a_made_clip`), the
@@ -370,7 +376,7 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 - **It shows the file, nothing worked out** (`Sheet`); joints the model lacks come last, in `WARNING`.
 - **Clips are part of the document** (`document/clips.rs`): edits are deeds with a `Hand`, undone in order with the scene's,
   kept by crash recovery and written when the scene is saved. A second way to save would be one more thing to forget.
-- **Outside writes are merged joint by joint.** A file that is no clip is said so and never written over.
+- **Outside writes are merged joint by joint, and piece by piece.** A file that is no clip is said so and never written over.
 - **Moving a model moves its clips, and undo brings them back** (`with_the_clips_beside`); an unsaved changed clip keeps the
   model where it is.
 - **A drag is worked out from the clip as the press found it** (`changes_the_clip_by_hand`), so keys dragged over stay.
@@ -378,6 +384,8 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 - **Cutting or speeding keeps keys and marks at the same moment of the source** (`takes_otherwise`).
 - **A first key adds in a clip made from another and replaces in one from nothing**; switching rewrites keys to stand the
   same (`is_added_or_not`).
+- **Pieces of a figure are rows below the joints** (`clipping/swapping.rs`): order and picture are set at the playhead, a joint or a
+  piece stood on and never both. A key set of a piece takes what is keyed of it, or both.
 - **Copied keys are a clip in text**, so they paste into any clip and editor.
 
 ## Posing in the view
@@ -388,6 +396,7 @@ chosen joint.
 - **A drag turns a joint or leads it** (`Posed`, `clipping/posing.rs`, `Rig::leads`, `Rig::led`): a hand or foot takes its
   limb and keeps its turn, the hips carry all, any other swings the bone above. A limb is two bones of like length with a
   named opposite, or in one line.
+- **In a flat scene the handles are held to the plane**: a joint turns about Z alone.
 - **It is keyed at the playhead, once a drag**; Escape gives it up.
 - **A click beside every joint lets go of the joint, and only the next is the view's**, or a miss would lose the clip.
 - **`mirrors_the_pose` mirrors the joint and below** (from the hips, the whole), keying only what differs.

@@ -1,6 +1,7 @@
 use std::{
     f64::consts::{PI, TAU},
     iter,
+    path::Path,
 };
 
 use bevy_ecs::{
@@ -10,17 +11,21 @@ use bevy_ecs::{
     system::{Query, Res},
 };
 use glam::{DVec3, Vec3};
+use laurus_core::is_named_as_a_figure;
 use laurus_physics::{Doing, Flattened, Moving, Walker, Walking};
-use laurus_scene::{self as scene, Clock, Kind, Place, Sprite, Standing, truly_standing};
+use laurus_scene::{
+    self as scene, Between, Clock, Kind, Model, Place, Sprite, Standing, truly_standing,
+};
 
 const LEAST_METRES_A_SECOND_FACED: f64 = 0.3;
 const DEGREES_NOT_SEEN: f32 = 0.01;
 const LEAST_SHARE_OF_THE_WAY_ACROSS: f32 = 0.2;
+const TURNED_ROUND: f32 = 180.0;
 
 scene::part! {
-    "heads" => Heads says "Turns what it is on the way the walker above it goes, whichever way that one looks; a sprite of a flat scene is mirrored that way instead, by its own walker, body, vehicle or boat or the one above it." {
-        over: f32 = 0.09, Kind::number(0.0, 10.0, "s"), "How many seconds it takes to turn there, in the main; a sprite is mirrored at once.";
-        faces_left: bool = false, Kind::Flag, "Whether the picture of its sprite was drawn heading left and not right.";
+    "heads" => Heads says "Turns what it is on the way the walker above it goes, whichever way that one looks; a sprite of a flat scene is mirrored that way instead, by its own walker, body, vehicle or boat or the one above it, and a figure of cut-out pieces is turned round at once by the one above it." {
+        over: f32 = 0.09, Kind::number(0.0, 10.0, "s"), "How many seconds it takes to turn there, in the main; a sprite is mirrored and a figure in a flat scene turned at once.";
+        faces_left: bool = false, Kind::Flag, "Whether the picture of its sprite, or its figure, was drawn heading left and not right.";
     }
 }
 
@@ -44,6 +49,16 @@ fn faced_across(walking: Option<&Walking>, moving: Option<&Moving>) -> Option<Ve
         (Some(walking), _) => faced(walking).map(|way| way.as_vec3()),
         (None, moving) => moving.map(|moving| moving.velocity).filter(far_enough),
     }
+}
+
+fn is_turned_round(within: &Standing, way: Vec3, heads: &Heads) -> Option<bool> {
+    let across = (within.turned.transpose() * way.normalize_or_zero()).x;
+
+    (across.abs() >= LEAST_SHARE_OF_THE_WAY_ACROSS).then_some((across < 0.0) != heads.faces_left)
+}
+
+fn is_a_figure(model: &Model) -> bool {
+    is_named_as_a_figure(Path::new(&model.file))
 }
 
 pub fn sprites_are_mirrored_the_way_they_head(
@@ -71,11 +86,58 @@ pub fn sprites_are_mirrored_the_way_they_head(
 
         let stands: Standing =
             truly_standing(entity, |entity| places.get(entity).ok().cloned(), above_it);
-        let across = (stands.turned.transpose() * way.normalize_or_zero()).x;
-        let flips_across = (across < 0.0) != heads.faces_left;
 
-        if across.abs() >= LEAST_SHARE_OF_THE_WAY_ACROSS && sprite.flips_across != flips_across {
+        if let Some(flips_across) = is_turned_round(&stands, way, heads)
+            && sprite.flips_across != flips_across
+        {
             sprite.flips_across = flips_across;
+        }
+    }
+}
+
+pub fn figures_are_turned_round_the_way_they_head(
+    clock: Res<'_, Clock>,
+    flattened: Flattened<'_, '_>,
+    headed: Query<'_, '_, (Entity, &Heads, &Model), Without<Sprite>>,
+    walkers: Query<'_, '_, &Walking>,
+    loose: Query<'_, '_, &Moving, Without<Walker>>,
+    above: Query<'_, '_, &ChildOf>,
+    mut places: Query<'_, '_, (&mut Place, Option<&mut Between>)>,
+) {
+    if clock.is_paused || flattened.plane().is_none() {
+        return;
+    }
+
+    let above_it = |entity| above.get(entity).ok().map(ChildOf::parent);
+
+    for (entity, heads, _) in headed.iter().filter(|(.., model)| is_a_figure(model)) {
+        let Some(way) = above
+            .iter_ancestors(entity)
+            .find_map(|above| faced_across(walkers.get(above).ok(), loose.get(above).ok()))
+        else {
+            continue;
+        };
+
+        let place_of = |entity| places.get(entity).ok().map(|(place, _)| place.clone());
+        let carried = above_it(entity)
+            .map(|above| truly_standing(above, place_of, above_it))
+            .unwrap_or_default();
+
+        let Some(is_turned) = is_turned_round(&carried, way, heads) else {
+            continue;
+        };
+        let bearing = if is_turned { TURNED_ROUND } else { 0.0 };
+
+        let Ok((mut place, between)) = places.get_mut(entity) else {
+            continue;
+        };
+
+        if place.bearing.to_bits() != bearing.to_bits() {
+            place.bearing = bearing;
+
+            if let Some(mut between) = between {
+                between.before.bearing = bearing;
+            }
         }
     }
 }
@@ -83,7 +145,7 @@ pub fn sprites_are_mirrored_the_way_they_head(
 pub fn who_goes_is_headed_there(
     clock: Res<'_, Clock>,
     flattened: Flattened<'_, '_>,
-    headed: Query<'_, '_, (Entity, &Heads, Has<Sprite>)>,
+    headed: Query<'_, '_, (Entity, &Heads, Has<Sprite>, Option<&Model>)>,
     walkers: Query<'_, '_, &Walking>,
     above: Query<'_, '_, &ChildOf>,
     mut places: Query<'_, '_, &mut Place>,
@@ -96,8 +158,8 @@ pub fn who_goes_is_headed_there(
 
     let is_flat = flattened.plane().is_some();
 
-    for (entity, heads, is_a_sprite) in &headed {
-        if is_flat && is_a_sprite {
+    for (entity, heads, is_a_sprite, model) in &headed {
+        if is_flat && (is_a_sprite || model.is_some_and(is_a_figure)) {
             continue;
         }
 

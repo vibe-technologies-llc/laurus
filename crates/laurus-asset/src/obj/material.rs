@@ -152,6 +152,7 @@ impl Map {
             scale: [across, up],
             rotation: 0.0,
             is_held: [self.is_held; 2],
+            is_nearest: false,
         }
     }
 }

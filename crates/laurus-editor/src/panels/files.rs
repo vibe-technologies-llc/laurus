@@ -21,6 +21,7 @@ use crate::{
     aloud::{self, End, Laid, Shown, Thing},
     bench::{Ask, Bench},
     dragging::{Does, Load, Mark, Refused, Would, below_the_rows},
+    figuring::is_a_figure,
     files::{Found, Kind},
     filing::Moving,
     glyph::Icon,
@@ -65,6 +66,7 @@ pub const MAKES_AN_EFFECT: &str = "New effect";
 pub const MAKES_A_STORY: &str = "New story";
 pub const SAYS_WHAT_IS_ASKED: &str = "As it is brought in…";
 pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
+pub const MAKES_A_FIGURE_OF_IT: &str = "New figure of its parts";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
 pub const DELETES_IT: &str = "Delete…";
@@ -1455,6 +1457,22 @@ fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
 
     if found.kind == Kind::Story && ui.button((Icon::Edit.atom(), "Open")).clicked() {
         bench.asks.push(Ask::OpenStory(found.file.clone()));
+    }
+
+    if is_a_figure(&found.file) && ui.button((Icon::Edit.atom(), "Open")).clicked() {
+        bench.asks.push(Ask::OpenFigure(found.file.clone()));
+    }
+
+    if found.kind == Kind::Picture
+        && bench.shelves().is_ok()
+        && ui
+            .button((Icon::Person.atom(), MAKES_A_FIGURE_OF_IT))
+            .on_hover_text(
+                "A file beside the picture with a piece and a joint for each slice, or for each part that stands apart",
+            )
+            .clicked()
+    {
+        bench.makes_a_figure_of(&found.file);
     }
 
     let said = match found.kind {

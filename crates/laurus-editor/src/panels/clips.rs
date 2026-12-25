@@ -14,7 +14,7 @@ use crate::{
     bench::Bench,
     clipping::{
         Chosen, MARKS_A_CLIP, MOVES_KEYS, SETS_KEYS, Sheet, Whose, adds_a_mark, changes_a_mark,
-        in_seconds, moves_keys, moves_to, names_made_of, stands_kept, thousandths,
+        in_seconds, moves_keys, moves_to, names_made_of, stands_kept, thousandths, wears_on,
     },
     document::Hand,
     glyph::Icon,
@@ -32,9 +32,9 @@ use crate::{
 };
 
 pub const STANDS: &str = "Show the model as it is at the playhead";
-pub const SETS_A_KEY: &str = "Set a key of the selected joint at the playhead";
+pub const SETS_A_KEY: &str = "Set a key of the selected joint or piece at the playhead";
 pub const ADDS_A_MARK: &str = "Add a mark at the playhead";
-pub const ONLY_KEYED: &str = "Show only joints with keys";
+pub const ONLY_KEYED: &str = "Show only what has keys";
 pub const MAKES_ONE_FROM_NOTHING: &str = "Make a clip from nothing";
 pub const MAKES_ONE_FROM: &str = "Make one from";
 pub const COPIES_IT: &str = "Make a copy of it";
@@ -206,7 +206,7 @@ impl Clips {
                 }
 
                 let sets = ui
-                    .add_enabled_ui(bench.clipping.joint.is_some(), |ui| {
+                    .add_enabled_ui(bench.clipping.whose_keys_are_set().is_some(), |ui| {
                         look::icon_button(ui, Icon::Key, SETS_A_KEY).on_hover_text(SETS_A_KEY)
                     })
                     .inner
@@ -526,7 +526,7 @@ fn marks_the_playhead(bench: &mut Bench) {
 }
 
 fn sets_keys(bench: &mut Bench, stage: &Stage, at: f64) {
-    let Some(joint) = bench.clipping.joint.clone() else {
+    let Some(whose) = bench.clipping.whose_keys_are_set() else {
         return;
     };
 
@@ -535,11 +535,19 @@ fn sets_keys(bench: &mut Bench, stage: &Stage, at: f64) {
     }
 
     let beneath = bench.beneath_the_keys(stage);
+    let rig = stage
+        .clips_of(&bench.clipping.model)
+        .map(|clips| Arc::clone(clips.as_it_came()));
 
-    bench.changes_the_clip(SETS_KEYS, |clip| {
-        stands_kept(clip, slice::from_ref(&joint), at, beneath.as_ref());
+    bench.changes_the_clip(SETS_KEYS, |clip| match (&whose, &rig) {
+        (Whose::Joint(joint), _) => {
+            stands_kept(clip, slice::from_ref(joint), at, beneath.as_ref());
+        }
+
+        (Whose::Piece(piece), Some(rig)) => wears_on(clip, rig, piece, at),
+        _ => {}
     });
-    bench.chooses_keys(Whose::Joint(joint), at);
+    bench.chooses_keys(whose, at);
     goes_to(bench, at);
 }
 

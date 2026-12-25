@@ -76,6 +76,7 @@ pub enum Refused {
     IsOpen,
     NamedBy(String),
     PlacedHere,
+    LeavesItsPictures,
     DrawnHere,
     ClipsAreChanged,
     HasChangesNotSaved(String),
@@ -216,6 +217,10 @@ impl fmt::Display for Refused {
             Self::NameIsTaken(file) => write!(formatter, "{file} is there already"),
             Self::IsOpen => write!(formatter, "It is open"),
             Self::NamedBy(file) => write!(formatter, "{file} names it and would lose it"),
+            Self::LeavesItsPictures => write!(
+                formatter,
+                "A figure names its pictures from beside them: move the folder they are in"
+            ),
             Self::PlacedHere => write!(formatter, "It is placed in this scene as a prefab"),
             Self::DrawnHere => write!(formatter, "It is drawn in this scene and not saved"),
             Self::ClipsAreChanged => write!(formatter, "Its clips are changed and not saved"),

@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::{BROUGHT, Heights, Rules};
+use laurus_asset::{BROUGHT, Figure, Heights, Rules};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_scene::{
     CastFile, EffectFile, Id, MadeClip, MaterialFile, SharedFile, StoryFile, name_of_a_made_clip,
@@ -24,7 +24,7 @@ const SPARKS: &str = "sparks.toml";
 const VALUES: &str = "values.toml";
 const TALK: &str = "talk.toml";
 const PEOPLE: &str = "people.toml";
-const WORDS: [&str; 61] = [
+const WORDS: [&str; 65] = [
     "laurus",
     "version",
     "\"unsaved\"",
@@ -60,6 +60,10 @@ const WORDS: [&str; 61] = [
     "[[rules]]",
     "\"laurus = \\\"brought\\\"\\nversion = 1\\n[[files]]\\nnamed = \\\"a.wav\\\"\\nmono = true\\n\"",
     "\"/somewhere/brought.toml\"",
+    "figures",
+    "[[figures]]",
+    "\"laurus = \\\"figure\\\"\\nversion = 1\\n[joints.a]\\n[pictures.a]\\nfile = \\\"a.png\\\"\\n[pieces.a]\\njoints = [\\\"a\\\"]\\nshows = { picture = \\\"a\\\" }\\n\"",
+    "\"/somewhere/person.figure\"",
     "\"/somewhere/scene.toml\"",
     "\"/somewhere/hills.png\"",
     "\"hills.png\"",
@@ -211,6 +215,19 @@ fn of_a_hum() -> Drafted<Rules> {
     }
 }
 
+fn person() -> Drafted<Figure> {
+    Drafted {
+        stands: Stands {
+            file: "person.figure".to_owned(),
+            path: PathBuf::from("/somewhere/person.figure"),
+        },
+        says: Figure::read(
+            "laurus = \"figure\"\nversion = 1\n[joints.a]\n[pictures.a]\nfile = \"a.png\"\n[pieces.a]\njoints = [\"a\"]\nshows = { picture = \"a\" }\n",
+        )
+        .expect("a figure"),
+    }
+}
+
 fn beside_of(place: &Path, drawn: Drawn) -> Beside {
     Beside {
         place: picture_beside(place, &drawn.file),
@@ -269,6 +286,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 stories: &[talk()],
                 casts: &[people()],
                 rules: &[of_a_hum()],
+                figures: &[person()],
                 prefabs: &[a_prefab()],
             },
             &called,
@@ -344,6 +362,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                         stories: &kept.stories,
                         casts: &kept.casts,
                         rules: &kept.rules,
+                        figures: &kept.figures,
                         prefabs: &kept.prefabs,
                     },
                     &kept.called,

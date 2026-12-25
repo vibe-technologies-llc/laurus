@@ -1,0 +1,126 @@
+laurus = "figure"
+version = 1
+
+pixels_a_metre = 215.0
+
+[pictures.sheet]
+file = "person.png"
+
+[joints.hips]
+at = [0.0, 0.838]
+
+[joints.chest]
+under = "hips"
+at = [0.0, 0.0]
+
+[joints.neck]
+under = "chest"
+at = [0.0, 0.58]
+
+[joints.near-shoulder]
+under = "chest"
+at = [0.0, 0.47]
+
+[joints.near-elbow]
+under = "near-shoulder"
+at = [0.0, -0.25]
+
+[joints.near-hand]
+under = "near-elbow"
+at = [0.0, -0.25]
+
+[joints.far-shoulder]
+under = "chest"
+at = [0.05, 0.47]
+
+[joints.far-elbow]
+under = "far-shoulder"
+at = [0.0, -0.25]
+
+[joints.far-hand]
+under = "far-elbow"
+at = [0.0, -0.25]
+
+[joints.near-hip]
+under = "hips"
+at = [-0.02, 0.0]
+
+[joints.near-knee]
+under = "near-hip"
+at = [0.0, -0.363]
+
+[joints.near-ankle]
+under = "near-knee"
+at = [0.0, -0.363]
+
+[joints.far-hip]
+under = "hips"
+at = [0.03, 0.0]
+
+[joints.far-knee]
+under = "far-hip"
+at = [0.0, -0.363]
+
+[joints.far-ankle]
+under = "far-knee"
+at = [0.0, -0.363]
+
+[pieces.far-arm]
+joints = ["far-shoulder", "far-elbow"]
+order = 0
+shows = { picture = "sheet", within = [60, 120, 44, 148], pivot = [0.5, 0.851] }
+
+[pieces.far-hand]
+joints = ["far-hand"]
+order = 1
+shows = { picture = "sheet", within = [272, 220, 38, 42], pivot = [0.474, 0.714] }
+
+[pieces.far-leg]
+joints = ["far-hip", "far-knee"]
+order = 2
+shows = { picture = "sheet", within = [164, 116, 48, 202], pivot = [0.458, 0.871] }
+
+[pieces.far-foot]
+joints = ["far-ankle"]
+order = 3
+shows = { picture = "sheet", within = [304, 176, 64, 36], pivot = [0.25, 0.722] }
+
+[pieces.near-foot]
+joints = ["near-ankle"]
+order = 4
+shows = { picture = "sheet", within = [224, 176, 64, 36], pivot = [0.25, 0.722] }
+
+[pieces.near-leg]
+joints = ["near-hip", "near-knee"]
+order = 5
+shows = { picture = "sheet", within = [112, 116, 48, 202], pivot = [0.458, 0.871] }
+
+[pieces.head]
+joints = ["neck"]
+order = 6
+shows = { picture = "sheet", within = [8, 4, 100, 96], pivot = [0.44, 0.06] }
+
+[pieces.head.others.shut]
+picture = "sheet"
+within = [120, 4, 100, 96]
+pivot = [0.44, 0.06]
+
+[pieces.body]
+joints = ["chest"]
+order = 7
+shows = { picture = "sheet", within = [226, 4, 84, 158], pivot = [0.5, 0.076] }
+
+[pieces.near-hand]
+joints = ["near-hand"]
+order = 8
+shows = { picture = "sheet", within = [224, 220, 38, 42], pivot = [0.474, 0.714] }
+
+[pieces.near-hand.others.open]
+picture = "sheet"
+within = [324, 226, 56, 56]
+pivot = [0.43, 0.857]
+
+[pieces.near-arm]
+joints = ["near-shoulder", "near-elbow"]
+order = 9
+shows = { picture = "sheet", within = [8, 120, 44, 148], pivot = [0.5, 0.851] }

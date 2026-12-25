@@ -25,7 +25,7 @@ use crate::{
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 22;
+pub const MODELS_COOKED_AS: u32 = 23;
 pub const CUT_AS: u32 = 1;
 pub const PANORAMAS_COOKED_AS: u32 = 2;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
@@ -59,6 +59,7 @@ pub const MODELS: Shelf = Shelf {
         with_nothing_that_seeps,
         with_nothing_polished,
         with_no_head_measured,
+        with_no_piece_that_is_cut_out,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
@@ -196,6 +197,10 @@ fn with_nothing_polished(bytes: Vec<u8>) -> Result<Vec<u8>> {
 
 fn with_no_head_measured(bytes: Vec<u8>) -> Result<Vec<u8>> {
     stepped_up_in_pages(&bytes, model::pages::with_no_head_measured)
+}
+
+fn with_no_piece_that_is_cut_out(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    stepped_up_in_pages(&bytes, model::pages::with_no_piece_that_is_cut_out)
 }
 
 fn cook_of(said: &[u8], today: &[u32]) -> Cook {

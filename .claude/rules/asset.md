@@ -105,6 +105,10 @@ A model is known by extension, any case (`EXTENSIONS_OF_MODELS` in `laurus-core`
 - Polygons are ear-clipped (`brought/polygon.rs`), a fan past `MOST_CLIPPED`. Missing normals are made before cutting
   (`brought/smoothed.rs`): by smoothing groups, else under 40 degrees of fold.
 
+**A figure of cut-out pieces** (`figure.rs`, a `.figure`) is made straight into a `Model` with no document between: its pictures are
+laid into one, and `Rig::pieces` tells it from a model. A library's older rigs are read as having none
+(`with_no_piece_that_is_cut_out`). Its design is in `2d.md`.
+
 **OBJ** (`obj.rs`):
 
 - Our own reader: published ones fan hollow polygons, ignore smoothing groups and read on one thread. Scans of hundreds of MB are

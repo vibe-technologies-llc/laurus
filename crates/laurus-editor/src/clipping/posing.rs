@@ -256,3 +256,108 @@ impl Bench {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeMap, f32::consts::PI, sync::Arc};
+
+    use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
+    use laurus_asset::{Clip, Joint, PICTURE_AT_REST, PictureOfAPiece, Piece, Rig, Skin, rows_of};
+    use laurus_scene::{Channel, MadeClip, Standing};
+
+    use super::Posed;
+    use crate::{
+        clipping::{Beneath, keying::keys_a_stance, value_shown},
+        handles::Change,
+    };
+
+    const HAND: usize = 3;
+
+    fn an_arm() -> Rig {
+        let joints = [
+            ("body", None, Vec3::ZERO),
+            ("shoulder", Some(0), Vec3::Y),
+            ("elbow", Some(1), Vec3::new(0.0, -0.4, 0.0)),
+            ("hand", Some(2), Vec3::new(0.0, -0.4, 0.0)),
+        ]
+        .map(|(name, under, at)| Joint {
+            name: name.to_owned(),
+            under,
+            rows: rows_of(&Affine3A::from_translation(at)),
+        });
+
+        Rig {
+            joints: joints.to_vec(),
+            skins: vec![Skin {
+                joints: vec![0],
+                into_the_joints: vec![rows_of(&Affine3A::IDENTITY)],
+            }],
+            pieces: vec![Piece {
+                name: "body".to_owned(),
+                joint: 0,
+                order: 0,
+                pictures: vec![PictureOfAPiece {
+                    name: PICTURE_AT_REST.to_owned(),
+                    first: 0,
+                    rows: 1,
+                }],
+            }],
+            ..Rig::default()
+        }
+    }
+
+    fn posed(turned: Mat3) -> Posed {
+        let rig = Arc::new(an_arm());
+
+        Posed {
+            led: rig.led(HAND, &rig.sides(&BTreeMap::new())),
+            stands: rig.stands(&[]),
+            beneath: Beneath {
+                rig: Arc::clone(&rig),
+                clip: Clip::at_rest("rest", 1.0),
+            },
+            joint: HAND,
+            standing: Standing {
+                at: DVec3::ZERO,
+                turned,
+            },
+            shown: Affine3A::IDENTITY,
+            rig,
+        }
+    }
+
+    #[test]
+    fn a_hand_led_across_a_flat_view_bends_its_arm_by_turns_within_the_plane_alone() {
+        for turned in [Mat3::IDENTITY, Mat3::from_rotation_y(PI)] {
+            let posed = posed(turned);
+            let mut clip = MadeClip::from_nothing(1.0);
+
+            for kept in posed.changed_by(Change::Moved(DVec3::new(0.3, 0.3, 0.0))) {
+                keys_a_stance(&mut clip, &kept, 0.0, &posed.beneath);
+            }
+
+            let turns = ["shoulder", "elbow", "hand"]
+                .map(|joint| value_shown(&clip, (joint, Channel::Turn), 0.0, None));
+
+            assert_eq!(clip.joints.len(), 3);
+            assert!(
+                turns.iter().all(|[x, y, _]| x.abs() < 0.1 && y.abs() < 0.1),
+                "{turns:?}"
+            );
+            assert!(turns[1][2].abs() > 10.0, "{turns:?}");
+        }
+    }
+
+    #[test]
+    fn a_joint_turned_about_the_way_one_looks_turns_the_other_way_in_a_figure_turned_round() {
+        let turn = Change::Turned(Quat::from_rotation_z(0.5));
+        let turned = |stands: Mat3| {
+            let kept = posed(stands).changed_by(turn);
+
+            kept[0].stance.turn.to_scaled_axis()
+        };
+
+        assert!(turned(Mat3::IDENTITY).abs_diff_eq(Vec3::Z * 0.5, 1e-4));
+        assert!(turned(Mat3::from_rotation_y(PI)).abs_diff_eq(Vec3::Z * -0.5, 1e-4));
+    }
+}

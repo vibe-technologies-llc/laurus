@@ -51,6 +51,7 @@ use crate::{
     askers::{Ask, Askers},
     cloths::{Draped, Weaves},
     error::{Error, Result},
+    figures::{CutOut, LaidOut},
     finer::tails_of,
     materials::Materials,
     motion::{Mark, Motion, Posture, Rigs, at_rest},
@@ -97,6 +98,7 @@ pub type Dressing<'a> = (
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Shade {
     nits: u32,
+    tint: [u32; 3],
     kelvin: Option<u32>,
     guise: Guise,
 }
@@ -267,6 +269,7 @@ impl Shade {
     pub fn of(model: &scene::Model, guise: Guise) -> Self {
         Self {
             nits: model.nits.to_bits(),
+            tint: model.tint.map(f32::to_bits),
             kelvin: model.kelvin.map(f32::to_bits),
             guise,
         }
@@ -281,6 +284,7 @@ impl Shade {
             file: file.to_owned(),
             variant: variant.to_owned(),
             nits: f32::from_bits(self.nits),
+            tint: self.tint.map(f32::from_bits),
             kelvin: self.kelvin.map(f32::from_bits),
             ..scene::Model::default()
         }
@@ -394,6 +398,10 @@ pub fn with_the_edged(model: &Model, mut textures: Vec<TextureId>) -> Vec<Textur
     textures
 }
 
+fn tinted([red, green, blue, covers]: [f32; 4], tint: [f32; 3]) -> [f32; 4] {
+    [red * tint[0], green * tint[1], blue * tint[2], covers]
+}
+
 fn material_of(
     material: &laurus_asset::Material,
     textures: &[TextureId],
@@ -412,7 +420,7 @@ fn material_of(
 
     Material {
         colour: Textured {
-            factor: material.colour.factor,
+            factor: tinted(material.colour.factor, asked.tint),
             texture: material.colour.texture.and_then(texture),
         },
         finish: match material.surface {
@@ -836,9 +844,10 @@ impl Held {
         asked: &scene::Model,
         standing: &'a Standing,
         posture: Option<&'a Posture>,
-        (stillness, shard): (Stillness, Option<u32>),
+        (stillness, shard, cut_out): (Stillness, Option<u32>, CutOut<'_>),
     ) -> impl Iterator<Item = Placing> + use<'a> {
         let posture = self.posture(&asked.file, posture);
+        let laid = cut_out.laid(&self.model.rig, posture, standing);
         let keeps_volume = asked.keeps_volume;
         let wears = self.kept_name_of(&asked.wears);
 
@@ -881,10 +890,15 @@ impl Held {
                     }
                 };
 
+                let (pose, moved) = match &laid {
+                    Some(LaidOut { rows, moved }) => (Some(Pose::of(rows.iter().copied())), *moved),
+                    None => (pose, DVec3::ZERO),
+                };
+
                 Placing {
                     whose: u64::from(whose) << 32 | placing.whose,
                     turned: standing.turned * turned,
-                    at: standing.point(at),
+                    at: standing.point(at) + moved,
                     mesh: self.mesh_worn_by((whose, wears), placing.mesh),
                     pose: shaped(pose, morphs.as_ref(), posture),
                     stillness,

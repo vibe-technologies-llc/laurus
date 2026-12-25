@@ -51,6 +51,7 @@ mod felt;
 #[cfg(target_os = "linux")]
 mod fetching;
 #[cfg(target_os = "linux")]
+mod figuring;
 mod files;
 #[cfg(target_os = "linux")]
 mod filing;

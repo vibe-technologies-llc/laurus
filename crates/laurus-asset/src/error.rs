@@ -3,8 +3,8 @@ use std::{io, path::PathBuf};
 use draco_core::DracoError;
 
 use crate::{
-    aseprite::Amiss, breaking::Uncut, cube::Garbled, obj::Misspelt, photometry::Misprint,
-    stored::Kind,
+    aseprite::Amiss, breaking::Uncut, cube::Garbled, figure::Misdrawn, obj::Misspelt,
+    photometry::Misprint, stored::Kind,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -274,6 +274,22 @@ pub enum Error {
         "what is done to files as they are brought in was written by a newer laurus, as version {held} where {known} is known"
     )]
     RulesFromTheFuture { held: u32, known: u32 },
+    #[error("the figure is not the text it should be written in")]
+    NotAFigure {
+        #[source]
+        source: Box<toml::de::Error>,
+    },
+    #[error("the figure could not be written as text")]
+    UnwrittenFigure {
+        #[source]
+        source: Box<toml::ser::Error>,
+    },
+    #[error("this does not begin as a figure")]
+    NotNamedAsAFigure,
+    #[error("the figure was written by a newer laurus, as version {held} where {known} is known")]
+    FigureFromTheFuture { held: u32, known: u32 },
+    #[error("a figure with {why}")]
+    Misdrawn { why: Misdrawn },
     #[error("the model cannot be cut into pieces")]
     Uncut(#[source] Uncut),
     #[error("the work was given up before it was done")]

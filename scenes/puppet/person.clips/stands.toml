@@ -1,0 +1,44 @@
+laurus = "clip"
+version = 1
+lasts = 3.0
+
+[joints.chest]
+turn = """
+0 0 0 0 in-out
+1.5 0 0 -2 in-out
+3 0 0 0
+"""
+
+[joints.neck]
+turn = """
+0 0 0 0 in-out
+1.6 0 0 3 in-out
+3 0 0 0
+"""
+
+[joints.near-shoulder]
+turn = """
+0 0 0 -4 in-out
+1.5 0 0 2 in-out
+3 0 0 -4
+"""
+
+[joints.near-elbow]
+turn = "0 0 0 12"
+
+[joints.far-shoulder]
+turn = """
+0 0 0 6 in-out
+1.5 0 0 1 in-out
+3 0 0 6
+"""
+
+[joints.far-elbow]
+turn = "0 0 0 14"
+
+[pieces.head]
+shows = """
+0 \"itself\" hold
+2.3 \"shut\" hold
+2.42 \"itself\" hold
+"""

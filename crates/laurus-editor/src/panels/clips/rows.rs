@@ -126,7 +126,7 @@ impl Clips {
         (stage, sheet): (&Stage, &Sheet),
         (scale, labels, shown_in): (Scale, f32, Rect),
     ) {
-        let rows = sheet.rows(self.only_keyed, bench.clipping.joint.as_deref());
+        let rows = sheet.rows(self.only_keyed, &bench.clipping);
         let high = ((rows.len() + 1) as f32 * PITCH).max(shown_in.height());
         let (all, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
         let (said_in, drawn_in) = all.split_left_right_at_x(all.left() + labels);
@@ -196,7 +196,13 @@ impl Clips {
         let said = match &pointed {
             Under::Key(row, at) => Some(said_of_keys(sheet, &row.whose, *at)),
             Under::Mark(_, mark) => Some(said_of_a_mark(mark)),
-            Under::Row(row) if row.is_gone => Some("The model has no such joint".to_owned()),
+            Under::Row(row) if row.is_gone => Some(
+                match row.whose {
+                    Whose::Piece(_) => "The figure has no such piece",
+                    Whose::All | Whose::Joint(_) => "The model has no such joint",
+                }
+                .to_owned(),
+            ),
             Under::Row(_) | Under::Marks | Under::Nothing => None,
         };
 
@@ -221,13 +227,13 @@ impl Clips {
 
             match pointed {
                 Under::Row(Row {
-                    whose: Whose::Joint(joint),
+                    whose: whose @ (Whose::Joint(_) | Whose::Piece(_)),
                     is_gone: false,
                     ..
                 }) => {
                     let to = self.settled(ui, (laid.sheet, None), (seconds, laid.scale), None);
 
-                    bench.clipping.joint = Some(joint.clone());
+                    bench.clipping.stands_on(whose);
                     sets_keys(bench, stage, to.clamp(0.0, laid.sheet.lasts));
                 }
 
@@ -277,10 +283,11 @@ fn chooses_a_row(bench: &mut Bench, laid: &Laid<'_>, at: f32) {
 
     if let Some((_, row)) = row {
         bench.clipping.chosen = None;
-        bench.clipping.joint = match &row.whose {
-            Whose::Joint(joint) if !row.is_gone => Some(joint.clone()),
-            _ => None,
-        };
+        bench.clipping.stands_on_nothing();
+
+        if !row.is_gone {
+            bench.clipping.stands_on(&row.whose);
+        }
     }
 }
 
@@ -311,9 +318,7 @@ fn menus(
             }
 
             Under::Row(row) => {
-                if let Whose::Joint(joint) = &row.whose {
-                    bench.clipping.joint = Some(joint.clone());
-                }
+                bench.clipping.stands_on(&row.whose);
 
                 Menu::ToSet(laid.scale.seconds(at.x).clamp(0.0, laid.sheet.lasts))
             }
@@ -342,7 +347,7 @@ fn menus(
             }
 
             Some(Menu::ToSet(at)) => {
-                let is_of_one = bench.clipping.joint.is_some();
+                let is_of_one = bench.clipping.whose_keys_are_set().is_some();
 
                 if ui
                     .add_enabled(is_of_one, egui::Button::new("Set a key here"))
@@ -363,7 +368,13 @@ fn keys_menu(ui: &mut Ui, bench: &mut Bench, sheet: &Sheet, (whose, at): (&Whose
     };
     let goes = moment_of(clip, whose, at);
 
-    for way in Onward::ALL {
+    let ways = if matches!(whose, Whose::Piece(_)) {
+        &[][..]
+    } else {
+        &Onward::ALL[..]
+    };
+
+    for way in ways.iter().copied() {
         if ui
             .selectable_label(goes == Some(way), said_of_a_way(way))
             .clicked()
@@ -372,7 +383,9 @@ fn keys_menu(ui: &mut Ui, bench: &mut Bench, sheet: &Sheet, (whose, at): (&Whose
         }
     }
 
-    ui.separator();
+    if !ways.is_empty() {
+        ui.separator();
+    }
 
     if ui
         .add(egui::Button::new("Copy").shortcut_text("Ctrl+C"))
@@ -447,7 +460,7 @@ fn painted(
             continue;
         }
 
-        let is_chosen = matches!(&row.whose, Whose::Joint(joint) if bench.clipping.joint.as_ref() == Some(joint));
+        let is_chosen = bench.clipping.is_stood_on(&row.whose);
         let colour = match (row.is_gone, is_chosen, &row.whose) {
             (true, ..) => look::WARNING,
             (_, true, _) | (_, _, Whose::All) => look::TEXT,

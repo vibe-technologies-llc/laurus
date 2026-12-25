@@ -961,6 +961,7 @@ fn sliding() -> Rig {
             }],
             weighings: Vec::new(),
             turnings: Vec::new(),
+            swappings: Vec::new(),
         }],
         ..Rig::default()
     }

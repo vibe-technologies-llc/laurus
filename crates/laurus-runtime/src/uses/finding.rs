@@ -123,6 +123,15 @@ pub enum Finding {
         joint: String,
         model: String,
     },
+    NoSuchPiece {
+        piece: String,
+        model: String,
+    },
+    NoSuchPicture {
+        piece: String,
+        picture: String,
+        model: String,
+    },
     NotKnownUntilCooked,
     NoEntitySeemsSought {
         id: String,
@@ -185,6 +194,8 @@ impl Finding {
             | Self::NoSuchFile { .. }
             | Self::NoSuchFileInATable { .. }
             | Self::NoSuchJoint { .. }
+            | Self::NoSuchPiece { .. }
+            | Self::NoSuchPicture { .. }
             | Self::NoSuchPack { .. }
             | Self::NoSuchEntity { .. }
             | Self::ChangesNothing { .. }
@@ -312,6 +323,22 @@ impl fmt::Display for Finding {
             Self::NoSuchJoint { joint, model } => {
                 on_one_line(formatter, joint)?;
                 write!(formatter, " is no joint of {model}")
+            }
+
+            Self::NoSuchPiece { piece, model } => {
+                on_one_line(formatter, piece)?;
+                write!(formatter, " is no piece of {model}")
+            }
+
+            Self::NoSuchPicture {
+                piece,
+                picture,
+                model,
+            } => {
+                on_one_line(formatter, picture)?;
+                formatter.write_str(" is no picture of the piece ")?;
+                on_one_line(formatter, piece)?;
+                write!(formatter, " of {model}")
             }
 
             Self::NotKnownUntilCooked => {

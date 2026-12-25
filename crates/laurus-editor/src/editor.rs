@@ -37,6 +37,7 @@ use crate::{
     dragging::Refused,
     error::{Error, Result},
     face::{Face, pixels_of},
+    figuring::is_a_figure,
     files::Kind as FileKind,
     filing::PROJECT,
     filming::ToFilm,
@@ -346,6 +347,7 @@ impl Editor {
                 stories: document.changed_stories(),
                 casts: document.changed_casts(),
                 rules: document.changed_rules(),
+                figures: document.changed_figures(),
                 prefabs: document.changed_prefabs(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
@@ -533,6 +535,7 @@ impl Editor {
                 .and_then(|stands| FileKind::of(&stands.path))
                 .and_then(|kind| match kind {
                     FileKind::Material => Some(Ask::OpenMaterial(word.to_owned())),
+                    FileKind::Model if is_a_figure(word) => Some(Ask::OpenFigure(word.to_owned())),
                     FileKind::Effect => Some(Ask::OpenNodes(word.to_owned())),
                     FileKind::Story => Some(Ask::OpenStory(word.to_owned())),
                     _ => None,
@@ -956,6 +959,10 @@ impl Editor {
                 self.bench.asks.push(Ask::OpenMaterial(at.file.clone()));
             }
 
+            (Some(FileKind::Model), _) if is_a_figure(&at.file) => {
+                self.bench.asks.push(Ask::OpenFigure(at.file.clone()));
+            }
+
             (Some(FileKind::Effect), _) => {
                 self.bench.asks.push(Ask::OpenNodes(at.file.clone()));
             }
@@ -1326,6 +1333,11 @@ impl Editor {
 
             Ask::OpenMaterial(file) => {
                 self.bench.opens_a_material(&file);
+                self.brings_up = Some(Pane::Parts);
+            }
+
+            Ask::OpenFigure(file) => {
+                self.bench.opens_a_figure(&file);
                 self.brings_up = Some(Pane::Parts);
             }
 

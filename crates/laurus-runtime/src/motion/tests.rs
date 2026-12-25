@@ -39,6 +39,7 @@ fn clip(name: &str, seconds: f32, ends_at: Vec3) -> Clip {
         }],
         weighings: Vec::new(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
     }
 }
 
@@ -85,6 +86,7 @@ fn sliding() -> Rig {
         morphs: vec![morphing("smile", 0.0), morphing("frown", 0.25)],
         dials: Vec::new(),
         skulls: Vec::new(),
+        pieces: Vec::new(),
     }
 }
 
@@ -701,6 +703,7 @@ fn turning(seconds: f32, quarters: u8) -> Clip {
         }],
         weighings: Vec::new(),
         turnings: Vec::new(),
+        swappings: Vec::new(),
     }
 }
 

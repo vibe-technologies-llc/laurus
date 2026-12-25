@@ -2,6 +2,7 @@ mod brought;
 mod finding;
 #[cfg(test)]
 mod fuzzed;
+mod hung;
 mod lines;
 mod made;
 mod placed;

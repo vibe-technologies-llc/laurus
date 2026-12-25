@@ -5,7 +5,7 @@ use std::{
 
 use bevy_ecs::world::World;
 use glam::{Vec2, Vec3};
-use laurus_core::steps::MOST_STEPS;
+use laurus_core::{MOST_PIECES_OF_A_FIGURE, steps::MOST_STEPS};
 use laurus_fuzz::{Fuzzer, Verdict};
 use toml::{Table, Value};
 
@@ -25,7 +25,9 @@ use crate::{
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     kinds::{Kinds, MOST_KINDS, Painted},
     lattice::{Lattice, Weave},
-    made_clip::{Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, tests::CHANGED},
+    made_clip::{
+        Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, Swapped, tests::CHANGED,
+    },
     manifest::{Manifest, is_a_name_within},
     material::{MOST_MADE_AFTER, Material, MaterialFile, resolved},
     merge::{Merge, Whose},
@@ -874,6 +876,9 @@ fn a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused() {
         "joins_over",
         "travels",
         "joints",
+        "pieces",
+        "order",
+        "shows",
         "adds",
         "turn",
         "place",
@@ -898,6 +903,15 @@ fn a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused() {
             assert_eq!(said(&again), said(made));
             assert!(made.joints.len() <= MOST_JOINTS_KEYED);
             assert!(made.marks.len() <= MOST_MARKS_OF_A_CLIP);
+            assert!(made.pieces.len() <= MOST_PIECES_OF_A_FIGURE);
+            assert!(made.pieces.values().all(|piece| {
+                Swapped::ALL.into_iter().all(|swapped| {
+                    piece
+                        .keys(swapped)
+                        .iter()
+                        .all(|key| swapped.may_be(&key.is))
+                })
+            }));
             assert!(
                 keyed
                     .into_iter()

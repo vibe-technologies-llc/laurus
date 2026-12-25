@@ -31,8 +31,8 @@ use crate::{
     error::Result,
     packed::{Reader, Told, Writer},
     rig::{
-        Rig, read_dial, read_morphing, read_name, read_rows, read_weighing, write_dial,
-        write_morphing, write_weighing,
+        Rig, read_dial, read_morphing, read_name, read_piece, read_rows, read_weighing, write_dial,
+        write_morphing, write_piece, write_weighing,
     },
     stored::Kind,
 };
@@ -910,6 +910,15 @@ impl Mesh {
             && self.morphs.iter().all(|morph| morph.is_for(corners.len()))
     }
 
+    pub(crate) fn held_by(&self) -> Vec<Hold> {
+        self.holds
+            .as_chunks::<BYTES_OF_A_HOLD>()
+            .0
+            .iter()
+            .map(Hold::unpacked)
+            .collect()
+    }
+
     pub fn joints(&self) -> usize {
         self.holds
             .as_chunks::<BYTES_OF_A_HOLD>()
@@ -932,6 +941,7 @@ impl Model {
         write_seepings(&mut writer, &self.materials);
         write_polishes(&mut writer, &self.materials);
         write_skulls(&mut writer, &self.rig.skulls);
+        writer.each(&self.rig.pieces, write_piece);
         writer.done()
     }
 
@@ -1197,6 +1207,7 @@ impl Model {
         read_seepings(&mut reader, &mut model.materials)?;
         read_polishes(&mut reader, &mut model.materials)?;
         Arc::make_mut(&mut model.rig).skulls = read_skulls(&mut reader)?;
+        Arc::make_mut(&mut model.rig).pieces = reader.each(read_piece)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1347,8 +1358,8 @@ pub mod tests {
         error::Result,
         pressed::pressed,
         rig::{
-            Between, Clip, Dial, Joint, Keys, Morphing, OfALamp, OfAMaterial, Rig, Skin, Track,
-            Turns, Weighing,
+            Between, Clip, Dial, Joint, Keys, Morphing, OfALamp, OfAMaterial, PictureOfAPiece,
+            Piece, Rig, Skin, Track, Turns, Weighing,
         },
     };
 
@@ -1378,7 +1389,8 @@ pub mod tests {
     pub const BYTES_OF_NO_SHEEN: usize = 4 + BYTES_OF_NOTHING_THAT_SEEPS;
     pub const BYTES_OF_NOTHING_THAT_SEEPS: usize = 4 + BYTES_OF_NOTHING_POLISHED;
     pub const BYTES_OF_NOTHING_POLISHED: usize = 4 + BYTES_OF_NO_SKULLS;
-    pub const BYTES_OF_NO_SKULLS: usize = 4;
+    pub const BYTES_OF_NO_SKULLS: usize = 4 + BYTES_OF_NO_PIECES;
+    pub const BYTES_OF_NO_PIECES: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1436,6 +1448,7 @@ pub mod tests {
                     seconds: vec![0.0, 1.5],
                     keys: vec![1.0, 9.0],
                 }],
+                swappings: Vec::new(),
             }],
             morphs: ["frown", "smile", "wink"]
                 .map(|name| Morphing {
@@ -1463,6 +1476,23 @@ pub mod tests {
                 },
             ],
             skulls: Vec::new(),
+            pieces: vec![Piece {
+                name: "hand".to_owned(),
+                joint: 1,
+                order: -3,
+                pictures: vec![
+                    PictureOfAPiece {
+                        name: "itself".to_owned(),
+                        first: 0,
+                        rows: 1,
+                    },
+                    PictureOfAPiece {
+                        name: "open".to_owned(),
+                        first: 1,
+                        rows: 1,
+                    },
+                ],
+            }],
         }
     }
 
@@ -1792,7 +1822,15 @@ pub mod tests {
         model.materials[0].grain.as_mut().expect("a grain")
     }
 
-    pub fn before_any_was_polished(mut model: Model) -> Model {
+    pub fn before_any_was_of_pieces(mut model: Model) -> Model {
+        Arc::make_mut(&mut model.rig).pieces.clear();
+
+        model
+    }
+
+    pub fn before_any_was_polished(model: Model) -> Model {
+        let mut model = before_any_was_of_pieces(model);
+
         for material in &mut model.materials {
             material.coat = None;
             material.grain = None;

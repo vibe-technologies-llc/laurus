@@ -56,6 +56,7 @@ impl Rig {
                     tracks: Vec::new(),
                     weighings: Vec::new(),
                     turnings: Vec::new(),
+                    swappings: Vec::new(),
                 })
                 .collect(),
             ..self.clone()
@@ -135,6 +136,7 @@ impl Rig {
             tracks: Vec::new(),
             weighings: self.worn_weighings(clips_of, clip),
             turnings: Vec::new(),
+            swappings: self.worn_swappings(clips_of, clip),
         };
 
         if trunk.is_empty() {

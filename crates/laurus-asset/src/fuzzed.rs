@@ -43,7 +43,8 @@ use crate::{
         pages::{
             Paged,
             tests::{
-                pressed_before_any_had_a_sheen, pressed_before_any_was_polished,
+                pressed_before_any_had_a_sheen, pressed_before_any_head_was_measured,
+                pressed_before_any_was_of_pieces, pressed_before_any_was_polished,
                 pressed_before_light_seeped, pressed_before_pieces_broke_further,
                 pressed_before_slots_were_named, pressed_before_stuff_was_told,
                 with_right_digests as with_right_digests_of_pages,
@@ -457,6 +458,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_sheens = pressed_before_any_had_a_sheen(with_a_hierarchy());
     let before_seepings = pressed_before_light_seeped(with_a_hierarchy());
     let before_polishes = pressed_before_any_was_polished(with_a_hierarchy());
+    let before_skulls = pressed_before_any_head_was_measured(with_a_hierarchy());
+    let before_pieces = pressed_before_any_was_of_pieces(with_a_hierarchy());
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -477,6 +480,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_sheens,
         saying_before_seepings,
         saying_before_polishes,
+        saying_before_skulls,
+        saying_before_pieces,
     ] = [
         before_besides,
         before_hierarchies,
@@ -493,6 +498,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &before_sheens,
         &before_seepings,
         &before_polishes,
+        &before_skulls,
+        &before_pieces,
     ]
     .map(saying_how);
 
@@ -528,6 +535,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_sheens,
         &saying_before_seepings,
         &saying_before_polishes,
+        &saying_before_skulls,
+        &saying_before_pieces,
     ]
     .into_iter()
     .enumerate()
@@ -1108,6 +1117,8 @@ fn imports(path: &Path, shelved: &Path) -> Verdict {
 
     if let Ok(cooked) = &read {
         model_holds(&cooked.it);
+
+        assert!(cooked.it.rig.pieces_are_whole());
     }
 
     Verdict::of(&read.map(|_| ()))

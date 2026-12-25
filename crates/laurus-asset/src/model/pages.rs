@@ -25,6 +25,7 @@ use crate::{
     files,
     packed::{Reader, Told, Writer},
     pressed::{self, pressed_not_at_all},
+    rig::{read_piece, write_piece},
     stored::Kind,
 };
 
@@ -703,6 +704,12 @@ pub fn with_no_head_measured(before: &[u8]) -> Result<Vec<u8>> {
     with_none_of(NO_HEAD_IS_MEASURED, before)
 }
 
+pub fn with_no_piece_that_is_cut_out(before: &[u8]) -> Result<Vec<u8>> {
+    const NO_PIECE_IS_CUT_OUT: u32 = 0;
+
+    with_none_of(NO_PIECE_IS_CUT_OUT, before)
+}
+
 fn all_first_then_each<T: Copy>(of: &[Vec<T>]) -> Vec<(usize, usize, T)> {
     let first = of
         .iter()
@@ -797,6 +804,7 @@ impl Model {
         write_seepings(&mut writer, &self.materials);
         write_polishes(&mut writer, &self.materials);
         write_skulls(&mut writer, &self.rig.skulls);
+        writer.each(&self.rig.pieces, write_piece);
 
         let (whole, streams) = writer.with_its_streams();
 
@@ -1065,6 +1073,7 @@ impl Paged {
         read_seepings(&mut reader, &mut head.materials)?;
         read_polishes(&mut reader, &mut head.materials)?;
         Arc::make_mut(&mut head.rig).skulls = read_skulls(&mut reader)?;
+        Arc::make_mut(&mut head.rig).pieces = reader.each(read_piece)?;
         reader.end()?;
 
         let mut pages: Vec<Option<Arc<Pages>>> = vec![None; head.all_meshes().count()];

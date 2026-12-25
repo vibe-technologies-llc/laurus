@@ -43,6 +43,7 @@ use crate::{
     askers::material_of_a_block,
     blocks::{Shaped, take_shape_at_once},
     error::{Error, Result},
+    figures::CutOut,
     hands::SOON,
     materials::Materials,
     models::{Guise, Models, dressed::MadeFor},
@@ -1054,7 +1055,7 @@ impl Held {
                             model,
                             &stands,
                             None,
-                            (shown_as.stillness, None),
+                            (shown_as.stillness, None, CutOut::default()),
                         )
                         .map(|placing| Placing {
                             whose: own(placing.whose),

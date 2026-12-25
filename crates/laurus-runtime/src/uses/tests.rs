@@ -280,3 +280,104 @@ fn a_colour_meant_by_a_name_no_entity_has_is_found() {
         "{found:?}"
     );
 }
+
+const A_FIGURE: &str = r#"laurus = "figure"
+version = 1
+
+[pictures.sheet]
+file = "drawn/person.png"
+
+[joints.root]
+
+[joints.arm]
+under = "root"
+
+[pieces.hand]
+joints = ["arm"]
+shows = { picture = "sheet" }
+
+[pieces.hand.others.open]
+picture = "sheet"
+within = [0, 0, 4, 4]
+"#;
+
+const WAVES: &str = r#"laurus = "clip"
+version = 1
+lasts = 1.0
+
+[joints.arm]
+turn = "0 0 0 0"
+
+[joints.leg]
+turn = "0 0 0 0"
+
+[pieces.hand]
+shows = "0 \"open\"\n0.5 \"fist\"\n0.7 \"nothing\""
+
+[pieces.tail]
+order = "0 1"
+"#;
+
+#[test]
+fn a_figure_is_checked_for_its_pictures_and_for_the_pieces_its_clips_and_scenes_name() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(project.join("figures/person.clips")).expect("a folder");
+    fs::create_dir_all(project.join("figures/drawn")).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        b"laurus = \"scene\"\nversion = 1\n[entities.one]\nmodel.file = \"figures/person.figure\"\n\
+          motion.clip = \"waves\"\nfigure.shows = \"hand: open\\nhand: claw\\nwing: open\"\n",
+    );
+    scratch.write("project/figures/person.figure", A_FIGURE.as_bytes());
+    scratch.write("project/figures/person.clips/waves.toml", WAVES.as_bytes());
+
+    let said = || -> Vec<String> {
+        Uses::of(&project, &folders_with(&sources))
+            .expect("what uses what")
+            .found
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+
+    let missing = "figures/person.figure: figures/drawn/person.png is named and is not there";
+    let lacking = [
+        "figures/person.clips/waves.toml:8: leg is no joint of figures/person.figure",
+        "figures/person.clips/waves.toml:11: fist is no picture of the piece hand of \
+         figures/person.figure",
+        "figures/person.clips/waves.toml:14: tail is no piece of figures/person.figure",
+    ];
+
+    let found = said();
+
+    assert!(found.contains(&missing.to_owned()), "{found:#?}");
+
+    for lacks in lacking {
+        assert!(found.contains(&lacks.to_owned()), "{lacks}\n{found:#?}");
+    }
+
+    let of_the_scene: Vec<&String> = found
+        .iter()
+        .filter(|found| found.starts_with("mill.toml"))
+        .collect();
+
+    assert_eq!(of_the_scene.len(), 2, "{found:#?}");
+    assert!(of_the_scene[0].contains("claw is no picture of the piece hand"));
+    assert!(of_the_scene[1].contains("wing is no piece of figures/person.figure"));
+
+    scratch.write("project/figures/drawn/person.png", b"\x89PNG\r\n\x1a\n");
+
+    let opened = Opened::at(&project).expect("a project");
+    let exported = Gathered::of(&opened, &sources, None).expect("what an export takes");
+
+    assert!(exported.missing.is_empty(), "{:?}", exported.missing);
+    assert!(!said().contains(&missing.to_owned()));
+}

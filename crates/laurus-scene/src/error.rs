@@ -28,6 +28,12 @@ pub enum Error {
         channel: &'static str,
         why: Unkeyed,
     },
+    #[error("the keys for the {swapped} of the piece {piece} make no sense: {why}")]
+    PieceUnkeyed {
+        piece: String,
+        swapped: &'static str,
+        why: Unkeyed,
+    },
     #[error("{path} leads out of the folder of its project")]
     LeadsOut { path: String },
     #[error("{part} was written by something newer, as version {held} where {known} is known")]

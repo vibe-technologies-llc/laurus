@@ -75,7 +75,7 @@ use crate::{
 };
 
 const BRINGS_A_SPRITE: &str = "laurus-sprites";
-const METRES_A_LAYER: f64 = 0.01;
+pub const METRES_A_LAYER: f64 = 0.01;
 const MOST_NAMES_PASSED_OVER_TOLD: usize = 8;
 const CUT_BELOW: u8 = 128;
 const SHARE_CUT_BELOW: f32 = 0.5;

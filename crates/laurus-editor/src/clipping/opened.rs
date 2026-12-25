@@ -3,11 +3,11 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::Rig;
-use laurus_runtime::{Error as OfTheEngine, Stage};
+use laurus_asset::{Piece, Rig};
+use laurus_runtime::{Error as OfTheEngine, Stage, Unworn};
 use laurus_scene::{Began, Id, MadeClip, folder_of_the_clips_of};
 
-use super::{Opened, Whose, keying::moments_of};
+use super::{Clipping, Opened, Whose, keying::moments_of};
 use crate::{bench::Bench, document::Document, moving::MODEL};
 
 const FILE: &str = "file";
@@ -33,6 +33,7 @@ pub struct Sheet {
     pub rig: Arc<Rig>,
     pub lasts: f64,
     pub gone: BTreeSet<String>,
+    pub unworn: BTreeSet<Unworn>,
     pub refused: Option<Arc<OfTheEngine>>,
 }
 
@@ -120,6 +121,7 @@ impl Sheet {
 
         Some(Self {
             gone: made.map(|made| made.gone.clone()).unwrap_or_default(),
+            unworn: made.map(|made| made.unworn.clone()).unwrap_or_default(),
             rig: Arc::clone(clips.as_it_came()),
             opened,
             clip,
@@ -135,7 +137,7 @@ impl Sheet {
             .unwrap_or_default()
     }
 
-    pub fn rows(&self, only_keyed: bool, chosen: Option<&str>) -> Vec<Row> {
+    pub fn rows(&self, only_keyed: bool, clipping: &Clipping) -> Vec<Row> {
         let Some(clip) = &self.clip else {
             return Vec::new();
         };
@@ -151,20 +153,27 @@ impl Sheet {
             depths.push(above);
         }
 
-        let row = |joint: &str, depth: u16, is_gone: bool| {
-            let whose = Whose::Joint(joint.to_owned());
+        let row = |whose: Whose, depth: u16, is_gone: bool| {
+            let (Whose::Joint(named) | Whose::Piece(named)) = &whose else {
+                return None;
+            };
 
-            Row {
+            Some(Row {
                 moments: moments_of(clip, &whose),
+                named: named.clone(),
                 whose,
-                named: joint.to_owned(),
                 depth,
                 is_gone,
-            }
+            })
         };
         let of_all = Row {
             whose: Whose::All,
-            named: "All joints".to_owned(),
+            named: if self.rig.pieces.is_empty() {
+                "All joints"
+            } else {
+                "All joints and pieces"
+            }
+            .to_owned(),
             depth: 0,
             moments: moments_of(clip, &Whose::All),
             is_gone: false,
@@ -176,20 +185,51 @@ impl Sheet {
             .filter(|joint| {
                 let name = &self.rig.joints[*joint].name;
 
-                !only_keyed || clip.joints.contains_key(name) || chosen == Some(name)
+                !only_keyed
+                    || clip.joints.contains_key(name)
+                    || clipping.joint.as_ref() == Some(name)
             })
-            .map(|joint| {
+            .filter_map(|joint| {
                 let depth = if only_keyed { 0 } else { depths[joint] };
 
-                row(&self.rig.joints[joint].name, depth, false)
+                row(
+                    Whose::Joint(self.rig.joints[joint].name.clone()),
+                    depth,
+                    false,
+                )
             });
         let gone = clip
             .joints
             .keys()
             .filter(|joint| self.rig.joint_named(joint).is_none())
-            .map(|joint| row(joint, 0, true));
+            .filter_map(|joint| row(Whose::Joint(joint.clone()), 0, true));
 
-        [of_all].into_iter().chain(there).chain(gone).collect()
+        let mut from_the_front: Vec<&Piece> = self.rig.pieces.iter().collect();
+
+        from_the_front.sort_by_key(|piece| -piece.order);
+
+        let pieces = from_the_front
+            .into_iter()
+            .map(|piece| &piece.name)
+            .filter(|name| {
+                !only_keyed
+                    || clip.pieces.contains_key(*name)
+                    || clipping.piece.as_ref() == Some(name)
+            })
+            .filter_map(|name| row(Whose::Piece(name.clone()), 0, false));
+        let pieces_gone = clip
+            .pieces
+            .keys()
+            .filter(|name| self.rig.piece_named(name).is_none())
+            .filter_map(|name| row(Whose::Piece(name.clone()), 0, true));
+
+        [of_all]
+            .into_iter()
+            .chain(there)
+            .chain(gone)
+            .chain(pieces)
+            .chain(pieces_gone)
+            .collect()
     }
 
     fn joints_in_order(&self) -> Vec<usize> {

@@ -122,7 +122,7 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     `doing` says climbing as on a ladder.
   - `leave_mark` (`decals.md`); `burst`, `start_particles`, `stop_particles` (`particles.rs`, `particles.md`).
   - `go_to` and friends (`navigation.md`), `mind_state`, `signal` (`minds.md`), `play_frames`, `paint_tiles`, `place_of_cell` (`2d.md`), `clips`,
-    `set_value`, `trigger`, `play_over`, `morph`, `land` (`motion.md`).
+    `set_value`, `trigger`, `play_over`, `morph`, `land` (`motion.md`), `show_piece`, `piece_shows` (`2d.md`).
 
 ## What a script can reach
 

@@ -28,6 +28,10 @@ pub enum Unkeyed {
     OfAnotherKind { line: usize },
     #[error("they are not of three numbers each")]
     NotThree,
+    #[error("line {line} is no order: a whole number from -1000 to 1000 is")]
+    NotAnOrder { line: usize },
+    #[error("line {line} names no picture: one in quotes is")]
+    NotAPicture { line: usize },
     #[error("line {line} comes no later than the one before it")]
     NotAfter { line: usize },
 }
