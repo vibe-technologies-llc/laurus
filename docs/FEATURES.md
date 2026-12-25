@@ -472,7 +472,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
   as FSR's and XeSS's are (`upscaling.md`).
 
-- [L] **A finished game opened in the editor to make a mod of it** (`mods.md`, `editor.md`): a game that takes mods laid beneath a mod's folder, its scenes, prefabs and tables shown as they are, and what is changed written as files of changes and whole files of the mod, never into the game; begun, checked, packed and played from there.
+- [S] **Mods made in the editor, looked at** (`mods.md`, *In the editor*): made with no card at hand. Left: the hub's entry, both dialogs, the dimmed tiles and the menus seen, by keys and read aloud, `editor/tests/modding.rs` run on a card, and a mod tried in a game really exported.
+- [S] **Mods made in the editor, further** (`mods.md`): a picture of the ground of the game takes *Change it whole* before it can be painted, a surface of nodes can be made in a mod though the game shows it as code that is missing, and the tools of an agent do not know a mod's folder.
 - [S] **Mods, looked at** (`mods.md`): the page *Mods* by keys, pad and a reader, the question before a save made with others is loaded, beginning anew and the thirty frames until mods went well, all in a window. A start that failed is told on the screen only once settings are opened.
 - [M] **Platform services**: achievements, friends, saves kept online and what a storefront asks of a game it sells,
   through the storefront's own library behind a seam that names none, off unless a game asks and sending nothing about
