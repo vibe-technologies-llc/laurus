@@ -16,6 +16,7 @@ use crate::{
 const LEFT_OUT: [&str; 8] = [
     "boat", "car", "lantern", "looks", "menu", "point", "struck", "touches",
 ];
+const WAITS_FOR_A_PICTURE: [&str; 1] = ["plates"];
 const WITH_MODELS_OF_THE_PERSON: [&str; 8] = [
     "bistro",
     "bistro-day",
@@ -146,6 +147,13 @@ fn every_scene_is_a_sample_with_a_picture_or_is_left_out_by_name() {
             .join(PICTURES_OF_SAMPLES)
             .join(sample.name)
             .with_extension("webp");
+
+        if WAITS_FOR_A_PICTURE.contains(&sample.name) {
+            assert!(!picture.exists(), "{} is there", picture.display());
+
+            continue;
+        }
+
         let bytes = fs::metadata(&picture)
             .unwrap_or_else(|_| panic!("{} is not there", picture.display()))
             .len();

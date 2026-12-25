@@ -1,0 +1,203 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 42.0
+sun_bearing = 150.0
+
+[entities.look]
+from = "looks.toml"
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.middle-wall-1]
+place.at = [-6.5, 1.2, 0.0]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.middle-wall-2]
+place.at = [-2.5, 1.2, 0.0]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.middle-wall-3]
+place.at = [2.5, 1.2, 0.0]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.middle-wall-4]
+place.at = [6.5, 1.2, 0.0]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.left-wall-1]
+place = { at = [-8.6, 1.2, -6.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.right-wall-1]
+place = { at = [8.6, 1.2, -6.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.left-wall-2]
+place = { at = [-8.6, 1.2, -2.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.right-wall-2]
+place = { at = [8.6, 1.2, -2.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.left-wall-3]
+place = { at = [-8.6, 1.2, 2.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.right-wall-3]
+place = { at = [8.6, 1.2, 2.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.left-wall-4]
+place = { at = [-8.6, 1.2, 6.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.right-wall-4]
+place = { at = [8.6, 1.2, 6.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.back-wall-1]
+place.at = [-6.0, 1.2, -8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.front-wall-1]
+place.at = [-6.0, 1.2, 8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.back-wall-2]
+place.at = [-2.0, 1.2, -8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.front-wall-2]
+place.at = [-2.0, 1.2, 8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.back-wall-3]
+place.at = [2.0, 1.2, -8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.front-wall-3]
+place.at = [2.0, 1.2, 8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.back-wall-4]
+place.at = [6.0, 1.2, -8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.front-wall-4]
+place.at = [6.0, 1.2, 8.1]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+
+[entities.gate]
+place = { at = [0.0, 1.0, 0.0], bearing = 90.0 }
+model.file = "models/door.glb"
+solid.size = [0.12, 2.0, 1.0]
+body.moves = "led"
+script.file = "scripts/plates.rhai"
+
+[entities.near-plate]
+place = { at = [-2.5, 0.03, 2.0], pitch = 90.0, scale = 3.0 }
+model.file = "models/slab.glb"
+
+[entities.far-plate]
+place = { at = [-2.5, 0.03, -2.0], pitch = 90.0, scale = 3.0 }
+model.file = "models/slab.glb"
+
+[entities.crate]
+place.at = [-2.5, 0.5, 4.2]
+model.file = "models/crate.glb"
+solid.size = [1.0, 1.0, 1.0]
+body.kilograms = 30.0
+
+[entities.someone-1]
+place.at = [1.0, 0.01, 5.0]
+walker = {}
+person.is_played = true
+script.file = "scripts/goes-through.rhai"
+
+[entities.walks-1]
+parent = "someone-1"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips" }
+
+[entities.eyes-1]
+parent = "someone-1"
+place = { at = [0.0, 2.9, 3.0], pitch = -24.0 }
+view.field = 60.0
+
+[entities.name-1]
+parent = "someone-1"
+place.at = [0.0, 2.1, 0.0]
+wears.style = "look/named"
+panel = {}
+words.says = "Player 1"
+label = {}
+
+[entities.someone-2]
+place.at = [-1.0, 0.01, 5.0]
+walker = {}
+person.player = 2
+script.file = "scripts/goes-through.rhai"
+
+[entities.walks-2]
+parent = "someone-2"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips" }
+
+[entities.eyes-2]
+parent = "someone-2"
+place = { at = [0.0, 2.9, 3.0], pitch = -24.0 }
+view.field = 60.0
+
+[entities.name-2]
+parent = "someone-2"
+place.at = [0.0, 2.1, 0.0]
+wears.style = "look/named"
+panel = {}
+words.says = "Player 2"
+label = {}
+
+[entities.tally]
+name = "0"
+script.file = "scripts/tally.rhai"
+
+[entities.sign]
+place.at = [0.0, 3.2, 0.0]
+wears.style = "look/named"
+panel = {}
+words = {}
+label = {}
+script.file = "scripts/sign.rhai"
+
+[entities.notice]
+wears.style = "look/plate"
+panel = { stands = "bottom", wide = 760.0 }
+words = { size = 24.0, stands = "middle" }
+script.file = "scripts/notice.rhai"

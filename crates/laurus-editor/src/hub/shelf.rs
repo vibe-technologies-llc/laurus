@@ -120,7 +120,10 @@ fn told_of(
 
     let likeness = (asks == Asks::ForAll)
         .then(|| samples.picture_of(sample))
-        .transpose()?
+        .and_then(|read| {
+            read.inspect_err(|error| warn!(sample = sample.name, %error, "no picture of a sample"))
+                .ok()
+        })
         .and_then(|webp| {
             shown_in_srgb(&webp)
                 .inspect_err(|error| warn!(sample = sample.name, %error, "no picture of a sample"))

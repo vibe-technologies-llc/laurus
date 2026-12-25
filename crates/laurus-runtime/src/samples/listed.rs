@@ -306,6 +306,11 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(1.0),
     Sample::of(
+        "plates",
+        "Two plates and a gate",
+        "For several: one holds a gate while another goes by, or a crate does",
+    ),
+    Sample::of(
         "bistro",
         "The bistro at dusk",
         "A street corner of Paris under its own lamps",

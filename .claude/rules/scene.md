@@ -201,7 +201,12 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 `Sample`. `Samples` reads them from what the program carries (`asset.md`), never the checkout.
 
 - **To add one**: an entry, then `laurus samples <name>`. A scene neither listed nor in the test's `LEFT_OUT` fails
-  `every_scene_is_a_sample_with_a_picture_or_is_left_out_by_name`.
+  `every_scene_is_a_sample_with_a_picture_or_is_left_out_by_name`. One made with no card at hand waits in its
+  `WAITS_FOR_A_PICTURE`, and the hub shows its card without one.
+- **`scenes/plates.toml` is the sample for several**: two persons, a gate that a plate holds, a crate to push onto it for
+  whoever plays alone, a count each person's script adds to by telling one that keeps it in its `name` (which every
+  screen reads, since what is on a screen is each machine's own), a word over each, and a line that differs for the host
+  and who joined. `net/tests/plates.rs` plays it by both and alone.
 - **A copy holds what its sample needs and no more**, gathered as an export is (`Gathered`, `begun_with`), laid out as under
   `scenes/` so every name still holds; a sample that is a project comes whole.
 - Files not carried are looked for among the sources (`Samples::missing`); while any is missing nothing is made
