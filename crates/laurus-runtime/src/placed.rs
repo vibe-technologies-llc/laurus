@@ -1,5 +1,7 @@
 use std::{collections::BTreeMap, mem};
 
+pub mod slabs;
+
 use bevy_ecs::{
     component::Component,
     entity::{Entity, EntityHashMap, EntityHashSet},
@@ -11,7 +13,8 @@ use bevy_ecs::{
 use laurus_physics::{Body, Breaks, Cloth, Shard, Soft, Softened, Walker};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{
-    Figure, FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tide, Tilemap, Water,
+    Figure, FlatShape, Id, Model, River, Rows, Sprite, Standing, Static, Terrain, Tide, Tilemap,
+    Water,
 };
 
 use crate::{
@@ -24,9 +27,10 @@ use crate::{
     models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
     parallax::Layers,
+    placed::slabs::{Slabs, Stands},
     rivers::Rivers,
     shapes::Shapes,
-    sprites::{Followed, Sprites},
+    sprites::{Followed, METRES_A_LAYER, Sprites},
     terrains::Terrains,
     water::Waters,
 };
@@ -100,6 +104,7 @@ pub struct Placed {
     asking: Option<Asking>,
     models: EntityHashMap<Vec<u32>>,
     figures_among: EntityHashMap<f64>,
+    slabs: Slabs,
     is_flat: bool,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
@@ -264,6 +269,7 @@ impl Placed {
         let stand_otherwise = self.figures_that_stand_otherwise(sprites.among(), is_flat);
 
         self.follow_the_models(entities, models, stand_otherwise);
+        self.part_the_figures(entities, models);
         self.follow_the_sheets(entities, (terrains, waters, rivers, screens));
         self.sprites.follow(
             entities,
@@ -482,33 +488,52 @@ impl Placed {
         };
 
         if these.as_ref().is_none_or(|these| !these.is_empty()) {
-            let mut all = entities.query_filtered::<Showing<'_>, Without<OutOfSight>>();
-
-            let mut hanging = SystemState::<Hanging<'static, 'static>>::new(entities);
-
-            let hanging = hanging
-                .get(entities)
-                .expect("a query that only reads a world");
-
-            match these {
-                None => {
-                    for one in all.iter(entities) {
-                        self.shows(one, &hanging, models);
-                    }
-                }
-
-                Some(these) => {
-                    for one in these
-                        .into_iter()
-                        .filter_map(|entity| all.get(entities, entity).ok())
-                    {
-                        self.shows(one, &hanging, models);
-                    }
-                }
-            }
+            self.shows_again(entities, models, these);
         }
 
         self.asking = Some(asking);
+    }
+
+    fn shows_again(
+        &mut self,
+        entities: &mut Entities,
+        models: &Models,
+        these: Option<Vec<Entity>>,
+    ) {
+        let mut all = entities.query_filtered::<Showing<'_>, Without<OutOfSight>>();
+
+        let mut hanging = SystemState::<Hanging<'static, 'static>>::new(entities);
+
+        let hanging = hanging
+            .get(entities)
+            .expect("a query that only reads a world");
+
+        match these {
+            None => {
+                for one in all.iter(entities) {
+                    self.shows(one, &hanging, models);
+                }
+            }
+
+            Some(these) => {
+                for one in these
+                    .into_iter()
+                    .filter_map(|entity| all.get(entities, entity).ok())
+                {
+                    self.shows(one, &hanging, models);
+                }
+            }
+        }
+    }
+
+    fn part_the_figures(&mut self, entities: &mut Entities, models: &Models) {
+        let changed = self
+            .slabs
+            .part(|entity| entities.get::<Id>(entity).cloned());
+
+        if !changed.is_empty() {
+            self.shows_again(entities, models, Some(changed));
+        }
     }
 
     fn stillness_of(
@@ -547,15 +572,32 @@ impl Placed {
         let Some(held) = models.worn_by(model, Guise::of(dressing)) else {
             self.placings.stand_as(slots, []);
             self.lit.remove(&entity);
+            self.slabs.forgets(entity);
 
             return;
         };
 
         let whose = entity.index_u32();
+        let among = self.figures_among.get(&entity).copied();
+        let pieces = held.pieces();
+
+        match held.reach(shard) {
+            Some(reach) if self.is_flat && among.is_none() && pieces > 0 => {
+                let layer = part.map_or(0, |part| part.layer);
+                let base = standing.at.z + f64::from(layer) * METRES_A_LAYER;
+
+                self.slabs
+                    .stands(entity, Stands::of(reach, standing, base, pieces));
+            }
+
+            _ => self.slabs.forgets(entity),
+        }
+
         let cut_out = CutOut {
             part,
-            among: self.figures_among.get(&entity).copied(),
+            among,
             is_flat: self.is_flat,
+            slab: self.slabs.of(entity),
         };
 
         match draped.and_then(|draped| held.hung(whose, model, draped)) {
@@ -585,6 +627,7 @@ impl Placed {
         }
 
         self.lit.remove(&entity);
+        self.slabs.forgets(entity);
     }
 
     fn follow_the_tilemaps(&mut self, entities: &mut Entities, sprites: &Sprites) {

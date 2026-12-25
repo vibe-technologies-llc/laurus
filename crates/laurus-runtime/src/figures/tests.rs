@@ -112,6 +112,7 @@ fn a_figure_spreads_its_pieces_within_its_layer_whatever_its_size() {
         part: Some(&part),
         among: None,
         is_flat: true,
+        slab: None,
     };
 
     for size in [1.0, 4.0] {
@@ -161,6 +162,7 @@ fn a_figure_among_tiles_stands_where_their_rows_put_it() {
         part: Some(&part),
         among: Some(0.25),
         is_flat: true,
+        slab: None,
     };
 
     let laid = cut_out

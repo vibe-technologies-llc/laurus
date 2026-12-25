@@ -860,6 +860,10 @@ impl Held {
         posture.filter(|posture| posture.is_of(file, &self.model.rig))
     }
 
+    pub fn pieces(&self) -> usize {
+        self.model.rig.pieces.len()
+    }
+
     pub fn stood<'a>(
         &'a self,
         whose: u32,

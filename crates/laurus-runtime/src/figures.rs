@@ -10,6 +10,7 @@ use laurus_script::{
 
 use crate::{
     motion::{Posture, rig_of},
+    placed::slabs::{METRES_A_LEVEL, levels_of},
     sprites::METRES_A_LAYER,
 };
 
@@ -45,6 +46,7 @@ pub struct CutOut<'a> {
     pub part: Option<&'a Figure>,
     pub among: Option<f64>,
     pub is_flat: bool,
+    pub slab: Option<u32>,
 }
 
 pub struct LaidOut {
@@ -170,7 +172,7 @@ impl CutOut<'_> {
             },
 
             None => Spread::Within {
-                layer: METRES_A_LAYER as f32 / size,
+                layer: self.deep(rig.pieces.len()) as f32 / size,
             },
         };
 
@@ -210,10 +212,18 @@ impl CutOut<'_> {
             outward.as_dvec3()
         };
         let layer = self.part.map_or(0, |part| part.layer);
+        let level = self.slab.filter(|_| self.is_flat).unwrap_or(0);
 
-        toward * (f64::from(layer) * METRES_A_LAYER)
+        toward * (f64::from(layer) * METRES_A_LAYER + f64::from(level) * METRES_A_LEVEL)
+    }
+
+    fn deep(&self, pieces: usize) -> f64 {
+        match self.slab.filter(|_| self.is_flat) {
+            Some(_) => f64::from(levels_of(pieces)) * METRES_A_LEVEL,
+            None => METRES_A_LAYER,
+        }
     }
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;
