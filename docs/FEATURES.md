@@ -167,8 +167,8 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [S] **Models bent along a curve, looked at** (`along.md`): the bent mesh and its lent materials on a card, the balustrade of `scenes/along.toml`, and the menu and icon that lay one. Parts that lie on the ground are still made as they are first played, not cooked.
 - [M] **A rope that holds by what it lies over** (`ropes.md`): a `rope` joint knows its two ends alone, so a body on one led over a beam or a crate hangs as if nothing were there. The way the solved rope
   goes round what it meets, told to the joint as places it bends at, with what is left of its length beyond the last. It decides where bodies go, so it belongs to the step and to what is told and saved.
-- [M] **Ropes that are climbed, further** (`ropes.md`, `navigation.md`): one held at both ends is not climbed; one walker at a time holds a rope; walkers led by navigation go past them, since no link leads up one; and who joins while another rests on a rope sees them hold nothing until they move.
-- [S] **Ropes that are climbed, looked at** (`ropes.md`): the corner at the hands, the pose and the view *The gap* of `scenes/climbs.toml` on a card, whose picture in the hub is older; `tests/climbing.rs` run there; and a swing on a rope played back from a tape.
+- [M] **Ropes that are climbed, further** (`ropes.md`, `navigation.md`): one held at both ends is not climbed; one walker at a time holds a rope; walkers are led up no rope in a flat scene nor across between ledges as high as one another; the still view of the editor shows no ways up ropes, which are known only as a scene plays; and who joins while another rests on a rope sees them hold nothing until they move.
+- [S] **Ropes that are climbed, looked at** (`ropes.md`): walkers led up a rope, their leap from it and its colour among the ways; the corner at the hands, the pose and the view *The gap* of `scenes/climbs.toml` on a card, whose picture in the hub is older; `tests/climbing.rs` run there; and a swing on a rope played back from a tape.
 - [S] **Ropes that are cut, looked at** (`ropes.md`, *Parted*): made with no display at hand. Left: the open ends and the second half's pictures seen, C pressed in `scenes/cables.toml`, and what a whole cable costs now that every step asks where it is cut.
 - [M] **Ropes that meet one another and themselves** (`ropes.md`): coils, knots and cables that cross go through each other, and through cloths. Strand against strand, as thread against thread is wanting for cloth.
 - [S] **Thin bars of a mesh and ridges of ground met between a rope's corners** (`ropes.md`): strands meet solids that bulge everywhere, and a `mesh` or a terrain by corners 15 cm apart alone.
@@ -262,7 +262,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
 - [S] **Lifts and things that move, further** (`navigation.md`): made with no display at hand. Left: a sample with a lift, and porters who step round a cart seen; one who comes to a led thing that has stood still in the way for more than a second, which is walked against; what lifts cost among many; and a car's turn foreseen.
-- [S] **Walkers who back off where there is no room to pass** (`navigation.md`): two who meet on a path a walker wide shove one another onto the lawn beside it that neither walks, up to a quarter of a metre. Left: one who backs off to where there is room, or waits at the end of the path.
+- [S] **Walkers who take turns, looked at** (`navigation.md`): how they wait and back out was seen by nobody. Taking turns costs 26 walkers among planks about a third more to lead.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [S] **Hiding and resting, looked at** (`scene.md`, *Hidden, and at rest*): made with no card at hand, and `tests/staging.rs` never run on it. Left: that what comes back smears nothing, that no ray, mirror or other view keeps it, and the marks of the tree; and films, voices of a story, cloths, cables, vehicles, boats and broken pieces at rest tried each by a test of its own.
 - [S] **An export told in the editor, looked at** (`scene.md`, *Exporting*): what will be packed or built, and what takes the room once it is done, were made with no display at hand. Left: both dialogues seen with a long name and many files, and a build that fails told there.
@@ -333,7 +333,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Lips judged on real voices** (`lips.md`): what a mouth does was made and tried on voices put together in code. Listened to and looked at beside
   recordings of several people, languages and rooms, and what it goes by mended where it misses.
 - [M] **Lips, further** (`lips.md`): m told from n; the front round vowels of French, German and Turkish, told as wide or as round now; and an ah in a dull recording, told as oh.
-- [S] **Lips to the sound of a film** (`lips.md`, `video.md`): a face that speaks by the sound a film carries, where only a `sound` moves one now.
 - [M] **AV1 on cards that show what they refer to** (`video.md`): a device whose decoder writes the picture shown over the one
   later pictures refer to is left to rav1d.
 - [S] **Films with no colour on the card** (`video.md`): monochrome AV1 goes to rav1d.
@@ -351,7 +350,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
-- [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
+- [S] **A colour by its meaning, further** (`accessibility.md`): tilemaps, terrain, particles, water and fog take none, and `laurus check` finds a `means` that names no entity but not one that names a style with no colour, which is only logged as the game runs.
 - [S] **A pen's cursor by the game's own picture** (`interface.md`, *The pointer*): a `pointer` draws a mouse's alone, and a pen's is always a shape of the system.
 - [S] **Where a wide line of a field was wrapped, told to a reader** (`accessibility.md`): it hears the breaks a person made and no others, so up and down go by rows it does not know of.
 - [S] **Edges, shadows and marked words, looked at** (`interface.md`): seen by nobody, as `scenes/menu.toml` shows them. Left besides: marked words that run from right to left, around pictures of keys and on lines cut short are held by no test, and the preview of a translated line in the editor shows its marks as written.
@@ -437,8 +436,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   players may hear different ones for one step; and in the inspector the files of the list cannot be put in another order, nor is there an entry of its own in the Add menu for `gives_way`.
 - [S] **Voices in two languages, listened to** (`sound.md`, *In the language that is spoken*): `scenes/speaks.toml` says its line in two by voices made in code. By ear, with voices of people: a line that goes over to another language in the middle, and
   one that rings on past its cue.
-- [S] **Voices in languages, further** (`sound.md`, `cutscenes.md`): the Timeline does not show how far a line rings on past its cue, so whoever lays one out does not see that it runs into the next; a voice laid beside a film while it is open is heard once
-  the film is opened anew; and `voices` of `project.toml`, which an export goes by, has no row in the editor's project settings.
+- [S] **Voices in the Timeline and in films, looked at and listened to** (`cutscenes.md`, `sound.md`, `lips.md`): lines that ring past their cues, the row *Voices* of the project settings, a face led by the sound of a film and a film dubbed anew while it is open were tried with no card, display or sound.
 - [S] **Layered music, listened to** (`music.md`): it is held to numbers and nobody has heard it. Cross-fades, the stinger and the sample on speakers and on headphones.
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
@@ -500,7 +498,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## 2D
 
 - [S] **The edges and the room of a view that pans dragged where they are drawn** (`2d.md`): a chosen one shows them as lines and takes them by numbers alone. There are no handles for a box in the plane yet.
-- [S] **A cut asked for by the host's script is one for who joined too** (`2d.md`, `net.md`): a script that hears a press or a blow runs on the host alone, and its `cut_to` is not told as a `jolt` is, so who joined sees the view go over by itself.
 - [S] **A view that pans judged by hand** (`scenes/yard.toml`): its room, its lag and its look ahead were set by numbers and looked at in still pictures, never felt with keys or a pad, nor with two at one screen.
 - [L] **Figures of cut-out pieces** (`2d.md`): an arm, a leg and a head as sprites that turn about their joints, posed and played by clips, blended as a model's are and bent where a picture spans two joints. Today a
   sprite's picture changes by flipbook alone, and pieces are moved one by one by a script.
