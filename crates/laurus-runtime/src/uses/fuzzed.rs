@@ -79,7 +79,22 @@ travels = "hips"
 turn = "0 0 0 0"
 "#;
 
-const NAMES: [&str; 9] = [
+const RULES: &str = r#"laurus = "brought"
+version = 1
+
+[[files]]
+named = "*.ogg"
+mono = true
+silence_under = -60.0
+
+[[files]]
+named = "**/text.png"
+most_across = 8
+loops_over = 90
+"#;
+
+const NAMES: [&str; 10] = [
+    "brought.toml",
     "text.clips/nods.toml",
     "text.toml",
     "text.rhai",
@@ -90,7 +105,11 @@ const NAMES: [&str; 9] = [
     "words/en.toml",
     "pack.toml",
 ];
-const WORDS: [&str; 24] = [
+const WORDS: [&str; 28] = [
+    "[[files]]",
+    "named",
+    "most_across",
+    "\"**\"",
     "laurus",
     "version",
     "\"scene\"",
@@ -136,6 +155,7 @@ fn a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time() {
         NAMING,
         A_TABLE,
         A_MADE_CLIP,
+        RULES,
     ];
 
     Fuzzer::of_text(seeds, WORDS).texts(|text| {

@@ -76,6 +76,10 @@ const TEXTURES: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
     "a_dds_of_any_bytes_is_a_texture_or_refused",
 ];
+const SIDES: &[&str] = &[
+    "a_dds_of_any_bytes_is_a_texture_or_refused",
+    "a_ktx2_of_any_bytes_is_a_texture_or_refused",
+];
 const TEXTURES_BY_LEVELS: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
@@ -330,6 +334,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-asset/src/terrain/heights.rs",
         TriedBy(&["heights_of_any_bytes_are_ground_or_refused"]),
     ),
+    ("laurus-asset/src/texture.rs", TriedBy(SIDES)),
     (
         "laurus-asset/src/texture/apart.rs",
         TriedBy(TEXTURES_BY_LEVELS),
@@ -670,6 +675,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(LIBRARIES_OF_OTHERS),
     ),
     ("laurus-runtime/src/uses.rs", TriedBy(CHECKED)),
+    ("laurus-runtime/src/uses/brought.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/made.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/placed.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/read.rs", TriedBy(CHECKED)),

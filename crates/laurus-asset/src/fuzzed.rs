@@ -75,7 +75,7 @@ use crate::{
     texture::{
         self, Bumps, FinishTimes, Over, Role, Since, Texture,
         apart::tests::{in_one_piece, with_right_digests as with_right_digests_of_levels},
-        is_in_blocks,
+        is_in_blocks, longest_side_of,
     },
     worked::{SurfaceWorked, tests::one_of_each},
 };
@@ -863,6 +863,20 @@ fn a_finish_holds_over(bytes: &[u8]) {
     }
 }
 
+fn is_held_to_a_side(bytes: &[u8], texture: &Texture) {
+    const MOST: u32 = 8;
+
+    let held = texture.clone().held_to(MOST, Role::Colour);
+
+    texture_holds(&held);
+
+    assert_eq!(
+        longest_side_of(bytes),
+        Some(texture.width.max(texture.height))
+    );
+    assert!(held.width.max(held.height) <= MOST);
+}
+
 #[test]
 fn a_dds_of_any_bytes_is_a_texture_or_refused() {
     Fuzzer::of_bytes(ddses()).each(|bytes| {
@@ -871,6 +885,10 @@ fn a_dds_of_any_bytes_is_a_texture_or_refused() {
         if let Ok(texture) = &read {
             texture_holds(texture);
             levels_of_our_own_hold(bytes);
+
+            if dds::is_dds(bytes) {
+                is_held_to_a_side(bytes, texture);
+            }
         }
 
         a_finish_holds_over(bytes);
@@ -975,6 +993,7 @@ fn a_ktx2_of_any_bytes_is_a_texture_or_refused() {
                 Ok(Held::Blocks(texture)) => {
                     texture_holds(texture);
                     levels_of_our_own_hold(bytes);
+                    is_held_to_a_side(bytes, texture);
                 }
 
                 Ok(Held::Picture(Coloured { picture, .. })) => assert_eq!(
