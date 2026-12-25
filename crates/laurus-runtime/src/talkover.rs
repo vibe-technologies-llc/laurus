@@ -91,6 +91,11 @@ impl Talkover {
         mem::take(&mut self.said)
     }
 
+    pub(crate) fn keeps_the_hushed_and_the_sides_of(&mut self, before: &Self) {
+        self.muted.clone_from(&before.muted);
+        self.sides.clone_from(&before.sides);
+    }
+
     pub(crate) fn has_left(&mut self, player: Player) {
         self.speaking.remove(&player);
         self.muted.remove(&player);

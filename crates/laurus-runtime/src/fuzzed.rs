@@ -37,6 +37,7 @@ use crate::{
         driven::{Driven, Runs, driven_read, driven_written},
         files::{Digest, Files, Held, Holds as FileHolds, files_read, files_written},
         following::Follower,
+        going::{Goes as HostGoes, arrived_read, arrived_written},
         greeting::Greeting,
         input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
         jolted::{ToldJolt, jolts_read, jolts_written},
@@ -1478,7 +1479,10 @@ fn a_greeting_of_any_bytes_is_as_ours_or_told_apart() {
     Fuzzer::of_bytes([ours.written()]).each(|bytes| {
         let unlike = ours.unlike(bytes);
 
-        assert_eq!(unlike.is_none(), bytes.starts_with(&ours.written()));
+        let is_as_ours = Greeting::stay_told_in(bytes)
+            .is_some_and(|stay| bytes.starts_with(&ours.clone().in_stay(stay).written()));
+
+        assert_eq!(unlike.is_none(), is_as_ours);
 
         unlike.map_or(Verdict::Taken, |unlike| Verdict::refused_for(&unlike))
     });
@@ -1779,6 +1783,46 @@ fn which_views_a_host_says_are_cut_to_in_any_bytes_are_read_back_or_refused() {
                 cuts_read(&cuts_written(*at, cuts)).as_ref(),
                 Ok(&(*at, cuts.clone()))
             );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn where_a_host_says_it_has_gone_in_any_bytes_is_read_back_or_refused() {
+    let goes = |stay, scene: &str| HostGoes {
+        stay,
+        scene: scene.to_owned(),
+    };
+
+    let seeds = [
+        goes(1, "cellar.toml"),
+        goes(u32::MAX, "rooms/vault.toml"),
+        goes(0, ""),
+    ]
+    .map(|goes| goes.written());
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = HostGoes::read(bytes);
+
+        if let Ok(goes) = &read {
+            assert_eq!(HostGoes::read(&goes.written()).as_ref(), Ok(goes));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn where_one_who_joined_says_they_stand_in_any_bytes_is_read_back_or_refused() {
+    let seeds = [0, 1, u32::MAX].map(arrived_written);
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = arrived_read(bytes);
+
+        if let Ok(stay) = read {
+            assert_eq!(arrived_read(&arrived_written(stay)), Ok(stay));
         }
 
         Verdict::of(&read)

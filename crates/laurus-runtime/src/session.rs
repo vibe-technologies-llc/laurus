@@ -100,6 +100,11 @@ struct MadeAhead {
     before: MakesDo,
 }
 
+struct Following {
+    scene: Readying<(Stage, View)>,
+    net: Box<Net>,
+}
+
 impl MadeAhead {
     fn unless_it_failed(self) -> Option<Self> {
         let named = self.scene.scene().to_string_lossy().into_owned();
@@ -204,6 +209,7 @@ pub struct Session {
     teller: Teller,
     looked_out_for: Option<Lookout>,
     ahead: Option<MadeAhead>,
+    following: Option<Following>,
     letting_go: LettingGo,
     tries_its_mods: Arc<Mutex<Trying>>,
     frames_played: u32,
@@ -231,6 +237,9 @@ enum Granted {
 
 fn another_with_its_network(makes: &Makes, before: &Game) -> Result<Game> {
     let mut game = makes.another_after(before)?;
+
+    game.keeps_the_hushed_and_the_sides_of(before);
+
     let net = before
         .world
         .get_resource::<Net>()
@@ -700,6 +709,7 @@ impl Session {
             teller: Teller::default(),
             looked_out_for: None,
             ahead: None,
+            following: None,
             letting_go: LettingGo::default(),
             tries_its_mods: Arc::default(),
             frames_played: 0,
@@ -862,7 +872,7 @@ impl Session {
         scene: &Path,
         view: Option<&str>,
         played: &Played,
-        mut game: (Game, Option<Saved>),
+        game: (Game, Option<Saved>),
         (mods, meant): (Mods, Option<Meant>),
     ) -> Result<()> {
         let music = match &mut self.shown {
@@ -873,14 +883,14 @@ impl Session {
             _ => None,
         };
 
-        if let Some(mut net) = game.0.world.get_resource_mut::<Net>() {
-            net.lets_go_of_who_was_left_behind();
-            self.meets.keeps_up(&net);
+        if let Some(net) = game.0.world.get_resource::<Net>() {
+            self.meets.keeps_up(net);
         }
 
         let behind = self.sets_aside_for(meant);
 
         self.lets_go_what_is_made_ready();
+        self.lets_go_what_is_followed_to();
 
         let gone_first = self.letting_go.taken();
         let wanted = Wanted::default();
@@ -977,6 +987,12 @@ impl Session {
         }
     }
 
+    fn lets_go_what_is_followed_to(&mut self) {
+        if let Some(Following { scene, .. }) = self.following.take() {
+            scene.lets_go(&mut self.letting_go);
+        }
+    }
+
     fn makes_ready(&mut self, named: &str) -> Result<()> {
         let (Shown::Playing(playing), Some(played)) = (&mut self.shown, self.played.clone()) else {
             return Ok(());
@@ -1007,8 +1023,17 @@ impl Session {
 
         self.lets_go_what_is_made_ready();
 
+        self.ahead = Some(MadeAhead {
+            scene: self.readies(&scene, played)?,
+            before,
+        });
+
+        Ok(())
+    }
+
+    fn readies(&mut self, scene: &Path, played: Played) -> Result<Readying<(Stage, View)>> {
         let gpu = self.renderer.gpu().clone();
-        let path = scene.clone();
+        let path = scene.to_owned();
 
         let opens = move |wanted: &Wanted, tidings: &Tidings| {
             let _opens = span("make a scene ready");
@@ -1028,12 +1053,61 @@ impl Session {
             Ok((stage, view))
         };
 
-        self.ahead = Some(MadeAhead {
-            scene: Readying::begins(&scene, self.letting_go.taken(), opens)?,
-            before,
-        });
+        Readying::begins(scene, self.letting_go.taken(), opens)
+    }
 
-        Ok(())
+    fn follows_the_host(&mut self, scene: &Path, net: Box<Net>, played: Played) {
+        self.lets_go_what_is_made_ready();
+        self.lets_go_what_is_followed_to();
+
+        match self.readies(scene, played) {
+            Ok(scene) => {
+                scene.waits_for_nobodys_room();
+                self.following = Some(Following { scene, net });
+            }
+
+            Err(error) => self.goes_on_unless_it_went(Err(error), &Meant::Following),
+        }
+    }
+
+    fn follow_what_the_host_went_to(&mut self) {
+        let Some(Following { scene, net }) = self.following.take() else {
+            return;
+        };
+
+        let is_overtaken = matches!(
+            &self.shown,
+            Shown::Playing(playing) if net.is_overtaken_in(&playing.stage.game.world)
+        );
+
+        if is_overtaken {
+            scene.lets_go(&mut self.letting_go);
+
+            return;
+        }
+
+        let went = match scene.follows() {
+            Ok((scene, HowReady::Ready)) => self.goes_over_after_the_host(scene, *net),
+
+            Ok((scene, _)) => {
+                self.following = Some(Following { scene, net });
+
+                Ok(())
+            }
+
+            Err(error) => Err(error),
+        };
+
+        self.goes_on_unless_it_went(went, &Meant::Following);
+    }
+
+    fn goes_over_after_the_host(&mut self, scene: Readying<(Stage, View)>, net: Net) -> Result<()> {
+        let Shown::Playing(playing) = &self.shown else {
+            return Ok(());
+        };
+        let along = GoesAlong::after_the_host(&playing.stage.game, net);
+
+        self.goes_over_to(scene, along, Meant::Following)
     }
 
     fn follow_what_is_made_ready(&mut self) {
@@ -1066,14 +1140,27 @@ impl Session {
         Ahead::stands(&mut playing.stage.game.world, stands);
     }
 
-    fn goes_over_to(&mut self, made: MadeAhead, meant: Meant) -> Result<()> {
-        let _goes = span("go over to a scene made ready");
-        let Shown::Playing(playing) = &mut self.shown else {
+    fn goes_over_to_what_was_made_ready(&mut self, made: MadeAhead, meant: Meant) -> Result<()> {
+        let Shown::Playing(playing) = &self.shown else {
             return Ok(());
         };
         let along = GoesAlong::out_of(&playing.stage.game)?;
 
-        match made.scene.taken() {
+        self.goes_over_to(made.scene, along, meant)
+    }
+
+    fn goes_over_to(
+        &mut self,
+        scene: Readying<(Stage, View)>,
+        along: GoesAlong,
+        meant: Meant,
+    ) -> Result<()> {
+        let _goes = span("go over to a scene made ready");
+        let Shown::Playing(playing) = &mut self.shown else {
+            return Ok(());
+        };
+
+        match scene.taken() {
             Taken::Here(here) => {
                 let (mut stage, _) = *here;
 
@@ -1226,7 +1313,14 @@ impl Session {
             return Ok(());
         };
 
-        if playing.stage.written().is_some() || self.played.is_none() {
+        let goes_after_the_host = playing
+            .stage
+            .game
+            .world
+            .get_resource::<Net>()
+            .is_some_and(|net| net.told_to_go().is_some());
+
+        if playing.stage.written().is_some() || self.played.is_none() || goes_after_the_host {
             return Ok(());
         }
 
@@ -1283,7 +1377,7 @@ impl Session {
                 let meant = Meant::Wished(wish.clone());
 
                 let went = match made {
-                    Some(made) => self.goes_over_to(made, meant.clone()),
+                    Some(made) => self.goes_over_to_what_was_made_ready(made, meant.clone()),
                     None => self.goes_elsewhere(&path, None, &played, meant.clone()),
                 };
 
@@ -1454,14 +1548,25 @@ impl Session {
             folders: &played.folders,
         };
 
-        let Some(Met { scene, net }) =
-            self.meets
-                .follows(&mut playing.stage.game, at, &played.makes, passed)
+        let Some(Met {
+            scene,
+            net,
+            follows,
+        }) = self
+            .meets
+            .follows(&mut playing.stage.game, at, &played.makes, passed)
         else {
             return Ok(());
         };
 
         let played = played.clone();
+
+        if follows {
+            self.follows_the_host(&scene, net, played);
+
+            return Ok(());
+        }
+
         let meant = Meant::Joining;
 
         let went = self.joins_the_host(&scene, *net, &played, meant.clone());
@@ -1502,6 +1607,7 @@ impl Session {
     pub fn closes(&mut self) {
         self.give_up_what_is_shown();
         self.lets_go_what_is_made_ready();
+        self.lets_go_what_is_followed_to();
         self.letting_go.taken().waits();
         self.played = None;
     }
@@ -1851,6 +1957,7 @@ impl Session {
 
         self.follow_the_opening()?;
         self.follow_what_is_made_ready();
+        self.follow_what_the_host_went_to();
 
         self.presents_as_asked();
 
@@ -2041,7 +2148,14 @@ impl Session {
                     }
                 }
 
-                if in_settings {
+                let goes_after_the_host = playing
+                    .stage
+                    .game
+                    .world
+                    .get_resource::<Net>()
+                    .is_some_and(|net| net.told_to_go().is_some());
+
+                if in_settings || goes_after_the_host {
                     talk_goes_on_while_the_game_stands(&mut playing.stage.game.world, passed);
                 } else {
                     let _plays = span("play the game");
@@ -2322,6 +2436,7 @@ impl Drop for Session {
         self.renderer.gives_up_getting_ready();
         self.give_up_what_is_shown();
         self.lets_go_what_is_made_ready();
+        self.lets_go_what_is_followed_to();
         self.letting_go.taken().waits();
     }
 }

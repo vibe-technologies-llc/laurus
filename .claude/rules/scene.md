@@ -378,7 +378,7 @@ goes over to it (`ahead.rs`, `ahead/readying.rs`, `stage/ahead.rs`).
   spawned and standing, regions around the first view in, scripts compiled, ground, sky, tables and lamps here. No script of it
   has run and its clock stands at nothing. Ready means that: what the `waiting` panel waits for, textures and geometry coarse.
 - **What it begins with is taken as it is gone over to** (`GoesAlong`): players, `Kept`, `Record`, time played, music that
-  carries, the network, whether sketches show. From the person's files again: settings, volumes, languages, pads and
+  carries, the network with its muted voices and sides, whether sketches show. From the person's files again: settings, volumes, languages, pads and
   bindings. What else goes from game to game is added to `GoesAlong`, which every `go_to` of a session uses; what the opening
   reads of the person's to `heeds_what_the_person_set_meanwhile`.
 - Files written meanwhile are followed from its first frame on, as in a scene that plays.
@@ -401,7 +401,7 @@ goes over to it (`ahead.rs`, `ahead/readying.rs`, `stage/ahead.rs`).
 A scene that reads well may still fail as it opens: a stage, an asset, a plugin. **The one that plays goes on**: a session
 keeps it aside, silent, until the next is open, and only then lets it go (`Behind`), so for that time both hold memory.
 `could_not_open` says it: the log, `how_ready` for one asked for (`failed`), `network_ended` `not-opened` for one joining
-another's, and `not loaded` to whoever asked for a load. The editor's `Stage::plays` changes nothing until the new game has
+or following another's, and `not loaded` to whoever asked for a load. The editor's `Stage::plays` changes nothing until the new game has
 begun. A game's very first scene ends the game with the error.
 
 ## The world and its schedule

@@ -5,7 +5,7 @@ use laurus_scene::{Registry, Unpacked, Wire};
 
 use crate::mods::{MOST_MODS, ModsPlayed, Named};
 
-pub const PROTOCOL: u32 = 21;
+pub const PROTOCOL: u32 = 22;
 
 const LONGEST_OF_A_NAME: usize = u8::MAX as usize;
 const BYTES_OF_A_DIGEST: usize = 32;
@@ -14,6 +14,7 @@ const BYTES_OF_A_DIGEST: usize = 32;
 pub struct Greeting {
     protocol: u32,
     parts: u64,
+    stay: u32,
     mods: Vec<ModTold>,
 }
 
@@ -152,6 +153,7 @@ impl Greeting {
         Self {
             protocol: PROTOCOL,
             parts: Wire::of(registry).digest(),
+            stay: 0,
             mods,
         }
     }
@@ -163,10 +165,25 @@ impl Greeting {
         )
     }
 
+    pub const fn in_stay(mut self, stay: u32) -> Self {
+        self.stay = stay;
+
+        self
+    }
+
+    pub fn stay_told_in(theirs: &[u8]) -> Option<u32> {
+        let mut theirs = Unpacked(theirs);
+
+        theirs.whole().ok()?;
+        theirs.long().ok()?;
+        theirs.whole().ok()
+    }
+
     pub fn written(&self) -> Vec<u8> {
         let mut written = [
             self.protocol.to_le_bytes().as_slice(),
             self.parts.to_le_bytes().as_slice(),
+            self.stay.to_le_bytes().as_slice(),
             &[u8::try_from(self.mods.len()).unwrap_or(u8::MAX)],
         ]
         .concat();
@@ -205,6 +222,10 @@ impl Greeting {
             Err(_) => return Some(Unlike::Garbled),
         }
 
+        if theirs.whole().is_err() {
+            return Some(Unlike::Garbled);
+        }
+
         let Some(theirs) = mods_in(&mut theirs) else {
             return Some(Unlike::Garbled);
         };
@@ -235,7 +256,12 @@ mod tests {
 
         let unlike = ours.unlike(&newer);
 
+        let later = ours.clone().in_stay(9).written();
+
         assert_eq!(ours.unlike(&ours.written()), None);
+        assert_eq!(ours.unlike(&later), None);
+        assert_eq!(Greeting::stay_told_in(&later), Some(9));
+        assert_eq!(Greeting::stay_told_in(&later[..14]), None);
         assert_eq!(
             unlike,
             Some(Unlike::Protocol {

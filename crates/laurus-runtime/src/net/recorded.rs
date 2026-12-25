@@ -57,6 +57,10 @@ impl Net {
         let now = world.resource::<Record>().holds();
 
         for id in self.peers() {
+            if !self.stands_here(id) {
+                continue;
+            }
+
             let Side::Hosts { peers, .. } = &self.side else {
                 return;
             };

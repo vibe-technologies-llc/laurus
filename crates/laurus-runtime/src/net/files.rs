@@ -137,6 +137,10 @@ impl fmt::Display for Differs {
 }
 
 impl FilesPlayed {
+    pub fn scene(&self) -> Option<String> {
+        the_scene_of(&self.0.lock().files).cloned()
+    }
+
     pub fn holds(&self, file: &str, holds: Holds, text: &str) {
         let held = Held {
             holds,

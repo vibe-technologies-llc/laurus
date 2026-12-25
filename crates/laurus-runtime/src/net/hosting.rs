@@ -41,10 +41,12 @@ use crate::{
     panning::CutsAsked,
     record::Contents,
     regions::{AlsoLooked, where_it_truly_is},
+    talkover::Talkover,
 };
 
 const BYTES_TOLD_AHEAD: usize = LARGEST_MESSAGE;
 const A_GREETING_IS_WAITED_FOR: Duration = Duration::from_secs(3);
+pub(super) const A_SCENE_IS_WAITED_FOR: Duration = Duration::from_secs(30);
 const JOLTS_IN_A_MESSAGE: usize = 16;
 const TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS: u32 = 8;
 const TELLINGS_BETWEEN_THOSE_OF_THE_TIME_ALONE: u32 = 5;
@@ -66,10 +68,14 @@ struct Stands {
 }
 
 impl Peer {
-    pub(super) fn met(at: Duration, key: PublicKey) -> Self {
+    pub(super) fn met(at: Duration, key: PublicKey, stay: u32) -> Self {
         Self {
             met_at: at,
             key,
+            told_stay: stay,
+            stands_in: stay,
+            went_at: at,
+            held_words: Vec::new(),
             is_greeted: false,
             plays: None,
             holds: Holds::new(),
@@ -88,11 +94,42 @@ impl Peer {
             who_plays_told: None,
         }
     }
+
+    pub(super) fn goes_on(&self) -> Self {
+        Self {
+            met_at: self.met_at,
+            key: self.key,
+            told_stay: self.told_stay,
+            stands_in: self.stands_in,
+            went_at: self.went_at,
+            held_words: Vec::new(),
+            is_greeted: self.is_greeted,
+            plays: self.plays,
+            holds: self.holds.clone(),
+            queued: Queued::default(),
+            told: ToldTo::default(),
+            limp: LimbsToldTo::default(),
+            driven: DrivenToldTo::default(),
+            rolls: RollsToldTo::default(),
+            tracks: TracksToldTo::default(),
+            tellings: 0,
+            files: Compared::default(),
+            recorded: Arc::clone(&self.recorded),
+            voiced: self.voiced,
+            voices_told: self.voices_told.clone(),
+            talks: self.talks,
+            who_plays_told: self.who_plays_told.clone(),
+        }
+    }
 }
 
 pub(super) struct Peer {
     pub(super) met_at: Duration,
     pub(super) key: PublicKey,
+    pub(super) told_stay: u32,
+    pub(super) stands_in: u32,
+    pub(super) went_at: Duration,
+    pub(super) held_words: Vec<String>,
     pub(super) is_greeted: bool,
     pub(super) plays: Option<Player>,
     pub(super) holds: Holds,
@@ -190,7 +227,12 @@ impl Net {
             return;
         };
 
-        if peers.values().all(|peer| !peer.is_greeted) {
+        let stay = self.stay;
+
+        if peers
+            .values()
+            .all(|peer| !peer.is_greeted || peer.stands_in != stay)
+        {
             world.insert_resource(AlsoLooked::default());
 
             return;
@@ -204,7 +246,11 @@ impl Net {
         let mut also_looked = Vec::new();
         let mut to_send = Vec::new();
 
-        for (id, peer) in peers.iter_mut().filter(|(_, peer)| peer.is_greeted) {
+        let standing = peers
+            .iter_mut()
+            .filter(|(_, peer)| peer.is_greeted && peer.stands_in == stay);
+
+        for (id, peer) in standing {
             let person = peer.plays.and_then(|player| person_of(world, player));
             let led = peer
                 .plays
@@ -405,23 +451,43 @@ impl Net {
         }
     }
 
-    pub(super) fn lets_go_of_who_never_greeted(&mut self) {
+    pub(super) fn lets_go_of_who_is_waited_for_no_longer(&mut self, world: &mut World) {
         let passed = self.line.passed();
+        let stay = self.stay;
         let Side::Hosts { peers, .. } = &mut self.side else {
             return;
         };
 
-        let strangers: Vec<PeerId> = peers
+        let waited_for: Vec<PeerId> = peers
             .iter()
             .filter(|(_, peer)| {
-                !peer.is_greeted && passed.saturating_sub(peer.met_at) > A_GREETING_IS_WAITED_FOR
+                let has_not_greeted = !peer.is_greeted
+                    && passed.saturating_sub(peer.met_at) > A_GREETING_IS_WAITED_FOR;
+                let has_not_arrived = peer.is_greeted
+                    && peer.stands_in != stay
+                    && peer.told_stay == stay
+                    && passed.saturating_sub(peer.went_at) > A_SCENE_IS_WAITED_FOR;
+
+                has_not_greeted || has_not_arrived
             })
             .map(|(id, _)| *id)
             .collect();
 
-        for stranger in strangers {
-            peers.remove(&stranger);
-            self.line.leave(stranger);
+        for id in waited_for {
+            if let Some(peer) = peers.remove(&id) {
+                if peer.is_greeted {
+                    tracing::warn!(
+                        ?id,
+                        "one who joined did not come along to the scene and is not played with"
+                    );
+                }
+
+                if let Some(player) = peer.plays {
+                    world.resource_mut::<Talkover>().has_left(player);
+                }
+            }
+
+            self.line.leave(id);
         }
     }
 

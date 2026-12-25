@@ -8,11 +8,12 @@ use crate::{
     game::{Bound, Game},
     music::Carried,
     net::{
-        Net,
+        Net, leaves_the_game,
         with_others::{Ended, WithOthers},
     },
     record::Record,
     saves::{PlayedBefore, time_played},
+    talkover::Talkover,
 };
 
 pub mod readying;
@@ -211,6 +212,7 @@ fn lets_go(world: &mut World, call: &Call<'_>) -> std::result::Result<Said, Refu
 pub enum Meant {
     Wished(Wish),
     Joining,
+    Following,
 }
 
 pub fn could_not_open(world: &mut World, meant: &Meant, error: &Error) {
@@ -223,11 +225,16 @@ pub fn could_not_open(world: &mut World, meant: &Meant, error: &Error) {
         Meant::Wished(Wish::GoTo { scene }) => Ahead::has_failed(world, scene, error.into()),
         Meant::Wished(_) => {}
         Meant::Joining => WithOthers::has_ended(world, Ended::NotOpened),
+
+        Meant::Following => {
+            leaves_the_game(world, Ended::NotOpened);
+        }
     }
 }
 
 pub struct GoesAlong {
     players: Controls,
+    talkover: Talkover,
     record: Record,
     with_others: WithOthers,
     shows_sketches: bool,
@@ -239,25 +246,41 @@ pub struct GoesAlong {
 
 impl GoesAlong {
     pub fn out_of(before: &Game) -> Result<Self> {
+        let net = before
+            .world
+            .get_resource::<Net>()
+            .map(Net::goes_elsewhere)
+            .transpose()?
+            .flatten();
+
+        Ok(Self::with(before, net))
+    }
+
+    pub(crate) fn after_the_host(before: &Game, net: Net) -> Self {
+        Self::with(before, Some(net))
+    }
+
+    fn with(before: &Game, net: Option<Net>) -> Self {
         let world = &before.world;
         let mut players = Controls::default();
 
         players.keep_the_players_of(&world.resource::<Bound>().0);
 
-        Ok(Self {
+        let mut talkover = Talkover::default();
+
+        talkover.keeps_the_hushed_and_the_sides_of(world.resource::<Talkover>());
+
+        Self {
             players,
+            talkover,
             record: world.resource::<Record>().clone(),
             with_others: world.resource::<WithOthers>().clone(),
             shows_sketches: before.are_sketches_shown(),
             kept: world.resource::<Kept>().clone(),
             played_before: PlayedBefore(time_played(world)),
             music: Carried::out_of(world),
-            net: world
-                .get_resource::<Net>()
-                .map(Net::goes_elsewhere)
-                .transpose()?
-                .flatten(),
-        })
+            net,
+        }
     }
 
     #[must_use]
@@ -293,6 +316,9 @@ impl GoesAlong {
             .resource_mut::<Bound>()
             .0
             .keep_the_players_of(&self.players);
+        world
+            .resource_mut::<Talkover>()
+            .keeps_the_hushed_and_the_sides_of(&self.talkover);
         world.insert_resource(self.record);
         world.insert_resource(self.with_others);
         world.insert_resource(self.kept);

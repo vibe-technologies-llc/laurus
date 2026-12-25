@@ -18,6 +18,7 @@ use crate::{
         files::{files_read, the_scene_of},
         goes_on_alone,
         greeting::Greeting,
+        leaves_the_game,
         line::Line,
         said,
         with_others::{Ended, Opens, Whom, WithOthers},
@@ -51,6 +52,10 @@ enum Trying {
         net: Box<Net>,
         scene: Reads<PathBuf>,
     },
+    Follows {
+        stay: u32,
+        scene: Reads<PathBuf>,
+    },
 }
 
 #[derive(Default)]
@@ -60,11 +65,13 @@ pub struct Meets {
     given_up: Option<Reads<Net>>,
     kept_up: Option<Line>,
     waits_for_a_code: bool,
+    has_followed_to: Option<u32>,
 }
 
 pub struct Met {
     pub scene: PathBuf,
     pub net: Box<Net>,
+    pub follows: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -96,6 +103,23 @@ fn read_apart<T: Send + 'static>(
 
             Ended::NotOpened
         })
+}
+
+fn looked_for(named: String, at: Where<'_>, makes: &Makes) -> Result<Reads<PathBuf>, Ended> {
+    let (from, folders) = (at.scene.to_owned(), at.folders.clone());
+    let makes = makes.clone();
+
+    read_apart(move || {
+        scene_found(&named, &from, &folders, &makes).map_err(|error| {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                named,
+                "the scene the host plays cannot be opened here"
+            );
+
+            Ended::NoSuchScene
+        })
+    })
 }
 
 fn has_read<T>(reads: Reads<T>) -> Result<T, Ended> {
@@ -167,7 +191,7 @@ impl Meets {
                 true
             }
 
-            Some(Trying::Knocks(_) | Trying::Finds { .. }) => true,
+            Some(Trying::Knocks(_) | Trying::Finds { .. } | Trying::Follows { .. }) => true,
             None => false,
         }
     }
@@ -188,6 +212,8 @@ impl Meets {
     }
 
     pub fn joins(&mut self, game: &mut Game, whom: Whom, at: Where<'_>) {
+        self.has_followed_to = None;
+
         self.binds(game, at, false, move |rendezvous| {
             role_of_who_joins(whom, rendezvous)
         });
@@ -247,16 +273,61 @@ impl Meets {
             game.world.remove_resource::<Net>();
         }
 
-        match self.goes_on_trying(game, at, makes, passed) {
+        let met = self
+            .sets_out_after_the_host(game, at, makes)
+            .and_then(|()| self.goes_on_trying(game, at, makes, passed));
+
+        match met {
             Ok(met) => met,
 
             Err(ended) => {
                 self.gives_up();
-                WithOthers::has_ended(&mut game.world, ended);
+
+                if game
+                    .world
+                    .get_resource::<Net>()
+                    .is_some_and(|net| net.told_to_go().is_some())
+                {
+                    leaves_the_game(&mut game.world, ended);
+                } else {
+                    WithOthers::has_ended(&mut game.world, ended);
+                }
 
                 None
             }
         }
+    }
+
+    fn sets_out_after_the_host(
+        &mut self,
+        game: &mut Game,
+        at: Where<'_>,
+        makes: &Makes,
+    ) -> Result<(), Ended> {
+        let Some(mut net) = game.world.get_resource_mut::<Net>() else {
+            self.has_followed_to = None;
+
+            return Ok(());
+        };
+
+        net.hears_where_the_host_went_since();
+
+        let Some(goes) = net.told_to_go() else {
+            self.has_followed_to = None;
+
+            return Ok(());
+        };
+        let is_on_the_way = self.has_followed_to == Some(goes.stay);
+
+        if !is_on_the_way {
+            let stay = goes.stay;
+            let scene = looked_for(goes.scene.clone(), at, makes)?;
+
+            self.has_followed_to = Some(stay);
+            self.trying = Some(Trying::Follows { stay, scene });
+        }
+
+        Ok(())
     }
 
     fn gives_up_on_a_code(&mut self, game: &mut Game) {
@@ -306,20 +377,7 @@ impl Meets {
 
             Some(Trying::Knocks(mut net)) => match net.knocks(&mut game.world, passed)? {
                 Some(named) => {
-                    let (from, folders) = (at.scene.to_owned(), at.folders.clone());
-                    let makes = makes.clone();
-
-                    let scene = read_apart(move || {
-                        scene_found(&named, &from, &folders, &makes).map_err(|error| {
-                            tracing::warn!(
-                                error = &error as &dyn std::error::Error,
-                                named,
-                                "the scene the host plays cannot be opened here"
-                            );
-
-                            Ended::NoSuchScene
-                        })
-                    })?;
+                    let scene = looked_for(named, at, makes)?;
 
                     Some(Trying::Finds { net, scene })
                 }
@@ -335,10 +393,29 @@ impl Meets {
 
                     WithOthers::tries_no_more(&mut game.world);
 
-                    return Ok(Some(Met { scene, net }));
+                    return Ok(Some(Met {
+                        scene,
+                        net,
+                        follows: false,
+                    }));
                 }
 
                 Some(Trying::Finds { net, scene })
+            }
+
+            Some(Trying::Follows { stay, scene }) if scene.is_finished() => {
+                let scene = has_read(scene)?;
+                let follows = game
+                    .world
+                    .get_resource::<Net>()
+                    .filter(|net| net.told_to_go().is_some_and(|goes| goes.stay == stay))
+                    .and_then(Net::follows_the_host);
+
+                return Ok(follows.map(|net| Met {
+                    scene,
+                    net: Box::new(net),
+                    follows: true,
+                }));
             }
 
             waits => waits,

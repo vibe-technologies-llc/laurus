@@ -173,6 +173,12 @@ impl<T: Send + 'static> Readying<T> {
         &self.scene
     }
 
+    pub fn waits_for_nobodys_room(&self) {
+        if let Stands::Coming(coming) = &self.stands {
+            coming.gives_way.no_longer();
+        }
+    }
+
     pub fn is_of(&self, scene: &Path) -> bool {
         self.scene == scene
     }

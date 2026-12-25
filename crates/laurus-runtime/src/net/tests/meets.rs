@@ -11,12 +11,15 @@ use laurus_script::{Faults, Said, Scripts, Telling, Told};
 
 use super::{A_FRAME, Scratch, meeting_in, place_of};
 use crate::{
+    ahead::{GoesAlong, Meant, could_not_open},
     course::{Kept, Makes, Wish, Wished},
+    error::Error,
     game::Game,
     net::{
         Meets, Net, Opens, Reaches,
         files::{FilesPlayed, Holds},
         meets::{Met, Where},
+        talk::talk_goes_on_while_the_game_stands,
         with_others::WithOthers,
     },
     record::Record,
@@ -28,14 +31,14 @@ use crate::{
 
 const MOST_FRAMES: usize = 2000;
 const FRAMES_OF_A_WHILE: usize = 60;
-const MENU: &str = r#"
+pub(super) const MENU: &str = r#"
 laurus = "scene"
 version = 1
 
 [entities.menu]
 script.file = "talks.rhai"
 "#;
-const TOWN: &str = r#"
+pub(super) const TOWN: &str = r#"
 laurus = "scene"
 version = 1
 
@@ -61,12 +64,17 @@ fn told(what, with_it) {
         "alone" => go_on_alone(),
         "go" => go_to(with_it),
         "over" => start_over(),
+        "hush" => mute_voice(with_it, true),
         "record" => record("best", with_it),
         "opens" => { let door = find("door"); door.place.at = vec(with_it, 0.0, 0.0); }
         "all" => send(with_it),
         "one" => { let is_there = send("psst", with_it); words += if is_there { "+" } else { "-" }; }
         _ => print(what),
     }
+}
+
+fn joins(player) {
+    keep("seated", (if kept("seated") == () { "" } else { kept("seated") }) + player);
 }
 
 fn each_frame(seconds) {
@@ -76,15 +84,18 @@ fn each_frame(seconds) {
 }
 "#;
 
-struct Machine {
-    scratch: Scratch,
-    scenario: Scenario,
-    scene: PathBuf,
+pub(super) struct Machine {
+    pub scratch: Scratch,
+    pub scenario: Scenario,
+    pub scene: PathBuf,
     makes: Makes,
     meets: Meets,
+    pub opening_takes: usize,
+    pub fails_to_open: bool,
+    pub on_the_way: Option<(usize, Met)>,
 }
 
-fn free_port() -> u16 {
+pub(super) fn free_port() -> u16 {
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a socket");
 
     socket.local_addr().expect("an address").port()
@@ -102,11 +113,11 @@ fn opened(scene: &Path, folders: &Folders, mut game: Game) -> Scenario {
 }
 
 impl Machine {
-    fn at(named: &str) -> Self {
+    pub(super) fn at(named: &str) -> Self {
         Self::reaching(named, Reaches::default())
     }
 
-    fn reaching(named: &str, reaches: Reaches) -> Self {
+    pub(super) fn reaching(named: &str, reaches: Reaches) -> Self {
         let scratch = Scratch::new(named);
         let game = scratch.0.join("game");
 
@@ -132,6 +143,9 @@ impl Machine {
             scene,
             makes: Makes::from(|| Ok(Game::default())),
             meets,
+            opening_takes: 0,
+            fails_to_open: false,
+            on_the_way: None,
         }
     }
 
@@ -141,8 +155,7 @@ impl Machine {
 
         game.has_what_was_kept_in(before);
 
-        if let Some(mut net) = net {
-            net.lets_go_of_who_was_left_behind();
+        if let Some(net) = net {
             game.world.insert_resource(net);
         }
 
@@ -150,8 +163,67 @@ impl Machine {
         self.scene = scene;
     }
 
-    fn frame(&mut self) {
-        self.scenario.advance(A_FRAME, &[]);
+    fn goes_along(&mut self, scene: PathBuf, along: GoesAlong) {
+        let mut game = self.makes.another().expect("a game");
+
+        along.goes_into(&mut game);
+
+        self.scenario = opened(&scene, &self.scratch.folders(), game);
+        self.scene = scene;
+    }
+
+    fn goes_elsewhere(&mut self, scene: PathBuf, wish: Wish) {
+        let along = GoesAlong::out_of(&self.scenario.game).expect("what goes along");
+
+        if std::mem::take(&mut self.fails_to_open) {
+            drop(along);
+            could_not_open(
+                &mut self.scenario.game.world,
+                &Meant::Wished(wish),
+                &Error::NoRoomToMakeReady,
+            );
+        } else {
+            self.goes_along(scene, along);
+        }
+    }
+
+    pub(super) fn goes_after_the_host(&mut self, met: Met) {
+        if met.net.is_overtaken_in(&self.scenario.game.world) {
+            return;
+        }
+
+        if std::mem::take(&mut self.fails_to_open) {
+            could_not_open(
+                &mut self.scenario.game.world,
+                &Meant::Following,
+                &Error::NoRoomToMakeReady,
+            );
+
+            return;
+        }
+
+        let along = GoesAlong::after_the_host(&self.scenario.game, *met.net);
+
+        self.goes_along(met.scene, along);
+    }
+
+    pub(super) fn finishes_opening(&mut self) {
+        self.opening_takes = 0;
+        self.on_the_way = self.on_the_way.take().map(|(_, met)| (0, met));
+    }
+
+    pub(super) fn is_told_to_go(&self) -> bool {
+        let net = self.scenario.game.world.get_resource::<Net>();
+
+        net.is_some_and(|net| net.told_to_go().is_some())
+    }
+
+    pub(super) fn frame(&mut self) {
+        if self.is_told_to_go() {
+            talk_goes_on_while_the_game_stands(&mut self.scenario.game.world, A_FRAME);
+        } else {
+            self.scenario.advance(A_FRAME, &[]);
+        }
 
         let faults = &self.scenario.game.world.resource::<Faults>().0;
 
@@ -174,17 +246,11 @@ impl Machine {
                 Wish::Join(whom) => self.meets.joins(game, whom, at),
                 Wish::GoOnAlone => self.meets.goes_on_alone(game),
 
-                Wish::GoTo { scene: to } => {
-                    let net = self.goes_elsewhere();
-
-                    self.goes_to(scene.with_file_name(to), net);
+                Wish::GoTo { scene: ref to } => {
+                    self.goes_elsewhere(scene.with_file_name(to), wish.clone());
                 }
 
-                Wish::StartOver => {
-                    let net = self.goes_elsewhere();
-
-                    self.goes_to(scene.clone(), net);
-                }
+                Wish::StartOver => self.goes_elsewhere(scene.clone(), wish),
 
                 wish => panic!("{wish:?} is not asked for"),
             }
@@ -194,18 +260,20 @@ impl Machine {
             .meets
             .follows(&mut self.scenario.game, at, &self.makes, A_FRAME);
 
-        if let Some(Met { scene, net }) = met {
-            self.goes_to(scene, Some(*net));
+        match met {
+            Some(met) if met.follows => self.on_the_way = Some((self.opening_takes, met)),
+            Some(Met { scene, net, .. }) => self.goes_to(scene, Some(*net)),
+            None => {}
+        }
+
+        match self.on_the_way.take() {
+            Some((0, met)) => self.goes_after_the_host(met),
+            Some((left, met)) => self.on_the_way = Some((left - 1, met)),
+            None => {}
         }
     }
 
-    fn goes_elsewhere(&self) -> Option<Net> {
-        let net = self.scenario.game.world.get_resource::<Net>()?;
-
-        net.goes_elsewhere().expect("a network")
-    }
-
-    fn is_told(&mut self, what: &str, with_it: Said) {
+    pub(super) fn is_told(&mut self, what: &str, with_it: Said) {
         let world = &mut self.scenario.game.world;
         let to = world
             .resource::<Known>()
@@ -219,7 +287,7 @@ impl Machine {
         });
     }
 
-    fn says(&self) -> String {
+    pub(super) fn says(&self) -> String {
         let world = &self.scenario.game.world;
         let menu = world
             .resource::<Known>()
@@ -230,30 +298,33 @@ impl Machine {
             .unwrap_or_default()
     }
 
-    fn stands(&self, how: &str) -> bool {
+    pub(super) fn stands(&self, how: &str) -> bool {
         self.says().starts_with(how)
     }
 
-    fn plays(&self, file: &str) -> bool {
+    pub(super) fn plays(&self, file: &str) -> bool {
         self.scene.ends_with(file)
     }
 
-    fn sees_the_door_at(&mut self, across: f64) -> bool {
+    pub(super) fn sees_the_door_at(&mut self, across: f64) -> bool {
         place_of(&mut self.scenario.game, "door") == Some([across, 0.0, 0.0])
     }
 
-    fn hosts_the_town_at(&mut self, port: u16) {
+    pub(super) fn hosts_the_town_at(&mut self, port: u16) {
         self.is_told("go", Said::Text("town.toml".to_owned()));
         self.frame();
         self.is_told("host", Said::Count(port.into()));
     }
 
-    fn joins(&mut self, whom: &str) {
+    pub(super) fn joins(&mut self, whom: &str) {
         self.is_told("join", Said::Text(whom.to_owned()));
     }
 }
 
-fn until(all: &mut [&mut Machine], mut holds: impl FnMut(&mut [&mut Machine]) -> bool) -> bool {
+pub(super) fn until(
+    all: &mut [&mut Machine],
+    mut holds: impl FnMut(&mut [&mut Machine]) -> bool,
+) -> bool {
     for _ in 0..MOST_FRAMES {
         for machine in all.iter_mut() {
             machine.frame();
@@ -269,7 +340,7 @@ fn until(all: &mut [&mut Machine], mut holds: impl FnMut(&mut [&mut Machine]) ->
     false
 }
 
-fn a_while(all: &mut [&mut Machine]) {
+pub(super) fn a_while(all: &mut [&mut Machine]) {
     let mut frames = 0;
 
     until(all, |_| {
@@ -278,7 +349,7 @@ fn a_while(all: &mut [&mut Machine]) {
     });
 }
 
-fn play_together(host: &mut Machine, guest: &mut Machine, port: u16) {
+pub(super) fn play_together(host: &mut Machine, guest: &mut Machine, port: u16) {
     host.hosts_the_town_at(port);
 
     assert!(until(&mut [host], |all| all[0]
@@ -353,7 +424,7 @@ fn while_the_scene_of_the_host_opens_the_line_is_kept_up_and_nothing_told_is_mis
         }
     }
 
-    let Met { scene, net } = met.expect("the host answers");
+    let Met { scene, net, .. } = met.expect("the host answers");
 
     guest.meets.keeps_up(&net);
     host.is_told("opens", Said::Number(7.0));
@@ -581,24 +652,6 @@ fn a_game_is_hosted_left_and_hosted_again_at_the_same_port_and_one_that_is_taken
     assert!(until(&mut [&mut host, &mut guest], |all| all[1]
         .stands("joined|")
         && all[1].sees_the_door_at(1.0)));
-}
-
-#[test]
-fn a_host_that_goes_to_another_scene_keeps_its_port_and_lets_go_of_who_joined() {
-    let [mut host, mut guest] = ["meets-moves", "meets-is-let-go"].map(Machine::at);
-    let port = free_port();
-
-    play_together(&mut host, &mut guest, port);
-    host.is_told("over", Said::Nothing);
-
-    assert!(until(&mut [&mut host, &mut guest], |all| all[1]
-        .stands("alone|host-left|")));
-
-    assert!(host.stands("hosting|"));
-
-    guest.joins(&format!("127.0.0.1:{port}"));
-
-    assert!(until(&mut [&mut host, &mut guest], |all| all[1].stands("joined|")));
 }
 
 #[test]

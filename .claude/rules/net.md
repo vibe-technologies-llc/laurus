@@ -122,9 +122,29 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
   (`is_kept_up`; what is not `Reliable` is let go) up to `MOST_BYTES_AWAITED`, and then heard no more until taken.
 - The last holder of a `Line` says goodbye, so a host that quits is heard at once (`host-left`) and not after 10 s (`lost`).
 - `Kept`, players, bindings, music and saves go along as for any `go_to`.
-- **Who hosts and changes scene keeps line, port and code but lets go of who joined** (`goes_elsewhere`); who joined joins again
-  from there; who went on alone stays alone. So back to a menu is `go_on_alone()` and then `go_to`.
+- **Who joined goes along as the host goes to another scene** (`going.rs`), by `go_to`, starting over or loading alike. Going
+  without them is `go_on_alone()` and then `go_to`. A joiner's own `go_to` is a connection made anew from that scene.
 - `send(words, player)` reaches one and says whether they are there; `heard()` says which player spoke.
+
+## Going on to another scene
+
+- **The host keeps line, port, code, peers and their keys, seats, muted voices and sides** (`goes_elsewhere`, `GoesAlong`) and plays
+  the new scene at once, waiting for nobody.
+- **A stay is a number that goes up by one with each scene.** `GOES` tells it with the scene's name, `Reliable`, and a greeting
+  says which the host is in (`stay_told_in`). Reliable messages are parted by these; a peer is told no world, and nothing it says
+  but `TALK` and `VOICED` is taken, until it answers `ARRIVED` with the same number. Words for it are held meanwhile, `MOST_HEARD` of
+  them.
+- **Every kind that is not `Reliable` carries the low three bits of the stay in its kind byte** (`kind_told`, `kind_heard`), so
+  what comes late from the scene before is dropped. `TALK` is of no stay.
+- **A joiner stands still in the old scene**, heard and hearing, until the new one is open, and takes nothing told after `GOES`
+  before then. The last `GOES` wins, and a scene opened for an earlier one is never gone over to (`is_overtaken_in`).
+- A scene it does not have ends it as at joining (`no-such-scene`), one that fails to open with `not-opened`, both alone in the scene
+  it was in. Digests that differ are only said.
+- **Who has not arrived in `A_SCENE_IS_WAITED_FOR` (30 s) is let go**, longer than the wait for a greeting since a scene has to be
+  opened. It reads `host-left`, once its scene is open.
+- A scene a script of the joiner says to go to makes it a new joiner, so it is not sent back.
+- The editor's guests beside it do not follow by this: they play the document as it is edited, which the name of a scene on disk
+  would not give, and are begun anew (`Net::on_this_machine`).
 
 ## A scene over the wire
 

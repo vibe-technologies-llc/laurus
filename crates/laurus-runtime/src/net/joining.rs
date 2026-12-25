@@ -12,8 +12,8 @@ use laurus_net::{Channel, PeerId};
 use laurus_scene::Clock;
 
 use super::{
-    CHANGES, CUTS, DRIVEN, JOLTS, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side,
-    THAT_IS_ALL, TIDE, TRACKS, WORDS,
+    CHANGES, CUTS, DRIVEN, GOES, JOLTS, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS,
+    Side, THAT_IS_ALL, TIDE, TRACKS, WORDS,
 };
 use crate::{
     game::{Bound, STEP, Seat},
@@ -22,6 +22,7 @@ use crate::{
         driven::driven_read,
         files::Compared,
         following::{Follower, stamp_read},
+        going::Goes,
         input::{self, Stepped, seat_read},
         jolted::jolts_read,
         leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
@@ -46,6 +47,8 @@ pub(super) struct Joined {
     pub(super) is_greeted: bool,
     pub(super) is_answered: bool,
     pub(super) is_told_the_scene: bool,
+    pub(super) goes: Option<Goes>,
+    pub(super) has_arrived_to_say: bool,
     pub(super) plays: Option<Player>,
     pub(super) presses: BTreeMap<Word, u8>,
     pub(super) steps: VecDeque<Stepped>,
@@ -190,6 +193,15 @@ impl Net {
         };
 
         match kind {
+            GOES => match Goes::read(rest) {
+                Ok(goes) if goes.stay != self.stay => joined.goes = Some(goes),
+                Ok(_) => {}
+
+                Err(garbled) => {
+                    tracing::warn!(?garbled, "where the host says it has gone was not read");
+                }
+            },
+
             CHANGES => {
                 let led = led_here(world, joined.plays);
 
@@ -462,6 +474,8 @@ impl Joined {
             is_greeted: false,
             is_answered: false,
             is_told_the_scene: false,
+            goes: None,
+            has_arrived_to_say: false,
             plays: None,
             presses: BTreeMap::new(),
             steps: VecDeque::new(),
@@ -478,6 +492,34 @@ impl Joined {
             voices_told: None,
             known_by: KnownBy::new(),
             talks: BTreeMap::new(),
+        }
+    }
+
+    pub(super) fn goes_on(&self) -> Self {
+        Self {
+            server: self.server,
+            is_met: self.is_met,
+            is_greeted: self.is_greeted,
+            is_answered: self.is_answered,
+            is_told_the_scene: self.is_told_the_scene,
+            goes: None,
+            has_arrived_to_say: true,
+            plays: self.plays,
+            presses: self.presses.clone(),
+            steps: VecDeque::new(),
+            steps_taken: self.steps_taken,
+            steps_told: self.steps_taken,
+            steps_answered: self.steps_taken,
+            has_stepped: false,
+            since_a_step: Duration::ZERO,
+            figure: None,
+            follower: None,
+            has_said_what_is_left_out: self.has_said_what_is_left_out,
+            files: Compared::default(),
+            voices: self.voices.clone(),
+            voices_told: self.voices_told.clone(),
+            known_by: self.known_by.clone(),
+            talks: self.talks.clone(),
         }
     }
 

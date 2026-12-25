@@ -1059,6 +1059,12 @@ impl Game {
             .keep_the_players_of(&before.world.resource::<Bound>().0);
     }
 
+    pub(crate) fn keeps_the_hushed_and_the_sides_of(&mut self, before: &Self) {
+        self.world
+            .resource_mut::<Talkover>()
+            .keeps_the_hushed_and_the_sides_of(before.world.resource::<Talkover>());
+    }
+
     pub fn has_what_was_kept_in(&mut self, before: &Self) {
         self.world
             .insert_resource(before.world.resource::<Kept>().clone());

@@ -621,6 +621,13 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["what_a_host_tells_in_any_bytes_is_followed_or_refused"]),
     ),
     (
+        "laurus-runtime/src/net/going.rs",
+        TriedBy(&[
+            "where_a_host_says_it_has_gone_in_any_bytes_is_read_back_or_refused",
+            "where_one_who_joined_says_they_stand_in_any_bytes_is_read_back_or_refused",
+        ]),
+    ),
+    (
         "laurus-runtime/src/net/greeting.rs",
         TriedBy(&["a_greeting_of_any_bytes_is_as_ours_or_told_apart"]),
     ),

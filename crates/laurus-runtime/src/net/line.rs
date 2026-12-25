@@ -114,6 +114,34 @@ impl Line {
         self.0.lock().has_room()
     }
 
+    pub fn takes_the_last_that<T>(&self, mut is: impl FnMut(&[u8]) -> Option<T>) -> Option<T> {
+        let mut ends = self.0.lock();
+        let mut last = None;
+        let mut taken = 0;
+
+        ends.awaited.retain(|event| {
+            let Event::Heard {
+                channel: Channel::Reliable,
+                bytes,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            let Some(found) = is(bytes) else {
+                return true;
+            };
+
+            last = Some(found);
+            taken += bytes.len();
+
+            false
+        });
+        ends.bytes_awaited -= taken;
+
+        last
+    }
+
     pub fn is_kept_up(&self, passed: Duration) {
         let mut ends = self.0.lock();
 
