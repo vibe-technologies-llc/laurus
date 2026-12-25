@@ -193,8 +193,9 @@ fn said(rehearsed: &[Rehearsed]) -> Vec<String> {
     rehearsed
         .iter()
         .flat_map(|case| {
-            case.fell
-                .iter()
+            case.came
+                .fell()
+                .into_iter()
                 .map(ToString::to_string)
                 .chain(case.printed.iter().map(ToString::to_string))
         })
@@ -207,7 +208,7 @@ fn who_joins_leads_their_own_and_the_host_sees_it_the_same_every_time() {
     let second = rehearsed(WALKS);
 
     assert!(
-        first.iter().all(|case| case.fell.is_none()),
+        first.iter().all(|case| case.came.fell().is_none()),
         "{:?}",
         said(&first)
     );
@@ -219,7 +220,7 @@ fn players_come_and_go_and_what_cannot_be_is_refused() {
     let all = rehearsed(COMES_AND_GOES);
 
     assert!(
-        all.iter().all(|case| case.fell.is_none()),
+        all.iter().all(|case| case.came.fell().is_none()),
         "{:?}",
         said(&all)
     );
@@ -230,7 +231,7 @@ fn a_fault_in_the_game_of_who_joined_says_whose() {
     let all = rehearsed(FAULTS);
 
     assert!(
-        matches!(all[0].fell, Some(Fell::OfAJoiner { number: 1, .. })),
+        matches!(all[0].came.fell(), Some(Fell::OfAJoiner { number: 1, .. })),
         "{:?}",
         said(&all)
     );
@@ -244,7 +245,7 @@ fn who_joins_answers_a_story_by_the_presses_they_have() {
     let all = rehearsed_in(&format!("{without_buttons}{ASKED}"), ANSWERS);
 
     assert!(
-        all.iter().all(|case| case.fell.is_none()),
+        all.iter().all(|case| case.came.fell().is_none()),
         "{:?}",
         said(&all)
     );

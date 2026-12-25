@@ -25,7 +25,7 @@ pub use self::{
     reached::{ReachedByTests, ReachedFile, share_reached},
 };
 use self::{
-    playing::{Playing, Staged},
+    playing::{LONGEST_CASE, Playing, Staged},
     reached::{Gathered, Tallies},
     scratch::Scratch,
     side_by_side::{Turn, threads_the_machine_allows},
@@ -65,7 +65,23 @@ pub struct Rehearsed {
     pub case: Option<String>,
     pub seconds: f64,
     pub printed: Vec<String>,
-    pub fell: Option<Fell>,
+    pub came: Came,
+}
+
+#[derive(Debug)]
+pub enum Came {
+    Held,
+    PassedOver(String),
+    Fell(Fell),
+}
+
+impl Came {
+    pub const fn fell(&self) -> Option<&Fell> {
+        match self {
+            Self::Held | Self::PassedOver(_) => None,
+            Self::Fell(fell) => Some(fell),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -170,7 +186,7 @@ impl Rehearsed {
             case: None,
             seconds: 0.0,
             printed: Vec::new(),
-            fell: Some(Fell::NotRead { error }),
+            came: Came::Fell(Fell::NotRead { error }),
         }
     }
 }
@@ -280,9 +296,16 @@ impl Rehearsal {
             .trials
             .screen()
             .map_err(|source| Error::Script { source })?;
+        let longest = read
+            .trials
+            .longest(LONGEST_CASE)
+            .map_err(|source| Error::Script { source })?
+            .unwrap_or(LONGEST_CASE);
 
         Ok(Staged {
             screen,
+            longest,
+            chance: None,
             scene,
             beside_the_test: read.roots.clone(),
             folders: Folders {
@@ -298,12 +321,12 @@ impl Rehearsal {
     }
 
     fn tries(&self, read: &Read, case: &str, stops: &Stops) -> Rehearsed {
-        let rehearsed = |seconds, printed, fell| Rehearsed {
+        let rehearsed = |seconds, printed, came| Rehearsed {
             file: read.file.clone(),
             case: Some(case.to_owned()),
             seconds,
             printed,
-            fell,
+            came,
         };
 
         let staged = self.stages(read, stops);
@@ -323,33 +346,42 @@ impl Rehearsal {
             Err(error) => {
                 gathers();
 
-                return rehearsed(0.0, Vec::new(), Some(Fell::NotBegun { error }));
+                return rehearsed(0.0, Vec::new(), Came::Fell(Fell::NotBegun { error }));
             }
         };
         let went_wrong = playing.went_wrong();
 
-        let (tried, playing) = if went_wrong.lock().is_some() {
+        if let Some(fell) = went_wrong.lock().take() {
             gathers();
 
-            return rehearsed(0.0, Vec::new(), went_wrong.lock().take());
-        } else {
-            read.trials.tries(case, Box::new(playing))
-        };
+            return rehearsed(0.0, Vec::new(), Came::Fell(fell));
+        }
 
-        let fell = went_wrong.lock().take().or(match tried.outcome {
-            Outcome::Held => None,
-            Outcome::Missed(missed) => Some(Fell::Missed(missed)),
+        let (tried, playing) = read.trials.tries(case, Box::new(playing));
 
-            Outcome::WentWrong { error, seconds } => Some(Fell::OfAScript {
+        let came = match (went_wrong.lock().take(), tried.outcome) {
+            (Some(fell), _) => Came::Fell(fell),
+            (None, Outcome::Held) => Came::Held,
+            (None, Outcome::PassedOver(why)) => Came::PassedOver(why),
+            (None, Outcome::Missed(missed)) => Came::Fell(Fell::Missed(missed)),
+
+            (None, Outcome::WentWrong { error, seconds }) => Came::Fell(Fell::OfAScript {
                 line: read.trials.line_of(&error),
                 error,
                 seconds,
             }),
-        });
+        };
+        let came = match came {
+            Came::Fell(fell) if tried.is_before_the_case => Came::Fell(Fell::BeforeTheCase {
+                fell: Box::new(fell),
+            }),
+
+            other => other,
+        };
 
         gathers();
 
-        rehearsed(playing.seconds(), tried.printed, fell)
+        rehearsed(playing.seconds(), tried.printed, came)
     }
 
     fn verbs(&self) -> Result<Vec<Verb>> {
@@ -380,7 +412,7 @@ impl Rehearsal {
     }
 
     pub fn written_in(&self, rehearsed: &Rehearsed) -> Option<(PathBuf, Where)> {
-        let (file, at) = rehearsed.fell.as_ref()?.stands_at()?;
+        let (file, at) = rehearsed.came.fell()?.stands_at()?;
         let test = self.opened.folder.join(&rehearsed.file);
 
         Some((self.roots_of(&test).found(file).ok()?, at))

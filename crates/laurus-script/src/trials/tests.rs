@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use bevy_ecs::world::World;
 use laurus_scene::{Registry, Whole};
@@ -54,7 +54,7 @@ impl Plays for Stand {
 
         if self.seconds > LONGEST {
             return Err(Refusal::PlaysTooLong {
-                most: LONGEST as u64,
+                most: Duration::from_secs_f64(LONGEST),
             });
         }
 
@@ -98,6 +98,12 @@ impl Plays for Stand {
     fn has_left(&self) -> bool {
         false
     }
+
+    fn may_last(&mut self, _: f64) -> Result<(), Refusal> {
+        Ok(())
+    }
+
+    fn begins_chance(&mut self, _: u64) {}
 }
 
 fn read(files: &[(&str, &str)]) -> Result<Trials, Error> {
@@ -253,6 +259,9 @@ fn a_script_of_the_game_that_asks_for_what_is_a_tests_alone_is_refused_with_a_wo
         "press(\"jump\")",
         "has_left()",
         "as_player(1) { 2 }",
+        "pass_over(\"why\")",
+        "may_last(1)",
+        "begin_chance(1)",
     ] {
         let refused = engine
             .eval::<rhai::Dynamic>(call)
@@ -291,4 +300,144 @@ fn the_reference_and_the_definitions_hold_what_a_test_can_call_and_say_that_it_i
     }
 
     assert!(definitions.contains("There in a test of the game alone."));
+}
+
+#[test]
+fn a_case_passed_over_ends_there_with_its_reason_cut_where_it_is_long() {
+    let text = "fn skips() {\n    pass_over(\"no second card\");\n    claim(false);\n}\nfn caught() {\n    try { pass_over(\"first\"); } catch { }\n    claim(false);\n}\nfn says_too_much() {\n    let why = \"\";\n    for at in 0..300 { why += \"a\"; }\n    pass_over(why);\n}";
+
+    let skips = tried(text, "skips").outcome;
+    let caught = tried(text, "caught").outcome;
+    let says_too_much = tried(text, "says_too_much").outcome;
+
+    assert!(
+        matches!(&skips, Outcome::PassedOver(why) if why == "no second card"),
+        "{skips:?}"
+    );
+    assert!(
+        matches!(&caught, Outcome::PassedOver(why) if why == "first"),
+        "{caught:?}"
+    );
+    assert!(
+        matches!(&says_too_much, Outcome::PassedOver(why) if why.chars().count() == 201),
+        "{says_too_much:?}"
+    );
+}
+
+#[test]
+fn a_claim_that_failed_stands_though_the_case_is_passed_over_after_it() {
+    let text = "fn fails() {\n    try { claim(false); } catch { }\n    pass_over(\"never mind\");\n}\nfn says_no_reason() { pass_over(3); }";
+
+    let (at, _, claimed, _) = missed(text, "fails");
+    let says_no_reason = tried(text, "says_no_reason").outcome;
+
+    assert_eq!((at.line, claimed), (2, Claimed::NotSo));
+    assert!(
+        matches!(says_no_reason, Outcome::WentWrong { .. }),
+        "{says_no_reason:?}"
+    );
+}
+
+#[test]
+fn what_is_done_before_each_case_is_no_case_and_runs_ahead_of_every_one() {
+    let text = "fn before_each() { print(\"before\"); }\nfn one() { print(\"one\"); }\nfn two() { print(\"two\"); }";
+    let trials = read(&[(FILE, text)]).expect("a test");
+
+    let names: Vec<&str> = trials
+        .cases()
+        .iter()
+        .map(|case| case.name.as_str())
+        .collect();
+    let (one, _) = trials.tries("one", Box::new(Stand::new()));
+    let (two, _) = trials.tries("two", Box::new(Stand::new()));
+    let hidden = read(&[(
+        FILE,
+        "private fn before_each() { print(\"b\"); }\nfn one() {}",
+    )])
+    .expect("a test")
+    .tries("one", Box::new(Stand::new()))
+    .0;
+    let alone = read(&[(FILE, "fn before_each() {}")]).expect("a test");
+
+    assert_eq!(names, ["one", "two"]);
+    assert_eq!(one.printed, ["before", "one"]);
+    assert_eq!(two.printed, ["before", "two"]);
+    assert_eq!(hidden.printed, ["b"]);
+    assert!(alone.cases().is_empty());
+}
+
+#[test]
+fn a_failure_before_a_case_is_told_as_before_it_and_the_case_is_not_run() {
+    let claims = tried(
+        "fn before_each() {\n    claim(false);\n}\nfn one() { print(\"one\"); }",
+        "one",
+    );
+    let breaks = tried(
+        "fn before_each() {\n    this_is_not_there();\n}\nfn one() { print(\"one\"); }",
+        "one",
+    );
+    let skips = tried(
+        "fn before_each() { pass_over(\"not here\"); }\nfn one() { claim(false); }",
+        "one",
+    );
+    let after = tried("fn before_each() {}\nfn one() { claim(false); }", "one");
+
+    assert!(claims.is_before_the_case);
+    assert!(matches!(&claims.outcome, Outcome::Missed(missed) if missed.at.line == 2));
+    assert!(claims.printed.is_empty());
+    assert!(breaks.is_before_the_case);
+    assert!(matches!(&breaks.outcome, Outcome::WentWrong { error, .. } if error.at().line == 2));
+    assert!(!skips.is_before_the_case);
+    assert!(matches!(skips.outcome, Outcome::PassedOver(_)));
+    assert!(!after.is_before_the_case);
+}
+
+#[test]
+fn a_call_of_what_is_done_before_each_refuses_the_file() {
+    for text in [
+        "fn before_each() {}\nfn one() { before_each(); }",
+        "fn before_each() {}\nfn helps() {\n    before_each ();\n}",
+    ] {
+        let refused = read(&[(FILE, text)]).err();
+
+        assert!(
+            matches!(&refused, Some(Error::CallsBeforeEach { at, .. }) if at.line > 1),
+            "{refused:?}"
+        );
+    }
+
+    read(&[(
+        FILE,
+        "fn before_each() {}\nfn one() { print(\"before_each()\"); }",
+    )])
+    .expect("a word of a text is no call");
+}
+
+#[test]
+fn a_longest_time_of_a_file_is_seconds_above_none_and_no_more_than_the_bound() {
+    let longest = |text: &str| {
+        read(&[(FILE, text)])
+            .expect("a test")
+            .longest(Duration::from_secs(600))
+    };
+
+    let unsaid = longest("fn one() {}");
+    let whole = longest("let longest = 120;");
+    let part = longest("let longest = 0.5;");
+
+    assert!(matches!(unsaid, Ok(None)));
+    assert!(matches!(whole, Ok(Some(held)) if held == Duration::from_secs(120)));
+    assert!(matches!(part, Ok(Some(held)) if held == Duration::from_millis(500)));
+
+    for text in [
+        "let longest = 601.0;",
+        "let longest = 0;",
+        "let longest = -1;",
+        "let longest = \"long\";",
+    ] {
+        assert!(
+            matches!(longest(text), Err(Error::NoSuchLongest { most: 600, .. })),
+            "{text}"
+        );
+    }
 }

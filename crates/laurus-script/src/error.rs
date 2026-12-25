@@ -39,6 +39,10 @@ pub enum Error {
     KeepsTooMuch { file: String, most: usize },
     #[error("{file}: screen is to be two whole numbers of pixels from {least} to {most}")]
     NoSuchScreen { file: String, least: i64, most: i64 },
+    #[error("{file}: longest is seconds of the game above 0 and at most {most}")]
+    NoSuchLongest { file: String, most: u64 },
+    #[error("{file}{at} calls before_each, which only the test runs, before each of its cases")]
+    CallsBeforeEach { file: String, at: Where },
     #[error("{file}: a line takes no file in, and {taken} is one")]
     TakesAFileOnALine { file: String, taken: String },
     #[error("{file}{at} is no tool")]
@@ -149,6 +153,8 @@ impl Error {
             | Self::TakesTooMany { file, .. }
             | Self::KeepsTooMuch { file, .. }
             | Self::NoSuchScreen { file, .. }
+            | Self::NoSuchLongest { file, .. }
+            | Self::CallsBeforeEach { file, .. }
             | Self::TakesAFileOnALine { file, .. }
             | Self::NoTool { file, .. } => file.as_str(),
         }
@@ -163,6 +169,8 @@ impl Error {
             | Self::TakesTooMany { .. }
             | Self::KeepsTooMuch { .. }
             | Self::NoSuchScreen { .. }
+            | Self::NoSuchLongest { .. }
+            | Self::CallsBeforeEach { .. }
             | Self::TakesAFileOnALine { .. }
             | Self::NoTool { .. } => None,
         }
@@ -170,15 +178,17 @@ impl Error {
 
     pub fn at(&self) -> Where {
         match self {
-            Self::NotAScript { at, .. } | Self::WentWrong { at, .. } | Self::NoTool { at, .. } => {
-                *at
-            }
+            Self::NotAScript { at, .. }
+            | Self::WentWrong { at, .. }
+            | Self::CallsBeforeEach { at, .. }
+            | Self::NoTool { at, .. } => *at,
 
             Self::AnotherShape { .. }
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }
             | Self::KeepsTooMuch { .. }
             | Self::NoSuchScreen { .. }
+            | Self::NoSuchLongest { .. }
             | Self::TakesAFileOnALine { .. } => Where::default(),
         }
     }

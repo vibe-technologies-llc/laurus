@@ -37,6 +37,15 @@ fn the_gate_opens() {
 - A failed claim ends its case alone, told with line, values and moment (`Missed`), the first counting even if caught.
 - A case has `MOST_OPERATIONS_OF_A_CASE`.
 - A nullary function named as a hook refuses the file.
+- **A nullary `before_each` is no case**: the test file's own is run ahead of each of its cases, in the same game and
+  scope, its time the case's. What fails there is `Fell::BeforeTheCase` and the case is not run. A call of it anywhere
+  among the test's texts refuses the file (`Error::CallsBeforeEach`).
+- **`pass_over(why)` ends a case, which neither holds nor fails** (`Outcome::PassedOver`), the reason cut as values
+  told are. Whichever of it and a failed claim came first counts, though caught. Every place that tells an outcome
+  matches `Came` whole.
+- **`begin_chance(number)` begins the `Dice` of the case**, of the host, of who joined, of a scene made ready and of
+  every scene opened after. What the scene drew as it opened, before the case, stays; a save loaded brings its own.
+  It is never refused: all games are in one process, so who joined always follow.
 
 ## What is played
 
@@ -80,7 +89,9 @@ fn the_gate_opens() {
 
 - Game time in whole steps, one a frame (`AHEAD_OF_THE_FIRST_STEP`), so a case repeats exactly.
 - Turning goes by frames, so it is alike across rates only to rounding.
-- At most `LONGEST_CASE` of game time.
+- At most `LONGEST_CASE` of game time, less where `let longest = seconds` of the file (read as `screen` is,
+  `Trials::longest`) or `may_last(seconds)` in the case, or in `before_each`, says so. Neither raises it: more is
+  `Error::NoSuchLongest` and `Refusal::NoSuchLongest`. Both count from where the case began.
 
 ## Tapes
 
@@ -125,7 +136,8 @@ fn the_gate_opens() {
 ## In the editor
 
 - The **Tests pane** (`testing.rs`, `panels/tests.rs`) lists files and their cases, each not run, running, held or
-  fallen with what `Fell` says, a line a row. All, the chosen file or case are run and stopped.
+  fallen with what `Fell` says, a line a row, or passed over with its reason, in a mark of its own. All, the chosen
+  file or case are run and stopped.
 - **They are listed and played on a thread** through `Rehearsal`, never on the editor's frame, with `Game::default()`.
   They play what is on the disk, and the pane says so while something is unsaved. The list follows the files.
 - **Stopping reaches into the case**: `Stops` is asked about before every frame, and what was stopped is not told as
@@ -137,6 +149,7 @@ fn the_gate_opens() {
 
 ## What a failure says
 
-`laurus test [project] [name]`: a line a case, with why it fell (`Fell`). An unreadable test fails and the rest run.
+`laurus test [project] [name]`: a line a case, with why it fell (`Fell`) or was passed over, the last line counting
+those (`all 12 hold, 2 passed over`); they fail no command. An unreadable test fails and the rest run.
 `--json` says the same for a program, with what was found and wanted apart (`scene.md`).
 The gate plays `scenes/parkour` (`what_the_sample_claims_of_itself_holds_alike_alone_and_beside_one_another`).

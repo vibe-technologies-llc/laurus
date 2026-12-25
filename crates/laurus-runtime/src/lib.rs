@@ -370,7 +370,7 @@ pub use crate::{
     reading::{Aloud, Overheard, is_asked_of_what_is_played},
     record::Record,
     rehearsal::{
-        Fell, Listed, ReachedByTests, ReachedFile, Rehearsal, Rehearsed, Stops, TestTurn,
+        Came, Fell, Listed, ReachedByTests, ReachedFile, Rehearsal, Rehearsed, Stops, TestTurn,
         TestsChosen,
         handed::Wound,
         share_reached,

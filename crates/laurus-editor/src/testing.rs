@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Folders, Game, Opened, ReachedByTests, Rehearsal, Rehearsed, Stops, TestTurn, TestsChosen,
+    Came, Folders, Game, Opened, ReachedByTests, Rehearsal, Rehearsed, Stops, TestTurn, TestsChosen,
 };
 
 use crate::{
@@ -25,9 +25,16 @@ pub struct Spot {
     pub line: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    Held,
+    PassedOver,
+    Fallen,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outcome {
-    pub has_held: bool,
+    pub how: How,
     pub seconds: f64,
     pub said: Vec<String>,
     pub spot: Option<Spot>,
@@ -95,22 +102,26 @@ impl Drop for Going {
 
 fn said_of(rehearsed: &Rehearsed) -> Vec<String> {
     let printed = rehearsed.printed.iter().map(|line| format!("said {line}"));
-    let fell = rehearsed.fell.iter().flat_map(|fell| {
-        fell.to_string()
-            .lines()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    });
+    let came = match &rehearsed.came {
+        Came::Held => String::new(),
+        Came::PassedOver(why) => format!("passed over: {why}"),
+        Came::Fell(fell) => fell.to_string(),
+    };
+    let came: Vec<String> = came.lines().map(str::to_owned).collect();
 
     printed
-        .chain(fell)
+        .chain(came)
         .filter(|line| !line.trim().is_empty())
         .collect()
 }
 
 fn outcome_of(rehearsal: &Rehearsal, rehearsed: &Rehearsed) -> Outcome {
     Outcome {
-        has_held: rehearsed.fell.is_none(),
+        how: match rehearsed.came {
+            Came::Held => How::Held,
+            Came::PassedOver(_) => How::PassedOver,
+            Came::Fell(_) => How::Fallen,
+        },
         seconds: rehearsed.seconds,
         said: said_of(rehearsed),
         spot: rehearsal.written_in(rehearsed).map(|(path, at)| Spot {
@@ -151,7 +162,7 @@ fn lists(rehearsal: &Rehearsal, opened: &Opened) -> laurus_runtime::Result<Vec<T
                         case: None,
                         seconds: 0.0,
                         printed: Vec::new(),
-                        fell: Some(fell),
+                        came: Came::Fell(fell),
                     };
 
                     TestFile {

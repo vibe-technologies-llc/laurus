@@ -12,8 +12,8 @@ use laurus_net::Conditions;
 use laurus_platform::{Button as PointerButton, Event, Modifiers, Position, Press, Scroll};
 use laurus_scene::Id;
 use laurus_script::{
-    Asks, Faults, Joiner, OnScreenAsked, Plays, Refusal, Said, Scripts, Telling, Told, Unpressed,
-    line_at,
+    Asks, Dice, Faults, Joiner, OnScreenAsked, Plays, Refusal, Said, Scripts, Telling, Told,
+    Unpressed, line_at,
 };
 use parking_lot::Mutex;
 
@@ -38,7 +38,7 @@ use crate::{
     stage::{Folders, NOT_LOADED, NOT_SAVED, SAVED},
 };
 
-const LONGEST_CASE: Duration = Duration::from_mins(10);
+pub const LONGEST_CASE: Duration = Duration::from_mins(10);
 const AHEAD_OF_THE_FIRST_STEP: Duration = Duration::from_micros(100);
 const MOST_JOINED_AT_ONCE: usize = 3;
 const MOST_JOINS_IN_A_CASE: usize = 12;
@@ -54,6 +54,8 @@ pub struct Staged {
     pub screen: [u32; 2],
     pub stops: Stops,
     pub tallies: Option<Tallies>,
+    pub longest: Duration,
+    pub chance: Option<u64>,
 }
 
 type WentWrong = Arc<Mutex<Option<Fell>>>;
@@ -210,6 +212,7 @@ impl Staged {
         self.is_seen_on_its_screen(&mut game);
         game.world.insert_resource(kept);
         game.world.insert_resource(played);
+        self.begins_its_chance(&mut game.world);
         self.counts_in(scene, &mut game);
 
         let mut scenario = Scenario::open_undrawn(scene, &self.folders, saved, game)?;
@@ -217,6 +220,12 @@ impl Staged {
         scenario.advance(AHEAD_OF_THE_FIRST_STEP, &[]);
 
         Ok(scenario)
+    }
+
+    fn begins_its_chance(&self, world: &mut World) {
+        if let Some(number) = self.chance {
+            world.insert_resource(Dice(number));
+        }
     }
 
     fn counts_in(&self, scene: &Path, game: &mut Game) {
@@ -237,6 +246,7 @@ impl Staged {
 
         reaches_nothing_of_the_person(&mut game, saves);
         self.is_seen_on_its_screen(&mut game);
+        self.begins_its_chance(&mut game.world);
         self.counts_in(scene, &mut game);
 
         Scenario::open_ahead(scene, &self.folders, game)
@@ -680,9 +690,9 @@ impl Playing {
     }
 
     fn may_pass(&self, lasts: Duration) -> std::result::Result<(), Refusal> {
-        if self.elapsed.saturating_add(lasts) > LONGEST_CASE {
+        if self.elapsed.saturating_add(lasts) > self.staged.longest {
             return Err(Refusal::PlaysTooLong {
-                most: LONGEST_CASE.as_secs(),
+                most: self.staged.longest,
             });
         }
 
@@ -718,6 +728,7 @@ impl Playing {
 
         reaches_nothing_of_the_person(&mut game, &self.saves);
         self.staged.is_seen_on_its_screen(&mut game);
+        self.staged.begins_its_chance(&mut game.world);
         self.staged.counts_in(&self.staged.scene, &mut game);
 
         Scenario::open_undrawn(&self.staged.scene, &self.staged.folders, None, game)
@@ -1081,5 +1092,36 @@ impl Plays for Playing {
 
     fn has_left(&self) -> bool {
         self.is_left
+    }
+
+    fn may_last(&mut self, seconds: f64) -> std::result::Result<(), Refusal> {
+        if !(seconds > 0.0 && seconds <= LONGEST_CASE.as_secs_f64()) {
+            return Err(Refusal::NoSuchLongest {
+                most: LONGEST_CASE.as_secs(),
+            });
+        }
+
+        self.staged.longest = Duration::from_secs_f64(seconds);
+
+        Ok(())
+    }
+
+    fn begins_chance(&mut self, number: u64) {
+        self.staged.chance = Some(number);
+
+        let staged = &self.staged;
+        let ahead = self.ahead.iter_mut().map(|made| &mut made.scenario);
+        let joined = self
+            .joiners
+            .iter_mut()
+            .map(|joined| &mut joined.seated.scenario);
+
+        for scenario in [&mut self.host.scenario]
+            .into_iter()
+            .chain(ahead)
+            .chain(joined)
+        {
+            staged.begins_its_chance(&mut scenario.game.world);
+        }
     }
 }

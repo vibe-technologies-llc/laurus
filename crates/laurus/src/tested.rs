@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed};
+use laurus_runtime::{Came, Folders, Game, Opened, Rehearsal, Rehearsed};
 
 use crate::{
     asked::Told,
@@ -34,9 +34,13 @@ fn told(rehearsed: &Rehearsed) {
         case,
         seconds,
         printed,
-        fell,
+        came,
     } = rehearsed;
-    let holds = if fell.is_none() { "holds" } else { "fails" };
+    let holds = match came {
+        Came::Held => "holds",
+        Came::PassedOver(_) => "passed over",
+        Came::Fell(_) => "fails",
+    };
 
     match case {
         Some(case) => println!("{holds}  {file}  {case}  {seconds:.1} s"),
@@ -47,8 +51,17 @@ fn told(rehearsed: &Rehearsed) {
         set_in(&format!("said {line}"));
     }
 
-    if let Some(fell) = fell {
-        set_in(&fell.to_string());
+    match came {
+        Came::Held => {}
+        Came::PassedOver(why) => set_in(why),
+        Came::Fell(fell) => set_in(&fell.to_string()),
+    }
+}
+
+fn all_held(held: usize, passed_over: usize) -> String {
+    match passed_over {
+        0 => format!("all {held} hold"),
+        _ => format!("all {held} hold, {passed_over} passed over"),
     }
 }
 
@@ -93,7 +106,11 @@ pub fn tested(
 
     let failed = all
         .iter()
-        .filter(|rehearsed| rehearsed.fell.is_some())
+        .filter(|rehearsed| rehearsed.came.fell().is_some())
+        .count();
+    let passed_over = all
+        .iter()
+        .filter(|rehearsed| matches!(rehearsed.came, Came::PassedOver(_)))
         .count();
 
     document_told(json, || Rehearsed::document(&all))?;
@@ -106,7 +123,7 @@ pub fn tested(
     }
 
     if !is_quiet {
-        println!("all {} hold", all.len());
+        println!("{}", all_held(all.len() - passed_over, passed_over));
     }
 
     Ok(())

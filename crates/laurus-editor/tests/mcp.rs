@@ -2286,7 +2286,7 @@ fn the_projects_own_tests_are_played_and_told_case_by_case() {
     fs::create_dir_all(&tests).expect("a folder");
     fs::write(
         tests.join("street.rhai"),
-        "let scene = \"scenes/street.toml\";\n\nfn holds() { print(\"walked\"); }\n\nfn falls() {\n    claim_equal(1, 2);\n}\n",
+        "let scene = \"scenes/street.toml\";\n\nfn holds() { print(\"walked\"); }\n\nfn falls() {\n    claim_equal(1, 2);\n}\n\nfn skips() { pass_over(\"not yet\"); }\n",
     )
     .expect("a test");
 
@@ -2296,8 +2296,11 @@ fn the_projects_own_tests_are_played_and_told_case_by_case() {
     let one = client.does("run_tests", json!({ "name": "holds" }));
     let none = client.is_refused("run_tests", json!({ "name": "gone" }));
 
-    assert_eq!(all["how_many"], 2, "{all}");
+    assert_eq!(all["how_many"], 3, "{all}");
     assert_eq!(all["how_many_fail"], 1, "{all}");
+    assert_eq!(all["how_many_passed_over"], 1, "{all}");
+    assert_eq!(all["cases"][1]["passed_over"], "not yet", "{all}");
+    assert_eq!(all["cases"][1]["holds"], false);
     assert_eq!(all["cases"][0]["case"], "falls");
     assert_eq!(all["cases"][0]["holds"], false);
     assert_eq!(
@@ -2310,7 +2313,7 @@ fn the_projects_own_tests_are_played_and_told_case_by_case() {
             .is_some_and(|says| says.contains("wanted 2")),
         "{all}"
     );
-    assert_eq!(all["cases"][1]["printed"], json!(["walked"]));
+    assert_eq!(all["cases"][2]["printed"], json!(["walked"]));
     assert_eq!(one["how_many"], 1, "{one}");
     assert!(none.contains("gone"), "{none}");
     assert!(all.get("reached").is_none(), "{all}");

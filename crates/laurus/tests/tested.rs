@@ -88,3 +88,28 @@ fn a_projects_tests_are_told_a_line_a_case_and_fail_where_a_claim_does_not_hold(
     assert!(!scratch.tests(&["game", "the_gate_breaks"]).status.success());
     assert!(!scratch.tests(&["game", "no-such-test"]).status.success());
 }
+
+#[test]
+fn what_is_passed_over_is_counted_apart_and_fails_no_command() {
+    let scratch = Scratch::with_a_gate();
+
+    fs::write(
+        scratch.0.join("game/tests/skips.rhai"),
+        "fn skips() {\n    pass_over(\"no second card\");\n}\n",
+    )
+    .expect("a test");
+
+    let held = scratch.tests(&["game"]);
+
+    assert!(held.status.success(), "{held:?}");
+    assert_eq!(
+        printed(&held),
+        [
+            "holds  tests/opens.rhai  the_gate_opens  0.5 s",
+            "    said it is open",
+            "passed over  tests/skips.rhai  skips  0.0 s",
+            "    no second card",
+            "all 1 hold, 1 passed over",
+        ]
+    );
+}

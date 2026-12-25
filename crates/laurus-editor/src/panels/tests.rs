@@ -7,7 +7,7 @@ use crate::{
     glyph::Icon,
     log::with_its_causes,
     look::{self, Marked},
-    testing::{Key, Outcome, Spot, TestFile, Testing},
+    testing::{How, Key, Outcome, Spot, TestFile, Testing},
 };
 
 pub const NAMED: &str = "Tests";
@@ -26,6 +26,7 @@ enum State {
     NotRun,
     Running,
     Held,
+    PassedOver,
     Fallen,
 }
 
@@ -56,8 +57,11 @@ impl State {
         match outcome {
             _ if testing.is_playing(key) => Self::Running,
             None => Self::NotRun,
-            Some(outcome) if outcome.has_held => Self::Held,
-            Some(_) => Self::Fallen,
+            Some(outcome) => match outcome.how {
+                How::Held => Self::Held,
+                How::PassedOver => Self::PassedOver,
+                How::Fallen => Self::Fallen,
+            },
         }
     }
 
@@ -66,6 +70,7 @@ impl State {
             Self::NotRun => "not run",
             Self::Running => "running",
             Self::Held => "holds",
+            Self::PassedOver => "passed over",
             Self::Fallen => "fails",
         }
     }
@@ -75,6 +80,7 @@ impl State {
             Self::NotRun => Icon::Flag,
             Self::Running => Icon::Play,
             Self::Held => Icon::Check,
+            Self::PassedOver => Icon::Remove,
             Self::Fallen => Icon::Failure,
         }
     }
@@ -84,6 +90,7 @@ impl State {
             Self::NotRun => look::QUIET,
             Self::Running => look::ACCENT,
             Self::Held => look::SUCCESS,
+            Self::PassedOver => look::WARNING,
             Self::Fallen => look::WRONG,
         }
     }
@@ -100,7 +107,7 @@ fn details(rows: &mut Vec<Row>, key: &Key, outcome: &Outcome, depth: u8) {
             state: String::new(),
             name: line.trim().to_owned(),
             goes: outcome.spot.clone(),
-            opens_on_a_click: !outcome.has_held,
+            opens_on_a_click: outcome.how == How::Fallen,
             is_run: true,
         });
     }
@@ -120,18 +127,26 @@ fn rows_of_a_file(testing: &Testing, file: &TestFile, rows: &mut Vec<Row>) {
         })
         .collect();
     let held = states.iter().filter(|state| **state == State::Held).count();
+    let passed_over = states
+        .iter()
+        .filter(|state| **state == State::PassedOver)
+        .count();
 
     let state = if unread.is_some() || states.contains(&State::Fallen) {
         State::Fallen
     } else if states.contains(&State::Running) {
         State::Running
-    } else if held == states.len() && held > 0 {
+    } else if held + passed_over == states.len() && held > 0 {
         State::Held
+    } else if passed_over == states.len() && passed_over > 0 {
+        State::PassedOver
     } else {
         State::NotRun
     };
     let said = if unread.is_some() {
         "cannot be read".to_owned()
+    } else if passed_over > 0 {
+        format!("{held} of {} hold, {passed_over} passed over", states.len())
     } else {
         format!("{held} of {} hold", states.len())
     };
@@ -159,7 +174,7 @@ fn rows_of_a_file(testing: &Testing, file: &TestFile, rows: &mut Vec<Row>) {
     for (case, state) in file.cases.iter().zip(states) {
         let key = (file.file.clone(), Some(case.name.clone()));
         let outcome = testing.outcome_of(&key);
-        let fell = outcome.filter(|outcome| !outcome.has_held);
+        let fell = outcome.filter(|outcome| outcome.how == How::Fallen);
 
         let timed = match outcome {
             Some(outcome) if state != State::Running => {
@@ -497,5 +512,114 @@ impl Tests {
         {
             row.opens(&mut bench.asks);
         }
+    }
+}
+
+#[cfg(test)]
+mod outcomes {
+    use std::{fs, path::PathBuf, process, thread, time::Duration};
+
+    use laurus_runtime::{Folders, TestsChosen};
+
+    use super::{State, Testing, rows_of_a_file};
+    use crate::{checking::AsItStands, look, testing::Now};
+
+    const PATIENCE: Duration = Duration::from_millis(20);
+    const MOST_LOOKS: usize = 6000;
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    fn a_project() -> Scratch {
+        let folder =
+            std::env::temp_dir().join(format!("laurus-editor-passed-over-{}", process::id()));
+
+        fs::create_dir_all(folder.join("tests")).expect("a folder");
+
+        for (file, text) in [
+            (
+                "project.toml",
+                "laurus = \"project\"\nversion = 2\nname = \"Tested\"\nopens = \"yard.toml\"\n",
+            ),
+            ("yard.toml", "laurus = \"scene\"\nversion = 1\n"),
+            (
+                "tests/a.rhai",
+                "fn holds_it() {}\nfn skips_it() { pass_over(\"no second card\"); }\n",
+            ),
+        ] {
+            fs::write(folder.join(file), text).expect("a file");
+        }
+
+        Scratch(folder)
+    }
+
+    fn settled(testing: &mut Testing, now: &Now) {
+        for _ in 0..MOST_LOOKS {
+            testing.is_looked_at();
+            testing.follows(Some(now.clone()));
+
+            if !testing.is_awaited() {
+                return;
+            }
+
+            thread::sleep(PATIENCE);
+        }
+
+        panic!("the tests never ended");
+    }
+
+    #[test]
+    fn a_case_passed_over_has_a_look_of_its_own_and_is_named_so_to_a_reader() {
+        let scratch = a_project();
+        let folders = Folders {
+            sources: scratch.0.join("sources"),
+            library: scratch.0.join("library"),
+            settings: scratch.0.join("settings"),
+            saves: scratch.0.join("saves"),
+            upscalers: scratch.0.join("upscalers"),
+            packs: scratch.0.join("packs"),
+        };
+
+        let now = Now {
+            as_it_stands: AsItStands {
+                place: scratch.0.clone(),
+                folders: folders.clone(),
+                listing: 0,
+                changes: 0,
+            },
+            folders,
+        };
+        let mut testing = Testing::default();
+
+        settled(&mut testing, &now);
+        testing.runs(TestsChosen::All);
+        settled(&mut testing, &now);
+
+        let files = testing.known().expect("listed").as_ref().expect("read");
+        let mut rows = Vec::new();
+
+        rows_of_a_file(&testing, &files[0], &mut rows);
+
+        let skipped = rows
+            .iter()
+            .find(|row| row.said == "skips_it")
+            .expect("its row");
+        let why = rows
+            .iter()
+            .find(|row| row.said == "passed over: no second card")
+            .expect("why");
+
+        assert!(skipped.name.starts_with("skips_it, passed over 0."));
+        assert_eq!(skipped.tone, look::WARNING);
+        assert_eq!(skipped.icon, State::PassedOver.icon());
+        assert!(!skipped.opens_on_a_click);
+        assert!(!why.opens_on_a_click);
+        assert_eq!(rows[0].state, "1 of 2 hold, 1 passed over");
+        assert_eq!(rows[0].icon, State::Held.icon());
     }
 }

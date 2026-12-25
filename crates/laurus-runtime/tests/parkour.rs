@@ -10,7 +10,7 @@ use glam::{DVec2, DVec3, Vec3, Vec3Swizzles};
 use laurus_input::{Input, Now};
 use laurus_physics::{Doing, Past, Physics, Walking};
 use laurus_render::View;
-use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed, Saves, Scenario, Taped};
+use laurus_runtime::{Came, Folders, Game, Opened, Rehearsal, Rehearsed, Saves, Scenario, Taped};
 use laurus_scene::{Clock, Id, Known, Place};
 use laurus_script::{Faults, Said, Telling, Told, script_keeps_the};
 
@@ -786,11 +786,15 @@ fn told_of(all: &[Rehearsed]) -> Vec<String> {
                 case,
                 seconds,
                 printed,
-                fell,
+                came,
             } = rehearsed;
-            let fell = fell.as_ref().map(ToString::to_string);
+            let came = match came {
+                Came::Held => None,
+                Came::PassedOver(why) => Some(why.clone()),
+                Came::Fell(fell) => Some(fell.to_string()),
+            };
 
-            format!("{file} {case:?} {seconds} {printed:?} {fell:?}")
+            format!("{file} {case:?} {seconds} {printed:?} {came:?}")
         })
         .collect()
 }
@@ -801,7 +805,9 @@ fn what_the_sample_claims_of_itself_holds_alike_alone_and_beside_one_another() {
     let alone = claimed_by_the_sample(1);
 
     assert!(
-        beside.iter().all(|rehearsed| rehearsed.fell.is_none()),
+        beside
+            .iter()
+            .all(|rehearsed| rehearsed.came.fell().is_none()),
         "{:#?}",
         told_of(&beside)
     );

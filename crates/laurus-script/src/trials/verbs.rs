@@ -217,6 +217,30 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         ),
     ),
     heard_in_a_test(
+        ("pass_over", &[("why", Takes::Text)], Gives::Nothing),
+        &[],
+        (
+            "Ends the case there, told as passed over with the reason: it neither holds nor fails, and the command does not fail for it. Where a claim has already failed, the failure stands.",
+            "if all_with(\"sky\").is_empty() {\n    pass_over(\"there is no sky to look at\");\n}",
+        ),
+    ),
+    heard_in_a_test(
+        ("may_last", &[("seconds", Takes::Number)], Gives::Nothing),
+        &[Refuses::NoSuchLongest],
+        (
+            "Says how many seconds of the game this case may last, above 0 and at most 600, counted from its beginning, over what let longest of the file says.",
+            "may_last(30.0);\nwait(1.0);",
+        ),
+    ),
+    heard_in_a_test(
+        ("begin_chance", &[("number", Takes::Number)], Gives::Nothing),
+        &[],
+        (
+            "Begins the chance of the case's game, of every player in it and of the scenes it goes to, from a number, so that other courses of it can be tried: one number gives one course. What fell before stays as it fell. Unsaid, chance begins as in any game.",
+            "begin_chance(7);\n\nlet share = random();",
+        ),
+    ),
+    heard_in_a_test(
         ("claim", &[("holds", Takes::Flag)], Gives::Nothing),
         &[],
         (

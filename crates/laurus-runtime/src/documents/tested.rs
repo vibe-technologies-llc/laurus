@@ -5,12 +5,13 @@ use serde_json::json;
 use super::{Document, Names, named};
 use crate::{
     error::Result,
-    rehearsal::{Fell, Rehearsed},
+    rehearsal::{Came, Fell, Rehearsed},
 };
 
 #[derive(Serialize)]
 struct Tested {
     failed: usize,
+    passed_over: usize,
     of: usize,
     tests: Vec<Case>,
 }
@@ -22,6 +23,8 @@ struct Case {
     holds: bool,
     seconds: f64,
     printed: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    passed_over: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fell: Option<Fallen>,
 }
@@ -82,6 +85,16 @@ fn of_the_fell(fell: &Fell) -> Names {
         Fell::OfAScript { line, .. } => ("of_a_script", named([("source", json!(line))])),
         Fell::OfTheGame { .. } => ("of_the_game", Names::new()),
 
+        Fell::BeforeTheCase { fell } => {
+            let mut names = of_the_fell(fell);
+
+            let of = names.remove("kind");
+
+            names.insert("of".to_owned(), json!(of));
+
+            ("before_the_case", names)
+        }
+
         Fell::OfAJoiner { number, fell } => {
             let mut names = of_the_fell(fell);
 
@@ -118,23 +131,33 @@ fn case_of(rehearsed: &Rehearsed) -> Case {
         case,
         seconds,
         printed,
-        fell,
+        came,
     } = rehearsed;
+    let (holds, passed_over, fell) = match came {
+        Came::Held => (true, None, None),
+        Came::PassedOver(why) => (false, Some(why.clone()), None),
+        Came::Fell(fell) => (false, None, Some(fallen(fell))),
+    };
 
     Case {
         file: file.clone(),
         case: case.clone(),
-        holds: fell.is_none(),
+        holds,
         seconds: *seconds,
         printed: printed.clone(),
-        fell: fell.as_ref().map(fallen),
+        passed_over,
+        fell,
     }
 }
 
 impl Rehearsed {
     pub fn document(all: &[Self]) -> Result<Document> {
         Document::of(Tested {
-            failed: all.iter().filter(|one| one.fell.is_some()).count(),
+            failed: all.iter().filter(|one| one.came.fell().is_some()).count(),
+            passed_over: all
+                .iter()
+                .filter(|one| matches!(one.came, Came::PassedOver(_)))
+                .count(),
             of: all.len(),
             tests: all.iter().map(case_of).collect(),
         })

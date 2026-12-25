@@ -26,6 +26,9 @@ pub enum Fell {
         number: usize,
         fell: Box<Fell>,
     },
+    BeforeTheCase {
+        fell: Box<Fell>,
+    },
 }
 
 fn with_its_causes(formatter: &mut Formatter<'_>, error: &dyn std::error::Error) -> fmt::Result {
@@ -47,7 +50,7 @@ impl Fell {
             Self::NotRead { .. } | Self::NotBegun { .. } => None,
             Self::Missed(missed) => Some(missed.seconds),
             Self::OfAScript { seconds, .. } | Self::OfTheGame { seconds, .. } => Some(*seconds),
-            Self::OfAJoiner { fell, .. } => fell.seconds(),
+            Self::OfAJoiner { fell, .. } | Self::BeforeTheCase { fell } => fell.seconds(),
         }
     }
 
@@ -60,7 +63,7 @@ impl Fell {
             Self::NotRead { .. } | Self::NotBegun { .. } | Self::OfTheGame { .. } => None,
             Self::Missed(missed) => Some((missed.file.as_str(), missed.at)),
             Self::OfAScript { error, .. } => Some((error.file(), error.at())),
-            Self::OfAJoiner { fell, .. } => fell.stands_at(),
+            Self::OfAJoiner { fell, .. } | Self::BeforeTheCase { fell } => fell.stands_at(),
         }
     }
 }
@@ -97,6 +100,10 @@ impl Display for Fell {
             );
         }
 
+        if let Self::BeforeTheCase { fell } = self {
+            return write!(formatter, "before the case, in before_each:\n{fell}");
+        }
+
         if let Some((file, at)) = self.stands_at() {
             write!(formatter, "{file}{at}")?;
 
@@ -108,7 +115,7 @@ impl Display for Fell {
         }
 
         match self {
-            Self::OfAJoiner { fell, .. } => fell.fmt(formatter),
+            Self::OfAJoiner { fell, .. } | Self::BeforeTheCase { fell } => fell.fmt(formatter),
 
             Self::NotRead {
                 error: Error::Script { source },

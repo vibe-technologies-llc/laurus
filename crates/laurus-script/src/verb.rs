@@ -76,6 +76,7 @@ pub enum Refuses {
     AnotherActionThan,
     NoTape,
     PlayedNoMore,
+    NoSuchLongest,
     NoSuchSetting,
     NoSuchChoice,
     CannotBeSet,
@@ -234,8 +235,12 @@ pub enum Refusal {
     },
     #[error("the tape {file} cannot be played; the log says why")]
     NoTape { file: String },
-    #[error("a case plays for at most {most} seconds of the game")]
-    PlaysTooLong { most: u64 },
+    #[error("a case plays for at most {} seconds of the game", most.as_secs_f64())]
+    PlaysTooLong { most: std::time::Duration },
+    #[error("a case may last more than 0 and at most {most} seconds of the game")]
+    NoSuchLongest { most: u64 },
+    #[error("the case is passed over")]
+    PassedOver,
     #[error("the game was left, and no time passes in it any more")]
     WasLeft,
     #[error("the game itself went wrong")]
@@ -413,7 +418,8 @@ impl fmt::Display for Refuses {
             Self::NoSuchNetwork => "when the words are no network",
             Self::NeverGotIn => "when who joins is never told the game",
             Self::NoLongerIn => "when who is asked for has left",
-            Self::PlayedNoMore => "when the case has played for ten minutes of the game, when the game was left, or when a script of the game went wrong",
+            Self::PlayedNoMore => "when the case has played as long as it may, ten minutes of the game unless it says less, when the game was left, or when a script of the game went wrong",
+            Self::NoSuchLongest => "when the seconds are not above 0 and at most 600",
 
             Self::NotToBeRecorded => {
                 "when what is recorded holds a number that is none, or others too deep within each other"
@@ -437,7 +443,8 @@ impl Refusal {
             | Self::ForAToolAlone
             | Self::NothingIsEdited
             | Self::RanTooLong { .. }
-            | Self::DidNotHold => {
+            | Self::DidNotHold
+            | Self::PassedOver => {
                 return None;
             }
 
@@ -496,6 +503,7 @@ impl Refusal {
             Self::NoSuchNetwork { .. } => Refuses::NoSuchNetwork,
             Self::NeverGotIn { .. } => Refuses::NeverGotIn,
             Self::NoLongerIn => Refuses::NoLongerIn,
+            Self::NoSuchLongest { .. } => Refuses::NoSuchLongest,
 
             Self::PlaysTooLong { .. }
             | Self::WasLeft

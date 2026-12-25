@@ -561,7 +561,7 @@ pub const TOOLS: [Tool; 19] = [
     Tool {
         name: "run_tests",
         title: "Run the tests",
-        says: "Plays the project's own tests, the scripts among its tests, as they and the scenes are saved, with no window and no device, and says which cases hold and which do not, with the file, the line and why. With a name only that file, or the cases called that, are played.",
+        says: "Plays the project's own tests, the scripts among its tests, as they and the scenes are saved, with no window and no device, and says which cases hold, which do not, with the file, the line and why, and which were passed over, with the reason. With a name only that file, or the cases called that, are played.",
         takes: &[
             Takes::may(
                 NAME,

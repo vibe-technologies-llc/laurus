@@ -64,7 +64,7 @@ fn played(counting: bool) -> Option<ReachedByTests> {
         .plays_chosen(&TestsChosen::All, &laurus_runtime::Stops::default(), |_| {})
         .expect("cases");
 
-    assert!(all.iter().all(|case| case.fell.is_none()), "{all:?}");
+    assert!(all.iter().all(|case| case.came.fell().is_none()), "{all:?}");
 
     rehearsal.reached()
 }

@@ -31,8 +31,10 @@ fn in_a_line(Shown { says, within, .. }: &Shown) -> String {
 }
 
 pub fn told(world: &World, held: &Dynamic) -> String {
-    let said = in_a_line(&Showing::over(world).shows("", held));
+    cut_short(in_a_line(&Showing::over(world).shows("", held)))
+}
 
+pub fn cut_short(said: String) -> String {
     match said.char_indices().nth(LONGEST_TOLD) {
         Some((end, _)) => format!("{}…", &said[..end]),
         None => said,

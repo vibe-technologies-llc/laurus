@@ -163,7 +163,8 @@ they claim does not hold, by its file and its line, with what was found, what wa
 seconds of the game had passed. It fails where one does. A name is that of a file of tests or of one of
 its cases. Tests are scripts in the project's folder tests, or in the one project.toml names as tests:
 every function of one that takes nothing is a case, which leads the game by its actions, lets time pass
-and claims what has to be so. What a test can call beside what any script can is in what scripting prints.
+and claims what has to be so. A case that passes itself over, saying why, neither holds nor fails, and is
+counted apart. What a test can call beside what any script can is in what scripting prints.
 Time in them is the game's own, so they come to the same each time, however fast they run, and what the
 game saves and records meanwhile goes to a folder that is gone afterwards.
 A game played in a window with --tape is written down as what was asked of it, action by action,

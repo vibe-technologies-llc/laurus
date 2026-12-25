@@ -10,7 +10,7 @@ use glam::DVec3;
 use laurus_input::{Acts, TurnsBy};
 use laurus_platform::{Motion, PadId, Position};
 use laurus_runtime::{
-    Bound, Deck, Error, Event, Fell, Game, Key, Opened, Press, Rehearsal, Rehearsed, Result,
+    Bound, Came, Deck, Error, Event, Fell, Game, Key, Opened, Press, Rehearsal, Rehearsed, Result,
     Scenario, Stops, Tape, TestTurn, TestsChosen, block_into,
 };
 use laurus_scene::{Id, Known, Standing};
@@ -159,15 +159,15 @@ impl Project {
 
 fn why(rehearsed: &Rehearsed) -> String {
     rehearsed
-        .fell
-        .as_ref()
+        .came
+        .fell()
         .map_or_else(String::new, ToString::to_string)
 }
 
 fn fell_of(files: &[(&str, &str)]) -> Rehearsed {
     let rehearsed = Project::holding(files).only();
 
-    assert!(rehearsed.fell.is_some(), "it held");
+    assert!(rehearsed.came.fell().is_some(), "it held");
     rehearsed
 }
 
@@ -181,7 +181,7 @@ fn what_holds_is_said_to_hold_case_by_case_in_the_order_it_is_written() {
     let all = project.plays(None).expect("tests");
 
     for rehearsed in &all {
-        assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
+        assert!(rehearsed.came.fell().is_none(), "{}", why(rehearsed));
     }
 
     assert!(
@@ -214,10 +214,10 @@ fn a_claim_that_does_not_hold_is_told_by_its_file_its_line_both_values_and_the_m
         why(near),
         "tests/gate.rhai:5:5, 1.50 seconds in\nclaim_near(find(\"gate\").place.bearing, 90.0, 0.5);\nfound  0.0\nwanted 90.0, within 0.5"
     );
-    assert!(holds.fell.is_none());
+    assert!(holds.came.fell().is_none());
     assert!(
         matches!(
-            &afar.fell,
+            afar.came.fell(),
             Some(Fell::Missed(missed))
                 if missed.file == "helps/walks.rhai"
                     && missed.at.line == 4
@@ -254,7 +254,7 @@ fn a_fault_as_the_scene_begins_or_a_script_that_cannot_be_read_fails_the_case_to
 
     assert!(why(&begins).starts_with("gate.rhai:2:"), "{}", why(&begins));
     assert!(
-        matches!(&unread.fell, Some(Fell::NotBegun { .. })),
+        matches!(unread.came.fell(), Some(Fell::NotBegun { .. })),
         "{unread:?}"
     );
     assert!(why(&unread).contains("gate.rhai"), "{}", why(&unread));
@@ -306,7 +306,7 @@ fn a_test_comes_to_the_same_twice_and_at_any_number_of_frames_a_second() {
         let all = rehearsal.plays(None, |_| {}).expect("tests");
 
         assert!(
-            all.iter().all(|rehearsed| rehearsed.fell.is_none()),
+            all.iter().all(|rehearsed| rehearsed.came.fell().is_none()),
             "{frames:?} {all:?}"
         );
         all.last().expect("the last").printed.clone()
@@ -404,7 +404,7 @@ fn is_left_and_waits() {
     assert_eq!(all.len(), 6, "{}", why(&all[0]));
 
     for rehearsed in &all[..5] {
-        assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
+        assert!(rehearsed.came.fell().is_none(), "{}", why(rehearsed));
     }
 
     assert!(
@@ -496,8 +496,8 @@ fn a_tape_of_what_was_played_ends_where_the_play_did() {
 
     let all = project.plays(None).expect("tests");
 
-    assert!(all[0].fell.is_none(), "{}", why(&all[0]));
-    assert!(all[1].fell.is_none(), "{}", why(&all[1]));
+    assert!(all[0].came.fell().is_none(), "{}", why(&all[0]));
+    assert!(all[1].came.fell().is_none(), "{}", why(&all[1]));
     assert_eq!(all[1].printed, all[0].printed);
 
     let came_to: Vec<f64> = all[0].printed[0]
@@ -595,10 +595,10 @@ fn a_test_says_the_scene_it_plays_and_a_project_the_folder_its_tests_are_in() {
         panic!("{all:?}");
     };
 
-    assert!(floor.fell.is_none(), "{}", why(floor));
+    assert!(floor.came.fell().is_none(), "{}", why(floor));
     assert!(why(gone).contains("gone.toml"), "{}", why(gone));
     assert!(matches!(
-        nowhere.fell,
+        nowhere.came.fell(),
         Some(Fell::NotBegun {
             error: Error::OpensNoScene { .. }
         })
@@ -616,7 +616,7 @@ fn every_example_of_what_a_test_can_call_runs_in_a_test() {
         let rehearsed = Project::holding(&[("tests/example.rhai", &text)]).only();
 
         assert!(
-            rehearsed.fell.is_none(),
+            rehearsed.came.fell().is_none(),
             "{}: {}",
             verb.name,
             why(&rehearsed)
@@ -683,7 +683,7 @@ fn the_cases_of_a_project_are_listed_and_one_or_a_file_of_them_is_chosen() {
         .expect("a run");
 
     assert_eq!(begun, ["falls"]);
-    assert!(matches!(fell[0].fell, Some(Fell::Missed(_))));
+    assert!(matches!(fell[0].came.fell(), Some(Fell::Missed(_))));
 
     let (path, at) = rehearsal.written_in(&fell[0]).expect("a place");
 
@@ -778,7 +778,7 @@ fn is_not_to_be_had() {
 fn a_game_that_is_rehearsed_neither_hosts_nor_joins_and_says_so() {
     let rehearsed = Project::holding(&[("tests/network.rhai", TRIES_THE_NETWORK)]).only();
 
-    assert!(rehearsed.fell.is_none(), "{}", why(&rehearsed));
+    assert!(rehearsed.came.fell().is_none(), "{}", why(&rehearsed));
 }
 
 #[test]
@@ -918,7 +918,7 @@ fn what_saves_say_holds_through_scenes_loads_and_restarts() {
     assert_eq!(all.len(), 5);
 
     for rehearsed in &all {
-        assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
+        assert!(rehearsed.came.fell().is_none(), "{}", why(rehearsed));
     }
 }
 
@@ -1088,7 +1088,7 @@ fn a_scene_made_ready_is_gone_over_to_with_what_the_game_came_to_meanwhile() {
 
         assert_eq!(all.len(), 6);
         assert!(
-            all.iter().all(|rehearsed| rehearsed.fell.is_none()),
+            all.iter().all(|rehearsed| rehearsed.came.fell().is_none()),
             "{frames:?} {all:?}"
         );
     }
@@ -1115,4 +1115,168 @@ fn a_scene_made_ready_comes_to_the_same_whenever_it_is_played() {
 
     assert!(once.iter().any(|(.., printed)| !printed.is_empty()));
     assert_eq!(played(), once);
+}
+
+const COURSES: &str = r#"
+fn seven() { begin_chance(7); print(`${random()} ${random()}`); }
+fn seven_again() { begin_chance(7); print(`${random()} ${random()}`); }
+fn eight() { begin_chance(8); print(`${random()} ${random()}`); }
+fn unsaid() { print(`${random()} ${random()}`); }
+fn unsaid_again() { print(`${random()} ${random()}`); }
+"#;
+
+#[test]
+fn one_number_begins_one_course_of_chance_and_another_number_another() {
+    let project = Project::holding(&[("tests/gate.rhai", COURSES)]);
+
+    let all = project.plays(None).expect("tests");
+    let drawn: Vec<&str> = all
+        .iter()
+        .map(|rehearsed| rehearsed.printed[0].as_str())
+        .collect();
+
+    let [seven, seven_again, eight, unsaid, unsaid_again] = drawn[..] else {
+        panic!("{drawn:?}");
+    };
+
+    assert_eq!(seven, seven_again);
+    assert_ne!(seven, eight);
+    assert_eq!(unsaid, unsaid_again);
+    assert_ne!(unsaid, seven);
+}
+
+#[test]
+fn a_course_of_chance_is_every_players_and_is_taken_along_to_the_next_scene() {
+    let project = Project::holding(&[(
+        "tests/gate.rhai",
+        r#"
+fn carries() {
+    begin_chance(7);
+
+    let friend = joins("none");
+    let theirs = as_player(friend) { random() };
+
+    claim_equal(theirs, random());
+    start_over();
+    wait(0.1);
+    print(`${random()}`);
+}
+
+fn begins_there() { begin_chance(7); print(`${random()}`); }
+"#,
+    )]);
+
+    let all = project.plays(None).expect("tests");
+
+    for rehearsed in &all {
+        assert!(rehearsed.came.fell().is_none(), "{}", why(rehearsed));
+    }
+
+    assert_eq!(all[0].printed, all[1].printed);
+}
+
+#[test]
+fn a_case_passed_over_neither_holds_nor_falls_and_keeps_its_reason() {
+    let project = Project::holding(&[(
+        "tests/gate.rhai",
+        "fn skips() {\n    wait(0.5);\n    pass_over(\"no second card\");\n    claim(false);\n}",
+    )]);
+
+    let all = project.plays(None).expect("tests");
+
+    assert!(
+        matches!(&all[0].came, Came::PassedOver(why) if why == "no second card"),
+        "{:?}",
+        all[0].came
+    );
+    assert!((all[0].seconds - 0.5).abs() < 0.02);
+}
+
+#[test]
+fn what_is_done_before_each_case_is_done_in_its_game_and_counts_in_its_time() {
+    let project = Project::holding(&[(
+        "tests/gate.rhai",
+        r#"
+fn before_each() {
+    wait(0.5);
+    tap("open");
+}
+
+fn opened_already() { claim_near(find("gate").place.bearing, 90.0, 0.01); }
+"#,
+    )]);
+
+    let held = project.only();
+
+    assert!(held.came.fell().is_none(), "{}", why(&held));
+    assert!(held.seconds > 0.55, "{}", held.seconds);
+}
+
+#[test]
+fn a_fall_before_a_case_says_that_it_was_before_it() {
+    let claims = fell_of(&[(
+        "tests/gate.rhai",
+        "fn before_each() {\n    claim(false);\n}\nfn one() {}",
+    )]);
+    let of_the_game = fell_of(&[(
+        "tests/gate.rhai",
+        "fn before_each() {\n    tell(find(\"gate\"), \"break\");\n    wait(0.5);\n}\nfn one() {}",
+    )]);
+
+    assert!(
+        matches!(claims.came.fell(), Some(Fell::BeforeTheCase { .. })),
+        "{}",
+        why(&claims)
+    );
+    assert!(why(&claims).starts_with("before the case, in before_each:\ntests/gate.rhai:2:5"));
+    assert!(
+        matches!(of_the_game.came.fell(), Some(Fell::BeforeTheCase { .. })),
+        "{}",
+        why(&of_the_game)
+    );
+}
+
+#[test]
+fn a_case_lasts_no_longer_than_its_file_or_itself_says() {
+    let project = Project::holding(&[(
+        "tests/gate.rhai",
+        r#"
+let longest = 1.0;
+
+fn runs_within() { wait(1.0); }
+fn runs_past() { wait(1.1); }
+fn waits_past() { wait_until(false, 5.0); }
+fn says_more_for_itself() { may_last(3.0); wait(2.0); }
+fn says_less_for_itself() { may_last(0.5); wait(0.8); }
+fn says_too_much() { may_last(601.0); }
+fn says_none() { may_last(0); }
+"#,
+    )]);
+
+    let all = project.plays(None).expect("tests");
+    let said: Vec<String> = all.iter().map(why).collect();
+
+    let [within, past, waits, more, less, too_much, none] = &said[..] else {
+        panic!("{said:?}");
+    };
+
+    assert_eq!(within, "");
+    assert_eq!(more, "");
+    assert!(past.contains("at most 1 seconds"), "{past}");
+    assert!(waits.contains("at most 1 seconds"), "{waits}");
+    assert!(less.contains("at most 0.5 seconds"), "{less}");
+    assert!(too_much.contains("at most 600 seconds"), "{too_much}");
+    assert!(none.contains("at most 600 seconds"), "{none}");
+}
+
+#[test]
+fn a_longest_time_above_the_bound_is_refused_with_the_case() {
+    let refused = fell_of(&[("tests/gate.rhai", "let longest = 601.0;\nfn one() {}")]);
+
+    assert!(
+        matches!(refused.came.fell(), Some(Fell::NotBegun { .. })),
+        "{}",
+        why(&refused)
+    );
+    assert!(why(&refused).contains("at most 600"), "{}", why(&refused));
 }

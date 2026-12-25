@@ -2,7 +2,8 @@ use bevy_ecs::entity::Entity;
 use rhai::{Dynamic, Engine, EvalAltResult, EvalContext, Expression, NativeCallContext, Position};
 
 use super::{
-    Asks, Claimed, Joiner, Noted, OnScreenAsked, Played, Plays, VERBS_OF_TESTS, told::told,
+    Asks, Claimed, Joiner, Noted, OnScreenAsked, Played, Plays, VERBS_OF_TESTS,
+    told::{cut_short, told},
 };
 use crate::{
     said::Said,
@@ -119,7 +120,7 @@ impl Hearing {
             Err(refusal) => return refused(refusal),
         };
 
-        playing.noted.get_or_insert(Noted {
+        playing.noted.get_or_insert(Noted::Missed {
             claimed,
             seconds,
             at: at.into(),
@@ -129,6 +130,15 @@ impl Hearing {
 
         missed.set_position(at);
         missed
+    }
+
+    fn passes_over(&self, why: String) -> Box<EvalAltResult> {
+        self.playing
+            .lock()
+            .noted
+            .get_or_insert(Noted::PassedOver(cut_short(why)));
+
+        refused(Refusal::PassedOver)
     }
 
     fn both(&self, found: &Dynamic, wanted: &Dynamic) -> [String; 2] {
@@ -442,6 +452,31 @@ fn actions_are_asked_for(engine: &mut Engine, hearing: &Hearing) {
         });
 }
 
+fn the_case_is_said_to_be_so(engine: &mut Engine, hearing: &Hearing) {
+    let [passes, lasts, chances] = [(); 3].map(|()| hearing.clone());
+
+    engine
+        .register_fn("pass_over", move |why: Dynamic| -> Heard<()> {
+            let why = text("why", &why)?;
+
+            Err(passes.passes_over(why))
+        })
+        .register_fn("may_last", move |seconds: Dynamic| {
+            let seconds = number("seconds", &seconds)?;
+
+            lasts.heard(|plays| plays.may_last(seconds))
+        })
+        .register_fn("begin_chance", move |with: Dynamic| {
+            let with = number("number", &with)?;
+
+            chances.heard(|plays| {
+                plays.begins_chance(with.to_bits());
+
+                Ok(())
+            })
+        });
+}
+
 pub fn is_heard_by(engine: &mut Engine, host: &Shared, playing: &Played) {
     let hearing = Hearing {
         host: host.clone(),
@@ -453,4 +488,5 @@ pub fn is_heard_by(engine: &mut Engine, host: &Shared, playing: &Played) {
     actions_are_asked_for(engine, &hearing);
     the_screen_is_asked(engine, &hearing);
     others_are_let_in(engine, &hearing);
+    the_case_is_said_to_be_so(engine, &hearing);
 }

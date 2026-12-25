@@ -183,7 +183,9 @@ fn a_projects_tests_are_said_as_json_with_what_fell() {
     assert_eq!(prose(&both), prose(&plain));
     assert_eq!(written(&scratch, "tests.json"), document);
     assert_eq!(document["failed"], 1);
+    assert_eq!(document["passed_over"], 0);
     assert_eq!(document["of"], 2);
+    assert!(tests[0].get("passed_over").is_none());
 
     let heads: Vec<String> = prose(&plain)
         .lines()

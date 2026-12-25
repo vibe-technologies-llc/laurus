@@ -233,12 +233,12 @@ impl Project {
     fn holds_all(&self) {
         for rehearsed in self.plays() {
             assert!(
-                rehearsed.fell.is_none(),
+                rehearsed.came.fell().is_none(),
                 "{:?}: {}",
                 rehearsed.case,
                 rehearsed
-                    .fell
-                    .as_ref()
+                    .came
+                    .fell()
                     .map_or_else(String::new, ToString::to_string)
             );
         }
@@ -260,7 +260,7 @@ fn a_test_says_the_screen_it_plays_on_and_one_that_is_none_is_refused() {
 
     let all = Project::holding(&[("tests/menu.rhai", NO_SCREEN)]).plays();
 
-    assert!(matches!(all[0].fell, Some(Fell::NotBegun { .. })));
+    assert!(matches!(all[0].came.fell(), Some(Fell::NotBegun { .. })));
 }
 
 fn middle_of(scenario: &Scenario, id: &str) -> Position {

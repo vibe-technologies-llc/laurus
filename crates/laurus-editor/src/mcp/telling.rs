@@ -3,7 +3,7 @@ use std::{
     error::Error,
 };
 
-use laurus_runtime::{Found, OwnTools, Rehearsed, ToolFile, Uses, Where};
+use laurus_runtime::{Came, Found, OwnTools, Rehearsed, ToolFile, Uses, Where};
 use laurus_scene::{
     Differs, Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry,
     Said, Scene, Standing, View, Written,
@@ -214,13 +214,13 @@ fn case_told(rehearsed: &Rehearsed) -> Value {
         case,
         seconds,
         printed,
-        fell,
+        came,
     } = rehearsed;
 
     let mut told = json!({
         "file": file,
         "case": case,
-        "holds": fell.is_none(),
+        "holds": matches!(came, Came::Held),
         "seconds": seconds,
     });
 
@@ -230,11 +230,16 @@ fn case_told(rehearsed: &Rehearsed) -> Value {
         told["printed"] = json!(shown);
     }
 
-    if let Some(fell) = fell {
-        told["says"] = fell.to_string().into();
+    match came {
+        Came::Held => {}
+        Came::PassedOver(why) => told["passed_over"] = why.clone().into(),
 
-        if let Some((file, at)) = fell.stands_at() {
-            told["at"] = json!({ "file": file, "line": at.line });
+        Came::Fell(fell) => {
+            told["says"] = fell.to_string().into();
+
+            if let Some((file, at)) = fell.stands_at() {
+                told["at"] = json!({ "file": file, "line": at.line });
+            }
         }
     }
 
@@ -242,12 +247,18 @@ fn case_told(rehearsed: &Rehearsed) -> Value {
 }
 
 pub fn rehearsed(all: &[Rehearsed]) -> Value {
-    let (fallen, held): (Vec<&Rehearsed>, Vec<&Rehearsed>) =
-        all.iter().partition(|rehearsed| rehearsed.fell.is_some());
+    let (fallen, others): (Vec<&Rehearsed>, Vec<&Rehearsed>) = all
+        .iter()
+        .partition(|rehearsed| rehearsed.came.fell().is_some());
+    let (passed_over, held): (Vec<&Rehearsed>, Vec<&Rehearsed>) = others
+        .into_iter()
+        .partition(|rehearsed| matches!(rehearsed.came, Came::PassedOver(_)));
     let how_many_fail = fallen.len();
+    let how_many_passed_over = passed_over.len();
 
     let cases: Vec<Value> = fallen
         .into_iter()
+        .chain(passed_over)
         .chain(held)
         .take(MOST_CASES_TOLD)
         .map(case_told)
@@ -257,6 +268,7 @@ pub fn rehearsed(all: &[Rehearsed]) -> Value {
         "cases": cases,
         "how_many": all.len(),
         "how_many_fail": how_many_fail,
+        "how_many_passed_over": how_many_passed_over,
     })
 }
 
