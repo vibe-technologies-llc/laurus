@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf};
 
 const OUT_DIR: &str = "OUT_DIR";
-const FOLDERS_FROM_WHAT_IS_BUILT_TO_THE_PROFILE: usize = 3;
+const WHAT_BUILD_SCRIPTS_MAKE: &str = "build";
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -10,8 +10,8 @@ fn main() {
         .map(PathBuf::from)
         .and_then(|out| {
             out.ancestors()
-                .nth(FOLDERS_FROM_WHAT_IS_BUILT_TO_THE_PROFILE)
-                .and_then(|folder| folder.file_name()?.to_str().map(str::to_owned))
+                .find(|folder| folder.ends_with(WHAT_BUILD_SCRIPTS_MAKE))
+                .and_then(|folder| folder.parent()?.file_name()?.to_str().map(str::to_owned))
         })
         .unwrap_or_default();
 
