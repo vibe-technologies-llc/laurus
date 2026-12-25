@@ -155,6 +155,15 @@ fn a_fault_is_found_where_it_is_without_running_anything() {
 }
 
 #[test]
+fn a_block_of_a_test_played_by_who_joined_reads_as_any_script_does() {
+    let sound = "fn one_goes() {\n    let friend = joins(\"good\");\n\n    as_player(friend) {\n        stick(\"walk\", 0.0, 1.0);\n    }\n\n    leaves(friend);\n}\n";
+    let unsound = sound.replace("1.0);", "1.0;");
+
+    assert!(faults_of(sound).is_empty());
+    assert_eq!(faults_of(&unsound).len(), 1);
+}
+
+#[test]
 fn functions_and_variables_are_found_where_they_are_defined() {
     let source = "let speed = 2;\n\nfn each_frame(seconds) {\n    for (child, i) in me.children {}\n}\n\nfn helps(a, b) { a }";
 

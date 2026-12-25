@@ -247,7 +247,13 @@ fn a_script_of_the_game_that_asks_for_what_is_a_tests_alone_is_refused_with_a_wo
         VERBS,
     );
 
-    for call in ["claim(true)", "wait(1)", "press(\"jump\")", "has_left()"] {
+    for call in [
+        "claim(true)",
+        "wait(1)",
+        "press(\"jump\")",
+        "has_left()",
+        "as_player(1) { 2 }",
+    ] {
         let refused = engine
             .eval::<rhai::Dynamic>(call)
             .expect_err("it is refused")

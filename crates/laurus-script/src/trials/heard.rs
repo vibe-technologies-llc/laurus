@@ -180,6 +180,20 @@ pub fn are_for_tests_alone(engine: &mut Engine) {
             Heard::<Dynamic>::Err(refused(Refusal::ForATestAlone))
         });
     }
+
+    reads_a_block_played_by_another(engine, |_, _| Err(refused(Refusal::ForATestAlone)));
+}
+
+fn reads_a_block_played_by_another(
+    engine: &mut Engine,
+    plays: impl Fn(&mut EvalContext<'_, '_, '_, '_, '_, '_>, &[Expression<'_>]) -> Heard<Dynamic>
+    + Send
+    + Sync
+    + 'static,
+) {
+    engine
+        .register_custom_syntax([AS_PLAYER, "(", AN_EXPRESSION, ")", A_BLOCK], false, plays)
+        .expect("the words one who joins is played by are ones a script knows");
 }
 
 fn claims_are_heard(engine: &mut Engine, hearing: &Hearing) {
@@ -364,20 +378,14 @@ fn others_are_let_in(engine: &mut Engine, hearing: &Hearing) {
             leaves.heard(|plays| plays.leaves(who))
         });
 
-    engine
-        .register_custom_syntax(
-            [AS_PLAYER, "(", AN_EXPRESSION, ")", A_BLOCK],
-            false,
-            move |context, given| {
-                let [who, body] = given else {
-                    return Err(refused(Refusal::NothingIsPlayed));
-                };
-                let who = joiner(&context.eval_expression_tree(who)?)?;
+    reads_a_block_played_by_another(engine, move |context, given| {
+        let [who, body] = given else {
+            return Err(refused(Refusal::NothingIsPlayed));
+        };
+        let who = joiner(&context.eval_expression_tree(who)?)?;
 
-                turns.plays_as(context, who, body)
-            },
-        )
-        .expect("the words one who joins is played by are ones a script knows");
+        turns.plays_as(context, who, body)
+    });
 }
 
 fn goes_through(plays: &mut dyn Plays, tape: &str) -> std::result::Result<f64, Refusal> {
