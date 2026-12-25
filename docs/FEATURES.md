@@ -272,7 +272,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [M] **Something hidden, or put to rest whole** (`scene.md`): a `panel` has `shown` and nothing of the world has, so a roof, a prop or a bridge is taken out and made again. Left: a part that hides an entity and what hangs from it from the eye and from every ray, and one
   that also takes it out of the solids, the sounds and the scripts; in saves and told to who joined.
-- [M] **An export with a program of its own, and what it is made of** (`scene.md`): `laurus export` packs the plain `laurus`, so a game with a plugin is put together by hand; and it says how large the whole is and not what takes the room.
+- [S] **An export told in the editor, looked at** (`scene.md`, *Exporting*): what will be packed or built, and what takes the room once it is done, were made with no display at hand. Left: both dialogues seen with a long name and many files, and a build that fails told there.
 - [L] **The next scene made ready while this one plays** (`scene.md`): `go_to` opens a scene once the frame is done, behind a still `waiting` panel. Left: one read ahead, how far it is and whether it failed told to scripts, and gone over to when they say, the old one
   heard and seen meanwhile.
 - [S] **Which pass a lost card stood in** (`scene.md`, *Crashes*): a report of a lost card has the scene, the card and the last lines of the log, and not the pass of the frame that was being done; and no real loss has been seen to leave one.
@@ -433,7 +433,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **What an agent looks at as it plays, tried on a card** (`mcp.md`): `looks` of `play` were made with none at hand. Left: a picture at each moment seen, by a view, an aspect and the sketches, and a play that ends where one without looks does; and what a story says told in the answer.
 - [S] **What a frame costs, held against a card** (`profiling.md`): `capture --costs` was tried on software Vulkan alone. Its passes, with `--for` and `--walking` and without, are to be read beside the Profiler pane on a real card, and its triangles against scenes whose counts are known.
 - [M] **What is heard, seen** (`sound.md`, `making.md`): which sounds play, how loud each comes, and lines to them that say what shuts them off.
-- [S] **What is solid and what a thing is, tried in a window** (`making.md`): F1 with the pointer free, held and on a scaled display, long answers in the console, the pinned corner beside what a game writes there, and all of it told to a screen reader.
+- [S] **What is solid and what a thing is, tried in a window** (`making.md`): the lines of what is solid and of joints seen by day and by night, their colours, their width and what thousands of them cost a frame; F1 with the pointer free, held and on a scaled display, long answers in the console, the pinned corner beside what a game writes there, and all of it told to a screen reader.
 - [L · deferred: whether a running editor may be reached by another program] **An agent beside the person in one editor** (`mcp.md`): it works in a process of its own and sees no unsaved deed, choice or view of theirs. Left: the open document shared,
   deeds in one row of undos, and things shown to the person.
 
