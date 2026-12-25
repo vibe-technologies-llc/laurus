@@ -103,14 +103,14 @@ fn listed(params: &Map<String, Value>) -> Result<Value, Failure> {
 }
 
 fn as_a_result(answer: Answer) -> Value {
-    let Answer { told, picture } = answer;
+    let Answer { told, pictures } = answer;
 
     let text = json!({ "type": "text", "text": told.to_string() });
-    let picture = picture.map(
+    let pictures = pictures.into_iter().map(
         |png| json!({ "type": "image", "mimeType": "image/png", "data": STANDARD.encode(png) }),
     );
 
-    let content: Vec<Value> = picture.into_iter().chain([text]).collect();
+    let content: Vec<Value> = pictures.chain([text]).collect();
 
     json!({ "content": content, "structuredContent": told, "isError": false })
 }

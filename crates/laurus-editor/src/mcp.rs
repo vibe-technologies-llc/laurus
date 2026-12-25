@@ -3,6 +3,7 @@ mod effects;
 #[cfg(test)]
 mod fuzzed;
 mod given;
+mod hands;
 mod held;
 mod lowering;
 mod nodes;

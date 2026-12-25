@@ -11,6 +11,7 @@ const LETTERS_COMPARED: usize = 64;
 const LEAST_SLIPS: usize = 2;
 const LETTERS_A_SLIP: usize = 3;
 const MOST_FILES_NAMED: usize = 20;
+const MOST_NAMED_OF_ALL: usize = 100;
 
 pub type Result<T> = std::result::Result<T, Refusal>;
 
@@ -22,6 +23,9 @@ pub struct Faults(pub Vec<Fault>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedIn(pub Vec<String>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AllOf(pub Vec<String>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
@@ -156,6 +160,25 @@ pub enum Refusal {
     ScriptTooLong { most: usize },
     #[error("nothing a script can reach is called {name}{near}")]
     NoSuchTopic { name: String, near: Near },
+    #[error("{argument} takes one of press, stick, push, release and button")]
+    HandNotOneThing { argument: String },
+    #[error("{argument} is taken only with {with}")]
+    TakenOnlyWith {
+        argument: String,
+        with: &'static str,
+    },
+    #[error("{argument} is not within the seconds played")]
+    AfterThePlay { argument: String },
+    #[error("no action is called {name}{near}; there are {there_are}")]
+    NoSuchAction {
+        name: String,
+        near: Near,
+        there_are: AllOf,
+    },
+    #[error(transparent)]
+    AskedOtherwise(laurus_script::Refusal),
+    #[error("no button of the game is {id}{near}")]
+    NoSuchButton { id: String, near: Near },
     #[error("it was given up as it was asked to be")]
     GivenUp,
     #[error(transparent)]
@@ -195,6 +218,20 @@ impl fmt::Display for NamedIn {
         formatter.write_str(&named.join(", "))?;
 
         match files.len() - named.len() {
+            0 => Ok(()),
+            more => write!(formatter, " and {more} more"),
+        }
+    }
+}
+
+impl fmt::Display for AllOf {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self(all) = self;
+        let named = &all[..all.len().min(MOST_NAMED_OF_ALL)];
+
+        formatter.write_str(&named.join(", "))?;
+
+        match all.len() - named.len() {
             0 => Ok(()),
             more => write!(formatter, " and {more} more"),
         }

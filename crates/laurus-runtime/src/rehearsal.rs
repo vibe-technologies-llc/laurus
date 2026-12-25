@@ -1,4 +1,5 @@
 mod fell;
+pub mod handed;
 mod playing;
 pub mod scratch;
 pub mod tape;

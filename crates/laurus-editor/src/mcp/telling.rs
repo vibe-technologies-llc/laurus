@@ -659,7 +659,11 @@ pub fn messages(messages: &[Message]) -> Value {
             String::new()
         };
 
-        Value::from(format!("{level}: {}{times}", message.said))
+        let at = message
+            .at
+            .map_or_else(String::new, |at| format!("{:.2}s ", at.as_secs_f64()));
+
+        Value::from(format!("{at}{level}: {}{times}", message.said))
     });
 
     first.into_iter().chain(rest).collect()

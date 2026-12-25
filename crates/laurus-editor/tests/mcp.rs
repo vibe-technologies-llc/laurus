@@ -26,7 +26,7 @@ const WHAT_IT_CAN: &str = "io.modelcontextprotocol/clientCapabilities";
 const SPOKEN: &str = "2026-07-28";
 const NAME_OF_THE_PERSON: &str = "somebody-private";
 const OAK: &str = "materials/oak.toml";
-const STREET: &str = "scenes/street.toml";
+pub const STREET: &str = "scenes/street.toml";
 const STREET_AT_FIRST: &str = "laurus = \"scene\"
 version = 1
 
@@ -119,9 +119,9 @@ fn each_frame(seconds) {
 }
 ";
 
-struct Scratch(PathBuf);
+pub struct Scratch(PathBuf);
 
-struct Client {
+pub struct Client {
     program: Child,
     says: Option<ChildStdin>,
     hears: Receiver<String>,
@@ -136,7 +136,7 @@ fn where_drivers_keep_what_they_compiled() -> Option<PathBuf> {
 }
 
 impl Scratch {
-    fn made() -> Self {
+    pub fn made() -> Self {
         static MADE: AtomicUsize = AtomicUsize::new(0);
 
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -166,11 +166,22 @@ impl Scratch {
         scratch
     }
 
-    fn project(&self) -> PathBuf {
+    pub fn project(&self) -> PathBuf {
         self.0.join("orchard")
     }
 
-    fn client(&self) -> Client {
+    pub fn client(&self) -> Client {
+        self.client_in(&[])
+    }
+
+    pub fn client_without_a_card(&self) -> Client {
+        self.client_in(&[
+            ("VK_DRIVER_FILES", "/dev/null"),
+            ("VK_ICD_FILENAMES", "/dev/null"),
+        ])
+    }
+
+    fn client_in(&self, surroundings: &[(&str, &str)]) -> Client {
         let mut program = Command::new(PROGRAM)
             .arg("--mcp")
             .arg(self.project())
@@ -180,6 +191,7 @@ impl Scratch {
             .env("XDG_CONFIG_HOME", self.0.join("config"))
             .envs(where_drivers_keep_what_they_compiled().map(|kept| ("XDG_CACHE_HOME", kept)))
             .env_remove("LAURUS_LOG")
+            .envs(surroundings.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -288,14 +300,14 @@ impl Client {
         answer["result"].clone()
     }
 
-    fn calls(&mut self, tool: &str, arguments: Value) -> Value {
+    pub fn calls(&mut self, tool: &str, arguments: Value) -> Value {
         self.result(
             "tools/call",
             json!({ "name": tool, "arguments": arguments }),
         )
     }
 
-    fn does(&mut self, tool: &str, arguments: Value) -> Value {
+    pub fn does(&mut self, tool: &str, arguments: Value) -> Value {
         let result = self.calls(tool, arguments);
 
         assert_eq!(result["isError"], false, "{result}");
@@ -315,7 +327,7 @@ impl Client {
         told
     }
 
-    fn is_refused(&mut self, tool: &str, arguments: Value) -> String {
+    pub fn is_refused(&mut self, tool: &str, arguments: Value) -> String {
         let result = self.calls(tool, arguments);
 
         assert_eq!(result["isError"], true, "{result}");
@@ -326,7 +338,7 @@ impl Client {
             .to_owned()
     }
 
-    fn ends_well(mut self) {
+    pub fn ends_well(mut self) {
         let began = Instant::now();
 
         drop(self.says.take());

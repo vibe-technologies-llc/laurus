@@ -44,7 +44,15 @@ signals reach it. No window, and nothing sent but down the pipe.
   grain left (`grain_left_in_steps_of_255`), so grain is not taken for a fault.
 - **Played without a device unless something needs one** (`needs_a_stage`, `Scenario::of_what_is_edited`); without a
   device those are left out and said. A game asking to leave or restart ends there; nothing is saved.
-- `play` takes `changes` midway, tried and taken back (`tried`), so the scene stays.
+- `play` takes `changes` midway, tried and taken back (`tried`), so the scene stays. It goes by a tape's steps
+  (`Tape::STEP`), one a frame.
+- **`hands` become a `Tape`** (`Hands`), wound as a rehearsal winds one (`Wound`), so nothing else plays them. A name is
+  held to the game's actions as its moment comes (`action_asked`), since scripts ask for theirs as they run; what an
+  ended game never reached is told, not checked. A `button` is chosen as a reader chooses one, off the tape.
+- **`looks` are pictures on the way** (`LookAt`, at most `MOST_LOOKS`). With no device the play goes on and it is said.
+- What is logged is stamped with the second of the game (`Messages::is_at`). Where the one played is, is told as
+  simulated, as a script's `place.at` says it; `stands_in_the_scene` is as drawn, between two steps.
+- Tests of a play without a card hide the drivers from the editor: `LAURUS_GPU` is not read by it.
 - A script given as text runs on an entity of its own for one play.
 - **No tool writes scripts, materials, shared values, nodes, effects, stories or casts**: they are files the agent writes.
   `describe_parts` tells their form with a whole example (`material`, `values`, `nodes`, `effect_nodes` from `Lore`,

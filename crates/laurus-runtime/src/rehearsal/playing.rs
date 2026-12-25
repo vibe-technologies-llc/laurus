@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     mem,
     path::{Path, PathBuf},
     sync::Arc,
@@ -7,7 +7,6 @@ use std::{
 };
 
 use bevy_ecs::{entity::Entity, world::World};
-use laurus_input::Reads;
 use laurus_scene::Id;
 use laurus_script::{Asks, Faults, Plays, Refusal, Said, Scripts, Telling, Told, line_at};
 use parking_lot::Mutex;
@@ -25,8 +24,6 @@ use crate::{
     roots::Roots,
     saves::{PlayedBefore, Saved, Saves, time_played},
     scenario::Scenario,
-    screen::WINDOW,
-    sketches::MAKING,
     speech::SpokenIn,
     stage::{Folders, NOT_LOADED, NOT_SAVED, SAVED},
 };
@@ -106,43 +103,6 @@ impl Staged {
 
 fn steps_in(seconds: f64) -> u32 {
     (seconds / STEP.as_secs_f64()).round().max(1.0) as u32
-}
-
-fn within_a_lean(by: [f32; 2]) -> [f32; 2] {
-    by.map(|by| by.clamp(-1.0, 1.0))
-}
-
-fn asked_as(action: &str, reads: &Reads, asks: Asks) -> std::result::Result<[f32; 2], Refusal> {
-    let (is, asks_for) = match (reads, asks) {
-        (Reads::Button(_), Asks::Pressed) => return Ok([1.0, 0.0]),
-
-        (Reads::Between { .. }, Asks::Leant([across, _])) => {
-            return Ok(within_a_lean([across, 0.0]));
-        }
-
-        (Reads::Way { .. }, Asks::Leant(by)) => return Ok(within_a_lean(by)),
-
-        (Reads::Push { .. } | Reads::Wheel { .. } | Reads::Turn { .. }, Asks::Pushed(by)) => {
-            return Ok(by);
-        }
-
-        (Reads::Button(_) | Reads::Between { .. } | Reads::Way { .. }, Asks::LetGo) => {
-            return Ok([0.0; 2]);
-        }
-
-        (Reads::Button(_), _) => ("a button", "press, release and tap are for"),
-        (Reads::Between { .. } | Reads::Way { .. }, _) => ("leant", "stick is for"),
-
-        (Reads::Push { .. } | Reads::Wheel { .. } | Reads::Turn { .. }, _) => {
-            ("pushed", "push is for")
-        }
-    };
-
-    Err(Refusal::AnotherActionThan {
-        name: action.to_owned(),
-        is,
-        asks_for,
-    })
 }
 
 impl Playing {
@@ -427,17 +387,6 @@ impl Playing {
         does(&mut self.scenario.game.world.resource_mut::<Bound>().0);
     }
 
-    fn actions(&self) -> String {
-        let controls = &self.scenario.game.world.resource::<Bound>().0;
-        let actions: BTreeSet<&str> = controls
-            .contexts()
-            .filter(|(context, _)| ![WINDOW, MAKING].contains(context))
-            .flat_map(|(_, context)| context.actions())
-            .collect();
-
-        actions.into_iter().collect::<Vec<_>>().join(", ")
-    }
-
     fn lets_go(&mut self) {
         let mut bound = self.scenario.game.world.resource_mut::<Bound>();
 
@@ -487,15 +436,7 @@ impl Plays for Playing {
     }
 
     fn holds(&mut self, action: &str, asks: Asks) -> std::result::Result<(), Refusal> {
-        let controls = &self.scenario.game.world.resource::<Bound>().0;
-
-        let Some(reads) = controls.asks_by_name(action) else {
-            return Err(Refusal::NoSuchAction {
-                name: action.to_owned(),
-                there_are: self.actions(),
-            });
-        };
-        let by = asked_as(action, reads, asks)?;
+        let by = self.scenario.game.action_asked(action, asks)?;
 
         if matches!(asks, Asks::Pushed(_)) {
             self.controls_do(|controls| controls.pushes_by_name(action, by));

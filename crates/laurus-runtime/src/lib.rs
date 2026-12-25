@@ -315,7 +315,8 @@ pub use crate::{
     record::Record,
     rehearsal::{
         Fell, Listed, Rehearsal, Rehearsed, Stops, TestTurn, TestsChosen,
-        tape::{Deck, Tape},
+        handed::Wound,
+        tape::{Deck, Moment as TapeMoment, Tape},
     },
     roots::Roots,
     rumble::Rumbling,

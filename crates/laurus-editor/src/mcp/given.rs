@@ -21,6 +21,7 @@ pub enum Kind {
         most: f64,
     },
     Three,
+    Two,
     OneOf(&'static [&'static str]),
     Texts {
         most: usize,
@@ -129,6 +130,13 @@ impl Kind {
                 "maxItems": 3,
             }),
 
+            Self::Two => json!({
+                "type": "array",
+                "items": { "type": "number", "minimum": -FARTHEST, "maximum": FARTHEST },
+                "minItems": 2,
+                "maxItems": 2,
+            }),
+
             Self::OneOf(choices) => json!({ "type": "string", "enum": choices }),
 
             Self::Texts { most } => json!({
@@ -168,6 +176,8 @@ impl Kind {
 
             (Self::Three, Value::Array(three)) => three.len() == 3 && three.iter().all(is_a_place),
 
+            (Self::Two, Value::Array(two)) => two.len() == 2 && two.iter().all(is_a_place),
+
             (Self::OneOf(choices), Value::String(text)) => choices.contains(&text.as_str()),
 
             (Self::Texts { most }, Value::Array(texts)) => {
@@ -197,6 +207,7 @@ impl fmt::Display for Kind {
 
             Self::Number { least, most } => write!(formatter, "a number from {least} to {most}"),
             Self::Three => write!(formatter, "three numbers from -{FARTHEST} to {FARTHEST}"),
+            Self::Two => write!(formatter, "two numbers from -{FARTHEST} to {FARTHEST}"),
             Self::OneOf(choices) => write!(formatter, "one of {}", choices.join(", ")),
             Self::Texts { most } => write!(formatter, "a list of 1 to {most} texts"),
             Self::Parts => formatter.write_str("an object of parts, each an object of its fields"),
@@ -292,6 +303,18 @@ impl<'a> Given<'a> {
             .collect();
 
         three.try_into().ok()
+    }
+
+    pub fn two(&self, name: &str) -> Option<[f64; 2]> {
+        let two: Vec<f64> = self
+            .of
+            .get(name)?
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_f64)
+            .collect();
+
+        two.try_into().ok()
     }
 
     pub fn texts(&self, name: &str) -> impl Iterator<Item = &'a str> + use<'a> {

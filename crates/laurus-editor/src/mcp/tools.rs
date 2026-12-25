@@ -11,9 +11,10 @@ use super::{
     changing::{self, CHANGE, MOST_CHANGES},
     effects::Look,
     given::{Given, Kind, Takes, schema_of},
+    hands::{HAND, Hands, LONGEST_PLAYED, MOST_HANDS, step_of},
     held::{Halt, Held, Open},
     refusal::{Faults, NamedIn, Near, Refusal, Result},
-    seeing::{From, Play, Shot},
+    seeing::{From, LookAt, Play, Shot},
     telling::{self, KINDS, Page},
 };
 use crate::{
@@ -44,6 +45,9 @@ const AFTER_SECONDS: &str = "after_seconds";
 const SECONDS: &str = "seconds";
 const CHANGES_AFTER_SECONDS: &str = "changes_after_seconds";
 const SCRIPT: &str = "script";
+const HANDS: &str = "hands";
+const LOOKS: &str = "looks";
+const LOOKING_AT: &str = "looking_at";
 const READ: &str = "read";
 const FILE: &str = "file";
 const TEXT: &str = "text";
@@ -65,7 +69,7 @@ const SIZE: Size = Size {
     height: 540,
 };
 const LONGEST_BEFORE_A_PICTURE: f64 = 60.0;
-const LONGEST_PLAYED: f64 = 120.0;
+const MOST_LOOKS: usize = 4;
 const MOST_BYTES_OF_A_SCRIPT: usize = 1 << 20;
 const MOST_COOKED_NAMED: usize = 200;
 const TITLE_OF_AN_ANCHOR: &str = "<a id=";
@@ -92,7 +96,7 @@ const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 2] = {
 #[derive(Debug)]
 pub struct Answer {
     pub told: Value,
-    pub picture: Option<Vec<u8>>,
+    pub pictures: Vec<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +155,25 @@ const THE_HEIGHT: Takes = Takes::may(
     },
     "How many pixels down; 540 when it is not said.",
 );
+
+const LOOK: &[Takes] = &[
+    Takes::needed(
+        AT,
+        Kind::Number {
+            least: 0.0,
+            most: LONGEST_PLAYED,
+        },
+        "Seconds from the beginning.",
+    ),
+    Takes::may(VIEW, Kind::Text, "A view by name; the game's own eye else."),
+    Takes::may(FROM, Kind::Three, "Where to look from, in metres."),
+    Takes::may(LOOKING_AT, Kind::Three, "The point to look at, in metres."),
+    Takes::may(
+        ASPECT,
+        Kind::OneOf(&NAMES_OF_WHAT_IS_SHOWN),
+        "As capture's aspect.",
+    ),
+];
 
 pub const TOOLS: [Tool; 18] = [
     Tool {
@@ -372,7 +395,7 @@ pub const TOOLS: [Tool; 18] = [
     Tool {
         name: "play",
         title: "Play a scene",
-        says: "Plays the scene as it is now, saved or not, for some seconds with no window and nobody at the keys, and hands back what was logged, what scripts printed and which of them failed. Nothing of it stays: the scene is as it was after. Without a graphics card models, and the grounds and solids made of them, are not there.",
+        says: "Plays the scene as it is now, saved or not, for some seconds with no window, and hands back what was logged when, what scripts printed, which of them failed and where the one played stands and looks. hands does what someone at the controls would, by the names of actions; looks hands back pictures. Nothing of it stays: the scene is as it was after. Without a graphics card models, and the grounds and solids made of them, are not there.",
         takes: &[
             THE_SCENE,
             Takes::needed(
@@ -411,6 +434,24 @@ pub const TOOLS: [Tool; 18] = [
                 },
                 "After how many of the seconds the game takes the changes; half of them when it is not said.",
             ),
+            Takes::may(
+                HANDS,
+                Kind::Each {
+                    takes: HAND,
+                    most: MOST_HANDS,
+                },
+                "What is done at the controls, each with one of press, stick, push, release or button. A wrong name is refused with all there are.",
+            ),
+            Takes::may(
+                LOOKS,
+                Kind::Each {
+                    takes: LOOK,
+                    most: MOST_LOOKS,
+                },
+                "Moments to hand back a picture of. Needs a graphics card.",
+            ),
+            THE_WIDTH,
+            THE_HEIGHT,
         ],
         effect: Effect::Reads,
         does: play,
@@ -488,7 +529,7 @@ impl std::convert::From<Value> for Answer {
     fn from(told: Value) -> Self {
         Self {
             told,
-            picture: None,
+            pictures: Vec::new(),
         }
     }
 }
@@ -754,7 +795,7 @@ fn capture(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
 
         Ok(Answer {
             told: picture.told,
-            picture: Some(picture.png),
+            pictures: vec![picture.png],
         })
     })
 }
@@ -767,6 +808,32 @@ fn is_a_script(text: &str) -> Result<()> {
     }
 
     Ok(())
+}
+
+pub(super) fn looks_of<'a>(given: &[Given<'a>], steps: u32) -> Result<Vec<LookAt<'a>>> {
+    given
+        .iter()
+        .enumerate()
+        .map(|(index, given)| {
+            let step = given.number(AT).map_or(0, step_of);
+
+            if step > steps {
+                return Err(Refusal::AfterThePlay {
+                    argument: format!("{LOOKS}[{index}].{AT}"),
+                });
+            }
+
+            Ok(LookAt {
+                step,
+                from: From {
+                    view: given.says(VIEW),
+                    from: given.three(FROM),
+                    at: given.three(LOOKING_AT),
+                },
+                shows: given.says(ASPECT).and_then(OnShow::named),
+            })
+        })
+        .collect()
 }
 
 fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
@@ -791,6 +858,11 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     };
     let lasts = given.number(SECONDS).unwrap_or(0.0);
     let after = given.number(CHANGES_AFTER_SECONDS).unwrap_or(lasts * 0.5);
+    let steps = step_of(lasts);
+    let hands = Hands::read(&given.each(HANDS), HANDS, steps)?;
+    let looks = looks_of(&given.each(LOOKS), steps)?;
+    let size = size_asked_for(given);
+    let messages = held.messages.clone();
 
     with_the_scene(held, given, |held, open| {
         let tried = given
@@ -804,11 +876,19 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
             changes: tried
                 .as_ref()
                 .map(|tried| (tried, Duration::from_secs_f64(after))),
+            hands: &hands,
+            looks: &looks,
+            size,
+            messages: &messages,
         };
+        let played = held
+            .seeing
+            .plays(open, (&held.folders, &held.registry), &play, halt)?;
 
-        held.seeing
-            .plays(open, (&held.folders, &held.registry), &play, halt)
-            .map(Answer::from)
+        Ok(Answer {
+            told: played.told,
+            pictures: played.pictures,
+        })
     })
 }
 

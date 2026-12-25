@@ -192,7 +192,7 @@ impl Held {
 
         Ok(Answer {
             told,
-            picture: Some(pictured.png),
+            pictures: vec![pictured.png],
         })
     }
 }

@@ -172,6 +172,7 @@ const EDITOR_LAYOUTS: &[&str] =
 const MESSAGES_OF_AN_AGENT: &[&str] = &[
     "a_message_of_any_bytes_is_one_request_on_one_line_or_refused",
     "what_any_message_changes_can_be_written_read_back_and_undone",
+    "what_any_hands_or_looks_say_makes_a_tape_within_its_bounds_or_is_refused",
 ];
 const EDITOR_UNSAVED: &[&str] =
     &["what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused"];

@@ -10,9 +10,11 @@ use laurus_scene::Scene;
 use serde_json::{Value, json};
 
 use super::{
+    given::Given,
+    hands::Hands,
     held::{Halt, Held},
     speaking::{SPOKEN, Speaking},
-    tools::TOOLS,
+    tools::{TOOLS, Tool, looks_of},
     wire::{self, Line, Message, next_line, read},
 };
 use crate::log::Messages;
@@ -306,6 +308,84 @@ fn what_any_message_changes_can_be_written_read_back_and_undone() {
         match &answers[0]["result"]["isError"] {
             Value::Bool(false) => Verdict::Taken,
             _ => Verdict::refused_for(&answers[0].to_string()),
+        }
+    });
+}
+
+const STEPS_PLAYED: u32 = 360;
+const WORDS_OF_HANDS: [&str; 24] = [
+    "\"hands\"",
+    "\"looks\"",
+    "\"at\"",
+    "\"press\"",
+    "\"stick\"",
+    "\"push\"",
+    "\"release\"",
+    "\"button\"",
+    "\"by\"",
+    "\"for\"",
+    "\"view\"",
+    "\"from\"",
+    "\"looking_at\"",
+    "\"aspect\"",
+    "\"walk\"",
+    "[1,0]",
+    "[1e7,-1e7]",
+    "0",
+    "6",
+    "-1",
+    "1e300",
+    "null",
+    "{}",
+    ",",
+];
+
+#[test]
+fn what_any_hands_or_looks_say_makes_a_tape_within_its_bounds_or_is_refused() {
+    let seeds = [
+        json!({ "scene": "a", "seconds": 6, "hands": [
+            { "at": 0, "stick": "walk", "by": [0, 1], "for": 2 },
+            { "at": 1.5, "press": "leap", "for": 0.1 },
+            { "at": 1.5, "release": "leap" },
+            { "at": 2, "push": "look", "by": [90, -10] },
+            { "at": 3, "button": "go-on" },
+        ] }),
+        json!({ "scene": "a", "seconds": 6, "looks": [
+            { "at": 0 },
+            { "at": 6, "view": "eyes", "from": [1, 2, 3], "looking_at": [0, 0, 0] },
+        ] }),
+    ]
+    .map(|seed| seed.to_string());
+    let takes = Tool::named("play").expect("the tool").takes;
+
+    Fuzzer::of_text(seeds, WORDS_OF_HANDS.map(str::to_owned)).texts(|text| {
+        let Ok(Value::Object(arguments)) = serde_json::from_str(text) else {
+            return Verdict::REFUSED;
+        };
+        let read = Given::to(takes, &arguments).and_then(|given| {
+            let hands = Hands::read(&given.each("hands"), "hands", STEPS_PLAYED)?;
+            let looks = looks_of(&given.each("looks"), STEPS_PLAYED)?;
+
+            Ok((hands, looks))
+        });
+
+        match read {
+            Ok((hands, looks)) => {
+                assert!(hands.tape.moments.keys().all(|step| *step < STEPS_PLAYED));
+                assert!(hands.tape.moments.values().all(|moment| {
+                    moment
+                        .holds
+                        .values()
+                        .chain(moment.pushes.values())
+                        .flatten()
+                        .all(|by| by.is_finite())
+                }));
+                assert!(looks.iter().all(|look| look.step <= STEPS_PLAYED));
+
+                Verdict::Taken
+            }
+
+            Err(refusal) => Verdict::refused_for(&refusal.to_string()),
         }
     });
 }

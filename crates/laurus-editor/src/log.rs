@@ -4,6 +4,7 @@ use std::{
     fmt::{self, Write as _},
     io::{self, IsTerminal as _},
     sync::Arc,
+    time::Duration,
 };
 
 use laurus_runtime::{Lately, RunLog};
@@ -36,11 +37,13 @@ pub struct Message {
     pub level: Level,
     pub said: String,
     pub times: u32,
+    pub at: Option<Duration>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Messages {
     kept: Arc<Mutex<VecDeque<Message>>>,
+    now: Arc<Mutex<Option<Duration>>>,
 }
 
 #[derive(Default)]
@@ -83,6 +86,10 @@ pub fn with_its_causes(error: &dyn std::error::Error) -> String {
 }
 
 impl Messages {
+    pub fn is_at(&self, now: Option<Duration>) {
+        *self.now.lock() = now;
+    }
+
     pub fn say(&self, level: Level, mut said: String) {
         said.truncate(said.floor_char_boundary(MOST_BYTES_OF_ONE));
 
@@ -105,6 +112,7 @@ impl Messages {
             level,
             said,
             times: 1,
+            at: *self.now.lock(),
         });
     }
 
