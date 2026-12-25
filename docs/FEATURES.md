@@ -411,8 +411,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Prefabs worked with where they stand** (`editor.md`, `scene.md`): the inspector says which file something is from and no more. Left: opening it, showing what differs from it and taking that back a field at a time, writing what differs into the prefab, and
   parting from it for good, one deed each.
 - [M] **A game held still, and led on by a step** (`editor.md`): F5 plays and stops, and only a mark in a script holds. Left: a pause, one step at a time, and what a script's variables come to shown beside the entity while it plays.
-- [S] **Steps of the handles chosen** (`editor.md`): a quarter of a metre, fifteen degrees and a tenth are fixed. Left: a few to choose from in the view, remembered, for blocks, keys and handles alike.
-- [S] **Things hidden and held in the tree** (`editor.md`): a roof cannot be put out of the way to furnish a room, nor a floor kept from being picked. For the editor alone and never in the scene.
+- [S] **What is hidden or held in the tree, further** (`editor.md`, *Snap steps, and what is hidden or held*): something held is still sculpted, painted, posed and reshaped by its corners, and a hidden block still shows its holds; a material let go through
+  something held lies on every slot of the model behind; and the hub's picture of a project leaves out what is hidden.
 - [S] **Words replaced in scripts, and looked for in all of them** (`editor.md`): Ctrl+F finds in the open script alone.
 - [M] **What is solid seen while a game plays** (`making.md`, `physics.md`): *Solids and joints* is off in play, and `--shows` has no such thing, so why someone is caught on a door is guessed. Drawn as `navigation` is, for whoever makes the game.
 - [S] **A recording of the profiler kept in a file** (`profiling.md`): frames live in memory alone. Written in the form common viewers of traces read, to compare before and after.
