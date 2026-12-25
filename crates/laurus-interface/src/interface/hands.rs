@@ -4,7 +4,7 @@ use bevy_ecs::{entity::Entity, world::World};
 use laurus_core::Asks;
 use laurus_scene::Id;
 
-use super::{Does, Interface, Pressed, Reachable, Scrolled, Typing, Way, carried::Hand};
+use super::{Does, Held, Interface, Pressed, Reachable, Scrolled, Typing, Way, carried::Hand};
 use crate::{
     parts::{Drags, Field, Scrolls, Slider, Tick, Words},
     typed::{
@@ -384,7 +384,7 @@ impl Interface {
             self.laid.scrolled.get(&ordered.block).is_some_and(is_under)
                 && self
                     .laid
-                    .is_reached(ordered.block, self.laid.innermost_opened(&self.opened))
+                    .is_reached(ordered.block, self.laid.innermost_that_keeps(&self.opened))
         });
 
         if let Some(list) = list {
@@ -456,7 +456,7 @@ impl Interface {
     }
 
     pub fn presses(&mut self, world: &mut World, at: [f32; 2], chooses: bool) -> Option<Entity> {
-        if self.presses_beside_what_is_open(at) {
+        if self.presses_beside_what_is_open(at) || self.keeps_from(at) {
             return None;
         }
 
@@ -480,6 +480,10 @@ impl Interface {
             times,
             has_moved: false,
             grips: [0; 2],
+        });
+        self.held = Some(Held {
+            of: over,
+            by_the_keys: false,
         });
 
         if world.get::<Drags>(over).is_some() {
@@ -680,6 +684,8 @@ impl Interface {
     }
 
     pub fn lets_go(&mut self, world: &mut World) -> Option<Entity> {
+        self.held = self.held.filter(|held| held.by_the_keys);
+
         if self.is_carried_by_a_held_pointer() {
             self.is_set_down(self.over);
 

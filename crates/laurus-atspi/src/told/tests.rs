@@ -17,6 +17,7 @@ fn part(id: u64, is: Is, name: &str, says: &str) -> Read {
         size: [30.0, 40.0],
         holds: Vec::new(),
         speaks_up: false,
+        is_off: false,
     }
 }
 
@@ -282,4 +283,24 @@ fn what_a_reader_does_is_asked_of_the_part_and_what_makes_no_sense_is_not() {
     );
     assert_eq!(asked(Action::SetValue, None), None);
     assert_eq!(asked_by(request(WINDOW.0, Action::Click, None)), None);
+}
+
+#[test]
+fn a_dialog_holds_the_reader_and_what_is_off_is_told_as_unavailable() {
+    let off = Read {
+        is_off: true,
+        ..part(2, Is::Button, "Load", "")
+    };
+    let told = tree_of(
+        &reading(vec![part(1, Is::Dialog, "Really quit?", ""), off]),
+        None,
+    );
+    let dialog = node(&told, NodeId(1));
+    let button = node(&told, NodeId(2));
+
+    assert_eq!(dialog.role(), Role::Dialog);
+    assert!(dialog.is_modal());
+    assert!(button.is_disabled());
+    assert!(!button.supports_action(Action::Click));
+    assert!(!button.supports_action(Action::Focus));
 }

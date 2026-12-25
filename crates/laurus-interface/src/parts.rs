@@ -65,6 +65,7 @@ const MOST_LINES: i32 = 100;
 laurus_scene::part! {
     "panel" => Panel says "A box on the screen that holds what hangs from it and lays it out: down, across, over each other, in rows that wrap or in a grid." {
         shown: bool = true, Kind::Flag, "Whether it and what hangs from it is shown.";
+        keeps_to_itself: bool = false, Kind::Flag, "Whether, while it is shown, keys, pad and pointer reach only what lies within it, as a question laid over a menu does; of several the one laid last holds.";
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes among what hangs from the same panel; the lowest comes first.";
         stands: String = MIDDLE.to_owned(), Kind::OneOf(&STANDS), "Which point of the screen it stands at where no panel is above it.";
         holds: String = DOWN.to_owned(), Kind::OneOf(&HOLDS), "Which way what it holds is laid: down, across, over each other, across in rows that go on in the next where they are full, or in a grid of equal columns.";
@@ -94,6 +95,7 @@ laurus_scene::part! {
             shown,
             rank as "Order",
             stands as "Anchor",
+            keeps_to_itself as "Keeps to itself",
         ]
         "Layout" [
             holds as "Direction",
@@ -167,8 +169,14 @@ laurus_scene::part! {
         over: [f32; 3] = [0.16, 0.16, 0.2], Kind::Colour, "The colour its panel takes where the button is chosen.";
         over_opacity: f32 = 1.0, SHARE, "How much that colour hides what is behind it, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
+        held: Option<[f32; 3]> = None, Kind::Colour, "The colour its panel takes while the button is held down; nothing is the colour it has where chosen.";
+        held_opacity: Option<f32> = None, SHARE, "How much that colour hides what is behind it, from 0 to 1; nothing is as much as where chosen.";
+        held_shines: Option<f32> = None, SHINES, "How many times as bright as white it shines while held down; nothing is as bright as where chosen.";
+        off: Option<[f32; 3]> = None, Kind::Colour, "The colour its panel takes while the button cannot be chosen; nothing is the panel's own.";
+        off_opacity: Option<f32> = None, SHARE, "How much that colour hides what is behind it, from 0 to 1; nothing is as much as the panel does.";
+        off_shines: Option<f32> = None, SHINES, "How many times as bright as white it shines while it cannot be chosen; nothing is as bright as the panel.";
     },
-    looks: [over, over_opacity, shines],
+    looks: [over, over_opacity, shines, held, held_opacity, held_shines, off, off_opacity, off_shines],
     shown: {
         "" [
             tells,
@@ -178,6 +186,16 @@ laurus_scene::part! {
             over as "Colour",
             over_opacity as "Opacity",
             shines as "Brightness" in 0.0 .. 5.0,
+        ]
+        "While held down" [
+            held as "Colour",
+            held_opacity as "Opacity",
+            held_shines as "Brightness" in 0.0 .. 5.0,
+        ]
+        "While off" [
+            off as "Colour",
+            off_opacity as "Opacity",
+            off_shines as "Brightness" in 0.0 .. 5.0,
         ]
     }
 }
@@ -499,6 +517,16 @@ impl Eyepiece {
             AS_PLAYED => LitAs::Played,
             _ => LitAs::Rasterized,
         }
+    }
+}
+
+impl Button {
+    pub fn says_how_it_looks_held(&self) -> bool {
+        self.held.is_some() || self.held_opacity.is_some() || self.held_shines.is_some()
+    }
+
+    pub fn says_how_it_looks_off(&self) -> bool {
+        self.off.is_some() || self.off_opacity.is_some() || self.off_shines.is_some()
     }
 }
 

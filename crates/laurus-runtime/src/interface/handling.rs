@@ -266,6 +266,28 @@ pub(super) fn scripts_hear_what_was_handled(world: &mut World) {
     }
 }
 
+pub(super) fn scripts_hear_what_is_stood_on(world: &mut World) {
+    let Some(button) = world
+        .resource_mut::<Interface>()
+        .take_what_is_newly_stood_on()
+    else {
+        return;
+    };
+
+    let what = world
+        .get::<Button>(button)
+        .map(|button| button.tells.clone())
+        .unwrap_or_default();
+    let with = vec![Said::Text(what), Said::Entity(button)];
+
+    let called = itself_and_above(world, button)
+        .into_iter()
+        .map(|of| (of, with.clone()))
+        .collect();
+
+    scripts_answer_each(world, Hook::StandsOn, called);
+}
+
 pub(super) fn is_told_of_a_choice(world: &mut World, choice: Entity) {
     let what = world
         .get::<Choice>(choice)

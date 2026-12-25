@@ -635,3 +635,171 @@ fn the_satchel_is_laid_out_to_the_point_where_it_was_before_rows_could_wrap() {
         assert_eq!((rect.at, rect.size), ([left, top], [wide, high]), "{id}");
     }
 }
+
+const OVER_A_MENU: &str = r#"laurus = "scene"
+version = 1
+
+[entities.said]
+words.says = ""
+
+[entities.first]
+script.file = "scripts/asks.rhai"
+panel = { stands = "left", gap = 10.0, wide = 200.0 }
+
+[entities.first-play]
+parent = "first"
+panel = { rank = 1, high = 50.0 }
+button.tells = "first-play"
+
+[entities.first-quit]
+parent = "first"
+panel = { rank = 2, high = 50.0 }
+button.tells = "quit"
+
+[entities.second]
+script.file = "scripts/asks.rhai"
+panel = { stands = "right", gap = 10.0, wide = 200.0 }
+
+[entities.second-play]
+parent = "second"
+panel = { rank = 1, high = 50.0 }
+button.tells = "second-play"
+
+[entities.question]
+script.file = "scripts/asks.rhai"
+panel = { rank = 9, stands = "middle", wide = 200.0, keeps_to_itself = true, shown = false }
+
+[entities.no]
+parent = "question"
+panel = { rank = 1, high = 50.0 }
+button.tells = "no"
+"#;
+
+const ASKS: &str = r#"
+fn stands_on(what, button) {
+    let said = find("said");
+
+    said.words.says = `${said.words.says} ${me.id}:${what}:${button.id}`;
+}
+
+fn told(what, button) {
+    let question = find("question");
+
+    if what == "quit" {
+        question.panel.shown = true;
+    }
+
+    if what == "no" {
+        question.panel.shown = false;
+    }
+}
+"#;
+
+fn with_a_question() -> Game {
+    with_a_script(OVER_A_MENU, "scripts/asks.rhai", ASKS)
+}
+
+fn said(game: &Game) -> String {
+    game.world
+        .get::<Words>(entity(game, "said"))
+        .expect("words")
+        .says
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn scripts_above_a_button_hear_once_as_it_comes_to_be_stood_on() {
+    let mut game = with_a_question();
+
+    tap(&mut game, Key::ArrowDown);
+
+    assert_eq!(said(&game), "first:first-play:first-play");
+
+    for _ in 0..5 {
+        game.advance(A_SIXTIETH);
+    }
+
+    assert_eq!(said(&game), "first:first-play:first-play");
+
+    tap(&mut game, Key::ArrowRight);
+
+    assert_eq!(
+        said(&game),
+        "first:first-play:first-play second:second-play:second-play"
+    );
+}
+
+#[test]
+fn a_question_a_script_shows_holds_keys_pad_and_pointer_until_it_hides_it() {
+    let mut game = with_a_question();
+
+    tap(&mut game, Key::ArrowDown);
+    tap(&mut game, Key::ArrowDown);
+    tap(&mut game, Key::Enter);
+    game.advance(A_SIXTIETH);
+    game.advance(A_SIXTIETH);
+
+    assert_eq!(stands_on(&game), "no");
+    assert!(said(&game).ends_with("question:no:no"), "{}", said(&game));
+
+    points_at(&mut game, "second-play");
+
+    for press in [Press::Pressed, Press::Released] {
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::PointerButton {
+                button: Button::Left,
+                press,
+            });
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::PadButton {
+                pad: PadId(1),
+                button: PadButton::Down,
+                press,
+            });
+        game.advance(A_SIXTIETH);
+    }
+
+    assert_eq!(stands_on(&game), "no");
+    assert!(!said(&game).ends_with("second-play"), "{}", said(&game));
+    assert!(game.world.resource::<Bound>().0.is_in(INTERFACE));
+
+    tap(&mut game, Key::Enter);
+    game.advance(A_SIXTIETH);
+    game.advance(A_SIXTIETH);
+
+    assert_eq!(stands_on(&game), "first-quit");
+    assert!(
+        said(&game).ends_with("first:quit:first-quit"),
+        "{}",
+        said(&game)
+    );
+}
+
+#[test]
+fn a_button_despawned_while_it_is_held_down_leaves_nothing_hanging() {
+    let mut game = with_a_question();
+
+    tap(&mut game, Key::ArrowDown);
+
+    game.world.resource_mut::<Bound>().0.hear(&Event::Key {
+        key: Key::Enter,
+        press: Press::Pressed,
+    });
+    game.advance(A_SIXTIETH);
+
+    let play = entity(&game, "first-play");
+
+    game.world.despawn(play);
+
+    for _ in 0..3 {
+        game.advance(A_SIXTIETH);
+    }
+
+    assert_eq!(stands_on(&game), "");
+}

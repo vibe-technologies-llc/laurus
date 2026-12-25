@@ -224,9 +224,24 @@ Floating numbers are prefabs brought and let go (`brought.rs`, `scenes/scripts/h
 - While an `is_on` button is shown, context `interface` is above all: navigation, Enter, Space, `PadSouth`, pointer, wheel; other
   keys reach the game.
 - A chosen button `tells` its entity and ancestors (hook `told`, `with_it`); Rust reads `Chosen`.
+- A button that comes to be stood on calls `stands_on(what, button)` on it and its ancestors, once a change, whether or not it
+  `tells` anything (`take_what_is_newly_stood_on`). One `Interface` has one stood-on button, so whose menu it is shows by where
+  the script sits.
 - A held way repeats (0.4 s, then 0.09 s; `Going`) by `Clock::passed_outside`, as menus run paused.
 - Nearest the way is by gap beside and ahead, not centres. In `wraps` and `grid` the rows win first: left and right stay in
   the row, up and down take the next row that has a button, however much straighter a farther one stands.
+
+## What keeps to itself
+
+- **A panel with `keeps_to_itself` holds keys, pad, pointer, wheel and typing** while it shows: not hidden, not faded out, not in a
+  hint. Of several the one laid last holds. An open `aside` is the same mechanism (`innermost_that_keeps`): the innermost open
+  list within the holder, else the holder. What it opens from within is reached; a list opened behind is closed.
+- A press outside it does nothing, and the interface is above the game even where it has no button. Beside an open list the press
+  only closes the list. What was carried from behind is given up, what was typed in behind is done.
+- **As it comes the first button (the chosen option where there is one) is stood on; as it goes, the one stood on before**, if
+  still there (`settles_who_keeps`). One that goes from under another hands its own on. A script's `stand_on` picks another.
+- A button that is off (`is_on`) is stood on by nothing; `off`, `off_opacity`, `off_shines` say how its panel looks, and
+  `held`, `held_opacity`, `held_shines` how it looks while the pointer or `CHOOSE` holds it. Unsaid they change nothing.
 
 ## What a button can be
 

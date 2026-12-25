@@ -73,6 +73,7 @@ fn in_one(name: &str, says: &str) -> String {
 fn role(is: &Is) -> Role {
     match is {
         Is::Group => Role::Group,
+        Is::Dialog => Role::Dialog,
         Is::List => Role::List,
         Is::Words => Role::Label,
         Is::Picture => Role::Image,
@@ -128,12 +129,15 @@ fn told(part: &Read, goes_on_being_stood_on: bool) -> Node {
     match &part.is {
         Is::Group | Is::List | Is::Words | Is::Picture => {}
 
+        Is::Dialog => node.set_modal(),
+
         Is::Filled { share } => {
             node.set_min_numeric_value(0.0);
             node.set_max_numeric_value(WHOLE);
             node.set_numeric_value(share.clamp(0.0, 1.0) * WHOLE);
         }
 
+        Is::Button if part.is_off => {}
         Is::Button => node.add_action(Action::Click),
 
         Is::Tick { is_ticked } => {
@@ -202,7 +206,20 @@ fn told(part: &Read, goes_on_being_stood_on: bool) -> Node {
         node.set_description(described);
     }
 
-    if is_stood_on(&part.is) {
+    if part.is_off {
+        node.set_disabled();
+
+        for action in [
+            Action::Click,
+            Action::SetValue,
+            Action::Increment,
+            Action::Decrement,
+        ] {
+            node.remove_action(action);
+        }
+    }
+
+    if is_stood_on(&part.is) && !part.is_off {
         node.add_action(Action::Focus);
     }
 
@@ -225,7 +242,7 @@ fn described(part: &Read) -> String {
 const fn is_stood_on(is: &Is) -> bool {
     !matches!(
         is,
-        Is::Group | Is::List | Is::Words | Is::Picture | Is::Filled { .. }
+        Is::Group | Is::Dialog | Is::List | Is::Words | Is::Picture | Is::Filled { .. }
     )
 }
 

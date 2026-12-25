@@ -61,12 +61,20 @@ impl<'a> Reads<'a> {
     fn of(interface: &'a Interface) -> Self {
         let laid = &interface.laid;
         let carried = interface.carries();
+        let is_a_notice = |block: usize| {
+            laid.shown[block].button.is_none()
+                && laid
+                    .itself_and_above(block)
+                    .any(|above| laid.shown[above].panel.speaks_up)
+        };
+
         let seen: Vec<usize> = laid
             .opened()
             .filter(|ordered| {
                 laid.tops[ordered.top].opacity * laid.faded[ordered.block] > 0.0
                     && !laid.is_hidden(&laid.reached(ordered))
                     && !laid.is_in_a_hint(ordered.block)
+                    && (laid.is_left_to_reach(ordered.block) || is_a_notice(ordered.block))
             })
             .map(|ordered| ordered.block)
             .collect();
@@ -258,6 +266,10 @@ impl<'a> Reads<'a> {
     fn is(&self, block: usize, typing: Option<&Typing>, world: &World) -> Option<Is> {
         let shown = self.shown(block);
 
+        if self.laid.holder() == Some(block) && !self.is_a_button(block) {
+            return Some(Is::Dialog);
+        }
+
         if self.carried.is_some() && shown.takes.is_some() {
             return Some(Is::Place {
                 takes: self.takes_what_is_carried(block, world),
@@ -338,6 +350,16 @@ impl<'a> Reads<'a> {
         let [called, says] = [shown.is_called(), shown.says().trim()].map(str::to_owned);
 
         match (is, &shown.does) {
+            (Is::Dialog, _) if called.is_empty() => {
+                let asked = joined(
+                    self.within(block)
+                        .filter(|one| !self.button_around.contains_key(one))
+                        .map(|one| self.shown(one).says()),
+                );
+
+                (asked, String::new())
+            }
+
             (Is::Field(typed), Does::Type(written)) => {
                 let (name, _) = self.names_a_button(block);
                 let says = if typed.hint.is_empty() {
@@ -386,7 +408,7 @@ impl Interface {
             .filter_map(|block| Some((*block, reads.is(*block, self.typing.as_ref(), world)?)))
             .collect();
         let holds_others = |block: &usize| {
-            matches!(told.get(block), Some(Is::Group | Is::List))
+            matches!(told.get(block), Some(Is::Group | Is::Dialog | Is::List))
                 || told.contains_key(block) && !reads.is_a_button(*block)
         };
 
@@ -419,6 +441,11 @@ impl Interface {
                     at: rect.at,
                     size: rect.size,
                     holds: held.remove(block).unwrap_or_default(),
+                    is_off: reads.is_a_button(*block)
+                        && laid.shown[*block]
+                            .button
+                            .as_ref()
+                            .is_some_and(|button| !button.is_on),
                     speaks_up: laid
                         .itself_and_above(*block)
                         .any(|above| laid.shown[above].panel.speaks_up),

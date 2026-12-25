@@ -274,6 +274,10 @@ impl Hearing<'_> {
             self.chosen.extend(self.interface.lets_go(self.world));
         }
 
+        if !asked.held(CHOOSE) {
+            self.interface.lets_the_keys_go();
+        }
+
         let Some(at) = pointing.at else {
             if pointing.has_moved {
                 self.interface.points_at(None);
@@ -281,6 +285,10 @@ impl Hearing<'_> {
 
             return;
         };
+
+        if asked.pressed(CLICK) && self.interface.keeps_from(at) {
+            return;
+        }
 
         if asked.pressed(CLICK) && self.interface.carries().is_some() {
             self.interface.points_at(Some(at));
@@ -372,10 +380,15 @@ impl Hearing<'_> {
             return;
         }
 
-        if self.interface.over().is_none() {
-            self.interface.moves(self.world, Way::Down);
-        } else {
-            self.chosen.extend(self.interface.chooses(self.world));
+        match self.interface.over() {
+            None => {
+                self.interface.moves(self.world, Way::Down);
+            }
+
+            Some(over) => {
+                self.interface.holds_down_by_the_keys(over);
+                self.chosen.extend(self.interface.chooses(self.world));
+            }
         }
     }
 }
@@ -496,6 +509,7 @@ pub fn the_interface_hears(world: &mut World) {
     });
 
     handling::scripts_hear_what_was_handled(world);
+    handling::scripts_hear_what_is_stood_on(world);
 
     let interface = &mut *world.resource_mut::<Interface>();
     let is_typed_in = interface.typed_in().is_some() || interface.is_open();

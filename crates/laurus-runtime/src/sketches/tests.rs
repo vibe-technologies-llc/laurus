@@ -42,6 +42,7 @@ const THE_GAMES_OWN: Read = Read {
     size: [0.0; 2],
     holds: Vec::new(),
     speaks_up: false,
+    is_off: false,
 };
 
 fn at(place: [f64; 3]) -> Written {

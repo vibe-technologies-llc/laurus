@@ -2,6 +2,7 @@ mod beside;
 mod carried;
 mod choosing;
 mod hands;
+mod kept;
 mod menus;
 mod mirrored;
 mod moved;
@@ -27,6 +28,7 @@ use self::{
     beside::{Hung, Raised, Raises, Rests},
     carried::Carried,
     choosing::{Offered, offered},
+    kept::Kept,
     menus::{Sought, Stand},
     mirrored::{Mirrored, those_that_mirror},
     moved::Moved,
@@ -150,6 +152,9 @@ pub struct Interface {
     typing: Option<Typing>,
     dragging: Option<Entity>,
     pressed: Option<Pressed>,
+    held: Option<Held>,
+    kept: Vec<Kept>,
+    told_stood_on: Option<Entity>,
     writes_at: Option<WritesAt>,
     breaks_off: bool,
     copied: Option<String>,
@@ -198,6 +203,12 @@ struct Typing {
 }
 
 #[derive(Clone, Copy, Debug)]
+struct Held {
+    of: Entity,
+    by_the_keys: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Pressed {
     of: Entity,
     at: [f32; 2],
@@ -230,6 +241,7 @@ struct Laid {
     hung: Vec<Hung>,
     raised: Vec<Raised>,
     lifted: Option<usize>,
+    keeping: Vec<usize>,
     backs_its_words: bool,
     screen: [f32; 2],
 }
@@ -1249,6 +1261,7 @@ impl Interface {
 
         !self.buttons.is_empty()
             || self.carried.is_some()
+            || self.laid.holder().is_some()
             || self.lists.iter().any(is_gone_through_alone)
     }
 
@@ -1452,6 +1465,7 @@ impl Interface {
     fn lets_go_of_what_is_gone(&mut self) {
         self.over = self.over.filter(|over| self.is_there(*over));
         self.dragging = self.dragging.filter(|dragged| self.is_there(*dragged));
+        self.held = self.held.filter(|held| self.is_there(held.of));
 
         if self.laid.lifted.is_none() {
             self.carried = None;
@@ -1503,6 +1517,7 @@ impl Interface {
         self.writes_at = None;
 
         if tops.is_empty() {
+            self.kept.clear();
             self.lets_go_of_what_is_gone();
 
             return;
@@ -1791,16 +1806,26 @@ impl Interface {
             hung,
             raised,
             lifted,
+            keeping: Vec::new(),
             backs_its_words: self.backs_its_words,
             screen: room,
         };
+        self.laid.keeping = self.laid.keepers();
 
         self.lets_go_of_what_is_closed();
+
+        if self.carried.as_ref().is_some_and(|carried| {
+            self.laid
+                .block_of(carried.of)
+                .is_some_and(|block| !self.laid.is_left_to_reach(block))
+        }) {
+            self.gives_up_what_is_carried();
+        }
 
         self.buttons = if self.carried.is_some() {
             self.laid.places().collect()
         } else {
-            let innermost = self.laid.innermost_opened(&self.opened);
+            let innermost = self.laid.innermost_that_keeps(&self.opened);
 
             self.laid
                 .buttons()
@@ -1814,8 +1839,15 @@ impl Interface {
         self.lists = if self.carried.is_some() {
             Vec::new()
         } else {
-            self.laid.lists_without(&self.buttons)
+            let innermost = self.laid.innermost_that_keeps(&self.opened);
+
+            self.laid
+                .lists_without(&self.buttons)
+                .into_iter()
+                .filter(|list| self.laid.is_reached(list.block, innermost))
+                .collect()
         };
+        self.settles_who_keeps();
         self.lets_go_of_what_is_gone();
         self.keeps_the_caret_in_sight();
     }
@@ -1918,6 +1950,7 @@ impl Interface {
                     &self.pictures,
                     Hands {
                         over: self.over,
+                        held: self.held.map(|held| held.of),
                         typing: self.typing.as_ref(),
                         takes,
                     },
@@ -2077,6 +2110,7 @@ fn within(
 
 struct Hands<'a> {
     over: Option<Entity>,
+    held: Option<Entity>,
     typing: Option<&'a Typing>,
     takes: Option<bool>,
 }
@@ -2094,7 +2128,11 @@ impl Ground {
 }
 
 impl Shown {
-    fn grounds(&self, is_over: bool, is_taken: Option<bool>) -> (Ground, Option<Ground>) {
+    fn grounds(
+        &self,
+        [is_over, is_held]: [bool; 2],
+        is_taken: Option<bool>,
+    ) -> (Ground, Option<Ground>) {
         let own = Ground {
             colour: self.panel.colour,
             shines: self.panel.shines,
@@ -2115,15 +2153,35 @@ impl Shown {
             return (ground, None);
         }
 
-        let stood_on = self
+        if let Some(off) = self
             .button
             .as_ref()
-            .filter(|_| is_over)
-            .map(|button| Ground {
-                colour: button.over,
-                shines: button.shines,
-                opacity: button.over_opacity,
-            });
+            .filter(|button| !button.is_on && button.says_how_it_looks_off())
+        {
+            let ground = Ground {
+                colour: off.off.unwrap_or(own.colour),
+                shines: off.off_shines.unwrap_or(own.shines),
+                opacity: off.off_opacity.unwrap_or(own.opacity),
+            };
+
+            return (ground, None);
+        }
+
+        let stood_on = self.button.as_ref().and_then(|button| {
+            if is_held && button.says_how_it_looks_held() {
+                Some(Ground {
+                    colour: button.held.unwrap_or(button.over),
+                    shines: button.held_shines.unwrap_or(button.shines),
+                    opacity: button.held_opacity.unwrap_or(button.over_opacity),
+                })
+            } else {
+                is_over.then_some(Ground {
+                    colour: button.over,
+                    shines: button.shines,
+                    opacity: button.over_opacity,
+                })
+            }
+        });
         let chosen = self
             .option
             .as_ref()
@@ -2438,7 +2496,9 @@ impl Pen {
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        let Hands { over, typing, .. } = hands;
+        let Hands {
+            over, held, typing, ..
+        } = hands;
 
         for Ordered { block, top, closes } in &laid.order {
             let (shown, rect) = (&laid.shown[*block], &laid.rects[*block]);
@@ -2463,7 +2523,9 @@ impl Pen {
             let round = scale.pixels(shown.panel.round);
             let is_over = Some(shown.of) == over;
 
-            let (ground, stood_on) = shown.grounds(is_over, hands.takes);
+            let is_held = Some(shown.of) == held;
+
+            let (ground, stood_on) = shown.grounds([is_over, is_held], hands.takes);
 
             into.rounded(rect, round, ground.inked(ink), &mut self.sheet)?;
 

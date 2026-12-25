@@ -21,6 +21,7 @@ pub enum Hook {
     WouldTake,
     SetsDown,
     PutsBack,
+    StandsOn,
 }
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
@@ -28,7 +29,7 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -48,6 +49,7 @@ impl Hook {
         Self::WouldTake,
         Self::SetsDown,
         Self::PutsBack,
+        Self::StandsOn,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -71,6 +73,7 @@ impl Hook {
             Self::WouldTake => "would_take",
             Self::SetsDown => "sets_down",
             Self::PutsBack => "puts_back",
+            Self::StandsOn => "stands_on",
         }
     }
 
@@ -94,6 +97,7 @@ impl Hook {
             Self::PicksUp | Self::PutsBack => &[("thing", Takes::Entity)],
             Self::WouldTake => &[("thing", Takes::Entity), ("place", Takes::Entity)],
             Self::SetsDown => &[("thing", Takes::Entity), ("place", Takes::Anything)],
+            Self::StandsOn => &[("what", Takes::Text), ("button", Takes::Entity)],
         }
     }
 
@@ -172,6 +176,10 @@ impl Hook {
             Self::PutsBack => {
                 "Called when what was carried is given up, is set down where it was, or on a place that does not take it."
             }
+
+            Self::StandsOn => {
+                "Called once each time a button comes to be stood on, by keys, pad or pointer, on it and on all it hangs from, with what it tells and the button."
+            }
         }
     }
 
@@ -227,6 +235,10 @@ impl Hook {
             }
 
             Self::PutsBack => "fn puts_back(thing) {\n    print(`${thing.id} stays`);\n}",
+
+            Self::StandsOn => {
+                "fn stands_on(what, button) {\n    play(\"thud.ogg\", stands_at(me), -18);\n}"
+            }
         }
     }
 

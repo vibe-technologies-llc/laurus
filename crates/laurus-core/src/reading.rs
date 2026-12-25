@@ -23,11 +23,13 @@ pub struct Read {
     pub size: [f32; 2],
     pub holds: Vec<ReadId>,
     pub speaks_up: bool,
+    pub is_off: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Is {
     Group,
+    Dialog,
     List,
     Words,
     Picture,

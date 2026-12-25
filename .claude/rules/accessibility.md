@@ -72,6 +72,9 @@ F10 and Guide open Settings anywhere. **A pointer-only player needs the game's m
 - Options say whether chosen; a button's hover word is its description (`described`), come or not. While carrying, the
   places are told instead.
 - A panel saying nothing is passed over, its content told. Hidden or faded is not told; scrolled out is.
+- **The panel that holds (`keeps_to_itself`, `interface.md`) is told as a modal dialog**, named by `called`, else the words in it
+  that no button has. Nothing behind it is told but what `speaks_up`. A button that is off is told as unavailable
+  (`is_off`) and offers nothing to do.
 - `speaks_up` speaks a panel as it appears or changes, for one-off things, never what ticks.
 - A multi-line field is told line by line as typed (wraps unknown); a secret as dots.
 - **A reader's requests are done as a hand would** (`Asks`), for buttons alone: a `Stroke` by stable id in a game, so

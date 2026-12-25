@@ -49,6 +49,7 @@ impl Played {
             size: [100.0, 20.0],
             holds: Vec::new(),
             speaks_up: false,
+            is_off: false,
         };
         let loudness = Slid {
             at: self.loudness,

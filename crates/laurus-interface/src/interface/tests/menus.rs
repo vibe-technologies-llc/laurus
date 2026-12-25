@@ -155,7 +155,7 @@ fn registry() -> Registry {
         .with::<Words>()
 }
 
-fn shown(scene: &str) -> (World, Interface) {
+pub(super) fn shown(scene: &str) -> (World, Interface) {
     let mut world = World::new();
     let mut interface = Interface::default();
 
@@ -171,18 +171,18 @@ fn shown(scene: &str) -> (World, Interface) {
     (world, interface)
 }
 
-fn entity(world: &World, id: &str) -> Entity {
+pub(super) fn entity(world: &World, id: &str) -> Entity {
     world
         .resource::<Known>()
         .entity(&Id::new(id).expect("an id"))
         .expect("it is known")
 }
 
-fn lays_out(world: &mut World, interface: &mut Interface) {
+pub(super) fn lays_out(world: &mut World, interface: &mut Interface) {
     interface.lays_out(world, SIZE, &|_| None);
 }
 
-fn is_over(world: &World, interface: &Interface) -> String {
+pub(super) fn is_over(world: &World, interface: &Interface) -> String {
     let over = interface.over().expect("something is stood on");
 
     world.get::<Id>(over).expect("an id").as_str().to_owned()
@@ -196,23 +196,27 @@ fn chosen(world: &World, choice: &str) -> String {
         .clone()
 }
 
-fn lies(world: &World, interface: &Interface, id: &str) -> Rect {
+pub(super) fn lies(world: &World, interface: &Interface, id: &str) -> Rect {
     interface
         .is_laid_in(entity(world, id))
         .unwrap_or_else(|| panic!("{id} is laid out"))
 }
 
-fn middle_of(world: &World, interface: &Interface, id: &str) -> [f32; 2] {
+pub(super) fn middle_of(world: &World, interface: &Interface, id: &str) -> [f32; 2] {
     lies(world, interface, id).middle()
 }
 
-fn presses(world: &mut World, interface: &mut Interface, at: [f32; 2]) -> Option<Entity> {
+pub(super) fn presses(
+    world: &mut World,
+    interface: &mut Interface,
+    at: [f32; 2],
+) -> Option<Entity> {
     let chosen = interface.presses(world, at, false);
 
     chosen.or(interface.lets_go(world))
 }
 
-fn read(world: &World, interface: &Interface, id: &str) -> Read {
+pub(super) fn read(world: &World, interface: &Interface, id: &str) -> Read {
     let of = entity(world, id);
 
     interface

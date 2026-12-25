@@ -76,6 +76,7 @@ impl Laid {
                 });
 
                 self.shown[ordered.block].takes.is_some()
+                    && self.is_left_to_reach(ordered.block)
                     && self.tops[ordered.top].opacity * self.faded[ordered.block] > 0.0
                     && !is_carried
             })

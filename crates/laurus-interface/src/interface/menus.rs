@@ -26,6 +26,7 @@ pub(super) enum Stand {
     OnThePage { page: Entity, tab: Entity },
     WhereItWasSetDown { on: Option<Entity>, thing: Entity },
     UnderThePointer([f32; 2]),
+    FirstIn(Entity),
 }
 
 impl Sought {
@@ -41,7 +42,7 @@ fn is_begun_by(says: &str, letters: &str) -> bool {
 }
 
 impl Laid {
-    fn block_of(&self, of: Entity) -> Option<usize> {
+    pub(super) fn block_of(&self, of: Entity) -> Option<usize> {
         self.opened()
             .map(|ordered| ordered.block)
             .find(|block| self.shown[*block].of == of)
@@ -57,8 +58,14 @@ impl Laid {
             .find(|raised| !raised.is_a_hint && self.shown[raised.from].of == button)
     }
 
-    pub(super) fn innermost_opened(&self, opened: &[Entity]) -> Option<usize> {
+    fn innermost_opened(&self, opened: &[Entity]) -> Option<usize> {
         self.raised_by(*opened.last()?).map(|raised| raised.block)
+    }
+
+    pub(super) fn innermost_that_keeps(&self, opened: &[Entity]) -> Option<usize> {
+        self.innermost_opened(opened)
+            .filter(|list| self.is_left_to_reach(*list))
+            .or_else(|| self.holder())
     }
 
     pub(super) fn is_in_a_hint(&self, block: usize) -> bool {
@@ -69,7 +76,7 @@ impl Laid {
 
     pub(super) fn is_reached(&self, block: usize, innermost: Option<usize>) -> bool {
         !self.is_in_a_hint(block)
-            && innermost.is_none_or(|innermost| self.is_within(block, innermost))
+            && innermost.is_none_or(|innermost| self.is_kept_in(block, innermost))
     }
 
     pub(super) fn opens_once_chosen(&self, button: Entity) -> bool {
@@ -150,9 +157,17 @@ impl Interface {
     pub(super) fn lets_go_of_what_is_closed(&mut self) {
         let stays = |button: &Entity| {
             self.laid.raised_by(*button).is_some_and(|raised| {
-                self.laid
-                    .buttons()
-                    .any(|one| self.laid.is_within(one.block, raised.block))
+                let is_left = self.laid.is_left_to_reach(raised.block)
+                    || self
+                        .laid
+                        .holder()
+                        .is_some_and(|holder| self.laid.is_within(holder, raised.block));
+
+                is_left
+                    && self
+                        .laid
+                        .buttons()
+                        .any(|one| self.laid.is_within(one.block, raised.block))
             })
         };
 
@@ -239,7 +254,13 @@ impl Interface {
             .laid
             .offered
             .iter()
-            .filter(|(_, offered)| offered.turns_pages())
+            .filter(|(_, offered)| {
+                offered.turns_pages()
+                    && offered
+                        .options
+                        .iter()
+                        .any(|offer| self.laid.is_left_to_reach(offer.block))
+            })
             .map(|(choice, offered)| (*choice, offered))
             .collect();
 
@@ -268,7 +289,10 @@ impl Interface {
         around.or_else(|| {
             self.laid
                 .opened()
-                .filter(|ordered| self.laid.shown[ordered.block].option.is_some())
+                .filter(|ordered| {
+                    self.laid.shown[ordered.block].option.is_some()
+                        && self.laid.is_left_to_reach(ordered.block)
+                })
                 .find_map(|ordered| of_the_choice_around(ordered.block))
         })
     }
@@ -329,6 +353,11 @@ impl Interface {
             }
 
             Some(Stand::On(of)) => Some(of),
+
+            Some(Stand::FirstIn(panel)) => self.laid.block_of(panel).and_then(|block| {
+                self.is_chosen_within(block)
+                    .or_else(|| self.first_within(block))
+            }),
 
             Some(Stand::InWhatOpened(button)) => self
                 .laid
