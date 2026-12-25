@@ -302,8 +302,17 @@ impl<'a> Way<'a> {
 }
 
 pub fn reached(medium: Medium, hearing: &Hearing<'_>, from: DVec3, ears: DVec3) -> Reached {
+    reached_and_met(medium, hearing, from, ears).0
+}
+
+pub fn reached_and_met(
+    medium: Medium,
+    hearing: &Hearing<'_>,
+    from: DVec3,
+    ears: DVec3,
+) -> (Reached, Vec<Stopped>) {
     let Some(way) = Way::between(medium, hearing, from, ears) else {
-        return Reached::OPEN;
+        return (Reached::OPEN, Vec::new());
     };
     let crossed = hearing.crossed(
         from,
@@ -313,16 +322,20 @@ pub fn reached(medium: Medium, hearing: &Hearing<'_>, from: DVec3, ears: DVec3) 
     );
 
     let Some(first) = crossed.first() else {
-        return Reached {
+        let reached = Reached {
             passes: way.straight_through(),
             bent: None,
         };
+
+        return (reached, crossed);
     };
 
-    Reached {
+    let reached = Reached {
         passes: crossed.iter().fold(Bands::OPEN, |kept, stopped| {
             kept.times(bands(stopped.sounds.lets_through()))
         }),
         bent: way.round(first),
-    }
+    };
+
+    (reached, crossed)
 }

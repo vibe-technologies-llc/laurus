@@ -7,6 +7,8 @@ use crate::pace::A_SIXTIETH;
 const NAVIGATION: &str = "navigation";
 const SKETCHES: &str = "sketches";
 const SOLIDS: &str = "solids";
+const SOUNDS: &str = "sounds";
+const UNTIL_A_SOUND_IS_READ: Duration = Duration::from_millis(500);
 const UNTIL_ONE_SEES_WHERE_TO_WALK: Duration = Duration::from_millis(2500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +17,7 @@ pub enum OnShow {
     Navigation,
     Sketches,
     Solids,
+    Sounds,
 }
 
 impl OnShow {
@@ -23,6 +26,7 @@ impl OnShow {
             Self::Navigation,
             Self::Sketches,
             Self::Solids,
+            Self::Sounds,
         ])
     }
 
@@ -36,6 +40,7 @@ impl OnShow {
             Self::Navigation => NAVIGATION,
             Self::Sketches => SKETCHES,
             Self::Solids => SOLIDS,
+            Self::Sounds => SOUNDS,
         }
     }
 
@@ -50,13 +55,17 @@ impl OnShow {
             Self::Sketches => "what scripts draw and watch while a game is made",
 
             Self::Solids => "what is solid, as physics holds it, while a game is made",
+
+            Self::Sounds => {
+                "which sounds play, how loud they come and what shuts them off, while a game is made"
+            }
         }
     }
 
     pub const fn reveal(self) -> Option<Reveal> {
         match self {
             Self::Aspect(aspect) => Some(Reveal::of(aspect)),
-            Self::Navigation | Self::Sketches | Self::Solids => None,
+            Self::Navigation | Self::Sketches | Self::Solids | Self::Sounds => None,
         }
     }
 
@@ -64,6 +73,7 @@ impl OnShow {
         match shown {
             Some(Self::Navigation) => asked.max(UNTIL_ONE_SEES_WHERE_TO_WALK),
             Some(Self::Sketches | Self::Solids) => asked.max(A_SIXTIETH),
+            Some(Self::Sounds) => asked.max(UNTIL_A_SOUND_IS_READ),
             Some(Self::Aspect(_)) | None => asked,
         }
     }
@@ -82,7 +92,7 @@ mod tests {
             assert!(!shown.said().is_empty());
         }
 
-        assert_eq!(OnShow::all().count(), Aspect::ALL.len() + 3);
+        assert_eq!(OnShow::all().count(), Aspect::ALL.len() + 4);
         assert_eq!(OnShow::named("wonder"), None);
     }
 }

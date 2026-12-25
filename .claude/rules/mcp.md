@@ -44,7 +44,9 @@ signals reach it. No window, and nothing sent but down the pipe.
 - **What is seen and played is what is edited**, saved or not. Stage and device are dropped after two idle minutes,
   and are given the difference before use (`follows`), prefabs included.
 - `aspect` takes what `--shows` does (`OnShow`); over a playing scene, after 2.5 s. A capture is 64 frames and says the
-  grain left (`grain_left_in_steps_of_255`), so grain is not taken for a fault.
+  grain left (`grain_left_in_steps_of_255`), so grain is not taken for a fault. `sounds` plays at least 0.5 s.
+- `what_is_heard()` in a `play` script reaches its log only where the game is on a stage: with no `looks` and nothing
+  else needing a device no sound is followed and it answers nothing.
 - **Played without a device unless something needs one** (`needs_a_stage`, `Scenario::of_what_is_edited`); without a
   device those are left out and said. A game asking to leave or restart ends there; nothing is saved.
 - `play` takes `changes` midway, tried and taken back (`tried`), so the scene stays. It goes by a tape's steps

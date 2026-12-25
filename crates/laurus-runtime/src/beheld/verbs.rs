@@ -29,7 +29,26 @@ fn what_is_it(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     is_wished(world, Wished::Of(entity))
 }
 
+fn what_is_heard(world: &mut World, _call: &Call<'_>) -> Result<Said, Refusal> {
+    if let Some(mut beheld) = world.get_resource_mut::<Beheld>()
+        && beheld.is_made
+    {
+        beheld.wishes_what_is_heard = true;
+    }
+
+    Ok(Said::Nothing)
+}
+
 pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "what_is_heard",
+        takes: &[],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Writes in the console and the log which sounds play, how loud each comes to the ears, what shuts them off and why one is not heard, while the game is made.",
+        example: "what_is_heard();",
+        does: what_is_heard,
+    },
     Verb {
         name: "what_is",
         takes: &[],

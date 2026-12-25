@@ -97,7 +97,7 @@ fn decibels_to(room: &mut Room, ears: DVec3, hertz: f32) -> f32 {
     10.0 * (strength * 4.0).max(1e-14).log10()
 }
 
-fn lies_in_a_sea(entities: impl IntoIterator<Item = (&'static str, Written)>) -> Room {
+pub(super) fn lies_in_a_sea(entities: impl IntoIterator<Item = (&'static str, Written)>) -> Room {
     let sea = written(A_SEA);
 
     Room::with(entities.into_iter().chain([("sea", sea)]))

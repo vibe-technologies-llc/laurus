@@ -15,6 +15,15 @@ const TOLD_OF_A_SIDE_UNDER_WATER: f32 = 0.25;
 const LOST_ACROSS_THE_FACE: f32 = 29.5;
 const HIGHEST_HEARD_BY_WET_EARS: f32 = 900.0;
 pub const MOST_REFLECTIONS: usize = 6;
+const MOST_DECIBELS_TOLD_AS_LOST: f32 = 120.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Losses {
+    pub by_distance: f32,
+    pub by_what_lies_between: f32,
+    pub by_the_waters_face: f32,
+    pub comes_round: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bands {
@@ -88,6 +97,7 @@ pub struct Heard {
     pub(crate) group: Option<Group>,
     pub(crate) is_well_heard: bool,
     pub(crate) fade: Fade,
+    pub(crate) losses: Losses,
 }
 
 impl Bands {
@@ -188,6 +198,10 @@ impl Parted {
     }
 }
 
+fn decibels_lost_to(share: f32) -> f32 {
+    (-DECIBELS_OF_TEN_TIMES * share.log10()).clamp(0.0, MOST_DECIBELS_TOLD_AS_LOST)
+}
+
 fn highest_heard(kept: Bands, over: f32) -> f32 {
     let through_air = HIGHEST_HEARD / (1.0 + over / AIR_HALVES_THE_HIGHEST_OVER);
     let dulled = 1.0 - kept.highs_kept();
@@ -254,6 +268,14 @@ impl Heard {
         self.gain * self.fade.loudest()
     }
 
+    pub const fn loudness_now(&self) -> f32 {
+        self.gain * self.fade.now
+    }
+
+    pub const fn losses(&self) -> Losses {
+        self.losses
+    }
+
     #[must_use]
     pub const fn faded(mut self, fade: Fade) -> Self {
         self.fade = fade;
@@ -308,6 +330,16 @@ impl Ears {
                 group: None,
                 is_well_heard: false,
                 fade: Fade::NONE,
+                losses: Losses {
+                    by_distance: 0.0,
+                    by_what_lies_between: if is_open {
+                        0.0
+                    } else {
+                        decibels_lost_to(sounding.passes.loudness())
+                    },
+                    by_the_waters_face: parted.decibels_lost(),
+                    comes_round: false,
+                },
             };
         }
 
@@ -359,6 +391,12 @@ impl Ears {
             group: None,
             is_well_heard: false,
             fade: Fade::NONE,
+            losses: Losses {
+                by_distance: DECIBELS_OF_TEN_TIMES * away.log10(),
+                by_what_lies_between: decibels_lost_to(heard.loudness() * away),
+                by_the_waters_face: parted.decibels_lost(),
+                comes_round: straight_share < 0.5 && sounding.bent.is_some(),
+            },
         }
     }
 

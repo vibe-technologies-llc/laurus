@@ -24,7 +24,10 @@ use super::{
     writes_at,
 };
 use crate::{
-    beheld::{ASKS_WHAT_IS, SHOWS_SOLIDS, asks_what_is, shows_what_is_solid},
+    beheld::{
+        ASKS_WHAT_IS, SHOWS_SOLIDS, SHOWS_SOUNDS, asks_what_is, shows_what_is_heard,
+        shows_what_is_solid,
+    },
     console::{Answer, Given, LONGEST_LINE, LineAsked, OPENS_THE_CONSOLE, Typed},
     error::Result,
     game::Bound,
@@ -148,6 +151,11 @@ fn hears_what_opens(bound: &Controls) -> Controls {
         .and_then(|making| making.reads(SHOWS_SOLIDS))
         .cloned()
         .unwrap_or_else(shows_what_is_solid);
+    let sounds = bound
+        .context(MAKING)
+        .and_then(|making| making.reads(SHOWS_SOUNDS))
+        .cloned()
+        .unwrap_or_else(shows_what_is_heard);
     let pointed = Context::default()
         .with(CLICK, Reads::button([PointerButton::Left]))
         .with(WHEEL, Reads::wheel(1.0));
@@ -158,7 +166,8 @@ fn hears_what_opens(bound: &Controls) -> Controls {
             Context::default()
                 .with(OPENS_THE_CONSOLE, opens)
                 .with(ASKS_WHAT_IS, asks)
-                .with(SHOWS_SOLIDS, shows),
+                .with(SHOWS_SOLIDS, shows)
+                .with(SHOWS_SOUNDS, sounds),
         )
         .declare(POINTED, pointed);
     controls.enter(MAKING);

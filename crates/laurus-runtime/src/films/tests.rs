@@ -24,7 +24,10 @@ use crate::{
     game::Game,
     music::Playing,
     roots::Roots,
-    sound::{Sounds, recorded_at},
+    sound::{
+        Sounds, recorded_at,
+        told::{Telling, WhyNot},
+    },
     stage::hears_what_plays,
     voices::tests::{a_tone, asked, hertz},
     watch::Watcher,
@@ -128,6 +131,7 @@ impl Bench {
             Some(&mut self.desk),
             (&EARS, 1.0),
             &[],
+            None,
         );
 
         let mut samples = vec![0.0; frames * channels];
@@ -138,6 +142,7 @@ impl Bench {
             Some(&mut self.desk),
             (&EARS, 1.0),
             &[],
+            None,
         );
 
         samples.chunks(channels).map(|frame| frame[0]).collect()
@@ -280,6 +285,39 @@ fn a_paused_video_holds_its_place_and_its_sound_and_one_played_out_is_over() {
     assert!(!bench.video().plays);
     assert_eq!(bench.playhead(), Playhead::default());
     assert!(bench.films.on_screen().is_none());
+}
+
+#[test]
+fn a_video_that_is_paused_is_told_to_be_and_one_that_plays_to_be_heard() {
+    let Some(mut bench) = Bench::new("told") else {
+        return;
+    };
+    let mut telling = Telling::default();
+
+    bench.follows(0.0);
+    bench.catches_up();
+    bench.hears(0.1);
+
+    let mut tells = |bench: &mut Bench| {
+        telling.begins();
+        bench.films.hear(
+            &mut bench.game.world,
+            None,
+            (&EARS, 1.0),
+            &[],
+            Some(&mut telling),
+        );
+        telling.ends();
+
+        telling.rows().first().expect("a video").why_not
+    };
+
+    let plays = tells(&mut bench);
+
+    bench.video().paused = true;
+
+    assert_eq!(plays, None);
+    assert_eq!(tells(&mut bench), Some(WhyNot::VideoPaused));
 }
 
 #[test]

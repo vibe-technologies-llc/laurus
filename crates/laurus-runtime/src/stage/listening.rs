@@ -49,7 +49,13 @@ pub(crate) fn hears_what_plays(
         really_passed,
     );
 
-    films.hear(world, desk.as_deref_mut(), (ears, volume), &from_sheets);
+    films.hear(
+        world,
+        desk.as_deref_mut(),
+        (ears, volume),
+        &from_sheets,
+        sounds.telling_mut(),
+    );
     music.hears(
         world,
         sounds,
@@ -60,6 +66,11 @@ pub(crate) fn hears_what_plays(
             is_held: false,
         },
     );
+
+    if let Some(telling) = sounds.telling_mut() {
+        music.tells(world, telling);
+        telling.ends();
+    }
 }
 
 impl Stage {

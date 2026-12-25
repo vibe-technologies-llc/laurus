@@ -8,7 +8,7 @@ pub struct Looking {
 }
 
 const fn is_looked_through(shown: OnShow) -> bool {
-    !matches!(shown, OnShow::Sketches | OnShow::Solids)
+    !matches!(shown, OnShow::Sketches | OnShow::Solids | OnShow::Sounds)
 }
 
 fn gone_through() -> impl Iterator<Item = OnShow> {
@@ -93,7 +93,7 @@ impl Overseer for Looking {
 
 #[cfg(test)]
 mod tests {
-    use laurus_runtime::{Event, Key, Press};
+    use laurus_runtime::{Event, Key, OnShow, Press};
 
     use super::{Looking, gone_through};
 
@@ -101,6 +101,13 @@ mod tests {
         Event::Key {
             key,
             press: Press::Pressed,
+        }
+    }
+
+    #[test]
+    fn what_is_drawn_over_the_picture_is_not_looked_through() {
+        for shown in [OnShow::Sketches, OnShow::Solids, OnShow::Sounds] {
+            assert_eq!(Looking::at(Some(shown)).shown, None);
         }
     }
 

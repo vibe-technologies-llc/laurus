@@ -7,8 +7,8 @@ use laurus_scene::{Id, Known};
 use super::Stage;
 use crate::{
     beheld::{
-        ASKS_WHAT_IS, Beheld as Wishes, How, Met, SHOWS_SOLIDS, Wished, met_by_solids,
-        solid_lines_of, told_of,
+        ASKS_WHAT_IS, Beheld as Wishes, Ears, How, Met, SHOWS_SOLIDS, SHOWS_SOUNDS, Wished,
+        met_by_solids, rows_of_the_corner, said_of_sounds, solid_lines_of, told_of,
     },
     console::{Answer, Given, LineAsked, Lines},
     error::Result,
@@ -19,6 +19,7 @@ use crate::{
 };
 
 const TITLE: EngineWords = EngineWords::by("engine.making.what-is.title");
+const TITLE_OF_WHAT_IS_HEARD: EngineWords = EngineWords::by("engine.making.heard.title");
 
 #[derive(Clone, Copy)]
 struct Looked {
@@ -34,16 +35,30 @@ pub struct Beholding {
     looked: Option<Looked>,
     last: Option<Met>,
     pinned: Option<Met>,
+    is_asked_what_is_heard: bool,
 }
 
 impl Stage {
     pub(super) fn hears_what_is_asked_of_what_is_there(&mut self) {
         let asked = &self.game.world.resource::<Asked>().0;
-        let [asks_what_is, shows_solids] =
-            [ASKS_WHAT_IS, SHOWS_SOLIDS].map(|action| asked.pressed(action));
+        let [asks_what_is, shows_solids, shows_sounds] =
+            [ASKS_WHAT_IS, SHOWS_SOLIDS, SHOWS_SOUNDS].map(|action| asked.pressed(action));
 
         if shows_solids {
             self.shows_solids(!self.game.are_solids_shown());
+        }
+
+        if shows_sounds {
+            self.shows_sounds(!self.game.are_sounds_shown());
+        }
+
+        if self
+            .game
+            .world
+            .resource_mut::<Wishes>()
+            .takes_the_wish_for_what_is_heard()
+        {
+            self.beholding.is_asked_what_is_heard = true;
         }
 
         if asks_what_is && self.beholding.pinned.take().is_none() {
@@ -77,6 +92,37 @@ impl Stage {
 
     pub fn shows_solids(&mut self, shows: bool) {
         self.game.shows_solids(shows && self.is_being_made);
+    }
+
+    pub fn shows_sounds(&mut self, shows: bool) {
+        self.game.shows_sounds(shows && self.is_being_made);
+    }
+
+    pub(super) fn is_told_what_is_heard(&self) -> bool {
+        self.is_being_made
+            && (self.game.are_sounds_shown() || self.beholding.is_asked_what_is_heard)
+    }
+
+    pub(super) fn answers_what_is_heard(&mut self) {
+        if !mem::take(&mut self.beholding.is_asked_what_is_heard) {
+            return;
+        }
+
+        let speech = self.speech_as_asked();
+        let printed = said_of_sounds(&speech, self.sounds.told());
+
+        for said in &printed {
+            tracing::info!(target: "laurus_script::says", who = "what_is_heard", "{said}");
+        }
+
+        self.game.world.resource_mut::<Lines>().is_answered(Answer {
+            line: LineAsked {
+                says: TITLE_OF_WHAT_IS_HEARD.said_by(&speech),
+                to: None,
+            },
+            printed,
+            gives: Given::Nothing,
+        });
     }
 
     pub(crate) fn asks_what_is_at(&mut self, world_in: Area, view: &View) -> Option<[u32; 2]> {
@@ -208,9 +254,39 @@ impl Stage {
             solid_lines_of(&mut self.game.world, view.position, &metres_a_point)
         });
 
+        let shows_sounds = self.game.are_sounds_shown();
+        let rows = shows_sounds.then(|| self.sounds.told());
+        let corner = rows.map_or_else(Vec::new, |rows| rows_of_the_corner(&speech, rows));
+        let metres_a_point = {
+            let high = f64::from(world_in.size.height.max(1));
+            let view = *view;
+
+            move |at: DVec3| match view.flat {
+                Some(flat) => f64::from(flat.high) / high,
+
+                None => {
+                    at.distance(view.position) * 2.0 * f64::from((view.vertical_field / 2.0).tan())
+                        / high
+                }
+            }
+        };
+        let ears = Ears {
+            at: view.position,
+            ahead: view.toward,
+            up: view.up,
+        };
+
+        self.audibly.follow(
+            rows,
+            ears,
+            &metres_a_point,
+            (world_in, view),
+            (&speech, larger),
+        )?;
+
         self.beheld.follow(
             solids.as_ref(),
-            &pinned,
+            (&pinned, &corner),
             (world_in, view),
             (&speech, larger),
         )

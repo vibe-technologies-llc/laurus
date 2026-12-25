@@ -970,6 +970,60 @@ fn what_a_play_cost_is_told_when_asked_and_a_slow_script_is_named_by_its_system(
 }
 
 #[test]
+fn a_capture_shows_the_sounds_of_a_played_game_and_a_script_there_is_told_of_them() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "add", "id": "hums", "parts": {
+                "place": { "at": [0, 1, 0] },
+                "sound": {},
+            } },
+        ] }),
+    );
+
+    let mut captured = |mut shot: Value| {
+        shot["scene"] = json!(STREET);
+        shot["width"] = json!(96);
+        shot["height"] = json!(64);
+        shot["after_seconds"] = json!(0.1);
+
+        let result = client.calls("capture", shot);
+
+        assert_eq!(result["isError"], false, "{result}");
+
+        (
+            picture_of(&result),
+            result["structuredContent"]["played_seconds"].clone(),
+        )
+    };
+
+    let (plain, _) = captured(json!({}));
+    let (shown, lasted) = captured(json!({ "aspect": "sounds" }));
+    let played = client.does(
+        "play",
+        json!({
+            "scene": STREET,
+            "seconds": 1,
+            "looks": [{ "at": 1, "aspect": "sounds" }],
+            "script": "fn begins() { what_is_heard(); }",
+        }),
+    );
+
+    assert_ne!(plain, shown);
+    assert_eq!(lasted, 0.5);
+    assert!(played["log"].to_string().contains("hums"), "{played}");
+
+    client.ends_well();
+}
+
+#[test]
 fn what_is_played_hands_back_its_log_its_faults_and_what_became_of_an_entity() {
     let scratch = Scratch::made();
     let mut client = scratch.client();

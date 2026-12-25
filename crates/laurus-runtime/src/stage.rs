@@ -71,7 +71,7 @@ pub(crate) use self::{
 use crate::{
     along::Along,
     attending::Attending,
-    beheld::{Beheld, Corner},
+    beheld::{Audibly, Beheld, Corner},
     behind::{Trailing, ViewsBehind},
     beside::{Beside, Onlooker, angle_of_a_pixel},
     bindings::{BindingFiles, bound_as_this_person_likes},
@@ -261,6 +261,7 @@ pub struct Stage {
     grounds: Grounds,
     sketched: Sketched,
     beheld: Corner,
+    audibly: Audibly,
     beholding: Beholding,
     is_being_made: bool,
     consoled: Consoled,
@@ -594,9 +595,11 @@ fn made_as_its_project_says(game: &mut Game, project: &Opened) {
 fn lends_its_making_aids(game: &mut Game, project: Option<&Opened>, is_being_made: bool) {
     let shows = is_being_made && game.are_sketches_shown();
     let shows_solids = is_being_made && game.are_solids_shown();
+    let shows_sounds = is_being_made && game.are_sounds_shown();
 
     game.shows_sketches(shows);
     game.shows_solids(shows_solids);
+    game.shows_sounds(shows_sounds);
     game.world
         .resource_mut::<Beheld>()
         .is_of_a_game_being_made(is_being_made);
@@ -983,6 +986,7 @@ impl Stage {
         let captions = Captions::within(roots.clone(), &watcher);
         let sketched = Sketched::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
         let beheld = Corner::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
+        let audibly = Audibly::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
 
         let mut stage = Self {
             world,
@@ -1033,6 +1037,7 @@ impl Stage {
             sketched,
             beheld,
             beholding: Beholding::default(),
+            audibly,
             is_being_made,
             consoled: Consoled::default(),
             settings: folders.settings.clone(),
@@ -1464,8 +1469,11 @@ impl Stage {
 
         let shows_solids = game.are_solids_shown() || self.game.are_solids_shown();
 
+        let shows_sounds = game.are_sounds_shown() || self.game.are_sounds_shown();
+
         game.shows_sketches(shows_sketches);
         game.shows_solids(shows_solids);
+        game.shows_sounds(shows_sounds);
         lends_its_making_aids(&mut game, self.project.as_ref(), self.is_being_made);
 
         let asked = self.words.asked_for(self.spoken, Some(&self.preferences));
@@ -2694,13 +2702,17 @@ impl Stage {
         let volume = self.preview.map_or(1.0, |preview| preview.volume);
 
         if self.is_still() {
+            self.sounds.is_told_of(false);
             self.hears_the_moment(desk, (&ears, volume), really_passed);
 
             return;
         }
 
+        self.sounds.is_told_of(self.is_told_what_is_heard());
+
         if self.stands_still().is_some() || self.keeps_still() {
             self.holds_its_sounds(desk, (&ears, volume));
+            self.answers_what_is_heard();
 
             return;
         }
@@ -2712,6 +2724,7 @@ impl Stage {
             (&ears, volume),
             really_passed,
         );
+        self.answers_what_is_heard();
     }
 
     pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {
@@ -3081,6 +3094,7 @@ impl Stage {
             .overlay()
             .into_iter()
             .chain(of_the_game)
+            .chain(self.audibly.overlays())
             .chain(self.beheld.overlays())
             .chain(self.sketched.overlays())
             .chain(self.overlay_of_its_console())

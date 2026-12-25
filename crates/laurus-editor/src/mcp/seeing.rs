@@ -333,7 +333,10 @@ fn seen_from(stage: &mut Stage, from: From<'_>) -> Result<View> {
 }
 
 const fn is_only_of_a_played_game(shown: Option<OnShow>) -> bool {
-    matches!(shown, Some(OnShow::Sketches | OnShow::Solids))
+    matches!(
+        shown,
+        Some(OnShow::Sketches | OnShow::Solids | OnShow::Sounds)
+    )
 }
 
 fn shows(stage: &mut Stage, shown: Option<OnShow>) -> Result<()> {
@@ -914,6 +917,7 @@ impl Seeing {
 
         game.shows_sketches(shot.shows == Some(OnShow::Sketches));
         game.shows_solids(shot.shows == Some(OnShow::Solids));
+        game.shows_sounds(shot.shows == Some(OnShow::Sounds));
         stage.play(game)?;
 
         let steps = Tape::steps_in(lasts);
@@ -991,6 +995,11 @@ impl Seeing {
                 play.looks
                     .iter()
                     .any(|look| look.shows == Some(OnShow::Solids)),
+            );
+            game.shows_sounds(
+                play.looks
+                    .iter()
+                    .any(|look| look.shows == Some(OnShow::Sounds)),
             );
             stage.play(game)?;
 

@@ -15,6 +15,8 @@ use super::{
 };
 use crate::game::{Game, STEP};
 
+mod heard;
+
 const FILE: &str = "beheld.rhai";
 const A_HAIR: f64 = 1e-6;
 
@@ -392,18 +394,22 @@ fn a_script_asks_only_in_a_game_that_is_being_made() {
 
         let me = entity(&game, "me");
 
-        (
-            game.world.resource_mut::<Beheld>().takes_what_was_wished(),
-            me,
-        )
+        let mut beheld = game.world.resource_mut::<Beheld>();
+
+        let is_asked_what_is_heard = beheld.takes_the_wish_for_what_is_heard();
+
+        (beheld.takes_what_was_wished(), me, is_asked_what_is_heard)
     };
 
     for verb in VERBS {
-        assert_eq!(asks(false, verb.example).0, None);
-        assert!(asks(true, verb.example).0.is_some());
+        let (unmade, _, hears_unmade) = asks(false, verb.example);
+        let (made, _, hears_made) = asks(true, verb.example);
+
+        assert_eq!((unmade, hears_unmade), (None, false), "{}", verb.example);
+        assert!(made.is_some() || hears_made, "{}", verb.example);
     }
 
-    let (wished, me) = asks(true, "what_is(me);");
+    let (wished, me, _) = asks(true, "what_is(me);");
 
     assert_eq!(wished, Some(Wished::Of(me)));
     assert_eq!(asks(true, "what_is();").0, Some(Wished::InTheView));
@@ -414,9 +420,13 @@ fn a_game_that_is_not_being_made_keeps_nothing_shown() {
     let mut game = Game::default();
 
     assert!(!game.are_solids_shown());
+    assert!(!game.are_sounds_shown());
 
     game.shows_solids(true);
     game.shows_solids(false);
+    game.shows_sounds(true);
+    game.shows_sounds(false);
 
     assert!(!game.are_solids_shown());
+    assert!(!game.are_sounds_shown());
 }

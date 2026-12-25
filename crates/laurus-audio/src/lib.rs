@@ -44,8 +44,8 @@ pub use crate::{
     flow::{Opens, Reel},
     giving_way::{Group, MOST_GROUPS, Way, Ways},
     heard::{
-        Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Parted, Reflection, SOUND_GOES,
-        SOUND_GOES_IN_WATER, Sounding,
+        Bands, Bent, Ears, Heard, Losses, MOST_REFLECTIONS, Mirrored, Parted, Reflection,
+        SOUND_GOES, SOUND_GOES_IN_WATER, Sounding,
     },
     meter::{Beat, Meter, When},
     mixer::{HeardThrough, Mixer},

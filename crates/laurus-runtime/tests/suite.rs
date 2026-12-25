@@ -20,6 +20,7 @@ mod facing;
 mod films;
 mod generating;
 mod graded;
+mod heard_shown;
 mod holes;
 #[expect(dead_code)]
 #[path = "../../laurus-wayland/tests/hosted.rs"]

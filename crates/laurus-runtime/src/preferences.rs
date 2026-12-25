@@ -81,6 +81,10 @@ impl Volumes {
         true
     }
 
+    pub fn is_all_turned_down(self) -> bool {
+        self.whole <= 0.0
+    }
+
     pub fn share(self, group: &str) -> f32 {
         let volume = self.whole * self.of(group).unwrap_or(1.0);
 

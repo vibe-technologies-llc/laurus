@@ -80,8 +80,8 @@ const VERBS: &str = "verbs";
 const HANDLES: &str = "handles";
 const SECTIONS: [&str; 4] = [HOOKS, VERBS, HANDLES, PARTS];
 
-const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 3] = {
-    let mut names = [OnShow::Navigation.name(); Aspect::ALL.len() + 3];
+const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 4] = {
+    let mut names = [OnShow::Navigation.name(); Aspect::ALL.len() + 4];
     let mut at = 0;
 
     while at < Aspect::ALL.len() {
@@ -91,6 +91,7 @@ const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 3] = {
 
     names[at] = OnShow::Sketches.name();
     names[at + 1] = OnShow::Solids.name();
+    names[at + 2] = OnShow::Sounds.name();
 
     names
 };

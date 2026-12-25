@@ -88,6 +88,7 @@ mod here {
 
         game.shows_sketches(shows == Some(OnShow::Sketches));
         game.shows_solids(shows == Some(OnShow::Solids));
+        game.shows_sounds(shows == Some(OnShow::Sounds));
 
         let stage = Stage::open(&gpu, &scene, &folders, game)?;
 
@@ -615,6 +616,7 @@ mod here {
 
                         game.shows_sketches(shows == Some(OnShow::Sketches));
                         game.shows_solids(shows == Some(OnShow::Solids));
+                        game.shows_sounds(shows == Some(OnShow::Sounds));
 
                         if let Some(language) = language {
                             game.world.insert_resource(SpokenIn::This(language));

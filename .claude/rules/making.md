@@ -6,6 +6,7 @@ paths:
   - "crates/laurus-runtime/src/beheld/**"
   - "crates/laurus-runtime/src/stage/beheld.rs"
   - "crates/laurus-runtime/src/solid_lines.rs"
+  - "crates/laurus-runtime/src/sound/told.rs"
   - "crates/laurus-physics/src/about.rs"
   - "crates/laurus-runtime/src/sliced.rs"
   - "crates/laurus-runtime/src/on_show.rs"
@@ -34,7 +35,7 @@ thing is, a console, and a deliberately bad network (`net.md`).
 - **A game is being made while its scene is not in a pack** (`is_being_made`). `making_aids = true` in `project.toml`
   gives an export all of it, for testers.
 - Its keys are their own context (`MAKING`, `while_it_is_made`), unlisted in other games. F1 asks what a thing is,
-  Shift+F1 shows what is solid, F7 sketches, F8 opens the console; F2 to F4 are `laurus`'s, F5, F6 and F9 to F12 the
+  Shift+F1 shows what is solid, F7 sketches, Shift+F7 what is heard, F8 opens the console; F2 to F4 are `laurus`'s, F5, F6 and F9 to F12 the
   editor's.
 
 - Late frames are watched for and listed by `late_frames()` in the console (`profiling.md`).
@@ -83,6 +84,25 @@ thing is, a console, and a deliberately bad network (`net.md`).
 - Ink by `Ink`: never moves, led, loose and awake, asleep, lets through, and joints (broken faint).
 - Bounded: nearest first up to `MOST_SOLID_LINES`, meshes and heights by the triangles near the eye; the corner says
   when more there is.
+
+## What is heard
+
+- **Shift+F7 (`SHOWS_SOUNDS`) or `--shows sounds`** marks every sound where it is, with a line from the ears and words
+  in a corner for those that have no place. `what_is_heard()` writes the same as rows in the console and the script log.
+- **It is what `Sounds` worked out for the mixer this step, never worked out again** (`Telling` in `sound/told.rs`,
+  `Heard::losses`, `reached_and_met`). Nothing is gathered while neither shown nor asked; only why a sound ended is
+  always kept (`Ended`).
+- **One reason each, the first that shut it off** (`WhyNot`, one variant a cause in the code). A new way for a sound to
+  go unheard takes a variant, its words and a scene that brings it about.
+- **Decibels are the sound's own as handed over**: what the mixer does after (making way, a treated group, rooms,
+  echoes, the limiter) is not counted.
+- **With no sink all is told as with one**, save that no voice is ever wanting.
+- **A line goes the way the sound is heard**: by the edge or opening it comes round, else straight, solid to the first
+  thing met and dashed past it, a tick and its stuff at each. It starts below and ahead of the ears, or it is seen end on.
+  What lies between is filled in as sounds are traced again, never sooner for being shown.
+- Marks differ by shape and words as well as by ink (`HeardInk`). Bounded: loudest, then nearest, up to
+  `MOST_SOUNDS_TOLD`; of words lying over each other the louder stay (`kept_apart`).
+- **Showing it changes nothing heard**: no sound begins, ends or is ranked otherwise.
 
 ## What is this
 

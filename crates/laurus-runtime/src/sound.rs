@@ -24,13 +24,14 @@ use laurus_audio::{
 };
 use laurus_core::span;
 use laurus_interface::Language;
-use laurus_physics::Hearing;
+use laurus_physics::{Hearing, Stopped};
 use laurus_scene::{Clock, Id, Kind, Standing};
 use rayon::prelude::*;
 
 use crate::{
     acoustics::{
-        self, Face, Medium, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached,
+        self, Face, Medium, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored,
+        reached_and_met,
     },
     depths::Depths,
     lips::{Voiced, faces_hear, is_a_voice},
@@ -43,6 +44,7 @@ use crate::{
         led::{FadesFrom, Lengths, Level, Rang, SoundHead},
         sides::{Flooded, SIDES, Sided, Stands},
         storm::{RAIN_MADE_HERE, Storm, Stormy, THUNDER_MADE_HERE},
+        told::{Ended, HeardSound, Telling, WhyNot, muted},
         treatments::treatments_made,
         turns::Come,
         ways::{group_of, is_well_heard, ways_made},
@@ -53,7 +55,7 @@ use crate::{
     watch::{Eye, Watcher},
 };
 
-const INAUDIBLE: f32 = 1e-4;
+pub(crate) const INAUDIBLE: f32 = 1e-4;
 const WALLS_MATTER_WITHIN: f64 = 300.0;
 const A_WALL_IS_HEARD_OVER: f64 = 0.15;
 const SPEED_IS_HEARD_OVER: f64 = 0.06;
@@ -133,6 +135,7 @@ pub(crate) mod engine;
 pub mod led;
 mod sides;
 pub(crate) mod storm;
+pub mod told;
 pub mod treatments;
 pub mod turns;
 pub mod ways;
@@ -244,7 +247,7 @@ struct Asked<'a> {
 
 #[derive(Default)]
 struct Heeded {
-    ended: Vec<Entity>,
+    ended: Vec<(Entity, Ended)>,
     sent: Vec<Entity>,
     from_sheets: Vec<(Entity, Sounding)>,
     voiced: Vec<Voiced>,
@@ -264,6 +267,45 @@ pub(crate) struct Cued {
     pub seconds: f64,
 }
 
+fn has_ended(ended: &[(Entity, Ended)], of: Entity) -> bool {
+    ended.iter().any(|(one, _)| *one == of)
+}
+
+struct Told<'a> {
+    world: &'a World,
+    ears: DVec3,
+    of: Entity,
+    sound: &'a Sound,
+    at: DVec3,
+}
+
+fn tells(
+    telling: &mut Option<Box<Telling>>,
+    Told {
+        world,
+        ears,
+        of,
+        sound,
+        at,
+    }: Told<'_>,
+    why_not: Option<WhyNot>,
+    finishes: impl FnOnce(HeardSound) -> HeardSound,
+) {
+    let Some(telling) = telling else {
+        return;
+    };
+
+    let row = HeardSound::silent(world, of, &sound.file, WhyNot::NotPlaying);
+    let row = HeardSound { why_not, ..row };
+    let row = if sound.everywhere {
+        row
+    } else {
+        row.standing(at, ears)
+    };
+
+    telling.takes(finishes(row));
+}
+
 struct Audible<'a> {
     of: Entity,
     said: &'a Sound,
@@ -272,7 +314,10 @@ struct Audible<'a> {
     heard: Heard,
 }
 
-fn keeps_within_their_bounds(loudest_first: &mut Vec<Audible<'_>>) {
+fn keeps_within_their_bounds(
+    telling: &mut Option<Box<Telling>>,
+    loudest_first: &mut Vec<Audible<'_>>,
+) {
     let mut ringing: HashMap<&str, u32> = HashMap::new();
 
     loudest_first.retain(|one| {
@@ -280,6 +325,13 @@ fn keeps_within_their_bounds(loudest_first: &mut Vec<Audible<'_>>) {
         let is_let = one.said.at_once == 0 || *of_its_file < one.said.at_once;
 
         *of_its_file += u32::from(is_let);
+
+        if let Some(telling) = telling.as_mut().filter(|_| !is_let) {
+            let most = one.said.at_once;
+
+            telling.shuts_off(one.of, WhyNot::AtOnce { most });
+        }
+
         is_let
     });
 }
@@ -308,6 +360,7 @@ pub struct Sounds {
     written_again: Receiver<String>,
     rang: Rang,
     lengths_are_stale: bool,
+    telling: Option<Box<Telling>>,
 }
 
 pub(crate) struct Recorded(files::Opened);
@@ -391,7 +444,7 @@ fn settles(world: &mut World, heeded: Heeded) {
     }
 
     for of in taken_up {
-        world.entity_mut(of).remove::<FadesFrom>();
+        world.entity_mut(of).remove::<(FadesFrom, Ended)>();
     }
 
     for of in sent {
@@ -408,11 +461,12 @@ fn settles(world: &mut World, heeded: Heeded) {
         }
     }
 
-    for of in ended {
+    for (of, why) in ended {
         if world.get::<GoesWhenHeard>(of).is_some() {
             world.despawn(of);
         } else {
             world.entity_mut(of).remove::<(SoundHead, FadesFrom)>();
+            world.entity_mut(of).insert(why);
 
             if let Some(mut sound) = world.get_mut::<Sound>(of)
                 && sound.plays
@@ -497,13 +551,17 @@ fn carried(
     from: DVec3,
     ears: DVec3,
     around_the_ears: Option<&[Option<Face>; MOST_REFLECTIONS]>,
-) -> Carried {
-    Carried {
-        reached: reached(medium, hearing, from, ears),
+) -> (Carried, Vec<Stopped>) {
+    let (reached, met) = reached_and_met(medium, hearing, from, ears);
+
+    let carried = Carried {
+        reached,
         mirrored: around_the_ears.map_or([None; MOST_REFLECTIONS], |faces| {
             mirrored(medium, hearing, from, ears, faces)
         }),
-    }
+    };
+
+    (carried, met)
 }
 
 fn is_looked_at_again(of: Entity, rank: usize, turn: u64) -> bool {
@@ -795,6 +853,7 @@ impl Sounds {
             written_again,
             rang: Rang::default(),
             lengths_are_stale: false,
+            telling: None,
         }
     }
 
@@ -1254,7 +1313,27 @@ impl Sounds {
         }
     }
 
+    pub(crate) fn is_told_of(&mut self, is_told: bool) {
+        if !is_told {
+            self.telling = None;
+        } else if self.telling.is_none() {
+            self.telling = Some(Box::default());
+        }
+    }
+
+    pub(crate) fn telling_mut(&mut self) -> Option<&mut Telling> {
+        self.telling.as_deref_mut()
+    }
+
+    pub fn told(&self) -> &[HeardSound] {
+        self.telling.as_deref().map_or(&[], Telling::rows)
+    }
+
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
+        if let Some(telling) = &mut self.telling {
+            telling.begins();
+        }
+
         self.from_sheets.clear();
         self.flooded = Flooded::default();
         self.has_treated = false;
@@ -1308,9 +1387,18 @@ impl Sounds {
         self.tells_how_long_they_last(world);
         self.rang.goes_by(passing.in_the_world, passing.really);
 
+        if let Some(telling) = &mut self.telling {
+            telling.begins();
+        }
+
         let mut heeded = self.heeds(world, desk, (ears, volume), (&wanted, on_sheets), passing);
 
         let from_sheets = take(&mut heeded.from_sheets);
+
+        if let Some(telling) = &mut self.telling {
+            telling.takes_what_does_not_sound(world, ears.at);
+            telling.ends();
+        }
 
         self.moves_the_lips_of_who_says(world, &heeded.voiced, passing.in_the_world);
         settles(world, heeded);
@@ -1457,7 +1545,9 @@ impl Sounds {
             let is_new = !self.playing.contains_key(&one.of);
 
             if is_new && one.sent.is_none() && !self.rang.lets_ring(&one.said) {
-                heeded.ended.push(one.of);
+                let apart = one.said.apart;
+
+                heeded.ended.push((one.of, Ended::TooSoon { apart }));
 
                 continue;
             }
@@ -1504,7 +1594,7 @@ impl Sounds {
                 .push((one.of, playing.seconds, playing.file.clone()));
 
             if one.sound.stops_faded && playing.level.is_done() {
-                heeded.ended.push(one.of);
+                heeded.ended.push((one.of, Ended::FadedOut));
 
                 continue;
             }
@@ -1522,14 +1612,14 @@ impl Sounds {
             {
                 heeded.turned.push((one.of, next.turn));
             } else {
-                heeded.ended.push(one.of);
+                heeded.ended.push((one.of, Ended::RanOut));
             }
         }
 
         let goes_on: HashSet<Entity> = wanted.iter().map(|one| one.of).collect();
 
         self.playing
-            .retain(|of, _| goes_on.contains(of) && !heeded.ended.contains(of));
+            .retain(|of, _| goes_on.contains(of) && !has_ended(&heeded.ended, *of));
 
         settles(world, heeded);
     }
@@ -1797,35 +1887,50 @@ impl Sounds {
             faces_around(hearing, ears.at, SHORT_OF_THE_EARS)
         });
         let (barred, turn) = (&self.barred, self.turn);
+        let is_told = self.telling.is_some();
 
-        let mut carried: Vec<Carried> = asked
+        let found: Vec<(Carried, Option<Vec<Stopped>>)> = asked
             .par_iter()
             .map_init(
                 || span("carry sounds"),
                 |_, (asked, sided)| {
                     let Some(rank) = ranks.get(&asked.of).copied() else {
-                        return Carried::OPEN;
+                        return (Carried::OPEN, is_told.then(Vec::new));
                     };
 
                     if let Some(reached) = asked.was
                         && !is_looked_at_again(asked.of, rank, turn)
                     {
-                        return Carried {
+                        let carried = Carried {
                             reached,
                             ..Carried::OPEN
                         };
+
+                        return (carried, None);
                     }
 
                     let around_the_ears = (rank < MOST_ECHOING).then_some(&around_the_ears);
 
-                    barred.heard(world, Some(asked.past), |hearing| {
+                    let (carried, met) = barred.heard(world, Some(asked.past), |hearing| {
                         let medium = flooded.medium_between(*sided);
 
                         carried(medium, hearing, asked.at, ears.at, around_the_ears)
-                    })
+                    });
+
+                    (carried, is_told.then_some(met))
                 },
             )
             .collect();
+
+        if let Some(telling) = &mut self.telling {
+            for ((asked, _), (_, met)) in asked.iter().zip(&found) {
+                if let Some(met) = met {
+                    telling.meets(world, asked.of, met);
+                }
+            }
+        }
+
+        let mut carried: Vec<Carried> = found.into_iter().map(|(carried, _)| carried).collect();
 
         let carried_from_sheets = carried.split_off(wanted.len());
         let sided_from_sheets = sided.split_off(wanted.len());
@@ -1860,10 +1965,29 @@ impl Sounds {
             let is_missing = matches!(self.pieces.get(&sound.file), Some(Held::Missing));
 
             if is_missing {
-                heeded.ended.push(*of);
+                heeded.ended.push((*of, Ended::Missing));
             }
 
             let Some(piece) = piece else {
+                let why_not = if is_missing {
+                    WhyNot::Ended(Ended::Missing)
+                } else {
+                    WhyNot::BeingRead
+                };
+
+                tells(
+                    &mut self.telling,
+                    Told {
+                        world,
+                        ears: ears.at,
+                        of: *of,
+                        sound,
+                        at: *at,
+                    },
+                    Some(why_not),
+                    |row| row,
+                );
+
                 continue;
             };
             let (passed, pace) = if sound.everywhere {
@@ -1914,7 +2038,21 @@ impl Sounds {
 
             if !self.playing.contains_key(of) {
                 if !self.rang.lets_ring(said) {
-                    heeded.ended.push(*of);
+                    let ended = Ended::TooSoon { apart: said.apart };
+
+                    heeded.ended.push((*of, ended));
+                    tells(
+                        &mut self.telling,
+                        Told {
+                            world,
+                            ears: ears.at,
+                            of: *of,
+                            sound,
+                            at: *at,
+                        },
+                        Some(WhyNot::Ended(ended)),
+                        |row| row,
+                    );
 
                     continue;
                 }
@@ -1983,7 +2121,30 @@ impl Sounds {
             };
             let heard = hears(&sounding);
 
+            let told = || Told {
+                world,
+                ears: ears.at,
+                of: *of,
+                sound,
+                at: *at,
+            };
+            let round = heard
+                .losses()
+                .comes_round
+                .then(|| sounding.bent.map(|bent| bent.round))
+                .flatten();
+
             if passing.is_still || pace <= 0.0 {
+                let why_not = if passing.is_still {
+                    WhyNot::WorldPaused
+                } else {
+                    WhyNot::TimeStopped
+                };
+
+                tells(&mut self.telling, told(), Some(why_not), |row| HeardSound {
+                    round,
+                    ..row.heard(&heard)
+                });
                 playing.goes = 0.0;
                 heeded
                     .heads
@@ -2004,7 +2165,13 @@ impl Sounds {
                 .push((*of, playing.seconds, playing.file.clone()));
 
             if sound.stops_faded && playing.level.is_done() {
-                heeded.ended.push(*of);
+                heeded.ended.push((*of, Ended::FadedOut));
+                tells(
+                    &mut self.telling,
+                    told(),
+                    Some(WhyNot::Ended(Ended::FadedOut)),
+                    |row| row,
+                );
 
                 continue;
             }
@@ -2017,15 +2184,18 @@ impl Sounds {
                 playing.seconds %= lasts;
             }
 
+            let level_left = playing.level.now();
             let next = (said.loops && !sound.loops && is_through)
                 .then(|| self.comes_round(one, over_by))
                 .flatten();
 
             if is_through && !sound.loops && !is_of_a_storm && next.is_none() {
-                heeded.ended.push(*of);
+                heeded.ended.push((*of, Ended::RanOut));
             }
 
-            audible.push(match next {
+            let is_only_under_water = stands(sound) == Stands::InTheWater && flooded.share() <= 0.0;
+
+            let one_audible = match next {
                 Some((next, piece)) => {
                     heeded.turned.push((*of, next.turn));
 
@@ -2050,7 +2220,25 @@ impl Sounds {
                     loops: sound.loops,
                     heard: heard.faded(fade),
                 },
+            };
+
+            let why_not = (one_audible.heard.loudness() <= INAUDIBLE).then(|| {
+                if let Some(muted) = muted(volumes, &sound.group, volume) {
+                    WhyNot::Muted(muted)
+                } else if is_only_under_water {
+                    WhyNot::OnlyUnderWater
+                } else if level_left <= 0.0 && sound.faded_by < 0.0 {
+                    WhyNot::FadedOut
+                } else {
+                    WhyNot::TooQuiet
+                }
             });
+
+            tells(&mut self.telling, told(), why_not, |row| HeardSound {
+                round,
+                ..row.heard(&one_audible.heard)
+            });
+            audible.push(one_audible);
         }
 
         audible.retain(|one| one.heard.loudness() > INAUDIBLE);
@@ -2061,9 +2249,20 @@ impl Sounds {
                 .total_cmp(&one.heard.loudness())
                 .then(one.of.cmp(&other.of))
         });
-        keeps_within_their_bounds(&mut audible);
+        keeps_within_their_bounds(&mut self.telling, &mut audible);
+
+        if let Some(telling) = &mut self.telling {
+            for one in audible.iter().skip(MOST_VOICES) {
+                telling.shuts_off(one.of, WhyNot::LouderTookTheVoices);
+            }
+        }
+
         audible.truncate(MOST_VOICES);
+
+        let has_a_desk = desk.is_some();
+
         self.gives_voices(desk.as_deref_mut(), &audible, wanted, &heeded.ended);
+        self.tells_what_got_no_voice(&audible, &heeded.ended, has_a_desk);
         heeded.voiced = self.voiced(wanted, desk.as_deref(), passing.really);
 
         heeded
@@ -2185,12 +2384,46 @@ impl Sounds {
         }
     }
 
+    fn tells_what_got_no_voice(
+        &mut self,
+        audible: &[Audible<'_>],
+        ended: &[(Entity, Ended)],
+        has_a_desk: bool,
+    ) {
+        let Some(telling) = &mut self.telling else {
+            return;
+        };
+
+        for &(of, why) in ended {
+            let is_heard_one_last_time = self
+                .playing
+                .get(&of)
+                .is_some_and(|playing| playing.voice.is_some());
+
+            if !is_heard_one_last_time {
+                telling.shuts_off(of, WhyNot::Ended(why));
+            }
+        }
+
+        for one in audible {
+            let Some(playing) = self.playing.get(&one.of) else {
+                continue;
+            };
+
+            if !one.loops && playing.seconds >= one.piece.lasts().as_secs_f64() {
+                telling.shuts_off(one.of, WhyNot::Ended(Ended::RanOut));
+            } else if has_a_desk && playing.voice.is_none() {
+                telling.shuts_off(one.of, WhyNot::NoVoiceFree);
+            }
+        }
+    }
+
     fn gives_voices(
         &mut self,
         desk: Option<&mut Desk>,
         audible: &[Audible<'_>],
         wanted: &[Wanted],
-        ended: &[Entity],
+        ended: &[(Entity, Ended)],
     ) {
         let is_wanted: HashSet<Entity> = wanted.iter().map(|wanted| wanted.of).collect();
         let is_audible: HashSet<Entity> = audible.iter().map(|one| one.of).collect();
@@ -2199,7 +2432,7 @@ impl Sounds {
             for (of, playing) in &mut self.playing {
                 if let Some(voice) = playing.voice
                     && !is_audible.contains(of)
-                    && !ended.contains(of)
+                    && !has_ended(ended, *of)
                     && desk.leave(voice)
                 {
                     playing.voice = None;
@@ -2213,7 +2446,7 @@ impl Sounds {
 
                 match playing.voice {
                     Some(voice) => desk.hear(voice, one.heard),
-                    None if ended.contains(&one.of) => {}
+                    None if has_ended(ended, one.of) => {}
                     None if !one.loops && playing.seconds >= one.piece.lasts().as_secs_f64() => {}
 
                     None => {
@@ -2225,9 +2458,9 @@ impl Sounds {
         }
 
         self.playing.retain(|of, playing| {
-            let goes_on = is_wanted.contains(of) && !ended.contains(of);
+            let goes_on = is_wanted.contains(of) && !has_ended(ended, *of);
 
-            goes_on || playing.voice.is_some() && !ended.contains(of)
+            goes_on || playing.voice.is_some() && !has_ended(ended, *of)
         });
     }
 }

@@ -259,7 +259,10 @@ pub use crate::blocks::shaped_as as block_shaped_as;
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
-    beheld::{ASKS_WHAT_IS, How, Ink, MOST_SOLID_LINES, SHOWS_SOLIDS, SolidLines, solid_lines_of},
+    beheld::{
+        ASKS_WHAT_IS, How, Ink, MOST_SOLID_LINES, SHOWS_SOLIDS, SHOWS_SOUNDS, SolidLines,
+        solid_lines_of,
+    },
     behind::afoot::Trails,
     beside::Beside,
     cables::Cable,

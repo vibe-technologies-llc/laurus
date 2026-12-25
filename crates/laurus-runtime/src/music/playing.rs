@@ -13,7 +13,11 @@ use crate::{
     cutscenes::named,
     minds::Mind,
     preferences::Volumes,
-    sound::{Sounds, ways::group_of},
+    sound::{
+        Sounds,
+        told::{HeardSound, Muted, Telling, WhyNot, decibels_of, muted},
+        ways::group_of,
+    },
 };
 
 const BEGINS_WITHIN: Duration = Duration::from_secs(1);
@@ -237,6 +241,38 @@ impl Put {
         self.score.lasts().as_secs_f64()
     }
 
+    fn tells(&self, world: &World, telling: &mut Telling, waits: Option<WhyNot>) {
+        let volumes = *world.resource::<Volumes>();
+
+        for (layer, share) in self.takes.iter().zip(&self.shares) {
+            let file = world
+                .get::<Layer>(*layer)
+                .map_or("", |layer| layer.file.as_str());
+            let loudness = self.loud.gain * share;
+
+            let why_not = waits.or_else(|| {
+                if *share <= 0.0 {
+                    Some(WhyNot::NotBroughtIn)
+                } else if self.loud.rests {
+                    Some(WhyNot::WorldPaused)
+                } else if loudness <= 0.0 {
+                    let muted = muted(volumes, MUSIC, 1.0).unwrap_or(Muted::ThePlay);
+
+                    Some(WhyNot::Muted(muted))
+                } else {
+                    None
+                }
+            });
+            let row = HeardSound::silent(world, *layer, file, WhyNot::NotPlaying);
+
+            telling.takes(HeardSound {
+                why_not,
+                decibels: decibels_of(loudness),
+                ..row
+            });
+        }
+    }
+
     fn is_performed(&mut self, desk: &mut Desk, from: From, when: When, over: f32) -> bool {
         let id = desk.performs(
             &self.score,
@@ -423,6 +459,24 @@ impl Playing {
         }
 
         *self = Self::default();
+    }
+
+    pub(crate) fn tells(&self, world: &World, telling: &mut Telling) {
+        if let Some(led) = &self.led {
+            led.put.tells(world, telling, None);
+        }
+
+        match self.coming.as_ref() {
+            Some(Coming { put: Some(put), .. }) => {
+                put.tells(world, telling, Some(WhyNot::WaitsToComeIn));
+            }
+
+            Some(Coming { of, put: None, .. }) => {
+                telling.takes(HeardSound::silent(world, *of, "", WhyNot::BeingRead));
+            }
+
+            None => {}
+        }
     }
 
     pub fn hears(

@@ -60,6 +60,8 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
 
 ## In a world
 
+- Which sounds play, how loud each comes to the ears and why one is not heard is seen while a game is made
+  (`making.md`, *What is heard*).
 - **A `sound` file is found beside the scene or among sources, never outside** (`Roots`). `file` may name several, one a
   line (`AnyOf`, `Kind::Files`, `MOST_FILES`), still one text so nothing migrates (*One of several files*).
 - **An `engine` beside a sound plays the car or boat it hangs from** (`sound/engine.rs`): pitch by `rpm`, quieter `let_off`

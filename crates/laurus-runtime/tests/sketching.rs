@@ -89,7 +89,7 @@ fn red_pixels(gpu: &Gpu, stage: &mut Stage, into: &Path) -> usize {
         .count()
 }
 
-fn pressed(stage: &mut Stage, key: Key) {
+pub fn pressed(stage: &mut Stage, key: Key) {
     for press in [Press::Pressed, Press::Released] {
         stage
             .game

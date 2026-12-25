@@ -83,7 +83,7 @@ impl Corner {
     pub fn follow(
         &mut self,
         solids: Option<&SolidLines>,
-        pinned: &[String],
+        (pinned, heard): (&[String], &[String]),
         (world_in, view): (Area, &View),
         (speech, larger): (&Speech, f32),
     ) -> Result<()> {
@@ -101,7 +101,7 @@ impl Corner {
 
         let is_cut = solids.is_some_and(|solids| solids.leaves_some_out);
 
-        self.is_written = is_cut || !pinned.is_empty();
+        self.is_written = is_cut || !pinned.is_empty() || !heard.is_empty();
 
         if !self.is_written {
             return Ok(());
@@ -109,14 +109,15 @@ impl Corner {
 
         is_spoken_in(&mut self.world, speech.clone());
         self.world.resource_mut::<Interface>().writes_larger(larger);
-        self.writes(pinned, is_cut, speech);
+        self.writes((pinned, heard), is_cut, speech);
         self.screen.shows(&mut self.world, world_in, view)
     }
 
-    fn writes(&mut self, pinned: &[String], is_cut: bool, speech: &Speech) {
+    fn writes(&mut self, (pinned, heard): (&[String], &[String]), is_cut: bool, speech: &Speech) {
         let cut = is_cut.then(|| (MORE_SOLIDS.said_by(speech), WARNING));
         let rows: Vec<(String, [f32; 3])> = pinned
             .iter()
+            .chain(heard)
             .map(|says| (says.clone(), INK))
             .chain(cut)
             .collect();

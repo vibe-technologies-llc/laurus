@@ -32,7 +32,8 @@ use crate::{
     regions::Afar,
     roots::Roots,
     sound::{
-        CUTSCENES, GROUPS, OnASheet, Sound, recorded_at,
+        CUTSCENES, GROUPS, INAUDIBLE, OnASheet, Sound, recorded_at,
+        told::{Ended, HeardSound, Telling, WhyNot, muted},
         ways::{group_of, is_well_heard},
     },
     subtitles::{HeardFrom, Speaking},
@@ -158,6 +159,15 @@ struct Wanted {
     entity: Entity,
     video: Video,
     at: Option<DVec3>,
+}
+
+fn row_of(world: &Entities, one: &Wanted, ears: DVec3, why_not: WhyNot) -> HeardSound {
+    let row = HeardSound::silent(world, one.entity, &one.video.file, why_not);
+
+    match one.at {
+        Some(at) if one.is_on_a_sheet() => row.standing(at, ears),
+        _ => row,
+    }
 }
 
 pub struct Films {
@@ -1082,18 +1092,25 @@ impl Films {
     pub fn hear(
         &mut self,
         entities: &mut Entities,
-        desk: Option<&mut Desk>,
+        mut desk: Option<&mut Desk>,
         (ears, volume): (&Ears, f32),
         from_sheets: &[(Entity, Sounding)],
+        mut telling: Option<&mut Telling>,
     ) {
-        let Some(desk) = desk else {
-            self.leaving.clear();
+        match &mut desk {
+            Some(desk) => {
+                for voice in self.leaving.drain(..) {
+                    desk.leave(voice);
+                }
+            }
 
-            return;
-        };
+            None => {
+                self.leaving.clear();
 
-        for voice in self.leaving.drain(..) {
-            desk.leave(voice);
+                if telling.is_none() {
+                    return;
+                }
+            }
         }
 
         let volumes = entities
@@ -1108,6 +1125,20 @@ impl Films {
             };
 
             if one.video.paused || !playing.is_heard() {
+                if let Some(telling) = telling.as_deref_mut()
+                    && playing.opened.dubbed.sound.is_some()
+                {
+                    let why_not = if one.video.paused {
+                        WhyNot::VideoPaused
+                    } else if playing.sound_is_over {
+                        WhyNot::Ended(Ended::RanOut)
+                    } else {
+                        WhyNot::BeingRead
+                    };
+
+                    telling.takes(row_of(entities, one, ears.at, why_not));
+                }
+
                 continue;
             }
 
@@ -1132,6 +1163,22 @@ impl Films {
                 group_of(&one.video.group),
                 is_well_heard(near_by.loudness(), share_of_it),
             );
+
+            if let Some(telling) = telling.as_deref_mut() {
+                let why_not = (heard.loudness() <= INAUDIBLE).then(|| {
+                    muted(volumes, &one.video.group, volume).map_or(WhyNot::TooQuiet, WhyNot::Muted)
+                });
+                let row = row_of(entities, one, ears.at, WhyNot::NotPlaying);
+
+                telling.takes(HeardSound {
+                    why_not,
+                    ..row.heard(&heard)
+                });
+            }
+
+            let Some(desk) = desk.as_deref_mut() else {
+                continue;
+            };
 
             match playing.voice {
                 None => playing.voice = desk.begin(sound, playing.seconds, false, heard),

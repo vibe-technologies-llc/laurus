@@ -7,7 +7,7 @@ use laurus_physics::{Hearing, Sounds, Stopped};
 
 pub use self::{
     echoes::{Face, faces_around, mirrored},
-    openings::{Reached, reached},
+    openings::{Reached, reached, reached_and_met},
 };
 
 pub const SHORT_OF_THE_EARS: f64 = 0.6;
