@@ -354,7 +354,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
 - [S] **A pen's cursor by the game's own picture** (`interface.md`, *The pointer*): a `pointer` draws a mouse's alone, and a pen's is always a shape of the system.
 - [S] **Where a wide line of a field was wrapped, told to a reader** (`accessibility.md`): it hears the breaks a person made and no others, so up and down go by rows it does not know of.
-- [M] **A list of thousands of rows laid out only where it changed** (`interface.md`, *What menus are made of*): every row is read from the world, ordered and laid out twice a frame, still or scrolled: about 2.5 ms for a thousand and 30 to 50 for ten thousand. A layout kept between frames has to follow all it goes by, names of keys too, or stale words are shown.
 - [M] **Edges, shadows and words of several looks** (`interface.md`): a panel is a filled, rounded box, and words have one colour and one weight. Left: an edge and a shadow; and heavy, slanted and coloured words within a line, in tables of languages too, for which
   subtitles have most already.
 - [M] **A panel that blurs what is behind it** (`interface.md`, `color.md`): words over a bright scene ask for a dark plate. Left: how far the picture behind is blurred, in the working space, one copy for as many panels as can share it.
@@ -454,9 +453,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   speaks stands or by all, and each silenced by whoever hears them.
 - [M] **Whoever joins from the editor, shown all a player is** (`editor.md`, *Several at play*, `scene.md`, *Staging*): a film over the whole screen, a pointer the game draws, colours helped and what is hidden behind what are not
   shown to them, since the renderer has these for the picture of the frame alone.
-- [S] **An agent that plays with others** (`mcp.md`, `editor.md`): its tools play a scene alone, so a game for several is not tried by one.
-- [S] **A sample for several** (`scene.md`, *Samples*): none of the editor's samples has persons for more than one, so *One more joins the game* is shown by no scene.
-- [S] **Outages chosen in the editor** (`net.md`, *A bad network on purpose*): only `--network` says them, and the menu over who joined has the four kinds.
+- [S] **The sample for several, looked at** (`scene.md`, *Samples*): `plates` was made with no card at hand, so it has no picture in the hub: `laurus samples plates` on a card, then out of `WAITS_FOR_A_PICTURE`. The menu and settings of outages and an agent's pictures through the eyes of who joined were seen by nobody either.
 - [S] **A mark that stops one who joined** (`script.md`, `editor.md`): a mark in a script stops the host's scripts, and those who joined stand still with it, but none stops in a script of theirs.
 - [S] **Seeks and fades of sounds listened to** (`sound.md`): both are tested by the samples the mixer gives, and nobody has heard them on a device. Left: listening to a seek in a clip and in a reel, a fade and a bound on many at once.
 - [S] **Sounds that face a way, and sounds along a river, listened to** (`sound.md`): held to numbers alone. Left: a loudspeaker walked round in a room and a river walked along, heard on speakers and headphones; the fields greyed where a sound is `everywhere`; a mind that hears less behind one; and a film and a game joined with them.
