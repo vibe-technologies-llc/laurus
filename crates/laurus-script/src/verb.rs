@@ -83,6 +83,9 @@ pub enum Refuses {
     NoSuchSettling,
     NotToBePressed,
     NoFieldHasTheKeys,
+    NoSuchNetwork,
+    NeverGotIn,
+    NoLongerIn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -165,6 +168,14 @@ pub enum Refusal {
     NotToBePressed { why: Unpressed },
     #[error("no field has the keys: click one first")]
     NoFieldHasTheKeys,
+    #[error(
+        "{word} is no network: none, good, poor and far are, and numbers as --network takes them"
+    )]
+    NoSuchNetwork { word: String },
+    #[error("the one who joins was not told the game in {seconds} seconds")]
+    NeverGotIn { seconds: u64 },
+    #[error("who was asked for is no longer in the game")]
+    NoLongerIn,
     #[error("this game is played by nobody else: it neither hosts nor has joined")]
     NotConnected,
     #[error("{name} is no curve to ease by: linear, in, out and in-out are")]
@@ -391,6 +402,9 @@ impl fmt::Display for Refuses {
             Self::NoSuchSettling => "when how is none of take, share and leave",
             Self::NotToBePressed => "where a pointer could not press it",
             Self::NoFieldHasTheKeys => "when no field has the keys",
+            Self::NoSuchNetwork => "when the words are no network",
+            Self::NeverGotIn => "when who joins is never told the game",
+            Self::NoLongerIn => "when who is asked for has left",
             Self::PlayedNoMore => "when the case has played for ten minutes of the game, when the game was left, or when a script of the game went wrong",
 
             Self::NotToBeRecorded => {
@@ -469,6 +483,9 @@ impl Refusal {
             Self::NoSuchSettling { .. } => Refuses::NoSuchSettling,
             Self::NotToBePressed { .. } => Refuses::NotToBePressed,
             Self::NoFieldHasTheKeys => Refuses::NoFieldHasTheKeys,
+            Self::NoSuchNetwork { .. } => Refuses::NoSuchNetwork,
+            Self::NeverGotIn { .. } => Refuses::NeverGotIn,
+            Self::NoLongerIn => Refuses::NoLongerIn,
 
             Self::PlaysTooLong { .. }
             | Self::WasLeft

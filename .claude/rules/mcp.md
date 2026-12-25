@@ -58,7 +58,7 @@ signals reach it. No window, and nothing sent but down the pipe.
   held to the game's actions as its moment comes (`action_asked`), since scripts ask for theirs as they run; what an
   ended game never reached is told, not checked. A `button` is chosen as a reader chooses one, off the tape.
 - **`others` join the play** (`Company`, at most `MOST_OTHERS`), all in one process over the loopback, so the same call
-  gives the same answer: the host is `Net::on_this_machine`, each joins it by `Net::that_joins` over its own `network`, and
+  gives the same answer: each joins the host by `joins_on_this_machine` over its own `network`, and
   each takes a step after the host's. Each has `hands` and `looks` of its own and is told of under `others`: when it
   joined, whom it plays (by who arrives first; past those the game asks for it watches), where the host has its person
   and where it does, how far apart at the end and at most, what was sent, heard and lost (`Traffic`), what it logged,

@@ -67,6 +67,18 @@ pub(crate) mod unconfirmed;
 pub(crate) mod voiced;
 pub(crate) mod with_others;
 
+pub fn joins_on_this_machine(host: &mut World, joiner: &mut World, over: Conditions) -> Result<()> {
+    if !host.contains_resource::<Net>() {
+        host.insert_resource(Net::on_this_machine()?);
+    }
+
+    let joins = Net::that_joins(host.resource::<Net>())?.over(over);
+
+    joiner.insert_resource(joins);
+
+    Ok(())
+}
+
 pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
 pub(crate) use meets::Meets;
 pub use meets::Reaches;

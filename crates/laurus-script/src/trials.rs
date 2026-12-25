@@ -42,6 +42,9 @@ pub trait Plays: Send {
     fn holds(&mut self, action: &str, asks: Asks) -> std::result::Result<(), Refusal>;
     fn on_screen(&mut self, asked: OnScreenAsked) -> std::result::Result<(), Refusal>;
     fn begins_tape(&mut self, tape: &str) -> std::result::Result<f64, Refusal>;
+    fn joins(&mut self, network: Option<&str>) -> std::result::Result<Joiner, Refusal>;
+    fn leaves(&mut self, who: Joiner) -> std::result::Result<(), Refusal>;
+    fn turns_to(&mut self, who: Option<Joiner>) -> std::result::Result<Option<Joiner>, Refusal>;
     fn has_left(&self) -> bool;
 }
 
@@ -54,6 +57,9 @@ pub enum OnScreenAsked {
     Writes(String),
     Strikes(String),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Joiner(pub usize);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Asks {

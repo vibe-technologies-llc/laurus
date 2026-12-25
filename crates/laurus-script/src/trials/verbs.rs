@@ -164,6 +164,35 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         ),
     ),
     heard_in_a_test(
+        ("joins", &[("network", Takes::Text)], Gives::Anything),
+        &[
+            Refuses::NoSuchNetwork,
+            Refuses::NeverGotIn,
+            Refuses::TooMany,
+            Refuses::PlayedNoMore,
+        ],
+        (
+            "Lets one more join the game the case plays, over a network said as --network takes it, or with joins() over one that loses and delays nothing, and gives a handle for them once they are told the game. Three at most play beside the case's own. Everyone passes time together, the one who hosts first.",
+            "asks_for_players(2);\nlet friend = joins(\"poor\");\n\nas_player(friend) {\n    wait(0.2);\n}\nleaves(friend);",
+        ),
+    ),
+    heard_in_a_test(
+        ("leaves", &[("who", Takes::Anything)], Gives::Nothing),
+        &[Refuses::NoLongerIn, Refuses::PlayedNoMore],
+        (
+            "Lets one who joined leave the game, as friend.leaves() does too.",
+            "let friend = joins(\"none\");\n\nfriend.leaves();",
+        ),
+    ),
+    heard_in_a_test(
+        ("as_player", &[("who", Takes::Anything)], Gives::Nothing),
+        &[Refuses::NoLongerIn],
+        (
+            "Runs what follows in braces as the one who joined: the sticks, presses, clicks and tapes are theirs, and find and every part are of the game as their machine has it. An entity found outside is the other machine's, so find it anew inside.",
+            "let friend = joins(\"none\");\n\nas_player(friend) {\n    claim(!has_left());\n}",
+        ),
+    ),
+    heard_in_a_test(
         ("plays", &[("tape", Takes::Text)], Gives::Number),
         &[Refuses::NoTape, Refuses::PlayedNoMore],
         (

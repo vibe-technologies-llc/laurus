@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bevy_ecs::world::World;
 use laurus_scene::{Registry, Whole};
 
-use super::{Asks, Claimed, OnScreenAsked, Outcome, Plays, Trials, Tried};
+use super::{Asks, Claimed, Joiner, OnScreenAsked, Outcome, Plays, Trials, Tried};
 use crate::{
     error::{Error, Where},
     script::Script,
@@ -75,6 +75,18 @@ impl Plays for Stand {
 
     fn on_screen(&mut self, _: OnScreenAsked) -> Result<(), Refusal> {
         Ok(())
+    }
+
+    fn joins(&mut self, _: Option<&str>) -> Result<Joiner, Refusal> {
+        Ok(Joiner(0))
+    }
+
+    fn leaves(&mut self, _: Joiner) -> Result<(), Refusal> {
+        Ok(())
+    }
+
+    fn turns_to(&mut self, _: Option<Joiner>) -> Result<Option<Joiner>, Refusal> {
+        Ok(None)
     }
 
     fn begins_tape(&mut self, tape: &str) -> Result<f64, Refusal> {

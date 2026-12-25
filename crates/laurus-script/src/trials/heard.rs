@@ -1,7 +1,9 @@
 use bevy_ecs::entity::Entity;
 use rhai::{Dynamic, Engine, EvalAltResult, EvalContext, Expression, NativeCallContext, Position};
 
-use super::{Asks, Claimed, Noted, OnScreenAsked, Played, Plays, VERBS_OF_TESTS, told::told};
+use super::{
+    Asks, Claimed, Joiner, Noted, OnScreenAsked, Played, Plays, VERBS_OF_TESTS, told::told,
+};
 use crate::{
     said::Said,
     tongue::{Shared, refused, said},
@@ -316,6 +318,68 @@ fn the_screen_is_asked(engine: &mut Engine, hearing: &Hearing) {
         });
 }
 
+const AS_PLAYER: &str = "as_player";
+const A_BLOCK: &str = "$block$";
+
+fn joiner(given: &Dynamic) -> Heard<Joiner> {
+    given
+        .clone()
+        .try_cast::<Joiner>()
+        .ok_or_else(|| of_another_kind("who", Takes::Anything))
+}
+
+impl Hearing {
+    fn plays_as(
+        &self,
+        context: &mut EvalContext<'_, '_, '_, '_, '_, '_>,
+        who: Joiner,
+        body: &Expression<'_>,
+    ) -> Heard<Dynamic> {
+        let before = self.heard(|plays| plays.turns_to(Some(who)))?;
+        let done = context.eval_expression_tree(body);
+
+        self.heard(|plays| plays.turns_to(before))?;
+
+        done
+    }
+}
+
+fn others_are_let_in(engine: &mut Engine, hearing: &Hearing) {
+    let [plain, over, leaves, turns] = [(); 4].map(|()| hearing.clone());
+
+    engine
+        .register_type_with_name::<Joiner>("Joiner")
+        .register_fn("joins", move || {
+            plain.heard(|plays| plays.joins(None)).map(Dynamic::from)
+        })
+        .register_fn("joins", move |network: Dynamic| {
+            let network = text("network", &network)?;
+
+            over.heard(|plays| plays.joins(Some(&network)))
+                .map(Dynamic::from)
+        })
+        .register_fn("leaves", move |who: Dynamic| {
+            let who = joiner(&who)?;
+
+            leaves.heard(|plays| plays.leaves(who))
+        });
+
+    engine
+        .register_custom_syntax(
+            [AS_PLAYER, "(", AN_EXPRESSION, ")", A_BLOCK],
+            false,
+            move |context, given| {
+                let [who, body] = given else {
+                    return Err(refused(Refusal::NothingIsPlayed));
+                };
+                let who = joiner(&context.eval_expression_tree(who)?)?;
+
+                turns.plays_as(context, who, body)
+            },
+        )
+        .expect("the words one who joins is played by are ones a script knows");
+}
+
 fn goes_through(plays: &mut dyn Plays, tape: &str) -> std::result::Result<f64, Refusal> {
     let began = plays.seconds();
     let lasts = plays.begins_tape(tape)?;
@@ -380,4 +444,5 @@ pub fn is_heard_by(engine: &mut Engine, host: &Shared, playing: &Played) {
     time_is_let_pass(engine, &hearing);
     actions_are_asked_for(engine, &hearing);
     the_screen_is_asked(engine, &hearing);
+    others_are_let_in(engine, &hearing);
 }

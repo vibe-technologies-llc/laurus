@@ -9,6 +9,7 @@ mod climbing;
 mod cloths;
 mod clusters;
 mod coding;
+mod company;
 mod cooking;
 mod court;
 mod cutscenes;

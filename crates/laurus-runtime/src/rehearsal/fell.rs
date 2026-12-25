@@ -22,6 +22,10 @@ pub enum Fell {
         error: Error,
         seconds: f64,
     },
+    OfAJoiner {
+        number: usize,
+        fell: Box<Fell>,
+    },
 }
 
 fn with_its_causes(formatter: &mut Formatter<'_>, error: &dyn std::error::Error) -> fmt::Result {
@@ -38,11 +42,12 @@ fn with_its_causes(formatter: &mut Formatter<'_>, error: &dyn std::error::Error)
 }
 
 impl Fell {
-    pub const fn seconds(&self) -> Option<f64> {
+    pub fn seconds(&self) -> Option<f64> {
         match self {
             Self::NotRead { .. } | Self::NotBegun { .. } => None,
             Self::Missed(missed) => Some(missed.seconds),
             Self::OfAScript { seconds, .. } | Self::OfTheGame { seconds, .. } => Some(*seconds),
+            Self::OfAJoiner { fell, .. } => fell.seconds(),
         }
     }
 
@@ -55,6 +60,7 @@ impl Fell {
             Self::NotRead { .. } | Self::NotBegun { .. } | Self::OfTheGame { .. } => None,
             Self::Missed(missed) => Some((missed.file.as_str(), missed.at)),
             Self::OfAScript { error, .. } => Some((error.file(), error.at())),
+            Self::OfAJoiner { fell, .. } => fell.stands_at(),
         }
     }
 }
@@ -84,6 +90,13 @@ fn claimed(formatter: &mut Formatter<'_>, claimed: &Claimed) -> fmt::Result {
 
 impl Display for Fell {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        if let Self::OfAJoiner { number, fell } = self {
+            return write!(
+                formatter,
+                "in the game of who joined as number {number}:\n{fell}"
+            );
+        }
+
         if let Some((file, at)) = self.stands_at() {
             write!(formatter, "{file}{at}")?;
 
@@ -95,6 +108,8 @@ impl Display for Fell {
         }
 
         match self {
+            Self::OfAJoiner { fell, .. } => fell.fmt(formatter),
+
             Self::NotRead {
                 error: Error::Script { source },
             } => formatter.write_str(&source.words()),

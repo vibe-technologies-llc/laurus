@@ -63,6 +63,19 @@ fn the_gate_opens() {
 - **A rehearsal reads the project's fonts and the sizes of its pictures** (`is_measured_without_a_screen`), or what is sized by
   them would lie elsewhere than in a window.
 
+## Several players
+
+- **`joins()` makes one more who joins the scene the case plays**, a game of its own with the test's screen, over the loopback
+  (`joins_on_this_machine`, which an agent's `play` uses too), the network said as `--network` takes it and unsaid one that
+  loses nothing. It returns once they are told the world, and seated where the game has a place (`asks_for_players`).
+  `MOST_JOINED_AT_ONCE` beside the case's own, `MOST_JOINS_IN_A_CASE` in all.
+- `as_player(friend) { … }` turns every verb to their game: sticks, presses, clicks, tapes, `find` and parts. **An entity
+  belongs to the machine it was found on**, so it is found anew inside. `has_left` stays the host's.
+- **Stepped the host first, then who joined in the order they did**, in one process, so a case repeats exactly.
+- A fault in a joiner's game fails the case as `Fell::OfAJoiner`, saying whose.
+- `leaves(friend)` passes a frame for the word to go. Whoever's game asks to be left leaves too; their other wishes are
+  passed over. **Where the host goes to another scene, all who joined are let go**, and join anew if the case likes.
+
 ## Time
 
 - Game time in whole steps, one a frame (`AHEAD_OF_THE_FIRST_STEP`), so a case repeats exactly.

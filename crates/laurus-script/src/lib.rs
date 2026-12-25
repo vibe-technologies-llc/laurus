@@ -60,8 +60,8 @@ pub use crate::{
     token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
     tongue::{DEEPEST_VALUE, LONGEST_TEXT, MOST_IN_A_LIST, MOST_IN_A_TABLE},
     trials::{
-        Asks, Case, Claimed, Missed, OnScreenAsked, Outcome, Plays, Trials, Tried, VERBS_OF_TESTS,
-        line_at,
+        Asks, Case, Claimed, Joiner, Missed, OnScreenAsked, Outcome, Plays, Trials, Tried,
+        VERBS_OF_TESTS, line_at,
     },
     used::{Used, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Unpressed, Verb},

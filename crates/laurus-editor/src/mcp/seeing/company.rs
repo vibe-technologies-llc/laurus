@@ -1,6 +1,8 @@
 use glam::DVec3;
 use laurus_render::Gpu;
-use laurus_runtime::{Folders, Game, Net, NetworkTraffic, Player, Scenario, Stage, Tape, Wish};
+use laurus_runtime::{
+    Folders, Game, Net, NetworkTraffic, Player, Scenario, Stage, Tape, Wish, joins_on_this_machine,
+};
 use laurus_scene::Scene;
 use serde_json::{Value, json};
 
@@ -35,10 +37,6 @@ pub(super) struct Company<'a> {
     asked_to_be_left: bool,
 }
 
-fn over_the_network(host: &Net, other: &Other<'_>) -> Result<Net> {
-    Ok(Net::that_joins(host)?.over(other.network))
-}
-
 fn knowing(play: &Play<'_>, looks: &Other<'_>) -> Result<Game> {
     let mut game = Game::default();
 
@@ -57,11 +55,6 @@ pub(super) fn on_stages<'a>(
     (open, folders): (&Open, &Folders),
     play: &Play<'a>,
 ) -> Result<Vec<Company<'a>>> {
-    if play.others.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let hosting = Net::on_this_machine()?;
     let scene = host.written().cloned().unwrap_or_default();
     let mut company = Vec::new();
 
@@ -72,10 +65,7 @@ pub(super) fn on_stages<'a>(
 
         follows(&mut stage, &scene, play.script, &open.document)?;
         stage.plays_what_another_does(host, knowing(play, other)?)?;
-        stage
-            .game
-            .world
-            .insert_resource(over_the_network(&hosting, other)?);
+        joins_on_this_machine(&mut host.game.world, &mut stage.game.world, other.network)?;
         play.messages.is_by(None);
 
         company.push(Company::of(
@@ -85,8 +75,6 @@ pub(super) fn on_stages<'a>(
         ));
     }
 
-    host.game.world.insert_resource(hosting);
-
     Ok(company)
 }
 
@@ -95,11 +83,6 @@ pub(super) fn alone<'a>(
     (scene, open, folders): (&Scene, &Open, &Folders),
     play: &Play<'a>,
 ) -> Result<Vec<Company<'a>>> {
-    if play.others.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let hosting = Net::on_this_machine()?;
     let mut company = Vec::new();
 
     for (index, other) in play.others.iter().enumerate() {
@@ -113,10 +96,11 @@ pub(super) fn alone<'a>(
             knowing(play, other)?,
         )?;
 
-        scenario
-            .game
-            .world
-            .insert_resource(over_the_network(&hosting, other)?);
+        joins_on_this_machine(
+            &mut host.game.world,
+            &mut scenario.game.world,
+            other.network,
+        )?;
         play.messages.is_by(None);
 
         company.push(Company::of(
@@ -125,8 +109,6 @@ pub(super) fn alone<'a>(
             other,
         ));
     }
-
-    host.game.world.insert_resource(hosting);
 
     Ok(company)
 }

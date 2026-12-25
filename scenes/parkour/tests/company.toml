@@ -1,0 +1,29 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 42.0
+
+[entities.ground]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.someone-1]
+place.at = [1.0, 0.01, 4.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes-1]
+parent = "someone-1"
+place.at = [0.0, 1.6, 0.0]
+view.field = 60.0
+
+[entities.someone-2]
+place.at = [-1.0, 0.01, 4.0]
+walker = {}
+person.player = 2
+
+[entities.eyes-2]
+parent = "someone-2"
+place.at = [0.0, 1.6, 0.0]
+view.field = 60.0

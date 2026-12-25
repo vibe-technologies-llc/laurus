@@ -335,7 +335,7 @@ pub use crate::{
     },
     net::{
         Heard as HeardOverTheNetwork, Measured, Net, Opens as OpensToOthers, PORT, Reaches, Role,
-        Shared, Whom,
+        Shared, Whom, joins_on_this_machine,
     },
     on_show::OnShow,
     overseer::{Another, Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
