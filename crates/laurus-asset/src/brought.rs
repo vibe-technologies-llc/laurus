@@ -99,7 +99,13 @@ fn cooked_from(
     how_far: Option<HowFar<'_>>,
 ) -> Result<Cooked<Begun>> {
     let name = name_of(&sourced);
-    let cooked = library.model_named(name, how_far, || sourced.made(path, library))?;
+    let cooked = library.model_named(name, how_far, || {
+        sourced.made(path, library).map(|(mut model, tidied)| {
+            model.measures_its_skulls();
+
+            (model, tidied)
+        })
+    })?;
 
     if let Some(tidied) = &cooked.tidied {
         tidied.is_told_of(path);

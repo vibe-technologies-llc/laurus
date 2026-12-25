@@ -560,6 +560,7 @@ bone = { joint = "head", width = 0.22 }
 - **Physics knows no rig**: `Limbs`, `Limb`, `Bends`, `Laid`, `Blow` (`limbs_hold`, `limbs_follow`).
 - Made from the rig (`planned`, `plan.rs`): joints reaching `SHARE_OF_THE_HEIGHT_A_LIMB_IS_AT_LEAST`; no lone root, fingers,
   toes. A `bone` overrides (`socket`, `hinge`, `stiff`, sizes, limits). What a `swing` moves is no limb (`motion.md`).
+  A head with a `Skull` is a limb even if short, as wide and as high as its skin where no `bone` says.
 - Kind by joint name. **No limb weighs under a third of a neighbour**
   (`LIGHTEST_AS_A_SHARE_OF_WHAT_IT_IS_JOINED_TO`): rapier joints give way between unlike masses.
 - **Limits are held after the step too** (`kept_together`, `RADIANS_A_LIMB_MAY_GO_PAST_A_LIMIT`), since rapier's carry past on

@@ -865,6 +865,7 @@ fn with_branches(turned: Mat3) -> Arc<Rig> {
         clips: Vec::new(),
         morphs: Vec::new(),
         dials: Vec::new(),
+        skulls: Vec::new(),
     })
 }
 
@@ -1083,4 +1084,145 @@ fn what_swinging_costs_beside_a_cape_and_in_a_hundred_figures() {
             medians[1], medians[0]
         );
     }
+}
+
+const SOFT_SCARF: &str = "swing = { joint = \"left scarf 1\", stiff = 0.004, weighs = 0.06 }";
+const SCARF: [&str; 6] = [
+    "left scarf 1",
+    "left scarf 2",
+    "left scarf 3",
+    "left scarf 4",
+    "left scarf 5",
+    "left scarf 6",
+];
+const HOW_FAR_THE_BOX_IS_UNDER_THE_TIP: f64 = 0.2;
+const HALF_THE_BOX: DVec3 = DVec3::new(0.3, 0.1, 0.3);
+
+fn lowest_of_the_hair_of_who_lies_limp(frame: Duration, swing: &str) -> f64 {
+    let floor = "\n[entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [40.0, 1.0, 40.0]\n";
+    let (mut game, _) = begun(&format!(
+        "{HEADER}{floor}{HEAD}{}",
+        someone("place = {}", "ragdoll = {}", swing)
+    ));
+    let figure = entity(&game, "someone");
+
+    plays_until(&mut game, frame, 30);
+    game.world
+        .get_mut::<Ragdoll>(figure)
+        .expect("a ragdoll")
+        .is_limp = true;
+    plays_until(&mut game, frame, 1200);
+
+    (2..=6)
+        .map(|bone| joint(&game, "someone", &format!("hair {bone}")).y)
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn long_hair_of_who_lies_limp_lies_on_the_floor_unless_it_is_said_to_meet_nothing() {
+    let unmet = "swing = { joint = \"hair 1\", meets_solids = false }";
+
+    let lies = RATES.map(|frame| lowest_of_the_hair_of_who_lies_limp(frame, HAIR));
+    let sinks = lowest_of_the_hair_of_who_lies_limp(A_SIXTIETH, unmet);
+
+    eprintln!("LIES {lies:?} {sinks}");
+
+    for lies in lies {
+        assert!(lies > -0.02, "{lies}");
+    }
+
+    assert!(sinks < lies[1] - 0.1, "{sinks} {}", lies[1]);
+}
+
+fn scarf_over_a_box(
+    frame: Duration,
+    swing: &str,
+    at: DVec3,
+    scale: f64,
+) -> (f64, DVec3, Option<super::Hung>) {
+    let someone = someone(
+        &format!(
+            "place = {{ at = [{:?}, 0.0, {:?}], scale = {scale:?} }}",
+            at.x, at.z
+        ),
+        "",
+        swing,
+    );
+    let (mut alone, _) = begun(&format!("{HEADER}{someone}"));
+
+    plays_until(&mut alone, A_SIXTIETH, 60);
+
+    let hangs = joint(&alone, "someone", "left scarf 6");
+    let half = HALF_THE_BOX * scale;
+
+    let middle = hangs + DVec3::Y * ((HOW_FAR_THE_BOX_IS_UNDER_THE_TIP * scale) - half.y);
+    let size = half * 2.0;
+
+    let boxed = format!(
+        "\n[entities.box]\nplace.at = [{:?}, {:?}, {:?}]\nsolid.size = [{:?}, {:?}, {:?}]\n",
+        middle.x, middle.y, middle.z, size.x, size.y, size.z
+    );
+    let (mut game, _) = begun(&format!("{HEADER}{someone}{boxed}"));
+
+    plays_until(&mut game, frame, 240);
+
+    let deepest = SCARF
+        .iter()
+        .map(|named| {
+            let inside = half - (joint(&game, "someone", named) - middle).abs();
+
+            inside.min_element()
+        })
+        .fold(f64::NEG_INFINITY, f64::max);
+
+    (
+        deepest,
+        within(&game, "someone", "left scarf 6"),
+        hung(&game, "someone"),
+    )
+}
+
+#[test]
+fn a_scarf_lies_over_what_is_solid_alike_at_every_frame_rate_near_the_origin_and_far_from_it() {
+    let unmet = format!(
+        "{} , meets_solids = false }}",
+        SOFT_SCARF.trim_end_matches(" }")
+    );
+
+    let [slowest, sixtieth, fast] =
+        RATES.map(|frame| scarf_over_a_box(frame, SOFT_SCARF, DVec3::ZERO, 1.0));
+    let far = scarf_over_a_box(A_SIXTIETH, SOFT_SCARF, DVec3::new(3e5, 0.0, 3e5), 1.0);
+    let large = scarf_over_a_box(A_SIXTIETH, SOFT_SCARF, DVec3::ZERO, 2.0);
+    let through = scarf_over_a_box(A_SIXTIETH, &unmet, DVec3::ZERO, 1.0);
+
+    assert!(slowest.2 == sixtieth.2 && sixtieth.2 == fast.2);
+    assert!(sixtieth.0 < 0.01, "{}", sixtieth.0);
+    assert!(far.0 < 0.01, "{}", far.0);
+    assert!(large.0 < 0.02, "{}", large.0);
+    assert!(through.0 > 0.04, "{}", through.0);
+    assert!(
+        sixtieth.1.distance(far.1) < 1e-2,
+        "{} {}",
+        sixtieth.1,
+        far.1
+    );
+}
+
+#[test]
+fn a_chain_no_longer_than_a_hand_meets_nothing_until_its_figure_lies_limp() {
+    let (mut game, _) = sample();
+
+    game.advance(Duration::ZERO);
+
+    let swings = game
+        .world
+        .get::<Swings>(entity(&game, "runner"))
+        .expect("it swings");
+    let swinging = swings.0.as_ref().expect("it swings");
+    let meets: Vec<(bool, bool)> = (0..swinging.chains.strands.len())
+        .map(|strand| (swinging.meets(strand, false), swinging.meets(strand, true)))
+        .collect();
+
+    assert!(meets.contains(&(true, true)), "{meets:?}");
+    assert!(meets.contains(&(false, true)), "{meets:?}");
 }

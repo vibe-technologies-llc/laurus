@@ -220,6 +220,8 @@ laurus_scene::part! {
         most: f32 = 70.0, Kind::number(0.0, 180.0, "°"), "How far each of its joints bends from the clips, in degrees.";
         thick: f32 = 0.02, Kind::number(0.0, 100.0, "m"), "How thick it is from its middle outward, in metres: it is kept that far from the limbs, and that much of it the wind takes hold of.";
         drag: f32 = 1.0, Kind::number(0.0, 1000.0, "×"), "How many times as strongly the air holds it as it does a cord that thick.";
+        meets_solids: bool = true, Kind::Flag, "Whether it lies over what is solid near its figure, as long as it is longer than a hand or its figure lies limp.";
+        apart: bool = false, Kind::Flag, "Whether it keeps clear of the other chains of its figure that say so, by how thick each is.";
     },
     shown: {
         "" [joint, to as "Down to", share]
@@ -229,7 +231,12 @@ laurus_scene::part! {
             slowed as "Slowed" in 0.0 .. 1.0,
             most as "Bends by",
         ]
-        "Contact" [thick as "Thickness" in 0.0 .. 0.2, drag as "Air drag" in 0.0 .. 4.0]
+        "Contact" [
+            thick as "Thickness" in 0.0 .. 0.2,
+            drag as "Air drag" in 0.0 .. 4.0,
+            meets_solids as "Meets solids",
+            apart as "Keeps apart",
+        ]
     }
 }
 

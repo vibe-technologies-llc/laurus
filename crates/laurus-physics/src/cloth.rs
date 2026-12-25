@@ -9,6 +9,7 @@ mod weave;
 
 use laurus_scene::Kind;
 
+pub(crate) use self::met::Meets;
 pub use self::{
     air::{Blowing, Gusts},
     catenary::Catenary,

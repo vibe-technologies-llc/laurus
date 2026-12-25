@@ -80,8 +80,8 @@ pub use crate::{
     rig::{
         Above, Ahead, Between, BothSides, Carried, Clip, Dial, Drawn, Found, Gone, Joint, Keys,
         LaidKeys, Led, Likeness, MOMENTS_AHEAD, Measured, Moments, Morphing, Nudge, OfALamp,
-        OfAMaterial, Pairing, Playing, Reflection, Rig, SECONDS_AHEAD, Skin, Sole, Sought, Stance,
-        Stretch, Track, Turns, Unpaired, Weighing, Weights, rows_of,
+        OfAMaterial, Pairing, Playing, Reflection, Rig, SECONDS_AHEAD, Skin, Skull, Sole, Sought,
+        Stance, Stretch, Track, Turns, Unpaired, Weighing, Weights, rows_of,
     },
     shipped::Shipped,
     stored::{

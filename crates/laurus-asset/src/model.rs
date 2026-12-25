@@ -3,6 +3,7 @@ pub mod pages;
 mod polishes;
 mod seepings;
 mod sheens;
+mod skulls;
 mod slots;
 mod stuff;
 mod variants;
@@ -20,6 +21,7 @@ pub use self::{
     polishes::{read_polishes, write_polishes},
     seepings::{read_seepings, write_seepings},
     sheens::{read_sheens, write_sheens},
+    skulls::{read_skulls, write_skulls},
     slots::{read_slots, write_slots},
     stuff::Stuff,
     variants::{NoSuchVariant, Variant, Worn, with_no_variants},
@@ -929,6 +931,7 @@ impl Model {
         write_sheens(&mut writer, &self.materials);
         write_seepings(&mut writer, &self.materials);
         write_polishes(&mut writer, &self.materials);
+        write_skulls(&mut writer, &self.rig.skulls);
         writer.done()
     }
 
@@ -1124,9 +1127,14 @@ impl Model {
                     .as_ref()
                     .is_none_or(Grain::is_read_by_a_set_there_may_be)
         }) && self
-            .edged
+            .rig
+            .skulls
             .iter()
-            .all(|edged| (edged.texture as usize) < self.textures.len())
+            .all(|skull| skull.is_of(self.rig.joints.len()))
+            && self
+                .edged
+                .iter()
+                .all(|edged| (edged.texture as usize) < self.textures.len())
             && self
                 .meshes
                 .iter()
@@ -1188,6 +1196,7 @@ impl Model {
         read_sheens(&mut reader, &mut model.materials)?;
         read_seepings(&mut reader, &mut model.materials)?;
         read_polishes(&mut reader, &mut model.materials)?;
+        Arc::make_mut(&mut model.rig).skulls = read_skulls(&mut reader)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1368,7 +1377,8 @@ pub mod tests {
     pub const BYTES_OF_NO_LEVELS: usize = 4 + BYTES_OF_NO_SHEEN;
     pub const BYTES_OF_NO_SHEEN: usize = 4 + BYTES_OF_NOTHING_THAT_SEEPS;
     pub const BYTES_OF_NOTHING_THAT_SEEPS: usize = 4 + BYTES_OF_NOTHING_POLISHED;
-    pub const BYTES_OF_NOTHING_POLISHED: usize = 4;
+    pub const BYTES_OF_NOTHING_POLISHED: usize = 4 + BYTES_OF_NO_SKULLS;
+    pub const BYTES_OF_NO_SKULLS: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1452,6 +1462,7 @@ pub mod tests {
                     joint: Some(0),
                 },
             ],
+            skulls: Vec::new(),
         }
     }
 

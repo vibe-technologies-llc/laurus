@@ -5,7 +5,7 @@ use std::{
 
 use glam::{DQuat, DVec3, Vec3};
 
-use super::{Led, MOST_BONES_OF_A_TRAIL, Trail, Trails, apart_at_rest};
+use super::{Kin, Led, MOST_BONES_OF_A_TRAIL, Trail, Trails, apart_at_rest, kept_apart};
 use crate::cloth::{Blowing, Capsule};
 
 const STEP: f64 = 1.0 / 60.0;
@@ -36,6 +36,9 @@ fn led(bones: &[Vec3]) -> Led<'_> {
         apart: &[],
         blowing: Blowing::default(),
         stream: DVec3::ZERO,
+        flutters_from: 0.0,
+        nearby: &[],
+        is_in_a_plane: false,
     }
 }
 
@@ -518,4 +521,133 @@ fn a_limb_pressed_between_two_others_leaves_it_on_the_side_it_hung_and_throws_it
             long_enough(&trail, DVec3::ZERO, &bones);
         }
     }
+}
+
+fn walked_into_one_another(are_kept_apart: bool) -> f64 {
+    let bones = [Vec3::new(0.0, -0.1, 0.0); 5];
+    let rests: Vec<DVec3> = (0..=5)
+        .map(|node| DVec3::new(0.0, -0.1 * f64::from(node), 0.0))
+        .collect();
+    let beside: Vec<DVec3> = rests.iter().map(|node| *node + DVec3::X * 0.5).collect();
+    let braid = Trails {
+        thick: 0.04,
+        ..STRAP
+    };
+
+    let [mut one, mut other] = [0.0, 0.5].map(|at| {
+        Trail::settled(
+            &braid,
+            &Led {
+                at: DVec3::X * at,
+                ..led(&bones)
+            },
+        )
+    });
+
+    for step in 1..=240_u32 {
+        let at = (0.5 - f64::from(step) / 240.0).max(0.01);
+
+        one.goes_on(&braid, &led(&bones));
+        other.goes_on(
+            &braid,
+            &Led {
+                at: DVec3::X * at,
+                ..led(&bones)
+            },
+        );
+
+        if are_kept_apart {
+            kept_apart(
+                &mut [
+                    Kin {
+                        trail: &mut one,
+                        hangs: braid,
+                        bones: &bones,
+                        rests: &rests,
+                    },
+                    Kin {
+                        trail: &mut other,
+                        hangs: braid,
+                        bones: &bones,
+                        rests: &beside,
+                    },
+                ],
+                STEP,
+            );
+        }
+    }
+
+    long_enough(&one, DVec3::ZERO, &bones);
+    long_enough(&other, DVec3::X * 0.01, &bones);
+
+    tip(&other).distance(tip(&one))
+}
+
+#[test]
+fn chains_that_say_so_keep_clear_of_one_another_by_how_thick_both_are() {
+    let through = walked_into_one_another(false);
+    let apart = walked_into_one_another(true);
+
+    assert!(through < 0.04, "{through}");
+    assert!(apart > 0.075, "{apart}");
+}
+
+fn fluttered(bones: &[Vec3], hangs: &Trails, wind: DVec3, from: f64) -> Vec<DVec3> {
+    let mut trail = Trail::as_led(&led(bones));
+
+    (0..600_u32)
+        .map(|step| {
+            let blowing = Blowing {
+                velocity: wind,
+                blown: wind * (f64::from(step) * STEP),
+            };
+
+            trail.goes_on(
+                hangs,
+                &Led {
+                    blowing,
+                    flutters_from: from,
+                    ..led(bones)
+                },
+            );
+            tip(&trail)
+        })
+        .skip(300)
+        .collect()
+}
+
+fn swings_aside(tips: &[DVec3]) -> f64 {
+    let (least, most) = tips
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(least, most), tip| {
+            (least.min(tip.z), most.max(tip.z))
+        });
+
+    most - least
+}
+
+#[test]
+fn a_ribbon_flaps_in_a_steady_wind_a_braid_barely_moves_and_nothing_does_in_still_air() {
+    let bones = [Vec3::new(0.0, -0.15, 0.0); 6];
+    let ribbon = Trails {
+        weighs: 0.05,
+        drag: 3.0,
+        ..STRAP
+    };
+    let braid = Trails {
+        stiff: 0.4,
+        weighs: 0.8,
+        drag: 0.4,
+        ..STRAP
+    };
+    let wind = DVec3::X * 8.0;
+
+    let [flaps, barely] =
+        [ribbon, braid].map(|hangs| swings_aside(&fluttered(&bones, &hangs, wind, 0.0)));
+    let still = swings_aside(&fluttered(&bones, &ribbon, DVec3::ZERO, 0.0));
+
+    assert!(flaps > 0.1, "{flaps}");
+    assert!(barely < flaps * 0.25, "{barely} {flaps}");
+    assert!(still < 1e-9, "{still}");
+    assert!(fluttered(&bones, &ribbon, wind, 0.0) != fluttered(&bones, &ribbon, wind, 0.4));
 }

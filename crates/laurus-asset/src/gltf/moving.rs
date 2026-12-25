@@ -504,6 +504,7 @@ impl Rigged {
                     .collect::<Result<_>>()?,
                 morphs,
                 dials: Vec::new(),
+                skulls: Vec::new(),
             },
             runs,
         })

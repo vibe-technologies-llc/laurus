@@ -1,4 +1,4 @@
-use std::{array, sync::Arc};
+use std::{array, fmt, sync::Arc};
 
 use bevy_ecs::entity::Entity;
 use glam::{DAffine3, DVec3, Vec3};
@@ -44,36 +44,46 @@ pub struct Nearby {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Kept {
-    facing: Vec3,
-    lies_at: f32,
+pub(crate) struct Kept {
+    pub(crate) facing: Vec3,
+    pub(crate) lies_at: f32,
     velocity: Vec3,
     friction: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Touching {
+pub(crate) struct Touching {
     pub corner: u32,
     pub kept: Kept,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Across<const CORNERS: usize> {
+pub(crate) struct Across<const CORNERS: usize> {
     pub corners: [u32; CORNERS],
     pub shares: [f32; CORNERS],
     pub kept: Kept,
 }
 
-pub(super) struct Meets {
+pub(crate) struct Meets {
     pub origin: DVec3,
     pub seconds: f32,
     pub thick: f32,
     pub is_in_a_plane: bool,
 }
 
-pub(super) trait Spanned<const CORNERS: usize> {
+pub(crate) trait Spanned<const CORNERS: usize> {
     fn met(self, shape: &SharedShape, ahead: f64) -> Option<Contact>;
     fn shares_at(self, at: Vector) -> Option<[f32; CORNERS]>;
+}
+
+impl fmt::Debug for Nearby {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Nearby")
+            .field("pose", &self.pose)
+            .field("velocity", &self.velocity)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PartialEq for Nearby {

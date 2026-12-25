@@ -12,8 +12,10 @@ use rayon::prelude::*;
 
 use super::{
     Clump, Mesh, Model, NoSuchVariant, read_levels, read_polishes, read_seepings, read_sheens,
-    read_slots, read_what_each_is_said_to_be, write_levels, write_polishes, write_seepings,
-    write_sheens, write_slots, write_what_each_is_said_to_be,
+    read_slots, read_what_each_is_said_to_be,
+    skulls::{read_skulls, write_skulls},
+    write_levels, write_polishes, write_seepings, write_sheens, write_slots,
+    write_what_each_is_said_to_be,
 };
 use crate::{
     clusters::{
@@ -695,6 +697,12 @@ pub fn with_nothing_polished(before: &[u8]) -> Result<Vec<u8>> {
     with_none_of(NO_MATERIAL_HAS_A_COAT_OR_A_GRAIN, before)
 }
 
+pub fn with_no_head_measured(before: &[u8]) -> Result<Vec<u8>> {
+    const NO_HEAD_IS_MEASURED: u32 = 0;
+
+    with_none_of(NO_HEAD_IS_MEASURED, before)
+}
+
 fn all_first_then_each<T: Copy>(of: &[Vec<T>]) -> Vec<(usize, usize, T)> {
     let first = of
         .iter()
@@ -788,6 +796,7 @@ impl Model {
         write_sheens(&mut writer, &self.materials);
         write_seepings(&mut writer, &self.materials);
         write_polishes(&mut writer, &self.materials);
+        write_skulls(&mut writer, &self.rig.skulls);
 
         let (whole, streams) = writer.with_its_streams();
 
@@ -1055,6 +1064,7 @@ impl Paged {
         read_sheens(&mut reader, &mut head.materials)?;
         read_seepings(&mut reader, &mut head.materials)?;
         read_polishes(&mut reader, &mut head.materials)?;
+        Arc::make_mut(&mut head.rig).skulls = read_skulls(&mut reader)?;
         reader.end()?;
 
         let mut pages: Vec<Option<Arc<Pages>>> = vec![None; head.all_meshes().count()];

@@ -96,6 +96,14 @@ pub struct Rig {
     pub clips: Vec<Clip>,
     pub morphs: Vec<Morphing>,
     pub dials: Vec<Dial>,
+    pub skulls: Vec<Skull>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Skull {
+    pub joint: u32,
+    pub round: f32,
+    pub reaches: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -420,6 +428,7 @@ impl Rig {
             })?,
             morphs: Vec::new(),
             dials: Vec::new(),
+            skulls: Vec::new(),
         })
     }
 }

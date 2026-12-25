@@ -786,6 +786,7 @@ fn who_goes_and_turns() -> Rig {
         ],
         morphs: Vec::new(),
         dials: Vec::new(),
+        skulls: Vec::new(),
     }
 }
 

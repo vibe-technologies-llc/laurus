@@ -1,9 +1,16 @@
 #[cfg(test)]
 mod tests;
 
+use std::{f64::consts::TAU, mem};
+
 use glam::{DQuat, DVec3, Quat, Vec3};
 
-use crate::cloth::{Blowing, Capsule, Gusts};
+pub use self::apart::{Kin, kept_apart};
+use self::solids::Solids;
+use crate::cloth::{Blowing, Capsule, Gusts, Nearby};
+
+mod apart;
+mod solids;
 
 pub const MOST_BONES_OF_A_TRAIL: usize = 32;
 
@@ -32,6 +39,9 @@ const METRES_ONE_AT_REST_CREEPS: f64 = 1e-6;
 const STEPS_STILL_BEFORE_IT_RESTS: u8 = 20;
 const TURNS_ALL_OF_IT_IS_KEPT_OUT_OVER: usize = 6;
 const LEAST_SHARE_OF_A_BONE_THAT_IS_PUSHED: f64 = 0.25;
+const SHARE_OF_THE_WIND_THAT_FLUTTERS: f64 = 0.6;
+const WAVES_FOR_EACH_OF_ITS_LENGTHS: f64 = 1.5;
+const METRES_THE_SHORTEST_WAVE_IS: f64 = 1.0;
 
 type Bones<T> = [T; MOST_BONES_OF_A_TRAIL];
 
@@ -55,6 +65,9 @@ pub struct Led<'a> {
     pub apart: &'a [f32],
     pub blowing: Blowing,
     pub stream: DVec3,
+    pub flutters_from: f64,
+    pub nearby: &'a [Nearby],
+    pub is_in_a_plane: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,6 +89,9 @@ pub struct Trail {
     sides: Sides,
     has_leapt: bool,
     still_for: u8,
+    were: Vec<DVec3>,
+    still_before: u8,
+    is_not_turned_along: bool,
 }
 
 struct Rod {
@@ -87,6 +103,7 @@ struct Rod {
 
 struct Nearest {
     share: f64,
+    other: f64,
     out: DVec3,
 }
 
@@ -150,6 +167,7 @@ fn nearest_between(bone: [DVec3; 2], limb: [DVec3; 2]) -> Nearest {
 
     Nearest {
         share,
+        other: of_the_limb,
         out: bone[0] + along * share - limb[0] - across * of_the_limb,
     }
 }
@@ -692,6 +710,9 @@ impl Trail {
             sides: Sides::default(),
             has_leapt: false,
             still_for: 0,
+            were: Vec::new(),
+            still_before: 0,
+            is_not_turned_along: false,
         }
     }
 
@@ -767,9 +788,17 @@ impl Trail {
         turned_clear(led, &self.sides, turned)
     }
 
+    pub const fn does_not_turn_along(&mut self) {
+        self.is_not_turned_along = true;
+    }
+
     fn comes_along(&mut self, led: &Led<'_>) -> DVec3 {
         let moved = led.at - self.at;
-        let turns = led.turned * self.turned.inverse();
+        let turns = if mem::take(&mut self.is_not_turned_along) {
+            DQuat::IDENTITY
+        } else {
+            led.turned * self.turned.inverse()
+        };
         let mut went = self
             .went
             .unwrap_or_else(|| self.is_taken_up_going_by(moved, led.seconds));
@@ -826,10 +855,15 @@ impl Trail {
                 / hangs.weighs;
         let mut foretold = [DVec3::ZERO; MOST_BONES_OF_A_TRAIL];
         let mut from = DVec3::ZERO;
+        let flutter = Flutter::of(led);
+        let mut along_it = 0.0;
 
         for (bone, (at, speed)) in lay.iter().zip(&self.speeds).enumerate() {
             let along = (self.ends[bone] - from).normalize_or_zero();
-            let air = gusts.at(at.as_vec3()).as_dvec3() + led.stream;
+
+            along_it += f64::from(led.bones[bone].length());
+
+            let air = gusts.at(at.as_vec3()).as_dvec3() + led.stream + flutter.pushes_at(along_it);
             let slips = air - *speed;
 
             let lengthwise = along * slips.dot(along);
@@ -854,6 +888,10 @@ impl Trail {
         }
 
         let felt = self.comes_along(led);
+
+        self.were = self.ends.clone();
+        self.still_before = self.still_for;
+
         let rod = Rod::of(hangs, led.bones, led.seconds);
         let ends_were = self.ends.clone();
         let mut lay = [DVec3::ZERO; MOST_BONES_OF_A_TRAIL];
@@ -912,6 +950,8 @@ impl Trail {
 
         near.pushes_all_out(led, &self.sides, rod, &mut self.ends);
 
+        let solids = Solids::about(led, hangs.thick, &self.ends, &self.speeds);
+
         let mut thrown = [DVec3::ZERO; MOST_BONES_OF_A_TRAIL];
         let mut turned = DQuat::IDENTITY;
         let mut from = DVec3::ZERO;
@@ -932,6 +972,8 @@ impl Trail {
                 way = DQuat::IDENTITY.slerp(by, hangs.most / angle) * aim;
             }
 
+            way = solids.lays(bone, from, way, long);
+
             self.aims[bone] = aim * long;
             turned = (arc(aim, way) * turned).normalize();
             from += way * long;
@@ -941,6 +983,41 @@ impl Trail {
 
         self.sides.follow(led, &near, &self.ends);
         thrown
+    }
+}
+
+struct Flutter {
+    side: DVec3,
+    speed: f64,
+    wave: f64,
+    whole: f64,
+    gone: f64,
+}
+
+impl Flutter {
+    fn of(led: &Led<'_>) -> Self {
+        let velocity = led.blowing.velocity;
+        let whole: f64 = led.bones.iter().map(|bone| f64::from(bone.length())).sum();
+        let wave = (whole * WAVES_FOR_EACH_OF_ITS_LENGTHS).max(METRES_THE_SHORTEST_WAVE_IS);
+
+        Self {
+            side: velocity.cross(DVec3::Y).try_normalize().unwrap_or(DVec3::X),
+            speed: velocity.length(),
+            wave,
+            whole: whole.max(SHORTEST_BONE),
+            gone: led.blowing.blown.length() / wave + led.flutters_from,
+        }
+    }
+
+    fn pushes_at(&self, along: f64) -> DVec3 {
+        if self.speed == 0.0 {
+            return DVec3::ZERO;
+        }
+
+        let turns = self.gone - along / self.wave;
+        let swings = (TAU * (turns - turns.floor())).sin();
+
+        self.side * (self.speed * SHARE_OF_THE_WIND_THAT_FLUTTERS * swings * along / self.whole)
     }
 }
 

@@ -11,6 +11,8 @@ const SHARE_OF_WHAT_SPREADS_FROM_IT_A_LIMB_IS_ROUND: f32 = 0.6;
 const LEAST_ROUND_AS_A_SHARE_OF_THE_HEIGHT: f32 = 0.03;
 const MOST_ROUND_AS_A_SHARE_OF_THE_HEIGHT: f32 = 0.08;
 const LEAST_HEIGHT: f32 = 0.1;
+const SHARE_OF_THE_LEAST_A_HEAD_REACHES: f32 = 0.25;
+const MOST_A_HEAD_IS_ROUND_AS_A_SHARE_OF_THE_HEIGHT: f32 = 0.2;
 const LEAST_ACROSS_A_HINGE: f32 = 0.1;
 const FRONT: Vec3 = Vec3::Z;
 const LIGHTEST_AS_A_SHARE_OF_WHAT_IT_IS_JOINED_TO: f32 = 1.0 / 3.0;
@@ -326,6 +328,10 @@ pub(super) fn planned(rig: &Rig, said: &[Bone], hangs: &[bool]) -> Vec<Planned> 
 
     for joint in 0..rest.at.len() {
         let said = said_of(joint);
+        let skull = rig
+            .skulls
+            .iter()
+            .find(|skull| skull.joint as usize == joint);
 
         let mut end = rest.end_of(joint);
 
@@ -333,12 +339,17 @@ pub(super) fn planned(rig: &Rig, said: &[Bone], hangs: &[bool]) -> Vec<Planned> 
             let along = rest.along(joint, end);
 
             end = rest.at[joint] + along.try_normalize().unwrap_or(Vec3::Y) * length;
+        } else if let Some(skull) = skull {
+            let up =
+                (skull.reaches - skull.round).max(rest.least * SHARE_OF_THE_LEAST_A_HEAD_REACHES);
+
+            end = rest.at[joint] + Vec3::Y * up;
         }
 
         let length = end.distance(rest.at[joint]);
         let is_a_limb = match said {
             Some(bone) => bone.bends != STIFF,
-            None => !hangs[joint] && rest.may_be_a_limb(joint, length),
+            None => !hangs[joint] && (skull.is_some() || rest.may_be_a_limb(joint, length)),
         };
 
         if !is_a_limb {
@@ -352,6 +363,12 @@ pub(super) fn planned(rig: &Rig, said: &[Bone], hangs: &[bool]) -> Vec<Planned> 
 
         let round = said.and_then(|bone| bone.width).map_or_else(
             || {
+                if let Some(skull) = skull {
+                    return skull
+                        .round
+                        .min(rest.height * MOST_A_HEAD_IS_ROUND_AS_A_SHARE_OF_THE_HEIGHT);
+                }
+
                 (length * SHARE_OF_ITS_LENGTH_A_LIMB_IS_ROUND)
                     .max(rest.spread_of(joint, end) * SHARE_OF_WHAT_SPREADS_FROM_IT_A_LIMB_IS_ROUND)
                     .clamp(

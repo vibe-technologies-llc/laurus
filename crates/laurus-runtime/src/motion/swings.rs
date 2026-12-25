@@ -16,8 +16,8 @@ use bevy_ecs::{
 use glam::{Affine3A, DAffine3, DQuat, DVec3, Quat, Vec3};
 use laurus_core::span;
 use laurus_physics::{
-    Blowing, Bulk, Capsule, Contour, Led, Trail, Trailed, Trails, apart_at_rest, blown_through_at,
-    leaps, winds_laid_out,
+    Blowing, Bulk, Capsule, Contour, Kin, Led, Nearby, Past, Physics, Plane, Trail, Trailed,
+    Trails, apart_at_rest, blown_through_at, kept_apart, leaps, who_walks, winds_laid_out,
 };
 use laurus_scene::{Between, Clock, Id};
 use rayon::prelude::*;
@@ -38,6 +38,9 @@ const NEAREST_ONE_IS_LEFT_ALONE_FROM: f64 = 10.0;
 const SHARE_NEARER_ONE_LEFT_ALONE_COMES_BACK_AT: f64 = 0.9;
 const LONGEST_A_CLIP_IS_LOOKED_AT_IN_PASSING: f32 = 0.25;
 const SHARE_OF_A_SCALE_THAT_IS_ROUNDING: f64 = 1e-4;
+const METRES_OF_THE_MODEL_A_CHAIN_IS_LONGER_THAN_TO_MEET_SOLIDS: f32 = 0.25;
+const METRES_LOOKED_AROUND_A_CHAIN: f64 = 0.5;
+const TURNS_ONE_CHAIN_FLUTTERS_APART_FROM_THE_NEXT: f64 = 0.381_966;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Airs {
@@ -47,8 +50,11 @@ struct Airs {
 
 struct AStep {
     number: f64,
+    is_limp: bool,
     figure: Option<DAffine3>,
     airs: Airs,
+    nearby: Vec<Nearby>,
+    is_in_a_plane: bool,
 }
 
 struct Swung {
@@ -70,6 +76,9 @@ struct Swinging {
     long: f64,
     scale: f64,
     apart: Vec<Vec<f32>>,
+    rests: Vec<Vec<DVec3>>,
+    near: Vec<Nearby>,
+    seed: f64,
     swung: Vec<Swung>,
     waits: Vec<Option<Trailed>>,
     steps: VecDeque<AStep>,
@@ -81,6 +90,7 @@ struct Swinging {
     has_felt_a_step: bool,
     is_told_anew: bool,
     is_left_alone: bool,
+    was_limp: bool,
     looked: Option<Looked>,
 }
 
@@ -102,6 +112,8 @@ struct Within<'a> {
     figure: DAffine3,
     is_limp: bool,
     airs: Airs,
+    nearby: &'a [Nearby],
+    is_in_a_plane: bool,
 }
 
 struct Way {
@@ -220,7 +232,13 @@ impl Way {
         }
     }
 
-    fn led<'a>(&'a self, limbs: &'a [Capsule], apart: &'a [f32], airs: &Airs) -> Led<'a> {
+    fn led<'a>(
+        &'a self,
+        limbs: &'a [Capsule],
+        apart: &'a [f32],
+        within: &Within<'a>,
+        (flutters_from, nearby): (f64, &'a [Nearby]),
+    ) -> Led<'a> {
         Led {
             seconds: STEP.as_secs_f64(),
             at: self.at,
@@ -228,10 +246,38 @@ impl Way {
             bones: &self.bones,
             limbs,
             apart,
-            blowing: airs.blowing,
-            stream: airs.stream,
+            blowing: within.airs.blowing,
+            stream: within.airs.stream,
+            flutters_from,
+            nearby,
+            is_in_a_plane: within.is_in_a_plane,
         }
     }
+
+    fn joints(&self) -> Vec<DVec3> {
+        std::iter::once(self.at)
+            .chain(self.bones.iter().scan(self.at, |from, along| {
+                *from += along.as_dvec3();
+
+                Some(*from)
+            }))
+            .collect()
+    }
+}
+
+fn seed_of(world: &World, figure: Entity) -> f64 {
+    let Some(id) = world.get::<Id>(figure) else {
+        return 0.0;
+    };
+
+    let mixed = id
+        .to_string()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |mixed, byte| {
+            (mixed ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+
+    (mixed >> 11) as f64 / (1_u64 << 53) as f64
 }
 
 fn limbs_within(limbs: &[Limb], within: &Within<'_>) -> Vec<Capsule> {
@@ -281,6 +327,9 @@ impl Swinging {
             long: f64::from(long),
             scale: 0.0,
             apart: Vec::new(),
+            rests: Vec::new(),
+            near: Vec::new(),
+            seed: seed_of(world, figure),
             swung,
             waits: Vec::new(),
             steps: VecDeque::new(),
@@ -292,6 +341,7 @@ impl Swinging {
             has_felt_a_step: false,
             is_told_anew: true,
             is_left_alone: false,
+            was_limp: false,
             looked: None,
             chains,
         }
@@ -309,21 +359,24 @@ impl Swinging {
             figure: DAffine3::from_scale(DVec3::splat(scale)),
             is_limp: false,
             airs: Airs::default(),
+            nearby: &[],
+            is_in_a_plane: false,
         };
         let limbs = limbs_within(&self.limbs, &within);
+        let ways: Vec<Way> = (0..self.chains.strands.len())
+            .map(|strand| Way::of(&self.chains, strand, &within, &Moved::NOWHERE))
+            .collect();
 
-        self.apart = self
-            .chains
-            .strands
+        self.apart = ways
             .iter()
-            .enumerate()
-            .map(|(strand, of)| {
-                let way = Way::of(&self.chains, strand, &within, &Moved::NOWHERE);
+            .zip(&self.chains.strands)
+            .map(|(way, of)| {
                 let thick = self.chains.said[of.said].trails(scale).thick;
 
                 apart_at_rest(way.at, &way.bones, &limbs, thick)
             })
             .collect();
+        self.rests = ways.iter().map(Way::joints).collect();
         self.scale = scale;
     }
 
@@ -348,8 +401,10 @@ impl Swinging {
         let limbs = limbs_within(&self.limbs, within);
         let facing = turned(&within.figure).as_quat();
         let mut moved: Vec<Moved> = Vec::new();
+        let mut ways: Vec<Option<Way>> = Vec::new();
 
         for (strand, of) in self.chains.strands.iter().enumerate() {
+            let meets = self.meets(strand, within.is_limp);
             let stood = &within.stood;
             let swing = &self.chains.said[of.said];
             let swung = &mut self.swung[strand];
@@ -359,6 +414,7 @@ impl Swinging {
 
             if is_led || swing.share <= 0.0 {
                 *swung = Swung::still(of.bones.len());
+                ways.push(None);
 
                 let turns = vec![begins.turned; of.bones.len()];
 
@@ -370,7 +426,15 @@ impl Swinging {
 
             let trails = swing.trails(self.scale);
             let way = Way::of(&self.chains, strand, within, &begins);
-            let led = way.led(&limbs, &self.apart[strand], &within.airs);
+            let led = way.led(
+                &limbs,
+                &self.apart[strand],
+                within,
+                (
+                    self.seed + strand as f64 * TURNS_ONE_CHAIN_FLUTTERS_APART_FROM_THE_NEXT,
+                    if meets { within.nearby } else { &[] },
+                ),
+            );
 
             let seen = Seen {
                 facing,
@@ -420,13 +484,98 @@ impl Swinging {
                 is,
                 trail: Some(trail),
             };
+            ways.push(Some(way));
 
             self.chains
                 .moves(strand, stood, &begins, &turns, &mut moved);
         }
 
+        if self.are_kept_apart(&ways) {
+            self.lays_out(within, goes, &ways);
+        }
+
         self.felt_at = within.figure;
         self.is_told_anew = false;
+    }
+
+    fn meets(&self, strand: usize, is_limp: bool) -> bool {
+        let swing = &self.chains.said[self.chains.strands[strand].said];
+
+        swing.meets_solids
+            && swing.share > 0.0
+            && (is_limp
+                || self.chains.how_long(strand)
+                    > METRES_OF_THE_MODEL_A_CHAIN_IS_LONGER_THAN_TO_MEET_SOLIDS)
+    }
+
+    fn are_kept_apart(&mut self, ways: &[Option<Way>]) -> bool {
+        let scale = self.scale;
+        let chains = &self.chains;
+
+        let mut kin: Vec<Kin<'_>> = self
+            .swung
+            .iter_mut()
+            .zip(ways)
+            .zip(&self.rests)
+            .zip(&chains.strands)
+            .filter_map(|(((swung, way), rests), of)| {
+                let swing = &chains.said[of.said];
+
+                Some(Kin {
+                    trail: swung.trail.as_mut().filter(|_| swing.apart)?,
+                    hangs: swing.trails(scale),
+                    bones: &way.as_ref()?.bones,
+                    rests,
+                })
+            })
+            .collect();
+
+        if kin.len() < 2 {
+            return false;
+        }
+
+        kept_apart(&mut kin, STEP.as_secs_f64());
+
+        true
+    }
+
+    fn lays_out(&mut self, within: &Within<'_>, goes: Goes, ways: &[Option<Way>]) {
+        let facing = turned(&within.figure).as_quat();
+        let mut moved: Vec<Moved> = Vec::new();
+
+        for (strand, way) in ways.iter().enumerate() {
+            let stood = &within.stood;
+            let begins = self.chains.begins(strand, &moved);
+            let swung = &mut self.swung[strand];
+
+            let Some((way, trail)) = way.as_ref().zip(swung.trail.as_ref()) else {
+                let turns = vec![begins.turned; self.chains.strands[strand].bones.len()];
+
+                self.chains
+                    .moves(strand, stood, &begins, &turns, &mut moved);
+
+                continue;
+            };
+
+            let seen = Seen {
+                facing,
+                begins: begins.turned,
+            };
+            let turns: Vec<Quat> = trail
+                .turns(&way.bones)
+                .into_iter()
+                .map(|turned| seen.in_the_model(turned))
+                .collect();
+
+            swung.is = self.chains.bends(strand, stood, &begins, &turns);
+
+            if goes != Goes::AStep {
+                swung.was.clone_from(&swung.is);
+            }
+
+            self.chains
+                .moves(strand, stood, &begins, &turns, &mut moved);
+        }
     }
 
     fn is_at_rest(&self) -> bool {
@@ -463,6 +612,8 @@ impl Swinging {
             figure: now.figure,
             is_limp: now.is_limp,
             airs: Airs::default(),
+            nearby: &[],
+            is_in_a_plane: false,
         };
         let has_hung = !self.waits.is_empty();
 
@@ -477,7 +628,18 @@ impl Swinging {
             },
         );
         self.waits.clear();
+        self.was_limp = now.is_limp;
         self.has_felt_a_step = has_hung;
+    }
+
+    fn is_turned_under_what_hangs(&mut self) {
+        for trail in self
+            .swung
+            .iter_mut()
+            .filter_map(|swung| swung.trail.as_mut())
+        {
+            trail.does_not_turn_along();
+        }
     }
 
     fn feels(&mut self, step: &AStep, now: &Now, (was, is): (&[Affine3A], &[Affine3A])) {
@@ -487,6 +649,9 @@ impl Swinging {
         } else {
             1.0
         };
+        let is_of_another_stance = step.is_limp != now.is_limp;
+
+        let share = if is_of_another_stance { 0.0 } else { share };
         let within = Within {
             stood: Stood {
                 was,
@@ -496,9 +661,15 @@ impl Swinging {
             figure: step
                 .figure
                 .unwrap_or_else(|| between(&self.figure, &now.figure, share)),
-            is_limp: now.is_limp,
+            is_limp: step.is_limp,
             airs: step.airs,
+            nearby: &step.nearby,
+            is_in_a_plane: step.is_in_a_plane,
         };
+
+        if mem::replace(&mut self.was_limp, step.is_limp) != step.is_limp {
+            self.is_turned_under_what_hangs();
+        }
 
         if !mem::replace(&mut self.has_felt_a_step, true) && !step.airs.are_still() {
             self.goes(&within, Goes::ToRest);
@@ -509,12 +680,14 @@ impl Swinging {
         let nothing_moves_it = was == is
             && within.figure == self.felt_at
             && step.airs.are_still()
+            && step.nearby == self.near
             && self.is_at_rest();
 
         if nothing_moves_it {
             self.stays_as_it_is();
         } else {
             self.goes(&within, Goes::AStep);
+            self.near.clone_from(&step.nearby);
         }
     }
 
@@ -573,6 +746,8 @@ impl Swinging {
             figure: now.figure,
             is_limp: now.is_limp,
             airs: Airs::default(),
+            nearby: &[],
+            is_in_a_plane: false,
         };
         let limbs = limbs_within(&self.limbs, &within);
         let facing = turned(&now.figure).as_quat();
@@ -599,7 +774,7 @@ impl Swinging {
                 .map(|turned| seen.in_the_world(turned))
                 .collect();
             let way = Way::of(&self.chains, strand, &within, begins);
-            let led = way.led(&limbs, &self.apart[strand], &within.airs);
+            let led = way.led(&limbs, &self.apart[strand], &within, (0.0, &[]));
 
             let bends = trail
                 .turned_clear_of_limbs(&led, &turns)
@@ -685,8 +860,11 @@ impl Swinging {
         self.steps = steps
             .map(|number| AStep {
                 number: number as f64,
+                is_limp: now.is_limp,
                 figure: Some(figure),
                 airs: Airs::default(),
+                nearby: Vec::new(),
+                is_in_a_plane: false,
             })
             .collect();
         self.follows(&now, stands)
@@ -732,6 +910,48 @@ impl Swings {
     }
 }
 
+fn what_is_near(world: &World, figure: Entity, truly: &DAffine3) -> Vec<Nearby> {
+    let Some((swinging, posture)) = world
+        .get::<Swings>(figure)
+        .and_then(|swings| swings.0.as_deref())
+        .zip(world.get::<Posture>(figure))
+    else {
+        return Vec::new();
+    };
+
+    if posture.settled().len() != swinging.chains.rest().len() {
+        return Vec::new();
+    }
+
+    let stood = Stood::still(posture.settled());
+    let scale = scale_of(truly);
+    let is_limp = posture.is_limp();
+
+    let region = (0..swinging.chains.strands.len())
+        .filter(|strand| swinging.meets(*strand, is_limp))
+        .map(|strand| {
+            let swing = &swinging.chains.said[swinging.chains.strands[strand].said];
+            let begins = swinging.chains.begins_at(strand, &stood);
+
+            let at = truly.transform_point3(begins.as_dvec3());
+            let reaches = f64::from(swinging.chains.how_long(strand) + swing.thick) * scale
+                + METRES_LOOKED_AROUND_A_CHAIN;
+
+            [at - reaches, at + reaches]
+        })
+        .reduce(|[least, most], [low, high]| [least.min(low), most.max(high)]);
+    let Some(region) = region else {
+        return Vec::new();
+    };
+    let carrier = who_walks(world, figure).unwrap_or(figure);
+
+    world
+        .resource::<Physics>()
+        .nearby(region, Past::default(), |owner| {
+            it_and_all_above(world, owner).any(|above| above == carrier)
+        })
+}
+
 pub fn swings_feel_a_step(world: &mut World) {
     let mut figures = world.query_filtered::<(Entity, &Swings), Without<Afar>>();
 
@@ -753,6 +973,7 @@ pub fn swings_feel_a_step(world: &mut World) {
     let number = (world.resource::<Clock>().steps + 1) as f64;
     let blowing = world.resource::<Blows>().blowing();
     let winds = winds_laid_out(world);
+    let is_in_a_plane = Plane::of_the_world(world).is_some();
 
     for entity in figures {
         let truly = framed(&stands_now(world, entity));
@@ -770,6 +991,7 @@ pub fn swings_feel_a_step(world: &mut World) {
 
         let step = AStep {
             number,
+            is_limp: world.get::<Posture>(entity).is_some_and(Posture::is_limp),
             figure: is_led_by_steps.then_some(truly),
             airs: Airs {
                 blowing: Blowing {
@@ -778,6 +1000,8 @@ pub fn swings_feel_a_step(world: &mut World) {
                 },
                 stream,
             },
+            nearby: what_is_near(world, entity, &truly),
+            is_in_a_plane,
         };
 
         if let Some(mut swings) = world.get_mut::<Swings>(entity)
@@ -1050,6 +1274,8 @@ pub(crate) fn what_swings_of(world: &World, entity: Entity) -> Option<[Vec<Bulk>
         figure: framed,
         is_limp: false,
         airs: Airs::default(),
+        nearby: &[],
+        is_in_a_plane: false,
     };
     let thick = said.trails(scale_of(&framed)).thick;
 

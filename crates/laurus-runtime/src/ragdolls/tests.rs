@@ -213,7 +213,7 @@ fn a_figure_with_no_word_of_its_bones_is_jointed_at_its_knees_and_elbows_by_thei
 
     assert_eq!(limbs[0], "hips");
     assert!(
-        !limbs.contains(&"head") && !limbs.contains(&"left toes"),
+        limbs.contains(&"head") && !limbs.contains(&"left toes"),
         "{limbs:?}"
     );
     assert!(
@@ -249,6 +249,32 @@ fn a_figure_with_no_word_of_its_bones_is_jointed_at_its_knees_and_elbows_by_thei
     assert!((head.round - 0.11).abs() < 1e-6);
     assert!((head.reaches.length() - 0.2).abs() < 1e-5);
     assert!(plan.iter().all(|limb| named(limb.joint) != "left hand"));
+}
+
+#[test]
+fn a_head_is_as_wide_as_the_skin_about_it_unless_a_bone_says_how_wide() {
+    let rig = figure();
+
+    let [skull] = &rig.skulls[..] else {
+        panic!("one head, not {}", rig.skulls.len());
+    };
+    let round = |said: &[Bone]| {
+        planned(&rig, said, &vec![false; rig.joints.len()])
+            .into_iter()
+            .find(|limb| limb.joint == skull.joint as usize)
+            .expect("a head")
+            .round
+    };
+    let wide = Bone {
+        joint: rig.joints[skull.joint as usize].name.clone(),
+        width: Some(0.5),
+        ..Bone::default()
+    };
+
+    assert_eq!(rig.joints[skull.joint as usize].name, "head");
+    assert!((0.05..0.3).contains(&skull.round), "{}", skull.round);
+    assert!((round(&[]) - skull.round).abs() < 1e-6);
+    assert!((round(&[wide]) - 0.25).abs() < 1e-6);
 }
 
 #[test]

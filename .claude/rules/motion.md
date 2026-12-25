@@ -244,8 +244,9 @@ A `swing` child names a joint; it and all below (or `to`) lag behind the clips a
 - **A root that leaps takes the chain along** (`leaps`: a change of going or a turn past a radian no body makes), only one
   step in a row, so a quick halt is felt over a few. It is at rest from the first frame and costs a comparison unmoved.
 - **It is kept out of the limbs**, the ragdoll's capsules (`limbs_of`), at each step and again in the shown pose
-  (`turned_clear_of_limbs`). A bone modelled inside one gets no deeper (`apart_at_rest`). Give a head a `bone` of its width
-  under long hair. **What swings is no limb** (`all_below`) unless a `bone` names it.
+  (`turned_clear_of_limbs`). A bone modelled inside one gets no deeper (`apart_at_rest`). A head's limb is as wide as the
+  skin about it (`Skull`, measured by the cook); a `bone` that says a `width` wins. **What swings is no limb** (`all_below`)
+  unless a `bone` names it.
 - **It keeps to the side of a limb it lay on** (`Sides`, by bone and limb): a limb that has come past the middle of a bone in one step
   pushes it back the way it came from. The whole chain is pushed out at once (`pushes_all_out`), so that one between two others
   gives way along all its length and not at the last bone alone. This holds as far as the limbs leave room between them; one
@@ -254,10 +255,22 @@ A `swing` child names a joint; it and all below (or `to`) lag behind the clips a
   chain wedged between chest and arm would be shot over the shoulder.
 - **Air holds it** by `thick`, `drag` and speed: the scene's wind and shelter (`physics.md`, *Shelter from the wind*) and a
   flowing `fluid` lighter than water (`blown_through_at`).
+- **A steady wind makes it flutter** (`Flutter`): a push across the wind that runs down the chain as a wave of
+  `WAVES_FOR_EACH_OF_ITS_LENGTHS` of its length, told from the wind that has gone by (`blown`) and the figure's id, so every
+  frame rate and a save agree. Heavy or stiff ones barely move; still air moves nothing.
+- **It lies over what is solid** (`trailing/solids.rs`, the meeting cloth uses), without friction, where `meets_solids`
+  (on unless said) and the chain is over `METRES_OF_THE_MODEL_A_CHAIN_IS_LONGER_THAN_TO_MEET_SOLIDS` of the model or its
+  figure lies limp: a strap of a hand's length is not looked for, hair and scarves are. What the walker of its figure owns is
+  not met; the limbs are all it keeps off there. Looked for once a step (`what_is_near`), and only about figures that are
+  not left alone.
+- **Chains that say `apart` keep clear of one another** by the sum of how thick they are (`kept_apart`), or as near as they
+  were modelled; at most `MOST_PAIRS_KEPT_APART` pairs, nearest first. None by default.
+- **A step taken before the figure went limp or rose is shown with the pose of then**, and the figure's turn then moves no
+  chain (`does_not_turn_along`): the body does not turn, only the frame it is told in.
 - **Past `LENGTHS_ONE_IS_SEEN_TO_SWING_FROM` or behind the eyes it is left alone**, keeping its bends.
 - **A save keeps it** (`swings`, `Hung`); the network tells nothing. In the editor it swings while a clip goes on, not when
-  scrubbed or shown alone, with no wind.
-- **It meets no ground, solid, water or other chain**, so long hair of a limp figure sinks into the floor.
+  scrubbed or shown alone, with no wind: an editor's still shows cloth as modelled too (`cloth.md`).
+- **It meets no water.** Cloth has no water behaviour to take the numbers from.
 - A hundred running figures cost 0.3 ms a frame more with a ponytail each, a cape each 6.5
   (`what_swinging_costs_beside_a_cape_and_in_a_hundred_figures`).
 

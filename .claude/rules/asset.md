@@ -62,6 +62,8 @@ what the two share is vocabulary in `laurus-core`.
 - Factors stay in their written primaries (BT.709 for glTF); the shader converts the product (`color.md`).
 - A model's `Rig` is joints (each after its parent), skins and clips. With a skin, clip or morph every node is a joint, else the
   rig is empty. A placing `Follows` nothing, a joint or a skin.
+- A head's width and height are measured from the corners it holds most (`Skull`, `measures_its_skulls`), at
+  `SHARE_OF_THE_CORNERS_WITHIN_ITS_WIDTH`, so a stray corner does not widen it; a model cooked before has none.
 - `Rig::stands` blends clips by share against rest, so clips fade from rest and unmoved joints stay. `bends` gives skin matrices.
 - Unnamed clips are `clip N`; bad times or too few keys are `UnevenClip`. A skinned placing's `rows` are its first joint at rest
   (for solids); drawing uses the pose alone.

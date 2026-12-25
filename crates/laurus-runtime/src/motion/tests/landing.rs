@@ -119,6 +119,7 @@ pub(crate) fn vaulting() -> Rig {
         ],
         morphs: Vec::new(),
         dials: Vec::new(),
+        skulls: Vec::new(),
     }
 }
 

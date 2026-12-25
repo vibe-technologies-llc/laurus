@@ -84,6 +84,7 @@ fn sliding() -> Rig {
         ],
         morphs: vec![morphing("smile", 0.0), morphing("frown", 0.25)],
         dials: Vec::new(),
+        skulls: Vec::new(),
     }
 }
 
