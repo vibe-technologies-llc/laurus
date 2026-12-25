@@ -431,11 +431,10 @@ impl Teller<'_> {
             Term::Place => Some((1, vec![Piece::Says("place".to_owned())])),
 
             Term::Properties => {
-                if page.said(word + 1) == "." {
+                if let Some(property) = part {
                     let line = page.line_of(word);
-                    let property = Rc::clone(&page.words.each[word + 2].says);
 
-                    Some(self.refers_to_a_property(frame, fragment, &property, line)?)
+                    Some(self.refers_to_a_property(frame, fragment, property, line)?)
                 } else {
                     let properties: Vec<Rc<str>> = frame.properties.keys().cloned().collect();
 

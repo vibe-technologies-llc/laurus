@@ -9,6 +9,8 @@ use std::{
     rc::Rc,
 };
 
+#[cfg(test)]
+use super::Accounted;
 use super::{
     ReadAsNodes, Written,
     report::{Kept, Lines, NotUntold, Report, Why},
@@ -85,6 +87,9 @@ pub struct Mark {
     count: usize,
     groups: usize,
     reads: usize,
+    told: usize,
+    ran: usize,
+    never_run: usize,
 }
 
 pub struct Teller<'a> {
@@ -95,7 +100,8 @@ pub struct Teller<'a> {
     pub count: usize,
     work: usize,
     pub calls: Vec<Rc<str>>,
-    pub told: BTreeSet<(usize, usize)>,
+    pub told: Vec<(usize, usize)>,
+    pub ran: Vec<(usize, usize)>,
     pub used: BTreeSet<Rc<str>>,
 }
 
@@ -132,7 +138,8 @@ impl<'a> Teller<'a> {
             count: 0,
             work: 0,
             calls: Vec::new(),
-            told: BTreeSet::new(),
+            told: Vec::new(),
+            ran: Vec::new(),
             used: BTreeSet::new(),
         }
     }
@@ -158,6 +165,9 @@ impl<'a> Teller<'a> {
             count: self.count,
             groups: frame.groups.len(),
             reads: frame.reads.len(),
+            told: self.told.len(),
+            ran: self.ran.len(),
+            never_run: self.report.never_run.len(),
         }
     }
 
@@ -168,12 +178,30 @@ impl<'a> Teller<'a> {
 
         frame.groups.truncate(mark.groups);
         frame.reads.truncate(mark.reads);
+        self.told.truncate(mark.told);
+        self.ran.truncate(mark.ran);
+        self.report.never_run.truncate(mark.never_run);
         self.report.kept.truncate(mark.kept);
         self.count = mark.count;
     }
 
     pub fn has_kept_since(&self, mark: &Mark) -> bool {
         self.report.kept.len() > mark.kept
+    }
+
+    pub fn tells(&mut self, frame: &Frame, mark: &Mark, span: Span) {
+        let page = self.page(frame);
+        let lines = page.lines_of(span);
+
+        let is_kept_here = self.report.kept[mark.kept..].iter().any(|kept| {
+            kept.file == page.name
+                && kept.lines.first <= lines.last
+                && lines.first <= kept.lines.last
+        });
+
+        if !is_kept_here {
+            self.told.push((frame.page, span.from));
+        }
     }
 
     pub fn keeps(&mut self, frame: &Frame, span: Span, why: Why) {
@@ -307,14 +335,28 @@ impl Teller<'_> {
         });
         self.report.kept.dedup();
 
-        let told = self.told.len();
+        self.report
+            .never_run
+            .sort_by_key(|(file, lines)| (file.clone(), lines.first, lines.last));
+        self.report.never_run.dedup();
 
-        self.report.told_as_nodes = if self.report.is_one_piece { 0 } else { told };
+        let told: BTreeSet<(usize, usize)> = self.told.into_iter().collect();
+
+        self.report.told_as_nodes = if self.report.is_one_piece {
+            0
+        } else {
+            told.len()
+        };
 
         ReadAsNodes {
             nodes,
             values,
             report: self.report,
+            #[cfg(test)]
+            accounted: Accounted {
+                told,
+                ran: self.ran.into_iter().collect(),
+            },
         }
     }
 }

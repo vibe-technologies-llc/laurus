@@ -18,6 +18,9 @@ pub enum Why {
     TakesARemainder,
     Swizzles,
     MakesTwoNumbers,
+    ChangesWithinAnExpression,
+    WritesWhatItIsGiven,
+    ShadowsAName,
     IsOfAKindNoWireCarries(String),
     RaisesWhatMayBeBelowNothing,
     TakesTheRootOfWhatMayBeBelowNothing,
@@ -42,6 +45,7 @@ pub struct Report {
     pub renamed: Vec<(String, String)>,
     pub comments: Vec<Kept>,
     pub never_called: Vec<(String, Lines)>,
+    pub never_run: Vec<(String, Lines)>,
     pub is_one_piece: bool,
 }
 
@@ -119,6 +123,17 @@ impl fmt::Display for Why {
             Self::TakesARemainder => formatter.write_str("no node takes that remainder"),
             Self::Swizzles => formatter.write_str("no node takes those parts together"),
             Self::MakesTwoNumbers => formatter.write_str("no node puts two numbers together"),
+
+            Self::ChangesWithinAnExpression => {
+                formatter.write_str("it changes something while working something else out")
+            }
+
+            Self::WritesWhatItIsGiven => formatter.write_str("it writes what it is given"),
+
+            Self::ShadowsAName => {
+                formatter.write_str("it gives a name within that already stands outside")
+            }
+
             Self::IsOfAKindNoWireCarries(kind) => write!(formatter, "no wire carries {kind}"),
 
             Self::RaisesWhatMayBeBelowNothing => {
@@ -191,6 +206,10 @@ impl Report {
                 "{said}; the comment in {}, {}, is not on the canvas",
                 comment.file, comment.lines
             );
+        }
+
+        for (file, lines) in &self.never_run {
+            said = format!("{said}; {file}, {lines}, never runs and is not on the canvas");
         }
 
         for (name, lines) in &self.never_called {

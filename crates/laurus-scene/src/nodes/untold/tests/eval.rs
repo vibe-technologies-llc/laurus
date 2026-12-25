@@ -1,22 +1,52 @@
+mod vocabulary;
+
 use std::collections::BTreeMap;
 
 use glam::{Vec2, Vec3};
 
 use crate::nodes::{
-    Met,
-    by_hand::{celled, grained, noise, scattered, smoothstep},
+    Met, Written,
     untold::{
         shelf::Shelf,
         terms::Ty,
-        tree::{Does, Expr, Function, Of, Said, Stmt},
+        tree::{Declared, Does, Expr, Function, Of, Said, Stmt, Struct},
     },
 };
+
+const SURFACE_FIELDS: [(&str, Option<&str>); 19] = [
+    ("colour", None),
+    ("metal", None),
+    ("roughness", None),
+    ("reflectance", None),
+    ("occlusion", None),
+    ("normal", None),
+    ("glow", None),
+    ("alpha", None),
+    ("letsThrough", None),
+    ("sheen", None),
+    ("sheenRoughness", Some("sheen")),
+    ("seeps", None),
+    ("seepsMillimetres", Some("seeps")),
+    ("seepsForward", Some("seeps")),
+    ("coat", None),
+    ("coatRoughness", Some("coat")),
+    ("coatNormal", Some("coat")),
+    ("grain", None),
+    ("grainAlong", Some("grain")),
+];
+
+const MOST_ROUNDS: usize = 4096;
+const MOST_WITHIN: usize = 64;
+const OWN_OPENS: &str = "    struct Own";
+const OWN_CLOSES: &str = "    };";
 
 #[derive(Clone, Debug)]
 pub enum Held {
     Numbers { of: Vec<f32>, is_whole: bool },
     Record(BTreeMap<String, Held>),
     Place(Box<Met>),
+    Picture(String),
+    Many(Vec<Held>),
 }
 
 pub type Evaluated<T> = Result<T, String>;
@@ -55,6 +85,26 @@ fn two(vector: Vec2) -> Held {
     float(vector.to_array().to_vec())
 }
 
+fn flag(is_so: bool) -> Held {
+    one(f32::from(u8::from(is_so)))
+}
+
+fn record<const COUNT: usize>(fields: [(&str, Held); COUNT]) -> Held {
+    Held::Record(
+        fields
+            .into_iter()
+            .map(|(name, held)| (name.to_owned(), held))
+            .collect(),
+    )
+}
+
+fn lane_of(letter: char) -> Evaluated<usize> {
+    "xyzw"
+        .find(letter)
+        .or_else(|| "rgba".find(letter))
+        .ok_or_else(|| format!("no lane {letter}"))
+}
+
 impl Held {
     fn numbers(&self) -> Evaluated<&[f32]> {
         match self {
@@ -72,6 +122,17 @@ impl Held {
         let at = |part: usize| numbers.get(part).copied().unwrap_or(numbers[0]);
 
         Ok(Vec3::new(at(0), at(1), at(2)))
+    }
+
+    fn pair(&self) -> Evaluated<Vec2> {
+        Ok(self.vector()?.truncate())
+    }
+
+    fn field(&self, name: &str) -> Evaluated<&Held> {
+        match self {
+            Self::Record(fields) => fields.get(name).ok_or_else(|| format!("no {name}")),
+            held => Err(format!("{held:?} has no {name}")),
+        }
     }
 
     fn is_whole(&self) -> bool {
@@ -97,22 +158,6 @@ fn each(held: &[Held], does: impl Fn(&[f32]) -> f32) -> Evaluated<Held> {
     ))
 }
 
-fn surface(met: &Met) -> BTreeMap<String, Held> {
-    [
-        ("colour", three(Vec3::splat(0.5))),
-        ("metal", one(0.0)),
-        ("roughness", one(0.6)),
-        ("reflectance", one(0.04)),
-        ("occlusion", one(1.0)),
-        ("normal", three(met.normal)),
-        ("glow", three(Vec3::ZERO)),
-        ("alpha", one(1.0)),
-    ]
-    .into_iter()
-    .map(|(name, held)| (name.to_owned(), held))
-    .collect()
-}
-
 fn widened(held: Held, ty: &Ty) -> Evaluated<Held> {
     let Held::Numbers { of, .. } = &held else {
         return Ok(held);
@@ -135,11 +180,20 @@ fn widened(held: Held, ty: &Ty) -> Evaluated<Held> {
     })
 }
 
-struct Frame {
-    scopes: Vec<BTreeMap<String, Held>>,
+enum Flow {
+    Falls,
+    Breaks,
+    Continues,
+    Returns(Option<Held>),
 }
 
-impl Frame {
+struct Frame<'a> {
+    scopes: Vec<BTreeMap<String, Held>>,
+    own: Option<&'a Shelf>,
+    within: usize,
+}
+
+impl Frame<'_> {
     fn find(&self, name: &str) -> Option<&Held> {
         self.scopes.iter().rev().find_map(|scope| scope.get(name))
     }
@@ -158,11 +212,139 @@ impl Frame {
     }
 }
 
-pub struct Evaluator<'a> {
-    pub shelf: &'a Shelf,
+pub struct Run {
+    shelf: Shelf,
+    own: BTreeMap<String, Shelf>,
 }
 
-impl Evaluator<'_> {
+impl Run {
+    pub fn of(texts: &[(&str, &str)]) -> Self {
+        let mut own = BTreeMap::new();
+        let mut lifted = Vec::new();
+
+        for (name, says) in texts {
+            lifted.push((*name, lifts_what_is_its_own(says, &mut own)));
+        }
+
+        let texts: Vec<(&str, &str)> = lifted
+            .iter()
+            .map(|(name, says)| (*name, says.as_str()))
+            .collect();
+
+        Self {
+            shelf: shelf_of(&texts),
+            own,
+        }
+    }
+
+    pub fn evaluator(&self) -> Evaluator<'_> {
+        Evaluator {
+            shelf: &self.shelf,
+            own: &self.own,
+        }
+    }
+}
+
+fn lifts_what_is_its_own(says: &str, own: &mut BTreeMap<String, Shelf>) -> String {
+    let mut kept = String::new();
+    let mut function = String::new();
+    let mut lines = says.lines();
+
+    while let Some(line) = lines.next() {
+        if !line.starts_with(' ')
+            && let Some((before, _)) = line.split_once('(')
+        {
+            function = before.rsplit(' ').next().unwrap_or_default().to_owned();
+        }
+
+        if line == OWN_OPENS {
+            let within: String = lines
+                .by_ref()
+                .skip(1)
+                .take_while(|line| *line != OWN_CLOSES)
+                .map(|line| format!("{line}\n").replace("Own.", ""))
+                .collect();
+
+            own.insert(function.clone(), shelf_of(&[("own.slang", &within)]));
+            continue;
+        }
+
+        kept.push_str(&line.replace("Own.", ""));
+        kept.push('\n');
+    }
+
+    kept
+}
+
+fn shelf_of(texts: &[(&str, &str)]) -> Shelf {
+    let written: Vec<_> = texts
+        .iter()
+        .map(|(name, says)| Written { name, says })
+        .collect();
+
+    Shelf::read(&written).unwrap_or_else(|why| panic!("{why}: {texts:?}"))
+}
+
+pub struct Evaluator<'a> {
+    shelf: &'a Shelf,
+    own: &'a BTreeMap<String, Shelf>,
+}
+
+impl<'a> Evaluator<'a> {
+    fn structure(&self, own: Option<&'a Shelf>, name: &str) -> Option<&'a Struct> {
+        own.and_then(|own| own.structure(name))
+            .or_else(|| self.shelf.structure(name))
+    }
+
+    fn unset(&self, own: Option<&'a Shelf>, of: &str, within: usize) -> Evaluated<Held> {
+        if within > MOST_WITHIN {
+            return Err(format!("{of} holds itself"));
+        }
+
+        let ty = Ty::named(of);
+
+        if ty.width().is_some() {
+            return widened(one(0.0), &ty);
+        }
+
+        match ty {
+            Ty::Surface => Ok(vocabulary::surfaced()),
+            Ty::Picture => Ok(Held::Picture(String::new())),
+
+            Ty::Struct(name) => {
+                let found = self
+                    .structure(own, &name)
+                    .ok_or_else(|| format!("no {name}"))?;
+                let mut fields = BTreeMap::new();
+
+                for field in &found.fields {
+                    fields.insert(
+                        field.name.to_string(),
+                        self.unset(own, &field.of, within + 1)?,
+                    );
+                }
+
+                Ok(Held::Record(fields))
+            }
+
+            Ty::Properties => {
+                let found = self.structure(own, "Properties").ok_or("no Properties")?;
+                let mut fields = BTreeMap::new();
+
+                for field in &found.fields {
+                    fields.insert(
+                        field.name.to_string(),
+                        self.unset(own, &field.of, within + 1)?,
+                    );
+                }
+
+                Ok(Held::Record(fields))
+            }
+
+            _ => Err(format!("{of} is not run here")),
+        }
+    }
+
     fn properties(&self) -> Evaluated<Held> {
         let mut fields = BTreeMap::new();
 
@@ -194,6 +376,17 @@ impl Evaluator<'_> {
                     "Number" | "Switch" => held = Some(one(numbers[0])),
                     "Colour" => held = Some(float(numbers[..3].to_vec())),
 
+                    "Picture" => {
+                        held = Some(Held::Picture(
+                            field
+                                .name
+                                .chars()
+                                .filter(char::is_ascii_alphanumeric)
+                                .collect::<String>()
+                                .to_lowercase(),
+                        ));
+                    }
+
                     "Shared" => {
                         held = attribute.says.iter().find_map(|said| match said {
                             Said::Words(words) => shared_numbers(words).map(float),
@@ -213,23 +406,59 @@ impl Evaluator<'_> {
         Ok(Held::Record(fields))
     }
 
-    fn function(&self, name: &str, many: usize) -> Option<&Function> {
-        self.shelf
-            .functions
-            .get(name)?
-            .iter()
-            .map(|at| self.shelf.function(*at))
-            .find(|function| function.takes.len() == many)
+    fn function(
+        &self,
+        own: Option<&'a Shelf>,
+        name: &str,
+        given: &[Held],
+    ) -> Option<(&'a Function, Option<&'a Shelf>)> {
+        let found = |shelf: &'a Shelf| {
+            let many = shelf
+                .functions
+                .get(name)?
+                .iter()
+                .map(|at| shelf.function(*at))
+                .filter(|function| function.takes.len() == given.len());
+            let fits = |function: &&Function| {
+                function.takes.iter().zip(given).all(|(parameter, held)| {
+                    match (Ty::named(&parameter.of).width(), held) {
+                        (Some(wide), Held::Numbers { of, .. }) => usize::from(wide) == of.len(),
+                        _ => true,
+                    }
+                })
+            };
+
+            many.clone().find(fits).or_else(|| many.clone().next())
+        };
+
+        own.and_then(|shelf| Some((found(shelf)?, Some(shelf))))
+            .or_else(|| Some((found(self.shelf)?, self.own.get(name))))
+    }
+
+    fn surface(&self, met: &Met) -> Evaluated<Held> {
+        let given = [Held::Place(Box::new(*met)), self.properties()?];
+        let (function, own) = self
+            .function(None, "surfaceAt", &given)
+            .ok_or("no surfaceAt")?;
+        let mut frame = Frame {
+            scopes: vec![BTreeMap::new()],
+            own,
+            within: 0,
+        };
+
+        for (parameter, held) in function.takes.iter().zip(given) {
+            frame.declares(&parameter.name, held);
+        }
+
+        match self.body(&mut frame, &function.body)? {
+            Flow::Returns(Some(surface)) => Ok(surface),
+            _ => Err("surfaceAt gives no surface".to_owned()),
+        }
     }
 
     pub fn surface_at(&self, met: &Met) -> Evaluated<[f32; 12]> {
-        let function = self.function("surfaceAt", 2).ok_or("no surfaceAt")?;
-        let given = vec![Held::Place(Box::new(*met)), self.properties()?];
-
-        let Held::Record(surface) = self.runs(function, given)? else {
-            return Err("surfaceAt gives no surface".to_owned());
-        };
-        let of = |name: &str| surface.get(name).ok_or_else(|| format!("no {name}"));
+        let surface = self.surface(met)?;
+        let of = |name: &str| surface.field(name);
         let colour = of("colour")?.vector()?;
         let normal = of("normal")?.vector()?;
 
@@ -249,9 +478,43 @@ impl Evaluator<'_> {
         ])
     }
 
-    fn runs(&self, function: &Function, given: Vec<Held>) -> Evaluated<Held> {
+    pub fn whole_surface_at(&self, met: &Met) -> Evaluated<Vec<(&'static str, Vec<f32>)>> {
+        let surface = self.surface(met)?;
+        let mut found = Vec::new();
+
+        for (name, only_with) in SURFACE_FIELDS {
+            let is_seen = match only_with {
+                Some(with) => surface
+                    .field(with)?
+                    .numbers()?
+                    .iter()
+                    .any(|part| *part != 0.0),
+                None => true,
+            };
+
+            if is_seen {
+                found.push((name, surface.field(name)?.numbers()?.to_vec()));
+            }
+        }
+
+        Ok(found)
+    }
+
+    fn runs(
+        &self,
+        function: &'a Function,
+        own: Option<&'a Shelf>,
+        given: Vec<Held>,
+        within: usize,
+    ) -> Evaluated<(Held, Vec<(usize, Held)>)> {
+        if within > MOST_WITHIN {
+            return Err(format!("{} calls too deep", function.name));
+        }
+
         let mut frame = Frame {
             scopes: vec![BTreeMap::new()],
+            own,
+            within,
         };
 
         for (parameter, held) in function.takes.iter().zip(given) {
@@ -260,73 +523,179 @@ impl Evaluator<'_> {
             frame.declares(&parameter.name, held);
         }
 
-        let returned = self
-            .body(&mut frame, &function.body)?
-            .ok_or("returns nothing")?;
+        let returned = match self.body(&mut frame, &function.body)? {
+            Flow::Returns(Some(returned)) => widened(returned, &Ty::named(&function.gives))?,
+            _ if &*function.gives == "void" => one(0.0),
+            _ => return Err(format!("{} returns nothing", function.name)),
+        };
+        let written = function
+            .takes
+            .iter()
+            .enumerate()
+            .filter(|(_, parameter)| parameter.is_written)
+            .filter_map(|(at, parameter)| Some((at, frame.find(&parameter.name)?.clone())))
+            .collect();
 
-        widened(returned, &Ty::named(&function.gives))
+        Ok((returned, written))
     }
 
-    fn body(&self, frame: &mut Frame, body: &[Stmt]) -> Evaluated<Option<Held>> {
+    fn within(&self, frame: &mut Frame<'a>, body: &[Stmt]) -> Evaluated<Flow> {
+        frame.scopes.push(BTreeMap::new());
+
+        let flow = self.body(frame, body);
+
+        frame.scopes.pop();
+
+        flow
+    }
+
+    fn body(&self, frame: &mut Frame<'a>, body: &[Stmt]) -> Evaluated<Flow> {
         for stmt in body {
-            match &stmt.is {
-                Does::Declares { of, each } => {
-                    for declared in each {
-                        let ty = Ty::named(of);
-                        let held = match &declared.begins {
-                            Some(begins) => widened(self.value(frame, begins)?, &ty)?,
-                            None => one(0.0),
-                        };
-
-                        frame.declares(&declared.name, held);
-                    }
-                }
-
-                Does::Assigns { way, into, value } => {
-                    let value = self.value(frame, value)?;
-                    let value = if &**way == "=" {
-                        value
-                    } else {
-                        let current = self.value(frame, into)?;
-
-                        self.binary(way.trim_end_matches('='), current, value)?
-                    };
-
-                    self.writes(frame, into, value)?;
-                }
-
-                Does::Returns(Some(value)) => return Ok(Some(self.value(frame, value)?)),
-
-                Does::If {
-                    when,
-                    then,
-                    otherwise,
-                } => {
-                    let taken = if self.value(frame, when)?.first()? > 0.5 {
-                        then
-                    } else {
-                        otherwise
-                    };
-
-                    frame.scopes.push(BTreeMap::new());
-
-                    let returned = self.body(frame, taken)?;
-
-                    frame.scopes.pop();
-
-                    if returned.is_some() {
-                        return Ok(returned);
-                    }
-                }
-
-                other => return Err(format!("{other:?} is not run here")),
+            match self.statement(frame, stmt)? {
+                Flow::Falls => {}
+                flow => return Ok(flow),
             }
         }
 
-        Ok(None)
+        Ok(Flow::Falls)
     }
 
-    fn writes(&self, frame: &mut Frame, into: &Expr, value: Held) -> Evaluated<()> {
+    fn declares(&self, frame: &mut Frame<'a>, of: &str, declared: &Declared) -> Evaluated<()> {
+        let held = match &declared.begins {
+            Some(begins) => widened(self.value(frame, begins)?, &Ty::named(of))?,
+            None => self.unset(frame.own, of, 0)?,
+        };
+
+        frame.declares(&declared.name, held);
+
+        Ok(())
+    }
+
+    fn statement(&self, frame: &mut Frame<'a>, stmt: &Stmt) -> Evaluated<Flow> {
+        match &stmt.is {
+            Does::Declares { of, each } => {
+                for declared in each {
+                    self.declares(frame, of, declared)?;
+                }
+            }
+
+            Does::Assigns { way, into, value } => {
+                self.assigns(frame, way, into, value)?;
+            }
+
+            Does::Evaluates(expr) => {
+                self.value(frame, expr)?;
+            }
+
+            Does::Returns(value) => {
+                let value = match value {
+                    Some(value) => Some(self.value(frame, value)?),
+                    None => None,
+                };
+
+                return Ok(Flow::Returns(value));
+            }
+
+            Does::If {
+                when,
+                then,
+                otherwise,
+            } => {
+                let taken = if self.value(frame, when)?.first()? != 0.0 {
+                    then
+                } else {
+                    otherwise
+                };
+
+                return self.within(frame, taken);
+            }
+
+            Does::Block(body) => return self.within(frame, body),
+
+            Does::Loops {
+                begins,
+                while_,
+                steps,
+                body,
+                checks_after,
+            } => {
+                frame.scopes.push(BTreeMap::new());
+
+                let flow = self.loops(frame, begins, (while_.as_ref(), *checks_after), steps, body);
+
+                frame.scopes.pop();
+
+                return flow;
+            }
+
+            Does::Jumps(jumps) => match &**jumps {
+                "break" => return Ok(Flow::Breaks),
+                "continue" => return Ok(Flow::Continues),
+                other => return Err(format!("{other} is not run here")),
+            },
+
+            Does::Unknown => return Err(format!("a statement at {:?} is not read", stmt.span)),
+        }
+
+        Ok(Flow::Falls)
+    }
+
+    fn loops(
+        &self,
+        frame: &mut Frame<'a>,
+        begins: &[Stmt],
+        (while_, checks_after): (Option<&Expr>, bool),
+        steps: &[Stmt],
+        body: &[Stmt],
+    ) -> Evaluated<Flow> {
+        for stmt in begins {
+            self.statement(frame, stmt)?;
+        }
+
+        for round in 0..MOST_ROUNDS {
+            if (!checks_after || round > 0)
+                && let Some(while_) = while_
+                && self.value(frame, while_)?.first()? == 0.0
+            {
+                return Ok(Flow::Falls);
+            }
+
+            match self.within(frame, body)? {
+                Flow::Falls | Flow::Continues => {}
+                Flow::Breaks => return Ok(Flow::Falls),
+                flow @ Flow::Returns(_) => return Ok(flow),
+            }
+
+            for stmt in steps {
+                self.statement(frame, stmt)?;
+            }
+        }
+
+        Err("a loop that does not end".to_owned())
+    }
+
+    fn assigns(
+        &self,
+        frame: &mut Frame<'a>,
+        way: &str,
+        into: &Expr,
+        value: &Expr,
+    ) -> Evaluated<Held> {
+        let value = self.value(frame, value)?;
+        let value = if way == "=" {
+            value
+        } else {
+            let current = self.value(frame, into)?;
+
+            self.binary(way.trim_end_matches('='), current, value)?
+        };
+
+        self.writes(frame, into, value.clone())?;
+
+        Ok(value)
+    }
+
+    fn writes(&self, frame: &mut Frame<'a>, into: &Expr, value: Held) -> Evaluated<()> {
         match &into.is {
             Of::Name(name) => {
                 let current = frame.find_mut(name).ok_or("writes what is not there")?;
@@ -368,14 +737,34 @@ impl Evaluator<'_> {
                         let given = value.numbers()?;
 
                         for (nth, letter) in part.chars().enumerate() {
-                            let lane = "xyzw".find(letter).or_else(|| "rgba".find(letter));
-                            let lane = lane.ok_or("no such lane")?;
+                            let lane = lane_of(letter)?;
 
-                            of[lane] = given.get(nth).copied().unwrap_or(given[0]);
+                            *of.get_mut(lane).ok_or("no such lane")? =
+                                given.get(nth).copied().unwrap_or(given[0]);
                         }
                     }
 
-                    Held::Place(_) => return Err("a place is not written".to_owned()),
+                    Held::Place(met) if &**part == "spot" => {
+                        met.spot = value.field("at")?.pair()?;
+                    }
+
+                    _ => return Err(format!("{part} is not written here")),
+                }
+
+                self.writes(frame, of, base)
+            }
+
+            Of::Index(of, at) => {
+                let at = self.value(frame, at)?.first()? as usize;
+                let mut base = self.value(frame, of)?;
+
+                match &mut base {
+                    Held::Numbers { of, .. } => {
+                        *of.get_mut(at).ok_or("no such lane")? = value.first()?;
+                    }
+
+                    Held::Many(each) => *each.get_mut(at).ok_or("beyond its end")? = value,
+                    _ => return Err("written where nothing is counted".to_owned()),
                 }
 
                 self.writes(frame, of, base)
@@ -405,8 +794,12 @@ impl Evaluator<'_> {
             ">" => each(&pair, |of| f32::from(u8::from(of[0] > of[1])))?,
             "<=" => each(&pair, |of| f32::from(u8::from(of[0] <= of[1])))?,
             ">=" => each(&pair, |of| f32::from(u8::from(of[0] >= of[1])))?,
-            "&&" => each(&pair, |of| f32::from(u8::from(of[0] > 0.5 && of[1] > 0.5)))?,
-            "||" => each(&pair, |of| f32::from(u8::from(of[0] > 0.5 || of[1] > 0.5)))?,
+            "&&" => each(&pair, |of| {
+                f32::from(u8::from(of[0] != 0.0 && of[1] != 0.0))
+            })?,
+            "||" => each(&pair, |of| {
+                f32::from(u8::from(of[0] != 0.0 || of[1] != 0.0))
+            })?,
             other => return Err(format!("{other} is not run here")),
         };
         let numbers = held.numbers()?.to_vec();
@@ -417,7 +810,7 @@ impl Evaluator<'_> {
         })
     }
 
-    fn value(&self, frame: &mut Frame, expr: &Expr) -> Evaluated<Held> {
+    fn value(&self, frame: &mut Frame<'a>, expr: &Expr) -> Evaluated<Held> {
         match &expr.is {
             Of::Number {
                 value, is_whole, ..
@@ -426,19 +819,20 @@ impl Evaluator<'_> {
                 is_whole: *is_whole,
             }),
 
-            Of::Flag(flag) => Ok(one(f32::from(u8::from(*flag)))),
+            Of::Flag(is_so) => Ok(flag(*is_so)),
 
             Of::Name(name) => {
                 if let Some(held) = frame.find(name) {
                     return Ok(held.clone());
                 }
 
-                let at = self
-                    .shelf
-                    .constants
-                    .get(&**name)
+                let (shelf, at) = frame
+                    .own
+                    .and_then(|own| Some((own, *own.constants.get(&**name)?)))
+                    .or_else(|| Some((self.shelf, *self.shelf.constants.get(&**name)?)))
                     .ok_or_else(|| format!("{name} is not there"))?;
-                let constant = &self.shelf.pages[at.page].tree.constants[at.nth];
+
+                let constant = &shelf.pages[at.page].tree.constants[at.nth];
                 let held = self.value(frame, &constant.value)?;
 
                 widened(held, &Ty::named(&constant.of))
@@ -447,7 +841,43 @@ impl Evaluator<'_> {
             Of::Member(of, part) => {
                 let base = self.value(frame, of)?;
 
-                self.part(&base, part)
+                vocabulary::part(&base, part)
+            }
+
+            Of::Index(of, at) => {
+                let base = self.value(frame, of)?;
+                let at = self.value(frame, at)?.first()? as usize;
+
+                match base {
+                    Held::Numbers { of, is_whole } => Ok(Held::Numbers {
+                        of: vec![*of.get(at).ok_or("no such lane")?],
+                        is_whole,
+                    }),
+                    Held::Many(each) => each
+                        .get(at)
+                        .cloned()
+                        .ok_or_else(|| "beyond its end".to_owned()),
+                    _ => Err("nothing is counted here".to_owned()),
+                }
+            }
+
+            Of::Many { each, .. } => Ok(Held::Many(
+                each.iter()
+                    .map(|one| self.value(frame, one))
+                    .collect::<Result<_, _>>()?,
+            )),
+
+            Of::Unary(way, of) if &**way == "++" || &**way == "--" => {
+                let before = self.value(frame, of)?;
+                let after = self.binary(&way[..1], before.clone(), whole(1.0))?;
+
+                self.writes(frame, of, after)?;
+
+                if expr.span.from == of.span.from {
+                    Ok(before)
+                } else {
+                    self.value(frame, of)
+                }
             }
 
             Of::Unary(way, of) => {
@@ -461,7 +891,7 @@ impl Evaluator<'_> {
                         Ok(Held::Numbers { of, is_whole })
                     }
 
-                    "!" => each(&[held], |of| f32::from(u8::from(of[0] <= 0.5))),
+                    "!" => each(&[held], |of| f32::from(u8::from(of[0] == 0.0))),
                     "+" => Ok(held),
                     other => Err(format!("{other} is not run here")),
                 }
@@ -475,13 +905,32 @@ impl Evaluator<'_> {
 
             Of::Binary(way, left, right) => {
                 let left = self.value(frame, left)?;
+
+                if let (true, Held::Numbers { of, .. }) = (matches!(&**way, "&&" | "||"), &left)
+                    && of.len() == 1
+                    && (of[0] != 0.0) == (&**way == "||")
+                {
+                    return Ok(flag(&**way == "||"));
+                }
+
                 let right = self.value(frame, right)?;
 
                 self.binary(way, left, right)
             }
 
             Of::Choice(when, then, otherwise) => {
-                let taken = if self.value(frame, when)?.first()? > 0.5 {
+                let when = self.value(frame, when)?;
+
+                if when.numbers()?.len() > 1 {
+                    let then = self.value(frame, then)?;
+                    let otherwise = self.value(frame, otherwise)?;
+
+                    return each(&[when, then, otherwise], |of| {
+                        if of[0] != 0.0 { of[1] } else { of[2] }
+                    });
+                }
+
+                let taken = if when.first()? != 0.0 {
                     then
                 } else {
                     otherwise
@@ -490,92 +939,37 @@ impl Evaluator<'_> {
                 self.value(frame, taken)
             }
 
+            Of::Assigns(way, into, value) => self.assigns(frame, way, into, value),
             Of::Call(called, arguments) => self.call(frame, called, arguments),
-
-            other => Err(format!("{other:?} is not run here")),
         }
     }
 
-    fn part(&self, base: &Held, part: &str) -> Evaluated<Held> {
-        match base {
-            Held::Record(fields) => fields
-                .get(part)
-                .cloned()
-                .ok_or_else(|| format!("no {part}")),
-
-            Held::Place(met) => Ok(match part {
-                "spot" => Held::Record(BTreeMap::from([("at".to_owned(), two(met.spot))])),
-                "world" => three(met.world),
-                "normal" => three(met.normal),
-                "fromTheEye" => three(met.from_the_eye),
-                "seconds" => one(met.seconds),
-                "thing" => whole(met.thing as f32),
-                other => return Err(format!("place.{other} is not run here")),
-            }),
-
-            Held::Numbers { of, is_whole } => {
-                let mut found = Vec::new();
-
-                for letter in part.chars() {
-                    let lane = "xyzw".find(letter).or_else(|| "rgba".find(letter));
-                    let lane = lane.ok_or("no such lane")?;
-
-                    found.push(of.get(lane).copied().unwrap_or(of[0]));
-                }
-
-                Ok(Held::Numbers {
-                    of: found,
-                    is_whole: *is_whole,
-                })
-            }
-        }
-    }
-
-    fn call(&self, frame: &mut Frame, called: &Expr, arguments: &[Expr]) -> Evaluated<Held> {
-        if let Of::Member(of, method) = &called.is {
-            let Held::Place(met) = self.value(frame, of)? else {
-                return Err(format!("{method} of what is no place"));
-            };
-
-            return match (&**method, arguments) {
-                ("own", []) => Ok(three(met.own)),
-                ("varied", []) => Ok(three(met.own + (met.thing % 97) as f32 * 1.7)),
-                ("metresAcross", []) => Ok(one(met.across)),
-                ("chance", []) => Ok(one(scattered(Vec3::new(
-                    (met.thing % 8191) as f32,
-                    7.0,
-                    3.0,
-                )))),
-
-                ("stepped", [side]) => {
-                    let side = self.value(frame, side)?.first()? as usize;
-
-                    Ok(Held::Place(Box::new(met.stepped(side))))
-                }
-
-                ("raisedBy", [here, right, down, deep]) => {
-                    let mut number = |expr| self.value(frame, expr)?.first();
-
-                    let heights = [number(here)?, number(right)?, number(down)?];
-
-                    Ok(three(met.raised(heights, number(deep)?)))
-                }
-
-                ("tint", []) => Ok(float(met.tint.to_vec())),
-                (other, _) => Err(format!("place.{other}() is not run here")),
-            };
-        }
-
-        let Of::Name(name) = &called.is else {
-            return Err("what is called is not run here".to_owned());
+    fn call(&self, frame: &mut Frame<'a>, called: &Expr, arguments: &[Expr]) -> Evaluated<Held> {
+        let receiver = match &called.is {
+            Of::Member(of, method) => Some((self.value(frame, of)?, method)),
+            _ => None,
         };
         let given: Vec<Held> = arguments
             .iter()
             .map(|argument| self.value(frame, argument))
             .collect::<Result<_, _>>()?;
 
-        if let Some(function) = self.function(name, given.len()) {
-            return self.runs(function, given);
+        if let Some((receiver, method)) = receiver {
+            return vocabulary::method(&receiver, method, &given);
+        }
+
+        let Of::Name(name) = &called.is else {
+            return Err("what is called is not run here".to_owned());
+        };
+
+        if let Some((function, own)) = self.function(frame.own, name, &given) {
+            let (returned, written) = self.runs(function, own, given, frame.within + 1)?;
+
+            for (at, held) in written {
+                self.writes(frame, &arguments[at], held)?;
+            }
+
+            return Ok(returned);
         }
 
         let ty = Ty::named(name);
@@ -590,57 +984,6 @@ impl Evaluator<'_> {
             return widened(float(numbers), &ty);
         }
 
-        let at = |nth: usize| given[nth].first();
-
-        match (&**name, given.len()) {
-            ("Surface", 1) => match &given[0] {
-                Held::Place(met) => Ok(Held::Record(surface(met))),
-                _ => Err("a surface of no place".to_owned()),
-            },
-            ("abs", 1) => each(&given, |of| of[0].abs()),
-            ("saturate", 1) => each(&given, |of| of[0].clamp(0.0, 1.0)),
-            ("floor", 1) => each(&given, |of| of[0].floor()),
-            ("ceil", 1) => each(&given, |of| of[0].ceil()),
-            ("frac", 1) => each(&given, |of| of[0] - of[0].floor()),
-            ("sin", 1) => each(&given, |of| of[0].sin()),
-            ("cos", 1) => each(&given, |of| of[0].cos()),
-            ("sqrt", 1) => each(&given, |of| of[0].sqrt()),
-            ("min", 2) => each(&given, |of| of[0].min(of[1])),
-            ("max", 2) => each(&given, |of| of[0].max(of[1])),
-            ("pow", 2) => each(&given, |of| of[0].powf(of[1])),
-            ("step", 2) => each(&given, |of| f32::from(u8::from(of[1] >= of[0]))),
-            ("fmod", 2) => each(&given, |of| of[0] % of[1]),
-            ("clamp", 3) => each(&given, |of| of[0].max(of[1]).min(of[2])),
-            ("lerp", 3) => each(&given, |of| of[0] + (of[1] - of[0]) * of[2]),
-            ("smoothstep", 3) => each(&given, |of| smoothstep(of[0], of[1], of[2])),
-            ("length", 1) => Ok(one(given[0]
-                .numbers()?
-                .iter()
-                .map(|part| part * part)
-                .sum::<f32>()
-                .sqrt())),
-            ("dot", 2) => Ok(one(given[0]
-                .numbers()?
-                .iter()
-                .zip(given[1].numbers()?)
-                .map(|(a, b)| a * b)
-                .sum())),
-            ("normalize", 1) => Ok(three(given[0].vector()?.normalize_or_zero())),
-            ("scattered", 1) => Ok(one(scattered(given[0].vector()?))),
-            ("noise", 1) => Ok(one(noise(given[0].vector()?))),
-            ("rough", 2) => Ok(one(grained(given[0].vector()?, at(1)? as u32, 0.0))),
-            ("grained", 3) => Ok(one(grained(given[0].vector()?, at(1)? as u32, at(2)?))),
-            ("celled", 1) => Ok(three(celled(given[0].vector()?))),
-            (other, many) => Err(format!("{other} of {many} is not run here")),
-        }
+        vocabulary::call(name, &given)
     }
-}
-
-pub fn shelf_of(texts: &[(&str, &str)]) -> Shelf {
-    let written: Vec<_> = texts
-        .iter()
-        .map(|(name, says)| crate::nodes::Written { name, says })
-        .collect();
-
-    Shelf::read(&written).expect("a text that is read")
 }

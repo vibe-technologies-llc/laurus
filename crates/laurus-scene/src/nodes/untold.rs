@@ -27,6 +27,15 @@ pub struct ReadAsNodes {
     pub nodes: Nodes,
     pub values: Values,
     pub report: Report,
+    #[cfg(test)]
+    pub accounted: Accounted,
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Accounted {
+    pub told: std::collections::BTreeSet<(usize, usize)>,
+    pub ran: std::collections::BTreeSet<(usize, usize)>,
 }
 
 impl Nodes {

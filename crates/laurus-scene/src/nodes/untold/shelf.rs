@@ -106,6 +106,30 @@ impl Shelf {
             .map(|at| &self.pages[at.page].tree.structs[at.nth])
     }
 
+    pub fn has_effect(&self, expr: &Expr) -> bool {
+        let mut found = false;
+
+        each_expression(expr, &mut |expr| match &expr.is {
+            Of::Assigns(..) => found = true,
+            Of::Unary(way, _) if &**way == "++" || &**way == "--" => found = true,
+
+            Of::Call(called, _) => {
+                if let Of::Name(name) = &called.is {
+                    found |= self.functions.get(name).into_iter().flatten().any(|at| {
+                        self.function(*at)
+                            .takes
+                            .iter()
+                            .any(|parameter| parameter.is_written)
+                    });
+                }
+            }
+
+            _ => {}
+        });
+
+        found
+    }
+
     pub fn one_function(&self, name: &str) -> Option<At> {
         match self.functions.get(name)?.as_slice() {
             [at] => Some(*at),

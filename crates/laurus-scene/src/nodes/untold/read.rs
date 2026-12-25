@@ -11,7 +11,7 @@ use super::{
 
 pub const DEEPEST_NESTED: u32 = 96;
 
-const MODIFIERS: [&str; 8] = [
+pub const MODIFIERS: [&str; 8] = [
     "public", "internal", "private", "static", "const", "export", "inline", "precise",
 ];
 const STATEMENT_WORDS: [&str; 6] = ["if", "for", "while", "do", "return", "switch"];

@@ -13,8 +13,11 @@ use crate::{
     nodes::{
         Node, Nodes, Sort, USUAL,
         untold::{
+            read::MODIFIERS,
             report::{NotUntold, Why},
-            shelf::{At, declared_in, each_expression, each_statement, expressions_of, rooted},
+            shelf::{
+                At, Page, declared_in, each_expression, each_statement, expressions_of, rooted,
+            },
             terms::{Term, Ty, Worn},
             text::{Fragment, Piece},
             tree::{Declared, Does, Expr, Function, Of, Span, Stmt},
@@ -59,6 +62,51 @@ fn assigned_in(body: &[Stmt]) -> BTreeSet<Rc<str>> {
     found
 }
 
+fn declares_an_array(page: &Page, stmts: &[Stmt]) -> bool {
+    stmts
+        .iter()
+        .filter(|stmt| stmt.is == Does::Unknown)
+        .any(|stmt| {
+            let mut from = stmt.span.from;
+
+            while MODIFIERS.contains(&page.said(from)) {
+                from += 1;
+            }
+
+            let [first, second, third] = [0, 1, 2].map(|ahead| page.said(from + ahead));
+
+            let is_named_first = second != "[" && third == "[";
+            let is_sized_first = second == "[" && Ty::named(first).width().is_some();
+
+            is_named_first || is_sized_first
+        })
+}
+
+fn shadows(frame: &Frame, stmts: &[Stmt]) -> bool {
+    let mut outer = BTreeSet::new();
+    let mut found = false;
+
+    for stmt in stmts {
+        if let Does::Declares { each, .. } = &stmt.is {
+            outer.extend(each.iter().map(|one| Rc::clone(&one.name)));
+        }
+    }
+
+    for stmt in stmts {
+        each_statement(std::slice::from_ref(stmt), &mut |within| {
+            if !std::ptr::eq(within, stmt)
+                && let Does::Declares { each, .. } = &within.is
+            {
+                found |= each
+                    .iter()
+                    .any(|one| outer.contains(&one.name) || frame.local(&one.name).is_some());
+            }
+        });
+    }
+
+    found
+}
+
 fn is_literal(expr: &Expr) -> bool {
     match &expr.is {
         Of::Number { .. } | Of::Flag(_) => true,
@@ -87,15 +135,17 @@ impl Teller<'_> {
             self.executes(frame, stmt, &assigned)?;
         }
 
+        self.changes_nothing(returned)?;
+
         let gives = Ty::named(&function.gives);
         let mark = self.mark(frame);
         let term = self.term(frame, returned)?;
 
         let term = self.settled(frame, term, &gives)?;
 
-        if !self.has_kept_since(&mark) {
-            self.told.insert((frame.page, last.span.from));
-        }
+        self.tells(frame, &mark, last.span);
+
+        self.ran.push((frame.page, function.span.from));
 
         Ok(term)
     }
@@ -463,6 +513,14 @@ impl Teller<'_> {
         self.sets(frame, into, value)
     }
 
+    fn changes_nothing(&self, expr: &Expr) -> Made<()> {
+        if self.shelf.has_effect(expr) {
+            return soft(Why::ChangesWithinAnExpression);
+        }
+
+        Ok(())
+    }
+
     pub fn executes(
         &mut self,
         frame: &mut Frame,
@@ -470,6 +528,10 @@ impl Teller<'_> {
         assigned: &BTreeSet<Rc<str>>,
     ) -> Made<()> {
         self.works()?;
+
+        for expr in expressions_of(stmt) {
+            self.changes_nothing(expr)?;
+        }
 
         let mark = self.mark(frame);
 
@@ -500,9 +562,7 @@ impl Teller<'_> {
             Does::Evaluates(_) | Does::Unknown => return soft(Why::IsNotUnderstood),
         }
 
-        if !self.has_kept_since(&mark) {
-            self.told.insert((frame.page, stmt.span.from));
-        }
+        self.tells(frame, &mark, stmt.span);
 
         Ok(())
     }
@@ -538,7 +598,13 @@ impl Teller<'_> {
         }
 
         if let Some(numbers) = share.constant() {
-            let taken = if numbers[0] > 0.5 { then } else { otherwise };
+            let (taken, left) = if numbers[0] > 0.5 {
+                (then, otherwise)
+            } else {
+                (otherwise, then)
+            };
+
+            self.never_runs(frame, left);
 
             return self.within(frame, taken, assigned);
         }
@@ -579,6 +645,20 @@ impl Teller<'_> {
         }
 
         Ok(())
+    }
+
+    fn never_runs(&mut self, frame: &Frame, stmts: &[Stmt]) {
+        let (Some(first), Some(last)) = (stmts.first(), stmts.last()) else {
+            return;
+        };
+        let page = self.page(frame);
+
+        let lines = page.lines_of(Span {
+            from: first.span.from,
+            to: last.span.to,
+        });
+
+        self.report.never_run.push((page.name.clone(), lines));
     }
 
     fn merged(
@@ -745,6 +825,15 @@ impl Teller<'_> {
             from: first.span.from,
             to: last.span.to,
         };
+
+        if declares_an_array(self.page(frame), stmts) {
+            return soft(Why::Works("declaring an array"));
+        }
+
+        if shadows(frame, stmts) {
+            return soft(Why::ShadowsAName);
+        }
+
         let (written, mut declared) = self.written_by(frame, stmts);
         let whole: BTreeSet<Rc<str>> = written.iter().map(|(name, _)| Rc::clone(name)).collect();
 
@@ -896,11 +985,69 @@ impl Teller<'_> {
         Ok(frame.nodes)
     }
 
+    fn written_and_handed_whole(&self, frame: &Frame, function: &Function) -> BTreeSet<Rc<str>> {
+        let page = self.page(frame);
+        let words = function.inside.from..function.inside.to;
+
+        if !self.writes_what_it_is_given(function) {
+            return BTreeSet::new();
+        }
+
+        function
+            .takes
+            .iter()
+            .map(|parameter| &parameter.name)
+            .filter(|name| {
+                words
+                    .clone()
+                    .any(|word| page.said(word) == &***name && page.said(word + 1) != ".")
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn writes_what_it_is_given(&self, function: &Function) -> bool {
+        let mut written = assigned_in(&function.body);
+
+        each_statement(&function.body, &mut |stmt| {
+            for expr in expressions_of(stmt) {
+                each_expression(expr, &mut |expr| {
+                    let Of::Call(called, arguments) = &expr.is else {
+                        return;
+                    };
+                    let Of::Name(name) = &called.is else {
+                        return;
+                    };
+
+                    for at in self.shelf.functions.get(name).into_iter().flatten() {
+                        for (parameter, argument) in
+                            self.shelf.function(*at).takes.iter().zip(arguments)
+                        {
+                            if parameter.is_written {
+                                written.extend(rooted(argument).cloned());
+                            }
+                        }
+                    }
+                });
+            }
+        });
+
+        function
+            .takes
+            .iter()
+            .any(|parameter| written.contains(&parameter.name))
+    }
+
     pub(super) fn whole_of_it(&mut self) -> Made<(Nodes, crate::material::Values)> {
         let (mut frame, at, values) = self.begun()?;
         let function = self.shelf.function(at);
         let assigned = assigned_in(&function.body);
         let body = &function.body;
+
+        if self.writes_what_it_is_given(function) {
+            return soft(Why::WritesWhatItIsGiven);
+        }
+
         let mut returned = None;
 
         for (nth, stmt) in body.iter().enumerate() {
@@ -910,16 +1057,17 @@ impl Teller<'_> {
 
             let done = if is_the_end {
                 match &stmt.is {
-                    Does::Returns(Some(value)) => self.term(&mut frame, value).and_then(|term| {
-                        let term = self.settled(&mut frame, term, &Ty::Surface)?;
+                    Does::Returns(Some(value)) => self
+                        .changes_nothing(value)
+                        .and_then(|()| self.term(&mut frame, value))
+                        .and_then(|term| {
+                            let term = self.settled(&mut frame, term, &Ty::Surface)?;
 
-                        if !self.has_kept_since(&mark) {
-                            self.told.insert((frame.page, stmt.span.from));
-                        }
+                            self.tells(&frame, &mark, stmt.span);
 
-                        returned = Some(term);
-                        Ok(())
-                    }),
+                            returned = Some(term);
+                            Ok(())
+                        }),
                     _ => soft(Why::ReturnsEarly),
                 }
             } else if is_returning(stmt) {
@@ -960,8 +1108,8 @@ impl Teller<'_> {
 
         declared_in(&function.body, &mut declared);
 
-        let mut fragment =
-            self.gathered(&mut frame, function.inside, (&declared, &BTreeSet::new()))?;
+        let whole = self.written_and_handed_whole(&frame, function);
+        let mut fragment = self.gathered(&mut frame, function.inside, (&declared, &whole))?;
 
         for page in &self.shelf.pages {
             for directive in &page.tree.directives {

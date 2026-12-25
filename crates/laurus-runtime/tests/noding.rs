@@ -10,6 +10,9 @@ use laurus_scene::{
     nodes::{As, Carries, Lent, Making, Met, Node, Nodes, Seen, Sort, Wire, Written, seen_by_hand},
 };
 
+#[path = "../../laurus-scene/src/nodes/untold/tests/halfway.rs"]
+mod halfway;
+
 use crate::{
     gpu_is_skipped,
     staging::{Scratch, gpu, gpu_checking_every_shader_it_uses, shown},
@@ -1401,18 +1404,31 @@ const AWKWARD: [&str; 8] = [
 
 #[test]
 fn what_is_kept_as_code_among_nodes_compiles() {
-    let scratch = Scratch::with_a_scene();
-    let roots = Roots::of(&scratch.path("scene.toml"), None, &scratch.path("nowhere"));
-    let library = laurus_asset::Library::in_folder(scratch.path("library"));
-
-    for body in AWKWARD {
-        let says = format!(
+    let awkward = AWKWARD.iter().map(|body| {
+        format!(
             "import laurus;\n\nstatic const float STEP = 0.25;\n\nstruct Pair\n{{\n    float near;\n    float far;\n}};\n\n\
              struct Properties\n{{\n    [Number(0.3, 0.0, 1.0)]\n    float share;\n}};\n\n\
              float toned(float by, Properties my)\n{{\n    return by * my.share + STEP;\n}}\n\n\
              Surface surfaceAt(Place place, Properties my)\n{{\n    float2 at = place.spot.at;\n    \
              Surface surface = Surface(place);\n\n    {body}\n\n    return surface;\n}}\n"
-        );
+        )
+    });
+    let halfway = halfway::HALFWAY
+        .iter()
+        .chain(halfway::LEFT_OUT)
+        .chain(halfway::CANNOT_RUN.iter().map(|(body, _)| body))
+        .map(|body| halfway::surface_with_helpers(body));
+
+    what_is_read_from_each_compiles(awkward.chain(halfway));
+}
+
+fn what_is_read_from_each_compiles(texts: impl Iterator<Item = String>) {
+    let scratch = Scratch::with_a_scene();
+    let roots = Roots::of(&scratch.path("scene.toml"), None, &scratch.path("nowhere"));
+    let library = laurus_asset::Library::in_folder(scratch.path("library"));
+    let mut failed = Vec::new();
+
+    for says in texts {
         let read = Nodes::untold(
             &[Written {
                 name: "surface.slang",
@@ -1434,11 +1450,15 @@ fn what_is_kept_as_code_among_nodes_compiles() {
             &library,
         );
 
-        assert!(
-            looked.found.is_ok(),
-            "{body}: {:?}\n{}",
-            looked.messages,
-            told.text
-        );
+        if looked.found.is_err() {
+            failed.push(format!("{says}\n{:?}\n{}", looked.messages, told.text));
+        }
     }
+
+    assert!(
+        failed.is_empty(),
+        "{}: {}",
+        failed.len(),
+        failed.join("\n\n")
+    );
 }

@@ -1,9 +1,16 @@
 mod eval;
+mod halfway;
 
 use glam::{Vec2, Vec3};
 
-use self::eval::{Evaluator, shared_numbers, shelf_of};
-use super::{NotUntold, ReadAsNodes, Why, Written};
+use self::{
+    eval::{Run, shared_numbers},
+    halfway::{CANNOT_RUN, HALFWAY, LEFT_OUT, surface_with_helpers},
+};
+use super::{
+    Lines, NotUntold, ReadAsNodes, Why, Written,
+    shelf::{Shelf, each_statement},
+};
 use crate::{
     id::Id,
     material::{MaterialFile, Values},
@@ -111,20 +118,63 @@ fn places() -> Vec<Met> {
         .collect()
 }
 
-fn read_of(text: &str, values: &Values) -> ReadAsNodes {
-    let mut texts = vec![Written {
-        name: "surface.slang",
-        says: text,
-    }];
+fn texts_of(text: &str) -> Vec<(&str, &str)> {
+    let mut texts = vec![("surface.slang", text)];
 
     if text.contains("import grain;") {
-        texts.push(Written {
-            name: "grain.slang",
-            says: GRAIN,
-        });
+        texts.push(("grain.slang", GRAIN));
     }
 
+    texts
+}
+
+fn read_of(text: &str, values: &Values) -> ReadAsNodes {
+    let texts: Vec<_> = texts_of(text)
+        .into_iter()
+        .map(|(name, says)| Written { name, says })
+        .collect();
+
     Nodes::untold(&texts, values).expect("nodes of the text")
+}
+
+fn told_of(nodes: &Nodes) -> String {
+    nodes.told(As::Read).expect("told").text
+}
+
+fn difference(one: &str, other: &str) -> Result<Option<String>, String> {
+    let [one, other] = [one, other].map(|text| Run::of(&texts_of(text)));
+
+    for (at, met) in places().iter().enumerate() {
+        let one = one.evaluator().whole_surface_at(met)?;
+        let other = other.evaluator().whole_surface_at(met)?;
+
+        if one.len() != other.len() {
+            return Ok(Some(format!("place {at}: {one:?} and {other:?}")));
+        }
+
+        for ((field, one), (_, other)) in one.iter().zip(&other) {
+            let is_alike = one.len() == other.len()
+                && one.iter().zip(other).all(|(a, b)| {
+                    a == b || (a - b).abs() <= 1e-4 * a.abs().max(1.0) || (a.is_nan() && b.is_nan())
+                });
+
+            if !is_alike {
+                return Ok(Some(format!("place {at} {field} is {one:?} and {other:?}")));
+            }
+        }
+    }
+
+    Ok(None)
+}
+
+fn assert_says_the_same(source: &str, nodes: &Nodes, of: &str) {
+    let told = told_of(nodes);
+
+    match difference(source, &told) {
+        Ok(None) => {}
+        Ok(Some(differs)) => panic!("{of}: {differs}\n{told}"),
+        Err(why) => panic!("{of}: {why}\n{told}"),
+    }
 }
 
 fn codes(nodes: &Nodes) -> Vec<String> {
@@ -227,7 +277,6 @@ fn text_told_from_nodes_is_read_back_as_nodes_that_look_the_same() {
     for (name, nodes) in graphs {
         let told = nodes.told(As::Read).expect("told");
         let read = read_of(&told.text, &told.values);
-        let again = read.nodes.told(As::Read).expect("told again");
 
         if codes(&nodes).is_empty() {
             assert!(
@@ -241,7 +290,8 @@ fn text_told_from_nodes_is_read_back_as_nodes_that_look_the_same() {
         }
 
         assert!(!read.report.is_one_piece, "{name}");
-        assert!(!again.text.is_empty(), "{name}");
+
+        assert_says_the_same(&told.text, &read.nodes, &name);
     }
 }
 
@@ -293,50 +343,179 @@ fn what_slang_and_the_nodes_work_out_differently_comes_to_the_same_values() {
     for body in PITFALLS {
         let text = surface_of(body);
         let read = read_of(&text, &Values::default());
-        let shelf = shelf_of(&[("surface.slang", &text)]);
-        let evaluator = Evaluator { shelf: &shelf };
 
-        if !codes(&read.nodes).is_empty() {
-            continue;
+        assert_says_the_same(&text, &read.nodes, body);
+
+        if codes(&read.nodes).is_empty() {
+            let run = Run::of(&texts_of(&text));
+            let by_hand: Vec<_> = places()
+                .iter()
+                .map(|met| run.evaluator().surface_at(met).expect("run by hand"))
+                .collect();
+
+            assert_alike(&by_hand, &worn(&read.nodes), body);
+            in_nodes += 1;
         }
-
-        let by_hand: Vec<_> = places()
-            .iter()
-            .map(|met| evaluator.surface_at(met).expect("run by hand"))
-            .collect();
-
-        assert_alike(&by_hand, &worn(&read.nodes), body);
-        in_nodes += 1;
     }
 
     assert!(in_nodes > 15, "{in_nodes}");
 }
 
 #[test]
-fn a_surface_written_by_hand_that_is_wholly_nodes_looks_the_same() {
+fn a_surface_written_by_hand_says_the_same_as_the_nodes_read_from_it() {
     let mut compared = Vec::new();
 
     for (name, text) in BY_HAND {
-        let Ok(read) = Nodes::untold(&[Written { name, says: text }], &Values::default()) else {
+        let texts: Vec<_> = texts_of(text)
+            .into_iter()
+            .map(|(_, says)| Written { name, says })
+            .collect();
+        let Ok(read) = Nodes::untold(&texts, &Values::default()) else {
             continue;
         };
 
-        if !codes(&read.nodes).is_empty() {
-            continue;
+        assert_says_the_same(text, &read.nodes, name);
+
+        if codes(&read.nodes).is_empty() {
+            let run = Run::of(&texts_of(text));
+            let by_hand: Vec<_> = places()
+                .iter()
+                .map(|met| run.evaluator().surface_at(met).expect("run by hand"))
+                .collect();
+
+            assert_alike(&by_hand, &worn(&read.nodes), name);
         }
 
-        let shelf = shelf_of(&[(name, text)]);
-        let evaluator = Evaluator { shelf: &shelf };
-        let by_hand: Vec<_> = places()
-            .iter()
-            .map(|met| evaluator.surface_at(met).expect("run by hand"))
-            .collect();
-
-        assert_alike(&by_hand, &worn(&read.nodes), name);
         compared.push(name);
     }
 
-    assert!(compared.contains(&"plaster"), "{compared:?}");
+    let read: Vec<_> = BY_HAND
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| *name != "grain")
+        .collect();
+
+    assert_eq!(compared, read);
+}
+
+fn halfway_of(body: &str) -> (String, ReadAsNodes) {
+    let text = surface_with_helpers(body);
+    let read = read_of(&text, &Values::default());
+
+    (text, read)
+}
+
+#[test]
+fn a_statement_that_fails_halfway_leaves_nothing_of_itself_behind() {
+    let mut differ = Vec::new();
+
+    for body in HALFWAY.iter().chain(LEFT_OUT) {
+        let (text, read) = halfway_of(body);
+
+        match difference(&text, &told_of(&read.nodes)) {
+            Ok(None) => {}
+            Ok(Some(differs)) => differ.push(format!("{body}\n{differs}")),
+            Err(why) => differ.push(format!("{body}\n{why}")),
+        }
+    }
+
+    assert!(
+        differ.is_empty(),
+        "{}: {}",
+        differ.len(),
+        differ.join("\n\n")
+    );
+}
+
+#[test]
+fn what_cannot_be_run_here_is_named_and_kept_word_for_word() {
+    for (body, kept) in CANNOT_RUN {
+        let (text, read) = halfway_of(body);
+        let code = codes(&read.nodes).join("\n");
+
+        assert!(difference(&text, &told_of(&read.nodes)).is_err(), "{body}");
+        assert!(code.contains(kept), "{code}");
+    }
+}
+
+fn unaccounted(texts: &[(&str, &str)], read: &ReadAsNodes) -> Vec<String> {
+    let written: Vec<_> = texts
+        .iter()
+        .map(|(name, says)| Written { name, says })
+        .collect();
+    let shelf = Shelf::read(&written).expect("read before");
+    let mut found = Vec::new();
+
+    for (nth, page) in shelf.pages.iter().enumerate() {
+        for function in &page.tree.functions {
+            let is_the_surface = nth == 0 && &*function.name == "surfaceAt";
+
+            if !is_the_surface && !read.accounted.ran.contains(&(nth, function.span.from)) {
+                continue;
+            }
+
+            each_statement(&function.body, &mut |stmt| {
+                let lines = page.lines_of(stmt.span);
+                let meets = |file: &str, other: Lines| {
+                    file == page.name && other.first <= lines.last && lines.first <= other.last
+                };
+                let is_told = read.accounted.told.contains(&(nth, stmt.span.from));
+                let is_said = read
+                    .report
+                    .kept
+                    .iter()
+                    .any(|kept| meets(&kept.file, kept.lines))
+                    || read
+                        .report
+                        .never_run
+                        .iter()
+                        .any(|(file, lines)| meets(file, *lines));
+
+                if !is_told && !is_said {
+                    found.push(format!(
+                        "{} {}: {:?}",
+                        page.name,
+                        lines,
+                        page.says[page.words.each[stmt.span.from].from..]
+                            .lines()
+                            .next()
+                    ));
+                }
+            });
+        }
+    }
+
+    found
+}
+
+#[test]
+fn every_statement_is_told_as_nodes_or_said_in_the_report() {
+    let surfaces = PITFALLS.iter().map(|body| surface_of(body));
+    let halfway = HALFWAY
+        .iter()
+        .chain(LEFT_OUT)
+        .chain(CANNOT_RUN.iter().map(|(body, _)| body))
+        .map(|body| surface_with_helpers(body));
+    let by_hand = BY_HAND
+        .iter()
+        .filter(|(name, _)| *name != "grain")
+        .map(|(_, text)| (*text).to_owned());
+    let told = graphs()
+        .into_iter()
+        .map(|(_, nodes)| told_of(&nodes))
+        .collect::<Vec<_>>();
+    let mut found = Vec::new();
+    let mut ran = 0;
+
+    for text in surfaces.chain(halfway).chain(by_hand).chain(told) {
+        let read = read_of(&text, &Values::default());
+
+        ran += read.accounted.ran.len();
+        found.extend(unaccounted(&texts_of(&text), &read));
+    }
+
+    assert!(found.is_empty(), "{}: {}", found.len(), found.join("\n"));
+    assert!(ran > 0);
 }
 
 fn refused(text: &str) -> NotUntold {

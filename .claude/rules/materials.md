@@ -216,6 +216,13 @@ the nodes* restores, and the text file stays.
   `/`, `pow` and `sqrt` only where the sign is certain, two numbers are never narrowed or made by a node that has no way.
 - **Code holds the smallest stretch that will do**: one expression where its value is carried by a wire, else the statement,
   else the rest of the body where it may return early. The words are those written, names taken as sockets apart.
+- **Nothing is changed or dropped silently.** An expression with an effect (`++`, `--`, an assignment, a call of a
+  function with an `out` or `inout` parameter) is never taken into nodes: its whole statement is code. A surface that
+  writes `place` or `my`, or a kept stretch that gives a name again within, is one node of code. A way a constant
+  condition never takes is named in the report (`never_run`).
+- **The tests hold the text the made nodes tell to the values of the text read**, run by an evaluator of their own
+  (`nodes/untold/tests/eval.rs`); what it cannot run is listed in `CANNOT_RUN`, and every statement of `surfaceAt` and
+  of a function inlined or grouped is either nodes or named in the report.
 - **A code node cannot import**, so the functions, structs and constants it needs are written inside it, in `struct Own`.
   A picture read within such lines cannot be kept and is refused.
 - **What still makes no whole graph is one node of code** (`is_one_piece`), and a graph is read back and told before it is
