@@ -8,7 +8,7 @@ use crate::{
     parts::{Button, Panel, Scrolls, Words},
 };
 
-const FRAMES: u32 = 40;
+const FRAMES: usize = 200;
 const LAYINGS_A_FRAME: u32 = 2;
 
 fn list_of(rows: usize) -> (World, Entity, Vec<Entity>) {
@@ -59,27 +59,29 @@ fn a_frame(interface: &mut Interface, world: &mut World) {
 fn timed(
     interface: &mut Interface,
     world: &mut World,
-    mut changes: impl FnMut(&mut World, u32),
+    mut changes: impl FnMut(&mut World, usize),
 ) -> Duration {
-    let mut spent = Duration::ZERO;
+    let mut spent: Vec<Duration> = (0..FRAMES)
+        .map(|frame| {
+            changes(world, frame);
 
-    for frame in 0..FRAMES {
-        changes(world, frame);
+            let begun = Instant::now();
 
-        let begun = Instant::now();
+            a_frame(interface, world);
 
-        a_frame(interface, world);
+            begun.elapsed()
+        })
+        .collect();
 
-        spent += begun.elapsed();
-    }
+    spent.sort_unstable();
 
-    spent / FRAMES
+    spent[FRAMES / 2]
 }
 
 #[test]
 #[ignore = "it times long lists and prints what a frame of them costs"]
 fn what_a_long_list_costs_a_frame() {
-    for count in [1_000, 10_000, 50_000] {
+    for count in [50, 1_000, 10_000, 50_000] {
         let (mut world, list, rows) = list_of(count);
         let mut interface = Interface::default();
 

@@ -12,7 +12,7 @@ impl Laid {
     pub(super) fn keepers(&self) -> Vec<usize> {
         self.opened()
             .filter(|ordered| {
-                self.shown[ordered.block].panel.keeps_to_itself
+                self.briefly[ordered.block].keeps_to_itself
                     && self.tops[ordered.top].opacity * self.faded[ordered.block] > 0.0
                     && self.lifted != Some(ordered.block)
                     && !self.is_in_a_hint(ordered.block)

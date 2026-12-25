@@ -28,7 +28,7 @@ use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_core::Asks;
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Field, Inked, Interface, PictureId, Pointer, Run, Seen, Sees,
+    Button, Eye as Eyes, Field, Inked, Interface, LeftOut, PictureId, Pointer, Run, Seen, Sees,
     Source as From, Speech, Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
@@ -415,6 +415,14 @@ fn says_what_is_unworn(interface: &mut Interface) {
 }
 
 pub(crate) fn says_what_is_not_said(interface: &mut Interface) {
+    if let Some(LeftOut { blocks, most }) = interface.take_what_is_newly_left_out() {
+        tracing::warn!(
+            blocks,
+            most,
+            "more is of the interface than is laid out; the last rows of the longest lists are left out"
+        );
+    }
+
     for amiss in interface.take_what_is_newly_amiss() {
         tracing::warn!("{amiss}");
     }

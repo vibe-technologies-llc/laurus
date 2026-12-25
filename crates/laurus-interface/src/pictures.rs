@@ -29,6 +29,7 @@ struct Held {
 pub struct Pictures {
     held: BTreeMap<String, (PictureId, Held)>,
     lacking: Vec<Lacking>,
+    revision: u64,
 }
 
 impl Pictures {
@@ -47,6 +48,17 @@ impl Pictures {
         });
     }
 
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn forgets_all(&mut self) {
+        *self = Self {
+            revision: self.revision + 1,
+            ..Self::default()
+        };
+    }
+
     pub fn take_what_is_lacking(&mut self) -> Vec<Lacking> {
         std::mem::take(&mut self.lacking)
     }
@@ -57,6 +69,10 @@ impl Pictures {
 
     pub fn give(&mut self, file: &str, size: [u32; 2]) {
         if let Some((_, held)) = self.held.get_mut(file) {
+            if held.size != Some(size) {
+                self.revision += 1;
+            }
+
             held.size = Some(size);
         }
     }

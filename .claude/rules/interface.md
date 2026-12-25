@@ -48,9 +48,31 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
   as large as content unless `wide`, `high` or `share`; `fills` takes the rest; a panel without a parent panel stands by
   `stands`.
 - `within` and `apart` are all four sides unless `within_across` or `apart_across` say left and right.
-- Layout is arithmetic over blocks (`laid.rs`), redone each time; only shaping is remembered.
+- Layout is arithmetic over blocks (`laid.rs`), redone only where something changed (*What is kept*).
 - Drawing is one list on one `Sheet`; a full sheet starts over larger.
 - What hangs from a prefab top that shows nothing hangs from that top's parent (`held_by`).
+
+## What is kept
+
+`Interface::lays_all_out` keeps what it laid out and gives **bit for bit what laying all out anew gives**: words that are stale
+are worse than a slow list. Each `Interface` keeps its own and nothing of another world (`Gathered::is_of`), so what is loaded,
+gone to or restarted begins with nothing.
+
+- **What may change it is named in three places**:
+  - `Notices` follows the parts by ticks and by which entities stand in each table. `OneRead::of` is handed only the parts
+    `Watched` lists, so a part that is not followed cannot be read.
+  - `ReadBy` and `Gathered` compare what is read beside them: the speech, `Sees`, what is unseen, followed and composed, the
+    answers of `Keys` (no tick follows it, so every name asked is asked again), and ancestors that show nothing (`Climbed`).
+  - `GoesBy::of` takes the `Interface` apart field by field, so a new field does not compile until it is said whether places go
+    by it. Fonts and pictures tell by a `revision`; where labels stand is compared by value, for `Standing` is written untracked.
+- **What differs says how much is done** (`Differs`): nothing, places alone, the size of a block and of all above it, or the tree.
+  A new field of `Shown` does not compile until it is sorted; one that alters which blocks there are or their order is
+  `InTheTree`. The tree is built from what was read, not read again, and sizes go over to it.
+- **Sizes are remembered by the room asked** (`Sizes`), and a panel remembers those of its children (`OfChildren`), so a row that
+  changes is measured alone and the rest move by sums. The room down is part of what was asked only where `heeds_the_room_down`.
+- Block numbers mean nothing in another tree (`with_children_numbered_anew`).
+- `what_is_kept_is_bit_for_bit_what_laying_all_out_anew_gives` plays random runs both ways, and says so where they no longer reach
+  what they are to compare (`Reached`). What a layout newly goes by is added to its changes.
 
 ## Rows that wrap, and grids
 
@@ -309,10 +331,11 @@ A field with `lines` over one (secrets have one):
   game's; rebindable.
 - Open, carried and pointed state is the `Interface`'s, never saved; tapes reproduce it.
 - While editing, asides and hidden pages show when selected (`Interface::looks_into`).
-- **A list costs by its length, scrolled or still**: every row is read from the world, ordered and laid out twice a frame, about
-  2.5 ms at 1000 rows and 30 to 50 ms at 10 000 (`what_a_long_list_costs_a_frame`); drawing skips unseen
-  (`is_scrolled_out_of_sight`). Past `MOST_BLOCKS` entities of the interface the rest are left out, possibly the list itself.
-  So thousands are brought in parts.
+- **A long list needs no bringing in by parts**: at 10 000 rows a frame of two layouts and a draw takes about 0.09 ms still, 1 ms
+  scrolled and 1 ms with a row's words changed (`what_a_long_list_costs_a_frame`), and 5 ms at 50 000; only laying out places
+  still goes by its length. The first layout, a style that changes and a window of another height read or measure every row.
+- **Past `MOST_BLOCKS` entities whole last rows of the longest list are left out** (`left_out`), the screen itself counting as
+  one: a list never goes and leaves its rows loose; warned of once (`LeftOut`).
 
 ## Letters on the screen
 

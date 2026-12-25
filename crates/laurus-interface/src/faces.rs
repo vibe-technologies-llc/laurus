@@ -34,7 +34,7 @@ const LOCALE: &str = "en";
 const MOST_LETTERS: usize = 1 << 16;
 const SMALLEST: f32 = 1.0;
 const LARGEST: f32 = 2000.0;
-const KEPT_UNSEEN_FOR: u64 = 4;
+const KEPT_UNSEEN_FOR: u64 = 16;
 const TOUCHES: f32 = 0.5;
 const FARTHEST_ALONG_A_LINE: i32 = 1 << 24;
 const NO_LETTER: u16 = 0;
@@ -452,6 +452,7 @@ pub struct Faces {
     lacking: BTreeSet<String>,
     shaped: HashMap<Wanted, (Arc<Shaped>, u64)>,
     frame: u64,
+    revision: u64,
 }
 
 impl Default for Faces {
@@ -466,6 +467,7 @@ impl Default for Faces {
             lacking: BTreeSet::new(),
             shaped: HashMap::new(),
             frame: 0,
+            revision: 0,
         };
 
         faces.give("", INTER.to_vec());
@@ -533,6 +535,7 @@ impl Faces {
         });
         let is_a_font = face.is_some();
 
+        self.revision += 1;
         self.shaped.clear();
         self.lacking.remove(name);
 
@@ -566,6 +569,7 @@ impl Faces {
             self.fonts_of_scripts.clone_from(scripts);
             self.unwritten.clear();
             self.shaped.clear();
+            self.revision += 1;
         }
     }
 
@@ -651,6 +655,15 @@ impl Faces {
         if self.lacking.is_empty() && self.unwritten.insert(script) {
             self.newly_unwritten.push(Unwritten { letter, script });
         }
+    }
+
+    #[cfg(test)]
+    pub fn lines_remembered(&self) -> usize {
+        self.shaped.len()
+    }
+
+    pub const fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn another_frame(&mut self) {

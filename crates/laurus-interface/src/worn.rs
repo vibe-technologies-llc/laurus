@@ -147,7 +147,7 @@ impl Wearer {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct SaidUnworn {
     said: BTreeSet<Unworn>,
     newly: Vec<Unworn>,
@@ -171,6 +171,11 @@ impl SaidUnworn {
         self.said
             .retain(|one| unworn.contains(one) || !standing.contains(&one.wearer));
         self.said.extend(unworn.iter().cloned());
+    }
+
+    #[cfg(test)]
+    pub fn has_any(&self) -> bool {
+        !self.said.is_empty()
     }
 
     pub fn take_what_is_new(&mut self) -> Vec<Unworn> {
@@ -299,6 +304,10 @@ impl<'w> Worn<'w> {
         };
 
         (worn, unworn)
+    }
+
+    pub fn styles(&self) -> impl Iterator<Item = Entity> {
+        self.styles.iter().map(EntityRef::id)
     }
 
     pub fn over<T: Look>(&self, own: &T) -> T {

@@ -1,6 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use bevy_ecs::{
+    entity::{Entity, EntityHashMap},
+    hierarchy::ChildOf,
+    world::World,
+};
 use laurus_scene::{DEEPEST, Id, Known};
 
 use super::Shown;
@@ -51,7 +58,7 @@ pub(super) fn choice_above(world: &World, of: Entity) -> Option<Entity> {
 fn page_of(
     world: &World,
     (of, option): (Entity, &Alternative),
-    places: &BTreeMap<Entity, usize>,
+    places: &EntityHashMap<usize>,
     amiss: &mut BTreeSet<Amiss>,
 ) -> Option<usize> {
     if option.opens.is_empty() {
@@ -76,7 +83,12 @@ fn page_of(
     page
 }
 
-fn settled(world: &World, choice: Entity, offered: &mut Offered, shown: &[Shown]) -> Option<Amiss> {
+fn settled(
+    world: &World,
+    choice: Entity,
+    offered: &mut Offered,
+    shown: &[Arc<Shown>],
+) -> Option<Amiss> {
     let chosen = world.get::<Choice>(choice)?.chosen.clone();
     let means_it = |offer: &Offer| {
         shown[offer.block]
@@ -120,7 +132,7 @@ fn settled(world: &World, choice: Entity, offered: &mut Offered, shown: &[Shown]
 
 fn first_words(
     block: usize,
-    shown: &[Shown],
+    shown: &[Arc<Shown>],
     children: &[Vec<usize>],
 ) -> Option<(String, Emphasised, Option<String>)> {
     let mut left = vec![block];
@@ -146,8 +158,8 @@ pub(super) fn offered(
     (world, looked_at): (&World, &BTreeSet<Entity>),
     walk: &[usize],
     children: &[Vec<usize>],
-    places: &BTreeMap<Entity, usize>,
-    shown: &mut [Shown],
+    places: &EntityHashMap<usize>,
+    shown: &mut [Arc<Shown>],
 ) -> (BTreeMap<Entity, Offered>, BTreeSet<Amiss>) {
     let mut offered: BTreeMap<Entity, Offered> = shown
         .iter()
@@ -194,8 +206,8 @@ pub(super) fn offered(
 fn is_shown_as_chosen(
     offered: &BTreeMap<Entity, Offered>,
     children: &[Vec<usize>],
-    places: &BTreeMap<Entity, usize>,
-    shown: &mut [Shown],
+    places: &EntityHashMap<usize>,
+    shown: &mut [Arc<Shown>],
 ) {
     let pages = offered
         .values()
@@ -206,7 +218,7 @@ fn is_shown_as_chosen(
         .collect();
 
     for page in pages.filter(|page| !open.contains(page)) {
-        shown[page].panel.shown = false;
+        Arc::make_mut(&mut shown[page]).panel.shown = false;
     }
 
     for (choice, offered) in offered {
@@ -214,7 +226,7 @@ fn is_shown_as_chosen(
             continue;
         };
 
-        shown[chosen].is_chosen = true;
+        Arc::make_mut(&mut shown[chosen]).is_chosen = true;
 
         let Some(said) = places
             .get(choice)
@@ -225,7 +237,7 @@ fn is_shown_as_chosen(
         };
 
         if let Some((says, emphasised, aloud)) = first_words(chosen, shown, children) {
-            let said = &mut shown[said];
+            let said = Arc::make_mut(&mut shown[said]);
 
             said.emphasised = emphasised;
             said.aloud = aloud;

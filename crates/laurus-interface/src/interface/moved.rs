@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use bevy_ecs::entity::Entity;
 
@@ -39,11 +39,15 @@ fn grown_in_steps(times: f32) -> f32 {
 impl Moved<'_> {
     pub(super) fn eased(
         &mut self,
-        shown: &[Shown],
+        shown: &[Arc<Shown>],
         order: &[Ordered],
         eased: &BTreeMap<Entity, Eased>,
     ) -> Vec<f32> {
         let mut faded = vec![SEEN_WHOLE; self.blocks.len()];
+
+        if eased.is_empty() {
+            return faded;
+        }
 
         for Ordered { block, .. } in order.iter().filter(|ordered| !ordered.closes) {
             if let Some(eased) = eased.get(&shown[*block].of) {

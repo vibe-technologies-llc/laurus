@@ -1,15 +1,19 @@
 mod beside;
 mod carried;
 mod choosing;
+mod gathered;
 mod hands;
 mod kept;
+mod lays;
+mod left_out;
 mod menus;
 mod mirrored;
 mod moved;
+mod noticed;
 mod read;
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet},
     iter, mem,
     sync::Arc,
     time::Duration,
@@ -17,49 +21,43 @@ use std::{
 
 use bevy_ecs::{
     entity::Entity,
-    hierarchy::ChildOf,
-    query::{Has, Or, With, Without},
+    query::{With, Without},
     resource::Resource,
     world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, EvenAtRest, Id, MadeFrom, Order, Part, Parts, Standing};
+use laurus_scene::{EvenAtRest, Id, Part, Parts};
 
 use self::{
-    beside::{Hung, Raised, Raises, Rests},
+    beside::{Hung, Raised, Rests},
     carried::Carried,
-    choosing::{Offered, offered},
+    choosing::Offered,
+    gathered::Gathered,
     kept::Kept,
+    lays::Before,
     menus::{Sought, Stand},
-    mirrored::{Mirrored, those_that_mirror},
-    moved::Moved,
 };
 pub use self::{
     carried::Handled,
     hands::{Stroke, Taken, Toward},
+    left_out::LeftOut,
     read::read_as,
 };
 use crate::{
-    amiss::{Amiss, SaidAmiss},
+    amiss::SaidAmiss,
     drawn::{Drawn, Source},
     easing::Eased,
     emphasis::{Emphasised, UNEMPHASISED},
     faces::{Faces, Inked, Line, Shaped, Span, Unwritten, high_of_a_row},
     filled::{Fill, Filled, Ring},
-    laid::{
-        Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape, settles_widths,
-    },
+    laid::{Aim, Block, Gathers, Holds, Rect, Scrolled, Shape},
     parts::{
-        ACROSS, Alternative, Aside, Bar, Button, Choice, Drags, END, Eyepiece, Field, Followed,
-        GRID, Label, MIDDLE, OVER, Panel, Picture, Pointer, START, STRETCHED, Scrolls, Slider,
-        Style, TakesIn, Tick, WRAPS, Words, shares_of,
+        ACROSS, Alternative, Aside, Bar, Button, Choice, Drags, END, Eyepiece, Followed, GRID,
+        Label, MIDDLE, OVER, Panel, Picture, Pointer, START, STRETCHED, Scrolls, Slider, Style,
+        TakesIn, Tick, WRAPS, Words, shares_of,
     },
-    pictures::{Cut, Lacking, PictureId, Pictures, all_of_it, cut, size_in, size_of_an_eye},
+    pictures::{Cut, Lacking, PictureId, Pictures, all_of_it, cut},
     sheet::{Form, Full, Sheet},
-    speech::{
-        Lack, Speech, Unsaid,
-        given::{Values, values_read},
-        keys::{Keys, KeysOf, Named, named_within},
-    },
+    speech::{Lack, Speech, Unsaid},
     typed::{At, Caret, Composed, Written},
     worn::{SaidUnworn, Sees, Unworn, Worn},
 };
@@ -70,7 +68,6 @@ const OPACITY_OF_A_CAP: f32 = 0.22;
 const ENOUGH_OF_A_GROUND: f32 = 0.6;
 const MIDDLE_OF_THE_LIGHT: f32 = 0.18;
 pub const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
-const MOST_BLOCKS: usize = 1 << 14;
 const MOST_STARTS_OVER: usize = 4;
 const FADES_OVER: f32 = 0.2;
 const BESIDE_A_TICK: f32 = 12.0;
@@ -170,6 +167,8 @@ pub struct Interface {
     rests: Rests,
     sought: Option<Sought>,
     stands: Option<Stand>,
+    gathered: Option<Box<Gathered>>,
+    newly_left_out: Option<LeftOut>,
     carried: Option<Carried>,
     handled: Vec<Handled>,
     choices_made: Vec<Entity>,
@@ -182,7 +181,7 @@ pub struct Interface {
     sees: Sees,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Reachable {
     of: Entity,
     block: usize,
@@ -229,16 +228,17 @@ struct Pen {
 #[derive(Default)]
 struct Laid {
     scales: Vec<Scale>,
-    shown: Vec<Shown>,
+    shown: Vec<Arc<Shown>>,
+    briefly: Vec<Briefly>,
     tops: Vec<Stands>,
     rects: Vec<Rect>,
     order: Vec<Ordered>,
     scrolled: BTreeMap<usize, Scrolled>,
-    rows: HashMap<usize, usize>,
+    rows: Vec<Option<usize>>,
     within: Vec<Within>,
     faded: Vec<f32>,
     mirrors: Vec<bool>,
-    children: Vec<Vec<usize>>,
+    blocks: Vec<Block>,
     offered: BTreeMap<Entity, Offered>,
     hung: Vec<Hung>,
     raised: Vec<Raised>,
@@ -246,6 +246,17 @@ struct Laid {
     keeping: Vec<usize>,
     backs_its_words: bool,
     screen: [f32; 2],
+    leads_as_worked_out: bool,
+    before: Before,
+}
+
+#[derive(Clone, Copy)]
+struct Briefly {
+    of: Entity,
+    is_on: bool,
+    keeps_to_itself: bool,
+    size_of_its_letters: f32,
+    most_rows_of_letters: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -268,7 +279,7 @@ struct Ordered {
     closes: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Stands {
     ahead: Option<f32>,
     opacity: f32,
@@ -277,6 +288,7 @@ struct Stands {
     held_toward: Option<[f32; 2]>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum StandsAt {
     TheScreen,
     APoint([f32; 2]),
@@ -284,6 +296,7 @@ enum StandsAt {
     AButton,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Top {
     block: usize,
     at: StandsAt,
@@ -298,6 +311,7 @@ pub struct EyeLaid {
     pub size: [f32; 2],
 }
 
+#[derive(Clone, Debug, PartialEq)]
 struct Shown {
     of: Entity,
     panel: Panel,
@@ -308,7 +322,7 @@ struct Shown {
     picture: Option<Picture>,
     eye: Option<Eyepiece>,
     bar: Option<Bar>,
-    label: Option<(Label, [f64; 3])>,
+    label: Option<Label>,
     does: Does,
     scrolls: Option<Scrolls>,
     option: Option<Alternative>,
@@ -320,6 +334,7 @@ struct Shown {
     is_unseen: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 enum Does {
     Nothing,
     Offers(f32),
@@ -341,13 +356,13 @@ struct Lettered<'a> {
     emphasised: &'a Emphasised,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Scale {
     a_unit: f32,
     letters: f32,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct TimesLarger(f32);
 
 impl Default for TimesLarger {
@@ -403,7 +418,11 @@ impl Scale {
     }
 
     fn letters(&self, words: &Words) -> f32 {
-        self.pixels(words.size) * self.letters
+        self.high_of_letters(words.size)
+    }
+
+    fn high_of_letters(&self, units: f32) -> f32 {
+        self.pixels(units) * self.letters
     }
 
     fn shape(&self, shown: &Shown) -> Shape {
@@ -444,6 +463,7 @@ impl Scale {
             },
             is_given_a_width: false,
             holds_rows_that_turn: false,
+            heeds_the_room_down: false,
         }
     }
 
@@ -567,27 +587,21 @@ fn shares_where(stands: &str, mirrors: bool) -> [f32; 2] {
     [if mirrors { 1.0 - across } else { across }, down]
 }
 
-type OfTheInterface = (
-    Or<(
-        With<Panel>,
-        With<Words>,
-        With<Picture>,
-        With<Eyepiece>,
-        With<Bar>,
-    )>,
-    Without<Style>,
-);
-
 const MOST_TOLD_OF: usize = 1 << 12;
-const ON_THE_SCREEN: Stands = Stands {
-    ahead: None,
-    opacity: 1.0,
-    share_of_its_size: 1.0,
-    must_be_seen: false,
-    held_toward: None,
-};
 
 impl Shown {
+    fn briefly(&self) -> Briefly {
+        let words = self.words.as_ref();
+
+        Briefly {
+            of: self.of,
+            is_on: self.button.as_ref().is_some_and(|button| button.is_on),
+            keeps_to_itself: self.panel.keeps_to_itself,
+            size_of_its_letters: words.map_or(0.0, |words| words.size),
+            most_rows_of_letters: words.map_or(0.0, |words| (words.says.len() + 1) as f32),
+        }
+    }
+
     fn room_for_words(&self, scale: Scale, inside: &Rect, mirrors: bool) -> Rect {
         let beside = scale.beside_the_words(&self.does).min(inside.size[0]);
         let before = if mirrors { beside } else { 0.0 };
@@ -597,156 +611,6 @@ impl Shown {
             size: [inside.size[0] - beside, inside.size[1]],
         }
     }
-}
-
-struct Knows<'a> {
-    typing: Option<&'a Typing>,
-    unseen: &'a BTreeSet<Id>,
-    looked_at: &'a BTreeSet<Entity>,
-    followed: &'a BTreeMap<Entity, Followed>,
-    speech: &'a Speech,
-    sees: Sees,
-}
-
-impl Knows<'_> {
-    fn written(&self, of: Entity, field: &Field, words: Option<&Words>) -> Written {
-        let composed = self
-            .typing
-            .filter(|typing| typing.of == of)
-            .and_then(|typing| Some((typing.caret.at, typing.composed.as_ref()?)));
-
-        Written::of(field, words, composed)
-    }
-
-    fn share(&self, of: Entity) -> Option<f32> {
-        self.followed.get(&of).map(|followed| followed.share)
-    }
-
-    fn bar(&self, of: Entity, bar: Bar) -> Bar {
-        Bar {
-            share: self.share(of).unwrap_or(bar.share),
-            ..bar
-        }
-    }
-
-    fn picture(&self, of: Entity, picture: Picture) -> Picture {
-        Picture {
-            share: self.share(of).unwrap_or(picture.share),
-            ..picture
-        }
-    }
-
-    fn looked_up(
-        &self,
-        key: &str,
-        (values, keys): (&Values, KeysOf<'_>),
-        otherwise: &str,
-        unsaid: &mut Vec<Unsaid>,
-    ) -> (String, Named) {
-        let answer = self.speech.says_naming(key, values, keys);
-
-        unsaid.extend(answer.lacks.into_iter().map(|lacks| Unsaid {
-            key: key.to_owned(),
-            lacks,
-        }));
-
-        answer.says.map_or_else(
-            || {
-                let says = if otherwise.is_empty() { key } else { otherwise };
-
-                as_written(says.to_owned(), keys)
-            },
-            |says| (says, answer.named),
-        )
-    }
-
-    fn words(
-        &self,
-        of: Entity,
-        words: Words,
-        keys: KeysOf<'_>,
-        unsaid: &mut Vec<Unsaid>,
-    ) -> (Words, Named) {
-        let followed = self.followed.get(&of);
-        let writes = followed.and_then(|followed| followed.says.as_deref());
-        let given = followed.and_then(|followed| followed.given.clone());
-
-        if words.key.is_empty() {
-            let says = writes.map_or_else(|| words.says.clone(), str::to_owned);
-            let (says, named) = as_written(says, keys);
-
-            return (Words { says, ..words }, named);
-        }
-
-        if given.is_none() && writes.is_some() {
-            let words = Words {
-                says: String::new(),
-                ..words
-            };
-
-            return (words, Named::default());
-        }
-
-        let mut values = values_read(&words.given).unwrap_or_else(|| {
-            unsaid.push(Unsaid {
-                key: words.key.clone(),
-                lacks: Lack::MakesNoSense,
-            });
-
-            Values::new()
-        });
-
-        values.extend(given);
-
-        let (says, named) = self.looked_up(&words.key, (&values, keys), &words.says, unsaid);
-
-        (Words { says, ..words }, named)
-    }
-
-    fn said_aloud(
-        &self,
-        key: &str,
-        otherwise: &str,
-        keys: KeysOf<'_>,
-        unsaid: &mut Vec<Unsaid>,
-    ) -> String {
-        let (says, named) = if key.is_empty() {
-            as_written(otherwise.to_owned(), keys)
-        } else {
-            self.looked_up(key, (&Values::new(), keys), otherwise, unsaid)
-        };
-
-        named.aloud.unwrap_or(says)
-    }
-
-    fn panel(&self, panel: Panel, keys: KeysOf<'_>, unsaid: &mut Vec<Unsaid>) -> Panel {
-        Panel {
-            called: self.said_aloud(&panel.called_key, &panel.called, keys, unsaid),
-            ..panel
-        }
-    }
-
-    fn field(&self, field: Field, keys: KeysOf<'_>, unsaid: &mut Vec<Unsaid>) -> Field {
-        Field {
-            hint: self.said_aloud(&field.hint_key, &field.hint, keys, unsaid),
-            ..field
-        }
-    }
-}
-
-fn as_written(says: String, keys: KeysOf<'_>) -> (String, Named) {
-    named_within(&says, keys).unwrap_or((says, Named::default()))
-}
-
-struct Gathered {
-    shown: Vec<Shown>,
-    blocks: Vec<Block>,
-    tops: Vec<usize>,
-    hung: Vec<Hung>,
-    offered: BTreeMap<Entity, Offered>,
-    unworn: BTreeSet<Unworn>,
-    amiss: BTreeSet<Amiss>,
-    unsaid: Vec<Unsaid>,
 }
 
 pub fn is_shown_by_itself(entity: EntityRef<'_>) -> bool {
@@ -779,275 +643,6 @@ pub fn are_of_the_interface(parts: &Parts) -> bool {
     .any(|name| parts.contains_key(name));
 
     shows && !parts.contains_key(Style::NAME)
-}
-
-fn held_by(
-    world: &World,
-    mut above: Option<Entity>,
-    places: &BTreeMap<Entity, usize>,
-) -> Option<usize> {
-    loop {
-        let entity = above?;
-
-        if let Some(place) = places.get(&entity) {
-            return Some(*place);
-        }
-
-        above = world
-            .get::<MadeFrom>(entity)
-            .and_then(|_| world.get::<ChildOf>(entity))
-            .map(ChildOf::parent);
-    }
-}
-
-fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
-    let mut held = world.query_filtered::<(
-        Entity,
-        (Option<&Id>, Option<&Order>),
-        Option<&Panel>,
-        Option<&Words>,
-        Option<&Button>,
-        (
-            (Option<&Picture>, Option<&Eyepiece>),
-            Option<&Bar>,
-            Option<&Label>,
-            Option<&Standing>,
-        ),
-        (
-            Option<&Tick>,
-            Option<&Slider>,
-            Option<&Field>,
-            Option<&Scrolls>,
-        ),
-        (
-            Has<Choice>,
-            Option<&Alternative>,
-            Option<&Aside>,
-            Option<&Drags>,
-            Option<&TakesIn>,
-        ),
-        (Option<&ChildOf>, Option<&Emphasised>),
-    ), (OfTheInterface, EvenAtRest)>();
-
-    let world: &World = world;
-    let told = world.get_resource::<Keys>().copied();
-    let keys = |name: &str| told.and_then(|Keys(told)| told(world, name));
-    let plain = Panel::default();
-    let mut unworn = BTreeSet::new();
-    let mut unsaid = Vec::new();
-
-    let mut all: Vec<_> = held
-        .iter(world)
-        .take(MOST_BLOCKS)
-        .map(
-            |(
-                of,
-                (id, order),
-                panel,
-                words,
-                button,
-                ((picture, eye), bar, label, standing),
-                (tick, slider, field, scrolls),
-                (is_a_choice, option, aside, drags, takes),
-                (above, emphasised),
-            )| {
-                let (worn, lacks) = Worn::by(world, of, knows.sees);
-
-                unworn.extend(lacks);
-
-                let option = worn.over_any(option);
-                let says_what_is_chosen = is_a_choice && button.is_some();
-                let authored = words;
-                let words = worn.over_any(words);
-                let does = match (tick, slider, field) {
-                    (Some(tick), ..) => Does::Tick(worn.over(tick)),
-                    (_, Some(slider), _) => Does::Slide(worn.over(slider)),
-
-                    (.., Some(field)) => {
-                        let field = knows.field(worn.over(field), &keys, &mut unsaid);
-
-                        Does::Type(knows.written(of, &field, words.as_ref()))
-                    }
-
-                    _ => option
-                        .as_ref()
-                        .filter(|option| button.is_some() && option.size > 0.0)
-                        .map_or(Does::Nothing, |option| Does::Offers(option.size)),
-                };
-
-                let (words, named) = match &does {
-                    Does::Type(written) => (Some(written.words.clone()), Named::default()),
-                    _ => words
-                        .map(|words| knows.words(of, words, &keys, &mut unsaid))
-                        .filter(|(words, _)| says_what_is_chosen || !words.says.is_empty())
-                        .map(|(words, named)| (Some(words), named))
-                        .unwrap_or_default(),
-                };
-
-                let emphasised = emphasised
-                    .filter(|_| {
-                        let is_as_written = |shown: &Words| {
-                            authored.is_some_and(|authored| authored.says == shown.says)
-                        };
-
-                        words.as_ref().is_some_and(is_as_written)
-                    })
-                    .cloned()
-                    .unwrap_or(named.emphasised);
-
-                let eye = worn.over_any(eye).filter(|eye| !eye.of.is_empty());
-                let picture = worn
-                    .over_any(picture)
-                    .or_else(|| eye.as_ref().map(|_| Picture::default()))
-                    .filter(|picture| eye.is_some() || !picture.file.is_empty())
-                    .map(|picture| knows.picture(of, picture));
-
-                let shown = Shown {
-                    of,
-                    emphasised,
-                    aloud: named.aloud,
-                    panel: knows.panel(worn.over(panel.unwrap_or(&plain)), &keys, &mut unsaid),
-                    words,
-                    does,
-                    scrolls: worn.over_any(scrolls),
-                    option,
-                    aside: worn.over_any(aside),
-                    drags: worn.over_any(drags),
-                    takes: worn.over_any(takes),
-                    is_a_choice,
-                    is_chosen: false,
-                    is_unseen: id.is_some_and(|id| knows.unseen.contains(id)),
-                    button: worn.over_any(button),
-                    picture,
-                    eye,
-                    bar: worn.over_any(bar).map(|bar| knows.bar(of, bar)),
-                    label: worn
-                        .over_any(label)
-                        .zip(standing.map(|standing| standing.at.to_array())),
-                };
-
-                (
-                    id.map(|id| Order::stands_by(order, id)),
-                    shown,
-                    above.map(ChildOf::parent),
-                )
-            },
-        )
-        .collect();
-
-    all.sort_by(|(stands_by, one, _), (other_stands_by, other, _)| {
-        one.panel
-            .rank
-            .cmp(&other.panel.rank)
-            .then_with(|| stands_by.cmp(other_stands_by))
-            .then_with(|| one.of.cmp(&other.of))
-    });
-
-    let places: BTreeMap<Entity, usize> = all
-        .iter()
-        .enumerate()
-        .map(|(index, (_, shown, _))| (shown.of, index))
-        .collect();
-    let mut children = vec![Vec::new(); all.len()];
-    let mut tops = Vec::new();
-
-    for (index, (_, _, above)) in all.iter().enumerate() {
-        match held_by(world, *above, &places) {
-            Some(above) => children[above].push(index),
-            None => tops.push(index),
-        }
-    }
-
-    let mut shown: Vec<Shown> = all.into_iter().map(|(_, shown, _)| shown).collect();
-
-    let has_choices = shown
-        .iter()
-        .any(|one| one.is_a_choice || one.option.is_some());
-
-    let (offered, amiss) = if has_choices {
-        let walk = gone_through(&tops, &children);
-
-        offered(
-            (world, knows.looked_at),
-            &walk,
-            &children,
-            &places,
-            &mut shown,
-        )
-    } else {
-        Default::default()
-    };
-
-    let hung = hung(&mut children, &mut shown);
-
-    for children in &mut children {
-        children.retain(|child| shown[*child].panel.shown);
-    }
-
-    tops.retain(|top| shown[*top].panel.shown);
-
-    let blocks = children
-        .into_iter()
-        .map(|children| Block {
-            shape: Shape::default(),
-            children,
-        })
-        .collect();
-
-    Gathered {
-        shown,
-        blocks,
-        tops,
-        hung,
-        offered,
-        unworn,
-        amiss,
-        unsaid,
-    }
-}
-
-fn gone_through(tops: &[usize], children: &[Vec<usize>]) -> Vec<usize> {
-    let mut left: Vec<usize> = tops.iter().rev().copied().collect();
-    let mut walk = Vec::with_capacity(children.len());
-
-    while let Some(block) = left.pop() {
-        walk.push(block);
-        left.extend(children[block].iter().rev());
-    }
-
-    walk
-}
-
-fn hung(children: &mut [Vec<usize>], shown: &mut [Shown]) -> Vec<Hung> {
-    let mut hung = Vec::new();
-
-    for (from, children) in children.iter_mut().enumerate() {
-        if shown[from].button.is_none() {
-            continue;
-        }
-
-        children.retain(|block| {
-            let Some(aside) = &shown[*block].aside else {
-                return true;
-            };
-
-            let sign = aside.sign;
-
-            if aside.comes_once_chosen() && sign > 0.0 && matches!(shown[from].does, Does::Nothing)
-            {
-                shown[from].does = Does::Opens(sign);
-            }
-
-            hung.push(Hung {
-                from,
-                block: *block,
-            });
-
-            false
-        });
-    }
-
-    hung
 }
 
 fn in_steps(times: f32) -> f32 {
@@ -1098,114 +693,6 @@ impl Label {
     }
 }
 
-fn standing(shown: &[Shown], tops: &[usize], eye: Eye<'_>) -> Vec<Top> {
-    let mut labels = Vec::new();
-    let mut on_the_screen = Vec::new();
-
-    for block in tops {
-        let Some((label, at)) = &shown[*block].label else {
-            on_the_screen.push(Top {
-                block: *block,
-                at: StandsAt::TheScreen,
-                metres: 0.0,
-                stands: ON_THE_SCREEN,
-            });
-
-            continue;
-        };
-        let Some(seen) = eye(*at) else {
-            continue;
-        };
-
-        labels.extend(
-            label
-                .stands(&seen)
-                .zip(label.stands_at(&seen))
-                .map(|(stands, at)| Top {
-                    block: *block,
-                    at,
-                    metres: label.metres_to(&seen),
-                    stands,
-                }),
-        );
-    }
-
-    labels.sort_by(|one, other| other.metres.total_cmp(&one.metres));
-    labels.extend(on_the_screen);
-
-    labels
-}
-
-fn typed_in_at(
-    order: &[Ordered],
-    shown: &[Shown],
-    tops: &[Top],
-    typed_in: Option<Entity>,
-) -> Option<(usize, usize)> {
-    let typed_in = typed_in?;
-
-    order
-        .iter()
-        .find(|ordered| !ordered.closes && shown[ordered.block].of == typed_in)
-        .map(|ordered| (ordered.block, tops[ordered.top].block))
-}
-
-fn in_order(
-    blocks: &[Block],
-    shown: &[Shown],
-    tops: impl DoubleEndedIterator<Item = Ordered>,
-    lifted: Option<Ordered>,
-) -> Vec<Ordered> {
-    let mut order = Vec::new();
-    let mut left: Vec<(Ordered, usize)> = tops.rev().map(|ordered| (ordered, 0)).collect();
-    let mut lifted = lifted;
-    let mut is_lifted = false;
-
-    loop {
-        let Some((ordered, depth)) = left.pop() else {
-            let Some(lifted) = lifted.take_if(|_| is_lifted) else {
-                break;
-            };
-
-            left.push((lifted, 0));
-
-            continue;
-        };
-        let Ordered { block, top, .. } = ordered;
-
-        if lifted.is_some_and(|lifted| lifted.block == block) && !is_lifted {
-            is_lifted = true;
-
-            continue;
-        }
-
-        order.push(ordered);
-
-        if depth < DEEPEST && !ordered.closes {
-            if shown[block].scrolls.is_some() {
-                let closes = Ordered {
-                    closes: true,
-                    ..ordered
-                };
-
-                left.push((closes, depth));
-            }
-
-            left.extend(blocks[block].children.iter().rev().map(|child| {
-                let ordered = Ordered {
-                    block: *child,
-                    top,
-                    closes: false,
-                };
-
-                (ordered, depth + 1)
-            }));
-        }
-    }
-
-    order
-}
-
 impl Interface {
     pub fn bytes(&self) -> usize {
         let drawn = size_of_val(&self.drawn.corners[..]) + size_of_val(&self.drawn.indices[..]);
@@ -1214,7 +701,12 @@ impl Interface {
             .as_ref()
             .map_or(0, |pen| pen.faces.bytes() + pen.sheet.bytes());
 
-        drawn + pen
+        let gathered = self
+            .gathered
+            .as_ref()
+            .map_or(0, |gathered| gathered.bytes());
+
+        drawn + pen + gathered + self.laid.bytes()
     }
 
     pub fn sheet(&self) -> Option<&Sheet> {
@@ -1253,7 +745,7 @@ impl Interface {
     }
 
     pub fn forgets_its_pictures(&mut self) {
-        self.pictures = Pictures::default();
+        self.pictures.forgets_all();
     }
 
     pub fn give_picture(&mut self, file: &str, size: [u32; 2]) {
@@ -1291,6 +783,10 @@ impl Interface {
 
     pub fn eases(&mut self, eased: BTreeMap<Entity, Eased>) {
         self.eased = eased;
+    }
+
+    pub const fn take_what_is_newly_left_out(&mut self) -> Option<LeftOut> {
+        self.newly_left_out.take()
     }
 
     pub fn take_what_is_newly_unworn(&mut self) -> Vec<Unworn> {
@@ -1493,386 +989,6 @@ impl Interface {
         }
     }
 
-    fn lays_all_out(&mut self, world: &mut World, size: [u32; 2], eye: Eye<'_>) {
-        let speech = world.get_resource::<Speech>().cloned().unwrap_or_default();
-        let knows = Knows {
-            speech: &speech,
-            typing: self.typing.as_ref(),
-            unseen: &self.unseen,
-            looked_at: &self.looked_at,
-            followed: &self.followed,
-            sees: self.sees,
-        };
-        let Gathered {
-            shown,
-            mut blocks,
-            tops,
-            hung,
-            offered,
-            unworn,
-            amiss,
-            unsaid,
-        } = gathered(world, &knows);
-
-        self.unworn.knows(world, &unworn);
-        self.amiss.knows(amiss);
-        self.knows_what_is_unsaid(unsaid);
-
-        let mut tops = standing(&shown, &tops, eye);
-
-        self.buttons.clear();
-        self.lists.clear();
-        self.laid = Laid::default();
-        self.writes_at = None;
-
-        if tops.is_empty() {
-            self.kept.clear();
-            self.lets_go_of_what_is_gone();
-
-            return;
-        }
-
-        let TimesLarger(letters) = self.larger;
-        let whole = Scale {
-            a_unit: size[1] as f32 / UNITS_DOWN_THE_SCREEN,
-            letters,
-        };
-        let the_lifted = tops.len();
-        let lifted = self.carried.as_ref().and_then(|carried| {
-            let block = shown.iter().position(|one| one.of == carried.of)?;
-
-            Some(Ordered {
-                block,
-                top: the_lifted,
-                closes: false,
-            })
-        });
-
-        let on_the_screen = tops.iter().enumerate().map(|(index, top)| Ordered {
-            block: top.block,
-            top: index,
-            closes: false,
-        });
-        let order = in_order(&blocks, &shown, on_the_screen, lifted);
-
-        self.rests.comes_to(self.over);
-
-        let raised = Raises {
-            opened: &self.opened,
-            looked_at: &self.looked_at,
-            rests: self.rests.while_nothing_is_done(
-                self.carried.is_some() || self.dragging.is_some() || self.typing.is_some(),
-            ),
-        }
-        .raised(&hung, (&blocks, &shown), &order);
-
-        let of_the_raised: Vec<Vec<Ordered>> = raised
-            .iter()
-            .zip(the_lifted + usize::from(lifted.is_some())..)
-            .map(|(raised, top)| {
-                let top = Ordered {
-                    block: raised.block,
-                    top,
-                    closes: false,
-                };
-
-                in_order(&blocks, &shown, [top].into_iter(), lifted)
-            })
-            .collect();
-        let all_of_it: Vec<Ordered> =
-            in_drawn_order(&order, &of_the_raised, lifted.map(|lifted| lifted.top));
-
-        let mirrors = those_that_mirror(speech.runs_left(), &blocks, &shown, &all_of_it);
-        let mut scales = vec![whole; blocks.len()];
-
-        for Ordered { block, top, .. } in &order {
-            if let Some(top) = tops.get(*top) {
-                scales[*block] = whole.times(top.stands.share_of_its_size);
-            }
-        }
-
-        for ((block, shown), scale) in blocks.iter_mut().zip(&shown).zip(&scales) {
-            block.shape = scale.shape(shown);
-        }
-
-        let parents_first: Vec<usize> = all_of_it
-            .iter()
-            .filter(|ordered| !ordered.closes)
-            .map(|ordered| ordered.block)
-            .collect();
-        let on_the_screen = tops
-            .iter()
-            .filter(|top| matches!(top.at, StandsAt::TheScreen))
-            .map(|top| top.block);
-
-        settles_widths(&mut blocks, on_the_screen, &parents_first);
-
-        for ordered in &all_of_it {
-            let shown = &shown[ordered.block];
-
-            if let Some(picture) = shown.picture.as_ref().filter(|_| shown.eye.is_none()) {
-                self.pictures.asks_for(&picture.file);
-            }
-        }
-
-        let typed_in = self.typed_in();
-        let pictures = &self.pictures;
-        let faces = &mut self.pen.get_or_insert_default().faces;
-
-        faces.another_frame();
-        faces.follow_the_fonts_of(speech.fonts());
-
-        let is_larger = letters > 1.0;
-        let room = size.map(|part| part as f32);
-        let as_laid = scales.clone();
-
-        let mut laying = Laying {
-            blocks: &blocks,
-            grows: is_larger.then_some(Grows {
-                to: room,
-                air: whole.pixels(AIR_AROUND_WORDS),
-            }),
-            sized: HashMap::new(),
-            words: |block: usize, room: f32, letters: Letters| {
-                let shown = &shown[block];
-                let scale = match letters {
-                    Letters::AsAuthored => as_laid[block].as_authored(),
-                    Letters::Larger => as_laid[block],
-                };
-
-                let beside = scale.beside_the_words(&shown.does);
-                let does = scale.size_of_what_it_does(&shown.does);
-
-                let words = shown.words.as_ref().map_or([0.0; 2], |words| {
-                    let room = (room - beside).max(0.0);
-                    let lettered = Lettered {
-                        words,
-                        emphasised: &shown.emphasised,
-                    };
-
-                    let [wide, high] = scale.shaped(faces, lettered, room, mirrors[block]).size;
-                    let least = if is_larger && words.wraps {
-                        scale.longest_word(faces, words)
-                    } else {
-                        0.0
-                    };
-
-                    [wide.max(least) + beside, high]
-                });
-                let picture = shown
-                    .picture
-                    .as_ref()
-                    .and_then(|picture| {
-                        if shown.eye.is_some() {
-                            return Some(size_of_an_eye(picture, scale.a_unit, room));
-                        }
-
-                        let (_, size) = pictures.of(&picture.file)?;
-
-                        Some(size_in(picture, size, scale.a_unit, room))
-                    })
-                    .unwrap_or_default();
-                let bar = shown
-                    .bar
-                    .as_ref()
-                    .map_or([0.0; 2], |bar| scale.size_of_a_bar(bar));
-
-                let words = match &shown.does {
-                    Does::Type(written) if written.is_of_lines() => [0.0; 2],
-                    Does::Type(_) => [0.0, words[1]],
-                    _ => words,
-                };
-
-                [0, 1].map(|axis| {
-                    words[axis]
-                        .max(picture[axis])
-                        .max(does[axis])
-                        .max(bar[axis])
-                })
-            },
-            rects: vec![Rect::default(); blocks.len()],
-            scrolled: BTreeMap::new(),
-            rows: HashMap::new(),
-        };
-
-        for top in &mut tops {
-            match &top.at {
-                StandsAt::TheScreen => laying.lay_over(
-                    top.block,
-                    Rect {
-                        at: [0.0; 2],
-                        size: room,
-                    },
-                ),
-                StandsAt::APoint(at) => laying.lay_at(top.block, *at, room),
-
-                StandsAt::ItsEdge(aim) => {
-                    top.stands.held_toward = laying.lay_on_screen(top.block, aim, room);
-
-                    if top.stands.held_toward.is_some() {
-                        top.stands.ahead = None;
-                    }
-                }
-
-                StandsAt::AButton => {}
-            }
-        }
-
-        let mut faded = vec![1.0; blocks.len()];
-
-        let mut settles = Settles {
-            blocks: &blocks,
-            shown: &shown,
-            mirrors: &mirrors,
-            eased: &self.eased,
-            faded: &mut faded,
-            screen: room,
-        };
-        let lifts = (self.room_taken_below > 0.0)
-            .then(|| typed_in_at(&order, &shown, &tops, typed_in))
-            .flatten()
-            .map(|(field, root)| Lifts {
-                field,
-                root,
-                clear_to: size[1] as f32
-                    - self.room_taken_below
-                    - whole.pixels(ABOVE_WHAT_TAKES_ROOM),
-            });
-
-        settles.all_of(
-            (&order, &tops),
-            lifts,
-            (&mut laying.rects, &mut scales, &mut laying.scrolled),
-        );
-
-        let top_of: HashMap<usize, usize> = all_of_it
-            .iter()
-            .map(|ordered| (ordered.block, ordered.top))
-            .collect();
-        let mut stands: Vec<Stands> = tops.iter().map(|top| top.stands).collect();
-
-        if lifted.is_some() {
-            stands.push(Stands {
-                opacity: SEEN_THROUGH_WHILE_CARRIED,
-                ..ON_THE_SCREEN
-            });
-        }
-
-        for (raised, order) in raised.iter().zip(&of_the_raised) {
-            let Raised { from, block, .. } = *raised;
-            let of = laying.rects[from];
-
-            laying.lay_beside(block, &of, raised.leans(&shown, mirrors[from]), room);
-
-            let top = Top {
-                block,
-                at: StandsAt::AButton,
-                metres: 0.0,
-                stands: Stands {
-                    opacity: top_of
-                        .get(&from)
-                        .and_then(|top| stands.get(*top))
-                        .map_or(1.0, |stands| stands.opacity)
-                        * settles.faded[from],
-                    ..ON_THE_SCREEN
-                },
-            };
-
-            stands.push(top.stands);
-            settles.all_of(
-                (order, &[top]),
-                None,
-                (&mut laying.rects, &mut scales, &mut laying.scrolled),
-            );
-        }
-
-        let Laying {
-            mut rects,
-            mut scrolled,
-            rows,
-            ..
-        } = laying;
-
-        if let Some((lifted, carried)) = lifted.zip(self.carried.as_ref()) {
-            let over = self
-                .over
-                .and_then(|over| shown.iter().position(|one| one.of == over))
-                .map(|over| rects[over]);
-            let by = carried.moves(&rects[lifted.block], over.as_ref(), whole.a_unit);
-
-            Moved {
-                blocks: &blocks,
-                rects: &mut rects,
-                scales: &mut scales,
-                scrolled: &mut scrolled,
-            }
-            .moves_by_pixels(lifted.block, by);
-        }
-
-        let lifted = lifted.map(|lifted| lifted.block);
-
-        self.laid = Laid {
-            scales,
-            within: within(&blocks, &all_of_it, &scrolled, (&raised, &rects, lifted)),
-            rects,
-            scrolled,
-            rows,
-            shown,
-            tops: stands,
-            order: all_of_it,
-            faded,
-            mirrors,
-            children: blocks.into_iter().map(|block| block.children).collect(),
-            offered,
-            hung,
-            raised,
-            lifted,
-            keeping: Vec::new(),
-            backs_its_words: self.backs_its_words,
-            screen: room,
-        };
-        self.laid.keeping = self.laid.keepers();
-
-        self.lets_go_of_what_is_closed();
-
-        if self.carried.as_ref().is_some_and(|carried| {
-            self.laid
-                .block_of(carried.of)
-                .is_some_and(|block| !self.laid.is_left_to_reach(block))
-        }) {
-            self.gives_up_what_is_carried();
-        }
-
-        self.buttons = if self.carried.is_some() {
-            self.laid.places().collect()
-        } else {
-            let innermost = self.laid.innermost_that_keeps(&self.opened);
-
-            self.laid
-                .buttons()
-                .filter(|button| {
-                    !self.laid.is_hidden(button)
-                        && self.laid.faded[button.block] > 0.0
-                        && self.laid.is_reached(button.block, innermost)
-                })
-                .collect()
-        };
-        self.lists = if self.carried.is_some() {
-            Vec::new()
-        } else {
-            let innermost = self.laid.innermost_that_keeps(&self.opened);
-
-            self.laid
-                .lists_without(&self.buttons)
-                .into_iter()
-                .filter(|list| self.laid.is_reached(list.block, innermost))
-                .collect()
-        };
-        self.settles_who_keeps();
-        self.lets_go_of_what_is_gone();
-        self.keeps_the_caret_in_sight();
-    }
-
     fn keeps_the_caret_in_sight(&mut self) {
         let Some(block) = self
             .typed_in()
@@ -1994,81 +1110,6 @@ impl Interface {
     }
 }
 
-fn in_drawn_order(
-    order: &[Ordered],
-    of_the_raised: &[Vec<Ordered>],
-    the_lifted: Option<usize>,
-) -> Vec<Ordered> {
-    let is_lifted = |ordered: &&Ordered| Some(ordered.top) == the_lifted;
-    let all = || order.iter().chain(of_the_raised.iter().flatten());
-
-    all()
-        .filter(|ordered| !is_lifted(ordered))
-        .chain(all().filter(is_lifted))
-        .copied()
-        .collect()
-}
-
-struct Lifts {
-    field: usize,
-    root: usize,
-    clear_to: f32,
-}
-
-struct Settles<'a> {
-    blocks: &'a [Block],
-    shown: &'a [Shown],
-    mirrors: &'a [bool],
-    eased: &'a BTreeMap<Entity, Eased>,
-    faded: &'a mut [f32],
-    screen: [f32; 2],
-}
-
-type WhereItLies<'a> = (
-    &'a mut Vec<Rect>,
-    &'a mut Vec<Scale>,
-    &'a mut BTreeMap<usize, Scrolled>,
-);
-
-impl Settles<'_> {
-    fn all_of(
-        &mut self,
-        (order, tops): (&[Ordered], &[Top]),
-        lifts: Option<Lifts>,
-        (rects, scales, scrolled): WhereItLies<'_>,
-    ) {
-        let mut moved = Moved {
-            blocks: self.blocks,
-            rects,
-            scales,
-            scrolled,
-        };
-
-        let faded = moved.eased(self.shown, order, self.eased);
-
-        for Ordered { block, .. } in order {
-            self.faded[*block] = faded[*block];
-        }
-
-        if let Some(Lifts {
-            field,
-            root,
-            clear_to,
-        }) = lifts
-        {
-            moved.lifts(field, root, clear_to);
-        }
-
-        Mirrored {
-            blocks: self.blocks,
-            mirrors: self.mirrors,
-            rects,
-            scrolled,
-        }
-        .lays(order, tops, self.screen);
-    }
-}
-
 fn covering(cuts: &[Cut]) -> Rect {
     let from = [0, 1].map(|axis| {
         cuts.iter()
@@ -2085,48 +1126,6 @@ fn covering(cuts: &[Cut]) -> Rect {
         at: from,
         size: [0, 1].map(|axis| (to[axis] - from[axis]).max(0.0)),
     }
-}
-
-fn within(
-    blocks: &[Block],
-    order: &[Ordered],
-    scrolled: &BTreeMap<usize, Scrolled>,
-    (raised, rects, lifted): (&[Raised], &[Rect], Option<usize>),
-) -> Vec<Within> {
-    let mut within = vec![Within::default(); blocks.len()];
-    let raised: BTreeSet<usize> = raised.iter().map(|raised| raised.block).collect();
-
-    for Ordered { block, .. } in order.iter().filter(|ordered| !ordered.closes) {
-        if lifted == Some(*block) {
-            within[*block].cut = None;
-            within[*block].list = None;
-        }
-
-        let own = within[*block];
-
-        let of_children = match scrolled.get(block) {
-            Some(scrolled) => Within {
-                cut: Some(scrolled.inside.cut_to(own.cut.as_ref())),
-                list: Some(*block),
-                above: Some(*block),
-            },
-            None if raised.contains(block) => Within {
-                cut: Some(rects[*block]),
-                list: None,
-                above: Some(*block),
-            },
-            None => Within {
-                above: Some(*block),
-                ..own
-            },
-        };
-
-        for child in &blocks[*block].children {
-            within[*child] = of_children;
-        }
-    }
-
-    within
 }
 
 struct Hands<'a> {
@@ -2358,7 +1357,7 @@ impl Laid {
         self.itself_and_above(block).find_map(|below| {
             Some(InARow {
                 of: self.within[below].above?,
-                row: *self.rows.get(&below)?,
+                row: self.rows.get(below).copied()??,
             })
         })
     }
@@ -2366,16 +1365,21 @@ impl Laid {
     fn row_within(&self, panel: usize, block: usize) -> Option<usize> {
         self.itself_and_above(block)
             .find(|below| self.within[*below].above == Some(panel))
-            .and_then(|below| self.rows.get(&below).copied())
+            .and_then(|below| self.rows.get(below).copied().flatten())
     }
 
     fn is_scrolled_out_of_sight(&self, block: usize) -> bool {
         let Some(cut) = &self.within[block].cut else {
             return false;
         };
-        let highest_it_writes = self.shown[block].words.as_ref().map_or(0.0, |words| {
-            self.scales[block].letters(words) * (words.says.len() + 1) as f32
-        });
+        let Briefly {
+            size_of_its_letters,
+            most_rows_of_letters,
+            ..
+        } = self.briefly[block];
+
+        let highest_it_writes =
+            self.scales[block].high_of_letters(size_of_its_letters) * most_rows_of_letters;
 
         let rect = &self.rects[block];
 
@@ -2461,7 +1465,7 @@ impl Laid {
         let Ordered { block, top, .. } = *ordered;
 
         Reachable {
-            of: self.shown[block].of,
+            of: self.briefly[block].of,
             block,
             top,
             rect: self.rects[block],
@@ -2476,12 +1480,7 @@ impl Laid {
 
     fn buttons(&self) -> impl Iterator<Item = Reachable> {
         self.opened()
-            .filter(|ordered| {
-                self.shown[ordered.block]
-                    .button
-                    .as_ref()
-                    .is_some_and(|button| button.is_on)
-            })
+            .filter(|ordered| self.briefly[ordered.block].is_on)
             .map(|ordered| self.reached(ordered))
     }
 

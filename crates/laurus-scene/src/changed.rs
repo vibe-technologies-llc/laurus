@@ -24,6 +24,20 @@ impl<'w> Rows<'w> {
         (parts, Self(ticks))
     }
 
+    pub fn changed_in_any<T: Component>(parts: ContiguousRef<'w, T>) -> Option<Self> {
+        let (_, ticks) = ContiguousRef::split(parts);
+
+        if ticks.summary_tick_is_changed() == Some(false) {
+            return None;
+        }
+
+        let is_any = ticks.changed().iter().fold(false, |is_any, changed| {
+            is_any | changed.is_newer_than(ticks.last_run(), ticks.this_run())
+        });
+
+        is_any.then_some(Self(ticks))
+    }
+
     pub fn is_changed(&self, row: usize) -> bool {
         let Self(ticks) = self;
 

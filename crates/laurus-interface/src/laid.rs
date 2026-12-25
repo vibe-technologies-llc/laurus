@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::{collections::BTreeMap, mem};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -48,6 +48,7 @@ pub struct Shape {
     pub rows_stand: f32,
     pub is_given_a_width: bool,
     pub holds_rows_that_turn: bool,
+    pub heeds_the_room_down: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -68,21 +69,45 @@ pub struct Grows {
     pub air: f32,
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub struct Asked {
-    block: usize,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Asked {
     room: [u32; 2],
     is_grown: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sized {
+    asked: Asked,
+    size: [f32; 2],
+    laying: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sizes {
+    last: Option<Sized>,
+    before: Vec<Sized>,
+    whole: Option<([u32; 2], [f32; 2])>,
+    along: Option<Box<OfChildren>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct OfChildren {
+    inside: [u32; 2],
+    is_grown: bool,
+    is_each_by_itself: bool,
+    sizes: Vec<[f32; 2]>,
+    stale: Vec<usize>,
 }
 
 pub struct Laying<'a, Words> {
     pub blocks: &'a [Block],
     pub words: Words,
     pub grows: Option<Grows>,
-    pub sized: HashMap<Asked, [f32; 2]>,
+    pub sizes: &'a mut [Sizes],
+    pub laying: u32,
     pub rects: Vec<Rect>,
     pub scrolled: BTreeMap<usize, Scrolled>,
-    pub rows: HashMap<usize, usize>,
+    pub rows: Vec<Option<usize>>,
 }
 
 struct Placed {
@@ -125,6 +150,8 @@ const AS_LONG_AS_IT_LIKES: f32 = 1e7;
 const ACROSS: usize = 0;
 const DOWN: usize = 1;
 const A_ROW_MAY_BE_OVER_BY: f32 = 0.01;
+const ROOMS_REMEMBERED: usize = 4;
+const MOST_STALE: usize = 32;
 
 impl Rect {
     pub fn holds(&self, at: [f32; 2]) -> bool {
@@ -382,23 +409,31 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
     }
 
     fn size(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
-        if self.grows.is_none() && !self.blocks[block].shape.holds_rows_that_turn {
-            return self.size_worked_out(block, room);
-        }
+        let [wide, high] = room.map(f32::to_bits);
 
         let asked = Asked {
-            block,
-            room: room.map(f32::to_bits),
+            room: [
+                wide,
+                if self.blocks[block].shape.heeds_the_room_down {
+                    high
+                } else {
+                    0
+                },
+            ],
             is_grown: self.grows.is_some(),
         };
 
-        if let Some(size) = self.sized.get(&asked) {
-            return *size;
+        if let Some(size) = self.sizes[block].of(asked, self.laying) {
+            return size;
         }
 
         let size = self.size_worked_out(block, room);
 
-        self.sized.insert(asked, size);
+        self.sizes[block].remembers(Sized {
+            asked,
+            size,
+            laying: self.laying,
+        });
 
         size
     }
@@ -444,6 +479,19 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
         };
 
         let gaps = shape.gap * children.len().saturating_sub(1) as f32;
+
+        if let Some(remembered) = self.those_each_by_itself(block, inside) {
+            for size in &remembered.sizes {
+                whole[along] += size[along];
+                whole[1 - along] = whole[1 - along].max(size[1 - along]);
+            }
+
+            whole[along] += gaps;
+            self.sizes[block].along = Some(remembered);
+
+            return whole;
+        }
+
         let mut room = inside;
 
         room[along] = (room[along] - gaps).max(0.0);
@@ -593,7 +641,7 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
                     size,
                 };
 
-                self.rows.insert(child, number);
+                self.rows[child] = Some(number);
                 self.lay(child, stands.within_by(own.apart));
                 left += wide_of_its_place + shape.gap;
             }
@@ -605,9 +653,14 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
     pub fn lay(&mut self, block: usize, rect: Rect) {
         let blocks = self.blocks;
         let Block { shape, children } = &blocks[block];
-        let inside = rect.within_by(shape.within);
 
         self.rects[block] = rect;
+
+        if children.is_empty() && shape.scrolls_to.is_none() {
+            return;
+        }
+
+        let inside = rect.within_by(shape.within);
 
         if matches!(shape.holds, Holds::Wraps | Holds::Grid) {
             let inside = self.scrolled_to(block, DOWN, inside);
@@ -627,7 +680,7 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             Some(along) => {
                 let inside = self.scrolled_to(block, along, inside);
 
-                self.lay_along(children, along, shape, inside);
+                self.lay_along(block, along, inside);
             }
         }
     }
@@ -638,7 +691,7 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             return inside;
         };
 
-        let whole = self.size_of_children(block, shape.room_for_children(inside.size))[along];
+        let whole = self.whole_of_children(block, shape.room_for_children(inside.size))[along];
         let most = (whole - inside.size[along]).max(0.0);
         let at = to.clamp(0.0, most);
 
@@ -841,13 +894,96 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
         sizes
     }
 
-    fn lay_along(&mut self, children: &[usize], along: usize, shape: &Shape, inside: Rect) {
+    fn whole_of_children(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
+        let asked = room.map(f32::to_bits);
+        let remembered = self.sizes[block]
+            .whole
+            .filter(|(room, _)| *room == asked)
+            .map(|(_, whole)| whole);
+
+        remembered.unwrap_or_else(|| {
+            let whole = self.size_of_children(block, room);
+
+            self.sizes[block].whole = Some((asked, whole));
+
+            whole
+        })
+    }
+
+    fn along_as_remembered(
+        &mut self,
+        block: usize,
+        along: usize,
+        inside: [f32; 2],
+    ) -> Box<OfChildren> {
+        if let Some(remembered) = self.those_each_by_itself(block, inside) {
+            return remembered;
+        }
+
+        let asked = inside.map(f32::to_bits);
+        let is_grown = self.grows.is_some();
+
+        let remembered = self.sizes[block].along.take().filter(|remembered| {
+            remembered.inside == asked
+                && remembered.is_grown == is_grown
+                && remembered.stale.is_empty()
+        });
+
+        remembered.unwrap_or_else(|| {
+            let blocks = self.blocks;
+            let Block { shape, children } = &blocks[block];
+
+            Box::new(OfChildren {
+                inside: asked,
+                is_grown,
+                is_each_by_itself: along == DOWN
+                    && children.iter().all(|child| self.is_by_itself(*child)),
+                sizes: self.sizes_along(children, along, shape, inside),
+                stale: Vec::new(),
+            })
+        })
+    }
+
+    fn is_by_itself(&self, child: usize) -> bool {
+        let shape = &self.blocks[child].shape;
+
+        !shape.fills && !shape.heeds_the_room_down
+    }
+
+    fn those_each_by_itself(&mut self, block: usize, inside: [f32; 2]) -> Option<Box<OfChildren>> {
+        let blocks = self.blocks;
+        let is_grown = self.grows.is_some();
+        let mut remembered = self.sizes[block].along.take_if(|remembered| {
+            remembered.is_each_by_itself
+                && remembered.is_grown == is_grown
+                && remembered.inside[ACROSS] == inside[ACROSS].to_bits()
+        })?;
+
+        for child in mem::take(&mut remembered.stale) {
+            if !self.is_by_itself(child) {
+                return None;
+            }
+
+            let at = blocks[block]
+                .children
+                .iter()
+                .position(|one| *one == child)?;
+
+            remembered.sizes[at] = self.outer(child, inside);
+        }
+
+        Some(remembered)
+    }
+
+    fn lay_along(&mut self, block: usize, along: usize, inside: Rect) {
         let across = 1 - along;
-        let sizes = self.sizes_along(children, along, shape, inside.size);
+        let blocks = self.blocks;
+        let Block { shape, children } = &blocks[block];
+        let of_children = self.along_as_remembered(block, along, inside.size);
         let mut at = inside.at;
 
-        for (size, child) in sizes.into_iter().zip(children) {
-            let own = self.blocks[*child].shape;
+        for (size, child) in of_children.sizes.iter().copied().zip(children) {
+            let own = &blocks[*child].shape;
             let mut size = size;
 
             let is_given = self.given(*child, inside.size)[across].is_some();
@@ -867,6 +1003,60 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             self.lay(*child, Rect { at: stands, size }.within_by(own.apart));
             at[along] += size[along] + shape.gap;
         }
+
+        self.sizes[block].along = Some(of_children);
+    }
+}
+
+impl Sizes {
+    fn of(&mut self, asked: Asked, laying: u32) -> Option<[f32; 2]> {
+        let sized = self
+            .last
+            .iter_mut()
+            .chain(&mut self.before)
+            .find(|sized| sized.asked == asked)?;
+
+        sized.laying = laying;
+
+        Some(sized.size)
+    }
+
+    fn remembers(&mut self, sized: Sized) {
+        let Some(last) = self.last.replace(sized) else {
+            return;
+        };
+
+        if self.before.len() >= ROOMS_REMEMBERED {
+            self.before.retain(|before| before.laying == sized.laying);
+        }
+
+        self.before.push(last);
+    }
+
+    pub fn forget(&mut self) {
+        self.last = None;
+        self.before.clear();
+        self.whole = None;
+        self.along = None;
+    }
+
+    pub fn with_children_numbered_anew(mut self) -> Self {
+        self.along.take_if(|along| !along.stale.is_empty());
+
+        self
+    }
+
+    pub fn forget_one_of_its_children(&mut self, child: usize) {
+        self.last = None;
+        self.before.clear();
+        self.whole = None;
+
+        if let Some(along) = &mut self.along {
+            along.stale.push(child);
+        }
+
+        self.along
+            .take_if(|along| along.stale.len() > MOST_STALE || !along.is_each_by_itself);
     }
 }
 
@@ -881,6 +1071,15 @@ impl Row {
 }
 
 impl Shape {
+    pub fn is_sized_as(&self, other: &Self) -> bool {
+        let as_far_as_the_other = Self {
+            scrolls_to: other.scrolls_to,
+            ..*self
+        };
+
+        self.scrolls_to.is_some() == other.scrolls_to.is_some() && as_far_as_the_other == *other
+    }
+
     fn scrolls_along(&self) -> Option<usize> {
         self.scrolls_to.and(match self.holds {
             Holds::Wraps | Holds::Grid => Some(DOWN),
@@ -985,7 +1184,16 @@ pub fn settles_widths(
                 .iter()
                 .any(|child| blocks[*child].shape.holds_rows_that_turn);
 
-        blocks[*block].shape.holds_rows_that_turn = turns;
+        let heeds_the_room_down = shape.high.is_none()
+            && (shape.scrolls_along() == Some(DOWN)
+                || children
+                    .iter()
+                    .any(|child| blocks[*child].shape.heeds_the_room_down));
+
+        let shape = &mut blocks[*block].shape;
+
+        shape.holds_rows_that_turn = turns;
+        shape.heeds_the_room_down = heeds_the_room_down;
     }
 }
 
@@ -999,9 +1207,11 @@ fn along(holds: Holds) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::BTreeMap;
 
-    use super::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Shape, settles_widths};
+    use super::{
+        Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Shape, Sizes, settles_widths,
+    };
 
     const SCREEN: Rect = Rect {
         at: [0.0; 2],
@@ -1033,10 +1243,11 @@ mod tests {
                 to: SCREEN.size,
                 air: 10.0,
             }),
-            sized: HashMap::new(),
+            sizes: &mut vec![Sizes::default(); blocks.len()],
+            laying: 1,
             rects: vec![Rect::default(); blocks.len()],
             scrolled: BTreeMap::new(),
-            rows: HashMap::new(),
+            rows: vec![None; blocks.len()],
         };
 
         laying.lay_over(0, SCREEN);
@@ -1401,9 +1612,14 @@ mod tests {
                 let as_authored = times_words_are_asked_for(&blocks, false);
                 let larger = times_words_are_asked_for(&blocks, true);
 
-                assert_eq!(as_authored, (deep + 1) * (deep + 2) / 2);
+                let where_nothing_is_remembered = (deep + 1) * (deep + 2) / 2;
+
                 assert!(
-                    larger <= MOST_TIMES_AS_OFTEN * as_authored,
+                    as_authored <= MOST_ASKED_A_PANEL * blocks.len(),
+                    "{as_authored} times, {deep} deep"
+                );
+                assert!(
+                    larger <= MOST_TIMES_AS_OFTEN * where_nothing_is_remembered,
                     "{larger} times, {deep} deep"
                 );
             }

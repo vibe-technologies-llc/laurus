@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use super::{Ordered, Shown, StandsAt, Top};
 use crate::laid::{Block, Rect, Scrolled};
@@ -37,7 +37,7 @@ impl Around {
 pub(super) fn those_that_mirror(
     runs_left: bool,
     blocks: &[Block],
-    shown: &[Shown],
+    shown: &[Arc<Shown>],
     order: &[Ordered],
 ) -> Vec<bool> {
     let mut mirrors = vec![runs_left; blocks.len()];
@@ -63,23 +63,20 @@ impl Mirrored<'_> {
             at: [0.0; 2],
             size: screen,
         };
-        let mut around: BTreeMap<usize, Around> = tops
-            .iter()
-            .map(|top| {
-                let stands_on_the_screen = matches!(top.at, StandsAt::TheScreen);
+        let mut around: Vec<Option<Around>> = vec![None; self.blocks.len()];
 
-                let around = Around {
-                    before: screen,
-                    now: screen,
-                    mirrors: stands_on_the_screen && self.mirrors[top.block],
-                };
+        for top in tops {
+            let stands_on_the_screen = matches!(top.at, StandsAt::TheScreen);
 
-                (top.block, around)
-            })
-            .collect();
+            around[top.block] = Some(Around {
+                before: screen,
+                now: screen,
+                mirrors: stands_on_the_screen && self.mirrors[top.block],
+            });
+        }
 
         for Ordered { block, .. } in order.iter().filter(|ordered| !ordered.closes) {
-            let Some(above) = around.get(block).copied() else {
+            let Some(above) = around[*block] else {
                 continue;
             };
             let before = self.rects[*block];
@@ -97,7 +94,7 @@ impl Mirrored<'_> {
             }
 
             for child in &self.blocks[*block].children {
-                around.insert(*child, within);
+                around[*child] = Some(within);
             }
         }
     }

@@ -22,7 +22,7 @@ pub(super) enum Hand {
     OfThePointer { at: [f32; 2], is_held: bool },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Carried {
     pub of: Entity,
     hand: Hand,
@@ -129,6 +129,7 @@ impl Interface {
         self.handled.push(Handled::PickedUp { thing: of });
 
         self.buttons = self.laid.places().collect();
+        self.laid.leads_as_worked_out = false;
         self.lists.clear();
         self.over = self
             .buttons

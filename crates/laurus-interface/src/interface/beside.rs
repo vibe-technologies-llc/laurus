@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use bevy_ecs::entity::Entity;
 
@@ -73,7 +73,7 @@ impl Aside {
 }
 
 impl Raises<'_> {
-    fn has_come(&self, hung: &Hung, shown: &[Shown]) -> bool {
+    fn has_come(&self, hung: &Hung, shown: &[Arc<Shown>]) -> bool {
         let Some(aside) = shown[hung.block].aside.as_ref() else {
             return false;
         };
@@ -91,27 +91,38 @@ impl Raises<'_> {
     pub fn raised(
         &self,
         hung: &[Hung],
-        (blocks, shown): (&[Block], &[Shown]),
+        (blocks, shown): (&[Block], &[Arc<Shown>]),
         laid: &[Ordered],
     ) -> Vec<Raised> {
-        let mut there: BTreeSet<usize> = laid.iter().map(|ordered| ordered.block).collect();
         let mut waiting: Vec<&Hung> = hung
             .iter()
             .filter(|hung| shown[hung.block].panel.shown && self.has_come(hung, shown))
             .collect();
+
+        if waiting.is_empty() {
+            return Vec::new();
+        }
+
+        let mut there = vec![false; blocks.len()];
         let mut raised = Vec::new();
 
+        for ordered in laid {
+            there[ordered.block] = true;
+        }
+
         loop {
-            let (ready, left): (Vec<&Hung>, Vec<&Hung>) = waiting
-                .into_iter()
-                .partition(|hung| there.contains(&hung.from));
+            let (ready, left): (Vec<&Hung>, Vec<&Hung>) =
+                waiting.into_iter().partition(|hung| there[hung.from]);
 
             if ready.is_empty() {
                 break;
             }
 
             for Hung { from, block } in ready {
-                there.extend(those_within(*block, blocks));
+                for block in those_within(*block, blocks) {
+                    there[block] = true;
+                }
+
                 raised.push(Raised {
                     from: *from,
                     block: *block,
@@ -153,7 +164,7 @@ impl Rests {
 }
 
 impl Raised {
-    pub fn leans(&self, shown: &[Shown], mirrors: bool) -> Leans {
+    pub fn leans(&self, shown: &[Arc<Shown>], mirrors: bool) -> Leans {
         let toward = shown[self.block]
             .aside
             .as_ref()

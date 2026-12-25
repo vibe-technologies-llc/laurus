@@ -45,7 +45,7 @@ impl Laid {
     pub(super) fn block_of(&self, of: Entity) -> Option<usize> {
         self.opened()
             .map(|ordered| ordered.block)
-            .find(|block| self.shown[*block].of == of)
+            .find(|block| self.briefly[*block].of == of)
     }
 
     pub(super) fn is_within(&self, block: usize, above: usize) -> bool {
@@ -96,7 +96,7 @@ impl Laid {
         std::iter::from_fn(move || {
             let block = left.pop()?;
 
-            left.extend(self.children[block].iter().rev());
+            left.extend(self.blocks[block].children.iter().rev());
 
             Some(block)
         })
