@@ -139,7 +139,7 @@ and holds what comes next.
   things that come apart and together; points strewn evenly by area once, and the rest by age as now.
 - [L] **Particles that are models** (`particles.md`): leaves, shells and coins that tumble, are lit as things and cast shadows; nearer to what is strewn, moved as particles are, than to sprites.
 - [M] **What each eye sees and does not** (`render.md`, *Other eyes*, `scene.md`): every view shows everything, so one's own head cannot be left out of one's own eyes and kept in the mirror and the shadow, nor a mark on a map be seen by the map alone.
-  *Something hidden, or put to rest whole* hides from all; this chooses by eye, for raster and for rays.
+  `hidden` hides from all; this chooses by eye, for raster and for rays.
 - [M] **Materials that know the ground they stand in** (`materials.md`, `terrain.md`): a stone or the foot of a wall ends in a hard line. Left: the colour, the roughness and the way up of the terrain there, asked by code and by a node, the same for the eye and
   for every ray, so that a model melts into it.
 - [S] **Views that find what was authored wrong** (`render.md`): `--shows` tells a colour and not that it is darker or brighter than anything real, that something is half a metal, or how many texels a metre a surface has. The first two could be said by
@@ -269,11 +269,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **The corners of a footing dragged in the view** (`editor.md`): an outline of a kind of ground is typed as points in the inspector and drawn over the view. Left: a handle at each corner, one added on a side and one taken out, as the points
   of a curve have.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
-- [M] **Something hidden, or put to rest whole** (`scene.md`): a `panel` has `shown` and nothing of the world has, so a roof, a prop or a bridge is taken out and made again. Left: a part that hides an entity and what hangs from it from the eye and from every ray, and one
-  that also takes it out of the solids, the sounds and the scripts; in saves and told to who joined.
+- [S] **Hiding and resting, looked at** (`scene.md`, *Hidden, and at rest*): made with no card at hand, and `tests/staging.rs` never run on it. Left: that what comes back smears nothing, that no ray, mirror or other view keeps it, and the marks of the tree; and films, voices of a story, cloths, cables, vehicles, boats and broken pieces at rest tried each by a test of its own.
 - [S] **An export told in the editor, looked at** (`scene.md`, *Exporting*): what will be packed or built, and what takes the room once it is done, were made with no display at hand. Left: both dialogues seen with a long name and many files, and a build that fails told there.
-- [L] **The next scene made ready while this one plays** (`scene.md`): `go_to` opens a scene once the frame is done, behind a still `waiting` panel. Left: one read ahead, how far it is and whether it failed told to scripts, and gone over to when they say, the old one
-  heard and seen meanwhile.
+- [S] **A scene made ready, tried on a card** (`scene.md`): `make_ready` was never run in a window. Left: how long the frame of `go_to` takes, that nothing black or late is seen, that two large scenes fit side by side with a sixteenth of the card kept free, and the tests of `presenting` and `saving` there.
 - [S] **Which pass a lost card stood in** (`scene.md`, *Crashes*): a report of a lost card has the scene, the card and the last lines of the log, and not the pass of the frame that was being done; and no real loss has been seen to leave one.
 
 ## Scripts
@@ -528,7 +526,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
   sees layers as the first does, and a solid in a layer is felt where it is written.
 - [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.
-- [M] **Tiles turned and mirrored in a cell** (`2d.md`): a cell names a tile and no more, so a sheet carries every corner four times.
 - [S] **A sprite that faces the eye in a world of three dimensions** (`2d.md`): upright or wholly, for figures and signs of pictures.
 - [S] **Loose sheets cut along what is empty** (`2d.md`): a sheet is an even grid, or a file of Aseprite. Left: a picture whose frames lie anywhere in it, found by what is clear between them, each with a rectangle of its own.
 - [S] **Pivots of Aseprite's slices** (`2d.md`): the slices of a file are not read. Left: a pivot a frame, as a field a sprite has, heeded by picking, solids and pieces.
