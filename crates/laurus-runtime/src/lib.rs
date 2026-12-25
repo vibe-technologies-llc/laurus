@@ -61,6 +61,7 @@ mod felt;
 mod figures;
 #[cfg(target_os = "linux")]
 mod films;
+mod softs;
 
 mod finer;
 #[cfg(target_os = "linux")]

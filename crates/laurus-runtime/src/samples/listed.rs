@@ -151,6 +151,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(3.0),
     Sample::of(
+        "soft",
+        "Soft things",
+        "A jelly, a crate on a cushion and a tyre that rolls, with a ball to throw at them by G",
+    )
+    .after(2.5),
+    Sample::of(
         "cables",
         "Ropes and wires",
         "Power lines that sway, ropes over a crate and under weights, and one that C cuts",

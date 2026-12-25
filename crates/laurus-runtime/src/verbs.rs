@@ -9,7 +9,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
-    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Solid, Touches, Walker, Walking,
+    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Soft, Solid, Touches, Walker, Walking,
     carries, measure_of, shove, touching, would_meet,
 };
 use laurus_platform::Rumble;
@@ -1070,7 +1070,7 @@ fn changes(
     let entity = call.entity(0)?;
     let mut moving = moving(world, call)?;
 
-    if world.get::<Body>(entity).is_none() {
+    if world.get::<Body>(entity).is_none() && world.get::<Soft>(entity).is_none() {
         return Err(Refusal::Without { part: Body::NAME });
     }
 
@@ -1084,11 +1084,13 @@ fn shoves(world: &mut World, call: &Call<'_>, given: Shove) -> Result<Said, Refu
     let entity = call.entity(0)?;
     let held = world.get_entity(entity).map_err(|_| Refusal::Gone)?;
 
-    let Some(body) = held.get::<Body>() else {
-        return Err(Refusal::Without { part: Body::NAME });
-    };
+    let body = held.get::<Body>();
 
-    if body.is_led() || held.contains::<Walker>() {
+    if body.is_none() && !held.contains::<Soft>() {
+        return Err(Refusal::Without { part: Body::NAME });
+    }
+
+    if body.is_some_and(Body::is_led) || held.contains::<Walker>() {
         return Err(Refusal::Without { part: LOOSE_BODY });
     }
 

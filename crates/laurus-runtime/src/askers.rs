@@ -13,7 +13,7 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
-use laurus_physics::{Breaks, Cast, Cloth, Shard, Solid};
+use laurus_physics::{Breaks, Cast, Cloth, Shard, Soft, Solid};
 use laurus_scene::{Block, BlockSort, EvenAtRest, Model, Moulding, Profile, Row, Rows, Strewn};
 
 use crate::{
@@ -70,7 +70,7 @@ type Watching = (
         Parts<Block>,
     ),
     Parts<Solid, Or<(With<Model>, With<Strewn>, With<Row>, With<Moulding>)>>,
-    Parts<Cloth, With<Model>>,
+    (Parts<Cloth, With<Model>>, Parts<Soft, With<Model>>),
     Parts<Breaks, With<Model>>,
     Parts<Shard, With<Model>>,
     Parts<LookedThrough, With<Model>>,
@@ -221,6 +221,8 @@ impl MayAsk for Solid {}
 
 impl MayAsk for Cloth {}
 
+impl MayAsk for Soft {}
+
 impl MayAsk for Breaks {}
 
 impl MayAsk for Shard {}
@@ -358,6 +360,7 @@ impl Askers {
         hears_of_the_loss_of::<Block>(entities);
         hears_of_the_loss_of::<Solid>(entities);
         hears_of_the_loss_of::<Cloth>(entities);
+        hears_of_the_loss_of::<Soft>(entities);
         hears_of_the_loss_of::<Breaks>(entities);
         hears_of_the_loss_of::<Shard>(entities);
         hears_of_the_loss_of::<LookedThrough>(entities);
@@ -401,7 +404,7 @@ impl Askers {
             motions,
             (rows, profiles, mouldings, cables, blocks),
             solids,
-            cloths,
+            (cloths, softs),
             breaking,
             shards,
             looked_through,
@@ -419,6 +422,7 @@ impl Askers {
             + self.stir(&mut stirred, &blocks)
             + self.stir(&mut stirred, &solids)
             + self.stir(&mut stirred, &cloths)
+            + self.stir(&mut stirred, &softs)
             + self.stir(&mut stirred, &breaking)
             + self.stir(&mut stirred, &shards)
             + self.stir(&mut stirred, &looked_through);

@@ -12,8 +12,8 @@ use bevy_ecs::{
 use laurus_asset::write_whole;
 use laurus_input::Player;
 use laurus_physics::{
-    Body, Driving, Embodied, Limbs, Midstride, Moving, Physics, SleepsOn, Tracks, Walker, Walking,
-    WentThrough,
+    Body, Driving, Embodied, LiesSoft, Limbs, Midstride, Moving, Physics, SleepsOn, Softened,
+    Tracks, Walker, Walking, WentThrough,
 };
 use laurus_scene::{Changes, Clock, EvenAtRest, Id, Moment, Registry, Remembered, Scene, Unfolded};
 use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
@@ -25,8 +25,8 @@ use super::{
     HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE,
     LANDINGS, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH, MIDWAY, MODS, MOST_BYTES_OF_A_SAVE, MOVING,
     NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS,
-    SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW,
-    VECTOR, WAITS_GIVEN, WALKING, WATCHES, WEIGHED,
+    SHELTERED, SOFTS, STEER, STEERED, STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED,
+    TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES, WEIGHED,
     head::{headed_save, says_written},
     midstride, names_what_has_none, three, time_played, track_written, weighed,
 };
@@ -50,6 +50,7 @@ use crate::{
     regions::{Here, Regions, from_where_one_looks},
     shelter::{Sheltered, ShelteredAlong},
     sighting::LookedThrough,
+    softs,
     sound::turns::Played,
     verbs::SCRIPTED,
     weather::lightning::Stormed,
@@ -66,6 +67,7 @@ struct GoesOn {
     midway: Vec<(Entity, Midway)>,
     limp: Vec<(Entity, Lain)>,
     cloths: Vec<(Entity, Lies)>,
+    softs: Vec<(Entity, LiesSoft)>,
     cables: Vec<(Entity, SlungAs)>,
     hung: Vec<(Entity, Hung)>,
     landings: Vec<(Entity, LandsAgain)>,
@@ -169,6 +171,8 @@ impl GoesOn {
         let mut limp = world.query_filtered::<(Entity, &Limbs, &Fallen), EvenAtRest>();
         let mut lain = world.query_filtered::<(Entity, &Lain), (Without<Limbs>, EvenAtRest)>();
         let mut cloths = world.query_filtered::<(Entity, AnyOf<(&Hangs, &Lies)>), EvenAtRest>();
+        let mut softs =
+            world.query_filtered::<(Entity, AnyOf<(&Softened, &LiesSoft)>), EvenAtRest>();
         let mut cables = world.query_filtered::<(Entity, AnyOf<(&Slung, &SlungAs)>), EvenAtRest>();
         let mut hung = world.query_filtered::<(Entity, AnyOf<(&Swings, &Hung)>), EvenAtRest>();
         let mut landings = world
@@ -223,6 +227,14 @@ impl GoesOn {
                 .iter(world)
                 .filter_map(|(entity, (hangs, lies))| {
                     let lies = lies.cloned().or_else(|| hangs?.lies())?;
+
+                    Some((entity, lies))
+                })
+                .collect(),
+            softs: softs
+                .iter(world)
+                .filter_map(|(entity, (softened, lies))| {
+                    let lies = lies.cloned().or_else(|| softened?.lies().map(LiesSoft))?;
 
                     Some((entity, lies))
                 })
@@ -321,6 +333,10 @@ impl GoesOn {
                 .cloths
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            softs: self
+                .softs
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             cables: self
                 .cables
                 .extract_if(.., |(entity, _)| among.contains(entity))
@@ -368,7 +384,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 19] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 20] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -438,6 +454,11 @@ impl GoesOn {
             .cloths
             .iter()
             .filter_map(|(entity, lies)| Some((names(*entity)?.to_string(), lies.written())))
+            .collect();
+        let softs: Table = self
+            .softs
+            .iter()
+            .filter_map(|(entity, lies)| Some((names(*entity)?.to_string(), softs::written(lies))))
             .collect();
         let cables: Table = self
             .cables
@@ -524,6 +545,7 @@ impl GoesOn {
             (MIDWAY, midway.into()),
             (LIMP, limp.into()),
             (CLOTHS, cloths.into()),
+            (SOFTS, softs.into()),
             (CABLES, cables.into()),
             (SWINGS, hung.into()),
             (LANDINGS, landings.into()),

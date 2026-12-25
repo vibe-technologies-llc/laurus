@@ -224,7 +224,7 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
 
 Told by nearness, from the joiner and what a script leads for them (`telling.rs`); who plays nobody gets everything.
 
-- Walkers and loose bodies with their subtrees within 200 m (`REACH`); region content within the region's `reach`.
+- Walkers, loose bodies and soft ones (`soft.md`) with their subtrees within 200 m (`REACH`); region content within the region's `reach`.
 - Still things are all told from the start (distant ground must be there); far changes wait until one nears; placeless at once.
 - `shared` `within` overrides.
 - Comes as one nears, goes a tenth farther (hysteresis). Nothing near is lost or gone kept, whatever is dropped.

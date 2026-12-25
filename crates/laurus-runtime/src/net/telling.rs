@@ -7,7 +7,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_net::LARGEST_MESSAGE;
-use laurus_physics::{Body, Walker, Walking};
+use laurus_physics::{Body, Soft, Walker, Walking};
 use laurus_scene::{
     self as scene, Kind, MOST_BLOCKS_LAID_AT_ONCE, Mirror, Mirrored, Part, Parts, Place, Region,
     Registry, Room, Standing, Telling, Wire, Written,
@@ -104,8 +104,9 @@ fn governs(world: &World, entity: Entity) -> Option<Governs> {
         return Some(Governs::ItselfWithin(shared.within.into()));
     }
 
-    let goes_about =
-        entity.contains::<Walker>() || entity.get::<Body>().is_some_and(|body| !body.is_led());
+    let goes_about = entity.contains::<Walker>()
+        || entity.contains::<Soft>()
+        || entity.get::<Body>().is_some_and(|body| !body.is_led());
 
     if goes_about {
         return Some(Governs::ItselfWithin(REACH.into()));

@@ -11,7 +11,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::Ground;
-use laurus_physics::{Body, Groundwork, Walker};
+use laurus_physics::{Body, Groundwork, Soft, Walker};
 use laurus_scene::{Moulding, Profile, Row, Standing, Static, Terrain};
 
 use crate::{regions::Afar, terrains::Terrains};
@@ -91,6 +91,7 @@ fn stands_still_and_holds(entities: &Entities, entity: Entity) -> bool {
             && !entity.contains::<Profile>()
             && !entity.contains::<Moulding>()
             && !entity.contains::<Body>()
+            && !entity.contains::<Soft>()
             && !entity.contains::<Walker>()
     })
 }

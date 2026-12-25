@@ -66,13 +66,14 @@ Contacts, walk, fluids and `lets_through` heed it. 31 names (`Layers`); more are
 
 ## Pushed by scripts
 
-`push` and `twist` queue a `Shove` on the entity (`shove`, `shoves.rs`), which `bodies_move` gives rapier as an impulse.
+`push` and `twist` queue a `Shove` on the entity (`shove`, `shoves.rs`), which `bodies_are_told` gives rapier as an impulse
+before `soft_ones_give` (`soft.md`) and `bodies_move`.
 
 - **Never worked into `Moving`**: writing a speed replaces what water, wind and wheels gave the body that step.
 - So `velocity` says it after the next step, shoves add up, and one lands on top of a `set_velocity` of the same step. A save
   made between the call and the step does not hold it.
 - A body not yet made, or waiting for its form, keeps what it was given. Its mass is worked out anew before it is taken.
-- A led body, a walker and what has no `body` refuse. A force over time is an impulse of the force times a step's seconds.
+- A led body, a walker and what has no `body` and is not `soft` (`soft.md`) refuse. A force over time is an impulse of the force times a step's seconds.
 - In a flat scene only what lies in the picture pushes, and a twist turns about the way through it.
 
 ## The world in doubles

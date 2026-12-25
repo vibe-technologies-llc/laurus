@@ -21,13 +21,14 @@ use laurus_interface::{
 use laurus_physics::{
     Air, Basin, Basins, Boat, Body, Breaks, Cloth, Fluid, Forms, Gauge, Groundwork, Hinge,
     LaidForm, Opening, Physics, Pin, Rail, Rapids, Rivers, Rope, Rudder, Screw, Seating, Shard,
-    Shores, Socket, Solid, Spring, Stirs, Touches, Tracks, Trodden, Vehicle, Walker, Weld, Wheel,
-    basins_are_sounded_at_rest, boats_sail, bodies_are_told, bodies_move, bodies_take_their_places,
-    fluids_push, groundwork_is_laid, growth_is_trodden, joints_break, joints_hold, limbs_follow,
-    limbs_hold, loads_are_weighed, pieces_lean_on_walkers, rapids_are_sounded,
-    rapids_are_sounded_at_rest, rivers_are_laid, shores_are_sounded, shores_are_sounded_at_rest,
-    snow_is_trodden, thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred,
-    what_slept_finds_what_it_lay_on, what_slept_sleeps_on, winds_push,
+    Shores, Socket, Soft, Solid, Spring, Stirs, Touches, Tracks, Trodden, Vehicle, Walker, Weld,
+    Wheel, basins_are_sounded_at_rest, boats_sail, bodies_are_told, bodies_move,
+    bodies_take_their_places, fluids_push, groundwork_is_laid, growth_is_trodden, joints_break,
+    joints_hold, limbs_follow, limbs_hold, loads_are_weighed, pieces_lean_on_walkers,
+    rapids_are_sounded, rapids_are_sounded_at_rest, rivers_are_laid, shores_are_sounded,
+    shores_are_sounded_at_rest, snow_is_trodden, soft_ones_give, thickets_stand, vehicles_drive,
+    walkers_walk, waters_are_stirred, what_slept_finds_what_it_lay_on, what_slept_sleeps_on,
+    winds_push,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -155,6 +156,7 @@ use crate::{
     sighting::{self, LookedThrough},
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
+    softs::{soft_ones_are_shown, what_stays_stiff_is_told},
     sound::{
         Sound, engine::Engine, led, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
     },
@@ -495,6 +497,7 @@ impl Default for Game {
                 .with::<Rudder>()
                 .with::<Seating>()
                 .with::<Cloth>()
+                .with::<Soft>()
                 .with::<Cable>()
                 .with::<Breaks>()
                 .with::<Shard>()
@@ -713,6 +716,7 @@ impl Default for Game {
                 (
                     what_slept_sleeps_on.told(),
                     bodies_are_told.told(),
+                    soft_ones_give.told(),
                     bodies_move.told(),
                 )
                     .chain(),
@@ -914,7 +918,17 @@ impl Default for Game {
                 .after(Scripted::Thinks)
                 .before(Phase::Move),
         );
-        frame.add_systems((cloths_hang, cables_hang).told().chain().in_set(Hanging));
+        frame.add_systems(
+            (
+                cloths_hang,
+                cables_hang,
+                soft_ones_are_shown,
+                what_stays_stiff_is_told,
+            )
+                .told()
+                .chain()
+                .in_set(Hanging),
+        );
         still.add_systems(
             (
                 waters_are_sounded_at_rest(),

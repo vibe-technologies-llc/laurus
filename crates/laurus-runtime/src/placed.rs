@@ -8,7 +8,7 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
 };
-use laurus_physics::{Body, Breaks, Cloth, Shard, Walker};
+use laurus_physics::{Body, Breaks, Cloth, Shard, Soft, Softened, Walker};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{
     Figure, FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tide, Tilemap, Water,
@@ -47,7 +47,7 @@ type MayStandOtherwise = (
     Ref<'static, Standing>,
     Option<Ref<'static, Posture>>,
     Option<Ref<'static, Static>>,
-    Option<Ref<'static, Cloth>>,
+    (Option<Ref<'static, Cloth>>, Option<Ref<'static, Soft>>),
     (
         Option<Ref<'static, Breaks>>,
         Option<Ref<'static, LookedThrough>>,
@@ -62,7 +62,7 @@ type Sheets<'a> = (
     &'a [(Entity, Placing)],
 );
 type Shows = (With<Model>, With<Standing>, Without<OutOfSight>);
-type Carries = (Has<Body>, Has<Walker>);
+type Carries = (Has<Body>, Has<Walker>, Has<Softened>);
 type Hanging<'w, 's> = Query<'w, 's, (Option<&'static ChildOf>, Carries)>;
 type Asked = (
     Query<'static, 'static, MayStandOtherwise, Without<OutOfSight>>,
@@ -114,12 +114,13 @@ fn is_carried(hanging: &Hanging<'_, '_>, entity: Entity) -> bool {
     let mut at = Some(entity);
 
     for _ in 0..DEEPEST_HANGING {
-        let Some((parent, (has_a_body, walks))) = at.and_then(|entity| hanging.get(entity).ok())
+        let Some((parent, (has_a_body, walks, is_soft))) =
+            at.and_then(|entity| hanging.get(entity).ok())
         else {
             return false;
         };
 
-        if has_a_body || walks {
+        if has_a_body || walks || is_soft {
             return true;
         }
 
@@ -386,7 +387,7 @@ impl Placed {
             standing,
             postures,
             statics,
-            cloths,
+            (cloths, softs),
             (breaking, looked_through),
             shards,
             (draped, figures),
@@ -399,6 +400,7 @@ impl Placed {
             let (postures, are_bent) = postures.map(Rows::changed_among).unzip();
             let (statics, are_stilled) = statics.map(Rows::changed_among).unzip();
             let (cloths, are_woven) = cloths.map(Rows::changed_among).unzip();
+            let (softs, are_soft) = softs.map(Rows::changed_among).unzip();
             let (breaking, are_to_break) = breaking.map(Rows::changed_among).unzip();
             let (looked_through, are_looked_through) =
                 looked_through.map(Rows::changed_among).unzip();
@@ -412,6 +414,7 @@ impl Placed {
                 are_bent.flatten(),
                 are_stilled.flatten(),
                 are_woven.flatten(),
+                are_soft.flatten(),
                 are_to_break.flatten(),
                 are_looked_through.flatten(),
                 are_shards.flatten(),
@@ -431,7 +434,10 @@ impl Placed {
                 let still = statics.map(|statics| &statics[row]);
                 let hangs = (
                     (
-                        cloths.map(|cloths| &cloths[row]),
+                        (
+                            cloths.map(|cloths| &cloths[row]),
+                            softs.map(|softs| &softs[row]),
+                        ),
                         (
                             breaking.map(|breaking| &breaking[row]),
                             looked_through.map(|through| &through[row]),

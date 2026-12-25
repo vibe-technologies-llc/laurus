@@ -25,7 +25,7 @@ use laurus_asset::{
     Outline, SkinAlong, Spacing, Stock, Stood, TrackAlong, Wanted, WayAlong, ends_along, row_along,
 };
 use laurus_core::{MOST_POINTS, span};
-use laurus_physics::{Body, Cast, Form, Grows, LaidForm, Solid, Thicket, Walker};
+use laurus_physics::{Body, Cast, Form, Grows, LaidForm, Soft, Solid, Thicket, Walker};
 use laurus_render::{Lamp, Lent, MeshId, OutfitId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{
     Block, EvenAtRest, Id, Moulding, Place, Point, Profile, Row, Standing, Static, Strewn,
@@ -285,7 +285,7 @@ fn stillness_of(entities: &Entities, entity: Entity) -> Stillness {
             break;
         };
 
-        if above.contains::<Body>() || above.contains::<Walker>() {
+        if above.contains::<Body>() || above.contains::<Walker>() || above.contains::<Soft>() {
             return Stillness::Moves;
         }
 

@@ -76,7 +76,7 @@ what the two share is vocabulary in `laurus-core`.
 - **Plain shapes are made as glTF** (`Plain::as_glb`, `laurus plain`) and written into a project as files, so models come in one
   way: among them `Plain::Reed`, `Plain::Figure` (1.8 m, faces +Z, arms out; `figure/nimble.rs` in-place gaits,
   `figure/climbing.rs`), `Plain::Runner`, `Plain::Rover` (planned footsteps for a repertoire, `motion.md`), `Plain::Face`
-  (`lips.md`), `Plain::Flag` and `Plain::Cape` (`cloth.md`), `Plain::Crate` and `Plain::Wall` (`breaking.md`). `blocks_as_one_glb` writes blocks drawn
+  (`lips.md`), `Plain::Flag` and `Plain::Cape` (`cloth.md`), `Plain::Cushion` (`soft.md`), `Plain::Crate` and `Plain::Wall` (`breaking.md`). `blocks_as_one_glb` writes blocks drawn
   in the view (`rooms.md`). `Block::as_glb` is
   a box or drum with eased edges, a file per size since scale is one number. `Plant::as_glb` is all real geometry so rays ask no
   texture; grass is a wide mat, as few wide boxes overlap less than many small. `Swatch::as_glb` makes a slab from loose pictures,

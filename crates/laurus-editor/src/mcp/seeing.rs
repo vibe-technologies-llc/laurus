@@ -36,8 +36,8 @@ const FRAMES_OF_A_PICTURE: u32 = 64;
 const LONGEST_WAITED: Duration = Duration::from_secs(300);
 const GIVEN: &str = "the-script-given";
 const GIVEN_FILE: &str = "the-script-given.rhai";
-const NEEDS_WHAT_MODELS_BRING: [&str; 9] = [
-    "terrain", "strewn", "motion", "grip", "ragdoll", "region", "cloth", "breaks", "shard",
+const NEEDS_WHAT_MODELS_BRING: [&str; 10] = [
+    "terrain", "strewn", "motion", "grip", "ragdoll", "region", "cloth", "soft", "breaks", "shard",
 ];
 const SOLID: &str = "solid";
 const SHAPE: &str = "shape";

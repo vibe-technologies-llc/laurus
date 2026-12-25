@@ -1,5 +1,6 @@
 pub mod broken;
 pub mod dressed;
+pub mod filled;
 pub mod heard;
 pub mod made;
 pub mod paged;
@@ -24,7 +25,9 @@ use laurus_asset::{
 };
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
-use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
+use laurus_physics::{
+    Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Innards, Piece, Shard, Soft, Solid, Weave,
+};
 use laurus_platform::Size;
 use laurus_render::{
     Coat, ColoursIn, Cone, Cut, Exposure, Finish, Grading, Grain, Inside, Lamp, Lens, Loader,
@@ -41,6 +44,7 @@ use self::{
         wholes_are_looked_through,
     },
     dressed::{Dressed, MadeFor},
+    filled::filled,
     heard::barrier_of,
     made::{ClipsOfAModel, FilesOfClips, HeldOver},
     paged::{EachMeshsPages, Reads, own_reach, put_down},
@@ -83,6 +87,9 @@ pub enum Guise {
     #[default]
     Whole,
     Woven,
+    Soft {
+        fine: u32,
+    },
     Broken {
         cuts: Cuts,
         inside: [u32; 3],
@@ -90,7 +97,7 @@ pub enum Guise {
 }
 
 pub type Dressing<'a> = (
-    Option<&'a Cloth>,
+    (Option<&'a Cloth>, Option<&'a Soft>),
     (Option<&'a Breaks>, Option<&'a LookedThrough>),
     Option<&'a Shard>,
 );
@@ -122,6 +129,7 @@ struct Seen {
     placings: Vec<Following>,
     parcel: Parcel,
     weave: Option<Arc<Weave>>,
+    innards: Option<FilledOut>,
     cut: Option<CutUp>,
     made_for: MadeFor,
 }
@@ -136,6 +144,7 @@ struct Brought {
 }
 
 type CutUp = (Cuts, CutInto, Vec<Form>);
+type FilledOut = (u32, Option<Arc<Innards>>);
 
 struct Prepared {
     library: Library,
@@ -143,6 +152,7 @@ struct Prepared {
     pages: Vec<Option<Arc<Pages>>>,
     reach: Option<[Vec3; 2]>,
     weave: Option<Arc<Weave>>,
+    innards: Option<FilledOut>,
     cut: Option<CutUp>,
     clips: Option<ClipsOfAModel>,
     forms: Vec<(Cast, Form)>,
@@ -171,6 +181,7 @@ pub struct Held {
     model: Model,
     textures: Vec<TextureId>,
     weave: Option<Arc<Weave>>,
+    innards: Option<Arc<Innards>>,
     parcel: ParcelId,
     placings: Vec<Following>,
     pivots: Vec<Arc<[Vec3]>>,
@@ -229,29 +240,40 @@ impl Guise {
 
         match dressing {
             (_, _, Some(shard)) => broken(shard.cuts(), shard.inside),
-            (Some(_), ..) => Self::Woven,
-            (None, (Some(breaks), through), None) => broken(
+            ((Some(_), _), ..) => Self::Woven,
+            ((None, Some(soft)), ..) => Self::Soft { fine: soft.fine },
+            (_, (Some(breaks), through), None) => broken(
                 breaks.cuts(through.map(|LookedThrough(through)| *through)),
                 breaks.inside,
             ),
 
-            (None, (None, _), None) => Self::Whole,
+            (_, (None, _), None) => Self::Whole,
         }
     }
 
     pub fn worn_on(entity: EntityRef<'_>) -> Self {
-        Self::of((entity.get(), (entity.get(), entity.get()), entity.get()))
+        Self::of((
+            (entity.get(), entity.get()),
+            (entity.get(), entity.get()),
+            entity.get(),
+        ))
     }
 
     const fn cuts(self) -> Option<Cuts> {
         match self {
             Self::Broken { cuts, .. } => Some(cuts),
-            Self::Whole | Self::Woven => None,
+            Self::Whole | Self::Woven | Self::Soft { .. } => None,
         }
     }
 
+    const fn is_soft(self) -> bool {
+        matches!(self, Self::Soft { .. })
+    }
+
     fn stands_for(self, asked: Self) -> bool {
-        self.cuts() == asked.cuts() && (self == Self::Woven) == (asked == Self::Woven)
+        self.cuts() == asked.cuts()
+            && self.is_soft() == asked.is_soft()
+            && (self == Self::Woven) == (asked == Self::Woven)
     }
 }
 
@@ -913,7 +935,15 @@ impl Held {
         asked: &scene::Model,
         draped: &'a Draped,
     ) -> Option<impl Iterator<Item = Placing> + use<'a>> {
-        self.weave.as_ref()?;
+        let hangs = self.weave.is_some()
+            || self
+                .innards
+                .as_ref()
+                .is_some_and(|innards| innards.nodes() == draped.joints);
+
+        if !hangs {
+            return None;
+        }
 
         let wears = self.kept_name_of(&asked.wears);
 
@@ -1117,6 +1147,33 @@ fn is_worn(
     worn.is_ok()
 }
 
+fn filled_out(model: &mut Model, file: &str, fine: u32) -> Option<Arc<Innards>> {
+    match filled(model, fine) {
+        Ok(innards) => {
+            if innards.is_coarser_than_asked() {
+                tracing::warn!(
+                    file,
+                    fine,
+                    nodes = innards.nodes(),
+                    "a soft model has fewer cells across than it asks for, as it would have too many in all"
+                );
+            }
+
+            Some(Arc::new(innards))
+        }
+
+        Err(why) => {
+            tracing::error!(
+                error = &why as &dyn std::error::Error,
+                file,
+                "a model that has nothing soft in it stays stiff"
+            );
+
+            None
+        }
+    }
+}
+
 fn wove(model: &mut Model, file: &str) -> Option<Arc<Weave>> {
     match woven(model) {
         Ok(weave) => Some(Arc::new(weave)),
@@ -1265,6 +1322,13 @@ impl Bringer {
         let weave = (*is_seen && *guise == Guise::Woven)
             .then(|| wove(&mut model, &asked.file))
             .flatten();
+        let innards = match *guise {
+            Guise::Soft { fine } if *is_seen => {
+                Some((fine, filled_out(&mut model, &asked.file, fine)))
+            }
+
+            _ => None,
+        };
 
         let mut cut = None;
 
@@ -1290,6 +1354,7 @@ impl Bringer {
             pages,
             reach,
             weave,
+            innards,
             cut,
             clips,
             forms,
@@ -1304,6 +1369,7 @@ impl Bringer {
             pages,
             reach,
             weave,
+            innards,
             cut,
             clips,
             forms,
@@ -1333,7 +1399,11 @@ impl Bringer {
 
             model.materials = at_rest;
 
-            let rests = weave.as_ref().map(|weave| unmoved(weave.corners()));
+            let rests = weave
+                .as_ref()
+                .map(|weave| weave.corners())
+                .or_else(|| Some(innards.as_ref()?.1.as_ref()?.nodes()))
+                .map(unmoved);
 
             let placings = placings_of(&model, &meshes, rests.as_ref());
 
@@ -1345,6 +1415,7 @@ impl Bringer {
                 shade: need.shade(),
                 reach,
                 weave,
+                innards,
                 model,
                 textures,
                 placings,
@@ -1409,7 +1480,10 @@ impl Needed {
             Some((
                 model,
                 Guise::of((
-                    entity.part::<Cloth>().as_ref(),
+                    (
+                        entity.part::<Cloth>().as_ref(),
+                        entity.part::<Soft>().as_ref(),
+                    ),
                     (breaks.as_ref(), through.as_ref()),
                     entity.part::<Shard>().as_ref(),
                 )),
@@ -1533,7 +1607,7 @@ fn only_moves(file: &str) -> Need {
 
 fn which_is_worn_by(held: &[Held], model: &scene::Model, guise: Guise) -> Option<usize> {
     let asked = Shade::of(model, guise);
-    let is_whole = |guise: Guise| guise != Guise::Woven;
+    let is_whole = |guise: Guise| guise != Guise::Woven && !guise.is_soft();
 
     held.iter()
         .position(|held| held.is_dressed_as(&model.variant, asked))
@@ -1690,7 +1764,11 @@ impl Models {
         model.rig = self.moves_by(&brought.file, model.rig);
         self.keep_clips(&brought.file, brought.clips, marks);
 
-        self.takes_what_it_comes_to(&seen.dress, (seen.weave.as_ref(), seen.cut), forms);
+        self.takes_what_it_comes_to(
+            &seen.dress,
+            (seen.weave.as_ref(), seen.innards.as_ref(), seen.cut),
+            forms,
+        );
 
         let held = self.held.entry(brought.file).or_default();
 
@@ -1714,6 +1792,7 @@ impl Models {
             model,
             textures: seen.textures,
             weave: seen.weave,
+            innards: seen.innards.and_then(|(_, innards)| innards),
             placings: seen.placings,
             parcel,
             unworn: Duration::ZERO,
@@ -1749,11 +1828,15 @@ impl Models {
     fn takes_what_it_comes_to(
         &mut self,
         dress: &Dress,
-        (weave, cut): (Option<&Arc<Weave>>, Option<CutUp>),
+        (weave, innards, cut): (Option<&Arc<Weave>>, Option<&FilledOut>, Option<CutUp>),
         forms: &mut Forms,
     ) {
         if let Some(weave) = weave {
             self.weaves.keep(dress.clone(), weave);
+        }
+
+        if let Some((fine, innards)) = innards {
+            forms.is_filled_with(dress.clone(), *fine, innards.clone());
         }
 
         if let Some((cuts, cut, chips)) = cut {
@@ -1790,6 +1873,7 @@ impl Models {
         let Prepared {
             model,
             weave,
+            innards,
             cut,
             clips,
             forms: felt,
@@ -1799,7 +1883,7 @@ impl Models {
         let mut forms = entities.resource_mut::<Forms>();
 
         self.takes_what_is_felt(&dress.file, (felt, heard), &mut forms);
-        self.takes_what_it_comes_to(&dress, (weave.as_ref(), cut), &mut forms);
+        self.takes_what_it_comes_to(&dress, (weave.as_ref(), innards.as_ref(), cut), &mut forms);
 
         if clips.is_some() {
             let marks = clips.as_ref().map(ClipsOfAModel::marks);

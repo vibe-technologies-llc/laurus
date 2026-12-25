@@ -8,7 +8,7 @@ use glam::DVec3;
 use laurus_input::{Controls, Player};
 use laurus_interface::Language;
 use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId, PublicKey};
-use laurus_physics::{Body, Tracks, rests};
+use laurus_physics::{Body, Softened, Tracks, rests};
 use laurus_scene::{Clock, Packs, Registry, Tide, is_out_of_play};
 
 use super::{
@@ -197,7 +197,12 @@ fn who_and_what_is_told(
         })
         .collect();
     let is_theirs = |entity| theirs.contains(&entity);
-    let rests = |entity| world.get::<Body>(entity).is_some() && rests(world, entity);
+    let rests = |entity| {
+        world
+            .get::<Softened>(entity)
+            .is_some_and(Softened::is_at_rest)
+            || world.get::<Body>(entity).is_some() && rests(world, entity)
+    };
     let says_what_rests = telling.is_multiple_of(TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS);
 
     let mut told: Vec<Entity> = led

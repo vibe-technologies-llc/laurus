@@ -19,7 +19,7 @@ use bevy_ecs::{
 use glam::{Affine3A, DAffine3, DVec3, Vec3};
 use laurus_core::span;
 use laurus_physics::{
-    Around, Blowing, Capsule, Cloth, Hanging as How, Hung, Nearby, Past, Physics, Weave,
+    Around, Blowing, Capsule, Cloth, Hanging as How, Hung, Nearby, Past, Physics, Softened, Weave,
     go_on_together,
 };
 use laurus_render::Pose;
@@ -57,6 +57,7 @@ pub struct Weaves(Arc<BTreeMap<Dress, Arc<Weave>>>);
 #[component(summary_tick)]
 pub struct Draped {
     pub at: DVec3,
+    pub joints: usize,
     pub pose: Pose,
 }
 
@@ -441,6 +442,7 @@ impl Hanging {
 
         Some(Draped {
             at,
+            joints: shown.len(),
             pose: Pose::of(self.hung.bent_to(&shown)),
         })
     }
@@ -694,7 +696,8 @@ fn takes_a_step(hanging: &mut [Box<Hanging>], now: &[Now], number: f64) {
 }
 
 pub fn cloths_hang(world: &mut World) {
-    let mut unmade = world.query_filtered::<Entity, (With<Draped>, Without<Cloth>)>();
+    let mut unmade =
+        world.query_filtered::<Entity, (With<Draped>, Without<Cloth>, Without<Softened>)>();
     let mut cloths =
         world.query_filtered::<Entity, (With<Cloth>, With<Model>, With<Standing>, Without<Afar>)>();
 

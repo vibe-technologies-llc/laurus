@@ -23,7 +23,9 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
-use laurus_physics::{Driving, Midstride, Moving, SleepsOn, Track, Tracks, Walking, Weighing};
+use laurus_physics::{
+    Driving, LiesSoft, Midstride, Moving, SleepsOn, Track, Tracks, Walking, Weighing,
+};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{
     BeforeAndAfter, CalledAnew, Changes, Clock, EvenAtRest, Id, Known, Part, Place, Registry, Step,
@@ -60,6 +62,7 @@ use crate::{
     regions::{Regions, Wish},
     shelter::{Sheltered, ShelteredAlong},
     sighting::LookedThrough,
+    softs::lies_soft,
     sound::{GoesWhenHeard, turns::Played},
     stories::ShownOfAStory,
     verbs::SCRIPTED,
@@ -109,6 +112,7 @@ const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
+const SOFTS: &str = "softs";
 const CABLES: &str = "cables";
 const SHELTERED: &str = "sheltered";
 const PANS: &str = "pans";
@@ -646,6 +650,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
         .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
         .collect();
+    let softs: Vec<(Entity, LiesSoft)> = table(SOFTS)
+        .filter_map(|(id, value)| Some((entity(id)?, lies_soft(value)?)))
+        .collect();
     let cables: Vec<(Entity, SlungAs)> = table(CABLES)
         .filter_map(|(id, value)| Some((entity(id)?, SlungAs::read(value)?)))
         .collect();
@@ -728,6 +735,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     }
 
     for (entity, lies) in cloths {
+        world.entity_mut(entity).insert(lies);
+    }
+
+    for (entity, lies) in softs {
         world.entity_mut(entity).insert(lies);
     }
 

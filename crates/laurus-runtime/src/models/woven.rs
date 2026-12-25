@@ -68,21 +68,31 @@ fn turned_over(placing: &Placing) -> bool {
     turned.determinant() < 0.0
 }
 
-pub fn woven(model: &mut Model) -> Result<Weave, NoCloth> {
-    let is_posed = model
+pub struct Laid {
+    baked: Vec<Baked>,
+    pub points: Vec<[f32; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+}
+
+pub fn is_posed(model: &Model) -> bool {
+    model
         .placings
         .iter()
-        .any(|placing| placing.follows != Follows::Nothing);
+        .any(|placing| placing.follows != Follows::Nothing)
+}
 
-    if is_posed {
-        return Err(NoCloth::IsPosed);
-    }
+impl Laid {
+    pub fn of(model: &Model) -> Self {
+        let baked: Vec<Baked> = model
+            .placings
+            .iter()
+            .map(|placing| baked(model, placing))
+            .collect();
 
-    let whole = |baked: &[Baked]| -> Result<Weave, Unwoven> {
         let mut points = Vec::new();
         let mut triangles = Vec::new();
 
-        for baked in baked {
+        for baked in &baked {
             let from = points.len() as u32;
             let (indices, _) = model.meshes[baked.of].indices.as_chunks::<3>();
 
@@ -94,67 +104,85 @@ pub fn woven(model: &mut Model) -> Result<Weave, NoCloth> {
             );
         }
 
-        Weave::of(&points, &triangles)
-    };
+        Self {
+            baked,
+            points,
+            triangles,
+        }
+    }
 
-    let baked: Vec<Baked> = model
-        .placings
-        .iter()
-        .map(|placing| baked(model, placing))
-        .collect();
-    let weave = whole(&baked).map_err(|source| NoCloth::Unwoven { source })?;
+    pub fn hangs_by(self, model: &mut Model, holds: impl IntoIterator<Item = Hold>) {
+        let mut holds = holds.into_iter();
 
-    let mut stands_for = weave.stands_for().iter();
+        let meshes: Vec<Mesh> = self
+            .baked
+            .iter()
+            .zip(&model.placings)
+            .filter_map(|(baked, placing)| {
+                let mesh = &model.meshes[baked.of];
+                let positions = baked.corners.iter().map(|corner| corner.position);
+                let holds = holds
+                    .by_ref()
+                    .take(baked.corners.len())
+                    .flat_map(|hold| hold.packed())
+                    .collect();
+                let grid = Grid::around(positions)?;
 
-    let meshes: Vec<Mesh> = baked
-        .iter()
-        .zip(&model.placings)
-        .filter_map(|(baked, placing)| {
-            let mesh = &model.meshes[baked.of];
-            let positions = baked.corners.iter().map(|corner| corner.position);
-            let holds = stands_for
-                .by_ref()
-                .take(baked.corners.len())
-                .flat_map(|corner| Hold::strongest([(*corner as u16, 1.0)]).packed())
-                .collect();
-            let grid = Grid::around(positions)?;
+                let mut indices = mesh.indices.clone();
 
-            let mut indices = mesh.indices.clone();
-
-            if turned_over(placing) {
-                for corners in indices.as_chunks_mut::<3>().0 {
-                    corners.swap(1, 2);
+                if turned_over(placing) {
+                    for corners in indices.as_chunks_mut::<3>().0 {
+                        corners.swap(1, 2);
+                    }
                 }
-            }
 
-            Some(Mesh {
-                grid,
-                corners: baked
-                    .corners
-                    .iter()
-                    .flat_map(|corner| grid.packed(corner))
-                    .collect(),
-                indices,
-                material: mesh.material,
-                holds,
-                besides: mesh.besides.clone(),
-                morphs: Vec::new(),
-                clumps: mesh.clumps.clone(),
-                hierarchy: Hierarchy::default(),
-                pages: Vec::new(),
+                Some(Mesh {
+                    grid,
+                    corners: baked
+                        .corners
+                        .iter()
+                        .flat_map(|corner| grid.packed(corner))
+                        .collect(),
+                    indices,
+                    material: mesh.material,
+                    holds,
+                    besides: mesh.besides.clone(),
+                    morphs: Vec::new(),
+                    clumps: mesh.clumps.clone(),
+                    hierarchy: Hierarchy::default(),
+                    pages: Vec::new(),
+                })
             })
-        })
-        .collect();
+            .collect();
 
-    model.placings = (0..meshes.len())
-        .map(|mesh| Placing {
-            mesh: mesh as u32,
-            rows: UNMOVED,
-            follows: Follows::Nothing,
-            morphs: None,
-        })
-        .collect();
-    model.meshes = meshes;
+        model.placings = (0..meshes.len())
+            .map(|mesh| Placing {
+                mesh: mesh as u32,
+                rows: UNMOVED,
+                follows: Follows::Nothing,
+                morphs: None,
+            })
+            .collect();
+        model.meshes = meshes;
+    }
+}
+
+pub fn woven(model: &mut Model) -> Result<Weave, NoCloth> {
+    if is_posed(model) {
+        return Err(NoCloth::IsPosed);
+    }
+
+    let laid = Laid::of(model);
+    let weave =
+        Weave::of(&laid.points, &laid.triangles).map_err(|source| NoCloth::Unwoven { source })?;
+
+    laid.hangs_by(
+        model,
+        weave
+            .stands_for()
+            .iter()
+            .map(|corner| Hold::strongest([(*corner as u16, 1.0)])),
+    );
 
     Ok(weave)
 }

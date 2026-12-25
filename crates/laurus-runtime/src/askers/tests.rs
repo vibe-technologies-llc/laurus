@@ -8,7 +8,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_asset::Plain;
 use laurus_core::Through;
-use laurus_physics::{Breaks, Cloth, Shard, Solid};
+use laurus_physics::{Breaks, Cloth, Shard, Soft, Solid};
 use laurus_render::{Gpu, Validation};
 use laurus_scene::{Id, Model, Place, Standing, Strewn};
 
@@ -227,7 +227,7 @@ fn changes_one(entities: &mut Entities, dice: &mut Dice) {
         .query_filtered::<Entity, HasAPartThatAsks>()
         .iter(entities)
         .collect();
-    let what = dice.under(if all.len() < 5 { 4 } else { 25 });
+    let what = dice.under(if all.len() < 5 { 4 } else { 27 });
 
     match what {
         0 => {
@@ -351,6 +351,17 @@ fn changes_what_is_there(one: &mut EntityWorldMut<'_>, what: usize, dice: &mut D
 
         23 => {
             one.remove::<LookedThrough>();
+        }
+
+        24 => {
+            one.insert(Soft {
+                fine: dice.one_of(&[3, 5]),
+                ..Soft::default()
+            });
+        }
+
+        25 => {
+            one.remove::<Soft>();
         }
 
         _ => {

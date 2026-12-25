@@ -6,7 +6,8 @@ use bevy_ecs::{
     world::{EntityRef, World},
 };
 use laurus_physics::{
-    Barriers, Body, Cloth, Drawn, Forms, Hearing, Physics, Shard, Solid, SolidByItself, Walker,
+    Barriers, Body, Cloth, Drawn, Forms, Hearing, Physics, Shard, Soft, Solid, SolidByItself,
+    Walker,
 };
 use laurus_scene::{Model, Standing};
 
@@ -43,6 +44,7 @@ fn is_solid_or_goes_about(world: &World, of: Entity) -> bool {
         || of.contains::<Walker>()
         || of.contains::<Shard>()
         || of.contains::<Cloth>()
+        || of.contains::<Soft>()
 }
 
 fn is_worn_by_a_figure(world: &World, of: Entity) -> bool {

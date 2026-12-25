@@ -11,7 +11,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::Role;
-use laurus_physics::{Body, Walker};
+use laurus_physics::{Body, Soft, Walker};
 use laurus_render::{Decal as Laid, FallsOn, Leaning, Look, Strengths};
 use laurus_scene::{Decal, FlatShape, Id, Model, Sprite, Standing, Terrain, Tilemap};
 
@@ -79,9 +79,9 @@ fn drawn_at_or_below(world: &Entities, entity: Entity) -> Option<Entity> {
 
 fn is_carried(world: &Entities, entity: Entity) -> bool {
     all_above(world, entity).any(|above| {
-        world
-            .get_entity(above)
-            .is_ok_and(|above| above.contains::<Body>() || above.contains::<Walker>())
+        world.get_entity(above).is_ok_and(|above| {
+            above.contains::<Body>() || above.contains::<Walker>() || above.contains::<Soft>()
+        })
     })
 }
 

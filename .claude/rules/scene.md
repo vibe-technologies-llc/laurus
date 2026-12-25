@@ -431,7 +431,7 @@ begun. A game's very first scene ends the game with the error.
 - `Kept` goes from scene to scene, plain values by name, no entities; restart resets it to as the scene began. What outlives
   the game is recorded (`script.md`).
 - **A save is what the scene has become** (`saves.rs`): differences from the scene as begun (`Changes`), scripts' state, timers,
-  physics, walkers, motions, cloths, hair, views, wind, breaking, videos, clock, dice, `Kept`. Versioned text of kind `save`
+  physics, walkers, motions, cloths, soft bodies, hair, views, wind, breaking, videos, clock, dice, `Kept`. Versioned text of kind `save`
   at `saves/<project>/<slot>.toml`. Loading opens the scene anew and applies it, so later scene edits show wherever the game
   changed nothing. Made entities get ids (`made-1`); those on their way out are left out (`on_their_way_out`). A broken save
   leaves the game running.
@@ -534,8 +534,8 @@ a number (`whose`) for picking.
 - **Only what changed is placed anew** (`Placed`): a model is looked at again when its `Model`, `Standing` or `Posture` changed
   or `Models::changes`. So **write these parts only where they differ**, and mark a posture changed only if it stands otherwise.
   Terrains and waters are asked each frame.
-- Entities of one file, `nits`, `kelvin` and `Guise` share meshes (`Shade`); the guise is whole, cloth (`cloth.md`) or pieces
-  (`breaking.md`).
+- Entities of one file, `nits`, `kelvin` and `Guise` share meshes (`Shade`); the guise is whole, cloth (`cloth.md`), soft
+  (`soft.md`) or pieces (`breaking.md`).
 - `model.variant` is by name (stable under reorder) and an ordinary field; unknown is said once and shown as made. Cloth weave
   and pieces are kept by `Dress` (file and variant), the solid by the file alone. `model.wears`: `materials.md`.
 - **What a running game asks for is brought in as it plays**: one model at a time on a thread, seen before only felt, dropped
@@ -562,7 +562,7 @@ The samples in `scenes/` are committed, their models never:
   views say `white = 4100.0` for an eye used to moonlight.
 - Made or synthesised by program, nobody's: `scenes/sounds/`, `scenes/models/`, `yard`, `court` and `puppet` (flat), `crowd` and `climbs`
   (`navigation.md`), `tunes` (`music.md`), `speaks` (`lips.md`), `chimes` (`sound.md`), `marks` (`decals.md`), `fabrics`
-  (`materials.md`, `cloth.md`), `polished` (coats and grains), `cables` (`ropes.md`), `skins` (light that seeps).
+  (`materials.md`, `cloth.md`), `polished` (coats and grains), `cables` (`ropes.md`), `soft` (`soft.md`), `skins` (light that seeps).
 - `roams`: a figure matched to its walk (`motion.md`).
 - `parkour`: a game over rooftops (`physics.md`, *Nimble moves*, *Through the eyes*), all nobody's. A tape runs both ways
   through it in tests; who moves a block runs them. Its `tools/` are the sample of a project's own (`tools.md`).

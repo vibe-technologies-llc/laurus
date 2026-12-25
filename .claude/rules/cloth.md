@@ -24,7 +24,8 @@ near and when it goes on (`cloths.rs`). Ropes use the same solver (`ropes.md`).
 - **`cloth` beside a `model` makes the whole model one cloth.** Coincident corners are one, so picture seams are none. Posed by
   joints or over `MOST_CORNERS_OF_A_CLOTH` hangs stiffly and is told.
 - **`pin` below holds the corners in a box** of the cloth's own model, standing with the pin (remove it and the cloth falls) or
-  going with a `joint` of the figure above, from rest. A cape is made to fit its figure at rest.
+  going with a `joint` of the figure above, from rest. A cape is made to fit its figure at rest. The same part
+  holds what is soft (`soft.md`).
 - Looks are the material's (`materials.md`); the part says only how it hangs.
 - **No verbs, no push back, no hooks**, since nothing of the game may depend on what varies with frame rate.
 
