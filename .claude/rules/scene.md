@@ -378,7 +378,7 @@ goes over to it (`ahead.rs`, `ahead/readying.rs`, `stage/ahead.rs`).
 - **The one played is not robbed**: the other holds its coarsest levels alone and waits up to `WAITS_FOR_ROOM` before each model
   for a sixteenth of the card to be free, which streaming makes by shedding what nothing asks for. It fails for want of room,
   or is let go later, once the one played makes do with coarser levels or fewer regions than as it was asked for (`MakesDo`).
-  Cooking has no order: both cook side by side.
+  Gone over to while still opening, it waits for nobody's room (`GivesWay`). Cooking has no order: both cook side by side.
 - **Without a window it is ready the moment it is asked for**, whatever the machine: a rehearsal opens it whole then
   (`Scenario::open_ahead`); a film, whose end a `go_to` is, and the editor, whose `go_to` opens on the frame, only read the
   scene (`Stage::makes_ready`). A served game, which goes nowhere, an agent's play

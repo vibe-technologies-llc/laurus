@@ -6,7 +6,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::Wanted;
 use laurus_render::Room;
 use laurus_scene::Scene;
 use laurus_script::{Faults, Said, Script, Scripts};
@@ -309,18 +308,42 @@ fn a_scene_waits_for_room_and_fails_where_none_comes() {
         most: 1600,
         used: 1501,
     };
-    let given_up = Wanted::default();
 
-    given_up.give_up();
-
-    assert!(waits_for_room(&Wanted::default(), gets_room, LONGEST_WAITED).is_ok());
+    assert!(waits_for_room(|| true, gets_room, LONGEST_WAITED).is_ok());
     assert_eq!(looks.get(), 3);
 
     assert!(matches!(
-        waits_for_room(&Wanted::default(), never, Duration::ZERO),
+        waits_for_room(|| true, never, Duration::ZERO),
         Err(Error::NoRoomToMakeReady)
     ));
-    assert!(waits_for_room(&given_up, never, LONGEST_WAITED).is_ok());
+    assert!(waits_for_room(|| false, never, LONGEST_WAITED).is_ok());
+}
+
+#[test]
+fn a_scene_gone_over_to_gives_way_to_nobody() {
+    let never = || Room {
+        most: 1600,
+        used: 1600,
+    };
+    let began = Instant::now();
+
+    let readying = Readying::begins(
+        Path::new("cellar.toml"),
+        LettingGo::default(),
+        move |_, tidings| {
+            let gives_way = tidings.gives_way.as_ref().expect("one is played meanwhile");
+
+            gives_way.waits_for_room(never)
+        },
+    )
+    .expect("a thread");
+
+    let Taken::Coming(Coming { opens, .. }) = readying.taken() else {
+        panic!("it is here already");
+    };
+
+    assert!(opens.join().expect("no panic").is_ok());
+    assert!(began.elapsed() < Duration::from_secs(5));
 }
 
 #[test]

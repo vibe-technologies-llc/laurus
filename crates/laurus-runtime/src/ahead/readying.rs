@@ -1,7 +1,11 @@
 use std::{
     panic,
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, channel},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, channel},
+    },
     thread::{Builder, JoinHandle, sleep},
     time::{Duration, Instant},
 };
@@ -25,10 +29,14 @@ const fn leaves_room_for_the_one_played(Room { most, used }: Room) -> bool {
     most.saturating_sub(used) >= most / SHARE_LEFT_FOR_THE_ONE_PLAYED
 }
 
-pub fn waits_for_room(wanted: &Wanted, room: impl Fn() -> Room, within: Duration) -> Result<()> {
+pub fn waits_for_room(
+    has_to: impl Fn() -> bool,
+    room: impl Fn() -> Room,
+    within: Duration,
+) -> Result<()> {
     let since = Instant::now();
 
-    while !wanted.is_given_up() && !leaves_room_for_the_one_played(room()) {
+    while has_to() && !leaves_room_for_the_one_played(room()) {
         if since.elapsed() >= within {
             return Err(Error::NoRoomToMakeReady);
         }
@@ -40,11 +48,29 @@ pub fn waits_for_room(wanted: &Wanted, room: impl Fn() -> Room, within: Duration
 }
 
 #[derive(Clone, Debug)]
-pub struct GivesWay(pub Wanted);
+pub struct GivesWay {
+    wanted: Wanted,
+    is_gone_over_to: Arc<AtomicBool>,
+}
 
 impl GivesWay {
+    fn while_wanted(wanted: Wanted) -> Self {
+        Self {
+            wanted,
+            is_gone_over_to: Arc::default(),
+        }
+    }
+
+    fn has_to(&self) -> bool {
+        !self.wanted.is_given_up() && !self.is_gone_over_to.load(Ordering::Relaxed)
+    }
+
+    fn no_longer(&self) {
+        self.is_gone_over_to.store(true, Ordering::Relaxed);
+    }
+
     pub fn waits_for_room(&self, room: impl Fn() -> Room) -> Result<()> {
-        waits_for_room(&self.0, room, WAITS_FOR_ROOM)
+        waits_for_room(|| self.has_to(), room, WAITS_FOR_ROOM)
     }
 }
 
@@ -86,6 +112,7 @@ pub struct Coming<T> {
     pub progress: Progress,
     pub told: Receiver<Waiting>,
     pub share: f32,
+    gives_way: GivesWay,
 }
 
 enum Stands<T> {
@@ -112,12 +139,13 @@ impl<T: Send + 'static> Readying<T> {
         let wanted = Wanted::default();
         let heeded = wanted.clone();
         let progress = Progress::default();
+        let gives_way = GivesWay::while_wanted(wanted.clone());
         let (tells, told) = channel();
 
         let tidings = Tidings {
             progress: progress.clone(),
             waiting: Some(tells),
-            gives_way: Some(GivesWay(wanted.clone())),
+            gives_way: Some(gives_way.clone()),
         };
 
         let opens = Builder::new()
@@ -136,6 +164,7 @@ impl<T: Send + 'static> Readying<T> {
                 progress,
                 told,
                 share: 0.0,
+                gives_way,
             }),
         })
     }
@@ -177,7 +206,12 @@ impl<T: Send + 'static> Readying<T> {
 
     pub fn taken(self) -> Taken<T> {
         match self.stands {
-            Stands::Coming(coming) => Taken::Coming(coming),
+            Stands::Coming(coming) => {
+                coming.gives_way.no_longer();
+
+                Taken::Coming(coming)
+            }
+
             Stands::Here(it) => Taken::Here(it),
         }
     }

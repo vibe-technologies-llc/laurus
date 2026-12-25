@@ -90,6 +90,23 @@ struct MadeAhead {
     before: MakesDo,
 }
 
+impl MadeAhead {
+    fn unless_it_failed(self) -> Option<Self> {
+        let named = self.scene.scene().to_string_lossy().into_owned();
+        let followed = self.scene.follows();
+
+        followed
+            .inspect_err(|error| {
+                HowReady::failed(&named, error);
+            })
+            .ok()
+            .map(|(scene, _)| Self {
+                scene,
+                before: self.before,
+            })
+    }
+}
+
 impl Opening {
     fn follows(&mut self, is_ready_for_worlds: bool) {
         if let Ok(waiting) = self.told.try_recv() {
@@ -1002,6 +1019,7 @@ impl Session {
                 progress,
                 told,
                 share,
+                ..
             }) => {
                 self.shown = Shown::Opening(Opening {
                     stage: opens,
@@ -1127,7 +1145,12 @@ impl Session {
             Ok(Granted::LetsSceneGo) => self.lets_go_what_is_made_ready(),
 
             Ok(Granted::GoesTo(path)) => {
-                match self.ahead.take_if(|ahead| ahead.scene.is_of(&path)) {
+                let made = self
+                    .ahead
+                    .take_if(|ahead| ahead.scene.is_of(&path))
+                    .and_then(MadeAhead::unless_it_failed);
+
+                match made {
                     Some(made) => self.goes_over_to(made)?,
                     None => self.goes_elsewhere(&path, None, &played)?,
                 }
