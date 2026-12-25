@@ -277,11 +277,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
-- [M] **Clips made in the editor, further** (`motion.md`, *Clips made of others*). Left:
-  - Shapes of a face keyed as joints are, with a row and a slider each: a number a morph beside the `joints` of the file, laid into the clip's weights.
-  - Made clips listed in the Files pane, and a clip named anew followed by the scenes, graphs and scripts that name it.
-  - A model that another's clip is taken from is moved without a word, and the clip then says why it plays no more. Two models of one stem in one folder share their clips.
-  - A pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
+- [S] **Clips made in the editor, further** (`motion.md`, *Clips made of others*): two models of one stem in one folder share their clips; a pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown; a clip that another scene or prefab names is refused a new name where it could be followed there too; and the Clips pane's own name field does not follow a clip as the Files pane does.
+- [S] **Shapes of a face keyed, looked at** (`motion.md`, `editor.md`): made with no card at hand. Left: the rows and sliders of a face's shapes, the menu and the question of a clip in the Files pane tried in a window with a model that has morphs, and a cutscene's cue followed as its shape clip is named anew.
 - [S] **What swings after, further** (`motion.md`, *What swings after*). Left:
   - Water is met by nothing that swings, nor by cloth.
   - At 30 frames a second the limp hair of who lies on the floor ends up to 1.3 cm under it.
