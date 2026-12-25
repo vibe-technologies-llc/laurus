@@ -11,7 +11,7 @@ use laurus_scene::Scene;
 use laurus_script::{Faults, Said, Script, Scripts};
 
 use super::{
-    Ahead, HowReady, WhyNotReady,
+    Ahead, HowReady, Meant, WhyNotReady, could_not_open,
     readying::{Coming, LettingGo, MakesDo, Readying, Taken, waits_for_room},
 };
 use crate::{
@@ -400,4 +400,54 @@ fn a_tape_tells_scripts_again_when_a_scene_was_ready() {
 
     assert_eq!(kept(&played, "waited"), Said::Count(5));
     assert_eq!(kept(&replayed, "waited"), Said::Count(5));
+}
+
+#[test]
+fn a_scene_that_fails_as_it_opens_leaves_the_game_that_plays_and_says_why() {
+    let mut game = plays(
+        r#"
+        fn each_frame(seconds) {
+            if kept("asked") == () {
+                keep("asked", true);
+                make_ready("cellar.toml");
+            }
+
+            let how = how_ready("cellar.toml");
+
+            if how != () && how.has_failed { keep("why", how.why); }
+        }
+        "#,
+    );
+
+    let wished = goes_on(&mut game);
+
+    Ahead::stands(&mut game.world, HowReady::Ready);
+
+    could_not_open(
+        &mut game.world,
+        &Meant::Wished(Wish::GoTo {
+            scene: "attic.toml".to_owned(),
+        }),
+        &Error::NoRoomToMakeReady,
+    );
+    goes_on(&mut game);
+
+    assert_eq!(wished, [makes_ready("cellar.toml")]);
+    assert_eq!(kept(&game, "why"), Said::Nothing);
+
+    could_not_open(
+        &mut game.world,
+        &Meant::Wished(Wish::GoTo {
+            scene: "cellar.toml".to_owned(),
+        }),
+        &Error::NoRoomToMakeReady,
+    );
+    goes_on(&mut game);
+
+    assert_eq!(kept(&game, "why"), Said::Text("no-room".to_owned()));
+    assert_eq!(game.why_no_longer_with_others(), None);
+
+    could_not_open(&mut game.world, &Meant::Joining, &Error::NoRoomToMakeReady);
+
+    assert_eq!(game.why_no_longer_with_others(), Some("not-opened"));
 }

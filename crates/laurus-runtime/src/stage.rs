@@ -1559,11 +1559,11 @@ impl Stage {
         }
 
         let wishes = self.game.world.resource::<Bound>().0.wishes().clone();
+        let opened = Opened::around(&played.path);
 
-        self.project = Opened::around(&played.path);
-        self.words.is_of(self.project.as_ref());
+        self.words.is_of(opened.as_ref());
 
-        if let Some(project) = &self.project {
+        if let Some(project) = &opened {
             made_as_its_project_says(&mut game, project);
         }
 
@@ -1576,7 +1576,7 @@ impl Stage {
         game.shows_sketches(shows_sketches);
         game.shows_solids(shows_solids);
         game.shows_sounds(shows_sounds);
-        lends_its_making_aids(&mut game, self.project.as_ref(), self.is_being_made);
+        lends_its_making_aids(&mut game, opened.as_ref(), self.is_being_made);
 
         let asked = self.words.asked_for(self.spoken, Some(&self.preferences));
 
@@ -1626,10 +1626,12 @@ impl Stage {
                 .read_anew()
                 .leaving_regions_folded(),
             saved,
-        )?;
+        )
+        .inspect_err(|_| self.words.is_of(self.project.as_ref()))?;
         game.world
             .insert_resource(mem::take(&mut *self.game.world.resource_mut::<Forms>()));
 
+        self.project = opened;
         self.scripts = ScriptFiles::within(self.roots.clone(), &self.watcher);
         self.scripts.bring_what_is_asked_for(&mut game.world);
 

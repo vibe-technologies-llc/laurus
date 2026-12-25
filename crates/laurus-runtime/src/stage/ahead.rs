@@ -47,6 +47,10 @@ impl Stage {
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
     }
 
+    pub(crate) fn is_noted_again(&self) {
+        crashes::notes_the_scene(&self.played.path, self.project.as_ref());
+    }
+
     pub(crate) fn is_gone_over_to(&mut self, along: GoesAlong) {
         crashes::notes_the_scene(&self.played.path, self.project.as_ref());
 

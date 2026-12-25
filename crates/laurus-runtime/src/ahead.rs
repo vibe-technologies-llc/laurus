@@ -7,7 +7,10 @@ use crate::{
     error::{Error, Result},
     game::{Bound, Game},
     music::Carried,
-    net::{Net, with_others::WithOthers},
+    net::{
+        Net,
+        with_others::{Ended, WithOthers},
+    },
     record::Record,
     saves::{PlayedBefore, time_played},
 };
@@ -120,6 +123,14 @@ impl Ahead {
         }
     }
 
+    pub fn has_failed(world: &mut World, scene: &str, why: WhyNotReady) {
+        if let Some(asked) = &mut world.resource_mut::<Self>().0
+            && asked.scene == scene
+        {
+            asked.stands = HowReady::Failed(why);
+        }
+    }
+
     pub fn is_lost(world: &mut World, why: WhyNotReady) {
         if let Some(asked) = &mut world.resource_mut::<Self>().0 {
             asked.stands = HowReady::Failed(why);
@@ -196,6 +207,25 @@ fn lets_go(world: &mut World, call: &Call<'_>) -> std::result::Result<Said, Refu
     Ok(Said::Nothing)
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Meant {
+    Wished(Wish),
+    Joining,
+}
+
+pub fn could_not_open(world: &mut World, meant: &Meant, error: &Error) {
+    tracing::error!(
+        error = error as &dyn std::error::Error,
+        "a scene could not be opened, so the one that plays goes on"
+    );
+
+    match meant {
+        Meant::Wished(Wish::GoTo { scene }) => Ahead::has_failed(world, scene, error.into()),
+        Meant::Wished(_) => {}
+        Meant::Joining => WithOthers::has_ended(world, Ended::NotOpened),
+    }
+}
+
 pub struct GoesAlong {
     players: Controls,
     record: Record,
@@ -242,8 +272,8 @@ impl GoesAlong {
         self.music.is_some()
     }
 
-    pub const fn net_mut(&mut self) -> Option<&mut Net> {
-        self.net.as_mut()
+    pub const fn net(&self) -> Option<&Net> {
+        self.net.as_ref()
     }
 
     pub const fn kept(&self) -> &Kept {

@@ -33,7 +33,7 @@ use parking_lot::Mutex;
 
 use crate::{
     ahead::{
-        Ahead, GoesAlong, HowReady, WhyNotReady,
+        Ahead, GoesAlong, HowReady, Meant, WhyNotReady, could_not_open,
         readying::{Coming, LettingGo, MakesDo, Readying, Taken},
     },
     backend::{Microphones as OfTheSystem, Pads, Sink, Window},
@@ -77,7 +77,13 @@ pub enum Step {
     Closed,
 }
 
+struct Behind {
+    playing: Box<Playing>,
+    meant: Meant,
+}
+
 struct Opening {
+    behind: Option<Behind>,
     stage: JoinHandle<Result<(Stage, View)>>,
     wanted: Wanted,
     since: Instant,
@@ -845,7 +851,7 @@ impl Session {
             WithOthers::may_be_played(&mut game.world);
         }
 
-        self.opens(scene, view, &played, (game, None), Mods::AsTheyAre)?;
+        self.opens(scene, view, &played, (game, None), (Mods::AsTheyAre, None))?;
         self.played = Some(played);
 
         Ok(())
@@ -857,7 +863,7 @@ impl Session {
         view: Option<&str>,
         played: &Played,
         mut game: (Game, Option<Saved>),
-        mods: Mods,
+        (mods, meant): (Mods, Option<Meant>),
     ) -> Result<()> {
         let music = match &mut self.shown {
             Shown::Playing(playing) if game.0.world.contains_resource::<Carried>() => {
@@ -872,7 +878,8 @@ impl Session {
             self.meets.keeps_up(&net);
         }
 
-        self.give_up_what_is_shown();
+        let behind = self.sets_aside_for(meant);
+
         self.lets_go_what_is_made_ready();
 
         let gone_first = self.letting_go.taken();
@@ -921,12 +928,21 @@ impl Session {
 
             Ok((stage, view))
         };
-        let stage = Builder::new()
-            .name(OPENS_A_SCENE.to_owned())
-            .spawn(opening)
-            .map_err(|source| Error::NoThreadToReadOn { source })?;
+        let stage = Builder::new().name(OPENS_A_SCENE.to_owned()).spawn(opening);
+        let stage = match stage {
+            Ok(stage) => stage,
+
+            Err(source) => {
+                if let Some(behind) = behind {
+                    self.shown = Shown::Playing(behind.playing);
+                }
+
+                return Err(Error::NoThreadToReadOn { source });
+            }
+        };
 
         self.shown = Shown::Opening(Opening {
+            behind,
             stage,
             wanted,
             since: Instant::now(),
@@ -939,6 +955,20 @@ impl Session {
         });
 
         Ok(())
+    }
+
+    fn sets_aside_for(&mut self, meant: Option<Meant>) -> Option<Behind> {
+        match meant {
+            Some(meant) => self
+                .sets_aside_what_is_shown()
+                .map(|playing| Behind { playing, meant }),
+
+            None => {
+                self.give_up_what_is_shown();
+
+                None
+            }
+        }
     }
 
     fn lets_go_what_is_made_ready(&mut self) {
@@ -1036,34 +1066,40 @@ impl Session {
         Ahead::stands(&mut playing.stage.game.world, stands);
     }
 
-    fn goes_over_to(&mut self, made: MadeAhead) -> Result<()> {
+    fn goes_over_to(&mut self, made: MadeAhead, meant: Meant) -> Result<()> {
         let _goes = span("go over to a scene made ready");
         let Shown::Playing(playing) = &mut self.shown else {
             return Ok(());
         };
-        let mut along = GoesAlong::out_of(&playing.stage.game)?;
-
-        let music = along
-            .carries_music()
-            .then(|| playing.stage.lets_its_music_go_on())
-            .flatten();
-
-        if let Some(net) = along.net_mut() {
-            net.lets_go_of_who_was_left_behind();
-            self.meets.keeps_up(net);
-        }
-
-        self.give_up_what_is_shown();
+        let along = GoesAlong::out_of(&playing.stage.game)?;
 
         match made.scene.taken() {
             Taken::Here(here) => {
                 let (mut stage, _) = *here;
 
+                let carries_music = along.carries_music();
+
                 stage.is_gone_over_to(along);
 
-                let view = stage.view(None)?;
+                match stage.view(None) {
+                    Ok(view) => {
+                        let music = carries_music
+                            .then(|| playing.stage.lets_its_music_go_on())
+                            .flatten();
 
-                self.plays(stage, view, music);
+                        if let Some(net) = stage.game.world.get_resource::<Net>() {
+                            self.meets.keeps_up(net);
+                        }
+
+                        self.give_up_what_is_shown();
+                        self.plays(stage, view, music);
+                    }
+
+                    Err(error) => {
+                        self.letting_go.lets_go(stage);
+                        could_not_open(&mut playing.stage.game.world, &meant, &error);
+                    }
+                }
             }
 
             Taken::Coming(Coming {
@@ -1074,7 +1110,19 @@ impl Session {
                 share,
                 ..
             }) => {
+                let music = along
+                    .carries_music()
+                    .then(|| playing.stage.lets_its_music_go_on())
+                    .flatten();
+
+                if let Some(net) = along.net() {
+                    self.meets.keeps_up(net);
+                }
+
+                let behind = self.sets_aside_for(Some(meant));
+
                 self.shown = Shown::Opening(Opening {
+                    behind,
                     stage: opens,
                     wanted,
                     since: Instant::now(),
@@ -1104,11 +1152,19 @@ impl Session {
     }
 
     fn give_up_what_is_shown(&mut self) {
+        if let Some(playing) = self.sets_aside_what_is_shown() {
+            let Playing { stage, .. } = *playing;
+
+            self.letting_go.lets_go(stage);
+        }
+    }
+
+    fn sets_aside_what_is_shown(&mut self) -> Option<Box<Playing>> {
         self.window.hold_the_pointer(false);
         self.shaking.lets_go(&mut self.pads);
 
         match mem::replace(&mut self.shown, Shown::Pattern) {
-            Shown::Pattern => {}
+            Shown::Pattern => None,
 
             Shown::Opening(opening) => {
                 opening.wanted.give_up();
@@ -1117,6 +1173,8 @@ impl Session {
                 if let Some((music, sounding)) = opening.music.zip(self.sounding.as_mut()) {
                     sounding.desk.stops(music, 0.0);
                 }
+
+                opening.behind.map(|behind| behind.playing)
             }
 
             Shown::Playing(mut playing) => {
@@ -1141,11 +1199,26 @@ impl Session {
                     );
                 }
 
-                let Playing { stage, .. } = *playing;
-
-                self.letting_go.lets_go(stage);
+                Some(playing)
             }
         }
+    }
+
+    fn goes_back_to(&mut self, behind: Behind, music: Option<ScoreId>, error: &Error) {
+        let Behind { mut playing, meant } = behind;
+
+        playing.stage.goes_on_with_the_music(music);
+        playing.stage.is_noted_again();
+        could_not_open(&mut playing.stage.game.world, &meant, error);
+
+        if let Meant::Wished(wish) = &meant {
+            playing.stage.says_it_could_not(wish);
+        }
+
+        self.meets.has_opened();
+        self.pace.starts_over(Instant::now());
+        self.teller.starts_over();
+        self.shown = Shown::Playing(playing);
     }
 
     fn grants(&mut self) -> Result<()> {
@@ -1207,17 +1280,23 @@ impl Session {
                     .ahead
                     .take_if(|ahead| ahead.scene.is_of(&path))
                     .and_then(MadeAhead::unless_it_failed);
+                let meant = Meant::Wished(wish.clone());
 
-                match made {
-                    Some(made) => self.goes_over_to(made)?,
-                    None => self.goes_elsewhere(&path, None, &played)?,
-                }
+                let went = match made {
+                    Some(made) => self.goes_over_to(made, meant.clone()),
+                    None => self.goes_elsewhere(&path, None, &played, meant.clone()),
+                };
+
+                self.goes_on_unless_it_went(went, &meant);
 
                 return Ok(ControlFlow::Break(()));
             }
 
             Ok(Granted::Elsewhere { path, saved }) => {
-                self.goes_elsewhere(&path, Some(*saved), &played)?;
+                let meant = Meant::Wished(wish.clone());
+                let went = self.goes_elsewhere(&path, Some(*saved), &played, meant.clone());
+
+                self.goes_on_unless_it_went(went, &meant);
 
                 return Ok(ControlFlow::Break(()));
             }
@@ -1243,7 +1322,10 @@ impl Session {
             }
 
             Ok(Granted::BeginsAnew) => {
-                self.begins_anew(&played)?;
+                let meant = Meant::Wished(wish.clone());
+                let went = self.begins_anew(&played, meant.clone());
+
+                self.goes_on_unless_it_went(went, &meant);
 
                 return Ok(ControlFlow::Break(()));
             }
@@ -1266,7 +1348,17 @@ impl Session {
         Ok(ControlFlow::Continue(()))
     }
 
-    fn begins_anew(&mut self, played: &Played) -> Result<()> {
+    fn goes_on_unless_it_went(&mut self, went: Result<()>, meant: &Meant) {
+        if let (Err(error), Shown::Playing(playing)) = (went, &mut self.shown) {
+            could_not_open(&mut playing.stage.game.world, meant, &error);
+
+            if let Meant::Wished(wish) = meant {
+                playing.stage.says_it_could_not(wish);
+            }
+        }
+    }
+
+    fn begins_anew(&mut self, played: &Played, meant: Meant) -> Result<()> {
         let Shown::Playing(playing) = &mut self.shown else {
             return Ok(());
         };
@@ -1285,7 +1377,13 @@ impl Session {
             WithOthers::may_be_played(&mut game.world);
         }
 
-        self.opens(&first, None, played, (game, None), Mods::Anew)
+        self.opens(
+            &first,
+            None,
+            played,
+            (game, None),
+            (Mods::Anew, Some(meant)),
+        )
     }
 
     fn its_mods_went_well(&mut self) {
@@ -1298,7 +1396,13 @@ impl Session {
         }
     }
 
-    fn goes_elsewhere(&mut self, path: &Path, saved: Option<Saved>, played: &Played) -> Result<()> {
+    fn goes_elsewhere(
+        &mut self,
+        path: &Path,
+        saved: Option<Saved>,
+        played: &Played,
+        meant: Meant,
+    ) -> Result<()> {
         let Shown::Playing(playing) = &mut self.shown else {
             return Ok(());
         };
@@ -1312,7 +1416,13 @@ impl Session {
 
         along.goes_into(&mut game);
 
-        self.opens(path, None, played, (game, saved), Mods::AsTheyAre)
+        self.opens(
+            path,
+            None,
+            played,
+            (game, saved),
+            (Mods::AsTheyAre, Some(meant)),
+        )
     }
 
     fn meets_others(&mut self, passed: Duration) -> Result<()> {
@@ -1352,16 +1462,41 @@ impl Session {
         };
 
         let played = played.clone();
+        let meant = Meant::Joining;
+
+        let went = self.joins_the_host(&scene, *net, &played, meant.clone());
+
+        self.goes_on_unless_it_went(went, &meant);
+
+        Ok(())
+    }
+
+    fn joins_the_host(
+        &mut self,
+        scene: &Path,
+        net: Net,
+        played: &Played,
+        meant: Meant,
+    ) -> Result<()> {
+        let Shown::Playing(playing) = &self.shown else {
+            return Ok(());
+        };
         let before = &playing.stage.game;
 
         let mut game = played.makes.another_after(before)?;
 
-        game.world.insert_resource(*net);
+        game.world.insert_resource(net);
         game.has_what_was_kept_in(before);
         game.has_the_time_played_of(before);
         game.has_the_music_of(before);
 
-        self.opens(&scene, None, &played, (game, None), Mods::AsTheyAre)
+        self.opens(
+            scene,
+            None,
+            played,
+            (game, None),
+            (Mods::AsTheyAre, Some(meant)),
+        )
     }
 
     pub fn closes(&mut self) {
@@ -1400,17 +1535,7 @@ impl Session {
 
         match mem::replace(&mut self.shown, Shown::Pattern) {
             Shown::Opening(opening) if is_ready && opening.stage.is_finished() => {
-                let (mut stage, mut view) = opening
-                    .stage
-                    .join()
-                    .unwrap_or_else(|why| panic::resume_unwind(why))?;
-
-                if let Some(along) = opening.along {
-                    stage.is_gone_over_to(*along);
-                    view = stage.view(None)?;
-                }
-
-                self.plays(stage, view, opening.music);
+                self.is_opened(opening)?;
             }
 
             Shown::Opening(mut opening) => {
@@ -1419,6 +1544,43 @@ impl Session {
             }
 
             shown => self.shown = shown,
+        }
+
+        Ok(())
+    }
+
+    fn is_opened(&mut self, opening: Opening) -> Result<()> {
+        let along = opening.along;
+
+        let opened = opening
+            .stage
+            .join()
+            .unwrap_or_else(|why| panic::resume_unwind(why))
+            .and_then(|(mut stage, view)| match along {
+                Some(along) => {
+                    stage.is_gone_over_to(*along);
+
+                    let view = stage.view(None)?;
+
+                    Ok((stage, view))
+                }
+
+                None => Ok((stage, view)),
+            });
+
+        match (opened, opening.behind) {
+            (Ok((stage, view)), behind) => {
+                if let Some(Behind { playing, .. }) = behind {
+                    let Playing { stage, .. } = *playing;
+
+                    self.letting_go.lets_go(stage);
+                }
+
+                self.plays(stage, view, opening.music);
+            }
+
+            (Err(error), Some(behind)) => self.goes_back_to(behind, opening.music, &error),
+            (Err(error), None) => return Err(error),
         }
 
         Ok(())

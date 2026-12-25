@@ -396,6 +396,14 @@ goes over to it (`ahead.rs`, `ahead/readying.rs`, `stage/ahead.rs`).
   scene (`Stage::makes_ready`). A served game, which goes nowhere, an agent's play
   without a stage and who joined in the editor are told `not-to-be-had`.
 
+## A scene that fails as it opens
+
+A scene that reads well may still fail as it opens: a stage, an asset, a plugin. **The one that plays goes on**: a session
+keeps it aside, silent, until the next is open, and only then lets it go (`Behind`), so for that time both hold memory.
+`could_not_open` says it: the log, `how_ready` for one asked for (`failed`), `network_ended` `not-opened` for one joining
+another's, and `not loaded` to whoever asked for a load. The editor's `Stage::plays` changes nothing until the new game has
+begun. A game's very first scene ends the game with the error.
+
 ## The world and its schedule
 
 `Game` (`game.rs`) is a `bevy_ecs` world and its schedule.
