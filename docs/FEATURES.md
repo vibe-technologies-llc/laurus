@@ -279,10 +279,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **An export with a program of its own, and what it is made of** (`scene.md`): `laurus export` packs the plain `laurus`, so a game with a plugin is put together by hand; and it says how large the whole is and not what takes the room.
 - [L] **The next scene made ready while this one plays** (`scene.md`): `go_to` opens a scene once the frame is done, behind a still `waiting` panel. Left: one read ahead, how far it is and whether it failed told to scripts, and gone over to when they say, the old one
   heard and seen meanwhile.
-- [S] **A lost card leaves a report** (`scene.md`, *Crashes*): only a panic does. A run that ends by an error of Vulkan takes its mark away in `Lookout`, and the next start thinks it was left. Left: a report as a panic's, with the card and the scene, a plain
-  sentence of what happened, and later the pass it stood in.
-- [S] **What a run logged kept in a file** (`scene.md`): it goes to standard error and nowhere, so a game begun from a menu leaves nothing to send. Left: the last few runs beside the saves, bounded, a long one keeping its beginning and its end, with what `Private` takes out taken out,
-  and a folder that cannot be written no reason not to play.
+- [S] **Which pass a lost card stood in** (`scene.md`, *Crashes*): a report of a lost card has the scene, the card and the last lines of the log, and not the pass of the frame that was being done; and no real loss has been seen to leave one.
 - [M] **Updates of an exported game that are small** (`scene.md`, *Exporting*): it is not known how much of `game.laurus` moves as one asset changes. Left: that measured, and what did not change kept where it lay in the last export.
 
 ## Scripts
