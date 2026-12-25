@@ -23,13 +23,21 @@ const PULLS: f32 = 4.0;
 const WIDE_IN_SAMPLES: i32 = 3;
 const HIGH_IN_SAMPLES: f32 = 0.12;
 const SMOOTHED_TIMES: u32 = 4;
+const DROPS_ARE_SEEDED_BY: u64 = 0x6c61_6e64_666f_726d;
 
 struct Chance(u64);
 
 struct Worn {
-    across: usize,
+    wide: usize,
+    deep: usize,
     heights: Vec<f32>,
     brush: Vec<(i32, i32, f32)>,
+}
+
+#[derive(Clone, Copy)]
+enum Bounds<'a> {
+    Everywhere,
+    Within(&'a [f32]),
 }
 
 struct Stands {
@@ -86,16 +94,29 @@ fn raised(at: Vec2, octaves: u32) -> f32 {
     lifted * (0.25 + 0.75 * ridge) * 0.85 + broad * 0.15
 }
 
+impl Bounds<'_> {
+    fn is_open(self, index: usize) -> bool {
+        match self {
+            Self::Everywhere => true,
+            Self::Within(weights) => weights[index] > 0.0,
+        }
+    }
+}
+
 impl Worn {
+    fn index_at(&self, at: Vec2) -> usize {
+        at.y as usize * self.wide + at.x as usize
+    }
+
     fn stands(&self, at: Vec2) -> Stands {
         let first = at.floor();
         let within = at - first;
-        let index = first.y as usize * self.across + first.x as usize;
+        let index = self.index_at(first);
 
         let [near, aside] = [self.heights[index], self.heights[index + 1]];
         let [below, across] = [
-            self.heights[index + self.across],
-            self.heights[index + self.across + 1],
+            self.heights[index + self.wide],
+            self.heights[index + self.wide + 1],
         ];
 
         let upper = near + (aside - near) * within.x;
@@ -111,38 +132,88 @@ impl Worn {
     }
 
     fn holds(&self, at: Vec2) -> bool {
-        let last = (self.across - 2) as f32;
+        let last = Vec2::new((self.wide - 2) as f32, (self.deep - 2) as f32);
 
-        at.x >= 0.0 && at.y >= 0.0 && at.x < last && at.y < last
+        at.x >= 0.0 && at.y >= 0.0 && at.x < last.x && at.y < last.y
     }
 
-    fn laid_down(&mut self, at: Vec2, much: f32) {
+    fn laid_down(&mut self, at: Vec2, much: f32, bounds: Bounds<'_>) {
         let first = at.floor();
         let within = at - first;
-        let index = first.y as usize * self.across + first.x as usize;
+        let index = self.index_at(first);
 
-        self.heights[index] += much * (1.0 - within.x) * (1.0 - within.y);
-        self.heights[index + 1] += much * within.x * (1.0 - within.y);
-        self.heights[index + self.across] += much * (1.0 - within.x) * within.y;
-        self.heights[index + self.across + 1] += much * within.x * within.y;
+        let corners = [
+            (index, (1.0 - within.x) * (1.0 - within.y)),
+            (index + 1, within.x * (1.0 - within.y)),
+            (index + self.wide, (1.0 - within.x) * within.y),
+            (index + self.wide + 1, within.x * within.y),
+        ];
+        let open = match bounds {
+            Bounds::Everywhere => 1.0,
+
+            Bounds::Within(_) => corners
+                .iter()
+                .filter(|(index, _)| bounds.is_open(*index))
+                .map(|(_, share)| share)
+                .sum(),
+        };
+
+        for (index, share) in corners {
+            if bounds.is_open(index) {
+                self.heights[index] += much * share / open;
+            }
+        }
     }
 
-    fn taken_away(&mut self, at: Vec2, much: f32) {
-        let last = self.across as i32 - 1;
+    fn taken_away(&mut self, at: Vec2, much: f32, bounds: Bounds<'_>) -> f32 {
+        let last = [self.wide as i32 - 1, self.deep as i32 - 1];
         let [x, z] = [at.x as i32, at.y as i32];
+
+        let around = |(right, down): (i32, i32)| {
+            (z + down).clamp(0, last[1]) as usize * self.wide
+                + (x + right).clamp(0, last[0]) as usize
+        };
+
+        let open: f32 = match bounds {
+            Bounds::Everywhere => 1.0,
+
+            Bounds::Within(_) => self
+                .brush
+                .iter()
+                .filter(|(right, down, _)| bounds.is_open(around((*right, *down))))
+                .map(|(.., share)| share)
+                .sum(),
+        };
+        let mut taken = 0.0;
 
         for index in 0..self.brush.len() {
             let (right, down, share) = self.brush[index];
 
-            let [x, z] = [(x + right).clamp(0, last), (z + down).clamp(0, last)];
+            let at = (z + down).clamp(0, last[1]) as usize * self.wide
+                + (x + right).clamp(0, last[0]) as usize;
 
-            self.heights[z as usize * self.across + x as usize] -= much * share;
+            match bounds {
+                Bounds::Everywhere => self.heights[at] -= much * share,
+
+                Bounds::Within(_) if bounds.is_open(at) => {
+                    let took = (much * share / open).min(self.heights[at].max(0.0));
+
+                    self.heights[at] -= took;
+                    taken += took;
+                }
+
+                Bounds::Within(_) => {}
+            }
+        }
+
+        match bounds {
+            Bounds::Everywhere => much,
+            Bounds::Within(_) => taken,
         }
     }
 
-    fn rained_on(&mut self, chance: &mut Chance) {
-        let last = (self.across - 2) as f32;
-        let mut at = Vec2::new(chance.one(), chance.one()) * last;
+    fn runs(&mut self, from: Vec2, bounds: Bounds<'_>) -> (Vec2, f32) {
+        let mut at = from;
         let mut toward = Vec2::ZERO;
         let mut speed: f32 = 1.0;
         let mut water = 1.0;
@@ -150,7 +221,7 @@ impl Worn {
 
         for _ in 0..LIFE_OF_A_DROP {
             if !self.holds(at) {
-                return;
+                break;
             }
 
             let before = self.stands(at);
@@ -160,8 +231,8 @@ impl Worn {
 
             let next = at + toward;
 
-            if toward == Vec2::ZERO || !self.holds(next) {
-                return;
+            if toward == Vec2::ZERO || !self.holds(next) || !bounds.is_open(self.index_at(next)) {
+                break;
             }
 
             let rose = self.stands(next).height - before.height;
@@ -175,19 +246,74 @@ impl Worn {
                 };
 
                 carried -= much;
-                self.laid_down(at, much);
+                self.laid_down(at, much, bounds);
             } else {
                 let much = ((most - carried) * WEARS).min(-rose);
 
-                carried += much;
-                self.taken_away(at, much);
+                carried += self.taken_away(at, much, bounds);
             }
 
             speed = (speed * speed - rose * PULLS).max(0.0).sqrt();
             water *= 1.0 - DRIES;
             at = next;
         }
+
+        (at, carried)
     }
+
+    fn rained_on(&mut self, chance: &mut Chance) {
+        let last = (self.wide - 2) as f32;
+        let from = Vec2::new(chance.one(), chance.one()) * last;
+
+        self.runs(from, Bounds::Everywhere);
+    }
+}
+
+pub(super) struct Washed {
+    pub wide: usize,
+    pub heights: Vec<f32>,
+    pub open: Vec<f32>,
+}
+
+pub(super) fn washed(ground: Washed, drops_a_sample: f32, round: u32) -> Vec<f32> {
+    let Washed {
+        wide,
+        heights,
+        open,
+    } = ground;
+
+    let deep = heights.len() / wide;
+
+    let mut worn = Worn {
+        wide,
+        deep,
+        heights,
+        brush: brush(),
+    };
+    let bounds = Bounds::Within(&open);
+
+    for (index, share) in open.iter().enumerate() {
+        let [x, z] = [index % wide, index / wide];
+
+        let mut chance =
+            Chance(u64::from(round) << 48 ^ (z as u64) << 24 ^ x as u64 ^ DROPS_ARE_SEEDED_BY);
+
+        if *share <= 0.0 || chance.one() >= drops_a_sample * share {
+            continue;
+        }
+
+        let from = Vec2::new(x as f32, z as f32) + Vec2::new(chance.one(), chance.one()) * 0.999;
+
+        if !worn.holds(from) || !bounds.is_open(worn.index_at(from)) {
+            continue;
+        }
+
+        let (at, carried) = worn.runs(from, bounds);
+
+        worn.laid_down(at, carried, bounds);
+    }
+
+    worn.heights
 }
 
 fn smoothed(worn: &[f32], across: usize) -> Vec<f32> {
@@ -248,7 +374,8 @@ impl Heights {
             .map(|at| raised(from + at / across as f32 * RANGES_ACROSS, octaves) * high)
             .collect();
         let mut worn = Worn {
-            across: across as usize,
+            wide: across as usize,
+            deep: across as usize,
             heights: raw.clone(),
             brush: brush(),
         };
@@ -263,7 +390,7 @@ impl Heights {
             .zip(&raw)
             .map(|(worn, raw)| worn - raw)
             .collect();
-        let moved = (0..SMOOTHED_TIMES).fold(moved, |moved, _| smoothed(&moved, worn.across));
+        let moved = (0..SMOOTHED_TIMES).fold(moved, |moved, _| smoothed(&moved, worn.wide));
 
         for ((height, raw), moved) in worn.heights.iter_mut().zip(&raw).zip(moved) {
             *height = raw + moved;
@@ -277,7 +404,7 @@ impl Heights {
         let spread = (most - least).max(f32::MIN_POSITIVE);
 
         Self::made(across, across, |x, z| {
-            (worn.heights[z as usize * worn.across + x as usize] - least) / spread
+            (worn.heights[z as usize * worn.wide + x as usize] - least) / spread
         })
     }
 }

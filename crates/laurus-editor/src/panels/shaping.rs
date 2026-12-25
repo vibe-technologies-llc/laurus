@@ -1,8 +1,8 @@
 use std::{f32::consts::TAU, ops::RangeInclusive, time::Duration};
 
 use egui::{
-    Align, Event as Heard, Key, Layout, Modifiers, MouseWheelUnit, Painter, Pos2, Rect, RichText,
-    Slider, Stroke, Ui,
+    Align, DragValue, Event as Heard, Key, Layout, Modifiers, MouseWheelUnit, Painter, Pos2, Rect,
+    RichText, ScrollArea, Slider, Stroke, Ui,
 };
 use glam::{Vec2, Vec3};
 
@@ -17,11 +17,14 @@ use crate::{
     bench::Bench,
     camera::Camera,
     corners::corners_are_chosen,
+    dragging::{Does, Load, Mark, Would},
+    files::Kind,
+    glyph::Icon,
     handles::Tool,
     look,
     panels::viewport::Sight,
     pen::AtHand,
-    shaping::{ByPressing, Land, Sculpt, Shaping, Stroking, Trodden, land_of},
+    shaping::{ByPressing, Cannot, Land, Sculpt, Shaping, Stroking, Trodden, readied},
     tiling::tiles_are_chosen,
 };
 
@@ -31,21 +34,13 @@ const NOTCHES_A_LINE: f32 = 1.0 / 3.0;
 const NOTCHES_A_POINT: f32 = 1.0 / 60.0;
 const SLIDER: f32 = 84.0;
 const SHORTEST_SLIDER: f32 = 24.0;
-const ROOM_FOR_ONE_ROW: f32 = 948.0;
+const ROOM_FOR_ONE_ROW: f32 = 1104.0;
 const ROOM_BESIDE_THE_SLIDERS: f32 = 420.0;
 const ROOM_FOR_TWO_ROWS: f32 = ROOM_BESIDE_THE_SLIDERS + 3.0 * SHORTEST_SLIDER;
 const ROOM_BESIDE_A_SLIDER: f32 = 148.0;
 const NAME: egui::Vec2 = egui::vec2(56.0, look::CONTROL);
-const BRUSHES: [Key; 8] = [
-    Key::Num1,
-    Key::Num2,
-    Key::Num3,
-    Key::Num4,
-    Key::Num5,
-    Key::Num6,
-    Key::Num7,
-    Key::Num8,
-];
+const PICTURE_FIELD: f32 = 140.0;
+const METRES_FIELD: f32 = 56.0;
 
 #[derive(Default)]
 pub struct Brushes {
@@ -201,7 +196,7 @@ impl Brushes {
             shaping.does = stroking.sculpt();
         }
 
-        let land = land_of(bench, sight.stage, shaping.does);
+        let land = readied(bench, sight.stage, shaping.does);
 
         match &land {
             Err(_) => self.lets_go_of_the_ground(bench),
@@ -225,6 +220,8 @@ impl Brushes {
                         .and_then(|pointer| land.under(camera.ray(pointer))),
                 };
 
+                let ramped = self.is_ramping();
+
                 if held.pressed
                     && (led.is_some() || pointed.is_over_it)
                     && self.stroking.is_none()
@@ -235,7 +232,17 @@ impl Brushes {
                     self.stroking = bench.tried(begun).flatten();
                 }
 
+                if let Some((_, led)) = led
+                    && self.is_ramping()
+                {
+                    held.down = !(ramped && led.begins);
+                }
+
                 self.goes_on(bench, land, met, &held, sight.passed);
+
+                if led.is_some() && self.is_ramping() {
+                    self.guided.waits();
+                }
 
                 if let Some((at, _)) = led {
                     self.guided.is_said_to_be(ui, || {
@@ -259,7 +266,7 @@ impl Brushes {
                         ..shaping
                     };
 
-                    paint_the_ring(land, met, &ring, camera, &painter);
+                    paint_the_ring(land, met, (&ring, bench.stamp.sides()), camera, &painter);
                 }
             }
         }
@@ -271,10 +278,16 @@ impl Brushes {
             (bench, pen.was_ever),
             below,
             &shaping,
-            land.map(|land| land.begins()),
+            land.map(|land| (land.begins(), land.ground.lay().rises)),
         );
 
         takes_the_press
+    }
+
+    fn is_ramping(&self) -> bool {
+        self.stroking
+            .as_ref()
+            .is_some_and(|stroking| stroking.sculpt() == Sculpt::Ramp)
     }
 
     fn goes_on(
@@ -332,9 +345,13 @@ fn turned(ui: &Ui) -> Vec<(f32, Modifiers)> {
 }
 
 pub fn shortcuts(bench: &mut Bench, pressed: impl Fn(Key, bool) -> bool) {
-    for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
-        if pressed(key, false) {
-            bench.shaping.does = sculpt;
+    for shifted in [true, false] {
+        for sculpt in Sculpt::ALL {
+            let (key, is_shifted) = sculpt.key();
+
+            if is_shifted == shifted && pressed(key, shifted) {
+                bench.shaping.does = sculpt;
+            }
         }
     }
 
@@ -347,10 +364,29 @@ pub fn shortcuts(bench: &mut Bench, pressed: impl Fn(Key, bool) -> bool) {
     }
 }
 
-fn paint_the_ring(land: &Land, met: Vec3, shaping: &Shaping, camera: &Camera, painter: &Painter) {
+fn around(side: usize, shaping: &Shaping, sides: Vec2) -> Vec2 {
+    let turned = side as f32 / SIDES_OF_A_RING as f32 * TAU;
+    let circle = Vec2::from_angle(turned);
+
+    if shaping.does != Sculpt::Stamp {
+        return circle;
+    }
+
+    let square = circle / circle.abs().max_element() * sides;
+
+    Vec2::from_angle(shaping.turned.to_radians()).rotate(square)
+}
+
+fn paint_the_ring(
+    land: &Land,
+    met: Vec3,
+    (shaping, sides): (&Shaping, Vec2),
+    camera: &Camera,
+    painter: &Painter,
+) {
     let radius = shaping.radius_on(land);
     let middle = Vec2::new(met.x, met.z);
-    let inner = if shaping.does.cuts() {
+    let inner = if shaping.does.cuts() || shaping.does == Sculpt::Stamp {
         radius
     } else {
         radius * (1.0 - shaping.softness)
@@ -365,11 +401,7 @@ fn paint_the_ring(land: &Land, met: Vec3, shaping: &Shaping, camera: &Camera, pa
     for (radius, wide, colour, share) in rings {
         let stroke = Stroke::new(wide, colour.gamma_multiply(share));
         let points: Vec<_> = (0..=SIDES_OF_A_RING)
-            .map(|side| {
-                let turned = side as f32 / SIDES_OF_A_RING as f32 * TAU;
-
-                land.point(middle + Vec2::from_angle(turned) * radius)
-            })
+            .map(|side| land.point(middle + around(side, shaping, sides) * radius))
             .collect();
 
         for ends in points.windows(2) {
@@ -427,9 +459,10 @@ fn bar(
     (bench, has_a_pen): (&mut Bench, bool),
     within: Rect,
     shaping: &Shaping,
-    land: Result<bool, crate::shaping::Cannot>,
+    land: Result<(bool, f32), Cannot>,
 ) {
-    let said = match land {
+    let rises = land.as_ref().ok().map(|(_, rises)| *rises);
+    let said = match land.map(|(begins, _)| begins) {
         Err(cannot) => Some((cannot.to_string(), look::WARNING)),
         Ok(false) => None,
 
@@ -470,12 +503,16 @@ fn bar(
                 let room = within.width() - ROOM_BESIDE_A_SLIDER;
 
                 ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
-                ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
+                ui.horizontal_wrapped(|ui| brushes(ui, shaped, shaping.does));
                 sizes(ui, shaped, shaping.does, true);
             }
 
+            if shaping.does.shapes_heights() {
+                of_its_kind(ui, bench, shaping.does, rises);
+            }
+
             if has_a_pen {
-                ui.horizontal(|ui| of_a_pen(ui, shaped));
+                ui.horizontal(|ui| of_a_pen(ui, &mut bench.shaping));
             }
 
             if let Some((said, colour)) = said {
@@ -488,16 +525,24 @@ fn bar(
 fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {
     ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-    for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
-        if matches!(sculpt, Sculpt::Paint | Sculpt::Pierce) {
+    for sculpt in Sculpt::ALL {
+        let (key, is_shifted) = sculpt.key();
+        let held = if is_shifted { "Shift+" } else { "" };
+
+        if matches!(sculpt, Sculpt::Set | Sculpt::Paint | Sculpt::Pierce) {
             ui.add_space(look::PAD);
         }
 
         if look::icon_toggle(ui, sculpt.icon(), sculpt.said(), sculpt == does)
             .on_hover_text(format!(
-                "{} ({}). By keys, arrows lead it and Space is held",
+                "{} ({held}{}). By keys, arrows lead it and Space {}",
                 sculpt.said(),
-                key.symbol_or_name()
+                key.symbol_or_name(),
+                if sculpt == Sculpt::Ramp {
+                    "is pressed at each end"
+                } else {
+                    "is held"
+                }
             ))
             .clicked()
         {
@@ -525,17 +570,22 @@ fn sizes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt, is_stacked: bool) {
         Shaping::ACROSS,
         (true, is_stacked),
     );
-    ui.add_enabled_ui(!does.cuts(), |ui| {
-        slides(
-            ui,
-            (
-                "Strength",
-                "How fast it works. Shift with [ and ], or with the wheel",
-            ),
-            &mut shaping.strength,
-            Shaping::STRENGTH,
-            (false, is_stacked),
-        );
+    ui.add_enabled_ui(
+        does.shapes_heights() && !does.is_laid_once() || does.paints(),
+        |ui| {
+            slides(
+                ui,
+                (
+                    "Strength",
+                    "How fast it works. Shift with [ and ], or with the wheel",
+                ),
+                &mut shaping.strength,
+                Shaping::STRENGTH,
+                (false, is_stacked),
+            );
+        },
+    );
+    ui.add_enabled_ui(!does.cuts() && does != Sculpt::Stamp, |ui| {
         slides(
             ui,
             ("Softness", "How far in from the ring it grows weaker"),
@@ -544,4 +594,164 @@ fn sizes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt, is_stacked: bool) {
             (false, is_stacked),
         );
     });
+}
+
+fn counts(
+    ui: &mut Ui,
+    (said, hint): (&str, &str),
+    value: &mut f32,
+    range: RangeInclusive<f32>,
+    unit: &str,
+) {
+    let label = ui.label(RichText::new(said).color(look::QUIET));
+    let field = DragValue::new(value)
+        .range(range)
+        .speed(0.1)
+        .max_decimals(1)
+        .suffix(unit);
+
+    look::number(ui, METRES_FIELD, field)
+        .labelled_by(label.id)
+        .on_hover_text(hint);
+}
+
+fn chooses_a_stamp(ui: &mut Ui, bench: &mut Bench) {
+    let label = ui.label(RichText::new("Picture").color(look::QUIET));
+    let mut typed = bench.stamp.file.clone();
+
+    let field = ui
+        .add(look::field(&mut typed).desired_width(PICTURE_FIELD))
+        .labelled_by(label.id)
+        .on_hover_text("A picture of heights in the project, white the highest");
+
+    let mut chosen = field.changed().then_some(typed);
+
+    if let Some(load @ Load::File(_)) = bench.dragging.over(ui, field.rect) {
+        let would = load
+            .refused_by_a_field_of(Kind::Picture)
+            .map_or_else(|| Would::Do(Does::Sets("Picture".to_owned())), Would::Not);
+
+        if let Some(Load::File(found)) = bench.dragging.aims(ui, Mark::Around(field.rect), would) {
+            chosen = Some(found.file);
+        }
+    }
+
+    look::icon_menu(ui, Icon::More, "Choose a picture", |ui| {
+        ui.set_min_width(look::MENU);
+        ScrollArea::vertical()
+            .max_height(look::MENU)
+            .show(ui, |ui| {
+                for found in bench.files.of(Kind::Picture) {
+                    if ui
+                        .selectable_label(found.file == bench.stamp.file, &found.file)
+                        .clicked()
+                    {
+                        chosen = Some(found.file.clone());
+                        ui.close();
+                    }
+                }
+            });
+    });
+
+    if let Some(chosen) = chosen {
+        bench.stamp.file = chosen;
+    }
+}
+
+fn of_its_kind(ui: &mut Ui, bench: &mut Bench, does: Sculpt, rises: Option<f32>) {
+    ui.horizontal_wrapped(|ui| {
+        let shaping = &mut bench.shaping;
+
+        match does {
+            Sculpt::Set => counts(
+                ui,
+                ("Height", "The height above the lowest ground it levels to"),
+                &mut shaping.height,
+                0.0..=rises.unwrap_or(*Shaping::HEIGHTS.end()),
+                " m",
+            ),
+
+            Sculpt::Terrace => counts(
+                ui,
+                (
+                    "Step",
+                    "How high each terrace is, counted from the lowest ground",
+                ),
+                &mut shaping.step,
+                Shaping::METRES,
+                " m",
+            ),
+
+            Sculpt::Roughen => counts(
+                ui,
+                ("Breadth", "How broad the bumps are"),
+                &mut shaping.breadth,
+                Shaping::METRES,
+                " m",
+            ),
+
+            Sculpt::Stamp => {
+                counts(
+                    ui,
+                    ("Height", "How high white stands"),
+                    &mut shaping.tall,
+                    Shaping::METRES,
+                    " m",
+                );
+                counts(
+                    ui,
+                    ("Turned", "How far the picture is turned"),
+                    &mut shaping.turned,
+                    Shaping::TURNS,
+                    "°",
+                );
+                chooses_a_stamp(ui, bench);
+            }
+
+            _ => {}
+        }
+
+        limits(ui, &mut bench.shaping);
+    });
+}
+
+fn limits(ui: &mut Ui, shaping: &mut Shaping) {
+    let label = ui.label(RichText::new("Limit").color(look::QUIET));
+
+    look::switch(ui, &mut shaping.is_limited, "Limit")
+        .labelled_by(label.id)
+        .on_hover_text("Work only between two heights and two slopes of the ground as it was");
+
+    if !shaping.is_limited {
+        return;
+    }
+
+    counts(
+        ui,
+        ("From", "The lowest height worked"),
+        &mut shaping.lowest,
+        Shaping::HEIGHTS,
+        " m",
+    );
+    counts(
+        ui,
+        ("To", "The highest height worked"),
+        &mut shaping.highest,
+        Shaping::HEIGHTS,
+        " m",
+    );
+    counts(
+        ui,
+        ("Slope from", "The flattest slope worked"),
+        &mut shaping.flattest,
+        Shaping::SLOPES,
+        "°",
+    );
+    counts(
+        ui,
+        ("Slope to", "The steepest slope worked"),
+        &mut shaping.steepest,
+        Shaping::SLOPES,
+        "°",
+    );
 }

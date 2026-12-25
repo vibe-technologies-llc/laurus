@@ -27,7 +27,7 @@ pub use crate::terrain::{
     road::{Bed, Road},
     sounded::Underfoot,
     sown::{Grown, PatchId, Sowing},
-    stroke::{Brush, Does, Stroke},
+    stroke::{Brush, Does, Limit, Stroke},
 };
 
 pub const MOST_LAID_OVER: usize = 4;

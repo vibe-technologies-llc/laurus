@@ -18,7 +18,7 @@ use laurus_scene::{Ground as Cover, Strewn, Terrain};
 use super::{Answer, CONTROL, Dialog, Driven, FRAME, button, id, key_event, moved, started_again};
 use crate::{
     handles::Tool,
-    shaping::{ByPressing, Cannot, Sculpt, land_of},
+    shaping::{ByPressing, Cannot, Sculpt, land_of, readied},
 };
 
 const SAMPLES: u32 = 129;
@@ -944,4 +944,163 @@ fn the_ground_is_shaped_by_a_key_held_where_arrows_led_the_brush_as_one_deed() {
 
     assert_eq!(*driven.picture(HILLS), before);
     assert_eq!(driven.document().can_redo(), None);
+}
+
+#[test]
+fn every_shape_of_land_is_one_deed_that_undo_takes_back_and_a_key_chooses() {
+    let Some(mut driven) = Driven::over_a_terrain("shapes-of-land") else {
+        return;
+    };
+
+    let before = written_in(&driven.folder);
+    let shift = Modifiers {
+        control: false,
+        shift: true,
+        ..CONTROL
+    };
+
+    for (key, sculpt) in [
+        (Key::Digit1, Sculpt::Set),
+        (Key::Digit2, Sculpt::Terrace),
+        (Key::Digit3, Sculpt::Roughen),
+        (Key::Digit4, Sculpt::Wear),
+    ] {
+        driven.press_with(shift, key);
+
+        assert_eq!(driven.editor.bench.shaping.does, sculpt);
+
+        driven.strokes(0.0, 0.0);
+
+        assert_ne!(*driven.picture(HILLS), before, "{sculpt:?}");
+        assert_eq!(driven.document().can_undo(), Some(sculpt.name()));
+
+        driven.press_with_control(Key::KeyZ);
+
+        assert_eq!(*driven.picture(HILLS), before, "{sculpt:?}");
+    }
+}
+
+#[test]
+fn a_ramp_is_laid_once_between_the_places_space_is_pressed_at() {
+    let Some(mut driven) = Driven::over_a_terrain("ramped-by-keys") else {
+        return;
+    };
+
+    let before = written_in(&driven.folder);
+
+    driven.editor.bench.shaping.does = Sculpt::Ramp;
+    driven.asks_of("View, ", Action::Focus);
+
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    assert_eq!(*driven.picture(HILLS), before);
+
+    for _ in 0..4 {
+        driven.press(Key::ArrowRight);
+    }
+
+    driven.frame(&[]);
+
+    assert_ne!(*driven.picture(HILLS), before);
+
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    let ramped = driven.picture(HILLS);
+
+    driven.press(Key::ArrowRight);
+    driven.frame(&[]);
+
+    assert_eq!(driven.picture(HILLS), ramped);
+    assert_eq!(driven.document().can_undo(), Some("ramp"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(HILLS), before);
+
+    driven.press(Key::Space);
+    driven.press(Key::ArrowLeft);
+    driven.press(Key::ArrowLeft);
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    assert_eq!(*driven.picture(HILLS), before);
+    assert_eq!(driven.document().can_redo(), None);
+}
+
+#[test]
+fn a_stamp_without_a_picture_or_with_a_broken_one_is_refused_and_says_why() {
+    let Some(mut driven) = Driven::over_a_terrain("stamped") else {
+        return;
+    };
+
+    let before = written_in(&driven.folder);
+    let why =
+        |driven: &mut Driven| readied(&mut driven.editor.bench, &driven.stage, Sculpt::Stamp).err();
+
+    assert_eq!(why(&mut driven), Some(Cannot::HasNoStamp));
+
+    fs::write(driven.folder.join("land/torn.png"), b"torn").expect("a file");
+    driven.editor.bench.stamp.file = "land/torn.png".to_owned();
+
+    assert_eq!(
+        why(&mut driven),
+        Some(Cannot::StampIsDamaged {
+            file: "land/torn.png".to_owned()
+        })
+    );
+
+    let wide = Heights::made(4097, 2, |_, _| 1.0);
+
+    fs::write(driven.folder.join("land/wide.png"), wide.as_png()).expect("a picture");
+    driven.editor.bench.stamp.file = "land/wide.png".to_owned();
+
+    assert_eq!(
+        why(&mut driven),
+        Some(Cannot::StampIsTooLarge {
+            file: "land/wide.png".to_owned()
+        })
+    );
+
+    let dome = Heights::made(33, 33, |_, _| 1.0);
+
+    fs::write(driven.folder.join("land/dome.png"), dome.as_png()).expect("a picture");
+    driven.editor.bench.stamp.file = "land/dome.png".to_owned();
+    driven.editor.bench.shaping.does = Sculpt::Stamp;
+    driven.strokes(0.0, 0.0);
+
+    let stamped = driven.picture(HILLS);
+    let risen = at_the_middle_of(&stamped) - at_the_middle_of(&before);
+
+    assert!((risen - 5.0 / 20.0).abs() < 1e-3, "{risen}");
+    assert_eq!(driven.document().can_undo(), Some("stamp"));
+}
+
+#[test]
+fn every_brush_of_the_bar_and_what_a_stamp_asks_are_named_to_a_screen_reader() {
+    let Some(mut driven) = Driven::over_a_terrain("named-brushes") else {
+        return;
+    };
+
+    driven.editor.bench.shaping.does = Sculpt::Stamp;
+    driven.editor.bench.shaping.is_limited = true;
+
+    let told = driven.reads();
+    let names: Vec<&str> = told
+        .nodes
+        .iter()
+        .filter_map(|(_, node)| node.label())
+        .collect();
+
+    for name in Sculpt::ALL
+        .into_iter()
+        .map(Sculpt::said)
+        .chain(["Choose a picture", "Limit"])
+    {
+        assert!(
+            names.iter().any(|told| told.starts_with(name)),
+            "{name} is not told among {names:?}"
+        );
+    }
 }

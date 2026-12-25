@@ -361,8 +361,11 @@ Taken by view, tree, Files pane and file fields (`bringing.rs`).
 
 The Shape tool on a chosen terrain, or one under a chosen `ground` or `strewn` (`shaping.rs`, `panels/shaping.rs`; `terrain.md`).
 
-- Brushes raise, lower, smooth, flatten, paint, unpaint, pierce, mend; Ctrl reverses, Shift smooths. Pen pressure is strength or
-  size (`ByPressing`, `AtHand`, since egui knows no pen); its eraser reverses. Keys without pointer: `editor-aloud.md`.
+- Brushes raise, lower, smooth, flatten, set, terrace, roughen, wear, ramp, stamp, paint, unpaint, pierce, mend; Ctrl reverses
+  (roughen and stamp take away), Shift smooths. Pen pressure is strength or size (`ByPressing`, `AtHand`, since egui knows no pen);
+  its eraser reverses. Keys without pointer: `editor-aloud.md`. Digits choose them, Shift with a digit the later shapes of land.
+- A brush that shapes heights shows its own numbers in the bar and one limit (off) by height and slope. The stamp's picture is
+  `Stamping` on the bench: read once until the file changes, and `Cannot` says when it is none, too large or broken.
 - **The pointer meets the ground itself** (`Ground::met_by`), answered same frame, testable without a window.
 - A stroke is one deed, Escape takes it back, external writes wait. Raising goes by brush width per second.
 - A cover or plant without `painted` gets one with the first stroke in the same deed. **It begins black when the stroke paints and

@@ -44,7 +44,7 @@ several of them each beside those before it,
 with --shows the view shows one aspect of the picture: colour, normals and so on, or
 with navigation where walkers sent somewhere can stand, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
-paint, unpaint, pierce or mend over a terrain, pencil, erase, rectangle, fill or pick over a tilemap.
+set, terrace, roughen, wear, ramp, stamp, paint, unpaint, pierce or mend over a terrain, pencil, erase, rectangle, fill or pick over a tilemap.
 With --pane a pane is brought to the front: entities, view, scripts, parts, files, findings, tests, git,
 messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips, with --script a script beside the
 scene, in the project or among the sources is open in the scripts pane, and with --plays

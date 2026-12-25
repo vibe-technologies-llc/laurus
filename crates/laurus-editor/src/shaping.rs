@@ -1,13 +1,14 @@
 use std::{
-    fmt,
+    fmt, fs,
     ops::RangeInclusive,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
+use egui::Key;
 use glam::{DVec3, Vec2, Vec3};
-use laurus_asset::{Brush, Does, Ground, MOST_LAID_OVER, Stroke, files};
+use laurus_asset::{Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Stroke, files};
 use laurus_runtime::Stage;
 use laurus_scene::{Ground as Cover, Id, MOST_TILES, Part, Standing, Strewn, Terrain, Written};
 
@@ -33,6 +34,8 @@ const WIDER_A_STEP: f32 = 1.2;
 const STRONGER_A_STEP: f32 = 0.05;
 const NARROWEST_SHARE_BY_PRESSING: f32 = 0.05;
 const SHARE_OF_A_RADIUS_A_PRESS: f32 = 0.5;
+const SHARES_OF_A_BREADTH_A_SECOND: f32 = 0.25;
+const DROPS_A_SAMPLE_A_SECOND: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sculpt {
@@ -41,6 +44,12 @@ pub enum Sculpt {
     Lower,
     Smooth,
     Flatten,
+    Set,
+    Terrace,
+    Roughen,
+    Wear,
+    Ramp,
+    Stamp,
     Paint,
     Unpaint,
     Pierce,
@@ -68,6 +77,29 @@ pub struct Shaping {
     pub strength: f32,
     pub softness: f32,
     pub by_pressing: ByPressing,
+    pub takes_away: bool,
+    pub height: f32,
+    pub step: f32,
+    pub breadth: f32,
+    pub tall: f32,
+    pub turned: f32,
+    pub is_limited: bool,
+    pub lowest: f32,
+    pub highest: f32,
+    pub flattest: f32,
+    pub steepest: f32,
+}
+
+#[derive(Default)]
+pub struct Stamping {
+    pub file: String,
+    loaded: Option<Loaded>,
+}
+
+struct Loaded {
+    file: String,
+    changed: Option<SystemTime>,
+    picture: std::result::Result<Arc<Heights>, Cannot>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,6 +126,13 @@ pub enum Cannot {
     },
     HoldsTooManyTiles,
     HoldsNoCorners,
+    HasNoStamp,
+    StampIsTooLarge {
+        file: String,
+    },
+    StampIsDamaged {
+        file: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,11 +169,17 @@ pub struct Stroking {
 }
 
 impl Sculpt {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 14] = [
         Self::Raise,
         Self::Lower,
         Self::Smooth,
         Self::Flatten,
+        Self::Set,
+        Self::Terrace,
+        Self::Roughen,
+        Self::Wear,
+        Self::Ramp,
+        Self::Stamp,
         Self::Paint,
         Self::Unpaint,
         Self::Pierce,
@@ -147,6 +192,12 @@ impl Sculpt {
             Self::Lower => "lower",
             Self::Smooth => "smooth",
             Self::Flatten => "flatten",
+            Self::Set => "set",
+            Self::Terrace => "terrace",
+            Self::Roughen => "roughen",
+            Self::Wear => "wear",
+            Self::Ramp => "ramp",
+            Self::Stamp => "stamp",
             Self::Paint => "paint",
             Self::Unpaint => "unpaint",
             Self::Pierce => "pierce",
@@ -160,6 +211,12 @@ impl Sculpt {
             Self::Lower => "Lower the ground",
             Self::Smooth => "Smooth the ground",
             Self::Flatten => "Flatten the ground to the height where the stroke begins",
+            Self::Set => "Level the ground to a height",
+            Self::Terrace => "Step the ground into terraces",
+            Self::Roughen => "Roughen the ground, and Ctrl takes the roughness away",
+            Self::Wear => "Wear the slopes down as water does",
+            Self::Ramp => "Lay a ramp from where it is pressed to where it is let go",
+            Self::Stamp => "Lay a picture of heights into the ground, and Ctrl sinks it",
             Self::Paint => "Paint where the chosen cover lies or the chosen plants grow",
             Self::Unpaint => "Take away what is painted",
             Self::Pierce => "Open a hole in the ground",
@@ -173,6 +230,12 @@ impl Sculpt {
             Self::Lower => Icon::Lower,
             Self::Smooth => Icon::Smooth,
             Self::Flatten => Icon::Flatten,
+            Self::Set => Icon::Level,
+            Self::Terrace => Icon::Terrace,
+            Self::Roughen => Icon::Roughen,
+            Self::Wear => Icon::Wear,
+            Self::Ramp => Icon::Slope,
+            Self::Stamp => Icon::Stamp,
             Self::Paint => Icon::Paint,
             Self::Unpaint => Icon::Unpaint,
             Self::Pierce => Icon::Pierce,
@@ -182,6 +245,33 @@ impl Sculpt {
 
     pub fn named(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|sculpt| sculpt.name() == word)
+    }
+
+    pub const fn key(self) -> (Key, bool) {
+        match self {
+            Self::Raise => (Key::Num1, false),
+            Self::Lower => (Key::Num2, false),
+            Self::Smooth => (Key::Num3, false),
+            Self::Flatten => (Key::Num4, false),
+            Self::Paint => (Key::Num5, false),
+            Self::Unpaint => (Key::Num6, false),
+            Self::Pierce => (Key::Num7, false),
+            Self::Mend => (Key::Num8, false),
+            Self::Set => (Key::Num1, true),
+            Self::Terrace => (Key::Num2, true),
+            Self::Roughen => (Key::Num3, true),
+            Self::Wear => (Key::Num4, true),
+            Self::Ramp => (Key::Num5, true),
+            Self::Stamp => (Key::Num6, true),
+        }
+    }
+
+    pub const fn shapes_heights(self) -> bool {
+        !self.paints() && !self.cuts()
+    }
+
+    pub const fn is_laid_once(self) -> bool {
+        matches!(self, Self::Ramp | Self::Stamp)
     }
 
     pub const fn paints(self) -> bool {
@@ -200,7 +290,14 @@ impl Sculpt {
             Self::Unpaint => Self::Paint,
             Self::Pierce => Self::Mend,
             Self::Mend => Self::Pierce,
-            Self::Smooth | Self::Flatten => self,
+            Self::Smooth
+            | Self::Flatten
+            | Self::Set
+            | Self::Terrace
+            | Self::Roughen
+            | Self::Wear
+            | Self::Ramp
+            | Self::Stamp => self,
         }
     }
 }
@@ -243,7 +340,28 @@ const fn of_its_strength(does: Does, share: f32) -> Does {
             to,
             a_second: a_second * share,
         },
-        Does::Opens | Does::Closes => does,
+        Does::Terraces { step, a_second } => Does::Terraces {
+            step,
+            a_second: a_second * share,
+        },
+        Does::Roughens {
+            breadth,
+            from,
+            a_second,
+        } => Does::Roughens {
+            breadth,
+            from,
+            a_second: a_second * share,
+        },
+        Does::Wears { tall, a_second } => Does::Wears {
+            tall,
+            a_second: a_second * share,
+        },
+        Does::Stamps { high, turned } => Does::Stamps {
+            high: high * share,
+            turned,
+        },
+        Does::Ramps { .. } | Does::Opens | Does::Closes => does,
     }
 }
 
@@ -263,6 +381,17 @@ impl Default for Shaping {
             strength: 0.3,
             softness: 0.7,
             by_pressing: ByPressing::default(),
+            takes_away: false,
+            height: 5.0,
+            step: 2.0,
+            breadth: 8.0,
+            tall: 5.0,
+            turned: 0.0,
+            is_limited: false,
+            lowest: 0.0,
+            highest: 1000.0,
+            flattest: 0.0,
+            steepest: 90.0,
         }
     }
 }
@@ -270,6 +399,10 @@ impl Default for Shaping {
 impl Shaping {
     pub const ACROSS: RangeInclusive<f32> = NARROWEST..=WIDEST;
     pub const STRENGTH: RangeInclusive<f32> = WEAKEST..=1.0;
+    pub const METRES: RangeInclusive<f32> = 0.1..=1000.0;
+    pub const HEIGHTS: RangeInclusive<f32> = 0.0..=10_000.0;
+    pub const TURNS: RangeInclusive<f32> = -180.0..=180.0;
+    pub const SLOPES: RangeInclusive<f32> = 0.0..=90.0;
 
     pub fn widens(&mut self, steps: f32) {
         self.across = (self.across * WIDER_A_STEP.powf(steps)).clamp(NARROWEST, WIDEST);
@@ -280,14 +413,17 @@ impl Shaping {
     }
 
     pub const fn held(&self, inverts: bool, smooths: bool) -> Self {
+        let smooths = smooths && self.does.shapes_heights();
+
         Self {
-            does: if smooths && !self.does.paints() && !self.does.cuts() {
+            does: if smooths {
                 Sculpt::Smooth
             } else if inverts {
                 self.does.the_other_way()
             } else {
                 self.does
             },
+            takes_away: inverts && !smooths && matches!(self.does, Sculpt::Roughen | Sculpt::Stamp),
             ..*self
         }
     }
@@ -296,10 +432,25 @@ impl Shaping {
         self.across * 0.5 / land.standing.scale().max(f32::MIN_POSITIVE)
     }
 
+    fn limit(&self, land: &Land) -> Option<Limit> {
+        (self.is_limited && self.does.shapes_heights()).then(|| Limit {
+            rises: land.ground.lay().rises,
+            lowest: self.lowest,
+            highest: self.highest,
+            flattest: self.flattest,
+            steepest: self.steepest,
+        })
+    }
+
     fn works(&self, land: &Land, at: Vec3) -> Does {
-        let rises = land.ground.lay().rises;
+        let lay = land.ground.lay();
+        let rises = lay.rises;
+        let size = land.ground.size();
+        let corner = Vec2::new(size.x, size.z) * 0.5;
+
         let risen = self.strength * self.radius_on(land) * RADII_A_SECOND / rises;
         let shares = self.strength * SHARES_A_SECOND;
+        let way = if self.takes_away { -1.0 } else { 1.0 };
 
         match self.does {
             Sculpt::Raise => Does::Adds { a_second: risen },
@@ -314,6 +465,94 @@ impl Shaping {
                 to: at.y / rises,
                 a_second: shares,
             },
+
+            Sculpt::Set => Does::Levels {
+                to: (self.height / rises).clamp(0.0, 1.0),
+                a_second: shares,
+            },
+
+            Sculpt::Terrace => Does::Terraces {
+                step: self.step / rises,
+                a_second: shares,
+            },
+
+            Sculpt::Roughen => Does::Roughens {
+                breadth: self.breadth,
+                from: lay.aside - corner,
+                a_second: way * self.strength * self.breadth * SHARES_OF_A_BREADTH_A_SECOND / rises,
+            },
+
+            Sculpt::Wear => Does::Wears {
+                tall: rises / lay.spacing(land.ground.heights()),
+                a_second: self.strength * DROPS_A_SAMPLE_A_SECOND,
+            },
+
+            Sculpt::Ramp => Does::Ramps {
+                from: Vec2::new(at.x, at.z) + corner,
+            },
+
+            Sculpt::Stamp => Does::Stamps {
+                high: way * self.tall / rises,
+                turned: self.turned.to_radians(),
+            },
+        }
+    }
+}
+
+impl Stamping {
+    pub fn picture(&mut self, stage: &Stage) -> std::result::Result<Arc<Heights>, Cannot> {
+        if self.file.is_empty() {
+            return Err(Cannot::HasNoStamp);
+        }
+
+        let path = stage.found(&self.file).map_err(|_| Cannot::IsNotThere {
+            file: self.file.clone(),
+        })?;
+        let changed = fs::metadata(&path).and_then(|held| held.modified()).ok();
+
+        if let Some(loaded) = &self.loaded
+            && loaded.file == self.file
+            && loaded.changed == changed
+        {
+            return loaded.picture.clone();
+        }
+
+        let picture = Heights::stamp(&path)
+            .map(Arc::new)
+            .map_err(|refused| match refused {
+                laurus_asset::Error::TooLarge { .. } => Cannot::StampIsTooLarge {
+                    file: self.file.clone(),
+                },
+
+                laurus_asset::Error::PictureSize { width, height } if width.max(height) > 1 => {
+                    Cannot::StampIsTooLarge {
+                        file: self.file.clone(),
+                    }
+                }
+
+                _ => Cannot::StampIsDamaged {
+                    file: self.file.clone(),
+                },
+            });
+
+        self.loaded = Some(Loaded {
+            file: self.file.clone(),
+            changed,
+            picture: picture.clone(),
+        });
+
+        picture
+    }
+
+    pub fn sides(&self) -> Vec2 {
+        match self.loaded.as_ref().map(|loaded| &loaded.picture) {
+            Some(Ok(picture)) => {
+                let sides = Vec2::new((picture.wide() - 1) as f32, (picture.deep() - 1) as f32);
+
+                sides / sides.max_element()
+            }
+
+            _ => Vec2::ONE,
         }
     }
 }
@@ -364,6 +603,18 @@ impl fmt::Display for Cannot {
                 formatter,
                 "{word} in row {row} of the tiles, column {column}, is no tile, so they cannot be painted"
             ),
+
+            Self::HasNoStamp => {
+                formatter.write_str("Choose a picture of heights to stamp")
+            }
+
+            Self::StampIsTooLarge { file } => {
+                write!(formatter, "{file} is too large a picture to stamp")
+            }
+
+            Self::StampIsDamaged { file } => {
+                write!(formatter, "{file} is no picture that can be stamped")
+            }
 
             Self::HoldsNoCorners => formatter.write_str(
                 "The points of the shape make no sense, so its corners cannot be shown",
@@ -581,6 +832,20 @@ pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Res
     })
 }
 
+pub fn readied(
+    bench: &mut Bench,
+    stage: &Stage,
+    sculpt: Sculpt,
+) -> std::result::Result<Land, Cannot> {
+    let land = land_of(bench, stage, sculpt)?;
+
+    if sculpt == Sculpt::Stamp {
+        bench.stamp.picture(stage)?;
+    }
+
+    Ok(land)
+}
+
 fn beside(file: &str, named: &str) -> String {
     Path::new(file)
         .with_file_name(named)
@@ -627,6 +892,9 @@ impl Stroking {
         at: Vec3,
     ) -> Result<Option<Self>> {
         let hand = bench.hand();
+        let stamp = (shaping.does == Sculpt::Stamp)
+            .then(|| bench.stamp.picture(stage).ok())
+            .flatten();
 
         let Some(document) = &mut bench.document else {
             return Ok(None);
@@ -672,8 +940,13 @@ impl Stroking {
 
         let size = land.ground.size();
 
+        let stroke = Stroke::over(heights, size.x, size.z).limited(shaping.limit(land));
+
         Ok(Some(Self {
-            stroke: Stroke::over(heights, size.x, size.z),
+            stroke: match stamp {
+                Some(picture) => stroke.stamping(picture),
+                None => stroke,
+            },
             file,
             begins: land.begins.clone(),
             sculpt: shaping.does,
@@ -689,6 +962,10 @@ impl Stroking {
     }
 
     pub fn is_pressed(&mut self, presses: Option<f32>) {
+        if self.sculpt.is_laid_once() && presses.is_none() {
+            return;
+        }
+
         let of_a_pen_that_is_gone = self.presses.map(|_| 0.0);
 
         self.presses = presses.or(of_a_pen_that_is_gone);
@@ -761,6 +1038,29 @@ mod tests {
 
         assert!(matches!(&within, Err(Cannot::IsInAPack { file }) if file == "hills.png"));
         assert_eq!(to_be_written("hills.png", beside.clone()), Ok(beside));
+    }
+
+    #[test]
+    fn every_brush_has_a_key_and_a_name_of_its_own_and_ctrl_sinks_what_adds() {
+        for (index, sculpt) in Sculpt::ALL.into_iter().enumerate() {
+            let others = &Sculpt::ALL[index + 1..];
+
+            assert!(others.iter().all(|other| other.key() != sculpt.key()));
+            assert!(others.iter().all(|other| other.name() != sculpt.name()));
+            assert_eq!(Sculpt::named(sculpt.name()), Some(sculpt));
+        }
+
+        for does in [Sculpt::Roughen, Sculpt::Stamp] {
+            let shaping = Shaping {
+                does,
+                ..Shaping::default()
+            };
+
+            assert!(shaping.held(true, false).takes_away);
+            assert_eq!(shaping.held(true, false).does, does);
+            assert_eq!(shaping.held(true, true).does, Sculpt::Smooth);
+            assert!(!shaping.held(true, true).takes_away);
+        }
     }
 
     #[test]

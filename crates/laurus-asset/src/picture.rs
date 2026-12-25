@@ -233,6 +233,10 @@ impl Is {
     }
 }
 
+pub fn is_a_png(beginning: &[u8]) -> bool {
+    beginning.starts_with(STARTS_A_PNG)
+}
+
 pub fn is_a_plain_picture(beginning: &[u8]) -> bool {
     Is::of(beginning).is_some()
 }

@@ -5,11 +5,13 @@ use rayon::prelude::*;
 use crate::{
     error::{Coded, Error, Result},
     files,
-    picture::png_in,
+    picture::{decoded, is_a_png, png_in, size_of_a_picture},
     terrain::paged::{Area, Paged},
 };
 
 const MOST_BYTES: u64 = 1 << 30;
+const MOST_BYTES_OF_A_STAMP: u64 = 1 << 26;
+const MOST_ACROSS_A_STAMP: u32 = 4096;
 const FEWEST_ACROSS: u32 = 2;
 pub const HIGHEST: f32 = u16::MAX as f32;
 
@@ -54,6 +56,39 @@ impl Heights {
         }
 
         Self::decoded(&files::read(path).map_err(reading)?)
+    }
+
+    pub fn stamp(path: &Path) -> Result<Self> {
+        let reading = |source| Error::Reading {
+            path: path.to_owned(),
+            source,
+        };
+        let bytes = files::bytes_of(path).map_err(reading)?;
+
+        if bytes > MOST_BYTES_OF_A_STAMP {
+            return Err(Error::TooLarge {
+                path: path.to_owned(),
+                bytes,
+                most: MOST_BYTES_OF_A_STAMP,
+            });
+        }
+
+        let bytes = files::read(path).map_err(reading)?;
+        let [width, height] = size_of_a_picture(&bytes)?;
+
+        if width.max(height) > MOST_ACROSS_A_STAMP || width.min(height) < FEWEST_ACROSS {
+            return Err(Error::PictureSize { width, height });
+        }
+
+        if is_a_png(&bytes) {
+            return Self::decoded(&bytes);
+        }
+
+        let picture = decoded(&bytes)?;
+
+        Ok(Self(Paged::made(picture.width, picture.height, |x, z| {
+            u16::from(picture.pixels[z as usize * picture.width as usize + x as usize][0]) * 257
+        })))
     }
 
     pub fn decoded(bytes: &[u8]) -> Result<Self> {
@@ -239,7 +274,10 @@ pub fn over_the_two_triangles(corners: [[f32; 2]; 2], right: f32, down: f32) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::{env, fs, process};
+
     use super::Heights;
+    use crate::error::Error;
 
     #[test]
     fn heights_come_back_from_a_picture_to_the_last_step() {
@@ -292,6 +330,34 @@ mod tests {
         let larger = Heights::made(101, 100, |_, _| 0.1);
 
         assert_eq!(mine.taking_what_changed(&before, &larger), larger);
+    }
+
+    #[test]
+    fn a_stamp_is_refused_when_it_is_broken_or_too_large() {
+        let folder = env::temp_dir().join(format!("laurus-stamps-{}", process::id()));
+        let written = |name: &str, bytes: &[u8]| {
+            let path = folder.join(name);
+
+            fs::write(&path, bytes).expect("a file");
+
+            Heights::stamp(&path)
+        };
+        let small = Heights::made(9, 9, |x, _| x as f32 / 9.0);
+
+        fs::create_dir_all(&folder).expect("a folder");
+
+        assert_eq!(
+            written("small.png", &small.as_png()).expect("a stamp"),
+            small
+        );
+        assert!(matches!(
+            written("wide.png", &Heights::made(4097, 2, |_, _| 0.0).as_png()),
+            Err(Error::PictureSize { width: 4097, .. })
+        ));
+        assert!(written("torn.png", &small.as_png()[..20]).is_err());
+        assert!(written("words.png", b"not a picture").is_err());
+
+        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]

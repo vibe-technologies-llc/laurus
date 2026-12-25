@@ -85,6 +85,14 @@ paths:
 
 ## Shaped
 
+- **A `Stroke` keeps the ground as it began** (`begun`): terraces are aimed from it, ramps and stamps are laid over it
+  anew, and a `Limit` (two heights and two slopes, fading just outside them) reads it, so a stroke never chases itself.
+- `Does::Ramps` and `Does::Stamps` are laid once, not by time: a ramp again wherever it now ends, a stamp at the first
+  place alone, from the picture `Stroke::stamping` was given (`Heights::stamp`, capped in bytes and across).
+- `Does::Roughens` is noise of the place alone, counted along the row (`Lay::aside`), so strokes meet without a seam.
+- `Does::Wears` runs the drops of `laurus hills` (`washed`) inside the brush alone, each leaving what it carries where
+  it ends, so ground is neither lost nor moved past the brush. Where drops start is from the sample and the dab's
+  number, so frames do not choose.
 - **A picture is shared pages of 64x64** (`Paged`), so every state can be kept and changes are found by unshared pages
   (`differs_in`): stroke, undo and outside write are one case.
 - **`Ground::changed_to` remakes only what the difference reaches**, equal to a whole remake
