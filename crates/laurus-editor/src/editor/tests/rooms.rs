@@ -577,3 +577,21 @@ fn the_tool_and_what_it_lays_are_taken_by_their_keys() {
 
     driven.frame(&[Event::Modified(Modifiers::default())]);
 }
+
+#[test]
+fn a_hidden_block_shows_no_holds_to_stretch_it_by() {
+    let Some(mut driven) = Driven::with_a_wall("rooms-hidden") else {
+        return;
+    };
+
+    driven.editor.choose("wall").expect("a wall");
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_hidden(&[id("wall")].into());
+    driven.frame(&[]);
+    driven.drags_a_hold(DVec3::new(3.0, 1.5, -2.0), DVec3::new(4.0, 1.5, -2.0));
+
+    assert!(is_near(driven.block("wall").size, [6.0, 3.0, 0.4]));
+}

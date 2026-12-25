@@ -359,9 +359,13 @@ impl Studio {
         let ran = self.recorder.run(graph)?;
         let pixels = met.map(|met| ran.pixels(met)).unwrap_or_default();
 
+        let answered = sounded(plumbs.number, plumbs.lines.len(), pixels, |instance| {
+            readied.whose(shot.scene.placings, instance)
+        });
+
         eye.saw(readied);
 
-        Ok(sounded(plumbs.number, plumbs.lines.len(), pixels))
+        Ok(answered)
     }
 
     pub fn filmed<'a>(

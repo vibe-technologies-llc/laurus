@@ -1104,3 +1104,28 @@ fn every_brush_of_the_bar_and_what_a_stamp_asks_are_named_to_a_screen_reader() {
         );
     }
 }
+
+#[test]
+fn a_held_terrain_is_not_sculpted_by_pointer_or_keys_and_says_why_once() {
+    let Some(mut driven) = Driven::over_a_terrain("shaping-held") else {
+        return;
+    };
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("hills")].into());
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(0.0, 0.0);
+
+    let told = driven
+        .said()
+        .into_iter()
+        .filter(|said| said.contains("is held in place"))
+        .count();
+
+    assert_eq!(told, 1);
+    assert_eq!(driven.document().can_undo(), None);
+    assert!(!driven.document().is_unsaved());
+}

@@ -59,6 +59,7 @@ use crate::{
     passed::Passed,
     placed::{GoesInto, Stood},
     played::{Under, asked_of_it, told_under_the_view},
+    portraying::Portraying,
     profiling::recording,
     samples::shipped_with_the_editor,
     scripts::{across::Replacing, tab::copied_into},
@@ -125,6 +126,7 @@ pub struct Editor {
     samples: Arc<Samples>,
     album: Album,
     snaps: bool,
+    portraying: Option<Portraying<Ask>>,
     snapshot_of: Option<Portrayed>,
     closes: bool,
 }
@@ -163,6 +165,7 @@ impl Editor {
             samples: shipped_with_the_editor(),
             album: Album::default(),
             snaps: false,
+            portraying: None,
             snapshot_of: None,
             closes: false,
         }
@@ -384,8 +387,27 @@ impl Editor {
         self.hub = None;
     }
 
+    fn waits_to_be_pictured(&mut self, then: &Ask) -> bool {
+        if let Some(portraying) = &self.portraying {
+            return !portraying.is_ready();
+        }
+
+        let is_short_of_something = !self.bench.kept_back.hidden.is_empty()
+            && !self.bench.plays
+            && self.bench.document.is_some();
+
+        if is_short_of_something {
+            self.portraying = Some(Portraying::before(then.clone()));
+        }
+
+        is_short_of_something
+    }
+
     fn snapshot_of_the_scene(&mut self) {
-        let Some(document) = self.bench.document.as_ref().filter(|_| !self.bench.plays) else {
+        let is_whole = self.portraying.take().is_some() || self.bench.kept_back.hidden.is_empty();
+        let document = self.bench.document.as_ref();
+
+        let Some(document) = document.filter(|_| !self.bench.plays && is_whole) else {
             return;
         };
 
@@ -1113,8 +1135,11 @@ impl Editor {
             }
 
             Ask::Close => {
-                if self.unless_unsaved(Ask::Close) && self.unless_scripts_unsaved(None, Ask::Close)
+                if !(self.unless_unsaved(Ask::Close)
+                    && self.unless_scripts_unsaved(None, Ask::Close))
                 {
+                    self.portraying = None;
+                } else if !self.waits_to_be_pictured(&Ask::Close) {
                     self.closes_the_project();
                     self.bench.scripts.closes_all();
                 }
@@ -1227,8 +1252,14 @@ impl Editor {
             }
 
             Ask::Leave => {
-                self.leaves = self.unless_unsaved(Ask::Leave)
+                let may_leave = self.unless_unsaved(Ask::Leave)
                     && self.unless_scripts_unsaved(None, Ask::Leave);
+
+                if !may_leave {
+                    self.portraying = None;
+                }
+
+                self.leaves = may_leave && !self.waits_to_be_pictured(&Ask::Leave);
 
                 if self.leaves {
                     self.snapshot_of_the_scene();
@@ -3026,7 +3057,19 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &mut watched {
-            self.hands_the_stages_the_scene(watched.stage, !self.bench.plays);
+            let hides = !self.bench.plays && self.portraying.is_none();
+
+            self.hands_the_stages_the_scene(watched.stage, hides);
+
+            let is_bringing = watched.stage.is_bringing().is_some();
+
+            if let Some(then) = self
+                .portraying
+                .as_mut()
+                .and_then(|portraying| portraying.goes_on(is_bringing))
+            {
+                self.bench.asks.push(then);
+            }
         }
 
         if let Some(watched) = &mut watched

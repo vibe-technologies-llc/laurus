@@ -4,7 +4,6 @@ use egui::{Key, Painter, Pos2, Rect, RichText, Stroke, Ui};
 use glam::{DVec3, Vec3};
 use laurus_runtime::Stage;
 use laurus_scene::{Block, Id, Part};
-use tracing::Level;
 
 use super::{
     guided::{Guided, Led, Walked},
@@ -231,21 +230,14 @@ fn beside(document: &Document, stage: &Stage, itself: Option<&Id>) -> Vec<Boxed>
     boxes
 }
 
-fn stays(bench: &Bench, id: &Id) -> bool {
-    let why = bench
-        .document
-        .as_ref()
-        .and_then(|document| bench.kept_back.why_it_stays(document, id));
-
-    if let Some(why) = &why {
-        bench.messages.say(Level::WARN, why.to_string());
-    }
-
-    why.is_some()
-}
-
 fn chosen(bench: &Bench) -> Option<Drawn> {
     Drawn::of(bench.document.as_ref()?, bench.foremost.as_ref()?)
+}
+
+fn chosen_to_be_shown(bench: &Bench) -> Option<Drawn> {
+    let document = bench.document.as_ref()?;
+
+    chosen(bench).filter(|drawn| !bench.kept_back.hides(document, &drawn.id))
 }
 
 fn wall_chosen(bench: &Bench) -> Option<Drawn> {
@@ -377,7 +369,7 @@ impl Roomwork {
         let was_at_work = self.is_at_work();
         let was_making = self.is_making();
 
-        let hold = chosen(bench)
+        let hold = chosen_to_be_shown(bench)
             .filter(|_| led.is_none() && !was_at_work)
             .zip(pointed.at.filter(|_| pointed.is_over_it))
             .and_then(|(drawn, pointer)| {
@@ -579,7 +571,7 @@ impl Roomwork {
         spot: (DVec3, Option<Vec3>),
         led_from: Option<DVec3>,
     ) {
-        if stays(bench, &wall.id) {
+        if bench.stays_where_it_is(&wall.id) {
             return;
         }
 
@@ -617,7 +609,7 @@ impl Roomwork {
         if let Some((hold, (drawn, document))) =
             hold.zip(chosen(bench).zip(bench.document.as_ref()))
         {
-            if stays(bench, &drawn.id) {
+            if bench.stays_where_it_is(&drawn.id) {
                 return;
             }
 
@@ -807,7 +799,7 @@ impl Roomwork {
             return;
         };
 
-        if stays(bench, &drawn.id) {
+        if bench.stays_where_it_is(&drawn.id) {
             return;
         }
 
@@ -925,7 +917,7 @@ impl Roomwork {
                 .document
                 .as_ref()
                 .and_then(|document| Drawn::of(document, &drawing.id)),
-            _ => chosen(bench),
+            _ => chosen_to_be_shown(bench),
         };
         let Some(drawn) = drawn else {
             return;

@@ -227,6 +227,10 @@ impl Posing {
             )
         };
 
+        if bench.keeps_the_posed_still() {
+            return;
+        }
+
         self.held = Posed::of(bench, stage).map(|posed| Held {
             grip,
             handles,
@@ -323,6 +327,7 @@ impl Viewport {
     ) {
         if let Some(handles) = self.handles(bench, stage)
             && let Some((_, change)) = change(&handles)
+            && !bench.keeps_the_posed_still()
             && let Some(posed) = Posed::of(bench, stage)
         {
             bench.poses(&posed, change);

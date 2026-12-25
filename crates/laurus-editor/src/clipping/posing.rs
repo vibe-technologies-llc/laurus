@@ -230,7 +230,18 @@ impl Bench {
         });
     }
 
+    pub fn keeps_the_posed_still(&self) -> bool {
+        self.clipping
+            .of
+            .as_ref()
+            .is_some_and(|id| self.stays_where_it_is(id))
+    }
+
     pub fn mirrors_the_pose(&mut self, stage: &Stage) {
+        if self.keeps_the_posed_still() {
+            return;
+        }
+
         let Some((posed, (_, clip))) = Posed::of(self, stage).zip(self.clip_opened()) else {
             return;
         };

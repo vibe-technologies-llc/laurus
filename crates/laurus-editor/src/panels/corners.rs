@@ -129,6 +129,7 @@ impl Cornerwork {
                     && pointed.is_over_it
                     && self.pulling.is_none()
                     && let (Some(does), Some((_, at))) = (does, at)
+                    && !bench.stays_where_it_is(&cornered.id)
                 {
                     self.pulling = Pulling::begun(cornered, bench.hand(), does, at);
                 }

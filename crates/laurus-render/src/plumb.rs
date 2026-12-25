@@ -46,7 +46,12 @@ pub struct Plumbs {
 pub enum Met {
     IsNotThere,
     Nothing,
-    Something { thing: u32, gap: f32, facing: Vec3 },
+    Something {
+        thing: u32,
+        gap: f32,
+        facing: Vec3,
+        part: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,13 +65,24 @@ pub(crate) struct Lowered {
     lines: usize,
 }
 
+fn laid(lines: usize) -> Size {
+    Size {
+        width: lines.min(ACROSS) as u32,
+        height: lines.div_ceil(ACROSS) as u32,
+    }
+}
+
 pub(crate) struct Plumbed {
     plumbed: Compute,
     lowered: VecDeque<Lowered>,
     sounded: Vec<Sounded>,
 }
 
-fn met_by([gap, thing, across, up]: [f32; 4]) -> Met {
+fn met_by(
+    [gap, thing, across, up]: [f32; 4],
+    [instance, ..]: [f32; 4],
+    whose: impl Fn(u32) -> Option<u64>,
+) -> Met {
     const MET_NOTHING: f32 = -1.0;
 
     if thing < MET_NOTHING {
@@ -78,6 +94,7 @@ fn met_by([gap, thing, across, up]: [f32; 4]) -> Met {
             thing: thing as u32,
             gap,
             facing: unfolded([across, up]),
+            part: whose(instance as u32).map(|whose| whose as u32),
         }
     }
 }
@@ -157,16 +174,20 @@ impl Plumbed {
             return None;
         }
 
-        let size = Size {
-            width: lines.min(ACROSS) as u32,
-            height: lines.div_ceil(ACROSS) as u32,
-        };
+        let size = laid(lines);
         let plumbing = Plumbing {
             lines: lines as u32,
             across: size.width,
+            down: size.height,
         };
         let [lines, things] = plumbs.written(readied.from[0]);
-        let blank = graph.picture(size, Format::FourFloats);
+        let blank = graph.picture(
+            Size {
+                height: size.height * 2,
+                ..size
+            },
+            Format::FourFloats,
+        );
 
         let mut pass = graph.compute(
             world.holes().map_or(&self.plumbed, |holes| &holes.plumbed),
@@ -206,12 +227,18 @@ impl Plumbed {
         })
     }
 
-    pub fn hears(&mut self, lowered: Option<Lowered>, landed: &[Landed]) {
+    pub fn hears(
+        &mut self,
+        lowered: Option<Lowered>,
+        landed: &[Landed],
+        whose: impl Fn(u32) -> Option<u64>,
+    ) {
         self.lowered.extend(lowered);
 
         for landed in landed.iter().filter(|landed| landed.named == THE_PLUMBS) {
             if let Some(Lowered { number, lines }) = self.lowered.pop_front() {
-                self.sounded.push(sounded(number, lines, landed.pixels()));
+                self.sounded
+                    .push(sounded(number, lines, landed.pixels(), &whose));
             }
         }
     }
@@ -225,9 +252,21 @@ pub(crate) fn sounded(
     number: u64,
     lines: usize,
     pixels: impl IntoIterator<Item = [f32; 4]>,
+    whose: impl Fn(u32) -> Option<u64>,
 ) -> Sounded {
+    let size = laid(lines);
+    let pixels: Vec<[f32; 4]> = pixels.into_iter().collect();
+
+    let (met, parts) =
+        pixels.split_at(pixels.len().min(size.width as usize * size.height as usize));
+
     Sounded {
         number,
-        met: pixels.into_iter().take(lines).map(met_by).collect(),
+        met: met
+            .iter()
+            .zip(parts)
+            .take(lines)
+            .map(|(met, part)| met_by(*met, *part, &whose))
+            .collect(),
     }
 }

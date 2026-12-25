@@ -226,6 +226,7 @@ impl Brushes {
                     && (led.is_some() || pointed.is_over_it)
                     && self.stroking.is_none()
                     && let Some(met) = met
+                    && !bench.keeps_the_chosen_still()
                 {
                     let begun = Stroking::begun(bench, sight.stage, land, &shaping, met);
 

@@ -899,3 +899,26 @@ fn the_brush_bar_turns_the_chosen_tile_by_buttons_that_say_what_they_do() {
         Tile::new(5, Lie::AS_IT_IS.mirrored())
     );
 }
+
+#[test]
+fn a_held_tilemap_is_not_painted_and_says_why() {
+    let Some(mut driven) = Driven::over_tiles("tiles-held") else {
+        return;
+    };
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("ground")].into());
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.lays_from([0, 2], [3, 2]);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert!(
+        driven
+            .said()
+            .iter()
+            .any(|said| said.contains("is held in place"))
+    );
+}

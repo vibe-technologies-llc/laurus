@@ -207,7 +207,9 @@ impl Sounding {
                 heard
                     .iter()
                     .filter_map(|met| match *met {
-                        Met::Something { thing, gap, facing } => Some(Upon {
+                        Met::Something {
+                            thing, gap, facing, ..
+                        } => Some(Upon {
                             thing,
                             gap: f64::from(gap),
                             facing,

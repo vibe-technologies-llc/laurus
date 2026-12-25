@@ -26,11 +26,11 @@ impl fmt::Display for Stays {
         match self {
             Self::Held { named } => write!(
                 formatter,
-                "{named} is held in place; let it go in the tree to move it"
+                "{named} is held in place; let it go in the tree to change it"
             ),
             Self::Hidden { named } => write!(
                 formatter,
-                "{named} is hidden in the editor; show it in the tree to move it"
+                "{named} is hidden in the editor; show it in the tree to change it"
             ),
         }
     }

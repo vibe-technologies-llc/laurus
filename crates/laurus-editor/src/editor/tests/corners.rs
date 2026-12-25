@@ -152,3 +152,21 @@ fn escape_gives_a_corner_back_and_a_click_beside_the_shape_still_chooses() {
 
     assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
 }
+
+#[test]
+fn a_held_shape_has_none_of_its_corners_pulled() {
+    let Some(mut driven) = Driven::over_a_hill("corners-held") else {
+        return;
+    };
+    let before = driven.points();
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("hill")].into());
+    driven.pulls([2.0, 2.0], [3.0, 2.5], Modifiers::default());
+
+    assert_eq!(driven.points(), before);
+    assert_eq!(driven.document().can_undo(), None);
+}

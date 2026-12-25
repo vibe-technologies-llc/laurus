@@ -1275,13 +1275,17 @@ impl Viewport {
             return;
         };
 
-        self.passing.hears(sounded, |thing| {
-            closest_named(
-                document.scene().entities.keys(),
-                |id| stage.things_with_all_below([id.clone()]),
-                thing,
-            )
-        });
+        self.passing.hears(
+            sounded,
+            |thing| {
+                closest_named(
+                    document.scene().entities.keys(),
+                    |id| stage.things_with_all_below([id.clone()]),
+                    thing,
+                )
+            },
+            |id, part| stage.slot_of_part(id, part),
+        );
     }
 
     fn is_answered(

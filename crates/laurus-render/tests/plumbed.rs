@@ -68,7 +68,7 @@ impl Yard {
 fn is_met(met: Met, wanted: (u32, f32, Vec3)) -> bool {
     matches!(
         met,
-        Met::Something { thing, gap, facing }
+        Met::Something { thing, gap, facing, .. }
             if thing == wanted.0
                 && (gap - wanted.1).abs() < NEAR
                 && facing.distance(wanted.2) < NEAR

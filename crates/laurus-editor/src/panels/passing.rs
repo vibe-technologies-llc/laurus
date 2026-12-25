@@ -93,21 +93,33 @@ impl<Asked> Passing<Asked> {
         mem::take(&mut self.to_ask)
     }
 
-    pub fn hears(&mut self, sounded: &[Sounded], named: impl Fn(u32) -> Option<Id>) {
+    pub fn hears(
+        &mut self,
+        sounded: &[Sounded],
+        named: impl Fn(u32) -> Option<Id>,
+        slot_of: impl Fn(&Id, u32) -> Option<String>,
+    ) {
         for sounded in sounded {
             let Some(waits) = self.waits.take_if(|waits| waits.number == sounded.number) else {
                 continue;
             };
             let found = match sounded.met.first() {
-                Some(&Met::Something { thing, gap, facing }) => named(thing).map(|id| {
+                Some(&Met::Something {
+                    thing,
+                    gap,
+                    facing,
+                    part,
+                }) => named(thing).map(|id| {
                     let met = waits.along.point(gap);
                     let metres_ahead = (met - waits.eye).dot(waits.ahead.as_dvec3()) as f32;
+
+                    let slot = part.and_then(|part| slot_of(&id, part));
 
                     Pointed {
                         id,
                         metres_ahead,
                         facing,
-                        slot: None,
+                        slot,
                     }
                 }),
 
@@ -188,9 +200,11 @@ mod tests {
                     thing: 7,
                     gap: 5.0,
                     facing: Vec3::Z,
+                    part: Some(2),
                 }],
             }],
             |thing| (thing == 7).then(|| id("behind")),
+            |of, part| (of == &id("behind")).then(|| format!("slot {part}")),
         );
 
         let (asked, found) = passing.takes_what_was_behind().expect("an answer");
@@ -198,6 +212,7 @@ mod tests {
 
         assert_eq!(asked, "asked");
         assert_eq!(found.id, id("behind"));
+        assert_eq!(found.slot.as_deref(), Some("slot 2"));
         assert!((found.metres_ahead - 5.0).abs() < 1e-4, "{found:?}");
     }
 
@@ -212,6 +227,7 @@ mod tests {
                 met: vec![Met::Nothing],
             }],
             |_| None,
+            |_, _| None,
         );
 
         assert!(passing.takes_what_was_behind().is_none());

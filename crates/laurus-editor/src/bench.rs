@@ -1711,6 +1711,25 @@ impl Bench {
         self.tried(begun)
     }
 
+    pub fn stays_where_it_is(&self, id: &Id) -> bool {
+        let stays = self
+            .document
+            .as_ref()
+            .and_then(|document| self.kept_back.why_it_stays(document, id));
+
+        if let Some(stays) = &stays {
+            self.messages.say(Level::WARN, stays.to_string());
+        }
+
+        stays.is_some()
+    }
+
+    pub fn keeps_the_chosen_still(&self) -> bool {
+        self.foremost
+            .as_ref()
+            .is_some_and(|id| self.stays_where_it_is(id))
+    }
+
     pub fn wears_a_material(&self, id: &Id) -> bool {
         self.document
             .as_ref()

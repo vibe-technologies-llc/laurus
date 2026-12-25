@@ -529,6 +529,11 @@ fn sets_keys(bench: &mut Bench, stage: &Stage, at: f64) {
     let Some(joint) = bench.clipping.joint.clone() else {
         return;
     };
+
+    if bench.keeps_the_posed_still() {
+        return;
+    }
+
     let beneath = bench.beneath_the_keys(stage);
 
     bench.changes_the_clip(SETS_KEYS, |clip| {

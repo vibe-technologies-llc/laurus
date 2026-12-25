@@ -334,6 +334,7 @@ impl Tilework {
                     && (led.is_some() || pointed.is_over_it)
                     && self.laying.is_none()
                     && let Some(cell) = cell
+                    && !(bench.tiling.does != Lay::Pick && bench.keeps_the_chosen_still())
                     && let Some(document) = &bench.document
                 {
                     self.laying = Laying::begun(

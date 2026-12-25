@@ -137,19 +137,6 @@ pub fn handle_under(cornered: &Cornered, camera: &Camera, pointer: Pos2) -> Opti
         .or_else(|| nearest(&mut middles(&cornered.corners), REACHES_A_MIDDLE).map(Handle::Middle))
 }
 
-fn stays(bench: &Bench, id: &Id) -> bool {
-    let stays = bench
-        .document
-        .as_ref()
-        .and_then(|document| bench.kept_back.why_it_stays(document, id));
-
-    if let Some(stays) = &stays {
-        bench.messages.say(Level::WARN, stays.to_string());
-    }
-
-    stays.is_some()
-}
-
 pub fn choose_a_corner(bench: &mut Bench, id: &Id, at: usize) {
     bench.corner = Some(ChosenCorner { id: id.clone(), at });
 }
@@ -239,7 +226,7 @@ impl Outlining {
             return;
         };
 
-        if stays(bench, &cornered.id) {
+        if bench.stays_where_it_is(&cornered.id) {
             return;
         }
 
@@ -327,7 +314,7 @@ pub fn removes_the_chosen_corner(bench: &mut Bench) -> bool {
         return false;
     };
 
-    if stays(bench, &cornered.id) {
+    if bench.stays_where_it_is(&cornered.id) {
         return true;
     }
 
@@ -357,7 +344,7 @@ pub fn adds_after_the_chosen(bench: &mut Bench) -> bool {
         return false;
     };
 
-    if stays(bench, &cornered.id) {
+    if bench.stays_where_it_is(&cornered.id) {
         return true;
     }
 
@@ -430,7 +417,7 @@ pub fn nudges_the_chosen(bench: &mut Bench, camera: &Camera, steps: Steps) -> bo
         return false;
     };
 
-    if stays(bench, &cornered.id) {
+    if bench.stays_where_it_is(&cornered.id) {
         return true;
     }
 

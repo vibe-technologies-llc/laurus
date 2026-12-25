@@ -104,6 +104,8 @@ mod pictured;
 #[cfg(target_os = "linux")]
 mod placed;
 mod played;
+#[cfg(target_os = "linux")]
+mod portraying;
 
 mod profiling;
 #[cfg(target_os = "linux")]

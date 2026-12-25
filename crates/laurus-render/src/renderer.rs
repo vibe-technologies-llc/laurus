@@ -302,7 +302,7 @@ impl Renderer {
             self.recorder.run(Graph::new())?;
             self.likenesses.hears(None, self.recorder.landed());
             self.sights.hears(None, self.recorder.landed());
-            self.plumbed.hears(None, self.recorder.landed());
+            self.plumbed.hears(None, self.recorder.landed(), |_| None);
         }
 
         self.likenesses.none_will_come();
@@ -771,7 +771,12 @@ impl Renderer {
         self.timed.extend(others.took());
 
         self.sights.hears(asked, self.recorder.landed());
-        self.plumbed.hears(lowered, self.recorder.landed());
+        self.plumbed
+            .hears(lowered, self.recorder.landed(), |instance| {
+                let (_, _, readied) = seen.as_ref()?;
+
+                readied.whose(standing?, instance)
+            });
         self.likenesses.hears(likened, self.recorder.landed());
 
         if let Some((world, ..)) = &seen {

@@ -627,3 +627,47 @@ fn nothing_on_a_card_of_a_repository_is_cut_short_sideways_in_any_window_at_any_
         );
     }
 }
+
+#[test]
+fn leaving_with_something_hidden_shows_it_again_before_the_picture_and_then_goes() {
+    let Some(mut driven) = Driven::new("hub-pictured-whole") else {
+        return;
+    };
+    let hidden = driven
+        .document()
+        .scene()
+        .entities
+        .keys()
+        .next()
+        .expect("an entity")
+        .clone();
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_hidden(&[hidden.clone()].into());
+    driven.frame(&[]);
+
+    assert!(driven.stage.standing_of(&hidden).is_none());
+
+    driven.editor.is_asked_to_leave();
+
+    let asks = driven.frame(&[]);
+
+    assert!(!driven.editor.leaves());
+    assert!(!asks.asks_for_a_snapshot);
+
+    let mut snaps = false;
+
+    for _ in 0..1000 {
+        snaps = driven.frame(&[]).asks_for_a_snapshot;
+
+        if driven.editor.leaves() {
+            break;
+        }
+    }
+
+    assert!(driven.editor.leaves() && snaps);
+    assert!(driven.stage.standing_of(&hidden).is_some());
+}

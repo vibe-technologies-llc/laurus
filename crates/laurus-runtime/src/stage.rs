@@ -587,6 +587,13 @@ pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
     }
 }
 
+fn slot_worn_by(models: &Models, world: &Everything, entity: Entity, part: u32) -> Option<String> {
+    let entity = world.get_entity(entity).ok()?;
+    let model = entity.get::<scene::Model>()?;
+
+    models.slot_of(model, Guise::worn_on(entity), part)
+}
+
 pub fn watched(world: &Everything) -> Option<View> {
     let to = sighting::eyes_of(world)
         .and_then(|eyes| seen_through(world, eyes))
@@ -2908,13 +2915,14 @@ impl Stage {
                 id: id.clone(),
                 metres_ahead: found.metres_ahead,
                 facing: found.facing,
-                slot: world.get_entity(entity).ok().and_then(|entity| {
-                    let model = entity.get::<scene::Model>()?;
-
-                    self.models
-                        .slot_of(model, Guise::worn_on(entity), found.whose as u32)
-                }),
+                slot: slot_worn_by(&self.models, world, entity, found.whose as u32),
             })
+    }
+
+    pub fn slot_of_part(&self, id: &Id, part: u32) -> Option<String> {
+        let entity = self.game.world.resource::<Known>().entity(id)?;
+
+        slot_worn_by(&self.models, &self.game.world, entity, part)
     }
 
     pub fn watched(&self) -> Option<View> {

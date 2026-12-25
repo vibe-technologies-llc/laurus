@@ -704,3 +704,31 @@ fn everything_in_the_pane_that_can_be_gone_to_has_a_name() {
         assert!(nameless.is_empty(), "{nameless:?}");
     }
 }
+
+#[test]
+fn a_held_model_is_not_posed_by_hand_or_by_a_command() {
+    let Some(mut driven) = posing("clips-held") else {
+        return;
+    };
+    let from = driven.shown(driven.stands("left hand").as_dvec3());
+    let stood = driven.stands("left hand");
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("figure")].into());
+    driven.drag(from, from + vec2(20.0, -70.0));
+    driven.goes_on(2);
+    driven.editor.bench.clipping.joint = Some(LEFT_ARM.to_owned());
+    driven.editor.bench.mirrors_the_pose(&driven.stage);
+    driven.goes_on(2);
+
+    assert!(driven.stands("left hand").distance(stood) < 1e-3);
+    assert!(
+        driven
+            .said()
+            .iter()
+            .any(|said| said.contains("is held in place"))
+    );
+}

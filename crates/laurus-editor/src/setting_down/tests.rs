@@ -28,6 +28,7 @@ fn met(thing: u32, gap: f32) -> Met {
         thing,
         gap,
         facing: Vec3::Y,
+        part: None,
     }
 }
 
@@ -146,17 +147,20 @@ fn it_leans_with_the_mean_of_what_bears_it_by_whichever_of_its_axes_is_upmost() 
             thing: GROUND + 1,
             gap: 1.5,
             facing: Vec3::X,
+            part: None,
         },
         1 => Met::Nothing,
         2 => Met::Something {
             thing: GROUND,
             gap: 0.5,
             facing: (slope + Vec3::Z * 0.1).normalize(),
+            part: None,
         },
         _ => Met::Something {
             thing: GROUND,
             gap: 0.6,
             facing: (slope - Vec3::Z * 0.1).normalize(),
+            part: None,
         },
     });
 

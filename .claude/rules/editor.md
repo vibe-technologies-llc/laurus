@@ -103,7 +103,7 @@ paths:
 - **No frame waits on git**: one reader thread (`Histories`) answers folder by folder, on show and on focus; it is dropped without
   join. `--picture` answers at once (`answers_git_at_once`).
 - *Close project* (`Ask::Close`) returns here, asking about unsaved work, and gives the stage up (`Session::closes`).
-- **A project's picture is the view as last saved, closed or left** (`asks_for_a_snapshot`, `scene.md`), never while playing;
+- **A project's picture is the view as last saved, closed or left** (`asks_for_a_snapshot`, `scene.md`; *Snap steps*), never while playing;
   derived data in the settings' `hub/` (`Album`), never in the project, written on a thread.
 
 ### Samples
@@ -279,11 +279,17 @@ control comes from `look.rs`.
   is not there to show. Playing hands over everything first. The document, the save and the game are never short of it.
 - **A held entity is drawn and passed over**: its mark and panels take no press, and a pick or a material let go on it is asked
   again as a line through the pixel that passes all held things (`Passing`, a `Plumb`), which also passes what is strewn and
-  meets no water.
+  meets no water. A material let go through one goes on the slot that line hit of the model behind: the line's answer says which
+  part it met (`Met`, `slot_of_part`).
 - **An entity the game hides or puts to rest** (`hidden`, `resting`, `scene.md`) is in the edited world, drawn as the game draws it,
   so not at all: its row is dim, with a mark whose words say which and whether by its own part (`Out`), told aloud too. It is chosen in
   the tree and has its handles.
-- Handles, nudges, setting down and the Rooms tool move nothing hidden by the editor or held, and say why (`Stays`). The inspector and tree work as ever.
+- **Held means held.** Handles, nudges, setting down, the Rooms tool, brushes over land and tiles, corners pulled or keyed and
+  joints posed or mirrored change nothing hidden or held, and say why once where they would have begun (`stays_where_it_is`),
+  which a reader is told. A hidden block shows no holds. The inspector and tree work as ever.
+- **A project's picture hides nothing.** With something hidden, leaving or closing first hands the stage everything and waits
+  until nothing is being brought for a while (`Portraying`), then takes the picture and goes on; saving or going to another
+  scene meanwhile takes none, so the last whole one stands.
 
 ## Several views at once
 

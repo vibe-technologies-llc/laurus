@@ -20,6 +20,7 @@ public struct Plumbing
 {
     public uint lines;
     public uint across;
+    public uint down;
 };
 
 static const uint EVERY_KIND = 0xff;
@@ -160,7 +161,23 @@ Crossing crossed(float3 from, float3 toward, float2 between, uint itself, bool i
     return crossing;
 }
 
-float4 metBy(Plumb plumb)
+struct Landing
+{
+    float4 met;
+    float instance;
+
+    static Landing missing(float kind)
+    {
+        Landing landing;
+
+        landing.met = float4(0.0, kind, 0.0, 0.0);
+        landing.instance = 0.0;
+
+        return landing;
+    }
+};
+
+Landing metBy(Plumb plumb)
 {
     float beneath = 0.0;
     float climbs = plumb.climbs;
@@ -177,7 +194,7 @@ float4 metBy(Plumb plumb)
 
         if (under.far == WITHOUT_END)
         {
-            return float4(0.0, IS_NOT_THERE, 0.0, 0.0);
+            return Landing.missing(IS_NOT_THERE);
         }
 
         Crossing over = crossed(
@@ -202,10 +219,15 @@ float4 metBy(Plumb plumb)
 
     if (below.far == WITHOUT_END)
     {
-        return float4(0.0, MET_NOTHING, 0.0, 0.0);
+        return Landing.missing(MET_NOTHING);
     }
 
-    return float4(below.far - climbs, float(instances[below.slot].thing), folded(below.facing));
+    Landing landing;
+
+    landing.met = float4(below.far - climbs, float(instances[below.slot].thing), folded(below.facing));
+    landing.instance = float(below.slot);
+
+    return landing;
 }
 
 [shader("compute")]
@@ -216,6 +238,9 @@ void computeMain(uint3 at : SV_DispatchThreadID)
 
     if (at.x < plumbing.across && number < plumbing.lines)
     {
-        met[at.xy] = metBy(plumbs[number]);
+        Landing landing = metBy(plumbs[number]);
+
+        met[at.xy] = landing.met;
+        met[at.xy + uint2(0, plumbing.down)] = float4(landing.instance, 0.0, 0.0, 0.0);
     }
 }
