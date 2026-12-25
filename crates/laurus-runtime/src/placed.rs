@@ -230,6 +230,26 @@ impl Placed {
         self.follow_the_tilemaps(entities, sprites);
     }
 
+    pub fn turn_the_sprites(&mut self, entities: &Entities, turned: &[Entity], sprites: &Sprites) {
+        for &entity in turned {
+            let Some((sprite, standing)) = entities
+                .get::<Sprite>(entity)
+                .zip(entities.get::<Standing>(entity))
+            else {
+                continue;
+            };
+
+            let stood = sprites.sprite_turned(
+                entity,
+                (sprite, Asunder::of(entities, entity)),
+                (standing, entities.resource::<Layers>()),
+            );
+            let slots = self.sprites.slots.entry(entity).or_default();
+
+            self.placings.stand_as(slots, stood);
+        }
+    }
+
     pub fn follow_what_is_laid_along<'a>(
         &mut self,
         laid: impl Iterator<Item = ((Entity, u64), &'a Shown)>,

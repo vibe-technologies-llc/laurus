@@ -43,6 +43,9 @@ pub const RECTANGLE: &str = "rectangle";
 pub const DISC: &str = "disc";
 pub const POLYGON: &str = "polygon";
 pub const LINE: &str = "line";
+pub const FACES_NOTHING: &str = "nothing";
+pub const FACES_UPRIGHT: &str = "upright";
+pub const FACES_WHOLLY: &str = "wholly";
 const A_SECOND: Kind = Kind::number(0.0, 1e5, "/s");
 const AT_ONCE: Kind = Kind::number(0.0, 65_536.0, "");
 const ACROSS: Kind = Kind::number(0.0, 1e4, "m");
@@ -1040,7 +1043,7 @@ crate::part! {
 }
 
 crate::part! {
-    "sprite" => Sprite says "A picture standing in a flat scene, lit like anything else." {
+    "sprite" => Sprite says "A picture standing in a scene, lit like anything else." {
         picture: String = String::new(), Kind::Text, "The picture's file; one of Aseprite is a sheet of its own frames.";
         normals: String = String::new(), Kind::Text, "The file of a picture of which way its surface faces, for lighting.";
         glow: String = String::new(), Kind::Text, "The file of a picture of what glows in it.";
@@ -1059,6 +1062,7 @@ crate::part! {
         columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across; a file of Aseprite says so itself.";
         rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down; a file of Aseprite says so itself.";
         frame: u32 = 0, FRAME, "Which frame of the sheet it shows, counted along the rows.";
+        faces: String = FACES_NOTHING.to_owned(), Kind::OneOf(&[FACES_NOTHING, FACES_UPRIGHT, FACES_WHOLLY]), "How it faces the eye in a scene of three dimensions: nothing, as its entity is turned; upright, turned about the upright until it looks at the eye; or wholly, its plane square to the way to the eye, keeping its own roll. A flat scene does not heed it.";
     },
     shown: {
         "" [picture, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
@@ -1071,6 +1075,7 @@ crate::part! {
             pivot_of as "Pivot of slice",
             flips_across as "Flip across",
             flips_up as "Flip up",
+            faces as "Faces",
         ]
         "Sheet" [loose as "Loose sheet", columns, rows, frame]
     }

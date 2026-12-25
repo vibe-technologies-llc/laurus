@@ -1,3 +1,4 @@
+mod facing;
 mod flipbooks;
 mod followed;
 mod painting;
@@ -38,6 +39,7 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 
 pub use crate::sprites::{
+    facing::Looker,
     flipbooks::{
         Finished, VERBS, flipbooks_show, flipbooks_turn, scripts_hear_what_flipbooks_finished,
     },
@@ -55,6 +57,7 @@ use crate::{
     parallax::Layers,
     roots::Roots,
     sprites::{
+        facing::Facing,
         sheet::{InFrames, Sheet},
         tiled::{
             Chunks, ReadAcross, Tileset, Windows, chunk_at, cut, keeps_still,
@@ -231,6 +234,7 @@ pub struct Sprites {
     pictures_cut: Arc<PicturesCut>,
     followed: Option<FollowedAsItBreaks<Sprite>>,
     wearers: Wearers<Look>,
+    facing: Facing,
     changes: u64,
     tilemaps: BTreeMap<Entity, Tiled>,
     coming: Vec<Coming>,
@@ -492,7 +496,11 @@ fn proportions_of(texture: Option<&Texture>) -> f32 {
 }
 
 pub fn layered(at: DVec3, layer: i32) -> DVec3 {
-    at + DVec3::Z * (f64::from(layer) * METRES_A_LAYER)
+    layered_toward(at, layer, DVec3::Z)
+}
+
+fn layered_toward(at: DVec3, layer: i32, toward: DVec3) -> DVec3 {
+    at + toward * (f64::from(layer) * METRES_A_LAYER)
 }
 
 pub fn whose(entity: Entity, chunk: u32) -> u64 {
@@ -566,10 +574,19 @@ pub fn quad_of(sprite: &Sprite, proportions: f32, slices: &Slices, frame: u32) -
 }
 
 pub fn sprite_placed(sprite: &Sprite, quad: Quad, standing: &Standing) -> (DVec3, Mat3) {
+    sprite_placed_toward(sprite, quad, standing, DVec3::Z)
+}
+
+fn sprite_placed_toward(
+    sprite: &Sprite,
+    quad: Quad,
+    standing: &Standing,
+    toward: DVec3,
+) -> (DVec3, Mat3) {
     let offset = ((Vec2::splat(0.5) - quad.pivot) * quad.size).extend(0.0);
 
     (
-        layered(standing.point(offset), sprite.layer),
+        layered_toward(standing.point(offset), sprite.layer, toward),
         standing.turned * Mat3::from_diagonal(quad.size.extend(1.0)),
     )
 }
@@ -1256,6 +1273,7 @@ impl Sprites {
             pictures_cut: Arc::default(),
             followed: None,
             wearers: Wearers::default(),
+            facing: Facing::default(),
             changes: 0,
             tilemaps: BTreeMap::new(),
             coming: Vec::new(),
@@ -1367,6 +1385,7 @@ impl Sprites {
             .filter(|followed| followed.is_of(entities))
             .unwrap_or_else(|| {
                 self.wearers = Wearers::default();
+                self.facing = Facing::default();
 
                 FollowedAsItBreaks::new(entities)
             });
@@ -1377,6 +1396,7 @@ impl Sprites {
 
         for entity in turned.gone {
             self.wearers.is_worn(entity, None);
+            self.facing.forgets(entity);
         }
 
         for entity in turned.changed {
@@ -1385,6 +1405,7 @@ impl Sprites {
                 .map(|sprite| Look::of(sprite, Asunder::of(entities, entity)));
 
             self.wearers.is_worn(entity, look);
+            self.facing.follow(entities, entity);
         }
 
         let asked = &self.wearers;
@@ -1711,10 +1732,37 @@ impl Sprites {
         &self,
         entity: Entity,
         (sprite, asunder): (&Sprite, Option<Asunder>),
+        stands: (&Standing, &Layers),
+    ) -> Vec<Placing> {
+        self.stood_as(
+            entity,
+            (sprite, asunder),
+            &Look::of(sprite, asunder),
+            stands,
+        )
+    }
+
+    pub fn sprite_turned(
+        &self,
+        entity: Entity,
+        (sprite, asunder): (&Sprite, Option<Asunder>),
+        stands: (&Standing, &Layers),
+    ) -> Vec<Placing> {
+        self.wearers
+            .worn_by(entity)
+            .map(|look| self.stood_as(entity, (sprite, asunder), look, stands))
+            .unwrap_or_default()
+    }
+
+    fn stood_as(
+        &self,
+        entity: Entity,
+        (sprite, asunder): (&Sprite, Option<Asunder>),
+        look: &Look,
         (standing, layers): (&Standing, &Layers),
     ) -> Vec<Placing> {
         let reach = || self.reach_of_the(sprite, asunder);
-        let Some(placing) = self.sprite_placing(entity, (sprite, asunder), standing) else {
+        let Some(placing) = self.sprite_placing(entity, (sprite, asunder), look, standing) else {
             return Vec::new();
         };
 
@@ -1732,9 +1780,10 @@ impl Sprites {
         &self,
         entity: Entity,
         (sprite, asunder): (&Sprite, Option<Asunder>),
+        look: &Look,
         standing: &Standing,
     ) -> Option<Placing> {
-        let worn = self.looks.get(&Look::of(sprite, asunder))?;
+        let worn = self.looks.get(look)?;
 
         let (mesh, (at, turned)) = match asunder.and_then(Asunder::piece) {
             Some(number) => (
@@ -1742,14 +1791,24 @@ impl Sprites {
                 (layered(standing.at, sprite.layer), standing.turned),
             ),
 
-            None => (
-                *worn.frames.get(sprite.frame as usize)?,
-                sprite_placed(
-                    sprite,
-                    quad_of(sprite, worn.proportions, &worn.slices, sprite.frame),
-                    standing,
-                ),
-            ),
+            None => {
+                let quad = quad_of(sprite, worn.proportions, &worn.slices, sprite.frame);
+                let placed = match self.facing.turned_of(entity) {
+                    Some(turned) => sprite_placed_toward(
+                        sprite,
+                        quad,
+                        &Standing {
+                            turned,
+                            ..*standing
+                        },
+                        turned.z_axis.normalize_or(Vec3::Z).as_dvec3(),
+                    ),
+
+                    None => sprite_placed(sprite, quad, standing),
+                };
+
+                (*worn.frames.get(sprite.frame as usize)?, placed)
+            }
         };
 
         Some(Placing {
@@ -1838,6 +1897,23 @@ impl Sprites {
                 }
             })
             .collect()
+    }
+
+    pub fn turns_what_faces(
+        &mut self,
+        entities: &Entities,
+        is_flat: bool,
+        eyes: &[(Looker, DVec3)],
+    ) -> Vec<Entity> {
+        self.facing.turn(entities, is_flat, eyes)
+    }
+
+    pub fn has_nothing_that_faces(&self) -> bool {
+        self.facing.is_of_nothing()
+    }
+
+    pub fn seen_standing(&self, entity: Entity, standing: Standing) -> Standing {
+        self.facing.standing_of(entity, standing)
     }
 
     pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {

@@ -8,8 +8,8 @@ use crate::{
     id::{Id, Known},
     part::{Part, Wrong},
     parts::{
-        Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Shines, Sky, Spot, Sprite, Static, Terrain,
-        Tilemap, View,
+        FACES_NOTHING, Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Shines, Sky, Spot, Sprite,
+        Static, Terrain, Tilemap, View,
     },
     registry::Registry,
     tiles::Tiles,
@@ -701,6 +701,33 @@ fn a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same
         [Some(2), None]
     );
     assert!(written.contains("0 1 1 2\n. 4 . 5\n"), "{written}");
+}
+
+#[test]
+fn a_sprite_faces_nothing_unless_it_is_said_and_only_a_known_way_is_taken() {
+    let registry = Registry::default();
+    let scene = Scene::read(FLAT, &registry).expect("a scene");
+    let sprite: Sprite = scene.entities[&id("lantern")].part().expect("a sprite");
+
+    let upright = FLAT.replace(
+        "flips_across = true",
+        "flips_across = true, faces = \"upright\"",
+    );
+    let unknown = FLAT.replace(
+        "flips_across = true",
+        "flips_across = true, faces = \"sideways\"",
+    );
+
+    assert_ne!(upright, FLAT);
+    assert_eq!(sprite.faces, FACES_NOTHING);
+    assert!(!scene.written(&registry).contains("faces"));
+    assert!(
+        Scene::read(&upright, &registry)
+            .expect("a scene")
+            .written(&registry)
+            .contains("faces = \"upright\"")
+    );
+    assert!(Scene::read(&unknown, &registry).is_err());
 }
 
 const SHEET: &str = r#"

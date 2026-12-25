@@ -139,7 +139,7 @@ use crate::{
     skies::PictureOfTheSky,
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
-    sprites::{Seen, Sprites, TagsOfFiles},
+    sprites::{Looker, Seen, Sprites, TagsOfFiles},
     stories::{self, Story, StoryDrafts, StoryFiles},
     strewn::Strewing,
     subtitles::{Captions, Speaking, WaitNoted},
@@ -1232,7 +1232,9 @@ impl Stage {
         };
 
         Some(Reach {
-            standing: *world.get::<Standing>(entity)?,
+            standing: self
+                .sprites
+                .seen_standing(entity, *world.get::<Standing>(entity)?),
             within: self
                 .terrains
                 .reach_of(entity)
@@ -2165,6 +2167,44 @@ impl Stage {
         if self.the_layers_go_by(view.position) {
             self.stands_what_is_shown();
         }
+
+        self.turns_what_faces();
+    }
+
+    fn turns_what_faces(&mut self) {
+        if self.sprites.has_nothing_that_faces() {
+            return;
+        }
+
+        let _turns = span("turn what faces the eye");
+
+        let itself = self.looked_at.or_else(|| self.will_be_looked_at_from());
+        let mut beside: Vec<_> = self
+            .onlookers
+            .iter()
+            .map(|onlooker| (onlooker.looks.eye, onlooker.looks.view.position))
+            .collect();
+
+        beside.sort_by_key(|(eye, _)| *eye);
+
+        let eyes: Vec<_> = itself
+            .map(|at| (Looker::Itself, at))
+            .into_iter()
+            .chain(
+                beside
+                    .into_iter()
+                    .map(|(eye, at)| (Looker::Beside(eye), at)),
+            )
+            .collect();
+        let is_flat = self.is_flat();
+
+        let turned = self
+            .sprites
+            .turns_what_faces(&self.game.world, is_flat, &eyes);
+
+        self.shown
+            .placed
+            .turn_the_sprites(&self.game.world, &turned, &self.sprites);
     }
 
     fn the_layers_go_by(&mut self, from: DVec3) -> bool {
@@ -2532,6 +2572,7 @@ impl Stage {
         }
 
         self.stands_what_is_shown();
+        self.turns_what_faces();
     }
 
     fn stands_what_is_shown(&mut self) {

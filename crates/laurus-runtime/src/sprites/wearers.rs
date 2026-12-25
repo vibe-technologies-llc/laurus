@@ -42,6 +42,10 @@ impl<Look: Clone + Ord> Wearers<Look> {
         }
     }
 
+    pub fn worn_by(&self, entity: Entity) -> Option<&Look> {
+        self.worn_by.get(&entity)
+    }
+
     pub fn wears(&self, look: &Look) -> bool {
         self.counted.contains_key(look)
     }
