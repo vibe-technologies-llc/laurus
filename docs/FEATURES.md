@@ -280,7 +280,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scripts
 
-- [S] **What a table of a project names packed by an export** (`script.md`, *Tables of a project*; `scene.md`, *Exporting*): a table a script reads is packed, and a model or a picture named only inside it is not, nor told as missing by `check`.
 - [M] **Others kept together by scripts, further** (`net.md`, *Hosted and joined by scripts*): who joined is let go as the host goes to another scene and is not taken along, which asks for a new message and a higher `PROTOCOL`; and a
   scene that reads well and fails as it opens ends the game with an error instead of leaving one in the menu, as any `go_to` does.
 - [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code.
@@ -384,7 +383,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   *Make a model of its blocks* brings the blocks back but leaves the `.glb` in `models/`.
 - [L] **Tools of a project's own in the editor** (`editor.md`, `mcp.md`): commands and small panels written in a project's scripts, each an entry of the palette and one deed that undo takes back, with the reach an agent's tools have.
 - [S] **A deleted file put back by undo** (`editor.md`, *The Files pane*): it goes into the trash of the desktop and a file manager puts it back, but undo does not, as it does a file that was moved.
-- [S] **More that is named and missing, told** (`scene.md`, *What uses a file, and what is broken*): clips of an FBX, which are known only once it is cooked; the clip and the joints a made clip is made of; and entities a script names by a quoted id.
 - [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
   wait until nothing plays, since they go by the scene as written.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
