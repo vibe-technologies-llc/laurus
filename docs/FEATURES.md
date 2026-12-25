@@ -317,7 +317,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   - The canvas of the nodes of a material (`panels/canvas/wired.rs`) has sockets, typed wires, groups and a map already, and is to serve this too.
 - [M] **Motion matching, further** (`motion.md`): moments over uneven ground and stairs, and a repertoire tried on captured
   clips, where only made ones were.
-- [S] **Elbows and knees told which way to bend, and a gaze shared along the back** (`motion.md`): a `reach` bends as the skeleton does at rest, and a `gaze` turns one joint, so a head goes round alone where neck and chest would go along.
+- [S] **Knees that point and backs that turn with the head, looked at** (`motion.md`): `toward` of a `reach` and a `foot` and `along` of a `gaze` were held to numbers alone. Left: a figure seen with them on a card, whether even shares look right between chest, neck and head, and a sample that wears them.
 - [L] **Curves of keys drawn by hand** (`cutscenes.md`, `motion.md`, `editor.md`): a key goes on by one of a few eases, chosen by name. Left: one bent by two handles, in the text of lanes and of made clips, and a view of the Timeline and the Clips pane that
   shows values over time and takes the handles, by keys too.
 - [S] **A clip that ends on a place, looked at** (`motion.md`): made with no card at hand. Left: `scenes/touches.toml` played and its framing set (feet, the vault, the raft), its picture for the hub taken and `touches` moved from `LEFT_OUT` to `SAMPLES`. Blends, repertoires and clips played backwards are not led.
