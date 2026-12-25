@@ -79,6 +79,8 @@ pub enum Refused {
     LeavesItsPictures,
     DrawnHere,
     ClipsAreChanged,
+    ClipsStayWithTheirModel,
+    NoFileCalledThat(String),
     HasChangesNotSaved(String),
     IsUsed(String),
     NoScene,
@@ -141,6 +143,7 @@ pub const fn one_of(kind: Kind) -> &'static str {
         Kind::Values => "a file of shared values",
         Kind::Story => "a story",
         Kind::Data => "a table of data",
+        Kind::Clip => "a clip",
     }
 }
 
@@ -224,6 +227,12 @@ impl fmt::Display for Refused {
             Self::PlacedHere => write!(formatter, "It is placed in this scene as a prefab"),
             Self::DrawnHere => write!(formatter, "It is drawn in this scene and not saved"),
             Self::ClipsAreChanged => write!(formatter, "Its clips are changed and not saved"),
+
+            Self::ClipsStayWithTheirModel => {
+                write!(formatter, "A clip stays in the folder of its model")
+            }
+
+            Self::NoFileCalledThat(name) => write!(formatter, "A file cannot be called {name}"),
 
             Self::HasChangesNotSaved(file) => {
                 write!(formatter, "{file} is changed and not saved")

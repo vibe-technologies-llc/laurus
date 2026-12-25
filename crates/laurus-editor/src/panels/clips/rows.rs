@@ -199,6 +199,7 @@ impl Clips {
             Under::Row(row) if row.is_gone => Some(
                 match row.whose {
                     Whose::Piece(_) => "The figure has no such piece",
+                    Whose::Shape(_) => "The model has no such shape",
                     Whose::All | Whose::Joint(_) => "The model has no such joint",
                 }
                 .to_owned(),
@@ -227,7 +228,7 @@ impl Clips {
 
             match pointed {
                 Under::Row(Row {
-                    whose: whose @ (Whose::Joint(_) | Whose::Piece(_)),
+                    whose: whose @ (Whose::Joint(_) | Whose::Piece(_) | Whose::Shape(_)),
                     is_gone: false,
                     ..
                 }) => {

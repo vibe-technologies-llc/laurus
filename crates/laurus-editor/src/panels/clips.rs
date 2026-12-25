@@ -14,7 +14,8 @@ use crate::{
     bench::Bench,
     clipping::{
         Chosen, MARKS_A_CLIP, MOVES_KEYS, SETS_KEYS, Sheet, Whose, adds_a_mark, changes_a_mark,
-        in_seconds, moves_keys, moves_to, names_made_of, stands_kept, thousandths, wears_on,
+        in_seconds, moves_keys, moves_to, names_made_of, sets_a_weight, stands_kept, thousandths,
+        wears_on, weight_shown,
     },
     document::Hand,
     glyph::Icon,
@@ -32,7 +33,7 @@ use crate::{
 };
 
 pub const STANDS: &str = "Show the model as it is at the playhead";
-pub const SETS_A_KEY: &str = "Set a key of the selected joint or piece at the playhead";
+pub const SETS_A_KEY: &str = "Set a key of the selected joint, piece or shape at the playhead";
 pub const ADDS_A_MARK: &str = "Add a mark at the playhead";
 pub const ONLY_KEYED: &str = "Show only what has keys";
 pub const MAKES_ONE_FROM_NOTHING: &str = "Make a clip from nothing";
@@ -545,6 +546,16 @@ fn sets_keys(bench: &mut Bench, stage: &Stage, at: f64) {
         }
 
         (Whose::Piece(piece), Some(rig)) => wears_on(clip, rig, piece, at),
+
+        (Whose::Shape(shape), _) => {
+            let under = beneath
+                .as_ref()
+                .and_then(|beneath| beneath.weight(shape, at));
+            let weight = weight_shown(clip, shape, at, under);
+
+            sets_a_weight(clip, shape, at, weight);
+        }
+
         _ => {}
     });
     bench.chooses_keys(whose, at);

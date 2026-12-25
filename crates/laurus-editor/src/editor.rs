@@ -16,7 +16,7 @@ use laurus_runtime::{
     Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
     settings::{Change as Adjust, NetworkChosen},
 };
-use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
+use laurus_scene::{Id, Kind, Place, Project, Standing, Written, name_of_a_made_clip};
 use laurus_script::Onward;
 use tracing::Level;
 
@@ -1525,6 +1525,22 @@ impl Editor {
 
             Ask::MakeARepository => self.bench.versions.makes_a_repository(),
 
+            Ask::OpenClip(file) => {
+                let stage = stage.as_ref().map(|(stage, _)| &**stage);
+
+                if self.bench.opens_a_clip_file(&file, stage) {
+                    self.brings_up = Some(Pane::Clips);
+                }
+            }
+
+            Ask::RenameClip(file) => {
+                let typed = name_of_a_made_clip(Path::new(&file))
+                    .unwrap_or_default()
+                    .to_owned();
+
+                self.dialog = Some(Dialog::RenameClip { file, typed });
+            }
+
             Ask::NewBranch => {
                 self.dialog = Some(Dialog::NewBranch {
                     typed: String::new(),
@@ -2340,6 +2356,7 @@ impl Editor {
 
             Answer::Cut { of, grid } => self.bench.asks.push(Ask::Cut { of, grid }),
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
+            Answer::RenamesAClip { file, anew } => self.bench.renames_a_clip_file(&file, &anew),
 
             Answer::TheProjectIs(said) => self.says_of_the_project(*said),
 

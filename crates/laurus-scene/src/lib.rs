@@ -88,9 +88,9 @@ pub use crate::{
     led::{BeforeAndAfter, Led, Unled, hangs_as_written, led, whole_is_led},
     made_clip::{
         Began, Channel, FASTEST_PACE, KeyedJoint, KeyedPiece, LONGEST_CLIP, LONGEST_NAME_OF_A_CLIP,
-        MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, SLOWEST_PACE, Swapped,
-        TakenFrom, file_of_a_made_clip, folder_of_the_clips_of, may_name_a_clip,
-        name_of_a_made_clip,
+        MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MOST_OF_A_WEIGHT, MadeClip, MarkOfAClip,
+        SLOWEST_PACE, Swapped, TakenFrom, file_of_a_made_clip, folder_of_the_clips_of, is_a_weight,
+        may_name_a_clip, name_of_a_made_clip,
     },
     manifest::{Credit, Item, Licence, Manifest, Modifies, Sort, is_a_name_within, is_a_title},
     material::{

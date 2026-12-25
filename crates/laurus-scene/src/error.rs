@@ -34,6 +34,10 @@ pub enum Error {
         swapped: &'static str,
         why: Unkeyed,
     },
+    #[error("the keys for the shape {shape} make no sense: {why}")]
+    ShapeUnkeyed { shape: String, why: Unkeyed },
+    #[error("what is said of the shape {shape} is no text of keys")]
+    ShapeNotKeys { shape: String },
     #[error("{path} leads out of the folder of its project")]
     LeadsOut { path: String },
     #[error("{part} was written by something newer, as version {held} where {known} is known")]

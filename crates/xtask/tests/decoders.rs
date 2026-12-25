@@ -387,6 +387,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(OWN_FILES),
     ),
     ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/bench.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/fetching/lent.rs",

@@ -4,7 +4,7 @@ use laurus_scene::{Channel, MadeClip};
 
 use super::{Hand, STREET, Scratch};
 use crate::{
-    clipping::{adds_a_mark, sets_a_key, swaps_a_picture, swaps_an_order},
+    clipping::{adds_a_mark, sets_a_key, sets_a_weight, swaps_a_picture, swaps_an_order},
     document::{Among, Document, Kept},
     error::Error,
 };
@@ -231,4 +231,28 @@ fn a_clip_left_unsaved_by_a_crash_is_taken_up_again() {
     again.save().expect("it is saved");
 
     assert_eq!(on_disk(&scratch), *turned(&clip, 12.0));
+}
+
+#[test]
+fn shapes_keyed_here_and_elsewhere_are_both_kept_and_undone() {
+    let (scratch, mut document, clip) = with_one_written("clip-shapes");
+    let smiling = |clip: &MadeClip| {
+        let mut smiling = clip.clone();
+
+        sets_a_weight(&mut smiling, "smile", 0.5, 1.0);
+        smiling
+    };
+    let mut theirs = clip.clone();
+
+    sets_a_weight(&mut theirs, "blink", 0.25, 1.0);
+    becomes(&mut document, None, Some(Arc::new(smiling(&clip))));
+    document.undo();
+
+    assert_eq!(document.clip(FILE).map(|clip| &**clip), Some(&clip));
+
+    document.redo();
+    fs::write(path_of(&scratch), theirs.written()).expect("written elsewhere");
+    document.save().expect("it is saved");
+
+    assert_eq!(on_disk(&scratch), smiling(&theirs));
 }

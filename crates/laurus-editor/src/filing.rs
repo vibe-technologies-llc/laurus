@@ -6,11 +6,15 @@ use std::{
 };
 
 use laurus_asset::{write_through, write_whole};
-use laurus_scene::{AnyOf, CastFile, EffectFile, Id, StoryFile, Wears, folder_of_the_clips_of};
+use laurus_runtime::{Said, read_a_made_clip};
+use laurus_scene::{
+    AnyOf, Began, CastFile, EffectFile, Id, MadeClip, StoryFile, Wears, folder_of_the_clips_of,
+    may_name_a_clip, name_of_a_made_clip,
+};
 use toml::{Table, Value};
 
 use crate::{
-    document::{Document, Drafted, Moved, OwnFile, Stands, called_after},
+    document::{Document, Drafted, Moved, OwnFile, Reclipped, Stands, called_after},
     dragging::Refused,
     error::{Error, Result},
     figuring::is_a_figure,
@@ -33,6 +37,7 @@ const SLANG: &str = "slang";
 const PNG: &str = "png";
 const GLB: &str = "glb";
 const FIGURE: &str = "figure";
+const BETWEEN_CLIPS: char = ',';
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -55,6 +60,16 @@ pub struct Moving {
     pub stories: Vec<Drafted<StoryFile>>,
     pub casts: Vec<Drafted<CastFile>>,
     pub called: Vec<[Stands; 2]>,
+    pub respelled: Vec<Respelled>,
+    pub clips: Vec<Reclipped>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Respelled {
+    pub entity: Id,
+    pub part: String,
+    pub field: String,
+    pub value: String,
 }
 
 pub struct Naming {
@@ -63,6 +78,7 @@ pub struct Naming {
     pub effects: Vec<Stands>,
     pub stories: Vec<Stands>,
     pub casts: Vec<Stands>,
+    pub clips: Vec<Stands>,
 }
 
 fn tidied(path: &Path) -> PathBuf {
@@ -108,6 +124,23 @@ fn moved_to(path: &Path, [from, to]: &Moved) -> Option<PathBuf> {
     } else {
         to.join(rest)
     })
+}
+
+fn respelled(held: &str, [was, anew]: [&str; 2]) -> String {
+    if held == was {
+        return anew.to_owned();
+    }
+
+    held.split(BETWEEN_CLIPS)
+        .map(|one| {
+            if one.trim() == was {
+                one.replacen(was, anew, 1)
+            } else {
+                one.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(&BETWEEN_CLIPS.to_string())
 }
 
 fn quoted_in(text: &str) -> Vec<&str> {
@@ -239,6 +272,10 @@ impl Shelves {
             return Err(Refused::AlreadyThere);
         }
 
+        if from.is_file() && name_of_a_made_clip(&from).is_some() {
+            return Err(Refused::ClipsStayWithTheirModel);
+        }
+
         if folder.starts_with(&from) {
             return Err(Refused::IntoItsOwnFolder);
         }
@@ -301,6 +338,8 @@ impl Shelves {
                 return Err(Refused::ClipsAreChanged);
             }
         }
+
+        let clips = self.clips_taking_from_what_moves(document, &by.clips, &go_along)?;
 
         for drawn in document.changed_pictures() {
             if self.renamed(&drawn.file, &self.beside, &moved).is_some() {
@@ -390,6 +429,149 @@ impl Shelves {
             stories,
             casts,
             called,
+            respelled: Vec::new(),
+            clips,
+        })
+    }
+
+    fn clips_taking_from_what_moves(
+        &self,
+        document: &Document,
+        clips: &[Stands],
+        go_along: &[Moved],
+    ) -> std::result::Result<Vec<Reclipped>, Refused> {
+        let anew = |file: &str| {
+            go_along
+                .iter()
+                .find_map(|moved| self.renamed(file, &self.beside, moved))
+        };
+        let taken_anew = |clip: &MadeClip| {
+            let file = &clip.taken()?.file;
+
+            anew(file).filter(|_| !file.is_empty())
+        };
+
+        if document
+            .changed_clips()
+            .iter()
+            .filter_map(|changed| changed.clip.as_deref())
+            .any(|clip| taken_anew(clip).is_some())
+        {
+            return Err(Refused::ClipsAreChanged);
+        }
+
+        let mut rewritten = Vec::new();
+
+        for stands in clips
+            .iter()
+            .filter(|stands| stands.path.starts_with(&self.project))
+        {
+            let Ok(mut clip) = read_a_made_clip(&stands.path) else {
+                if let Some(text) = text_of(&stands.path) {
+                    for moved in go_along {
+                        self.is_not_named_by(&stands.path, &text, moved)?;
+                    }
+                }
+
+                continue;
+            };
+            let Some(file_anew) = taken_anew(&clip) else {
+                continue;
+            };
+
+            if let Began::Clip(taken) = &mut clip.origin {
+                taken.file = file_anew;
+            }
+
+            let path = go_along
+                .iter()
+                .find_map(|moved| moved_to(&stands.path, moved))
+                .unwrap_or_else(|| stands.path.clone());
+            let is_beside = self.beside.join(&stands.file) == stands.path;
+
+            if let Some(file) = self.name_of(&path, is_beside) {
+                rewritten.push(Reclipped {
+                    file,
+                    path,
+                    clip: Some(clip.into()),
+                });
+            }
+        }
+
+        Ok(rewritten)
+    }
+
+    pub fn renaming_a_clip(
+        &self,
+        name: &str,
+        anew: &str,
+        document: &Document,
+        said: impl FnOnce(&Path, &str) -> Result<Vec<Said>>,
+    ) -> std::result::Result<Moving, Refused> {
+        let not_here = || Refused::NotInTheProject(name.to_owned());
+        let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
+
+        let was = name_of_a_made_clip(&from)
+            .filter(|_| from.starts_with(&self.project) && from.is_file())
+            .ok_or_else(not_here)?
+            .to_owned();
+
+        if !may_name_a_clip(anew) {
+            return Err(Refused::NoFileCalledThat(anew.to_owned()));
+        }
+
+        let to = from.with_file_name(format!("{anew}.{TOML}"));
+
+        if to == from {
+            return Err(Refused::AlreadyThere);
+        }
+
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(Refused::NameIsTaken(
+                relative(&self.project, &to).unwrap_or_default(),
+            ));
+        }
+
+        let is_changed = document.changed_clips().iter().any(|clip| {
+            let path =
+                tidied(&std::path::absolute(&clip.path).unwrap_or_else(|_| clip.path.clone()));
+
+            path == from || path == to
+        });
+
+        if is_changed {
+            return Err(Refused::ClipsAreChanged);
+        }
+
+        let opened = tidied(&std::path::absolute(document.path()).unwrap_or_default());
+        let opened = relative(&self.project, &opened);
+        let said = said(&from, &was).map_err(|_| not_here())?;
+        let mut anew_in_the_scene = Vec::with_capacity(said.len());
+
+        for said in said {
+            let entity = said
+                .entity
+                .filter(|_| Some(&said.file) == opened.as_ref())
+                .ok_or_else(|| Refused::NamedBy(said.file.clone()))?;
+
+            anew_in_the_scene.push(Respelled {
+                entity,
+                value: respelled(&said.is, [&was, anew]),
+                part: said.part,
+                field: said.field,
+            });
+        }
+
+        Ok(Moving {
+            moved: [from, to],
+            names: BTreeMap::new(),
+            materials: Vec::new(),
+            effects: Vec::new(),
+            stories: Vec::new(),
+            casts: Vec::new(),
+            called: Vec::new(),
+            respelled: anew_in_the_scene,
+            clips: Vec::new(),
         })
     }
 
@@ -751,6 +933,7 @@ mod tests {
             effects: Vec::new(),
             stories: Vec::new(),
             casts: Vec::new(),
+            clips: Vec::new(),
         };
         let shelves = Shelves::of(&document, &project);
 

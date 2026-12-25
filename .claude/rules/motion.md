@@ -350,6 +350,10 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 - **A piece of a figure is keyed under `pieces`** (`KeyedPiece`: `order`, `shows`), keys that hold and never ease or join. They
   are cut, sped up and mirrored with the rest; a piece or picture that is not there is said once (`Unworn`) and passed over.
   Without them the file is as it was.
+- **A shape is keyed by name under `shapes`**, one weight a key, within `MOST_OF_A_WEIGHT` either way, eased as any number. Its
+  keys replace that shape's weight over the whole clip on every mesh that has a morph of the name, as a `morph` child does,
+  and join like joints. A shape no mesh has is said once and passed over. The table is left out when empty, so there is no
+  new version.
 - **`joins_over` leads the end back to the start**, except the travel and upright turn of the joint that `travels`. `pairs`
   names left and right where names do not.
 - **Its path says what it is of**: `models/fox.clips/leap.toml` is `leap` of `models/fox.glb` (`file_of_a_made_clip`), the
@@ -376,9 +380,11 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 - **It shows the file, nothing worked out** (`Sheet`); joints the model lacks come last, in `WARNING`.
 - **Clips are part of the document** (`document/clips.rs`): edits are deeds with a `Hand`, undone in order with the scene's,
   kept by crash recovery and written when the scene is saved. A second way to save would be one more thing to forget.
-- **Outside writes are merged joint by joint, and piece by piece.** A file that is no clip is said so and never written over.
+- **Outside writes are merged joint by joint, piece by piece and shape by shape.** A file that is no clip is said so and never written over.
 - **Moving a model moves its clips, and undo brings them back** (`with_the_clips_beside`); an unsaved changed clip keeps the
   model where it is.
+- **A clip renamed in the Files pane takes its sayings with it** (`renaming_a_clip`, *The Files pane* in `editor.md`), and a
+  model moved takes the `from.file` of clips of other models with it. The pane's own name field renames the file alone.
 - **A drag is worked out from the clip as the press found it** (`changes_the_clip_by_hand`), so keys dragged over stay.
 - **Moments are whole thousandths** (`thousandths`), so a key is found again after undo.
 - **Cutting or speeding keeps keys and marks at the same moment of the source** (`takes_otherwise`).
@@ -386,6 +392,8 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
   same (`is_added_or_not`).
 - **Pieces of a figure are rows below the joints** (`clipping/swapping.rs`): order and picture are set at the playhead, a joint or a
   piece stood on and never both. A key set of a piece takes what is keyed of it, or both.
+- **Keyed shapes are rows below those**, and one is begun by choosing it among the model's. The side sets its weight at the
+  playhead, a slider over the whole of a shape and a number out to the bounds, one deed a drag.
 - **Copied keys are a clip in text**, so they paste into any clip and editor.
 
 ## Posing in the view

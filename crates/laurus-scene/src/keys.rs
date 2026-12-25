@@ -30,6 +30,8 @@ pub enum Unkeyed {
     NotThree,
     #[error("line {line} is no order: a whole number from -1000 to 1000 is")]
     NotAnOrder { line: usize },
+    #[error("line {line} is no weight: a number from -4 to 4 is")]
+    NotAWeight { line: usize },
     #[error("line {line} names no picture: one in quotes is")]
     NotAPicture { line: usize },
     #[error("line {line} comes no later than the one before it")]

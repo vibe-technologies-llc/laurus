@@ -70,6 +70,8 @@ pub const MAKES_A_FIGURE_OF_IT: &str = "New figure of its parts";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
 pub const DELETES_IT: &str = "Delete…";
+pub const RENAMES_IT: &str = "Rename…";
+pub const STANDS_IN: &str = "the model has a clip of that name";
 pub const SAYS_WHAT_NAMES_IT: &str = "What names it";
 pub const KIND_SHOWN: &str = "Kind of file shown";
 
@@ -840,6 +842,10 @@ impl Files {
                 bench.asks.push(Ask::OpenStory(found.file.clone()));
             }
 
+            Some(Item::File(found)) if found.kind == Kind::Clip => {
+                bench.asks.push(Ask::OpenClip(found.file.clone()));
+            }
+
             Some(Item::File(found)) if found.kind == Kind::Values => {
                 bench.asks.push(Ask::OpenShared(Some(found.file.clone())));
             }
@@ -1018,6 +1024,7 @@ impl Files {
                     Kind::Material => "Click to change it, drag onto a model to have it worn",
                     Kind::Values => "Click to change what every material reads",
                     Kind::Story => "Double-click to open it in the Story pane",
+                    Kind::Clip => "Double-click to open it in the Clips pane",
 
                     Kind::Effect => "Double-click to change it, drag into the viewport to place it",
 
@@ -1044,8 +1051,12 @@ impl Files {
                         .map(|voices| format!("\n{}", what_voices_it_has(voices)))
                         .unwrap_or_default();
 
+                    let stands_in = stands_in_said(bench, &found.file)
+                        .map(|said| format!("\n{said}"))
+                        .unwrap_or_default();
+
                     ui.label(format!(
-                        "{}{voices}\n{does}{unshown}\n{in_git}\n{locked}",
+                        "{}{voices}{stands_in}\n{does}{unshown}\n{in_git}\n{locked}",
                         found.file
                     ));
                 });
@@ -1060,6 +1071,10 @@ impl Files {
 
                 if response.double_clicked() && found.kind == Kind::Story {
                     bench.asks.push(Ask::OpenStory(found.file.clone()));
+                }
+
+                if response.double_clicked() && found.kind == Kind::Clip {
+                    bench.asks.push(Ask::OpenClip(found.file.clone()));
                 }
 
                 if response.double_clicked() && found.kind == Kind::Shader {
@@ -1187,7 +1202,10 @@ impl Files {
 
             asks_of(ui, bench, found);
             makes_from(ui, bench, found);
-            self.moves_into(ui, bench, &found.file);
+
+            if found.kind != Kind::Clip {
+                self.moves_into(ui, bench, &found.file);
+            }
 
             if let Some(file) = places_of(bench, &found.file)
                 .find(|path| path.is_file())
@@ -1459,6 +1477,16 @@ fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
         bench.asks.push(Ask::OpenStory(found.file.clone()));
     }
 
+    if found.kind == Kind::Clip {
+        if ui.button((Icon::Edit.atom(), "Open")).clicked() {
+            bench.asks.push(Ask::OpenClip(found.file.clone()));
+        }
+
+        if bench.shelves().is_ok() && ui.button((Icon::Edit.atom(), RENAMES_IT)).clicked() {
+            bench.asks.push(Ask::RenameClip(found.file.clone()));
+        }
+    }
+
     if is_a_figure(&found.file) && ui.button((Icon::Edit.atom(), "Open")).clicked() {
         bench.asks.push(Ask::OpenFigure(found.file.clone()));
     }
@@ -1610,6 +1638,13 @@ fn looks_again(ui: &mut Ui, bench: &mut Bench) {
     }
 }
 
+fn stands_in_said(bench: &Bench, file: &str) -> Option<&'static str> {
+    bench
+        .files
+        .stands_in_for_a_clip_of_its_model(file)
+        .then_some(STANDS_IN)
+}
+
 fn told_of(bench: &Bench, item: &Item) -> String {
     let name = item.name();
 
@@ -1623,11 +1658,19 @@ fn told_of(bench: &Bench, item: &Item) -> String {
             let locked = lock_in_git(bench, &found.file).map(locks::whose);
             let voices = bench.files.voices_of(&found.file).map(what_voices_it_has);
 
-            [Some(format!("{name}, {kind}")), voices, changed, locked]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(", ")
+            let stands_in = stands_in_said(bench, &found.file).map(str::to_owned);
+
+            [
+                Some(format!("{name}, {kind}")),
+                stands_in,
+                voices,
+                changed,
+                locked,
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(", ")
         }
     }
 }

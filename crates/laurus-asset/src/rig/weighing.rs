@@ -260,6 +260,21 @@ impl Rig {
         self.morphs.iter().map(|morph| morph.at_rest).collect()
     }
 
+    pub fn weights_in(&self, clip: &Clip, seconds: f32) -> Vec<f32> {
+        let mut weights = self.weights_at_rest();
+
+        for weighing in &clip.weighings {
+            if let (Some(weight), Some(now)) = (
+                weights.get_mut(weighing.morph as usize),
+                weighing.at(seconds),
+            ) {
+                *weight = now;
+            }
+        }
+
+        weights
+    }
+
     pub fn weights_under(&self, playing: &[Playing], above: &[Above<'_>]) -> Vec<f32> {
         self.weights_nudged(playing, &[], above)
     }

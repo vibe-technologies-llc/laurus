@@ -19,6 +19,7 @@ const FROM: &str = "from";
 const CLIP: &str = "clip";
 const JOINTS: &str = "joints";
 const PIECES: &str = "pieces";
+const SHAPES: &str = "shapes";
 const TRAVELS: &str = "travels";
 const PAIRS: &str = "pairs";
 
@@ -162,6 +163,7 @@ impl Checked<'_> {
         }
 
         self.joints(file, clip, models, lines);
+        self.shapes(file, clip, models, lines);
         self.pieces(file, clip, models, lines);
     }
 
@@ -194,6 +196,31 @@ impl Checked<'_> {
                     },
                     is: Finding::NoSuchJoint {
                         joint: joint.to_owned(),
+                        model: first.named.clone(),
+                    },
+                });
+            }
+        }
+    }
+
+    fn shapes(&mut self, file: &str, clip: &MadeClip, models: &[Model], lines: &Lines<'_>) {
+        let Some(first) = models.first().filter(|_| !clip.shapes.is_empty()) else {
+            return;
+        };
+
+        let Some(hung) = self.all_hung_in(models) else {
+            return;
+        };
+
+        for shape in clip.shapes.keys() {
+            if !hung.iter().any(|hung| hung.has_a_shape(shape)) {
+                self.found.push(Found {
+                    at: Where {
+                        line: lines.of_a_key(&[SHAPES, shape]),
+                        ..Where::of(file)
+                    },
+                    is: Finding::NoSuchShape {
+                        shape: shape.clone(),
                         model: first.named.clone(),
                     },
                 });

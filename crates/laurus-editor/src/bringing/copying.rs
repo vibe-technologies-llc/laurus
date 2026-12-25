@@ -287,6 +287,7 @@ const fn folder_of(kind: Kind) -> &'static str {
         Kind::Values => "values",
         Kind::Story => "stories",
         Kind::Data => "data",
+        Kind::Clip => "clips",
     }
 }
 
@@ -446,7 +447,9 @@ pub fn brought(
 
     is_a_file(&fs::symlink_metadata(file).map_err(unseen)?)?;
 
-    let kind = Kind::of(file).ok_or(NotTaken::OfNoKind)?;
+    let kind = Kind::of(file)
+        .filter(|kind| *kind != Kind::Clip)
+        .ok_or(NotTaken::OfNoKind)?;
     let file = &file.canonicalize().map_err(unseen)?;
 
     if let Some(file) = roots.name_of(file) {

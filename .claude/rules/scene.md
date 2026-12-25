@@ -298,7 +298,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - A finding is data (`Found`); `Finding::is_broken` (missing or unreadable) fails the command, unused and oversize only tell.
   Order is stable.
 - Named and missing: files, packs, unreadable scripts and prefabs, ids, changes to what is not in a placed prefab, clips,
-  the clip and joints of a made clip, `words` keys. A prefab's outward names are told only if no placing scene has them. A
+  the clip, joints and shapes of a made clip, `words` keys. A prefab's outward names are told only if no placing scene has them. A
   scene with a prefab missing has its ids and clips checked once mended.
 - **What only cooking tells is said to be unknown** (`NotKnownUntilCooked`, once a model, no fault): the clips of an FBX and
   the joints of any model are read from the library (`rig_once_cooked`), never cooked by the check.

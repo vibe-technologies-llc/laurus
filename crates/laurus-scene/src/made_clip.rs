@@ -17,6 +17,7 @@ pub const FASTEST_PACE: f64 = 20.0;
 pub const MOST_JOINTS_KEYED: usize = 1024;
 pub const MOST_MARKS_OF_A_CLIP: usize = 1024;
 pub const LONGEST_NAME_OF_A_CLIP: usize = 64;
+pub const MOST_OF_A_WEIGHT: f64 = 4.0;
 
 const SMALLEST_SIZE: f64 = 1e-3;
 const LARGEST_SIZE: f64 = 1e3;
@@ -42,6 +43,7 @@ const SIZE: &str = "size";
 const PIECES: &str = "pieces";
 const ORDER: &str = "order";
 const SHOWS: &str = "shows";
+const SHAPES: &str = "shapes";
 const MARKS: &str = "marks";
 const SECONDS: &str = "seconds";
 const TELLS: &str = "tells";
@@ -108,6 +110,7 @@ pub struct MadeClip {
     pub travels: String,
     pub joints: BTreeMap<String, KeyedJoint>,
     pub pieces: BTreeMap<String, KeyedPiece>,
+    pub shapes: BTreeMap<String, Keys>,
     pub marks: Vec<MarkOfAClip>,
     besides: Table,
 }
@@ -393,6 +396,32 @@ fn keys_of_a_piece(table: &mut Table, piece: &str, swapped: Swapped) -> Result<K
     Ok(keys)
 }
 
+fn keys_of_a_shape(shape: &str, written: Value) -> Result<Keys> {
+    let Value::String(written) = written else {
+        return Err(Error::ShapeNotKeys {
+            shape: shape.to_owned(),
+        });
+    };
+    let unkeyed = |why| Error::ShapeUnkeyed {
+        shape: shape.to_owned(),
+        why,
+    };
+
+    let keys = Keys::read(&written).map_err(unkeyed)?;
+
+    for (key, held) in keys.iter().enumerate() {
+        is_a_weight(&held.is)
+            .then_some(())
+            .ok_or_else(|| unkeyed(Unkeyed::NotAWeight { line: key + 1 }))?;
+    }
+
+    Ok(keys)
+}
+
+pub fn is_a_weight(value: &Keyed) -> bool {
+    matches!(value, Keyed::Number(weight) if weight.abs() <= MOST_OF_A_WEIGHT)
+}
+
 impl Swapped {
     pub const ALL: [Self; 2] = [Self::Order, Self::Picture];
 
@@ -508,6 +537,7 @@ impl MadeClip {
             travels: String::new(),
             joints: BTreeMap::new(),
             pieces: BTreeMap::new(),
+            shapes: BTreeMap::new(),
             marks: Vec::new(),
             besides: Table::new(),
         }
@@ -582,6 +612,21 @@ impl MadeClip {
             })
             .collect::<Result<BTreeMap<_, _>>>()?;
 
+        let shaped = said(&mut says, SHAPES, table)?.unwrap_or_default();
+
+        if shaped.len() > MOST_JOINTS_KEYED {
+            return Err(wrong(SHAPES));
+        }
+
+        let shapes = shaped
+            .into_iter()
+            .map(|(shape, written)| {
+                let keys = keys_of_a_shape(&shape, written)?;
+
+                Ok((shape, keys))
+            })
+            .collect::<Result<BTreeMap<_, _>>>()?;
+
         let marks = said(&mut says, MARKS, |said| match said {
             Value::Array(marks) if marks.len() <= MOST_MARKS_OF_A_CLIP => Some(marks),
             _ => None,
@@ -598,6 +643,7 @@ impl MadeClip {
             travels,
             joints,
             pieces,
+            shapes,
             marks,
             besides: says,
         })
@@ -647,6 +693,16 @@ impl MadeClip {
                 .collect();
 
             says.insert(PIECES.to_owned(), pieces.into());
+        }
+
+        if !self.shapes.is_empty() {
+            let shapes: Table = self
+                .shapes
+                .iter()
+                .map(|(shape, keys)| (shape.clone(), keys.written().into()))
+                .collect();
+
+            says.insert(SHAPES.to_owned(), shapes.into());
         }
 
         if !self.marks.is_empty() {

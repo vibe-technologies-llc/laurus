@@ -483,6 +483,7 @@ impl Pictured {
             }
 
             Kind::Scene
+            | Kind::Clip
             | Kind::Sound
             | Kind::Script
             | Kind::Font

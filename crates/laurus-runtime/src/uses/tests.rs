@@ -5,11 +5,13 @@ use std::{
     path::Path,
 };
 
+use laurus_asset::Plain;
 use laurus_fuzz::Scratch;
 use laurus_scene::{Material, Part as _};
 
 use super::{Finding, Uses};
 use crate::{
+    cooked_ahead,
     gathered::Gathered,
     named::{FIELDS, NamedAs},
     project::Opened,
@@ -380,4 +382,44 @@ fn a_figure_is_checked_for_its_pictures_and_for_the_pieces_its_clips_and_scenes_
 
     assert!(exported.missing.is_empty(), "{:?}", exported.missing);
     assert!(!said().contains(&missing.to_owned()));
+}
+
+#[test]
+fn a_shape_a_clip_keys_that_no_mesh_of_its_model_has_is_found() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(project.join("face.clips")).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        b"laurus = \"scene\"\nversion = 1\n[entities.one]\nmodel.file = \"face.glb\"\n",
+    );
+    scratch.write("project/face.glb", &Plain::Face.as_glb());
+    scratch.write(
+        "project/face.clips/grin.toml",
+        b"laurus = \"clip\"\nversion = 1\nlasts = 1.0\n\n[shapes]\nsmile = \"0 1\"\n\
+          wink = \"0 1\"\n",
+    );
+
+    let cooked = cooked_ahead(&project, &folders_with(&sources), |_| {}).expect("cooked");
+
+    assert_eq!(cooked.failed, 0);
+
+    let found: Vec<String> = Uses::of(&project, &folders_with(&sources))
+        .expect("what uses what")
+        .found
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    assert_eq!(
+        found,
+        ["face.clips/grin.toml:7: wink is no shape of face.glb"]
+    );
 }

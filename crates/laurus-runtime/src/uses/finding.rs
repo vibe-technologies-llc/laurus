@@ -123,6 +123,10 @@ pub enum Finding {
         joint: String,
         model: String,
     },
+    NoSuchShape {
+        shape: String,
+        model: String,
+    },
     NoSuchPiece {
         piece: String,
         model: String,
@@ -194,6 +198,7 @@ impl Finding {
             | Self::NoSuchFile { .. }
             | Self::NoSuchFileInATable { .. }
             | Self::NoSuchJoint { .. }
+            | Self::NoSuchShape { .. }
             | Self::NoSuchPiece { .. }
             | Self::NoSuchPicture { .. }
             | Self::NoSuchPack { .. }
@@ -323,6 +328,11 @@ impl fmt::Display for Finding {
             Self::NoSuchJoint { joint, model } => {
                 on_one_line(formatter, joint)?;
                 write!(formatter, " is no joint of {model}")
+            }
+
+            Self::NoSuchShape { shape, model } => {
+                on_one_line(formatter, shape)?;
+                write!(formatter, " is no shape of {model}")
             }
 
             Self::NoSuchPiece { piece, model } => {

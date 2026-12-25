@@ -26,7 +26,8 @@ use crate::{
     kinds::{Kinds, MOST_KINDS, Painted},
     lattice::{Lattice, Weave},
     made_clip::{
-        Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, Swapped, tests::CHANGED,
+        Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, Swapped, is_a_weight,
+        tests::CHANGED,
     },
     manifest::{Manifest, is_a_name_within},
     material::{MOST_MADE_AFTER, Material, MaterialFile, resolved},
@@ -879,6 +880,7 @@ fn a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused() {
         "pieces",
         "order",
         "shows",
+        "shapes",
         "adds",
         "turn",
         "place",
@@ -904,6 +906,13 @@ fn a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused() {
             assert!(made.joints.len() <= MOST_JOINTS_KEYED);
             assert!(made.marks.len() <= MOST_MARKS_OF_A_CLIP);
             assert!(made.pieces.len() <= MOST_PIECES_OF_A_FIGURE);
+            assert!(made.shapes.len() <= MOST_JOINTS_KEYED);
+            assert!(
+                made.shapes
+                    .values()
+                    .flat_map(Keys::iter)
+                    .all(|key| is_a_weight(&key.is))
+            );
             assert!(made.pieces.values().all(|piece| {
                 Swapped::ALL.into_iter().all(|swapped| {
                     piece

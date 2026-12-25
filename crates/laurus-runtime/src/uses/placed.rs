@@ -1,7 +1,7 @@
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap},
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     sync::Arc,
 };
 
@@ -366,6 +366,72 @@ impl<'a> Around<'a> {
         of_a_figure().unwrap_or_default()
     }
 
+    fn naming_the_clip(&self, path: &Path, (clip_file, clip): (&Path, &str)) -> Vec<Said> {
+        let lies_at = |path: &Path| path::absolute(path).ok();
+        let wanted = lies_at(clip_file);
+        let mut holds_it = HashMap::<String, bool>::new();
+
+        let mut takes_it_from = |model: &str| {
+            *holds_it.entry(model.to_owned()).or_insert_with(|| {
+                FilesOfClips::beside(model, self.roots)
+                    .files
+                    .get(clip)
+                    .is_some_and(|held| lies_at(held) == wanted)
+            })
+        };
+
+        if self.played_by_name.contains(clip) {
+            return Vec::new();
+        }
+
+        let names_it =
+            |held: &str| held == clip || held.split(BETWEEN_CLIPS).any(|one| one.trim() == clip);
+
+        self.scene
+            .entities
+            .iter()
+            .flat_map(|(id, written)| {
+                NAME_A_CLIP
+                    .into_iter()
+                    .filter_map(move |(part, field)| {
+                        let held = text(&written.parts, (part, field))?;
+
+                        Some((id, part, field, held))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .filter(|(.., held)| names_it(held))
+            .filter_map(|(id, part, field, held)| {
+                let parts = &self.scene.entities.get(id)?.parts;
+                let plays = if part == ACT {
+                    self.found(Some(id), text(parts, (ACT, OF))?)?
+                } else {
+                    id.clone()
+                };
+                let figure = self.figure_at_or_above(&plays)?;
+
+                let models = [
+                    text(&figure.parts, (MODEL, FILE)),
+                    text(&figure.parts, (MOTION, CLIPS_OF)),
+                ];
+
+                if !models.into_iter().flatten().any(&mut takes_it_from) {
+                    return None;
+                }
+
+                let (file, entity) = self.written_in(path, (id, part, field))?;
+
+                Some(Said {
+                    file,
+                    entity: Some(entity),
+                    part: part.to_owned(),
+                    field: field.to_owned(),
+                    is: held.to_owned(),
+                })
+            })
+            .collect()
+    }
+
     fn told(&self, path: &Path) -> Vec<Told> {
         let of_the_whole =
             self.entities_named(None, &self.scene.whole)
@@ -434,6 +500,40 @@ fn called_in<'a>(scene: &'a Scene) -> impl Iterator<Item = String> + 'a {
     ids.chain(names)
 }
 
+fn played_by_name(scene: &Scene) -> BTreeSet<&str> {
+    scene
+        .entities
+        .values()
+        .flat_map(|written| {
+            NAME_WHAT_IS_PLAYED_AS_A_CLIP
+                .into_iter()
+                .filter_map(|named| text(&written.parts, named))
+        })
+        .collect()
+}
+
+pub fn naming_the_clip_in(
+    over: &Over<'_>,
+    (path, laid_out): (&Path, &Scene),
+    clips: &ClipsOfModels<'_>,
+    clip: (&Path, &str),
+) -> Vec<Said> {
+    let roots = Roots::of(path, over.opened, over.sources);
+    let prefabs = PrefabFiles::within(roots.clone());
+
+    let around = Around {
+        over,
+        prefabs: &prefabs,
+        roots: &roots,
+        clips,
+        played_by_name: played_by_name(laid_out),
+        scene: laid_out,
+        uncooked: RefCell::default(),
+    };
+
+    around.naming_the_clip(path, clip)
+}
+
 fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModels<'_>) -> OfOne {
     let roots = Roots::of(path, over.opened, over.sources);
     let mut prefabs = PrefabFiles::within(roots.clone());
@@ -447,16 +547,7 @@ fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModel
         prefabs: &prefabs,
         roots: &roots,
         clips,
-        played_by_name: unfolded
-            .scene
-            .entities
-            .values()
-            .flat_map(|written| {
-                NAME_WHAT_IS_PLAYED_AS_A_CLIP
-                    .into_iter()
-                    .filter_map(|named| text(&written.parts, named))
-            })
-            .collect(),
+        played_by_name: played_by_name(&unfolded.scene),
         scene: &unfolded.scene,
         uncooked: RefCell::default(),
     };

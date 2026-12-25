@@ -1,8 +1,8 @@
 use std::{collections::BTreeMap, path::Path};
 
 use super::{
-    Began, Channel, KeyedJoint, KeyedPiece, LONGEST_CLIP, MadeClip, file_of_a_made_clip,
-    folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
+    Began, Channel, KeyedJoint, KeyedPiece, LONGEST_CLIP, MOST_JOINTS_KEYED, MadeClip,
+    file_of_a_made_clip, folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
 };
 use crate::{
     error::Error,
@@ -42,6 +42,10 @@ size = "0 1 1 1"
 [pieces."far hand"]
 order = "0 -3\n0.5 12 hold"
 shows = "0 \"open\"\n0.5 \"itself\""
+
+[shapes]
+smile = "0 0 in-out\n0.4 1\n0.8 -0.5 hold"
+"jaw open" = "0 4"
 
 [[marks]]
 seconds = 0.25
@@ -273,4 +277,58 @@ fn what_a_piece_is_swapped_for_is_a_whole_order_or_the_name_of_a_picture() {
         refused(&format!("lasts = 1\n{crowd}")),
         Error::SaysWrong { key: "pieces", .. }
     ));
+}
+
+#[test]
+fn a_shape_is_keyed_by_one_weight_a_moment_and_written_as_the_same() {
+    let clip = MadeClip::read(CHANGED).expect("a clip");
+
+    let again = MadeClip::read(&clip.written()).expect("the same clip");
+
+    assert_eq!(clip.shapes["smile"].count(), 3);
+    assert_eq!(again.shapes, clip.shapes);
+}
+
+#[test]
+fn what_a_shape_cannot_be_keyed_by_is_refused_and_names_the_shape() {
+    let unkeyed = |text: &str| match refused(&format!("lasts = 1\nshapes.smile = {text}")) {
+        Error::ShapeUnkeyed { shape, why } if shape == "smile" => why,
+        other => panic!("{other}"),
+    };
+
+    assert_eq!(unkeyed("'0 4.5'"), Unkeyed::NotAWeight { line: 1 });
+    assert_eq!(unkeyed("'0 1 1 1'"), Unkeyed::NotAWeight { line: 1 });
+    assert_eq!(unkeyed("'0 true'"), Unkeyed::NotAWeight { line: 1 });
+    assert_eq!(unkeyed("'0 inf'"), Unkeyed::OutOfRange { line: 1 });
+    assert!(matches!(
+        refused("lasts = 1\nshapes.smile = 1"),
+        Error::ShapeNotKeys { shape } if shape == "smile"
+    ));
+    assert!(matches!(
+        refused("lasts = 1\nshapes = 3"),
+        Error::SaysWrong { key: "shapes", .. }
+    ));
+
+    let crowd: String = (0..=MOST_JOINTS_KEYED)
+        .map(|shape| format!("shapes.s{shape} = \"0 1\"\n"))
+        .collect();
+
+    assert!(matches!(
+        refused(&format!("lasts = 1\n{crowd}")),
+        Error::SaysWrong { key: "shapes", .. }
+    ));
+}
+
+#[test]
+fn a_clip_from_before_there_were_shapes_reads_and_is_written_as_it_was_to_the_byte() {
+    let before =
+        "laurus = \"clip\"\nversion = 1\n\nlasts = 2.0\n\n[joints.head]\nturn = \"0 0 0 0\\n\"\n";
+
+    let written = MadeClip::read(before).expect("a clip").written();
+
+    assert!(!written.contains("shapes"));
+    assert_eq!(
+        MadeClip::read(&written).expect("the same").written(),
+        written
+    );
 }

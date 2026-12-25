@@ -1,18 +1,19 @@
-use egui::{DragValue, Id as Salt, RichText, Role, Ui};
+use egui::{DragValue, Id as Salt, RichText, Role, Slider, SliderClamping, Ui};
 use laurus_core::FARTHEST_ORDER_OF_A_PIECE;
 use laurus_runtime::{HOW_IT_IS_ENTERED, Stage, Unworn};
 use laurus_scene::{
-    Began, Channel, FASTEST_PACE, LONGEST_CLIP, MadeClip, MarkOfAClip, Onward, SLOWEST_PACE,
-    may_name_a_clip,
+    Began, Channel, FASTEST_PACE, LONGEST_CLIP, MOST_OF_A_WEIGHT, MadeClip, MarkOfAClip, Onward,
+    SLOWEST_PACE, may_name_a_clip,
 };
 
 use super::goes_to;
 use crate::{
     bench::Bench,
     clipping::{
-        CHANGES_A_CLIP, Chosen, EASES_KEYS, MARKS_A_CLIP, SETS_KEYS, Sheet, changes_a_mark,
+        CHANGES_A_CLIP, Chosen, EASES_KEYS, MARKS_A_CLIP, SETS_KEYS, Sheet, Whose, changes_a_mark,
         eases_keys, is_added_or_not, moment_of, names_made_of, pictures_of, sets_a_key,
-        swaps_a_picture, swaps_an_order, takes_otherwise, value_shown, wears_at,
+        sets_a_weight, shapes_of, swaps_a_picture, swaps_an_order, takes_otherwise, value_shown,
+        wears_at, weight_shown,
     },
     glyph::Icon,
     log::with_its_causes,
@@ -31,6 +32,9 @@ const FARTHEST: f64 = 1e4;
 const THINNEST: f64 = 1e-3;
 const FASTEST_DRAG: f64 = 0.01;
 const ORDERS_A_POINT: f64 = 0.1;
+const WEIGHT: &str = "Weight";
+pub const ADDS_A_SHAPE: &str = "Add a shape";
+const NO_SHAPE: &str = "Choose one";
 
 const fn named(channel: Channel) -> &'static str {
     match channel {
@@ -80,6 +84,9 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, stage: &Stage, sheet: &Sheet) {
             look::rule(ui);
         } else if let Some(piece) = bench.clipping.piece.clone() {
             piece_rows(ui, bench, (sheet, &clip), (&piece, wide));
+            look::rule(ui);
+        } else if let Some(shape) = bench.clipping.shape.clone() {
+            shape_rows(ui, bench, stage, (sheet, &clip), (&shape, wide));
             look::rule(ui);
         }
 
@@ -164,6 +171,12 @@ fn clip_rows(
         bench.changes_the_clip(CHANGES_A_CLIP, |clip| clip.travels = travels);
     }
 
+    adds_a_shape(ui, bench, (sheet, clip), wide);
+
+    for gone in &sheet.unshaped {
+        told(ui, "No such shape", wide, gone);
+    }
+
     for gone in &sheet.gone {
         told(ui, "No such joint", wide, gone);
     }
@@ -178,6 +191,117 @@ fn clip_rows(
 
             None => told(ui, "No such piece", wide, piece),
         }
+    }
+}
+
+fn adds_a_shape(ui: &mut Ui, bench: &mut Bench, (sheet, clip): (&Sheet, &MadeClip), wide: f32) {
+    let has_shapes = !sheet.rig.morphs.is_empty();
+
+    if !has_shapes {
+        return;
+    }
+
+    let shown = bench.clipping.shape.as_deref();
+    let left: Vec<&str> = [""]
+        .into_iter()
+        .chain(
+            shapes_of(&sheet.rig)
+                .into_iter()
+                .filter(|name| !clip.shapes.contains_key(*name) && shown != Some(*name)),
+        )
+        .collect();
+    let mut picked = String::new();
+
+    row(ui, ADDS_A_SHAPE, wide, |ui| {
+        choose(ui, "adds a shape", &mut picked, &left, NO_SHAPE);
+    });
+
+    if !picked.is_empty() {
+        bench.clipping.chosen = None;
+        bench.clipping.stands_on(&Whose::Shape(picked));
+    }
+}
+
+fn shape_rows(
+    ui: &mut Ui,
+    bench: &mut Bench,
+    stage: &Stage,
+    (sheet, clip): (&Sheet, &MadeClip),
+    (shape, wide): (&str, f32),
+) {
+    title(ui, shape);
+
+    let at = bench.clipping.at;
+    let beneath = bench.beneath_the_keys(stage);
+    let under = beneath
+        .as_ref()
+        .and_then(|beneath| beneath.weight(shape, at));
+
+    let shown = weight_shown(clip, shape, at, under);
+    let mut weight = shown;
+
+    row(ui, WEIGHT, wide, |ui| {
+        let slid = look::slider(
+            ui,
+            Slider::new(&mut weight, 0.0..=1.0)
+                .clamping(SliderClamping::Never)
+                .show_value(false),
+        );
+
+        look::named_as(ui, &slid, Role::Slider, WEIGHT);
+    });
+    row(ui, "Exactly", wide, |ui| {
+        let given = look::number(
+            ui,
+            ui.available_width(),
+            DragValue::new(&mut weight)
+                .speed(FASTEST_DRAG)
+                .range(-MOST_OF_A_WEIGHT..=MOST_OF_A_WEIGHT)
+                .max_decimals(3),
+        );
+
+        look::named_as(ui, &given, Role::SpinButton, WEIGHT);
+    });
+
+    if weight.total_cmp(&shown).is_ne() {
+        bench.changes_the_clip_by_hand(SETS_KEYS, |clip| sets_a_weight(clip, shape, at, weight));
+        goes_to(bench, at);
+    }
+
+    goes_on_row(ui, bench, clip, wide);
+
+    if !clip.shapes.contains_key(shape) {
+        aside(ui, "No keys yet");
+    }
+
+    if sheet.rig.morph_named(shape).is_none() {
+        aside(ui, "The model has no such shape");
+    }
+}
+
+fn goes_on_row(ui: &mut Ui, bench: &mut Bench, clip: &MadeClip, wide: f32) {
+    if let Some(Chosen::Keys { whose, at }) = bench.clipping.chosen.clone()
+        && let Some(goes) = moment_of(clip, &whose, at)
+    {
+        row(ui, "Goes on", wide, |ui| {
+            egui::ComboBox::from_id_salt("goes on")
+                .icon(look::chevron)
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(said_of_a_way(goes))
+                .show_ui(ui, |ui| {
+                    for way in Onward::ALL {
+                        if ui
+                            .selectable_label(way == goes, said_of_a_way(way))
+                            .clicked()
+                        {
+                            bench.changes_the_clip(EASES_KEYS, |clip| {
+                                eases_keys(clip, &whose, at, way);
+                            });
+                        }
+                    }
+                });
+        });
     }
 }
 
@@ -305,29 +429,7 @@ fn joint_rows(
         }
     }
 
-    if let Some(Chosen::Keys { whose, at }) = bench.clipping.chosen.clone()
-        && let Some(goes) = moment_of(clip, &whose, at)
-    {
-        row(ui, "Goes on", wide, |ui| {
-            egui::ComboBox::from_id_salt("goes on")
-                .icon(look::chevron)
-                .width(ui.available_width())
-                .truncate()
-                .selected_text(said_of_a_way(goes))
-                .show_ui(ui, |ui| {
-                    for way in Onward::ALL {
-                        if ui
-                            .selectable_label(way == goes, said_of_a_way(way))
-                            .clicked()
-                        {
-                            bench.changes_the_clip(EASES_KEYS, |clip| {
-                                eases_keys(clip, &whose, at, way);
-                            });
-                        }
-                    }
-                });
-        });
-    }
+    goes_on_row(ui, bench, clip, wide);
 
     if matches!(&clip.origin, Began::Clip(taken) if taken.mirrored) {
         let joints = joints_of(sheet);

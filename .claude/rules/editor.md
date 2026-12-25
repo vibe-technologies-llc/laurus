@@ -373,6 +373,11 @@ and the messages name *One more joins the game*.
 Shared with file pickers. A thread checks directory times every half second (missing roots too); hidden entries and symlinks below
 a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
+- **The made clips of a `.clips` folder are files of their own kind** (`Kind::Clip`): opened in the Clips pane on a model of
+  the scene that has them, or said why not, and renamed, never moved apart from their model. A rename is one deed over the
+  file and every field `uses` finds saying the clip (`who_names_a_clip`); it is refused, as a move is, where another scene or a
+  prefab says it, and scripts that quote the name are told with file and line and left as they are. Where the model has a clip
+  of the name, the row says so and what says the name follows all the same.
 - A TOML file that says something, is nothing of ours and no scene is a table of data (`Kind::Data`): listed, never placed, not opened.
 - **What is asked of a sound or a picture as it is brought in** (`asset.md`) opens from its menu in the inspector (`tailoring.rs`,
   `inspector/brought.rs`): for each thing that suits it what holds and which file says it. Setting one writes a rule with the file's

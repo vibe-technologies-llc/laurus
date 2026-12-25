@@ -11,11 +11,12 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{BROUGHT, files};
+use laurus_asset::{BROUGHT, clips_of, files};
 use laurus_core::{is_named_as_a_model, span};
 use laurus_runtime::{Language, MANIFEST, beside_each, is_a_table_of_words};
 use laurus_scene::{
-    CastFile, EffectFile, MaterialFile, Scene, SharedFile, StoryFile, name_of_a_made_clip,
+    CastFile, EffectFile, MaterialFile, Scene, SharedFile, StoryFile, folder_of_the_clips_of,
+    name_of_a_made_clip,
 };
 
 use crate::glyph::Icon;
@@ -45,6 +46,7 @@ pub enum Kind {
     Shader,
     Values,
     Story,
+    Clip,
     Data,
 }
 
@@ -71,6 +73,7 @@ pub enum OfAVoice {
 struct Listed {
     found: Vec<Found>,
     voices: BTreeMap<String, OfAVoice>,
+    stand_ins: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -97,7 +100,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -113,12 +116,17 @@ impl Kind {
         Self::Shader,
         Self::Values,
         Self::Story,
+        Self::Clip,
         Self::Data,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
-        if is_a_table_of_words(path) || name_of_a_made_clip(path).is_some() {
+        if is_a_table_of_words(path) {
             return None;
+        }
+
+        if name_of_a_made_clip(path).is_some() {
+            return Some(Self::Clip);
         }
 
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
@@ -159,6 +167,7 @@ impl Kind {
             Self::Shader => "Shaders",
             Self::Values => "Shared values",
             Self::Story => "Stories",
+            Self::Clip => "Clips",
             Self::Data => "Tables of data",
         }
     }
@@ -180,6 +189,7 @@ impl Kind {
             Self::Shader => "shader",
             Self::Values => "file of shared values",
             Self::Story => "story",
+            Self::Clip => "clip",
             Self::Data => "table of data",
         }
     }
@@ -199,6 +209,7 @@ impl Kind {
             Self::Effect => Icon::Fire,
             Self::Values | Self::Data => Icon::Adjust,
             Self::Story => Icon::Script,
+            Self::Clip => Icon::Pose,
         }
     }
 
@@ -212,6 +223,7 @@ impl Kind {
                 | Self::Material
                 | Self::Shader
                 | Self::Values
+                | Self::Clip
                 | Self::Data
         )
     }
@@ -332,6 +344,40 @@ fn voices_among(found: &[Found]) -> BTreeMap<String, OfAVoice> {
     named.chain(heard_for_them).collect()
 }
 
+fn stand_ins_among(roots: &[&Path], found: &[Found]) -> BTreeSet<String> {
+    let models: BTreeMap<String, &str> = found
+        .iter()
+        .filter(|found| found.kind == Kind::Model)
+        .map(|found| (folder_of_the_clips_of(&found.file), found.file.as_str()))
+        .collect();
+    let mut came_with = BTreeMap::<&str, Vec<String>>::new();
+
+    found
+        .iter()
+        .filter(|found| found.kind == Kind::Clip)
+        .filter(|found| {
+            let Some((folder, _)) = found.file.rsplit_once('/') else {
+                return false;
+            };
+            let Some(model) = models.get(folder) else {
+                return false;
+            };
+            let name = name_of_a_made_clip(Path::new(&found.file));
+            let clips = came_with.entry(model).or_insert_with(|| {
+                roots
+                    .iter()
+                    .map(|root| root.join(model))
+                    .find(|path| files::is_file(path))
+                    .and_then(|path| clips_of(&path).ok().flatten())
+                    .unwrap_or_default()
+            });
+
+            name.is_some_and(|name| clips.iter().any(|clip| clip == name))
+        })
+        .map(|found| found.file.clone())
+        .collect()
+}
+
 fn listed(roots: &[&Path]) -> (Listed, Folders) {
     let mut left = MOST_LOOKED_AT;
     let mut found = Vec::new();
@@ -384,7 +430,16 @@ fn listed(roots: &[&Path]) -> (Listed, Folders) {
 
     let voices = voices_among(&found);
 
-    (Listed { found, voices }, seen)
+    let stand_ins = stand_ins_among(roots, &found);
+
+    (
+        Listed {
+            found,
+            voices,
+            stand_ins,
+        },
+        seen,
+    )
 }
 
 pub fn scripts_under(root: &Path) -> Vec<(String, PathBuf)> {
@@ -514,6 +569,10 @@ impl Files {
 
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Found> {
         self.is.found.iter().filter(move |found| found.kind == kind)
+    }
+
+    pub fn stands_in_for_a_clip_of_its_model(&self, file: &str) -> bool {
+        self.is.stand_ins.contains(file)
     }
 
     pub fn voices_of(&self, file: &str) -> Option<&OfAVoice> {
@@ -712,7 +771,7 @@ mod tests {
         assert_eq!(kind("market/words/ar.toml"), None);
         assert_eq!(kind("market/words/hall.toml"), Some(Kind::Scene));
         assert_eq!(kind("market/ar.toml"), Some(Kind::Scene));
-        assert_eq!(kind("market/fox.clips/leap.toml"), None);
+        assert_eq!(kind("market/fox.clips/leap.toml"), Some(Kind::Clip));
     }
 
     #[test]

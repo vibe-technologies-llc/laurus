@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    mem,
+    fs, mem,
     path::{self, Component, Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -13,14 +13,16 @@ use laurus_color::ImageDescription;
 use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    CodeDrafts, Folders, Opened, PrefabFiles, Sample, SharedValues, Stage, Template, Volumes,
-    Where, drafts_by_nodes, facing_out, material_among, settings::NetworkChosen,
+    CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues, Stage, Template,
+    Volumes, Where, drafts_by_nodes, facing_out, material_among, settings::NetworkChosen,
+    who_names_a_clip,
 };
 use laurus_scene::{
     Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place, Registry,
-    Resolved, Sprite, Standing, Value, Written, ecs::world::World,
+    Resolved, Sprite, Standing, Value, Written, ecs::world::World, folder_of_the_clips_of,
+    name_of_a_made_clip,
 };
-use laurus_script::Onward;
+use laurus_script::{Onward, quoted_in};
 use tracing::Level;
 
 use crate::{
@@ -113,6 +115,8 @@ pub enum Ask {
     ShowHere(Pane),
     Hide(Pane),
     Reveal(String),
+    OpenClip(String),
+    RenameClip(String),
     GoTo(Where),
     GoToLine {
         path: PathBuf,
@@ -628,9 +632,100 @@ impl Bench {
             effects: of(Kind::Effect).collect(),
             stories,
             casts,
+            clips: self
+                .files
+                .of(Kind::Clip)
+                .filter_map(|found| self.stands_of(&found.file))
+                .collect(),
         };
 
         shelves.moving(name, into, document, &by)
+    }
+
+    pub fn would_rename_a_clip(
+        &self,
+        name: &str,
+        anew: &str,
+    ) -> std::result::Result<Moving, Refused> {
+        let shelves = self.shelves()?;
+        let document = self.document.as_ref().ok_or(Refused::NoScene)?;
+
+        shelves.renaming_a_clip(name, anew, document, |clip_file, was| {
+            let at_hand = SceneAtHand {
+                path: document.path(),
+                written: document.folded()?,
+                laid_out: document.scene(),
+            };
+
+            who_names_a_clip(
+                at_hand,
+                (&self.folders, document.registry()),
+                (clip_file, was),
+            )
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })
+        })
+    }
+
+    pub fn renames_a_clip_file(&mut self, name: &str, anew: &str) {
+        let renaming = match self.would_rename_a_clip(name, anew) {
+            Ok(renaming) => renaming,
+
+            Err(refused) => {
+                self.messages.say(Level::WARN, refused.to_string());
+
+                return;
+            }
+        };
+        let [from, to] = renaming.moved.clone();
+        let Some(was) = name_of_a_made_clip(&from).map(str::to_owned) else {
+            return;
+        };
+
+        self.moves(&renaming);
+
+        if to.is_file() {
+            self.says_which_scripts_still_say(&was);
+
+            let folder = from.parent();
+
+            if let Some(opened) = self.clipping.opened.as_mut()
+                && opened.clip == was
+                && folder
+                    .is_some_and(|folder| folder.ends_with(folder_of_the_clips_of(&opened.model)))
+            {
+                anew.clone_into(&mut opened.clip);
+            }
+        }
+    }
+
+    fn says_which_scripts_still_say(&mut self, was: &str) {
+        let Ok(shelves) = self.shelves() else {
+            return;
+        };
+
+        let still_said: Vec<String> = self
+            .files
+            .of(Kind::Script)
+            .filter_map(|found| {
+                let path = shelves.path_of(&found.file)?;
+                let text = fs::read_to_string(path).ok()?;
+
+                Some((found.file.clone(), text))
+            })
+            .flat_map(|(file, text)| {
+                quoted_in(&text)
+                    .into_iter()
+                    .filter(|quoted| quoted.text == was)
+                    .map(|quoted| format!("{file}:{} still says {was}", quoted.line))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        for said in still_said {
+            self.messages.say(Level::WARN, said);
+        }
     }
 
     pub fn stands_of(&self, material: &str) -> Option<Stands> {
@@ -2205,6 +2300,7 @@ impl Bench {
             }
 
             Kind::Font
+            | Kind::Clip
             | Kind::Sky
             | Kind::Table
             | Kind::Profile

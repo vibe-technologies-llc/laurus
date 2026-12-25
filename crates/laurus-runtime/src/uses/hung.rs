@@ -34,6 +34,13 @@ impl Hung {
         }
     }
 
+    pub fn has_a_shape(&self, shape: &str) -> bool {
+        match self {
+            Self::Cooked(rig) => rig.morph_named(shape).is_some(),
+            Self::Written(_) => false,
+        }
+    }
+
     fn has_a_piece(&self, piece: &str) -> bool {
         match self {
             Self::Cooked(rig) => rig.piece_named(piece).is_some(),

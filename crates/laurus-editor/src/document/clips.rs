@@ -101,6 +101,7 @@ fn both_changes(mine: &MadeClip, before: &MadeClip, theirs: &MadeClip) -> MadeCl
     keeps_what_changed([&mine.pairs, &before.pairs], &mut both.pairs);
     keeps_what_changed([&mine.joints, &before.joints], &mut both.joints);
     keeps_what_changed([&mine.pieces, &before.pieces], &mut both.pieces);
+    keeps_what_changed([&mine.shapes, &before.shapes], &mut both.shapes);
 
     both
 }

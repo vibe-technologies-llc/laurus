@@ -3,18 +3,26 @@ mod opened;
 mod posing;
 mod swapping;
 
-use std::{mem, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    mem,
+    path::{self, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use laurus_runtime::Stage;
-use laurus_scene::{Id, MadeClip, file_of_a_made_clip, folder_of_the_clips_of};
+use laurus_scene::{
+    Id, MadeClip, file_of_a_made_clip, folder_of_the_clips_of, name_of_a_made_clip,
+};
+use tracing::Level;
 
 pub use self::{
     keying::{
         Beneath, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not, moment_of,
-        moves_keys, moves_to, pastes_keys, removes_a_mark, removes_keys, sets_a_key, stands_kept,
-        takes_otherwise, value_shown,
+        moves_keys, moves_to, pastes_keys, removes_a_mark, removes_keys, sets_a_key, sets_a_weight,
+        stands_kept, takes_otherwise, value_shown, weight_shown,
     },
-    opened::{Row, Sheet, names_made_of, stands_with_joints},
+    opened::{Row, Sheet, names_made_of, shapes_of, stands_with_joints},
     posing::{Kept, Posed},
     swapping::{pictures_of, swaps_a_picture, swaps_an_order, wears_at, wears_on},
 };
@@ -44,6 +52,7 @@ pub enum Whose {
     All,
     Joint(String),
     Piece(String),
+    Shape(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +77,7 @@ pub struct Clipping {
     pub plays: bool,
     pub joint: Option<String>,
     pub piece: Option<String>,
+    pub shape: Option<String>,
     pub chosen: Option<Chosen>,
     is_shown: bool,
     was_shown: bool,
@@ -120,13 +130,18 @@ impl Clipping {
             Whose::All => {}
 
             Whose::Joint(joint) => {
+                self.stands_on_nothing();
                 self.joint = Some(joint.clone());
-                self.piece = None;
             }
 
             Whose::Piece(piece) => {
+                self.stands_on_nothing();
                 self.piece = Some(piece.clone());
-                self.joint = None;
+            }
+
+            Whose::Shape(shape) => {
+                self.stands_on_nothing();
+                self.shape = Some(shape.clone());
             }
         }
     }
@@ -134,12 +149,15 @@ impl Clipping {
     pub fn whose_keys_are_set(&self) -> Option<Whose> {
         let of_a_joint = self.joint.clone().map(Whose::Joint);
 
-        of_a_joint.or_else(|| self.piece.clone().map(Whose::Piece))
+        of_a_joint
+            .or_else(|| self.piece.clone().map(Whose::Piece))
+            .or_else(|| self.shape.clone().map(Whose::Shape))
     }
 
     pub fn stands_on_nothing(&mut self) {
         self.joint = None;
         self.piece = None;
+        self.shape = None;
     }
 
     pub fn is_stood_on(&self, whose: &Whose) -> bool {
@@ -147,6 +165,7 @@ impl Clipping {
             Whose::All => false,
             Whose::Joint(joint) => self.joint.as_ref() == Some(joint),
             Whose::Piece(piece) => self.piece.as_ref() == Some(piece),
+            Whose::Shape(shape) => self.shape.as_ref() == Some(shape),
         }
     }
 
@@ -286,6 +305,44 @@ impl Bench {
         let (_, name) = file.rsplit_once('/')?;
 
         Some(model.with_file_name(folder).join(name))
+    }
+
+    pub fn opens_a_clip_file(&mut self, file: &str, stage: Option<&Stage>) -> bool {
+        let found = self.model_that_has(file, stage);
+
+        let Some((id, model, clip)) = found else {
+            self.messages.say(
+                Level::WARN,
+                format!("No model in this scene has the clips of {file}"),
+            );
+
+            return false;
+        };
+
+        self.choose(&id, false);
+        self.clipping.follows_whose(Some((id, model)));
+        self.clipping.opens(&clip);
+
+        true
+    }
+
+    fn model_that_has(&self, file: &str, stage: Option<&Stage>) -> Option<(Id, String, String)> {
+        let path = self.shelves().ok()?.path_of(file)?;
+        let clip = name_of_a_made_clip(&path)?.to_owned();
+        let document = self.document.as_ref()?;
+        let stage = stage?;
+
+        document.scene().entities.keys().find_map(|id| {
+            let model = stands_with_joints(document, stage, id)?;
+            let opened = Opened {
+                model: model.clone(),
+                clip: clip.clone(),
+            };
+            let found = self.path_of_a_clip(&opened)?;
+            let is_it = path::absolute(found).ok() == path::absolute(&path).ok();
+
+            is_it.then(|| (id.clone(), model, clip.clone()))
+        })
     }
 
     pub fn makes_a_clip(&mut self, stage: &Stage, like: Option<&str>, clip: MadeClip) {

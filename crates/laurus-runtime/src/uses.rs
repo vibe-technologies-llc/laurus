@@ -25,15 +25,18 @@ use laurus_interface::{NamedColours, Saying, marks_not_understood};
 use laurus_scene::{Id, Registry, Scene, folder_of_the_clips_of, name_of_a_made_clip};
 use rayon::prelude::*;
 
-pub use self::finding::{Finding, Found, Namer, SaidIn, Tie, Unread, Where};
 pub(crate) use self::read::is_a_table_at;
 use self::{
     brought::what_rules_are_amiss,
     lines::Lines,
     made::what_made_clips_lack,
-    placed::{ClipsOfModels, EntitiesSeen, OfScenes, Said, what_scenes_lack},
+    placed::{ClipsOfModels, EntitiesSeen, OfScenes, naming_the_clip_in, what_scenes_lack},
     read::{Colouring, Is, Names, Naming, Read, read},
     sought::what_scripts_seek,
+};
+pub use self::{
+    finding::{Finding, Found, Namer, SaidIn, Tie, Unread, Where},
+    placed::Said,
 };
 use crate::{
     error::{Error, Result},
@@ -46,6 +49,7 @@ use crate::{
     },
     own_tools::{OwnTools, ToolFile, Unusable, is_of_a_tool},
     packs::{PACKS, packs_in},
+    prefabs::PrefabFiles,
     project::{FILE, Opened},
     project_tables::table_at,
     roots::{Roots, roots_around},
@@ -704,6 +708,83 @@ fn packs_amiss(opened: &Opened) -> Vec<Found> {
         });
 
     gone.chain(unused).collect()
+}
+
+pub struct SceneAtHand<'a> {
+    pub path: &'a Path,
+    pub written: Scene,
+    pub laid_out: &'a Scene,
+}
+
+pub fn who_names_a_clip(
+    at_hand: SceneAtHand<'_>,
+    (folders, registry): (&Folders, &Registry),
+    (clip_file, clip): (&Path, &str),
+) -> Result<Vec<Said>> {
+    let path = path::absolute(at_hand.path).unwrap_or_else(|_| at_hand.path.to_owned());
+    let opened = Opened::around(&path);
+    let folder = match &opened {
+        Some(opened) => opened.folder.clone(),
+        None => path.parent().unwrap_or(&path).to_owned(),
+    };
+    let sources = folders.sources.as_path();
+    let library = Library::in_folder(&folders.library);
+    let clips = ClipsOfModels::of_the_library(&library);
+
+    let at_hand_is = named_within(&folder, &path);
+
+    let prefabs = PrefabFiles::within(Roots::of(&path, opened.as_ref(), sources));
+    let mut scenes: BTreeMap<String, Arc<Scene>> = files_of(&folder, opened.as_ref())?
+        .into_iter()
+        .filter(|(file, _)| file.ends_with(TEXT) && at_hand_is.as_ref() != Some(file))
+        .filter_map(|(file, path)| {
+            let text = files::read_to_string(&path).ok()?;
+
+            if !Scene::is_one(&text) {
+                return None;
+            }
+
+            let scene = prefabs.read_at(&path, registry).ok()?;
+
+            Some((file, Arc::new(scene)))
+        })
+        .collect();
+
+    if let Some(file) = &at_hand_is {
+        scenes.insert(file.clone(), Arc::new(at_hand.written));
+    }
+
+    let over = Over {
+        folder: &folder,
+        opened: opened.as_ref(),
+        sources,
+        registry,
+        scenes,
+    };
+    let mut said: BTreeSet<Said> =
+        naming_the_clip_in(&over, (&path, at_hand.laid_out), &clips, (clip_file, clip))
+            .into_iter()
+            .collect();
+
+    for file in over
+        .scenes
+        .keys()
+        .filter(|file| at_hand_is.as_ref() != Some(*file))
+    {
+        let other = folder.join(file);
+        let mut prefabs = PrefabFiles::within(Roots::of(&other, opened.as_ref(), sources));
+
+        if let Ok(unfolded) = prefabs.laid_out(&other, registry) {
+            said.extend(naming_the_clip_in(
+                &over,
+                (&other, &unfolded.scene),
+                &clips,
+                (clip_file, clip),
+            ));
+        }
+    }
+
+    Ok(said.into_iter().collect())
 }
 
 struct Gone<'a> {

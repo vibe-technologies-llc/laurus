@@ -6,7 +6,7 @@ use laurus_runtime::{
 };
 use laurus_scene::{
     Began, Channel, Key, Keyed, KeyedJoint, Keys, LONGEST_CLIP, MOST_JOINTS_KEYED,
-    MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, Onward, Swapped, TakenFrom,
+    MOST_MARKS_OF_A_CLIP, MOST_OF_A_WEIGHT, MadeClip, MarkOfAClip, Onward, Swapped, TakenFrom,
 };
 
 use super::{
@@ -17,6 +17,7 @@ use super::{
 
 const WRITTEN_A_DEGREE: f64 = 1e2;
 const WRITTEN_A_METRE: f64 = 1e4;
+const WRITTEN_A_WEIGHT: f64 = 1e3;
 
 pub struct Beneath {
     pub(super) rig: Arc<Rig>,
@@ -56,6 +57,15 @@ impl Beneath {
             .get(joint)
             .copied()
     }
+
+    pub fn weight(&self, shape: &str, at: f64) -> Option<f64> {
+        let morph = self.rig.morph_named(shape)?;
+
+        self.rig
+            .weights_in(&self.clip, at as f32)
+            .get(morph)
+            .map(|weight| f64::from(*weight))
+    }
 }
 
 pub fn key_at(keys: &Keys, at: u32) -> Option<usize> {
@@ -66,15 +76,23 @@ fn is_of(whose: &Whose, joint: &str) -> bool {
     match whose {
         Whose::All => true,
         Whose::Joint(named) => named == joint,
-        Whose::Piece(_) => false,
+        Whose::Piece(_) | Whose::Shape(_) => false,
     }
 }
 
 fn is_of_a_piece(whose: &Whose, piece: &str) -> bool {
     match whose {
         Whose::All => true,
-        Whose::Joint(_) => false,
+        Whose::Joint(_) | Whose::Shape(_) => false,
         Whose::Piece(named) => named == piece,
+    }
+}
+
+fn is_of_a_shape(whose: &Whose, shape: &str) -> bool {
+    match whose {
+        Whose::All => true,
+        Whose::Joint(_) | Whose::Piece(_) => false,
+        Whose::Shape(named) => named == shape,
     }
 }
 
@@ -90,10 +108,16 @@ fn keys_of<'a>(clip: &'a MadeClip, whose: &'a Whose) -> impl Iterator<Item = &'a
         .filter(|(piece, _)| is_of_a_piece(whose, piece))
         .flat_map(|(_, keyed)| Swapped::ALL.map(|swapped| keyed.keys(swapped)));
 
-    of_joints.chain(of_pieces)
+    let of_shapes = clip
+        .shapes
+        .iter()
+        .filter(|(shape, _)| is_of_a_shape(whose, shape))
+        .map(|(_, keys)| keys);
+
+    of_joints.chain(of_pieces).chain(of_shapes)
 }
 
-fn with_keys_of_joints(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
+fn with_eased_keys(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
     for (_, keyed) in clip
         .joints
         .iter_mut()
@@ -103,10 +127,18 @@ fn with_keys_of_joints(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(
             does(keyed.keys_mut(channel));
         }
     }
+
+    for (_, keys) in clip
+        .shapes
+        .iter_mut()
+        .filter(|(shape, _)| is_of_a_shape(whose, shape))
+    {
+        does(keys);
+    }
 }
 
 fn with_keys(clip: &mut MadeClip, whose: &Whose, mut does: impl FnMut(&mut Keys)) {
-    with_keys_of_joints(clip, whose, &mut does);
+    with_eased_keys(clip, whose, &mut does);
 
     for (_, keyed) in clip
         .pieces
@@ -137,6 +169,7 @@ pub fn moment_of(clip: &MadeClip, whose: &Whose, at: u32) -> Option<Onward> {
 fn lets_go_of_what_has_no_keys(clip: &mut MadeClip) {
     clip.joints.retain(|_, keyed| !keyed.has_no_keys());
     clip.pieces.retain(|_, keyed| !keyed.has_no_keys());
+    clip.shapes.retain(|_, keys| keys.count() > 0);
 }
 
 pub fn moves_to(seconds: f64) -> f64 {
@@ -164,7 +197,7 @@ pub fn moves_keys(clip: &mut MadeClip, whose: &Whose, at: u32, to: f64) {
 }
 
 pub fn eases_keys(clip: &mut MadeClip, whose: &Whose, at: u32, goes: Onward) {
-    with_keys_of_joints(clip, whose, |keys| {
+    with_eased_keys(clip, whose, |keys| {
         if let Some(held) = key_at(keys, at).and_then(|key| keys.get(key)).cloned() {
             keys.put(Key { goes, ..held });
         }
@@ -180,7 +213,7 @@ pub fn removes_keys(clip: &mut MadeClip, whose: &Whose, at: u32) {
     lets_go_of_what_has_no_keys(clip);
 }
 
-fn puts(keys: &mut Keys, at: f64, value: [f64; 3], goes: Option<Onward>) {
+fn puts(keys: &mut Keys, at: f64, is: Keyed, goes: Option<Onward>) {
     let at = moves_to(at);
     let there = key_at(keys, thousandths(at)).and_then(|key| keys.take(key));
 
@@ -195,11 +228,7 @@ fn puts(keys: &mut Keys, at: f64, value: [f64; 3], goes: Option<Onward>) {
         .or_else(before)
         .unwrap_or_default();
 
-    keys.put(Key {
-        at,
-        is: Keyed::Three(value),
-        goes,
-    });
+    keys.put(Key { at, is, goes });
 }
 
 const fn is_added_when_new(clip: &MadeClip) -> bool {
@@ -233,8 +262,43 @@ pub fn sets_a_key(
     if channel.may_be(value)
         && let Some(keyed) = joint_keyed(clip, joint, adds)
     {
-        puts(keyed.keys_mut(channel), at, value, None);
+        puts(keyed.keys_mut(channel), at, Keyed::Three(value), None);
     }
+}
+
+fn shape_keyed<'a>(clip: &'a mut MadeClip, shape: &str) -> Option<&'a mut Keys> {
+    if !clip.shapes.contains_key(shape) && clip.shapes.len() >= MOST_JOINTS_KEYED {
+        return None;
+    }
+
+    Some(clip.shapes.entry(shape.to_owned()).or_default())
+}
+
+fn tidied_weight(weight: f64) -> f64 {
+    let within = weight.clamp(-MOST_OF_A_WEIGHT, MOST_OF_A_WEIGHT);
+
+    (within * WRITTEN_A_WEIGHT).round() / WRITTEN_A_WEIGHT + 0.0
+}
+
+pub fn sets_a_weight(clip: &mut MadeClip, shape: &str, at: f64, weight: f64) {
+    if weight.is_finite()
+        && let Some(keys) = shape_keyed(clip, shape)
+    {
+        puts(keys, at, Keyed::Number(tidied_weight(weight)), None);
+    }
+}
+
+pub fn weight_shown(clip: &MadeClip, shape: &str, at: f64, beneath: Option<f64>) -> f64 {
+    let is_keyed = clip.shapes.get(shape).and_then(|keys| {
+        let first = keys.get(0)?;
+
+        match keys.at(at).unwrap_or_else(|| first.is.clone()) {
+            Keyed::Number(weight) => Some(weight),
+            Keyed::Flag(_) | Keyed::Three(_) | Keyed::Text(_) => None,
+        }
+    });
+
+    tidied_weight(is_keyed.or(beneath).unwrap_or(0.0))
 }
 
 pub fn keys_a_stance(clip: &mut MadeClip, kept: &Kept, at: f64, beneath: &Beneath) {
@@ -403,7 +467,24 @@ pub fn copied_from(clip: &MadeClip, whose: &Whose, at: u32) -> Option<MadeClip> 
         }
     }
 
-    (!copied.joints.is_empty() || !copied.pieces.is_empty()).then_some(copied)
+    for (shape, keys) in clip
+        .shapes
+        .iter()
+        .filter(|(shape, _)| is_of_a_shape(whose, shape))
+    {
+        if let Some(key) = key_at(keys, at).and_then(|key| keys.get(key))
+            && let Some(into) = shape_keyed(&mut copied, shape)
+        {
+            into.put(Key {
+                at: 0.0,
+                ..key.clone()
+            });
+        }
+    }
+
+    let is_empty = copied.joints.is_empty() && copied.pieces.is_empty() && copied.shapes.is_empty();
+
+    (!is_empty).then_some(copied)
 }
 
 pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Option<&Beneath>) {
@@ -419,8 +500,23 @@ pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Opt
                 let value =
                     said_otherwise(channel, three(&key.is), stance, [keyed.adds, into.adds]);
 
-                puts(into.keys_mut(channel), to, value, Some(key.goes));
+                puts(
+                    into.keys_mut(channel),
+                    to,
+                    Keyed::Three(value),
+                    Some(key.goes),
+                );
             }
+        }
+    }
+
+    for (shape, keys) in &copied.shapes {
+        let Some(into) = shape_keyed(clip, shape) else {
+            break;
+        };
+
+        for key in keys.iter() {
+            puts(into, at + key.at, key.is.clone(), Some(key.goes));
         }
     }
 

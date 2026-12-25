@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use glam::{Affine3A, Quat, Vec3};
 use laurus_asset::{
-    Between, Clip, Joint, Keys as KeysOfATrack, PictureOfAPiece, Piece, Plain, Playing, Rig, Skin,
-    Stance, Swaps, WornByAPiece,
+    Between, Clip, Joint, Keys as KeysOfATrack, Morphing, PictureOfAPiece, Piece, Plain, Playing,
+    Rig, Skin, Stance, Swaps, Weighing, WornByAPiece,
 };
 use laurus_scene::{Channel, Curve, Key, Keyed, Keys, MadeClip, Onward};
 
@@ -455,4 +455,106 @@ pieces.hand.shows = "0 \"open\"\n0.5 \"fist\""
     );
     assert_eq!(made.clip.swappings.len(), 1);
     assert_eq!(made.clip.swappings[0].swaps, Swaps::Pictures(vec![Some(1)]));
+}
+
+fn faced() -> Rig {
+    let own = figure();
+    let head = own.joint_named("head").expect("a head") as u32;
+    let walk = own.clip_named("walk").expect("a walk");
+    let morph = |name: &str, at_rest: f32| Morphing {
+        name: name.to_owned(),
+        at_rest,
+        joint: head,
+    };
+
+    let mut rig = Rig {
+        morphs: vec![
+            morph("smile", 0.0),
+            morph("smile", 0.5),
+            morph("blink", 0.25),
+        ],
+        ..Rig::clone(&own)
+    };
+
+    rig.clips[walk].weighings = vec![Weighing {
+        morph: 0,
+        between: Between::Straight,
+        seconds: vec![0.0],
+        keys: vec![0.75],
+    }];
+
+    rig
+}
+
+fn weights(rig: &Rig, clip: &Clip, seconds: f32) -> Vec<f32> {
+    rig.weights_in(clip, seconds)
+}
+
+fn near(one: &[f32], other: &[f32]) -> bool {
+    one.len() == other.len()
+        && one
+            .iter()
+            .zip(other)
+            .all(|(one, other)| (one - other).abs() < 1e-4)
+}
+
+#[test]
+fn a_keyed_smile_weighs_every_morph_of_its_name_over_a_clip_with_weights_and_one_without() {
+    let own = faced();
+    let keys = "[shapes]\nsmile = \"0.25 0\\n0.75 1 hold\\n1.0 0.5\"\n";
+
+    let walked = laid(&own, "grins", &format!("[from]\nclip = \"walk\"\n{keys}")).expect("a clip");
+    let stood = laid(&own, "beams", &format!("lasts = 1.0\n{keys}")).expect("a clip");
+
+    for (made, lacks) in [(&walked, 0.25), (&stood, 0.25)] {
+        for (at, smile) in [(0.0, 0.0), (0.25, 0.0), (0.5, 0.5), (0.8, 1.0), (1.0, 0.5)] {
+            let held = weights(&own, &made.clip, at);
+
+            assert!(near(&held, &[smile, smile, lacks]), "{at} {held:?}");
+        }
+    }
+
+    assert!(walked.unshaped.is_empty());
+}
+
+#[test]
+fn a_shape_nothing_keys_keeps_what_the_clip_gave_it() {
+    let own = faced();
+
+    let made = laid(
+        &own,
+        "winks",
+        "[from]\nclip = \"walk\"\n[shapes]\nblink = \"0 1\"\n",
+    )
+    .expect("a clip");
+
+    assert!(near(&weights(&own, &made.clip, 0.5), &[0.75, 0.5, 1.0]));
+}
+
+#[test]
+fn a_keyed_shape_is_joined_at_the_ends_and_laid_over_what_was_mirrored() {
+    let own = faced();
+
+    let made = laid(
+        &own,
+        "loops",
+        "joins_over = 0.5\n[from]\nclip = \"walk\"\nmirrored = true\nends = 1.0\n\
+         [shapes]\nblink = \"0 0\\n1 1\"\n",
+    )
+    .expect("a clip");
+
+    let held = |at| weights(&own, &made.clip, at)[2];
+
+    assert!((held(1.0) - held(0.0)).abs() < 1e-4, "{}", held(1.0));
+    assert!((held(0.25) - 0.25).abs() < 1e-2, "{}", held(0.25));
+}
+
+#[test]
+fn a_shape_the_model_does_not_have_is_said_and_passed_over() {
+    let own = faced();
+
+    let made = laid(&own, "frowns", "lasts = 1.0\n[shapes]\nfrown = \"0 1\"\n").expect("a clip");
+
+    assert_eq!(made.unshaped.into_iter().collect::<Vec<_>>(), ["frown"]);
+    assert!(made.clip.weighings.is_empty());
 }

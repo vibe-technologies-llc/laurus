@@ -7,7 +7,8 @@ use std::{
 
 use glam::{EulerRot, Quat, Vec3};
 use laurus_asset::{
-    Clip, Keys as KeysOfATrack, LaidKeys, Rig, Stance, Stretch, Swapping, Swaps, files,
+    Between, Clip, Keys as KeysOfATrack, LaidKeys, Rig, Stance, Stretch, Swapping, Swaps, Weighing,
+    files,
 };
 use laurus_scene::{
     Began, Channel, Curve, Keyed, KeyedPiece, Keys, MadeClip, MarkOfAClip, Onward, Swapped,
@@ -39,6 +40,7 @@ pub struct Made {
     pub clip: Clip,
     pub gone: BTreeSet<String>,
     pub unworn: BTreeSet<Unworn>,
+    pub unshaped: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -375,6 +377,40 @@ fn swaps_a_piece(
         .collect()
 }
 
+fn weighs_a_shape(
+    clip: &mut Clip,
+    rig: &Rig,
+    (name, keys): (&str, &Keys),
+    over: (f64, f64),
+) -> bool {
+    let morphs: Vec<u32> = (0..)
+        .zip(&rig.morphs)
+        .filter(|(_, morph)| morph.name == name)
+        .map(|(at, _)| at)
+        .collect();
+
+    if morphs.is_empty() {
+        return false;
+    }
+
+    let sampled = Sampled::of(keys, over, |from, to, share| {
+        (from[0] + (to[0] - from[0]) * share) as f32
+    });
+
+    if !sampled.seconds.is_empty() {
+        clip.weighings
+            .retain(|weighing| !morphs.contains(&weighing.morph));
+        clip.weighings.extend(morphs.iter().map(|&morph| Weighing {
+            morph,
+            between: Between::Straight,
+            seconds: sampled.seconds.clone(),
+            keys: sampled.values.clone(),
+        }));
+    }
+
+    true
+}
+
 pub fn made(
     name: &str,
     of: &MadeClip,
@@ -385,7 +421,13 @@ pub fn made(
     let mut clip = begun_as(name, of, (model, own), other)?;
 
     let lasts = f64::from(clip.seconds);
-    let runs = clip.tracks.len() + clip.weighings.len() + of.joints.len() * Channel::ALL.len();
+    let shaped = own
+        .morphs
+        .iter()
+        .filter(|morph| of.shapes.contains_key(&morph.name))
+        .count();
+    let runs =
+        clip.tracks.len() + clip.weighings.len() + of.joints.len() * Channel::ALL.len() + shaped;
 
     let apart = (lasts * runs as f64 / MOST_MOMENTS_OF_A_CLIP).max(MOMENTS_A_SECOND.recip());
 
@@ -413,6 +455,13 @@ pub fn made(
         .flat_map(|(piece, keyed)| swaps_a_piece(&mut clip, own, (piece, keyed)))
         .collect();
 
+    let unshaped = of
+        .shapes
+        .iter()
+        .filter(|(shape, keys)| !weighs_a_shape(&mut clip, own, (shape, keys), (lasts, apart)))
+        .map(|(shape, _)| shape.clone())
+        .collect();
+
     let travels = own.joint_named(&of.travels);
 
     if travels.is_none() && !of.travels.is_empty() {
@@ -427,7 +476,12 @@ pub fn made(
         });
     }
 
-    Ok(Made { clip, gone, unworn })
+    Ok(Made {
+        clip,
+        gone,
+        unworn,
+        unshaped,
+    })
 }
 
 fn are_one(was: &Option<Arc<MadeClip>>, is: &Option<Arc<MadeClip>>) -> bool {
@@ -644,6 +698,18 @@ impl ClipsOfAModel {
                     pieces = ?made.unworn,
                     "a clip swaps pieces or pictures its model does not have, and they are \
                      passed over"
+                );
+            }
+
+            if let Ok(made) = &is
+                && before.as_ref().map(|before| &before.unshaped) != Some(&made.unshaped)
+                && !made.unshaped.is_empty()
+            {
+                tracing::warn!(
+                    model = self.model,
+                    clip = name,
+                    shapes = ?made.unshaped,
+                    "a clip keys shapes its model does not have, and they are passed over"
                 );
             }
 

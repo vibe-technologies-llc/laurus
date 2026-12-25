@@ -34,6 +34,7 @@ pub struct Sheet {
     pub lasts: f64,
     pub gone: BTreeSet<String>,
     pub unworn: BTreeSet<Unworn>,
+    pub unshaped: BTreeSet<String>,
     pub refused: Option<Arc<OfTheEngine>>,
 }
 
@@ -49,7 +50,17 @@ pub fn stands_with_joints(document: &Document, stage: &Stage, id: &Id) -> Option
 
     let rig = stage.clips_of(file)?.as_it_came();
 
-    (!rig.joints.is_empty()).then(|| file.to_owned())
+    (!rig.joints.is_empty() || !rig.morphs.is_empty()).then(|| file.to_owned())
+}
+
+pub fn shapes_of(rig: &Rig) -> Vec<&str> {
+    let mut named = BTreeSet::new();
+
+    rig.morphs
+        .iter()
+        .map(|morph| morph.name.as_str())
+        .filter(|name| named.insert(*name))
+        .collect()
 }
 
 pub fn is_broken(stage: &Stage, opened: &Opened) -> bool {
@@ -122,6 +133,7 @@ impl Sheet {
         Some(Self {
             gone: made.map(|made| made.gone.clone()).unwrap_or_default(),
             unworn: made.map(|made| made.unworn.clone()).unwrap_or_default(),
+            unshaped: made.map(|made| made.unshaped.clone()).unwrap_or_default(),
             rig: Arc::clone(clips.as_it_came()),
             opened,
             clip,
@@ -154,7 +166,7 @@ impl Sheet {
         }
 
         let row = |whose: Whose, depth: u16, is_gone: bool| {
-            let (Whose::Joint(named) | Whose::Piece(named)) = &whose else {
+            let (Whose::Joint(named) | Whose::Piece(named) | Whose::Shape(named)) = &whose else {
                 return None;
             };
 
@@ -223,12 +235,26 @@ impl Sheet {
             .filter(|name| self.rig.piece_named(name).is_none())
             .filter_map(|name| row(Whose::Piece(name.clone()), 0, true));
 
+        let shapes = shapes_of(&self.rig)
+            .into_iter()
+            .filter(|name| {
+                clip.shapes.contains_key(*name) || clipping.shape.as_deref() == Some(*name)
+            })
+            .filter_map(|name| row(Whose::Shape(name.to_owned()), 0, false));
+        let shapes_gone = clip
+            .shapes
+            .keys()
+            .filter(|name| self.rig.morph_named(name).is_none())
+            .filter_map(|name| row(Whose::Shape(name.clone()), 0, true));
+
         [of_all]
             .into_iter()
             .chain(there)
             .chain(gone)
             .chain(pieces)
             .chain(pieces_gone)
+            .chain(shapes)
+            .chain(shapes_gone)
             .collect()
     }
 

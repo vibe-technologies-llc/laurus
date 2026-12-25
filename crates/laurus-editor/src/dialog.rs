@@ -92,6 +92,10 @@ pub enum Dialog {
     NewBranch {
         typed: String,
     },
+    RenameClip {
+        file: String,
+        typed: String,
+    },
     Cut {
         across: f64,
         seen_from: f64,
@@ -143,6 +147,10 @@ pub enum Answer {
     Records(String),
     Film(ToFilm),
     NewBranch(String),
+    RenamesAClip {
+        file: String,
+        anew: String,
+    },
     Cut {
         of: Option<BTreeSet<EntityId>>,
         grid: Grid,
@@ -310,6 +318,21 @@ impl Dialog {
                         "Branch name",
                         typed,
                         Answer::NewBranch,
+                    ),
+
+                    Self::RenameClip { file, typed } => named(
+                        ui,
+                        (
+                            "Rename the clip",
+                            "What names it in this scene follows; scripts are left as they are",
+                        ),
+                        "Rename",
+                        "Clip name",
+                        typed,
+                        |anew| Answer::RenamesAClip {
+                            file: file.clone(),
+                            anew,
+                        },
                     ),
 
                     Self::Cut {

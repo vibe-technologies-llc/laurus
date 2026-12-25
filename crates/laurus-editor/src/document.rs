@@ -64,7 +64,7 @@ use self::{
 use crate::{
     deleting::Deletion,
     error::{Error, Result},
-    filing::Moving,
+    filing::{Moving, Respelled},
     versions::refuses_what_wants_a_lock,
 };
 
@@ -976,7 +976,19 @@ impl Document {
             stories,
             casts,
             called,
+            respelled,
+            clips,
         } = moving;
+
+        for Reclipped { file, path, .. } in clips {
+            if let Err(error) = self.clips.takes_in(file, path) {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "a clip that names what moved could not be read"
+                );
+            }
+        }
+
         let anew = |table: &mut toml::Table| {
             for (_, value) in table.iter_mut() {
                 if let Some(new) = value.as_str().and_then(|old| names.get(old)) {
@@ -1011,6 +1023,25 @@ impl Document {
                 editing.whole().values_mut().for_each(anew);
             }
 
+            for Respelled {
+                entity,
+                part,
+                field,
+                value,
+            } in respelled
+            {
+                if let Some(table) = editing
+                    .entity(entity)
+                    .and_then(|written| written.parts.get_mut(part))
+                {
+                    table.insert(field.clone(), toml::Value::String(value.clone()));
+                }
+            }
+
+            for Reclipped { file, clip, .. } in clips {
+                editing.clip(file, clip.clone());
+            }
+
             for Drafted { stands, says } in materials {
                 editing.has_a_material_say(&stands.file, says);
             }
@@ -1037,6 +1068,14 @@ impl Document {
             self.files_called
                 .push([before.file.clone(), anew.file.clone()]);
         }
+    }
+
+    pub fn folded(&self) -> Result<Scene> {
+        self.prefabs
+            .folded(&self.scene, &self.registry)
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })
     }
 
     pub fn take_the_packs_if_changed(&mut self) -> Option<Vec<String>> {

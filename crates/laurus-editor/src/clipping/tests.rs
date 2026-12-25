@@ -1,3 +1,5 @@
+mod followed;
+
 use laurus_asset::{
     Joint, NO_PICTURE, PICTURE_AT_REST, PictureOfAPiece, Piece, Rig, Skin, rows_of,
 };
@@ -6,8 +8,8 @@ use laurus_scene::{Began, Channel, Curve, Key, Keyed, MadeClip, Onward, Swapped}
 use super::{
     Clipping, Whose, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not,
     keying::moments_of, moment_of, moves_keys, moves_to, pastes_keys, pictures_of, removes_a_mark,
-    removes_keys, sets_a_key, stands_kept, swapping::Wears, swaps_a_picture, swaps_an_order,
-    takes_otherwise, thousandths, value_shown, wears_at, wears_on,
+    removes_keys, sets_a_key, sets_a_weight, stands_kept, swapping::Wears, swaps_a_picture,
+    swaps_an_order, takes_otherwise, thousandths, value_shown, wears_at, wears_on, weight_shown,
 };
 
 const ARM: &str = "left arm";
@@ -381,4 +383,51 @@ fn either_a_joint_or_a_piece_is_stood_on_and_never_both() {
     clipping.stands_on_nothing();
 
     assert_eq!(clipping.whose_keys_are_set(), None);
+}
+
+fn smile() -> Whose {
+    Whose::Shape("smile".to_owned())
+}
+
+#[test]
+fn a_weight_is_keyed_shown_between_its_keys_and_held_to_its_bounds() {
+    let mut clip = keyed();
+
+    let unkeyed = weight_shown(&clip, "smile", 0.5, Some(0.3));
+
+    sets_a_weight(&mut clip, "smile", 0.0, 0.0);
+    sets_a_weight(&mut clip, "smile", 1.0, 1.0);
+    sets_a_weight(&mut clip, "frown", 0.0, 9.0);
+    sets_a_weight(&mut clip, "frown", 1.0, f64::NAN);
+
+    assert_eq!(unkeyed, 0.3);
+    assert_eq!(moments_of(&clip, &smile()), [0.0, 1.0]);
+    assert_eq!(weight_shown(&clip, "smile", 0.5, Some(0.3)), 0.5);
+    assert_eq!(moments_of(&clip, &Whose::Shape("frown".to_owned())), [0.0]);
+    assert_eq!(weight_shown(&clip, "frown", 0.0, None), 4.0);
+}
+
+#[test]
+fn keys_of_a_shape_are_moved_copied_put_down_and_removed_as_a_joints_are() {
+    let mut clip = keyed();
+
+    sets_a_weight(&mut clip, "smile", 0.5, 0.8);
+    moves_keys(&mut clip, &smile(), 500, 1.0);
+
+    assert_eq!(moments_of(&clip, &smile()), [1.0]);
+
+    let copied = copied_from(&clip, &smile(), 1000).expect("keys");
+    let read = MadeClip::read(&copied.written()).expect("a clip");
+
+    pastes_keys(&mut clip, &read, 1.7, None);
+
+    assert!(copied.joints.is_empty());
+    assert_eq!(moments_of(&clip, &smile()), [1.0, 1.7]);
+    assert_eq!(weight_shown(&clip, "smile", 1.7, None), 0.8);
+
+    removes_keys(&mut clip, &smile(), 1000);
+    removes_keys(&mut clip, &Whose::All, 1700);
+
+    assert!(clip.shapes.is_empty());
+    assert_eq!(clip.joints, keyed().joints);
 }
