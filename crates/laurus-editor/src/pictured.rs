@@ -493,7 +493,8 @@ impl Pictured {
             | Kind::Shader
             | Kind::Values
             | Kind::Story
-            | Kind::Data => None,
+            | Kind::Data
+            | Kind::Words => None,
         }
     }
 

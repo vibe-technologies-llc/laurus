@@ -646,9 +646,9 @@ pub fn found_by(uses: &Uses, page: &Page<'_>) -> Value {
     })
 }
 
-pub const KINDS: [&str; 17] = [
+pub const KINDS: [&str; 18] = [
     "scene", "model", "sound", "script", "picture", "video", "font", "sky", "table", "material",
-    "effect", "shader", "values", "profile", "story", "data", "clip",
+    "effect", "shader", "values", "profile", "story", "data", "clip", "words",
 ];
 
 const fn word_of(kind: Kind) -> &'static str {
@@ -670,6 +670,7 @@ const fn word_of(kind: Kind) -> &'static str {
         Kind::Story => KINDS[14],
         Kind::Data => KINDS[15],
         Kind::Clip => KINDS[16],
+        Kind::Words => KINDS[17],
     }
 }
 

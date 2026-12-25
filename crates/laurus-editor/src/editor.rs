@@ -1694,6 +1694,15 @@ impl Editor {
                 }
             }
 
+            Ask::NewFile { of, within } => {
+                let typed = self.bench.suggested_for_a_new(of);
+
+                self.dialog = Some(Dialog::NewFile { of, within, typed });
+            }
+
+            Ask::Duplicate(files) => self.bench.doubles(&files),
+            Ask::ShowInFiles(file) => self.bench.shows_in_the_files(&file),
+
             Ask::RenameClip(file) => {
                 let typed = name_of_a_made_clip(Path::new(&file))
                     .unwrap_or_default()
@@ -2661,6 +2670,10 @@ impl Editor {
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
             Answer::RenamesAClip { file, anew } => self.bench.renames_a_clip_file(&file, &anew),
 
+            Answer::MakesAFile { of, within, named } => {
+                self.bench.makes_a_new_file(of, within.as_deref(), &named);
+            }
+
             Answer::TheProjectIs(said) => self.says_of_the_project(*said),
 
             Answer::SaveAs(word) => {
@@ -3389,6 +3402,7 @@ impl Overseer for Editor {
         self.bench.follows_the_testing();
         self.bench.follows_the_tools();
         self.bench.takes_in_what_was_fetched();
+        self.bench.hears_of_what_was_doubled();
         self.hears_of_git(around.events, around.passed);
 
         let views = around

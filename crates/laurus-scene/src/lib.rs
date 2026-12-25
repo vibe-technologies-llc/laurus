@@ -131,7 +131,7 @@ pub use crate::{
     showing::{Group, Shown},
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
-    story::{CastFile, StoryFile},
+    story::{CastFile, Person, StoryFile},
     tiles::{
         Lie, MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tile, Tiles, Unlaid,
         WrittenTiles,

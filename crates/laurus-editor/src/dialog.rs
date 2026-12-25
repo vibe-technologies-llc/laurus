@@ -27,6 +27,7 @@ use crate::{
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     lettering::listed_voices,
     look,
+    making_files::Begun,
     memory::Standpoint,
     panels::{
         findings::Row,
@@ -108,6 +109,11 @@ pub enum Dialog {
     },
     RenameClip {
         file: String,
+        typed: String,
+    },
+    NewFile {
+        of: Begun,
+        within: Option<String>,
         typed: String,
     },
     Cut {
@@ -199,6 +205,11 @@ pub enum Answer {
     RenamesAClip {
         file: String,
         anew: String,
+    },
+    MakesAFile {
+        of: Begun,
+        within: Option<String>,
+        named: String,
     },
     Cut {
         of: Option<BTreeSet<EntityId>>,
@@ -417,6 +428,18 @@ impl Dialog {
                             anew,
                         },
                     ),
+
+                    Self::NewFile { of, within, typed } => {
+                        let (title, line, hint) = of.asked();
+
+                        named(ui, (title, line), "Create", hint, typed, |name| {
+                            Answer::MakesAFile {
+                                of: *of,
+                                within: within.clone(),
+                                named: name,
+                            }
+                        })
+                    }
 
                     Self::Cut {
                         across,

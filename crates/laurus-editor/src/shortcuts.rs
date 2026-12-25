@@ -115,6 +115,7 @@ pub const HELD: [(&str, &[Does]); 10] = [
             ("Open it, or place it", "Enter"),
             ("Go to the folder above", "Backspace"),
             ("Delete it, asking first", "Delete"),
+            ("Duplicate it beside itself", "Ctrl+D"),
         ],
     ),
     (
@@ -454,6 +455,14 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     if bench.storying.is_worked_in {
         works_on_the_story(ui, bench);
+
+        return;
+    }
+
+    if !bench.files_worked_in.is_empty() && pressed(Modifiers::COMMAND, Pressed::D) {
+        let files = std::mem::take(&mut bench.files_worked_in);
+
+        bench.asks.push(Ask::Duplicate(files));
 
         return;
     }

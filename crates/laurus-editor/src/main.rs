@@ -41,6 +41,7 @@ mod dock;
 #[cfg(target_os = "linux")]
 mod document;
 #[cfg(target_os = "linux")]
+mod doubling;
 mod dragging;
 #[cfg(target_os = "linux")]
 mod editor;
@@ -85,8 +86,9 @@ mod look;
 #[cfg(target_os = "linux")]
 mod looking_back;
 #[cfg(target_os = "linux")]
-mod mcp;
+mod making_files;
 #[cfg(target_os = "linux")]
+mod mcp;
 mod memory;
 #[cfg(target_os = "linux")]
 mod minding;
@@ -137,8 +139,9 @@ mod shaping;
 mod sharing;
 #[cfg(target_os = "linux")]
 mod shortcuts;
-mod speaking;
 #[cfg(target_os = "linux")]
+mod shown;
+mod speaking;
 mod status;
 mod storying;
 #[cfg(target_os = "linux")]

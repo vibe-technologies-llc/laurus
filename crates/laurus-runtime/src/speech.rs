@@ -126,6 +126,10 @@ impl SaidByTheProject {
     }
 }
 
+pub fn language_made_in(project: Option<&Opened>) -> Language {
+    SaidByTheProject::of(project).made_in.unwrap_or(ENGLISH)
+}
+
 pub fn file_of(language: Language) -> String {
     format!("{WORDS}/{language}.{EXTENSION}")
 }

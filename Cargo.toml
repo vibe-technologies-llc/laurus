@@ -44,6 +44,7 @@ result_large_err = "deny"
 disallowed_types = "deny"
 
 [workspace.dependencies]
+zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 accesskit = { version = "0.25.2", default-features = false }
 accesskit_unix = { version = "0.24.2", default-features = false, features = ["async-io"] }
 assert_no_alloc = { version = "1.1.2", default-features = false }

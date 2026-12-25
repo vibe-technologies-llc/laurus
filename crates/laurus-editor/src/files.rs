@@ -53,6 +53,7 @@ pub enum Kind {
     Story,
     Clip,
     Data,
+    Words,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -113,7 +114,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -131,11 +132,12 @@ impl Kind {
         Self::Story,
         Self::Clip,
         Self::Data,
+        Self::Words,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
         if is_a_table_of_words(path) {
-            return None;
+            return Some(Self::Words);
         }
 
         if name_of_a_made_clip(path).is_some() {
@@ -182,6 +184,7 @@ impl Kind {
             Self::Story => "Stories",
             Self::Clip => "Clips",
             Self::Data => "Tables of data",
+            Self::Words => "Tables of words",
         }
     }
 
@@ -204,6 +207,7 @@ impl Kind {
             Self::Story => "story",
             Self::Clip => "clip",
             Self::Data => "table of data",
+            Self::Words => "table of words",
         }
     }
 
@@ -221,6 +225,7 @@ impl Kind {
             Self::Material => Icon::Ball,
             Self::Effect => Icon::Fire,
             Self::Values | Self::Data => Icon::Adjust,
+            Self::Words => Icon::Font,
             Self::Story => Icon::Script,
             Self::Clip => Icon::Pose,
         }
@@ -238,6 +243,7 @@ impl Kind {
                 | Self::Values
                 | Self::Clip
                 | Self::Data
+                | Self::Words
         )
     }
 
@@ -838,7 +844,7 @@ mod tests {
     fn a_table_of_words_is_no_scene_and_a_scene_called_as_one_is() {
         let kind = |file: &str| Kind::of(file.as_ref());
 
-        assert_eq!(kind("market/words/ar.toml"), None);
+        assert_eq!(kind("market/words/ar.toml"), Some(Kind::Words));
         assert_eq!(kind("market/words/hall.toml"), Some(Kind::Scene));
         assert_eq!(kind("market/ar.toml"), Some(Kind::Scene));
         assert_eq!(kind("market/fox.clips/leap.toml"), Some(Kind::Clip));

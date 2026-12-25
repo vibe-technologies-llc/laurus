@@ -90,6 +90,11 @@ pub enum Refused {
     IsSetInAField(Kind),
     IsOfTheWholeScene,
     NothingWears,
+    FoldersAreNotDoubled,
+    IsOfAPack,
+    IsNamedByItsLanguage,
+    NotALanguage(String),
+    IsNotAFileThere(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,6 +150,7 @@ pub const fn one_of(kind: Kind) -> &'static str {
         Kind::Values => "a file of shared values",
         Kind::Story => "a story",
         Kind::Data => "a table of data",
+        Kind::Words => "a table of words",
         Kind::Clip => "a clip",
     }
 }
@@ -252,6 +258,24 @@ impl fmt::Display for Refused {
             Self::NothingWears => write!(formatter, "Nothing here wears a material"),
             Self::NoScene => write!(formatter, "No scene is open"),
             Self::OfNoKind => write!(formatter, "It is of no kind a project takes"),
+
+            Self::FoldersAreNotDoubled => write!(formatter, "A folder is not doubled, only a file"),
+            Self::IsOfAPack => write!(formatter, "A pack is read and never written"),
+
+            Self::IsNamedByItsLanguage => {
+                write!(formatter, "A table of words is named by its language")
+            }
+
+            Self::NotALanguage(word) => {
+                write!(
+                    formatter,
+                    "{word} is no language a table of words is written for"
+                )
+            }
+
+            Self::IsNotAFileThere(file) => {
+                write!(formatter, "{file} is not a file on this machine to show")
+            }
 
             Self::IsOfTheWholeScene => {
                 write!(

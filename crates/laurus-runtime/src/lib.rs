@@ -249,7 +249,7 @@ pub use laurus_audio::{Desk, MadeUpMicrophones, Microphones};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, MadeUp, Saying, Sees, Speech, Style, Styles,
-    Wears, values_read,
+    Vocabulary, Wears, values_read,
 };
 pub use laurus_net::{
     Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey, PublicKey,
@@ -403,7 +403,7 @@ pub use crate::{
     speech::{
         SpokenIn,
         engine::EngineWords,
-        is_a_table_of_words,
+        is_a_table_of_words, language_made_in,
         tables::{BroughtIn, Lacking, TakenOut, WordTables},
     },
     stage::{

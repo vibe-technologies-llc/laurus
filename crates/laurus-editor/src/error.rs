@@ -486,6 +486,33 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("{} could not be made", path.display())]
+    MakingAFile {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("{} could not be doubled", path.display())]
+    Doubling {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("no thread could be started")]
+    StartingAThread {
+        #[source]
+        source: io::Error,
+    },
+    #[error("nothing opens a folder here")]
+    StartingTheOpener {
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} was not opened, and what was to open it ended with {status}", path.display())]
+    NotOpened {
+        path: PathBuf,
+        status: std::process::ExitStatus,
+    },
     #[error("the folder {} could not be made", path.display())]
     MakingAFolder {
         path: PathBuf,

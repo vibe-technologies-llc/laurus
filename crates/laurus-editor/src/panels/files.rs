@@ -27,6 +27,7 @@ use crate::{
     glyph::Icon,
     hub::picture_of_a_scene,
     look::{self, Blank, Marked, ROW},
+    making_files::Begun,
     panels::{
         free::SETS_THE_SKY, git, inspector::material::OPENS_ITS_NODES, locks,
         nodes::MAKES_ONE_OF_NODES, spoken::what_voices_it_has,
@@ -74,6 +75,8 @@ pub const OF_THE_GAME: &str = "the game's, read and never written";
 pub const CHANGED_BY_THE_MOD: &str = "the game's, changed by this mod";
 pub const DELETES_IT: &str = "Delete…";
 pub const RENAMES_IT: &str = "Rename…";
+pub const DOUBLES_IT: &str = "Duplicate";
+pub const SHOWS_IT_IN_THE_FILES: &str = "Show in the desktop's files";
 pub const STANDS_IN: &str = "the model has a clip of that name";
 pub const SAYS_WHAT_NAMES_IT: &str = "What names it";
 pub const KIND_SHOWN: &str = "Kind of file shown";
@@ -1011,6 +1014,7 @@ impl Files {
                         self.moves_into(ui, bench, name);
                     }
 
+                    shows_in_the_files(ui, bench, name);
                     self.goes_or_stays(ui, bench, &key);
                 });
 
@@ -1254,6 +1258,13 @@ impl Files {
                 locks::of_a_file(ui, &bench.versions, &file, &mut bench.asks);
             }
 
+            let doubles = Button::new((Icon::Duplicate.atom(), DOUBLES_IT)).shortcut_text("Ctrl+D");
+
+            if bench.shelves().is_ok() && ui.add(doubles).clicked() {
+                bench.asks.push(Ask::Duplicate(vec![found.file.clone()]));
+            }
+
+            shows_in_the_files(ui, bench, &found.file);
             self.goes_or_stays(ui, bench, &found.file);
         });
     }
@@ -1487,6 +1498,38 @@ fn makes_in(ui: &mut Ui, bench: &mut Bench, folder: Option<&str>) {
         .clicked()
     {
         bench.makes_a_story(folder);
+    }
+
+    for of in Begun::ALL {
+        let button = egui::Button::new((glyph_of_the_new(of).atom(), of.menu()));
+
+        if ui
+            .add_enabled(bench.shelves().is_ok(), button)
+            .on_disabled_hover_text("Open a project to keep files in")
+            .clicked()
+        {
+            bench.asks.push(Ask::NewFile {
+                of,
+                within: folder.map(str::to_owned),
+            });
+        }
+    }
+}
+
+const fn glyph_of_the_new(of: Begun) -> Icon {
+    match of {
+        Begun::Script => Icon::Script,
+        Begun::Words => Icon::Font,
+        Begun::Cast => Icon::Person,
+    }
+}
+
+fn shows_in_the_files(ui: &mut Ui, bench: &mut Bench, file: &str) {
+    if ui
+        .button((Icon::Folder.atom(), SHOWS_IT_IN_THE_FILES))
+        .clicked()
+    {
+        bench.asks.push(Ask::ShowInFiles(file.to_owned()));
     }
 }
 
@@ -1734,7 +1777,7 @@ fn told_of(bench: &Bench, item: &Item) -> String {
     }
 }
 
-fn places_of(bench: &Bench, file: &str) -> impl Iterator<Item = PathBuf> + use<> {
+pub fn places_of(bench: &Bench, file: &str) -> impl Iterator<Item = PathBuf> + use<> {
     let beside = bench
         .document
         .as_ref()

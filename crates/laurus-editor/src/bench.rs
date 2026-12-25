@@ -36,6 +36,7 @@ use crate::{
         Among, Document, Grid, Hand, OwnFile, Placing, Refusal, Stands, StillSaid, Texts,
         TimesChanged, Toward, around, called_after, called_anew,
     },
+    doubling::Doubling,
     dragging::{Dragging, Refused},
     error::{Error, Result},
     exporting::Exporting,
@@ -48,6 +49,7 @@ use crate::{
     kept_back::KeptBack,
     log::Messages,
     looking_back::{LookingBack, Whither},
+    making_files::Begun,
     moving::{Moves, Preview},
     noding::Noding,
     offering::Offering,
@@ -63,6 +65,7 @@ use crate::{
     setting_down::Leans,
     settings::Section,
     shaping::{Shaping, Stamping},
+    shown::Desktop,
     speaking::Speaking,
     storying::Storying,
     tailoring::Asked,
@@ -123,6 +126,12 @@ pub enum Ask {
     Hide(Pane),
     Reveal(String),
     OpenClip(String),
+    NewFile {
+        of: Begun,
+        within: Option<String>,
+    },
+    Duplicate(Vec<String>),
+    ShowInFiles(String),
     RenameClip(String),
     GoTo(Where),
     GoToLine {
@@ -316,6 +325,8 @@ pub struct Bench {
     pub testing: Testing,
     pub tooling: Tooling,
     pub trash: Trash,
+    pub doubling: Doubling,
+    pub desktop: Desktop,
     pub files_worked_in: Vec<String>,
     pub chooses_once_open: Option<(PathBuf, Id)>,
     pub came_from: Vec<Stood>,
@@ -449,6 +460,8 @@ impl Bench {
             messages,
             folders,
             files: Files::default(),
+            doubling: Doubling::default(),
+            desktop: Desktop::default(),
             bringing: Bringing::default(),
             dragging: Dragging::default(),
             exporting: Exporting::default(),
@@ -2412,7 +2425,8 @@ impl Bench {
             | Kind::Shader
             | Kind::Values
             | Kind::Story
-            | Kind::Data => {
+            | Kind::Data
+            | Kind::Words => {
                 return;
             }
 
