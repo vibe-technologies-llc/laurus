@@ -1,4 +1,4 @@
-use std::iter;
+use std::{collections::BTreeMap, iter};
 
 use bevy_ecs::{
     entity::Entity,
@@ -426,7 +426,21 @@ pub const VERBS: &[Verb] = &[
         refuses: &[Refuses::Part],
         says: "Plays a sound file once at a place, so many decibels loud, and gives the entity that sounds, which goes once it is heard. Of several files, one a line, it plays another each time, never the same twice running.",
         example: "play(\"bell.ogg\", stands_at(me), -6);",
-        does: play,
+        does: |world, call| play(world, call, None),
+    },
+    Verb {
+        name: "play",
+        takes: &[
+            ("sound", Takes::Text),
+            ("at", Takes::Vector),
+            ("decibels", Takes::Number),
+            ("options", Takes::Table),
+        ],
+        gives: Gives::Entity,
+        refuses: &[Refuses::Part, Refuses::NotAPart],
+        says: "The same with other fields of a sound said, such as at_once, how many of its file may be heard at once, and apart, how many seconds since its file last began have to pass for it to begin.",
+        example: "play(\"knock.ogg\", stands_at(me), -6, #{ at_once: 4, apart: 0.05 });",
+        does: |world, call| play(world, call, Some(call.table(3)?)),
     },
     Verb {
         name: "volume",
@@ -920,7 +934,11 @@ fn said_of(met: Option<Met>) -> Said {
     })
 }
 
-fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+fn play(
+    world: &mut World,
+    call: &Call<'_>,
+    options: Option<&BTreeMap<String, Said>>,
+) -> Result<Said, Refusal> {
     let at = call.vector(1)?;
     let mut place = Place::default();
     let mut sound = Sound::default();
@@ -930,6 +948,13 @@ fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     place
         .set("at", &Value::Three(at.to_array()))
         .map_err(of_a_part(Place::NAME))?;
+
+    for (field, said) in options.into_iter().flatten() {
+        let value = said.value().ok_or(Refusal::NotAPart)?;
+
+        sound.set(field, &value).map_err(of_a_part(Sound::NAME))?;
+    }
+
     sound
         .set("decibels", &Value::Number(call.number(2)?))
         .map_err(of_a_part(Sound::NAME))?;

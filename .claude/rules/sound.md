@@ -146,6 +146,29 @@ Ears and source are each in air or water; both in air is the samples unchanged.
   ignore water.
 - With no water, samples are unchanged (`water_that_neither_is_in_leaves_every_sample_as_it_was`).
 
+## Led by a script
+
+- **`sound_at`, `sound_lasts`, `seek_sound`, `fade_sound`, `fade_out_sound`** (`sound/led.rs`) act on any entity with a
+  `sound`, what `play` gave included. The world answers: `Sounds` writes each place into `SoundHead` and lengths into
+  `Lengths`, so numbers are the same with no sink. `sound_lasts` is `()` until the file is read.
+- **Going to a place is a new voice.** The old one leaves over 12 ms as the new comes in from nothing; a `Reel` reads on
+  its own thread and comes in once it has enough. A place past the end ends it, a loop goes round, under 0 is 0.
+- **A fade is the mixer's line, per sample, linear in amplitude** (`Fade`, `Fading`), 12 ms at the least, from where the
+  last one stands. `Heard` carries where it goes and how long is left, in real seconds, so the world (`Level`) keeps it
+  by the sound's own clock, pace and pause, and a voice begun midway begins as loud as it is then.
+- **It is told in the part**: `faded_by` (decibels on top of `decibels`, silent at -100 in all), `fades_over` and
+  `stops_faded`. `decibels` is left as it is. A fade stays until another; a sound that stops itself faded forgets it, so
+  it plays again as loud as ever.
+- **A save keeps those fields and no place**: the sound begins again as any does, already at the end of its fade, and one
+  fading out is over at once. **Who joined is told the fields** and fades over the same time from where they are; a seek is
+  this machine's alone, as the place in a file is.
+- **`at_once`** bounds how many sounds of one `file` text get voices, counting the one that says it: the loudest, as the
+  mixer's own limit does. The rest are silent and counted, and may come in when one ends.
+- **`apart`** refuses a beginning sooner than so many seconds after that `file` last began, the refused one being over at
+  once (`Rang`, by the sound's own clock, `LONGEST_APART`). A seek or a cue is no beginning. Of those of one step, the
+  first met begins.
+- Both are 0 by default, fields of `sound` and keys of the table `play` takes as its fourth argument.
+
 ## One of several files
 
 - **Which file plays is worked out, never drawn** (`sound/turns.rs`, `which_of`), from the sound's id and `turn`: every file

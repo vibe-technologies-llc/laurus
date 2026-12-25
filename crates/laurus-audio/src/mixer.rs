@@ -13,6 +13,7 @@ use crate::{
     clip::Clip,
     desk::{Finished, Order},
     echo::{Aimed, Echo},
+    fade::Fading,
     flow::Flow,
     giving_way::{GivingWay, Slope, of_group},
     head::{BLOCKS_TO_RING_OUT, Head},
@@ -111,6 +112,7 @@ struct Voice {
     sent: f32,
     step: f64,
     follows: f32,
+    fading: Fading,
     dulled: [Dulled; 2],
     is_leaving: bool,
     has_begun: bool,
@@ -267,12 +269,18 @@ impl Voice {
             sent: 0.0,
             step: heard.step(source.rate()),
             follows: follows(heard.highest),
+            fading: Fading::begun(heard.fade),
             dulled: [Dulled::default(); 2],
             is_leaving: false,
             has_begun: false,
             course: Course::Sounds,
             source,
         }
+    }
+
+    fn hears(&mut self, heard: Heard) {
+        self.fading.follows(heard.fade);
+        self.heard = heard;
     }
 
     fn is_well_heard(&self) -> bool {
@@ -495,8 +503,10 @@ impl Voice {
         let heard = made.dulled.iter_mut().zip(&mut made.bare);
 
         for (at, (frame, (dulled, bare))) in into.frames.iter_mut().zip(heard).enumerate() {
+            let faded = self.fading.goes_on();
+
             if goes.is_audible {
-                let loud = goes.sinks.at(at);
+                let loud = goes.sinks.at(at) * faded;
                 let recorded = self.source.frame(kernel, goes.which);
 
                 let sample = treated(at, recorded).map(|sample| sample * loud);
@@ -630,7 +640,7 @@ impl Mixer {
 
                 Order::Hear { slot, turn, heard } => {
                     if let Some(voice) = self.voice(slot, turn) {
-                        voice.heard = heard;
+                        voice.hears(heard);
                     }
                 }
 

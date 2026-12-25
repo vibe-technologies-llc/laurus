@@ -99,6 +99,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     carries none over). `saves()` gives each save's `name`, `seconds_ago`, `picture`, `scene`, `played` and `says`, `()` where
     not known. `seconds_played()` sums through scenes and saves; `seconds_since_the_start()` is the scene's clock (`scene.md`).
   - `strike` breaks what `breaks`; hooks `told("broke"|"strikes"|"struck", ...)` (`breaking.md`, *What pieces strike is told*).
+  - `sound_at`, `sound_lasts`, `seek_sound`, `fade_sound`, `fade_out_sound` and the table `play` takes (`sound.md`,
+    *Led by a script*).
   - `leave_mark` (`decals.md`); `burst`, `start_particles`, `stop_particles` (`particles.rs`, `particles.md`).
   - `go_to` and friends (`navigation.md`), `mind_state`, `signal` (`minds.md`), `play_frames`, `paint_tiles` (`2d.md`), `clips`,
     `set_value`, `trigger`, `play_over`, `morph` (`motion.md`).

@@ -78,6 +78,8 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "screen_size",
     "screws_under_water",
     "shared_value",
+    "sound_at",
+    "sound_lasts",
     "speed",
     "spin",
     "stands",

@@ -1,6 +1,6 @@
 use glam::{DVec3, FloatExt, Vec3};
 
-use crate::{RATE, giving_way::Group, head::Posed};
+use crate::{RATE, fade::Fade, giving_way::Group, head::Posed};
 
 pub const CLOSEST: f32 = 0.25;
 pub const SOUND_GOES: f64 = 343.0;
@@ -87,6 +87,7 @@ pub struct Heard {
     pub(crate) reflections: [Reflection; MOST_REFLECTIONS],
     pub(crate) group: Option<Group>,
     pub(crate) is_well_heard: bool,
+    pub(crate) fade: Fade,
 }
 
 impl Bands {
@@ -250,7 +251,13 @@ impl Heard {
     }
 
     pub const fn loudness(&self) -> f32 {
-        self.gain
+        self.gain * self.fade.loudest()
+    }
+
+    #[must_use]
+    pub const fn faded(mut self, fade: Fade) -> Self {
+        self.fade = fade;
+        self
     }
 
     pub const fn pace(&self) -> f64 {
@@ -300,6 +307,7 @@ impl Ears {
                 reflections: [Reflection::default(); MOST_REFLECTIONS],
                 group: None,
                 is_well_heard: false,
+                fade: Fade::NONE,
             };
         }
 
@@ -350,6 +358,7 @@ impl Ears {
             }),
             group: None,
             is_well_heard: false,
+            fade: Fade::NONE,
         }
     }
 

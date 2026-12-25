@@ -29,7 +29,9 @@ use crate::{
     project_tables::{self, ProjectTables},
     ragdolls, record,
     roots::Roots,
-    shared_values, sighting, sketches, slowing, speech, sprites, stories, verbs, voices,
+    shared_values, sighting, sketches, slowing,
+    sound::led,
+    speech, sprites, stories, verbs, voices,
     watch::Watcher,
     weather,
 };
@@ -502,6 +504,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         interface::VERBS,
         interface::VERBS_OF_HANDLING,
         films::VERBS,
+        led::VERBS,
         cutscenes::VERBS,
         stories::VERBS,
         sprites::VERBS,

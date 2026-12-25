@@ -141,7 +141,7 @@ use crate::{
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
     sound::{
-        Sound, engine::Engine, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
+        Sound, engine::Engine, led, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
     },
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{
@@ -570,6 +570,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(speech::VERBS);
         world.resource_mut::<Scripts>().also_know(voices::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
+        world.resource_mut::<Scripts>().also_know(led::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);
         world.resource_mut::<Scripts>().also_know(panning::VERBS);
         world.resource_mut::<Scripts>().also_know(sighting::VERBS);
