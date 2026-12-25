@@ -267,13 +267,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   or over some seconds, and one that says which it is.
 - [S] **Loose bodies pushed by scripts** (`physics.md`): `set_velocity` and `set_spin` overwrite whatever a body weighs, and `strike` is for ragdolls and what breaks. Left: an impulse through the middle or at a place, and one that turns, handed over in the step
   as the wind's push is.
-- [S] **Waiting that can be called off** (`script.md`): `after` hands back nothing and carries nothing. Left: a handle to call it off by, something it brings along to `told`, and one that comes again and again; all of it in saves.
 - [S] **Entities asked for by what they are called together** (`script.md`, `scene.md`): `find` knows one id and `all_with` one part. Left: a part of names, as *flammable* or *checkpoint*, all that have one asked for, and the editor's search over the tree hearing them.
 - [M] **Tables of a project read by scripts** (`script.md`, `scene.md`): waves, prices and recipes are written into scripts, since no script reads a file. Left: a TOML file beside the scene read as a table, bounded, followed as it changes, packed by an export and told by `check` as what
   scripts name is, and a target for broken input.
 - [M] **What a blow was like, and what lies within a sensor** (`physics.md`): `touches` says who and not where, which way or how hard; and nothing asks what touches something now, so each script counts what came and went.
 - [S] **Rays that go on, and other shapes swept** (`physics.md`): `ray` and `sweep` give the nearest alone, `sweep` moves a ball alone, and only the asker is passed over by name. Left: all that a ray meets in order, a box and a capsule swept, and several entities passed over.
-- [S] **Sums about places and turns** (`script.md`): which way is right and up of something, a place told from within it and back, a turn toward a place, a vector turned about another.
 - [S] **What eases, in the world too** (`script.md`, `interface.md`, *What eases*): `fade`, `slide` and `grow` are for panels. A number or a colour of any part brought somewhere over some seconds on the game's clock, told to who joined and kept in saves.
 - [M] **A game hosted and joined from its own menus** (`net.md`): only `--hosts` and `--join` do, so a finished game asks its players for a terminal. Left: verbs that host, join by an address or a code, leave, and say the code; who is there and how far away; words to one of them and not to all; and one sent away.
   Which rendezvous is asked stays the person's to say.
