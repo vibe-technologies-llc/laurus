@@ -3,6 +3,7 @@ mod coded;
 pub mod material;
 pub mod noded;
 pub mod offered;
+pub mod placed;
 pub mod shared;
 mod wears;
 
@@ -23,12 +24,13 @@ use egui::{
 use laurus_runtime::{Lane, NamedAs, Sets, Spelt};
 use laurus_scene::{
     Block, Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material,
-    Model, Onward, Part as _, Particles, Parts, Registered, Shown as As, Value, Written,
+    Model, Onward, Part as _, Particles, Parts, Piece, Registered, Shown as As, Value, Written,
 };
 
 use self::{
     coded::VALUES,
     noded::{NAMES_AN_EFFECT, NODE, OF_A_STORY, PORTRAIT, VOICE},
+    placed::{Origin, Pressed as OfItsPrefab},
 };
 use crate::{
     bench::{Ask, Bench, FieldOf, FieldOfAFile},
@@ -73,6 +75,7 @@ const GIVEN: &str = "given";
 const WHICH_VALUE: &str = "value";
 const COME_FIRST: [&str; 2] = ["place", "sky"];
 const PARENT: &str = "Parent";
+const ROOM_FOR_A_MARK: &str = "room for a mark";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
 const SECONDS: &str = "seconds";
@@ -253,6 +256,8 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
     let stage = sight.map(|sight| sight.stage);
     let in_the_game = InTheGame::of(bench, stage);
     let worn = Worn::by(document, &bench.chosen);
+    let origin = Origin::of(bench);
+    let mut of_its_prefab = None;
     let mut kept = None;
     let mut goes_to = None;
     let mut headed = Headed::default();
@@ -275,6 +280,13 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                 (&bench.chosen, bench.foremost.as_ref()),
                 &bench.dragging,
             );
+
+            if let Some(origin) = &origin {
+                let asked = origin.row(ui).map(OfItsPrefab::Asks);
+
+                of_its_prefab = origin.rows(ui).or(asked);
+            }
+
             kept = beside::heading(ui, &in_the_game, stage);
         });
 
@@ -325,12 +337,18 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                     let by = GivenBy {
                         worn: worn.as_ref(),
                         moment: moment.as_ref(),
+                        origin: origin.as_ref(),
                     };
                     let outcome = fields(ui, &shown, (bench, by), playing.as_mut());
 
                     match outcome {
                         Some(Outcome::Changed(made)) => change = Some(made),
                         Some(Outcome::GoesTo(of)) => goes_to = Some(of),
+
+                        Some(Outcome::TakesBack(pieces)) => {
+                            of_its_prefab = Some(OfItsPrefab::TakesBack(pieces));
+                        }
+
                         None => {}
                     }
 
@@ -404,8 +422,33 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         });
     });
 
+    drop(origin);
     bench.preview = preview;
     bench.picks = None;
+
+    match of_its_prefab {
+        Some(OfItsPrefab::Asks(command)) => {
+            (command.does)(bench, ui.ctx());
+
+            return;
+        }
+
+        Some(OfItsPrefab::TakesBack(pieces)) => {
+            if let Some(placed) = bench.placed_about_the_chosen() {
+                bench.takes_back_differences(&placed, &pieces);
+            }
+
+            return;
+        }
+
+        Some(OfItsPrefab::GoesTo(id)) => {
+            bench.chooses_and_scrolls_to(&id);
+
+            return;
+        }
+
+        None => {}
+    }
 
     if let Some(file) = opens {
         bench.asks.push(Ask::OpenScript(file));
@@ -793,15 +836,6 @@ fn heading(
 
     let hangs_from = hung_from_what_is_dropped(ui, document, chosen, dragging, across);
 
-    if let Some(placed) = written.from.as_deref() {
-        ui.horizontal(|ui| {
-            label_in(ui, "Source", look::QUIET);
-            ui.add(
-                egui::Label::new(RichText::new(placed).monospace().color(look::TEXT)).truncate(),
-            );
-        });
-    }
-
     Headed {
         named: edited.changed().then_some(name),
         called,
@@ -1015,6 +1049,7 @@ fn played_here(
 enum Outcome {
     Changed(Change),
     GoesTo(Id),
+    TakesBack(Vec<Piece>),
 }
 
 fn fields(
@@ -1025,6 +1060,7 @@ fn fields(
 ) -> Option<Outcome> {
     let mut change = None;
     let mut goes_to = None;
+    let mut taken_back = None;
     let part = shown.registered.name;
 
     for mut group in arranged(shown.registered) {
@@ -1034,7 +1070,12 @@ fn fields(
             continue;
         }
 
-        let is_said = || group.rows.iter().any(|(field, _)| shown.says(field.name));
+        let is_said = || {
+            group
+                .rows
+                .iter()
+                .any(|(field, _)| shown.says(field.name) || by.differs(part, field.name))
+        };
 
         let mut rows = |ui: &mut Ui| {
             for (field, shows) in &group.rows {
@@ -1050,6 +1091,7 @@ fn fields(
                 match outcome {
                     Outcome::Changed(made) => change = Some(made),
                     Outcome::GoesTo(of) => goes_to = Some(of),
+                    Outcome::TakesBack(pieces) => taken_back = Some(pieces),
                 }
             }
         };
@@ -1081,7 +1123,11 @@ fn fields(
             _ => (first.clone(), Given::ByTheScript),
         };
 
-        let row = variable_row(ui, (part, name), &value, given, bench);
+        let (row, pieces) = marked_as_it_differs(ui, by.origin, (part, name), |ui| {
+            variable_row(ui, (part, name), &value, given, bench)
+        });
+
+        taken_back = pieces.or(taken_back);
 
         if let Some(playing) = &mut playing {
             playing.variable(ui, shown.registered, name, &value);
@@ -1101,17 +1147,19 @@ fn fields(
             continue;
         };
 
-        if let Some(value) = variable_row(
-            ui,
-            (part, &variable),
-            &value,
-            if offered.is_empty() {
-                Given::ByTheScene { alike }
-            } else {
-                Given::ToNoOne
-            },
-            bench,
-        ) {
+        let given = if offered.is_empty() {
+            Given::ByTheScene { alike }
+        } else {
+            Given::ToNoOne
+        };
+
+        let (row, pieces) = marked_as_it_differs(ui, by.origin, (part, &variable), |ui| {
+            variable_row(ui, (part, &variable), &value, given, bench)
+        });
+
+        taken_back = pieces.or(taken_back);
+
+        if let Some(value) = row {
             change = Some(Change {
                 part,
                 field: variable,
@@ -1123,6 +1171,28 @@ fn fields(
     change
         .map(Outcome::Changed)
         .or(goes_to.map(Outcome::GoesTo))
+        .or(taken_back.map(Outcome::TakesBack))
+}
+
+fn marked_as_it_differs<Shown>(
+    ui: &mut Ui,
+    origin: Option<&Origin<'_>>,
+    of: (&str, &str),
+    shows: impl FnOnce(&mut Ui) -> Shown,
+) -> (Shown, Option<Vec<Piece>>) {
+    let Some(origin) = origin.filter(|origin| origin.has_another(of.0, of.1)) else {
+        return (shows(ui), None);
+    };
+    let row = ui.available_rect_before_wrap();
+    let spare = Salt::unique(ROOM_FOR_A_MARK);
+
+    ui.data_mut(|data| data.insert_temp(spare, look::CONTROL));
+
+    let shown = shows(ui);
+
+    ui.data_mut(|data| data.remove::<f32>(spare));
+
+    (shown, origin.mark(ui, row, of))
 }
 
 struct Arranged<'a> {
@@ -1316,8 +1386,13 @@ fn label(ui: &mut Ui, said: &str, alike: bool, is_said: bool) -> egui::Response 
 fn label_in(ui: &mut Ui, said: &str, colour: Color32) -> egui::Response {
     let size = vec2(width_of_a_label(ui), look::CONTROL);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let spare = ui
+        .data(|data| data.get_temp::<f32>(Salt::unique(ROOM_FOR_A_MARK)))
+        .unwrap_or_default();
 
-    if look::name(ui, rect, said, colour) {
+    let words = rect.with_max_x(rect.right() - spare);
+
+    if look::name(ui, words, said, colour) {
         response.on_hover_text(said)
     } else {
         response
@@ -1374,6 +1449,14 @@ fn beside_its_end<Shown>(ui: &mut Ui, room: Rect, shows: impl FnOnce(&mut Ui) ->
 struct GivenBy<'a> {
     worn: Option<&'a Worn<'a>>,
     moment: Option<&'a AtTheMoment>,
+    origin: Option<&'a Origin<'a>>,
+}
+
+impl GivenBy<'_> {
+    fn differs(&self, part: &str, field: &str) -> bool {
+        self.origin
+            .is_some_and(|origin| origin.has_another(part, field))
+    }
 }
 
 struct Row<'a> {
@@ -1386,6 +1469,7 @@ struct Told<'a> {
     value: &'a Value,
     alike: bool,
     is_said: bool,
+    differs: bool,
     whole: bool,
 }
 
@@ -1428,6 +1512,7 @@ impl Row<'_> {
             })
         );
         let is_said = shown.says(field.name);
+        let differs = by.differs(part.name, field.name);
         let mut goes_to = None;
 
         let driven = by
@@ -1438,7 +1523,7 @@ impl Row<'_> {
             .filter(|_| driven.is_none())
             .and_then(|worn| worn.gives(part, field.name));
 
-        let to = match (driven, styled) {
+        let shows = |ui: &mut Ui| match (driven, styled) {
             (Some(driven), _) => {
                 let (changed, goes) = self.driven(ui, driven, (&value, alike), whole, bench);
 
@@ -1467,11 +1552,13 @@ impl Row<'_> {
                     value: &value,
                     alike,
                     is_said,
+                    differs,
                     whole,
                 },
                 bench,
             ),
         };
+        let (to, taken_back) = marked_as_it_differs(ui, by.origin, (part.name, field.name), shows);
 
         if let Value::Text(key) = &value
             && alike
@@ -1508,6 +1595,7 @@ impl Row<'_> {
             })
         })
         .or(goes_to.map(Outcome::GoesTo))
+        .or(taken_back.map(Outcome::TakesBack))
     }
 
     fn plain(&self, ui: &mut Ui, told: &Told<'_>, bench: &Bench) -> Option<To> {
@@ -1516,6 +1604,7 @@ impl Row<'_> {
             value,
             alike,
             is_said,
+            differs,
             whole,
         } = *told;
 
@@ -1528,6 +1617,7 @@ impl Row<'_> {
 
                 if !field.may_be_nothing {
                     let is_let_go = is_said
+                        && !differs
                         && lets_go(
                             ui,
                             &self.said(),

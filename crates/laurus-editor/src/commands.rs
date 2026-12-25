@@ -38,6 +38,10 @@ pub enum Needs {
     ParticlesOfOne,
     AWall,
     ABlock,
+    APrefabChosen,
+    WhatDiffersChosen,
+    OneToPart,
+    SomewhereToGoBack,
 }
 
 #[derive(Clone, Copy)]
@@ -118,6 +122,10 @@ impl Command {
             Needs::ParticlesOfOne => bench.particles_that_may_be_an_effect().is_some(),
             Needs::AWall => bench.has_a_wall_chosen(),
             Needs::ABlock => bench.blocks_that_may_be_a_model().is_some(),
+            Needs::APrefabChosen => bench.prefab_chosen().is_some(),
+            Needs::WhatDiffersChosen => bench.differences_chosen().is_some(),
+            Needs::OneToPart => bench.one_to_part().is_some(),
+            Needs::SomewhereToGoBack => !bench.came_from.is_empty(),
             Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),
 
             Needs::AnotherView => {
@@ -384,6 +392,60 @@ pub const MAKES_A_MODEL_OF_BLOCKS: Command = asks(
     |bench, _| bench.makes_a_model_of_its_blocks(),
 )
 .hinted("Writes the boxes, ramps and stairs selected as one model of the project and puts it in their place");
+pub const OPENS_ITS_PREFAB: Command = asks(
+    "Open its prefab",
+    "",
+    Icon::Scene,
+    Needs::APrefabChosen,
+    |bench, _| bench.asks_to_go_into_its_prefab(),
+)
+.hinted("Opens the file it is from, to change it wherever it is placed");
+pub const GOES_BACK: Command = asks(
+    "Back to where its prefab was opened",
+    "Alt+Left",
+    Icon::Undo,
+    Needs::SomewhereToGoBack,
+    |bench, _| bench.asks.push(Ask::GoBack),
+)
+.hinted("Opens the scene again that placed this one, asking first about what is not saved");
+pub const TAKES_BACK_WHAT_DIFFERS: Command = asks(
+    "Take back what differs",
+    "",
+    Icon::Undo,
+    Needs::WhatDiffersChosen,
+    |bench, _| {
+        if let Some((placed, pieces)) = bench.differences_chosen() {
+            bench.takes_back_differences(&placed, &pieces);
+        }
+    },
+)
+.hinted("Leaves what is selected as its prefab says, with what stands inside it");
+pub const WRITES_INTO_ITS_PREFAB: Command = asks(
+    "Write what differs into its prefab",
+    "",
+    Icon::Paste,
+    Needs::WhatDiffersChosen,
+    |bench, _| {
+        if let Some((placed, pieces)) = bench.differences_chosen() {
+            bench
+                .asks
+                .push(Ask::WriteIntoItsPrefab { placed, pieces });
+        }
+    },
+)
+.hinted("The prefab says it from now on, wherever it is placed; its file is written once the scene is saved");
+pub const PARTS_FROM_ITS_PREFAB: Command = asks(
+    "Part from its prefab",
+    "",
+    Icon::Cut,
+    Needs::OneToPart,
+    |bench, _| {
+        if let Some(placed) = bench.one_to_part().cloned() {
+            bench.asks.push(Ask::PartFromItsPrefab(placed));
+        }
+    },
+)
+.hinted("All of it becomes the scene's own, and follows the prefab no more");
 pub const CLEAR_PARENT: Command = asks(
     "Clear parent",
     "",
@@ -711,7 +773,14 @@ pub const SMALLER_SNAP_STEP: Command = asks(
 )
 .hinted("The next smaller step in metres that moving snaps to");
 
-pub const ALL: [Command; 71] = [
+pub const OF_ITS_PREFAB: [Command; 4] = [
+    OPENS_ITS_PREFAB,
+    TAKES_BACK_WHAT_DIFFERS,
+    WRITES_INTO_ITS_PREFAB,
+    PARTS_FROM_ITS_PREFAB,
+];
+
+pub const ALL: [Command; 76] = [
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
@@ -751,6 +820,11 @@ pub const ALL: [Command; 71] = [
     MOVE_DOWN,
     CLEAR_PARENT,
     CUT_INTO_REGIONS,
+    OPENS_ITS_PREFAB,
+    GOES_BACK,
+    TAKES_BACK_WHAT_DIFFERS,
+    WRITES_INTO_ITS_PREFAB,
+    PARTS_FROM_ITS_PREFAB,
     MAKES_AN_EFFECT_OF_IT,
     CUTS_A_DOORWAY,
     MAKES_A_MODEL_OF_BLOCKS,

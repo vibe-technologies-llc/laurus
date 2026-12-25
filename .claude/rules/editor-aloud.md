@@ -58,6 +58,9 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`SHARE_OF_A_STEP_CAUGHT_WITHIN`).
 - In the tree Control+Right and Left hang and unhang. A row says whether it is hidden or held; its eye and lock are no stop
   of their own (`icon_within_a_stop`), *Hide in the editor*, *Hold in place* and *Show everything hidden* being the keys' way.
+- A row of the tree says that it differs from its prefab or was added to it. In the inspector the mark on a field that differs is a
+  stop of its own, *Take back …*, whose hint says what the prefab says; what no field shows (a name, a part taken out, what is
+  inside) is a list under *Source*, and all four commands are in the palette.
 - The view is walked by keys while stood in.
 - **A held brush is led by arrows, Space being the stroke** (`panels/guided.rs`), through the pointer's own stroke
   (`Walked`). A ramp is Space at each end, not held. A brush led by keys is never out of sight; the pointer leads again once it moves. Work

@@ -57,6 +57,7 @@ use crate::{
         viewport::{Sight, pointed_out},
     },
     passed::Passed,
+    placed::{GoesInto, Stood},
     played::{Under, asked_of_it, told_under_the_view},
     profiling::recording,
     samples::shipped_with_the_editor,
@@ -336,6 +337,7 @@ impl Editor {
                 shared: document.changed_shared_values(),
                 stories: document.changed_stories(),
                 casts: document.changed_casts(),
+                prefabs: document.changed_prefabs(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
 
@@ -400,6 +402,7 @@ impl Editor {
         self.together.everyone_leaves();
         self.bench.puts_away();
         self.bench.project = None;
+        self.bench.came_from.clear();
         self.panels.viewport.forgets(&mut self.bench);
         self.is_in_the_game = false;
         self.stood_before_the_game = None;
@@ -1044,6 +1047,30 @@ impl Editor {
                 let stage = stage.as_ref().map(|(stage, _)| &**stage);
 
                 self.bench.makes_a_prefab(&of, into.as_deref(), stage);
+            }
+
+            Ask::WriteIntoItsPrefab { placed, pieces } => {
+                let stage = stage.as_ref().map(|(stage, _)| &**stage);
+
+                self.bench.writes_differences_in(&placed, &pieces, stage);
+            }
+
+            Ask::PartFromItsPrefab(placed) => {
+                let stage = stage.as_ref().map(|(stage, _)| &**stage);
+
+                self.bench.parts_from_its_prefab(&placed, stage);
+            }
+
+            Ask::GoInto(into) => {
+                if self.unless_unsaved(Ask::GoInto(into.clone())) {
+                    self.goes_into(*into);
+                }
+            }
+
+            Ask::GoBack => {
+                if self.unless_unsaved(Ask::GoBack) {
+                    self.goes_back();
+                }
             }
 
             Ask::New => {
@@ -1909,9 +1936,45 @@ impl Editor {
     }
 
     fn goes_to(&mut self, path: &Path) {
-        if let Some(scene) = self.bench.tried(self.scene_to_open(path)) {
-            self.snapshot_of_the_scene();
-            self.to_open = Some(scene);
+        if self.is_gone_to(path) {
+            self.bench.came_from.clear();
+        }
+    }
+
+    fn is_gone_to(&mut self, path: &Path) -> bool {
+        let Some(scene) = self.bench.tried(self.scene_to_open(path)) else {
+            return false;
+        };
+
+        self.snapshot_of_the_scene();
+        self.to_open = Some(scene);
+
+        true
+    }
+
+    fn goes_into(&mut self, into: GoesInto) {
+        let GoesInto {
+            file,
+            chooses,
+            from,
+        } = into;
+
+        if self.is_gone_to(&file) {
+            self.bench.chooses_once_open = chooses.map(|id| (file, id));
+            self.bench.came_from.push(from);
+        }
+    }
+
+    fn goes_back(&mut self) {
+        let Some(Stood { scene, chosen }) = self.bench.came_from.last().cloned() else {
+            return;
+        };
+
+        if self.is_gone_to(&scene) {
+            let scene = std::path::absolute(&scene).unwrap_or(scene);
+
+            self.bench.chooses_once_open = chosen.map(|id| (scene, id));
+            self.bench.came_from.pop();
         }
     }
 
@@ -2085,6 +2148,7 @@ impl Editor {
                 });
 
                 if self.bench.tried(begun).is_some() {
+                    self.bench.came_from.clear();
                     self.to_open = Some(path);
                 }
             }

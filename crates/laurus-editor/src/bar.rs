@@ -8,8 +8,8 @@ use laurus_runtime::{Volumes, settings::Page};
 use crate::{
     bench::{Ask, Bench},
     commands::{
-        CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, Command, EXPORT, HOLD_STILL,
-        LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE, ONE_MORE_JOINS, OPEN,
+        CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, Command, EXPORT, GOES_BACK,
+        HOLD_STILL, LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE, ONE_MORE_JOINS, OPEN,
         OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS, SAVE, SAVE_AS,
         SETTINGS, SHARED_VALUES, UNDO,
     },
@@ -267,7 +267,7 @@ fn names_the_scene(ui: &Ui, bench: &Bench, within: Rect) -> String {
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
     ui.menu_button("Scene", |ui| {
-        for command in [NEW_PROJECT, NEW_SCENE, NEW_MATERIAL, OPEN] {
+        for command in [NEW_PROJECT, NEW_SCENE, NEW_MATERIAL, OPEN, GOES_BACK] {
             command.offered(ui, bench);
         }
 

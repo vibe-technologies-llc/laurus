@@ -33,6 +33,7 @@ const EFFECTS: &str = "effects";
 const SHARED: &str = "shared";
 const STORIES: &str = "stories";
 const CASTS: &str = "casts";
+const PREFABS: &str = "prefabs";
 const SAYS: &str = "says";
 const CALLED: &str = "called";
 const CLIPS: &str = "clips";
@@ -44,6 +45,7 @@ const MOST_EFFECTS: usize = 1024;
 const MOST_SHARED_FILES: usize = 64;
 const MOST_STORIES: usize = 1024;
 const MOST_CASTS: usize = 256;
+const MOST_PREFABS: usize = 1024;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
 const MOST_BYTES: u64 = 64 << 20;
@@ -78,6 +80,7 @@ struct Changed<'a> {
     shared: &'a [Drafted<SharedFile>],
     stories: &'a [Drafted<StoryFile>],
     casts: &'a [Drafted<CastFile>],
+    prefabs: &'a [Drafted<String>],
 }
 
 struct Beside {
@@ -188,6 +191,7 @@ fn written(
         shared,
         stories,
         casts,
+        prefabs,
     }: &Changed<'_>,
     called: &[[Id; 2]],
 ) -> String {
@@ -225,6 +229,7 @@ fn written(
         (SHARED, drafts_as_text(shared, SharedFile::written)),
         (STORIES, drafts_as_text(stories, StoryFile::written)),
         (CASTS, drafts_as_text(casts, CastFile::written)),
+        (PREFABS, drafts_as_text(prefabs, String::clone)),
     ];
 
     for (kind, drafts) in drafted {
@@ -440,6 +445,7 @@ impl Unsaved {
         let shared = drafts_in(&table, (SHARED, MOST_SHARED_FILES), SharedFile::read);
         let stories = drafts_in(&table, (STORIES, MOST_STORIES), StoryFile::read);
         let casts = drafts_in(&table, (CASTS, MOST_CASTS), CastFile::read);
+        let prefabs = drafts_in(&table, (PREFABS, MOST_PREFABS), |text| Ok(text.to_owned()));
 
         Ok(Some(Left {
             kept: Kept {
@@ -451,6 +457,7 @@ impl Unsaved {
                 shared,
                 stories,
                 casts,
+                prefabs,
                 called,
             },
             ago,
@@ -501,6 +508,7 @@ impl Unsaved {
         let shared = document.changed_shared_values();
         let stories = document.changed_stories();
         let casts = document.changed_casts();
+        let prefabs = document.changed_prefabs();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
 
@@ -515,6 +523,7 @@ impl Unsaved {
                 shared: &shared,
                 stories: &stories,
                 casts: &casts,
+                prefabs: &prefabs,
             };
             let text = written(&scene, text()?, &changed, &called);
             let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();

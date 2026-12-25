@@ -616,6 +616,103 @@ lamp.lumens = 40.0
 }
 
 #[test]
+fn what_differs_from_a_prefab_is_told_taken_back_written_in_and_parted_from() {
+    const YARD_FILE: &str = "scenes/yard.toml";
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let changes = |changes: Value| json!({ "scene": STREET, "changes": changes });
+    let read = |client: &mut Client, ids: &[&str]| {
+        client.does("read_entities", json!({ "scene": STREET, "ids": ids }))["entities"].clone()
+    };
+    let turns = |id: &str| json!({ "do": "set", "entities": [id], "parts": { "place": { "bearing": 30 } } });
+
+    client.does(
+        "change_scene",
+        changes(json!([
+            { "do": "place", "file": YARD_FILE, "id": "yard" },
+            { "do": "place", "file": YARD_FILE, "id": "court" },
+        ])),
+    );
+
+    let inside = "yard/tree";
+    let elsewhere = "court/tree";
+
+    client.does(
+        "change_scene",
+        changes(json!([
+            turns(inside),
+            { "do": "rename", "entities": [inside], "name": "Turned" },
+            { "do": "add", "id": "bench", "under": "yard" },
+        ])),
+    );
+
+    let told = read(&mut client, &["yard", inside, "bench", "court"]);
+    let of = |id: &str| {
+        let all = told.as_array().expect("entities");
+
+        all.iter().find(|one| one["id"] == id).expect("it is there")
+    };
+
+    assert_eq!(
+        of("yard")["differs_from_its_prefab"],
+        json!({ "entities": { inside: ["name", "place.bearing"] }, "added": ["bench"] })
+    );
+    assert!(of(inside)["its_prefab_says_instead"]["place.bearing"].is_null());
+    assert_eq!(of("bench")["added_to"], "yard");
+    assert!(of("court").get("differs_from_its_prefab").is_none());
+
+    client.does(
+        "change_scene",
+        changes(json!([
+            { "do": "take_back", "entities": [inside], "differences": ["name"] },
+        ])),
+    );
+
+    let refused = client.is_refused(
+        "change_scene",
+        changes(json!([
+            { "do": "take_back", "entities": [inside], "differences": ["name"] },
+        ])),
+    );
+
+    assert!(refused.contains("what differs: place.bearing"), "{refused}");
+
+    client.does(
+        "change_scene",
+        changes(json!([{ "do": "write_in", "entities": ["yard"] }])),
+    );
+
+    let told = read(&mut client, &[elsewhere]);
+
+    assert_eq!(told[0]["parts"]["place"]["bearing"], 30);
+    assert!(!scratch.read(YARD_FILE).contains("bearing = 30"));
+
+    client.does(
+        "change_scene",
+        changes(json!([{ "do": "part_from_prefab", "entities": ["yard"] }])),
+    );
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    let scene = scratch.scene();
+
+    assert!(scratch.read(YARD_FILE).contains("30"));
+    assert!(scratch.read(YARD_FILE).contains("bench"));
+    assert_eq!(scene.entities[&id("yard")].from, None);
+    assert!(scene.entities.contains_key(&id("yard-bench")));
+    assert!(scene.entities[&id("court")].from.is_some());
+
+    let refused = client.is_refused(
+        "change_scene",
+        changes(json!([{ "do": "write_in", "entities": ["court"] }])),
+    );
+
+    assert!(refused.contains("as its prefab says"), "{refused}");
+
+    client.ends_well();
+}
+
+#[test]
 fn what_is_added_or_placed_stands_right_before_or_after_the_sibling_named() {
     let scratch = Scratch::made();
     let mut client = scratch.client();

@@ -62,6 +62,7 @@ mod packs;
 mod panels;
 mod particles;
 mod patterned;
+mod placed;
 mod played;
 mod profiler;
 mod read_aloud;

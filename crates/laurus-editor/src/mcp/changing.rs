@@ -1,17 +1,26 @@
-use std::{collections::BTreeSet, convert::Infallible, slice};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    convert::Infallible,
+    slice,
+};
 
-use laurus_scene::{Id, Parts, Place, Registry, Scene, Value, Written, Wrong};
+use laurus_asset::files;
+use laurus_scene::{
+    Differs, Id, Parts, Piece, Place, Registry, Said, Scene, Value, Written, Wrong,
+};
 use serde_json::{Value as Json, json};
 use toml::Table;
+use tracing::Level;
 
 use super::{
     given::{Given, Kind, Takes, id_of},
     held::{Held, Open, entity_in},
-    refusal::{Near, Refusal, Result},
+    refusal::{AllOf, Near, Refusal, Result},
     telling,
 };
 use crate::document::{
-    Among, Changed, Document, Hand, PARTS_OF_THE_WHOLE, Placed, Unfit, called_after,
+    Among, Changed, Document, Hand, Outcome, PARTS_OF_THE_WHOLE, Placed, Texts, Unfit, Unplaced,
+    WhatDiffers, called_after,
 };
 
 pub const MOST_CHANGES: usize = 256;
@@ -29,6 +38,9 @@ const DUPLICATE: &str = "duplicate";
 const HANG: &str = "hang";
 const RENAME: &str = "rename";
 const PLACE: &str = "place";
+const TAKE_BACK: &str = "take_back";
+const WRITE_IN: &str = "write_in";
+const PART_FROM_PREFAB: &str = "part_from_prefab";
 
 const ENTITIES: &str = "entities";
 const PART: &str = "part";
@@ -40,6 +52,9 @@ const BEFORE: &str = "before";
 const AFTER: &str = "after";
 const FILE: &str = "file";
 const DO: &str = "do";
+const DIFFERENCES: &str = "differences";
+const SCRIPT: &str = "script";
+const MOST_DIFFERENCES_AT_ONCE: usize = 1000;
 
 struct Does {
     named: &'static str,
@@ -47,7 +62,7 @@ struct Does {
     may_take: &'static [&'static str],
 }
 
-const EVERY_DOES: [Does; 8] = [
+const EVERY_DOES: [Does; 11] = [
     Does {
         named: SET,
         needs: &[PARTS],
@@ -88,6 +103,21 @@ const EVERY_DOES: [Does; 8] = [
         needs: &[ENTITIES],
         may_take: &[ID, NAME],
     },
+    Does {
+        named: TAKE_BACK,
+        needs: &[ENTITIES],
+        may_take: &[DIFFERENCES],
+    },
+    Does {
+        named: WRITE_IN,
+        needs: &[ENTITIES],
+        may_take: &[DIFFERENCES],
+    },
+    Does {
+        named: PART_FROM_PREFAB,
+        needs: &[ENTITIES],
+        may_take: &[],
+    },
 ];
 
 pub const CHANGE: &[Takes] = &[
@@ -102,20 +132,30 @@ pub const CHANGE: &[Takes] = &[
             DUPLICATE,
             HANG,
             RENAME,
+            TAKE_BACK,
+            WRITE_IN,
+            PART_FROM_PREFAB,
         ]),
-        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by.",
+        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by. take_back: leaves entities as the prefab they come from says; naming the one that places it takes back everything, added entities too. write_in: puts what differs into the prefab's file instead, so every scene that places it has it; the file is written by save_scene. part_from_prefab: one that places a prefab becomes entities of the scene itself. read_entities says what differs.",
     ),
     Takes::may(
         ENTITIES,
         Kind::Texts {
             most: MOST_ENTITIES_AT_ONCE,
         },
-        "Ids of the entities it is done to. For set, remove_part, delete, duplicate, hang and rename.",
+        "Ids of the entities it is done to. For all but add and place.",
     ),
     Takes::may(
         PARTS,
         Kind::Parts,
         "Parts and the fields to set in each, such as {\"place\": {\"at\": [0, 1, 0]}}; fields not named stay as they are and null is nothing, whatever a style says of it. For set, add and place.",
+    ),
+    Takes::may(
+        DIFFERENCES,
+        Kind::Texts {
+            most: MOST_DIFFERENCES_AT_ONCE,
+        },
+        "Only these of what read_entities says differs, such as lamp.lumens, lamp, name or parent; without it all of them. For take_back and write_in.",
     ),
     Takes::may(PART, Kind::Text, "The part to take away. For remove_part."),
     Takes::may(
@@ -564,6 +604,126 @@ impl Changing<'_> {
         Ok(vec![anew])
     }
 
+    fn those_that_differ(&self, given: &Given<'_>) -> Result<BTreeMap<Id, Vec<Piece>>> {
+        let ids = self.all_there(given)?;
+        let mut pieces: BTreeMap<Id, Vec<Piece>> = BTreeMap::new();
+        let mut known: BTreeMap<Id, WhatDiffers> = BTreeMap::new();
+
+        for id in &ids {
+            let placed = self
+                .document
+                .placed_about(id)
+                .ok_or_else(|| Unplaced::FromNoPrefab { id: id.clone() })?;
+
+            if !known.contains_key(&placed) {
+                let differs = self
+                    .document
+                    .what_differs(&placed)?
+                    .ok_or_else(|| Unplaced::FromNoPrefab { id: id.clone() })?;
+
+                known.insert(placed.clone(), differs);
+            }
+
+            let differs = &known[&placed];
+            let chosen = if given.has(DIFFERENCES) {
+                let says = differs
+                    .differing
+                    .get(id)
+                    .map(Differs::says)
+                    .unwrap_or_default();
+
+                given
+                    .texts(DIFFERENCES)
+                    .map(|word| {
+                        let said = Said::of(word);
+
+                        if says.contains(&said) {
+                            Ok(Piece::Of(id.clone(), said))
+                        } else {
+                            Err(Refusal::DoesNotDiffer {
+                                id: id.clone(),
+                                said: word.to_owned(),
+                                differ: AllOf(says.iter().map(Said::key).collect()),
+                            })
+                        }
+                    })
+                    .collect::<Result<Vec<_>>>()?
+            } else {
+                differs.pieces_of(id)
+            };
+
+            if chosen.is_empty() {
+                return Err(Refusal::NothingDiffers { id: id.clone() });
+            }
+
+            pieces.entry(placed).or_default().extend(chosen);
+        }
+
+        Ok(pieces)
+    }
+
+    fn texts_of_the_scripts(&self) -> Texts {
+        self.document
+            .scene()
+            .entities
+            .values()
+            .filter_map(|written| written.parts.get(SCRIPT)?.get(FILE)?.as_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|file| {
+                let path = self.held.leads_to(self.scene, file)?;
+                let text = files::read_to_string(&path).ok()?;
+
+                Some((file.to_owned(), [(file.to_owned(), text)].into()))
+            })
+            .collect()
+    }
+
+    fn says_what_came_of_it(&self, outcome: &Outcome) {
+        let still = outcome.still_said.iter().map(ToString::to_string);
+
+        for said in still.chain(outcome.amiss.iter().map(ToString::to_string)) {
+            self.held.messages.say(Level::WARN, said);
+        }
+    }
+
+    fn takes_back(&mut self, given: &Given<'_>) -> Result<()> {
+        for (placed, pieces) in self.those_that_differ(given)? {
+            let outcome = self.document.takes_back_what_differs(&placed, &pieces)??;
+
+            self.says_what_came_of_it(&outcome);
+        }
+
+        Ok(())
+    }
+
+    fn writes_in(&mut self, given: &Given<'_>) -> Result<()> {
+        let texts = self.texts_of_the_scripts();
+        let project = &self.held.project.folder;
+
+        for (placed, pieces) in self.those_that_differ(given)? {
+            let entered = self
+                .document
+                .writes_into_its_prefab(&placed, &pieces, &texts, project)??;
+
+            self.says_what_came_of_it(&entered.outcome);
+        }
+
+        Ok(())
+    }
+
+    fn parts_from_its_prefab(&mut self, given: &Given<'_>) -> Result<()> {
+        let texts = self.texts_of_the_scripts();
+
+        for id in self.all_there(given)? {
+            let outcome = self.document.parts_from_its_prefab(&id, &texts)?;
+
+            self.says_what_came_of_it(&outcome);
+        }
+
+        Ok(())
+    }
+
     fn makes(&mut self, does: &str, given: &Given<'_>) -> Result<Vec<Id>> {
         match does {
             ADD => self.adds(given),
@@ -573,6 +733,9 @@ impl Changing<'_> {
             SET => self.sets(given).map(|()| Vec::new()),
             REMOVE_PART => self.removes_a_part(given).map(|()| Vec::new()),
             HANG => self.hangs(given).map(|()| Vec::new()),
+            TAKE_BACK => self.takes_back(given).map(|()| Vec::new()),
+            WRITE_IN => self.writes_in(given).map(|()| Vec::new()),
+            PART_FROM_PREFAB => self.parts_from_its_prefab(given).map(|()| Vec::new()),
 
             _ => {
                 let ids = self.all_there(given)?;

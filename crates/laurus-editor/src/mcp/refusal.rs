@@ -3,7 +3,10 @@ use std::fmt;
 use laurus_scene::{Id, Wrong};
 use laurus_script::Fault;
 
-use crate::{document::Unfit, error::Error};
+use crate::{
+    document::{Unfit, Unplaced},
+    error::Error,
+};
 
 const MOST_NEAR: usize = 3;
 const MOST_COMPARED: usize = 10_000;
@@ -112,6 +115,14 @@ pub enum Refusal {
     OneEntity { does: &'static str },
     #[error("an id or a name to call it is needed")]
     NothingToCallIt,
+    #[error("nothing was done, since {unplaced}")]
+    AsItIsPlaced { unplaced: Unplaced },
+    #[error(
+        "{id} is as its prefab says: what is written in the entity that places a prefab is the scene's own"
+    )]
+    NothingDiffers { id: Id },
+    #[error("{said} of {id} is as its prefab says; what differs: {differ}")]
+    DoesNotDiffer { id: Id, said: String, differ: AllOf },
     #[error("{scene} would hold itself through {file}")]
     WouldHoldItself { scene: String, file: String },
     #[error("a scene is changed here up to {most} entities")]
@@ -192,6 +203,12 @@ pub enum Refusal {
 
 fn free(next: Option<&Id>) -> String {
     next.map_or_else(String::new, |next| format!("; {next} is free"))
+}
+
+impl From<Unplaced> for Refusal {
+    fn from(unplaced: Unplaced) -> Self {
+        Self::AsItIsPlaced { unplaced }
+    }
 }
 
 impl From<laurus_runtime::Error> for Refusal {

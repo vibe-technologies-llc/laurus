@@ -4,8 +4,8 @@ use crate::{
     aloud,
     bench::{Ask, Bench},
     commands::{
-        Command, FOLLOWS_SURFACES, INTO_THE_CALL, OUT_OF_THE_CALL, SEARCHES_IN_SCRIPTS, SET_DOWN,
-        SET_DOWN_ON_THE_SLOPE, STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
+        Command, FOLLOWS_SURFACES, GOES_BACK, INTO_THE_CALL, OUT_OF_THE_CALL, SEARCHES_IN_SCRIPTS,
+        SET_DOWN, SET_DOWN_ON_THE_SLOPE, STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
     },
     dock::workspaces::Workspace,
     document::Toward,
@@ -395,6 +395,10 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         if pressed(Modifiers::ALT, key) {
             bench.moves_the_chosen(toward);
         }
+    }
+
+    if GOES_BACK.is_possible(bench) && pressed(Modifiers::ALT, Pressed::ArrowLeft) {
+        bench.asks.push(Ask::GoBack);
     }
 
     if pressed(Modifiers::NONE, Pressed::Delete) && !bench.removes_the_chosen_key() {

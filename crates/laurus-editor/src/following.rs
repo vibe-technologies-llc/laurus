@@ -9,7 +9,7 @@ use laurus_runtime::{Folders, Opened, PrefabFiles};
 use laurus_scene::{Id, Registry, Scene};
 
 use crate::{
-    document::{Document, Told, Unfollowed},
+    document::{Document, Told, Unfollowed, that_go_at_once},
     error::{Error, Result},
     files::{Files, Kind, relative},
     versions::refuses_what_wants_a_lock,
@@ -62,6 +62,7 @@ enum Seen {
 
 struct Looking<'a> {
     registry: &'a Registry,
+    prefabs: &'a PrefabFiles,
     folders: &'a Folders,
     folder: PathBuf,
     itself: PathBuf,
@@ -203,8 +204,8 @@ impl Looking<'_> {
         mut told: Told,
         called: &[[Id; 2]],
     ) -> std::result::Result<Scene, Unfollowed> {
-        for [from, to] in called {
-            told.follows_one_called_anew(self.registry, [from, to])?;
+        for at_once in that_go_at_once(called) {
+            told.follows_those_called_anew(self.registry, at_once)?;
         }
 
         Ok(told.scene)
@@ -230,7 +231,8 @@ impl Looking<'_> {
     }
 
     fn looks_at_itself(&mut self) -> Followable<()> {
-        let mut prefabs = PrefabFiles::beside(&self.itself, self.folders);
+        let mut prefabs =
+            PrefabFiles::beside(&self.itself, self.folders).with_drafts_of(self.prefabs);
 
         let before = prefabs.looked_into(&self.itself, self.registry)?;
         let after = self.follows_all(
@@ -282,7 +284,7 @@ impl Looking<'_> {
             return Ok(Seen::PlacesNoneOfIt);
         }
 
-        let mut prefabs = PrefabFiles::beside(path, self.folders);
+        let mut prefabs = PrefabFiles::beside(path, self.folders).with_drafts_of(self.prefabs);
 
         let before = prefabs.looked_into(path, self.registry)?;
         let placed: Vec<(String, PathBuf)> = prefabs
@@ -393,6 +395,7 @@ impl Following {
         );
         let mut looking = Looking {
             registry: document.registry(),
+            prefabs: document.prefabs(),
             folders,
             folder: folder.clone(),
             itself: itself.clone(),

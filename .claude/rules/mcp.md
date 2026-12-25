@@ -36,6 +36,9 @@ signals reach it. No window, and nothing sent but down the pipe.
     what fell over 20 m is let down again. No textures are waited for (`brings_every_shape_wanted`).
   - **One `Leadsman` per call**: a `Studio` per neighbourhood took 78 s for 100 things against 2.6.
 - What others wrote is taken up first (`takes_up_what_was_written_elsewhere`); nothing is written before `save_scene`.
+- **Prefabs are three more things `change_scene` does and no tool** (`take_back`, `write_in`, `part_from_prefab`); `read_entities`
+  tells what differs, by keys that `differences` takes back. What a prefab is given is written by `save_scene`. Scripts that
+  still say an old id come as warnings.
 - After an id change other scenes still name, `save_scene` is refused until `elsewhere` says `rename` or `leave`
   (`Following`). Saved games are the person's; none is written.
 - **What is seen and played is what is edited**, saved or not. Stage and device are dropped after two idle minutes,

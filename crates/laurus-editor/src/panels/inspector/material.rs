@@ -311,6 +311,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
                 let by = GivenBy {
                     worn: None,
                     moment: None,
+                    origin: None,
                 };
 
                 outcome = fields(ui, &shown, (bench, by), None);

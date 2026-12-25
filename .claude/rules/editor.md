@@ -41,6 +41,23 @@ paths:
   one comes from a prefab, one acts on its own parent (`ACTS_ON_WHAT_IT_HANGS_FROM`), a name could not be said, or the scene
   would read another file by the new name. `Placing` cuts a scene into regions (`regions.md`).
 - What is saved is folded back into prefabs by the runtime's `PrefabFiles`, which opened it.
+- **What differs from a prefab is taken back, written in or parted from** (`document/placed.rs`), each one deed, refused with why
+  (`Unplaced`). All speak to the file this scene places, never one further in, since that is where the scene says it (`scene.md`).
+  - *Taken back* (`takes_back_what_differs`): the pieces leave the folded scene, which is laid out again, so nothing is left of
+    them. An added entity goes with all below it; another `from` goes with what was said inside it.
+  - *Written in* (`writes_into_its_prefab`) **is a draft** (`PrefabDrafts`), as a material's change is: other places show it at
+    once, its file is written with the scene's save, and before that nothing is on disk. So undo is undo: after a save it makes
+    the next save write the file back. The file is read again first and once more at the save, and what others changed is kept.
+    Names are said as the prefab would say them. Refused: a name, parent or order outside the prefab, a file of a pack, outside
+    the project or that does not read, a stray, and whatever would not look the same here after (`WouldLookOtherwise`).
+  - *Parted* (`parts_from_its_prefab`): `gate/flame` becomes `gate-flame`, or the next free; prefabs inside it stay prefabs. All
+    that names one follows as a new id does, cutscenes, saves and other scenes included. One inside another is refused with the outer to part
+    from first; a region too, since it has to be a file (`regions.md`). Strays go, and are told.
+- **`Bench::differed` remembers what differs by when its place was last touched** (`touched_at`), so dragging one thing reckons
+  no other; the tree asks only for rows that are seen.
+- **A prefab is opened as the document** (`Ask::GoInto`, unsaved work asked about first), at what was chosen inside it.
+  `came_from` stacks the scenes and what was chosen there, for *Back* (`Ask::GoBack`, Alt+Left); opening any other scene clears it.
+  A pack's is not opened, since it could not be saved.
 - **A drawn picture is of the document** (`Pictures`): deeds hold it whole before and after (pages are shared, deeds bounded by
   unshared bytes). `draw` in one `edit` makes one deed. `Stage::shapes` gets it once a frame, not in play. `revision` does not
   count it, or lists would be rebuilt at every dab.
@@ -349,6 +366,7 @@ Whatever is carried is one `Load` (`dragging.rs`).
 - View: a file is placed; on a surface a picture is a decal (`decals.md`), on nothing interface; a material is worn
   (`materials.md`); a sky sets `[sky]` `picture` wherever dropped (`sets_the_sky`), and the tree refuses it. A video on a tree row
   is a sheet.
+- **The tree marks by shape**: a pencil for what differs from its prefab, a plus for what was added to it.
 - Tree: rows take children, their top and bottom quarters siblings; the scene row and empty room the root. Alt+Up and Down move
   among siblings; search results order by id. World place is kept, Shift keeps the written place. A cycle is refused. Held rows
   open (`OPENS_AFTER`), list scrolls (`POINTS_A_SECOND_IT_SCROLLS`).

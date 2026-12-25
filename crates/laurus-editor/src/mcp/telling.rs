@@ -5,10 +5,10 @@ use std::{
 
 use laurus_runtime::{Found, Rehearsed, Uses, Where};
 use laurus_scene::{
-    Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry, Scene,
-    Standing, View, Written,
+    Differs, Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry,
+    Said, Scene, Standing, View, Written,
 };
-use laurus_script::Said;
+use laurus_script::Said as Kept;
 use serde_json::{Map, Value, json};
 use toml::Table;
 
@@ -20,11 +20,19 @@ use super::{
     stories::{self, Format},
     values,
 };
-use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
+use crate::{
+    document::{PARTS_OF_THE_WHOLE, WhatDiffers},
+    files::Kind,
+    log::Message,
+};
 
 pub const MOST_LETTERS_OF_A_TEXT: usize = 2000;
 
 const A_FILE: &str = "a file of the project, which model.wears names";
+const DIFFERS_INSIDE: &str = "differs_from_its_prefab";
+const ADDED_TO: &str = "added_to";
+const THE_PREFAB_SAYS_INSTEAD: &str = "its_prefab_says_instead";
+const MOST_DIFFERING_TOLD: usize = 200;
 const MOST_VIEWS: usize = 50;
 const MOST_CASES_TOLD: usize = 200;
 const MOST_LINES_SAID_BY_A_CASE: usize = 20;
@@ -180,7 +188,7 @@ pub fn stands(standing: &Standing) -> Value {
     Value::Object(all)
 }
 
-pub fn kept(keeps: &BTreeMap<String, Said>) -> Value {
+pub fn kept(keeps: &BTreeMap<String, Kept>) -> Value {
     Value::Object(
         keeps
             .iter()
@@ -265,6 +273,92 @@ pub fn said(error: &dyn Error) -> String {
     said
 }
 
+fn what_differs_inside(differs: &WhatDiffers) -> Value {
+    let otherwise: Map<String, Value> = differs
+        .differing
+        .iter()
+        .take(MOST_DIFFERING_TOLD)
+        .map(|(id, differs)| {
+            let said = differs.says().iter().map(Said::key).collect();
+
+            (id.to_string(), said)
+        })
+        .collect();
+    let added: Vec<&str> = differs
+        .added
+        .iter()
+        .take(MOST_DIFFERING_TOLD)
+        .map(Id::as_str)
+        .collect();
+
+    let left_out = differs.differing.len() + differs.added.len() - otherwise.len() - added.len();
+
+    let mut told = json!({ "entities": otherwise, "added": added });
+
+    if left_out > 0 {
+        told["more_not_told"] = Value::from(left_out);
+    }
+
+    told
+}
+
+fn said_by_the_prefab(differs: &Differs) -> Value {
+    let says = |said: &Said| {
+        let prefab = differs.said.as_ref()?;
+
+        match said {
+            Said::Name => prefab.name.clone().map(Value::from),
+            Said::From => prefab.from.clone().map(Value::from),
+            Said::Parent => prefab.parent.as_ref().map(|id| Value::from(id.as_str())),
+            Said::Order => prefab.order.as_ref().map(|id| Value::from(id.as_str())),
+            Said::Gone => Some(Value::from(false)),
+
+            Said::Part { part } => prefab
+                .parts
+                .get(part)
+                .map(|table| Value::Object(fields(table, false))),
+
+            Said::Field { part, field } => prefab
+                .parts
+                .get(part)
+                .and_then(|table| table.get(field))
+                .map(|value| as_json(value, false)),
+        }
+    };
+
+    differs
+        .says()
+        .iter()
+        .map(|said| (said.key(), says(said).unwrap_or(Value::Null)))
+        .collect::<Map<_, _>>()
+        .into()
+}
+
+fn of_its_prefab(open: &Open, id: &Id) -> Result<Option<(&'static str, Value)>> {
+    let document = &open.document;
+    let Some(placed) = document.placed_about(id) else {
+        return Ok(None);
+    };
+
+    if placed == *id {
+        let differs = document
+            .what_differs(&placed)?
+            .filter(|differs| !differs.is_nothing());
+
+        return Ok(differs.map(|differs| (DIFFERS_INSIDE, what_differs_inside(&differs))));
+    }
+
+    if !id.is_in(&placed) {
+        return Ok(Some((ADDED_TO, Value::from(placed.as_str()))));
+    }
+
+    let differing = document.differing(&placed, Some(id))?;
+
+    Ok(differing
+        .get(id)
+        .map(|differs| (THE_PREFAB_SAYS_INSTEAD, said_by_the_prefab(differs))))
+}
+
 pub fn entities(open: &Open, ids: &BTreeSet<Id>, is_whole: bool) -> Result<Vec<Value>> {
     ids.iter()
         .map(|id| {
@@ -273,6 +367,10 @@ pub fn entities(open: &Open, ids: &BTreeSet<Id>, is_whole: bool) -> Result<Vec<V
 
             if written.parent.is_some() {
                 told["stands_in_the_scene"] = stands(&open.document.standing(id));
+            }
+
+            if let Some((key, differs)) = of_its_prefab(open, id)? {
+                told[key] = differs;
             }
 
             Ok(told)

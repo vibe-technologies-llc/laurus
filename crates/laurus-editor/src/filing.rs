@@ -250,6 +250,19 @@ impl Shelves {
             return Err(Refused::IsOpen);
         }
 
+        let written_in = document.changed_prefabs();
+
+        if written_in
+            .iter()
+            .any(|drafted| drafted.stands.path.starts_with(&moved[0]))
+        {
+            return Err(Refused::PlacedHere);
+        }
+
+        for Drafted { stands, says } in &written_in {
+            self.is_not_named_by(&stands.path, says, &moved)?;
+        }
+
         let mut names = BTreeMap::new();
         let scene = document.scene();
         let written = scene.entities.values();

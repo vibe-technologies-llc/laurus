@@ -24,7 +24,7 @@ const NEEDS_A_DEVICE_TIME_OR_THE_DISK: [&str; 5] =
     ["capture", "play", "cook", "save_scene", "set_down"];
 const YARD: &str = "yard.toml";
 const STREET: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\n\n[entities.post]\nname = \"Post\"\nplace.at = [1.0, 0.0, 0.0]\n\n[entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 3.0, 0.0]\nlamp.lumens = 900.0\nscript = { file = \"lamp.rhai\", speed = 2.0 }\n";
-const WORDS: [&str; 63] = [
+const WORDS: [&str; 68] = [
     "\"jsonrpc\":\"2.0\"",
     "\"id\"",
     "\"method\"",
@@ -50,6 +50,11 @@ const WORDS: [&str; 63] = [
     "{\"do\":\"remove_part\",\"entities\":[\"lamp\"],\"part\":\"lamp\"}",
     "{\"do\":\"set\",\"parts\":{\"fog\":{}}}",
     "{\"do\":\"set\",\"entities\":[\"yard/tree\"],\"parts\":{\"place\":{\"scale\":2}}}",
+    "{\"do\":\"take_back\",\"entities\":[\"b\"]}",
+    "{\"do\":\"take_back\",\"entities\":[\"yard/tree\"],\"differences\":[\"place.scale\"]}",
+    "{\"do\":\"write_in\",\"entities\":[\"yard\"]}",
+    "{\"do\":\"part_from_prefab\",\"entities\":[\"yard\"]}",
+    "\"differences\"",
     "\"do\"",
     "\"set\"",
     "\"entities\"",
@@ -150,7 +155,11 @@ fn seeds() -> Vec<String> {
         { "do": "add", "id": "stone", "name": "Stone", "under": "post", "parts": { "place": { "at": [1, 2, 3] } } },
         { "do": "place", "file": YARD, "id": "yard", "parts": { "place": { "bearing": 90 } } },
         { "do": "set", "entities": ["yard/tree"], "parts": { "place": { "scale": 3 } } },
+        { "do": "take_back", "entities": ["yard/tree"], "differences": ["place.scale"] },
+        { "do": "set", "entities": ["yard/tree"], "parts": { "place": { "scale": 2 } } },
         { "do": "duplicate", "entities": ["yard", "stone"] },
+        { "do": "write_in", "entities": ["yard"] },
+        { "do": "part_from_prefab", "entities": ["yard"] },
         { "do": "hang", "entities": ["stone"] },
         { "do": "hang", "entities": ["stone"], "before": "post" },
         { "do": "rename", "entities": ["post"], "id": "pole", "name": "Pole" },

@@ -6,6 +6,8 @@ mod cutting;
 mod own;
 mod own_files;
 mod pictures;
+mod placed;
+mod prefab_drafts;
 mod standing_in;
 mod to_a_model;
 mod to_an_effect;
@@ -36,11 +38,12 @@ use laurus_scene::{
 pub use self::{
     among::{Among, Toward},
     beside::{Beside, Hung},
-    calling::{StillSaid, Told, Unfit, Unfollowed, called_anew},
+    calling::{StillSaid, Told, Unfit, Unfollowed, called_anew, that_go_at_once},
     clips::Reclipped,
     cutting::{Grid, Refusal, around},
     own_files::{Drafted, OwnFile, Stands},
     pictures::Drawn,
+    placed::{Outcome, Unplaced, WhatDiffers},
     standing_in::{Placing, Texts},
     to_a_model::Taken,
     to_an_effect::Forgone,
@@ -52,6 +55,8 @@ use self::{
     own::{Own, OwnBefore, OwnSides},
     own_files::Drafts,
     pictures::{Pictures, Sides},
+    placed::Touched,
+    prefab_drafts::{Merged, PrefabDrafts, PrefabSides},
 };
 use crate::{
     error::{Error, Result},
@@ -99,6 +104,7 @@ struct Deed {
     pictures: BTreeMap<String, Sides>,
     clips: BTreeMap<String, ClipSides>,
     own: OwnSides,
+    prefabs: PrefabSides,
     packs: Option<Packs>,
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
@@ -116,6 +122,7 @@ struct Difference {
     pictures: BTreeMap<String, Sides>,
     clips: BTreeMap<String, ClipSides>,
     own: OwnSides,
+    prefabs: PrefabSides,
     packs: Option<Packs>,
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
@@ -131,6 +138,7 @@ pub struct Kept {
     pub shared: Vec<Drafted<SharedFile>>,
     pub stories: Vec<Drafted<StoryFile>>,
     pub casts: Vec<Drafted<CastFile>>,
+    pub prefabs: Vec<Drafted<String>>,
     pub called: Vec<[Id; 2]>,
 }
 
@@ -154,10 +162,12 @@ pub struct Document {
     registry: Registry,
     scene: Scene,
     as_saved: Scene,
+    as_saved_by: PrefabFiles,
     on_disk: Option<u64>,
     pictures: Pictures,
     clips: Clips,
     own: Own,
+    prefab_drafts: PrefabDrafts,
     files_called: Vec<[String; 2]>,
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
@@ -174,6 +184,7 @@ pub struct Document {
     bottom: u64,
     saved: u64,
     revision: u64,
+    touched: Touched,
     to_save_again: bool,
     path_before_saving_as: Option<PathBuf>,
 }
@@ -182,7 +193,7 @@ pub struct Editing<'a> {
     scene: &'a mut Scene,
     before: BTreeMap<Id, Option<Written>>,
     strays_before: BTreeMap<Id, Option<Written>>,
-    called: Option<[Id; 2]>,
+    called: Vec<[Id; 2]>,
     whole_before: Option<Parts>,
     pictures: &'a mut Pictures,
     pictures_before: BTreeMap<String, Arc<Heights>>,
@@ -190,6 +201,8 @@ pub struct Editing<'a> {
     clips_before: BTreeMap<String, Option<Arc<MadeClip>>>,
     own: &'a mut Own,
     own_before: OwnBefore,
+    prefab_drafts: &'a mut PrefabDrafts,
+    prefabs_before: BTreeMap<PathBuf, Arc<Scene>>,
 }
 
 impl Editing<'_> {
@@ -245,6 +258,12 @@ impl Editing<'_> {
         }
     }
 
+    fn has_a_prefab_say(&mut self, path: &Path, says: &Arc<Scene>) {
+        if let Some(before) = self.prefab_drafts.becomes(path, says) {
+            self.prefabs_before.entry(path.to_owned()).or_insert(before);
+        }
+    }
+
     pub fn has_a_material_say(&mut self, file: &str, material: &MaterialFile) {
         self.own_before.material(self.own, file, material);
     }
@@ -277,7 +296,10 @@ impl Difference {
     }
 
     fn is_of_the_scene(&self) -> bool {
-        !self.entities.is_empty() || !self.strays.is_empty() || self.whole.is_some()
+        !self.entities.is_empty()
+            || !self.strays.is_empty()
+            || self.whole.is_some()
+            || !self.prefabs.is_empty()
     }
 }
 
@@ -291,6 +313,7 @@ impl From<Deed> for Difference {
             pictures: deed.pictures,
             clips: deed.clips,
             own: deed.own,
+            prefabs: deed.prefabs,
             packs: deed.packs,
             moved: deed.moved,
             files_called: deed.files_called,
@@ -300,7 +323,14 @@ impl From<Deed> for Difference {
 
 impl Deed {
     fn size(&self) -> usize {
-        self.entities.len() + self.strays.len() + self.clips.len() + self.own.len() + 1
+        let written_in: usize = self
+            .prefabs
+            .values()
+            .flatten()
+            .map(|scene| scene.entities.len())
+            .sum();
+
+        self.entities.len() + self.strays.len() + self.clips.len() + self.own.len() + written_in + 1
     }
 
     fn goes_on_with(&mut self, number: u64, difference: Difference) {
@@ -343,6 +373,13 @@ impl Deed {
 
         self.own.goes_on_with(difference.own);
 
+        for (path, [before, after]) in difference.prefabs {
+            self.prefabs
+                .entry(path)
+                .and_modify(|sides| sides[1].clone_from(&after))
+                .or_insert([before, after]);
+        }
+
         if let Some([before, after]) = difference.packs {
             match &mut self.packs {
                 Some(sides) => sides[1] = after,
@@ -360,6 +397,7 @@ impl Deed {
 
         self.clips.retain(|_, [before, after]| before != after);
         self.own.leaves_out_what_came_back();
+        self.prefabs.retain(|_, [before, after]| before != after);
         self.whole.take_if(|[before, after]| before == after);
         self.packs.take_if(|[before, after]| before == after);
     }
@@ -371,6 +409,7 @@ impl Deed {
             && self.pictures.is_empty()
             && self.clips.is_empty()
             && self.own.is_empty()
+            && self.prefabs.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -395,6 +434,7 @@ impl Document {
         Self {
             serial: SERIALS.fetch_add(1, Ordering::Relaxed),
             path: path.to_owned(),
+            as_saved_by: prefabs.clone(),
             prefabs,
             registry,
             as_saved: scene.clone(),
@@ -402,6 +442,7 @@ impl Document {
             pictures: Pictures::default(),
             clips: Clips::default(),
             own: Own::default(),
+            prefab_drafts: PrefabDrafts::default(),
             files_called: Vec::new(),
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
@@ -419,6 +460,7 @@ impl Document {
             bottom: 0,
             saved: 0,
             revision: 0,
+            touched: Touched::default(),
             to_save_again: false,
             path_before_saving_as: None,
         }
@@ -470,6 +512,7 @@ impl Document {
             || self.pictures.are_changed_from_what_is_written()
             || self.clips.are_changed()
             || self.own.are_changed()
+            || self.prefab_drafts.are_changed()
     }
 
     pub fn clip(&self, file: &str) -> Option<&Arc<MadeClip>> {
@@ -874,7 +917,7 @@ impl Document {
             scene: &mut self.scene,
             before: BTreeMap::new(),
             strays_before: BTreeMap::new(),
-            called: None,
+            called: Vec::new(),
             whole_before: None,
             pictures: &mut self.pictures,
             pictures_before: BTreeMap::new(),
@@ -882,6 +925,8 @@ impl Document {
             clips_before: BTreeMap::new(),
             own: &mut self.own,
             own_before: OwnBefore::default(),
+            prefab_drafts: &mut self.prefab_drafts,
+            prefabs_before: BTreeMap::new(),
         };
 
         let said = with(&mut editing);
@@ -893,10 +938,10 @@ impl Document {
             pictures_before,
             clips_before,
             own_before,
+            prefabs_before,
             ..
         } = editing;
 
-        let called = Vec::from_iter(called);
         let entities = changed_since(before, &self.scene.entities);
         let strays = changed_since(strays_before, &self.scene.strays);
         let whole = whole_before
@@ -911,6 +956,7 @@ impl Document {
             pictures: self.pictures.changed_since(pictures_before),
             clips: self.clips.changed_since(clips_before),
             own: self.own.changed_since(own_before),
+            prefabs: self.prefab_drafts.changed_since(prefabs_before),
             packs: None,
             moved: moved.iter().map(|(moved, _)| (*moved).clone()).collect(),
             files_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
@@ -918,6 +964,10 @@ impl Document {
 
         if !difference.is_nothing() {
             self.revision += u64::from(difference.is_of_the_scene());
+            self.touched.are(
+                difference.entities.keys().chain(difference.strays.keys()),
+                self.revision,
+            );
             self.changed.touches(
                 difference.entities.keys().cloned(),
                 self.takes_from_the_game,
@@ -927,6 +977,7 @@ impl Document {
                 self.changed.touches_the_whole(self.takes_from_the_game);
             }
 
+            self.follows_its_drafts(difference.prefabs.keys());
             self.are_called_anew(difference.called.iter().cloned());
             self.did(named, hand, difference);
             self.forgets_what_was_undone();
@@ -1027,6 +1078,7 @@ impl Document {
                 pictures: difference.pictures,
                 clips: difference.clips,
                 own: difference.own,
+                prefabs: difference.prefabs,
                 packs: difference.packs,
                 moved: difference.moved,
                 files_called: difference.files_called,
@@ -1069,8 +1121,16 @@ impl Document {
     }
 
     fn goes_to(&mut self, deed: &Deed, after: bool) {
-        self.revision +=
-            u64::from(!deed.entities.is_empty() || !deed.strays.is_empty() || deed.whole.is_some());
+        self.revision += u64::from(
+            !deed.entities.is_empty()
+                || !deed.strays.is_empty()
+                || deed.whole.is_some()
+                || !deed.prefabs.is_empty(),
+        );
+        self.touched.are(
+            deed.entities.keys().chain(deed.strays.keys()),
+            self.revision,
+        );
 
         for (file, sides) in &deed.pictures {
             self.pictures.becomes(file, &sides[usize::from(after)]);
@@ -1090,6 +1150,12 @@ impl Document {
         }
 
         self.own.goes_to(&deed.own, after);
+
+        for (path, sides) in &deed.prefabs {
+            self.prefab_drafts.becomes(path, &sides[usize::from(after)]);
+        }
+
+        self.follows_its_drafts(deed.prefabs.keys());
 
         if after {
             self.files_are_called(&deed.files_called);
@@ -1144,6 +1210,30 @@ impl Document {
                     .rev()
                     .map(|[from, to]| [to.clone(), from.clone()]),
             );
+        }
+    }
+
+    fn follows_its_drafts<'a>(&mut self, paths: impl IntoIterator<Item = &'a PathBuf>) {
+        for path in paths {
+            let Some(says) = self.prefab_drafts.now(path) else {
+                continue;
+            };
+
+            self.touched.all = self.revision;
+
+            self.prefabs
+                .says_instead(path, says, self.prefab_drafts.is_changed(path));
+
+            let named = self.prefabs.named_at(path);
+            let placed = self.scene.entities.iter().filter(|(_, written)| {
+                written
+                    .from
+                    .as_ref()
+                    .is_some_and(|from| named.contains(from))
+            });
+
+            self.changed
+                .touches(placed.map(|(id, _)| id.clone()), false);
         }
     }
 
@@ -1220,6 +1310,10 @@ impl Document {
         self.follows_its_clips()?;
         self.takes_up_its_own_files_written_elsewhere()?;
 
+        if self.prefab_drafts.were_written_elsewhere() {
+            self.follows_its_scenes(&self.prefabs.written_again())?;
+        }
+
         let scene = &self.scene;
 
         for drawn in self.pictures.changed(|file| is_named_in(scene, file)) {
@@ -1232,6 +1326,7 @@ impl Document {
             refuses_what_wants_a_lock(&stands.path)?;
         }
 
+        self.prefab_drafts.may_be_written()?;
         refuses_what_wants_a_lock(&self.path)?;
 
         if self
@@ -1247,6 +1342,11 @@ impl Document {
     fn writes_the_scene(&mut self) -> Result<()> {
         self.clips.write()?;
         self.own.write()?;
+
+        for path in self.prefab_drafts.write(&self.registry)? {
+            self.prefabs.was_written(&path);
+        }
+
         self.prefabs
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
@@ -1257,6 +1357,7 @@ impl Document {
         self.saved = self.now();
         self.called_since_saved.clear();
         self.as_saved.clone_from(&self.scene);
+        self.as_saved_by = self.prefabs.clone();
         self.on_disk = what_is_at(&self.path);
         self.path_before_saving_as = None;
 
@@ -1359,13 +1460,25 @@ impl Document {
 
         self.to_follow.extend(files.iter().cloned());
 
+        let merged = self
+            .prefab_drafts
+            .merged_with_what_was_written_elsewhere(&self.prefabs, &self.registry)?;
+
+        for (path, _) in merged.says() {
+            self.to_follow.extend(self.prefabs.named_at(path));
+        }
+
         let mut prefabs = self.prefabs.without(&self.to_follow);
+
+        for (path, says) in merged.says() {
+            prefabs.says_instead(path, says, true);
+        }
 
         let mut scene = prefabs
             .unfolded_anew(&self.scene, &self.prefabs, &self.registry)
             .map_err(runtime)?;
         let mut as_saved = prefabs
-            .unfolded_anew(&self.as_saved, &self.prefabs, &self.registry)
+            .unfolded_anew(&self.as_saved, &self.as_saved_by, &self.registry)
             .map_err(runtime)?;
 
         if is_written_elsewhere {
@@ -1388,8 +1501,12 @@ impl Document {
 
         self.prefabs = prefabs;
         self.as_saved = as_saved;
+        self.as_saved_by = self.prefabs.clone();
         self.remembers_what_was_called_otherwise();
-        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, &Kept::default());
+        self.prefab_drafts.holds_what_was_merged(&merged);
+        self.touched.all = self.revision + 1;
+        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, &Kept::default(), &merged);
+        self.follows_its_drafts(&merged.paths());
 
         if is_saved {
             self.saved = self.now();
@@ -1412,6 +1529,7 @@ impl Document {
             casts,
             ..
         }: &Kept,
+        drafts: &Merged,
     ) {
         self.scene.strays = scene.strays;
         self.edit(named, None, |editing| {
@@ -1460,7 +1578,15 @@ impl Document {
             for Drafted { stands, says } in shared {
                 editing.has_shared_values_say(&stands.file, says);
             }
+
+            for (path, says) in drafts.says() {
+                editing.has_a_prefab_say(path, says);
+            }
         });
+    }
+
+    pub fn changed_prefabs(&self) -> Vec<Drafted<String>> {
+        self.prefab_drafts.changed(&self.registry)
     }
 
     pub fn changed_clips(&self) -> Vec<Reclipped> {
@@ -1506,6 +1632,18 @@ impl Document {
     }
 
     pub fn takes_up(&mut self, kept: &Kept) -> Result<()> {
+        let drafts = self.prefab_drafts.left(
+            kept.prefabs
+                .iter()
+                .filter(|drafted| self.may_be_written_in(&drafted.stands)),
+            &self.prefabs,
+            &self.registry,
+        )?;
+
+        for (path, says) in drafts.says() {
+            self.prefabs.says_instead(path, says, true);
+        }
+
         let scene = self
             .prefabs
             .pasted(&kept.text, &self.registry)
@@ -1541,7 +1679,8 @@ impl Document {
             self.own.casts.takes_up(drafted)?;
         }
 
-        self.becomes("take up what was not saved", scene, kept);
+        self.prefab_drafts.takes_up(&drafts);
+        self.becomes("take up what was not saved", scene, kept, &drafts);
 
         if let Some(taken_up) = self.done.back_mut() {
             taken_up.called.clone_from(&kept.called);
@@ -2055,7 +2194,7 @@ impl Document {
 
     pub fn calls(&mut self, id: &Id, anew: &Id) -> usize {
         let renaming = Calling::of(&self.scene, &self.registry, id, anew)
-            .everywhere([id.clone(), anew.clone()]);
+            .everywhere(vec![[id.clone(), anew.clone()]]);
         let follow = renaming.others_that_follow();
 
         let called = |held: Id| called_anew(&held, [id, anew]).unwrap_or(held);

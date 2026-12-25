@@ -173,6 +173,16 @@ fn talk() -> Drafted<StoryFile> {
     }
 }
 
+fn a_prefab() -> Drafted<String> {
+    Drafted {
+        stands: Stands {
+            file: "gate.toml".to_owned(),
+            path: Path::new("/somewhere/gate.toml").to_owned(),
+        },
+        says: "laurus = \"scene\"\nversion = 1\n".to_owned(),
+    }
+}
+
 fn people() -> Drafted<CastFile> {
     Drafted {
         stands: Stands {
@@ -241,6 +251,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 shared: &[weather()],
                 stories: &[talk()],
                 casts: &[people()],
+                prefabs: &[a_prefab()],
             },
             &called,
         ),
@@ -285,6 +296,12 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                     && drafted.stands.path.ends_with(&drafted.stands.file)
             }));
 
+            assert!(kept.prefabs.iter().all(|drafted| {
+                stays_within(Path::new(&drafted.stands.file))
+                    && drafted.stands.path.is_absolute()
+                    && drafted.stands.path.ends_with(&drafted.stands.file)
+            }));
+
             let besides: Vec<Beside> = kept
                 .pictures
                 .iter()
@@ -308,6 +325,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                         shared: &kept.shared,
                         stories: &kept.stories,
                         casts: &kept.casts,
+                        prefabs: &kept.prefabs,
                     },
                     &kept.called,
                 ),

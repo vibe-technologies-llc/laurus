@@ -1,10 +1,13 @@
 use std::{env, fs, path::PathBuf, process};
 
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
-use laurus_scene::{Id, Registry, Scene};
+use laurus_scene::{Id, Piece, Registry, Scene};
 
 use super::Following;
-use crate::{document::Document, error::Error};
+use crate::{
+    document::{Document, Texts},
+    error::Error,
+};
 
 const PROJECT: &str = "laurus = \"project\"\nversion = 1\n\nname = \"Huts\"\n";
 const HUT: &str = "laurus = \"scene\"
@@ -105,7 +108,11 @@ impl Village {
     }
 
     pub(super) fn hut(&self) -> Document {
-        let path = self.folder.join("hut.toml");
+        self.opened("hut.toml")
+    }
+
+    fn opened(&self, file: &str) -> Document {
+        let path = self.folder.join(file);
         let mut prefabs = PrefabFiles::beside(&path, &self.folders);
 
         let scene = prefabs.opened(&path, &self.registry).expect("a scene");
@@ -380,4 +387,77 @@ lamp = { lumens = 3.0 }
             .replace("outer/lamp", "outer/lantern")
             .replace("lantern/lamp", "lantern/lantern")
     );
+}
+
+fn is_followed(village: &Village, document: &mut Document) {
+    let following = village.following(document);
+
+    assert_eq!(following.left, []);
+
+    document.save().expect("a save");
+
+    for follows in &following.follows {
+        follows.is_written().expect("it is written");
+    }
+}
+
+fn looks_at(scene: &Scene) -> Option<&str> {
+    scene.entities[&id("eyes")].parts["gaze"]["at"].as_str()
+}
+
+#[test]
+fn what_parted_from_its_prefab_is_followed_into_a_scene_that_names_something_inside_it() {
+    let village = Village::of("parted", &[("street.toml", STREET), ("town.toml", TOWN)]);
+    let before = village.unfolded("town.toml");
+    let mut document = village.opened("street.toml");
+
+    for placed in ["first", "second"] {
+        document
+            .parts_from_its_prefab(&id(placed), &Texts::new())
+            .expect("it parts");
+    }
+
+    is_followed(&village, &mut document);
+
+    let town = village.unfolded("town.toml");
+
+    assert!(town.strays.is_empty(), "{:?}", town.strays);
+    assert_eq!(looks_at(&town), Some("street/first-lamp"));
+    assert_eq!(town.entities.len(), before.entities.len());
+    assert!(town.entities.contains_key(&id("street/second-shelf")));
+    assert!(!town.entities.contains_key(&id("street/second-lamp")));
+}
+
+#[test]
+fn what_went_into_a_prefab_is_followed_into_a_scene_that_names_it() {
+    let town = TOWN.replace(
+        "street/first/lamp",
+        "street/guard\"\n[entities.\"street/guard\"]\nname = \"The guard",
+    );
+    let street = STREET.replace("at = \"second/lamp\"", "at = \"first/shelf\"");
+
+    let village = Village::of("entered", &[("street.toml", &street), ("town.toml", &town)]);
+    let mut document = village.opened("street.toml");
+
+    document
+        .writes_into_its_prefab(
+            &id("first"),
+            &[Piece::Entity(id("guard"))],
+            &Texts::new(),
+            &village.folder,
+        )
+        .expect("the files are read")
+        .expect("it goes in");
+
+    is_followed(&village, &mut document);
+
+    let town = village.unfolded("town.toml");
+
+    assert!(town.strays.is_empty(), "{:?}", town.strays);
+    assert_eq!(looks_at(&town), Some("street/first/guard"));
+    assert_eq!(
+        town.entities[&id("street/first/guard")].name.as_deref(),
+        Some("The guard")
+    );
+    assert!(!town.entities.contains_key(&id("street/second/guard")));
 }

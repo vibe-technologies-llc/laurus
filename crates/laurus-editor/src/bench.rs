@@ -17,8 +17,8 @@ use laurus_runtime::{
     Where, drafts_by_nodes, facing_out, material_among,
 };
 use laurus_scene::{
-    Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Place, Registry, Resolved,
-    Sprite, Standing, Value, Written, ecs::world::World,
+    Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place, Registry,
+    Resolved, Sprite, Standing, Value, Written, ecs::world::World,
 };
 use laurus_script::Onward;
 use tracing::Level;
@@ -52,6 +52,7 @@ use crate::{
         variables::Variables,
         viewport::bounds_of,
     },
+    placed::{Differed, GoesInto, Stood},
     rooms::Rooms,
     scripts::{Scripts, across::Replacing},
     setting_down::Leans,
@@ -187,6 +188,13 @@ pub enum Ask {
         of: BTreeSet<Id>,
         into: Option<String>,
     },
+    GoInto(Box<GoesInto>),
+    GoBack,
+    WriteIntoItsPrefab {
+        placed: Id,
+        pieces: Vec<Piece>,
+    },
+    PartFromItsPrefab(Id),
     MakeAnEffectOf(Id),
     PlayAnEffectInstead(Id),
 }
@@ -275,6 +283,8 @@ pub struct Bench {
     pub trash: Trash,
     pub files_worked_in: Vec<String>,
     pub chooses_once_open: Option<(PathBuf, Id)>,
+    pub came_from: Vec<Stood>,
+    pub differed: Differed,
     pub fetching: Fetching,
     pub versions: Versions,
     pub answers_git_at_once: bool,
@@ -377,6 +387,8 @@ impl Bench {
             trash: Trash::beside(&folders.upscalers),
             files_worked_in: Vec::new(),
             chooses_once_open: None,
+            came_from: Vec::new(),
+            differed: Differed::default(),
             document: None,
             project: None,
             chosen: BTreeSet::new(),

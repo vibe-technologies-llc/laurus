@@ -9,6 +9,7 @@ use laurus_script::quoted_in;
 use super::Editing;
 
 const WITHIN: char = '/';
+const FLAT: &str = "-";
 static NONE: BTreeSet<Id> = BTreeSet::new();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,11 +38,16 @@ pub struct StillSaid {
     pub meant: Id,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, Default)]
+pub struct Pairs {
+    anew: BTreeMap<Id, Id>,
+    before: BTreeMap<Id, Id>,
+}
+
 enum Change<'a> {
     Another {
-        from: &'a Id,
-        to: &'a Id,
+        pairs: Pairs,
+        parts: Option<&'a Id>,
     },
     Within {
         placed: &'a Id,
@@ -82,7 +88,7 @@ struct Renamed {
 }
 
 pub struct Renaming {
-    called: [Id; 2],
+    called: Vec<[Id; 2]>,
     entities: Vec<Renamed>,
     strays: Vec<Renamed>,
     whole: Option<Parts>,
@@ -151,6 +157,85 @@ pub fn called_anew(id: &Id, [from, to]: [&Id; 2]) -> Option<Id> {
     (id == from || id.is_in(from))
         .then(|| id.moved(from, to))
         .flatten()
+}
+
+fn called_in(pairs: &BTreeMap<Id, Id>, id: &Id) -> Option<Id> {
+    if pairs.len() == 1 {
+        return pairs
+            .iter()
+            .next()
+            .and_then(|(from, to)| called_anew(id, [from, to]));
+    }
+
+    iter::once(id.clone())
+        .chain(id.around())
+        .find_map(|outer| id.moved(&outer, pairs.get(&outer)?))
+}
+
+fn is_or_holds_any(ids: &BTreeSet<&Id>, outer: &Id) -> bool {
+    ids.range::<Id, _>(outer..)
+        .next()
+        .is_some_and(|id| *id == outer || id.is_in(outer))
+}
+
+pub fn that_go_at_once<'a>(called: &'a [[Id; 2]]) -> Vec<&'a [[Id; 2]]> {
+    let mut runs = Vec::new();
+    let mut rest = called;
+
+    while !rest.is_empty() {
+        let mut held: BTreeSet<&'a Id> = BTreeSet::new();
+        let mut length = 0;
+
+        for pair in rest {
+            let is_of_one_before = pair.iter().any(|id| {
+                is_or_holds_any(&held, id) || id.around().any(|outer| held.contains(&outer))
+            });
+
+            if is_of_one_before {
+                break;
+            }
+
+            held.extend(pair);
+            length += 1;
+        }
+
+        let (run, left) = rest.split_at(length.max(1));
+
+        runs.push(run);
+        rest = left;
+    }
+
+    runs
+}
+
+impl Pairs {
+    pub fn of(called: &[[Id; 2]]) -> Self {
+        Self {
+            anew: called
+                .iter()
+                .map(|[from, to]| (from.clone(), to.clone()))
+                .collect(),
+            before: called
+                .iter()
+                .map(|[from, to]| (to.clone(), from.clone()))
+                .collect(),
+        }
+    }
+
+    pub fn anew(&self, id: &Id) -> Option<Id> {
+        called_in(&self.anew, id)
+    }
+
+    fn before(&self, id: &Id) -> Option<Id> {
+        called_in(&self.before, id)
+    }
+
+    pub fn is_too_long_for(&self, id: &Id) -> bool {
+        iter::once(id.clone())
+            .chain(id.around())
+            .find_map(|outer| Some(id.moved(&outer, self.anew.get(&outer)?)))
+            .is_some_and(|moved| moved.is_none())
+    }
 }
 
 pub fn names_of_one_another(
@@ -255,18 +340,19 @@ pub fn may_be_called(
 }
 
 impl Told {
-    pub fn follows_one_called_anew(
+    pub fn follows_those_called_anew(
         &mut self,
         registry: &Registry,
-        [from, to]: [&Id; 2],
+        called: &[[Id; 2]],
     ) -> Result<(), Unfollowed> {
-        let is_of = |id: &Id, outer: &Id| id == outer || id.is_in(outer);
+        let pairs = Pairs::of(called);
+        let has_a_new_name = |id: &Id| pairs.before(id).is_some();
 
-        if let Some(id) = self.said.iter().find(|id| is_of(id, to)) {
+        if let Some(id) = self.said.iter().find(|id| has_a_new_name(id)) {
             return Err(Unfollowed::ChangesOneCalledSo { id: id.clone() });
         }
 
-        self.scene.entities.retain(|id, _| !is_of(id, to));
+        self.scene.entities.retain(|id, _| !has_a_new_name(id));
 
         let too_long = self
             .scene
@@ -274,7 +360,7 @@ impl Told {
             .keys()
             .chain(self.scene.strays.keys())
             .chain(self.said.iter())
-            .find(|id| is_of(id, from) && id.moved(from, to).is_none());
+            .find(|id| pairs.is_too_long_for(id));
 
         if let Some(id) = too_long {
             return Err(Unfollowed::TooLong { id: id.clone() });
@@ -282,7 +368,7 @@ impl Told {
 
         let calling = Calling {
             lacks: &self.lacks,
-            ..Calling::of(&self.scene, registry, from, to)
+            ..Calling::of_several(&self.scene, registry, pairs.clone())
         };
 
         if let Some(asking) = calling.mistaken_by() {
@@ -291,14 +377,12 @@ impl Told {
             });
         }
 
-        calling
-            .everywhere([from.clone(), to.clone()])
-            .made_to(&mut self.scene);
+        calling.everywhere(called.to_vec()).made_to(&mut self.scene);
 
         for ids in [&mut self.said, &mut self.lacks] {
             *ids = mem::take(ids)
                 .into_iter()
-                .map(|id| called_anew(&id, [from, to]).unwrap_or(id))
+                .map(|id| pairs.anew(&id).unwrap_or(id))
                 .collect();
         }
 
@@ -307,12 +391,33 @@ impl Told {
 }
 
 impl<'a> Calling<'a> {
-    pub const fn of(scene: &'a Scene, registry: &'a Registry, from: &'a Id, to: &'a Id) -> Self {
+    pub fn of(scene: &'a Scene, registry: &'a Registry, from: &Id, to: &Id) -> Self {
+        Self::of_several(scene, registry, Pairs::of(&[[from.clone(), to.clone()]]))
+    }
+
+    pub const fn of_several(scene: &'a Scene, registry: &'a Registry, pairs: Pairs) -> Self {
         Self {
             scene,
             lacks: &NONE,
             registry,
-            change: Change::Another { from, to },
+            change: Change::Another { pairs, parts: None },
+        }
+    }
+
+    pub const fn parting(
+        scene: &'a Scene,
+        registry: &'a Registry,
+        parts: &'a Id,
+        pairs: Pairs,
+    ) -> Self {
+        Self {
+            scene,
+            lacks: &NONE,
+            registry,
+            change: Change::Another {
+                pairs,
+                parts: Some(parts),
+            },
         }
     }
 
@@ -336,8 +441,8 @@ impl<'a> Calling<'a> {
     }
 
     fn after(&self, id: &Id) -> Id {
-        match self.change {
-            Change::Another { from, to } => called_anew(id, [from, to]),
+        match &self.change {
+            Change::Another { pairs, .. } => pairs.anew(id),
 
             Change::Within { placed, taken, .. } => {
                 taken.contains(id).then(|| id.within(placed)).flatten()
@@ -347,18 +452,30 @@ impl<'a> Calling<'a> {
     }
 
     fn stands_after(&self, order: &Id) -> Id {
-        match self.change {
-            Change::Another { from, to } if order.is_in(from) => order.moved(from, to),
-            Change::Another { .. } | Change::Within { .. } => None,
+        let Change::Another { pairs, parts } = &self.change else {
+            return order.clone();
+        };
+        let is_of_what_parts = parts.is_some_and(|parts| order.is_in(parts));
+
+        if !is_of_what_parts && pairs.anew.contains_key(order) {
+            return order.clone();
         }
-        .unwrap_or_else(|| order.clone())
+
+        pairs
+            .anew(order)
+            .or_else(|| {
+                is_of_what_parts
+                    .then(|| Id::new(&order.as_str().replace(WITHIN, FLAT)))
+                    .flatten()
+            })
+            .unwrap_or_else(|| order.clone())
     }
 
     fn is_there_after(&self, id: &Id) -> bool {
-        match self.change {
-            Change::Another { from, to } => {
-                let before = called_anew(id, [to, from]);
-                let is_gone = before.is_none() && called_anew(id, [from, to]).is_some();
+        match &self.change {
+            Change::Another { pairs, .. } => {
+                let before = pairs.before(id);
+                let is_gone = before.is_none() && pairs.anew(id).is_some();
 
                 !is_gone
                     && self
@@ -381,7 +498,7 @@ impl<'a> Calling<'a> {
     }
 
     pub fn followed_by_the_rest(&self) -> Result<Followed, Lost> {
-        let Change::Within { taken, .. } = self.change else {
+        let Change::Within { taken, .. } = &self.change else {
             return Ok(Followed {
                 entities: Vec::new(),
                 strays: Vec::new(),
@@ -425,10 +542,10 @@ impl<'a> Calling<'a> {
     }
 
     fn would_be_lacked(&self, id: &Id) -> bool {
-        match self.change {
-            Change::Another { from, to } => match called_anew(id, [to, from]) {
+        match &self.change {
+            Change::Another { pairs, .. } => match pairs.before(id) {
                 Some(before) => self.lacks.contains(&before),
-                None => self.lacks.contains(id) && called_anew(id, [from, to]).is_none(),
+                None => self.lacks.contains(id) && pairs.anew(id).is_none(),
             },
 
             Change::Within { .. } => false,
@@ -506,7 +623,11 @@ impl<'a> Calling<'a> {
         Some(after)
     }
 
-    fn mistaken_by(&self) -> Option<&Id> {
+    pub fn is_mistaken_by_the_scene(&self) -> bool {
+        self.cannot_follow(None, &self.scene.whole)
+    }
+
+    pub fn mistaken_by(&self) -> Option<&Id> {
         self.scene
             .entities
             .iter()
@@ -546,7 +667,7 @@ impl<'a> Calling<'a> {
             .collect()
     }
 
-    pub fn everywhere(&self, called: [Id; 2]) -> Renaming {
+    pub fn everywhere(&self, called: Vec<[Id; 2]>) -> Renaming {
         Renaming {
             called,
             entities: self.renamed(&self.scene.entities),
@@ -592,7 +713,7 @@ impl Renaming {
             .count()
     }
 
-    fn made_to(self, scene: &mut Scene) {
+    pub fn made_to(self, scene: &mut Scene) {
         for (all, renamed) in [
             (&mut scene.entities, self.entities),
             (&mut scene.strays, self.strays),
@@ -632,6 +753,6 @@ impl Renaming {
             *editing.whole() = whole;
         }
 
-        editing.called = Some(self.called);
+        editing.called.extend(self.called);
     }
 }

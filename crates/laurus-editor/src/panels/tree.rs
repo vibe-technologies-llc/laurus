@@ -7,8 +7,9 @@ use crate::{
     aloud::{self, End, Laid, Shown, Thing},
     bench::{Ask, Bench},
     commands::{
-        CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, HIDES_IN_THE_EDITOR, HOLDS_IN_PLACE,
-        MOVE_DOWN, MOVE_UP, PASTE, SET_DOWN, SET_DOWN_ON_THE_SLOPE, SHOWS_ALL_HIDDEN,
+        CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, GOES_BACK, HIDES_IN_THE_EDITOR,
+        HOLDS_IN_PLACE, MOVE_DOWN, MOVE_UP, OF_ITS_PREFAB, PASTE, SET_DOWN, SET_DOWN_ON_THE_SLOPE,
+        SHOWS_ALL_HIDDEN,
     },
     curves::goes_along_a_curve,
     document::{Among, Document, Placed, called_anew},
@@ -34,6 +35,71 @@ struct Row {
     kind: &'static str,
     glyph: Icon,
     is_placed: bool,
+    stands: InAPrefab,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InAPrefab {
+    Not,
+    Places { has_added: bool },
+    Inside,
+    Added,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Differs {
+    Not,
+    IsAdded,
+    IsOtherwise,
+}
+
+impl Differs {
+    fn of(bench: &Bench, row: &Row) -> Self {
+        let Some(document) = &bench.document else {
+            return Self::Not;
+        };
+        let within = |placed: &Id| bench.differed.within(document, placed);
+
+        let is_otherwise = match row.stands {
+            InAPrefab::Not => false,
+            InAPrefab::Added => return Self::IsAdded,
+            InAPrefab::Places { has_added } => has_added || !within(&row.id).is_empty(),
+
+            InAPrefab::Inside => document
+                .scene()
+                .outermost_placed(&row.id)
+                .is_some_and(|placed| within(&placed).contains_key(&row.id)),
+        };
+
+        if is_otherwise {
+            Self::IsOtherwise
+        } else {
+            Self::Not
+        }
+    }
+
+    const fn icon(self) -> Option<Icon> {
+        match self {
+            Self::Not => None,
+            Self::IsAdded => Some(Icon::Add),
+            Self::IsOtherwise => Some(Icon::Edit),
+        }
+    }
+
+    const fn says(self) -> &'static str {
+        match self {
+            Self::Not => "",
+            Self::IsAdded => "added to its prefab",
+            Self::IsOtherwise => "differs from its prefab",
+        }
+    }
+
+    const fn is_said_so(self) -> &'static str {
+        match self {
+            Self::IsAdded => "is added to its prefab",
+            Self::Not | Self::IsOtherwise => self.says(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -178,6 +244,31 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
     let sought = sought.to_lowercase();
     let mut rows = Vec::new();
 
+    let has_added: BTreeSet<Id> = entities
+        .iter()
+        .filter(|(id, _)| !id.is_inside())
+        .filter_map(|(_, written)| document.scene().outermost_placed(written.parent.as_ref()?))
+        .collect();
+    let stands = |id: &Id, written: &Written| {
+        let hangs_in_one = || {
+            let parent = written.parent.as_ref();
+
+            parent.is_some_and(|parent| document.scene().outermost_placed(parent).is_some())
+        };
+
+        if id.is_inside() {
+            InAPrefab::Inside
+        } else if hangs_in_one() {
+            InAPrefab::Added
+        } else if written.from.is_some() {
+            InAPrefab::Places {
+                has_added: has_added.contains(id),
+            }
+        } else {
+            InAPrefab::Not
+        }
+    };
+
     let row = |id: &Id, depth| {
         let written = entities.get(id)?;
         let own = id.as_str().rsplit('/').next().unwrap_or(id.as_str());
@@ -191,6 +282,7 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
             kind: kind_of(written).unwrap_or("entity"),
             glyph: glyph_of(written),
             is_placed: written.from.is_some(),
+            stands: stands(id, written),
         })
     };
 
@@ -268,6 +360,8 @@ impl Tree {
         if whole.clicked() {
             bench.choose_nothing();
         }
+
+        goes_back_button(ui, bench, whole.rect);
 
         at_the_root(ui, bench, whole.rect, (Among::ByItsId, Where::AtTheRoot));
 
@@ -508,8 +602,15 @@ impl Tree {
         let Kept { hidden, held } = Kept::of(bench, &row.id);
         let hidden = if hidden { ", hidden" } else { "" };
         let held = if held { ", held" } else { "" };
+        let differs = match Differs::of(bench, row) {
+            Differs::Not => String::new(),
+            differs => format!(", {}", differs.says()),
+        };
 
-        format!("{}, {kind}{turned}{level}{hidden}{held}", row.named)
+        format!(
+            "{}, {kind}{turned}{level}{differs}{hidden}{held}",
+            row.named
+        )
     }
 
     fn hangs(&self, bench: &mut Bench, now: Option<usize>, under_what_is_above: bool) {
@@ -627,14 +728,30 @@ impl Tree {
             text.max.x -= look::ICON + look::GAP;
         }
 
+        let differs = Differs::of(bench, row);
+
+        if let Some(icon) = differs.icon() {
+            let mark_at = pos2(text.max.x - look::ICON * 0.5, rect.center().y);
+
+            icon.paint(&painter, mark_at, look::QUIET);
+            text.max.x -= look::ICON + look::GAP;
+        }
+
         let is_cut_short = look::name(ui, text, &row.named, colour);
 
-        let response = if row.id.as_str() != row.named {
-            response.on_hover_text(row.id.as_str())
-        } else if is_cut_short {
-            response.on_hover_text(&row.named)
+        let called = if row.id.as_str() != row.named {
+            Some(row.id.as_str())
         } else {
-            response
+            is_cut_short.then_some(row.named.as_str())
+        };
+        let response = match (called, differs) {
+            (None, Differs::Not) => response,
+            (Some(called), Differs::Not) => response.on_hover_text(called),
+            (None, differs) => response.on_hover_text(format!("It {}", differs.is_said_so())),
+
+            (Some(called), differs) => {
+                response.on_hover_text(format!("{called}\nIt {}", differs.is_said_so()))
+            }
         };
 
         if opens {
@@ -813,6 +930,29 @@ fn scene_row(ui: &mut Ui, is_chosen: bool) -> Response {
     );
 
     response
+}
+
+fn goes_back_button(ui: &mut Ui, bench: &mut Bench, row: Rect) {
+    let Some(stood) = bench.came_from.last() else {
+        return;
+    };
+    let scene = stood
+        .scene
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let said = format!("Back to {scene}");
+    let at = Rect::from_center_size(
+        pos2(row.right() - look::PAD - ROW * 0.5, row.center().y),
+        vec2(ROW, ROW),
+    );
+
+    let goes = look::icon_seen_when(ui, at, (GOES_BACK.icon, &said), true)
+        .on_hover_text(format!("{said} ({})", GOES_BACK.keys));
+
+    if goes.clicked() {
+        (GOES_BACK.does)(bench, ui.ctx());
+    }
 }
 
 pub fn named(document: &Document, id: &Id) -> String {
@@ -1198,6 +1338,14 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
     }
 
     wears_menu(ui, bench);
+
+    if bench.placed_about_the_chosen().is_some() {
+        ui.separator();
+
+        for command in OF_ITS_PREFAB {
+            command.offered(ui, bench);
+        }
+    }
 
     ui.separator();
     DELETE.offered(ui, bench);
