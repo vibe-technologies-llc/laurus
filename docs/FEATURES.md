@@ -330,7 +330,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Far figures posed less often, and alike** (`motion.md`): each figure is posed and refitted every frame however small. Left: fewer poses a second for those small in the picture, and a few poses shared by those that play one clip far off, skinned once; marks and
   ways gone stay exact, and shadows and mirrors are weighed (*Simulation that follows attention*).
 - [L] **Limp in part, and limp with strength** (`physics.md`, `motion.md`): a figure lies limp whole or not at all. Left: an arm that gives to a blow while the legs run on, and joints that pull toward the pose with a strength, for stumbles and wrestling.
-- [S] **Minds that watch for many and go rounds** (`minds.md`): `watches` is one entity or every player. Left: all of a name (`known_as`), and rounds along points, which takes a state for each now.
+- [S] **Minds that watch for many and go rounds, looked at** (`minds.md`): made with no card at hand. Left: a guard on its rounds watched in a window and shown by a sample, the rows *Watches all*, *Round of*, *Goes round* and *Waits* of the Mind pane seen and worked by keys, and tests of a point that moves, a rerun and
+  one who joins in the middle of a round.
 - [L] **Ways through the air and the water** (`navigation.md`): walkers have ways over ground alone, so what flies or swims has none and steps round nothing. Left: that, and by itself a crossing that sets a walker down elsewhere at once [S].
 
 ## Cutscenes and video
