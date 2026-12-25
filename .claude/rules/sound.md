@@ -262,7 +262,8 @@ Ears and source are each in air or water; both in air is the samples unchanged.
   German); stopped earlier it is cut. A skip marks `IsCutShort`.
 - **A language changed mid-voice goes on at the same share**, not second; the old is heard until the new is read.
 - **A save holds no language**, only the named file, turn and play state.
-- A voice written beside a line while running is heard from then on (folders watched).
+- A voice written beside a line or a film while running is heard from then on (folders watched; a film is dubbed again,
+  `Redubbing`, once it is not being dubbed already).
 - Sample `scenes/speaks.toml`; lips, subtitles, films, music and export say their part in their own rules. About 1 to 3 µs a
   line to look (`what_looking_for_the_voices_of_thousands_of_lines_costs`); only the heard voice is held.
 

@@ -578,6 +578,8 @@ Lines marked here stop a game played here (*Standing still at a mark* in `script
 
 - Language and a font per script (`Lettering`, `scripts_written_in`); project values nobody has are shown as written, in warning.
   Subtitle font too (`video.md`). Saved as keys are and spoken at once.
+- **Voices** (`listed_voices`) lists what `project.toml` says in `voices`, one not known said so as an export warns of it.
+  Saved changes are a deed of their own (`lists_voices`), so one undo takes them back and nothing else of the settings.
 
 ## Packs
 

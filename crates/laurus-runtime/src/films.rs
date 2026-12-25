@@ -25,6 +25,7 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_w
 use laurus_video::{Film, Rolling, Still};
 
 pub use self::developing::{Developer, Developing, LeftToTheProcessor};
+use self::redubbing::Redubbing;
 use crate::{
     cutscenes::Over,
     error::{Error, Result},
@@ -39,10 +40,11 @@ use crate::{
     },
     subtitles::{HeardFrom, Speaking},
     voices::{Dubbed, HeardIn, Voices, voices_asked_for_in},
-    watch::Eye,
+    watch::{Eye, Watcher},
 };
 
 mod developing;
+mod redubbing;
 
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 const BLACK: [u8; 4] = [0, 0, 0, u8::MAX];
@@ -175,6 +177,7 @@ fn row_of(world: &Entities, one: &Wanted, ears: DVec3, why_not: WhyNot) -> Heard
 
 pub struct Films {
     voices: Voices,
+    redubbing: Option<Redubbing>,
     heard_in: HeardIn,
     held: HashMap<String, Held>,
     being_dubbed: HashSet<String>,
@@ -546,6 +549,7 @@ impl Films {
 
         Self {
             voices: Voices::within(roots, Eye::default()),
+            redubbing: None,
             heard_in: HeardIn::default(),
             held: HashMap::new(),
             being_dubbed: HashSet::new(),
@@ -559,6 +563,14 @@ impl Films {
             on_screen: None,
             developing: Developing::on(gpu),
         }
+    }
+
+    pub(crate) fn watched_by(mut self, watcher: &Watcher) -> Self {
+        let (eye, redubbing) = Redubbing::watched_by(watcher);
+
+        self.voices = Voices::within(self.voices.roots().clone(), eye);
+        self.redubbing = Some(redubbing);
+        self
     }
 
     pub const fn on_screen(&self) -> Option<&Footage> {
@@ -696,15 +708,55 @@ impl Films {
             .collect();
 
         for (file, lasts) in heard_otherwise {
-            let (voices, says) = (self.voices.clone(), self.says.clone());
+            self.dubs_again(file, lasts);
+        }
+    }
 
-            self.being_dubbed.insert(file.clone());
-            rayon::spawn(move || {
-                let _reads = span("read the voices of a video");
-                let dubbed = voices.read_for_a_film(&file, lasts, heard_in);
+    fn dubs_again(&mut self, file: String, lasts: f64) {
+        let (voices, says) = (self.voices.clone(), self.says.clone());
+        let heard_in = self.heard_in;
 
-                says.send((file, Was::Dubbed(dubbed))).ok();
-            });
+        self.being_dubbed.insert(file.clone());
+        rayon::spawn(move || {
+            let _reads = span("read the voices of a video");
+            let dubbed = voices.read_for_a_film(&file, lasts, heard_in);
+
+            says.send((file, Was::Dubbed(dubbed))).ok();
+        });
+    }
+
+    fn dubs_again_what_has_other_voices(&mut self) {
+        let Some(redubbing) = &mut self.redubbing else {
+            return;
+        };
+
+        let held: Vec<(&str, Option<&Dubbed>)> = self
+            .held
+            .iter()
+            .filter_map(|(file, held)| {
+                let dubbed = match held {
+                    Held::Here(opened) if !self.being_dubbed.contains(file) => Some(&opened.dubbed),
+                    Held::Here(_) | Held::Opening => None,
+                    Held::Missing => return None,
+                };
+
+                Some((file.as_str(), dubbed))
+            })
+            .collect();
+        let due: Vec<(String, f64)> = redubbing
+            .due(&self.voices, &held)
+            .into_iter()
+            .filter_map(|file| {
+                let Held::Here(opened) = self.held.get(file)? else {
+                    return None;
+                };
+
+                Some((file.to_owned(), opened.film.lasts().unwrap_or_default()))
+            })
+            .collect();
+
+        for (file, lasts) in due {
+            self.dubs_again(file, lasts);
         }
     }
 
@@ -789,6 +841,7 @@ impl Films {
         self.forgets_another_world(entities, world);
         self.takes_what_was_opened();
         self.is_heard_in(voices_asked_for_in(entities));
+        self.dubs_again_what_has_other_voices();
 
         let mut wanted = Self::wanted(entities);
 

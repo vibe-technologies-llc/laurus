@@ -127,8 +127,13 @@ A `cutscene` is a stretch of time on an entity; the entities right below lie alo
 
 - **It reads the document** (`Timeline::of`, `timing.rs`, no egui), rereading on `revision`. Shots and acts end where the next
   begins (`Ends`).
-- **A cue is as long as it sounds** (its end, else sound or video at `pitch`, else the cutscene's end), with a loudness
+- **A cue is as long as the file it names sounds** (its end, else sound or video at `pitch`, else the cutscene's end), alike in
+  every language, with a loudness
   `Envelope` relative to its own max, read off the frame and followed (`Recording`, `Stage::follows_the_recordings`).
+- **A line that rings past its cue** in the editor's voice language, or runs into the next cue of its speaker, is marked
+  (`Rings`, `timing/ringing.rs`): a line under the bar, in warning where it runs into one, and told with the bar to the pointer and
+  a screen reader. A line is a sound that is a voice (`is_a_voice`) or lasts otherwise in the language heard; its speaker is
+  `said_by`, else the figure it is on or hangs from, else itself. One cut by its cue or by the cutscene does not ring.
 - **Every edit is one deed** through free functions of `timing.rs` from the press's state with its `Hand`; Escape undoes.
 - Snapping (`edge_near`) to edges, keys, playhead, ends, never itself, else tenths; Shift inverts.
 - **Choosing a bar chooses its entity.** A key is no entity (`KeyOfALane`, edited in `keys` row); Delete takes the key only.

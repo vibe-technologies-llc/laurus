@@ -1,4 +1,5 @@
 mod keying;
+mod ringing;
 mod typing;
 
 use std::{
@@ -15,7 +16,8 @@ use laurus_scene::{
     Unkeyed, Value, View as Seen, Written,
 };
 
-pub use self::{keying::Keying, typing::AtTheMoment};
+use self::ringing::Spoken;
+pub use self::{keying::Keying, ringing::Rings, typing::AtTheMoment};
 use crate::{
     camera::rounded,
     document::{Document, Hand},
@@ -99,6 +101,7 @@ pub struct Bar {
     pub ends: Ends,
     pub depth: u16,
     pub plays: Option<Played>,
+    pub rings: Option<Rings>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -233,14 +236,20 @@ impl Played {
         ))
     }
 
+    fn lasts_as_named_and_as_heard(&self) -> Option<(f64, f64)> {
+        let (recording, sound, _) = self.heard_at(0.0)?;
+        let pace = f64::from(sound.pitch);
+
+        Some((recording.lasts_as_named / pace, recording.lasts / pace))
+    }
+
     fn lasts(&self) -> Option<f64> {
         if self.sound.loops {
             return None;
         }
 
-        let (recording, sound, _) = self.heard_at(0.0)?;
-
-        Some(recording.lasts / f64::from(sound.pitch))
+        self.lasts_as_named_and_as_heard()
+            .map(|(as_named, _)| as_named)
     }
 
     pub fn is_as_loud_as(&self, from: f64, to: f64) -> f32 {
@@ -461,6 +470,7 @@ impl Timeline {
             ends,
             depth: 0,
             plays: None,
+            rings: None,
         };
         let mut rows = Vec::new();
 
@@ -523,14 +533,22 @@ impl Timeline {
             });
         }
 
+        let mut spoken = Vec::new();
+
         for (id, written, cue) in lying(document, &below, |cue: &Cue| cue.begins) {
             let plays = found(document, cutscene, &cue.of).and_then(|(id, written)| {
                 let turn = turns.entry(id.clone()).or_default();
                 let plays = Played::of((&id, written), *turn, recordings);
 
                 *turn += 1;
-                plays
+                plays.map(|plays| (id, plays))
             });
+
+            spoken.extend(plays.as_ref().and_then(|(of, plays)| {
+                Spoken::of(document, (id, written), (of, plays), (&cue, lasts))
+            }));
+
+            let plays = plays.map(|(_, plays)| plays);
 
             let is_over = plays
                 .as_ref()
@@ -595,6 +613,8 @@ impl Timeline {
                 keys: Keys::read(&lane.keys),
             });
         }
+
+        ringing::marks(rows.iter_mut().flat_map(|row| &mut row.bars), &spoken);
 
         Some(Self {
             cutscene: cutscene.clone(),

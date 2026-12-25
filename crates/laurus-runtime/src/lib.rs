@@ -305,6 +305,7 @@ pub use crate::{
     interface::{Chosen, Pointing, Strokes, Unseen},
     late::{Blame, Late, MOST_LATE_KEPT, Sort as LateSort},
     latency::{Lags, Latency},
+    lips::is_a_voice,
     making::{block_into, hills_into, plain_into, plant_into},
     materials::{MaterialDrafts, material_among, pictures_of_a_material},
     minds::{By, Intent, Mind, Minded, Sense, Senses, States, Taken, Turn},

@@ -22,6 +22,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recording {
     pub lasts: f64,
+    pub lasts_as_named: f64,
     pub envelope: Option<Envelope>,
 }
 
@@ -56,12 +57,16 @@ fn read(voices: &Voices, file: &str, heard_in: HeardIn, tells: impl Fn(Option<Re
     let of_a_film = Film::open(&path, recorded_at)
         .ok()
         .and_then(|film| film.lasts());
-    let piece = match of_a_film {
-        Some(lasts) => voices.read_for_a_film(file, lasts, heard_in).sound,
+    let (piece, as_named) = match of_a_film {
+        Some(lasts) => (voices.read_for_a_film(file, lasts, heard_in).sound, None),
         None => voices
             .read(file, heard_in, false)
             .ok()
-            .map(|heard| heard.piece),
+            .map_or((None, None), |heard| {
+                let as_named = heard.spoken.map(|spoken| spoken.lasts_as_named());
+
+                (Some(heard.piece), as_named)
+            }),
     };
 
     let lasts = piece
@@ -74,7 +79,15 @@ fn read(voices: &Voices, file: &str, heard_in: HeardIn, tells: impl Fn(Option<Re
     let Some(lasts) = lasts else {
         return tells(None, true);
     };
-    let recording = |envelope| Some(Recording { lasts, envelope });
+    let lasts_as_named = as_named.unwrap_or(lasts);
+
+    let recording = |envelope| {
+        Some(Recording {
+            lasts,
+            lasts_as_named,
+            envelope,
+        })
+    };
 
     match piece {
         None => tells(recording(None), true),

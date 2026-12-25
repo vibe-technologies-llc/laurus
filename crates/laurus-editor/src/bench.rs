@@ -521,6 +521,7 @@ impl Bench {
 
         if let Some(project) = &self.project {
             document.knows_the_packs(project.project.packs.clone());
+            document.knows_the_voices(project.project.voices.clone());
         }
 
         self.document = Some(document);

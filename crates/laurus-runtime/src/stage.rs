@@ -1078,7 +1078,7 @@ impl Stage {
 
         tidings.progress.steps_on();
 
-        let films = Films::within(roots.clone(), gpu);
+        let films = Films::within(roots.clone(), gpu).watched_by(&watcher);
         let captions = Captions::within(roots.clone(), &watcher);
         let sketched = Sketched::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
         let beheld = Corner::new(gpu, Screen::new(gpu, roots.clone(), &watcher));

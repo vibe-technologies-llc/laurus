@@ -70,6 +70,7 @@ use crate::{
 
 static SERIALS: AtomicU64 = AtomicU64::new(1);
 
+const LISTS_VOICES: &str = "list the voices of the game";
 const WEARS: &str = "wears";
 const MOST_DEEDS: usize = 1000;
 const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
@@ -88,7 +89,7 @@ pub const PARTS_OF_THE_WHOLE: [&str; 8] = [
 pub struct Hand(pub u64);
 
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
-type Packs = [Vec<String>; 2];
+type Listed = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
 pub type TimesChanged = [u64; 9];
 
@@ -122,7 +123,8 @@ struct Deed {
     clips: BTreeMap<String, ClipSides>,
     own: OwnSides,
     prefabs: PrefabSides,
-    packs: Option<Packs>,
+    packs: Option<Listed>,
+    voices: Option<Listed>,
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
     deleted: Vec<Deletion>,
@@ -142,7 +144,8 @@ struct Difference {
     clips: BTreeMap<String, ClipSides>,
     own: OwnSides,
     prefabs: PrefabSides,
-    packs: Option<Packs>,
+    packs: Option<Listed>,
+    voices: Option<Listed>,
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
     deleted: Vec<Deletion>,
@@ -194,6 +197,8 @@ pub struct Document {
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
     packs_changed: bool,
+    voices: Vec<String>,
+    voices_changed: bool,
     errands: Vec<Errand>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
@@ -318,6 +323,7 @@ impl Difference {
             && self.clips.is_empty()
             && self.own.is_empty()
             && self.packs.is_none()
+            && self.voices.is_none()
             && self.moved.is_empty()
             && self.deleted.is_empty()
     }
@@ -342,6 +348,7 @@ impl From<Deed> for Difference {
             own: deed.own,
             prefabs: deed.prefabs,
             packs: deed.packs,
+            voices: deed.voices,
             moved: deed.moved,
             files_called: deed.files_called,
             deleted: deed.deleted,
@@ -418,6 +425,13 @@ impl Deed {
             }
         }
 
+        if let Some([before, after]) = difference.voices {
+            match &mut self.voices {
+                Some(sides) => sides[1] = after,
+                None => self.voices = Some([before, after]),
+            }
+        }
+
         self.weighs_its_pictures();
     }
 
@@ -431,6 +445,7 @@ impl Deed {
         self.prefabs.retain(|_, [before, after]| before != after);
         self.whole.take_if(|[before, after]| before == after);
         self.packs.take_if(|[before, after]| before == after);
+        self.voices.take_if(|[before, after]| before == after);
     }
 
     fn changes_nothing(&self) -> bool {
@@ -450,6 +465,7 @@ impl Deed {
             && self.own.is_empty()
             && self.prefabs.is_empty()
             && self.packs.is_none()
+            && self.voices.is_none()
             && self.moved.is_empty()
     }
 
@@ -486,6 +502,8 @@ impl Document {
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
             packs_changed: false,
+            voices: Vec::new(),
+            voices_changed: false,
             errands: Vec::new(),
             scene,
             done: VecDeque::new(),
@@ -854,6 +872,29 @@ impl Document {
         self.forgets_what_was_undone();
     }
 
+    pub fn knows_the_voices(&mut self, voices: Vec<String>) {
+        self.voices = voices;
+    }
+
+    pub fn lists_voices(&mut self, voices: Vec<String>) {
+        if voices == self.voices {
+            return;
+        }
+
+        let before = mem::replace(&mut self.voices, voices.clone());
+
+        self.voices_changed = true;
+        self.did(
+            LISTS_VOICES,
+            None,
+            Difference {
+                voices: Some([before, voices]),
+                ..Difference::default()
+            },
+        );
+        self.forgets_what_was_undone();
+    }
+
     pub fn take_the_errands(&mut self) -> Vec<Errand> {
         mem::take(&mut self.errands)
     }
@@ -974,6 +1015,10 @@ impl Document {
         mem::take(&mut self.packs_changed).then(|| self.packs.clone())
     }
 
+    pub fn take_the_voices_if_changed(&mut self) -> Option<Vec<String>> {
+        mem::take(&mut self.voices_changed).then(|| self.voices.clone())
+    }
+
     pub fn take_what_changed(&mut self) -> Option<Changed> {
         let changed = mem::take(&mut self.changed);
 
@@ -1041,6 +1086,7 @@ impl Document {
             own: self.own.changed_since(own_before),
             prefabs: self.prefab_drafts.changed_since(prefabs_before),
             packs: None,
+            voices: None,
             moved: moved.iter().map(|(moved, _)| (*moved).clone()).collect(),
             files_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
             deleted: Vec::new(),
@@ -1179,6 +1225,7 @@ impl Document {
                 own: difference.own,
                 prefabs: difference.prefabs,
                 packs: difference.packs,
+                voices: difference.voices,
                 moved: difference.moved,
                 files_called: difference.files_called,
                 deleted: difference.deleted,
@@ -1303,6 +1350,11 @@ impl Document {
         if let Some(packs) = &deed.packs {
             self.packs.clone_from(&packs[usize::from(after)]);
             self.packs_changed = true;
+        }
+
+        if let Some(voices) = &deed.voices {
+            self.voices.clone_from(&voices[usize::from(after)]);
+            self.voices_changed = true;
         }
 
         if after {

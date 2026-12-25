@@ -2055,6 +2055,33 @@ impl Editor {
         }
     }
 
+    fn says_of_the_project(&mut self, mut said: Project) {
+        let voices = std::mem::take(&mut said.voices);
+        let has_a_document = self.bench.document.is_some();
+        let mut listed_before = None;
+
+        self.changes_the_project(|_, project| {
+            listed_before = Some(project.voices.clone());
+
+            if has_a_document {
+                said.voices = project.voices.clone();
+            } else {
+                said.voices = voices.clone();
+            }
+
+            *project = said;
+        });
+
+        if let Some((document, listed_before)) = self.bench.document.as_mut().zip(listed_before) {
+            document.knows_the_voices(listed_before);
+            document.lists_voices(voices);
+        }
+    }
+
+    fn lists_voices(&mut self, voices: Vec<String>) {
+        self.changes_the_project(|_, project| project.voices = voices);
+    }
+
     fn opens_what_is_shared(&mut self, file: Option<String>) {
         if let Some(why) = self.bench.why_not_shared_in(file.as_deref()) {
             self.bench.messages.say(Level::WARN, why.said().to_owned());
@@ -2207,9 +2234,7 @@ impl Editor {
             Answer::Cut { of, grid } => self.bench.asks.push(Ask::Cut { of, grid }),
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
 
-            Answer::TheProjectIs(said) => {
-                self.changes_the_project(|_, project| *project = *said);
-            }
+            Answer::TheProjectIs(said) => self.says_of_the_project(*said),
 
             Answer::SaveAs(word) => {
                 let path = self.bench.scene_named(&word);
@@ -2971,6 +2996,15 @@ impl Overseer for Editor {
             .and_then(Document::take_the_packs_if_changed)
         {
             self.uses_packs(packs);
+        }
+
+        if let Some(voices) = self
+            .bench
+            .document
+            .as_mut()
+            .and_then(Document::take_the_voices_if_changed)
+        {
+            self.lists_voices(voices);
         }
 
         let Around {

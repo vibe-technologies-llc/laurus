@@ -4,9 +4,9 @@ use laurus_runtime::{Act, Cutscene, Lane, Line, Recording, Shot};
 use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Point, Standing, Value, View};
 
 use super::{
-    Edge, Ends, KeyOfALane, Lays, Recordings, Sets, Timeline, Track, adds_a_point, begins_of,
-    cutscene_of, dolly_of, ends_at, lays, makes_a_cutscene, moves, moves_a_key, puts_a_key,
-    removes_a_key, trims, value_at,
+    Edge, Ends, KeyOfALane, Lays, Recordings, Rings, Sets, Timeline, Track, adds_a_point,
+    begins_of, cutscene_of, dolly_of, ends_at, lays, makes_a_cutscene, moves, moves_a_key,
+    puts_a_key, removes_a_key, trims, value_at,
 };
 use crate::{
     document::{Document, Hand},
@@ -423,6 +423,7 @@ fn a_cue_is_as_long_as_what_it_plays_unless_it_says_when_it_ends() {
         .map(|(file, lasts)| {
             let recording = Recording {
                 lasts,
+                lasts_as_named: lasts,
                 envelope: None,
             };
 
@@ -494,4 +495,69 @@ cue = {{ begins = 2.0, of = \"bell\"{cue} }}
         ),
         with_all
     );
+}
+
+#[test]
+fn a_line_longer_in_the_language_spoken_is_marked_past_its_cue_and_into_the_next_of_its_speaker() {
+    let recordings: Recordings = [("first.ogg", 2.0, 4.5), ("second.ogg", 2.0, 2.0)]
+        .map(|(file, lasts_as_named, lasts)| {
+            let recording = Recording {
+                lasts,
+                lasts_as_named,
+                envelope: None,
+            };
+
+            (file.to_owned(), Arc::new(recording))
+        })
+        .into();
+    let marked = |second_said_by: &str, cue: &str| {
+        let scratch = Scratch::new("timing-rung");
+        let document = scratch.opened(&format!(
+            "laurus = \"scene\"
+version = 1
+
+[entities.one]
+name = \"One\"
+
+[entities.other]
+name = \"Other\"
+
+[entities.first]
+sound = {{ file = \"first.ogg\", group = \"voices\", said_by = \"one\" }}
+
+[entities.second]
+sound = {{ file = \"second.ogg\", group = \"voices\", said_by = \"{second_said_by}\" }}
+
+[entities.arrival]
+cutscene = {{ lasts = 20.0 }}
+
+[entities.begins]
+parent = \"arrival\"
+cue = {{ begins = 1.0, of = \"first\"{cue} }}
+
+[entities.follows]
+name = \"The answer\"
+parent = \"arrival\"
+cue = {{ begins = 4.0, of = \"second\" }}
+"
+        ));
+        let timeline = Timeline::of(&document, &id("arrival"), &recordings).expect("a cutscene");
+        let bar = timeline.bar(&id("begins")).expect("a cue");
+
+        assert!(timeline.bar(&id("follows")).expect("a cue").rings.is_none());
+
+        (bar.to, bar.rings.clone())
+    };
+
+    let rung = |past, until, runs_into: Option<&str>| {
+        Some(Rings {
+            past,
+            until,
+            runs_into: runs_into.map(str::to_owned),
+        })
+    };
+
+    assert_eq!(marked("one", ""), (3.0, rung(2.5, 5.5, Some("The answer"))));
+    assert_eq!(marked("other", ""), (3.0, rung(2.5, 5.5, None)));
+    assert_eq!(marked("one", ", lasts = 1.0"), (2.0, None));
 }

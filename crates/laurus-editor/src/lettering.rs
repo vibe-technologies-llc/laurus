@@ -17,7 +17,7 @@ const UNLESS_SAID: &str = "en";
 const WRITTEN_WITHOUT_A_FONT: [&str; 3] = ["cyrillic", "greek", "latin"];
 const WIDTH_OF_A_CHOICE: f32 = 180.0;
 const ROWS_OF_FONTS_SEEN: usize = 4;
-const ROWS_BESIDE_THE_FONTS: usize = 3;
+const ROWS_BESIDE_THE_FONTS: usize = 4;
 const HINT_OF_THE_LANGUAGE: &str =
     "What the game is written in. A word another language lacks is said in it.";
 const HINT_OF_A_FONT: &str =
@@ -28,6 +28,9 @@ const HINT_OF_THE_SUBTITLES: &str = "What is said beneath a film or a sound is w
 pub const OF_THE_ENGINE: &str = "Write subtitles in the font of the engine";
 pub const SUBTITLE_FONT: &str = "Subtitle font";
 pub const CHOOSES_A_FONT: &str = "Choose a font";
+pub const VOICES: &str = "Voices";
+pub const THOSE_OF_THE_FILES: &str = "Those the files have";
+const HINT_OF_THE_VOICES: &str = "The voice languages of the game, which an export goes by";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lettering {
@@ -256,4 +259,94 @@ fn language(ui: &mut Ui, project: &mut Project) {
         }
     })
     .on_hover_text(HINT_OF_THE_LANGUAGE);
+}
+
+fn said_of_a_voice(listed: &str) -> String {
+    match languages().iter().find(|code| **code == listed) {
+        Some(code) => name_of_a_language(code).to_owned(),
+        None => format!("{listed} is not known"),
+    }
+}
+
+fn takes_or_leaves(listed: &mut Vec<String>, language: &str) {
+    if listed.iter().any(|one| one == language) {
+        listed.retain(|one| one != language);
+    } else {
+        listed.push(language.to_owned());
+    }
+}
+
+pub fn listed_voices(ui: &mut Ui, listed: &mut Vec<String>) {
+    let is_all_known = listed
+        .iter()
+        .all(|one| languages().iter().any(|code| code == one));
+
+    let shown = if listed.is_empty() {
+        RichText::new(THOSE_OF_THE_FILES).color(look::DIM)
+    } else {
+        let said: Vec<String> = listed.iter().map(|one| said_of_a_voice(one)).collect();
+        let colour = if is_all_known {
+            look::TEXT
+        } else {
+            look::WARNING
+        };
+
+        RichText::new(said.join(", ")).color(colour)
+    };
+    let unknown: Vec<&str> = listed
+        .iter()
+        .map(String::as_str)
+        .filter(|one| !languages().iter().any(|code| code == one))
+        .collect();
+    let choices: Vec<(String, String, bool)> = unknown
+        .into_iter()
+        .chain(languages().iter().copied())
+        .map(|code| {
+            let is_on = listed.iter().any(|one| one == code);
+
+            (code.to_owned(), said_of_a_voice(code), is_on)
+        })
+        .collect();
+
+    let mut toggled = None;
+
+    labelled(ui, VOICES, |ui| {
+        ComboBox::from_id_salt("voices")
+            .icon(look::chevron)
+            .width(WIDTH_OF_A_CHOICE)
+            .truncate()
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                for (code, said, is_on) in &choices {
+                    if look::toggle(ui, *is_on, said.as_str()).clicked() {
+                        toggled = Some(code.clone());
+                    }
+                }
+            });
+    })
+    .on_hover_text(HINT_OF_THE_VOICES);
+
+    if let Some(language) = toggled {
+        takes_or_leaves(listed, &language);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{said_of_a_voice, takes_or_leaves};
+
+    #[test]
+    fn a_voice_is_listed_and_left_out_again_and_an_unknown_one_is_said_to_be() {
+        let mut listed = vec!["xx".to_owned()];
+
+        takes_or_leaves(&mut listed, "de");
+
+        assert_eq!(listed, ["xx", "de"]);
+        assert_eq!(said_of_a_voice("xx"), "xx is not known");
+        assert_eq!(said_of_a_voice("de"), "German");
+
+        takes_or_leaves(&mut listed, "xx");
+
+        assert_eq!(listed, ["de"]);
+    }
 }

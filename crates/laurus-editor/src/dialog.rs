@@ -25,6 +25,7 @@ use crate::{
     glyph::Icon,
     hub::{TEMPLATES, by_its_end, from_home},
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
+    lettering::listed_voices,
     look,
     panels::{
         findings::Row,
@@ -791,6 +792,7 @@ fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
     ui.add_enabled_ui(of.listening().is_none(), |ui| {
         said_of_the_project(ui, &mut of.project);
         of.lettering.rows(ui, &mut of.project);
+        listed_voices(ui, &mut of.project.voices);
         ui.add_space(look::PAD);
         look::rule(ui);
         ui.add_space(look::SMALL);

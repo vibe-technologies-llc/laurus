@@ -23,6 +23,8 @@ use crate::{
 };
 
 pub const PITCH: f32 = 20.0;
+const RINGING: f32 = 1.5;
+const RUNNING_INTO: f32 = 2.5;
 const INSET: f32 = 1.0;
 const HALF_A_KEY: f32 = 5.0;
 const HALF_A_CHOSEN_KEY: f32 = 6.0;
@@ -484,10 +486,11 @@ pub fn told_of(pointed: &Under<'_>) -> Option<String> {
         Under::Bar(bar, _) => Some(match bar.ends {
             Ends::AtOnce => format!("{}\nat {}", bar.named, super::told(bar.from)),
             _ => format!(
-                "{}\n{} to {}",
+                "{}\n{} to {}{}",
                 bar.named,
                 super::told(bar.from),
-                super::told(bar.to)
+                super::told(bar.to),
+                said_of_its_ringing(bar)
             ),
         }),
 
@@ -502,6 +505,47 @@ pub fn told_of(pointed: &Under<'_>) -> Option<String> {
 
         Under::Row(row) => row.keys.as_ref().err().map(ToString::to_string),
         Under::Nothing => None,
+    }
+}
+
+fn said_of_its_ringing(bar: &Bar) -> String {
+    let Some(rings) = &bar.rings else {
+        return String::new();
+    };
+
+    let past = if rings.past > 0.0 {
+        format!("\nrings {:.1} s past its cue", rings.past)
+    } else {
+        String::new()
+    };
+    let into = rings
+        .runs_into
+        .as_ref()
+        .map(|next| format!("\nruns into {next}"))
+        .unwrap_or_default();
+
+    format!("{past}{into}")
+}
+
+fn rung(ui: &Ui, row: &Row, lane: Rect, scale: Scale) {
+    let paint = ui.painter().with_clip_rect(lane.intersect(ui.clip_rect()));
+
+    for bar in &row.bars {
+        let Some(rings) = &bar.rings else {
+            continue;
+        };
+        let rect = bar_in(bar, scale, lane);
+
+        let (from, colour, width) = match rings.runs_into {
+            Some(_) => (rect.left(), look::WARNING, RUNNING_INTO),
+            None => (rect.right(), look::DIM, RINGING),
+        };
+
+        paint.hline(
+            from..=scale.at(rings.until),
+            rect.bottom() - width * 0.5,
+            Stroke::new(width, colour),
+        );
     }
 }
 
@@ -570,6 +614,8 @@ fn painted(ui: &Ui, bench: &Bench, (row, lane): (&Row, Rect), scale: Scale, poin
             );
         }
     }
+
+    rung(ui, row, lane, scale);
 
     let Track::Lane(id) = &row.track else {
         return;

@@ -1705,3 +1705,28 @@ fn several_that_hang_from_one_give_way_to_one_prefab_and_stand_where_they_stood(
         "{stands:?}"
     );
 }
+
+#[test]
+fn the_voices_a_project_lists_are_one_deed_that_one_undo_takes_back() {
+    let scratch = Scratch::new("listed-voices");
+    let mut document = scratch.opened("laurus = \"scene\"\nversion = 1\n");
+    let listed = vec!["de".to_owned()];
+
+    document.knows_the_voices(Vec::new());
+    document.lists_voices(listed.clone());
+
+    assert_eq!(document.take_the_voices_if_changed(), Some(listed.clone()));
+
+    document.lists_voices(listed.clone());
+
+    assert_eq!(document.take_the_voices_if_changed(), None);
+
+    document.undo();
+
+    assert_eq!(document.take_the_voices_if_changed(), Some(Vec::new()));
+    assert_eq!(document.can_undo(), None);
+
+    document.redo();
+
+    assert_eq!(document.take_the_voices_if_changed(), Some(listed));
+}
