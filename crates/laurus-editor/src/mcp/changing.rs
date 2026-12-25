@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     convert::Infallible,
+    io,
     path::Path,
     slice,
 };
@@ -8,7 +9,8 @@ use std::{
 use laurus_asset::files;
 use laurus_runtime::OwnTools;
 use laurus_scene::{
-    Differs, Id, Parts, Piece, Place, Registry, Said, Scene, Value, Written, Wrong,
+    Block, Differs, Id, Model, Part, Parts, Piece, Place, Registry, Said, Scene, Value, Written,
+    Wrong,
 };
 use laurus_script::MOST_IN_A_LIST_OF_A_TOOL;
 use serde_json::{Value as Json, json};
@@ -23,9 +25,18 @@ use super::{
     running::Run,
     telling,
 };
-use crate::document::{
-    Among, Changed, Document, Hand, Outcome, PARTS_OF_THE_WHOLE, Placed, Texts, Unfit, Unplaced,
-    WhatDiffers, called_after,
+use crate::{
+    document::{
+        Among, Changed, Document, Errand, Hand, Outcome, PARTS_OF_THE_WHOLE, Placed, Texts, Unfit,
+        Unplaced, WhatDiffers, called_after,
+    },
+    filing::Shelves,
+    graphing::hung_from,
+    log::Messages,
+    rooms::{
+        Cuts, Drawn, model_of_blocks,
+        stretching::{Wanted, opening_as_wanted},
+    },
 };
 
 pub const MOST_CHANGES: usize = 256;
@@ -49,6 +60,18 @@ const TAKE_BACK: &str = "take_back";
 const WRITE_IN: &str = "write_in";
 const PART_FROM_PREFAB: &str = "part_from_prefab";
 const RUN_TOOL: &str = "run_tool";
+const CUT_DOORWAY: &str = "cut_doorway";
+const MAKE_MODEL: &str = "make_model";
+
+const SORT: &str = "sort";
+const SIZE: &str = "size";
+const SIDE: &str = "side";
+const ALONG: &str = "along";
+const DOORWAY: &str = "doorway";
+const WINDOW: &str = "window";
+const ALONG_X: &str = "x";
+const ALONG_Z: &str = "z";
+const FARTHEST_ALONG_A_SIDE: f64 = 1e4;
 
 const ENTITIES: &str = "entities";
 const PART: &str = "part";
@@ -72,7 +95,7 @@ struct Does {
     may_take: &'static [&'static str],
 }
 
-const EVERY_DOES: [Does; 12] = [
+const EVERY_DOES: [Does; 14] = [
     Does {
         named: SET,
         needs: &[PARTS],
@@ -133,12 +156,22 @@ const EVERY_DOES: [Does; 12] = [
         needs: &[TOOL],
         may_take: &[ENTITIES, GIVEN],
     },
+    Does {
+        named: CUT_DOORWAY,
+        needs: &[ENTITIES],
+        may_take: &[SORT, SIZE, SIDE, ALONG],
+    },
+    Does {
+        named: MAKE_MODEL,
+        needs: &[ENTITIES],
+        may_take: &[],
+    },
 ];
 
 pub const CHANGE: &[Takes] = &what_a_change_takes(MOST_ENTITIES_AT_ONCE);
 pub const CHANGE_OF_A_TOOL: &[Takes] = &what_a_change_takes(MOST_IN_A_LIST_OF_A_TOOL);
 
-const fn what_a_change_takes(most: usize) -> [Takes; 13] {
+const fn what_a_change_takes(most: usize) -> [Takes; 17] {
     [
         Takes::needed(
             DO,
@@ -155,8 +188,10 @@ const fn what_a_change_takes(most: usize) -> [Takes; 13] {
                 WRITE_IN,
                 PART_FROM_PREFAB,
                 RUN_TOOL,
+                CUT_DOORWAY,
+                MAKE_MODEL,
             ]),
-            "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by. take_back: leaves entities as the prefab they come from says; naming the one that places it takes back everything, added entities too. write_in: puts what differs into the prefab's file instead, so every scene that places it has it; the file is written by save_scene. part_from_prefab: one that places a prefab becomes entities of the scene itself. read_entities says what differs. run_tool: runs a tool the project has of its own, which changes the scene as its script says.",
+            "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by. take_back: leaves entities as the prefab they come from says; naming the one that places it takes back everything, added entities too. write_in: puts what differs into the prefab's file instead, so every scene that places it has it; the file is written by save_scene. part_from_prefab: one that places a prefab becomes entities of the scene itself. read_entities says what differs. run_tool: runs a tool the project has of its own, which changes the scene as its script says. cut_doorway: cuts a doorway or window through one box block, never out of it or larger than it. make_model: makes one .glb in models/ of the blocks named and those below them, puts it on the first named in their place and tells the file; undo takes the file away again.",
         ),
         Takes::may(
             ENTITIES,
@@ -215,6 +250,29 @@ const fn what_a_change_takes(most: usize) -> [Takes; 13] {
             GIVEN,
             Kind::Object,
             "What the tool is to be given, by the names of what it takes; what is left out is as the tool begins with. For run_tool.",
+        ),
+        Takes::may(
+            SORT,
+            Kind::OneOf(&[DOORWAY, WINDOW]),
+            "What is cut, a doorway unless said. A window's sill is 0.9 m up. For cut_doorway.",
+        ),
+        Takes::may(
+            SIZE,
+            Kind::Two,
+            "Width and height of the opening in metres of the box; without it a usual size that fits. For cut_doorway.",
+        ),
+        Takes::may(
+            SIDE,
+            Kind::OneOf(&[ALONG_X, ALONG_Z]),
+            "Which sides of the box it goes through: those that run along its X or along its Z; without it the longer ones. For cut_doorway.",
+        ),
+        Takes::may(
+            ALONG,
+            Kind::Number {
+                least: -FARTHEST_ALONG_A_SIDE,
+                most: FARTHEST_ALONG_A_SIDE,
+            },
+            "How many metres from the middle of that side the middle of the opening stands, toward the box's + axis; without it in the middle. For cut_doorway.",
         ),
     ]
 }
@@ -776,6 +834,56 @@ impl Changing<'_> {
         Ok(())
     }
 
+    fn cuts_a_doorway(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
+        let ids = self.all_there(given)?;
+        let Some(id) = ids.first().filter(|_| ids.len() == 1) else {
+            return Err(Refusal::OneEntity { does: CUT_DOORWAY });
+        };
+        let wall = Drawn::of(self.document, id)
+            .filter(Drawn::is_a_wall)
+            .ok_or_else(|| Refusal::NotABox { id: id.clone() })?;
+
+        let cuts = match given.says(SORT) {
+            Some(WINDOW) => Cuts::Window,
+            _ => Cuts::Doorway,
+        };
+        let wanted = Wanted {
+            size: given.two(SIZE),
+            runs: given
+                .says(SIDE)
+                .map(|side| if side == ALONG_Z { 2 } else { 0 }),
+            along: given.number(ALONG),
+        };
+
+        let (place, block) = opening_as_wanted(cuts, &wall.block, wanted)?;
+        let opening = self.document.unused(cuts.like()).ok_or(Refusal::NoIdLeft)?;
+
+        self.has_room_for(1)?;
+        self.document.edit(CUT_DOORWAY, None, |editing| {
+            editing.put(
+                &opening,
+                hung_from(&wall.id, Block::NAME, &block).with(&place),
+            );
+        });
+
+        Ok(vec![opening])
+    }
+
+    fn makes_a_model(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
+        let ids = self.all_there(given)?;
+        let first = given.texts(ENTITIES).next().map(id_of).transpose()?;
+
+        let taken = self
+            .document
+            .blocks_among(&ids, first.as_ref())
+            .ok_or(Refusal::NoBlocksThere)?;
+        let shelves = Shelves::of(self.document, &self.ground.folder);
+
+        model_of_blocks(self.document, &shelves, &taken)?;
+
+        Ok(vec![taken.into])
+    }
+
     pub fn makes(&mut self, does: &str, given: &Given<'_>) -> Result<Vec<Id>> {
         match does {
             ADD => self.adds(given),
@@ -788,6 +896,8 @@ impl Changing<'_> {
             TAKE_BACK => self.takes_back(given).map(|()| Vec::new()),
             WRITE_IN => self.writes_in(given).map(|()| Vec::new()),
             PART_FROM_PREFAB => self.parts_from_its_prefab(given).map(|()| Vec::new()),
+            CUT_DOORWAY => self.cuts_a_doorway(given),
+            MAKE_MODEL => self.makes_a_model(given),
 
             _ => {
                 let ids = self.all_there(given)?;
@@ -897,14 +1007,34 @@ fn runs_a_tool(
         .collect())
 }
 
+struct AllMade {
+    ids: Vec<Json>,
+    models: Vec<String>,
+}
+
+fn discards_what_was_written(document: &mut Document, messages: &Messages) {
+    for errand in document.take_the_errands() {
+        if let Errand::Unmake(made) = errand
+            && let Err(error) = made.discards()
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            messages.say(
+                Level::WARN,
+                format!("{} could not be taken away: {error}", made.path().display()),
+            );
+        }
+    }
+}
+
 fn all_are_made(
     (held, scene, halt): (&Held, &str, &Halt),
     document: &mut Document,
     changes: &[Given<'_>],
-) -> Result<Vec<Json>> {
+) -> Result<AllMade> {
     let ground = held.ground();
     let of = changes.len();
     let mut made = Vec::new();
+    let mut models = Vec::new();
 
     for (index, given) in changes.iter().enumerate() {
         let ids = takes_what_is_given(given)
@@ -930,6 +1060,14 @@ fn all_are_made(
                 },
             })?;
 
+        if does_named(given).is_ok_and(|does| does.named == MAKE_MODEL) {
+            models.extend(
+                ids.iter()
+                    .filter_map(|id| document.scene().entities.get(id)?.part::<Model>())
+                    .map(|model| model.file),
+            );
+        }
+
         made.push(Json::from(
             ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
         ));
@@ -940,7 +1078,7 @@ fn all_are_made(
         .is_a_forest()
         .map_err(|source| Refusal::LeavesNoScene { source })?;
 
-    Ok(made)
+    Ok(AllMade { ids: made, models })
 }
 
 pub fn changes(
@@ -952,9 +1090,20 @@ pub fn changes(
         scene, document, ..
     } = open;
 
-    let made = document.as_one(|document| all_are_made((held, scene, halt), document, changes))?;
+    let made = document.as_one(|document| all_are_made((held, scene, halt), document, changes));
 
-    Ok(json!({ "changes_made": changes.len(), "entities_each_made_or_renamed": made }))
+    if made.is_err() {
+        discards_what_was_written(document, &held.messages);
+    }
+
+    let AllMade { ids, models } = made?;
+    let mut told = json!({ "changes_made": changes.len(), "entities_each_made_or_renamed": ids });
+
+    if !models.is_empty() {
+        told["models_made"] = json!(models);
+    }
+
+    Ok(told)
 }
 
 pub fn tried(
@@ -972,13 +1121,14 @@ pub fn tried(
         let made = all_are_made((held, scene, halt), document, changes);
 
         Err(Box::new(made.map(|made| Tried {
-            made: made.into(),
+            made: made.ids.into(),
             changed: document.take_what_changed().unwrap_or_default(),
             scene: document.scene().clone(),
         })))
     });
 
     document.take_what_changed();
+    discards_what_was_written(document, &held.messages);
 
     match tried {
         Err(tried) => *tried,

@@ -41,6 +41,7 @@ const HIGH: &str = "high";
 const MARKS: &str = "marks";
 const LINE: &str = "line";
 const EFFECTS_OVER_THE_CANVAS: &str = "effects_play_over_the_canvas";
+const TURNS_TO_SURFACES: &str = "turn_to_what_it_lies_on";
 const ONLY_IF: &str = "only_if";
 const SNAPS: &str = "snaps";
 const SNAPS_METRES: &str = "metres";
@@ -97,6 +98,7 @@ pub struct Memory {
     arranged: Option<Arranged>,
     marks: Vec<(PathBuf, Mark)>,
     pub effects_play_over_the_canvas: bool,
+    pub turns_to_surfaces: bool,
     pub steps: Steps,
     pub(crate) besides: Table,
 }
@@ -443,6 +445,11 @@ impl Memory {
             .and_then(|over| over.as_bool())
             .unwrap_or_default();
 
+        let turns_to_surfaces = table
+            .remove(TURNS_TO_SURFACES)
+            .and_then(|turns| turns.as_bool())
+            .unwrap_or_default();
+
         let steps = table
             .remove(SNAPS)
             .map_or_else(Steps::default, |written| steps_in(&written));
@@ -460,6 +467,7 @@ impl Memory {
             arranged,
             marks,
             effects_play_over_the_canvas,
+            turns_to_surfaces,
             steps,
             besides: table,
         })
@@ -508,6 +516,10 @@ impl Memory {
 
         if self.effects_play_over_the_canvas {
             table.insert(EFFECTS_OVER_THE_CANVAS.to_owned(), Value::Boolean(true));
+        }
+
+        if self.turns_to_surfaces {
+            table.insert(TURNS_TO_SURFACES.to_owned(), Value::Boolean(true));
         }
 
         if self.steps != Steps::default() {
@@ -939,6 +951,27 @@ shares = [1.5, 0.5]
 
         assert!(again.effects_play_over_the_canvas);
         assert_eq!(again.opened(), older.opened());
+    }
+
+    #[test]
+    fn that_things_are_turned_to_what_they_lie_on_is_kept_and_is_off_where_never_said() {
+        let settings = env::temp_dir().join(format!("laurus-editor-turned-to-{}", process::id()));
+
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::write(settings.join(FILE), OPENED_BEFORE_IT_SAID_WHEN).expect("a file");
+
+        let mut older = Memory::within(&settings).expect("a memory");
+
+        assert!(!older.turns_to_surfaces);
+
+        older.turns_to_surfaces = true;
+        older.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert!(again.turns_to_surfaces);
     }
 
     #[test]

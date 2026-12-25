@@ -18,7 +18,12 @@ use super::{
     telling::{self, KINDS, Page},
 };
 use crate::{
-    files::Kind as FileKind, following::Following, scripts::tab::text_of, setting_down::Leans,
+    document::{Errand, is_named_elsewhere},
+    files::Kind as FileKind,
+    following::Following,
+    scripts::tab::text_of,
+    setting_down::Leans,
+    trash::Trash,
 };
 
 const SCENE: &str = "scene";
@@ -277,7 +282,7 @@ pub const TOOLS: [Tool; 18] = [
     Tool {
         name: "set_down",
         title: "Set things down",
-        says: "Lets entities down onto what lies under them as it is seen, or up where they are sunk into it a little, as one deed that one undo takes back. Better than working out a height yourself. What hangs from one goes with it. Name a stack whole and it stays a stack. Needs a graphics card. Says how far each came down, and by name what nothing lies under, which stays where it is.",
+        says: "Lets entities down onto what lies under them as it is seen, or up where they are sunk into it a little, as one deed that one undo takes back. Better than working out a height yourself. What hangs from one goes with it. Name a stack whole and it stays a stack. Needs a graphics card, but not in a flat scene seen from the side, where they fall down the plane; one seen from above has no down. Says how far each came down, and by name what nothing lies under, which stays where it is.",
         takes: &[
             THE_SCENE,
             Takes::needed(
@@ -684,8 +689,44 @@ fn set_down(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     })
 }
 
+fn settles_the_files_of_undo_and_redo(held: &Held, open: &mut Open) {
+    let trash = Trash::beside(&held.folders.upscalers);
+
+    for errand in open.document.take_the_errands() {
+        match errand {
+            Errand::Unmake(made) => {
+                let unmade = made.unmakes(&trash, |file, path| {
+                    is_named_elsewhere(
+                        &open.document,
+                        (&held.project.folder, &held.folders),
+                        (file, path),
+                    )
+                });
+
+                match unmade {
+                    Ok(unmade) => {
+                        let (level, said) = unmade.said();
+
+                        held.messages.say(level, said);
+                    }
+
+                    Err(error) => held.messages.complain(&error),
+                }
+            }
+
+            Errand::Remake(made) => {
+                if let Err(error) = made.remakes() {
+                    held.messages.complain(&error);
+                }
+            }
+
+            _ => {}
+        }
+    }
+}
+
 fn undo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
-    with_the_scene(held, given, |_, open| {
+    with_the_scene(held, given, |held, open| {
         let undone =
             open.document
                 .can_undo()
@@ -695,13 +736,14 @@ fn undo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
                 })?;
 
         open.document.undo();
+        settles_the_files_of_undo_and_redo(held, open);
 
         Ok(json!({ "undone": undone, SCENE: telling::unsaved(open) }).into())
     })
 }
 
 fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
-    with_the_scene(held, given, |_, open| {
+    with_the_scene(held, given, |held, open| {
         let redone =
             open.document
                 .can_redo()
@@ -711,6 +753,7 @@ fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
                 })?;
 
         open.document.redo();
+        settles_the_files_of_undo_and_redo(held, open);
 
         Ok(json!({ "done_again": redone, SCENE: telling::unsaved(open) }).into())
     })

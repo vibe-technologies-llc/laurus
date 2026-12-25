@@ -1,5 +1,8 @@
 use std::{
-    env, fs,
+    collections::BTreeSet,
+    env,
+    f64::consts::SQRT_2,
+    fs,
     io::{BufRead, BufReader, Write},
     os::unix::fs::symlink,
     path::{Path, PathBuf},
@@ -1948,7 +1951,7 @@ model.file = \"models/box.glb\"
 }
 
 #[test]
-fn what_is_not_there_and_a_flat_scene_are_refused_before_anything_is_set_down() {
+fn what_is_not_there_and_a_flat_scene_seen_from_above_are_refused_before_anything_is_set_down() {
     let scratch = a_project_with_things_in_the_air();
     let mut client = scratch.client();
 
@@ -1959,14 +1962,318 @@ fn what_is_not_there_and_a_flat_scene_are_refused_before_anything_is_set_down() 
 
     client.does(
         "change_scene",
-        json!({ "scene": SHELVES, "changes": [{ "do": "set", "parts": { "flat": {} } }] }),
+        json!({ "scene": SHELVES, "changes": [{ "do": "set", "parts": { "flat": { "falls": false } } }] }),
     );
 
     let flat = client.is_refused("set_down", json!({ "scene": SHELVES, "ids": ["cup"] }));
 
     assert!(unknown.contains("no entity cap; near it: cup"), "{unknown}");
-    assert!(flat.contains("nothing lies under anything"), "{flat}");
+    assert!(
+        flat.contains("seen from above, which has no down"),
+        "{flat}"
+    );
     assert_eq!(stands(&mut client, "cup").y, 2.6);
+
+    client.ends_well();
+}
+
+const LEDGES: &str = "scenes/ledges.toml";
+const SEEN_FROM_THE_SIDE: &str = "laurus = \"scene\"
+version = 1
+
+[flat]
+high = 12.0
+
+[entities.floor]
+place.at = [0.0, -1.0, 0.0]
+shape = { wide = 40.0, high = 2.0 }
+solid.shape = \"mesh\"
+
+[entities.ledge]
+place.at = [-8.0, 3.0, 0.0]
+shape = { wide = 4.0, high = 0.5 }
+solid = { shape = \"mesh\", is_a_platform = true }
+
+[entities.ramp]
+place.at = [8.0, 0.0, 0.0]
+shape = { form = \"polygon\", points = \"0 0, 4 0, 4 4\" }
+solid.shape = \"mesh\"
+
+[entities.crate]
+place.at = [0.0, 5.0, 0.0]
+solid = {}
+
+[entities.lid]
+place.at = [0.0, 8.0, 0.0]
+solid = {}
+
+[entities.sign]
+place.at = [3.0, 6.0, 0.0]
+shape = { wide = 1.0, high = 2.0 }
+
+[entities.over]
+place.at = [-7.0, 6.0, 0.0]
+solid = {}
+
+[entities.beneath]
+place.at = [-9.0, 1.5, 0.0]
+solid = {}
+
+[entities.sled]
+place.at = [11.0, 7.0, 0.0]
+solid = {}
+
+[entities.kite]
+name = \"The kite\"
+place.at = [60.0, 5.0, 0.0]
+solid = {}
+";
+
+fn a_project_with_ledges() -> Scratch {
+    let scratch = Scratch::made();
+
+    fs::write(scratch.project().join(LEDGES), SEEN_FROM_THE_SIDE).expect("a scene");
+    scratch
+}
+
+fn stands_on_the_ledges(client: &mut Client, entity: &str) -> (DVec3, f64) {
+    let read = client.does("read_entities", json!({ "scene": LEDGES, "ids": [entity] }));
+    let place = &read["entities"][0]["parts"]["place"];
+    let at = DVec3::from_array([0, 1, 2].map(|axis| place["at"][axis].as_f64().expect("a place")));
+
+    (at, place["roll"].as_f64().unwrap_or(0.0))
+}
+
+#[test]
+fn an_agent_sets_things_down_a_flat_scene_seen_from_the_side_without_a_card() {
+    let scratch = a_project_with_ledges();
+    let mut client = scratch.client_without_a_card();
+
+    let told = client.does(
+        "set_down",
+        json!({ "scene": LEDGES, "ids": ["crate", "lid", "sign", "over", "beneath", "kite"] }),
+    );
+
+    let mut height = |entity| stands_on_the_ledges(&mut client, entity).0.y;
+
+    let heights = ["crate", "lid", "sign", "over", "beneath", "kite"].map(&mut height);
+    let wanted = [0.5, 1.5, 1.0, 3.75, 0.5, 5.0];
+
+    assert!(
+        heights
+            .iter()
+            .zip(wanted)
+            .all(|(height, wanted)| (height - wanted).abs() < TIDY),
+        "{heights:?}"
+    );
+    assert_eq!(
+        told["nothing_lies_under"],
+        json!([{ "id": "kite", "name": "The kite" }])
+    );
+    assert_eq!(told["scene"]["undo_would_undo"], "set down");
+
+    client.does("undo", json!({ "scene": LEDGES }));
+
+    assert_eq!(stands_on_the_ledges(&mut client, "crate").0.y, 5.0);
+    assert_eq!(stands_on_the_ledges(&mut client, "lid").0.y, 8.0);
+
+    client.ends_well();
+}
+
+#[test]
+fn an_agent_leans_what_it_sets_down_a_flat_scene_with_the_slope_under_it() {
+    let scratch = a_project_with_ledges();
+    let mut client = scratch.client_without_a_card();
+
+    client.does("set_down", json!({ "scene": LEDGES, "ids": ["sled"] }));
+
+    let (upright, level) = stands_on_the_ledges(&mut client, "sled");
+
+    client.does("undo", json!({ "scene": LEDGES }));
+    client.does(
+        "set_down",
+        json!({ "scene": LEDGES, "ids": ["sled"], "leans_with_the_slope": true }),
+    );
+
+    let (leaned, roll) = stands_on_the_ledges(&mut client, "sled");
+
+    assert_eq!(level, 0.0);
+    assert!((upright.y - 4.0).abs() < TIDY, "{upright}");
+    assert!((roll + 45.0).abs() < 0.05, "{roll}");
+    assert!(
+        (leaned.y - (leaned.x - 8.0) - 0.5 * SQRT_2).abs() < TIDY,
+        "{leaned}"
+    );
+
+    client.ends_well();
+}
+
+const HOUSE: &str = "scenes/house.toml";
+const ONE_WALL: &str = "laurus = \"scene\"
+version = 1
+
+[entities.hall]
+place = {}
+block.size = [8.0, 3.0, 0.3]
+
+[entities.lamp]
+place.at = [0.0, 2.0, 2.0]
+lamp.lumens = 900.0
+";
+
+fn a_project_with_one_wall() -> Scratch {
+    let scratch = Scratch::made();
+
+    fs::write(scratch.project().join(HOUSE), ONE_WALL).expect("a scene");
+    scratch
+}
+
+fn changes_the_house(changes: Value) -> Value {
+    json!({ "scene": HOUSE, "changes": changes })
+}
+
+fn parts_in_the_house(client: &mut Client, entity: &str) -> Value {
+    client.does("read_entities", json!({ "scene": HOUSE, "ids": [entity] }))["entities"][0]["parts"]
+        .clone()
+}
+
+fn models_in(scratch: &Scratch) -> BTreeSet<String> {
+    fs::read_dir(scratch.project().join("models"))
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            entry
+                .expect("a file")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn an_agent_adds_a_block_cuts_it_and_makes_a_model_of_both_that_undo_takes_away() {
+    let scratch = a_project_with_one_wall();
+    let mut client = scratch.client_without_a_card();
+    let models = models_in(&scratch);
+
+    let told = client.does(
+        "change_scene",
+        changes_the_house(json!([
+            {
+                "do": "add",
+                "id": "shed",
+                "parts": { "place": { "at": [20, 0, 0] }, "block": { "size": [6, 3, 0.3] } },
+            },
+            { "do": "cut_doorway", "entities": ["shed"] },
+            {
+                "do": "cut_doorway",
+                "entities": ["hall"],
+                "sort": "window",
+                "size": [1.5, 1.0],
+                "along": 2.0,
+            },
+        ])),
+    );
+
+    let door = told["entities_each_made_or_renamed"][1][0]
+        .as_str()
+        .expect("the opening")
+        .to_owned();
+    let window = told["entities_each_made_or_renamed"][2][0]
+        .as_str()
+        .expect("the opening")
+        .to_owned();
+    let cut = parts_in_the_house(&mut client, &window);
+
+    assert_eq!(cut["block"]["sort"], "doorway");
+    assert_eq!(cut["block"]["size"][0], 1.5);
+    assert_eq!(cut["block"]["size"][1], 1.0);
+    assert_eq!(cut["place"]["at"][0], 2.0);
+    assert_eq!(
+        parts_in_the_house(&mut client, &door)["block"]["sort"],
+        "doorway"
+    );
+
+    let made = client.does(
+        "change_scene",
+        changes_the_house(json!([{ "do": "make_model", "entities": ["hall"] }])),
+    );
+
+    let file = made["models_made"][0].as_str().expect("a file").to_owned();
+    let path = scratch.project().join(&file);
+    let bytes = fs::read(&path).expect("the model");
+
+    assert_eq!(
+        parts_in_the_house(&mut client, "hall")["model"]["file"],
+        file
+    );
+    assert_eq!(
+        parts_in_the_house(&mut client, "hall")["block"],
+        Value::Null
+    );
+
+    client.does("undo", json!({ "scene": HOUSE }));
+
+    assert!(!path.exists());
+    assert_eq!(models_in(&scratch), models);
+    assert_eq!(
+        parts_in_the_house(&mut client, "hall")["model"],
+        Value::Null
+    );
+
+    client.does("redo", json!({ "scene": HOUSE }));
+
+    assert_eq!(fs::read(&path).expect("the model"), bytes);
+
+    client.ends_well();
+}
+
+#[test]
+fn a_change_that_is_refused_fails_or_is_only_tried_leaves_no_file_behind() {
+    let scratch = a_project_with_one_wall();
+    let mut client = scratch.client_without_a_card();
+    let models = models_in(&scratch);
+    let mut refused = |changes| client.is_refused("change_scene", changes_the_house(changes));
+
+    let too_wide = refused(json!([
+        { "do": "cut_doorway", "entities": ["hall"], "size": [20.0, 2.0] }
+    ]));
+    let too_far = refused(json!([
+        { "do": "cut_doorway", "entities": ["hall"], "size": [1.0, 2.0], "along": 9.0 }
+    ]));
+    let not_a_box = refused(json!([{ "do": "cut_doorway", "entities": ["lamp"] }]));
+    let no_blocks = refused(json!([{ "do": "make_model", "entities": ["lamp"] }]));
+    let failed_after_making = refused(json!([
+        { "do": "make_model", "entities": ["hall"] },
+        { "do": "cut_doorway", "entities": ["lamp"] },
+    ]));
+
+    client.does(
+        "play",
+        json!({
+            "scene": HOUSE,
+            "seconds": 0.1,
+            "changes": [{ "do": "make_model", "entities": ["hall"] }],
+        }),
+    );
+
+    assert!(too_wide.contains("8 m wide"), "{too_wide}");
+    assert!(too_far.contains("no more than 3.5 m"), "{too_far}");
+    assert!(not_a_box.contains("lamp"), "{not_a_box}");
+    assert!(
+        no_blocks.contains("is a box, a ramp or stairs"),
+        "{no_blocks}"
+    );
+    assert!(
+        failed_after_making.contains("lamp"),
+        "{failed_after_making}"
+    );
+    assert_eq!(models_in(&scratch), models);
+    assert_eq!(
+        parts_in_the_house(&mut client, "hall")["block"]["size"][0],
+        8.0
+    );
 
     client.ends_well();
 }

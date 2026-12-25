@@ -181,6 +181,7 @@ impl Editor {
 
         self.panels.nodes.plays_over_the_canvas = self.memory.effects_play_over_the_canvas;
         self.bench.steps = self.memory.steps;
+        self.bench.turns_to_surfaces = self.memory.turns_to_surfaces;
 
         if let Some(arranged) = self.memory.arranged() {
             self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
@@ -224,6 +225,7 @@ impl Editor {
 
         self.memory.effects_play_over_the_canvas = self.panels.nodes.plays_over_the_canvas;
         self.memory.steps = self.bench.steps;
+        self.memory.turns_to_surfaces = self.bench.turns_to_surfaces;
         self.memory.is_arranged(
             self.docks.written(),
             self.docks.now(),

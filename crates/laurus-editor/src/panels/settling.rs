@@ -1,9 +1,9 @@
 use std::{collections::BTreeSet, mem, sync::Arc};
 
 use egui::Pos2;
-use glam::{DVec3, Vec3};
+use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_render::{Met, Plumb, Plumbs, Sounded};
-use laurus_runtime::Stage;
+use laurus_runtime::{InThePlane, Stage};
 use laurus_scene::{Decal, Id, Particles, Standing, Written};
 use tracing::Level;
 
@@ -14,7 +14,8 @@ use crate::{
     catching::{Boxed, caught},
     document::{Document, Hand, Stood},
     handles::{Change, Grip},
-    setting_down::{Falling, Fell, Leans, Sounding},
+    in_the_plane::{Flatness, flatness_of, gathered, let_down, nearest},
+    setting_down::{Falling, Fell, Leans, Sounding, turned_about, upmost_of},
     timing::Keying,
 };
 
@@ -26,6 +27,9 @@ const POINTS_CAUGHT_WITHIN: f32 = 10.0;
 const MOST_LINES_LAID_IN_THE_AIR: usize = 32;
 const MOST_CAUGHT_BY: usize = 1 << 16;
 const MOST_THAT_CATCH: usize = 64;
+const RADIANS_AS_GOOD_AS_NOT_TURNED: f32 = 1e-4;
+const SEEN_FROM_ABOVE_NOTHING_IS_SET_DOWN: &str =
+    "A flat scene seen from above has no down, so nothing is set down";
 pub const SETS_DOWN: &str = "set down";
 
 pub struct SetDown {
@@ -76,7 +80,15 @@ struct Landed {
     facing: Vec3,
 }
 
+struct Steady {
+    upmost: Vec3,
+    facing: Vec3,
+    turn: Quat,
+}
+
 pub struct Following {
+    plane: Option<Vec<InThePlane>>,
+    steady: Option<Steady>,
     things: Vec<u32>,
     dragged: Vec<Boxed>,
     corners: Vec<DVec3>,
@@ -181,30 +193,59 @@ impl Waiting {
     }
 }
 
+fn stands_what_came_down(
+    bench: &mut Bench,
+    stage: &Stage,
+    how: &SetDown,
+    (stood, fell): (&[Stood], &[Fell]),
+) {
+    let Some(document) = &mut bench.document else {
+        return;
+    };
+    let CameDown { to, lie_on_nothing } = came_down(stood, fell);
+
+    if how.grip.is_none()
+        && let Some(said) = told_of(document, &lie_on_nothing)
+    {
+        bench.messages.say(Level::INFO, said);
+    }
+
+    let grip = how.grip.unwrap_or(Grip::Across(1));
+
+    match stage.moment() {
+        Some(moment) => {
+            Keying::begins(document, moment, grip, stood).stands(document, how.hand, &to)
+        }
+
+        None => document.stand(how.named, how.hand, &to),
+    }
+}
+
 impl Settling {
     fn stands(&self, bench: &mut Bench, stage: &Stage, met: &[Met]) {
-        let Some(document) = &mut bench.document else {
-            return;
-        };
         let fell = self.sounding.fell(&self.falling, met);
-        let CameDown { to, lie_on_nothing } = came_down(&self.stood, &fell);
 
-        if self.how.grip.is_none()
-            && let Some(said) = told_of(document, &lie_on_nothing)
-        {
-            bench.messages.say(Level::INFO, said);
-        }
+        stands_what_came_down(bench, stage, &self.how, (&self.stood, &fell));
+    }
+}
 
-        let grip = self.how.grip.unwrap_or(Grip::Across(1));
+impl Steady {
+    fn turns_onto(&mut self, facing: Vec3, is_in_the_plane: bool) {
+        let facing = facing.normalize_or(self.facing);
 
-        match stage.moment() {
-            Some(moment) => Keying::begins(document, moment, grip, &self.stood).stands(
-                document,
-                self.how.hand,
-                &to,
-            ),
-            None => document.stand(self.how.named, self.how.hand, &to),
-        }
+        self.turn = if facing.angle_between(self.upmost) < RADIANS_AS_GOOD_AS_NOT_TURNED {
+            Quat::IDENTITY
+        } else if is_in_the_plane {
+            let angle = self.upmost.truncate().angle_to(facing.truncate());
+
+            Quat::from_rotation_z(angle)
+        } else if facing.angle_between(self.facing) < RADIANS_AS_GOOD_AS_NOT_TURNED {
+            self.turn
+        } else {
+            (Quat::from_rotation_arc(self.facing, facing) * self.turn).normalize()
+        };
+
+        self.facing = facing;
     }
 }
 
@@ -312,7 +353,19 @@ impl Following {
             .cloned();
         let dragged = boxes_of(document, stage, below.iter().cloned());
 
+        let plane = (flatness_of(document) == Flatness::FromTheSide).then(|| {
+            document
+                .scene()
+                .entities
+                .keys()
+                .filter(|id| !below.contains(*id))
+                .filter_map(|id| stage.in_the_plane(id))
+                .collect()
+        });
+
         Self {
+            plane,
+            steady: None,
             things: stage.things_with_all_below(stood.iter().map(|stood| stood.id.clone())),
             corners: dragged.iter().flat_map(|boxed| boxed.corners).collect(),
             others: boxes_of(document, stage, others),
@@ -323,6 +376,51 @@ impl Following {
             let_go: None,
             waited: 0,
         }
+    }
+
+    #[must_use]
+    pub fn turning(mut self, foremost: Option<&Id>, stood: &[Stood]) -> Self {
+        let first = stood
+            .iter()
+            .find(|stood| foremost == Some(&stood.id))
+            .or_else(|| stood.first());
+
+        self.steady = first.map(|stood| {
+            let upmost = upmost_of(stood.at.turned);
+
+            Steady {
+                upmost,
+                facing: upmost,
+                turn: Quat::IDENTITY,
+            }
+        });
+        self
+    }
+
+    fn lands(&mut self, landed: Option<Landed>) {
+        self.landed = landed;
+
+        if let (Some(steady), Some(landed)) = (&mut self.steady, landed) {
+            steady.turns_onto(landed.facing, self.plane.is_some());
+        }
+    }
+
+    pub fn lands_in_the_plane(&mut self, camera: &Camera, at: Pos2) -> bool {
+        let Some(outlines) = &self.plane else {
+            return false;
+        };
+        let landed = camera
+            .ray(at)
+            .meets_plane(DVec3::ZERO, Vec3::Z)
+            .and_then(|pointed| nearest(outlines, pointed.truncate()))
+            .map(|against| Landed {
+                on: against.on.extend(0.0),
+                facing: against.out.extend(0.0).as_vec3(),
+            });
+
+        self.heard_at = Some(at);
+        self.lands(landed);
+        true
     }
 
     pub fn hears(&mut self, sounded: &[Sounded]) {
@@ -338,13 +436,16 @@ impl Following {
 
             self.looked.retain(|looked| looked.number > sounded.number);
             self.heard_at = Some(at);
-            self.landed = sounded.met.first().and_then(|met| match *met {
+
+            let landed = sounded.met.first().and_then(|met| match *met {
                 Met::Something { gap, facing, .. } => Some(Landed {
                     on: along.point(gap),
                     facing,
                 }),
                 Met::Nothing | Met::IsNotThere => None,
             });
+
+            self.lands(landed);
         }
     }
 
@@ -364,27 +465,50 @@ impl Following {
         self.let_go.unwrap_or(pointer)
     }
 
-    pub fn change(&self, from: DVec3, camera: &Camera) -> Option<(Change, Option<DVec3>)> {
+    pub fn change(&self, from: DVec3, camera: &Camera) -> Option<Dragged> {
         let Landed { on, facing, .. } = self.landed?;
+        let turn = self
+            .steady
+            .as_ref()
+            .map_or(Quat::IDENTITY, |steady| steady.turn);
         let outward = facing.as_dvec3();
+
         let off_the_surface = self
             .corners
             .iter()
-            .map(|corner| (from - *corner).dot(outward))
+            .map(|corner| (from - turned_about(from, turn, *corner)).dot(outward))
             .reduce(f64::max)
             .unwrap_or(0.0);
 
-        let by = on + outward * off_the_surface - from;
+        let by = self.kept_in_the_plane(on + outward * off_the_surface - from);
 
         let reach = f64::from(camera.metres_a_point_at(on) * POINTS_CAUGHT_WITHIN);
-        let dragged: Vec<Boxed> = self.dragged.iter().map(|boxed| boxed.moved(by)).collect();
+        let dragged: Vec<Boxed> = self
+            .dragged
+            .iter()
+            .map(|boxed| {
+                let turned = boxed.corners.map(|corner| turned_about(from, turn, corner));
+
+                Boxed::of(turned).moved(by)
+            })
+            .collect();
 
         let caught = caught(&dragged, &self.others, facing, reach);
+        let pulled = caught.map_or(DVec3::ZERO, |caught| self.kept_in_the_plane(caught.by));
 
-        Some((
-            Change::Moved(by + caught.map_or(DVec3::ZERO, |caught| caught.by)),
-            caught.map(|caught| caught.at),
-        ))
+        Some(Dragged {
+            change: Change::Moved(by + pulled),
+            turn,
+            caught: caught.map(|caught| caught.at),
+        })
+    }
+
+    fn kept_in_the_plane(&self, by: DVec3) -> DVec3 {
+        if self.plane.is_some() {
+            by.with_z(0.0)
+        } else {
+            by
+        }
     }
 
     pub fn caught_after(&self, by: DVec3, within: f64) -> Option<DVec3> {
@@ -396,7 +520,7 @@ impl Following {
 
 impl Viewport {
     pub fn sets_down(&mut self, bench: &mut Bench, stage: &Stage, leans: Leans) {
-        if self.in_a_plane || bench.plays {
+        if bench.plays {
             return;
         }
 
@@ -404,6 +528,16 @@ impl Viewport {
         let Some(document) = &bench.document else {
             return;
         };
+        let flatness = flatness_of(document);
+
+        if flatness == Flatness::FromAbove {
+            bench
+                .messages
+                .say(Level::INFO, SEEN_FROM_ABOVE_NOTHING_IS_SET_DOWN.to_owned());
+
+            return;
+        }
+
         let (movable, stays) = bench
             .kept_back
             .movable(document, document.outermost(&bench.chosen));
@@ -416,6 +550,15 @@ impl Viewport {
             .into_iter()
             .filter_map(|id| where_it_stands(document, stage, id))
             .collect();
+
+        if flatness == Flatness::FromTheSide {
+            let gathered = gathered(document, &stood, stage);
+            let fell = let_down(&gathered.cuts, &gathered.bearers, how.leans);
+
+            stands_what_came_down(bench, stage, &how, (&stood, &fell));
+
+            return;
+        }
 
         let falling = falling(document, stage, &stood);
 
@@ -482,6 +625,23 @@ impl Viewport {
     }
 }
 
+pub struct Dragged {
+    pub change: Change,
+    pub turn: Quat,
+    pub caught: Option<DVec3>,
+}
+
+impl Dragged {
+    pub fn stands(&self, standing: &Standing, around: DVec3) -> Standing {
+        let turned = Standing {
+            at: turned_about(around, self.turn, standing.at),
+            turned: Mat3::from_quat(self.turn) * standing.turned,
+        };
+
+        self.change.made_to(&turned, around)
+    }
+}
+
 pub fn moved_with(falling: Vec<Falling>, change: Change, around: DVec3) -> Vec<Falling> {
     let point = |at: DVec3| {
         change
@@ -504,3 +664,6 @@ pub fn moved_with(falling: Vec<Falling>, change: Change, around: DVec3) -> Vec<F
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

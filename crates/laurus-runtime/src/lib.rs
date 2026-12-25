@@ -81,6 +81,7 @@ mod holdings;
 #[cfg(target_os = "linux")]
 mod icon;
 #[cfg(target_os = "linux")]
+mod in_the_plane;
 mod interface;
 #[cfg(target_os = "linux")]
 mod jolts;
@@ -247,8 +248,8 @@ pub use laurus_net::{
     Outages as NetworkOutages, PublicKey, Share as ShareOfTheNetwork,
 };
 pub use laurus_physics::{
-    Allows, Bulk, Contour, End, Hold, Joint, Met, Past, Sliding, Sounds as SoundsLike, Swinging,
-    Tread, Turning,
+    Allows, Bulk, Contour, End, Hold, InThePlane, Joint, Met, Past, Sliding, Sounds as SoundsLike,
+    Swinging, Tread, Turning,
 };
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{

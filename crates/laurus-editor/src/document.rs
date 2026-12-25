@@ -3,6 +3,7 @@ mod beside;
 mod calling;
 mod clips;
 mod cutting;
+mod made_files;
 mod own;
 mod own_files;
 mod pictures;
@@ -42,6 +43,7 @@ pub use self::{
     calling::{StillSaid, Told, Unfit, Unfollowed, called_anew, that_go_at_once},
     clips::Reclipped,
     cutting::{Grid, Refusal, around},
+    made_files::{Made, is_named_elsewhere},
     own_files::{Drafted, OwnFile, Stands},
     pictures::Drawn,
     placed::{Outcome, Unplaced, WhatDiffers},
@@ -95,6 +97,8 @@ pub enum Errand {
     Move(Moved),
     PutBack(Deletion),
     ThrowAway(Deletion),
+    Unmake(Made),
+    Remake(Made),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +126,7 @@ struct Deed {
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
     deleted: Vec<Deletion>,
+    made: Vec<Made>,
     bytes_of_pictures: usize,
     is_from_the_game: bool,
     hand: Option<Hand>,
@@ -141,6 +146,7 @@ struct Difference {
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
     deleted: Vec<Deletion>,
+    made: Vec<Made>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -339,6 +345,7 @@ impl From<Deed> for Difference {
             moved: deed.moved,
             files_called: deed.files_called,
             deleted: deed.deleted,
+            made: deed.made,
         }
     }
 }
@@ -361,6 +368,7 @@ impl Deed {
         self.moved.extend(difference.moved);
         self.files_called.extend(difference.files_called);
         self.deleted.extend(difference.deleted);
+        self.made.extend(difference.made);
 
         for (all, goes_on) in [
             (&mut self.entities, difference.entities),
@@ -850,6 +858,12 @@ impl Document {
         mem::take(&mut self.errands)
     }
 
+    pub fn has_made(&mut self, made: Made) {
+        if let Some(last) = self.done.back_mut() {
+            last.made.push(made);
+        }
+    }
+
     pub fn has_thrown_away(&mut self, deletion: Deletion) {
         self.did(
             "delete files",
@@ -1030,6 +1044,7 @@ impl Document {
             moved: moved.iter().map(|(moved, _)| (*moved).clone()).collect(),
             files_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
             deleted: Vec::new(),
+            made: Vec::new(),
         };
 
         if !difference.is_nothing() {
@@ -1167,6 +1182,7 @@ impl Document {
                 moved: difference.moved,
                 files_called: difference.files_called,
                 deleted: difference.deleted,
+                made: difference.made,
                 bytes_of_pictures: 0,
                 is_from_the_game: self.takes_from_the_game,
                 hand,
@@ -1294,6 +1310,8 @@ impl Document {
             let deleted = deed.deleted.iter().cloned().map(Errand::ThrowAway);
 
             self.errands.extend(moved.chain(deleted));
+            self.errands
+                .extend(deed.made.iter().cloned().map(Errand::Remake));
         } else {
             let moved = deed
                 .moved
@@ -1303,6 +1321,8 @@ impl Document {
             let deleted = deed.deleted.iter().rev().cloned().map(Errand::PutBack);
 
             self.errands.extend(moved.chain(deleted));
+            self.errands
+                .extend(deed.made.iter().rev().cloned().map(Errand::Unmake));
         }
     }
 

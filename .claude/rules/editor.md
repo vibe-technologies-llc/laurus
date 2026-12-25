@@ -249,11 +249,19 @@ control comes from `look.rs`.
   `setting_down.rs`): one deed; lines over each footprint (`MOST_PLUMBS`), falling by the least gap; the renderer answers (*What
   lies over the world* in `render.md`). Lamps and decals fall by place. Children go along and bear nothing; chosen ones below fall
   first, so stacks stay. Nothing under: stays and is named. Refused while a joint is posed. Agents use the same `Sounding`.
+  - **A flat scene seen from the side has no rays to ask** (`in_the_plane.rs`): the fall is worked out from outlines in the plane
+    (`InThePlane`, the shapes the game would have, one-way ones bearing from above; without one, the box of the picture or
+    shape), so no device is wanted. What is sunk under a centimetre is lifted; deeper it stays. Seen from above there is no down,
+    which G says.
 - G leaves rotation as it is; Shift+G uses the mean slope under all of it, the upmost axis turned to it, then lets lines down
   again.
 - Shift-drag or *Along surfaces* (Ctrl+G) lies on what is under the pointer (`panels/settling.rs`), box against the facing side;
   release waits for the answer. It catches at others (`catching.rs`, `POINTS_CAUGHT_WITHIN`) on boxes flattened along the surface
-  normal, or a low box would lift to a tall one's corner. Not in flat scenes.
+  normal, or a low box would lift to a tall one's corner. In a flat scene seen from the side it lies on the outline nearest the
+  pointer, however far; seen from above it does nothing and the command is greyed.
+- **Turned to what it lies on** (`TURNS_TO_SURFACES`, off, kept in `editor.toml`): the upmost axis goes to the normal under the
+  pointer as it is dragged. In space each turn is carried from the last (`Steady`), so a normal that wavers never spins it; in
+  the plane the angle is the side's alone. Escape gives the old turn back.
 - Lists are rebuilt when the document `revision` changes (keyed by value: `serial`, `revision`, unfolded, search), never each
   frame or mid-drag, never by remembering to invalidate. At most `MOST_MARKS`; only visible rows drawn (`below_the_rows`).
 
@@ -360,6 +368,8 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   document never touches the disk and the record goes with the deed. It writes nothing, so it alone leaves the scene saved.
   Nothing is put over what stands at the origin, nor taken from a bin that no longer holds that very thing (`Thrown`); what could
   not come back stays in the trash and is said, and only what did is thrown away again. With no document open there is no undo.
+- **A model made of blocks goes with its deed** (`Made`, `made_files.rs`): undoing throws the file into the trash and redoing
+  takes it out again, unless it was changed since or another scene, saved or open, names it, when it stays and that is said.
 - Drags: tiles give a `Load`; folders and path steps take drops, a drag held `OPENS_AFTER` opens. `KIND_SHOWN` filters.
 - A scene tile is the hub's picture (`picture_of_a_scene`). Pictures, models, videos, skies (`Pictured`, `pictured.rs`) and
   materials are shown; others are icons; a broken file keeps its icon and says why (`Unpictured`).

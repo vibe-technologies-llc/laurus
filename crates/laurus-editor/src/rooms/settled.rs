@@ -1,11 +1,61 @@
+use std::fs;
+
+use laurus_scene::Id;
 use tracing::Level;
 
 use crate::{
     bench::Bench,
-    document::Taken,
-    filing,
+    document::{Document, Made, Taken},
+    dragging::Refused,
+    error::Error,
+    filing::{self, Shelves},
     rooms::{Cuts, stretching::Stretching, wall_of},
 };
+
+#[derive(Debug, thiserror::Error)]
+pub enum Unmodeled {
+    #[error("{0}")]
+    Filing(Refused),
+    #[error(transparent)]
+    Saving(#[from] Error),
+    #[error("{into} stays as it is, since the scene would read another file by that name")]
+    ReadByAnother { into: Id },
+}
+
+impl From<Refused> for Unmodeled {
+    fn from(refused: Refused) -> Self {
+        Self::Filing(refused)
+    }
+}
+
+pub fn model_of_blocks(
+    document: &mut Document,
+    shelves: &Shelves,
+    taken: &Taken,
+) -> Result<String, Unmodeled> {
+    let into = &taken.into;
+    let like = into.as_str().rsplit('/').next().unwrap_or(into.as_str());
+    let path = shelves.model_in(like)?;
+    let bytes = document.as_a_model(taken);
+
+    filing::makes_a_model(&path, &bytes)?;
+
+    let Some(file) = shelves
+        .named_by_the_scene(&path)
+        .filter(|file| shelves.path_of(file).as_ref() == Some(&path))
+    else {
+        fs::remove_file(&path).ok();
+
+        return Err(Unmodeled::ReadByAnother { into: into.clone() });
+    };
+
+    let name = shelves.name_in_the_project(&path);
+
+    document.is_a_model_instead(taken, &file);
+    document.has_made(Made::of(name, path, bytes));
+
+    Ok(file)
+}
 
 impl Bench {
     pub fn blocks_that_may_be_a_model(&self) -> Option<Taken> {
@@ -63,13 +113,8 @@ impl Bench {
             return;
         };
         let into = &taken.into;
-        let like = into.as_str().rsplit('/').next().unwrap_or(into.as_str());
-        let place = self
-            .shelves()
-            .and_then(|shelves| Ok((shelves.model_in(like)?, shelves)));
-
-        let (path, shelves) = match place {
-            Ok(place) => place,
+        let shelves = match self.shelves() {
+            Ok(shelves) => shelves,
 
             Err(refused) => {
                 self.messages.say(Level::WARN, refused.to_string());
@@ -77,36 +122,30 @@ impl Bench {
                 return;
             }
         };
-        let Some(bytes) = self
-            .document
-            .as_ref()
-            .map(|document| document.as_a_model(&taken))
-        else {
+        let Some(document) = self.document.as_mut() else {
             return;
         };
 
-        if self.tried(filing::makes_a_model(&path, &bytes)).is_none() {
-            return;
-        }
+        let made = model_of_blocks(document, &shelves, &taken);
 
         self.files.look_again();
         self.versions.looks_again();
 
-        let file = shelves
-            .named_by_the_scene(&path)
-            .filter(|file| shelves.path_of(file).as_ref() == Some(&path));
-        let Some((file, document)) = file.zip(self.document.as_mut()) else {
-            self.messages.say(
-                Level::WARN,
-                format!(
-                    "{into} stays as it is, since the scene would read another file by that name"
-                ),
-            );
+        let file = match made {
+            Ok(file) => file,
 
-            return;
+            Err(Unmodeled::Saving(error)) => {
+                self.tried::<()>(Err(error));
+
+                return;
+            }
+
+            Err(unmodeled) => {
+                self.messages.say(Level::WARN, unmodeled.to_string());
+
+                return;
+            }
         };
-
-        document.is_a_model_instead(&taken, &file);
 
         let made_of = match taken.blocks() {
             1 => "its block".to_owned(),

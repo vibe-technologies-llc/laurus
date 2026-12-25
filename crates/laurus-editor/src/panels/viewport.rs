@@ -21,7 +21,7 @@ use super::{
     reaches::Reaches,
     rooms::Beneath as BeneathAPress,
     seats, senses,
-    settling::{Following, Settler},
+    settling::{Dragged, Following, Settler},
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of, named},
@@ -36,6 +36,7 @@ use crate::{
     files::{Found, Kind},
     glyph::Icon,
     handles::{Grip, Handles, Tool, paint_the_axes},
+    in_the_plane::{Flatness, flatness_of},
     look,
     memory::{Eyed, Stood as Remembered},
     moving::is_held_by_a_joint,
@@ -170,6 +171,23 @@ fn brings_to_the_middle(from: f64, seen: f64, share: f64) -> f64 {
     } else {
         from + (seen - from) / share
     }
+}
+
+pub fn written_where_it_stands(document: &Document, id: Id) -> Option<Stood> {
+    let written = document.scene().entities.get(&id)?;
+
+    if !has_a_place(written) || stands_on_the_screen_alone(written) {
+        return None;
+    }
+
+    Some(Stood {
+        under: written
+            .parent
+            .as_ref()
+            .map_or_else(Standing::default, |parent| document.standing(parent)),
+        at: document.standing(&id),
+        id,
+    })
 }
 
 pub fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
@@ -1781,8 +1799,10 @@ impl Viewport {
         let hand = bench.hand();
 
         let plays = bench.plays;
-        let along_surfaces = bench.tool == Tool::Move && !self.in_a_plane && !plays;
+        let along_surfaces = bench.tool == Tool::Move && !plays;
         let is_always_along = bench.follows_surfaces;
+        let turns_to_surfaces = bench.turns_to_surfaces;
+        let foremost = bench.foremost.clone();
         let steps = bench.steps;
 
         let Some(document) = &mut bench.document else {
@@ -1798,7 +1818,10 @@ impl Viewport {
                 input.modifiers.shift,
             )
         });
-        let follows = along_surfaces && (holds_shift || is_always_along);
+
+        let follows = along_surfaces
+            && flatness_of(document) != Flatness::FromAbove
+            && (holds_shift || is_always_along);
 
         if let (true, true, Some(handles), Some(grip), Some(from)) =
             (pressed, response.hovered(), handles, held, pointer)
@@ -1837,7 +1860,12 @@ impl Viewport {
             });
         }
 
-        let to = self.follows_the_surface((document, stage), camera, (pointer, down), follows);
+        let to = self.follows_the_surface(
+            (document, stage),
+            camera,
+            (pointer, down),
+            follows.then_some((turns_to_surfaces, foremost.as_ref())),
+        );
 
         let Some(gripped) = &self.gripped else {
             self.caught = None;
@@ -1867,27 +1895,34 @@ impl Viewport {
             .as_ref()
             .is_some_and(|following| !following.has_heard());
 
-        let change = landed
-            .map(|(change, _)| change)
-            .or_else(|| (!is_yet_to_hear).then(freely).flatten());
+        self.caught = landed.as_ref().and_then(|dragged| dragged.caught);
 
-        self.caught = landed.and_then(|(_, caught)| caught);
+        let dragged = landed.or_else(|| {
+            (!is_yet_to_hear)
+                .then(freely)
+                .flatten()
+                .map(|change| Dragged {
+                    change,
+                    turn: Quat::IDENTITY,
+                    caught: None,
+                })
+        });
 
-        if let Some(change) = change
+        if let Some(Dragged { change, .. }) = &dragged
             && plays
         {
             nudging::leads(
                 document,
                 (gripped.grip.named(), gripped.hand),
                 gripped.taken.clone(),
-                (change, &gripped.handles),
+                (*change, &gripped.handles),
             );
-        } else if let Some(change) = change {
+        } else if let Some(dragged) = dragged {
             let stood = gripped
                 .stood
                 .iter()
                 .map(|stood| Stood {
-                    at: change.made_to(&stood.at, gripped.handles.at),
+                    at: dragged.stands(&stood.at, gripped.handles.at),
                     ..stood.clone()
                 })
                 .collect::<Vec<_>>();
@@ -1919,26 +1954,34 @@ impl Viewport {
         (document, stage): (&Document, &Stage),
         camera: &Camera,
         (pointer, down): (Option<Pos2>, bool),
-        follows: bool,
+        follows: Option<(bool, Option<&Id>)>,
     ) -> Option<Pos2> {
         let gripped = self.gripped.as_mut()?;
 
-        if follows {
+        if let Some((turns, foremost)) = follows {
             let stood = &gripped.stood;
 
-            gripped
-                .following
-                .get_or_insert_with(|| Following::begins(document, stage, stood));
+            gripped.following.get_or_insert_with(|| {
+                let following = Following::begins(document, stage, stood);
+
+                if turns {
+                    following.turning(foremost, stood)
+                } else {
+                    following
+                }
+            });
         } else if down {
             gripped.following = None;
         }
 
-        let Some(following) = &gripped.following else {
+        let Some(following) = &mut gripped.following else {
             return pointer;
         };
         let to = pointer.map(|pointer| following.follows_to(pointer));
 
-        if let Some(to) = to {
+        if let Some(to) = to
+            && !following.lands_in_the_plane(camera, to)
+        {
             self.looks_past_what_is_dragged(camera, to);
         }
 

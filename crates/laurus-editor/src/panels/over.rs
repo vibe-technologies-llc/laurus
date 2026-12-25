@@ -7,6 +7,7 @@ use crate::{
     commands::ADDS_A_VIEW,
     glyph::Icon,
     handles::{DEGREES_OFFERED, METRES_OFFERED, SCALES_OFFERED, Steps, Tool},
+    in_the_plane::{Flatness, flatness_of},
     look,
     views::{Facing, Split},
 };
@@ -14,6 +15,7 @@ use crate::{
 const ROOM_FOR_EVERY_CONTROL: f32 = 480.0;
 const FOLLOWS_ITS_OWN_AXES: &str = "Axes the handles follow (X)";
 const MOVES_ALONG_SURFACES: &str = "Lie on what is under the pointer and catch at others (Ctrl+G)";
+const TURNS_WHAT_IS_MOVED: &str = "Turn what is moved to what it lies on";
 const MARKS_WHAT_IS_NOT_SEEN: &str = "Marks of lamps, views, sounds and people";
 const DIVIDER: egui::Vec2 = egui::vec2(look::PAD, look::INDENT);
 
@@ -102,12 +104,20 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         return;
     }
 
-    if !bench.edits_a_flat_scene()
-        && look::icon_toggle(ui, Icon::Fetch, "Along surfaces", bench.follows_surfaces)
+    if has_surfaces(bench) {
+        if look::icon_toggle(ui, Icon::Fetch, "Along surfaces", bench.follows_surfaces)
             .on_hover_text(MOVES_ALONG_SURFACES)
             .clicked()
-    {
-        bench.follows_surfaces = !bench.follows_surfaces;
+        {
+            bench.follows_surfaces = !bench.follows_surfaces;
+        }
+
+        if look::icon_toggle(ui, Icon::Turn, "Turn to surfaces", bench.turns_to_surfaces)
+            .on_hover_text(TURNS_WHAT_IS_MOVED)
+            .clicked()
+        {
+            bench.turns_to_surfaces = !bench.turns_to_surfaces;
+        }
     }
 
     if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows.what_is_not_seen)
@@ -116,6 +126,13 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
     {
         bench.shows.what_is_not_seen = !bench.shows.what_is_not_seen;
     }
+}
+
+fn has_surfaces(bench: &Bench) -> bool {
+    bench
+        .document
+        .as_ref()
+        .is_some_and(|document| flatness_of(document) != Flatness::FromAbove)
 }
 
 fn said_of(
@@ -247,9 +264,11 @@ fn menus(ui: &mut Ui, bench: &mut Bench, standing: &[(String, View)], is_folded:
                 look::long_menu(ui, |ui| steps(ui, &mut bench.steps));
             });
 
-            if !bench.edits_a_flat_scene() {
+            if has_surfaces(bench) {
                 look::checkbox(ui, &mut bench.follows_surfaces, "Along surfaces")
                     .on_hover_text(MOVES_ALONG_SURFACES);
+                look::checkbox(ui, &mut bench.turns_to_surfaces, "Turn to surfaces")
+                    .on_hover_text(TURNS_WHAT_IS_MOVED);
             }
 
             look::checkbox(ui, &mut bench.shows.what_is_not_seen, "Marks")

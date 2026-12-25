@@ -12,7 +12,7 @@ use tracing::Level;
 use crate::{
     bench::Bench,
     checking::AsItStands,
-    document::{Document, Errand, Moved},
+    document::{Document, Errand, Made, Moved, is_named_elsewhere},
     dragging::Refused,
     filing::{self, Shelves, with_the_clips_beside},
     testing::Now,
@@ -388,6 +388,8 @@ impl Bench {
                 Errand::Move(moved) => self.moves_back(moved),
                 Errand::PutBack(deletion) => self.puts_back(deletion),
                 Errand::ThrowAway(deletion) => self.throws_away_again(deletion),
+                Errand::Unmake(made) => self.unmakes(made),
+                Errand::Remake(made) => self.remakes(made),
             }
         }
 
@@ -435,6 +437,31 @@ impl Bench {
 
         self.closes_what_is_gone();
         self.says_of(are_in_the_trash(&gone));
+    }
+
+    fn unmakes(&mut self, made: &Made) {
+        let Some((document, place)) = self.document.as_ref().zip(self.is_checked_in()) else {
+            return;
+        };
+
+        let unmade = made.unmakes(&self.trash, |file, path| {
+            is_named_elsewhere(document, (&place, &self.folders), (file, path))
+        });
+
+        if let Some(unmade) = self.tried(unmade) {
+            let (level, said) = unmade.said();
+
+            self.messages.say(level, said);
+            self.closes_what_is_gone();
+        }
+    }
+
+    fn remakes(&mut self, made: &Made) {
+        let remade = made.remakes();
+
+        if let Some(said) = self.tried(remade) {
+            self.says_of(said);
+        }
     }
 
     fn says_of(&self, said: Option<String>) {

@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_scene::{Block, BlockSort, Id, Part, Place, Standing};
 
+pub use self::settled::{Unmodeled, model_of_blocks};
 use crate::{
     camera::Ray,
     catching::{Boxed, Corners},

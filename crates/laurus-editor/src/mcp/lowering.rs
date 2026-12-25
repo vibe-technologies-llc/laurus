@@ -1,13 +1,14 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
+    path::Path,
 };
 
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
 use laurus_render::{Plumbs, View};
-use laurus_runtime::{Folders, Leadsman, Stage};
-use laurus_scene::{Flat, Id, Standing};
+use laurus_runtime::{Folders, Game, InThePlane, Leadsman, Reach, Scenario, Stage};
+use laurus_scene::{Id, Standing};
 
 use super::{
     held::{Halt, Open},
@@ -16,9 +17,10 @@ use super::{
 };
 use crate::{
     document::{Document, Hand, Stood},
+    in_the_plane::{Flatness, Shaped, flatness_of, gathered, let_down},
     panels::{
         settling::{CameDown, SETS_DOWN, came_down, falling},
-        viewport::where_it_stands,
+        viewport::{where_it_stands, written_where_it_stands},
     },
     setting_down::{Falling, Fell, Leans, Sounding},
 };
@@ -40,6 +42,73 @@ pub struct Lowered {
     pub from_and_to: BTreeMap<Id, [Standing; 2]>,
     pub on_nothing: BTreeSet<Id>,
     pub without_a_place: BTreeSet<Id>,
+}
+
+struct Unstaged<'a> {
+    scenario: Scenario,
+    path: &'a Path,
+    folders: &'a Folders,
+}
+
+impl Shaped for Unstaged<'_> {
+    fn outline(&self, id: &Id) -> Option<InThePlane> {
+        self.scenario.in_the_plane(id)
+    }
+
+    fn reach(&self, id: &Id) -> Option<Reach> {
+        self.scenario
+            .reach_of_a_picture(id, self.path, self.folders)
+    }
+}
+
+fn lowers_in_the_plane(
+    document: &mut Document,
+    folders: &Folders,
+    (ids, leans): (&BTreeSet<Id>, Leans),
+) -> Result<Lowered> {
+    let mut lowered = Lowered::default();
+    let path = document.path().to_owned();
+    let mut scenario = Scenario::of_what_is_edited(
+        &path,
+        document.scene(),
+        document.prefabs(),
+        folders,
+        Game::default(),
+    )?;
+
+    scenario.brings_the_shapes_of_models(&path, folders)?;
+
+    let shaped = Unstaged {
+        scenario,
+        path: &path,
+        folders,
+    };
+    let mut stood = Vec::new();
+
+    for id in document.outermost(ids) {
+        match written_where_it_stands(document, id.clone()) {
+            Some(stands) => stood.push(stands),
+            None => _ = lowered.without_a_place.insert(id),
+        }
+    }
+
+    let gathered = gathered(document, &stood, &shaped);
+    let fell = let_down(&gathered.cuts, &gathered.bearers, leans);
+    let CameDown { to, lie_on_nothing } = came_down(&stood, &fell);
+
+    for id in lie_on_nothing {
+        lowered.lies_on_nothing(id);
+    }
+
+    for (from, fell) in stood.iter().zip(&fell) {
+        if let Fell::ToWhereItStands(to) = *fell {
+            lowered.goes(from, to);
+        }
+    }
+
+    document.stand(SETS_DOWN, ITS_OWN_HAND, &to);
+
+    Ok(lowered)
 }
 
 fn neighbourhoods(mut stand: Vec<(Id, DVec3)>) -> Vec<Vec<Id>> {
@@ -145,10 +214,19 @@ impl Seeing {
             scene, document, ..
         } = open;
 
-        if document.scene().part::<Flat>().is_some() {
-            return Err(Refusal::NothingLiesUnderInAFlatScene {
-                scene: scene.clone(),
-            });
+        match flatness_of(document) {
+            Flatness::FromAbove => {
+                return Err(Refusal::NothingLiesUnderSeenFromAbove {
+                    scene: scene.clone(),
+                });
+            }
+
+            Flatness::FromTheSide => {
+                return document
+                    .as_one(|document| lowers_in_the_plane(document, folders, (ids, leans)));
+            }
+
+            Flatness::InSpace => {}
         }
 
         let went = document

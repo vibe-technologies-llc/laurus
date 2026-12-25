@@ -7,6 +7,7 @@ use crate::{
     dock::Pane,
     document::{Document, Toward},
     glyph::Icon,
+    in_the_plane::{Flatness, flatness_of},
     scripts::marks::Marks,
     setting_down::Leans,
     views::{Facing, Split},
@@ -27,6 +28,7 @@ pub enum Needs {
     ARemote,
     ARepository,
     AViewToTurn,
+    AViewWithSurfaces,
     AnotherView,
     AScriptShown,
     AGameThatStands,
@@ -112,10 +114,12 @@ impl Command {
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
 
             Needs::SomethingToSetDown => {
-                !bench.chosen.is_empty()
-                    && !bench.plays
-                    && !bench.clipping.poses()
-                    && !bench.edits_a_flat_scene()
+                !bench.chosen.is_empty() && !bench.plays && !bench.clipping.poses()
+            }
+
+            Needs::AViewWithSurfaces => {
+                !bench.plays
+                    && document.is_some_and(|document| flatness_of(document) != Flatness::FromAbove)
             }
 
             Needs::SomethingHidden => !bench.kept_back.hidden.is_empty(),
@@ -323,10 +327,18 @@ pub const FOLLOWS_SURFACES: Command = asks(
     "Move along surfaces or freely",
     "Ctrl+G",
     Icon::Place,
-    Needs::AViewToTurn,
+    Needs::AViewWithSurfaces,
     |bench, _| bench.follows_surfaces = !bench.follows_surfaces,
 )
 .hinted("What is moved lies on what is under the pointer and catches at the corners and edges of others");
+pub const TURNS_TO_SURFACES: Command = asks(
+    "Turn to what it lies on as it is moved",
+    "",
+    Icon::Turn,
+    Needs::AViewWithSurfaces,
+    |bench, _| bench.turns_to_surfaces = !bench.turns_to_surfaces,
+)
+.hinted("Along surfaces, the upmost side of what is moved is turned to what it lies on");
 pub const COPY: Command = asks(
     "Copy",
     "Ctrl+C",
@@ -784,7 +796,7 @@ pub const OF_ITS_PREFAB: [Command; 4] = [
     PARTS_FROM_ITS_PREFAB,
 ];
 
-pub const ALL: [Command; 77] = [
+pub const ALL: [Command; 78] = [
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
@@ -815,6 +827,7 @@ pub const ALL: [Command; 77] = [
     SET_DOWN,
     SET_DOWN_ON_THE_SLOPE,
     FOLLOWS_SURFACES,
+    TURNS_TO_SURFACES,
     HIDES_IN_THE_EDITOR,
     HOLDS_IN_PLACE,
     SHOWS_ALL_HIDDEN,
@@ -866,12 +879,53 @@ pub const ALL: [Command; 77] = [
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeSet, env, process};
+    use std::{collections::BTreeSet, env, fs, process};
 
-    use laurus_runtime::Folders;
+    use laurus_runtime::{Folders, PrefabFiles};
+    use laurus_scene::{Registry, Scene};
 
-    use super::{ALL, HOLD_STILL, LEADS_ON_BY_A_STEP};
-    use crate::{bench::Bench, log::Messages};
+    use super::{ALL, FOLLOWS_SURFACES, HOLD_STILL, LEADS_ON_BY_A_STEP, TURNS_TO_SURFACES};
+    use crate::{bench::Bench, document::Document, log::Messages};
+
+    #[test]
+    fn a_flat_scene_seen_from_above_has_no_surfaces_to_move_along() {
+        let folder = env::temp_dir().join(format!("laurus-editor-surfaces-{}", process::id()));
+        let folders = Folders {
+            sources: folder.clone(),
+            library: folder.clone(),
+            settings: folder.clone(),
+            saves: folder.clone(),
+            upscalers: folder.clone(),
+            packs: folder.join("packs"),
+        };
+        let path = folder.join("scene.toml");
+
+        fs::create_dir_all(&folder).expect("a folder");
+
+        for (plane, is_offered) in [
+            ("", true),
+            ("[flat]\n", true),
+            ("[flat]\nfalls = false\n", false),
+        ] {
+            fs::write(&path, format!("laurus = \"scene\"\nversion = 1\n\n{plane}"))
+                .expect("a scene");
+
+            let mut prefabs = PrefabFiles::beside(&path, &folders);
+
+            let scene: Scene = prefabs
+                .opened(&path, &Registry::default())
+                .expect("a scene");
+            let mut bench = Bench::new(Messages::default(), folders.clone());
+
+            bench.document = Some(Document::of(&path, scene, prefabs, Registry::default()));
+
+            for command in [FOLLOWS_SURFACES, TURNS_TO_SURFACES] {
+                assert_eq!(command.is_possible(&bench), is_offered, "{plane}");
+            }
+        }
+
+        fs::remove_dir_all(&folder).ok();
+    }
 
     #[test]
     fn a_game_is_held_and_led_on_only_while_one_plays() {

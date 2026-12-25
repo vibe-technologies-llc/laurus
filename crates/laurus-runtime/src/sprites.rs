@@ -595,6 +595,38 @@ pub fn reach_of_a_sprite(Quad { size, pivot }: Quad) -> [Vec3; 2] {
     [-pivot, Vec2::ONE - pivot].map(|shares| (shares * size).extend(0.0))
 }
 
+pub(crate) fn reach_of_a_sprite_without_a_card(
+    sprite: &Sprite,
+    roots: &Roots,
+    library: &Library,
+) -> [Vec3; 2] {
+    let frames = InFrames::of_the_picture(
+        (&sprite.picture, sprite.loose),
+        Sheet::of(sprite),
+        |file| roots.found(file).ok(),
+        |_| {},
+    );
+    let is_sized_as_written = sprite.wide.is_some() && sprite.high.is_some();
+
+    let texture = (!is_sized_as_written && !sprite.picture.is_empty())
+        .then(|| {
+            let path = roots.found(&sprite.picture).ok()?;
+            let read_as = Use::Colour.in_cells(cells_of_a_sheet(sprite.nearest, frames.sheet));
+
+            let cooked = if frames.is_loose {
+                library.picture_of_a_loose_sheet(&path, &path, read_as)
+            } else {
+                library.picture(&path, read_as)
+            };
+
+            cooked.ok().map(|cooked| cooked.it)
+        })
+        .flatten();
+    let proportions = frames.sheet.proportions(proportions_of(texture.as_ref()));
+
+    reach_of_a_sprite(quad_of(sprite, proportions, &frames.slices, sprite.frame))
+}
+
 fn cover_of(texture: &Texture, sheet: Sheet) -> Option<Cover> {
     if texture.least_alpha() >= CUT_BELOW {
         return None;

@@ -6,6 +6,7 @@ use laurus_script::{Fault, Ungiven};
 use crate::{
     document::{Unfit, Unplaced},
     error::Error,
+    rooms::{Unmodeled, stretching::Unfitting},
 };
 
 const MOST_NEAR: usize = 3;
@@ -175,9 +176,17 @@ pub enum Refusal {
     )]
     NamedElsewhere { files: NamedIn },
     #[error(
-        "{scene} is flat, and in a flat scene nothing lies under anything: set place.at instead"
+        "{scene} is a flat scene seen from above, which has no down: nothing is set down in it"
     )]
-    NothingLiesUnderInAFlatScene { scene: String },
+    NothingLiesUnderSeenFromAbove { scene: String },
+    #[error("{id} is no box block, and only one is cut")]
+    NotABox { id: Id },
+    #[error("none of the entities named is a box, a ramp or stairs")]
+    NoBlocksThere,
+    #[error(transparent)]
+    OpeningDoesNotFit(#[from] Unfitting),
+    #[error(transparent)]
+    NoModelMade(#[from] Unmodeled),
     #[error("the scene has no view {name}{near}")]
     NoSuchView { name: String, near: Near },
     #[error("either a file or a text is to be checked")]

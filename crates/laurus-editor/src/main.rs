@@ -64,6 +64,7 @@ mod graphing;
 mod handles;
 #[cfg(target_os = "linux")]
 mod hub;
+mod in_the_plane;
 #[cfg(target_os = "linux")]
 mod kept_back;
 mod keys;

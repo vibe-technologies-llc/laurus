@@ -234,6 +234,18 @@ impl Outline {
             .map(|corner| corner * self.metres_of_a_tile)
     }
 
+    pub fn borne(&self) -> [Vec<Side>; 2] {
+        let metres = self.metres_of_a_tile;
+        let in_metres = |sides: &[Side]| {
+            sides
+                .iter()
+                .map(|side| side.map(|corner| corner * metres))
+                .collect()
+        };
+
+        [in_metres(&self.felt.sides), in_metres(&self.felt.platforms)]
+    }
+
     pub fn sides(&self, scale: f64) -> impl Iterator<Item = Side> {
         let metres = self.metres_of_a_tile * scale;
         let around = |[low, high]: &[DVec2; 2]| {

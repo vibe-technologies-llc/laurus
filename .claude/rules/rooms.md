@@ -79,7 +79,9 @@ Nothing of it needs a pointer (`editor-aloud.md`), and each step is read with th
 ## Made a model of
 
 *Make a model of its blocks* writes the chosen ones, and those below them, as one `.glb` in `models/` (`blocks_as_one_glb`) and puts
-it on the foremost: one deed, which undone brings the blocks back and leaves the file.
+it on the foremost: one deed, which undone brings the blocks back and takes the file away (*Deleted goes into the desktop
+trash*, `editor.md`). An agent cuts and makes by `change_scene` (`mcp.md`), through the same code (`model_of_blocks`,
+`opening_as_wanted`).
 
 - A slot a material, worn by the entity (`Wears`), so materials stay files. The unsaid grid goes into the model.
 - Solid by its mesh, by its hull with a `body`. **One that has a `body` is made a model of alone**: others left where they are.

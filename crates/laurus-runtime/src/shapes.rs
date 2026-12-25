@@ -396,7 +396,7 @@ fn leaves_out(error: &(dyn std::error::Error + 'static)) {
     tracing::error!(error, "a flat shape is left out");
 }
 
-fn reach_of_a_shape(shape: &FlatShape) -> Option<[Vec3; 2]> {
+pub(crate) fn reach_of_a_shape(shape: &FlatShape) -> Option<[Vec3; 2]> {
     let [least, most] = shape.cut().ok()?.bounds()?;
 
     Some([least, most].map(|corner| corner.extend(0.0)))

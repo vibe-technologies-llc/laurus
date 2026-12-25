@@ -30,12 +30,15 @@ signals reach it. No window, and nothing sent but down the pipe.
   conversation its description.
 - **A change goes through the document**; `change_scene` is one deed (`Document::as_one`), all or nothing, and an
   unused argument is refused. Lists stay in id order, which pages go by.
-- **`set_down` is G** (*G sets down all that is chosen*, `editor.md`); a flat scene or unknown id is refused before a
-  device is asked for.
+- **`set_down` is G** (*G sets down all that is chosen*, `editor.md`); an unknown id and a flat scene seen from above are
+  refused before a device is asked for, and one seen from the side needs none.
   - With no eye, things are looked at from beside them (`neighbourhoods`), lowest first, as far ground is coarse, and
     what fell over 20 m is let down again. No textures are waited for (`brings_every_shape_wanted`).
   - **One `Leadsman` per call**: a `Studio` per neighbourhood took 78 s for 100 things against 2.6.
 - What others wrote is taken up first (`takes_up_what_was_written_elsewhere`); nothing is written before `save_scene`.
+- **Rooms are two more things `change_scene` does**: `cut_doorway`, refused with what would fit, and `make_model`, which
+  writes a file at once. A call that fails or is only tried discards it (`discards_what_was_written`), so the scene a tried
+  change played had no such model; `undo` and `redo` move it to the trash and back. A project's own tools reach neither.
 - **Prefabs are three more things `change_scene` does and no tool** (`take_back`, `write_in`, `part_from_prefab`); `read_entities`
   tells what differs, by keys that `differences` takes back. What a prefab is given is written by `save_scene`. Scripts that
   still say an old id come as warnings.
@@ -70,7 +73,7 @@ signals reach it. No window, and nothing sent but down the pipe.
 - `run_tests` plays the project's tests as saved, failing cases first, with no device; a cancelled call stops the case
   being played (`game-tests.md`).
 - **A project's own tools are `run_tool` of `change_scene`**, and `read_project` lists them (`tools.md`).
-- `check_project` reads what is saved and says which scenes are not (`scene.md`). No tool deletes a file.
+- `check_project` reads what is saved and says which scenes are not (`scene.md`). No tool deletes a file, save that undoing a model made throws it away.
 - Warnings, errors and script prints come with each answer (`Messages`).
 
 ## What is refused, and what is not said

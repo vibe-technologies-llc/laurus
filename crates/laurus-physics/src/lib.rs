@@ -26,6 +26,7 @@ mod groundwork;
 mod hanging;
 mod hearing;
 mod impact;
+mod in_the_plane;
 mod joints;
 mod kept;
 mod layers;
@@ -99,6 +100,7 @@ pub use crate::{
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},
     impact::{Impact, Knock},
+    in_the_plane::{InThePlane, in_the_plane},
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     leant_on::pieces_lean_on_walkers,
     limbs::{

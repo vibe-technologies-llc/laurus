@@ -4,7 +4,10 @@ use egui::Pos2;
 use glam::{DVec3, Vec3};
 use laurus_scene::{Block, Id, Part, Place, Written};
 
-use super::{Cuts, Drawn, Face, Hold, LEAST_METRES, MOST_METRES, rounded, step_of, tidied};
+use super::{
+    Cuts, Drawn, Face, Hold, LEAST_METRES, MOST_METRES, TENTHS_OF_A_MILLIMETRE, rounded, step_of,
+    tidied,
+};
 use crate::{
     camera::{Camera, Ray},
     catching::{Boxed, Caught, caught_along},
@@ -357,6 +360,70 @@ impl Stretching {
             document.takes_back(self.hand);
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wanted {
+    pub size: Option<[f64; 2]>,
+    pub runs: Option<usize>,
+    pub along: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
+pub enum Unfitting {
+    #[error("an opening is at least {LEAST_METRES} m wide and high")]
+    Small,
+    #[error("that side is {most} m wide, so an opening in it is no wider")]
+    Wider { most: f64 },
+    #[error("the box is {most} m high, so an opening in it is no higher")]
+    Higher { most: f64 },
+    #[error("an opening that wide stands no more than {most} m from the middle of that side")]
+    Farther { most: f64 },
+}
+
+pub fn opening_as_wanted(
+    cuts: Cuts,
+    wall: &Block,
+    wanted: Wanted,
+) -> Result<(Place, Block), Unfitting> {
+    let facing = wanted
+        .runs
+        .map(|runs| if runs == 0 { Vec3::Z } else { Vec3::X });
+    let (mut place, mut block) = opening_in(cuts, wall, DVec3::ZERO, facing);
+    let (runs, _) = along_the_wall(&place, 0);
+
+    if let Some([wide, high]) = wanted.size {
+        if wide < LEAST_METRES || high < LEAST_METRES {
+            return Err(Unfitting::Small);
+        }
+
+        if wide > wall.size[runs] {
+            return Err(Unfitting::Wider {
+                most: wall.size[runs],
+            });
+        }
+
+        if high > wall.size[1] {
+            return Err(Unfitting::Higher { most: wall.size[1] });
+        }
+
+        block.size = tidied(DVec3::new(wide, high, block.size[2]));
+    }
+
+    if let Some(along) = wanted.along {
+        let most = (wall.size[runs] - block.size[0]).max(0.0) / 2.0;
+
+        if along.abs() > most + 1.0 / TENTHS_OF_A_MILLIMETRE {
+            return Err(Unfitting::Farther { most });
+        }
+
+        place.at[runs] = along;
+    }
+
+    kept_within(&mut place, &block, wall);
+    place.at = tidied(DVec3::from(place.at));
+
+    Ok((place, block))
 }
 
 fn opening_in(cuts: Cuts, wall: &Block, at: DVec3, facing: Option<Vec3>) -> (Place, Block) {

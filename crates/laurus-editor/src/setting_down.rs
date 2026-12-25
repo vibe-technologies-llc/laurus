@@ -36,10 +36,10 @@ pub enum Fell {
 }
 
 #[derive(Clone, Copy)]
-struct Upon {
-    thing: u32,
-    gap: f64,
-    facing: Vec3,
+pub struct Upon {
+    pub thing: u32,
+    pub gap: f64,
+    pub facing: Vec3,
 }
 
 pub struct Sounding {
@@ -58,7 +58,20 @@ fn across(wide: f64, most: usize) -> usize {
     }
 }
 
-fn turned_about(pivot: DVec3, turn: Quat, point: DVec3) -> DVec3 {
+pub fn upmost_of(turned: Mat3) -> Vec3 {
+    [turned.x_axis, turned.y_axis, turned.z_axis]
+        .into_iter()
+        .map(|axis| axis.normalize_or(Vec3::Y))
+        .map(|axis| axis * axis.y.signum())
+        .max_by(|one, other| one.y.total_cmp(&other.y))
+        .unwrap_or(Vec3::Y)
+}
+
+pub fn is_too_steep_to_lie_on(facing: Vec3) -> bool {
+    facing.angle_between(Vec3::Y) >= STEEPEST_LAIN_ON
+}
+
+pub fn turned_about(pivot: DVec3, turn: Quat, point: DVec3) -> DVec3 {
     pivot + turn.as_dquat() * (point - pivot)
 }
 
@@ -122,13 +135,7 @@ impl Falling {
     }
 
     fn turn_onto(&self, facing: Vec3) -> Quat {
-        let turned = self.stands.turned;
-        let upmost = [turned.x_axis, turned.y_axis, turned.z_axis]
-            .into_iter()
-            .map(|axis| axis.normalize_or(Vec3::Y))
-            .map(|axis| axis * axis.y.signum())
-            .max_by(|one, other| one.y.total_cmp(&other.y))
-            .unwrap_or(Vec3::Y);
+        let upmost = upmost_of(self.stands.turned);
 
         if upmost.angle_between(facing) < TURNED_ALREADY {
             Quat::IDENTITY
@@ -213,23 +220,7 @@ impl Sounding {
     }
 
     pub fn fell(&self, falling: &[Falling], met: &[Met]) -> Vec<Fell> {
-        let upon = self.upon(met);
-        let falls = Falls::of(falling, &upon);
-
-        falling
-            .iter()
-            .zip(&self.turns)
-            .zip(&falls.each)
-            .map(|((falling, turn), falls)| match falls {
-                None => Fell::Nowhere,
-
-                Some(falls) if falls.abs() < STANDS_ALREADY && *turn == Quat::IDENTITY => {
-                    Fell::ToWhereItStands(falling.stands)
-                }
-
-                Some(falls) => Fell::ToWhereItStands(falling.turned_by(*turn, *falls)),
-            })
-            .collect()
+        fell_upon(falling, &self.turns, &self.upon(met))
     }
 
     pub fn turned_with_the_slope(&self, falling: &[Falling], met: &[Met]) -> Vec<Quat> {
@@ -259,11 +250,34 @@ impl Sounding {
                 });
 
                 facing
-                    .filter(|facing| facing.angle_between(Vec3::Y) < STEEPEST_LAIN_ON)
+                    .filter(|facing| !is_too_steep_to_lie_on(*facing))
                     .map_or(Quat::IDENTITY, |facing| one.turn_onto(facing))
             })
             .collect()
     }
+}
+
+pub fn fell_upon(falling: &[Falling], turns: &[Quat], upon: &[Vec<Upon>]) -> Vec<Fell> {
+    let falls = Falls::of(falling, upon);
+
+    falling
+        .iter()
+        .zip(turns)
+        .zip(&falls.each)
+        .map(|((falling, turn), falls)| match falls {
+            None => Fell::Nowhere,
+
+            Some(falls) if falls.abs() < STANDS_ALREADY && *turn == Quat::IDENTITY => {
+                Fell::ToWhereItStands(falling.stands)
+            }
+
+            Some(falls) => Fell::ToWhereItStands(falling.turned_by(*turn, *falls)),
+        })
+        .collect()
+}
+
+pub fn falls_of(falling: &[Falling], upon: &[Vec<Upon>]) -> Vec<Option<f64>> {
+    Falls::of(falling, upon).each
 }
 
 struct Falls {
