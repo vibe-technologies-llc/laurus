@@ -74,7 +74,7 @@ fn the_gate_opens() {
 - **Stepped the host first, then who joined in the order they did**, in one process, so a case repeats exactly.
 - A fault in a joiner's game fails the case as `Fell::OfAJoiner`, saying whose.
 - `leaves(friend)` passes a frame for the word to go. Whoever's game asks to be left leaves too; their other wishes are
-  passed over. **Where the host goes to another scene, all who joined are let go**, and join anew if the case likes.
+  passed over. **Where the host goes to another scene, all who joined are let go**, unlike in a game (`net.md`), and join anew if the case likes.
 
 ## Time
 

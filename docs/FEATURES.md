@@ -270,9 +270,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scripts
 
-- [M] **Others kept together by scripts, further** (`net.md`, *Hosted and joined by scripts*): who joined is let go as the host goes to another scene and is not taken along, which asks for a new message and a higher `PROTOCOL`; and a
-  scene that reads well and fails as it opens ends the game with an error instead of leaving one in the menu, as any `go_to` does.
-- [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code.
+- [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code; the host going on to another scene with who joined after it; and a scene that fails as it opens while the one before goes on.
 - [S] **Regions asked for by scripts, tried on a card** (`regions.md`): the tests of `crates/laurus-runtime/tests/regions.rs` need one and never ran since. Left: those run, and what fades and stutters as one is brought in and let go looked at.
 - [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; held or pressed once set by a script; and a tape that hears again the press `bind` waited for.
 - [S] **Weight that rests, further** (`physics.md`, `breaking.md`): who joined reads 0 from `carries`, as their bodies are led, and a thing that gives way under its load was never looked at on a card.
@@ -359,7 +357,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Editor
 
 - [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
-- [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, films, which stand still, and claims about a picture; and
+- [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, films, which stand still, and claims about a picture; who joined taken along as the host goes to another scene, where a case lets them go; and
   the rows of the Tests pane, the dots beside lines no case came to and a tape of what is pressed and typed in a real window, by an input method and a screen reader too, looked at.
 - [L] **A run played again and gone through** (`scene.md`, `script.md`): a tape is played by tests alone (`game-tests.md`), and holds what was asked and not what came of it. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
