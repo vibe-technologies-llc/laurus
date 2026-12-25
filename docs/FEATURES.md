@@ -164,9 +164,7 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
 - [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
-- [M] **A model joined end to end and bent along a curve** (`along.md`): a balustrade, a rail or a gutter that comes as one modelled length. A model is stood in a row or an outline drawn out today. Its triangles cut where the stations are and carried by them:
-  the frame, the parts, the library and the ground are there.
-- [S] **Parts laid along a curve cooked ahead** (`along.md`): `cook` and an export leave them to the first time they are played, 50 ms a kilometre on a thread.
+- [S] **Models bent along a curve, looked at** (`along.md`): the bent mesh and its lent materials on a card, the balustrade of `scenes/along.toml`, and the menu and icon that lay one. Parts that lie on the ground are still made as they are first played, not cooked.
 - [M] **A rope that holds by what it lies over** (`ropes.md`): a `rope` joint knows its two ends alone, so a body on one led over a beam or a crate hangs as if nothing were there. The way the solved rope
   goes round what it meets, told to the joint as places it bends at, with what is left of its length beyond the last. It decides where bodies go, so it belongs to the step and to what is told and saved.
 - [M] **Ropes that are climbed** (`ropes.md`, `physics.md`): a walker has nothing to hold on a `cable`. Its way asked for as a ladder's is, hands and feet put on it, and the rope drawn down and swung by who hangs from it, which a rope that never pushes back cannot be.
@@ -371,7 +369,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   every part as it was and at what scripts did then. Nothing leaves the machine.
 - [S] **Rooms drawn in the view, further** (`rooms.md`, `mcp.md`). Left: an agent has no tool that cuts a doorway or makes a model of blocks, and a block added by one is in no test; and undoing
   *Make a model of its blocks* brings the blocks back but leaves the `.glb` in `models/`.
-- [L] **Tools of a project's own in the editor** (`editor.md`, `mcp.md`): commands and small panels written in a project's scripts, each an entry of the palette and one deed that undo takes back, with the reach an agent's tools have.
+- [S] **Tools of a project's own, looked at** (`tools.md`): the pane, the hammer and the button in the log on a card. Refusals are worded for an agent and read oddly to a person, and what a tool takes by `use` from a pack added while the editor is open is found only once the project is opened again.
 - [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
   wait until nothing plays, since they go by the scene as written.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
