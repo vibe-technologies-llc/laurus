@@ -40,3 +40,7 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 - [S] **What swings strays between frame rates where a clip jumps** (`motion.md`, *What swings after*): where the sample's `turn` ends its pose leaps from one step to the next, at a slightly other step for each frame rate, and a chain is up to 0.7 m
   apart for about half a second.
 - [S] **A way of a graph is taken by frames** (`motion.md`), where a clip a step asks for begins with that step: it likely begins up to two steps early at 30 frames a second, as those clips did. Read in the code, not measured.
+
+## Interface
+
+- [S] **Past 16,384 entities of an interface the rest are left out unsaid** (`interface.md`, `MOST_BLOCKS`): at 20,000 rows the panel of the list goes itself, and its rows are laid loose over the screen.
