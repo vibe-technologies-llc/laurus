@@ -43,6 +43,7 @@ Choices, each with what was passed over:
 - **Packs use LZ4** by `lz4_flex` safe codec, independent blocks for seeking; blocks that do not shrink stay plain; the
   editor's build script too; the library stays uncompressed.
 - **WebP** `image-webp` (`as_small_webp` encodes in 16-blocks); `zenwebp` is AGPL.
+- **Aseprite** ours; its zlib by `fdeflate`, which `png` brings anyway and which stops at a length given.
 - **EXR** `exr` without threads, single-block reader (its whole reader makes what a file asks); counts checked first. HDR ours.
 - **Basis** `basisu` (young, verified bit-for-bit, fuzzed), with `ruzstd`; KTX2 container ours (`ktx2.rs`). `imgio` for tests
   only (much `unsafe`). `basis-universal` builds C++.

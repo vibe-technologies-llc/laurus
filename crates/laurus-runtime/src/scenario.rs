@@ -19,6 +19,7 @@ use crate::{
     scripts::ScriptFiles,
     shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
+    sprites::TagsOfFiles,
     stage::{Changed, Folders, Owed, begun_or_come_back, watched},
     stories::StoryFiles,
     undrawn::{FollowedUndrawn, Undrawn, with_what_is_undrawn},
@@ -153,6 +154,8 @@ impl Scenario {
             .insert_resource(StoryFiles::within(roots.clone(), &Watcher::default()));
         game.world
             .insert_resource(ProjectTables::within(roots.clone(), &Watcher::default()));
+        game.world
+            .insert_resource(TagsOfFiles::within(roots.clone(), &Watcher::default()));
 
         if let Some(undrawn) = &mut undrawn {
             undrawn.brings_what_is_written(&began.scene, &mut game.world)?;

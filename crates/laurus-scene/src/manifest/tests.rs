@@ -160,6 +160,7 @@ fn a_file_is_known_by_its_extension_unless_the_manifest_says_otherwise() {
         ("lantern.toml", Sort::Prefab),
         ("sway.rhai", Sort::Script),
         ("bark.ktx2", Sort::Picture),
+        ("hero.aseprite", Sort::Picture),
         ("words.otf", Sort::Font),
         ("LICENCE", Sort::Other),
         ("rock.mtl", Sort::Other),

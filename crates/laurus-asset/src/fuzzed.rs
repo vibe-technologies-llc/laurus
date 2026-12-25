@@ -20,6 +20,7 @@ use laurus_core::{BYTES_OF_A_CORNER, Coding, Further, Seen, Through};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
+    aseprite::{self, Film, is_aseprite, laid_in},
     breaking::{Cutting, chipped},
     brought::{imported, links_of},
     cells::{Cells, ReadAs},
@@ -820,7 +821,7 @@ fn levels_of_our_own_hold(blocks: &[u8]) {
 
     for (role, cells) in [
         (Role::Colour, Cells::Frames([2, 1])),
-        (Role::Normal, Cells::Adjoining),
+        (Role::Normal, Cells::Adjoining([1, 1])),
     ] {
         let read_as = ReadAs {
             role,
@@ -880,6 +881,34 @@ fn a_webp_of_any_bytes_is_a_picture_or_refused() {
     .within(LARGEST_PICTURE)
     .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
     .each(is_a_picture);
+}
+
+#[test]
+fn an_aseprite_of_any_bytes_is_a_picture_or_refused() {
+    Fuzzer::of_bytes(aseprite::tests::of_every_kind())
+        .within(LARGEST_PICTURE)
+        .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
+        .each(|bytes| {
+            let film = Film::read(bytes);
+
+            if let Ok(film) = &film
+                && let Ok(laid) = laid_in(bytes, film.grid)
+            {
+                let [wide, high] = [0, 1].map(|axis| film.size[axis] * film.grid[axis]);
+
+                assert_eq!([laid.width, laid.height], [wide, high]);
+                assert_eq!(laid.pixels.len() as u64, u64::from(wide) * u64::from(high));
+                assert!(film.frames() <= film.grid[0] * film.grid[1]);
+                assert!(film.tags.iter().all(|tag| tag.from <= tag.to));
+                assert!(film.tags.iter().all(|tag| tag.to < film.frames()));
+            }
+
+            if is_aseprite(bytes) {
+                is_a_picture(bytes);
+            }
+
+            Verdict::of(&film)
+        });
 }
 
 fn ktx2s() -> Vec<Vec<u8>> {

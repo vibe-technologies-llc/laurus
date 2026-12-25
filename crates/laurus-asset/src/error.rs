@@ -2,7 +2,10 @@ use std::{io, path::PathBuf};
 
 use draco_core::DracoError;
 
-use crate::{breaking::Uncut, cube::Garbled, obj::Misspelt, photometry::Misprint, stored::Kind};
+use crate::{
+    aseprite::Amiss, breaking::Uncut, cube::Garbled, obj::Misspelt, photometry::Misprint,
+    stored::Kind,
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -45,7 +48,7 @@ pub enum Unsupported {
     PrimitiveMode(u32),
     #[error("a texture wrapped at its edge by {0}")]
     Wrap(u32),
-    #[error("an image coded as none of PNG, JPEG, WebP, DDS and KTX2")]
+    #[error("an image coded as none of PNG, JPEG, WebP, DDS, KTX2 and Aseprite")]
     ImageCoding,
     #[error("a DDS file in DXGI format {0}")]
     DdsFormat(u32),
@@ -67,6 +70,28 @@ pub enum Unsupported {
     TwoChannelsAsAPicture,
     #[error("a WebP file of more than one frame")]
     MovingWebp,
+    #[error("a file of Aseprite of {bits} bits a pixel")]
+    AsepriteDepth { bits: u16 },
+    #[error("a file of Aseprite whose pixels are {wide} by {high} and not square")]
+    AsepritePixels { wide: u8, high: u8 },
+    #[error(
+        "a file of Aseprite whose {frames} frames of {wide} x {high} fit no sheet of 32 by 32 frames"
+    )]
+    AsepriteFrames { frames: u32, wide: u32, high: u32 },
+    #[error("a file of Aseprite with a layer mixed by mode {mode}")]
+    AsepriteBlend { mode: u16 },
+    #[error("a file of Aseprite with a layer of kind {kind}")]
+    AsepriteLayer { kind: u16 },
+    #[error("a file of Aseprite with a cel of kind {kind}")]
+    AsepriteCel { kind: u16 },
+    #[error("a file of Aseprite with tiles of {bits} bits")]
+    AsepriteTiles { bits: u16 },
+    #[error("a file of Aseprite whose layer {layer} holds tiles and pixels where it may not")]
+    AsepriteCelOfAnotherLayer { layer: usize },
+    #[error("a file of Aseprite whose tileset {tileset} is in another file")]
+    AsepriteTilesElsewhere { tileset: u32 },
+    #[error("a file of Aseprite with a tag that goes way {way}")]
+    AsepriteWay { way: u8 },
     #[error("a picture of the sky coded as neither Radiance HDR nor OpenEXR")]
     SkyCoding,
     #[error("a Radiance HDR file whose light is told in other parts than red, green and blue")]
@@ -189,6 +214,8 @@ pub enum Error {
     MisprintedPhotometry { line: u32, why: Misprint },
     #[error("a picture coded as {coded:?} is damaged")]
     DamagedPicture { coded: Coded },
+    #[error("a file of Aseprite {why}")]
+    AmissInAseprite { why: Amiss },
     #[error("a picture of {width} x {height} is empty or too large")]
     PictureSize { width: u32, height: u32 },
     #[error("the picture of a sky is {width} texels across, and at most {most} are read")]

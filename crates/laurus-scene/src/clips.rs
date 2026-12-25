@@ -11,7 +11,7 @@ pub const MOST_FRAMES_A_SECOND: f32 = 1000.0;
 pub const LEAST_FRAMES_A_SECOND: f32 = 0.01;
 const ONCE: &str = "once";
 const THROUGH: char = '-';
-const SHARE_OF_A_FRAME_FORGIVEN: f64 = 1e-3;
+pub const SHARE_OF_A_FRAME_FORGIVEN: f64 = 1e-3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {

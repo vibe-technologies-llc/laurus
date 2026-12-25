@@ -5,7 +5,12 @@ use laurus_core::{Coding, span};
 use rayon::prelude::*;
 
 use super::{LEVELS_AT_ONCE, Level, Role, Texture, averaged, coded, held_in, texels_of_a_block};
-use crate::{block, cells::Tags, ktx2::Held, picture::Picture};
+use crate::{
+    block,
+    cells::{Cells, Tags},
+    ktx2::Held,
+    picture::Picture,
+};
 
 const STEPS_A_DOUBLING: f32 = 8.0;
 const LEAST_FACTOR: f32 = 1.0 / 256.0;
@@ -229,7 +234,7 @@ impl Leans {
 
 impl Over<'_> {
     fn relief_drawn(&self) -> Option<Picture> {
-        match held_in(self.relief, Tags::PassedOver).ok()? {
+        match held_in(self.relief, Cells::Whole, Tags::PassedOver).ok()? {
             Held::Blocks(texture) => texture.unfolded_for(Role::Normal),
             Held::Picture(picture) => Some(picture),
         }

@@ -1,4 +1,5 @@
 mod along;
+mod aseprite;
 mod block;
 mod blockout;
 mod breaking;
@@ -40,13 +41,14 @@ pub use crate::{
         Skin as SkinAlong, Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong,
         row_along,
     },
+    aseprite::{Amiss, Bound, Film, Goes, Tag},
     blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     brought::{begun, clips_of, imported, links_of, name_of_a_model, plain_cooked},
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
-    library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, sky_shown},
+    library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, sky_shown},
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Coat, Cut, Edged, Follows, Grain, InLevels, Inside, Lamp,
         Light, MOST_CHIPS, MOST_CHIPS_IN_ALL, Material, Mesh, Model, NoSuchVariant, OneClump,

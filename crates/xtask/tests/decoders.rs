@@ -47,6 +47,7 @@ const PICTURES: &[&str] = &[
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
     "a_webp_of_any_bytes_is_a_picture_or_refused",
 ];
+const ASEPRITES: &[&str] = &["an_aseprite_of_any_bytes_is_a_picture_or_refused"];
 const RADIANCES: &[&str] = &["a_radiance_file_of_any_bytes_is_a_sky_or_refused"];
 const OPENEXRS: &[&str] = &["an_openexr_file_of_any_bytes_is_a_sky_or_refused"];
 const PROFILES: &[&str] = &["a_profile_of_any_bytes_is_a_space_of_finite_colours_or_told_why_not"];
@@ -245,6 +246,8 @@ const VALUES_OF_WORDS: &[&str] =
 const SUBTITLES: &[&str] = &["subtitles_of_any_text_are_read_and_written_as_the_same_or_refused"];
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
+    ("laurus-asset/src/aseprite/composed.rs", TriedBy(ASEPRITES)),
+    ("laurus-asset/src/aseprite/scanned.rs", TriedBy(ASEPRITES)),
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
     (
         "laurus-asset/src/brought/beside.rs",

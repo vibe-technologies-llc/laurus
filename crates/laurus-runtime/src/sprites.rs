@@ -2,6 +2,7 @@ mod flipbooks;
 mod followed;
 mod painting;
 mod sheet;
+mod tags;
 #[cfg(test)]
 mod tests;
 mod tiled;
@@ -38,6 +39,7 @@ pub use crate::sprites::{
     flipbooks::{VERBS, flipbooks_show, flipbooks_turn},
     followed::{Followed, FollowedAsItBreaks},
     painting::VERBS as PAINTING_VERBS,
+    tags::TagsOfFiles,
     tiled::Seen,
     wearers::Wearers,
 };
@@ -49,7 +51,7 @@ use crate::{
     regions::Afar,
     roots::Roots,
     sprites::{
-        sheet::Sheet,
+        sheet::{InFrames, Sheet},
         tiled::{
             Chunks, ReadAcross, Tileset, Windows, chunk_at, cut, keeps_still,
             levels_keeping_tiles_apart, quad, texels_inset, tiles_in, turned, two_triangles,
@@ -118,6 +120,7 @@ struct Worn {
     pieces: Vec<Vec<Option<DrawnPiece>>>,
     parcel: ParcelId,
     proportions: f32,
+    has: [bool; 3],
 }
 
 struct CutFrame {
@@ -130,6 +133,7 @@ struct Dressed {
     colour: Option<Arc<Texture>>,
     levels: usize,
     laid: Option<Laid>,
+    has: [bool; 3],
 }
 
 enum Laying {
@@ -187,6 +191,7 @@ enum Brought {
         cut: Vec<CutFrame>,
         parcel: Parcel,
         proportions: f32,
+        has: [bool; 3],
     },
     Chunks {
         chunks: BTreeMap<[u32; 2], Chunk>,
@@ -203,6 +208,7 @@ struct Coming {
 pub struct Sprites {
     dresser: Arc<Dresser>,
     looks: BTreeMap<Look, Worn>,
+    written_since: BTreeSet<Look>,
     pictures_cut: Arc<PicturesCut>,
     followed: Option<FollowedAsItBreaks<Sprite>>,
     wearers: Wearers<Look>,
@@ -339,24 +345,28 @@ impl Look {
         }
     }
 
-    const fn apart(&self) -> Apart {
-        if self.dress.nearest && !self.sheet.is_one_picture() {
-            Apart::Frames(self.sheet)
+    const fn apart(&self, sheet: Sheet) -> Apart {
+        if self.dress.nearest && !sheet.is_one_picture() {
+            Apart::Frames(sheet)
         } else {
             Apart::Whole
         }
     }
 
-    const fn cells(&self) -> Cells {
-        cells_of_a_sheet(self.dress.nearest, self.sheet)
+    const fn cells(&self, sheet: Sheet) -> Cells {
+        cells_of_a_sheet(self.dress.nearest, sheet)
     }
+}
+
+fn shows_what_is_gone(before: [bool; 3], now: [bool; 3]) -> bool {
+    before.iter().zip(now).any(|(had, has)| *had && !has)
 }
 
 const fn cells_of_a_sheet(nearest: bool, sheet: Sheet) -> Cells {
     if sheet.is_one_picture() {
         Cells::Whole
     } else if nearest {
-        Cells::Adjoining
+        Cells::Adjoining([sheet.columns, sheet.rows])
     } else {
         Cells::Frames([sheet.columns, sheet.rows])
     }
@@ -364,7 +374,7 @@ const fn cells_of_a_sheet(nearest: bool, sheet: Sheet) -> Cells {
 
 const fn cells_of_a_tileset(tilemap: &Tilemap) -> Cells {
     if tilemap.nearest {
-        Cells::Adjoining
+        Cells::Adjoining([1, 1])
     } else {
         Cells::Squares(tilemap.pixels)
     }
@@ -450,8 +460,13 @@ pub fn whose(entity: Entity, chunk: u32) -> u64 {
     u64::from(entity.index_u32()) << BITS_OF_A_CHUNK | u64::from(chunk)
 }
 
-pub fn pictures_of_a_sprite(sprite: &Sprite) -> [(&str, ReadAs); 3] {
-    let cells = cells_of_a_sheet(sprite.nearest, Sheet::of(sprite));
+pub fn pictures_of_a_sprite(
+    sprite: &Sprite,
+    found: impl FnOnce(&str) -> Option<PathBuf>,
+) -> [(&str, ReadAs); 3] {
+    let InFrames { sheet, .. } =
+        InFrames::of_the_picture(&sprite.picture, Sheet::of(sprite), found);
+    let cells = cells_of_a_sheet(sprite.nearest, sheet);
 
     [
         (&sprite.picture, Use::Colour.in_cells(cells)),
@@ -639,6 +654,7 @@ impl Dresser {
 
         loader.makes_do_with_the_room_there_is(&sizes, 0);
 
+        let has = [&colour, &relief, &glow].map(Option::is_some);
         let mut texture = |texture: &Option<Arc<Texture>>| {
             texture
                 .as_ref()
@@ -691,16 +707,33 @@ impl Dresser {
             colour,
             levels,
             laid,
+            has,
+        })
+    }
+
+    fn frames_of(&self, look: &Look) -> InFrames {
+        InFrames::of_the_picture(&look.dress.picture, look.sheet, |file| {
+            self.eye.on(file);
+            self.roots.found(file).ok()
         })
     }
 
     fn look(&self, look: &Look, mut loader: Loader) -> laurus_render::Result<Brought> {
+        let InFrames {
+            sheet,
+            frames: frames_drawn,
+        } = self.frames_of(look);
         let Dressed {
             material,
             colour,
             levels,
             laid,
-        } = self.dressed(&mut loader, &look.dress, (look.apart(), look.cells()))?;
+            has,
+        } = self.dressed(
+            &mut loader,
+            &look.dress,
+            (look.apart(sheet), look.cells(sheet)),
+        )?;
 
         let (size, inset) = colour.as_deref().map_or(([1, 1], 0.0), |texture| {
             (
@@ -712,12 +745,12 @@ impl Dresser {
         let read_across = |frame| {
             let read = laid
                 .and_then(|laid| laid.corners_of(frame))
-                .unwrap_or_else(|| look.sheet.corners_of(frame, size, inset));
+                .unwrap_or_else(|| sheet.corners_of(frame, size, inset));
 
             ReadAcross::of(look.flips, read)
         };
 
-        let frames = (0..look.sheet.frames())
+        let frames = (0..frames_drawn)
             .map(|frame| {
                 let (grid, corners) = quad(read_across(frame));
 
@@ -732,7 +765,7 @@ impl Dresser {
                 })
             })
             .collect::<laurus_render::Result<_>>()?;
-        let proportions = look.sheet.proportions(proportions_of(colour.as_deref()));
+        let proportions = sheet.proportions(proportions_of(colour.as_deref()));
 
         let cut = look
             .breaks
@@ -740,10 +773,10 @@ impl Dresser {
             .map(|cut| {
                 let cover = colour
                     .as_deref()
-                    .and_then(|texture| cover_of(texture, look.sheet));
+                    .and_then(|texture| cover_of(texture, sheet));
                 let [least, most] = cut.reach(proportions);
 
-                (0..look.sheet.frames())
+                (0..frames_drawn)
                     .into_par_iter()
                     .map_init(
                         || span("cut a sprite into pieces"),
@@ -781,6 +814,7 @@ impl Dresser {
             cut,
             parcel: loader.parcel()?,
             proportions,
+            has,
         })
     }
 
@@ -801,6 +835,7 @@ impl Dresser {
             colour: tileset,
             levels,
             laid,
+            ..
         } = self.dressed(
             &mut loader,
             &Dress::of_a_tilemap(asked),
@@ -893,6 +928,13 @@ impl Need {
                 ..
             })
         )
+    }
+
+    const fn look(&self) -> Option<&Look> {
+        match self {
+            Self::Look(look) => Some(look),
+            Self::Chunks { .. } => None,
+        }
     }
 
     fn file(&self) -> &str {
@@ -1093,6 +1135,7 @@ impl Sprites {
                 kept: Mutex::default(),
             }),
             looks: BTreeMap::new(),
+            written_since: BTreeSet::new(),
             pictures_cut: Arc::default(),
             followed: None,
             wearers: Wearers::default(),
@@ -1179,10 +1222,15 @@ impl Sprites {
             self.dresser.forgets(&file);
             self.missing.remove(&file);
 
-            for (_, worn) in self.looks.extract_if(.., |look, _| look.dress.wears(&file)) {
-                world.let_go(worn.parcel);
-                self.changes += 1;
-            }
+            let coming = self.coming.iter().filter_map(|coming| coming.need.look());
+            let wear_it = self
+                .looks
+                .keys()
+                .chain(coming)
+                .filter(|look| look.dress.wears(&file))
+                .cloned();
+
+            self.written_since.extend(wear_it);
 
             for tiled in self.tilemaps.values_mut() {
                 if Dress::of_a_tilemap(&tiled.asked).wears(&file)
@@ -1228,24 +1276,33 @@ impl Sprites {
             self.changes += 1;
         }
 
+        self.written_since.retain(|look| asked.wears(look));
         self.keeps_the_cuts_that_are_worn(entities);
 
         let coming: BTreeSet<&Look> = self
             .coming
             .iter()
-            .filter_map(|coming| match &coming.need {
-                Need::Look(look) => Some(look),
-                Need::Chunks { .. } => None,
-            })
+            .filter_map(|coming| coming.need.look())
             .collect();
         let needed: Vec<Look> = self
             .wearers
             .looks()
-            .filter(|look| !self.looks.contains_key(*look) && !coming.contains(look))
+            .filter(|look| {
+                let is_shown_as_written =
+                    self.looks.contains_key(*look) && !self.written_since.contains(*look);
+
+                !is_shown_as_written && !coming.contains(look)
+            })
             .cloned()
             .collect();
 
         for look in needed {
+            if self.written_since.remove(&look) {
+                for (file, _) in look.dress.pictures() {
+                    self.dresser.forgets(file);
+                }
+            }
+
             self.sends_for(Need::Look(look), world);
         }
     }
@@ -1430,8 +1487,22 @@ impl Sprites {
                     cut,
                     parcel,
                     proportions,
+                    has,
                 },
             ) => {
+                if self
+                    .looks
+                    .get(look)
+                    .is_some_and(|before| shows_what_is_gone(before.has, has))
+                {
+                    tracing::warn!(
+                        file = look.dress.picture,
+                        "a sprite is shown as it was, since what was written again cannot be read"
+                    );
+
+                    return Ok(());
+                }
+
                 let parcel = world.take_in(parcel).map_err(render)?;
                 let (whole, pieces) = cut
                     .into_iter()
@@ -1447,6 +1518,7 @@ impl Sprites {
                     pieces,
                     parcel,
                     proportions,
+                    has,
                 };
 
                 if let Some(before) = self.looks.insert(look.clone(), worn) {

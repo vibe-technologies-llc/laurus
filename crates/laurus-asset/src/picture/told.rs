@@ -6,6 +6,7 @@ use zune_core::bytestream::ZCursor;
 use zune_jpeg::JpegDecoder;
 
 use super::{Is, png_in, profile};
+use crate::aseprite;
 
 const GAMMA_WRITTEN_FOR_SRGB: f64 = 0.454_55;
 const AS_GOOD_AS_THAT_GAMMA: f64 = 1e-4;
@@ -22,6 +23,8 @@ pub enum Misread {
     UnknownCodes { primaries: u8, curve: u8 },
     #[error("the colours it says it is of span nothing")]
     SpansNothing,
+    #[error("its colour profile is in a file of Aseprite, where only sRGB and none are read")]
+    ProfileOfAseprite,
 }
 
 pub type Told = Result<Option<Space>, Misread>;
@@ -110,6 +113,7 @@ pub fn told_by(bytes: &[u8]) -> Told {
         Some(Is::Png) => by_a_png(bytes),
         Some(Is::Jpeg) => by_a_jpeg(bytes),
         Some(Is::Webp) => by_a_webp(bytes),
+        Some(Is::Aseprite) => aseprite::misread_of(bytes).map_or(Ok(None), Err),
         None => Ok(None),
     }
 }

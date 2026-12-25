@@ -184,7 +184,9 @@ fn voices_asked_for(scene: &Scene) -> BTreeSet<String> {
         .collect()
 }
 
-fn pictures_cooked_for(scene: &Scene) -> BTreeSet<Pictured<String>> {
+fn pictures_cooked_for(scene: &Scene, roots: &[Roots]) -> BTreeSet<Pictured<String>> {
+    let found = |file: &str| found_among(roots, file);
+
     scene
         .entities
         .values()
@@ -194,7 +196,7 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<Pictured<String>> {
                 .map(|ground| pictures_of(&ground).map(Pictured::owned));
             let sprite = entity
                 .part::<Sprite>()
-                .map(|sprite| pictures_of_a_sprite(&sprite).map(alone));
+                .map(|sprite| pictures_of_a_sprite(&sprite, found).map(alone));
             let tilemap = entity
                 .part::<Tilemap>()
                 .map(|tilemap| pictures_of_a_tilemap(&tilemap).map(alone));
@@ -222,7 +224,8 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<Pictured<String>> {
         .collect()
 }
 
-fn shown_and_lit_by(scene: &Scene) -> BTreeSet<[(String, ReadAs); 2]> {
+fn shown_and_lit_by(scene: &Scene, roots: &[Roots]) -> BTreeSet<[(String, ReadAs); 2]> {
+    let found = |file: &str| found_among(roots, file);
     let pair = |[shown, _, glow]: [(&str, ReadAs); 3]| [shown, glow].map(owned);
 
     scene
@@ -231,7 +234,7 @@ fn shown_and_lit_by(scene: &Scene) -> BTreeSet<[(String, ReadAs); 2]> {
         .flat_map(|entity| {
             let sprite = entity
                 .part::<Sprite>()
-                .map(|sprite| pair(pictures_of_a_sprite(&sprite)));
+                .map(|sprite| pair(pictures_of_a_sprite(&sprite, found)));
             let tilemap = entity
                 .part::<Tilemap>()
                 .map(|tilemap| pair(pictures_of_a_tilemap(&tilemap)));
@@ -584,7 +587,7 @@ impl Gathering<'_> {
 
         let roots = self.roots_around(path);
 
-        for picture in pictures_cooked_for(&scene) {
+        for picture in pictures_cooked_for(&scene, &roots) {
             if let Some(found) = found_among_all(&roots, &picture) {
                 self.gathered.pictures.entry(found).or_insert(picture.file);
             }
@@ -596,7 +599,7 @@ impl Gathering<'_> {
             self.gathered.skies.entry(found).or_insert(file);
         }
 
-        for [(shown, shown_as), (glow, glow_as)] in shown_and_lit_by(&scene) {
+        for [(shown, shown_as), (glow, glow_as)] in shown_and_lit_by(&scene, &roots) {
             let Some((shown_at, glow_at)) =
                 found_among(&roots, &shown).zip(found_among(&roots, &glow))
             else {

@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::{begins_as_a_picture, files, grading_table, links_of, photometry_of};
+use laurus_asset::{begins_as_a_picture, files, film_at, grading_table, links_of, photometry_of};
 use laurus_audio::rate_recorded_at;
 use laurus_core::is_named_as_a_model;
 use laurus_interface::Vocabulary;
@@ -601,6 +601,15 @@ fn a_picture(path: &Path) -> Read {
     }
 }
 
+fn a_file_of_aseprite(path: &Path) -> Read {
+    let read = Read::of(Is::Picture);
+
+    match film_at(path) {
+        Ok(_) => read,
+        Err(source) => read.but(Unread::Asset { source }),
+    }
+}
+
 fn or_why_not<T>(read: laurus_asset::Result<T>) -> Read {
     match read {
         Ok(_) => Read::of(Is::Other),
@@ -626,6 +635,7 @@ pub fn read(name: &str, path: &Path, around: (&Registry, &Path)) -> Read {
         "slang" => of_a_text(&|text| code(name, text)),
         "ogg" | "opus" | "wav" | "flac" | "mp3" => a_sound(path),
         "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => a_picture(path),
+        "aseprite" | "ase" => a_file_of_aseprite(path),
         "cube" => or_why_not(grading_table(path)),
         "ies" => or_why_not(photometry_of(path)),
         "exr" | "hdr" | "webm" | "mkv" | "ttf" | "otf" | "vtt" => Read::of(Is::Other),

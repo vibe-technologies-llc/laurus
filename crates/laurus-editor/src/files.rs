@@ -128,7 +128,11 @@ impl Kind {
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
             "slang" => Some(Self::Shader),
-            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => Some(Self::Picture),
+
+            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" | "aseprite" | "ase" => {
+                Some(Self::Picture)
+            }
+
             "exr" | "hdr" => Some(Self::Sky),
             "cube" => Some(Self::Table),
             "ies" => Some(Self::Profile),
@@ -638,7 +642,16 @@ mod tests {
 
     #[test]
     fn every_kind_of_file_a_picture_is_read_from_is_offered_as_one() {
-        for file in ["a.png", "a.JPG", "a.jpeg", "a.webp", "a.ktx2", "a.dds"] {
+        for file in [
+            "a.png",
+            "a.JPG",
+            "a.jpeg",
+            "a.webp",
+            "a.ktx2",
+            "a.dds",
+            "a.aseprite",
+            "a.ase",
+        ] {
             assert_eq!(Kind::of(file.as_ref()), Some(Kind::Picture), "{file}");
         }
     }

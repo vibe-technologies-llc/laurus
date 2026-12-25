@@ -7,9 +7,9 @@ use super::{FieldOfAFile, names_a_file};
 
 const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
 const ESCAPES: char = '\\';
-const EXTENSIONS: [&str; 21] = [
+const EXTENSIONS: [&str; 23] = [
     "toml", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg", "webp", "ktx2",
-    "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies",
+    "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies", "aseprite", "ase",
 ];
 const END_A_VALUE: [&str; 5] = [";", ",", ")", "]", "}"];
 const OPEN: [&str; 4] = ["(", "[", "{", "#{"];

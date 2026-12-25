@@ -57,7 +57,10 @@ pub use crate::{
     called::{CALLED_ANEW, CalledAnew, MOST_CALLED_ANEW},
     changed::Rows,
     changes::Changes,
-    clips::{Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
+    clips::{
+        Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND,
+        SHARE_OF_A_FRAME_FORGIVEN,
+    },
     clock::{Clock, Tide},
     curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
     cycles::{Cycle, Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},

@@ -1,22 +1,31 @@
 use std::path::Path;
 
 pub const EXTENSIONS_OF_MODELS: [&str; 4] = ["gltf", "glb", "fbx", "obj"];
+pub const EXTENSIONS_OF_ASEPRITE: [&str; 2] = ["aseprite", "ase"];
 
-pub fn is_named_as_a_model(path: &Path) -> bool {
+fn ends_in_one_of(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
-            EXTENSIONS_OF_MODELS
+            extensions
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(extension))
         })
+}
+
+pub fn is_named_as_a_model(path: &Path) -> bool {
+    ends_in_one_of(path, &EXTENSIONS_OF_MODELS)
+}
+
+pub fn is_named_as_aseprite(path: &Path) -> bool {
+    ends_in_one_of(path, &EXTENSIONS_OF_ASEPRITE)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::is_named_as_a_model;
+    use super::{is_named_as_a_model, is_named_as_aseprite};
 
     #[test]
     fn a_model_is_told_by_its_extension_however_its_letters_are_written() {
@@ -34,6 +43,17 @@ mod tests {
             "a.glb.png",
         ] {
             assert!(!is_named_as_a_model(Path::new(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_file_of_aseprite_is_told_by_either_of_its_extensions() {
+        for named in ["hero.aseprite", "a b/hero.ASE", "hero.png.ase"] {
+            assert!(is_named_as_aseprite(Path::new(named)), "{named}");
+        }
+
+        for other in ["ase", ".ase", "hero.ase/a", "hero.aseprite.png", ""] {
+            assert!(!is_named_as_aseprite(Path::new(other)), "{other}");
         }
     }
 }

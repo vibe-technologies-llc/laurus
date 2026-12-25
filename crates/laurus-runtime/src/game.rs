@@ -142,7 +142,7 @@ use crate::{
         Sound, engine::Engine, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
     },
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
-    sprites::{self, flipbooks_show, flipbooks_turn},
+    sprites::{self, TagsOfFiles, flipbooks_show, flipbooks_turn},
     stage::{HeldByHand, what_is_held_stays_in_hand},
     stories::{
         self, Come, STORY, Shown as ShownOfStories, Stories, Story, StoryFiles, Voiced, in_a_story,
@@ -418,6 +418,7 @@ impl Default for Game {
         world.init_resource::<Turned>();
         world.init_resource::<StoryFiles>();
         world.init_resource::<ProjectTables>();
+        world.init_resource::<TagsOfFiles>();
         world.init_resource::<Stories>();
         world.init_resource::<Come>();
         world.init_resource::<Voiced>();

@@ -182,7 +182,7 @@ fn a_set_in_a_dds_or_a_ktx2_read_nearest_keeps_its_finest_level_and_halves_the_r
         let levels = levels_that_bleed(coding, palette);
 
         for file in [as_dds(coding, &levels), as_ktx2(coding, &levels)] {
-            let set = Texture::from_source(&file, read_as(role, Cells::Adjoining))
+            let set = Texture::from_source(&file, read_as(role, Cells::Adjoining([1, 1])))
                 .expect("a set of tiles");
 
             assert_eq!(set.laid, None);

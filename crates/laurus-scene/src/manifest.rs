@@ -154,7 +154,8 @@ impl Sort {
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Self::Sound,
             "toml" if name_of_a_made_clip(Path::new(file)).is_none() => Self::Prefab,
             "rhai" => Self::Script,
-            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" | "exr" | "hdr" => Self::Picture,
+            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" | "aseprite" | "ase" | "exr"
+            | "hdr" => Self::Picture,
             "ttf" | "otf" => Self::Font,
             _ => Self::Other,
         }

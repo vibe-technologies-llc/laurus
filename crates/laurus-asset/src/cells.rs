@@ -2,22 +2,24 @@
 mod tests;
 
 use crate::{
+    aseprite::is_aseprite,
     error::Result,
     packed::{Reader, Writer},
     picture::{LONGEST_SIDE, Picture, is_told_otherwise_than_srgb},
-    texture::Role,
+    texture::{Role, is_in_blocks},
 };
 
 const TEXELS_ACROSS_A_BLOCK: u32 = 4;
 const TEXELS_BESIDE_A_CELL_AT_ITS_COARSEST: u32 = 2;
 const LEAST_TEXELS_ACROSS_A_CELL: u32 = 8;
+const ONE_FRAME: [u32; 2] = [1, 1];
 const UNFOLDED_FROM_BLOCKS: u8 = 1 << 7;
 
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cells {
     #[default]
     Whole,
-    Adjoining,
+    Adjoining([u32; 2]),
     Squares(u32),
     Frames([u32; 2]),
 }
@@ -81,15 +83,27 @@ impl Cells {
     pub const fn without_room(self) -> Self {
         match self {
             Self::Whole => Self::Whole,
-            Self::Adjoining | Self::Squares(_) | Self::Frames(_) => Self::Adjoining,
+            Self::Squares(_) => Self::Adjoining(ONE_FRAME),
+            Self::Adjoining(count) | Self::Frames(count) => Self::Adjoining(count),
         }
     }
 
-    pub(crate) fn tag(self, is_in_blocks: bool) -> Option<[u8; 9]> {
+    pub(crate) const fn frames_laid(self) -> [u32; 2] {
+        match self {
+            Self::Whole | Self::Squares(_) => ONE_FRAME,
+            Self::Adjoining(count) | Self::Frames(count) => count,
+        }
+    }
+
+    pub(crate) fn tag(self, source: &[u8]) -> Option<[u8; 9]> {
+        let is_in_blocks = is_in_blocks(source);
+        let lays_frames = is_aseprite(source) && self.frames_laid() != ONE_FRAME;
+
         let (kind, [across, down]) = match self {
             Self::Whole => return None,
-            Self::Adjoining if !is_in_blocks => return None,
-            Self::Adjoining => (3, [0; 2]),
+            Self::Adjoining(count) if lays_frames => (4, count),
+            Self::Adjoining(_) if !is_in_blocks => return None,
+            Self::Adjoining(_) => (3, [0; 2]),
             Self::Squares(side) => (1, [side, side]),
             Self::Frames(count) => (2, count),
         };
@@ -109,7 +123,7 @@ impl Cells {
 
     fn cell_and_count(self, source: [u32; 2]) -> Option<([u32; 2], [u32; 2])> {
         let (cell, count) = match self {
-            Self::Whole | Self::Adjoining | Self::Squares(0) => return None,
+            Self::Whole | Self::Adjoining(_) | Self::Squares(0) => return None,
             Self::Squares(side) => ([side; 2], source.map(|along| along / side)),
 
             Self::Frames(count) => (
@@ -128,7 +142,7 @@ impl Cells {
 
     fn starts(self, cell: u32, count: u32, source: u32) -> u32 {
         match self {
-            Self::Whole | Self::Adjoining => 0,
+            Self::Whole | Self::Adjoining(_) => 0,
             Self::Squares(side) => cell * side,
             Self::Frames(_) => (u64::from(cell) * u64::from(source) / u64::from(count)) as u32,
         }

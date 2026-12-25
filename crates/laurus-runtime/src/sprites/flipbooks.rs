@@ -1,16 +1,21 @@
 #[cfg(test)]
 mod tests;
 
+use std::path::Path;
+
 use bevy_ecs::{
+    change_detection::DetectChanges,
     component::Component,
     entity::Entity,
-    query::{Changed, Without},
-    system::{Commands, Query, Res},
+    query::Without,
+    system::{Commands, Query, Res, ResMut},
     world::{Mut, World as Entities},
 };
-use laurus_scene::{Clip, Clips, Clock, Flipbook, Part, Sprite};
+use laurus_core::is_named_as_aseprite;
+use laurus_scene::{Clips, Clock, Flipbook, Part, Sprite};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
+use super::tags::{Played, TagsOfFiles};
 use crate::regions::Afar;
 
 const SPRITE: (&str, Takes) = ("sprite", Takes::Entity);
@@ -82,9 +87,24 @@ impl Leafed {
         self.read.as_ref().and_then(|(_, clips)| clips.as_ref())
     }
 
-    fn clip_named(&mut self, flipbook: &Flipbook, name: &str) -> Option<Clip> {
-        self.clips(&flipbook.clips)?.named(name).cloned()
+    fn clip_named(
+        &mut self,
+        (flipbook, picture, tags): (&Flipbook, &str, &mut TagsOfFiles),
+        name: &str,
+    ) -> Option<Played> {
+        if has_the_tags_of(flipbook, picture) {
+            return tags.clip_named(picture, name).map(Played::Tagged);
+        }
+
+        self.clips(&flipbook.clips)?
+            .named(name)
+            .cloned()
+            .map(Played::Written)
     }
+}
+
+fn has_the_tags_of(flipbook: &Flipbook, picture: &str) -> bool {
+    flipbook.clips.trim().is_empty() && is_named_as_aseprite(Path::new(picture))
 }
 
 fn is_another_clip(flipbook: &mut Mut<'_, Flipbook>, leafed: &mut Leafed) {
@@ -101,11 +121,16 @@ fn is_another_clip(flipbook: &mut Mut<'_, Flipbook>, leafed: &mut Leafed) {
     leafed.clip.clone_from(&flipbook.clip);
 }
 
-fn goes_on(flipbook: &mut Mut<'_, Flipbook>, leafed: &mut Leafed, clip: Clip, passed: f32) -> Clip {
+fn goes_on(
+    (flipbook, picture, tags): (&mut Mut<'_, Flipbook>, &str, &mut TagsOfFiles),
+    leafed: &mut Leafed,
+    clip: Played,
+    passed: f32,
+) -> Played {
     let seconds = flipbook.seconds + passed;
 
     if !clip.has_ended_at(seconds) {
-        flipbook.seconds = if clip.loops {
+        flipbook.seconds = if clip.loops() {
             seconds.rem_euclid(clip.seconds())
         } else {
             seconds
@@ -115,14 +140,14 @@ fn goes_on(flipbook: &mut Mut<'_, Flipbook>, leafed: &mut Leafed, clip: Clip, pa
     }
 
     let next = (!flipbook.next.is_empty())
-        .then(|| leafed.clip_named(flipbook, &flipbook.next))
+        .then(|| leafed.clip_named((flipbook, picture, tags), &flipbook.next))
         .flatten();
 
     match next {
         Some(next) => {
-            flipbook.clip.clone_from(&next.name);
+            next.name().clone_into(&mut flipbook.clip);
             flipbook.seconds = 0.0;
-            leafed.clip.clone_from(&next.name);
+            next.name().clone_into(&mut leafed.clip);
 
             next
         }
@@ -139,14 +164,17 @@ fn goes_on(flipbook: &mut Mut<'_, Flipbook>, leafed: &mut Leafed, clip: Clip, pa
 fn leafs(
     flipbook: &mut Mut<'_, Flipbook>,
     sprite: &mut Mut<'_, Sprite>,
-    leafed: &mut Leafed,
+    (leafed, tags): (&mut Leafed, &mut TagsOfFiles),
     passed: Option<f32>,
 ) {
     is_another_clip(flipbook, leafed);
 
-    if let Some(clip) = leafed.clip_named(flipbook, &flipbook.clip) {
+    if let Some(clip) = leafed.clip_named((flipbook, &sprite.picture, tags), &flipbook.clip) {
         let clip = match passed {
-            Some(passed) if flipbook.plays => goes_on(flipbook, leafed, clip, passed),
+            Some(passed) if flipbook.plays => {
+                goes_on((flipbook, &sprite.picture, tags), leafed, clip, passed)
+            }
+
             _ => clip,
         };
         let frame = clip.frame_at(flipbook.seconds);
@@ -161,17 +189,18 @@ fn leafs(
 
 fn each_leafs<'a>(
     commands: &mut Commands<'_, '_>,
+    tags: &mut TagsOfFiles,
     flipbooks: impl Iterator<Item = Leafing<'a>>,
     passed: Option<f32>,
 ) {
     for (entity, mut flipbook, mut sprite, leafed) in flipbooks {
         match leafed {
-            Some(mut leafed) => leafs(&mut flipbook, &mut sprite, &mut leafed, passed),
+            Some(mut leafed) => leafs(&mut flipbook, &mut sprite, (&mut leafed, tags), passed),
 
             None => {
                 let mut leafed = Leafed::of(&flipbook);
 
-                leafs(&mut flipbook, &mut sprite, &mut leafed, passed);
+                leafs(&mut flipbook, &mut sprite, (&mut leafed, tags), passed);
                 commands.entity(entity).insert(leafed);
             }
         }
@@ -180,17 +209,36 @@ fn each_leafs<'a>(
 
 pub fn flipbooks_turn(
     clock: Res<'_, Clock>,
+    mut tags: ResMut<'_, TagsOfFiles>,
     mut commands: Commands<'_, '_>,
     mut flipbooks: Query<'_, '_, Leaves, Without<Afar>>,
 ) {
-    each_leafs(&mut commands, flipbooks.iter_mut(), Some(clock.seconds()));
+    tags.follows_its_files();
+    each_leafs(
+        &mut commands,
+        &mut tags,
+        flipbooks.iter_mut(),
+        Some(clock.seconds()),
+    );
 }
 
 pub fn flipbooks_show(
+    mut tags: ResMut<'_, TagsOfFiles>,
     mut commands: Commands<'_, '_>,
-    mut flipbooks: Query<'_, '_, Leaves, (Changed<Flipbook>, Without<Afar>)>,
+    mut flipbooks: Query<'_, '_, Leaves, Without<Afar>>,
 ) {
-    each_leafs(&mut commands, flipbooks.iter_mut(), None);
+    let are_others = tags.follows_its_files();
+
+    each_leafs(
+        &mut commands,
+        &mut tags,
+        flipbooks.iter_mut().filter(|(_, flipbook, sprite, _)| {
+            are_others
+                || flipbook.is_changed()
+                || (sprite.is_changed() && has_the_tags_of(flipbook, &sprite.picture))
+        }),
+        None,
+    );
 }
 
 fn a_sprite(world: &Entities, call: &Call<'_>) -> Result<Entity, Refusal> {
@@ -207,21 +255,30 @@ fn play_frames(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
     let entity = a_sprite(world, call)?;
     let name = call.text(1)?;
 
-    let Some(mut flipbook) = world.get_mut::<Flipbook>(entity) else {
+    if world.get::<Flipbook>(entity).is_none() {
         return Err(Refusal::Without {
             part: Flipbook::NAME,
         });
-    };
+    }
 
-    let has_it = Clips::of(&flipbook)
-        .ok()
-        .is_some_and(|clips| clips.named(name).is_some());
+    let has_it = world.resource_scope(|world, mut tags: Mut<'_, TagsOfFiles>| {
+        let flipbook = world.get::<Flipbook>(entity)?;
+        let picture = world
+            .get::<Sprite>(entity)
+            .map_or("", |sprite| sprite.picture.as_str());
 
-    if !has_it {
+        if has_the_tags_of(flipbook, picture) {
+            tags.clip_named(picture, name).map(|_| ())
+        } else {
+            Clips::of(flipbook).ok()?.named(name).map(|_| ())
+        }
+    });
+
+    let Some(mut flipbook) = has_it.and_then(|()| world.get_mut::<Flipbook>(entity)) else {
         return Err(Refusal::NoSuchClip {
             name: name.to_owned(),
         });
-    }
+    };
 
     flipbook.clip = name.to_owned();
     flipbook.seconds = 0.0;

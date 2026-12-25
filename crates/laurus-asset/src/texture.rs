@@ -16,6 +16,7 @@ pub use self::{
     unfolded::Cover,
 };
 use crate::{
+    aseprite::{is_aseprite, laid_in},
     block,
     cells::{Cells, Laid, ReadAs, Tags, laid_out},
     dds,
@@ -480,11 +481,18 @@ fn pictured(bytes: &[u8], tags: Tags) -> Result<Coloured> {
     }
 }
 
-fn held_in(bytes: &[u8], tags: Tags) -> Result<Held> {
+fn held_in(bytes: &[u8], cells: Cells, tags: Tags) -> Result<Held> {
     if dds::is_dds(bytes) {
         dds::read(bytes).map(Held::Blocks)
     } else if ktx2::is_ktx2(bytes) {
         ktx2::read(bytes)
+    } else if is_aseprite(bytes) {
+        laid_in(bytes, cells.frames_laid()).map(|picture| {
+            Held::Picture(Coloured {
+                picture,
+                colours: ColoursIn::Bt709,
+            })
+        })
     } else {
         pictured(bytes, tags).map(Held::Picture)
     }
@@ -504,10 +512,10 @@ impl Texture {
         let role = read_as.role;
         let tags = heeded(read_as);
 
-        let held = held_in(bytes, tags)?;
+        let held = held_in(bytes, read_as.cells, tags)?;
 
         let given = match &held {
-            Held::Blocks(texture) if read_as.cells == Cells::Adjoining => texture
+            Held::Blocks(texture) if matches!(read_as.cells, Cells::Adjoining(_)) => texture
                 .levels
                 .first()
                 .cloned()

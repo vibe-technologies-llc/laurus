@@ -15,6 +15,7 @@ use laurus_core::{Further, Through, span};
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
     along::{Draws, Part},
+    aseprite::Film,
     breaking::{Cutting, chipped},
     cells::{ReadAs, Tags},
     error::{Error, Result},
@@ -29,7 +30,7 @@ use crate::{
     },
     panorama::{Panorama, SkyLevels, sky_shown_in_srgb},
     picture::{Picture, as_png, decoded, misread_of},
-    texture::{Bumps, Levels, Over, Role, Since, Texture, is_in_blocks},
+    texture::{Bumps, Levels, Over, Role, Since, Texture},
     tidied::Tidied,
     worked::SurfaceWorked,
 };
@@ -136,7 +137,7 @@ fn name_of_a_texture(
     }
 
     let role = read_as.role.tag();
-    let cells = read_as.cells.tag(is_in_blocks(source));
+    let cells = read_as.cells.tag(source);
     let colours = read_as.tag_of_its_colours(source);
 
     let kind: &[u8] = match (cells, colours) {
@@ -203,6 +204,10 @@ pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
     }
 
     Ok(picture)
+}
+
+pub fn film_at(path: &Path) -> Result<Film> {
+    Film::read(&source_of_a_picture(path)?)
 }
 
 pub fn sky_shown(path: &Path) -> Result<Picture> {
@@ -789,7 +794,7 @@ mod tests {
             as_before(&[], HEADER_OF_A_DDS)
         );
         assert_ne!(
-            name(HEADER_OF_A_DDS, Cells::Adjoining),
+            name(HEADER_OF_A_DDS, Cells::Adjoining([1, 1])),
             as_before(&[], HEADER_OF_A_DDS)
         );
         assert_ne!(
@@ -798,7 +803,7 @@ mod tests {
         );
 
         assert_eq!(
-            name(b"a picture", Cells::Adjoining),
+            name(b"a picture", Cells::Adjoining([1, 1])),
             as_before(&[], b"a picture")
         );
         assert_eq!(

@@ -130,7 +130,7 @@ use crate::{
     skies::PictureOfTheSky,
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
-    sprites::{Seen, Sprites},
+    sprites::{Seen, Sprites, TagsOfFiles},
     stories::{self, Story, StoryDrafts, StoryFiles},
     strewn::Strewing,
     subtitles::{Captions, Speaking, WaitNoted},
@@ -801,6 +801,8 @@ impl Stage {
             .insert_resource(StoryFiles::within(roots.clone(), &watcher).drafted_by(&story_drafts));
         game.world
             .insert_resource(ProjectTables::within(roots.clone(), &watcher));
+        game.world
+            .insert_resource(TagsOfFiles::within(roots.clone(), &watcher));
 
         let words = WordFiles::within(
             roots.clone(),
@@ -1472,6 +1474,8 @@ impl Stage {
         );
         game.world
             .insert_resource(ProjectTables::within(self.roots.clone(), &self.watcher));
+        game.world
+            .insert_resource(TagsOfFiles::within(self.roots.clone(), &self.watcher));
         begun_or_come_back(
             &mut game,
             &played.began,

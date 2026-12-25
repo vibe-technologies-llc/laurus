@@ -17,7 +17,7 @@ use laurus_scene::{Cycles, Sprite, Standing, Tilemap, Tiles};
 use super::{
     HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, Sprites, laid_alike, reach_of_a_sprite,
     sheet::Sheet,
-    size_of_a_sprite, sprite_placed,
+    shows_what_is_gone, size_of_a_sprite, sprite_placed,
     tiled::{
         Chunks, Cut, LEAST_TEXELS_ACROSS_A_TILE, ReadAcross, TILES_A_CHUNK, Tileset, cut,
         keeps_still, levels_keeping_tiles_apart, quad, turned,
@@ -608,4 +608,15 @@ fn a_tile_that_turns_is_cut_apart_from_those_that_keep_still_and_begins_from_its
             assert!((read - own).abs().max_element() < 0.1, "{by} {read} {own}");
         }
     }
+}
+
+#[test]
+fn a_look_written_again_takes_over_only_where_no_picture_of_it_is_lost() {
+    let [all, none] = [[true; 3], [false; 3]];
+
+    assert!(shows_what_is_gone(all, none));
+    assert!(shows_what_is_gone(all, [true, false, true]));
+    assert!(!shows_what_is_gone(all, all));
+    assert!(!shows_what_is_gone(none, none));
+    assert!(!shows_what_is_gone([true, false, false], all));
 }

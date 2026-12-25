@@ -266,6 +266,17 @@ A mesh with a hierarchy is read a page at a time, coarsest first (`streaming.md`
   transcode loses more and brings wrongly halved levels. zstd levels unpack to the exact length. Cubes, layers, depths, other
   formats, flipped or swizzled and two-channel Basis are `Unsupported`.
 - WebP lossy and lossless; animated refused.
+- **Aseprite's own files** (`aseprite.rs`, told by their first bytes) are composed to the byte as Aseprite does with its new blending:
+  its eight-bit arithmetic (`Blend`), cels lifted past layers, groups mixed apart only where the header says so.
+  - **Whoever asks for frames gets them in an even grid** (`Film`, `grid_for`: the shortest longest side, then the fewest cells),
+    carried by `Cells` and so part of the name. Read `Whole` or as tiles it is **its first frame alone**, so a material, an interface,
+    a tileset, a decal and particles show that one.
+  - `Film::read` tells frames, times, `Tag`s and the grid without unpacking a pixel, and refuses what could not be laid.
+  - Bounds come before memory: `MOST_FRAMES`, `MOST_TAGS`, layers, groups within groups, pixels laid and pixels mixed over all
+    frames (`Bound`), since one packed cel may be linked from every frame.
+  - What is seen and cannot be shown rightly is refused by name (`Unsupported::AsepriteBlend` and its neighbours: tiles in another
+    file, pixels that are not square); on a hidden layer it hinders nothing. Profiles but sRGB are read as sRGB and said
+    (`Misread::ProfileOfAseprite`). Slices are not read.
 
 ### Pictures of a whole sky
 

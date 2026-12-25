@@ -1,3 +1,7 @@
+use std::path::{Path, PathBuf};
+
+use laurus_asset::film_at;
+use laurus_core::is_named_as_aseprite;
 use laurus_scene::Sprite;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -6,8 +10,53 @@ pub struct Sheet {
     pub rows: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InFrames {
+    pub sheet: Sheet,
+    pub frames: u32,
+}
+
+impl InFrames {
+    const fn all_of(sheet: Sheet) -> Self {
+        Self {
+            sheet,
+            frames: sheet.frames(),
+        }
+    }
+
+    pub fn of_the_picture(
+        file: &str,
+        written: Sheet,
+        found: impl FnOnce(&str) -> Option<PathBuf>,
+    ) -> Self {
+        if !is_named_as_aseprite(Path::new(file)) {
+            return Self::all_of(written);
+        }
+
+        found(file)
+            .and_then(|path| film_at(&path).ok())
+            .map_or(Self::all_of(written), |film| {
+                let [columns, rows] = film.grid;
+
+                Self {
+                    sheet: Sheet { columns, rows },
+                    frames: film.frames(),
+                }
+            })
+    }
+}
+
 impl Sheet {
+    const ONE_PICTURE: Self = Self {
+        columns: 1,
+        rows: 1,
+    };
+
     pub fn of(sprite: &Sprite) -> Self {
+        if is_named_as_aseprite(Path::new(&sprite.picture)) {
+            return Self::ONE_PICTURE;
+        }
+
         Self {
             columns: sprite.columns.max(1),
             rows: sprite.rows.max(1),

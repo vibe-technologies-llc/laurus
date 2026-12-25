@@ -13,7 +13,7 @@ pub use self::{
     told::Misread,
 };
 use crate::{
-    dds,
+    aseprite, dds,
     error::{Coded, Error, Result, Unsupported},
     ktx2,
 };
@@ -27,6 +27,7 @@ const STARTS_A_JPEG: &[u8] = b"\xff\xd8\xff";
 const STARTS_A_RIFF: &[u8] = b"RIFF";
 const SAYS_A_RIFF_IS_A_WEBP: &[u8] = b"WEBP";
 const SAID_WITHIN_A_RIFF_AT: usize = 8;
+const ITS_FIRST_FRAME_ALONE: [u32; 2] = [1, 1];
 const MOST_BYTES_READ_IN_SIXTEEN_BITS: usize = 1 << 28;
 
 pub struct Picture {
@@ -46,6 +47,7 @@ enum Is {
     Png,
     Jpeg,
     Webp,
+    Aseprite,
 }
 
 pub fn as_png(picture: &Picture) -> Result<Vec<u8>> {
@@ -227,8 +229,10 @@ impl Is {
             Some(Self::Png)
         } else if bytes.starts_with(STARTS_A_JPEG) {
             Some(Self::Jpeg)
+        } else if is_webp(bytes) {
+            Some(Self::Webp)
         } else {
-            is_webp(bytes).then_some(Self::Webp)
+            aseprite::is_aseprite(bytes).then_some(Self::Aseprite)
         }
     }
 }
@@ -270,6 +274,7 @@ pub fn size_of_a_picture(bytes: &[u8]) -> Result<[u32; 2]> {
             .map(|decoder| <[u32; 2]>::from(decoder.dimensions()))
             .map_err(|_| damaged(Coded::Webp)())?,
 
+        Some(Is::Aseprite) => aseprite::size_of_a_frame(bytes)?,
         None => return Err(Error::Unsupported(Unsupported::ImageCoding)),
     };
 
@@ -338,6 +343,7 @@ pub fn decoded(bytes: &[u8]) -> Result<Picture> {
         Some(Is::Png) => out_of_png(bytes),
         Some(Is::Jpeg) => out_of_jpeg(bytes),
         Some(Is::Webp) => out_of_webp(bytes),
+        Some(Is::Aseprite) => aseprite::laid_in(bytes, ITS_FIRST_FRAME_ALONE),
         None => Err(Error::Unsupported(Unsupported::ImageCoding)),
     }
 }

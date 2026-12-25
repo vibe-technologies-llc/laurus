@@ -1004,7 +1004,7 @@ crate::part! {
 
 crate::part! {
     "sprite" => Sprite says "A picture standing in a flat scene, lit like anything else." {
-        picture: String = String::new(), Kind::Text, "The picture's file.";
+        picture: String = String::new(), Kind::Text, "The picture's file; one of Aseprite is a sheet of its own frames.";
         normals: String = String::new(), Kind::Text, "The file of a picture of which way its surface faces, for lighting.";
         glow: String = String::new(), Kind::Text, "The file of a picture of what glows in it.";
         nits: f32 = 0.0, NITS, "How brightly what glows shines.";
@@ -1017,8 +1017,8 @@ crate::part! {
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
-        columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across.";
-        rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down.";
+        columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across; a file of Aseprite says so itself.";
+        rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down; a file of Aseprite says so itself.";
         frame: u32 = 0, FRAME, "Which frame of the sheet it shows, counted along the rows.";
     },
     shown: {
@@ -1038,7 +1038,7 @@ crate::part! {
 
 crate::part! {
     "flipbook" => Flipbook says "Plays clips of the sheet of the sprite beside it." {
-        clips: String = String::new(), Kind::Text, "The clips, a line each: a name, its frames, its rate, and once where it does not loop.";
+        clips: String = String::new(), Kind::Text, "The clips, a line each: a name, its frames, its rate, and once where it does not loop; left empty, they are the tags given in Aseprite.";
         clip: String = String::new(), Kind::Text, "The clip that is playing.";
         plays: bool = true, Kind::Flag, "Whether it is playing.";
         seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "How far into the clip it is, in seconds.";
