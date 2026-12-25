@@ -15,6 +15,7 @@ mod swatching;
 #[cfg(unix)]
 mod sweeping;
 mod textures;
+mod updating;
 mod varying;
 
 use std::{

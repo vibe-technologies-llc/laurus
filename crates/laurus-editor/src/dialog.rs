@@ -352,6 +352,11 @@ fn shipped(ui: &mut Ui, sizes: &Sizes) -> Option<Answer> {
         "What takes the room",
     );
 
+    if let Some(since) = sizes.since() {
+        ui.add(egui::Label::new(RichText::new(since.said()).color(look::QUIET)).wrap());
+        ui.add_space(look::SMALL);
+    }
+
     for (kind, bytes) in sizes.by_kind() {
         ui.label(format!("{}  {}", sized(bytes), kind.name()));
     }

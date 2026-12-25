@@ -207,6 +207,10 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   the same bytes under two names are each counted and say which the other is. The kind goes by the name and, for heights and
   holes, by the terrain that names them. `laurus export` prints it with the largest, `--sizes` writes all of it as JSON, and
   the editor shows the same totals and largest when an export is done.
+- **An export over an earlier one is a small update** (`Layout::Kept`, `asset.md`): what did not change stays where it lay in
+  `game.laurus`. `--from-scratch` (`Layout::Anew`) lays it out as a first export. Both, the editor's dialogue and `--sizes` say
+  how much is new against the last export (`Since`), and nothing where there was none. Holes are counted in `Sizes` beside the
+  index.
 - **What lies outside the project comes too**, under the name asked for, from `sources`, with subtitles and the clips and
   models they are from (`video.md`, `motion.md`). What is not found is said and stops nothing.
 - Voices of every language go with their line unless `voices` lists some (one a scene names still goes). The export says which

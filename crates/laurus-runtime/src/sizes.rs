@@ -3,7 +3,7 @@ use std::{
     path::Path,
 };
 
-use laurus_asset::{COOKED, Pack, write_whole};
+use laurus_asset::{COOKED, Moved, Pack, write_whole};
 use serde_json::{Value, json};
 
 use crate::error::{Error, Result};
@@ -12,6 +12,13 @@ const MODELS_COOKED: &str = "models";
 const TEXTURES_COOKED: [&str; 3] = ["textures", "pictures", "panoramas"];
 
 const INDEX_OF_THE_PACK: &str = "game.laurus, its index";
+const HOLES_OF_THE_PACK: &str = "game.laurus, holes left by what was in it before";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Since {
+    Moved(Moved),
+    Unreadable,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Content {
@@ -39,6 +46,7 @@ pub struct Stored {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sizes {
     files: Vec<Stored>,
+    since: Option<Since>,
 }
 
 #[derive(Default)]
@@ -118,6 +126,37 @@ impl Sources {
     }
 }
 
+impl Since {
+    pub fn said(self) -> String {
+        match self {
+            Self::Moved(Moved {
+                bytes,
+                blocks,
+                of_blocks,
+            }) => format!(
+                "{bytes} bytes of game.laurus are new since the last export, in {blocks} of its {of_blocks} MiB blocks"
+            ),
+
+            Self::Unreadable => {
+                "the last export's game.laurus could not be read, and this one is laid out anew"
+                    .to_owned()
+            }
+        }
+    }
+
+    fn as_json(self) -> Value {
+        match self {
+            Self::Moved(moved) => json!({
+                "new_bytes": moved.bytes,
+                "changed_blocks": moved.blocks,
+                "blocks": moved.of_blocks,
+            }),
+
+            Self::Unreadable => json!({ "unreadable": true }),
+        }
+    }
+}
+
 fn length_of(path: &Path) -> Result<u64> {
     std::fs::metadata(path)
         .map(|metadata| metadata.len())
@@ -133,6 +172,7 @@ impl Sizes {
         sources: &Sources,
         program: &Path,
         beside: &[(&Path, Content)],
+        since: Option<Since>,
     ) -> Result<Self> {
         let packed = Pack::opened(pack).map_err(|source| Error::Asset { source })?;
         let mut first_with: BTreeMap<Vec<[u8; 32]>, &str> = BTreeMap::new();
@@ -160,13 +200,20 @@ impl Sizes {
             });
         }
 
-        files.push(Stored {
-            name: INDEX_OF_THE_PACK.to_owned(),
-            kind: Content::Rest,
-            bytes: length_of(pack)?.saturating_sub(in_entries),
-            sources: Vec::new(),
-            same_as: None,
-        });
+        let holes = packed.bytes_in_holes();
+        let index = length_of(pack)?.saturating_sub(in_entries + holes);
+
+        for (name, bytes) in [(INDEX_OF_THE_PACK, index), (HOLES_OF_THE_PACK, holes)] {
+            if bytes > 0 {
+                files.push(Stored {
+                    name: name.to_owned(),
+                    kind: Content::Rest,
+                    bytes,
+                    sources: Vec::new(),
+                    same_as: None,
+                });
+            }
+        }
 
         for (path, kind) in [(program, Content::Program)].iter().chain(beside) {
             let folder = pack.parent().unwrap_or(Path::new(""));
@@ -191,7 +238,11 @@ impl Sizes {
                 .then_with(|| one.name.cmp(&other.name))
         });
 
-        Ok(Self { files })
+        Ok(Self { files, since })
+    }
+
+    pub const fn since(&self) -> Option<Since> {
+        self.since
     }
 
     pub fn whole(&self) -> u64 {
@@ -240,7 +291,12 @@ impl Sizes {
             })
             .collect();
 
-        json!({ "bytes": self.whole(), "kinds": kinds, "files": files })
+        json!({
+            "bytes": self.whole(),
+            "since_the_last_export": self.since.map(Since::as_json),
+            "kinds": kinds,
+            "files": files,
+        })
     }
 
     pub fn written(&self, path: &Path) -> Result<()> {

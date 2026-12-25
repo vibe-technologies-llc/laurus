@@ -295,6 +295,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-asset/src/pack/sealing.rs",
         LeftOut(ReadForTestsAlone),
     ),
+    ("laurus-asset/src/pack/since.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-asset/src/obj.rs", TriedBy(OBJS)),
     (
         "laurus-asset/src/obj/material.rs",

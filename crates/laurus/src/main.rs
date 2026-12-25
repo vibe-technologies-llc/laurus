@@ -40,7 +40,7 @@ mod here {
 
     use laurus_runtime::{
         Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
-        Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Metering, Net,
+        Folders, Game, Gpu, HeldFor, Lags, Language, Layout, MeetingPlace, Metering, Net,
         NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score, Scored,
         Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template, Timed,
         Validation, VoicedIn, account_into, block_into, captured, captured_metered,
@@ -391,6 +391,7 @@ mod here {
                 into,
                 program,
                 sizes,
+                from_scratch,
             } => {
                 let plain = env::current_exe().map_err(|source| Error::NotKnown { source })?;
 
@@ -399,6 +400,11 @@ mod here {
                     &into,
                     &Folders::of_this_person()?,
                     (&plain, program.as_deref()),
+                    if from_scratch {
+                        Layout::Anew
+                    } else {
+                        Layout::Kept
+                    },
                     &mut |line| eprintln!("{line}"),
                 )?;
 

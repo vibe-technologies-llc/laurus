@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{
-    COOKED, Library, Pack, Packing,
+    COOKED, Earlier, Layout, Library, Pack, Packing, Written,
     files::{self, Laying},
     write_whole,
 };
@@ -22,7 +22,7 @@ use crate::{
     program::{self, NotShipped},
     project::Opened,
     settings::understood,
-    sizes::{Content, Sizes, Sources},
+    sizes::{Content, Since, Sizes, Sources},
     stage::Folders,
     voices::Voicing,
 };
@@ -307,6 +307,22 @@ fn program_to_pack(
     Ok(chosen)
 }
 
+fn since_the_last(earlier: Earlier) -> Option<Since> {
+    match earlier {
+        Earlier::Missing => None,
+        Earlier::Compared(moved) => Some(Since::Moved(moved)),
+
+        Earlier::PassedOver(error) => {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the last export's pack is passed over, and this one is laid out anew"
+            );
+
+            Some(Since::Unreadable)
+        }
+    }
+}
+
 fn is_the_same_file(one: &Path, other: &Path) -> bool {
     let found = |path| fs::canonicalize(path).ok();
 
@@ -319,7 +335,14 @@ pub fn exported(
     folders: &Folders,
     program: &Path,
 ) -> Result<Exported> {
-    exported_with(project, into, folders, (program, None), &mut |_| {})
+    exported_with(
+        project,
+        into,
+        folders,
+        (program, None),
+        Layout::Kept,
+        &mut |_| {},
+    )
 }
 
 pub fn exported_with(
@@ -327,6 +350,7 @@ pub fn exported_with(
     into: &Path,
     folders: &Folders,
     (plain, given): (&Path, Option<&Path>),
+    layout: Layout,
     told: &mut dyn FnMut(&str),
 ) -> Result<Exported> {
     let into = &made_absolute(into)?;
@@ -364,7 +388,8 @@ pub fn exported_with(
         .collect();
 
     let pack = into.join(GAME);
-    let bytes = Pack::written(&pack, &packed).map_err(|source| Error::Asset { source })?;
+    let Written { bytes, earlier } =
+        Pack::written_after(&pack, &packed, layout).map_err(|source| Error::Asset { source })?;
     let runs = into.join(program_of(&opened.project.name));
 
     licences_written(&opened, beside, into)?;
@@ -387,7 +412,8 @@ pub fn exported_with(
         others.push((&licences, Content::Rest));
     }
 
-    let sizes = Sizes::measured(&pack, &sources, &runs, &others)?;
+    let since = since_the_last(earlier);
+    let sizes = Sizes::measured(&pack, &sources, &runs, &others, since)?;
 
     Ok(Exported {
         folder: into.to_owned(),

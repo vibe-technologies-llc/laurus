@@ -228,7 +228,7 @@ mod water;
 mod weather;
 mod workshop;
 
-pub use laurus_asset::{Block, Plain, Plant, Shipped, Stale, Swept, Why};
+pub use laurus_asset::{Block, Layout, Moved, Plain, Plant, Shipped, Stale, Swept, Why};
 pub use laurus_audio::Desk;
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
@@ -356,7 +356,7 @@ pub use crate::{
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     shooting::{FilmShot, Reached, Shooting, Subject, Wrapped, shoots_a_film},
-    sizes::{Content, Sizes, Stored},
+    sizes::{Content, Since, Sizes, Stored},
     solid_lines::{
         Lines, SIDES_OF_A_WHOLE_TURN, Segment, arc, lines_of_a_bulk, lines_of_a_joint,
         lines_of_a_tread, ring, turn_about,

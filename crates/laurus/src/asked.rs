@@ -43,7 +43,7 @@ pub const HELP: &str =
 laurus serve <scene> [--port n] [--network ...]
 laurus rendezvous [--port n]
 laurus new <folder>
-laurus export [project] [--out folder] [--program file] [--sizes file.json]
+laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch]
 laurus cook [project]
 laurus check [project|scene]
 laurus pack <folder> [--name name] [--out file.laurus]
@@ -113,6 +113,9 @@ release as it is exported, and only then. Such a program is checked to be one th
 and not built against another version of laurus, by reading it and never by running it. At the end
 it says how large the whole is, by kind, and which files are largest; --sizes writes every file of
 it with its size and what it was made from.
+Exporting into a folder that holds an export keeps what did not change where it lay in
+game.laurus, so that an update sends little, and says how much of it is new; --from-scratch lays
+it out anew instead.
 
 Pack makes a pack of a folder, one file of everything in it that a project can take in, its models
 cooked, with what it holds and where each file came from: what pack.toml in the folder says of the
@@ -331,6 +334,7 @@ pub enum Asked {
         into: PathBuf,
         program: Option<PathBuf>,
         sizes: Option<PathBuf>,
+        from_scratch: bool,
     },
 
     Cook {
@@ -482,6 +486,7 @@ struct Options {
     name: Option<String>,
     program: Option<PathBuf>,
     sizes: Option<PathBuf>,
+    from_scratch: bool,
     samples: Option<u32>,
     number: Option<u32>,
     removes: bool,
@@ -776,6 +781,7 @@ impl Options {
                 "--name" => options.name = Some(value()?),
                 "--program" => options.program = Some(value()?.into()),
                 "--sizes" => options.sizes = Some(value()?.into()),
+                "--from-scratch" => options.from_scratch = true,
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
@@ -1034,6 +1040,7 @@ impl Asked {
                     into: options.out.unwrap_or_else(|| project.join(EXPORT)),
                     program: options.program,
                     sizes: options.sizes,
+                    from_scratch: options.from_scratch,
                     project,
                 })
             }
@@ -1625,6 +1632,7 @@ mod tests {
             into: into.into(),
             program: None,
             sizes: None,
+            from_scratch: false,
         };
 
         let here = asked("export").expect("the project here");
@@ -1634,6 +1642,13 @@ mod tests {
         assert_eq!(here, exported(".", "./export"));
         assert_eq!(named, exported("games/mine", "games/mine/export"));
         assert_eq!(sent, exported("games/mine", "/tmp/it"));
+        assert!(matches!(
+            asked("export --from-scratch"),
+            Ok(Asked::Export {
+                from_scratch: true,
+                ..
+            })
+        ));
     }
 
     #[test]

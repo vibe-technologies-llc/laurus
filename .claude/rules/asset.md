@@ -386,13 +386,34 @@ file says whose.
 
 - **A pack is one file read as the folder it was made from** (`pack.rs`, `files.rs`): a path through `.laurus` goes inside.
   Readers of project files use `files::{is_file, read, opened, when_written}`; only settings, saves and library go to disk.
-- Header, index, files. The header digest covers the index, the index digests each MiB, so opening reads only the index and no
-  unchecked byte is returned. Offsets are summed, so none can overlap or escape.
+- Header, files, index: the index is the last bytes of the file, so that what a change does to it moves nothing. The header
+  digest covers the index, the index says where each MiB lies and digests it, so opening reads only the index and no unchecked
+  byte is returned. A reader refuses chunks that overlap or leave the data, and data that does not end where the index begins.
+  Version 1 and 2 had the index after the header and summed offsets; `with_places` steps them.
 - Each MiB is independent LZ4 if it shrinks; stored bytes are checked first and decoded into exactly the remaining space; an
   unreachable length is refused (`MOST_ONE_BYTE_DECOMPRESSES_TO`). `with_stored_lengths` migrates the old index.
 - A packed model is cooked, textures under `cooked/textures` of its own pack (`Library::of_the_pack_around`); `imported` imports
   nothing. An export leaves out `links_of`.
 - `Pack::written_with` packs in-memory things, as a manifest.
+
+### Packs written over an earlier one
+
+- A pack depends on the names and bytes given it, in their order, and nothing else. `Pack::written` and `written_with` (so
+  `laurus pack`) lay chunks one after another.
+- `Pack::written_after` (an export) keeps each chunk whose stored bytes and length the pack at that path already holds where it
+  lay (`laying.rs`): under its own name and number first, else under any, so a renamed file is not sent again. What is new goes
+  where its old version lay, else into the smallest hole that takes it whole, else at the end. Holes are zeros, and past one in
+  `HOLES_AT_MOST_ONE_IN` of the data the whole is laid anew.
+- **The earlier pack is only a hint of places**: its index is read as any pack's and every byte written comes from the source.
+  One that is broken, hand-made or newer is passed over (`Earlier::PassedOver`), never a failed write. The old file is replaced,
+  not written into.
+- `Moved` counts bytes of the new file that differ from the old at the same offset, and the aligned MiB holding any, which is
+  what a shop's difference sends again. Measured exporting 300 files and 20 MB, one of them 6 MB: before, a small change moved
+  18.6 MB (19 of 20 MiB), a large one 13.8 MB and one file more 20.8 MB (all 20); now 70 KB (3), 6.8 MB (10, the large file and
+  the hole it left), 56 KB (3) for one more and 42 KB (2) for one fewer.
+- A kept layout breaks the name order files are read in. After ten updates of 400 files and 31 MB, 119 places in name order
+  were no longer next to the one before (1 from scratch), holes were 1.8 %, opening took 142 µs against 137 and reading every
+  file 16.1 ms against 17.1, from the system's cache; a cold disk was not measured.
 
 ### Packs laid one over another
 

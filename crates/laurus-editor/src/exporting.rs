@@ -5,7 +5,7 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
-use laurus_runtime::{Exported, Folders, Opened, exported_with};
+use laurus_runtime::{Exported, Folders, Layout, Opened, exported_with};
 
 use crate::error::{Error, Result};
 
@@ -93,6 +93,7 @@ impl Exporting {
                     &goes_into,
                     &folders,
                     (&program, None),
+                    Layout::Kept,
                     &mut |line| {
                         says_a_line.send(line.to_owned()).ok();
                     },

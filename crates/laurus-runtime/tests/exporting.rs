@@ -8,8 +8,8 @@ use std::{
 
 use laurus_asset::{Heights, Library, Made, Pack, Plain, imported};
 use laurus_runtime::{
-    Content, Error, Exported, Game, NotShipped, Opened, SpokenIn, Stage, Unrunnable, exported,
-    exported_with, scene_asked_for,
+    Content, Error, Exported, Game, Layout, NotShipped, Opened, Since, SpokenIn, Stage, Unrunnable,
+    exported, exported_with, scene_asked_for,
 };
 
 use crate::{
@@ -792,6 +792,7 @@ fn exported_as(
         &scratch.path("export"),
         &scratch.folders(),
         (&scratch.path("program"), given),
+        Layout::Kept,
         &mut |line| told.push(line.to_owned()),
     );
 
@@ -1069,4 +1070,104 @@ fn what_a_table_names_is_packed_with_its_own_files_and_a_ring_of_tables_ends() {
     .expect("the model, from the pack");
 
     assert!(!brought.it.textures.is_empty());
+}
+
+fn noise(seed: u32, bytes: usize) -> Vec<u8> {
+    let mut noise = vec![0; bytes];
+
+    blake3::Hasher::new()
+        .update(&seed.to_le_bytes())
+        .finalize_xof()
+        .fill(&mut noise);
+
+    noise
+}
+
+fn many_sounds(project: &Path) {
+    for number in 0..300u32 {
+        let bytes = 20_000 + (number as usize * 997) % 60_000;
+
+        fs::write(
+            project.join(format!("{number:03}.ogg")),
+            noise(number, bytes),
+        )
+        .expect("a sound");
+    }
+
+    fs::write(project.join("150.ogg"), noise(150, 6_000_000)).expect("a large sound");
+}
+
+#[test]
+fn an_update_of_an_export_moves_little_more_than_what_changed() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    many_sounds(&project);
+
+    let export = |into: &Path| {
+        exported(&project, into, &scratch.folders(), &scratch.path("program")).expect("an export")
+    };
+    let first = export(&into);
+    let again = export(&scratch.path("elsewhere"));
+
+    assert_eq!(first.sizes.since(), None);
+    assert_eq!(
+        fs::read(into.join("game.laurus")).expect("a pack"),
+        fs::read(again.folder.join("game.laurus")).expect("a pack")
+    );
+
+    let moved = |what: &str, new_at_most: u64, blocks_at_most: u64| {
+        let Some(Since::Moved(changed)) = export(&into).sizes.since() else {
+            panic!("{what}: nothing is said of the last export");
+        };
+
+        println!(
+            "{what}: {} new bytes, {}/{} blocks",
+            changed.bytes, changed.blocks, changed.of_blocks
+        );
+
+        assert!(changed.bytes <= new_at_most, "{what}: {changed:?}");
+        assert!(changed.blocks <= blocks_at_most, "{what}: {changed:?}");
+    };
+    let whole = first.bytes;
+    let one_in_fifty = whole / 50;
+
+    moved("nothing", 0, 0);
+
+    fs::write(project.join("050.ogg"), noise(9050, 30_100)).expect("a small change");
+    moved("small", one_in_fifty, 4);
+
+    fs::write(project.join("150.ogg"), noise(9150, 6_000_500)).expect("a large change");
+
+    let a_hole_left_behind = 1 << 20;
+
+    moved("large", 6_000_500 + a_hole_left_behind + one_in_fifty, 10);
+
+    fs::write(project.join("0005.ogg"), noise(77, 40_000)).expect("one more");
+    moved("added", one_in_fifty, 4);
+
+    fs::remove_file(project.join("010.ogg")).expect("one fewer");
+    moved("removed", one_in_fifty, 4);
+
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+
+    assert!(pack.bytes_of("010.ogg").is_none());
+
+    let anew = exported_with(
+        &project,
+        &into,
+        &scratch.folders(),
+        (&scratch.path("program"), None),
+        Layout::Anew,
+        &mut |_| {},
+    )
+    .expect("an export laid out anew");
+    let fresh = export(&scratch.path("fresh"));
+
+    assert!(anew.sizes.since().is_some());
+    assert_eq!(
+        fs::read(into.join("game.laurus")).expect("a pack"),
+        fs::read(fresh.folder.join("game.laurus")).expect("a pack")
+    );
 }

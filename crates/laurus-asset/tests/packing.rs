@@ -31,6 +31,12 @@ fn packing(scratch: &Scratch, name: &str, bytes: &[u8]) -> Packing {
     }
 }
 
+fn where_the_index_begins(pack: &[u8]) -> usize {
+    let bytes = pack[16..24].try_into().expect("how long the index is");
+
+    pack.len() - u64::from_le_bytes(bytes) as usize
+}
+
 #[test]
 fn a_pack_is_a_folder_to_whoever_reads_what_is_in_it() {
     let scratch = Scratch::made();
@@ -132,9 +138,10 @@ fn what_was_changed_in_a_pack_never_reaches_whoever_reads_it() {
         scratch.write(name, &bytes)
     };
     let last = whole.len() - 1;
+    let index_at = where_the_index_begins(&whole);
 
-    let of_another_byte = altered("byte.laurus", &|bytes| bytes[last] ^= 1);
-    let of_another_index = altered("index.laurus", &|bytes| bytes[70] ^= 1);
+    let of_another_byte = altered("byte.laurus", &|bytes| bytes[index_at - 1] ^= 1);
+    let of_another_index = altered("index.laurus", &|bytes| bytes[index_at + 10] ^= 1);
     let cut_short = altered("short.laurus", &|bytes| bytes.truncate(last));
     let no_pack = scratch.write(
         "no.laurus",

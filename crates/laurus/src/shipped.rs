@@ -16,6 +16,10 @@ pub fn told_of_an_export(exported: &Exported) -> String {
     )
     .ok();
 
+    if let Some(since) = exported.sizes.since() {
+        writeln!(said, "{}", since.said()).ok();
+    }
+
     for file in &exported.missing {
         writeln!(said, "{file} is asked for and was not found").ok();
     }

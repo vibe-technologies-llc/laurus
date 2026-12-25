@@ -171,3 +171,54 @@ fn a_project_is_cooked_once_and_what_fails_ends_the_command_with_an_error() {
     assert!(swept && kept.contains("0 files removed"), "{kept}");
     assert_eq!(models(), before);
 }
+
+#[test]
+fn an_export_says_how_much_of_it_is_new_against_the_last_one() {
+    let scratch = Scratch::made();
+    let run = |args: &[&str]| {
+        let output = scratch
+            .program(PROGRAM)
+            .args(args)
+            .output()
+            .expect("laurus");
+
+        assert!(output.status.success(), "{output:?}");
+
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let export = ["export", "orchard", "--out", "packed"];
+    let said_of_the_last = |said: &str| {
+        said.lines()
+            .find(|line| line.contains("last export"))
+            .map(str::to_owned)
+    };
+
+    run(&["new", "orchard"]);
+
+    assert_eq!(said_of_the_last(&run(&export)), None);
+
+    let again = said_of_the_last(&run(&export)).expect("a line");
+
+    assert!(
+        again.starts_with("0 bytes of game.laurus are new since the last export, in 0 of its "),
+        "{again}"
+    );
+
+    let anew = said_of_the_last(&run(&[
+        "export",
+        "orchard",
+        "--out",
+        "packed",
+        "--from-scratch",
+    ]))
+    .expect("a line");
+
+    assert!(anew.ends_with(" MiB blocks"), "{anew}");
+
+    fs::write(scratch.0.join("packed/game.laurus"), "junk").expect("a broken pack");
+
+    assert_eq!(
+        said_of_the_last(&run(&export)).as_deref(),
+        Some("the last export's game.laurus could not be read, and this one is laid out anew")
+    );
+}

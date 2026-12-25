@@ -56,7 +56,7 @@ use crate::{
             one_of_everything, pressed_before_any_came_in_pages, with_a_hierarchy,
         },
     },
-    pack::{Pack, Packing, sealing::with_right_digests},
+    pack::{Layout, Pack, Packing, sealing::with_right_digests},
     packed::Writer,
     picture::{
         Coloured,
@@ -676,18 +676,32 @@ fn a_pack_of_any_bytes_is_read_to_its_end_or_refused() {
         name: name.to_owned(),
         from: scratch.write(&name.replace('/', "-"), bytes),
     };
+    let mut noise = vec![0; 5000];
+
+    blake3::Hasher::new().finalize_xof().fill(&mut noise);
+
     let packed = [
         packing("project.toml", b"name = \"a game\"\n"),
-        packing("sounds/long.wav", &[7; 5000]),
+        packing("sounds/long.wav", &noise),
         packing("empty", b""),
     ];
 
     Pack::written(&path, &packed).expect("a pack");
 
-    let seeds = [
-        fs::read(&path).expect("the pack"),
-        pack_before_lengths_were_stored(),
+    let fresh = fs::read(&path).expect("the pack");
+    let changed = [
+        packing("project.toml", b"name = \"a game of another name\"\n"),
+        packing("sounds/long.wav", &noise),
+        packing("sounds/new.wav", &[9; 9000]),
     ];
+
+    Pack::written_after(&path, &changed, Layout::Kept).expect("a pack with holes");
+
+    let holed = fs::read(&path).expect("the pack");
+
+    assert!(Pack::opened(&path).expect("a pack").bytes_in_holes() > 0);
+
+    let seeds = [fresh, holed, pack_before_lengths_were_stored()];
 
     Fuzzer::of_bytes(seeds)
         .sealed_by(with_right_digests)

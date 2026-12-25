@@ -59,7 +59,7 @@ pub use crate::{
         pages::{Begun, HowFar, Pages},
     },
     obj::Misspelt,
-    pack::{Pack, PackedFile, Packing},
+    pack::{Earlier, Layout, Moved, Pack, PackedFile, Packing, Written},
     panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SkyLevels, SunWithin},
     photometry::{Misprint, Photometry, photometry_of},
     picture::{
