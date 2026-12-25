@@ -364,5 +364,39 @@ pub fn colour_as_seen(world: &World, of: Entity, part: &str, sees: Sees) -> Opti
     }
 }
 
+pub fn colour_meant(world: &World, style: Entity, sees: Sees) -> Option<[f32; 3]> {
+    world.get::<Style>(style)?;
+
+    let (worn, _) = Worn::by(world, style, sees);
+
+    fn said_by<T: Component + Default + Look>(
+        (world, worn): (&World, &Worn<'_>),
+        colour: fn(&T) -> [f32; 3],
+    ) -> Option<[f32; 3]> {
+        let unsaid = colour(&T::default());
+
+        worn.styles().find_map(|style| {
+            let said = colour(world.get::<T>(style)?);
+            let is_spelt = world
+                .get::<Spelt>(style)
+                .is_some_and(|spelt| spelt.of::<T>().has("colour"));
+
+            (said != unsaid || is_spelt).then_some(said)
+        })
+    }
+
+    let its = (world, &worn);
+
+    said_by::<Words>(its, |words| words.colour)
+        .or_else(|| said_by::<Picture>(its, |picture| picture.colour))
+        .or_else(|| said_by::<Bar>(its, |bar| bar.colour))
+        .or_else(|| said_by::<Tick>(its, |tick| tick.colour))
+        .or_else(|| said_by::<Slider>(its, |slider| slider.colour))
+        .or_else(|| said_by::<Scrolls>(its, |scrolls| scrolls.colour))
+        .or_else(|| said_by::<Alternative>(its, |option| option.colour))
+        .or_else(|| said_by::<TakesIn>(its, |takes| takes.colour))
+        .or_else(|| said_by::<Panel>(its, |panel| panel.colour))
+}
+
 #[cfg(test)]
 mod tests;

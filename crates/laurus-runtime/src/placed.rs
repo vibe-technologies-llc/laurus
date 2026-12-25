@@ -19,6 +19,7 @@ use crate::{
     breaking::flat::Asunder,
     cloths::Draped,
     hidden::OutOfSight,
+    meanings::{Coloured, as_meant},
     models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
     parallax::Layers,
@@ -155,7 +156,9 @@ impl<P: Component> InThePlane<P> {
         placings: &mut Placings,
         (changes, among): (u64, &EntityHashMap<f64>),
         stood: impl Fn(Entity, (&P, Option<Asunder>), (&Standing, &Layers)) -> Vec<Placing>,
-    ) {
+    ) where
+        P: Coloured,
+    {
         let anew = self.changes != changes;
 
         self.changes = changes;
@@ -180,7 +183,10 @@ impl<P: Component> InThePlane<P> {
                 .map(|(part, standing)| {
                     stood(
                         entity,
-                        (part, Asunder::of(entities, entity)),
+                        (
+                            &as_meant(entities, entity, part),
+                            Asunder::of(entities, entity),
+                        ),
                         (standing, entities.resource::<Layers>()),
                     )
                 })
@@ -269,7 +275,10 @@ impl Placed {
 
             let stood = sprites.sprite_turned(
                 entity,
-                (sprite, Asunder::of(entities, entity)),
+                (
+                    &as_meant(entities, entity, sprite),
+                    Asunder::of(entities, entity),
+                ),
                 (standing, entities.resource::<Layers>()),
             );
             let slots = self.sprites.slots.entry(entity).or_default();

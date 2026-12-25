@@ -250,3 +250,33 @@ words.says = "<blink>as it is</blink>"
         ]
     );
 }
+
+#[test]
+fn a_colour_meant_by_a_name_no_entity_has_is_found() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        b"laurus = \"scene\"\nversion = 1\n[entities.beacon]\ndecal = { means = \"dangre\" }\n",
+    );
+
+    let found: Vec<String> = Uses::of(&project, &folders_with(&sources))
+        .expect("what uses what")
+        .found
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    assert!(
+        found.iter().any(|found| found.contains("dangre")),
+        "{found:?}"
+    );
+}

@@ -604,6 +604,7 @@ crate::part! {
         kelvin: f32 = 2700.0, LIGHT_OF_A_BODY, "The colour of its light, in kelvin.";
         radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m"), "How large the light itself is, in metres, which softens its shadows.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour of a gel before it, which colours its light and leaves it as many lumens; black gives none.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         profile: String = String::new(), Kind::Text, "The file of how a real lamp was measured, an IES file (LM-63), which spreads its lumens over every way as that lamp gives them; straight down as measured is the way its entity faces, so a lamp in a ceiling is pitched to -90. Nothing shines alike every way.";
     },
     shown: {
@@ -611,6 +612,7 @@ crate::part! {
             lumens as "Brightness" in 0.0 .. 5000.0,
             kelvin as "Temperature" in 1000.0 .. 12_000.0,
             tint,
+            means as "Colour of",
             radius as "Source size" in 0.0 .. 1.0,
         ]
         "Measured" [
@@ -886,6 +888,7 @@ crate::part! {
         finish: String = String::new(), Kind::Text, "The picture of how rough it is, in green, and of what is metal, in blue; a grey one says how rough alone where metal is 0.";
         size: [f64; 3] = [1.0, 1.0, 0.5], Kind::Size, "How wide, high and deep the box is, in metres; its entity looks along its depth, onto what it is laid on.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         opacity: f32 = 1.0, SHARE, "How much all of it shows, from 0 to 1.";
         colour_shows: f32 = 1.0, SHARE, "How much of its colour covers what is under it, from 0 to 1.";
         relief_shows: f32 = 1.0, SHARE, "How much of its relief is laid on what is under it, from 0 to 1.";
@@ -905,6 +908,7 @@ crate::part! {
             picture,
             size,
             tint,
+            means as "Colour of",
             opacity,
             falls_on,
         ]
@@ -1123,6 +1127,7 @@ crate::part! {
         flips_across: bool = false, Kind::Flag, "Whether it is mirrored from left to right.";
         flips_up: bool = false, Kind::Flag, "Whether it is mirrored from top to bottom.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
         loose: bool = false, Kind::Flag, "Whether the frames of the picture lie anywhere in it and are found by what is clear between them; columns and rows are then not read, and a file of Aseprite does not heed it.";
@@ -1132,7 +1137,7 @@ crate::part! {
         faces: String = FACES_NOTHING.to_owned(), Kind::OneOf(&[FACES_NOTHING, FACES_UPRIGHT, FACES_WHOLLY]), "How it faces the eye in a scene of three dimensions: nothing, as its entity is turned; upright, turned about the upright until it looks at the eye; or wholly, its plane square to the way to the eye, keeping its own roll. A flat scene does not heed it.";
     },
     shown: {
-        "" [picture, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
+        "" [picture, normals as "Normal map", glow as "Glow map", nits as "Glow", tint, means as "Colour of"]
         "Order" [layer, nearest as "Pixel art"]
         "Size" [
             wide as "Width",
@@ -1176,12 +1181,13 @@ crate::part! {
         width: f32 = 0.1, Kind::number(1e-3, 1e4, "m"), "How wide a line is, in metres.";
         round: f32 = 0.0, Kind::number(0.0, 1e4, "m"), "The radius its corners are rounded by, in metres; 0 leaves them sharp and the ends of a line square.";
         colour: [f32; 3] = [1.0; 3], Kind::Colour, "Its colour.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         nits: f32 = 0.0, NITS, "How brightly it shines in its colour; 0 is lit as anything is.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
     },
     shown: {
         "" [form, wide as "Width", high as "Height", points, width as "Line width" in 0.0 .. 1.0, round as "Rounded by" in 0.0 .. 1.0]
-        "Look" [colour, nits as "Glow", layer]
+        "Look" [colour, means as "Colour of", nits as "Glow", layer]
     }
 }
 

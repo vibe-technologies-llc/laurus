@@ -21,7 +21,7 @@ pub use self::{
     },
     pictured::PicturesOfDecals,
 };
-use crate::{films::Video, hidden::OutOfSight, pictured::Pictured};
+use crate::{films::Video, hidden::OutOfSight, meanings::as_meant, pictured::Pictured};
 
 const DEGREES_IT_FADES_OVER_AS_IT_LEANS: f32 = 15.0;
 const DEEPEST_LOOKED: usize = 64;
@@ -154,7 +154,13 @@ pub fn decals_into(world: &mut Entities, pictures: &PicturesOfDecals, all: &mut 
         found
             .into_iter()
             .map(|(entity, decal, shows, standing, _, look)| {
-                laid(decal, shows, standing, look, falls_on(world, entity, decal))
+                laid(
+                    &as_meant(world, entity, decal),
+                    shows,
+                    standing,
+                    look,
+                    falls_on(world, entity, decal),
+                )
             }),
     );
 }

@@ -100,6 +100,7 @@ mod lips;
 mod making;
 #[cfg(target_os = "linux")]
 mod materials;
+mod meanings;
 #[cfg(target_os = "linux")]
 mod minds;
 #[cfg(target_os = "linux")]

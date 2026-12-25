@@ -99,6 +99,7 @@ use crate::{
     lamps::{PatternsOfLamps, Thrown},
     late::{Judge, Late, LateFrames},
     lenses::{kept_in_focus, lens_of, shutter_of},
+    meanings::{as_meant, colours_by_meaning},
     models::{
         Dressing, Guise, METERED, Models, Named, Needed, light_through,
         made::{ClipsOfAModel, HeldOver},
@@ -488,7 +489,9 @@ pub(crate) fn lamps_into(
             .filter_map(|(entity, lamp, spot, standing)| {
                 let thrown = of_lamps.thrown_by(entity, lamp, spot)?;
 
-                Some(lamp_of(lamp, spot, standing, thrown))
+                let lamp = as_meant(world, entity, lamp);
+
+                Some(lamp_of(&lamp, spot, standing, thrown))
             }),
     );
 }
@@ -2500,6 +2503,7 @@ impl Stage {
 
         let from = self.will_be_looked_at_from().unwrap_or_default();
 
+        colours_by_meaning(&mut self.game.world);
         self.the_layers_go_by(from);
 
         {

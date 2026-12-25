@@ -57,6 +57,6 @@ pub use crate::{
     typed::{in_lines, on_one_line},
     worn::{
         FoundStyle, LacksAStyle, MOST_STYLES_RESTED_ON, PARTS_WITH_A_COLOUR, Sees, Styles, Unworn,
-        Wearer, colour_as_seen,
+        Wearer, colour_as_seen, colour_meant,
     },
 };

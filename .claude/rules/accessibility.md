@@ -55,6 +55,12 @@ depth of field and smear off where the person turned them off.
 - A style's `otherwise` names the style that rules for who parts colours (`Sees`; `interface.md`, *Styles*). Scripts
   ask `colour_seen`.
 - Off, no pass is added and no number changes.
+- **Things of the world take a colour by its meaning** (`means`, naming a style as `wears` does) on a `sprite`, a
+  `shape`, a `decal` and a `lamp`; `tilemap`, `ground`, `particles`, water and fog have none, and a `label`'s panel wears
+  styles already. The colour is the first the style, what it rests on or its `otherwise` says, of its words, picture,
+  bar, tick, slider, scrolls, option, `takes_in` or panel (`colour_meant`). It is held beside the part (`as_meant`), never
+  written over it, and settled only where a part, a style or `Sees` changed (`colours_by_meaning`). A name that is no
+  style with a colour leaves the written one and is logged once; one that is no entity is found by `laurus check`.
 - Words naming a key follow rebinding (`interface.md`, *Words that name a key*).
 - **Less motion** (`CALM`): the interface only fades (`at_without_moving`), ease durations unchanged so scripts'
   timing holds; view motion stops (`physics.md`, *Through the eyes*; `VIEW_MOVES` scales it otherwise); `jolt` is

@@ -58,6 +58,7 @@ use crate::{
     error::{Error, Result},
     hands::SOON,
     hidden::OutOfSight,
+    meanings::as_meant,
     parallax::Layers,
     roots::Roots,
     sprites::{
@@ -1531,9 +1532,12 @@ impl Sprites {
         }
 
         for entity in turned.changed {
-            let look = entities
-                .get::<Sprite>(entity)
-                .map(|sprite| Look::of(sprite, Asunder::of(entities, entity)));
+            let look = entities.get::<Sprite>(entity).map(|sprite| {
+                Look::of(
+                    &as_meant(entities, entity, sprite),
+                    Asunder::of(entities, entity),
+                )
+            });
 
             self.wearers.is_worn(entity, look);
             self.facing.follow(entities, entity);
@@ -2125,7 +2129,9 @@ impl Sprites {
 
     pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {
         if let Some(sprite) = entities.get::<Sprite>(entity) {
-            return self.reach_of_the(sprite, Asunder::of(entities, entity));
+            let sprite = as_meant(entities, entity, sprite);
+
+            return self.reach_of_the(&sprite, Asunder::of(entities, entity));
         }
 
         self.tilemaps.get(&entity)?.reach()

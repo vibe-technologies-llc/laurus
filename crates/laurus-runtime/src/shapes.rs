@@ -14,6 +14,7 @@ use laurus_scene::{Cut, DISC, FlatShape, RECTANGLE, Standing};
 
 use crate::{
     breaking::flat::{Asunder, DrawnPiece, FlatCuttings, FlatPieces, ShapeCut},
+    meanings::as_meant,
     parallax::Layers,
     sprites::{FollowedAsItBreaks, PLACED_BEYOND_THE_EDGES, Wearers, layered, whose},
 };
@@ -217,9 +218,12 @@ impl Shapes {
         }
 
         for entity in turned.changed {
-            let look = entities
-                .get::<FlatShape>(entity)
-                .map(|shape| Look::of(shape, Asunder::of(entities, entity)));
+            let look = entities.get::<FlatShape>(entity).map(|shape| {
+                Look::of(
+                    &as_meant(entities, entity, shape),
+                    Asunder::of(entities, entity),
+                )
+            });
 
             self.wearers.is_worn(entity, look);
         }
@@ -378,7 +382,9 @@ impl Shapes {
     }
 
     pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {
-        self.reach_of_the(entities.get(entity)?, Asunder::of(entities, entity))
+        let shape = as_meant(entities, entity, entities.get(entity)?);
+
+        self.reach_of_the(&shape, Asunder::of(entities, entity))
     }
 
     fn reach_of_the(&self, shape: &FlatShape, asunder: Option<Asunder>) -> Option<[Vec3; 2]> {
