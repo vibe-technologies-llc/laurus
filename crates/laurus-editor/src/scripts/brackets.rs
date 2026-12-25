@@ -110,6 +110,7 @@ mod tests {
         let text = "fn a() { [1, #{ b: (2) }] }";
         let opened = text.find('{').expect("a brace");
         let closed = text.len() - 1;
+
         let pair = Some(Beside::Paired {
             this: opened,
             other: closed,
@@ -145,10 +146,7 @@ mod tests {
         let text = "{ ( }";
 
         assert_eq!(at(text, 2), Some(Beside::Alone(2)));
-        assert_eq!(
-            at(text, 0),
-            Some(Beside::Paired { this: 0, other: 4 })
-        );
+        assert_eq!(at(text, 0), Some(Beside::Paired { this: 0, other: 4 }));
         assert_eq!(at(")", 0), Some(Beside::Alone(0)));
     }
 }

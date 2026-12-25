@@ -3,7 +3,12 @@ mod marked;
 mod marking;
 mod standing;
 
-use std::{collections::BTreeSet, ops::Range, sync::Arc};
+use std::{
+    collections::BTreeSet,
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use egui::{
     Align, Align2, Area, Color32, FontId, Frame, Id, Key, Label, Margin, Modifiers, Order, Pos2,
@@ -42,11 +47,12 @@ use crate::{
     glyph::Icon,
     look::{self, Marked, ROW},
     scripts::{
-        brackets::{self, Beside},
-        lines,
         Scripts,
+        brackets::{self, Beside},
         checking::Desk,
+        elsewhere::Unreadable,
         finding::Words,
+        lines,
         marks::{Marked as MarkedAt, Marks},
         reach::Reached,
         slang,
@@ -75,6 +81,8 @@ const LINES_SEEN_AROUND: f32 = 2.0;
 const MOST_FOUND: usize = 1000;
 const WHERE: f32 = 64.0;
 const INDENT: &str = "    ";
+const MOST_ELSEWHERE_SHOWN: usize = 4;
+pub const ELSEWHERE: &str = "Scripts that do not read";
 pub const GOES_TO_A_LINE: &str = "Go to line";
 const A_LINE_AND_A_COLUMN: &str = "line, or line:column";
 const SHARE_OF_WHAT_IS_SEARCHED: f32 = 0.5;
@@ -557,7 +565,21 @@ impl Writing {
         let listed_in = all
             .with_max_y(searches_in.top())
             .with_min_y(searches_in.top() - self.every.high(scripts).min(all.height() * 0.5));
-        let whole = all.with_max_y(listed_in.top());
+        let wrong: Vec<(PathBuf, Unreadable)> = scripts
+            .elsewhere
+            .all()
+            .filter(|(path, _)| scripts.of(path).is_none())
+            .map(|(path, wrong)| (path.clone(), wrong.clone()))
+            .collect();
+        let high_elsewhere = match wrong.len() {
+            0 => 0.0,
+            count => (count.min(MOST_ELSEWHERE_SHOWN) + 1) as f32 * ROW + look::hair(ui.ctx()),
+        };
+
+        let elsewhere_in = all
+            .with_max_y(listed_in.top())
+            .with_min_y(listed_in.top() - high_elsewhere.min(all.height() * 0.4));
+        let whole = all.with_max_y(elsewhere_in.top());
         let [writes_in, between, looks_up_in] =
             parted_for_the_reference(whole, scripts.shows_the_reference, look::hair(ui.ctx()));
 
@@ -580,6 +602,14 @@ impl Writing {
             ui.scope_builder(UiBuilder::new().max_rect(looks_up_in), |ui| {
                 ui.set_clip_rect(looks_up_in);
                 self.reference(ui, scripts, &scripting);
+            });
+        }
+
+        if elsewhere_in.height() > 0.0 {
+            ui.scope_builder(UiBuilder::new().max_rect(elsewhere_in), |ui| {
+                ui.set_clip_rect(elsewhere_in);
+                look::rule(ui);
+                unreadable_rows(ui, &wrong, &mut bench.asks);
             });
         }
 
@@ -1343,6 +1373,7 @@ impl Writing {
         let mut layouter = |ui: &Ui, buffer: &dyn TextBuffer, wrap: f32| {
             let text = buffer.as_str();
             let lexed = by.lexed(cached, text);
+
             let bracket = brackets::beside(text, &lexed.all, text.floor_char_boundary(caret));
             let faults: Vec<Range<usize>> = faults
                 .iter()
@@ -1911,6 +1942,52 @@ fn flaws(ui: &mut Ui, tab: &Tab, reached: &Reached) -> Option<Range<usize>> {
         });
 
     goes
+}
+
+fn unreadable_rows(ui: &mut Ui, wrong: &[(PathBuf, Unreadable)], asks: &mut Vec<Ask>) {
+    look::quiet(ui, ELSEWHERE);
+
+    ScrollArea::vertical()
+        .id_salt("elsewhere")
+        .auto_shrink(false)
+        .show_rows(ui, ROW, wrong.len(), |ui, rows| {
+            for (path, wrong) in &wrong[rows] {
+                if unreadable_row(ui, path, wrong) {
+                    asks.push(Ask::GoToLine {
+                        path: path.clone(),
+                        line: wrong.line,
+                    });
+                }
+            }
+        });
+}
+
+fn unreadable_row(ui: &mut Ui, path: &Path, wrong: &Unreadable) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let place = format!("{file}:{}", wrong.line);
+
+    look::named(ui, &response, &format!("{place}: {}", wrong.says));
+    look::band(ui, &response, Marked::Not);
+
+    let inside = rect.shrink2(vec2(look::PAD, 0.0));
+    let at = inside.with_max_x(inside.left() + inside.width() * 0.3);
+
+    let said = inside.with_min_x(at.right() + look::GAP);
+
+    look::name(ui, at, &place, look::WRONG);
+    look::name(ui, said, &wrong.says, look::TEXT);
+
+    response
+        .on_hover_text(format!(
+            "{}\n{}\nClick to open it there",
+            path.display(),
+            wrong.says
+        ))
+        .clicked()
 }
 
 fn flaw_row(ui: &mut Ui, flaw: &Flaw) -> bool {

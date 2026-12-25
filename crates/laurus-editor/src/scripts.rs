@@ -1,6 +1,7 @@
 pub mod across;
 pub mod brackets;
 pub mod checking;
+pub mod elsewhere;
 pub mod every_mark;
 pub mod finding;
 pub mod heard;
@@ -33,6 +34,7 @@ use crate::{
     error::Result,
     scripts::{
         checking::{As, AtADesk, Checking, Desk},
+        elsewhere::Elsewhere,
         every_mark::Listing,
         heard::Hearing,
         marks::{Mark, Marks},
@@ -88,6 +90,7 @@ pub struct Scripts {
     pub is_asked_what_first: bool,
     pub stood: Option<Stood>,
     pub listing: Listing,
+    pub elsewhere: Elsewhere,
 }
 
 pub fn whole(path: &Path) -> PathBuf {

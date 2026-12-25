@@ -2,6 +2,7 @@ const MOST_COMPARED: usize = 1 << 20;
 
 pub fn place_of(text: &str, typed: &str) -> Option<usize> {
     let mut parts = typed.trim().split(':');
+
     let line: usize = parts.next()?.trim().parse().ok()?;
     let column: usize = match parts.next() {
         Some(column) => column.trim().parse().ok()?,

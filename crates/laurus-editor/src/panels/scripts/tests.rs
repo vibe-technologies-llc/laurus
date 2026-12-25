@@ -20,8 +20,8 @@ use laurus_scene::{Registry, ecs::entity::Entity};
 use laurus_script::{Hook, Level, Onward, Settable, Shown, Simple, Standstill};
 
 use super::{
-    ALL_THE_MARKS, GOES_TO_A_LINE, MATCHES_CASE, REPLACES, REPLACES_ALL, TAKES_WHOLE_WORDS, THE_MARKS, TYPED_ANEW,
-    WHAT_IS_HELD, Writing,
+    ALL_THE_MARKS, ELSEWHERE, GOES_TO_A_LINE, MATCHES_CASE, REPLACES, REPLACES_ALL,
+    TAKES_WHOLE_WORDS, THE_MARKS, TYPED_ANEW, WHAT_IS_HELD, Writing,
     everywhere::{CLOSES_THE_SEARCH_IN_ALL, FOUND_IN_SCRIPTS, REPLACES_IN_ALL, SEARCHES_ALL},
 };
 use crate::{
@@ -29,6 +29,7 @@ use crate::{
     bench::{Ask, Bench},
     dialog::{Answer, Dialog, REPLACES_EVERYWHERE},
     document::Document,
+    files::Files,
     log::Messages,
     look,
     scripts::{marks::Mark, stood::Stood},
@@ -861,6 +862,44 @@ fn ctrl_shift_backslash_goes_to_the_bracket_that_belongs_to_the_one_beside() {
     pane.presses(CONTROL.plus(Modifiers::SHIFT), Key::Backslash);
 
     assert_eq!(pane.chosen(), 1..1);
+
+    pane.closes();
+}
+
+#[test]
+fn a_script_that_is_not_open_and_does_not_read_is_listed_and_a_press_opens_it_there() {
+    let mut pane = Pane::new();
+
+    pane.bench.files = Files::within(&[&pane.folder]);
+    pane.opens_the_cart();
+    fs::write(pane.folder.join("scripts/dock.rhai"), "let a = 1;\nfn (\n").expect("a script");
+
+    for _ in 0..MOST_WAITS {
+        pane.bench.follows_scripts_elsewhere();
+        pane.frame(Vec::new());
+
+        if pane.is_told(ELSEWHERE) {
+            break;
+        }
+
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    pane.settles();
+
+    let row = pane
+        .labels()
+        .into_iter()
+        .find(|label| label.starts_with("dock.rhai:2: "))
+        .unwrap_or_else(|| panic!("{:?}", pane.labels()));
+
+    pane.clicks(&row);
+
+    assert!(
+        pane.bench.asks.iter().any(
+            |ask| matches!(ask, Ask::GoToLine { line: 2, path } if path.ends_with("dock.rhai"))
+        )
+    );
 
     pane.closes();
 }

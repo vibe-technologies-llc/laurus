@@ -1034,6 +1034,18 @@ impl Files {
             }
 
             Item::File(found) => {
+                let unreadable = unreadable_said(bench, &found.file);
+
+                if unreadable.is_some() {
+                    let mark = Rect::from_min_size(
+                        rect.right_bottom() - Vec2::splat(look::ICON + look::SMALL),
+                        Vec2::splat(look::ICON),
+                    );
+
+                    ui.painter()
+                        .circle_filled(mark.center(), look::ICON * 0.25, look::WRONG);
+                }
+
                 response.dnd_set_drag_payload(Load::File(found.clone()));
 
                 let in_git = changed.map_or("", |kind| git::letter_of(kind).2);
@@ -1079,8 +1091,13 @@ impl Files {
                         .map(|said| format!("\n{said}"))
                         .unwrap_or_default();
 
+                    let unreadable = unreadable
+                        .as_ref()
+                        .map(|said| format!("\n{said}"))
+                        .unwrap_or_default();
+
                     ui.label(format!(
-                        "{}{of_the_game}{voices}{stands_in}\n{does}{unshown}\n{in_git}\n{locked}",
+                        "{}{unreadable}{of_the_game}{voices}{stands_in}\n{does}{unshown}\n{in_git}\n{locked}",
                         found.file
                     ));
                 });
@@ -1721,6 +1738,13 @@ fn looks_again(ui: &mut Ui, bench: &mut Bench) {
     }
 }
 
+fn unreadable_said(bench: &Bench, file: &str) -> Option<String> {
+    places_of(bench, file)
+        .filter_map(|path| bench.scripts.elsewhere.of(&crate::scripts::whole(&path)))
+        .map(|wrong| format!("does not read at line {}: {}", wrong.line, wrong.says))
+        .next()
+}
+
 fn stands_in_said(bench: &Bench, file: &str) -> Option<&'static str> {
     bench
         .files
@@ -1765,6 +1789,7 @@ fn told_of(bench: &Bench, item: &Item) -> String {
                 Some(format!("{name}, {kind}")),
                 of_the_game_said(bench, &found.file).map(str::to_owned),
                 stands_in,
+                unreadable_said(bench, &found.file),
                 voices,
                 changed,
                 locked,

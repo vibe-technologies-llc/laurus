@@ -453,3 +453,30 @@ fn a_file_menu_duplicates_by_name() {
 
     pane.closes();
 }
+
+#[test]
+fn a_script_that_does_not_read_is_told_so_among_the_files() {
+    let mut pane = Pane::new();
+
+    fs::write(pane.folder.join(WHOLE), "fn (\n").expect("a script");
+    pane.files.reveals(WHOLE);
+
+    for _ in 0..MOST_WAITS {
+        pane.bench.follows_scripts_elsewhere();
+        pane.frame(Vec::new());
+
+        if pane
+            .labels()
+            .iter()
+            .any(|label| label.starts_with("whole.rhai, script, does not read at line 1: "))
+        {
+            pane.closes();
+
+            return;
+        }
+
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    panic!("{:?}", pane.labels());
+}

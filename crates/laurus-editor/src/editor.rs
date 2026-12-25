@@ -3403,6 +3403,7 @@ impl Overseer for Editor {
         self.bench.follows_the_tools();
         self.bench.takes_in_what_was_fetched();
         self.bench.hears_of_what_was_doubled();
+        self.bench.follows_scripts_elsewhere();
         self.hears_of_git(around.events, around.passed);
 
         let views = around
