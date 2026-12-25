@@ -1,12 +1,19 @@
+mod differing;
+mod pieces;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
-    ops::Bound,
     sync::Arc,
 };
 
+use parking_lot::Mutex;
 use toml::Table;
 
+pub use self::{
+    differing::{Differing, Differs},
+    pieces::{Piece, Said},
+};
 use crate::{
     called::CalledAnew,
     error::{Error, Result},
@@ -43,10 +50,14 @@ pub struct Unfolded {
 #[derive(Clone, Debug, Default)]
 pub struct Prefabs {
     files: BTreeMap<String, Arc<Scene>>,
+    flattened: Flattened,
     leaves_regions_folded: bool,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
+struct Flattened(Arc<Mutex<BTreeMap<String, Arc<Contents>>>>);
+
+#[derive(Clone, Debug, Default)]
 struct Contents {
     entities: Entities,
     folded: BTreeMap<Id, Entities>,
@@ -54,7 +65,7 @@ struct Contents {
 
 struct Unfolding<'a> {
     prefabs: &'a Prefabs,
-    contents: BTreeMap<&'a str, Contents>,
+    contents: BTreeMap<String, Arc<Contents>>,
     around: Vec<&'a str>,
     amiss: Vec<Amiss>,
     most: usize,
@@ -77,7 +88,7 @@ impl fmt::Display for Amiss {
 }
 
 impl Written {
-    fn changed_by(&mut self, change: &Self) {
+    pub fn changed_by(&mut self, change: &Self) {
         for without in &change.without {
             match (without.as_str(), without.split_once(OF_A_PART)) {
                 (NAME, _) => self.name = None,
@@ -129,13 +140,25 @@ impl Written {
         self.from.is_some() && self.parts.contains_key(Region::NAME)
     }
 
-    fn also_changed_by(&mut self, change: &Self) {
+    pub fn also_changed_by(&mut self, change: &Self) {
         self.changed_by(change);
         self.without.extend(change.without.iter().cloned());
     }
 
+    fn says_the_same_as(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.from == other.from
+            && self.parent == other.parent
+            && self.order == other.order
+            && self.parts == other.parts
+    }
+
     fn change_from(&self, base: &Self, registry: &Registry) -> Self {
         let mut change = Self::default();
+
+        if self.says_the_same_as(base) {
+            return change;
+        }
 
         for (now, was, changed, key) in [
             (&self.name, &base.name, &mut change.name, NAME),
@@ -218,6 +241,16 @@ fn said_inside(said: Option<&Id>, outer: &Id) -> Result<Option<Id>> {
     said.map(|said| inside(said, outer)).transpose()
 }
 
+fn placed_in(written: &Written, around: &Id) -> Result<Written> {
+    let parent = said_inside(written.parent.as_ref(), around)?;
+
+    Ok(Written {
+        parent: Some(parent.unwrap_or_else(|| around.clone())),
+        order: said_inside(written.order.as_ref(), around)?,
+        ..written.clone()
+    })
+}
+
 fn placed(contents: &Contents, around: &Id, into: &mut Contents, most: usize) -> Result<()> {
     if into.entities.len() + contents.entities.len() > most {
         return Err(Error::TooMany { most });
@@ -242,16 +275,8 @@ fn placed(contents: &Contents, around: &Id, into: &mut Contents, most: usize) ->
     }
 
     for (id, written) in &contents.entities {
-        let parent = said_inside(written.parent.as_ref(), around)?;
-
-        into.entities.insert(
-            inside(id, around)?,
-            Written {
-                parent: Some(parent.unwrap_or_else(|| around.clone())),
-                order: said_inside(written.order.as_ref(), around)?,
-                ..written.clone()
-            },
-        );
+        into.entities
+            .insert(inside(id, around)?, placed_in(written, around)?);
     }
 
     Ok(())
@@ -268,7 +293,22 @@ impl<'a> Unfolding<'a> {
         }
     }
 
-    fn contents(&mut self, file: &str) -> Result<&Contents> {
+    fn of_what_is_flattened(prefabs: &'a Prefabs) -> Self {
+        Self {
+            contents: prefabs.flattened.0.lock().clone(),
+            ..Self::of(prefabs)
+        }
+    }
+
+    fn keeps_what_is_flattened(self) {
+        *self.prefabs.flattened.0.lock() = self.contents;
+    }
+
+    fn contents(&mut self, file: &str) -> Result<Arc<Contents>> {
+        if let Some(contents) = self.contents.get(file) {
+            return Ok(Arc::clone(contents));
+        }
+
         let (file, scene) =
             self.prefabs
                 .files
@@ -277,23 +317,22 @@ impl<'a> Unfolding<'a> {
                     file: file.to_owned(),
                 })?;
 
-        if !self.contents.contains_key(file.as_str()) {
-            if self.around.len() >= DEEPEST || self.around.contains(&file.as_str()) {
-                return Err(Error::InsideItself {
-                    file: file.clone(),
-                    deepest: DEEPEST,
-                });
-            }
-
-            self.around.push(file);
-
-            let (contents, _) = self.entities(&scene.entities, None)?;
-
-            self.around.pop();
-            self.contents.insert(file, contents);
+        if self.around.len() >= DEEPEST || self.around.contains(&file.as_str()) {
+            return Err(Error::InsideItself {
+                file: file.clone(),
+                deepest: DEEPEST,
+            });
         }
 
-        Ok(&self.contents[file.as_str()])
+        self.around.push(file);
+
+        let (contents, _) = self.entities(&scene.entities, None)?;
+        let contents = Arc::new(contents);
+
+        self.around.pop();
+        self.contents.insert(file.clone(), Arc::clone(&contents));
+
+        Ok(contents)
     }
 
     fn called_anew(&self) -> BTreeMap<String, CalledAnew> {
@@ -302,7 +341,7 @@ impl<'a> Unfolding<'a> {
             .filter_map(|file| {
                 let scene = self.prefabs.held(file)?;
 
-                Some(((*file).to_owned(), scene.called_anew.clone()))
+                Some((file.clone(), scene.called_anew.clone()))
             })
             .collect()
     }
@@ -310,7 +349,7 @@ impl<'a> Unfolding<'a> {
     fn place(&mut self, file: &str, around: &Id, into: &mut Contents) -> Result<()> {
         let most = self.most;
 
-        placed(self.contents(file)?, around, into, most)
+        placed(&*self.contents(file)?, around, into, most)
     }
 
     fn entities(
@@ -541,17 +580,20 @@ impl Prefabs {
     #[must_use]
     pub fn leaving_regions_folded(self) -> Self {
         Self {
+            flattened: Flattened::default(),
             leaves_regions_folded: true,
             ..self
         }
     }
 
-    pub fn keep(&mut self, file: String, scene: Scene) {
-        self.files.insert(file, Arc::new(scene));
+    pub fn keep(&mut self, file: String, scene: impl Into<Arc<Scene>>) {
+        self.files.insert(file, scene.into());
+        self.flattened = Flattened::default();
     }
 
     pub fn forget(&mut self, files: &BTreeSet<String>) {
         self.files.retain(|file, _| !files.contains(file));
+        self.flattened = Flattened::default();
     }
 
     pub fn held(&self, file: &str) -> Option<&Arc<Scene>> {
@@ -640,8 +682,7 @@ impl Prefabs {
     pub fn folded(&self, scene: &Scene, registry: &Registry) -> Result<Scene> {
         let scene = scene.with_ids_of_their_own();
 
-        let mut unfolding = Unfolding::of(self);
-        let mut expected = Contents::default();
+        let mut unfolding = Unfolding::of_what_is_flattened(self);
         let mut folded = Scene {
             called_anew: scene.called_anew.clone(),
             whole: scene.whole.clone(),
@@ -649,65 +690,23 @@ impl Prefabs {
             strays: Entities::new(),
         };
 
-        for (id, written) in scene.entities.iter().filter(|(id, _)| !id.is_inside()) {
+        for (id, written) in &scene.entities {
+            if id.is_inside() {
+                continue;
+            }
+
             folded.entities.insert(id.clone(), written.clone());
 
             if let Some(from) = &written.from {
-                unfolding.place(from, id, &mut expected)?;
+                let differing = unfolding.differing(&scene, (id, from), None, registry)?;
+
+                folded
+                    .entities
+                    .extend(differing.into_iter().map(|(id, one)| (id, one.change)));
             }
         }
 
-        let mut next = expected.entities.keys().next().cloned();
-
-        while let Some(id) = next {
-            let base = expected.entities[&id].clone();
-
-            match scene.entities.get(&id) {
-                Some(now) => {
-                    let change = now.change_from(&base, registry);
-
-                    if now.from != base.from {
-                        expected.entities.retain(|other, _| !other.is_in(&id));
-
-                        if let Some(from) = &now.from {
-                            unfolding.place(from, &id, &mut expected)?;
-                        }
-                    }
-
-                    if change != Written::default() {
-                        folded.entities.insert(id.clone(), change);
-                    }
-                }
-
-                None => {
-                    let hung_from_what_is_there = base
-                        .parent
-                        .as_ref()
-                        .is_some_and(|parent| scene.entities.contains_key(parent));
-
-                    if hung_from_what_is_there {
-                        let gone = Written {
-                            is_gone: true,
-                            ..Written::default()
-                        };
-
-                        folded.entities.insert(id.clone(), gone);
-                    }
-                }
-            }
-
-            next = expected
-                .entities
-                .range((Bound::Excluded(id), Bound::Unbounded))
-                .next()
-                .map(|(id, _)| id.clone());
-        }
-
-        for (id, written) in scene.entities.iter().filter(|(id, _)| id.is_inside()) {
-            if !expected.entities.contains_key(id) {
-                folded.entities.insert(id.clone(), written.clone());
-            }
-        }
+        unfolding.keeps_what_is_flattened();
 
         let unplaced: Vec<_> = folded
             .entities

@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     sync::Arc,
 };
 
@@ -10,7 +10,9 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_asset::{files, write_whole};
-use laurus_scene::{Amiss, Id, Known, Parts, Place, Prefabs, Registry, Scene, Unfolded, Written};
+use laurus_scene::{
+    Amiss, Differing, Id, Known, Parts, Place, Prefabs, Registry, Scene, Unfolded, Written,
+};
 
 use crate::{
     error::{Error, Result},
@@ -31,6 +33,7 @@ pub struct PrefabFiles {
     roots: Roots,
     prefabs: Prefabs,
     as_read: BTreeMap<String, Stamp>,
+    drafted: BTreeMap<PathBuf, Arc<Scene>>,
     brought: u64,
     eye: Eye,
     played: FilesPlayed,
@@ -67,6 +70,10 @@ fn read_and_noted(
     Ok(scene)
 }
 
+fn whole(path: &Path) -> PathBuf {
+    path::absolute(path).unwrap_or_else(|_| path.to_owned())
+}
+
 fn single(id: &Id, file: &str, place: &Place) -> Scene {
     Scene {
         entities: BTreeMap::from([(id.clone(), made_from(file, place))]),
@@ -88,6 +95,7 @@ impl PrefabFiles {
             roots,
             prefabs: Prefabs::default(),
             as_read: BTreeMap::new(),
+            drafted: BTreeMap::new(),
             brought: 0,
             eye: Eye::default(),
             played: FilesPlayed::default(),
@@ -130,7 +138,79 @@ impl PrefabFiles {
 
         let path = self.roots.found(file)?;
 
-        read_and_noted(&path, registry, &self.played, (file, Holds::APrefab)).map(Arc::new)
+        self.said_at(&path, file, registry)
+    }
+
+    fn said_at(&self, path: &Path, file: &str, registry: &Registry) -> Result<Arc<Scene>> {
+        if let Some(drafted) = self.drafted.get(&whole(path)) {
+            self.played
+                .holds(file, Holds::APrefab, &drafted.written(registry));
+
+            return Ok(Arc::clone(drafted));
+        }
+
+        read_and_noted(path, registry, &self.played, (file, Holds::APrefab)).map(Arc::new)
+    }
+
+    pub fn path_of(&self, file: &str) -> Result<PathBuf> {
+        self.roots.found(file).map(|path| whole(&path))
+    }
+
+    pub fn read_at(&self, path: &Path, registry: &Registry) -> Result<Scene> {
+        let unheard = FilesPlayed::default();
+        let named = path.display().to_string();
+
+        read_and_noted(path, registry, &unheard, (&named, Holds::APrefab))
+    }
+
+    #[must_use]
+    pub fn with_drafts_of(mut self, other: &Self) -> Self {
+        self.drafted.clone_from(&other.drafted);
+        self
+    }
+
+    pub fn says_instead(&mut self, path: &Path, says: &Arc<Scene>, is_drafted: bool) {
+        for file in self.named_at(path) {
+            self.prefabs.keep(file, Arc::clone(says));
+        }
+
+        if is_drafted {
+            self.drafted.insert(whole(path), Arc::clone(says));
+        } else {
+            self.drafted.remove(&whole(path));
+        }
+    }
+
+    pub fn named_at(&self, path: &Path) -> BTreeSet<String> {
+        self.as_read
+            .keys()
+            .filter(|file| self.path_of(file).is_ok_and(|found| found == whole(path)))
+            .cloned()
+            .collect()
+    }
+
+    pub fn was_written(&mut self, path: &Path) {
+        for file in self.named_at(path) {
+            self.as_read.insert(file, Stamp::of(path.to_owned()));
+        }
+
+        self.drafted.remove(&whole(path));
+    }
+
+    pub fn differing(
+        &self,
+        scene: &Scene,
+        placed: &Id,
+        only: Option<&Id>,
+        registry: &Registry,
+    ) -> Result<Differing> {
+        self.prefabs
+            .differing(scene, placed, only, registry)
+            .map_err(|source| Error::Placing { source })
+    }
+
+    pub fn laid_out_from(&mut self, folded: &Scene, registry: &Registry) -> Result<Unfolded> {
+        self.placed_out(folded, None, registry, MOST_IN_A_SCENE)
     }
 
     pub(crate) fn leaving_regions_folded(self) -> Self {
@@ -323,8 +403,7 @@ impl PrefabFiles {
 
                 let path = self.roots.found(&file)?;
                 let as_read = Stamp::of(path.clone());
-                let prefab =
-                    read_and_noted(&path, registry, &self.played, (&file, Holds::APrefab))?;
+                let prefab = self.said_at(&path, &file, registry)?;
 
                 self.as_read.insert(file.clone(), as_read);
                 self.prefabs.keep(file, prefab);

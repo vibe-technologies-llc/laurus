@@ -21,17 +21,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use crate::scratch::Scratch;
 use crate::{
     budget::{Budget, seed_asked},
     clocks::Stopwatch,
-    dice::{Dice, told_apart},
+    dice::told_apart,
     kept::{Kept, Trying},
     pool::Pool,
     shrinking::shrunk,
     trial::{Failure, Trials},
     watching::{INPUT, WITHIN, watched},
 };
+pub use crate::{dice::Dice, scratch::Scratch};
 
 const MEMORY: u64 = 256 << 20;
 const LONGEST: Duration = Duration::from_secs(2);

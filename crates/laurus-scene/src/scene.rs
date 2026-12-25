@@ -464,7 +464,7 @@ impl Scene {
         Ok(scene)
     }
 
-    pub(crate) fn is_placed(&self, id: &Id) -> bool {
+    pub fn is_placed(&self, id: &Id) -> bool {
         self.entities
             .get(id)
             .is_some_and(|written| written.from.is_some())

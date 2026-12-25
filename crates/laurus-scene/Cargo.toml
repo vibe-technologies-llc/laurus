@@ -11,6 +11,7 @@ doctest = false
 bevy_ecs.workspace = true
 glam.workspace = true
 laurus-core.workspace = true
+parking_lot.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 

@@ -55,8 +55,10 @@ spot = { inner = 20.0, outer = 45.0 }
   ```
 
   Lines stand in order and are only ever added to: a log, so it outlives a removed entity and tells apart two that had one
-  name in turn. Only the file's own ids (a prefab says its own). A slash, alike ids, anything but two ids, or more than
-  `MOST_CALLED_ANEW` refuses the scene. Lines are gone through once each, so no ring loops.
+  name in turn. Only the file's own ids (a prefab says its own). Alike ids, two ids with a slash, anything but two ids, or
+  more than `MOST_CALLED_ANEW` refuses the scene. Lines are gone through once each, so no ring loops.
+- **One side may lie inside a prefab**: `["gate/flame", "gate-flame"]` is what parted from it, `["lamp", "gate/lamp"]` what went
+  into it, and the other way round once undone. These cross files, so `takes_across` looks at the scene's own lines before any prefab's.
 - **The editor writes them for every project** (`editor.md`): it cannot know whether a game was given away, and a wrong guess
   loses a player's progress. By hand, add the line in the release that renames.
 - **An unknown part is kept and written back** and logged, so opening without its game loses nothing.
@@ -292,6 +294,13 @@ gone = true
   stays). `Prefabs::folded` writes only the differences, so a prefab change reaches every place.
 - **A change to what its prefab no longer has is kept, never dropped** (`Strays`, `Amiss`): written back, logged, children
   moved up.
+- **What differs is reckoned in one place** (`Prefabs::differing`), which `folded` writes by too, so what the editor marks is what
+  would be written (`what_differs_is_what_is_written_over_many_made_scenes`). Every difference is against the file the scene itself
+  places, the outermost: only that entry is the scene's to change. What the placing entity itself says is the scene's own. A part
+  the prefab lacks differs whole, else field by field; `Scene::added_to` is what hangs in it from outside, by any chain.
+- **`Piece` and `Said` name a difference** (`Scene::moves_out`): all, an entity, or one of its fields by the key `without` uses.
+- What a prefab says laid flat is kept between asks (`Flattened`) and goes once any file is read anew: 1000 entities take
+  5.5 ms unoptimized.
 - Files in a prefab are looked for as the opened scene's are, so it sits in its scenes' folder.
 - A prefab inside itself, past `DEEPEST` or over a million entities is refused before building.
 - One with a `region` is there only while someone is near (`regions.md`).

@@ -10,6 +10,8 @@ use crate::{
     value::{LONGEST_A_NAME, MOST_NAMES},
 };
 
+mod differing;
+
 const MOST: usize = 1000;
 
 const LANTERN: &str = r#"

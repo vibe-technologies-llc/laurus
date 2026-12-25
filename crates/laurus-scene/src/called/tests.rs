@@ -55,7 +55,7 @@ called_anew = [
 }
 
 #[test]
-fn what_is_no_pair_of_two_ids_of_the_scenes_own_is_refused_by_its_number() {
+fn what_is_no_pair_of_ids_one_of_them_the_scenes_own_is_refused_by_its_number() {
     let read = |said: &str| {
         Scene::read(
             &format!("laurus = \"scene\"\nversion = 1\ncalled_anew = {said}\n"),
@@ -75,6 +75,10 @@ fn what_is_no_pair_of_two_ids_of_the_scenes_own_is_refused_by_its_number() {
     assert_eq!(refused_at("[[\"a\", \"A lamp\"]]"), Some(1));
     assert_eq!(refused_at("[[\"a\", \"a\"]]"), Some(1));
     assert_eq!(refused_at("[[\"hut/lamp\", \"hut/lantern\"]]"), Some(1));
+    assert_eq!(
+        read("[[\"hut/lamp\", \"hut-lamp\"], [\"lamp\", \"hut/lamp\"]]").ok(),
+        Some(called("hut/lamp>hut-lamp lamp>hut/lamp"))
+    );
     assert!(read(&many(MOST_CALLED_ANEW)).is_ok());
     assert!(matches!(
         read(&many(MOST_CALLED_ANEW + 1)),
@@ -132,6 +136,46 @@ fn only_one_that_was_there_before_is_said_to_have_been_called_otherwise() {
     assert_eq!(
         after("", "door>aside gate>door aside>gate"),
         called("door>aside gate>door aside>gate")
+    );
+}
+
+#[test]
+fn a_name_that_left_a_prefab_or_went_into_one_is_followed_with_all_inside_it() {
+    let across = |text: &str, name: &str| {
+        called(text)
+            .takes_across(&id(name))
+            .map(|now| now.map(|now| now.to_string()))
+    };
+    let to = |name: &str| Some(Some(name.to_owned()));
+    let parted = "hut>shed shed/lamp>shed-lamp shed-lamp>light";
+
+    assert_eq!(across(parted, "hut/lamp"), to("light"));
+    assert_eq!(across(parted, "hut/lamp/bulb"), to("light/bulb"));
+    assert_eq!(across(parted, "shed/lamp"), None);
+    assert_eq!(across(parted, "hut/door"), None);
+    assert_eq!(across(parted, "hut"), None);
+    assert_eq!(across("lamp>hut/lamp", "lamp"), to("hut/lamp"));
+    assert_eq!(across("lamp>hut/lamp hut>shed", "lamp"), to("shed/lamp"));
+    assert_eq!(across("hut/a>hut-a b>hut-a", "hut/a"), Some(None));
+}
+
+#[test]
+fn what_left_a_prefab_called_anew_since_is_said_and_what_was_never_there_is_not() {
+    let after = |called_since: &str| {
+        called("").and_since(&pairs(called_since), |id| {
+            ["hut", "hut/lamp"].contains(&id.as_str())
+        })
+    };
+
+    assert_eq!(
+        after("hut>shed shed/lamp>shed-lamp"),
+        called("hut>shed shed/lamp>shed-lamp")
+    );
+    assert_eq!(after("new/lamp>new-lamp"), called(""));
+    assert_eq!(after("hut/bell>hut-bell"), called(""));
+    assert_eq!(
+        called("hut>shed shed/a>shed-a").since(&called("shed/a>shed-a")),
+        None
     );
 }
 

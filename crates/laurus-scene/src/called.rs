@@ -1,10 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt::Write as _,
-};
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use toml::Value;
 
@@ -25,15 +22,37 @@ fn calling_in(said: &Value) -> Option<Calling> {
     let [from, to] = said.as_array()?.as_slice() else {
         return None;
     };
-    let own = |said: &Value| Id::new(said.as_str()?).filter(|id| !id.is_inside());
+    let id = |said: &Value| Id::new(said.as_str()?);
 
-    let [from, to] = [own(from)?, own(to)?];
+    let [from, to] = [id(from)?, id(to)?];
 
-    (from != to).then_some([from, to])
+    let are_both_inside = from.is_inside() && to.is_inside();
+
+    (from != to && !are_both_inside).then_some([from, to])
+}
+
+fn is_of(name: &Id, outer: &Id) -> bool {
+    name == outer || name.is_in(outer)
+}
+
+fn goes_into_a_prefab_or_out_of_one([from, to]: &Calling) -> bool {
+    from.is_inside() || to.is_inside()
 }
 
 fn share_a_name(one: &Calling, other: &Calling) -> bool {
-    one.iter().any(|name| other.contains(name))
+    one.iter()
+        .any(|name| other.iter().any(|by| is_of(name, by) || is_of(by, name)))
+}
+
+fn called_before(name: &Id, called: &[Calling]) -> Option<Id> {
+    called
+        .iter()
+        .rev()
+        .try_fold(name.clone(), |name, [from, to]| match name {
+            name if is_of(&name, to) => name.moved(to, from),
+            name if is_of(&name, from) => None,
+            name => Some(name),
+        })
 }
 
 fn left_of<'a>(all: &'a [Calling], taken: &[Calling]) -> Vec<&'a Calling> {
@@ -102,21 +121,11 @@ impl CalledAnew {
     #[must_use]
     pub fn and_since(&self, called: &[Calling], was_there: impl Fn(&Id) -> bool) -> Self {
         let mut all = self.0.clone();
-        let mut called_so: BTreeSet<&Id> = BTreeSet::new();
-        let mut called_so_no_more: BTreeSet<&Id> = BTreeSet::new();
 
-        for calling in called {
-            let [from, to] = calling;
-            let is_of_one_that_was_there =
-                called_so.remove(from) || (was_there(from) && !called_so_no_more.contains(from));
-
-            if !is_of_one_that_was_there {
-                continue;
+        for (at, calling) in called.iter().enumerate() {
+            if called_before(&calling[0], &called[..at]).is_some_and(|before| was_there(&before)) {
+                all.push(calling.clone());
             }
-
-            called_so_no_more.insert(from);
-            called_so.insert(to);
-            all.push(calling.clone());
         }
 
         Self::of_the_latest(all)
@@ -165,6 +174,24 @@ impl CalledAnew {
         let mut own = self.0.iter();
 
         other.0.iter().all(|calling| own.any(|own| own == calling))
+    }
+
+    pub fn takes_across(&self, name: &Id) -> Option<Option<Id>> {
+        let mut now = name.clone();
+        let mut goes_across = false;
+
+        for calling in &self.0 {
+            let [from, to] = calling;
+
+            if is_of(&now, from) {
+                now = now.moved(from, to)?;
+                goes_across |= goes_into_a_prefab_or_out_of_one(calling);
+            } else if is_of(&now, to) {
+                return goes_across.then_some(None);
+            }
+        }
+
+        goes_across.then_some(Some(now))
     }
 
     pub fn becomes(&self) -> BTreeMap<Id, Option<Id>> {

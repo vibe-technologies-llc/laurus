@@ -409,6 +409,94 @@ fn a_name_within_a_prefab_is_followed_wherever_it_is_placed_and_within_prefabs_o
 }
 
 #[test]
+fn a_save_from_before_a_prefab_was_parted_from_goes_on_with_what_was_inside_it() {
+    let before = huts("", ["hut", "shed"], ("", "lamp"), ("", "lid"));
+    let after = released(&[
+        (
+            SCENE,
+            holding(
+                "hut/lamp>hut-lamp hut/chest>hut-chest hut>cabin hut-lamp>light",
+                &[
+                    "cabin",
+                    "light parent = \"cabin\"",
+                    &format!("hut-chest from = \"{CHEST}\"; parent = \"cabin\""),
+                    &format!("shed from = \"{HUT}\""),
+                    "lamp",
+                ],
+            ),
+        ),
+        (
+            HUT,
+            holding("", &["lamp", &format!("chest from = \"{CHEST}\"")]),
+        ),
+        (CHEST, holding("lid>cover", &["cover"])),
+    ]);
+
+    let save = Playing::begun(&before, None)
+        .lifts(&[
+            ("hut", 1.0),
+            ("hut/lamp", 2.0),
+            ("hut/chest", 3.0),
+            ("hut/chest/lid", 4.0),
+            ("shed/lamp", 5.0),
+            ("lamp", 6.0),
+        ])
+        .saves();
+
+    for save in [save.clone(), without_a_word(&save)] {
+        let playing = Playing::begun(&after, Some(&save));
+
+        assert_eq!(
+            playing.all_at([
+                "cabin",
+                "light",
+                "hut-chest",
+                "hut-chest/cover",
+                "shed/lamp",
+                "lamp"
+            ]),
+            [1.0, 2.0, 3.0, 4.0, 5.0, 6.0].map(Some)
+        );
+        assert_eq!(playing.all_at(["hut", "hut/lamp", "hut-lamp"]), [None; 3]);
+    }
+}
+
+#[test]
+fn a_save_from_before_an_entity_went_into_a_prefab_finds_it_there() {
+    let before = huts("", ["hut", "shed"], ("", "door"), ("", "lid"));
+    let after = released(&[
+        (
+            SCENE,
+            holding(
+                "lamp>hut/lamp",
+                &[
+                    &format!("hut from = \"{HUT}\""),
+                    &format!("shed from = \"{HUT}\""),
+                ],
+            ),
+        ),
+        (
+            HUT,
+            holding(
+                "lamp>lantern",
+                &["door", "lantern", &format!("chest from = \"{CHEST}\"")],
+            ),
+        ),
+        (CHEST, holding("", &["lid"])),
+    ]);
+
+    let save = Playing::begun(&before, None)
+        .lifts(&[("lamp", 6.0), ("hut/door", 2.0)])
+        .saves();
+    let playing = Playing::begun(&after, Some(&save));
+
+    assert_eq!(
+        playing.all_at(["hut/lantern", "hut/door", "shed/lantern", "lamp"]),
+        [Some(6.0), Some(2.0), Some(0.0), None]
+    );
+}
+
+#[test]
 fn what_a_script_brought_is_followed_into_the_prefab_it_was_brought_from() {
     let of = |called_so: &str, lamp: &str| {
         released(&[

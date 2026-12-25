@@ -4090,6 +4090,7 @@ dependencies = [
  "glam 0.34.4",
  "laurus-core",
  "laurus-fuzz",
+ "parking_lot 0.13.0",
  "thiserror 2.0.24",
  "toml",
 ]

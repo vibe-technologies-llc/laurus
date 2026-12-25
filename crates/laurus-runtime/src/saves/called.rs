@@ -64,6 +64,7 @@ struct Names<'a> {
     written: HashMap<String, Option<Arc<Scene>>>,
     from: HashMap<Id, Option<String>>,
     becomes: HashMap<String, Becomes>,
+    since: HashMap<String, Arc<CalledAnew>>,
     now: HashMap<Id, Option<Id>>,
     taken_over_in: HashMap<Id, String>,
     left_alone: BTreeSet<String>,
@@ -136,6 +137,7 @@ impl<'a> Names<'a> {
             written: HashMap::new(),
             from: HashMap::new(),
             becomes: HashMap::new(),
+            since: HashMap::new(),
             now: HashMap::new(),
             taken_over_in: HashMap::new(),
             left_alone: BTreeSet::new(),
@@ -166,6 +168,7 @@ impl<'a> Names<'a> {
 
         if starts_over {
             self.becomes.clear();
+            self.since.clear();
             self.now.clear();
             self.taken_over_in.clear();
         }
@@ -254,10 +257,14 @@ impl<'a> Names<'a> {
 
                 self.heard.insert(file.to_owned(), list);
 
-                since
+                let since = since
                     .filter(|_| !self.left_alone.contains(file))
-                    .map(|since| Arc::new(since.becomes()))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                let becomes = Arc::new(since.becomes());
+
+                self.since.insert(file.to_owned(), Arc::new(since));
+
+                becomes
             }
         };
 
@@ -278,7 +285,76 @@ impl<'a> Names<'a> {
         now
     }
 
+    fn since_in(&mut self, file: &str) -> Option<Arc<CalledAnew>> {
+        self.becomes_in(file);
+        self.since.get(file).cloned()
+    }
+
+    fn within_now(&mut self, outer: Option<Id>, inner: &Id) -> Option<Id> {
+        let mut segments: Vec<Id> = inner.around().chain([inner.clone()]).collect();
+
+        segments.sort();
+
+        segments
+            .iter()
+            .map(last_of)
+            .try_fold(outer, |outer, segment| {
+                let Some(outer) = outer else {
+                    return Some(Some(segment));
+                };
+                let file = self.placed_from(&outer);
+                let becomes = file.map(|file| self.becomes_in(&file));
+
+                let segment = match becomes.as_ref().and_then(|becomes| becomes.get(&segment)) {
+                    None => segment,
+                    Some(now) => now.clone()?,
+                };
+
+                segment.within(&outer).map(Some)
+            })?
+    }
+
+    fn taken_across(&mut self, id: &Id) -> Option<Option<Id>> {
+        let mut around: Vec<Id> = id.around().collect();
+
+        around.reverse();
+
+        let of_the_scene = self.since_in(self.scene);
+
+        if let Some(across) = of_the_scene.and_then(|since| since.takes_across(id)) {
+            if across.is_none() {
+                self.taken_over_in.insert(id.clone(), self.scene.to_owned());
+            }
+
+            return Some(across.and_then(|across| self.within_now(None, &across)));
+        }
+
+        for outer in around {
+            let now = self.now(&outer)?;
+            let file = match self.told.placed_from.get(&outer) {
+                Some(from) => from.clone(),
+                None => self.placed_from(&now)?,
+            };
+            let inner = id.as_said_in(&outer)?;
+            let since = self.since_in(&file);
+
+            if let Some(across) = since.and_then(|since| since.takes_across(&inner)) {
+                if across.is_none() {
+                    self.taken_over_in.insert(id.clone(), file);
+                }
+
+                return Some(across.and_then(|across| self.within_now(Some(now), &across)));
+            }
+        }
+
+        None
+    }
+
     fn found_now(&mut self, id: &Id) -> Option<Id> {
+        if let Some(across) = self.taken_across(id) {
+            return across;
+        }
+
         let outer = id.around().next();
         let mut outer_now = None;
         let mut file = Some(self.scene.to_owned());
@@ -505,6 +581,10 @@ impl<'a> Names<'a> {
     }
 
     fn stands_by_now(&mut self, order: Id) -> Option<Id> {
+        if let Some(across) = self.taken_across(&order) {
+            return across;
+        }
+
         let outer = order.around().next();
 
         match outer {
