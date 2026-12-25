@@ -251,6 +251,25 @@ pub enum Error {
     },
 }
 
+impl Error {
+    pub const fn lost_while(op: Op) -> Self {
+        Self::Vulkan {
+            op,
+            source: vk::Result::ERROR_DEVICE_LOST,
+        }
+    }
+
+    pub const fn is_device_lost(&self) -> bool {
+        matches!(
+            self,
+            Self::Vulkan {
+                source: vk::Result::ERROR_DEVICE_LOST,
+                ..
+            }
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Call {
     AskingForVersions,

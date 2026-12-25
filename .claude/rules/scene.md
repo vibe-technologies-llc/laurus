@@ -323,20 +323,38 @@ gone = true
 
 ## Crashes
 
-A panic is written beside the saves (`crashes.rs`) for the person to send if they choose; **nothing is sent by itself**.
+A panic, or an error that ends a run, is written beside the saves (`crashes.rs`) for the person to send if they choose;
+**nothing is sent by itself**.
 
 - `Session::play`, `Server::open` and the editor (`looks_out_for_crashes`) begin a `Lookout` of `Crashes`: a chained panic
-  hook and a locked `<pid>.playing` mark removed on a clean exit. Captures and lone stages are not watched.
-- A report is `crashes/<game>/<UTC>.toml` of kind `crash` (engine, scene, system, device `Description`, panic, last log lines,
-  backtrace), written temp, sync, rename, never read back.
-- **A report names nobody** (`Private`): home is `~`, the person `someone`, the machine `this-machine`; no other environment
-  variable is read.
-- Bounded: `MOST_LINES` log lines (`Lately`), cut lines, `MOST_REPORTS` kept, one panic a run. The hook never panics or waits
-  long on a lock.
+  hook, a locked `<pid>.playing` mark removed on a clean exit, and a log. Captures, lone stages and tools begin none.
+- A report is `crashes/<game>/<UTC>.toml` of kind `crash` (engine, scene, system, device `Description`, `[panic]` with its
+  backtrace or `[error]` with its causes, last log lines and the log's name), written temp, sync, rename, never read back.
+- **Which errors are reported** is `Error::ends_a_run`: the window, the renderer, a thread that would not start, and a lost
+  card at any depth. They are reported only from a frame (`Session::frame_under`, the editor's loop), through
+  `ends_the_run`, so what fails before anything is shown is not. A new variant that is the engine's failure is added there;
+  one that is the person's is not. A server's steps fail in no way but by a panic.
+- **A lost card** is `ERROR_DEVICE_LOST`, told by `is_device_lost` on `laurus-vk`'s, `laurus-render`'s and the runtime's
+  errors, the last asking down the sources by type. It is said in plain words with what to try.
+- **A report and a log name nobody** (`Private`): home is `~`, the person `someone`, the machine `this-machine`; no other
+  environment variable is read.
+- Bounded: `MOST_LINES` log lines in a report (`Lately`), cut lines, `MOST_CAUSES`, `MOST_REPORTS` kept, one report a run.
+  The hook never panics or waits long on a lock.
 - The next start says once what the last run left (`Ended`), with the report or as ended without one; a locked mark is a
-  running copy. A panicked run keeps its mark.
+  running copy. A run that left a report keeps its mark.
 - Signals are not caught (needs `unsafe` outside `laurus-vk` and `laurus-pe`); the mark tells. Release is stripped, so no
   symbol names; symbolication and minidumps are not done.
+
+## Logs
+
+`RunLog` (`crashes/logs.rs`) is a tracing layer of both binaries, filtered by `LAURUS_LOG` or warnings, whichever lets
+more through. A run's lines go to `logs/<game>/<UTC>.log` beside `crashes`, each with seconds since the program began.
+
+- **Logging never waits for a disk**: a thread writes over a queue of `MOST_LINES_QUEUED`; what does not fit is counted and
+  said in the file. Written out every second and at an error; a panic and a run's end wait `WAITS_FOR_THE_DISK` at most.
+- What is logged before a run begins is held, `MOST_LINES_BEFORE_A_RUN`, and opens its log.
+- `MOST_BYTES_OF_A_LOG` a file: the first half stays, then the newest lines, with a line saying what is missing between.
+- The newest `MOST_LOGS` a game stay. A folder that cannot be written is said once and the game plays on.
 
 ## When a frame is begun
 

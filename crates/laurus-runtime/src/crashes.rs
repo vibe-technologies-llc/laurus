@@ -1,3 +1,5 @@
+mod logs;
+
 use std::{
     backtrace::Backtrace,
     collections::VecDeque,
@@ -5,10 +7,14 @@ use std::{
     fmt::{self, Write as _},
     fs::{self, File, OpenOptions},
     io::{self, Read as _, Seek as _, SeekFrom, Write as _},
+    iter,
     panic::{self, PanicHookInfo},
     path::{self, Path, PathBuf},
     process,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -16,10 +22,11 @@ use std::{
 use laurus_asset::write_whole;
 use laurus_render::Description;
 use laurus_scene::{Step, headed};
+pub use logs::RunLog;
 use parking_lot::{Mutex, Once};
 use toml::{Table, Value};
 use tracing::{
-    Event, Subscriber,
+    Event, Level, Subscriber,
     field::{Field, Visit},
 };
 use tracing_subscriber::{Layer, layer::Context};
@@ -57,6 +64,7 @@ const MOST_LINES: usize = 100;
 const MOST_BYTES_OF_A_LINE: usize = 512;
 const MOST_BYTES_OF_THE_MESSAGE: usize = 4096;
 const MOST_BYTES_OF_THE_BACKTRACE: usize = 64 << 10;
+const MOST_CAUSES: usize = 16;
 const MOST_BYTES_OF_A_MARK: u64 = 256;
 const MOST_BYTES_THE_SYSTEM_SAYS: u64 = 16 << 10;
 const WAITS_FOR_ANOTHER_THREAD: Duration = Duration::from_secs(1);
@@ -72,12 +80,12 @@ static NOTED: Mutex<Noted> = Mutex::new(Noted {
 static LATELY: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 static RUNS: AtomicU64 = AtomicU64::new(0);
-static HEARD: AtomicBool = AtomicBool::new(false);
 static HOOKED: Once = Once::new();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Crashes {
     folder: PathBuf,
+    logs: PathBuf,
     game: String,
 }
 
@@ -91,6 +99,8 @@ pub struct Lookout {
     number: u64,
     mark: PathBuf,
     _held: File,
+    _log: Option<logs::Log>,
+    heard: Arc<AtomicBool>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -126,6 +136,23 @@ struct Run {
     private: Private,
     system: String,
     compositor: Option<String>,
+    log: Option<PathBuf>,
+    heard: Arc<AtomicBool>,
+}
+
+#[derive(Clone, Debug)]
+enum End {
+    Panicked {
+        place: Option<String>,
+        backtrace: String,
+    },
+    Failed {
+        causes: Vec<String>,
+    },
+}
+
+struct LostCard<'a> {
+    report: Option<&'a Path>,
 }
 
 #[derive(Clone, Debug)]
@@ -140,9 +167,9 @@ struct Report {
     device: Option<Device>,
     thread: String,
     message: String,
-    place: Option<String>,
+    end: End,
     log: Vec<String>,
-    backtrace: String,
+    log_file: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,6 +193,10 @@ impl Folders {
     pub fn crashes(&self) -> PathBuf {
         self.saves.with_file_name("crashes")
     }
+
+    pub fn logs(&self) -> PathBuf {
+        self.saves.with_file_name("logs")
+    }
 }
 
 impl Crashes {
@@ -180,6 +211,7 @@ impl Crashes {
     fn named(game: String, folders: &Folders) -> Self {
         Self {
             folder: folders.crashes().join(&game),
+            logs: folders.logs().join(&game),
             game,
         }
     }
@@ -206,6 +238,18 @@ impl Crashes {
         held.try_lock().map_err(|refused| marking(refused.into()))?;
 
         let number = RUNS.fetch_add(1, Ordering::Relaxed);
+        let private = Private::of_this_machine();
+
+        let log = logs::Log::begun(&self.logs, &self.game, private.clone(), number)
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = error as &dyn std::error::Error,
+                    "nothing of this run is kept in a log"
+                );
+            })
+            .ok();
+
+        let is_heard = Arc::new(AtomicBool::new(false));
 
         FRAMES.store(0, Ordering::Relaxed);
         *RUN.lock() = Some(Run {
@@ -215,11 +259,13 @@ impl Crashes {
             mark: mark.clone(),
             held: held.try_clone().ok(),
             began: Instant::now(),
-            private: Private::of_this_machine(),
+            private,
             system: system_named(),
             compositor: env::var(NAMES_THE_DESKTOP)
                 .ok()
                 .filter(|named| !named.is_empty()),
+            log: log.as_ref().map(|log| log.path().to_owned()),
+            heard: Arc::clone(&is_heard),
         });
         HOOKED.call_once(|| {
             let before = panic::take_hook();
@@ -235,6 +281,8 @@ impl Crashes {
                 number,
                 mark,
                 _held: held,
+                _log: log,
+                heard: is_heard,
             },
             ended,
         ))
@@ -298,6 +346,47 @@ impl Crashes {
     }
 }
 
+impl Lookout {
+    fn keeps_what_ended_it(&self, error: &Error) -> Option<PathBuf> {
+        let run = RUN.try_lock_for(WAITS_FOR_ANOTHER_THREAD)?;
+        let run = run.as_ref().filter(|run| run.number == self.number)?;
+
+        if run.heard.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+
+        let causes = causes_of(error).map(ToString::to_string).collect();
+
+        logs::written_out();
+
+        run.keeps(&run.reports(error.to_string(), End::Failed { causes }))
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = error as &dyn std::error::Error,
+                    "what ended the run could not be written down"
+                );
+            })
+            .ok()
+    }
+}
+
+impl fmt::Display for LostCard<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(
+            "the graphics card stopped answering: try a newer driver, close other programs that use the card, or ask less of it, as a smaller window or lower settings",
+        )?;
+
+        match self.report {
+            Some(report) => write!(
+                formatter,
+                "; what was being done is written in {}, and is sent nowhere unless it is sent by hand",
+                report.display()
+            ),
+            None => Ok(()),
+        }
+    }
+}
+
 impl fmt::Display for Ended {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -324,7 +413,7 @@ impl Drop for Lookout {
 
         drop(run);
 
-        if HEARD.load(Ordering::SeqCst) {
+        if self.heard.load(Ordering::SeqCst) {
             return;
         }
 
@@ -462,7 +551,7 @@ impl Run {
         held.sync_data()
     }
 
-    fn reports(&self, panic: &PanicHookInfo<'_>) -> Report {
+    fn reports(&self, message: String, end: End) -> Report {
         let (scene, device) = NOTED
             .try_lock_for(WAITS_FOR_ANOTHER_THREAD)
             .map(|noted| (noted.scene.clone(), noted.device.clone()))
@@ -484,10 +573,10 @@ impl Run {
             compositor: self.compositor.clone(),
             device,
             thread: thread::current().name().unwrap_or(UNNAMED).to_owned(),
-            message: panic.payload_as_str().unwrap_or(WORDLESS).to_owned(),
-            place: panic.location().map(ToString::to_string),
+            message,
+            end,
             log,
-            backtrace: Backtrace::force_capture().to_string(),
+            log_file: self.log.as_ref().map(|log| log.display().to_string()),
         }
     }
 }
@@ -501,15 +590,6 @@ impl Report {
             .skip(self.log.len().saturating_sub(MOST_LINES))
             .map(|said| Value::String(line(said)))
             .collect();
-        let backtrace = cut(
-            private.hidden(
-                &self
-                    .backtrace
-                    .replace(|letter: char| letter.is_control() && letter != '\n', " "),
-            ),
-            MOST_BYTES_OF_THE_BACKTRACE,
-        );
-
         let mut written = headed(KIND, STEPS);
 
         written.push('\n');
@@ -535,7 +615,10 @@ impl Report {
             written.push_str(&said("compositor", line(compositor)));
         }
 
-        written.push_str("\n[panic]\n");
+        written.push_str(match &self.end {
+            End::Panicked { .. } => "\n[panic]\n",
+            End::Failed { .. } => "\n[error]\n",
+        });
         written.push_str(&said(
             "message",
             cut(
@@ -544,8 +627,21 @@ impl Report {
             ),
         ));
 
-        if let Some(place) = &self.place {
-            written.push_str(&said("place", line(place)));
+        match &self.end {
+            End::Panicked {
+                place: Some(place), ..
+            } => written.push_str(&said("place", line(place))),
+            End::Panicked { place: None, .. } => {}
+
+            End::Failed { causes } => {
+                let causes: Vec<Value> = causes
+                    .iter()
+                    .take(MOST_CAUSES)
+                    .map(|cause| Value::String(line(cause)))
+                    .collect();
+
+                written.push_str(&said("causes", causes));
+            }
         }
 
         written.push_str(&said("thread", line(&self.thread)));
@@ -559,9 +655,24 @@ impl Report {
         }
 
         written.push_str("\n[log]\n");
+
+        if let Some(file) = &self.log_file {
+            written.push_str(&said("file", line(file)));
+        }
+
         written.push_str(&said("lines", log));
-        written.push_str("\n[backtrace]\n");
-        written.push_str(&said("calls", backtrace));
+
+        if let End::Panicked { backtrace, .. } = &self.end {
+            let backtrace = cut(
+                private.hidden(
+                    &backtrace.replace(|letter: char| letter.is_control() && letter != '\n', " "),
+                ),
+                MOST_BYTES_OF_THE_BACKTRACE,
+            );
+
+            written.push_str("\n[backtrace]\n");
+            written.push_str(&said("calls", backtrace));
+        }
 
         written
     }
@@ -674,7 +785,50 @@ pub(crate) fn a_frame_passed() {
     FRAMES.fetch_add(1, Ordering::Relaxed);
 }
 
+pub fn ends_the_run(lookout: Option<&Lookout>, error: &Error) {
+    let said = iter::once(error.to_string())
+        .chain(causes_of(error).map(ToString::to_string))
+        .collect::<Vec<_>>()
+        .join(", because ");
+
+    logs::told(Level::ERROR, format!("the run ends: {said}"));
+
+    if error.ends_a_run() {
+        let report = lookout.and_then(|lookout| lookout.keeps_what_ended_it(error));
+
+        if error.is_device_lost() {
+            tracing::error!(
+                "{}",
+                LostCard {
+                    report: report.as_deref()
+                }
+            );
+        } else if let Some(report) = report {
+            tracing::error!(
+                "what was being done as the run ended is written in {}, and is sent nowhere unless it is sent by hand",
+                report.display()
+            );
+        }
+    }
+
+    logs::written_out();
+}
+
+fn causes_of(
+    error: &dyn std::error::Error,
+) -> impl Iterator<Item = &(dyn std::error::Error + 'static)> {
+    iter::successors(error.source(), |&cause| cause.source())
+}
+
 fn heard(panic: &PanicHookInfo<'_>) {
+    let message = panic.payload_as_str().unwrap_or(WORDLESS);
+
+    logs::told(Level::ERROR, format!("panic: {message}"));
+    keeps_what_panicked(panic, message);
+    logs::written_out();
+}
+
+fn keeps_what_panicked(panic: &PanicHookInfo<'_>, message: &str) {
     let Some(run) = RUN.try_lock_for(WAITS_FOR_ANOTHER_THREAD) else {
         return;
     };
@@ -682,11 +836,16 @@ fn heard(panic: &PanicHookInfo<'_>) {
         return;
     };
 
-    if HEARD.swap(true, Ordering::SeqCst) {
+    if run.heard.swap(true, Ordering::SeqCst) {
         return;
     }
 
-    match run.keeps(&run.reports(panic)) {
+    let end = End::Panicked {
+        place: panic.location().map(ToString::to_string),
+        backtrace: Backtrace::force_capture().to_string(),
+    };
+
+    match run.keeps(&run.reports(message.to_owned(), end)) {
         Ok(report) => tracing::error!(
             "what {} was doing as it crashed is written in {}, and is sent nowhere unless it is sent by hand",
             run.game,

@@ -5,7 +5,12 @@ use std::{
 
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{
-    filter::Targets, fmt, layer::SubscriberExt as _, registry, util::SubscriberInitExt as _,
+    Layer as _,
+    filter::{FilterExt as _, Targets},
+    fmt,
+    layer::SubscriberExt as _,
+    registry,
+    util::SubscriberInitExt as _,
 };
 
 use crate::error::{Error, Result};
@@ -24,17 +29,18 @@ fn wanted(said: Option<String>) -> Result<Targets> {
 pub fn heard() -> Result<()> {
     let wanted = wanted(env::var(WHAT_TO_LOG).ok())?;
 
-    let logged = registry()
-        .with(
-            fmt::layer()
-                .with_writer(io::stderr)
-                .with_ansi(io::stderr().is_terminal())
-                .without_time(),
-        )
-        .with(wanted);
+    let logged = registry().with(
+        fmt::layer()
+            .with_writer(io::stderr)
+            .with_ansi(io::stderr().is_terminal())
+            .without_time()
+            .with_filter(wanted.clone()),
+    );
 
     #[cfg(target_os = "linux")]
-    let logged = logged.with(laurus_runtime::Lately);
+    let logged = logged
+        .with(laurus_runtime::Lately.with_filter(wanted.clone()))
+        .with(laurus_runtime::RunLog.with_filter(wanted.or(LevelFilter::WARN)));
 
     logged.init();
 

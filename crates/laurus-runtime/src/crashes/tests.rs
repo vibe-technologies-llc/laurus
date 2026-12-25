@@ -2,7 +2,7 @@ use std::{
     env,
     fs::{self, File},
     panic,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process,
     sync::{
         Arc,
@@ -16,18 +16,19 @@ use tracing::subscriber::with_default;
 use tracing_subscriber::{layer::SubscriberExt as _, registry};
 
 use super::{
-    Crashes, Device, Ended, LATELY, Lately, MOST_BYTES_OF_A_LINE, MOST_LINES, MOST_REPORTS, Moment,
-    NOTED, Private, Report, a_frame_passed, kept, notes_the_scene, reports_in,
+    Crashes, Device, End, Ended, LATELY, Lately, MOST_BYTES_OF_A_LINE, MOST_LINES, MOST_REPORTS,
+    Moment, NOTED, Private, Report, RunLog, a_frame_passed, ends_the_run, kept, notes_the_scene,
+    reports_in,
 };
-use crate::stage::Folders;
+use crate::{error::Error, stage::Folders};
 
 const MOST_BYTES_OF_A_REPORT: usize = 256 << 10;
 const A_DAY_IN_DECEMBER: u64 = 1_766_312_130;
 
-struct Scratch(PathBuf);
+pub(super) struct Scratch(PathBuf);
 
 impl Scratch {
-    fn new(named: &str) -> Self {
+    pub(super) fn new(named: &str) -> Self {
         let scratch =
             Self(env::temp_dir().join(format!("laurus-crashes-{named}-{}", process::id())));
 
@@ -36,7 +37,7 @@ impl Scratch {
         scratch
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub(super) fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 
@@ -281,11 +282,14 @@ fn a_log_too_long_is_cut_to_its_last_lines_and_a_report_stays_small() {
         device: Some(a_device()),
         thread: "\"".repeat(10_000),
         message: "\"".repeat(1 << 20),
-        place: Some("\\".repeat(10_000)),
+        end: End::Panicked {
+            place: Some("\\".repeat(10_000)),
+            backtrace: "\"\n\\".repeat(1 << 20),
+        },
         log: (0..10 * MOST_LINES)
             .map(|_| "\"\u{0}".repeat(10_000))
             .collect(),
-        backtrace: "\"\n\\".repeat(1 << 20),
+        log_file: Some("\"".repeat(10_000)),
     };
 
     let written = report.written(&Private::default());
@@ -378,4 +382,188 @@ fn a_moment_is_named_by_its_date_and_time_in_utc() {
         Moment::of(Duration::ZERO).named(),
         "1970-01-01T00-00-00.000"
     );
+}
+
+fn a_lost_card() -> Error {
+    Error::Render {
+        source: laurus_render::Error::Vulkan(laurus_vk::Error::lost_while(
+            laurus_vk::Op::Submitting,
+        )),
+    }
+}
+
+fn the_logs_in(folder: &Path) -> Vec<PathBuf> {
+    let mut logs: Vec<PathBuf> = fs::read_dir(folder)
+        .expect("the logs")
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+
+    logs.sort();
+
+    logs
+}
+
+fn says_nobody(text: &str) {
+    if let Some(home) = env::var("HOME").ok().filter(|home| home.len() > 1) {
+        assert!(!text.contains(&home), "{text}");
+    }
+
+    if let Some(person) = env::var("USER").ok().filter(|person| !person.is_empty()) {
+        assert!(!says_as_a_word(text, &person), "{text}");
+    }
+}
+
+#[test]
+fn a_lost_card_leaves_a_report_and_says_so_and_the_next_start_says_it_once() {
+    let scratch = Scratch::new("lost");
+    let folders = scratch.folders();
+    let scene = scratch.path("valley/scene.toml");
+
+    with_default(registry().with(RunLog), || {
+        let (lookout, _) = Crashes::of_the_game_of(&scene, &folders)
+            .watched()
+            .expect("a lookout");
+
+        let home = env::var("HOME").unwrap_or_default();
+        let person = env::var("USER").unwrap_or_default();
+
+        tracing::warn!("nothing is at {home}/valley for {person}");
+        ends_the_run(Some(&lookout), &a_lost_card());
+    });
+
+    let reports = reports_in(&folders.crashes().join("valley")).expect("the reports");
+    let logs = the_logs_in(&folders.logs().join("valley"));
+
+    assert_eq!(reports.len(), 1);
+    assert_eq!(logs.len(), 1);
+
+    let report = fs::read_to_string(&reports[0]).expect("a report");
+    let log = fs::read_to_string(&logs[0]).expect("a log");
+    let read: Table = report.parse().expect("a report that is TOML");
+
+    assert_eq!(
+        the(&read, "error", "message").as_str(),
+        Some("the renderer failed")
+    );
+    assert_eq!(
+        the(&read, "error", "causes")
+            .as_array()
+            .and_then(|causes| causes[0].as_str()),
+        Some("Vulkan failed while submitting commands")
+    );
+    assert!(!read.contains_key("panic") && !read.contains_key("backtrace"));
+    assert!(
+        the(&read, "log", "file")
+            .as_str()
+            .is_some_and(|file| file.ends_with(".log"))
+    );
+    assert!(
+        log.contains("the graphics card stopped answering: try a newer driver"),
+        "{log}"
+    );
+    assert!(log.contains(".toml, and is sent nowhere"), "{log}");
+    assert!(
+        log.contains("the run ends: the renderer failed, because"),
+        "{log}"
+    );
+
+    says_nobody(&report);
+    says_nobody(&log);
+
+    let (lookout, ended) = Crashes::of_the_game_of(&scene, &folders)
+        .watched()
+        .expect("a lookout again");
+
+    assert_eq!(
+        ended,
+        [Ended::Reported {
+            game: "valley".to_owned(),
+            report: reports[0].clone(),
+        }]
+    );
+
+    drop(lookout);
+
+    let (_lookout, ended) = Crashes::of_the_game_of(&scene, &folders)
+        .watched()
+        .expect("a third lookout");
+
+    assert!(ended.is_empty());
+}
+
+#[test]
+fn an_error_that_is_the_persons_leaves_no_report_and_no_mark() {
+    let scratch = Scratch::new("ordinary");
+    let folders = scratch.folders();
+
+    let (lookout, _) = Crashes::of_the_editor(&folders)
+        .watched()
+        .expect("a lookout");
+
+    ends_the_run(Some(&lookout), &Error::NoCutscene);
+    drop(lookout);
+
+    let reports = reports_in(&folders.crashes().join("laurus-editor")).expect("the reports");
+
+    let (_lookout, ended) = Crashes::of_the_editor(&folders)
+        .watched()
+        .expect("a lookout again");
+
+    assert!(reports.is_empty());
+    assert!(ended.is_empty());
+}
+
+#[test]
+fn a_run_left_cleanly_has_all_it_logged_in_its_log_and_leaves_no_mark() {
+    let scratch = Scratch::new("clean");
+    let folders = scratch.folders();
+    let said = 2000;
+
+    with_default(registry().with(RunLog), || {
+        tracing::warn!("before the run");
+
+        let (lookout, _) = Crashes::of_the_editor(&folders)
+            .watched()
+            .expect("a lookout");
+
+        for turn in 0..said {
+            tracing::warn!("turn {turn}.");
+        }
+
+        drop(lookout);
+        tracing::warn!("after the run");
+    });
+
+    let logs = the_logs_in(&folders.logs().join("laurus-editor"));
+    let log = fs::read_to_string(&logs[0]).expect("a log");
+
+    assert!(log.starts_with(concat!(
+        "laurus ",
+        env!("CARGO_PKG_VERSION"),
+        ", laurus-editor"
+    )));
+    assert!(log.contains("WARN laurus_runtime::crashes::tests: before the run"));
+    assert!((0..said).all(|turn| log.contains(&format!("turn {turn}."))));
+    assert!(!log.contains("after the run"));
+    assert_eq!(
+        fs::read_dir(folders.crashes().join("laurus-editor"))
+            .expect("the folder")
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn a_game_plays_on_where_no_log_can_be_kept() {
+    let scratch = Scratch::new("unwritable");
+    let folders = scratch.folders();
+
+    fs::write(folders.logs(), "").expect("a file where the folder would be");
+
+    let (_lookout, ended) = Crashes::of_the_editor(&folders)
+        .watched()
+        .expect("a lookout all the same");
+
+    assert!(ended.is_empty());
 }

@@ -5,7 +5,7 @@ use std::{
 
 use laurus_runtime::{
     Decorations, Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step,
-    Validation, mark,
+    Validation, ends_the_run, mark,
 };
 
 use crate::{
@@ -43,7 +43,7 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
 
     let mut editor = Editor::new(messages, folders.clone()).remembering();
 
-    let _looked_out_for = editor.looks_out_for_crashes();
+    let looked_out_for = editor.looks_out_for_crashes();
     let mut session = Session::open(&request, Validation::of_this_build(), &folders)
         .and_then(|session| session.upscaled_by(None, &folders))
         .map_err(runtime)?
@@ -77,6 +77,8 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
             Ok(Step::Closed) => editor.is_asked_to_leave(),
 
             Err(source @ (Failed::Window { .. } | Failed::Render { .. })) => {
+                ends_the_run(looked_out_for.as_ref(), &source);
+
                 return Err(runtime(source));
             }
 

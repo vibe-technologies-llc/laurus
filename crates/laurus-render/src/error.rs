@@ -79,6 +79,12 @@ pub enum Error {
     },
 }
 
+impl Error {
+    pub const fn is_device_lost(&self) -> bool {
+        matches!(self, Self::Vulkan(error) if error.is_device_lost())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Error;

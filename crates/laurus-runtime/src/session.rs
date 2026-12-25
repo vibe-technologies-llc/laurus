@@ -1192,6 +1192,18 @@ impl Session {
     }
 
     pub fn frame_under(&mut self, overseer: &mut dyn Overseer) -> Result<Step> {
+        let step = self.passes_a_frame(overseer);
+
+        if let Err(error) = &step
+            && self.looked_out_for.is_some()
+        {
+            crashes::ends_the_run(self.looked_out_for.as_ref(), error);
+        }
+
+        step
+    }
+
+    fn passes_a_frame(&mut self, overseer: &mut dyn Overseer) -> Result<Step> {
         self.events.clear();
 
         if self.is_left {

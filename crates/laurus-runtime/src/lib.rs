@@ -256,7 +256,7 @@ pub use crate::{
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},
-    crashes::{Crashes, Ended, Lately, Lookout},
+    crashes::{Crashes, Ended, Lately, Lookout, RunLog, ends_the_run},
     cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     decals::facing_out,
     error::{Error, Result},

@@ -6,7 +6,7 @@ use std::{
     sync::Arc,
 };
 
-use laurus_runtime::Lately;
+use laurus_runtime::{Lately, RunLog};
 use parking_lot::Mutex;
 use tracing::{
     Event, Level, Subscriber,
@@ -14,7 +14,7 @@ use tracing::{
 };
 use tracing_subscriber::{
     Layer,
-    filter::Targets,
+    filter::{FilterExt as _, LevelFilter, Targets},
     fmt as printed,
     layer::{Context, SubscriberExt as _},
     registry,
@@ -168,11 +168,12 @@ pub fn heard(unsaid: &str) -> Result<Messages> {
             printed::layer()
                 .with_writer(io::stderr)
                 .with_ansi(io::stderr().is_terminal())
-                .without_time(),
+                .without_time()
+                .with_filter(wanted.clone()),
         )
-        .with(messages.clone())
-        .with(Lately)
-        .with(wanted)
+        .with(messages.clone().with_filter(wanted.clone()))
+        .with(Lately.with_filter(wanted.clone()))
+        .with(RunLog.with_filter(wanted.or(LevelFilter::WARN)))
         .init();
 
     Ok(messages)

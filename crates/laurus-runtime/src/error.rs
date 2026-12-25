@@ -1,4 +1,4 @@
-use std::{io, path::PathBuf, time::Duration};
+use std::{io, iter, path::PathBuf, time::Duration};
 
 use bevy_ecs::schedule::ScheduleBuildError;
 use laurus_render::RefusedCode;
@@ -601,6 +601,23 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the folder {} for the logs of runs could not be made", path.display())]
+    LogsFolder {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the log {} could not be begun", path.display())]
+    LogFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("no thread could be started to write a log on")]
+    NoThreadToLogOn {
+        #[source]
+        source: io::Error,
+    },
     #[error("an old report of a crash, {}, could not be taken away", path.display())]
     DroppingAnOldCrashReport {
         path: PathBuf,
@@ -609,7 +626,29 @@ pub enum Error {
     },
 }
 
+fn holds_a_lost_device(error: &(dyn std::error::Error + 'static)) -> bool {
+    iter::successors(Some(error), |&cause| cause.source()).any(|cause| {
+        cause
+            .downcast_ref::<laurus_render::Error>()
+            .is_some_and(laurus_render::Error::is_device_lost)
+    })
+}
+
 impl Error {
+    pub fn is_device_lost(&self) -> bool {
+        holds_a_lost_device(self)
+    }
+
+    pub fn ends_a_run(&self) -> bool {
+        matches!(
+            self,
+            Self::Window { .. }
+                | Self::Render { .. }
+                | Self::NoThreadToReadOn { .. }
+                | Self::NoThreadToStepOn { .. }
+        ) || self.is_device_lost()
+    }
+
     pub fn is_for_want_of_a_compiler(&self) -> bool {
         matches!(self, Self::Code { source } if matches!(**source, Uncompiled::CompilerMissing))
     }
@@ -633,7 +672,58 @@ impl Error {
 
 #[cfg(test)]
 mod tests {
-    use super::Error;
+    use std::fmt;
+
+    use super::{Error, holds_a_lost_device};
+
+    #[derive(Debug)]
+    struct Around(Box<dyn std::error::Error + 'static>);
+
+    impl fmt::Display for Around {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("around")
+        }
+    }
+
+    impl std::error::Error for Around {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(self.0.as_ref())
+        }
+    }
+
+    fn a_lost_card() -> laurus_render::Error {
+        laurus_render::Error::Vulkan(laurus_vk::Error::lost_while(laurus_vk::Op::Presenting))
+    }
+
+    #[test]
+    fn a_lost_card_is_found_however_deep_among_the_causes() {
+        let mut error: Box<dyn std::error::Error> = Box::new(a_lost_card());
+        let mut other: Box<dyn std::error::Error> = Box::new(laurus_render::Error::NoDisplay);
+
+        for _ in 0..4 {
+            assert!(holds_a_lost_device(error.as_ref()));
+            assert!(!holds_a_lost_device(other.as_ref()));
+
+            error = Box::new(Around(error));
+            other = Box::new(Around(other));
+        }
+
+        let render = Error::Render {
+            source: a_lost_card(),
+        };
+
+        assert!(render.is_device_lost() && render.ends_a_run());
+    }
+
+    #[test]
+    fn only_the_window_the_renderer_and_a_thread_end_a_run_of_themselves() {
+        let drawing = Error::Render {
+            source: laurus_render::Error::NoDisplay,
+        };
+
+        assert!(drawing.ends_a_run() && !drawing.is_device_lost());
+        assert!(!Error::NoCutscene.ends_a_run());
+    }
 
     #[test]
     fn error_stays_small_enough_for_result_large_err() {
