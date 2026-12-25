@@ -106,6 +106,8 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
   (`kept_on_the_ground`), and is then met as anything solid is.
 - One who arrived steps aside of it and back (`Ground::is_come_over_by`). On a link nobody steps aside. From the side nothing of
   this holds.
+- Twenty carts among a hundred who walk cost 0.18 ms a step over the 0.6 of leading them
+  (`what_a_hundred_among_twenty_things_that_move_cost`).
 
 ## In the world
 
@@ -118,8 +120,12 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
   signed (`Physics::still_as_it_was`) a few tiles a step and rebuilt on change, regions too.
 - **What lies loose is gone around** (`Physics::lying_between`, `lying.rs`): loose bodies still for half a second (or at rest
   when first seen), relaid as they creep, taken out as they go (`Physics::lying_as_it_did`, asked only while someone
-  searches: `Physics::notes_what_lies`). Not things under `LIGHTEST_GONE_AROUND` (shoved), jointed or led. **Nothing loose is
-  stood on or vaulted** (`Shape::is_loose`); from the side it is left out and shoved.
+  searches: `Physics::notes_what_lies`). Not things under `LIGHTEST_GONE_AROUND` (shoved), limp limbs or what is led. **Nothing
+  loose is stood on or vaulted** (`Shape::is_loose`); from the side it is left out and shoved.
+- **So is what a joint holds**, by the same rest and creep: a door that stands open narrows its corridor, one that swings to and fro
+  is in no tile until it rests. A heavy door shut without a `crossing` is a wall. **A leaf that would bar the way of a `door`
+  crossing is left out** (`Placed::is_barred_by`: within a radius and a half of its line), shut or ajar, since that has its wall and
+  its link; open beside it the leaf is laid.
 - **Never cooked**: a tile takes about 5 ms (to 0.5 s for the heaviest leaving the ground) off the step, so no stored form to
   migrate. A way costs under 0.5 ms.
 - **What one may do is on `navigates`** (`climbs` by default, `drops`, `leaps`, `runs`, none unless said).

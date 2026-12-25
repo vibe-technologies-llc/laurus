@@ -36,6 +36,14 @@ struct Lies {
     around: Aabb,
     steps: u32,
     going: Going,
+    is_held: bool,
+}
+
+struct Lain<'a> {
+    handle: ColliderHandle,
+    pose: Pose,
+    solid: &'a Collider,
+    is_held: bool,
 }
 
 #[derive(Debug, Default)]
@@ -50,6 +58,7 @@ impl Lies {
             around,
             steps,
             going,
+            is_held: false,
         }
     }
 
@@ -73,6 +82,14 @@ impl Lies {
     }
 }
 
+impl Lain<'_> {
+    fn corners(&self) -> [DVec3; 8] {
+        let around = self.solid.shape().compute_local_aabb();
+
+        around.vertices().map(|corner| wide(self.pose * corner))
+    }
+}
+
 fn moves(body: &RigidBody) -> bool {
     wide(body.linvel()).length() + wide(body.angvel()).length() > CREEPS_BELOW
 }
@@ -85,15 +102,13 @@ impl Physics {
             .any(|solid| are_legs(solid.user_data))
     }
 
-    fn is_gone_around(&self, handle: RigidBodyHandle, body: &RigidBody) -> Option<Going> {
+    fn is_gone_around(&self, body: &RigidBody) -> Option<Going> {
         let is_there = body.is_enabled() && owner(body.user_data).is_some();
 
         if !is_there {
             None
         } else if body.is_dynamic() {
-            let is_heeded = body.mass() >= LIGHTEST_GONE_AROUND && !self.is_held_by_a_joint(handle);
-
-            is_heeded.then_some(Going::Loose)
+            (body.mass() >= LIGHTEST_GONE_AROUND).then_some(Going::Loose)
         } else {
             (body.is_kinematic() && !self.is_on_legs(body)).then_some(Going::Led)
         }
@@ -124,7 +139,7 @@ impl Physics {
         let mut lying = BTreeMap::new();
 
         for (handle, body) in self.world.bodies.iter() {
-            let Some(going) = self.is_gone_around(handle, body) else {
+            let Some(going) = self.is_gone_around(body) else {
                 continue;
             };
 
@@ -150,7 +165,9 @@ impl Physics {
             };
 
             if let Some(lies) = lies {
-                lying.insert(key, lies);
+                let is_held = self.is_held_by_a_joint(handle);
+
+                lying.insert(key, Lies { is_held, ..lies });
             }
         }
 
@@ -165,7 +182,8 @@ impl Physics {
         &self,
         region: Aabb,
         past: Past<'_>,
-    ) -> impl Iterator<Item = (ColliderHandle, Pose, &Collider)> {
+        is_left_out: impl Fn([DVec3; 8]) -> bool,
+    ) -> impl Iterator<Item = Lain<'_>> {
         let groups = self.layers.past(past.layers);
 
         self.lying
@@ -175,22 +193,39 @@ impl Physics {
             .filter_map(|((index, generation), lies)| {
                 let handle = RigidBodyHandle::from_raw_parts(*index, *generation);
 
-                Some((lies.pose, self.world.bodies.get(handle)?))
+                Some((lies, self.world.bodies.get(handle)?))
             })
-            .flat_map(|(pose, body)| body.colliders().iter().map(move |solid| (pose, *solid)))
-            .filter_map(move |(pose, handle)| {
+            .flat_map(|(lies, body)| body.colliders().iter().map(move |solid| (lies, *solid)))
+            .filter_map(move |(lies, handle)| {
                 let solid = self.world.colliders.get(handle)?;
                 let within = solid.position_wrt_parent().copied().unwrap_or_default();
                 let is_met = !solid.is_sensor() && groups.test(solid.collision_groups());
 
-                is_met.then_some((handle, pose * within, solid))
+                is_met.then_some(Lain {
+                    handle,
+                    pose: lies.pose * within,
+                    solid,
+                    is_held: lies.is_held,
+                })
             })
+            .filter(move |lain| !lain.is_held || !is_left_out(lain.corners()))
     }
 
-    pub fn lying_as_it_did(&self, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
+    pub fn lying_as_it_did(
+        &self,
+        [least, most]: [DVec3; 2],
+        past: Past<'_>,
+        is_left_out: impl Fn([DVec3; 8]) -> bool,
+    ) -> u64 {
         let mut hasher = DefaultHasher::new();
+        let region = Aabb::new(vector(least), vector(most));
 
-        for (handle, pose, solid) in self.lying_within(Aabb::new(vector(least), vector(most)), past)
+        for Lain {
+            handle,
+            pose,
+            solid,
+            ..
+        } in self.lying_within(region, past, is_left_out)
         {
             handle.into_raw_parts().hash(&mut hasher);
             pose.translation
@@ -206,11 +241,16 @@ impl Physics {
         hasher.finish()
     }
 
-    pub fn lying_between(&self, least: DVec3, most: DVec3, past: Past<'_>) -> Vec<Stood> {
+    pub fn lying_between(
+        &self,
+        [least, most]: [DVec3; 2],
+        past: Past<'_>,
+        is_left_out: impl Fn([DVec3; 8]) -> bool,
+    ) -> Vec<Stood> {
         let region = Aabb::new(vector(least), vector(most));
 
-        self.lying_within(region, past)
-            .map(|(_, pose, solid)| Stood::loose(solid.shared_shape().clone(), pose, region))
+        self.lying_within(region, past, is_left_out)
+            .map(|lain| Stood::loose(lain.solid.shared_shape().clone(), lain.pose, region))
             .collect()
     }
 }

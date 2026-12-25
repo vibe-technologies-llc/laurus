@@ -20,6 +20,9 @@ const GROUND_IS_BELOW_WITHIN: f64 = 1.0;
 const A_DOOR_IS_THICK: f64 = 0.2;
 const A_DOOR_GOES_UNDER_THE_GROUND_BY: f64 = 0.5;
 const A_DOOR_STANDS_HIGH: f64 = 2.0;
+const METRES_BETWEEN_PLACES_FELT_IN_A_DOORWAY: f64 = 0.1;
+const RADII_KEPT_FREE_IN_A_DOORWAY: f64 = 1.5;
+const MORE_KEPT_FREE_IN_A_DOORWAY: f64 = 0.05;
 const CORNERS_OF_THE_FACES_OF_A_BOX: [[usize; 3]; 12] = [
     [0, 2, 1],
     [1, 2, 3],
@@ -85,6 +88,24 @@ fn named(by: &str) -> By {
         VAULT => By::Vault,
         _ => By::Walk,
     }
+}
+
+fn off_the_side_of([least, most]: [DVec3; 2], leaf: &[DVec3; 8], at: DVec3) -> f64 {
+    let from = leaf[0];
+    let at = at.with_y(at.y.max(least.y).min(most.y));
+
+    let nearest = [leaf[1], leaf[3], leaf[4]]
+        .into_iter()
+        .map(|corner| corner - from)
+        .map(|side| {
+            let share = (at - from).dot(side) / side.length_squared().max(f64::EPSILON);
+
+            side * share.clamp(0.0, 1.0)
+        })
+        .sum::<DVec3>()
+        + from;
+
+    (nearest - at).with_y(0.0).length()
 }
 
 fn names(text: &str) -> impl Iterator<Item = &str> {
@@ -177,6 +198,37 @@ impl Placed {
             is_filled: true,
             ..Shape::default()
         })
+    }
+
+    pub fn is_barred_by(&self, leaf: [DVec3; 8], radius: f64) -> bool {
+        if self.sought.by != By::Door {
+            return false;
+        }
+
+        let least = leaf.into_iter().fold(DVec3::INFINITY, DVec3::min);
+        let most = leaf.into_iter().fold(DVec3::NEG_INFINITY, DVec3::max);
+        let (from, to) = (self.sought.from.at, self.sought.to.at);
+        let kept_free = radius * RADII_KEPT_FREE_IN_A_DOORWAY + MORE_KEPT_FREE_IN_A_DOORWAY;
+
+        let is_level =
+            least.y <= from.y.max(to.y) + A_DOOR_STANDS_HIGH && most.y >= from.y.min(to.y);
+        let is_near = (least - kept_free)
+            .with_y(0.0)
+            .cmple(from.max(to).with_y(0.0))
+            .all()
+            && (most + kept_free)
+                .with_y(0.0)
+                .cmpge(from.min(to).with_y(0.0))
+                .all();
+        let parts = (from.distance(to) / METRES_BETWEEN_PLACES_FELT_IN_A_DOORWAY)
+            .ceil()
+            .max(1.0) as u32;
+
+        is_level
+            && is_near
+            && (0..=parts)
+                .map(|part| from.lerp(to, f64::from(part) / f64::from(parts)))
+                .any(|at| off_the_side_of([least, most], &leaf, at) < kept_free)
     }
 
     pub fn is_for(&self, layer: &str) -> bool {

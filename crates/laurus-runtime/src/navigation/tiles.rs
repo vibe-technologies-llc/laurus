@@ -246,6 +246,15 @@ impl Grown {
         self.mesh.stride().seen != Seen::FromTheSide
     }
 
+    fn is_in_a_doorway(&self, leaf: [DVec3; 8]) -> bool {
+        let Stride { radius, seen, .. } = *self.mesh.stride();
+        let leaf = leaf.map(|corner| seen.laid(corner));
+
+        self.placed
+            .values()
+            .any(|placed| placed.is_barred_by(leaf, radius))
+    }
+
     fn doors_beside(&self, at: TileAt) -> Vec<Shape> {
         let (least, most) = self.bounds(at);
         let seen = self.mesh.stride().seen;
@@ -299,7 +308,9 @@ impl Grown {
         physics.still_as_it_was(least, most, past).hash(&mut hasher);
 
         if self.goes_around_what_lies() {
-            physics.lying_as_it_did(least, most, past).hash(&mut hasher);
+            physics
+                .lying_as_it_did([least, most], past, |leaf| self.is_in_a_doorway(leaf))
+                .hash(&mut hasher);
         }
 
         for door in self.doors_beside(at) {
@@ -324,7 +335,9 @@ impl Grown {
         let mut stands = physics.still_between(least, most, past);
 
         if self.goes_around_what_lies() {
-            stands.extend(physics.lying_between(least, most, past));
+            stands.extend(
+                physics.lying_between([least, most], past, |leaf| self.is_in_a_doorway(leaf)),
+            );
         }
 
         let groves = physics.groves_between(least, most, past);

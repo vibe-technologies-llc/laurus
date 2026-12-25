@@ -1,14 +1,14 @@
 use std::time::{Duration, Instant};
 
 use glam::{DVec2, DVec3, Vec3};
-use laurus_physics::Moving;
+use laurus_physics::{Moving, Physics};
 use laurus_scene::Scene;
 use laurus_script::{Faults, Scripts};
 
 use super::{A_SIXTIETH, after_steps, at, entity, has_arrived, until};
 use crate::{
     game::Game,
-    navigation::{Navigates, Navigation, comers::kept_on_the_ground},
+    navigation::{Navigates, Navigation, agents_go, comers::kept_on_the_ground},
 };
 
 const HALF_A_WALKER: f64 = 0.25;
@@ -329,13 +329,34 @@ fn what_a_hundred_among_twenty_things_that_move_cost() {
 
         after_steps(&mut game, 120, |_| A_SIXTIETH);
 
-        let begun = Instant::now();
+        let mut took: Vec<[Duration; 2]> = (0..300)
+            .map(|_| {
+                game.advance(A_SIXTIETH);
 
-        after_steps(&mut game, 720, |_| A_SIXTIETH);
+                let leads = Instant::now();
+
+                game.world
+                    .run_system_cached(agents_go)
+                    .expect("they are led");
+
+                let leads = leads.elapsed();
+                let notes = Instant::now();
+
+                game.world.resource_mut::<Physics>().notes_what_lies();
+
+                [leads, notes.elapsed()]
+            })
+            .collect();
+
+        let median = |took: &mut Vec<[Duration; 2]>, which: usize| {
+            took.sort_by_key(|took| took[which]);
+            took[took.len() / 2][which].as_secs_f64() * 1e6
+        };
 
         println!(
-            "a hundred among {what}: {:.0} us a step",
-            begun.elapsed().as_secs_f64() * 1e6 / 600.0
+            "a hundred among {what}: {:.0} us to lead them and {:.0} us to note what lies, a step",
+            median(&mut took, 0),
+            median(&mut took, 1)
         );
     }
 }
