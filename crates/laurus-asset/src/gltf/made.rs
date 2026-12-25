@@ -306,7 +306,8 @@ impl Pictures {
                         relief,
                         bumps: *bumps,
                     });
-                    let Cooked { name, it, .. } = library.texture_from(&bytes, *role, over)?;
+                    let Cooked { name, it, .. } =
+                        library.texture_from(&bytes, *role, (over, data.most_across(*image)))?;
 
                     let least_alpha = match role {
                         Role::Colour | Role::CutColour { .. } => it.least_alpha(),

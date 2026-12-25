@@ -22,10 +22,12 @@ use crate::{
     dds,
     error::{Error, Result},
     ktx2::{self, Held},
-    picture::{Coloured, Picture, decoded},
+    picture::{Coloured, Picture, decoded, size_of_a_picture},
     stored::Kind,
 };
 
+const ACROSS_AND_DOWN_IN_A_DDS: [usize; 2] = [16, 12];
+const ACROSS_AND_DOWN_IN_A_KTX2: [usize; 2] = [20, 24];
 const LEVELS_AT_ONCE: usize = 1 << 12;
 const LEAST_WEIGHT_OF_A_TEXEL: f32 = 1e-3;
 
@@ -469,6 +471,27 @@ pub(crate) fn is_in_blocks(bytes: &[u8]) -> bool {
     dds::is_dds(bytes) || ktx2::is_ktx2(bytes) && ktx2::holds_blocks(bytes)
 }
 
+fn number_at(bytes: &[u8], at: usize) -> Option<u32> {
+    bytes
+        .get(at..)?
+        .first_chunk::<4>()
+        .map(|number| u32::from_le_bytes(*number))
+}
+
+pub(crate) fn longest_side_of(bytes: &[u8]) -> Option<u32> {
+    let [across, down] = if dds::is_dds(bytes) {
+        ACROSS_AND_DOWN_IN_A_DDS
+    } else if ktx2::is_ktx2(bytes) {
+        ACROSS_AND_DOWN_IN_A_KTX2
+    } else {
+        let [width, height] = size_of_a_picture(bytes).ok()?;
+
+        return Some(width.max(height));
+    };
+
+    Some(number_at(bytes, across)?.max(number_at(bytes, down)?))
+}
+
 fn pictured(bytes: &[u8], tags: Tags) -> Result<Coloured> {
     match tags {
         Tags::PassedOver => Ok(Coloured {
@@ -573,6 +596,28 @@ impl Texture {
                 Self { colours, ..cooked }
             }
         })
+    }
+
+    pub(crate) fn held_to(self, most: u32, role: Role) -> Self {
+        let has_too_few_levels = {
+            let coarsest = self.levels.len().saturating_sub(1) as u32;
+            let (width, height) = Coding::level_of(self.width, self.height, coarsest);
+
+            width.max(height) > most
+        };
+
+        let whole = if has_too_few_levels
+            && let Some(Coloured { picture, colours }) = self.unfolded_for(role)
+        {
+            Self {
+                colours,
+                ..cooked(&picture, role, u32::MAX, None)
+            }
+        } else {
+            self
+        };
+
+        whole.since(Since::SidesOf(most)).into()
     }
 
     pub fn packed(&self) -> Vec<u8> {

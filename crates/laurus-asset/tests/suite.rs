@@ -4,6 +4,7 @@ mod dialling;
 mod dressing;
 mod fbx;
 mod folding;
+mod holding;
 mod importing;
 mod instancing;
 mod leveling;

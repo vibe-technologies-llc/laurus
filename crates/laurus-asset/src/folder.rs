@@ -7,11 +7,13 @@ use std::{
 use crate::{
     error::{Error, Result, Unsupported},
     stored::read_whole,
+    tailored::Tailored,
 };
 
 pub const MOST_BYTES: u64 = 4 << 30;
 pub const INLINE: &str = "data:";
 const INLINE_CODING: &str = ";base64,";
+const SAID_OF_A_SIDE: &[u8] = b"most across";
 
 pub struct Folder {
     path: PathBuf,
@@ -80,6 +82,14 @@ pub fn length_and_time_of(file: &Path) -> Vec<u8> {
     [&held.len().to_le_bytes()[..], &changed.to_le_bytes()[..]].concat()
 }
 
+pub fn what_is_asked_of(picture: &Path) -> Vec<u8> {
+    Tailored::of(picture)
+        .most_across
+        .map_or_else(Vec::new, |most| {
+            [SAID_OF_A_SIDE, &most.to_le_bytes()].concat()
+        })
+}
+
 impl Folder {
     pub fn holding(file: &Path) -> Self {
         Self {
@@ -111,6 +121,7 @@ impl Folder {
 
         if let Ok(path) = self.inside(link) {
             stamp.extend(length_and_time_of(&path));
+            stamp.extend(what_is_asked_of(&path));
         }
 
         stamp

@@ -7,13 +7,14 @@ use crate::{
     brought::drawn::Drawn,
     error::{Error, Part, Result, Unsupported},
     files,
-    folder::Folder,
+    folder::{Folder, INLINE},
     gltf::{
         document::{Document, Sparse, Squeezing},
         folded::{Column, promised_by, unfolded},
         squeezed::Squeezed,
     },
     stored::read_whole,
+    tailored::Tailored,
 };
 
 const STARTS_A_CONTAINER: &[u8] = b"glTF";
@@ -395,6 +396,22 @@ impl<'a> Data<'a> {
             (Some(link), _) => folder.fetched(link),
             (None, Some(view)) => self.view(view).map(|(bytes, _)| bytes.to_vec()),
             (None, None) => Err(missing()),
+        }
+    }
+
+    pub fn most_across(&self, index: usize) -> Option<u32> {
+        match self.pictures {
+            Pictures::Told(drawn) => drawn.get(index)?.most_across(),
+
+            Pictures::LinkedFrom(folder) => {
+                let link = self.document.images.get(index)?.uri.as_ref()?;
+
+                if link.starts_with(INLINE) {
+                    return None;
+                }
+
+                Tailored::of(&folder.inside(link).ok()?).most_across
+            }
         }
     }
 

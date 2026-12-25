@@ -9,6 +9,7 @@ use crate::{
     folder::MOST_BYTES,
     picture::{Picture, as_png, decoded, is_a_plain_picture},
     stored::read_whole,
+    tailored::Tailored,
 };
 
 const WHOLE: u8 = 255;
@@ -81,6 +82,13 @@ impl Source {
         match self {
             Self::File(path) => read_whole(path, MOST_BYTES),
             Self::Within(bytes) => Ok(bytes.to_vec()),
+        }
+    }
+
+    fn most_across(&self) -> Option<u32> {
+        match self {
+            Self::File(path) => Tailored::of(path).most_across,
+            Self::Within(_) => None,
         }
     }
 
@@ -278,6 +286,27 @@ fn leaning(heights: &Picture) -> Picture {
 }
 
 impl Drawn {
+    pub fn most_across(&self) -> Option<u32> {
+        let sources: Vec<&Source> = match self {
+            Self::AsItIs(source) | Self::ReliefOfEitherKind(source) => vec![source],
+
+            Self::Finish { rough, metal } => [rough, metal]
+                .into_iter()
+                .flatten()
+                .map(|channel| &channel.source)
+                .collect(),
+
+            Self::CutOut { colour, covers } => colour.iter().chain([&covers.source]).collect(),
+        };
+
+        sources
+            .into_iter()
+            .map(Source::most_across)
+            .collect::<Option<Vec<u32>>>()?
+            .into_iter()
+            .max()
+    }
+
     pub fn bytes(&self) -> Result<Vec<u8>> {
         let _draws = span("draw what a material names");
 

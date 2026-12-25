@@ -15,7 +15,7 @@ use crate::{
     error::Result,
     fbx::{self, FbxSourced},
     files,
-    folder::length_and_time_of,
+    folder::{length_and_time_of, what_is_asked_of},
     gltf::{self, GltfSourced, data::Source},
     library::{Cooked, Library, shelf::MODELS},
     model::{
@@ -65,6 +65,7 @@ pub fn stamp_of(model: &Path, linked: &Path) -> Vec<u8> {
     let mut stamp = within.as_os_str().as_encoded_bytes().to_vec();
 
     stamp.extend(length_and_time_of(linked));
+    stamp.extend(what_is_asked_of(linked));
 
     stamp
 }
@@ -72,6 +73,7 @@ pub fn stamp_of(model: &Path, linked: &Path) -> Vec<u8> {
 fn whole(cooked: Cooked<Begun>) -> Cooked<Model> {
     let Cooked {
         name,
+        unheld,
         made,
         tidied,
         it,
@@ -79,6 +81,7 @@ fn whole(cooked: Cooked<Begun>) -> Cooked<Model> {
 
     Cooked {
         name,
+        unheld,
         made,
         tidied,
         it: it.model,

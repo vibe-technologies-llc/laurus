@@ -395,6 +395,14 @@ to the file itself.
   star alone, so its cost is a product of two lengths.
 - **What is amiss is kept, told and passed over** (`Rules::amiss`): an unknown key or a number out of range stays in the file as
   written when the editor writes it again, and the other rules hold. A file that is not one at all is refused.
+- **A picture is held to a side by leaving out its finest levels** (`Texture::held_to`), made as for the whole one: halved in linear
+  light, coverage and roughness as ever, a power of two staying one. Blocks that come without a level that fits are unfolded.
+- The side is in the name only where a picture is wider (`name_held_to` over the name it has without), so nothing else is cooked again.
+  A model's linked pictures bring it into its own name (`what_is_asked_of`); one drawn out of several is held only where all are.
+- **It is left alone where texels are counted**: sheets and tilesets (`Cells` but `Whole`), Aseprite, heights and holes, skies, and
+  pictures of the interface, which are not cooked.
+- A pack holds a held picture under the name it has without a rule (`Cooked::unheld`), beside its source, so a game finds it with no rule
+  at hand; a project that takes the pack in reads the side back from it (`Library::most_across`).
 - `Around` remembers the folders it looked in and is made anew for each look around; a broken file is logged once.
 
 ## Packs

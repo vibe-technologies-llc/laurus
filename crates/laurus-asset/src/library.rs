@@ -18,7 +18,7 @@ use crate::{
     along::{Draws, Part},
     aseprite::Film,
     breaking::{Cutting, chipped},
-    cells::{ReadAs, Tags},
+    cells::{Cells, ReadAs, Tags},
     error::{Error, Result},
     files,
     library::shelf::{
@@ -31,7 +31,8 @@ use crate::{
     },
     panorama::{Panorama, SkyLevels, sky_shown_in_srgb},
     picture::{Picture, as_png, decoded, misread_of},
-    texture::{Bumps, Levels, Over, Role, Since, Texture},
+    tailored::Tailored,
+    texture::{Bumps, Levels, Over, Role, Since, Texture, longest_side_of},
     tidied::Tidied,
     worked::SurfaceWorked,
 };
@@ -84,6 +85,7 @@ pub enum Made {
 #[derive(Debug)]
 pub struct Cooked<T> {
     pub name: [u8; BYTES_OF_A_NAME],
+    pub unheld: Option<[u8; BYTES_OF_A_NAME]>,
     pub made: Made,
     pub tidied: Option<Tidied>,
     pub it: T,
@@ -93,6 +95,7 @@ impl<T> Cooked<T> {
     const fn before(name: [u8; BYTES_OF_A_NAME], it: T) -> Self {
         Self {
             name,
+            unheld: None,
             made: Made::Before,
             tidied: None,
             it,
@@ -241,10 +244,31 @@ fn source_no_larger_than(most: u64, path: &Path) -> Result<Vec<u8>> {
     files::read(path).map_err(reading)
 }
 
-fn cooked_texture(source: &[u8], read_as: ReadAs, over: Option<Over<'_>>) -> Result<Texture> {
+fn name_held_to(as_it_is: &[u8; BYTES_OF_A_NAME], most: u32) -> [u8; BYTES_OF_A_NAME] {
+    named(
+        b"texture held to a side",
+        TEXTURES_COOKED_AS,
+        &[&most.to_le_bytes(), as_it_is],
+    )
+}
+
+fn is_wider_than(source: &[u8], most: u32) -> bool {
+    longest_side_of(source).is_none_or(|side| side > most)
+}
+
+fn cooked_texture(
+    source: &[u8],
+    read_as: ReadAs,
+    (over, most): (Option<Over<'_>>, Option<u32>),
+) -> Result<Texture> {
     let _cooks = span("cook a texture");
 
-    Texture::from_source_over(source, read_as, over)
+    let texture = Texture::from_source_over(source, read_as, over)?;
+
+    Ok(match most {
+        Some(most) => texture.held_to(most, read_as.role),
+        None => texture,
+    })
 }
 
 fn begun_on_a_shelf(path: &Path, how_far: Option<HowFar<'_>>) -> Result<Begun> {
@@ -420,6 +444,7 @@ impl Library {
 
         Ok(Cooked {
             name,
+            unheld: None,
             made: Made::JustNow,
             tidied: None,
             it,
@@ -488,6 +513,7 @@ impl Library {
 
         Ok(Cooked {
             name,
+            unheld: None,
             made: Made::JustNow,
             tidied: None,
             it,
@@ -525,6 +551,7 @@ impl Library {
 
         Ok(Cooked {
             name,
+            unheld: None,
             made: Made::JustNow,
             tidied: None,
             it,
@@ -534,6 +561,7 @@ impl Library {
     pub fn picture(&self, path: &Path, read_as: impl Into<ReadAs>) -> Result<Cooked<Texture>> {
         let Cooked {
             name,
+            unheld,
             made,
             tidied,
             it,
@@ -541,6 +569,7 @@ impl Library {
 
         Ok(Cooked {
             name,
+            unheld,
             made,
             tidied,
             it: it.into(),
@@ -577,6 +606,7 @@ impl Library {
 
         Ok(Cooked {
             name,
+            unheld: None,
             made: Made::JustNow,
             tidied: None,
             it: it.since(since),
@@ -607,6 +637,30 @@ impl Library {
         self.levels_cooked_of(path, Role::RoughnessAndMetalness.into(), Some(over), since)
     }
 
+    fn most_across(
+        &self,
+        path: &Path,
+        (source, read_as): (&[u8], ReadAs),
+        name: &[u8; BYTES_OF_A_NAME],
+    ) -> Option<u32> {
+        if read_as.cells != Cells::Whole {
+            return None;
+        }
+
+        let asked = match self.of_the_pack_around(path) {
+            Some(packed) if packed.folder == self.folder => None,
+
+            Some(packed) => packed
+                .picture_since(name, Since::Level(u32::MAX))
+                .ok()
+                .map(|levels| levels.width.max(levels.height)),
+
+            None => Tailored::of(path).most_across,
+        };
+
+        asked.filter(|most| is_wider_than(source, *most))
+    }
+
     fn levels_cooked_of(
         &self,
         path: &Path,
@@ -615,10 +669,18 @@ impl Library {
         since: Since,
     ) -> Result<Cooked<Levels>> {
         let source = source_of_a_picture(path)?;
-        let name = name_of_a_texture(&source, read_as, over);
+        let as_it_is = name_of_a_texture(&source, read_as, over);
+
+        let most = self.most_across(path, (&source, read_as), &as_it_is);
+        let name = most.map_or(as_it_is, |most| name_held_to(&as_it_is, most));
+
+        let told = |cooked| Cooked {
+            unheld: most.map(|_| as_it_is),
+            ..cooked
+        };
 
         if let Ok(it) = self.picture_since(&name, since) {
-            return Ok(Cooked::before(name, it));
+            return Ok(told(Cooked::before(name, it)));
         }
 
         let cooked = match self.texture(&name) {
@@ -626,6 +688,7 @@ impl Library {
 
             Err(_) => Cooked {
                 name,
+                unheld: None,
                 made: Made::JustNow,
                 tidied: None,
                 it: {
@@ -639,7 +702,7 @@ impl Library {
                         );
                     }
 
-                    cooked_texture(&source, read_as, over)?
+                    cooked_texture(&source, read_as, (over, most))?
                 },
             },
         };
@@ -648,19 +711,20 @@ impl Library {
             PICTURES.keeps(&self.path_of_picture(&name), &cooked.it.packed())?;
         }
 
-        Ok(Cooked {
+        Ok(told(Cooked {
             name,
+            unheld: None,
             made: cooked.made,
             tidied: None,
             it: cooked.it.since(since),
-        })
+        }))
     }
 
     pub(crate) fn texture_from(
         &self,
         source: &[u8],
         role: Role,
-        over: Option<Over<'_>>,
+        (over, most): (Option<Over<'_>>, Option<u32>),
     ) -> Result<Cooked<Texture>> {
         self.wanted.still()?;
 
@@ -668,18 +732,21 @@ impl Library {
             tags: Tags::PassedOver,
             ..role.into()
         };
-        let name = name_of_a_texture(source, read_as, over);
+        let most = most.filter(|most| is_wider_than(source, *most));
+        let as_it_is = name_of_a_texture(source, read_as, over);
+        let name = most.map_or(as_it_is, |most| name_held_to(&as_it_is, most));
 
         if let Ok(it) = self.texture(&name) {
             return Ok(Cooked::before(name, it));
         }
 
-        let it = cooked_texture(source, read_as, over)?;
+        let it = cooked_texture(source, read_as, (over, most))?;
 
         TEXTURES.keeps(&self.path_of_texture(&name), &it.packed())?;
 
         Ok(Cooked {
             name,
+            unheld: None,
             made: Made::JustNow,
             tidied: None,
             it,
@@ -722,6 +789,7 @@ impl Library {
 
         Ok(Cooked {
             name,
+            unheld: None,
             made: Made::JustNow,
             tidied: Some(tidied),
             it,
