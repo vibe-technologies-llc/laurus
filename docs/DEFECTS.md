@@ -37,8 +37,5 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Animation
 
-- [S] **A clip a script writes under a graph is taken by frames** (`motion.md`): the `clip` of a `state` or a graph a script sets, and `motion.next`, are obeyed by the frame and not by the step, so when they begin differs between frame rates.
-- [S] **A frame on the very end of a loop shows its last pose or its first** (`motion.md`): which one depends on how the time was rounded.
-- [S] **A walker drifts by the frame rate after a landing that ends early** (`motion.md`, *Landing on a place*): with `ends = 1.4` of a clip of 1.5 s it stops 0.19 m from the place at 144 frames a second and 0.22 m at 30, since what it is
-  to walk is written by the frame.
-- [S] **A fade begun within a fade leaves the older one standing for that frame** (`motion.md`): the share of the older way does not go on until the next, in the pose and in how far a body is carried.
+- [S] **What of motion still goes by the frame** (`motion.md`, *Still by the frame*): `seconds`, `pace` or `plays` written without a clip, `plays` of a `state` and `clip` of a `gait` rewritten under a figure, acts of cutscenes, and the walk of a walker that no landing leads or whose clips fade or blend, so when each begins or how far it goes differs
+  a little between frame rates.
