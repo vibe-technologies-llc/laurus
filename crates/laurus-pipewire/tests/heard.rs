@@ -43,6 +43,7 @@ fn a_tone_from(desk: &mut Desk, toward: DVec3) {
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
+        faces: None,
     });
 
     desk.begin(&tone, 0.0, true, heard).expect("a voice");

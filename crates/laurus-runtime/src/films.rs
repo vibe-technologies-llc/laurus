@@ -440,6 +440,7 @@ fn heard_everywhere(wanted: &Wanted, ears: &Ears) -> Sounding {
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
+        faces: None,
     }
 }
 

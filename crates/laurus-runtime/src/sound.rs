@@ -16,11 +16,11 @@ use bevy_ecs::{
     query::{Has, With, Without},
     world::World,
 };
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_asset::files;
 use laurus_audio::{
-    Bands, Bent, Desk, Ears, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored, Mouthing,
-    Piece, Sounding, VoiceId,
+    Bands, Bent, Desk, Ears, Faces, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored,
+    Mouthing, Piece, Sounding, VoiceId,
 };
 use laurus_core::span;
 use laurus_interface::Language;
@@ -95,6 +95,8 @@ laurus_scene::part! {
         stops_faded: bool = false, Kind::Flag, "Whether it stops once it has faded.";
         at_once: u32 = 0, Kind::number(0.0, 64.0, ""), "How many sounds of its file may be heard at once, counting this one, the loudest being heard; 0 sets no bound.";
         apart: f32 = 0.0, Kind::number(0.0, 60.0, "s"), "How many seconds have to pass since its file last began for it to begin; sooner, it does not.";
+        narrows_to: f32 = 360.0, Kind::number(0.0, 360.0, "°"), "How wide the cone ahead of its entity is, the way it looks, in which it is heard whole; 360 is all round.";
+        behind: f32 = 18.0, Kind::number(0.0, 60.0, "dB"), "How many decibels are lost right behind it, most of them from the high notes; nothing is lost within the cone ahead.";
     },
     shown: {
         "" [
@@ -126,6 +128,10 @@ laurus_scene::part! {
             everywhere as "Everywhere",
             everywhere_in as "Everywhere in",
             across as "Size" in 0.0 .. 10.0,
+        ]
+        "Facing" folded [
+            narrows_to as "Narrows to" in 0.0 .. 360.0,
+            behind as "Quieter behind" in 0.0 .. 40.0,
         ]
     }
 }
@@ -215,6 +221,7 @@ struct Wanted {
     said: Sound,
     sound: Sound,
     at: DVec3,
+    ahead: Vec3,
     sent: Option<f64>,
     passes: Bands,
     is_of_a_storm: bool,
@@ -234,6 +241,10 @@ pub struct OnASheet {
     pub of: Entity,
     pub sound: Sound,
     pub at: DVec3,
+}
+
+fn ahead_of(standing: &Standing) -> Vec3 {
+    standing.toward(Vec3::NEG_Z)
 }
 
 struct Asked<'a> {
@@ -653,7 +664,7 @@ impl Arriving {
     fn sounding(
         &mut self,
         sound: &Sound,
-        at: DVec3,
+        (at, ahead): (DVec3, Vec3),
         ears: &Ears,
         (carried, room): (Carried, Option<Room>),
         (sided, flooded): (Option<Sided>, &Flooded),
@@ -696,6 +707,7 @@ impl Arriving {
             sent,
             mirrored: self.mirrored,
             parted: self.sided.map(|sided| flooded.parts(sided)),
+            faces: Faces::of(ahead, sound.narrows_to, sound.behind),
         }
     }
 }
@@ -1426,7 +1438,7 @@ impl Sounds {
         let mut sounding =
             world.query_filtered::<(Entity, &Sound, &Standing, Has<Engine>, Option<&SentTo>), Without<Storm>>();
 
-        let sounding: Vec<(Entity, Sound, DVec3, Option<f64>)> = sounding
+        let sounding: Vec<(Entity, Sound, Standing, Option<f64>)> = sounding
             .iter(world)
             .filter(|(_, sound, _, is_an_engine, _)| {
                 sound.plays && (*is_an_engine || !sound.file.is_empty())
@@ -1434,7 +1446,7 @@ impl Sounds {
             .map(|(of, sound, standing, _, sent)| {
                 let sent = sent.map(|SentTo(seconds)| *seconds);
 
-                (of, sound.clone(), standing.at, sent)
+                (of, sound.clone(), *standing, sent)
             })
             .collect();
 
@@ -1442,7 +1454,8 @@ impl Sounds {
 
         sounding
             .into_iter()
-            .map(|(of, said, at, sent)| {
+            .map(|(of, said, standing, sent)| {
+                let (at, ahead) = (standing.at, ahead_of(&standing));
                 let by = whose_turn(world, of, &said);
 
                 let Some(seconds) = sent else {
@@ -1452,6 +1465,7 @@ impl Sounds {
                         by,
                         said,
                         at,
+                        ahead,
                         sent,
                         passes: Bands::OPEN,
                         is_of_a_storm: false,
@@ -1467,6 +1481,7 @@ impl Sounds {
                     sent: Some(cued.seconds * f64::from(cued.sound.pitch)),
                     sound: cued.sound,
                     at,
+                    ahead,
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
                     rings_on: false,
@@ -1503,12 +1518,15 @@ impl Sounds {
                 };
                 let by = whose_turn(world, *of, &said);
 
+                let standing = world.get::<Standing>(*of)?;
+
                 Some(Wanted {
                     of: *of,
                     sound: said.as_heard(&by, &playing.file),
                     by,
                     said,
-                    at: world.get::<Standing>(*of)?.at,
+                    at: standing.at,
+                    ahead: ahead_of(standing),
                     sent: None,
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
@@ -1719,6 +1737,7 @@ impl Sounds {
                     by,
                     said,
                     at,
+                    ahead: Vec3::ZERO,
                     sent: strikes.map(|thunder| thunder.since),
                     passes,
                     is_of_a_storm: true,
@@ -1777,6 +1796,7 @@ impl Sounds {
                     said: cued.said.clone(),
                     sound: cued.sound.clone(),
                     at: cued.at,
+                    ahead: world.get::<Standing>(cued.of).map_or(Vec3::ZERO, ahead_of),
                     sent: has_strayed.then_some(seconds),
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
@@ -2092,7 +2112,7 @@ impl Sounds {
 
             let arrives = playing.arriving.sounding(
                 sound,
-                *at,
+                (*at, one.ahead),
                 ears,
                 (carried, room),
                 (sided, &flooded),
@@ -2338,7 +2358,7 @@ impl Sounds {
                 let arriving = self.from_sheets.entry(sheet.of).or_default();
                 let sounding = arriving.sounding(
                     &sheet.sound,
-                    sheet.at,
+                    (sheet.at, Vec3::ZERO),
                     ears,
                     (carried, room),
                     (sided, &flooded),

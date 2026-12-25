@@ -4,6 +4,7 @@ mod desk;
 mod echo;
 mod envelope;
 mod error;
+mod faces;
 mod fade;
 mod flow;
 #[cfg(test)]
@@ -40,6 +41,7 @@ pub use crate::{
     desk::{Desk, Piece, ScoreId, VoiceId, desk_and_mixer},
     envelope::Envelope,
     error::{Error, Result},
+    faces::Faces,
     fade::Fade,
     flow::{Opens, Reel},
     giving_way::{Group, MOST_GROUPS, Way, Ways},

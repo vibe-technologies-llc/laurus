@@ -1,6 +1,6 @@
 use glam::{DVec3, FloatExt, Vec3};
 
-use crate::{RATE, fade::Fade, giving_way::Group, head::Posed};
+use crate::{RATE, faces::Faces, fade::Fade, giving_way::Group, head::Posed};
 
 pub const CLOSEST: f32 = 0.25;
 pub const SOUND_GOES: f64 = 343.0;
@@ -22,6 +22,7 @@ pub struct Losses {
     pub by_distance: f32,
     pub by_what_lies_between: f32,
     pub by_the_waters_face: f32,
+    pub by_facing: f32,
     pub comes_round: bool,
 }
 
@@ -80,6 +81,7 @@ pub struct Sounding {
     pub sent: f32,
     pub mirrored: [Option<Mirrored>; MOST_REFLECTIONS],
     pub parted: Option<Parted>,
+    pub faces: Option<Faces>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -200,6 +202,15 @@ impl Parted {
 
 fn decibels_lost_to(share: f32) -> f32 {
     (-DECIBELS_OF_TEN_TIMES * share.log10()).clamp(0.0, MOST_DECIBELS_TOLD_AS_LOST)
+}
+
+fn left_toward(ears: DVec3, from: DVec3, image: DVec3) -> Vec3 {
+    let facing = (from - image).normalize_or_zero();
+    let on_the_wall = from.midpoint(image);
+
+    let mirrored_ears = ears - 2.0 * (ears - on_the_wall).dot(facing) * facing;
+
+    (mirrored_ears - from).as_vec3()
 }
 
 fn highest_heard(kept: Bands, over: f32) -> f32 {
@@ -338,6 +349,7 @@ impl Ears {
                         decibels_lost_to(sounding.passes.loudness())
                     },
                     by_the_waters_face: parted.decibels_lost(),
+                    by_facing: 0.0,
                     comes_round: false,
                 },
             };
@@ -356,7 +368,24 @@ impl Ears {
             (bent.kept.scaled(1.0 / way), to_the_edge)
         });
 
+        let open = straight.plus(round);
+        let faced = |share: Bands, round_by: DVec3| {
+            sounding.faces.map_or(share, |faces| {
+                let toward = (round_by - sounding.at).as_vec3();
+                let apart_from_it = (distance / around).min(1.0);
+
+                share.times(faces.kept_toward(toward, apart_from_it))
+            })
+        };
+        let straight = faced(straight, self.at);
+        let round = faced(round, sounding.bent.map_or(self.at, |bent| bent.round));
+
         let heard = straight.plus(round);
+        let lost_by_facing = if sounding.faces.is_some() && open.loudness() > LEAST_KEPT {
+            decibels_lost_to(heard.loudness() / open.loudness())
+        } else {
+            0.0
+        };
         let straight_share = straight.loudness() / heard.loudness().max(LEAST_KEPT);
         let toward = apart
             .normalize_or_zero()
@@ -382,10 +411,15 @@ impl Ears {
             spread: (1.0 - distance / around).clamp(0.0, 1.0),
             under_water: parted.ears_under,
             is_everywhere: false,
-            sent: loud * sounding.sent.max(0.0),
+            sent: loud * sounding.sent.max(0.0) * sounding.faces.map_or(1.0, Faces::kept_all_round),
             reflections: sounding.mirrored.map(|mirrored| {
                 mirrored.map_or_else(Reflection::default, |mirrored| {
-                    self.reflection(&mirrored, (loud, away), parted)
+                    let left = left_toward(self.at, sounding.at, mirrored.at);
+                    let kept = sounding.faces.map_or(mirrored.kept, |faces| {
+                        mirrored.kept.times(faces.kept_toward(left, 1.0))
+                    });
+
+                    self.reflection(&Mirrored { kept, ..mirrored }, (loud, away), parted)
                 })
             }),
             group: None,
@@ -393,8 +427,9 @@ impl Ears {
             fade: Fade::NONE,
             losses: Losses {
                 by_distance: DECIBELS_OF_TEN_TIMES * away.log10(),
-                by_what_lies_between: decibels_lost_to(heard.loudness() * away),
+                by_what_lies_between: decibels_lost_to(open.loudness() * away),
                 by_the_waters_face: parted.decibels_lost(),
+                by_facing: lost_by_facing,
                 comes_round: straight_share < 0.5 && sounding.bent.is_some(),
             },
         }
@@ -446,6 +481,7 @@ mod tests {
             sent: 0.0,
             mirrored: [None; MOST_REFLECTIONS],
             parted: None,
+            faces: None,
         }
     }
 

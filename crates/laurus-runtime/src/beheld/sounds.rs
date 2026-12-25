@@ -47,6 +47,7 @@ const AWAY: EngineWords = EngineWords::by("engine.making.heard.away");
 const LOST_BY_DISTANCE: EngineWords = EngineWords::by("engine.making.heard.lost-by-distance");
 const LOST_BETWEEN: EngineWords = EngineWords::by("engine.making.heard.lost-between");
 const LOST_AT_THE_FACE: EngineWords = EngineWords::by("engine.making.heard.lost-at-the-face");
+const LOST_BY_FACING: EngineWords = EngineWords::by("engine.making.heard.lost-by-facing");
 const ROUND_IT: EngineWords = EngineWords::by("engine.making.heard.round");
 const THROUGH: EngineWords = EngineWords::by("engine.making.heard.through");
 const MET: EngineWords = EngineWords::by("engine.making.heard.met");
@@ -220,6 +221,7 @@ pub fn said_of_a_sound(speech: &Speech, row: &HeardSound) -> String {
             (LOST_BY_DISTANCE, losses.by_distance),
             (LOST_BETWEEN, losses.by_what_lies_between),
             (LOST_AT_THE_FACE, losses.by_the_waters_face),
+            (LOST_BY_FACING, losses.by_facing),
         ];
 
         said.extend(

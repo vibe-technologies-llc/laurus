@@ -43,6 +43,7 @@ fn everywhere() -> Heard {
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
+        faces: None,
     })
 }
 

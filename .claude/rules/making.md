@@ -94,6 +94,7 @@ thing is, a console, and a deliberately bad network (`net.md`).
   always kept (`Ended`).
 - **One reason each, the first that shut it off** (`WhyNot`, one variant a cause in the code). A new way for a sound to
   go unheard takes a variant, its words and a scene that brings it about.
+- **Losses are told apart**: distance, what lies between, the water's face and facing away (`Losses`).
 - **Decibels are the sound's own as handed over**: what the mixer does after (making way, a treated group, rooms,
   echoes, the limiter) is not counted.
 - **With no sink all is told as with one**, save that no voice is ever wanting.

@@ -124,6 +124,17 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
 - 64 sounds cost about 1.5 ms of a core a frame among solid houses (`what_many_sounds_in_a_town_cost_a_frame`). Sounds not
   among the loudest are retraced every fourth frame.
 
+## A sound that faces a way
+
+- **`narrows_to` and `behind`** (`Faces`): heard whole in a cone ahead, -Z as walkers and cameras look, then quieter by a
+  smooth step to `behind` decibels right behind. 360 degrees or nothing lost is no facing at all, to the sample.
+- **The loss falls most on the highs** (`OF_THE_LOSS`: all of it, 0.6 of it in the mids, 0.15 in the lows), in decibels, so
+  what is behind is duller as well as quieter. `Losses::by_facing` tells it.
+- **The way the sound left counts**: to the ears, to the edge it bends round, to the wall an echo comes off. The room is
+  sent the mean of the whole ball (`kept_all_round`), so one facing away is still heard by its room.
+- Within `across` the loss fades out, or passing through a sound would jump. The mixer's own slews glide a turn.
+- Everywhere sounds, storms and films face no way, and minds hear alike all round.
+
 ## Ears under water
 
 Ears and source are each in air or water; both in air is the samples unchanged.
