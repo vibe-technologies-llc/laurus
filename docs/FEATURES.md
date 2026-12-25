@@ -425,7 +425,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   pictures and driven by tests, and no one has worked in it.
 - [M] **Prefabs worked with where they stand** (`editor.md`, `scene.md`): the inspector says which file something is from and no more. Left: opening it, showing what differs from it and taking that back a field at a time, writing what differs into the prefab, and
   parting from it for good, one deed each.
-- [M] **A game held still, and led on by a step** (`editor.md`): F5 plays and stops, and only a mark in a script holds. Left: a pause, one step at a time, and what a script's variables come to shown beside the entity while it plays.
+- [S] **Holding a game still, tried on a card** (`editor.md`): made with none at hand, so the tests of `editor/tests/held.rs` that need one never ran. Left: those run; the two buttons in a narrow window, the variables in the inspector, orbiting and flying while held, and what is heard as it is held, stepped and let go; several at play stepped together; and leaving the game's eye by keys alone.
 - [S] **What is hidden or held in the tree, further** (`editor.md`, *Snap steps, and what is hidden or held*): something held is still sculpted, painted, posed and reshaped by its corners, and a hidden block still shows its holds; a material let go through
   something held lies on every slot of the model behind; and the hub's picture of a project leaves out what is hidden.
 - [M] **What is solid seen while a game plays** (`making.md`, `physics.md`): *Solids and joints* is off in play, and `--shows` has no such thing, so why someone is caught on a door is guessed. Drawn as `navigation` is, for whoever makes the game.
