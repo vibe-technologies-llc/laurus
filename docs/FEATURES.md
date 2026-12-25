@@ -287,10 +287,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scripts
 
-- [S] **Where the pointer is, and what lies under it** (`script.md`, `interface.md`): a script hears how far the pointer went and not where it stands, so nothing in the world is chosen, aimed at or ordered about with a mouse. Left: where it is on the
-  screen, the ray that leaves the eye through a point of the screen, and where on the screen a place of the world is seen. `Pointing` and the view know all three, and tapes hold the first.
-- [S] **A view chosen by a script** (`script.md`, `scene.md`): only a `person` and a shot of a cutscene say which `view` is looked through, so a security camera, a scope or a map seen from above asks for a cutscene. Left: a verb that looks through one, going over in a cut
-  or over some seconds, and one that says which it is.
 - [S] **Entities asked for by what they are called together** (`script.md`, `scene.md`): `find` knows one id and `all_with` one part. Left: a part of names, as *flammable* or *checkpoint*, all that have one asked for, and the editor's search over the tree hearing them.
 - [M] **Tables of a project read by scripts** (`script.md`, `scene.md`): waves, prices and recipes are written into scripts, since no script reads a file. Left: a TOML file beside the scene read as a table, bounded, followed as it changes, packed by an export and told by `check` as what
   scripts name is, and a target for broken input.
