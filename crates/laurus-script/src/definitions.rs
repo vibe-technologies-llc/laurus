@@ -68,7 +68,7 @@ fn held(field: &Field) -> &'static str {
     match field.kind {
         Kind::Flag => "bool",
         Kind::Number { .. } => "float",
-        Kind::Place | Kind::Size | Kind::Colour | Kind::Channels { .. } => "vector",
+        Kind::Place | Kind::Turn | Kind::Size | Kind::Colour | Kind::Channels { .. } => "vector",
 
         Kind::Text | Kind::Entity | Kind::Entities | Kind::Keys | Kind::Files | Kind::OneOf(_) => {
             "String"

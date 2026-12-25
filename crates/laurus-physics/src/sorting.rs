@@ -15,6 +15,7 @@ use crate::{
     breaking::Shard,
     form::{Cast, Form, Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
+    heavy::as_said_of_a_ball,
     kept::without_what_is_kept,
     outline::Outline,
     parts::{Body, Shape, Solid, Walker},
@@ -890,6 +891,13 @@ impl Sorting<'_, '_, '_> {
     }
 
     pub fn weighed(&mut self, body: RigidBodyHandle, as_written: &Body) {
+        self.physics.weighs_as_its_solids_do(body);
+        self.weighs_its_solids(body, as_written);
+        self.physics.weighs_as_said(body, as_written);
+    }
+
+    fn weighs_its_solids(&mut self, body: RigidBodyHandle, as_written: &Body) {
+        let is_in_a_plane = self.physics.plane.is_some();
         let world = &mut self.physics.world;
         let Some(body) = world.bodies.get_mut(body) else {
             return;
@@ -914,8 +922,10 @@ impl Sorting<'_, '_, '_> {
             let density =
                 kilograms / (4.0 / 3.0 * std::f64::consts::PI * A_BALL_OF_NOTHING_ELSE.powi(3));
 
+            let ball = MassProperties::from_ball(density, A_BALL_OF_NOTHING_ELSE);
+
             body.set_additional_mass_properties(
-                MassProperties::from_ball(density, A_BALL_OF_NOTHING_ELSE),
+                as_said_of_a_ball(ball, as_written, is_in_a_plane),
                 true,
             );
         } else {

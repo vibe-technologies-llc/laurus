@@ -28,6 +28,7 @@ pub enum Kind {
         unit: &'static str,
     },
     Place,
+    Turn,
     Size,
     Colour,
     Channels {
@@ -72,6 +73,7 @@ pub enum Refused {
 const NOTHING: &str = "nothing";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
+const HALF_A_TURN: f64 = 180.0;
 pub const MOST_NAMES: usize = 16;
 pub const LONGEST_A_NAME: usize = 64;
 
@@ -95,6 +97,7 @@ impl Kind {
             }
 
             (Self::Place, Value::Three(said)) => three(said, -FARTHEST, FARTHEST),
+            (Self::Turn, Value::Three(said)) => three(said, -HALF_A_TURN, HALF_A_TURN),
             (Self::Size, Value::Three(said)) => three(said, THINNEST, FARTHEST),
             (Self::Colour, Value::Three(said)) => three(said, 0.0, 1.0),
             (Self::Channels { least, most }, Value::Three(said)) => three(said, least, most),
@@ -111,6 +114,8 @@ impl Kind {
             }
 
             (Self::Place, Value::Three(three)) => three.iter().all(|part| part.abs() <= FARTHEST),
+
+            (Self::Turn, Value::Three(three)) => three.iter().all(|part| part.abs() <= HALF_A_TURN),
 
             (Self::Size, Value::Three(three)) => three
                 .iter()
@@ -173,6 +178,11 @@ impl fmt::Display for Kind {
 
             Self::Number { least, most, unit } => write!(formatter, "{least} to {most} {unit}"),
             Self::Place => formatter.write_str("three numbers, in metres"),
+
+            Self::Turn => {
+                formatter.write_str("three numbers, for bearing, pitch and roll, in degrees")
+            }
+
             Self::Size => formatter.write_str("three lengths, in metres"),
             Self::Colour => formatter.write_str("three numbers from 0 to 1"),
 

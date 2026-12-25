@@ -83,6 +83,8 @@ laurus_scene::part! {
         blown: f32 = 0.0, Kind::number(0.0, 100.0, "×"), "How much of the scene's wind it catches: 1 is what a blunt thing of its size does, more what is spread as a sail, and 0 none.";
         kept_from_moving: String = NO_AXIS.to_owned(), Kind::OneOf(&SETS_OF_AXES), "Which of the world's axes a loose body does not move along.";
         kept_from_turning: String = NO_AXIS.to_owned(), Kind::OneOf(&SETS_OF_AXES), "Which of the world's axes a loose body does not turn about.";
+        heavy_at: Option<[f32; 3]> = None, Kind::Place, "Where the middle of its mass lies, in metres from its place in its own axes; nothing is where its solids have it.";
+        hard_to_turn: f32 = 1.0, Kind::number(0.01, 100.0, "×"), "How many times as hard to turn it is as its solids make it.";
     },
     shown: {
         "" [
@@ -92,6 +94,10 @@ laurus_scene::part! {
             drag in 0.0 .. 5.0,
             spin_drag as "Spin drag" in 0.0 .. 5.0,
             blown as "Caught by wind" in 0.0 .. 4.0,
+        ]
+        "Balance" [
+            heavy_at as "Heavy at",
+            hard_to_turn as "Hard to turn" in 0.1 .. 10.0,
         ]
         "Kept still" [
             kept_from_moving as "Moving along",

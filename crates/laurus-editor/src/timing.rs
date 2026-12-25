@@ -439,6 +439,7 @@ pub const fn can_be_keyed(kind: Kind) -> bool {
         Kind::Flag
             | Kind::Number { .. }
             | Kind::Place
+            | Kind::Turn
             | Kind::Size
             | Kind::Colour
             | Kind::Channels { .. }

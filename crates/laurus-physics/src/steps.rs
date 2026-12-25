@@ -519,7 +519,11 @@ pub fn bodies_move(
     let (heard, events) = Heard::listening(&physics, seconds);
 
     physics.world.integration_parameters.dt = seconds;
+
+    let drawn = physics.draws_what_swings(seconds);
+
     physics.goes_a_step(&kept_apart, &heard);
+    physics.draws_no_longer(drawn);
     physics.is_pressed_no_longer();
     physics.sleeps_as_lightly_as_ever();
 

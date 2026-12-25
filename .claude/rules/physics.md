@@ -35,6 +35,20 @@ paths:
   (`sound.md`).
 - A `walker` stands on its place and is no `solid`.
 
+## Where a body is heavy
+
+`body.heavy_at` says where the middle of its mass lies, in metres in its own axes from its place, and `hard_to_turn` how many
+times as hard to turn it is as its solids make it (`heavy.rs`). The mass stays. With `heavy_at`, the inertia is that of the
+solids about their own middle, borne at the said one. Pieces broken off inherit neither.
+
+- **Said in the colliders' own mass properties**, each at the one point with its share of the inertia, so rapier's sum is what
+  was said and everything that reads its middle of mass (water, wind, boats, hanging, `keeps`) reads the said one. What they
+  were is remembered and put back before each weighing.
+- **A change wakes the body and marks its colliders moved in it**: rapier recycles contacts, arms and all, past a change of
+  mass alone, and a sleeper whose weight had moved stood where it was.
+- In a flat scene the depth of `heavy_at` is dropped.
+- A rope and a spring go to the body's place, not to its middle of mass, so neither moves them.
+
 ## Kept still
 
 A loose `body` may be `kept_from_moving` along, and `kept_from_turning` about, any of the world's axes (`none` to `xyz`).
@@ -205,6 +219,12 @@ body = {}
 - **How far a hinge or rail stands (`measure_of`) is read from the parts**, in degrees or metres from the zero the limits and the
   rest are said from, so it is there before the first step and for sleepers; with nothing below, from the joint as made.
   Speed is from `Moving`.
+- A socket `rests_at` a bearing, pitch and roll, said as a `turn` in `place` is and measured from the joint, with `pull` and
+  `slowed` as above; nothing leaves it free. A script moving it drives it.
+- **A socket is drawn by a torque of our own, not a motor** (`swung.rs`): rapier has no motor for the two coupled axes of a
+  cone. It is a force held over the step (`add_torque`, taken back after), so a sag under weight is exact and nothing creeps;
+  it brakes by the share of the speed that stops at its rest in whole steps, by the inertia of both ends about the joint, and
+  never pulls harder than a step can follow. Limits outdo it.
 - **The motor has the last word**: any `strength` disables the closer. Limits outdo both, and a rest past one presses on the
   stop. A closer goes the shorter way round.
 - **Closed or driven joints sleep only when truly still** (`resting.rs`; rapier's 0.1 m/s left doors ajar). `sleeps_below` only
@@ -213,8 +233,11 @@ body = {}
 - A socket `leans` (a true cone, two coupled axes; per-axis limits are none) and `twists`, said from the held's `place`. The
   cone's least is below zero, or hanging straight locks. Upside down twist and lean cannot be told apart, so give `leans` too.
 - A limit is met once passed, by a quarter step's turn. A joint with nothing below measures from how it was made.
-- A rope and a spring go from the joint to the middle of what hangs, the two still colliding; other joints' pairs do not. A
+- A rope and a spring go from the joint to the place of what hangs, the two still colliding; other joints' pairs do not. A
   `cable` only draws it (`ropes.md`).
+- A spring's `shortest` and `longest` are a second joint beside it (`stopped.rs`), a limit along the line between its ends that
+  is aimed anew each step: rapier's limit on a distance has no least. Crossed, the two are sorted. One that has gone through its
+  shortest keeps its old aim, so it is pushed back the way it came.
 - `breaks_over` is newtons of pull, not twist. Broken is `is_broken` (saved, scripts mend it); `broke` is told.
 
 ## In a flat scene

@@ -1879,7 +1879,7 @@ fn unsaid(kind: Kind) -> Value {
         }
 
         Kind::Number { least, most, .. } => Value::Number(0.0_f64.clamp(least, most)),
-        Kind::Place => Value::Three([0.0; 3]),
+        Kind::Place | Kind::Turn => Value::Three([0.0; 3]),
         Kind::Size | Kind::Colour | Kind::Channels { .. } => Value::Three([1.0; 3]),
 
         Kind::Text | Kind::Files | Kind::Entity | Kind::Entities | Kind::Keys => {
@@ -1996,6 +1996,8 @@ struct Edited<'a> {
 
 const A_TOOL: &str = "a tool of one's own";
 const CHANNELS: [&str; 3] = ["Red", "Green", "Blue"];
+const TURNS: [&str; 3] = ["Bearing", "Pitch", "Roll"];
+const HALF_A_TURN: f64 = 180.0;
 
 fn from_zero_to(held: f64, [low, high]: [f64; 2]) -> [f32; 2] {
     let share = |of: f64| ((of - low) / (high - low)).clamp(0.0, 1.0) as f32;
@@ -2087,6 +2089,10 @@ impl Edited<'_> {
 
             (Kind::Place, Value::Three(held)) => {
                 three(ui, *held, [-FARTHEST, FARTHEST], (self.said, AXES)).map(Value::Three)
+            }
+
+            (Kind::Turn, Value::Three(held)) => {
+                three(ui, *held, [-HALF_A_TURN, HALF_A_TURN], (self.said, TURNS)).map(Value::Three)
             }
 
             (Kind::Size, Value::Three(held)) => {

@@ -1,4 +1,7 @@
-use std::{f64::consts::PI, mem};
+use std::{
+    f64::consts::{FRAC_PI_2, PI},
+    mem,
+};
 
 use bevy_ecs::{
     change_detection::{DetectChanges, Ref},
@@ -25,6 +28,8 @@ use crate::{
     motors::{Motor, Seeks},
     physics::{Embodied, Physics, Touches, turn_of, wide},
     plane::Plane,
+    stopped::stopping,
+    swung::{Swing, Swung},
 };
 
 const DEGREES: Kind = Kind::number(-180.0, 180.0, "°");
@@ -105,8 +110,24 @@ laurus_scene::part! {
     "socket" => Socket says "Holds what hangs from it to the body above it so that it swings every way, as a shoulder does." {
         leans: Option<f32> = None, DEGREES_EITHER_WAY, "How far it leans from its up, in degrees either way; nothing sets no limit.";
         twists: Option<f32> = None, DEGREES_EITHER_WAY, "How far it twists about its up, in degrees either way; nothing sets no limit.";
+        rests_at: Option<[f32; 3]> = None, Kind::Turn, "The bearing, pitch and roll it draws what hangs from it back to, in degrees; nothing leaves it where it is.";
+        pull: f32 = 50.0, NEWTON_METRES, "How hard it is drawn to its rest a quarter turn away, in newton metres.";
+        slowed: f32 = 1.0, Kind::number(0.0, 100.0, ""), "How much it is held back from swinging past its rest: 1 stops it there, below it swings through and above it creeps.";
         breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
         is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
+    },
+    shown: {
+        "Limits" [
+            leans,
+            twists,
+            breaks_over as "Breaks over",
+            is_broken as "Is broken",
+        ]
+        "Rest" [
+            rests_at as "Rests at",
+            pull,
+            slowed in 0.0 .. 3.0,
+        ]
     }
 }
 
@@ -130,6 +151,8 @@ laurus_scene::part! {
         length: f32 = 1.0, METRES_LONG, "How long it is at rest, in metres.";
         stiffness: f32 = 1000.0, Kind::number(0.0, 1e12, "N/m"), "How hard it pushes back, in newtons a metre.";
         damping: f32 = 50.0, Kind::number(0.0, 1e12, "N·s/m"), "How hard it holds back its own going, in newton seconds a metre.";
+        shortest: Option<f32> = None, METRES_LONG, "The shortest it gets, in metres; nothing sets no limit.";
+        longest: Option<f32> = None, METRES_LONG, "The longest it gets, in metres; nothing sets no limit.";
         breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
         is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
@@ -163,6 +186,14 @@ pub trait Holds {
     fn motor(&self) -> Option<Motor> {
         None
     }
+
+    fn swing(&self) -> Option<Swing> {
+        None
+    }
+
+    fn stops(&self) -> Option<[f64; 2]> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,9 +208,16 @@ pub(crate) struct Made {
     pub joint: ImpulseJointHandle,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Fastened {
+    end: End,
+    joint: ImpulseJointHandle,
+    stop: Option<ImpulseJointHandle>,
+}
+
 #[derive(Default, Component)]
 #[component(on_discard = joints_are_let_go)]
-pub struct Jointed(Vec<(End, ImpulseJointHandle)>);
+pub struct Jointed(Vec<Fastened>);
 
 type Joints<'a> = (
     Entity,
@@ -216,11 +254,23 @@ impl Jointed {
     pub(crate) fn ends_of(&self, held: Held) -> Option<Made> {
         self.0
             .iter()
-            .find(|(end, _)| end.held == held)
-            .map(|(end, joint)| Made {
-                bodies: end.bodies,
-                joint: *joint,
+            .find(|fastened| fastened.end.held == held)
+            .map(|fastened| Made {
+                bodies: fastened.end.bodies,
+                joint: fastened.joint,
             })
+    }
+}
+
+impl Fastened {
+    fn handles(self) -> impl Iterator<Item = ImpulseJointHandle> {
+        [Some(self.joint), self.stop].into_iter().flatten()
+    }
+
+    fn is_let_go(self, physics: &mut Physics) {
+        for joint in self.handles() {
+            physics.lets_go_of(joint, self.end.bodies);
+        }
     }
 }
 
@@ -230,8 +280,8 @@ fn joints_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
         .map(|mut jointed| mem::take(&mut jointed.0));
 
     if let Some(mut physics) = world.get_resource_mut::<Physics>() {
-        for (end, joint) in held.into_iter().flatten() {
-            physics.lets_go_of(joint, end.bodies);
+        for fastened in held.into_iter().flatten() {
+            fastened.is_let_go(&mut physics);
         }
     }
 }
@@ -510,6 +560,16 @@ impl Holds for Socket {
 
         joint
     }
+
+    fn swing(&self) -> Option<Swing> {
+        let rests_turned = self.rests_at.filter(|_| self.pull > 0.0)?;
+
+        Some(Swing {
+            rests_turned,
+            stiffness: f64::from(self.pull) / FRAC_PI_2,
+            slowed: f64::from(self.slowed),
+        })
+    }
 }
 
 impl Holds for Weld {
@@ -571,6 +631,17 @@ impl Holds for Spring {
         .contacts_enabled(true)
         .build()
         .into()
+    }
+
+    fn stops(&self) -> Option<[f64; 2]> {
+        if [self.shortest, self.longest] == [None, None] {
+            return None;
+        }
+
+        let shortest = self.shortest.map_or(-ANY_WAY_ALONG, f64::from);
+        let longest = self.longest.map_or(ANY_WAY_ALONG, f64::from);
+
+        Some([shortest.min(longest), shortest.max(longest)])
     }
 }
 
@@ -667,19 +738,32 @@ pub fn joints_hold(
             && !is_elsewhere
             && jointed
                 .as_ref()
-                .is_some_and(|jointed| jointed.0.iter().map(|(end, _)| end).eq(&wanted));
+                .is_some_and(|jointed| jointed.0.iter().map(|fastened| &fastened.end).eq(&wanted));
 
         let closer = how.closer();
         let motor = how.motor();
+        let swing = how.swing();
 
-        let works_on = |physics: &mut Physics, held: &[(End, ImpulseJointHandle)]| {
-            for (end, joint) in held {
+        let works_on = |physics: &mut Physics, held: &[Fastened]| {
+            for &Fastened { end, joint, stop } in held {
                 if let Some(closer) = &closer {
-                    physics.pulls_to_rest(*joint, end.bodies, closer);
+                    physics.pulls_to_rest(joint, end.bodies, closer);
                 }
 
                 if let Some(motor) = &motor {
                     physics.keeps_driving(end.bodies, motor);
+                }
+
+                if let Some(swing) = swing {
+                    physics.is_to_swing(Swung {
+                        joint,
+                        bodies: end.bodies,
+                        swing,
+                    });
+                }
+
+                if let Some(stop) = stop {
+                    physics.aims_the_stop(stop);
                 }
             }
         };
@@ -694,11 +778,11 @@ pub fn joints_hold(
 
         let before = jointed.map(|mut jointed| mem::take(&mut jointed.0));
 
-        for (end, joint) in before.into_iter().flatten() {
-            physics.lets_go_of(joint, end.bodies);
+        for fastened in before.into_iter().flatten() {
+            fastened.is_let_go(&mut physics);
         }
 
-        let held: Vec<(End, ImpulseJointHandle)> = wanted
+        let held: Vec<Fastened> = wanted
             .into_iter()
             .map(|end| {
                 let mut joint = how.holds(&ends.meeting(entity, end.held));
@@ -708,7 +792,11 @@ pub fn joints_hold(
                     motor.drives(&mut joint);
                 }
 
-                (end, physics.world.insert_impulse_joint(one, other, joint))
+                let stop = how.stops().map(|stops| stopping(stops, &joint));
+                let joint = physics.world.insert_impulse_joint(one, other, joint);
+                let stop = stop.map(|stop| physics.world.insert_impulse_joint(one, other, stop));
+
+                Fastened { end, joint, stop }
             })
             .collect();
 
@@ -736,7 +824,12 @@ pub fn joints_break(
             jointed
                 .0
                 .iter()
-                .filter_map(|(_, joint)| physics.pull_of(*joint, seconds))
+                .map(|fastened| {
+                    fastened
+                        .handles()
+                        .filter_map(|joint| physics.pull_of(joint, seconds))
+                        .sum()
+                })
                 .fold(0.0, f64::max)
         };
 

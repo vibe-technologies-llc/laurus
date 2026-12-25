@@ -708,6 +708,8 @@ fn breaks_apart(
         .collect();
     let body = Body {
         moves: Body::default().moves,
+        heavy_at: None,
+        hard_to_turn: Body::default().hard_to_turn,
         ..body.unwrap_or_default()
     };
 

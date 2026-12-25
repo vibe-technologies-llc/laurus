@@ -519,7 +519,7 @@ version = 1
         match kind {
             Kind::Flag => Value::Flag(turn == 0),
             Kind::Number { least, most, .. } => Value::Number(1.0_f64.clamp(least, most)),
-            Kind::Place | Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
+            Kind::Place | Kind::Turn | Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
             Kind::Channels { least, most } => Value::Three([1.0_f64.clamp(least, most); 3]),
             Kind::Keys => Value::Text(String::new()),
             Kind::Names => Value::Texts(vec!["one".to_owned(); turn]),

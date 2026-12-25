@@ -216,7 +216,7 @@ fn can_be_eased(field: &Field, value: &Value) -> bool {
         (field.kind, value),
         (Kind::Number { .. }, Value::Number(_))
             | (
-                Kind::Place | Kind::Size | Kind::Colour | Kind::Channels { .. },
+                Kind::Place | Kind::Turn | Kind::Size | Kind::Colour | Kind::Channels { .. },
                 Value::Three(_)
             )
     )

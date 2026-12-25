@@ -30,6 +30,7 @@ use rapier3d_f64::{
 use crate::{
     facets::WholeFacets,
     form::{pose, vector},
+    heavy::Heavy,
     impact::{Heeded, Impact},
     layers::Layers,
     limbs::Limbs,
@@ -42,6 +43,7 @@ use crate::{
     sleeping_on::Waking,
     soft::{MOST_NODES_OF_ALL_SOFT_ONES, Softened, SoftlyTouched},
     sounds::Sounds,
+    swung::Swung,
     thickets::{Line, Thickets},
     tiled::{
         Tiled,
@@ -118,6 +120,8 @@ pub struct Physics {
     pub(crate) let_go_limbs: Vec<RigidBodyHandle>,
     ground: Option<RigidBodyHandle>,
     pub(crate) kept: HashMap<RigidBodyHandle, ImpulseJointHandle>,
+    pub(crate) heavy: HashMap<RigidBodyHandle, Heavy>,
+    pub(crate) swung: Vec<Swung>,
     pub(crate) plane: Option<Plane>,
     pub(crate) afloat: HashSet<RigidBodyHandle>,
     pub(crate) poured: Poured,
@@ -150,6 +154,8 @@ impl Default for Physics {
             let_go_limbs: Vec::new(),
             ground: None,
             kept: HashMap::new(),
+            heavy: HashMap::new(),
+            swung: Vec::new(),
             plane: None,
             afloat: HashSet::new(),
             poured: Poured::default(),
@@ -1306,6 +1312,7 @@ impl Physics {
 
             left_without_a_body.extend(carried);
             self.kept.remove(&body);
+            self.heavy.remove(&body);
             self.world.remove_body_with_colliders(body, true);
         }
 
