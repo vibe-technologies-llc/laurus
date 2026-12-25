@@ -57,7 +57,7 @@ mod wire;
 pub use bevy_ecs as ecs;
 
 pub use crate::{
-    altered::{Altered, Alters, Met, altered_by},
+    altered::{Altered, Alters, Met, altered_by, named_as_changes_to},
     any_of::{AnyOf, MOST_ENTITIES, MOST_FILES, names_anew_in},
     at_rest::{EvenAtRest, OutOfPlay, is_out_of_play, rest_is_known},
     called::{CALLED_ANEW, CalledAnew, MOST_CALLED_ANEW},

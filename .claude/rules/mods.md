@@ -49,6 +49,12 @@ own. Names are compared as `words_of` makes them, so case and spaces do not matt
   field, `[added.<id>]`, `gone`, `without` and the scene's own parts; of any other authored TOML its tables, merged deeply,
   and `without` of dotted paths. Changes of two mods both hold; where they set one field to two values the later wins and
   `Met::ByBoth` names both. A change to what is not there is said and passed over.
+  A key that holds a dot is named by a list of keys in `without`, as `["a", "c.d"]`, and `as_placed = ["gate/bar"]` drops what
+  the file itself says of something inside a prefab, so that it is as its prefab has it again.
+- **`Alters::leading` is the way back**: the changes that lead from one file to another, field by field, a field spelt anew
+  with the same meaning being no change. It tries what it found before giving it, and gives none where changes have no words
+  for the difference: a file of another kind or version, names called anew taken back. Changes made earlier that find nothing are carried
+  over, as long as they stay without effect.
 - **They are applied once, in order, after whole files are laid** (`reckoned.rs`), and what comes of it is one more layer on
   top (`lay_with`), held in memory. Every reader goes through `files`, so scenes, prefabs, regions, words, stories, casts,
   materials and a table of a game's own are all covered and no reader knows of mods.

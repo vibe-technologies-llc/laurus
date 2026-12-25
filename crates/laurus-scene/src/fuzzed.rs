@@ -1319,6 +1319,37 @@ fn a_file_of_changes_of_any_text_alters_a_scene_and_a_table_or_is_refused() {
 }
 
 #[test]
+fn the_changes_between_any_two_files_lead_from_one_to_the_other_or_are_not_said() {
+    let registry = Registry::default();
+    let earlier = Alters::read(ALTERS).expect("changes");
+
+    Fuzzer::of_text([SIDES], words()).texts(|text| {
+        let sides: Vec<&str> = text.splitn(3, BETWEEN_FILES).collect();
+        let [base, wanted, ..] = sides.as_slice() else {
+            return Verdict::REFUSED;
+        };
+
+        let read = Alters::leading(base, wanted, None, &registry);
+
+        if let Ok(Some(alters)) = &read {
+            let again = Alters::read(&alters.written()).expect("changes");
+            let mut altered = Altered::read(base, &registry).expect("a file");
+
+            let met = altered.is_altered_by(&again, "", &registry);
+            let more = Alters::leading(&altered.written(), wanted, None, &registry)
+                .expect("both are read");
+
+            assert_eq!(met, [], "{}", alters.written());
+            assert!(more.is_some_and(|more| more.says_nothing()), "{text}");
+        }
+
+        Alters::leading(base, wanted, Some(&earlier), &registry).ok();
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
 fn a_file_of_any_text_is_altered_or_refused() {
     let registry = Registry::default();
     let alters = Alters::read(ALTERS).expect("changes");

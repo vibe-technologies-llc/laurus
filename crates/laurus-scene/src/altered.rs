@@ -1,3 +1,5 @@
+mod leading;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use toml::{Table, Value};
@@ -21,6 +23,7 @@ const ENTITIES: &str = "entities";
 const ADDED: &str = "added";
 const WITHOUT: &str = "without";
 const GONE: &str = "gone";
+const AS_PLACED: &str = "as_placed";
 const FROM: &str = "from";
 const PARENT: &str = "parent";
 const OF_THE_ENTITY: [&str; 4] = ["name", PARENT, "order", FROM];
@@ -86,6 +89,12 @@ pub fn altered_by(file: &str) -> Option<String> {
     (!named.is_empty()).then(|| format!("{of}{PLAIN_SUFFIX}"))
 }
 
+pub fn named_as_changes_to(file: &str) -> Option<String> {
+    let changes = format!("{}{SUFFIX}", file.strip_suffix(PLAIN_SUFFIX)?);
+
+    (altered_by(file).is_none() && altered_by(&changes).is_some()).then_some(changes)
+}
+
 fn is_too_deep(table: &Table, left: usize) -> bool {
     fn is(value: &Value, left: usize) -> bool {
         let Some(left) = left.checked_sub(1) else {
@@ -116,6 +125,30 @@ fn path_of(keys: &[&str]) -> Path {
 
 fn texts(said: &Value) -> Option<Vec<&str>> {
     said.as_array()?.iter().map(Value::as_str).collect()
+}
+
+fn keys_in(said: &Value) -> Option<Path> {
+    let keys: Path = texts(said)?.into_iter().map(str::to_owned).collect();
+
+    (!keys.is_empty()).then_some(keys)
+}
+
+fn path_said(said: &Value) -> Option<Path> {
+    match said {
+        Value::String(said) => Some(said.split(OF_A_KEY).map(str::to_owned).collect()),
+        said => keys_in(said),
+    }
+}
+
+fn path_within_an_entity(said: &Value) -> Option<Path> {
+    match said {
+        Value::String(said) => Some(said.splitn(2, OF_A_KEY).map(str::to_owned).collect()),
+        said => keys_in(said).filter(|keys| keys.len() <= 2),
+    }
+}
+
+fn paths(said: &Value, path_in: fn(&Value) -> Option<Path>) -> Option<Vec<Path>> {
+    said.as_array()?.iter().map(path_in).collect()
 }
 
 fn table_in<'a>(table: &'a mut Table, key: &str) -> Option<&'a mut Table> {
@@ -374,12 +407,11 @@ impl Altering<'_> {
     }
 
     fn any_table(&mut self, mut says: Table) {
-        if let Some(without) = says.get(WITHOUT).and_then(texts) {
-            for path in without
-                .into_iter()
-                .map(|key| key.split(OF_A_KEY).map(str::to_owned).collect::<Path>())
-                .collect::<Vec<_>>()
-            {
+        if let Some(without) = says
+            .get(WITHOUT)
+            .and_then(|without| paths(without, path_said))
+        {
+            for path in without {
                 self.takes_out(&path);
             }
 
@@ -440,6 +472,7 @@ impl Altering<'_> {
         let entities = taken_out(&mut says, ENTITIES);
         let added = taken_out(&mut says, ADDED);
         let without = says.remove(WITHOUT);
+        let as_placed = says.remove(AS_PLACED);
         let called_anew = says.remove(CALLED_ANEW);
 
         let mut held = taken_out(&mut self.file.says, ENTITIES);
@@ -447,6 +480,7 @@ impl Altering<'_> {
         self.takes_from_the_whole(without);
         self.the_whole(says, &versions);
         self.adds(&mut held, added, &versions);
+        self.are_as_placed(&mut held, as_placed);
         self.the_entities(&mut held, entities, &versions);
 
         if let Some(Value::Array(lines)) = called_anew
@@ -484,15 +518,13 @@ impl Altering<'_> {
         let Some(without) = without else {
             return;
         };
-        let Some(without) = texts(&without) else {
+        let Some(without) = paths(&without, path_said) else {
             self.makes_no_sense(&path_of(&[WITHOUT]));
 
             return;
         };
 
-        for key in without {
-            let path: Path = key.split(OF_A_KEY).map(str::to_owned).collect();
-
+        for path in without {
             self.takes_out(&path);
         }
     }
@@ -566,6 +598,29 @@ impl Altering<'_> {
         }
     }
 
+    fn are_as_placed(&mut self, held: &mut Table, as_placed: Option<Value>) {
+        let Some(as_placed) = as_placed else {
+            return;
+        };
+        let Some(as_placed) = texts(&as_placed) else {
+            self.makes_no_sense(&path_of(&[AS_PLACED]));
+
+            return;
+        };
+
+        for key in as_placed {
+            let path = path_of(&[ENTITIES, key]);
+
+            if Id::new(key).is_none_or(|id| !id.is_inside()) {
+                self.makes_no_sense(&path);
+            } else if held.remove(key).is_some() {
+                self.settles(path, true);
+            } else {
+                self.is_not_there(&path);
+            }
+        }
+    }
+
     fn the_entities(&mut self, held: &mut Table, entities: Table, versions: &Table) {
         let mut gone = BTreeSet::new();
 
@@ -623,10 +678,10 @@ impl Altering<'_> {
         change.remove(GONE);
 
         if let Some(without) = change.remove(WITHOUT) {
-            match texts(&without) {
+            match paths(&without, path_within_an_entity) {
                 Some(without) => {
-                    for key in without {
-                        self.is_without(held, key, (path, is_inside));
+                    for keys in without {
+                        self.is_without(held, &keys, (path, is_inside));
                     }
                 }
 
@@ -665,17 +720,24 @@ impl Altering<'_> {
         }
     }
 
-    fn is_without(&mut self, held: &mut Table, key: &str, (path, is_inside): (&[String], bool)) {
-        let (was_there, path) = match key.split_once(OF_A_KEY) {
-            Some((part, field)) => (
-                held.get_mut(part)
-                    .and_then(Value::as_table_mut)
-                    .is_some_and(|part| part.remove(field).is_some()),
-                below(&below(path, part), field),
-            ),
+    fn is_without(
+        &mut self,
+        held: &mut Table,
+        keys: &[String],
+        (path, is_inside): (&[String], bool),
+    ) {
+        let was_there = match keys {
+            [key] => held.remove(key).is_some(),
 
-            None => (held.remove(key).is_some(), below(path, key)),
+            [part, field] => held
+                .get_mut(part)
+                .and_then(Value::as_table_mut)
+                .is_some_and(|part| part.remove(field).is_some()),
+
+            _ => false,
         };
+        let path: Path = path.iter().chain(keys).cloned().collect();
+        let key = told(keys);
 
         if is_inside {
             let without = held
@@ -683,9 +745,9 @@ impl Altering<'_> {
                 .or_insert_with(|| Value::Array(Vec::new()));
 
             if let Value::Array(without) = without
-                && !without.iter().any(|one| one.as_str() == Some(key))
+                && !without.iter().any(|one| one.as_str() == Some(&key))
             {
-                without.push(key.into());
+                without.push(key.as_str().into());
             }
 
             self.settles(path, true);
