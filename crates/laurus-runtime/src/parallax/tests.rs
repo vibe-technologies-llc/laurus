@@ -3,9 +3,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use bevy_ecs::{change_detection::DetectChanges, entity::Entity, hierarchy::ChildOf, world::World};
 use glam::{DVec2, DVec3, Vec3};
-use laurus_scene::{Flat, FlatShape, Parallax, Place, Sprite, Standing, View, Whole};
+use laurus_scene::{
+    Figure, Flat, FlatShape, Model, Parallax, Place, Sprite, Standing, View, Whole,
+};
 
 use super::{Again, Layers, MOST_TIMES_AGAIN, layers_come_back, layers_go_by};
 use crate::{
@@ -183,6 +185,66 @@ fn only_what_goes_by_otherwise_is_followed_anew_and_what_is_no_layer_any_more_co
     assert_eq!(as_no_layer, [hills]);
     assert!(ever_after.is_empty());
     assert_eq!(at(&game.world, hills), DVec3::new(3.0, 1.0, -5.0));
+}
+
+#[test]
+fn a_figure_in_a_layer_is_shown_moved_with_its_change_seen_and_read_where_written() {
+    let mut game = flat();
+
+    let puppet = standing_at(&mut game.world, [1.0, 2.0, 0.0]);
+
+    game.world.entity_mut(puppet).insert((
+        Figure::default(),
+        Model::default(),
+        Parallax {
+            across: 0.5,
+            up: 1.0,
+            ..Parallax::default()
+        },
+    ));
+    game.advance(A_FRAME);
+    seen_through(&mut game.world, DVec2::new(4.0, 0.0));
+    game.world.clear_trackers();
+
+    assert_eq!(at(&game.world, puppet), DVec3::new(3.0, 2.0, 0.0));
+
+    seen_through(&mut game.world, DVec2::new(6.0, 0.0));
+
+    let is_told = game
+        .world
+        .entity(puppet)
+        .get_ref::<Standing>()
+        .expect("a standing")
+        .is_changed();
+
+    assert!(is_told);
+    assert_eq!(at(&game.world, puppet), DVec3::new(4.0, 2.0, 0.0));
+
+    layers_come_back(&mut game.world);
+
+    assert_eq!(at(&game.world, puppet), DVec3::new(1.0, 2.0, 0.0));
+}
+
+#[test]
+fn what_leaps_to_another_of_its_times_is_told_and_what_only_goes_by_is_not() {
+    let mut game = flat();
+
+    let fence = standing_at(&mut game.world, [1.0, 0.0, -5.0]);
+
+    game.world.entity_mut(fence).insert(Parallax {
+        across: 0.5,
+        up: 1.0,
+        again_across: 5.0,
+        ..Parallax::default()
+    });
+    game.advance(A_FRAME);
+
+    let leapt_at = [0.0, 1.0, 2.0, 7.0].map(|across| {
+        seen_through(&mut game.world, DVec2::new(across, 0.0));
+        game.world.resource_mut::<Layers>().come_round()
+    });
+
+    assert_eq!(leapt_at, [vec![], vec![], vec![], vec![fence]]);
 }
 
 #[test]

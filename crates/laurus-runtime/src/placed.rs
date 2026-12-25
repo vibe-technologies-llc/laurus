@@ -268,6 +268,10 @@ impl Placed {
 
         let stand_otherwise = self.figures_that_stand_otherwise(sprites.among(), is_flat);
 
+        for entity in entities.resource_mut::<Layers>().come_round() {
+            self.is_taken_away(entity);
+        }
+
         self.follow_the_models(entities, models, stand_otherwise);
         self.part_the_figures(entities, models);
         self.follow_the_sheets(entities, (terrains, waters, rivers, screens));
@@ -533,6 +537,12 @@ impl Placed {
 
         if !changed.is_empty() {
             self.shows_again(entities, models, Some(changed));
+        }
+    }
+
+    fn is_taken_away(&mut self, entity: Entity) {
+        if let Some(slots) = self.models.get_mut(&entity) {
+            self.placings.stand_as(slots, []);
         }
     }
 

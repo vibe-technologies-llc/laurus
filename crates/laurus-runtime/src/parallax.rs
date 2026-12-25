@@ -42,6 +42,7 @@ pub struct Layers {
     asked: Option<QueryState<(Entity, &'static Parallax)>>,
     gone: EntityHashMap<Gone>,
     are_away: bool,
+    come_round: Vec<Entity>,
     from: DVec2,
     seen: Vec<Seen>,
 }
@@ -178,6 +179,10 @@ impl Layers {
         itself.into_iter().chain(again)
     }
 
+    pub fn come_round(&mut self) -> Vec<Entity> {
+        mem::take(&mut self.come_round)
+    }
+
     fn come_back(&mut self, world: &mut World) {
         if !self.are_away {
             return;
@@ -247,6 +252,11 @@ impl Layers {
                 };
 
                 let was = before.remove(&entity);
+
+                if was.is_some_and(|was| was.layer.first != layer.first) {
+                    self.come_round.push(entity);
+                }
+
                 let is_as_it_was = was.is_some_and(|was| {
                     was.shown == shown
                         && was.layer == layer
