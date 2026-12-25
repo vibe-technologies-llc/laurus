@@ -59,6 +59,7 @@ use self::{
     prefab_drafts::{Merged, PrefabDrafts, PrefabSides},
 };
 use crate::{
+    deleting::Deletion,
     error::{Error, Result},
     filing::Moving,
     versions::refuses_what_wants_a_lock,
@@ -87,6 +88,13 @@ type Packs = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
 pub type TimesChanged = [u64; 8];
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Errand {
+    Move(Moved),
+    PutBack(Deletion),
+    ThrowAway(Deletion),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placed {
     WhereItStands,
@@ -108,6 +116,7 @@ struct Deed {
     packs: Option<Packs>,
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
+    deleted: Vec<Deletion>,
     bytes_of_pictures: usize,
     is_from_the_game: bool,
     hand: Option<Hand>,
@@ -126,6 +135,7 @@ struct Difference {
     packs: Option<Packs>,
     moved: Vec<Moved>,
     files_called: Vec<[Stands; 2]>,
+    deleted: Vec<Deletion>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -172,7 +182,7 @@ pub struct Document {
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
     packs_changed: bool,
-    to_move: Vec<Moved>,
+    errands: Vec<Errand>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
     gathers_deeds: bool,
@@ -293,6 +303,7 @@ impl Difference {
             && self.own.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
+            && self.deleted.is_empty()
     }
 
     fn is_of_the_scene(&self) -> bool {
@@ -317,6 +328,7 @@ impl From<Deed> for Difference {
             packs: deed.packs,
             moved: deed.moved,
             files_called: deed.files_called,
+            deleted: deed.deleted,
         }
     }
 }
@@ -338,6 +350,7 @@ impl Deed {
         self.called.extend(difference.called);
         self.moved.extend(difference.moved);
         self.files_called.extend(difference.files_called);
+        self.deleted.extend(difference.deleted);
 
         for (all, goes_on) in [
             (&mut self.entities, difference.entities),
@@ -403,6 +416,14 @@ impl Deed {
     }
 
     fn changes_nothing(&self) -> bool {
+        self.deleted.is_empty() && self.writes_nothing()
+    }
+
+    fn is_of_the_trash_alone(&self) -> bool {
+        !self.deleted.is_empty() && self.writes_nothing()
+    }
+
+    fn writes_nothing(&self) -> bool {
         self.entities.is_empty()
             && self.strays.is_empty()
             && self.whole.is_none()
@@ -447,7 +468,7 @@ impl Document {
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
             packs_changed: false,
-            to_move: Vec::new(),
+            errands: Vec::new(),
             scene,
             done: VecDeque::new(),
             undone: Vec::new(),
@@ -504,7 +525,11 @@ impl Document {
     }
 
     fn now(&self) -> u64 {
-        self.done.back().map_or(self.bottom, |deed| deed.number)
+        self.done
+            .iter()
+            .rev()
+            .find(|deed| !deed.is_of_the_trash_alone())
+            .map_or(self.bottom, |deed| deed.number)
     }
 
     pub fn is_unsaved(&self) -> bool {
@@ -789,8 +814,20 @@ impl Document {
         self.forgets_what_was_undone();
     }
 
-    pub fn take_what_to_move(&mut self) -> Vec<Moved> {
-        mem::take(&mut self.to_move)
+    pub fn take_the_errands(&mut self) -> Vec<Errand> {
+        mem::take(&mut self.errands)
+    }
+
+    pub fn has_thrown_away(&mut self, deletion: Deletion) {
+        self.did(
+            "delete files",
+            None,
+            Difference {
+                deleted: vec![deletion],
+                ..Difference::default()
+            },
+        );
+        self.forgets_what_was_undone();
     }
 
     pub fn takes_in_what_names(&mut self, moving: &Moving) -> Result<()> {
@@ -960,6 +997,7 @@ impl Document {
             packs: None,
             moved: moved.iter().map(|(moved, _)| (*moved).clone()).collect(),
             files_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
+            deleted: Vec::new(),
         };
 
         if !difference.is_nothing() {
@@ -1082,6 +1120,7 @@ impl Document {
                 packs: difference.packs,
                 moved: difference.moved,
                 files_called: difference.files_called,
+                deleted: difference.deleted,
                 bytes_of_pictures: 0,
                 is_from_the_game: self.takes_from_the_game,
                 hand,
@@ -1110,7 +1149,10 @@ impl Document {
         {
             remembered -= forgotten.size();
             bytes -= forgotten.bytes_of_pictures;
-            self.bottom = forgotten.number;
+
+            if !forgotten.is_of_the_trash_alone() {
+                self.bottom = forgotten.number;
+            }
         }
     }
 
@@ -1202,14 +1244,19 @@ impl Document {
         }
 
         if after {
-            self.to_move.extend_from_slice(&deed.moved);
+            let moved = deed.moved.iter().cloned().map(Errand::Move);
+            let deleted = deed.deleted.iter().cloned().map(Errand::ThrowAway);
+
+            self.errands.extend(moved.chain(deleted));
         } else {
-            self.to_move.extend(
-                deed.moved
-                    .iter()
-                    .rev()
-                    .map(|[from, to]| [to.clone(), from.clone()]),
-            );
+            let moved = deed
+                .moved
+                .iter()
+                .rev()
+                .map(|[from, to]| Errand::Move([to.clone(), from.clone()]));
+            let deleted = deed.deleted.iter().rev().cloned().map(Errand::PutBack);
+
+            self.errands.extend(moved.chain(deleted));
         }
     }
 

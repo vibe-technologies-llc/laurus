@@ -2952,7 +2952,7 @@ impl Overseer for Editor {
         let cursor = self.bench.tried(drawn).unwrap_or_default();
 
         self.takes_in_files();
-        self.bench.moves_what_was_undone();
+        self.bench.does_what_was_undone();
         self.follows_what_is_kept(&around);
 
         if let Some(packs) = self

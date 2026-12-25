@@ -343,7 +343,12 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 - **Deletion always asks** (`deleting.rs`, `Dialog::Delete`), naming who names it (project check plus unsaved open scene) and
   cannot be answered before known. Clips made of a model go with it. The open scene, unsaved files and sources outside the project
   are refused.
-- **Deleted goes into the desktop trash** (`trash.rs`) with its origin; undo does not restore; with no trash possible it stays.
+- **Deleted goes into the desktop trash** (`trash.rs`) with its origin; with no trash possible it stays.
+- **A deletion is one deed, and undo puts it back** (`Deletion`): all that went in one asking, redo throwing away again. The deed
+  shares a record of where each thing lies, which the bench rewrites as it moves them (`Errand`, `does_what_was_undone`), so the
+  document never touches the disk and the record goes with the deed. It writes nothing, so it alone leaves the scene saved.
+  Nothing is put over what stands at the origin, nor taken from a bin that no longer holds that very thing (`Thrown`); what could
+  not come back stays in the trash and is said, and only what did is thrown away again. With no document open there is no undo.
 - Drags: tiles give a `Load`; folders and path steps take drops, a drag held `OPENS_AFTER` opens. `KIND_SHOWN` filters.
 - A scene tile is the hub's picture (`picture_of_a_scene`). Pictures, models, videos, skies (`Pictured`, `pictured.rs`) and
   materials are shown; others are icons; a broken file keeps its icon and says why (`Unpictured`).
@@ -376,7 +381,7 @@ Whatever is carried is one `Load` (`dragging.rs`).
 - Inspector fields take files of their kind (`names_a_file`) and refuse others; fonts only there (`stands_in_a_scene`); entity
   fields and Parent take one entity.
 - Files pane: moving a file renames every reference in the document in one deed, undo moves back (`Shelves::moving`,
-  `moves_what_was_undone`). Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved, the
+  `does_what_was_undone`). Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved, the
   name is taken, into itself, or the open scene. Entities dropped become a prefab (*The document*).
 - A pack dragged onto *In the project* is added.
 

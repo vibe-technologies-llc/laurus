@@ -414,6 +414,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-editor/src/tiling.rs",
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
+    ("laurus-editor/src/trash.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
     (
         "laurus-editor/src/versions/reconciled.rs",

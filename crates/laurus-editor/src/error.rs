@@ -317,6 +317,16 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("{} is no longer in the trash, so it could not be put back", path.display())]
+    NoLongerInTheTrash { path: PathBuf },
+    #[error("something else is at {} now, so what was deleted from there stays in the trash", path.display())]
+    SomethingStands { path: PathBuf },
+    #[error("{} could not be taken out of the trash, and stays there", path.display())]
+    GivingBack {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("no frame was recorded, so there is nothing to save")]
     NothingRecorded,
     #[error("a recording is still being saved into {}", into.display())]

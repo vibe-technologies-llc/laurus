@@ -2,7 +2,7 @@ use std::{
     ffi::{OsStr, OsString},
     fmt::Write as _,
     fs::{self, DirBuilder, File},
-    io::{self, Write as _},
+    io::{self, Read as _, Write as _},
     os::unix::{
         ffi::OsStrExt as _,
         fs::{DirBuilderExt as _, MetadataExt as _},
@@ -11,7 +11,12 @@ use std::{
 };
 
 use jiff::ZonedDateTime;
-use rustix::process::getuid;
+use rustix::{
+    fs::{CWD, RenameFlags, renameat_with},
+    io::Errno,
+    process::getuid,
+};
+use tracing::warn;
 
 use crate::error::{Error, Result};
 
@@ -26,6 +31,15 @@ const AS_THE_DESKTOP_DATES_IT: &str = "%Y-%m-%dT%H:%M:%S";
 #[derive(Clone, Debug)]
 pub struct Trash {
     home: PathBuf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Thrown {
+    origin: PathBuf,
+    held: PathBuf,
+    told: PathBuf,
+    said: String,
+    identity: [u64; 2],
 }
 
 fn percent_encoded(path: &Path) -> String {
@@ -71,7 +85,53 @@ fn told_beside(name: &OsStr) -> OsString {
     told
 }
 
-fn put_into(bin: &Path, said: &str, path: &Path) -> io::Result<()> {
+fn identity_of(path: &Path) -> io::Result<[u64; 2]> {
+    let about = fs::symlink_metadata(path)?;
+
+    Ok([about.dev(), about.ino()])
+}
+
+fn renamed_over_nothing(from: &Path, to: &Path) -> io::Result<()> {
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) => {
+            renamed_once_seen_to_be_free(from, to)
+        }
+
+        renamed => renamed.map_err(Into::into),
+    }
+}
+
+fn renamed_once_seen_to_be_free(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(to) {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+        Err(error) => Err(error),
+    }
+}
+
+impl Thrown {
+    pub fn origin(&self) -> &Path {
+        &self.origin
+    }
+
+    fn is_still_in_the_trash(&self) -> bool {
+        identity_of(&self.held).is_ok_and(|identity| identity == self.identity)
+            && holds_only(&self.told, self.said.as_bytes()).unwrap_or(false)
+    }
+}
+
+fn holds_only(path: &Path, expected: &[u8]) -> io::Result<bool> {
+    let one_past_the_end = expected.len() as u64 + 1;
+    let mut held = Vec::new();
+
+    File::open(path)?
+        .take(one_past_the_end)
+        .read_to_end(&mut held)?;
+
+    Ok(held == expected)
+}
+
+fn put_into(bin: &Path, said: &str, path: &Path) -> io::Result<Thrown> {
     let [holds, tells] = [HOLDS, TELLS].map(|within| bin.join(within));
 
     for folder in [&holds, &tells] {
@@ -109,13 +169,24 @@ fn put_into(bin: &Path, said: &str, path: &Path) -> io::Result<()> {
 
         let moved = file
             .write_all(text.as_bytes())
-            .and_then(|()| fs::rename(path, &into));
+            .and_then(|()| identity_of(path))
+            .and_then(|identity| fs::rename(path, &into).map(|()| identity));
 
-        if moved.is_err() {
-            fs::remove_file(&told).ok();
-        }
+        return match moved {
+            Ok(identity) => Ok(Thrown {
+                origin: path.to_owned(),
+                held: into,
+                told,
+                said: text,
+                identity,
+            }),
 
-        return moved;
+            Err(error) => {
+                fs::remove_file(&told).ok();
+
+                Err(error)
+            }
+        };
     }
 
     Err(io::ErrorKind::AlreadyExists.into())
@@ -128,7 +199,7 @@ impl Trash {
         }
     }
 
-    fn of_its_volume(path: &Path) -> io::Result<()> {
+    fn of_its_volume(path: &Path) -> io::Result<Thrown> {
         let top = volume_of(path)?;
         let bin = top.join(format!(".{TRASH}-{}", getuid().as_raw()));
         let within = path.strip_prefix(&top).unwrap_or(path);
@@ -136,7 +207,7 @@ impl Trash {
         put_into(&bin, &percent_encoded(within), path)
     }
 
-    pub fn takes(&self, path: &Path) -> Result<()> {
+    pub fn takes(&self, path: &Path) -> Result<Thrown> {
         let taken = match put_into(&self.home, &percent_encoded(path), path) {
             Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
                 Self::of_its_volume(path)
@@ -150,6 +221,39 @@ impl Trash {
             source,
         })
     }
+
+    pub fn gives_back(thrown: &Thrown) -> Result<()> {
+        let path = || thrown.origin.clone();
+        let refused = |source| Error::GivingBack {
+            path: path(),
+            source,
+        };
+
+        if !thrown.is_still_in_the_trash() {
+            return Err(Error::NoLongerInTheTrash { path: path() });
+        }
+
+        if let Some(folder) = thrown.origin.parent() {
+            fs::create_dir_all(folder).map_err(refused)?;
+        }
+
+        renamed_over_nothing(&thrown.held, &thrown.origin).map_err(|source| {
+            if source.kind() == io::ErrorKind::AlreadyExists {
+                Error::SomethingStands { path: path() }
+            } else {
+                refused(source)
+            }
+        })?;
+
+        if let Err(error) = fs::remove_file(&thrown.told) {
+            warn!(
+                "{} stayed behind in the trash: {error}",
+                thrown.told.display()
+            );
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -160,7 +264,8 @@ mod tests {
         process,
     };
 
-    use super::{Trash, percent_encoded, put_into, volume_of};
+    use super::{Trash, percent_encoded, put_into, renamed_once_seen_to_be_free, volume_of};
+    use crate::error::Error;
 
     struct Scratch(PathBuf);
 
@@ -247,6 +352,56 @@ mod tests {
 
         assert!(refused.is_err());
         assert_eq!(told.count(), 0);
+    }
+
+    #[test]
+    fn what_is_given_back_from_any_bin_leaves_nothing_of_it_there() {
+        let scratch = Scratch::new("given-back");
+        let path = scratch.write("hum.ogg", "a hum");
+
+        let thrown = put_into(&scratch.0.join(".Trash-7"), "project/hum.ogg", &path)
+            .expect("room in the bin");
+
+        Trash::gives_back(&thrown).expect("it is still there");
+
+        assert_eq!(scratch.reads("project/hum.ogg"), "a hum");
+        assert!(!scratch.0.join(".Trash-7/files/hum.ogg").exists());
+        assert!(!scratch.0.join(".Trash-7/info/hum.ogg.trashinfo").exists());
+    }
+
+    #[test]
+    fn another_thing_under_the_same_name_in_the_trash_is_not_taken_for_what_was_thrown() {
+        let scratch = Scratch::new("another");
+        let trash = Trash::beside(&scratch.0.join("laurus"));
+
+        let thrown = trash
+            .takes(&scratch.write("hum.ogg", "mine"))
+            .expect("room in the trash");
+
+        fs::remove_dir_all(scratch.0.join("Trash")).expect("an emptied trash");
+        trash
+            .takes(&scratch.write("hum.ogg", "theirs"))
+            .expect("room in the trash");
+
+        assert!(matches!(
+            Trash::gives_back(&thrown),
+            Err(Error::NoLongerInTheTrash { .. })
+        ));
+        assert_eq!(scratch.reads("Trash/files/hum.ogg"), "theirs");
+    }
+
+    #[test]
+    fn where_a_rename_cannot_refuse_to_replace_it_is_looked_first() {
+        let scratch = Scratch::new("looked");
+        let from = scratch.write("from", "from");
+        let to = scratch.write("to", "to");
+
+        assert!(renamed_once_seen_to_be_free(&from, &to).is_err());
+        assert_eq!(scratch.reads("project/to"), "to");
+
+        renamed_once_seen_to_be_free(&from, &scratch.0.join("project/free")).expect("room");
+
+        assert_eq!(scratch.reads("project/free"), "from");
     }
 
     #[test]

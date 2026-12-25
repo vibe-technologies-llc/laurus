@@ -1108,7 +1108,7 @@ fn deletes(ui: &mut Ui, deleting: &Deleting) -> Option<Answer> {
     headed(
         ui,
         &format!("Delete {}?", deleting.called()),
-        &format!("It goes into the trash, and can be put back from there.{along}"),
+        &format!("It goes into the trash, and undo puts it back.{along}"),
     );
 
     let namers = match &deleting.named_by {

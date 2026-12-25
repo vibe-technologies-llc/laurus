@@ -141,6 +141,26 @@ fn who_names_a_file_is_said_before_it_goes_and_it_goes_into_the_trash_once_that_
 }
 
 #[test]
+fn a_deleted_file_is_put_back_by_the_keys_that_undo_and_thrown_away_by_those_that_redo() {
+    let Some(mut driven) = Driven::in_a_mill("deletes-and-undoes") else {
+        return;
+    };
+    let model = driven.folder.join("models/ball.glb");
+
+    driven.is_asked_to_delete("models/ball.glb");
+    driven.click_on(DELETES);
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(model.exists());
+    assert!(!driven.in_the_trash("ball.glb"));
+
+    driven.press_with_control(Key::KeyY);
+
+    assert!(!model.exists());
+    assert!(driven.in_the_trash("ball.glb"));
+}
+
+#[test]
 fn who_names_a_file_is_listed_instead_of_deleting_it_and_each_goes_to_where_it_does() {
     let Some(mut driven) = Driven::in_a_mill("shows-who-names") else {
         return;

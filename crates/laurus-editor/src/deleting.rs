@@ -1,25 +1,74 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf, absolute},
+    sync::Arc,
 };
 
 use laurus_runtime::{Namer, Tie, Where, files_named_in};
 use laurus_scene::Id;
+use parking_lot::Mutex;
 use tracing::Level;
 
 use crate::{
     bench::Bench,
     checking::AsItStands,
-    document::Document,
+    document::{Document, Errand, Moved},
     dragging::Refused,
-    filing::{Shelves, with_the_clips_beside},
+    filing::{self, Shelves, with_the_clips_beside},
     testing::Now,
+    trash::{Thrown, Trash},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Goes {
     pub file: String,
     pub path: PathBuf,
+}
+
+#[derive(Debug)]
+enum Lies {
+    InTheTrash(Thrown),
+    Back(PathBuf),
+}
+
+#[derive(Debug)]
+struct Deleted {
+    file: String,
+    lies: Lies,
+}
+
+#[derive(Clone, Debug)]
+pub struct Deletion(Arc<Mutex<Vec<Deleted>>>);
+
+impl PartialEq for Deletion {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Deletion {
+    fn of(deleted: Vec<Deleted>) -> Self {
+        Self(Arc::new(Mutex::new(deleted)))
+    }
+}
+
+fn are_back(files: &[String]) -> Option<String> {
+    match files {
+        [] => None,
+        [one] => Some(format!("{one} is back")),
+        several => Some(format!("{} files and folders are back", several.len())),
+    }
+}
+
+fn are_in_the_trash(files: &[String]) -> Option<String> {
+    match files {
+        [] => None,
+        [one] => Some(format!("{one} is in the trash")),
+        several => Some(format!(
+            "{} files and folders are in the trash",
+            several.len()
+        )),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -296,16 +345,99 @@ impl Bench {
     }
 
     pub fn deletes(&mut self, goes: &[Goes]) {
-        let mut gone = Vec::new();
+        let mut deleted = Vec::new();
 
         for one in goes {
             let taken = self.trash.takes(&one.path);
 
-            if self.tried(taken).is_some() {
-                gone.push(one);
+            if let Some(thrown) = self.tried(taken) {
+                deleted.push(Deleted {
+                    file: one.file.clone(),
+                    lies: Lies::InTheTrash(thrown),
+                });
             }
         }
 
+        let gone: Vec<String> = deleted.iter().map(|one| one.file.clone()).collect();
+
+        if !deleted.is_empty()
+            && let Some(document) = &mut self.document
+        {
+            document.has_thrown_away(Deletion::of(deleted));
+        }
+
+        self.closes_what_is_gone();
+        self.says_of(are_in_the_trash(&gone));
+        self.checks_again();
+    }
+
+    pub fn does_what_was_undone(&mut self) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let errands = document.take_the_errands();
+
+        for errand in &errands {
+            match errand {
+                Errand::Move(moved) => self.moves_back(moved),
+                Errand::PutBack(deletion) => self.puts_back(deletion),
+                Errand::ThrowAway(deletion) => self.throws_away_again(deletion),
+            }
+        }
+
+        if !errands.is_empty() {
+            self.checks_again();
+        }
+    }
+
+    fn moves_back(&mut self, moved: &Moved) {
+        let done = filing::moves(moved);
+
+        if self.tried(done).is_some()
+            && let Some(document) = &mut self.document
+        {
+            document.clips_go_along(moved);
+        }
+    }
+
+    fn puts_back(&mut self, deletion: &Deletion) {
+        let mut back = Vec::new();
+
+        for one in deletion.0.lock().iter_mut().rev() {
+            if let Lies::InTheTrash(thrown) = &one.lies
+                && self.tried(Trash::gives_back(thrown)).is_some()
+            {
+                one.lies = Lies::Back(thrown.origin().to_owned());
+                back.push(one.file.clone());
+            }
+        }
+
+        self.says_of(are_back(&back));
+    }
+
+    fn throws_away_again(&mut self, deletion: &Deletion) {
+        let mut gone = Vec::new();
+
+        for one in deletion.0.lock().iter_mut() {
+            if let Lies::Back(path) = &one.lies
+                && let Some(thrown) = self.tried(self.trash.takes(path))
+            {
+                one.lies = Lies::InTheTrash(thrown);
+                gone.push(one.file.clone());
+            }
+        }
+
+        self.closes_what_is_gone();
+        self.says_of(are_in_the_trash(&gone));
+    }
+
+    fn says_of(&self, said: Option<String>) {
+        if let Some(said) = said {
+            self.messages.say(Level::INFO, said);
+        }
+    }
+
+    fn closes_what_is_gone(&mut self) {
         let is_gone = |bench: &Self, file: &str| {
             let stands = bench.stands_of(file);
 
@@ -329,20 +461,8 @@ impl Bench {
         {
             self.storying.closes();
         }
-
-        match gone.as_slice() {
-            [] => {}
-
-            [one] => self
-                .messages
-                .say(Level::INFO, format!("{} is in the trash", one.file)),
-
-            several => self.messages.say(
-                Level::INFO,
-                format!("{} files and folders are in the trash", several.len()),
-            ),
-        }
-
-        self.checks_again();
     }
 }
+
+#[cfg(test)]
+mod tests;

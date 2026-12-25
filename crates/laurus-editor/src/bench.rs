@@ -634,28 +634,6 @@ impl Bench {
         self.versions.looks_again();
     }
 
-    pub fn moves_what_was_undone(&mut self) {
-        let Some(document) = &mut self.document else {
-            return;
-        };
-        let to_move = document.take_what_to_move();
-
-        for moved in &to_move {
-            let done = filing::moves(moved);
-
-            if self.tried(done).is_some()
-                && let Some(document) = &mut self.document
-            {
-                document.clips_go_along(moved);
-            }
-        }
-
-        if !to_move.is_empty() {
-            self.files.look_again();
-            self.versions.looks_again();
-        }
-    }
-
     pub fn would_make_a_prefab(
         &self,
         of: &BTreeSet<Id>,
