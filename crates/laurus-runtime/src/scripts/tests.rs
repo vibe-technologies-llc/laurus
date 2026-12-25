@@ -17,6 +17,7 @@ use laurus_script::{
 };
 
 use crate::{
+    ahead,
     attending::THAT_ONLY_ASK,
     beheld, brought, choices,
     course::{self, Wished},
@@ -489,6 +490,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         players::VERBS,
         lights::VERBS,
         course::VERBS,
+        ahead::VERBS,
         choices::VERBS_OF_SETTINGS,
         choices::VERBS_OF_ACTIONS,
         late::VERBS,
