@@ -524,7 +524,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   sees layers as the first does, and a solid in a layer is felt where it is written.
 - [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.
 - [S] **A sprite that faces the eye in a world of three dimensions** (`2d.md`): upright or wholly, for figures and signs of pictures.
-- [S] **Loose sheets cut along what is empty** (`2d.md`): a sheet is an even grid, or a file of Aseprite. Left: a picture whose frames lie anywhere in it, found by what is clear between them, each with a rectangle of its own.
-- [S] **Pivots of Aseprite's slices** (`2d.md`): the slices of a file are not read. Left: a pivot a frame, as a field a sprite has, heeded by picking, solids and pieces.
+- [S] **Loose sheets and pivots of slices, looked at** (`2d.md`, *Sheets and flipbooks*): made with no card at hand. Left: one of each seen playing and flipped, an export with a loose sheet tried by a test, and its frames kept with what is cooked, since the picture is decoded again each time it is loaded.
 - [M] **Pixels of one size** (`2d.md`): `nearest` keeps texels square and the scene is drawn at the screen's size, so what is turned or scaled is not on the grid of the rest. Left: a height in pixels a scene is drawn at and enlarged from by whole numbers, a view that glides
   without shaking what it follows, first by raster.
