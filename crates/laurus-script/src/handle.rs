@@ -192,6 +192,22 @@ const VECTOR: Handle = Handle {
             example: "me.place.bearing = vec(1, 0, -1).bearing();",
         },
         Member {
+            name: "pitch",
+            way: Way::Called,
+            takes: &[],
+            gives: Gives::Number,
+            says: "Degrees it rises from level, as a place's pitch is.",
+            example: "me.place.pitch = vec(0, 1, -1).pitch();",
+        },
+        Member {
+            name: "turned",
+            way: Way::Called,
+            takes: &[("about", Takes::Vector), ("degrees", Takes::Number)],
+            gives: Gives::Vector,
+            says: "So many degrees round about a way, clockwise seen from where it points, so about up turns to the right as bearings do.",
+            example: "let aside = faces(me).turned(vec(0, 1, 0), 30);",
+        },
+        Member {
             name: "toward",
             way: Way::Called,
             takes: &[OTHER, ("share", Takes::Number)],

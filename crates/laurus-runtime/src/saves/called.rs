@@ -633,7 +633,7 @@ impl<'a> Names<'a> {
 
         if let Some(Value::Array(later)) = held.get_mut(LATER) {
             later.retain_mut(|told| {
-                let Some([_, Value::String(to), _, with_it]) =
+                let Some([_, Value::String(to), _, with_it, ..]) =
                     told.as_array_mut().map(Vec::as_mut_slice)
                 else {
                     return true;

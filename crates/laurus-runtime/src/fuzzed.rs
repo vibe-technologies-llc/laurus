@@ -392,7 +392,8 @@ looks_from = [0.0, 1.7, 3.0]
 has_blown = [40.0, 0.0, -12.5]
 players = 3
 asleep = ["ball", "door", "nobody"]
-later = [[13.0, "box", "later", { nothing = true }], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
+waits_given = 3
+later = [[13.0, "box", "later", { nothing = true }, 2, 0.5], [13.5, "box", "once", { nothing = true }, 3], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
 
 [called_anew]
 "start.toml" = [["case", "box"]]
@@ -524,7 +525,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 83] = [
+const WORDS: [&str; 84] = [
     "called_anew",
     "laurus",
     "version",
@@ -541,6 +542,7 @@ const WORDS: [&str; 83] = [
     "rpm",
     "handbrake",
     "later",
+    "waits_given",
     "asks",
     "players",
     "kept",

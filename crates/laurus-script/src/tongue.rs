@@ -5,7 +5,7 @@ use bevy_ecs::{
     hierarchy::{ChildOf, Children},
     world::World,
 };
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use laurus_scene::{Id, Name, Order, Registered, Registry, Whole};
 use parking_lot::Mutex;
 use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
@@ -509,6 +509,16 @@ fn number(given: &Dynamic) -> Outcome<f64> {
         })
 }
 
+fn turned(vector: DVec3, about: DVec3, degrees: f64) -> DVec3 {
+    let axis = about.normalize_or_zero();
+
+    if axis == DVec3::ZERO || !degrees.is_finite() {
+        return vector;
+    }
+
+    DQuat::from_axis_angle(axis, -(degrees % 360.0).to_radians()) * vector
+}
+
 fn vectors_are_known(engine: &mut Engine) {
     engine
         .register_type_with_name::<Vector>("vector")
@@ -535,6 +545,12 @@ fn vectors_are_known(engine: &mut Engine) {
         .register_fn("distance_to", |a: &mut Vector, b: Vector| a.0.distance(b.0))
         .register_fn("flat", |a: &mut Vector| Vector(a.0.with_y(0.0)))
         .register_fn("bearing", |a: &mut Vector| a.0.x.atan2(-a.0.z).to_degrees())
+        .register_fn("pitch", |a: &mut Vector| {
+            a.0.y.atan2(a.0.x.hypot(a.0.z)).to_degrees()
+        })
+        .register_fn("turned", |a: &mut Vector, about: Vector, by: Dynamic| {
+            Outcome::Ok(Vector(turned(a.0, about.0, number(&by)?)))
+        })
         .register_fn("toward", |a: &mut Vector, b: Vector, share: Dynamic| {
             Outcome::Ok(Vector(a.0.lerp(b.0, number(&share)?)))
         })

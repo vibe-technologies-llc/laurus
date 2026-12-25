@@ -645,7 +645,7 @@ fn a_verb_the_condition_of_a_mark_may_call_leaves_the_world_as_it_was() {
                 let world = &mut game.world;
                 let waits = (
                     world.resource::<Told>().0.len(),
-                    world.resource::<Later>().0.len(),
+                    world.resource::<Later>().waiting.len(),
                     world.resource::<Wished>().0.len(),
                 );
 

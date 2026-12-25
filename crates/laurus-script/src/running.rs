@@ -32,7 +32,7 @@ use crate::{
     token::ME,
     tongue::{Handle, Host, Shared, Taken, engine, given, is_halted_by, said, weight},
     verb::Verb,
-    verbs::{Dice, Later, Telling, Told, VERBS},
+    verbs::{Dice, Later, Told, VERBS, Waiting},
 };
 
 const MOST_BYTES_KEPT: usize = 1 << 18;
@@ -916,18 +916,26 @@ pub fn scripts_each_step(world: &mut World) {
 
 pub fn scripts_hear(world: &mut World) {
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
-    let mut due: Vec<(f64, Telling)> = world
+    let mut due: Vec<Waiting> = world
         .resource_mut::<Later>()
-        .0
-        .extract_if(.., |(when, _)| *when <= now)
+        .waiting
+        .extract_if(.., |waiting| waiting.is_due_at(now))
         .collect();
 
-    due.sort_by(|(one, _), (other, _)| one.total_cmp(other));
+    due.retain(|waiting| world.get_entity(waiting.telling.to).is_ok());
+    due.sort_by(|one, other| one.when.total_cmp(&other.when));
+
+    let again: Vec<Waiting> = due
+        .iter()
+        .filter_map(|waiting| waiting.told_next(now))
+        .collect();
+
+    world.resource_mut::<Later>().waiting.extend(again);
 
     let told = mem::take(&mut world.resource_mut::<Told>().0);
     let all = due
         .into_iter()
-        .map(|(_, telling)| telling)
+        .map(|waiting| waiting.telling)
         .chain(told)
         .map(|telling| (telling.to, vec![Said::Text(telling.what), telling.with_it]))
         .collect();

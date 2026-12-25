@@ -1433,6 +1433,7 @@ impl Stage {
         game.world.insert_resource(volumes);
         game.world.insert_resource(self.saves.clone());
         game.has_the_record_of(&self.game);
+        game.has_given_the_waits_of(&self.game);
         game.has_the_music_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
         self.shared_values.lends_them_to(&mut game.world);

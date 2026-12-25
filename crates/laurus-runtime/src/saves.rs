@@ -2,6 +2,8 @@ mod called;
 mod midstride;
 mod scribe;
 mod taking;
+#[cfg(test)]
+mod tests;
 
 use std::{
     collections::BTreeMap,
@@ -25,7 +27,7 @@ use laurus_scene::{
     BeforeAndAfter, CalledAnew, Changes, Clock, Id, Known, Part, Place, Registry, Step, Tide,
     Whole, Written, undated,
 };
-use laurus_script::{Dice, Later, Resumes, Said, Telling};
+use laurus_script::{Dice, Later, Resumes, Said, Telling, Waiting};
 use toml::{Table, Value};
 
 use self::scribe::{Order, Scribe};
@@ -43,7 +45,7 @@ use crate::{
     course::Kept,
     error::{Error, Result},
     films::Playhead,
-    game::{Bound, Seat, pace_within_bounds},
+    game::{Bound, Game, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
     lights::Lights,
     motion::{Hung, Midway},
@@ -78,6 +80,7 @@ const STEPS_TAKEN: &str = "steps";
 const PACE: &str = "pace";
 const IS_PAUSED: &str = "is_paused";
 const DICE: &str = "dice";
+const WAITS_GIVEN: &str = "waits_given";
 const WATCHES: &str = "watches";
 const HOLDS_THE_POINTER: &str = "holds_the_pointer";
 const KEPT: &str = "kept";
@@ -508,6 +511,44 @@ fn driving_in(table: &Table) -> Option<Driving> {
     Some(driving)
 }
 
+fn waiting_in(value: &Value, known: &Known) -> Option<Waiting> {
+    let [when, to, what, with_it, rest @ ..] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    let (handle, every) = match rest {
+        [] => (None, None),
+        [handle] => (Some(handle.as_integer()?), None),
+        [handle, every] => (
+            Some(handle.as_integer()?),
+            Some(
+                every
+                    .as_float()
+                    .filter(|every| every.is_finite() && *every > 0.0)?,
+            ),
+        ),
+        _ => return None,
+    };
+
+    Some(Waiting {
+        when: when.as_float().filter(|when| when.is_finite())?,
+        handle,
+        every,
+        telling: Telling {
+            to: known.entity(&Id::new(to.as_str()?)?)?,
+            what: what.as_str()?.to_owned(),
+            with_it: said(with_it, known, DEEPEST_SAID)?,
+        },
+    })
+}
+
+impl Game {
+    pub(crate) fn has_given_the_waits_of(&mut self, before: &Self) {
+        let given = before.world.resource::<Later>().given;
+
+        self.world.resource_mut::<Later>().has_given(given);
+    }
+}
+
 pub fn comes_back_in(world: &mut World, section: &Table) {
     let known = world.resource::<Known>();
     let entity = |id: &str| known.entity(&Id::new(id)?);
@@ -598,25 +639,12 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
             Some((entity(id)?, Resumes(keeps)))
         })
         .collect();
-    let later: Vec<(f64, Telling)> = section
+    let later: Vec<Waiting> = section
         .get(LATER)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|value| {
-            let [when, to, what, with_it] = value.as_array()?.as_slice() else {
-                return None;
-            };
-
-            Some((
-                when.as_float().filter(|when| when.is_finite())?,
-                Telling {
-                    to: entity(to.as_str()?)?,
-                    what: what.as_str()?.to_owned(),
-                    with_it: said(with_it, known, DEEPEST_SAID)?,
-                },
-            ))
-        })
+        .filter_map(|value| waiting_in(value, known))
         .collect();
 
     for (entity, moving) in moving {
@@ -675,7 +703,13 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
         world.entity_mut(entity).insert(resumes);
     }
 
-    world.resource_mut::<Later>().0.extend(later);
+    let mut waits = world.resource_mut::<Later>();
+
+    for waiting in &later {
+        waits.has_given(waiting.handle.unwrap_or_default());
+    }
+
+    waits.waiting.extend(later);
     what_was_brought_is_counted_again(world);
 }
 
@@ -860,6 +894,10 @@ impl Saved {
         clock.pace = pace_within_bounds(self.number(PACE).unwrap_or(1.0) as f32);
         clock.is_paused = self.flag(IS_PAUSED);
 
+        if let Some(given) = whole(WAITS_GIVEN) {
+            world.resource_mut::<Later>().has_given(given);
+        }
+
         if let Some(dice) = whole(DICE) {
             world.insert_resource(Dice(dice.cast_unsigned()));
         }
@@ -901,118 +939,5 @@ impl Saved {
         }
 
         controls.first_keeps_to_the_keyboard(self.flag(KEEPS_TO_THE_KEYBOARD));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_picture_of_a_save_is_named_by_its_slot_and_never_climbs_out_of_the_folder() {
-        let folder = Path::new("saves/a game");
-        let slot = Id::new("slot-1").expect("an id");
-
-        assert_eq!(
-            picture_meant(folder, &picture_named(&slot)),
-            Some(folder.join("slot-1.png"))
-        );
-
-        for climbs in [
-            "save:",
-            "save:..",
-            "save:../slot-1",
-            "save:/etc/slot-1",
-            "save:other/slot-1",
-            "save:slot-1.png",
-            "slot-1",
-            "pictures/slot-1.png",
-        ] {
-            assert_eq!(picture_meant(folder, climbs), None, "{climbs}");
-        }
-
-        assert_eq!(picture_meant(Path::new(""), &picture_named(&slot)), None);
-    }
-
-    #[test]
-    fn a_saved_pace_no_clock_could_go_at_comes_back_within_what_one_can() {
-        let comes_back_at = |pace: &str| {
-            let text = format!(
-                "laurus = \"save\"\nversion = 1\nscene = \"a.toml\"\npace = {pace}\n\n[changes]\n"
-            );
-            let mut world = World::new();
-
-            world.init_resource::<Clock>();
-
-            Saved::understood(&text, &Registry::default())
-                .expect("a save")
-                .sets_the_clock(&mut world);
-
-            world.resource::<Clock>().pace
-        };
-
-        let paces = ["0.25", "1e300", "-4.0", "nan"].map(comes_back_at);
-
-        assert_eq!(paces, [0.25, 100.0, 0.0, 1.0]);
-    }
-
-    #[test]
-    fn a_save_from_before_there_were_several_players_comes_back_to_one_and_none_to_more_than_may_be()
-     {
-        let comes_back_with = |players: &str| {
-            let text = format!(
-                "laurus = \"save\"\nversion = 1\nscene = \"a.toml\"\n{players}\n\n[changes]\n"
-            );
-            let mut world = World::new();
-
-            world.init_resource::<Bound>();
-
-            Saved::understood(&text, &Registry::default())
-                .expect("a save")
-                .asks_again(&mut world);
-
-            world.resource::<Bound>().0.most_players().number()
-        };
-
-        let most = [
-            "",
-            "players = 4",
-            "players = 9",
-            "players = -3",
-            "players = 4.5",
-        ]
-        .map(comes_back_with);
-
-        assert_eq!(most, [1, 4, 1, 1, 1]);
-    }
-
-    #[test]
-    fn a_save_from_before_the_first_could_keep_to_the_keyboard_comes_back_to_one_who_does_not() {
-        let keeps_after = |said: &str| {
-            let text = format!(
-                "laurus = \"save\"\nversion = 1\nscene = \"a.toml\"\nplayers = 2\n{said}\n\n[changes]\n"
-            );
-            let mut world = World::new();
-
-            world.init_resource::<Bound>();
-
-            Saved::understood(&text, &Registry::default())
-                .expect("a save")
-                .asks_again(&mut world);
-
-            world
-                .resource::<Bound>()
-                .0
-                .is_first_asked_to_keep_to_the_keyboard()
-        };
-
-        let kept = [
-            "",
-            "first_keeps_to_the_keyboard = true",
-            "first_keeps_to_the_keyboard = 3",
-        ]
-        .map(keeps_after);
-
-        assert_eq!(kept, [false, true, false]);
     }
 }

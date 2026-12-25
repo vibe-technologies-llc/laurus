@@ -52,7 +52,7 @@ pub use crate::{
     trials::{Asks, Case, Claimed, Missed, Outcome, Plays, Trials, Tried, VERBS_OF_TESTS, line_at},
     used::{Used, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
-    verbs::{Allowance, Dice, Later, MOST_MADE, THAT_ONLY_ASK, Telling, Told, VERBS},
+    verbs::{Allowance, Dice, Later, MOST_MADE, THAT_ONLY_ASK, Telling, Told, VERBS, Waiting},
     written::{
         Deed, WhatScriptsWrote, WrittenByAScript, a_script_did, a_script_put, a_script_takes_away,
         a_script_wrote,

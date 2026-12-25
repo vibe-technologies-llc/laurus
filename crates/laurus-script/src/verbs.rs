@@ -1,5 +1,5 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With, resource::Resource, world::World};
-use glam::Vec3;
+use glam::{DMat3, DVec3, Vec3};
 use laurus_scene::{Clock, Id, Known, Place, Registry, Standing, Whole, truly_standing};
 
 use crate::{
@@ -13,6 +13,9 @@ const MOST_LOOKED_AT: usize = 100_000;
 const MOST_TOLD: usize = 1_000;
 const MOST_LINES: usize = 100;
 const MOST_WAITING: usize = 10_000;
+pub(crate) const SHORTEST_BEAT: f64 = 1.0 / 60.0;
+const NEAR_ENOUGH_TO_BE_NOW: f64 = 1e-6;
+const NO_WAY_ALONG_THE_GROUND: f64 = 1e-6;
 
 pub const THAT_ONLY_ASK: &[&str] = &[
     "scene",
@@ -21,6 +24,11 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "exists",
     "stands_at",
     "faces",
+    "right_of",
+    "up_of",
+    "from_within",
+    "to_within",
+    "bearing_to",
     "seconds_since_the_start",
 ];
 
@@ -111,6 +119,51 @@ pub const VERBS: &[Verb] = &[
         does: faces,
     },
     Verb {
+        name: "right_of",
+        takes: &[("entity", Takes::Entity)],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone],
+        says: "The way to the entity's right in the world, one metre long.",
+        example: "let beside = stands_at(me) + right_of(me) * 2.0;",
+        does: right_of,
+    },
+    Verb {
+        name: "up_of",
+        takes: &[("entity", Takes::Entity)],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone],
+        says: "The way up of the entity in the world, one metre long.",
+        example: "let above = stands_at(me) + up_of(me) * 2.0;",
+        does: up_of,
+    },
+    Verb {
+        name: "from_within",
+        takes: &[("entity", Takes::Entity), ("at", Takes::Vector)],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone],
+        says: "A place said from within the entity, told in the world, with all it hangs from and its size.",
+        example: "let muzzle = from_within(me, vec(0, 0, -1));",
+        does: from_within,
+    },
+    Verb {
+        name: "to_within",
+        takes: &[("entity", Takes::Entity), ("at", Takes::Vector)],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone],
+        says: "A place in the world, told from within the entity, the way back from from_within; all zeros within an entity of no size.",
+        example: "let is_in_front = to_within(me, vec(0, 0, 0)).z < 0.0;",
+        does: to_within,
+    },
+    Verb {
+        name: "bearing_to",
+        takes: &[("entity", Takes::Entity), ("at", Takes::Vector)],
+        gives: Gives::Number,
+        refuses: &[Refuses::Gone],
+        says: "The degrees the entity would set as its place's bearing to face the place, as near as turning alone can; its own bearing where the place is straight above or below.",
+        example: "me.place.bearing = bearing_to(me, vec(4, 0, 0));",
+        does: bearing_to,
+    },
+    Verb {
         name: "tell",
         takes: &[("entity", Takes::Entity), ("what", Takes::Text)],
         gives: Gives::Nothing,
@@ -135,11 +188,55 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "after",
         takes: &[("seconds", Takes::Number), ("what", Takes::Text)],
-        gives: Gives::Nothing,
+        gives: Gives::Count,
         refuses: &[Refuses::TooMany],
-        says: "Tells this script something once so many seconds of the game have passed, which its told hears.",
-        example: "after(2.5, \"close\");",
+        says: "Tells this script something once so many seconds of the game have passed, which its told hears, and gives the number that call_off takes.",
+        example: "let closing = after(2.5, \"close\");",
         does: after,
+    },
+    Verb {
+        name: "after",
+        takes: &[
+            ("seconds", Takes::Number),
+            ("what", Takes::Text),
+            ("with_it", Takes::Anything),
+        ],
+        gives: Gives::Count,
+        refuses: &[Refuses::TooMany],
+        says: "Tells this script something with anything beside it once so many seconds of the game have passed, and gives the number that call_off takes.",
+        example: "after(2.5, \"close\", #{ by: me });",
+        does: after,
+    },
+    Verb {
+        name: "every",
+        takes: &[("seconds", Takes::Number), ("what", Takes::Text)],
+        gives: Gives::Count,
+        refuses: &[Refuses::TooMany],
+        says: "Tells this script something again and again, so many seconds of the game apart, never closer than a sixtieth of a second nor more than once a frame, until called off by the number it gives.",
+        example: "let ticking = every(1.0, \"tick\");",
+        does: every,
+    },
+    Verb {
+        name: "every",
+        takes: &[
+            ("seconds", Takes::Number),
+            ("what", Takes::Text),
+            ("with_it", Takes::Anything),
+        ],
+        gives: Gives::Count,
+        refuses: &[Refuses::TooMany],
+        says: "Tells this script something with anything beside it again and again, so many seconds of the game apart, never closer than a sixtieth of a second nor more than once a frame, until called off by the number it gives.",
+        example: "every(1.0, \"tick\", #{ by: me });",
+        does: every,
+    },
+    Verb {
+        name: "call_off",
+        takes: &[("handle", Takes::Number)],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Calls off what after or every of this script has waiting under the number, and says whether anything was.",
+        example: "let ticking = every(1.0, \"tick\");\n\ncall_off(ticking);",
+        does: call_off,
     },
     Verb {
         name: "random",
@@ -191,8 +288,41 @@ pub struct Telling {
 #[derive(Debug, Default, Resource)]
 pub struct Told(pub Vec<Telling>);
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waiting {
+    pub when: f64,
+    pub handle: Option<i64>,
+    pub every: Option<f64>,
+    pub telling: Telling,
+}
+
 #[derive(Debug, Default, Resource)]
-pub struct Later(pub Vec<(f64, Telling)>);
+pub struct Later {
+    pub waiting: Vec<Waiting>,
+    pub given: i64,
+}
+
+impl Later {
+    pub fn has_given(&mut self, handle: i64) {
+        self.given = self.given.max(handle);
+    }
+}
+
+impl Waiting {
+    pub(crate) fn is_due_at(&self, now: f64) -> bool {
+        self.when <= now + NEAR_ENOUGH_TO_BE_NOW
+    }
+
+    pub(crate) fn told_next(&self, now: f64) -> Option<Self> {
+        let every = self.every?;
+        let beats = ((now + NEAR_ENOUGH_TO_BE_NOW - self.when) / every).floor() + 1.0;
+
+        Some(Self {
+            when: self.when + every * beats.max(1.0),
+            ..self.clone()
+        })
+    }
+}
 
 impl Default for Dice {
     fn default() -> Self {
@@ -334,6 +464,79 @@ fn faces(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::Vector(standing.toward(Vec3::NEG_Z).as_dvec3()))
 }
 
+fn right_of(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    a_way_of(world, call, Vec3::X)
+}
+
+fn up_of(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    a_way_of(world, call, Vec3::Y)
+}
+
+fn a_way_of(world: &World, call: &Call<'_>, way: Vec3) -> Result<Said, Refusal> {
+    let standing = standing(world, call.entity(0)?)?;
+
+    Ok(Said::Vector(standing.toward(way).as_dvec3()))
+}
+
+fn from_within(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let standing = standing(world, call.entity(0)?)?;
+    let told = standing.at + standing.turned.as_dmat3() * call.vector(1)?;
+
+    Ok(Said::Vector(finite_or_nothing(told)))
+}
+
+fn to_within(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let standing = standing(world, call.entity(0)?)?;
+
+    Ok(Said::Vector(within(&standing, call.vector(1)?)))
+}
+
+fn within(standing: &Standing, at: DVec3) -> DVec3 {
+    let turned: DMat3 = standing.turned.as_dmat3();
+
+    if turned.determinant() == 0.0 {
+        return DVec3::ZERO;
+    }
+
+    finite_or_nothing(turned.inverse() * (at - standing.at))
+}
+
+fn finite_or_nothing(vector: DVec3) -> DVec3 {
+    if vector.is_finite() {
+        vector
+    } else {
+        DVec3::ZERO
+    }
+}
+
+fn bearing_to(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+    let at = call.vector(1)?;
+    let place = world.get::<Place>(entity);
+    let bearing = place.map_or(0.0, |place| f64::from(place.bearing));
+
+    let above = world
+        .get::<ChildOf>(entity)
+        .map(ChildOf::parent)
+        .map(|above| standing(world, above))
+        .transpose()?
+        .unwrap_or_default();
+    let from = place.map_or(DVec3::ZERO, |place| DVec3::from(place.at));
+
+    let way = match above.turned.as_dmat3().determinant() {
+        0.0 => DVec3::ZERO,
+        _ => within(&above, at) - from,
+    };
+
+    standing(world, entity)?;
+
+    if way.x.hypot(way.z) < NO_WAY_ALONG_THE_GROUND {
+        Ok(Said::Number(bearing))
+    } else {
+        Ok(Said::Number(way.x.atan2(-way.z).to_degrees()))
+    }
+}
+
 fn telling(to: Entity, what: &str, with_it: &Said) -> Telling {
     Telling {
         to,
@@ -367,22 +570,59 @@ fn tell(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn after(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let seconds = call.number(0)?.max(0.0);
+
+    waits(world, call, seconds, None)
+}
+
+fn every(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let seconds = call.number(0)?.max(SHORTEST_BEAT);
+
+    waits(world, call, seconds, Some(seconds))
+}
+
+fn waits(
+    world: &mut World,
+    call: &Call<'_>,
+    seconds: f64,
+    every: Option<f64>,
+) -> Result<Said, Refusal> {
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
-    let when = now + call.number(0)?.max(0.0);
-    let told = telling(call.me, call.text(1)?, &Said::Nothing);
+    let told = telling(call.me, call.text(1)?, call.said(2));
 
-    let waiting = &mut world.resource_mut::<Later>().0;
+    let mut later = world.resource_mut::<Later>();
 
-    if waiting.len() >= MOST_WAITING {
+    if later.waiting.len() >= MOST_WAITING {
         return Err(Refusal::TooMany {
             what: "things are waiting for later",
             most: MOST_WAITING,
         });
     }
 
-    waiting.push((when, told));
+    let handle = later.given.saturating_add(1);
 
-    Ok(Said::Nothing)
+    later.given = handle;
+    later.waiting.push(Waiting {
+        when: now + seconds,
+        handle: Some(handle),
+        every,
+        telling: told,
+    });
+
+    Ok(Said::Count(handle))
+}
+
+fn call_off(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let number = call.number(0)?;
+    let mut later = world.resource_mut::<Later>();
+
+    let before = later.waiting.len();
+
+    later.waiting.retain(|waiting| {
+        waiting.telling.to != call.me || waiting.handle.map(|handle| handle as f64) != Some(number)
+    });
+
+    Ok(Said::Flag(later.waiting.len() < before))
 }
 
 fn random(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

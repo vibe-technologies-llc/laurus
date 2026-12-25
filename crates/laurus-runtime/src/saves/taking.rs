@@ -15,7 +15,7 @@ use laurus_physics::{
     Body, Driving, Embodied, Limbs, Midstride, Moving, Physics, SleepsOn, Tracks, Walker, Walking,
 };
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
-use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
+use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
@@ -24,8 +24,8 @@ use super::{
     KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
     MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM,
     SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE,
-    THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
-    track_written,
+    THROTTLE, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES, midstride,
+    names_what_has_none, three, track_written,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -65,7 +65,7 @@ struct GoesOn {
     panned: Vec<(Entity, Panned)>,
     films: Vec<(Entity, f64)>,
     about_to_break: Vec<(Entity, AboutToBreak)>,
-    later: Vec<(f64, Telling)>,
+    later: Vec<Waiting>,
 }
 
 pub struct Taken {
@@ -111,19 +111,38 @@ pub(crate) fn table_of(said: &BTreeMap<String, Said>, names: Names<'_>) -> Table
         .collect()
 }
 
+fn waiting_written(waiting: &Waiting, names: Names<'_>) -> Option<Value> {
+    let Waiting {
+        when,
+        handle,
+        every,
+        telling,
+    } = waiting;
+
+    let mut written = vec![
+        (*when).into(),
+        names(telling.to)?.as_str().into(),
+        telling.what.as_str().into(),
+        written(&telling.with_it, names),
+    ];
+
+    written.extend(handle.map(Value::from));
+    written.extend(handle.and(*every).map(Value::from));
+
+    Some(Value::Array(written))
+}
+
 impl GoesOn {
     fn of(world: &mut World) -> Self {
         let now = world.resource::<Clock>().since_the_start.as_secs_f64();
-        let told = world.resource::<Told>().0.iter().map(|told| (now, told));
-        let later = world
-            .resource::<Later>()
-            .0
-            .iter()
-            .map(|(when, telling)| (*when, telling));
-
+        let told = world.resource::<Told>().0.iter().map(|telling| Waiting {
+            when: now,
+            handle: None,
+            every: None,
+            telling: telling.clone(),
+        });
         let later = told
-            .chain(later)
-            .map(|(when, telling)| (when, telling.clone()))
+            .chain(world.resource::<Later>().waiting.iter().cloned())
             .collect();
 
         let mut moving = world.query::<(Entity, &Moving)>();
@@ -279,7 +298,7 @@ impl GoesOn {
                 .collect(),
             later: self
                 .later
-                .extract_if(.., |(_, telling)| among.contains(&telling.to))
+                .extract_if(.., |waiting| among.contains(&waiting.telling.to))
                 .collect(),
         }
     }
@@ -387,14 +406,7 @@ impl GoesOn {
         let later: Vec<Value> = self
             .later
             .iter()
-            .filter_map(|(when, telling)| {
-                Some(Value::Array(vec![
-                    (*when).into(),
-                    names(telling.to)?.as_str().into(),
-                    telling.what.as_str().into(),
-                    written(&telling.with_it, names),
-                ]))
-            })
+            .filter_map(|waiting| waiting_written(waiting, names))
             .collect();
 
         [
@@ -526,6 +538,7 @@ fn besides(world: &World, scene: &str) -> Table {
         (PACE, f64::from(clock.pace).into()),
         (IS_PAUSED, clock.is_paused.into()),
         (DICE, world.resource::<Dice>().0.cast_signed().into()),
+        (WAITS_GIVEN, world.resource::<Later>().given.into()),
         (HOLDS_THE_POINTER, seat.holds_the_pointer.into()),
         (ASKS, asked_in(world).into()),
     ]
