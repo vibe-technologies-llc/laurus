@@ -5,7 +5,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     mem,
     ops::Range,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -200,6 +200,34 @@ struct AskedFor {
     by_step: u64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Within {
+    pub middle: Vec3,
+    pub radius: f32,
+}
+
+impl Within {
+    fn of(stands: &[Affine3A]) -> Self {
+        let at = |stand: &Affine3A| Vec3::from(stand.translation);
+        let (least, most) = stands
+            .iter()
+            .map(at)
+            .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(least, most), at| {
+                (least.min(at), most.max(at))
+            });
+
+        let middle = (least + most) / 2.0;
+
+        let radius = stands
+            .iter()
+            .map(|stand| at(stand).distance_squared(middle))
+            .fold(0.0, f32::max)
+            .sqrt();
+
+        Self { middle, radius }
+    }
+}
+
 #[derive(Debug, Default, Component)]
 #[component(summary_tick)]
 pub struct Posture {
@@ -239,6 +267,8 @@ pub struct Posture {
     went_by_choice: Option<Gone>,
     asked_for: Option<AskedFor>,
     followed_at: Option<f64>,
+    within: OnceLock<Within>,
+    widest_limb: OnceLock<f32>,
 }
 
 fn gone_on(seconds: f32, by: f32, lasts: f32, loops: bool) -> (f32, bool) {
@@ -606,6 +636,7 @@ impl Posture {
         }
 
         self.swung = swung;
+        self.within.take();
         self.poses = self.poses_of(self.stood());
         true
     }
@@ -618,8 +649,25 @@ impl Posture {
 
     fn is_posed_unless_it_swings(&mut self) {
         if self.swung.is_none() {
+            self.within.take();
             self.poses = self.poses_of(&self.stands);
         }
+    }
+
+    pub(crate) fn joints_within(&self) -> Within {
+        *self.within.get_or_init(|| Within::of(self.stood()))
+    }
+
+    pub(crate) fn widest_limb(&self) -> Option<f32> {
+        self.widest_limb.get().copied()
+    }
+
+    pub(crate) fn keeps_its_widest_limb(&self, reaches: f32) {
+        let _ = self.widest_limb.set(reaches);
+    }
+
+    pub(crate) fn forgets_its_widest_limb(&mut self) {
+        self.widest_limb.take();
     }
 
     pub(crate) fn is_limp(&self) -> bool {

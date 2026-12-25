@@ -1,5 +1,6 @@
 mod aimed;
 mod fallen;
+mod held_out;
 mod lain;
 mod plan;
 
@@ -26,6 +27,7 @@ use self::{
 pub use self::{
     aimed::{Aimed, ray, ray_all},
     fallen::Fallen,
+    held_out::{reaches_are_measured, widest_limbs_are_forgotten},
     lain::Lain,
 };
 use crate::{

@@ -134,7 +134,8 @@ use crate::{
     project_tables::{self, ProjectTables},
     ragdolls::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
-        limp_figures_lie_and_rise, who_is_played_rises, wind_blows_on_limbs,
+        limp_figures_lie_and_rise, reaches_are_measured, who_is_played_rises,
+        widest_limbs_are_forgotten, wind_blows_on_limbs,
     },
     record::{self, Record},
     regions::{self, AlsoLooked, Faded, LooksBeside, LooksFrom, Regions, far_regions_fade},
@@ -872,7 +873,13 @@ impl Default for Game {
                 .in_set(Phase::Settle),
         );
         frame.add_systems(
-            (limp_figures_are_posed, motions_go_on, figures_are_glimpsed)
+            (
+                widest_limbs_are_forgotten,
+                limp_figures_are_posed,
+                motions_go_on,
+                figures_are_glimpsed,
+                reaches_are_measured,
+            )
                 .told()
                 .chain()
                 .in_set(Moving),

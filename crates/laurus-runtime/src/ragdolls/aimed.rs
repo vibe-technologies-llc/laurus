@@ -8,6 +8,7 @@ use laurus_physics::{Limbs, Met, Past, Physics, Stretch, Walker, who_walks};
 use super::{
     Bone, Ragdoll, bones_below,
     fallen::{Seen, body_of, in_the_world},
+    held_out::{HeldOut, held_out},
     hung_below,
     plan::{Planned, all_below, planned},
 };
@@ -126,16 +127,21 @@ fn stretches(world: &World, figure: Entity, plan: &[Planned]) -> Option<Vec<Stre
         .collect()
 }
 
+pub(super) fn plan_of(world: &mut World, figure: Entity) -> Option<Arc<[Planned]>> {
+    let rig = Arc::clone(world.get::<Posture>(figure)?.rig());
+    let bones = bones_below(world, figure);
+    let hung = hung_below(world, figure);
+
+    Some(world.get_resource_or_init::<Shapes>().of(&rig, bones, hung))
+}
+
 fn on_a_limb(
     world: &mut World,
     figure: Entity,
     (from, toward, farthest): (DVec3, Vec3, f64),
 ) -> Option<Aimed> {
     let rig = Arc::clone(world.get::<Posture>(figure)?.rig());
-    let bones = bones_below(world, figure);
-    let hung = hung_below(world, figure);
-
-    let plan = world.get_resource_or_init::<Shapes>().of(&rig, bones, hung);
+    let plan = plan_of(world, figure)?;
     let stretches = stretches(world, figure, &plan)?;
 
     let (limb, met) = world
@@ -158,6 +164,17 @@ fn refined(world: &mut World, met: Met, line: (DVec3, Vec3, f64)) -> Aimed {
     })
 }
 
+fn outside_the_round_shape(
+    world: &mut World,
+    held: &HeldOut,
+    line: (DVec3, Vec3, f64),
+) -> Option<Aimed> {
+    let mut limb = on_a_limb(world, held.figure, line)?;
+
+    limb.met.entity = held.met;
+    Some(limb)
+}
+
 pub fn ray(
     world: &mut World,
     from: DVec3,
@@ -168,8 +185,9 @@ pub fn ray(
     let mut passed = past.others.to_vec();
     let mut nearest: Option<Aimed> = None;
     let mut reaches = farthest;
+    let mut posed = 0;
 
-    for _ in 0..MOST_FIGURES_A_RAY_LOOKS_THROUGH {
+    while posed < MOST_FIGURES_A_RAY_LOOKS_THROUGH {
         let looks_past = Past {
             others: &passed,
             ..past
@@ -195,6 +213,28 @@ pub fn ray(
         }
 
         passed.push(met.entity);
+        posed += 1;
+    }
+
+    let looks_past = Past {
+        others: &passed,
+        ..past
+    };
+
+    for held in held_out(world, from, toward, reaches, looks_past)
+        .into_iter()
+        .take(MOST_FIGURES_A_RAY_LOOKS_THROUGH - posed)
+    {
+        if held.enters > reaches {
+            break;
+        }
+
+        if let Some(limb) = outside_the_round_shape(world, &held, (from, toward, reaches))
+            && (nearest.is_none() || limb.met.distance < reaches)
+        {
+            reaches = limb.met.distance;
+            nearest = Some(limb);
+        }
     }
 
     nearest
@@ -212,10 +252,31 @@ pub fn ray_all(
     };
     let met = physics.ray_all(from, toward, farthest, past);
 
+    let mut passed = past.others.to_vec();
+
+    passed.extend(met.iter().map(|met| met.entity));
+
     let mut aimed: Vec<Aimed> = met
         .into_iter()
         .map(|met| refined(world, met, (from, toward, farthest)))
         .collect();
+
+    let posed = aimed.iter().filter(|aimed| aimed.joint.is_some()).count();
+    let looks_past = Past {
+        others: &passed,
+        ..past
+    };
+
+    for held in held_out(world, from, toward, farthest, looks_past)
+        .into_iter()
+        .take(MOST_FIGURES_A_RAY_LOOKS_THROUGH.saturating_sub(posed))
+    {
+        aimed.extend(outside_the_round_shape(
+            world,
+            &held,
+            (from, toward, farthest),
+        ));
+    }
 
     aimed.sort_by(|one, other| {
         one.met

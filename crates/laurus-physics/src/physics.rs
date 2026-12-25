@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::mpsc,
 };
 
@@ -14,7 +14,8 @@ use glam::{DQuat, DVec3, Vec3};
 use laurus_scene::{Place, Standing};
 use rapier3d_f64::{
     parry::{
-        query::ShapeCastOptions,
+        bounding_volume::BoundingVolume,
+        query::{RayCast, ShapeCastOptions},
         shape::{ConvexPolyhedron, Shape},
     },
     prelude::{
@@ -923,6 +924,84 @@ impl Physics {
 
     pub fn weighs_down(&self) -> f64 {
         -self.world.gravity.y
+    }
+
+    pub fn rounds_on_a_ray(
+        &self,
+        from: DVec3,
+        toward: Vec3,
+        farthest: f64,
+    ) -> Option<impl Fn(DVec3, f64) -> Option<f64> + use<>> {
+        let toward = self.along(toward).try_normalize()?;
+        let from = self.felt_at(from);
+        let is_in_a_plane = self.plane.is_some();
+
+        Some(move |middle: DVec3, round: f64| {
+            let middle = if is_in_a_plane {
+                within_the_plane(middle)
+            } else {
+                middle
+            };
+            let to_middle = middle - from;
+
+            let along = to_middle.dot(toward);
+            let nearest_at = along.min(farthest).max(0.0);
+            let off = (to_middle - toward * nearest_at).length_squared();
+
+            (off <= round * round).then(|| {
+                let beside = (to_middle.length_squared() - along * along).max(0.0);
+
+                (along - (round * round - beside).max(0.0).sqrt()).max(0.0)
+            })
+        })
+    }
+
+    pub fn owners_near_a_ray(
+        &self,
+        from: DVec3,
+        toward: Vec3,
+        farthest: f64,
+        within: f64,
+    ) -> BTreeSet<Entity> {
+        let Some(toward) = self.along(toward).try_normalize() else {
+            return BTreeSet::new();
+        };
+        let ray = Ray::new(vector(self.felt_at(from)), vector(toward));
+        let queries = self.world.query_pipeline_with_filter(QueryFilter::new());
+
+        queries
+            .bvh
+            .leaves(|node| {
+                node.aabb()
+                    .loosened(within)
+                    .intersects_local_ray(&ray, farthest)
+            })
+            .filter_map(|leaf| {
+                let (solid, _) = queries.colliders.get_unknown_gen(leaf)?;
+
+                owner(solid.user_data).filter(|_| !solid.is_sensor())
+            })
+            .collect()
+    }
+
+    pub fn is_met_by_rays(&self, world: &World, entity: Entity, past: Past<'_>) -> bool {
+        let layers = self.layers.past(past.layers);
+        let is_met = |solid: &ColliderHandle| {
+            self.world.colliders.get(*solid).is_some_and(|solid| {
+                solid.is_enabled() && !solid.is_sensor() && layers.test(solid.collision_groups())
+            })
+        };
+        let walks = world.get::<Embodied>(entity).is_some_and(|embodied| {
+            self.world
+                .bodies
+                .get(embodied.body)
+                .is_some_and(|body| body.colliders().iter().any(is_met))
+        });
+        let stands = world
+            .get::<InSolids>(entity)
+            .is_some_and(|held| held.solids.iter().any(|(_, solid)| is_met(solid)));
+
+        !past.passes(entity) && (walks || stands)
     }
 
     pub fn ray(&self, from: DVec3, toward: Vec3, farthest: f64, past: Past<'_>) -> Option<Met> {
