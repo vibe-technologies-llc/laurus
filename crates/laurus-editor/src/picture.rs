@@ -358,6 +358,10 @@ pub fn taken(
         }
     }
 
+    if let Some(recording) = &stands.recording {
+        editor.writes_the_recording(recording)?;
+    }
+
     let filming = if peeks_at.is_some() {
         taken_as(AS_PLAYED, FRAMES_TO_TIME)
     } else {

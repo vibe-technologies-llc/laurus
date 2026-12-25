@@ -433,6 +433,7 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
 - A text is taken when finished, not per letter, or each letter would make the stage look for files.
 - The Costs pane shows device pass times as measured (`Costs`, `Around`'s `timed`, `culled`), averaged, `other eyes` together.
   Rays per pixel (`Cast`, `render.md`) are counted only while shown. `--picture` films frames first.
+- The Profiler pane lists late frames and saves a recording (`profiling.md`).
 - The `Graph` pane reads the renderer's `Account` only while seen. A clicked picture is peeked in the view (`peeks_at`, `Spot`),
   warned where no longer written; buffers and dropped ones show nothing.
 - **Findings** (`panels/findings.rs`): from *Check project*, *What names it*, delete dialog; in no workspace. `Uses::of`

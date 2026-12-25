@@ -31,6 +31,8 @@ deliberately bad network (`net.md`).
 - Its keys are their own context (`MAKING`, `while_it_is_made`), unlisted in other games. F7 shows sketches, F8 opens
   the console; F2 to F4 are `laurus`'s, F5, F6 and F9 to F12 the editor's.
 
+- Late frames are watched for and listed by `late_frames()` in the console (`profiling.md`).
+
 ## What scripts draw and watch
 
 - `draw_line`, `draw_box`, `draw_ball`, `draw_words` and `watch` (`Sketches`). **Off, a verb does nothing and fails

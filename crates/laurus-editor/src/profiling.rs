@@ -367,6 +367,18 @@ impl Frames {
             .ok()
     }
 
+    pub fn number_begun_at(&self, began: Instant) -> Option<u64> {
+        self.kept
+            .iter()
+            .rev()
+            .find(|frame| frame.began == began)
+            .map(|frame| frame.number)
+    }
+
+    pub fn copied(&self) -> Vec<Frame> {
+        self.kept.iter().cloned().collect()
+    }
+
     pub const fn bytes(&self) -> usize {
         self.bytes
     }
@@ -462,6 +474,9 @@ impl Frames {
         }
     }
 }
+
+pub mod recording;
+mod trace;
 
 #[cfg(test)]
 pub mod tests;

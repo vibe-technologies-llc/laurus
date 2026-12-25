@@ -1,17 +1,24 @@
-use std::time::Duration;
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use egui::{Align, Color32, Layout, RichText, TextStyle, Ui};
 use laurus_render::Gpu;
-use laurus_runtime::{FrameTold, Stage};
+use laurus_runtime::{FrameTold, Late, Stage};
 
 use crate::{
     glyph::Icon,
     look,
-    profiling::{Cost, Frame, Frames, Row, costliest},
+    profiling::{
+        Cost, Frame, Frames, Row, costliest,
+        recording::{Finished, Recording, writes},
+    },
 };
 
 mod costs;
 mod held;
+mod late;
 mod strip;
 mod timeline;
 
@@ -22,10 +29,11 @@ use timeline::Timeline;
 
 pub const STOPS_RECORDING: &str = "Stop recording frames";
 pub const RECORDS: &str = "Go on recording frames";
+pub const SAVES_THE_RECORDING: &str = "Save the recording to a file";
 const FRAMES_THE_CARD_IS_WAITED_FOR: u8 = 8;
 const A_FRAME_IS_SHOWN_FOR: Duration = Duration::from_millis(250);
 const MEMORY_IS_COUNTED_EACH: Duration = Duration::from_millis(500);
-const TABS_TAKE: f32 = 288.0;
+const TABS_TAKE: f32 = 400.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum By {
@@ -33,6 +41,7 @@ enum By {
     Timeline,
     Costs,
     Memory,
+    Late,
 }
 
 #[derive(Debug)]
@@ -56,6 +65,9 @@ pub struct Profiler {
     timeline: Timeline,
     held: Option<Held>,
     since_it_was_counted: Duration,
+    late: Vec<Late>,
+    recording: Recording,
+    is_asked_to_save: bool,
 }
 
 pub fn milliseconds(seconds: f64) -> String {
@@ -83,6 +95,35 @@ impl Profiler {
         } else {
             0
         };
+    }
+
+    pub fn hears_of_late(&mut self, late: &[Late]) {
+        if self.late != late {
+            self.late = late.to_vec();
+        }
+    }
+
+    pub const fn takes_the_wish_to_save(&mut self) -> bool {
+        std::mem::replace(&mut self.is_asked_to_save, false)
+    }
+
+    pub fn saves_into(&mut self, into: PathBuf) -> crate::error::Result<()> {
+        self.recording.begins(self.frames.copied(), into)
+    }
+
+    pub fn finishes_saving(&mut self) -> Option<Finished> {
+        self.recording.finishes()
+    }
+
+    pub fn writes_into(&self, into: &std::path::Path) -> crate::error::Result<()> {
+        writes(&self.frames.copied(), into)
+    }
+
+    fn goes_to(&mut self, began: Instant) {
+        if let Some(number) = self.frames.number_begun_at(began) {
+            self.chooses(number);
+            self.by = By::Timeline;
+        }
     }
 
     pub fn counts(&mut self, gpu: &Gpu, stage: Option<&Stage>, passed: Duration) {
@@ -229,10 +270,23 @@ impl Profiler {
                     (By::Timeline, "Timeline"),
                     (By::Costs, "Costliest"),
                     (By::Memory, "Memory"),
+                    (By::Late, "Late"),
                 ] {
                     look::choice(ui, &mut self.by, by, name);
                 }
             });
+
+            ui.add_space(look::SMALL);
+
+            let saves = ui
+                .add_enabled(self.frames.len() > 0, egui::Button::new("Save…"))
+                .on_hover_text(SAVES_THE_RECORDING);
+
+            look::named_as(ui, &saves, egui::Role::Button, SAVES_THE_RECORDING);
+
+            if saves.clicked() {
+                self.is_asked_to_save = true;
+            }
 
             if is_beside {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -259,6 +313,14 @@ impl Profiler {
 
         if self.by == By::Memory {
             held::show(ui, self.held.as_ref());
+            return;
+        }
+
+        if self.by == By::Late {
+            if let Some(began) = late::show(ui, &self.late, &self.frames) {
+                self.goes_to(began);
+            }
+
             return;
         }
 
@@ -292,7 +354,7 @@ impl Profiler {
         if let Some((looked, frame)) = looked {
             match self.by {
                 By::Costs => costs::show(ui, &looked.costs, frame),
-                By::Timeline | By::Memory => self.timeline.show(ui, frame, &looked.rows),
+                By::Timeline | By::Memory | By::Late => self.timeline.show(ui, frame, &looked.rows),
             }
         }
     }

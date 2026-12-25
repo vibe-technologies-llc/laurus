@@ -123,3 +123,19 @@ fn stepping_goes_from_the_frame_shown_and_stays_among_those_kept() {
 
     assert_eq!(profiler.shown(), Some(5));
 }
+
+#[test]
+fn choosing_a_late_frame_goes_to_it_while_it_is_held() {
+    let (mut profiler, began) = heard(10);
+    let held = profiler.frames.at(3).expect("a frame").began;
+
+    profiler.goes_to(began);
+
+    assert_eq!(profiler.shown(), None);
+    assert!(!profiler.is_stopped);
+
+    profiler.goes_to(held);
+
+    assert_eq!(profiler.shown(), Some(4));
+    assert!(profiler.is_stopped);
+}

@@ -74,6 +74,8 @@ mod interface;
 #[cfg(target_os = "linux")]
 mod jolts;
 #[cfg(target_os = "linux")]
+mod late;
+#[cfg(target_os = "linux")]
 mod latency;
 
 mod lamps;
@@ -270,6 +272,7 @@ pub use crate::{
     holdings::Holding,
     icon::mark,
     interface::{Chosen, Pointing, Strokes, Unseen},
+    late::{Blame, Late, MOST_LATE_KEPT, Sort as LateSort},
     latency::{Lags, Latency},
     making::{block_into, hills_into, plain_into, plant_into},
     materials::{MaterialDrafts, material_among, pictures_of_a_material},

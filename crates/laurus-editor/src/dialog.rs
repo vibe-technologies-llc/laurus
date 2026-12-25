@@ -81,6 +81,9 @@ pub enum Dialog {
     Export {
         typed: String,
     },
+    Recording {
+        typed: String,
+    },
     Film(ToFilm),
     NewBranch {
         typed: String,
@@ -133,6 +136,7 @@ pub enum Answer {
     NewProject(Beginning),
     SaveAs(String),
     Export(String),
+    Records(String),
     Film(ToFilm),
     NewBranch(String),
     Cut {
@@ -271,6 +275,18 @@ impl Dialog {
                         "Folder to export into",
                         typed,
                         Answer::Export,
+                    ),
+
+                    Self::Recording { typed } => named(
+                        ui,
+                        (
+                            "Save the recording",
+                            "The frames held, as a trace Perfetto and chrome://tracing read",
+                        ),
+                        "Save",
+                        "File to save into",
+                        typed,
+                        Answer::Records,
                     ),
 
                     Self::Film(asked) => films(ui, asked),

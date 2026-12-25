@@ -89,6 +89,7 @@ use crate::{
     interface::{Pointing, Screen},
     jolts::as_it_is_shaken,
     lamps::{PatternsOfLamps, Thrown},
+    late::{Judge, Late, LateFrames},
     lenses::{kept_in_focus, lens_of, shutter_of},
     models::{
         Dressing, Guise, METERED, Models, Named, Needed, light_through,
@@ -1970,6 +1971,14 @@ impl Stage {
         if opens_the_console {
             self.wishes_for_its_console();
         }
+    }
+
+    pub(crate) fn hears_of_late(&mut self, judge: &Judge) {
+        self.game.world.resource_mut::<LateFrames>().hears(judge);
+    }
+
+    pub fn late_frames(&self) -> &[Late] {
+        self.game.world.resource::<LateFrames>().kept()
     }
 
     pub const fn is_being_made(&self) -> bool {

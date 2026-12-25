@@ -83,6 +83,7 @@ use crate::{
         the_interface_hears, while_something_is_open,
     },
     jolts::{self, Jolts},
+    late::{self, LateFrames},
     lights::{self, Lights},
     lips::{Faces, Lips},
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
@@ -522,6 +523,7 @@ impl Default for Game {
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
         world.init_resource::<Kept>();
+        world.init_resource::<LateFrames>();
         world.init_resource::<Record>();
         world.init_resource::<FillsTheScreen>();
         world.init_resource::<Saves>();
@@ -531,6 +533,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(lights::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world.resource_mut::<Scripts>().also_know(late::VERBS);
         world
             .resource_mut::<Scripts>()
             .also_know(shared_values::VERBS);

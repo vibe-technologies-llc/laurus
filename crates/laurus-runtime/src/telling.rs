@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 use laurus_core::{OfAThread, records_spans, takes_spans};
 use laurus_render::Measured;
 
+use crate::late::{Conditions, Heard, Judge, Logged};
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameTold {
     pub began: Instant,
@@ -25,8 +27,18 @@ pub struct Drew<'a> {
 #[derive(Debug, Default)]
 pub struct Teller {
     is_asked: bool,
+    is_watching: bool,
     since: Option<Instant>,
     told: Option<FrameTold>,
+    judge: Judge,
+}
+
+fn is_logged(logged: &Logged) {
+    tracing::warn!(
+        kept_back = logged.kept_back,
+        "a frame was late: {}",
+        logged.late
+    );
 }
 
 impl Teller {
@@ -35,23 +47,77 @@ impl Teller {
             return;
         }
 
-        records_spans(is_asked);
-        self.is_asked = is_asked;
-        self.since = None;
+        self.records(is_asked, self.is_watching);
         self.told = None;
     }
 
+    pub fn watches(&mut self, watched: Option<(&str, Conditions)>) {
+        self.records(self.is_asked, watched.is_some());
+
+        match watched {
+            Some((scene, conditions)) => self.judge.watches(scene, conditions),
+            None => self.judge.starts_over(),
+        }
+    }
+
+    pub fn starts_over(&mut self) {
+        self.judge.starts_over();
+    }
+
+    pub const fn judge(&self) -> &Judge {
+        &self.judge
+    }
+
+    fn records(&mut self, is_asked: bool, is_watching: bool) {
+        let was_recording = self.is_asked || self.is_watching;
+        let is_recording = is_asked || is_watching;
+
+        self.is_asked = is_asked;
+        self.is_watching = is_watching;
+
+        if was_recording != is_recording {
+            records_spans(is_recording);
+            self.since = None;
+        }
+    }
+
     pub fn ends_a_frame(&mut self, drew: Drew<'_>) {
-        if !self.is_asked {
+        if !self.is_asked && !self.is_watching {
             return;
         }
 
         let now = Instant::now();
         let threads = takes_spans();
 
-        self.told = self.since.replace(now).map(|began| FrameTold {
+        let Some(began) = self.since.replace(now) else {
+            self.told = None;
+            return;
+        };
+        let took = now.saturating_duration_since(began);
+
+        if self.is_watching {
+            let passes: Vec<(&'static str, Duration)> = drew
+                .measured
+                .passes
+                .iter()
+                .map(|timed| (timed.pass, timed.took))
+                .collect();
+            let heard = Heard {
+                began,
+                took,
+                run: drew.run,
+                threads: &threads,
+            };
+            let card = Some((drew.measured.run, passes.as_slice()));
+
+            for logged in self.judge.hears(heard, card) {
+                is_logged(&logged);
+            }
+        }
+
+        self.told = self.is_asked.then(|| FrameTold {
             began,
-            took: now.saturating_duration_since(began),
+            took,
             meant_to_take: drew.meant_to_take,
             threads,
             sound: drew.sound,
@@ -67,7 +133,7 @@ impl Teller {
 
 impl Drop for Teller {
     fn drop(&mut self) {
-        self.is_asked(false);
+        self.records(false, false);
     }
 }
 
@@ -78,7 +144,7 @@ mod tests {
     use laurus_core::{are_spans_recorded, span};
     use laurus_render::Measured;
 
-    use super::{Drew, Teller};
+    use super::{Conditions, Drew, Teller};
 
     fn ends(teller: &mut Teller, run: u64) {
         teller.ends_a_frame(Drew {
@@ -121,6 +187,31 @@ mod tests {
         assert_eq!(teller.take(), None);
 
         drop(teller);
+
+        assert!(!are_spans_recorded());
+    }
+
+    #[test]
+    fn spans_are_recorded_while_late_frames_are_watched_for_and_no_frame_is_told_to_anyone() {
+        let mut teller = Teller::default();
+
+        teller.watches(Some(("yard", Conditions::default())));
+        ends(&mut teller, 1);
+        ends(&mut teller, 2);
+
+        assert!(are_spans_recorded());
+        assert_eq!(teller.take(), None);
+
+        teller.is_asked(true);
+        ends(&mut teller, 3);
+
+        assert!(teller.take().is_some());
+
+        teller.is_asked(false);
+
+        assert!(are_spans_recorded());
+
+        teller.watches(None);
 
         assert!(!are_spans_recorded());
     }

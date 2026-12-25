@@ -317,6 +317,23 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("no frame was recorded, so there is nothing to save")]
+    NothingRecorded,
+    #[error("a recording is still being saved into {}", into.display())]
+    RecordingGoes { into: PathBuf },
+    #[error("the recording could not be saved on a thread of its own")]
+    RecorderNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that saves into {} stopped before it was done", into.display())]
+    RecorderStopped { into: PathBuf },
+    #[error("the recording could not be saved into {}", into.display())]
+    SavingARecording {
+        into: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("the export could not be started on a thread of its own")]
     ExporterNotStarted {
         #[source]

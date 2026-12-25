@@ -37,6 +37,7 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu},
+    late::Conditions,
     latency::{Lags, Latency},
     lights::Lighting,
     music::Carried,
@@ -854,6 +855,10 @@ impl Session {
         };
 
         for wish in playing.stage.take_wishes() {
+            if matches!(wish, Wish::StartOver | Wish::Load { .. }) {
+                self.teller.starts_over();
+            }
+
             let goes_to = match granted(playing, &wish, &played.makes) {
                 Ok(Granted::Here) => None,
 
@@ -1030,6 +1035,7 @@ impl Session {
                 stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
                 stage.goes_on_with_the_music(music);
                 self.pace.starts_over(Instant::now());
+                self.teller.starts_over();
 
                 self.shown = Shown::Playing(Box::new(Playing::from(stage, view)));
             }
@@ -1124,7 +1130,48 @@ impl Session {
             .max(self.least_time_of_a_frame().unwrap_or_default())
     }
 
-    fn ends_a_frame(&mut self) {
+    fn watches_for_late_frames(&mut self, drawn: Drawn) {
+        let watched = match &self.shown {
+            Shown::Playing(playing)
+                if playing.stage.is_being_made() && !playing.stage.is_still() =>
+            {
+                Some(playing)
+            }
+
+            _ => None,
+        };
+
+        if drawn == Drawn::Skipped {
+            self.teller.starts_over();
+        }
+
+        let Some(playing) = watched else {
+            self.teller.watches(None);
+            return;
+        };
+
+        let stage = &playing.stage;
+        let size = self.renderer.size();
+
+        let conditions = Conditions {
+            is_paused: stage.game.world.resource::<Clock>().is_paused,
+            is_in_a_menu: playing.menu.is_some(),
+            is_stopped_in_a_script: stage.stands_still().is_some(),
+            is_focused: self.is_focused,
+            size: [size.width, size.height],
+            scale: self.window.scale().factor().to_bits(),
+        };
+        let scene = stage
+            .scene_played()
+            .file_stem()
+            .map_or_else(Default::default, |stem| stem.to_string_lossy());
+
+        self.teller.watches(Some((&scene, conditions)));
+    }
+
+    fn ends_a_frame(&mut self, drawn: Drawn) {
+        self.watches_for_late_frames(drawn);
+
         let sound = self
             .sounding
             .as_ref()
@@ -1136,6 +1183,10 @@ impl Session {
             run: self.renderer.run_drawn(),
             measured: self.renderer.measured(),
         });
+
+        if let Shown::Playing(playing) = &mut self.shown {
+            playing.stage.hears_of_late(self.teller.judge());
+        }
     }
 
     fn hears_until_a_frame_is_due(&mut self) -> Result<()> {
@@ -1657,7 +1708,7 @@ impl Session {
         self.grants()?;
         self.meets_others(passed)?;
         crashes::a_frame_passed();
-        self.ends_a_frame();
+        self.ends_a_frame(drawn);
 
         Ok(Step::Drew(drawn))
     }

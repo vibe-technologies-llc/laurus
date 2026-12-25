@@ -58,6 +58,7 @@ use crate::{
     },
     passed::Passed,
     played::{Under, asked_of_it, told_under_the_view},
+    profiling::recording,
     samples::shipped_with_the_editor,
     scripts::{across::Replacing, tab::copied_into},
     settings::Settings,
@@ -71,6 +72,7 @@ use crate::{
     views::{Facing, Split},
 };
 
+const RECORDING_AT_FIRST: &str = "recording.json";
 const ACROSS_A_CELL_AT_FIRST: f64 = 100.0;
 const SEEN_FROM_AT_FIRST: f64 = 150.0;
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
@@ -925,6 +927,50 @@ impl Editor {
 
             tab.selects = Some(begins..begins);
             tab.shows = Some(begins);
+        }
+    }
+
+    fn asks_where_to_save_the_recording(&mut self) {
+        if self.panels.profiler.takes_the_wish_to_save() {
+            self.dialog = Some(Dialog::Recording {
+                typed: RECORDING_AT_FIRST.to_owned(),
+            });
+        }
+    }
+
+    fn in_the_project(&self, asked: &Path) -> PathBuf {
+        let project = self.bench.project.as_ref();
+
+        project.map_or_else(|| asked.to_owned(), |opened| opened.folder.join(asked))
+    }
+
+    fn saves_the_recording(&mut self, asked: &Path) {
+        let into = recording::file_for(&self.in_the_project(asked));
+        let begun = self.panels.profiler.saves_into(into);
+
+        self.bench.tried(begun);
+    }
+
+    pub fn writes_the_recording(&self, asked: &Path) -> Result<()> {
+        self.panels
+            .profiler
+            .writes_into(&recording::file_for(asked))
+    }
+
+    fn finishes_saving_the_recording(&mut self) {
+        let Some(finished) = self.panels.profiler.finishes_saving() else {
+            return;
+        };
+
+        if self.bench.tried(finished.outcome).is_some() {
+            self.bench.messages.say(
+                Level::INFO,
+                format!(
+                    "Saved {} frames into {}",
+                    finished.frames,
+                    finished.into.display()
+                ),
+            );
         }
     }
 
@@ -1954,6 +2000,7 @@ impl Editor {
             }
 
             Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
+            Answer::Records(word) => self.saves_the_recording(Path::new(&word)),
             Answer::Film(asked) => self.films(&asked),
 
             Answer::CommitsTracking(tracks) => {
@@ -2355,6 +2402,13 @@ impl Editor {
             .costs
             .hears(around.timed, around.culled, around.rays);
         self.panels.graph.hears(around.account);
+
+        if let Some(watched) = &around.watched {
+            self.panels
+                .profiler
+                .hears_of_late(watched.stage.late_frames());
+        }
+
         self.panels.profiler.counts(
             around.gpu,
             around.watched.as_ref().map(|watched| &*watched.stage),
@@ -2628,6 +2682,8 @@ impl Overseer for Editor {
         self.bench.lets_go_of_what_is_gone();
         self.finishes_saving();
         self.finishes_exporting();
+        self.asks_where_to_save_the_recording();
+        self.finishes_saving_the_recording();
         self.finishes_filming();
         self.follows_the_checking();
         self.bench.follows_the_testing();

@@ -6,6 +6,8 @@ paths:
   - "crates/laurus-vk/src/graph/clock.rs"
   - "crates/laurus-vk/src/memory.rs"
   - "crates/laurus-runtime/src/telling.rs"
+  - "crates/laurus-runtime/src/late.rs"
+  - "crates/laurus-runtime/src/late/**"
   - "crates/laurus-runtime/src/systems.rs"
   - "crates/laurus-runtime/src/counted.rs"
   - "crates/laurus-editor/src/profiling.rs"
@@ -36,6 +38,23 @@ Where each frame's time went by thread and pass, shown in the Profiler pane, and
 - **Card time (`Measured`) arrives frames later and is put in the frame that asked.** On the CPU clock with calibrated
   timestamps (`Timepiece`, never required), else from the frame's start, and says so.
 
+## Late frames
+
+- **Watched for while a game is made** (`is_being_made`, not `is_still`, so a game played in the editor too); a shipped one records
+  nothing (`Teller::watches`).
+- **Spans are recorded all along**, not only after a late frame: a lone hitch has no frame after it to blame. Measured in
+  release: 43 us a frame at 300 spans (recording, taking and judging), 136 us at 1000.
+- Late: `LATE_FROM_THIS_MANY_TIMES_ITS_USUAL` and `LATE_FROM_THIS_FAR_OVER_ITS_USUAL` both, over the median length of the last
+  `THE_USUAL_IS_OF`. A name's usual follows within about a second; so does the length's, so a game slower for good stops being told.
+- **Blamed is what is furthest over its own usual** by the time it took alone, so what holds others is not: on the main thread,
+  what the systems' threads ran meanwhile is also taken from it. Other threads are not looked at. A wait gives way to a card pass
+  over by half as much (`A_PASS_IS_WHAT_A_WAIT_WAITS_FOR_FROM`). Under `A_CAUSE_EXPLAINS_THIS_MUCH` of the extra, nothing is blamed.
+- A frame is judged once the card said what it took, or after `MOST_FRAMES_THE_CARD_IS_BEHIND`.
+- **Nothing is told across a change** (`Conditions`, scene, restart, load, a frame not presented): pause, menu, script debugger,
+  focus, size or scale forget the usual, and `FRAMES_TO_LEARN` frames are learnt again. A compositor tells no window moves.
+- The last `MOST_LATE_KEPT` are the session's, lent to the world (`LateFrames`) for `late_frames()` and the pane; a warning each
+  `A_LINE_IS_LOGGED_EACH` at most, with how many were kept back.
+
 ## The pane
 
 - `Frames` keeps `MOST_FRAMES` and `MOST_BYTES`, no egui in it.
@@ -43,7 +62,16 @@ Where each frame's time went by thread and pass, shown in the Profiler pane, and
 - Late from a quarter past the meant time.
 - The card lane is the frame's own graph; other eyes' graphs are in the Costs pane.
 - Bars are lighter and sorted by time alone, without children; waits last.
+- *Late* lists the late frames; choosing one goes to the frame begun when it did, while held.
 - `--picture --pane profiler` records frames of the scene as played (`frames_told`).
+
+## A recording in a file
+
+- *Save…* asks for a file (relative to the project; `.json` is added to another kind, so no authored file is overwritten) and writes
+  the frames held as Trace Event JSON on a thread, whole or not at all (`write_whole`). `--recording file.json` does it for
+  `--picture`.
+- Tracks: frames, the main thread, the card, each other thread; categories `work`, `wait`, `card`, `frame`; counters for frame
+  length, spans missed and sound. A span laid in several frames is written once. Only span, pass and thread names, no path.
 
 ## Memory
 
