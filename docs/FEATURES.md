@@ -264,8 +264,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
 - [S] **Lifts and things that move, further** (`navigation.md`): made with no display at hand. Left: a sample with a lift, and porters who step round a cart seen; one who comes to a led thing that has stood still in the way for more than a second, which is walked against; what lifts cost among many; and a car's turn foreseen.
 - [S] **Walkers who back off where there is no room to pass** (`navigation.md`): two who meet on a path a walker wide shove one another onto the lawn beside it that neither walks, up to a quarter of a metre. Left: one who backs off to where there is room, or waits at the end of the path.
-- [S] **The corners of a footing dragged in the view** (`editor.md`): an outline of a kind of ground is typed as points in the inspector and drawn over the view. Left: a handle at each corner, one added on a side and one taken out, as the points
-  of a curve have.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [S] **Hiding and resting, looked at** (`scene.md`, *Hidden, and at rest*): made with no card at hand, and `tests/staging.rs` never run on it. Left: that what comes back smears nothing, that no ray, mirror or other view keeps it, and the marks of the tree; and films, voices of a story, cloths, cables, vehicles, boats and broken pieces at rest tried each by a test of its own.
 - [S] **An export told in the editor, looked at** (`scene.md`, *Exporting*): what will be packed or built, and what takes the room once it is done, were made with no display at hand. Left: both dialogues seen with a long name and many files, and a build that fails told there.
@@ -288,7 +286,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   - Made clips listed in the Files pane, and a clip named anew followed by the scenes, graphs and scripts that name it.
   - A model that another's clip is taken from is moved without a word, and the clip then says why it plays no more. Two models of one stem in one folder share their clips.
   - A pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
-- [S] **Every field of the inspector named for a screen reader** (`editor-aloud.md`): the text of a file, as a model's, has no name.
 - [M] **What swings after, further** (`motion.md`, *What swings after*). Left:
   - Ground, solids and water are met by nothing that swings, so long hair of who lies limp sinks into the floor. Chains do not meet one another either.
   - A steady wind holds a ribbon out straight and never lets it flutter.
@@ -456,7 +453,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   film on a sheet heard from the next room, and the output changed while a panel of volumes is open.
 - [S] **Ears under water, listened to** (`sound.md`, *Ears under water*, *A group that is treated*): `scenes/dive.toml` is held to numbers and heard by no one. To be settled by ear on speakers and on headphones: the 900 Hz wet ears are dulled from,
   the 29.5 dB the face takes, the 0.12 s they go under in, and the telephone, the bad radio, the door and the ringing.
-- [S] **Water, for minds, captions and flat scenes** (`minds.md`, `sound.md`): a voice on the bank is heard by a mind that dives, and captioned for a player who does, as if in the air, and a `fluid` of a flat scene changes nothing that is heard.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
 - [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
   speaks stands or by all, and each silenced by whoever hears them.
