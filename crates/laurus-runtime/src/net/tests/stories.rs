@@ -10,7 +10,9 @@ use crate::{
     net::Net,
     stories::{
         Story,
-        tests::played::{A_ROOM, buttons, changes, knows_its_stories, story},
+        tests::played::{
+            A_LOCKED_ROOM, A_ROOM, buttons, changes, knows_its_stories, story, words_shown,
+        },
     },
 };
 
@@ -37,11 +39,19 @@ view = {}
 "#;
 
 fn a_room() -> Game {
+    a_room_of(A_ROOM)
+}
+
+fn a_locked_room() -> Game {
+    a_room_of(A_LOCKED_ROOM)
+}
+
+fn a_room_of(room: &str) -> Game {
     let mut game = Game::default();
 
     knows_its_stories(&mut game);
 
-    let scene = Scene::read(&format!("{A_ROOM}{SOMEONE_ELSE}"), game.registry()).expect("a scene");
+    let scene = Scene::read(&format!("{room}{SOMEONE_ELSE}"), game.registry()).expect("a scene");
 
     game.begin(&scene).expect("it begins");
     game
@@ -105,4 +115,22 @@ fn who_joined_sees_the_line_the_question_and_the_answer_of_the_host() {
 #[test]
 fn a_story_is_the_same_there_over_a_bad_network() {
     both_go_through_it(FOUL);
+}
+
+#[test]
+fn who_joined_sees_what_is_locked_as_the_host_does() {
+    let mut played = Played::by(a_locked_room(), a_locked_room(), FAIR);
+
+    played.is_seated();
+    changes(&mut played.host, |story| story.plays = true);
+
+    assert!(played.until(|played| !story(&played.guest).offers.is_empty()));
+
+    played.frames(4);
+
+    assert_eq!(
+        words_shown(&mut played.guest),
+        words_shown(&mut played.host)
+    );
+    assert!(words_shown(&mut played.guest).contains(&"Too poor.".to_owned()));
 }

@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use super::{
     Answer, CastFile, Does, Fault, Line, MOST_ANSWERS, Node, NotTold, Person, Sets, StoryFile, Way,
+    Why,
 };
 use crate::{error::Error, id::Id, nodes::Misread, value::Value};
 
@@ -81,6 +82,27 @@ is = "jump"
 file = "farewell.toml"
 "#;
 
+pub const BY_CHANCE: &str = r#"laurus = "story"
+version = 1
+begins = "asks"
+
+[nodes.asks]
+is = "question"
+answers = [
+    { id = "once", says = "Once.", once = true, locked = {}, to = "throws" },
+    { id = "shut", key = "talk.shut", when = "rich", locked = { says = "Too poor." } },
+    { id = "barred", says = "Barred.", locked = { key = "talk.why" } },
+]
+
+[nodes.throws]
+is = "chance"
+to = "asks"
+ways = [
+    { id = "heads", weight = 2.5, to = "asks" },
+    { id = "tails", when = "rich" },
+]
+"#;
+
 pub const PEOPLE: &str = r#"laurus = "cast"
 version = 1
 
@@ -131,6 +153,170 @@ fn a_story_is_read_and_written_as_the_same() {
     assert!(lines[0].goes_on && !lines[1].goes_on);
     assert_eq!(*to, Some(id("asks")));
     assert_eq!(story.nodes[&id("asks")].x, 200.0);
+}
+
+#[test]
+fn what_is_locked_or_given_once_and_the_ways_of_a_chance_are_read_and_written_as_the_same() {
+    let story = StoryFile::read(BY_CHANCE).expect("a story");
+    let Does::Question { answers, .. } = &story.nodes[&id("asks")].does else {
+        panic!("it is a question");
+    };
+    let Does::Chance { ways, to } = &story.nodes[&id("throws")].does else {
+        panic!("it is a chance");
+    };
+
+    assert_eq!(
+        StoryFile::read(&story.written()).expect("the same story"),
+        story
+    );
+    assert_eq!(story.faults(), []);
+    assert!(answers[0].once && answers[0].locked == Some(Why::default()));
+    assert!(!answers[1].once);
+    assert_eq!(
+        answers[1].locked.as_ref().map(|why| &*why.says),
+        Some("Too poor.")
+    );
+    assert_eq!(ways[0].weight, Some(2.5));
+    assert_eq!(ways[1].weighs(), 1.0);
+    assert_eq!(*to, Some(id("asks")));
+    assert_eq!(story.given_once(), BTreeSet::from([id("once")]));
+    assert_eq!(
+        story.nodes[&id("asks")].does.keys(),
+        ["talk.shut", "talk.why"]
+    );
+    assert_eq!(story.nodes[&id("throws")].does.conditions(), ["", "rich"]);
+}
+
+#[test]
+fn a_story_that_says_nothing_new_is_written_with_none_of_the_new_keys() {
+    let written = promise().written();
+
+    assert!(
+        !["locked", "once", "weight", "ways"]
+            .iter()
+            .any(|key| written.contains(key))
+    );
+}
+
+#[test]
+fn a_chance_and_what_is_given_once_say_what_they_lack() {
+    let text = r#"laurus = "story"
+version = 1
+begins = "a"
+
+[nodes.a]
+is = "chance"
+
+[nodes.b]
+is = "chance"
+ways = [
+    { id = "none", weight = 0.0 },
+    { id = "less", weight = -1.0, to = "gone" },
+]
+
+[nodes.c]
+is = "question"
+answers = [{ id = "silent", once = true }]
+"#;
+    let story = StoryFile::read(text).expect("a story though it is not finished");
+
+    assert_eq!(
+        story.faults(),
+        [
+            Fault::ChancesNothing { node: id("a") },
+            Fault::WeighsNothing {
+                node: id("b"),
+                way: id("none")
+            },
+            Fault::WeighsNothing {
+                node: id("b"),
+                way: id("less")
+            },
+            Fault::LeadsToNothing {
+                node: id("b"),
+                to: id("gone")
+            },
+            Fault::OnceOnNothing {
+                node: id("c"),
+                answer: id("silent")
+            },
+        ]
+    );
+}
+
+#[test]
+fn ways_that_cannot_be_are_refused() {
+    let with = |node: &str| format!("laurus = \"story\"\nversion = 1\n[nodes.a]\n{node}");
+    let ways: String = (0..=super::MOST_WAYS)
+        .map(|nth| format!("{{ id = \"w{nth}\" }},"))
+        .collect();
+
+    assert_eq!(
+        refused(&with(&format!("is = \"chance\"\nways = [{ways}]"))),
+        ("ways".to_owned(), Misread::AreTooMany)
+    );
+    assert_eq!(
+        refused(&with(
+            "is = \"chance\"\nways = [{ id = \"a\", weight = nan }]"
+        )),
+        ("weight of way 1".to_owned(), Misread::IsOutOfRange)
+    );
+    assert_eq!(
+        refused(&with(
+            "is = \"chance\"\nways = [{ id = \"a\" }, { id = \"a\" }]"
+        )),
+        ("id of way 2".to_owned(), Misread::IsTakenAlready)
+    );
+    assert_eq!(
+        refused(&with("is = \"talk\"\nonce = true")),
+        ("once".to_owned(), Misread::HasNoSuchField)
+    );
+    assert_eq!(
+        refused(&with(
+            "is = \"question\"\nanswers = [{ id = \"a\", locked = { seen = 1 } }]"
+        )),
+        (
+            "seen of locked of answer 1".to_owned(),
+            Misread::HasNoSuchField
+        )
+    );
+}
+
+#[test]
+fn a_way_is_added_wired_and_named_and_an_answer_given_once_has_a_name_of_its_own() {
+    let [.., chance] = Does::begun();
+    let [_, question, ..] = Does::begun();
+    let mut story = StoryFile::default();
+    let mut chance = chance;
+    let mut question = question;
+
+    let way = chance.adds_a_way().expect("a way");
+    let next = chance.adds_a_way().expect("another way");
+    let answer = question
+        .adds_an_answer(&story.given_once())
+        .expect("an answer");
+    let throws = story
+        .adds(Node::at(0.0, 0.0, chance), "chance")
+        .expect("a chance");
+    let asks = story
+        .adds(Node::at(280.0, 0.0, question.clone()), "question")
+        .expect("a question");
+    let again = story
+        .adds(Node::at(560.0, 0.0, question), "question")
+        .expect("another question");
+
+    story
+        .joins((&throws, &Way::Chanced(next.clone())), Some(&asks))
+        .expect("a wire of a way");
+
+    assert_eq!([way.as_str(), next.as_str()], ["way", "way-2"]);
+    assert_eq!(Way::named("way:way-2"), Some(Way::Chanced(next)));
+    assert_eq!(story.nodes[&throws].does.leads_to(), [&asks]);
+    assert_eq!(story.a_name_given_once(&again, &answer), id("answer-2"));
+
+    story.removes(&BTreeSet::from([again]));
+
+    assert_eq!(story.a_name_given_once(&asks, &answer), answer);
 }
 
 #[test]
@@ -339,8 +525,12 @@ fn a_story_is_made_from_nothing_by_adding_nodes_and_joining_them() {
     let [talk, mut question, ..] = Does::begun();
     let mut story = StoryFile::default();
 
-    let first = question.adds_an_answer().expect("a first answer");
-    let second = question.adds_an_answer().expect("a second answer");
+    let first = question
+        .adds_an_answer(&BTreeSet::new())
+        .expect("a first answer");
+    let second = question
+        .adds_an_answer(&BTreeSet::new())
+        .expect("a second answer");
     let greets = story
         .adds(Node::at(0.0, 0.0, talk.clone()), "talk")
         .expect("a talk");
@@ -453,10 +643,15 @@ fn a_question_holds_no_more_answers_than_can_be() {
     let mut question = Does::begun()[1].clone();
 
     for _ in 0..MOST_ANSWERS {
-        question.adds_an_answer().expect("room for an answer");
+        question
+            .adds_an_answer(&BTreeSet::new())
+            .expect("room for an answer");
     }
 
-    assert_eq!(question.adds_an_answer(), Err(NotTold::TooManyAnswers));
+    assert_eq!(
+        question.adds_an_answer(&BTreeSet::new()),
+        Err(NotTold::TooManyAnswers)
+    );
 }
 
 #[test]

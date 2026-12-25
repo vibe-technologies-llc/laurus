@@ -14,7 +14,7 @@ use laurus_scene::{
     Clock, Id, Known, Value,
     story::{LONGEST_LINE, Line, SHORTEST_LINE, Sets, StoryFile},
 };
-use laurus_script::{Hook, Said, script_keeps_the, scripts_answer_each};
+use laurus_script::{Dice, Hook, Said, script_keeps_the, scripts_answer_each};
 
 use super::{
     files::StoryFiles,
@@ -34,6 +34,9 @@ use crate::{
 
 pub const STORY: &str = "story";
 const SKIP: &str = "skip-story";
+
+const GIVEN_ONCE: &str = "story given";
+const TAKEN_LAST: &str = "story took";
 
 const LETTERS_READ_IN_A_SECOND: f64 = 15.0;
 const SECONDS_TO_FIND_A_LINE: f64 = 1.0;
@@ -79,6 +82,10 @@ pub(super) fn story_of(world: &mut World, file: &str) -> Option<Arc<StoryFile>> 
     world
         .resource_mut::<StoryFiles>()
         .story(file, played.as_ref())
+}
+
+fn name_of_a_memory(kind: &str, of: &Id, file: &str) -> String {
+    format!("{kind} {of} {file}")
 }
 
 pub(super) fn found(world: &World, asking: Entity, id: &Id) -> Option<Entity> {
@@ -168,6 +175,22 @@ impl OfTheWorld<'_> {
         }
 
         found
+    }
+}
+
+impl OfTheWorld<'_> {
+    fn recalls(&self, name: &str) -> Option<Said> {
+        self.world
+            .resource::<crate::course::Kept>()
+            .0
+            .get(name)
+            .cloned()
+    }
+
+    fn remembers(&mut self, name: &str, what: Said) {
+        if let Err(refused) = keeps(self.world, name, what) {
+            tracing::warn!(name, %refused, "a story could not remember where it has been");
+        }
     }
 }
 
@@ -264,6 +287,36 @@ impl Hands for OfTheWorld<'_> {
         if let Some(cutscene) = self.cutscene(cutscene) {
             is_skipped(self.world, cutscene);
         }
+    }
+
+    fn casts(&mut self) -> f64 {
+        self.world.resource_mut::<Dice>().cast()
+    }
+
+    fn is_given(&mut self, file: &str, answer: &Id) -> bool {
+        self.recalls(&name_of_a_memory(GIVEN_ONCE, answer, file))
+            .is_some()
+    }
+
+    fn gives(&mut self, file: &str, answer: &Id) {
+        self.remembers(
+            &name_of_a_memory(GIVEN_ONCE, answer, file),
+            Said::Flag(true),
+        );
+    }
+
+    fn took_last(&mut self, file: &str, node: &Id) -> Option<Id> {
+        match self.recalls(&name_of_a_memory(TAKEN_LAST, node, file))? {
+            Said::Text(way) => Id::new(&way),
+            _ => None,
+        }
+    }
+
+    fn takes(&mut self, file: &str, node: &Id, way: &Id) {
+        self.remembers(
+            &name_of_a_memory(TAKEN_LAST, node, file),
+            Said::Text(way.to_string()),
+        );
     }
 }
 

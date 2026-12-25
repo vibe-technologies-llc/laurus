@@ -12,6 +12,7 @@ skipping-waits-for-you = "{asked} of {of} want to skip   {skip-cutscene}"
 
 [engine.stories]
 go-on = "Go on"
+locked = "Not to be chosen"
 
 [engine.menu]
 settings = "Settings"

@@ -21,13 +21,14 @@ const fn says(does: &Does) -> &'static str {
         Does::Told { .. } => "Tells a word to the scripts of whoever plays the story",
         Does::Staged { .. } => "Plays a cutscene of the scene, and goes on once it is over",
         Does::Jump { .. } => "Goes on at the beginning of another story",
+        Does::Chance { .. } => "Goes one of several ways, chosen by chance",
     }
 }
 
 const fn among(does: &Does) -> &'static str {
     match does {
         Does::Talk { .. } | Does::Question { .. } => "Said",
-        Does::If { .. } | Does::Jump { .. } => "Where it goes",
+        Does::If { .. } | Does::Jump { .. } | Does::Chance { .. } => "Where it goes",
         Does::Set { .. } | Does::Told { .. } | Does::Staged { .. } => "What it does",
     }
 }

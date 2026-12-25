@@ -2,8 +2,8 @@ use egui::{Button, Id as Salt, Label, RichText, Sense, Ui, vec2};
 use laurus_scene::{
     Id, Kind, Value,
     story::{
-        Does, LONGEST_LINE, Line, MOST_ANSWERS, MOST_LINES, Node, SHORTEST_LINE, Sets, Spoken, Way,
-        renaming,
+        Answer, Branch, Does, HEAVIEST_WAY, LONGEST_LINE, Line, MOST_ANSWERS, MOST_LINES,
+        MOST_WAYS, Node, SHORTEST_LINE, Sets, Spoken, Way, Why, renaming,
     },
 };
 
@@ -35,6 +35,7 @@ use crate::{
 pub const DELETES: &str = "Delete the node";
 pub const ADDS_A_LINE: &str = "Add a line";
 pub const ADDS_AN_ANSWER: &str = "Add an answer";
+pub const ADDS_A_WAY: &str = "Add a way";
 pub const BEGINS_HERE: &str = "Begin the story here";
 pub const MAKES_A_CAST: &str = "Make a cast";
 const WORDS: &str = "Words";
@@ -44,6 +45,10 @@ const ENDS: &str = "Nothing, it ends here";
 const NOBODY: &str = "Nobody";
 const AS_USUAL: &str = "As usual";
 const NOT_CHOSEN: &str = "None chosen";
+const UNMET: [[&str; 2]; 2] = [
+    ["hidden", "Not shown"],
+    ["locked", "Shown, not to be chosen"],
+];
 const MOST_A_VARIABLE: f64 = 1e9;
 const LETTERS_OF_A_NODE_SAID: usize = 40;
 const BECOMES: [[&str; 2]; 5] = [
@@ -451,6 +456,7 @@ impl Beside<'_> {
             }
 
             Does::Staged { cutscene, .. } => self.of_a_cutscene(ui, cutscene),
+            Does::Chance { .. } => self.of_ways(ui, does),
             Does::Jump { file } => self.of_another_story(ui, file),
         }
 
@@ -689,32 +695,12 @@ impl Beside<'_> {
                         answer.when = typed;
                     }
 
-                    let to = answer.to.as_ref().map_or("", Id::as_str);
-                    let led = row_called(
-                        ui,
-                        ("Leads to", &format!("Where {what} leads")),
-                        self.wide,
-                        |ui| chosen_among(ui, "leads to", to, &nodes, ENDS),
-                    );
+                    self.of_what_is_unmet(ui, answer, &what);
+                    self.of_how_often(ui, answer, &what);
+                    self.of_where_one_goes(ui, (&mut answer.to, &nodes), &what);
 
-                    if let Some(to) = led {
-                        answer.to = Id::new(&to);
-                    }
-
-                    let salt = Salt::unique("name of an answer").with((self.id, &answer.id));
-                    let why_not = |typed: &str| {
-                        renaming(&answer.id, typed, |anew| ids.contains(anew))
-                            .err()
-                            .map(|why| why.to_string())
-                    };
-
-                    if let Some(typed) = name_row_called(
-                        ui,
-                        (salt, &named("Name")),
-                        self.wide,
-                        answer.id.as_str(),
-                        why_not,
-                    ) && let Some(anew) = Id::new(&typed)
+                    if let Some(anew) =
+                        self.of_its_name(ui, ("name of an answer", &answer.id, &ids), &what)
                     {
                         answer.id = anew;
                     }
@@ -734,7 +720,168 @@ impl Beside<'_> {
         }
 
         if is_added {
-            does.adds_an_answer().ok();
+            does.adds_an_answer(&self.told.story.given_once()).ok();
+        }
+    }
+
+    fn of_what_is_unmet(&mut self, ui: &mut Ui, answer: &mut Answer, what: &str) {
+        let held = if answer.locked.is_some() {
+            "locked"
+        } else {
+            "hidden"
+        };
+        let mut becomes = held.to_owned();
+
+        row_called(
+            ui,
+            ("Unmet", &format!("What {what} is when it cannot be given")),
+            self.wide,
+            |ui| choose_among(ui, "unmet", &mut becomes, &UNMET, NOT_CHOSEN),
+        );
+
+        if becomes != held {
+            answer.locked = (becomes == "locked").then(Why::default);
+        }
+
+        let within = format!("{}.{}.why", self.id, answer.id);
+
+        if let Some(why) = &mut answer.locked {
+            self.of_words(
+                ui,
+                (&format!("why of {what}"), "Why it cannot be given", &within),
+                Worded {
+                    key: &mut why.key,
+                    says: &mut why.says,
+                },
+            );
+        }
+    }
+
+    fn of_how_often(&mut self, ui: &mut Ui, answer: &mut Answer, what: &str) {
+        let said = format!("{} is given once", what_begins(what));
+        let mut is_once = answer.once;
+
+        let changed = row_called(ui, ("Once", &said), self.wide, |ui| {
+            look::switch(ui, &mut is_once, &said)
+                .on_hover_text("Once given in a game it is not offered again")
+                .changed()
+        });
+
+        if changed {
+            answer.once = is_once;
+
+            if is_once {
+                answer.id = self.told.story.a_name_given_once(self.id, &answer.id);
+            }
+        }
+    }
+
+    fn of_where_one_goes(
+        &mut self,
+        ui: &mut Ui,
+        (wire, nodes): (&mut Option<Id>, &[[String; 2]]),
+        what: &str,
+    ) {
+        let to = wire.as_ref().map_or("", Id::as_str);
+        let led = row_called(
+            ui,
+            ("Leads to", &format!("Where {what} leads")),
+            self.wide,
+            |ui| chosen_among(ui, "leads to", to, nodes, ENDS),
+        );
+
+        if let Some(to) = led {
+            *wire = Id::new(&to);
+        }
+    }
+
+    fn of_its_name(
+        &self,
+        ui: &mut Ui,
+        (salt, held, ids): (&str, &Id, &[Id]),
+        what: &str,
+    ) -> Option<Id> {
+        let salt = Salt::unique(salt).with((self.id, held));
+        let why_not = |typed: &str| {
+            renaming(held, typed, |anew| ids.contains(anew))
+                .err()
+                .map(|why| why.to_string())
+        };
+
+        name_row_called(
+            ui,
+            (salt, &format!("Name of {what}")),
+            self.wide,
+            held.as_str(),
+            why_not,
+        )
+        .and_then(|typed| Id::new(&typed))
+    }
+
+    fn of_ways(&mut self, ui: &mut Ui, does: &mut Does) {
+        let nodes = nodes_offered(self.told, self.bench);
+        let mut asked = None;
+        let mut is_added = false;
+
+        if let Does::Chance { ways, .. } = does {
+            let ids: Vec<Id> = ways.iter().map(|way| way.id.clone()).collect();
+            let count = ways.len();
+
+            for (at, way) in ways.iter_mut().enumerate() {
+                let what = format!("way {}", at + 1);
+                let turned = headed(ui, &format!("Way {}", at + 1), |ui| {
+                    turns(ui, (at, count), &what)
+                });
+
+                asked = asked.or(turned.map(|turned| (at, turned)));
+
+                ui.push_id(("way", way.id.clone()), |ui| {
+                    self.of_a_way(ui, way, &what, (&nodes, &ids));
+                });
+            }
+
+            is_added = ui
+                .add_enabled(
+                    count < MOST_WAYS,
+                    Button::new((Icon::Add.atom(), ADDS_A_WAY)),
+                )
+                .clicked();
+
+            if let Some((at, asked)) = asked {
+                turned(ways, at, asked);
+            }
+        }
+
+        if is_added {
+            does.adds_a_way().ok();
+        }
+    }
+
+    fn of_a_way(
+        &mut self,
+        ui: &mut Ui,
+        way: &mut Branch,
+        what: &str,
+        (nodes, ids): (&[[String; 2]], &[Id]),
+    ) {
+        let said = format!("Weight of {what}");
+        let range = ([0.0, HEAVIEST_WAY], "");
+
+        if let Some(weight) = self.number(ui, ("Weight", &said), way.weighs(), range) {
+            way.weight = Some(weight);
+        }
+
+        let salt = Salt::unique("condition of a way").with((self.id, &way.id));
+        let named = format!("Condition of {what}");
+
+        if let Some(typed) = condition_row_called(ui, (salt, &named), self.wide, &way.when) {
+            way.when = typed;
+        }
+
+        self.of_where_one_goes(ui, (&mut way.to, nodes), what);
+
+        if let Some(anew) = self.of_its_name(ui, ("name of a way", &way.id, ids), what) {
+            way.id = anew;
         }
     }
 
@@ -863,7 +1010,7 @@ impl Beside<'_> {
             .ways()
             .into_iter()
             .map(|(way, _)| way)
-            .filter(|way| !matches!(way, Way::Answered(_)))
+            .filter(|way| !matches!(way, Way::Answered(_) | Way::Chanced(_)))
             .collect();
 
         if let Some(opened) = super::opens_of(does) {

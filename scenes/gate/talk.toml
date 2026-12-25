@@ -40,7 +40,13 @@ y = 80.0
 who = "watchman"
 says = "Well? What is it you want?"
 answers = [
-    { id = "enters", says = "Let me in.", to = "refuses" },
+    {
+        id = "enters",
+        says = "Let me in.",
+        locked = { says = "You have asked already." },
+        once = true,
+        to = "refuses"
+    },
     {
         id = "wonders",
         says = "What is behind the wall?",

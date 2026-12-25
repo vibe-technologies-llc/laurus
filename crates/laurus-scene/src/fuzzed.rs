@@ -39,7 +39,7 @@ use crate::{
     shared::{SharedFile, tests::WEATHERED},
     story::{
         self, CastFile, StoryFile,
-        tests::{PEOPLE, PROMISE},
+        tests::{BY_CHANCE, PEOPLE, PROMISE},
     },
     tiles::{MOST_TILES, Tiles},
     value,
@@ -1410,6 +1410,13 @@ fn words_of_stories() -> impl Iterator<Item = String> {
         "goes_on",
         "people",
         "moods",
+        "chance",
+        "ways",
+        "weight",
+        "once",
+        "locked",
+        "key",
+        "says",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -1419,7 +1426,7 @@ fn words_of_stories() -> impl Iterator<Item = String> {
 fn a_story_of_any_text_is_read_and_written_as_the_same_or_refused() {
     let words = words().into_iter().chain(words_of_stories());
 
-    Fuzzer::of_text([PROMISE], words).texts(|text| {
+    Fuzzer::of_text([PROMISE, BY_CHANCE], words).texts(|text| {
         let read = StoryFile::read(text);
 
         if let Ok(story) = &read {

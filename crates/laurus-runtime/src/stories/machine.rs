@@ -2,7 +2,7 @@ use std::{mem, sync::Arc};
 
 use laurus_scene::{
     Id,
-    story::{Does, Line, Sets, StoryFile},
+    story::{Answer, Branch, Does, Line, Sets, StoryFile},
 };
 
 pub const MOST_NODES_IN_A_STEP: usize = 64;
@@ -45,6 +45,11 @@ pub trait Hands {
     fn stages(&mut self, cutscene: &Id) -> bool;
     fn is_staged(&mut self, cutscene: &Id) -> bool;
     fn skips(&mut self, cutscene: &Id);
+    fn casts(&mut self) -> f64;
+    fn is_given(&mut self, file: &str, answer: &Id) -> bool;
+    fn gives(&mut self, file: &str, answer: &Id);
+    fn took_last(&mut self, file: &str, node: &Id) -> Option<Id>;
+    fn takes(&mut self, file: &str, node: &Id, way: &Id);
 }
 
 enum Turn {
@@ -58,8 +63,67 @@ struct Step {
     passed: f64,
 }
 
+fn is_offered(answer: &Answer, file: &str, hands: &mut impl Hands) -> bool {
+    !(answer.once && hands.is_given(file, &answer.id)) && hands.holds(&answer.when)
+}
+
+fn open_ways<'a>(ways: &'a [Branch], last: Option<&Id>, hands: &mut impl Hands) -> Vec<&'a Branch> {
+    let mut open: Vec<&Branch> = ways
+        .iter()
+        .filter(|way| way.weighs() > 0.0 && hands.holds(&way.when))
+        .collect();
+
+    if open.iter().any(|way| Some(&way.id) != last) {
+        open.retain(|way| Some(&way.id) != last);
+    }
+
+    open
+}
+
+fn way_at<'a>(open: &[&'a Branch], share: f64) -> Option<&'a Branch> {
+    let whole: f64 = open.iter().map(|way| way.weighs()).sum();
+    let mut left = share * whole;
+
+    open.iter()
+        .find(|way| {
+            left -= way.weighs();
+            left < 0.0
+        })
+        .or_else(|| open.last())
+        .copied()
+}
+
 impl Stand {
-    fn enters(&mut self, does: &Does, is_skipped: bool, hands: &mut impl Hands) -> Turn {
+    fn goes_by_chance(
+        &self,
+        (node, ways, otherwise): (&Id, &[Branch], &Option<Id>),
+        hands: &mut impl Hands,
+    ) -> Turn {
+        let last = hands.took_last(&self.file, node);
+        let open = open_ways(ways, last.as_ref(), hands);
+
+        if open.is_empty() {
+            return Turn::To(otherwise.clone());
+        }
+
+        let share = hands.casts();
+
+        way_at(&open, share).map_or_else(
+            || Turn::To(otherwise.clone()),
+            |way| {
+                hands.takes(&self.file, node, &way.id);
+
+                Turn::To(way.to.clone())
+            },
+        )
+    }
+
+    fn enters(
+        &mut self,
+        (node, does): (&Id, &Does),
+        is_skipped: bool,
+        hands: &mut impl Hands,
+    ) -> Turn {
         self.line = 0;
         self.seconds = 0.0;
         self.offers.clear();
@@ -71,7 +135,7 @@ impl Stand {
             Does::Question { answers, to, .. } => {
                 self.offers = answers
                     .iter()
-                    .filter(|answer| hands.holds(&answer.when))
+                    .filter(|answer| is_offered(answer, &self.file, hands))
                     .map(|answer| answer.id.clone())
                     .collect();
 
@@ -116,6 +180,7 @@ impl Stand {
 
             Does::Jump { file } if file.is_empty() => Turn::To(None),
             Does::Jump { file } => Turn::Into(file.clone()),
+            Does::Chance { ways, to } => self.goes_by_chance((node, ways, to), hands),
         }
     }
 
@@ -150,7 +215,9 @@ impl Stand {
         }
     }
 
-    fn stays(&mut self, does: &Does, step: &Step, hands: &mut impl Hands) -> Turn {
+    fn stays(&mut self, at: (&Id, &Does), step: &Step, hands: &mut impl Hands) -> Turn {
+        let (_, does) = at;
+
         match does {
             Does::Talk { lines, to } => self.says_on((lines, to), step, hands),
 
@@ -159,10 +226,17 @@ impl Stand {
                     return Turn::Stays;
                 };
 
-                answers
+                let chosen = answers
                     .iter()
-                    .find(|answer| answer.id == *given && self.offers.contains(given))
-                    .map_or(Turn::Stays, |answer| Turn::To(answer.to.clone()))
+                    .find(|answer| answer.id == *given && self.offers.contains(given));
+
+                chosen.map_or(Turn::Stays, |answer| {
+                    if answer.once {
+                        hands.gives(&self.file, &answer.id);
+                    }
+
+                    Turn::To(answer.to.clone())
+                })
             }
 
             Does::Staged {
@@ -182,7 +256,7 @@ impl Stand {
                 Turn::Stays
             }
 
-            does => self.enters(does, step.asks == Asks::ToSkip, hands),
+            _ => self.enters(at, step.asks == Asks::ToSkip, hands),
         }
     }
 }
@@ -216,9 +290,9 @@ pub fn goes_on(stand: &mut Stand, asks: Asks, passed: f64, hands: &mut impl Hand
 
         let turn = if mem::take(&mut stand.enters) {
             hands.comes_to(id);
-            stand.enters(&node.does, is_skipped, hands)
+            stand.enters((id, &node.does), is_skipped, hands)
         } else {
-            stand.stays(&node.does, &step, hands)
+            stand.stays((id, &node.does), &step, hands)
         };
 
         match turn {

@@ -20,6 +20,9 @@ struct Hand {
     does: Vec<String>,
     holds: BTreeSet<String>,
     staged: BTreeSet<String>,
+    given: BTreeSet<String>,
+    took: BTreeMap<String, Id>,
+    shares: Vec<f64>,
 }
 
 impl Hands for Hand {
@@ -68,6 +71,26 @@ impl Hands for Hand {
     fn skips(&mut self, cutscene: &Id) {
         self.staged.remove(cutscene.as_str());
         self.does.push(format!("skips {cutscene}"));
+    }
+
+    fn casts(&mut self) -> f64 {
+        self.shares.pop().unwrap_or_default()
+    }
+
+    fn is_given(&mut self, file: &str, answer: &Id) -> bool {
+        self.given.contains(&format!("{file} {answer}"))
+    }
+
+    fn gives(&mut self, file: &str, answer: &Id) {
+        self.given.insert(format!("{file} {answer}"));
+    }
+
+    fn took_last(&mut self, file: &str, node: &Id) -> Option<Id> {
+        self.took.get(&format!("{file} {node}")).cloned()
+    }
+
+    fn takes(&mut self, file: &str, node: &Id, way: &Id) {
+        self.took.insert(format!("{file} {node}"), way.clone());
     }
 }
 
@@ -299,4 +322,131 @@ fn a_story_that_is_not_there_or_leads_nowhere_ends() {
     assert_eq!(hand.goes(&mut lost, Asks::Nothing), Comes::Ends);
     assert_eq!(hand.goes(&mut beginning(), Asks::Nothing), Comes::Ends);
     assert_eq!(hand.does, ["a", "tells on"]);
+}
+
+#[test]
+fn an_answer_given_once_is_not_offered_again_and_one_with_no_other_goes_where_the_question_says() {
+    let mut hand = Hand::with(&[(
+        "one",
+        r#"
+[nodes.a]
+is = "question"
+to = "c"
+answers = [{ id = "asks", once = true, locked = {}, to = "b" }]
+
+[nodes.b]
+is = "told"
+word = "asked"
+to = "a"
+
+[nodes.c]
+is = "told"
+word = "nothing left"
+"#,
+    )]);
+    let mut stand = beginning();
+
+    hand.goes(&mut stand, Asks::Nothing);
+
+    assert_eq!(stand.offers, [id("asks")]);
+    assert_eq!(
+        hand.goes(&mut stand, Asks::Answers(id("asks"))),
+        Comes::Ends
+    );
+    assert_eq!(
+        hand.does,
+        ["a", "b", "tells asked", "a", "c", "tells nothing left"]
+    );
+
+    hand.does.clear();
+
+    assert_eq!(hand.goes(&mut beginning(), Asks::Nothing), Comes::Ends);
+    assert_eq!(hand.does, ["a", "c", "tells nothing left"]);
+}
+
+fn thrown(hand: &mut Hand, shares: &[f64]) -> Vec<String> {
+    shares
+        .iter()
+        .map(|share| {
+            hand.shares = vec![*share];
+            hand.does.clear();
+            hand.goes(&mut beginning(), Asks::Nothing);
+
+            hand.does[1].clone()
+        })
+        .collect()
+}
+
+#[test]
+fn a_chance_goes_by_the_weights_of_its_open_ways_and_never_the_same_way_twice_running() {
+    let mut hand = Hand::with(&[(
+        "one",
+        r#"
+[nodes.a]
+is = "chance"
+to = "none"
+ways = [
+    { id = "heavy", weight = 3.0, to = "x" },
+    { id = "light", to = "y" },
+    { id = "shut", weight = 100.0, when = "rich", to = "z" },
+    { id = "weightless", weight = 0.0, to = "z" },
+]
+
+[nodes.x]
+is = "told"
+word = "x"
+
+[nodes.y]
+is = "told"
+word = "y"
+
+[nodes.z]
+is = "told"
+word = "z"
+
+[nodes.none]
+is = "told"
+word = "none"
+"#,
+    )]);
+
+    assert_eq!(
+        thrown(&mut hand, &[0.5, 0.0, 0.99, 0.0]),
+        ["x", "y", "x", "y"]
+    );
+
+    hand.took.clear();
+
+    assert_eq!(thrown(&mut hand, &[0.8]), ["y"]);
+
+    hand.took.clear();
+
+    assert_eq!(thrown(&mut hand, &[0.74]), ["x"]);
+}
+
+#[test]
+fn a_chance_with_one_way_open_takes_it_again_and_with_none_goes_where_it_says() {
+    let mut hand = Hand::with(&[(
+        "one",
+        r#"
+[nodes.a]
+is = "chance"
+to = "b"
+ways = [{ id = "only", when = "rich", to = "c" }]
+
+[nodes.b]
+is = "told"
+word = "none"
+
+[nodes.c]
+is = "told"
+word = "only"
+"#,
+    )]);
+
+    assert_eq!(thrown(&mut hand, &[0.0]), ["b"]);
+
+    hand.holds.insert("rich".to_owned());
+
+    assert_eq!(thrown(&mut hand, &[0.0, 0.0]), ["c", "c"]);
 }

@@ -14,6 +14,9 @@ pub enum Fault {
     TellsNothing { node: Id },
     StagesNothing { node: Id },
     JumpsNowhere { node: Id },
+    ChancesNothing { node: Id },
+    WeighsNothing { node: Id, way: Id },
+    OnceOnNothing { node: Id, answer: Id },
 }
 
 impl Fault {
@@ -27,7 +30,10 @@ impl Fault {
             | Self::SetsNothing { node }
             | Self::TellsNothing { node }
             | Self::StagesNothing { node }
-            | Self::JumpsNowhere { node } => Some(node),
+            | Self::JumpsNowhere { node }
+            | Self::ChancesNothing { node }
+            | Self::WeighsNothing { node, .. }
+            | Self::OnceOnNothing { node, .. } => Some(node),
         }
     }
 }
@@ -51,6 +57,19 @@ impl fmt::Display for Fault {
             Self::TellsNothing { node } => write!(formatter, "{node} tells no word"),
             Self::StagesNothing { node } => write!(formatter, "{node} plays no cutscene"),
             Self::JumpsNowhere { node } => write!(formatter, "{node} jumps to no story"),
+            Self::ChancesNothing { node } => write!(formatter, "{node} is a chance with no ways"),
+
+            Self::WeighsNothing { node, way } => {
+                write!(
+                    formatter,
+                    "{way} of {node} has a weight that is not above nothing"
+                )
+            }
+
+            Self::OnceOnNothing { node, answer } => write!(
+                formatter,
+                "{answer} of {node} is given once and says nothing"
+            ),
         }
     }
 }
@@ -71,7 +90,36 @@ fn is_empty_of(id: &Id, node: &Node) -> Option<Fault> {
         Does::Told { word, .. } if word.is_empty() => Some(Fault::TellsNothing { node: node_of() }),
         Does::Staged { cutscene: None, .. } => Some(Fault::StagesNothing { node: node_of() }),
         Does::Jump { file } if file.is_empty() => Some(Fault::JumpsNowhere { node: node_of() }),
+
+        Does::Chance { ways, .. } if ways.is_empty() => {
+            Some(Fault::ChancesNothing { node: node_of() })
+        }
+
         _ => None,
+    }
+}
+
+fn is_amiss_in(id: &Id, node: &Node) -> Vec<Fault> {
+    match &node.does {
+        Does::Question { answers, .. } => answers
+            .iter()
+            .filter(|answer| answer.once && answer.key.is_empty() && answer.says.is_empty())
+            .map(|answer| Fault::OnceOnNothing {
+                node: id.clone(),
+                answer: answer.id.clone(),
+            })
+            .collect(),
+
+        Does::Chance { ways, .. } => ways
+            .iter()
+            .filter(|way| way.weighs() <= 0.0)
+            .map(|way| Fault::WeighsNothing {
+                node: id.clone(),
+                way: way.id.clone(),
+            })
+            .collect(),
+
+        _ => Vec::new(),
     }
 }
 
@@ -94,7 +142,10 @@ pub fn faults_of(story: &StoryFile) -> Vec<Fault> {
                 to: to.clone(),
             });
 
-        is_empty_of(id, node).into_iter().chain(lost)
+        is_empty_of(id, node)
+            .into_iter()
+            .chain(is_amiss_in(id, node))
+            .chain(lost)
     });
 
     begins.into_iter().chain(of_nodes).collect()

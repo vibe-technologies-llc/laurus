@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
 use super::{
-    Answer, CastFile, Does, FARTHEST_ON_THE_CANVAS, Line, MOST_ANSWERS, MOST_MOODS, MOST_NODES,
-    MOST_PEOPLE, Node, Person, Sets, Spoken, StoryFile,
+    Answer, Branch, CastFile, Does, FARTHEST_ON_THE_CANVAS, Line, MOST_ANSWERS, MOST_MOODS,
+    MOST_NODES, MOST_PEOPLE, MOST_WAYS, Node, Person, Sets, Spoken, StoryFile,
 };
 use crate::{
     id::Id,
@@ -15,7 +15,9 @@ use crate::{
 const THEN: &str = "then";
 const OTHERWISE: &str = "otherwise";
 const ANSWERED: &str = "answer:";
+const CHANCED: &str = "way:";
 const USUAL_ANSWER: &str = "answer";
+const USUAL_WAY: &str = "way";
 const USUAL_MOOD: &str = "mood";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,6 +25,7 @@ pub enum Way {
     Then,
     Otherwise,
     Answered(Id),
+    Chanced(Id),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
@@ -39,6 +42,8 @@ pub enum NotTold {
     TooManyNodes,
     #[error("a question holds no more than {MOST_ANSWERS} answers")]
     TooManyAnswers,
+    #[error("a chance holds no more than {MOST_WAYS} ways")]
+    TooManyWays,
     #[error("a cast holds no more than {MOST_PEOPLE} people")]
     TooManyPeople,
     #[error("a person has no more than {MOST_MOODS} moods")]
@@ -62,7 +67,10 @@ impl Way {
         match name {
             THEN => Some(Self::Then),
             OTHERWISE => Some(Self::Otherwise),
-            name => Id::new(name.strip_prefix(ANSWERED)?).map(Self::Answered),
+            name => name.strip_prefix(ANSWERED).map_or_else(
+                || Id::new(name.strip_prefix(CHANCED)?).map(Self::Chanced),
+                |id| Id::new(id).map(Self::Answered),
+            ),
         }
     }
 
@@ -71,6 +79,7 @@ impl Way {
             Self::Then => THEN.to_owned(),
             Self::Otherwise => OTHERWISE.to_owned(),
             Self::Answered(id) => format!("{ANSWERED}{id}"),
+            Self::Chanced(id) => format!("{CHANCED}{id}"),
         }
     }
 }
@@ -82,13 +91,26 @@ impl Answer {
             key: String::new(),
             says: String::new(),
             when: String::new(),
+            locked: None,
+            once: false,
+            to: None,
+        }
+    }
+}
+
+impl Branch {
+    pub fn called(id: Id) -> Self {
+        Self {
+            id,
+            weight: None,
+            when: String::new(),
             to: None,
         }
     }
 }
 
 impl Does {
-    pub fn begun() -> [Self; 7] {
+    pub fn begun() -> [Self; 8] {
         [
             Self::Talk {
                 lines: vec![Line::default()],
@@ -120,6 +142,10 @@ impl Does {
             Self::Jump {
                 file: String::new(),
             },
+            Self::Chance {
+                ways: Vec::new(),
+                to: None,
+            },
         ]
     }
 
@@ -141,6 +167,12 @@ impl Does {
                 (Way::Otherwise, otherwise.as_ref()),
             ],
 
+            Self::Chance { ways, to } => ways
+                .iter()
+                .map(|way| (Way::Chanced(way.id.clone()), way.to.as_ref()))
+                .chain([(Way::Then, to.as_ref())])
+                .collect(),
+
             Self::Jump { .. } => Vec::new(),
         }
     }
@@ -153,7 +185,8 @@ impl Does {
                 | Self::Told { to, .. }
                 | Self::Staged { to, .. }
                 | Self::Question { to, .. }
-                | Self::If { to, .. },
+                | Self::If { to, .. }
+                | Self::Chance { to, .. },
                 Way::Then,
             ) => Some(to),
 
@@ -163,6 +196,11 @@ impl Does {
                 .iter_mut()
                 .find(|answer| answer.id == *id)
                 .map(|answer| &mut answer.to),
+
+            (Self::Chance { ways, .. }, Way::Chanced(id)) => ways
+                .iter_mut()
+                .find(|way| way.id == *id)
+                .map(|way| &mut way.to),
 
             _ => None,
         }
@@ -182,11 +220,16 @@ impl Does {
                 .collect(),
 
             Self::If { to, otherwise, .. } => vec![to, otherwise],
+
+            Self::Chance { ways, to } => {
+                ways.iter_mut().map(|way| &mut way.to).chain([to]).collect()
+            }
+
             Self::Jump { .. } => Vec::new(),
         }
     }
 
-    pub fn adds_an_answer(&mut self) -> Result<Id, NotTold> {
+    pub fn adds_an_answer(&mut self, given_once: &BTreeSet<Id>) -> Result<Id, NotTold> {
         let Self::Question { answers, .. } = self else {
             return Err(NotTold::LeadsNowhere);
         };
@@ -195,12 +238,31 @@ impl Does {
             return Err(NotTold::TooManyAnswers);
         }
 
-        let id = free_name(USUAL_ANSWER, MOST_ANSWERS, |id| {
-            answers.iter().any(|answer| answer.id == *id)
+        let id = free_name(USUAL_ANSWER, MOST_ANSWERS + given_once.len(), |id| {
+            given_once.contains(id) || answers.iter().any(|answer| answer.id == *id)
         })
         .ok_or(NotTold::TooManyAnswers)?;
 
         answers.push(Answer::called(id.clone()));
+
+        Ok(id)
+    }
+
+    pub fn adds_a_way(&mut self) -> Result<Id, NotTold> {
+        let Self::Chance { ways, .. } = self else {
+            return Err(NotTold::LeadsNowhere);
+        };
+
+        if ways.len() >= MOST_WAYS {
+            return Err(NotTold::TooManyWays);
+        }
+
+        let id = free_name(USUAL_WAY, MOST_WAYS, |id| {
+            ways.iter().any(|way| way.id == *id)
+        })
+        .ok_or(NotTold::TooManyWays)?;
+
+        ways.push(Branch::called(id.clone()));
 
         Ok(id)
     }
@@ -227,6 +289,39 @@ impl StoryFile {
         self.nodes.insert(id.clone(), node);
 
         Ok(id)
+    }
+
+    pub fn a_name_given_once(&self, node: &Id, answer: &Id) -> Id {
+        let elsewhere: BTreeSet<&Id> = self
+            .nodes
+            .iter()
+            .filter(|(id, _)| *id != node)
+            .filter_map(|(_, node)| match &node.does {
+                Does::Question { answers, .. } => Some(answers),
+                _ => None,
+            })
+            .flatten()
+            .map(|other| &other.id)
+            .collect();
+        let own: BTreeSet<&Id> = self
+            .nodes
+            .get(node)
+            .into_iter()
+            .flat_map(|node| match &node.does {
+                Does::Question { answers, .. } => answers.as_slice(),
+                _ => &[],
+            })
+            .map(|other| &other.id)
+            .collect();
+
+        if !elsewhere.contains(answer) {
+            return answer.clone();
+        }
+
+        free_name(answer.as_str(), MOST_NODES * MOST_ANSWERS, |id| {
+            elsewhere.contains(id) || own.contains(id)
+        })
+        .unwrap_or_else(|| answer.clone())
     }
 
     pub fn joins(&mut self, (from, way): (&Id, &Way), to: Option<&Id>) -> Result<(), NotTold> {

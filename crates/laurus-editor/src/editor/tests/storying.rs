@@ -6,7 +6,7 @@ use laurus_runtime::{Cutscene, Story};
 use laurus_scene::{
     Id, StoryFile, Written,
     nodes::{A_SOCKET, HEAD},
-    story::{Does, Node, Way},
+    story::{Answer, Branch, Does, Node, Way},
 };
 
 use super::{Driven, aloud::one_that_starts, id, timeline::a_wave};
@@ -19,7 +19,7 @@ use crate::{
             ADDS_A_NODE, LINES_SHOWN, NODES_OF_A_STORY, SHOWS_IT_OVER_THE_SCENE, SHOWS_THE_SIDEBAR,
             WIDE,
             people::ADDS_A_MOOD,
-            side::{ADDS_A_LINE, ADDS_AN_ANSWER, MAKES_A_CAST},
+            side::{ADDS_A_LINE, ADDS_A_WAY, ADDS_AN_ANSWER, MAKES_A_CAST},
             sidebar::ADDS_A_PERSON,
             trying::{
                 GOES_ON, PLAYS_IT_FROM_HERE, STOPS_TRYING, TRIES, TRIES_AGAIN,
@@ -684,4 +684,141 @@ fn the_voice_of_a_line_is_drawn_heard_until_it_ends_and_said_where_the_story_is_
     driven.click_what_is_told(STOPS_TRYING);
 
     assert_eq!(heard(&driven), None);
+}
+
+fn ways_of(driven: &Driven) -> Vec<Branch> {
+    let Does::Chance { ways, .. } = &driven.told_node("chance").does else {
+        panic!("it is a chance");
+    };
+
+    ways.clone()
+}
+
+fn answers_of(driven: &Driven) -> Vec<Answer> {
+    let Does::Question { answers, .. } = &driven.told_node("question").does else {
+        panic!("it is a question");
+    };
+
+    answers.clone()
+}
+
+fn chanced(id: &str) -> Way {
+    Way::Chanced(Id::new(id).expect("an id"))
+}
+
+#[test]
+fn a_chance_is_added_wired_weighted_moved_and_cut_with_the_pointer_and_undone_to_nothing() {
+    let Some(mut driven) = Driven::with_a_story("story-chance-pointer") else {
+        return;
+    };
+
+    let before = driven.told_story().clone();
+
+    driven.click_what_is_told(ADDS_A_NODE);
+    driven.click_what_is_told("Chance, Where it goes");
+
+    assert_eq!(ways_of(&driven).len(), 2);
+
+    let from = driven.way_out_of("chance", 0);
+    let to = nowhere(driven.box_of("chance"));
+
+    driven.drag(from, to);
+    driven.frame(&[]);
+    driven.click_what_is_told("Talk, Said");
+
+    assert_eq!(
+        driven.leads_on("chance", &chanced("way")).as_deref(),
+        Some("talk")
+    );
+
+    driven.click_what_is_told("chance, ");
+    driven.writes_with_the_pointer("Weight of way 1", "3");
+    driven.writes_with_the_pointer("Condition of way 2", "rich");
+    driven.click_what_is_told(ADDS_A_WAY);
+    driven.click_what_is_told("Move way 2 up");
+
+    let ways = ways_of(&driven);
+
+    assert_eq!(
+        ways.iter().map(|way| way.id.as_str()).collect::<Vec<_>>(),
+        ["way-2", "way", "way-3"]
+    );
+    assert_eq!(ways[0].when, "rich");
+    assert_eq!(ways[1].weight, Some(3.0));
+
+    driven.click_what_is_told("Delete way 3");
+
+    assert_eq!(ways_of(&driven).len(), 2);
+
+    let story = driven.told_story().clone();
+
+    assert_eq!(driven.reads_the_story_back(), story);
+
+    driven.undoes_everything();
+
+    assert_eq!(driven.told_story(), &before);
+}
+
+#[test]
+fn a_chance_and_an_answer_locked_and_given_once_are_made_by_keys_and_tried() {
+    let Some(mut driven) = Driven::with_a_story("story-locked-keys") else {
+        return;
+    };
+
+    let before = driven.told_story().clone();
+
+    driven.tabs_to(NODES_OF_A_STORY);
+    driven.adds_by_keys("question");
+    driven.writes_by_keys("Words of answer 1", "Ask.");
+    driven.picks_by_keys("What answer 1 is when", "Shown, not to be chosen");
+    driven.writes_by_keys("Words of why of answer 1", "You have asked.");
+    driven.tabs_to("Answer 1 is given once");
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    let answers = answers_of(&driven);
+
+    assert!(answers[0].once);
+    assert_eq!(
+        answers[0].locked.as_ref().map(|why| &*why.says),
+        Some("You have asked.")
+    );
+
+    driven.adds_by_keys("chance");
+
+    assert_eq!(ways_of(&driven).len(), 2);
+
+    driven.writes_by_keys("Condition of way 2", "rich");
+    driven.writes_by_keys("Weight of way 1", "2");
+    driven.tabs_to("Delete way 2");
+    driven.press(Key::Space);
+    driven.frame(&[]);
+    driven.tabs_to(ADDS_A_WAY);
+    driven.press(Key::Space);
+    driven.frame(&[]);
+    driven.tabs_to("Move way 2 up");
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    assert_eq!(ways_of(&driven).len(), 2);
+    assert_eq!(ways_of(&driven)[1].weight, Some(2.0));
+
+    driven.picks_by_keys("way-2, it goes on to", "question, ");
+    driven.asks_of(TRIES, Action::Click);
+    driven.tabs_to("Ask.");
+    driven.press(Key::Space);
+    driven.frame(&[]);
+
+    assert_eq!(driven.went()[..2], ["came to question", "came to chance"]);
+    assert!(
+        driven.went().iter().any(|said| said.starts_with("took ")),
+        "{:?}",
+        driven.went()
+    );
+
+    driven.tabs_to(STOPS_TRYING);
+    driven.press(Key::Space);
+    driven.undoes_everything();
+
+    assert_eq!(driven.told_story(), &before);
 }

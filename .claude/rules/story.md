@@ -41,7 +41,8 @@ answers = [{ id = "pays", says = "Here is a coin.", when = "coins >= 1", to = "t
 | `is` | Holds | Goes on |
 |---|---|---|
 | `talk` | `lines`, each `who`, `key` or `says`, `voice`, `mood`, `seconds`, `goes_on` | after the last, `to` |
-| `question` | what is asked, as a line, and `answers`, each `id`, `key` or `says`, `when`, `to` | by the answer; `to` where none can be given |
+| `question` | what is asked, as a line, and `answers`, each `id`, `key` or `says`, `when`, `locked`, `once`, `to` | by the answer; `to` where none can be given |
+| `chance` | `ways`, each `id`, `weight`, `when`, `to` | by one way; `to` where none is open |
 | `if` | `when` | `to` or `otherwise` |
 | `set` | `name` and `value`, or `by` for a number to add | `to` |
 | `told` | `word` | `to` |
@@ -51,7 +52,7 @@ answers = [{ id = "pays", says = "Here is a coin.", when = "coins >= 1", to = "t
 - **A wire is the id it leads to, said on what it leaves**, so moving or removing a node changes few lines. No `to` ends the
   story. `x` and `y` are the canvas's alone.
 - **Unknown keys are refused**, naming node and field (`FileSaysWrong`), as are lengths past the caps (`MOST_NODES`,
-  `MOST_LINES`, `MOST_ANSWERS`, `LONGEST_WORDS`), so nothing written by hand is lost in silence.
+  `MOST_LINES`, `MOST_ANSWERS`, `MOST_WAYS`, `LONGEST_WORDS`), so nothing written by hand is lost in silence.
 - **What is unfinished is read, and said** (`StoryFile::faults`, `Fault`): a wire to nothing, a question without answers. An
   editor has to open and save such a file. It warns as it is played and `laurus check` tells it.
 - **People are a file of their own** (`laurus = "cast"`, `CastFile`), as many stories share them: `name` or `key`, sound
@@ -69,6 +70,20 @@ answers = [{ id = "pays", says = "Here is a coin.", when = "coins >= 1", to = "t
 - `plays` turned off pauses it; ended, it is put back and `ends` is called. `stop_story` puts it back too.
 - An answer is a field its next step reads, whoever gives it: a press, a reader, a script. One not in `offers` is not taken.
   `offers` is settled as the node is come into, so an answer does not vanish under a finger.
+
+## Locked, given once, by chance
+
+- **An answer that cannot be given is hidden, unless it says `locked`** (a table of the why, `key` or `says`, or empty). It
+  is then shown, dim, with the engine's "not to be chosen" and the why. Which are locked is what the file says less `offers`,
+  so joiners and saves need nothing more. A question with none offered goes by its `to`, locked ones or not.
+- **It is passed over by keys and pad**, as any button that is off is, and no press, reader or script gives it. A reader has
+  its words and the why in its name, and is told it is unavailable. `story_answers` lists it with `locked` and `why`.
+- **`once` is kept by file and answer id, not by node**, so two questions with one id share it. The editor gives an answer
+  switched to `once` a name no other question has (`a_name_given_once`), and names new answers past those given once.
+- **A chance picks by weight, 1 unless said, among ways whose `when` holds and whose weight is above nothing**, leaving out
+  the one taken last while another is open. It casts the world's `Dice`, which saves and tapes carry.
+- **What was given and the way taken last are `Kept`** (`GIVEN_ONCE`, `TAKEN_LAST`), under names with spaces that no
+  condition can write, so saves and a change of scene carry them.
 
 ## How it goes
 
@@ -141,7 +156,8 @@ story*. It shows the document, never the world.
 - **It is tried by hand by the machine the game runs** (`a_story_goes_on`, `storying/trying.rs`): `Tried` is the hands it is
   given, whose variables are typed in, whose cutscenes are over when somebody says so and whose words to scripts are listed.
   It waits, answers, skips and goes into other stories as the game does, the node it stands on is marked, and its line is the
-  one shown over the scene. What it sets is gone when it begins again, what was typed in stays.
+  one shown over the scene. What it sets, what was given once and which ways were taken are gone when it begins again; what
+  was typed in stays, and its dice go on, so another way may be taken.
 - **Played in the game from a node** (`Ask::PlayTheStoryFrom`): the scene is played and the first entity whose `story` part names
   the file is sent there (`Stage::sends_a_story_to`). While the scene plays the node the story is at is marked.
 - A node that plays a cutscene opens it in the Timeline, whose head then leads back.

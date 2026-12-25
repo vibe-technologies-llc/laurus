@@ -6,7 +6,7 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_w
 
 use super::{
     parts::{Story, TO_GO_ON, TO_SKIP},
-    shown::{Worded, answers_now, spoken_now, who_speaks},
+    shown::{Offer, Worded, answers_now, spoken_now, who_speaks},
 };
 use crate::cutscenes::Over;
 
@@ -195,15 +195,20 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "story_answers",
         takes: &[STORY],
-        gives: Gives::List(&Gives::Table(&[("id", Gives::Text), ("says", Gives::Text)])),
+        gives: Gives::List(&Gives::Table(&[
+            ("id", Gives::Text),
+            ("says", Gives::Text),
+            ("locked", Gives::Flag),
+            ("why", Gives::Text),
+        ])),
         refuses: REFUSES,
-        says: "The answers that can be given to a story now, each with the id answer_story takes and its words in the language that is spoken.",
-        example: "let talk = make();\n\ntalk.story = #{ file: \"talk.toml\", shown_as: \"nothing\" };\n\nfor answer in story_answers(talk) {\n    print(`${answer.id}: ${answer.says}`);\n}",
+        says: "The answers that are shown to a story now, each with the id answer_story takes and its words in the language that is spoken. One that is locked is shown and cannot be given, and why says what is shown for it.",
+        example: "let talk = make();\n\ntalk.story = #{ file: \"talk.toml\", shown_as: \"nothing\" };\n\nfor answer in story_answers(talk) {\n    if !answer.locked {\n        print(`${answer.id}: ${answer.says}`);\n    }\n}",
         does: |world, call| {
             let story = the_story(world, call)?;
             let answers = answers_now(world, &story)
                 .into_iter()
-                .map(|(id, words)| table([("id", id.to_string()), ("says", words.read(world))]))
+                .map(|offer| answer_said(world, &offer))
                 .collect();
 
             Ok(Said::List(answers))
@@ -215,6 +220,20 @@ fn table<const MANY: usize>(held: [(&str, String); MANY]) -> Said {
     Said::Table(BTreeMap::from(
         held.map(|(name, text)| (name.to_owned(), Said::Text(text))),
     ))
+}
+
+fn answer_said(world: &World, offer: &Offer) -> Said {
+    let why = offer
+        .locked
+        .as_ref()
+        .map_or_else(String::new, |why| why.read(world));
+
+    Said::Table(BTreeMap::from([
+        ("id".to_owned(), Said::Text(offer.id.to_string())),
+        ("says".to_owned(), Said::Text(offer.words.read(world))),
+        ("locked".to_owned(), Said::Flag(offer.locked.is_some())),
+        ("why".to_owned(), Said::Text(why)),
+    ]))
 }
 
 fn with_a_story(world: &World, call: &Call<'_>) -> Result<Entity, Refusal> {

@@ -124,6 +124,44 @@ portrait = "mira.png"
 moods = { glad = "mira-glad.png" }
 "#;
 
+pub const LOCKS: &str = r#"laurus = "story"
+version = 1
+begins = "asks"
+
+[nodes.asks]
+is = "question"
+says = "What will you?"
+answers = [
+    { id = "ask", says = "Ask.", once = true, locked = { says = "You have asked." }, to = "heard" },
+    { id = "buy", says = "Buy.", when = "gold >= 100", locked = { says = "Too poor." } },
+    { id = "hidden", says = "Never seen.", when = "gold >= 100" },
+    { id = "stay", says = "Stay.", to = "heard" },
+]
+
+[nodes.heard]
+is = "talk"
+to = "asks"
+lines = [{ says = "Heard.", seconds = 0.25, goes_on = true }]
+"#;
+
+const LISTS: &str = r#"
+let seen = [];
+let taken = "unasked";
+
+fn each_frame(seconds) {
+    seen = story_answers(me).map(|answer| `${answer.id} ${answer.locked} ${answer.why}`);
+    taken = answer_story(me, "buy");
+}
+"#;
+
+pub const A_LOCKED_ROOM: &str = r#"laurus = "scene"
+version = 1
+
+[entities.talk]
+script = { file = "lists.rhai" }
+story = { file = "locks.toml" }
+"#;
+
 const HEARS: &str = r#"
 let gold = 3;
 let heard = [];
@@ -172,6 +210,7 @@ pub fn knows_its_stories(game: &mut Game) {
         ("talk.toml", A_TALK),
         ("farewell.toml", FAREWELL),
         ("round.toml", ROUND),
+        ("locks.toml", LOCKS),
     ] {
         files.holds(file, StoryFile::read(text).expect("a story"));
     }
@@ -180,6 +219,10 @@ pub fn knows_its_stories(game: &mut Game) {
     game.world
         .resource_mut::<Scripts>()
         .read("hears.rhai", HEARS)
+        .expect("a script");
+    game.world
+        .resource_mut::<Scripts>()
+        .read("lists.rhai", LISTS)
         .expect("a script");
 }
 
@@ -268,7 +311,7 @@ fn button(game: &mut Game, chooses: &Chooses) -> Entity {
         .expect("its button is shown")
 }
 
-fn words_shown(game: &mut Game) -> Vec<String> {
+pub fn words_shown(game: &mut Game) -> Vec<String> {
     let mut shown: Vec<(i32, String)> = game
         .world
         .query::<(&Panel, &Words)>()
@@ -853,4 +896,121 @@ fn a_story_is_shown_as_it_stands_with_no_step_of_the_world_taken() {
     is_shown_as_it_stands(&mut game.world, None);
 
     assert!(words_shown(&mut game).is_empty());
+}
+
+fn comes_to_what_is_locked(game: &mut Game) {
+    changes(game, |story| story.plays = true);
+    steps(game, 3);
+}
+
+fn gives_and_comes_back(game: &mut Game, answer: &str) {
+    changes(game, |story| story.answered = answer.to_owned());
+    until(game, |game| story(game).node == "heard");
+    until(game, |game| {
+        story(game).node == "asks" && !story(game).enters
+    });
+    steps(game, 3);
+}
+
+fn listed(game: &Game) -> Vec<String> {
+    match script_keeps_the(&game.world, entity(game, "talk"), "seen") {
+        Some(Said::List(seen)) => seen
+            .into_iter()
+            .filter_map(|one| match one {
+                Said::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect(),
+
+        seen => panic!("{seen:?} is no list"),
+    }
+}
+
+#[test]
+fn a_locked_answer_is_shown_with_why_and_neither_keys_a_reader_nor_a_script_can_give_it() {
+    let mut game = begun(A_LOCKED_ROOM);
+
+    comes_to_what_is_locked(&mut game);
+
+    assert_eq!(
+        words_shown(&mut game),
+        ["What will you?", "Ask.", "Buy.", "Too poor.", "Stay."]
+    );
+    assert_eq!(buttons(&mut game).len(), 2);
+    assert_eq!(
+        listed(&game),
+        ["ask false ", "buy true Too poor.", "stay false "]
+    );
+    assert_eq!(
+        script_keeps_the(&game.world, entity(&game, "talk"), "taken"),
+        Some(Said::Flag(false))
+    );
+
+    let reading = game
+        .world
+        .resource::<Interface>()
+        .reads(&game.world, String::new());
+    let locked = reading
+        .parts
+        .iter()
+        .find(|part| format!("{} {}", part.name, part.says).contains("Too poor."))
+        .expect("the locked answer is read");
+
+    assert_eq!(locked.name, "Buy. engine.stories.locked Too poor.");
+
+    is_asked_of(
+        &mut game.world,
+        Asking {
+            of: locked.id,
+            what: Asks::ChoosesIt,
+        },
+    );
+
+    for _ in 0..4 {
+        presses(&mut game, Key::ArrowDown);
+
+        let stands_on = game
+            .world
+            .resource::<Interface>()
+            .reads(&game.world, String::new())
+            .stands_on;
+
+        assert_ne!(stands_on, Some(locked.id));
+    }
+
+    assert_eq!(story(&game).node, "asks");
+}
+
+#[test]
+fn an_answer_given_once_stays_given_when_the_story_is_begun_anew_or_the_game_is_loaded() {
+    let mut game = begun(A_LOCKED_ROOM);
+
+    comes_to_what_is_locked(&mut game);
+    gives_and_comes_back(&mut game, "ask");
+
+    assert_eq!(story(&game).offers, "stay");
+    assert_eq!(
+        listed(&game),
+        [
+            "ask true You have asked.",
+            "buy true Too poor.",
+            "stay false "
+        ]
+    );
+
+    changes(&mut game, |story| story.is_put_back());
+    comes_to_what_is_locked(&mut game);
+
+    assert_eq!(story(&game).offers, "stay");
+
+    let scene = Scene::read(A_LOCKED_ROOM, game.registry()).expect("a scene");
+    let kept = game.world.resource::<Kept>().clone();
+    let section = saved(&mut game, &scene);
+
+    let mut back = come_back(A_LOCKED_ROOM, &section, kept);
+
+    changes(&mut back, |story| story.is_put_back());
+    comes_to_what_is_locked(&mut back);
+
+    assert_eq!(story(&back).offers, "stay");
 }

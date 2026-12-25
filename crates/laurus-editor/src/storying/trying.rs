@@ -12,6 +12,7 @@ use laurus_scene::{
     Id, StoryFile, Value,
     story::{Does, Line, Sets},
 };
+use laurus_script::Dice;
 
 use crate::{
     bench::{Ask, Bench},
@@ -29,6 +30,7 @@ pub enum Happened {
     Set { name: String, to: Value },
     Told(String),
     Staged(Id),
+    Took(Id),
     WentRound,
     Ended,
 }
@@ -46,6 +48,14 @@ pub struct Tried {
     begun_with: BTreeMap<String, Value>,
     asks: AsksOfAStory,
     held: Held,
+    once: Once,
+    dice: Dice,
+}
+
+#[derive(Default)]
+pub struct Once {
+    pub given: BTreeSet<(String, Id)>,
+    took: BTreeMap<(String, Id), Id>,
 }
 
 #[derive(Default)]
@@ -63,6 +73,8 @@ struct ByHand<'a> {
     given: &'a mut BTreeMap<String, Value>,
     went: &'a mut VecDeque<Happened>,
     staged: &'a mut Option<Id>,
+    once: &'a mut Once,
+    dice: &'a mut Dice,
 }
 
 pub fn as_a_number(value: &Value) -> f64 {
@@ -164,6 +176,32 @@ impl StoryHands for ByHand<'_> {
     fn skips(&mut self, _: &Id) {
         *self.staged = None;
     }
+
+    fn casts(&mut self) -> f64 {
+        self.dice.cast()
+    }
+
+    fn is_given(&mut self, file: &str, answer: &Id) -> bool {
+        self.once.given.contains(&(file.to_owned(), answer.clone()))
+    }
+
+    fn gives(&mut self, file: &str, answer: &Id) {
+        self.once.given.insert((file.to_owned(), answer.clone()));
+    }
+
+    fn took_last(&mut self, file: &str, node: &Id) -> Option<Id> {
+        self.once
+            .took
+            .get(&(file.to_owned(), node.clone()))
+            .cloned()
+    }
+
+    fn takes(&mut self, file: &str, node: &Id, way: &Id) {
+        self.once
+            .took
+            .insert((file.to_owned(), node.clone()), way.clone());
+        remembers(self.went, Happened::Took(way.clone()));
+    }
 }
 
 impl Tried {
@@ -181,6 +219,12 @@ impl Tried {
             given,
             ..Self::default()
         }
+    }
+
+    pub fn has_given(&self, answer: &Id) -> bool {
+        self.once
+            .given
+            .contains(&(self.stand.file.clone(), answer.clone()))
     }
 
     pub fn asks(&mut self, asks: AsksOfAStory) {
@@ -210,6 +254,8 @@ impl Tried {
                 given: &mut self.given,
                 went: &mut went,
                 staged: &mut self.staged,
+                once: &mut self.once,
+                dice: &mut self.dice,
             },
         );
 
@@ -250,16 +296,19 @@ impl Bench {
         let Some(file) = self.storying.open.clone() else {
             return;
         };
-        let given = self
+        let (given, dice) = self
             .storying
             .tried
             .take()
-            .map(|tried| tried.begun_with)
+            .map(|tried| (tried.begun_with, tried.dice))
             .unwrap_or_default();
 
         self.storying.person = None;
         self.storying.playing = None;
-        self.storying.tried = Some(Tried::begun(&file, from, given));
+        self.storying.tried = Some(Tried {
+            dice,
+            ..Tried::begun(&file, from, given)
+        });
     }
 
     pub fn tries_the_story_again(&mut self) {
@@ -346,5 +395,61 @@ impl Bench {
         if let Some(file) = elsewhere {
             self.asks.push(Ask::OpenStory(file));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOCKS: &str = r#"laurus = "story"
+version = 1
+begins = "asks"
+
+[nodes.asks]
+is = "question"
+answers = [{ id = "ask", says = "Ask.", once = true, locked = {}, to = "throws" }]
+
+[nodes.throws]
+is = "chance"
+ways = [{ id = "one", to = "asks" }, { id = "two", to = "asks" }]
+"#;
+
+    fn tried() -> Tried {
+        let mut tried = Tried::begun("one", None, BTreeMap::new());
+
+        tried.held.stories.insert(
+            "one".to_owned(),
+            Arc::new(StoryFile::read(LOCKS).expect("a story")),
+        );
+        tried
+    }
+
+    fn goes_on(tried: &mut Tried) {
+        tried.goes_on(Duration::from_millis(16), &Speaking::default());
+    }
+
+    #[test]
+    fn a_story_tried_by_hand_remembers_what_was_given_once_and_the_way_chance_took() {
+        let mut tried = tried();
+        let answer = Id::new("ask").expect("an id");
+
+        goes_on(&mut tried);
+
+        assert_eq!(tried.stand.offers, std::slice::from_ref(&answer));
+
+        tried.asks(AsksOfAStory::Answers(answer.clone()));
+        goes_on(&mut tried);
+
+        assert!(tried.has_given(&answer));
+        assert!(tried.has_ended);
+        assert!(
+            tried
+                .went
+                .iter()
+                .any(|happened| matches!(happened, Happened::Took(_))),
+            "{:?}",
+            tried.went
+        );
     }
 }

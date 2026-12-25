@@ -1,4 +1,5 @@
 use std::{
+    fs,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -131,6 +132,108 @@ fn the_talk_at_the_gate_ends_as_one_snapshot_at_every_frame_rate_and_when_its_ta
     assert_eq!(swung(&usual.0), -5.0);
     assert_eq!(slow, usual);
     assert_eq!(usual, fast);
+}
+
+const CHANCES: &str = r#"laurus = "story"
+version = 1
+begins = "throws"
+
+[nodes.throws]
+is = "chance"
+ways = [
+    { id = "one", weight = 2.0, to = "one" },
+    { id = "two", to = "two" },
+    { id = "three", to = "three" },
+]
+
+[nodes.one]
+is = "set"
+name = "ones"
+by = 1
+to = "waits"
+
+[nodes.two]
+is = "set"
+name = "twos"
+by = 1
+to = "waits"
+
+[nodes.three]
+is = "set"
+name = "threes"
+by = 1
+to = "waits"
+
+[nodes.waits]
+is = "talk"
+lines = [{ says = "Again.", seconds = 0.5, goes_on = true }]
+to = "throws"
+"#;
+
+const A_ROOM_OF_CHANCES: &str = r#"laurus = "scene"
+version = 1
+
+[entities.talk]
+story = { file = "chances.toml", plays = true }
+"#;
+
+#[test]
+fn a_chance_goes_the_same_way_at_every_frame_rate_and_when_its_tape_is_replayed() {
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("chances.scene.toml");
+
+    fs::write(scratch.path("chances.toml"), CHANCES).expect("a story");
+    fs::write(&scene, A_ROOM_OF_CHANCES).expect("a scene");
+
+    let open =
+        || Scenario::open(&scene, &scratch.folders(), Game::default()).expect("the chances play");
+    let played = |frames_a_second: u32| {
+        let mut played = open();
+        let mut counts = [0.0; 3];
+        let mut taken = Vec::new();
+
+        played.game.record();
+
+        for _ in 0..6 * frames_a_second {
+            played.advance(Duration::from_secs(1) / frames_a_second, &[]);
+
+            let kept = &played.game.world.resource::<Kept>().0;
+            let now = ["ones", "twos", "threes"].map(|name| match kept.get(name) {
+                Some(Said::Number(number)) => *number,
+                _ => 0.0,
+            });
+
+            taken.extend((0..3).filter(|way| now[*way] > counts[*way]));
+            counts = now;
+        }
+
+        let tape = played.game.recorded();
+        let mut replayed = open();
+
+        replayed.replay(&tape);
+
+        assert_eq!(
+            played.snapshot(),
+            replayed.snapshot(),
+            "{frames_a_second} frames a second"
+        );
+
+        let kept = played.game.world.resource::<Kept>().clone();
+
+        assert_eq!(replayed.game.world.resource::<Kept>(), &kept);
+
+        (taken, kept)
+    };
+
+    let [slow, fast] = [30, 144].map(played);
+
+    assert_eq!(slow, fast);
+    assert_eq!(slow.0.len(), 12, "{:?}", slow.0);
+    assert!(
+        slow.0.windows(2).all(|pair| pair[0] != pair[1]),
+        "{:?}",
+        slow.0
+    );
 }
 
 #[test]

@@ -50,6 +50,10 @@ const SECONDS: &str = "seconds";
 const GOES_ON: &str = "goes_on";
 const ID: &str = "id";
 const WHEN: &str = "when";
+const ONCE: &str = "once";
+const LOCKED: &str = "locked";
+const WAYS: &str = "ways";
+const WEIGHT: &str = "weight";
 const NAME: &str = "name";
 const VALUE: &str = "value";
 const BY: &str = "by";
@@ -64,10 +68,14 @@ const SET: &str = "set";
 const TOLD: &str = "told";
 const STAGED: &str = "staged";
 const JUMP: &str = "jump";
+const CHANCE: &str = "chance";
 
 pub const MOST_NODES: usize = 1024;
 pub const MOST_LINES: usize = 64;
 pub const MOST_ANSWERS: usize = 12;
+pub const MOST_WAYS: usize = 12;
+pub const HEAVIEST_WAY: f64 = 1e6;
+pub const USUAL_WEIGHT: f64 = 1.0;
 pub const LONGEST_LINE: f64 = 600.0;
 pub const SHORTEST_LINE: f64 = 0.1;
 pub const FARTHEST_ON_THE_CANVAS: f64 = 1e6;
@@ -119,6 +127,10 @@ pub enum Does {
     Jump {
         file: String,
     },
+    Chance {
+        ways: Vec<Branch>,
+        to: Option<Id>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -142,6 +154,22 @@ pub struct Answer {
     pub id: Id,
     pub key: String,
     pub says: String,
+    pub when: String,
+    pub locked: Option<Why>,
+    pub once: bool,
+    pub to: Option<Id>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Why {
+    pub key: String,
+    pub says: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Branch {
+    pub id: Id,
+    pub weight: Option<f64>,
     pub when: String,
     pub to: Option<Id>,
 }
@@ -235,6 +263,12 @@ impl Answer {
             key: fields.name(KEY)?,
             says: fields.words(SAYS)?,
             when: fields.words(WHEN)?,
+            locked: fields
+                .take(LOCKED)
+                .map(Why::read)
+                .transpose()
+                .map_err(|(field, why)| (format!("{field} of {LOCKED}"), why))?,
+            once: fields.flag(ONCE)?,
             to: fields.id(TO)?,
         };
 
@@ -249,6 +283,81 @@ impl Answer {
         id_put(&mut table, ID, Some(&self.id));
         text_put(&mut table, KEY, &self.key);
         text_put(&mut table, SAYS, &self.says);
+        text_put(&mut table, WHEN, &self.when);
+
+        if let Some(why) = &self.locked {
+            table.insert(LOCKED.to_owned(), why.table().into());
+        }
+
+        if self.once {
+            table.insert(ONCE.to_owned(), true.into());
+        }
+
+        id_put(&mut table, TO, self.to.as_ref());
+
+        table
+    }
+}
+
+impl Why {
+    pub const fn is_nothing(&self) -> bool {
+        self.key.is_empty() && self.says.is_empty()
+    }
+
+    fn read(written: toml::Value) -> std::result::Result<Self, Misspelt> {
+        let mut fields = Fields::read(written).map_err(|why| (LOCKED.to_owned(), why))?;
+
+        let why = Self {
+            key: fields.name(KEY)?,
+            says: fields.words(SAYS)?,
+        };
+
+        fields.say_no_more()?;
+
+        Ok(why)
+    }
+
+    fn table(&self) -> Table {
+        let mut table = Table::new();
+
+        text_put(&mut table, KEY, &self.key);
+        text_put(&mut table, SAYS, &self.says);
+
+        table
+    }
+}
+
+impl Branch {
+    pub fn weighs(&self) -> f64 {
+        self.weight.unwrap_or(USUAL_WEIGHT)
+    }
+
+    fn read(written: toml::Value) -> std::result::Result<Self, Misspelt> {
+        let mut fields = Fields::read(written).map_err(|why| (WAYS.to_owned(), why))?;
+
+        let branch = Self {
+            id: fields
+                .id(ID)?
+                .ok_or_else(|| (ID.to_owned(), Misread::IsNoName))?,
+            weight: fields.number(WEIGHT, [-HEAVIEST_WAY, HEAVIEST_WAY])?,
+            when: fields.words(WHEN)?,
+            to: fields.id(TO)?,
+        };
+
+        fields.say_no_more()?;
+
+        Ok(branch)
+    }
+
+    fn table(&self) -> Table {
+        let mut table = Table::new();
+
+        id_put(&mut table, ID, Some(&self.id));
+
+        if let Some(weight) = self.weight {
+            table.insert(WEIGHT.to_owned(), weight.into());
+        }
+
         text_put(&mut table, WHEN, &self.when);
         id_put(&mut table, TO, self.to.as_ref());
 
@@ -314,6 +423,23 @@ fn answers_read(fields: &mut Fields) -> std::result::Result<Vec<Answer>, Misspel
     Ok(answers)
 }
 
+fn ways_read(fields: &mut Fields) -> std::result::Result<Vec<Branch>, Misspelt> {
+    let mut had = BTreeSet::new();
+    let mut ways = Vec::new();
+
+    for (at, written) in fields.list(WAYS, MOST_WAYS)?.into_iter().enumerate() {
+        let way = Branch::read(written).map_err(within("way", at))?;
+
+        if !had.insert(way.id.clone()) {
+            return Err(within("way", at)((ID.to_owned(), Misread::IsTakenAlready)));
+        }
+
+        ways.push(way);
+    }
+
+    Ok(ways)
+}
+
 impl Does {
     pub const fn called(&self) -> &'static str {
         match self {
@@ -324,6 +450,7 @@ impl Does {
             Self::Told { .. } => TOLD,
             Self::Staged { .. } => STAGED,
             Self::Jump { .. } => JUMP,
+            Self::Chance { .. } => CHANCE,
         }
     }
 
@@ -341,6 +468,13 @@ impl Does {
                 .collect(),
 
             Self::If { to, otherwise, .. } => to.iter().chain(otherwise).collect(),
+
+            Self::Chance { ways, to } => ways
+                .iter()
+                .filter_map(|way| way.to.as_ref())
+                .chain(to)
+                .collect(),
+
             Self::Jump { .. } => Vec::new(),
         }
     }
@@ -389,6 +523,11 @@ impl Does {
 
             JUMP => Self::Jump {
                 file: fields.name(FILE)?,
+            },
+
+            CHANCE => Self::Chance {
+                ways: ways_read(fields)?,
+                to: fields.id(TO)?,
             },
 
             _ => return Err((IS.to_owned(), Misread::IsNoSort)),
@@ -448,6 +587,16 @@ impl Does {
             }
 
             Self::Jump { file } => text_put(table, FILE, file),
+
+            Self::Chance { ways, to } => {
+                if !ways.is_empty() {
+                    let ways: Vec<Table> = ways.iter().map(Branch::table).collect();
+
+                    table.insert(WAYS.to_owned(), ways.into());
+                }
+
+                id_put(table, TO, to.as_ref());
+            }
         }
     }
 
@@ -475,6 +624,8 @@ impl Does {
                 answers.iter().map(|answer| answer.when.as_str()).collect()
             }
 
+            Self::Chance { ways, .. } => ways.iter().map(|way| way.when.as_str()).collect(),
+
             _ => Vec::new(),
         }
     }
@@ -489,6 +640,12 @@ impl Does {
             .into_iter()
             .map(|spoken| spoken.key.as_str())
             .chain(answers.iter().map(|answer| answer.key.as_str()))
+            .chain(
+                answers
+                    .iter()
+                    .filter_map(|answer| answer.locked.as_ref())
+                    .map(|why| why.key.as_str()),
+            )
             .filter(|key| !key.is_empty())
             .collect()
     }
@@ -595,6 +752,19 @@ impl StoryFile {
             .flat_map(|node| node.does.spoken())
             .map(|spoken| spoken.voice.as_str())
             .filter(|voice| !voice.is_empty())
+    }
+
+    pub fn given_once(&self) -> BTreeSet<Id> {
+        self.nodes
+            .values()
+            .filter_map(|node| match &node.does {
+                Does::Question { answers, .. } => Some(answers),
+                _ => None,
+            })
+            .flatten()
+            .filter(|answer| answer.once)
+            .map(|answer| answer.id.clone())
+            .collect()
     }
 
     pub fn jumps_to(&self) -> impl Iterator<Item = &str> {

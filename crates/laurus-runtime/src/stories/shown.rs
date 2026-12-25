@@ -22,6 +22,7 @@ use super::{
 use crate::{cutscenes::SaidIn, interface::Wishes, net::files::FilesPlayed};
 
 const GO_ON: &str = "engine.stories.go-on";
+const LOCKED: &str = "engine.stories.locked";
 const WIDE: f32 = 1240.0;
 const FROM_THE_EDGE: f32 = 44.0;
 const PORTRAIT: f32 = 168.0;
@@ -29,6 +30,8 @@ const TYPE: f32 = 32.0;
 const TYPE_OF_A_NAME: f32 = 25.0;
 const INK: [f32; 3] = [0.94, 0.93, 0.9];
 const INK_OF_A_NAME: [f32; 3] = [0.93, 0.66, 0.34];
+const INK_OF_A_LOCKED_ANSWER: [f32; 3] = [0.38, 0.37, 0.36];
+const TYPE_OF_WHY: f32 = 22.0;
 const GROUND: [f32; 3] = [0.012, 0.012, 0.016];
 const RAISED: [f32; 3] = [0.035, 0.035, 0.044];
 const OVER: [f32; 3] = [0.16, 0.12, 0.07];
@@ -56,6 +59,13 @@ pub struct Worded {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Offer {
+    pub id: Id,
+    pub words: Worded,
+    pub locked: Option<Worded>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Shows {
     story: Entity,
     line: u32,
@@ -63,7 +73,7 @@ struct Shows {
     name: Worded,
     words: Worded,
     portrait: String,
-    answers: Vec<(Id, Worded)>,
+    answers: Vec<Offer>,
     waits: bool,
     is_chosen_here: bool,
 }
@@ -127,7 +137,11 @@ pub(super) fn spoken_now(world: &mut World, story: &Story) -> Option<(Spoken, bo
     }
 }
 
-pub(super) fn answers_now(world: &mut World, story: &Story) -> Vec<(Id, Worded)> {
+pub(super) fn answers_now(world: &mut World, story: &Story) -> Vec<Offer> {
+    if story.enters {
+        return Vec::new();
+    }
+
     let Some(file) = story_of(world, story.is_in()) else {
         return Vec::new();
     };
@@ -139,8 +153,20 @@ pub(super) fn answers_now(world: &mut World, story: &Story) -> Vec<(Id, Worded)>
 
     answers
         .iter()
-        .filter(|answer| story.offered().any(|offer| offer == answer.id.as_str()))
-        .map(|answer| (answer.id.clone(), Worded::of(&answer.key, &answer.says)))
+        .filter_map(|answer| {
+            let is_open = story.offered().any(|offer| offer == answer.id.as_str());
+            let locked = answer
+                .locked
+                .as_ref()
+                .filter(|_| !is_open)
+                .map(|why| Worded::of(&why.key, &why.says));
+
+            (is_open || locked.is_some()).then(|| Offer {
+                id: answer.id.clone(),
+                words: Worded::of(&answer.key, &answer.says),
+                locked,
+            })
+        })
         .collect()
 }
 
@@ -254,6 +280,35 @@ impl Laying<'_> {
         panel
     }
 
+    fn locked_answer(&mut self, within: Entity, words: &Worded, why: &Worded) {
+        let button = self.panel(
+            Some(within),
+            Panel {
+                within: 12.0,
+                round: ROUND,
+                colour: RAISED,
+                opacity: 0.6,
+                gathers: "start".to_owned(),
+                gap: 4.0,
+                ..Panel::default()
+            },
+        );
+
+        self.world.entity_mut(button).insert(Button {
+            is_on: false,
+            ..Button::default()
+        });
+        self.words(button, words.sized(TYPE, INK_OF_A_LOCKED_ANSWER));
+        self.words(
+            button,
+            Worded::of(LOCKED, "").sized(TYPE_OF_WHY, INK_OF_A_NAME),
+        );
+
+        if !why.is_nothing() {
+            self.words(button, why.sized(TYPE_OF_WHY, INK_OF_A_LOCKED_ANSWER));
+        }
+    }
+
     fn said(&mut self, within: Entity, shows: &Shows) {
         let across = self.panel(
             Some(within),
@@ -344,14 +399,20 @@ impl Laying<'_> {
                 },
             );
 
-            for (id, words) in &shows.answers {
+            for offer in &shows.answers {
+                if let Some(why) = &offer.locked {
+                    self.locked_answer(list, &offer.words, why);
+
+                    continue;
+                }
+
                 self.button(
                     list,
-                    (words.sized(TYPE, INK), "left"),
+                    (offer.words.sized(TYPE, INK), "left"),
                     shows.is_chosen_here,
                     Pressed {
                         story: shows.story,
-                        chooses: Chooses::Answer(id.clone()),
+                        chooses: Chooses::Answer(offer.id.clone()),
                     },
                 );
             }

@@ -459,8 +459,17 @@ impl Bench {
 
     pub fn adds_to_the_story(&mut self, mut does: Does, at: [f32; 2], end: Option<&End>) {
         let added = self.has_the_story((ADDS_A_NODE, None), |story| {
-            if matches!(does, Does::Question { .. }) {
-                does.adds_an_answer()?;
+            match &does {
+                Does::Question { .. } => {
+                    does.adds_an_answer(&story.given_once())?;
+                }
+
+                Does::Chance { .. } => {
+                    does.adds_a_way()?;
+                    does.adds_a_way()?;
+                }
+
+                _ => {}
             }
 
             if let Some(who) = who_was_heard(story, end) {

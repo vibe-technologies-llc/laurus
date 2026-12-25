@@ -56,6 +56,7 @@ pub fn said_of_what_happened(happened: &Happened) -> String {
         Happened::Set { name, to } => format!("set {name} to {}", said_of_a_value(to)),
         Happened::Told(word) => format!("told {word} to the scripts"),
         Happened::Staged(cutscene) => format!("played {cutscene}"),
+        Happened::Took(way) => format!("took {way} by chance"),
         Happened::WentRound => "goes round with nothing to wait for".to_owned(),
         Happened::Ended => "ended".to_owned(),
     }
@@ -160,7 +161,8 @@ fn where_keys_stay<Asked>(ui: &mut Ui, shows: impl FnOnce(&mut Ui) -> Asked) -> 
     .inner
 }
 
-fn offers(ui: &mut Ui, bench: &Bench, answers: &[Answer], open: &[Id]) -> Option<Id> {
+fn offers(ui: &mut Ui, bench: &Bench, answers: &[Answer], tried: &Tried) -> Option<Id> {
+    let open = &tried.stand.offers;
     let mut given = None;
     let (first, after): (Vec<&Answer>, Vec<&Answer>) =
         answers.iter().partition(|answer| open.contains(&answer.id));
@@ -173,18 +175,43 @@ fn offers(ui: &mut Ui, bench: &Bench, answers: &[Answer], open: &[Id]) -> Option
             words
         };
 
+        let is_open = open.contains(&answer.id);
+        let is_spent = answer.once && tried.has_given(&answer.id);
+        let why_not = if is_spent {
+            "Given already".to_owned()
+        } else {
+            format!("Only if {}", answer.when)
+        };
+
         let is_given = ui
-            .scope(|ui| ui.add_enabled(open.contains(&answer.id), Button::new(&words).wrap()))
+            .scope(|ui| ui.add_enabled(is_open, Button::new(&words).wrap()))
             .inner
-            .on_disabled_hover_text(format!("Only if {}", answer.when))
+            .on_disabled_hover_text(why_not)
             .clicked();
 
         if is_given {
             given = Some(answer.id.clone());
         }
+
+        if !is_open {
+            aside(ui, &said_of_one_not_open(bench, answer));
+        }
     }
 
     given
+}
+
+fn said_of_one_not_open(bench: &Bench, answer: &Answer) -> String {
+    let Some(why) = &answer.locked else {
+        return "Not offered".to_owned();
+    };
+    let why = words_of(&bench.speaking, &why.key, &why.says);
+
+    if why.is_empty() {
+        "Shown locked".to_owned()
+    } else {
+        format!("Shown locked: {why}")
+    }
 }
 
 fn where_it_stands(ui: &mut Ui, bench: &Bench, told: &Told, (node, tried): (&Node, &mut Tried)) {
@@ -222,7 +249,7 @@ fn where_it_stands(ui: &mut Ui, bench: &Bench, told: &Told, (node, tried): (&Nod
             aloud::says(ui, "what the story says", &said);
             wrapped(ui, &said, look::TEXT);
 
-            let given = where_keys_stay(ui, |ui| offers(ui, bench, answers, &tried.stand.offers));
+            let given = where_keys_stay(ui, |ui| offers(ui, bench, answers, tried));
 
             if let Some(given) = given {
                 tried.asks(AsksOfAStory::Answers(given));

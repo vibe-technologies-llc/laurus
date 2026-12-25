@@ -82,6 +82,7 @@ pub const fn kind_of(does: &Does) -> &'static str {
         Does::Told { .. } => "Tell the scripts",
         Does::Staged { .. } => "Play a cutscene",
         Does::Jump { .. } => "Another story",
+        Does::Chance { .. } => "Chance",
     }
 }
 
@@ -89,7 +90,7 @@ const fn icon_of(does: &Does) -> Icon {
     match does {
         Does::Talk { .. } => Icon::Talk,
         Does::Question { .. } => Icon::List,
-        Does::If { .. } => Icon::Branch,
+        Does::If { .. } | Does::Chance { .. } => Icon::Branch,
         Does::Set { .. } => Icon::Adjust,
         Does::Told { .. } => Icon::Script,
         Does::Staged { .. } => Icon::Timeline,
@@ -101,7 +102,7 @@ const fn colour_among(does: &Does) -> Color32 {
     match does {
         Does::Talk { .. } => look::ACCENT,
         Does::Question { .. } => look::NUMBER,
-        Does::If { .. } | Does::Jump { .. } => look::HOOK,
+        Does::If { .. } | Does::Jump { .. } | Does::Chance { .. } => look::HOOK,
         Does::Set { .. } | Does::Told { .. } => look::VERB,
         Does::Staged { .. } => look::HANDLE,
     }
@@ -251,6 +252,12 @@ fn lines_of(told: &Told, speaking: &Speaking, does: &Does) -> Vec<Line> {
         )],
 
         Does::Jump { file } => vec![said_or(file, "no story yet")],
+
+        Does::Chance { ways, .. } => vec![if ways.is_empty() {
+            aside("no ways yet")
+        } else {
+            plain(format!("one of {}", counted(ways.len(), "way", "ways")))
+        }],
     }
 }
 
@@ -267,15 +274,40 @@ pub fn said_of_a_way(speaking: &Speaking, does: &Does, way: &Way) -> String {
                     words
                 };
 
-                if answer.when.is_empty() {
+                let words = if answer.when.is_empty() {
                     words
                 } else {
                     format!("{words} (if {})", on_one_line(&answer.when))
+                };
+
+                if answer.once {
+                    format!("{words}, once")
+                } else {
+                    words
                 }
             })
             .unwrap_or_else(|| id.to_string()),
 
         (Does::Question { .. }, _) => "with no answer to give".to_owned(),
+
+        (Does::Chance { ways, .. }, Way::Chanced(id)) => ways
+            .iter()
+            .find(|way| way.id == *id)
+            .map(|way| {
+                let said = way.weight.map_or_else(
+                    || id.to_string(),
+                    |weight| format!("{id} ×{}", said_of_a_value(&Value::Number(weight))),
+                );
+
+                if way.when.is_empty() {
+                    said
+                } else {
+                    format!("{said} (if {})", on_one_line(&way.when))
+                }
+            })
+            .unwrap_or_else(|| id.to_string()),
+
+        (Does::Chance { .. }, _) => "with no way open".to_owned(),
         (Does::If { .. }, Way::Then) => "where it holds".to_owned(),
         (_, Way::Otherwise) => "otherwise".to_owned(),
         _ => "then".to_owned(),
