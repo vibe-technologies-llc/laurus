@@ -25,7 +25,7 @@ use laurus_asset::{
 use laurus_core::{MOST_POINTS, span};
 use laurus_physics::{Body, Cast, Form, LaidForm, Solid, Thicket, Walker};
 use laurus_render::{Lamp, MeshId, OutfitId, ParcelId, Placing, Stillness, World};
-use laurus_scene::{Block, Id, Place, Point, Profile, Row, Standing, Static, Strewn};
+use laurus_scene::{Block, EvenAtRest, Id, Place, Point, Profile, Row, Standing, Static, Strewn};
 use rayon::prelude::*;
 
 pub(crate) use self::bringing::plainly;
@@ -250,7 +250,11 @@ fn all_asked(entities: &mut Entities) -> Vec<Stands> {
         Option<(&Block, &Shaped)>,
         &Standing,
         Option<&Solid>,
-    ), (Or<(With<Row>, With<Profile>, With<Block>)>, Without<Afar>)>();
+    ), (
+        Or<(With<Row>, With<Profile>, With<Block>)>,
+        Without<Afar>,
+        EvenAtRest,
+    )>();
     let entities = &*entities;
 
     laid.iter(entities)

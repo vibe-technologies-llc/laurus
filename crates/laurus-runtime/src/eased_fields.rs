@@ -11,7 +11,7 @@ use bevy_ecs::{
 use laurus_interface::Between as Blends;
 use laurus_scene::{
     Between, Curve, EASED_IN_AND_OUT, Field, Id, Kind, Known, Part, Place, Refused, Registered,
-    Registry, Value, Wrong,
+    Registry, Value, Wrong, is_out_of_play,
 };
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Telling, Told, Verb};
 use toml::Value as Written;
@@ -401,6 +401,12 @@ pub fn fields_ease(world: &mut World) {
                 .get_entity(one.of)
                 .is_ok_and(|there| part.is_in(there))
             {
+                continue;
+            }
+
+            if is_out_of_play(world, one.of) {
+                easing.going.push(one);
+
                 continue;
             }
 

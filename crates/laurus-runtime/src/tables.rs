@@ -10,7 +10,7 @@ use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use laurus_asset::grading_table;
 use laurus_color::{Expects, Grade, Vignette};
 use laurus_render::{Grading, Loader, Parcel, ParcelId, TableId, Tables, World};
-use laurus_scene::{ACES_CCT, LOG_C3, View};
+use laurus_scene::{ACES_CCT, EvenAtRest, LOG_C3, View};
 
 use crate::{
     error::Error,
@@ -162,7 +162,7 @@ impl GradingTables {
             self.arrived(coming, world);
         }
 
-        let mut views = entities.query_filtered::<(Entity, &View), Without<Afar>>();
+        let mut views = entities.query_filtered::<(Entity, &View), (Without<Afar>, EvenAtRest)>();
 
         let asked: BTreeMap<Entity, Asked> = views
             .iter(entities)

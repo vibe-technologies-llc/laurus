@@ -8,6 +8,7 @@ use bevy_ecs::{
 };
 
 use crate::{
+    at_rest::EvenAtRest,
     id::Id,
     order::Order,
     registry::{Copies, Registry},
@@ -35,7 +36,7 @@ pub fn of_every<D: ReadOnlyQueryData, T>(
     world: &mut World,
     copied: impl Fn(<D as QueryData>::Item<'_, '_>) -> T,
 ) -> Vec<(Entity, T)> {
-    let mut every = world.query_filtered::<(Entity, D), With<Id>>();
+    let mut every = world.query_filtered::<(Entity, D), (With<Id>, EvenAtRest)>();
 
     every
         .iter(world)

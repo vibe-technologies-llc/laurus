@@ -10,7 +10,7 @@ use bevy_ecs::{
     world::World,
 };
 use laurus_physics::{SleepsOn, Touches, can_be_touched, touching};
-use laurus_scene::{Id, Known};
+use laurus_scene::{EvenAtRest, Id, Known};
 use laurus_script::{Hook, Script, running_file, script_answers};
 use toml::Value;
 
@@ -54,21 +54,43 @@ impl HasFelt {
     }
 }
 
+fn felt_by(world: &World, me: Entity) -> Option<HasFelt> {
+    let before = world.get::<HasFelt>(me).cloned();
+    let hears = [Hook::Touches, Hook::LetsGo]
+        .into_iter()
+        .any(|hook| script_answers(world, me, hook));
+
+    (hears || before.is_some()).then(|| before.unwrap_or_default())
+}
+
+pub fn keeps_what_it_felt(world: &mut World, me: Entity) {
+    let Some(before) = felt_by(world, me) else {
+        return;
+    };
+
+    let touched: Vec<Id> = touching(world, me)
+        .into_iter()
+        .filter_map(|other| world.get::<Id>(other).cloned())
+        .collect();
+
+    world.entity_mut(me).insert(HasFelt {
+        is_caught_up: false,
+        ..before.beside(touched.into_iter())
+    });
+}
+
 pub fn felt_by_scripts(world: &mut World) -> Vec<(Entity, Vec<Entity>, HasFelt)> {
-    let mut scripted = world.query_filtered::<Entity, Or<(With<Script>, With<HasFelt>)>>();
+    let mut scripted =
+        world.query_filtered::<Entity, (Or<(With<Script>, With<HasFelt>)>, EvenAtRest)>();
 
     let scripted: Vec<Entity> = scripted.iter(world).collect();
 
     scripted
         .into_iter()
         .filter_map(|me| {
-            let before = world.get::<HasFelt>(me).cloned();
-            let hears = [Hook::Touches, Hook::LetsGo]
-                .into_iter()
-                .any(|hook| script_answers(world, me, hook));
+            let before = felt_by(world, me)?;
 
-            (hears || before.is_some())
-                .then(|| (me, touching(world, me), before.unwrap_or_default()))
+            Some((me, touching(world, me), before))
         })
         .collect()
 }

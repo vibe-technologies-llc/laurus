@@ -168,6 +168,15 @@ a lift that speeds up says more.
   thing's own contacts, not the heap's size.
 - A joiner's loose bodies are led and solve no contact, so only the host's answer is true.
 
+## At rest
+
+`leaves_the_solver` (`at_rest.rs`) takes what is put to rest (`scene.md`) out of rapier: body, solids, joints and pushes go as if it
+were taken away, so what touched it is told it let go and what lay on it falls. `Moving` keeps its speed and `SleepsOn` that it
+slept, so it comes back as after a save. Limbs start again from where they lay.
+
+- **A joint whose held end rests holds nothing** (`Rested`), rather than the body above to the world.
+- A script that lay at rest is not told twice of what it still touches, and is told of what left meanwhile (`HasFelt`).
+
 ## Joints
 
 `hinge`, `rail`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity standing where the joint is:

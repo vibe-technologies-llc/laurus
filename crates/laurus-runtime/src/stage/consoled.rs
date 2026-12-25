@@ -1,12 +1,12 @@
 use std::mem;
 
-use bevy_ecs::{entity::Entity, query::With, world::World};
+use bevy_ecs::{entity::Entity, world::World};
 use glam::{DVec3, Vec3};
 use laurus_core::{Asking, Reading};
 use laurus_physics::{Past, Physics};
 use laurus_platform::{Event, Key, Writing};
 use laurus_render::{Area, Gpu, Overlay, View};
-use laurus_scene::{Id, Known, Standing};
+use laurus_scene::{EvenAtRest, Id, Known, Standing};
 
 use super::Stage;
 use crate::{
@@ -92,7 +92,7 @@ impl Stage {
         let mut standing = self
             .game
             .world
-            .query_filtered::<(Entity, &Id, &Standing), With<Id>>();
+            .query_filtered::<(Entity, &Id, &Standing), EvenAtRest>();
 
         standing
             .iter(&self.game.world)

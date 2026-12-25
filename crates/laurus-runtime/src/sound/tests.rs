@@ -27,7 +27,7 @@ use laurus_audio::{
 use laurus_physics::{
     Barrier, Driving, Forms, Leaf, Solid, Sounds as Stuff, Traced, Vehicle, Walker,
 };
-use laurus_scene::{Clock, Id, Known, Model, Place, Scene, Weather, Whole, Written};
+use laurus_scene::{Clock, Id, Known, Model, Place, Resting, Scene, Weather, Whole, Written};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
@@ -1531,4 +1531,59 @@ fn thunder_is_heard_again_after_each_flash_and_never_where_there_is_none() {
 
     assert!((2..=12).contains(&claps.len()), "{claps:?}");
     assert!(storm.sound("storm").plays);
+}
+
+#[test]
+fn a_sound_at_rest_is_silent_and_goes_on_from_where_it_was_once_it_wakes() {
+    let mut room = Room::with([("bell", at([0.0, 0.0, -1.0]).with(&ringing()))]);
+
+    let bell = room.entity("bell");
+
+    for _ in 0..4 {
+        assert!(room.passes(true) > 0.01);
+    }
+
+    room.game.world.entity_mut(bell).insert(Resting::default());
+    room.passes(true);
+
+    let at_rest: Vec<f32> = (0..20).map(|_| room.passes(true)).collect();
+    let still_plays = room.sound("bell").plays;
+
+    room.game.world.entity_mut(bell).remove::<Resting>();
+
+    let woken: Vec<f32> = (0..14).map(|_| room.passes(true)).collect();
+    let heard = woken.iter().filter(|heard| **heard > 0.01).count();
+
+    assert!(at_rest.iter().all(|heard| *heard < SILENT), "{at_rest:?}");
+    assert!(still_plays);
+    assert!((4..=7).contains(&heard), "{woken:?}");
+    assert!(!room.sound("bell").plays);
+}
+
+#[test]
+fn a_sound_asked_for_at_rest_is_heard_whole_once_it_wakes_though_nothing_hears() {
+    let mut room = Room::with([(
+        "bell",
+        at([0.0, 0.0, -1.0])
+            .with(&ringing())
+            .with(&Resting::default()),
+    )]);
+
+    let bell = room.entity("bell");
+
+    for _ in 0..20 {
+        room.passes(false);
+    }
+
+    let still_plays = room.sound("bell").plays;
+
+    room.game.world.entity_mut(bell).remove::<Resting>();
+
+    let first = room.passes(true);
+    let heard = (0..20).filter(|_| room.passes(true) > 0.01).count();
+
+    assert!(still_plays);
+    assert!(first > 0.01);
+    assert!(heard >= 8, "{heard}");
+    assert!(!room.sound("bell").plays);
 }

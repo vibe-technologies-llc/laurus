@@ -21,7 +21,7 @@ use laurus_asset::{
 use laurus_core::span;
 use laurus_physics::{Cast, Forms, LaidForm, Solid};
 use laurus_render::{MeshId, ParcelId, Placing, Stillness, World};
-use laurus_scene::{Ground as Cover, Id, Road, Standing, Terrain};
+use laurus_scene::{EvenAtRest, Ground as Cover, Id, Road, Standing, Terrain};
 
 pub use crate::terrains::bringing::{Shaped, pictures_of};
 use crate::{
@@ -664,7 +664,7 @@ impl Terrains {
 
     fn asked(&mut self, entities: &mut Entities) -> Vec<(Entity, Asked, bool)> {
         let mut standing = entities
-            .query_filtered::<(Entity, &Terrain, &Standing, Option<&Solid>), Without<Afar>>();
+            .query_filtered::<(Entity, &Terrain, &Standing, Option<&Solid>), (Without<Afar>, EvenAtRest)>();
 
         let terrains: Vec<(Entity, Terrain, Standing, bool)> = standing
             .iter(entities)

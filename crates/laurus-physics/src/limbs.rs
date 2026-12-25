@@ -320,8 +320,18 @@ impl Limbs {
         }
     }
 
+    pub(crate) fn lie_as_they_are(&mut self) -> Vec<RigidBodyHandle> {
+        for (limb, laid) in self.limbs.iter_mut().zip(&self.is) {
+            limb.starts = *laid;
+        }
+
+        self.blows.clear();
+
+        mem::take(&mut self.held)
+    }
+
     pub fn has_stepped(&self) -> bool {
-        !self.held.is_empty() && self.is.len() == self.limbs.len()
+        !self.limbs.is_empty() && self.is.len() == self.limbs.len()
     }
 
     pub fn middle(&self) -> Option<DVec3> {

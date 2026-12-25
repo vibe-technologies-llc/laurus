@@ -59,6 +59,7 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   handle and the interval where it has them.
 - **Making verbs** (`what_is`, `what_is_heard`; `making.md`) write in the console and the log, give nothing back and do
   nothing in a game that is not being made.
+- **What waits for an entity at rest waits longer** by as much as it rests (`what_waits_at_rest_waits_longer`).
 - **Names** (`known_as`, `scene.md`): `all_known_as`, `is_known_as`, `also_known_as`, `no_longer_known_as`. `all_known_as` is in
   the order of `all_with` and costs by the entities that have any name, not by the whole world; `all_with` costs by those
   that have the part. The field is also set as any other (`me.known_as.names += "x"`).

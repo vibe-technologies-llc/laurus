@@ -119,7 +119,7 @@ spot = { inner = 20.0, outer = 45.0 }
 - **`[flat]` makes a scene 2D**: views look down -Z showing `high` metres; `sprite`, `flipbook` and `tilemap` stand in it
   (`2d.md`).
 
-## Hidden
+## Hidden, and at rest
 
 **`hidden` (`Hidden`, `is_hidden`) takes an entity and all that hangs from it, however deep, out of what is seen**: the
 G-buffer, every ray, raster lighting, every other view. Lamps, murks, particles, decals, films on a sheet, cables, crowds and
@@ -130,13 +130,32 @@ it is solid, heard, scripted, animated and met by rays that scripts cast. A pane
   stands for two reasons, the part and a far region (`Afar`, `regions.md`), which only `is_far_from_all` and `is_near_again`
   set: neither shows what the other hides. **Whatever draws a new kind asks for this mark; what loads or steps it asks for
   `Afar`**, so a hidden thing stays loaded and is there at once.
-- **Set only where something changed** (`what_is_hidden_goes_out_of_sight`): a `Hidden` by tick, one taken away by a hook, a
+- **Set only where something changed** (`what_is_told_to_goes`): a `Hidden` by tick, one taken away by a hook, a
   hanging by an observer that heeds only what is marked or hangs from what is. The reason is read up the parents, then the
-  tree below is walked. It runs before each step, before the frame is settled and in an edited world. With nothing hidden it
-  costs about 2 µs at 10 000 entities; hiding 1000 at once about 1.3 ms (an unoptimised build).
+  tree below is walked. It runs before each step and again after the scripts in it, likewise in a frame, and in an edited
+  world. With nothing hidden it costs about 2 µs at 10 000 entities; 1000 at once about 2 ms to hide, 4 ms to rest and 5 ms to
+  wake (an unoptimised build).
 - One that goes leaves its slots, so its history goes; one that comes back has new ones and a `Standing` told as changed, so
   no motion is told from where it was.
-- The scene's own parts (`Whole`) are never hidden, and a mark is never stored.
+- The scene's own parts (`Whole`) are never hidden nor at rest, and a mark is never stored.
+
+### At rest
+
+**`resting` (`Resting`, `rests`) puts an entity and all that hangs from it to rest**: hidden, and also no solid, body, joint,
+walker or push, no contact, no sound, and none of its scripts, waits, easings, motion, minds, ways or cutscenes. It keeps all it
+held and goes on with it on waking.
+
+- **The mark is `OutOfPlay`, which disables**: a query that does not name it passes over what bears it, so **what steps a kind
+  need not think of rest, and what has to find it all the same says `EvenAtRest`**: saves, standings, the editor's changes,
+  loading, whoever counts what is asked for. `World::get`, `EntityRef` and hooks see it either way (`is_out_of_play`).
+- **Clocks stand still and are not run up**: `Later`'s waits, what was brought for a time and what is about to break are pushed on
+  by each step or frame at rest; a count kept in a part stops by itself.
+- **On waking, whatever changed while it lay is told as changed** (`is_told_anew_of_what_changed`), from the older of two looks of
+  the steps and of the frames, since a system asking by tick never saw it. A shove meanwhile is dropped.
+- A script finds it by id, reads and writes its parts and wakes it by `other.resting.rests = false`. Its own cannot wake it. What
+  is told to it (`tell`) is lost.
+- **The person's figure at rest takes no wishes, and the view and ears stay with it** where it stands: a view, its person and what
+  they hang from are looked for `EvenAtRest`.
 
 ## Headless scenarios
 

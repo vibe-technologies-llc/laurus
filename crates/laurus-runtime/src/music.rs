@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, mem, time::Duration};
 
 use bevy_ecs::{entity::Entity, query::Without, resource::Resource, world::World};
 use laurus_audio::{Beat, Meter, When};
-use laurus_scene::{Clock, Id, Kind, Part, Value};
+use laurus_scene::{Clock, EvenAtRest, Id, Kind, Part, Value, is_out_of_play};
 use laurus_script::{
     Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, a_script_wrote, scripts_answer,
 };
@@ -226,7 +226,7 @@ fn go_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     goes.plays = true;
 
     let leads = world.resource::<HeardOfMusic>().leads;
-    let mut all = world.query::<(Entity, &Music)>();
+    let mut all = world.query_filtered::<(Entity, &Music), EvenAtRest>();
 
     let waited: Vec<Entity> = all
         .iter(world)
@@ -312,6 +312,10 @@ fn is_put(world: &mut World, of: Entity, stands: Stands) {
 }
 
 fn is_over(world: &mut World, of: Entity) {
+    if is_out_of_play(world, of) {
+        return;
+    }
+
     is_put(world, of, IS_OVER);
     world.resource_mut::<HeardOfMusic>().over.push(of);
     world.get_resource_or_init::<Over>().hears_of(of);

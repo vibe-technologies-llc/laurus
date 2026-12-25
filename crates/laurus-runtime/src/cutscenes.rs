@@ -17,7 +17,7 @@ use glam::DVec3;
 use laurus_input::{Context, Reads, Source};
 use laurus_interface::{Speech, Values};
 use laurus_platform::{Key, PadButton};
-use laurus_scene::{Clock, Id};
+use laurus_scene::{Clock, Id, is_out_of_play};
 use laurus_script::{Hook, Said, scripts_answer};
 
 pub(crate) use self::{filming::closes, laid::named};
@@ -240,7 +240,7 @@ fn who_no_longer_plays_stops(
 
         rolling.stops(world);
 
-        if world.get_entity(cutscene).is_ok() {
+        if world.get_entity(cutscene).is_ok() && !is_out_of_play(world, cutscene) {
             let over = IsOver {
                 roll: rolling.roll,
                 how: How::Stopped,

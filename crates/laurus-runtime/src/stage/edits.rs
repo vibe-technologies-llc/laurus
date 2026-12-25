@@ -15,8 +15,8 @@ use bevy_ecs::{
 use laurus_core::span;
 use laurus_physics::Moving;
 use laurus_scene::{
-    self as scene, BeforeAndAfter, Between, Id, Known, Parts, Place, Registry, Unfolded, Unled,
-    Whole, Written, whole_is_led,
+    self as scene, BeforeAndAfter, Between, EvenAtRest, Id, Known, Parts, Place, Registry,
+    Unfolded, Unled, Whole, Written, whole_is_led,
 };
 
 use super::Stage;
@@ -348,7 +348,8 @@ fn stands_there_from_now_on(world: &mut Everything, entity: Entity) {
     let Some(place) = world.get::<Place>(entity).cloned() else {
         return;
     };
-    let mut stand = world.query::<(&mut Place, Option<&mut Between>, Option<&mut Moving>)>();
+    let mut stand = world
+        .query_filtered::<(&mut Place, Option<&mut Between>, Option<&mut Moving>), EvenAtRest>();
 
     if let Ok(stands) = stand.get_mut(world, entity) {
         stands_at(stands, &place);
@@ -616,7 +617,7 @@ impl Stage {
 pub(crate) fn what_is_held_stays_in_hand(
     held: Res<'_, HeldByHand>,
     known: Res<'_, Known>,
-    mut stand: Query<'_, '_, (&mut Place, Option<&mut Between>, Option<&mut Moving>)>,
+    mut stand: Query<'_, '_, (&mut Place, Option<&mut Between>, Option<&mut Moving>), EvenAtRest>,
 ) {
     for (id, place) in &held.0 {
         if let Some(entity) = known.entity(id)

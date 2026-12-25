@@ -42,8 +42,8 @@ use laurus_render::{
     Shutter, Sky, Stars, Streaming, Studio, Track, Trod, View, Weather, Wind, World,
 };
 use laurus_scene::{
-    self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
-    Value, Whole,
+    self as scene, Clock, EvenAtRest, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide,
+    Unfolded, Value, Whole,
 };
 use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep, script_shows};
 
@@ -656,7 +656,7 @@ fn where_one_looks_at_first(world: &mut Everything) -> Option<DVec3> {
 }
 
 fn where_the_first_view_is(world: &mut Everything) -> Option<DVec3> {
-    let mut views = world.query::<(&scene::View, &Id, Entity)>();
+    let mut views = world.query_filtered::<(&scene::View, &Id, Entity), EvenAtRest>();
 
     views
         .iter(world)
@@ -2750,25 +2750,28 @@ impl Stage {
 
     pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {
         let world = &mut self.game.world;
-        let mut standing = world.query_filtered::<(Entity, &Id), Or<(
-            With<scene::Model>,
-            With<scene::Terrain>,
-            With<scene::Water>,
-            With<scene::River>,
-            With<Basin>,
-            With<Opening>,
-            With<scene::Strewn>,
+        let mut standing = world.query_filtered::<(Entity, &Id), (
+            EvenAtRest,
             Or<(
-                With<scene::Row>,
-                With<scene::Profile>,
-                With<Cable>,
-                With<scene::Block>,
+                With<scene::Model>,
+                With<scene::Terrain>,
+                With<scene::Water>,
+                With<scene::River>,
+                With<Basin>,
+                With<Opening>,
+                With<scene::Strewn>,
+                Or<(
+                    With<scene::Row>,
+                    With<scene::Profile>,
+                    With<Cable>,
+                    With<scene::Block>,
+                )>,
+                With<Video>,
+                With<scene::Sprite>,
+                With<scene::Tilemap>,
+                With<scene::FlatShape>,
             )>,
-            With<Video>,
-            With<scene::Sprite>,
-            With<scene::Tilemap>,
-            With<scene::FlatShape>,
-        )>>();
+        )>();
 
         standing
             .iter(world)
@@ -3161,14 +3164,14 @@ impl Stage {
 
         let world = &mut game.world;
         let flat = flat_of(world);
-        let mut authored = world.query::<(
+        let mut authored = world.query_filtered::<(
             Entity,
             &Id,
             Option<&Name>,
             &scene::View,
             &Standing,
             Option<&Shot>,
-        )>();
+        ), EvenAtRest>();
 
         let mut authored: Vec<_> = authored.iter(world).collect();
 

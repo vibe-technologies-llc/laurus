@@ -16,7 +16,7 @@ use laurus_physics::{
     Bends, Bent, Blow, Laid, Limbs, Limp, Moving, Past, Physics, Sounds, Walking,
 };
 use laurus_platform::{Event, Key, Press};
-use laurus_scene::{Clock, Id, Known, Place, Scene};
+use laurus_scene::{Clock, Id, Known, Place, Resting, Scene};
 use laurus_script::{Faults, Scripts};
 use toml::Table;
 
@@ -1029,4 +1029,32 @@ fn the_sample_scene_strikes_its_figure_down_and_it_rises_where_it_lay() {
         (stood.at[0] - lay.x).hypot(stood.at[2] - lay.z) < A_CENTIMETRE,
         "{stood:?} {lay}"
     );
+}
+
+#[test]
+fn a_figure_put_to_rest_as_it_falls_hangs_there_and_falls_on_once_it_wakes() {
+    let (mut game, _) = begun(&someone("ragdoll = {}"));
+
+    let someone = entity(&game, "someone");
+
+    plays(&mut game, 30);
+    struck(&mut game, "someone", [0.0, 1.4, 0.0], [0.0, 0.0, 200.0]);
+    plays(&mut game, 40);
+
+    let fell_to = hips(&game, "someone").at;
+
+    game.world.entity_mut(someone).insert(Resting::default());
+    plays(&mut game, 288);
+    game.world.entity_mut(someone).remove::<Resting>();
+    plays(&mut game, 4);
+
+    let woke_at = hips(&game, "someone").at;
+
+    plays(&mut game, 288);
+
+    let lies_at = hips(&game, "someone").at;
+
+    assert!(woke_at.distance(fell_to) < 0.15, "{fell_to} {woke_at}");
+    assert!(lies_at.y < fell_to.y - 0.1, "{fell_to} {lies_at}");
+    assert!(lies_at.y > 0.0 && lies_at.y < 0.4, "{lies_at}");
 }

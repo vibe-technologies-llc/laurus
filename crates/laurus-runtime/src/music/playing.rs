@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, time::Duration};
 use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use laurus_audio::{Desk, Enters, From, Piece, Score, ScoreId, When};
 use laurus_interface::Interface;
-use laurus_scene::Clock;
+use laurus_scene::{Clock, is_out_of_play};
 
 use super::{
     BEFORE_ANY_BEAT, HeardOfMusic, Layer, MUSIC, Music, Stands, beats_between, is_over, is_put,
@@ -623,8 +623,14 @@ impl Playing {
             return;
         };
 
+        let over = if is_out_of_play(world, put.of) {
+            0.0
+        } else {
+            put.made_of.music.over
+        };
+
         if let (Some(id), Some(desk)) = (put.id, desk) {
-            desk.stops(id, put.made_of.music.over);
+            desk.stops(id, over);
         }
 
         self.left = Some((put.of, Duration::ZERO));

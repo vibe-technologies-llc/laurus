@@ -7,7 +7,9 @@ use bevy_ecs::{
     query::{Or, With, Without},
     world::World,
 };
-use laurus_scene::{Clock, Id, Known, MadeFrom, Parts, Place, Registry, Whole};
+use laurus_scene::{
+    Clock, EvenAtRest, Id, Known, MadeFrom, OutOfPlay, Parts, Place, Registry, Whole,
+};
 use laurus_script::{
     Allowance, Call, Deed, Gives, MOST_MADE, Refusal, Refuses, Said, Takes, Verb, a_script_did,
     a_script_takes_away,
@@ -143,7 +145,7 @@ fn given_in(
 }
 
 fn there_is_room(world: &mut World) -> Result<(), Refusal> {
-    let mut brought = world.query_filtered::<(), With<Brought>>();
+    let mut brought = world.query_filtered::<(), (With<Brought>, EvenAtRest)>();
 
     if brought.iter(world).count() < MOST_BROUGHT {
         Ok(())
@@ -246,7 +248,8 @@ fn goes_once_eased(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> 
 }
 
 pub fn what_was_brought_is_counted_again(world: &mut World) {
-    let mut placed = world.query_filtered::<(Entity, &Id), (With<MadeFrom>, Without<Brought>)>();
+    let mut placed =
+        world.query_filtered::<(Entity, &Id), (With<MadeFrom>, Without<Brought>, EvenAtRest)>();
 
     let brought: Vec<Entity> = placed
         .iter(world)
@@ -260,7 +263,7 @@ pub fn what_was_brought_is_counted_again(world: &mut World) {
 }
 
 pub fn on_their_way_out(world: &mut World) -> HashSet<Entity> {
-    let mut going = world.query_filtered::<Entity, OnItsWayOut>();
+    let mut going = world.query_filtered::<Entity, (OnItsWayOut, EvenAtRest)>();
 
     let mut left: Vec<Entity> = going.iter(world).collect();
     let mut found = HashSet::new();
@@ -294,6 +297,13 @@ fn still_eased(world: &World, now: f64) -> HashSet<Entity> {
 
 pub fn what_is_let_go_goes(world: &mut World) {
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
+    let passed = world.resource::<Clock>().passed.as_secs_f64();
+    let mut at_rest = world.query_filtered::<&mut GoesAt, With<OutOfPlay>>();
+
+    for mut goes in at_rest.iter_mut(world) {
+        goes.0 += passed;
+    }
+
     let mut timed = world.query::<(Entity, &GoesAt)>();
     let mut waiting = world.query_filtered::<Entity, With<GoesOnceEased>>();
 

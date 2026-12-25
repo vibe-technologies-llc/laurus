@@ -7,7 +7,9 @@ use laurus_audio::Piece;
 use laurus_interface::{Speech, Tongue, Vocabulary, Words};
 use laurus_platform::{Event, Key, Press};
 use laurus_render::{Exposure, Grading, Lens, Shutter, View};
-use laurus_scene::{Between, Id, Known, Lamp, Place, Prefabs, Registry, Scene, Sky, Whole};
+use laurus_scene::{
+    Between, Id, Known, Lamp, Place, Prefabs, Registry, Resting, Scene, Sky, Whole,
+};
 use laurus_script::{Faults, Scripts};
 
 use super::{Cutscene, SaidIn, filmed, filmed_at, lines_at, lines_said};
@@ -1257,4 +1259,35 @@ fn a_save_made_in_the_middle_of_a_line_comes_back_to_the_same_end_in_another_lan
             assert_eq!(opened, as_made, "{saved_in:?} {opened_in:?}");
         }
     }
+}
+
+#[test]
+fn a_cutscene_at_rest_stands_still_and_goes_on_from_there_to_the_same_end() {
+    let scene = read(ARRIVAL);
+
+    let mut watched = begun(&scene);
+    let mut rested = begun(&scene);
+
+    let arrival = entity(&rested, "arrival");
+
+    steps(&mut watched, 300);
+    steps(&mut rested, 100);
+    rested.world.entity_mut(arrival).insert(Resting::default());
+    steps(&mut rested, 1);
+
+    let before = (part::<Place>(&rested, "crate"), told(&rested));
+
+    steps(&mut rested, 120);
+
+    let meanwhile = (part::<Place>(&rested, "crate"), told(&rested));
+
+    rested.world.entity_mut(arrival).remove::<Resting>();
+    steps(&mut rested, 200);
+
+    assert_eq!(meanwhile, before);
+    assert_eq!(told(&rested), told(&watched));
+    assert_eq!(
+        snapshot(&mut rested).entities,
+        snapshot(&mut watched).entities
+    );
 }

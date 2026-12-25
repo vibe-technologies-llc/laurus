@@ -10,6 +10,7 @@ use toml::Table;
 
 use crate::{
     any_of::AnyOf,
+    at_rest::EvenAtRest,
     day::Day,
     error::{Error, Result},
     form::{Form, Grids},
@@ -19,8 +20,8 @@ use crate::{
     part::{Part, Wrong},
     parts::{
         Block, Clouds, Decal, Effect, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden,
-        KnownAs, Lamp, Model, Murk, Parallax, Particles, Place, Point, Profile, Region, River,
-        Road, Row, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
+        KnownAs, Lamp, Model, Murk, Parallax, Particles, Place, Point, Profile, Region, Resting,
+        River, Road, Row, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     scene::Parts as WrittenParts,
     showing::Group,
@@ -126,7 +127,7 @@ impl Registered {
             },
 
             every: |world| {
-                let mut found = world.query_filtered::<Entity, With<T>>();
+                let mut found = world.query_filtered::<Entity, (With<T>, EvenAtRest)>();
 
                 found.iter(world).collect()
             },
@@ -287,6 +288,7 @@ impl Default for Registry {
             .with::<Model>()
             .with::<Static>()
             .with::<Hidden>()
+            .with::<Resting>()
             .with::<KnownAs>()
             .with::<Terrain>()
             .with::<Ground>()

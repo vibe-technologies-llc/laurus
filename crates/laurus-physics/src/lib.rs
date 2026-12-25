@@ -4,6 +4,7 @@ mod allowed;
 mod apart;
 mod around;
 mod as_they_stood;
+mod at_rest;
 mod balancing;
 mod barriers;
 mod basins;
@@ -72,6 +73,7 @@ pub use crate::{
     about::{Moves, Outlined, SolidAbout, Weighed, weighed_of},
     airs::{blown_through_at, winds_laid_out},
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
+    at_rest::{is_pushed_by_nothing_since, leaves_the_solver},
     barriers::{Barrier, Barriers, Leaf, Traced},
     basins::{
         Basin, Basins, Gauge, Opening, Ran, Room, basins_are_sounded, basins_are_sounded_at_rest,

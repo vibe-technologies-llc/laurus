@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt, mem};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, resource::Resource, world::World};
 use laurus_interface::{Ease, Followed, Follows, Interface, Over};
-use laurus_scene::{Clock, DEEPEST, Id};
+use laurus_scene::{Clock, DEEPEST, EvenAtRest, Id};
 use laurus_script::{Said, script_keeps_the};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +79,7 @@ fn counted(was: Option<Ease<f64>>, follows: &Follows, value: f64, now: f64) -> O
 
 pub(crate) fn followed(world: &mut World) -> (BTreeMap<Entity, Followed>, Vec<Unfollowed>) {
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
-    let mut follows = world.query::<(Entity, &Follows, Option<&Id>)>();
+    let mut follows = world.query_filtered::<(Entity, &Follows, Option<&Id>), EvenAtRest>();
 
     let all: Vec<(Entity, Follows, Option<Id>)> = follows
         .iter(world)

@@ -1,8 +1,8 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With, resource::Resource, world::World};
 use glam::{DMat3, DVec3, Vec3};
 use laurus_scene::{
-    Clock, Id, Known, KnownAs, MOST_NAMES, Part, Place, Registry, Standing, Whole, is_a_name,
-    truly_standing,
+    Clock, EvenAtRest, Id, Known, KnownAs, MOST_NAMES, Part, Place, Registry, Standing, Whole,
+    is_a_name, truly_standing,
 };
 
 use crate::{
@@ -457,7 +457,7 @@ fn is_among_the_names(world: &World, entity: Entity, name: &str) -> bool {
 
 fn all_known_as(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let name = name_in(call.text(0)?)?;
-    let mut named = world.query::<(Entity, &KnownAs)>();
+    let mut named = world.query_filtered::<(Entity, &KnownAs), EvenAtRest>();
     let mut looked_at = 0;
 
     let mut found: Vec<Entity> = named

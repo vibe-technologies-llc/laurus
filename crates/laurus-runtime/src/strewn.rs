@@ -21,7 +21,7 @@ use laurus_asset::{Area, Ground, Heights, Library, PatchId, Sowing, Wanted};
 use laurus_core::span;
 use laurus_physics::{Grows, Solid, Stature, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
-use laurus_scene::{Row, Standing, Strewn};
+use laurus_scene::{EvenAtRest, Row, Standing, Strewn};
 
 use crate::{
     error::{Error, Result},
@@ -554,7 +554,8 @@ impl Strewing {
     }
 
     fn asked(&self, entities: &mut Entities, terrains: &Terrains) -> Vec<Stands> {
-        let mut strewn = entities.query_filtered::<(Entity, &Strewn), Without<Afar>>();
+        let mut strewn =
+            entities.query_filtered::<(Entity, &Strewn), (Without<Afar>, EvenAtRest)>();
 
         strewn
             .iter(entities)

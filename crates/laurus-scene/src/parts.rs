@@ -142,6 +142,17 @@ crate::part! {
 }
 
 crate::part! {
+    "resting" => Resting says "Takes a thing and all that hangs from it out of the game until it is woken: not seen, as `hidden`, neither solid nor heard, its scripts not run and its clocks standing still. The script of another wakes it by its id; its own cannot, since it does not run." {
+        rests: bool = true, Kind::Flag, "Whether it rests now.";
+    },
+    shown: {
+        "" [
+            rests as "At rest",
+        ]
+    }
+}
+
+crate::part! {
     "terrain" => Terrain says "Ground shaped by a picture of heights, standing around its entity's place." {
         heights: String = String::new(), Kind::Text, "The picture of heights, from black for the lowest to white for the highest.";
         across: f32 = 1000.0, Kind::number(1.0, 1e5, "m"), "How far across its longer side is, in metres.";

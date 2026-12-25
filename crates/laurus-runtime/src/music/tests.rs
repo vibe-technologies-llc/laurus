@@ -9,7 +9,7 @@ use std::{fs, path::Path, sync::Arc, time::Duration};
 use bevy_ecs::entity::Entity;
 use laurus_audio::{Clip, Desk, Mixer, Piece, desk_and_mixer};
 use laurus_interface::Interface;
-use laurus_scene::{Clock, Id, Known, Place, Scene};
+use laurus_scene::{Clock, Id, Known, Place, Resting, Scene};
 use laurus_script::{Faults, Said, Script, Scripts, script_keeps_the};
 use toml::Table;
 
@@ -794,4 +794,45 @@ fn the_sample_brings_its_layers_in_by_where_one_walks_and_goes_over_to_the_storm
     let faults = &hall.game.world.resource::<Faults>().0;
 
     assert!(faults.is_empty(), "{faults:?}");
+}
+
+#[test]
+fn music_at_rest_is_silent_and_goes_on_from_the_beat_it_was_at() {
+    let mut through = Hall::of(TWO_PIECES);
+    let mut rested = Hall::of(TWO_PIECES);
+
+    let calm = entity(&rested.game, "calm");
+
+    for _ in 0..15 {
+        through.passes();
+        rested.passes();
+    }
+
+    rested
+        .game
+        .world
+        .entity_mut(calm)
+        .insert(Resting::default());
+    rested.passes();
+
+    let before = rested.is_kept("heard");
+    let at_rest: Vec<f32> = (0..40).map(|_| rested.passes()).collect();
+    let meanwhile = rested.is_kept("heard");
+
+    rested.game.world.entity_mut(calm).remove::<Resting>();
+
+    for _ in 0..30 {
+        through.passes();
+        rested.passes();
+    }
+
+    let heard = rested.passes();
+
+    assert!(
+        at_rest.iter().skip(1).all(|level| level.abs() < NEAR),
+        "{at_rest:?}"
+    );
+    assert_eq!(meanwhile, before);
+    assert!((heard - LOW).abs() < NEAR, "{heard}");
+    assert_eq!(rested.is_kept("heard"), through.is_kept("heard"));
 }

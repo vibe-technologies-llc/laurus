@@ -1,4 +1,5 @@
 mod any_of;
+mod at_rest;
 mod called;
 mod changed;
 mod changes;
@@ -54,6 +55,7 @@ pub use bevy_ecs as ecs;
 
 pub use crate::{
     any_of::{AnyOf, MOST_ENTITIES, MOST_FILES, names_anew_in},
+    at_rest::{EvenAtRest, OutOfPlay, is_out_of_play, rest_is_known},
     called::{CALLED_ANEW, CalledAnew, MOST_CALLED_ANEW},
     changed::Rows,
     changes::Changes,
@@ -99,8 +101,8 @@ pub use crate::{
         ACES_CCT, Block, BlockSort, COMES_ASKED, COMES_NEAR, Clouds, DISC, Decal, Dress, Effect,
         FRAME, FRAMES_A_SIDE, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden, KnownAs, LINE,
         LOG_C3, Lamp, Model, Murk, OnStriking, POLYGON, Parallax, Particles, Place, Point, Profile,
-        RECTANGLE, Region, River, Road, Row, Shines, Sky, Spot, Sprite, Static, Strewn, Terrain,
-        Tilemap, View, Water, Wind,
+        RECTANGLE, Region, Resting, River, Road, Row, Shines, Sky, Spot, Sprite, Static, Strewn,
+        Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Differing, Differs, Piece, Prefabs, Said, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},

@@ -8,7 +8,7 @@ use std::{
 use bevy_ecs::world::World as Entities;
 use laurus_asset::files;
 use laurus_scene::{
-    Effect,
+    Effect, EvenAtRest,
     effect::{EffectFile, others_named_by},
 };
 
@@ -134,7 +134,7 @@ impl EffectFiles {
     }
 
     pub fn follow(&mut self, world: &mut Entities) {
-        let mut asking = world.query::<&Effect>();
+        let mut asking = world.query_filtered::<&Effect, EvenAtRest>();
 
         let asked: BTreeSet<String> = asking
             .iter(world)

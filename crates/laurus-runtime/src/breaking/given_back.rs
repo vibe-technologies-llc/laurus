@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy_ecs::{entity::Entity, world::World};
 use glam::DVec3;
 use laurus_physics::{Blow, Body, Moving};
+use laurus_scene::EvenAtRest;
 
 use super::{
     AboutToBreak, Due,
@@ -94,7 +95,7 @@ impl GivenBack {
             return;
         }
 
-        let mut waiting = world.query::<&mut AboutToBreak>();
+        let mut waiting = world.query_filtered::<&mut AboutToBreak, EvenAtRest>();
 
         for mut waiting in waiting.iter_mut(world) {
             waiting.forgets(&self.pieces_that_broke);

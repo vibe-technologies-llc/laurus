@@ -7,7 +7,7 @@ use bevy_ecs::{
     query::With,
     world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, Id, Known, Look, MadeFrom, Part, Spelling, Spelt};
+use laurus_scene::{DEEPEST, EvenAtRest, Id, Known, Look, MadeFrom, Part, Spelling, Spelt};
 
 use crate::parts::{
     Alternative, Bar, Panel, Picture, Scrolls, Slider, Style, TakesIn, Tick, Wears, Words,
@@ -161,7 +161,7 @@ impl SaidUnworn {
 
         self.newly.extend(unworn.difference(&self.said).cloned());
 
-        let mut wearing = world.query_filtered::<Entity, With<Wears>>();
+        let mut wearing = world.query_filtered::<Entity, (With<Wears>, EvenAtRest)>();
 
         let standing: BTreeSet<Wearer> = wearing
             .iter(world)

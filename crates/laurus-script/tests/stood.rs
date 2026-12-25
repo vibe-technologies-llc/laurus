@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 use bevy_ecs::{entity::Entity, world::World};
 use glam::DVec3;
-use laurus_scene::{Clock, Id, Known, Place, Registry, Value};
+use laurus_scene::{Clock, Id, Known, Place, Registry, Value, rest_is_known};
 use laurus_script::{
     Faults, Script, Scripts, scripts_are_known, scripts_begin, scripts_each_frame,
     scripts_each_step, scripts_hear,
@@ -21,6 +21,8 @@ pub fn id(text: &str) -> Id {
 impl Default for Stood {
     fn default() -> Self {
         let mut world = World::new();
+
+        rest_is_known(&mut world);
 
         world.init_resource::<Known>();
         world.insert_resource(Clock {

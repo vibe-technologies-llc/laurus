@@ -11,6 +11,7 @@ use bevy_ecs::{
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 
 use crate::{
+    at_rest::EvenAtRest,
     changed::Rows,
     clock::Clock,
     elsewhere::{Elsewhere, Found},
@@ -159,9 +160,9 @@ type Held = (Entity, Ref<'static, Place>, Ref<'static, Between>);
 #[derive(SystemParam)]
 pub struct Moved<'w, 's> {
     elsewhere: Elsewhere<'w, 's>,
-    between: Query<'w, 's, Held>,
-    standing: Query<'w, 's, (Entity, Ref<'static, Standing>)>,
-    shown: Query<'w, 's, (&'static Place, &'static Between)>,
+    between: Query<'w, 's, Held, EvenAtRest>,
+    standing: Query<'w, 's, (Entity, Ref<'static, Standing>), EvenAtRest>,
+    shown: Query<'w, 's, (&'static Place, &'static Between), EvenAtRest>,
     in_between: Local<'s, EntityHashSet>,
 }
 
@@ -251,11 +252,11 @@ impl Moved<'_, '_> {
 
 #[derive(SystemParam)]
 pub struct Forest<'w, 's> {
-    above: Query<'w, 's, &'static ChildOf>,
-    below: Query<'w, 's, &'static Children>,
-    places: Query<'w, 's, (&'static Place, Option<&'static Between>)>,
+    above: Query<'w, 's, &'static ChildOf, EvenAtRest>,
+    below: Query<'w, 's, &'static Children, EvenAtRest>,
+    places: Query<'w, 's, (&'static Place, Option<&'static Between>), EvenAtRest>,
     clock: Res<'w, Clock>,
-    standing: Query<'w, 's, &'static mut Standing>,
+    standing: Query<'w, 's, &'static mut Standing, EvenAtRest>,
 }
 
 impl Forest<'_, '_> {

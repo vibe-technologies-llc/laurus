@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::DVec3;
-use laurus_scene::{Clock, Id, Known, Place, Scene};
+use laurus_scene::{Clock, Id, Known, Place, Resting, Scene};
 use laurus_script::{Faults, Said, Scripts, script_keeps_the};
 use toml::Table;
 
@@ -811,4 +811,33 @@ fn a_mind_hears_a_long_sound_from_the_nearest_place_of_it() {
     assert!(across.abs() < 0.1, "{across}");
     assert!((up - 1.0).abs() < 0.6, "{up}");
     assert!((away + 5.5).abs() < 1e-6, "{away}");
+}
+
+#[test]
+fn a_mind_at_rest_stays_in_its_state_and_goes_on_with_its_round_once_it_wakes() {
+    let mut game = begun(A_PATROL);
+
+    let patrol = entity(&game, "patrol");
+
+    let goes = until(&mut game, 30, |game| mind(game, "patrol").state == "to-2");
+
+    steps(&mut game, 60);
+    game.world.entity_mut(patrol).insert(Resting::default());
+    steps(&mut game, 1);
+
+    let before = (mind(&game, "patrol"), at(&game, "patrol"));
+
+    steps(&mut game, 600);
+
+    let meanwhile = (mind(&game, "patrol"), at(&game, "patrol"));
+
+    game.world.entity_mut(patrol).remove::<Resting>();
+
+    let goes_on = until(&mut game, 30, |game| mind(game, "patrol").state == "to-3");
+    let left_at = at(&game, "patrol");
+
+    assert!(goes);
+    assert_eq!(meanwhile, before);
+    assert!(goes_on);
+    assert!(apart(left_at, at(&game, "post-2")) < 0.75, "{left_at}");
 }

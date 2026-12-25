@@ -22,7 +22,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, Id, MadeFrom, Order, Part, Parts, Standing};
+use laurus_scene::{DEEPEST, EvenAtRest, Id, MadeFrom, Order, Part, Parts, Standing};
 
 use self::{
     beside::{Hung, Raised, Raises, Rests},
@@ -818,7 +818,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
             Option<&TakesIn>,
         ),
         (Option<&ChildOf>, Option<&Emphasised>),
-    ), OfTheInterface>();
+    ), (OfTheInterface, EvenAtRest)>();
 
     let world: &World = world;
     let told = world.get_resource::<Keys>().copied();
@@ -1376,7 +1376,7 @@ impl Interface {
 
     pub fn points_with(&self, world: &mut World, at: Option<[f32; 2]>) -> Option<Pointer> {
         let is_said_by_a_panel = world
-            .query_filtered::<(), (With<Pointer>, With<Panel>)>()
+            .query_filtered::<(), (With<Pointer>, With<Panel>, EvenAtRest)>()
             .iter(world)
             .next()
             .is_some();
@@ -1389,7 +1389,7 @@ impl Interface {
             .find(|of| world.get::<Pointer>(*of).is_some());
         let of = over.or_else(|| {
             world
-                .query_filtered::<(Entity, Option<&Id>), (With<Pointer>, Without<Panel>, Without<Style>)>()
+                .query_filtered::<(Entity, Option<&Id>), (With<Pointer>, Without<Panel>, Without<Style>, EvenAtRest)>()
                 .iter(world)
                 .min_by_key(|(of, id)| (id.is_none(), *id, *of))
                 .map(|(of, _)| of)

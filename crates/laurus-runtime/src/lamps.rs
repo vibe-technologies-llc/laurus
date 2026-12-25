@@ -13,7 +13,7 @@ use laurus_render::{
     ColoursIn, LampProfile, Loader, Parcel, ParcelId, Texels, TextureId, ThrownPicture, Throws,
     World,
 };
-use laurus_scene::{Lamp, Spot};
+use laurus_scene::{EvenAtRest, Lamp, Spot};
 
 use crate::{
     error::Error,
@@ -328,7 +328,8 @@ impl PatternsOfLamps {
             self.arrived(coming, world);
         }
 
-        let mut lamps = entities.query_filtered::<(Entity, &Lamp, Option<&Spot>), Without<Afar>>();
+        let mut lamps = entities
+            .query_filtered::<(Entity, &Lamp, Option<&Spot>), (Without<Afar>, EvenAtRest)>();
 
         let shone_alike = mem::take(&mut self.shone_alike);
         let mut asked = BTreeMap::new();

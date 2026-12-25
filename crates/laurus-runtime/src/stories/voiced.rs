@@ -7,7 +7,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
-use laurus_scene::{Part, Place, Standing, Value, story::Spoken};
+use laurus_scene::{Part, Place, Standing, Value, is_out_of_play, story::Spoken};
 
 use super::{
     going::{Stories, found, playing},
@@ -150,7 +150,12 @@ pub fn stories_are_voiced(world: &mut World) {
         voiced.0.retain(|of, uttered| {
             let goes_on = playing.iter().any(|(playing, _)| playing == of);
 
-            if !goes_on && (uttered.is_left_by_hand || cut.contains(of) || is_paused(world, *of)) {
+            let is_silent_from_now_on = uttered.is_left_by_hand
+                || cut.contains(of)
+                || is_paused(world, *of)
+                || is_out_of_play(world, *of);
+
+            if !goes_on && is_silent_from_now_on {
                 is_silenced(world, uttered);
             }
 

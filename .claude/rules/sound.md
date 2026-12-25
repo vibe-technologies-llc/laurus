@@ -73,6 +73,8 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
   ends alike without sound (`a_sound_ends_though_nothing_can_be_heard`).
 - **The world's clock is the sound's**: paused is silent, half speed an octave lower. `everywhere` keeps real time, pauses
   too, but goes on through a script's momentary stop, or every blow would cut the music.
+- **At rest (`scene.md`) a sound gives its voice up at once and keeps its place**, and is not over meanwhile; music stops where it was
+  too, a film and a story's voice likewise.
 - **A film on a sheet is a sound standing there** (`OnASheet`, `video.md`): same walls, room, echoes and ranking, no pitch
   bend. `Films` keeps voice and clock.
 - What a scene names is read before it opens; what a script names later, on a thread. A missing one is said once and is over.

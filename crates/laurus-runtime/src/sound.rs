@@ -25,7 +25,7 @@ use laurus_audio::{
 use laurus_core::span;
 use laurus_interface::Language;
 use laurus_physics::{Hearing, Stopped};
-use laurus_scene::{Clock, Id, Kind, Standing};
+use laurus_scene::{Clock, Id, Kind, Standing, is_out_of_play};
 use rayon::prelude::*;
 
 use crate::{
@@ -383,6 +383,7 @@ pub struct Sounds {
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
+    at_rest: HashSet<Entity>,
     from_sheets: HashMap<Entity, Arriving>,
     barred: Barred,
     room: Option<Room>,
@@ -901,6 +902,7 @@ impl Sounds {
             says,
             said,
             playing: HashMap::new(),
+            at_rest: HashSet::new(),
             from_sheets: HashMap::new(),
             barred: Barred::default(),
             room: None,
@@ -1394,6 +1396,22 @@ impl Sounds {
         self.telling.as_deref().map_or(&[], Telling::rows)
     }
 
+    fn finds_what_goes_on_once_woken(&mut self, world: &World) {
+        let goes_on_once_woken = |of: Entity, playing: &Playing| {
+            is_out_of_play(world, of)
+                && world
+                    .get::<Sound>(of)
+                    .is_some_and(|sound| sound.plays && playing.is_of(sound))
+        };
+
+        self.at_rest = self
+            .playing
+            .iter()
+            .filter(|(of, playing)| goes_on_once_woken(**of, playing))
+            .map(|(of, _)| *of)
+            .collect();
+    }
+
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
         if let Some(telling) = &mut self.telling {
             telling.begins();
@@ -1426,6 +1444,7 @@ impl Sounds {
     ) -> Vec<(Entity, Sounding)> {
         self.follows_the_languages(world);
         self.takes_what_was_read(desk.as_deref_mut());
+        self.finds_what_goes_on_once_woken(world);
 
         if let Some(desk) = &mut desk {
             desk.tidy();
@@ -1561,7 +1580,8 @@ impl Sounds {
                 let goes_on_for_longer = self.lasts_of(&playing.file)? > named;
                 let has_only_stopped = !sound.plays && !sound.loops && sound.file == playing.named;
 
-                if !would_have_been_over
+                if is_out_of_play(world, *of)
+                    || !would_have_been_over
                     || !goes_on_for_longer
                     || !has_only_stopped
                     || world.get::<IsCutShort>(*of).is_some()
@@ -1598,6 +1618,7 @@ impl Sounds {
 
     pub(crate) fn counts(&mut self, world: &mut World, passed: Duration) {
         self.follows_the_languages(world);
+        self.finds_what_goes_on_once_woken(world);
 
         let clock = *world.resource::<Clock>();
         let wanted = self.wanted(world);
@@ -1696,8 +1717,9 @@ impl Sounds {
 
         let goes_on: HashSet<Entity> = wanted.iter().map(|one| one.of).collect();
 
-        self.playing
-            .retain(|of, _| goes_on.contains(of) && !has_ended(&heeded.ended, *of));
+        self.playing.retain(|of, _| {
+            self.at_rest.contains(of) || goes_on.contains(of) && !has_ended(&heeded.ended, *of)
+        });
 
         settles(world, heeded);
     }
@@ -2545,7 +2567,9 @@ impl Sounds {
         self.playing.retain(|of, playing| {
             let goes_on = is_wanted.contains(of) && !has_ended(ended, *of);
 
-            goes_on || playing.voice.is_some() && !has_ended(ended, *of)
+            goes_on
+                || self.at_rest.contains(of)
+                || playing.voice.is_some() && !has_ended(ended, *of)
         });
     }
 }

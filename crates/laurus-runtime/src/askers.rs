@@ -14,7 +14,7 @@ use bevy_ecs::{
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
 use laurus_physics::{Breaks, Cast, Cloth, Shard, Solid};
-use laurus_scene::{Block, BlockSort, Model, Profile, Row, Rows, Strewn};
+use laurus_scene::{Block, BlockSort, EvenAtRest, Model, Profile, Row, Rows, Strewn};
 
 use crate::{
     blocks::grid::GRID,
@@ -56,7 +56,8 @@ struct Asking {
     since: u64,
 }
 
-type Parts<T, Beside = ()> = Query<'static, 'static, (Entity, Ref<'static, T>), Beside>;
+type Parts<T, Beside = ()> =
+    Query<'static, 'static, (Entity, Ref<'static, T>), (Beside, EvenAtRest)>;
 type Watching = (
     Parts<Model>,
     Parts<Strewn>,
@@ -406,7 +407,7 @@ impl Askers {
     fn stir<T: MayAsk, Beside: ArchetypeFilter>(
         &self,
         stirred: &mut BTreeSet<Entity>,
-        parts: &Query<'_, '_, (Entity, Ref<'static, T>), Beside>,
+        parts: &Query<'_, '_, (Entity, Ref<'static, T>), (Beside, EvenAtRest)>,
     ) -> usize {
         let mut gone_through = 0;
 

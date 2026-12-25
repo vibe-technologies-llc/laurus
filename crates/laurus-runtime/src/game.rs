@@ -53,7 +53,7 @@ use crate::{
     blown::wind_blows_on_bodies,
     breaking::{
         flat::{FlatCuttings, flat_pieces_are_formed},
-        pieces_go, things_break, vessels_drain,
+        pieces_go, things_break, vessels_drain, what_breaks_at_rest_waits_longer,
     },
     brought::{self, what_is_let_go_goes},
     cables::{Cable, cables_feel_a_step, cables_hang},
@@ -78,7 +78,10 @@ use crate::{
     films::{self, Video},
     flooding::{self, water_goes_on},
     heading::{Heads, sprites_are_mirrored_the_way_they_head, who_goes_is_headed_there},
-    hidden::{marks_are_known, what_is_hidden_goes_out_of_sight},
+    hidden::{
+        marks_are_known, what_is_told_to_goes, what_is_told_to_goes_in_a_frame,
+        what_is_told_to_goes_in_a_step,
+    },
     holdings::{Holding, Holdings},
     interface::{
         self, CARRIES, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress,
@@ -334,6 +337,9 @@ impl Default for Game {
         black_box(STAMP);
 
         let mut world = World::new();
+
+        marks_are_known(&mut world);
+
         let mut frame = scheduled(Runs::Frame);
         let mut fixed = scheduled(Runs::Fixed);
         let mut still = scheduled(Runs::Still);
@@ -422,7 +428,6 @@ impl Default for Game {
         world.init_resource::<FlatCuttings>();
         world.init_resource::<Blows>();
         Askers::listen_in(&mut world);
-        marks_are_known(&mut world);
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
         world.init_resource::<TriedOut>();
@@ -643,12 +648,19 @@ impl Default for Game {
         );
         fixed.add_systems(
             (
-                what_is_hidden_goes_out_of_sight,
+                what_is_told_to_goes_in_a_step,
+                what_breaks_at_rest_waits_longer,
                 (remembers_where_it_was, clips_were_asked_for),
             )
                 .told()
                 .chain()
                 .in_set(BeforeAStep),
+        );
+        fixed.add_systems(
+            what_is_told_to_goes
+                .told()
+                .after(Scripted::Decides)
+                .before(Fixed::Step),
         );
         fixed.add_systems(
             (
@@ -786,6 +798,7 @@ impl Default for Game {
         );
         fixed.add_systems(
             (
+                what_is_told_to_goes.told(),
                 a_step_asks_for_clips.told(),
                 views_pan.told().run_if(any_with_component::<Pans>),
             )
@@ -854,8 +867,9 @@ impl Default for Game {
                 .chain()
                 .in_set(Moving),
         );
+        frame.add_systems(what_is_told_to_goes.told().before(Phase::Sense));
         frame.add_systems(
-            what_is_hidden_goes_out_of_sight
+            what_is_told_to_goes_in_a_frame
                 .told()
                 .after(Scripted::Thinks)
                 .before(Phase::Move),
@@ -865,7 +879,7 @@ impl Default for Game {
             (
                 waters_are_sounded_at_rest(),
                 (
-                    what_is_hidden_goes_out_of_sight,
+                    what_is_told_to_goes_in_a_frame,
                     motions_hold_still,
                     flipbooks_show,
                     everything_stands,

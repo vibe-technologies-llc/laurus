@@ -1,7 +1,8 @@
 use std::{collections::BTreeMap, iter};
 
 use laurus_scene::{
-    Id, Known, Name, Part, Parts, Place, Registry, Scene, Standing, Value, Whole, Written,
+    EvenAtRest, Id, Known, Name, Part, Parts, Place, Registry, Scene, Standing, Value, Whole,
+    Written,
     ecs::{
         entity::Entity,
         hierarchy::{ChildOf, Children},
@@ -87,7 +88,7 @@ impl Stage {
         mut each: impl FnMut(MadeInTheGame),
     ) -> Option<usize> {
         let world = &self.game.world;
-        let mut all = world.try_query::<EntityRef<'_>>()?;
+        let mut all = world.try_query_filtered::<EntityRef<'_>, EvenAtRest>()?;
         let mut looked_at = 0;
 
         for entity in all.iter(world).skip(from).take(most) {
@@ -136,7 +137,7 @@ impl Stage {
         let world = &self.game.world;
 
         self.entity_in_the_game(id).or_else(|| {
-            let mut all = world.try_query::<EntityRef<'_>>()?;
+            let mut all = world.try_query_filtered::<EntityRef<'_>, EvenAtRest>()?;
 
             all.iter(world)
                 .filter(|entity| is_a_nameless_thing(*entity))

@@ -14,7 +14,7 @@ use laurus_render::{
     ColoursIn, Finish, Loader, Look, Material, MaterialId, Parcel, ParcelId, RoughnessIn, Texels,
     TextureId, Textured, World,
 };
-use laurus_scene::Decal;
+use laurus_scene::{Decal, EvenAtRest};
 
 use crate::{
     decals::pictures_of_a_decal,
@@ -242,7 +242,7 @@ impl PicturesOfDecals {
             self.arrived(coming, world);
         }
 
-        let mut asked = entities.query_filtered::<&Decal, Without<Afar>>();
+        let mut asked = entities.query_filtered::<&Decal, (Without<Afar>, EvenAtRest)>();
 
         let asked: BTreeSet<Files> = asked.iter(entities).map(files_of).collect();
 

@@ -11,10 +11,11 @@ use bevy_ecs::{
     change_detection::{DetectChanges, Ref, Tick},
     component::Component,
     entity::Entity,
+    query::AnyOf,
     resource::Resource,
-    world::World,
+    world::{Mut, World},
 };
-use laurus_scene::{Clock, Value};
+use laurus_scene::{Clock, EvenAtRest, Value, is_out_of_play};
 use parking_lot::Mutex;
 use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope, ScriptFnMetadata};
 
@@ -114,7 +115,7 @@ pub fn bytes_scripts_keep(world: &World) -> usize {
         .flat_map(|scripts| scripts.programs.values())
         .map(|program| bytes_kept_in(&program.keeps));
     let of_each = world
-        .try_query::<&Running>()
+        .try_query_filtered::<&Running, EvenAtRest>()
         .into_iter()
         .flat_map(|mut running| {
             running
@@ -581,7 +582,7 @@ impl Scripts {
     }
 
     pub fn not_read(&self, world: &mut World) -> BTreeSet<String> {
-        let mut scripts = world.query::<&Script>();
+        let mut scripts = world.query_filtered::<&Script, EvenAtRest>();
 
         let named = scripts
             .iter(world)
@@ -690,6 +691,10 @@ impl Tools {
 
     fn answer(&self, wanted: Wanted) -> Option<Said> {
         let of = wanted.of;
+
+        if is_out_of_play(self.host.lock().world(), of) {
+            return None;
+        }
 
         let (program, mut keeps) = self
             .host
@@ -872,11 +877,16 @@ pub fn scripts_begin(world: &mut World) {
 }
 
 pub fn scripts_keep(world: &mut World) -> Vec<(Entity, BTreeMap<String, Said>)> {
-    let mut running = world.query::<(Entity, &Running)>();
+    let mut kept = world.query_filtered::<(Entity, AnyOf<(&Running, &Resumes)>), EvenAtRest>();
 
-    running
-        .iter(world)
-        .map(|(of, running)| (of, running.variables()))
+    kept.iter(world)
+        .filter_map(|(of, (running, resumes))| {
+            let keeps = running
+                .map(Running::variables)
+                .or_else(|| Some(resumes?.0.clone()))?;
+
+            Some((of, keeps))
+        })
         .collect()
 }
 
@@ -966,7 +976,21 @@ pub fn scripts_each_step(world: &mut World) {
     scripts_answer(world, Hook::EachStep, &[seconds]);
 }
 
+fn what_waits_at_rest_waits_longer(world: &mut World) {
+    let passed = world.resource::<Clock>().passed.as_secs_f64();
+
+    world.resource_scope(|world, mut later: Mut<'_, Later>| {
+        for waiting in &mut later.waiting {
+            if is_out_of_play(world, waiting.telling.to) {
+                waiting.when += passed;
+            }
+        }
+    });
+}
+
 pub fn scripts_hear(world: &mut World) {
+    what_waits_at_rest_waits_longer(world);
+
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
     let mut due: Vec<Waiting> = world
         .resource_mut::<Later>()

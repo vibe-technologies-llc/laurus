@@ -14,6 +14,7 @@ use bevy_ecs::{
 use toml::{Table, Value};
 
 use crate::{
+    at_rest::EvenAtRest,
     called::{CALLED_ANEW, CalledAnew},
     error::{Error, Result},
     form::{Form, Grids},
@@ -649,7 +650,7 @@ impl Scene {
     }
 
     pub fn of(world: &mut World, registry: &Registry) -> Self {
-        let mut entities = world.query_filtered::<Entity, With<Id>>();
+        let mut entities = world.query_filtered::<Entity, (With<Id>, EvenAtRest)>();
 
         let entities: Vec<Entity> = entities.iter(world).collect();
 

@@ -14,7 +14,9 @@ use laurus_input::{Context, Controls, Input, Player, Reads, Source};
 use laurus_physics::{Doing, Seating, Walker, Walking};
 use laurus_platform::{Key, PadButton, Side};
 use laurus_render::View;
-use laurus_scene::{self as scene, Clock, Flat, Id, Kind, Place, Standing, Whole, truly_standing};
+use laurus_scene::{
+    self as scene, Clock, EvenAtRest, Flat, Id, Kind, Place, Standing, Whole, truly_standing,
+};
 
 use crate::{
     behind::{EYES_PITCH_BEHIND, ViewsBehind, afoot::Trails},
@@ -115,13 +117,14 @@ pub fn on_foot() -> Context {
 }
 
 type IsAPerson = (With<Person>, With<Walker>);
+type IsAView = (With<scene::View>, EvenAtRest);
 
 #[derive(SystemParam)]
 pub struct People<'w, 's> {
     people: Query<'w, 's, (Entity, Option<&'static Id>, &'static Person), IsAPerson>,
-    views: Query<'w, 's, (Entity, Option<&'static Id>), With<scene::View>>,
-    above: Query<'w, 's, &'static ChildOf>,
-    below: Query<'w, 's, &'static Children>,
+    views: Query<'w, 's, (Entity, Option<&'static Id>), IsAView>,
+    above: Query<'w, 's, &'static ChildOf, EvenAtRest>,
+    below: Query<'w, 's, &'static Children, EvenAtRest>,
     seats: Query<'w, 's, &'static Seating>,
     flat: Query<'w, 's, &'static Flat, With<Whole>>,
 }
@@ -400,7 +403,7 @@ pub fn a_person_walks_where_asked(
     (asked, crouch_stays): (Res<'_, Asked>, Res<'_, CrouchStays>),
     (seat, companions): (Res<'_, Seat>, Res<'_, Companions>),
     people: People<'_, '_>,
-    places: Query<'_, '_, &Place>,
+    places: Query<'_, '_, &Place, EvenAtRest>,
     mut walking: Query<'_, '_, Walks<'_>>,
 ) {
     for (player, person, eyes) in people.who_are_played(&seat, &companions) {

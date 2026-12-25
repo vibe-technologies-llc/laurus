@@ -18,6 +18,7 @@ use rapier3d_f64::prelude::{
 
 use crate::{
     allowed::{Allows, Sliding, Swinging, Turning},
+    at_rest::Rested,
     closers::Closer,
     form::pose,
     hanging::{Hanging, Whereabouts},
@@ -589,6 +590,7 @@ struct Ends<'a, 'w, 's> {
     plane: Option<Plane>,
     whereabouts: &'a Whereabouts<'w, 's>,
     bodies: &'a Query<'w, 's, &'static Embodied>,
+    rested: &'a Rested<'w, 's>,
 }
 
 impl Ends<'_, '_, '_> {
@@ -607,6 +609,7 @@ impl Ends<'_, '_, '_> {
             self.bodies.contains(entity)
         })
         .into_iter()
+        .filter(|held| held.below.is_some() || !self.rested.hangs_from(joint))
         .map(|held| End {
             held,
             bodies: [held.above, held.below].map(&mut body_or_ground),
@@ -629,13 +632,14 @@ pub fn joints_hold(
     mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
     whereabouts: Whereabouts<'_, '_>,
-    bodies: Query<'_, '_, &'static Embodied>,
+    (bodies, rested): (Query<'_, '_, &'static Embodied>, Rested<'_, '_>),
     mut joints: Query<'_, '_, Joints<'_>, IsAJoint>,
 ) {
     let ends = Ends {
         plane: physics.plane,
         whereabouts: &whereabouts,
         bodies: &bodies,
+        rested: &rested,
     };
 
     for (entity, place, hinge, rail, socket, weld, rope, spring, jointed) in &mut joints {

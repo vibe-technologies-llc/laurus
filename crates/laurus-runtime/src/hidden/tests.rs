@@ -1,17 +1,23 @@
+mod at_rest;
+
 use std::{
     path::Path,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::{
-    component::Component, entity::Entity, hierarchy::ChildOf, query::With, world::World,
+    component::Component,
+    entity::Entity,
+    hierarchy::ChildOf,
+    query::With,
+    world::{EntityWorldMut, World},
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::Wanted;
 use laurus_physics::{Basin, Past, Physics};
 use laurus_scene::{
-    Decal, Hidden, Id, Known, Lamp, Model, Murk, Particles, Place, River, Scene, Sprite, Standing,
-    Strewn, Terrain, Tilemap, Water,
+    Decal, Hidden, Id, Known, Lamp, Model, Murk, Particles, Place, Resting, River, Scene, Sprite,
+    Standing, Strewn, Terrain, Tilemap, Water,
 };
 use laurus_script::Scripts;
 
@@ -452,28 +458,35 @@ fn what_hiding_costs_in_a_world_of_ten_thousand() {
     let begun = Instant::now();
 
     for _ in 0..RUNS {
-        super::what_is_hidden_goes_out_of_sight(&mut game.world);
+        super::what_is_told_to_goes(&mut game.world);
     }
 
     let with_nothing_hidden = begun.elapsed() / RUNS;
 
-    game.world.entity_mut(root).insert(Hidden::default());
+    let mut turns = |turned: &dyn Fn(&mut EntityWorldMut<'_>)| {
+        turned(&mut game.world.entity_mut(root));
 
-    let begun = Instant::now();
+        let begun = Instant::now();
 
-    super::what_is_hidden_goes_out_of_sight(&mut game.world);
+        super::what_is_told_to_goes(&mut game.world);
+        begun.elapsed()
+    };
 
-    let hiding = begun.elapsed();
-
-    game.world.entity_mut(root).remove::<Hidden>();
-
-    let begun = Instant::now();
-
-    super::what_is_hidden_goes_out_of_sight(&mut game.world);
+    let hiding = turns(&|root| {
+        root.insert(Hidden::default());
+    });
+    let showing = turns(&|root| {
+        root.remove::<Hidden>();
+    });
+    let resting = turns(&|root| {
+        root.insert(Resting::default());
+    });
+    let waking = turns(&|root| {
+        root.remove::<Resting>();
+    });
 
     println!(
-        "{MANY} entities: {with_nothing_hidden:?} a time with nothing hidden, {hiding:?} to hide \
-         {HIDDEN}, {:?} to show them",
-        begun.elapsed()
+        "{MANY} entities: {with_nothing_hidden:?} a time with nothing hidden; {HIDDEN} of them: \
+         {hiding:?} to hide, {showing:?} to show, {resting:?} to rest, {waking:?} to wake"
     );
 }

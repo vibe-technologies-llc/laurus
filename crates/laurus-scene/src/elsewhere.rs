@@ -12,7 +12,7 @@ use bevy_ecs::{
     world::{FromWorld, Ref, World},
 };
 
-use crate::{changed::Rows, parts::Place};
+use crate::{at_rest::EvenAtRest, changed::Rows, parts::Place};
 
 #[derive(Debug, Default)]
 pub struct Found {
@@ -43,8 +43,8 @@ impl Hung {
 
 #[derive(SystemParam)]
 pub struct Elsewhere<'w, 's> {
-    places: Query<'w, 's, (Entity, Ref<'static, Place>)>,
-    parents: Query<'w, 's, (Entity, Ref<'static, ChildOf>)>,
+    places: Query<'w, 's, (Entity, Ref<'static, Place>), EvenAtRest>,
+    parents: Query<'w, 's, (Entity, Ref<'static, ChildOf>), EvenAtRest>,
     hung: Local<'s, Hung>,
 }
 

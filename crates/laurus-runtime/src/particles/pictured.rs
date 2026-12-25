@@ -13,7 +13,7 @@ use laurus_platform::Size;
 use laurus_render::{
     Loader, Look, Material, MaterialId, Pages, Parcel, ParcelId, Texels, Textured, World,
 };
-use laurus_scene::Particles;
+use laurus_scene::{EvenAtRest, Particles};
 
 use crate::{
     error::{Error, Result},
@@ -168,7 +168,7 @@ impl PicturesOfParticles {
             self.arrived(coming, world);
         }
 
-        let mut asked = entities.query_filtered::<&Particles, Without<Afar>>();
+        let mut asked = entities.query_filtered::<&Particles, (Without<Afar>, EvenAtRest)>();
 
         let of_effects = pictures_of_effects(entities);
         let besides = self.besides.clone();

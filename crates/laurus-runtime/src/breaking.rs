@@ -17,6 +17,7 @@ use std::{
 };
 
 use bevy_ecs::{
+    change_detection::DetectChangesMut,
     component::Component,
     entity::Entity,
     hierarchy::{ChildOf, Children},
@@ -30,7 +31,9 @@ use laurus_physics::{
     Blow, Body, Borne, Breaks, Cuts, Hangs, Load, Moving, Plane, Pressed, Shard, Solid, Weighing,
     gives_way_under, jolted, strikers_of, weighs,
 };
-use laurus_scene::{Clock, FlatShape, Id, Known, Model, Place, Sprite, Standing, Static};
+use laurus_scene::{
+    Clock, EvenAtRest, FlatShape, Id, Known, Model, OutOfPlay, Place, Sprite, Standing, Static,
+};
 
 use self::{
     flat::{cut_of, flat_pieces_are_formed},
@@ -199,8 +202,9 @@ fn felt_until_now(
 pub fn about_to_break(world: &mut World) -> Vec<(Entity, AboutToBreak)> {
     let now = world.resource::<Clock>().steps;
 
-    let mut struck = world.query_filtered::<(Entity, &Struck), Without<AboutToBreak>>();
-    let mut waiting = world.query::<(Entity, &AboutToBreak)>();
+    let mut struck =
+        world.query_filtered::<(Entity, &Struck), (Without<AboutToBreak>, EvenAtRest)>();
+    let mut waiting = world.query_filtered::<(Entity, &AboutToBreak), EvenAtRest>();
 
     let struck = struck.iter(world).filter_map(|(entity, Struck(blows))| {
         let felt = hardest(blows.iter().copied().map(Felt::of_nobody))?;
@@ -1104,6 +1108,23 @@ fn keeps_to_the_most_there_may_be(world: &mut World, now: f64) {
     for (.., entity) in &loose[..too_many] {
         if let Some(mut shard) = world.get_mut::<Shard>(*entity) {
             shard.goes_at = Some(shard.goes_at.map_or(now, |goes_at| goes_at.min(now)));
+        }
+    }
+}
+
+pub fn what_breaks_at_rest_waits_longer(world: &mut World) {
+    let mut waiting = world.query_filtered::<&mut AboutToBreak, With<OutOfPlay>>();
+    let mut loose = world.query_filtered::<&mut Shard, With<OutOfPlay>>();
+
+    for mut waiting in waiting.iter_mut(world) {
+        waiting.since += 1;
+    }
+
+    for mut shard in loose.iter_mut(world) {
+        let shard = shard.bypass_change_detection();
+
+        for stamped in [&mut shard.loose_since, &mut shard.goes_at] {
+            *stamped = stamped.map(|at| at + STEP.as_secs_f64());
         }
     }
 }

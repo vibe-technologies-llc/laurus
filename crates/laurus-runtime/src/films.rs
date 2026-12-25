@@ -20,7 +20,7 @@ use laurus_render::{
     ColoursIn, Finish, Footage, Gpu, Material, MeshId, ParcelId, Placing, Projected, Shape,
     Stillness, Texels, TextureId, Textured, World,
 };
-use laurus_scene::{Clock, Kind, Part, Standing};
+use laurus_scene::{Clock, Kind, Part, Standing, is_out_of_play};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 use laurus_video::{Film, Rolling, Still};
 
@@ -759,6 +759,7 @@ impl Films {
             }
 
             match shows {
+                Shows::AsTheWorldSays if is_out_of_play(entities, entity) => {}
                 Shows::AsTheWorldSays => ended.push(entity),
                 Shows::AtAMoment(_) => self.darkens(entity, world),
             }

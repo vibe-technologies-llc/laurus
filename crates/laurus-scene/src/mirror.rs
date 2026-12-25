@@ -11,6 +11,7 @@ use bevy_ecs::{
 };
 
 use crate::{
+    at_rest::EvenAtRest,
     id::Id,
     order::Order,
     parts::Place,
@@ -73,7 +74,7 @@ fn every_with_an_id(world: &World) -> Vec<(Entity, ArchetypeId)> {
 }
 
 pub(crate) fn stirred_among<T: Component>(world: &mut World, stirred: &mut EntityHashSet) {
-    let mut changed = world.query_filtered::<Entity, (Changed<T>, With<Id>)>();
+    let mut changed = world.query_filtered::<Entity, (Changed<T>, With<Id>, EvenAtRest)>();
 
     stirred.extend(changed.iter(world));
 }
@@ -81,7 +82,8 @@ pub(crate) fn stirred_among<T: Component>(world: &mut World, stirred: &mut Entit
 fn stirred_since(world: &mut World, registry: &Registry, since: Tick) -> EntityHashSet {
     world.last_change_tick_scope(since, |world| {
         let mut stirred = EntityHashSet::new();
-        let mut beside = world.query_filtered::<Entity, (WrittenBesideItsParts, With<Id>)>();
+        let mut beside =
+            world.query_filtered::<Entity, (WrittenBesideItsParts, With<Id>, EvenAtRest)>();
 
         stirred.extend(beside.iter(world));
 

@@ -24,8 +24,8 @@ use glam::DVec3;
 use laurus_core::span;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
-    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Row, Scene,
-    Standing, Strewn, Terrain, Unfolded, truly_standing,
+    EvenAtRest, Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Row,
+    Scene, Standing, Strewn, Terrain, Unfolded, truly_standing,
 };
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
@@ -1216,7 +1216,7 @@ pub fn far_regions_fade(world: &mut World) {
         return;
     }
 
-    let mut all = world.query::<(&Id, Entity, &Reaches, &MadeFrom)>();
+    let mut all = world.query_filtered::<(&Id, Entity, &Reaches, &MadeFrom), EvenAtRest>();
 
     let reaches: BTreeMap<Id, (Entity, f64)> = all
         .iter(world)
