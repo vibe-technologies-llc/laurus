@@ -1049,7 +1049,7 @@ crate::part! {
         high: Option<f32> = None, Kind::number(1e-3, 1e5, "m"), "How high it is, in metres; nothing follows the picture.";
         pivot_across: f32 = 0.5, SHARE, "Where across it stands on its place, from 0 at the left to 1 at the right.";
         pivot_up: f32 = 0.5, SHARE, "Where up it stands on its place, from 0 at the bottom to 1 at the top.";
-        pivot_of: String = String::new(), Kind::Text, "The name of a slice of a file of Aseprite whose pivot it stands on, frame by frame; empty, or where the slice gives none, the two shares hold.";
+        pivot_of: String = String::new(), Kind::Text, "The slice, by its name in Aseprite, whose pivot it stands on frame by frame; empty, or where that has none, the two shares hold.";
         flips_across: bool = false, Kind::Flag, "Whether it is mirrored from left to right.";
         flips_up: bool = false, Kind::Flag, "Whether it is mirrored from top to bottom.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
