@@ -19,6 +19,7 @@ use crate::{
     saves::{comes_back_in, names_what_has_none, section_of},
 };
 
+mod climbed;
 mod parted;
 
 const SLOWEST: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);

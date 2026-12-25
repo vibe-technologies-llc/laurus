@@ -389,7 +389,10 @@ impl GoesOn {
             .walking
             .iter()
             .filter_map(|(entity, walking)| {
-                Some((names(*entity)?.to_string(), midstride::written(walking)))
+                Some((
+                    names(*entity)?.to_string(),
+                    midstride::written(walking, names),
+                ))
             })
             .collect();
         let driving: Table = self

@@ -284,6 +284,9 @@ impl Net {
                                 sits_in: stood
                                     .sits_in
                                     .and_then(|seat| follower.entity(world, seat)),
+                                rope: stood.walks.and_then(|walks| {
+                                    walks.on_a_rope(|number| follower.entity(world, number))
+                                }),
                                 stood,
                             })
                         })

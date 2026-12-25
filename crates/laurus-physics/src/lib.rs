@@ -87,8 +87,8 @@ pub use crate::{
     breaking::{Borne, Breaks, Hangs, Shard, Striker, jolted, strikers_of, weighs},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     cloth::{
-        Around, Blowing, Capsule, Catenary, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH,
-        Nearby, Pin, Strung, Unwoven, Wears, Weave, go_on_together,
+        Around, Blowing, Capsule, Catenary, Cloth, Grasp, Hanging, Holds, Hung,
+        MOST_CORNERS_OF_A_CLOTH, Nearby, Pin, Strung, Unwoven, Wears, Weave, go_on_together,
     },
     coming::Comes,
     craft::turned_as_seen,
@@ -140,8 +140,9 @@ pub use crate::{
         sliding_share, treads_of, vehicles_drive,
     },
     walking::{
-        Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, Midstride, Ushered, WalkedApart, Walking,
-        WentThrough, walkers_walk, walks_alone, walks_over_again,
+        Dangle, Dangles, Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, METRES_UNDER_ITS_END_ONE_STOPS,
+        Midstride, OffARope, OnARope, Ushered, WalkedApart, Walking, WentThrough, hands_on_a_rope,
+        walkers_walk, walks_alone, walks_over_again,
     },
     weighed::{bodies_held, bytes_of_solids},
 };

@@ -57,7 +57,9 @@ use crate::{
         pieces_go, things_break, vessels_drain, what_breaks_at_rest_waits_longer,
     },
     brought::{self, what_is_let_go_goes},
-    cables::{self, Cable, cables_feel_a_step, cables_hang, parted_ropes_let_go},
+    cables::{
+        self, Cable, cables_feel_a_step, cables_hang, parted_ropes_let_go, ropes_to_climb_are_known,
+    },
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     choices,
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
@@ -398,6 +400,7 @@ impl Default for Game {
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
         world.init_resource::<Physics>();
+        world.init_resource::<laurus_physics::Dangles>();
         world.init_resource::<Groundwork>();
         world.init_resource::<Stirs>();
         world.init_resource::<Trodden>();
@@ -705,6 +708,7 @@ impl Default for Game {
                     .chain(),
                 (
                     landings_are_led.told(),
+                    ropes_to_climb_are_known.told(),
                     walkers_walk.told(),
                     landings_are_felt.told(),
                 )

@@ -518,7 +518,7 @@ impl Cables {
         };
 
         let own = stands(entity);
-        let slung = entities.get::<Slung>(entity).filter(|_| cable.meets_solids);
+        let slung = entities.get::<Slung>(entity);
         let before = self.held.remove(&entity).unwrap_or_default();
 
         let mut before: Vec<Option<Drawn>> = before.into_iter().map(Some).collect();

@@ -2,15 +2,14 @@ use std::{collections::VecDeque, iter, mem};
 
 use bevy_ecs::{
     component::Component,
-    entity::Entity,
-    query::{With, Without},
+    entity::{Entity, EntityHashMap},
+    query::{Has, With, Without},
     world::World,
 };
 use glam::{DAffine3, DVec3, Vec3};
 use laurus_core::span;
 use laurus_physics::{
-    Around, Blowing, Hanging, Hung, Nearby, Past, Physics, Plane, Strung, Walker, Wears,
-    would_be_a_body,
+    Around, Blowing, Grasp, Hanging, Hung, Nearby, Past, Physics, Plane, Strung, Wears,
 };
 use laurus_scene::{Clock, Standing};
 use rayon::prelude::*;
@@ -18,10 +17,11 @@ use toml::Value;
 
 use super::{
     Cable,
+    held::{Hands, carried_by, who_holds_which},
     spans::{Span, spans_of},
 };
 use crate::{
-    cloths::{Blows, Eyes, Lies, it_and_all_above},
+    cloths::{Blows, Eyes, Lies},
     game::STEP,
     motion::stands_now,
     regions::Afar,
@@ -43,6 +43,14 @@ struct AStep {
     aside: DVec3,
     nearby: Vec<Nearby>,
     blowing: Blowing,
+    grasp: Option<Grasp>,
+}
+
+#[derive(Clone, Copy)]
+struct Grasped {
+    share: f64,
+    hands: [DVec3; 2],
+    ends: [DVec3; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +69,7 @@ struct Strand {
     shown: Hangs,
     is_draped: bool,
     is_left_alone: bool,
+    grasped: Option<Grasped>,
 }
 
 struct Now {
@@ -105,11 +114,6 @@ fn corners_of_a_piece(metres_of_the_link: f64, [from, to]: [f64; 2]) -> Vec<f32>
         .chain(within)
         .chain(iter::once(1.0))
         .collect()
-}
-
-fn carried_by(world: &World, entity: Entity) -> Option<Entity> {
-    it_and_all_above(world, entity)
-        .find(|entity| would_be_a_body(world, *entity) || world.get::<Walker>(*entity).is_some())
 }
 
 impl SlungAs {
@@ -221,6 +225,7 @@ impl Strand {
             },
             is_draped,
             is_left_alone: false,
+            grasped: None,
         })
     }
 
@@ -246,6 +251,7 @@ impl Strand {
         world: &World,
         (cable, span, aside): (&Cable, &Span, DVec3),
         (number, blowing): (f64, Blowing),
+        hands: Option<&Hands>,
     ) -> Option<AStep> {
         if self.is_left_alone || !self.span.is_the_same_piece(span) {
             return None;
@@ -255,17 +261,25 @@ impl Strand {
         let carriers: Vec<Entity> = span
             .holders()
             .filter_map(|held| carried_by(world, held.by))
+            .chain(hands.map(|hands| hands.by))
             .collect();
 
-        let nearby = world.resource::<Physics>().nearby(
-            self.hung.may_go_as_far_as(&holders),
-            Past {
-                one: None,
-                others: &[],
-                layers: &cable.passes,
-            },
-            |owner| carried_by(world, owner).is_some_and(|by| carriers.contains(&by)),
-        );
+        let near = || {
+            world.resource::<Physics>().nearby(
+                self.hung.may_go_as_far_as(&holders),
+                Past {
+                    one: None,
+                    others: &[],
+                    layers: &cable.passes,
+                },
+                |owner| carried_by(world, owner).is_some_and(|by| carriers.contains(&by)),
+            )
+        };
+        let nearby = if cable.meets_solids {
+            near()
+        } else {
+            Vec::new()
+        };
 
         Some(AStep {
             number,
@@ -278,6 +292,7 @@ impl Strand {
             } else {
                 Blowing::default()
             },
+            grasp: hands.and_then(|hands| hands.grasp(span)),
         })
     }
 
@@ -302,6 +317,28 @@ impl Strand {
 
         self.hung.is_as_long_as(step.metres);
 
+        if let Some(grasp) = &step.grasp {
+            let ends = [&self.hung.ends_were(), step.holders.as_slice()]
+                .map(|ends| ends.first().map_or(grasp.at, |end| end.translation));
+            let had = self.grasped.map_or_else(
+                || self.hung.at_share(grasp.share),
+                |grasped| grasped.hands[1],
+            );
+
+            let hands = self.hung.goes_on_held(&around, grasp);
+
+            self.is_draped = true;
+            self.grasped = Some(Grasped {
+                share: grasp.share,
+                hands: [had, hands],
+                ends,
+            });
+
+            return;
+        }
+
+        self.grasped = None;
+
         let was_draped = mem::replace(&mut self.is_draped, true);
         let is_run_through = was_draped && self.hung.is_run_through_by_what_came(&step.nearby);
 
@@ -320,6 +357,34 @@ impl Strand {
         }
 
         self.hung.goes_on(&around);
+    }
+
+    fn with_a_corner_at_the_hands(&self, shown: Vec<Vec3>, share: f32) -> Vec<Vec3> {
+        let Some(grasped) = &self.grasped else {
+            return shown;
+        };
+
+        let share = f64::from(share);
+        let last = shown.len() - 1;
+        let along = grasped.share.clamp(0.0, 1.0) * last as f64;
+
+        let corner = (along.round() as usize).clamp(1, last);
+
+        let [hands, end] = [grasped.hands, grasped.ends].map(|[were, are]| were.lerp(are, share));
+
+        let hands = shown[0] + (hands - end).as_vec3();
+        let sampled = |at: f64| {
+            let first = (at as usize).min(last - 1);
+
+            shown[first].lerp(shown[first + 1], (at - first as f64) as f32)
+        };
+
+        let above = (0..corner).map(|one| sampled(along * one as f64 / corner as f64));
+
+        above
+            .chain(iter::once(hands))
+            .chain(shown[corner + 1..].iter().copied())
+            .collect()
     }
 
     fn hangs(&mut self, now: &Now) {
@@ -343,7 +408,10 @@ impl Strand {
         self.shown = Hangs {
             changed: self.shown.changed + 1,
             about,
-            at: self.hung.shown(now.share, &now.holders, &[], about),
+            at: self.with_a_corner_at_the_hands(
+                self.hung.shown(now.share, &now.holders, &[], about),
+                now.share,
+            ),
         };
         self.shown_with = Some(now.holders.clone());
     }
@@ -369,10 +437,46 @@ pub fn as_it_hangs_now(world: &mut World, entity: Entity) -> Vec<Vec<(f64, DVec3
         .collect()
 }
 
+pub fn ropes_to_climb(world: &mut World) -> Vec<Entity> {
+    let mut cables = world.query_filtered::<(Entity, &Cable), (With<Standing>, Without<Afar>)>();
+
+    cables
+        .iter(world)
+        .filter(|(_, cable)| cable.is_climbed)
+        .map(|(entity, _)| entity)
+        .collect()
+}
+
+pub fn begins_to_hang_as_said(world: &mut World, rope: Entity) {
+    let is_kept = world.get::<SlungAs>(rope).is_some();
+    let is_missing = world.get::<Slung>(rope).is_none()
+        && world
+            .get::<Cable>(rope)
+            .is_some_and(|cable| cable.meets_solids);
+
+    if is_kept || is_missing {
+        slung_as_said(world, rope);
+    }
+}
+
 pub fn cables_feel_a_step(world: &mut World) {
     let mut slung = world.query_filtered::<Entity, (With<Slung>, With<Cable>, Without<Afar>)>();
 
-    let slung: Vec<Entity> = slung.iter(world).collect();
+    let mut slung: Vec<Entity> = slung.iter(world).collect();
+    let climbed = ropes_to_climb(world);
+
+    let held = if climbed.is_empty() {
+        EntityHashMap::default()
+    } else {
+        who_holds_which(world)
+    };
+
+    for entity in climbed {
+        if held.contains_key(&entity) && world.get::<Slung>(entity).is_none() {
+            slung_as_said(world, entity);
+            slung.push(entity);
+        }
+    }
 
     if slung.is_empty() {
         return;
@@ -411,7 +515,12 @@ pub fn cables_feel_a_step(world: &mut World) {
                     .iter()
                     .zip(&spans)
                     .map(|(strand, span)| {
-                        strand.a_step(world, (cable, span, aside), (number, blowing))
+                        strand.a_step(
+                            world,
+                            (cable, span, aside),
+                            (number, blowing),
+                            held.get(&entity),
+                        )
                     })
                     .collect()
             })
@@ -422,15 +531,46 @@ pub fn cables_feel_a_step(world: &mut World) {
                 strand.steps.extend(step);
             }
         }
+
+        if world
+            .get::<Cable>(entity)
+            .is_some_and(|cable| cable.is_climbed)
+        {
+            one_to_climb_goes_on_at_once(world, entity, held.contains_key(&entity));
+        }
+    }
+}
+
+fn one_to_climb_goes_on_at_once(world: &mut World, entity: Entity, is_held: bool) {
+    let meets_solids = world
+        .get::<Cable>(entity)
+        .is_some_and(|cable| cable.meets_solids);
+
+    let Some(mut slung) = world.get_mut::<Slung>(entity) else {
+        return;
+    };
+
+    slung.0.iter_mut().for_each(Strand::takes_what_is_due);
+
+    let is_at_rest = slung.0.iter().all(|strand| strand.hung.is_at_rest());
+
+    if !meets_solids && !is_held && is_at_rest {
+        world.entity_mut(entity).remove::<(Slung, Sheltered)>();
     }
 }
 
 fn slung_as_said(world: &mut World, entity: Entity) {
     let spans = spans_of(world, entity, |entity| stands_now(world, entity));
-    let Some((wears, parted)) = world
+    let Some((wears, parted, meets_solids)) = world
         .get::<Cable>(entity)
         .zip(world.get::<Standing>(entity))
-        .map(|(cable, standing)| (cable.wears(standing.scale()), cable.parted))
+        .map(|(cable, standing)| {
+            (
+                cable.wears(standing.scale()),
+                cable.parted,
+                cable.meets_solids,
+            )
+        })
     else {
         return;
     };
@@ -459,7 +599,7 @@ fn slung_as_said(world: &mut World, entity: Entity) {
         parted.is_none() || kept.len() == spans.len().min(MOST_SPANS_WORKED_OUT)
     });
 
-    let strands = spans
+    let mut strands: Vec<Strand> = spans
         .into_iter()
         .take(MOST_SPANS_WORKED_OUT)
         .enumerate()
@@ -503,21 +643,34 @@ fn slung_as_said(world: &mut World, entity: Entity) {
         })
         .collect();
 
+    if !meets_solids {
+        for strand in &mut strands {
+            strand.is_draped = true;
+        }
+    }
+
     world.entity_mut(entity).insert(Slung(strands));
 }
 
 pub fn cables_hang(world: &mut World) {
-    let mut cables = world.query_filtered::<(Entity, &Cable), (With<Standing>, Without<Afar>)>();
+    let mut cables = world.query_filtered::<(
+        Entity,
+        &Cable,
+        Has<Slung>,
+        Has<SlungAs>,
+    ), (With<Standing>, Without<Afar>)>();
     let mut unmade = world.query_filtered::<(Entity, Option<&Cable>), With<Slung>>();
 
     let solved: Vec<Entity> = cables
         .iter(world)
-        .filter(|(_, cable)| cable.meets_solids)
-        .map(|(entity, _)| entity)
+        .filter(|(_, cable, is_slung, is_kept)| {
+            cable.meets_solids || cable.is_climbed && (*is_slung || *is_kept)
+        })
+        .map(|(entity, ..)| entity)
         .collect();
     let unmade: Vec<Entity> = unmade
         .iter(world)
-        .filter(|(_, cable)| !cable.is_some_and(|cable| cable.meets_solids))
+        .filter(|(_, cable)| !cable.is_some_and(|cable| cable.meets_solids || cable.is_climbed))
         .map(|(entity, _)| entity)
         .collect();
 
@@ -546,9 +699,15 @@ pub fn cables_hang(world: &mut World) {
             .unwrap_or_else(|| stands_now(world, entity))
     };
 
-    let shown: Vec<Vec<Span>> = solved
+    let shown: Vec<(bool, Vec<Span>)> = solved
         .iter()
-        .map(|entity| spans_of(world, *entity, stands))
+        .map(|entity| {
+            let is_climbed = world
+                .get::<Cable>(*entity)
+                .is_some_and(|cable| cable.is_climbed);
+
+            (is_climbed, spans_of(world, *entity, stands))
+        })
         .collect();
     let mut slung: Vec<Slung> = solved
         .iter()
@@ -563,17 +722,23 @@ pub fn cables_hang(world: &mut World) {
     slung
         .par_iter_mut()
         .zip(&shown)
-        .flat_map(|(Slung(strands), spans)| strands.par_iter_mut().zip(spans.par_iter()))
+        .flat_map(|(Slung(strands), (is_climbed, spans))| {
+            strands
+                .par_iter_mut()
+                .zip(spans.par_iter())
+                .map(|(strand, span)| (*is_climbed, strand, span))
+        })
         .for_each_init(
             || span("solve cables"),
-            |_, (strand, span)| {
+            |_, (is_climbed, strand, span)| {
                 let holders = holders_of(span);
                 let reaches = strand.hung.may_go_as_far_as(&holders);
 
                 strand.hangs(&Now {
                     at,
                     share,
-                    is_left_alone: !eyes.is_empty()
+                    is_left_alone: !is_climbed
+                        && !eyes.is_empty()
                         && eyes
                             .iter()
                             .all(|eyes| eyes.leave_alone(reaches, METRES_ONE_IS_SEEN_TO_MOVE_FROM)),

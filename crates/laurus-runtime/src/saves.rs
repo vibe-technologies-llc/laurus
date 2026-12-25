@@ -621,7 +621,7 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
         .filter_map(|id| entity(id.as_str()?))
         .collect();
     let walking: Vec<(Entity, Midstride)> = table(WALKING)
-        .filter_map(|(id, value)| Some((entity(id)?, midstride::read(value)?)))
+        .filter_map(|(id, value)| Some((entity(id)?, midstride::read(value, entity)?)))
         .collect();
     let driving: Vec<(Entity, Driving)> = table(DRIVING)
         .filter_map(|(id, value)| Some((entity(id)?, driving_in(value.as_table()?)?)))

@@ -75,6 +75,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "ray_all",
     "recorded",
     "released",
+    "rope_held_by",
     "rpm",
     "saves",
     "screen_size",

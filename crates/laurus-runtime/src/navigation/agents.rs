@@ -1363,6 +1363,10 @@ pub fn agents_go(
             });
         }
 
+        if is_led || asides.contains_key(&entity) {
+            walking.lets_ropes_be();
+        }
+
         if let Some(aside) = asides.get(&entity) {
             heading.velocity = match aside {
                 Aside::StepsTo(_) => steered,

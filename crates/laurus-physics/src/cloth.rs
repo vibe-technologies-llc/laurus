@@ -12,7 +12,7 @@ use laurus_scene::Kind;
 pub use self::{
     air::{Blowing, Gusts},
     catenary::Catenary,
-    hung::{Around, Hanging, Holds, Hung, Strung, Wears, go_on_together},
+    hung::{Around, Grasp, Hanging, Holds, Hung, Strung, Wears, go_on_together},
     met::{Capsule, Nearby},
     weave::{MOST_CORNERS_OF_A_CLOTH, Unwoven, Weave},
 };

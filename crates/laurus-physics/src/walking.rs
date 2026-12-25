@@ -3,6 +3,7 @@ mod fronts;
 mod ledges;
 mod midstride;
 mod nimble;
+mod roped;
 mod steeped;
 mod ushered;
 
@@ -13,7 +14,7 @@ use bevy_ecs::{
     component::Component,
     entity::{Entity, EntityHashMap},
     hierarchy::ChildOf,
-    query::{Has, With},
+    query::{Has, With, Without},
     resource::Resource,
     system::{Commands, Query, Res, ResMut},
     world::{Mut, World},
@@ -27,6 +28,7 @@ use rapier3d_f64::prelude::{
 pub use self::{
     climbing::Held,
     midstride::{Grip, Midstride},
+    roped::{Dangle, Dangles, METRES_UNDER_ITS_END_ONE_STOPS, OffARope, OnARope, hands_on_a_rope},
     steeped::Steeped,
     ushered::{Ushered, WentThrough},
 };
@@ -34,6 +36,7 @@ use self::{
     climbing::Hold,
     fronts::{Front, Fronts},
     nimble::{Nimble, furthest_felt},
+    roped::{Ropes, hardest_pull},
     steeped::Urge,
 };
 use crate::{
@@ -96,6 +99,9 @@ pub struct Walking {
     goes: DVec3,
     ground: Option<ColliderHandle>,
     holds: Option<Hold>,
+    rope: Option<OnARope>,
+    off_a_rope: Option<OffARope>,
+    lets_ropes_be: bool,
     swims: bool,
     let_go_of: Option<DVec3>,
     drops: bool,
@@ -108,6 +114,7 @@ pub struct Walking {
 struct Seeming {
     does: Doing,
     wall: Option<DVec3>,
+    rope: Option<OnARope>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
@@ -511,7 +518,7 @@ impl Walking {
             .is_some_and(|hold| hold.above_the_feet().is_some())
         {
             Doing::Hanging
-        } else if self.holds.is_some() {
+        } else if self.holds.is_some() || self.rope.is_some() {
             Doing::Climbing
         } else if self.nimble.slides() {
             Doing::Sliding
@@ -536,7 +543,11 @@ impl Walking {
     pub fn seeming(self, does: Doing, goes: DVec3, wall: Option<DVec3>) -> Self {
         Self {
             stands: is_on_the_ground(does),
-            seems: Some(Seeming { does, wall }),
+            seems: Some(Seeming {
+                does,
+                wall,
+                rope: None,
+            }),
             goes,
             ..self
         }
@@ -554,6 +565,7 @@ impl Walking {
             stands: is_on_the_ground(does),
             swims: does == Doing::Swimming,
             holds: self.holds.filter(held),
+            rope: self.rope.filter(|_| does == Doing::Climbing),
             nimble: self.nimble.put_right(does),
             seems: None,
             goes,
@@ -578,6 +590,7 @@ impl Walking {
             .wall()
             .map(|wall| wall.facing)
             .or_else(|| self.holds.map(|hold| -hold.into))
+            .or_else(|| self.rope.map(|on| -on.into))
     }
 
     pub(crate) fn bearer(&self) -> Option<ColliderHandle> {
@@ -769,6 +782,7 @@ impl Walking {
     fn gathers(&mut self, walker: &Walker, steeped: &Steeped, seconds: f64, gravity: f64) {
         self.seems = None;
         self.lets_go(walker);
+        self.turns_from_the_rope_it_left();
         self.is_lifted_by(steeped);
         self.nimble
             .is_asked_to_leap(f64::from(mem::take(&mut self.leaps)), walker);
@@ -803,7 +817,9 @@ impl Walking {
                 .slid(self.goes, wanted, walker, -gravity, seconds)
         } else {
             let over = self.seconds_to_gather_pace(walker);
-            let kept = self.nimble.kept(self.goes, wanted, walker, over, seconds);
+            let kept = self
+                .keeps_the_speed_of_a_swing(wanted)
+                .unwrap_or_else(|| self.nimble.kept(self.goes, wanted, walker, over, seconds));
 
             self.on_its_legs(steeped, kept, over, gravity)
                 .moves(self.goes, seconds)
@@ -980,11 +996,11 @@ impl Walking {
     }
 
     fn is_led_by_a_hold(&self) -> bool {
-        self.holds.is_some() || self.nimble.is_vaulting()
+        self.holds.is_some() || self.rope.is_some() || self.nimble.is_vaulting()
     }
 
     fn ends_the_step(&mut self, walker: &Walker, landed: &Landed, seconds: f64) {
-        let is_held = self.holds.is_some() || self.swims;
+        let is_held = self.holds.is_some() || self.rope.is_some() || self.swims;
 
         self.nimble
             .ends_the_step(walker, landed, self.goes, seconds, is_held);
@@ -1005,7 +1021,7 @@ impl Walking {
     }
 
     fn takes_to_a_wall(&mut self, walk: &Walk<'_>, walker: &Walker, at: DVec3) {
-        if self.holds.is_some() || self.stands || self.swims {
+        if self.holds.is_some() || self.rope.is_some() || self.stands || self.swims {
             return;
         }
 
@@ -1145,7 +1161,7 @@ impl Physics {
         &self,
         walking: &mut Walking,
         walker: &mut Mut<'_, Walker>,
-        body: RigidBodyHandle,
+        (body, ropes): (RigidBodyHandle, &Ropes<'_>),
         stood: DVec3,
         seconds: f64,
         steeped: &Steeped,
@@ -1211,6 +1227,12 @@ impl Physics {
         let landed = walking.goes_on(&mut walk, walker, from, by, seconds, steeped);
 
         walking.finds_a_hold(&walk, walker, &landed, by, highest_edge, steeped);
+        walking.finds_a_rope(
+            ropes,
+            walker,
+            landed.at - to_the_middle,
+            self.plane.is_some(),
+        );
 
         let met = mem::take(&mut walk.met);
         let now = landed.at - to_the_middle;
@@ -1334,6 +1356,14 @@ type Walkers<'a> = (
     Option<&'a mut WentThrough>,
 );
 
+type BodiesOfNoWalker<'w, 's> = Query<'w, 's, &'static Embodied, Without<Walker>>;
+
+type SeatsLimpAndBodies<'w, 's> = (
+    Query<'w, 's, (), With<Seating>>,
+    Query<'w, 's, (), With<Limp>>,
+    BodiesOfNoWalker<'w, 's>,
+);
+
 pub fn walks_alone(world: &mut World, walker: Entity) {
     is_walked(
         world,
@@ -1371,14 +1401,15 @@ fn is_walked(world: &mut World, alone: WalksAlone) {
 
 pub fn walkers_walk(
     mut physics: ResMut<'_, Physics>,
-    (clock, alone): (Res<'_, Clock>, Option<Res<'_, WalksAlone>>),
+    (clock, alone, dangles): (
+        Res<'_, Clock>,
+        Option<Res<'_, WalksAlone>>,
+        Option<Res<'_, Dangles>>,
+    ),
     mut walkers: Query<'_, '_, Walkers<'_>>,
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
-    (seats, limp): (
-        Query<'_, '_, (), With<Seating>>,
-        Query<'_, '_, (), With<Limp>>,
-    ),
+    (seats, limp, bodies): SeatsLimpAndBodies<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
     let seconds = clock.passed.as_secs_f64();
@@ -1393,6 +1424,18 @@ pub fn walkers_walk(
 
     if seconds == 0.0 {
         return;
+    }
+
+    let no_ropes = Dangles::default();
+    let ropes = dangles.as_deref().unwrap_or(&no_ropes);
+    let mut held_by = EntityHashMap::default();
+
+    if !ropes.0.is_empty() {
+        for (entity, _, walking, ..) in &walkers {
+            if let Some(on) = walking.on_a_rope() {
+                held_by.entry(on.rope).or_insert(entity);
+            }
+        }
     }
 
     for (
@@ -1474,11 +1517,42 @@ pub fn walkers_walk(
             walking.stays_in_the_plane();
         }
 
+        let ropes = Ropes {
+            all: ropes,
+            held_by: &held_by,
+            walker: entity,
+        };
+        let hung_from = walking.on_a_rope().map(|on| on.rope);
+
+        let bearer = hung_from
+            .and_then(|rope| ropes.all.0.get(&rope)?.borne_by)
+            .and_then(|bearer| bodies.get(bearer).ok())
+            .map(|bearer| bearer.body);
+
+        let swung = if ushered.is_some() || is_seen_from_above {
+            None
+        } else {
+            physics.gone_on_a_rope(
+                &mut walking,
+                (&mut walker, embodied.body),
+                (&ropes, bearer),
+                stood,
+                seconds,
+                &steeped,
+            )
+        };
+
+        if let Some((_, pulled)) = swung.as_ref().filter(|_| pushes) {
+            physics.is_pulled_down(bearer, pulled, hardest_pull(&walker, weighs, seconds));
+        }
+
         let Gone {
             now,
             met,
             pushes_at,
-        } = if let Some(ushered) = ushered {
+        } = if let Some((gone, _)) = swung {
+            gone
+        } else if let Some(ushered) = ushered {
             physics.gone_where_ushered(
                 &mut walking,
                 (&walker, embodied.body),
@@ -1492,12 +1566,26 @@ pub fn walkers_walk(
             physics.gone_on_legs(
                 &mut walking,
                 &mut walker,
-                embodied.body,
+                (embodied.body, &ropes),
                 stood,
                 seconds,
                 &steeped,
             )
         };
+
+        walking.lets_ropes_be = false;
+
+        let hangs_from = walking.on_a_rope().map(|on| on.rope);
+
+        if hung_from != hangs_from {
+            if let Some(left) = hung_from.filter(|left| held_by.get(left) == Some(&entity)) {
+                held_by.remove(&left);
+            }
+
+            if let Some(taken) = hangs_from {
+                held_by.insert(taken, entity);
+            }
+        }
 
         if goes_through && physics.is_free_at(&walker, embodied.body, now) {
             match &mut went_through {

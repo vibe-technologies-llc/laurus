@@ -1,11 +1,11 @@
-use bevy_ecs::{entity::Entity, world::World};
+use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use glam::DVec3;
 use laurus_core::MOST_POINTS;
 use laurus_physics::{Catenary, Plane, Rope, joint_of};
 use laurus_scene::{Id, Known, Standing};
 
 use super::Cable;
-use crate::cutscenes::points_of;
+use crate::{cutscenes::points_of, motion::stands_now};
 
 const LONGER_THAN_ITS_WAY: f64 = 1.02;
 const METRES_ONE_HANGS_WHOSE_LENGTH_IS_NOT_SAID: f64 = 2.0;
@@ -168,6 +168,30 @@ pub fn spans_of(world: &World, entity: Entity, stands: impl Fn(Entity) -> Standi
     }
 
     spans
+}
+
+pub fn hangs_from_its_own_place(world: &World, entity: Entity) -> Option<Held> {
+    let is_by_itself =
+        world.get::<Children>(entity).is_none() && world.get::<Rope>(entity).is_none();
+
+    is_by_itself.then(|| {
+        let at = stands_now(world, entity).at;
+        let is_in_a_plane = Plane::of_the_world(world).is_some();
+
+        Held {
+            by: entity,
+            at: if is_in_a_plane { at.with_z(0.0) } else { at },
+        }
+    })
+}
+
+pub fn longest_by_itself(world: &World, entity: Entity) -> f64 {
+    let scale = f64::from(stands_now(world, entity).scale());
+
+    world
+        .get::<Cable>(entity)
+        .and_then(|cable| length_of(cable, None, scale))
+        .unwrap_or(METRES_ONE_HANGS_WHOSE_LENGTH_IS_NOT_SAID * scale)
 }
 
 pub fn links_of(

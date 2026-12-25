@@ -26,6 +26,7 @@ pub const PULLED_UP: &str = "pulled_up";
 pub const RUNNING_ON_A_WALL: &str = "running_on_a_wall";
 pub const WALL_AT_THE_LEFT: &str = "wall_at_the_left";
 pub const CROUCHED: &str = "crouched";
+pub const ON_A_ROPE: &str = "on_a_rope";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Walked {
@@ -44,6 +45,7 @@ pub struct Walked {
     pub running_on_a_wall: bool,
     pub wall_at_the_left: bool,
     pub crouched: bool,
+    pub on_a_rope: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -130,6 +132,7 @@ impl Walked {
             RUNNING_ON_A_WALL => Some(self.running_on_a_wall),
             WALL_AT_THE_LEFT => Some(self.wall_at_the_left),
             CROUCHED => Some(self.crouched),
+            ON_A_ROPE => Some(self.on_a_rope),
             GOING_UP => Some(self.up != 0.0),
             GOING_ALONG => Some(self.along != 0.0),
             GOING_ACROSS => Some(self.across != 0.0),

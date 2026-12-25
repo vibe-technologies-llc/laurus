@@ -110,7 +110,8 @@ A motion whose `clip` names states (their `of`) plays a graph (`graph.rs`), one 
   holds; an unknown name reads as nought and unset. It is read once (`Heeded`); an unreadable one is logged once and never
   taken. Text is held to `MOST_SAID`, `MOST_CLAUSES` and `LONGEST_NAME`, and fuzzed.
 - **A name is looked for among the values, then `along` and `across`, then the walk** (`Walked`: `going_along`,
-  `on_foot`, `climbing` and the rest of `Walking`).
+  `on_foot`, `climbing` and the rest of `Walking`). On a rope `climbing` holds, `on_a_rope` tells it from a ladder, and `going_up` is
+  the pace along the rope, not the rise of the swing.
 - A state's `x` and `y` are only where the editor draws its box (`editor.md`, *Graphs of motion*).
 - **The editor reads a graph whole by `graphed`** (`Graphed`). A model named in `GoesOnAlone` goes on in a world held
   still, so values tried by hand move it.

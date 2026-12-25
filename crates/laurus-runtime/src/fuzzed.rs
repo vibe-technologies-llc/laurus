@@ -37,7 +37,7 @@ use crate::{
         input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
         jolted::{ToldJolt, jolts_read, jolts_written},
         limbs::{Lies, LiesLimp, limbs_read, limbs_written},
-        moves::{Bearing, Gone, Move, Moves},
+        moves::{Bearing, Gone, Move, Moves, Roped},
         rolls::{Goes as RollGoes, Roll, rolls_read, rolls_written},
         stood::{Goes, Rolls, Stood, stood_read, stood_written},
         tides,
@@ -1216,6 +1216,11 @@ fn what_a_host_says_moves_in_any_bytes_is_read_back_or_refused() {
         does: Doing::Swimming,
         goes: DVec3::new(1.0, 0.0, -2.0),
         wall: Bearing::of(DVec3::X),
+        rope: Some(Roped {
+            number: 7,
+            metres: 3.5,
+            climbs: -0.5,
+        }),
     };
 
     let seeds = Moves::written(
@@ -1332,6 +1337,20 @@ fn where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused() {
                         does: Doing::InTheAir,
                         goes: DVec3::new(0.5, -9.0, 0.0),
                         wall: None,
+                        rope: None,
+                    }),
+                ),
+                stands(
+                    201,
+                    Some(Gone {
+                        does: Doing::Climbing,
+                        goes: DVec3::new(0.5, 0.25, 0.0),
+                        wall: Bearing::of(DVec3::X),
+                        rope: Some(Roped {
+                            number: 9,
+                            metres: 3.3,
+                            climbs: 0.5,
+                        }),
                     }),
                 ),
                 Stood {

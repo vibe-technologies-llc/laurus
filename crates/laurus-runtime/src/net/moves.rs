@@ -1,8 +1,9 @@
 use std::f64::consts::PI;
 
+use bevy_ecs::entity::Entity;
 use glam::{DVec3, Quat};
 use laurus_net::PART_BYTES;
-use laurus_physics::{Doing, Walking};
+use laurus_physics::{Doing, OnARope, Walking};
 use laurus_scene::{Packs, Place, Unpacked, Unpacking};
 
 use crate::net::timeline::{Moment, Timeline};
@@ -23,13 +24,23 @@ const ROLLS: u8 = 1 << 2;
 const IS_SCALED: u8 = 1 << 3;
 const WALKS: u8 = 1 << 4;
 const EVERY_FLAG: u8 = TURNS_ABOUT_UP | PITCHES | ROLLS | IS_SCALED | WALKS;
+const IS_ON_A_ROPE: u8 = 1 << 6;
 const IS_AT_A_WALL: u8 = 1 << 7;
+pub const LONGEST_ROPE: f64 = 1.0e6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gone {
     pub does: Doing,
     pub goes: DVec3,
     pub wall: Option<Bearing>,
+    pub rope: Option<Roped>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roped {
+    pub number: u32,
+    pub metres: f64,
+    pub climbs: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +137,14 @@ impl Bearing {
         })
     }
 
+    pub fn packed(self, into: &mut Vec<u8>) {
+        into.extend_from_slice(&self.0.to_le_bytes());
+    }
+
+    pub fn unpacked(bytes: &mut Unpacked<'_>) -> Result<Self, Garbled> {
+        turn_read(bytes).map(Self)
+    }
+
     pub fn toward(self) -> DVec3 {
         let turned = f64::from(self.0) * PI / f64::from(PARTS_OF_A_HALF_TURN);
 
@@ -134,12 +153,36 @@ impl Bearing {
 }
 
 impl Gone {
-    pub fn of(walking: &Walking) -> Self {
+    pub fn of(walking: &Walking, number_of: impl Fn(Entity) -> Option<u32>) -> Self {
+        let rope = walking.on_a_rope().and_then(|on| {
+            Some(Roped {
+                number: number_of(on.rope)?,
+                metres: on.metres.clamp(0.0, LONGEST_ROPE),
+                climbs: on.climbs.clamp(-FASTEST, FASTEST),
+            })
+        });
+
         Self {
             does: walking.does(),
             goes: walking.goes(),
             wall: walking.wall().and_then(Bearing::of),
+            rope,
         }
+    }
+
+    pub fn on_a_rope(&self, entity_of: impl Fn(u32) -> Option<Entity>) -> Option<OnARope> {
+        let Roped {
+            number,
+            metres,
+            climbs,
+        } = self.rope.filter(|_| self.does == Doing::Climbing)?;
+
+        Some(OnARope {
+            rope: entity_of(number)?,
+            metres,
+            climbs,
+            into: -self.wall?.toward(),
+        })
     }
 }
 
@@ -188,15 +231,36 @@ impl Move {
             bytes.extend_from_slice(&self.place.scale.to_le_bytes());
         }
 
-        if let Some(Gone { does, goes, wall }) = self.walks {
-            bytes.push(doing_told(does) | flag(IS_AT_A_WALL, wall.is_some()));
+        if let Some(Gone {
+            does,
+            goes,
+            wall,
+            rope,
+        }) = self.walks
+        {
+            bytes.push(
+                doing_told(does)
+                    | flag(IS_AT_A_WALL, wall.is_some())
+                    | flag(IS_ON_A_ROPE, rope.is_some()),
+            );
 
             for along in goes.to_array() {
                 metres_told(along.clamp(-FASTEST, FASTEST), &mut bytes);
             }
 
-            if let Some(Bearing(told)) = wall {
-                bytes.extend_from_slice(&told.to_le_bytes());
+            if let Some(wall) = wall {
+                wall.packed(&mut bytes);
+            }
+
+            if let Some(Roped {
+                number,
+                metres,
+                climbs,
+            }) = rope
+            {
+                bytes.pack_count(number.into());
+                metres_told(metres, &mut bytes);
+                metres_told(climbs, &mut bytes);
             }
         }
 
@@ -239,7 +303,7 @@ impl Move {
             None
         } else {
             let told = bytes.byte()?;
-            let does = doing_read(told & !IS_AT_A_WALL)?;
+            let does = doing_read(told & !(IS_AT_A_WALL | IS_ON_A_ROPE))?;
             let mut goes = DVec3::ZERO;
 
             for along in goes.as_mut() {
@@ -249,10 +313,25 @@ impl Move {
             let wall = if told & IS_AT_A_WALL == 0 {
                 None
             } else {
-                Some(Bearing(turn_read(bytes)?))
+                Some(Bearing::unpacked(bytes)?)
             };
 
-            Some(Gone { does, goes, wall })
+            let rope = if told & IS_ON_A_ROPE == 0 {
+                None
+            } else {
+                Some(Roped {
+                    number: bytes.small_count()?,
+                    metres: metres_read(bytes, LONGEST_ROPE)?.max(0.0),
+                    climbs: metres_read(bytes, FASTEST)?,
+                })
+            };
+
+            Some(Gone {
+                does,
+                goes,
+                wall,
+                rope,
+            })
         };
 
         Ok(Self {
@@ -334,6 +413,23 @@ impl Path {
     }
 }
 
+fn rope_between([one, other]: [Option<Roped>; 2], share: f64) -> Option<Roped> {
+    match (one, other) {
+        (Some(from), Some(to)) if from.number == to.number => {
+            let within = share.clamp(0.0, 1.0);
+
+            Some(Roped {
+                metres: from.metres + (to.metres - from.metres) * within,
+                climbs: from.climbs + (to.climbs - from.climbs) * within,
+                ..from
+            })
+        }
+
+        _ if share < 0.5 => one,
+        _ => other,
+    }
+}
+
 impl Moment for Sample {
     fn at(&self) -> f64 {
         self.at
@@ -379,6 +475,7 @@ impl Moment for Sample {
                 does: if share < 0.5 { one.does } else { other.does },
                 goes: one.goes.lerp(other.goes, within),
                 wall: if share < 0.5 { one.wall } else { other.wall },
+                rope: rope_between([one.rope, other.rope], share),
             }),
 
             (one, other) => other.or(one),
@@ -394,7 +491,7 @@ mod tests {
     use laurus_physics::Doing;
     use laurus_scene::{Place, Unpacking};
 
-    use super::{Bearing, Garbled, Gone, Move, Moves, Path, ROOM, Sample};
+    use super::{Bearing, Garbled, Gone, Move, Moves, Path, ROOM, Roped, Sample};
 
     fn at(x: f64) -> Place {
         Place {
@@ -430,6 +527,11 @@ mod tests {
                 does: Doing::Climbing,
                 goes: DVec3::new(1.5, -3.0, 0.0),
                 wall: Bearing::of(DVec3::new(-1.0, 0.4, 0.0)),
+                rope: Some(Roped {
+                    number: 300,
+                    metres: 2.5,
+                    climbs: -0.75,
+                }),
             }),
         };
         let thing = Move {
@@ -514,6 +616,22 @@ mod tests {
         assert!(!path.is_over(1100.0));
         assert_eq!(shown(&mut path, 1300.0), 4.0);
         assert!(path.is_over(1300.0));
+    }
+
+    #[test]
+    fn the_hands_go_along_one_rope_between_the_moments_told_and_never_from_one_to_another() {
+        let holds = |number, metres| {
+            Some(Roped {
+                number,
+                metres,
+                climbs: 0.0,
+            })
+        };
+        let between = |from, to, share| super::rope_between([from, to], share);
+
+        assert_eq!(between(holds(1, 2.0), holds(1, 3.0), 0.5), holds(1, 2.5));
+        assert_eq!(between(holds(1, 2.0), holds(2, 3.0), 0.4), holds(1, 2.0));
+        assert_eq!(between(holds(1, 2.0), None, 0.6), None);
     }
 
     #[test]

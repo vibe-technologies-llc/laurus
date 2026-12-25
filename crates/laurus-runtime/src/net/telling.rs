@@ -414,7 +414,11 @@ impl Teller {
                 moves.push(Move {
                     number: held.number,
                     place: place.clone(),
-                    walks: world.get::<Walking>(entity).map(Gone::of),
+                    walks: world.get::<Walking>(entity).map(|walking| {
+                        Gone::of(walking, |rope| {
+                            to.number_told(rope).and_then(|_| self.number_of(rope))
+                        })
+                    }),
                 });
                 to.pending.insert(entity);
 

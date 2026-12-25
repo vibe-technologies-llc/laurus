@@ -11,11 +11,11 @@ use crate::{
     physics,
 };
 
-const REACH_OF_A_HAND: f64 = 0.2;
+pub const REACH_OF_A_HAND: f64 = 0.2;
 const HELD_A_LITTLE_OFF: f64 = 0.005;
 pub const HIGHER_THAN_A_STEP: f64 = 0.15;
 const FELT_FOR_OVER_AN_EDGE: f64 = 0.1;
-const LEAST_SHARE_OF_A_WISH: f64 = 0.5;
+pub const LEAST_SHARE_OF_A_WISH: f64 = 0.5;
 pub const SHARE_OF_A_PACE_CLIMBED: f64 = 0.5;
 const METRES_A_SECOND_PULLED_UP: f64 = 3.6;
 const METRES_A_SECOND_SUNK_TO_HANG: f64 = 1.2;

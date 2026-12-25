@@ -5,7 +5,9 @@ use laurus_scene::{Packs, Place, Unpacked};
 
 use crate::{
     driving::seat_of,
-    net::moves::{FARTHEST, Garbled, Gone, ROOM, doing_read, doing_told, flag},
+    net::moves::{
+        Bearing, FARTHEST, Garbled, Gone, LONGEST_ROPE, ROOM, Roped, doing_read, doing_told, flag,
+    },
 };
 
 pub const MOST_WHEELS: usize = 32;
@@ -21,7 +23,8 @@ const IS_LOW: u8 = 1 << 1;
 const SITS: u8 = 1 << 2;
 const GOES: u8 = 1 << 3;
 const DRIVES: u8 = 1 << 4;
-const EVERY_FLAG: u8 = WALKS | IS_LOW | SITS | GOES | DRIVES;
+const IS_ON_A_ROPE: u8 = 1 << 5;
+const EVERY_FLAG: u8 = WALKS | IS_LOW | SITS | GOES | DRIVES | IS_ON_A_ROPE;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stood {
@@ -67,6 +70,24 @@ fn three_within(bytes: &mut Unpacked<'_>, most: f32) -> Result<Vec3, Garbled> {
     }
 
     Ok(three)
+}
+
+fn held_read(bytes: &mut Unpacked<'_>) -> Result<(Bearing, Roped), Garbled> {
+    let wall = Bearing::unpacked(bytes)?;
+    let number = bytes.small_count()?;
+    let metres = bytes.double()?;
+
+    if !(0.0..=LONGEST_ROPE).contains(&metres) {
+        return Err(Garbled::TooFar);
+    }
+
+    let rope = Roped {
+        number,
+        metres,
+        climbs: within(bytes, FASTEST)?.into(),
+    };
+
+    Ok((wall, rope))
 }
 
 fn singles_packed(singles: impl IntoIterator<Item = f32>, into: &mut Vec<u8>) {
@@ -173,15 +194,18 @@ impl Stood {
         Some(Self {
             number: number_of(entity)?,
             place: world.get::<Place>(entity)?.clone(),
-            walks: world.get::<Walking>(entity).map(|walking| Gone {
-                does: walking.does(),
-                goes: walking.goes(),
-                wall: None,
+            walks: world.get::<Walking>(entity).map(|walking| {
+                let gone = Gone::of(walking, &number_of);
+
+                Gone {
+                    wall: gone.wall.filter(|_| gone.rope.is_some()),
+                    ..gone
+                }
             }),
             is_low: world
                 .get::<Walker>(entity)
                 .is_some_and(|walker| walker.is_low),
-            sits_in: seat_of(world, entity).and_then(number_of),
+            sits_in: seat_of(world, entity).and_then(&number_of),
             goes: Goes::of(world, entity),
         })
     }
@@ -215,6 +239,7 @@ impl Stood {
 
     fn packed(&self, into: &mut Vec<u8>) {
         let rolls = self.goes.as_ref().and_then(|goes| goes.drives.as_ref());
+        let held = self.walks.and_then(|walks| walks.wall.zip(walks.rope));
 
         into.pack_count(self.number.into());
         into.push(
@@ -222,7 +247,8 @@ impl Stood {
                 | flag(IS_LOW, self.is_low)
                 | flag(SITS, self.sits_in.is_some())
                 | flag(GOES, self.goes.is_some())
-                | flag(DRIVES, rolls.is_some()),
+                | flag(DRIVES, rolls.is_some())
+                | flag(IS_ON_A_ROPE, held.is_some()),
         );
 
         for along in self.place.at {
@@ -244,6 +270,13 @@ impl Stood {
             singles_packed(goes.as_vec3().to_array(), into);
         }
 
+        if let Some((wall, rope)) = held {
+            wall.packed(into);
+            into.pack_count(rope.number.into());
+            into.extend_from_slice(&rope.metres.to_le_bytes());
+            singles_packed([rope.climbs as f32], into);
+        }
+
         if let Some(seat) = self.sits_in {
             into.pack_count(seat.into());
         }
@@ -262,7 +295,10 @@ impl Stood {
         let number = bytes.small_count()?;
         let flags = bytes.byte()?;
 
-        if flags & !EVERY_FLAG != 0 || flags & (GOES | DRIVES) == DRIVES {
+        if flags & !EVERY_FLAG != 0
+            || flags & (GOES | DRIVES) == DRIVES
+            || flags & (WALKS | IS_ON_A_ROPE) == IS_ON_A_ROPE
+        {
             return Err(Garbled::Flags(flags));
         }
 
@@ -292,10 +328,19 @@ impl Stood {
         let walks = if flags & WALKS == 0 {
             None
         } else {
+            let does = doing_read(bytes.byte()?)?;
+            let goes = DVec3::from(three_within(bytes, FASTEST)?);
+            let held = if flags & IS_ON_A_ROPE == 0 {
+                None
+            } else {
+                Some(held_read(bytes)?)
+            };
+
             Some(Gone {
-                does: doing_read(bytes.byte()?)?,
-                goes: DVec3::from(three_within(bytes, FASTEST)?),
-                wall: None,
+                does,
+                goes,
+                wall: held.map(|(wall, _)| wall),
+                rope: held.map(|(_, rope)| rope),
             })
         };
         let sits_in = if flags & SITS == 0 {

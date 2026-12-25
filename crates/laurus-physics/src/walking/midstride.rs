@@ -6,6 +6,7 @@ use super::{
     climbing::{Held, Hold},
     is_on_the_ground,
     nimble::Nimble,
+    roped::{OffARope, OnARope},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +22,8 @@ pub struct Midstride {
     pub goes: DVec3,
     pub wanted: Vec3,
     pub holds: Option<Grip>,
+    pub rope: Option<OnARope>,
+    pub off_a_rope: Option<OffARope>,
     pub let_go_of: Option<DVec3>,
     pub drops: bool,
 }
@@ -47,6 +50,8 @@ impl Walking {
                 into: hold.into,
                 facing: hold.facing,
             }),
+            rope: self.rope,
+            off_a_rope: self.off_a_rope,
             let_go_of: self.let_go_of,
             drops: self.drops,
         })
@@ -58,6 +63,8 @@ impl Walking {
             goes,
             wanted,
             holds,
+            rope,
+            off_a_rope,
             let_go_of,
             drops,
         } = midstride;
@@ -68,6 +75,8 @@ impl Walking {
             swims: does == Doing::Swimming,
             goes,
             holds: holds.and_then(Grip::felt_for_again),
+            rope,
+            off_a_rope,
             let_go_of: let_go_of.and_then(DVec3::try_normalize),
             drops,
             nimble: Nimble::default().put_right(does),

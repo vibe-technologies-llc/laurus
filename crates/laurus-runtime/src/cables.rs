@@ -1,3 +1,4 @@
+mod held;
 mod leaning;
 mod parting;
 mod shown;
@@ -14,6 +15,7 @@ use laurus_scene::{self as scene, Kind};
 
 use self::spans::{Span, spans_of};
 pub use self::{
+    held::ropes_to_climb_are_known,
     parting::{VERBS, parted_ropes_let_go},
     shown::Cables,
     slung::{Slung, SlungAs, cables_feel_a_step, cables_hang},
@@ -37,6 +39,7 @@ scene::part! {
         material: String = String::new(), Kind::Text, "The material of the project's own it wears.";
         covers: f32 = 0.25, Kind::number(1e-3, 1e4, "m"), "How many metres along it one time of the material's pictures covers.";
         parted: Option<f32> = None, Kind::number(-1e4, 1e4, "m"), "Where it is cut, in metres along it from its beginning, each half hanging by its own end; nothing is whole.";
+        is_climbed: bool = false, Kind::Flag, "Whether a walker who comes to it takes hold of it, climbs it and swings from it, where it hangs by its beginning alone.";
     },
     shown: {
         "" [
@@ -54,6 +57,7 @@ scene::part! {
             stiff as "Stiffness",
             friction in 0.0 .. 2.0,
             passes as "Goes through",
+            is_climbed as "Can be climbed",
         ]
         "Look" [
             material,

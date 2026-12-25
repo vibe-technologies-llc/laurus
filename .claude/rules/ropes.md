@@ -6,6 +6,9 @@ paths:
   - "crates/laurus-runtime/src/cables.rs"
   - "crates/laurus-runtime/src/cables/**"
   - "crates/laurus-runtime/tests/cables.rs"
+  - "crates/laurus-physics/src/walking/roped.rs"
+  - "crates/laurus-physics/tests/roped.rs"
+  - "crates/laurus-runtime/src/net/tests/climbing.rs"
   - "crates/laurus-editor/src/curves.rs"
   - "scenes/cables.toml"
   - "scenes/cables/**"
@@ -68,9 +71,28 @@ Unless it `meets_solids`.
 - **It is laid clear of what it would begin within** (`is_laid_clear_of`), and again when a still thing turns solid in it
   (`is_run_through_by_what_came`).
 - Wind as a flag, strand by strand, with `Sheltered` (`physics.md`, *Shelter from the wind*).
-- A save keeps `SlungAs`; the network tells nothing.
+- A save keeps `SlungAs`; the network tells nothing but who holds one (`net.md`).
 - **Not done**: mesh thin bars and terrain are met by corners alone; no self, cable or cloth contact; the joint ignores what the
   rope lies over. Past `MOST_SPANS_WORKED_OUT` the rest hang, and it is said.
+
+## One that is climbed
+
+`is_climbed`, for one that hangs by its beginning alone (`to` nothing, parted, or its joint broken), solved or not. How a walker
+takes, climbs, swings and leaves it is in `physics.md`, *Ropes*; here is what the rope does.
+
+- **`Dangles` is all the walk knows of ropes** (`ropes_to_climb_are_known`, right before `walkers_walk`): where each hangs from,
+  how long, the body that bears it and, only with a walker near, the way it hangs. One nobody is near is passed over before its spans are worked out
+  (`hangs_from_its_own_place`), and with no such cable it is one query a step.
+- **While held it is two pieces with a corner at the hands** (`goes_on_held`, `Grasp`): taut from the end to them, or a catenary
+  with slack; below, a strand of its own hung from the hands. The state stays in the one whole strand, laid anew each step, so
+  a save, a cut and letting go need nothing of their own, and the speeds go on. `parted` is not written and nothing is told.
+- The drawn corner nearest the hands is moved onto them (`with_a_corner_at_the_hands`), in what is shown alone. The rope comes to
+  the hands at a bounded speed, so one just taken does not hop.
+- **It is worked out in the step, not on the frame**, unlike other solved ones, since the walk reads it; and never left alone for
+  want of an eye.
+- **One that only hangs is solved from being taken until it rests again**, through solids as ever, then is a catenary once more.
+- A kept shape is taken up before anyone looks for a rope (`begins_to_hang_as_said`), so a swing saved midway goes on to the bit.
+- **Not done**: held at both ends, seen from above, or past its first `point`, it is not climbed.
 
 ## Drawing
 
@@ -91,4 +113,8 @@ Unless it `meets_solids`.
 Ten solved 6 m ropes (0.33 ms a frame) cost about what a hundred and more 41 m hanging lines do (0.25); one at rest nearly
 nothing.
 
-Sample `scenes/cables.toml`, whose slack line a script cuts on a key.
+Fifty ropes that may be climbed, far from two hundred walkers, are lost in the noise of a step of 2.1 ms
+(`what_ropes_to_climb_cost_who_is_near_none_of_them`); worked out before asking who is near, they took 0.4 ms.
+
+Samples `scenes/cables.toml`, whose slack line a script cuts on a key, and `scenes/climbs.toml`, whose swinger climbs one and goes
+over a gap by it.

@@ -160,6 +160,8 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **No link is saved**: a loaded walker on a ladder takes the shorter end (`off_a_ladder`).
 - **Links are queued** (`Queues`), ladders followed a third apart, never against comers; a first that does not come in 6 s goes
   last (not for a lift, which nobody can come to while it is away).
+- **Nobody led takes a rope** (`lets_ropes_be`), or a way past one would end on it. A link up a rope is not made: the mesh would need a
+  sort of link that ends where a rope is and not a solid's face, made again as it swings, and a wish that waits for it to rest.
 - **A door is asked**: `asks_to_pass` each second, passed when clear (`Physics::room_past`), given up at 10 s. A lift: *Lifts*.
 - **`falls_short`** is set when unreachable or short for 3 s, retried each second. Arriving stops and tells `arrived`. Minds
   send through `navigates` (`minds.md`).

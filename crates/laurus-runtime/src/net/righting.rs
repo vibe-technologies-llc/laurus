@@ -9,8 +9,8 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Mat3, Quat};
 use laurus_physics::{
-    Again, Beside, Doing, Hands, Moving, Underway, Walker, Walking, all_go_on_as, drives_again,
-    goes_on_as, is_driven, tied_to, underway, walks_over_again,
+    Again, Beside, Doing, Hands, Moving, OnARope, Underway, Walker, Walking, all_go_on_as,
+    drives_again, goes_on_as, is_driven, tied_to, underway, walks_over_again,
 };
 use laurus_scene::{Between, Clock, Place, Standing};
 
@@ -98,6 +98,7 @@ pub struct After {
 pub struct Answer {
     pub entity: Entity,
     pub sits_in: Option<Entity>,
+    pub rope: Option<OnARope>,
     pub stood: Stood,
 }
 
@@ -367,6 +368,7 @@ fn is_put_right(
     let Answer {
         entity,
         sits_in,
+        rope,
         stood,
     } = answer;
     let entity = *entity;
@@ -418,7 +420,7 @@ fn is_put_right(
             }
 
             if stood.walks.is_some() && kept.walks.is_some() {
-                walks_again(world, entity, stood, remembered);
+                walks_again(world, entity, (stood, *rope), remembered);
             } else {
                 is_shifted(world, entity, stood, remembered);
             }
@@ -771,7 +773,7 @@ fn is_shifted(
 fn walks_again(
     world: &mut World,
     entity: Entity,
-    stood: &Stood,
+    (stood, rope): (&Stood, Option<OnARope>),
     remembered: &mut VecDeque<Remembered>,
 ) {
     let mut first = None;
@@ -799,10 +801,14 @@ fn walks_again(
                 does: Doing::OnFoot,
                 goes: DVec3::ZERO,
                 wall: None,
+                rope: None,
             });
 
             first = Some(kept.place.clone());
-            walk.after = walk.after.put_right(walks.does, walks.goes);
+            walk.after = walk
+                .after
+                .put_right(walks.does, walks.goes)
+                .put_right_on(rope);
             walk.is_low = stood.is_low;
             kept.place = stood.place.clone();
 

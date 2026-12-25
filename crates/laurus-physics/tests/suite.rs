@@ -31,6 +31,7 @@ mod pools;
 mod pushed;
 mod raised;
 mod rivers;
+mod roped;
 mod rubbing;
 mod shelter;
 mod shores;

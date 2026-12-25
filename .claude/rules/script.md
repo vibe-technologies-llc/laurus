@@ -117,7 +117,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   - `strike` breaks what `breaks`; hooks `told("broke"|"strikes"|"struck", ...)` (`breaking.md`, *What pieces strike is told*).
   - `sound_at`, `sound_lasts`, `seek_sound`, `fade_sound`, `fade_out_sound` and the table `play` takes (`sound.md`,
     *Led by a script*).
-  - `part_rope` (`cables/parting.rs`, `ropes.md`, *Parted*).
+  - `part_rope` (`cables/parting.rs`, `ropes.md`, *Parted*); `rope_held_by` is the rope a walker is on (`cables/held.rs`), where
+    `doing` says climbing as on a ladder.
   - `leave_mark` (`decals.md`); `burst`, `start_particles`, `stop_particles` (`particles.rs`, `particles.md`).
   - `go_to` and friends (`navigation.md`), `mind_state`, `signal` (`minds.md`), `play_frames`, `paint_tiles` (`2d.md`), `clips`,
     `set_value`, `trigger`, `play_over`, `morph`, `land` (`motion.md`).

@@ -629,6 +629,7 @@ mod alone;
 mod at_rest;
 mod blown;
 mod breaking;
+mod climbing;
 mod costs;
 mod edited;
 mod felt;

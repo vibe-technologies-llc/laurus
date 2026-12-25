@@ -236,7 +236,7 @@ impl Impact {
     }
 }
 
-fn gives_way(body: Option<&RigidBody>, at: Vector, along: Vector) -> f64 {
+pub fn gives_way(body: Option<&RigidBody>, at: Vector, along: Vector) -> f64 {
     let Some(body) = body.filter(|body| body.is_dynamic()) else {
         return 0.0;
     };

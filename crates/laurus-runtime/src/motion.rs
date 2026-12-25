@@ -558,7 +558,7 @@ fn below_each<'a>(
     below
 }
 
-fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
+pub(crate) fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
     let walker = who_walks(world, entity)?;
     let walking = world.get::<Walking>(walker).copied().unwrap_or_default();
 
@@ -568,6 +568,7 @@ fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
     let back = stands.turned.transpose() * (1.0 / scale.max(f32::MIN_POSITIVE));
     let goes = back * walking.goes().as_vec3();
     let doing = walking.does();
+    let on = walking.on_a_rope();
     let wall = walking
         .wall()
         .map_or(Vec3::ZERO, |facing| back * facing.as_vec3());
@@ -580,13 +581,14 @@ fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
         climbing: doing == Doing::Climbing,
         swimming: doing == Doing::Swimming,
         on_the_ground: walking.stands,
-        up: goes.y,
+        up: on.map_or(goes.y, |on| on.climbs as f32 / scale.max(f32::MIN_POSITIVE)),
         sliding: doing == Doing::Sliding,
         vaulting: doing == Doing::Vaulting,
         hanging: doing == Doing::Hanging,
         pulled_up: walking.is_pulled_up(),
         running_on_a_wall: doing == Doing::RunningOnAWall,
         wall_at_the_left: wall.x < 0.0,
+        on_a_rope: on.is_some(),
         crouched: world
             .get::<Walker>(walker)
             .is_some_and(|walker| walker.is_low),

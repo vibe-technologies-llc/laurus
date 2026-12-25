@@ -1,7 +1,10 @@
+mod grasped;
+
 use std::{num::NonZeroU16, sync::Arc};
 
 use glam::{DAffine3, DVec3, Mat3, Vec3};
 
+pub use self::grasped::Grasp;
 use super::{
     air::{Blowing, Gusts},
     met::{Across, Capsule, Meets, Nearby, Touching},

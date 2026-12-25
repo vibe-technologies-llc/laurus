@@ -338,7 +338,7 @@ crept on slopes, up to 47 ms a step.
   back there, and is solid again in that step.
 - `WalkedApart` is passed over and walked by `walks_alone` (`net.md`, *What one plays moves at once*).
 - A save keeps `Midstride` (`walking`); the held solid is not written but felt for again (`Walking::resumed`); vaults and wall
-  runs resume in air. An older save stands them still.
+  runs resume in air. A rope held or left is written by its id, and one that is gone is not held. An older save stands them still.
 
 ### Crouching
 
@@ -372,6 +372,28 @@ Fields of `walker`, neutral unless set (`nimble.rs`, `ledges.rs`).
 - Walking, falling or swimming in, or walking off above, takes hold; wish in or up climbs at `SHARE_OF_A_PACE_CLIMBED`.
 - Felt anew each step, so leaning ladders work and a climbed body carries the climber.
 - A leap lets go, not retaken until stand, swim or wish away (`let_go_of`).
+
+### Ropes
+
+A `cable` that `is_climbed` (`ropes.md`), no solid; the walk knows it by `Dangles` (`roped.rs`).
+
+- **It is taken by a ladder's rules at the hands**, the nearest point of the way it really hangs within `REACH_OF_A_HAND`: wishing
+  toward it, coming at it through the air, or wishing up beside it. Not while crouched, on a ladder or an edge. One left is not
+  taken again before standing, swimming or wishing away (`OffARope`).
+- **Held it is a rope and metres along it** (`OnARope`), and the body a weight under its end (`Swing`): a pendulum as long as the rope
+  above the hands, in speeds, with a share of speed lost to the air. The walk slides the body there, so walls and floors have the last word
+  and what they stop is taken from the speed. A hand with slack falls until the rope is taut.
+- **It never gains by itself**: with no wish the speed is held to what the height fallen gives, and under a bound it rests to the bit.
+- Wish up and down climbs at `SHARE_OF_A_PACE_CLIMBED`, stopping `METRES_UNDER_ITS_END_ONE_STOPS`; past the lower end lets go, and down
+  onto ground stands. Wish across pumps, up to `DEGREES_PUMPED_TO_AT_MOST`; however fast one comes or
+  climbs, the swing stays under `DEGREES_SWUNG_TO_AT_MOST`.
+- **A leap keeps the speed of the swing** and adds its own and a little along the wish; wishing down with it only drops. In the air
+  that speed is kept as long as nothing is met (`keeps_the_speed_of_a_swing`).
+- The body that bears the end is pulled at that point by what the rope holds back, at most
+  `TIMES_ONES_WEIGHT_THE_END_IS_PULLED_BY_AT_MOST`, and gives way as heavy as it is there.
+- **One at a time**: who comes to a rope that is held goes past it, by the order they walk in. Two on one would be a double pendulum.
+- A person climbs where they look, as they swim, and down by crouching, which neither lowers nor stays.
+- In the plane of a flat scene seen from the side the hands are on the rope itself; seen from above there is none.
 
 ### Swimming and wind
 

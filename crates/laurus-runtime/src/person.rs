@@ -440,6 +440,7 @@ fn walks_where_asked(
     );
     let [rightward, forward] = asked.toward(WALK);
     let swims = walking.does() == Doing::Swimming;
+    let is_on_a_rope = walking.on_a_rope().is_some();
     let pace = if walker.is_low {
         person.pace * person.creep
     } else if asked.held(HURRY) {
@@ -466,6 +467,8 @@ fn walks_where_asked(
         rightward + Vec3::Y * forward
     } else if swims {
         faces.toward(Vec3::NEG_Z) * forward + rightward + Vec3::Y * rises_or_dives()
+    } else if is_on_a_rope {
+        faces.toward(Vec3::NEG_Z) * forward + rightward - Vec3::Y * f32::from(asked.held(CROUCH))
     } else {
         ahead * forward + rightward
     };
@@ -480,7 +483,9 @@ fn walks_where_asked(
         walking.leaps = speed_of_a_leap(person.leap, &walker);
     }
 
-    let crouches = if crouch_stays.0.unwrap_or(person.crouch_stays) {
+    let crouches = if is_on_a_rope {
+        false
+    } else if crouch_stays.0.unwrap_or(person.crouch_stays) {
         walker.crouches != (asked.pressed(CROUCH) && !swims)
     } else {
         asked.held(CROUCH)

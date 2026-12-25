@@ -180,3 +180,52 @@ view = {}
 [entities.wood]
 place = { at = [-9.0, 5.5, 14.0], bearing = -35.0, pitch = -22.0 }
 view.rank = 1
+
+[entities.near-ledge]
+name = "the near ledge"
+place.at = [15.6, 0.0, 4.0]
+block = { size = [5.2, 2.4, 3.0], material = "along/timber.toml" }
+static = {}
+
+[entities.far-ledge]
+name = "the far ledge"
+place.at = [24.4, 0.0, 4.0]
+block = { size = [5.2, 2.4, 3.0], material = "along/timber.toml" }
+static = {}
+
+[entities.post-1]
+place.at = [20.0, 0.0, 1.6]
+block = { size = [0.25, 8.6, 0.25], material = "along/timber.toml" }
+static = {}
+
+[entities.post-2]
+place.at = [20.0, 0.0, 6.4]
+block = { size = [0.25, 8.6, 0.25], material = "along/timber.toml" }
+static = {}
+
+[entities.beam]
+place.at = [20.0, 8.6, 4.0]
+block = { size = [0.25, 0.25, 5.05], material = "along/timber.toml" }
+static = {}
+
+[entities.rope]
+name = "the rope over the gap"
+place.at = [20.0, 8.6, 4.0]
+cable = {
+    length = 7.6,
+    thick = 30.0,
+    meets_solids = true,
+    is_climbed = true,
+    material = "cables/hemp.toml"
+}
+
+[entities.swinger]
+from = "climbs/climber.toml"
+place = { at = [21.2, 0.02, 7.6], bearing = 0.0 }
+walker = {}
+script.file = "scripts/swings.rhai"
+
+[entities.gap]
+name = "The gap"
+place = { at = [20.0, 4.2, 14.0], pitch = -3.0 }
+view.rank = 2

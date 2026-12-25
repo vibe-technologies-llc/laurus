@@ -157,7 +157,7 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
   wrong. Models and pictures are not compared.
 - The host tells each joiner 20 times a second the changes since what it was told (`Teller`, `ToldTo`), on `Reliable`, in
   self-contained pieces.
-- Motion (`Moves`: mm, hundredths of a degree, walker's action and wall `Bearing`) goes `Unreliable`, about 20 bytes; when it
+- Motion (`Moves`: mm, hundredths of a degree, walker's action, wall `Bearing` and rope with the metres held at, `Roped`) goes `Unreliable`, about 20 bytes; when it
   stops, the exact place goes `Reliable` once, even if told before. Tiny moves wait. A scene with much going on costs a joiner 3
   to 8 KB a second (`what_who_joined_is_told_of_the_scenes_with_much_going_on`).
 - **Joiners show the host 100 ms late** (`MILLISECONDS_BEHIND`) on a clock led by host stamps; over 150 m/s teleports.
@@ -289,6 +289,10 @@ Joiners step themselves with the host's walk and wheels and are corrected (`lead
   (`with_bodies_met_where_they_stood`).
 - `leads(player, seconds)` runs for each player on host and player's machine; what it moves is theirs until 2 s after last moved.
   Effects there run on both; do once-only things elsewhere or without `joined()`.
+- **A climb and a swing are foretold like any walk**: `Stood` says the rope by its number, the exact metres and which way they face it, and
+  the steps since are walked again from there. The rope hangs in each machine's own steps and only its hands are told, so its tail
+  may lie otherwise. A replay meets the rope's end where it is now, so one borne by something that moves is put right more often.
+  Two who reach for one rope: the host's word. Who joins while another rests on a rope sees them hold nothing until they stir.
 - Not predicted: what carries them without steps, and shoved things past `MOST_SHOVED`.
 
 ### Getting in, driving and flying

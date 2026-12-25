@@ -10,7 +10,7 @@ use laurus_physics::{Rope, Touches};
 use laurus_scene::Part;
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
-use super::{Cable, slung::as_it_hangs_now, spans::links_of};
+use super::{Cable, held, slung::as_it_hangs_now, spans::links_of};
 use crate::motion::stands_now;
 
 const PLACES_A_HANGING_ONE_IS_LOOKED_AT: u32 = 128;
@@ -142,4 +142,5 @@ pub const VERBS: &[Verb] = &[
         example: "let met = ray(stands_at(me), faces(me), 3.0);\n\nif met != () {\n    part_rope(find(\"line\"), met.at, 0.3);\n}",
         does: |world, call| part_rope(world, call, call.number(2)?),
     },
+    held::VERB,
 ];

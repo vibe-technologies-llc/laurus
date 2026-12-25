@@ -997,6 +997,11 @@ impl Follower {
             if let Some(sample) = path.shown(at) {
                 is_put(world, entity, &sample.place);
 
+                let told = sample.walks.and_then(|walks| {
+                    walks
+                        .on_a_rope(|number| world.resource::<Known>().entity(self.seen.id(number)?))
+                });
+
                 if let Some(mut walking) = world.get_mut::<Walking>(entity) {
                     let (does, goes) = match sample.walks {
                         Some(walks) if !is_over => (walks.does, walks.goes),
@@ -1007,7 +1012,11 @@ impl Follower {
                         .and_then(|walks| walks.wall)
                         .map(Bearing::toward);
 
-                    *walking = walking.seeming(does, goes, wall);
+                    let rope = told
+                        .or_else(|| walking.on_a_rope().filter(|_| is_over))
+                        .filter(|_| does == Doing::Climbing);
+
+                    *walking = walking.seeming(does, goes, wall).seeming_on(rope);
                 }
             }
 
