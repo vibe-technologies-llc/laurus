@@ -1,24 +1,19 @@
 use std::{
-    env, fs,
-    path::{Component, Path, PathBuf},
+    env,
+    path::{Path, PathBuf},
 };
 
-use laurus_asset::files;
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Stops};
 use laurus_scene::{Id, Registry, Written};
 use laurus_script::Scripting;
 use serde_json::Value;
 
 use super::{
+    ground::Ground,
     refusal::{Near, Refusal, Result},
     seeing::Seeing,
 };
-use crate::{
-    document::Document,
-    error::Error,
-    files::{Files, Kind},
-    log::Messages,
-};
+use crate::{document::Document, error::Error, files::Kind, log::Messages};
 
 const MOST_OPEN: usize = 8;
 const HOME: &str = "HOME";
@@ -65,26 +60,6 @@ impl Halt {
             Ok(())
         }
     }
-}
-
-fn within(path: &str) -> Option<String> {
-    let mut parts = Vec::new();
-
-    for part in Path::new(path).components() {
-        match part {
-            Component::CurDir => {}
-            Component::Normal(part) => parts.push(part.to_str()?),
-            Component::ParentDir | Component::Prefix(_) | Component::RootDir => return None,
-        }
-    }
-
-    (!parts.is_empty()).then(|| parts.join("/"))
-}
-
-fn truly(path: &Path) -> Option<PathBuf> {
-    path.ancestors()
-        .find(|above| fs::symlink_metadata(above).is_ok())
-        .and_then(|above| above.canonicalize().ok())
 }
 
 fn unsayable(project: &Path, folders: &Folders) -> Vec<(String, &'static str)> {
@@ -164,56 +139,11 @@ impl Held {
         })
     }
 
-    pub fn files(&self) -> Files {
-        Files::within(&[&self.project.folder])
-    }
-
-    pub fn inside(&self, path: &str) -> Result<(String, PathBuf)> {
-        let name = within(path).ok_or_else(|| Refusal::OutsideTheProject {
-            path: path.to_owned(),
-        })?;
-        let full = self.project.folder.join(&name);
-
-        if !truly(&full).is_some_and(|truly| truly.starts_with(&self.project.folder)) {
-            return Err(Refusal::LinkedOutOfTheProject { path: name });
+    pub fn ground(&self) -> Ground {
+        Ground {
+            folder: self.project.folder.clone(),
+            messages: self.messages.clone(),
         }
-
-        Ok((name, full))
-    }
-
-    pub fn file(&self, path: &str, kind: Kind) -> Result<(String, PathBuf)> {
-        let (name, full) = self.inside(path)?;
-
-        if !files::is_file(&full) {
-            let files = self.files();
-            let near = Near::to(&name, files.of(kind).map(|found| found.file.as_str()));
-
-            return Err(Refusal::NoSuchFile { path: name, near });
-        }
-
-        Ok((name, full))
-    }
-
-    pub fn found_from(&self, scene: &str, file: &str) -> Result<String> {
-        let name = within(file).ok_or_else(|| Refusal::OutsideTheProject {
-            path: file.to_owned(),
-        })?;
-        let beside = Path::new(scene)
-            .parent()
-            .map(|folder| folder.join(&name).to_string_lossy().into_owned())
-            .filter(|beside| files::is_file(&self.project.folder.join(beside)));
-
-        self.file(beside.as_deref().unwrap_or(&name), Kind::Scene)?;
-
-        Ok(name)
-    }
-
-    pub fn leads_to(&self, scene: &str, file: &str) -> Option<PathBuf> {
-        let folder = &self.project.folder;
-
-        [folder.join(scene).parent()?.join(file), folder.join(file)]
-            .into_iter()
-            .find(|path| files::is_file(path))
     }
 
     pub fn all_open(&self) -> &[Open] {
@@ -260,7 +190,8 @@ impl Held {
     }
 
     pub fn takes(&mut self, scene: &str) -> Result<Open> {
-        let (name, path) = self.inside(scene)?;
+        let ground = self.ground();
+        let (name, path) = ground.inside(scene)?;
 
         self.uses += 1;
 
@@ -276,7 +207,7 @@ impl Held {
             return Ok(open);
         }
 
-        self.file(scene, Kind::Scene)?;
+        ground.file(scene, Kind::Scene)?;
         self.makes_room()?;
         self.opens(name, &path)
     }

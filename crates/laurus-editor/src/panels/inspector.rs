@@ -27,6 +27,7 @@ use laurus_scene::{
     Block, Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material,
     Model, Onward, Part as _, Particles, Parts, Piece, Registered, Shown as As, Value, Written,
 };
+use laurus_script::{Kind as KindOfARow, Row as RowOfATool};
 
 use self::{
     coded::VALUES,
@@ -596,7 +597,7 @@ struct Headed {
     hangs_from: Option<Id>,
 }
 
-fn within<Shown>(ui: &mut Ui, above: f32, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
+pub fn within<Shown>(ui: &mut Ui, above: f32, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
     within_apart(ui, [above, above], shows)
 }
 
@@ -1969,6 +1970,7 @@ struct Edited<'a> {
     whole: bool,
 }
 
+const A_TOOL: &str = "a tool of one's own";
 const CHANNELS: [&str; 3] = ["Red", "Green", "Blue"];
 
 fn from_zero_to(held: f64, [low, high]: [f64; 2]) -> [f32; 2] {
@@ -2002,7 +2004,7 @@ impl Edited<'_> {
             .then_some(Value::Number(if whole { number.round() } else { number }))
     }
 
-    fn one_of(&self, ui: &mut Ui, held: &str, choices: &'static [&'static str]) -> Option<Value> {
+    fn one_of(&self, ui: &mut Ui, held: &str, choices: &[&str]) -> Option<Value> {
         let mut picked = None;
 
         let mut offers = |ui: &mut Ui, choice: &str| {
@@ -2140,6 +2142,67 @@ impl Edited<'_> {
             _ => None,
         }
     }
+}
+
+fn name_of_a_row(ui: &mut Ui, row: &RowOfATool, said: &str) {
+    let label = label(ui, said, true, true);
+
+    label.widget_info(|| WidgetInfo::labeled(Role::Label, true, said));
+
+    if !row.says.is_empty() {
+        label.on_hover_text(&row.says);
+    }
+}
+
+pub fn said_of_a_tool(ui: &mut Ui, row: &RowOfATool, said: &str) {
+    ui.horizontal(|ui| {
+        name_of_a_row(ui, row, &look::spoken(&row.name));
+        ui.label(RichText::new(said).color(look::DIM));
+    });
+}
+
+pub fn row_of_a_tool(ui: &mut Ui, row: &RowOfATool, value: &Value, bench: &Bench) -> Option<Value> {
+    let said = look::spoken(&row.name);
+
+    let (kind, whole) = match row.kind {
+        KindOfARow::Number { least, most } | KindOfARow::Whole { least, most } => (
+            Kind::Number {
+                least,
+                most,
+                unit: "",
+            },
+            matches!(row.kind, KindOfARow::Whole { .. }),
+        ),
+
+        KindOfARow::Flag => (Kind::Flag, false),
+        KindOfARow::Colour => (Kind::Colour, false),
+        KindOfARow::Entity => (Kind::Entity, false),
+        KindOfARow::Text | KindOfARow::OneOf(_) | KindOfARow::Chosen => (Kind::Text, false),
+    };
+
+    let edited = Edited {
+        part: A_TOOL,
+        name: "",
+        said: &said,
+        kind,
+        usual: None,
+        whole,
+    };
+
+    ui.horizontal(|ui| {
+        name_of_a_row(ui, row, &said);
+
+        match (&row.kind, value) {
+            (KindOfARow::OneOf(choices), Value::Text(held)) => {
+                let choices: Vec<&str> = choices.iter().map(String::as_str).collect();
+
+                ui.name_inputs(&*said, |ui| edited.one_of(ui, held, &choices))
+            }
+
+            _ => edited.show(ui, value, bench),
+        }
+    })
+    .inner
 }
 
 fn names_offered<'a>(bench: &'a Bench, part: &str, name: &str) -> Vec<&'a str> {

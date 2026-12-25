@@ -3,11 +3,13 @@ mod effects;
 #[cfg(test)]
 mod fuzzed;
 mod given;
+mod ground;
 mod hands;
 mod held;
 mod lowering;
 mod nodes;
 mod refusal;
+mod running;
 mod seeing;
 mod speaking;
 mod stories;
@@ -35,8 +37,14 @@ use parking_lot::Mutex;
 use rustix::stdio::dup2_stdout;
 use serde_json::Value;
 
+pub use self::{
+    ground::Ground,
+    held::Halt,
+    refusal::Refusal,
+    running::{Ran, Run},
+};
 use self::{
-    held::{Halt, Held},
+    held::Held,
     speaking::Speaking,
     wire::{
         Broken, Code, Failure, Line, MOST_BYTES_OF_A_MESSAGE, Message, Misread, Request, RequestId,

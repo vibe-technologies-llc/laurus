@@ -257,6 +257,7 @@ impl Editor {
             || self.is_fetching()
             || self.bench.checking.is_awaited()
             || self.bench.testing.is_awaited()
+            || self.bench.tooling.is_awaited()
     }
 
     pub fn is_joined_by_everyone_asked(&self) -> bool {
@@ -2890,6 +2891,7 @@ impl Overseer for Editor {
         self.finishes_filming();
         self.follows_the_checking();
         self.bench.follows_the_testing();
+        self.bench.follows_the_tools();
         self.bench.takes_in_what_was_fetched();
         self.hears_of_git(around.events, around.passed);
 
@@ -3360,4 +3362,4 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

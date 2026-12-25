@@ -69,6 +69,7 @@ signals reach it. No window, and nothing sent but down the pipe.
   not a refusal, and need no device. `looked_at` and `metres_down` turn the eye.
 - `run_tests` plays the project's tests as saved, failing cases first, with no device; a cancelled call stops the case
   being played (`game-tests.md`).
+- **A project's own tools are `run_tool` of `change_scene`**, and `read_project` lists them (`tools.md`).
 - `check_project` reads what is saved and says which scenes are not (`scene.md`). No tool deletes a file.
 - Warnings, errors and script prints come with each answer (`Messages`).
 
@@ -77,6 +78,6 @@ signals reach it. No window, and nothing sent but down the pipe.
 - **Nothing is fetched from the network**: Free assets (`fetch.md`) is a person's alone.
 - **A `Refusal` says what to do next** (`Near`, what the field takes). A tool failure is `isError`; a protocol error
   only for nonsense.
-- **A path is relative to the project and stays in it** (`Held::inside`), links included; the project is named only on
+- **A path is relative to the project and stays in it** (`Ground::inside`), links included; the project is named only on
   the command line. A scene is not placed inside itself (`would_hold_itself`).
 - **No answer says where on this machine anything lies**, as paths hold the person's name (`Held::discreet`).

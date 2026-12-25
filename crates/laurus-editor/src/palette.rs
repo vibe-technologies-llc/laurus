@@ -62,6 +62,7 @@ impl Among {
 #[derive(Clone, Debug, PartialEq)]
 enum Goes {
     Does(usize),
+    Asks(String),
     Adds(usize),
     Takes(usize),
     Turns(Workspace),
@@ -151,6 +152,19 @@ fn of_commands(bench: &Bench) -> Vec<Entry> {
             )
         })
         .collect();
+    let of_its_own = bench
+        .tooling
+        .each()
+        .map(|tool| Entry {
+            aside: tool.about.says.clone(),
+            ..entry(
+                Among::Commands,
+                Icon::Hammer,
+                tool.about.name.as_str(),
+                Goes::Asks(tool.about.name.clone()),
+            )
+        })
+        .collect();
     let adds = ADDABLE
         .iter()
         .enumerate()
@@ -168,6 +182,7 @@ fn of_commands(bench: &Bench) -> Vec<Entry> {
         .chain(workspaces)
         .chain(of_the_scene(panes.collect()).into_iter().flatten())
         .chain(of_the_scene(tools).into_iter().flatten())
+        .chain(of_the_scene(of_its_own).into_iter().flatten())
         .chain(of_the_scene(adds).into_iter().flatten())
         .collect()
 }
@@ -236,6 +251,7 @@ fn of_files(bench: &Bench) -> impl Iterator<Item = Entry> {
 fn goes(bench: &mut Bench, context: &Context, goes: Goes) {
     match goes {
         Goes::Does(at) => (commands::ALL[at].does)(bench, context),
+        Goes::Asks(name) => bench.asks_for_a_tool(&name),
         Goes::Adds(at) => ADDABLE[at].is_added(bench),
         Goes::Takes(at) => bench.tool = TOOLS[at].1,
         Goes::Turns(workspace) => bench.asks.push(Ask::TurnTo(workspace)),

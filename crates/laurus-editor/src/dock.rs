@@ -38,6 +38,7 @@ use crate::{
         story::Story,
         tests::Tests,
         timeline::Timeline,
+        tools,
         tree::Tree as Entities,
         viewport::{Sight, Viewport},
     },
@@ -55,6 +56,7 @@ pub enum Pane {
     Files,
     Findings,
     Tests,
+    Tools,
     Git,
     Messages,
     Costs,
@@ -71,7 +73,7 @@ pub enum Pane {
 }
 
 impl Pane {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -79,6 +81,7 @@ impl Pane {
         Self::Files,
         Self::Findings,
         Self::Tests,
+        Self::Tools,
         Self::Git,
         Self::Messages,
         Self::Costs,
@@ -103,6 +106,7 @@ impl Pane {
             Self::Files => "Files",
             Self::Findings => "Findings",
             Self::Tests => "Tests",
+            Self::Tools => "Tools",
             Self::Git => "Git",
             Self::Messages => "Messages",
             Self::Costs => "Costs",
@@ -128,6 +132,7 @@ impl Pane {
             Self::Files => Icon::Folder,
             Self::Findings => Icon::Check,
             Self::Tests => Icon::Flag,
+            Self::Tools => Icon::Hammer,
             Self::Git => Icon::Branch,
             Self::Messages => Icon::Messages,
             Self::Costs => Icon::Gauge,
@@ -153,6 +158,7 @@ impl Pane {
             Self::Files => "files",
             Self::Findings => "findings",
             Self::Tests => "tests",
+            Self::Tools => "tools",
             Self::Git => "git",
             Self::Messages => "messages",
             Self::Costs => "costs",
@@ -372,9 +378,15 @@ impl Shown<'_, '_> {
                 inspector::show(ui, self.bench, self.sight, pictured);
             }
 
-            Pane::Messages => self.panels.messages.show(ui, &self.bench.messages),
+            Pane::Messages => {
+                self.panels
+                    .messages
+                    .show(ui, &self.bench.messages, &mut self.bench.asks)
+            }
+
             Pane::Findings => self.panels.findings.show(ui, self.bench),
             Pane::Tests => self.panels.tests.show(ui, self.bench),
+            Pane::Tools => tools::show(ui, self.bench),
             Pane::Costs => self.panels.costs.show(ui),
             Pane::Graph => self.panels.graph.show(ui),
             Pane::Profiler => self.panels.profiler.show(ui),

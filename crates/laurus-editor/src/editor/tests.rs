@@ -25,7 +25,7 @@ use laurus_runtime::{
 };
 use laurus_scene::{Id, Lamp, Parts, Place, Value, Written};
 
-mod aloud;
+pub mod aloud;
 mod basins;
 mod brought;
 mod carrying;

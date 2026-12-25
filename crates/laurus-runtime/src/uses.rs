@@ -42,6 +42,7 @@ use crate::{
         scripts::{How, looks_like_a_file},
         tables::named_in_a_table,
     },
+    own_tools::{OwnTools, ToolFile, Unusable, is_of_a_tool},
     packs::{PACKS, packs_in},
     project::{FILE, Opened},
     project_tables::table_at,
@@ -535,13 +536,17 @@ fn held_twice(folder: &Path, reads: &Reads, linked: &BTreeSet<String>) -> Vec<Fo
 }
 
 fn named_by_nothing(reads: &Reads, sorted: &Sorted, opened: Option<&Opened>) -> Vec<Found> {
-    let is_played_as_a_test = |file: &str| {
-        opened.is_some_and(|opened| is_of_a_test(&opened.folder.join(file), &opened.tests()))
+    let is_run_by_the_maker = |file: &str| {
+        opened.is_some_and(|opened| {
+            let path = opened.folder.join(file);
+
+            is_of_a_test(&path, &opened.tests()) || is_of_a_tool(&path, &opened.tools())
+        })
     };
 
     reads
         .iter()
-        .filter(|(file, _)| !is_played_as_a_test(file))
+        .filter(|(file, _)| !is_run_by_the_maker(file))
         .filter(|(_, read)| match read.is {
             Is::Scene => opened.is_some(),
             Is::Written | Is::Model | Is::Sound | Is::Picture | Is::Other => true,
@@ -551,6 +556,47 @@ fn named_by_nothing(reads: &Reads, sorted: &Sorted, opened: Option<&Opened>) -> 
         .map(|(file, _)| Found {
             at: Where::of(file),
             is: Finding::NothingNamesIt,
+        })
+        .collect()
+}
+
+fn tools_amiss(opened: &Opened, sources: &Path) -> Vec<Found> {
+    let is_told_already = |source: &laurus_script::Error| {
+        matches!(
+            source,
+            laurus_script::Error::NotAScript { .. }
+                | laurus_script::Error::TakesWhatIsNotThere { .. }
+        )
+    };
+
+    OwnTools::of(opened, sources)
+        .all
+        .into_iter()
+        .filter_map(|ToolFile { file, is, .. }| {
+            let at = Where::of(&file);
+
+            let (at, why) = match is.err()? {
+                Unusable::NotRead { source } => match *source {
+                    Error::Script { source } if is_told_already(&source) => return None,
+
+                    Error::Script { source } => (
+                        Where {
+                            line: Some(source.at().line).filter(|line| *line > 0),
+                            ..Where::of(source.file())
+                        },
+                        Unread::ToolScript { source },
+                    ),
+
+                    _ => return None,
+                },
+
+                unusable => (at, Unread::Tool { source: unusable }),
+            };
+
+            Some(Found {
+                at,
+                is: Finding::DoesNotRead { why: Arc::new(why) },
+            })
         })
         .collect()
 }
@@ -755,7 +801,12 @@ impl<'a> Gone<'a> {
     }
 
     fn whole(mut self) -> Uses {
-        let Looking { folder, opened, .. } = self.looking;
+        let Looking {
+            folder,
+            opened,
+            sources,
+            ..
+        } = self.looking;
 
         self.sorted.ties_voices(&self.reads);
         self.sorted.ties_clips(&self.reads);
@@ -773,6 +824,9 @@ impl<'a> Gone<'a> {
             held_twice(folder, &self.reads, &self.sorted.linked),
             named_by_nothing(&self.reads, &self.sorted, opened),
             opened.map(packs_amiss).unwrap_or_default(),
+            opened
+                .map(|opened| tools_amiss(opened, sources))
+                .unwrap_or_default(),
         ]
         .concat();
 

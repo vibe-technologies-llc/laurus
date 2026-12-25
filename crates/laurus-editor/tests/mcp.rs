@@ -357,6 +357,25 @@ impl Client {
     }
 }
 
+const RAISE: &str = r#"fn tool() {
+    #{ name: "Raise", says: "Raises what is chosen.", takes: [
+        #{ name: "by", kind: "number", says: "Metres", first: 1.0, least: 0, most: 10 },
+        #{ name: "what", kind: "chosen" },
+    ] }
+}
+
+fn runs(given) {
+    if given.by == 3.0 { throw "not three"; }
+
+    for id in given.what {
+        set_parts(id, #{ place: #{ at: read_part(id, "place").at + vec(0, given.by, 0) } });
+    }
+
+    add(#{ id: free_id("mark") });
+    print(`${given.what.len()} raised`);
+}
+"#;
+
 fn id(text: &str) -> Id {
     Id::new(text).expect("an id")
 }
@@ -1614,6 +1633,116 @@ fn values_a_project_shares_are_written_as_described_and_told_with_the_project() 
         after["files"],
         json!([{ "file": "values.toml", "kind": "values" }])
     );
+
+    client.ends_well();
+}
+
+#[test]
+fn a_tool_of_the_project_is_told_with_what_it_takes_and_runs_within_one_deed_of_a_larger_change() {
+    let scratch = Scratch::made();
+    let tools = scratch.project().join("tools");
+    let mut client = scratch.client();
+
+    let before = client.does("read_project", json!({}));
+
+    fs::create_dir_all(&tools).expect("a folder");
+    fs::write(tools.join("raise.rhai"), RAISE).expect("a tool");
+    fs::write(tools.join("torn.rhai"), "fn tool() {").expect("a tool");
+
+    let told = client.does("read_project", json!({}));
+    let reference = client.does("scripting_reference", json!({ "topic": "tools" }));
+    let everything = json!({ "scene": STREET, "ids": ["post", "lamp"] });
+    let as_it_was = client.does("read_entities", everything.clone());
+
+    assert_eq!(before.get("tools"), None);
+    assert_eq!(
+        told["tools"][0],
+        json!({
+            "name": "Raise",
+            "says": "Raises what is chosen.",
+            "file": "tools/raise.rhai",
+            "takes": [
+                { "name": "by", "says": "Metres", "takes": "a number from 0 to 10", "unsaid_it_is": 1 },
+                { "name": "what", "says": "", "takes": "the entities change_scene is given beside the tool", "unsaid_it_is": null },
+            ],
+        })
+    );
+    assert_eq!(told["tools"][1]["file"], "tools/torn.rhai");
+    assert!(
+        told["tools"][1]["cannot_be_run"]
+            .as_str()
+            .is_some_and(|says| says.contains("tools/torn.rhai:1"))
+    );
+    assert!(
+        reference["says"]
+            .as_str()
+            .is_some_and(|says| says.contains("fn runs(given)") && says.contains("set_parts("))
+    );
+
+    let run = |given: Value, more: Value| {
+        json!({ "scene": STREET, "changes": [
+            { "do": "set", "entities": ["lamp"], "parts": { "lamp": { "lumens": 40 } } },
+            { "do": "run_tool", "tool": "raise", "given": given, "entities": ["post"] },
+            more,
+        ] })
+    };
+    let renames = json!({ "do": "rename", "entities": ["mark"], "id": "over-the-post" });
+
+    let done = client.does("change_scene", run(json!({ "by": 2.5 }), renames.clone()));
+
+    assert_eq!(
+        done["entities_each_made_or_renamed"],
+        json!([[], ["mark"], ["over-the-post"]])
+    );
+    assert_eq!(done["log"][0], "info: Raise: 1 raised");
+
+    let raised = client.does("read_entities", everything.clone());
+
+    assert_eq!(
+        raised["entities"][1]["parts"]["place"]["at"][1],
+        json!(2.5),
+        "{raised}"
+    );
+
+    client.does("undo", json!({ "scene": STREET }));
+
+    assert_eq!(client.does("read_entities", everything.clone()), as_it_was);
+
+    for (given, more, because) in [
+        (
+            json!({ "by": 11 }),
+            renames.clone(),
+            "by takes a number from 0 to 10",
+        ),
+        (
+            json!({ "what": ["post"] }),
+            renames.clone(),
+            "given by choosing",
+        ),
+        (json!({ "by": 3 }), renames, "tools/raise.rhai:9"),
+        (
+            json!({}),
+            json!({ "do": "delete", "entities": ["nobody"] }),
+            "change 3 of 3",
+        ),
+        (
+            json!({}),
+            json!({ "do": "run_tool", "tool": "Rise" }),
+            "near it: Raise",
+        ),
+    ] {
+        let refused = client.is_refused("change_scene", run(given, more));
+
+        assert!(refused.contains(because), "{refused}");
+        assert_eq!(client.does("read_entities", everything.clone()), as_it_was);
+    }
+
+    let alone = client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [{ "do": "run_tool", "tool": "Raise" }] }),
+    );
+
+    assert_eq!(alone["scene"]["undo_would_undo"], "Raise");
 
     client.ends_well();
 }

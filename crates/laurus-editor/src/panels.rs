@@ -38,6 +38,7 @@ pub mod story;
 pub mod tests;
 pub mod tiling;
 pub mod timeline;
+pub mod tools;
 pub mod touch;
 pub mod tree;
 pub mod variables;

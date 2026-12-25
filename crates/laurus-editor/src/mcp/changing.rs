@@ -1,21 +1,26 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     convert::Infallible,
+    path::Path,
     slice,
 };
 
 use laurus_asset::files;
+use laurus_runtime::OwnTools;
 use laurus_scene::{
     Differs, Id, Parts, Piece, Place, Registry, Said, Scene, Value, Written, Wrong,
 };
+use laurus_script::MOST_IN_A_LIST_OF_A_TOOL;
 use serde_json::{Value as Json, json};
 use toml::Table;
 use tracing::Level;
 
 use super::{
     given::{Given, Kind, Takes, id_of},
-    held::{Held, Open, entity_in},
+    ground::Ground,
+    held::{Halt, Held, Open, entity_in},
     refusal::{AllOf, Near, Refusal, Result},
+    running::Run,
     telling,
 };
 use crate::document::{
@@ -27,6 +32,8 @@ pub const MOST_CHANGES: usize = 256;
 
 const MOST_ENTITIES_AT_ONCE: usize = 1000;
 const MOST_ENTITIES: usize = 1 << 18;
+const MOST_MADE_TOLD: usize = 1000;
+const MOST_MADE_BY_A_RUN: usize = 10_000;
 const THE_SCENE: &str = "the scene as a whole";
 const HAND: Hand = Hand(0);
 
@@ -36,11 +43,12 @@ const ADD: &str = "add";
 const DELETE: &str = "delete";
 const DUPLICATE: &str = "duplicate";
 const HANG: &str = "hang";
-const RENAME: &str = "rename";
+pub const RENAME: &str = "rename";
 const PLACE: &str = "place";
 const TAKE_BACK: &str = "take_back";
 const WRITE_IN: &str = "write_in";
 const PART_FROM_PREFAB: &str = "part_from_prefab";
+const RUN_TOOL: &str = "run_tool";
 
 const ENTITIES: &str = "entities";
 const PART: &str = "part";
@@ -51,7 +59,9 @@ const UNDER: &str = "under";
 const BEFORE: &str = "before";
 const AFTER: &str = "after";
 const FILE: &str = "file";
-const DO: &str = "do";
+pub const DO: &str = "do";
+const TOOL: &str = "tool";
+const GIVEN: &str = "given";
 const DIFFERENCES: &str = "differences";
 const SCRIPT: &str = "script";
 const MOST_DIFFERENCES_AT_ONCE: usize = 1000;
@@ -62,7 +72,7 @@ struct Does {
     may_take: &'static [&'static str],
 }
 
-const EVERY_DOES: [Does; 11] = [
+const EVERY_DOES: [Does; 12] = [
     Does {
         named: SET,
         needs: &[PARTS],
@@ -118,77 +128,96 @@ const EVERY_DOES: [Does; 11] = [
         needs: &[ENTITIES],
         may_take: &[],
     },
+    Does {
+        named: RUN_TOOL,
+        needs: &[TOOL],
+        may_take: &[ENTITIES, GIVEN],
+    },
 ];
 
-pub const CHANGE: &[Takes] = &[
-    Takes::needed(
-        DO,
-        Kind::OneOf(&[
-            SET,
-            REMOVE_PART,
-            ADD,
-            PLACE,
-            DELETE,
-            DUPLICATE,
-            HANG,
-            RENAME,
-            TAKE_BACK,
-            WRITE_IN,
-            PART_FROM_PREFAB,
-        ]),
-        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by. take_back: leaves entities as the prefab they come from says; naming the one that places it takes back everything, added entities too. write_in: puts what differs into the prefab's file instead, so every scene that places it has it; the file is written by save_scene. part_from_prefab: one that places a prefab becomes entities of the scene itself. read_entities says what differs.",
-    ),
-    Takes::may(
-        ENTITIES,
-        Kind::Texts {
-            most: MOST_ENTITIES_AT_ONCE,
-        },
-        "Ids of the entities it is done to. For all but add and place.",
-    ),
-    Takes::may(
-        PARTS,
-        Kind::Parts,
-        "Parts and the fields to set in each, such as {\"place\": {\"at\": [0, 1, 0]}}; fields not named stay as they are and null is nothing, whatever a style says of it. For set, add and place.",
-    ),
-    Takes::may(
-        DIFFERENCES,
-        Kind::Texts {
-            most: MOST_DIFFERENCES_AT_ONCE,
-        },
-        "Only these of what read_entities says differs, such as lamp.lumens, lamp, name or parent; without it all of them. For take_back and write_in.",
-    ),
-    Takes::may(PART, Kind::Text, "The part to take away. For remove_part."),
-    Takes::may(
-        ID,
-        Kind::Text,
-        "The id of the new entity, or the one it is to have. For add, place and rename.",
-    ),
-    Takes::may(
-        NAME,
-        Kind::Text,
-        "The name it is shown by; an empty one takes it away. For add, place and rename.",
-    ),
-    Takes::may(
-        UNDER,
-        Kind::Text,
-        "The id of the entity it hangs from. For add, place and hang.",
-    ),
-    Takes::may(
-        BEFORE,
-        Kind::Text,
-        "The id of the entity to stand right before, hung from what it hangs from. For add, place and hang, without after.",
-    ),
-    Takes::may(
-        AFTER,
-        Kind::Text,
-        "The id of the entity to stand right after, hung from what it hangs from. For add, place and hang, without before.",
-    ),
-    Takes::may(
-        FILE,
-        Kind::Text,
-        "The scene to place, from the project's folder. For place.",
-    ),
-];
+pub const CHANGE: &[Takes] = &what_a_change_takes(MOST_ENTITIES_AT_ONCE);
+pub const CHANGE_OF_A_TOOL: &[Takes] = &what_a_change_takes(MOST_IN_A_LIST_OF_A_TOOL);
+
+const fn what_a_change_takes(most: usize) -> [Takes; 13] {
+    [
+        Takes::needed(
+            DO,
+            Kind::OneOf(&[
+                SET,
+                REMOVE_PART,
+                ADD,
+                PLACE,
+                DELETE,
+                DUPLICATE,
+                HANG,
+                RENAME,
+                TAKE_BACK,
+                WRITE_IN,
+                PART_FROM_PREFAB,
+                RUN_TOOL,
+            ]),
+            "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by. take_back: leaves entities as the prefab they come from says; naming the one that places it takes back everything, added entities too. write_in: puts what differs into the prefab's file instead, so every scene that places it has it; the file is written by save_scene. part_from_prefab: one that places a prefab becomes entities of the scene itself. read_entities says what differs. run_tool: runs a tool the project has of its own, which changes the scene as its script says.",
+        ),
+        Takes::may(
+            ENTITIES,
+            Kind::Texts { most },
+            "Ids of the entities it is done to, or for run_tool those chosen for it. For all but add and place.",
+        ),
+        Takes::may(
+            PARTS,
+            Kind::Parts,
+            "Parts and the fields to set in each, such as {\"place\": {\"at\": [0, 1, 0]}}; fields not named stay as they are and null is nothing, whatever a style says of it. For set, add and place.",
+        ),
+        Takes::may(
+            DIFFERENCES,
+            Kind::Texts {
+                most: MOST_DIFFERENCES_AT_ONCE,
+            },
+            "Only these of what read_entities says differs, such as lamp.lumens, lamp, name or parent; without it all of them. For take_back and write_in.",
+        ),
+        Takes::may(PART, Kind::Text, "The part to take away. For remove_part."),
+        Takes::may(
+            ID,
+            Kind::Text,
+            "The id of the new entity, or the one it is to have. For add, place and rename.",
+        ),
+        Takes::may(
+            NAME,
+            Kind::Text,
+            "The name it is shown by; an empty one takes it away. For add, place and rename.",
+        ),
+        Takes::may(
+            UNDER,
+            Kind::Text,
+            "The id of the entity it hangs from. For add, place and hang.",
+        ),
+        Takes::may(
+            BEFORE,
+            Kind::Text,
+            "The id of the entity to stand right before, hung from what it hangs from. For add, place and hang, without after.",
+        ),
+        Takes::may(
+            AFTER,
+            Kind::Text,
+            "The id of the entity to stand right after, hung from what it hangs from. For add, place and hang, without before.",
+        ),
+        Takes::may(
+            FILE,
+            Kind::Text,
+            "The scene to place, from the project's folder. For place.",
+        ),
+        Takes::may(
+            TOOL,
+            Kind::Text,
+            "The name of a tool of the project, as read_project tells it. For run_tool.",
+        ),
+        Takes::may(
+            GIVEN,
+            Kind::Object,
+            "What the tool is to be given, by the names of what it takes; what is left out is as the tool begins with. For run_tool.",
+        ),
+    ]
+}
 
 fn value_of(json: &Json) -> Option<Value> {
     match json {
@@ -313,16 +342,6 @@ fn free(document: &Document, word: &str) -> Result<Id> {
     Ok(id)
 }
 
-fn has_room_for(document: &Document, more: usize) -> Result<()> {
-    if document.scene().entities.len().saturating_add(more) > MOST_ENTITIES {
-        return Err(Refusal::TooManyEntities {
-            most: MOST_ENTITIES,
-        });
-    }
-
-    Ok(())
-}
-
 #[derive(Debug)]
 pub struct Tried {
     pub made: Json,
@@ -331,9 +350,10 @@ pub struct Tried {
 }
 
 pub struct Changing<'a> {
-    pub held: &'a Held,
+    pub ground: &'a Ground,
     pub scene: &'a str,
     pub document: &'a mut Document,
+    pub began_with: Option<usize>,
 }
 
 impl Changing<'_> {
@@ -341,10 +361,31 @@ impl Changing<'_> {
         entity_in(self.scene, self.document, id)
     }
 
+    fn has_room_for(&self, more: usize) -> Result<()> {
+        let there_would_be = self.document.scene().entities.len().saturating_add(more);
+
+        if there_would_be > MOST_ENTITIES {
+            return Err(Refusal::TooManyEntities {
+                most: MOST_ENTITIES,
+            });
+        }
+
+        if self
+            .began_with
+            .is_some_and(|began_with| there_would_be > began_with + MOST_MADE_BY_A_RUN)
+        {
+            return Err(Refusal::TooManyMadeByATool {
+                most: MOST_MADE_BY_A_RUN,
+            });
+        }
+
+        Ok(())
+    }
+
     fn sets(&mut self, given: &Given<'_>) -> Result<()> {
         if !given.has(ENTITIES) {
             let whole = &self.document.scene().whole;
-            let changed = changed(&self.held.registry, THE_SCENE, (whole, true), given)?;
+            let changed = changed(self.document.registry(), THE_SCENE, (whole, true), given)?;
 
             self.document
                 .edit("change", None, |editing| editing.whole().extend(changed));
@@ -357,7 +398,12 @@ impl Changing<'_> {
             .into_iter()
             .map(|id| {
                 let before = &self.entity(&id)?.parts;
-                let changed = changed(&self.held.registry, id.as_str(), (before, false), given)?;
+                let changed = changed(
+                    self.document.registry(),
+                    id.as_str(),
+                    (before, false),
+                    given,
+                )?;
 
                 Ok((id, changed))
             })
@@ -459,7 +505,7 @@ impl Changing<'_> {
         let id = free(self.document, given.text(ID)?)?;
         let (under, among) = self.where_it_hangs(given, &BTreeSet::new())?;
         let parts = changed(
-            &self.held.registry,
+            self.document.registry(),
             id.as_str(),
             (&Parts::new(), false),
             given,
@@ -475,7 +521,7 @@ impl Changing<'_> {
             ..Written::default()
         };
 
-        has_room_for(self.document, 1)?;
+        self.has_room_for(1)?;
         self.document.edit(ADD, None, |editing| {
             editing.put(&id, written);
             editing.stands_among(slice::from_ref(&id), under.as_ref(), &among);
@@ -485,7 +531,8 @@ impl Changing<'_> {
     }
 
     fn would_hold_itself(&self, placed: &Id) -> Option<String> {
-        let itself = self.document.path();
+        let as_it_is = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let itself = as_it_is(self.document.path());
 
         self.document
             .scene()
@@ -494,15 +541,15 @@ impl Changing<'_> {
             .filter(|(id, _)| *id == placed || id.is_in(placed))
             .filter_map(|(_, written)| written.from.as_ref())
             .find(|file| {
-                self.held
+                self.ground
                     .leads_to(self.scene, file)
-                    .is_some_and(|path| path == itself)
+                    .is_some_and(|path| as_it_is(&path) == itself)
             })
             .cloned()
     }
 
     fn places(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
-        let file = self.held.found_from(self.scene, given.text(FILE)?)?;
+        let file = self.ground.found_from(self.scene, given.text(FILE)?)?;
         let (under, among) = self.where_it_hangs(given, &BTreeSet::new())?;
         let id = match given.says(ID) {
             Some(word) => free(self.document, word)?,
@@ -527,10 +574,15 @@ impl Changing<'_> {
             });
         }
 
-        has_room_for(self.document, 0)?;
+        self.has_room_for(0)?;
 
         let before = &self.entity(&id)?.parts;
-        let changed = changed(&self.held.registry, id.as_str(), (before, false), given)?;
+        let changed = changed(
+            self.document.registry(),
+            id.as_str(),
+            (before, false),
+            given,
+        )?;
 
         self.document.edit("change", None, |editing| {
             if let Some(written) = editing.entity(&id) {
@@ -551,7 +603,7 @@ impl Changing<'_> {
         let ids = self.all_there(given)?;
         let copied = self.document.with_all_below(ids.iter().cloned()).len();
 
-        has_room_for(self.document, copied)?;
+        self.has_room_for(copied)?;
 
         Ok(self.document.duplicate(&ids).into_iter().collect())
     }
@@ -671,7 +723,7 @@ impl Changing<'_> {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .filter_map(|file| {
-                let path = self.held.leads_to(self.scene, file)?;
+                let path = self.ground.leads_to(self.scene, file)?;
                 let text = files::read_to_string(&path).ok()?;
 
                 Some((file.to_owned(), [(file.to_owned(), text)].into()))
@@ -683,7 +735,7 @@ impl Changing<'_> {
         let still = outcome.still_said.iter().map(ToString::to_string);
 
         for said in still.chain(outcome.amiss.iter().map(ToString::to_string)) {
-            self.held.messages.say(Level::WARN, said);
+            self.ground.messages.say(Level::WARN, said);
         }
     }
 
@@ -699,7 +751,7 @@ impl Changing<'_> {
 
     fn writes_in(&mut self, given: &Given<'_>) -> Result<()> {
         let texts = self.texts_of_the_scripts();
-        let project = &self.held.project.folder;
+        let project = &self.ground.folder;
 
         for (placed, pieces) in self.those_that_differ(given)? {
             let entered = self
@@ -724,7 +776,7 @@ impl Changing<'_> {
         Ok(())
     }
 
-    fn makes(&mut self, does: &str, given: &Given<'_>) -> Result<Vec<Id>> {
+    pub fn makes(&mut self, does: &str, given: &Given<'_>) -> Result<Vec<Id>> {
         match does {
             ADD => self.adds(given),
             PLACE => self.places(given),
@@ -760,7 +812,7 @@ fn does_named(given: &Given<'_>) -> Result<&'static Does> {
         })
 }
 
-fn takes_what_is_given(given: &Given<'_>) -> Result<&'static str> {
+pub fn takes_what_is_given(given: &Given<'_>) -> Result<&'static str> {
     let does = does_named(given)?;
 
     let is_taken =
@@ -793,29 +845,89 @@ fn takes_what_is_given(given: &Given<'_>) -> Result<&'static str> {
     }
 }
 
+fn runs_a_tool(
+    (held, scene, halt): (&Held, &str, &Halt),
+    document: &mut Document,
+    given: &Given<'_>,
+) -> Result<Vec<Id>> {
+    let tools = OwnTools::of(&held.project, &held.folders.sources);
+    let name = given.text(TOOL)?;
+
+    let tool = tools.named(name).ok_or_else(|| Refusal::NoSuchTool {
+        name: name.to_owned(),
+        near: Near::to(
+            name,
+            tools.usable().map(|(_, tool)| tool.about.name.as_str()),
+        ),
+    })?;
+
+    let values = given
+        .fields(GIVEN)
+        .filter(|(_, json)| !json.is_null())
+        .map(|(name, json)| {
+            let value =
+                value_of(json).ok_or_else(|| Refusal::NothingAToolTakes { name: name.clone() })?;
+
+            Ok((name.clone(), value))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let chosen = if given.has(ENTITIES) {
+        given.ids(ENTITIES)?
+    } else {
+        BTreeSet::new()
+    };
+
+    for id in &chosen {
+        entity_in(scene, document, id)?;
+    }
+
+    let ran = Run {
+        tool,
+        given: &values,
+        chosen: &chosen,
+        halt,
+    }
+    .over((&held.ground(), scene), document)?;
+
+    Ok(ran
+        .made
+        .into_iter()
+        .filter(|id| document.scene().entities.contains_key(id))
+        .take(MOST_MADE_TOLD)
+        .collect())
+}
+
 fn all_are_made(
-    (held, scene): (&Held, &str),
+    (held, scene, halt): (&Held, &str, &Halt),
     document: &mut Document,
     changes: &[Given<'_>],
 ) -> Result<Vec<Json>> {
+    let ground = held.ground();
     let of = changes.len();
     let mut made = Vec::new();
 
     for (index, given) in changes.iter().enumerate() {
         let ids = takes_what_is_given(given)
-            .and_then(|does| {
-                Changing {
-                    held,
+            .and_then(|does| match does {
+                RUN_TOOL => runs_a_tool((held, scene, halt), document, given),
+
+                _ => Changing {
+                    ground: &ground,
                     scene,
                     document,
+                    began_with: None,
                 }
-                .makes(does, given)
+                .makes(does, given),
             })
-            .map_err(|source| Refusal::OneOfTheChanges {
-                nth: index + 1,
-                of,
-                does: does_named(given).map_or("make a change", |does| does.named),
-                source: Box::new(source),
+            .map_err(|source| match source {
+                Refusal::GivenUp => Refusal::GivenUp,
+
+                source => Refusal::OneOfTheChanges {
+                    nth: index + 1,
+                    of,
+                    does: does_named(given).map_or("make a change", |does| does.named),
+                    source: Box::new(source),
+                },
             })?;
 
         made.push(Json::from(
@@ -831,17 +943,25 @@ fn all_are_made(
     Ok(made)
 }
 
-pub fn changes(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Json> {
+pub fn changes(
+    (held, halt): (&Held, &Halt),
+    open: &mut Open,
+    changes: &[Given<'_>],
+) -> Result<Json> {
     let Open {
         scene, document, ..
     } = open;
 
-    let made = document.as_one(|document| all_are_made((held, scene), document, changes))?;
+    let made = document.as_one(|document| all_are_made((held, scene, halt), document, changes))?;
 
     Ok(json!({ "changes_made": changes.len(), "entities_each_made_or_renamed": made }))
 }
 
-pub fn tried(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Tried> {
+pub fn tried(
+    (held, halt): (&Held, &Halt),
+    open: &mut Open,
+    changes: &[Given<'_>],
+) -> Result<Tried> {
     let Open {
         scene, document, ..
     } = open;
@@ -849,7 +969,7 @@ pub fn tried(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Trie
     document.take_what_changed();
 
     let tried: std::result::Result<Infallible, Box<Result<Tried>>> = document.as_one(|document| {
-        let made = all_are_made((held, scene), document, changes);
+        let made = all_are_made((held, scene, halt), document, changes);
 
         Err(Box::new(made.map(|made| Tried {
             made: made.into(),

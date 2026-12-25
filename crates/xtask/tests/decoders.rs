@@ -198,6 +198,7 @@ const SCRIPTS: &[&str] = &[
     "a_mark_on_any_line_of_any_text_goes_to_one_of_its_lines_and_any_condition_is_read",
     "a_script_of_any_text_that_stands_at_its_lines_comes_to_what_it_would_have",
     "a_line_of_any_text_is_helped_and_run_on_a_world_within_its_bounds_or_refused",
+    "a_tool_of_any_text_says_what_it_is_and_runs_within_its_bounds_or_is_refused",
 ];
 const SCRIPTS_BEING_WRITTEN: &[&str] = &[
     "the_tokens_faults_and_names_of_any_text_lie_within_it",

@@ -26,6 +26,7 @@ const MODELS: &str = "models";
 const FIRST_SCENE: &str = "scenes/start.toml";
 pub const DEFINED_IN: &str = "definitions";
 pub const TESTED_IN: &str = "tests";
+pub const TOOLS_IN: &str = "tools";
 const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
 const HIGHEST: usize = 16;
 
@@ -297,6 +298,10 @@ impl Opened {
     pub fn tests(&self) -> PathBuf {
         self.folder
             .join(self.project.tests.as_deref().unwrap_or(TESTED_IN))
+    }
+
+    pub fn tools(&self) -> PathBuf {
+        self.folder.join(TOOLS_IN)
     }
 
     pub(crate) fn is_of_its_program(&self, path: &Path) -> bool {

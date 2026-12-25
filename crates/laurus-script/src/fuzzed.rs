@@ -13,11 +13,12 @@ use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 
 use crate::{
-    Attended, Halt, Halts, Hook, Onward, Outcome, Result, Resumes, Said, Script, Scripting,
-    Scripts, Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS, defined_in, faults_of,
-    files_used_by, quoted_in, script_keeps, scripts_answer_each, scripts_are_known, scripts_begin,
-    scripts_each_frame, scripts_each_step, scripts_hear, span_of, trials::tests::Stand, used_in,
-    what_is_wrong_with_a_condition, where_it_halts,
+    About, Attended, Halt, Halts, Hook, Onward, Outcome, OwnTool, Result, Resumes, Said, Script,
+    Scripting, Scripts, Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS, VERBS_OF_TOOLS,
+    defined_in, faults_of, files_used_by, own_tools::tests::Desk, quoted_in, script_keeps,
+    scripts_answer_each, scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step,
+    scripts_hear, span_of, trials::tests::Stand, used_in, what_is_wrong_with_a_condition,
+    where_it_halts,
 };
 
 const SHIPPED: [&str; 4] = [
@@ -87,6 +88,34 @@ fn opens() {
 private fn helps() { tap("leap"); }
 fn waits() { helps(); loop { wait(7.5); print(`${1 + 1}`); } }
 fn plays_one() { try { plays("run.tape"); } catch { claim(false); } }
+"#;
+const A_TOOL: &str = r#"use "shared.rhai";
+const MOST = 40;
+fn tool() {
+    #{
+        name: "Set out in a ring",
+        says: "Sets copies out around one.",
+        takes: [
+            #{ name: "radius", kind: "number", first: 2.5, least: 0.1, most: 1000, says: "How far." },
+            #{ name: "how_many", kind: "whole", first: 8, least: 1, most: 200 },
+            #{ name: "called", kind: "text", first: "post" },
+            #{ name: "faces_in", kind: "flag", first: true },
+            #{ name: "tint", kind: "colour", first: vec(1, 0.5, 0) },
+            #{ name: "about", kind: "one_of", of: ["x", "y"], first: "y" },
+            #{ name: "centre", kind: "entity", first: "yard/post" },
+            #{ name: "what", kind: "chosen" },
+        ],
+    }
+}
+fn runs(given) {
+    seed(given.how_many);
+    for nth in 0..given.how_many {
+        let id = add(#{ id: free_id(given.called), parts: #{ place: #{ at: vec(random(), 0, given.radius) } } });
+        if is_there(id) { set_parts([id], #{ lamp: #{ lumens: 40 } }); }
+    }
+    try { hang(chosen(), #{ under: given.centre }); } catch (why) { print(why); }
+    pick(duplicate(given.what));
+}
 "#;
 const DEEP: &str = r#"fn deeper(by) { if by > 0 { if by > 1 { switch by { _ => { for i in 0..1 { deeper(by + 1 * (1 + (1 + (1 + (1 + 0)))));
 } } } } } }
@@ -378,6 +407,63 @@ fn a_test_of_any_text_plays_its_cases_within_their_bounds_or_is_refused() {
 
             Verdict::of(&read)
         });
+}
+
+fn is_sound(about: &About) {
+    let mut names: Vec<&str> = about.takes.iter().map(|row| row.name.as_str()).collect();
+
+    names.sort_unstable();
+    names.dedup();
+
+    assert_eq!(names.len(), about.takes.len());
+    assert!(!about.name.is_empty() && !about.name.contains('\n'));
+    assert!(about.given(&BTreeMap::new(), &[]).is_ok(), "{about:?}");
+}
+
+#[test]
+fn a_tool_of_any_text_says_what_it_is_and_runs_within_its_bounds_or_is_refused() {
+    let verbs = VERBS_OF_TOOLS.iter().map(|verb| verb.name.to_owned());
+    let kinds = [
+        "\"one_of\"",
+        "\"whole\"",
+        "\"chosen\"",
+        "first:",
+        "least:",
+        "of:",
+    ];
+
+    Fuzzer::of_text(
+        [A_TOOL],
+        words()
+            .into_iter()
+            .chain(verbs)
+            .chain(kinds.map(str::to_owned)),
+    )
+    .within(MEMORY)
+    .no_longer_than(LONGEST)
+    .texts(|text| {
+        let texts = [("a.rhai", text), ("shared.rhai", SHARED)]
+            .map(|(file, text)| (file.to_owned(), text.to_owned()));
+        let read = OwnTool::read("a.rhai", &texts.into());
+
+        if let Ok(tool) = &read {
+            is_sound(&tool.about);
+
+            let given = tool
+                .about
+                .given(&BTreeMap::new(), &["post".to_owned()])
+                .expect("what it is at first");
+            let (went, desk) = tool.runs(given, Desk::default());
+
+            assert!(desk.printed.len() <= crate::MOST_LINES_OF_A_RUN);
+
+            if let Err(error) = went {
+                assert!(error.at().line > 0, "{error:?}");
+            }
+        }
+
+        Verdict::of(&read)
+    });
 }
 
 #[test]

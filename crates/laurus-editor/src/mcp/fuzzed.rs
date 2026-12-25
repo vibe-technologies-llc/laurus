@@ -23,8 +23,14 @@ const LONGEST_LINE: usize = 512;
 const NEEDS_A_DEVICE_TIME_OR_THE_DISK: [&str; 5] =
     ["capture", "play", "cook", "save_scene", "set_down"];
 const YARD: &str = "yard.toml";
+const TOOL: &str = "fn tool() { #{ name: \"Raise\", takes: [#{ name: \"by\", kind: \"number\", first: 1.0 }, #{ name: \"what\", kind: \"chosen\" }] } }\nfn runs(given) { for id in given.what { set_parts(id, #{ place: #{ at: read_part(id, \"place\").at + vec(0, given.by, 0) } }); } add(#{ id: free_id(\"mark\") }); }\n";
 const STREET: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\n\n[entities.post]\nname = \"Post\"\nplace.at = [1.0, 0.0, 0.0]\n\n[entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 3.0, 0.0]\nlamp.lumens = 900.0\nscript = { file = \"lamp.rhai\", speed = 2.0 }\n";
-const WORDS: [&str; 68] = [
+const WORDS: [&str; 73] = [
+    "\"run_tool\"",
+    "\"tool\"",
+    "\"given\"",
+    "\"by\"",
+    "\"Raise\"",
     "\"jsonrpc\":\"2.0\"",
     "\"id\"",
     "\"method\"",
@@ -123,6 +129,8 @@ fn a_project(scratch: &Scratch) -> PathBuf {
     write("lamp.rhai", "let speed = 1.0;\n");
     fs::create_dir_all(project.join("tests")).expect("a folder");
     write("tests/lamp.rhai", "fn holds() { claim(true); }\n");
+    fs::create_dir_all(project.join("tools")).expect("a folder");
+    write("tools/ring.rhai", TOOL);
     write(
         "sparks.toml",
         "laurus = \"effect\"\nversion = 1\n\n[nodes.sparks]\nis = \"emitter\"\nmotion = \"gone\"\n",
@@ -185,6 +193,13 @@ fn seeds() -> Vec<String> {
             json!({ "file": "sparks.toml", "at_seconds": 0.5, "width": 64 }),
         ),
         ("change_scene", changed),
+        (
+            "change_scene",
+            json!({ "scene": "street.toml", "changes": [
+                { "do": "run_tool", "tool": "Raise", "given": { "by": 2.5 }, "entities": ["post", "lamp"] },
+                { "do": "run_tool", "tool": "Raise" },
+            ] }),
+        ),
         ("check_script", json!({ "text": "fn begins() {}" })),
         ("check_script", json!({ "file": "lamp.rhai" })),
         ("check_project", json!({ "contains": "p", "limit": 5 })),

@@ -72,7 +72,7 @@ pub struct Scripts {
     pub reached: Arc<Reached>,
     reached_when: Option<ReachedWhen>,
     pub scripting: Option<Arc<Scripting>>,
-    of_tests: Option<(PathBuf, Arc<Scripting>)>,
+    of_folders: Vec<(PathBuf, Arc<Scripting>)>,
     pub is_open: bool,
     pub is_typed_in: bool,
     pub shows_the_reference: bool,
@@ -116,22 +116,29 @@ impl Scripts {
         Ok(())
     }
 
-    pub fn has_tests_in(&mut self, folder: Option<PathBuf>, mut scripting: Scripting) {
-        self.of_tests = folder.map(|folder| {
-            scripting.verbs.extend(scripting.of_tests.clone());
+    pub fn has_tests_and_tools_in(&mut self, folders: Option<[PathBuf; 2]>, scripting: &Scripting) {
+        let more = [&scripting.of_tests, &scripting.of_tools];
 
-            (whole(&folder), Arc::new(scripting))
-        });
+        self.of_folders = folders
+            .into_iter()
+            .flatten()
+            .zip(more)
+            .map(|(folder, more)| {
+                let mut there = scripting.clone();
+
+                there.verbs.extend(more.iter().cloned());
+
+                (whole(&folder), Arc::new(there))
+            })
+            .collect();
     }
 
     pub fn scripting_for(&self, path: Option<&Path>) -> Option<Arc<Scripting>> {
-        match &self.of_tests {
-            Some((folder, of_tests)) if path.is_some_and(|path| path.starts_with(folder)) => {
-                Some(of_tests.clone())
-            }
-
-            _ => self.scripting.clone(),
-        }
+        self.of_folders
+            .iter()
+            .find(|(folder, _)| path.is_some_and(|path| path.starts_with(folder)))
+            .map(|(_, there)| Arc::clone(there))
+            .or_else(|| self.scripting.clone())
     }
 
     pub fn front(&self) -> Option<&Tab> {

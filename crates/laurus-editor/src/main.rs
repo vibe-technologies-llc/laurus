@@ -134,6 +134,7 @@ mod tiling;
 mod timing;
 #[cfg(target_os = "linux")]
 mod together;
+mod tooling;
 #[cfg(target_os = "linux")]
 mod trash;
 #[cfg(target_os = "linux")]

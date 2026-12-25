@@ -249,7 +249,7 @@ fn sample(takes: Takes, entity: Entity) -> Said {
     match takes {
         Takes::Flag => Said::Flag(true),
         Takes::Number => Said::Number(0.25),
-        Takes::Text | Takes::Passed => Said::Text("open".to_owned()),
+        Takes::Text | Takes::Passed | Takes::Ids => Said::Text("open".to_owned()),
         Takes::Vector | Takes::VectorOrEntity => Said::Vector(glam::DVec3::Y),
         Takes::Table => Said::Table(BTreeMap::new()),
         Takes::Entity | Takes::EntityOrNothing => Said::Entity(entity),
@@ -629,7 +629,7 @@ fn asked(verb: &Verb) -> String {
         .map(|(_, takes)| match takes {
             Takes::Flag => "true",
             Takes::Number => "0.25",
-            Takes::Text | Takes::Passed => "\"open\"",
+            Takes::Text | Takes::Passed | Takes::Ids => "\"open\"",
             Takes::Vector => "vec(0, 1, 0)",
             Takes::Table => "#{}",
             Takes::Entity | Takes::EntityOrNothing | Takes::VectorOrEntity => "who",

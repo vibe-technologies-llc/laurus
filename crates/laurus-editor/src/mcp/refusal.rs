@@ -1,7 +1,7 @@
 use std::fmt;
 
 use laurus_scene::{Id, Wrong};
-use laurus_script::Fault;
+use laurus_script::{Fault, Ungiven};
 
 use crate::{
     document::{Unfit, Unplaced},
@@ -127,6 +127,28 @@ pub enum Refusal {
     WouldHoldItself { scene: String, file: String },
     #[error("a scene is changed here up to {most} entities")]
     TooManyEntities { most: usize },
+    #[error("a tool makes at most {most} entities as it runs")]
+    TooManyMadeByATool { most: usize },
+    #[error("{does} was given a number that is none")]
+    HoldsNoValue { does: &'static str },
+    #[error("the project has no tool {name} that can be run{near}; read_project says which it has")]
+    NoSuchTool { name: String, near: Near },
+    #[error(
+        "{name} is given something no tool takes: a number, a text, true or false or three numbers"
+    )]
+    NothingAToolTakes { name: String },
+    #[error("{name} was not run")]
+    ToolTakesOtherwise {
+        name: String,
+        #[source]
+        source: Ungiven,
+    },
+    #[error("{name} was stopped and left the scene as it was")]
+    ToolWentWrong {
+        name: String,
+        #[source]
+        source: Box<laurus_script::Error>,
+    },
     #[error("no id is left for what is placed")]
     NoIdLeft,
     #[error("change {nth} of {of}, which is to {does}, was refused, so none of them was made")]

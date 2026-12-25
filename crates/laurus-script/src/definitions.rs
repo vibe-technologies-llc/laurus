@@ -9,6 +9,7 @@ use rhai::Engine;
 use crate::{
     handle::{Handle, Member, Way},
     hook::Hook,
+    own_tools::is_of_a_tool,
     scripting::{Scripting, part_example},
     tongue::is_reached_by_a_dot,
     trials::is_of_a_test,
@@ -20,6 +21,7 @@ pub const DEFINITIONS: &str = "laurus.d.rhai";
 const OPENING: &str = "What a laurus script is called with, can call and can hold, for an editor's language server.\nWritten by laurus scripting --definitions from the engine's own declarations: write it again rather than change it.";
 const HOOKS: &str = "hooks";
 const IN_A_TEST_ALONE: &str = "There in a test of the game alone.";
+const IN_A_TOOL_ALONE: &str = "There in a tool of the editor alone.";
 const ME: &str = "The entity the script is the part of.";
 
 fn taken(takes: Takes) -> &'static str {
@@ -33,6 +35,7 @@ fn taken(takes: Takes) -> &'static str {
         Takes::VectorOrEntity => "vector | entity",
         Takes::Passed => "String | [entity | String]",
         Takes::Table => "Map",
+        Takes::Ids => "String | [String]",
         Takes::Anything => "?",
     }
 }
@@ -142,6 +145,10 @@ fn verb_written(text: &mut String, verb: &Verb) {
 
     if is_of_a_test(verb) {
         write!(says, "\n{IN_A_TEST_ALONE}").ok();
+    }
+
+    if is_of_a_tool(verb) {
+        write!(says, "\n{IN_A_TOOL_ALONE}").ok();
     }
 
     for refuses in verb.refuses {
@@ -324,7 +331,7 @@ fn definitions_of(scripting: &Scripting) -> String {
         verb_written(&mut text, verb);
     }
 
-    for verb in &scripting.of_tests {
+    for verb in scripting.of_tests.iter().chain(&scripting.of_tools) {
         verb_written(&mut text, verb);
     }
 

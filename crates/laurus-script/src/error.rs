@@ -2,7 +2,7 @@ use std::fmt;
 
 use rhai::EvalAltResult;
 
-use crate::{hook::Hook, tongue::LEAVES_THE_SCRIPT_ON};
+use crate::{hook::Hook, own_tools::Misdescribed, tongue::LEAVES_THE_SCRIPT_ON};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Where {
@@ -39,6 +39,12 @@ pub enum Error {
     KeepsTooMuch { file: String, most: usize },
     #[error("{file}: a line takes no file in, and {taken} is one")]
     TakesAFileOnALine { file: String, taken: String },
+    #[error("{file}{at} is no tool")]
+    NoTool {
+        file: String,
+        at: Where,
+        source: Box<Misdescribed>,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -58,6 +64,15 @@ impl From<rhai::Position> for Where {
         Self {
             line: position.line().unwrap_or_default(),
             column: position.position().unwrap_or_default(),
+        }
+    }
+}
+
+impl From<Where> for rhai::Position {
+    fn from(at: Where) -> Self {
+        match (u16::try_from(at.line), u16::try_from(at.column)) {
+            (Ok(line), Ok(column)) if line > 0 => Self::new(line, column),
+            _ => Self::NONE,
         }
     }
 }
@@ -85,7 +100,11 @@ pub fn words_of(error: &EvalAltResult) -> String {
     match error {
         EvalAltResult::ErrorInFunctionCall(_, _, within, _) => words_of(within),
 
-        EvalAltResult::ErrorRuntime(thrown, _) if !thrown.is_unit() => thrown.to_string(),
+        EvalAltResult::ErrorRuntime(thrown, _) | EvalAltResult::ErrorTerminated(thrown, _)
+            if !thrown.is_unit() =>
+        {
+            thrown.to_string()
+        }
 
         error => {
             let said = error.to_string();
@@ -101,6 +120,7 @@ impl Error {
         match self {
             Self::NotAScript { source, .. } => source.err_type().to_string(),
             Self::WentWrong { source, .. } => words_of(source),
+            Self::NoTool { source, .. } => source.to_string(),
             Self::KeepsTooMuch { most, .. } => format!("what it keeps is past {most} bytes"),
 
             Self::TakesAFileOnALine { taken, .. } => {
@@ -126,7 +146,8 @@ impl Error {
             | Self::TakesWhatIsNotThere { file, .. }
             | Self::TakesTooMany { file, .. }
             | Self::KeepsTooMuch { file, .. }
-            | Self::TakesAFileOnALine { file, .. } => file.as_str(),
+            | Self::TakesAFileOnALine { file, .. }
+            | Self::NoTool { file, .. } => file.as_str(),
         }
     }
 
@@ -138,13 +159,17 @@ impl Error {
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }
             | Self::KeepsTooMuch { .. }
-            | Self::TakesAFileOnALine { .. } => None,
+            | Self::TakesAFileOnALine { .. }
+            | Self::NoTool { .. } => None,
         }
     }
 
     pub fn at(&self) -> Where {
         match self {
-            Self::NotAScript { at, .. } | Self::WentWrong { at, .. } => *at,
+            Self::NotAScript { at, .. } | Self::WentWrong { at, .. } | Self::NoTool { at, .. } => {
+                *at
+            }
+
             Self::AnotherShape { .. }
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }

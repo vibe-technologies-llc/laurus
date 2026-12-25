@@ -5,6 +5,7 @@ use rhai::Engine;
 
 use crate::{
     handle::{HANDLES, Handle, Way},
+    own_tools::VERBS_OF_TOOLS,
     tongue::{self, Host},
     trials::VERBS_OF_TESTS,
 };
@@ -70,7 +71,12 @@ fn given_by(engine: &Engine) -> BTreeSet<Function> {
         .into_iter()
         .filter(|given| !PRINTED.contains(&given.name.as_str()))
         .filter(|given| !INDEXERS.contains(&given.name.as_str()))
-        .filter(|given| VERBS_OF_TESTS.iter().all(|verb| verb.name != given.name))
+        .filter(|given| {
+            VERBS_OF_TESTS
+                .iter()
+                .chain(VERBS_OF_TOOLS)
+                .all(|verb| verb.name != given.name)
+        })
         .collect()
 }
 

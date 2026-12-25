@@ -226,7 +226,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 ### Exporting
 
 - **`laurus export` makes a folder that runs by itself** (`exported`): a program and `game.laurus`, a pack of the project but
-  for what is hidden, linked to by a model, itself an export or in `definitions/`. A program with no scene plays the pack
+  for what is hidden, linked to by a model, itself an export or in `definitions/`, `tests/` or `tools/`. A program with no scene plays the pack
   beside it (`packed_beside`).
 - **The program is the plain `laurus`, or one of the game's own** (`exported_with`): `--program <file>`, anywhere, before
   `program` in `project.toml`, a finished one, or `program_package`, a folder of a cargo package (both kept inside the project
@@ -552,7 +552,7 @@ The samples in `scenes/` are committed, their models never:
   (`materials.md`, `cloth.md`), `polished` (coats and grains), `cables` (`ropes.md`), `skins` (light that seeps).
 - `roams`: a figure matched to its walk (`motion.md`).
 - `parkour`: a game over rooftops (`physics.md`, *Nimble moves*, *Through the eyes*), all nobody's. A tape runs both ways
-  through it in tests; who moves a block runs them.
+  through it in tests; who moves a block runs them. Its `tools/` are the sample of a project's own (`tools.md`).
 - `market`: a project in two languages, its font a few letters of Noto's under the licence beside it.
 - `street`: a rainy night street, all by program, nobody's, no name in it anyone's.
   - **Lamps light it, glow is only seen**: one strong lamp a sign side (a thin tube cannot light by raster, `kindled_from`), a dim

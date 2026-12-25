@@ -106,7 +106,7 @@ fn emitter(flow: &Flow, all: &[Flow]) -> Value {
 
 impl Held {
     pub fn shows_an_effect(&mut self, file: &str, look: &Look, halt: &Halt) -> Result<Answer> {
-        let (name, path) = self.file(file, Kind::Effect)?;
+        let (name, path) = self.ground().file(file, Kind::Effect)?;
         let effect = <EffectFile as OwnFile>::read(&path)?;
         let nodes = effect.nodes();
 

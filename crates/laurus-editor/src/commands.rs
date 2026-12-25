@@ -255,6 +255,10 @@ pub const RUN_TESTS: Command = asks("Run tests", "", Icon::Flag, Needs::AProject
     bench.asks.push(Ask::RunTests)
 })
 .hinted("Play the project's own tests and say which claims do not hold");
+pub const NEW_TOOL: Command = asks("New tool", "", Icon::Hammer, Needs::AProject, |bench, _| {
+    bench.makes_a_tool()
+})
+.hinted("Makes a script of the project that does things to the scene when asked, and opens it");
 pub const EXPORT: Command = asks(
     "Export project…",
     "",
@@ -780,7 +784,7 @@ pub const OF_ITS_PREFAB: [Command; 4] = [
     PARTS_FROM_ITS_PREFAB,
 ];
 
-pub const ALL: [Command; 76] = [
+pub const ALL: [Command; 77] = [
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
@@ -848,6 +852,7 @@ pub const ALL: [Command; 76] = [
     OPENS_FIRST,
     CHECK,
     RUN_TESTS,
+    NEW_TOOL,
     EXPORT,
     PULL,
     PUSH,

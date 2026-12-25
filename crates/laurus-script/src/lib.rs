@@ -10,6 +10,7 @@ mod homes;
 mod hook;
 pub mod offered;
 pub mod outline;
+mod own_tools;
 mod quoted;
 pub mod reading;
 mod reference;
@@ -35,7 +36,13 @@ pub use crate::{
     halting::{Attended, Attends, Halt, Level, Onward, Standstill, what_is_wrong_with_a_condition},
     handle::{HANDLES, Handle, Member, Way},
     hook::Hook,
+    own_tools::{
+        About, Asked, Edits, Kind, LONGEST_RUN, LONGEST_TEXT_GIVEN, MOST_IN_A_LIST_OF_A_TOOL,
+        MOST_LINES_OF_A_RUN, Misdescribed, OwnTool, Row, Thrown, Ungiven, VERBS_OF_TOOLS, Whose,
+        a_tool_begun,
+    },
     quoted::{Quoted, quoted_in},
+    reference::OF_TOOLS,
     running::{
         Answered, CONSOLE, Faults, Helped, MOST_TAKEN, Resumes, Scripts, Slate, any_script_answers,
         any_script_hears_all_of, bytes_scripts_keep, files_used_by, running_file, script_answers,

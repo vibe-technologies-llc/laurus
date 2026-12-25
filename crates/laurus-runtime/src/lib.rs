@@ -116,6 +116,7 @@ mod net;
 mod on_show;
 mod overseer;
 #[cfg(target_os = "linux")]
+mod own_tools;
 mod pace;
 #[cfg(target_os = "linux")]
 mod packs;
@@ -328,6 +329,7 @@ pub use crate::{
     },
     on_show::OnShow,
     overseer::{Another, Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
+    own_tools::{MOST_BYTES_OF_A_TOOL, MOST_TOOLS, OwnTools, ToolFile, Unusable},
     packs::{
         MANIFEST, MadeAPack, PACKS, is_a_pack, is_cooked, manifest_of, name_of_a_pack, pack_made,
         packs_in,
@@ -340,7 +342,10 @@ pub use crate::{
     prefabs::PrefabFiles,
     preferences::Volumes,
     program::{NotShipped, Unrunnable},
-    project::{DEFINED_IN, Opened, TESTED_IN, Template, begin_a_scene, making_of, scene_asked_for},
+    project::{
+        DEFINED_IN, Opened, TESTED_IN, TOOLS_IN, Template, begin_a_scene, making_of,
+        scene_asked_for,
+    },
     ragdolls::{Aimed, ray, ray_all},
     reading::{Aloud, Overheard, is_asked_of_what_is_played},
     record::Record,

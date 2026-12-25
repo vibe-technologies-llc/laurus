@@ -3,12 +3,12 @@ use std::{
     error::Error,
 };
 
-use laurus_runtime::{Found, Rehearsed, Uses, Where};
+use laurus_runtime::{Found, OwnTools, Rehearsed, ToolFile, Uses, Where};
 use laurus_scene::{
     Differs, Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry,
     Said, Scene, Standing, View, Written,
 };
-use laurus_script::Said as Kept;
+use laurus_script::{Kind as Takes, Row, Said as Kept};
 use serde_json::{Map, Value, json};
 use toml::Table;
 
@@ -512,8 +512,38 @@ pub fn opened(open: &Open, registry: &Registry) -> Value {
     told
 }
 
+fn a_row(row: &Row) -> Value {
+    let kind = match &row.kind {
+        Takes::Entity => "the id of an entity, or an empty text for none".to_owned(),
+        Takes::Chosen => "the entities change_scene is given beside the tool".to_owned(),
+        kind => kind.to_string(),
+    };
+    let first = row
+        .first
+        .written()
+        .map_or(Value::Null, |first| as_json(&first, false));
+
+    json!({ "name": row.name, "says": row.says, "takes": kind, "unsaid_it_is": first })
+}
+
+fn a_tool(held: &Held, found: &ToolFile) -> Value {
+    match &found.is {
+        Ok(tool) => json!({
+            "name": tool.about.name,
+            "says": tool.about.says,
+            "file": found.file,
+            "takes": tool.about.takes.iter().map(a_row).collect::<Vec<_>>(),
+        }),
+
+        Err(unusable) => json!({
+            "file": found.file,
+            "cannot_be_run": held.without_places_on_this_machine(&said(unusable)),
+        }),
+    }
+}
+
 pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
-    let files = held.files();
+    let files = held.ground().files();
 
     let matching = files
         .all()
@@ -538,6 +568,13 @@ pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
     told["project"] = Value::from(held.project.project.name.as_str());
     told["opens"] = Value::from(held.project.project.opens.clone());
     told["shares"] = values::shared_by(held);
+
+    let tools = OwnTools::of(&held.project, &held.folders.sources);
+
+    if !tools.all.is_empty() {
+        told["tools"] = tools.all.iter().map(|found| a_tool(held, found)).collect();
+    }
+
     told["open_scenes"] = held.all_open().iter().map(unsaved).collect();
     told
 }

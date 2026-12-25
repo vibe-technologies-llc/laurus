@@ -27,6 +27,7 @@ pub enum Kind {
         most: usize,
     },
     Parts,
+    Object,
     Each {
         takes: &'static [Takes],
         most: usize,
@@ -151,6 +152,8 @@ impl Kind {
                 "additionalProperties": { "type": "object" },
             }),
 
+            Self::Object => json!({ "type": "object" }),
+
             Self::Each { takes, most } => json!({
                 "type": "array",
                 "items": schema_of(takes),
@@ -186,6 +189,8 @@ impl Kind {
 
             (Self::Parts, Value::Object(parts)) => parts.values().all(Value::is_object),
 
+            (Self::Object, Value::Object(_)) => true,
+
             (Self::Each { most, .. }, Value::Array(each)) => {
                 is_within(each.len(), most) && each.iter().all(Value::is_object)
             }
@@ -211,6 +216,7 @@ impl fmt::Display for Kind {
             Self::OneOf(choices) => write!(formatter, "one of {}", choices.join(", ")),
             Self::Texts { most } => write!(formatter, "a list of 1 to {most} texts"),
             Self::Parts => formatter.write_str("an object of parts, each an object of its fields"),
+            Self::Object => formatter.write_str("an object"),
             Self::Each { most, .. } => write!(formatter, "a list of 1 to {most} objects"),
         }
     }

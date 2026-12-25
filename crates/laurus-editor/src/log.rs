@@ -22,7 +22,10 @@ use tracing_subscriber::{
     util::SubscriberInitExt as _,
 };
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    testing::Spot,
+};
 
 pub const WHAT_IS_WRONG: &str = "warn";
 pub const WHAT_SCRIPTS_SAY_TOO: &str = "warn,laurus_script::says=info";
@@ -38,6 +41,7 @@ pub struct Message {
     pub said: String,
     pub times: u32,
     pub at: Option<Duration>,
+    pub spot: Option<Spot>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -90,7 +94,11 @@ impl Messages {
         *self.now.lock() = now;
     }
 
-    pub fn say(&self, level: Level, mut said: String) {
+    pub fn say(&self, level: Level, said: String) {
+        self.say_of(level, said, None);
+    }
+
+    pub fn say_of(&self, level: Level, mut said: String, spot: Option<Spot>) {
         said.truncate(said.floor_char_boundary(MOST_BYTES_OF_ONE));
 
         let mut kept = self.kept.lock();
@@ -98,6 +106,7 @@ impl Messages {
         if let Some(last) = kept.back_mut()
             && last.level == level
             && last.said == said
+            && last.spot == spot
         {
             last.times = last.times.saturating_add(1);
 
@@ -113,6 +122,7 @@ impl Messages {
             said,
             times: 1,
             at: *self.now.lock(),
+            spot,
         });
     }
 

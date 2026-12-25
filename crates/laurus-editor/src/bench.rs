@@ -66,6 +66,7 @@ use crate::{
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
     together::{Joined, Seats},
+    tooling::Tooling,
     trash::Trash,
     versions::Versions,
     views::{Divided, Facing, Showing, Split},
@@ -282,6 +283,7 @@ pub struct Bench {
     pub filming: Filming,
     pub checking: Checking,
     pub testing: Testing,
+    pub tooling: Tooling,
     pub trash: Trash,
     pub files_worked_in: Vec<String>,
     pub chooses_once_open: Option<(PathBuf, Id)>,
@@ -388,6 +390,7 @@ impl Bench {
         Self {
             checking: Checking::default(),
             testing: Testing::default(),
+            tooling: Tooling::default(),
             trash: Trash::beside(&folders.upscalers),
             files_worked_in: Vec::new(),
             chooses_once_open: None,
@@ -475,9 +478,11 @@ impl Bench {
         self.kept_back = KeptBack::default();
         self.project = Opened::around(path);
         self.scripts.scripting = Some(Arc::new(stage.game.scripting()));
-        self.scripts.has_tests_in(
-            self.project.as_ref().map(Opened::tests),
-            stage.game.scripting(),
+        self.scripts.has_tests_and_tools_in(
+            self.project
+                .as_ref()
+                .map(|project| [project.tests(), project.tools()]),
+            &stage.game.scripting(),
         );
 
         if let Some(project) = &self.project

@@ -275,6 +275,7 @@ icons! {
     TurnLeft,
     TurnRight,
     Mirror,
+    Hammer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -995,6 +996,10 @@ impl Icon {
                 Arc([0, 0], 10, [200, 340]),
                 Line(&[[10, -10], [10, -4], [4, -4]]),
                 Frame([-6, 2], [6, 12], 2),
+            ],
+            Self::Hammer => &[
+                Loop(&[[-10, -12], [6, -12], [12, -6], [12, -2], [-10, -2]]),
+                Line(&[[-2, -2], [-2, 12]]),
             ],
             Self::Mirror => &[
                 Line(&[[0, -12], [0, 12]]),

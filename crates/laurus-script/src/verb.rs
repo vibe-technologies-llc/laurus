@@ -18,6 +18,7 @@ pub enum Takes {
     VectorOrEntity,
     Passed,
     Table,
+    Ids,
     Anything,
 }
 
@@ -176,6 +177,14 @@ pub enum Refusal {
     OnlyAsked { what: String },
     #[error("this is for a test of the game alone, and no script of the game may ask for it")]
     ForATestAlone,
+    #[error(
+        "this is for a tool of the project in the editor alone, and no script of the game may ask for it"
+    )]
+    ForAToolAlone,
+    #[error("nothing is edited yet: a tool reaches the scene only while it runs")]
+    NothingIsEdited,
+    #[error("a tool runs for at most {most} seconds")]
+    RanTooLong { most: u64 },
     #[error("what is claimed does not hold")]
     DidNotHold,
     #[error("no action is called {name}: there are {there_are}")]
@@ -245,6 +254,7 @@ impl fmt::Display for Takes {
             Self::VectorOrEntity => "a vector or an entity",
             Self::Passed => "text or a list of entities and layer names",
             Self::Table => "a table",
+            Self::Ids => "an id or a list of ids",
             Self::Anything => "anything",
         })
     }
@@ -380,6 +390,9 @@ impl Refusal {
             | Self::GaveOtherwise { .. }
             | Self::OnlyAsked { .. }
             | Self::ForATestAlone
+            | Self::ForAToolAlone
+            | Self::NothingIsEdited
+            | Self::RanTooLong { .. }
             | Self::DidNotHold => {
                 return None;
             }
@@ -458,7 +471,7 @@ impl fmt::Display for Verb {
 }
 
 impl Takes {
-    fn is_given(self, said: &Said) -> bool {
+    pub(crate) fn is_given(self, said: &Said) -> bool {
         match self {
             Self::Anything => true,
             Self::Flag => matches!(said, Said::Flag(_)),
@@ -474,6 +487,11 @@ impl Takes {
                 said => Self::Text.is_given(said),
             },
             Self::Table => matches!(said, Said::Table(_)),
+
+            Self::Ids => match said {
+                Said::List(list) => list.iter().all(|said| Self::Text.is_given(said)),
+                said => Self::Text.is_given(said),
+            },
 
             Self::Number => match said {
                 Said::Count(_) => true,

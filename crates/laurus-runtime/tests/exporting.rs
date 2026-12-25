@@ -452,6 +452,40 @@ fn tests_and_their_tapes_are_never_packed_and_what_else_lies_beside_them_is() {
 }
 
 #[test]
+fn tools_of_the_editor_and_what_they_use_among_them_are_never_packed() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::create_dir_all(project.join("tools/helps")).expect("a folder");
+
+    for (file, text) in [
+        ("tools/ring.rhai", "use \"helps/turns.rhai\";\n"),
+        ("tools/helps/turns.rhai", "fn turned() { 1 }"),
+        ("tools/arena.toml", SCENE),
+        ("tools.rhai", A_SCRIPT),
+    ] {
+        fs::write(project.join(file), text).expect("a file");
+    }
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack
+        .names()
+        .filter(|name| name.starts_with("tools"))
+        .collect();
+
+    assert_eq!(named, ["tools.rhai", "tools/arena.toml"]);
+}
+
+#[test]
 fn the_definitions_an_editor_reads_beside_the_scripts_are_never_packed() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);

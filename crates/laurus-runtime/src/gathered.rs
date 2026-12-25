@@ -27,6 +27,7 @@ use crate::{
         scripts::{How, looks_like_a_file, named_in_a_script, tables_named_in},
         tables::named_in_a_table,
     },
+    own_tools::is_of_a_tool,
     packs::{PACKS, is_a_pack, is_cooked},
     particles::picture_of_particles,
     pictured::Pictured,
@@ -849,6 +850,7 @@ impl Gathered {
         files_in(&opened.folder, but_not, 0, &mut found)?;
         found.retain(|path| !path.starts_with(opened.definitions()));
         found.retain(|path| !is_of_a_test(path, &opened.tests()));
+        found.retain(|path| !is_of_a_tool(path, &opened.tools()));
         found.retain(|path| !opened.is_of_its_program(path));
         found.sort();
 

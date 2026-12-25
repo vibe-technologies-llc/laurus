@@ -5,6 +5,7 @@ use laurus_scene::Registered;
 use crate::{
     handle::Handle,
     hook::Hook,
+    own_tools::a_tool_begun,
     scripting::{Scripting, hook_written, part_example},
     verb::Verb,
 };
@@ -13,10 +14,12 @@ const TITLE: &str = "What a script can reach";
 const OPENING: &str = "Everything a script of this laurus is called with, can call and can hold, written from the engine's own declarations by laurus scripting --reference. A script is the part script of an entity: me is that entity, the variables declared at the top with let are its own from call to call, and use \"other.rhai\"; takes the functions of another file.";
 const REFUSING: &str = "A verb refuses what is given of another kind than it takes, and everything at the top of a file, where nothing is played yet. A refusal is an error a script can catch with try and catch; one that is not caught switches the script off until its file is written again.";
 const OF_TESTS: &str = "A test is a script under tests in the project's folder, run by laurus test. Each of its functions that takes nothing and is not private is a case, played in the scene the variable scene names, or in the one the project opens with. A test looks at the game and changes it with all of the above, and has these beside. A script of the game that asks for one of them is refused.";
-const SECTIONS: [(&str, &str); 5] = [
+pub const OF_TOOLS: &str = "A tool is a script under tools in the project's folder, run in the editor by a person or an agent and never by a game. Its function tool() gives a table of its name, what it says and the rows it takes, each a table of name, kind (number, whole, text, flag, colour, one_of, entity or chosen), says, first, and least and most or of; its function runs(given) does it, given a table of what each row was set to. It reaches the scene as it is written by these, by the ids of entities, and by nothing else above but vectors, random() and print. One run is one deed: a change that is refused ends it, and then all is as it was.";
+const SECTIONS: [(&str, &str); 6] = [
     ("hooks", "What a script is called with"),
     ("verbs", "What a script can call"),
     ("tests", "What a test can call"),
+    ("tools", "What a tool of the editor can call"),
     ("handles", "What a script holds"),
     ("parts", "The parts of an entity"),
 ];
@@ -112,6 +115,10 @@ fn blocks_named(scripting: &Scripting, name: &str) -> Vec<Block> {
         verb_blocks(&mut blocks, name, &[verb]);
     }
 
+    for verb in scripting.of_tools.iter().filter(|verb| verb.name == name) {
+        verb_blocks(&mut blocks, name, &[verb]);
+    }
+
     if let Some(handle) = scripting.handle_named(name) {
         handle_blocks(&mut blocks, handle);
     }
@@ -136,7 +143,7 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
         ),
     ];
 
-    let [hooks, verbs, tests, handles, parts] = SECTIONS;
+    let [hooks, verbs, tests, tools, handles, parts] = SECTIONS;
 
     blocks.push(heading(2, hooks.0, hooks.1));
 
@@ -163,6 +170,14 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
     blocks.push(Block::Words(OF_TESTS.to_owned()));
 
     for verb in &scripting.of_tests {
+        verb_blocks(&mut blocks, verb.name, &[verb]);
+    }
+
+    blocks.push(heading(2, tools.0, tools.1));
+    blocks.push(Block::Words(OF_TOOLS.to_owned()));
+    blocks.push(Block::Code(a_tool_begun("Ring")));
+
+    for verb in &scripting.of_tools {
         verb_blocks(&mut blocks, verb.name, &[verb]);
     }
 

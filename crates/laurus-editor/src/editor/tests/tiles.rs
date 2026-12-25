@@ -407,7 +407,7 @@ fn a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_
     driven.drag(from, to);
 
     let marked = driven.tilemap().kinds;
-    let undone = driven.document().can_undo();
+    let undone = driven.document().can_undo().map(str::to_owned);
 
     driven.lays_from([0, 1], [3, 1]);
 
@@ -420,7 +420,7 @@ fn a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_
 
     assert_eq!(begun, "kind\n");
     assert_eq!(marked, "kind 1:e+s+w 2:n+e+se+s+w+nw\n");
-    assert_eq!(undone, Some("mark tiles"));
+    assert_eq!(undone.as_deref(), Some("mark tiles"));
     assert_eq!(painted, "1 1 2 .\n2 2 2 1\n2 . . 2\n");
     assert_eq!(filled, "1 1 2 .\n2 2 2 1\n2 2 2 2\n");
 }
@@ -441,13 +441,13 @@ fn a_kind_is_said_to_join_another_while_its_sides_are_marked_and_undone_as_one_d
     driven.click_on("+kind");
 
     let joined = driven.tilemap().kinds;
-    let undone = driven.document().can_undo();
+    let undone = driven.document().can_undo().map(str::to_owned);
 
     driven.click_on("+kind");
 
     assert_eq!(apart, "kind\nkind-2\n");
     assert_eq!(joined, "kind\nkind-2 +kind\n");
-    assert_eq!(undone, Some("join kinds of tile"));
+    assert_eq!(undone.as_deref(), Some("join kinds of tile"));
     assert_eq!(driven.tilemap().kinds, apart);
 }
 
@@ -465,7 +465,7 @@ fn a_feel_laid_by_a_click_or_a_drag_over_the_palette_is_written_as_text_and_undo
     driven.frame(&[]);
 
     let sloped = driven.tilemap().feels;
-    let undone = driven.document().can_undo();
+    let undone = driven.document().can_undo().map(str::to_owned);
 
     driven.click_on("Lay open");
     driven.drag(
@@ -485,7 +485,7 @@ fn a_feel_laid_by_a_click_or_a_drag_over_the_palette_is_written_as_text_and_undo
     driven.frame(&[]);
 
     assert_eq!(sloped, format!("{begun}slope 0 0.5 1\n"));
-    assert_eq!(undone, Some("say how tiles feel"));
+    assert_eq!(undone.as_deref(), Some("say how tiles feel"));
     assert_eq!(opened, "slope 0.2 0.7 3\nslope 0 0.5 1\nopen 5-7\n");
     assert_eq!(undone_once, sloped);
     assert_eq!(driven.tilemap().feels, begun);
@@ -552,7 +552,7 @@ fn a_kind_renamed_or_taken_out_in_the_palette_leaves_every_tile_feeling_as_it_di
     driven.frame(&[]);
 
     let renamed = driven.tilemap();
-    let deed = driven.document().can_undo();
+    let deed = driven.document().can_undo().map(str::to_owned);
 
     driven.press_with_control(Key::KeyZ);
 
@@ -569,7 +569,7 @@ fn a_kind_renamed_or_taken_out_in_the_palette_leaves_every_tile_feeling_as_it_di
 
     assert_eq!(renamed.kinds, "boards 4 5 6\n");
     assert_eq!(renamed.feels, "platform boards\nopen 5\n");
-    assert_eq!(deed, Some("rename a kind of tile"));
+    assert_eq!(deed.as_deref(), Some("rename a kind of tile"));
     assert_eq!([&*undone.kinds, &*undone.feels], [kinds, begun]);
     assert_eq!(
         [&*taken_out.kinds, &*taken_out.feels],

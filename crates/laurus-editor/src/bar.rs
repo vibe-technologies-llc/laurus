@@ -9,15 +9,16 @@ use crate::{
     bench::{Ask, Bench},
     commands::{
         CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, Command, EXPORT, GOES_BACK,
-        HOLD_STILL, LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE, ONE_MORE_JOINS, OPEN,
-        OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS, SAVE, SAVE_AS,
-        SETTINGS, SHARED_VALUES, UNDO,
+        HOLD_STILL, LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE, NEW_TOOL,
+        ONE_MORE_JOINS, OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS,
+        SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, UNDO,
     },
     decorations,
     dock::{
         Pane,
         workspaces::{Docks, Workspace},
     },
+    document::Document,
     glyph::Icon,
     look,
     panels::{git::letter_of, tree::chosen_menu},
@@ -308,21 +309,59 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
 fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
     ui.menu_button("Edit", |ui| {
         let document = bench.document.as_ref();
-        let can_undo = document.and_then(|document| document.can_undo());
-        let can_redo = document.and_then(|document| document.can_redo());
         let said = |does: &str, what: Option<&str>| match what {
             Some(what) => format!("{does} {what}"),
             None => does.to_owned(),
         };
 
-        UNDO.offered_as(ui, bench, &said("Undo", can_undo));
-        REDO.offered_as(ui, bench, &said("Redo", can_redo));
+        let undo = said("Undo", document.and_then(Document::can_undo));
+        let redo = said("Redo", document.and_then(Document::can_redo));
+
+        UNDO.offered_as(ui, bench, &undo);
+        REDO.offered_as(ui, bench, &redo);
         ui.separator();
         chosen_menu(ui, bench);
         ui.separator();
         CUT_INTO_REGIONS.offered(ui, bench);
+
+        if bench.project.is_some() && bench.document.is_some() {
+            look::icon_submenu(ui, Icon::Hammer, "Tools of the project", |ui| {
+                tools_of_its_own(ui, bench);
+            });
+        }
+
         ui.separator();
         SETTINGS.offered(ui, bench);
+    });
+}
+
+fn tools_of_its_own(ui: &mut Ui, bench: &mut Bench) {
+    look::long_menu(ui, |ui| {
+        let tools = bench.tooling.tools();
+
+        for (_, tool) in tools.usable() {
+            let about = &tool.about;
+            let said = if about.asks_for_anything() {
+                format!("{}…", about.name)
+            } else {
+                about.name.clone()
+            };
+            let response = ui.add(Button::new((Icon::Hammer.atom(), said)));
+
+            if response.clicked() {
+                bench.asks_for_a_tool(&about.name);
+            }
+
+            if !about.says.is_empty() {
+                response.on_hover_text(&about.says);
+            }
+        }
+
+        if tools.usable().next().is_some() {
+            ui.separator();
+        }
+
+        NEW_TOOL.offered(ui, bench);
     });
 }
 

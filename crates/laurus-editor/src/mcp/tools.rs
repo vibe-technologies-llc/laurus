@@ -3,7 +3,7 @@ use std::{fmt::Write as _, time::Duration};
 use laurus_platform::Size;
 use laurus_render::Aspect;
 use laurus_runtime::{Game, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, cooked_ahead};
-use laurus_script::{Hook, faults_of, files_used_by, hook_written};
+use laurus_script::{Hook, OF_TOOLS, a_tool_begun, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 
@@ -78,7 +78,8 @@ const TITLE_OF_AN_ANCHOR: &str = "<a id=";
 const HOOKS: &str = "hooks";
 const VERBS: &str = "verbs";
 const HANDLES: &str = "handles";
-const SECTIONS: [&str; 4] = [HOOKS, VERBS, HANDLES, PARTS];
+const TOOLS_OF_ITS_OWN: &str = "tools";
+const SECTIONS: [&str; 5] = [HOOKS, VERBS, HANDLES, PARTS, TOOLS_OF_ITS_OWN];
 
 const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 4] = {
     let mut names = [OnShow::Navigation.name(); Aspect::ALL.len() + 4];
@@ -182,7 +183,7 @@ pub const TOOLS: [Tool; 18] = [
     Tool {
         name: "read_project",
         title: "Read the project",
-        says: "Start here. Says the project's name, the scene it opens, its files by kind, the values its materials share, and which scenes are open with changes not saved.",
+        says: "Start here. Says the project's name, the scene it opens, its files by kind, the values its materials share, the tools it has of its own with what each takes, which change_scene runs, and which scenes are open with changes not saved.",
         takes: &[
             Takes::may(KIND, Kind::OneOf(&KINDS), "Only files of this kind."),
             THE_CONTAINED,
@@ -522,11 +523,11 @@ pub const TOOLS: [Tool; 18] = [
     Tool {
         name: "scripting_reference",
         title: "Read what scripts can do",
-        says: "Says what scripts, which are written in rhai, can use. With no topic it lists the names; hooks, verbs, handles or parts says what each of them does in a line, and one name says all about it with an example.",
+        says: "Says what scripts, which are written in rhai, can use. With no topic it lists the names; hooks, verbs, handles or parts says what each of them does in a line, tools how a tool of the project's own is written, which read_project lists and change_scene runs, and one name says all about it with an example.",
         takes: &[Takes::may(
             TOPIC,
             Kind::Text,
-            "hooks, verbs, handles, parts, or one name of any of them.",
+            "hooks, verbs, handles, parts, tools, or one name of any of them.",
         )],
         effect: Effect::Reads,
         does: scripting_reference,
@@ -652,9 +653,9 @@ fn describe_parts(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer
     }
 }
 
-fn change_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+fn change_scene(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     with_the_scene(held, given, |held, open| {
-        let mut told = changing::changes(held, open, &given.each(CHANGES))?;
+        let mut told = changing::changes((held, halt), open, &given.each(CHANGES))?;
 
         told[SCENE] = telling::unsaved(open);
 
@@ -685,12 +686,13 @@ fn set_down(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
 
 fn undo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     with_the_scene(held, given, |_, open| {
-        let undone = open
-            .document
-            .can_undo()
-            .ok_or_else(|| Refusal::NothingToUndo {
-                scene: open.scene.clone(),
-            })?;
+        let undone =
+            open.document
+                .can_undo()
+                .map(str::to_owned)
+                .ok_or_else(|| Refusal::NothingToUndo {
+                    scene: open.scene.clone(),
+                })?;
 
         open.document.undo();
 
@@ -700,12 +702,13 @@ fn undo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
 
 fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     with_the_scene(held, given, |_, open| {
-        let redone = open
-            .document
-            .can_redo()
-            .ok_or_else(|| Refusal::NothingToRedo {
-                scene: open.scene.clone(),
-            })?;
+        let redone =
+            open.document
+                .can_redo()
+                .map(str::to_owned)
+                .ok_or_else(|| Refusal::NothingToRedo {
+                    scene: open.scene.clone(),
+                })?;
 
         open.document.redo();
 
@@ -875,7 +878,7 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     with_the_scene(held, given, |held, open| {
         let tried = given
             .has(CHANGES)
-            .then(|| changing::tried(held, open, &given.each(CHANGES)))
+            .then(|| changing::tried((held, halt), open, &given.each(CHANGES)))
             .transpose()?;
         let play = Play {
             lasts: Duration::from_secs_f64(lasts),
@@ -903,7 +906,7 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
 
 fn check_script(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     let text = match (given.says(FILE), given.says(TEXT)) {
-        (Some(file), None) => text_of(&held.file(file, FileKind::Script)?.1)?,
+        (Some(file), None) => text_of(&held.ground().file(file, FileKind::Script)?.1)?,
         (None, Some(text)) => text.to_owned(),
         _ => return Err(Refusal::NothingToCheck),
     };
@@ -930,7 +933,10 @@ fn check_script(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> 
 }
 
 fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
-    let asked_of = given.says(FILE).map(|file| held.inside(file)).transpose()?;
+    let asked_of = given
+        .says(FILE)
+        .map(|file| held.ground().inside(file))
+        .transpose()?;
     let uses = Uses::of(&held.project.folder, &held.folders)?;
 
     let mut told = match asked_of {
@@ -999,6 +1005,7 @@ fn scripting_reference(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<A
     let hooks = || scripting.hooks.iter().map(|hook| hook.name());
     let handles = || scripting.handles.iter().map(|handle| handle.name);
     let parts = || scripting.parts.iter().map(|part| part.name);
+    let of_tools = || scripting.of_tools.iter().map(|verb| verb.name);
 
     let Some(topic) = given.says(TOPIC) else {
         return Ok(json!({
@@ -1006,9 +1013,16 @@ fn scripting_reference(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<A
             VERBS: scripting.verb_names(),
             HANDLES: Vec::from_iter(handles()),
             PARTS: Vec::from_iter(parts()),
+            TOOLS_OF_ITS_OWN: Vec::from_iter(of_tools()),
         })
         .into());
     };
+
+    let mut said = String::new();
+
+    if topic == TOOLS_OF_ITS_OWN {
+        writeln!(said, "{OF_TOOLS}\n\n{}", a_tool_begun("Ring")).ok();
+    }
 
     let lines: Vec<(String, &str)> = match topic {
         HOOKS => scripting
@@ -1031,12 +1045,15 @@ fn scripting_reference(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<A
             .iter()
             .map(|part| (part.name.to_owned(), part.says))
             .collect(),
+        TOOLS_OF_ITS_OWN => scripting
+            .of_tools
+            .iter()
+            .map(|verb| (verb.signature().to_string(), verb.says))
+            .collect(),
         _ => Vec::new(),
     };
 
     if !lines.is_empty() {
-        let mut said = String::new();
-
         for (written, says) in lines {
             writeln!(said, "{written}: {says}").ok();
         }
@@ -1055,7 +1072,8 @@ fn scripting_reference(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<A
                     .chain(hooks())
                     .chain(scripting.verb_names())
                     .chain(handles())
-                    .chain(parts()),
+                    .chain(parts())
+                    .chain(of_tools()),
             ),
         })?
         .lines()

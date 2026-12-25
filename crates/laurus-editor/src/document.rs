@@ -13,6 +13,7 @@ mod to_a_model;
 mod to_an_effect;
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
@@ -72,6 +73,7 @@ const MOST_DEEDS: usize = 1000;
 const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
 const MOST_ENTITIES_REMEMBERED: usize = 1 << 18;
 const TAKES_UP_WHAT_IS_WRITTEN: &str = "take up what was written elsewhere";
+const FIRST_TURN: u32 = 2;
 const SEVERAL_THINGS: &str = "several things at once";
 const WRITTEN_A_METRE: f64 = 1e4;
 const WRITTEN_A_DEGREE: f64 = 1e3;
@@ -101,10 +103,13 @@ pub enum Placed {
     AsWritten,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Reached(BTreeMap<String, u32>);
+
 #[derive(Clone, Debug, PartialEq)]
 struct Deed {
     number: u64,
-    named: &'static str,
+    named: Cow<'static, str>,
     entities: Entities,
     strays: Entities,
     called: Vec<[Id; 2]>,
@@ -806,12 +811,12 @@ impl Document {
         self.pictures.take_what_was_drawn()
     }
 
-    pub fn can_undo(&self) -> Option<&'static str> {
-        self.done.back().map(|deed| deed.named)
+    pub fn can_undo(&self) -> Option<&str> {
+        self.done.back().map(|deed| deed.named.as_ref())
     }
 
-    pub fn can_redo(&self) -> Option<&'static str> {
-        self.undone.last().map(|deed| deed.named)
+    pub fn can_redo(&self) -> Option<&str> {
+        self.undone.last().map(|deed| deed.named.as_ref())
     }
 
     pub fn packs(&self) -> &[String] {
@@ -1081,7 +1086,7 @@ impl Document {
         let one = gathered.next().map(|first| {
             gathered.fold(first, |mut one, deed| {
                 if one.named != deed.named {
-                    one.named = SEVERAL_THINGS;
+                    one.named = SEVERAL_THINGS.into();
                 }
 
                 one.is_from_the_game &= deed.is_from_the_game;
@@ -1104,6 +1109,20 @@ impl Document {
         }
 
         went
+    }
+
+    pub fn last_deed(&self) -> Option<u64> {
+        self.done.back().map(|deed| deed.number)
+    }
+
+    pub fn how_many_deeds(&self) -> usize {
+        self.done.len()
+    }
+
+    pub fn calls_the_deeds_since(&mut self, before: usize, name: &str) {
+        for deed in self.done.iter_mut().skip(before) {
+            deed.named = name.to_owned().into();
+        }
     }
 
     fn forgets_what_was_undone(&mut self) {
@@ -1135,7 +1154,7 @@ impl Document {
         } else {
             let mut deed = Deed {
                 number,
-                named,
+                named: named.into(),
                 entities: difference.entities,
                 strays: difference.strays,
                 called: difference.called,
@@ -1837,6 +1856,10 @@ impl Document {
         unused_in(&self.scene, &BTreeSet::new(), like)
     }
 
+    pub fn unused_past(&self, like: &str, reached: &mut Reached) -> Option<Id> {
+        unused_past(&self.scene, &BTreeSet::new(), like, reached)
+    }
+
     pub fn add(&mut self, like: &str, written: Written, among: &Among) -> Option<Id> {
         let id = self.unused(like)?;
         let under = written.parent.clone();
@@ -2023,18 +2046,19 @@ impl Document {
     ) -> BTreeSet<Id> {
         let mut called: BTreeMap<Id, Id> = BTreeMap::new();
         let mut taken = BTreeSet::new();
+        let mut reached = Reached::default();
 
         for id in entities.keys() {
             let inside = id
                 .around()
                 .find_map(|around| id.moved(&around, called.get(&around)?));
-            let own = || {
+            let mut own = || {
                 let flat = id.as_str().rsplit('/').next().unwrap_or(id.as_str());
 
-                unused_in(&self.scene, &taken, flat)
+                unused_past(&self.scene, &taken, flat, &mut reached)
             };
 
-            if let Some(new) = inside.or_else(own) {
+            if let Some(new) = inside.or_else(&mut own) {
                 taken.insert(new.clone());
                 called.insert(id.clone(), new);
             }
@@ -2608,6 +2632,15 @@ pub fn called_after(file: &str) -> String {
 }
 
 fn unused_in(scene: &Scene, taken: &BTreeSet<Id>, like: &str) -> Option<Id> {
+    unused_past(scene, taken, like, &mut Reached::default())
+}
+
+fn unused_past(
+    scene: &Scene,
+    taken: &BTreeSet<Id>,
+    like: &str,
+    Reached(reached): &mut Reached,
+) -> Option<Id> {
     let stem = match like.rsplit_once('-') {
         Some((stem, turn)) if !stem.is_empty() && turn.parse::<u32>().is_ok() => stem,
         _ => like,
@@ -2622,9 +2655,14 @@ fn unused_in(scene: &Scene, taken: &BTreeSet<Id>, like: &str) -> Option<Id> {
         return Some(id);
     }
 
-    (2..=u32::MAX)
-        .map_while(|turn| Id::new(&format!("{stem}-{turn}")))
-        .find(is_free)
+    let from = reached.get(stem).copied().unwrap_or(FIRST_TURN);
+    let (turn, id) = (from..=u32::MAX)
+        .map_while(|turn| Some((turn, Id::new(&format!("{stem}-{turn}"))?)))
+        .find(|(_, id)| is_free(id))?;
+
+    reached.insert(stem.to_owned(), turn);
+
+    Some(id)
 }
 
 #[cfg(test)]

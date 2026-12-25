@@ -9,6 +9,8 @@ use std::{
 use laurus_asset::{AmissInRules, Field};
 use laurus_scene::Id;
 
+use crate::own_tools::Unusable;
+
 const BETWEEN_CAUSES: &str = ": ";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,6 +62,10 @@ pub enum Unread {
     },
     #[error("{fault}")]
     Script { fault: laurus_script::Wrong },
+    #[error(transparent)]
+    ToolScript { source: laurus_script::Error },
+    #[error(transparent)]
+    Tool { source: Unusable },
     #[error(transparent)]
     Code { source: laurus_shader::Error },
     #[error(transparent)]

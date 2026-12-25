@@ -133,7 +133,8 @@ stable.
 - **Nothing goes undescribed**: every verb has `says` and `example`
   (`every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example`,
   `the_description_lists_every_verb_the_runtime_registers`).
-- Test-only verbs are described apart (`of_tests`, `game-tests.md`) and refused to other scripts.
+- Test-only verbs are described apart (`of_tests`, `game-tests.md`) and refused to other scripts, and so are those of a
+  project's own tools of the editor (`of_tools`, `tools.md`).
 - Every example is run in a small world (`every_example_runs_in_a_small_world`, `part_example`).
 - Functions given to handles and declared `Member`s must match both ways
   (`every_function_given_to_a_handle_is_declared_and_every_one_declared_is_given`, via `tongue::engine`).

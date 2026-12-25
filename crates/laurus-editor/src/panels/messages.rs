@@ -3,6 +3,7 @@ use tracing::Level;
 
 use crate::{
     aloud,
+    bench::Ask,
     glyph::Icon,
     log::{Message, Messages},
     look::{self, Marked},
@@ -10,6 +11,7 @@ use crate::{
 
 pub const CLEARS: &str = "Clear the messages";
 pub const COPIES: &str = "Copy this message";
+pub const OPENS_THE_SCRIPT: &str = "Open the script where it says";
 const ROOM_FOR_ONE_ROW: f32 = 480.0;
 const SEARCH: f32 = 220.0;
 
@@ -131,7 +133,7 @@ impl Told {
         look::rule(ui);
     }
 
-    pub fn show(&mut self, ui: &mut Ui, messages: &Messages) {
+    pub fn show(&mut self, ui: &mut Ui, messages: &Messages, asks: &mut Vec<Ask>) {
         let is_empty = messages.count() == 0;
         let sought = self.sought.trim().to_lowercase();
 
@@ -178,14 +180,14 @@ impl Told {
             .show_rows(ui, look::ROW, shown.len(), |ui, rows| {
                 for at in &shown[rows] {
                     for message in messages.among(*at..*at + 1) {
-                        ui.push_id(at, |ui| row(ui, &message));
+                        ui.push_id(at, |ui| row(ui, &message, asks));
                     }
                 }
             });
     }
 }
 
-fn row(ui: &mut Ui, message: &Message) {
+fn row(ui: &mut Ui, message: &Message, asks: &mut Vec<Ask>) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::ROW), Sense::hover());
     let is_pointed_at = ui.rect_contains_pointer(rect);
@@ -208,9 +210,15 @@ fn row(ui: &mut Ui, message: &Message) {
         tone(message.level),
     );
 
+    let opens = message
+        .spot
+        .as_ref()
+        .map(|spot| (spot, copies.translate(vec2(-copies.width(), 0.0))));
+    let ends_at = opens.as_ref().map_or(copies, |(_, opens)| *opens).left();
+
     let mut words = within
         .with_min_x(within.left() + look::ICON + look::PAD)
-        .with_max_x(copies.left() - look::SMALL);
+        .with_max_x(ends_at - look::SMALL);
 
     if message.times > 1 {
         let times = format!("×{}", message.times);
@@ -235,5 +243,16 @@ fn row(ui: &mut Ui, message: &Message) {
         .clicked()
     {
         ui.ctx().copy_text(message.said.clone());
+    }
+
+    if let Some((spot, opens)) = opens
+        && look::icon_seen_when(ui, opens, (Icon::Script, OPENS_THE_SCRIPT), is_pointed_at)
+            .on_hover_text(OPENS_THE_SCRIPT)
+            .clicked()
+    {
+        asks.push(Ask::GoToLine {
+            path: spot.path.clone(),
+            line: spot.line,
+        });
     }
 }

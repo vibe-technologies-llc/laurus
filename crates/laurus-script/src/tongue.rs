@@ -12,6 +12,7 @@ use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 
 use crate::{
     halting::Halting,
+    own_tools::are_for_tools_alone,
     said::Said,
     trials::are_for_tests_alone,
     used::USE,
@@ -689,6 +690,7 @@ pub fn engine<'a>(
     entities_are_known(&mut engine, host);
     what_is_taken_is_heard_of(&mut engine, taken);
     are_for_tests_alone(&mut engine);
+    are_for_tools_alone(&mut engine);
 
     for verb in verbs {
         a_verb_is_known(&mut engine, host, *verb);

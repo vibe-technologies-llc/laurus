@@ -272,6 +272,10 @@ impl Program {
         &self.tree
     }
 
+    pub const fn uses_others(&self) -> bool {
+        self.made_of.len() > 1
+    }
+
     pub fn functions_of(&self, file: &str) -> impl Iterator<Item = ScriptFnMetadata<'_>> {
         self.made_of
             .iter()

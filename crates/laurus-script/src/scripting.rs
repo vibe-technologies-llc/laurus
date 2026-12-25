@@ -5,6 +5,7 @@ use laurus_scene::{Field, Kind, Registered, Registry};
 use crate::{
     handle::{HANDLES, Handle, Member, Way},
     hook::Hook,
+    own_tools::VERBS_OF_TOOLS,
     tongue::reached,
     trials::VERBS_OF_TESTS,
     verb::{Gives, Takes, Verb},
@@ -15,6 +16,7 @@ pub struct Scripting {
     pub hooks: Vec<Hook>,
     pub verbs: Vec<Verb>,
     pub of_tests: Vec<Verb>,
+    pub of_tools: Vec<Verb>,
     pub handles: Vec<Handle>,
     pub parts: Vec<Registered>,
 }
@@ -31,6 +33,7 @@ impl Scripting {
             hooks: Hook::ALL.to_vec(),
             verbs: verbs.to_vec(),
             of_tests: VERBS_OF_TESTS.to_vec(),
+            of_tools: VERBS_OF_TOOLS.to_vec(),
             handles: HANDLES.to_vec(),
             parts: registry.parts().copied().collect(),
         }
@@ -222,6 +225,12 @@ impl fmt::Display for Scripting {
         writeln!(formatter, "\nand in a test of the game alone")?;
 
         for verb in &self.of_tests {
+            writeln!(formatter, "  {}\n      {}", verb.signature(), verb.says)?;
+        }
+
+        writeln!(formatter, "\nand in a tool of the editor alone")?;
+
+        for verb in &self.of_tools {
             writeln!(formatter, "  {}\n      {}", verb.signature(), verb.says)?;
         }
 
