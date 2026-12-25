@@ -68,6 +68,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **A held brush is led by arrows, Space being the stroke** (`panels/guided.rs`), through the pointer's own stroke
   (`Walked`). A ramp is Space at each end, not held. A brush led by keys is never out of sight; the pointer leads again once it moves. Work
   that goes on with Space up says `waits`, which keeps Escape for it (`rooms.md`).
+- The list of deeds is arrows, Page Up, Page Down, Home, End, Enter and Escape, each row told done or undone; places of the
+  eye are arrows, Enter to go, F2 to rename, Delete to remove. Ctrl+Enter in the tree's search chooses all found.
 - Ctrl+F5 holds the game that plays or lets it go, Ctrl+Shift+F5 leads it on by a step, in or out of the game; the buttons
   beside Play and the palette say the same. What a script keeps is told row by row in the inspector.
 - The run looked back on is a slider in the view that says the moment and what happened there: arrows go by steps, with Shift

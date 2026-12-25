@@ -111,6 +111,12 @@ pub enum Ask {
     Settings,
     SettingsAt(Section),
     Palette,
+    Deeds,
+    Places,
+    KeepPlace,
+    GoToPlace(String),
+    GoToPlaceUnder(u8),
+    KeepPlaceUnder(u8),
     TurnTo(Workspace),
     Show(Pane),
     ShowHere(Pane),
@@ -1728,6 +1734,16 @@ impl Bench {
 
     pub fn tried<T>(&self, done: Result<T>) -> Option<T> {
         done.inspect_err(|error| self.messages.complain(error)).ok()
+    }
+
+    pub fn goes_back_to(&mut self, deeds_done: usize) {
+        if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
+        if let Some(document) = &mut self.document {
+            document.goes_to(deeds_done);
+        }
     }
 
     pub fn delete_the_chosen(&mut self) {

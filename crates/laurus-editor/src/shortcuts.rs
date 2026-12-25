@@ -12,6 +12,7 @@ use crate::{
     dock::workspaces::Workspace,
     document::Toward,
     handles::Tool,
+    memory::PLACE_KEYS,
     outlining::removes_the_chosen_corner,
     panels::{rooms, shaping as brushes, tiling as tiles},
     settings::TOOLS,
@@ -20,7 +21,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 9] = [
+pub const HELD: [(&str, &[Does]); 10] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -69,6 +70,13 @@ pub const HELD: [(&str, &[Does]); 9] = [
             ),
             ("Go back to where the game stands", "Ctrl+Shift+F8"),
             ("Give the keys to the next player", "F4"),
+        ],
+    ),
+    (
+        "Places of the eye",
+        &[
+            ("Go to the place kept under a number", "Alt+1 to 9"),
+            ("Keep this place under a number", "Alt+Shift+1 to 9"),
         ],
     ),
     (
@@ -322,6 +330,18 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     const TURNED_TO: [Pressed; Workspace::ALL.len()] =
         [Pressed::Num1, Pressed::Num2, Pressed::Num3, Pressed::Num4];
 
+    const UNDER_A_NUMBER: [Pressed; PLACE_KEYS as usize] = [
+        Pressed::Num1,
+        Pressed::Num2,
+        Pressed::Num3,
+        Pressed::Num4,
+        Pressed::Num5,
+        Pressed::Num6,
+        Pressed::Num7,
+        Pressed::Num8,
+        Pressed::Num9,
+    ];
+
     let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
 
     if SEARCHES_IN_SCRIPTS.is_possible(bench)
@@ -386,6 +406,20 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     if types {
         return;
+    }
+
+    for (key, number) in UNDER_A_NUMBER.into_iter().zip(1..) {
+        if bench.document.is_none() {
+            break;
+        }
+
+        if pressed(Modifiers::ALT.plus(Modifiers::SHIFT), key) {
+            bench.asks.push(Ask::KeepPlaceUnder(number));
+        }
+
+        if pressed(Modifiers::ALT, key) {
+            bench.asks.push(Ask::GoToPlaceUnder(number));
+        }
     }
 
     for (held, key) in REDOES {

@@ -29,6 +29,8 @@ mod curves;
 #[cfg(target_os = "linux")]
 mod decorations;
 #[cfg(target_os = "linux")]
+mod deeds;
+#[cfg(target_os = "linux")]
 mod deleting;
 #[cfg(all(test, target_os = "linux"))]
 mod device;
@@ -110,7 +112,11 @@ mod picture;
 mod pictured;
 #[cfg(target_os = "linux")]
 mod placed;
+#[cfg(target_os = "linux")]
+mod places;
 mod played;
+#[cfg(target_os = "linux")]
+mod popup;
 #[cfg(target_os = "linux")]
 mod portraying;
 

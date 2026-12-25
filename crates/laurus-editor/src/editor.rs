@@ -27,6 +27,7 @@ use crate::{
     bench::{Ask, Bench, Offered},
     bringing::{Dropped, NotTaken, refused},
     camera::{as_a_view_of, rounded, stood_and_seen},
+    deeds::Deeds,
     deleting::NamedBy,
     dialog::{Answer, Beginning, Dialog},
     dock::{
@@ -50,7 +51,7 @@ use crate::{
     log::Messages,
     look,
     looking_back::{Whither, frame_for},
-    memory::Memory,
+    memory::{Memory, Standpoint, Vantage},
     palette::Palette,
     panels::{
         graph::shown_as,
@@ -61,6 +62,7 @@ use crate::{
     },
     passed::Passed,
     placed::{GoesInto, Stood},
+    places::Places,
     played::{Under, asked_of_it, told_under_the_view},
     portraying::Portraying,
     profiling::recording,
@@ -82,6 +84,8 @@ mod modding;
 const RECORDING_AT_FIRST: &str = "recording.json";
 const SEEN_BY_THE_GAME_NOTHING_IS_FRAMED: &str =
     "The game's own eye is looked through, so nothing is framed until the game is held";
+const SEEN_BY_THE_GAME_NO_PLACE: &str =
+    "The game's own eye is looked through, so no place is kept or gone to until the game is held";
 const ACROSS_A_CELL_AT_FIRST: f64 = 100.0;
 const SEEN_FROM_AT_FIRST: f64 = 150.0;
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
@@ -105,6 +109,8 @@ pub struct Editor {
     face: Face,
     pub(crate) docks: Docks,
     palette: Palette,
+    deeds: Deeds,
+    places: Places,
     panels: Panels,
     bench: Bench,
     memory: Memory,
@@ -146,6 +152,8 @@ impl Editor {
             face: Face::default(),
             docks: Docks::default(),
             palette: Palette::default(),
+            deeds: Deeds::default(),
+            places: Places::default(),
             panels: Panels::default(),
             bench: Bench::new(messages, folders),
             memory: Memory::default(),
@@ -1370,6 +1378,23 @@ impl Editor {
             Ask::Settings => self.settings.open = true,
             Ask::SettingsAt(section) => self.settings.opens_at(section),
             Ask::Palette => self.palette.opens(&self.bench),
+            Ask::Deeds => self.deeds.opens(&self.bench),
+            Ask::Places => self.places.opens(),
+            Ask::KeepPlace => self.asks_what_the_place_is_called(stage),
+            Ask::KeepPlaceUnder(key) => self.keeps_the_place_under(key, stage),
+
+            Ask::GoToPlace(name) => {
+                self.goes_to_a_place(stage, |vantage| vantage.name == name, &name)
+            }
+
+            Ask::GoToPlaceUnder(key) => {
+                self.goes_to_a_place(
+                    stage,
+                    |vantage| vantage.key == Some(key),
+                    &format!("Alt+{key}"),
+                );
+            }
+
             Ask::PanesPutBack => self.docks.puts_back(),
             Ask::TurnTo(workspace) => self.docks.turns_to(workspace),
             Ask::Show(pane) => self.brings_up = Some(pane),
@@ -2435,6 +2460,94 @@ impl Editor {
         }
     }
 
+    fn standpoint_to_keep_or_go_to(
+        &self,
+        stage: Option<(&mut Stage, View)>,
+    ) -> Option<(Standpoint, View)> {
+        if self.bench.plays && !self.sees_by_its_own_eye() {
+            self.bench
+                .messages
+                .say(Level::INFO, SEEN_BY_THE_GAME_NO_PLACE.to_owned());
+
+            return None;
+        }
+
+        let (_, view) = stage?;
+
+        self.bench.document.as_ref()?;
+
+        Some((self.panels.viewport.standpoint(&view, &self.bench), view))
+    }
+
+    fn asks_what_the_place_is_called(&mut self, stage: Option<(&mut Stage, View)>) {
+        if let Some((stands, _)) = self.standpoint_to_keep_or_go_to(stage) {
+            self.dialog = Some(Dialog::KeepPlace {
+                typed: String::new(),
+                stands,
+            });
+        }
+    }
+
+    fn keeps_a_place(&mut self, name: &str, stands: Standpoint) {
+        let Some(document) = &self.bench.document else {
+            return;
+        };
+
+        match self.memory.keeps_a_place(document.path(), name, stands) {
+            Ok(()) => {
+                self.bench.tried(self.memory.keep());
+            }
+
+            Err(unkept) => self.bench.messages.say(Level::WARN, unkept.to_string()),
+        }
+    }
+
+    fn keeps_the_place_under(&mut self, key: u8, stage: Option<(&mut Stage, View)>) {
+        let Some((stands, _)) = self.standpoint_to_keep_or_go_to(stage) else {
+            return;
+        };
+        let Some(document) = &self.bench.document else {
+            return;
+        };
+
+        match self.memory.keeps_under(document.path(), key, stands) {
+            Ok(name) => {
+                self.bench.tried(self.memory.keep());
+                self.bench
+                    .messages
+                    .say(Level::INFO, format!("{name} is kept under Alt+{key}"));
+            }
+
+            Err(unkept) => self.bench.messages.say(Level::WARN, unkept.to_string()),
+        }
+    }
+
+    fn goes_to_a_place(
+        &mut self,
+        stage: Option<(&mut Stage, View)>,
+        is_meant: impl Fn(&Vantage) -> bool,
+        said: &str,
+    ) {
+        let Some((_, view)) = self.standpoint_to_keep_or_go_to(stage) else {
+            return;
+        };
+        let Some(document) = &self.bench.document else {
+            return;
+        };
+        let held = self.memory.vantages(document.path());
+        let Some(vantage) = held.iter().find(|vantage| is_meant(vantage)) else {
+            self.bench
+                .messages
+                .say(Level::INFO, format!("No place is kept as {said}"));
+
+            return;
+        };
+
+        self.panels
+            .viewport
+            .goes_to_a_standpoint(vantage.stands, &view, &mut self.bench);
+    }
+
     fn adds_a_view(&mut self, view: &View) {
         let (stands, seen) = stood_and_seen(view);
         let place = Place {
@@ -2486,6 +2599,7 @@ impl Editor {
             Answer::TheGameIs(sought) => self.is_told_where_the_game_is(sought),
             Answer::PacksTheMod(word) => self.packs_the_mod_into(&word),
             Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
+            Answer::KeepsAPlace { name, stands } => self.keeps_a_place(&name, stands),
             Answer::Records(word) => self.saves_the_recording(Path::new(&word)),
             Answer::Film(asked) => self.films(&asked),
 
@@ -2959,6 +3073,8 @@ impl Editor {
             settings,
             docks,
             palette,
+            deeds,
+            places,
             panels,
             bench,
             dialog,
@@ -2998,7 +3114,9 @@ impl Editor {
                 bench.another_gesture();
             }
 
-            if dialog.is_none() && !settings.open && !palette.is_open() {
+            let is_over_all = palette.is_open() || deeds.is_open() || places.is_open();
+
+            if dialog.is_none() && !settings.open && !is_over_all {
                 shortcuts(ui, bench, types);
             }
 
@@ -3060,8 +3178,12 @@ impl Editor {
 
             if dialog.is_none() && !settings.open {
                 palette.show(ui.ctx(), bench);
+                deeds.show(ui.ctx(), bench);
+                places.show(ui.ctx(), bench, memory);
             } else {
                 palette.closes();
+                deeds.closes();
+                places.closes();
             }
 
             bench.dragging.ends(ui.ctx(), &mut bench.bringing.carried);

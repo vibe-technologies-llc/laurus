@@ -13,6 +13,9 @@ paths:
   alone, and `Stage::change` takes what changed once a frame, so the world never holds what the file would not.
 - **Every change goes through `edit`**, which makes a `Deed` of the entities' written forms before and after by stable id, so a
   new kind of edit needs no undo code. An edit that changed nothing leaves no deed. Deeds are bounded.
+- **The list of deeds** (`deeds.rs`, *Go back to…* in the Edit menu and palette) goes several at once by `undo` and `redo`
+  (`goes_to`), latest on top, the present and the deed the save lies at marked, waiting where Undo does
+  (`goes_back_to`). The row below all is the scene as opened, or before the deeds kept.
 - **One gesture is one deed**: deeds of the same `Hand` and name run together, and the hand changes with each press of a button,
   Tab and Enter (`another_gesture`). A drag given up with Escape leaves no undo and no redo.
 - **`as_one` gathers many deeds into one**, all taken back where one is refused (agents' changes, `mcp.md`).
@@ -85,11 +88,16 @@ paths:
   deed. It goes when saved or lost on purpose.
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The project is the one the scene
   stands in, never editor state.
-- **The editor remembers in `editor.toml`** (`Memory`): visits, camera per scene, script marks, workspace, effect view, changed
+- **Places of the eye** (`places.rs`, `memory/places.rs`) are named per scene in the memory, never in the scene: where the eye
+  stands, its `Facing`, height and metres to the middle (`Standpoint`). Alt+1 to Alt+9 go and with Shift keep, since Ctrl+number
+  turns the workspace. At most `MOST_PLACES` a scene, names of `LONGEST_A_PLACE_NAME`, and `MOST_SCENES_WITH_PLACES` scenes, the
+  longest unchanged let go, so the file stays within what is read. Kept at once, not on leaving. Refused while the game's own
+  eye is looked through.
+- **The editor remembers in `editor.toml`** (`Memory`): visits, camera per scene, places of the eye, script marks, workspace, effect view, changed
   `Docks` per workspace. A layout may lack any pane but the view; lacking it or doubling a pane is passed over. Panes added later
   (`ADDED_LATER`) join another's tabs. Written when a scene is left and Settings closes, not each change. Unreadable is said and
-  left unwritten; `--picture` keeps nothing (`remembering`). Versions 1 to 5 each have a step, never edited (`opened_as_tables`; `part_the_scripts_from_the_view`; `panes_of_the_workspace_that_builds`; `a_mind_beside_the_motion`;
-  `clips_beside_the_motion`).
+  left unwritten; `--picture` keeps nothing (`remembering`). Versions 1 to 6 each have a step, never edited (`opened_as_tables`; `part_the_scripts_from_the_view`; `panes_of_the_workspace_that_builds`; `a_mind_beside_the_motion`;
+  `clips_beside_the_motion`; `places_of_the_eye`).
 
 ## The hub
 
@@ -554,6 +562,10 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
   frame (`game-tests.md`).
 - **Tools** (`panels/tools.rs`): the project's own scripts that change the scene, each in the palette and the Edit menu; in no
   workspace (`tools.md`).
+
+- **The tree's search** matches id, name, part, name known as, and the files an entity names in any file field
+  (`files_named_in`), each by part and regardless of case; a row found by a file says which. Ctrl+Enter in the field, or the
+  button beside it, chooses all found as one change of the choice.
 
 ## The Scripts pane
 

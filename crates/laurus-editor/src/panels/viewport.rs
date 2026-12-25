@@ -40,7 +40,7 @@ use crate::{
     in_the_game::{as_it_stands, waits},
     in_the_plane::{Flatness, flatness_of},
     look,
-    memory::{Eyed, Stood as Remembered},
+    memory::{Eyed, Standpoint, Stood as Remembered},
     moving::is_held_by_a_joint,
     outlining::Outlining,
     timing::Keying,
@@ -541,6 +541,34 @@ impl Viewport {
         self.stands_at = Some(seen(view, self.metres_to_the_middle, facing, self.freely));
         self.metres_to_the_middle = metres_to_the_middle(view, self.metres_to_the_middle);
         bench.shows.seen = facing;
+    }
+
+    pub fn standpoint(&self, view: &View, bench: &Bench) -> Standpoint {
+        Standpoint {
+            at: view.position,
+            toward: view.toward,
+            from: bench.shows.seen,
+            high: view.flat.map(|flat| flat.high),
+            metres: self.metres_to_the_middle,
+        }
+    }
+
+    pub fn goes_to_a_standpoint(&mut self, stands: Standpoint, view: &View, bench: &mut Bench) {
+        let up = stands.from.toward_and_up().map_or(Vec3::Y, |[_, up]| up);
+
+        if stands.high.is_none() {
+            self.freely = stands.toward;
+        }
+
+        self.stands_at = Some(View {
+            position: stands.at,
+            toward: stands.toward,
+            up,
+            flat: stands.high.map(|high| Flat { high }),
+            ..view.without_a_lens()
+        });
+        self.metres_to_the_middle = stands.metres;
+        bench.shows.seen = stands.from;
     }
 
     pub fn views_stood(&self, view: &View, bench: &Bench) -> Vec<Eyed> {

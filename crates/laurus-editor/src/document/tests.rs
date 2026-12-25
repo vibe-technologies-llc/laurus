@@ -1730,3 +1730,119 @@ fn the_voices_a_project_lists_are_one_deed_that_one_undo_takes_back() {
 
     assert_eq!(document.take_the_voices_if_changed(), Some(listed));
 }
+
+fn raised_three_times(scratch: &Scratch) -> Document {
+    let mut document = scratch.opened(STREET);
+
+    let post = document
+        .scene()
+        .entities
+        .keys()
+        .next()
+        .expect("an entity")
+        .clone();
+
+    for (named, to) in [("one", 1.0), ("two", 2.0), ("three", 3.0)] {
+        document.edit(named, None, |editing| {
+            let written = editing.entity(&post).expect("an entity");
+
+            written.parts.insert(
+                "place".to_owned(),
+                toml::from_str(&format!("at = [{to}, 0.0, 0.0]")).expect("a place"),
+            );
+        });
+    }
+
+    document
+}
+
+fn named_and_done(document: &Document) -> Vec<(Option<&str>, bool, bool)> {
+    document
+        .deeds()
+        .into_iter()
+        .map(|listed| (listed.named, listed.is_done, listed.is_saved))
+        .collect()
+}
+
+#[test]
+fn going_back_several_deeds_and_forward_again_is_the_same_as_single_steps() {
+    let scratch = Scratch::new("deeds-several");
+    let other = Scratch::new("deeds-single");
+    let mut several = raised_three_times(&scratch);
+    let mut single = raised_three_times(&other);
+
+    several.goes_to(1);
+    single.undo();
+    single.undo();
+
+    assert_eq!(several.scene(), single.scene());
+    assert_eq!(several.can_redo(), single.can_redo());
+
+    several.goes_to(3);
+    single.redo();
+    single.redo();
+
+    assert_eq!(several.scene(), single.scene());
+    assert!(several.can_redo().is_none());
+
+    several.goes_to(0);
+
+    assert_eq!(several.scene(), &scratch.opened(STREET).scene().clone());
+}
+
+#[test]
+fn a_new_deed_after_going_back_drops_what_was_undone_and_the_save_is_marked_on_its_deed() {
+    let scratch = Scratch::new("deeds-saved");
+    let mut document = raised_three_times(&scratch);
+
+    assert_eq!(
+        named_and_done(&document),
+        [
+            (Some("three"), true, false),
+            (Some("two"), true, false),
+            (Some("one"), true, false),
+            (None, true, true),
+        ]
+    );
+
+    document.goes_to(2);
+    document.save().expect("saved");
+    finishes_saving_if_it_is(&mut document);
+    document.goes_to(1);
+
+    assert_eq!(
+        named_and_done(&document),
+        [
+            (Some("three"), false, false),
+            (Some("two"), false, true),
+            (Some("one"), true, false),
+            (None, true, false),
+        ]
+    );
+    assert!(document.is_unsaved());
+
+    let first = document
+        .scene()
+        .entities
+        .keys()
+        .next()
+        .expect("an entity")
+        .clone();
+
+    document.edit("four", None, |editing| editing.take(&first));
+
+    assert_eq!(
+        named_and_done(&document),
+        [
+            (Some("four"), true, false),
+            (Some("one"), true, false),
+            (None, true, false),
+        ]
+    );
+}
+
+fn finishes_saving_if_it_is(document: &mut Document) {
+    if document.is_saving() {
+        finishes_saving(document).expect("saved");
+    }
+}

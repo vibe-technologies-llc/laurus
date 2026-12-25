@@ -1,6 +1,9 @@
 use std::{collections::BTreeSet, iter::successors, mem};
 
-use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    FontId, Key, Modifiers, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2,
+};
+use laurus_runtime::files_named_in;
 use laurus_scene::{Block, BlockSort, EVERY_SLOT, Hidden, Id, KnownAs, Place, Resting, Written};
 
 use crate::{
@@ -19,6 +22,8 @@ use crate::{
     look::{self, INDENT, Marked, ROW},
 };
 
+pub const CHOOSES_ALL_FOUND: &str = "Choose all that is found";
+const SHARE_OF_THE_NAME: f32 = 0.55;
 const NAMED: &str = "Entities of the scene";
 const ROOM: &str = "room below the rows";
 const OPENS_AFTER: f64 = 0.6;
@@ -37,6 +42,7 @@ struct Row {
     is_placed: bool,
     stands: InAPrefab,
     out: Option<Out>,
+    found_by: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -305,6 +311,32 @@ fn is_sought(id: &Id, written: &Written, sought: &str) -> bool {
             .is_some_and(|known| known.names.iter().any(|name| name.contains(sought)))
 }
 
+fn file_that_finds(written: &Written, sought: &str) -> Option<String> {
+    files_named_in(&written.parts)
+        .map(|named| named.file)
+        .find(|file| file.to_lowercase().contains(sought))
+}
+
+fn is_found(id: &Id, written: &Written, sought: &str) -> bool {
+    is_sought(id, written, sought) || file_that_finds(written, sought).is_some()
+}
+
+fn found(document: &Document, sought: &str) -> BTreeSet<Id> {
+    let sought = sought.to_lowercase();
+
+    if sought.is_empty() {
+        return BTreeSet::new();
+    }
+
+    document
+        .scene()
+        .entities
+        .iter()
+        .filter(|(id, written)| is_found(id, written, &sought))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
     let children = document.children();
     let entities = &document.scene().entities;
@@ -351,13 +383,16 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
             is_placed: written.from.is_some(),
             stands: stands(id, written),
             out: Out::of(document, id),
+            found_by: Some(sought.as_str())
+                .filter(|sought| !sought.is_empty())
+                .and_then(|sought| file_that_finds(written, sought)),
         })
     };
 
     if !sought.is_empty() {
         return entities
             .iter()
-            .filter(|(id, written)| is_sought(id, written, &sought))
+            .filter(|(id, written)| is_found(id, written, &sought))
             .filter_map(|(id, _)| row(id, 0))
             .collect();
     }
@@ -393,9 +428,23 @@ impl Tree {
         ui.spacing_mut().item_spacing.y = 0.0;
 
         look::head(ui, |ui| {
-            let width = ui.available_width() - look::CONTROL - look::GAP;
+            let width = ui.available_width() - 2.0 * (look::CONTROL + look::GAP);
+            let field = look::search(ui, &mut self.sought, width);
+            let is_entered = field.has_focus()
+                && ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Enter));
 
-            look::search(ui, &mut self.sought, width);
+            let can_choose = !self.sought.is_empty() && bench.document.is_some();
+            let is_clicked = ui
+                .add_enabled_ui(can_choose, |ui| {
+                    look::icon_button(ui, Icon::Select, CHOOSES_ALL_FOUND)
+                        .on_hover_text(format!("{CHOOSES_ALL_FOUND} (Ctrl+Enter)"))
+                        .clicked()
+                })
+                .inner;
+
+            if is_entered || is_clicked {
+                self.chooses_all_found(bench);
+            }
 
             look::icon_menu(ui, Icon::Add, "Add entity", |ui| add_menu(ui, bench));
         });
@@ -514,6 +563,17 @@ impl Tree {
         }
 
         self.lingers_over(ui, lingers);
+    }
+
+    fn chooses_all_found(&self, bench: &mut Bench) {
+        let Some(document) = &bench.document else {
+            return;
+        };
+        let found = found(document, &self.sought);
+
+        if !found.is_empty() {
+            bench.choose_all(found);
+        }
     }
 
     fn lingers_over(&mut self, ui: &Ui, lingers: Option<Id>) {
@@ -677,8 +737,13 @@ impl Tree {
 
         let out = row.out.map_or("", Out::told);
 
+        let names = row
+            .found_by
+            .as_ref()
+            .map_or_else(String::new, |file| format!(", names {file}"));
+
         format!(
-            "{}, {kind}{turned}{level}{differs}{out}{hidden}{held}",
+            "{}, {kind}{turned}{level}{differs}{out}{hidden}{held}{names}",
             row.named
         )
     }
@@ -819,7 +884,20 @@ impl Tree {
             text.max.x -= look::ICON + look::GAP;
         }
 
-        let is_cut_short = look::name(ui, text, &row.named, colour);
+        let name_within = row.found_by.as_ref().map_or(text, |_| {
+            text.with_max_x(text.left() + text.width() * SHARE_OF_THE_NAME)
+        });
+        let is_cut_short = look::name(ui, name_within, &row.named, colour);
+
+        if let Some(file) = &row.found_by {
+            look::said_in(
+                ui,
+                text.with_min_x(name_within.right() + look::GAP),
+                file,
+                look::DIM,
+                FontId::proportional(look::SMALL_TYPE),
+            );
+        }
 
         let called = if row.id.as_str() != row.named {
             Some(row.id.as_str())
@@ -1475,10 +1553,14 @@ fn wears_menu(ui: &mut Ui, bench: &mut Bench) {
 mod tests {
     use std::collections::BTreeSet;
 
+    use egui::{Event, Key, Modifiers};
     use laurus_scene::{Id, KnownAs, Written};
 
-    use super::{Out, Sort, is_sought, rows_of};
-    use crate::graphing::tests::Scratch;
+    use super::{Out, Sort, Tree, found, is_sought, rows_of};
+    use crate::{
+        graphing::tests::Scratch,
+        popup::tests::{Screen, a_bench},
+    };
 
     const A_CELLAR: &str = r#"laurus = "scene"
 version = 1
@@ -1531,6 +1613,88 @@ resting.rests = false
             .map(|(id, out)| (id.to_owned(), out))
         );
         assert_eq!(rows_of(&document, &BTreeSet::new(), "sword").len(), 1);
+    }
+
+    const A_SHED: &str = r#"laurus = "scene"
+version = 1
+
+[entities.shed]
+model.file = "models/Barn.glb"
+
+[entities.radio]
+sound.file = "sounds/barn.ogg\nsounds/hum.ogg"
+
+[entities.barn]
+place = {}
+
+[entities.tree]
+model.file = "models/oak.glb"
+"#;
+
+    #[test]
+    fn an_entity_is_found_by_part_of_a_file_it_names_and_its_row_says_which() {
+        let scratch = Scratch::new("tree-files");
+        let document = scratch.opened(A_SHED);
+
+        let said: Vec<(String, Option<String>)> = rows_of(&document, &BTreeSet::new(), "BARN")
+            .into_iter()
+            .map(|row| (row.id.to_string(), row.found_by))
+            .collect();
+
+        assert_eq!(
+            said,
+            [
+                ("barn", None),
+                ("radio", Some("sounds/barn.ogg")),
+                ("shed", Some("models/Barn.glb")),
+            ]
+            .map(|(id, file)| (id.to_owned(), file.map(str::to_owned)))
+        );
+        assert_eq!(
+            found(&document, "hum")
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["radio"]
+        );
+        assert!(found(&document, "").is_empty());
+    }
+
+    #[test]
+    fn all_that_is_found_is_chosen_at_once_by_keys_alone() {
+        let scratch = Scratch::new("tree-chooses");
+        let mut bench = a_bench("tree-chooses");
+        let mut tree = Tree::default();
+        let mut screen = Screen::new();
+
+        bench.document = Some(scratch.opened(A_SHED));
+        screen.settles(|ui| tree.show(ui, &mut bench));
+        screen.presses(Modifiers::NONE, Key::Tab, |ui| tree.show(ui, &mut bench));
+        screen.frame(vec![Event::Text("models/".to_owned())], |ui| {
+            tree.show(ui, &mut bench);
+        });
+
+        assert!(
+            screen
+                .labels()
+                .iter()
+                .any(|said| said.contains(", names models/oak.glb")),
+            "{:?}",
+            screen.labels()
+        );
+
+        screen.presses(Modifiers::COMMAND, Key::Enter, |ui| {
+            tree.show(ui, &mut bench);
+        });
+
+        assert_eq!(
+            bench
+                .chosen
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["shed", "tree"]
+        );
     }
 
     #[test]

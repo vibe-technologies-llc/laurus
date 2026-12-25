@@ -9,9 +9,10 @@ use crate::{
     bench::{Ask, Bench},
     commands::{
         CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, Command, EXPORT, GOES_BACK,
-        HOLD_STILL, LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_MOD, NEW_PROJECT, NEW_SCENE, NEW_TOOL,
-        ONE_MORE_JOINS, OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS,
-        SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, TRIES_THE_MOD, UNDO,
+        GOES_TO_A_PLACE, HOLD_STILL, KEEPS_A_PLACE, LEADS_ON_BY_A_STEP, LISTS_DEEDS, NEW_MATERIAL,
+        NEW_MOD, NEW_PROJECT, NEW_SCENE, NEW_TOOL, ONE_MORE_JOINS, OPEN, OPENS_FIRST,
+        PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS, SAVE, SAVE_AS, SETTINGS,
+        SHARED_VALUES, TRIES_THE_MOD, UNDO,
     },
     decorations,
     dock::{
@@ -333,6 +334,7 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
 
         UNDO.offered_as(ui, bench, &undo);
         REDO.offered_as(ui, bench, &redo);
+        LISTS_DEEDS.offered(ui, bench);
         ui.separator();
         chosen_menu(ui, bench);
         ui.separator();
@@ -385,6 +387,12 @@ fn view_menu(ui: &mut Ui, bench: &mut Bench, docks: &Docks) {
 
         if ui.add(button).clicked() {
             bench.asks.push(Ask::Palette);
+        }
+
+        ui.separator();
+
+        for command in [KEEPS_A_PLACE, GOES_TO_A_PLACE] {
+            command.offered(ui, bench);
         }
 
         ui.separator();

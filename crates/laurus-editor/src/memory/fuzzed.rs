@@ -1,9 +1,12 @@
-use std::fs;
+use std::{collections::BTreeSet, fs};
 
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_runtime::settings::{Page, QUALITY, RATE, SPEED};
 
-use super::{FILE, MOST_OPENED, MOST_STOOD, Memory};
+use super::{
+    FILE, MOST_OPENED, MOST_STOOD, Memory,
+    places::{LONGEST_A_PLACE_NAME, MOST_PLACES, MOST_SCENES_WITH_PLACES, PLACE_KEYS},
+};
 use crate::{
     handles::{DEGREES_OFFERED, METRES_OFFERED, SCALES_OFFERED},
     scripts::marks::MOST_KEPT,
@@ -145,6 +148,36 @@ line = 4
 path = "/somewhere/scripts/cart.rhai"
 line = 0
 "#;
+const REMEMBERED_WITH_PLACES: &str = r#"laurus = "editor"
+version = 7
+
+[[places]]
+scene = "/somewhere/first.toml"
+
+[[places.kept]]
+name = "door"
+key = 1
+at = [1.5, -2.0, 3.0]
+toward = [0.0, 0.0, 1.0]
+metres = 4.5
+
+[[places.kept]]
+name = "door"
+key = 1
+at = [0.0, 1.0, 2.0]
+toward = [0.0, -1.0, 0.0]
+from = "above"
+high = 12.5
+
+[[places.kept]]
+name = "roof"
+key = 12
+at = [0.0, nan, 2.0]
+toward = [0.0, 0.0, -1.0]
+
+[[places]]
+scene = "relative.toml"
+"#;
 const MEANT_TO_BE_DROPPED: &str = r#"laurus = "editor"
 version = 1
 opened = ["relative.toml", 4, "/somewhere/kept.toml"]
@@ -169,7 +202,13 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 62] = [
+const WORDS: [&str; 68] = [
+    "[[places]]",
+    "[[places.kept]]",
+    "kept",
+    "name",
+    "key",
+    "metres",
     "[snaps]",
     "metres",
     "degrees",
@@ -255,6 +294,31 @@ fn is_sound(memory: &Memory) -> bool {
                     && is_unit(eyed.toward)
                     && eyed.high.is_none_or(|high| high.is_finite() && high > 0.0)
             })
+        && memory.places.len() <= MOST_SCENES_WITH_PLACES
+        && memory.places.iter().all(|of| {
+            let keys: Vec<u8> = of
+                .vantages
+                .iter()
+                .filter_map(|vantage| vantage.key)
+                .collect();
+
+            of.scene.is_absolute()
+                && !of.vantages.is_empty()
+                && of.vantages.len() <= MOST_PLACES
+                && keys.iter().all(|key| (1..=PLACE_KEYS).contains(key))
+                && keys.len() == keys.iter().collect::<BTreeSet<_>>().len()
+                && of.vantages.iter().all(|vantage| {
+                    !vantage.name.is_empty()
+                        && vantage.name.chars().count() <= LONGEST_A_PLACE_NAME
+                        && vantage.stands.at.is_finite()
+                        && is_unit(vantage.stands.toward)
+                        && vantage.stands.metres.is_finite()
+                        && vantage
+                            .stands
+                            .high
+                            .is_none_or(|high| high.is_finite() && high > 0.0)
+                })
+        })
         && memory.marks().len() <= MOST_KEPT
         && memory
             .marks()
@@ -287,6 +351,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             REMEMBERED_WITH_VIEWS,
             REMEMBERED_WITH_MARKS,
             REMEMBERED_WITH_SNAPS,
+            REMEMBERED_WITH_PLACES,
             MEANT_TO_BE_DROPPED,
         ],
         WORDS,
@@ -320,6 +385,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             assert_eq!(again.written(), memory.written());
             assert_eq!(again.opened(), memory.opened());
             assert_eq!(again.stood, memory.stood);
+            assert_eq!(again.places, memory.places);
             assert_eq!(again.marks(), memory.marks());
             assert_eq!(again.steps, memory.steps);
         }

@@ -1,3 +1,5 @@
+mod places;
+
 use std::{
     io, mem,
     ops::RangeInclusive,
@@ -49,6 +51,7 @@ const SNAPS_DEGREES: &str = "degrees";
 const SNAPS_SCALE: &str = "scale";
 const HIGH_SHOWN: RangeInclusive<f64> = 0.01..=1e6;
 const MOST_STOOD: usize = 64;
+const PLACES: &str = "places";
 const MODS: &str = "mods";
 const GAME: &str = "game";
 const MOST_MODS: usize = 64;
@@ -61,7 +64,10 @@ const STEPS: &[Step] = &[
     panes_of_the_workspace_that_builds,
     a_mind_beside_the_motion,
     clips_beside_the_motion,
+    places_of_the_eye,
 ];
+
+pub use places::{OfAScene, PLACE_KEYS, Standpoint, Vantage};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eyed {
@@ -104,6 +110,7 @@ pub struct Memory {
     kept_at: Option<PathBuf>,
     opened: Vec<Visit>,
     stood: Vec<Stood>,
+    places: Vec<OfAScene>,
     arranged: Option<Arranged>,
     marks: Vec<(PathBuf, Mark)>,
     mods: Vec<OverAGame>,
@@ -161,6 +168,10 @@ fn panes_of_the_workspace_that_builds(mut table: Table) -> Table {
         );
     }
 
+    table
+}
+
+const fn places_of_the_eye(table: Table) -> Table {
     table
 }
 
@@ -447,6 +458,8 @@ impl Memory {
             .take(MOST_STOOD)
             .collect();
 
+        let places = places::read_all(table.remove(PLACES));
+
         let marks = table
             .remove(MARKS)
             .as_ref()
@@ -508,6 +521,7 @@ impl Memory {
             kept_at: Some(path.to_owned()),
             opened,
             stood,
+            places,
             arranged,
             marks,
             mods,
@@ -551,6 +565,13 @@ impl Memory {
             STOOD.to_owned(),
             Value::Array(self.stood.iter().filter_map(Stood::written).collect()),
         );
+
+        if !self.places.is_empty() {
+            table.insert(
+                PLACES.to_owned(),
+                Value::Array(self.places.iter().filter_map(OfAScene::written).collect()),
+            );
+        }
 
         if !self.marks.is_empty() {
             table.insert(
@@ -1228,7 +1249,7 @@ shares = [1.5, 0.5]
         fs::remove_dir_all(&settings).ok();
 
         assert!(
-            written.starts_with("laurus = \"editor\"\nversion = 6\n"),
+            written.starts_with("laurus = \"editor\"\nversion = 7\n"),
             "{written}"
         );
         assert_eq!(again.opened(), older.opened());

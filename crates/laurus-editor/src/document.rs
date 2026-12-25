@@ -110,6 +110,15 @@ pub enum Placed {
 #[derive(Clone, Debug, Default)]
 pub struct Reached(BTreeMap<String, u32>);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfTheDeeds<'a> {
+    pub named: Option<&'a str>,
+    pub deeds_done: usize,
+    pub is_done: bool,
+    pub is_present: bool,
+    pub is_saved: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Deed {
     number: u64,
@@ -907,6 +916,63 @@ impl Document {
         self.undone.last().map(|deed| deed.named.as_ref())
     }
 
+    fn listed<'a>(&self, deed: &'a Deed, deeds_done: usize) -> OfTheDeeds<'a> {
+        let done = self.done.len();
+
+        OfTheDeeds {
+            named: Some(deed.named.as_ref()),
+            deeds_done,
+            is_done: deeds_done <= done,
+            is_present: deeds_done == done,
+            is_saved: deed.number == self.saved,
+        }
+    }
+
+    pub fn deeds(&self) -> Vec<OfTheDeeds<'_>> {
+        let done = self.done.len();
+        let undone = self
+            .undone
+            .iter()
+            .enumerate()
+            .map(|(at, deed)| self.listed(deed, done + self.undone.len() - at));
+        let done_latest_first = self
+            .done
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(at, deed)| self.listed(deed, at + 1));
+        let before_all = OfTheDeeds {
+            named: None,
+            deeds_done: 0,
+            is_done: true,
+            is_present: done == 0,
+            is_saved: self.bottom == self.saved,
+        };
+
+        undone
+            .chain(done_latest_first)
+            .chain([before_all])
+            .collect()
+    }
+
+    pub fn has_deeds(&self) -> bool {
+        !self.done.is_empty() || !self.undone.is_empty()
+    }
+
+    pub fn forgot_deeds(&self) -> bool {
+        self.bottom != 0
+    }
+
+    pub fn goes_to(&mut self, deeds_done: usize) {
+        while self.done.len() > deeds_done {
+            self.undo();
+        }
+
+        while self.done.len() < deeds_done && !self.undone.is_empty() {
+            self.redo();
+        }
+    }
+
     pub fn packs(&self) -> &[String] {
         &self.packs
     }
@@ -1372,7 +1438,7 @@ impl Document {
         }
     }
 
-    fn goes_to(&mut self, deed: &Deed, after: bool) {
+    fn applies(&mut self, deed: &Deed, after: bool) {
         self.revision += u64::from(
             !deed.entities.is_empty()
                 || !deed.strays.is_empty()
@@ -1506,7 +1572,7 @@ impl Document {
     pub fn undo(&mut self) {
         if let Some(mut deed) = self.done.pop_back() {
             deed.hand = None;
-            self.goes_to(&deed, false);
+            self.applies(&deed, false);
             self.undone.push(deed);
         }
     }
@@ -1520,7 +1586,7 @@ impl Document {
 
     pub fn redo(&mut self) {
         if let Some(deed) = self.undone.pop() {
-            self.goes_to(&deed, true);
+            self.applies(&deed, true);
             self.done.push_back(deed);
         }
     }

@@ -28,6 +28,7 @@ pub enum Needs {
     SomethingThatHangs,
     SomethingToUndo,
     SomethingToRedo,
+    SomeDeed,
     ARemote,
     ARepository,
     AViewToTurn,
@@ -126,6 +127,7 @@ impl Command {
 
             Needs::SomethingToUndo => document.and_then(Document::can_undo).is_some(),
             Needs::SomethingToRedo => document.and_then(Document::can_redo).is_some(),
+            Needs::SomeDeed => document.is_some_and(Document::has_deeds),
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
 
             Needs::SomethingToSetDown => !bench.chosen.is_empty() && !bench.clipping.poses(),
@@ -350,6 +352,30 @@ pub const REDO: Command = asks(
         }
     },
 );
+pub const LISTS_DEEDS: Command = asks(
+    "Go back to…",
+    "",
+    Icon::Undo,
+    Needs::SomeDeed,
+    |bench, _| bench.asks.push(Ask::Deeds),
+)
+.hinted("Lists the deeds, to take back or do again several at once");
+pub const KEEPS_A_PLACE: Command = asks(
+    "Keep this place of the eye…",
+    "",
+    Icon::Camera,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::KeepPlace),
+)
+.hinted("Names where the eye stands, to go back to it in this scene");
+pub const GOES_TO_A_PLACE: Command = asks(
+    "Go to a place of the eye…",
+    "",
+    Icon::Camera,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::Places),
+)
+.hinted("Lists the places kept for this scene, to go to, rename or remove");
 pub const PASTE: Command = asks("Paste", "Ctrl+V", Icon::Paste, Needs::AScene, |bench, _| {
     bench.asks.push(Ask::Paste)
 });
@@ -952,7 +978,7 @@ pub const SMOOTHS_THE_KEY: Command = asks(
     },
 );
 
-pub const ALL: [Command; 92] = [
+pub const ALL: [Command; 95] = [
     SMOOTHS_THE_KEY,
     PLAY,
     HOLD_STILL,
@@ -986,6 +1012,9 @@ pub const ALL: [Command; 92] = [
     NEW_MOD,
     UNDO,
     REDO,
+    LISTS_DEEDS,
+    KEEPS_A_PLACE,
+    GOES_TO_A_PLACE,
     CUT,
     COPY,
     PASTE,

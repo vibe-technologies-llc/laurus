@@ -27,6 +27,7 @@ use crate::{
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     lettering::listed_voices,
     look,
+    memory::Standpoint,
     panels::{
         findings::Row,
         free::sized,
@@ -84,6 +85,10 @@ pub enum Dialog {
     },
     SaveAs {
         typed: String,
+    },
+    KeepPlace {
+        typed: String,
+        stands: Standpoint,
     },
     Export {
         typed: String,
@@ -171,6 +176,10 @@ pub enum Answer {
     TheGameIs(Sought),
     PacksTheMod(String),
     SaveAs(String),
+    KeepsAPlace {
+        name: String,
+        stands: Standpoint,
+    },
     Export(String),
     Records(String),
     Film(ToFilm),
@@ -321,6 +330,21 @@ impl Dialog {
                         "Scene file path",
                         typed,
                         Answer::SaveAs,
+                    ),
+
+                    Self::KeepPlace { typed, stands } => named(
+                        ui,
+                        (
+                            "Keep this place of the eye",
+                            "It is kept on this machine, for this scene alone. A name already kept is moved here",
+                        ),
+                        "Keep",
+                        "Name of the place",
+                        typed,
+                        |name| Answer::KeepsAPlace {
+                            name,
+                            stands: *stands,
+                        },
                     ),
 
                     Self::Export { typed, program } => named(
