@@ -31,7 +31,7 @@ use crate::{
     walking::Walking,
 };
 
-const METRES_A_STEP_THAT_ARE_A_LEAP: f64 = 2.0;
+pub const METRES_A_STEP_THAT_ARE_A_LEAP: f64 = 2.0;
 
 type Bodies<'a> = (
     Entity,

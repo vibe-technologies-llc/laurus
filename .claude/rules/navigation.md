@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-navigation/**"
   - "crates/laurus-runtime/src/navigation.rs"
   - "crates/laurus-runtime/src/navigation/**"
+  - "crates/laurus-physics/src/coming.rs"
   - "crates/laurus-physics/src/lying.rs"
   - "crates/laurus-physics/src/still.rs"
   - "scenes/**"
@@ -88,6 +89,23 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **`Crowd::steered` is ORCA** in doubles; non-yielders (persons, unled walkers) are gone around whole.
 - **Keep a little right** (`KEEPS_TO_THE_RIGHT_BY`), or head-on pairs stand forever. Neighbours in arrival order, so it is
   deterministic.
+
+### What moves
+
+- **What moves is stepped around** (`Physics::what_comes`, `coming.rs`; `comers.rs`): loose bodies not under
+  `LIGHTEST_GONE_AROUND` until they lie in the mesh, and led ones until a second after they last stirred. A led thing that stays
+  longer is not heeded and is walked against.
+- **A thing is a few discs along its length** (`Comes`, `MOST_ROUNDS_ALONG_A_THING`), each at the speed of its own place, so a car
+  bars no street and a turning boom is quick at its tip. What was set down elsewhere in a step has no speed.
+- **Heeded are the nearest** (`MOST_ROUNDS_HEEDED_BY_ALL`, `MOST_ROUNDS_HEEDED_BY_ONE`), counted from where they come in 2 s, so a
+  car is heeded from further than a cart. Not what bears the walker or is above it in the tree, is over its head, under its feet
+  (a step for what is led) or passed by its layers (`Meets`).
+- **All discs of a thing are passed on one side** (`Oncoming`), and it is never walked ahead of: ORCA's blunt end was tried and had one
+  back off from a barrel for ever. It counts only once it would be met within 2 s, by how one goes or wants to go.
+- **Who cannot get away in time does nothing rash**: it goes aside at its own pace, never faster, never leaping, never off the ground
+  (`kept_on_the_ground`), and is then met as anything solid is.
+- One who arrived steps aside of it and back (`Ground::is_come_over_by`). On a link nobody steps aside. From the side nothing of
+  this holds.
 
 ## In the world
 

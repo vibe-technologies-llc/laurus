@@ -1,5 +1,5 @@
 use glam::{DVec2, DVec3};
-use laurus_navigation::{Crowd, Mover};
+use laurus_navigation::{Crowd, Mover, Oncoming};
 
 const STEP: f64 = 1.0 / 60.0;
 const RADIUS: f64 = 0.3;
@@ -107,5 +107,54 @@ fn one_who_does_not_give_way_is_gone_around_by_one_who_does() {
     }
 
     assert!(closest > 2.0 * RADIUS * 0.95, "{closest}");
+    assert!(walker.distance(DVec3::new(5.0, 0.0, 0.0)) < 0.1, "{walker}");
+}
+
+#[test]
+fn what_comes_faster_than_one_walks_is_stepped_aside_of_and_never_walked_ahead_of() {
+    const ROUND: f64 = 0.4;
+
+    let crowd = Crowd::default();
+    let mut walker = DVec3::new(-5.0, 0.0, 0.0);
+    let mut velocity = DVec2::ZERO;
+    let mut thing = [-0.3, 0.3].map(|across| DVec3::new(6.0, 0.0, across));
+    let mut closest = f64::INFINITY;
+
+    for _ in 0..60 * 12 {
+        let left = DVec2::new(5.0 - walker.x, -walker.z);
+        let one = Mover {
+            at: walker,
+            velocity,
+            wanted: left.clamp_length_max(SPEED * left.length().min(1.0)),
+            radius: RADIUS,
+            height: 1.8,
+            fastest: SPEED,
+            gives_way: true,
+        };
+        let rounds = thing
+            .map(|at| Mover {
+                at,
+                velocity: DVec2::new(-3.0, 0.0),
+                wanted: DVec2::new(-3.0, 0.0),
+                radius: ROUND,
+                height: 1.0,
+                fastest: 3.0,
+                gives_way: false,
+            })
+            .to_vec();
+
+        velocity = crowd.steered_past(&[one], &[vec![Oncoming { rounds }]], STEP)[0];
+        walker += DVec3::new(velocity.x, 0.0, velocity.y) * STEP;
+
+        for at in &mut thing {
+            at.x -= 3.0 * STEP;
+            closest = closest.min(walker.distance(*at));
+        }
+
+        assert!(velocity.length() <= SPEED + 1e-9, "{velocity}");
+        assert!(walker.x > -5.1, "{walker}");
+    }
+
+    assert!(closest > (ROUND + RADIUS) * 0.95, "{closest}");
     assert!(walker.distance(DVec3::new(5.0, 0.0, 0.0)) < 0.1, "{walker}");
 }

@@ -24,6 +24,11 @@ pub struct Crowd {
     pub most_heeded: usize,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Oncoming {
+    pub rounds: Vec<Mover>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Line {
     point: DVec2,
@@ -172,6 +177,23 @@ fn least_wrong(lines: &[Line], from: usize, fastest: f64, mut result: DVec2) -> 
     result
 }
 
+fn leg_past(apart: DVec2, together: f64, passes_on_its_left: bool) -> DVec2 {
+    let distance_squared = apart.length_squared();
+    let leg = (distance_squared - together * together).max(0.0).sqrt();
+
+    if passes_on_its_left {
+        DVec2::new(
+            apart.x * leg - apart.y * together,
+            apart.x * together + apart.y * leg,
+        ) / distance_squared
+    } else {
+        -DVec2::new(
+            apart.x * leg + apart.y * together,
+            -apart.x * together + apart.y * leg,
+        ) / distance_squared
+    }
+}
+
 fn line_from(one: &Mover, other: &Mover, share: f64, ahead: f64, seconds: f64) -> Line {
     let apart = flat(other.at) - flat(one.at);
     let closing = one.velocity - other.velocity;
@@ -193,19 +215,7 @@ fn line_from(one: &Mover, other: &Mover, share: f64, ahead: f64, seconds: f64) -
                 (together / ahead - length) * unit,
             )
         } else {
-            let leg = (distance_squared - together_squared).sqrt();
-
-            let direction = if apart.perp_dot(off) > 0.0 {
-                DVec2::new(
-                    apart.x * leg - apart.y * together,
-                    apart.x * together + apart.y * leg,
-                ) / distance_squared
-            } else {
-                -DVec2::new(
-                    apart.x * leg + apart.y * together,
-                    -apart.x * together + apart.y * leg,
-                ) / distance_squared
-            };
+            let direction = leg_past(apart, together, apart.perp_dot(off) > 0.0);
 
             (direction, closing.dot(direction) * direction - closing)
         }
@@ -228,6 +238,66 @@ fn line_from(one: &Mover, other: &Mover, share: f64, ahead: f64, seconds: f64) -
     Line {
         point: one.velocity + share * change,
         direction,
+    }
+}
+
+fn is_met_within(apart: DVec2, closing: DVec2, together: f64, ahead: f64) -> bool {
+    let soonest =
+        (apart.dot(closing) / closing.length_squared().max(NEARLY_NOTHING)).clamp(0.0, ahead);
+
+    (apart - closing * soonest).length() < together
+}
+
+impl Oncoming {
+    fn middle(&self) -> DVec2 {
+        let all: DVec2 = self.rounds.iter().map(|round| flat(round.at)).sum();
+
+        all / self.rounds.len().max(1) as f64
+    }
+
+    fn is_met_by(&self, one: &Mover, goes: DVec2, ahead: f64) -> bool {
+        self.rounds.iter().any(|round| {
+            let apart = flat(round.at) - flat(one.at);
+            let together = one.radius + round.radius;
+
+            is_met_within(apart, goes - round.velocity, together, ahead)
+        })
+    }
+
+    fn lines_from(&self, one: &Mover, ahead: f64, seconds: f64) -> Vec<Line> {
+        let is_met = [one.velocity, one.wanted]
+            .into_iter()
+            .any(|goes| self.is_met_by(one, goes, ahead));
+
+        if !is_met {
+            return Vec::new();
+        }
+
+        let to_its_middle = self.middle() - flat(one.at);
+        let velocity: DVec2 = self.rounds.iter().map(|round| round.velocity).sum();
+        let closing = one.velocity - velocity / self.rounds.len().max(1) as f64;
+
+        let passes_on_its_left = to_its_middle.perp_dot(closing) > 0.0;
+
+        self.rounds
+            .iter()
+            .map(|round| {
+                let apart = flat(round.at) - flat(one.at);
+                let together = one.radius + round.radius;
+
+                if apart.length() <= together {
+                    return line_from(one, round, 1.0, ahead, seconds);
+                }
+
+                let closing = one.velocity - round.velocity;
+                let direction = leg_past(apart, together, passes_on_its_left);
+
+                Line {
+                    point: one.velocity + closing.dot(direction) * direction - closing,
+                    direction,
+                }
+            })
+            .collect()
     }
 }
 
@@ -267,6 +337,15 @@ impl Crowd {
     }
 
     pub fn steered(&self, movers: &[Mover], seconds: f64) -> Vec<DVec2> {
+        self.steered_past(movers, &[], seconds)
+    }
+
+    pub fn steered_past(
+        &self,
+        movers: &[Mover],
+        comes_at: &[Vec<Oncoming>],
+        seconds: f64,
+    ) -> Vec<DVec2> {
         let mut cells: BTreeMap<Cell, Vec<usize>> = BTreeMap::new();
 
         for (index, mover) in movers.iter().enumerate() {
@@ -281,20 +360,24 @@ impl Crowd {
                     return mover.velocity;
                 }
 
-                let lines: Vec<Line> = self
-                    .heeded(movers, &cells, index)
+                let heeded = self.heeded(movers, &cells, index);
+                let past_what_comes = comes_at
+                    .get(index)
                     .into_iter()
-                    .map(|other| {
-                        let them = &movers[other];
-                        let share = if them.gives_way {
-                            SHARE_OF_ONE_WHO_GIVES_WAY_TOO
-                        } else {
-                            1.0
-                        };
+                    .flatten()
+                    .flat_map(|thing| thing.lines_from(mover, self.seconds_ahead, seconds));
+                let past_the_others = heeded.into_iter().map(|other| {
+                    let them = &movers[other];
+                    let share = if them.gives_way {
+                        SHARE_OF_ONE_WHO_GIVES_WAY_TOO
+                    } else {
+                        1.0
+                    };
 
-                        line_from(mover, them, share, self.seconds_ahead, seconds)
-                    })
-                    .collect();
+                    line_from(mover, them, share, self.seconds_ahead, seconds)
+                });
+
+                let lines: Vec<Line> = past_what_comes.chain(past_the_others).collect();
 
                 let wanted = if lines.is_empty() {
                     mover.wanted

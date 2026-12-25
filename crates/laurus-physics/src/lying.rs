@@ -12,21 +12,30 @@ use rapier3d_f64::{
 
 use crate::{
     form::vector,
-    physics::{Past, Physics, wide},
+    physics::{Past, Physics, are_legs, owner, wide},
     still::Stood,
 };
 
 const LIGHTEST_GONE_AROUND: f64 = 20.0;
 const STEPS_UNTIL_IT_LIES: u32 = 30;
+const STEPS_UNTIL_WHAT_LIES_IS_LAID: u32 = 30;
+const STEPS_OF_WHAT_NEVER_STIRRED: u32 = STEPS_UNTIL_IT_LIES + STEPS_UNTIL_WHAT_LIES_IS_LAID;
 const METRES_IT_MAY_STIR: f64 = 0.05;
 const RADIANS_IT_MAY_STIR: f64 = 0.1;
 const CREEPS_BELOW: f64 = 0.1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Going {
+    Loose,
+    Led,
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Lies {
     pose: Pose,
     around: Aabb,
     steps: u32,
+    going: Going,
 }
 
 #[derive(Debug, Default)]
@@ -35,11 +44,12 @@ pub(crate) struct Lying {
 }
 
 impl Lies {
-    fn at(body: &RigidBody, around: Aabb, steps: u32) -> Self {
+    fn at(body: &RigidBody, around: Aabb, steps: u32, going: Going) -> Self {
         Self {
             pose: *body.position(),
             around,
             steps,
+            going,
         }
     }
 
@@ -53,6 +63,14 @@ impl Lies {
     const fn is_at_rest(&self) -> bool {
         self.steps >= STEPS_UNTIL_IT_LIES
     }
+
+    fn is_laid(&self) -> bool {
+        self.going == Going::Loose && self.is_at_rest()
+    }
+
+    const fn stirred_lately(&self) -> bool {
+        self.steps < STEPS_OF_WHAT_NEVER_STIRRED
+    }
 }
 
 fn moves(body: &RigidBody) -> bool {
@@ -60,11 +78,37 @@ fn moves(body: &RigidBody) -> bool {
 }
 
 impl Physics {
-    fn is_gone_around(&self, handle: RigidBodyHandle, body: &RigidBody) -> bool {
-        body.is_dynamic()
-            && body.is_enabled()
-            && body.mass() >= LIGHTEST_GONE_AROUND
-            && !self.is_held_by_a_joint(handle)
+    fn is_on_legs(&self, body: &RigidBody) -> bool {
+        body.colliders()
+            .iter()
+            .filter_map(|solid| self.world.colliders.get(*solid))
+            .any(|solid| are_legs(solid.user_data))
+    }
+
+    fn is_gone_around(&self, handle: RigidBodyHandle, body: &RigidBody) -> Option<Going> {
+        let is_there = body.is_enabled() && owner(body.user_data).is_some();
+
+        if !is_there {
+            None
+        } else if body.is_dynamic() {
+            let is_heeded = body.mass() >= LIGHTEST_GONE_AROUND && !self.is_held_by_a_joint(handle);
+
+            is_heeded.then_some(Going::Loose)
+        } else {
+            (body.is_kinematic() && !self.is_on_legs(body)).then_some(Going::Led)
+        }
+    }
+
+    pub(crate) fn what_stirred_lately(&self) -> impl Iterator<Item = &RigidBody> {
+        self.lying
+            .bodies
+            .iter()
+            .filter(|(_, lies)| lies.stirred_lately())
+            .filter_map(|((index, generation), _)| {
+                self.world
+                    .bodies
+                    .get(RigidBodyHandle::from_raw_parts(*index, *generation))
+            })
     }
 
     pub(crate) fn solids_around(&self, body: &RigidBody) -> Option<Aabb> {
@@ -80,27 +124,28 @@ impl Physics {
         let mut lying = BTreeMap::new();
 
         for (handle, body) in self.world.bodies.iter() {
-            if !self.is_gone_around(handle, body) {
+            let Some(going) = self.is_gone_around(handle, body) else {
                 continue;
-            }
+            };
 
             let key = handle.into_raw_parts();
             let lies = match self.lying.bodies.get(&key) {
-                Some(lay) if lay.is_where(body.position()) => Some(Lies {
+                Some(lay) if lay.going == going && lay.is_where(body.position()) => Some(Lies {
                     steps: lay.steps.saturating_add(1),
                     ..*lay
                 }),
 
                 known => {
                     let lay = known.is_none_or(Lies::is_at_rest);
-                    let steps = if lay && !moves(body) {
-                        STEPS_UNTIL_IT_LIES
-                    } else {
-                        0
+                    let steps = match going {
+                        _ if moves(body) => 0,
+                        Going::Led if known.is_none() => STEPS_OF_WHAT_NEVER_STIRRED,
+                        Going::Loose if lay => STEPS_UNTIL_IT_LIES,
+                        Going::Loose | Going::Led => 0,
                     };
 
                     self.solids_around(body)
-                        .map(|around| Lies::at(body, around, steps))
+                        .map(|around| Lies::at(body, around, steps, going))
                 }
             };
 
@@ -126,7 +171,7 @@ impl Physics {
         self.lying
             .bodies
             .iter()
-            .filter(move |(_, lies)| lies.is_at_rest() && lies.around.intersects(&region))
+            .filter(move |(_, lies)| lies.is_laid() && lies.around.intersects(&region))
             .filter_map(|((index, generation), lies)| {
                 let handle = RigidBodyHandle::from_raw_parts(*index, *generation);
 

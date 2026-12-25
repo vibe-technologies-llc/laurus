@@ -580,6 +580,13 @@ impl Walking {
             .or_else(|| self.holds.map(|hold| -hold.into))
     }
 
+    pub(crate) fn bearer(&self) -> Option<ColliderHandle> {
+        self.holds
+            .map(|hold| hold.solid)
+            .or_else(|| self.nimble.wall().map(|wall| wall.solid))
+            .or(self.ground)
+    }
+
     pub fn is_pulled_up(&self) -> bool {
         self.holds.is_some_and(|hold| {
             hold.above_the_feet().is_some() && hold.is_pulled_up_by(self.wanted.as_dvec3())

@@ -11,8 +11,8 @@ use bevy_ecs::{
 use glam::{DVec2, DVec3, Vec3};
 use laurus_core::span;
 use laurus_navigation::{
-    Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, Seen, TileAt,
-    Tolls, Way,
+    Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, Oncoming, Seen,
+    TileAt, Tolls, Way,
 };
 use laurus_physics::{Doing, Moving, Physics, Walker, Walking};
 use laurus_scene::{Clock, Kind as Unit, Place};
@@ -20,6 +20,7 @@ use rayon::prelude::*;
 
 use super::{
     asides::{Aside, Ground, Standing, ahead_of, stands_at_its_end},
+    comers::{Meets, comers_near, kept_on_the_ground},
     crossings::placed_as,
     leading::{Goes, Leads, Led},
     passing::{Does, Passer, Passes, made_room},
@@ -129,6 +130,7 @@ struct Agent {
     goes: DVec3,
     has_arrived: bool,
     stood_at: Option<DVec3>,
+    borne_by: Vec<Entity>,
 }
 
 type Agents<'a> = (
@@ -405,6 +407,17 @@ fn runs_up_from(mesh: &Mesh, able: &Able, link: &Link) -> Option<DVec3> {
         })
 }
 
+fn meets<'a>(agent: &'a Agent, physics: &'a Physics) -> Meets<'a> {
+    Meets {
+        physics,
+        passes: agent.kind.passes(),
+        borne_by: &agent.borne_by,
+        feet: agent.feet,
+        height: agent.height,
+        step: agent.step,
+    }
+}
+
 struct Steps<'a> {
     navigation: &'a Navigation,
     physics: &'a Physics,
@@ -673,6 +686,11 @@ pub fn agents_go(
                 walking: *walking,
                 has_arrived: navigates.arrived,
                 stood_at: navigates.stood_at.map(|at| seen.laid(DVec3::from(at))),
+                borne_by: physics
+                    .bears(walking)
+                    .into_iter()
+                    .chain(lineage.all_above(parent))
+                    .collect(),
             }
         })
         .collect();
@@ -864,6 +882,17 @@ pub fn agents_go(
         ground.is_stood_on(*entity, seen.laid(DVec3::from(place.at)), room);
     }
 
+    let near: Vec<DVec3> = found
+        .iter()
+        .filter(|agent| agent.goal.is_some())
+        .map(|agent| agent.feet)
+        .collect();
+    let comers = comers_near(&physics, seen, &near);
+
+    for comer in &comers {
+        ground.is_come_over_by(*comer);
+    }
+
     let mut asides: BTreeMap<Entity, Aside> = BTreeMap::new();
 
     for (agent, mover) in found.iter().zip(&mut movers) {
@@ -879,6 +908,7 @@ pub fn agents_go(
             mesh,
             able: &agent.able,
             seen,
+            meets: meets(agent, &physics),
         };
         let begins = || agent.walking.wanted == Vec3::ZERO && ground.asks_to_step_aside(&one);
 
@@ -982,7 +1012,30 @@ pub fn agents_go(
     let steered: Vec<DVec2> = if seen == Seen::FromTheSide {
         passes.iter().map(|passes| DVec2::X * passes.goes).collect()
     } else {
-        Crowd::default().steered(&movers, seconds)
+        let come_at: Vec<Vec<Oncoming>> = found
+            .iter()
+            .zip(&movers)
+            .map(|(agent, mover)| {
+                if mover.gives_way && !comers.is_empty() {
+                    meets(agent, &physics).heeded(&comers)
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+
+        let mut steered = Crowd::default().steered_past(&movers, &come_at, seconds);
+
+        for ((agent, come_at), steered) in found.iter().zip(&come_at).zip(&mut steered) {
+            if let Some(mesh) = navigation
+                .mesh_of(&agent.kind)
+                .filter(|_| !come_at.is_empty())
+            {
+                *steered = kept_on_the_ground(mesh, agent.feet, agent.radius, *steered);
+            }
+        }
+
+        steered
     };
 
     for (((agent, (is_led, wish)), steered), passes) in

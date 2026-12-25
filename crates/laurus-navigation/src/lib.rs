@@ -16,7 +16,7 @@ mod upright;
 mod way;
 
 pub use crate::{
-    crowd::{Crowd, Mover},
+    crowd::{Crowd, Mover, Oncoming},
     error::{Error, Result},
     filling::Shape,
     footing::{Footing, Toll, Tolls, Underfoot},

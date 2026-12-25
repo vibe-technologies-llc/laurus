@@ -4,8 +4,11 @@ use bevy_ecs::entity::Entity;
 use glam::{DVec2, DVec3};
 use laurus_navigation::{Able, Mesh, Seen};
 
+use super::comers::{Comer, Meets};
+
 const SECONDS_IT_LOOKS_AHEAD: f64 = 2.5;
 const FARTHEST_ONE_LOOKED_AHEAD: f64 = 6.0;
+const FARTHEST_A_THING_LOOKED_AHEAD: f64 = 40.0;
 const ROOM_LEFT_BETWEEN: f64 = 0.15;
 const RINGS: [f64; 6] = [0.4, 0.8, 1.2, 1.6, 2.2, 3.0];
 const DIRECTIONS: u32 = 16;
@@ -23,9 +26,10 @@ struct Taken {
     radius: f64,
     height: f64,
     passes: bool,
+    comer: Option<Comer>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Standing<'a> {
     pub entity: Entity,
     pub feet: DVec3,
@@ -34,6 +38,7 @@ pub struct Standing<'a> {
     pub mesh: &'a Mesh,
     pub able: &'a Able,
     pub seen: Seen,
+    pub meets: Meets<'a>,
 }
 
 #[derive(Debug, Default)]
@@ -123,6 +128,22 @@ impl Ground {
             radius,
             height,
             passes: true,
+            comer: None,
+        });
+    }
+
+    pub fn is_come_over_by(&mut self, comer: Comer) {
+        let goes = comer.mover.velocity * SECONDS_IT_LOOKS_AHEAD;
+        let far = goes.clamp_length_max(FARTHEST_A_THING_LOOKED_AHEAD);
+        let from = comer.mover.at;
+
+        self.takes(Taken {
+            by: comer.comes.body,
+            along: vec![from, from + DVec3::new(far.x, 0.0, far.y)],
+            radius: comer.mover.radius,
+            height: comer.mover.height,
+            passes: true,
+            comer: Some(comer),
         });
     }
 
@@ -133,6 +154,7 @@ impl Ground {
             radius,
             height,
             passes: false,
+            comer: None,
         });
     }
 
@@ -172,6 +194,11 @@ impl Ground {
         near.into_iter()
             .map(|index| &self.taken[index])
             .filter(|taken| taken.by != one.entity)
+            .filter(|taken| {
+                taken
+                    .comer
+                    .is_none_or(|comer| one.meets.is_in_the_way(&comer))
+            })
             .collect()
     }
 

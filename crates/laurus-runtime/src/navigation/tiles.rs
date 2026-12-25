@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     hash::{DefaultHasher, Hash, Hasher},
+    iter,
     sync::Arc,
 };
 
@@ -117,6 +118,10 @@ impl Kind {
             seen,
             passes: walker.passes.clone(),
         }
+    }
+
+    pub(super) fn passes(&self) -> &str {
+        &self.passes
     }
 
     fn stride(&self) -> Stride {
@@ -573,6 +578,12 @@ pub struct Lineage<'w, 's> {
 }
 
 impl Lineage<'_, '_> {
+    pub(super) fn all_above(&self, parent: Option<&ChildOf>) -> impl Iterator<Item = Entity> {
+        iter::successors(parent.map(ChildOf::parent), |entity| {
+            self.above.get(*entity).ok().map(ChildOf::parent)
+        })
+    }
+
     pub fn feet_of(&self, entity: Entity, place: &Place, parent: Option<&ChildOf>) -> DVec3 {
         if parent.is_none() {
             return DVec3::from(place.at);

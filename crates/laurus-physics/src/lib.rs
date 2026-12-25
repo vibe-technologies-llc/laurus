@@ -14,6 +14,7 @@ mod breaking;
 mod bulk;
 mod closers;
 mod cloth;
+mod coming;
 mod craft;
 mod facets;
 mod felt;
@@ -85,6 +86,7 @@ pub use crate::{
         Around, Blowing, Capsule, Catenary, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH,
         Nearby, Pin, Strung, Unwoven, Wears, Weave, go_on_together,
     },
+    coming::Comes,
     craft::turned_as_seen,
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, Gaps, LaidForm, Piece},
