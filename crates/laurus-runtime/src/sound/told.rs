@@ -229,10 +229,41 @@ impl Telling {
     }
 
     pub fn ends(&mut self) {
+        let told: EntityHashMap<()> = self
+            .rows
+            .iter()
+            .filter_map(|row| Some((row.of?, ())))
+            .collect();
+
+        self.between.retain(|of, _| told.contains_key(of));
         self.rows.sort_by(loudest_then_nearest);
     }
 
     pub fn rows(&self) -> &[HeardSound] {
         &self.rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::world::World;
+
+    use super::{HeardSound, Telling, WhyNot};
+
+    #[test]
+    fn what_lay_between_is_forgotten_once_the_sound_is_gone() {
+        let mut world = World::new();
+        let mut telling = Telling::default();
+
+        let stays = world.spawn_empty().id();
+        let goes = world.spawn_empty().id();
+
+        telling.meets(&world, stays, &[]);
+        telling.meets(&world, goes, &[]);
+        telling.takes(HeardSound::silent(&world, stays, "", WhyNot::NotPlaying));
+        telling.ends();
+
+        assert!(telling.between.contains_key(&stays));
+        assert!(!telling.between.contains_key(&goes));
     }
 }
