@@ -188,8 +188,7 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Tracks in soft ground** (`weather.md`, *Snow*): `Tracks` are laid only where snow lies. Left: how soft a cover is, ruts and prints darkened and shaped in mud and sand, and wet standing in them first.
 - [S] **Stars that turn about the pole** (`scene.md`): a `day` places the sun and the moon by the hour, the date and the latitude, and the stars turn about the vertical alone. Left: turned about the pole by the same hour, in the shader and its look at night.
 - [M] **Ground that grips as what covers it** (`terrain.md`, `physics.md`): a wheel holds by its own `grip` whatever is under it, ice too, and a terrain has one `friction` for rock, mud and snow; its covers have a `kind` for ways alone. Left: a wheel heeding the solid under it, and friction, bounce and what it sounds like for each cover.
-- [S] **Where a body is heavy** (`physics.md`): it follows from its solids, so a boat or a toy that rights itself wants a hidden weight. Left: the middle of its mass and how hard it is to turn, said.
-- [S] **Joints, further** (`physics.md`): a `socket` has nothing that brings it back or drives it, as `hinge` and `rail` have, and a `spring` no shortest and longest.
+- [S] **Sockets that are drawn back, springs with ends and hidden weights, looked at** (`physics.md`): held to numbers with no display at hand. Left: a sample that shows each in motion, the rows *Rest* and *Balance* in the inspector seen, and a socket's rest drawn among the lines of joints as its limits are.
 - [L] **Who drops out comes back, and a host that leaves** (`net.md`): ten seconds without a line end the game for who joined, and all go home when the host does. Left: joining again by itself into one's own place; and, to be weighed, the game handed to another.
 
 ## Level of detail
