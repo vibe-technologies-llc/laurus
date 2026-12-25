@@ -272,8 +272,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [M] **Something hidden, or put to rest whole** (`scene.md`): a `panel` has `shown` and nothing of the world has, so a roof, a prop or a bridge is taken out and made again. Left: a part that hides an entity and what hangs from it from the eye and from every ray, and one
   that also takes it out of the solids, the sounds and the scripts; in saves and told to who joined.
-- [S] **Bodies that are kept from moving some ways** (`physics.md`): a loose body in 3D turns and goes every way, so one that must stay upright needs a joint.
-- [S] **A rail that goes to a place, and joints that say where they stand** (`physics.md`): a `hinge` has `rests_at` and a `rail` only a speed; and no script asks how far a lever is turned or a drawer drawn.
 - [M] **An export with a program of its own, and what it is made of** (`scene.md`): `laurus export` packs the plain `laurus`, so a game with a plugin is put together by hand; and it says how large the whole is and not what takes the room.
 - [L] **The next scene made ready while this one plays** (`scene.md`): `go_to` opens a scene once the frame is done, behind a still `waiting` panel. Left: one read ahead, how far it is and whether it failed told to scripts, and gone over to when they say, the old one
   heard and seen meanwhile.
@@ -290,7 +288,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; held or pressed once set by a script; and a tape that hears again the press `bind` waited for.
 - [M] **What a ray met, and which part of a body** (`physics.md`, `script.md`): `ray` gives the entity, the place and the facing. Left: what it is made of, as the ear already guesses (`sound.md`), and the limb of a figure that stands, by the shapes it falls limp in.
 - [M] **Weight that rests on something** (`physics.md`, `breaking.md`): nothing says how many kilograms stand on a plate, through a heap too, and only a blow breaks. Left: a verb that asks, and a weight past which a thing gives way.
-- [S] **What each wheel does** (`physics.md`, *Vehicles*, `script.md`): `wheels_touching` counts them. Left: for each what it stands on, how much it carries and how fast it slides, for squeals, smoke and marks of a game's own.
 
 ## Animation
 
