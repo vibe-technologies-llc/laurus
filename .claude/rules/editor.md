@@ -464,6 +464,15 @@ sources, never outside (`script_at`).
   `use` (`Lacking`).
 - Running-game faults (`Flaw`) are placed by the saved text, carried to the typed, kept until save or replay.
 - F12 or Ctrl+click goes to definitions (`goes_from`).
+- **Words are sought as `Words` says** (`scripts/finding.rs`): no regular expressions, case ignored and parts of words found
+  unless *Match case* or *Whole word*. Ctrl+F finds, Ctrl+H adds *Replace with*. *Replace* goes to a match first and then
+  changes the chosen one; *Replace all* is one step of undo. Both go through the tab, so marks follow. Pack tabs are only searched.
+- **Search in scripts** (Ctrl+Shift+F, `panels/scripts/everywhere.rs`, `Across`) lies under the text of the pane. It is over the
+  project's folder, or the scene's where there is no project, never the person's `sources`, and over what the Files pane lists
+  there. Open tabs are searched as they stand. A thread per asking, given up as words, tabs or files change, bounded by
+  `Bounds`, and says where it stopped. A pack's files are shown and never replaced in.
+- **Replace in all asks first** (`Dialog::ReplaceInAll`). Open tabs change in the tab, unsaved; other files are written whole and
+  cannot be undone, one changed on disk since it was searched (`ToReplace`) or wanting a lock is left alone and named.
 - Slang material text is a tab too (`Tongue`, `materials.md`); its vocabulary table (`scripts/slang.rs`) is hand-written and held
   by test; compiler faults on a thread; no marks, hints or go-to.
 

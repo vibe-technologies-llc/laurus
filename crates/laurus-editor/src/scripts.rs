@@ -1,4 +1,6 @@
+pub mod across;
 pub mod checking;
+pub mod finding;
 pub mod heard;
 mod lines;
 pub mod marks;
@@ -78,6 +80,8 @@ pub struct Scripts {
     marks_of_those_closed: BTreeMap<PathBuf, Vec<Mark>>,
     named_as: Option<NamedAs>,
     pub marks_here: Option<Marks>,
+    pub is_to_search_all: bool,
+    pub times_rewritten: u64,
     pub is_asked_what_first: bool,
     pub stood: Option<Stood>,
 }

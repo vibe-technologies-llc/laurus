@@ -49,7 +49,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   stood on is what is chosen.
 - **Control+arrows moves what is chosen** by the snap step chosen (`editor.md`), one hold one undo step (`begins_a_nudge`): states, clips,
   entities and posed joints, by the view's tool.
-- One stop each, with Enter or Delete where it makes sense: findings, the rows of the tests, nodes of a material, an effect or a story
+- One stop each, with Enter or Delete where it makes sense: what a search in all scripts found (Down or Enter in its field goes
+  there, Escape closes it), findings, the rows of the tests, nodes of a material, an effect or a story
   (`A` or Space adds, in a story what the node stood on leads to; wires are joined in the rows beside), curve and colour stops, a playing effect, the tile palette.
 - A story tried by hand keeps the focus on what it waits for (`where_keys_stay`), so Enter goes on through it, and tells each
   line. Beginning a voice from its middle is left to the pointer.

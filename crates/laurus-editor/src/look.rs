@@ -740,12 +740,16 @@ pub fn lines(ui: &mut Ui, id: egui::Id, text: &mut String, width: f32) -> Respon
 }
 
 pub fn search(ui: &mut Ui, sought: &mut String, width: f32) -> Response {
+    named_search(ui, sought, "Search", width)
+}
+
+pub fn named_search(ui: &mut Ui, sought: &mut String, named: &str, width: f32) -> Response {
     let within = Margin::symmetric(SMALL as i8, TIGHT as i8);
 
     ui.add(
         field(sought)
             .prefix(Icon::Search.toned(DIM))
-            .hint_text("Search")
+            .hint_text(named)
             .margin(within)
             .desired_width((width - within.sum().x).max(0.0)),
     )

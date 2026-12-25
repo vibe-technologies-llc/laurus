@@ -32,6 +32,7 @@ use crate::{
         git::{name_of, track_of},
         locks::since,
     },
+    scripts::across::Replacing,
     unsaved::Left,
     versions::pattern_said,
 };
@@ -53,6 +54,7 @@ pub const MAKES_THE_EFFECT: &str = "Make the effect";
 pub const COMMITS_WHOLE: &str = "Commit whole";
 pub const FREES: &str = "Free them";
 pub const DELETES: &str = "Delete";
+pub const REPLACES_EVERYWHERE: &str = "Replace them";
 pub const SHOWS_WHO_NAMES: &str = "Show them";
 pub const NOTHING_NAMES_IT: &str =
     "Nothing names it, unless a script puts its name together as it runs.";
@@ -107,6 +109,7 @@ pub enum Dialog {
         files: Vec<PathBuf>,
         then: Ask,
     },
+    ReplaceInAll(Box<Replacing>),
     Left(Left),
     NamedElsewhere {
         following: Following,
@@ -153,6 +156,7 @@ pub enum Answer {
         files: Vec<PathBuf>,
         then: Ask,
     },
+    ReplacesInAll(Box<Replacing>),
     FollowsElsewhere {
         follows: Vec<Follows>,
         then: Option<Box<Ask>>,
@@ -295,6 +299,7 @@ impl Dialog {
                     Self::AnEffectOf { of, forgone } => an_effect_of(ui, of, forgone),
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
+                    Self::ReplaceInAll(replacing) => replaces_in_all(ui, replacing),
                     Self::Left(left) => not_saved_before(ui, left),
 
                     Self::NamedElsewhere { following, then } => {
@@ -1000,6 +1005,38 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
                 files: files.to_vec(),
                 then: then.clone(),
             });
+        }
+
+        cancels(ui)
+    })
+}
+
+fn replaces_in_all(ui: &mut Ui, replacing: &Replacing) -> Option<Answer> {
+    let counted = |many: usize, one: &str, more: &str| {
+        if many == 1 {
+            format!("1 {one}")
+        } else {
+            format!("{many} {more}")
+        }
+    };
+    let matches = counted(replacing.matches, "match", "matches");
+    let files = counted(replacing.files.len(), "file", "files");
+
+    let mut line = format!(
+        "{matches} of “{}” become “{}”. Files open here are changed in their tabs and left \
+         unsaved, each one step of undo. The others are written now and cannot be undone.",
+        replacing.words.sought, replacing.with
+    );
+
+    if replacing.stopped.is_some() {
+        line.push_str(" The search stopped early, so only the files it listed are changed.");
+    }
+
+    headed(ui, &format!("Replace in {files}?"), &line);
+
+    answered(ui, |ui| {
+        if confirm(ui, REPLACES_EVERYWHERE, true) {
+            return Some(Answer::ReplacesInAll(Box::new(replacing.clone())));
         }
 
         cancels(ui)

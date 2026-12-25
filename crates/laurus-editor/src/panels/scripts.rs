@@ -1,3 +1,4 @@
+mod everywhere;
 mod marking;
 mod standing;
 
@@ -20,13 +21,17 @@ use laurus_script::{
 use tracing::Level;
 
 #[cfg(test)]
+mod tests;
+
+use self::{
+    everywhere::Everywhere,
+    marking::{Lines, Marking},
+    standing::Standing,
+};
+#[cfg(test)]
 pub use self::{
     marking::WHAT_IT_ASKS_FIRST,
     standing::{THE_CALLS, WHAT_IS_HELD},
-};
-use self::{
-    marking::{Lines, Marking},
-    standing::Standing,
 };
 use crate::{
     bench::{Ask, Bench},
@@ -36,6 +41,7 @@ use crate::{
     scripts::{
         Scripts,
         checking::Desk,
+        finding::Words,
         marks::{Marked as MarkedAt, Marks},
         reach::Reached,
         slang,
@@ -62,6 +68,12 @@ const LINES_SEEN_AROUND: f32 = 2.0;
 const MOST_FOUND: usize = 1000;
 const WHERE: f32 = 64.0;
 const INDENT: &str = "    ";
+const SHARE_OF_WHAT_IS_SEARCHED: f32 = 0.5;
+pub const REPLACES_WITH: &str = "Replace with";
+pub const REPLACES: &str = "Replace";
+pub const REPLACES_ALL: &str = "Replace all";
+pub const MATCHES_CASE: &str = "Match case";
+pub const TAKES_WHOLE_WORDS: &str = "Whole word";
 const UNSAVED: &str = " •";
 pub const THE_REFERENCE: &str = "Reference";
 pub const COPIES_A_SCRIPT: &str = "Copy into the project";
@@ -69,9 +81,14 @@ pub const CLOSES_A_SCRIPT: &str = "Close the script";
 
 #[derive(Default)]
 pub struct Writing {
-    sought: String,
+    words: Words,
+    with: String,
     finds: bool,
+    replaces: bool,
     focuses_the_search: bool,
+    focuses_the_replacement: bool,
+    everywhere: Everywhere,
+    says: Option<String>,
     looked_up: String,
     marked: Option<Entry>,
     lexed: Lately,
@@ -90,6 +107,7 @@ struct Pressed {
     redoes: bool,
     goes: bool,
     finds: bool,
+    replaces: bool,
     indents: bool,
     breaks: bool,
 }
@@ -210,32 +228,38 @@ fn pressed(ui: &Ui, completes: bool) -> Pressed {
         pressed.undoes = input.consume_key(control, Key::Z);
         pressed.goes = input.consume_key(Modifiers::NONE, Key::F12);
         pressed.finds = input.consume_key(control, Key::F);
+        pressed.replaces = input.consume_key(control, Key::H);
 
         pressed
     })
 }
 
-fn found_in(text: &str, sought: &str) -> Vec<Range<usize>> {
-    if sought.is_empty() {
-        return Vec::new();
+fn is_escaped(ui: &mut Ui, field: &egui::Response) -> bool {
+    (field.has_focus() || field.lost_focus())
+        && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+}
+
+fn toggles(ui: &mut Ui, words: &mut Words) {
+    for (is_on, said) in [
+        (&mut words.matches_case, MATCHES_CASE),
+        (&mut words.whole_word, TAKES_WHOLE_WORDS),
+    ] {
+        if look::toggle(ui, *is_on, said).clicked() {
+            *is_on = !*is_on;
+        }
     }
+}
 
-    let lowered = text.to_lowercase();
-    let sought = sought.to_lowercase();
+fn replacement_field(ui: &mut Ui, with: &mut String, width: f32) -> egui::Response {
+    let within = Margin::symmetric(look::SMALL as i8, look::TIGHT as i8);
 
-    if lowered.len() != text.len() {
-        return text
-            .match_indices(&sought)
-            .take(MOST_FOUND)
-            .map(|(at, found)| at..at + found.len())
-            .collect();
-    }
-
-    lowered
-        .match_indices(&sought)
-        .take(MOST_FOUND)
-        .map(|(at, found)| at..at + found.len())
-        .collect()
+    ui.add(
+        look::field(with)
+            .hint_text(REPLACES_WITH)
+            .margin(within)
+            .desired_width((width - within.sum().x).max(0.0)),
+    )
+    .accessible_name(REPLACES_WITH)
 }
 
 pub fn coloured(
@@ -480,10 +504,30 @@ impl Writing {
         scripts.gathers(roots, now);
         ui.spacing_mut().item_spacing.y = 0.0;
 
+        if std::mem::take(&mut scripts.is_to_search_all) {
+            let picked = scripts.front().map(|tab| {
+                let id = Id::unique("script").with(tab.serial);
+
+                tab.text[chosen_in(ui.ctx(), id, &tab.text)].to_owned()
+            });
+
+            self.everywhere.opens(picked.as_deref());
+        }
+
         self.head(ui, scripts, &mut bench.asks);
         look::rule(ui);
 
-        let whole = ui.available_rect_before_wrap();
+        let all = ui.available_rect_before_wrap();
+        let searches_in = match (self.everywhere.is_shown, scripts.tabs.is_empty()) {
+            (false, _) => all.with_min_y(all.bottom()),
+            (true, true) => all,
+
+            (true, false) => {
+                all.with_min_y(all.bottom() - all.height() * SHARE_OF_WHAT_IS_SEARCHED)
+            }
+        };
+
+        let whole = all.with_max_y(searches_in.top());
         let [writes_in, between, looks_up_in] =
             parted_for_the_reference(whole, scripts.shows_the_reference, look::hair(ui.ctx()));
 
@@ -509,7 +553,19 @@ impl Writing {
             });
         }
 
-        ui.allocate_rect(whole, Sense::hover());
+        if let Some(said) = self.says.take() {
+            bench.messages.say(Level::INFO, said);
+        }
+
+        if self.everywhere.is_shown {
+            ui.scope_builder(UiBuilder::new().max_rect(searches_in), |ui| {
+                ui.set_clip_rect(searches_in);
+                look::rule(ui);
+                self.everywhere.show(ui, bench);
+            });
+        }
+
+        ui.allocate_rect(all, Sense::hover());
     }
 
     fn head(&self, ui: &mut Ui, scripts: &mut Scripts, asks: &mut Vec<Ask>) {
@@ -653,7 +709,7 @@ impl Writing {
         };
 
         if self.finds {
-            self.finding(ui, tab);
+            self.finding(ui, tab, now);
             look::rule(ui);
         }
 
@@ -790,21 +846,24 @@ impl Writing {
         }
     }
 
-    fn finding(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        let found = found_in(&tab.text, &self.sought);
+    fn finding(&mut self, ui: &mut Ui, tab: &mut Tab, now: f64) {
+        let found = self.words.found_in(&tab.text, MOST_FOUND);
         let id = Id::unique("script").with(tab.serial);
         let chosen = chosen_in(ui.ctx(), id, &tab.text);
 
         let at = found.iter().position(|span| *span == chosen);
+        let replaces = self.replaces && tab.pack.is_none();
 
         let mut goes = None;
+        let mut closes = false;
 
         look::head(ui, |ui| {
             let search = look::search(
                 ui,
-                &mut self.sought,
-                (ui.available_width() * 0.5).max(look::CONTROL),
-            );
+                &mut self.words.sought,
+                (ui.available_width() * 0.4).max(look::CONTROL),
+            )
+            .accessible_name("Search");
 
             if std::mem::take(&mut self.focuses_the_search) {
                 search.request_focus();
@@ -815,25 +874,20 @@ impl Writing {
                 search.request_focus();
             }
 
-            if search.has_focus()
-                && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
-            {
-                self.finds = false;
-            }
+            closes |= is_escaped(ui, &search);
 
             let said = match (at, found.len()) {
-                (_, 0) if self.sought.is_empty() => String::new(),
+                (_, 0) if self.words.sought.is_empty() => String::new(),
                 (_, 0) => "No matches".to_owned(),
                 (Some(at), all) => format!("{} of {all}", at + 1),
                 (None, all) => format!("{all} found"),
             };
 
             ui.label(RichText::new(said).color(look::DIM));
+            toggles(ui, &mut self.words);
 
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if look::icon_button(ui, Icon::Close, "Close the search").clicked() {
-                    self.finds = false;
-                }
+                closes |= look::icon_button(ui, Icon::Close, "Close the search").clicked();
 
                 if ui.button("Next").on_hover_text("Enter").clicked() {
                     goes = Some(true);
@@ -844,6 +898,41 @@ impl Writing {
                 }
             });
         });
+
+        if replaces {
+            let mut replaces_one = false;
+            let mut replaces_all = false;
+
+            look::head(ui, |ui| {
+                let width = (ui.available_width() * 0.4).max(look::CONTROL);
+                let field = replacement_field(ui, &mut self.with, width);
+
+                if std::mem::take(&mut self.focuses_the_replacement) {
+                    field.request_focus();
+                }
+
+                if field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter)) {
+                    replaces_one = true;
+                    self.focuses_the_replacement = true;
+                }
+
+                closes |= is_escaped(ui, &field);
+                replaces_one |= ui.button(REPLACES).on_hover_text("Enter").clicked();
+                replaces_all |= ui.button(REPLACES_ALL).clicked();
+            });
+
+            if replaces_one {
+                self.replaces_the_chosen(tab, chosen.clone(), now);
+            }
+
+            if replaces_all {
+                self.replaces_all(tab, now);
+            }
+        }
+
+        if closes {
+            self.finds = false;
+        }
 
         if let Some(forward) = goes
             && !found.is_empty()
@@ -863,6 +952,47 @@ impl Writing {
             tab.selects = Some(found[next].clone());
             self.focuses_the_search = true;
         }
+    }
+
+    fn replaces_the_chosen(&mut self, tab: &mut Tab, chosen: Range<usize>, now: f64) {
+        let found = self.words.found_in(&tab.text, usize::MAX);
+
+        if !found.contains(&chosen) {
+            tab.selects = found
+                .iter()
+                .find(|span| span.start >= chosen.start)
+                .or(found.first())
+                .cloned();
+
+            return;
+        }
+
+        let after = chosen.start + self.with.len();
+        let caret = chosen.end;
+
+        tab.replaces(chosen, &self.with, caret, now);
+        tab.completing = None;
+
+        let left = self.words.found_in(&tab.text, usize::MAX);
+
+        tab.selects = Some(
+            left.iter()
+                .find(|span| span.start >= after)
+                .or(left.first())
+                .cloned()
+                .unwrap_or(after..after),
+        );
+    }
+
+    fn replaces_all(&mut self, tab: &mut Tab, now: f64) {
+        let matches = tab.replaces_all(&self.words, &self.with, now);
+        let said = if matches == 1 {
+            "1 match".to_owned()
+        } else {
+            format!("{matches} matches")
+        };
+
+        self.says = Some(format!("Replaced {said} in {}", tab.name()));
     }
 
     fn code(
@@ -1041,14 +1171,15 @@ impl Writing {
             tab.selects = Some(begins + line.len()..begins + line.len());
         }
 
-        if pressed.finds {
+        if pressed.finds || pressed.replaces {
             let picked = &tab.text[chosen.clone()];
 
             if !picked.is_empty() && !picked.contains('\n') {
-                self.sought = picked.to_owned();
+                self.words.sought = picked.to_owned();
             }
 
             self.finds = true;
+            self.replaces = pressed.replaces;
             self.focuses_the_search = true;
         }
 
@@ -1084,7 +1215,7 @@ impl Writing {
             .map(|flaw| flaw.span)
             .collect();
         let found = if self.finds {
-            found_in(&tab.text, &self.sought)
+            self.words.found_in(&tab.text, MOST_FOUND)
         } else {
             Vec::new()
         };

@@ -59,7 +59,7 @@ use crate::{
     passed::Passed,
     played::{Under, asked_of_it, told_under_the_view},
     samples::shipped_with_the_editor,
-    scripts::tab::copied_into,
+    scripts::{across::Replacing, tab::copied_into},
     settings::Settings,
     shaping::Wielded,
     shortcuts::shortcuts,
@@ -617,6 +617,42 @@ impl Editor {
         Ok(())
     }
 
+    fn replaces_in_all(&mut self, replacing: &Replacing) {
+        let now = self.face.context.input(|input| input.time);
+        let done = replacing.does(&mut self.bench.scripts, now);
+
+        for error in &done.failed {
+            self.bench.messages.complain(error);
+        }
+
+        if !done.changed_meanwhile.is_empty() {
+            self.bench.messages.say(
+                Level::WARN,
+                format!(
+                    "Changed on disk since it was searched, and left alone: {}",
+                    done.changed_meanwhile.join(", ")
+                ),
+            );
+        }
+
+        let mut said = if done.matches == 1 {
+            "Replaced 1 match".to_owned()
+        } else {
+            format!("Replaced {} matches", done.matches)
+        };
+
+        if !done.written.is_empty() {
+            said.push_str(&format!("; written: {}", done.written.join(", ")));
+        }
+
+        if !done.in_tabs.is_empty() {
+            said.push_str(&format!("; unsaved in tabs: {}", done.in_tabs.join(", ")));
+        }
+
+        self.bench.messages.say(Level::INFO, said);
+        self.bench.versions.looks_again();
+    }
+
     fn saves_a_script(&mut self, path: &Path) -> bool {
         let saved = self.bench.scripts.saves(path);
         let is_saved = self.bench.tried(saved).is_some();
@@ -1064,6 +1100,10 @@ impl Editor {
                 if let Some(path) = front {
                     self.saves_a_script(&path);
                 }
+            }
+
+            Ask::ReplaceInAll(replacing) => {
+                self.dialog = Some(Dialog::ReplaceInAll(replacing));
             }
 
             Ask::CloseScript(path) => {
@@ -1987,6 +2027,8 @@ impl Editor {
 
                 self.bench.asks.push(then);
             }
+
+            Answer::ReplacesInAll(replacing) => self.replaces_in_all(&replacing),
 
             Answer::FollowsElsewhere { follows, then } => {
                 self.follows_elsewhere(&follows);

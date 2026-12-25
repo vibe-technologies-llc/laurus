@@ -4,6 +4,7 @@ use laurus_script::Onward;
 
 use crate::{
     bench::{Ask, Bench},
+    dock::Pane,
     document::{Document, Toward},
     glyph::Icon,
     scripts::marks::Marks,
@@ -464,6 +465,17 @@ pub const STOPS_HERE_ONLY_IF: Command = asks(
     |bench, _| bench.scripts.marks_here = Some(Marks::AndAsks),
 )
 .hinted("The game stands still at the line only when something holds");
+pub const SEARCHES_IN_SCRIPTS: Command = asks(
+    "Search in scripts",
+    "Ctrl+Shift+F",
+    Icon::Search,
+    Needs::AScene,
+    |bench, _| {
+        bench.scripts.is_to_search_all = true;
+        bench.asks.push(Ask::Show(Pane::Scripts));
+    },
+)
+.hinted("Matches over every script and Slang file of the project, and words replaced in them");
 pub const RUNS_ON: Command = asks(
     "Run on",
     "",
@@ -683,7 +695,7 @@ pub const SMALLER_SNAP_STEP: Command = asks(
 )
 .hinted("The next smaller step in metres that moving snaps to");
 
-pub const ALL: [Command; 68] = [
+pub const ALL: [Command; 69] = [
     PLAY,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
@@ -693,6 +705,7 @@ pub const ALL: [Command; 68] = [
     OUT_OF_THE_CALL,
     STOPS_HERE,
     STOPS_HERE_ONLY_IF,
+    SEARCHES_IN_SCRIPTS,
     SAVE,
     SAVE_AS,
     OPEN,

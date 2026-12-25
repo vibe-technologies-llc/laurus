@@ -4,8 +4,8 @@ use crate::{
     aloud,
     bench::{Ask, Bench},
     commands::{
-        Command, FOLLOWS_SURFACES, INTO_THE_CALL, OUT_OF_THE_CALL, SET_DOWN, SET_DOWN_ON_THE_SLOPE,
-        STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
+        Command, FOLLOWS_SURFACES, INTO_THE_CALL, OUT_OF_THE_CALL, SEARCHES_IN_SCRIPTS, SET_DOWN,
+        SET_DOWN_ON_THE_SLOPE, STOPS_HERE, STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
     },
     dock::workspaces::Workspace,
     document::Toward,
@@ -129,6 +129,8 @@ pub const HELD: [(&str, &[Does]); 8] = [
     (
         "A script, and the game that stands still in it",
         &[
+            ("Search and replace in it", "Ctrl+F, Ctrl+H"),
+            ("Go through what a search in all found", "Arrows, Enter"),
             ("Stop at the line, or not", "F9"),
             ("Stop at the line only if something holds", "Shift+F9"),
             ("Run on", "F5"),
@@ -269,6 +271,12 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         [Pressed::Num1, Pressed::Num2, Pressed::Num3, Pressed::Num4];
 
     let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if SEARCHES_IN_SCRIPTS.is_possible(bench)
+        && pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::F)
+    {
+        (SEARCHES_IN_SCRIPTS.does)(bench, ui.ctx());
+    }
 
     if pressed(Modifiers::COMMAND, Pressed::Comma) {
         bench.asks.push(Ask::Settings);

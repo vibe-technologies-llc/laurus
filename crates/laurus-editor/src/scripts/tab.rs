@@ -16,6 +16,7 @@ use crate::{
     scripts::{
         LARGE,
         checking::{As, Asked, Checked, Vouched},
+        finding::Words,
         heard::Heard,
         lines::lines_led,
         marks::{Mark, Marked},
@@ -148,7 +149,7 @@ pub fn text_of(path: &Path) -> Result<String> {
     files::read_to_string(path).map_err(reading)
 }
 
-fn pack_of(path: &Path) -> Option<String> {
+pub fn pack_of(path: &Path) -> Option<String> {
     let pack = files::pack_around(path)?;
 
     Some(pack.file_stem()?.to_string_lossy().into_owned())
@@ -279,6 +280,24 @@ impl Tab {
                 self.marks.push(mark.moved_to(line));
             }
         }
+    }
+
+    pub fn replaces_all(&mut self, words: &Words, with: &str, now: f64) -> usize {
+        if self.pack.is_some() {
+            return 0;
+        }
+
+        let Some((replaced, matches)) = words.replaced_in(&self.text, with) else {
+            return 0;
+        };
+
+        let before = mem::replace(&mut self.text, replaced);
+        let caret = edited_between(&before, &self.text).0;
+
+        self.changed_from(before, caret, now, false);
+        self.completing = None;
+
+        matches
     }
 
     pub fn marked(&self) -> &[Mark] {

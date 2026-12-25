@@ -383,6 +383,20 @@ fn listed(roots: &[&Path]) -> (Listed, Folders) {
     (Listed { found, voices }, seen)
 }
 
+pub fn scripts_under(root: &Path) -> Vec<(String, PathBuf)> {
+    listed(&[root])
+        .0
+        .found
+        .into_iter()
+        .filter(|found| found.kind.is_written_here())
+        .map(|found| {
+            let path = root.join(&found.file);
+
+            (found.file, path)
+        })
+        .collect()
+}
+
 impl Following {
     fn start(roots: &[&Path], mut seen: Folders) -> Option<Self> {
         let roots: Vec<PathBuf> = roots.iter().map(|root| root.to_path_buf()).collect();
