@@ -19,6 +19,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub use self::inked::Inked;
 use self::leftward::each_after_the_one_before;
 use crate::{
+    embedded::{INTER_FONT, SIGN_FONTS},
     emphasis::{Emphasis, Emphasised, Tint},
     laid::Rect,
     pen::{HEAVY, Letter, Pen},
@@ -27,7 +28,7 @@ use crate::{
     speech::keys::Around,
 };
 
-pub const INTER: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+pub const INTER: &[u8] = INTER_FONT.bytes;
 
 const LINE: f32 = 1.25;
 const LOCALE: &str = "en";
@@ -493,11 +494,8 @@ impl Default for Faces {
 
         faces.give("", INTER.to_vec());
 
-        for signs in [
-            epaint_default_fonts::NOTO_EMOJI_REGULAR,
-            epaint_default_fonts::EMOJI_ICON,
-        ] {
-            faces.give_for_what_others_lack(signs.to_vec());
+        for signs in &SIGN_FONTS {
+            faces.give_for_what_others_lack(signs.bytes.to_vec());
         }
 
         faces.give_for_what_others_lack(font_of_signs());

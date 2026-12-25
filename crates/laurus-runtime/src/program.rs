@@ -12,11 +12,19 @@ use serde_json::Value;
 
 const STAMP_BEGINS: &[u8] = b"\x01laurus-engine ";
 const STAMP_ENDS: u8 = 2;
+const PROFILE_BEGINS: &[u8] = b"\x01laurus-built ";
+const PROFILES_WITHOUT_RELEASES_OPTIMISATION: [&str; 2] = ["debug", "quick"];
 const LONGEST_VERSION: usize = 32;
 const BYTES_READ_AT_ONCE: usize = 1 << 20;
 const OURS: &str = env!("CARGO_PKG_VERSION");
 
-pub(crate) const STAMP: &str = concat!("\x01laurus-engine ", env!("CARGO_PKG_VERSION"), "\x02");
+pub(crate) const STAMP: &str = concat!(
+    "\x01laurus-engine ",
+    env!("CARGO_PKG_VERSION"),
+    "\x02\x01laurus-built ",
+    env!("PROFILE_IT_IS_BUILT_WITH"),
+    "\x02"
+);
 
 const CARGO: &str = "cargo";
 const CARGO_OF_THE_ENVIRONMENT: &str = "CARGO";
@@ -125,27 +133,54 @@ pub(crate) fn unrunnable_by_its_header(header: &[u8]) -> Option<Unrunnable> {
         .map(|_| Unrunnable::ForAnotherProcessor { machine })
 }
 
-fn version_at(bytes: &[u8]) -> Option<&str> {
-    let rest = bytes.strip_prefix(STAMP_BEGINS)?;
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Stamps {
+    pub(crate) engines: Vec<String>,
+    pub(crate) profiles: Vec<String>,
+}
+
+impl Stamps {
+    pub(crate) fn built_without_releases_optimisation(&self) -> Option<&str> {
+        let is_lesser =
+            |profile: &&String| PROFILES_WITHOUT_RELEASES_OPTIMISATION.contains(&profile.as_str());
+
+        if !self.profiles.iter().all(|profile| is_lesser(&profile)) {
+            return None;
+        }
+
+        self.profiles.first().map(String::as_str)
+    }
+}
+
+fn stamped_at<'a>(bytes: &'a [u8], begins: &[u8], first: fn(&u8) -> bool) -> Option<&'a str> {
+    let rest = bytes.strip_prefix(begins)?;
     let length = rest
         .iter()
         .take(LONGEST_VERSION + 1)
         .position(|byte| *byte == STAMP_ENDS)?;
 
-    let version = &rest[..length];
+    let said = &rest[..length];
 
-    let is_one = version.first().is_some_and(u8::is_ascii_digit)
-        && version
+    let is_one = said.first().is_some_and(first)
+        && said
             .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || b".+-".contains(byte));
+            .all(|byte| byte.is_ascii_alphanumeric() || b".+-_".contains(byte));
 
-    std::str::from_utf8(version).ok().filter(|_| is_one)
+    std::str::from_utf8(said).ok().filter(|_| is_one)
 }
 
-pub(crate) fn engines_in(mut program: impl Read) -> io::Result<Vec<String>> {
+fn kept_once(found: &mut Vec<String>, said: Option<&str>) {
+    if let Some(said) = said
+        && !found.iter().any(|known| known == said)
+    {
+        found.push(said.to_owned());
+    }
+}
+
+pub(crate) fn stamps_in(mut program: impl Read) -> io::Result<Stamps> {
     let longest = STAMP_BEGINS.len() + LONGEST_VERSION + 1;
     let mut held: Vec<u8> = Vec::new();
-    let mut found = Vec::new();
+    let mut found = Stamps::default();
 
     loop {
         let before = held.len();
@@ -163,12 +198,16 @@ pub(crate) fn engines_in(mut program: impl Read) -> io::Result<Vec<String>> {
         };
 
         for at in 0..looked_to {
-            if held[at] == STAMP_BEGINS[0]
-                && let Some(version) = version_at(&held[at..])
-                && !found.iter().any(|known| known == version)
-            {
-                found.push(version.to_owned());
+            if held[at] != STAMP_BEGINS[0] {
+                continue;
             }
+
+            let from = &held[at..];
+            let engine = stamped_at(from, STAMP_BEGINS, u8::is_ascii_digit);
+            let profile = stamped_at(from, PROFILE_BEGINS, u8::is_ascii_lowercase);
+
+            kept_once(&mut found.engines, engine);
+            kept_once(&mut found.profiles, profile);
         }
 
         if is_the_end {
@@ -177,6 +216,15 @@ pub(crate) fn engines_in(mut program: impl Read) -> io::Result<Vec<String>> {
 
         held.drain(..looked_to);
     }
+}
+
+pub(crate) fn stamped(program: &Path) -> Result<Stamps, NotShipped> {
+    let reading = |source| NotShipped::Unreadable {
+        path: program.to_owned(),
+        source,
+    };
+
+    File::open(program).and_then(stamps_in).map_err(reading)
 }
 
 #[cfg(unix)]
@@ -191,7 +239,7 @@ fn may_be_run(_: &fs::Metadata) -> bool {
     true
 }
 
-pub(crate) fn checked(program: &Path) -> Result<(), NotShipped> {
+pub(crate) fn checked(program: &Path) -> Result<Stamps, NotShipped> {
     let reading = |source| NotShipped::Unreadable {
         path: program.to_owned(),
         source,
@@ -227,17 +275,17 @@ pub(crate) fn checked(program: &Path) -> Result<(), NotShipped> {
         return Err(refused(Unrunnable::NotExecutable));
     }
 
-    let engines = engines_in(header.as_slice().chain(file)).map_err(reading)?;
+    let stamps = stamps_in(header.as_slice().chain(file)).map_err(reading)?;
 
-    match engines.first() {
-        Some(found) if !engines.iter().any(|engine| engine == OURS) => {
+    match stamps.engines.first() {
+        Some(found) if !stamps.engines.iter().any(|engine| engine == OURS) => {
             Err(NotShipped::AnotherEngine {
                 path: program.to_owned(),
                 found: found.as_str().into(),
             })
         }
 
-        _ => Ok(()),
+        _ => Ok(stamps),
     }
 }
 

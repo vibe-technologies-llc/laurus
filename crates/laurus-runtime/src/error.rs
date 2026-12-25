@@ -10,6 +10,7 @@ use crate::{
     mods::{LeftOut, Named as NamedMod, Note as ModNote},
     program::NotShipped,
     rehearsal::tape::Unplayable,
+    uses::Found,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -399,8 +400,12 @@ pub enum Error {
     CopyingTheProgram {
         path: PathBuf,
         #[source]
-        source: io::Error,
+        source: laurus_asset::Error,
     },
+    #[error("what is broken in the project is {}, and it is not exported unless that is gone past (--anyway)", found.len())]
+    ExportOfTheBroken { found: Vec<Found> },
+    #[error("{} was built by the {profile} profile, without release's optimisation: build it with --release, or export it all the same (--anyway)", path.display())]
+    ProgramNotReleased { path: PathBuf, profile: Box<str> },
     #[error("the project {} could not be read", path.display())]
     ReadingAProject {
         path: PathBuf,

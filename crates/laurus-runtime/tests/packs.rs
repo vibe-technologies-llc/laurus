@@ -13,7 +13,7 @@ use laurus_runtime::{
 };
 use laurus_scene::{Licence, Sort};
 
-use crate::staging::Scratch;
+use crate::staging::{Scratch, exported_past_what_is_broken};
 
 const SAID_OF_THE_PACK: &str = r#"laurus = "pack"
 version = 1
@@ -182,6 +182,11 @@ fn a_project_reads_its_packs_under_their_names_and_a_scene_says_what_is_gone_onc
     let names: Vec<&str> = game.names().collect();
     let licences = fs::read_to_string(into.join(LICENCES)).expect("the licences");
 
+    assert!(
+        licences.find("Inter:") < licences.find(", in packs/"),
+        "{licences}"
+    );
+
     assert!(made_with.missing.is_empty(), "{:?}", made_with.missing);
     assert!(
         names.contains(&"packs/forest-floor/sounds/wind.ogg"),
@@ -241,14 +246,19 @@ fn a_project_reads_its_packs_under_their_names_and_a_scene_says_what_is_gone_onc
     opened.uses_packs(Vec::new()).expect("the pack, taken out");
 
     let made_without =
-        exported(&project, &into, &folders, &scratch.path("program")).expect("an export");
+        exported_past_what_is_broken(&project, &into, &folders, &scratch.path("program"))
+            .expect("an export");
 
     assert!(!files::is_file(&wind));
     assert_eq!(
         made_without.missing.iter().collect::<Vec<_>>(),
         ["packs/forest-floor/sounds/wind.ogg"]
     );
-    assert!(!into.join(LICENCES).exists());
+
+    let licences = fs::read_to_string(into.join(LICENCES)).expect("the licences");
+
+    assert!(licences.contains("Inter:"), "{licences}");
+    assert!(!licences.contains("packs/forest-floor"), "{licences}");
 }
 
 #[test]
@@ -413,7 +423,7 @@ fn what_lies_in_a_project_with_word_of_where_it_came_from_is_credited_without_an
     let into = scratch.path("export");
 
     let export = || {
-        exported(
+        exported_past_what_is_broken(
             &project,
             &into,
             &scratch.folders(),
@@ -463,7 +473,9 @@ fn what_lies_in_a_project_with_word_of_where_it_came_from_is_credited_without_an
     fs::remove_dir_all(project.join("models/chair")).expect("the chair, taken out");
     export().expect("an export");
 
-    assert!(!into.join(LICENCES).exists());
+    let licences = fs::read_to_string(into.join(LICENCES)).expect("the licences");
+
+    assert!(!licences.contains("models/chair"), "{licences}");
 }
 
 #[test]

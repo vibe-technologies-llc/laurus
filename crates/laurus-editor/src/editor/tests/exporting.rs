@@ -119,3 +119,41 @@ fn an_export_without_the_game_beside_the_editor_says_so_and_goes_nowhere() {
     assert_eq!(driven.editor.bench.exporting.going_into(), None);
     assert!(!into.exists());
 }
+
+#[test]
+fn an_export_of_a_broken_project_shows_what_is_broken_and_goes_past_it_when_asked() {
+    let Some(mut driven) = a_project_with_a_game("exports-broken") else {
+        return;
+    };
+
+    let into = driven.folder.join("out");
+
+    fs::write(driven.folder.join("turns.rhai"), "fn begins( {").expect("a script");
+    driven.has_a_game();
+    driven
+        .editor
+        .answered(Answer::Export(into.to_str().expect("a path").to_owned()));
+    driven.waits_for_the_export();
+
+    match &driven.editor.dialog {
+        Some(Dialog::ExportRefused(refused)) => {
+            assert!(
+                refused
+                    .found
+                    .iter()
+                    .any(|found| found.contains("turns.rhai")),
+                "{refused:?}"
+            );
+        }
+
+        other => panic!("{other:?}"),
+    }
+
+    assert!(!into.exists());
+
+    driven.editor.dialog = None;
+    driven.editor.answered(Answer::ExportAnyway(into.clone()));
+    driven.waits_for_the_export();
+
+    assert!(into.join("game.laurus").is_file());
+}

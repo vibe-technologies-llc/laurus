@@ -404,7 +404,7 @@ A field with `lines` over one (secrets have one):
 - Laid over the world at reference white, under editor panels (`render.md`); debug views omit it.
 - **Colours are authored in the working space and reach the display whole** (extended sRGB over BT.709, `color.md`); `shines`
   multiplies reference white, on the part whose colours it is; a `ground` never shines.
-- Shaped by `cosmic-text`; Inter and two sign fonts built in, or `words.font`; a missing font is logged and stood in for.
+- Shaped by `cosmic-text`; Inter and two sign fonts built in (`EmbeddedFont`, each with the licence an export carries), or `words.font`; a missing font is logged and stood in for.
 - `Emphasised` (`emphasis.rs`, a runtime component, stored by no scene) leans, bolds (`HEAVY` in `CacheKey`), colours or
   underlines without moving letters.
 - **`swash` is guarded by `Pen` (`pen.rs`)**: bounds first, `FARTHEST_FROM_ITS_PLACE`, `MOST_PIXELS`, `MOST_LAYERS`. **Embedded

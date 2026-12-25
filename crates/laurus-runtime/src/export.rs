@@ -1,16 +1,17 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
-    fs, mem,
+    fs::{self, File},
+    io, mem,
     path::{self, Path, PathBuf},
 };
 
 use laurus_asset::{
     BROUGHT, COOKED, Earlier, Layout, Library, Pack, Packing, Written,
     files::{self, Laying},
-    write_whole,
+    write_through, write_whole,
 };
-use laurus_interface::{ENGLISH, Language};
+use laurus_interface::{ENGLISH, Language, embedded_fonts};
 use laurus_scene::{Credit, Manifest};
 
 use crate::{
@@ -21,11 +22,12 @@ use crate::{
     gathered::{Gathered, named_within},
     mods::is_a_mod,
     packs::{PACKS, manifest_of, manifests_beside_what_they_say, packs_in},
-    program::{self, NotShipped},
+    program::{self, NotShipped, Stamps},
     project::Opened,
     settings::understood,
     sizes::{Content, Since, Sizes, Sources},
     stage::Folders,
+    uses::Uses,
     voices::Voicing,
 };
 
@@ -37,6 +39,13 @@ const LONGEST_NAME: usize = 60;
 const NAMELESS: &str = "game";
 const HEAD_OF_THE_LICENCES: &str =
     "What this game holds that others made, where each file came from and under what licence.\n";
+const HEAD_OF_THE_ENGINES_FONTS: &str = "\nThe engine's own fonts, in the game's program:\n";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shipping {
+    pub layout: Layout,
+    pub anyway: bool,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exported {
@@ -268,6 +277,20 @@ fn pack_credited(
     );
 }
 
+fn engine_credited(said: &mut String) {
+    said.push_str(HEAD_OF_THE_ENGINES_FONTS);
+
+    for font in embedded_fonts() {
+        write!(said, "\n{}:\n\n", font.family).ok();
+
+        if let Some(copyright) = font.copyright {
+            write!(said, "{copyright}\n\n").ok();
+        }
+
+        said.push_str(font.licence);
+    }
+}
+
 fn licences_written(
     opened: &Opened,
     beside: BTreeMap<String, Result<Manifest>>,
@@ -287,14 +310,10 @@ fn licences_written(
         )
         .collect();
 
-    if all.is_empty() {
-        fs::remove_file(&path).ok();
-
-        return Ok(());
-    }
-
     let mut said = HEAD_OF_THE_LICENCES.to_owned();
     let mut texts = BTreeSet::new();
+
+    engine_credited(&mut said);
 
     for (name, under, manifest) in all {
         match manifest {
@@ -343,7 +362,7 @@ fn program_to_pack(
     plain: &Path,
     given: Option<&Path>,
     told: &mut dyn FnMut(&str),
-) -> Result<PathBuf> {
+) -> Result<(PathBuf, Stamps)> {
     let chosen = match (
         given,
         &opened.project.program,
@@ -356,12 +375,68 @@ fn program_to_pack(
             program::built(&opened.folder.join(package), told).map_err(refused)?
         }
 
-        (None, None, None) => return Ok(plain.to_owned()),
+        (None, None, None) => {
+            let stamps = program::stamped(plain).map_err(refused)?;
+
+            return Ok((plain.to_owned(), stamps));
+        }
     };
 
-    program::checked(&chosen).map_err(refused)?;
+    let stamps = program::checked(&chosen).map_err(refused)?;
 
-    Ok(chosen)
+    Ok((chosen, stamps))
+}
+
+fn nothing_is_broken(opened: &Opened, folders: &Folders) -> Result<()> {
+    let mut found = Uses::of(&opened.folder, folders)?.found;
+
+    found.retain(|found| found.is.is_broken());
+
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::ExportOfTheBroken { found })
+    }
+}
+
+fn built_as_it_is_shipped(
+    program: &Path,
+    stamps: &Stamps,
+    anyway: bool,
+    told: &mut dyn FnMut(&str),
+) -> Result<()> {
+    if let Some(profile) = stamps.built_without_releases_optimisation() {
+        if !anyway {
+            let profile = if profile == "debug" { "dev" } else { profile };
+
+            return Err(Error::ProgramNotReleased {
+                path: program.to_owned(),
+                profile: profile.into(),
+            });
+        }
+    } else if stamps.profiles.is_empty() {
+        told(&format!(
+            "{} does not say which profile it was built by, and is taken as it is",
+            program.display()
+        ));
+    }
+
+    Ok(())
+}
+
+fn copied(program: &Path, runs: &Path) -> Result<()> {
+    write_through(runs, |file| {
+        let mut source = File::open(program)?;
+
+        file.set_permissions(source.metadata()?.permissions())?;
+        io::copy(&mut source, file)?;
+
+        Ok(())
+    })
+    .map_err(|source| Error::CopyingTheProgram {
+        path: runs.to_owned(),
+        source,
+    })
 }
 
 fn since_the_last(earlier: Earlier) -> Option<Since> {
@@ -397,7 +472,10 @@ pub fn exported(
         into,
         folders,
         (program, None),
-        Layout::Kept,
+        Shipping {
+            layout: Layout::Kept,
+            anyway: false,
+        },
         &mut |_| {},
     )
 }
@@ -407,7 +485,7 @@ pub fn exported_with(
     into: &Path,
     folders: &Folders,
     (plain, given): (&Path, Option<&Path>),
-    layout: Layout,
+    Shipping { layout, anyway }: Shipping,
     told: &mut dyn FnMut(&str),
 ) -> Result<Exported> {
     let into = &made_absolute(into)?;
@@ -419,7 +497,14 @@ pub fn exported_with(
         return Err(Error::NoSuchFile { path: first });
     }
 
-    let program = program_to_pack(&opened, plain, given, told)?;
+    if !anyway {
+        nothing_is_broken(&opened, folders)?;
+    }
+
+    let (program, stamps) = program_to_pack(&opened, plain, given, told)?;
+
+    built_as_it_is_shipped(&program, &stamps, anyway, told)?;
+
     let library = Library::in_folder(&folders.library);
 
     let mut gathered = Gathered::of(&opened, &folders.sources, Some(into))?;
@@ -453,22 +538,17 @@ pub fn exported_with(
     licences_written(&opened, beside, into)?;
 
     if !is_the_same_file(&program, &runs) {
-        fs::copy(&program, &runs).map_err(|source| Error::CopyingTheProgram {
-            path: runs.clone(),
-            source,
-        })?;
+        copied(&program, &runs)?;
     }
 
     let written = entry_written(&opened, into, &runs)?;
     let licences = into.join(LICENCES);
-    let mut others: Vec<(&Path, Content)> = written
+
+    let others: Vec<(&Path, Content)> = written
         .iter()
+        .chain([&licences])
         .map(|path| (path.as_path(), Content::Rest))
         .collect();
-
-    if licences.is_file() {
-        others.push((&licences, Content::Rest));
-    }
 
     let since = since_the_last(earlier);
     let sizes = Sizes::measured(&pack, &sources, &runs, &others, since)?;

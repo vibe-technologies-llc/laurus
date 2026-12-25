@@ -4,13 +4,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{BROUGHT, Library, Made, Pack, Role, Since, files};
+use laurus_asset::{BROUGHT, Layout, Library, Made, Pack, Role, Since, files};
 use laurus_fuzz::Scratch;
 use parking_lot::Mutex;
 
 use crate::{
     cook::{OneCooked, cooked_ahead},
-    export::exported,
+    export::{Shipping, exported, exported_with},
     packs::pack_made,
     roots::Roots,
     stage::Folders,
@@ -248,11 +248,16 @@ fn a_sound_that_cannot_be_cooked_is_packed_as_it_is() {
 
     ruled.holds("hum.wav", b"no sound at all");
 
-    exported(
+    exported_with(
         &ruled.project(),
         &into,
         &ruled.folders,
-        &ruled.scratch.path("program"),
+        (&ruled.scratch.path("program"), None),
+        Shipping {
+            layout: Layout::Kept,
+            anyway: true,
+        },
+        &mut |_| {},
     )
     .expect("an export");
 

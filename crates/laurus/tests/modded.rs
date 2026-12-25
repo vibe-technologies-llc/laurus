@@ -40,7 +40,7 @@ fn a_mod_is_made_of_a_folder_and_checked_over_the_game_it_is_for() {
         ("camp/first.changes.toml", MOVES_THE_CHEST),
     ]);
 
-    let exported = scratch.runs(&["export", "stall", "--out", "game"]);
+    let exported = scratch.runs(&["export", "stall", "--out", "game", "--anyway"]);
     let packed = scratch.runs(&["pack", "camp", "--out", "game/added/camp.laurus"]);
 
     assert!(exported.status.success(), "{exported:?}");
@@ -90,7 +90,7 @@ fn an_exported_game_that_does_not_open_with_a_mod_opens_without_it_the_next_time
     ]);
 
     for args in [
-        &["export", "stall", "--out", "game"][..],
+        &["export", "stall", "--out", "game", "--anyway"][..],
         &["pack", "camp", "--out", "game/added/camp.laurus"],
     ] {
         assert!(scratch.runs(args).status.success(), "{args:?}");
@@ -123,7 +123,7 @@ fn a_mod_is_tried_for_one_run_and_what_a_person_chose_stays_as_it_is() {
     ]);
 
     for args in [
-        &["export", "stall", "--out", "game"][..],
+        &["export", "stall", "--out", "game", "--anyway"][..],
         &["pack", "camp", "--out", "camp.laurus"],
         &["pack", "elsewhere", "--out", "elsewhere.laurus"],
     ] {

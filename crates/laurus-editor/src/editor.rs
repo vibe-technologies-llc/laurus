@@ -29,7 +29,7 @@ use crate::{
     camera::{as_a_view_of, rounded, stood_and_seen},
     deeds::Deeds,
     deleting::NamedBy,
-    dialog::{Answer, Beginning, Dialog},
+    dialog::{Answer, Beginning, Dialog, RefusedExport},
     dock::{
         Pane, Panels, Room, Shown, Wanted, absent, places, sheets, views_alone,
         workspaces::{Docks, Workspace, simplified},
@@ -92,6 +92,34 @@ const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
 const ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN: u32 = 3;
 const FRAMES_UNTIL_A_STILL_VIEW_RESTS: u32 = 32;
 const GIVES_THE_KEYS_TO_THE_NEXT: Key = Key::F4;
+
+fn refused_export(into: &Path, error: &laurus_runtime::Error) -> Option<RefusedExport> {
+    let (why, found) = match error {
+        laurus_runtime::Error::ExportOfTheBroken { found } => (
+            format!(
+                "What is broken in the project is {}, as the Findings pane says it",
+                found.len()
+            ),
+            found.iter().map(ToString::to_string).collect(),
+        ),
+
+        laurus_runtime::Error::ProgramNotReleased { path, profile } => (
+            format!(
+                "{} was built by the {profile} profile, without release's optimisation",
+                path.display()
+            ),
+            Vec::new(),
+        ),
+
+        _ => return None,
+    };
+
+    Some(RefusedExport {
+        into: into.to_owned(),
+        why,
+        found,
+    })
+}
 
 fn program_said(project: &Path) -> Option<String> {
     let opened = Opened::at(project).ok()?;
@@ -868,7 +896,7 @@ impl Editor {
         is_saved
     }
 
-    fn exports_into(&mut self, into: PathBuf) {
+    fn exports_into(&mut self, into: PathBuf, anyway: bool) {
         let Some(project) = self
             .bench
             .project
@@ -879,7 +907,7 @@ impl Editor {
         };
 
         let folders = self.bench.folders.clone();
-        let begun = self.bench.exporting.begins(project, into, folders);
+        let begun = self.bench.exporting.begins(project, into, folders, anyway);
 
         self.bench.tried(begun);
     }
@@ -1102,6 +1130,13 @@ impl Editor {
         let Some(finished) = finished else {
             return;
         };
+
+        if let Err(Error::Exporting { source, .. }) = &finished.outcome
+            && let Some(refused) = refused_export(&finished.into, source)
+            && self.dialog.is_none()
+        {
+            self.dialog = Some(Dialog::ExportRefused(Box::new(refused)));
+        }
 
         let exported = match self.bench.tried(finished.outcome) {
             Some(Made::AGame(exported)) => exported,
@@ -2598,7 +2633,8 @@ impl Editor {
             Answer::NewMod { asked, folder } => self.begins_a_mod(asked, &folder),
             Answer::TheGameIs(sought) => self.is_told_where_the_game_is(sought),
             Answer::PacksTheMod(word) => self.packs_the_mod_into(&word),
-            Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
+            Answer::Export(folder) => self.exports_into(PathBuf::from(folder), false),
+            Answer::ExportAnyway(into) => self.exports_into(into, true),
             Answer::KeepsAPlace { name, stands } => self.keeps_a_place(&name, stands),
             Answer::Records(word) => self.saves_the_recording(Path::new(&word)),
             Answer::Film(asked) => self.films(&asked),

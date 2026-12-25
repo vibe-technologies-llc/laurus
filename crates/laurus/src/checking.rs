@@ -54,6 +54,16 @@ pub fn checked(what: &Path, json: Option<&Told>) -> Result<()> {
     Ok(())
 }
 
+pub fn tells_what_is_broken(error: &laurus_runtime::Error) {
+    if let laurus_runtime::Error::ExportOfTheBroken { found } = error {
+        let mut out = stdout().lock();
+
+        for found in found {
+            writeln!(out, "{found}").ok();
+        }
+    }
+}
+
 fn game_in(folder: &Path) -> PathBuf {
     let packed = folder.join(GAME);
 

@@ -1,12 +1,10 @@
 use std::{fs, path::Path, time::Duration};
 
 use laurus_asset::{Pack, files};
-use laurus_runtime::{
-    Finding, Folders, Game, MANIFEST, Opened, Scenario, Uses, exported, pack_made,
-};
+use laurus_runtime::{Finding, Folders, Game, MANIFEST, Opened, Scenario, Uses, pack_made};
 use laurus_scene::{Id, Known, Place};
 
-use crate::staging::Scratch;
+use crate::staging::{Scratch, exported_past_what_is_broken};
 
 const PROJECT: &str =
     "laurus = \"project\"\nversion = 1\nname = \"Shop\"\nopens = \"scenes/first.toml\"\n";
@@ -110,7 +108,7 @@ fn a_table_a_script_names_is_packed_and_read_from_the_pack_and_a_missing_one_is_
     let folders = a_project(&scratch, READS);
     let into = scratch.path("export");
 
-    let made = exported(
+    let made = exported_past_what_is_broken(
         &scratch.path("project"),
         &into,
         &folders,

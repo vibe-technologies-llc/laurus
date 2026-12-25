@@ -43,7 +43,7 @@ mod here {
         Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
         Folders, Game, Gpu, HeldFor, Lags, Language, Layout, MeetingPlace, Metering, Net,
         NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score, Scored,
-        Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template, Timed,
+        Server, Session, Shipping, Size, Spent, SpokenIn, Stage, Step, Streaming, Template, Timed,
         Validation, VoicedIn, account_into, block_into, captured, captured_metered,
         costs_of_a_stage_played, definitions_written, exported_with, hills_into,
         key_of_this_person, network_played_over, pack_made, packed_beside, plain_into, plant_into,
@@ -54,7 +54,7 @@ mod here {
 
     use crate::{
         asked::{Asked, SCENES, Told},
-        checking::{checked, checked_over},
+        checking::{checked, checked_over, tells_what_is_broken},
         error::{Error, Result},
         filming::{self, filming_of, grain_told},
         looking::Looking,
@@ -393,6 +393,7 @@ mod here {
                 program,
                 sizes,
                 from_scratch,
+                anyway,
             } => {
                 let plain = env::current_exe().map_err(|source| Error::NotKnown { source })?;
 
@@ -401,13 +402,17 @@ mod here {
                     &into,
                     &Folders::of_this_person()?,
                     (&plain, program.as_deref()),
-                    if from_scratch {
-                        Layout::Anew
-                    } else {
-                        Layout::Kept
+                    Shipping {
+                        layout: if from_scratch {
+                            Layout::Anew
+                        } else {
+                            Layout::Kept
+                        },
+                        anyway,
                     },
                     &mut |line| eprintln!("{line}"),
-                )?;
+                )
+                .inspect_err(tells_what_is_broken)?;
 
                 print!("{}", told_of_an_export(&exported));
 

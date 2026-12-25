@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Exported, Folders, GameToMod, Layout, MadeAPack, Opened, exported_with, pack_made,
+    Exported, Folders, GameToMod, Layout, MadeAPack, Opened, Shipping, exported_with, pack_made,
 };
 
 use crate::error::{Error, Result};
@@ -191,7 +191,13 @@ impl Exporting {
         self.going.as_ref().map(|going| going.into.as_path())
     }
 
-    pub fn begins(&mut self, project: PathBuf, into: PathBuf, folders: Folders) -> Result<()> {
+    pub fn begins(
+        &mut self,
+        project: PathBuf,
+        into: PathBuf,
+        folders: Folders,
+        anyway: bool,
+    ) -> Result<()> {
         let program = self.program.clone().unwrap_or_default();
 
         if self.going.is_none() && !program.is_file() && !has_its_own_program(&project) {
@@ -204,7 +210,10 @@ impl Exporting {
                 into,
                 &folders,
                 (&program, None),
-                Layout::Kept,
+                Shipping {
+                    layout: Layout::Kept,
+                    anyway,
+                },
                 says,
             )
             .map(|exported| Made::AGame(Box::new(exported)))

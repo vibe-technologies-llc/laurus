@@ -63,6 +63,9 @@ pub const NOTHING_NAMES_IT: &str =
     "Nothing names it, unless a script puts its name together as it runs.";
 pub const TAKES_THE_LOCK: &str = "Take it";
 
+pub const EXPORT_ANYWAY: &str = "Export anyway";
+const SHARE_OF_THE_HEIGHT_FOR_FINDINGS: f32 = 0.4;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
     Open {
@@ -95,6 +98,7 @@ pub enum Dialog {
         program: Option<String>,
     },
     Exported(Box<Sizes>),
+    ExportRefused(Box<RefusedExport>),
     Recording {
         typed: String,
     },
@@ -136,6 +140,13 @@ pub enum Dialog {
         following: Following,
         then: Option<Box<Ask>>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusedExport {
+    pub into: PathBuf,
+    pub why: String,
+    pub found: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,6 +192,7 @@ pub enum Answer {
         stands: Standpoint,
     },
     Export(String),
+    ExportAnyway(PathBuf),
     Records(String),
     Film(ToFilm),
     NewBranch(String),
@@ -366,6 +378,7 @@ impl Dialog {
                     ),
 
                     Self::Exported(sizes) => shipped(ui, sizes),
+                    Self::ExportRefused(refused) => not_exported(ui, refused),
 
                     Self::Recording { typed } => named(
                         ui,
@@ -465,6 +478,26 @@ fn shipped(ui: &mut Ui, sizes: &Sizes) -> Option<Answer> {
     }
 
     answered(ui, |ui| confirm(ui, "Close", true).then_some(Answer::Never))
+}
+
+fn not_exported(ui: &mut Ui, refused: &RefusedExport) -> Option<Answer> {
+    headed(ui, "Nothing was exported", &refused.why);
+
+    let room = ui.ctx().content_rect().height() * SHARE_OF_THE_HEIGHT_FOR_FINDINGS;
+
+    ScrollArea::vertical().max_height(room).show(ui, |ui| {
+        for found in &refused.found {
+            ui.add(egui::Label::new(RichText::new(found).color(look::TEXT)).wrap());
+        }
+    });
+
+    answered(ui, |ui| {
+        if confirm(ui, EXPORT_ANYWAY, true) {
+            return Some(Answer::ExportAnyway(refused.into.clone()));
+        }
+
+        cancels(ui)
+    })
 }
 
 fn headed(ui: &mut Ui, title: &str, line: &str) {

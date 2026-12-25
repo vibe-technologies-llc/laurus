@@ -5,7 +5,10 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::files::{self, Lies};
+use laurus_asset::{
+    Layout,
+    files::{self, Lies},
+};
 use laurus_fuzz::Scratch;
 use laurus_scene::{Id, Known, Lamp, Manifest, Place, Registry};
 
@@ -19,7 +22,7 @@ use super::{
 };
 use crate::{
     error::Error,
-    export::exported,
+    export::{Shipping, exported_with},
     game::Game,
     packs::{manifest_of, pack_made},
     prefabs::PrefabFiles,
@@ -100,11 +103,16 @@ impl Making {
             registry: Game::default().registry().clone(),
         };
 
-        exported(
+        exported_with(
             &making.path("walk"),
             &making.path("game"),
             &making.folders(),
-            &making.path("program"),
+            (&making.path("program"), None),
+            Shipping {
+                layout: Layout::Kept,
+                anyway: true,
+            },
+            &mut |_| {},
         )
         .expect("an export");
 

@@ -53,7 +53,7 @@ use crate::{
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
-    program::{STAMP, engines_in, unrunnable_by_its_header},
+    program::{STAMP, stamps_in, unrunnable_by_its_header},
     project::Opened,
     project_tables::{table_at, table_in},
     record::{self, Record},
@@ -2010,11 +2010,12 @@ fn a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither() {
     .concat();
 
     Fuzzer::of_bytes([stand_in.as_slice()]).each(|bytes| {
-        let engines = engines_in(bytes).expect("bytes in memory are read");
+        let stamps = stamps_in(bytes).expect("bytes in memory are read");
 
-        assert!(engines.iter().all(|engine| {
+        assert!(stamps.engines.iter().all(|engine| {
             engine.len() <= 32 && engine.starts_with(|first: char| first.is_ascii_digit())
         }));
+        assert!(stamps.profiles.iter().all(|profile| profile.len() <= 32));
 
         if unrunnable_by_its_header(bytes).is_none() {
             Verdict::Taken

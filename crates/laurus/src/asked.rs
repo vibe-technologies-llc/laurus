@@ -41,7 +41,7 @@ pub const HELP: &str =
 laurus serve <scene> [--port n] [--network ...] [--mod file.laurus]
 laurus rendezvous [--port n]
 laurus new <folder>
-laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch]
+laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch] [--anyway]
 laurus cook [project] [--json [file.json]]
 laurus check [project|scene] [--json [file.json]]
 laurus check <folder of a mod> --over <game> [--json [file.json]]
@@ -106,7 +106,8 @@ Samples takes the picture the editor shows of each sample scene, or of those nam
 folder scenes one stands in, and writes it to scenes/pictures.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
-everything the project holds, its models cooked. It goes to export in the project's folder.
+everything the project holds, its models cooked, and licences.txt with the engine's own fonts and
+what others made. It goes to export in the project's folder.
 The program is this one unless --program names another, anywhere, or the project.toml names one of
 its own as program, or a cargo package in its folder as program_package, which is then built in
 release as it is exported, and only then. Such a program is checked to be one this system can run
@@ -116,6 +117,10 @@ it with its size and what it was made from.
 Exporting into a folder that holds an export keeps what did not change where it lay in
 game.laurus, so that an update sends little, and says how much of it is new; --from-scratch lays
 it out anew instead.
+Before anything is written the project is looked through as check does it, and one with something
+broken is told of and not exported; nor is a program built by the dev or quick profile, which has
+not release's optimisation. --anyway goes past both. A program that does not say its profile is
+taken as it is, and that is said.
 
 Pack makes a pack of a folder, one file of everything in it that a project can take in, its models
 cooked, with what it holds and where each file came from: what pack.toml in the folder says of the
@@ -357,6 +362,7 @@ pub enum Asked {
         program: Option<PathBuf>,
         sizes: Option<PathBuf>,
         from_scratch: bool,
+        anyway: bool,
     },
 
     Cook {
@@ -524,6 +530,7 @@ struct Options {
     program: Option<PathBuf>,
     sizes: Option<PathBuf>,
     from_scratch: bool,
+    anyway: bool,
     over: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
@@ -833,6 +840,7 @@ impl Options {
                 "--program" => options.program = Some(value()?.into()),
                 "--sizes" => options.sizes = Some(value()?.into()),
                 "--from-scratch" => options.from_scratch = true,
+                "--anyway" => options.anyway = true,
                 "--over" => options.over = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
@@ -1110,6 +1118,7 @@ impl Asked {
                     program: options.program,
                     sizes: options.sizes,
                     from_scratch: options.from_scratch,
+                    anyway: options.anyway,
                     project,
                 })
             }
@@ -1766,6 +1775,7 @@ mod tests {
             program: None,
             sizes: None,
             from_scratch: false,
+            anyway: false,
         };
 
         let here = asked("export").expect("the project here");
@@ -1781,6 +1791,10 @@ mod tests {
                 from_scratch: true,
                 ..
             })
+        ));
+        assert!(matches!(
+            asked("export --anyway"),
+            Ok(Asked::Export { anyway: true, .. })
         ));
     }
 

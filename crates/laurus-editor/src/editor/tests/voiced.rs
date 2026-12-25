@@ -140,11 +140,12 @@ fn an_export_warns_once_for_each_language_some_voices_lack() {
     driven.editor.bench.exporting = Exporting::of(Some(program));
 
     let folders = driven.editor.bench.folders.clone();
-    let begun = driven
-        .editor
-        .bench
-        .exporting
-        .begins(folder.clone(), folder.join("out"), folders);
+    let begun =
+        driven
+            .editor
+            .bench
+            .exporting
+            .begins(folder.clone(), folder.join("out"), folders, false);
 
     assert!(begun.is_ok());
 

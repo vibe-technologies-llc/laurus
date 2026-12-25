@@ -1,6 +1,7 @@
 mod amiss;
 mod drawn;
 mod easing;
+mod embedded;
 mod emphasis;
 mod error;
 mod faces;
@@ -24,6 +25,7 @@ pub use crate::{
     amiss::Amiss,
     drawn::{Corner, Drawn, Run, Source},
     easing::{Between, Ease, Eased, Eases, Over},
+    embedded::{EmbeddedFont, embedded_fonts},
     emphasis::{Emphasis, Emphasised, Tint},
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},

@@ -240,10 +240,17 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   **Only an export builds or runs anything**: opening, checking and cooking a project read these two as paths. Neither the
   program nor the package's folder is packed or checked as a file of the game, so keep its `target` inside it. The export
   dialogue says what will be packed or built before it begins, and the plain program beside the editor is not needed then.
+- **An export is looked through first** (`Uses::of`), before anything is written or built: what is broken refuses it
+  (`ExportOfTheBroken`, told as `laurus check` tells it), and so does a program built by `dev` or `quick`, which lack
+  `release`'s optimisation (`ProgramNotReleased`), the plain one included. `--anyway` and the editor's *Export anyway* go
+  past both (`Shipping`). The profile is a second stamp beside the engine's (`PROFILE_IT_IS_BUILT_WITH`), read and never
+  run; a program without one is let through with a word. The program is copied whole or not at all, with its permissions
+  (`write_through`).
 - **A program of the game's own is read, never run** (`NotShipped`): an ELF of 64 bits for this processor with leave to be run
-  (`Unrunnable`), copied with its permissions. **Another version of the engine is refused only where its stamp is found**:
+  (`Unrunnable`). **Another version of the engine is refused only where its stamp is found**:
   every program that makes a `Game` holds `laurus-engine` and the version of the runtime between two bytes no text has. A
-  program with none is taken, and **two builds of one version are not told apart**. The plain program is not checked.
+  program with none is taken, and **two builds of one version are not told apart**. The plain program's header and version
+  are not checked.
 - **An export says what takes the room** (`Sizes`): every file it wrote, each entry of `game.laurus` as stored (compressed),
   its index, the program, icons, entry and licences, by kind, adding up to the byte. Files already in the folder that this
   export did not write are not counted. A cooked file shared by several sources is one entry naming them all; entries holding
@@ -266,7 +273,8 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   entry names the folder as exported**: move it and export again. `StartupWMClass` is `APPLICATION`. Icons are written with
   straight alpha.
 - A project's packs go under `packs/<name>/`, cooked textures among the game's `cooked`; a pack is never packed whole.
-- **What others made is credited** in `licences.txt` (`LICENCES`, `manifests_beside_what_they_say`) with licence texts.
+- **`licences.txt` is always written** (`LICENCES`): first the fonts built into the engine with their licences' words
+  (`embedded_fonts`), then what others made (`manifests_beside_what_they_say`) with licence texts.
 - Packs in `added/` are laid over `game.laurus` in name order (`ADDED`), and mods over those where the game takes them (`mods.md`).
 - **A packed game is cooked**, models and ground pictures, so nothing is cooked where played (pipelines may still be cached).
 - `--frames n` in a window counts presentations; the gate runs an exported program so with source and library removed.

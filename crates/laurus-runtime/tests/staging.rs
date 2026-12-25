@@ -17,8 +17,9 @@ use laurus_asset::{Library, Pack, Plain, imported};
 use laurus_physics::{Forms, Past, Physics};
 use laurus_render::Spot;
 use laurus_runtime::{
-    Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
-    Validation, account_into, captured, exported, packed_beside, without_a_window,
+    Bound, Capture, Error, Exported, Filming, Folders, Game, Gpu, Layout, Phase, Plugin, Result,
+    Shipping, Size, Stage, Validation, account_into, captured, exported, exported_with,
+    packed_beside, without_a_window,
 };
 use laurus_scene::{Clock, Hidden, Id, Known, Model, Place, Standing};
 
@@ -91,6 +92,27 @@ fn square_across(side: f32) -> Vec<u8> {
 }
 
 pub struct Scratch(PathBuf);
+
+pub fn exported_past_what_is_broken(
+    project: &Path,
+    into: &Path,
+    folders: &Folders,
+    program: &Path,
+) -> laurus_runtime::Result<Exported> {
+    let past_it = Shipping {
+        layout: Layout::Kept,
+        anyway: true,
+    };
+
+    exported_with(
+        project,
+        into,
+        folders,
+        (program, None),
+        past_it,
+        &mut |_| {},
+    )
+}
 
 impl Scratch {
     pub fn with_a_scene() -> Self {

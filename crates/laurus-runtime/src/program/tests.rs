@@ -1,7 +1,8 @@
 use std::env;
 
 use super::{
-    BYTES_READ_AT_ONCE, OURS, STAMP, STAMP_BEGINS, Unrunnable, engines_in, unrunnable_by_its_header,
+    BYTES_READ_AT_ONCE, OURS, PROFILE_BEGINS, STAMP, STAMP_BEGINS, Stamps, Unrunnable, stamps_in,
+    unrunnable_by_its_header,
 };
 use crate::game::Game;
 
@@ -63,15 +64,16 @@ fn the_version_of_the_engine_is_found_wherever_it_lies_even_across_two_reads() {
         program.extend(b"9.8.7\x02 and more");
 
         assert_eq!(
-            engines_in(program.as_slice()).expect("read"),
+            stamps_in(program.as_slice()).expect("read").engines,
             ["9.8.7"],
             "{before}"
         );
     }
 
     assert!(
-        engines_in([STAMP_BEGINS, b"1.0"].concat().as_slice())
+        stamps_in([STAMP_BEGINS, b"1.0"].concat().as_slice())
             .expect("read")
+            .engines
             .is_empty()
     );
 }
@@ -81,10 +83,39 @@ fn a_program_that_holds_the_engine_says_which_version_it_is_of() {
     let game = Game::default();
     let this = std::fs::File::open(env::current_exe().expect("this program")).expect("read");
 
-    let engines = engines_in(this).expect("read");
+    let Stamps { engines, profiles } = stamps_in(this).expect("read");
 
     drop(game);
 
     assert!(engines.iter().any(|engine| engine == OURS), "{engines:?}");
+    assert!(["debug", "quick", "release", "profiling"].contains(&env!("PROFILE_IT_IS_BUILT_WITH")));
+    assert!(
+        profiles
+            .iter()
+            .any(|profile| profile == env!("PROFILE_IT_IS_BUILT_WITH")),
+        "{profiles:?}"
+    );
     assert!(STAMP.contains(OURS));
+}
+
+#[test]
+fn only_a_program_built_by_dev_or_quick_is_said_to_lack_releases_optimisation() {
+    let built = |profiles: &[&str]| {
+        let program: Vec<u8> = profiles
+            .iter()
+            .flat_map(|profile| [PROFILE_BEGINS, profile.as_bytes(), b"\x02 "].concat())
+            .collect();
+
+        stamps_in(program.as_slice())
+            .expect("read")
+            .built_without_releases_optimisation()
+            .map(str::to_owned)
+    };
+
+    assert_eq!(built(&["debug"]).as_deref(), Some("debug"));
+    assert_eq!(built(&["quick"]).as_deref(), Some("quick"));
+    assert_eq!(built(&["release"]), None);
+    assert_eq!(built(&["profiling"]), None);
+    assert_eq!(built(&["debug", "release"]), None);
+    assert_eq!(built(&[]), None);
 }

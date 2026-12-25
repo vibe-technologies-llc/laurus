@@ -24,7 +24,7 @@ fn the_exported_program_presents_its_game_without_the_project_or_library() {
 
     for args in [
         &["new", "orchard"][..],
-        &["export", "orchard", "--out", "packed"],
+        &["export", "orchard", "--out", "packed", "--anyway"],
     ] {
         assert!(
             scratch
@@ -186,7 +186,7 @@ fn an_export_says_how_much_of_it_is_new_against_the_last_one() {
 
         String::from_utf8_lossy(&output.stdout).into_owned()
     };
-    let export = ["export", "orchard", "--out", "packed"];
+    let export = ["export", "orchard", "--out", "packed", "--anyway"];
     let said_of_the_last = |said: &str| {
         said.lines()
             .find(|line| line.contains("last export"))
@@ -210,6 +210,7 @@ fn an_export_says_how_much_of_it_is_new_against_the_last_one() {
         "--out",
         "packed",
         "--from-scratch",
+        "--anyway",
     ]))
     .expect("a line");
 
@@ -221,4 +222,41 @@ fn an_export_says_how_much_of_it_is_new_against_the_last_one() {
         said_of_the_last(&run(&export)).as_deref(),
         Some("the last export's game.laurus could not be read, and this one is laid out anew")
     );
+}
+
+#[test]
+fn a_game_built_by_dev_exports_only_anyway_and_nothing_is_written_until_then() {
+    let scratch = Scratch::made();
+    let run = |args: &[&str]| {
+        scratch
+            .program(PROGRAM)
+            .args(args)
+            .output()
+            .expect("laurus")
+    };
+
+    assert!(run(&["new", "orchard"]).status.success());
+
+    let refused = run(&["export", "orchard", "--out", "packed"]);
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+
+    assert!(!refused.status.success());
+    assert!(said.contains("dev profile"), "{said}");
+    assert!(!scratch.0.join("packed").exists());
+
+    fs::write(scratch.0.join("orchard/turns.rhai"), "fn begins( {").expect("a script");
+
+    let refused = run(&["export", "orchard", "--out", "packed"]);
+    let told = String::from_utf8_lossy(&refused.stdout).into_owned();
+
+    assert!(!refused.status.success());
+    assert!(told.contains("turns.rhai"), "{told}");
+    assert!(!scratch.0.join("packed").exists());
+
+    assert!(
+        run(&["export", "orchard", "--out", "packed", "--anyway"])
+            .status
+            .success()
+    );
+    assert!(scratch.0.join("packed/licences.txt").is_file());
 }

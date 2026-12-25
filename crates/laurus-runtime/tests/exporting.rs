@@ -8,13 +8,13 @@ use std::{
 
 use laurus_asset::{Heights, Library, Made, Pack, Plain, imported};
 use laurus_runtime::{
-    Content, Error, Exported, Game, Layout, NotShipped, Opened, Since, SpokenIn, Stage, Unrunnable,
-    exported, exported_with, scene_asked_for,
+    Content, Error, Exported, Game, LICENCES, Layout, NotShipped, Opened, Shipping, Since,
+    SpokenIn, Stage, Unrunnable, exported, exported_with, scene_asked_for,
 };
 
 use crate::{
     gpu_is_skipped,
-    staging::{GLOWING_SQUARE, Scratch, gpu},
+    staging::{GLOWING_SQUARE, Scratch, exported_past_what_is_broken, gpu},
     tagged::as_a_ktx2,
 };
 
@@ -124,7 +124,7 @@ fn every_file_of_a_sound_that_has_several_and_of_one_a_script_plays_is_packed() 
         fs::write(path, file).expect("a sound");
     }
 
-    let made = exported(
+    let made = exported_past_what_is_broken(
         &project,
         &into,
         &scratch.folders(),
@@ -341,7 +341,7 @@ fn the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export() {
         fs::write(folder.join(file), holds).expect("a file");
     }
 
-    let exported = exported(
+    let exported = exported_past_what_is_broken(
         &project,
         &into,
         &scratch.folders(),
@@ -468,7 +468,7 @@ fn tools_of_the_editor_and_what_they_use_among_them_are_never_packed() {
         fs::write(project.join(file), text).expect("a file");
     }
 
-    exported(
+    exported_past_what_is_broken(
         &project,
         &into,
         &scratch.folders(),
@@ -826,7 +826,10 @@ fn exported_as(
         &scratch.path("export"),
         &scratch.folders(),
         (&scratch.path("program"), given),
-        Layout::Kept,
+        Shipping {
+            layout: Layout::Kept,
+            anyway: false,
+        },
         &mut |line| told.push(line.to_owned()),
     );
 
@@ -979,8 +982,13 @@ fn what_an_export_says_it_holds_adds_up_to_its_folder_and_names_where_it_came_fr
     fs::write(project.join("one.ogg"), "the same tune").expect("a sound");
     fs::write(project.join("two.ogg"), "the same tune").expect("a sound");
 
-    let (made, _) = exported_as(&scratch, &project, None);
-    let made = made.expect("an export");
+    let made = exported_past_what_is_broken(
+        &project,
+        &scratch.path("export"),
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
     let sizes = &made.sizes;
 
     assert_eq!(sizes.whole(), bytes_in(&made.folder));
@@ -1140,7 +1148,8 @@ fn an_update_of_an_export_moves_little_more_than_what_changed() {
     many_sounds(&project);
 
     let export = |into: &Path| {
-        exported(&project, into, &scratch.folders(), &scratch.path("program")).expect("an export")
+        exported_past_what_is_broken(&project, into, &scratch.folders(), &scratch.path("program"))
+            .expect("an export")
     };
     let first = export(&into);
     let again = export(&scratch.path("elsewhere"));
@@ -1193,7 +1202,10 @@ fn an_update_of_an_export_moves_little_more_than_what_changed() {
         &into,
         &scratch.folders(),
         (&scratch.path("program"), None),
-        Layout::Anew,
+        Shipping {
+            layout: Layout::Anew,
+            anyway: true,
+        },
         &mut |_| {},
     )
     .expect("an export laid out anew");
@@ -1203,5 +1215,115 @@ fn an_update_of_an_export_moves_little_more_than_what_changed() {
     assert_eq!(
         fs::read(into.join("game.laurus")).expect("a pack"),
         fs::read(fresh.folder.join("game.laurus")).expect("a pack")
+    );
+}
+
+fn given_anyway(
+    scratch: &Scratch,
+    project: &Path,
+    given: Option<&Path>,
+) -> laurus_runtime::Result<Exported> {
+    exported_with(
+        project,
+        &scratch.path("export"),
+        &scratch.folders(),
+        (&scratch.path("program"), given),
+        Shipping {
+            layout: Layout::Kept,
+            anyway: true,
+        },
+        &mut |_| {},
+    )
+}
+
+#[test]
+fn the_engines_fonts_are_credited_in_an_export_of_a_project_that_takes_in_no_pack() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+
+    let (made, told) = exported_as(&scratch, &project, None);
+    let made = made.expect("an export");
+    let licences = fs::read_to_string(made.folder.join(LICENCES)).expect("the licences");
+
+    for said in [
+        "Inter:",
+        "The Inter Project Authors",
+        "Noto Emoji:",
+        "Copyright 2013 Google Inc.",
+        "SIL OPEN FONT LICENSE",
+        "emoji-icon-font:",
+        "Copyright (c) 2014 John Slegers",
+    ] {
+        assert!(licences.contains(said), "{said}: {licences}");
+    }
+
+    assert!(!licences.contains("JetBrains"));
+    assert!(
+        told.iter().any(|line| line.contains("which profile")),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn a_project_with_a_script_that_does_not_read_is_refused_and_exported_only_anyway() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+
+    fs::write(project.join("turns.rhai"), "fn begins( {").expect("a script");
+
+    let (made, _) = exported_as(&scratch, &project, None);
+
+    match made {
+        Err(Error::ExportOfTheBroken { found }) => {
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert_eq!(found[0].at.file, "turns.rhai");
+        }
+
+        other => panic!("{other:?}"),
+    }
+
+    assert!(!scratch.path("export").exists());
+
+    let made = given_anyway(&scratch, &project, None).expect("an export");
+
+    assert!(made.folder.join("game.laurus").is_file());
+}
+
+#[test]
+fn a_program_built_by_dev_or_quick_is_refused_and_exported_only_anyway() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let given = scratch.path("given");
+
+    for (stamp, profile) in [("debug", "dev"), ("quick", "quick")] {
+        let mut bytes = a_stand_in("");
+
+        bytes.extend(format!("\x01laurus-built {stamp}\x02").into_bytes());
+        a_program(&given, &bytes, 0o755);
+
+        let (made, _) = exported_as(&scratch, &project, Some(&given));
+
+        assert!(
+            matches!(&made, Err(Error::ProgramNotReleased { profile: found, .. }) if **found == *profile),
+            "{made:?}"
+        );
+        assert!(!scratch.path("export").exists());
+
+        fs::write(scratch.path("program"), &bytes).expect("the plain program");
+
+        let (made, _) = exported_as(&scratch, &project, None);
+
+        assert!(
+            matches!(made, Err(Error::ProgramNotReleased { .. })),
+            "{made:?}"
+        );
+        assert!(!scratch.path("export").exists());
+    }
+
+    let made = given_anyway(&scratch, &project, Some(&given)).expect("an export");
+
+    assert_eq!(
+        fs::read(made.folder.join("a-game-of-mine")).expect("the program"),
+        fs::read(&given).expect("what was given")
     );
 }
