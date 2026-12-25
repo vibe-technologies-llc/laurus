@@ -362,8 +362,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the queue offers it would hand such a film to rav1d.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
-- [S] **Answers that are locked, given once, and ways by chance** (`story.md`): an answer whose `when` does not hold is not shown, one asked before needs a value of its own, and no node goes one of several ways. Left: an answer shown and not to be chosen, with why; one that goes
-  once given; and a node that goes by chance, never the same way twice running.
 
 ## Interface
 
