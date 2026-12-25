@@ -7,6 +7,7 @@ mod asked;
 mod bar;
 #[cfg(target_os = "linux")]
 mod bench;
+mod bending;
 #[cfg(target_os = "linux")]
 mod bringing;
 #[cfg(target_os = "linux")]

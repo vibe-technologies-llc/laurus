@@ -84,6 +84,24 @@ impl Kind {
         Self::Number { least, most, unit }
     }
 
+    pub fn held(self, value: &Value) -> Value {
+        let three = |three: &[f64; 3], least: f64, most: f64| {
+            Value::Three(three.map(|part| part.clamp(least, most)))
+        };
+
+        match (self, value) {
+            (Self::Number { least, most, .. }, Value::Number(number)) => {
+                Value::Number(number.clamp(least, most))
+            }
+
+            (Self::Place, Value::Three(said)) => three(said, -FARTHEST, FARTHEST),
+            (Self::Size, Value::Three(said)) => three(said, THINNEST, FARTHEST),
+            (Self::Colour, Value::Three(said)) => three(said, 0.0, 1.0),
+            (Self::Channels { least, most }, Value::Three(said)) => three(said, least, most),
+            _ => value.clone(),
+        }
+    }
+
     pub(crate) fn refuses(self, value: &Value) -> Option<Refused> {
         let fits = match (self, value) {
             (Self::Flag, Value::Flag(_)) | (Self::Text | Self::Entity, Value::Text(_)) => true,

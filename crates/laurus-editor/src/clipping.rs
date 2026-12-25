@@ -12,15 +12,16 @@ use std::{
 
 use laurus_runtime::Stage;
 use laurus_scene::{
-    Id, MadeClip, file_of_a_made_clip, folder_of_the_clips_of, name_of_a_made_clip,
+    Channel, Id, Keys, MadeClip, file_of_a_made_clip, folder_of_the_clips_of, name_of_a_made_clip,
 };
 use tracing::Level;
 
 pub use self::{
     keying::{
-        Beneath, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not, moment_of,
-        moves_keys, moves_to, pastes_keys, removes_a_mark, removes_keys, sets_a_key, sets_a_weight,
-        stands_kept, takes_otherwise, value_shown, weight_shown,
+        Beneath, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not,
+        keeps_the_other_channels, keys_shown, moment_of, moves_keys, moves_to, pastes_keys,
+        removes_a_mark, removes_keys, sets_a_key, sets_a_weight, smooths_keys, stands_kept,
+        takes_otherwise, value_keyed, value_shown, weight_shown, writes_a_channel,
     },
     opened::{Row, Sheet, names_made_of, shapes_of, stands_with_joints},
     posing::{Kept, Posed},
@@ -37,6 +38,9 @@ pub const MOVES_KEYS: &str = "move keys";
 pub const EASES_KEYS: &str = "ease keys";
 pub const REMOVES_KEYS: &str = "remove keys";
 pub const PASTES_KEYS: &str = "paste keys";
+pub const SMOOTHS_KEYS: &str = "smooth keys";
+pub const BENDS_KEYS: &str = "bend keys";
+pub const ADDS_A_KEY: &str = "add a key";
 pub const CHANGES_A_CLIP: &str = "change a clip";
 pub const MARKS_A_CLIP: &str = "mark a clip";
 const MAKES_A_CLIP: &str = "make a clip";
@@ -79,6 +83,7 @@ pub struct Clipping {
     pub piece: Option<String>,
     pub shape: Option<String>,
     pub chosen: Option<Chosen>,
+    pub channel_shown: Option<Channel>,
     is_shown: bool,
     was_shown: bool,
     begun: Option<(Hand, Arc<MadeClip>)>,
@@ -494,6 +499,54 @@ impl Bench {
         true
     }
 
+    pub fn writes_the_keys_of(
+        &mut self,
+        named: &'static str,
+        (whose, channel): (&Whose, Option<Channel>),
+        keys: Keys,
+        hand: Option<Hand>,
+    ) {
+        let Some((file, now)) = self.clip_opened() else {
+            return;
+        };
+
+        self.puts_what_changed(named, hand, (&file, &now, &now), |clip| {
+            writes_a_channel(clip, whose, channel, keys);
+        });
+    }
+
+    pub fn smooths_the_chosen_keys_of_the_clip(&mut self) -> bool {
+        let Some(Chosen::Keys { whose, at }) = self.clipping.chosen.clone() else {
+            return false;
+        };
+
+        self.changes_the_keys_seen(SMOOTHS_KEYS, whose, |clip, whose| {
+            smooths_keys(clip, whose, at);
+        });
+
+        true
+    }
+
+    fn changes_the_keys_seen(
+        &mut self,
+        named: &'static str,
+        whose: Whose,
+        changes: impl FnOnce(&mut MadeClip, &Whose),
+    ) {
+        let shown = self.clipping.channel_shown;
+        let whose = shown
+            .and_then(|_| self.clipping.whose_keys_are_set())
+            .unwrap_or(whose);
+
+        self.changes_the_clip(named, |clip| match (&whose, shown) {
+            (Whose::Joint(joint), Some(channel)) => {
+                keeps_the_other_channels(clip, (joint, channel), |clip| changes(clip, &whose));
+            }
+
+            _ => changes(clip, &whose),
+        });
+    }
+
     pub fn chooses_keys(&mut self, whose: Whose, at: f64) {
         self.clipping.stands_on(&whose);
         self.clipping.chosen = Some(Chosen::Keys {
@@ -509,7 +562,9 @@ impl Bench {
 
         match chosen {
             Chosen::Keys { whose, at } => {
-                self.changes_the_clip(REMOVES_KEYS, |clip| removes_keys(clip, &whose, at));
+                self.changes_the_keys_seen(REMOVES_KEYS, whose, |clip, whose| {
+                    removes_keys(clip, whose, at);
+                });
             }
 
             Chosen::Mark(mark) => {

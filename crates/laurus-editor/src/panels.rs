@@ -1,3 +1,4 @@
+pub mod bending;
 pub mod beside;
 pub mod canvas;
 pub mod clips;

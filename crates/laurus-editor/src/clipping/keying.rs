@@ -14,8 +14,10 @@ use super::{
     swapping::{piece_keyed, puts_a_swap},
     thousandths,
 };
+use crate::bending;
 
 const WRITTEN_A_DEGREE: f64 = 1e2;
+const HALF_A_THOUSANDTH: f64 = 0.0005;
 const WRITTEN_A_METRE: f64 = 1e4;
 const WRITTEN_A_WEIGHT: f64 = 1e3;
 
@@ -204,6 +206,81 @@ pub fn eases_keys(clip: &mut MadeClip, whose: &Whose, at: u32, goes: Onward) {
     });
 }
 
+pub fn smooths_keys(clip: &mut MadeClip, whose: &Whose, at: u32) {
+    for (_, keyed) in clip
+        .joints
+        .iter_mut()
+        .filter(|(joint, _)| is_of(whose, joint))
+    {
+        for channel in Channel::ALL {
+            smooths_one(keyed.keys_mut(channel), at, channel == Channel::Turn);
+        }
+    }
+
+    for (_, keys) in clip
+        .shapes
+        .iter_mut()
+        .filter(|(shape, _)| is_of_a_shape(whose, shape))
+    {
+        smooths_one(keys, at, false);
+    }
+}
+
+fn smooths_one(keys: &mut Keys, at: u32, turns: bool) {
+    if let Some(smooth) = key_at(keys, at).and_then(|key| bending::smoothed(keys, key, turns)) {
+        *keys = smooth;
+    }
+}
+
+pub fn writes_a_channel(clip: &mut MadeClip, whose: &Whose, channel: Option<Channel>, keys: Keys) {
+    match (whose, channel) {
+        (Whose::Joint(joint), Some(channel)) => {
+            if let Some(keyed) = clip.joints.get_mut(joint) {
+                *keyed.keys_mut(channel) = keys;
+            }
+        }
+
+        (Whose::Shape(shape), _) => {
+            if let Some(held) = clip.shapes.get_mut(shape) {
+                *held = keys;
+            }
+        }
+
+        _ => {}
+    }
+}
+
+pub fn keys_shown<'a>(clip: &'a MadeClip, whose: &Whose, channel: Channel) -> Option<&'a Keys> {
+    match whose {
+        Whose::Joint(joint) => clip.joints.get(joint).map(|keyed| keyed.keys(channel)),
+        Whose::Shape(shape) => clip.shapes.get(shape),
+        Whose::All | Whose::Piece(_) => None,
+    }
+}
+
+pub fn keeps_the_other_channels(
+    clip: &mut MadeClip,
+    (joint, channel): (&str, Channel),
+    changes: impl FnOnce(&mut MadeClip),
+) {
+    let kept = clip.joints.get(joint).cloned();
+
+    changes(clip);
+
+    let Some(mut kept) = kept else {
+        return;
+    };
+
+    *kept.keys_mut(channel) = clip
+        .joints
+        .remove(joint)
+        .map(|mut changed| mem::take(changed.keys_mut(channel)))
+        .unwrap_or_default();
+
+    clip.joints.insert(joint.to_owned(), kept);
+    lets_go_of_what_has_no_keys(clip);
+}
+
 pub fn removes_keys(clip: &mut MadeClip, whose: &Whose, at: u32) {
     with_keys(clip, whose, |keys| {
         if let Some(key) = key_at(keys, at) {
@@ -215,20 +292,18 @@ pub fn removes_keys(clip: &mut MadeClip, whose: &Whose, at: u32) {
 
 fn puts(keys: &mut Keys, at: f64, is: Keyed, goes: Option<Onward>) {
     let at = moves_to(at);
-    let there = key_at(keys, thousandths(at)).and_then(|key| keys.take(key));
 
-    let before = || {
-        keys.iter()
-            .take_while(|key| key.at <= at)
-            .last()
-            .map(|key| key.goes)
-    };
-    let goes = goes
-        .or(there.map(|key| key.goes))
-        .or_else(before)
-        .unwrap_or_default();
+    match key_at(keys, thousandths(at)).and_then(|key| keys.take(key)) {
+        Some(there) => {
+            let goes = goes.unwrap_or(there.goes);
 
-    keys.put(Key { at, is, goes });
+            keys.put(Key { at, is, goes });
+        }
+
+        None => {
+            keys.cut_in(at, is, goes);
+        }
+    }
 }
 
 const fn is_added_when_new(clip: &MadeClip) -> bool {
@@ -317,7 +392,7 @@ pub fn keys_a_stance(clip: &mut MadeClip, kept: &Kept, at: f64, beneath: &Beneat
 
 fn between(channel: Channel, [from, to]: [[f64; 3]; 2], share: f64) -> [f64; 3] {
     match channel {
-        Channel::Turn if share > 0.0 => {
+        Channel::Turn if share != 0.0 => {
             let [from, to] = [from, to].map(turned_by_degrees);
 
             in_degrees(from.slerp(to, share as f32))
@@ -326,12 +401,12 @@ fn between(channel: Channel, [from, to]: [[f64; 3]; 2], share: f64) -> [f64; 3] 
         Channel::Turn => from,
 
         Channel::Place | Channel::Size => {
-            [0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * share)
+            channel.held([0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * share))
         }
     }
 }
 
-fn value_keyed(keys: &Keys, channel: Channel, at: f64) -> Option<[f64; 3]> {
+pub fn value_keyed(keys: &Keys, channel: Channel, at: f64) -> Option<[f64; 3]> {
     let first = keys.get(0)?;
 
     if at < first.at {
@@ -533,6 +608,39 @@ pub fn pastes_keys(clip: &mut MadeClip, copied: &MadeClip, at: f64, beneath: Opt
     }
 }
 
+fn splits_a_bend(keys: &mut Keys, at: f64, value: impl FnOnce(Keyed, Keyed, f64) -> Keyed) {
+    let after = keys.iter().take_while(|key| key.at < at).count();
+    let is_cut_through = after
+        .checked_sub(1)
+        .and_then(|before| keys.get(before))
+        .is_some_and(|before| matches!(before.goes, Onward::Bends(_)))
+        && keys.get(after).is_some_and(|next| next.at > at);
+
+    if is_cut_through && let Some((from, to, share)) = keys.between(at) {
+        keys.cut_in(at, value(from, to, share), None);
+    }
+}
+
+fn splits_what_is_cut(clip: &mut MadeClip, at: f64) {
+    for keyed in clip.joints.values_mut() {
+        for channel in Channel::ALL {
+            splits_a_bend(keyed.keys_mut(channel), at, |from, to, share| {
+                let value = between(channel, [three(&from), three(&to)], share);
+
+                Keyed::Three(tidied(channel, value))
+            });
+        }
+    }
+
+    for keys in clip.shapes.values_mut() {
+        splits_a_bend(keys, at, |from, to, share| {
+            let [from, to] = [from, to].map(|is| three(&is)[0]);
+
+            Keyed::Number(tidied_weight(from + (to - from) * share))
+        });
+    }
+}
+
 pub fn takes_otherwise(clip: &mut MadeClip, with: impl FnOnce(&mut TakenFrom)) {
     let Began::Clip(taken) = &mut clip.origin else {
         return;
@@ -551,6 +659,11 @@ pub fn takes_otherwise(clip: &mut MadeClip, with: impl FnOnce(&mut TakenFrom)) {
     }
 
     let moved = |at: f64| (at * before.pace + before.begins - begins) / pace;
+    let cut_at = (begins - before.begins) / before.pace;
+
+    if cut_at > 0.0 {
+        splits_what_is_cut(clip, cut_at);
+    }
 
     with_keys(clip, &Whose::All, |keys| {
         let mut later = Keys::default();
@@ -558,7 +671,7 @@ pub fn takes_otherwise(clip: &mut MadeClip, with: impl FnOnce(&mut TakenFrom)) {
         for key in keys.iter() {
             let to = moved(key.at);
 
-            if (0.0..=LONGEST_CLIP).contains(&to) {
+            if (-HALF_A_THOUSANDTH..=LONGEST_CLIP).contains(&to) {
                 later.put(Key {
                     at: moves_to(to),
                     ..key.clone()

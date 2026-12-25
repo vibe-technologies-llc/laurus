@@ -2,6 +2,10 @@
 paths:
   - "crates/laurus-runtime/src/cutscenes.rs"
   - "crates/laurus-runtime/src/cutscenes/**"
+  - "crates/laurus-editor/src/bending.rs"
+  - "crates/laurus-editor/src/bending/**"
+  - "crates/laurus-editor/src/panels/bending.rs"
+  - "crates/laurus-editor/src/panels/bending/**"
   - "crates/laurus-runtime/src/net/rolls.rs"
   - "crates/laurus-runtime/src/net/tests/together.rs"
   - "crates/laurus-runtime/src/stage/scrubbed.rs"
@@ -114,6 +118,12 @@ A `cutscene` is a stretch of time on an entity; the entities right below lie alo
 - **`keys` are text, `seconds value way`** (`Keys`, `Kind::Keys`): number, three, bool or quoted text (holds to next); way a
   curve or `hold`, linear if unsaid. Unreadable text refuses the scene (`Unkeyed`). One field, not entities, as a lane is
   drawn and moved as one.
+- **A way may be `bend x1 y1 x2 y2`** (`Onward::Bends`, `Bend`), the handles of a cubic Bézier over the stretch to the next
+  key, kept in thousandths: x a share of the time within 0..1, so time never goes back, y a share of the change within
+  `FARTHEST_SWING` either way. One bend for all the numbers of a key. A value may swing past its keys, so every reader takes a
+  share outside 0..1 and holds what has bounds (`Keys::held_at`); flags and texts hold.
+- **A stretch cut through is split, never eased anew** (`Keys::cut_in`, `halves_of_a_bend`), alike by all that keys, cuts or
+  adds.
 - A lane or cue naming nothing is warned and left out.
 
 ## Verbs
@@ -125,6 +135,9 @@ A `cutscene` is a stretch of time on an entity; the entities right below lie alo
 
 `panels/timeline.rs`, in the animating workspace: the chosen cutscene, else the last, else the first.
 
+- **Rows or curves of the chosen lane**, switched in the pane's bar (`panels/bending.rs`, which the Clips pane draws too,
+  over the keys as `bending.rs` changes them). Flags and texts have no curve. A handle dragged off a named ease makes the bend
+  nearest it, exact but for `in-out`; *Smooth* sends a value through a key at one speed (Catmull-Rom).
 - **It reads the document** (`Timeline::of`, `timing.rs`, no egui), rereading on `revision`. Shots and acts end where the next
   begins (`Ends`).
 - **A cue is as long as the file it names sounds** (its end, else sound or video at `pitch`, else the cutscene's end), alike in

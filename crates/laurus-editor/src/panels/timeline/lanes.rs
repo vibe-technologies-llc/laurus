@@ -5,7 +5,8 @@ use egui::{
 use laurus_scene::{Id, Key, Keyed, Keys, Onward};
 
 use super::{
-    Held, NEAR_AN_EDGE, Timeline, icon_of, laying::adds, sets_a_key, stepping::spots, whole,
+    Held, NEAR_AN_EDGE, SMOOTHS, Timeline, icon_of, laying::adds, sets_a_key, stepping::spots,
+    whole,
 };
 use crate::{
     along::Scale,
@@ -401,7 +402,7 @@ fn key_menu(ui: &mut Ui, bench: &mut Bench, timeline: &timing::Timeline, lane: &
         return;
     };
 
-    for way in Onward::ALL {
+    for way in held.goes.ways() {
         if ui
             .selectable_label(held.goes == way, said_of_a_way(way))
             .clicked()
@@ -420,6 +421,10 @@ fn key_menu(ui: &mut Ui, bench: &mut Bench, timeline: &timing::Timeline, lane: &
         }
     }
 
+    if ui.button(SMOOTHS).clicked() {
+        bench.smooths_the_chosen_key();
+    }
+
     ui.separator();
 
     if ui
@@ -436,6 +441,7 @@ pub fn said_of_a_way(way: Onward) -> &'static str {
         "in" => "Ease in",
         "out" => "Ease out",
         "in-out" => "Ease in and out",
+        "bend" => "Bend",
         _ => "Straight to the next",
     }
 }

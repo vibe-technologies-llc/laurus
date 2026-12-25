@@ -15,7 +15,7 @@ use crate::{
     },
     look,
     panels::timeline::{
-        NEAR_ENOUGH_TO_SNAP, PITCH, diamond, past_the_end, said_of_a_way, told, whole_of,
+        NEAR_ENOUGH_TO_SNAP, PITCH, SMOOTHS, diamond, past_the_end, said_of_a_way, told, whole_of,
     },
 };
 
@@ -369,13 +369,11 @@ fn keys_menu(ui: &mut Ui, bench: &mut Bench, sheet: &Sheet, (whose, at): (&Whose
     };
     let goes = moment_of(clip, whose, at);
 
-    let ways = if matches!(whose, Whose::Piece(_)) {
-        &[][..]
-    } else {
-        &Onward::ALL[..]
-    };
+    let ways = goes
+        .filter(|_| !matches!(whose, Whose::Piece(_)))
+        .map(Onward::ways);
 
-    for way in ways.iter().copied() {
+    for way in ways.into_iter().flatten() {
         if ui
             .selectable_label(goes == Some(way), said_of_a_way(way))
             .clicked()
@@ -384,7 +382,11 @@ fn keys_menu(ui: &mut Ui, bench: &mut Bench, sheet: &Sheet, (whose, at): (&Whose
         }
     }
 
-    if !ways.is_empty() {
+    if ways.is_some() {
+        if ui.button(SMOOTHS).clicked() {
+            bench.smooths_the_chosen_key();
+        }
+
         ui.separator();
     }
 

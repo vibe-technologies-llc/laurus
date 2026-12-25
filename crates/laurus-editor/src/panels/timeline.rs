@@ -1,3 +1,4 @@
+pub mod curves;
 mod lanes;
 mod laying;
 mod stepping;
@@ -9,7 +10,7 @@ use egui::{
 };
 use laurus_render::View;
 use laurus_runtime::{Moment, Stage};
-use laurus_scene::{Id, Key, Keys, Onward};
+use laurus_scene::{FARTHEST_SWING, Id, Keys};
 
 pub use self::lanes::{PITCH, diamond, past_the_end, said_of_a_way};
 use self::laying::adds;
@@ -19,10 +20,10 @@ use crate::{
     bench::{Ask, Bench},
     glyph::Icon,
     look::{self, Blank},
-    panels::viewport::Sight,
+    panels::{bending::Graph, viewport::Sight},
     timing::{
-        self, Bar, Edge, KeyOfALane, Recordings, Track, cutscene_of, cutscenes, exact, lays,
-        makes_a_cutscene, puts_a_key, to_a_tenth, value_at,
+        self, Bar, Edge, KeyOfALane, Recordings, Track, cuts_in_a_key, cutscene_of, cutscenes,
+        exact, lays, makes_a_cutscene, to_a_tenth, value_at,
     },
 };
 
@@ -36,10 +37,13 @@ pub const FITS: &str = "Fit it in the view";
 pub const ADDS: &str = "Add at the playhead";
 pub const SETS_A_KEY: &str = "Set a key of the selected lane at the playhead";
 pub const MAKES_A_CUTSCENE: &str = "Make a cutscene";
+pub const CURVES_VIEW: &str = "Show the values of the chosen lane as curves";
+pub const SMOOTHS: &str = "Smooth the value through the chosen key";
 pub const FILMS_IT: &str = "Film it into a file…";
 pub const STOPS_FILMING: &str = "Stop filming and leave nothing of it";
 pub const RULER: &str = "Moments of the cutscene";
 pub const RULER_HIGH: f32 = 20.0;
+pub const HANDLES_NAMED: [&str; 4] = ["x1", "y1", "x2", "y2"];
 pub const LEAST_SECONDS_ACROSS: f64 = 0.1;
 const PAST_THE_END: f64 = 1.04;
 const BEFORE_THE_START: f64 = 0.01;
@@ -86,6 +90,8 @@ pub struct Timeline {
     stood: Option<View>,
     recordings: Recordings,
     is_reading: bool,
+    curves: bool,
+    graph: Graph,
     has_heard_anew: bool,
 }
 
@@ -105,8 +111,18 @@ impl Default for Timeline {
             stood: None,
             recordings: Recordings::new(),
             is_reading: false,
+            curves: false,
+            graph: Graph::default(),
             has_heard_anew: false,
         }
+    }
+}
+
+pub fn range_of_a_handle(handle: usize) -> std::ops::RangeInclusive<f64> {
+    if handle % 2 == 0 {
+        0.0..=1.0
+    } else {
+        -FARTHEST_SWING..=FARTHEST_SWING
     }
 }
 
@@ -329,6 +345,11 @@ impl Timeline {
     }
 
     #[cfg(test)]
+    pub const fn shows_curves(&self) -> bool {
+        self.curves
+    }
+
+    #[cfg(test)]
     pub const fn looks(&self) -> bool {
         self.looks && self.stood.is_some()
     }
@@ -374,6 +395,7 @@ impl Timeline {
 
     fn lets_go(&mut self) {
         self.held = None;
+        self.graph.lets_go();
         self.plays = false;
         self.stands = false;
     }
@@ -451,6 +473,26 @@ impl Timeline {
                     .clicked()
                 {
                     self.across = None;
+                    self.graph.fits();
+                }
+
+                if look::icon_toggle(ui, Icon::Slope, CURVES_VIEW, self.curves)
+                    .on_hover_text(CURVES_VIEW)
+                    .clicked()
+                {
+                    self.curves = !self.curves;
+                    self.graph.lets_go();
+                }
+
+                let smooths = ui
+                    .add_enabled_ui(bench.key.is_some(), |ui| {
+                        look::icon_button(ui, Icon::Smooth, SMOOTHS).on_hover_text(SMOOTHS)
+                    })
+                    .inner
+                    .clicked();
+
+                if smooths {
+                    bench.smooths_the_chosen_key();
                 }
 
                 films(ui, bench, &timeline.cutscene);
@@ -587,17 +629,21 @@ impl Timeline {
 
         let shown_in = ui.available_rect_before_wrap();
 
-        ScrollArea::vertical()
-            .id_salt("tracks")
-            .auto_shrink(false)
-            .scroll_source(egui::scroll_area::ScrollSource {
-                scroll_bar: true,
-                drag: egui::scroll_area::DragScroll::Never,
-                mouse_wheel: false,
-            })
-            .show(ui, |ui| {
-                self.tracks(ui, bench, timeline, (scale, labels, shown_in), sight);
-            });
+        if self.curves {
+            self.curves_of_a_lane(ui, bench, timeline, (scale, labels, shown_in));
+        } else {
+            ScrollArea::vertical()
+                .id_salt("tracks")
+                .auto_shrink(false)
+                .scroll_source(egui::scroll_area::ScrollSource {
+                    scroll_bar: true,
+                    drag: egui::scroll_area::DragScroll::Never,
+                    mouse_wheel: false,
+                })
+                .show(ui, |ui| {
+                    self.tracks(ui, bench, timeline, (scale, labels, shown_in), sight);
+                });
+        }
 
         self.goes_on_with_what_is_held(ui, bench, timeline, scale);
 
@@ -825,14 +871,8 @@ fn sets_a_key(bench: &mut Bench, timeline: &timing::Timeline, lane: &Id, at: f64
     };
     let at = exact(at);
 
-    let goes = keys
-        .iter()
-        .take_while(|key| key.at <= at)
-        .last()
-        .map_or_else(Onward::default, |key| key.goes);
-
     if let Some(is) = value_at(document, lane, keys, at)
-        && puts_a_key(document, lane, keys, Key { at, is, goes }, None)
+        && cuts_in_a_key(document, lane, keys, at, is)
     {
         bench.chooses_a_key(KeyOfALane::new(lane, at));
     }

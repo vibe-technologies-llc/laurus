@@ -558,3 +558,45 @@ fn a_shape_the_model_does_not_have_is_said_and_passed_over() {
     assert_eq!(made.unshaped.into_iter().collect::<Vec<_>>(), ["frown"]);
     assert!(made.clip.weighings.is_empty());
 }
+
+const SWINGS_PAST: &str = "bend 0.5 2 0.5 2";
+const SHARE_HALFWAY: f32 = 1.625;
+
+#[test]
+fn a_turn_swung_past_its_keys_goes_on_along_the_same_arc() {
+    let own = figure();
+    let head = own.joint_named("head").expect("a head");
+
+    let above = own.joints[head].under.expect("a neck") as usize;
+    let text = format!("lasts = 1.0\n[joints.head]\nturn = \"0 0 0 0 {SWINGS_PAST}\\n1 0 0 60\"\n");
+
+    let clip = laid(&own, "nods", &text).expect("a clip").clip;
+
+    let stands = stands(&own, &clip, 0.5);
+    let local = stands[above].inverse() * stands[head];
+    let turned = Quat::from_mat3a(&local.matrix3);
+    let wanted = turned_by_degrees([0.0, 0.0, 60.0 * f64::from(SHARE_HALFWAY)]);
+
+    assert!(turned.angle_between(wanted) < 2e-3, "{turned} {wanted}");
+}
+
+#[test]
+fn a_size_and_a_weight_swung_past_their_keys_stay_within_what_they_may_be() {
+    let own = faced();
+    let head = own.joint_named("head").expect("a head");
+    let text = format!(
+        "lasts = 1.0\n[joints.head]\nsize = \"0 1 1 1 {SWINGS_PAST}\\n1 0.1 0.1 0.1\"\n[shapes]\n\
+         smile = \"0 0 {SWINGS_PAST}\\n1 3\"\n"
+    );
+
+    let clip = laid(&own, "swells", &text).expect("a clip").clip;
+
+    let [x, _, _] = stands(&own, &clip, 0.5)[head]
+        .to_scale_rotation_translation()
+        .0
+        .to_array();
+    let weighed = weights(&own, &clip, 0.5);
+
+    assert!((0.0..0.01).contains(&x), "{x}");
+    assert!(near(&weighed, &[4.0, 4.0, 0.25]), "{weighed:?}");
+}

@@ -108,7 +108,7 @@ laurus_scene::part! {
     "lane" => Lane says "Moves one field of an entity's part by keys along the cutscene above it." {
         of: String = String::new(), Kind::Entity, "The entity whose field it is; nothing takes the parts of the scene as a whole, as its sky.";
         sets: String = String::new(), Kind::Text, "The part and its field with a dot between, as lamp.lumens.";
-        keys: String = String::new(), Kind::Keys, "A key a line: its seconds, its value, the name of a file in quotes, and, where it is not linear, how it goes to the next: in, out, in-out or hold.";
+        keys: String = String::new(), Kind::Keys, "A key a line: its seconds, its value, the name of a file in quotes, and, where it is not linear, how it goes to the next: in, out, in-out, hold, or bend x1 y1 x2 y2 for a curve with two handles.";
     }
 }
 

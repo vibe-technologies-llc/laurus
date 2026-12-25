@@ -23,9 +23,10 @@ use crate::{
     handles::Tool,
     look,
     panels::{
+        bending::CURVES_OF_THE_VALUES,
         clips::{
-            ADDS_A_MARK, COPIES_IT, MAKES_ONE_FROM, MAKES_ONE_FROM_NOTHING, ONLY_KEYED, REMOVES_IT,
-            RULER, SETS_A_KEY, rows::JOINTS,
+            ADDS_A_MARK, COPIES_IT, CURVES_VIEW, MAKES_ONE_FROM, MAKES_ONE_FROM_NOTHING,
+            ONLY_KEYED, REMOVES_IT, RULER, SETS_A_KEY, curves::CHOOSE_A_JOINT, rows::JOINTS,
         },
         timeline::{PAUSES, PLAYS, SNAPS},
     },
@@ -385,6 +386,43 @@ fn keys_are_copied_eased_put_down_at_the_playhead_and_removed() {
             .entities
             .contains_key(&id("figure"))
     );
+}
+
+#[test]
+fn a_joint_shown_as_curves_is_moved_and_bent_each_in_one_step() {
+    let Some(mut driven) = Driven::with_clips("clips-curves", &[("wave", WAVE)]) else {
+        return;
+    };
+    let before = driven.clip();
+
+    driven.click_on(CURVES_VIEW);
+    driven.goes_on(2);
+
+    assert!(driven.editor.panels.clips.shows_curves());
+    assert!(
+        driven.finds(CHOOSE_A_JOINT).is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on(CURVES_VIEW);
+    driven.goes_on(1);
+    driven.click(driven.on_the_row_of(LEFT_ARM, 1.0));
+    driven.click_on(CURVES_VIEW);
+    driven.goes_on(2);
+
+    assert!(driven.finds(CURVES_OF_THE_VALUES).is_some());
+
+    driven.asks_of("X at 1.00 s", Action::Click);
+    driven.press_with_control(Key::ArrowLeft);
+    driven.goes_on(1);
+
+    assert_eq!(driven.turns_of(LEFT_ARM)[1].0, 0.9);
+
+    driven.press_with_control(Key::KeyZ);
+    driven.goes_on(1);
+
+    assert_eq!(driven.clip(), before);
 }
 
 #[test]

@@ -1,11 +1,15 @@
 use std::{fmt::Write, sync::Arc};
 
-use crate::{curve::Curve, value::Value};
+use crate::{
+    curve::{Bend, Curve},
+    value::{Kind, Value},
+};
 
 pub const MOST_KEYS: usize = 1024;
 pub const LONGEST_CUTSCENE: f64 = 3600.0;
 const FARTHEST: f64 = 1e7;
 const HELD: &str = "hold";
+const BENT: &str = "bend";
 const NUMBERS_OF_THREE: usize = 3;
 const QUOTE: char = '"';
 const ESCAPES: char = '\\';
@@ -22,8 +26,12 @@ pub enum Unkeyed {
     NotAValue { line: usize },
     #[error("line {line} holds a number past what can be used")]
     OutOfRange { line: usize },
-    #[error("line {line} ends with no way to the next: linear, in, out, in-out and hold are")]
+    #[error("line {line} ends with no way to the next: linear, in, out, in-out, hold and bend are")]
     NotAWay { line: usize },
+    #[error(
+        "line {line} holds no bend: four numbers are, the first and third from 0 to 1, the others from -10 to 10"
+    )]
+    NotABend { line: usize },
     #[error("line {line} holds a value of another kind than the first")]
     OfAnotherKind { line: usize },
     #[error("they are not of three numbers each")]
@@ -50,6 +58,7 @@ pub enum Keyed {
 pub enum Onward {
     Holds,
     Eases(Curve),
+    Bends(Bend),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +98,36 @@ impl Onward {
         match self {
             Self::Holds => HELD,
             Self::Eases(curve) => curve.name(),
+            Self::Bends(_) => BENT,
+        }
+    }
+
+    pub fn bent(self) -> Bend {
+        match self {
+            Self::Holds => Bend::nearest(Curve::Linear),
+            Self::Eases(curve) => Bend::nearest(curve),
+            Self::Bends(bend) => bend,
+        }
+    }
+
+    pub fn ways(self) -> [Self; 6] {
+        let [linear, eased_in, eased_out, eased, held] = Self::ALL;
+
+        [
+            linear,
+            eased_in,
+            eased_out,
+            eased,
+            held,
+            Self::Bends(self.bent()),
+        ]
+    }
+
+    pub fn share(self, share: f64) -> f64 {
+        match self {
+            Self::Holds => 0.0,
+            Self::Eases(curve) => curve.at(share),
+            Self::Bends(bend) => bend.at(share),
         }
     }
 }
@@ -202,6 +241,30 @@ fn quoted(line: usize, said: &str) -> Result<(Keyed, &str), Unkeyed> {
     Err(Unkeyed::NotAValue { line })
 }
 
+fn bent(line: usize, words: &[&str]) -> Result<Onward, Unkeyed> {
+    let refused = Unkeyed::NotABend { line };
+    let [x1, y1, x2, y2] = words else {
+        return Err(refused);
+    };
+    let mut handles = [0.0; 4];
+
+    for (handle, word) in handles.iter_mut().zip([x1, y1, x2, y2]) {
+        *handle = number_of(word).ok_or(refused)?;
+    }
+
+    Bend::new(handles).map(Onward::Bends).ok_or(refused)
+}
+
+fn way_of(line: usize, said: &str) -> Result<Onward, Unkeyed> {
+    let words: Vec<&str> = said.split_whitespace().collect();
+
+    match words.split_first() {
+        None => Ok(Onward::default()),
+        Some((&BENT, handles)) => bent(line, handles),
+        Some(_) => Onward::named(said).ok_or(Unkeyed::NotAWay { line }),
+    }
+}
+
 fn is_a_value(word: &str) -> bool {
     number_of(word).is_some() || matches!(word, "true" | "false")
 }
@@ -219,15 +282,22 @@ impl Key {
         if said.starts_with(QUOTE) {
             let (is, rest) = quoted(line, said)?;
 
-            let goes = match rest.trim() {
-                "" => Onward::default(),
-                way => Onward::named(way).ok_or(Unkeyed::NotAWay { line })?,
-            };
+            let goes = way_of(line, rest.trim())?;
 
             return Ok(Self { at, is, goes });
         }
 
         let words: Vec<&str> = said.split_whitespace().collect();
+
+        if let Some(bend) = words.iter().position(|word| *word == BENT) {
+            let (said, handles) = words.split_at(bend);
+
+            return Ok(Self {
+                at,
+                is: value_of(line, said)?,
+                goes: bent(line, &handles[1..])?,
+            });
+        }
 
         let (goes, said) = match words.split_last() {
             Some((last, before)) if !before.is_empty() && !is_a_value(last) => (
@@ -270,6 +340,12 @@ impl Key {
 
         if self.goes != Onward::default() {
             write!(text, " {}", self.goes.name()).ok();
+        }
+
+        if let Onward::Bends(bend) = self.goes {
+            for handle in bend.handles() {
+                write!(text, " {handle}").ok();
+            }
         }
 
         text.push('\n');
@@ -325,11 +401,11 @@ impl Keys {
 
         let from = self.0.get(after.checked_sub(1)?)?;
 
-        let (Some(to), Onward::Eases(curve)) = (self.0.get(after), from.goes) else {
+        let Some(to) = self.0.get(after).filter(|_| from.goes != Onward::Holds) else {
             return Some((from.is.clone(), from.is.clone(), 0.0));
         };
 
-        let share = curve.at((seconds - from.at) / (to.at - from.at));
+        let share = from.goes.share((seconds - from.at) / (to.at - from.at));
 
         Some((from.is.clone(), to.is.clone(), share))
     }
@@ -338,6 +414,52 @@ impl Keys {
         let (from, to, share) = self.between(seconds)?;
 
         Some(from.toward(&to, share))
+    }
+
+    pub fn held_at(&self, seconds: f64, kind: Option<Kind>) -> Option<Keyed> {
+        let (from, to, share) = self.between(seconds)?;
+
+        let is = from.toward(&to, share);
+
+        match kind {
+            Some(kind) if !(0.0..=1.0).contains(&share) => {
+                Some(Keyed::of(&kind.held(&is.value())).unwrap_or(is))
+            }
+
+            _ => Some(is),
+        }
+    }
+
+    pub fn cut_in(&mut self, at: f64, is: Keyed, goes: Option<Onward>) -> Option<usize> {
+        if let Some(there) = self.0.iter().position(|held| held.at == at) {
+            let goes = goes.unwrap_or(self.0[there].goes);
+
+            return self.put(Key { at, is, goes });
+        }
+
+        let after = self.0.partition_point(|held| held.at < at);
+        let before = after.checked_sub(1).map(|before| &self.0[before]);
+
+        let halves = before.zip(self.0.get(after)).and_then(|(before, next)| {
+            let Onward::Bends(bend) = before.goes else {
+                return None;
+            };
+
+            bend.halves((at - before.at) / (next.at - before.at))
+        });
+        let inherited = halves.map_or_else(
+            || before.map_or_else(Onward::default, |before| before.goes),
+            |[_, second]| Onward::Bends(second),
+        );
+        let goes = goes.unwrap_or(inherited);
+
+        let put = self.put(Key { at, is, goes })?;
+
+        if let Some([first, _]) = halves {
+            self.0[put - 1].goes = Onward::Bends(first);
+        }
+
+        Some(put)
     }
 
     pub fn put(&mut self, key: Key) -> Option<usize> {
@@ -379,7 +501,10 @@ impl Keys {
 #[cfg(test)]
 mod tests {
     use super::{Key, Keyed, Keys, MOST_KEYS, Onward, Unkeyed};
-    use crate::{curve::Curve, value::Value};
+    use crate::{
+        curve::{Bend, Curve},
+        value::{Kind, Value},
+    };
 
     const RISES: &str = "\n0 10\n1.5 90 in-out\n\n4 90 hold\n6 0\n";
 
@@ -487,5 +612,116 @@ mod tests {
         assert_eq!(keys.take(0).map(|key| key.at), Some(1.0));
         assert_eq!(keys.take(5), None);
         assert_eq!(keys.count(), 2);
+    }
+
+    fn bent(handles: [f64; 4]) -> Onward {
+        Onward::Bends(Bend::new(handles).expect("a bend"))
+    }
+
+    #[test]
+    fn a_bend_is_written_after_the_value_and_read_back_the_same() {
+        let text = "0 10 bend 0.4 0 0.2 1\n1 1 bend 0 -2.5 1 3\n2 0 in\n";
+        let keys = Keys::read(text).expect("keys");
+        let threes = "0 1 2 3 bend 0.4 0 0.2 1\n1 0 0 0\n";
+        let flags = "0 true bend 0 0 1 1\n2 false\n";
+        let texts = "0 \"a bend b\" bend 0 0 1 1\n2 \"c\"\n";
+
+        assert_eq!(keys.written(), text);
+        assert_eq!(
+            keys.get(0).map(|key| key.goes),
+            Some(bent([0.4, 0.0, 0.2, 1.0]))
+        );
+
+        for said in [threes, flags, texts] {
+            assert_eq!(Keys::read(said).expect("keys").written(), said);
+        }
+
+        let rounded = Keys::read("0 1 bend 0.12345 0.5 0.5 0.5").expect("keys");
+
+        assert_eq!(rounded.written(), "0 1 bend 0.123 0.5 0.5 0.5\n");
+        assert_eq!(Keys::read(&rounded.written()), Ok(rounded));
+    }
+
+    #[test]
+    fn what_is_no_bend_is_refused_with_its_line() {
+        for said in [
+            "1 2 bend",
+            "1 2 bend 0.4 0 0.2",
+            "1 2 bend 0.4 0 0.2 1 1",
+            "1 2 bend 1.5 0 0.2 1",
+            "1 2 bend 0.4 0 -0.1 1",
+            "1 2 bend 0.4 11 0.2 1",
+            "1 2 bend 0.4 NaN 0.2 1",
+            "1 2 bend 0.4 zero 0.2 1",
+            "1 \"a\" bend 0 0 1",
+        ] {
+            assert_eq!(
+                Keys::read(said),
+                Err(Unkeyed::NotABend { line: 1 }),
+                "{said}"
+            );
+        }
+
+        assert_eq!(
+            Keys::read("1 bend 0 0 1 1"),
+            Err(Unkeyed::NotAValue { line: 1 })
+        );
+    }
+
+    #[test]
+    fn a_text_without_bends_is_written_as_it_was() {
+        assert_eq!(
+            Keys::read(RISES).expect("keys").written(),
+            "0 10\n1.5 90 in-out\n4 90 hold\n6 0\n"
+        );
+    }
+
+    #[test]
+    fn a_bent_value_swings_past_its_keys_and_is_held_to_its_kind() {
+        let keys = Keys::read("0 0 bend 0.3 -1 0.7 2\n1 1").expect("keys");
+        let number = |at, kind| match keys.held_at(at, kind) {
+            Some(Keyed::Number(number)) => number,
+            other => panic!("{other:?}"),
+        };
+        let within = Some(Kind::number(0.0, 1.0, ""));
+
+        assert!(number(0.2, None) < 0.0);
+        assert!(number(0.8, None) > 1.0);
+        assert_eq!(number(0.2, within), 0.0);
+        assert_eq!(number(0.8, within), 1.0);
+        assert_eq!(number(0.5, within), number(0.5, None));
+    }
+
+    #[test]
+    fn a_key_cut_into_a_bent_stretch_leaves_the_curve_as_it_was() {
+        let was = Keys::read("0 0 0 0 bend 0.25 0.1 0.25 1\n4 8 -4 2").expect("keys");
+
+        for at in [1.0, 2.0, 3.5] {
+            let mut keys = was.clone();
+            let is = was.at(at).expect("a value");
+
+            assert_eq!(keys.cut_in(at, is, None), Some(1));
+
+            for step in 0..=400 {
+                let at = f64::from(step) / 100.0;
+                let (Some(Keyed::Three(now)), Some(Keyed::Three(then))) = (keys.at(at), was.at(at))
+                else {
+                    panic!("three numbers at {at}");
+                };
+
+                for axis in 0..3 {
+                    assert!(
+                        (now[axis] - then[axis]).abs() < 0.03,
+                        "{at} {now:?} {then:?}"
+                    );
+                }
+            }
+        }
+
+        let mut kept = Keys::read("0 0 in\n4 1").expect("keys");
+
+        kept.cut_in(2.0, Keyed::Number(5.0), None);
+
+        assert_eq!(kept.written(), "0 0 in\n2 5 in\n4 1\n");
     }
 }

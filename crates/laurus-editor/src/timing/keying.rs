@@ -1,7 +1,7 @@
 use laurus_runtime::{Lane, Moment};
-use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Written};
+use laurus_scene::{Id, Keyed, Keys, Part, Place, Written};
 
-use super::{KEYS, SETS_A_KEY, exact, found};
+use super::{KEYS, SETS_A_KEY, exact, found, kind_of};
 use crate::{
     document::{Document, Hand, Stood, tidied},
     handles::Grip,
@@ -159,13 +159,7 @@ fn led_in(document: &Document, cutscene: &Id, of: &Id) -> Vec<Led> {
 pub(super) fn with_a_key(written: &Written, keys: &Keys, at: f64, is: Keyed) -> Option<Written> {
     let mut keys = keys.clone();
 
-    let goes = keys
-        .iter()
-        .take_while(|key| key.at <= at)
-        .last()
-        .map_or_else(Onward::default, |key| key.goes);
-
-    keys.put(Key { at, is, goes })?;
+    keys.cut_in(at, is, None)?;
 
     let mut written = written.clone();
 
@@ -191,7 +185,9 @@ impl Keying {
                 let mut base = said.clone();
 
                 for led in &led {
-                    if let Some(is) = led.keys.at(at) {
+                    let kind = kind_of(document, &format!("{}.{}", Place::NAME, led.side.field()));
+
+                    if let Some(is) = led.keys.held_at(at, kind) {
                         led.side.puts(&mut base, is);
                     }
                 }

@@ -18,7 +18,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 8] = [
+pub const HELD: [(&str, &[Does]); 9] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -70,6 +70,25 @@ pub const HELD: [(&str, &[Does]); 8] = [
             ("Carry it among the tabs that way", "Ctrl and arrows"),
             ("Part it to that side", "Ctrl, Shift and arrows"),
             ("Move its tab along", "Ctrl and Page Up, Page Down"),
+        ],
+    ),
+    (
+        "The curves of a timeline or a clip, once Tab stops at them",
+        &[
+            ("Go to the key before or after", "Left, Right, Home, End"),
+            ("Go to another axis", "Up, Down"),
+            (
+                "Go to a handle, and on to the next",
+                "Shift, Left and Right",
+            ),
+            ("Move the key or the handle", "Ctrl and arrows"),
+            ("Move it finely", "Ctrl, Shift and arrows"),
+            ("Add a key after the one chosen", "A"),
+            ("Stand at the moment of the key", "Enter"),
+            ("Draw the time larger or smaller", "+, -"),
+            ("Draw the values larger or smaller", "Page Up, Page Down"),
+            ("Fit the values", "F"),
+            ("Give a drag up", "Escape"),
         ],
     ),
     (

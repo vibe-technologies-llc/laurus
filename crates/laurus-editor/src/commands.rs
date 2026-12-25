@@ -42,6 +42,7 @@ pub enum Needs {
     AFigure,
     AWall,
     ABlock,
+    AKeyChosen,
     APrefabChosen,
     WhatDiffersChosen,
     OneToPart,
@@ -126,6 +127,7 @@ impl Command {
             Needs::ParticlesOfOne => bench.particles_that_may_be_an_effect().is_some(),
             Needs::AFigure => bench.figure_of_the_chosen().is_some(),
             Needs::AWall => bench.has_a_wall_chosen(),
+            Needs::AKeyChosen => bench.has_a_key_chosen(),
             Needs::ABlock => bench.blocks_that_may_be_a_model().is_some(),
             Needs::APrefabChosen => bench.prefab_chosen().is_some(),
             Needs::WhatDiffersChosen => bench.differences_chosen().is_some(),
@@ -831,7 +833,18 @@ pub const OF_ITS_PREFAB: [Command; 4] = [
     PARTS_FROM_ITS_PREFAB,
 ];
 
-pub const ALL: [Command; 81] = [
+pub const SMOOTHS_THE_KEY: Command = asks(
+    "Smooth the value through the chosen key",
+    "",
+    Icon::Smooth,
+    Needs::AKeyChosen,
+    |bench, _| {
+        bench.smooths_the_chosen_key();
+    },
+);
+
+pub const ALL: [Command; 82] = [
+    SMOOTHS_THE_KEY,
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,

@@ -355,7 +355,7 @@ const MOST_TURNS_ANSWERED: usize = 16;
 const CORNERS: &str = "0 0, 4 0, 4 2.5, 2 1, -1e1 3, 0 0";
 const CLIPS: &str =
     "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once hits@10 lands@9\nstep 0-3 4 foot@1\n";
-const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n=====\n0 \"a b.png\" hold\n2 \"\\\"\\\\\"\n";
+const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n=====\n0 \"a b.png\" hold\n2 \"\\\"\\\\\"\n=====\n0 1 bend 0.4 -2 0.2 3\n2 5 bend 0 0 1 1\n3 0\n";
 const A_GRID: &str = "\n0 1 1r 2mr . 3\n. 4m . 5l\n\n12rr 7ml 536870910\n";
 const BETWEEN_FILES: &str = "=====\n";
 const FILES: [&str; 2] = ["lantern", "gate"];
@@ -828,6 +828,9 @@ fn keys_of_any_text_are_read_and_written_as_the_same_or_refused() {
             "out",
             "in-out",
             "hold",
+            "bend",
+            "0.4",
+            "0 0 bend 0.4 -2 0.2 3\n1 1",
             "\"",
             "\\",
             "\"a.png\"",

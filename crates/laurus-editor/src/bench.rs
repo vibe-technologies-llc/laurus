@@ -28,7 +28,7 @@ use tracing::Level;
 use crate::{
     bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
     checking::Checking,
-    clipping::Clipping,
+    clipping::{Chosen, Clipping},
     coding::{Coding, Known, Sought, begun_as},
     curves::{curve_of, goes_on_after, lays_a_curve},
     dock::{Pane, workspaces::Workspace},
@@ -67,7 +67,7 @@ use crate::{
     tailoring::Asked,
     testing::Testing,
     tiling::Tiling,
-    timing::{KeyOfALane, removes_a_key},
+    timing::{KeyOfALane, removes_a_key, smooths_a_key},
     together::{Joined, Seats},
     tooling::Tooling,
     trash::Trash,
@@ -1137,6 +1137,21 @@ impl Bench {
             .take()
             .zip(self.document.as_mut())
             .is_some_and(|(key, document)| removes_a_key(document, &key))
+    }
+
+    pub fn smooths_the_chosen_key(&mut self) -> bool {
+        if self.smooths_the_chosen_keys_of_the_clip() {
+            return true;
+        }
+
+        self.key
+            .clone()
+            .zip(self.document.as_mut())
+            .is_some_and(|(key, document)| smooths_a_key(document, &key))
+    }
+
+    pub fn has_a_key_chosen(&self) -> bool {
+        self.key.is_some() || matches!(self.clipping.chosen, Some(Chosen::Keys { .. }))
     }
 
     pub fn choose(&mut self, id: &Id, adds: bool) {

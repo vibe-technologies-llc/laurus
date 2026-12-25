@@ -7,7 +7,7 @@ use bevy_ecs::{
 };
 use laurus_physics::Walker;
 use laurus_scene::{
-    Between, Clock, Day, Id, Keyed, Keys, Model, Part, Place, Registry, Sky, Value, Whole,
+    Between, Clock, Day, Id, Keyed, Keys, Kind, Model, Part, Place, Registry, Sky, Value, Whole,
 };
 
 use super::{
@@ -155,6 +155,18 @@ pub fn whose_field(world: &mut World, asking: Entity, lane: &Lane) -> Option<Ent
     } else {
         named(world, asking, &lane.of)
     }
+}
+
+fn kind_set(world: &World, sets: &str) -> Option<Kind> {
+    let (part, field) = sets.split_once('.')?;
+
+    world
+        .resource::<Registry>()
+        .part(part)?
+        .fields
+        .iter()
+        .find(|known| known.name == field)
+        .map(|known| known.kind)
 }
 
 pub fn is_set(world: &mut World, of: Entity, sets: &str, wanted: &Keyed) -> bool {
@@ -525,7 +537,12 @@ impl Rolling {
                 self.keys.insert(*lane, (said.keys.clone(), keys));
             }
 
-            let Some(wanted) = self.keys.get(lane).and_then(|(_, keys)| keys.at(seconds)) else {
+            let kind = kind_set(world, &said.sets);
+            let Some(wanted) = self
+                .keys
+                .get(lane)
+                .and_then(|(_, keys)| keys.held_at(seconds, kind))
+            else {
                 continue;
             };
             let Some(of) = whose_field(world, *lane, said) else {

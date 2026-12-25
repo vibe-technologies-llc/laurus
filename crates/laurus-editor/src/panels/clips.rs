@@ -1,3 +1,4 @@
+pub mod curves;
 pub mod rows;
 pub mod side;
 mod stepping;
@@ -6,7 +7,7 @@ use std::{slice, sync::Arc};
 
 use egui::{Align, Button, Key as Pressed, Layout, RichText, Role, ScrollArea, Sense, Ui, vec2};
 use laurus_runtime::Stage;
-use laurus_scene::MadeClip;
+use laurus_scene::{Channel, MadeClip};
 
 use crate::{
     along::{Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
@@ -22,10 +23,11 @@ use crate::{
     log::with_its_causes,
     look::{self, Blank},
     panels::{
+        bending::Graph,
         canvas::side::drawn_and_its_side,
         timeline::{
-            FITS, LEAST_SECONDS_ACROSS, NEAR_ENOUGH_TO_SNAP, PAUSES, PLAYS, RULER_HIGH, SNAPS,
-            headed, ruled, told, whole_of, width_of_the_labels,
+            FITS, LEAST_SECONDS_ACROSS, NEAR_ENOUGH_TO_SNAP, PAUSES, PLAYS, RULER_HIGH, SMOOTHS,
+            SNAPS, headed, ruled, told, whole_of, width_of_the_labels,
         },
         viewport::Sight,
     },
@@ -41,6 +43,7 @@ pub const MAKES_ONE_FROM: &str = "Make one from";
 pub const COPIES_IT: &str = "Make a copy of it";
 pub const REMOVES_IT: &str = "Remove it";
 pub const RULER: &str = "Moments of the clip";
+pub const CURVES_VIEW: &str = "Show the values of the chosen joint or shape as curves";
 
 #[derive(Clone, Debug, PartialEq)]
 enum Held {
@@ -60,6 +63,9 @@ pub struct Clips {
     is_gone_through: bool,
     snaps: bool,
     only_keyed: bool,
+    curves: bool,
+    channel: Channel,
+    graph: Graph,
 }
 
 impl Default for Clips {
@@ -72,6 +78,9 @@ impl Default for Clips {
             is_gone_through: false,
             snaps: true,
             only_keyed: false,
+            curves: false,
+            channel: Channel::Turn,
+            graph: Graph::default(),
         }
     }
 }
@@ -91,6 +100,11 @@ fn makes_one_from(ui: &mut Ui, bench: &mut Bench, stage: &Stage) {
 }
 
 impl Clips {
+    #[cfg(test)]
+    pub const fn shows_curves(&self) -> bool {
+        self.curves
+    }
+
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         bench.clipping.is_looked_at();
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -129,10 +143,14 @@ impl Clips {
             self.of = of;
             self.across = None;
             self.held = None;
+            self.graph.lets_go();
+            self.graph.fits();
         }
 
         self.head(ui, bench, stage, &sheet);
         look::rule(ui);
+
+        bench.clipping.channel_shown = self.curves.then_some(self.channel);
 
         if sheet.clip.is_none() {
             let why = sheet.refused.as_ref().map_or_else(
@@ -148,7 +166,10 @@ impl Clips {
         let [mut drawn, mut beside] = drawn_and_its_side(ui);
 
         self.body(&mut drawn, bench, stage, &sheet);
-        side::show(&mut beside, bench, stage, &sheet);
+
+        let shown = self.curves.then_some(self.channel);
+
+        side::show(&mut beside, bench, stage, (&sheet, shown));
     }
 
     fn offers_a_clip(&self, ui: &mut Ui, bench: &mut Bench, stage: &Stage) {
@@ -184,6 +205,26 @@ impl Clips {
                     .clicked()
                 {
                     self.across = None;
+                    self.graph.fits();
+                }
+
+                if look::icon_toggle(ui, Icon::Slope, CURVES_VIEW, self.curves)
+                    .on_hover_text(CURVES_VIEW)
+                    .clicked()
+                {
+                    self.curves = !self.curves;
+                    self.graph.lets_go();
+                }
+
+                let smooths = ui
+                    .add_enabled_ui(bench.has_a_key_chosen(), |ui| {
+                        look::icon_button(ui, Icon::Smooth, SMOOTHS).on_hover_text(SMOOTHS)
+                    })
+                    .inner
+                    .clicked();
+
+                if smooths {
+                    bench.smooths_the_chosen_key();
                 }
 
                 for (icon, said, is_on) in [
@@ -221,6 +262,10 @@ impl Clips {
 
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     names(ui, bench, stage, sheet);
+
+                    if self.curves && bench.clipping.joint.is_some() {
+                        self.channels(ui);
+                    }
                 });
             });
         });
@@ -305,17 +350,21 @@ impl Clips {
 
         let shown_in = ui.available_rect_before_wrap();
 
-        ScrollArea::vertical()
-            .id_salt("joints")
-            .auto_shrink(false)
-            .scroll_source(egui::scroll_area::ScrollSource {
-                scroll_bar: true,
-                drag: egui::scroll_area::DragScroll::Never,
-                mouse_wheel: false,
-            })
-            .show(ui, |ui| {
-                self.rows(ui, bench, (stage, sheet), (scale, labels, shown_in));
-            });
+        if self.curves {
+            self.curves_of_a_clip(ui, bench, sheet, (scale, labels, shown_in));
+        } else {
+            ScrollArea::vertical()
+                .id_salt("joints")
+                .auto_shrink(false)
+                .scroll_source(egui::scroll_area::ScrollSource {
+                    scroll_bar: true,
+                    drag: egui::scroll_area::DragScroll::Never,
+                    mouse_wheel: false,
+                })
+                .show(ui, |ui| {
+                    self.rows(ui, bench, (stage, sheet), (scale, labels, shown_in));
+                });
+        }
 
         self.goes_on_with_what_is_held(ui, bench, sheet, scale);
 

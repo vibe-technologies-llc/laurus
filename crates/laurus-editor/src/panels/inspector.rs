@@ -25,8 +25,9 @@ use egui::{
 };
 use laurus_runtime::{Lane, NamedAs, Sets, Spelt};
 use laurus_scene::{
-    Block, Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material,
-    Model, Onward, Part as _, Particles, Parts, Piece, Registered, Shown as As, Value, Written,
+    Bend, Block, Effect, Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE,
+    Material, Model, Onward, Part as _, Particles, Parts, Piece, Registered, Shown as As, Value,
+    Written,
 };
 use laurus_script::{Kind as KindOfARow, Row as RowOfATool};
 
@@ -49,7 +50,7 @@ use crate::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
         spoken::{Keys, voices_of_a_file, what_a_key_says},
-        timeline::{said_of_a_way, told},
+        timeline::{HANDLES_NAMED, range_of_a_handle, said_of_a_way, told},
         tree::glyph_of,
         viewport::Sight,
         worn::{self, Pressed, Worn},
@@ -2301,7 +2302,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
                 .truncate()
                 .selected_text(said_of_a_way(key.goes))
                 .show_ui(ui, |ui| {
-                    for way in Onward::ALL {
+                    for way in key.goes.ways() {
                         if ui
                             .selectable_label(key.goes == way, said_of_a_way(way))
                             .clicked()
@@ -2311,6 +2312,33 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
                     }
                 });
         });
+
+        if let Onward::Bends(bend) = changed.goes {
+            let mut handles = bend.handles();
+
+            ui.horizontal(|ui| {
+                for (handle, label) in HANDLES_NAMED.into_iter().enumerate() {
+                    ui.label(RichText::new(label).color(look::DIM));
+
+                    let given = look::number(
+                        ui,
+                        look::CONTROL * 2.0,
+                        DragValue::new(&mut handles[handle])
+                            .speed(0.01)
+                            .range(range_of_a_handle(handle))
+                            .max_decimals(3),
+                    );
+
+                    look::named_as(ui, &given, Role::SpinButton, label);
+                }
+            });
+
+            let bent = Bend::held(handles);
+
+            if bent != bend {
+                changed.goes = Onward::Bends(bent);
+            }
+        }
     });
 
     let others: Vec<Key> = keys.iter().filter(|held| **held != key).cloned().collect();

@@ -245,6 +245,13 @@ impl Channel {
         }
     }
 
+    pub fn held(self, value: [f64; 3]) -> [f64; 3] {
+        match self {
+            Self::Turn | Self::Place => value,
+            Self::Size => value.map(|part| part.clamp(SMALLEST_SIZE, LARGEST_SIZE)),
+        }
+    }
+
     pub fn may_be(self, value: [f64; 3]) -> bool {
         match self {
             Self::Turn | Self::Place => value.iter().all(|part| part.is_finite()),

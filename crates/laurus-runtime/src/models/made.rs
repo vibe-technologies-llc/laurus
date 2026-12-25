@@ -11,8 +11,8 @@ use laurus_asset::{
     files,
 };
 use laurus_scene::{
-    Began, Channel, Curve, Keyed, KeyedPiece, Keys, MadeClip, MarkOfAClip, Onward, Swapped,
-    TakenFrom, folder_of_the_clips_of, name_of_a_made_clip,
+    Began, Channel, Curve, Keyed, KeyedPiece, Keys, MOST_OF_A_WEIGHT, MadeClip, MarkOfAClip,
+    Onward, Swapped, TakenFrom, folder_of_the_clips_of, name_of_a_made_clip,
 };
 
 use crate::{
@@ -168,13 +168,13 @@ impl<V> Sampled<V> {
             match from.goes {
                 Onward::Eases(Curve::Linear) => {}
 
-                Onward::Eases(curve) => {
+                way @ (Onward::Eases(_) | Onward::Bends(_)) => {
                     let moments = (1..)
                         .map(|step| from.at + f64::from(step) * apart)
                         .take_while(|at| *at < until);
 
                     for at in moments {
-                        let share = curve.at((at - from.at) / (to.at - from.at));
+                        let share = way.share((at - from.at) / (to.at - from.at));
 
                         sampled.takes(at, between(three_of(&from.is), three_of(&to.is), share));
                     }
@@ -230,7 +230,11 @@ fn laid_keys(
         }
 
         Channel::Size => {
-            let sampled = Sampled::of(keys, over, straight);
+            let sampled = Sampled::of(keys, over, |from, to, share| {
+                let [x, y, z] = straight(from, to, share).map(f64::from);
+
+                laid_out(channel.held([x, y, z])).to_array()
+            });
 
             (sampled.seconds, KeysOfATrack::Sizes(sampled.values))
         }
@@ -394,7 +398,9 @@ fn weighs_a_shape(
     }
 
     let sampled = Sampled::of(keys, over, |from, to, share| {
-        (from[0] + (to[0] - from[0]) * share) as f32
+        let weight = from[0] + (to[0] - from[0]) * share;
+
+        weight.clamp(-MOST_OF_A_WEIGHT, MOST_OF_A_WEIGHT) as f32
     });
 
     if !sampled.seconds.is_empty() {

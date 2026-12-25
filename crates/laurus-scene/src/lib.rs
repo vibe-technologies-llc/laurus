@@ -68,7 +68,10 @@ pub use crate::{
         MOST_WORDS_A_CLIP, SHARE_OF_A_FRAME_FORGIVEN, Word,
     },
     clock::{Clock, Tide},
-    curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
+    curve::{
+        Bend, CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT, FARTHEST_SWING, halves_of_a_bend,
+        share_of_a_bend,
+    },
     cycles::{Cycle, Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
     day::{Day, Stands},
     effect::EffectFile,

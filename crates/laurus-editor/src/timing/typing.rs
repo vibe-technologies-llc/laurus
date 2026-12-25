@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use laurus_runtime::{Lane, Moment};
 use laurus_scene::{Id, Keyed, Keys, Parts, Value};
 
-use super::{SETS_A_KEY, changed, exact, found, keying::with_a_key, puts};
+use super::{SETS_A_KEY, changed, exact, found, keying::with_a_key, kind_of, puts};
 use crate::document::{Document, Hand};
 
 #[derive(Clone, Debug)]
@@ -59,8 +59,10 @@ impl AtTheMoment {
                 let of_the_scene = || {
                     value_of(document, parts, part, field).filter(|value| *value != Value::Nothing)
                 };
+                let kind = kind_of(document, &said.sets);
+
                 let is = keys
-                    .at(at)
+                    .held_at(at, kind)
                     .map(|is| is.value())
                     .or_else(of_the_scene)
                     .or_else(|| Some(keys.get(0)?.is.value()))?;

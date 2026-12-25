@@ -1294,3 +1294,22 @@ fn a_cutscene_at_rest_stands_still_and_goes_on_from_there_to_the_same_end() {
         snapshot(&mut watched).entities
     );
 }
+
+#[test]
+fn a_lane_swung_past_its_keys_goes_on_past_them_within_what_its_field_holds() {
+    let swung = ARRIVAL
+        .replace(
+            "keys = \"0.5 100\\n2.5 900 in-out\\n3.5 300\"",
+            "keys = \"0 100 bend 0.5 -2 0.5 -2\\n1 900\"",
+        )
+        .replace(
+            "keys = \"0 0 0 0\\n3 0 6 0 in\"",
+            "keys = \"0 0 0 0 bend 0.5 2 0.5 2\\n1 0 8 0\"",
+        );
+    let mut game = begun(&read(&swung));
+
+    steps(&mut game, 30);
+
+    assert_eq!(part::<Lamp>(&game, "lamp").lumens, 0.0);
+    assert!((part::<Place>(&game, "crate").at[1] - 13.0).abs() < 1e-3);
+}

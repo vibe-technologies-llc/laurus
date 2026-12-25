@@ -19,6 +19,7 @@ use laurus_scene::{
 use self::ringing::Spoken;
 pub use self::{keying::Keying, ringing::Rings, typing::AtTheMoment};
 use crate::{
+    bending,
     camera::rounded,
     document::{Document, Hand},
     graphing::{called, hung_from},
@@ -40,6 +41,8 @@ pub const TRIMS: &str = "trim";
 pub const SETS_THE_END: &str = "set the end of the cutscene";
 pub const SETS_A_KEY: &str = "set a key";
 pub const MOVES_A_KEY: &str = "move a key";
+pub const SMOOTHS_A_KEY: &str = "smooth a key";
+pub const BENDS_A_KEY: &str = "bend a key";
 pub const REMOVES_A_KEY: &str = "remove a key";
 const BEGINS: &str = "begins";
 const LASTS: &str = "lasts";
@@ -819,7 +822,7 @@ pub fn ends_at(document: &mut Document, cutscene: &Id, to: f64, hand: Hand) {
     }
 }
 
-fn writes_keys(
+pub fn writes_keys(
     document: &mut Document,
     named: &'static str,
     lane: &Id,
@@ -831,6 +834,34 @@ fn writes_keys(
     if let Some(keyed) = changed(document, lane, Lane::NAME, &fields) {
         puts(document, named, hand, vec![(lane.clone(), keyed)]);
     }
+}
+
+pub fn cuts_in_a_key(document: &mut Document, lane: &Id, keys: &Keys, at: f64, is: Keyed) -> bool {
+    let mut keys = keys.clone();
+
+    let is_put = keys.cut_in(at, is, None).is_some();
+
+    if is_put {
+        writes_keys(document, SETS_A_KEY, lane, &keys, None);
+    }
+
+    is_put
+}
+
+pub fn smooths_a_key(document: &mut Document, key: &KeyOfALane) -> bool {
+    let Some(keys) = keys_held(document, &key.lane) else {
+        return false;
+    };
+    let Some(smooth) = key
+        .within(&keys)
+        .and_then(|at| bending::smoothed(&keys, at, false))
+    else {
+        return false;
+    };
+
+    writes_keys(document, SMOOTHS_A_KEY, &key.lane, &smooth, None);
+
+    smooth != keys
 }
 
 pub fn puts_a_key(
@@ -923,11 +954,17 @@ pub fn value_written(document: &Document, asking: &Id, lane: &Lane) -> Option<Va
 }
 
 pub fn value_at(document: &Document, lane: &Id, keys: &Keys, at: f64) -> Option<Keyed> {
-    if let Some(value) = keys.at(at).or_else(|| Some(keys.get(0)?.is.clone())) {
+    let said = || document.scene().entities.get(lane)?.part::<Lane>();
+    let kind = said().and_then(|said| kind_of(document, &said.sets));
+
+    if let Some(value) = keys
+        .held_at(at, kind)
+        .or_else(|| Some(keys.get(0)?.is.clone()))
+    {
         return Some(value);
     }
 
-    let said = document.scene().entities.get(lane)?.part::<Lane>()?;
+    let said = said()?;
 
     Keyed::of(&value_written(document, lane, &said)?)
 }

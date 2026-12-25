@@ -11,9 +11,13 @@ use super::{Driven, FRAME, button, id, looks::WINDOWS, moved};
 use crate::{
     dock::Pane,
     look,
-    panels::timeline::{
-        ADDS, LOOKS_THROUGH, MAKES_A_CUTSCENE, PAUSES, PLAYS, RULER, SETS_A_KEY, SNAPS,
-        STANDS_AT_THE_MOMENT,
+    panels::{
+        bending::CURVES_OF_THE_VALUES,
+        timeline::{
+            ADDS, CURVES_VIEW, LOOKS_THROUGH, MAKES_A_CUTSCENE, PAUSES, PLAYS, RULER, SETS_A_KEY,
+            SMOOTHS, SNAPS, STANDS_AT_THE_MOMENT,
+            curves::{HOLDS_NO_CURVE, SHOWS_THE_ROWS},
+        },
     },
     timing::KeyOfALane,
 };
@@ -106,6 +110,12 @@ const WHAT_THE_VOICE_SAYS: &str = "WEBVTT
 00:00.500 --> 00:01.500
 Come nearer
 ";
+const SHIFT: Modifiers = Modifiers {
+    control: false,
+    shift: true,
+    alt: false,
+    logo: false,
+};
 const CONTROL_AND_SHIFT: Modifiers = Modifiers {
     control: true,
     shift: true,
@@ -987,4 +997,67 @@ fn a_menu_asked_for_by_a_key_on_a_timeline_is_that_of_the_bar_stood_on() {
     driven.goes_on(2);
 
     assert!(driven.finds("Duplicate").is_some(), "{:?}", driven.said());
+}
+
+#[test]
+fn a_lane_shown_as_curves_is_bent_smoothed_and_keyed_each_in_one_step() {
+    let Some(mut driven) = Driven::with_an_arrival("lane-curves") else {
+        return;
+    };
+
+    driven.click_on(LANE);
+    driven.click_on(CURVES_VIEW);
+    driven.goes_on(2);
+
+    assert!(driven.editor.panels.timeline.shows_curves());
+    assert!(driven.finds(CURVES_OF_THE_VALUES).is_some());
+
+    driven.asks_of("Value at 0.00 s", Action::Click);
+    driven.press(Key::ArrowRight);
+    driven.press_with_control(Key::ArrowLeft);
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n7.9 100\n");
+    assert_eq!(driven.document().can_undo(), Some("move a key"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n8 100\n");
+
+    driven.asks_of("Value at 0.00 s", Action::Click);
+    driven.press_with(SHIFT, Key::ArrowRight);
+    driven.press_with_control(Key::ArrowUp);
+
+    assert!(driven.laid::<Lane>("dims").keys.contains("bend"));
+
+    driven.press_with_control(Key::KeyZ);
+    driven.click_on(SMOOTHS);
+    driven.goes_on(1);
+
+    assert_eq!(driven.document().can_undo(), Some("smooth a key"));
+}
+
+#[test]
+fn text_in_a_lane_is_not_drawn_as_curves_and_the_rows_are_offered() {
+    let scene = format!(
+        "{ARRIVES}\n[entities.names]\nparent = \"arrival\"\nlane = {{ of = \"lamp\", sets = \
+         \"hidden.is_hidden\", keys = \"0 true\\n8 false\" }}\n"
+    );
+    let Some(mut driven) = Driven::with_a_timeline("lane-without-curves", &scene, "arrival") else {
+        return;
+    };
+
+    driven.click_on("lamp hidden.is_hidden");
+    driven.click_on(CURVES_VIEW);
+    driven.goes_on(2);
+
+    assert!(
+        driven.finds(HOLDS_NO_CURVE).is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on(SHOWS_THE_ROWS);
+    driven.goes_on(2);
+
+    assert!(!driven.editor.panels.timeline.shows_curves());
 }

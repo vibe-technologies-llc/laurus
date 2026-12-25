@@ -11,6 +11,8 @@ paths:
   - "crates/laurus-runtime/src/models/made.rs"
   - "crates/laurus-scene/src/made_clip.rs"
   - "crates/laurus-editor/src/moving.rs"
+  - "crates/laurus-editor/src/bending.rs"
+  - "crates/laurus-editor/src/panels/bending.rs"
   - "crates/laurus-editor/src/clipping.rs"
   - "crates/laurus-editor/src/clipping/**"
   - "crates/laurus-editor/src/document/clips.rs"
@@ -360,7 +362,7 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
   nearest of scene, project and sources. It joins the model's `Rig`, so anything naming a clip names it; one named as a
   model's own stands in for it. Models of one stem in one folder share theirs.
 - **It is worked out once into plain keys** (`made`, `models/made.rs`) and costs what any clip costs. Cuts keep the curve;
-  eased stretches are sampled at sixty a second. Nothing changed is the clip to the bit. **Order: cut, sped up, mirrored,
+  eased and bent stretches are sampled at sixty a second. Nothing changed is the clip to the bit. **Order: cut, sped up, mirrored,
   keyed, joined**, so keys and marks are in the made clip's seconds.
 - **A mirror is told by name pairs and rest positions** (`Rig::sides`), each joint taking the other's change from its own
   rest, so differently laid bones mirror as seen. Morph weights swap too.
@@ -377,6 +379,8 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 
 `panels/clips.rs` makes and changes the clips of the chosen model. Its ruler, scale and diamonds are the Timeline pane's.
 
+- **Curves of the chosen joint's channel or shape** stand in place of the rows when asked (*The Timeline pane* in
+  `cutscenes.md`), turns unwrapped as they play. A bend is of every number of a key; Delete and *Smooth* change the channel seen alone.
 - **It shows the file, nothing worked out** (`Sheet`); joints the model lacks come last, in `WARNING`.
 - **Clips are part of the document** (`document/clips.rs`): edits are deeds with a `Hand`, undone in order with the scene's,
   kept by crash recovery and written when the scene is saved. A second way to save would be one more thing to forget.

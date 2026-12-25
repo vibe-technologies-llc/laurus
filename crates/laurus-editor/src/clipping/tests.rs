@@ -3,13 +3,14 @@ mod followed;
 use laurus_asset::{
     Joint, NO_PICTURE, PICTURE_AT_REST, PictureOfAPiece, Piece, Rig, Skin, rows_of,
 };
-use laurus_scene::{Began, Channel, Curve, Key, Keyed, MadeClip, Onward, Swapped};
+use laurus_scene::{Began, Bend, Channel, Curve, Key, Keyed, MadeClip, Onward, Swapped};
 
 use super::{
     Clipping, Whose, adds_a_mark, changes_a_mark, copied_from, eases_keys, is_added_or_not,
-    keying::moments_of, moment_of, moves_keys, moves_to, pastes_keys, pictures_of, removes_a_mark,
-    removes_keys, sets_a_key, sets_a_weight, stands_kept, swapping::Wears, swaps_a_picture,
-    swaps_an_order, takes_otherwise, thousandths, value_shown, wears_at, wears_on, weight_shown,
+    keeps_the_other_channels, keying::moments_of, moment_of, moves_keys, moves_to, pastes_keys,
+    pictures_of, removes_a_mark, removes_keys, sets_a_key, sets_a_weight, stands_kept,
+    swapping::Wears, swaps_a_picture, swaps_an_order, takes_otherwise, thousandths, value_shown,
+    wears_at, wears_on, weight_shown,
 };
 
 const ARM: &str = "left arm";
@@ -100,6 +101,28 @@ fn a_joint_whose_last_key_is_removed_is_let_go_of() {
 
     assert!(!clip.joints.contains_key(ARM));
     assert!(clip.joints.contains_key(HIPS));
+}
+
+#[test]
+fn a_key_removed_from_the_channel_seen_leaves_those_of_the_others() {
+    let mut clip = keyed();
+
+    sets_a_key(&mut clip, (ARM, Channel::Place), 1.0, [0.0, 0.5, 0.0]);
+
+    for at in [0, 1000] {
+        keeps_the_other_channels(&mut clip, (ARM, Channel::Turn), |clip| {
+            removes_keys(clip, &of(ARM), at);
+        });
+    }
+
+    assert_eq!(clip.joints[ARM].turn.count(), 0);
+    assert_eq!(moments_of(&clip, &of(ARM)), [1.0]);
+
+    keeps_the_other_channels(&mut clip, (ARM, Channel::Place), |clip| {
+        removes_keys(clip, &of(ARM), 1000);
+    });
+
+    assert!(!clip.joints.contains_key(ARM));
 }
 
 #[test]
@@ -430,4 +453,42 @@ fn keys_of_a_shape_are_moved_copied_put_down_and_removed_as_a_joints_are() {
 
     assert!(clip.shapes.is_empty());
     assert_eq!(clip.joints, keyed().joints);
+}
+
+#[test]
+fn a_bend_is_kept_by_what_copies_and_mirrors_and_split_where_a_clip_is_cut_through_it() {
+    let swung = Onward::Bends(Bend::held([0.4, -1.0, 0.6, 2.0]));
+    let mut clip = MadeClip::from_a_clip("walk");
+
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 0.0, [0.0, 0.0, 0.0]);
+    sets_a_key(&mut clip, (ARM, Channel::Turn), 1.0, [0.0, 0.0, 60.0]);
+    eases_keys(&mut clip, &of(ARM), 0, swung);
+
+    let whole = clip.clone();
+    let copied = copied_from(&clip, &of(ARM), 0).expect("a key");
+    let read = MadeClip::read(&copied.written()).expect("a clip of what was copied");
+
+    pastes_keys(&mut clip, &read, 1.5, None);
+    takes_otherwise(&mut clip, |taken| taken.mirrored = true);
+
+    assert_eq!(moment_of(&clip, &of(ARM), 1500), Some(swung));
+    assert_eq!(moment_of(&clip, &of(ARM), 0), Some(swung));
+
+    let mut cut = whole.clone();
+
+    takes_otherwise(&mut cut, |taken| taken.begins = 0.4);
+
+    assert!(matches!(
+        moment_of(&cut, &of(ARM), 0),
+        Some(Onward::Bends(_))
+    ));
+    assert_eq!(moments_of(&cut, &of(ARM)), [0.0, 0.6]);
+
+    for step in 0..=20 {
+        let at = f64::from(step) * 0.03;
+        let [was, is] = [(&whole, at + 0.4), (&cut, at)]
+            .map(|(clip, at)| value_shown(clip, (ARM, Channel::Turn), at, None)[2]);
+
+        assert!((was - is).abs() < 0.2, "{at}: {was} {is}");
+    }
 }
