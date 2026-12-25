@@ -13,7 +13,7 @@ use laurus_physics::{
     Body, Driving, Hands, Limp, Seating, WalkedApart, Walker, Walking, bodies_about, is_driven,
     rests, tied_to, underway, walks_alone,
 };
-use laurus_scene::{Clock, Place, View};
+use laurus_scene::{Clock, EvenAtRest, Place, View, is_out_of_play};
 use laurus_script::{Hook, Said, any_script_answers, scripts_answer};
 
 use crate::{
@@ -59,7 +59,7 @@ pub struct Led {
 }
 
 pub fn person_of(world: &mut World, player: Player) -> Option<Entity> {
-    let mut people = world.query_filtered::<(Entity, &Person), With<Walker>>();
+    let mut people = world.query_filtered::<(Entity, &Person), (With<Walker>, EvenAtRest)>();
 
     people
         .iter(world)
@@ -87,7 +87,7 @@ pub fn walks_by_themselves(world: &World, person: Entity) -> bool {
         .get::<ChildOf>(person)
         .is_some_and(|above| world.get::<Seating>(above.parent()).is_some());
 
-    !sits && world.get::<Limp>(person).is_none()
+    !sits && world.get::<Limp>(person).is_none() && !is_out_of_play(world, person)
 }
 
 fn turns_the_eyes(world: &mut World, person: Entity, does: &Does) {
@@ -190,6 +190,7 @@ fn may_be_shoved(world: &World, entity: Entity, by: Option<Entity>) -> bool {
         || world.get::<Body>(entity).is_some_and(|body| !body.is_led());
 
     goes_loose
+        && !is_out_of_play(world, entity)
         && world.get::<Walker>(entity).is_none()
         && driver_of(world, entity).is_none_or(|driver| Some(driver) == by)
 }
@@ -332,6 +333,7 @@ impl ByOne {
 
                 step.number.saturating_sub(**touched) > STEPS_A_THING_IS_LED_AFTER_IT_WAS_TOUCHED
                     || world.get::<Place>(**entity).is_none()
+                    || is_out_of_play(world, **entity)
                     || is_driven_by_another
             })
             .map(|(entity, _)| *entity)

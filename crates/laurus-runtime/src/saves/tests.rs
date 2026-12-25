@@ -1,3 +1,4 @@
+mod at_rest;
 mod eased;
 mod said;
 mod waiting;

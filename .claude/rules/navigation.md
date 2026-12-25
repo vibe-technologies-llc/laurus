@@ -155,6 +155,8 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
   velocity goes to `Walking::wanted`.
 - **On a link it is led by the wish alone** (`Led`, `leading.rs`), so collisions, saves, tapes and network hold and rates agree;
   in the crowd it does not give way. A failed link is avoided 20 s (a ladder first come down).
+- **At rest (`scene.md`) a walker is out of the crowd and off its link** and looks for a way anew on waking; a solid, link or footing at
+  rest is as one taken away. A thing only hidden stays in all of it.
 - **No link is saved**: a loaded walker on a ladder takes the shorter end (`off_a_ladder`).
 - **Links are queued** (`Queues`), ladders followed a third apart, never against comers; a first that does not come in 6 s goes
   last (not for a lift, which nobody can come to while it is away).

@@ -9,7 +9,7 @@ use laurus_input::{Controls, Player};
 use laurus_interface::Language;
 use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId};
 use laurus_physics::{Body, Tracks, rests};
-use laurus_scene::{Clock, Packs, Registry, Tide};
+use laurus_scene::{Clock, Packs, Registry, Tide, is_out_of_play};
 
 use super::{
     CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE,
@@ -148,6 +148,7 @@ fn who_and_what_is_told(
     let mut told: Vec<Entity> = led
         .iter()
         .copied()
+        .filter(|entity| !is_out_of_play(world, *entity))
         .filter(|entity| says_what_rests || is_theirs(*entity) || !rests(*entity))
         .collect();
 

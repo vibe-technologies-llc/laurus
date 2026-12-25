@@ -26,8 +26,8 @@ use laurus_input::{Player, Reads, is_a_word};
 use laurus_physics::{Driving, Midstride, Moving, SleepsOn, Track, Tracks, Walking, Weighing};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{
-    BeforeAndAfter, CalledAnew, Changes, Clock, Id, Known, Part, Place, Registry, Step, Tide,
-    Whole, Written, undated,
+    BeforeAndAfter, CalledAnew, Changes, Clock, EvenAtRest, Id, Known, Part, Place, Registry, Step,
+    Tide, Whole, Written, undated,
 };
 use laurus_script::{Dice, Later, Resumes, Said, Telling, Waiting};
 use toml::{Table, Value};
@@ -408,6 +408,7 @@ pub fn names_what_has_none(world: &mut World, regions: &Regions) {
         Without<Whole>,
         Without<GoesWhenHeard>,
         Without<ShownOfAStory>,
+        EvenAtRest,
     )>();
     let registry = world.resource::<Registry>();
 

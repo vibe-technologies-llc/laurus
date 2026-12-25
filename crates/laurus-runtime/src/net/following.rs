@@ -15,8 +15,8 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Doing, MOST_TRACKS, Moving, Tracks, WalkedApart, Walker, Walking};
 use laurus_scene::{
-    self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Name, Place, Registry, Scene,
-    Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
+    self as scene, Between, Clock, Elsewhere, EvenAtRest, Garbled, Id, Known, Name, Place,
+    Registry, Scene, Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
 };
 use laurus_script::WhatScriptsWrote;
 
@@ -257,7 +257,7 @@ impl Follower {
     pub fn of(world: &mut World) -> Self {
         WhatScriptsWrote::is_asked(world);
 
-        let mut ids = world.query::<&Id>();
+        let mut ids = world.query_filtered::<&Id, EvenAtRest>();
 
         Self {
             began_with: ids.iter(world).cloned().collect(),
@@ -810,7 +810,7 @@ impl Follower {
     pub fn lets_go(self, world: &mut World) {
         WhatScriptsWrote::is_no_longer_asked(world);
 
-        let mut apart = world.query_filtered::<Entity, With<WalkedApart>>();
+        let mut apart = world.query_filtered::<Entity, (With<WalkedApart>, EvenAtRest)>();
 
         let apart: Vec<Entity> = apart.iter(world).collect();
 
@@ -941,8 +941,8 @@ impl Follower {
         self.is_jolted_as_told(world, at);
         self.snow_is_trodden_as_told(world, at);
 
-        let mut free =
-            world.query_filtered::<(Entity, &Id), (With<Walker>, Without<WalkedApart>)>();
+        let mut free = world
+            .query_filtered::<(Entity, &Id), (With<Walker>, Without<WalkedApart>, EvenAtRest)>();
 
         let told_to_walk: Vec<Entity> = free
             .iter(world)

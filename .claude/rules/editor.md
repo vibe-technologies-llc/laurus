@@ -267,7 +267,10 @@ control comes from `look.rs`.
 - **A held entity is drawn and passed over**: its mark and panels take no press, and a pick or a material let go on it is asked
   again as a line through the pixel that passes all held things (`Passing`, a `Plumb`), which also passes what is strewn and
   meets no water.
-- Handles, nudges, setting down and the Rooms tool move neither, and say why (`Stays`). The inspector and tree work as ever.
+- **An entity the game hides or puts to rest** (`hidden`, `resting`, `scene.md`) is in the edited world, drawn as the game draws it,
+  so not at all: its row is dim, with a mark whose words say which and whether by its own part (`Out`), told aloud too. It is chosen in
+  the tree and has its handles.
+- Handles, nudges, setting down and the Rooms tool move nothing hidden by the editor or held, and say why (`Stays`). The inspector and tree work as ever.
 
 ## Several views at once
 

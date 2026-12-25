@@ -1,7 +1,7 @@
-use std::{collections::BTreeSet, mem};
+use std::{collections::BTreeSet, iter::successors, mem};
 
 use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
-use laurus_scene::{Block, BlockSort, EVERY_SLOT, Id, KnownAs, Place, Written};
+use laurus_scene::{Block, BlockSort, EVERY_SLOT, Hidden, Id, KnownAs, Place, Resting, Written};
 
 use crate::{
     aloud::{self, End, Laid, Shown, Thing},
@@ -36,6 +36,7 @@ struct Row {
     glyph: Icon,
     is_placed: bool,
     stands: InAPrefab,
+    out: Option<Out>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +99,71 @@ impl Differs {
         match self {
             Self::IsAdded => "is added to its prefab",
             Self::Not | Self::IsOtherwise => self.says(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Sort {
+    Hidden,
+    AtRest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Out {
+    sort: Sort,
+    by_itself: bool,
+}
+
+impl Out {
+    fn said_by(written: &Written) -> Option<Sort> {
+        if written.part::<Resting>().is_some_and(|part| part.rests) {
+            Some(Sort::AtRest)
+        } else if written.part::<Hidden>().is_some_and(|part| part.is_hidden) {
+            Some(Sort::Hidden)
+        } else {
+            None
+        }
+    }
+
+    fn of(document: &Document, id: &Id) -> Option<Self> {
+        let entities = &document.scene().entities;
+        let own = Self::said_by(entities.get(id)?);
+
+        let above = successors(entities.get(id), |written| {
+            entities.get(written.parent.as_ref()?)
+        })
+        .take(entities.len())
+        .skip(1)
+        .filter_map(Self::said_by)
+        .max();
+
+        own.max(above).map(|sort| Self {
+            sort,
+            by_itself: own == Some(sort),
+        })
+    }
+
+    const fn glyph(self) -> Icon {
+        match self.sort {
+            Sort::Hidden => Icon::Unseen,
+            Sort::AtRest => Icon::Pause,
+        }
+    }
+
+    const fn told(self) -> &'static str {
+        match self.sort {
+            Sort::Hidden => ", hidden in the game",
+            Sort::AtRest => ", at rest",
+        }
+    }
+
+    const fn words(self) -> &'static str {
+        match (self.sort, self.by_itself) {
+            (Sort::Hidden, true) => "Hidden in the game by its part",
+            (Sort::Hidden, false) => "Hidden in the game with what it hangs from",
+            (Sort::AtRest, true) => "At rest by its part",
+            (Sort::AtRest, false) => "At rest with what it hangs from",
         }
     }
 }
@@ -283,6 +349,7 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
             glyph: glyph_of(written),
             is_placed: written.from.is_some(),
             stands: stands(id, written),
+            out: Out::of(document, id),
         })
     };
 
@@ -607,8 +674,10 @@ impl Tree {
             differs => format!(", {}", differs.says()),
         };
 
+        let out = row.out.map_or("", Out::told);
+
         format!(
-            "{}, {kind}{turned}{level}{differs}{hidden}{held}",
+            "{}, {kind}{turned}{level}{differs}{out}{hidden}{held}",
             row.named
         )
     }
@@ -702,7 +771,7 @@ impl Tree {
         }
 
         let kept = Kept::of(bench, &row.id);
-        let (colour, drawn) = if kept.hidden || kept.held {
+        let (colour, drawn) = if kept.hidden || kept.held || row.out.is_some() {
             (look::DIM, look::DIM)
         } else if is_chosen {
             (look::BRIGHT, look::TEXT)
@@ -734,6 +803,18 @@ impl Tree {
             let mark_at = pos2(text.max.x - look::ICON * 0.5, rect.center().y);
 
             icon.paint(&painter, mark_at, look::QUIET);
+            text.max.x -= look::ICON + look::GAP;
+        }
+
+        if let Some(out) = row.out {
+            let mark = Rect::from_center_size(
+                pos2(text.max.x - look::ICON * 0.5, rect.center().y),
+                vec2(look::ICON, ROW),
+            );
+
+            out.glyph().paint(&painter, mark.center(), look::DIM);
+            ui.interact(mark, response.id.with("out"), Sense::HOVER)
+                .on_hover_text(out.words());
             text.max.x -= look::ICON + look::GAP;
         }
 
@@ -1381,9 +1462,65 @@ fn wears_menu(ui: &mut Ui, bench: &mut Bench) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use laurus_scene::{Id, KnownAs, Written};
 
-    use super::is_sought;
+    use super::{Out, Sort, is_sought, rows_of};
+    use crate::graphing::tests::Scratch;
+
+    const A_CELLAR: &str = r#"laurus = "scene"
+version = 1
+
+[entities.cellar]
+place = {}
+hidden = {}
+
+[entities.crate]
+parent = "cellar"
+place = {}
+
+[entities.guard]
+parent = "cellar"
+place = {}
+resting = {}
+
+[entities.sword]
+parent = "guard"
+place = {}
+hidden = {}
+
+[entities.tree]
+place = {}
+hidden.is_hidden = false
+resting.rests = false
+"#;
+
+    #[test]
+    fn a_row_says_what_is_hidden_or_at_rest_and_whether_by_its_own_part() {
+        let scratch = Scratch::new("tree-out");
+        let document = scratch.opened(A_CELLAR);
+        let all = document.scene().entities.keys().cloned().collect();
+
+        let said: Vec<(String, Option<Out>)> = rows_of(&document, &all, "")
+            .into_iter()
+            .map(|row| (row.id.to_string(), row.out))
+            .collect();
+        let out = |sort, by_itself| Some(Out { sort, by_itself });
+
+        assert_eq!(
+            said,
+            [
+                ("cellar", out(Sort::Hidden, true)),
+                ("crate", out(Sort::Hidden, false)),
+                ("guard", out(Sort::AtRest, true)),
+                ("sword", out(Sort::AtRest, false)),
+                ("tree", None),
+            ]
+            .map(|(id, out)| (id.to_owned(), out))
+        );
+        assert_eq!(rows_of(&document, &BTreeSet::new(), "sword").len(), 1);
+    }
 
     #[test]
     fn an_entity_is_found_by_part_of_a_name_it_is_known_as() {

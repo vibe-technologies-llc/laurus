@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::{
     entity::Entity,
-    query::{AnyOf, Has, With},
+    query::{AnyOf, Has, With, Without},
     world::{Mut, World},
 };
 use laurus_asset::write_whole;
@@ -15,7 +15,7 @@ use laurus_physics::{
     Body, Driving, Embodied, Limbs, Midstride, Moving, Physics, SleepsOn, Tracks, Walker, Walking,
     WentThrough,
 };
-use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded};
+use laurus_scene::{Changes, Clock, EvenAtRest, Id, Moment, Registry, Remembered, Scene, Unfolded};
 use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
 use toml::{Table, Value};
 
@@ -155,20 +155,26 @@ impl GoesOn {
             .chain(world.resource::<Later>().waiting.iter().cloned())
             .collect();
 
-        let mut moving = world.query::<(Entity, &Moving)>();
-        let mut bodies =
-            world.query_filtered::<(Entity, Option<&Embodied>, Has<SleepsOn>), With<Body>>();
-        let mut walking = world.query_filtered::<(Entity, &Walking), With<Walker>>();
-        let mut driving = world.query::<(Entity, &Driving)>();
-        let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
-        let mut limp = world.query::<(Entity, &Limbs, &Fallen)>();
-        let mut cloths = world.query::<(Entity, AnyOf<(&Hangs, &Lies)>)>();
-        let mut cables = world.query::<(Entity, AnyOf<(&Slung, &SlungAs)>)>();
-        let mut hung = world.query::<(Entity, AnyOf<(&Swings, &Hung)>)>();
-        let mut landings = world.query::<(Entity, AnyOf<(&Lands, &WentThrough, &LandsAgain)>)>();
-        let mut sheltered = world.query::<(Entity, &Sheltered)>();
-        let mut panned = world.query_filtered::<(Entity, &Panned), With<Pans>>();
-        let mut films = world.query_filtered::<(Entity, &Playhead), With<Video>>();
+        let mut moving = world.query_filtered::<(Entity, &Moving), EvenAtRest>();
+        let mut bodies = world
+            .query_filtered::<(Entity, Option<&Embodied>, Has<SleepsOn>), (With<Body>, EvenAtRest)>(
+            );
+        let mut walking = world.query_filtered::<(Entity, &Walking), (With<Walker>, EvenAtRest)>();
+        let mut driving = world.query_filtered::<(Entity, &Driving), EvenAtRest>();
+        let mut postures = world
+            .query_filtered::<(Entity, AnyOf<(&Posture, &Midway)>, Option<&Over>), EvenAtRest>();
+        let mut limp = world.query_filtered::<(Entity, &Limbs, &Fallen), EvenAtRest>();
+        let mut lain = world.query_filtered::<(Entity, &Lain), (Without<Limbs>, EvenAtRest)>();
+        let mut cloths = world.query_filtered::<(Entity, AnyOf<(&Hangs, &Lies)>), EvenAtRest>();
+        let mut cables = world.query_filtered::<(Entity, AnyOf<(&Slung, &SlungAs)>), EvenAtRest>();
+        let mut hung = world.query_filtered::<(Entity, AnyOf<(&Swings, &Hung)>), EvenAtRest>();
+        let mut landings = world.query_filtered::<(
+            Entity,
+            AnyOf<(&Lands, &WentThrough, &LandsAgain)>,
+        ), EvenAtRest>();
+        let mut sheltered = world.query_filtered::<(Entity, &Sheltered), EvenAtRest>();
+        let mut panned = world.query_filtered::<(Entity, &Panned), (With<Pans>, EvenAtRest)>();
+        let mut films = world.query_filtered::<(Entity, &Playhead), (With<Video>, EvenAtRest)>();
 
         let physics = world.resource::<Physics>();
 
@@ -195,16 +201,21 @@ impl GoesOn {
                 .collect(),
             midway: postures
                 .iter(world)
-                .filter_map(|(entity, posture, over)| {
+                .filter_map(|(entity, (posture, waits), over)| {
                     let fading_over = over.map_or(0.0, |over| over.fades_over);
+                    let midway = waits.cloned().or_else(|| posture?.midway(fading_over))?;
 
-                    Some((entity, posture.midway(fading_over)?))
+                    Some((entity, midway))
                 })
                 .collect(),
             limp: limp
                 .iter(world)
                 .filter(|(_, limbs, _)| limbs.has_stepped())
                 .map(|(entity, limbs, fallen)| (entity, fallen.lain(limbs)))
+                .chain(
+                    lain.iter(world)
+                        .map(|(entity, lain)| (entity, lain.clone())),
+                )
                 .collect(),
             cloths: cloths
                 .iter(world)

@@ -60,9 +60,13 @@ pub(super) struct Playing {
 
 impl Playing {
     pub(super) fn begun(save: Option<&str>, script: &str) -> Self {
+        Self::begun_in(HELD, save, script)
+    }
+
+    pub(super) fn begun_in(scene: &str, save: Option<&str>, script: &str) -> Self {
         let scratch = Scratch::made();
 
-        scratch.write(SCENE, HELD.as_bytes());
+        scratch.write(SCENE, scene.as_bytes());
         scratch.write(SCRIPT, script.as_bytes());
 
         let mut game = Game::default();
