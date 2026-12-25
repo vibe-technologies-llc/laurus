@@ -52,7 +52,7 @@ them as real; the other end is told nothing.
 - Both sent and heard are affected, so one end suffices (round trip is twice the delay). Jitter reorders, delay alone does not.
 - They go by `turn` time, released at the nearest turn, so the mean delay holds at any frame rate.
 - `Outages` take everything for set spans, first after `every`; loss rarely drops six in a row, real lines do.
-- Changeable live (`Net::goes_over`); what was held comes on time. Randomness is datagram number and seed only
+- Changeable live (`Net::goes_over`); `Net::goes_dead` cuts a line now for a time, taking all both ways, and it comes back; what was held comes on time. Randomness is datagram number and seed only
   (`SEED_OF_A_BAD_NETWORK`).
 - Held is bounded at 4096 datagrams and 4 MB each way, strangers 64, so a flood neither fills it nor parts peers; the excess is
   lost.
@@ -69,7 +69,8 @@ game, jitter past delay, delay past 2 s, loss finer than 0.1 %, outage over a mi
 | `poor` | 60 ms | 25 ms | 3% | 0.5% |
 | `far` | 150 ms | 20 ms | 5% | 1% |
 
-- The editor's setting (`NETWORK`, `network` in `preferences.toml`) applies to joined games only (hosting on one machine would
+- The editor's settings (`NetworkChosen`: a kind as `network` and, for outages, `OUTAGE_LASTS` and `OUTAGE_EVERY` in
+  words, in `preferences.toml`) apply to joined games only (hosting on one machine would
   double it); a flag wins (*Several at play* in `editor.md`).
 - **Only a game being made has it** (`network_played_over`, `making.md`): an export refuses the flag and ignores the setting
   unless `making_aids`.

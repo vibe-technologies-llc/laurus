@@ -334,7 +334,9 @@ and the messages name *One more joins the game*.
 - **All play what is edited, unsaved** (`stands_as_it_is_edited`), and get every later change and script save. Restart, travel,
   load and standing at a mark take joiners along; marks stop only the host's scripts.
 - **Nothing listens beyond loopback** (`Net::on_this_machine`), and only once someone comes, known by key.
-- All use the `NETWORK` setting, changeable while playing.
+- All use one `NetworkChosen`, changeable while playing from the menu over each who joined (`seats.rs`) and in the settings
+  of the network: a kind, *Goes dead for a moment* (how long, how often) and *Goes dead now*, which cuts that one's line
+  alone for a chosen time under what a link gives up after. The choice is told on the menu and to a reader.
 - **One has the keys** (`Together::has_the_keys`), with pads, rumble, sound and reader; others hear all let go. A click gives them
   (not while a game holds the pointer), F4 passes them (no game hears it), Escape returns to the editor; tools then act on the
   host's game, which decides.

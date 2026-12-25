@@ -316,6 +316,14 @@ impl Net {
         self.goes_over_by(conditions, SEED_OF_A_BAD_NETWORK);
     }
 
+    pub fn goes_dead(&mut self, lasts: Duration) {
+        if !lasts.is_zero() {
+            tracing::warn!(?lasts, "the line is cut on purpose");
+        }
+
+        self.line.goes_dead(lasts);
+    }
+
     pub(crate) fn goes_over_by(&mut self, conditions: Conditions, seed: u64) {
         if conditions != Conditions::NONE {
             tracing::warn!(%conditions, "the network is made worse on purpose");

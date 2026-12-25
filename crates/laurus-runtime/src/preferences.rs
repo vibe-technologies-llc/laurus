@@ -14,7 +14,7 @@ use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    settings::{self, FULL, MODEL, NETWORK, RATE, Setting, UPSCALER},
+    settings::{self, FULL, MODEL, NetworkChosen, RATE, Setting, UPSCALER},
     sound::GROUPS,
     upscaling::UpscaledBy,
 };
@@ -186,7 +186,7 @@ impl Preferences {
     }
 
     pub fn network(&self) -> Conditions {
-        settings::network(self.value(NETWORK))
+        NetworkChosen::of(|setting| self.value(setting)).conditions()
     }
 
     pub fn prefers_the_screen_filled(&mut self, fills: bool) {
@@ -265,10 +265,13 @@ impl Preferences {
 mod tests {
     use std::{env, fs, path::PathBuf, process, time::Duration};
 
-    use laurus_net::Conditions;
+    use laurus_net::{Conditions, Outages};
 
     use super::{FILE, Preferences, Volumes};
-    use crate::{error::Error, settings::NETWORK};
+    use crate::{
+        error::Error,
+        settings::{NETWORK, OUTAGE_EVERY, OUTAGE_LASTS},
+    };
 
     struct Scratch(PathBuf);
 
@@ -383,6 +386,33 @@ mod tests {
         .expect("a file");
 
         assert_eq!(network(), Conditions::NONE);
+    }
+
+    #[test]
+    fn outages_chosen_are_kept_and_go_with_whichever_kind_is_chosen() {
+        let scratch = Scratch::new("outages");
+        let network = || Preferences::of_this_person(&scratch.0).network();
+        let mut preferences = Preferences::within(&scratch.0).expect("nothing yet");
+
+        preferences.set(OUTAGE_EVERY, Some(2.0));
+        preferences.save();
+
+        assert_eq!(network(), Conditions::NONE);
+
+        preferences.set(NETWORK, Some(2.0));
+        preferences.set(OUTAGE_LASTS, Some(2.0));
+        preferences.save();
+
+        let chosen = Conditions {
+            outages: Outages {
+                each_lasts: Duration::from_secs(1),
+                every: Duration::from_secs(120),
+            },
+            ..Conditions::POOR
+        };
+
+        assert_eq!(network(), chosen);
+        assert!(chosen.outages.are_possible());
     }
 
     #[test]

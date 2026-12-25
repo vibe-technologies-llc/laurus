@@ -232,3 +232,52 @@ fn a_network_left_as_it_is_sends_every_datagram_at_once_as_it_was_given() {
     assert_eq!(heard, sent);
     assert!(there.set_nonblocking(true).is_ok() && there.recv(&mut [0; 8]).is_err());
 }
+
+fn heard_by(listens: &UdpSocket) -> Vec<u8> {
+    let mut datagram = [0; 16];
+    let mut heard = Vec::new();
+
+    while let Ok(length) = listens.recv(&mut datagram) {
+        heard.extend_from_slice(&datagram[..length]);
+    }
+
+    heard
+}
+
+#[test]
+fn a_line_cut_takes_all_both_ways_for_as_long_as_it_was_said_and_comes_back() {
+    let listens = UdpSocket::bind("127.0.0.1:0").expect("a socket");
+    let mut road = Road::bound("127.0.0.1:0".parse().expect("an address")).expect("a road");
+    let to = listens.local_addr().expect("an address");
+    let began = Instant::now();
+    let at = |milliseconds| began + Duration::from_millis(milliseconds);
+
+    listens
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .expect("a wait that ends");
+
+    road.turns(at(0));
+    road.goes_dead(Duration::from_secs(1));
+
+    assert!(road.is_worse());
+
+    road.turns(at(16));
+    road.sends(to, b"a", Whose::Known, at(16));
+    road.holds(to, b"b", Whose::Known, at(16));
+    road.turns(at(1000));
+    road.sends(to, b"c", Whose::Known, at(1000));
+
+    assert!(road.is_worse());
+    assert_eq!(road.hears_what_is_due(at(1000)), None);
+
+    road.turns(at(1016));
+    road.sends(to, b"d", Whose::Known, at(1016));
+
+    assert!(!road.is_worse());
+    assert_eq!(heard_by(&listens), b"d");
+
+    road.goes_dead(Duration::from_secs(1));
+    road.goes_dead(Duration::ZERO);
+
+    assert!(!road.is_worse());
+}

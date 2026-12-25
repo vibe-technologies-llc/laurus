@@ -27,7 +27,7 @@ use crate::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
         HELPED_TO_SEE, INVERT, INVERT_MOTION_X, INVERT_MOTION_Y, INVERT_STICK,
         KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, MODEL, MOTION_AIM, MOTION_BLUR, MOTION_SPEED,
-        NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
+        OF_THE_NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
         SUBTITLES, Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act,
         effort, heard_through, helped_to_see, how_motion_acts, language, read_as_asked,
         times_larger,
@@ -704,7 +704,7 @@ impl Stage {
         if volumes.set(setting.key, value.unwrap_or(setting.default)) {
             self.sound_at(volumes);
             self.preferences.follow(volumes, Duration::ZERO);
-        } else if setting == NETWORK
+        } else if OF_THE_NETWORK.contains(&setting)
             || Page::ALL
                 .into_iter()
                 .any(|page| page.settings().contains(&setting))

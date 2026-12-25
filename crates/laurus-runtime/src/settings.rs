@@ -2,13 +2,14 @@ use std::{
     fs,
     io::{self, Read},
     path::Path,
+    time::Duration,
 };
 
 use laurus_audio::HeardThrough;
 use laurus_color::Dichromacy;
 use laurus_input::{Acts, Binding, DEAD_ZONE, NamedPad, Picking, Source, WIDEST_DEAD_ZONE};
 use laurus_interface::{MadeUp, Sees, Speech};
-use laurus_net::Conditions;
+use laurus_net::{Conditions, Outages};
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Model, Traced};
 use laurus_scene::Project;
@@ -294,6 +295,30 @@ pub const NETWORK: Setting = Setting {
     ]),
     default: 0.0,
 };
+pub const OUTAGE_LASTS: Setting = Setting {
+    key: "network_outage",
+    label: "Goes dead for",
+    kind: Kind::Choice(&["Never", "A quarter of a second", "A second", "Four seconds"]),
+    default: 0.0,
+};
+pub const OUTAGE_EVERY: Setting = Setting {
+    key: "network_outage_every",
+    label: "Goes dead every",
+    kind: Kind::Choice(&["Ten seconds", "Half a minute", "Two minutes"]),
+    default: 1.0,
+};
+pub const OF_THE_NETWORK: [Setting; 3] = [NETWORK, OUTAGE_LASTS, OUTAGE_EVERY];
+const OUTAGES_LAST: [Duration; 4] = [
+    Duration::ZERO,
+    Duration::from_millis(250),
+    Duration::from_secs(1),
+    Duration::from_secs(4),
+];
+const OUTAGES_COME_EVERY: [Duration; 3] = [
+    Duration::from_secs(10),
+    Duration::from_secs(30),
+    Duration::from_secs(120),
+];
 pub const VIEW_MOVES: Setting = Setting::volume("view_moves", "View movement");
 
 impl Page {
@@ -590,10 +615,51 @@ pub fn chosen_to_act(acts: Acts) -> f32 {
         .unwrap_or_default() as f32
 }
 
-pub fn network(chosen: f32) -> Conditions {
-    Conditions::KINDS
-        .get(chosen as usize)
-        .map_or(Conditions::NONE, |(_, conditions)| *conditions)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NetworkChosen {
+    pub kind: usize,
+    pub outage: usize,
+    pub every: usize,
+}
+
+impl Default for NetworkChosen {
+    fn default() -> Self {
+        Self::of(|setting| setting.default)
+    }
+}
+
+impl NetworkChosen {
+    pub fn of(value: impl Fn(Setting) -> f32) -> Self {
+        Self {
+            kind: value(NETWORK) as usize,
+            outage: value(OUTAGE_LASTS) as usize,
+            every: value(OUTAGE_EVERY) as usize,
+        }
+    }
+
+    pub const fn settings(self) -> [(Setting, f32); 3] {
+        [
+            (NETWORK, self.kind as f32),
+            (OUTAGE_LASTS, self.outage as f32),
+            (OUTAGE_EVERY, self.every as f32),
+        ]
+    }
+
+    pub fn conditions(self) -> Conditions {
+        let kind = Conditions::KINDS
+            .get(self.kind)
+            .map_or(Conditions::NONE, |(_, conditions)| *conditions);
+        let lasts = OUTAGES_LAST.get(self.outage).copied().unwrap_or_default();
+        let outages = OUTAGES_COME_EVERY
+            .get(self.every)
+            .filter(|_| !lasts.is_zero())
+            .map_or(Outages::NONE, |&every| Outages {
+                each_lasts: lasts,
+                every,
+            });
+
+        Conditions { outages, ..kind }
+    }
 }
 
 pub fn times_larger(chosen: f32) -> f32 {

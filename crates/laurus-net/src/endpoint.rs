@@ -178,6 +178,10 @@ impl Endpoint {
         self.road.worsens(conditions, seed);
     }
 
+    pub fn goes_dead(&mut self, lasts: Duration) {
+        self.road.goes_dead(lasts);
+    }
+
     pub const fn key(&self) -> &Key {
         &self.key
     }

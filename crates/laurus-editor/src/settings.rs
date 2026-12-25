@@ -6,8 +6,8 @@ use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
     Binding, HOW_TO_GO_ON, Heard, Naming, Preview, Stage,
     settings::{
-        Change, INVERT, Kind, Listening, NETWORK, Page, QUALITY, RATE, SPEED, Setting, UPSCALER,
-        network,
+        Change, INVERT, Kind, Listening, NetworkChosen, OF_THE_NETWORK, OUTAGE_EVERY, Page,
+        QUALITY, RATE, SPEED, Setting, UPSCALER,
     },
 };
 use toml::Table;
@@ -226,7 +226,7 @@ impl Section {
             Self::Editor(Page::Controls) => vec![SPEED, INVERT],
             Self::Editor(Page::Accessibility) => Vec::new(),
             Self::Game(page) => page.settings(),
-            Self::Network => vec![NETWORK],
+            Self::Network => OF_THE_NETWORK.to_vec(),
         }
     }
 }
@@ -447,7 +447,9 @@ impl Settings {
         }
 
         if self.section == Section::Network {
-            self.changes.push(Change::Set(NETWORK, NETWORK.default));
+            for setting in OF_THE_NETWORK {
+                self.changes.push(Change::Set(setting, setting.default));
+            }
 
             return;
         }
@@ -516,8 +518,10 @@ impl Settings {
                 says_what_upscales(ui, stage);
             }
 
-            if setting == NETWORK {
-                let made_worse = network(value).to_string();
+            if let Some(stage) = stage.filter(|_| setting == OUTAGE_EVERY) {
+                let made_worse = NetworkChosen::of(|one| stage.setting(one))
+                    .conditions()
+                    .to_string();
 
                 ui.label(RichText::new(made_worse).small().color(look::QUIET));
             }

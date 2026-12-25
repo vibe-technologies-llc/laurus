@@ -47,6 +47,12 @@ struct Detour {
     of_strangers: usize,
 }
 
+#[derive(Clone, Copy)]
+enum Dead {
+    For(Duration),
+    Until(Instant),
+}
+
 struct Worse {
     going: Detour,
     coming: Detour,
@@ -57,6 +63,7 @@ struct Worse {
 pub struct Road {
     socket: UdpSocket,
     worse: Option<Box<Worse>>,
+    dead: Option<Dead>,
 }
 
 impl Dice {
@@ -209,6 +216,7 @@ impl Road {
         Ok(Self {
             socket,
             worse: None,
+            dead: None,
         })
     }
 
@@ -236,23 +244,40 @@ impl Road {
         self.is_as_it_was_once_nothing_is_held();
     }
 
+    pub fn goes_dead(&mut self, lasts: Duration) {
+        self.dead = (!lasts.is_zero()).then_some(Dead::For(lasts));
+    }
+
+    fn comes_back_if_it_is_time(&mut self, now: Instant) {
+        self.dead = match self.dead {
+            Some(Dead::For(lasts)) => Some(Dead::Until(now + lasts)),
+            Some(Dead::Until(until)) if until > now => Some(Dead::Until(until)),
+            Some(Dead::Until(_)) | None => None,
+        };
+    }
+
     fn is_as_it_was_once_nothing_is_held(&mut self) {
         self.worse.take_if(|worse| worse.is_over());
     }
 
     pub fn turns(&mut self, now: Instant) {
         self.is_as_it_was_once_nothing_is_held();
+        self.comes_back_if_it_is_time(now);
 
         if let Some(worse) = &mut self.worse {
             worse.turns(now);
         }
     }
 
-    pub const fn is_worse(&self) -> bool {
-        self.worse.is_some()
+    pub fn is_worse(&self) -> bool {
+        self.worse.is_some() || self.dead.is_some()
     }
 
     pub fn sends(&mut self, to: SocketAddr, bytes: &[u8], whose: Whose, now: Instant) {
+        if self.dead.is_some() {
+            return;
+        }
+
         match &mut self.worse {
             None => {
                 self.socket.send_to(bytes, to).ok();
@@ -275,7 +300,9 @@ impl Road {
     }
 
     pub fn holds(&mut self, from: SocketAddr, bytes: &[u8], whose: Whose, now: Instant) {
-        if let Some(worse) = &mut self.worse {
+        if self.dead.is_none()
+            && let Some(worse) = &mut self.worse
+        {
             worse.coming.takes(from, bytes, whose, now);
         }
     }

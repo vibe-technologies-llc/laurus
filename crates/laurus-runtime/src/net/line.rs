@@ -154,6 +154,10 @@ impl Line {
         self.0.lock().endpoint.worsens(conditions, seed);
     }
 
+    pub fn goes_dead(&self, lasts: Duration) {
+        self.0.lock().endpoint.goes_dead(lasts);
+    }
+
     pub fn address(&self) -> Result<SocketAddr> {
         self.0.lock().endpoint.address()
     }

@@ -14,7 +14,7 @@ use laurus_runtime::{
     Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
     Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, TestsChosen, Watched, Where,
     Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
-    settings::{Change as Adjust, NETWORK},
+    settings::{Change as Adjust, NetworkChosen},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use laurus_script::Onward;
@@ -1376,10 +1376,14 @@ impl Editor {
             Ask::KeysGoTo(joined) => self.gives_the_keys_to(joined),
 
             Ask::PlayOver(network) => {
-                self.settings
-                    .changes
-                    .push(Adjust::Set(NETWORK, network as f32));
+                self.settings.changes.extend(
+                    network
+                        .settings()
+                        .map(|(setting, value)| Adjust::Set(setting, value)),
+                );
             }
+
+            Ask::GoesDead(joined, lasts) => self.together.goes_dead(joined, lasts),
 
             Ask::GoOn(onward) => {
                 if let Some((stage, _)) = stage {
@@ -2808,8 +2812,8 @@ impl Editor {
     }
 }
 
-fn network_over(stage: &Stage) -> usize {
-    stage.setting(NETWORK) as usize
+fn network_over(stage: &Stage) -> NetworkChosen {
+    NetworkChosen::of(|setting| stage.setting(setting))
 }
 
 impl Overseer for Editor {

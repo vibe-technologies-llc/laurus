@@ -14,7 +14,7 @@ use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
     CodeDrafts, Folders, Opened, PrefabFiles, Sample, SharedValues, Stage, Template, Volumes,
-    Where, drafts_by_nodes, facing_out, material_among,
+    Where, drafts_by_nodes, facing_out, material_among, settings::NetworkChosen,
 };
 use laurus_scene::{
     Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place, Registry,
@@ -119,7 +119,8 @@ pub enum Ask {
     LeadOnByAStep,
     OneLeaves(Joined),
     KeysGoTo(Option<Joined>),
-    PlayOver(usize),
+    PlayOver(NetworkChosen),
+    GoesDead(Joined, Duration),
     GoOn(Onward),
     OpenTheConsole,
     LookAtTheCall(usize),

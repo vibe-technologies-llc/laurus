@@ -1,7 +1,12 @@
+use std::time::Duration;
+
 use egui::{
     Align, FontId, Layout, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, vec2,
 };
-use laurus_runtime::{NetworkConditions, Player};
+use laurus_runtime::{
+    NetworkConditions, Player,
+    settings::{Kind, NetworkChosen, OUTAGE_EVERY, OUTAGE_LASTS, Setting},
+};
 
 use crate::{
     aloud,
@@ -15,13 +20,45 @@ use crate::{
 const CAPTION: f32 = look::CONTROL + look::SMALL;
 pub const THE_NETWORK_BETWEEN_THEM: &str = "The network between them";
 const ON_ONE_MACHINE: &str = "Network";
+pub const GOES_DEAD_FOR_A_MOMENT: &str = "Goes dead for a moment";
+pub const GOES_DEAD_NOW: &str = "Goes dead now";
+const CUTS: [(&str, Duration); 3] = [
+    ("For a second", Duration::from_secs(1)),
+    ("For three seconds", Duration::from_secs(3)),
+    ("For six seconds", Duration::from_secs(6)),
+];
 
 fn network_said(seats: &Seats) -> String {
-    if seats.network == 0 {
+    let kind = if seats.network.kind == 0 {
         ON_ONE_MACHINE.to_owned()
     } else {
         look::spoken(seats.network_named())
+    };
+
+    if seats.network.outage == 0 {
+        kind
+    } else {
+        format!("{kind}, goes dead")
     }
+}
+
+fn joined_over(seats: &Seats) -> String {
+    let over = match seats.network.kind {
+        0 => "on this machine".to_owned(),
+        _ => format!("over a {} network", seats.network_named()),
+    };
+
+    if seats.network.outage == 0 {
+        return over;
+    }
+
+    let said = |setting: Setting, value: usize| setting.shown(value as f32).to_lowercase();
+
+    format!(
+        "{over}, going dead for {} every {}",
+        said(OUTAGE_LASTS, seats.network.outage),
+        said(OUTAGE_EVERY, seats.network.every)
+    )
 }
 
 fn state_of(seat: Option<&Seat>) -> String {
@@ -44,10 +81,7 @@ fn state_of(seat: Option<&Seat>) -> String {
 }
 
 fn told_in_full(seat: &Seat, seats: &Seats) -> String {
-    let over = match seats.network {
-        0 => "on this machine".to_owned(),
-        _ => format!("over a {} network", seats.network_named()),
-    };
+    let over = joined_over(seats);
     let measured = seat
         .measured
         .map(|measured| format!(", {measured}"))
@@ -83,7 +117,7 @@ fn caption(ui: &mut Ui, bench: &mut Bench, strip: Rect, seat: Option<&Seat>) {
                 bench.asks.push(Ask::OneLeaves(joined));
             }
 
-            network(ui, bench);
+            network(ui, bench, joined);
         }
 
         let left = ui.available_rect_before_wrap();
@@ -92,15 +126,53 @@ fn caption(ui: &mut Ui, bench: &mut Bench, strip: Rect, seat: Option<&Seat>) {
     });
 }
 
-fn network(ui: &mut Ui, bench: &mut Bench) {
+fn choices(ui: &mut Ui, setting: Setting, chosen: &mut usize) {
+    let Kind::Choice(names) = setting.kind else {
+        return;
+    };
+
+    for at in 0..names.len() {
+        look::choice(ui, chosen, at, setting.shown(at as f32));
+    }
+}
+
+fn outages(ui: &mut Ui, chosen: &mut NetworkChosen) {
+    ui.menu_button(GOES_DEAD_FOR_A_MOMENT, |ui| {
+        choices(ui, OUTAGE_LASTS, &mut chosen.outage);
+        ui.separator();
+        ui.label("Every");
+        choices(ui, OUTAGE_EVERY, &mut chosen.every);
+    })
+    .response
+    .on_hover_text(chosen.conditions().to_string());
+}
+
+fn cuts(ui: &mut Ui, bench: &mut Bench, joined: Joined) {
+    ui.menu_button(GOES_DEAD_NOW, |ui| {
+        for (named, lasts) in CUTS {
+            if ui.button(named).clicked() {
+                bench.asks.push(Ask::GoesDead(joined, lasts));
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text("Cuts their line, which comes back by itself");
+}
+
+fn network(ui: &mut Ui, bench: &mut Bench, joined: Joined) {
     let mut chosen = bench.seats.network;
 
     look::flat(ui, |ui| {
         ui.menu_button((network_said(&bench.seats), Icon::Open.atom()), |ui| {
             for (at, (name, conditions)) in NetworkConditions::KINDS.into_iter().enumerate() {
-                look::choice(ui, &mut chosen, at, look::spoken(name))
+                look::choice(ui, &mut chosen.kind, at, look::spoken(name))
                     .on_hover_text(conditions.to_string());
             }
+
+            ui.separator();
+            outages(ui, &mut chosen);
+            cuts(ui, bench, joined);
         })
         .response
         .on_hover_text(THE_NETWORK_BETWEEN_THEM);
@@ -287,4 +359,36 @@ pub fn is_over(seats: &Seats) -> Option<Joined> {
         .iter()
         .find(|seat| seat.is_hovered && seat.comes.is_playing())
         .map(|seat| seat.joined)
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_runtime::settings::NetworkChosen;
+
+    use super::{joined_over, network_said};
+    use crate::together::Seats;
+
+    fn seats(kind: usize, outage: usize, every: usize) -> Seats {
+        Seats {
+            network: NetworkChosen {
+                kind,
+                outage,
+                every,
+            },
+            ..Seats::default()
+        }
+    }
+
+    #[test]
+    fn what_is_chosen_is_told_by_the_menu_and_to_a_reader() {
+        assert_eq!(network_said(&seats(0, 0, 1)), "Network");
+        assert_eq!(network_said(&seats(2, 0, 1)), "Poor");
+        assert_eq!(network_said(&seats(0, 2, 0)), "Network, goes dead");
+        assert_eq!(network_said(&seats(2, 2, 0)), "Poor, goes dead");
+        assert_eq!(joined_over(&seats(0, 0, 1)), "on this machine");
+        assert_eq!(
+            joined_over(&seats(2, 2, 0)),
+            "over a poor network, going dead for a second every ten seconds"
+        );
+    }
 }

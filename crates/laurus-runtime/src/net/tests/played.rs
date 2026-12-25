@@ -1043,3 +1043,27 @@ fn two_with_the_same_mods_play_together() {
         net.is_told_the_world() && net.is_unlike().is_none()
     }));
 }
+
+#[test]
+fn a_line_cut_on_purpose_is_told_nothing_until_it_comes_back() {
+    let mut played = two_on_a_floor(Conditions::NONE);
+
+    played.is_seated();
+    played
+        .guest
+        .world
+        .resource_mut::<Net>()
+        .goes_dead(Duration::from_secs(2));
+
+    let floor = entity(&played.host, "floor").expect("a floor");
+
+    played
+        .host
+        .world
+        .entity_mut(floor)
+        .insert(at([0.0, -0.5, 8.0]));
+    played.frames(60);
+
+    assert_eq!(place(&played.guest, "floor").z, 0.0);
+    assert!(played.until(|played| place(&played.guest, "floor").z == 8.0));
+}

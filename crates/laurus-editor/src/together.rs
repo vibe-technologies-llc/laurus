@@ -5,7 +5,7 @@ use laurus_platform::{Event, Size};
 use laurus_render::{Effort, Glance, Gpu, Lit, Overlay};
 use laurus_runtime::{
     Another, Arriving, Changed, Desk, During, Folders, Game, Guest, Has, Measured, Net,
-    NetworkConditions, Player, Rumble, Stage, Wish, settings,
+    NetworkConditions, Player, Rumble, Stage, Wish, settings::NetworkChosen,
 };
 use laurus_scene::{Id, Scene};
 use tracing::Level;
@@ -48,7 +48,7 @@ pub struct Seat {
 pub struct Seats {
     pub others: Vec<Seat>,
     pub has_the_keys: Option<Joined>,
-    pub network: usize,
+    pub network: NetworkChosen,
 }
 
 enum Coming {
@@ -142,7 +142,7 @@ impl Seats {
 
     pub fn network_named(&self) -> &'static str {
         NetworkConditions::KINDS
-            .get(self.network)
+            .get(self.network.kind)
             .map_or(NetworkConditions::KINDS[0].0, |(name, _)| name)
     }
 
@@ -215,7 +215,7 @@ fn stands_as_it_is_edited(stage: &mut Stage, document: &Document) -> Result<()> 
     Ok(())
 }
 
-fn joins(host: &Stage, network: usize) -> Result<Game> {
+fn joins(host: &Stage, network: NetworkChosen) -> Result<Game> {
     let mut game = Game::default();
 
     game.has_the_players_of(&host.game);
@@ -223,7 +223,7 @@ fn joins(host: &Stage, network: usize) -> Result<Game> {
     if let Some(net) = host.game.world.get_resource::<Net>() {
         let net = Net::that_joins(net)
             .map_err(runtime)?
-            .over(settings::network(network as f32));
+            .over(network.conditions());
 
         game.world.insert_resource(net);
     }
@@ -259,6 +259,7 @@ impl Other {
     fn says_goodbye(&mut self) {
         if let Some(net) = self.guest_mut().and_then(Guest::net_mut) {
             net.goes_over(NetworkConditions::NONE);
+            net.goes_dead(Duration::ZERO);
             net.leaves();
         }
     }
@@ -362,7 +363,7 @@ impl Together {
             .map(Guest::stage_mut)
     }
 
-    pub fn says(&self, network: usize) -> Seats {
+    pub fn says(&self, network: NetworkChosen) -> Seats {
         let seat = |other: &Other| Seat {
             joined: other.joined,
             comes: other.guest().map_or(Comes::OpensTheScene, Comes::of),
@@ -386,7 +387,7 @@ impl Together {
         &mut self,
         gpu: &Gpu,
         (host, document): (&mut Stage, &Document),
-        network: usize,
+        network: NetworkChosen,
     ) -> Result<()> {
         let is_there = |other: &Other| match &other.coming {
             Coming::Opens(arriving) => arriving.is_there(),
@@ -431,7 +432,7 @@ impl Together {
     pub fn follows_the_host_that_began_anew(
         &mut self,
         host: &mut Stage,
-        network: usize,
+        network: NetworkChosen,
     ) -> Result<()> {
         if self.others.iter().all(|other| other.guest().is_none()) {
             return Ok(());
@@ -448,14 +449,26 @@ impl Together {
         Ok(())
     }
 
-    pub fn goes_over(&mut self, network: usize) {
+    pub fn goes_dead(&mut self, joined: Joined, lasts: Duration) {
+        if let Some(net) = self
+            .others
+            .iter_mut()
+            .find(|other| other.joined == joined)
+            .and_then(Other::guest_mut)
+            .and_then(Guest::net_mut)
+        {
+            net.goes_dead(lasts);
+        }
+    }
+
+    pub fn goes_over(&mut self, network: NetworkChosen) {
         for net in self
             .others
             .iter_mut()
             .filter_map(Other::guest_mut)
             .filter_map(Guest::net_mut)
         {
-            net.goes_over(settings::network(network as f32));
+            net.goes_over(network.conditions());
         }
     }
 
