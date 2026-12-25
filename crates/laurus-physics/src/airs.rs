@@ -2,7 +2,7 @@ use bevy_ecs::{entity::Entity, world::World};
 use glam::{DVec3, Vec3};
 
 use crate::{
-    fluids::{Fluid, LIGHTEST_THAT_IS_WATER},
+    fluids::Fluid,
     form::vector,
     hanging::Hanging as _,
     physics::{InSolids, Physics},
@@ -13,9 +13,7 @@ pub fn winds_laid_out(world: &mut World) -> Vec<Entity> {
 
     let mut winds: Vec<Entity> = fluids
         .iter(world)
-        .filter(|(_, fluid)| {
-            f64::from(fluid.density) < LIGHTEST_THAT_IS_WATER && fluid.speed != 0.0
-        })
+        .filter(|(_, fluid)| !fluid.is_water() && fluid.speed != 0.0)
         .map(|(entity, _)| entity)
         .collect();
 

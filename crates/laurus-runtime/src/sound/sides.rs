@@ -14,6 +14,7 @@ pub const SIDES: [&str; 3] = [EITHER, AIR, WATER];
 const COMES_THROUGH_WITHIN: f64 = 0.5;
 const EARS_ARE_FLOODED_OVER: f64 = 0.12;
 const AS_GOOD_AS_THERE: f32 = 1e-3;
+const SECONDS_A_SIDE_LEFT_IS_STILL_CAPTIONED: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stands {
@@ -34,6 +35,8 @@ pub struct Sided {
 pub struct Flooded {
     are_under: bool,
     share: Option<f32>,
+    seconds_since_in_the_air: f64,
+    seconds_since_in_the_water: f64,
 }
 
 fn glides(was: f32, is: f32, by: f32) -> f32 {
@@ -123,6 +126,23 @@ impl Sided {
         }
     }
 
+    pub fn medium_to(self, ears_are_under: bool) -> Medium {
+        if ears_are_under && self.in_the_water >= 0.5 {
+            Medium::Water
+        } else {
+            Medium::Air
+        }
+    }
+
+    pub fn decibels_lost_to(self, ears_are_under: bool) -> f32 {
+        Parted {
+            ears_under: if ears_are_under { 1.0 } else { 0.0 },
+            in_the_air: self.in_the_air,
+            in_the_water: self.in_the_water,
+        }
+        .decibels_lost()
+    }
+
     pub fn glides_toward(self, is: Self, passed: f64) -> Self {
         let by = share(passed, EARS_ARE_FLOODED_OVER) as f32;
 
@@ -137,6 +157,15 @@ impl Flooded {
     pub fn follows(&mut self, are_under: bool, passed: f64) {
         let is = if are_under { 1.0 } else { 0.0 };
         let by = share(passed, EARS_ARE_FLOODED_OVER) as f32;
+        let has_followed = self.share.is_some();
+        let since = |was: f64, is_there: bool| match (is_there, has_followed) {
+            (true, _) => 0.0,
+            (false, true) => was + passed,
+            (false, false) => f64::INFINITY,
+        };
+
+        self.seconds_since_in_the_air = since(self.seconds_since_in_the_air, !are_under);
+        self.seconds_since_in_the_water = since(self.seconds_since_in_the_water, are_under);
 
         self.are_under = are_under;
         self.share = Some(self.share.map_or(is, |was| glides(was, is, by)));
@@ -155,10 +184,19 @@ impl Flooded {
     }
 
     pub fn medium_between(&self, sided: Option<Sided>) -> Medium {
-        match sided {
-            Some(sided) if self.are_under && sided.in_the_water >= 0.5 => Medium::Water,
-            _ => Medium::Air,
-        }
+        sided.map_or(Medium::Air, |sided| sided.medium_to(self.are_under))
+    }
+
+    pub fn decibels_lost_to_captions(&self, sided: Sided) -> f32 {
+        [
+            (self.seconds_since_in_the_air, false),
+            (self.seconds_since_in_the_water, true),
+        ]
+        .into_iter()
+        .filter(|(since, _)| *since < SECONDS_A_SIDE_LEFT_IS_STILL_CAPTIONED)
+        .map(|(_, are_under)| sided.decibels_lost_to(are_under))
+        .reduce(f32::min)
+        .unwrap_or_default()
     }
 
     pub fn parts(&self, sided: Sided) -> Parted {

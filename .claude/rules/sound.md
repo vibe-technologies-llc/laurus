@@ -178,8 +178,12 @@ faded into its beginning (`loops_over`), done in that order by `tailored` (`laur
 Ears and source are each in air or water; both in air is the samples unchanged.
 
 - **The ears are under where the eye is**: `Depths` (`depths.rs`) answers both the murk and the ears, so seen and heard never
-  part (sheet, sea wave, river, `basin`, not where `keeps_out`). A `fluid` without a sheet covers neither; a flat scene is
-  heard from air.
+  part (sheet, sea wave, river, `basin`, not where `keeps_out`). Minds and captions ask it too. In three dimensions a
+  `fluid` without a sheet covers neither.
+- **A flat scene seen from the side has ponds**: a `fluid` that `is_water` (`LIGHTEST_THAT_IS_WATER`, the line between water
+  and wind) counts to ears, minds and captions, shape, sprite, box or tiles, its face the level top as physics has it
+  (`face_of_a_pond_over`), asked at the point in the plane. Nothing is coloured. Seen from above (`falls = false`) a pond
+  does not mean under: a swimmer's head is above it.
 - **They go under and up over 0.12 s** (`EARS_ARE_FLOODED_OVER`), so washing waves neither click nor differ by frame rate.
 - **A wet ear is a diver's, not a microphone**: nothing is lost with distance, but all is dulled by two poles at
   `HIGHEST_HEARD_BY_WET_EARS`, 900 Hz (Brandt and Hollien, 1967).
@@ -195,8 +199,12 @@ Ears and source are each in air or water; both in air is the samples unchanged.
 - **Refused physics**: refraction at the face (air sound would come from overhead or not at all), sound through walls under
   water (a wreck would have no inside), echoes off the face.
 - **`everywhere` has no side unless `everywhere_in` says** `air` or `water`; no file can tell a wind from a score.
-- Rain is dulled but as loud from below; thunder is of the air. Volumes, `gives_way`, `treats`, subtitles, lips and minds
-  ignore water.
+- Rain is dulled but as loud from below; thunder is of the air. Volumes, `gives_way`, `treats` and lips ignore water.
+- **Captions count the face** by the loss the ears take, by the sides they are heard by, so what a hearing player can still
+  make out stays written: a line near enough to be heard well after `LOST_ACROSS_THE_FACE`, which is nearly none on the far
+  side. A side the ears have left still counts for `SECONDS_A_SIDE_LEFT_IS_STILL_CAPTIONED` (a second), so washing waves and
+  bobbing do not blink words, coming up shows them at once and a dive takes them a second later. Lines `everywhere`, of
+  stories and of cutscenes stay; with no output device nothing is taken.
 - With no water, samples are unchanged (`water_that_neither_is_in_leaves_every_sample_as_it_was`).
 
 ## Led by a script

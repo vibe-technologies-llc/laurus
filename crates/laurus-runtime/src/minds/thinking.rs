@@ -586,7 +586,7 @@ pub fn minds_think(world: &mut World) {
     let noises = if is_anyone_listening {
         Noises::of(world)
     } else {
-        Noises::none()
+        Noises::default()
     };
 
     minded.sort_unstable();

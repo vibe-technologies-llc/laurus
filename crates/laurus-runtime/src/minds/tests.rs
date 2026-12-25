@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::DVec3;
@@ -6,7 +6,7 @@ use laurus_scene::{Clock, Id, Known, Place, Resting, Scene};
 use laurus_script::{Faults, Said, Scripts, script_keeps_the};
 use toml::Table;
 
-use super::{By, Mind, Minded, minded};
+use super::{By, Mind, Minded, minded, minds_think};
 use crate::{
     game::Game,
     regions::with_the_regions,
@@ -840,4 +840,179 @@ fn a_mind_at_rest_stays_in_its_state_and_goes_on_with_its_round_once_it_wakes() 
     assert_eq!(meanwhile, before);
     assert!(goes_on);
     assert!(apart(left_at, at(&game, "post-2")) < 0.75, "{left_at}");
+}
+
+const A_SEA_AND_WHO_LISTENS: &str = r#"
+[entities.sea]
+place.at = [0.0, 10.0, 0.0]
+water = { wide = 400.0, long = 400.0, ripples = 0.0 }
+
+[entities.listener]
+place = {}
+mind = { hearing = 100.0 }
+
+[entities.listener-rests]
+parent = "listener"
+intent = { name = "rests", begins = true }
+
+[entities.bell]
+place = {}
+sound = { file = "bell.wav" }
+"#;
+
+const A_POND_OF_A_FLAT_SCENE: &str = r#"
+[flat]
+
+[entities.pond]
+place.at = [0.0, 8.0, 0.0]
+solid = { size = [200.0, 4.0, 1.0], lets_through = true }
+fluid = {}
+
+[entities.listener]
+place.at = [0.0, 9.0, 0.0]
+mind = { hearing = 100.0 }
+
+[entities.listener-rests]
+parent = "listener"
+intent = { name = "rests", begins = true }
+
+[entities.bell]
+place.at = [-30.0, 11.5, 0.0]
+sound = { file = "bell.wav" }
+"#;
+
+const SEA_UP: f64 = 10.0;
+
+fn hears_after_a_few_steps(game: &mut Game) -> bool {
+    let listener = entity(game, "listener");
+
+    game.world
+        .get_mut::<Mind>(listener)
+        .expect("a mind")
+        .heard_at = None;
+    steps(game, 3);
+
+    mind(game, "listener").heard_at.is_some()
+}
+
+fn hears_across_a_sea(game: &mut Game, ears_up: f64, bell_up: f64, away: f64) -> bool {
+    put(game, "listener", [0.0, SEA_UP + ears_up, 0.0]);
+    put(game, "bell", [0.0, SEA_UP + bell_up, -away]);
+    steps(game, 1);
+
+    hears_after_a_few_steps(game)
+}
+
+#[test]
+fn a_mind_that_dives_hears_a_voice_on_the_bank_only_from_near() {
+    let mut game = begun(A_SEA_AND_WHO_LISTENS);
+
+    assert!(hears_across_a_sea(&mut game, 1.0, 1.5, 60.0));
+    assert!(!hears_across_a_sea(&mut game, -1.0, 1.5, 60.0));
+    assert!(!hears_across_a_sea(&mut game, -1.0, 1.5, 6.0));
+    assert!(hears_across_a_sea(&mut game, -1.0, 1.5, 1.0));
+    assert!(hears_across_a_sea(&mut game, 1.0, 1.5, 60.0));
+}
+
+#[test]
+fn a_mind_on_the_bank_hears_a_voice_under_water_only_from_near() {
+    let mut game = begun(A_SEA_AND_WHO_LISTENS);
+
+    assert!(!hears_across_a_sea(&mut game, 1.0, -2.0, 6.0));
+    assert!(hears_across_a_sea(&mut game, 0.6, -0.7, 1.0));
+}
+
+#[test]
+fn a_mind_under_water_hears_what_is_under_water_as_far_as_in_air() {
+    let mut game = begun(A_SEA_AND_WHO_LISTENS);
+
+    assert!(hears_across_a_sea(&mut game, -3.0, -3.0, 95.0));
+    assert!(!hears_across_a_sea(&mut game, -3.0, -3.0, 110.0));
+    assert!(hears_across_a_sea(&mut game, 3.0, 3.0, 95.0));
+    assert!(!hears_across_a_sea(&mut game, 3.0, 3.0, 110.0));
+}
+
+#[test]
+fn a_sound_at_the_face_is_heard_by_a_mind_above_and_by_one_below() {
+    let mut game = begun(A_SEA_AND_WHO_LISTENS);
+
+    assert!(hears_across_a_sea(&mut game, 2.0, 0.0, 60.0));
+    assert!(hears_across_a_sea(&mut game, -2.0, 0.0, 60.0));
+}
+
+#[test]
+fn a_pond_of_a_flat_scene_stops_what_a_mind_hears_from_the_side_alone() {
+    let hears = |scene: &str| {
+        let mut game = begun(scene);
+
+        steps(&mut game, 2);
+
+        hears_after_a_few_steps(&mut game)
+    };
+    let from_above = A_POND_OF_A_FLAT_SCENE.replace("[flat]", "[flat]\nfalls = false");
+    let of_wind = A_POND_OF_A_FLAT_SCENE.replace("fluid = {}", "fluid = { density = 1.2 }");
+    let of_a_shape = A_POND_OF_A_FLAT_SCENE.replace(
+        "solid = { size = [200.0, 4.0, 1.0], lets_through = true }",
+        "shape = { wide = 200.0, high = 4.0 }\nsolid = { shape = \"hull\", lets_through = true }",
+    );
+    let of_tiles = A_POND_OF_A_FLAT_SCENE
+        .replace("place.at = [0.0, 8.0, 0.0]", "place.at = [-2.0, 10.0, 0.0]")
+        .replace(
+            "solid = { size = [200.0, 4.0, 1.0], lets_through = true }",
+            "tilemap = { tileset = \"water.png\", metres = 1.0, tiles = \"1 1 1 1\\n1 1 1 1\" }\nsolid = { shape = \"mesh\", lets_through = true }",
+        );
+
+    assert!(!hears(A_POND_OF_A_FLAT_SCENE));
+    assert!(!hears(&of_a_shape));
+    assert!(!hears(&of_tiles));
+    assert!(hears(&from_above));
+    assert!(hears(&of_wind));
+}
+
+fn a_crowd_of_listeners_and_noises(of_the_water: &str) -> String {
+    let listeners: String = (0..100)
+        .map(|number| {
+            format!(
+                "[entities.listener-{number}]\nplace.at = [{}.0, 11.0, {}.0]\nmind = {{ hearing = 100.0 }}\n\n\
+                 [entities.listener-{number}-rests]\nparent = \"listener-{number}\"\nintent = {{ name = \"rests\", begins = true }}\n\n",
+                number % 10 * 3,
+                number / 10 * 3,
+            )
+        })
+        .collect();
+    let bells: String = (0..20)
+        .map(|number| {
+            format!(
+                "[entities.bell-{number}]\nplace.at = [{}.0, 11.5, -4.0]\nsound = {{ file = \"bell.wav\" }}\n\n",
+                number * 2,
+            )
+        })
+        .collect();
+
+    format!("{of_the_water}{listeners}{bells}")
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_a_hundred_minds_and_twenty_noises_beside_a_sea_cost_a_step() {
+    const A_SEA_THAT_WAVES: &str = "[wind]\nspeed = 12.0\n\n[entities.sea]\nplace.at = [0.0, 10.0, 0.0]\nwater = { wide = 400.0, long = 400.0 }\n\n";
+    const TIMES_THOUGHT: usize = 2000;
+
+    for (of_the_water, named) in [("", "with no water"), (A_SEA_THAT_WAVES, "beside a sea")] {
+        let mut game = begun(&a_crowd_of_listeners_and_noises(of_the_water));
+
+        steps(&mut game, 60);
+
+        let fastest = (0..TIMES_THOUGHT)
+            .map(|_| {
+                let began = Instant::now();
+
+                minds_think(&mut game.world);
+                began.elapsed()
+            })
+            .min()
+            .expect("it was timed");
+
+        println!("{named}: {fastest:?} for the minds of a step");
+    }
 }

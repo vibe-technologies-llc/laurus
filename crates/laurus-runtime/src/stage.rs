@@ -3121,7 +3121,7 @@ impl Stage {
         let world = &self.game.world;
 
         self.films
-            .speaking(world)
+            .speaking(world, |of| self.sounds.decibels_lost_to_captions(of))
             .into_iter()
             .chain(self.sounds.speaking(world))
             .collect()

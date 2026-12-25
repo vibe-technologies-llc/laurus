@@ -39,6 +39,7 @@ mod outline;
 mod parts;
 mod physics;
 mod plane;
+mod ponds;
 mod poured;
 mod rapids;
 mod resting;
@@ -114,6 +115,7 @@ pub use crate::{
         Embodied, Met, Moving, Past, Physics, Touches, can_be_touched, touching, would_meet,
     },
     plane::{Flattened, Plane},
+    ponds::face_of_a_pond_over,
     rapids::{Rapids, rapids_are_sounded, rapids_are_sounded_at_rest},
     rivers::{Rivers, rivers_are_laid},
     shelter::{Unsolid, Upwind},

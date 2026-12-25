@@ -245,9 +245,14 @@ const fn flat(of: Vec3) -> Vec2 {
 
 pub fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
     let shown = entities.resource::<Tide>().shown;
+
+    sea_at(entities, shown)
+}
+
+pub fn sea_at(entities: &mut Entities, seconds: f64) -> Option<SeaNow> {
     let wind = wind_that_blows(entities)?;
 
-    Some(Sea::raised_by(Vec2::from(wind.blows()), wind.speed).at(shown))
+    Some(Sea::raised_by(Vec2::from(wind.blows()), wind.speed).at(seconds))
         .filter(|sea| !sea.is_calm())
 }
 

@@ -145,7 +145,7 @@ pub mod along;
 pub mod barred;
 pub(crate) mod engine;
 pub mod led;
-mod sides;
+pub(crate) mod sides;
 pub(crate) mod storm;
 pub mod told;
 pub mod treatments;
@@ -390,6 +390,7 @@ pub struct Sounds {
     room: Option<Room>,
     depths: Depths,
     flooded: Flooded,
+    has_a_sink: bool,
     has_treated: bool,
     thunders: HashMap<Entity, u64>,
     turn: u64,
@@ -929,6 +930,7 @@ impl Sounds {
             room: None,
             depths: Depths::default(),
             flooded: Flooded::default(),
+            has_a_sink: false,
             has_treated: false,
             thunders: HashMap::new(),
             turn: 0,
@@ -1359,6 +1361,19 @@ impl Sounds {
         }
     }
 
+    pub(crate) fn decibels_lost_to_captions(&self, of: Entity) -> f32 {
+        let sided = self
+            .playing
+            .get(&of)
+            .map(|playing| &playing.arriving)
+            .or_else(|| self.from_sheets.get(&of))
+            .and_then(|arriving| arriving.sided);
+
+        sided
+            .filter(|_| self.has_a_sink)
+            .map_or(0.0, |sided| self.flooded.decibels_lost_to_captions(sided))
+    }
+
     pub(crate) fn speaking(&self, world: &World) -> Vec<Speaking> {
         self.playing
             .iter()
@@ -1388,7 +1403,8 @@ impl Sounds {
 
                     HeardFrom::At {
                         at: heard_from.unwrap_or(at),
-                        decibels: sound.as_heard(&by, &playing.file).decibels + sound.faded_by,
+                        decibels: sound.as_heard(&by, &playing.file).decibels + sound.faded_by
+                            - self.decibels_lost_to_captions(*of),
                     }
                 };
 
@@ -1482,6 +1498,7 @@ impl Sounds {
         on_sheets: &[OnASheet],
         really_passed: Duration,
     ) -> Vec<(Entity, Sounding)> {
+        self.has_a_sink = desk.is_some();
         self.follows_the_languages(world);
         self.takes_what_was_read(desk.as_deref_mut());
         self.finds_what_goes_on_once_woken(world);

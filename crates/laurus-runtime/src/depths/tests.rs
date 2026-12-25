@@ -154,3 +154,61 @@ fn a_world_without_water_has_no_depths() {
     assert!(Depths::of(&mut dry.world).are_none());
     assert!(!Depths::of(&mut wet.world).are_none());
 }
+
+const PONDS_OF_A_FLAT_SCENE: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+
+[entities.box]
+place.at = [0.0, -2.0, 0.0]
+solid = { size = [4.0, 4.0, 1.0], lets_through = true }
+fluid = {}
+
+[entities.shape]
+place.at = [10.0, -2.0, 0.0]
+shape = { wide = 4.0, high = 4.0 }
+solid = { shape = "hull", lets_through = true }
+fluid = {}
+
+[entities.tiles]
+place.at = [20.0, 0.0, 0.0]
+tilemap = { tileset = "water.png", metres = 1.0, tiles = "1 1 1\n1 1 1" }
+solid = { shape = "mesh", lets_through = true }
+fluid = {}
+
+[entities.wind]
+place.at = [30.0, -2.0, 0.0]
+solid = { size = [4.0, 4.0, 1.0], lets_through = true }
+fluid = { density = 1.2 }
+"#;
+
+#[test]
+fn a_pond_of_a_flat_scene_is_water_to_what_is_heard_and_colours_nothing() {
+    let mut game = played(PONDS_OF_A_FLAT_SCENE, 3);
+    let mut from_above = played(
+        &PONDS_OF_A_FLAT_SCENE.replace("[flat]", "[flat]\nfalls = false"),
+        3,
+    );
+
+    let depths = Depths::of(&mut game.world);
+    let of_one_seen_from_above = Depths::of(&mut from_above.world);
+
+    for (at, face) in [
+        (DVec3::new(0.0, -1.0, 8.0), Some(0.0)),
+        (DVec3::new(10.0, -3.0, 8.0), Some(0.0)),
+        (DVec3::new(21.5, -0.5, 8.0), Some(0.0)),
+        (DVec3::new(30.0, -1.0, 8.0), None),
+        (DVec3::new(0.0, 0.5, 8.0), None),
+        (DVec3::new(5.0, -1.0, 8.0), None),
+    ] {
+        assert_eq!(depths.face_over(&game.world, at), face, "{at}");
+        assert_eq!(depths.murk_seen_from(&game.world, at), None, "{at}");
+        assert_eq!(
+            of_one_seen_from_above.face_over(&from_above.world, at),
+            None,
+            "{at}"
+        );
+    }
+}

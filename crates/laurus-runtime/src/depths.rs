@@ -4,14 +4,15 @@ use laurus_core::sea::{
     SeaNow,
     surf::{Ashore, Over},
 };
-use laurus_physics::{Basin, Basins, Rivers, Shores};
+use laurus_physics::{Basin, Basins, Fluid, Plane, Rivers, Shores, face_of_a_pond_over};
 use laurus_render::Fog;
-use laurus_scene::{Clock, River, Standing, Water};
+use laurus_scene::{Clock, River, Standing, Tide, Water};
 
 use crate::{
     hidden::OutOfSight,
+    regions::Afar,
     rivers,
-    water::{Filled, Sounded, filled, half_of, lies_in, sea_in},
+    water::{Filled, Sounded, filled, half_of, lies_in, sea_at},
 };
 
 #[derive(Default)]
@@ -21,6 +22,13 @@ pub struct Depths {
     in_rooms: Vec<Sheet>,
     rooms: Vec<Entity>,
     rivers: Vec<(Entity, Filled)>,
+    ponds: Vec<Entity>,
+}
+
+#[derive(Clone, Copy)]
+enum Moment {
+    Shown,
+    Stepped,
 }
 
 struct Sheet {
@@ -92,6 +100,21 @@ impl Sheet {
 
 impl Depths {
     pub fn of(world: &mut World) -> Self {
+        Self::at(world, Moment::Shown)
+    }
+
+    pub fn of_the_step(world: &mut World) -> Self {
+        Self::at(world, Moment::Stepped)
+    }
+
+    fn at(world: &mut World, moment: Moment) -> Self {
+        let ponds = ponds_of_a_plane_seen_from_the_side(world);
+        let tide = *world.resource::<Tide>();
+        let (sea_time, share_of_a_step) = match moment {
+            Moment::Shown => (tide.shown, world.resource::<Clock>().share_of_a_step),
+            Moment::Stepped => (tide.stepped, 1.0),
+        };
+
         let mut waters = world.query_filtered::<(Entity, &Water, &Standing), Without<OutOfSight>>();
         let mut basins = world.query_filtered::<(Entity, &Basin), Without<OutOfSight>>();
         let mut rivers = world.query_filtered::<(Entity, &River), Without<OutOfSight>>();
@@ -114,7 +137,6 @@ impl Depths {
         rivers.sort_unstable_by_key(|(entity, _)| *entity);
 
         let rooms: Vec<Entity> = basins.iter(world).map(|(entity, _)| entity).collect();
-        let share_of_a_step = world.resource::<Clock>().share_of_a_step;
 
         let in_rooms: Vec<Sheet> = basins
             .iter(world)
@@ -132,7 +154,7 @@ impl Depths {
             .chain(&in_rooms)
             .any(|sheet| sheet.filled.ripples > 0.0);
         let sea = is_ruffled
-            .then(|| sea_in(world))
+            .then(|| sea_at(world, sea_time))
             .flatten()
             .map(|sea| (sea.highest_at_a_shore(), sea))
             .map(|(highest, sea)| (sea, highest));
@@ -143,11 +165,15 @@ impl Depths {
             in_rooms,
             rooms,
             rivers,
+            ponds,
         }
     }
 
     pub const fn are_none(&self) -> bool {
-        self.open.is_empty() && self.in_rooms.is_empty() && self.rivers.is_empty()
+        self.open.is_empty()
+            && self.in_rooms.is_empty()
+            && self.rivers.is_empty()
+            && self.ponds.is_empty()
     }
 
     fn covers(&self, world: &World, sought: Sought) -> Option<Covered> {
@@ -208,7 +234,29 @@ impl Depths {
 
         self.covers(world, Sought { at, from })
             .map(|covered| covered.face)
+            .or_else(|| self.a_pond_covers(world, Sought { at, from }))
     }
+
+    fn a_pond_covers(&self, world: &World, Sought { at, from }: Sought) -> Option<f64> {
+        self.ponds
+            .iter()
+            .filter_map(|pond| face_of_a_pond_over(world, *pond, at))
+            .filter(|face| from.y < *face)
+            .max_by(f64::total_cmp)
+    }
+}
+
+fn ponds_of_a_plane_seen_from_the_side(world: &mut World) -> Vec<Entity> {
+    if Plane::of_the_world(world).is_none_or(Plane::is_seen_from_above) {
+        return Vec::new();
+    }
+
+    world
+        .query_filtered::<(Entity, &Fluid), Without<Afar>>()
+        .iter(world)
+        .filter(|(_, fluid)| fluid.is_water())
+        .map(|(entity, _)| entity)
+        .collect()
 }
 
 #[cfg(test)]

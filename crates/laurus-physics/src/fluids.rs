@@ -57,6 +57,12 @@ laurus_scene::part! {
     }
 }
 
+impl Fluid {
+    pub fn is_water(&self) -> bool {
+        f64::from(self.density) >= LIGHTEST_THAT_IS_WATER
+    }
+}
+
 type Together = HashMap<[i64; 3], Ridden>;
 
 #[derive(PartialEq)]

@@ -53,6 +53,9 @@ sense, `lasts`, `then`, `begins`; `x`, `y` are the editor's) and `turn` (`from`,
 - **It hears `sound`s of effects or voices not `everywhere`** (`Noises`): `hearing` scales with dB, **by solids alone**
   (`by_the_solids`), as a taped game has read no models. Deaf by default; never its own sounds (`PlayedBy`) nor
   volumes.
+- **Water's face takes `LOST_ACROSS_THE_FACE` from a noise that crosses it** (`Sided`, the ears' rules), so a diver hears the
+  bank from very near only; both under water, the way is asked through water. Its ears are its eyes, pitch is not dulled, and
+  the sea is the step's (`Depths::of_the_step`), made once a step when somebody listens and there is a noise.
 - At most one turn a step, then `then`. A turn to the current or an unknown state is never taken.
 - A condition reads the mind's names, then a `value` below, then a script variable. A heard word lasts one step.
 - A minded walker is given `navigates`.

@@ -604,3 +604,34 @@ fn what_waves_among_many_sounds_cost_a_frame() {
         );
     }
 }
+
+const A_POND_OF_A_FLAT_SCENE: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+
+[entities.pond]
+place.at = [0.0, -2.0, 0.0]
+solid = { size = [200.0, 4.0, 1.0], lets_through = true }
+fluid = {}
+
+[entities.bell]
+place.at = [0.0, 2.0, 0.0]
+sound = { file = "bell.wav", loops = true }
+"#;
+
+#[test]
+fn a_pond_of_a_flat_scene_takes_from_what_is_heard_from_the_side_alone() {
+    let heard_under_the_face = |scene: &str| {
+        let game = Game::default();
+        let mut room = Room::of(&Scene::read(scene, game.registry()).expect("a scene"));
+
+        decibels_to(&mut room, DVec3::new(0.0, -2.0, 10.0), LOW)
+    };
+    let from_above = A_POND_OF_A_FLAT_SCENE.replace("[flat]", "[flat]\nfalls = false");
+
+    let lost = heard_under_the_face(&from_above) - heard_under_the_face(A_POND_OF_A_FLAT_SCENE);
+
+    assert!((ACROSS..ACROSS + 1.0).contains(&lost), "{lost}");
+}

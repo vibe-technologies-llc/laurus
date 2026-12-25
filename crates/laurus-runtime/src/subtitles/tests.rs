@@ -11,7 +11,7 @@ use std::{
 };
 
 use glam::{DVec3, Vec3};
-use laurus_audio::Ears;
+use laurus_audio::{Desk, Ears, Mixer, desk_and_mixer};
 use laurus_core::Reading;
 use laurus_interface::{Around, Rect, Shows, Speech};
 use laurus_scene::{Id, Known, Place, Scene, Written};
@@ -704,4 +704,151 @@ fn subtitles_are_written_in_the_font_a_project_names_for_them() {
     assert_ne!(of_the_film, of_the_engine);
     assert_eq!(still, of_the_film);
     assert_eq!(brought_in("").1, of_the_engine);
+}
+
+const A_VOICE_ON_A_SEA: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.sea]
+place = {}
+water = { wide = 200.0, long = 200.0, ripples = 0.0 }
+
+[entities.voice]
+place.at = [0.0, 1.0, -3.0]
+sound = { file = "voice.wav", loops = true }
+"#;
+
+const A_VOICE_BY_A_POND: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+
+[entities.pond]
+place.at = [0.0, -2.0, 0.0]
+solid = { size = [20.0, 4.0, 1.0], lets_through = true }
+fluid = {}
+
+[entities.voice]
+place.at = [-3.0, 1.0, 0.0]
+sound = { file = "voice.wav", loops = true }
+"#;
+
+const ALL_THE_WHILE: &str = "WEBVTT\n\n00:00.000 --> 00:30.000\nHello there\n";
+
+struct Listening {
+    game: Game,
+    sounds: Sounds,
+    captions: Captions,
+    desk: Desk,
+    _mixer: Mixer,
+    _folder: Folder,
+}
+
+impl Listening {
+    fn to(scene: &str) -> Self {
+        let folder = Folder::holding([
+            ("voice.wav", a_tone(2.0, 220.0)),
+            ("voice.vtt", ALL_THE_WHILE.as_bytes().to_vec()),
+        ]);
+        let roots = folder.roots();
+        let watcher = Watcher::within(roots.clone());
+
+        let mut sounds = Sounds::within(roots.clone(), &watcher);
+        let captions = Captions::within(roots, &watcher);
+        let mut game = Game::default();
+        let (desk, _mixer) = desk_and_mixer();
+
+        sounds.bring(&HashSet::from(["voice.wav".to_owned()]));
+        game.begin(&Scene::read(scene, game.registry()).expect("a scene"))
+            .expect("it begins");
+
+        Self {
+            game,
+            sounds,
+            captions,
+            desk,
+            _mixer,
+            _folder: folder,
+        }
+    }
+
+    fn is_said_to(&mut self, ears_up: f64, with_a_desk: bool) -> bool {
+        let ears = Ears {
+            at: DVec3::new(0.0, ears_up, 0.0),
+            ..EARS
+        };
+
+        self.game.advance(A_TWENTIETH);
+        self.sounds.hear(
+            &mut self.game.world,
+            with_a_desk.then_some(&mut self.desk),
+            (&ears, 1.0),
+            &[],
+            A_TWENTIETH,
+        );
+
+        let speaking = self.sounds.speaking(&self.game.world);
+
+        self.captions.wait_for_all_of(&speaking);
+        self.captions
+            .follow((&speaking, &[]), ears.at, SAID, (&Speech::default(), ""));
+
+        !self.captions.said().is_empty()
+    }
+
+    fn said_over(&mut self, frames: usize, ears_up: f64) -> Vec<bool> {
+        (0..frames)
+            .map(|_| self.is_said_to(ears_up, true))
+            .collect()
+    }
+}
+
+#[test]
+fn a_line_on_the_bank_goes_from_who_dived_and_comes_back_with_them_without_flicker() {
+    for scene in [A_VOICE_ON_A_SEA, A_VOICE_BY_A_POND] {
+        let mut listening = Listening::to(scene);
+
+        assert!(listening.said_over(10, 1.0).iter().all(|said| *said));
+
+        for _ in 0..4 {
+            assert!(
+                listening.said_over(10, -1.0).iter().all(|said| *said),
+                "{scene}"
+            );
+            assert!(
+                listening.said_over(4, 1.0).iter().all(|said| *said),
+                "{scene}"
+            );
+        }
+
+        let dived = listening.said_over(40, -1.0);
+        let goes_after = dived.iter().position(|said| !said).expect("it goes");
+
+        assert!((15..=21).contains(&goes_after), "{goes_after} {scene}");
+        assert!(dived[goes_after..].iter().all(|said| !said), "{dived:?}");
+        assert!(
+            listening.said_over(10, 1.0).iter().all(|said| *said),
+            "{scene}"
+        );
+    }
+}
+
+#[test]
+fn a_line_under_water_is_captioned_to_who_is_under_with_it() {
+    let below = A_VOICE_ON_A_SEA.replace("[0.0, 1.0, -3.0]", "[0.0, -2.0, -3.0]");
+    let mut listening = Listening::to(&below);
+
+    assert!(!listening.said_over(30, 1.0).contains(&true));
+    assert!(listening.said_over(40, -1.0).iter().all(|said| *said));
+}
+
+#[test]
+fn with_no_output_device_a_line_on_the_bank_is_captioned_to_who_dived() {
+    let mut listening = Listening::to(A_VOICE_ON_A_SEA);
+
+    for _ in 0..40 {
+        assert!(listening.is_said_to(-1.0, false));
+    }
 }

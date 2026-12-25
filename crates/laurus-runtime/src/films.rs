@@ -538,7 +538,11 @@ impl Films {
         }
     }
 
-    pub(crate) fn speaking(&self, entities: &Entities) -> Vec<Speaking> {
+    pub(crate) fn speaking(
+        &self,
+        entities: &Entities,
+        decibels_lost: impl Fn(Entity) -> f32,
+    ) -> Vec<Speaking> {
         self.playing
             .iter()
             .filter(|(_, playing)| playing.has_shown)
@@ -551,7 +555,7 @@ impl Films {
                 let heard = match at {
                     Some(at) if !video.fills_the_screen => HeardFrom::At {
                         at,
-                        decibels: video.decibels,
+                        decibels: video.decibels - decibels_lost(*entity),
                     },
                     _ => HeardFrom::Everywhere,
                 };
