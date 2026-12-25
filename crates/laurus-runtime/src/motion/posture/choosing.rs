@@ -301,7 +301,12 @@ impl Posture {
             return self.layer_of(wanted, &chosen);
         }
 
-        let told = choice.paced.strides.last().and_then(|stride| stride.body);
+        let told = choice
+            .paced
+            .strides
+            .last()
+            .or(choice.paced.stride_before)
+            .and_then(|stride| stride.body);
         let asked = asked_of([steering.across, steering.along], Vec3::ZERO);
 
         let body = told.unwrap_or(asked);

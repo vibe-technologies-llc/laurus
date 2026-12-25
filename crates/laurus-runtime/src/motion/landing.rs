@@ -102,6 +102,7 @@ pub struct CarriesItsWalker;
 #[derive(Clone, Copy, Debug, Component)]
 pub struct LeftOff {
     went_until: f64,
+    walks: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -237,29 +238,32 @@ pub(super) fn has_gone_already(world: &mut World, model: Entity, shown_at: f64) 
     left_off.is_some() || is_led(world, model) || is_placed_by_the_host
 }
 
-pub(super) fn who_is_carried(world: &World, model: Entity) -> Entity {
-    let lands_with_it = || {
-        let motion = world.get::<Motion>(model)?;
-        let played = world
-            .get::<Posture>(model)
-            .map_or_else(Vec::new, Posture::clips_of_a_graph);
-
-        let is_landed = world
-            .get::<Children>(model)?
-            .iter()
-            .filter_map(|child| world.get::<Landing>(*child))
-            .any(|landing| {
-                if played.is_empty() {
-                    landing.is_of(&motion.clip)
-                } else {
-                    played.iter().any(|clip| landing.is_of(clip))
-                }
-            });
-
-        is_landed.then(|| who_walks(world, model)).flatten()
+fn is_landed(world: &World, model: Entity) -> bool {
+    let (Some(motion), Some(children)) = (world.get::<Motion>(model), world.get::<Children>(model))
+    else {
+        return false;
     };
+    let played = world
+        .get::<Posture>(model)
+        .map_or_else(Vec::new, Posture::clips_of_a_graph);
 
-    lands_with_it().unwrap_or(model)
+    children
+        .iter()
+        .filter_map(|child| world.get::<Landing>(*child))
+        .any(|landing| {
+            if played.is_empty() {
+                landing.is_of(&motion.clip)
+            } else {
+                played.iter().any(|clip| landing.is_of(clip))
+            }
+        })
+}
+
+pub(super) fn who_is_carried(world: &World, model: Entity) -> Entity {
+    is_landed(world, model)
+        .then(|| who_walks(world, model))
+        .flatten()
+        .unwrap_or(model)
 }
 
 pub(super) fn lets_its_walker_stand(world: &mut World, model: Entity) {
@@ -390,6 +394,19 @@ impl Led<'_> {
                 .body_landed(&stretch.landing, (&as_the_clip_goes, stretch.ends), &place)?;
 
         Some((as_the_clip_goes, landed))
+    }
+
+    fn walked_by_the_next_step(&self, stood: &Standing, now: f64) -> Standing {
+        let lasts = f64::from(self.lasts);
+        let to = now + self.timed.pace * STEP.as_secs_f64();
+
+        let there = self.way.from(stood, now as f32, to.min(lasts) as f32);
+
+        if self.timed.loops && to > lasts {
+            self.way.from(&there, 0.0, (to - lasts) as f32)
+        } else {
+            there
+        }
     }
 
     fn is_too_far(&self, lands: &Lands, stretch: &Stretch, landed: &Standing) -> bool {
@@ -719,6 +736,88 @@ fn is_let_go(world: &mut World, model: Entity, word: Option<&str>) {
     }
 }
 
+fn walks_on(world: &mut World, model: Entity, led: &Led<'_>, before: &Place, now: f64) {
+    let is_alone = world
+        .get::<Posture>(model)
+        .is_some_and(Posture::plays_one_clip_alone);
+    let is_carried = led.way.carried.is_some() && world.get::<Walker>(led.body).is_some();
+
+    if !(is_alone && is_carried) {
+        return;
+    }
+
+    let stood = Standing::default().with(before);
+    let to = led.walked_by_the_next_step(&stood, now);
+
+    let along = ((to.at - stood.at) / STEP.as_secs_f64()).as_vec3();
+    let within = led
+        .above
+        .map_or_else(Standing::default, |above| stands_now(world, above));
+
+    if let Some(mut walking) = world.get_mut::<Walking>(led.body) {
+        walking.wanted = within.turned * along.with_y(0.0);
+    }
+
+    if to.turned != stood.turned
+        && let Some(mut place) = world.get_mut::<Place>(led.body)
+    {
+        let turned = put(before, &to);
+
+        place.bearing = turned.bearing;
+        place.pitch = turned.pitch;
+        place.roll = turned.roll;
+    }
+
+    if led.body != model {
+        world.entity_mut(model).insert(CarriesItsWalker);
+    }
+
+    let went_until = world.resource::<Clock>().steps as f64 + 2.0;
+
+    world.entity_mut(model).insert(LeftOff {
+        went_until,
+        walks: true,
+    });
+}
+
+pub(super) fn walks_by_the_step(world: &World, model: Entity) -> bool {
+    let is_forward_alone = world
+        .get::<Posture>(model)
+        .is_some_and(|posture| posture.plays_one_clip_alone() && posture.goes_forward());
+
+    is_forward_alone && is_landed(world, model)
+}
+
+fn walks_no_farther(world: &mut World, model: Entity) {
+    let now = world.resource::<Clock>().steps as f64;
+    let is_walked_before = world
+        .get::<LeftOff>(model)
+        .is_some_and(|left_off| left_off.walks && left_off.went_until < now + 2.0);
+
+    if !is_walked_before {
+        return;
+    }
+
+    if !world
+        .get::<Posture>(model)
+        .is_some_and(Posture::plays_one_clip_alone)
+    {
+        world.entity_mut(model).remove::<LeftOff>();
+
+        return;
+    }
+
+    if let Some(mut left_off) = world.get_mut::<LeftOff>(model) {
+        left_off.walks = false;
+    }
+
+    let walking = who_walks(world, model).and_then(|walker| world.get_mut::<Walking>(walker));
+
+    if let Some(mut walking) = walking {
+        walking.wanted = Vec3::ZERO;
+    }
+}
+
 fn clips_that_are_over_take_their_landings(world: &mut World) {
     let mut held = world.query::<(Entity, &Landing, &ChildOf)>();
 
@@ -772,6 +871,7 @@ fn is_there_any(world: &mut World) -> bool {
         With<LandsAgain>,
         With<Ushered>,
         With<EasedByALanding>,
+        With<LeftOff>,
     )>;
 
     world
@@ -902,6 +1002,7 @@ fn takes_a_step(world: &mut World, model: Entity, landings: &[(Entity, Landing)]
                 let held = held.clone();
 
                 world.entity_mut(model).insert(held);
+                walks_on(world, model, &led, &before, now);
 
                 return None;
             }
@@ -919,7 +1020,12 @@ fn takes_a_step(world: &mut World, model: Entity, landings: &[(Entity, Landing)]
     let lands = match lands {
         Some(lands) => lands,
         None if is_reached => Lands::at_first(&clip.name, &stood, now as f32),
-        None => return None,
+
+        None => {
+            walks_on(world, model, &led, &before, now);
+
+            return None;
+        }
     };
 
     Some(Leads {
@@ -995,10 +1101,10 @@ fn is_led_on(world: &mut World, leads: Leads, through: bool) {
     if matches!(took.ending, Ending::IsOver) && lands.awaited.is_none() {
         let went_until = world.resource::<Clock>().steps as f64 + 2.0;
 
-        world
-            .entity_mut(model)
-            .remove::<Lands>()
-            .insert(LeftOff { went_until });
+        world.entity_mut(model).remove::<Lands>().insert(LeftOff {
+            went_until,
+            walks: true,
+        });
     } else {
         world.entity_mut(model).insert(lands);
     }
@@ -1016,7 +1122,7 @@ pub fn landings_are_led(world: &mut World) {
     }
 
     let landings = landings_below(world);
-    let mut led = world.query_filtered::<Entity, With<Lands>>();
+    let mut led = world.query_filtered::<Entity, Or<(With<Lands>, With<LeftOff>)>>();
     let mut ushered = world.query_filtered::<Entity, With<Ushered>>();
     let mut eased = world.query_filtered::<Entity, With<EasedByALanding>>();
 
@@ -1038,6 +1144,8 @@ pub fn landings_are_led(world: &mut World) {
         let below = landings.get(&model).map_or(&[][..], Vec::as_slice);
 
         let Some(leads) = takes_a_step(world, model, below) else {
+            walks_no_farther(world, model);
+
             continue;
         };
 

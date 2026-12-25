@@ -29,10 +29,14 @@ paths:
 `wearing.rs` are arithmetic on its result). What plays from frame to frame is `Posture`, in `motion.rs` of `laurus-runtime`.
 
 - **What a `motion` plays is written in the part itself**, so a save comes back to the moment and a script steers it by
-  setting fields. `next` goes on after an end without a script.
+  setting fields. `next` goes on after an end without a script, from that very moment and not from the frame it falls in
+  (`what_follows_a_clip_begins_as_it_ends_at_any_frame_rate`).
 - **Another clip starts at its beginning unless `seconds` was set with it**, fading over those before (`MOST_BLENDED` at
   most). One that does not loop stops at its end and sets `plays` false, which is how a script hears of it; whoever asks
   for the next clip sets `plays` again.
+- **A loop shows its first pose at its very end, backwards its last** (`all_the_way_round`), however the frames' seconds were
+  rounded on the way there: an end missed by no more than their rounding is come to. A clip that goes once is not helped so,
+  or what it carries would be cut short.
 - **Motions go on after `Move` and before `Settle`**, by the frame and not the step, since nothing solid is made of a pose:
   a solid model keeps its rest shape.
 - **An act of a cutscene leads what its clip carries** (`cutscenes.md`): `LedByAnAct` is moved by the cutscene's steps.
@@ -167,18 +171,26 @@ A `space` names the values its gaits are placed over; with no `y` it is a line (
 Ways are asked in a fixed order, children are read sorted by entity and only the frame's seconds are the clock, so a tape
 replays a graph and two frame rates end alike (`a_graph_ends_where_it_would_whatever_the_frame_rate`).
 
-**A clip a step asks for begins with that step**, not with the frame the step falls in (`a_step_asks_for_clips`, `AskedFor`): a
-frame of two steps would else be up to two steps ahead of a short one through all of the blend, and what swings after would
-stray. One asked for between frames begins with the next (`clips_were_asked_for`).
+**What a step writes into a `motion` is obeyed with that step**, not with the frame it falls in: another `clip`, `state` or
+graph, whoever wrote it (`is_sent_elsewhere`, `is_sent`). The figure is led to the step by what it obeyed until then
+(`obeyed`) and is sent on from there, so each step of a long frame may ask for its own. What is written between frames is
+obeyed from the moment last shown (`ways_were_opened`). A figure sent in a step takes no open way in it.
 
 **A way of a graph is taken with the step that opened it** (`a_step_opens_ways`), or with the step an end or a mark falls in,
 at its very moment and by what held before that step (`Foreseen`), so a landing in the step still has its clip. What is
-written between frames is heeded by the next step (`ways_were_opened`). Clips still go by frames: a step only asks, of figures
-whose state has ways out (`Awaits`), whether one is open or due, and leads those alone to itself, `Meanwhile` keeping what
-the frame then need not do again. A `state` a script writes is obeyed by the frame.
+written between frames is heeded by the next step. Clips still go by frames: a step leads to itself only who is sent
+elsewhere, comes to its `next`, or has a way open or due (`Awaits`), `Meanwhile` keeping what the frame then need not do
+again.
+
+**Still by the frame**: `seconds`, `pace` and `plays` written without a clip, `plays` of a `state` and `clip` of a `gait`
+rewritten under a figure, what an `each_frame` script writes, and acts of cutscenes (`Latecomers`).
 
 **What a fade carries is added up over the frame** (`went_fading`): each clip's travel in pieces no longer than a step, each
 at the fade's share in its middle, so no frame rate changes how far a body goes. Without a fade it is taken whole.
+
+**Fades within fades each go on by their own time** (`fades_on`): a newer one neither holds an older one still nor ends it,
+in the pose and in what is carried alike, and what is wholly hidden is dropped
+(`the_older_of_two_fades_goes_on_by_its_own_time`).
 
 A thousand figures with a graph of two states and a space of three gaits take about 1.0 ms of a frame against 0.5 ms
 playing one clip each (`what_a_crowd_with_a_graph_each_costs`).
@@ -318,8 +330,10 @@ A `landing`, a child of the model, bends the way and the turn a clip gives over 
   `METRES_HELD_UP_AT_MOST` of something in the way cut it. The body stays where it is and goes on by itself.
 - **A graph's clip lands as a plain one**: the walker is carried while the graph plays a clip that is landed, and is stood
   still once it plays none (`CarriesItsWalker`), else it would walk on for ever by the last wish.
-- After its last stretch a walker walks on as the clip carries it and may drift from it; what is no walker is led to the
-  end of the clip. Between stretches it goes with the entity it landed on.
+- **Before, between and after its stretches a walker is told its walk by the steps** (`walks_on`), to the clip's very end and
+  no farther, so it stops at one place at any frame rate
+  (`a_walker_stops_at_one_place_after_a_landing_that_ends_early_at_any_frame_rate`). A walker no landing leads, or one whose
+  clips fade or blend, is told it by the frame. What is no walker is led to the end of the clip. Between stretches it goes with the entity it landed on.
 - Only a clip that plays alone is led, plainly or as a state of a graph: not a blend space, a repertoire or one backwards.
 - A save keeps it (`LandsAgain`), holding the body one step until the model is there. The clip goes on meanwhile, which
   is not a place set by another hand: an end come by in that step is landed by the next one. Who joined leads nothing: the host

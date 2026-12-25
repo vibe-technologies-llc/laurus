@@ -9,7 +9,12 @@ use bevy_ecs::{
 use laurus_asset::Gone;
 use laurus_scene::{Clock, Place};
 
-use super::{gone_along, parts::Motion, posture::Posture, turned_about_the_upright};
+use super::{
+    gone_along,
+    parts::Motion,
+    posture::{Posture, SECONDS_AN_END_IS_MISSED_BY_IN_ROUNDING},
+    turned_about_the_upright,
+};
 use crate::game::STEP;
 
 #[derive(Clone, Copy, Debug, Component)]
@@ -69,6 +74,14 @@ pub fn carried(place: &Place, gone: Gone) -> Place {
     }
 }
 
+fn whole_rounds(seconds: f32, lasts: f32, is_backwards: bool) -> f32 {
+    if is_backwards {
+        ((seconds - SECONDS_AN_END_IS_MISSED_BY_IN_ROUNDING) / lasts).ceil() - 1.0
+    } else {
+        ((seconds + SECONDS_AN_END_IS_MISSED_BY_IN_ROUNDING) / lasts).floor()
+    }
+}
+
 pub fn has_acted(world: &World, of: Entity, acted: &Acted<'_>) -> Option<HasActed> {
     let motion = world.get::<Motion>(of)?;
     let rig = world.get::<Posture>(of)?.moves();
@@ -82,7 +95,7 @@ pub fn has_acted(world: &World, of: Entity, acted: &Acted<'_>) -> Option<HasActe
 
     let rounds = |seconds: f32| {
         if acted.loops && lasts > 0.0 {
-            (seconds / lasts).floor()
+            whole_rounds(seconds, lasts, acted.pace < 0.0)
         } else {
             0.0
         }

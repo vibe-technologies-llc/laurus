@@ -796,7 +796,7 @@ pub const WALKS: &str = r#"laurus = "scene"
 version = 1
 
 [entities.arrival]
-cutscene = { plays = true, lasts = 4.9999 }
+cutscene = { plays = true, lasts = 5.0 }
 
 [entities.goes]
 parent = "arrival"

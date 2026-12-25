@@ -4,6 +4,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     mem,
     sync::Arc,
+    time::Duration,
 };
 
 use bevy_ecs::{
@@ -40,6 +41,7 @@ const LEAST_PACE_WITH_A_WAY: f32 = 0.2;
 const LEAST_PACE_KEPT_UP_WITH: f32 = 0.3;
 const A_SUDDEN_CHANGE: f32 = 0.35;
 const THE_SAME_MOMENT_WITHIN: f32 = 0.15;
+const A_STRIDE_ROUNDED: f32 = 1e-3;
 const COSTS_OF_WHAT_IS_RATHER_ENTERED: f32 = -0.25;
 const COSTS_OF_WHAT_IS_SELDOM_ENTERED: f32 = 1.0;
 
@@ -66,9 +68,39 @@ pub(super) const ALONE: Stride = Stride {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Paced<'a> {
     pub strides: &'a [Stride],
+    pub stride_before: Option<&'a Stride>,
     pub each: f32,
     pub ahead: f32,
     pub shown_at: Option<f64>,
+}
+
+impl Paced<'_> {
+    pub fn of_a_part(self, passed: Duration, left: Duration) -> Self {
+        let steps_of = |seconds: Duration| seconds.as_secs_f64() / STEP.as_secs_f64();
+
+        if left.is_zero() {
+            let strides_within = if self.each > 0.0 {
+                ((passed.as_secs_f32() - self.ahead) / self.each + A_STRIDE_ROUNDED) as usize
+            } else {
+                0
+            };
+            let before = self.strides.len().saturating_sub(strides_within);
+
+            return Self {
+                strides: &self.strides[before..],
+                stride_before: self.strides[..before].last().or(self.stride_before),
+                ahead: self.ahead.min(passed.as_secs_f32()),
+                ..self
+            };
+        }
+
+        Self {
+            strides: &[],
+            ahead: 0.0,
+            shown_at: self.shown_at.map(|shown_at| shown_at - steps_of(left)),
+            ..self
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Component)]

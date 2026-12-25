@@ -184,6 +184,52 @@ fn a_clip_goes_round_and_what_grips_a_joint_goes_with_it() {
 }
 
 #[test]
+fn a_loop_shows_its_first_pose_at_its_very_end_and_its_last_one_backwards_at_any_frame_rate() {
+    for (pace, wanted) in [(1.0, 0.0), (-1.0, 1.0)] {
+        for (lasts, clip, rounds) in [(1, "up", 3), (4, "out", 2), (12, "far", 1)] {
+            for frames_a_second in [30, 60, 75, 144] {
+                let mut rig = sliding();
+
+                rig.clips
+                    .push(self::clip("far", 12.0, Vec3::new(0.0, 0.0, 12.0)));
+
+                let ends_at = rig.clips[rig.clip_named(clip).expect("a clip")]
+                    .tracks
+                    .first()
+                    .and_then(|track| match &track.keys {
+                        Keys::Places(places) => places.last().copied(),
+                        _ => None,
+                    })
+                    .expect("where it ends");
+                let (mut game, arm, _) = with_an_arm(Motion {
+                    pace,
+                    seconds: if pace < 0.0 { lasts as f32 } else { 0.0 },
+                    ..playing(clip)
+                });
+
+                game.world
+                    .resource_mut::<Rigs>()
+                    .keep(FILE, &mut Arc::new(rig));
+                game.advance(Duration::ZERO);
+
+                for round in 1..=rounds {
+                    for _ in 0..lasts * frames_a_second {
+                        game.advance(Duration::from_secs(1) / frames_a_second);
+                    }
+
+                    let found = hand(&game, arm);
+
+                    assert!(
+                        is_near(found, Vec3::from(ends_at) * wanted),
+                        "{clip} at {pace} and {frames_a_second} after {round}: {found}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_clip_played_once_stops_at_its_end_and_one_played_backwards_at_its_beginning() {
     let (mut game, arm, _) = with_an_arm(Motion {
         loops: false,

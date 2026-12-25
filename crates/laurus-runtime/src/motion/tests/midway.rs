@@ -185,6 +185,36 @@ fn a_game_saved_while_a_way_fades_comes_back_fading_as_it_would_have() {
 }
 
 #[test]
+fn a_game_saved_while_a_fade_goes_on_within_a_fade_comes_back_with_both_as_they_were() {
+    let text = format!(
+        r#"{}
+[entities.sinks]
+parent = "arm"
+state = {{ of = "arm", name = "sinks", plays = "out" }}
+
+[entities.goes-down]
+parent = "arm"
+way = {{ of = "arm", from = "rises", to = "sinks", when = "lift", over = 0.6, fades = true }}
+"#,
+        arm("over = 0.5, fades = true", "")
+    );
+
+    goes_on_as_if_it_had_never_been_saved(&text, |game| {
+        for frames in [20, 12] {
+            played(game, frames);
+            lifted(game);
+        }
+
+        played(game, 6);
+
+        let arm = entity(game, "arm");
+        let shares = game.world.get::<Posture>(arm).expect("a posture").shares();
+
+        assert_eq!(shares.len(), 3, "{shares:?}");
+    });
+}
+
+#[test]
 fn a_game_saved_while_a_clip_played_over_fades_in_comes_back_at_the_fade_it_had() {
     let text = arm("over = 0.0", "script.file = \"wave.rhai\"");
 

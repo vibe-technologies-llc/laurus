@@ -193,6 +193,50 @@ impl Posture {
                 .is_some_and(|top| top.clip == motion.clip && !top.state.is_empty())
     }
 
+    pub(in crate::motion) fn plays_one_clip_alone(&self) -> bool {
+        matches!(&self.layers[..], [alone] if alone.spread.len() == 1 && alone.matched.is_none())
+    }
+
+    pub(in crate::motion) fn goes_forward(&self) -> bool {
+        self.layers.last().is_some_and(|top| top.pace > 0.0)
+    }
+
+    pub(in crate::motion) fn rests(&self) -> bool {
+        self.layers.last().is_some_and(Layer::rests_at_its_end)
+    }
+
+    pub(in crate::motion) const fn obeyed(&self) -> &Motion {
+        &self.obeyed
+    }
+
+    pub(in crate::motion) fn is_sent_elsewhere(&self, motion: &Motion) -> bool {
+        self.followed_at.is_some()
+            && !self.is_limp()
+            && !self.layers.is_empty()
+            && motion.clips_of == self.obeyed.clips_of
+            && (motion.clip != self.obeyed.clip || motion.state != self.obeyed.state)
+    }
+
+    pub(in crate::motion) fn is_followed_by_another_before(
+        &self,
+        motion: &Motion,
+        step: f64,
+    ) -> bool {
+        self.followed_at.is_some()
+            && !self.is_limp()
+            && self
+                .until_its_end(motion)
+                .is_some_and(|until_its_end| until_its_end <= self.until(step))
+    }
+
+    pub(in crate::motion) fn looks_as_it_is_sent(&self, motion: &Motion) -> Looks {
+        if self.is_led_through(motion) {
+            Looks::AtWhatEndsAlone
+        } else {
+            Looks::AsItBegins
+        }
+    }
+
     pub(in crate::motion) fn awaits_something(&self, motion: &Motion) -> bool {
         let Awaits {
             open,
@@ -218,7 +262,7 @@ impl Posture {
             motion,
             walked: OnceCell::new(),
         };
-        let rests = !self.is_matched() && self.layers.last().is_some_and(Layer::rests_at_its_end);
+        let rests = !self.is_matched() && self.rests();
         let at_its_end = self.awaits.at_its_end.iter().filter(|_| rests);
 
         self.awaits
@@ -270,7 +314,7 @@ impl Posture {
             .map_or(step, |followed_at| followed_at.max(step))
     }
 
-    fn until(&self, step: f64) -> Duration {
+    pub(in crate::motion) fn until(&self, step: f64) -> Duration {
         let steps = self
             .followed_at
             .map_or(0.0, |followed_at| (step - followed_at).max(0.0));
@@ -317,6 +361,7 @@ impl Posture {
         &mut self,
         motion: &Motion,
         [along, across]: [f32; 2],
+        passed: Duration,
         looks: Looks,
         below: &Below<'_>,
         paced: Paced<'_>,
@@ -327,13 +372,6 @@ impl Posture {
             ..motion.clone()
         };
         let to = paced.shown_at.unwrap_or_default();
-        let passed = match looks {
-            Looks::AtWhatEndsAlone => {
-                self.until(to) + Duration::from_secs_f32(SECONDS_THAT_ARE_ROUNDING)
-            }
-
-            Looks::AsItBegins | Looks::AsAStepEnds => self.until(to),
-        };
         let mut meanwhile = self.meanwhile.take().unwrap_or_else(|| {
             self.goes_on_from_a_frame();
 
@@ -341,7 +379,8 @@ impl Posture {
         });
 
         let strides = paced.strides.len();
-        let (moved, followed, _) = self.goes_on(&steered, Passing::By(passed), looks, below, paced);
+        let (moved, followed, _) =
+            self.goes_through(&steered, Passing::By(passed), looks, below, paced);
 
         meanwhile.passed += passed;
         meanwhile.went = meanwhile.went.then(followed.went);
@@ -354,6 +393,8 @@ impl Posture {
             across: motion.across,
             ..moved
         };
+
+        self.has_obeyed(&moved);
 
         (moved, followed.fired)
     }

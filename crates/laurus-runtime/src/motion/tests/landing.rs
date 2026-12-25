@@ -998,6 +998,66 @@ fn a_landing_that_ends_early_is_told_once_and_the_body_stops_as_near_whoever_pla
 }
 
 #[test]
+fn a_walker_stops_at_one_place_after_a_landing_that_ends_early_at_any_frame_rate() {
+    let graphs: [&[&str]; 3] = [
+        &[],
+        &[A_VAULT_AS_A_STATE],
+        &[A_VAULT_AS_A_STATE, LEFT_AT_ITS_END],
+    ];
+
+    for ends in [1.2, 1.3, 1.4, 1.45] {
+        for parts in graphs {
+            let stopped = RATES.map(|rate| {
+                let parts = scene_of(A_WALKER, parts, ends);
+                let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+                let (mut game, _) = begun(&parts);
+
+                plays_until(&mut game, rate, 2.5);
+
+                body(&game)
+            });
+
+            for (stands, rate) in stopped.iter().zip(RATES) {
+                assert!(
+                    stands.at.distance(stopped[0].at) < A_MILLIMETRE,
+                    "{ends} {rate:?}: {} and {}",
+                    stands.at,
+                    stopped[0].at
+                );
+
+                is_turned_to(stands, bearing(&stopped[0]));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_game_saved_as_a_walker_walks_on_from_its_landing_stops_where_it_would_have() {
+    for parts in [&[][..], &[A_VAULT_AS_A_STATE, LEFT_AT_ITS_END]] {
+        let parts = scene_of(A_WALKER, parts, 1.2);
+        let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+        let (mut whole, _) = begun(&parts);
+
+        plays_until(&mut whole, Rate::Even(60), 3.0);
+
+        for steps in [70, 74, 80, 88, 89, 90, 91, 95] {
+            let (mut game, scene) = begun(&parts);
+
+            plays_until(&mut game, Rate::Even(60), f64::from(steps) / 60.0);
+
+            let section = saved(&mut game, &scene);
+            let mut back = loaded_into(made(), &section, &scene);
+
+            on(&mut back, 100);
+
+            let apart = body(&back).at.distance(body(&whole).at);
+
+            assert!(apart < 0.02, "{steps} {}: {apart}", parts.len());
+        }
+    }
+}
+
+#[test]
 fn a_landing_cut_by_a_way_is_told_cut_once_and_the_body_stops() {
     for figure in [A_WALKER, A_MODEL] {
         for rate in RATES {
