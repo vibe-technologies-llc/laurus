@@ -549,7 +549,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A flipbook that says when it is done** (`2d.md`): clips of a model have marks, and a cutscene calls `ends`; one of pictures does neither, so scripts ask every frame which picture is shown.
 - [M] **Tiles turned and mirrored in a cell** (`2d.md`): a cell names a tile and no more, so a sheet carries every corner four times.
 - [S] **A sprite that faces the eye in a world of three dimensions** (`2d.md`): upright or wholly, for figures and signs of pictures.
-- [M] **Files of Aseprite** (`2d.md`): a sheet is an even grid and its clips are typed. Left: `.aseprite` read as it is saved, its layers laid together, its frames, tags, times and pivots taken as a sheet with clips, followed as it changes, with a target for broken input; and loose sheets
-  cut along what is empty.
+- [S] **Loose sheets cut along what is empty** (`2d.md`): a sheet is an even grid, or a file of Aseprite. Left: a picture whose frames lie anywhere in it, found by what is clear between them, each with a rectangle of its own.
+- [S] **Pivots of Aseprite's slices** (`2d.md`): the slices of a file are not read. Left: a pivot a frame, as a field a sprite has, heeded by picking, solids and pieces.
 - [M] **Pixels of one size** (`2d.md`): `nearest` keeps texels square and the scene is drawn at the screen's size, so what is turned or scaled is not on the grid of the rest. Left: a height in pixels a scene is drawn at and enlarged from by whole numbers, a view that glides
   without shaking what it follows, first by raster.
