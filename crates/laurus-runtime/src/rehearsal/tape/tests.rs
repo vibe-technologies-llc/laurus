@@ -1,6 +1,10 @@
+use laurus_input::Player;
+use laurus_scene::Id;
+
 use super::{Heard, Tape, Unplayable};
 use crate::{
     game::{Bound, Game},
+    interface::Gesture,
     talkover::SPEAKS,
 };
 
@@ -14,6 +18,10 @@ moments = [
     { at = 14, lets_go = ["leap"] },
 ]
 "#;
+
+fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
 
 fn read(text: &str) -> Result<Tape, Unplayable> {
     Tape::in_text(&format!("laurus = \"tape\"\nversion = 1\n{text}")).expect("a tape")
@@ -74,4 +82,52 @@ fn a_tape_that_makes_no_sense_is_refused_and_says_what_of_it_does_not() {
 
     assert!(Tape::in_text("laurus = \"tape\"\nversion = 2\nsteps = 1").is_err());
     assert!(Tape::in_text("laurus = \"scene\"\nversion = 1\nsteps = 1").is_err());
+}
+
+#[test]
+fn what_was_picked_of_a_story_is_written_by_hand_and_read_as_it_was_written() {
+    let tape = read(
+        "steps = 3\nmoments = [{ at = 1, does = [{ goes_on = \"talk\" }, { answers = [\"talk\", \"pays\"] }, { answers = [\"talk\", \"helps\", 2] }] }]",
+    )
+    .expect("one that makes sense");
+
+    assert_eq!(
+        tape.moments[&1].does,
+        [
+            Gesture::GoesOn(id("talk")),
+            Gesture::Answers {
+                story: id("talk"),
+                answer: id("pays"),
+                by: None,
+            },
+            Gesture::Answers {
+                story: id("talk"),
+                answer: id("helps"),
+                by: Player::numbered(2),
+            },
+        ]
+    );
+    assert_eq!(
+        Tape::in_text(&tape.written()).expect("a tape").as_ref(),
+        Ok(&tape)
+    );
+
+    for does in [
+        "{ goes_on = 3 }",
+        "{ goes_on = \"Not An Id\" }",
+        "{ answers = \"talk\" }",
+        "{ answers = [\"talk\"] }",
+        "{ answers = [\"talk\", \"pays\", 0] }",
+        "{ answers = [\"talk\", \"pays\", 900] }",
+        "{ answers = [\"talk\", \"pays\", 2, 3] }",
+        "{ answers = [\"talk\", \"\"] }",
+    ] {
+        assert_eq!(
+            read(&format!(
+                "steps = 1\nmoments = [{{ at = 0, does = [{does}] }}]"
+            )),
+            Err(Unplayable::Moment(1)),
+            "{does}"
+        );
+    }
 }

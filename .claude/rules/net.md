@@ -293,7 +293,7 @@ What a joiner holds plays on the host as a pad under a number, so same-screen sc
 - Each step (`Stepped`: actions by name `FromAfar`, `Does` `Wish`, `Levers` or `Flight`, `Gets`, landing, skip) is sent with the
   last six on `Sequenced`, so five losses cost nothing.
 - **Once-only steps are resent until answered** (`must_be_heard`, `steps_answered`, at most `MOST_TOLD_UNTIL_HEARD`), taken
-  first, keeping order. Names over `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told.
+  first, keeping order. A story's answer is one (`Answered`, `story.md`), only the newest at a time. Names over `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told.
 - The host takes one a step in order (`Queued`), two buffered, two at once only to catch up: faster senders go no faster.
 - `seat_one_from_afar` gives the lowest free number up to the game's ask, never a host player's. Past the most they watch and get
   one by a later press. Held inputs wait for release; `plays_as`.

@@ -127,13 +127,52 @@ fn a_fault_of_who_joined() {
 }
 "#;
 
+const ASKS: &str = r#"laurus = "story"
+version = 1
+begins = "asks"
+
+[nodes.asks]
+is = "question"
+says = "Which way?"
+answers = [{ id = "left", says = "Left." }, { id = "right", says = "Right." }]
+"#;
+
+const ASKED: &str = r#"
+[entities.talk]
+story = { file = "asks.toml", chosen_by = "anyone", plays = true }
+"#;
+
+const ANSWERS: &str = r#"
+fn who_joins_answers_the_question_by_their_own_keys() {
+    asks_for_players(2);
+
+    let friend = joins();
+    let talk = find("talk");
+
+    as_player(friend) {
+        wait(0.5);
+        tap("go-down");
+        tap("go-down");
+        tap("choose");
+    }
+
+    wait_until(!story_plays(talk), 2.0);
+    claim_equal(story_answered_by(talk), 2);
+}
+"#;
+
 fn rehearsed(case: &str) -> Vec<Rehearsed> {
+    rehearsed_in(YARD, case)
+}
+
+fn rehearsed_in(yard: &str, case: &str) -> Vec<Rehearsed> {
     let project = Scratch::with_a_scene();
 
     for (file, text) in [
         ("project.toml", PROJECT),
-        ("yard.toml", YARD),
+        ("yard.toml", yard),
         ("told.rhai", TOLD),
+        ("asks.toml", ASKS),
         ("tests/company.rhai", case),
     ] {
         let path = project.path(file);
@@ -192,6 +231,20 @@ fn a_fault_in_the_game_of_who_joined_says_whose() {
 
     assert!(
         matches!(all[0].fell, Some(Fell::OfAJoiner { number: 1, .. })),
+        "{:?}",
+        said(&all)
+    );
+}
+
+#[test]
+fn who_joins_answers_a_story_by_the_presses_they_have() {
+    let without_buttons = YARD
+        .split_once("[entities.button]")
+        .map_or(YARD, |(yard, _)| yard);
+    let all = rehearsed_in(&format!("{without_buttons}{ASKED}"), ANSWERS);
+
+    assert!(
+        all.iter().all(|case| case.fell.is_none()),
         "{:?}",
         said(&all)
     );

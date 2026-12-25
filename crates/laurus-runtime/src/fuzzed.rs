@@ -39,7 +39,7 @@ use crate::{
         following::Follower,
         going::{Goes as HostGoes, arrived_read, arrived_written},
         greeting::Greeting,
-        input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
+        input::{self, Answered, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
         jolted::{ToldJolt, jolts_read, jolts_written},
         limbs::{Lies, LiesLimp, limbs_read, limbs_written},
         moves::{Bearing, Gone, Move, Moves, Roped},
@@ -1541,6 +1541,11 @@ fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
             Stepped {
                 lands: Some(DVec3::new(9.0, 0.5, 1.0e7)),
                 skips: Some(4),
+                answers: Some(Answered {
+                    story: Id::new("yard/talk").expect("an id"),
+                    question: 3,
+                    answer: Id::new("pays").expect("an id"),
+                }),
                 ..step(7, &Holds::new(), Does::Walks(runs))
             },
         ],

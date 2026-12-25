@@ -17,9 +17,13 @@ use laurus_scene::{
 use super::{
     files::StoryFiles,
     going::{follows_the_host, playing, story_of, words_of},
-    parts::{IN_A_BOX, IN_SUBTITLES, Story},
+    parts::{BY_ANYONE, IN_A_BOX, IN_SUBTITLES, Story},
 };
-use crate::{cutscenes::SaidIn, interface::Wishes, net::files::FilesPlayed};
+use crate::{
+    cutscenes::SaidIn,
+    interface::Wishes,
+    net::{Net, files::FilesPlayed},
+};
 
 const GO_ON: &str = "engine.stories.go-on";
 const LOCKED: &str = "engine.stories.locked";
@@ -49,6 +53,7 @@ pub enum Chooses {
 #[derive(Clone, Debug, PartialEq, Eq, Component)]
 pub struct Pressed {
     pub story: Entity,
+    pub question: u32,
     pub chooses: Chooses,
 }
 
@@ -69,13 +74,14 @@ pub(super) struct Offer {
 struct Shows {
     story: Entity,
     line: u32,
+    question: u32,
     is_in_a_box: bool,
     name: Worded,
     words: Worded,
     portrait: String,
     answers: Vec<Offer>,
     waits: bool,
-    is_chosen_here: bool,
+    is_answered_here: bool,
 }
 
 #[derive(Default, Resource)]
@@ -187,22 +193,29 @@ pub(super) fn who_speaks(world: &mut World, story: &Story, spoken: &Spoken) -> (
         .unwrap_or_else(|| (Worded::of("", who.as_str()), String::new()))
 }
 
+fn plays_here(world: &World) -> bool {
+    world
+        .get_resource::<Net>()
+        .is_some_and(|net| net.plays_as().is_some())
+}
+
 fn shows(world: &mut World, story: Entity, said: &Story) -> Option<Shows> {
     let (spoken, waits) = spoken_now(world, said)?;
     let (name, portrait) = who_speaks(world, said, &spoken);
     let answers = answers_now(world, said);
-    let is_chosen_here = !follows_the_host(world);
+    let is_the_host = !follows_the_host(world);
 
     let shows = Shows {
         story,
         line: said.line,
+        question: said.questions,
         is_in_a_box: said.shown_as == IN_A_BOX,
         name,
         words: Worded::of(&spoken.key, &spoken.says),
         portrait,
-        waits: waits && answers.is_empty() && is_chosen_here,
+        waits: waits && answers.is_empty() && is_the_host,
         answers,
-        is_chosen_here,
+        is_answered_here: is_the_host || said.chosen_by == BY_ANYONE && plays_here(world),
     };
 
     (shows.is_in_a_box || shows.waits || !shows.answers.is_empty()).then_some(shows)
@@ -409,9 +422,10 @@ impl Laying<'_> {
                 self.button(
                     list,
                     (offer.words.sized(TYPE, INK), "left"),
-                    shows.is_chosen_here,
+                    shows.is_answered_here,
                     Pressed {
                         story: shows.story,
+                        question: shows.question,
                         chooses: Chooses::Answer(offer.id.clone()),
                     },
                 );
@@ -425,6 +439,7 @@ impl Laying<'_> {
                 true,
                 Pressed {
                     story: shows.story,
+                    question: shows.question,
                     chooses: Chooses::ToGoOn,
                 },
             )

@@ -10,6 +10,7 @@ use super::{
 };
 use crate::cutscenes::Over;
 
+const BY_A_SCRIPT: u32 = 0;
 const STORY: (&str, Takes) = ("story", Takes::Entity);
 const REFUSES: &[Refuses] = &[Refuses::Gone, Refuses::Without];
 const WHERE_IT_STANDS: &[&str] = &[
@@ -97,14 +98,32 @@ pub const VERBS: &[Verb] = &[
         does: |world, call| {
             let answer = call.text(1)?.to_owned();
 
-            changed(world, call, &["answered"], |story| {
+            changed(world, call, &["answered", "answered_by"], |story| {
                 let is_open = story.plays && story.offered().any(|offer| offer == answer);
 
                 if is_open {
                     story.answered = answer;
+                    story.answered_by = BY_A_SCRIPT;
                 }
 
                 Said::Flag(is_open)
+            })
+        },
+    },
+    Verb {
+        name: "story_answered_by",
+        takes: &[STORY],
+        gives: Gives::OrNothing(&Gives::Count),
+        refuses: REFUSES,
+        says: "The number of the player who gave a story its last answer, 1 being whoever plays at the host's screen. () where a script gave it or none has been given.",
+        example: "let talk = make();\n\ntalk.story = #{ file: \"talk.toml\" };\n\nif story_answered_by(talk) == () {\n    print(\"nobody has answered\");\n}",
+        does: |world, call| {
+            let by = the_story(world, call)?.answered_by;
+
+            Ok(if by == BY_A_SCRIPT {
+                Said::Nothing
+            } else {
+                Said::Count(by.into())
             })
         },
     },

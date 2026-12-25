@@ -2,11 +2,13 @@ use std::mem;
 
 use bevy_ecs::{entity::Entity, resource::Resource, world::World};
 use laurus_core::Asks;
+use laurus_input::Player;
 use laurus_interface::{Field, Interface, Stroke, Taken, Toward, in_lines};
 use laurus_platform::{Key, Modifiers};
 use laurus_scene::{Id, Known};
 
 use super::strokes::stroke_of;
+use crate::stories::{Chooses, Picked, Pressed};
 
 pub const LONGEST_SAID: usize = 4096;
 pub const MOST_GESTURES_IN_A_MOMENT: usize = 64;
@@ -16,7 +18,16 @@ pub enum Gesture {
     Presses(Id),
     Says(String),
     Strikes(String),
-    TakesBack { before: usize, after: usize },
+    TakesBack {
+        before: usize,
+        after: usize,
+    },
+    Answers {
+        story: Id,
+        answer: Id,
+        by: Option<Player>,
+    },
+    GoesOn(Id),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -100,7 +111,26 @@ impl Gesture {
                 before: *before,
                 after: *after,
             }),
+            Self::Answers { .. } | Self::GoesOn(_) => None,
         }
+    }
+
+    pub(crate) fn picks(&self) -> Option<Picked> {
+        let (story, chooses, by) = match self {
+            Self::Answers { story, answer, by } => (story, Chooses::Answer(answer.clone()), *by),
+            Self::GoesOn(story) => (story, Chooses::ToGoOn, None),
+
+            Self::Presses(_) | Self::Says(_) | Self::Strikes(_) | Self::TakesBack { .. } => {
+                return None;
+            }
+        };
+
+        Some(Picked {
+            story: story.clone(),
+            chooses,
+            by,
+            question: None,
+        })
     }
 }
 
@@ -132,7 +162,32 @@ pub(crate) fn notes_a_press(world: &mut World, of: Entity) {
         world
             .get_resource_or_init::<Gestures>()
             .notes(Gesture::Presses(id));
+    } else {
+        notes_a_press_of_a_story(world, of);
     }
+}
+
+pub(crate) fn notes_a_press_of_a_story(world: &mut World, of: Entity) {
+    let Some(Pressed { story, chooses, .. }) = world.get::<Pressed>(of).cloned() else {
+        return;
+    };
+
+    if let Some(story) = world.get::<Id>(story).cloned() {
+        notes_a_pick(world, story, &chooses, None);
+    }
+}
+
+pub(crate) fn notes_a_pick(world: &mut World, story: Id, chooses: &Chooses, by: Option<Player>) {
+    let gesture = match chooses {
+        Chooses::ToGoOn => Gesture::GoesOn(story),
+        Chooses::Answer(answer) => Gesture::Answers {
+            story,
+            answer: answer.clone(),
+            by,
+        },
+    };
+
+    world.get_resource_or_init::<Gestures>().notes(gesture);
 }
 
 pub(crate) fn notes_a_stroke(world: &mut World, interface: &Interface, stroke: &Stroke) {

@@ -1,11 +1,11 @@
 use glam::{DVec3, Vec3};
 use laurus_input::{FromAfar, Player, Word};
 use laurus_physics::Hands;
-use laurus_scene::Unpacking;
+use laurus_scene::{Id, Packs, Unpacking};
 
 use super::{
-    Does, FARTHEST, Flight, Garbled, Gets, Holds, Levers, Looks, MOST_ACTIONS, MOST_STEPS_TOLD,
-    ROOM, Stepped, Wish, read, seat_read, seat_written, written,
+    Answered, Does, FARTHEST, Flight, Garbled, Gets, Holds, Levers, Looks, MOST_ACTIONS,
+    MOST_STEPS_TOLD, ROOM, Stepped, Wish, read, seat_read, seat_written, written,
 };
 
 const SHORT: Garbled = Garbled::Unpacking(Unpacking::Short);
@@ -355,4 +355,82 @@ fn a_seat_is_read_back_and_one_that_is_no_player_is_refused() {
         seat_read(&[1, 1]),
         Err(Garbled::Unpacking(Unpacking::Trailing { bytes: 1 }))
     );
+}
+
+fn answering(number: u32, question: u32) -> Stepped {
+    Stepped {
+        answers: Some(Answered {
+            story: Id::new("yard/talk").expect("an id"),
+            question,
+            answer: Id::new("pays").expect("an id"),
+        }),
+        ..step(number, Holds::new(), Does::Nothing)
+    }
+}
+
+fn packed(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::new();
+
+    bytes.pack_text(text);
+    bytes
+}
+
+fn swapped(bytes: &[u8], old: &[u8], new: &[u8]) -> Vec<u8> {
+    let at = bytes
+        .windows(old.len())
+        .position(|part| part == old)
+        .expect("it is there");
+
+    [&bytes[..at], new, &bytes[at + old.len()..]].concat()
+}
+
+#[test]
+fn an_answer_is_read_as_written_is_told_till_heard_and_one_that_is_no_answer_is_refused() {
+    let nothing = |number| step(number, Holds::new(), Does::Nothing);
+    let told: Vec<Stepped> = std::iter::once(answering(3, 70_000))
+        .chain((60..66).map(nothing))
+        .collect();
+    let bytes = written(&[answering(1, 1)]).bytes;
+
+    let too_many = [answering(1, 1), answering(2, 2)];
+
+    assert_eq!(read(&written(&told).bytes), Ok(told));
+    assert_eq!(read(&written(&too_many).bytes), Err(Garbled::Twice));
+    assert_eq!(
+        read(&swapped(&bytes, b"yard/talk", b"yard talk")),
+        Err(Garbled::NotAnId)
+    );
+    assert!(read(&bytes[..bytes.len() - 2]).is_err());
+    assert_eq!(
+        read(&swapped(&bytes, &packed("pays"), &packed(&"a".repeat(256)))),
+        Err(Garbled::NotAnId)
+    );
+}
+
+#[test]
+fn an_answer_with_the_longest_ids_leaves_room_for_the_step_it_is_in() {
+    let long = Id::new(&"a".repeat(255)).expect("an id");
+    let held: Vec<(String, FromAfar)> = (0..MOST_ACTIONS)
+        .map(|number| (format!("action-{number}"), hop(true, 1, [1.0, 1.0])))
+        .collect();
+    let holds: Holds = held
+        .iter()
+        .map(|(name, from)| (Word::from(name.clone()), *from))
+        .collect();
+
+    let answered = Stepped {
+        answers: Some(Answered {
+            story: long.clone(),
+            question: u32::MAX,
+            answer: long,
+        }),
+        ..step(1, holds, Does::Nothing)
+    };
+
+    let message = written(&[answered]);
+    let read_back = read(&message.bytes).expect("what was written");
+
+    assert!(message.bytes.len() <= ROOM);
+    assert!(message.left_out > 0);
+    assert!(read_back[0].answers.is_some());
 }

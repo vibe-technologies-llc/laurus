@@ -62,14 +62,16 @@ answers = [{ id = "pays", says = "Here is a coin.", when = "coins >= 1", to = "t
 
 ## The part
 
-`story`: `file`, `plays`, `shown_as`, `skips`, `holds`; the rest is where it stands (`now`, `node`, `enters`, `line`,
-`seconds`, `offers`, `answered`, `asked`).
+`story`: `file`, `plays`, `shown_as`, `skips`, `holds`, `chosen_by`; the rest is where it stands (`now`, `node`, `enters`,
+`line`, `seconds`, `offers`, `questions`, `answered`, `answered_by`, `asked`).
 
 - **Where it stands is plain fields**, so saves, undo, the inspector, joiners and tapes need nothing of their own. The shown
   panels (`ShownOfAStory`) are worked out from them and kept out of saves.
 - `plays` turned off pauses it; ended, it is put back and `ends` is called. `stop_story` puts it back too.
 - An answer is a field its next step reads, whoever gives it: a press, a reader, a script. One not in `offers` is not taken.
   `offers` is settled as the node is come into, so an answer does not vanish under a finger.
+- `questions` counts the questions come into, never set back, so an answer is taken for the one it was given to.
+- `answered_by` is the player's number, 0 where a script gave it; `story_answered_by` tells it.
 
 ## Locked, given once, by chance
 
@@ -107,15 +109,20 @@ answers = [{ id = "pays", says = "Here is a coin.", when = "coins >= 1", to = "t
   **`nothing`** leaves it to a script (`story_line`, `story_answers`). One story at a time is laid out, the first by id.
 - The go-on button is stood on as it comes (`Wishes::asks`); **answers are not**, or a press meant for the line before would
   give the first.
-- It `speaks_up` to a screen reader, whose presses reach these id-less buttons by `Wishes` and are not on a tape.
+- It `speaks_up` to a screen reader, whose presses reach these id-less buttons by `Wishes`. A reader's or a pointer's pick is on
+  a tape by story and answer (`notes_a_pick`, `Picks`); keys and pads are there as actions already.
 - A voice is heard from the entity whose id is the speaker's, else everywhere, in the person's `group`. One left by hand is
   cut; one that went on by itself rings out. After a load it is sent to its middle (`SentTo`). A `.vtt` beside it is left out.
 
 ## Played by several
 
-- **The host decides.** Joiners see lines and answers and choose nothing; the fields reach them as any part's.
-- **With nobody at the host's screen** (`AtTheScreen`) lines go on by themselves and a question waits for a script's
-  `answer_story`.
+- **The host decides.** Joiners see lines and answers; the fields reach them as any part's. With `chosen_by = "anyone"` a
+  joiner who has a seat chooses answers, and never goes on or skips.
+- What a joiner sends (`Answered`: story, question number, answer) goes with their once-only steps. The host takes it only if
+  the story plays, stands on that question, says `anyone`, offers it and has no answer yet, so its own press comes first and
+  else the first to arrive; else it is dropped in silence. A taken one is on the host's tape with its player.
+- **With nobody at the host's screen** (`AtTheScreen`) lines go on by themselves and a question waits for whoever may answer:
+  a script's `answer_story`, or a joiner with `anyone`.
 - Stories and casts are among the files compared (`Holds`, `net.md`).
 
 ## In the editor

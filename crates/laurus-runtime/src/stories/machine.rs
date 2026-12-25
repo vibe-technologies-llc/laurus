@@ -16,6 +16,7 @@ pub struct Stand {
     pub line: usize,
     pub seconds: f64,
     pub offers: Vec<Id>,
+    pub questions: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -142,6 +143,8 @@ impl Stand {
                 if self.offers.is_empty() {
                     Turn::To(to.clone())
                 } else {
+                    self.questions = self.questions.wrapping_add(1);
+
                     Turn::Stays
                 }
             }

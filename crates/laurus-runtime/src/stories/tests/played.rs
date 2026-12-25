@@ -1,9 +1,12 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, query::With, world::Mut};
-use laurus_core::{Asking, Asks};
+use laurus_core::{Asking, Asks, ReadId};
+use laurus_input::Player;
 use laurus_interface::{Interface, Panel, Speech, Words};
-use laurus_platform::{Event, Key, Press, Size};
+use laurus_platform::{
+    Button as PointerButton, Event, Key, Lean, PadButton, PadId, Position, Press, Side, Size,
+};
 use laurus_render::Area;
 use laurus_scene::{
     CastFile, Clock, Id, Known, Place, Registry, Scene, StoryFile, story::MOST_LINES,
@@ -12,17 +15,19 @@ use laurus_script::{Faults, Said, Scripts, script_keeps_the};
 use toml::Table;
 
 use crate::{
+    Wound,
     course::Kept,
     cutscenes::Cutscene,
     game::{Bound, Game},
-    interface::Wishes,
+    interface::{Gesture, Wishes},
     person::{ON_FOOT, Person},
     reading::is_asked_of,
     regions::with_the_regions,
+    rehearsal::tape::Tape,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
     sound::{SentTo, Sound, VOICES},
     stories::{
-        Story, StoryFiles, VoiceOfAStory, heard_as_it_stands, lines_said,
+        Picked, Picks, Story, StoryFiles, VoiceOfAStory, heard_as_it_stands, lines_said,
         shown::{Chooses, Pressed, is_shown_as_it_stands},
     },
 };
@@ -250,7 +255,7 @@ pub fn changes(game: &mut Game, change: impl FnOnce(&mut Story)) {
     change(&mut story);
 }
 
-fn steps(game: &mut Game, steps: u64) {
+pub fn steps(game: &mut Game, steps: u64) {
     for _ in 0..steps {
         game.advance(A_SIXTIETH);
     }
@@ -303,7 +308,7 @@ pub fn buttons(game: &mut Game) -> Vec<(Entity, Pressed)> {
         .collect()
 }
 
-fn button(game: &mut Game, chooses: &Chooses) -> Entity {
+pub fn button(game: &mut Game, chooses: &Chooses) -> Entity {
     buttons(game)
         .into_iter()
         .find(|(_, pressed)| pressed.chooses == *chooses)
@@ -369,6 +374,7 @@ fn a_talk_is_played_with_its_question_its_condition_what_it_sets_and_its_cutscen
         *story(&game),
         Story {
             file: "talk.toml".to_owned(),
+            questions: 1,
             ..Story::default()
         }
     );
@@ -1013,4 +1019,341 @@ fn an_answer_given_once_stays_given_when_the_story_is_begun_anew_or_the_game_is_
     comes_to_what_is_locked(&mut back);
 
     assert_eq!(story(&back).offers, "stay");
+}
+
+fn a_reader_chooses(game: &mut Game, chooses: &Chooses) {
+    let of = ReadId(button(game, chooses).to_bits());
+
+    is_asked_of(
+        &mut game.world,
+        Asking {
+            of,
+            what: Asks::ChoosesIt,
+        },
+    );
+}
+
+fn taped(game: &mut Game) -> Tape {
+    let recorded = game.recorded();
+
+    Tape::of(&recorded, &game.world.resource::<Bound>().0)
+}
+
+fn picks_on(tape: &Tape) -> Vec<Gesture> {
+    tape.moments
+        .values()
+        .flat_map(|moment| &moment.does)
+        .filter(|gesture| matches!(gesture, Gesture::Answers { .. } | Gesture::GoesOn(_)))
+        .cloned()
+        .collect()
+}
+
+fn where_it_ends(game: &mut Game) -> (Story, Kept, [f64; 3]) {
+    let crate_at = game
+        .world
+        .get::<Place>(entity(game, "crate"))
+        .expect("a place")
+        .at;
+
+    (
+        story(game).clone(),
+        game.world.resource::<Kept>().clone(),
+        crate_at,
+    )
+}
+
+fn replayed(tape: &Tape) -> (Story, Kept, [f64; 3]) {
+    let mut game = begun(A_ROOM);
+    let mut wound = Wound::of(tape.clone());
+
+    changes(&mut game, |story| story.plays = true);
+
+    for step in 0..tape.steps {
+        wound.asks_what_is_due_at(step, &mut game);
+        game.advance(A_SIXTIETH);
+    }
+
+    where_it_ends(&mut game)
+}
+
+#[test]
+fn what_a_reader_presses_in_a_story_is_on_the_tape_and_played_again_with_it() {
+    let played = |frames_a_second: u32| {
+        let mut game = begun(A_ROOM);
+        let mut had = BTreeSet::new();
+
+        changes(&mut game, |story| story.plays = true);
+        game.record();
+
+        while game.world.resource::<Clock>().steps < 6 * STEPS_A_SECOND {
+            let at = game.world.resource::<Clock>().steps;
+
+            if at >= 90 && had.insert(90) {
+                a_reader_chooses(&mut game, &Chooses::ToGoOn);
+            }
+
+            if at >= 150 && had.insert(150) {
+                a_reader_chooses(&mut game, &Chooses::Answer(id("pays")));
+            }
+
+            game.advance(Duration::from_secs(1) / frames_a_second);
+        }
+
+        steps(&mut game, 2);
+
+        let tape = taped(&mut game);
+
+        (where_it_ends(&mut game), tape)
+    };
+
+    let [slow, usual, fast] = [30, 60, 144].map(played);
+    let (ends, tape) = usual;
+    let written = tape.written();
+    let read = Tape::in_text(&written).expect("a text").expect("a tape");
+
+    assert_eq!(slow.0, ends);
+    assert_eq!(fast.0, ends);
+    assert_eq!(ends.0.answered_by, 1);
+    assert_eq!(ends.1.0.get("gold"), Some(&Said::Number(0.0)));
+    assert_eq!(
+        picks_on(&tape),
+        [
+            Gesture::GoesOn(id("talk")),
+            Gesture::Answers {
+                story: id("talk"),
+                answer: id("pays"),
+                by: None,
+            },
+        ]
+    );
+    assert!(written.contains("goes_on = \"talk\""), "{written}");
+    assert!(
+        written.contains("answers = [\"talk\", \"pays\"]"),
+        "{written}"
+    );
+    assert_eq!(replayed(&read), ends);
+}
+
+#[test]
+fn a_game_replayed_frame_by_frame_hears_what_a_reader_pressed() {
+    let mut game = begun(A_ROOM);
+
+    comes_to_its_question(&mut game);
+    steps(&mut game, 3);
+
+    let mut again = begun(A_ROOM);
+
+    comes_to_its_question(&mut again);
+    steps(&mut again, 3);
+    game.record();
+    a_reader_chooses(&mut game, &Chooses::Answer(id("pays")));
+    steps(&mut game, 30);
+
+    for taped in game.recorded() {
+        again.replay(&taped);
+    }
+
+    assert_eq!(story(&again), story(&game));
+    assert_eq!(story(&again).answered_by, 1);
+}
+
+fn pointer_presses(game: &mut Game, of: Entity) {
+    let [x, y] = game
+        .world
+        .resource::<Interface>()
+        .place_to_press(of)
+        .expect("it may be pressed");
+
+    let at = Position {
+        x: x.into(),
+        y: y.into(),
+    };
+    let button = |press| Event::PointerButton {
+        button: PointerButton::Left,
+        press,
+    };
+
+    hears(
+        game,
+        &[Event::PointerEntered { at }, button(Press::Pressed)],
+    );
+    hears(game, &[button(Press::Released)]);
+}
+
+#[test]
+fn an_answer_pressed_by_pointer_is_on_the_tape_and_one_chosen_by_keys_is_there_once() {
+    let mut game = begun(A_ROOM);
+
+    comes_to_its_question(&mut game);
+    steps(&mut game, 3);
+    game.record();
+
+    let helps = button(&mut game, &Chooses::Answer(id("helps")));
+
+    pointer_presses(&mut game, helps);
+
+    assert_eq!(
+        picks_on(&taped(&mut game)),
+        [Gesture::Answers {
+            story: id("talk"),
+            answer: id("helps"),
+            by: None,
+        }]
+    );
+
+    let mut game = begun(A_ROOM);
+
+    comes_to_its_question(&mut game);
+    steps(&mut game, 3);
+    game.record();
+    presses(&mut game, Key::ArrowDown);
+    presses(&mut game, Key::Enter);
+
+    assert_ne!(story(&game).node, "asks");
+
+    let tape = taped(&mut game);
+
+    assert_eq!(picks_on(&tape), []);
+    assert!(
+        tape.moments
+            .values()
+            .any(|moment| moment.holds.contains_key("choose")),
+        "{tape:?}"
+    );
+}
+
+fn pad_hears(game: &mut Game, event: Event) {
+    hears(game, &[event]);
+    steps(game, 2);
+}
+
+fn taps_the_pad(game: &mut Game, button: PadButton) {
+    for press in [Press::Pressed, Press::Released] {
+        pad_hears(
+            game,
+            Event::PadButton {
+                pad: PadId(1),
+                button,
+                press,
+            },
+        );
+    }
+}
+
+fn leans_the_stick_down(game: &mut Game) {
+    for up in [-1.0, 0.0] {
+        pad_hears(
+            game,
+            Event::PadStick {
+                pad: PadId(1),
+                side: Side::Left,
+                to: Lean { right: 0.0, up },
+            },
+        );
+    }
+}
+
+fn stands_on(game: &mut Game) -> Option<Chooses> {
+    let on = game
+        .world
+        .resource::<Interface>()
+        .reads(&game.world, String::new())
+        .stands_on?;
+
+    buttons(game)
+        .into_iter()
+        .find(|(button, _)| button.to_bits() == on.0)
+        .map(|(_, pressed)| pressed.chooses)
+}
+
+#[test]
+fn answers_are_chosen_by_a_pads_stick_and_button_from_the_first_to_the_last() {
+    let mut game = begun(A_LOCKED_ROOM);
+    let answer = |text: &str| Some(Chooses::Answer(id(text)));
+
+    pad_hears(&mut game, Event::PadCame { pad: PadId(1) });
+    comes_to_what_is_locked(&mut game);
+    leans_the_stick_down(&mut game);
+
+    assert_eq!(stands_on(&mut game), answer("ask"));
+
+    leans_the_stick_down(&mut game);
+
+    assert_eq!(
+        stands_on(&mut game),
+        answer("stay"),
+        "the locked one is passed"
+    );
+
+    taps_the_pad(&mut game, PadButton::South);
+    until(&mut game, |game| story(game).node == "heard");
+
+    assert_eq!(story(&game).answered_by, 1);
+}
+
+#[test]
+fn the_press_of_a_pad_that_goes_on_from_a_line_does_not_give_the_first_answer() {
+    let mut game = begun(A_ROOM);
+
+    pad_hears(&mut game, Event::PadCame { pad: PadId(1) });
+    changes(&mut game, |story| story.plays = true);
+    until(&mut game, |game| story(game).line == 1);
+    steps(&mut game, 3);
+    taps_the_pad(&mut game, PadButton::South);
+    until(&mut game, |game| story(game).node == "asks");
+    taps_the_pad(&mut game, PadButton::South);
+
+    assert_eq!(story(&game).node, "asks");
+    assert_eq!(story(&game).answered, "");
+}
+
+#[test]
+fn a_scene_written_before_anyone_could_answer_leaves_it_to_the_host() {
+    let game = begun(A_ROOM);
+
+    assert_eq!(story(&game).chosen_by, "host");
+}
+
+fn picks_from_afar(game: &mut Game, player: u8, answer: &str) {
+    Picks::takes(
+        &mut game.world,
+        Picked {
+            story: id("talk"),
+            chooses: Chooses::Answer(id(answer)),
+            by: Player::numbered(player),
+            question: Some(1),
+        },
+    );
+}
+
+#[test]
+fn of_two_answers_at_once_the_hosts_is_taken_first_and_else_the_one_that_arrived_first() {
+    let room = A_ROOM.replace("talk.toml\" }", "talk.toml\", chosen_by = \"anyone\" }");
+
+    let mut game = begun(&room);
+
+    comes_to_its_question(&mut game);
+    steps(&mut game, 3);
+
+    let helps = button(&mut game, &Chooses::Answer(id("helps")));
+
+    game.world
+        .resource_mut::<Wishes>()
+        .asks(helps, Asks::ChoosesIt);
+    picks_from_afar(&mut game, 2, "pays");
+    steps(&mut game, 1);
+
+    assert_eq!(story(&game).answered, "helps");
+    assert_eq!(story(&game).answered_by, 1);
+
+    let mut game = begun(&room);
+
+    comes_to_its_question(&mut game);
+    steps(&mut game, 3);
+    picks_from_afar(&mut game, 3, "helps");
+    picks_from_afar(&mut game, 2, "pays");
+    steps(&mut game, 1);
+
+    assert_eq!(story(&game).answered, "helps");
+    assert_eq!(story(&game).answered_by, 3);
 }

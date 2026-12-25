@@ -7,7 +7,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
-use laurus_input::{Context, Reads, Source};
+use laurus_input::{Context, Player, Reads, Source};
 use laurus_interface::{Speech, Values as Given};
 use laurus_platform::{Key, PadButton};
 use laurus_scene::{
@@ -19,16 +19,17 @@ use laurus_script::{Dice, Hook, Said, script_keeps_the, scripts_answer_each};
 use super::{
     files::StoryFiles,
     machine::{Asks, Comes, Hands, goes_on},
-    parts::{Story, TO_GO_ON, TO_SKIP},
+    parts::{BY_ANYONE, Story, TO_GO_ON, TO_SKIP},
+    picked::{Picked, Picks},
     shown::{Chooses, Pressed},
 };
 use crate::{
     course::keeps,
     cutscenes::{AtTheScreen, Cutscene, Over, is_skipped},
     game::{Asked, Bound},
-    interface::Chosen,
+    interface::{Chosen, notes_a_pick},
     motion::{Heeded, Values},
-    net::{files::FilesPlayed, rolls::ToldRolls},
+    net::{Net, files::FilesPlayed, input::Answered, leading::Led, rolls::ToldRolls},
     verbs::tells_it_and_all_above,
 };
 
@@ -369,10 +370,35 @@ fn steps(world: &mut World, stories: &mut Stories, (entity, mut story): (Entity,
     }
 }
 
+fn who_joined_answers(world: &mut World) {
+    let answered: Vec<Picked> = world
+        .resource::<Led>()
+        .steps
+        .iter()
+        .flat_map(|(player, steps)| {
+            steps
+                .iter()
+                .filter_map(|step| step.answers.clone())
+                .map(|answered| Picked {
+                    story: answered.story,
+                    chooses: Chooses::Answer(answered.answer),
+                    by: Some(*player),
+                    question: Some(answered.question),
+                })
+        })
+        .collect();
+
+    for picked in answered {
+        Picks::takes(world, picked);
+    }
+}
+
 pub fn stories_go_on(world: &mut World) {
     if follows_the_host(world) {
         return;
     }
+
+    who_joined_answers(world);
 
     let playing = playing(world);
 
@@ -410,23 +436,126 @@ pub(super) fn is_asked(world: &mut World, entity: Entity, change: impl FnOnce(&m
     }
 }
 
-pub fn stories_hear(world: &mut World) {
-    if follows_the_host(world) {
+fn answers(story: &mut Story, answer: &Id, by: Player) {
+    story.answered = answer.to_string();
+    story.answered_by = by.number().into();
+}
+
+fn goes_on_when_asked(world: &mut World, entity: Entity) {
+    is_asked(world, entity, |story| TO_GO_ON.clone_into(&mut story.asked));
+}
+
+fn is_pressed(world: &mut World, Pressed { story, chooses, .. }: Pressed) {
+    match chooses {
+        Chooses::ToGoOn => goes_on_when_asked(world, story),
+
+        Chooses::Answer(answer) => is_asked(world, story, |story| {
+            if story.is_offered(&answer) {
+                answers(story, &answer, Player::FIRST);
+            }
+        }),
+    }
+}
+
+fn is_picked(world: &mut World, picked: Picked) {
+    let Picked {
+        story: id,
+        chooses,
+        by,
+        question,
+    } = picked;
+
+    let Some(entity) = world.resource::<Known>().entity(&id) else {
+        return;
+    };
+
+    let answer = match chooses {
+        Chooses::ToGoOn => return goes_on_when_asked(world, entity),
+        Chooses::Answer(answer) => answer,
+    };
+
+    let Some(story) = world.get::<Story>(entity) else {
+        return;
+    };
+
+    let is_of_this_question =
+        question.is_none_or(|question| question == story.questions && story.chosen_by == BY_ANYONE);
+    let is_taken = story.plays
+        && story.answered.is_empty()
+        && story.is_offered(&answer)
+        && is_of_this_question;
+
+    if !is_taken {
         return;
     }
 
+    is_asked(world, entity, |story| {
+        answers(story, &answer, by.unwrap_or(Player::FIRST));
+    });
+
+    if question.is_some() {
+        notes_a_pick(world, id, &Chooses::Answer(answer), by);
+    }
+}
+
+fn is_sent_to_the_host(world: &mut World, story: Entity, chooses: Chooses, question: Option<u32>) {
+    let Chooses::Answer(answer) = chooses else {
+        return;
+    };
+    let (Some(id), Some(said)) = (world.get::<Id>(story).cloned(), world.get::<Story>(story))
+    else {
+        return;
+    };
+
+    if !said.plays || said.chosen_by != BY_ANYONE {
+        return;
+    }
+
+    let question = question.unwrap_or(said.questions);
+
+    if let Some(mut net) = world.get_resource_mut::<Net>() {
+        net.answers(Answered {
+            story: id,
+            question,
+            answer,
+        });
+    }
+}
+
+pub fn stories_hear(world: &mut World) {
     let pressed: Vec<Pressed> = world
         .resource::<Chosen>()
         .0
         .iter()
         .filter_map(|button| world.get::<Pressed>(*button).cloned())
         .collect();
+    let picked = Picks::are_taken(world);
 
-    for Pressed { story, chooses } in pressed {
-        is_asked(world, story, |story| match chooses {
-            Chooses::ToGoOn => TO_GO_ON.clone_into(&mut story.asked),
-            Chooses::Answer(id) => story.answered = id.to_string(),
-        });
+    if follows_the_host(world) {
+        for Pressed {
+            story,
+            question,
+            chooses,
+        } in pressed
+        {
+            is_sent_to_the_host(world, story, chooses, Some(question));
+        }
+
+        for picked in picked {
+            if let Some(story) = world.resource::<Known>().entity(&picked.story) {
+                is_sent_to_the_host(world, story, picked.chooses, picked.question);
+            }
+        }
+
+        return;
+    }
+
+    for pressed in pressed {
+        is_pressed(world, pressed);
+    }
+
+    for picked in picked {
+        is_picked(world, picked);
     }
 
     if world.resource::<Asked>().0.pressed(SKIP) {

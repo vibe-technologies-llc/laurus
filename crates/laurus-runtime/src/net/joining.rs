@@ -23,7 +23,7 @@ use crate::{
         files::Compared,
         following::{Follower, stamp_read},
         going::Goes,
-        input::{self, Stepped, seat_read},
+        input::{self, Answered, Stepped, seat_read},
         jolted::jolts_read,
         leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
         limbs::limbs_read,
@@ -55,6 +55,7 @@ pub(super) struct Joined {
     pub(super) steps_taken: u32,
     pub(super) steps_told: u32,
     pub(super) steps_answered: u32,
+    pub(super) answers: Option<Answered>,
     pub(super) has_stepped: bool,
     pub(super) since_a_step: Duration,
     pub(super) figure: Option<Entity>,
@@ -430,6 +431,12 @@ impl Net {
         }
     }
 
+    pub(crate) fn answers(&mut self, answered: Answered) {
+        if let Side::Joins(joined) = &mut self.side {
+            joined.answers = Some(answered);
+        }
+    }
+
     pub(super) fn did(&mut self, step: &Stepped) {
         if let Side::Joins(joined) = &mut self.side
             && let Some(last) = joined.steps.back_mut()
@@ -479,6 +486,7 @@ impl Joined {
             plays: None,
             presses: BTreeMap::new(),
             steps: VecDeque::new(),
+            answers: None,
             steps_taken: 0,
             steps_told: 0,
             steps_answered: 0,
@@ -507,6 +515,7 @@ impl Joined {
             plays: self.plays,
             presses: self.presses.clone(),
             steps: VecDeque::new(),
+            answers: None,
             steps_taken: self.steps_taken,
             steps_told: self.steps_taken,
             steps_answered: self.steps_taken,
@@ -550,8 +559,15 @@ impl Joined {
         let step = Stepped {
             number: self.steps_taken,
             holds,
+            answers: self.answers.take(),
             ..Stepped::default()
         };
+
+        if step.answers.is_some() {
+            for earlier in &mut self.steps {
+                earlier.answers = None;
+            }
+        }
 
         self.steps.push_back(step.clone());
 

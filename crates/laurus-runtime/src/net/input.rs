@@ -4,7 +4,7 @@ use glam::{DVec3, Vec3};
 use laurus_input::{FromAfar, Player, Word, is_a_word};
 use laurus_net::PART_BYTES;
 use laurus_physics::Hands;
-use laurus_scene::{Packs, Unpacked, Unpacking};
+use laurus_scene::{Id, Packs, Unpacked, Unpacking};
 
 use crate::net::moves::{FARTHEST as FARTHEST_ANYTHING_IS, flag};
 
@@ -32,7 +32,9 @@ const GETS_IN: u8 = 1 << 2;
 const GETS_OUT: u8 = 1 << 3;
 const LANDS: u8 = 1 << 4;
 const SKIPS: u8 = 1 << 5;
-const EVERY_FLAG: u8 = HOLDS_THE_SAME | DOES_THE_SAME | GETS_IN | GETS_OUT | LANDS | SKIPS;
+const ANSWERS: u8 = 1 << 6;
+const EVERY_FLAG: u8 =
+    HOLDS_THE_SAME | DOES_THE_SAME | GETS_IN | GETS_OUT | LANDS | SKIPS | ANSWERS;
 
 const NOTHING: u8 = 0;
 const WALKS: u8 = 1;
@@ -64,6 +66,7 @@ pub enum Garbled {
     NothingThatMustBeHeard { number: u32 },
     NameLength { bytes: u8 },
     NotAWord,
+    NotAnId,
     Twice,
     Flags(u8),
     TooFar,
@@ -122,6 +125,14 @@ pub struct Stepped {
     pub gets: Option<Gets>,
     pub lands: Option<DVec3>,
     pub skips: Option<u32>,
+    pub answers: Option<Answered>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answered {
+    pub story: Id,
+    pub question: u32,
+    pub answer: Id,
 }
 
 impl From<Unpacking> for Garbled {
@@ -132,7 +143,7 @@ impl From<Unpacking> for Garbled {
 
 impl Stepped {
     pub fn must_be_heard(&self) -> bool {
-        self.gets.is_some() || self.lands.is_some() || self.does.shifts()
+        self.gets.is_some() || self.lands.is_some() || self.answers.is_some() || self.does.shifts()
     }
 }
 
@@ -467,8 +478,42 @@ fn held_unpacked(bytes: &mut Unpacked<'_>) -> Result<FromAfar, Garbled> {
     })
 }
 
-fn names_told(holds: &Holds) -> Vec<&Word> {
-    let mut room = ROOM - BYTES_BESIDE_THE_ACTIONS;
+fn answer_packed(answers: Option<&Answered>, into: &mut Vec<u8>) {
+    if let Some(answered) = answers {
+        into.pack_text(answered.story.as_str());
+        into.pack_count(answered.question.into());
+        into.pack_text(answered.answer.as_str());
+    }
+}
+
+fn id_unpacked(bytes: &mut Unpacked<'_>) -> Result<Id, Garbled> {
+    Id::new(bytes.text()?).ok_or(Garbled::NotAnId)
+}
+
+fn answer_where_flagged(flags: u8, bytes: &mut Unpacked<'_>) -> Result<Option<Answered>, Garbled> {
+    if flags & ANSWERS == 0 {
+        return Ok(None);
+    }
+
+    Ok(Some(Answered {
+        story: id_unpacked(bytes)?,
+        question: bytes.small_count()?,
+        answer: id_unpacked(bytes)?,
+    }))
+}
+
+fn bytes_of_the_answers(steps: &[Stepped]) -> usize {
+    let mut bytes = Vec::new();
+
+    for step in steps {
+        answer_packed(step.answers.as_ref(), &mut bytes);
+    }
+
+    bytes.len()
+}
+
+fn names_told(holds: &Holds, taken_by_answers: usize) -> Vec<&Word> {
+    let mut room = ROOM.saturating_sub(BYTES_BESIDE_THE_ACTIONS + taken_by_answers);
 
     holds
         .keys()
@@ -491,6 +536,7 @@ fn flags_of_what_must_be_heard(step: &Stepped) -> u8 {
     flag(GETS_IN, step.gets == Some(Gets::In))
         | flag(GETS_OUT, step.gets == Some(Gets::Out))
         | flag(LANDS, step.lands.is_some())
+        | flag(ANSWERS, step.answers.is_some())
 }
 
 fn told_until_heard_packed(earlier: &[&Stepped], first: u32, into: &mut Vec<u8>) {
@@ -505,6 +551,7 @@ fn told_until_heard_packed(earlier: &[&Stepped], first: u32, into: &mut Vec<u8>)
         into.push(flags_of_what_must_be_heard(step));
         step.does.packed(into);
         landing_packed(step.lands, into);
+        answer_packed(step.answers.as_ref(), into);
     }
 }
 
@@ -553,6 +600,8 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
             bytes.pack_count(skips.into());
         }
 
+        answer_packed(step.answers.as_ref(), &mut bytes);
+
         before = Some(step);
     }
 
@@ -574,7 +623,7 @@ pub fn written(steps: &[Stepped]) -> Written {
         };
     };
 
-    let names = names_told(&newest.holds);
+    let names = names_told(&newest.holds, bytes_of_the_answers(steps));
     let alike = steps
         .iter()
         .rev()
@@ -670,7 +719,7 @@ fn told_until_heard_unpacked(
         let flags = bytes.byte()?;
         let comes_after = earlier.last().map_or(0, |before| before.number);
 
-        if flags & !(GETS_IN | GETS_OUT | LANDS) != 0 {
+        if flags & !(GETS_IN | GETS_OUT | LANDS | ANSWERS) != 0 {
             return Err(Garbled::Flags(flags));
         }
 
@@ -685,6 +734,7 @@ fn told_until_heard_unpacked(
             does: Does::unpacked(bytes)?,
             lands: landing_where_flagged(flags, bytes)?,
             skips: None,
+            answers: answer_where_flagged(flags, bytes)?,
         };
 
         if !step.must_be_heard() {
@@ -750,6 +800,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
         } else {
             Some(bytes.small_count()?)
         };
+        let answers = answer_where_flagged(flags, &mut bytes)?;
 
         steps.push(Stepped {
             number,
@@ -758,6 +809,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
             gets,
             lands,
             skips,
+            answers,
         });
     }
 
@@ -768,6 +820,10 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
 
     bytes.ended()?;
     all.append(&mut steps);
+
+    if all.iter().filter(|step| step.answers.is_some()).count() > 1 {
+        return Err(Garbled::Twice);
+    }
 
     Ok(all)
 }

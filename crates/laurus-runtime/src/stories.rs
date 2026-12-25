@@ -2,6 +2,7 @@ mod files;
 mod going;
 mod machine;
 mod parts;
+mod picked;
 mod shown;
 #[cfg(test)]
 pub mod tests;
@@ -24,6 +25,7 @@ pub use self::{
     voiced::{VoiceOfAStory, Voiced, stories_are_voiced},
 };
 pub(crate) use self::{
-    shown::{ShownOfAStory, is_shown_as_it_stands, lines_said},
+    picked::{Picked, Picks},
+    shown::{Chooses, Pressed, ShownOfAStory, is_shown_as_it_stands, lines_said},
     voiced::heard_as_it_stands,
 };

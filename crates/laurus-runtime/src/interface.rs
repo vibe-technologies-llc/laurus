@@ -55,9 +55,12 @@ pub use self::{
     keys_shown::{Pads, called, is_of_a_press, is_used_by_a_pad, keys_of},
     strokes::Strokes,
 };
-pub(crate) use self::{gestures::chord_of, unshown::is_measured_without_a_screen};
+pub(crate) use self::{
+    gestures::{chord_of, notes_a_pick},
+    unshown::is_measured_without_a_screen,
+};
 use self::{
-    gestures::{notes_a_press, notes_a_stroke},
+    gestures::{notes_a_press, notes_a_press_of_a_story, notes_a_stroke},
     pictures::{Bringing, Come, Held},
     pointer::PointerDrawn,
 };
@@ -515,9 +518,13 @@ pub fn the_interface_hears(world: &mut World) {
         };
 
         for (of, asks) in wishes {
-            hearing
-                .chosen
-                .extend(hearing.interface.is_asked(hearing.world, of, &asks));
+            let chosen = hearing.interface.is_asked(hearing.world, of, &asks);
+
+            for of in &chosen {
+                notes_a_press_of_a_story(hearing.world, *of);
+            }
+
+            hearing.chosen.extend(chosen);
 
             if asks == Asks::ChoosesIt {
                 hearing

@@ -15,7 +15,7 @@ use std::{
 
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_asset::{files, write_whole};
-use laurus_input::{Controls, Input, Now, Reads, is_a_word};
+use laurus_input::{Controls, Input, Now, Player, Reads, is_a_word};
 use laurus_scene::{Id, Step, headed, undated};
 use parking_lot::Mutex;
 use toml::{Table, Value};
@@ -28,6 +28,7 @@ use crate::{
     },
     screen::WINDOW,
     sketches::MAKING,
+    stories::Picks,
     talkover::TALKING,
 };
 
@@ -45,6 +46,8 @@ const PRESSES: &str = "presses";
 const SAYS: &str = "says";
 const STRIKES: &str = "strikes";
 const TAKES_BACK: &str = "takes_back";
+const ANSWERS: &str = "answers";
+const GOES_ON: &str = "goes_on";
 const MOST_BYTES_OF_A_TAPE: u64 = 16 << 20;
 const MOST_STEPS_OF_A_TAPE: u32 = 36_000;
 const LONGEST_ACTION: usize = 64;
@@ -208,8 +211,37 @@ fn gesture(said: Value) -> Option<Gesture> {
             })
         }
 
+        ANSWERS => answers(value),
+        GOES_ON => Some(Gesture::GoesOn(Id::new(&text(value)?)?)),
         _ => None,
     }
+}
+
+fn answers(said: Value) -> Option<Gesture> {
+    let Value::Array(said) = said else {
+        return None;
+    };
+    let id = |value: &Value| Id::new(value.as_str()?);
+
+    let (story, answer, by) = match said.as_slice() {
+        [story, answer] => (story, answer, None),
+
+        [story, answer, by] => {
+            let by = u8::try_from(by.as_integer()?)
+                .ok()
+                .and_then(Player::numbered)?;
+
+            (story, answer, Some(by))
+        }
+
+        _ => return None,
+    };
+
+    Some(Gesture::Answers {
+        story: id(story)?,
+        answer: id(answer)?,
+        by,
+    })
 }
 
 fn gestures(said: Option<Value>) -> Option<Vec<Gesture>> {
@@ -237,6 +269,17 @@ fn gesture_written(gesture: &Gesture) -> Value {
                     .to_vec(),
             ),
         ),
+
+        Gesture::Answers { story, answer, by } => {
+            let said = [story, answer]
+                .map(|id| Value::String(id.to_string()))
+                .into_iter()
+                .chain(by.map(|by| Value::Integer(by.number().into())));
+
+            (ANSWERS, Value::Array(said.collect()))
+        }
+
+        Gesture::GoesOn(story) => (GOES_ON, Value::String(story.to_string())),
     };
 
     Value::Table(Table::from_iter([(key.to_owned(), value)]))
@@ -453,6 +496,10 @@ impl Winding {
 
             for stroke in moment.does.iter().filter_map(Gesture::stroke) {
                 strokes.makes(stroke);
+            }
+
+            for picked in moment.does.iter().filter_map(Gesture::picks) {
+                Picks::takes(world, picked);
             }
         }
     }

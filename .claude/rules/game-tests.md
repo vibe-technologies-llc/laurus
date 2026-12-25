@@ -90,6 +90,8 @@ fn the_gate_opens() {
   `strikes` a named chord, `takes_back`. Gathered where the interface hears (`gestures.rs`), from the pointer, strokes of keys,
   input methods and the on-screen keyboard, and a screen reader's choosing; made again as strokes. A script's `choose` is not,
   as the script runs again.
+- A story's buttons have no id, so what a pointer or a reader picks of one is `answers = [story, answer]`, with the player's
+  number after it where someone who joined gave it, or `goes_on = story` (`Gesture::picks`, taken up by `Picks`).
 - **What is typed into a field with `is_secret` is never on a tape**, and neither are the actions of the context `keyboard`,
   which would spell it; the log and `laurus --tape` say so (`Deck::has_left_out_a_secret`).
 - A frame with no step (paused) that does something makes a step of the tape, or a menu's presses would pile on one.

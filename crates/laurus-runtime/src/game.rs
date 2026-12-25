@@ -91,9 +91,9 @@ use crate::{
     },
     holdings::{Holding, Holdings},
     interface::{
-        self, CARRIES, Chosen, Easing, Following, Gestures, Going, INTERFACE, KEYBOARD, Keyboard,
-        LastPress, OPENED, PAGES, Pointing, Strokes, Unseen, Wishes, among_buttons, among_pages,
-        on_the_keyboard, over_what_drags, the_interface_eases, the_interface_follows,
+        self, CARRIES, Chosen, Easing, Following, Gesture, Gestures, Going, INTERFACE, KEYBOARD,
+        Keyboard, LastPress, OPENED, PAGES, Pointing, Strokes, Unseen, Wishes, among_buttons,
+        among_pages, on_the_keyboard, over_what_drags, the_interface_eases, the_interface_follows,
         the_interface_hears, while_something_is_open,
     },
     jolts::{self, Jolts},
@@ -165,9 +165,9 @@ use crate::{
     },
     stage::{HeldByHand, what_is_held_stays_in_hand},
     stories::{
-        self, Come, STORY, Shown as ShownOfStories, Stories, Story, StoryFiles, Voiced, in_a_story,
-        stories_are_heard, stories_are_known, stories_are_shown, stories_are_voiced, stories_go_on,
-        stories_hear,
+        self, Come, Picks, STORY, Shown as ShownOfStories, Stories, Story, StoryFiles, Voiced,
+        in_a_story, stories_are_heard, stories_are_known, stories_are_shown, stories_are_voiced,
+        stories_go_on, stories_hear,
     },
     systems::Tells,
     talkover::{self, HeardByOthers, TALKING, Talkover, while_one_talks},
@@ -1194,6 +1194,12 @@ impl Game {
 
         for line in &taped.lines {
             self.world.resource_mut::<Lines>().asks(line.clone());
+        }
+
+        let picked_here = taped.gestures.made.iter().filter_map(Gesture::picks);
+
+        for picked in picked_here.filter(|picked| picked.by.is_none()) {
+            Picks::takes(&mut self.world, picked);
         }
 
         self.world.resource_mut::<Record>().is_kept_no_more();
