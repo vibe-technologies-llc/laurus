@@ -37,6 +37,5 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 ## Animation
 
-- [S] **What swings strays between frame rates where a clip jumps** (`motion.md`, *What swings after*): where the sample's `turn` ends its pose leaps from one step to the next, at a slightly other step for each frame rate, and a chain is up to 0.7 m
-  apart for about half a second.
-- [S] **A way of a graph is taken by frames** (`motion.md`), where a clip a step asks for begins with that step: it likely begins up to two steps early at 30 frames a second, as those clips did. Read in the code, not measured.
+- [S] **A clip a script writes under a graph is taken by frames** (`motion.md`): the `clip` of a `state` or a graph a script sets, and `motion.next`, are obeyed by the frame and not by the step, so when they begin differs between frame rates.
+- [S] **A frame on the very end of a loop shows its last pose or its first** (`motion.md`): which one depends on how the time was rounded.
