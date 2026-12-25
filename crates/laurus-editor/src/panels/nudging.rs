@@ -1,4 +1,4 @@
-use egui::{PointerButton, Response, Role, Ui, accesskit::Live};
+use egui::{Key, Modifiers, PointerButton, Response, Role, Ui, accesskit::Live};
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_render::{Flat, View};
 use laurus_runtime::Stage;
@@ -17,6 +17,10 @@ use crate::{
     document::{Document, Hand, Stood, TakenHold},
     handles::{Change, Grip, Handles, Steps, Tool},
     look,
+    outlining::{
+        adds_after_the_chosen, goes_to_a_corner, is_outlined, nudges_the_chosen,
+        told as told_of_a_corner,
+    },
     setting_down::Leans,
     timing::Keying,
 };
@@ -132,6 +136,26 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String
     }
 }
 
+fn goes_by_the_corners(ui: &Ui, response: &Response, bench: &mut Bench) -> bool {
+    if response.has_focus() && is_outlined(bench) {
+        let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+
+        if pressed(Key::Period) {
+            goes_to_a_corner(bench, 1);
+        }
+
+        if pressed(Key::Comma) {
+            goes_to_a_corner(bench, -1);
+        }
+
+        if pressed(Key::A) {
+            adds_after_the_chosen(bench);
+        }
+    }
+
+    told_of_a_corner(bench).is_some()
+}
+
 pub fn is_told(
     ui: &Ui,
     response: &Response,
@@ -148,7 +172,16 @@ pub fn is_told(
         return;
     }
 
-    look::named_as(ui, response, Role::Canvas, &told(bench, sight, brush));
+    let corner = told_of_a_corner(bench)
+        .map(|corner| format!(", {corner}"))
+        .unwrap_or_default();
+
+    look::named_as(
+        ui,
+        response,
+        Role::Canvas,
+        &(told(bench, sight, brush) + corner.as_str()),
+    );
 
     if response.has_focus() && !bench.plays {
         aloud::told(ui, response, |node| node.set_live(Live::Polite));
@@ -311,7 +344,11 @@ impl Viewport {
             pressed.moves
         };
 
-        if moved.are_any() || pressed.lifts != 0 {
+        let has_a_corner = goes_by_the_corners(ui, response, bench);
+
+        if has_a_corner && moved.are_any() {
+            nudges_the_chosen(bench, camera, moved);
+        } else if !has_a_corner && (moved.are_any() || pressed.lifts != 0) {
             self.moves_what_is_chosen((bench, stage), camera, (moved, pressed.lifts));
         }
 

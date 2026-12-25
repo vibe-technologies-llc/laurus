@@ -170,6 +170,8 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **One rule says which holds** (`Footings::kind_at`): `footing` (highest `over`, then last id), else the highest tile, else
   the thickest cover within half a metre of the ground; a kindless cover is none. From the side only solid tiles under the feet
   count; from above all maps.
+- **An outline is `points` in the plane of its place** (`laid_in_its_place`, right and ahead, or up in a flat scene), read and
+  written by `corners_of` and `corners_written`; the editor drags its corners (*handles* in `editor.md`).
 - **`costs` of `navigates`** is a line a kind (`road: 0.5`, `lawn: never`), unsaid 1; bad lines are logged and left out
   (`Costs`, `Misread`).
 - **Only minded kinds are laid** (`Footings::kinds`), so unminded ground changes nothing.

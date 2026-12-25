@@ -47,6 +47,7 @@ use crate::{
     moving::{Moves, Preview},
     noding::Noding,
     offering::Offering,
+    outlining::ChosenCorner,
     panels::{
         beside::{Keeps, Made, beside},
         variables::Variables,
@@ -310,6 +311,7 @@ pub struct Bench {
     pub display: ImageDescription,
     pub picks: Option<(String, String)>,
     pub key: Option<KeyOfALane>,
+    pub corner: Option<ChosenCorner>,
     pub clipping: Clipping,
     pub material: Option<String>,
     pub shared: SharedValues,
@@ -438,6 +440,7 @@ impl Bench {
             display: ImageDescription::UNDESCRIBED,
             picks: None,
             key: None,
+            corner: None,
             clipping: Clipping::default(),
             material: None,
             shared: SharedValues::default(),

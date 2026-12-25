@@ -4,7 +4,7 @@ use glam::{DMat3, DVec2, DVec3};
 use laurus_navigation::Seen;
 use laurus_scene::{Standing, corners_of};
 
-use super::{BALL, Footing, OUTLINE};
+use super::{BALL, Footing, OUTLINE, laid_in_its_place};
 
 const FELT_OVER_AND_UNDER: f64 = 0.25;
 const FEWEST_CORNERS: usize = 3;
@@ -70,11 +70,10 @@ impl Volume {
             Form::Outline(outline) => outline
                 .iter()
                 .flat_map(|corner| {
-                    if is_flat {
-                        [corner.extend(0.0); 2]
-                    } else {
-                        [-half.y, half.y].map(|up| DVec3::new(corner.x, up, -corner.y))
-                    }
+                    let laid = laid_in_its_place(corner.as_vec2(), is_flat).as_dvec3();
+                    let high = if is_flat { 0.0 } else { half.y };
+
+                    [-high, high].map(|up| laid + DVec3::Y * up)
                 })
                 .collect(),
 

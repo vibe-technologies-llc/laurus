@@ -17,7 +17,7 @@ use bevy_ecs::{
     resource::Resource,
     system::{Query, SystemParam},
 };
-use glam::DVec3;
+use glam::{DVec3, Vec2, Vec3, Vec3Swizzles};
 use laurus_navigation::{Footing as Number, Seen};
 use laurus_physics::Solid;
 use laurus_scene::{Id, Kind as Unit, Place, Standing, Terrain, Tilemap, truly_standing};
@@ -33,6 +33,22 @@ use crate::regions::Afar;
 pub const BOX: &str = "box";
 pub const BALL: &str = "ball";
 pub const OUTLINE: &str = "outline";
+
+pub fn laid_in_its_place(corner: Vec2, is_flat: bool) -> Vec3 {
+    if is_flat {
+        corner.extend(0.0)
+    } else {
+        Vec3::new(corner.x, 0.0, -corner.y)
+    }
+}
+
+pub fn corner_of_its_place(local: Vec3, is_flat: bool) -> Vec2 {
+    if is_flat {
+        local.xy()
+    } else {
+        Vec2::new(local.x, -local.z)
+    }
+}
 
 laurus_scene::part! {
     "footing" => Footing says "Says what kind of ground lies in a place, for walkers to find dear, cheap or not to be walked." {

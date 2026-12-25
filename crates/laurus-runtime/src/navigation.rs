@@ -23,7 +23,7 @@ pub(crate) use self::{
 pub use self::{
     agents::{Headings, Navigates, agents_go},
     crossings::Crossing,
-    footings::{Covers, Footing, Footings},
+    footings::{Covers, Footing, Footings, OUTLINE, corner_of_its_place, laid_in_its_place},
     promised::Promised,
     shown::{Grounds, a_still_world_is_surveyed, what_stands_still_is_placed},
     tiles::{Navigation, REACH_OF_AN_AGENT, tiles_are_laid},

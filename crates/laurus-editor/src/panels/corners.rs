@@ -113,12 +113,14 @@ impl Cornerwork {
                     .pulling
                     .as_ref()
                     .map_or(cornered.standing, |pulling| *pulling.standing());
-                let shown = |corner: Vec2| camera.shows(stands(&standing, corner));
+                let shown = |corner: Vec2| camera.shows(stands(&standing, cornered.lies, corner));
 
                 let at = pointed
                     .at
                     .filter(|_| pointed.is_over_it || self.is_at_work())
-                    .and_then(|pointer| Some((pointer, met(&standing, camera.ray(pointer))?)));
+                    .and_then(|pointer| {
+                        Some((pointer, met(&standing, cornered.lies, camera.ray(pointer))?))
+                    });
                 let does = at
                     .filter(|_| !self.is_at_work())
                     .and_then(|at| would_do(&cornered.corners, shown, at, held.counts));
@@ -142,7 +144,7 @@ impl Cornerwork {
                 paint(
                     corners,
                     (holds, at.map(|(_, at)| at)),
-                    |corner| camera.shows(stands(&standing, corner)),
+                    |corner| camera.shows(stands(&standing, cornered.lies, corner)),
                     &ui.painter_at(within),
                 );
             }

@@ -227,6 +227,11 @@ control comes from `look.rs`.
   nothing plays, as they go by the written scene.
 - **Handles are arithmetic over a `Camera` and screen points** (`handles.rs`), no state, no egui. A drag starts from where things
   stood at the grip, never from the last frame. Edge-on rings turn by drag length; edge-on planes are not drawn.
+- **One entity whose `footing` is an outline has a handle at each corner** (`outlining.rs`, `panels/outlining.rs`), in every
+  tool but Shape and Rooms, never while playing or posing, and before the tool's own handles. A corner is dragged in the plane of
+  the outline (`Lies`), snapping as a flat shape's does (`Pulling`, shared with `corners.rs`); a smaller handle in the middle of
+  a side becomes a corner once dragged. A click chooses a corner (`ChosenCorner` on the bench), and Delete then means it, never
+  leaving fewer than three, and Escape lets it go first. The menu's Delete still means the entity. Unreadable points show none.
 - A flat scene is seen straight on, never flown (*In the editor* in `2d.md`).
 - Chosen things are outlined with their children (`PointedOut`), not in play; overlay lines carry depth by the cut rectangle
   (`stands_in_the_world`) and are dim behind walls. A mark is forgiven half a metre.

@@ -19,6 +19,7 @@ pub mod mind;
 pub mod motion;
 pub mod nodes;
 pub mod nudging;
+pub mod outlining;
 pub mod over;
 pub mod packs;
 pub mod passing;

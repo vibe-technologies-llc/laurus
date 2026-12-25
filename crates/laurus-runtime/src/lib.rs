@@ -318,7 +318,10 @@ pub use crate::{
     music::{Layer, Music},
     named::{NamedAs, NamedFile, Spelt, files_named_in, names_a_file},
     naming::{HOW_TO_GO_ON, Heard, Naming},
-    navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
+    navigation::{
+        Footing, Navigates, Navigation, OUTLINE, REACH_OF_AN_AGENT, corner_of_its_place,
+        laid_in_its_place,
+    },
     net::{
         Heard as HeardOverTheNetwork, Measured, Net, Opens as OpensToOthers, PORT, Reaches, Role,
         Shared, Whom,

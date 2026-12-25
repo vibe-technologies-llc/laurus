@@ -15,7 +15,7 @@ use tracing::Level;
 
 use super::{
     dollies::Dollies,
-    nudging, over,
+    nudging, outlining, over,
     passing::{Passing, closest_named},
     posing::{self, Joints, Posing},
     reaches::Reaches,
@@ -39,6 +39,7 @@ use crate::{
     look,
     memory::{Eyed, Stood as Remembered},
     moving::is_held_by_a_joint,
+    outlining::Outlining,
     timing::Keying,
     views::{
         Divided, FREELY_AT_FIRST, Facing, MOST_VIEWS, Showing, Split, metres_to_the_middle, seen,
@@ -294,6 +295,7 @@ pub struct Viewport {
     pub canvas: Option<egui::Id>,
     pub stands_at: Option<View>,
     pub brushes: Brushes,
+    outlining: Outlining,
     pub would_stand: Option<DVec3>,
     under_a_material: UnderAMaterial,
     pub beside: Vec<Onlooker>,
@@ -340,6 +342,7 @@ impl Default for Viewport {
             canvas: None,
             stands_at: None,
             brushes: Brushes::default(),
+            outlining: Outlining::default(),
             gripped: None,
             posing: Posing::default(),
             pointing: None,
@@ -857,6 +860,7 @@ impl Viewport {
 
             self.would_stand = None;
             self.brushes.let_go(bench);
+            self.outlining.let_go(bench);
 
             if bench.dragging.over(ui, self.shown_in).is_some() {
                 bench.dragging.aims(
@@ -929,6 +933,12 @@ impl Viewport {
                 .panels_at(self.in_pixels(ui.ctx(), at))
                 .is_empty()
         });
+        let outline = outlining::outline_there(bench, sight.stage);
+        let reached = outlining::reached(ui, pointer, response.hovered());
+
+        let on_a_corner = self
+            .outlining
+            .goes(bench, outline.as_ref(), &camera, reached);
         let handles = self.handles(bench, sight.stage);
         let joints = Joints::seen(bench, sight.stage);
         let gripped = self
@@ -940,10 +950,11 @@ impl Viewport {
             .filter(|_| bench.tool == Tool::Move)
             .zip(pointer)
             .is_some_and(|(joints, pointer)| joints.are_led_from(&camera, pointer));
+
         let held = match (gripped, &handles, pointer) {
             (Some(gripped), ..) => Some(gripped),
 
-            (None, Some(handles), Some(pointer)) if !is_on_a_joint => {
+            (None, Some(handles), Some(pointer)) if !is_on_a_joint && on_a_corner.is_none() => {
                 handles.grip_at(bench.tool, &camera, pointer)
             }
 
@@ -966,6 +977,17 @@ impl Viewport {
 
         if let Some(handles) = &handles {
             handles.paint(bench.tool, held, &camera, &painter);
+        }
+
+        if let Some(cornered) = outlining::outline_there(bench, sight.stage) {
+            outlining::paint(
+                bench,
+                &self.outlining,
+                &cornered,
+                (on_a_corner, &camera),
+                &painter,
+            );
+            outlining::tells(ui, &response, bench, &cornered, &camera);
         }
 
         paint_the_axes(
@@ -1063,7 +1085,7 @@ impl Viewport {
             (bench, sight.stage),
             Under {
                 mark: marked,
-                is_shaped: shapes,
+                is_shaped: shapes || on_a_corner.is_some(),
             },
         );
     }
@@ -1430,7 +1452,7 @@ impl Viewport {
     }
 
     pub const fn is_at_work(&self) -> bool {
-        self.holds_a_handle() || self.brushes.are_at_work()
+        self.holds_a_handle() || self.brushes.are_at_work() || self.outlining.is_at_work()
     }
 
     fn takes_what_is_carried(&mut self, ui: &Ui, bench: &mut Bench, camera: &Camera) {

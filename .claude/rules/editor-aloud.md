@@ -17,7 +17,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   `Aloud` tells it through the same `Reader`. A tree is asked for only while a reader listens. Only a window opens one.
 - A reader's request is done by egui's own id, never a separate way.
 - **All one can go to or press has a name** (`every_pane_names_all_that_can_be_gone_to_or_pressed_in_it`): rows by
-  `name_inputs`, icons by their hint.
+  `name_inputs`, icons by their hint. Every part's inspector rows are walked with no card
+  (`every_field_of_every_part_in_the_inspector_has_a_name`).
   - A field's full text is a hover hint of our own, or egui names the field by it. A number is named by its row,
     never its unit (`without_its_unit_for_a_name`).
   - A hint names an empty field before any row does, so a field with one is named by `named_as`.
@@ -62,6 +63,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   stop of its own, *Take back …*, whose hint says what the prefab says; what no field shows (a name, a part taken out, what is
   inside) is a list under *Source*, and all four commands are in the palette.
 - The view is walked by keys while stood in.
+- **Corners of a footing's outline** are each told as a thing in the view (`Corner 3 of 5`); period and comma go on and back
+  among them, A adds one after, Control+arrows moves the chosen by the metres step, Delete takes it out, Escape lets it go.
 - **A held brush is led by arrows, Space being the stroke** (`panels/guided.rs`), through the pointer's own stroke
   (`Walked`). A ramp is Space at each end, not held. A brush led by keys is never out of sight; the pointer leads again once it moves. Work
   that goes on with Space up says `waits`, which keeps Escape for it (`rooms.md`).

@@ -483,3 +483,193 @@ fn the_last_message_is_said_as_it_comes() {
 
     assert_eq!(said, last.iter().map(String::as_str).collect::<Vec<_>>());
 }
+
+mod inspected {
+    use std::{env, fs, path::PathBuf, process};
+
+    use egui::{Context, Pos2, RawInput, Rect, Ui, vec2};
+    use laurus_runtime::{Folders, Game, PrefabFiles};
+    use laurus_scene::{Kind, Value};
+
+    use super::{id, without_a_name};
+    use crate::{
+        aloud::is_read_from_now, bench::Bench, document::Document, log::Messages, look,
+        panels::inspector, pictured::Pictured,
+    };
+
+    const SCRIPT: &str = "script";
+    const BARE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.thing]
+";
+    const SCREEN: egui::Vec2 = vec2(420.0, 6000.0);
+    const SETTLES_IN: usize = 3;
+    const HELD_FILES: [&str; 3] = ["", "a.glb", "a.glb | b.glb"];
+
+    struct Folder(PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    fn filled(kind: Kind, turn: usize) -> Value {
+        match kind {
+            Kind::Flag => Value::Flag(turn == 0),
+            Kind::Number { least, most, .. } => Value::Number(1.0_f64.clamp(least, most)),
+            Kind::Place | Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
+            Kind::Channels { least, most } => Value::Three([1.0_f64.clamp(least, most); 3]),
+            Kind::Keys => Value::Text(String::new()),
+            Kind::Names => Value::Texts(vec!["one".to_owned(); turn]),
+            Kind::OneOf(choices) => Value::Text(choices[turn % choices.len()].to_owned()),
+
+            Kind::Text | Kind::Entity | Kind::Entities | Kind::Files => {
+                Value::Text(HELD_FILES[turn % HELD_FILES.len()].to_owned())
+            }
+        }
+    }
+
+    fn variables() -> [(&'static str, Value); 4] {
+        [
+            ("opened", Value::Flag(true)),
+            ("speed", Value::Number(2.0)),
+            ("aim", Value::Three([1.0; 3])),
+            ("greeting", Value::Text("hello".to_owned())),
+        ]
+    }
+
+    fn turns_of(kind: Kind) -> usize {
+        match kind {
+            Kind::OneOf(choices) => choices.len(),
+            _ => HELD_FILES.len(),
+        }
+    }
+
+    fn nameless_in(mut shows: impl FnMut(&mut Ui)) -> Vec<String> {
+        let context = told_context();
+        let mut told = None;
+
+        for turn in 0..SETTLES_IN {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
+                time: Some(turn as f64 * 0.5),
+                ..RawInput::default()
+            };
+            let mut output = context.run_ui(input, &mut shows);
+
+            output.textures_delta.clear();
+            told = output.platform_output.accesskit_update.take().or(told);
+        }
+
+        let told = told.expect("the inspector tells itself");
+
+        without_a_name(&told)
+            .into_iter()
+            .map(|node| format!("{:?} {:?} {:?}", node.role(), node.value(), node.bounds()))
+            .collect()
+    }
+
+    fn told_context() -> Context {
+        let context = Context::default();
+
+        look::dressed(&context);
+        is_read_from_now(&context, true);
+        context
+    }
+
+    fn over_a_thing(named: &str) -> (Folder, Bench) {
+        let folder = env::temp_dir().join(format!("laurus-inspected-{named}-{}", process::id()));
+        let path = folder.join("scene.toml");
+        let folders = Folders {
+            sources: folder.join("sources"),
+            library: folder.join("library"),
+            settings: folder.join("settings"),
+            saves: folder.join("saves"),
+            upscalers: folder.join("data"),
+            packs: folder.join("packs"),
+        };
+
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(&path, BARE).expect("a scene");
+
+        let registry = Game::default().registry().clone();
+        let mut prefabs = PrefabFiles::beside(&path, &folders);
+
+        let scene = prefabs.opened(&path, &registry).expect("a scene");
+        let mut bench = Bench::new(Messages::default(), folders);
+
+        bench.document = Some(Document::of(&path, scene, prefabs, registry));
+        bench.choose(&id("thing"), false);
+
+        (Folder(folder), bench)
+    }
+
+    #[test]
+    fn a_field_nothing_names_is_found() {
+        let mut typed = String::new();
+
+        let found = nameless_in(|ui| {
+            ui.text_edit_singleline(&mut typed);
+        });
+
+        assert_eq!(found.len(), 1, "{found:#?}");
+    }
+
+    #[test]
+    fn every_field_of_every_part_in_the_inspector_has_a_name() {
+        let game = Game::default();
+        let parts: Vec<(&str, Vec<(&str, Kind)>)> = game
+            .registry()
+            .parts()
+            .map(|part| {
+                let fields = part.fields.iter().map(|field| (field.name, field.kind));
+
+                (part.name, fields.collect())
+            })
+            .collect();
+        let mut nameless = Vec::new();
+
+        for (number, (part, fields)) in parts.iter().enumerate() {
+            let turns = fields
+                .iter()
+                .map(|(_, kind)| turns_of(*kind))
+                .max()
+                .unwrap_or(1);
+
+            for turn in 0..turns {
+                let (_folder, mut bench) = over_a_thing(&format!("{number}-{turn}"));
+                let chosen = bench.chosen.clone();
+                let document = bench.document.as_mut().expect("a document");
+
+                document.put_part(&chosen, part);
+
+                for (field, kind) in fields {
+                    document.set(&chosen, part, field, &filled(*kind, turn), None);
+                }
+
+                if *part == SCRIPT {
+                    for (name, value) in variables() {
+                        document.set(&chosen, part, name, &value, None);
+                    }
+                }
+
+                let mut pictured = Pictured::default();
+
+                let found = nameless_in(|ui| inspector::show(ui, &mut bench, None, &mut pictured));
+
+                nameless.extend(
+                    found
+                        .into_iter()
+                        .map(|node| format!("{part} at turn {turn}: {node}")),
+                );
+            }
+        }
+
+        nameless.sort();
+        nameless.dedup();
+
+        assert!(nameless.is_empty(), "{nameless:#?}");
+    }
+}

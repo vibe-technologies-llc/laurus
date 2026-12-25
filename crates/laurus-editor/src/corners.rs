@@ -1,4 +1,5 @@
-use glam::{DVec3, Vec2, Vec3, Vec3Swizzles};
+use glam::{DVec3, Vec2, Vec3};
+use laurus_runtime::{corner_of_its_place, laid_in_its_place};
 use laurus_scene::{
     FlatShape, Id, LINE, MOST_CORNERS, POLYGON, Part, Standing, corners_of, corners_written,
 };
@@ -21,6 +22,7 @@ pub struct Corners {
     all: Vec<Vec2>,
     goes_round: bool,
     ends_where_it_begins: bool,
+    most: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,9 +32,17 @@ pub enum Does {
     TakesOut(usize),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lies {
+    Upright,
+    Level,
+}
+
 #[derive(Clone, Debug)]
 pub struct Cornered {
     pub id: Id,
+    pub part: &'static str,
+    pub lies: Lies,
     pub standing: Standing,
     pub corners: Corners,
 }
@@ -40,6 +50,7 @@ pub struct Cornered {
 pub struct Pulling {
     id: Id,
     hand: Hand,
+    part: &'static str,
     deed: &'static str,
     standing: Standing,
     before: Corners,
@@ -78,6 +89,16 @@ impl Corners {
             all,
             goes_round,
             ends_where_it_begins,
+            most: MOST_CORNERS - 1,
+        })
+    }
+
+    pub fn of_an_outline(points: &str) -> laurus_scene::Result<Self> {
+        Ok(Self {
+            all: corners_of(points)?,
+            goes_round: true,
+            ends_where_it_begins: false,
+            most: MOST_CORNERS,
         })
     }
 
@@ -144,7 +165,7 @@ impl Corners {
     pub fn may(&self, does: Does) -> bool {
         match does {
             Does::Moves(at) => at < self.all.len(),
-            Does::Adds(at) => at <= self.all.len() && self.all.len() < MOST_CORNERS - 1,
+            Does::Adds(at) => at <= self.all.len() && self.all.len() < self.most,
             Does::TakesOut(at) => at < self.all.len() && self.all.len() > self.fewest(),
         }
     }
@@ -191,23 +212,39 @@ pub fn chosen(bench: &Bench, standing: Option<Standing>) -> Result<Cornered, Can
 
     Ok(Cornered {
         id: id.clone(),
+        part: FlatShape::NAME,
+        lies: Lies::Upright,
         standing: standing.ok_or(Cannot::IsNotHereYet)?,
         corners: Corners::of(&shape).map_err(|_| Cannot::HoldsNoCorners)?,
     })
 }
 
-pub fn met(standing: &Standing, ray: Ray) -> Option<Vec2> {
-    let within = ray.meets_plane(standing.at, standing.toward(Vec3::Z))?;
+impl Lies {
+    const fn is_upright(self) -> bool {
+        matches!(self, Self::Upright)
+    }
+
+    fn faces(self) -> Vec3 {
+        if self.is_upright() { Vec3::Z } else { Vec3::Y }
+    }
+
+    pub fn corner_within(self, local: Vec3) -> Vec2 {
+        corner_of_its_place(local, self.is_upright())
+    }
+}
+
+pub fn met(standing: &Standing, lies: Lies, ray: Ray) -> Option<Vec2> {
+    let within = ray.meets_plane(standing.at, standing.toward(lies.faces()))?;
     let local = standing.turned.inverse() * (within - standing.at).as_vec3();
 
-    local.is_finite().then(|| local.xy())
+    local.is_finite().then(|| lies.corner_within(local))
 }
 
-pub fn stands(standing: &Standing, corner: Vec2) -> DVec3 {
-    standing.point(corner.extend(0.0))
+pub fn stands(standing: &Standing, lies: Lies, corner: Vec2) -> DVec3 {
+    standing.point(laid_in_its_place(corner, lies.is_upright()))
 }
 
-fn tidied(corner: Vec2, (snaps, steps): (bool, Steps)) -> Vec2 {
+pub fn tidied(corner: Vec2, (snaps, steps): (bool, Steps)) -> Vec2 {
     corner
         .to_array()
         .map(|side| {
@@ -253,6 +290,7 @@ impl Pulling {
         Some(Self {
             id: cornered.id.clone(),
             hand,
+            part: cornered.part,
             deed: does.deed(),
             standing: cornered.standing,
             written: before.clone(),
@@ -299,7 +337,7 @@ impl Pulling {
         document.edit(self.deed, Some(self.hand), |editing| {
             if let Some(table) = editing
                 .entity(&self.id)
-                .and_then(|written| written.parts.get_mut(FlatShape::NAME))
+                .and_then(|written| written.parts.get_mut(self.part))
             {
                 table.insert(POINTS.to_owned(), text.into());
             }

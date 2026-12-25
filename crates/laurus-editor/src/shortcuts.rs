@@ -10,6 +10,7 @@ use crate::{
     dock::workspaces::Workspace,
     document::Toward,
     handles::Tool,
+    outlining::removes_the_chosen_corner,
     panels::{rooms, shaping as brushes, tiling as tiles},
     settings::TOOLS,
     tiling::tiles_are_chosen,
@@ -27,6 +28,13 @@ pub const HELD: [(&str, &[Does]); 8] = [
             ("Go nearer and further", "+, -"),
             ("Move what is selected", "Ctrl and arrows"),
             ("Drag it along surfaces", "Shift, held"),
+            (
+                "Choose the next corner of an outline, or the one before",
+                "., ,",
+            ),
+            ("Add a corner after the one chosen", "A"),
+            ("Move the corner chosen", "Ctrl and arrows"),
+            ("Take it out, or let it go", "Delete, Escape"),
             ("Lead a brush held over tiles or a terrain", "Arrows"),
             ("Paint or shape where it is led", "Space, held"),
             ("Turn the eye while a brush is held", "Ctrl and arrows"),
@@ -402,7 +410,10 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.asks.push(Ask::GoBack);
     }
 
-    if pressed(Modifiers::NONE, Pressed::Delete) && !bench.removes_the_chosen_key() {
+    if pressed(Modifiers::NONE, Pressed::Delete)
+        && !removes_the_chosen_corner(bench)
+        && !bench.removes_the_chosen_key()
+    {
         bench.delete_the_chosen();
     }
 
