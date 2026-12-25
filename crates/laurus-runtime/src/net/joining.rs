@@ -12,12 +12,13 @@ use laurus_net::{Channel, PeerId};
 use laurus_scene::Clock;
 
 use super::{
-    CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side,
+    CHANGES, CUTS, DRIVEN, JOLTS, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side,
     THAT_IS_ALL, TIDE, TRACKS, WORDS,
 };
 use crate::{
     game::{Bound, STEP, Seat},
     net::{
+        cut_to::cuts_read,
         driven::driven_read,
         files::Compared,
         following::{Follower, stamp_read},
@@ -244,6 +245,15 @@ impl Net {
 
                 (Err(garbled), _) => {
                     tracing::warn!(?garbled, "what the host says jolts the view was not read");
+                }
+            },
+
+            CUTS => match (cuts_read(rest), &mut joined.follower) {
+                (Ok((at, cuts)), Some(follower)) => follower.hears_cuts(at, &cuts),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "what the host says is cut to was not read");
                 }
             },
 

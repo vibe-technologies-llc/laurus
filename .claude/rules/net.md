@@ -243,6 +243,12 @@ impossible snow tracks refused.
 Scripts hearing a press or blow run on the host, so its `jolt` is told once (`jolted.rs`), felt late with the rest by the joiner's
 view. One made by both is felt once; a joiner's own stays theirs; the host keeps 64, 16 a message, none over.
 
+## Cuts of a view
+
+A `cut_to` asked on the host is told once (`cut_to.rs`, the view by its number, after that telling's changes), done late
+with the rest by the joiner's view, and only for a view looked through there, on the screen or in a panel. One both asked
+for is one cut; the host keeps 16, one message, none over (`CutsAsked`).
+
 ## Voices
 
 Joiners tell their voice language, the host tells everyone all (`voiced.rs`, `AlsoHeardIn`), so a line ends for all with the

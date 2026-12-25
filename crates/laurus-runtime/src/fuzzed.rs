@@ -31,6 +31,7 @@ use crate::{
     motion::Condition,
     navigation::{Costs, LEAST_COST, MOST_COST, NEVER},
     net::{
+        cut_to::{ToldCut, cuts_read, cuts_written},
         driven::{Driven, Runs, driven_read, driven_written},
         files::{Digest, Files, Held, Holds as FileHolds, files_read, files_written},
         following::Follower,
@@ -1739,6 +1740,34 @@ fn what_a_host_says_jolts_the_view_in_any_bytes_is_read_back_or_refused() {
             assert_eq!(
                 jolts_read(&jolts_written(*at, jolts)).as_ref(),
                 Ok(&(*at, jolts.clone()))
+            );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn which_views_a_host_says_are_cut_to_in_any_bytes_are_read_back_or_refused() {
+    let told = |milliseconds_ago, number| ToldCut {
+        milliseconds_ago,
+        number,
+    };
+
+    let seeds = [
+        vec![],
+        vec![told(0, 3), told(48, 70_000)],
+        vec![told(1000, u32::MAX); 16],
+    ]
+    .map(|cuts| cuts_written(72_000, &cuts));
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = cuts_read(bytes);
+
+        if let Ok((at, cuts)) = &read {
+            assert_eq!(
+                cuts_read(&cuts_written(*at, cuts)).as_ref(),
+                Ok(&(*at, cuts.clone()))
             );
         }
 

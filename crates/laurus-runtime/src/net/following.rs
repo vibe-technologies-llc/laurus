@@ -29,6 +29,7 @@ use crate::{
     motion::{Grip, goes_with_a_joint},
     net::{
         alone::{Alone, hangs, hangs_below},
+        cut_to::ToldCut,
         driven::{Driven, Seeming},
         jolted::ToldJolt,
         limbs::{LiesLimp, Lying},
@@ -39,10 +40,12 @@ use crate::{
         trodden::ToldTrack,
         unconfirmed::Unconfirmed,
     },
+    panning::cuts_as_told_by_the_host,
     person::Person,
 };
 
 const MOST_JOLTS_AWAITED: usize = 256;
+const MOST_CUTS_AWAITED: usize = 256;
 pub const MILLISECONDS_BEHIND: f64 = 2.0 * MILLISECONDS_BETWEEN_TELLINGS as f64;
 const DRIFT_PUT_RIGHT_AT_ONCE: f64 = 500.0;
 const MILLISECONDS_THE_DRIFT_IS_PUT_RIGHT_OVER: f64 = 1000.0;
@@ -89,6 +92,7 @@ pub struct Follower {
     clock: HostsClock,
     tides: Tides,
     jolts: Vec<(f64, Jolted)>,
+    cuts: Vec<(f64, u32)>,
     tracks: VecDeque<(f64, ToldTrack)>,
     began_with: BTreeSet<Id>,
     has_heard_it_all: bool,
@@ -860,6 +864,18 @@ impl Follower {
         }));
     }
 
+    pub fn hears_cuts(&mut self, at: u32, cuts: &[ToldCut]) {
+        self.clock.hears(at.into());
+
+        let room = MOST_CUTS_AWAITED.saturating_sub(self.cuts.len());
+
+        self.cuts.extend(cuts.iter().take(room).map(|cut| {
+            let was_at = f64::from(at) - f64::from(cut.milliseconds_ago);
+
+            (was_at, cut.number)
+        }));
+    }
+
     pub fn hears_tracks(&mut self, at: u32, tracks: &[ToldTrack]) {
         self.clock.hears(at.into());
 
@@ -887,6 +903,19 @@ impl Follower {
 
         for (_, jolted) in self.jolts.extract_if(.., |(was_at, _)| *was_at <= at) {
             jolts.is_told_by_the_host(&tide, jolted);
+        }
+    }
+
+    fn is_cut_as_told(&mut self, world: &mut World, at: f64) {
+        let due: Vec<(f64, u32)> = self
+            .cuts
+            .extract_if(.., |(was_at, _)| *was_at <= at)
+            .collect();
+
+        for (_, number) in due {
+            if let Some(eyes) = self.entity(world, number) {
+                cuts_as_told_by_the_host(world, eyes);
+            }
         }
     }
 
@@ -939,6 +968,7 @@ impl Follower {
         }
 
         self.is_jolted_as_told(world, at);
+        self.is_cut_as_told(world, at);
         self.snow_is_trodden_as_told(world, at);
 
         let mut free = world

@@ -37,6 +37,7 @@ use crate::{
 };
 
 mod alone;
+pub(crate) mod cut_to;
 pub(crate) mod driven;
 pub(crate) mod files;
 pub(crate) mod following;
@@ -89,6 +90,7 @@ const TIDE: u8 = 13;
 const JOLTS: u8 = 14;
 const TRACKS: u8 = 15;
 const VOICED: u8 = 16;
+const CUTS: u8 = 17;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 pub(crate) const SEED_OF_A_BAD_NETWORK: u64 = 5;

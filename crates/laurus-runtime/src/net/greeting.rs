@@ -5,7 +5,7 @@ use laurus_scene::{Registry, Unpacked, Wire};
 
 use crate::mods::{MOST_MODS, ModsPlayed, Named};
 
-pub const PROTOCOL: u32 = 19;
+pub const PROTOCOL: u32 = 20;
 
 const LONGEST_OF_A_NAME: usize = u8::MAX as usize;
 const BYTES_OF_A_DIGEST: usize = 32;

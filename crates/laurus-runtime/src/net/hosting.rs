@@ -12,8 +12,8 @@ use laurus_physics::{Body, Tracks, rests};
 use laurus_scene::{Clock, Packs, Registry, Tide, is_out_of_play};
 
 use super::{
-    CHANGES, DRIVEN, JOLTS, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE,
-    TRACKS, WORDS,
+    CHANGES, CUTS, DRIVEN, JOLTS, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL,
+    TIDE, TRACKS, WORDS,
 };
 use crate::{
     companions::last_who_is_someone,
@@ -21,6 +21,7 @@ use crate::{
     game::{Bound, STEP},
     jolts::Jolts,
     net::{
+        cut_to::{ToldCut, cuts_written},
         driven::{DrivenToTell, DrivenToldTo, driven_written, what_is_driven},
         files::Compared,
         input::{self, Holds, seat_written},
@@ -36,6 +37,7 @@ use crate::{
         trodden::{TracksToTell, TracksToldTo, tracks_written},
         voiced::HeardBy,
     },
+    panning::CutsAsked,
     record::Contents,
     regions::{AlsoLooked, where_it_truly_is},
 };
@@ -54,6 +56,7 @@ struct ToSend {
     rolls: Vec<(Entity, Roll)>,
     tracks: Option<TracksToTell>,
     stands: Option<Stands>,
+    cuts: Vec<ToldCut>,
 }
 
 struct Stands {
@@ -127,6 +130,14 @@ fn what_is_felt(world: &mut World) -> Vec<ToldJolt> {
         .collect()
 }
 
+fn what_is_cut(world: &mut World) -> Vec<(f64, Entity)> {
+    let tide = *world.resource::<Tide>();
+
+    world
+        .get_resource_or_init::<CutsAsked>()
+        .take_what_is_to_be_told(&tide)
+}
+
 fn who_and_what_is_told(
     world: &World,
     person: Option<Entity>,
@@ -167,6 +178,7 @@ impl Net {
             .as_millis();
         let at = u32::try_from(at).unwrap_or(u32::MAX);
         let jolts = what_is_felt(world);
+        let cuts = what_is_cut(world);
         let Side::Hosts { peers, teller } = &mut self.side else {
             return;
         };
@@ -243,6 +255,14 @@ impl Net {
                     .rolls
                     .to_tell(at, &rolls, |entity| peer.told.number_told(entity)),
                 tracks,
+                cuts: cuts
+                    .iter()
+                    .filter_map(|(seconds_ago, eyes)| {
+                        let number = peer.told.number_told(*eyes)?;
+
+                        Some(ToldCut::of(*seconds_ago, number))
+                    })
+                    .collect(),
                 stands: says_where_they_stand.then_some(Stands {
                     after: peer.queued.last_taken.number,
                     all,
@@ -276,6 +296,7 @@ impl Net {
             rolls,
             tracks,
             stands,
+            cuts,
         } = one;
         let mut stamp = Vec::new();
         let mut is_told_it_all = true;
@@ -324,6 +345,10 @@ impl Net {
                     told.was_not_told(&piece);
                 }
             }
+        }
+
+        if !cuts.is_empty() {
+            self.sends(id, Channel::Reliable, CUTS, &cuts_written(at, &cuts));
         }
 
         for message in Moves::written(at, &to_tell.moves) {

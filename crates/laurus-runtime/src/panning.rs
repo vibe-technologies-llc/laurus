@@ -1,3 +1,4 @@
+mod asked;
 mod edges;
 mod stands;
 
@@ -9,7 +10,9 @@ use laurus_scene::{self as scene, AnyOf, Clock, Curve, Id, Kind, Known, Place, t
 use laurus_script::{Gives, Refuses, Said, Takes, Verb};
 use toml::{Table, Value};
 
+pub use self::asked::{CutsAsked, MOST_CUTS_TOLD_AT_ONCE, cuts_as_told_by_the_host};
 use self::{
+    asked::cuts_as_asked_here,
     edges::Edges,
     stands::{Eased, Stands, middle_of},
 };
@@ -699,8 +702,8 @@ pub const VERBS: &[Verb] = &[Verb {
     does: |world, call| {
         let eyes = call.entity(0)?;
 
-        if let Some(mut panned) = world.get_mut::<Panned>(eyes) {
-            panned.is_to_cut = true;
+        if world.get::<Pans>(eyes).is_some() {
+            cuts_as_asked_here(world, eyes);
         }
 
         Ok(Said::Nothing)
