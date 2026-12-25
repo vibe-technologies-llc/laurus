@@ -617,3 +617,131 @@ fn kinds_nobody_minds_are_not_laid_and_leave_the_mesh_as_it_was() {
     assert!(bare == minds_another);
     assert!(has_kinds(&minded) && !has_kinds(&named));
 }
+
+fn a_path_between_lawns(wide: f64) -> String {
+    let ground = A_COUNTRY.split("[entities.road]").next().expect("a floor");
+    let aside = 10.0 + wide / 2.0;
+
+    let lawns: String = [-aside, aside]
+        .iter()
+        .enumerate()
+        .map(|(nth, z)| {
+            format!(
+                "\n[entities.lawn-{nth}]\nplace.at = [0.0, 0.0, {z:?}]\n\
+                 footing = {{ kind = \"lawn\", size = [16.0, 1.0, 20.0] }}\n"
+            )
+        })
+        .collect();
+
+    format!("{ground}{lawns}")
+}
+
+fn met_on_a_path(wide: f64, each_way: u32) -> (f64, Vec<(String, DVec3, bool)>) {
+    let mut scene = a_path_between_lawns(wide);
+    let mut ids = Vec::new();
+
+    for one in 0..each_way {
+        let across = if each_way == 1 {
+            0.0
+        } else {
+            f64::from(one % 2) * 0.6 - 0.3
+        };
+        let along = 11.0 + 0.8 * f64::from(one);
+
+        for (id, way) in [("east", 1.0), ("west", -1.0)] {
+            let id = format!("{id}-{one}");
+
+            scene += &someone(
+                &id,
+                [-along * way, 0.02, across],
+                [along * way, 0.0, across],
+                "lawn: never",
+            );
+            ids.push(id);
+        }
+    }
+
+    let mut game = begun(&scene);
+    let mut farthest_on_the_lawn: f64 = 0.0;
+
+    for _ in 0..60 * SECONDS {
+        game.advance(A_SIXTIETH);
+
+        for id in &ids {
+            let feet = at(&game, id);
+
+            if feet.x.abs() < 8.0 {
+                farthest_on_the_lawn = farthest_on_the_lawn.max(feet.z.abs() - wide / 2.0);
+            }
+        }
+
+        if ids.iter().all(|id| has_arrived(&game, id)) {
+            break;
+        }
+    }
+
+    let ends = ids
+        .iter()
+        .map(|id| (id.clone(), at(&game, id), has_arrived(&game, id)))
+        .collect();
+
+    (farthest_on_the_lawn, ends)
+}
+
+#[test]
+fn two_crowds_who_meet_on_a_path_beside_a_lawn_never_walked_step_on_none_of_it_and_get_past() {
+    let (on_the_lawn, ends) = met_on_a_path(1.2, 3);
+
+    assert!(
+        ends.iter().all(|(.., arrived)| *arrived),
+        "{on_the_lawn} {ends:?}"
+    );
+    assert!(on_the_lawn < 0.1, "{on_the_lawn}");
+}
+
+#[test]
+fn two_who_meet_on_a_path_a_walker_wide_do_not_stand_forever() {
+    let (on_the_lawn, ends) = met_on_a_path(0.5, 1);
+
+    assert!(
+        ends.iter().all(|(.., arrived)| *arrived),
+        "{on_the_lawn} {ends:?}"
+    );
+    assert!(on_the_lawn < 0.05, "{on_the_lawn}");
+}
+
+#[test]
+fn feet_kept_to_a_road_stay_a_radius_in_from_its_edge_and_round_its_corners() {
+    for width in [0.5_f64, 1.2] {
+        let radius = width / 2.0;
+        let cart = format!(
+            "\n[entities.cart]\nplace.at = {FROM:?}\nwalker = {{ width = {width:?}, height = 1.2, \
+             step = 0.2 }}\nnavigates = {{ speed = 3.0, to = {TO:?}, costs = \"lawn: never\" }}\n"
+        );
+        let mut game = begun(&format!("{A_COUNTRY}{cart}"));
+        let mut off: Vec<DVec3> = Vec::new();
+
+        for _ in 0..40 * SECONDS {
+            if has_arrived(&game, "cart") {
+                break;
+            }
+
+            game.advance(A_SIXTIETH);
+
+            let feet = at(&game, "cart");
+            let is_in = [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z]
+                .iter()
+                .all(|aside| {
+                    kind_at(&mut game.world, feet + *aside * (radius * 0.5)).as_deref()
+                        == Some("road")
+                });
+
+            if !is_in {
+                off.push(feet);
+            }
+        }
+
+        assert!(has_arrived(&game, "cart"), "{}", at(&game, "cart"));
+        assert!(off.is_empty(), "{width}: {off:?}");
+    }
+}

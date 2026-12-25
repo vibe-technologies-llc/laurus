@@ -122,7 +122,7 @@ fn who_finds_a_road_dear_goes_beside_it_and_who_never_walks_one_keeps_off_it() {
             "{toll:?} {:?}",
             way.points
         );
-        assert!(way.length() < 27.5, "{toll:?} {}", way.length());
+        assert!(way.length() < 27.8, "{toll:?} {}", way.length());
     }
 }
 
@@ -418,4 +418,143 @@ fn a_kind_lifted_away_with_its_tile_is_forgotten_and_a_way_is_found_as_before() 
         mesh.way_of(&never, from, to).expect("a way"),
         mesh.way(from, to).expect("a way")
     );
+}
+
+fn nearest_to(way: &Way, is_it: impl Fn(DVec3) -> bool) -> f64 {
+    let around = 64;
+
+    places_along(way)
+        .into_iter()
+        .map(|at| {
+            (1..=80)
+                .map(|step| f64::from(step) * 0.0125)
+                .find(|far| {
+                    (0..around).any(|part| {
+                        let turned = f64::from(part) / f64::from(around) * std::f64::consts::TAU;
+                        let toward = DVec3::new(turned.cos(), 0.0, turned.sin());
+
+                        is_it(at + toward * *far)
+                    })
+                })
+                .unwrap_or(1.0)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn a_way_keeps_a_radius_in_from_the_border_of_its_road_and_round_the_corners_of_it() {
+    let is_off = |at: DVec3| a_road_around(at) == Footing::PLAIN;
+
+    for radius in [0.25, 0.6] {
+        let stride = Stride {
+            radius,
+            ..Stride::default()
+        };
+        let mesh = laid_over(stride, &[floor(32.0)], &tiles(2), a_road_around);
+        let cart = whose(&[(0, Toll::Never)]);
+
+        let way = mesh
+            .way_of(&cart, DVec3::new(4.0, 0.0, 3.0), DVec3::new(28.0, 0.0, 3.0))
+            .expect("a way");
+
+        let nearest = nearest_to(&way, is_off);
+
+        assert!(way.tiles().len() >= 2);
+        assert!(
+            nearest >= radius - stride.radius / 2.0,
+            "{radius}: {nearest} {:?}",
+            way.points
+        );
+    }
+}
+
+#[test]
+fn a_way_beside_a_lawn_never_walked_keeps_a_radius_from_it() {
+    let is_lawn = |at: DVec3| (8.0..24.0).contains(&at.x) && (4.0..20.0).contains(&at.z);
+    let underfoot = |at: DVec3| kind(if is_lawn(at) { LAWN } else { 0 });
+
+    for radius in [0.25, 0.6] {
+        let stride = Stride {
+            radius,
+            ..Stride::default()
+        };
+        let mesh = laid_over(stride, &[floor(32.0)], &tiles(2), underfoot);
+
+        for toll in [Toll::Never, Toll::Times(5.0)] {
+            let way = mesh
+                .way_of(
+                    &whose(&[(LAWN, toll)]),
+                    DVec3::new(4.0, 0.0, 6.0),
+                    DVec3::new(28.0, 0.0, 6.0),
+                )
+                .expect("a way");
+
+            let nearest = nearest_to(&way, is_lawn);
+
+            assert!(
+                nearest >= radius * 0.75,
+                "{radius} {toll:?}: {nearest} {:?}",
+                way.points
+            );
+        }
+    }
+}
+
+#[test]
+fn a_path_narrower_than_a_walker_is_wide_is_walked_down_its_middle() {
+    let is_path = |at: DVec3| (15.75..16.25).contains(&at.z) || at.x < 6.0 || at.x > 26.0;
+    let stride = Stride {
+        radius: 0.4,
+        ..Stride::default()
+    };
+
+    let mesh = laid_over(stride, &[floor(32.0)], &tiles(2), |at| {
+        kind(if is_path(at) { 0 } else { LAWN })
+    });
+
+    let way = mesh
+        .way_of(
+            &whose(&[(LAWN, Toll::Never)]),
+            DVec3::new(3.0, 0.0, 12.0),
+            DVec3::new(29.0, 0.0, 12.0),
+        )
+        .expect("a way");
+
+    let along_the_path: Vec<DVec3> = places_along(&way)
+        .into_iter()
+        .filter(|at| (7.0..25.0).contains(&at.x))
+        .collect();
+
+    assert!(!along_the_path.is_empty());
+    assert!(
+        along_the_path
+            .iter()
+            .all(|at| (at.z - 16.0).abs() < stride.radius / 2.0),
+        "{:?}",
+        way.points
+    );
+}
+
+#[test]
+fn a_road_crossed_on_purpose_is_crossed_straight_and_kinds_that_cost_alike_are_no_border() {
+    let is_road = |at: DVec3| (14.0..18.0).contains(&at.z);
+    let mesh = laid_over(Stride::default(), &[floor(32.0)], &tiles(2), |at| {
+        kind(if is_road(at) { ROAD } else { LAWN })
+    });
+    let (from, to) = (DVec3::new(9.0, 0.0, 4.0), DVec3::new(9.0, 0.0, 28.0));
+
+    let dear = mesh
+        .way_of(&whose(&[(ROAD, Toll::Times(3.0))]), from, to)
+        .expect("a way");
+    let alike = mesh
+        .way_of(
+            &whose(&[(ROAD, Toll::Times(2.0)), (LAWN, Toll::Times(2.0))]),
+            from,
+            to,
+        )
+        .expect("a way");
+
+    for way in [dear, alike] {
+        assert!(way.length() < 24.05, "{} {:?}", way.length(), way.points);
+    }
 }

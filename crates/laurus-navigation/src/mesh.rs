@@ -17,6 +17,7 @@ const SOUGHT_ACROSS: f64 = 2.0;
 const HEIGHT_COUNTS_TIMES: f64 = 2.0;
 const FARTHEST_ASIDE_OF_A_LINK: f64 = 0.3;
 const CELLS_A_BORDER_IS_ROUNDED_BY: f64 = 2.0;
+const METRES_OVER_A_BORDER_THAT_ARE_STILL_ON_IT: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Spot {
@@ -468,6 +469,10 @@ impl Mesh {
         self.footings.contains_key(&footing)
     }
 
+    pub(crate) fn has_laid_kinds(&self) -> bool {
+        !self.footings.is_empty()
+    }
+
     pub(crate) fn times(&self, able: &Able, spot: Spot) -> f64 {
         if able.tolls.is_empty() {
             1.0
@@ -606,6 +611,29 @@ impl Mesh {
 
     pub fn is_never_walked(&self, able: &Able, at: DVec3) -> bool {
         self.nearest(at).is_some() && self.nearest_allowed(able, at).is_none()
+    }
+
+    pub fn nearest_walked(&self, able: &Able, at: DVec3) -> Option<DVec3> {
+        let end = End {
+            at,
+            across: SOUGHT_ACROSS,
+            below: self.stride.height,
+            above: self.stride.height,
+        };
+
+        self.nearest_among(&end, HEIGHT_COUNTS_TIMES, |spot| {
+            self.is_allowed(able, spot)
+        })
+        .map(|(_, on)| on)
+    }
+
+    pub fn is_on_what_is_never_walked(&self, able: &Able, at: DVec3) -> bool {
+        able.tolls.has_never()
+            && self.nearest(at).is_some()
+            && self.nearest_walked(able, at).is_none_or(|on| {
+                DVec2::new(on.x, on.z).distance(DVec2::new(at.x, at.z))
+                    > METRES_OVER_A_BORDER_THAT_ARE_STILL_ON_IT
+            })
     }
 
     pub fn stands(&self, at: DVec3) -> bool {

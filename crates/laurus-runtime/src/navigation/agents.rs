@@ -20,7 +20,7 @@ use rayon::prelude::*;
 
 use super::{
     asides::{Aside, Ground, Standing, ahead_of, stands_at_its_end},
-    comers::{Meets, comers_near, kept_on_the_ground},
+    comers::{Meets, comers_near, kept_off_what_is_never_walked, kept_on_the_ground},
     crossings::placed_as,
     leading::{Goes, Leads, Led},
     lifts::{Lift, Lifts, Rider},
@@ -1308,12 +1308,15 @@ pub fn agents_go(
         for (((agent, come_at), (_, wish)), steered) in
             found.iter().zip(&come_at).zip(&wishes).zip(&mut steered)
         {
-            if let Some(mesh) = navigation
-                .mesh_of(&agent.kind)
-                .filter(|_| !come_at.is_empty() || wish.is_by_a_shaft)
-            {
+            let Some(mesh) = navigation.mesh_of(&agent.kind) else {
+                continue;
+            };
+
+            if !come_at.is_empty() || wish.is_by_a_shaft {
                 *steered = kept_on_the_ground(mesh, agent.feet, agent.radius, *steered);
             }
+
+            *steered = kept_off_what_is_never_walked(mesh, &agent.able, agent.feet, *steered);
         }
 
         steered

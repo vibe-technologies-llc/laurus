@@ -1,6 +1,6 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec2, DVec3};
-use laurus_navigation::{Mesh, Mover, Oncoming, Seen};
+use laurus_navigation::{Able, Mesh, Mover, Oncoming, Seen};
 use laurus_physics::{Comes, Physics};
 
 const MOST_ROUNDS_HEEDED_BY_ALL: usize = 128;
@@ -150,6 +150,27 @@ pub fn kept_on_the_ground(mesh: &Mesh, feet: DVec3, radius: f64, steered: DVec2)
     }
 
     ground_by(at).map_or(DVec2::ZERO, |on| {
+        ((flat(on) - flat(feet)) / SECONDS_OF_A_STEP_ASIDE_FELT_FOR)
+            .clamp_length_max(steered.length())
+    })
+}
+
+pub fn kept_off_what_is_never_walked(
+    mesh: &Mesh,
+    able: &Able,
+    feet: DVec3,
+    steered: DVec2,
+) -> DVec2 {
+    let goes = steered * SECONDS_OF_A_STEP_ASIDE_FELT_FOR;
+    let at = feet + DVec3::new(goes.x, 0.0, goes.y);
+
+    let is_never = |at: DVec3| mesh.is_on_what_is_never_walked(able, at);
+
+    if is_never(feet) || !is_never(at) {
+        return steered;
+    }
+
+    mesh.nearest_walked(able, at).map_or(DVec2::ZERO, |on| {
         ((flat(on) - flat(feet)) / SECONDS_OF_A_STEP_ASIDE_FELT_FOR)
             .clamp_length_max(steered.length())
     })

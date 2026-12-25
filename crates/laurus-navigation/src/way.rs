@@ -1,6 +1,6 @@
 use std::{
     cmp::{Ordering, Reverse},
-    collections::{BTreeMap, BinaryHeap},
+    collections::{BTreeMap, BTreeSet, BinaryHeap},
 };
 
 use glam::{DVec2, DVec3};
@@ -39,6 +39,7 @@ pub struct Crossed {
 #[derive(Clone, Copy, Debug)]
 struct Gate {
     between: [DVec3; 2],
+    kept: [DVec3; 2],
     at: DVec3,
     times: [f64; 2],
 }
@@ -75,10 +76,10 @@ impl Gate {
 
     fn touched_between(&self, from: DVec3, to: DVec3) -> DVec3 {
         if !self.is_between_kinds() {
-            return touched_between(from, to, self.between);
+            return touched_between(from, to, self.kept);
         }
 
-        let [one, other] = self.between;
+        let [one, other] = self.kept;
 
         let along = flat(other) - flat(one);
 
@@ -178,24 +179,27 @@ fn holds(portal: &[DVec3; 2], point: DVec3) -> bool {
     (one + along * share.clamp(0.0, 1.0)).distance(flat(point)) < STOOD_ON_WITHIN
 }
 
-fn still_ahead(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> &[[DVec3; 2]] {
-    let first = portals.iter().take_while(|gate| holds(gate, from)).count();
+fn still_ahead(from: DVec3, to: DVec3, portals: &[Gate]) -> &[Gate] {
+    let first = portals
+        .iter()
+        .take_while(|gate| holds(&gate.between, from))
+        .count();
     let ahead = &portals[first..];
     let last = ahead
         .iter()
         .rev()
-        .take_while(|gate| holds(gate, to))
+        .take_while(|gate| holds(&gate.between, to))
         .count();
 
     &ahead[..ahead.len() - last]
 }
 
-fn pulled_taut(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> Vec<DVec3> {
+fn pulled_taut(from: DVec3, to: DVec3, portals: &[Gate]) -> Vec<DVec3> {
     let portals = still_ahead(from, to, portals);
     let mut gates = Vec::with_capacity(portals.len() + 2);
 
     gates.push([from, from]);
-    gates.extend_from_slice(portals);
+    gates.extend(portals.iter().map(|gate| gate.kept));
     gates.push([to, to]);
 
     let mut points = vec![from];
@@ -284,16 +288,15 @@ fn length_of(points: &[DVec3]) -> f64 {
 }
 
 fn pulled_over_kinds(from: DVec3, to: DVec3, gates: &[Gate], begins_at: f64) -> Pulled {
-    let portals: Vec<[DVec3; 2]> = gates.iter().map(|gate| gate.between).collect();
     let borders: Vec<usize> = (0..gates.len())
         .filter(|gate| gates[*gate].is_between_kinds())
         .collect();
 
     let stretch = |nth: usize| {
         let begins = nth.checked_sub(1).map_or(0, |before| borders[before] + 1);
-        let ends = borders.get(nth).copied().unwrap_or(portals.len());
+        let ends = borders.get(nth).copied().unwrap_or(gates.len());
 
-        &portals[begins..ends]
+        &gates[begins..ends]
     };
 
     let mut ends = vec![from];
@@ -505,6 +508,7 @@ impl Mesh {
                 .map(|(next, between)| {
                     let gate = Gate {
                         between,
+                        kept: between,
                         at: here.at,
                         times: [times, self.times(able, next)],
                     };
@@ -586,8 +590,11 @@ impl Mesh {
                 Through::Side(gate) => {
                     let middle = self.middle_of(before).unwrap_or(gate.between[0]);
 
+                    let between = is_left_of(middle, gate.between);
+
                     Through::Side(Gate {
-                        between: is_left_of(middle, gate.between),
+                        between,
+                        kept: between,
                         ..gate
                     })
                 }
@@ -599,6 +606,20 @@ impl Mesh {
 
         spots.reverse();
         through.reverse();
+
+        let is_minding_borders = !able.tolls.is_empty()
+            && self.has_laid_kinds()
+            && self.stride().seen != Seen::FromTheSide;
+
+        if is_minding_borders {
+            let walked: BTreeSet<Spot> = spots.iter().copied().collect();
+
+            for (before, passed) in spots.iter().zip(&mut through) {
+                if let Through::Side(gate) = passed {
+                    gate.kept = self.drawn_in(able, &walked, *before, gate.between);
+                }
+            }
+        }
 
         let ends = if found {
             to

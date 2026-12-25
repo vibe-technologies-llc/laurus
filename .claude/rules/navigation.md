@@ -176,8 +176,14 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **What lies underfoot is signed with tiles** (`Beneath::sign`, `Patches`, `Felt`), so moves and painting relay only what they
   touch.
 - **Who minds looks again** on changed costs, new kinds in its mesh or standing on never-ground (`Mesh::is_never_walked`).
-- **A way runs along a kind's very border** with half the walker over, and the crowd may shove one onto it: `never` is a rule of
-  ways, not a wall; what must keep out is solid.
+- **A way keeps a walker's radius in from dearer ground** (`keeping.rs`, `Mesh::drawn_in`): once the search has chosen its
+  polygons, and only for one with tolls, each end of a portal that touches ground costing more than what is walked there is drawn
+  in until it is the radius off that border, at most two radii along the portal and never past its middle. So a narrow path is
+  walked down its middle, ground crossed on purpose is crossed as before, and kinds that cost alike are no border. Walls are
+  not added to, and the search is untouched. From the side nothing is drawn in.
+- **A crowd does not steer one onto what it never walks** (`kept_off_what_is_never_walked`): the step slides along the border,
+  and one already on it goes freely. `never` is still no wall: bodies shove one another onto it where there is no room to pass,
+  so two on a path a walker wide are not held; what must keep out is solid.
 - `costs` is saved and scriptable. Stripes of kinds make a way 0.8 ms against 0.02 (`what_a_tile_and_a_way_cost`).
 
 ## Scripts

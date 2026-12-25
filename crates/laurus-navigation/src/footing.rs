@@ -51,6 +51,10 @@ impl Tolls {
         self.0.is_empty()
     }
 
+    pub fn has_never(&self) -> bool {
+        self.0.values().any(|toll| *toll == Toll::Never)
+    }
+
     pub fn allows(&self, footing: Footing) -> bool {
         self.0.get(&footing) != Some(&Toll::Never)
     }
