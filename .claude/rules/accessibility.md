@@ -40,6 +40,11 @@ depth of field and smear off where the person turned them off.
   (`heeds_what_is_held`).
 - Left or right stays in the row while it has anything that way; down from a tab goes into its page.
 
+- **A game's own script binds the same way** (`listens_on`, `choices.rs`): the next press replaces what the action has of
+  that kind, keys and pointer or pad. Escape, F10, Guide, `LISTENS_FOR`, focus lost, the settings or console opening or the
+  asking script going give up, so what opens Settings cannot be taken. Events of a hand reach nothing else meanwhile. A
+  clash waits for `settle_clash` (take, share or leave), the same clashes as the menu's (`are_heard_together`).
+
 ## What is seen
 
 - **`HELPED_TO_SEE` parts colours a dichromat confuses** (`Dichromacy`, `HELPED_BY`), simulated as Viénot, Brettel and

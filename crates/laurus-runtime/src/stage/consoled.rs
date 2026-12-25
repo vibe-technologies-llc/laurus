@@ -10,6 +10,7 @@ use laurus_scene::{Id, Known, Standing};
 
 use super::Stage;
 use crate::{
+    choices,
     console::{Lines, Typed, what_helps},
     error::Result,
     game::{Bound, Seat},
@@ -282,6 +283,9 @@ impl Stage {
 
     pub(crate) fn lets_the_game_go(&mut self) {
         let world = &mut self.game.world;
+
+        choices::gives_up_listening(world);
+
         let mut pointing = world.resource_mut::<Pointing>();
 
         pointing.at = None;

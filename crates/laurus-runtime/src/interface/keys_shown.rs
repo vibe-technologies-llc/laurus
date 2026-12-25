@@ -71,6 +71,13 @@ impl Pads {
     }
 }
 
+pub const fn is_of_a_press(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::PadButton { .. } | Event::Key { .. } | Event::PointerButton { .. }
+    )
+}
+
 pub fn is_used_by_a_pad(event: &Event) -> Option<bool> {
     match event {
         Event::PadButton {

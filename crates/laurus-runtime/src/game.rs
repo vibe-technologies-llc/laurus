@@ -57,6 +57,7 @@ use crate::{
     brought::{self, what_is_let_go_goes},
     cables::{Cable, cables_feel_a_step, cables_hang},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
+    choices,
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
     companions::{Companions, others_take_who_is_theirs, whoever_is_someone_may_play},
     console::{LineAsked, Lines, lines_are_run},
@@ -361,6 +362,7 @@ impl Default for Game {
         world.init_resource::<Speech>();
         world.init_resource::<LastHeard>();
         world.init_resource::<Volumes>();
+        choices::are_known(&mut world);
         world.init_resource::<HeardOfMusic>();
         world.init_resource::<Played>();
         world.init_resource::<WhoPlayed>();
@@ -540,6 +542,12 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(lights::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(choices::VERBS_OF_SETTINGS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(choices::VERBS_OF_ACTIONS);
         world.resource_mut::<Scripts>().also_know(late::VERBS);
         world
             .resource_mut::<Scripts>()
@@ -1028,6 +1036,8 @@ impl Game {
     }
 
     pub fn hear(&mut self, events: &[Event], area: Area, spells: &dyn Fn(Key) -> Option<char>) {
+        let events = &*choices::listens_on(&mut self.world, events);
+
         self.world.resource_mut::<Pointing>().hears(events, area);
         self.world.resource_mut::<Strokes>().hears(events, spells);
         self.world.resource_mut::<LastPress>().hears(events);
@@ -1104,6 +1114,10 @@ impl Game {
     ) -> Taped {
         let clock = *self.world.resource::<Clock>();
         let music = music::is_told(&mut self.world);
+        let is_pressed = self.world.resource::<Pointing>().has_pressed
+            || self.world.resource::<Strokes>().has_something_asked();
+
+        choices::a_frame_passes(&mut self.world, really_passed, is_pressed);
 
         let passed = if clock.is_paused {
             Duration::ZERO
@@ -1137,6 +1151,7 @@ impl Game {
 
             self.left_over = left;
             self.world.resource_mut::<Asked>().0 = asked.clone();
+            choices::is_asked_of(&mut self.world, &asked);
             self.turns_the_tide();
             sketches::a_step_begins(&mut self.world);
             follows_what_is_undrawn(&mut self.world);
@@ -1159,6 +1174,9 @@ impl Game {
         let unseen = self.world.resource::<Unseen>().clone();
         let language = self.world.resource::<Speech>().asked();
         let voices = voices_asked_for_in(&self.world).asked;
+
+        choices::is_asked_of(&mut self.world, &frame);
+
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
@@ -1179,6 +1197,7 @@ impl Game {
 
         PointerHeldBy::release_if_gone(&mut self.world);
         self.world.resource_mut::<Pointing>().has_moved = false;
+        self.world.resource_mut::<Pointing>().has_pressed = false;
 
         let strokes = self.world.resource_mut::<Strokes>().take_what_was_made();
 

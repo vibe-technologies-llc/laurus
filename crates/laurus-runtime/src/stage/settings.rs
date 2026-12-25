@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    mem,
     time::Duration,
 };
 
@@ -13,6 +14,7 @@ use laurus_render::{Effort, Gpu, Helped, Lens, MadeWhole, Renderer, Shutter, Vie
 use super::Stage;
 use crate::{
     carried::ViewMoves,
+    choices::{AsSet, BoundAnew},
     error::Result,
     game::Bound,
     interface::{Pads, Pointing, Screen},
@@ -24,10 +26,11 @@ use crate::{
     settings::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
         HELPED_TO_SEE, INVERT, INVERT_MOTION_X, INVERT_MOTION_Y, INVERT_STICK,
-        KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, MOTION_AIM, MOTION_BLUR, MOTION_SPEED, NETWORK,
-        Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES,
-        Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act, effort,
-        heard_through, helped_to_see, how_motion_acts, language, read_as_asked, times_larger,
+        KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, MODEL, MOTION_AIM, MOTION_BLUR, MOTION_SPEED,
+        NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
+        SUBTITLES, Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act,
+        effort, heard_through, helped_to_see, how_motion_acts, language, read_as_asked,
+        times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -558,6 +561,54 @@ impl Stage {
             .unwrap_or_else(|| self.preferences.value(setting))
     }
 
+    pub(crate) fn tells_scripts_what_is_set(&mut self) {
+        let mut all = self.game.world.resource::<AsSet>().clone();
+        let spoken = self.speech().languages_of_the_game();
+        let voices = self.voice_languages();
+
+        for one in &mut all.each {
+            let setting = one.setting;
+
+            one.value = self.setting(setting);
+            one.cannot = self.unavailable(setting);
+            one.mode_model = self.upscaling.mode_of_dlss().map(|mode| mode.model());
+
+            if let Kind::Choice(names) = setting.kind {
+                one.offered = (0..names.len())
+                    .filter(|&at| match language(at as f32) {
+                        Some(of) if setting == LANGUAGE => {
+                            spoken.is_empty()
+                                || spoken.contains(&of)
+                                || self.captions.are_said_in(of)
+                        }
+
+                        Some(of) if setting == VOICE_LANGUAGE => voices.contains(of),
+                        _ if setting == LANGUAGE || setting == VOICE_LANGUAGE => true,
+                        _ => self.offers(setting, at as f32),
+                    })
+                    .collect();
+            }
+        }
+
+        self.game.world.insert_resource(all);
+    }
+
+    pub(crate) fn takes_what_scripts_set(&mut self) {
+        let wished = mem::take(&mut self.game.world.resource_mut::<AsSet>().wished);
+
+        for (setting, value) in wished.into_values() {
+            self.adjust(Change::Set(setting, value));
+
+            if setting == LANGUAGE || setting == VOICE_LANGUAGE {
+                self.follow_the_language();
+            }
+        }
+
+        if mem::take(&mut self.game.world.resource_mut::<BoundAnew>().0) {
+            self.keep_the_bindings();
+        }
+    }
+
     pub fn reload_bindings(&mut self) -> Result<()> {
         self.bindings_at = None;
 
@@ -777,7 +828,7 @@ mod tests {
     use glam::{DVec3, Vec3};
     use laurus_audio::{HeardThrough, desk_and_mixer};
     use laurus_interface::Sees;
-    use laurus_platform::Size;
+    use laurus_platform::{Event, Key, Press, Size};
     use laurus_render::{Area, Exposure, Gpu, Grading, Lens, Shutter, Validation, View};
 
     use crate::{
@@ -942,6 +993,45 @@ mod tests {
 
         assert_eq!(larger(played), 1.5);
         assert_eq!(larger(edited), 1.0);
+    }
+
+    #[test]
+    fn what_a_script_sets_in_answer_to_a_press_is_remembered_as_the_menu_would() {
+        let Some((scratch, gpu, scene, folders)) = with_a_scene("chosen-by-script") else {
+            return;
+        };
+
+        fs::write(
+            &scene,
+            "laurus = \"scene\"\nversion = 1\n[sky]\n[entities.asker]\nscript.file = \"asks.rhai\"\n",
+        )
+        .expect("a scene");
+        fs::write(
+            scratch.0.join("asks.rhai"),
+            "fn begins() { asks(\"go\", \"KeyG\"); }\nfn each_frame(seconds) { if pressed(\"go\") { set_setting(\"larger_words\", \"150%\"); } }\n",
+        )
+        .expect("a script");
+
+        let opened = || Stage::open(&gpu, &scene, &folders, Game::default()).expect("a stage");
+        let mut stage = opened();
+        let area = Area::whole(Size {
+            width: 640,
+            height: 360,
+        });
+
+        stage.game.hear(
+            &[Event::Key {
+                key: Key::KeyG,
+                press: Press::Pressed,
+            }],
+            area,
+            &|_| None,
+        );
+        stage.advance(Duration::from_millis(16));
+        stage.keep_what_is_preferred();
+
+        assert_eq!(stage.setting(WORDS), 2.0);
+        assert_eq!(opened().setting(WORDS), 2.0);
     }
 
     #[test]

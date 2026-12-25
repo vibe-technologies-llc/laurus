@@ -35,7 +35,9 @@ fn comes_back() {
 
 fn each_frame(seconds) {
     if pressed("menu") {
-        if me.panel.shown {
+        if find("chosen").panel.shown {
+            tell(find("chosen"), "back");
+        } else if me.panel.shown {
             me.closes();
         } else {
             me.panel.shown = true;
@@ -50,6 +52,8 @@ fn told(what, with_it) {
     switch what {
         "go on" => { me.closes(); return; }
         "settings" => { open_settings(); return; }
+        "choices" => { me.panel.shown = false; tell(find("chosen"), "open"); return; }
+        "back" => { me.panel.shown = true; return; }
         "save" => { save(saved_as); return; }
         "saved" => { says("save", "Saved"); return; }
         "not saved" => { says("save", "It could not be saved"); return; }

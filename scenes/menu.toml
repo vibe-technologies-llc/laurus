@@ -78,6 +78,12 @@ panel = { rank = 6, high = 52.0, round = 10.0 }
 words = { says = "Settings", stands = "middle" }
 button.tells = "settings"
 
+[entities.choices]
+parent = "panel"
+panel = { rank = 6, high = 52.0, round = 10.0 }
+words = { says = "Choices", stands = "middle" }
+button.tells = "choices"
+
 [entities.save]
 parent = "panel"
 panel = { rank = 7, high = 52.0, round = 10.0 }
@@ -101,3 +107,63 @@ parent = "panel"
 panel = { rank = 10, high = 52.0, round = 10.0 }
 words = { says = "Leave", stands = "middle" }
 button.tells = "leave"
+
+[entities.chosen]
+name = "chosen"
+panel = {
+    shown = false,
+    rank = 101,
+    wide = 620.0,
+    within = 44.0,
+    gap = 10.0,
+    opacity = 0.88,
+    round = 20.0
+}
+script.file = "scripts/choices.rhai"
+
+[entities.chosen-title]
+parent = "chosen"
+panel = { rank = 1, apart = 8.0 }
+words = { says = "Choices", size = 40.0, stands = "middle" }
+
+[entities.chosen-subtitles]
+name = "subtitles"
+parent = "chosen"
+panel = { rank = 2, high = 52.0, round = 10.0 }
+words = { says = "", stands = "middle" }
+button.tells = "subtitles"
+
+[entities.chosen-words]
+name = "larger_words"
+parent = "chosen"
+panel = { rank = 3, high = 52.0, round = 10.0 }
+words = { says = "", stands = "middle" }
+button.tells = "larger_words"
+
+[entities.chosen-motion]
+name = "less_motion"
+parent = "chosen"
+panel = { rank = 4, high = 52.0, round = 10.0 }
+words = { says = "", stands = "middle" }
+button.tells = "less_motion"
+
+[entities.chosen-menu-key]
+name = "rebind"
+parent = "chosen"
+panel = { rank = 5, high = 52.0, round = 10.0 }
+words = { says = "", stands = "middle" }
+button.tells = "rebind"
+
+[entities.chosen-restore]
+name = "restore"
+parent = "chosen"
+panel = { rank = 6, high = 52.0, round = 10.0 }
+words = { says = "Put the keys back", stands = "middle" }
+button.tells = "restore"
+
+[entities.chosen-back]
+name = "back"
+parent = "chosen"
+panel = { rank = 7, high = 52.0, round = 10.0 }
+words = { says = "Back", stands = "middle" }
+button.tells = "back"

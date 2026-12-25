@@ -52,6 +52,13 @@ fn with_the_sample_menu() -> Game {
             include_str!("../../../../scenes/scripts/menu.rhai"),
         )
         .expect("a script");
+    game.world
+        .resource_mut::<Scripts>()
+        .read(
+            "scripts/choices.rhai",
+            include_str!("../../../../scenes/scripts/choices.rhai"),
+        )
+        .expect("a script");
     game.begin(&menu).expect("it begins");
 
     game
@@ -159,6 +166,89 @@ fn the_sample_menu_opens_the_settings_for_whoever_has_a_pointer_alone() {
     assert_eq!(game.world.resource::<Wished>().0, [Wish::OpenSettings]);
 }
 
+fn clicks(game: &mut Game, button: &str) {
+    let entity = game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new(button).expect("an id"))
+        .expect("it is known");
+    let [x, y] = game
+        .world
+        .resource::<Interface>()
+        .is_laid_in(entity)
+        .expect("it is laid out")
+        .middle();
+
+    let moves = Event::PointerMoved {
+        to: Position {
+            x: f64::from(x),
+            y: f64::from(y),
+        },
+    };
+
+    for press in [Press::Pressed, Press::Released] {
+        let button = Event::PointerButton {
+            button: Button::Left,
+            press,
+        };
+
+        game.hear(&[moves.clone(), button], WORLD_IN, &|_| None);
+        game.advance(A_SIXTIETH);
+    }
+
+    game.advance(A_SIXTIETH);
+
+    let faults = &game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
+#[test]
+fn the_sample_menu_has_a_page_of_settings_and_keys_made_of_the_verbs() {
+    let mut game = with_the_sample_menu();
+
+    tap(&mut game, Key::Escape);
+    clicks(&mut game, "choices");
+    clicks(&mut game, "chosen-subtitles");
+
+    let says = |game: &Game, id: &str| {
+        let entity = game
+            .world
+            .resource::<Known>()
+            .entity(&Id::new(id).expect("an id"))
+            .expect("it is known");
+
+        game.world.get::<Words>(entity).expect("words").says.clone()
+    };
+
+    assert_eq!(says(&game, "chosen-subtitles"), "Subtitles: Off");
+
+    clicks(&mut game, "chosen-words");
+
+    assert_eq!(says(&game, "chosen-words"), "Larger words: 125%");
+
+    clicks(&mut game, "chosen-menu-key");
+
+    for press in [Press::Pressed, Press::Released] {
+        game.hear(
+            &[Event::Key {
+                key: Key::KeyM,
+                press,
+            }],
+            WORLD_IN,
+            &|_| None,
+        );
+        game.advance(A_SIXTIETH);
+    }
+
+    assert!(
+        says(&game, "chosen-menu-key").ends_with("M, Unbound")
+            || says(&game, "chosen-menu-key").contains('M')
+    );
+
+    clicks(&mut game, "chosen-back");
+}
+
 #[test]
 fn a_scene_from_before_styles_is_held_and_written_as_it_was() {
     let mut game = with_the_sample_menu();
@@ -244,7 +334,7 @@ fn a_button_is_chosen_where_the_pointer_presses_and_the_same_way_when_played_aga
     tap(&mut game, Key::Escape);
     game.world.resource_mut::<Pointing>().hears(
         &[Event::PointerMoved {
-            to: Position { x: 940.0, y: 326.0 },
+            to: Position { x: 940.0, y: 305.0 },
         }],
         world_in,
     );

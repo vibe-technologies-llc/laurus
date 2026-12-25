@@ -49,7 +49,7 @@ pub use self::{
         over_what_drags, while_something_is_open,
     },
     keyboard::{KEYBOARD, Keyboard, LastPress, on_the_keyboard},
-    keys_shown::{Pads, is_used_by_a_pad, keys_of},
+    keys_shown::{Pads, called, is_of_a_press, is_used_by_a_pad, keys_of},
     strokes::Strokes,
 };
 use self::{
@@ -69,8 +69,8 @@ use crate::{
 
 pub const INTERFACE: &str = "interface";
 
-const CHOOSE: &str = "choose";
-const CLICK: &str = "click";
+pub(crate) const CHOOSE: &str = "choose";
+pub(crate) const CLICK: &str = "click";
 const LOOK: &str = "look-at-nothing";
 const WHEEL: &str = "wheel-at-nothing";
 const WAYS: [(&str, Way); 4] = [
@@ -115,6 +115,7 @@ fn seen_by(view: Option<View>, screen: [u32; 2]) -> impl Fn([f64; 3]) -> Option<
 pub struct Pointing {
     pub at: Option<[f32; 2]>,
     pub has_moved: bool,
+    pub has_pressed: bool,
     pub chooses_as_far_as_there: bool,
     pub screen: [u32; 2],
     pub words_are_larger_by: f32,
@@ -139,6 +140,7 @@ impl Default for Pointing {
         Self {
             at: None,
             has_moved: false,
+            has_pressed: false,
             chooses_as_far_as_there: false,
             screen: [1920, 1080],
             words_are_larger_by: 1.0,
@@ -157,6 +159,7 @@ impl Pointing {
 
         for event in events {
             self.is_by_a_pad = is_used_by_a_pad(event).unwrap_or(self.is_by_a_pad);
+            self.has_pressed |= is_of_a_press(event);
 
             match event {
                 Event::PointerEntered { at } | Event::PointerMoved { to: at } => {

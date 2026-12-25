@@ -74,6 +74,7 @@ use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},
     cables::{Cable, Cables},
     carried::Bearing,
+    choices::AsSet,
     console::{Lines, OPENS_THE_CONSOLE},
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
@@ -891,6 +892,7 @@ impl Stage {
         game.world.insert_resource(forms);
         game.world.insert_resource(prefabs);
         game.world.insert_resource(preferences.volumes());
+        game.world.insert_resource(AsSet::preferred(&preferences));
 
         let is_being_made = is_being_made(path, project.as_ref());
 
@@ -1463,6 +1465,8 @@ impl Stage {
         game.world
             .insert_resource(self.game.world.resource::<PrefabFiles>().clone());
         game.world.insert_resource(volumes);
+        game.world
+            .insert_resource(AsSet::preferred(&self.preferences));
         game.world.insert_resource(self.saves.clone());
         game.has_the_record_of(&self.game);
         game.has_given_the_waits_of(&self.game);
@@ -1946,7 +1950,13 @@ impl Stage {
         let waits = waits || (self.waits_for_regions && lacks_a_form);
 
         self.waits_for_regions = waits;
+        self.tells_scripts_what_is_set();
         self.steps(if waits { Duration::ZERO } else { passed });
+
+        if self.stands_still().is_none() {
+            self.takes_what_scripts_set();
+        }
+
         self.hears_what_its_maker_asks();
         self.its_console_is_answered();
 

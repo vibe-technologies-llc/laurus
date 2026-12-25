@@ -98,6 +98,9 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   - `save(name, says)` says a table of the save (`MOST_BYTES_SAID_WITH_A_SAVE`, no entities; `save(name)` says none, and
     carries none over). `saves()` gives each save's `name`, `seconds_ago`, `picture`, `scene`, `played` and `says`, `()` where
     not known. `seconds_played()` sums through scenes and saves; `seconds_since_the_start()` is the scene's clock (`scene.md`).
+  - `settings`, `setting`, `set_setting` and `actions`, `bind`, `settle_clash`, `restore_action(s)` read and set what the
+    person has, in answer to a press alone (`interface.md`, *A game's own menu*); `bind` tells the asker `bound`,
+    `binding clashes` or `binding given up`.
   - `strike` breaks what `breaks`; hooks `told("broke"|"strikes"|"struck", ...)` (`breaking.md`, *What pieces strike is told*).
   - `sound_at`, `sound_lasts`, `seek_sound`, `fade_sound`, `fade_out_sound` and the table `play` takes (`sound.md`,
     *Led by a script*).

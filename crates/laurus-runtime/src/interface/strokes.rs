@@ -25,6 +25,12 @@ impl Strokes {
         &self.made
     }
 
+    pub(crate) fn has_something_asked(&self) -> bool {
+        self.made
+            .iter()
+            .any(|stroke| matches!(stroke, Stroke::AsksOf { .. }))
+    }
+
     pub(crate) fn take_what_was_made(&mut self) -> Self {
         Self {
             made: mem::take(&mut self.made),

@@ -73,6 +73,13 @@ pub enum Refuses {
     AnotherActionThan,
     NoTape,
     PlayedNoMore,
+    NoSuchSetting,
+    NoSuchChoice,
+    CannotBeSet,
+    NothingWasPressed,
+    NoSuchBinding,
+    NothingToSettle,
+    NoSuchSettling,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -189,6 +196,24 @@ pub enum Refusal {
     TheGameWentWrong,
     #[error("the run was stopped")]
     WasStopped,
+    #[error("there is no setting {id}; the nearest is {nearest}")]
+    NoSuchSetting { id: String, nearest: String },
+    #[error("{value} is no choice of {setting}; the nearest is {nearest}")]
+    NoSuchChoice {
+        setting: String,
+        value: String,
+        nearest: String,
+    },
+    #[error("{setting} cannot be changed here; settings() says why")]
+    CannotBeSet { setting: String },
+    #[error("what a person set is theirs: this is only in answer to a press of theirs")]
+    NothingWasPressed,
+    #[error("there is no action {id} to bind; the nearest is {nearest}")]
+    NoSuchBinding { id: String, nearest: String },
+    #[error("no clash waits to be settled")]
+    NothingToSettle,
+    #[error("{how} is no way to settle a clash: take, share and leave are")]
+    NoSuchSettling { how: String },
 }
 
 #[derive(Clone, Copy)]
@@ -321,6 +346,13 @@ impl fmt::Display for Refuses {
             Self::NoSuchAction => "when the game asks for no action of that name",
             Self::AnotherActionThan => "when the action is asked for otherwise: a button is pressed, a stick is leant and a pointer or a wheel is pushed",
             Self::NoTape => "when there is no such tape or it makes no sense, and the log says why",
+            Self::NoSuchSetting => "when no setting has that id, and the nearest is named",
+            Self::NoSuchChoice => "when the value is none of the choices of the setting, and the nearest is named",
+            Self::CannotBeSet => "when the card or build cannot have the setting changed, or it means nothing here",
+            Self::NothingWasPressed => "when no key, button or pad was pressed by the person in the last second",
+            Self::NoSuchBinding => "when no action has that id, and the nearest is named",
+            Self::NothingToSettle => "when no clash waits to be settled",
+            Self::NoSuchSettling => "when how is none of take, share and leave",
             Self::PlayedNoMore => "when the case has played for ten minutes of the game, when the game was left, or when a script of the game went wrong",
 
             Self::NotToBeRecorded => {
@@ -387,6 +419,13 @@ impl Refusal {
             Self::NoSuchAction { .. } => Refuses::NoSuchAction,
             Self::AnotherActionThan { .. } => Refuses::AnotherActionThan,
             Self::NoTape { .. } => Refuses::NoTape,
+            Self::NoSuchSetting { .. } => Refuses::NoSuchSetting,
+            Self::NoSuchChoice { .. } => Refuses::NoSuchChoice,
+            Self::CannotBeSet { .. } => Refuses::CannotBeSet,
+            Self::NothingWasPressed => Refuses::NothingWasPressed,
+            Self::NoSuchBinding { .. } => Refuses::NoSuchBinding,
+            Self::NothingToSettle => Refuses::NothingToSettle,
+            Self::NoSuchSettling { .. } => Refuses::NoSuchSettling,
 
             Self::PlaysTooLong { .. }
             | Self::WasLeft

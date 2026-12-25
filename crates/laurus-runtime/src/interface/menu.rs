@@ -52,8 +52,8 @@ const WIDE_OF_WHAT_CANNOT_BE_CHANGED: f32 = 385.0;
 const LONGEST_NAME_OF_A_PAD: usize = 36;
 const LONGEST_NAME_OF_AN_ACTION: usize = 26;
 const LONGEST_LIST_OF_KEYS: usize = 44;
-const LISTENS_FOR: Duration = Duration::from_secs(10);
-const CROUCHES: &str = "crouch";
+pub(crate) const LISTENS_FOR: Duration = Duration::from_secs(10);
+pub(crate) const CROUCHES: &str = "crouch";
 
 const OF_THE_MENU: u32 = 1 << 31;
 
@@ -683,7 +683,7 @@ fn also_does(binding: &Binding, source: Source, all: &[Binding], speech: &Speech
         .collect()
 }
 
-fn are_heard_together(one: &str, other: &str) -> bool {
+pub(crate) fn are_heard_together(one: &str, other: &str) -> bool {
     let is_played_in = |context: &str| [FLYING, ON_FOOT, DRIVING].contains(&context);
     let is_always_heard = |context: &str| [OF_THE_WINDOW, MAKING, SCRIPTED].contains(&context);
 
@@ -691,7 +691,7 @@ fn are_heard_together(one: &str, other: &str) -> bool {
         || is_always_heard(other) && is_played_in(one)
 }
 
-fn may_be_pressed_once(binding: &Binding) -> bool {
+pub(crate) fn may_be_pressed_once(binding: &Binding) -> bool {
     [FLYING, ON_FOOT, DRIVING, SCRIPTED].contains(&binding.context)
         && !binding
             .sources
@@ -699,7 +699,7 @@ fn may_be_pressed_once(binding: &Binding) -> bool {
             .all(|source| source.is_a_turn_of_the_wheel())
 }
 
-fn title_of_a_context(context: &str, speech: &Speech) -> String {
+pub(crate) fn title_of_a_context(context: &str, speech: &Speech) -> String {
     said_by_the_name(speech, "context", context).unwrap_or_else(|| context.to_uppercase())
 }
 

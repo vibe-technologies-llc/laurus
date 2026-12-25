@@ -714,7 +714,7 @@ pub fn opens(source: Source) -> bool {
     )
 }
 
-fn gives_up(event: &Event) -> bool {
+pub fn gives_up(event: &Event) -> bool {
     Source::struck(event).is_some_and(|source| opens(source) || source == Source::Key(Key::Escape))
 }
 

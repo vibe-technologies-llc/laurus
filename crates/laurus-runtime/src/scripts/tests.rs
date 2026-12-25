@@ -18,7 +18,7 @@ use laurus_script::{
 
 use crate::{
     attending::THAT_ONLY_ASK,
-    brought,
+    brought, choices,
     course::{self, Wished},
     cutscenes, decals, driving, eased_fields, films, flooding,
     game::Game,
@@ -489,6 +489,8 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         players::VERBS,
         lights::VERBS,
         course::VERBS,
+        choices::VERBS_OF_SETTINGS,
+        choices::VERBS_OF_ACTIONS,
         late::VERBS,
         slowing::VERBS,
         weather::VERBS,

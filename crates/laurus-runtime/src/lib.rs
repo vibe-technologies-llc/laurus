@@ -20,6 +20,8 @@ mod capture;
 #[cfg(target_os = "linux")]
 mod carried;
 #[cfg(target_os = "linux")]
+mod choices;
+#[cfg(target_os = "linux")]
 mod cloths;
 #[cfg(target_os = "linux")]
 mod companions;

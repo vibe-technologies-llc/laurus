@@ -25,6 +25,22 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
   by keyboard alone (`HOW_TO_GO_ON`), keeping nothing until the end. **No pad button gives up**, since the driver's Guide may be
   the button asked for; Escape and F10 do. `Forget` returns a known pad to the driver's layout.
 
+## A game's own menu
+
+- **Verbs over the declared `Setting`s, none per setting** (`choices.rs`): `settings`, `setting`, `set_setting`; over actions
+  `actions`, `bind`, `give_up_binding`, `settle_clash`, `restore_action`, `restore_actions` (`accessibility.md`).
+  `scenes/menu.toml`'s *Choices* page is made with them.
+- **Scripts see a copy, `AsSet`**, which the `Stage` fills before the steps and empties after them through `Stage::adjust`,
+  so what is set is checked, applied and stored as the menu does. Where there is no `Stage` (a rehearsal, a `Scenario`) the
+  copy is the defaults and nothing is written. Volumes are the world's `Volumes` resource, as `set_volume` has them.
+- **What a person set is theirs** (`SincePressed`): a script sets, binds or restores only within a second of a key, pointer
+  or pad button of theirs being pressed or let go, of a click or choice held on the interface, or of a screen reader's
+  asking. A scene as it loads has none. The tape carries it (`Pointing`'s `has_pressed`, and the actions of each step).
+  Refused otherwise (`NothingWasPressed`), so a script that answers something later must catch it.
+- Only the machine at the screen: each reads its own copy, and a player from afar presses nothing here.
+- A setting the menu hides is not listed, is read by id and cannot be set; a value is a `value` of its sort (a switch a
+  flag, a range a number held to it, a choice its written name), and an unknown id or choice names the nearest.
+
 ## Where things stand
 
 - **A length is a share of the screen's height** (1080 down it). Letters are rasterized at shown size, never scaled.
