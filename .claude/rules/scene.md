@@ -317,6 +317,18 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   a sound quiet all through, known once cooked. Read over a whole project or folder, not for one scene.
 - It reads only, cooks nothing. `nothing_in_the_scenes_of_this_repository_is_broken` holds `scenes/`.
 
+### What the command says to other programs
+
+- `laurus --version` (or `version`) says `laurus` and its version.
+- `check` (also `--over`), `cook`, `words` and `test` take `--json [file.json]`, parsed as `--costs` is. Printed, the document
+  is all of standard output and errors stay on standard error; into a file it is written whole and the prose is as ever.
+  Either way it is written before the command fails, and the exit code is the same.
+- One object, `version` first, then totals and a list (`Document`, `documents`). A thing found has `kind` (snake_case of its
+  variant), the names it is about, `file` and `line` where known, and `said`, the sentence printed otherwise.
+- Every variant is named by an exhaustive match, never through `Debug`. A field renamed or removed raises `VERSION`.
+- `words --json` is refused beside `--out` and `--in` (`TranslatedAsJson`), and a printed `test --json` beside a printed
+  `--reached` (`ReachedBesideJson`).
+
 ### Files written again
 
 - **Disk changes are followed while the game runs**, between frames, in game and editor: scripts, materials and their surface

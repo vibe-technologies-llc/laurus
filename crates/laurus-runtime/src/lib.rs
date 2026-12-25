@@ -46,6 +46,7 @@ mod day;
 mod decals;
 mod depths;
 #[cfg(target_os = "linux")]
+mod documents;
 mod driving;
 #[cfg(target_os = "linux")]
 mod eased_fields;
@@ -299,6 +300,7 @@ pub use crate::{
     crashes::{Crashes, Ended, Lately, Lookout, RunLog, ends_the_run},
     cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     decals::facing_out,
+    documents::{CookedFiles, Document},
     error::{Error, Result},
     export::{ADDED, Exported, GAME, LICENCES, exported, exported_with, packed_beside},
     films::{Playhead, Video},

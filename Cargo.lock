@@ -3745,6 +3745,7 @@ name = "laurus"
 version = "0.1.0"
 dependencies = [
  "laurus-runtime",
+ "serde_json",
  "signal-hook",
  "thiserror 2.0.24",
  "tracing",
@@ -4077,6 +4078,7 @@ dependencies = [
  "png",
  "rayon",
  "rustix",
+ "serde",
  "serde_json",
  "thiserror 2.0.24",
  "toml",

@@ -8,6 +8,7 @@ use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed};
 use crate::{
     asked::Told,
     error::{Error, Result},
+    told::{document_told, prose_is_left_out},
 };
 
 const SET_IN_BY: &str = "    ";
@@ -55,6 +56,7 @@ pub fn tested(
     words: &[String],
     reached: Option<&Told>,
     threads: Option<NonZeroUsize>,
+    json: Option<&Told>,
 ) -> Result<()> {
     let (project, name) = meant_by(words);
     let opened = Opened::at(&project)?;
@@ -68,7 +70,12 @@ pub fn tested(
         rehearsal = rehearsal.counting_what_is_reached();
     }
 
-    let all = rehearsal.plays(name, told)?;
+    let is_quiet = prose_is_left_out(json);
+    let all = rehearsal.plays(name, |rehearsed| {
+        if !is_quiet {
+            told(rehearsed);
+        }
+    })?;
 
     if let Some((told, counted)) = reached.zip(rehearsal.reached()) {
         match told {
@@ -76,7 +83,10 @@ pub fn tested(
 
             Told::Written(into) => {
                 counted.writes(into)?;
-                println!("{}: what the tests reached", into.display());
+
+                if !is_quiet {
+                    println!("{}: what the tests reached", into.display());
+                }
             }
         }
     }
@@ -86,6 +96,8 @@ pub fn tested(
         .filter(|rehearsed| rehearsed.fell.is_some())
         .count();
 
+    document_told(json, || Rehearsed::document(&all))?;
+
     if failed > 0 {
         return Err(Error::TestsFailed {
             failed,
@@ -93,7 +105,9 @@ pub fn tested(
         });
     }
 
-    println!("all {} hold", all.len());
+    if !is_quiet {
+        println!("all {} hold", all.len());
+    }
 
     Ok(())
 }

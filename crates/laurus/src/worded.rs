@@ -2,12 +2,17 @@ use std::path::{Path, PathBuf};
 
 use laurus_runtime::{Language, WordTables};
 
-use crate::error::{Error, Result};
+use crate::{
+    asked::Told,
+    error::{Error, Result},
+    told::{document_told, prose_is_left_out},
+};
 
 pub struct Translating {
     pub language: Option<Language>,
     pub from: Option<PathBuf>,
     pub into: Option<PathBuf>,
+    pub json: Option<Told>,
 }
 
 fn brought_in(at: &Path, from: &Path, language: Option<Language>) -> Result<()> {
@@ -64,22 +69,30 @@ fn taken_out(at: &Path, into: &Path, language: Option<Language>) -> Result<()> {
     Ok(())
 }
 
-fn looked_through(at: &Path) -> Result<()> {
+fn looked_through(at: &Path, json: Option<&Told>) -> Result<()> {
     let tables = WordTables::of(at)?;
     let lacking = tables.lacking();
+    let elsewhere = tables.heard_only_elsewhere();
+    let is_quiet = prose_is_left_out(json);
 
-    for lacking in &lacking {
-        println!("{}: {}", lacking.file, lacking.what);
+    if !is_quiet {
+        for lacking in &lacking {
+            println!("{}: {}", lacking.file, lacking.what);
+        }
+
+        for file in &elsewhere {
+            println!(
+                "{file} was not looked at: only the scenes beside its folder hear it, so name one of them"
+            );
+        }
     }
 
-    for file in tables.heard_only_elsewhere() {
-        println!(
-            "{file} was not looked at: only the scenes beside its folder hear it, so name one of them"
-        );
-    }
+    document_told(json, || tables.document(&lacking, &elsewhere))?;
 
     if lacking.is_empty() {
-        println!("nothing is lacking in {}", tables.languages().join(", "));
+        if !is_quiet {
+            println!("nothing is lacking in {}", tables.languages().join(", "));
+        }
 
         return Ok(());
     }
@@ -99,7 +112,7 @@ pub fn worded(at: &Path, asked: &Translating) -> Result<()> {
     }
 
     if asked.from.is_none() && asked.into.is_none() {
-        looked_through(at)?;
+        looked_through(at, asked.json.as_ref())?;
     }
 
     Ok(())

@@ -138,4 +138,5 @@ fn the_gate_opens() {
 ## What a failure says
 
 `laurus test [project] [name]`: a line a case, with why it fell (`Fell`). An unreadable test fails and the rest run.
+`--json` says the same for a program, with what was found and wanted apart (`scene.md`).
 The gate plays `scenes/parkour` (`what_the_sample_claims_of_itself_holds_alike_alone_and_beside_one_another`).

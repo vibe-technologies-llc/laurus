@@ -5,12 +5,15 @@ use std::{
 };
 
 use laurus_runtime::{
-    CookedAhead, Folders, OneCooked, Swept, Why, cooked_ahead, library_swept, stale_in_the_library,
+    CookedAhead, CookedFiles, Folders, OneCooked, Swept, Why, cooked_ahead, library_swept,
+    stale_in_the_library,
 };
 
 use crate::{
+    asked::Told,
     error::{Error, Result},
     print_causes,
+    told::{document_told, prose_is_left_out},
 };
 
 const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -34,8 +37,10 @@ impl Display for Weight {
     }
 }
 
-fn print_one(one: OneCooked<'_>) {
+fn print_one(one: OneCooked<'_>, is_quiet: bool) {
     match one {
+        OneCooked::Made { .. } if is_quiet => {}
+
         OneCooked::Made { file, bytes, took } => {
             println!("{:>10} {:6.1} s  {file}", Weight(bytes), took.as_secs_f32());
         }
@@ -47,16 +52,40 @@ fn print_one(one: OneCooked<'_>) {
     }
 }
 
-pub fn cooked(project: &Path) -> Result<()> {
+pub fn cooked(project: &Path, json: Option<&Told>) -> Result<()> {
+    let is_quiet = prose_is_left_out(json);
+    let files = CookedFiles::default();
+
+    let ahead = cooked_ahead(project, &Folders::of_this_person()?, |one| {
+        files.notes(&one);
+        print_one(one, is_quiet);
+    })?;
+
+    if !is_quiet {
+        print_totals(&ahead);
+    }
+
+    document_told(json, || files.document(&ahead))?;
+
+    if ahead.failed > 0 {
+        return Err(Error::NotAllCooked {
+            failed: ahead.failed,
+        });
+    }
+
+    Ok(())
+}
+
+fn print_totals(ahead: &CookedAhead) {
     let CookedAhead {
         made,
         there_before,
-        failed,
+        failed: _,
         bytes,
         took,
         missing,
         left_to_play,
-    } = cooked_ahead(project, &Folders::of_this_person()?, print_one)?;
+    } = ahead;
 
     for file in missing {
         println!("{file} is asked for and was not found");
@@ -65,18 +94,12 @@ pub fn cooked(project: &Path) -> Result<()> {
     println!(
         "{made} made and {there_before} there before, in {:.1} s; they weigh {}",
         took.as_secs_f32(),
-        Weight(bytes)
+        Weight(*bytes)
     );
 
-    if left_to_play > 0 {
+    if *left_to_play > 0 {
         println!("{left_to_play} laid over the ground are left to the machine that plays them");
     }
-
-    if failed > 0 {
-        return Err(Error::NotAllCooked { failed });
-    }
-
-    Ok(())
 }
 
 fn print_reasons(swept: &Swept) {

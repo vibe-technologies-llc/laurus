@@ -42,13 +42,13 @@ laurus serve <scene> [--port n] [--network ...] [--mod file.laurus]
 laurus rendezvous [--port n]
 laurus new <folder>
 laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch]
-laurus cook [project]
-laurus check [project|scene]
-laurus check <folder of a mod> --over <game>
+laurus cook [project] [--json [file.json]]
+laurus check [project|scene] [--json [file.json]]
+laurus check <folder of a mod> --over <game> [--json [file.json]]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
-laurus words [project] [--out folder] [--in file.po|folder] [--language code]
-laurus test [project] [name] [--reached [file.json]] [--threads n]
+laurus words [project] [--out folder] [--in file.po|folder] [--language code] [--json [file.json]]
+laurus test [project] [name] [--reached [file.json]] [--threads n] [--json [file.json]]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
@@ -70,6 +70,7 @@ laurus views <scene>
 laurus aspects
 laurus bindings [scene]
 laurus scripting [--reference folder] [--definitions folder]
+laurus --version
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -172,6 +173,13 @@ none did and which files none loaded, printed, or written as JSON into a file na
 .json. A line may run where a statement of a function begins on it.
 Cases are played beside one another, as many at once as the machine has threads and free memory for, or
 as many as --threads says. They are listed in the order they are written whatever ends first.
+
+With --json, check, cook, words and test say what they found as one JSON object for a program to go by:
+its version, its totals and a list, each thing with its kind, the names it is about and said, the sentence
+otherwise printed. Alone it is all that standard output holds, and what stops the command is still said on
+standard error; followed by a file named .json it is written there and the prose is printed as ever. A
+command ends as it would without it. Words does not take it beside --out or --in, nor test --reached
+beside it unless one of them is written into a file.
 
 Mcp lets a program that starts it, such as an AI agent, work on a project as a person does in the
 editor, over standard input and output in the Model Context Protocol: read scenes and change them
@@ -321,6 +329,7 @@ pub struct Film {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Help,
+    Version,
     Aspects,
 
     Scripting {
@@ -351,15 +360,18 @@ pub enum Asked {
 
     Cook {
         project: PathBuf,
+        json: Option<Told>,
     },
 
     Check {
         what: PathBuf,
+        json: Option<Told>,
     },
 
     CheckOver {
         folder: PathBuf,
         game: PathBuf,
+        json: Option<Told>,
     },
 
     Mcp {
@@ -370,6 +382,7 @@ pub enum Asked {
         words: Vec<String>,
         reached: Option<Told>,
         threads: Option<NonZeroUsize>,
+        json: Option<Told>,
     },
 
     Words {
@@ -377,6 +390,7 @@ pub enum Asked {
         language: Option<Language>,
         from: Option<PathBuf>,
         into: Option<PathBuf>,
+        json: Option<Told>,
     },
 
     Pack {
@@ -525,6 +539,8 @@ struct Options {
     is_round: bool,
     reached: Option<Told>,
     threads: Option<NonZeroUsize>,
+    json: Option<Told>,
+    version: bool,
 }
 
 impl Options {
@@ -731,18 +747,15 @@ impl Options {
         let mut words = words.into_iter().peekable();
 
         while let Some(word) = words.next() {
-            if word == "--reached" {
-                options.reached = Some(
-                    words
-                        .next_if(|next| next.ends_with(KIND_OF_TOLD))
-                        .map_or(Told::Printed, |file| Told::Written(file.into())),
-                );
+            let told = match word.as_str() {
+                "--reached" => Some(&mut options.reached),
+                "--costs" => Some(&mut options.costs),
+                "--json" => Some(&mut options.json),
+                _ => None,
+            };
 
-                continue;
-            }
-
-            if word == "--costs" {
-                options.costs = Some(
+            if let Some(told) = told {
+                *told = Some(
                     words
                         .next_if(|next| next.ends_with(KIND_OF_TOLD))
                         .map_or(Told::Printed, |file| Told::Written(file.into())),
@@ -760,6 +773,7 @@ impl Options {
             match word.as_str() {
                 "--view" => options.view = Some(value()?),
                 "--hdr" => options.hdr = true,
+                "--version" => options.version = true,
                 "--unpaced" => options.is_unpaced = true,
                 "--times" => options.times = true,
                 "--scored" => options.scored = true,
@@ -975,8 +989,13 @@ impl Asked {
         let options = Options::parsed(words)?;
         let words = options.words.iter().map(String::as_str).collect::<Vec<_>>();
 
+        if options.version {
+            return Ok(Self::Version);
+        }
+
         match words.as_slice() {
             ["help"] => Ok(Self::Help),
+            ["version"] => Ok(Self::Version),
             ["aspects"] => Ok(Self::Aspects),
             ["bindings"] => Ok(Self::Bindings { scene: None }),
             ["bindings", word] => Ok(Self::Bindings {
@@ -1096,26 +1115,43 @@ impl Asked {
 
             ["cook", project @ ..] if project.len() <= 1 => Ok(Self::Cook {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
+                json: options.json,
             }),
 
             ["check", folder] if options.over.is_some() => Ok(Self::CheckOver {
                 folder: folder.into(),
                 game: options.over.unwrap_or_default(),
+                json: options.json,
             }),
 
             ["check", what @ ..] if what.len() <= 1 => Ok(Self::Check {
                 what: PathBuf::from(what.first().unwrap_or(&".")),
+                json: options.json,
             }),
 
             ["mcp", project @ ..] if project.len() <= 1 => Ok(Self::Mcp {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
             }),
 
+            ["test", ..]
+                if options.json == Some(Told::Printed)
+                    && options.reached == Some(Told::Printed) =>
+            {
+                Err(Error::ReachedBesideJson)
+            }
+
             ["test", words @ ..] if words.len() <= 2 => Ok(Self::Test {
                 words: words.iter().copied().map(str::to_owned).collect(),
                 reached: options.reached,
                 threads: options.threads,
+                json: options.json,
             }),
+
+            ["words", ..]
+                if options.json.is_some() && (options.from.is_some() || options.out.is_some()) =>
+            {
+                Err(Error::TranslatedAsJson)
+            }
 
             ["words", at @ ..] if at.len() <= 1 => Ok(Self::Words {
                 at: at
@@ -1124,6 +1160,7 @@ impl Asked {
                 language: options.language.map(one_there_is).transpose()?,
                 from: options.from,
                 into: options.out,
+                json: options.json,
             }),
 
             ["sweep"] => Ok(Self::Sweep {
@@ -1510,6 +1547,7 @@ mod tests {
             words: words.iter().map(|word| (*word).to_owned()).collect(),
             reached: None,
             threads: None,
+            json: None,
         };
         let reaching = |line: &str| match asked(line).expect("tests") {
             Asked::Test { reached, .. } => reached,
@@ -1571,6 +1609,7 @@ mod tests {
                 language: None,
                 from: None,
                 into: None,
+                json: None,
             }
         );
         assert_eq!(
@@ -1580,6 +1619,7 @@ mod tests {
                 language: Some("pl"),
                 from: Some(PathBuf::from("a/pl.po")),
                 into: Some(PathBuf::from("b")),
+                json: None,
             }
         );
         assert!(matches!(
@@ -1772,6 +1812,7 @@ mod tests {
     fn a_project_is_cooked_where_one_stands_unless_it_is_named() {
         let cooked = |project: &str| Asked::Cook {
             project: project.into(),
+            json: None,
         };
 
         assert_eq!(asked("cook").expect("the project here"), cooked("."));
@@ -1787,7 +1828,10 @@ mod tests {
 
     #[test]
     fn a_project_is_checked_where_one_stands_unless_it_or_a_scene_is_named() {
-        let checked = |what: &str| Asked::Check { what: what.into() };
+        let checked = |what: &str| Asked::Check {
+            what: what.into(),
+            json: None,
+        };
 
         assert_eq!(asked("check").expect("the project here"), checked("."));
         assert_eq!(
@@ -1798,13 +1842,65 @@ mod tests {
             asked("check mods/camp --over games/walk").expect("a mod over its game"),
             Asked::CheckOver {
                 folder: "mods/camp".into(),
-                game: "games/walk".into()
+                game: "games/walk".into(),
+                json: None,
             }
         );
         assert!(matches!(
             asked("check games/mine games/yours"),
             Err(Error::OneWordTooMany { .. })
         ));
+    }
+
+    #[test]
+    fn what_is_found_is_said_as_json_printed_or_into_a_file_that_follows() {
+        let said_as = |line: &str| match asked(line).expect("a command") {
+            Asked::Check { json, .. }
+            | Asked::CheckOver { json, .. }
+            | Asked::Cook { json, .. }
+            | Asked::Test { json, .. }
+            | Asked::Words { json, .. } => json,
+            _ => panic!("{line} says nothing as JSON"),
+        };
+        let written = Some(Told::Written(PathBuf::from("found.json")));
+
+        for line in ["check", "check mod --over game", "cook", "test", "words"] {
+            assert_eq!(said_as(line), None, "{line}");
+            assert_eq!(said_as(&format!("{line} --json")), Some(Told::Printed));
+            assert_eq!(said_as(&format!("{line} --json found.json")), written);
+        }
+
+        assert_eq!(said_as("check --json walk"), Some(Told::Printed));
+        assert_eq!(
+            said_as("test --json --reached lines.json"),
+            Some(Told::Printed)
+        );
+        assert_eq!(said_as("test --json found.json --reached"), written);
+    }
+
+    #[test]
+    fn json_is_refused_where_it_would_share_standard_output_or_beside_words_that_are_moved() {
+        assert!(matches!(
+            asked("test --json --reached"),
+            Err(Error::ReachedBesideJson)
+        ));
+
+        for line in [
+            "words --out told --json",
+            "words --in told --json found.json",
+        ] {
+            assert!(
+                matches!(asked(line), Err(Error::TranslatedAsJson)),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_version_is_asked_for_by_a_flag_or_a_word() {
+        for line in ["--version", "version", "check --version"] {
+            assert_eq!(asked(line).expect("a version"), Asked::Version, "{line}");
+        }
     }
 
     #[test]

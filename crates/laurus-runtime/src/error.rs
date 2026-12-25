@@ -36,6 +36,11 @@ pub enum Error {
         #[source]
         source: laurus_render::Error,
     },
+    #[error("what was found could not be written as JSON")]
+    DocumentNotSaid {
+        #[source]
+        source: serde_json::Error,
+    },
     #[error("an asset could not be brought in")]
     Asset {
         #[source]

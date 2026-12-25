@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+mod documents;
 #[expect(dead_code)]
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;

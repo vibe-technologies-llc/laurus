@@ -78,6 +78,12 @@ pub enum Error {
     Network(#[from] laurus_runtime::NetworkUnsaid),
     #[error("--network is for a game played with others; --hosts or --join makes it one")]
     NetworkOfNobody,
+    #[error(
+        "--json says what a look through the tables found, and --out and --in move words instead"
+    )]
+    TranslatedAsJson,
+    #[error("--reached and --json would both be printed; write one of them into a file")]
+    ReachedBesideJson,
     #[error("{option} is not an option")]
     UnknownOption { option: String },
     #[error("{option} needs a value after it")]

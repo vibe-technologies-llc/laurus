@@ -16,6 +16,8 @@ mod shot;
 #[cfg(target_os = "linux")]
 mod tested;
 #[cfg(target_os = "linux")]
+mod told;
+#[cfg(target_os = "linux")]
 mod worded;
 
 use std::{env, error::Error as Failure, process::ExitCode};
@@ -323,7 +325,7 @@ mod here {
 
     pub fn done(asked: Asked) -> Result<()> {
         match asked {
-            Asked::Help => {}
+            Asked::Help | Asked::Version => {}
 
             Asked::Aspects => {
                 for shown in OnShow::all() {
@@ -414,27 +416,30 @@ mod here {
                 }
             }
 
-            Asked::Check { what } => checked(&what)?,
-            Asked::CheckOver { folder, game } => checked_over(&folder, &game)?,
-            Asked::Cook { project } => cooked(&project)?,
+            Asked::Check { what, json } => checked(&what, json.as_ref())?,
+            Asked::CheckOver { folder, game, json } => checked_over(&folder, &game, json.as_ref())?,
+            Asked::Cook { project, json } => cooked(&project, json.as_ref())?,
             Asked::Words {
                 at,
                 language,
                 from,
                 into,
+                json,
             } => worded(
                 &at,
                 &Translating {
                     language,
                     from,
                     into,
+                    json,
                 },
             )?,
             Asked::Test {
                 words,
                 reached,
                 threads,
-            } => tested(&words, reached.as_ref(), threads)?,
+                json,
+            } => tested(&words, reached.as_ref(), threads, json.as_ref())?,
             Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
 
             Asked::Pack { folder, name, into } => {
@@ -848,7 +853,7 @@ mod here {
 
     pub fn done(asked: Asked) -> Result<()> {
         match asked {
-            Asked::Help => Ok(()),
+            Asked::Help | Asked::Version => Ok(()),
             _ => Err(Error::NotOnThisSystem),
         }
     }
@@ -868,8 +873,10 @@ fn run() -> Result<()> {
 
     let asked = Asked::by(env::args().skip(1))?;
 
-    if asked == Asked::Help {
-        println!("{HELP}");
+    match asked {
+        Asked::Help => println!("{HELP}"),
+        Asked::Version => println!("laurus {}", env!("CARGO_PKG_VERSION")),
+        _ => {}
     }
 
     here::done(asked)
