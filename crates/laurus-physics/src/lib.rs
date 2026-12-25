@@ -51,6 +51,7 @@ mod shelter;
 mod shores;
 mod shoves;
 mod sleeping_on;
+mod soft;
 mod sorting;
 mod sounding;
 mod sounds;
@@ -124,8 +125,13 @@ pub use crate::{
     shores::{Shores, shores_are_sounded, shores_are_sounded_at_rest},
     shoves::{Shove, shove},
     sleeping_on::{SleepsOn, what_slept_finds_what_it_lay_on, what_slept_sleeps_on},
+    soft::{
+        Crumpled, FINEST_LATTICE, Hollow, Innards, LiesSoft, MOST_CORNERS_OF_A_SOFT_ONE,
+        MOST_NODES_OF_A_SOFT_ONE, MOST_NODES_OF_ALL_SOFT_ONES, Soft, Softened, soft_ones_give,
+        stays_stiff_beside,
+    },
     sounds::Sounds,
-    steps::{bodies_move, bodies_take_their_places},
+    steps::{bodies_are_told, bodies_move, bodies_take_their_places},
     still::{Felt, Stood},
     stirs::{Stir, Stirred, Stirs, waters_are_stirred},
     thickets::{Grove, Grows, Stature, Stem, Thicket, Windbreak, thickets_stand},

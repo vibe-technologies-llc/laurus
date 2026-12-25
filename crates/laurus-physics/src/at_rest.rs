@@ -13,6 +13,7 @@ use crate::{
     physics::{Embodied, InSolids, Physics},
     shoves::Shoved,
     sleeping_on::{LiesTillAllHaveCome, SleepsOn},
+    soft::{LiesSoft, Softened},
     vehicles::IsABody,
 };
 
@@ -23,6 +24,7 @@ type HeldByTheSolver = (
     Jointed,
     Shoved,
     LiesTillAllHaveCome,
+    Softened,
 );
 
 #[derive(SystemParam)]
@@ -50,6 +52,10 @@ pub fn leaves_the_solver(world: &mut World, entity: Entity) {
 
     if sleeps {
         left.insert(SleepsOn);
+    }
+
+    if let Some(lay) = left.get::<Softened>().and_then(Softened::lies) {
+        left.insert(LiesSoft(lay));
     }
 
     left.remove::<HeldByTheSolver>();

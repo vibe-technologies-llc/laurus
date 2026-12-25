@@ -22,6 +22,7 @@ use crate::{
     breaking::Shard,
     felt::hull_felt_around,
     plane::{area_of, prism, silhouette},
+    soft::Innards,
 };
 
 const LEAST_FELT: f64 = 0.02;
@@ -72,6 +73,7 @@ pub struct Forms {
     chips: HashMap<(Dress, Cuts), Vec<Form>>,
     cast_anew: HashSet<String>,
     barriers: HashMap<String, Arc<Barrier>>,
+    innards: HashMap<(Dress, u32), Option<Arc<Innards>>>,
     changes_of_the_barriers: u64,
 }
 
@@ -408,6 +410,18 @@ fn scaled(shape: &SharedShape, scale: f64) -> Option<SharedShape> {
 }
 
 impl Forms {
+    pub fn innards_of(&self, dress: &Dress, fine: u32) -> Option<&Arc<Innards>> {
+        self.innards.get(&(dress.clone(), fine))?.as_ref()
+    }
+
+    pub fn is_filled_out(&self, dress: &Dress, fine: u32) -> bool {
+        self.innards.contains_key(&(dress.clone(), fine))
+    }
+
+    pub fn is_filled_with(&mut self, dress: Dress, fine: u32, innards: Option<Arc<Innards>>) {
+        self.innards.insert((dress, fine), innards);
+    }
+
     pub fn keep(&mut self, file: String, cast: Cast, form: Form) {
         let before = self.cast.insert((file.clone(), cast), form);
 
@@ -449,6 +463,7 @@ impl Forms {
 
         self.cast.retain(|(of, _), _| of != file);
         self.chips.retain(|(of, _), _| of.file != file);
+        self.innards.retain(|(of, _), _| of.file != file);
     }
 
     pub(crate) fn shapes(&self) -> impl Iterator<Item = &SharedShape> {

@@ -36,6 +36,7 @@ mod rubbing;
 mod shelter;
 mod shores;
 mod sleeping_on;
+mod soft;
 mod staggered;
 mod still;
 mod stirs;

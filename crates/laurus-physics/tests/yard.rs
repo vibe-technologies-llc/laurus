@@ -10,11 +10,11 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_physics::{
     Air, Basins, Doing, Forms, Physics, Rapids, Rivers, Shores, Solid, Stirs, Touches, Walker,
-    Walking, basins_are_sounded, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
-    joints_break, joints_hold, limbs_follow, limbs_hold, loads_are_weighed, pieces_lean_on_walkers,
-    rapids_are_sounded, rivers_are_laid, shores_are_sounded, thickets_stand, vehicles_drive,
-    walkers_walk, water_runs, waters_are_stirred, what_slept_finds_what_it_lay_on,
-    what_slept_sleeps_on, winds_push,
+    Walking, basins_are_sounded, boats_sail, bodies_are_told, bodies_move,
+    bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow, limbs_hold,
+    loads_are_weighed, pieces_lean_on_walkers, rapids_are_sounded, rivers_are_laid,
+    shores_are_sounded, soft_ones_give, thickets_stand, vehicles_drive, walkers_walk, water_runs,
+    waters_are_stirred, what_slept_finds_what_it_lay_on, what_slept_sleeps_on, winds_push,
 };
 use laurus_scene::{Clock, Known, Place, Tide, remembers_where_it_was};
 
@@ -73,7 +73,13 @@ impl Yard {
                 (fluids_push, winds_push).chain(),
                 vehicles_drive,
                 boats_sail,
-                (what_slept_sleeps_on, bodies_move).chain(),
+                (
+                    what_slept_sleeps_on,
+                    bodies_are_told,
+                    soft_ones_give,
+                    bodies_move,
+                )
+                    .chain(),
                 limbs_follow,
                 joints_break,
                 pieces_lean_on_walkers,

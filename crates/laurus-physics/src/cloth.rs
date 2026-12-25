@@ -9,7 +9,7 @@ mod weave;
 
 use laurus_scene::Kind;
 
-pub(crate) use self::met::Meets;
+pub(crate) use self::met::{Meets, Spanned};
 pub use self::{
     air::{Blowing, Gusts},
     catenary::Catenary,
@@ -36,10 +36,10 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "pin" => Pin says "Holds some corners of the cloth above it where its own entity stands, or at a joint of the figure the cloth hangs from." {
-        at: [f64; 3] = [0.0; 3], Kind::Place, "The middle of what it holds, in the cloth's model as that was made, in metres.";
+    "pin" => Pin says "Holds some corners of the cloth above it, or some of the inside of the soft model above it, where its own entity stands, or at a joint of the figure a cloth hangs from." {
+        at: [f64; 3] = [0.0; 3], Kind::Place, "The middle of what it holds, in the model above it as that was made, in metres.";
         size: [f64; 3] = [0.1; 3], Kind::Size, "How far what it holds goes across each way, in metres.";
-        joint: String = String::new(), Kind::Text, "The joint they go with, of the nearest figure above, or none to go with this entity.";
+        joint: String = String::new(), Kind::Text, "The joint the corners of a cloth go with, of the nearest figure above, or none to go with this entity.";
     },
     shown: {
         "" [at as "Position", size, joint]

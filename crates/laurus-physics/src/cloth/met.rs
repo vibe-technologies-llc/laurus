@@ -35,12 +35,12 @@ pub struct Capsule {
 
 #[derive(Clone)]
 pub struct Nearby {
-    pose: Pose,
-    shape: SharedShape,
-    velocity: DVec3,
-    spin: DVec3,
-    middle: DVec3,
-    friction: f32,
+    pub(crate) pose: Pose,
+    pub(crate) shape: SharedShape,
+    pub(crate) velocity: DVec3,
+    pub(crate) spin: DVec3,
+    pub(crate) middle: DVec3,
+    pub(crate) friction: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -274,11 +274,11 @@ impl Capsule {
 }
 
 impl Nearby {
-    fn moves_at(&self, at: DVec3) -> DVec3 {
+    pub(crate) fn moves_at(&self, at: DVec3) -> DVec3 {
         self.velocity + self.spin.cross(at - self.middle)
     }
 
-    fn thinnest(&self) -> f64 {
+    pub(crate) fn thinnest(&self) -> f64 {
         self.shape.compute_local_aabb().extents().min_element()
     }
 
@@ -340,7 +340,7 @@ impl Nearby {
         self.shape.as_support_map().is_some() && self.thinnest() < f64::from(longest_thread)
     }
 
-    fn met_across<const CORNERS: usize>(
+    pub(crate) fn met_across<const CORNERS: usize>(
         &self,
         stands: [DVec3; CORNERS],
         ahead: f64,
@@ -386,7 +386,7 @@ impl Nearby {
         })
     }
 
-    fn nearest_to(
+    pub(crate) fn nearest_to(
         &self,
         at: DVec3,
         farthest: f64,

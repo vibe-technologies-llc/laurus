@@ -443,30 +443,25 @@ pub fn bodies_take_their_places(
     }
 }
 
-type Moved<'a> = (
-    Entity,
-    &'a mut Embodied,
-    &'a mut Moving,
+type Told<'a> = (
+    &'a Embodied,
+    &'a Moving,
     Option<&'a mut Shoved>,
     Option<&'a InSolids>,
 );
+type Moved<'a> = (Entity, &'a mut Embodied, &'a mut Moving);
 type Loose = (With<Body>, Without<Walker>);
 type Shards<'a> = (Entity, &'a Shard, &'a ChildOf);
 
-pub fn bodies_move(
+pub fn bodies_are_told(
     mut physics: ResMut<'_, Physics>,
-    mut touches: ResMut<'_, Touches>,
-    clock: Res<'_, Clock>,
-    mut bodies: Query<'_, '_, Moved<'_>, Loose>,
-    mut places: Query<'_, '_, &mut Place>,
-    (above, there): (Query<'_, '_, &ChildOf>, &Entities),
-    (shards, on_wheels): (Query<'_, '_, Shards<'_>>, Query<'_, '_, (), With<Vehicle>>),
+    mut bodies: Query<'_, '_, Told<'_>, Loose>,
 ) {
     let plane = physics.plane;
 
     physics.lets_go_of_solids();
 
-    for (_, embodied, moving, ..) in &bodies {
+    for (embodied, moving, ..) in &bodies {
         if embodied.moved == *moving {
             continue;
         }
@@ -482,7 +477,7 @@ pub fn bodies_move(
         }
     }
 
-    for (_, embodied, _, shoved, held) in &mut bodies {
+    for (embodied, _, shoved, held) in &mut bodies {
         if let Some(mut shoved) = shoved
             && !shoved.0.is_empty()
         {
@@ -491,6 +486,20 @@ pub fn bodies_move(
             physics.takes_its_shoves(embodied.body, &mut shoved, waits);
         }
     }
+}
+
+pub fn bodies_move(
+    mut physics: ResMut<'_, Physics>,
+    mut touches: ResMut<'_, Touches>,
+    clock: Res<'_, Clock>,
+    mut bodies: Query<'_, '_, Moved<'_>, Loose>,
+    mut places: Query<'_, '_, &mut Place>,
+    (above, there): (Query<'_, '_, &ChildOf>, &Entities),
+    (shards, on_wheels): (Query<'_, '_, Shards<'_>>, Query<'_, '_, (), With<Vehicle>>),
+) {
+    let plane = physics.plane;
+
+    physics.lets_go_of_solids();
 
     let seconds = clock.passed.as_secs_f64();
 
@@ -511,6 +520,7 @@ pub fn bodies_move(
 
     physics.world.integration_parameters.dt = seconds;
     physics.goes_a_step(&kept_apart, &heard);
+    physics.is_pressed_no_longer();
     physics.sleeps_as_lightly_as_ever();
 
     let touched = physics.takes_what_it_found_to_touch();

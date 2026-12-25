@@ -15,7 +15,7 @@ use crate::{
     form::Forms,
     parts::{Body, Solid},
     physics::{Embodied, Moving, Physics, Touches},
-    steps::{bodies_move, bodies_take_their_places},
+    steps::{bodies_are_told, bodies_move, bodies_take_their_places},
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(16_666_667);
@@ -39,7 +39,15 @@ impl Field {
             passed: A_SIXTIETH,
             ..Clock::default()
         });
-        step.add_systems((bodies_take_their_places, winds_push, bodies_move).chain());
+        step.add_systems(
+            (
+                bodies_take_their_places,
+                winds_push,
+                bodies_are_told,
+                bodies_move,
+            )
+                .chain(),
+        );
         world.spawn((
             at([0.0, -0.5, 0.0]),
             Solid {

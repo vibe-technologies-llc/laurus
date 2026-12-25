@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
+    mem,
     sync::mpsc,
 };
 
@@ -39,6 +40,7 @@ use crate::{
     rocking::Stays,
     seen::TurnedOut,
     sleeping_on::Waking,
+    soft::{MOST_NODES_OF_ALL_SOFT_ONES, Softened, SoftlyTouched},
     sounds::Sounds,
     thickets::{Line, Thickets},
     tiled::{
@@ -59,6 +61,7 @@ const ARE_LEGS: u128 = IS_OF_TILES << 1;
 const LETS_BY: u128 = ARE_LEGS << 1;
 pub const IS_A_PIECE: u128 = LETS_BY << 1;
 pub const IS_STREWN: u128 = IS_A_PIECE << 1;
+pub const IS_SOFT: u128 = IS_STREWN << 1;
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -122,6 +125,8 @@ pub struct Physics {
     pub(crate) lying: Lying,
     pub(crate) staying: HashMap<RigidBodyHandle, Stays>,
     pub(crate) waking: Waking,
+    pub(crate) softly: SoftlyTouched,
+    are_too_many_soft: bool,
 }
 
 impl Default for Physics {
@@ -152,6 +157,8 @@ impl Default for Physics {
             lying: Lying::default(),
             staying: HashMap::new(),
             waking: Waking::default(),
+            softly: SoftlyTouched::default(),
+            are_too_many_soft: false,
         }
     }
 }
@@ -484,6 +491,16 @@ impl Touches {
                 self.ended.push(pair);
             }
         }
+
+        for (pair, impact) in mem::take(&mut physics.softly.began) {
+            self.begin(pair, impact);
+        }
+
+        self.ended.extend(
+            mem::take(&mut physics.softly.ended)
+                .into_iter()
+                .filter(|pair| pair.iter().copied().all(&is_there)),
+        );
     }
 }
 
@@ -584,6 +601,7 @@ pub fn can_be_touched(world: &World, entity: Entity) -> bool {
     world
         .get_resource::<Physics>()
         .is_some_and(|physics| !solids_held_by(world, physics, entity).is_empty())
+        || world.get::<Softened>(entity).is_some()
 }
 
 pub fn touching(world: &World, entity: Entity) -> Vec<Entity> {
@@ -594,6 +612,7 @@ pub fn touching(world: &World, entity: Entity) -> Vec<Entity> {
     let touched: EntityHashSet = solids_held_by(world, physics, entity)
         .into_iter()
         .flat_map(|solid| physics.touched_by(solid))
+        .chain(physics.softly.touches(entity))
         .filter(|other| *other != entity && world.get_entity(*other).is_ok())
         .collect();
     let mut touched: Vec<Entity> = touched.into_iter().collect();
@@ -605,6 +624,20 @@ pub fn touching(world: &World, entity: Entity) -> Vec<Entity> {
 impl Physics {
     pub fn tells_impacts(&mut self, tells: bool) {
         self.tells_impacts = tells;
+    }
+
+    pub(crate) const fn are_impacts_told(&self) -> bool {
+        self.tells_impacts
+    }
+
+    pub(crate) fn tells_of_too_many_soft_ones(&mut self, entity: Entity) {
+        if !mem::replace(&mut self.are_too_many_soft, true) {
+            tracing::warn!(
+                ?entity,
+                most = MOST_NODES_OF_ALL_SOFT_ONES,
+                "there is more that is soft than is worked out at once, so the rest stays as it is made"
+            );
+        }
     }
 
     fn touched_by(&self, solid: ColliderHandle) -> impl Iterator<Item = Entity> {

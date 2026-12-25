@@ -11,7 +11,7 @@ use rapier3d_f64::prelude::{
 
 use crate::{
     breaking::Shard,
-    physics::{is_a_platform, owner},
+    physics::{IS_SOFT, is_a_platform, owner},
     plane::Plane,
 };
 
@@ -105,6 +105,17 @@ impl KeptApart {
 
 impl PhysicsHooks for KeptApart {
     fn filter_contact_pair(&self, context: &PairFilterContext<'_>) -> Option<SolverFlags> {
+        let is_soft = |solid: ColliderHandle| {
+            context
+                .colliders
+                .get(solid)
+                .is_some_and(|solid| solid.user_data & IS_SOFT != 0)
+        };
+
+        if is_soft(context.collider1) || is_soft(context.collider2) {
+            return None;
+        }
+
         let whose = |solid: ColliderHandle| {
             context
                 .colliders

@@ -248,6 +248,18 @@ pub fn gives_way(body: Option<&RigidBody>, at: Vector, along: Vector) -> f64 {
 }
 
 impl Knock {
+    pub(crate) fn of_a_soft_one(facing: Vec3, speed: f64, pushed: f64) -> Self {
+        Self {
+            facing,
+            speed,
+            pushed: Some(pushed),
+            left_to_stop: 0.0,
+            gives_way: 0.0,
+            arms: [DVec3::ZERO; 2],
+            deep: 0.0,
+        }
+    }
+
     pub fn push(&self) -> Option<f64> {
         self.pushed.map(|pushed| pushed + self.left_to_stop)
     }
