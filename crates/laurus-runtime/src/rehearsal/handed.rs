@@ -144,12 +144,17 @@ impl Game {
     }
 
     pub fn stands_the_played(&mut self) -> Option<Standing> {
+        self.stands_player(Player::FIRST)
+    }
+
+    pub fn stands_player(&mut self, number: Player) -> Option<Standing> {
         let mut people = self.world.query::<(Entity, &Id, &Person)>();
 
         let played = people
             .iter(&self.world)
             .filter(|(.., person)| {
-                person.is_played && person.player == u32::from(Player::FIRST.number())
+                person.player == u32::from(number.number())
+                    && (number != Player::FIRST || person.is_played)
             })
             .min_by_key(|(_, id, _)| *id)
             .map(|(entity, ..)| entity);

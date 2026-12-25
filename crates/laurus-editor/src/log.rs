@@ -42,12 +42,14 @@ pub struct Message {
     pub times: u32,
     pub at: Option<Duration>,
     pub spot: Option<Spot>,
+    pub by: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Messages {
     kept: Arc<Mutex<VecDeque<Message>>>,
     now: Arc<Mutex<Option<Duration>>>,
+    by: Arc<Mutex<Option<usize>>>,
 }
 
 #[derive(Default)]
@@ -94,6 +96,10 @@ impl Messages {
         *self.now.lock() = now;
     }
 
+    pub fn is_by(&self, joiner: Option<usize>) {
+        *self.by.lock() = joiner;
+    }
+
     pub fn say(&self, level: Level, said: String) {
         self.say_of(level, said, None);
     }
@@ -101,12 +107,14 @@ impl Messages {
     pub fn say_of(&self, level: Level, mut said: String, spot: Option<Spot>) {
         said.truncate(said.floor_char_boundary(MOST_BYTES_OF_ONE));
 
+        let by = *self.by.lock();
         let mut kept = self.kept.lock();
 
         if let Some(last) = kept.back_mut()
             && last.level == level
             && last.said == said
             && last.spot == spot
+            && last.by == by
         {
             last.times = last.times.saturating_add(1);
 
@@ -123,6 +131,7 @@ impl Messages {
             times: 1,
             at: *self.now.lock(),
             spot,
+            by,
         });
     }
 

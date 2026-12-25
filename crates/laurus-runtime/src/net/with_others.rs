@@ -133,6 +133,10 @@ impl WithOthers {
         world.get_resource_or_init::<Self>().is_to_be_had = true;
     }
 
+    pub fn why_ended(world: &World) -> Option<&'static str> {
+        world.get_resource::<Self>()?.ended.map(Ended::word)
+    }
+
     pub fn has_ended(world: &mut World, ended: Ended) {
         let mut stands = world.get_resource_or_init::<Self>();
 

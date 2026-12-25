@@ -12,12 +12,13 @@ mod road;
 mod wire;
 
 pub use crate::{
-    conditions::{Conditions, Outages, Share},
+    conditions::{Conditions, Outages, Share, Unsaid},
     endpoint::{Endpoint, Event, Meeting, Path, PeerId, Why},
     error::{Error, Result},
     key::{KEY_BYTES, Key, PublicKey},
     lobby::{Asked, CODE_LETTERS, Code, Told},
     rendezvous::Rendezvous,
+    road::Traffic,
     wire::{Channel, LARGEST_MESSAGE, PART_BYTES},
 };
 

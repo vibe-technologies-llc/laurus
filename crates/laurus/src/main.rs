@@ -7,7 +7,6 @@ mod filming;
 mod log;
 #[cfg(target_os = "linux")]
 mod looking;
-mod network;
 #[cfg(target_os = "linux")]
 mod shelved;
 #[cfg(target_os = "linux")]

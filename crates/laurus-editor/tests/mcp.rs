@@ -2314,3 +2314,185 @@ fn the_projects_own_tests_are_played_and_told_case_by_case() {
     assert_eq!(one["how_many"], 1, "{one}");
     assert!(none.contains("gone"), "{none}");
 }
+
+const TWO: &str = "scenes/two.toml";
+const TWO_SCENE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.ground]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.rules]
+script.file = \"scripts/two.rhai\"
+
+[entities.someone-1]
+place.at = [1.0, 0.01, 0.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes-1]
+parent = \"someone-1\"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+
+[entities.someone-2]
+place.at = [-1.0, 0.01, 0.0]
+walker = {}
+person.player = 2
+
+[entities.eyes-2]
+parent = \"someone-2\"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+";
+const TWO_RULES: &str = "fn begins() {
+    asks_for_players(2);
+}
+
+fn joins(player) {
+    print(\"joined \" + player);
+}
+";
+
+fn with_two_persons(scratch: &Scratch) {
+    for (file, text) in [(TWO, TWO_SCENE), ("scripts/two.rhai", TWO_RULES)] {
+        fs::write(scratch.project().join(file), text).expect("a scratch file");
+    }
+}
+
+fn walking() -> Value {
+    json!([{ "at": 1.0, "stick": "walk", "by": [0, 1] }, { "at": 2.0, "release": "walk" }])
+}
+
+fn number(value: &Value) -> f64 {
+    value
+        .as_f64()
+        .unwrap_or_else(|| panic!("a number: {value}"))
+}
+
+#[test]
+fn an_agent_plays_with_one_who_joins_and_is_told_where_both_have_it_the_same_each_time() {
+    let scratch = Scratch::made();
+
+    with_two_persons(&scratch);
+
+    let mut client = scratch.client_without_a_card();
+    let asked = json!({
+        "scene": TWO,
+        "seconds": 4,
+        "others": [{ "network": "good", "hands": walking() }],
+    });
+
+    let first = client.does("play", asked.clone());
+    let again = client.does("play", asked);
+
+    let other = &first["others"][0];
+
+    assert_eq!(other["joined"], true, "{first}");
+    assert_eq!(other["plays_as"], 2, "{first}");
+    assert!(number(&other["joined_after_seconds"]) < 1.0, "{first}");
+    assert!(
+        number(&other["stands_as_the_host_has_it"]["at"][2]) < -0.5,
+        "{first}"
+    );
+    assert!(number(&other["apart_at_the_end"]) < 0.3, "{first}");
+    assert!(number(&other["sent"]["datagrams"]) > 0.0, "{first}");
+    assert!(number(&other["heard"]["bytes"]) > 0.0, "{first}");
+    assert!(first["log"].to_string().contains("joined 2"), "{first}");
+    assert_eq!(first["others"], again["others"]);
+    assert_eq!(first["at_the_end"], again["at_the_end"]);
+}
+
+#[test]
+fn one_who_joins_over_a_network_that_loses_datagrams_is_told_how_many() {
+    let scratch = Scratch::made();
+
+    with_two_persons(&scratch);
+
+    let mut client = scratch.client_without_a_card();
+
+    let told = client.does(
+        "play",
+        json!({
+            "scene": TWO,
+            "seconds": 6,
+            "others": [{
+                "network": "delay=60,jitter=10,lost=20,outage=1000,every=3000",
+                "hands": walking(),
+            }],
+        }),
+    );
+
+    let other = &told["others"][0];
+
+    assert_eq!(other["plays_as"], 2, "{told}");
+    assert!(number(&other["sent"]["lost"]) > 0.0, "{told}");
+    assert!(number(&other["heard"]["lost"]) > 0.0, "{told}");
+    assert!(
+        other["log"].to_string().contains("made worse on purpose"),
+        "{told}"
+    );
+    assert!(
+        !told["log"].to_string().contains("made worse on purpose"),
+        "{told}"
+    );
+}
+
+#[test]
+fn one_who_joins_a_game_with_nobody_left_to_play_watches_it() {
+    let scratch = Scratch::made();
+
+    with_two_persons(&scratch);
+
+    let mut client = scratch.client_without_a_card();
+
+    let told = client.does(
+        "play",
+        json!({ "scene": TWO, "seconds": 2, "others": [{}, {}] }),
+    );
+
+    let played = &told["others"][0];
+    let watching = &told["others"][1];
+
+    assert_eq!(played["plays_as"], 2, "{told}");
+    assert_eq!(played["did_nothing"], "no hands were given for it");
+    assert!(
+        watching["plays_as"]
+            .as_str()
+            .is_some_and(|says| says.contains("watches")),
+        "{told}"
+    );
+    assert_eq!(watching["joined"], true, "{told}");
+}
+
+#[test]
+fn what_cannot_be_played_with_others_is_refused_with_why() {
+    let scratch = Scratch::made();
+
+    with_two_persons(&scratch);
+
+    let mut client = scratch.client_without_a_card();
+
+    let too_long = client.is_refused(
+        "play",
+        json!({ "scene": TWO, "seconds": 61, "others": [{}] }),
+    );
+    let no_network = client.is_refused(
+        "play",
+        json!({ "scene": TWO, "seconds": 1, "others": [{}, { "network": "awful" }] }),
+    );
+    let too_many_looks = client.is_refused(
+        "play",
+        json!({
+            "scene": TWO,
+            "seconds": 1,
+            "looks": [{ "at": 0 }, { "at": 1 }, { "at": 1 }],
+            "others": [{ "looks": [{ "at": 0 }, { "at": 1 }] }],
+        }),
+    );
+
+    assert!(too_long.contains("at most 60 seconds"), "{too_long}");
+    assert!(no_network.contains("others[1].network"), "{no_network}");
+    assert!(too_many_looks.contains("at most 4"), "{too_many_looks}");
+}

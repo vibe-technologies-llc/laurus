@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use tracing_subscriber::filter::ParseError;
 
 #[derive(Debug, thiserror::Error)]
@@ -76,27 +74,8 @@ pub enum Error {
         "{code} is a code, and no rendezvous is set to ask for who has it; --rendezvous says one, or rendezvous in preferences.toml"
     )]
     NoRendezvous { code: laurus_runtime::MeetingCode },
-    #[error(
-        "{word} is no network; there are none, good, poor and far, and numbers as delay=80,jitter=15,lost=2.5,twice=1,outage=150,every=4000"
-    )]
-    NoSuchNetwork { word: String },
-    #[error("{word} is not a delay in whole milliseconds, from 0 to 2000")]
-    NotADelay { word: String },
-    #[error("{word} is not a share in percent from 0 to 100, to a tenth at the finest")]
-    NotAShareOfANetwork { word: String },
-    #[error(
-        "a jitter of {} ms about a delay of {} ms would have some come before they were sent", jitter.as_millis(), delay.as_millis()
-    )]
-    JitterPastItsDelay { jitter: Duration, delay: Duration },
-    #[error("{word} is not a whole number of milliseconds")]
-    NotMilliseconds { word: String },
-    #[error(
-        "an outage of {} ms every {} ms is none there can be: say both, as outage=150,every=4000, the outage the shorter and no longer than a minute, and no more than an hour apart", each_lasts.as_millis(), every.as_millis()
-    )]
-    NoSuchOutages {
-        each_lasts: Duration,
-        every: Duration,
-    },
+    #[error(transparent)]
+    Network(#[from] laurus_runtime::NetworkUnsaid),
     #[error("--network is for a game played with others; --hosts or --join makes it one")]
     NetworkOfNobody,
     #[error("{option} is not an option")]

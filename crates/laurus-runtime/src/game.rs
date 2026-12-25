@@ -1051,6 +1051,10 @@ impl Game {
             .insert_resource(before.world.resource::<Kept>().clone());
     }
 
+    pub fn why_no_longer_with_others(&self) -> Option<&'static str> {
+        WithOthers::why_ended(&self.world)
+    }
+
     pub fn has_the_network_of(&mut self, before: &Self) {
         self.world
             .insert_resource(before.world.resource::<WithOthers>().clone());

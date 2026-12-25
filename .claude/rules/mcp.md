@@ -57,6 +57,14 @@ signals reach it. No window, and nothing sent but down the pipe.
 - **`hands` become a `Tape`** (`Hands`), wound as a rehearsal winds one (`Wound`), so nothing else plays them. A name is
   held to the game's actions as its moment comes (`action_asked`), since scripts ask for theirs as they run; what an
   ended game never reached is told, not checked. A `button` is chosen as a reader chooses one, off the tape.
+- **`others` join the play** (`Company`, at most `MOST_OTHERS`), all in one process over the loopback, so the same call
+  gives the same answer: the host is `Net::on_this_machine`, each joins it by `Net::that_joins` over its own `network`, and
+  each takes a step after the host's. Each has `hands` and `looks` of its own and is told of under `others`: when it
+  joined, whom it plays (by who arrives first; past those the game asks for it watches), where the host has its person
+  and where it does, how far apart at the end and at most, what was sent, heard and lost (`Traffic`), what it logged,
+  which is kept out of the play's own log (`Messages::is_by`), and why it left. A play is then at most `LONGEST_PLAYED`
+  over how many play, and `MOST_LOOKS` counts all their pictures. Rendezvous, voices and marks of who joined are not
+  had here. With no `others` no network is made.
 - **`looks` are pictures on the way** (`LookAt`, at most `MOST_LOOKS`). With no device the play goes on and it is said.
 - What is logged is stamped with the second of the game (`Messages::is_at`). Where the one played is, is told as
   simulated, as a script's `place.at` says it; `stands_in_the_scene` is as drawn, between two steps.

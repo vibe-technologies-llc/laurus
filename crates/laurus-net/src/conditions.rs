@@ -139,11 +139,116 @@ impl fmt::Display for Conditions {
     }
 }
 
+const TENTHS_IN_ALL: f64 = 1000.0;
+
+fn whole_milliseconds(word: &str) -> Option<Duration> {
+    word.parse().ok().map(Duration::from_millis)
+}
+
+fn milliseconds_of_an_outage(word: &str) -> Result<Duration, Unsaid> {
+    whole_milliseconds(word).ok_or_else(|| Unsaid::NotMilliseconds {
+        word: word.to_owned(),
+    })
+}
+
+fn milliseconds(word: &str) -> Result<Duration, Unsaid> {
+    whole_milliseconds(word)
+        .filter(|delay| *delay <= Conditions::LONGEST_DELAY)
+        .ok_or_else(|| Unsaid::NotADelay {
+            word: word.to_owned(),
+        })
+}
+
+fn share(word: &str) -> Result<Share, Unsaid> {
+    word.parse::<f64>()
+        .ok()
+        .map(|percent| percent * 10.0)
+        .filter(|tenths| (0.0..=TENTHS_IN_ALL).contains(tenths))
+        .filter(|tenths| (tenths - tenths.round()).abs() < 1e-6)
+        .map(|tenths| Share::in_a_thousand(tenths.round() as u16))
+        .ok_or_else(|| Unsaid::NotAShareOfANetwork {
+            word: word.to_owned(),
+        })
+}
+
+impl Conditions {
+    pub fn said(word: &str) -> Result<Self, Unsaid> {
+        let mut network = Self::NONE;
+
+        for (index, part) in word.split(',').enumerate() {
+            match part.split_once('=') {
+                Some(("delay", said)) => network.delay = milliseconds(said)?,
+                Some(("jitter", said)) => network.jitter = milliseconds(said)?,
+                Some(("lost", said)) => network.lost = share(said)?,
+                Some(("twice", said)) => network.twice = share(said)?,
+
+                Some(("outage", said)) => {
+                    network.outages.each_lasts = milliseconds_of_an_outage(said)?;
+                }
+
+                Some(("every", said)) => network.outages.every = milliseconds_of_an_outage(said)?,
+
+                None if index == 0
+                    && let Some(kind) = Self::named(part) =>
+                {
+                    network = kind;
+                }
+
+                _ => {
+                    return Err(Unsaid::NoSuchNetwork {
+                        word: part.to_owned(),
+                    });
+                }
+            }
+        }
+
+        if network.jitter > network.delay {
+            return Err(Unsaid::JitterPastItsDelay {
+                jitter: network.jitter,
+                delay: network.delay,
+            });
+        }
+
+        if !network.outages.are_possible() {
+            let Outages { each_lasts, every } = network.outages;
+
+            return Err(Unsaid::NoSuchOutages { each_lasts, every });
+        }
+
+        Ok(network)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Unsaid {
+    #[error(
+        "{word} is no network; there are none, good, poor and far, and numbers as delay=80,jitter=15,lost=2.5,twice=1,outage=150,every=4000"
+    )]
+    NoSuchNetwork { word: String },
+    #[error("{word} is not a delay in whole milliseconds, from 0 to 2000")]
+    NotADelay { word: String },
+    #[error("{word} is not a share in percent from 0 to 100, to a tenth at the finest")]
+    NotAShareOfANetwork { word: String },
+    #[error(
+        "a jitter of {} ms about a delay of {} ms would have some come before they were sent", jitter.as_millis(), delay.as_millis()
+    )]
+    JitterPastItsDelay { jitter: Duration, delay: Duration },
+    #[error("{word} is not a whole number of milliseconds")]
+    NotMilliseconds { word: String },
+    #[error(
+        "an outage of {} ms every {} ms is none there can be: say both, as outage=150,every=4000, the outage the shorter and no longer than a minute, and no more than an hour apart", each_lasts.as_millis(), every.as_millis()
+    )]
+    NoSuchOutages {
+        each_lasts: Duration,
+        every: Duration,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{Conditions, Outages, Share};
+    use super::{Conditions, Outages, Share, Unsaid};
 
     #[test]
     fn a_kind_is_found_by_its_name_and_says_what_it_does() {
@@ -206,5 +311,86 @@ mod tests {
     fn no_share_is_more_than_all() {
         assert_eq!(Share::in_a_thousand(4000), Share::ALL);
         assert!((0..5000).all(|one| Share::ALL.takes(one) && !Share::NONE.takes(one)));
+    }
+
+    #[test]
+    fn a_network_is_said_by_its_kind_by_its_numbers_or_by_a_kind_with_a_number_of_its_own() {
+        let numbers = Conditions {
+            delay: Duration::from_millis(80),
+            jitter: Duration::from_millis(15),
+            lost: Share::in_a_thousand(25),
+            twice: Share::in_a_thousand(10),
+            ..Conditions::NONE
+        };
+
+        for (name, conditions) in Conditions::KINDS {
+            assert_eq!(Conditions::said(name).expect("a kind"), conditions);
+        }
+
+        assert_eq!(
+            Conditions::said("delay=80,jitter=15,lost=2.5,twice=1").expect("numbers"),
+            numbers
+        );
+        assert_eq!(
+            Conditions::said("far,lost=0").expect("a kind with a number"),
+            Conditions {
+                lost: Share::NONE,
+                ..Conditions::FAR
+            }
+        );
+        assert_eq!(
+            Conditions::said("poor,outage=150,every=4000").expect("a kind with outages"),
+            Conditions {
+                outages: Outages {
+                    each_lasts: Duration::from_millis(150),
+                    every: Duration::from_secs(4),
+                },
+                ..Conditions::POOR
+            }
+        );
+    }
+
+    #[test]
+    fn a_network_that_makes_no_sense_is_refused_by_what_is_wrong_with_it() {
+        for wrong in ["", "splendid", "lost=1,far", "far,,", "speed=3", "delay"] {
+            assert!(
+                matches!(Conditions::said(wrong), Err(Unsaid::NoSuchNetwork { .. })),
+                "{wrong}"
+            );
+        }
+
+        for wrong in ["2001", "-1", "soon", "1.5", ""] {
+            assert!(matches!(
+                Conditions::said(&format!("delay={wrong}")),
+                Err(Unsaid::NotADelay { word }) if word == wrong
+            ));
+        }
+
+        for wrong in ["101", "-1", "0.05", "NaN", "inf", "some"] {
+            assert!(matches!(
+                Conditions::said(&format!("lost={wrong}")),
+                Err(Unsaid::NotAShareOfANetwork { word }) if word == wrong
+            ));
+        }
+
+        for wrong in ["outage=150", "every=4000", "outage=9,every=9"] {
+            assert!(matches!(
+                Conditions::said(wrong),
+                Err(Unsaid::NoSuchOutages { .. })
+            ));
+        }
+
+        assert!(matches!(
+            Conditions::said("outage=soon,every=9"),
+            Err(Unsaid::NotMilliseconds { word }) if word == "soon"
+        ));
+        assert!(matches!(
+            Conditions::said("delay=20,jitter=30"),
+            Err(Unsaid::JitterPastItsDelay { .. })
+        ));
+        assert!(matches!(
+            Conditions::said("jitter=5"),
+            Err(Unsaid::JitterPastItsDelay { .. })
+        ));
     }
 }

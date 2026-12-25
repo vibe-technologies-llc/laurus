@@ -20,7 +20,6 @@ paths:
   - "crates/laurus-runtime/tests/sketching.rs"
   - "crates/laurus-scene/src/project.rs"
   - "crates/laurus/src/looking.rs"
-  - "crates/laurus/src/network.rs"
   - "scenes/sketches.toml"
   - "scenes/scripts/sketches.rhai"
 ---

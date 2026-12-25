@@ -2,7 +2,9 @@ use std::{fmt::Write as _, time::Duration};
 
 use laurus_platform::Size;
 use laurus_render::Aspect;
-use laurus_runtime::{Game, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, cooked_ahead};
+use laurus_runtime::{
+    Game, NetworkConditions, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, cooked_ahead,
+};
 use laurus_script::{Hook, OF_TOOLS, a_tool_begun, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -14,7 +16,7 @@ use super::{
     hands::{HAND, Hands, LONGEST_PLAYED, MOST_HANDS, step_of},
     held::{Halt, Held, Open},
     refusal::{Faults, NamedIn, Near, Refusal, Result},
-    seeing::{From, LookAt, Play, Shot},
+    seeing::{From, LookAt, Other, Play, Shot},
     telling::{self, KINDS, Page},
 };
 use crate::{
@@ -53,6 +55,8 @@ const SCRIPT: &str = "script";
 const HANDS: &str = "hands";
 const LOOKS: &str = "looks";
 const COSTS: &str = "costs";
+const OTHERS: &str = "others";
+const NETWORK: &str = "network";
 const LOOKING_AT: &str = "looking_at";
 const READ: &str = "read";
 const FILE: &str = "file";
@@ -76,6 +80,7 @@ const SIZE: Size = Size {
 };
 const LONGEST_BEFORE_A_PICTURE: f64 = 60.0;
 const MOST_LOOKS: usize = 4;
+const MOST_OTHERS: usize = 3;
 const MOST_BYTES_OF_A_SCRIPT: usize = 1 << 20;
 const MOST_COOKED_NAMED: usize = 200;
 const TITLE_OF_AN_ANCHOR: &str = "<a id=";
@@ -164,6 +169,30 @@ const THE_HEIGHT: Takes = Takes::may(
     },
     "How many pixels down; 540 when it is not said.",
 );
+
+const OTHER: &[Takes] = &[
+    Takes::may(
+        NETWORK,
+        Kind::Text,
+        "How bad its network is: good, poor, far, or delay, jitter, loss, copies and outages as --network takes them.",
+    ),
+    Takes::may(
+        HANDS,
+        Kind::Each {
+            takes: HAND,
+            most: MOST_HANDS,
+        },
+        "What it does at its controls.",
+    ),
+    Takes::may(
+        LOOKS,
+        Kind::Each {
+            takes: LOOK,
+            most: MOST_LOOKS,
+        },
+        "Pictures through its eyes.",
+    ),
+];
 
 const LOOK: &[Takes] = &[
     Takes::needed(
@@ -452,6 +481,14 @@ pub const TOOLS: [Tool; 18] = [
                 "What is done at the controls, each with one of press, stick, push, release or button. A wrong name is refused with all there are.",
             ),
             Takes::may(
+                OTHERS,
+                Kind::Each {
+                    takes: OTHER,
+                    most: MOST_OTHERS,
+                },
+                "Others who join the game while it plays, each told of under others. Play is then up to 120 seconds over how many play in all.",
+            ),
+            Takes::may(
                 COSTS,
                 Kind::Flag,
                 "True to be told what the frames cost: how long a frame took (median, 95th, worst), the milliseconds of each system by thread and each pass by the card, what there is and what memory holds. The first 30 frames are left out, while what is loaded comes in. Without a graphics card there are no passes of the card, and steps and scripts are timed. A quick or debug build says it is one.",
@@ -580,7 +617,9 @@ impl Tool {
         held.messages.clear();
 
         let mut answer = (self.does)(held, &given, halt)?;
-        let logged = held.messages.among(0..held.messages.count());
+        let mut logged = held.messages.among(0..held.messages.count());
+
+        logged.retain(|message| message.by.is_none());
 
         if !logged.is_empty() {
             answer.told["log"] = telling::messages(&logged);
@@ -864,7 +903,11 @@ fn is_a_script(text: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn looks_of<'a>(given: &[Given<'a>], steps: u32) -> Result<Vec<LookAt<'a>>> {
+pub(super) fn looks_of<'a>(
+    given: &[Given<'a>],
+    named: &str,
+    steps: u32,
+) -> Result<Vec<LookAt<'a>>> {
     given
         .iter()
         .enumerate()
@@ -873,7 +916,7 @@ pub(super) fn looks_of<'a>(given: &[Given<'a>], steps: u32) -> Result<Vec<LookAt
 
             if step > steps {
                 return Err(Refusal::AfterThePlay {
-                    argument: format!("{LOOKS}[{index}].{AT}"),
+                    argument: format!("{named}[{index}].{AT}"),
                 });
             }
 
@@ -885,6 +928,39 @@ pub(super) fn looks_of<'a>(given: &[Given<'a>], steps: u32) -> Result<Vec<LookAt
                     at: given.three(LOOKING_AT),
                 },
                 shows: given.says(ASPECT).and_then(OnShow::named),
+            })
+        })
+        .collect()
+}
+
+fn others_of<'a>(given: &Given<'a>, lasts: f64, steps: u32) -> Result<Vec<Other<'a>>> {
+    let others = given.each(OTHERS);
+    let most = LONGEST_PLAYED / (others.len() + 1) as f64;
+
+    if !others.is_empty() && lasts > most {
+        return Err(Refusal::TooLongWithOthers {
+            others: others.len(),
+            most,
+        });
+    }
+
+    others
+        .iter()
+        .enumerate()
+        .map(|(index, other)| {
+            let named = |field: &str| format!("{OTHERS}[{index}].{field}");
+            let network = other
+                .says(NETWORK)
+                .map_or(Ok(NetworkConditions::NONE), NetworkConditions::said)
+                .map_err(|source| Refusal::NoSuchNetwork {
+                    argument: named(NETWORK),
+                    source,
+                })?;
+
+            Ok(Other {
+                network,
+                hands: Hands::read(&other.each(HANDS), &named(HANDS), steps)?,
+                looks: looks_of(&other.each(LOOKS), &named(LOOKS), steps)?,
             })
         })
         .collect()
@@ -914,8 +990,16 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     let after = given.number(CHANGES_AFTER_SECONDS).unwrap_or(lasts * 0.5);
     let steps = step_of(lasts);
     let hands = Hands::read(&given.each(HANDS), HANDS, steps)?;
-    let looks = looks_of(&given.each(LOOKS), steps)?;
+    let looks = looks_of(&given.each(LOOKS), LOOKS, steps)?;
+
+    let others = others_of(given, lasts, steps)?;
+    let looked: usize = others.iter().map(|other| other.looks.len()).sum();
     let size = size_asked_for(given);
+
+    if looks.len() + looked > MOST_LOOKS {
+        return Err(Refusal::TooManyLooks { most: MOST_LOOKS });
+    }
+
     let messages = held.messages.clone();
 
     with_the_scene(held, given, |held, open| {
@@ -935,6 +1019,7 @@ fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
             size,
             costs: given.flag(COSTS),
             messages: &messages,
+            others: &others,
         };
         let played = held
             .seeing

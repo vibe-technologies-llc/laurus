@@ -495,6 +495,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-interface/src/laid.rs", TriedBy(ROWS_AND_SHEETS)),
     ("laurus-interface/src/pictures.rs", TriedBy(ROWS_AND_SHEETS)),
     ("laurus-net/src/endpoint.rs", TriedBy(DATAGRAMS)),
+    ("laurus-net/src/conditions.rs", LeftOut(GivenByThePerson)),
     ("laurus-net/src/key.rs", TriedBy(KEYS)),
     ("laurus-net/src/link.rs", TriedBy(DATAGRAMS)),
     ("laurus-net/src/lobby.rs", TriedBy(LOBBIES)),
@@ -803,7 +804,6 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus/src/asked.rs", LeftOut(GivenByThePerson)),
     ("laurus/src/log.rs", LeftOut(GivenByThePerson)),
-    ("laurus/src/network.rs", LeftOut(GivenByThePerson)),
 ];
 
 fn is_looked_at(within: &Path) -> bool {

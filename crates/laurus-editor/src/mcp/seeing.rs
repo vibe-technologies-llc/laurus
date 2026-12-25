@@ -9,8 +9,8 @@ use laurus_platform::Size;
 use laurus_render::{Gpu, View};
 use laurus_runtime::{
     Census, Changed, EffectAlone, EffectPictured, Folders, FramesOf, Game, MeasuredOn, Metering,
-    OnShow, Roots, Scenario, SeenAlone, Stage, Tape, Validation, Wish, Wished, Wound,
-    an_effect_pictured, settled_picture, without_a_window_beside,
+    Net, NetworkConditions, OnShow, Player, Roots, Scenario, SeenAlone, Stage, Tape, Validation,
+    Wish, Wished, Wound, an_effect_pictured, settled_picture, without_a_window_beside,
 };
 use laurus_scene::{
     Id, Known, Registry, Scene, Standing, Unled, Written,
@@ -19,6 +19,7 @@ use laurus_scene::{
 use laurus_script::{Faults, Script, Scripts, script_keeps};
 use serde_json::{Map, Value, json};
 
+use self::company::Company;
 use super::{
     changing::Tried,
     hands::Hands,
@@ -27,6 +28,8 @@ use super::{
     telling,
 };
 use crate::{document::Document, log::Messages};
+
+mod company;
 
 const AHEAD_OF_THE_FIRST_STEP: Duration = Duration::from_micros(100);
 const FRAMES_OF_A_PICTURE: u32 = 64;
@@ -91,6 +94,14 @@ pub struct Play<'a> {
     pub size: Size,
     pub costs: bool,
     pub messages: &'a Messages,
+    pub others: &'a [Other<'a>],
+}
+
+#[derive(Debug)]
+pub struct Other<'a> {
+    pub network: NetworkConditions,
+    pub hands: Hands,
+    pub looks: Vec<LookAt<'a>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -120,7 +131,7 @@ enum Turn {
 
 enum Playing<'a> {
     OnAStage(&'a mut Stage),
-    Alone(Box<Scenario>),
+    Alone(&'a mut Scenario),
 }
 
 impl End {
@@ -174,7 +185,12 @@ impl Playing<'_> {
     fn where_one_is(&mut self) -> Map<String, Value> {
         let mut told = Map::new();
 
-        if let Some(standing) = self.game().stands_the_played() {
+        let player = match self.game().world.get_resource::<Net>() {
+            Some(net) if !net.hosts() => net.plays_as(),
+            Some(_) | None => Some(Player::FIRST),
+        };
+
+        if let Some(standing) = player.and_then(|player| self.game().stands_player(player)) {
             told.insert("stands".to_owned(), telling::stands(&standing));
         }
 
@@ -466,90 +482,43 @@ fn said_at(step: u32) -> String {
     format!("{:.2}s", seconds_at(step))
 }
 
-struct Course<'a> {
-    play: &'a Play<'a>,
-    gpu: Option<&'a Gpu>,
-    halt: &'a Halt,
-    steps: u32,
+struct Controls<'a> {
+    hands: &'a Hands,
+    looks: &'a [LookAt<'a>],
     wound: Wound,
-    changes_at: Option<(u32, &'a Tried)>,
-    taken: Option<(&'a Tried, Vec<Unled>)>,
     choosing: Vec<(Entity, &'a Id)>,
     not_chosen: Vec<String>,
-    looks: Vec<Value>,
-    pictures: Vec<Vec<u8>>,
+    seen: Vec<Value>,
 }
 
-impl<'a> Course<'a> {
-    fn of(play: &'a Play<'a>, gpu: Option<&'a Gpu>, halt: &'a Halt) -> Self {
-        let steps = Tape::steps_in(play.lasts);
-        let changes_at = play
-            .changes
-            .filter(|(_, after)| *after <= play.lasts)
-            .map(|(tried, after)| (Tape::steps_in(after).min(steps), tried));
+#[derive(Clone, Copy)]
+struct Looking<'a> {
+    gpu: Option<&'a Gpu>,
+    size: Size,
+    halt: &'a Halt,
+}
 
+impl<'a> Controls<'a> {
+    fn of(hands: &'a Hands, looks: &'a [LookAt<'a>]) -> Self {
         Self {
-            play,
-            gpu,
-            halt,
-            steps,
-            wound: Wound::of(play.hands.tape.clone()),
-            changes_at,
-            taken: None,
+            hands,
+            looks,
+            wound: Wound::of(hands.tape.clone()),
             choosing: Vec::new(),
             not_chosen: Vec::new(),
-            looks: Vec::new(),
-            pictures: Vec::new(),
+            seen: Vec::new(),
         }
-    }
-
-    fn turns(&mut self, playing: &mut Playing<'_>, turn: Turn) -> Result<()> {
-        match turn {
-            Turn::Before(step) => self.before(playing, step),
-
-            Turn::After(step) => {
-                self.hears_what_was_chosen(playing.game(), step);
-
-                Ok(())
-            }
-        }
-    }
-
-    fn before(&mut self, playing: &mut Playing<'_>, step: u32) -> Result<()> {
-        self.play
-            .messages
-            .is_at(Some(Tape::STEP.saturating_mul(step)));
-
-        if let Some((_, tried)) = self.changes_at.filter(|(at, _)| *at == step) {
-            self.taken = Some((tried, playing.takes_what_is_changed(tried)?));
-        }
-
-        for look in self.play.looks.iter().filter(|look| look.step == step) {
-            self.looks(playing, look)?;
-        }
-
-        if step < self.steps {
-            self.does_what_is_due(playing.game(), step)?;
-        }
-
-        Ok(())
     }
 
     fn does_what_is_due(&mut self, game: &mut Game, step: u32) -> Result<()> {
-        for asked in self.play.hands.asked.iter().filter(|one| one.step == step) {
+        for asked in self.hands.asked.iter().filter(|one| one.step == step) {
             game.action_asked(&asked.name, asked.asks)
                 .map_err(|refusal| refused_action(game, &asked.name, refusal))?;
         }
 
         self.wound.asks_what_is_due_at(step, game);
 
-        for chooses in self
-            .play
-            .hands
-            .chooses
-            .iter()
-            .filter(|one| one.step == step)
-        {
+        for chooses in self.hands.chooses.iter().filter(|one| one.step == step) {
             let buttons = game.buttons();
             let button =
                 buttons
@@ -575,44 +544,50 @@ impl<'a> Course<'a> {
         }
     }
 
-    fn looks(&mut self, playing: &mut Playing<'_>, look: &LookAt<'_>) -> Result<()> {
-        let mut told = playing.where_one_is();
+    fn looks_at(
+        &mut self,
+        playing: &mut Playing<'_>,
+        step: u32,
+        looking: Looking<'_>,
+        pictures: &mut Vec<Vec<u8>>,
+    ) -> Result<()> {
+        for look in self.looks.iter().filter(|look| look.step == step) {
+            let mut told = playing.where_one_is();
 
-        let at = (seconds_at(look.step) * 1000.0).round() / 1000.0;
+            let at = (seconds_at(look.step) * 1000.0).round() / 1000.0;
 
-        told.insert("at".to_owned(), json!(at));
+            told.insert("at".to_owned(), json!(at));
 
-        if let (Some(gpu), Playing::OnAStage(stage)) = (self.gpu, playing) {
-            let shot = Shot {
-                from: look.from,
-                size: self.play.size,
-                shows: look.shows,
-                after: Duration::ZERO,
-            };
-            let played = Tape::STEP.saturating_mul(look.step);
+            if let (Some(gpu), Playing::OnAStage(stage)) = (looking.gpu, &mut *playing) {
+                let shot = Shot {
+                    from: look.from,
+                    size: looking.size,
+                    shows: look.shows,
+                    after: Duration::ZERO,
+                };
+                let played = Tape::STEP.saturating_mul(look.step);
 
-            let picture = pictured(gpu, stage, (&shot, played), self.halt)?;
+                let picture = pictured(gpu, stage, (&shot, played), looking.halt)?;
 
-            self.pictures.push(picture.png);
-            told.insert("picture_number".to_owned(), json!(self.pictures.len()));
-            told.insert("picture".to_owned(), picture.told);
+                pictures.push(picture.png);
+                told.insert("picture_number".to_owned(), json!(pictures.len()));
+                told.insert("picture".to_owned(), picture.told);
+            }
+
+            self.seen.push(Value::Object(told));
         }
-
-        self.looks.push(Value::Object(told));
 
         Ok(())
     }
 
     fn not_reached(&self, played: u32) -> (Vec<String>, Vec<String>) {
         let hands = self
-            .play
             .hands
             .asked
             .iter()
             .map(|asked| (asked.step, asked.name.as_str()))
             .chain(
-                self.play
-                    .hands
+                self.hands
                     .chooses
                     .iter()
                     .map(|chooses| (chooses.step, chooses.id.as_str())),
@@ -621,7 +596,6 @@ impl<'a> Course<'a> {
             .map(|(step, name)| format!("{} {name}", said_at(step)))
             .collect();
         let looks = self
-            .play
             .looks
             .iter()
             .filter(|look| look.step > played)
@@ -629,6 +603,125 @@ impl<'a> Course<'a> {
             .collect();
 
         (hands, looks)
+    }
+
+    fn tells(&mut self, told: &mut Value, played: u32) {
+        let (hands_left, looks_left) = self.not_reached(played);
+
+        for (key, all) in [
+            ("buttons_not_chosen", mem::take(&mut self.not_chosen)),
+            ("hands_not_reached", hands_left),
+            ("looks_not_reached", looks_left),
+        ] {
+            if !all.is_empty() {
+                told[key] = Value::from(all);
+            }
+        }
+
+        if !self.seen.is_empty() {
+            told["looks"] = Value::from(mem::take(&mut self.seen));
+        }
+    }
+}
+
+struct Course<'a> {
+    play: &'a Play<'a>,
+    gpu: Option<&'a Gpu>,
+    halt: &'a Halt,
+    steps: u32,
+    controls: Controls<'a>,
+    company: Vec<Company<'a>>,
+    changes_at: Option<(u32, &'a Tried)>,
+    taken: Option<(&'a Tried, Vec<Unled>)>,
+    pictures: Vec<Vec<u8>>,
+}
+
+impl<'a> Course<'a> {
+    fn of(
+        play: &'a Play<'a>,
+        gpu: Option<&'a Gpu>,
+        halt: &'a Halt,
+        company: Vec<Company<'a>>,
+    ) -> Self {
+        let steps = Tape::steps_in(play.lasts);
+        let changes_at = play
+            .changes
+            .filter(|(_, after)| *after <= play.lasts)
+            .map(|(tried, after)| (Tape::steps_in(after).min(steps), tried));
+
+        Self {
+            play,
+            gpu,
+            halt,
+            steps,
+            controls: Controls::of(play.hands, play.looks),
+            company,
+            changes_at,
+            taken: None,
+            pictures: Vec::new(),
+        }
+    }
+
+    const fn looking(&self) -> Looking<'a> {
+        Looking {
+            gpu: self.gpu,
+            size: self.play.size,
+            halt: self.halt,
+        }
+    }
+
+    fn turns(&mut self, playing: &mut Playing<'_>, turn: Turn) -> Result<()> {
+        match turn {
+            Turn::Before(step) => self.before(playing, step),
+            Turn::After(step) => self.after(playing, step),
+        }
+    }
+
+    fn before(&mut self, playing: &mut Playing<'_>, step: u32) -> Result<()> {
+        let looking = self.looking();
+
+        self.play
+            .messages
+            .is_at(Some(Tape::STEP.saturating_mul(step)));
+
+        if let Some((_, tried)) = self.changes_at.filter(|(at, _)| *at == step) {
+            self.taken = Some((tried, playing.takes_what_is_changed(tried)?));
+        }
+
+        self.controls
+            .looks_at(playing, step, looking, &mut self.pictures)?;
+
+        if step < self.steps {
+            self.controls.does_what_is_due(playing.game(), step)?;
+        } else {
+            for one in &mut self.company {
+                one.looks_at(step, looking, &mut self.pictures)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn after(&mut self, playing: &mut Playing<'_>, step: u32) -> Result<()> {
+        let looking = self.looking();
+        let changes = self
+            .changes_at
+            .filter(|(at, _)| *at == step)
+            .map(|(_, tried)| tried);
+
+        self.controls.hears_what_was_chosen(playing.game(), step);
+
+        for one in &mut self.company {
+            self.play.messages.is_by(Some(one.number));
+
+            let went = one.takes_a_step(step, changes, looking, &mut self.pictures);
+
+            self.play.messages.is_by(None);
+            went?;
+            one.is_measured_against(playing.game(), step);
+        }
+
+        Ok(())
     }
 }
 
@@ -718,8 +811,17 @@ fn told_of(
     let play = course.play;
     let halt = course.halt;
 
-    if *play.hands != Hands::default() {
+    if *play.hands != Hands::default() || !course.company.is_empty() {
         playing.goes_on(AHEAD_OF_THE_FIRST_STEP, None)?;
+
+        for one in &mut course.company {
+            play.messages.is_by(Some(one.number));
+
+            let went = one.playing().goes_on(AHEAD_OF_THE_FIRST_STEP, None);
+
+            play.messages.is_by(None);
+            went?;
+        }
     }
 
     let mut metering = match (play.costs, course.gpu, &*playing) {
@@ -793,24 +895,18 @@ fn told_of(
             .collect();
     }
 
-    let (hands_left, looks_left) = course.not_reached(played);
-
-    for (key, all) in [
-        ("buttons_not_chosen", mem::take(&mut course.not_chosen)),
-        ("hands_not_reached", hands_left),
-        ("looks_not_reached", looks_left),
-    ] {
-        if !all.is_empty() {
-            told[key] = Value::from(all);
-        }
+    if !play.looks.is_empty() && course.gpu.is_none() {
+        told["pictures_not_taken"] = Value::from("there is no graphics card to draw them with");
     }
 
-    if !course.looks.is_empty() {
-        told["looks"] = Value::from(mem::take(&mut course.looks));
+    course.controls.tells(&mut told, played);
 
-        if course.gpu.is_none() {
-            told["pictures_not_taken"] = Value::from("there is no graphics card to draw them with");
-        }
+    if !course.company.is_empty() {
+        told["others"] = course
+            .company
+            .iter_mut()
+            .map(|one| one.told(play.messages, played))
+            .collect();
     }
 
     if !at_the_end.is_empty() {
@@ -821,6 +917,14 @@ fn told_of(
         told,
         pictures: course.pictures,
     })
+}
+
+fn shows_what_is_looked_at(game: &mut Game, looks: &[LookAt<'_>]) {
+    let shows = |aspect| looks.iter().any(|look| look.shows == Some(aspect));
+
+    game.shows_sketches(shows(OnShow::Sketches));
+    game.shows_solids(shows(OnShow::Solids));
+    game.shows_sounds(shows(OnShow::Sounds));
 }
 
 fn knows_the_script(game: &mut Game, script: &str) -> Result<()> {
@@ -965,6 +1069,7 @@ impl Seeing {
         let went = self.played(open, (folders, registry), play, halt);
 
         play.messages.is_at(None);
+        play.messages.is_by(None);
 
         self.starts_over_after(went)
     }
@@ -990,7 +1095,10 @@ impl Seeing {
         } else {
             "no graphics card draws what is looked at"
         };
-        let needs_a_device = is_shaped_by_models || play.costs || !play.looks.is_empty();
+        let is_looked_at =
+            !play.looks.is_empty() || play.others.iter().any(|other| !other.looks.is_empty());
+
+        let needs_a_device = is_shaped_by_models || play.costs || is_looked_at;
 
         if needs_a_device && self.has_a_device(folders, without_one) {
             let (gpu, stage) = self.stage_of(
@@ -999,33 +1107,21 @@ impl Seeing {
                 folders,
             )?;
 
-            let shows_sketches = play
-                .looks
-                .iter()
-                .any(|look| look.shows == Some(OnShow::Sketches));
-
-            game.shows_sketches(shows_sketches);
-            game.shows_solids(
-                play.looks
-                    .iter()
-                    .any(|look| look.shows == Some(OnShow::Solids)),
-            );
-            game.shows_sounds(
-                play.looks
-                    .iter()
-                    .any(|look| look.shows == Some(OnShow::Sounds)),
-            );
+            shows_what_is_looked_at(&mut game, play.looks);
             stage.play(game)?;
 
-            let course = Course::of(play, Some(gpu), halt);
-            let went = told_of(&mut Playing::OnAStage(stage), registry, course);
+            let went = company::on_stages(gpu, stage, (open, folders), play).and_then(|company| {
+                let course = Course::of(play, Some(gpu), halt, company);
+
+                told_of(&mut Playing::OnAStage(stage), registry, course)
+            });
 
             stage.stop();
 
             return went;
         }
 
-        let scenario = Scenario::of_what_is_edited(
+        let mut scenario = Scenario::of_what_is_edited(
             open.document.path(),
             &scene,
             open.document.prefabs(),
@@ -1033,10 +1129,12 @@ impl Seeing {
             game,
         )?;
 
+        let company = company::alone(&mut scenario, (&scene, open, folders), play)?;
+
         told_of(
-            &mut Playing::Alone(Box::new(scenario)),
+            &mut Playing::Alone(&mut scenario),
             registry,
-            Course::of(play, None, halt),
+            Course::of(play, None, halt, company),
         )
     }
 

@@ -10,7 +10,6 @@ paths:
   - "crates/laurus-runtime/src/net.rs"
   - "crates/laurus-runtime/src/net/**"
   - "crates/laurus-runtime/src/serving.rs"
-  - "crates/laurus/src/network.rs"
 ---
 
 # The network
@@ -49,6 +48,7 @@ knows nothing of the engine, so it is tested on loopback with no world.
 `Conditions` (delay, jitter, loss, duplicates) stand between `Endpoint` and socket (`Road`, `Detour`), so everything above meets
 them as real; the other end is told nothing.
 
+- An end counts what it sent, heard and lost of each (`Traffic`, `Endpoint::traffic`).
 - Both sent and heard are affected, so one end suffices (round trip is twice the delay). Jitter reorders, delay alone does not.
 - They go by `turn` time, released at the nearest turn, so the mean delay holds at any frame rate.
 - `Outages` take everything for set spans, first after `every`; loss rarely drops six in a row, real lines do.
@@ -58,7 +58,8 @@ them as real; the other end is told nothing.
   lost.
 - An endpoint leaving sends what it held, or the goodbye is lost. Off, datagrams go untouched.
 
-`--network` (with `--hosts`, `--join`, `serve`) takes a kind (`Conditions::KINDS`), numbers
+`--network` (with `--hosts`, `--join`, `serve`) and an agent's `play` (`mcp.md`) are read by `Conditions::said`, which
+takes a kind (`Conditions::KINDS`), numbers
 (`delay=80,jitter=15,lost=2.5,twice=1,outage=150,every=4000`) or a kind overridden (`far,lost=0`). Refused: without a network
 game, jitter past delay, delay past 2 s, loss finer than 0.1 %, outage over a minute or not under `every`.
 

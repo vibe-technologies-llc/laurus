@@ -10,7 +10,7 @@ use bevy_ecs::{resource::Resource, world::World};
 use laurus_input::Player;
 use laurus_net::{
     Asked, Channel, Code, Conditions, Endpoint, Event, Key, Meeting, Path as Way, PeerId,
-    PublicKey, Told as ToldByRendezvous, Why,
+    PublicKey, Told as ToldByRendezvous, Traffic, Why,
 };
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
@@ -349,6 +349,10 @@ impl Net {
 
     pub fn key(&self) -> PublicKey {
         self.line.key().public()
+    }
+
+    pub fn traffic(&self) -> Traffic {
+        self.line.traffic()
     }
 
     pub fn leaves(&mut self) {

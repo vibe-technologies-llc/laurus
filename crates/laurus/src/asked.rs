@@ -12,10 +12,7 @@ use laurus_runtime::{
     settings::{understood, understood_while_made},
 };
 
-use crate::{
-    error::{Error, Result},
-    network::network,
-};
+use crate::error::{Error, Result};
 
 pub const SCENES: &str = "scenes";
 const EXPORT: &str = "export";
@@ -775,7 +772,7 @@ impl Options {
                     options.join = Some(joined(&asked)?);
                 }
 
-                "--network" => options.conditions = Some(network(&value()?)?),
+                "--network" => options.conditions = Some(NetworkConditions::said(&value()?)?),
 
                 "--rendezvous" => {
                     let asked = value()?;
@@ -1177,7 +1174,8 @@ mod tests {
 
     use laurus_runtime::{
         Aspect, Block, GRAIN_TOO_FINE_TO_SEE, Latency, Lighting, MeetingCode, NetworkConditions,
-        OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES, Shooting, Size, Subject, UpscaledBy,
+        NetworkUnsaid, OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES, Shooting, Size, Subject,
+        UpscaledBy,
     };
 
     use super::{Asked, CostsTold, Film, Wants};
@@ -1333,7 +1331,7 @@ mod tests {
         ));
         assert!(matches!(
             asked("bistro --hosts --network splendid"),
-            Err(Error::NoSuchNetwork { word }) if word == "splendid"
+            Err(Error::Network(NetworkUnsaid::NoSuchNetwork { word })) if word == "splendid"
         ));
     }
 

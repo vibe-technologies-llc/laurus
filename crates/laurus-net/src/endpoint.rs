@@ -13,7 +13,7 @@ use crate::{
     error::{Error, Result, noise},
     key::{KEY_BYTES, Key, PublicKey},
     link::{self, Link},
-    road::{Road, Whose},
+    road::{Road, Traffic, Whose},
     wire::{COOKIE_BYTES, Channel, Datagram, LARGEST_DATAGRAM, SEAL_BYTES},
 };
 
@@ -180,6 +180,10 @@ impl Endpoint {
 
     pub fn goes_dead(&mut self, lasts: Duration) {
         self.road.goes_dead(lasts);
+    }
+
+    pub const fn traffic(&self) -> Traffic {
+        self.road.traffic()
     }
 
     pub const fn key(&self) -> &Key {

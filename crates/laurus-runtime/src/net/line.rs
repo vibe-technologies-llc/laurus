@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_net::{Channel, Conditions, Endpoint, Event, Key, Meeting, PeerId, Result};
+use laurus_net::{Channel, Conditions, Endpoint, Event, Key, Meeting, PeerId, Result, Traffic};
 use parking_lot::Mutex;
 
 pub const MOST_BYTES_AWAITED: usize = 64 << 20;
@@ -156,6 +156,10 @@ impl Line {
 
     pub fn goes_dead(&self, lasts: Duration) {
         self.0.lock().endpoint.goes_dead(lasts);
+    }
+
+    pub fn traffic(&self) -> Traffic {
+        self.0.lock().endpoint.traffic()
     }
 
     pub fn address(&self) -> Result<SocketAddr> {

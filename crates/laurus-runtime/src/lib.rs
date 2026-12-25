@@ -244,8 +244,8 @@ pub use laurus_interface::{
     Wears, values_read,
 };
 pub use laurus_net::{
-    Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey,
-    Outages as NetworkOutages, PublicKey, Share as ShareOfTheNetwork,
+    Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey, PublicKey,
+    Traffic as NetworkTraffic, Unsaid as NetworkUnsaid,
 };
 pub use laurus_physics::{
     Allows, Bulk, Contour, End, Hold, InThePlane, Joint, Met, Past, Sliding, Sounds as SoundsLike,

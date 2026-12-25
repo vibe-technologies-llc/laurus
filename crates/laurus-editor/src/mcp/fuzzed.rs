@@ -388,7 +388,7 @@ fn what_any_hands_or_looks_say_makes_a_tape_within_its_bounds_or_is_refused() {
         };
         let read = Given::to(takes, &arguments).and_then(|given| {
             let hands = Hands::read(&given.each("hands"), "hands", STEPS_PLAYED)?;
-            let looks = looks_of(&given.each("looks"), STEPS_PLAYED)?;
+            let looks = looks_of(&given.each("looks"), "looks", STEPS_PLAYED)?;
 
             Ok((hands, looks))
         });

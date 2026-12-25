@@ -1,5 +1,6 @@
 use std::fmt;
 
+use laurus_runtime::NetworkUnsaid;
 use laurus_scene::{Id, Wrong};
 use laurus_script::{Fault, Ungiven};
 
@@ -126,6 +127,15 @@ pub enum Refusal {
     DoesNotDiffer { id: Id, said: String, differ: AllOf },
     #[error("{scene} would hold itself through {file}")]
     WouldHoldItself { scene: String, file: String },
+    #[error("with {others} others a play is of at most {most} seconds")]
+    TooLongWithOthers { others: usize, most: f64 },
+    #[error("a play hands back at most {most} pictures, those of the others counted")]
+    TooManyLooks { most: usize },
+    #[error("{argument} is no network")]
+    NoSuchNetwork {
+        argument: String,
+        source: NetworkUnsaid,
+    },
     #[error("a scene is changed here up to {most} entities")]
     TooManyEntities { most: usize },
     #[error("a tool makes at most {most} entities as it runs")]
