@@ -483,8 +483,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A sample for several** (`scene.md`, *Samples*): none of the editor's samples has persons for more than one, so *One more joins the game* is shown by no scene.
 - [S] **Outages chosen in the editor** (`net.md`, *A bad network on purpose*): only `--network` says them, and the menu over who joined has the four kinds.
 - [S] **A mark that stops one who joined** (`script.md`, `editor.md`): a mark in a script stops the host's scripts, and those who joined stand still with it, but none stops in a script of theirs.
-- [M] **A sound led by a script** (`sound.md`): a script starts and stops one, and no more. Left: how far it is, going to a place in it and fading it over some seconds, as films have; and how many of one sound may ring at once and how soon again, so that rubble does not
-  drown a voice.
+- [S] **Seeks and fades of sounds listened to** (`sound.md`): both are tested by the samples the mixer gives, and nobody has heard them on a device. Left: listening to a seek in a clip and in a reel, a fade and a bound on many at once.
 - [M] **Sounds that face a way, and sounds along a river** (`sound.md`): every sound goes out alike all round from one point. Left: one quieter and duller behind, as a loudspeaker; and one heard from the nearest place of a river, a box or a curve.
 
 ## Platform
