@@ -22,11 +22,13 @@ struct Laid {
     course: Option<Course>,
     reaches: Vec<Arc<Reach>>,
     is_new: bool,
+    laid_when: u64,
 }
 
 #[derive(Default, Resource)]
 pub struct Rivers {
     of: BTreeMap<Entity, Laid>,
+    times_laid: u64,
 }
 
 impl Laid {
@@ -39,6 +41,7 @@ impl Laid {
             deep: river.deep,
             speed: f64::from(river.speed),
             is_new: true,
+            laid_when: 0,
         }
     }
 
@@ -67,6 +70,8 @@ impl Rivers {
                 continue;
             }
 
+            self.times_laid += 1;
+            laid.laid_when = self.times_laid;
             laid.is_new = true;
             laid.reaches = course
                 .iter()
@@ -79,6 +84,12 @@ impl Rivers {
 
     pub fn of(&self, river: Entity) -> Option<&Course> {
         self.of.get(&river)?.course.as_ref()
+    }
+
+    pub fn laid(&self, river: Entity) -> Option<(&Course, u64)> {
+        let laid = self.of.get(&river)?;
+
+        Some((laid.course.as_ref()?, laid.laid_when))
     }
 
     pub(crate) fn reaches(&self) -> impl Iterator<Item = (Entity, usize, &Arc<Reach>)> {

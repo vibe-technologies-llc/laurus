@@ -57,6 +57,7 @@ fn everywhere(of: usize) -> Heard {
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
         faces: None,
+        spread: 0.0,
     })
     .of_group(Some(group(of)), false)
 }

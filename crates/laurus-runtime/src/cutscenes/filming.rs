@@ -127,7 +127,7 @@ pub fn points_of(world: &World, dolly: Entity) -> Vec<(Entity, DVec3)> {
         .collect()
 }
 
-fn closes(world: &World, goes_along: Entity) -> Option<bool> {
+pub fn closes(world: &World, goes_along: Entity) -> Option<bool> {
     let dolly = world.get::<Dolly>(goes_along).map(|dolly| dolly.closes);
     let row = world.get::<Row>(goes_along).map(|row| row.closes);
     let profile = world

@@ -117,6 +117,7 @@ fn how_loud_a_sound_is_told_to_be_is_how_loud_the_mixer_is_handed_it() {
         mirrored: [None; laurus_audio::MOST_REFLECTIONS],
         parted: None,
         faces: None,
+        spread: 0.0,
     });
 
     assert!((apart - mixed_apart).abs() < 0.3, "{apart} {mixed_apart}");

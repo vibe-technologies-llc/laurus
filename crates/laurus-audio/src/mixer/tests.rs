@@ -40,6 +40,7 @@ fn at(toward: DVec3, pitch: f32) -> Heard {
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
         faces: None,
+        spread: 0.0,
     })
 }
 
@@ -57,6 +58,7 @@ fn everywhere() -> Heard {
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
         faces: None,
+        spread: 0.0,
     })
 }
 
@@ -413,6 +415,7 @@ fn a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not()
             mirrored: [None; MOST_REFLECTIONS],
             parted: None,
             faces: None,
+            spread: 0.0,
         })
     };
 
@@ -455,6 +458,7 @@ fn a_sound_nobody_hears_straight_is_heard_by_its_echo_and_its_echo_outlasts_it()
         mirrored,
         parted: None,
         faces: None,
+        spread: 0.0,
     });
     let (mut desk, mut mixer, voice) = playing(&clip, false, behind_a_wall);
 

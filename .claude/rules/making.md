@@ -98,6 +98,7 @@ thing is, a console, and a deliberately bad network (`net.md`).
 - **Decibels are the sound's own as handed over**: what the mixer does after (making way, a treated group, rooms,
   echoes, the limiter) is not counted.
 - **With no sink all is told as with one**, save that no voice is ever wanting.
+- **A sound along a box or a curve is marked at the place it is heard from** (`sound.md`).
 - **A line goes the way the sound is heard**: by the edge or opening it comes round, else straight, solid to the first
   thing met and dashed past it, a tick and its stuff at each. It starts below and ahead of the ears, or it is seen end on.
   What lies between is filled in as sounds are traced again, never sooner for being shown.

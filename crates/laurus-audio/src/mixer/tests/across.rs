@@ -41,6 +41,7 @@ fn ten_metres_off(parted: Option<Parted>) -> Sounding {
         mirrored: [None; MOST_REFLECTIONS],
         parted,
         faces: None,
+        spread: 0.0,
     }
 }
 

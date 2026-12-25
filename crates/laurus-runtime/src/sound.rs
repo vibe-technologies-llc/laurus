@@ -39,6 +39,7 @@ use crate::{
     preferences::Volumes,
     roots::Roots,
     sound::{
+        along::{ALONGS, Stretched, lines_are_laid},
         barred::Barred,
         engine::{Engine, Revs, Working},
         led::{FadesFrom, Lengths, Level, Rang, SoundHead},
@@ -97,6 +98,8 @@ laurus_scene::part! {
         apart: f32 = 0.0, Kind::number(0.0, 60.0, "s"), "How many seconds have to pass since its file last began for it to begin; sooner, it does not.";
         narrows_to: f32 = 360.0, Kind::number(0.0, 360.0, "°"), "How wide the cone ahead of its entity is, the way it looks, in which it is heard whole; 360 is all round.";
         behind: f32 = 18.0, Kind::number(0.0, 60.0, "dB"), "How many decibels are lost right behind it, most of them from the high notes; nothing is lost within the cone ahead.";
+        along: String = ALONGS[0].to_owned(), Kind::OneOf(&ALONGS), "Where it is heard from: point, where its entity stands; box, the nearest place of a box about it; curve, the nearest place of the curve through the points right below its entity, or of the river, road, row, profile or dolly it is on or right below. Inside the box, or on the curve, it is all around.";
+        size: Option<[f64; 3]> = None, Kind::Size, "How wide, high and deep the box it is heard from is, in metres, about its entity and turned with it; nothing takes the size of the block it is, and without one it is heard from where it stands.";
     },
     shown: {
         "" [
@@ -128,6 +131,8 @@ laurus_scene::part! {
             everywhere as "Everywhere",
             everywhere_in as "Everywhere in",
             across as "Size" in 0.0 .. 10.0,
+            along as "Heard along",
+            size as "Box",
         ]
         "Facing" folded [
             narrows_to as "Narrows to" in 0.0 .. 360.0,
@@ -136,6 +141,7 @@ laurus_scene::part! {
     }
 }
 
+pub mod along;
 pub mod barred;
 pub(crate) mod engine;
 pub mod led;
@@ -176,6 +182,7 @@ enum Held {
 
 struct Arriving {
     was: Option<f64>,
+    moved_from: Option<DVec3>,
     nears: f64,
     passes: Bands,
     bent: Option<Bent>,
@@ -222,6 +229,8 @@ struct Wanted {
     sound: Sound,
     at: DVec3,
     ahead: Vec3,
+    spread: f32,
+    moves_as: Option<DVec3>,
     sent: Option<f64>,
     passes: Bands,
     is_of_a_storm: bool,
@@ -241,6 +250,21 @@ pub struct OnASheet {
     pub of: Entity,
     pub sound: Sound,
     pub at: DVec3,
+}
+
+fn takes_the_nearest_places(world: &mut World, ears: DVec3, wanted: &mut [Wanted]) {
+    lines_are_laid(world, wanted.iter().map(|one| (one.of, &one.sound)));
+
+    for one in wanted {
+        let nearest = Stretched::of(world, one.of, &one.sound)
+            .and_then(|stretched| stretched.heard_by(world, ears));
+
+        if let Some(nearest) = nearest {
+            one.moves_as = Some(one.at);
+            one.at = nearest.at;
+            one.spread = nearest.spread;
+        }
+    }
 }
 
 fn ahead_of(standing: &Standing) -> Vec3 {
@@ -613,6 +637,7 @@ impl Default for Arriving {
     fn default() -> Self {
         Self {
             was: None,
+            moved_from: None,
             nears: 0.0,
             passes: Bands::OPEN,
             bent: None,
@@ -661,22 +686,44 @@ impl Arriving {
         };
     }
 
+    fn closes_in(
+        &mut self,
+        (at, moves_as): (DVec3, Option<DVec3>),
+        ears: &Ears,
+        passed: f64,
+    ) -> f64 {
+        let Some(moves_as) = moves_as else {
+            let distance = at.distance(ears.at);
+
+            self.moved_from = None;
+
+            return self
+                .was
+                .replace(distance)
+                .map_or(0.0, |was| (was - distance) / passed);
+        };
+        let toward_the_ears = (ears.at - at).normalize_or_zero();
+
+        self.was = None;
+
+        self.moved_from
+            .replace(moves_as)
+            .map_or(0.0, |from| (moves_as - from).dot(toward_the_ears) / passed)
+    }
+
     fn sounding(
         &mut self,
         sound: &Sound,
-        (at, ahead): (DVec3, Vec3),
+        (at, ahead, spread, moves_as): (DVec3, Vec3, f32, Option<DVec3>),
         ears: &Ears,
         (carried, room): (Carried, Option<Room>),
         (sided, flooded): (Option<Sided>, &Flooded),
         passed: f64,
     ) -> Sounding {
-        let distance = at.distance(ears.at);
-
         if passed > 0.0 {
-            let nears = self.was.map_or(0.0, |was| (was - distance) / passed);
+            let nears = self.closes_in((at, moves_as), ears, passed);
 
             self.nears += (nears - self.nears) * share(passed, SPEED_IS_HEARD_OVER);
-            self.was = Some(distance);
         }
 
         self.follows(carried, at, passed);
@@ -708,6 +755,7 @@ impl Arriving {
             mirrored: self.mirrored,
             parted: self.sided.map(|sided| flooded.parts(sided)),
             faces: Faces::of(ahead, sound.narrows_to, sound.behind),
+            spread,
         }
     }
 }
@@ -1292,8 +1340,13 @@ impl Sounds {
                 } else {
                     let by = whose_turn(world, *of, sound);
 
+                    let heard_from = playing
+                        .arriving
+                        .stood
+                        .filter(|_| Stretched::of(world, *of, sound).is_some());
+
                     HeardFrom::At {
-                        at,
+                        at: heard_from.unwrap_or(at),
                         decibels: sound.as_heard(&by, &playing.file).decibels + sound.faded_by,
                     }
                 };
@@ -1383,6 +1436,7 @@ impl Sounds {
         let clock = *world.resource::<Clock>();
         let mut wanted = self.wanted(world);
 
+        takes_the_nearest_places(world, ears.at, &mut wanted);
         wanted.extend(self.of_storms(world, ears));
         self.those_that_stopped_are_over(world, &wanted);
 
@@ -1466,6 +1520,8 @@ impl Sounds {
                         said,
                         at,
                         ahead,
+                        spread: 0.0,
+                        moves_as: None,
                         sent,
                         passes: Bands::OPEN,
                         is_of_a_storm: false,
@@ -1482,6 +1538,8 @@ impl Sounds {
                     sound: cued.sound,
                     at,
                     ahead,
+                    spread: 0.0,
+                    moves_as: None,
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
                     rings_on: false,
@@ -1527,6 +1585,8 @@ impl Sounds {
                     said,
                     at: standing.at,
                     ahead: ahead_of(standing),
+                    spread: 0.0,
+                    moves_as: None,
                     sent: None,
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
@@ -1738,6 +1798,8 @@ impl Sounds {
                     said,
                     at,
                     ahead: Vec3::ZERO,
+                    spread: 0.0,
+                    moves_as: None,
                     sent: strikes.map(|thunder| thunder.since),
                     passes,
                     is_of_a_storm: true,
@@ -1774,7 +1836,7 @@ impl Sounds {
 
         self.barred.follows(world);
 
-        let wanted: Vec<Wanted> = cued
+        let mut wanted: Vec<Wanted> = cued
             .iter()
             .filter_map(|cued| {
                 let lasts = self.piece(&cued.sound.file)?.lasts().as_secs_f64();
@@ -1797,6 +1859,8 @@ impl Sounds {
                     sound: cued.sound.clone(),
                     at: cued.at,
                     ahead: world.get::<Standing>(cued.of).map_or(Vec3::ZERO, ahead_of),
+                    spread: 0.0,
+                    moves_as: None,
                     sent: has_strayed.then_some(seconds),
                     passes: Bands::OPEN,
                     is_of_a_storm: false,
@@ -1805,6 +1869,7 @@ impl Sounds {
             })
             .collect();
 
+        takes_the_nearest_places(world, ears.at, &mut wanted);
         self.tells_what_groups_do(world, desk.as_deref_mut(), volume);
 
         let passed = passed.as_secs_f64();
@@ -2112,7 +2177,7 @@ impl Sounds {
 
             let arrives = playing.arriving.sounding(
                 sound,
-                (*at, one.ahead),
+                (*at, one.ahead, one.spread, one.moves_as),
                 ears,
                 (carried, room),
                 (sided, &flooded),
@@ -2358,7 +2423,7 @@ impl Sounds {
                 let arriving = self.from_sheets.entry(sheet.of).or_default();
                 let sounding = arriving.sounding(
                     &sheet.sound,
-                    (sheet.at, Vec3::ZERO),
+                    (sheet.at, Vec3::ZERO, 0.0, None),
                     ears,
                     (carried, room),
                     (sided, &flooded),

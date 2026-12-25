@@ -82,6 +82,7 @@ pub struct Sounding {
     pub mirrored: [Option<Mirrored>; MOST_REFLECTIONS],
     pub parted: Option<Parted>,
     pub faces: Option<Faces>,
+    pub spread: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -408,7 +409,9 @@ impl Ears {
             gain: loud * heard.loudness(),
             pace: pitch * doppler,
             highest: parted.highest_to_wet_ears(highest_heard(heard, distance * in_the_air)),
-            spread: (1.0 - distance / around).clamp(0.0, 1.0),
+            spread: (1.0 - distance / around)
+                .clamp(0.0, 1.0)
+                .max(sounding.spread.min(1.0)),
             under_water: parted.ears_under,
             is_everywhere: false,
             sent: loud * sounding.sent.max(0.0) * sounding.faces.map_or(1.0, Faces::kept_all_round),
@@ -482,6 +485,7 @@ mod tests {
             mirrored: [None; MOST_REFLECTIONS],
             parted: None,
             faces: None,
+            spread: 0.0,
         }
     }
 

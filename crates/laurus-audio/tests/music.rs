@@ -106,6 +106,7 @@ fn heard_everywhere() -> Heard {
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
         faces: None,
+        spread: 0.0,
     })
 }
 

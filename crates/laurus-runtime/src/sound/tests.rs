@@ -1,3 +1,4 @@
+mod along;
 mod faced;
 mod led;
 mod told;

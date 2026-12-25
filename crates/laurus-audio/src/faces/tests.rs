@@ -31,6 +31,7 @@ fn horn(faces: Option<Faces>) -> Sounding {
         mirrored: [None; MOST_REFLECTIONS],
         parted: None,
         faces,
+        spread: 0.0,
     }
 }
 

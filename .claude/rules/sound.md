@@ -135,6 +135,22 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
 - Within `across` the loss fades out, or passing through a sound would jump. The mixer's own slews glide a turn.
 - Everywhere sounds, storms and films face no way, and minds hear alike all round.
 
+## A sound along something
+
+- **`along` is where it is heard from** (`Stretched`, `sound/along.rs`): `point`, where it stands; `box`, the nearest place
+  of a box turned and grown with it (`size` about it, else its `block`'s, standing on its place; without either a point);
+  `curve`, of the line through its own `point`s or those of what it is right below.
+- **The line is the one that thing draws**: a river's `Course` stations where it has one, else the `Rail` through the points.
+  It is laid again only when the river is or the points move (`LaidLines`), in chunks with bounds; a frame allocates nothing.
+  A hundred rivers of 6 km take about 4 ms a frame unoptimized.
+- **What is nearly as near counts too**: everything within a quarter of the least distance (1 to 8 m), by its length and by
+  the square of how far within. The mean of the ways to it is where it is heard from, at the least distance, and the shorter
+  the mean the wider it is spread (`Nearest`), so it goes over from one bend to another with no jump and is all around in a
+  loop's middle. Inside a box or on the line it is all around.
+- **Its pitch bends by the thing's own way** (`closes_in`), never by the place sliding along it, nor by the ears nearing.
+- Walls, echoes, the water's face, ranking, subtitles, minds and what is told all take the place it is heard from; facing
+  goes by the entity. Storms and everywhere sounds have no along.
+
 ## Ears under water
 
 Ears and source are each in air or water; both in air is the samples unchanged.

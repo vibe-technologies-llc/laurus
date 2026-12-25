@@ -793,3 +793,22 @@ turn = { from = "goes", to = "returns", when = "falls_short" }
     assert!(gives_up && turned_at.x > 19.0, "{turned_at}");
     assert!(is_back, "{}", at(&game, "seeker"));
 }
+
+#[test]
+fn a_mind_hears_a_long_sound_from_the_nearest_place_of_it() {
+    let mut game = begun(A_LISTENER);
+
+    steps(&mut game, STEPS_A_SECOND);
+    sounds(&mut game, "bell", |sound| {
+        sound.along = "box".to_owned();
+        sound.size = Some([20.0, 1.0, 1.0]);
+        sound.plays = true;
+    });
+    steps(&mut game, 2);
+
+    let [across, up, away] = mind(&game, "listener").heard_at.expect("heard");
+
+    assert!(across.abs() < 0.1, "{across}");
+    assert!((up - 1.0).abs() < 0.6, "{up}");
+    assert!((away + 5.5).abs() < 1e-6, "{away}");
+}
