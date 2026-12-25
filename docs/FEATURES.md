@@ -240,8 +240,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
 - [S] **Roughness widened where there is no picture of it** (`asset.md`): a material with a relief and only a number for its roughness still turns smooth from afar, and so does one whose own code reads its pictures.
-- [M] **What is done to a file as it is brought in** (`asset.md`, `sound.md`): silence cut off, a loop's end faded into its beginning, a sound made mono or a picture held to a largest side ask for another program. Said beside the file or for many by their names,
-  in the names of what is cooked, and never done to the file itself.
+- [S] **Files changed as they are brought in, further** (`asset.md`, `sound.md`): made with no sound or display at hand. Left: trimmed, mono and looped sounds listened to and held pictures seen, with the page of the editor; a smaller lossless form than 32-bit floats, which take 384 kB a second in the library and in an export; and a rule that goes along with a file moved or renamed.
 
 ## Scene and runtime
 
@@ -378,7 +377,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Rooms drawn in the view, further** (`rooms.md`, `mcp.md`). Left: an agent has no tool that cuts a doorway or makes a model of blocks, and a block added by one is in no test; and undoing
   *Make a model of its blocks* brings the blocks back but leaves the `.glb` in `models/`.
 - [L] **Tools of a project's own in the editor** (`editor.md`, `mcp.md`): commands and small panels written in a project's scripts, each an entry of the palette and one deed that undo takes back, with the reach an agent's tools have.
-- [S] **A deleted file put back by undo** (`editor.md`, *The Files pane*): it goes into the trash of the desktop and a file manager puts it back, but undo does not, as it does a file that was moved.
 - [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
   wait until nothing plays, since they go by the scene as written.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
