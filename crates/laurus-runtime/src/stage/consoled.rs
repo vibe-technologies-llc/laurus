@@ -1,6 +1,6 @@
 use std::mem;
 
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With, world::World};
+use bevy_ecs::{entity::Entity, query::With, world::World};
 use glam::{DVec3, Vec3};
 use laurus_core::{Asking, Reading};
 use laurus_physics::{Past, Physics};
@@ -10,6 +10,7 @@ use laurus_scene::{Id, Known, Standing};
 
 use super::Stage;
 use crate::{
+    beheld::named_itself_or_above,
     choices,
     console::{Lines, Typed, what_helps},
     error::Result,
@@ -65,19 +66,8 @@ impl Stage {
         }
     }
 
-    fn named_itself_or_above(&self, entity: Entity) -> Option<Id> {
-        let world = &self.game.world;
-        let mut at = Some(entity);
-
-        while let Some(entity) = at {
-            if let Some(id) = world.get::<Id>(entity) {
-                return Some(id.clone());
-            }
-
-            at = world.get::<ChildOf>(entity).map(ChildOf::parent);
-        }
-
-        None
+    pub(super) fn named_itself_or_above(&self, entity: Entity) -> Option<Id> {
+        named_itself_or_above(&self.game.world, entity)
     }
 
     pub fn is_looked_at(&mut self, from: DVec3, toward: Vec3) -> Option<Id> {
@@ -182,6 +172,9 @@ impl Stage {
             match asked {
                 Asked::Nothing => {}
                 Asked::Closes => self.consoled.is_open = false,
+
+                Asked::Pins => self.consoled.is_open = !self.pins_what_was_asked(),
+
                 Asked::Runs(line) => self.game.world.resource_mut::<Lines>().asks(line),
             }
         }
@@ -196,6 +189,10 @@ impl Stage {
     }
 
     pub(super) fn its_console_is_answered(&mut self) {
+        if self.consoled.console.is_none() {
+            return;
+        }
+
         let answers = self.game.world.resource_mut::<Lines>().take_answers();
         let speech = self.speech_as_asked();
 

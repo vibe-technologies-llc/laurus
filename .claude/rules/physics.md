@@ -95,6 +95,8 @@ what is felt**.
 - `bulk_of` and `joint_of` (`bulk.rs`, `allowed.rs`; `Made`, `Held`, `Meeting`, `limits`) tell shape and what a joint allows, in
   the joint's own axes (`Turning::arm_at`). Hulls by edges up to `MOST_EDGES_TOLD_OF_A_HULL`, else boxes.
 - `treads_of` (`treads.rs`) is where wheels would touch; strewn things are not met.
+- A playing game is asked instead for what it holds: `solids_about` (`about.rs`) gives the colliders near the eye,
+  nearest first, with how each moves, and `weighed_of` how a thing is solid and how heavy (`making.md`).
 - **`Groundwork` is what a foot stands on**, kept (`groundwork_is_laid`) only for a `foot`, water or what is laid on ground
   (`along.md`, then while played too), rebuilt only for changed solids. A flat scene has none. `Hanging` climbs both the world
   and a system's `Whereabouts`.

@@ -1466,6 +1466,7 @@ impl Session {
         let mut outlines = Outlines::default();
         let mut glances = Vec::new();
         let mut helped = None;
+        let mut is_asked_by_the_game = false;
         let asked_aloud = self
             .aloud
             .as_mut()
@@ -1624,6 +1625,16 @@ impl Session {
 
                 sights = looked_for(&mut playing.stage.game.world, overseen.world_in.size);
 
+                let asked_by_the_game = overseen
+                    .asks_what_is_at
+                    .is_none()
+                    .then(|| playing.stage.asks_what_is_at(overseen.world_in, &view))
+                    .flatten();
+
+                let points_at = overseen.asks_what_is_at.or(asked_by_the_game);
+
+                is_asked_by_the_game = asked_by_the_game.is_some();
+
                 let in_the_game = playing.stage.writes_at(area).filter(|_| !in_settings);
 
                 writing = writing.or(in_the_game);
@@ -1662,7 +1673,7 @@ impl Session {
                             since_the_last: passed,
                             reveals: stage.revealed(),
                         },
-                        points_at: overseen.asks_what_is_at,
+                        points_at,
                         sights: &sights,
                         plumbs: overseen.asks_what_is_met.as_deref(),
                     }))
@@ -1737,6 +1748,17 @@ impl Session {
             }
 
             shows_its_likenesses(&playing.stage, &mut self.renderer, &mut self.snapping);
+        }
+
+        if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn)
+            && is_asked_by_the_game
+        {
+            let found = self
+                .renderer
+                .found()
+                .and_then(|found| playing.stage.named_by(found));
+
+            playing.stage.is_found(found);
         }
 
         if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn)

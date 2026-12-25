@@ -7,14 +7,18 @@ pub struct Looking {
     beside: bool,
 }
 
+const fn is_looked_through(shown: OnShow) -> bool {
+    !matches!(shown, OnShow::Sketches | OnShow::Solids)
+}
+
 fn gone_through() -> impl Iterator<Item = OnShow> {
-    OnShow::all().filter(|shown| *shown != OnShow::Sketches)
+    OnShow::all().filter(|shown| is_looked_through(*shown))
 }
 
 impl Looking {
     pub fn at(shown: Option<OnShow>) -> Self {
         Self {
-            shown: shown.filter(|shown| *shown != OnShow::Sketches),
+            shown: shown.filter(|shown| is_looked_through(*shown)),
             beside: false,
         }
     }

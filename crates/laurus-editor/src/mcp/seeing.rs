@@ -332,6 +332,10 @@ fn seen_from(stage: &mut Stage, from: From<'_>) -> Result<View> {
     Ok(looked(stage.as_the_scene_sees(view), from))
 }
 
+const fn is_only_of_a_played_game(shown: Option<OnShow>) -> bool {
+    matches!(shown, Some(OnShow::Sketches | OnShow::Solids))
+}
+
 fn shows(stage: &mut Stage, shown: Option<OnShow>) -> Result<()> {
     stage.reveals(shown.and_then(OnShow::reveal));
     stage.shows_where_one_walks(shown == Some(OnShow::Navigation))?;
@@ -900,7 +904,7 @@ impl Seeing {
             folders,
         )?;
 
-        if shot.after.is_zero() && shot.shows != Some(OnShow::Sketches) {
+        if shot.after.is_zero() && !is_only_of_a_played_game(shot.shows) {
             return pictured(gpu, stage, (shot, Duration::ZERO), halt);
         }
 
@@ -909,6 +913,7 @@ impl Seeing {
         let mut game = Game::default();
 
         game.shows_sketches(shot.shows == Some(OnShow::Sketches));
+        game.shows_solids(shot.shows == Some(OnShow::Solids));
         stage.play(game)?;
 
         let steps = Tape::steps_in(lasts);
@@ -982,6 +987,11 @@ impl Seeing {
                 .any(|look| look.shows == Some(OnShow::Sketches));
 
             game.shows_sketches(shows_sketches);
+            game.shows_solids(
+                play.looks
+                    .iter()
+                    .any(|look| look.shows == Some(OnShow::Solids)),
+            );
             stage.play(game)?;
 
             let course = Course::of(play, Some(gpu), halt);

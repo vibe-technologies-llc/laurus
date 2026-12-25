@@ -1,16 +1,10 @@
 use egui::Painter;
 use glam::DVec3;
-use laurus_runtime::Stage;
+use laurus_runtime::{Lines, Stage};
 use laurus_scene::{COMES_ASKED, Id, Part, Region};
 
 use super::{touch::Drawn, viewport::colour_around};
-use crate::{
-    bench::Bench,
-    camera::Camera,
-    document::Document,
-    felt::{Lines, round_as_seen},
-    look,
-};
+use crate::{bench::Bench, camera::Camera, document::Document, felt::round_as_seen, look};
 
 const MOST_DRAWN: usize = 64;
 const OF_WHAT_IS_NOT_CHOSEN: f32 = 0.6;

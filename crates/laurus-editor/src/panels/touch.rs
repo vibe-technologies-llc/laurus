@@ -1,6 +1,6 @@
 use egui::{Color32, Painter, Rect, Stroke};
 use laurus_render::Standing as InTheWorld;
-use laurus_runtime::{Felt, Stage};
+use laurus_runtime::{Felt, Lines, Stage};
 use laurus_scene::{Id, Written};
 
 use super::viewport::{MOST_OUTLINED, SHARE_OF_WHAT_IS_HIDDEN, colour_around};
@@ -8,7 +8,7 @@ use crate::{
     bench::Bench,
     camera::Camera,
     document::Document,
-    felt::{Lines, Sliced, lines_of},
+    felt::{Sliced, lines_of},
     look,
 };
 

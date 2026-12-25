@@ -43,6 +43,7 @@ use laurus_script::{
 use crate::{
     along::grounds::lies_on_the_ground,
     askers::Askers,
+    beheld::{self, Beheld, heard_while_it_is_made},
     behind::{
         Trailing, ViewsBehind,
         afoot::{Trails, a_view_trails},
@@ -312,7 +313,7 @@ pub(crate) fn pace_within_bounds(pace: f32) -> f32 {
 pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
     controls
         .declare(WINDOW, of_the_window())
-        .declare(MAKING, while_it_is_made())
+        .declare(MAKING, heard_while_it_is_made(while_it_is_made()))
         .declare(FLYING, flying())
         .declare(ON_FOOT, on_foot())
         .declare(DRIVING, driving::driving())
@@ -540,6 +541,7 @@ impl Default for Game {
         world.init_resource::<Wished>();
         world.init_resource::<Kept>();
         world.init_resource::<LateFrames>();
+        world.init_resource::<Beheld>();
         world.init_resource::<Record>();
         world.init_resource::<FillsTheScreen>();
         world.init_resource::<Saves>();
@@ -567,6 +569,7 @@ impl Default for Game {
             .resource_mut::<Scripts>()
             .also_know(eased_fields::VERBS);
         world.resource_mut::<Scripts>().also_know(sketches::VERBS);
+        world.resource_mut::<Scripts>().also_know(beheld::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
         world
             .resource_mut::<Scripts>()

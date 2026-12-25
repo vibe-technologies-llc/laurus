@@ -24,6 +24,7 @@ use super::{
     writes_at,
 };
 use crate::{
+    beheld::{ASKS_WHAT_IS, SHOWS_SOLIDS, asks_what_is, shows_what_is_solid},
     console::{Answer, Given, LONGEST_LINE, LineAsked, OPENS_THE_CONSOLE, Typed},
     error::Result,
     game::Bound,
@@ -63,6 +64,7 @@ pub enum Asked {
     Nothing,
     Closes,
     Runs(LineAsked),
+    Pins,
 }
 
 #[derive(Default)]
@@ -136,12 +138,28 @@ fn hears_what_opens(bound: &Controls) -> Controls {
         .and_then(|making| making.reads(OPENS_THE_CONSOLE))
         .cloned()
         .unwrap_or_else(|| Reads::button([Source::from(Key::F8)]));
+    let asks = bound
+        .context(MAKING)
+        .and_then(|making| making.reads(ASKS_WHAT_IS))
+        .cloned()
+        .unwrap_or_else(asks_what_is);
+    let shows = bound
+        .context(MAKING)
+        .and_then(|making| making.reads(SHOWS_SOLIDS))
+        .cloned()
+        .unwrap_or_else(shows_what_is_solid);
     let pointed = Context::default()
         .with(CLICK, Reads::button([PointerButton::Left]))
         .with(WHEEL, Reads::wheel(1.0));
 
     controls
-        .declare(MAKING, Context::default().with(OPENS_THE_CONSOLE, opens))
+        .declare(
+            MAKING,
+            Context::default()
+                .with(OPENS_THE_CONSOLE, opens)
+                .with(ASKS_WHAT_IS, asks)
+                .with(SHOWS_SOLIDS, shows),
+        )
         .declare(POINTED, pointed);
     controls.enter(MAKING);
     controls.enter(POINTED);
@@ -569,12 +587,18 @@ impl Console {
 
             self.world.resource_mut::<Bound>().0.hear(event);
 
-            let is_closed = {
+            let [is_closed, is_pinned] = {
                 let bound = &mut self.world.resource_mut::<Bound>().0;
                 let now = bound.since_the_last_step();
 
-                now.pressed(OPENS_THE_CONSOLE)
+                [OPENS_THE_CONSOLE, ASKS_WHAT_IS].map(|action| now.pressed(action))
             };
+
+            if is_pinned {
+                asked.push(Asked::Pins);
+
+                return asked;
+            }
 
             if is_closed || Source::struck(event) == Some(Source::Pad(PadButton::East)) {
                 asked.push(Asked::Closes);

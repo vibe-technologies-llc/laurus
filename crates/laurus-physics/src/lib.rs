@@ -1,3 +1,4 @@
+mod about;
 mod airs;
 mod allowed;
 mod apart;
@@ -65,6 +66,7 @@ mod walking;
 mod weighed;
 
 pub use crate::{
+    about::{Moves, Outlined, SolidAbout, Weighed, weighed_of},
     airs::{blown_through_at, winds_laid_out},
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
     barriers::{Barrier, Barriers, Leaf, Traced},

@@ -214,7 +214,8 @@ control comes from `look.rs`.
 - Chosen things are outlined with their children (`PointedOut`), not in play; overlay lines carry depth by the cut rectangle
   (`stands_in_the_world`) and are dim behind walls. A mark is forgiven half a metre.
 - **F frames all chosen with children** (`around`); with nothing sized, a point, unwidened by unsized children.
-- A chosen entity's solid and joint are lines (`Stage::touch_of`, *What is told without a step* in `physics.md`, `felt.rs`); also
+- A chosen entity's solid and joint are lines (`Stage::touch_of`, *What is told without a step* in `physics.md`, `solid_lines.rs` of the runtime, shared with what
+  a playing game shows, sliced by `felt.rs`); also
   wheels (`treads_of`), `swing` bones (`motion.md`), water rooms and openings, `footing` (`edges_of_a_footing`). Outline colour,
   the unheld joint body in faint `TEXT`, never `AXES`. `Sliced` slices lines by depth.
 - "Solids and joints" shows all near (`MOST_FELT`, `FARTHEST_FELT`), never in play.

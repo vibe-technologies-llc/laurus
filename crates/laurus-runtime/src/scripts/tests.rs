@@ -18,7 +18,7 @@ use laurus_script::{
 
 use crate::{
     attending::THAT_ONLY_ASK,
-    brought, choices,
+    beheld, brought, choices,
     course::{self, Wished},
     cutscenes, decals, driving, eased_fields, films, flooding,
     game::Game,
@@ -497,6 +497,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         jolts::VERBS,
         eased_fields::VERBS,
         sketches::VERBS,
+        beheld::VERBS,
         record::VERBS,
         project_tables::VERBS,
         net::VERBS,

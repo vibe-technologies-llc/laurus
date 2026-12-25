@@ -271,6 +271,7 @@ impl Editor {
     pub fn shows(&mut self, shown: Option<OnShow>) {
         self.bench.shows.reveals = shown.and_then(OnShow::reveal).map(|reveal| reveal.aspect);
         self.bench.shows.where_one_walks = shown == Some(OnShow::Navigation);
+        self.bench.shows.what_is_felt = shown == Some(OnShow::Solids);
     }
 
     pub const fn brings_up(&mut self, pane: Option<Pane>) {

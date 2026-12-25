@@ -4,6 +4,7 @@ mod askers;
 mod attending;
 #[cfg(target_os = "linux")]
 mod backend;
+mod beheld;
 mod behind;
 mod beside;
 #[cfg(target_os = "linux")]
@@ -187,6 +188,7 @@ mod skies;
 mod sliced;
 #[cfg(target_os = "linux")]
 mod slowing;
+mod solid_lines;
 #[cfg(target_os = "linux")]
 mod sound;
 #[cfg(target_os = "linux")]
@@ -254,6 +256,7 @@ pub use crate::blocks::shaped_as as block_shaped_as;
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
+    beheld::{ASKS_WHAT_IS, How, Ink, MOST_SOLID_LINES, SHOWS_SOLIDS, SolidLines, solid_lines_of},
     behind::afoot::Trails,
     beside::Beside,
     cables::Cable,
@@ -345,6 +348,10 @@ pub use crate::{
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     shooting::{FilmShot, Reached, Shooting, Subject, Wrapped, shoots_a_film},
+    solid_lines::{
+        Lines, SIDES_OF_A_WHOLE_TURN, Segment, arc, lines_of_a_bulk, lines_of_a_joint,
+        lines_of_a_tread, ring, turn_about,
+    },
     sound::{Sound, engine::Engine, storm::Storm, treatments::Treats, ways::GivesWay},
     speech::{
         SpokenIn,

@@ -84,6 +84,7 @@ mod here {
         let mut game = spoken_in(language, voices);
 
         game.shows_sketches(shows == Some(OnShow::Sketches));
+        game.shows_solids(shows == Some(OnShow::Solids));
 
         let stage = Stage::open(&gpu, &scene, &folders, game)?;
 
@@ -610,6 +611,7 @@ mod here {
                         }
 
                         game.shows_sketches(shows == Some(OnShow::Sketches));
+                        game.shows_solids(shows == Some(OnShow::Solids));
 
                         if let Some(language) = language {
                             game.world.insert_resource(SpokenIn::This(language));

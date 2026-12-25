@@ -1,9 +1,7 @@
 use std::f64::consts::TAU;
 
 use glam::{DVec2, DVec3};
-use laurus_runtime::Minded;
-
-use crate::felt::{Line, Lines, arc, ring};
+use laurus_runtime::{Lines, Minded, Segment, arc, ring};
 
 const ALL_ROUND: f32 = 360.0;
 
@@ -51,7 +49,7 @@ pub fn lines_of_a_mind(minded: &Minded) -> Lines {
     lines
 }
 
-pub fn lines_of_what_it_senses(minded: &Minded) -> Vec<Line> {
+pub fn lines_of_what_it_senses(minded: &Minded) -> Vec<Segment> {
     let sees = minded.watched.filter(|_| minded.senses.sees);
     let hears = minded
         .mind
@@ -65,7 +63,7 @@ pub fn lines_of_what_it_senses(minded: &Minded) -> Vec<Line> {
         .collect()
 }
 
-pub fn lines_to_where_it_was_last(minded: &Minded) -> Vec<Line> {
+pub fn lines_to_where_it_was_last(minded: &Minded) -> Vec<Segment> {
     let kept = [
         (minded.mind.seen_at, minded.senses.sees),
         (minded.mind.heard_at, minded.senses.hears),

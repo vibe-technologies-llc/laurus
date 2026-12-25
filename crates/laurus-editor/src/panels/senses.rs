@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use egui::{Color32, Painter, Rect, Vec2};
 use laurus_render::Standing as InTheWorld;
-use laurus_runtime::{Minded, Stage};
+use laurus_runtime::{Lines, Minded, Stage};
 use laurus_scene::Id;
 
 use super::{
@@ -15,7 +15,6 @@ use super::{
 use crate::{
     bench::Bench,
     camera::Camera,
-    felt::Lines,
     glyph::Icon,
     look,
     minding::{Whose, whose},

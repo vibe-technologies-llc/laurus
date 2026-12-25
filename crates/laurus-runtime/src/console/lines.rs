@@ -118,7 +118,7 @@ impl Lines {
         self.also_of_who_joined = also;
     }
 
-    fn is_answered(&mut self, answer: Answer) {
+    pub(crate) fn is_answered(&mut self, answer: Answer) {
         if self.answers.len() >= MOST_ASKED {
             self.answers.remove(0);
         }

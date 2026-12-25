@@ -412,7 +412,7 @@ fn many(each: impl Iterator<Item = String>) -> String {
     each.collect::<Vec<_>>().join(", ")
 }
 
-fn shortened(says: &str) -> String {
+pub(crate) fn shortened(says: &str) -> String {
     let mut letters = says.chars();
 
     let mut shown: String = letters.by_ref().take(LONGEST_WORDS).collect();
@@ -424,7 +424,7 @@ fn shortened(says: &str) -> String {
     shown
 }
 
-fn written(world: &World, said: &Said, deep: usize) -> String {
+pub(crate) fn written(world: &World, said: &Said, deep: usize) -> String {
     match said {
         Said::Nothing => "()".to_owned(),
         Said::Flag(flag) => flag.to_string(),

@@ -1,4 +1,5 @@
 mod aside;
+mod beheld;
 mod consoled;
 mod edits;
 mod eyes;
@@ -49,8 +50,8 @@ use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep, scri
 #[cfg(test)]
 pub(crate) use self::looks::looking_at;
 use self::{
-    aside::Asides, consoled::Consoled, eyes::EyesOfPanels, recordings::Recordings,
-    scrubbed::Scrubbed,
+    aside::Asides, beheld::Beholding, consoled::Consoled, eyes::EyesOfPanels,
+    recordings::Recordings, scrubbed::Scrubbed,
 };
 pub use self::{
     aside::{EffectPictured, SeenAlone, an_effect_pictured},
@@ -70,6 +71,7 @@ pub(crate) use self::{
 use crate::{
     along::Along,
     attending::Attending,
+    beheld::{Beheld, Corner},
     behind::{Trailing, ViewsBehind},
     beside::{Beside, Onlooker, angle_of_a_pixel},
     bindings::{BindingFiles, bound_as_this_person_likes},
@@ -258,6 +260,8 @@ pub struct Stage {
     screen: Screen,
     grounds: Grounds,
     sketched: Sketched,
+    beheld: Corner,
+    beholding: Beholding,
     is_being_made: bool,
     consoled: Consoled,
     settings: PathBuf,
@@ -589,8 +593,13 @@ fn made_as_its_project_says(game: &mut Game, project: &Opened) {
 
 fn lends_its_making_aids(game: &mut Game, project: Option<&Opened>, is_being_made: bool) {
     let shows = is_being_made && game.are_sketches_shown();
+    let shows_solids = is_being_made && game.are_solids_shown();
 
     game.shows_sketches(shows);
+    game.shows_solids(shows_solids);
+    game.world
+        .resource_mut::<Beheld>()
+        .is_of_a_game_being_made(is_being_made);
     game.world
         .resource_mut::<Lines>()
         .are_also_of_who_joined(has_making_aids(project));
@@ -973,6 +982,7 @@ impl Stage {
         let films = Films::within(roots.clone(), gpu);
         let captions = Captions::within(roots.clone(), &watcher);
         let sketched = Sketched::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
+        let beheld = Corner::new(gpu, Screen::new(gpu, roots.clone(), &watcher));
 
         let mut stage = Self {
             world,
@@ -1021,6 +1031,8 @@ impl Stage {
             screen,
             grounds: Grounds::new(gpu),
             sketched,
+            beheld,
+            beholding: Beholding::default(),
             is_being_made,
             consoled: Consoled::default(),
             settings: folders.settings.clone(),
@@ -1450,7 +1462,10 @@ impl Stage {
 
         let shows_sketches = game.are_sketches_shown() || self.game.are_sketches_shown();
 
+        let shows_solids = game.are_solids_shown() || self.game.are_solids_shown();
+
         game.shows_sketches(shows_sketches);
+        game.shows_solids(shows_solids);
         lends_its_making_aids(&mut game, self.project.as_ref(), self.is_being_made);
 
         let asked = self.words.asked_for(self.spoken, Some(&self.preferences));
@@ -2018,6 +2033,8 @@ impl Stage {
         if opens_the_console {
             self.wishes_for_its_console();
         }
+
+        self.hears_what_is_asked_of_what_is_there();
     }
 
     pub(crate) fn hears_of_late(&mut self, judge: &Judge) {
@@ -2952,6 +2969,7 @@ impl Stage {
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
         self.draws_the_grounds(world_in, view, false);
+        self.draws_what_is_beheld(world_in, view)?;
         self.draws_the_sketches(world_in, view)?;
         self.shows_its_console(world_in, view)?;
         self.opens_every_eye();
@@ -2972,6 +2990,7 @@ impl Stage {
         }
 
         self.draws_the_grounds(world_in, view, true);
+        self.draws_what_is_beheld(world_in, view)?;
         self.draws_the_sketches(world_in, view)?;
         self.shows_its_console(world_in, view)?;
         self.screen
@@ -2996,6 +3015,7 @@ impl Stage {
         let mut reading = reads_the_game(&self.game.world, title);
 
         self.sketched.is_told_with(&mut reading);
+        self.beheld.is_told_with(&mut reading);
         self.captions.is_told_with(&mut reading);
         self.is_told_with_its_console(&mut reading);
 
@@ -3061,6 +3081,7 @@ impl Stage {
             .overlay()
             .into_iter()
             .chain(of_the_game)
+            .chain(self.beheld.overlays())
             .chain(self.sketched.overlays())
             .chain(self.overlay_of_its_console())
     }

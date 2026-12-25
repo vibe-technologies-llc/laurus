@@ -2,6 +2,11 @@
 paths:
   - "crates/laurus-runtime/src/sketches.rs"
   - "crates/laurus-runtime/src/sketches/**"
+  - "crates/laurus-runtime/src/beheld.rs"
+  - "crates/laurus-runtime/src/beheld/**"
+  - "crates/laurus-runtime/src/stage/beheld.rs"
+  - "crates/laurus-runtime/src/solid_lines.rs"
+  - "crates/laurus-physics/src/about.rs"
   - "crates/laurus-runtime/src/sliced.rs"
   - "crates/laurus-runtime/src/on_show.rs"
   - "crates/laurus-runtime/src/console.rs"
@@ -21,15 +26,16 @@ paths:
 
 # While a game is made
 
-What the maker has over a playing game and a player does not: what scripts draw and watch, a console, and a
-deliberately bad network (`net.md`).
+What the maker has over a playing game and a player does not: what scripts draw and watch, what is solid, what a
+thing is, a console, and a deliberately bad network (`net.md`).
 
 ## Who has it
 
 - **A game is being made while its scene is not in a pack** (`is_being_made`). `making_aids = true` in `project.toml`
   gives an export all of it, for testers.
-- Its keys are their own context (`MAKING`, `while_it_is_made`), unlisted in other games. F7 shows sketches, F8 opens
-  the console; F2 to F4 are `laurus`'s, F5, F6 and F9 to F12 the editor's.
+- Its keys are their own context (`MAKING`, `while_it_is_made`), unlisted in other games. F1 asks what a thing is,
+  Shift+F1 shows what is solid, F7 sketches, F8 opens the console; F2 to F4 are `laurus`'s, F5, F6 and F9 to F12 the
+  editor's.
 
 - Late frames are watched for and listed by `late_frames()` in the console (`profiling.md`).
 
@@ -66,3 +72,26 @@ deliberately bad network (`net.md`).
 - Read aloud by itself; code reads left to right in every language.
 - It is a world of its own, unseen by scripts, saves and captures.
 - In the editor Escape closes it before giving the pointer back.
+
+## What is solid
+
+- **Shift+F1 (`SHOWS_SOLIDS`) or `--shows solids`** draws what physics holds this step (`solids_about`), not what the
+  scene says, at the step's own places and not between: colliders, growth and tiles included, joints and where wheels
+  would touch.
+- The lines are the editor's (`solid_lines.rs`, `lines_of_a_bulk`), laid like sketches, seen faintly through what hides
+  them.
+- Ink by `Ink`: never moves, led, loose and awake, asleep, lets through, and joints (broken faint).
+- Bounded: nearest first up to `MOST_SOLID_LINES`, meshes and heights by the triangles near the eye; the corner says
+  when more there is.
+
+## What is this
+
+- **F1 (`ASKS_WHAT_IS`)** asks of what is under the pointer where it is free, else in the middle of the view; F1 again
+  in the console it opens pins the answer in the corner, and F1 then takes it away. `what_is()` and `what_is(thing)`
+  ask from scripts and the console, and do nothing in a game that is not being made.
+- **By what is drawn** (the renderer's `Found`, which also gives the material slot), else by a ray over solids, or in a
+  flat scene by its plane; the answer says which.
+- Told (`told_of`): id, names, prefab file, parts, model and material, how it is solid and how heavy, its script and the
+  first variables it keeps, and what it hangs from. It is written in the console and, pinned, told to readers.
+- **Asking changes nothing of the game**: no hook, no dice, no step.
+
