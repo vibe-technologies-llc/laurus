@@ -31,7 +31,7 @@ use laurus_render::{
     ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
     Stillness, Texels, TextureId, Textured, World,
 };
-use laurus_scene::{Cycles, Feels, Sprite, Standing, Tilemap, Tiles};
+use laurus_scene::{Cycles, Feels, Kinds, Sprite, Standing, Tilemap, Tiles};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -989,6 +989,18 @@ impl Tiled {
             .take(MOST_NAMES_PASSED_OVER_TOLD)
         {
             tracing::warn!(%passed_over, tileset = asked.tileset, "a tilemap says how a kind of tile feels that it does not have");
+        }
+
+        for kind in Kinds::of(asked)
+            .iter()
+            .flat_map(Kinds::iter)
+            .filter(|kind| kind.is_named_like_a_tile())
+        {
+            tracing::warn!(
+                kind = kind.name(),
+                tileset = asked.tileset,
+                "a kind of tile is named as a turned tile is written, so a script that names it paints the kind"
+            );
         }
 
         Self {

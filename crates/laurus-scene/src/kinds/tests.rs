@@ -419,3 +419,28 @@ fn a_kind_filled_from_one_corner_one_edge_and_one_middle_turns_them_into_a_block
 
     assert_eq!(without.kind_of(1), None);
 }
+
+#[test]
+fn a_kind_is_not_given_the_name_a_turned_tile_is_written_as_but_one_in_a_scene_is_read() {
+    let beside = kinds("grass edges 0 4");
+
+    for name in ["12r", "3m"] {
+        assert!(matches!(
+            beside.with_a_kind(name, None),
+            Err(Error::KindNamedLikeATile { .. })
+        ));
+        assert!(matches!(
+            beside.renamed(0, name),
+            Err(Error::KindNamedLikeATile { .. })
+        ));
+    }
+
+    let written = kinds("12r 4:all");
+
+    assert!(
+        written
+            .at(0)
+            .is_some_and(|kind| kind.is_named_like_a_tile())
+    );
+    assert_eq!(written.named("12r"), Some(0));
+}

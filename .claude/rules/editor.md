@@ -424,6 +424,8 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
 
 - `Lay` tools: pencil, eraser, rectangle, bucket, picker; Ctrl erases; Alt-click picks, Alt-drag pans.
 - A `Stamp` is up to `MOST_ACROSS_A_STAMP` a side, keeps empty cells, repeats without overlap, and paints every crossed cell.
+  `[`, `]` and `M`, or their buttons, turn and mirror it as a whole (`Turn`), not while a kind is the brush. The picker takes
+  cells as they lie; the palette shows the sheet.
 - The bucket fills alike touching tiles and never grows the map.
 - A `Brush` may be a kind of tile (*Kinds of tile* in `2d.md`), filling alike by kind. Kinds are made and marked in
   `panels/tiling/kinds.rs`; feels in `panels/tiling/feels.rs` (`Marks::Feels`), one drag one deed. **Feel text that makes no sense

@@ -28,7 +28,8 @@ use crate::{
     pen::AtHand,
     shaping::Cannot,
     tiling::{
-        Cell, Lay, Laying, Map, Marks, Says, Sheet, Stamp, Tiling, footprint, says_of_its_tiles,
+        Cell, Lay, Laying, Map, Marks, Says, Sheet, Stamp, Tiling, Turn, footprint,
+        says_of_its_tiles,
     },
 };
 
@@ -37,6 +38,7 @@ const MOST_BYTES_OF_A_SET: u64 = 1 << 26;
 const MOST_NAMES_PASSED_OVER_SAID: usize = 3;
 const SHARE_OF_THE_VIEW_A_PALETTE_TAKES: f32 = 0.4;
 const LAYS: [Key; 5] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
+const TURNS: [Key; 3] = [Key::OpenBracket, Key::CloseBracket, Key::M];
 
 #[derive(Default)]
 pub struct Tilework {
@@ -533,6 +535,12 @@ pub fn shortcuts(bench: &mut Bench, pressed: impl Fn(Key) -> bool) {
             bench.tiling.does = lay;
         }
     }
+
+    for (turn, key) in Turn::ALL.into_iter().zip(TURNS) {
+        if pressed(key) {
+            bench.tiling.turns(turn);
+        }
+    }
 }
 
 fn bar(
@@ -551,6 +559,8 @@ fn bar(
 
             ui.horizontal(|ui| {
                 lays(ui, tiling, erases);
+                ui.add_space(look::PAD);
+                turns(ui, tiling);
                 ui.add_space(look::SPACE);
 
                 let kind = shown
@@ -651,6 +661,23 @@ fn bar(
         .inner
     })
     .inner
+}
+
+fn turns(ui: &mut Ui, tiling: &mut Tiling) {
+    let is_a_stamp = tiling.kind.is_none();
+
+    ui.add_enabled_ui(is_a_stamp, |ui| {
+        ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+        for (turn, key) in Turn::ALL.into_iter().zip(TURNS) {
+            if look::icon_button(ui, turn.icon(), turn.said())
+                .on_hover_text(format!("{} ({})", turn.said(), key.symbol_or_name()))
+                .clicked()
+            {
+                tiling.turns(turn);
+            }
+        }
+    });
 }
 
 fn turns_to_the_feels(ui: &mut Ui, tiling: &mut Tiling) {

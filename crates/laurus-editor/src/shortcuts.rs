@@ -41,6 +41,7 @@ pub const HELD: [(&str, &[Does]); 8] = [
             ("Raise and lower the top of an opening", "Ctrl, Up and Down"),
             ("Widen and narrow an opening", "Ctrl, Shift, Left and Right"),
             ("Paint with the tile stood on", "Enter"),
+            ("Turn the brush of tiles, or mirror it", "[, ], M"),
             (
                 "Move what is selected in the game that plays",
                 "Ctrl and arrows",

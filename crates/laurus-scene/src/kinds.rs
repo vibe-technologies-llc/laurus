@@ -61,6 +61,20 @@ pub fn may_name_a_kind(name: &str) -> bool {
         && name.parse::<u32>().is_err()
 }
 
+fn may_be_given(name: &str, line: usize) -> Result<()> {
+    if !may_name_a_kind(name) {
+        return Err(Error::NotAKind { line });
+    }
+
+    if Tile::read(name).is_some() {
+        return Err(Error::KindNamedLikeATile {
+            name: name.to_owned(),
+        });
+    }
+
+    Ok(())
+}
+
 fn number(line: usize, word: Option<&&str>) -> Result<u32> {
     word.and_then(|word| word.parse().ok())
         .ok_or(Error::LaidOutFromNowhere { line })
@@ -198,6 +212,10 @@ impl TileKind {
 
     fn sides_as_it_lies(&self, tile: Tile) -> Option<Sides> {
         self.tiles.get(&tile).copied().flatten()
+    }
+
+    pub fn is_named_like_a_tile(&self) -> bool {
+        Tile::read(&self.name).is_some()
     }
 
     fn strays(&self, sides: Sides, around: Sides) -> u32 {
@@ -379,11 +397,7 @@ impl Kinds {
     }
 
     pub fn with_a_kind(&self, name: &str, laid_out: Option<LaidOut>) -> Result<Self> {
-        if !may_name_a_kind(name) {
-            return Err(Error::NotAKind {
-                line: self.all.len() + 1,
-            });
-        }
+        may_be_given(name, self.all.len() + 1)?;
 
         let mut all = self.all.clone();
 
@@ -412,9 +426,7 @@ impl Kinds {
     }
 
     pub fn renamed(&self, at: usize, name: &str) -> Result<Self> {
-        if !may_name_a_kind(name) {
-            return Err(Error::NotAKind { line: at + 1 });
-        }
+        may_be_given(name, at + 1)?;
 
         let mut all = self.all.clone();
 

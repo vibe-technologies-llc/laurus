@@ -271,6 +271,9 @@ icons! {
     NextLine,
     IntoTheCall,
     OutOfTheCall,
+    TurnLeft,
+    TurnRight,
+    Mirror,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -981,6 +984,21 @@ impl Icon {
                 Line(&[[-12, 12], [-12, 8], [2, -6]]),
                 Line(&[[-12, 12], [-8, 12], [6, -2]]),
                 Ring([8, -8], 4),
+            ],
+            Self::TurnLeft => &[
+                Arc([0, 0], 10, [200, 340]),
+                Line(&[[-10, -10], [-10, -4], [-4, -4]]),
+                Frame([-6, 2], [6, 12], 2),
+            ],
+            Self::TurnRight => &[
+                Arc([0, 0], 10, [200, 340]),
+                Line(&[[10, -10], [10, -4], [4, -4]]),
+                Frame([-6, 2], [6, 12], 2),
+            ],
+            Self::Mirror => &[
+                Line(&[[0, -12], [0, 12]]),
+                Loop(&[[-12, 8], [-4, -8], [-4, 8]]),
+                Solid(&[[4, -8], [12, 8], [4, 8]]),
             ],
             Self::Undo => &[
                 Line(&[[-6, -10], [-12, -4], [-6, 2]]),

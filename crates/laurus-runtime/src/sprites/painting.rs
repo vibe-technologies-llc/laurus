@@ -28,8 +28,8 @@ pub const VERBS: &[Verb] = &[
             Refuses::NoTiles,
             Refuses::NoSuchKindOfTile,
         ],
-        says: "Paints a rectangle of a tilemap's cells, counted from its top left, with a tile by its number, with a kind of its kinds, each tile chosen by its neighbours, or with () to clear them. What lies past the map is left.",
-        example: "let ground = make();\n\nground.tilemap = #{ tiles: \". . .\\n. . .\", kinds: \"grass edges 0 4\" };\npaint_tiles(ground, 0, 0, 3, 2, \"grass\");\npaint_tiles(ground, 1, 0, 1, 1, ());",
+        says: "Paints a rectangle of a tilemap's cells, counted from its top left, with a tile by its number, with a tile and how it lies as a text, \"12r\" being tile 12 turned a quarter right and \"12m\" mirrored, with a kind of its kinds, each tile chosen by its neighbours, or with () to clear them. A kind's name is read as the kind first. What lies past the map is left.",
+        example: "let ground = make();\n\nground.tilemap = #{ tiles: \". . .\\n. . .\", kinds: \"grass edges 0 4\" };\npaint_tiles(ground, 0, 0, 3, 2, \"grass\");\npaint_tiles(ground, 1, 0, 1, 1, ());\npaint_tiles(ground, 1, 1, 1, 1, \"3mr\");",
         does: paint_tiles,
     },
     Verb {
@@ -40,6 +40,15 @@ pub const VERBS: &[Verb] = &[
         says: "The number of the tile in a cell of a tilemap, or () where there is none.",
         example: "let ground = make();\n\nground.tilemap = #{ tiles: \"3 .\" };\nprint(tile_at(ground, 0, 0));",
         does: tile_at,
+    },
+    Verb {
+        name: "tile_laid",
+        takes: &[TILEMAP, COLUMN, ROW],
+        gives: Gives::OrNothing(&Gives::Text),
+        refuses: &[Refuses::Gone, Refuses::Without, Refuses::NoTiles],
+        says: "The tile in a cell of a tilemap with how it lies, as a text that paint_tiles takes: its number, then m where it is mirrored left to right and r, rr or l where it is turned, or () where there is none.",
+        example: "let ground = make();\n\nground.tilemap = #{ tiles: \"3r .\" };\npaint_tiles(ground, 1, 0, 1, 1, tile_laid(ground, 0, 0));",
+        does: tile_laid,
     },
     Verb {
         name: "cell_at",
@@ -97,6 +106,7 @@ fn what_is_painted(kinds: &Kinds, call: &Call<'_>, at: usize) -> Result<Painted,
         Said::Text(name) => kinds
             .named(name)
             .map(Painted::Kind)
+            .or_else(|| Tile::read(name).map(|tile| Painted::Tile(Some(tile))))
             .ok_or_else(|| Refusal::NoSuchKindOfTile { name: name.clone() }),
 
         _ => Err(call.refusal(at, Takes::Text)),
@@ -142,6 +152,18 @@ fn paint_tiles(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn tile_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let tile = tile_in(world, call)?;
+
+    Ok(tile.map_or(Said::Nothing, |tile| Said::Count(i64::from(tile.number()))))
+}
+
+fn tile_laid(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let tile = tile_in(world, call)?;
+
+    Ok(tile.map_or(Said::Nothing, |tile| Said::Text(tile.to_string())))
+}
+
+fn tile_in(world: &Entities, call: &Call<'_>) -> Result<Option<Tile>, Refusal> {
     let (_, tilemap) = a_tilemap(world, call)?;
     let tiles = tiles_of(tilemap)?;
 
@@ -151,7 +173,7 @@ fn tile_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
         .then(|| at.map(|side| usize::try_from(side).unwrap_or(0)))
         .and_then(|[column, row]| tiles.at(column, row));
 
-    Ok(tile.map_or(Said::Nothing, |tile| Said::Count(i64::from(tile.number()))))
+    Ok(tile)
 }
 
 fn cell_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {

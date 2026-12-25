@@ -94,3 +94,36 @@ fn a_script_that_paints_a_kind_there_is_not_is_told_so_and_nothing_changes() {
         "{faults:?}"
     );
 }
+
+const TURNS_AND_COPIES: &str = r#"
+fn begins() {
+    paint_tiles(me, 0, 0, 1, 1, "3mr");
+    paint_tiles(me, 1, 0, 1, 1, tile_laid(me, 0, 0));
+    paint_tiles(me, 2, 0, 1, 1, "3rm");
+    paint_tiles(me, 3, 0, 1, 1, 7);
+
+    if tile_at(me, 0, 0) == 3 && tile_laid(me, 3, 0) == "7" && tile_laid(me, 0, 1) == () {
+        me.tilemap.nits = 5.0;
+    }
+}
+"#;
+
+#[test]
+fn a_script_lays_tiles_turned_and_reads_how_they_lie() {
+    let (ground, faults) = painted_by(TURNS_AND_COPIES);
+
+    assert!(faults.is_empty(), "{faults:?}");
+    assert_eq!(ground.tiles.text(), "3mr 3mr 3ml 7\n. . . .\n. . . .\n");
+    assert_eq!(ground.nits, 5.0);
+}
+
+#[test]
+fn a_script_that_lays_what_is_no_tile_is_told_so_and_nothing_changes() {
+    let (ground, faults) = painted_by("fn begins() { paint_tiles(me, 0, 0, 2, 2, \"3x\"); }");
+
+    assert_eq!(ground.tiles.text(), ". . . .\n. . . .\n. . . .\n");
+    assert!(
+        faults.iter().any(|fault| fault.contains("3x")),
+        "{faults:?}"
+    );
+}

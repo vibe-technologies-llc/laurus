@@ -3,12 +3,12 @@ use std::{fs, path::Path};
 use egui::{Pos2, Vec2, accesskit::Action};
 use glam::DVec3;
 use laurus_platform::{Button, Event, Key, Modifiers, Press};
-use laurus_scene::{Part as _, Tilemap, Tiles};
+use laurus_scene::{Lie, Part as _, Tile, Tilemap, Tiles};
 
 use super::{CONTROL, Driven, aloud::SHIFT, button, id, key_event, looks::WINDOWS, moved};
 use crate::{
     handles::Tool,
-    tiling::{Lay, Stamp},
+    tiling::{Lay, Stamp, Turn},
 };
 
 const A_THIRD_OF_A_TILE: f32 = 13.0;
@@ -243,8 +243,8 @@ fn a_pick_takes_the_tile_under_the_pointer_and_a_drag_takes_a_stamp() {
 
     assert_eq!(stamp.size(), [2, 2]);
     assert_eq!(
-        [[0, 0], [1, 0], [0, 1], [1, 1]].map(|at| stamp.at(at).map(laurus_scene::Tile::number)),
-        [Some(1), Some(1), Some(1), Some(2)]
+        [[0, 0], [1, 0], [0, 1], [1, 1]].map(|at| stamp.at(at)),
+        [1, 1, 1, 2].map(Tile::plain)
     );
 
     let at = driven.over_the_cell(3, 2);
@@ -814,4 +814,88 @@ fn a_feel_is_laid_by_a_key_where_one_stands_and_each_press_is_a_step_of_its_own(
     driven.press_with(SHIFT, Key::ArrowRight);
 
     assert_eq!(driven.tilemap().feels, "open 0 2-3\n");
+}
+
+#[test]
+fn keys_turn_and_mirror_the_tile_in_hand_and_what_is_painted_is_undone_as_one() {
+    let Some(mut driven) = Driven::over_tiles("tiles-turned") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.press(Key::BracketRight);
+    driven.lays_from([0, 2], [0, 2]);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 2 2 .\n5r . . 1\n");
+
+    driven.press(Key::KeyM);
+    driven.lays_from([1, 2], [1, 2]);
+    driven.press(Key::BracketLeft);
+    driven.press(Key::BracketLeft);
+    driven.lays_from([2, 2], [2, 2]);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 2 2 .\n5r 5ml 5mr 1\n");
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 2 2 .\n5r 5ml . 1\n");
+}
+
+#[test]
+fn a_stamp_of_several_tiles_turns_as_a_whole() {
+    let stamp = Stamp::of_the_set(8, [0, 0], [1, 0]).turned(Turn::Right);
+
+    assert_eq!(stamp.size(), [1, 2]);
+    assert_eq!(
+        [stamp.at([0, 0]), stamp.at([0, 1])],
+        [0, 1].map(|number| Tile::new(number, Lie::AS_IT_IS.turned_right()))
+    );
+    assert_eq!(
+        stamp.turned(Turn::Left),
+        Stamp::of_the_set(8, [0, 0], [1, 0])
+    );
+
+    let mirrored = Stamp::of_the_set(8, [0, 0], [1, 0]).turned(Turn::Mirror);
+
+    assert_eq!(
+        [mirrored.at([0, 0]), mirrored.at([1, 0])],
+        [1, 0].map(|number| Tile::new(number, Lie::AS_IT_IS.mirrored()))
+    );
+}
+
+#[test]
+fn the_picker_brings_how_a_tile_lies_and_the_bucket_lays_it_so() {
+    let Some(mut driven) = Driven::over_tiles("tiles-picked-turned") else {
+        return;
+    };
+
+    driven.says_of_its_tiles("tiles", "3m . .\n. . .\n");
+    driven.lays(Lay::Pick, Stamp::default());
+    driven.lays_from([0, 0], [0, 0]);
+
+    assert_eq!(
+        driven.editor.bench.tiling.stamp.at([0, 0]),
+        Tile::new(3, Lie::AS_IT_IS.mirrored())
+    );
+
+    driven.editor.bench.tiling.does = Lay::Fill;
+    driven.lays_from([1, 0], [1, 0]);
+
+    assert_eq!(driven.tiles(), "3m 3m 3m\n3m 3m 3m\n");
+}
+
+#[test]
+fn the_brush_bar_turns_the_chosen_tile_by_buttons_that_say_what_they_do() {
+    let Some(mut driven) = Driven::over_tiles("tiles-turn-buttons") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.asks_of(Turn::Mirror.said(), Action::Click);
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.editor.bench.tiling.stamp.at([0, 0]),
+        Tile::new(5, Lie::AS_IT_IS.mirrored())
+    );
 }

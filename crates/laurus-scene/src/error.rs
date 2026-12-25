@@ -87,6 +87,8 @@ pub enum Error {
     TooManyTiles { most: usize },
     #[error("line {line} of a tilemap's kinds is no kind: a name that is no number is said first")]
     NotAKind { line: usize },
+    #[error("{name} is how a turned tile is written, so no kind of tile may be called that")]
+    KindNamedLikeATile { name: String },
     #[error(
         "line {line} of a tilemap's kinds does not say its first tile, or how many tiles its set is across"
     )]

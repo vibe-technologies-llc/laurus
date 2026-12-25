@@ -42,6 +42,13 @@ pub struct Stamp {
     cells: Vec<Option<Tile>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Left,
+    Right,
+    Mirror,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Brush {
     Stamp(Stamp),
@@ -171,6 +178,42 @@ impl Lay {
     }
 }
 
+impl Turn {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Mirror];
+
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Left => "Turn the chosen tiles a quarter left",
+            Self::Right => "Turn the chosen tiles a quarter right",
+            Self::Mirror => "Mirror the chosen tiles left to right",
+        }
+    }
+
+    pub const fn icon(self) -> Icon {
+        match self {
+            Self::Left => Icon::TurnLeft,
+            Self::Right => Icon::TurnRight,
+            Self::Mirror => Icon::Mirror,
+        }
+    }
+
+    const fn lays(self, lie: Lie) -> Lie {
+        match self {
+            Self::Left => lie.turned_left(),
+            Self::Right => lie.turned_right(),
+            Self::Mirror => lie.mirrored(),
+        }
+    }
+
+    const fn comes_from(self, [column, row]: [usize; 2], [wide, high]: [usize; 2]) -> [usize; 2] {
+        match self {
+            Self::Left => [wide - 1 - row, column],
+            Self::Right => [row, high - 1 - column],
+            Self::Mirror => [wide - 1 - column, row],
+        }
+    }
+}
+
 impl Default for Tiling {
     fn default() -> Self {
         Self {
@@ -290,6 +333,30 @@ impl Stamp {
         [wide, self.cells.len() / wide].map(|side| i64::try_from(side).unwrap_or(1).max(1))
     }
 
+    #[must_use]
+    pub fn turned(&self, turn: Turn) -> Self {
+        let [wide, high] = [self.wide.max(1), self.cells.len() / self.wide.max(1)];
+
+        let size = match turn {
+            Turn::Left | Turn::Right => [high, wide],
+            Turn::Mirror => [wide, high],
+        };
+
+        let cells = (0..size[1])
+            .flat_map(|row| (0..size[0]).map(move |column| [column, row]))
+            .map(|at| {
+                let [column, row] = turn.comes_from(at, [wide, high]);
+
+                self.cells[row * wide + column].map(|tile| tile.lying(turn.lays(tile.lie())))
+            })
+            .collect();
+
+        Self {
+            wide: size[0],
+            cells,
+        }
+    }
+
     pub fn at(&self, [column, row]: Cell) -> Option<Tile> {
         let [wide, high] = self.size();
 
@@ -370,6 +437,12 @@ impl Tiling {
         self.kind = None;
         self.marks = Marks::Nothing;
         self.lays_again();
+    }
+
+    pub fn turns(&mut self, turn: Turn) {
+        if self.kind.is_none() {
+            self.stamp = self.stamp.turned(turn);
+        }
     }
 
     pub fn paints_with(&mut self, kind: &str) {
