@@ -621,6 +621,14 @@ impl Regions {
         self.told_of_no_room = shut_out;
     }
 
+    fn is_in_one_that_is_not_here(&self, id: &Id) -> bool {
+        id.around().any(|outer| {
+            self.all
+                .get(&outer)
+                .is_some_and(|outer| !matches!(outer.stands, Stands::Here))
+        })
+    }
+
     fn looks_further_around(&mut self, world: &World, way: &Way) -> BTreeMap<Id, HowFar> {
         let next: Vec<Id> = match &self.looked_up_to {
             Some(last) => self
@@ -648,7 +656,10 @@ impl Regions {
         for id in mem::take(&mut self.awake) {
             if world.resource::<Known>().entity(&id).is_none() {
                 self.all.remove(&id);
-                self.left.remove(&id);
+
+                if !self.is_in_one_that_is_not_here(&id) {
+                    self.left.remove(&id);
+                }
 
                 continue;
             }
@@ -1430,5 +1441,39 @@ mod tests {
             regions.nearest_to_come(&how_far).map(|id| id.to_string()),
             Some("z-asked".to_owned())
         );
+    }
+
+    #[test]
+    fn what_was_kept_of_an_inner_region_outlasts_its_outer_one_being_away() {
+        let mut game = Game::default();
+        let [outer, inner, gone] =
+            ["village", "village/cellar", "gone"].map(|id| Id::new(id).expect("an id"));
+
+        game.world.spawn((
+            outer.clone(),
+            Place::default(),
+            Reaches::default(),
+            MadeFrom("a.toml".to_owned()),
+        ));
+
+        let kept_as_the_outer_one_stands = |stands: Stands| {
+            let mut regions = Regions::default();
+            let each = [&outer, &inner, &gone].map(|id| (id.clone(), Scene::default()));
+
+            regions.know(each.into());
+            regions.all.get_mut(&outer).expect("a region").stands = stands;
+            regions.left = [&inner, &gone]
+                .map(|id| (id.clone(), Arc::default()))
+                .into();
+            regions.looks_further_around(&game.world, &Way::standing(DVec3::ZERO));
+
+            regions.left.keys().cloned().collect::<Vec<Id>>()
+        };
+
+        assert_eq!(
+            kept_as_the_outer_one_stands(Stands::Away),
+            std::slice::from_ref(&inner)
+        );
+        assert_eq!(kept_as_the_outer_one_stands(Stands::Here), []);
     }
 }
