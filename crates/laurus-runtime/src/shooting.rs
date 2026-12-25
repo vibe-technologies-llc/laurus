@@ -304,7 +304,11 @@ impl<'a> Set<'a> {
                     self.is_left = true;
                 }
 
-                Wish::FillTheScreen { .. } | Wish::OpenSettings => {}
+                Wish::FillTheScreen { .. }
+                | Wish::OpenSettings
+                | Wish::Host(_)
+                | Wish::Join(_)
+                | Wish::GoOnAlone => {}
             }
         }
 

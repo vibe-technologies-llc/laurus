@@ -106,6 +106,24 @@ impl Roots {
             })
     }
 
+    pub fn found_in_the_game(&self, file: &str) -> Result<PathBuf> {
+        let relative = Path::new(file);
+
+        if !stays_within(relative) {
+            return Err(Error::OutsideItsFolders {
+                path: relative.to_owned(),
+            });
+        }
+
+        let path = self.project.as_ref().unwrap_or(&self.beside).join(relative);
+
+        files::is_file(&path)
+            .then_some(path)
+            .ok_or_else(|| Error::NoSuchFile {
+                path: relative.to_owned(),
+            })
+    }
+
     pub fn places_of(&self, folder: &str) -> Vec<PathBuf> {
         let relative = Path::new(folder);
 

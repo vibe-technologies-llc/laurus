@@ -495,6 +495,10 @@ impl Game {
             game: GAMES.fetch_add(1, Ordering::Relaxed),
         });
     }
+
+    pub(crate) fn is_being_taped(&self) -> bool {
+        self.world.contains_resource::<OnADeck>()
+    }
 }
 
 pub fn a_deck_takes(world: &World, frame: &Taped) {

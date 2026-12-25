@@ -274,7 +274,8 @@ control comes from `look.rs`.
 
 ## Several at play
 
-The editor hosts and up to `MOST_WHO_JOIN` join (`together.rs`), by Shift+F5.
+The editor hosts and up to `MOST_WHO_JOIN` join (`together.rs`), by Shift+F5. A script that asks to host or join here is refused,
+and the messages name *One more joins the game*.
 
 - **Joiners are stages in this process** (`Guest`, *Staging* in `scene.md`) on the same `Net`, handshake and sockets as another
   machine. It shares device and library and leaves no orphan process. Costs: the world is on the card once a player, all advance

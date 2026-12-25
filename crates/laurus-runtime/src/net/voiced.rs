@@ -51,7 +51,7 @@ impl Net {
         match &self.side {
             Side::Hosts { peers, .. } => peers.values().filter_map(|peer| peer.voiced).collect(),
             Side::Joins(joined) => joined.voices.clone(),
-            Side::Seeking | Side::Alone { .. } => HeardBy::new(),
+            Side::Seeking | Side::Alone => HeardBy::new(),
         }
     }
 
@@ -103,7 +103,7 @@ impl Net {
         match &mut self.side {
             Side::Hosts { peers, .. } => peers.get_mut(&id).map(|peer| &mut peer.voices_told),
             Side::Joins(joined) => Some(&mut joined.voices_told),
-            Side::Seeking | Side::Alone { .. } => None,
+            Side::Seeking | Side::Alone => None,
         }
     }
 
@@ -130,7 +130,7 @@ impl Net {
             }
 
             Side::Joins(joined) => joined.voices = heard_by,
-            Side::Seeking | Side::Alone { .. } => {}
+            Side::Seeking | Side::Alone => {}
         }
     }
 }

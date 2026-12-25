@@ -1,11 +1,5 @@
 use std::{
-    env, fs,
-    net::SocketAddr,
-    path::PathBuf,
-    process,
-    sync::Arc,
-    thread::sleep,
-    time::{Duration, Instant},
+    env, fs, net::SocketAddr, path::PathBuf, process, sync::Arc, thread::sleep, time::Duration,
 };
 
 use laurus_input::Player;
@@ -109,7 +103,7 @@ fn who_joins_sees_the_hosts_world_as_it_changes_and_they_hear_each_other() {
     ]);
     let mut client = game_of(Vec::new());
     let hosting = Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting");
-    let expects = hosting.endpoint.key().public();
+    let expects = hosting.key();
 
     let port = hosting.address().expect("an address").port();
 
@@ -235,7 +229,7 @@ fn hops_for(most: u8) -> Game {
 
 fn hosted(host: &mut Game) -> (u16, PublicKey) {
     let hosting = Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting");
-    let expects = hosting.endpoint.key().public();
+    let expects = hosting.key();
 
     let port = hosting.address().expect("an address").port();
 
@@ -313,13 +307,13 @@ fn plays_as(game: &Game) -> Option<Player> {
 }
 
 fn leaves(game: &mut Game) {
-    let mut net = game
+    let net = game
         .world
         .remove_resource::<Net>()
         .expect("a game played with others");
 
     for peer in net.peers() {
-        net.endpoint.leave(peer, Instant::now());
+        net.line.leave(peer);
     }
 }
 
@@ -344,7 +338,7 @@ fn a_joiners_press_is_read_by_a_script_on_the_host_under_its_number() {
     client
         .world
         .resource_mut::<Net>()
-        .endpoint
+        .line
         .send(server, Channel::Sequenced, &[STEPS, 0xff])
         .expect("a broken message");
     hop(&mut client, Press::Pressed);
@@ -587,6 +581,7 @@ mod jolted;
 mod limp;
 mod market;
 mod marks;
+mod meets;
 mod middle;
 mod painted;
 mod played;

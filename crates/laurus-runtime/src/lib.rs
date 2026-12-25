@@ -283,7 +283,10 @@ pub use crate::{
     named::{NamedAs, NamedFile, Spelt, files_named_in, names_a_file},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
-    net::{Heard as HeardOverTheNetwork, Measured, Net, PORT, Role, Shared},
+    net::{
+        Heard as HeardOverTheNetwork, Measured, Net, Opens as OpensToOthers, PORT, Reaches, Role,
+        Shared, Whom,
+    },
     on_show::OnShow,
     overseer::{Another, Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
     packs::{

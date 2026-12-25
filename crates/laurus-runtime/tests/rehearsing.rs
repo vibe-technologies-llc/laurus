@@ -693,6 +693,31 @@ fn the_cases_of_a_project_are_listed_and_one_or_a_file_of_them_is_chosen() {
     assert_eq!(of_a_file[0].case.as_deref(), Some("also"));
 }
 
+const TRIES_THE_NETWORK: &str = r#"
+fn is_not_to_be_had() {
+    for tried in 0..4 {
+        switch tried {
+            0 => host(),
+            1 => host_by_code(),
+            2 => join("127.0.0.1:7337"),
+            _ => go_on_alone(),
+        }
+
+        wait(0.1);
+        claim_equal(network(), "alone");
+        claim_equal(network_ended(), "not-to-be-had");
+        claim_equal(who_is_there().len(), 0);
+    }
+}
+"#;
+
+#[test]
+fn a_game_that_is_rehearsed_neither_hosts_nor_joins_and_says_so() {
+    let rehearsed = Project::holding(&[("tests/network.rhai", TRIES_THE_NETWORK)]).only();
+
+    assert!(rehearsed.fell.is_none(), "{}", why(&rehearsed));
+}
+
 #[test]
 fn a_run_asked_to_stop_ends_within_the_case_it_plays() {
     let project = Project::holding(&[("tests/a.rhai", WAITS_AT_LENGTH)]);

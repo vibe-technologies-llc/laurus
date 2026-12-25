@@ -148,6 +148,9 @@ fn wished(wish: &Wish) -> String {
         Wish::FillTheScreen { fills: true } => "to fill the screen".to_owned(),
         Wish::FillTheScreen { fills: false } => "to leave the screen".to_owned(),
         Wish::OpenSettings => "to open its settings".to_owned(),
+        Wish::Host(_) => "to be opened to others over the network".to_owned(),
+        Wish::Join(_) => "to join another's game over the network".to_owned(),
+        Wish::GoOnAlone => "to go on alone".to_owned(),
         Wish::Save { slot, .. } => format!("to be saved as {slot}"),
         Wish::Load { slot, .. } => format!("to load {slot}"),
     }

@@ -153,7 +153,7 @@ impl FilesPlayed {
     }
 }
 
-fn the_scene_of(files: &Files) -> Option<&String> {
+pub fn the_scene_of(files: &Files) -> Option<&String> {
     files
         .iter()
         .find(|(_, held)| held.holds == Holds::TheScene)

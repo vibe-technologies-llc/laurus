@@ -31,7 +31,7 @@ use laurus_scene::Clock;
 use crate::{
     backend::{Pads, Sink, Window},
     capture::SDR,
-    course::{FillsTheScreen, Kept, Makes, Wish, Wished},
+    course::{FillsTheScreen, Makes, Wish, Wished},
     crashes::{self, Crashes, Lookout},
     cuts::Cuts,
     error::{Error, Result},
@@ -40,6 +40,11 @@ use crate::{
     latency::{Lags, Latency},
     lights::Lighting,
     music::Carried,
+    net::{
+        Meets, Net, Opens, Reaches, Whom,
+        meets::{Met, Where},
+        with_others::WithOthers,
+    },
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
@@ -128,6 +133,8 @@ struct Played {
 pub struct Session {
     shown: Shown,
     played: Option<Played>,
+    meets: Meets,
+    begins_with: Option<Net>,
     is_left: bool,
     sounding: Option<Sounding>,
     aloud: Option<Aloud>,
@@ -161,6 +168,25 @@ enum Granted {
         path: PathBuf,
         saved: Option<Box<Saved>>,
     },
+    Hosts(Opens),
+    Joins(Whom),
+    Alone,
+}
+
+fn another_with_its_network(makes: &Makes, before: &Game) -> Result<Game> {
+    let mut game = makes.another_after(before)?;
+    let net = before
+        .world
+        .get_resource::<Net>()
+        .map(Net::goes_elsewhere)
+        .transpose()?
+        .flatten();
+
+    if let Some(net) = net {
+        game.world.insert_resource(net);
+    }
+
+    Ok(game)
 }
 
 fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted> {
@@ -178,9 +204,12 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
 
         Wish::OpenSettings => return Ok(Granted::Settings),
         Wish::FillTheScreen { fills } => return Ok(Granted::Fills(*fills)),
+        Wish::Host(opens) => return Ok(Granted::Hosts(*opens)),
+        Wish::Join(whom) => return Ok(Granted::Joins(*whom)),
+        Wish::GoOnAlone => return Ok(Granted::Alone),
 
         Wish::StartOver => {
-            stage.start_over(makes.another_after(&stage.game)?)?;
+            stage.start_over(another_with_its_network(makes, &stage.game)?)?;
             playing.eye.jumps();
         }
 
@@ -196,7 +225,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
                 });
             }
 
-            stage.comes_back(path, saved, makes.another_after(&stage.game)?)?;
+            stage.comes_back(path, saved, another_with_its_network(makes, &stage.game)?)?;
             playing.eye.jumps();
         }
     }
@@ -531,6 +560,8 @@ impl Session {
         Ok(Self {
             shown: Shown::Pattern,
             played: None,
+            meets: Meets::default(),
+            begins_with: None,
             is_left: false,
             sounding: None,
             aloud: None,
@@ -611,6 +642,20 @@ impl Session {
         self
     }
 
+    #[must_use]
+    pub const fn reaching(mut self, reaches: Reaches) -> Self {
+        self.meets.reaching(reaches);
+
+        self
+    }
+
+    #[must_use]
+    pub fn begins_with(mut self, net: Net) -> Self {
+        self.begins_with = Some(net);
+
+        self
+    }
+
     pub const fn lags(&self) -> &Lags {
         &self.lags
     }
@@ -668,7 +713,15 @@ impl Session {
     }
 
     fn opens_anew(&mut self, scene: &Path, view: Option<&str>, played: Played) -> Result<()> {
-        let game = played.makes.another()?;
+        let mut game = played.makes.another()?;
+
+        if let Some(net) = self.begins_with.take() {
+            game.world.insert_resource(net);
+        }
+
+        if played.opened_to == OpenedTo::Play && !game.is_being_taped() {
+            WithOthers::may_be_played(&mut game.world);
+        }
 
         self.opens(scene, view, &played, (game, None))?;
         self.played = Some(played);
@@ -681,7 +734,7 @@ impl Session {
         scene: &Path,
         view: Option<&str>,
         played: &Played,
-        game: (Game, Option<Saved>),
+        mut game: (Game, Option<Saved>),
     ) -> Result<()> {
         let music = match &mut self.shown {
             Shown::Playing(playing) if game.0.world.contains_resource::<Carried>() => {
@@ -690,6 +743,11 @@ impl Session {
 
             _ => None,
         };
+
+        if let Some(mut net) = game.0.world.get_resource_mut::<Net>() {
+            net.lets_go_of_who_was_left_behind();
+            self.meets.keeps_up(&net);
+        }
 
         self.give_up_what_is_shown();
 
@@ -820,6 +878,36 @@ impl Session {
 
                 Ok(Granted::Elsewhere { path, saved }) => Some((path, saved)),
 
+                Ok(Granted::Hosts(opens)) => {
+                    let scene = playing.stage.scene_played().to_owned();
+                    let at = Where {
+                        scene: &scene,
+                        folders: &played.folders,
+                    };
+
+                    self.meets.hosts(&mut playing.stage.game, opens, at);
+
+                    None
+                }
+
+                Ok(Granted::Joins(whom)) => {
+                    let scene = playing.stage.scene_played().to_owned();
+                    let at = Where {
+                        scene: &scene,
+                        folders: &played.folders,
+                    };
+
+                    self.meets.joins(&mut playing.stage.game, whom, at);
+
+                    None
+                }
+
+                Ok(Granted::Alone) => {
+                    self.meets.goes_on_alone(&mut playing.stage.game);
+
+                    None
+                }
+
                 Err(error) => {
                     tracing::error!(
                         error = &error as &dyn std::error::Error,
@@ -833,10 +921,9 @@ impl Session {
 
             if let Some((path, saved)) = goes_to {
                 let before = &playing.stage.game;
-                let mut game = played.makes.another_after(before)?;
+                let mut game = another_with_its_network(&played.makes, before)?;
 
-                game.world
-                    .insert_resource(before.world.resource::<Kept>().clone());
+                game.has_what_was_kept_in(before);
 
                 if saved.is_none() {
                     game.has_the_music_of(before);
@@ -847,6 +934,54 @@ impl Session {
         }
 
         Ok(())
+    }
+
+    fn meets_others(&mut self, passed: Duration) -> Result<()> {
+        let playing = match &mut self.shown {
+            Shown::Playing(playing) => playing,
+
+            Shown::Opening(_) => {
+                self.meets.while_a_scene_opens(passed);
+
+                return Ok(());
+            }
+
+            Shown::Pattern => return Ok(()),
+        };
+
+        self.meets.has_opened();
+
+        let Some(played) = self
+            .played
+            .as_ref()
+            .filter(|played| played.opened_to == OpenedTo::Play)
+        else {
+            return Ok(());
+        };
+
+        let scene = playing.stage.scene_played().to_owned();
+        let at = Where {
+            scene: &scene,
+            folders: &played.folders,
+        };
+
+        let Some(Met { scene, net }) =
+            self.meets
+                .follows(&mut playing.stage.game, at, &played.makes, passed)
+        else {
+            return Ok(());
+        };
+
+        let played = played.clone();
+        let before = &playing.stage.game;
+
+        let mut game = played.makes.another_after(before)?;
+
+        game.world.insert_resource(*net);
+        game.has_what_was_kept_in(before);
+        game.has_the_music_of(before);
+
+        self.opens(&scene, None, &played, (game, None))
     }
 
     pub fn closes(&mut self) {
@@ -1506,6 +1641,7 @@ impl Session {
 
         self.keeps_the_screen_lit_while_played();
         self.grants()?;
+        self.meets_others(passed)?;
         crashes::a_frame_passed();
         self.ends_a_frame();
 

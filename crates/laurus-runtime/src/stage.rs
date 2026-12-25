@@ -1533,6 +1533,10 @@ impl Stage {
         self.preferences.prefers_the_screen_filled(fills);
     }
 
+    pub(crate) fn scene_played(&self) -> &Path {
+        &self.played.path
+    }
+
     pub(crate) fn is_of(&self, path: &Path) -> bool {
         self.played.path == path
     }

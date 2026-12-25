@@ -483,6 +483,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         sketches::VERBS,
         record::VERBS,
         net::VERBS,
+        net::with_others::VERBS,
         motion::VERBS,
         motion::VERBS_OF_MORPHS,
         interface::VERBS,

@@ -105,6 +105,7 @@ use crate::{
         riding::{LeftSitting, who_joined_rides},
         righting::{Taken, who_is_put_right_is_eased, who_is_put_right_stands_again},
         what_is_told_is_shown,
+        with_others::{self, WithOthers},
     },
     panning::{self, Pans, views_go_where_whom_they_follow_jumped, views_pan},
     parallax::{Layers, layers_come_back},
@@ -383,6 +384,7 @@ impl Default for Game {
         world.init_resource::<AlsoLooked>();
         world.init_resource::<LooksBeside>();
         world.init_resource::<Led>();
+        world.init_resource::<WithOthers>();
         world.init_resource::<Taken>();
         world.init_resource::<LeftSitting>();
         world.init_resource::<Faded>();
@@ -532,6 +534,9 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(sketches::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(with_others::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         world
             .resource_mut::<Scripts>()
@@ -926,6 +931,16 @@ impl Game {
             .resource_mut::<Bound>()
             .0
             .keep_the_players_of(&before.world.resource::<Bound>().0);
+    }
+
+    pub fn has_what_was_kept_in(&mut self, before: &Self) {
+        self.world
+            .insert_resource(before.world.resource::<Kept>().clone());
+    }
+
+    pub fn has_the_network_of(&mut self, before: &Self) {
+        self.world
+            .insert_resource(before.world.resource::<WithOthers>().clone());
     }
 
     pub fn has_the_music_of(&mut self, before: &Self) {

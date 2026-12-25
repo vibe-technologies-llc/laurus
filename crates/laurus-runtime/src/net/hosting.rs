@@ -159,7 +159,11 @@ impl Net {
     pub(super) fn tells_the_world(&mut self, world: &mut World) {
         let clock = world.resource::<Clock>();
         let since_the_last_step = STEP.mul_f32(clock.share_of_a_step);
-        let at = self.passed.saturating_sub(since_the_last_step).as_millis();
+        let at = self
+            .line
+            .passed()
+            .saturating_sub(since_the_last_step)
+            .as_millis();
         let at = u32::try_from(at).unwrap_or(u32::MAX);
         let jolts = what_is_felt(world);
         let Side::Hosts { peers, teller } = &mut self.side else {
@@ -196,7 +200,7 @@ impl Net {
                 )
                 .chain(films_from.filter(|_| person.is_some()))
                 .collect();
-            let room = BYTES_TOLD_AHEAD.saturating_sub(self.endpoint.bytes_ahead(*id));
+            let room = BYTES_TOLD_AHEAD.saturating_sub(self.line.bytes_ahead(*id));
 
             let to_tell = world.resource_scope(|world, registry: Mut<'_, Registry>| {
                 teller.to_tell(world, &registry, &stir, &mut peer.told, &from, room)
@@ -364,27 +368,27 @@ impl Net {
     fn told_to(&mut self, id: PeerId) -> Option<&mut ToldTo> {
         match &mut self.side {
             Side::Hosts { peers, .. } => peers.get_mut(&id).map(|peer| &mut peer.told),
-            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => None,
+            Side::Joins(_) | Side::Seeking | Side::Alone => None,
         }
     }
 
     pub(super) fn lets_go_of_who_never_greeted(&mut self) {
-        let now = self.now();
+        let passed = self.line.passed();
         let Side::Hosts { peers, .. } = &mut self.side else {
             return;
         };
+
         let strangers: Vec<PeerId> = peers
             .iter()
             .filter(|(_, peer)| {
-                !peer.is_greeted
-                    && self.passed.saturating_sub(peer.met_at) > A_GREETING_IS_WAITED_FOR
+                !peer.is_greeted && passed.saturating_sub(peer.met_at) > A_GREETING_IS_WAITED_FOR
             })
             .map(|(id, _)| *id)
             .collect();
 
         for stranger in strangers {
             peers.remove(&stranger);
-            self.endpoint.leave(stranger, now);
+            self.line.leave(stranger);
         }
     }
 

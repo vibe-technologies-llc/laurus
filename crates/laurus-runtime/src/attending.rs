@@ -25,6 +25,7 @@ use crate::{
 const STEPS: &str = "laurus-attended";
 
 pub const THAT_ONLY_ASK: &[&str] = &[
+    "address_to_join_by",
     "along",
     "arrived",
     "asked_to_skip",
@@ -32,6 +33,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "can_reach",
     "cell_at",
     "clips",
+    "code_to_join_by",
     "colour_seen",
     "crosses_by",
     "cutscene_at",
@@ -57,6 +59,8 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "morph",
     "morphs",
     "moves_less",
+    "network",
+    "network_ended",
     "pace",
     "path",
     "player",
@@ -88,6 +92,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "water_over",
     "water_through",
     "wheels_touching",
+    "who_is_there",
     "within",
     "words_of",
     "would_meet",

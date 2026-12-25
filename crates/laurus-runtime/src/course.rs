@@ -4,7 +4,12 @@ use bevy_ecs::{entity::Entity, resource::Resource, world::World};
 use laurus_scene::{Clock, Id};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
-use crate::{error::Result, game::Game, saves::Saves};
+use crate::{
+    error::Result,
+    game::Game,
+    net::{Opens, Whom},
+    saves::Saves,
+};
 
 const MOST_BYTES_KEPT: usize = 1 << 20;
 const MOST_WISHED: usize = 16;
@@ -18,6 +23,9 @@ pub enum Wish {
     OpenSettings,
     Save { slot: Id, by: Entity },
     Load { slot: Id, by: Entity },
+    Host(Opens),
+    Join(Whom),
+    GoOnAlone,
 }
 
 #[derive(Debug, Default, Resource)]
@@ -48,6 +56,7 @@ impl Makes {
 
         game.has_the_players_of(before);
         game.has_the_record_of(before);
+        game.has_the_network_of(before);
         game.shows_sketches(before.are_sketches_shown());
 
         Ok(game)
@@ -260,12 +269,19 @@ fn paused(world: &mut World, is_paused: bool) -> Said {
     Said::Nothing
 }
 
-fn wished(world: &mut World, wish: Wish) -> Said {
+pub(crate) fn is_wished(world: &mut World, wish: Wish) -> bool {
     let wished = &mut world.resource_mut::<Wished>().0;
+    let has_room = wished.len() < MOST_WISHED;
 
-    if wished.len() < MOST_WISHED {
+    if has_room {
         wished.push(wish);
     }
+
+    has_room
+}
+
+fn wished(world: &mut World, wish: Wish) -> Said {
+    is_wished(world, wish);
 
     Said::Nothing
 }

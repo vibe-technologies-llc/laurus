@@ -37,10 +37,10 @@ mod here {
     use laurus_runtime::{
         Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
         Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, NetworkConditions, OnShow,
-        Opened, Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage,
-        Step, Streaming, Template, Timed, Validation, VoicedIn, account_into, block_into, captured,
-        definitions_written, exported, hills_into, key_of_this_person, network_played_over,
-        pack_made, packed_beside, plain_into, plant_into, reference_written,
+        Opened, Reaches, Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent,
+        SpokenIn, Stage, Step, Streaming, Template, Timed, Validation, VoicedIn, account_into,
+        block_into, captured, definitions_written, exported, hills_into, key_of_this_person,
+        network_played_over, pack_made, packed_beside, plain_into, plant_into, reference_written,
         rendezvous_of_this_person, sample_pictured, scene_asked_for,
         scored as scored_against_the_truth, settings::name_of_a_language, upscaler_taken_in,
         upscalers_for, window_for, without_a_window_beside,
@@ -547,6 +547,7 @@ mod here {
                     })
                     .transpose()?;
 
+                let asked_conditions = conditions;
                 let conditions = match (role, scene.as_deref()) {
                     (Some(role), Some(scene)) => {
                         network_played_over(role, scene, conditions, &folders)?
@@ -567,8 +568,19 @@ mod here {
                     session = session.unpaced();
                 }
 
+                session = session.reaching(Reaches {
+                    rendezvous,
+                    conditions: asked_conditions,
+                });
+
                 if let Some(scene) = scene {
-                    let key = role.map(|_| key_of_this_person(&folders)).transpose()?;
+                    if let Some(role) = role {
+                        let net = Net::of(role, key_of_this_person(&folders)?)?
+                            .over(conditions)
+                            .says_its_code(|code| println!("others join this game by {code}"));
+
+                        session = session.begins_with(net);
+                    }
 
                     definitions_kept_around(&scene);
 
@@ -589,14 +601,6 @@ mod here {
 
                         if let Some(voices) = voices {
                             game.world.insert_resource(VoicedIn::This(voices));
-                        }
-
-                        if let (Some(role), Some(key)) = (role, &key) {
-                            let net = Net::of(role, key.clone())?
-                                .over(conditions)
-                                .says_its_code(|code| println!("others join this game by {code}"));
-
-                            game.world.insert_resource(net);
                         }
 
                         Ok(game)

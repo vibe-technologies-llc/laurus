@@ -100,6 +100,30 @@ One seed says nothing of the next: what is told must hold at any.
 - A game asks through its `Net` (`Role::HostsByCode`, `Role::JoinsByCode`, `Asked::Host`, `Asked::Join`, `Net::says_its_code`),
   as a peer apart; a joiner is `Side::Seeking` until told. An unknown code joins nothing.
 
+## Hosted and joined by scripts
+
+A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs`); each is a `Wish`, and the session's `Meets`
+(`meets.rs`) does it. `network()` says how it stands, `network_ended()` a word for why it ended (`Ended`), beside
+`code_to_join_by()`, `address_to_join_by()` and `who_is_there()`.
+
+- **Only a game a person plays in a `Session` has it** (`WithOthers::may_be_played`, off by default): captures, films,
+  rehearsals, tapes, `serve` and an agent's play answer `not-to-be-had`; the editor says so in words too.
+- A script names an address or a code and never a rendezvous; without one a code is `no-rendezvous`.
+- **No frame waits**: keys, preferences and the socket are opened on a thread, a new try after the one given up, so its port is
+  free. A try lasts `A_TRY_LASTS` (30 s) at most.
+- **Hosting begins in the world as it runs**: a host nobody has joined yet is any host left alone a while.
+- **The menu plays on until the host has answered.** The `Net` is held by `Meets`, not by the world; it greets and reads the
+  scene's name from the digests, which are told before the world (`the_scene_of`). A failure leaves the menu untouched.
+- **The scene a host names is looked for in this project alone** (`Roots::found_in_the_game`: no way out, no sources) and read to
+  see that it is one before it is opened, else `no-such-scene`.
+- **One connection throughout**: `Line` shares the endpoint and its clock, so what is told while the scene opens is held in order
+  (`is_kept_up`; what is not `Reliable` is let go) up to `MOST_BYTES_AWAITED`, and then heard no more until taken.
+- The last holder of a `Line` says goodbye, so a host that quits is heard at once (`host-left`) and not after 10 s (`lost`).
+- `Kept`, players, bindings, music and saves go along as for any `go_to`.
+- **Who hosts and changes scene keeps line, port and code but lets go of who joined** (`goes_elsewhere`); who joined joins again
+  from there; who went on alone stays alone. So back to a menu is `go_on_alone()` and then `go_to`.
+- `send(words, player)` reaches one and says whether they are there; `heard()` says which player spoke.
+
 ## A scene over the wire
 
 `laurus-scene` says changes in bytes, for the wire only; files stay text.
@@ -164,7 +188,7 @@ One seed says nothing of the next: what is told must hold at any.
   tape keeps what they did, not what they were told.
 - A game for this machine only (`Role::HostsThisMachine`, `Net::on_this_machine`, `Net::that_joins`, `whence_one_calls`) binds
   loopback; `Net::leaves`, `Net::measured`.
-- Verbs: `hosts()`, `joined()`, `send(words)` (`MOST_WORDS`; `Refusal::NotConnected` when alone), `heard()`.
+- Verbs: `hosts()`, `joined()`, `send` (`MOST_WORDS`; `Refusal::NotConnected` when alone), `heard()`.
 - `laurus serve <scene>` is headless at 60 steps (`Server`, `Scenario`); `--hosts`, `--join` (address else `Code`, else refused),
   `laurus rendezvous` (`MeetingPlace`); `PORT` 7337; key `identity.key` (`key_of_this_person`).
 
@@ -224,7 +248,7 @@ of what is near its camera.
 ## What is recorded
 
 `recorded` is the host's (`recorded.rs`, `script.md`): told whole at greeting before the world, then changes; joiner records are
-ignored and their own is neither read nor written.
+ignored and their own is set aside, neither read nor written, until they are alone again (`is_ones_own_again`).
 
 ## Who joined plays
 

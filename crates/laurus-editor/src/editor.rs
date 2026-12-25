@@ -1495,10 +1495,18 @@ impl Editor {
             .takes_what_was_read(recordings, are_all_read);
     }
 
+    fn says_who_joins_instead(&self) {
+        self.bench.messages.say(
+            Level::WARN,
+            "The game asked for the network, which it has only where it is played by itself; here One more joins the game plays it with others".to_owned(),
+        );
+    }
+
     fn grants(&mut self, wish: &Wish, stage: &mut Stage) {
         let mut game = Game::default();
 
         game.has_the_players_of(&stage.game);
+        game.has_the_network_of(&stage.game);
 
         let granted = match wish {
             Wish::FillTheScreen { .. } => return,
@@ -1512,6 +1520,12 @@ impl Editor {
 
             Wish::Leave => {
                 self.bench.asks.push(Ask::Stop);
+
+                return;
+            }
+
+            Wish::Host(_) | Wish::Join(_) | Wish::GoOnAlone => {
+                self.says_who_joins_instead();
 
                 return;
             }
@@ -1549,6 +1563,7 @@ impl Editor {
                     self.is_in_the_game = false;
                 }
 
+                Wish::Host(_) | Wish::Join(_) | Wish::GoOnAlone => self.says_who_joins_instead(),
                 Wish::Leave => self.bench.asks.push(Ask::OneLeaves(joined)),
                 wish => self.together.says_it_could_not(joined, &wish),
             }

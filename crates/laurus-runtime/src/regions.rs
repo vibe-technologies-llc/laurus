@@ -39,7 +39,7 @@ use crate::{
     cutscenes::Rollings,
     error::{Error, Result},
     game::Seat,
-    net::Net,
+    net::holds_what_was_told,
     prefabs::PrefabFiles,
     saves::{self, Heard},
 };
@@ -838,9 +838,7 @@ impl Regions {
             room,
         } = following;
 
-        let is_told_instead = world
-            .get_resource::<Net>()
-            .is_some_and(Net::holds_what_was_told);
+        let is_told_instead = holds_what_was_told(world);
 
         if self.all.is_empty() || is_told_instead {
             return;

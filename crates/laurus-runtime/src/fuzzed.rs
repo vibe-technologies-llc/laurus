@@ -43,6 +43,7 @@ use crate::{
         tides,
         trodden::{ToldTrack, tracks_read, tracks_written},
         voiced::{voiced_read, voiced_written},
+        with_others::Whom,
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -1475,6 +1476,59 @@ fn a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused() {
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn whom_one_joins_of_any_text_is_somebody_told_again_the_same_or_refused() {
+    let words = ["::1", "]", "[", ":", ".", "7337", "0.0.0.0", "255"];
+
+    Fuzzer::of_text(["192.0.2.4:7337", "[2001:db8::7]:9000", "k7qm2x"], words).texts(|text| {
+        let Some(whom) = Whom::read(text) else {
+            return Verdict::REFUSED;
+        };
+
+        let again = match whom {
+            Whom::At(at) => {
+                assert!(at.port() != 0 && !at.ip().is_unspecified() && !at.ip().is_multicast());
+
+                at.to_string()
+            }
+
+            Whom::ByCode(code) => code.to_string(),
+        };
+
+        assert_eq!(Whom::read(&again), Some(whom));
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn a_scene_a_host_names_by_any_text_is_found_inside_the_project_or_refused() {
+    let scratch = Scratch::made();
+
+    fs::create_dir_all(scratch.path("game/houses")).expect("a folder");
+    scratch.write("secret.toml", b"");
+    scratch.write("game/town.toml", b"");
+    scratch.write("game/houses/mill.toml", b"");
+
+    let game = scratch.path("game");
+    let sources = scratch.path("sources");
+
+    let roots = Roots::of(&game.join("menu.toml"), None, &sources);
+    let words = ["..", "/", "\\", "secret.toml", "game", "."];
+
+    Fuzzer::of_text(["town.toml", "houses/mill.toml"], words).texts(|text| {
+        let found = roots.found_in_the_game(text);
+
+        if let Ok(path) = &found {
+            let path = path.canonicalize().expect("what is found is there");
+
+            assert!(path.starts_with(game.canonicalize().expect("the project")));
+        }
+
+        Verdict::of(&found)
     });
 }
 

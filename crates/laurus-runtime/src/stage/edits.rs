@@ -23,7 +23,7 @@ use super::Stage;
 use crate::{
     error::{Error, Result},
     game::Game,
-    net::Net,
+    net::holds_what_was_told,
     prefabs::PrefabFiles,
     regions::{Regions, with_the_regions},
 };
@@ -483,9 +483,7 @@ impl Stage {
         };
         let world = &mut self.game.world;
 
-        let is_told_instead = world
-            .get_resource::<Net>()
-            .is_some_and(Net::holds_what_was_told);
+        let is_told_instead = holds_what_was_told(world);
 
         if is_told_instead {
             edited.owed = Owed::default();

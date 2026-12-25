@@ -283,7 +283,7 @@ gone = true
   (waking threads cost more than the work), to the same bit (`Systems::of_this_build`).
 - A `Plugin` is how a game comes in; the engine's features too.
 - Controls come through `Asked` and `Bound`; `Seat` is the person's view and pointer. Watching nothing, they fly (`Walk`).
-- A game asks leaving, loading, restarting or another scene by a `Wish` (`course.rs`, `Wished`), granted after the frame by
+- A game asks leaving, loading, restarting, another scene or others to play with (`net.md`) by a `Wish` (`course.rs`, `Wished`), granted after the frame by
   session or editor. Restart keeps the stage and models; so a game is given as what makes it (`Makes`, `another_after`).
 - **The renderer is told when the view jumps** (`Cuts`): other eyes, farther than 340 m/s and 2 m, shot cuts (`Take`), a panning
   view's cut (`times_it_cut`), restart or load. Else ghosts stay (`Eye::jumps`).

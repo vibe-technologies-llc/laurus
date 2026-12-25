@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
     net::{Ipv4Addr, SocketAddr},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -9,10 +10,10 @@ use bevy_ecs::{resource::Resource, world::World};
 use laurus_input::Player;
 use laurus_net::{
     Asked, Channel, Code, Conditions, Endpoint, Event, Key, Meeting, Path as Way, PeerId,
-    PublicKey, Told as ToldByRendezvous,
+    PublicKey, Told as ToldByRendezvous, Why,
 };
 use laurus_scene::Registry;
-use laurus_script::{Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use crate::{
     error::{Error, Result},
@@ -24,11 +25,16 @@ use crate::{
         hosting::Peer,
         joining::Joined,
         leading::Led,
+        line::Line,
         rolls::ToldRolls,
         telling::Teller,
+        with_others::{Ended, WithOthers},
     },
+    players::player_in,
     record::Record,
+    regions::AlsoLooked,
     sketches::the_engine_watches,
+    voices::AlsoHeardIn,
 };
 
 mod alone;
@@ -42,6 +48,8 @@ mod joining;
 pub(crate) mod jolted;
 pub(crate) mod leading;
 pub(crate) mod limbs;
+mod line;
+pub(crate) mod meets;
 pub(crate) mod moves;
 mod queued;
 mod recorded;
@@ -55,9 +63,13 @@ pub(crate) mod timeline;
 pub(crate) mod trodden;
 pub(crate) mod unconfirmed;
 pub(crate) mod voiced;
+pub(crate) mod with_others;
 
 pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
+pub(crate) use meets::Meets;
+pub use meets::Reaches;
 pub use telling::Shared;
+pub use with_others::{Opens, Whom};
 
 pub const PORT: u16 = 7337;
 const TELLS_EVERY: Duration = Duration::from_millis(49);
@@ -112,6 +124,7 @@ impl Role {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Heard {
     pub from: Option<PeerId>,
+    pub player: Option<Player>,
     pub says: String,
 }
 
@@ -129,10 +142,11 @@ enum Side {
     },
     Joins(Box<Joined>),
     Seeking,
-    Alone {
-        was_told: bool,
-    },
+    Alone,
 }
+
+#[derive(Clone, Copy, Debug, Default, Resource)]
+struct WasToldByAHost;
 
 #[derive(Clone, Copy)]
 struct Lobby {
@@ -141,20 +155,20 @@ struct Lobby {
     asks: Asked,
 }
 
-type SaysCode = Box<dyn Fn(Code) + Send + Sync>;
+type SaysCode = Arc<dyn Fn(Code) + Send + Sync>;
 
 #[derive(Resource)]
 pub struct Net {
-    endpoint: Endpoint,
+    line: Line,
+    role: Role,
+    conditions: Option<(Conditions, u64)>,
     side: Side,
+    left_behind: Vec<PeerId>,
     lobby: Option<Lobby>,
     code: Option<Code>,
     says_code: Option<SaysCode>,
     heard: Vec<Heard>,
-    coming: Vec<Event>,
-    going: Vec<String>,
-    born: Instant,
-    passed: Duration,
+    going: Vec<(Option<PeerId>, String)>,
     last_told: Option<Duration>,
     unlike: Option<Unlike>,
     is_measured_beside: bool,
@@ -258,16 +272,16 @@ impl Net {
         };
 
         Ok(Self {
-            endpoint,
+            line: Line::over(endpoint, now),
+            role,
+            conditions: None,
             side,
+            left_behind: Vec::new(),
             lobby,
             code: None,
             says_code: None,
             heard: Vec::new(),
-            coming: Vec::new(),
             going: Vec::new(),
-            born: now,
-            passed: Duration::ZERO,
             last_told: None,
             unlike: None,
             is_measured_beside: false,
@@ -308,11 +322,12 @@ impl Net {
             tracing::warn!(%conditions, "the network is made worse on purpose");
         }
 
-        self.endpoint.worsens(conditions, seed);
+        self.conditions = Some((conditions, seed));
+        self.line.worsens(conditions, seed);
     }
 
     pub fn says_its_code(mut self, says: impl Fn(Code) + Send + Sync + 'static) -> Self {
-        self.says_code = Some(Box::new(says));
+        self.says_code = Some(Arc::new(says));
 
         self
     }
@@ -322,19 +337,67 @@ impl Net {
     }
 
     pub fn address(&self) -> Result<SocketAddr> {
-        self.endpoint.address().map_err(network)
+        self.line.address().map_err(network)
     }
 
-    pub const fn key(&self) -> PublicKey {
-        self.endpoint.key().public()
+    pub fn key(&self) -> PublicKey {
+        self.line.key().public()
     }
 
     pub fn leaves(&mut self) {
-        let now = self.now();
-
         for peer in self.peers() {
-            self.endpoint.leave(peer, now);
+            self.line.leave(peer);
         }
+    }
+
+    pub(crate) fn line(&self) -> Line {
+        self.line.clone()
+    }
+
+    pub(crate) fn goes_elsewhere(&self) -> Result<Option<Self>> {
+        match &self.side {
+            Side::Alone => Ok(None),
+
+            Side::Hosts { peers, .. } => Ok(Some(Self {
+                line: self.line.clone(),
+                role: self.role,
+                conditions: self.conditions,
+                side: Side::hosting(),
+                left_behind: peers.keys().copied().collect(),
+                lobby: self.lobby,
+                code: self.code,
+                says_code: self.says_code.clone(),
+                heard: Vec::new(),
+                going: Vec::new(),
+                last_told: None,
+                unlike: None,
+                is_measured_beside: self.is_measured_beside,
+            })),
+
+            Side::Joins(_) | Side::Seeking => {
+                let mut again = Self::of(self.role, self.line.key())?;
+
+                if let Some((conditions, seed)) = self.conditions {
+                    again.goes_over_by(conditions, seed);
+                }
+
+                Ok(Some(again))
+            }
+        }
+    }
+
+    pub(crate) fn lets_go_of_who_was_left_behind(&mut self) {
+        for peer in std::mem::take(&mut self.left_behind) {
+            self.line.leave(peer);
+        }
+    }
+
+    pub(crate) const fn is_alone(&self) -> bool {
+        matches!(self.side, Side::Alone)
+    }
+
+    pub(crate) const fn waits_for_its_code(&self) -> bool {
+        self.lobby.is_some() && self.code.is_none()
     }
 
     pub const fn hosts(&self) -> bool {
@@ -356,7 +419,7 @@ impl Net {
                 .flat_map(|peer| peer.files.differs.iter().cloned())
                 .collect(),
             Side::Joins(joined) => joined.files.differs.clone(),
-            Side::Seeking | Side::Alone { .. } => BTreeSet::new(),
+            Side::Seeking | Side::Alone => BTreeSet::new(),
         }
     }
 
@@ -364,14 +427,14 @@ impl Net {
         match &self.side {
             Side::Hosts { .. } => Some(Player::FIRST),
             Side::Joins(joined) => joined.plays,
-            Side::Seeking | Side::Alone { .. } => None,
+            Side::Seeking | Side::Alone => None,
         }
     }
 
     pub fn player_of(&self, peer: PeerId) -> Option<Player> {
         match &self.side {
             Side::Hosts { peers, .. } => peers.get(&peer).and_then(|peer| peer.plays),
-            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => None,
+            Side::Joins(_) | Side::Seeking | Side::Alone => None,
         }
     }
 
@@ -387,7 +450,7 @@ impl Net {
                 .then_some(joined.server)
                 .into_iter()
                 .collect(),
-            Side::Seeking | Side::Alone { .. } => Vec::new(),
+            Side::Seeking | Side::Alone => Vec::new(),
         }
     }
 
@@ -396,18 +459,14 @@ impl Net {
             && joined.follower.as_ref().is_some_and(Follower::has_heard_it_all))
     }
 
-    pub fn holds_what_was_told(&self) -> bool {
-        self.is_told_the_world() || matches!(self.side, Side::Alone { was_told: true })
-    }
-
     pub fn measured(&self) -> Vec<Measured> {
         self.peers()
             .into_iter()
             .filter_map(|peer| {
                 Some(Measured {
                     player: self.player_of(peer),
-                    there_and_back: self.endpoint.there_and_back(peer)?,
-                    lost: self.endpoint.lost_on_the_way_here(peer)?,
+                    there_and_back: self.line.there_and_back(peer)?,
+                    lost: self.line.lost_on_the_way_here(peer)?,
                 })
             })
             .collect()
@@ -426,27 +485,74 @@ impl Net {
         measured.collect::<Vec<_>>().join("; ")
     }
 
-    fn now(&self) -> Instant {
-        self.born + self.passed
-    }
-
     pub fn heard(&self) -> &[Heard] {
         &self.heard
     }
 
     pub fn says(&mut self, words: &str) {
-        self.going.push(words.to_owned());
+        self.going.push((None, words.to_owned()));
+    }
+
+    pub fn says_to(&mut self, player: Player, words: &str) -> bool {
+        let to = self
+            .peers()
+            .into_iter()
+            .find(|peer| self.plays_there(*peer) == Some(player));
+
+        if to.is_some() {
+            self.going.push((to, words.to_owned()));
+        }
+
+        to.is_some()
+    }
+
+    fn plays_there(&self, peer: PeerId) -> Option<Player> {
+        match &self.side {
+            Side::Joins(joined) => (joined.server == peer).then_some(Player::FIRST),
+            Side::Hosts { .. } | Side::Seeking | Side::Alone => self.player_of(peer),
+        }
     }
 }
 
-fn turned(endpoint: &mut Endpoint, now: Instant) -> Vec<Event> {
-    endpoint.turn(now).unwrap_or_else(|error| {
-        tracing::warn!(
-            error = &error as &dyn std::error::Error,
-            "the network failed a turn"
-        );
-        Vec::new()
-    })
+pub fn holds_what_was_told(world: &World) -> bool {
+    world.contains_resource::<WasToldByAHost>()
+        || world
+            .get_resource::<Net>()
+            .is_some_and(Net::is_told_the_world)
+}
+
+pub fn goes_on_alone(world: &mut World) -> bool {
+    let Some(mut net) = world.remove_resource::<Net>() else {
+        return false;
+    };
+
+    let was_on = !net.is_alone();
+
+    match net.side {
+        Side::Hosts { .. } => {
+            let controls = &mut world.resource_mut::<Bound>().0;
+
+            for player in controls.who_plays_from_afar() {
+                controls.send_away(player);
+            }
+
+            net.leaves();
+            world.insert_resource(AlsoLooked::default());
+            WithOthers::has_ended(world, Ended::Left);
+        }
+
+        Side::Joins(_) | Side::Seeking => {
+            net.leaves();
+            net.is_let_go(world, Ended::Left);
+        }
+
+        Side::Alone => {}
+    }
+
+    world.remove_resource::<ToldRolls>();
+    world.remove_resource::<AlsoHeardIn>();
+
+    was_on
 }
 
 pub fn hears(world: &mut World, passed: Duration) {
@@ -454,14 +560,14 @@ pub fn hears(world: &mut World, passed: Duration) {
         return;
     };
 
-    net.passed += passed;
+    net.lets_go_of_who_was_left_behind();
+    net.line.passes(passed);
     net.heard.clear();
     net.seats_kept(world);
 
-    let now = net.now();
-    let mut events = std::mem::take(&mut net.coming);
+    let mut events = net.line.takes_what_was_awaited();
 
-    events.extend(turned(&mut net.endpoint, now));
+    events.extend(net.line.turns());
 
     for event in events {
         net.heard_of(event, world);
@@ -485,32 +591,38 @@ pub fn tells(world: &mut World) {
         return;
     };
 
+    let passed = net.line.passed();
     let is_due = net
         .last_told
-        .is_none_or(|last| net.passed.saturating_sub(last) >= TELLS_EVERY);
+        .is_none_or(|last| passed.saturating_sub(last) >= TELLS_EVERY);
+
+    net.tells_what_files_hold(world);
 
     if is_due && net.hosts() {
-        net.last_told = Some(net.passed);
+        net.last_told = Some(passed);
         net.tells_what_is_recorded(world);
         net.tells_the_world(world);
     }
 
     let going = std::mem::take(&mut net.going);
 
-    for words in going {
-        for peer in net.peers() {
+    for (to, words) in going {
+        let all = net.peers();
+
+        for peer in all
+            .into_iter()
+            .filter(|peer| to.is_none_or(|to| to == *peer))
+        {
             net.sends(peer, Channel::Reliable, WORDS, words.as_bytes());
         }
     }
 
-    net.tells_what_files_hold(world);
     net.tells_in_what_languages_it_is_heard(world);
     net.tells_the_steps_taken();
 
-    let now = net.now();
-    let coming = turned(&mut net.endpoint, now);
-
-    net.coming.extend(coming);
+    for event in net.line.turns() {
+        net.line.awaits(event);
+    }
 
     if !net.peers().is_empty() && !net.is_measured_beside {
         the_engine_watches(world, WATCHED_AS, || net.says_how_the_network_is());
@@ -521,7 +633,7 @@ pub fn tells(world: &mut World) {
 
 impl Net {
     fn sends(&mut self, peer: PeerId, channel: Channel, kind: u8, bytes: &[u8]) -> bool {
-        self.endpoint
+        self.line
             .send(peer, channel, &message(kind, bytes))
             .inspect_err(|error| {
                 tracing::debug!(
@@ -539,7 +651,9 @@ impl Net {
         };
 
         if self.lobby.as_ref().is_some_and(|lobby| lobby.peer == from) {
-            self.rendezvous_heard_of(event);
+            if let Some(ended) = self.rendezvous_heard_of(event) {
+                self.is_let_go(world, ended);
+            }
 
             return;
         }
@@ -549,7 +663,7 @@ impl Net {
 
             Event::Left { peer, why } => {
                 tracing::info!(?peer, ?why, "left");
-                self.is_left(peer, world);
+                self.is_left(peer, why, world);
             }
 
             Event::Heard {
@@ -573,7 +687,7 @@ impl Net {
 
                         Side::Hosts { .. } => self.host_heard(peer, kind, rest, world),
 
-                        Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {
+                        Side::Joins(_) | Side::Seeking | Side::Alone => {
                             self.joiner_heard((channel, kind), rest, world)
                         }
                     }
@@ -583,18 +697,18 @@ impl Net {
     }
 
     fn is_met(&mut self, peer: PeerId, world: &World) {
-        let now = self.now();
+        let at = self.line.passed();
         let greeting = Greeting::of(world.resource::<Registry>()).written();
 
         match &mut self.side {
             Side::Hosts { peers, .. } => {
-                peers.insert(peer, Peer::met(self.passed));
+                peers.insert(peer, Peer::met(at));
             }
 
             Side::Joins(joined) if joined.server == peer => joined.is_met = true,
 
-            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {
-                self.endpoint.leave(peer, now);
+            Side::Joins(_) | Side::Seeking | Side::Alone => {
+                self.line.leave(peer);
 
                 return;
             }
@@ -603,7 +717,7 @@ impl Net {
         self.sends(peer, Channel::Reliable, GREETING, &greeting);
     }
 
-    fn is_left(&mut self, peer: PeerId, world: &mut World) {
+    fn is_left(&mut self, peer: PeerId, why: Why, world: &mut World) {
         match &mut self.side {
             Side::Hosts { peers, .. } => {
                 let controls = &mut world.resource_mut::<Bound>().0;
@@ -615,15 +729,25 @@ impl Net {
                 }
             }
 
-            Side::Joins(joined) if joined.server == peer => self.goes_on_alone(world),
-            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {}
+            Side::Joins(joined) if joined.server == peer => {
+                let ended = Ended::by(why, joined.is_greeted);
+
+                self.is_let_go(world, ended);
+            }
+
+            Side::Joins(_) | Side::Seeking | Side::Alone => {}
         }
     }
 
-    fn goes_on_alone(&mut self, world: &mut World) {
-        let was_told = self.is_told_the_world();
-        let side = std::mem::replace(&mut self.side, Side::Alone { was_told });
+    fn is_let_go(&mut self, world: &mut World, ended: Ended) {
+        if self.is_told_the_world() {
+            world.insert_resource(WasToldByAHost);
+        }
 
+        let side = std::mem::replace(&mut self.side, Side::Alone);
+
+        WithOthers::has_ended(world, ended);
+        world.resource_mut::<Record>().is_ones_own_again();
         world.resource_mut::<Led>().own = None;
         Led::is_let_go(world);
 
@@ -655,11 +779,9 @@ impl Net {
             }
 
             Side::Joins(joined) if joined.server == peer => {
-                if unlike.is_some() {
-                    let now = self.now();
-
-                    self.endpoint.leave(peer, now);
-                    self.goes_on_alone(world);
+                if let Some(unlike) = unlike {
+                    self.line.leave(peer);
+                    self.is_let_go(world, unlike.into());
                 } else if !joined.is_greeted {
                     joined.is_greeted = true;
                     joined.follower = Some(Follower::of(world));
@@ -667,7 +789,7 @@ impl Net {
                 }
             }
 
-            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {}
+            Side::Joins(_) | Side::Seeking | Side::Alone => {}
         }
     }
 
@@ -675,7 +797,7 @@ impl Net {
         match &mut self.side {
             Side::Hosts { peers, .. } => peers.get_mut(&with).map(|peer| &mut peer.files),
             Side::Joins(joined) => (joined.server == with).then_some(&mut joined.files),
-            Side::Seeking | Side::Alone { .. } => None,
+            Side::Seeking | Side::Alone => None,
         }
     }
 
@@ -712,8 +834,11 @@ impl Net {
             && self.heard.len() < MOST_HEARD
             && let Ok(says) = str::from_utf8(words)
         {
+            let player = from.map_or(Some(Player::FIRST), |from| self.player_of(from));
+
             self.heard.push(Heard {
                 from,
+                player,
                 says: says.to_owned(),
             });
         }
@@ -721,14 +846,13 @@ impl Net {
 }
 
 impl Net {
-    fn rendezvous_heard_of(&mut self, event: Event) {
-        let Some(Lobby { peer, at, asks }) = self.lobby else {
-            return;
-        };
+    fn rendezvous_heard_of(&mut self, event: Event) -> Option<Ended> {
+        let Lobby { peer, at, asks } = self.lobby?;
+        let seeks = matches!(self.side, Side::Seeking);
 
         match event {
             Event::Met { .. } => {
-                self.endpoint
+                self.line
                     .send(peer, Channel::Reliable, &asks.written())
                     .ok();
             }
@@ -749,13 +873,15 @@ impl Net {
 
                 Some(ToldByRendezvous::NoSuchLobby(code)) => {
                     tracing::warn!(%code, "the rendezvous has no game by this code");
+
+                    return seeks.then_some(Ended::NoSuchCode);
                 }
 
                 Some(meet @ ToldByRendezvous::Meet { calls, .. }) => {
-                    if calls == matches!(self.side, Side::Seeking)
+                    if calls == seeks
                         && let Some(meeting) = meet.meeting(at)
                     {
-                        self.met_through_rendezvous(&meeting);
+                        return self.met_through_rendezvous(&meeting);
                     }
                 }
 
@@ -767,19 +893,33 @@ impl Net {
             Event::Left { why, .. } => {
                 tracing::warn!(?why, "the rendezvous let go");
                 self.lobby = None;
+                self.code = None;
+
+                return seeks.then_some(Ended::RendezvousSilent);
             }
         }
+
+        None
     }
 
-    fn met_through_rendezvous(&mut self, meeting: &Meeting) {
-        match self.endpoint.meets(meeting, self.now()) {
-            Ok(Some(server)) => self.side = Side::joining(server),
-            Ok(None) => {}
+    fn met_through_rendezvous(&mut self, meeting: &Meeting) -> Option<Ended> {
+        match self.line.meets(meeting) {
+            Ok(Some(server)) => {
+                self.side = Side::joining(server);
 
-            Err(error) => tracing::warn!(
-                error = &error as &dyn std::error::Error,
-                "the one the rendezvous named could not be called"
-            ),
+                None
+            }
+
+            Ok(None) => None,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "the one the rendezvous named could not be called"
+                );
+
+                matches!(self.side, Side::Seeking).then_some(Ended::NoAnswer)
+            }
         }
     }
 
@@ -792,8 +932,22 @@ fn net_of<'a>(world: &'a mut World) -> std::result::Result<bevy_ecs::world::Mut<
     world.get_resource_mut::<Net>().ok_or(Refusal::NotConnected)
 }
 
+fn words_in<'a>(call: &'a Call<'_>) -> std::result::Result<&'a str, Refusal> {
+    let words = call.text(0)?;
+
+    if words.len() > MOST_WORDS {
+        return Err(Refusal::TooMany {
+            what: "bytes in what is sent",
+            most: MOST_WORDS,
+        });
+    }
+
+    Ok(words)
+}
+
 const HEARD: Gives = Gives::List(&Gives::Table(&[
     ("from", Gives::OrNothing(&Gives::Count)),
+    ("player", Gives::OrNothing(&Gives::Count)),
     ("says", Gives::Text),
 ]));
 
@@ -853,14 +1007,7 @@ pub const VERBS: &[Verb] = &[
         says: "Sends words to everyone there: from the host to all who joined, from one who joined to the host.",
         example: "if hosts() || joined() {\n    send(\"ready\");\n}",
         does: |world, call| {
-            let words = call.text(0)?;
-
-            if words.len() > MOST_WORDS {
-                return Err(Refusal::TooMany {
-                    what: "bytes in what is sent",
-                    most: MOST_WORDS,
-                });
-            }
+            let words = words_in(call)?;
 
             net_of(world)?.says(words);
 
@@ -868,11 +1015,29 @@ pub const VERBS: &[Verb] = &[
         },
     },
     Verb {
+        name: "send",
+        takes: &[("words", Takes::Text), ("player", Takes::Number)],
+        gives: Gives::Flag,
+        refuses: &[
+            Refuses::TooMany,
+            Refuses::NoSuchPlayer,
+            Refuses::NotConnected,
+        ],
+        says: "Sends words to one player alone and says whether they are there to be told: from the host to one who joined, from one who joined to the host, who is player 1.",
+        example: "if hosts() && !send(\"your turn\", 2) {\n    print(\"nobody plays as the second\");\n}",
+        does: |world, call| {
+            let words = words_in(call)?;
+            let player = player_in(call, 1)?;
+
+            Ok(Said::Flag(net_of(world)?.says_to(player, words)))
+        },
+    },
+    Verb {
         name: "heard",
         takes: &[],
         gives: HEARD,
         refuses: &[],
-        says: "The words heard this frame, each with who said them: the number of one who joined, or () from the host.",
+        says: "The words heard this frame, each with who said them: the number of one who joined, or () from the host, and as which player they play, or () where they only watch.",
         example: "for word in heard() {\n    print(word.says);\n}",
         does: |world, _| {
             let heard = world.get_resource::<Net>().map_or_else(Vec::new, |net| {
@@ -884,6 +1049,12 @@ pub const VERBS: &[Verb] = &[
                                 "from".to_owned(),
                                 heard.from.map_or(Said::Nothing, |from| {
                                     Said::Count(i64::try_from(from.number()).unwrap_or(i64::MAX))
+                                }),
+                            ),
+                            (
+                                "player".to_owned(),
+                                heard.player.map_or(Said::Nothing, |player| {
+                                    Said::Count(player.number().into())
                                 }),
                             ),
                             ("says".to_owned(), Said::Text(heard.says.clone())),

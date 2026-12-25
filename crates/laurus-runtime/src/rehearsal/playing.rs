@@ -335,7 +335,7 @@ impl Playing {
                 Ok(())
             }
 
-            Wish::OpenSettings => Ok(()),
+            Wish::OpenSettings | Wish::Host(_) | Wish::Join(_) | Wish::GoOnAlone => Ok(()),
         }
     }
 

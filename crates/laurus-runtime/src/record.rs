@@ -39,6 +39,7 @@ pub struct Record {
     holds: Arc<Contents>,
     began: Arc<Contents>,
     kept_by: Option<Arc<Keeper>>,
+    ones_own: Option<Box<Self>>,
 }
 
 impl PartialEq for Record {
@@ -145,6 +146,7 @@ impl Record {
                     began: Arc::clone(&holds),
                     holds,
                     kept_by: Some(Arc::new(Keeper::at(path))),
+                    ones_own: None,
                 }
             }
 
@@ -161,6 +163,14 @@ impl Record {
 
     pub fn of(&self, name: &str) -> Option<&Said> {
         self.holds.get(name)
+    }
+
+    fn is_kept(&self) -> bool {
+        self.kept_by.is_some()
+            || self
+                .ones_own
+                .as_ref()
+                .is_some_and(|ones_own| ones_own.kept_by.is_some())
     }
 
     pub fn waits_until_written(&self) {
@@ -182,6 +192,7 @@ impl Record {
             holds: Arc::clone(&self.began),
             began: Arc::clone(&self.began),
             kept_by: None,
+            ones_own: None,
         }
     }
 
@@ -190,7 +201,21 @@ impl Record {
     }
 
     pub(crate) fn is_the_hosts(&mut self) {
-        *self = Self::default();
+        let ones_own = self
+            .ones_own
+            .take()
+            .or_else(|| self.is_kept().then(|| Box::new(self.clone())));
+
+        *self = Self {
+            ones_own,
+            ..Self::default()
+        };
+    }
+
+    pub(crate) fn is_ones_own_again(&mut self) {
+        if let Some(ones_own) = self.ones_own.take() {
+            *self = *ones_own;
+        }
     }
 
     pub(crate) fn is_told(&mut self, bytes: &[u8]) -> std::result::Result<(), Unrecordable> {
@@ -263,7 +288,7 @@ impl Record {
 
 impl Game {
     pub fn keeps_the_record_of_this_person(&mut self, scene: &Path, folders: &Folders) {
-        let is_carried_on = self.world.resource::<Record>().kept_by.is_some();
+        let is_carried_on = self.world.resource::<Record>().is_kept();
         let is_the_hosts = self.world.get_resource::<Net>().is_some_and(Net::joins);
 
         if is_carried_on || is_the_hosts {

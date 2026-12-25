@@ -558,7 +558,14 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/samples.rs", LeftOut(MadeByOurBuild)),
     (
         "laurus-runtime/src/net/files.rs",
-        TriedBy(&["what_the_files_of_another_hold_in_any_bytes_is_read_back_or_refused"]),
+        TriedBy(&[
+            "what_the_files_of_another_hold_in_any_bytes_is_read_back_or_refused",
+            "a_scene_a_host_names_by_any_text_is_found_inside_the_project_or_refused",
+        ]),
+    ),
+    (
+        "laurus-runtime/src/net/with_others.rs",
+        TriedBy(&["whom_one_joins_of_any_text_is_somebody_told_again_the_same_or_refused"]),
     ),
     (
         "laurus-runtime/src/net/following.rs",
