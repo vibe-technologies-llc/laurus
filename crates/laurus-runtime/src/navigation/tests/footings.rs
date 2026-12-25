@@ -707,7 +707,7 @@ fn two_who_meet_on_a_path_a_walker_wide_do_not_stand_forever() {
         ends.iter().all(|(.., arrived)| *arrived),
         "{on_the_lawn} {ends:?}"
     );
-    assert!(on_the_lawn < 0.05, "{on_the_lawn}");
+    assert!(on_the_lawn < 0.02, "{on_the_lawn}");
 }
 
 #[test]

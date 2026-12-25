@@ -4,5 +4,6 @@ mod footings;
 mod links;
 mod measured;
 mod planes;
+mod room;
 mod shapes;
 mod ways;

@@ -140,12 +140,10 @@ pub fn kept_on_the_ground(mesh: &Mesh, feet: DVec3, radius: f64, steered: DVec2)
     let at = feet + DVec3::new(goes.x, 0.0, goes.y);
 
     let ground_by = |at: DVec3| mesh.nearest(at).map(|(_, on)| on);
-    let is_off = |at: DVec3| {
-        ground_by(at)
-            .is_none_or(|on| flat(on).distance(flat(at)) > radius * SHARE_OF_A_RADIUS_OFF_THE_MESH)
-    };
+    let off_by = |at: DVec3| ground_by(at).map_or(f64::INFINITY, |on| flat(on).distance(flat(at)));
+    let is_off = off_by(at);
 
-    if is_off(feet) || !is_off(at) {
+    if is_off <= radius * SHARE_OF_A_RADIUS_OFF_THE_MESH || is_off <= off_by(feet) {
         return steered;
     }
 

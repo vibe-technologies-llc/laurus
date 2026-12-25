@@ -13,6 +13,7 @@ mod riding;
 mod shown;
 mod tiles;
 mod verbs;
+mod yielding;
 
 #[cfg(test)]
 pub(crate) use self::costs::{Costs, LEAST_COST, MOST_COST, NEVER};

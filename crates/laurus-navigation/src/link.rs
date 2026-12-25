@@ -13,6 +13,9 @@ const ANYONE_WHO_LEAPS_FALLS: f64 = 0.6;
 const CLEARED_BY: f64 = 0.08;
 const PACE_KEPT_FOR_A_LEAP: f64 = 1.1;
 const FORGIVEN_OF_A_HEIGHT: f64 = 0.05;
+const METRES_KEPT_OFF_A_PLACE: f64 = 0.6;
+const METRES_UP_OR_DOWN_THAT_ARE_ELSEWHERE: f64 = 1.5;
+const METRES_MORE_FOR_GOING_BY_A_PLACE_KEPT_OFF: f64 = 100.0;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum By {
@@ -70,6 +73,7 @@ pub struct Able {
     pub runs: f64,
     pub vaults: f64,
     pub keeps_from: Vec<LinkId>,
+    pub keeps_off: Vec<DVec3>,
     pub tolls: Tolls,
 }
 
@@ -83,6 +87,7 @@ impl Default for Able {
             runs: 0.0,
             vaults: 0.0,
             keeps_from: Vec::new(),
+            keeps_off: Vec::new(),
             tolls: Tolls::default(),
         }
     }
@@ -154,6 +159,27 @@ impl Able {
         let falls_no_further = -rises <= self.drops.max(ANYONE_WHO_LEAPS_FALLS);
 
         (gets_over && falls_no_further && pace <= self.runs).then_some(pace)
+    }
+
+    pub(crate) fn shuns(&self, from: DVec3, to: DVec3) -> f64 {
+        let along = to - from;
+
+        let goes_by = self
+            .keeps_off
+            .iter()
+            .filter(|place| {
+                let share = ((**place - from).dot(along)
+                    / along.length_squared().max(f64::MIN_POSITIVE))
+                .clamp(0.0, 1.0);
+                let nearest = from + along * share;
+
+                share > 0.0
+                    && nearest.with_y(0.0).distance(place.with_y(0.0)) < METRES_KEPT_OFF_A_PLACE
+                    && (nearest.y - place.y).abs() < METRES_UP_OR_DOWN_THAT_ARE_ELSEWHERE
+            })
+            .count();
+
+        goes_by as f64 * METRES_MORE_FOR_GOING_BY_A_PLACE_KEPT_OFF
     }
 
     pub fn crosses(&self, link: &Link) -> bool {

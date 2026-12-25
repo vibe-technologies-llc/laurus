@@ -24,6 +24,7 @@ mod heaps;
 mod leaves;
 mod lifts;
 mod links;
+mod narrow;
 mod room;
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);

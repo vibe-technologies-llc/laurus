@@ -450,6 +450,17 @@ impl Mesh {
         self.tiles.get(&at).map(|laid| &*laid.tile)
     }
 
+    pub(crate) fn sides_of(&self, spot: Spot) -> impl Iterator<Item = [DVec3; 2]> + '_ {
+        self.tile(spot.tile).into_iter().flat_map(move |tile| {
+            let sides = tile
+                .polygons
+                .get(spot.polygon as usize)
+                .map_or(0, |polygon| polygon.corners.len());
+
+            (0..sides).map(move |side| tile.side(spot.polygon, side))
+        })
+    }
+
     pub(crate) fn middle_of(&self, spot: Spot) -> Option<DVec3> {
         Some(
             self.tile(spot.tile)?

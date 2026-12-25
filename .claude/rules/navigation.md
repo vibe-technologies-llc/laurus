@@ -112,6 +112,28 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **Keep a little right** (`KEEPS_TO_THE_RIGHT_BY`), or head-on pairs stand forever. Neighbours in arrival order, so it is
   deterministic.
 
+### Where two cannot pass
+
+`navigation/yielding.rs` over `room.rs` of the mesh, in depth and from above; from the side `made_room` does it.
+
+- **A strait is a stretch of one's way narrower than two need** (`Mesh::room_across`, felt each half metre as one comes to it and kept
+  with the way): walls, drops, ground that costs more than what is walked and ground never walked are its borders. Wide places
+  shorter than two need are none, so a corner or a crossing does not cut it.
+- **Whoever comes to one holds it** (`Turn`), and who would come against a holder does not go in: it waits off the holder's way
+  (`Mesh::way_aside`). Any number hold it one way, so a file goes as one lot; after 8 s of someone's waiting nobody new goes in before them.
+- **Inside, one lot goes back**: the one with less far to go (half a metre counts as nothing), then the one that was yielding, then by scene
+  id, never by the order of the world. All of a lot go, each to a place of its own; a lot that cannot leaves it to the other. The wait
+  begins outside, so a file is not turned round for who can wait.
+- **A place to let by** is the nearest reached without passing who comes, a body off their way and off who waits, or abreast where the
+  ground is wide enough for both.
+- **Nothing waits for ever**: 6 s with nobody moving (60 s in all), or as long stood still before someone in the way, and it looks for a
+  way that keeps off that place for 20 s (`Able::keeps_off`, as if 100 m longer), and if it is refused again goes on regardless for 8 s.
+- **Among those who take turns nobody is steered off the ground**, since ORCA knows no edges; who is held by one looks for a way anew.
+- No save keeps a turn: it is settled again by the same rule.
+- It costs a hundred who cross on open ground a twentieth of leading them, ten sample walkers 10 us a step in a build for tests
+  (`what_taking_turns_costs_the_sample_crowd_and_who_meet_at_planks`).
+- **Not done**: a wait is not foreseen through a link; one who arrived in a strait bars it as a person does.
+
 ### What moves
 
 - **What moves is stepped around** (`Physics::what_comes`, `coming.rs`; `comers.rs`): loose bodies not under
@@ -186,8 +208,8 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
   walked down its middle, ground crossed on purpose is crossed as before, and kinds that cost alike are no border. Walls are
   not added to, and the search is untouched. From the side nothing is drawn in.
 - **A crowd does not steer one onto what it never walks** (`kept_off_what_is_never_walked`): the step slides along the border,
-  and one already on it goes freely. `never` is still no wall: bodies shove one another onto it where there is no room to pass,
-  so two on a path a walker wide are not held; what must keep out is solid.
+  and one already on it goes freely. `never` is still no wall to who is
+  led by nobody; what must keep out is solid.
 - `costs` is saved and scriptable. Stripes of kinds make a way 0.8 ms against 0.02 (`what_a_tile_and_a_way_cost`).
 
 ## Scripts

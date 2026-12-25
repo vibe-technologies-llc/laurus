@@ -518,7 +518,7 @@ impl Mesh {
                         next,
                         Through::Side(Gate { at, ..gate }),
                         at,
-                        here.at.distance(at) * times,
+                        here.at.distance(at) * times + able.shuns(here.at, at),
                     )
                 });
             let links = self
@@ -530,7 +530,9 @@ impl Mesh {
                         *next,
                         Through::Link(*link),
                         link.to,
-                        here.at.distance(link.from) * times + link.costs,
+                        here.at.distance(link.from) * times
+                            + able.shuns(here.at, link.from)
+                            + link.costs,
                     )
                 });
 
@@ -538,7 +540,7 @@ impl Mesh {
                 let is_the_end = Some(next) == end;
 
                 let to_the_end = if is_the_end {
-                    at.distance(to) * self.times(able, next)
+                    at.distance(to) * self.times(able, next) + able.shuns(at, to)
                 } else {
                     0.0
                 };
