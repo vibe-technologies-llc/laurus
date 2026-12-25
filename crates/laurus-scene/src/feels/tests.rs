@@ -1,5 +1,5 @@
 use super::{Feel, Feels, MOST_TILES_FELT, NamesNoKind};
-use crate::{error::Error, kinds::Kinds, parts::Tilemap};
+use crate::{error::Error, kinds::Kinds, lattice::Weave, parts::Tilemap};
 
 fn read(text: &str) -> Feels {
     Feels::read(text, &Kinds::default()).expect("how tiles feel")
@@ -238,4 +238,22 @@ fn the_tiles_of_a_kind_taken_out_feel_as_they_did_by_number_and_only_where_that_
     );
     assert_eq!(left("whole planks\nopen 5\n"), "open 5\n");
     assert_eq!(left("open mud 3\n"), "open mud 3\n");
+}
+
+#[test]
+fn a_grid_without_squares_feels_whole_and_open_alone_and_says_so_of_the_rest() {
+    for weave in [Weave::Isometric, Weave::Hexagons, Weave::HexagonsFlat] {
+        let kinds = Kinds::read_on(weave, "wall 4 5").expect("kinds");
+        let felt = Feels::read("open 1 2\nwhole wall", &kinds).expect("feels");
+
+        assert_eq!(felt.of_tile(1), Feel::Open);
+        assert_eq!(felt.of_tile(4), Feel::Whole);
+
+        for word in ["platform 1", "ladder 1", "slope 0 1 1", "ceiling 0 1 1"] {
+            assert!(matches!(
+                Feels::read(&format!("open 2\n{word}"), &kinds),
+                Err(Error::FeltBySquaresAlone { line: 2, grid, .. }) if grid == weave.name()
+            ));
+        }
+    }
 }

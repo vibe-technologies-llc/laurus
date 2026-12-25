@@ -11,7 +11,7 @@ use std::{
 };
 
 use laurus_core::span;
-use laurus_scene::{Edges, Feel, Feels, Filled, Tilemap, Tiles};
+use laurus_scene::{Edges, Feel, Feels, Filled, Lattice, Tilemap, Tiles};
 use rapier3d_f64::prelude::{ColliderHandle, InteractionGroups, Pose, RigidBodyHandle};
 use rayon::prelude::*;
 
@@ -39,6 +39,7 @@ pub struct MadeOf {
     pub plane: Option<Plane>,
     pub body: Option<RigidBodyHandle>,
     metres: f32,
+    lattice: Lattice,
     feels: String,
     kinds: String,
     is_a_fluid: bool,
@@ -48,6 +49,7 @@ pub struct MadeOf {
 pub struct Paving {
     tiles: Tiles,
     feels: Arc<Feels>,
+    lattice: Lattice,
     metres: f64,
     depth: Depth,
 }
@@ -80,6 +82,7 @@ impl MadeOf {
             plane,
             body,
             metres: tilemap.metres,
+            lattice: Lattice::of(tilemap),
             feels: tilemap.feels.clone(),
             kinds: tilemap.kinds.clone(),
             is_a_fluid,
@@ -99,6 +102,7 @@ impl MadeOf {
             && self.plane == plane
             && self.body == body
             && self.metres == tilemap.metres
+            && self.lattice == Lattice::of(tilemap)
             && self.solid == *solid
             && self.feels == tilemap.feels
             && self.kinds == tilemap.kinds
@@ -107,16 +111,23 @@ impl MadeOf {
     pub const fn lets_through(&self) -> bool {
         self.is_a_fluid || self.solid.lets_through
     }
+
+    pub const fn is_a_pool_of_no_squares(&self) -> bool {
+        self.is_a_fluid && !self.lattice.weave().is_square()
+    }
 }
 
 impl Paving {
     pub fn of(solid: &Solid, tilemap: &Tilemap, scale: f64, is_in_a_plane: bool) -> Option<Self> {
         let tiles = tiles_of(tilemap)?;
+        let lattice = Lattice::of(tilemap);
         let metres = f64::from(tilemap.metres) * scale;
         let written = solid.size[2] * scale / 2.0;
 
         let half = if is_in_a_plane {
-            written.max(tiles.wide().max(tiles.high()) as f64 * metres / 2.0)
+            let [least, most] = lattice.bounds([tiles.wide(), tiles.high()]);
+
+            written.max((most - least).max_element() * metres / 2.0)
         } else {
             written
         };
@@ -124,6 +135,7 @@ impl Paving {
         Some(Self {
             tiles,
             feels: Arc::new(feels_of(tilemap)),
+            lattice,
             metres,
             depth: Depth { half, written },
         })
@@ -149,7 +161,8 @@ impl Paving {
     fn edges_of(&self, [from, to]: Cells) -> Edges {
         let to = [to[0].min(self.tiles.wide()), to[1].min(self.tiles.high())];
 
-        self.tiles.edges_within(&self.feels, from, to)
+        self.tiles
+            .edges_within(self.lattice.weave(), &self.feels, from, to)
     }
 
     fn filled_at(&self, [column, row]: [usize; 2]) -> Filled {
@@ -170,7 +183,10 @@ impl Paving {
         }
 
         self.depth
-            .filled(&self.tiles.bulks_within(&self.feels, from, to), self.metres)
+            .filled(
+                &self.tiles.bulks_within(self.lattice, &self.feels, from, to),
+                self.metres,
+            )
             .collect()
     }
 
@@ -194,7 +210,7 @@ impl Paving {
         } = begun;
 
         for corner in sides.iter_mut().flatten() {
-            *corner *= self.metres;
+            *corner = self.lattice.laid(*corner) * self.metres;
         }
 
         let outline = (!sides.is_empty())
@@ -264,7 +280,8 @@ impl Tiled {
         meets: InteractionGroups,
         laid_as: u64,
     ) -> Self {
-        let water = made_of.is_a_fluid.then(|| Columns::of(&paving));
+        let water = (made_of.is_a_fluid && !made_of.is_a_pool_of_no_squares())
+            .then(|| Columns::of(&paving));
 
         let with_sides = if made_of.lets_through() {
             Vec::new()
@@ -284,7 +301,7 @@ impl Tiled {
             within,
             laid_as,
             meets,
-            runs: Runs::of(&edges),
+            runs: Runs::of(paving.lattice.weave(), &edges),
             water,
             turns: 0,
             turned: BTreeMap::new(),
@@ -303,6 +320,10 @@ impl Tiled {
     }
 
     pub fn made(&self, blocks: &BTreeSet<BlockAt>) -> Vec<(BlockAt, Vec<Fitted>)> {
+        if self.made_of.is_a_pool_of_no_squares() {
+            return blocks.iter().map(|block| (*block, Vec::new())).collect();
+        }
+
         blocks
             .par_iter()
             .map_init(
@@ -312,7 +333,9 @@ impl Tiled {
                         return (*block, self.paving.filled(*block));
                     }
 
-                    let begun = self.runs.begun_in(*block, self.paving.metres);
+                    let begun = self.runs.begun_in(*block, |at| {
+                        self.paving.lattice.laid(at) * self.paving.metres
+                    });
 
                     (*block, self.paving.shapes(*block, begun))
                 },

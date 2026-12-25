@@ -147,7 +147,7 @@ fn a_set_in_a_dds_or_a_ktx2_shows_no_neighbour_at_any_level_read_in_cells() {
         let levels = levels_that_bleed(coding, palette);
 
         for file in [as_dds(coding, &levels), as_ktx2(coding, &levels)] {
-            let set = Texture::from_source(&file, read_as(role, Cells::Squares(TILE)))
+            let set = Texture::from_source(&file, read_as(role, Cells::Tiles([TILE; 2])))
                 .expect("a set of tiles");
             let laid = set.laid.expect("cells with room around them");
 

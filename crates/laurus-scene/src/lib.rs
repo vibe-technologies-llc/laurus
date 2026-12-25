@@ -22,6 +22,7 @@ mod header;
 mod id;
 mod keys;
 mod kinds;
+mod lattice;
 mod led;
 mod made_clip;
 mod manifest;
@@ -83,6 +84,7 @@ pub use crate::{
         Kinds, LaidOut, Layout, MOST_KINDS, MOST_TILES_OF_KINDS, Painted, Sides, TileKind,
         may_name_a_kind,
     },
+    lattice::{At, HEXAGONS, HEXAGONS_FLAT, ISOMETRIC, Lattice, SQUARE, Weave},
     led::{BeforeAndAfter, Led, Unled, hangs_as_written, led, whole_is_led},
     made_clip::{
         Began, Channel, FASTEST_PACE, KeyedJoint, LONGEST_CLIP, LONGEST_NAME_OF_A_CLIP,
@@ -101,8 +103,8 @@ pub use crate::{
     packed::{Packs, Unpacked, Unpacking},
     part::{Look, Part, Wrong, refusal},
     parts::{
-        ACES_CCT, Block, BlockSort, COMES_ASKED, COMES_NEAR, Clouds, DISC, Decal, Dress, Effect,
-        FACES_NOTHING, FACES_UPRIGHT, FACES_WHOLLY, FRAME, FRAMES_A_SIDE, Flat, FlatShape,
+        ACES_CCT, Among, Block, BlockSort, COMES_ASKED, COMES_NEAR, Clouds, DISC, Decal, Dress,
+        Effect, FACES_NOTHING, FACES_UPRIGHT, FACES_WHOLLY, FRAME, FRAMES_A_SIDE, Flat, FlatShape,
         Flipbook, Fog, Grain, Ground, Hidden, KnownAs, LINE, LOG_C3, Lamp, Model, Moulding, Murk,
         OnStriking, POLYGON, Parallax, Particles, Place, Point, Profile, RECTANGLE, Region,
         Resting, River, Road, Row, Shines, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap,

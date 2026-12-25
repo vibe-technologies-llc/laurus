@@ -2,8 +2,10 @@
 mod tests;
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World as Entities};
-use glam::Vec3;
-use laurus_scene::{Kinds, Painted, Part, Place, Tile, Tilemap, Tiles, truly_standing};
+use glam::{DVec3, Vec3};
+use laurus_scene::{
+    Kinds, Lattice, Painted, Part, Place, Standing, Tile, Tilemap, Tiles, truly_standing,
+};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 const TILEMAP: (&str, Takes) = ("tilemap", Takes::Entity);
@@ -58,6 +60,15 @@ pub const VERBS: &[Verb] = &[
         says: "The cell of a tilemap a place of the world lies in, whether the map reaches so far or not.",
         example: "let ground = make();\n\nground.tilemap = #{ tiles: \"3 .\" };\nlet cell = cell_at(ground, vec(0.5, -0.5, 0));\nprint(tile_at(ground, cell.column, cell.row));",
         does: cell_at,
+    },
+    Verb {
+        name: "place_of_cell",
+        takes: &[TILEMAP, COLUMN, ROW],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "The middle of a cell of a tilemap in the world, whatever its grid and whether the map reaches so far or not.",
+        example: "let ground = make();\n\nground.tilemap = #{ tiles: \"3 3\", grid: \"hexagons\" };\nprint(place_of_cell(ground, 1, 0));",
+        does: place_of_cell,
     },
 ];
 
@@ -178,21 +189,37 @@ fn tile_in(world: &Entities, call: &Call<'_>) -> Result<Option<Tile>, Refusal> {
 
 fn cell_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
     let (entity, tilemap) = a_tilemap(world, call)?;
-    let standing = truly_standing(
-        entity,
-        |entity| world.get::<Place>(entity).cloned(),
-        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
-    );
+    let standing = where_it_stands(world, entity);
 
     let away = (call.vector(1)? - standing.at).as_vec3();
     let within: Vec3 = standing.turned.inverse() * away / tilemap.metres;
-    let counted = |along: f32| Said::Count(along.floor() as i64);
+    let [column, row] = Lattice::of(tilemap).cell_at(within.as_dvec3().truncate());
 
     Ok(Said::Table(
         [
-            ("column".to_owned(), counted(within.x)),
-            ("row".to_owned(), counted(-within.y)),
+            ("column".to_owned(), Said::Count(column)),
+            ("row".to_owned(), Said::Count(row)),
         ]
         .into(),
     ))
+}
+
+fn place_of_cell(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let (entity, tilemap) = a_tilemap(world, call)?;
+    let cell = [cell(call, 1)?, cell(call, 2)?];
+
+    let within = Lattice::of(tilemap).middle(cell) * f64::from(tilemap.metres);
+    let standing = where_it_stands(world, entity);
+
+    Ok(Said::Vector(
+        standing.at + standing.turned.as_dmat3() * DVec3::from((within, 0.0)),
+    ))
+}
+
+fn where_it_stands(world: &Entities, entity: Entity) -> Standing {
+    truly_standing(
+        entity,
+        |entity| world.get::<Place>(entity).cloned(),
+        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+    )
 }

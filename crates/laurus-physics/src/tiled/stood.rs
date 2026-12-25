@@ -52,7 +52,24 @@ fn patch_of(cell: [usize; 2]) -> BlockAt {
 }
 
 impl Paving {
+    fn cells_of_no_squares_in(&self, region: &Aabb) -> Cells {
+        let many = [self.tiles.wide(), self.tiles.high()];
+        let window = [region.mins, region.maxs].map(|at| wide(at).truncate() / self.metres);
+        let [from, to] = self.lattice.cells_within(window);
+        let past = TILES_LOOKED_AT_PAST_A_REGION as i64;
+        let within = |cell: i64, axis: usize| (cell.max(0) as usize).min(many[axis]);
+
+        [
+            [0, 1].map(|axis| within(from[axis] - past, axis)),
+            [0, 1].map(|axis| within(to[axis] + 1 + past, axis)),
+        ]
+    }
+
     fn cells_in(&self, region: &Aabb) -> Cells {
+        if !self.lattice.weave().is_square() {
+            return self.cells_of_no_squares_in(region);
+        }
+
         let many = [self.tiles.wide(), self.tiles.high()];
         let (least, most) = (
             wide(region.mins) / self.metres,
@@ -105,12 +122,17 @@ impl TilesStood {
     }
 
     fn made_of(&self) -> (Vec<Side>, Vec<Vec<DVec2>>) {
-        let Paving { tiles, feels, .. } = &self.paving;
+        let Paving {
+            tiles,
+            feels,
+            lattice,
+            ..
+        } = &self.paving;
         let [from, to] = self.cells();
 
         let pieces: Vec<Vec<DVec2>> = match self.part {
             Part::Ground => {
-                let mut felt = tiles.felt_within(feels, from, to);
+                let mut felt = tiles.felt_within(*lattice, feels, from, to);
 
                 level_with_platforms(&mut felt);
 
@@ -127,7 +149,7 @@ impl TilesStood {
             }
 
             Part::Platforms => tiles
-                .edges_within(feels, from, to)
+                .edges_within(lattice.weave(), feels, from, to)
                 .platforms
                 .into_iter()
                 .map(|[right, left]| {

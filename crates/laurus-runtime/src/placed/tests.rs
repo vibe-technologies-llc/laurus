@@ -1,9 +1,16 @@
-use bevy_ecs::{hierarchy::ChildOf, system::SystemState, world::World as Entities};
+use std::collections::BTreeSet;
+
+use bevy_ecs::{
+    entity::{Entity, EntityHashMap},
+    hierarchy::ChildOf,
+    system::SystemState,
+    world::World as Entities,
+};
 use laurus_physics::Body;
 use laurus_render::Stillness;
-use laurus_scene::Static;
+use laurus_scene::{Sprite, Static};
 
-use super::{Hanging, Placed};
+use super::{Hanging, InThePlane, Placed};
 use crate::motion::Posture;
 
 #[test]
@@ -49,4 +56,36 @@ fn what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body()
     );
     assert!(placed.told_it_moves.contains(&nail) && placed.told_it_moves.contains(&pillar));
     assert!(!placed.told_it_moves.contains(&lamp));
+}
+
+#[test]
+fn what_stands_otherwise_among_tiles_is_told_once_whether_it_came_moved_or_went() {
+    let mut entities = Entities::new();
+    let mut in_the_plane = InThePlane::<Sprite>::default();
+
+    let [walker, tree, stranger] = [0, 1, 2].map(|_| entities.spawn_empty().id());
+
+    for entity in [walker, tree] {
+        in_the_plane.slots.insert(entity, Vec::new());
+    }
+
+    let told = |in_the_plane: &mut InThePlane<Sprite>, among: &[(Entity, f64)]| {
+        in_the_plane
+            .takes_what_stands_otherwise_among(&among.iter().copied().collect::<EntityHashMap<_>>())
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+    };
+
+    let begun = told(
+        &mut in_the_plane,
+        &[(walker, 0.1), (tree, 0.2), (stranger, 0.3)],
+    );
+    let still = told(&mut in_the_plane, &[(walker, 0.1), (tree, 0.2)]);
+    let walked = told(&mut in_the_plane, &[(walker, 0.3), (tree, 0.2)]);
+    let left = told(&mut in_the_plane, &[(tree, 0.2)]);
+
+    assert_eq!(begun, BTreeSet::from([walker, tree]));
+    assert_eq!(still, BTreeSet::new());
+    assert_eq!(walked, BTreeSet::from([walker]));
+    assert_eq!(left, BTreeSet::from([walker]));
 }

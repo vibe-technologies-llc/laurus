@@ -240,7 +240,7 @@ A mesh with a hierarchy is read a page at a time, coarsest first (`streaming.md`
 
 ## Textures
 
-- **Cells** (`Cells` of a `ReadAs`, `cells.rs`): each tile or frame is padded with its own edge texels so coarse smooth levels
+- **Cells** (`Cells` of a `ReadAs`, `cells.rs`): each tile (wide by high) or frame is padded with its own edge texels so coarse smooth levels
   take no neighbour; blocks align at the coarsest level kept, cells at least eight texels. Over `LONGEST_SIDE`, fewer levels or
   left whole. `Laid` is stored only with cells; the cut is part of the name, so whole and cut coexist.
 - Halving is in linear light, colour weighted by alpha, normals renormalised, a cut-out keeps its coverage at every level.

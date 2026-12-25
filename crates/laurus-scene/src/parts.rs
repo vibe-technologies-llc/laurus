@@ -1,6 +1,12 @@
 use glam::{DVec3, Vec3};
 
-use crate::{clips::MOST_FRAMES, standing::Standing, tiles::WrittenTiles, value::Kind};
+use crate::{
+    clips::MOST_FRAMES,
+    lattice::{HEXAGONS, HEXAGONS_FLAT, ISOMETRIC, SQUARE},
+    standing::Standing,
+    tiles::WrittenTiles,
+    value::Kind,
+};
 
 const WHOLE_TURNS: Kind = Kind::number(-360.0, 360.0, "°");
 const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
@@ -1180,6 +1186,15 @@ crate::part! {
 }
 
 crate::part! {
+    "among" => Among says "Stands a sprite or a shape among the tiles of a tilemap that is not square: what is nearer the foot of the picture than its place hides it, and it hides what is farther. The layer is then the tilemap's." {
+        tilemap: String = String::new(), Kind::Entity, "The tilemap it stands among.";
+    },
+    shown: {
+        "" [tilemap]
+    }
+}
+
+crate::part! {
     "tilemap" => Tilemap says "A grid of tiles cut from one picture, in a flat scene." {
         tileset: String = String::new(), Kind::Text, "The picture the tiles are cut from.";
         normals: String = String::new(), Kind::Text, "The file of a picture of which way each tile faces, for lighting.";
@@ -1187,6 +1202,9 @@ crate::part! {
         nits: f32 = 0.0, NITS, "How brightly what glows shines.";
         pixels: u32 = 16, Kind::number(1.0, 4096.0, "px"), "How many pixels a tile is across in the picture.";
         metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How far across a tile is, in metres.";
+        grid: String = SQUARE.to_owned(), Kind::OneOf(&[SQUARE, ISOMETRIC, HEXAGONS, HEXAGONS_FLAT]), "What its cells are: square; isometric, diamonds whose rows go down to the left and whose columns go down to the right; hexagons with a point up, each second row moved right by half a tile; or hexagons-flat with a side up, each second column moved down by half a tile.";
+        pixels_high: Option<u32> = None, Kind::number(1.0, 4096.0, "px"), "How many pixels a tile is high in the picture, for what stands up out of its cell; nothing is as many as its cell is high. Square tiles do not heed it.";
+        metres_high: Option<f32> = None, Kind::number(1e-3, 1e4, "m"), "How high a cell is, in metres; nothing is half as high as wide where isometric and as high as a regular hexagon. Square cells do not heed it.";
         tiles: WrittenTiles = WrittenTiles::default(), Kind::Text, "The grid as text, a row a line from the top: the number of a tile counted along the set, or . for none.";
         kinds: String = String::new(), Kind::Text, "What its tiles are of, a kind a line, for painting that chooses each tile by its neighbours: a name, how it is laid out in the set, other kinds it joins as if they were its own, and tiles with the sides they join, as grass edges 0 4 +dirt or dirt 2:all 5:n+e.";
         feels: String = String::new(), Kind::Text, "How its tiles are to the touch where it is solid, a line a way: open, platform, ladder, slope 0 1 or ceiling 0 1, and the tiles that are so, by number, as 4-7 or by kind. A tile not named is whole.";
@@ -1197,7 +1215,7 @@ crate::part! {
     },
     shown: {
         "" [tileset, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
-        "Grid" [pixels as "Tile in pixels", metres as "Tile in metres", tiles, kinds, feels as "To the touch", cycles as "Moving tiles"]
+        "Grid" [grid as "Cells", pixels as "Tile in pixels", pixels_high as "Picture's height", metres as "Tile in metres", metres_high as "Cell's height", tiles, kinds, feels as "To the touch", cycles as "Moving tiles"]
         "Order" [layer, nearest as "Pixel art"]
     }
 }

@@ -105,6 +105,7 @@ pub struct Physics {
     pub(crate) layers: Layers,
     pub(crate) thickets: Thickets,
     pub(crate) tiled: EntityHashMap<Tiled>,
+    pub(crate) told_of_no_pool: EntityHashSet,
     tiles_touched: TilesTouched,
     solids_touched: HashMap<Pieces, [Entity; 2]>,
     tells_impacts: bool,
@@ -134,6 +135,7 @@ impl Default for Physics {
             layers: Layers::default(),
             thickets: Thickets::default(),
             tiled: EntityHashMap::default(),
+            told_of_no_pool: EntityHashSet::default(),
             tiles_touched: TilesTouched::default(),
             solids_touched: HashMap::new(),
             tells_impacts: false,
@@ -222,6 +224,8 @@ fn solids_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
 
     if let Some(mut physics) = world.get_resource_mut::<Physics>() {
         physics.let_go_solids.extend(solids);
+
+        physics.told_of_no_pool.remove(&context.entity);
 
         if let Some(tiled) = physics.tiled.remove(&context.entity) {
             physics

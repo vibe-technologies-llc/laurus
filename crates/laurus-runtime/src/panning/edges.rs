@@ -1,7 +1,7 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::{DVec2, Vec2, Vec3};
 use laurus_physics::Solid;
-use laurus_scene::{FlatShape, Id, Known, Place, Tilemap, Tiles, truly_standing};
+use laurus_scene::{FlatShape, Id, Known, Lattice, Place, Tilemap, Tiles, truly_standing};
 
 use super::Pans;
 
@@ -16,9 +16,9 @@ pub struct Edges {
 fn box_in_its_own_place(world: &World, entity: Entity) -> Option<[Vec2; 2]> {
     if let Some(tilemap) = world.get::<Tilemap>(entity) {
         let tiles = Tiles::of(tilemap).ok()?;
-        let size = Vec2::new(tiles.wide() as f32, tiles.high() as f32) * tilemap.metres;
+        let bounds = Lattice::of(tilemap).bounds([tiles.wide(), tiles.high()]);
 
-        return Some([Vec2::new(0.0, -size.y), Vec2::new(size.x, 0.0)]);
+        return Some(bounds.map(|corner| corner.as_vec2() * tilemap.metres));
     }
 
     if let Some(shape) = world.get::<FlatShape>(entity) {

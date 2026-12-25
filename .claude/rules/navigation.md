@@ -84,7 +84,7 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **From the side a tile is worked out, not rastered** (`Profile`): solids cut by the plane (`cut_by_the_plane`), columns a
   quarter radius wide; only solids take room, so one walks under low platforms.
 - **Tilemaps give filled cells** (`filled_with`, `TilesStood`, `Physics::still_between`) and are signed by painted patches
-  (`Physics::still_as_it_was`), so only nearby tiles are relaid.
+  (`Physics::still_as_it_was`), so only nearby tiles are relaid. Of any grid, by the cells' own outline and kind.
 - Runs are polygons a fifth of a metre deep, joined one way where a platform meets a slope; only the plane's row is laid.
 - **Links come from runs** (`runs.rs`), plus through platforms and up edges (`LEAPT_UP_AT_MOST`). A front ladder leads to every
   floor (`Link::in_front_at`).
@@ -204,5 +204,5 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 
 ## Samples
 
-`scenes/climbs.toml` (links), `scenes/crowd.toml` (crowds), `scenes/yard.toml` (flat), `scenes/lands.toml` (kinds), each held
+`scenes/climbs.toml` (links), `scenes/crowd.toml` (crowds), `scenes/yard.toml` (flat), `scenes/court.toml` (round isometric walls), `scenes/lands.toml` (kinds), each held
 by a test such as `the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`.

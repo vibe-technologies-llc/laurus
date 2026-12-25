@@ -552,7 +552,7 @@ The samples in `scenes/` are committed, their models never:
   `sponza`, `sponza-night`: Crytek's.
 - `valley`, `valley-night`: a lake among hills, made by `laurus hills` and `plant`, ground pictures from Poly Haven; the night
   views say `white = 4100.0` for an eye used to moonlight.
-- Made or synthesised by program, nobody's: `scenes/sounds/`, `scenes/models/`, `yard` (flat), `crowd` and `climbs`
+- Made or synthesised by program, nobody's: `scenes/sounds/`, `scenes/models/`, `yard` and `court` (flat), `crowd` and `climbs`
   (`navigation.md`), `tunes` (`music.md`), `speaks` (`lips.md`), `chimes` (`sound.md`), `marks` (`decals.md`), `fabrics`
   (`materials.md`, `cloth.md`), `polished` (coats and grains), `cables` (`ropes.md`), `skins` (light that seeps).
 - `roams`: a figure matched to its walk (`motion.md`).

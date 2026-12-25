@@ -24,9 +24,10 @@ fn read_at(picture: &Picture, [x, y]: [u32; 2]) -> [u32; 2] {
 #[test]
 fn every_cell_keeps_its_texels_and_is_surrounded_by_those_of_its_own_edge() {
     let drawn = [
-        (Cells::Squares(16), [64, 32], [16, 16]),
-        (Cells::Squares(16), [70, 40], [16, 16]),
-        (Cells::Squares(5), [20, 20], [5, 5]),
+        (Cells::Tiles([16; 2]), [64, 32], [16, 16]),
+        (Cells::Tiles([16; 2]), [70, 40], [16, 16]),
+        (Cells::Tiles([5; 2]), [20, 20], [5, 5]),
+        (Cells::Tiles([32, 48]), [96, 100], [32, 48]),
         (Cells::Frames([4, 2]), [96, 64], [24, 32]),
         (Cells::Frames([3, 1]), [50, 20], [16, 20]),
     ];
@@ -42,8 +43,9 @@ fn every_cell_keeps_its_texels_and_is_surrounded_by_those_of_its_own_edge() {
                 let at = [across, down];
                 let read = read_at(&picture, at);
                 let whose = [0, 1].map(|axis| at[axis] / laid.pitch[axis]);
-                let first = [0, 1]
-                    .map(|axis| cells.starts(whose[axis], laid.count[axis], laid.source[axis]));
+                let first = [0, 1].map(|axis| {
+                    cells.starts(axis, whose[axis], [laid.count[axis], laid.source[axis]])
+                });
 
                 let nearest = [0, 1].map(|axis| {
                     let within = (at[axis] % laid.pitch[axis])
@@ -83,9 +85,11 @@ fn a_picture_that_is_one_cell_or_too_large_to_lay_out_is_left_whole() {
 
     for cells in [
         Cells::Whole,
-        Cells::Squares(16),
-        Cells::Squares(0),
-        Cells::Squares(17),
+        Cells::Tiles([16; 2]),
+        Cells::Tiles([0; 2]),
+        Cells::Tiles([8, 0]),
+        Cells::Tiles([0, 8]),
+        Cells::Tiles([17; 2]),
         Cells::Frames([1, 1]),
         Cells::Frames([17, 1]),
         Cells::Frames([0, 2]),
@@ -93,12 +97,12 @@ fn a_picture_that_is_one_cell_or_too_large_to_lay_out_is_left_whole() {
         assert!(laid_out(&small, cells).is_none(), "{cells:?}");
     }
 
-    assert!(laid_out(&long, Cells::Squares(1)).is_none());
+    assert!(laid_out(&long, Cells::Tiles([1; 2])).is_none());
 }
 
 #[test]
 fn a_cell_is_read_from_its_first_texel_to_its_last_and_one_past_the_end_is_none() {
-    let (picture, laid, _) = laid_out(&numbered(64, 32), Cells::Squares(16)).expect("cells");
+    let (picture, laid, _) = laid_out(&numbered(64, 32), Cells::Tiles([16; 2])).expect("cells");
     let size = [picture.width, picture.height].map(|side| side as f32);
 
     for cell in 0..8 {
@@ -159,7 +163,7 @@ fn a_texture_in_cells_is_read_back_as_it_was_stored_in_one_piece_or_by_its_level
         &png,
         ReadAs {
             role: Role::Colour,
-            cells: Cells::Squares(16),
+            cells: Cells::Tiles([16; 2]),
             ..Role::Colour.into()
         },
     )
@@ -192,7 +196,7 @@ fn cells_that_do_not_fit_what_holds_them_are_refused() {
     let png = png_of(&numbered(64, 32));
     let read_as = ReadAs {
         role: Role::Colour,
-        cells: Cells::Squares(16),
+        cells: Cells::Tiles([16; 2]),
         ..Role::Colour.into()
     };
 

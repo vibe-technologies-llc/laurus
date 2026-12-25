@@ -12,6 +12,7 @@ use std::{
 pub use self::{layout::Layout, sides::Sides};
 use crate::{
     error::{Error, Result},
+    lattice::Weave,
     parts::Tilemap,
     tiles::{Tile, Tiles},
 };
@@ -45,10 +46,12 @@ pub struct TileKind {
     marked: BTreeMap<Tile, Joins>,
     tiles: BTreeMap<Tile, Joins>,
     heeds_corners: bool,
+    weave: Weave,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Kinds {
+    weave: Weave,
     all: Vec<TileKind>,
     joined: Vec<BTreeSet<usize>>,
     whose: BTreeMap<u32, usize>,
@@ -80,7 +83,7 @@ fn number(line: usize, word: Option<&&str>) -> Result<u32> {
         .ok_or(Error::LaidOutFromNowhere { line })
 }
 
-fn marked(line: usize, word: &str) -> Result<(Tile, Joins)> {
+fn marked(weave: Weave, line: usize, word: &str) -> Result<(Tile, Joins)> {
     let not_a_mark = || Error::NotAMark {
         line,
         word: word.to_owned(),
@@ -89,22 +92,35 @@ fn marked(line: usize, word: &str) -> Result<(Tile, Joins)> {
 
     match word.split_once(BEFORE_ITS_SIDES) {
         None => Ok((tile(word)?, None)),
-        Some((said, sides)) => Ok((
-            tile(said)?,
-            Some(Sides::named(sides).ok_or_else(not_a_mark)?),
-        )),
+
+        Some((said, sides)) => {
+            let tile = tile(said)?;
+            let named = Sides::named(sides).ok_or_else(not_a_mark)?;
+            let sides = named.as_they_can_be(weave);
+
+            if weave.is_of_hexagons() && named != Sides::ALL && named != sides {
+                return Err(Error::NoSideOfTheGrid {
+                    line,
+                    word: word.to_owned(),
+                    grid: weave.name(),
+                });
+            }
+
+            Ok((tile, Some(sides)))
+        }
     }
 }
 
 impl TileKind {
     fn made(
+        weave: Weave,
         name: String,
         laid_out: Option<LaidOut>,
         joins: BTreeSet<String>,
         marked: BTreeMap<Tile, Joins>,
     ) -> Self {
         let mut tiles: BTreeMap<Tile, Joins> = laid_out
-            .map(|laid| laid.layout.tiles(laid.first, laid.across))
+            .map(|laid| laid.layout.tiles(weave, laid.first, laid.across))
             .into_iter()
             .flatten()
             .filter_map(|(number, sides)| Some((Tile::plain(number)?, Some(sides))))
@@ -112,7 +128,8 @@ impl TileKind {
 
         tiles.extend(marked.iter().map(|(tile, joins)| (*tile, *joins)));
 
-        let heeds_corners = tiles.values().flatten().any(|sides| sides.has_a_corner());
+        let heeds_corners =
+            weave.is_of_hexagons() || tiles.values().flatten().any(|sides| sides.has_a_corner());
 
         Self {
             name,
@@ -121,10 +138,11 @@ impl TileKind {
             marked,
             tiles,
             heeds_corners,
+            weave,
         }
     }
 
-    fn read(line: usize, text: &str) -> Result<Self> {
+    fn read(weave: Weave, line: usize, text: &str) -> Result<Self> {
         let words: Vec<&str> = text.split_whitespace().collect();
         let Some((name, words)) = words
             .split_first()
@@ -132,6 +150,16 @@ impl TileKind {
         else {
             return Err(Error::NotAKind { line });
         };
+
+        if let Some(layout) = words.first().and_then(|word| Layout::named(word))
+            && !layout.is_of(weave)
+        {
+            return Err(Error::LayoutOfAnotherGrid {
+                line,
+                layout: layout.name(),
+                grid: weave.name(),
+            });
+        }
 
         let (laid_out, words) = match words.first().and_then(|word| Layout::named(word)) {
             None => (None, words),
@@ -171,10 +199,16 @@ impl TileKind {
             .collect::<Result<_>>()?;
         let marked = words
             .iter()
-            .map(|word| marked(line, word))
+            .map(|word| marked(weave, line, word))
             .collect::<Result<_>>()?;
 
-        Ok(Self::made((*name).to_owned(), laid_out, joins, marked))
+        Ok(Self::made(
+            weave,
+            (*name).to_owned(),
+            laid_out,
+            joins,
+            marked,
+        ))
     }
 
     pub fn name(&self) -> &str {
@@ -225,7 +259,7 @@ impl TileKind {
             around.edges()
         };
 
-        sides.strays_from(wanted)
+        sides.strays_from(wanted, self.weave)
     }
 
     fn least_strayed(&self, around: Sides) -> Option<(u32, Tile)> {
@@ -275,7 +309,12 @@ impl TileKind {
         for (tile, joins) in &self.marked {
             match joins {
                 None => write!(text, " {tile}").ok(),
-                Some(sides) => write!(text, " {tile}{BEFORE_ITS_SIDES}{sides}").ok(),
+
+                Some(sides) => {
+                    let sides = sides.written_on(self.weave);
+
+                    write!(text, " {tile}{BEFORE_ITS_SIDES}{sides}").ok()
+                }
             };
         }
 
@@ -284,7 +323,7 @@ impl TileKind {
 }
 
 impl Kinds {
-    fn of_all(all: Vec<TileKind>) -> Result<Self> {
+    fn of_all(weave: Weave, all: Vec<TileKind>) -> Result<Self> {
         if all.len() > MOST_KINDS {
             return Err(Error::TooManyKinds { most: MOST_KINDS });
         }
@@ -338,22 +377,35 @@ impl Kinds {
             })
             .collect::<Result<_>>()?;
 
-        Ok(Self { all, joined, whose })
+        Ok(Self {
+            weave,
+            all,
+            joined,
+            whose,
+        })
     }
 
     pub fn read(text: &str) -> Result<Self> {
+        Self::read_on(Weave::Square, text)
+    }
+
+    pub fn read_on(weave: Weave, text: &str) -> Result<Self> {
         let all = (1..)
             .zip(text.lines())
             .filter(|(_, said)| !said.trim().is_empty())
             .take(MOST_KINDS + 1)
-            .map(|(line, said)| TileKind::read(line, said))
+            .map(|(line, said)| TileKind::read(weave, line, said))
             .collect::<Result<_>>()?;
 
-        Self::of_all(all)
+        Self::of_all(weave, all)
     }
 
     pub fn of(tilemap: &Tilemap) -> Result<Self> {
-        Self::read(&tilemap.kinds)
+        Self::read_on(Weave::of_or_square(tilemap), &tilemap.kinds)
+    }
+
+    pub const fn weave(&self) -> Weave {
+        self.weave
     }
 
     pub fn written(&self) -> String {
@@ -402,13 +454,14 @@ impl Kinds {
         let mut all = self.all.clone();
 
         all.push(TileKind::made(
+            self.weave,
             name.to_owned(),
             laid_out,
             BTreeSet::new(),
             BTreeMap::new(),
         ));
 
-        Self::of_all(all)
+        Self::of_all(self.weave, all)
     }
 
     pub fn without(&self, at: usize) -> Self {
@@ -422,7 +475,7 @@ impl Kinds {
             }
         }
 
-        Self::of_all(all).unwrap_or_default()
+        Self::of_all(self.weave, all).unwrap_or_default()
     }
 
     pub fn renamed(&self, at: usize, name: &str) -> Result<Self> {
@@ -440,7 +493,7 @@ impl Kinds {
             }
         }
 
-        Self::of_all(all)
+        Self::of_all(self.weave, all)
     }
 
     pub fn joins(&self, at: usize, other: usize) -> bool {
@@ -464,13 +517,13 @@ impl Kinds {
             }
         }
 
-        Self::of_all(all).unwrap_or_default()
+        Self::of_all(self.weave, all).unwrap_or_default()
     }
 
     pub fn marks(&self, at: usize, number: u32, joins: Option<Sides>) -> Result<Self> {
         self.with_marks(at, |marked, _| {
             if let Some(tile) = Tile::plain(number) {
-                marked.insert(tile, joins.map(Sides::without_loose_corners));
+                marked.insert(tile, joins.map(|sides| sides.as_they_can_be(self.weave)));
             }
         })
     }
@@ -479,13 +532,13 @@ impl Kinds {
         self.with_marks(at, |marked, laid_out| {
             let is_laid_out = laid_out.is_some_and(|laid| {
                 laid.layout
-                    .tiles(laid.first, laid.across)
+                    .tiles(self.weave, laid.first, laid.across)
                     .iter()
                     .any(|(laid, _)| *laid == number)
             });
 
             if is_laid_out && let Some(laid) = laid_out.take() {
-                let tiles = laid.layout.tiles(laid.first, laid.across);
+                let tiles = laid.layout.tiles(self.weave, laid.first, laid.across);
 
                 for (laid, sides) in tiles {
                     if let Some(laid) = Tile::plain(laid) {
@@ -510,23 +563,30 @@ impl Kinds {
             let mut laid_out = kind.laid_out;
 
             changes(&mut marked, &mut laid_out);
-            *kind = TileKind::made(kind.name.clone(), laid_out, kind.joins.clone(), marked);
+            *kind = TileKind::made(
+                self.weave,
+                kind.name.clone(),
+                laid_out,
+                kind.joins.clone(),
+                marked,
+            );
         }
 
-        Self::of_all(all)
+        Self::of_all(self.weave, all)
     }
 
     fn around(&self, tiles: &Tiles, [column, row]: Cell, kind: usize) -> Sides {
-        Sides::AROUND
-            .into_iter()
-            .filter(|away| {
-                beside([column, row], *away)
+        self.weave
+            .around()
+            .iter()
+            .filter(|side| {
+                beside(self.weave, [column, row], **side)
                     .and_then(|[column, row]| tiles.number_at(column, row))
                     .and_then(|number| self.kind_of(number))
                     .is_some_and(|other| self.joins(kind, other))
             })
-            .fold(Sides::ALONE, |sides, away| sides.with(Sides::toward(away)))
-            .without_loose_corners()
+            .fold(Sides::ALONE, |sides, side| sides.with(*side))
+            .as_they_can_be(self.weave)
     }
 
     fn goes_by_the_rules(&self, tiles: &Tiles, cell: Cell) -> Option<(Cell, usize)> {
@@ -593,9 +653,10 @@ impl Kinds {
         let mut around: Vec<Cell> = cells
             .iter()
             .flat_map(|cell| {
-                Sides::AROUND
-                    .into_iter()
-                    .filter_map(|away| beside(*cell, away))
+                self.weave
+                    .around()
+                    .iter()
+                    .filter_map(|side| beside(self.weave, *cell, *side))
             })
             .filter(|cell| cells.binary_search(cell).is_err())
             .collect();
@@ -610,8 +671,8 @@ impl Kinds {
     }
 }
 
-fn beside([column, row]: Cell, [across, down]: [i64; 2]) -> Option<Cell> {
-    let moved = |at: usize, by: i64| at.checked_add_signed(isize::try_from(by).ok()?);
+fn beside(weave: Weave, cell: Cell, side: Sides) -> Option<Cell> {
+    let [column, row] = weave.beside(cell.map(|at| at as i64), side);
 
-    Some([moved(column, across)?, moved(row, down)?])
+    Some([usize::try_from(column).ok()?, usize::try_from(row).ok()?])
 }

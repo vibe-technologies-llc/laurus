@@ -27,7 +27,7 @@ pub enum Tileset {
     Whole {
         wide: u32,
         high: u32,
-        pixels: u32,
+        pixels: [u32; 2],
         inset: f32,
     },
     Laid(Laid),
@@ -49,7 +49,7 @@ impl Seen {
         }
     }
 
-    fn corners(&self) -> [DVec3; 4] {
+    pub fn corners(&self) -> [DVec3; 4] {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
             .map(|[x, y]| (self.middle + self.half * DVec2::new(x, y)).extend(0.0))
     }
@@ -198,7 +198,7 @@ pub fn texels_inset(nearest: bool, levels: usize) -> f32 {
 }
 
 impl Tileset {
-    pub fn smooth(wide: u32, high: u32, pixels: u32) -> Self {
+    pub fn smooth(wide: u32, high: u32, pixels: [u32; 2]) -> Self {
         Self::Whole {
             wide,
             high,
@@ -207,7 +207,7 @@ impl Tileset {
         }
     }
 
-    pub fn nearest(wide: u32, high: u32, pixels: u32, levels: usize) -> Self {
+    pub fn nearest(wide: u32, high: u32, pixels: [u32; 2], levels: usize) -> Self {
         Self::Whole {
             wide,
             high,
@@ -225,10 +225,10 @@ impl Tileset {
                 high,
                 pixels,
                 inset,
-            } => (wide, high, pixels.max(1), inset),
+            } => (wide, high, pixels.map(|side| side.max(1)), inset),
         };
 
-        let [across, down] = [wide / pixels, high / pixels];
+        let [across, down] = [wide / pixels[0], high / pixels[1]];
 
         if tile >= across.saturating_mul(down) {
             return None;
@@ -238,12 +238,12 @@ impl Tileset {
         let [wide, high] = [wide, high].map(|side| side as f32);
 
         let from = [
-            (column * pixels) as f32 + inset,
-            (row * pixels) as f32 + inset,
+            (column * pixels[0]) as f32 + inset,
+            (row * pixels[1]) as f32 + inset,
         ];
         let to = [
-            ((column + 1) * pixels) as f32 - inset,
-            ((row + 1) * pixels) as f32 - inset,
+            ((column + 1) * pixels[0]) as f32 - inset,
+            ((row + 1) * pixels[1]) as f32 - inset,
         ];
 
         Some([
@@ -297,7 +297,21 @@ pub fn cut(
         centre: [half, -half, 0.0],
         half,
     };
+    let each = tiles_in(tiles, chunk).map(|([column, row], tile)| {
+        let [left, top] = [column as f32 * metres, -(row as f32) * metres];
 
+        ([[left, top - metres], [left + metres, top]], tile)
+    });
+
+    cut_of(each, grid, tileset, shown)
+}
+
+pub fn cut_of(
+    each: impl Iterator<Item = ([[f32; 2]; 2], Tile)>,
+    grid: Grid,
+    tileset: Tileset,
+    shown: impl Fn(u32) -> Option<u32>,
+) -> Option<Cut> {
     let mut cut = Cut {
         grid,
         corners: Vec::new(),
@@ -305,7 +319,7 @@ pub fn cut(
         past_the_set: Vec::new(),
     };
 
-    for ([column, row], tile) in tiles_in(tiles, chunk) {
+    for ([[left, foot], [right, top]], tile) in each {
         let Some(number) = shown(tile.number()) else {
             continue;
         };
@@ -314,15 +328,9 @@ pub fn cut(
 
             continue;
         };
-        let [left, top] = [column as f32 * metres, -(row as f32) * metres];
         let first_corner = (cut.corners.len() / laurus_core::BYTES_OF_A_CORNER) as u32;
 
-        let corners = [
-            [left, top],
-            [left + metres, top],
-            [left + metres, top - metres],
-            [left, top - metres],
-        ];
+        let corners = [[left, top], [right, top], [right, foot], [left, foot]];
         let lie = tile.lie();
 
         for ([x, y], at) in corners.into_iter().zip(sheet_read_as(lie, sheet)) {

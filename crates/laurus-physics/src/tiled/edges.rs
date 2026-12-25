@@ -4,7 +4,7 @@ use std::{
 };
 
 use glam::DVec2;
-use laurus_scene::{Edges, Side, leans_alike};
+use laurus_scene::{Edges, Side, Weave, leans_alike};
 
 use super::{BlockAt, TILES_ALONG_A_BLOCK};
 use crate::{outline::TILES_A_WALL_BEGINS_BELOW_A_PLATFORM, plane::GoesOn};
@@ -40,6 +40,7 @@ struct Run {
 
 #[derive(Default)]
 pub struct Runs {
+    weave: Weave,
     runs: Vec<Option<Run>>,
     let_go: Vec<usize>,
     at_corners: HashMap<Corner, Vec<usize>>,
@@ -61,8 +62,10 @@ fn corner_at(at: DVec2) -> Corner {
         .map(|along| along.round() as i64)
 }
 
-fn block_of(at: DVec2) -> BlockAt {
-    [at.x, -at.y].map(|along| along.floor().max(0.0) as usize / TILES_ALONG_A_BLOCK)
+fn block_of(weave: Weave, at: DVec2) -> BlockAt {
+    weave
+        .cell_over(at)
+        .map(|along| along.max(0) as usize / TILES_ALONG_A_BLOCK)
 }
 
 fn ends_within([from, to]: Side) -> [DVec2; 2] {
@@ -76,8 +79,8 @@ fn between(one: usize, other: usize) -> RangeInclusive<usize> {
     one.min(other)..=one.max(other)
 }
 
-fn blocks_passed(side: Side) -> impl Iterator<Item = BlockAt> {
-    let [first, last] = ends_within(side).map(block_of);
+fn blocks_passed(weave: Weave, side: Side) -> impl Iterator<Item = BlockAt> {
+    let [first, last] = ends_within(side).map(|end| block_of(weave, end));
 
     between(first[0], last[0])
         .flat_map(move |across| between(first[1], last[1]).map(move |down| [across, down]))
@@ -120,17 +123,20 @@ impl Run {
         })
     }
 
-    fn begins_in(&self) -> BlockAt {
+    fn begins_in(&self, weave: Weave) -> BlockAt {
         let begins = self.leans.first().copied().unwrap_or(self.side);
 
-        block_of(ends_within(begins)[0])
+        block_of(weave, ends_within(begins)[0])
     }
 
-    fn passes(&self) -> BTreeSet<BlockAt> {
+    fn passes(&self, weave: Weave) -> BTreeSet<BlockAt> {
         if self.leans.is_empty() {
-            blocks_passed(self.side).collect()
+            blocks_passed(weave, self.side).collect()
         } else {
-            self.leans.iter().copied().flat_map(blocks_passed).collect()
+            self.leans
+                .iter()
+                .flat_map(|lean| blocks_passed(weave, *lean))
+                .collect()
         }
     }
 
@@ -205,8 +211,11 @@ fn told_apart(kind: Kind, side: Side) -> (Kind, [Corner; 2]) {
 }
 
 impl Runs {
-    pub fn of(edges: &[Edges]) -> Self {
-        let mut runs = Self::default();
+    pub fn of(weave: Weave, edges: &[Edges]) -> Self {
+        let mut runs = Self {
+            weave,
+            ..Self::default()
+        };
 
         for (kind, side) in edges.iter().flat_map(each_of) {
             runs.adds(kind, side);
@@ -218,7 +227,7 @@ impl Runs {
     }
 
     fn marks(&mut self, run: &Run, comes: bool) {
-        self.changed.insert(run.begins_in());
+        self.changed.insert(run.begins_in(self.weave));
 
         for end in run.ends() {
             *self.ends_changed.entry(end).or_default() += if comes { 1 } else { -1 };
@@ -237,7 +246,7 @@ impl Runs {
             self.at_corners.entry(corner).or_default().push(at);
         }
 
-        for block in run.passes() {
+        for block in run.passes(self.weave) {
             self.in_blocks.entry(block).or_default().push(at);
         }
 
@@ -259,7 +268,7 @@ impl Runs {
             }
         }
 
-        for block in run.passes() {
+        for block in run.passes(self.weave) {
             if let Some(there) = self.in_blocks.get_mut(&block) {
                 there.retain(|other| *other != at);
 
@@ -303,7 +312,7 @@ impl Runs {
     }
 
     fn cuts(&mut self, kind: Kind, side: Side) {
-        let block = block_of(ends_within(side)[0]);
+        let block = block_of(self.weave, ends_within(side)[0]);
         let holds = self.found(self.in_blocks.get(&block), |run| run.holds(kind, side));
 
         if let Some(run) = holds.and_then(|run| self.lets_go_of(run)) {
@@ -340,7 +349,9 @@ impl Runs {
         for (end, _) in self.ends_changed.drain().filter(|(_, more)| *more != 0) {
             let there = self.at_corners.get(&end.at).into_iter().flatten();
 
-            changed.extend(there.filter_map(|at| Some(self.runs[*at].as_ref()?.begins_in())));
+            changed.extend(
+                there.filter_map(|at| Some(self.runs[*at].as_ref()?.begins_in(self.weave))),
+            );
         }
 
         changed
@@ -379,14 +390,14 @@ impl Runs {
         }
     }
 
-    pub fn begun_in(&self, block: BlockAt, metres: f64) -> Begun {
+    pub fn begun_in(&self, block: BlockAt, laid: impl Fn(DVec2) -> DVec2) -> Begun {
         let mut runs: Vec<&Run> = self
             .in_blocks
             .get(&block)
             .into_iter()
             .flatten()
             .filter_map(|at| self.runs[*at].as_ref())
-            .filter(|run| run.begins_in() == block)
+            .filter(|run| run.begins_in(self.weave) == block)
             .collect();
 
         runs.sort_by_key(|run| told_apart(run.kind, run.side));
@@ -406,14 +417,14 @@ impl Runs {
             begun.sides.push(felt);
 
             for (end, felt) in run.side.into_iter().zip(felt) {
-                let others = self
-                    .at_corner(corner_at(end))
-                    .filter(|other| other.kind != Kind::Platform && other.begins_in() != block);
+                let others = self.at_corner(corner_at(end)).filter(|other| {
+                    other.kind != Kind::Platform && other.begins_in(self.weave) != block
+                });
 
                 for other in others {
                     let side = self.as_it_is_felt(other);
                     let [from_there, to_there] = side.map(|end| corner_at(end) == corner_at(felt));
-                    let in_metres = side.map(|end| end * metres);
+                    let in_metres = side.map(&laid);
                     let told = told_apart(other.kind, side);
 
                     if from_there {
@@ -432,6 +443,10 @@ impl Runs {
     }
 
     pub fn blocks(&self) -> BTreeSet<BlockAt> {
-        self.runs.iter().flatten().map(Run::begins_in).collect()
+        self.runs
+            .iter()
+            .flatten()
+            .map(|run| run.begins_in(self.weave))
+            .collect()
     }
 }

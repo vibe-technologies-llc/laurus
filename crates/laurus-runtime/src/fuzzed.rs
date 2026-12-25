@@ -1165,7 +1165,13 @@ fn what_a_host_tells_in_any_bytes_is_followed_or_refused() {
     );
 
     let wall = Id::new("wall").expect("an id");
-    let mut tiled = Written::default().with(&Tilemap::default());
+    let mut tiled = Written::default().with(&Tilemap {
+        grid: "hexagons-flat".to_owned(),
+        pixels_high: Some(48),
+        metres_high: Some(0.75),
+        kinds: "grass counted-sides 0".to_owned(),
+        ..Tilemap::default()
+    });
 
     tiled.lay(
         Tilemap::NAME,

@@ -461,7 +461,7 @@ fn paint(
         painter.rect_filled(rect, 0.0, fill);
         painter.image(
             set.texture.id(),
-            rect.shrink(inset),
+            set.fitted(rect.shrink(inset)),
             uv,
             egui::Color32::WHITE,
         );

@@ -19,7 +19,7 @@ use crate::{
     moment::of_every,
     part::{Part, Wrong},
     parts::{
-        Block, Clouds, Decal, Effect, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden,
+        Among, Block, Clouds, Decal, Effect, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden,
         KnownAs, Lamp, Model, Moulding, Murk, Parallax, Particles, Place, Point, Profile, Region,
         Resting, River, Road, Row, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View,
         Water, Wind,
@@ -323,6 +323,7 @@ impl Default for Registry {
             .with::<Flipbook>()
             .with::<FlatShape>()
             .with::<Tilemap>()
+            .with::<Among>()
     }
 }
 

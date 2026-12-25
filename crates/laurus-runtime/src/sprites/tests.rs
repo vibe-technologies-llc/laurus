@@ -131,7 +131,7 @@ fn a_turned_tilemap_is_seen_in_its_own_grid() {
 #[test]
 fn a_chunk_is_two_triangles_a_tile_and_says_which_tiles_its_set_lacks() {
     let tiles = Tiles::read("0 1 .\n. 9 3\n").expect("a grid");
-    let tileset = Tileset::smooth(64, 32, 16);
+    let tileset = Tileset::smooth(64, 32, [16; 2]);
 
     let chunk = cut(&tiles, 2.0, tileset, [0, 0], Some).expect("a chunk");
     let none = cut(&tiles, 2.0, tileset, [1, 0], Some);
@@ -257,8 +257,13 @@ fn a_tileset_read_nearest_keeps_only_the_levels_whose_texels_never_cross_a_tile(
 #[test]
 fn a_tile_read_nearest_is_inset_by_a_share_of_its_coarsest_texel_and_never_reaches_its_neighbour() {
     let tiles = Tiles::read("0 1\n2 3\n").expect("a grid");
-    let smooth = Tileset::smooth(32, 32, 16);
-    let nearest = Tileset::nearest(32, 32, 16, levels_keeping_tiles_apart([16; 2], [32, 32], 6));
+    let smooth = Tileset::smooth(32, 32, [16; 2]);
+    let nearest = Tileset::nearest(
+        32,
+        32,
+        [16; 2],
+        levels_keeping_tiles_apart([16; 2], [32, 32], 6),
+    );
 
     let reads = |tileset: Tileset| {
         let chunk = cut(&tiles, 1.0, tileset, [0, 0], Some).expect("a chunk");
@@ -589,7 +594,7 @@ fn what_each_tile_reads(cut: &Cut) -> Vec<Vec2> {
 fn a_tile_that_turns_is_cut_apart_from_those_that_keep_still_and_begins_from_its_own_place() {
     let tiles = Tiles::read("0 5 4\n6 1 9\n").expect("a grid");
     let cycles = Cycles::read("4-6 2\n9 10 1").expect("cycles");
-    let tileset = Tileset::nearest(64, 64, 16, 1);
+    let tileset = Tileset::nearest(64, 64, [16; 2], 1);
 
     let still = cut(&tiles, 1.0, tileset, [0, 0], keeps_still(&cycles)).expect("two tiles");
     let (number, water) = cycles.iter().enumerate().next().expect("a cycle");
@@ -640,7 +645,10 @@ fn corners_of(chunk: &Cut) -> Vec<laurus_core::Corner> {
 
 #[test]
 fn a_turned_or_mirrored_tile_reads_its_picture_so_and_lights_its_relief_the_same_way() {
-    for tileset in [Tileset::smooth(64, 32, 16), Tileset::nearest(64, 32, 16, 3)] {
+    for tileset in [
+        Tileset::smooth(64, 32, [16; 2]),
+        Tileset::nearest(64, 32, [16; 2], 3),
+    ] {
         let upright = cut(&a_map(1, 1), 1.0, tileset, [0, 0], Some).expect("a chunk");
         let upright = corners_of(&upright);
         let [from, to] = [upright[0].at, upright[2].at];

@@ -1,5 +1,5 @@
 use egui::{Color32, Image, Pos2, Rect, RichText, TextEdit, Ui, load::SizedTexture, pos2, vec2};
-use laurus_scene::{Error as Unread, Feels, Kinds, LaidOut, Layout, Sides, Tile};
+use laurus_scene::{Error as Unread, Feels, Kinds, LaidOut, Layout, Sides, Tile, Weave};
 
 use super::{
     Asked, Set,
@@ -64,11 +64,12 @@ fn unused_among(kinds: &Kinds) -> String {
 fn picture_of(set: &Set, tile: u32) -> Image<'static> {
     let [column, row] = [tile % set.columns, tile / set.columns];
 
-    Image::new(SizedTexture::new(
-        set.texture.id(),
+    let shown = set.fitted(Rect::from_min_size(
+        Pos2::ZERO,
         vec2(look::ICON, look::ICON),
-    ))
-    .uv(Rect::from_min_size(
+    ));
+
+    Image::new(SizedTexture::new(set.texture.id(), shown.size())).uv(Rect::from_min_size(
         pos2(column as f32 * set.tile.x, row as f32 * set.tile.y),
         set.tile,
     ))
@@ -143,7 +144,7 @@ fn adds(ui: &mut Ui, tiling: &mut Tiling, kinds: &Kinds, set: &Set) -> Option<As
             RichText::new(format!("Laid out in the set from tile {first}")).color(look::QUIET),
         );
 
-        for layout in Layout::ALL {
+        for layout in Layout::every_one_of(kinds.weave()) {
             if ui.button(layout.said()).clicked() {
                 adds(
                     tiling,
@@ -304,10 +305,12 @@ fn meant_at(tile: Rect, at: Pos2) -> Meant {
     }
 }
 
-fn sides_meant(away: [i64; 2]) -> Sides {
-    Sides::toward(away)
-        .with(Sides::toward([away[0], 0]))
-        .with(Sides::toward([0, away[1]]))
+fn sides_meant(weave: Weave, side: Sides) -> Sides {
+    if weave.is_of_hexagons() {
+        side
+    } else {
+        side.with_the_edges_of_its_corners()
+    }
 }
 
 fn marked(
@@ -316,6 +319,7 @@ fn marked(
     (tile, meant): (u32, Meant),
     sets: bool,
 ) -> Result<Kinds, Unread> {
+    let side_toward = |away| kinds.weave().side_shown_toward(away);
     let now = kinds.at(kind).and_then(|kind| kind.sides_of(tile));
     let is_of_it = kinds.at(kind).is_some_and(|kind| kind.holds(tile));
 
@@ -324,19 +328,24 @@ fn marked(
         (Meant::TheTile, true) => kinds.marks(kind, tile, Some(Sides::ALONE)),
         (Meant::TheTile, false) => kinds.lets_go_of(kind, tile),
 
-        (Meant::Side { away }, true) => kinds.marks(
-            kind,
-            tile,
-            Some(now.unwrap_or(Sides::ALONE).with(sides_meant(away))),
-        ),
+        (Meant::Side { away }, true) => match side_toward(away) {
+            Some(side) => kinds.marks(
+                kind,
+                tile,
+                Some(
+                    now.unwrap_or(Sides::ALONE)
+                        .with(sides_meant(kinds.weave(), side)),
+                ),
+            ),
+            None => Ok(kinds.clone()),
+        },
 
         (Meant::Side { .. }, false) if !is_of_it => Ok(kinds.clone()),
 
-        (Meant::Side { away }, false) => kinds.marks(
-            kind,
-            tile,
-            Some(now.unwrap_or(Sides::ALONE).without(Sides::toward(away))),
-        ),
+        (Meant::Side { away }, false) => match side_toward(away) {
+            Some(side) => kinds.marks(kind, tile, Some(now.unwrap_or(Sides::ALONE).without(side))),
+            None => Ok(kinds.clone()),
+        },
     }
 }
 
@@ -349,7 +358,8 @@ fn is_marked(kinds: &Kinds, kind: usize, tile: u32, meant: Meant) -> bool {
         Meant::TheTile => kind.holds(tile),
         Meant::Side { away } => kind
             .sides_of(tile)
-            .is_some_and(|sides| sides.has(Sides::toward(away))),
+            .zip(kinds.weave().side_shown_toward(away))
+            .is_some_and(|(sides, side)| sides.has(side)),
     }
 }
 
@@ -367,6 +377,42 @@ const fn side_of([across, down]: [i64; 2]) -> &'static str {
     }
 }
 
+const fn side_of_a_diamond([across, down]: [i64; 2]) -> &'static str {
+    match (across, down) {
+        (-1, -1) => "its upper left side",
+        (0, -1) => "its top corner",
+        (1, -1) => "its upper right side",
+        (-1, 0) => "its left corner",
+        (1, 0) => "its right corner",
+        (-1, 1) => "its lower left side",
+        (0, 1) => "its bottom corner",
+        (1, 1) => "its lower right side",
+        _ => "its middle",
+    }
+}
+
+const fn side_of_a_hexagon([across, down]: [i64; 2]) -> &'static str {
+    match (across, down) {
+        (-1, -1) => "its upper left side",
+        (0, -1) => "its top side",
+        (1, -1) => "its upper right side",
+        (-1, 0) => "its left side",
+        (1, 0) => "its right side",
+        (-1, 1) => "its lower left side",
+        (0, 1) => "its bottom side",
+        (1, 1) => "its lower right side",
+        _ => "its middle",
+    }
+}
+
+fn side_named(weave: Weave, away: [i64; 2]) -> &'static str {
+    match weave {
+        Weave::Square => side_of(away),
+        Weave::Isometric => side_of_a_diamond(away),
+        Weave::Hexagons | Weave::HexagonsFlat => side_of_a_hexagon(away),
+    }
+}
+
 pub fn said(kinds: &Kinds, kind: usize, tile: u32, stood: Option<Standing>) -> String {
     let named = kinds.at(kind).map(|kind| kind.name()).unwrap_or_default();
     let is_of_it = is_marked(kinds, kind, tile, Meant::TheTile);
@@ -380,8 +426,12 @@ pub fn said(kinds: &Kinds, kind: usize, tile: u32, stood: Option<Standing>) -> S
     match stood.map(Standing::away) {
         None | Some([0, 0]) => whole,
 
+        Some(away) if kinds.weave().side_shown_toward(away).is_none() => {
+            format!("{whole}, no side there")
+        }
+
         Some(away) => {
-            let side = side_of(away);
+            let side = side_named(kinds.weave(), away);
             let joins = if is_marked(kinds, kind, tile, Meant::Side { away }) {
                 "joins"
             } else {

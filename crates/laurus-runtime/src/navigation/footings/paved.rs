@@ -3,9 +3,9 @@ use std::{
     sync::Arc,
 };
 
-use glam::{DMat3, DVec3};
+use glam::{DMat3, DVec2, DVec3};
 use laurus_navigation::Seen;
-use laurus_scene::{Feel, Feels, Kinds, Standing, Tilemap, Tiles};
+use laurus_scene::{Feel, Feels, Kinds, Lattice, Standing, Tilemap, Tiles};
 
 use super::patches::Patches;
 
@@ -16,6 +16,7 @@ pub struct Paved {
     written: Tilemap,
     standing: Standing,
     is_solid: bool,
+    lattice: Lattice,
     kinds: Arc<Kinds>,
     feels: Arc<Feels>,
     tiles: Tiles,
@@ -27,6 +28,8 @@ fn written_as_before(one: &Tilemap, other: &Tilemap) -> bool {
     one.kinds == other.kinds
         && one.feels == other.feels
         && one.metres == other.metres
+        && one.grid == other.grid
+        && one.metres_high == other.metres_high
         && one.layer == other.layer
 }
 
@@ -75,6 +78,7 @@ impl Paved {
                     written: tilemap.clone(),
                     standing: *standing,
                     is_solid,
+                    lattice: Lattice::of(tilemap),
                     kinds: Arc::new(read_or_none(Kinds::of(tilemap))),
                     feels: Arc::new(read_or_none(Feels::of(tilemap))),
                     tiles: read_or_none(Tiles::of(tilemap)),
@@ -118,11 +122,21 @@ impl Paved {
         self.kinds.iter().map(|kind| kind.name())
     }
 
-    fn cell_of(&self, place: DVec3) -> [f64; 2] {
+    fn within(&self, place: DVec3) -> DVec2 {
         let within = self.back * (place.with_z(self.standing.at.z) - self.standing.at);
         let metres = f64::from(self.written.metres).max(f64::MIN_POSITIVE);
 
-        [within.x / metres, -within.y / metres].map(f64::floor)
+        within.truncate() / metres
+    }
+
+    fn cell_of(&self, place: DVec3) -> [f64; 2] {
+        let within = self.within(place);
+
+        if self.lattice.weave().is_square() {
+            [within.x, -within.y].map(f64::floor)
+        } else {
+            self.lattice.cell_at(within).map(|along| along as f64)
+        }
     }
 
     fn cells_between(&self, seen: Seen, least: DVec3, most: DVec3) -> Option<[[u32; 2]; 2]> {
@@ -136,8 +150,13 @@ impl Paved {
                 [least.x, most.z],
             ],
         }
-        .map(|[x, z]| self.cell_of(seen.stood_up(DVec3::new(x, 0.0, z))));
+        .map(|[x, z]| seen.stood_up(DVec3::new(x, 0.0, z)));
 
+        if !self.lattice.weave().is_square() {
+            return self.cells_of_no_squares_between(corners);
+        }
+
+        let corners = corners.map(|corner| self.cell_of(corner));
         let reach = |axis: usize| {
             let along = corners.iter().map(|corner| corner[axis]);
 
@@ -154,6 +173,19 @@ impl Paved {
         Some([[left, top], [right, foot]])
     }
 
+    fn cells_of_no_squares_between(&self, corners: [DVec3; 4]) -> Option<[[u32; 2]; 2]> {
+        let corners = corners.map(|corner| self.within(corner));
+        let [from, to] = self.lattice.cells_within([
+            corners.into_iter().fold(DVec2::INFINITY, DVec2::min),
+            corners.into_iter().fold(DVec2::NEG_INFINITY, DVec2::max),
+        ]);
+
+        let held = |axis: usize| self.held(axis, [from[axis] as f64, to[axis] as f64]);
+        let ([left, right], [top, foot]) = (held(0)?, held(1)?);
+
+        Some([[left, top], [right, foot]])
+    }
+
     fn held(&self, axis: usize, [low, high]: [f64; 2]) -> Option<[u32; 2]> {
         let many = [self.tiles.wide(), self.tiles.high()][axis] as f64;
 
@@ -161,7 +193,8 @@ impl Paved {
     }
 
     fn columns_between(&self, least: DVec3, most: DVec3) -> Option<[[u32; 2]; 2]> {
-        let is_upright = self.back.x_axis.y.abs() < f64::EPSILON;
+        let is_upright =
+            self.lattice.weave().is_square() && self.back.x_axis.y.abs() < f64::EPSILON;
         let reach = if is_upright {
             let ends = [least.x, most.x].map(|x| self.cell_of(self.standing.at.with_x(x))[0]);
 
@@ -217,3 +250,6 @@ impl Paved {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

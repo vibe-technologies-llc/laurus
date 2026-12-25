@@ -2,12 +2,14 @@ mod facing;
 mod flipbooks;
 mod followed;
 mod painting;
+mod ranks;
 mod sheet;
 mod tags;
 #[cfg(test)]
 mod tests;
 mod tiled;
 mod wearers;
+mod woven;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -19,7 +21,7 @@ use std::{
 };
 
 use bevy_ecs::{
-    entity::Entity,
+    entity::{Entity, EntityHashMap},
     query::{With, Without},
     world::World as Entities,
 };
@@ -34,7 +36,9 @@ use laurus_render::{
     ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
     Stillness, Texels, TextureId, Textured, World,
 };
-use laurus_scene::{Cycles, Feels, Kinds, Sprite, Standing, Tilemap, Tiles};
+use laurus_scene::{
+    Among, Cycles, Feels, Id, Kinds, Known, Lattice, Sprite, Standing, Tilemap, Tiles, Weave,
+};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -58,11 +62,13 @@ use crate::{
     roots::Roots,
     sprites::{
         facing::Facing,
+        ranks::Ranks,
         sheet::{InFrames, Sheet},
         tiled::{
             Chunks, ReadAcross, Tileset, Windows, chunk_at, cut, keeps_still,
             levels_keeping_tiles_apart, quad, texels_inset, tiles_in, turned, two_triangles,
         },
+        woven::Woven,
     },
     watch::{Eye, Watcher},
 };
@@ -122,7 +128,7 @@ pub struct PictureCut {
 #[derive(Clone, Copy, Debug)]
 enum Apart {
     Whole,
-    Squares(u32),
+    Tiles([u32; 2]),
     Frames(Sheet),
 }
 
@@ -153,16 +159,22 @@ enum Laying {
     Otherwise,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy)]
+struct Mesh {
+    mesh: MeshId,
+    first: u32,
+}
+
 struct Chunk {
-    still: Option<MeshId>,
-    turning: Vec<(usize, Vec<Option<MeshId>>)>,
+    rank: Option<i64>,
+    still: Option<Mesh>,
+    turning: Vec<(usize, Vec<Option<Mesh>>)>,
 }
 
 struct Held {
     window: Windows,
     parcel: ParcelId,
-    chunks: BTreeMap<[u32; 2], Chunk>,
+    chunks: BTreeMap<[u32; 2], Vec<Chunk>>,
 }
 
 struct Map {
@@ -172,6 +184,8 @@ struct Map {
 
 struct Tiled {
     asked: Tilemap,
+    woven: Option<Woven>,
+    ranks: Ranks,
     map: Option<Arc<Map>>,
     held: Option<Held>,
     coming: bool,
@@ -216,8 +230,9 @@ enum Brought {
         has: [bool; 3],
     },
     Chunks {
-        chunks: BTreeMap<[u32; 2], Chunk>,
+        chunks: BTreeMap<[u32; 2], Vec<Chunk>>,
         past_the_set: BTreeSet<u32>,
+        turned_in_vain: BTreeSet<u32>,
         parcel: Parcel,
     },
 }
@@ -241,6 +256,8 @@ pub struct Sprites {
     seen: Vec<Seen>,
     missing: BTreeSet<String>,
     unknown_slices: BTreeSet<(String, String)>,
+    said: BTreeSet<String>,
+    among: EntityHashMap<f64>,
     written_again: Receiver<String>,
     wanted: Wanted,
 }
@@ -415,11 +432,11 @@ const fn cells_of_a_sheet(nearest: bool, sheet: Sheet) -> Cells {
     }
 }
 
-const fn cells_of_a_tileset(tilemap: &Tilemap) -> Cells {
+fn cells_of_a_tileset(tilemap: &Tilemap) -> Cells {
     if tilemap.nearest {
         Cells::Adjoining([1, 1])
     } else {
-        Cells::Squares(tilemap.pixels)
+        Cells::Tiles(Lattice::of(tilemap).pixels_of_a_picture(tilemap))
     }
 }
 
@@ -455,7 +472,7 @@ fn levels_put_up(texture: &Texture, apart: Apart) -> usize {
 
     match apart {
         Apart::Whole => levels,
-        Apart::Squares(pixels) => levels_keeping_tiles_apart([pixels; 2], size, levels),
+        Apart::Tiles(pixels) => levels_keeping_tiles_apart(pixels, size, levels),
 
         Apart::Frames(sheet) => sheet
             .frame(size)
@@ -979,8 +996,9 @@ impl Dresser {
         window: &Windows,
         mut loader: Loader,
     ) -> laurus_render::Result<Brought> {
+        let pixels = Lattice::of(asked).pixels_of_a_picture(asked);
         let apart = if asked.nearest {
-            Apart::Squares(asked.pixels)
+            Apart::Tiles(pixels)
         } else {
             Apart::Whole
         };
@@ -995,67 +1013,102 @@ impl Dresser {
             &Dress::of_a_tilemap(asked),
             (apart, cells_of_a_tileset(asked), None),
         )?;
+
         let [wide, high] = tileset
             .as_ref()
-            .map_or([asked.pixels; 2], |texture| [texture.width, texture.height]);
+            .map_or(pixels, |texture| [texture.width, texture.height]);
 
         let tileset = if let Some(laid) = laid {
             Tileset::Laid(laid)
         } else if tileset.is_some() && asked.nearest {
-            Tileset::nearest(wide, high, asked.pixels, levels)
+            Tileset::nearest(wide, high, pixels, levels)
         } else {
-            Tileset::smooth(wide, high, asked.pixels)
+            Tileset::smooth(wide, high, pixels)
         };
 
+        let woven = Woven::of(asked);
         let mut chunks = BTreeMap::new();
         let mut past_the_set = BTreeSet::new();
+        let mut turned_in_vain = BTreeSet::new();
 
         for chunk in window.each() {
-            let mut mesh = |shown: &dyn Fn(u32) -> Option<u32>| {
-                let Some(cut) = cut(tiles, asked.metres, tileset, chunk, shown) else {
-                    return Ok(None);
-                };
-
-                past_the_set.extend(cut.past_the_set.iter().copied());
-
-                loader
-                    .mesh(&Shape {
-                        grid: cut.grid,
-                        corners: &cut.corners,
-                        indices: &cut.indices,
-                        material,
-                        holds: &[],
-                        besides: Besides::NOTHING,
-                        morphs: &[],
-                    })
-                    .map(Some)
-            };
-
-            let still = mesh(&keeps_still(cycles))?;
+            let ranks = woven.map_or_else(
+                || vec![None],
+                |woven| woven.ranks_of(tiles, chunk).into_iter().map(Some).collect(),
+            );
             let turn_here: BTreeSet<usize> = tiles_in(tiles, chunk)
                 .filter_map(|(_, tile)| cycles.whose(tile.number()))
                 .map(|(cycle, _)| cycle)
                 .collect();
-            let turning = cycles
-                .iter()
-                .enumerate()
-                .filter(|(number, _)| turn_here.contains(number))
-                .map(|(number, cycle)| {
-                    (0..cycle.frames())
-                        .map(|by| mesh(&turned(cycles, (number, cycle), by)))
-                        .collect::<laurus_render::Result<_>>()
-                        .map(|frames| (number, frames))
-                })
-                .collect::<laurus_render::Result<Vec<_>>>()?;
 
-            if still.is_some() || !turning.is_empty() {
-                chunks.insert(chunk, Chunk { still, turning });
+            if let Some(woven) = woven {
+                turned_in_vain.extend(
+                    tiles_in(tiles, chunk)
+                        .filter(|(_, tile)| woven.lies_in_vain(tile.lie()))
+                        .map(|(_, tile)| tile.number()),
+                );
+            }
+
+            let mut of_the_chunk = Vec::new();
+
+            for rank in ranks {
+                let mut mesh = |whose: Option<usize>, shown: &dyn Fn(u32) -> Option<u32>| {
+                    let cut = match woven.zip(rank.as_ref()) {
+                        Some((woven, rank)) => woven.cut(rank, tileset, shown),
+                        None => cut(tiles, asked.metres, tileset, chunk, shown),
+                    };
+                    let Some(cut) = cut else {
+                        return Ok(None);
+                    };
+                    let is_one = |tile| cycles.whose(tile).map(|(cycle, _)| cycle) == whose;
+                    let first = rank.as_ref().map_or(0, |rank| rank.first_of(is_one));
+
+                    past_the_set.extend(cut.past_the_set.iter().copied());
+
+                    loader
+                        .mesh(&Shape {
+                            grid: cut.grid,
+                            corners: &cut.corners,
+                            indices: &cut.indices,
+                            material,
+                            holds: &[],
+                            besides: Besides::NOTHING,
+                            morphs: &[],
+                        })
+                        .map(|mesh| Some(Mesh { mesh, first }))
+                };
+
+                let still = mesh(None, &keeps_still(cycles))?;
+                let turning = cycles
+                    .iter()
+                    .enumerate()
+                    .filter(|(number, _)| turn_here.contains(number))
+                    .map(|(number, cycle)| {
+                        (0..cycle.frames())
+                            .map(|by| mesh(Some(number), &turned(cycles, (number, cycle), by)))
+                            .collect::<laurus_render::Result<_>>()
+                            .map(|frames| (number, frames))
+                    })
+                    .collect::<laurus_render::Result<Vec<_>>>()?;
+
+                if still.is_some() || !turning.is_empty() {
+                    of_the_chunk.push(Chunk {
+                        rank: rank.and_then(|rank| rank.rank),
+                        still,
+                        turning,
+                    });
+                }
+            }
+
+            if !of_the_chunk.is_empty() {
+                chunks.insert(chunk, of_the_chunk);
             }
         }
 
         Ok(Brought::Chunks {
             chunks,
             past_the_set,
+            turned_in_vain,
             parcel: loader.parcel()?,
         })
     }
@@ -1157,6 +1210,8 @@ impl Tiled {
 
         Self {
             asked: asked.clone(),
+            woven: Woven::of(asked),
+            ranks: Ranks::default(),
             map: tiles.map(|tiles| Arc::new(Map { tiles, cycles })),
             held: None,
             coming: false,
@@ -1190,6 +1245,7 @@ impl Tiled {
 
         if is_still_shown || before.held.is_none() {
             return Self {
+                ranks: before.ranks,
                 held: before.held,
                 coming: before.coming,
                 shown_until_held: before.shown_until_held,
@@ -1202,6 +1258,7 @@ impl Tiled {
         }
 
         Self {
+            ranks: before.ranks,
             coming: before.coming,
             shown_until_held: Some(Box::new(before)),
             ..self
@@ -1217,6 +1274,8 @@ impl Tiled {
             self.forgets_what_was_shown(world);
             self.shown_until_held = Some(Box::new(Self {
                 asked: asked.clone(),
+                woven: Woven::of(asked),
+                ranks: self.ranks,
                 map: Some(Arc::clone(map)),
                 held: Some(held),
                 coming: false,
@@ -1236,6 +1295,10 @@ impl Tiled {
         let tiles = &self.map.as_ref()?.tiles;
         let metres = self.asked.metres;
 
+        if let Some(woven) = &self.woven {
+            return Some(woven.reach(tiles));
+        }
+
         Some([
             Vec3::new(0.0, -(tiles.high() as f32) * metres, 0.0),
             Vec3::new(tiles.wide() as f32 * metres, 0.0, 0.0),
@@ -1254,14 +1317,48 @@ impl Tiled {
         seen.iter()
             .flat_map(|seen| standing.iter().map(move |standing| (seen, standing)))
             .map(|(seen, standing)| {
-                Chunks::seen_in(
-                    &map.tiles,
-                    self.asked.metres,
-                    standing,
-                    &seen.grown_by(beyond),
-                )
+                let seen = seen.grown_by(beyond);
+
+                match &self.woven {
+                    Some(woven) => woven.seen_in(&map.tiles, standing, &seen),
+                    None => Chunks::seen_in(&map.tiles, self.asked.metres, standing, &seen),
+                }
             })
             .collect()
+    }
+
+    fn ranks_what_is_seen(&mut self, standing: &[Standing], seen: &[Seen]) {
+        if let Some(woven) = self.woven.filter(Woven::rises) {
+            let windows: Vec<[i64; 2]> = seen
+                .iter()
+                .flat_map(|seen| {
+                    standing
+                        .iter()
+                        .map(move |standing| woven.ranks_seen_in(standing, seen))
+                })
+                .collect();
+
+            self.ranks = self.ranks.seen_in(&windows);
+        }
+
+        if let Some(before) = &mut self.shown_until_held {
+            before.ranks_what_is_seen(standing, seen);
+        }
+    }
+
+    fn nearer_by(&self, rank: Option<i64>) -> f64 {
+        rank.map_or(0.0, |rank| self.ranks.nearer_by(rank))
+    }
+
+    fn among_it(&self, standing: &Standing, at: DVec3) -> f64 {
+        let nearer_by = self
+            .woven
+            .filter(Woven::rises)
+            .map_or(METRES_A_LAYER / 2.0, |woven| {
+                self.ranks.nearer_by_among(woven.rank_at(standing, at))
+            });
+
+        layered(standing.at, self.asked.layer).z + nearer_by
     }
 
     fn is_held(&mut self, held: Held, world: &mut World) {
@@ -1312,6 +1409,8 @@ impl Sprites {
             seen: Vec::new(),
             missing: BTreeSet::new(),
             unknown_slices: BTreeSet::new(),
+            said: BTreeSet::new(),
+            among: EntityHashMap::default(),
             written_again,
             wanted,
         }
@@ -1515,12 +1614,29 @@ impl Sprites {
         }
 
         let mut needs = Vec::new();
+        let mut makes_no_sense = Vec::new();
 
         for (entity, (tilemap, standing)) in &asked {
             let tiled = match self.tilemaps.remove(entity) {
                 Some(before) if before.asked == *tilemap => before,
-                Some(before) => Tiled::of(tilemap).after(before, world),
-                None => Tiled::of(tilemap),
+
+                before => {
+                    let is_said_already = before.as_ref().is_some_and(|before| {
+                        before.asked.grid == tilemap.grid && before.asked.kinds == tilemap.kinds
+                    });
+
+                    if !is_said_already {
+                        makes_no_sense.extend(Weave::of(tilemap).err());
+                        makes_no_sense.extend(Kinds::of(tilemap).err());
+                    }
+
+                    let tiled = Tiled::of(tilemap);
+
+                    match before {
+                        Some(before) => tiled.after(before, world),
+                        None => tiled,
+                    }
+                }
             };
             let tiled = self.tilemaps.entry(*entity).or_insert(tiled);
 
@@ -1529,18 +1645,18 @@ impl Sprites {
 
                 continue;
             };
-            let stands_again = |beyond: f64| -> Vec<Standing> {
+            let stands_again = |tiled: &Tiled, beyond: f64| -> Vec<Standing> {
                 entities
                     .resource::<Layers>()
                     .again(*entity, standing, || tiled.reach(), beyond)
                     .map(|again| again.of(standing))
                     .collect()
             };
-            let wanted = tiled.window(
-                &stands_again(PLACED_BEYOND_THE_EDGES),
-                &self.seen,
-                PLACED_BEYOND_THE_EDGES,
-            );
+            let placed = stands_again(tiled, PLACED_BEYOND_THE_EDGES);
+            let wanted = tiled.window(&placed, &self.seen, PLACED_BEYOND_THE_EDGES);
+
+            tiled.ranks_what_is_seen(&placed, &self.seen);
+
             let is_held = tiled
                 .held
                 .as_ref()
@@ -1557,7 +1673,7 @@ impl Sprites {
             }
 
             let window = tiled.window(
-                &stands_again(HELD_BEYOND_THE_EDGES),
+                &stands_again(tiled, HELD_BEYOND_THE_EDGES),
                 &self.seen,
                 HELD_BEYOND_THE_EDGES,
             );
@@ -1571,9 +1687,49 @@ impl Sprites {
             });
         }
 
+        for error in makes_no_sense {
+            self.says_once(&error);
+        }
+
         for need in needs {
             self.sends_for(need, world);
         }
+
+        self.follows_what_stands_among_tiles(entities);
+    }
+
+    fn says_once(&mut self, error: &laurus_scene::Error) {
+        if self.said.insert(error.to_string()) {
+            tracing::warn!(
+                error = error as &dyn std::error::Error,
+                "a tilemap says what makes no sense, so it does without"
+            );
+        }
+    }
+
+    fn follows_what_stands_among_tiles(&mut self, entities: &mut Entities) {
+        let mut standing = entities
+            .query_filtered::<(Entity, &Among, &Standing, Option<&Id>), Without<OutOfSight>>();
+
+        self.among.clear();
+
+        for (entity, among, stands, id) in standing.iter(entities) {
+            let map = Id::new(&among.tilemap)
+                .and_then(|named| entities.get_resource::<Known>()?.found_from(id, &named))
+                .and_then(|map| {
+                    let tiled = self.tilemaps.get(&map)?.shown();
+
+                    Some(tiled.among_it(entities.get::<Standing>(map)?, stands.at))
+                });
+
+            if let Some(nearer) = map {
+                self.among.insert(entity, nearer);
+            }
+        }
+    }
+
+    pub const fn among(&self) -> &EntityHashMap<f64> {
+        &self.among
     }
 
     fn sends_for(&mut self, need: Need, world: &World) {
@@ -1724,6 +1880,7 @@ impl Sprites {
                 Brought::Chunks {
                     chunks,
                     past_the_set,
+                    turned_in_vain,
                     parcel,
                 },
             ) => {
@@ -1737,6 +1894,19 @@ impl Sprites {
                         tileset = asked.tileset,
                         tiles = ?past_the_set,
                         "a tilemap names tiles its tileset does not have; they are left empty"
+                    );
+                }
+
+                if !turned_in_vain.is_empty()
+                    && self
+                        .said
+                        .insert(format!("{} turned on {}", asked.tileset, asked.grid))
+                {
+                    tracing::warn!(
+                        tileset = asked.tileset,
+                        grid = asked.grid,
+                        tiles = ?turned_in_vain,
+                        "only square tiles are turned, so those turned on another grid lie as they are"
                     );
                 }
 
@@ -1899,6 +2069,7 @@ impl Sprites {
 
         seen.into_iter()
             .filter_map(|chunk| held.chunks.get(&chunk).map(|held| (chunk, held)))
+            .flat_map(|(chunk, held)| held.iter().map(move |held| (chunk, held)))
             .flat_map(|(chunk, held)| {
                 let still = held.still.map(|mesh| (0, mesh));
                 let turning = held.turning.iter().filter_map(|(cycle, frames)| {
@@ -1908,22 +2079,26 @@ impl Sprites {
                 still
                     .into_iter()
                     .chain(turning)
-                    .map(move |(layer, mesh)| (chunk, layer, mesh))
+                    .map(move |(layer, mesh)| (chunk, held.rank, layer, mesh))
             })
-            .map(|(chunk, layer, mesh)| {
+            .map(|(chunk, rank, layer, Mesh { mesh, first })| {
                 let [across, down] = chunk;
 
+                let numbered = if rank.is_some() {
+                    first
+                } else {
+                    layer << BITS_OF_WHERE_A_CHUNK_IS | (down * wide + across)
+                };
+                let stands = tiled.woven.as_ref().map_or_else(
+                    || standing.point(chunk_at(tiled.asked.metres, chunk)),
+                    |woven| woven.chunk_stood(standing, chunk),
+                );
+
                 Placing {
-                    whose: whose(
-                        entity,
-                        layer << BITS_OF_WHERE_A_CHUNK_IS | (down * wide + across),
-                    ),
+                    whose: whose(entity, numbered),
                     mesh,
                     turned: standing.turned,
-                    at: layered(
-                        standing.point(chunk_at(tiled.asked.metres, chunk)),
-                        tiled.asked.layer,
-                    ),
+                    at: layered(stands, tiled.asked.layer) + DVec3::Z * tiled.nearer_by(rank),
                     pose: None,
                     stillness: Stillness::Moves,
                 }

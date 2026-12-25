@@ -60,6 +60,11 @@ pub const SAMPLES: &[Sample] = &[
         "A 2D world of sprites and tiles, lit as any other and full of things to use",
     ),
     Sample::of(
+        "court",
+        "The court",
+        "Isometric tiles, with walls a gardener goes behind and before",
+    ),
+    Sample::of(
         "arrival",
         "The arrival",
         "A cutscene: cameras, lines, a lamp and the sky led along one time",

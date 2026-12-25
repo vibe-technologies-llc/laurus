@@ -84,7 +84,7 @@ fn a_picture_that_fits_already_or_that_is_cut_by_its_texels_keeps_its_name() {
     let library = Library::in_folder(scratch.path("library"));
     let png = scratch.write("rocks.png", &picture(64, 32));
     let sheet = ReadAs {
-        cells: Cells::Squares(8),
+        cells: Cells::Tiles([8; 2]),
         ..Role::Colour.into()
     };
 

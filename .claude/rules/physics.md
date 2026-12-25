@@ -242,6 +242,7 @@ body = {}
 - Broken pieces are solid as silhouettes (`breaking.md`).
 - **Tiles are solid by one outline** (`mesh` beside a `tilemap`, *How tiles feel* in `2d.md`): boxes catch at seams. Tiles only
   seen go in a tilemap without `solid`.
+  - Of any grid: the outline is that of its cells (`Lattice`), merged alike, a hexagon's six sides kept.
   - Kept in 64-tile blocks (`Tiled`, `Paving`; 32 cost twice). **A straight run is never cut at a block border** (`Runs`): fast
     bodies lost speed. Corner-sharing blocks hold a millimetre of each other's (`GoesOn`). A painted map equals a fresh one.
   - Painting wakes only what touches the change (`Sorting::painted`). Resize, metres, feels, `solid`, bearer or over an eighth

@@ -790,6 +790,16 @@ impl Sorting<'_, '_, '_> {
         let body = bearer.and_then(|bearer| Some(self.borne.get(&bearer)?.0));
         let plane = self.physics.plane;
 
+        let made_of = MadeOf::new((solid, is_a_fluid), tilemap, scale, plane, body);
+
+        if made_of.is_a_pool_of_no_squares() && self.physics.told_of_no_pool.insert(entity) {
+            tracing::warn!(
+                %entity,
+                grid = tilemap.grid,
+                "only square tiles hold water or wind, so this map of another grid is none"
+            );
+        }
+
         let Some(paving) = Paving::of(solid, tilemap, f64::from(scale), plane.is_some()) else {
             return;
         };
@@ -799,7 +809,7 @@ impl Sorting<'_, '_, '_> {
         }
 
         let tiled = Tiled::new(
-            MadeOf::new((solid, is_a_fluid), tilemap, scale, plane, body),
+            made_of,
             within,
             paving,
             self.physics.layers.of(&solid.layer, &solid.passes),

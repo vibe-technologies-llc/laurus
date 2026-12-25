@@ -89,6 +89,11 @@ impl Feel {
     }
 
     #[must_use]
+    pub const fn is_for_every_grid(self) -> bool {
+        matches!(self, Self::Open | Self::Whole)
+    }
+
+    #[must_use]
     pub fn as_it_is_felt(self) -> Self {
         match self {
             Self::Slope([0.0, 0.0]) | Self::Ceiling([0.0, 0.0]) => Self::Open,
@@ -195,7 +200,17 @@ impl Feels {
                 continue;
             }
 
+            let word = words[0];
             let (feel, words) = Feel::read(line, &words)?;
+
+            if !kinds.weave().is_square() && !feel.is_for_every_grid() {
+                return Err(Error::FeltBySquaresAlone {
+                    line,
+                    word: word.to_owned(),
+                    grid: kinds.weave().name(),
+                });
+            }
+
             let mut named = Vec::with_capacity(words.len());
 
             for word in words {

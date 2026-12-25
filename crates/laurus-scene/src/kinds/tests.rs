@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use super::{Kinds, LaidOut, Layout, Painted, Sides, may_name_a_kind};
 use crate::{
     error::Error,
+    lattice::Weave,
     parts::Tilemap,
     tiles::{Tile, Tiles},
 };
@@ -82,7 +83,7 @@ fn a_layout_has_one_tile_for_every_way_its_sides_may_join() {
         (Layout::Blob, 47, 12),
         (Layout::CountedBlob, 47, 0),
     ] {
-        let laid = layout.tiles(100, 20);
+        let laid = layout.tiles(Weave::Square, 100, 20);
 
         let tiles: BTreeSet<u32> = laid.iter().map(|(tile, _)| *tile).collect();
         let ways: BTreeSet<Sides> = laid.iter().map(|(_, sides)| *sides).collect();
@@ -108,10 +109,10 @@ fn a_layout_has_one_tile_for_every_way_its_sides_may_join() {
 fn the_layouts_are_those_tilesets_are_drawn_in() {
     let at = |layout: Layout, column: u32, row: u32, across: u32| {
         layout
-            .tiles(0, across)
+            .tiles(Weave::Square, 0, across)
             .into_iter()
             .find(|(tile, _)| *tile == row * across + column)
-            .map(|(_, sides)| sides.to_string())
+            .map(|(_, sides)| sides.written_on(Weave::Square).to_string())
     };
 
     assert_eq!(at(Layout::Edges, 1, 0, 8).as_deref(), Some("e+s"));
@@ -443,4 +444,143 @@ fn a_kind_is_not_given_the_name_a_turned_tile_is_written_as_but_one_in_a_scene_i
             .is_some_and(|kind| kind.is_named_like_a_tile())
     );
     assert_eq!(written.named("12r"), Some(0));
+}
+
+fn on(weave: Weave, text: &str) -> Kinds {
+    Kinds::read_on(weave, text).expect("kinds")
+}
+
+const OF_HEXAGONS: [Weave; 2] = [Weave::Hexagons, Weave::HexagonsFlat];
+
+#[test]
+fn a_layout_of_hexagons_has_one_tile_for_every_way_their_six_sides_may_join() {
+    for (weave, order) in [
+        (Weave::Hexagons, ["ne", "e", "se", "sw", "w", "nw"]),
+        (Weave::HexagonsFlat, ["n", "ne", "se", "s", "sw", "nw"]),
+    ] {
+        let laid = Layout::CountedSides.tiles(weave, 100, 8);
+
+        let tiles: BTreeSet<u32> = laid.iter().map(|(tile, _)| *tile).collect();
+        let ways: BTreeSet<Sides> = laid.iter().map(|(_, sides)| *sides).collect();
+
+        assert_eq!((tiles.len(), ways.len()), (64, 64));
+        assert_eq!(tiles.first().zip(tiles.last()), Some((&100, &163)));
+
+        for (at, side) in order.into_iter().enumerate() {
+            assert!(laid.contains(&(100 + (1 << at), sides(side))), "{side}");
+        }
+
+        assert!(laid.contains(&(163, Sides::every_one_of(weave))));
+    }
+}
+
+#[test]
+fn a_hexagon_joins_those_across_its_sides_whatever_row_it_is_in() {
+    for weave in OF_HEXAGONS {
+        let kinds = on(weave, "grass counted-sides 0\n");
+        let laid = Layout::CountedSides.tiles(weave, 0, 8);
+
+        for middle in [[2, 2], [3, 3], [2, 3], [3, 2]] {
+            for way in 0..64_u32 {
+                let mut tiles = grid(&[". . . . . . "; 6].join("\n"));
+
+                let beside: Vec<[usize; 2]> = weave
+                    .sides()
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, _)| way >> at & 1 == 1)
+                    .map(|(_, side)| {
+                        weave
+                            .beside(middle.map(|at: usize| at as i64), *side)
+                            .map(|at| at as usize)
+                    })
+                    .collect();
+
+                let joined = weave
+                    .sides()
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, _)| way >> at & 1 == 1)
+                    .fold(Sides::ALONE, |all, (_, side)| all.with(*side));
+                let painted: Vec<_> = beside
+                    .iter()
+                    .chain([&middle])
+                    .map(|cell| (*cell, Painted::Kind(GRASS)))
+                    .collect();
+
+                kinds.paints(&mut tiles, &painted);
+
+                let chosen = tiles.at(middle[0], middle[1]).expect("a tile").number();
+
+                assert!(laid.contains(&(chosen, joined)), "{weave:?} {way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn what_is_chosen_for_a_map_of_any_grid_is_the_same_however_it_is_painted() {
+    for weave in Weave::ALL {
+        let kinds = if weave.is_of_hexagons() {
+            on(
+                weave,
+                "grass counted-sides 0 +dirt\ndirt counted-sides 64\n",
+            )
+        } else {
+            on(weave, "grass blob 0 12 +dirt\ndirt blob 48 12\n")
+        };
+        let empty = Tiles::read(&[". . . . . . . "; 7].join("\n")).expect("a grid");
+        let painted: Vec<_> = (0..49)
+            .filter(|at| at % 5 != 3)
+            .map(|at| ([at % 7, at / 7], Painted::Kind(at * 11 % 3 / 2)))
+            .collect();
+
+        let mut at_once = empty.clone();
+        let mut one_by_one = empty.clone();
+        let mut backwards = empty.clone();
+
+        kinds.paints(&mut at_once, &painted);
+
+        for one in &painted {
+            kinds.paints(&mut one_by_one, &[*one]);
+        }
+
+        for one in painted.iter().rev() {
+            kinds.paints(&mut backwards, &[*one]);
+        }
+
+        assert_eq!(at_once.written(), one_by_one.written(), "{weave:?}");
+        assert_eq!(at_once.written(), backwards.written(), "{weave:?}");
+    }
+}
+
+#[test]
+fn a_kind_laid_out_or_marked_for_another_grid_is_refused_by_its_word() {
+    let refused = |weave: Weave, text: &str| Kinds::read_on(weave, text).expect_err("no kinds");
+
+    assert!(matches!(
+        refused(Weave::Hexagons, "grass edges 0 4"),
+        Error::LayoutOfAnotherGrid {
+            line: 1,
+            layout: "edges",
+            grid: "hexagons"
+        }
+    ));
+    assert!(matches!(
+        refused(Weave::Square, "\ngrass counted-sides 0"),
+        Error::LayoutOfAnotherGrid { line: 2, .. }
+    ));
+    assert!(matches!(
+        refused(Weave::Hexagons, "grass 4:n"),
+        Error::NoSideOfTheGrid { line: 1, .. }
+    ));
+    assert!(matches!(
+        refused(Weave::HexagonsFlat, "grass 4:ne+e"),
+        Error::NoSideOfTheGrid { line: 1, .. }
+    ));
+    assert_eq!(
+        on(Weave::Hexagons, "grass 4:ne+e 5:all 6:alone").written(),
+        "grass 4:ne+e 5:all 6:alone\n"
+    );
+    assert!(Kinds::read_on(Weave::Isometric, "grass edges 0 4").is_ok());
 }

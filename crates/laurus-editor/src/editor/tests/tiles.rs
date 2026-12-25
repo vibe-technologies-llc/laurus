@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use egui::{Pos2, Vec2, accesskit::Action};
 use glam::DVec3;
 use laurus_platform::{Button, Event, Key, Modifiers, Press};
-use laurus_scene::{Lie, Part as _, Tile, Tilemap, Tiles};
+use laurus_scene::{Lie, Part as _, Tile, Tilemap, Tiles, Weave};
 
 use super::{CONTROL, Driven, aloud::SHIFT, button, id, key_event, looks::WINDOWS, moved};
 use crate::{
@@ -843,7 +843,7 @@ fn keys_turn_and_mirror_the_tile_in_hand_and_what_is_painted_is_undone_as_one() 
 
 #[test]
 fn a_stamp_of_several_tiles_turns_as_a_whole() {
-    let stamp = Stamp::of_the_set(8, [0, 0], [1, 0]).turned(Turn::Right);
+    let stamp = Stamp::of_the_set(8, [0, 0], [1, 0]).turned(Weave::Square, Turn::Right);
 
     assert_eq!(stamp.size(), [1, 2]);
     assert_eq!(
@@ -851,11 +851,11 @@ fn a_stamp_of_several_tiles_turns_as_a_whole() {
         [0, 1].map(|number| Tile::new(number, Lie::AS_IT_IS.turned_right()))
     );
     assert_eq!(
-        stamp.turned(Turn::Left),
+        stamp.turned(Weave::Square, Turn::Left),
         Stamp::of_the_set(8, [0, 0], [1, 0])
     );
 
-    let mirrored = Stamp::of_the_set(8, [0, 0], [1, 0]).turned(Turn::Mirror);
+    let mirrored = Stamp::of_the_set(8, [0, 0], [1, 0]).turned(Weave::Square, Turn::Mirror);
 
     assert_eq!(
         [mirrored.at([0, 0]), mirrored.at([1, 0])],

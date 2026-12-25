@@ -1,9 +1,12 @@
 use std::iter;
 
 use super::sides::Sides;
+use crate::lattice::Weave;
 
 const EDGES_COUNTED_BY: [&str; 4] = ["n", "w", "e", "s"];
 const BLOB_COUNTED_BY: [&str; 8] = ["nw", "n", "ne", "w", "e", "sw", "s", "se"];
+const SIDES_COUNTED_BY: [&str; 6] = ["ne", "e", "se", "sw", "w", "nw"];
+const SIDES_COUNTED_BY_ON_THEIR_SIDE: [&str; 6] = ["n", "ne", "se", "s", "sw", "nw"];
 const NOT_LAID: u8 = 0xaa;
 const ACROSS_THE_EDGES: u32 = 4;
 const ACROSS_THE_BLOB: u32 = 12;
@@ -20,15 +23,27 @@ pub enum Layout {
     Blob,
     CountedEdges,
     CountedBlob,
+    CountedSides,
 }
 
 impl Layout {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Edges,
         Self::Blob,
         Self::CountedEdges,
         Self::CountedBlob,
+        Self::CountedSides,
     ];
+
+    pub fn every_one_of(weave: Weave) -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .filter(move |layout| layout.is_of(weave))
+    }
+
+    pub const fn is_of(self, weave: Weave) -> bool {
+        matches!(self, Self::CountedSides) == weave.is_of_hexagons()
+    }
 
     pub const fn name(self) -> &'static str {
         match self {
@@ -36,6 +51,7 @@ impl Layout {
             Self::Blob => "blob",
             Self::CountedEdges => "counted-edges",
             Self::CountedBlob => "counted-blob",
+            Self::CountedSides => "counted-sides",
         }
     }
 
@@ -45,6 +61,7 @@ impl Layout {
             Self::Blob => "47 tiles by edges and corners, 12 × 4",
             Self::CountedEdges => "16 tiles by their edges, counted along the set",
             Self::CountedBlob => "47 tiles by edges and corners, counted along the set",
+            Self::CountedSides => "64 tiles by their six sides, counted along the set",
         }
     }
 
@@ -56,7 +73,7 @@ impl Layout {
         matches!(self, Self::Edges | Self::Blob)
     }
 
-    pub fn tiles(self, first: u32, across: u32) -> Vec<(u32, Sides)> {
+    pub fn tiles(self, weave: Weave, first: u32, across: u32) -> Vec<(u32, Sides)> {
         let in_a_block = |wide: u32, at: u32| {
             let down = (at / wide).checked_mul(across)?;
 
@@ -84,6 +101,16 @@ impl Layout {
             ),
 
             Self::CountedBlob => counted(Sides::every(), &BLOB_COUNTED_BY, first),
+
+            Self::CountedSides => {
+                let order = if weave == Weave::HexagonsFlat {
+                    &SIDES_COUNTED_BY_ON_THEIR_SIDE
+                } else {
+                    &SIDES_COUNTED_BY
+                };
+
+                counted(Sides::every_of_six(weave), order, first)
+            }
         };
 
         laid.into_iter()

@@ -1,0 +1,99 @@
+laurus = "scene"
+version = 1
+
+[flat]
+high = 7.0
+falls = false
+
+[sky]
+sun_height = 42.0
+sun_bearing = 150.0
+
+[entities.ground]
+place.at = [0.0, 0.0, 0.0]
+tilemap = {
+    tileset = "court/ground.png",
+    pixels = 128,
+    grid = "isometric",
+    layer = -1,
+    kinds = """
+paving edges 0 4
+grass 16:all 17 18 19
+""",
+    tiles = """
+16 19 16 18 17 16 16 16 19 16 18 17 16 16 16 19 16 18
+16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16
+16 16 16 17 18 16 19 16 16 16 17 18 16 19 16 16 16 17
+16 16 18 19 16 17 16 16 16 18 19 16 17 16 16 16 18 19
+16 17 19 16 16 16 18 16 17 19 16 16 16 18 16 17 19 16
+16 18 16 16 16 12 14 14 14 14 14 14 10 17 16 18 16 16
+16 16 17 16 19 13 15 15 15 15 15 15 11 16 16 16 17 16
+16 19 16 18 17 13 15 15 15 15 15 15 11 16 16 19 16 18
+16 16 16 16 16 13 15 15 15 15 15 15 11 16 16 16 16 16
+16 16 16 17 18 13 15 15 15 15 15 15 11 19 16 16 16 17
+16 16 18 19 16 13 15 15 15 15 15 15 11 16 16 16 18 19
+16 17 19 16 16 5 7 7 7 15 15 7 3 18 16 17 19 16
+16 18 16 16 16 19 17 16 18 13 11 16 19 17 16 18 16 16
+16 16 17 16 19 18 16 16 16 13 11 19 18 16 16 16 17 16
+16 19 16 18 12 14 14 14 14 15 15 14 14 10 16 19 16 18
+16 16 16 16 5 7 7 7 7 15 15 7 7 3 16 16 16 16
+16 16 16 17 18 16 19 16 16 5 3 18 16 19 16 16 16 17
+16 16 18 19 16 17 16 16 16 18 19 16 17 16 16 16 18 19
+"""
+}
+
+[entities.walls]
+place.at = [0.0, 0.0, 0.0]
+tilemap = {
+    tileset = "court/walls.png",
+    pixels = 128,
+    pixels_high = 160,
+    grid = "isometric",
+    kinds = """
+wall 0:all 1
+pillar 2:all
+hedge 3:all
+""",
+    tiles = """
+3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3
+3 . . . . . . . . . . . . . . . . 3
+3 . . . . . . . . . . . . . . . . 3
+3 . . 2 . . . . . . . . . . 2 . . 3
+3 . . . . . . . . . . . . . . . . 3
+3 . . . . 0 0 1 0 0 1 0 2 . . . . 3
+3 . . . . 0 . . . . . . . . . . . 3
+3 . . . . 0 . . . . . . . . . . . 3
+3 . . . . 1 . . 2 . . . 2 . . . . 3
+3 . . . . 0 . . . . . . . . . . . 3
+3 . . . . 0 . . . . . . . . . . . 3
+3 . . . . 0 0 1 0 . . 0 2 . . . . 3
+3 . . . . . . . . . . . . . . . . 3
+3 . . . . . . . . . . . . . . . . 3
+3 . . 2 . . . . . . . . . . 2 . . 3
+3 . . . . . . . . . . . . . . . . 3
+3 . . . . . . . . . . . . . . . . 3
+3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3
+"""
+}
+solid = { shape = "mesh", friction = 0.5, sounds_like = "stone" }
+
+[entities.visitor]
+place.at = [-2.0, -5.75, 0.0]
+walker = { height = 0.9, width = 0.3, step = 0.1, kilograms = 60.0 }
+person = { pace = 1.8, hurry = 1.6, is_played = true }
+sprite = { picture = "court/person.png", high = 0.8, pivot_up = 0.03 }
+among.tilemap = "walls"
+
+[entities.eyes]
+parent = "visitor"
+place.at = [0.0, 0.4, 0.0]
+view.rank = 2
+pans = { room_across = 1.0, room_up = 0.6 }
+
+[entities.gardener]
+place.at = [2.5, -3.0, 0.0]
+walker = { height = 0.9, width = 0.3, step = 0.1, kilograms = 60.0 }
+navigates = { to = [3.5, -6.0, 0.0], speed = 1.1 }
+sprite = { picture = "court/person.png", high = 0.8, pivot_up = 0.03, tint = [0.5, 1.0, 0.8] }
+among.tilemap = "walls"
+script.file = "court/gardener.rhai"

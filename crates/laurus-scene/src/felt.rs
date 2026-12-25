@@ -7,6 +7,8 @@ use glam::DVec2;
 
 use crate::{
     feels::{Feel, Feels},
+    kinds::Sides,
+    lattice::{Lattice, Weave},
     tiles::{Lie, Tiles},
 };
 
@@ -52,6 +54,7 @@ pub enum Edge {
 }
 
 struct Cells {
+    weave: Weave,
     from: [usize; 2],
     wide: usize,
     high: usize,
@@ -304,7 +307,7 @@ impl Joined {
 }
 
 impl Cells {
-    fn of(tiles: &Tiles, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> Self {
+    fn of(weave: Weave, tiles: &Tiles, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> Self {
         let [wide, high] = [0, 1].map(|axis| to[axis].saturating_sub(from[axis]) + 2);
 
         let filled = (0..high)
@@ -322,6 +325,7 @@ impl Cells {
             .collect();
 
         Self {
+            weave,
             from,
             wide,
             high,
@@ -343,6 +347,42 @@ impl Cells {
         let columns = self.wide - 1;
 
         (1..self.high - 1).flat_map(move |row| (1..columns).map(move |column| [column, row]))
+    }
+
+    fn cell_of(&self, [column, row]: [usize; 2]) -> [i64; 2] {
+        [
+            (self.from[0] + column) as i64 - 1,
+            (self.from[1] + row) as i64 - 1,
+        ]
+    }
+
+    fn is_filled_beside(&self, cell: [i64; 2], side: Sides) -> bool {
+        let beside = self.weave.beside(cell, side);
+        let within = |axis: usize| usize::try_from(beside[axis] + 1 - self.from[axis] as i64);
+
+        within(0)
+            .ok()
+            .zip(within(1).ok())
+            .is_some_and(|(column, row)| self.at(column, row).is_filled())
+    }
+
+    fn whole_hexagons(&self) -> impl Iterator<Item = [i64; 2]> {
+        self.within()
+            .filter(|[column, row]| self.at(*column, *row).is_filled())
+            .map(|cell| self.cell_of(cell))
+    }
+
+    fn sides_of_hexagons(&self) -> Vec<Side> {
+        self.whole_hexagons()
+            .flat_map(|cell| {
+                self.weave
+                    .sides()
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, side)| !self.is_filled_beside(cell, **side))
+                    .map(move |(at, _)| self.weave.side_of(cell, at))
+            })
+            .collect()
     }
 
     fn levels(&self, mut told: impl FnMut(Side)) {
@@ -471,6 +511,21 @@ impl Cells {
     }
 
     fn bulks(&self) -> Vec<Bulk> {
+        if self.weave.is_of_hexagons() {
+            return self
+                .whole_hexagons()
+                .map(|cell| {
+                    let corners = 0..self.weave.sides().len();
+
+                    Bulk::Wedge(
+                        corners
+                            .map(|corner| self.weave.side_of(cell, corner)[0])
+                            .collect(),
+                    )
+                })
+                .collect();
+        }
+
         self.boxes(Feel::Whole)
             .into_iter()
             .map(Bulk::Box)
@@ -479,6 +534,13 @@ impl Cells {
     }
 
     fn edges(&self) -> Edges {
+        if self.weave.is_of_hexagons() {
+            return Edges {
+                leaning: self.sides_of_hexagons(),
+                ..Edges::default()
+            };
+        }
+
         let mut levels = Vec::new();
         let mut uprights = Joined::default();
         let mut leaning = Joined::default();
@@ -546,13 +608,46 @@ impl Cells {
     }
 }
 
+impl Bulk {
+    fn laid(self, lattice: Lattice) -> Self {
+        match (self, lattice.weave()) {
+            (bulk, Weave::Square) => bulk,
+
+            (Self::Box([low, high]), _) => {
+                let around = [
+                    low,
+                    DVec2::new(high.x, low.y),
+                    high,
+                    DVec2::new(low.x, high.y),
+                ];
+
+                Self::Wedge(around.map(|corner| lattice.laid(corner)).to_vec())
+            }
+
+            (Self::Wedge(mut corners), _) => {
+                for corner in &mut corners {
+                    *corner = lattice.laid(*corner);
+                }
+
+                Self::Wedge(corners)
+            }
+        }
+    }
+}
+
 impl Tiles {
-    pub fn felt(&self, feels: &Feels) -> FeltTiles {
-        self.felt_within(feels, [0, 0], [self.wide(), self.high()])
+    pub fn felt(&self, lattice: Lattice, feels: &Feels) -> FeltTiles {
+        self.felt_within(lattice, feels, [0, 0], [self.wide(), self.high()])
     }
 
-    pub fn edges_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> Edges {
-        Cells::of(self, feels, from, to).edges()
+    pub fn edges_within(
+        &self,
+        weave: Weave,
+        feels: &Feels,
+        from: [usize; 2],
+        to: [usize; 2],
+    ) -> Edges {
+        Cells::of(weave, self, feels, from, to).edges()
     }
 
     pub fn ladders_within(
@@ -561,15 +656,31 @@ impl Tiles {
         from: [usize; 2],
         to: [usize; 2],
     ) -> Vec<[DVec2; 2]> {
-        Cells::of(self, feels, from, to).boxes(Feel::Ladder)
+        Cells::of(Weave::Square, self, feels, from, to).boxes(Feel::Ladder)
     }
 
-    pub fn bulks_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> Vec<Bulk> {
-        Cells::of(self, feels, from, to).bulks()
+    pub fn bulks_within(
+        &self,
+        lattice: Lattice,
+        feels: &Feels,
+        from: [usize; 2],
+        to: [usize; 2],
+    ) -> Vec<Bulk> {
+        Cells::of(lattice.weave(), self, feels, from, to)
+            .bulks()
+            .into_iter()
+            .map(|bulk| bulk.laid(lattice))
+            .collect()
     }
 
-    pub fn felt_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> FeltTiles {
-        let cells = Cells::of(self, feels, from, to);
+    pub fn felt_within(
+        &self,
+        lattice: Lattice,
+        feels: &Feels,
+        from: [usize; 2],
+        to: [usize; 2],
+    ) -> FeltTiles {
+        let cells = Cells::of(lattice.weave(), self, feels, from, to);
         let Edges {
             levels: mut sides,
             uprights,
@@ -580,9 +691,19 @@ impl Tiles {
         sides.extend(uprights);
         sides.extend(Joined { sides: leaning }.whole());
 
+        if !lattice.weave().is_square() {
+            for corner in sides.iter_mut().flatten() {
+                *corner = lattice.laid(*corner);
+            }
+        }
+
         FeltTiles {
             sides,
-            bulks: cells.bulks(),
+            bulks: cells
+                .bulks()
+                .into_iter()
+                .map(|bulk| bulk.laid(lattice))
+                .collect(),
             platforms,
             ladders: cells.boxes(Feel::Ladder),
         }

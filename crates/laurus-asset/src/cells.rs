@@ -20,7 +20,7 @@ pub enum Cells {
     #[default]
     Whole,
     Adjoining([u32; 2]),
-    Squares(u32),
+    Tiles([u32; 2]),
     Frames([u32; 2]),
 }
 
@@ -83,14 +83,14 @@ impl Cells {
     pub const fn without_room(self) -> Self {
         match self {
             Self::Whole => Self::Whole,
-            Self::Squares(_) => Self::Adjoining(ONE_FRAME),
+            Self::Tiles(_) => Self::Adjoining(ONE_FRAME),
             Self::Adjoining(count) | Self::Frames(count) => Self::Adjoining(count),
         }
     }
 
     pub(crate) const fn frames_laid(self) -> [u32; 2] {
         match self {
-            Self::Whole | Self::Squares(_) => ONE_FRAME,
+            Self::Whole | Self::Tiles(_) => ONE_FRAME,
             Self::Adjoining(count) | Self::Frames(count) => count,
         }
     }
@@ -98,7 +98,7 @@ impl Cells {
     pub(crate) fn laid_by_a_colour(self) -> [u8; 9] {
         let (kind, [across, down]) = match self {
             Self::Whole => (0, [0; 2]),
-            Self::Squares(side) => (1, [side, side]),
+            Self::Tiles(size) => (1, size),
             Self::Frames(count) => (2, count),
             Self::Adjoining(count) => (3, count),
         };
@@ -119,7 +119,7 @@ impl Cells {
             Self::Adjoining(count) if lays_frames => (4, count),
             Self::Adjoining(_) if !is_in_blocks => return None,
             Self::Adjoining(_) => (3, [0; 2]),
-            Self::Squares(side) => (1, [side, side]),
+            Self::Tiles(size) => (1, size),
             Self::Frames(count) => (2, count),
         };
 
@@ -138,8 +138,15 @@ impl Cells {
 
     fn cell_and_count(self, source: [u32; 2]) -> Option<([u32; 2], [u32; 2])> {
         let (cell, count) = match self {
-            Self::Whole | Self::Adjoining(_) | Self::Squares(0) => return None,
-            Self::Squares(side) => ([side; 2], source.map(|along| along / side)),
+            Self::Whole | Self::Adjoining(_) => return None,
+
+            Self::Tiles(size) => (
+                size,
+                [
+                    source[0].checked_div(size[0])?,
+                    source[1].checked_div(size[1])?,
+                ],
+            ),
 
             Self::Frames(count) => (
                 [
@@ -155,10 +162,10 @@ impl Cells {
         is_cut.then_some((cell, count))
     }
 
-    fn starts(self, cell: u32, count: u32, source: u32) -> u32 {
+    fn starts(self, axis: usize, cell: u32, [count, source]: [u32; 2]) -> u32 {
         match self {
             Self::Whole | Self::Adjoining(_) => 0,
-            Self::Squares(side) => cell * side,
+            Self::Tiles(size) => cell * size[axis],
             Self::Frames(_) => (u64::from(cell) * u64::from(source) / u64::from(count)) as u32,
         }
     }
@@ -178,7 +185,7 @@ impl Cells {
                     .saturating_sub(offset[axis])
                     .min(cell[axis] - 1);
 
-                (self.starts(at / pitch[axis], count[axis], source[axis]) + within) as usize
+                (self.starts(axis, at / pitch[axis], [count[axis], source[axis]]) + within) as usize
             })
             .collect()
     }

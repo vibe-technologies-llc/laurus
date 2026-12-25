@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use glam::{DMat2, DVec2};
-use laurus_scene::{Bulk, Cut, Feels, FeltTiles, FlatShape, Side, Tilemap, Tiles};
+use laurus_scene::{Bulk, Cut, Feels, FeltTiles, FlatShape, Lattice, Side, Tilemap, Tiles};
 use rapier3d_f64::prelude::{Pose, SharedShape};
 
 use crate::{
@@ -129,7 +129,7 @@ impl Outline {
         let tiles = tiles_of(tilemap)?;
         let feels = feels_of(tilemap);
 
-        let mut felt = tiles.felt(&feels);
+        let mut felt = tiles.felt(Lattice::of(tilemap), &feels);
 
         level_with_platforms(&mut felt);
 

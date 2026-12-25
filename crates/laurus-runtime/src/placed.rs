@@ -76,6 +76,7 @@ struct Asking {
 
 struct InThePlane<P: Component> {
     slots: EntityHashMap<Vec<u32>>,
+    among: EntityHashMap<f64>,
     followed: Option<Followed<P>>,
     changes: u64,
 }
@@ -122,6 +123,7 @@ impl<P: Component> Default for InThePlane<P> {
     fn default() -> Self {
         Self {
             slots: EntityHashMap::default(),
+            among: EntityHashMap::default(),
             followed: None,
             changes: 0,
         }
@@ -129,11 +131,29 @@ impl<P: Component> Default for InThePlane<P> {
 }
 
 impl<P: Component> InThePlane<P> {
+    fn takes_what_stands_otherwise_among(&mut self, among: &EntityHashMap<f64>) -> Vec<Entity> {
+        let stands_otherwise = self
+            .among
+            .iter()
+            .filter(|(entity, _)| !among.contains_key(*entity))
+            .chain(
+                among
+                    .iter()
+                    .filter(|(entity, nearer)| self.among.get(*entity) != Some(nearer)),
+            )
+            .map(|(entity, _)| *entity)
+            .filter(|entity| self.slots.contains_key(entity))
+            .collect();
+
+        self.among.clone_from(among);
+        stands_otherwise
+    }
+
     fn follow(
         &mut self,
         entities: &mut Entities,
         placings: &mut Placings,
-        changes: u64,
+        (changes, among): (u64, &EntityHashMap<f64>),
         stood: impl Fn(Entity, (&P, Option<Asunder>), (&Standing, &Layers)) -> Vec<Placing>,
     ) {
         let anew = self.changes != changes;
@@ -151,8 +171,10 @@ impl<P: Component> InThePlane<P> {
             }
         }
 
-        for entity in turned.changed {
-            let stood = entities
+        let stands_otherwise = self.takes_what_stands_otherwise_among(among);
+
+        for entity in turned.changed.into_iter().chain(stands_otherwise) {
+            let mut stood = entities
                 .get::<P>(entity)
                 .zip(entities.get::<Standing>(entity))
                 .map(|(part, standing)| {
@@ -163,6 +185,12 @@ impl<P: Component> InThePlane<P> {
                     )
                 })
                 .unwrap_or_default();
+
+            if let Some(nearer) = among.get(&entity) {
+                for placing in &mut stood {
+                    placing.at.z = *nearer;
+                }
+            }
 
             placings.stand_as(self.slots.entry(entity).or_default(), stood);
         }
@@ -218,13 +246,13 @@ impl Placed {
         self.sprites.follow(
             entities,
             &mut self.placings,
-            sprites.changes(),
+            (sprites.changes(), sprites.among()),
             |entity, sprite, standing| sprites.sprite_stood(entity, sprite, standing),
         );
         self.shapes.follow(
             entities,
             &mut self.placings,
-            shapes.changes(),
+            (shapes.changes(), sprites.among()),
             |entity, shape, standing| shapes.stood(entity, shape, standing),
         );
         self.follow_the_tilemaps(entities, sprites);

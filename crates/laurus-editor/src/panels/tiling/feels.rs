@@ -1,5 +1,5 @@
 use egui::{Color32, Painter, Pos2, Rect, RichText, Shape, Stroke, Ui, pos2, vec2};
-use laurus_scene::{Feel, Feels, Kinds};
+use laurus_scene::{Feel, Feels, Kinds, Weave};
 
 use super::Asked;
 use crate::{
@@ -73,7 +73,7 @@ const fn meant(feel: Feel) -> &'static str {
     }
 }
 
-pub fn row(ui: &mut Ui, tiling: &mut Tiling) {
+pub fn row(ui: &mut Ui, tiling: &mut Tiling, weave: Weave) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = look::TIGHT;
         ui.label(RichText::new("Feels").color(look::QUIET))
@@ -82,7 +82,10 @@ pub fn row(ui: &mut Ui, tiling: &mut Tiling) {
         for feels in USUAL {
             ui.add_space(look::GAP);
 
-            for feel in feels {
+            for feel in feels
+                .iter()
+                .filter(|feel| weave.is_square() || feel.is_for_every_grid())
+            {
                 let is_chosen = tiling.feel == *feel;
                 let name = format!("Lay {}", said(*feel));
 

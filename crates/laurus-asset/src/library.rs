@@ -900,8 +900,8 @@ mod tests {
         );
         let names = [
             name(Cells::Whole),
-            name(Cells::Squares(16)),
-            name(Cells::Squares(8)),
+            name(Cells::Tiles([16; 2])),
+            name(Cells::Tiles([8; 2])),
             name(Cells::Frames([16, 16])),
         ];
 
@@ -969,7 +969,7 @@ mod tests {
             as_before(&[], HEADER_OF_A_DDS)
         );
         assert_ne!(
-            name(HEADER_OF_A_DDS, Cells::Squares(16)),
+            name(HEADER_OF_A_DDS, Cells::Tiles([16; 2])),
             as_before(&[&squares], HEADER_OF_A_DDS)
         );
 
@@ -978,7 +978,7 @@ mod tests {
             as_before(&[], b"a picture")
         );
         assert_eq!(
-            name(b"a picture", Cells::Squares(16)),
+            name(b"a picture", Cells::Tiles([16; 2])),
             as_before(&[&squares], b"a picture")
         );
     }

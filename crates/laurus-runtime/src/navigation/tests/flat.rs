@@ -7,8 +7,8 @@ use std::{
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_navigation::{By, Tile, TileAt};
-use laurus_physics::Walking;
-use laurus_scene::{Place, Scene, Tilemap, Tiles};
+use laurus_physics::{Solid, Walking};
+use laurus_scene::{Id, Lattice, Place, Scene, Tilemap, Tiles, Weave, Written};
 
 use super::{A_SIXTIETH, after_steps, at, entity, has_arrived, saved, until};
 use crate::{
@@ -381,5 +381,74 @@ fn a_map_painted_is_laid_as_one_made_so_and_only_the_tiles_beside_what_changed_a
         for (at, (_, tile)) in &now {
             assert!(*tile == afresh[at].1, "{falls} {at}");
         }
+    }
+}
+
+#[test]
+fn walkers_go_round_the_walls_of_every_grid() {
+    let walls = |grid: Weave| Tilemap {
+        grid: grid.name().to_owned(),
+        tiles: Tiles::read(
+            &(0..14)
+                .map(|row| {
+                    (0..14)
+                        .map(|column| if column == 7 && row < 11 { "1 " } else { ". " })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .expect("a grid")
+        .into(),
+        ..Tilemap::default()
+    };
+
+    for grid in Weave::ALL {
+        let tilemap = walls(grid);
+        let lattice = Lattice::of(&tilemap);
+        let place = |cell: [i64; 2]| {
+            let at = lattice.middle(cell);
+
+            [at.x, at.y, 0.0]
+        };
+
+        let mut scene = Scene::read(
+            &format!(
+                "laurus = \"scene\"\nversion = 1\nflat.falls = false\n{}",
+                someone("guard", place([4, 4]), "")
+            ),
+            Game::default().registry(),
+        )
+        .expect("a scene");
+
+        scene.entities.insert(
+            Id::new("walls").expect("an id"),
+            Written::default().with(&tilemap).with(&Solid {
+                shape: "mesh".to_owned(),
+                ..Solid::default()
+            }),
+        );
+
+        let mut game = Game::default();
+        let to = place([10, 4]);
+
+        game.begin(&scene).expect("it begins");
+        sends(&mut game, "guard", to);
+        game.advance(A_SIXTIETH);
+
+        let is_in_a_wall = Cell::new(false);
+        let is_there = until(&mut game, 30, |game| {
+            let [column, row] = lattice.cell_at(at(game, "guard").truncate());
+
+            is_in_a_wall.set(is_in_a_wall.get() || (column == 7 && (0..11).contains(&row)));
+            has_arrived(game, "guard")
+        });
+
+        assert!(is_there, "{grid:?} {}", at(&game, "guard"));
+        assert!(
+            at(&game, "guard").distance(DVec3::from(to)) < 0.5,
+            "{grid:?}"
+        );
+        assert!(!is_in_a_wall.get(), "{grid:?}");
     }
 }

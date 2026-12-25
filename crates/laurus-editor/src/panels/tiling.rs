@@ -10,7 +10,7 @@ use egui::{
 use glam::DVec3;
 use laurus_asset::{files, shown_in_srgb};
 use laurus_runtime::Stage;
-use laurus_scene::{Error as Unread, Feels, Id, Kinds, Lie, Tilemap, Tiles};
+use laurus_scene::{Error as Unread, Feels, Id, Kinds, Lattice, Lie, Tilemap, Tiles, Weave};
 
 use self::grid::{Choosing, Known, TILE_SHOWN};
 use super::{
@@ -28,8 +28,8 @@ use crate::{
     pen::AtHand,
     shaping::Cannot,
     tiling::{
-        Cell, Lay, Laying, Map, Marks, Says, Sheet, Stamp, Tiling, Turn, footprint,
-        says_of_its_tiles,
+        Cell, Lay, Laying, Map, Marks, Says, Sheet, Stamp, Tiling, Turn, says_of_its_tiles,
+        weave_chosen,
     },
 };
 
@@ -58,7 +58,7 @@ struct Palette {
 struct Looked {
     path: PathBuf,
     modified: Option<SystemTime>,
-    pixels: u32,
+    pixels: [u32; 2],
     nearest: bool,
 }
 
@@ -67,6 +67,19 @@ struct Set {
     columns: u32,
     rows: u32,
     tile: egui::Vec2,
+    proportions: f32,
+}
+
+impl Set {
+    fn fitted(&self, within: Rect) -> Rect {
+        let size = within.size();
+        let shown = vec2(
+            size.x.min(size.y * self.proportions),
+            size.y.min(size.x / self.proportions),
+        );
+
+        Rect::from_center_size(within.center(), shown)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -154,9 +167,9 @@ fn read(ui: &Ui, looked: &Looked, file: &str) -> Result<Set, Unshown> {
         .ok()
         .and_then(|bytes| shown_in_srgb(&bytes).ok())
         .ok_or_else(cannot)?;
-    let pixels = looked.pixels.max(1);
+    let pixels = looked.pixels.map(|side| side.max(1));
 
-    let [columns, rows] = [picture.width, picture.height].map(|side| side / pixels);
+    let [columns, rows] = [picture.width / pixels[0], picture.height / pixels[1]];
 
     if columns == 0 || rows == 0 {
         return Err(Unshown::SmallerThanATile {
@@ -180,9 +193,10 @@ fn read(ui: &Ui, looked: &Looked, file: &str) -> Result<Set, Unshown> {
         columns,
         rows,
         tile: vec2(
-            pixels as f32 / picture.width as f32,
-            pixels as f32 / picture.height as f32,
+            pixels[0] as f32 / picture.width as f32,
+            pixels[1] as f32 / picture.height as f32,
         ),
+        proportions: pixels[0] as f32 / pixels[1] as f32,
     })
 }
 
@@ -202,7 +216,7 @@ impl Palette {
                 .and_then(|metadata| metadata.modified())
                 .ok(),
             path,
-            pixels: tilemap.pixels,
+            pixels: Lattice::of(tilemap).pixels_of_a_picture(tilemap),
             nearest: tilemap.nearest,
         };
 
@@ -242,6 +256,7 @@ fn chosen(bench: &Bench, stage: &Stage) -> Result<Chosen, Cannot> {
         map: Map {
             standing,
             metres: tilemap.metres,
+            lattice: Lattice::of(&tilemap),
         },
         kinds: Kinds::of(&tilemap),
         feels: Feels::of(&tilemap),
@@ -427,19 +442,17 @@ impl Tilework {
                 let lay = bench.tiling.does;
                 let nothing = Kinds::default();
 
-                let size = bench
-                    .tiling
-                    .brush(
-                        chosen.kinds.as_ref().unwrap_or(&nothing),
-                        lay.erases(inverts),
-                    )
-                    .size();
+                let brush = bench.tiling.brush(
+                    chosen.kinds.as_ref().unwrap_or(&nothing),
+                    lay.erases(inverts),
+                );
+                let weave = chosen.map.lattice.weave();
 
                 (
                     chosen.map,
                     &chosen.tiles,
                     [0, 0],
-                    cell.map(|cell| footprint(lay, size, cell, cell)),
+                    cell.map(|cell| brush.footprint(weave, lay, [cell; 2])),
                 )
             }
         };
@@ -450,8 +463,7 @@ impl Tilework {
             let bounds = [corner, [corner[0] + size[0] - 1, corner[1] + size[1] - 1]];
 
             outline(
-                &map,
-                bounds,
+                &map.boxed(bounds),
                 camera,
                 &painter,
                 &[(look::RULE * 0.5, look::QUIET.gamma_multiply(0.5))],
@@ -464,7 +476,7 @@ impl Tilework {
                 (look::RULE, look::ACCENT),
             ];
 
-            outline(&map, under, camera, &painter, &strokes);
+            outline(&map.outline(&under), camera, &painter, &strokes);
         }
     }
 }
@@ -504,25 +516,14 @@ fn picks(tiling: &mut Tiling, tiles: &Tiles, cell: Cell) {
 }
 
 fn outline(
-    map: &Map,
-    [least, most]: [Cell; 2],
+    sides: &[[DVec3; 2]],
     camera: &Camera,
     painter: &Painter,
     strokes: &[(f32, egui::Color32)],
 ) {
-    let corners = [
-        least,
-        [most[0] + 1, least[1]],
-        [most[0] + 1, most[1] + 1],
-        [least[0], most[1] + 1],
-    ]
-    .map(|corner| map.point(corner));
-
     for (wide, colour) in strokes {
-        for side in 0..corners.len() {
-            let ends = (corners[side], corners[(side + 1) % corners.len()]);
-
-            if let Some(shown) = camera.shows_line(ends.0, ends.1) {
+        for [from, to] in sides {
+            if let Some(shown) = camera.shows_line(*from, *to) {
                 painter.line_segment(shown, Stroke::new(*wide, *colour));
             }
         }
@@ -536,9 +537,11 @@ pub fn shortcuts(bench: &mut Bench, pressed: impl Fn(Key) -> bool) {
         }
     }
 
+    let weave = weave_chosen(bench);
+
     for (turn, key) in Turn::ALL.into_iter().zip(TURNS) {
         if pressed(key) {
-            bench.tiling.turns(turn);
+            bench.tiling.turns(weave, turn);
         }
     }
 }
@@ -551,6 +554,7 @@ fn bar(
     erases: bool,
 ) -> Option<Asked> {
     let hand = bench.hand();
+    let weave = weave_chosen(bench);
 
     look::over_the_view(ui, "tiles", within, false, |ui| {
         ui.vertical(|ui| {
@@ -560,7 +564,7 @@ fn bar(
             ui.horizontal(|ui| {
                 lays(ui, tiling, erases);
                 ui.add_space(look::PAD);
-                turns(ui, tiling);
+                turns(ui, tiling, weave);
                 ui.add_space(look::SPACE);
 
                 let kind = shown
@@ -613,7 +617,7 @@ fn bar(
                                 .color(look::WARNING),
                         );
                     } else if tiling.marks == Marks::Feels {
-                        feels::row(ui, tiling);
+                        feels::row(ui, tiling, weave);
                     }
 
                     let room = vec2(
@@ -663,18 +667,23 @@ fn bar(
     .inner
 }
 
-fn turns(ui: &mut Ui, tiling: &mut Tiling) {
+fn turns(ui: &mut Ui, tiling: &mut Tiling, weave: Weave) {
     let is_a_stamp = tiling.kind.is_none();
 
     ui.add_enabled_ui(is_a_stamp, |ui| {
         ui.spacing_mut().item_spacing.x = look::TIGHT;
 
         for (turn, key) in Turn::ALL.into_iter().zip(TURNS) {
-            if look::icon_button(ui, turn.icon(), turn.said())
+            let turned = ui
+                .add_enabled_ui(turn.is_for(weave), |ui| {
+                    look::icon_button(ui, turn.icon(), turn.said())
+                })
+                .inner
                 .on_hover_text(format!("{} ({})", turn.said(), key.symbol_or_name()))
-                .clicked()
-            {
-                tiling.turns(turn);
+                .on_disabled_hover_text("Only square tiles are turned");
+
+            if turned.clicked() {
+                tiling.turns(weave, turn);
             }
         }
     });

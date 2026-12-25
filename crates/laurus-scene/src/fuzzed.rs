@@ -24,6 +24,7 @@ use crate::{
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     kinds::{Kinds, MOST_KINDS, Painted},
+    lattice::{Lattice, Weave},
     made_clip::{Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, tests::CHANGED},
     manifest::{Manifest, is_a_name_within},
     material::{MOST_MADE_AFTER, Material, MaterialFile, resolved},
@@ -574,18 +575,21 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
 #[test]
 fn kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused() {
     Fuzzer::of_text(
-        ["grass edges 0 4 +dirt 16:alone\ndirt 20:all 21:n+e 22\nstone counted-blob 32\nmoss blob 100 12\n"],
+        [
+            "grass edges 0 4 +dirt 16:alone\ndirt 20:all 21:n+e 22\nstone counted-blob 32\nmoss blob 100 12\n",
+            "grass counted-sides 0 +dirt 70:alone\ndirt 72:all 73:ne+w 74\n",
+        ],
         [
             " ", "\n", "\r\n", ":", "+", "n", "ne", "e", "nw", "all", "alone", "edges", "blob",
-            "counted-edges", "counted-blob", "+grass", "+dirt", "0", "4", "4294967295", "4294967296",
+            "counted-edges", "counted-blob", "counted-sides", "+grass", "+dirt", "0", "4", "4294967295", "4294967296",
         ]
         .map(str::to_owned),
     )
     .texts(|text| {
-        let read = Kinds::read(text);
+        let [read, others @ ..] = Weave::ALL.map(|weave| Kinds::read_on(weave, text));
 
-        if let Ok(kinds) = &read {
-            let again = Kinds::read(&kinds.written()).expect("kinds");
+        for kinds in others.iter().chain([&read]).flatten() {
+            let again = Kinds::read_on(kinds.weave(), &kinds.written()).expect("kinds");
             let mut tiles = Tiles::read("0 1 .\n2 20 21\n. 32 16\n").expect("a grid");
 
             assert_eq!(&again, kinds);
@@ -598,7 +602,7 @@ fn kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused() {
             kinds.paints(&mut tiles, &[([2, 2], Painted::Tile(None))]);
         }
 
-        Verdict::of(&read)
+        Verdict::of(others.iter().find(|read| read.is_ok()).unwrap_or(&read))
     });
 }
 
@@ -636,9 +640,28 @@ fn how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused() {
     .texts(|text| {
         let read = Feels::read(text, &kinds);
 
+        for weave in Weave::ALL {
+            let on_it = Kinds::read_on(weave, "grass 0 1 2").expect("kinds");
+
+            if let Ok(feels) = Feels::read(text, &on_it) {
+                let lattice = Lattice::plain(weave);
+                let felt = tiles.felt(lattice, &feels);
+                let edges = tiles.edges_within(weave, &feels, [0, 0], [4, 3]);
+
+                assert!(
+                    felt.sides
+                        .iter()
+                        .flatten()
+                        .all(|corner| corner.is_finite() && corner.abs().max_element() <= 8.0)
+                );
+                assert!(weave.is_square() || edges.platforms.is_empty());
+                assert!(weave.is_square() || felt.ladders.is_empty());
+            }
+        }
+
         if let Ok(feels) = &read {
             let again = Feels::read(&feels.written(), &kinds).expect("how tiles feel");
-            let felt = tiles.felt(feels);
+            let felt = tiles.felt(Lattice::default(), feels);
             let renamed = kinds.renamed(0, "turf").expect("another name");
             let waits_for_turf = feels.passed_over().iter().any(|gone| gone.word == "turf");
 
@@ -1326,8 +1349,13 @@ fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused()
         [VALLEY, LANTERN, EVERY_KEY].map(|text| Scene::read(text, &registry).expect("a scene"));
     let before = Seen::default();
 
-    let wall = |text: &str| {
-        let mut written = Written::default().with(&Tilemap::default());
+    let wall = |(grid, high, text): (&str, Option<u32>, &str)| {
+        let mut written = Written::default().with(&Tilemap {
+            grid: grid.to_owned(),
+            pixels_high: high,
+            metres_high: high.map(|high| high as f32 / 32.0),
+            ..Tilemap::default()
+        });
 
         written.lay(
             Tilemap::NAME,
@@ -1339,9 +1367,13 @@ fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused()
     let named = Id::new("wall").expect("an id");
     let mut maps = Vec::new();
     let [first, painted, grown] = [
-        "1 1r 1 1 .\n2m . 3 4 5",
-        "1 1 . 1mr .\n7rr 7rr 7rr 7rr 7rr",
-        "1 1 . 1 . 9l\n7ml 7 7mrr 7 7m .\n. . . . . 300",
+        ("square", None, "1 1r 1 1 .\n2m . 3 4 5"),
+        ("isometric", Some(48), "1 1 . 1mr .\n7rr 7rr 7rr 7rr 7rr"),
+        (
+            "hexagons",
+            Some(20),
+            "1 1 . 1 . 9l\n7ml 7 7mrr 7 7m .\n. . . . . 300",
+        ),
     ]
     .map(wall);
 

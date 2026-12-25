@@ -4,6 +4,7 @@ use super::{Bulk, Edge, Filled, Side};
 use crate::{
     feels::{Feel, Feels},
     kinds::Kinds,
+    lattice::{Lattice, Weave},
     tiles::{Lie, Tiles},
 };
 
@@ -16,7 +17,7 @@ fn feels(text: &str) -> Feels {
 }
 
 fn sides(tiles: &str, how: &str) -> Vec<Side> {
-    grid(tiles).felt(&feels(how)).sides
+    grid(tiles).felt(Lattice::default(), &feels(how)).sides
 }
 
 fn enclosed_by(sides: &[Side]) -> f64 {
@@ -58,13 +59,18 @@ fn what_is_filled_is_ringed_by_as_few_straight_sides_as_it_has() {
     }
 
     assert!(sides(". .\n", "").is_empty());
-    assert!(Tiles::default().felt(&Feels::default()).sides.is_empty());
+    assert!(
+        Tiles::default()
+            .felt(Lattice::default(), &Feels::default())
+            .sides
+            .is_empty()
+    );
 }
 
 #[test]
 fn what_is_filled_is_covered_once_by_boxes() {
     let bulks = grid("1 1 1 .\n1 1 1 .\n1 . 1 1\n")
-        .felt(&Feels::default())
+        .felt(Lattice::default(), &Feels::default())
         .bulks;
 
     let covered: f64 = bulks
@@ -112,7 +118,8 @@ fn a_gentle_slope_climbs_a_tile_over_several_and_a_ceiling_hangs_down() {
 
 #[test]
 fn a_platform_is_the_line_along_its_top_and_a_ladder_a_box_and_neither_fills_anything() {
-    let felt = grid("4 4 4 5\n. . . 5\n1 6 . 5\n").felt(&feels("platform 4\nladder 5\nopen 6"));
+    let felt = grid("4 4 4 5\n. . . 5\n1 6 . 5\n")
+        .felt(Lattice::default(), &feels("platform 4\nladder 5\nopen 6"));
 
     assert_eq!(felt.platforms, [[DVec2::new(3.0, 0.0), DVec2::ZERO]]);
     assert_eq!(
@@ -127,15 +134,20 @@ fn a_part_of_a_map_is_felt_as_it_is_in_the_whole_of_it() {
     let map = grid("1 1 1 1\n1 . . 1\n1 1 8 1\n1 1 1 1\n");
     let how = feels("slope 0 1 8");
 
-    let whole = map.felt(&how);
+    let whole = map.felt(Lattice::default(), &how);
     let parts: f64 = [[0, 0], [2, 0], [0, 2], [2, 2]]
         .into_iter()
         .map(|[column, row]| {
-            map.felt_within(&how, [column, row], [column + 2, row + 2])
-                .sides
-                .iter()
-                .map(|[from, to]| from.distance(*to))
-                .sum::<f64>()
+            map.felt_within(
+                Lattice::default(),
+                &how,
+                [column, row],
+                [column + 2, row + 2],
+            )
+            .sides
+            .iter()
+            .map(|[from, to]| from.distance(*to))
+            .sum::<f64>()
         })
         .sum();
     let around: f64 = whole
@@ -261,4 +273,85 @@ fn a_turned_half_holds_up_water_only_where_it_reaches_the_edge() {
     assert_eq!(right.covers(Edge::Bottom), [0.5, 1.0]);
     assert!(left.holds_up(&left));
     assert!(!left.holds_up(&right));
+}
+
+fn on(weave: Weave) -> Lattice {
+    Lattice::plain(weave)
+}
+
+fn area_of(bulk: &Bulk) -> f64 {
+    match bulk {
+        Bulk::Box([low, high]) => (*high - *low).element_product(),
+
+        Bulk::Wedge(corners) => {
+            corners
+                .iter()
+                .zip(corners.iter().cycle().skip(1))
+                .map(|(one, other)| one.perp_dot(*other))
+                .sum::<f64>()
+                / 2.0
+        }
+    }
+}
+
+fn area_of_a_cell(weave: Weave) -> f64 {
+    area_of(&Bulk::Wedge(on(weave).corners([0, 0])))
+}
+
+#[test]
+fn the_outline_of_every_grid_is_closed_and_encloses_as_much_as_its_whole_tiles_cover() {
+    let maps = [
+        ("1 1 1\n1 . 1\n1 1 1\n", 8.0),
+        ("1 .\n. 1\n", 2.0),
+        ("1 1 1 1\n1 1 1 1\n1 1 1 1\n", 12.0),
+        (". 1 .\n1 1 1\n. . 1\n1 . .\n", 6.0),
+    ];
+
+    for weave in Weave::ALL {
+        for (tiles, count) in maps {
+            let felt = grid(tiles).felt(on(weave), &Feels::default());
+            let covered: f64 = felt.bulks.iter().map(area_of).sum();
+            let area = count * area_of_a_cell(weave);
+
+            assert!((enclosed_by(&felt.sides) - area).abs() < 1e-9, "{weave:?}");
+            assert!((covered - area).abs() < 1e-9, "{weave:?}");
+            assert!(felt.bulks.iter().all(|bulk| area_of(bulk) > 0.0));
+        }
+    }
+}
+
+#[test]
+fn no_side_is_felt_between_two_whole_hexagons_nor_where_one_beside_it_is_open() {
+    for weave in [Weave::Hexagons, Weave::HexagonsFlat] {
+        let whole = |tiles: &str, how: &str| grid(tiles).felt(on(weave), &feels(how)).sides.len();
+
+        assert_eq!(whole("1\n", ""), 6);
+        assert_eq!(whole("1 1\n", ""), 10);
+        assert_eq!(whole("1 2\n", "open 2"), 6);
+        assert_eq!(whole("1 2\n", "open 1-2"), 0);
+    }
+}
+
+#[test]
+fn a_straight_wall_of_diamonds_is_one_side_however_long() {
+    let felt = grid("1 1 1 1 1 1 1 1\n").felt(on(Weave::Isometric), &Feels::default());
+
+    assert_eq!((felt.sides.len(), felt.bulks.len()), (4, 1));
+    assert!(has(&felt.sides, [3.5, -2.25], [4.0, -2.0]));
+}
+
+#[test]
+fn a_part_of_a_map_of_hexagons_is_felt_as_it_is_in_the_whole() {
+    let map = grid("1 1 . 1 1\n. 1 1 . 1\n1 1 1 1 .\n1 . . 1 1\n");
+
+    for weave in [Weave::Hexagons, Weave::HexagonsFlat] {
+        let whole = map.edges_within(weave, &Feels::default(), [0, 0], [5, 4]);
+        let parts: Vec<Side> = [[[0, 0], [3, 2]], [[3, 0], [5, 2]], [[0, 2], [5, 4]]]
+            .into_iter()
+            .flat_map(|[from, to]| map.edges_within(weave, &Feels::default(), from, to).leaning)
+            .collect();
+
+        assert_eq!(parts.len(), whole.leaning.len());
+        assert!(whole.leaning.iter().all(|side| parts.contains(side)));
+    }
 }

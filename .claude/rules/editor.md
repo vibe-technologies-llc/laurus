@@ -455,6 +455,10 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
   `[`, `]` and `M`, or their buttons, turn and mirror it as a whole (`Turn`), not while a kind is the brush. The picker takes
   cells as they lie; the palette shows the sheet.
 - The bucket fills alike touching tiles and never grows the map.
+- **On a grid of no squares** (*Tiles that are no squares* in `2d.md`) lines, fills and growth are the `Weave`'s, what is under the
+  brush is outlined by its cells (`Footprint`), stamps only mirror (`Turn::is_for`), and keys go along the grid's own axes, right a
+  column and down a row. A stamp remembers the cell it `begins` at, so one of staggered rows keeps its shape wherever it is laid;
+  a rectangle repeats it by the map's rows and columns.
 - A `Brush` may be a kind of tile (*Kinds of tile* in `2d.md`), filling alike by kind. Kinds are made and marked in
   `panels/tiling/kinds.rs`; feels in `panels/tiling/feels.rs` (`Marks::Feels`), one drag one deed. **Feel text that makes no sense
   is said and no click touches it**; a gone kind's name is passed over. Renaming or removing a kind keeps feels in the same deed

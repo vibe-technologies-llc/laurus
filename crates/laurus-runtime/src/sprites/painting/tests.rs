@@ -26,6 +26,17 @@ fn begins() {
 "#;
 
 fn painted_by(script: &str) -> (Tilemap, Vec<String>) {
+    painted_on(
+        &Tilemap {
+            tiles: ". . . .\n. . . .\n. . . .\n".into(),
+            kinds: "grass edges 0 4\n".to_owned(),
+            ..Tilemap::default()
+        },
+        script,
+    )
+}
+
+fn painted_on(tilemap: &Tilemap, script: &str) -> (Tilemap, Vec<String>) {
     let mut game = Game::default();
     let id = Id::new("ground").expect("an id");
 
@@ -37,11 +48,7 @@ fn painted_by(script: &str) -> (Tilemap, Vec<String>) {
                     at: [10.0, 20.0, 0.0],
                     ..Place::default()
                 })
-                .with(&Tilemap {
-                    tiles: ". . . .\n. . . .\n. . . .\n".into(),
-                    kinds: "grass edges 0 4\n".to_owned(),
-                    ..Tilemap::default()
-                })
+                .with(tilemap)
                 .with(&Script {
                     file: FILE.to_owned(),
                     ..Script::default()
@@ -126,4 +133,63 @@ fn a_script_that_lays_what_is_no_tile_is_told_so_and_nothing_changes() {
         faults.iter().any(|fault| fault.contains("3x")),
         "{faults:?}"
     );
+}
+
+const GOES_THERE_AND_BACK: &str = r#"
+fn begins() {
+    let agree = 0;
+
+    for column in 0..4 {
+        for row in 0..3 {
+            let cell = cell_at(me, place_of_cell(me, column, row));
+
+            if cell.column == column && cell.row == row {
+                agree += 1;
+            }
+        }
+    }
+
+    me.tilemap.layer = agree;
+    paint_tiles(me, 1, 1, 2, 1, "grass");
+}
+"#;
+
+#[test]
+fn a_script_finds_a_cell_by_its_middle_on_any_grid_and_paints_kinds_by_the_neighbours_of_that_grid()
+{
+    let painted = [
+        ("square", "grass edges 0 4", ". . . .\n. 13 15 .\n. . . .\n"),
+        (
+            "isometric",
+            "grass edges 0 4",
+            ". . . .\n. 13 15 .\n. . . .\n",
+        ),
+        (
+            "hexagons",
+            "grass counted-sides 0",
+            ". . . .\n. 2 16 .\n. . . .\n",
+        ),
+        (
+            "hexagons-flat",
+            "grass counted-sides 0",
+            ". . . .\n. 2 16 .\n. . . .\n",
+        ),
+    ];
+
+    for (grid, kinds, expected) in painted {
+        let (ground, faults) = painted_on(
+            &Tilemap {
+                tiles: ". . . .\n. . . .\n. . . .\n".into(),
+                kinds: kinds.to_owned(),
+                grid: grid.to_owned(),
+                metres: 0.7,
+                ..Tilemap::default()
+            },
+            GOES_THERE_AND_BACK,
+        );
+
+        assert!(faults.is_empty(), "{faults:?}");
+        assert_eq!(ground.layer, 12, "{grid}");
+        assert_eq!(ground.tiles.text(), expected, "{grid}");
+    }
 }

@@ -101,6 +101,32 @@ pub enum Error {
         "{word} in line {line} of a tilemap's kinds is no tile and its sides, as 5, 5r:n+e, 5:all or 5:alone"
     )]
     NotAMark { line: usize, word: String },
+    #[error("{word} is no grid of tiles: square, isometric, hexagons and hexagons-flat are")]
+    NoGridOfTiles { word: String },
+    #[error(
+        "{layout} in line {line} of a tilemap's kinds is no layout of tiles in a grid of {grid}"
+    )]
+    LayoutOfAnotherGrid {
+        line: usize,
+        layout: &'static str,
+        grid: &'static str,
+    },
+    #[error(
+        "{word} in line {line} of a tilemap's kinds joins at a side no tile has in a grid of {grid}"
+    )]
+    NoSideOfTheGrid {
+        line: usize,
+        word: String,
+        grid: &'static str,
+    },
+    #[error(
+        "{word} in line {line} of how a tilemap feels is felt by square tiles alone, and these are of a grid of {grid}: open and whole are for all"
+    )]
+    FeltBySquaresAlone {
+        line: usize,
+        word: String,
+        grid: &'static str,
+    },
     #[error("two kinds of a tilemap are called {name}")]
     KindTwice { name: String },
     #[error("{name} joins {other}, and no kind of the tilemap is called that")]
