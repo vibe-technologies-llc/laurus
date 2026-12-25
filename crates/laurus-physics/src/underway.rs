@@ -116,6 +116,15 @@ fn hubs_in(world: &World, vehicle: Entity) -> Vec<Hub> {
     )
 }
 
+pub fn wheels_of(world: &World, vehicle: Entity) -> Vec<(Entity, Rolling)> {
+    let mut hubs = hubs_in(world, vehicle);
+
+    hubs.sort_by_key(Hub::front_to_back_then_left_to_right);
+    hubs.into_iter()
+        .map(|hub| (hub.entity, hub.rolling))
+        .collect()
+}
+
 pub fn is_driven(world: &World, entity: Entity) -> bool {
     world.get::<Vehicle>(entity).is_some() || world.get::<Boat>(entity).is_some()
 }
@@ -870,6 +879,8 @@ fn wheels_seem(
                         touches: felt.touch.is_some(),
                         load: felt.load,
                         slip: 0.0,
+                        stands_on: felt.touch.and_then(|touch| touch.on),
+                        met_at: felt.touch.map_or(DVec3::ZERO, |touch| touch.at),
                         ..seen_at_once(felt.sunk, steered)
                     },
                 )

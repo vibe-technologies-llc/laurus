@@ -1,5 +1,6 @@
 use rapier3d_f64::prelude::{
-    Collider, ContactData, ContactManifold, ContactPair, RigidBody, RigidBodyHandle, Vector,
+    Collider, ContactData, ContactManifold, ContactPair, LockedAxes, RigidBody, RigidBodyHandle,
+    Vector,
 };
 
 use crate::{physics::Physics, plane::as_hard_to_turn_in_the_picture};
@@ -18,7 +19,10 @@ struct Twisted {
 }
 
 fn may_turn(body: &RigidBody) -> bool {
-    body.is_dynamic() && body.is_enabled() && !body.is_sleeping()
+    body.is_dynamic()
+        && body.is_enabled()
+        && !body.is_sleeping()
+        && !body.locked_axes().contains(LockedAxes::ROTATION_LOCKED_Z)
 }
 
 fn is_round(solid: &Collider) -> bool {

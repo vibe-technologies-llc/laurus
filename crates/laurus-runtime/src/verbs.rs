@@ -9,8 +9,8 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
-    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Touches, Walker, Walking, shove,
-    touching, would_meet,
+    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Touches, Walker, Walking, measure_of,
+    shove, touching, would_meet,
 };
 use laurus_platform::Rumble;
 use laurus_scene::{Id, Part, Place, Standing, Value, truly_standing};
@@ -414,6 +414,18 @@ pub const VERBS: &[Verb] = &[
         says: "Every entity that touches the solids of this one as the last step left them, those within one that lets through among them, whether they came, lay there from the start or sleep; in the order of their ids, then those without one.",
         example: "for thing in touching(me) {\n    print(thing.id);\n}",
         does: touched,
+    },
+    Verb {
+        name: "joint_stands",
+        takes: &[("joint", Takes::Entity)],
+        gives: Gives::OrNothing(&Gives::Table(&[
+            ("at", Gives::Number),
+            ("speed", Gives::Number),
+        ])),
+        refuses: &[Refuses::Gone],
+        says: "How far a hinge is turned, in degrees, or a rail drawn along its way, in metres, from the zero its bounds and its rest are said from, and how fast it goes, a second; () where it is broken or has no such measure.",
+        example: "let door = joint_stands(find(\"door\"));\n\nif door != () && door.at > 30.0 {\n    print(door.speed);\n}",
+        does: joint_stands,
     },
     Verb {
         name: "play",
@@ -917,6 +929,22 @@ fn touched(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     });
 
     Ok(Said::List(touched.into_iter().map(Said::Entity).collect()))
+}
+
+fn joint_stands(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let joint = call.entity(0)?;
+
+    if world.get_entity(joint).is_err() {
+        return Err(Refusal::Gone);
+    }
+
+    Ok(measure_of(world, joint).map_or(Said::Nothing, |measure| {
+        Said::Table(
+            [("at", measure.at), ("speed", measure.speed)]
+                .map(|(name, number)| (name.to_owned(), Said::Number(number)))
+                .into(),
+        )
+    }))
 }
 
 fn said_of(met: Option<Met>) -> Said {

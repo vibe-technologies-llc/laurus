@@ -178,6 +178,10 @@ pub struct Rolling {
     pub touches: bool,
     pub slip: f64,
     pub load: f64,
+    pub stands_on: Option<Entity>,
+    pub met_at: DVec3,
+    pub slides_along: f64,
+    pub slides_across: f64,
 }
 
 impl Driving {
@@ -265,6 +269,8 @@ impl Wheel {
     }
 }
 
+const PLACES_A_METRE_A_WHEEL_IS_TOLD_APART_BY: f64 = 1000.0;
+
 pub(crate) struct Hub {
     pub(crate) entity: Entity,
     pub(crate) wheel: Wheel,
@@ -274,9 +280,17 @@ pub(crate) struct Hub {
     along: f64,
 }
 
+impl Hub {
+    pub(crate) fn front_to_back_then_left_to_right(&self) -> [i64; 2] {
+        [self.along, self.across]
+            .map(|metres| (metres * PLACES_A_METRE_A_WHEEL_IS_TOLD_APART_BY).round() as i64)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Touch {
-    at: DVec3,
+    pub(crate) on: Option<Entity>,
+    pub(crate) at: DVec3,
     facing: DVec3,
     ground: Option<RigidBodyHandle>,
 }
@@ -427,6 +441,7 @@ impl Car<'_> {
         if let Some(load) = self.borne_from_above {
             return Felt {
                 touch: Some(Touch {
+                    on: None,
                     at: wide(stands.translation),
                     facing: up,
                     ground: None,
@@ -497,6 +512,7 @@ impl Car<'_> {
 
         Felt {
             touch: Some(Touch {
+                on: self.physics.owner_of(solid),
                 at: witness - axle * axle.dot(witness - hub_at),
                 facing,
                 ground: self
@@ -550,6 +566,17 @@ impl Car<'_> {
             .map_or(DVec3::ZERO, |ground| {
                 wide(ground.velocity_at_point(vector(touch.at)))
             })
+    }
+
+    fn slides(&self, chassis: &Chassis, hub: &Hub, felt: &Felt, gripped: &Gripped) -> [f64; 2] {
+        let Some(touch) = felt.touch.filter(|_| gripped.ahead != DVec3::ZERO) else {
+            return [0.0; 2];
+        };
+
+        let moves = chassis.at(touch.at) - self.ground_moves_at(&touch);
+        let rolls = gripped.spins * f64::from(hub.wheel.radius);
+
+        [moves.dot(gripped.ahead) - rolls, moves.dot(gripped.aside)]
     }
 
     fn grips(
@@ -731,6 +758,13 @@ pub(crate) fn rolls_on(
     let gripped = car.grips(hubs, &felt, &asked, &mut chassis);
     let wakes = !now.is_idle();
 
+    let slides: Vec<[f64; 2]> = hubs
+        .iter()
+        .zip(&felt)
+        .zip(&gripped)
+        .map(|((hub, felt), gripped)| car.slides(&chassis, hub, felt, gripped))
+        .collect();
+
     let reactions: Vec<(RigidBodyHandle, DVec3, DVec3)> = felt
         .iter()
         .zip(&gripped)
@@ -768,7 +802,9 @@ pub(crate) fn rolls_on(
     now.speed = chassis.velocity.dot(ahead) as f32;
     now.touching = 0;
 
-    for ((hub, felt), gripped) in hubs.iter_mut().zip(&felt).zip(&gripped) {
+    for (((hub, felt), gripped), [along, across]) in
+        hubs.iter_mut().zip(&felt).zip(&gripped).zip(slides)
+    {
         let rolling = &mut hub.rolling;
         let turns = gripped.spins * seconds;
 
@@ -782,6 +818,10 @@ pub(crate) fn rolls_on(
         rolling.touches = felt.touch.is_some();
         rolling.slip = gripped.slip;
         rolling.load = felt.load;
+        rolling.stands_on = felt.touch.and_then(|touch| touch.on);
+        rolling.met_at = felt.touch.map_or(DVec3::ZERO, |touch| touch.at);
+        rolling.slides_along = along;
+        rolling.slides_across = across;
 
         now.touching += u32::from(rolling.touches);
     }

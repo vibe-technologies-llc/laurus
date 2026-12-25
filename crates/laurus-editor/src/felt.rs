@@ -253,6 +253,10 @@ impl Drawing<'_> {
                 self.tick(at(end), DVec3::Y);
             }
         }
+
+        if let Some(rests_at) = sliding.rests_at {
+            self.tick(at(rests_at), DVec3::Y);
+        }
     }
 
     fn swinging(&mut self, swinging: &Swinging) {
@@ -716,6 +720,7 @@ mod tests {
                 beside: DVec3::X,
                 stands: 0.5,
                 limits,
+                rests_at: None,
             })))
         };
         let far = f64::from(f32::MAX);

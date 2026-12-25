@@ -15,6 +15,7 @@ use crate::{
     breaking::Shard,
     form::{Cast, Form, Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
+    kept::without_what_is_kept,
     outline::Outline,
     parts::{Body, Shape, Solid, Walker},
     physics::{
@@ -46,10 +47,16 @@ pub fn dressed(body: &mut RigidBody, as_written: &Body, is_in_a_plane: bool) {
     body.set_angular_damping(f64::from(as_written.spin_drag));
     body.enable_ccd(!as_written.is_led());
 
+    let mut locked = as_written.turns_kept();
+
     if is_in_a_plane {
-        Plane::holds(body);
-    } else if !body.locked_axes().is_empty() {
-        Plane::lets_go_of(body);
+        locked |= Plane::LOCKED_OUT_OF_THE_PICTURE;
+    }
+
+    if locked != body.locked_axes() {
+        body.set_locked_axes(locked, true);
+        body.enable_gyroscopic_forces(locked.is_empty());
+        body.set_angvel(without_what_is_kept(body.angvel(), locked), true);
     }
 }
 
@@ -328,6 +335,7 @@ pub struct Sorting<'a, 'w, 's> {
     pub borne: EntityHashMap<(RigidBodyHandle, bool)>,
     pub to_build: EntityHashSet,
     pub to_weigh: EntityHashSet,
+    pub to_keep: EntityHashSet,
     pub held_up: EntityHashSet,
 }
 
@@ -414,6 +422,8 @@ impl Sorting<'_, '_, '_> {
     }
 
     pub fn is_put_where_it_stands(&mut self, entity: Entity, body: RigidBodyHandle) -> Pose {
+        self.to_keep.insert(entity);
+
         let stands = self.physics.pose_of(&self.whereabouts.standing(entity));
         let body = &mut self.physics.world.bodies[body];
 

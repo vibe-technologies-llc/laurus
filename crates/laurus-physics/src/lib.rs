@@ -23,10 +23,12 @@ mod hanging;
 mod hearing;
 mod impact;
 mod joints;
+mod kept;
 mod layers;
 mod leant_on;
 mod limbs;
 mod lying;
+mod measured;
 mod motors;
 mod outline;
 mod parts;
@@ -93,6 +95,7 @@ pub use crate::{
         Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, limbs_follow, limbs_hold,
         limbs_lie_as, struck,
     },
+    measured::{Measure, measure_of},
     parts::{Body, IsSolid, Solid, SolidByItself, Walker},
     physics::{
         Embodied, Met, Moving, Past, Physics, Touches, can_be_touched, touching, would_meet,
@@ -115,7 +118,7 @@ pub use crate::{
     underfoot::{ground_under, who_walks},
     underway::{
         Again, Beside, Spinning, Underway, all_go_on_as, bodies_about, drives_again, goes_on_as,
-        is_driven, rests, seems_driven, tied_to, underway,
+        is_driven, rests, seems_driven, tied_to, underway, wheels_of,
     },
     vehicles::{
         Driving, Hands, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,

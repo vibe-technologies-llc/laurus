@@ -21,6 +21,9 @@ const MESH: &str = "mesh";
 const LOOSE: &str = "loose";
 const LED: &str = "led";
 
+const NO_AXIS: &str = "none";
+const SETS_OF_AXES: [&str; 8] = [NO_AXIS, "x", "y", "z", "xy", "xz", "yz", "xyz"];
+
 const METRES: Kind = Kind::number(0.01, 1000.0, "m");
 const KILOGRAMS: Kind = Kind::number(1e-4, 1e9, "kg");
 const DENSITY: Kind = Kind::number(1e-3, 1e6, "kg/m³");
@@ -78,6 +81,8 @@ laurus_scene::part! {
         drag: f32 = 0.0, A_SECOND, "How fast it loses speed as it goes, a share every second.";
         spin_drag: f32 = 0.1, A_SECOND, "How fast it loses spin as it turns, a share every second.";
         blown: f32 = 0.0, Kind::number(0.0, 100.0, "×"), "How much of the scene's wind it catches: 1 is what a blunt thing of its size does, more what is spread as a sail, and 0 none.";
+        kept_from_moving: String = NO_AXIS.to_owned(), Kind::OneOf(&SETS_OF_AXES), "Which of the world's axes a loose body does not move along.";
+        kept_from_turning: String = NO_AXIS.to_owned(), Kind::OneOf(&SETS_OF_AXES), "Which of the world's axes a loose body does not turn about.";
     },
     shown: {
         "" [
@@ -87,6 +92,10 @@ laurus_scene::part! {
             drag in 0.0 .. 5.0,
             spin_drag as "Spin drag" in 0.0 .. 5.0,
             blown as "Caught by wind" in 0.0 .. 4.0,
+        ]
+        "Kept still" [
+            kept_from_moving as "Moving along",
+            kept_from_turning as "Turning about",
         ]
     }
 }

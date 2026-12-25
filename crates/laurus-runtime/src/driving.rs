@@ -10,8 +10,8 @@ use bevy_ecs::{
 use glam::{DVec3, Mat3, Vec3};
 use laurus_input::{Context, Input, Player, Reads, Source};
 use laurus_physics::{
-    Boat, Driving, Flattened, Hands, Plane, Rolling, Rudder, Screw, Seating, Vehicle, Walker,
-    Wheel, is_driven, turned_as_seen,
+    Boat, Driving, Flattened, Hands, Physics, Plane, Rolling, Rudder, Screw, Seating, Vehicle,
+    Walker, Wheel, is_driven, turned_as_seen, wheels_of,
 };
 use laurus_platform::{Key, PadButton, Rumble, Side};
 use laurus_scene::{Between, Clock, Part, Place, Standing, View, truly_standing};
@@ -44,6 +44,15 @@ const SLIP_FELT_WHOLLY_AT: f64 = 4.0;
 const STRONGEST_RUMBLE_OF_A_SLIDE: f32 = 0.6;
 const RUMBLE_OF_A_SLIDE_LASTS: Duration = Duration::from_millis(100);
 
+const EACH_WHEEL: Gives = Gives::Table(&[
+    ("wheel", Gives::Entity),
+    ("touches", Gives::Flag),
+    ("on", Gives::OrNothing(&Gives::Entity)),
+    ("at", Gives::OrNothing(&Gives::Vector)),
+    ("load", Gives::OrNothing(&Gives::Number)),
+    ("slides_along", Gives::OrNothing(&Gives::Number)),
+    ("slides_across", Gives::OrNothing(&Gives::Number)),
+]);
 const CAR: (&str, Takes) = ("car", Takes::Entity);
 const BOAT: (&str, Takes) = ("boat", Takes::Entity);
 const CAR_OR_BOAT: (&str, Takes) = ("vehicle", Takes::Entity);
@@ -560,6 +569,49 @@ fn touching<P: Part>(world: &World, call: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::Count(i64::from(touching)))
 }
 
+fn wheels(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let car = with_a::<Vehicle>(world, call)?;
+    let is_flat = world
+        .get_resource::<Physics>()
+        .is_some_and(|physics| physics.plane().is_some());
+
+    Ok(Said::List(
+        wheels_of(world, car)
+            .into_iter()
+            .map(|(wheel, rolling)| said_of_a_wheel(world, wheel, rolling, is_flat))
+            .collect(),
+    ))
+}
+
+fn said_of_a_wheel(world: &World, wheel: Entity, rolling: Rolling, is_flat: bool) -> Said {
+    let mut said = vec![
+        ("wheel", Said::Entity(wheel)),
+        ("touches", Said::Flag(rolling.touches)),
+    ];
+
+    if rolling.touches {
+        let depth = is_flat.then(|| standing(world, wheel).at.z);
+        let at = rolling.met_at.with_z(depth.unwrap_or(rolling.met_at.z));
+        let ground = rolling
+            .stands_on
+            .filter(|ground| world.get_entity(*ground).is_ok());
+
+        said.extend(ground.map(|ground| ("on", Said::Entity(ground))));
+        said.extend([
+            ("at", Said::Vector(at)),
+            ("load", Said::Number(rolling.load)),
+            ("slides_along", Said::Number(rolling.slides_along)),
+            ("slides_across", Said::Number(rolling.slides_across)),
+        ]);
+    }
+
+    Said::Table(
+        said.into_iter()
+            .map(|(name, said)| (name.to_owned(), said))
+            .collect(),
+    )
+}
+
 fn between_ends(call: &Call<'_>, index: usize, least: f64) -> Result<f32, Refusal> {
     let number = call.number(index)?;
 
@@ -726,6 +778,15 @@ pub const VERBS: &[Verb] = &[
         does: |world, call| touching::<Vehicle>(world, call),
     },
     Verb {
+        name: "wheels",
+        takes: &[CAR],
+        gives: Gives::List(&EACH_WHEEL),
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Each wheel of a vehicle, front to back and left to right: the wheel and whether it touches, and of one that does what it stands on, where, the newtons it carries, and how fast it slides along, forward of its rolling, and across, to the right, in metres a second.",
+        example: "for wheel in wheels(find(\"car\")) {\n    if wheel.touches && wheel.slides_across.abs() > 2.0 {\n        print(wheel.load);\n    }\n}",
+        does: wheels,
+    },
+    Verb {
         name: "screws_under_water",
         takes: &[BOAT],
         gives: Gives::Count,
@@ -779,5 +840,7 @@ mod afloat;
 mod flat;
 #[cfg(test)]
 mod following;
+#[cfg(test)]
+mod telling;
 #[cfg(test)]
 mod tests;

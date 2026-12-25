@@ -137,13 +137,7 @@ impl Physics {
             return false;
         };
 
-        let is_jointed = || {
-            world
-                .impulse_joints
-                .attached_joints(handle)
-                .next()
-                .is_some()
-        };
+        let is_jointed = || self.is_held_by_a_joint(handle) || self.is_kept_from_falling(handle);
 
         !body.is_dynamic()
             || self.falls_toward(body) == Vector::ZERO

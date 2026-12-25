@@ -299,10 +299,16 @@ impl Gives {
             (Self::List(each), Said::List(list)) => list.iter().all(|said| each.holds(said)),
 
             (Self::Table(fields), Said::Table(table)) => {
-                table.len() == fields.len()
-                    && fields
-                        .iter()
-                        .all(|(name, gives)| table.get(*name).is_some_and(|said| gives.holds(said)))
+                table
+                    .keys()
+                    .all(|key| fields.iter().any(|(name, _)| name == key))
+                    && fields.iter().all(|(name, gives)| {
+                        table
+                            .get(*name)
+                            .map_or(matches!(gives, Self::OrNothing(_)), |said| {
+                                gives.holds(said)
+                            })
+                    })
             }
 
             _ => false,
@@ -571,5 +577,36 @@ impl Call<'_> {
             Said::Entity(entity) => Ok(*entity),
             _ => Err(self.refusal(index, Takes::Entity)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Gives, Said};
+
+    const GIVEN: Gives = Gives::Table(&[
+        ("touches", Gives::Flag),
+        ("load", Gives::OrNothing(&Gives::Number)),
+    ]);
+
+    fn told(fields: &[(&str, Said)]) -> Said {
+        Said::Table(
+            fields
+                .iter()
+                .map(|(name, said)| ((*name).to_owned(), said.clone()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_table_may_leave_out_what_may_be_nothing_and_nothing_else() {
+        let touches = ("touches", Said::Flag(true));
+        let load = ("load", Said::Number(1.0));
+
+        assert!(GIVEN.holds(&told(&[touches.clone(), load.clone()])));
+        assert!(GIVEN.holds(&told(std::slice::from_ref(&touches))));
+        assert!(!GIVEN.holds(&told(&[load])));
+        assert!(!GIVEN.holds(&told(&[touches.clone(), ("load", Said::Flag(true))])));
+        assert!(!GIVEN.holds(&told(&[touches, ("more", Said::Number(1.0))])));
     }
 }

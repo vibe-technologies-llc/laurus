@@ -45,7 +45,7 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
 
 ## Verbs
 
-- **A `Verb`** is name, `Takes`, `Gives`, `Refuses`, line, example and function; arguments and results are checked, a refusal can
+- **A `Verb`** is name, `Takes`, `Gives`, `Refuses`, line, example and function; arguments and results are checked (a table may leave out a field that is `Gives::OrNothing`), a refusal can
   be caught. Each sits in the `VERBS` beside what it acts on; plugins add through `Game::verbs`.
 - **`after` and `every` give a handle** (`Waiting`, in `Later`), whole numbers from 1 counted in `Later::given`, carried to
   the next scene (`has_given_the_waits_of`) and saved (`waits_given`), so none is given twice. `call_off` takes back only what
@@ -91,9 +91,10 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     world (`felt_in`, `felt_by_one`), plugins use `Rumbling`.
   - `light_pad(colour, player)`, without a player everyone's here, until `light_pad_by_player` or a new scene; saved. This
     machine's pads only (`lights.rs`, `platform.md`, *Light*).
-  - `walk`, `leap`, `doing` (`physics.md`); `drive`, `gear`, `rpm`, `speed`, `wheels_touching`, `shift`, `driver`, `get_in`,
+  - `walk`, `leap`, `doing` (`physics.md`); `drive`, `gear`, `rpm`, `speed`, `wheels_touching`, `wheels`, `shift`, `driver`, `get_in`,
     `get_out` (`driving.rs`; asked values hold, throttle releases handbrake, a same-step script wins over the person; boats refuse
     `shift` and `wheels_touching`, add `screws_under_water`).
+  - `joint_stands` (`verbs.rs`, `physics.md`, *Joints*): `at` and `speed` of a hinge or rail, else `()`.
   - `go_limp`, `strike`, `rise`, `is_limp` (`ragdolls.rs`): `struck_over` thresholds a standing figure.
   - `save(name, says)` says a table of the save (`MOST_BYTES_SAID_WITH_A_SAVE`, no entities; `save(name)` says none, and
     carries none over). `saves()` gives each save's `name`, `seconds_ago`, `picture`, `scene`, `played` and `says`, `()` where

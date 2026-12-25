@@ -149,17 +149,12 @@ impl Plane {
         }
     }
 
-    pub fn holds(body: &mut RigidBody) {
-        body.set_locked_axes(
-            LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Y,
-            true,
-        );
-        body.enable_gyroscopic_forces(false);
-    }
+    pub const LOCKED_OUT_OF_THE_PICTURE: LockedAxes =
+        LockedAxes::ROTATION_LOCKED_X.union(LockedAxes::ROTATION_LOCKED_Y);
 
-    pub fn lets_go_of(body: &mut RigidBody) {
-        body.set_locked_axes(LockedAxes::empty(), true);
-        body.enable_gyroscopic_forces(true);
+    pub fn holds(body: &mut RigidBody) {
+        body.set_locked_axes(Self::LOCKED_OUT_OF_THE_PICTURE, true);
+        body.enable_gyroscopic_forces(false);
     }
 
     pub fn grips(body: &mut RigidBody, friction: f64, reach: f64, seconds: f64) {

@@ -111,6 +111,7 @@ pub struct Physics {
     let_go_solids: Vec<ColliderHandle>,
     pub(crate) let_go_limbs: Vec<RigidBodyHandle>,
     ground: Option<RigidBodyHandle>,
+    pub(crate) kept: HashMap<RigidBodyHandle, ImpulseJointHandle>,
     pub(crate) plane: Option<Plane>,
     pub(crate) afloat: HashSet<RigidBodyHandle>,
     pub(crate) poured: Poured,
@@ -139,6 +140,7 @@ impl Default for Physics {
             let_go_solids: Vec::new(),
             let_go_limbs: Vec::new(),
             ground: None,
+            kept: HashMap::new(),
             plane: None,
             afloat: HashSet::new(),
             poured: Poured::default(),
@@ -1176,6 +1178,7 @@ impl Physics {
                 .filter_map(|solid| owner(self.world.colliders.get(*solid)?.user_data));
 
             left_without_a_body.extend(carried);
+            self.kept.remove(&body);
             self.world.remove_body_with_colliders(body, true);
         }
 

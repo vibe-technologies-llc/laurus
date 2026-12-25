@@ -50,6 +50,7 @@ fn placed_apart(
         borne: EntityHashMap::default(),
         to_build: EntityHashSet::default(),
         to_weigh: EntityHashSet::default(),
+        to_keep: EntityHashSet::default(),
         held_up: EntityHashSet::default(),
     };
     let moves = |entity: Entity| {

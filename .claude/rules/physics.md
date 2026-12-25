@@ -35,6 +35,16 @@ paths:
   (`sound.md`).
 - A `walker` stands on its place and is no `solid`.
 
+## Kept still
+
+A loose `body` may be `kept_from_moving` along, and `kept_from_turning` about, any of the world's axes (`none` to `xyz`).
+
+- Turning is rapier's locked axes (`dressed`), and speed of spin written for a kept axis is dropped.
+- **Moving is a joint to the fixed ground at its middle of mass (`keeps`), not a locked axis**: rapier's friction has no
+  inverse once a tangent axis is locked and turning is too, so such a thing slid for ever. It is made again where the game
+  puts the body and when it is weighed, and is no joint to what asks whether something is held (`is_held_by_a_joint`).
+- In a flat scene X and Y turns stay locked and Z moves by the plane's own restoring, whatever is written.
+
 ## Layers
 
 `solid` and `walker` have a `layer` and `passes`. **Two meet unless either passes the other**, so the exception is said once.
@@ -157,8 +167,12 @@ body = {}
 - The axis is the joint's up (not for a flat hinge). **Limits are said from the held thing's `place`**, nothing remembered from
   first making, so a door loaded half open knows its range.
 - Hinge and rail have a motor (speed and strength; strength with no speed brakes).
-- A hinge `rests_at` a bearing (`closers.rs`) with `pull` and `slowed` (1 shuts, less swings through, more creeps, 0 forever),
-  damped by the leaf's weight so light and heavy slow alike; what it hangs from is taken as still.
+- A hinge `rests_at` a bearing, a rail a place along its way (`closers.rs`), with `pull` (a quarter turn or a metre away) and
+  `slowed` (1 stops there, less swings through, more creeps, 0 forever), damped by the weight it carries so light and heavy slow
+  alike; what it hangs from is taken as still. It is a spring: a load holds it short by load over `pull`.
+- **How far a hinge or rail stands (`measure_of`) is read from the parts**, in degrees or metres from the zero the limits and the
+  rest are said from, so it is there before the first step and for sleepers; with nothing below, from the joint as made.
+  Speed is from `Moving`.
 - **The motor has the last word**: any `strength` disables the closer. Limits outdo both, and a rest past one presses on the
   stop. A closer goes the shorter way round.
 - **Closed or driven joints sleep only when truly still** (`resting.rs`; rapier's 0.1 m/s left doors ajar). `sleeps_below` only
@@ -395,6 +409,8 @@ seat = {}
   mid-width or parked cars rock. `anti_roll` moves load across an axle.
 - Tyre curve `sin(C atan(B s))` (`tyres.rs`), one circle of grip, falling to `sliding_share`. **A nearly still tyre holds at
   peak** (`METRES_A_SECOND_A_TYRE_SLIDES_FROM`) so cars stand on slopes.
+- `Rolling` also says what a wheel stands on, where, and how fast its tyre slides along (forward of rolling) and across (to
+  the right), for scripts (`wheels`); seeming wheels of a joiner have no slide.
 - Each wheel is solved implicitly against the car (brake as friction that can lock), `SOLVED_OVER` sweeps.
 - Torque curve (`peak_at`, `redline`), `gears`, `reverse`, `final_drive`, split over `drives`. `holds_grip`
   (`SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO`) stops launch spin.

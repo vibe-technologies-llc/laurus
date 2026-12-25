@@ -20,6 +20,7 @@ use crate::{
     fluids::Fluid,
     form::{Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
+    kept::without_what_is_kept,
     parts::{Body, IsSolid, Solid, SolidByItself, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
     plane::{Flattened, Plane},
@@ -239,6 +240,7 @@ pub fn bodies_take_their_places(
         borne: EntityHashMap::default(),
         to_build,
         to_weigh: EntityHashSet::default(),
+        to_keep: EntityHashSet::default(),
         held_up: EntityHashSet::default(),
     };
     let (mut made_anew, mut turned) = (Vec::new(), Vec::new());
@@ -398,6 +400,8 @@ pub fn bodies_take_their_places(
         }
     }
 
+    sorting.to_keep.extend(sorting.to_weigh.iter().copied());
+
     for entity in mem::take(&mut sorting.to_weigh) {
         if let Ok((_, Some(body), None, ..)) = bodies.get(entity)
             && let Some((handle, _)) = sorting.borne.get(&entity).copied()
@@ -416,6 +420,14 @@ pub fn bodies_take_their_places(
 
             sorting.weighed(handle, body.into_inner());
             sorting.physics.world.bodies[handle].set_enabled(is_whole);
+        }
+    }
+
+    for entity in by_number(mem::take(&mut sorting.to_keep)) {
+        if let Ok((_, Some(body), None, ..)) = bodies.get(entity)
+            && let Some((handle, _)) = sorting.borne.get(&entity).copied()
+        {
+            sorting.physics.keeps(handle, body.moves_kept());
         }
     }
 
@@ -463,7 +475,10 @@ pub fn bodies_move(
             let Moving { velocity, spin } = moving.felt_in(plane);
 
             body.set_linvel(vector(velocity.as_dvec3()), true);
-            body.set_angvel(vector(spin.as_dvec3()), true);
+
+            let spin = without_what_is_kept(vector(spin.as_dvec3()), body.locked_axes());
+
+            body.set_angvel(spin, true);
         }
     }
 

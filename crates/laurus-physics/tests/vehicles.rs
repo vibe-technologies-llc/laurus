@@ -1,8 +1,8 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_physics::{
-    Body, Cast, Driving, Form, Forms, Moving, ROLLING_RESISTANCE, Solid, Vehicle, Wheel,
-    sliding_share,
+    Body, Cast, Driving, Form, Forms, Moving, ROLLING_RESISTANCE, Rolling, Solid, Vehicle, Wheel,
+    sliding_share, wheels_of,
 };
 use laurus_scene::{Place, Terrain};
 
@@ -403,4 +403,140 @@ fn a_car_drives_over_the_hills_of_a_terrain_and_follows_them() {
 
     assert!(yard.at(car).z < -60.0, "{}", yard.at(car));
     assert!(above[0] > 0.2 && above[1] < 0.9, "{above:?}");
+}
+
+fn each_wheel(yard: &Yard, car: Entity) -> Vec<Rolling> {
+    wheels_of(&yard.world, car)
+        .into_iter()
+        .map(|(_, rolling)| rolling)
+        .collect()
+}
+
+#[test]
+fn each_wheel_of_a_standing_car_says_what_it_stands_on_and_carries() {
+    let mut yard = Yard::empty();
+
+    let floor = yard.put((at([0.0, -0.5, 0.0]), slab([100.0, 1.0, 100.0])));
+    let car = plain_car(&mut yard, at([0.0, 0.7, 0.0]), Vehicle::default(), false);
+
+    yard.steps(A_SECOND * 4);
+
+    let wheels = each_wheel(&yard, car);
+    let carried: f64 = wheels.iter().map(|wheel| wheel.load).sum();
+
+    assert_eq!(wheels.len(), 4);
+    assert!(
+        (carried - f64::from(KILOGRAMS) * FALLS).abs() < 200.0,
+        "{carried}"
+    );
+
+    for wheel in &wheels {
+        assert!(wheel.touches);
+        assert_eq!(wheel.stands_on, Some(floor));
+        assert!(wheel.met_at.y.abs() < 0.05, "{:?}", wheel.met_at);
+        assert!(wheel.slides_along.abs() < 0.05 && wheel.slides_across.abs() < 0.05);
+    }
+
+    let ahead: Vec<bool> = wheels.iter().map(|wheel| wheel.met_at.z < 0.0).collect();
+    let left: Vec<bool> = wheels.iter().map(|wheel| wheel.met_at.x < 0.0).collect();
+
+    assert_eq!(ahead, [true, true, false, false]);
+    assert_eq!(left, [true, false, true, false]);
+}
+
+#[test]
+fn a_wheel_in_the_air_says_only_that_it_does_not_touch() {
+    let mut yard = Yard::empty();
+
+    let car = plain_car(&mut yard, at([0.0, 20.0, 0.0]), Vehicle::default(), false);
+
+    yard.steps(A_SECOND / 2);
+
+    for wheel in each_wheel(&yard, car) {
+        assert!(!wheel.touches);
+        assert_eq!(wheel.stands_on, None);
+        assert_eq!(
+            (wheel.load, wheel.slides_along, wheel.slides_across),
+            (0.0, 0.0, 0.0)
+        );
+    }
+}
+
+#[test]
+fn a_car_braked_hard_slides_along_and_one_thrown_sideways_slides_across() {
+    let mut yard = Yard::with_ground();
+
+    let car = plain_car(
+        &mut yard,
+        at([0.0, ride_height(), 0.0]),
+        Vehicle::default(),
+        false,
+    );
+
+    yard.steps(A_SECOND);
+    yard.world
+        .get_mut::<Moving>(car)
+        .expect("it moves")
+        .velocity = Vec3::new(0.0, 0.0, -20.0);
+    drives(&mut yard, car, A_SECOND / 4, |driving| {
+        driving.brake = 1.0;
+        driving.handbrake = true;
+    });
+
+    let braked = each_wheel(&yard, car);
+
+    assert!(
+        braked.iter().any(|wheel| wheel.slides_along > 3.0),
+        "{braked:?}"
+    );
+
+    yard.world
+        .get_mut::<Moving>(car)
+        .expect("it moves")
+        .velocity = Vec3::new(6.0, 0.0, 0.0);
+    yard.steps(2);
+
+    for wheel in each_wheel(&yard, car) {
+        assert!(wheel.slides_across > 2.0, "{wheel:?}");
+    }
+
+    yard.world
+        .get_mut::<Moving>(car)
+        .expect("it moves")
+        .velocity = Vec3::new(-6.0, 0.0, 0.0);
+    yard.steps(2);
+
+    for wheel in each_wheel(&yard, car) {
+        assert!(wheel.slides_across < -2.0, "{wheel:?}");
+    }
+}
+
+#[test]
+fn a_car_carried_on_what_moves_stands_on_it_without_sliding() {
+    let mut yard = Yard::empty();
+
+    let deck = yard.put((
+        at([0.0, -0.5, 0.0]),
+        slab([100.0, 1.0, 100.0]),
+        Body::default().led(),
+    ));
+    let car = plain_car(
+        &mut yard,
+        at([0.0, ride_height(), 0.0]),
+        Vehicle::default(),
+        false,
+    );
+
+    yard.steps(A_SECOND * 2);
+
+    for step in 1..=A_SECOND * 3 {
+        yard.world.get_mut::<Place>(deck).expect("placed").at[0] =
+            f64::from(step as u32) / A_SECOND as f64;
+        yard.steps(1);
+    }
+
+    for wheel in each_wheel(&yard, car) {
+        assert_eq!(wheel.stands_on, Some(deck));
+        assert!(wheel.slides_across.abs() < 0.1, "{wheel:?}");
+    }
 }

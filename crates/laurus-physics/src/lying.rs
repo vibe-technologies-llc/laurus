@@ -64,12 +64,7 @@ impl Physics {
         body.is_dynamic()
             && body.is_enabled()
             && body.mass() >= LIGHTEST_GONE_AROUND
-            && self
-                .world
-                .impulse_joints
-                .attached_joints(handle)
-                .next()
-                .is_none()
+            && !self.is_held_by_a_joint(handle)
     }
 
     pub(crate) fn solids_around(&self, body: &RigidBody) -> Option<Aabb> {

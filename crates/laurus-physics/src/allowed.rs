@@ -27,6 +27,7 @@ pub struct Sliding {
     pub beside: DVec3,
     pub stands: f64,
     pub limits: Option<[f64; 2]>,
+    pub rests_at: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,14 +69,21 @@ pub struct Joint {
     pub is_broken: bool,
 }
 
+impl Meeting {
+    pub(crate) fn turned_about(&self) -> f64 {
+        let [joint, other] = self.about(self.turns_about);
+
+        let turned = turn_of(joint.inv_mul(&(self.other_in_joint * other)));
+        let twice = 2.0 * turned.x.atan2(turned.w);
+
+        twice - 2.0 * PI * (twice / (2.0 * PI)).round()
+    }
+}
+
 impl Turning {
     pub(crate) fn of(meeting: &Meeting, limits: Option<[f64; 2]>, rests_at: Option<f64>) -> Self {
         let about = meeting.turns_about;
-        let [joint, other] = meeting.about(about);
-
-        let turned = turn_of(joint.inv_mul(&(meeting.other_in_joint * other)));
-        let twice = 2.0 * turned.x.atan2(turned.w);
-        let stands = twice - 2.0 * PI * (twice / (2.0 * PI)).round();
+        let stands = meeting.turned_about();
 
         let from_the_axis = wide(meeting.other_in_joint.translation).reject_from_normalized(about);
         let arm = if from_the_axis.length() > ON_THE_AXIS {

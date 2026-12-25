@@ -75,8 +75,28 @@ laurus_scene::part! {
         most: Option<f32> = None, METRES_ALONG, "The most it slides to, in metres; nothing sets no limit.";
         goes: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s"), "How fast its motor seeks to slide it, in metres a second.";
         strength: f32 = 0.0, NEWTONS, "The most its motor pushes with, in newtons; with no speed it is a brake.";
+        rests_at: Option<f32> = None, METRES_ALONG, "The place along its way it goes to and stays at, in metres; nothing leaves it where it is.";
+        pull: f32 = 50.0, NEWTONS, "How hard it is drawn to its rest a metre away, in newtons.";
+        slowed: f32 = 1.0, Kind::number(0.0, 100.0, ""), "How much it is held back from sliding past its rest: 1 stops it there, below it slides through and above it creeps.";
         breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
         is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
+    },
+    shown: {
+        "Limits" [
+            least,
+            most,
+            breaks_over as "Breaks over",
+            is_broken as "Is broken",
+        ]
+        "Motor" [
+            goes as "Speed",
+            strength,
+        ]
+        "Rest" [
+            rests_at as "Rests at",
+            pull,
+            slowed in 0.0 .. 3.0,
+        ]
     }
 }
 
@@ -150,6 +170,12 @@ struct End {
     bodies: [RigidBodyHandle; 2],
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Made {
+    pub bodies: [RigidBodyHandle; 2],
+    pub joint: ImpulseJointHandle,
+}
+
 #[derive(Default, Component)]
 #[component(on_discard = joints_are_let_go)]
 pub struct Jointed(Vec<(End, ImpulseJointHandle)>);
@@ -184,6 +210,18 @@ type Breaking<'a> = (
     Option<&'a mut Rope>,
     Option<&'a mut Spring>,
 );
+
+impl Jointed {
+    pub(crate) fn ends_of(&self, held: Held) -> Option<Made> {
+        self.0
+            .iter()
+            .find(|(end, _)| end.held == held)
+            .map(|(end, joint)| Made {
+                bodies: end.bodies,
+                joint: *joint,
+            })
+    }
+}
 
 fn joints_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
     let held = world
@@ -398,7 +436,7 @@ impl Holds for Hinge {
     fn closer(&self) -> Option<Closer> {
         let rests_at = self.rests_at.filter(|_| self.motor().is_none())?;
 
-        Closer::pulling(
+        Closer::turning(
             radians(rests_at),
             f64::from(self.pull),
             f64::from(self.slowed),
@@ -416,6 +454,7 @@ impl Holds for Rail {
             beside: place_of(along),
             stands: place_of(meeting.other_in_joint).y,
             limits: self.limits(),
+            rests_at: self.rests_at.map(f64::from),
         })
     }
 
@@ -431,6 +470,16 @@ impl Holds for Rail {
         Motor::seeking(
             Seeks::MetresASecond(f64::from(self.goes)),
             f64::from(self.strength),
+        )
+    }
+
+    fn closer(&self) -> Option<Closer> {
+        let rests_at = self.rests_at.filter(|_| self.motor().is_none())?;
+
+        Closer::sliding(
+            f64::from(rests_at),
+            f64::from(self.pull),
+            f64::from(self.slowed),
         )
     }
 }
