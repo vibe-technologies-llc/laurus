@@ -297,7 +297,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; held or pressed once set by a script; and a tape that hears again the press `bind` waited for.
 - [S] **Weight that rests, further** (`physics.md`, `breaking.md`): who joined reads 0 from `carries`, as their bodies are led, and a thing that gives way under its load was never looked at on a card.
 - [M] **What each script costs** (`profiling.md`, `script.md`): the profiler and a late frame name the system all scripts run in. Left: time and operations by file, hook and entity, how near a call came to its budget, and the worst in the pane, in `--costs` and for an agent.
-- [S] **Tests, further** (`game-tests.md`): a case passed over with a reason, what is done before each, a longest time of its own, and chance begun from a number given.
 - [S] **Tools of a project's own, further** (`tools.md`): they cannot read a table (`table_of`), warn without giving up the run, set a thing down, or have a key.
 
 ## Animation
@@ -385,7 +384,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
 - [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, films, which stand still, and claims about a picture; who joined taken along as the host goes to another scene, where a case lets them go; and
-  the rows of the Tests pane, the dots beside lines no case came to and a tape of what is pressed and typed in a real window, by an input method and a screen reader too, looked at.
+  the rows of the Tests pane, those of cases passed over among them, the dots beside lines no case came to and a tape of what is pressed and typed in a real window, by an input method and a screen reader too, looked at.
 - [S] **Going back through a run, looked at** (`rerun.md`): the strip and its icons, the view flown freely while a run is gone back through, the eye the game itself had, going back from a mark, and all of it with someone joined; `held::a_held_game_is_looked_at_as_it_was_a_step_before_and_goes_on_from_where_it_stood` run with a card.
 - [M] **Going back through a run, further** (`rerun.md`): the last of a run kept beside a crash or in a file, runs of an exported game, several side by side, playing on from an earlier moment with something changed, a frame of the past profiled, marks that stop a replay, and things on their way out kept as they were. Left as well: cheaper footings where a world holds tens of thousands of things, and a stray told before the next check.
 - [S] **Tools of a project's own, looked at** (`tools.md`): the pane, the hammer and the button in the log on a card. Refusals are worded for an agent and read oddly to a person, and what a tool takes by `use` from a pack added while the editor is open is found only once the project is opened again.
