@@ -28,12 +28,13 @@ region.comes = "near"
   way ahead or joiner does. Its `reach` then still says what is told over the network and what is stood in.
 - **`reach` is metres from its place to where one looks from**; it goes past a tenth more, so the line does not flap.
   Only with `from`. The entity itself always stands.
-- Looks from the watched view or who flies (`LooksFrom`), every open eye (`LooksBeside`, taped), and for a host its
-  joiners (`AlsoLooked`; `net.md`, *Only what is near is told*).
+- Looks from the watched view or who flies (`LooksFrom`), every open eye (`LooksBeside`, taped), where each companion's
+  person stands (`where_companions_are`, their body and not the picture; `platform.md`, *Players*), and for a host its
+  joiners (`AlsoLooked`; `net.md`, *Only what is near is told*). The way ahead is the first's alone.
 - **What a game did there is kept** (`section_of`, as a save holds a scene), saved too; what fell due while away is
   told on return (`scene.md`).
 - What hangs from the entity is the region's; what is made without a parent is the scene's. The watched one's region
-  never goes, by a script neither.
+  never goes, by a script neither, and neither does one that holds a companion's person (`holds_who_plays`).
 - An inner region is known once the outer is here and goes with it.
 
 ## How one comes
@@ -60,7 +61,7 @@ was asked is one of three, kept by id apart from the region, so it lasts while a
   nothing told, and what was kept of it stays.
 
 - **An inner one goes with its outer**, brought or not, and comes back with it if still brought.
-- **Holding who is watched it stays**, whatever was asked: the verb answers nothing, the state stays `here`, and it goes
+- **Holding who is watched, or a companion, it stays**, whatever was asked: the verb answers nothing, the state stays `here`, and it goes
   once they are out of it.
 - **`region_state`** is `away`, `coming` (queued, read, stood up, or waiting for room, which the log says once), `here`,
   `going` or `failed` (its file cannot be read, said once; asking to bring it again tries again).
@@ -73,7 +74,7 @@ was asked is one of three, kept by id apart from the region, so it lasts while a
 - **Held to a budget** (`Most`, `Room`): `memory_for_regions`, else what the card has less a quarter for textures
   (`streaming.md`). Past it the farthest goes.
 - A region weighs its files at coarsest textures (`least_bytes_of`), a shared file once, a never-loaded one nothing.
-- **One stood in or near never goes** (`SHARE_OF_ITS_REACH_ABOUT_IT`, or holding the watched), budget overdrawn.
+- **One stood in or near never goes** (`SHARE_OF_ITS_REACH_ABOUT_IT`, or holding who plays here), budget overdrawn.
 - No swinging: here counts a tenth nearer, a newcomer leaves a sixteenth spare, weighed four times a second.
 
 ## Cutting a scene into regions

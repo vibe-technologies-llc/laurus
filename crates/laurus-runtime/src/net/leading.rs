@@ -47,6 +47,7 @@ struct ByOne {
     before: Option<Holds>,
     touched: EntityHashMap<u32>,
     flies: Option<DVec3>,
+    stands: Option<Entity>,
 }
 
 #[derive(Debug, Default, Resource)]
@@ -270,6 +271,9 @@ impl ByOne {
 
     fn takes(&mut self, world: &mut World, player: Player, step: &Stepped) -> Vec<Entity> {
         let person = person_of(world, player);
+
+        self.stands = person;
+
         let figure = person.filter(|person| walks_by_themselves(world, *person));
         let drives = person.map_or_else(Vec::new, |person| driven_and_towed_by(world, person));
 
@@ -560,6 +564,13 @@ fn lets_go(world: &mut World, player: Player) {
 }
 
 impl Led {
+    pub fn who_stand_afar(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.by
+            .values()
+            .filter(|_| self.own.is_none())
+            .filter_map(|by| by.stands)
+    }
+
     pub fn is_let_go(world: &mut World) {
         let players: Vec<Player> = world.resource::<Self>().by.keys().copied().collect();
 

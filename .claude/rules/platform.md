@@ -132,6 +132,10 @@ paths:
 - **A `person.player` is led by that player alone.** `Companions` play others at this screen, before each step, with the
   first's moves; one picture and flight are the first's, and without eyes of their own walk goes as the picture looks.
   A scene with a second player lets two play, a script overriding; who leaves lets the person stand.
+- **The world is near to, and minds notice, everyone at this screen**, not the first alone: each companion's person is
+  looked from (`where_companions_are`: regions, cloth, cables, swings, feet) and holds its region (`regions.md`), and a
+  mind with no one named has one of them (`everyone_who_plays`, `minds.md`). The picture and the ears stay the first's,
+  and `player()` means the first to scripts.
 - **A network joiner is a player** (`net.md`): `seat_one_from_afar` takes the lowest free number, pads never cross them,
   `hear_from_afar` is heard under their number only, once per frame and step.
 - Players stay seated across scenes (`has_the_players_of`); a backend's `there` is told each frame (`have_these_pads`).

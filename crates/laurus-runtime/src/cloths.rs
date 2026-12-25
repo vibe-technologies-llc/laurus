@@ -30,6 +30,7 @@ use self::dressing::{Dressing, Said};
 pub(crate) use self::lying::{number, threes, written};
 pub use self::{dressing::Limb, lying::Lies};
 use crate::{
+    companions::where_companions_are,
     game::{MOST_STEPS_IN_A_FRAME, STEP},
     motion::{Posture, stands_now},
     particles::blows_toward,
@@ -206,13 +207,14 @@ impl Eyes {
                 .map(|view| view.toward),
         };
 
-        let beside = world.resource::<LooksBeside>().0.iter();
+        let beside = world.resource::<LooksBeside>().0.iter().copied();
 
         iter::once(Self { at, toward })
-            .chain(beside.map(|at| Self {
-                at: *at,
-                toward: None,
-            }))
+            .chain(
+                beside
+                    .chain(where_companions_are(world))
+                    .map(|at| Self { at, toward: None }),
+            )
             .collect()
     }
 

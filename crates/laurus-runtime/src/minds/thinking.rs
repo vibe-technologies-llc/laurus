@@ -19,15 +19,16 @@ use super::{
     states::{By, Senses, States, Taken},
 };
 use crate::{
+    companions::everyone_who_plays,
     motion::{HIGHEST_RANK, Heeded, Motion, NUMBER, Over, Value, Values},
     navigation::{Navigates, feet_of, reaches, turned_toward},
-    verbs::player,
 };
 
 const SHARE_OF_A_WALKER_ITS_EYES_ARE_UP: f64 = 0.92;
 const SECONDS_A_CLIP_PLAYED_AS_IT_TURNS_FADES: f32 = 0.2;
 const PLACES_TRIED_TO_WANDER_TO_IN_A_STEP: usize = 4;
 const SHARE_OF_ITS_REACH_A_FLIGHT_IS_SENT_AGAIN_PAST: f64 = 0.25;
+const SHARE_NEARER_ANOTHER_HAS_TO_BE_TO_BE_HAD_INSTEAD: f64 = 0.2;
 
 #[derive(Default, Resource)]
 pub struct Minds {
@@ -47,6 +48,14 @@ pub(super) struct Sight {
     pub watched: Option<Entity>,
     pub sees: bool,
     pub distance: f64,
+    pub is_one_of_several: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Candidate {
+    who: Entity,
+    toward: DVec3,
+    distance: f64,
 }
 
 struct Sensed<'a> {
@@ -176,45 +185,121 @@ fn is_in_view(ahead: DVec2, toward: DVec2, view: f32) -> bool {
     ahead.dot(toward).clamp(-1.0, 1.0).acos().to_degrees() <= f64::from(view) / 2.0
 }
 
-pub(super) fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
-    let watched = if mind.watches.is_empty() {
-        player(world)
-    } else {
-        found(world, entity, &mind.watches)
-    };
-    let Some(watched) = watched.filter(|watched| *watched != entity) else {
-        return Sight {
-            watched: None,
-            sees: false,
-            distance: f64::MAX,
+struct Looking<'a> {
+    world: &'a World,
+    entity: Entity,
+    mind: &'a Mind,
+    from: DVec3,
+    ahead: DVec2,
+}
+
+impl<'a> Looking<'a> {
+    fn of(world: &'a World, entity: Entity, mind: &'a Mind) -> Self {
+        Self {
+            world,
+            entity,
+            mind,
+            from: eyes_of(world, entity),
+            ahead: flat((standing(world, entity).turned * Vec3::NEG_Z).as_dvec3()),
+        }
+    }
+
+    fn toward(&self, who: Entity) -> Candidate {
+        let toward = eyes_of(self.world, who) - self.from;
+
+        Candidate {
+            who,
+            toward,
+            distance: toward.length(),
+        }
+    }
+
+    fn sees(&self, candidate: &Candidate) -> bool {
+        let Candidate {
+            who,
+            toward,
+            distance,
+        } = *candidate;
+
+        distance <= f64::from(self.mind.sight)
+            && is_in_view(self.ahead, flat(toward), self.mind.view)
+            && self
+                .world
+                .resource::<Physics>()
+                .ray(
+                    self.from + toward,
+                    -toward.as_vec3(),
+                    distance,
+                    Past {
+                        one: Some(who),
+                        others: &[],
+                        layers: "",
+                    },
+                )
+                .is_none_or(|met| is_of(self.world, met.entity, self.entity))
+    }
+
+    fn chooses(&self, nearest_first: &[Candidate]) -> Option<(Candidate, bool)> {
+        let had = nearest_first.iter().find(|candidate| {
+            self.world
+                .get::<Id>(candidate.who)
+                .is_some_and(|id| id.as_str() == self.mind.has)
+        });
+
+        let Some(had) = had else {
+            let seen = nearest_first.iter().find(|candidate| self.sees(candidate));
+
+            return seen
+                .map(|seen| (*seen, true))
+                .or_else(|| nearest_first.first().map(|nearest| (*nearest, false)));
         };
+
+        let sees_had = self.sees(had);
+        let clearly_nearer =
+            had.distance * (1.0 - SHARE_NEARER_ANOTHER_HAS_TO_BE_TO_BE_HAD_INSTEAD);
+
+        let seen_instead = nearest_first
+            .iter()
+            .filter(|candidate| candidate.who != had.who)
+            .filter(|candidate| !sees_had || candidate.distance < clearly_nearer)
+            .find(|candidate| self.sees(candidate));
+
+        if let Some(seen) = seen_instead {
+            return Some((*seen, true));
+        }
+
+        let unseen_instead = nearest_first
+            .first()
+            .filter(|nearest| !sees_had && nearest.distance < clearly_nearer);
+
+        Some((*unseen_instead.unwrap_or(had), sees_had))
+    }
+}
+
+pub(super) fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
+    let mut considered = if mind.watches.is_empty() {
+        everyone_who_plays(world)
+    } else {
+        found(world, entity, &mind.watches).into_iter().collect()
     };
 
-    let from = eyes_of(world, entity);
-    let toward = eyes_of(world, watched) - from;
-    let distance = toward.length();
-    let ahead = (standing(world, entity).turned * Vec3::NEG_Z).as_dvec3();
+    considered.retain(|who| *who != entity);
 
-    let sees = distance <= f64::from(mind.sight)
-        && is_in_view(flat(ahead), flat(toward), mind.view)
-        && world
-            .resource::<Physics>()
-            .ray(
-                from + toward,
-                -toward.as_vec3(),
-                distance,
-                Past {
-                    one: Some(watched),
-                    others: &[],
-                    layers: "",
-                },
-            )
-            .is_none_or(|met| is_of(world, met.entity, entity));
+    let looking = Looking::of(world, entity, mind);
+    let mut nearest_first: Vec<Candidate> = considered
+        .into_iter()
+        .map(|who| looking.toward(who))
+        .collect();
+
+    nearest_first.sort_by(|one, other| one.distance.total_cmp(&other.distance));
+
+    let chosen = looking.chooses(&nearest_first);
 
     Sight {
-        watched: Some(watched),
-        sees,
-        distance,
+        watched: chosen.map(|(chosen, _)| chosen.who),
+        sees: chosen.is_some_and(|(_, sees)| sees),
+        distance: chosen.map_or(f64::MAX, |(chosen, _)| chosen.distance),
+        is_one_of_several: nearest_first.len() > 1,
     }
 }
 
@@ -484,6 +569,13 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
     };
 
     let sight = sense(world, entity, &mind);
+
+    mind.has = sight
+        .watched
+        .filter(|_| sight.is_one_of_several)
+        .and_then(|watched| world.get::<Id>(watched))
+        .map(Id::to_string)
+        .unwrap_or_default();
 
     if let (true, Some(watched)) = (sight.sees, sight.watched) {
         mind.seen_at = Some(feet_of(world, watched).to_array());

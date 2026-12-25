@@ -43,6 +43,15 @@ sense, `lasts`, `then`, `begins`; `x`, `y` are the editor's) and `turn` (`from`,
   (by `Dice`, to places the mesh `reaches`); `look`.
 - Any is done once it has `lasts`.
 
+## Whom it has
+
+- A mind with `watches` empty considers everyone who plays (`everyone_who_plays`: at this screen, and on a host those
+  led from afar) but itself: **one it sees before one it does not, then the nearest**. It keeps the one it has unless
+  another is nearer by `SHARE_NEARER_ANOTHER_HAS_TO_BE_TO_BE_HAD_INSTEAD` (or is seen while that one is not), so it
+  never flaps.
+- Rays go nearest first, only at those within sight and in view, and stop at the first seen, so one player costs one.
+- Whom it has is `mind.has`, by id, written only while there are several to choose from; with one it is empty.
+
 ## A step of a mind
 
 - **`minds_think` runs in `Fixed::Decide`** before `agents_go`, in entity order, alike at any frame rate.

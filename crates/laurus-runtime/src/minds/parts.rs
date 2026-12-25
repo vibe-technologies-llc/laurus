@@ -23,6 +23,7 @@ laurus_scene::part! {
         state: String = String::new(), Kind::Text, "The state it is in, by its intent's name, or none to begin.";
         seconds: f64 = 0.0, SECONDS, "How long it has been in its state, in seconds.";
         watches: String = String::new(), Kind::Entity, "Whom it watches, or whoever plays where none is named.";
+        has: String = String::new(), Kind::Entity, "Which of those who play it has, where it watches nobody by name and there are several.";
         sight: f32 = 15.0, METRES, "How far it sees, in metres.";
         view: f32 = 120.0, Kind::number(0.0, 360.0, "°"), "How wide it sees, in degrees across.";
         seen_at: Option<[f64; 3]> = None, Kind::Place, "Where the one it watches was last seen.";
@@ -36,6 +37,7 @@ laurus_scene::part! {
         "" [
             state,
             watches,
+            has as "Has",
         ]
         "Sight" [
             sight as "Sees up to",

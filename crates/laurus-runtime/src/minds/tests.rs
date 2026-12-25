@@ -2,13 +2,14 @@ use std::time::{Duration, Instant};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::DVec3;
+use laurus_platform::{Event, PadButton, PadId, Press};
 use laurus_scene::{Clock, Id, Known, Place, Resting, Scene};
 use laurus_script::{Faults, Said, Scripts, script_keeps_the};
 use toml::Table;
 
 use super::{By, Mind, Minded, minded, minds_think};
 use crate::{
-    game::Game,
+    game::{Bound, Game},
     regions::with_the_regions,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
     sound::{PlayedBy, Sound},
@@ -96,6 +97,50 @@ const AN_INTRUDER_CROSSING: &str = r#"
 place.at = [8.0, 0.02, -6.0]
 walker = {}
 navigates = { to = [-8.0, 0.0, -6.0], speed = 1.0 }
+"#;
+
+const TWO_WHO_PLAY: &str = r#"
+[entities.first]
+place.at = [0.0, 0.02, -8.0]
+walker = {}
+person = { is_played = true }
+
+[entities.first-eyes]
+parent = "first"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+
+[entities.second]
+place.at = [0.0, 0.02, 12.0]
+walker = {}
+person = { player = 2, is_played = false }
+
+[entities.lookout]
+place.at = [0.0, 0.02, 0.0]
+walker = {}
+mind = { view = 360.0, sight = 40.0 }
+
+[entities.lookout-waits]
+parent = "lookout"
+intent = { name = "waits", begins = true }
+"#;
+
+const A_PLAYED_INTRUDER: &str = r#"
+[entities.intruder]
+place.at = [0.0, 0.02, -6.0]
+walker = {}
+person = { is_played = true }
+
+[entities.intruder-eyes]
+parent = "intruder"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+"#;
+
+const A_SCREEN_BEFORE_THE_FIRST: &str = r#"
+[entities.screen]
+place.at = [0.0, 1.0, -4.0]
+solid.size = [6.0, 4.0, 0.5]
 "#;
 
 const A_DEER: &str = r#"
@@ -1015,4 +1060,146 @@ fn what_a_hundred_minds_and_twenty_noises_beside_a_sea_cost_a_step() {
 
         println!("{named}: {fastest:?} for the minds of a step");
     }
+}
+
+fn second_joins(game: &mut Game) {
+    game.world
+        .resource_mut::<Bound>()
+        .0
+        .first_keeps_to_the_keyboard(true);
+
+    for press in [Press::Pressed, Press::Released] {
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::PadButton {
+                pad: PadId(1),
+                button: PadButton::Back,
+                press,
+            });
+        steps(game, 1);
+    }
+
+    steps(game, 2);
+}
+
+#[test]
+fn a_mind_sees_the_second_player_while_the_first_is_hidden() {
+    let mut game = begun(&format!("{TWO_WHO_PLAY}{A_SCREEN_BEFORE_THE_FIRST}"));
+
+    steps(&mut game, 5);
+
+    assert!(!told(&game, "lookout").senses.sees);
+    assert!(mind(&game, "lookout").has.is_empty());
+
+    second_joins(&mut game);
+
+    let lookout = mind(&game, "lookout");
+
+    assert!(told(&game, "lookout").senses.sees);
+    assert_eq!(lookout.has, "second");
+    assert!(
+        apart(
+            DVec3::from(lookout.seen_at.expect("seen")),
+            at(&game, "second")
+        ) < 0.1
+    );
+}
+
+#[test]
+fn a_mind_changes_over_only_to_one_clearly_nearer_and_does_not_flap() {
+    let mut game = begun(TWO_WHO_PLAY);
+
+    steps(&mut game, 5);
+    second_joins(&mut game);
+
+    assert_eq!(mind(&game, "lookout").has, "first");
+
+    for [first, second] in [[8.0, 7.0], [7.0, 8.0], [8.0, 7.0], [8.0, 6.6]] {
+        put(&mut game, "first", [0.0, 0.02, -first]);
+        put(&mut game, "second", [0.0, 0.02, second]);
+        steps(&mut game, 2);
+
+        assert_eq!(mind(&game, "lookout").has, "first", "{first} {second}");
+    }
+
+    put(&mut game, "second", [0.0, 0.02, 5.0]);
+    steps(&mut game, 2);
+
+    assert_eq!(mind(&game, "lookout").has, "second");
+
+    for first in [4.6, 5.4, 4.6] {
+        put(&mut game, "first", [0.0, 0.02, -first]);
+        steps(&mut game, 2);
+
+        assert_eq!(mind(&game, "lookout").has, "second", "{first}");
+    }
+
+    put(&mut game, "first", [0.0, 0.02, -3.0]);
+    steps(&mut game, 2);
+
+    assert_eq!(mind(&game, "lookout").has, "first");
+}
+
+#[test]
+fn one_player_alone_leads_a_mind_as_one_watched_by_name_does() {
+    let guard_of = |watches: &str| {
+        let guard = A_GUARD.replace("watches = \"intruder\", ", watches);
+
+        begun(&format!("{guard}{A_PLAYED_INTRUDER}"))
+    };
+    let mut unnamed = guard_of("");
+    let mut named = guard_of("watches = \"intruder\", ");
+
+    for _ in 0..600 {
+        steps(&mut unnamed, 1);
+        steps(&mut named, 1);
+
+        let [mut as_played, as_named] = [&unnamed, &named].map(|game| mind(game, "guard"));
+
+        assert!(as_played.has.is_empty());
+
+        as_played.watches.clone_from(&as_named.watches);
+
+        assert_eq!(as_played, as_named);
+        assert_eq!(at(&unnamed, "guard"), at(&named, "guard"));
+    }
+
+    assert_ne!(mind(&unnamed, "guard").state, "watches");
+}
+
+#[test]
+fn a_save_keeps_whom_a_mind_has_and_an_older_one_without_it_loads() {
+    let mut game = begun(TWO_WHO_PLAY);
+
+    let scene = read(TWO_WHO_PLAY, &game);
+
+    steps(&mut game, 5);
+    second_joins(&mut game);
+
+    let section = saved(&mut game, &scene);
+    let came_back = |section: &Table| {
+        let mut back = Game::default();
+
+        let changed = changes_in(section, back.registry())
+            .and_then(|changes| changes.made_to(scene.clone()))
+            .expect("a scene");
+
+        back.fill(&changed).expect("it is filled");
+        comes_back_in(&mut back.world, section);
+        mind(&back, "lookout")
+    };
+
+    let written = section.to_string();
+    let older: Table = written
+        .lines()
+        .filter(|line| !line.contains("has = "))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .parse()
+        .expect("a section");
+
+    assert_eq!(came_back(&section).has, "first");
+    assert!(came_back(&older).has.is_empty());
+    assert_eq!(came_back(&older).state, "waits");
 }

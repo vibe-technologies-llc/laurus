@@ -5,7 +5,7 @@ use laurus_scene::{COMES_ASKED, Clock, Id, Known, Part, Region as Reaches};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Script, Takes, Telling, Told, Verb};
 
 use super::{Regions, Stands, is_under};
-use crate::{game::Seat, net::holds_what_was_told, saves};
+use crate::{companions::Companions, game::Seat, net::holds_what_was_told, saves};
 
 const GOES: &str = "goes";
 const BROUGHT: &str = "brought";
@@ -188,13 +188,16 @@ impl Regions {
         self.wishes.get(id) == Some(&Wish::Brought)
     }
 
-    pub(super) fn holds_who_is_watched(&self, id: &Id, world: &World) -> bool {
+    pub(super) fn holds_who_plays(&self, id: &Id, world: &World) -> bool {
         let watches = world.resource::<Seat>().watches;
+        let companions = world.resource::<Companions>().people();
+
+        let mut who_plays = watches
+            .into_iter()
+            .chain(companions.map(|(_, person)| person));
         let root = world.resource::<Known>().entity(id);
 
-        watches
-            .zip(root)
-            .is_some_and(|(eyes, root)| is_under(world, eyes, root))
+        root.is_some_and(|root| who_plays.any(|one| is_under(world, one, root)))
             || self.comes_back_watching.as_ref().is_some_and(|eyes| {
                 eyes.is_in(id)
                     || self
@@ -212,7 +215,7 @@ impl Regions {
             .map(|region| region.comes.as_str());
 
         comes.is_some_and(|comes| self.is_shut_by_script(id, comes))
-            && !self.holds_who_is_watched(id, world)
+            && !self.holds_who_plays(id, world)
     }
 
     pub fn how_it_stands(&self, id: &Id, world: &World) -> HowItStands {

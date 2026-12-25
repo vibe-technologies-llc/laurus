@@ -8,13 +8,14 @@ use std::{
 };
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
+use laurus_platform::{Event, PadButton, PadId, Press};
 use laurus_scene::{Id, Known, Place};
 use laurus_script::{Faults, Said, script_keeps_the};
 
 use super::{HowItStands, Wish};
 use crate::{
     course::Kept,
-    game::{Game, Seat},
+    game::{Bound, Game, Seat},
     regions::{Following, LooksFrom, Most, Regions, Room, with_the_regions},
     saves::Saved,
     scenario::Scenario,
@@ -94,6 +95,17 @@ version = 1
 place.at = [0.5, 0.0, 0.0]
 "#;
 
+const TWO_AT_ONE_SCREEN: &str = r#"
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [2000.0, 1.0, 50.0]
+
+[entities.second]
+place.at = [500.0, 0.02, 0.0]
+walker = {}
+person = { player = 2, is_played = false }
+"#;
+
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
 struct Scratch(PathBuf);
@@ -141,6 +153,15 @@ script.file = "scripts/village.rhai"
         }
 
         Self(folder)
+    }
+
+    fn with_two_players() -> Self {
+        let scratch = Self::new("near", 500.0);
+        let mut scene = fs::read_to_string(scratch.scene()).expect("the scene");
+
+        scene.push_str(TWO_AT_ONE_SCREEN);
+        fs::write(scratch.scene(), scene).expect("the scene");
+        scratch
     }
 
     fn scene(&self) -> PathBuf {
@@ -248,6 +269,39 @@ impl Played {
         }
 
         holds(self)
+    }
+
+    fn second_joins(&mut self) {
+        let controls = &mut self.scenario.game.world.resource_mut::<Bound>().0;
+
+        controls.first_keeps_to_the_keyboard(true);
+
+        for press in [Press::Pressed, Press::Released] {
+            let tap = Event::PadButton {
+                pad: PadId(1),
+                button: PadButton::Back,
+                press,
+            };
+
+            self.scenario
+                .game
+                .world
+                .resource_mut::<Bound>()
+                .0
+                .hear(&tap);
+            self.frame();
+        }
+    }
+
+    fn sets_down(&mut self, text: &str, across: f64) {
+        let entity = self.entity(text).expect("it is there");
+
+        self.scenario
+            .game
+            .world
+            .get_mut::<Place>(entity)
+            .expect("a place")
+            .at = [across, 0.02, 0.0];
     }
 
     fn asks(&mut self, what: f64) {
@@ -593,4 +647,61 @@ fn a_region_a_script_brought_is_not_shut_out_by_where_one_looks_from() {
     played.frames();
 
     assert!(played.is_there("village/crate"));
+}
+
+#[test]
+fn a_region_comes_for_the_second_player_far_from_the_first_and_goes_once_they_leave() {
+    let scratch = Scratch::with_two_players();
+    let mut played = Played::of(&scratch);
+
+    played.frames();
+
+    assert!(!played.is_there("village/crate"));
+
+    played.second_joins();
+
+    assert!(played.has_come());
+
+    played.frames();
+
+    assert_eq!(played.stands(), "here");
+
+    played.sets_down("second", 0.0);
+
+    assert!(played.is_away());
+}
+
+#[test]
+fn a_region_that_holds_the_second_player_stays_whatever_is_asked() {
+    let scratch = Scratch::with_two_players();
+    let mut played = Played::of(&scratch);
+
+    played.second_joins();
+
+    assert!(played.has_come());
+
+    let [second, village] =
+        ["second", "village"].map(|text| played.entity(text).expect("it is there"));
+
+    played
+        .scenario
+        .game
+        .world
+        .entity_mut(second)
+        .insert(ChildOf(village));
+    played.sets_down("second", 0.0);
+    played.asks(LETS_GO);
+    played.frames();
+
+    assert_eq!(played.stands(), "here");
+    assert!(played.is_there("second"));
+
+    played
+        .scenario
+        .game
+        .world
+        .entity_mut(second)
+        .remove::<ChildOf>();
+
+    assert!(played.is_away());
 }

@@ -58,7 +58,8 @@ near and when it goes on (`cloths.rs`). Ropes use the same solver (`ropes.md`).
   flag stands out as a board.
 - **Where shelter is asked hangs on steps alone**: the middle of its reach from pins at rest joints; without a pin, where it was
   `STEPS_ALL_THAT_HANGS_HAS_TAKEN_BY_NOW` ago.
-- Past `METRES_ONE_IS_SEEN_TO_MOVE_FROM` or behind every eye it is carried stiffly.
+- Past `METRES_ONE_IS_SEEN_TO_MOVE_FROM` or behind every eye it is carried stiffly; a companion's person counts as an eye
+  that looks every way (`platform.md`, *Players*).
 - A save keeps `Lies` (`cloths`) and its wind share; the network tells nothing.
 - An editor's still shows it as modelled, a chosen pin as its box (`bulk_of`).
 

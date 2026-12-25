@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, iter, mem};
 
 use bevy_ecs::{entity::Entity, resource::Resource, world::World};
-use glam::Vec3;
+use glam::{DVec3, Vec3};
 use laurus_input::Player;
 use laurus_physics::{Driving, Walker, Walking};
 
@@ -13,6 +13,7 @@ use crate::{
         leading::{Led, person_of},
     },
     person::Person,
+    regions::where_it_truly_is,
     verbs::player,
 };
 
@@ -131,6 +132,29 @@ pub fn who_is_played_here(world: &World) -> Vec<(Player, Entity)> {
         .chain(first)
         .chain(world.resource::<Companions>().people())
         .collect()
+}
+
+pub fn where_companions_are(world: &World) -> impl Iterator<Item = DVec3> + '_ {
+    world
+        .resource::<Companions>()
+        .people()
+        .filter(|(_, person)| world.get_entity(*person).is_ok())
+        .map(|(_, person)| where_it_truly_is(world, person))
+}
+
+pub fn everyone_who_plays(world: &World) -> Vec<Entity> {
+    let here = who_is_played_here(world)
+        .into_iter()
+        .map(|(_, person)| person);
+    let mut everyone = Vec::new();
+
+    for person in here.chain(world.resource::<Led>().who_stand_afar()) {
+        if world.get_entity(person).is_ok() && !everyone.contains(&person) {
+            everyone.push(person);
+        }
+    }
+
+    everyone
 }
 
 #[cfg(test)]

@@ -39,6 +39,7 @@ use self::{
     room::{Wanted, Weighed},
 };
 use crate::{
+    companions::where_companions_are,
     cutscenes::Rollings,
     error::{Error, Result},
     game::Seat,
@@ -207,7 +208,19 @@ pub fn from_all_one_looks(world: &World) -> impl Iterator<Item = DVec3> + '_ {
             iter::once(from)
                 .chain(left_behind)
                 .chain(beside.iter().copied())
+                .chain(where_companions_are(world))
         })
+}
+
+fn where_others_look_from(world: &World) -> impl Iterator<Item = DVec3> + '_ {
+    let joined = &world.resource::<AlsoLooked>().0;
+    let beside = &world.resource::<LooksBeside>().0;
+
+    joined
+        .iter()
+        .chain(beside)
+        .copied()
+        .chain(where_companions_are(world))
 }
 
 fn is_under(world: &World, entity: Entity, above: Entity) -> bool {
@@ -496,8 +509,6 @@ impl Regions {
 
     fn how_far(&self, id: &Id, world: &World, way: &Way) -> Option<HowFar> {
         let known = world.resource::<Known>();
-        let also_looked = &world.resource::<AlsoLooked>().0;
-        let beside = &world.resource::<LooksBeside>().0;
 
         let away_from = |id: &Id| {
             let root = known.entity(id)?;
@@ -505,10 +516,8 @@ impl Regions {
             let reach = f64::from(region.reach);
             let is_shut = self.is_shut_by_script(id, &region.comes);
             let stands = where_it_truly_is(world, root);
-            let others = also_looked
-                .iter()
-                .chain(beside)
-                .map(|also| also.distance(stands))
+            let others = where_others_look_from(world)
+                .map(|other| other.distance(stands))
                 .fold(f64::INFINITY, f64::min);
 
             let stood_away = way.from.distance(stands).min(others);
@@ -519,14 +528,14 @@ impl Regions {
         let is_far = |away: f64, reach: f64| away > reach * TIMES_ITS_REACH_WHERE_IT_GOES;
 
         let (reach, [stood_away, passes], is_shut) = away_from(id)?;
-        let holds_who_is_watched = self.holds_who_is_watched(id, world);
+        let holds_who_plays = self.holds_who_plays(id, world);
         let goes_with_what_it_is_in = || {
             id.around()
                 .filter(|outer| self.all.contains_key(outer))
                 .filter_map(|outer| Some((away_from(&outer)?, outer)))
                 .any(|((reach, [_, passes], is_shut), outer)| {
                     if is_shut {
-                        !self.holds_who_is_watched(&outer, world)
+                        !self.holds_who_plays(&outer, world)
                     } else {
                         !self.is_brought_by_script(&outer) && is_far(passes, reach)
                     }
@@ -537,7 +546,7 @@ impl Regions {
         let about_it = (spreads + reach * SHARE_OF_ITS_REACH_ABOUT_IT).min(reach);
 
         let is_brought = self.is_brought_by_script(id);
-        let away = if holds_who_is_watched {
+        let away = if holds_who_plays {
             Away::Near
         } else if is_shut || goes_with_what_it_is_in() {
             Away::Far
@@ -553,12 +562,12 @@ impl Regions {
 
         Some(HowFar {
             away,
-            order: if holds_who_is_watched {
+            order: if holds_who_plays {
                 0.0
             } else {
                 f64::midpoint(stood_away, passes)
             },
-            is_stood_in: holds_who_is_watched || stood_away <= about_it,
+            is_stood_in: holds_who_plays || stood_away <= about_it,
             is_asked: is_brought && away == Away::Near,
         })
     }
@@ -1024,7 +1033,7 @@ impl Regions {
                     break;
                 }
 
-                Stands::Here if self.holds_who_is_watched(id, world) => {
+                Stands::Here if self.holds_who_plays(id, world) => {
                     if let Some(region) = self.all.get_mut(id) {
                         region.goes_since = None;
                     }

@@ -16,6 +16,7 @@ use super::{
 };
 use crate::{
     game::{Bound, Game, Seat},
+    minds::{Intent, Mind},
     mods::{ModsPlayed, Named, PlayedMod},
     net::{
         Net, Shared, WithOthers,
@@ -636,6 +637,64 @@ fn a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking() {
 
     assert!((stood - DVec3::X * 3.0).length() > 1.0);
     assert_eq!(place(&again, "someone-2"), stood);
+}
+
+#[test]
+fn a_mind_of_a_host_notices_who_joined_as_it_does_who_plays_there() {
+    let lookout = [
+        (
+            id("lookout"),
+            Written::default()
+                .with(&at([10.0, 0.0, 0.0]))
+                .with(&Walker::default())
+                .with(&Mind {
+                    view: 360.0,
+                    sight: 40.0,
+                    ..Mind::default()
+                }),
+        ),
+        (
+            id("lookout-waits"),
+            Written {
+                parent: Some(id("lookout")),
+                ..Written::default()
+            }
+            .with(&Intent {
+                name: "waits".to_owned(),
+                begins: true,
+                ..Intent::default()
+            }),
+        ),
+    ];
+    let entities = || {
+        [floor()]
+            .into_iter()
+            .chain(someone(1, [0.0; 3]))
+            .chain(someone(2, [3.0, 0.0, 0.0]))
+            .chain(lookout.clone())
+    };
+    let has = |played: &Played| {
+        let lookout = entity(&played.host, "lookout").expect("known");
+
+        played
+            .host
+            .world
+            .get::<Mind>(lookout)
+            .expect("a mind")
+            .has
+            .clone()
+    };
+    let mut played = Played::by(begun(entities(), ""), begun(entities(), ""), FAIR);
+
+    played.frames(5);
+
+    assert_eq!(has(&played), "");
+
+    played.is_seated();
+    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+    played.frames(5);
+
+    assert_eq!(has(&played), "someone-2");
 }
 
 #[test]
