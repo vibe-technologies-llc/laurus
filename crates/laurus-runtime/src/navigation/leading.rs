@@ -2,7 +2,7 @@ use glam::{DVec2, DVec3};
 use laurus_navigation::{Able, By, Link};
 use laurus_physics::{Doing, Walking};
 
-use super::riding::Ride;
+use super::{riding::Ride, roping::Roping};
 
 const DONE_WITHIN: f64 = 0.25;
 const NEAR_A_RUN_UP_WITHIN: f64 = 0.15;
@@ -30,6 +30,7 @@ pub struct Led {
     has_leapt: bool,
     is_given_up: bool,
     pub ride: Option<Ride>,
+    pub roping: Option<Roping>,
 }
 
 pub struct Leads<'a> {
@@ -63,6 +64,7 @@ impl Led {
             has_leapt: false,
             is_given_up: false,
             ride: None,
+            roping: None,
         }
     }
 
@@ -71,6 +73,17 @@ impl Led {
             ride: Some(ride),
             ..Self::over(link, None)
         }
+    }
+
+    pub fn by_rope(link: Link, roping: Roping) -> Self {
+        Self {
+            roping: Some(roping),
+            ..Self::over(link, None)
+        }
+    }
+
+    pub fn takes_ropes(&self) -> bool {
+        self.roping.is_some_and(|roping| !roping.lets_ropes_be())
     }
 
     pub fn needs_a_run_up(link: &Link) -> bool {
@@ -113,7 +126,7 @@ impl Led {
         let left = flat(self.link.to).distance(flat(feet));
 
         match self.link.by {
-            By::Walk | By::Door | By::Climb | By::Lift => leads.speed,
+            By::Walk | By::Door | By::Climb | By::Lift | By::Rope => leads.speed,
 
             By::Drop if walking.stands => leads.speed.min(FASTEST_OFF_AN_EDGE),
 

@@ -15,10 +15,10 @@ use laurus_scene::{self as scene, Kind};
 
 use self::spans::{Span, spans_of};
 pub use self::{
-    held::ropes_to_climb_are_known,
+    held::{hangs_to_be_climbed, ropes_to_climb_are_known},
     parting::{VERBS, parted_ropes_let_go},
     shown::Cables,
-    slung::{Slung, SlungAs, cables_feel_a_step, cables_hang},
+    slung::{Slung, SlungAs, cables_feel_a_step, cables_hang, ropes_to_climb},
 };
 use crate::motion::stands_now;
 

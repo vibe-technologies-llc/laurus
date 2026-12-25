@@ -5,6 +5,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::DVec3;
+use laurus_navigation::Hanging;
 use laurus_physics::{
     Dangle, Dangles, Grasp, Plane, Walker, Walking, hands_on_a_rope, would_be_a_body,
 };
@@ -12,7 +13,7 @@ use laurus_script::{Call, Gives, Refusal, Said, Takes, Verb};
 
 use super::{
     slung::{as_it_hangs_now, begins_to_hang_as_said, ropes_to_climb},
-    spans::{Span, hangs_from_its_own_place, longest_by_itself, spans_of},
+    spans::{Held, Span, hangs_from_its_own_place, longest_by_itself, spans_of},
 };
 use crate::{cloths::it_and_all_above, motion::stands_now};
 
@@ -81,6 +82,24 @@ pub fn who_holds_which(world: &mut World) -> EntityHashMap<Hands> {
         .collect()
 }
 
+fn span_to_be_climbed(world: &World, rope: Entity) -> Option<(Held, Span)> {
+    let span = spans_of(world, rope, |entity| stands_now(world, entity))
+        .into_iter()
+        .next()
+        .filter(Span::is_climbed)?;
+
+    Some((span.from?, span))
+}
+
+pub fn hangs_to_be_climbed(world: &World, rope: Entity) -> Option<Hanging> {
+    let (from, span) = span_to_be_climbed(world, rope)?;
+
+    Some(Hanging {
+        from: from.at,
+        metres: span.metres,
+    })
+}
+
 fn is_near(hands: &[DVec3], from: DVec3, metres: f64) -> bool {
     let reach = metres + METRES_ABOUT_A_ROPE_SOMEONE_IS_LOOKED_FOR;
 
@@ -96,11 +115,7 @@ fn dangles_now(world: &mut World, rope: Entity, hands: &[DVec3]) -> Option<Dangl
         return None;
     }
 
-    let span = spans_of(world, rope, |entity| stands_now(world, entity))
-        .into_iter()
-        .next()
-        .filter(Span::is_climbed)?;
-    let from = span.from?;
+    let (from, span) = span_to_be_climbed(world, rope)?;
 
     if !is_near(hands, from.at, span.metres) {
         return None;

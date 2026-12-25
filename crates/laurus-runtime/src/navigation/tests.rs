@@ -26,6 +26,7 @@ mod lifts;
 mod links;
 mod narrow;
 mod room;
+mod ropes;
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const SECONDS: usize = 60;

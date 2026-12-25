@@ -19,6 +19,7 @@ pub const DROP: &str = "drop";
 pub const LEAP: &str = "leap";
 pub const VAULT: &str = "vault";
 pub const LIFT: &str = "lift";
+pub const ROPE: &str = "rope";
 
 const GROUND_IS_BELOW_WITHIN: f64 = 1.0;
 const A_DOOR_IS_THICK: f64 = 0.2;
@@ -84,6 +85,7 @@ pub(super) const fn said(by: By) -> &'static str {
         By::Leap => LEAP,
         By::Vault => VAULT,
         By::Lift => LIFT,
+        By::Rope => ROPE,
     }
 }
 
@@ -266,7 +268,7 @@ pub(super) fn kept_from<'a>(
 pub(super) fn placed_as(id: LinkId) -> Option<Entity> {
     match id {
         LinkId::Placed(bits) => Entity::try_from_bits(bits),
-        LinkId::Laid { .. } => None,
+        LinkId::Laid { .. } | LinkId::Hung { .. } => None,
     }
 }
 

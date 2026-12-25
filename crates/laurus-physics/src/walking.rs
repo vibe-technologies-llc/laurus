@@ -28,7 +28,10 @@ use rapier3d_f64::prelude::{
 pub use self::{
     climbing::Held,
     midstride::{Grip, Midstride},
-    roped::{Dangle, Dangles, METRES_UNDER_ITS_END_ONE_STOPS, OffARope, OnARope, hands_on_a_rope},
+    roped::{
+        Dangle, Dangles, METRES_UNDER_ITS_END_ONE_STOPS, OffARope, OnARope, hands_on_a_rope,
+        reach_to_a_rope,
+    },
     steeped::Steeped,
     ushered::{Ushered, WentThrough},
 };
@@ -54,7 +57,7 @@ pub const KEPT_FROM_WHAT_IS_MET: f64 = 0.01;
 const STARTED_BEHIND: f64 = 2.0 * KEPT_FROM_WHAT_IS_MET;
 const LEAST_SECONDS_TO_GATHER_PACE: f64 = 0.001;
 const SECONDS_TO_GATHER_PACE_ON_A_WALL: f64 = 0.08;
-const SECONDS_TO_GATHER_PACE_IN_THE_AIR: f64 = 0.6;
+pub const SECONDS_TO_GATHER_PACE_IN_THE_AIR: f64 = 0.6;
 const SECONDS_TO_GATHER_PACE_IN_WATER: f64 = 0.25;
 const LEAST_LIFT_TO_SWIM_ON: f64 = 0.5;
 const LEAST_LIFT_TO_STAY_OFF_THE_GROUND: f64 = 0.97;
@@ -102,6 +105,7 @@ pub struct Walking {
     rope: Option<OnARope>,
     off_a_rope: Option<OffARope>,
     lets_ropes_be: bool,
+    goes_past_ropes: bool,
     swims: bool,
     let_go_of: Option<DVec3>,
     drops: bool,
@@ -1574,6 +1578,7 @@ pub fn walkers_walk(
         };
 
         walking.lets_ropes_be = false;
+        walking.goes_past_ropes = false;
 
         let hangs_from = walking.on_a_rope().map(|on| on.rope);
 

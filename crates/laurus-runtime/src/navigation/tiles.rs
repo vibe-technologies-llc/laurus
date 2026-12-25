@@ -8,24 +8,26 @@ use std::{
 use bevy_ecs::{
     entity::Entity,
     hierarchy::ChildOf,
-    query::{With, Without},
+    query::{Or, With, Without},
     resource::Resource,
-    system::{Query, ResMut, SystemParam},
+    system::{Query, Res, ResMut, SystemParam},
 };
 use glam::DVec3;
 use laurus_navigation::{
-    Able, Footing as Number, METRES_OF_A_TILE, Mesh, Seen, Shape, Stride, Tile, TileAt,
+    Able, Climbed, Footing as Number, Free, Grip, Hanging, METRES_OF_A_TILE, Mesh, Seen, Shape,
+    Stride, Tile, TileAt,
 };
-use laurus_physics::{Felt, Grove, Past, Physics, Stood, Walker};
+use laurus_physics::{Body, Felt, Grove, Past, Physics, Stood, Walker};
 use laurus_scene::{Place, truly_standing};
 
 use super::{
     agents::Navigates,
     costs::Costs,
-    crossings::{Crossings, Placed, kept_from},
+    crossings::{Crossings, Placed, ROPE, kept_from},
     footings::{Beneath, Footings, Numbers, Underfoot},
     lifts::Shafts,
     promised::Promised,
+    resting::{RestingRopes, grip_of},
 };
 
 pub const REACH_OF_AN_AGENT: f64 = 48.0;
@@ -39,6 +41,10 @@ const MOST_LOOKED_AT_IN_A_STEP: usize = 32;
 const HIGHEST: f64 = 1.0e7;
 const CENTIMETRES: f64 = 100.0;
 const PAST_THE_BORDER: f64 = 0.1;
+const SHARE_OF_A_BODY_THAT_PASSES_BY_A_ROPE: f64 = 0.9;
+const METRES_OFF_A_ROPE: f64 = 0.05;
+const METRES_ABOVE_A_LEDGE_ONE_LEAPS_FROM: f64 = 0.3;
+const NEARLY: f64 = 1e-3;
 const MOST_TEXTS_SAID_TO_BE_MISREAD: usize = 256;
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -67,6 +73,7 @@ struct Grown {
     building: BTreeMap<TileAt, Building>,
     looked_at: usize,
     placed: BTreeMap<Entity, Placed>,
+    ropes: BTreeMap<u64, Hanging>,
     numbers: Numbers,
     of_kinds: BTreeSet<TileAt>,
     kinds_laid: u64,
@@ -90,6 +97,8 @@ type Agents<'a> = (
     &'a Place,
     Option<&'a ChildOf>,
 );
+
+type WhatMoves<'w, 's> = Query<'w, 's, (), Or<(With<Walker>, With<Body>)>>;
 
 fn able(walker: &Walker, navigates: &Navigates) -> Able {
     let anyone = Able::default();
@@ -198,6 +207,67 @@ impl Around<'_> {
     }
 }
 
+struct Room<'a> {
+    physics: &'a Physics,
+    stride: Stride,
+    grip: Grip,
+    is_past: &'a dyn Fn(Entity) -> bool,
+}
+
+impl Room<'_> {
+    fn is_free_between(&self, from: DVec3, to: DVec3) -> bool {
+        let along = to - from;
+        let across = 2.0 * self.stride.radius * SHARE_OF_A_BODY_THAT_PASSES_BY_A_ROPE;
+        let far = along.length();
+
+        self.physics
+            .room_past(from, along.as_vec3(), [far, across], self.is_past)
+            >= far - NEARLY
+    }
+
+    fn is_free_about(&self, climbed: &Climbed) -> Free {
+        let Climbed { rope, low, high } = climbed;
+        let Stride {
+            radius,
+            height,
+            step,
+            ..
+        } = self.stride;
+
+        let at = |height: f64| rope.from.with_y(height);
+        let toward = rope.aside(*high).normalize_or_zero();
+        let off_it = DVec3::new(toward.x, 0.0, toward.y) * (radius + METRES_OFF_A_ROPE);
+
+        let highest = (high.y + METRES_ABOVE_A_LEDGE_ONE_LEAPS_FROM)
+            .min(rope.highest_feet(&self.grip))
+            .max(high.y);
+        let lowest = low.y.max(rope.lowest().y - self.grip.hands);
+
+        let is_free_beside = |off_it: DVec3| {
+            self.is_free_between(
+                at(lowest + radius + step) + off_it,
+                at(highest + height - radius) + off_it,
+            )
+        };
+        let is_free_over = |end: DVec3, feet: f64| {
+            [feet + radius + step, feet + height - radius]
+                .into_iter()
+                .all(|height| self.is_free_between(at(height), end.with_y(height)))
+        };
+
+        let is_reached = is_free_over(*high, highest)
+            && (rope.aside(*low).length() <= self.grip.reach || is_free_over(*low, lowest));
+
+        if !is_reached || !is_free_beside(-off_it) {
+            Free::No
+        } else if is_free_beside(off_it) {
+            Free::BothWays
+        } else {
+            Free::OnlyUp
+        }
+    }
+}
+
 impl Grown {
     fn new(stride: Stride) -> Self {
         Self {
@@ -206,6 +276,7 @@ impl Grown {
             building: BTreeMap::new(),
             looked_at: 0,
             placed: BTreeMap::new(),
+            ropes: BTreeMap::new(),
             numbers: Numbers::new(),
             of_kinds: BTreeSet::new(),
             kinds_laid: 0,
@@ -430,6 +501,39 @@ impl Grown {
         self.placed.clone_from(placed);
     }
 
+    fn hangs(&mut self, ropes: &BTreeMap<u64, Hanging>) {
+        if self.ropes == *ropes {
+            return;
+        }
+
+        for rope in self.ropes.keys() {
+            if !ropes.contains_key(rope) {
+                self.mesh.takes_down(*rope);
+            }
+        }
+
+        for (rope, hanging) in ropes {
+            if self.ropes.get(rope) != Some(hanging) {
+                self.mesh.hangs(*rope, *hanging);
+            }
+        }
+
+        self.ropes.clone_from(ropes);
+    }
+
+    fn links_ropes(&mut self, physics: &Physics, is_past: &dyn Fn(Entity) -> bool) {
+        let stride = *self.mesh.stride();
+        let room = Room {
+            physics,
+            stride,
+            grip: grip_of([stride.radius, stride.height]),
+            is_past,
+        };
+
+        self.mesh
+            .ropes_are_linked(&room.grip, &|climbed| room.is_free_about(climbed));
+    }
+
     fn follow(&mut self, world: &Around<'_>, near: &[DVec3], step: u64) {
         let nearest = |tile: TileAt| {
             near.iter()
@@ -518,8 +622,15 @@ impl Navigation {
             return able;
         }
 
+        let (costs, _) = Costs::read(&navigates.costs);
+
+        able.ropes = costs
+            .iter()
+            .find(|(kind, _)| *kind == ROPE)
+            .map_or(able.ropes, |(_, toll)| toll);
+
         if let Some(grown) = self.grown.get(kind) {
-            for (kind, toll) in Costs::read(&navigates.costs).0.iter() {
+            for (kind, toll) in costs.iter() {
                 if let Some(number) = grown.numbers.get(kind) {
                     able.tolls.costs(*number, toll);
                 }
@@ -630,7 +741,10 @@ pub fn tiles_are_laid(
     crossings: Crossings<'_, '_>,
     (underfoot, mut footings): (Underfoot<'_, '_>, ResMut<'_, Footings>),
     lineage: Lineage<'_, '_>,
+    (ropes, moves): (Res<'_, RestingRopes>, WhatMoves<'_, '_>),
 ) {
+    let ropes = ropes.now();
+    let is_past = |entity: Entity| moves.contains(entity);
     let seen = seen_in(&physics);
     let mut near: BTreeMap<Kind, Vec<DVec3>> = BTreeMap::new();
     let mut heeded: BTreeMap<Kind, BTreeSet<String>> = BTreeMap::new();
@@ -713,7 +827,9 @@ pub fn tiles_are_laid(
         };
 
         grown.takes_up(placed);
+        grown.hangs(&ropes);
         grown.follow(&around, &near, *steps);
+        grown.links_ropes(&physics, &is_past);
     }
 }
 

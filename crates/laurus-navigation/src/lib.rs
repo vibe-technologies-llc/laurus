@@ -9,6 +9,7 @@ mod link;
 mod mesh;
 mod profile;
 mod room;
+mod ropes;
 mod runs;
 mod section;
 mod seen;
@@ -26,6 +27,7 @@ pub use crate::{
     link::{Able, By, End, Link, LinkId, Sought},
     mesh::{Mesh, Spot},
     room::{LetsBy, Passing, Stood},
+    ropes::{Climbed, Free, Grip, Hanging},
     seen::Seen,
     stride::{METRES_OF_A_TILE, Stride},
     tile::{Edge, Tile, TileAt},

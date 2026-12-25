@@ -106,8 +106,8 @@ use crate::{
     },
     music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
     navigation::{
-        self, Crossing, Footing, Footings, Headings, Navigates, Navigation, agents_go,
-        tiles_are_laid,
+        self, Crossing, Footing, Footings, Headings, Navigates, Navigation, RestingRopes,
+        agents_go, ropes_at_rest_are_known, tiles_are_laid,
     },
     net::{
         self, Shared,
@@ -444,6 +444,7 @@ impl Default for Game {
         world.init_resource::<Blown>();
         world.init_resource::<Stormed>();
         world.init_resource::<Headings>();
+        world.init_resource::<RestingRopes>();
         world.init_resource::<Minds>();
         world.init_resource::<Rollings>();
         world.init_resource::<cutscenes::Over>();
@@ -762,7 +763,7 @@ impl Default for Game {
         fixed.add_systems(flipbooks_turn.told().in_set(Fixed::Step));
         fixed.add_systems(
             (
-                tiles_are_laid,
+                (ropes_at_rest_are_known.told(), tiles_are_laid.told()).chain(),
                 (particles_let_go.told(), effects_go_on.told()).chain(),
                 shelter_is_looked_for,
                 cloths_feel_a_step,

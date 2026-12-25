@@ -92,6 +92,7 @@ takes, climbs, swings and leaves it is in `physics.md`, *Ropes*; here is what th
   want of an eye.
 - **One that only hangs is solved from being taken until it rests again**, through solids as ever, then is a catenary once more.
 - A kept shape is taken up before anyone looks for a rope (`begins_to_hang_as_said`), so a swing saved midway goes on to the bit.
+- **Walkers led by navigation climb it too**, by a link made from how it hangs at rest (`hangs_to_be_climbed`; `navigation.md`).
 - **Not done**: held at both ends, seen from above, or past its first `point`, it is not climbed.
 
 ## Drawing

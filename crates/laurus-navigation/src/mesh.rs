@@ -8,6 +8,7 @@ use glam::{DVec2, DVec3};
 use crate::{
     footing::Footing,
     link::{Able, By, End, Link, LinkId, Sought},
+    ropes::Hanging,
     stride::Stride,
     tile::{Edge, Side, Tile, TileAt},
 };
@@ -46,6 +47,8 @@ pub struct Mesh {
     lays: u64,
     links: Links,
     footings: BTreeMap<Footing, usize>,
+    pub(crate) ropes: BTreeMap<u64, Hanging>,
+    pub(crate) ropes_anew: BTreeSet<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -208,6 +211,8 @@ impl Mesh {
             lays: 0,
             links: Links::default(),
             footings: BTreeMap::new(),
+            ropes: BTreeMap::new(),
+            ropes_anew: BTreeSet::new(),
         }
     }
 
@@ -292,6 +297,26 @@ impl Mesh {
         for id in ids {
             self.is_linked(id);
         }
+
+        self.ropes_are_sought_anew_about(at);
+    }
+
+    pub(crate) fn lets_go_of_the_rope(&mut self, rope: u64) {
+        let number = |number| LinkId::Hung { rope, number };
+        let of_it: Vec<LinkId> = self
+            .links
+            .held
+            .range(number(0)..=number(u32::MAX))
+            .map(|(id, _)| *id)
+            .collect();
+
+        for id in of_it {
+            self.links.lets_go(id);
+        }
+    }
+
+    pub(crate) fn holds_by_a_rope(&mut self, ends: [Spot; 2], link: Link, goes_back: bool) {
+        self.links.holds(link.id, ends, link, goes_back);
     }
 
     fn is_linked(&mut self, id: LinkId) {
@@ -330,6 +355,7 @@ impl Mesh {
             over: sought.over,
             costs: 0.0,
             in_front_at: sought.in_front_at,
+            hangs: None,
         }
         .costing(sought.costs);
 

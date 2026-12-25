@@ -49,7 +49,10 @@ impl Line {
         match link.by {
             By::Lift if is_up => Self::UpByLift(link.id),
             By::Lift => Self::DownByLift(link.id),
-            _ => Self::OneAtATime(link.id),
+            _ => Self::OneAtATime(match link.id {
+                LinkId::Hung { rope, .. } => LinkId::Hung { rope, number: 0 },
+                id => id,
+            }),
         }
     }
 

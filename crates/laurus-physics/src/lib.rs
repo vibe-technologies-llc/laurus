@@ -143,8 +143,9 @@ pub use crate::{
     },
     walking::{
         Dangle, Dangles, Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, METRES_UNDER_ITS_END_ONE_STOPS,
-        Midstride, OffARope, OnARope, Ushered, WalkedApart, Walking, WentThrough, hands_on_a_rope,
-        walkers_walk, walks_alone, walks_over_again,
+        Midstride, OffARope, OnARope, SECONDS_TO_GATHER_PACE_IN_THE_AIR, Ushered, WalkedApart,
+        Walking, WentThrough, hands_on_a_rope, reach_to_a_rope, walkers_walk, walks_alone,
+        walks_over_again,
     },
     weighed::{bodies_held, bytes_of_solids},
 };

@@ -119,7 +119,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[WALKER],
         gives: Gives::OrNothing(&Gives::Text),
         refuses: &[],
-        says: "How a walker sent somewhere leaves the ground of its way now: walk, door, climb, drop, leap, vault or lift, or () while it walks on it.",
+        says: "How a walker sent somewhere leaves the ground of its way now: walk, door, climb, drop, leap, vault, lift or rope, or () while it walks on it.",
         example: "if crosses_by(find(\"guard\")) == \"climb\" {\n    print(\"the guard is on a ladder\");\n}",
         does: |world, call| {
             let by = world.resource::<Headings>().crosses_by(call.entity(0)?);

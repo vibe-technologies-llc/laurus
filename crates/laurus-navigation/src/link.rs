@@ -1,9 +1,15 @@
 use glam::{DVec2, DVec3};
 
-use crate::{footing::Tolls, tile::TileAt};
+use crate::{
+    footing::{Toll, Tolls},
+    ropes::Hanging,
+    tile::TileAt,
+};
 
 const FALLS_AS_ON_EARTH: f64 = 9.81;
 const METRES_A_CLIMB_COSTS_FOR_EACH: f64 = 2.0;
+const METRES_A_CLIMB_UP_A_ROPE_COSTS_FOR_EACH: f64 = 3.0;
+const METRES_MORE_FOR_A_ROPE: f64 = 4.0;
 const METRES_MORE_FOR_LEAVING_THE_GROUND: f64 = 1.0;
 const METRES_MORE_FOR_A_LEAP: f64 = 2.0;
 const SECONDS_A_LIFT_IS_USUALLY_WAITED_FOR: f64 = 10.0;
@@ -26,12 +32,14 @@ pub enum By {
     Leap,
     Vault,
     Lift,
+    Rope,
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LinkId {
     Laid { tile: TileAt, number: u32 },
     Placed(u64),
+    Hung { rope: u64, number: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +70,7 @@ pub struct Link {
     pub over: f64,
     pub costs: f64,
     pub in_front_at: Option<f64>,
+    pub hangs: Option<Hanging>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,6 +84,7 @@ pub struct Able {
     pub keeps_from: Vec<LinkId>,
     pub keeps_off: Vec<DVec3>,
     pub tolls: Tolls,
+    pub ropes: Toll,
 }
 
 impl Default for Able {
@@ -89,6 +99,7 @@ impl Default for Able {
             keeps_from: Vec::new(),
             keeps_off: Vec::new(),
             tolls: Tolls::default(),
+            ropes: Toll::Times(1.0),
         }
     }
 }
@@ -112,6 +123,12 @@ impl Link {
                 self.along().length()
                     + self.rises().abs() * METRES_A_CLIMB_COSTS_FOR_EACH
                     + METRES_MORE_FOR_LEAVING_THE_GROUND
+            }
+
+            By::Rope => {
+                self.along().length()
+                    + self.rises().abs() * METRES_A_CLIMB_UP_A_ROPE_COSTS_FOR_EACH
+                    + METRES_MORE_FOR_A_ROPE
             }
 
             By::Door | By::Drop | By::Vault => far + METRES_MORE_FOR_LEAVING_THE_GROUND,
@@ -150,6 +167,14 @@ impl Able {
         (up > 0.0 && self.falls > 0.0 && left >= 0.0).then(|| (up + left.sqrt()) / self.falls)
     }
 
+    pub fn seconds_until_level(&self, goes_up: f64, rises: f64) -> Option<f64> {
+        let left = goes_up * goes_up - 2.0 * self.falls * rises;
+
+        (self.falls > 0.0 && left >= 0.0)
+            .then(|| (goes_up + left.sqrt()) / self.falls)
+            .filter(|seconds| *seconds >= 0.0)
+    }
+
     pub fn pace_of_a_leap(&self, link: &Link) -> Option<f64> {
         let rises = link.rises();
         let in_the_air = self.seconds_in_the_air(self.leaps, rises + CLEARED_BY)?;
@@ -182,6 +207,33 @@ impl Able {
         goes_by as f64 * METRES_MORE_FOR_GOING_BY_A_PLACE_KEPT_OFF
     }
 
+    fn climbs_the_rope_of(&self, link: &Link) -> bool {
+        let Some(hangs) = link.hangs.filter(|_| self.climbs) else {
+            return false;
+        };
+        let Some(in_the_air) = self.seconds_in_the_air(self.leaps, CLEARED_BY) else {
+            return false;
+        };
+
+        let farthest = self.runs * in_the_air / PACE_KEPT_FOR_A_LEAP;
+        let is_leapt_to = [link.from, link.to]
+            .iter()
+            .all(|end| hangs.aside(*end).length() <= farthest);
+        let is_reached = self.leaps.powi(2) >= 2.0 * self.falls * link.over;
+
+        self.ropes != Toll::Never && is_leapt_to && is_reached
+    }
+
+    pub(crate) fn costs_of(&self, link: &Link) -> f64 {
+        match self.ropes {
+            Toll::Times(times) if link.by == By::Rope => {
+                (link.costs * times).max(link.from.distance(link.to))
+            }
+
+            _ => link.costs,
+        }
+    }
+
     pub fn crosses(&self, link: &Link) -> bool {
         let can = match link.by {
             By::Walk | By::Door | By::Lift => true,
@@ -189,6 +241,7 @@ impl Able {
             By::Drop => self.drops > 0.0 && -link.rises() <= self.drops + FORGIVEN_OF_A_HEIGHT,
             By::Leap => self.pace_of_a_leap(link).is_some(),
             By::Vault => self.vaults > 0.0 && link.over <= self.vaults,
+            By::Rope => self.climbs_the_rope_of(link),
         };
 
         can && !self.keeps_from.contains(&link.id)
@@ -210,6 +263,7 @@ mod tests {
             over: if by == By::Leap { 0.0 } else { 0.8 },
             costs: 0.0,
             in_front_at: None,
+            hangs: None,
         }
     }
 
@@ -223,6 +277,7 @@ mod tests {
             By::Leap,
             By::Vault,
             By::Lift,
+            By::Rope,
         ] {
             for to in [[1.0, 0.0, 0.0], [0.1, 3.0, 0.0], [2.0, -4.0, 1.0]] {
                 let link = link(by, to).costing(-3.0);

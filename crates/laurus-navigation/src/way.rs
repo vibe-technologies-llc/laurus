@@ -532,7 +532,7 @@ impl Mesh {
                         link.to,
                         here.at.distance(link.from) * times
                             + able.shuns(here.at, link.from)
-                            + link.costs,
+                            + able.costs_of(link),
                     )
                 });
 
@@ -635,6 +635,12 @@ impl Mesh {
 
         let (Pulled { points, costs_more }, crossed) =
             pulled_between_links(from, ends, &through, &times, self.stride().seen);
+
+        let costs_more = costs_more
+            + crossed
+                .iter()
+                .map(|Crossed { link, .. }| able.costs_of(link) - link.costs)
+                .sum::<f64>();
 
         Ok(Way {
             points,

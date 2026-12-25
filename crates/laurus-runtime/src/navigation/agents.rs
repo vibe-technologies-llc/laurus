@@ -11,10 +11,10 @@ use bevy_ecs::{
 use glam::{DVec2, DVec3, Vec3};
 use laurus_core::span;
 use laurus_navigation::{
-    Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, Oncoming, Seen,
-    Stood, TileAt, Tolls, Way,
+    Able, By, Crowd, DROPPED_AT_MOST, Grip, Hanging, Link, LinkId, MOST_SEARCHED, Mesh, Mover,
+    Oncoming, Seen, Stood, TileAt, Toll, Tolls, Way,
 };
-use laurus_physics::{Doing, Embodied, Moving, Physics, Walker, Walking};
+use laurus_physics::{Dangles, Doing, Embodied, Moving, Physics, Walker, Walking};
 use laurus_scene::{Clock, Id, Kind as Unit, Place};
 use rayon::prelude::*;
 
@@ -26,7 +26,9 @@ use super::{
     lifts::{Lift, Lifts, Rider},
     passing::{Does, Passer, Passes, made_room},
     queues::{Line, Queues, Upon, waits, waits_clear_of},
+    resting::grip_of,
     riding::{Ride, Rides},
+    roping::{Ropes, Roping, comes_near, is_leapt_at},
     tiles::{Kind, Lineage, Navigation},
     yielding::{Comes, Turns, everyone_takes_turns},
 };
@@ -58,6 +60,11 @@ const SHARE_OF_A_WIDTH_THAT_PASSES_A_DOOR: f64 = 0.8;
 const STEPS_BEFORE_IT_SAYS_IT_FALLS_SHORT: u64 = 3 * 60;
 const OFF_A_LADDER_WITHIN: f64 = 0.6;
 const METRES_OF_GROUND_FELT_BEHIND_ONE_WHO_BACKS_OFF: f64 = 0.3;
+const SHARE_OF_A_REACH_ONE_STANDS_OFF: f64 = 0.6;
+const STEPS_A_ROPE_LEAPT_AT_HANGS_STILL: u64 = 30;
+const STEPS_A_ROPE_IS_WAITED_FOR: u64 = 10 * 60;
+const STEPS_ONE_HANGS_WITHOUT_A_LINK: u64 = 3 * 60;
+const LETS_GO_OF_A_ROPE: f32 = 0.01;
 const RUN_UPS: [f64; 5] = [1.5, 1.2, 0.9, 0.6, 0.3];
 
 laurus_scene::part! {
@@ -69,11 +76,11 @@ laurus_scene::part! {
         arrived: bool = false, Unit::Flag, "Whether it has come where it was sent, which a save keeps.";
         falls_short: bool = false, Unit::Flag, "Whether it has gone as far as it can and nothing leads it on to where it was sent.";
         stood_at: Option<[f64; 3]> = None, Unit::Place, "Where it stood before it stepped aside for one who passes, to go back to; nowhere while it has not.";
-        climbs: bool = true, Unit::Flag, "Whether it is led up and down ladders.";
+        climbs: bool = true, Unit::Flag, "Whether it is led up and down ladders, and ropes that are climbed where it leaps too.";
         drops: f32 = 0.0, METRES_DOWN, "How far down it is led off an edge, in metres; 0 never is.";
         leaps: f32 = 0.0, SPEED, "How fast up it leaps over a gap it is led across, in metres a second; 0 never leaps.";
         runs: f32 = 4.0, SPEED, "How fast it runs at the most to leap a gap or vault a wall, in metres a second.";
-        costs: String = String::new(), Unit::Text, "What a metre of each kind of ground costs it, a kind a line, as road: 0.5, mud: 4 or lawn: never, which it never walks. What is not said costs 1.";
+        costs: String = String::new(), Unit::Text, "What a metre of each kind of ground costs it, a kind a line, as road: 0.5, mud: 4 or lawn: never, which it never walks. What is not said costs 1. A line for rope says the same of what it is led up ropes for.";
     },
     shown: {
         "" [to as "Sent to", speed in 0.0 .. 10.0, within as "Arrives within" in 0.0 .. 5.0, radius as "Keeps away" in 0.0 .. 5.0]
@@ -90,7 +97,7 @@ struct Heading {
     next: usize,
     laid: Vec<(TileAt, Option<u64>)>,
     planned_at: u64,
-    planned_by: Tolls,
+    planned_by: Option<(Tolls, Toll)>,
     kinds_laid: u64,
     velocity: DVec2,
     judged_at: u64,
@@ -104,6 +111,8 @@ struct Heading {
     steps_to: Option<DVec3>,
     held_up_since: Option<u64>,
     turns: Turns,
+    rope_is_near_since: Option<u64>,
+    hangs_since: Option<u64>,
 }
 
 #[derive(Debug, Default, Resource)]
@@ -172,6 +181,12 @@ impl Headings {
     }
 }
 
+impl Agent {
+    fn grip(&self) -> Grip {
+        grip_of([self.width / 2.0, self.height])
+    }
+}
+
 fn flat(at: DVec3) -> DVec2 {
     DVec2::new(at.x, at.z)
 }
@@ -198,7 +213,9 @@ impl Heading {
 
         self.is_stuck
             || heeds_kinds_again
-            || self.planned_by != agent.able.tolls
+            || self.planned_by.as_ref().is_none_or(|(tolls, ropes)| {
+                *tolls != agent.able.tolls || *ropes != agent.able.ropes
+            })
             || self
                 .laid
                 .iter()
@@ -264,7 +281,7 @@ impl Heading {
         self.way = way;
         self.next = 1;
         self.planned_at = step;
-        self.planned_by.clone_from(&agent.able.tolls);
+        self.planned_by = Some((agent.able.tolls.clone(), agent.able.ropes));
         self.kinds_laid = navigation.kinds_laid(kind);
         self.is_stuck = false;
     }
@@ -334,6 +351,7 @@ impl Heading {
     fn is_across(&mut self) {
         self.led = None;
         self.asks_since = None;
+        self.rope_is_near_since = None;
 
         if let Some(way) = &mut self.way
             && !way.crossed.is_empty()
@@ -411,6 +429,54 @@ fn toward_the_better_end(mesh: &Mesh, agent: &Agent, link: Link, goal: DVec3) ->
     let is_better_down = down.0.cmp(&up.0).then(down.1.total_cmp(&up.1)).is_lt();
 
     if is_better_down { back } else { link }
+}
+
+fn placed_rope(link: &Link) -> Option<Entity> {
+    match link.id {
+        LinkId::Hung { rope, .. } => Entity::try_from_bits(rope),
+        LinkId::Laid { .. } | LinkId::Placed(_) => None,
+    }
+}
+
+fn takes_it_from(mesh: &Mesh, link: &Link, hanging: &Hanging, agent: &Agent) -> Option<DVec2> {
+    let toward = hanging.aside(link.to).normalize_or_zero();
+    let before = agent.grip().reach * SHARE_OF_A_REACH_ONE_STANDS_OFF;
+
+    let is_right_under = hanging.aside(link.from).length() < before;
+    let from = hanging.from.with_y(link.from.y) - DVec3::new(toward.x, 0.0, toward.y) * before;
+
+    (is_right_under && mesh.stands_of(&agent.able, from)).then(|| flat(from))
+}
+
+fn off_a_rope(mesh: &Mesh, agent: &Agent) -> Option<Link> {
+    let rope = agent.walking.on_a_rope()?.rope;
+    let goal = agent.goal.filter(|_| !agent.has_arrived)?;
+
+    let costs = |link: &Link| {
+        let left = (link.to.y - agent.feet.y).abs();
+
+        way_of(mesh, &agent.able, link.to, goal).map_or((true, f64::INFINITY), |way| {
+            (!way.reaches, way.costs() + left)
+        })
+    };
+
+    mesh.links_of_the_rope(rope.to_bits())
+        .filter(|link| link.rises() > 0.0)
+        .flat_map(|link| {
+            let back = Link {
+                from: link.to,
+                to: link.from,
+                ..*link
+            };
+
+            [*link, back]
+        })
+        .filter(|link| agent.able.crosses(link))
+        .map(|link| (costs(&link), link))
+        .min_by(|((short, one), _), ((other_short, other), _)| {
+            short.cmp(other_short).then(one.total_cmp(other))
+        })
+        .map(|(_, link)| link)
 }
 
 fn runs_up_from(mesh: &Mesh, able: &Able, link: &Link) -> Option<DVec3> {
@@ -527,6 +593,8 @@ struct Steps<'a> {
     physics: &'a Physics,
     step: u64,
     seconds: f64,
+    dangles: Option<&'a Dangles>,
+    held_by: &'a BTreeMap<Entity, Entity>,
 }
 
 struct Wish {
@@ -571,6 +639,10 @@ impl Heading {
         is_walker: &dyn Fn(Entity) -> bool,
     ) -> Wish {
         if let Some(wish) = self.is_led_by_lift(agent, steps, lifts) {
+            return wish;
+        }
+
+        if let Some(wish) = self.is_led_by_rope(agent, steps) {
             return wish;
         }
 
@@ -700,11 +772,143 @@ impl Heading {
             return self.waits_to_pass(link, steps.step);
         }
 
+        if let Some(hanging) = link.hangs {
+            if !self.finds_the_rope_near(link, &hanging, agent, steps) {
+                return self.waits_for_the_rope(link, steps.step);
+            }
+
+            queues.is_begun_by_one_from(link, agent.feet);
+            self.asks_since = None;
+            self.led = Some(Led::by_rope(
+                *link,
+                Roping::begins(takes_it_from(mesh, link, &hanging, agent)),
+            ));
+
+            return Wish {
+                is_steered: false,
+                ..Wish::NOTHING
+            };
+        }
+
         queues.is_begun_by_one_from(link, agent.feet);
         self.led = Some(Led::over(*link, runs_up_from(mesh, &agent.able, link)));
 
         Wish {
             is_steered: false,
+            ..Wish::NOTHING
+        }
+    }
+
+    fn is_led_by_rope(&mut self, agent: &Agent, steps: &Steps<'_>) -> Option<Wish> {
+        let Some(mut led) = self.led else {
+            return self.hangs_without_a_link(agent, steps.step);
+        };
+        let hanging = led.link.hangs?;
+        let roping = led.roping.as_mut()?;
+        let link = led.link.id;
+
+        let ropes = Ropes {
+            feet: agent.feet,
+            walking: &agent.walking,
+            able: &agent.able,
+            speed: agent.speed,
+            step: agent.step,
+            grip: agent.grip(),
+        };
+        let went = roping.goes(&mut led.link, &hanging, &ropes, steps.seconds);
+
+        self.led = Some(led);
+
+        match went {
+            Goes::On {
+                wanted,
+                climbs,
+                leaps,
+            } => Some(Wish {
+                climbs,
+                leaps,
+                is_steered: false,
+                ..Wish::going(wanted)
+            }),
+
+            Goes::Across => {
+                self.is_across();
+
+                None
+            }
+
+            Goes::Back | Goes::Astray => {
+                self.keeps_from(link, steps.step);
+
+                Some(Wish::NOTHING)
+            }
+        }
+    }
+
+    fn hangs_without_a_link(&mut self, agent: &Agent, step: u64) -> Option<Wish> {
+        if agent.walking.on_a_rope().is_none() {
+            self.hangs_since = None;
+
+            return None;
+        }
+
+        let since = *self.hangs_since.get_or_insert(step);
+        let leaps = if step >= since + STEPS_ONE_HANGS_WITHOUT_A_LINK {
+            LETS_GO_OF_A_ROPE
+        } else {
+            0.0
+        };
+
+        Some(Wish {
+            climbs: if leaps > 0.0 { -1.0 } else { 0.0 },
+            leaps,
+            is_steered: false,
+            ..Wish::NOTHING
+        })
+    }
+
+    fn finds_the_rope_near(
+        &mut self,
+        link: &Link,
+        hanging: &Hanging,
+        agent: &Agent,
+        steps: &Steps<'_>,
+    ) -> bool {
+        let Some(rope) = placed_rope(link) else {
+            return false;
+        };
+        let is_free = steps
+            .held_by
+            .get(&rope)
+            .is_none_or(|holder| *holder == agent.entity);
+
+        let is_near = is_free
+            && steps
+                .dangles
+                .and_then(|dangles| dangles.0.get(&rope))
+                .is_some_and(|dangle| comes_near(hanging, dangle, agent.feet, &agent.grip()));
+
+        if !is_near {
+            self.rope_is_near_since = None;
+
+            return false;
+        }
+
+        let since = *self.rope_is_near_since.get_or_insert(steps.step);
+
+        !is_leapt_at(link, hanging, &agent.grip())
+            || steps.step >= since + STEPS_A_ROPE_LEAPT_AT_HANGS_STILL
+    }
+
+    fn waits_for_the_rope(&mut self, link: &Link, step: u64) -> Wish {
+        let since = *self.asks_since.get_or_insert(step);
+
+        if step >= since + STEPS_A_ROPE_IS_WAITED_FOR {
+            self.keeps_from(link.id, step);
+        }
+
+        Wish {
+            waits: true,
             ..Wish::NOTHING
         }
     }
@@ -923,7 +1127,8 @@ fn take_turns(
         .iter()
         .zip(of.values_mut())
         .map(|(agent, heading)| {
-            let is_walking = is_sent_on(agent) && heading.led.is_none();
+            let is_walking =
+                is_sent_on(agent) && heading.led.is_none() && agent.walking.on_a_rope().is_none();
             let waits_for_a_link = heading.seeks().is_some_and(|link| {
                 flat(link.from).distance(flat(agent.feet)) <= A_LINK_IS_SOUGHT_WITHIN
             });
@@ -985,13 +1190,26 @@ fn take_turns(
 
 pub fn agents_go(
     mut commands: Commands<'_, '_>,
-    (clock, navigation, physics): (Res<'_, Clock>, Res<'_, Navigation>, Res<'_, Physics>),
+    (clock, navigation, physics, dangles): (
+        Res<'_, Clock>,
+        Res<'_, Navigation>,
+        Res<'_, Physics>,
+        Option<Res<'_, Dangles>>,
+    ),
     mut headings: ResMut<'_, Headings>,
     mut agents: Query<'_, '_, Agents<'_>>,
     others: Query<'_, '_, Others<'_>, Without<Navigates>>,
     (lineage, bodies): (Lineage<'_, '_>, Query<'_, '_, &Embodied>),
 ) {
+    let held_by: BTreeMap<Entity, Entity> = agents
+        .iter()
+        .map(|(entity, _, _, _, walking, ..)| (entity, Some(walking)))
+        .chain(others.iter().map(|(entity, .., walking)| (entity, walking)))
+        .filter_map(|(entity, walking)| Some((walking?.on_a_rope()?.rope, entity)))
+        .collect();
     let steps = Steps {
+        dangles: dangles.as_deref(),
+        held_by: &held_by,
         navigation: &navigation,
         physics: &physics,
         step: clock.steps,
@@ -1009,6 +1227,7 @@ pub fn agents_go(
         .iter()
         .map(|(entity, id, walker, navigates, walking, place, parent)| {
             let kind = navigation.kind_of(walker, navigates);
+            let able = navigation.able(&kind, walker, navigates);
 
             Agent {
                 entity,
@@ -1021,7 +1240,14 @@ pub fn agents_go(
                 width: f64::from(walker.width),
                 step: f64::from(walker.step),
                 within: f64::from(navigates.within),
-                able: navigation.able(&kind, walker, navigates),
+                able: Able {
+                    ropes: if walking.is_letting_ropes_be() {
+                        Toll::Never
+                    } else {
+                        able.ropes
+                    },
+                    ..able
+                },
                 kind,
                 goes: seen.laid(walking.goes()),
                 walking: *walking,
@@ -1084,6 +1310,15 @@ pub fn agents_go(
                 .and_then(|mesh| off_a_ladder(mesh, agent))
         {
             heading.led = Some(Led::over(link, None));
+            heading.way = None;
+        }
+
+        if heading.led.is_none()
+            && let Some(link) = navigation
+                .mesh_of(&agent.kind)
+                .and_then(|mesh| off_a_rope(mesh, agent))
+        {
+            heading.led = Some(Led::by_rope(link, Roping::is_on_it()));
             heading.way = None;
         }
     }
@@ -1474,8 +1709,10 @@ pub fn agents_go(
             });
         }
 
-        if is_led || asides.contains_key(&entity) {
-            walking.lets_ropes_be();
+        let takes_ropes = heading.led.is_some_and(|led| led.takes_ropes());
+
+        if (is_led && !takes_ropes) || asides.contains_key(&entity) {
+            walking.goes_past_ropes();
         }
 
         if let Some(aside) = asides.get(&entity) {

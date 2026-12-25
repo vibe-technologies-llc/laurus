@@ -111,7 +111,7 @@ fn nearest_on([from, to]: [DVec3; 2], at: DVec3) -> (f64, DVec3) {
 }
 
 impl Dangle {
-    fn nearest_to(&self, at: DVec3) -> Option<(f64, DVec3)> {
+    pub fn nearest_to(&self, at: DVec3) -> Option<(f64, DVec3)> {
         self.way
             .windows(2)
             .map(|two| {
@@ -147,6 +147,10 @@ pub fn hands_on_a_rope(walker: &Walker, feet: DVec3, into: DVec3, is_in_a_plane:
     };
 
     feet + above_the_feet(walker) + into * before_the_body
+}
+
+pub fn reach_to_a_rope(walker: &Walker) -> f64 {
+    f64::from(walker.width) / 2.0 + REACH_OF_A_HAND
 }
 
 fn height_reached_by(metres: f64, degrees: f64) -> f64 {
@@ -254,6 +258,14 @@ impl Walking {
         self.lets_ropes_be = true;
     }
 
+    pub fn goes_past_ropes(&mut self) {
+        self.goes_past_ropes = true;
+    }
+
+    pub const fn is_letting_ropes_be(&self) -> bool {
+        self.lets_ropes_be
+    }
+
     pub(super) fn is_off_the_rope(&mut self) {
         self.off_a_rope = self.rope.take().map(|on| OffARope {
             rope: on.rope,
@@ -328,6 +340,7 @@ impl Walking {
 
         if ropes.all.0.is_empty()
             || self.lets_ropes_be
+            || self.goes_past_ropes
             || self.holds.is_some()
             || is_carried
             || walker.crouches
@@ -336,7 +349,7 @@ impl Walking {
         }
 
         let hands = feet + above_the_feet(walker);
-        let reach = f64::from(walker.width) / 2.0 + REACH_OF_A_HAND;
+        let reach = reach_to_a_rope(walker);
 
         let nearest = ropes
             .all

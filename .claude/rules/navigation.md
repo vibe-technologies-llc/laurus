@@ -182,11 +182,35 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **No link is saved**: a loaded walker on a ladder takes the shorter end (`off_a_ladder`).
 - **Links are queued** (`Queues`), ladders followed a third apart, never against comers; a first that does not come in 6 s goes
   last (not for a lift, which nobody can come to while it is away).
-- **Nobody led takes a rope** (`lets_ropes_be`), or a way past one would end on it. A link up a rope is not made: the mesh would need a
-  sort of link that ends where a rope is and not a solid's face, made again as it swings, and a wish that waits for it to rest.
+- **A rope is a link of its own sort**, told in *Ropes that are climbed*.
 - **A door is asked**: `asks_to_pass` each second, passed when clear (`Physics::room_past`), given up at 10 s. A lift: *Lifts*.
 - **`falls_short`** is set when unreachable or short for 3 s, retried each second. Arriving stops and tells `arrived`. Minds
   send through `navigates` (`minds.md`).
+
+### Ropes that are climbed
+
+`ropes.rs` of the mesh, `resting.rs` and `roping.rs`; what a rope and who hangs from it do is in `ropes.md` and `physics.md`.
+
+- **A link leads from the ground about a rope's free end to each ledge higher up within a leap of it, and back** (`By::Rope`,
+  `LinkId::Hung`): one a ledge and a side of it, at most `MOST_LEDGES_OF_A_ROPE`. It costs 3 m a metre climbed and 4 more, dearer than
+  a ladder; `rope` in `costs` of `navigates` multiplies that or says `never`.
+- **It is made of the rope's rest** (`Hanging`: where it hangs from, how long), known once that has stayed within 5 cm for half a second
+  (`RestingRopes`, four ropes looked at a step), so a swing changes nothing, and it goes when the rope is cut, moved or borne off.
+  Worked out anew with the tiles about it.
+- **What is solid and still must leave room** for a body beside the rope and from it to the ledge (`Room`, by `Physics::room_past`), else
+  no link; with none on the ledge's side of the rope it leads up alone.
+- **Who takes one climbs and leaps** (`climbs`, `leaps` of `navigates`, which is 0 unless said), leaps as far as the ledge at a run and
+  as high as the free end, and is not told by the game to let ropes be (`Walking::is_letting_ropes_be`).
+- **`Roping` goes it**: under the rope on the side away from the ledge, so that the body is not caught below it; taken, leapt at where
+  it ends too high or hangs off a ledge; climbed until the feet are over the ledge; left by a leap, swung first where a leap at a
+  walk would fall short (`pace_in_the_air` reckons as the walk does); landed. The whole of it is wishes, as for any link.
+- **It is waited for** until it comes near where it rests, half a second long where it is leapt at, and nobody has it, given up at 10 s.
+  One goes at a time whatever ledge they mean (`Line::of`).
+- **What goes wrong**: too long on it and one turns back to where they came from, then lets go; off it anywhere but on the
+  ledge is a failed link. One loaded on a rope takes the better end (`off_a_rope`), and lets go after 3 s where no link is.
+- **Everyone else led goes past ropes** (`goes_past_ropes`), or a way past one would end on it. It is not the game's `lets_ropes_be`, which
+  forbids the link.
+- **Not done**: seen from the side; from ledge to ledge of one height; a rope the wind holds off its rest is given up.
 
 ## What ground is called and what it costs whom
 
