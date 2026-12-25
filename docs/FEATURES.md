@@ -133,6 +133,17 @@ and holds what comes next.
   both are worked out by numbers alone (`scene.md`). Look at a game on a display whose refresh varies and at
   one that fills the screen with *Allow tearing*, and at whether a card that slows its clock while frames are
   held to two refreshes comes back to one.
+- [M] **Particles that bend what is behind them** (`particles.md`): nothing shows hot air over a fire, a wave of pressure or a ripple. Left: how far a particle bends the picture behind it, by its shape or a picture of normals, only what lies
+  farther than it, and what the upscalers are told where it does.
+- [M] **Particles born on a model, or that fly to one** (`particles.md`, `effects.md`): `from` is a point, a ball or a box. Left: the surface, the edges or the corners of a model, in its colours, and a place of their own on one to end at, for
+  things that come apart and together; points strewn evenly by area once, and the rest by age as now.
+- [L] **Particles that are models** (`particles.md`): leaves, shells and coins that tumble, are lit as things and cast shadows; nearer to what is strewn, moved as particles are, than to sprites.
+- [M] **What each eye sees and does not** (`render.md`, *Other eyes*, `scene.md`): every view shows everything, so one's own head cannot be left out of one's own eyes and kept in the mirror and the shadow, nor a mark on a map be seen by the map alone.
+  *Something hidden, or put to rest whole* hides from all; this chooses by eye, for raster and for rays.
+- [M] **Materials that know the ground they stand in** (`materials.md`, `terrain.md`): a stone or the foot of a wall ends in a hard line. Left: the colour, the roughness and the way up of the terrain there, asked by code and by a node, the same for the eye and
+  for every ray, so that a model melts into it.
+- [S] **Views that find what was authored wrong** (`render.md`): `--shows` tells a colour and not that it is darker or brighter than anything real, that something is half a metal, or how many texels a metre a surface has. The first two could be said by
+  `laurus check` from the pictures alone.
 
 ## World and scale
 
@@ -164,6 +175,12 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [S] **Thin bars of a mesh and ridges of ground met between a rope's corners** (`ropes.md`): strands meet solids that bulge everywhere, and a `mesh` or a terrain by corners 15 cm apart alone.
 - [S] **A solved rope shown lying over things in the editor's still** (`ropes.md`): it hangs as a catenary through what it lies over until the scene is played. Draped there once and again as its ends or what is under it move.
 - [S] **Wires that hang behind what shelters them** (`ropes.md`): one that only hangs takes the scene's whole wind, also between houses.
+- [M] **Covers that meet by the shape of their stones** (`terrain.md`): two covers fade into one another. Left: a height for each texel, by which the higher one wins at a border, so sand lies between stones; the same picture as *Relief of covers* asks for.
+- [M] **Ground that carries the meadow on** (`plants.md`, `terrain.md`): past the last plant the bare cover shows. Left: the mean colour, roughness and share covered of what is strewn, measured from the plants themselves, taken on by the ground as they thin.
+- [M] **Snow and wet by place** (`weather.md`): `wet`, `pools` and `lies` are numbers of the whole scene, roofs aside. Left: a part that says more or less of each within a box or by a picture, for a drift, a cleared path or a dry yard; authored, so nothing is saved.
+- [M] **Tracks in soft ground** (`weather.md`, *Snow*): `Tracks` are laid only where snow lies. Left: how soft a cover is, ruts and prints darkened and shaped in mud and sand, and wet standing in them first.
+- [S] **A clock for the day** (`scene.md`): `sun_height`, `sun_bearing` and the moon's are set by hand, and a lane leads a number and no arc. Left: an hour, a day of the year and a latitude that place the sun and the moon and turn the stars about the pole,
+  going by the game's clock at a pace of its own; saved as one number and told to who joined.
 
 ## Level of detail
 
@@ -224,6 +241,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
 - [S] **Roughness widened where there is no picture of it** (`asset.md`): a material with a relief and only a number for its roughness still turns smooth from afar, and so does one whose own code reads its pictures.
+- [M] **What is done to a file as it is brought in** (`asset.md`, `sound.md`): silence cut off, a loop's end faded into its beginning, a sound made mono or a picture held to a largest side ask for another program. Said beside the file or for many by their names,
+  in the names of what is cooked, and never done to the file itself.
 
 ## Scene and runtime
 
@@ -258,6 +277,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Bodies that are kept from moving some ways** (`physics.md`): a loose body in 3D turns and goes every way, so one that must stay upright needs a joint.
 - [S] **A rail that goes to a place, and joints that say where they stand** (`physics.md`): a `hinge` has `rests_at` and a `rail` only a speed; and no script asks how far a lever is turned or a drawer drawn.
 - [M] **An export with a program of its own, and what it is made of** (`scene.md`): `laurus export` packs the plain `laurus`, so a game with a plugin is put together by hand; and it says how large the whole is and not what takes the room.
+- [L] **The next scene made ready while this one plays** (`scene.md`): `go_to` opens a scene once the frame is done, behind a still `waiting` panel. Left: one read ahead, how far it is and whether it failed told to scripts, and gone over to when they say, the old one
+  heard and seen meanwhile.
+- [S] **A lost card leaves a report** (`scene.md`, *Crashes*): only a panic does. A run that ends by an error of Vulkan takes its mark away in `Lookout`, and the next start thinks it was left. Left: a report as a panic's, with the card and the scene, a plain
+  sentence of what happened, and later the pass it stood in.
+- [S] **What a run logged kept in a file** (`scene.md`): it goes to standard error and nowhere, so a game begun from a menu leaves nothing to send. Left: the last few runs beside the saves, bounded, a long one keeping its beginning and its end, with what `Private` takes out taken out,
+  and a folder that cannot be written no reason not to play.
+- [M] **Updates of an exported game that are small** (`scene.md`, *Exporting*): it is not known how much of `game.laurus` moves as one asset changes. Left: that measured, and what did not change kept where it lay in the last export.
 
 ## Scripts
 
@@ -265,17 +291,19 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   screen, the ray that leaves the eye through a point of the screen, and where on the screen a place of the world is seen. `Pointing` and the view know all three, and tapes hold the first.
 - [S] **A view chosen by a script** (`script.md`, `scene.md`): only a `person` and a shot of a cutscene say which `view` is looked through, so a security camera, a scope or a map seen from above asks for a cutscene. Left: a verb that looks through one, going over in a cut
   or over some seconds, and one that says which it is.
-- [S] **Loose bodies pushed by scripts** (`physics.md`): `set_velocity` and `set_spin` overwrite whatever a body weighs, and `strike` is for ragdolls and what breaks. Left: an impulse through the middle or at a place, and one that turns, handed over in the step
-  as the wind's push is.
 - [S] **Entities asked for by what they are called together** (`script.md`, `scene.md`): `find` knows one id and `all_with` one part. Left: a part of names, as *flammable* or *checkpoint*, all that have one asked for, and the editor's search over the tree hearing them.
 - [M] **Tables of a project read by scripts** (`script.md`, `scene.md`): waves, prices and recipes are written into scripts, since no script reads a file. Left: a TOML file beside the scene read as a table, bounded, followed as it changes, packed by an export and told by `check` as what
   scripts name is, and a target for broken input.
 - [M] **What a blow was like, and what lies within a sensor** (`physics.md`): `touches` says who and not where, which way or how hard; and nothing asks what touches something now, so each script counts what came and went.
-- [S] **Rays that go on, and other shapes swept** (`physics.md`): `ray` and `sweep` give the nearest alone, `sweep` moves a ball alone, and only the asker is passed over by name. Left: all that a ray meets in order, a box and a capsule swept, and several entities passed over.
 - [S] **What eases, in the world too** (`script.md`, `interface.md`, *What eases*): `fade`, `slide` and `grow` are for panels. A number or a colour of any part brought somewhere over some seconds on the game's clock, told to who joined and kept in saves.
 - [M] **A game hosted and joined from its own menus** (`net.md`): only `--hosts` and `--join` do, so a finished game asks its players for a terminal. Left: verbs that host, join by an address or a code, leave, and say the code; who is there and how far away; words to one of them and not to all; and one sent away.
   Which rendezvous is asked stays the person's to say.
 - [M] **Parts of a level brought in and let go when a script says** (`regions.md`): a region comes and goes by how near one is. Left: one that waits for a script, and a word to scripts before a region goes, as `came` is said once it is there.
+- [M] **A game's own menu of settings and controls** (`interface.md`, `script.md`): a script opens the engine's *Settings* and sets volumes and voices, and no more. Left: verbs over the settings as they are declared, one pair and not one for each: which there are, what each may be
+  and what this card does not do; and the actions, what each is bound to, and one bound anew. What a person set stays theirs until they change it.
+- [M] **What a ray met, and which part of a body** (`physics.md`, `script.md`): `ray` gives the entity, the place and the facing. Left: what it is made of, as the ear already guesses (`sound.md`), and the limb of a figure that stands, by the shapes it falls limp in.
+- [M] **Weight that rests on something** (`physics.md`, `breaking.md`): nothing says how many kilograms stand on a plate, through a heap too, and only a blow breaks. Left: a verb that asks, and a weight past which a thing gives way.
+- [S] **What each wheel does** (`physics.md`, *Vehicles*, `script.md`): `wheels_touching` counts them. Left: for each what it stands on, how much it carries and how fast it slides, for squeals, smoke and marks of a game's own.
 
 ## Animation
 
@@ -309,6 +337,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Elbows and knees told which way to bend, and a gaze shared along the back** (`motion.md`): a `reach` bends as the skeleton does at rest, and a `gaze` turns one joint, so a head goes round alone where neck and chest would go along.
 - [L] **Curves of keys drawn by hand** (`cutscenes.md`, `motion.md`, `editor.md`): a key goes on by one of a few eases, chosen by name. Left: one bent by two handles, in the text of lanes and of made clips, and a view of the Timeline and the Clips pane that
   shows values over time and takes the handles, by keys too.
+- [M] **A clip that ends on a place** (`motion.md`): `reach` brings a hand over and moves no body, so each chair, ledge and door wants a clip of its own. Left: a stretch of a clip over which the body's way and turn are bent so that it, or a joint of it, is at a place
+  as the stretch ends, wherever it began and at any frame rate.
+- [L] **Far figures posed less often, and alike** (`motion.md`): each figure is posed and refitted every frame however small. Left: fewer poses a second for those small in the picture, and a few poses shared by those that play one clip far off, skinned once; marks and
+  ways gone stay exact, and shadows and mirrors are weighed (*Simulation that follows attention*).
 
 ## Cutscenes and video
 
@@ -339,6 +371,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the queue offers it would hand such a film to rav1d.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
+- [S] **Answers that are locked, given once, and ways by chance** (`story.md`): an answer whose `when` does not hold is not shown, one asked before needs a value of its own, and no node goes one of several ways. Left: an answer shown and not to be chosen, with why; one that goes
+  once given; and a node that goes by chance, never the same way twice running.
 
 ## Interface
 
@@ -358,6 +392,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A picture out of a sheet, and one that is turned** (`interface.md`): a `picture` is a whole file and turns only toward what a label is of. Left: `columns`, `rows` and `frame` as a `sprite` has, and an angle, for needles and dials.
 - [M] **Edges, shadows and words of several looks** (`interface.md`): a panel is a filled, rounded box, and words have one colour and one weight. Left: an edge and a shadow; and heavy, slanted and coloured words within a line, in tables of languages too, for which
   subtitles have most already.
+- [M] **A panel that blurs what is behind it** (`interface.md`, `color.md`): words over a bright scene ask for a dark plate. Left: how far the picture behind is blurred, in the working space, one copy for as many panels as can share it.
+- [M] **A panel drawn by a project's Slang** (`interface.md`, `materials.md`): dials, sweeps and what dissolves are pictures today. As materials of code are, with the panel's size, its own values and the time.
 
 ## Editor
 
@@ -416,6 +452,15 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Words replaced in scripts, and looked for in all of them** (`editor.md`): Ctrl+F finds in the open script alone.
 - [M] **What is solid seen while a game plays** (`making.md`, `physics.md`): *Solids and joints* is off in play, and `--shows` has no such thing, so why someone is caught on a door is guessed. Drawn as `navigation` is, for whoever makes the game.
 - [S] **A recording of the profiler kept in a file** (`profiling.md`): frames live in memory alone. Written in the form common viewers of traces read, to compare before and after.
+- [M] **Brushes that make the shapes of land** (`terrain.md`, `editor.md`): there are raise, lower, smooth and flatten. Left: a ramp between two places, terraces, roughness, wearing down by water, a height set, and a stamp out of a picture, held to heights and slopes one chooses;
+  by time and by the way gone, as strokes are.
+- [M] **An agent that plays with its hands** (`mcp.md`): `play` has nobody at the keys. Left: presses said as a tape says them, and pictures at moments asked for, so that a door is walked to, opened and looked at in one call.
+- [S] **What a frame costs told to an agent and on the command line** (`mcp.md`, `profiling.md`): `play` and `capture` say no time. Left: where the milliseconds went by thread and by pass, and how many entities, triangles and materials there are.
+- [S] **The last late frames, and why** (`profiling.md`, `making.md`): the Profiler records only while it is seen. Left: a frame far over the usual kept with the span or the pass furthest over its own usual, told in the console and the log of whoever makes the game.
+- [M] **What is heard, seen** (`sound.md`, `making.md`): which sounds play, how loud each comes, and lines to them that say what shuts them off.
+- [S] **What is this, asked of a game that plays** (`making.md`): what one looks at named with its parts, what it is drawn and solid as, and what its scripts keep, outside the editor too.
+- [L · deferred: whether a running editor may be reached by another program] **An agent beside the person in one editor** (`mcp.md`): it works in a process of its own and sees no unsaved deed, choice or view of theirs. Left: the open document shared,
+  deeds in one row of undos, and things shown to the person.
 
 ## Input
 
@@ -518,4 +563,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A flipbook that says when it is done** (`2d.md`): clips of a model have marks, and a cutscene calls `ends`; one of pictures does neither, so scripts ask every frame which picture is shown.
 - [M] **Tiles turned and mirrored in a cell** (`2d.md`): a cell names a tile and no more, so a sheet carries every corner four times.
 - [S] **A sprite that faces the eye in a world of three dimensions** (`2d.md`): upright or wholly, for figures and signs of pictures.
-
+- [M] **Files of Aseprite** (`2d.md`): a sheet is an even grid and its clips are typed. Left: `.aseprite` read as it is saved, its layers laid together, its frames, tags, times and pivots taken as a sheet with clips, followed as it changes, with a target for broken input; and loose sheets
+  cut along what is empty.
+- [M] **Pixels of one size** (`2d.md`): `nearest` keeps texels square and the scene is drawn at the screen's size, so what is turned or scaled is not on the grid of the rest. Left: a height in pixels a scene is drawn at and enlarged from by whole numbers, a view that glides
+  without shaking what it follows, first by raster.
