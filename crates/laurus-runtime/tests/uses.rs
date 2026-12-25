@@ -981,3 +981,31 @@ fn an_id_is_left_alone_where_it_may_be_worked_out_or_the_script_is_worn_by_nothi
         .is_empty()
     );
 }
+
+#[test]
+fn a_name_a_mind_watches_all_of_is_told_where_no_entity_is_known_as_it() {
+    let made = Made::of_a_scene(
+        r#"
+[entities.guard]
+mind.watches_all = "thief"
+
+[entities.porter]
+mind.watches_all = "nobody"
+
+[entities.burglar]
+known_as.names = ["thief"]
+"#,
+        &[],
+    );
+
+    let told = made.told();
+
+    assert!(
+        told.contains(
+            &"scenes/mill.toml:8: porter: mind.watches_all names nobody, and no entity is known as that"
+                .to_owned()
+        ),
+        "{told:#?}"
+    );
+    assert!(!told.iter().any(|said| said.contains("names thief")));
+}

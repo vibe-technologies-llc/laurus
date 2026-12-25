@@ -84,9 +84,22 @@ fn set_mind_state(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     if let Some(mut mind) = world.get_mut::<Mind>(entity) {
         mind.state = state.to_owned();
         mind.seconds = 0.0;
+        mind.leaves_its_rounds();
     }
 
-    a_script_wrote(world, entity, Mind::NAME, &["state", "seconds"]);
+    a_script_wrote(
+        world,
+        entity,
+        Mind::NAME,
+        &[
+            "state",
+            "seconds",
+            "point",
+            "waited",
+            "heads_back",
+            "passed_over",
+        ],
+    );
 
     Ok(Said::Nothing)
 }

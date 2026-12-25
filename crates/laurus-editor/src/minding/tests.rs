@@ -2,8 +2,8 @@ use laurus_runtime::{Intent, Mind, Turn};
 use laurus_scene::{Id, Part, Scene};
 
 use super::{
-    Chart, Whose, begins_with, changes_a_turn, deletes_a_state, draws_a_turn, makes_a_mind,
-    makes_a_state, moves_a_state, renames_a_state, sets_a_condition, whose,
+    Chart, Whose, begins_with, changes_a_mind, changes_a_turn, deletes_a_state, draws_a_turn,
+    makes_a_mind, makes_a_state, moves_a_state, renames_a_state, sets_a_condition, whose,
 };
 use crate::{
     document::{Document, Hand},
@@ -114,6 +114,14 @@ fn each_edit_of_a_mind_is_one_deed_that_undo_takes_back_and_redo_does_again() {
     });
 
     assert_eq!(part::<Turn>(&document, "guard-spots").rank, 3);
+
+    undone_and_done_again(&mut document, &before);
+
+    changes_a_mind(&mut document, &id("guard"), Hand(3), |mind| {
+        mind.watches_all = "thieves".to_owned();
+    });
+
+    assert_eq!(part::<Mind>(&document, "guard").watches_all, "thieves");
 
     undone_and_done_again(&mut document, &before);
 }

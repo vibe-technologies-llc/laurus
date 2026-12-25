@@ -15,6 +15,9 @@ use crate::{
     sound::{PlayedBy, Sound},
 };
 
+mod many;
+mod rounds;
+
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const STEPS_A_SECOND: u64 = 60;
 
@@ -555,6 +558,20 @@ fn saved(game: &mut Game, scene: &Scene) -> Table {
     section_of(&mut game.world, scene, &everyone)
 }
 
+fn back_from(section: &Table, scene: &Scene) -> Game {
+    let mut back = Game::default();
+
+    let changed = changes_in(section, back.registry())
+        .and_then(|changes| changes.made_to(scene.clone()))
+        .expect("a scene");
+
+    back.fill(&changed).expect("it is filled");
+    comes_back_in(&mut back.world, section);
+    back.comes_to_life();
+
+    back
+}
+
 #[test]
 fn a_save_made_midway_through_a_state_comes_back_in_it_and_goes_on() {
     let mut game = begun(A_PATROL);
@@ -566,15 +583,7 @@ fn a_save_made_midway_through_a_state_comes_back_in_it_and_goes_on() {
 
     let was = mind(&game, "patrol");
     let section = saved(&mut game, &scene);
-    let mut back = Game::default();
-
-    let changed = changes_in(&section, back.registry())
-        .and_then(|changes| changes.made_to(scene.clone()))
-        .expect("a scene");
-
-    back.fill(&changed).expect("it is filled");
-    comes_back_in(&mut back.world, &section);
-    back.comes_to_life();
+    let mut back = back_from(&section, &scene);
 
     let came_back = mind(&back, "patrol");
     let goes_on = until(&mut back, 30, |game| mind(game, "patrol").state == "to-3");

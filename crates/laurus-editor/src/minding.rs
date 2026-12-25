@@ -16,6 +16,7 @@ pub const BEGINS_HERE: &str = "begin here";
 pub const DRAWS_A_TURN: &str = "draw a turn";
 pub const CHANGES_A_TURN: &str = "change a turn";
 pub const DELETES_A_TURN: &str = "delete a turn";
+pub const CHANGES_A_MIND: &str = "change a mind";
 const MIND: &str = "mind";
 const INTENT: &str = "intent";
 const TURN: &str = "turn";
@@ -271,6 +272,19 @@ pub fn changes_a_state(
     document.edit(named, Some(hand), |editing| {
         if let Some(written) = editing.entity(id) {
             changed::<Intent>(written, INTENT, changes);
+        }
+    });
+}
+
+pub fn changes_a_mind(
+    document: &mut Document,
+    id: &Id,
+    hand: Hand,
+    changes: impl FnOnce(&mut Mind),
+) {
+    document.edit(CHANGES_A_MIND, Some(hand), |editing| {
+        if let Some(written) = editing.entity(id) {
+            changed::<Mind>(written, MIND, changes);
         }
     });
 }

@@ -15,8 +15,12 @@ use laurus_script::{Dice, Hook, Said, script_keeps_the, scripts_answer_each};
 
 use super::{
     hearing::Noises,
-    parts::{BY_SOUND, FLEES, FOLLOWS, GOES, Intent, LOOKS, MOST_SECONDS, Mind, Turn, WANDERS},
+    parts::{
+        BY_SOUND, FLEES, FOLLOWS, GOES, Intent, LOOKS, MOST_SECONDS, Mind, ROUNDS, Turn, WANDERS,
+    },
+    rounds::{self, Round},
     states::{By, Senses, States, Taken},
+    watched::Named,
 };
 use crate::{
     companions::everyone_who_plays,
@@ -48,7 +52,7 @@ pub(super) struct Sight {
     pub watched: Option<Entity>,
     pub sees: bool,
     pub distance: f64,
-    pub is_one_of_several: bool,
+    pub is_told_apart: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -69,7 +73,7 @@ fn as_a_number(flag: bool) -> f32 {
     if flag { 1.0 } else { 0.0 }
 }
 
-fn flat(at: DVec3) -> DVec2 {
+pub(super) fn flat(at: DVec3) -> DVec2 {
     DVec2::new(at.x, at.z)
 }
 
@@ -135,7 +139,7 @@ impl Values for Sensed<'_> {
     }
 }
 
-fn found(world: &World, asking: Entity, id: &str) -> Option<Entity> {
+pub(super) fn found(world: &World, asking: Entity, id: &str) -> Option<Entity> {
     let id = Id::new(id)?;
 
     world
@@ -276,8 +280,11 @@ impl<'a> Looking<'a> {
     }
 }
 
-pub(super) fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
-    let mut considered = if mind.watches.is_empty() {
+pub(super) fn sense(world: &World, entity: Entity, mind: &Mind, named: &Named) -> Sight {
+    let watches_all = mind.watches.is_empty() && !mind.watches_all.is_empty();
+    let mut considered = if watches_all {
+        named.known_as(&mind.watches_all).to_vec()
+    } else if mind.watches.is_empty() {
         everyone_who_plays(world)
     } else {
         found(world, entity, &mind.watches).into_iter().collect()
@@ -299,7 +306,7 @@ pub(super) fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
         watched: chosen.map(|(chosen, _)| chosen.who),
         sees: chosen.is_some_and(|(_, sees)| sees),
         distance: chosen.map_or(f64::MAX, |(chosen, _)| chosen.distance),
-        is_one_of_several: nearest_first.len() > 1,
+        is_told_apart: watches_all || nearest_first.len() > 1,
     }
 }
 
@@ -310,6 +317,10 @@ pub(super) fn aim_of(
     intent: &Intent,
     sight: &Sight,
 ) -> Option<DVec3> {
+    if intent.does == ROUNDS {
+        return rounds::place_of_the_point(world, entity, mind, intent);
+    }
+
     if !intent.at.is_empty() {
         return found(world, entity, &intent.at).map(|at| feet_of(world, at));
     }
@@ -354,6 +365,8 @@ pub(super) fn is_done(
                     })
             }
 
+            ROUNDS => rounds::is_done(world, entity, mind, intent),
+
             _ => false,
         }
 }
@@ -364,6 +377,7 @@ pub(super) fn senses_of(
     sight: &Sight,
     hears: bool,
     done: bool,
+    reaches: bool,
 ) -> Senses {
     let navigates = world.get::<Navigates>(entity);
 
@@ -373,11 +387,18 @@ pub(super) fn senses_of(
         done,
         arrived: navigates.is_some_and(|navigates| navigates.arrived),
         falls_short: navigates.is_some_and(|navigates| navigates.falls_short),
+        reaches,
         distance: sight.watched.map(|_| sight.distance),
     }
 }
 
-fn sends(world: &mut World, entity: Entity, to: Option<DVec3>, intent: &Intent, again_past: f64) {
+pub(super) fn sends(
+    world: &mut World,
+    entity: Entity,
+    to: Option<DVec3>,
+    intent: &Intent,
+    again_past: f64,
+) {
     if world.get::<Walker>(entity).is_none() {
         return;
     }
@@ -447,7 +468,7 @@ fn flees_to(feet: DVec3, threat: DVec3, ahead: DVec3, intent: &Intent) -> DVec3 
     DVec3::new(threat.x + out.x, feet.y, threat.z + out.y)
 }
 
-fn looks_toward(world: &mut World, entity: Entity, aim: DVec3, seconds: f64) {
+pub(super) fn looks_toward(world: &mut World, entity: Entity, aim: DVec3, seconds: f64) {
     let toward = flat(aim - feet_of(world, entity)).normalize_or_zero();
 
     if let Some(mut place) = world.get_mut::<Place>(entity) {
@@ -512,6 +533,8 @@ fn acts(
             }
         }
 
+        ROUNDS => rounds::acts(world, entity, mind, intent, seconds),
+
         _ => sends(world, entity, None, intent, 0.0),
     }
 }
@@ -538,7 +561,13 @@ fn plays(world: &mut World, entity: Entity, clip: &str) {
     ));
 }
 
-fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity, seconds: f64) {
+fn thinks(
+    world: &mut World,
+    minds: &mut Minds,
+    (noises, named): (&Noises, &Named),
+    entity: Entity,
+    seconds: f64,
+) {
     let Some(mut mind) = world.get::<Mind>(entity).cloned() else {
         return;
     };
@@ -568,11 +597,11 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
         None
     };
 
-    let sight = sense(world, entity, &mind);
+    let sight = sense(world, entity, &mind, named);
 
     mind.has = sight
         .watched
-        .filter(|_| sight.is_one_of_several)
+        .filter(|_| sight.is_told_apart)
         .and_then(|watched| world.get::<Id>(watched))
         .map(Id::to_string)
         .unwrap_or_default();
@@ -595,16 +624,19 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
 
     if entered.is_none() {
         let intent = states.intent(&mind.state);
+        let reaches =
+            intent.is_some_and(|intent| Round::waits(world, entity, &mut mind, intent, seconds));
         let done = intent.is_some_and(|intent| {
             let aim = aim_of(world, entity, &mind, intent, &sight);
 
             is_done(world, entity, &mind, intent, aim)
         });
+
         let sensed = Sensed {
             world: &*world,
             entity,
             mind: &mind,
-            senses: senses_of(world, entity, &sight, heard.is_some(), done),
+            senses: senses_of(world, entity, &sight, heard.is_some(), done, reaches),
         };
 
         let turned = states.takes(&mind.state, done, |when| {
@@ -615,6 +647,7 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
         });
 
         if let Some(turned) = turned {
+            mind.leaves_its_rounds();
             entered = Some(turned.to.clone());
             took = Some(turned);
         }
@@ -640,6 +673,11 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
     );
 
     let intent = states.intent(&mind.state).cloned();
+
+    if let Some(intent) = &intent {
+        rounds::goes_on(world, entity, &mut mind, intent, seconds);
+    }
+
     let aim = intent
         .as_ref()
         .and_then(|intent| aim_of(world, entity, &mind, intent, &sight));
@@ -681,6 +719,15 @@ pub fn minds_think(world: &mut World) {
         Noises::default()
     };
 
+    let named = Named::sought(
+        world,
+        minded.iter().filter_map(|entity| {
+            world
+                .get::<Mind>(*entity)
+                .map(|mind| mind.watches_all.as_str())
+        }),
+    );
+
     minded.sort_unstable();
     world.resource_scope(|world, mut minds: Mut<'_, Minds>| {
         minds
@@ -688,7 +735,7 @@ pub fn minds_think(world: &mut World) {
             .retain(|entity, _| minded.binary_search(entity).is_ok());
 
         for entity in minded {
-            thinks(world, &mut minds, &noises, entity, seconds);
+            thinks(world, &mut minds, (&noises, &named), entity, seconds);
         }
     });
 }

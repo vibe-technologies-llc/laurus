@@ -5,6 +5,7 @@ use super::{
     parts::Mind,
     states::{Senses, Taken},
     thinking::{Minds, aim_of, eyes_of, is_done, sense, senses_of, standing, states_of},
+    watched::Named,
 };
 use crate::navigation::feet_of;
 
@@ -23,7 +24,9 @@ pub struct Minded {
 pub fn minded(world: &World, entity: Entity) -> Option<Minded> {
     let mind = world.get::<Mind>(entity)?.clone();
     let states = states_of(world, entity);
-    let sight = sense(world, entity, &mind);
+    let named = Named::sought(world, [mind.watches_all.as_str()]);
+
+    let sight = sense(world, entity, &mind, &named);
     let hears = mind.heard_at.is_some() && mind.unheard == 0.0;
 
     let intent = states.intent(&mind.state);
@@ -31,7 +34,7 @@ pub fn minded(world: &World, entity: Entity) -> Option<Minded> {
     let done = intent.is_some_and(|intent| is_done(world, entity, &mind, intent, aim));
 
     Some(Minded {
-        senses: senses_of(world, entity, &sight, hears, done),
+        senses: senses_of(world, entity, &sight, hears, done, false),
         took: world.resource::<Minds>().took(entity).cloned(),
         eyes: eyes_of(world, entity),
         feet: feet_of(world, entity),

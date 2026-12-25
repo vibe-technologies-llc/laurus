@@ -33,6 +33,8 @@ const CLIP: &str = "clip";
 const KNOWN_AS: &str = "known_as";
 const NAMES: &str = "names";
 const NAME: &str = "name";
+const MIND: &str = "mind";
+const WATCHES_ALL: &str = "watches_all";
 const BETWEEN_CLIPS: char = ',';
 const NAME_A_CLIP: [(&str, &str); 11] = [
     (MOTION, CLIP),
@@ -373,6 +375,27 @@ impl<'a> Around<'a> {
             })
     }
 
+    fn names_watched(
+        &self,
+        parts: &'a Parts,
+    ) -> Option<(&'static str, &'static str, &'a str, Option<Finding>)> {
+        let name = text(parts, (MIND, WATCHES_ALL))?;
+
+        let is_known = self.scene.entities.values().any(|written| {
+            written
+                .parts
+                .get(KNOWN_AS)
+                .and_then(|known| known.get(NAMES))
+                .and_then(Value::as_array)
+                .is_some_and(|names| names.iter().any(|known| known.as_str() == Some(name)))
+        });
+        let lacks = (!is_known).then(|| Finding::NoneKnownAs {
+            name: name.to_owned(),
+        });
+
+        Some((MIND, WATCHES_ALL, name, lacks))
+    }
+
     fn clips_named(
         &self,
         id: &Id,
@@ -581,6 +604,7 @@ impl<'a> Around<'a> {
             self.entities_named(Some(id), &written.parts)
                 .chain(self.clips_named(id, &written.parts))
                 .chain(self.pieces_shown(&written.parts))
+                .chain(self.names_watched(&written.parts))
                 .filter_map(|(part, field, named, is)| {
                     let (file, entity) = self.written_in(path, (id, part, field))?;
 

@@ -72,6 +72,7 @@ impl Sort {
             Finding::NothingNamesIt => Self::Unused,
             Finding::NotKnownUntilCooked
             | Finding::NoEntitySeemsSought { .. }
+            | Finding::NoneKnownAs { .. }
             | Finding::ARuleNamesNothing { .. }
             | Finding::ARuleMeansNothing { .. }
             | Finding::KeptInStepWithItsFilm

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use egui::{Color32, DragValue, Id as Salt, Label, RichText, Ui};
-use laurus_runtime::{By, Clause, Intent, Sense, Senses, Taken, Turn};
+use laurus_runtime::{By, Clause, Intent, Mind, Sense, Senses, Taken, Turn};
 use laurus_scene::{Id, Kind};
 
 use super::{Now, Thinking, seconds_said};
@@ -12,17 +12,21 @@ use crate::{
     graphing::deletes,
     look,
     minding::{
-        CHANGES_A_STATE, DELETES_A_TURN, begins_with, changes_a_state, changes_a_turn,
-        deletes_a_state, renames_a_state, sets_a_condition,
+        CHANGES_A_STATE, DELETES_A_TURN, begins_with, changes_a_mind, changes_a_state,
+        changes_a_turn, deletes_a_state, renames_a_state, sets_a_condition,
     },
     panels::canvas::side::{
-        aside, choose, condition_row, fires, name_row, row, scrolled, slid_or_typed, title, titled,
-        told,
+        aside, choose, condition_row, fires, name_row, name_row_called, row, scrolled,
+        slid_or_typed, title, titled, told,
     },
 };
 
 const INTENT: &str = "intent";
 const DOES: &str = "does";
+const GOES_ROUND: &str = "goes_round";
+const ROUNDS: &str = "rounds";
+pub const WATCHES_ALL: &str = "Watches all";
+pub const ROUND_OF: &str = "Round of";
 const SECONDS_AT_FIRST: f32 = 1.0;
 const ROOM_FOR_A_SLIDER_BEYOND: f32 = 1.5;
 pub const LASTS: &str = "Lasts a time";
@@ -45,7 +49,7 @@ pub fn show(ui: &mut Ui, thinking: &mut Thinking, bench: &mut Bench) {
     });
 }
 
-fn doings(document: &Document) -> &'static [&'static str] {
+fn words_of(document: &Document, field: &str) -> &'static [&'static str] {
     let fields = document
         .registry()
         .part(INTENT)
@@ -53,7 +57,7 @@ fn doings(document: &Document) -> &'static [&'static str] {
         .flat_map(|part| part.fields);
 
     fields
-        .filter(|field| field.name == DOES)
+        .filter(|held| held.name == field)
         .find_map(|field| match field.kind {
             Kind::OneOf(words) => Some(words),
             _ => None,
@@ -70,8 +74,39 @@ fn chosen(ui: &mut Ui, thinking: &Thinking, bench: &mut Bench, wide: f32) {
     } else if let Some((id, turn)) = of.and_then(|id| Some((id, thinking.chart.turn(id)?))) {
         turn_rows(ui, bench, (id, turn), wide);
     } else {
-        aside(ui, "Choose a state or a turn");
+        mind_rows(ui, bench, wide);
     }
+}
+
+fn mind_rows(ui: &mut Ui, bench: &mut Bench, wide: f32) {
+    let hand = bench.hand();
+    let chosen = bench.foremost.clone();
+
+    let Some((document, id)) = bench.document.as_mut().zip(chosen) else {
+        return;
+    };
+
+    let held = document
+        .scene()
+        .entities
+        .get(&id)
+        .and_then(|written| written.part::<Mind>());
+
+    if let Some(mind) = held {
+        let given = name_row_called(
+            ui,
+            (Salt::unique("mind watches all").with(&id), WATCHES_ALL),
+            wide,
+            &mind.watches_all,
+            |_| None,
+        );
+
+        if let Some(watches_all) = given.filter(|given| *given != mind.watches_all) {
+            changes_a_mind(document, &id, hand, |mind| mind.watches_all = watches_all);
+        }
+    }
+
+    aside(ui, "Choose a state or a turn");
 }
 
 fn state_rows(
@@ -111,8 +146,19 @@ fn state_rows(
         .collect();
 
     row(ui, "Does", wide, |ui| {
-        choose(ui, "state does", &mut changed.does, doings(document), "")
+        choose(
+            ui,
+            "state does",
+            &mut changed.does,
+            words_of(document, DOES),
+            "",
+        )
     });
+
+    if changed.does == ROUNDS {
+        rounds_rows(ui, document, (id, &mut changed), wide);
+    }
+
     row(ui, "Lasts", wide, |ui| {
         let mut is_timed = changed.lasts.is_some();
 
@@ -161,6 +207,41 @@ fn state_rows(
     if delete {
         deletes_a_state(document, chart, id);
     }
+}
+
+fn rounds_rows(ui: &mut Ui, document: &Document, (id, changed): (&Id, &mut Intent), wide: f32) {
+    let given = name_row_called(
+        ui,
+        (Salt::unique("mind rounds of").with(id), ROUND_OF),
+        wide,
+        &changed.at,
+        |_| None,
+    );
+
+    if let Some(at) = given {
+        changed.at = at;
+    }
+
+    row(ui, "Goes round", wide, |ui| {
+        choose(
+            ui,
+            "state goes round",
+            &mut changed.goes_round,
+            words_of(document, GOES_ROUND),
+            "",
+        )
+    });
+    row(ui, "Waits", wide, |ui| {
+        look::number(
+            ui,
+            ui.available_width(),
+            DragValue::new(&mut changed.waits)
+                .speed(0.05)
+                .range(0.0..=1e6)
+                .max_decimals(2)
+                .suffix(" s"),
+        )
+    });
 }
 
 fn turn_rows(ui: &mut Ui, bench: &mut Bench, (id, turn): (&Id, &Turn), wide: f32) {
@@ -243,6 +324,10 @@ fn where_it_is(ui: &mut Ui, now: &Now<'_>, wide: f32) {
     lit(ui, "State", wide, (state, look::SUCCESS));
     told(ui, "For", wide, &seconds_said(now.mind.seconds));
     told(ui, "Came by", wide, &came_by(now.took));
+
+    if !now.mind.point.is_empty() {
+        told(ui, "At point", wide, &now.mind.point);
+    }
 }
 
 fn is_now(ui: &mut Ui, thinking: &Thinking, wide: f32) {
@@ -327,6 +412,7 @@ fn is_tried(ui: &mut Ui, thinking: &mut Thinking, wide: f32) {
         .as_ref()
         .map_or_else(Senses::default, |tried| Senses {
             done: false,
+            reaches: false,
             ..tried.senses
         });
 
@@ -338,6 +424,7 @@ fn is_tried(ui: &mut Ui, thinking: &mut Thinking, wide: f32) {
 
     let mut is_done = false;
     let mut told_word = None;
+    let mut is_reached = false;
     let mut given = None;
 
     row(ui, "Is done", wide, |ui| is_done = fires(ui, "done"));
@@ -368,6 +455,12 @@ fn is_tried(ui: &mut Ui, thinking: &mut Thinking, wide: f32) {
                 });
             }
 
+            (Some(Sense::Reaches), _) => {
+                row(ui, "Reaches a point", wide, |ui| {
+                    is_reached = fires(ui, "reaches");
+                });
+            }
+
             (Some(_), _) => {}
 
             (None, Heeded::Told) => {
@@ -394,13 +487,14 @@ fn is_tried(ui: &mut Ui, thinking: &mut Thinking, wide: f32) {
         });
     }
 
-    if senses == was && !is_done && told_word.is_none() && given.is_none() {
+    if senses == was && !is_done && !is_reached && told_word.is_none() && given.is_none() {
         return;
     }
 
     let tried = thinking.begins_to_try();
 
     tried.senses = senses;
+    tried.senses.reaches = is_reached;
     tried.is_done = is_done;
     tried.given.extend(given);
 

@@ -33,24 +33,41 @@ turn = { to = "chases", when = "sees" }
 
 ## Parts
 
-`mind` (whom, sight, view, hearing and what was last sensed), `intent` (a state: `does`, aim `at`, `to` or `by` a
-sense, `lasts`, `then`, `begins`; `x`, `y` are the editor's) and `turn` (`from`, any if none, `to`, `when`, lower
+`mind` (whom, sight, view, hearing, what was last sensed and where its rounds are), `intent` (a state: `does`, aim `at`, `to` or `by` a
+sense, `lasts`, `then`, `begins`, `goes_round`, `waits`; `x`, `y` are the editor's) and `turn` (`from`, any if none, `to`, `when`, lower
 `rank` first).
 
 ## What an intent does
 
 - `wait`; `go`; `follow` (resent when the aim moves past `within`, never done); `flee` (done past `reach`); `wander`
   (by `Dice`, to places the mesh `reaches`); `look`.
+- `rounds` (below).
 - Any is done once it has `lasts`.
+
+## Rounds
+
+- Through the `point`s right below `at`, in a curve's order (`rank`, then id). `goes_round`: `round`, `back`, or `once`
+  (done at the last); no points is done.
+- Entered, it goes to the nearest, **or the next where it already stands on the nearest**, so a turn on `reaches` to
+  another state and back does not reach the same point for ever.
+- At each it has `waits` seconds, turned as the point looks. **`reaches` is true in the one step it gets there**, a sense
+  as `arrived` is, so a signal of that word is shadowed.
+- A point it `falls_short` of is passed over; when all have been in a row, it waits as `go` does and tries the next
+  every `SECONDS_BETWEEN_TRIES_WHERE_NONE_CAN_BE_REACHED`.
+- Where it is is `mind.point`, `waited`, `heads_back` and `passed_over`; a turn or `set_mind_state` clears all but
+  `heads_back`, which keeps a `back` going the way it went.
 
 ## Whom it has
 
-- A mind with `watches` empty considers everyone who plays (`everyone_who_plays`: at this screen, and on a host those
+- `watches` names one entity and wins. Else `watches_all` names all `known_as` a name, itself aside, never those
+  hidden, at rest, broken or gone (`Named`, gathered from who has a name, once a step); `laurus check` remarks a name
+  nobody has. The rules below hold for them, and `has` is written even for one.
+- A mind with both empty considers everyone who plays (`everyone_who_plays`: at this screen, and on a host those
   led from afar) but itself: **one it sees before one it does not, then the nearest**. It keeps the one it has unless
   another is nearer by `SHARE_NEARER_ANOTHER_HAS_TO_BE_TO_BE_HAD_INSTEAD` (or is seen while that one is not), so it
   never flaps.
 - Rays go nearest first, only at those within sight and in view, and stop at the first seen, so one player costs one.
-- Whom it has is `mind.has`, by id, written only while there are several to choose from; with one it is empty.
+- Whom it has is `mind.has`, by id, written among those who play only while there are several; with one it is empty.
 
 ## A step of a mind
 

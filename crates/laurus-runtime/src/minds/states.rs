@@ -13,6 +13,7 @@ pub enum Sense {
     Distance,
     Hears,
     Unheard,
+    Reaches,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -28,6 +29,7 @@ pub struct Senses {
     pub done: bool,
     pub arrived: bool,
     pub falls_short: bool,
+    pub reaches: bool,
     pub distance: Option<f64>,
 }
 
@@ -46,7 +48,7 @@ pub struct Taken {
 }
 
 impl Sense {
-    const ALL: [(&str, Self); 9] = [
+    const ALL: [(&str, Self); 10] = [
         ("seconds", Self::Seconds),
         ("done", Self::Done),
         ("arrived", Self::Arrived),
@@ -56,6 +58,7 @@ impl Sense {
         ("distance", Self::Distance),
         ("hears", Self::Hears),
         ("unheard", Self::Unheard),
+        ("reaches", Self::Reaches),
     ];
 
     pub fn named(name: &str) -> Option<Self> {
@@ -141,6 +144,7 @@ impl Mind {
             Some(Sense::Done) => as_a_number(senses.done),
             Some(Sense::Arrived) => as_a_number(senses.arrived),
             Some(Sense::FallsShort) => as_a_number(senses.falls_short),
+            Some(Sense::Reaches) => as_a_number(senses.reaches),
             Some(Sense::Sees) => as_a_number(senses.sees),
             Some(Sense::Unseen) => since(self.seen_at, self.unseen),
             Some(Sense::Hears) => as_a_number(senses.hears),

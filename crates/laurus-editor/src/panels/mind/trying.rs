@@ -110,6 +110,7 @@ impl Tried {
         });
 
         self.is_done = false;
+        self.senses.reaches = false;
         self.mind.heard.clear();
 
         if let Some(turned) = turned {
@@ -204,5 +205,36 @@ mod tests {
 
         assert_eq!(after(&mut tried, 1), "watches");
         assert_eq!(after(&mut tried, 5), "watches");
+    }
+
+    #[test]
+    fn a_point_reached_by_hand_is_heard_for_one_step() {
+        let states = States::of(
+            vec![
+                Intent {
+                    name: "rounds".to_owned(),
+                    does: "rounds".to_owned(),
+                    begins: true,
+                    ..Intent::default()
+                },
+                Intent {
+                    name: "looks".to_owned(),
+                    ..Intent::default()
+                },
+            ],
+            vec![Turn {
+                from: "rounds".to_owned(),
+                to: "looks".to_owned(),
+                when: "reaches".to_owned(),
+                ..Turn::default()
+            }],
+        );
+        let mut tried = Tried::beginning(&states);
+
+        tried.senses.reaches = true;
+        tried.goes_on(&states, A_TENTH);
+
+        assert_eq!(tried.mind.state, "looks");
+        assert!(!tried.senses.reaches);
     }
 }

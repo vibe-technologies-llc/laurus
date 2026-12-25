@@ -107,6 +107,9 @@ pub enum Finding {
     ChangesNothing {
         id: Id,
     },
+    NoneKnownAs {
+        name: String,
+    },
     NoSuchClip {
         clip: String,
         model: String,
@@ -215,6 +218,7 @@ impl Finding {
 
             Self::NotKnownUntilCooked
             | Self::NoEntitySeemsSought { .. }
+            | Self::NoneKnownAs { .. }
             | Self::NothingNamesIt
             | Self::HoldsTheSameAs { .. }
             | Self::RecordedFasterThanPlayed { .. }
@@ -300,6 +304,12 @@ impl fmt::Display for Finding {
                 formatter,
                 "{id} is changed here and is not in what is placed here"
             ),
+
+            Self::NoneKnownAs { name } => {
+                formatter.write_str("mind.watches_all names ")?;
+                on_one_line(formatter, name)?;
+                formatter.write_str(", and no entity is known as that")
+            }
 
             Self::NoSuchClip { clip, model } => {
                 on_one_line(formatter, clip)?;

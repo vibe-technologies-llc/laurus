@@ -79,6 +79,8 @@ fn does_said(intent: &Intent) -> String {
         "wander" if has_an_aim => format!("wanders round {aim}"),
         "wander" => "wanders".to_owned(),
         "look" => format!("looks at {aim}"),
+        "rounds" if intent.at.is_empty() => "goes rounds of nothing".to_owned(),
+        "rounds" => format!("goes rounds of {}", intent.at),
         other => other.to_owned(),
     }
 }
