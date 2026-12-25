@@ -10,7 +10,7 @@ use laurus_asset::{AmissInRules, Field};
 use laurus_interface::{Language, MOST_COLOURS};
 use laurus_scene::Id;
 
-use crate::own_tools::Unusable;
+use crate::{mods::Note, own_tools::Unusable};
 
 const BETWEEN_CAUSES: &str = ": ";
 
@@ -171,6 +171,9 @@ pub enum Finding {
     QuietAllThrough {
         under: f64,
     },
+    OfAMod {
+        note: Note,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -197,6 +200,7 @@ impl Finding {
             Self::DoesNotRead { .. }
             | Self::NoSuchFile { .. }
             | Self::NoSuchFileInATable { .. }
+            | Self::OfAMod { .. }
             | Self::NoSuchJoint { .. }
             | Self::NoSuchShape { .. }
             | Self::NoSuchPiece { .. }
@@ -267,6 +271,8 @@ impl fmt::Display for Finding {
                 formatter.write_str("does not read: ")?;
                 on_one_line(formatter, &said_with_its_causes(why))
             }
+
+            Self::OfAMod { note } => on_one_line(formatter, &note.to_string()),
 
             Self::NoSuchFile { file } => {
                 on_one_line(formatter, file)?;

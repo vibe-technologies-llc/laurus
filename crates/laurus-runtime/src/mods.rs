@@ -24,8 +24,9 @@ pub use self::{
     fits::{GameIs, LeftOut, Row, left_out_by_what_they_say},
     found::{Found, MOST_MODS, WhatLies},
     making::{
-        GameToMod, KeptAs, game_beneath, is_a_mods_folder, is_made_over_a_game,
-        lets_go_of_the_game, looks_again_at_what_it_changes, notes_of_the_mod, saved_over_a_game,
+        GameToMod, KeptAs, game_beneath, holds_whole, is_a_mods_folder, is_made_over_a_game,
+        lets_go_of_the_game, looks_again_at_what_it_changes, may_be_changed_over_a_game,
+        notes_of_the_mod, saved_over_a_game,
     },
     reckoned::met_by_a_folder,
 };
@@ -135,6 +136,20 @@ impl Named {
             name: name.to_owned(),
             release: release.to_owned(),
         })
+    }
+}
+
+impl Note {
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::AlsoBroughtBy { file, .. }
+            | Self::Met { file, .. }
+            | Self::ChangesUnread { file }
+            | Self::NothingToChange { file }
+            | Self::CannotBeChanged { file } => Some(file),
+
+            Self::BringsCodeForTheCard | Self::BringsAProject => None,
+        }
     }
 }
 

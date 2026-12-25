@@ -14,8 +14,8 @@ use super::{
         Goes, LeftOut, ModsOfAGame, ModsPlayed, Note, lays_the_mods_anew, lays_the_mods_of,
         tries_the_mod,
     },
-    GameToMod, KeptAs, is_a_mods_folder, lets_go_of_the_game, looks_again_at_what_it_changes,
-    notes_of_the_mod, saved_over_a_game,
+    GameToMod, KeptAs, holds_whole, is_a_mods_folder, lets_go_of_the_game,
+    looks_again_at_what_it_changes, notes_of_the_mod, saved_over_a_game,
 };
 use crate::{
     error::Error,
@@ -26,6 +26,7 @@ use crate::{
     project::{Opened, begin_a_scene},
     scenario::Scenario,
     stage::Folders,
+    uses::{Finding, Uses},
 };
 
 const PROJECT: &str = "laurus = \"project\"\nversion = 1\nname = \"Walk\"\nopens = \"first.toml\"\nrelease = \"1.5\"\ntakes_mods = true\n";
@@ -372,6 +373,51 @@ fn changes_that_find_nothing_are_told_and_kept_and_ones_that_do_not_read_are_nev
 }
 
 #[test]
+fn the_check_of_a_mod_says_what_its_changes_miss_and_what_no_game_lets_in() {
+    let making = Making::begun();
+    let camp = making.path("camp");
+
+    let found = || {
+        Uses::of(&camp, &making.folders())
+            .expect("a check")
+            .found
+            .into_iter()
+            .map(|found| (found.at.file, found.is))
+            .collect::<Vec<_>>()
+    };
+
+    making.saves("first.toml", &FIRST.replace("40.0", "90.0"));
+
+    let of_a_sound_one = found();
+
+    assert!(of_a_sound_one.is_empty(), "{of_a_sound_one:?}");
+
+    fs::write(
+        camp.join("hut.changes.toml"),
+        "laurus = \"changes\"\nversion = 1\n\n[entities.nobody]\ngone = true\n",
+    )
+    .expect("changes made by hand");
+    fs::write(camp.join("glow.slang"), "").expect("code");
+    looks_again_at_what_it_changes(&camp);
+
+    let amiss = found();
+    let has = |file: &str, is: fn(&Note) -> bool| {
+        amiss
+            .iter()
+            .any(|(at, found)| at == file && matches!(found, Finding::OfAMod { note } if is(note)))
+    };
+
+    assert!(
+        has("hut.toml", |note| matches!(note, Note::Met { .. })),
+        "{amiss:?}"
+    );
+    assert!(
+        has("glow.slang", |note| *note == Note::BringsCodeForTheCard),
+        "{amiss:?}"
+    );
+}
+
+#[test]
 fn what_changes_have_no_words_for_and_what_the_game_has_not_is_a_whole_file() {
     let making = Making::begun();
     let camp = making.path("camp");
@@ -383,6 +429,17 @@ fn what_changes_have_no_words_for_and_what_the_game_has_not_is_a_whole_file() {
     );
     assert_eq!(files::lies(&camp.join("own.toml")), Some(Lies::InTheFolder));
     assert_eq!(making.saves("words/en.toml", WORDS), KeptAs::AWhole);
+    assert_eq!(
+        making.saves("hut.toml", &HUT.replace("7.0", "9.0")),
+        KeptAs::Changes
+    );
+    assert!(matches!(holds_whole(&camp.join("hut.toml")), Some(Ok(()))));
+    assert!(matches!(
+        holds_whole(&camp.join("project.toml")),
+        Some(Err(Error::NotLetIntoAMod { .. }))
+    ));
+    assert!(making.has("hut.toml") && !making.has("hut.changes.toml"));
+    assert!(making.reads("hut.toml").contains("9.0"));
     assert!(making.has("words/en.toml") && !making.has("words/en.changes.toml"));
 
     for (file, note) in [

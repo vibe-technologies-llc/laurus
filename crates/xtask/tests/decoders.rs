@@ -148,6 +148,7 @@ const MODS_CHOSEN: &[&str] =
 const ALTERED: &[&str] = &[
     "a_file_of_changes_of_any_text_alters_a_scene_and_a_table_or_is_refused",
     "a_file_of_any_text_is_altered_or_refused",
+    "the_changes_between_any_two_files_lead_from_one_to_the_other_or_are_not_said",
 ];
 const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
 const PROGRAMS: &[&str] = &["a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither"];
@@ -587,6 +588,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/program.rs", TriedBy(PROGRAMS)),
     ("laurus-runtime/src/mods/chosen.rs", TriedBy(MODS_CHOSEN)),
     ("laurus-runtime/src/mods/found.rs", TriedBy(MANIFESTS)),
+    ("laurus-runtime/src/mods/making.rs", TriedBy(ALTERED)),
     ("laurus-runtime/src/mods/reckoned.rs", TriedBy(ALTERED)),
     ("laurus-runtime/src/models/made.rs", TriedBy(MADE_CLIPS)),
     (

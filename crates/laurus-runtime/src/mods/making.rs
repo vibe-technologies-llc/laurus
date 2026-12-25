@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_asset::{
-    files::{self, Beneath},
+    files::{self, Beneath, Lies},
     write_whole,
 };
 use laurus_scene::{
@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     error::{Error, Result},
-    export::{ADDED, GAME, words_of},
+    export::{ADDED, GAME, program_of, words_of},
     packs::{MANIFEST, manifest_of},
     project::{self, Opened},
     saves::game_named,
@@ -127,7 +127,11 @@ impl GameToMod {
         WhatLies::of(&self.root.with_file_name(ADDED), &folders.mods_of(&named))
     }
 
-    fn holds(&self, folder: &Path) -> bool {
+    pub fn program(&self) -> PathBuf {
+        self.folder().join(program_of(self.name()))
+    }
+
+    pub fn holds(&self, folder: &Path) -> bool {
         whole(&nearest_there(folder)).starts_with(whole(self.folder()))
     }
 
@@ -272,6 +276,14 @@ pub fn is_made_over_a_game(path: &Path) -> bool {
     files::folder_over_another(path).is_some()
 }
 
+pub fn may_be_changed_over_a_game(path: &Path) -> bool {
+    over_around(path)
+        .and_then(|over| over.name_of(path))
+        .is_some_and(|name| {
+            named_as_changes_to(&name).is_some() && Note::of_what_is_not_let_in(&name).is_none()
+        })
+}
+
 pub fn game_beneath(path: &Path) -> Option<PathBuf> {
     files::what_lies_beneath(path)
 }
@@ -311,6 +323,10 @@ pub fn looks_again_at_what_it_changes(path: &Path) -> bool {
 
 pub fn saved_over_a_game(path: &Path, text: &str) -> Option<Result<KeptAs>> {
     over_around(path).map(|over| over.saves(path, text))
+}
+
+pub fn holds_whole(path: &Path) -> Option<Result<()>> {
+    over_around(path).map(|over| over.holds_whole(path))
 }
 
 impl Over {
@@ -368,15 +384,19 @@ impl Over {
         *self.told.lock() = Told { stamps, notes };
     }
 
-    fn saves(&self, path: &Path, text: &str) -> Result<KeptAs> {
-        let absolute = path::absolute(path).unwrap_or_else(|_| path.to_owned());
-        let name = absolute
+    fn name_of(&self, path: &Path) -> Option<String> {
+        path::absolute(path)
+            .ok()?
             .strip_prefix(&self.folder)
             .ok()
             .and_then(laurus_core::name_within)
-            .ok_or_else(|| Error::OutsideItsFolders {
-                path: path.to_owned(),
-            })?;
+    }
+
+    fn saves(&self, path: &Path, text: &str) -> Result<KeptAs> {
+        let absolute = path::absolute(path).unwrap_or_else(|_| path.to_owned());
+        let name = self.name_of(path).ok_or_else(|| Error::OutsideItsFolders {
+            path: path.to_owned(),
+        })?;
 
         if let Some(note) = Note::of_what_is_not_let_in(&name) {
             return Err(Error::NotLetIntoAMod { file: name, note });
@@ -394,6 +414,35 @@ impl Over {
         self.lays_what_it_changes();
 
         Ok(kept)
+    }
+
+    fn holds_whole(&self, path: &Path) -> Result<()> {
+        let name = self.name_of(path).ok_or_else(|| Error::OutsideItsFolders {
+            path: path.to_owned(),
+        })?;
+
+        if let Some(note) = Note::of_what_is_not_let_in(&name) {
+            return Err(Error::NotLetIntoAMod { file: name, note });
+        }
+
+        if files::lies(path).is_none_or(|lies| lies == Lies::InTheFolder) {
+            return Ok(());
+        }
+
+        let bytes = files::read(path).map_err(|source| Error::CopyingOutOfTheGame {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        write_whole(path, &[&bytes]).map_err(|source| Error::Asset { source })?;
+
+        if let Some(changes) = named_as_changes_to(&name) {
+            is_removed(&self.folder.join(changes))?;
+        }
+
+        self.lays_what_it_changes();
+
+        Ok(())
     }
 
     fn is_kept(&self, path: &Path, name: &str, text: &str) -> Result<KeptAs> {

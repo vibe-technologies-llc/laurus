@@ -250,6 +250,12 @@ pub enum Error {
     ModNotTried { named: NamedMod, why: LeftOut },
     #[error("{file} cannot be of a mod: {note}")]
     NotLetIntoAMod { file: String, note: ModNote },
+    #[error("{} could not be copied out of the game", path.display())]
+    CopyingOutOfTheGame {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("{} is the game's, and a mod does not change it", path.display())]
     ProjectOfTheGame { path: PathBuf },
     #[error("what was typed into the console could not be read from {}", path.display())]

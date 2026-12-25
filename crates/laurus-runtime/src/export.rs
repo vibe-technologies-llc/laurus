@@ -79,7 +79,7 @@ pub(crate) fn words_of(name: &str) -> String {
     words.join("-")
 }
 
-fn program_of(name: &str) -> String {
+pub(crate) fn program_of(name: &str) -> String {
     let words = words_of(name);
 
     if words.is_empty() {

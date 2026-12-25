@@ -22,7 +22,7 @@ use laurus_asset::{Library, files, size_of_a_picture};
 use laurus_audio::RATE;
 use laurus_core::{is_named_as_a_model, span};
 use laurus_interface::{NamedColours, Saying, marks_not_understood};
-use laurus_scene::{Id, Registry, Scene, folder_of_the_clips_of, name_of_a_made_clip};
+use laurus_scene::{Id, Registry, Scene, altered_by, folder_of_the_clips_of, name_of_a_made_clip};
 use rayon::prelude::*;
 
 pub(crate) use self::read::is_a_table_at;
@@ -46,12 +46,13 @@ use crate::{
     game::Game,
     gathered::{files_in, is_of_a_test, named_within},
     lamps::MOST_ACROSS_A_THROWN_PICTURE,
+    mods::{Note, is_made_over_a_game, notes_of_the_mod},
     named::{
         scripts::{How, looks_like_a_file},
         tables::named_in_a_table,
     },
     own_tools::{OwnTools, ToolFile, Unusable, is_of_a_tool},
-    packs::{PACKS, packs_in},
+    packs::{MANIFEST, PACKS, packs_in},
     prefabs::PrefabFiles,
     project::{FILE, Opened},
     project_tables::table_at,
@@ -132,6 +133,7 @@ fn files_of(folder: &Path, opened: Option<&Opened>) -> Result<BTreeMap<String, P
         .filter(|path| !opened.is_some_and(|opened| opened.is_of_its_program(path)))
         .filter_map(|path| Some((named_within(folder, &path)?, path)))
         .collect();
+    let is_a_mod = is_made_over_a_game(folder);
     let others: Vec<String> = named
         .keys()
         .filter_map(|file| file.strip_suffix(FILE)?.strip_suffix('/'))
@@ -141,7 +143,50 @@ fn files_of(folder: &Path, opened: Option<&Opened>) -> Result<BTreeMap<String, P
     Ok(named
         .into_iter()
         .filter(|(file, _)| !is_in_a_project_of_its_own(file, &others))
+        .filter_map(|found| {
+            if is_a_mod {
+                as_a_mod_leaves_it(folder, found)
+            } else {
+                Some(found)
+            }
+        })
         .collect())
+}
+
+fn as_a_mod_leaves_it(folder: &Path, (file, path): (String, PathBuf)) -> Option<(String, PathBuf)> {
+    if file == MANIFEST {
+        return None;
+    }
+
+    match altered_by(&file) {
+        Some(changed) => {
+            let path = folder.join(&changed);
+
+            files::is_file(&path).then_some((changed, path))
+        }
+
+        None => Some((file, path)),
+    }
+}
+
+fn amiss_in_a_mod(folder: &Path, reads: &Reads) -> Vec<Found> {
+    if !is_made_over_a_game(folder) {
+        return Vec::new();
+    }
+
+    let not_let_in = reads
+        .keys()
+        .filter_map(|file| Some((Where::of(file), Note::of_what_is_not_let_in(file)?)));
+
+    notes_of_the_mod(folder)
+        .into_iter()
+        .map(|note| (Where::of(note.file().unwrap_or(MANIFEST)), note))
+        .chain(not_let_in)
+        .map(|(at, note)| Found {
+            at,
+            is: Finding::OfAMod { note },
+        })
+        .collect()
 }
 
 fn folder_above(file: &str) -> &str {
@@ -620,6 +665,9 @@ fn held_twice(folder: &Path, reads: &Reads, linked: &BTreeSet<String>) -> Vec<Fo
 }
 
 fn named_by_nothing(reads: &Reads, sorted: &Sorted, opened: Option<&Opened>) -> Vec<Found> {
+    let is_of_a_game_too = |file: &str| {
+        opened.is_some_and(|opened| files::path_beneath(&opened.folder.join(file)).is_some())
+    };
     let is_run_by_the_maker = |file: &str| {
         opened.is_some_and(|opened| {
             let path = opened.folder.join(file);
@@ -630,7 +678,7 @@ fn named_by_nothing(reads: &Reads, sorted: &Sorted, opened: Option<&Opened>) -> 
 
     reads
         .iter()
-        .filter(|(file, _)| !is_run_by_the_maker(file))
+        .filter(|(file, _)| !is_run_by_the_maker(file) && !is_of_a_game_too(file))
         .filter(|(_, read)| match read.is {
             Is::Scene => opened.is_some(),
             Is::Written | Is::Model | Is::Sound | Is::Picture | Is::Other => true,
@@ -999,6 +1047,7 @@ impl<'a> Gone<'a> {
             thrown_too_wide(folder, &self.sorted),
             held_twice(folder, &self.reads, &self.sorted.linked),
             named_by_nothing(&self.reads, &self.sorted, opened),
+            amiss_in_a_mod(folder, &self.reads),
             opened.map(packs_amiss).unwrap_or_default(),
             opened
                 .map(|opened| tools_amiss(opened, sources))
