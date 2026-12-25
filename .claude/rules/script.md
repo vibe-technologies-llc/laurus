@@ -160,7 +160,7 @@ The editor reads scripts through `laurus-script` alone; nothing runs and spans a
 
 ## Standing still at a mark
 
-Only the editor attends (`editor.md`, *Marks and standing still*). A `Halt` is file, line and `only_if`; `Scripts::halt_at` hands
+Only the editor attends (`editor.md`, *Marks and standing still*, *Several at play*). A `Halt` is file, line and `only_if`; `Scripts::halt_at` hands
 an `Attended` a `Standstill` (`Level`s) and gets `Onward`.
 
 - **A mark's file is compared made plain** (`is_one_file`, by `name_within` of `laurus-core`), so `./a.rhai` in a scene is

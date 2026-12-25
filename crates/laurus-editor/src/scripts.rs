@@ -351,7 +351,7 @@ impl Scripts {
 
     pub fn stops_the_game_where_marked(
         &mut self,
-        stage: &mut Stage,
+        (stage, in_vain_elsewhere): (&mut Stage, Vec<(Halt, String)>),
         roots: Option<&Roots>,
         is_played: bool,
     ) {
@@ -386,7 +386,9 @@ impl Scripts {
             .flat_map(|(path, marks)| marks.iter().map(move |mark| (path, mark)))
             .flat_map(|(path, mark)| halts_of(path, mark, mark.line))
             .collect();
-        let in_vain = stage.halts_in_vain();
+        let mut in_vain = stage.halts_in_vain();
+
+        in_vain.extend(in_vain_elsewhere);
 
         for tab in &mut self.tabs {
             tab.is_played_as(
@@ -417,6 +419,7 @@ impl Scripts {
     pub fn stands_where(
         &mut self,
         still: Option<&Standstill>,
+        of_whom: Option<String>,
         roots: Option<&Roots>,
     ) -> Result<bool> {
         let Some(still) = still else {
@@ -425,13 +428,20 @@ impl Scripts {
             return Ok(false);
         };
 
-        if let Some(stood) = self.stood.as_mut().filter(|stood| stood.is_where(still)) {
+        if let Some(stood) = self
+            .stood
+            .as_mut()
+            .filter(|stood| stood.is_where(still) && stood.in_the_game_of == of_whom)
+        {
             stood.still.clone_from(still);
 
             return Ok(false);
         }
 
-        self.stood = Some(Stood::of(still.clone(), roots));
+        let mut stood = Stood::of(still.clone(), roots);
+
+        stood.in_the_game_of = of_whom;
+        self.stood = Some(stood);
         self.goes_to_the_call(0)?;
 
         Ok(true)

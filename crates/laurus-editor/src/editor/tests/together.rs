@@ -611,3 +611,129 @@ fn whoever_joined_comes_along_where_the_host_starts_over() {
 
     assert_eq!(driven.bells(), [0.0, 1.0]);
 }
+
+const WHERE_EVERY_GAME_STEPS: usize = 6;
+
+fn marked_in_the_games_of_who_joined(named: &str, others: usize) -> Option<Driven> {
+    let mut driven = Driven::joined_by_one(named)?;
+
+    for _ in 1..others {
+        driven.press_with(SHIFT, Key::F5);
+        driven.until("one more came", |driven| {
+            driven
+                .editor
+                .bench
+                .seats
+                .others
+                .iter()
+                .all(|seat| !matches!(seat.comes, Comes::OpensTheScene | Comes::WaitsForTheHost))
+        });
+    }
+
+    driven.press(Key::Escape);
+    driven
+        .editor
+        .opens_a_script("rings.rhai")
+        .expect("a script");
+    driven.frame(&[]);
+    driven.marks_line(WHERE_EVERY_GAME_STEPS);
+
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+
+    tab.mark_at_mut(WHERE_EVERY_GAME_STEPS)
+        .expect("a mark")
+        .asks("joined()");
+    driven.until("one of them stands", |driven| {
+        driven.editor.bench.scripts.stood.is_some()
+    });
+
+    Some(driven)
+}
+
+fn whose_game(driven: &Driven) -> String {
+    driven
+        .editor
+        .bench
+        .scripts
+        .stood
+        .as_ref()
+        .and_then(|stood| stood.in_the_game_of.clone())
+        .expect("one who joined stands")
+}
+
+fn takes_the_mark_away_and_runs_on(driven: &mut Driven) {
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+
+    tab.marks_or_not(WHERE_EVERY_GAME_STEPS);
+    driven.frame(&[]);
+    driven.press(Key::F5);
+
+    for _ in 0..30 {
+        driven.frame(&[]);
+    }
+}
+
+#[test]
+fn a_mark_stops_in_the_script_of_a_joined_game_and_everyone_stands_until_it_goes_on() {
+    let Some(mut driven) = marked_in_the_games_of_who_joined("together-marked", 1) else {
+        return;
+    };
+
+    let clocks = |driven: &mut Driven| {
+        let host = driven.stage.game.world.resource::<Clock>().since_the_start;
+        let joined = driven
+            .whoever_joined()
+            .game
+            .world
+            .resource::<Clock>()
+            .since_the_start;
+
+        (host, joined)
+    };
+
+    assert_eq!(whose_game(&driven), "Player 2");
+
+    let stood = clocks(&mut driven);
+
+    for _ in 0..30 {
+        driven.frame(&[]);
+    }
+
+    assert_eq!(clocks(&mut driven), stood);
+
+    driven.press(Key::F10);
+    driven.until("it stands again", |driven| {
+        driven.editor.bench.scripts.stood.is_some()
+    });
+
+    assert_eq!(whose_game(&driven), "Player 2");
+
+    takes_the_mark_away_and_runs_on(&mut driven);
+
+    assert!(driven.editor.bench.scripts.stood.is_none());
+    assert!(clocks(&mut driven).0 > stood.0);
+    assert!(clocks(&mut driven).1 > stood.1);
+    assert!(driven.seat(0).comes.is_playing());
+}
+
+#[test]
+fn a_second_joined_game_that_meets_a_mark_is_shown_after_the_first_goes_on() {
+    let Some(mut driven) = marked_in_the_games_of_who_joined("together-marked-both", 2) else {
+        return;
+    };
+
+    let first = whose_game(&driven);
+
+    driven.press(Key::F5);
+    driven.until("another stands", |driven| {
+        driven.editor.bench.scripts.stood.is_some()
+    });
+
+    assert_ne!(whose_game(&driven), first);
+
+    takes_the_mark_away_and_runs_on(&mut driven);
+
+    assert!(driven.editor.bench.scripts.stood.is_none());
+    assert!(driven.seat(0).comes.is_playing());
+    assert_eq!(driven.editor.bench.seats.others.len(), 2);
+}

@@ -24,6 +24,10 @@ impl Stage {
         }
     }
 
+    pub fn halts(&self) -> &[Halt] {
+        &self.halts
+    }
+
     fn plays_an_edited_scene(&self) -> bool {
         self.edited
             .as_ref()
@@ -115,7 +119,7 @@ impl Stage {
         }
     }
 
-    pub(super) fn gives_up_where_it_stands(&mut self) {
+    pub fn gives_up_where_it_stands(&mut self) {
         if let Some(attending) = &mut self.attending {
             attending.ends_its_stand(&mut self.game, Onward::GivenUp);
         }

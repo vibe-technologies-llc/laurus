@@ -1875,11 +1875,15 @@ impl Editor {
             return;
         }
 
-        if watched.stage.stands_still().is_some() {
+        if watched.stage.stands_still().is_some()
+            || one_who_joined_stands(&mut self.together, watched.stage)
+        {
             self.together.stands_still();
 
             return;
         }
+
+        watched.stage.holds_still(self.bench.is_held);
 
         for guest in self.together.stages() {
             guest.holds_still(self.bench.is_held);
@@ -1917,6 +1921,11 @@ impl Editor {
         });
 
         self.bench.tried(went_on);
+
+        if self.together.standing().is_some() {
+            watched.stage.holds_still(true);
+        }
+
         self.grants_whoever_joined();
 
         for stage in self.together.stages() {
@@ -1993,7 +2002,11 @@ impl Editor {
             self.bench.scripts.stood = None;
         }
 
-        stage.goes_on(onward);
+        match self.together.standing_mut() {
+            Some(joined) if stage.stands_still().is_none() => joined.goes_on(onward),
+            _ => stage.goes_on(onward),
+        }
+
         self.sees_whether_the_game_stands(stage);
 
         if self.bench.scripts.stood.is_none() && runs_on && !self.bench.is_held {
@@ -2005,10 +2018,15 @@ impl Editor {
         let stood_before = self.bench.scripts.stood.is_some();
         let roots = self.bench.where_scripts_are();
 
+        let (still, of_whom) = match (stage.stands_still(), self.together.standing()) {
+            (None, Some((named, joined))) => (joined.stands_still(), Some(named)),
+            (still, _) => (still, None),
+        };
+
         let stands = self
             .bench
             .scripts
-            .stands_where(stage.stands_still(), roots.as_ref());
+            .stands_where(still, of_whom, roots.as_ref());
         let is_anew = self.bench.tried(stands).unwrap_or_default();
 
         if self.bench.scripts.stood.is_none() {
@@ -2911,6 +2929,22 @@ impl Editor {
     }
 }
 
+fn one_who_joined_stands(together: &mut Together, host: &mut Stage) -> bool {
+    let Some(joined) = together.standing_mut() else {
+        return false;
+    };
+
+    joined.advance(Duration::ZERO);
+
+    let is_standing = joined.stands_still().is_some();
+
+    if is_standing {
+        host.holds_still(true);
+    }
+
+    is_standing
+}
+
 fn network_over(stage: &Stage) -> NetworkChosen {
     NetworkChosen::of(|setting| stage.setting(setting))
 }
@@ -3247,7 +3281,7 @@ impl Overseer for Editor {
                 .stage
                 .points_out(pointed_out(&self.bench, 1.0 / around.points_a_pixel));
 
-            if watched.stage.stands_still().is_none() {
+            if watched.stage.stands_still().is_none() && self.together.standing().is_none() {
                 for wish in watched.stage.take_wishes() {
                     self.grants(&wish, watched.stage);
                 }
@@ -3263,11 +3297,17 @@ impl Overseer for Editor {
         if let Some(watched) = &mut watched {
             let roots = self.bench.where_scripts_are();
 
+            let in_vain = self.together.halts_in_vain();
+
             self.bench.scripts.stops_the_game_where_marked(
-                watched.stage,
+                (watched.stage, in_vain),
                 roots.as_ref(),
                 self.bench.plays,
             );
+
+            for joined in self.together.stages() {
+                joined.halts_at(watched.stage.halts().to_vec());
+            }
         }
 
         for ask in std::mem::take(&mut self.bench.asks) {

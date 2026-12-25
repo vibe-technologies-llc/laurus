@@ -9,6 +9,7 @@ use crate::scripts::whole;
 pub struct Stood {
     pub still: Standstill,
     pub level: usize,
+    pub in_the_game_of: Option<String>,
     places: Vec<Option<PathBuf>>,
 }
 
@@ -23,6 +24,7 @@ impl Stood {
         Self {
             still,
             level: 0,
+            in_the_game_of: None,
             places,
         }
     }
@@ -53,10 +55,24 @@ impl Stood {
         &self.still.me.says
     }
 
+    pub fn said(&self) -> String {
+        let said = format!("{} of {}", self.still.hook.name(), self.whose());
+
+        match &self.in_the_game_of {
+            Some(named) => format!("{said}, in the game of {named}"),
+            None => said,
+        }
+    }
+
     pub fn told(&self) -> String {
         let hook = self.still.hook.name();
+        let elsewhere = self
+            .in_the_game_of
+            .as_ref()
+            .map(|named| format!(", in the game of {named}"))
+            .unwrap_or_default();
 
-        match self.still.levels.first() {
+        let told = match self.still.levels.first() {
             Some(level) => format!(
                 "Stands still at line {} of {}, in {hook} of {}",
                 level.line,
@@ -64,6 +80,8 @@ impl Stood {
                 self.whose()
             ),
             None => format!("Stands still in {hook} of {}", self.whose()),
-        }
+        };
+
+        format!("{told}{elsewhere}")
     }
 }

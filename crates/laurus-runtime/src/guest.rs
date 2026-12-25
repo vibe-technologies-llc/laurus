@@ -231,6 +231,10 @@ impl Guest {
             .hears_who_speaks_here(Some(events), true, passed);
         playing.plays(gpu, events, (shown_in, passed), spells);
 
+        if playing.stage.stands_still().is_some() {
+            return Ok(());
+        }
+
         let Looks {
             view,
             steady,

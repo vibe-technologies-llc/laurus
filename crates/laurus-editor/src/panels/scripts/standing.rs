@@ -369,7 +369,7 @@ impl Standing {
             ui.add_space(look::GAP);
 
             let words = ui.available_rect_before_wrap();
-            let said = format!("{} of {}", stood.still.hook.name(), stood.whose());
+            let said = stood.said();
 
             look::name(ui, words, &said, look::TEXT);
             ui.allocate_rect(words, Sense::hover())

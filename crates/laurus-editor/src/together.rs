@@ -9,6 +9,7 @@ use laurus_runtime::{
     settings::NetworkChosen,
 };
 use laurus_scene::{Id, Scene};
+use laurus_script::Halt;
 use tracing::Level;
 
 use crate::{
@@ -78,6 +79,13 @@ pub struct Together {
     has_the_keys: Option<Joined>,
     left: Vec<Other>,
     hears_the_microphone: bool,
+    stood_last: Option<Joined>,
+}
+
+fn in_turn(count: usize, stood_last: Option<usize>) -> impl Iterator<Item = usize> {
+    let begins = stood_last.map_or(0, |at| at + 1);
+
+    (begins..count).chain(0..begins.min(count))
 }
 
 pub struct Frame<'a> {
@@ -250,6 +258,18 @@ pub fn hosts(game: &mut Game) -> Result<()> {
 }
 
 impl Other {
+    fn stands(&self) -> bool {
+        self.guest()
+            .is_some_and(|guest| guest.stage().stands_still().is_some())
+    }
+
+    fn named(&self) -> String {
+        match self.guest().map(Comes::of) {
+            Some(Comes::Plays(player)) => called(player),
+            _ => "one who joins".to_owned(),
+        }
+    }
+
     const fn guest(&self) -> Option<&Guest> {
         match &self.coming {
             Coming::IsAsked | Coming::Opens(_) => None,
@@ -278,6 +298,10 @@ impl Other {
     }
 
     fn says_goodbye(&mut self) {
+        if let Some(guest) = self.guest_mut() {
+            guest.stage_mut().gives_up_where_it_stands();
+        }
+
         if let Some(net) = self.guest_mut().and_then(Guest::net_mut) {
             net.goes_over(NetworkConditions::NONE);
             net.goes_dead(Duration::ZERO);
@@ -385,6 +409,28 @@ impl Together {
             .map(Guest::stage_mut)
     }
 
+    pub fn standing(&self) -> Option<(String, &Stage)> {
+        let other = self.others.iter().find(|other| other.stands())?;
+
+        Some((other.named(), other.guest()?.stage()))
+    }
+
+    pub fn standing_mut(&mut self) -> Option<&mut Stage> {
+        self.others
+            .iter_mut()
+            .find(|other| other.stands())
+            .and_then(Other::guest_mut)
+            .map(Guest::stage_mut)
+    }
+
+    pub fn halts_in_vain(&self) -> Vec<(Halt, String)> {
+        self.others
+            .iter()
+            .filter_map(Other::guest)
+            .flat_map(|guest| guest.stage().halts_in_vain())
+            .collect()
+    }
+
     pub fn says(&self, network: NetworkChosen) -> Seats {
         let seat = |other: &Other| Seat {
             joined: other.joined,
@@ -435,6 +481,7 @@ impl Together {
             let mut stage = stage.map_err(runtime)?;
 
             stands_as_it_is_edited(&mut stage, document)?;
+            stage.halts_at(host.halts().to_vec());
             hosts(&mut host.game)?;
 
             let game = joins(host, network)?;
@@ -533,9 +580,16 @@ impl Together {
             with_escape,
         } = frame;
 
-        for other in &mut self.others {
+        let stood_last = self
+            .others
+            .iter()
+            .position(|other| Some(other.joined) == self.stood_last);
+
+        for at in in_turn(self.others.len(), stood_last) {
+            let other = &mut self.others[at];
             let has_the_keys = self.has_the_keys == Some(other.joined);
             let is_passed_to = has_the_keys && is_in_the_game;
+
             let was_passed_to = std::mem::replace(&mut other.is_passed_to, is_passed_to);
 
             let heard = other.passed.on(
@@ -577,6 +631,12 @@ impl Together {
                     },
                 )
                 .map_err(runtime)?;
+
+            if other.stands() {
+                self.stood_last = Some(other.joined);
+
+                break;
+            }
         }
 
         Ok(())
@@ -585,6 +645,7 @@ impl Together {
     pub fn takes_wishes(&mut self) -> Vec<(Joined, Wish)> {
         self.others
             .iter_mut()
+            .filter(|other| !other.stands())
             .flat_map(|other| {
                 let joined = other.joined;
                 let wishes = match &mut other.coming {
@@ -660,5 +721,20 @@ impl Together {
 pub fn says_what_was_not_led(stage: &mut Stage, messages: &Messages) {
     for unled in stage.take_what_was_not_led() {
         messages.say(Level::WARN, unled.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_turn;
+
+    #[test]
+    fn whoever_stood_last_is_led_on_after_everyone_else() {
+        let turns = |count, last| in_turn(count, last).collect::<Vec<_>>();
+
+        assert_eq!(turns(3, None), [0, 1, 2]);
+        assert_eq!(turns(3, Some(0)), [1, 2, 0]);
+        assert_eq!(turns(3, Some(2)), [0, 1, 2]);
+        assert!(turns(0, None).is_empty());
     }
 }

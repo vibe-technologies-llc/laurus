@@ -349,7 +349,11 @@ and the messages name *One more joins the game*.
   machine. It shares device and library and leaves no orphan process. Costs: the world is on the card once a player, all advance
   on the editor's thread, one crash takes the editor.
 - **All play what is edited, unsaved** (`stands_as_it_is_edited`), and get every later change and script save. Restart, travel,
-  load and standing at a mark take joiners along; marks stop only the host's scripts.
+  load and standing at a mark take joiners along. Marks stop the scripts of every game here: a joined one runs all the
+  scene's scripts itself, hearing no actions but in `leads`. **While one of them stands all do**: the host is held
+  (`holds_still`), the others are not led on, so no link's clock runs and none times out. The pane says whose game it is,
+  going on and steps act on that one, and whoever stood last is led on after the others (`in_turn`), so a second mark
+  met meanwhile is shown next. A joiner takes the host's marks before it plays (`Stage::halts`).
 - **Nothing listens beyond loopback** (`Net::on_this_machine`), and only once someone comes, known by key.
 - All use one `NetworkChosen`, changeable while playing from the menu over each who joined (`seats.rs`) and in the settings
   of the network: a kind, *Goes dead for a moment* (how long, how often) and *Goes dead now*, which cuts that one's line
