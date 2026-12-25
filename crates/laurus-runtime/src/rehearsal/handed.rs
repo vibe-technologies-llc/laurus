@@ -41,10 +41,11 @@ impl Wound {
     }
 
     pub fn asks_what_is_due_at(&mut self, step: u32, game: &mut Game) {
-        let mut bound = game.world.resource_mut::<Bound>();
-
-        self.winding
-            .asks_what_is_due_by(STEP.saturating_mul(step), &mut self.held, &mut bound.0);
+        self.winding.asks_what_is_due_by(
+            STEP.saturating_mul(step),
+            &mut self.held,
+            &mut game.world,
+        );
     }
 }
 

@@ -50,6 +50,19 @@ fn the_gate_opens() {
   shows. One that cannot be opened is told to the script and fails no case.
 - **A fault of the game fails the case**, though a window would go on.
 
+## Pointer and text
+
+- `click(entity)`, `drag(from, to)`, `point(x, y)`, `wheel(notches)`, `write(text)` and `key(chord)` **go as a person's do**: window
+  events through the layout and hearing of the game, a frame each step, so a click binds to what the game binds the button to.
+- `click` and `drag` need a button and ask `Interface::place_to_press` for the middle of what is in sight. Refused with why
+  (`Unpressable`): not shown, off, held by a panel that keeps to itself, under something else seen there (stricter than a
+  pointer, which passes through what is no button), or out of its panel. The place a drag ends at need only be in sight.
+- `write` needs a field that has the keys.
+- The screen is `let screen = [1920, 1080]` of the test file (`Trials::screen`), that where unsaid. `point` is in the
+  interface's lengths.
+- **A rehearsal reads the project's fonts and the sizes of its pictures** (`is_measured_without_a_screen`), or what is sized by
+  them would lie elsewhere than in a window.
+
 ## Time
 
 - Game time in whole steps, one a frame (`AHEAD_OF_THE_FIRST_STEP`), so a case repeats exactly.
@@ -60,10 +73,18 @@ fn the_gate_opens() {
 
 - **A tape is actions by step, not keys** (`Tape`), writable by hand (`scenes/parkour/tests/roofs.tape`); pointer, wheel and the
   pad's turning are `pushes`.
+- **A moment's `does` is what was done on the interface, in order** (`Gesture`): `presses` a button by id, `says` a text,
+  `strikes` a named chord, `takes_back`. Gathered where the interface hears (`gestures.rs`), from the pointer, strokes of keys,
+  input methods and the on-screen keyboard, and a screen reader's choosing; made again as strokes. A script's `choose` is not,
+  as the script runs again.
+- **What is typed into a field with `is_secret` is never on a tape**, and neither are the actions of the context `keyboard`,
+  which would spell it; the log and `laurus --tape` say so (`Deck::has_left_out_a_secret`).
+- A frame with no step (paused) that does something makes a step of the tape, or a menu's presses would pile on one.
 - `plays` runs one through; `begin_tape` returns at once, waits cut at its moments.
 - `--tape <file>` records from a window (`Deck`), ending where the first scene is left.
 - `laurus film --tape` draws one as a film (`filming.md`). An agent's `play` makes one of its hands (`mcp.md`).
-- Not on a tape: pointer positions, typed text, other players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
+- Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, other
+  players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
 
 ## In the editor
 

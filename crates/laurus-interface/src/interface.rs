@@ -10,6 +10,7 @@ mod menus;
 mod mirrored;
 mod moved;
 mod noticed;
+mod pressable;
 mod read;
 
 use std::{
@@ -40,6 +41,7 @@ pub use self::{
     carried::Handled,
     hands::{Stroke, Taken, Toward},
     left_out::LeftOut,
+    pressable::Unpressable,
     read::read_as,
 };
 use crate::{

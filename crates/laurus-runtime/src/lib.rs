@@ -303,7 +303,7 @@ pub use crate::{
     held::{Held, MadeInTheGame, Nameless},
     holdings::Holding,
     icon::mark,
-    interface::{Chosen, Pointing, Strokes, Unseen},
+    interface::{Chosen, Gesture, Gestures, Pointing, Strokes, Unseen},
     late::{Blame, Late, MOST_LATE_KEPT, Sort as LateSort},
     latency::{Lags, Latency},
     lips::is_a_voice,

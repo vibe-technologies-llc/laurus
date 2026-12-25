@@ -37,6 +37,8 @@ pub enum Error {
     TakesTooMany { file: String, most: usize },
     #[error("{file}: what it keeps is past {most} bytes")]
     KeepsTooMuch { file: String, most: usize },
+    #[error("{file}: screen is to be two whole numbers of pixels from {least} to {most}")]
+    NoSuchScreen { file: String, least: i64, most: i64 },
     #[error("{file}: a line takes no file in, and {taken} is one")]
     TakesAFileOnALine { file: String, taken: String },
     #[error("{file}{at} is no tool")]
@@ -146,6 +148,7 @@ impl Error {
             | Self::TakesWhatIsNotThere { file, .. }
             | Self::TakesTooMany { file, .. }
             | Self::KeepsTooMuch { file, .. }
+            | Self::NoSuchScreen { file, .. }
             | Self::TakesAFileOnALine { file, .. }
             | Self::NoTool { file, .. } => file.as_str(),
         }
@@ -159,6 +162,7 @@ impl Error {
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }
             | Self::KeepsTooMuch { .. }
+            | Self::NoSuchScreen { .. }
             | Self::TakesAFileOnALine { .. }
             | Self::NoTool { .. } => None,
         }
@@ -174,6 +178,7 @@ impl Error {
             | Self::TakesWhatIsNotThere { .. }
             | Self::TakesTooMany { .. }
             | Self::KeepsTooMuch { .. }
+            | Self::NoSuchScreen { .. }
             | Self::TakesAFileOnALine { .. } => Where::default(),
         }
     }

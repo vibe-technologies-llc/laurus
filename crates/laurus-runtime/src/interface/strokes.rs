@@ -124,6 +124,13 @@ impl Strokes {
     }
 }
 
+pub(super) fn stroke_of((key, held): (Key, Modifiers)) -> Option<Stroke> {
+    match of_a_key(key, held).or_else(|| of_a_letter(key, held, &|_| None))? {
+        Heard::Made(stroke) => Some(stroke),
+        Heard::AskedToPaste | Heard::AskedToPasteTheSelection => None,
+    }
+}
+
 fn of_a_key(key: Key, held: Modifiers) -> Option<Heard> {
     let by_words = held.control;
     let goes = |toward| Stroke::Goes {

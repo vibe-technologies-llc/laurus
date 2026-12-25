@@ -1,6 +1,7 @@
+use bevy_ecs::entity::Entity;
 use rhai::{Dynamic, Engine, EvalAltResult, EvalContext, Expression, NativeCallContext, Position};
 
-use super::{Asks, Claimed, Noted, Played, Plays, VERBS_OF_TESTS, told::told};
+use super::{Asks, Claimed, Noted, OnScreenAsked, Played, Plays, VERBS_OF_TESTS, told::told};
 use crate::{
     said::Said,
     tongue::{Shared, refused, said},
@@ -269,6 +270,52 @@ fn time_is_let_pass(engine: &mut Engine, hearing: &Hearing) {
     is_waited_for(engine, hearing.clone());
 }
 
+fn entity(what: &'static str, given: &Dynamic) -> Heard<Entity> {
+    match said(given) {
+        Some(Said::Entity(entity)) => Ok(entity),
+        _ => Err(of_another_kind(what, Takes::Entity)),
+    }
+}
+
+fn the_screen_is_asked(engine: &mut Engine, hearing: &Hearing) {
+    let [clicks, points, turns, drags, writes, strikes] = [(); 6].map(|()| hearing.clone());
+
+    engine
+        .register_fn("click", move |of: Dynamic| {
+            let of = entity("entity", &of)?;
+
+            clicks.heard(|plays| plays.on_screen(OnScreenAsked::Clicks(of)))
+        })
+        .register_fn("point", move |across: Dynamic, down: Dynamic| {
+            let at = [number("across", &across)?, number("down", &down)?];
+
+            points.heard(|plays| plays.on_screen(OnScreenAsked::Points(at)))
+        })
+        .register_fn("wheel", move |notches: Dynamic| {
+            let notches = number("notches", &notches)?;
+
+            turns.heard(|plays| plays.on_screen(OnScreenAsked::Turns(notches)))
+        })
+        .register_fn("drag", move |from: Dynamic, to: Dynamic| {
+            let asked = OnScreenAsked::Drags {
+                from: entity("from", &from)?,
+                to: entity("to", &to)?,
+            };
+
+            drags.heard(|plays| plays.on_screen(asked))
+        })
+        .register_fn("write", move |text_typed: Dynamic| {
+            let typed = text("text", &text_typed)?;
+
+            writes.heard(|plays| plays.on_screen(OnScreenAsked::Writes(typed)))
+        })
+        .register_fn("key", move |name: Dynamic| {
+            let name = text("name", &name)?;
+
+            strikes.heard(|plays| plays.on_screen(OnScreenAsked::Strikes(name)))
+        });
+}
+
 fn goes_through(plays: &mut dyn Plays, tape: &str) -> std::result::Result<f64, Refusal> {
     let began = plays.seconds();
     let lasts = plays.begins_tape(tape)?;
@@ -332,4 +379,5 @@ pub fn is_heard_by(engine: &mut Engine, host: &Shared, playing: &Played) {
     claims_are_heard(engine, &hearing);
     time_is_let_pass(engine, &hearing);
     actions_are_asked_for(engine, &hearing);
+    the_screen_is_asked(engine, &hearing);
 }

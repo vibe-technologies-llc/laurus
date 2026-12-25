@@ -81,6 +81,22 @@ pub enum Refuses {
     NoSuchBinding,
     NothingToSettle,
     NoSuchSettling,
+    NotToBePressed,
+    NoFieldHasTheKeys,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unpressed {
+    #[error("it is not shown")]
+    Hidden,
+    #[error("its button is off")]
+    Off,
+    #[error("a panel that keeps to itself holds the pointer")]
+    Held,
+    #[error("something else lies over it")]
+    Covered,
+    #[error("it is scrolled out of its panel or off the screen")]
+    OutOfItsPanel,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -145,6 +161,10 @@ pub enum Refusal {
     NoSuchPlayer { most: u8 },
     #[error("{name} is no key or button")]
     NoSuchKey { name: String },
+    #[error("it cannot be pressed: {why}")]
+    NotToBePressed { why: Unpressed },
+    #[error("no field has the keys: click one first")]
+    NoFieldHasTheKeys,
     #[error("this game is played by nobody else: it neither hosts nor has joined")]
     NotConnected,
     #[error("{name} is no curve to ease by: linear, in, out and in-out are")]
@@ -369,6 +389,8 @@ impl fmt::Display for Refuses {
             Self::NoSuchBinding => "when no action has that id, and the nearest is named",
             Self::NothingToSettle => "when no clash waits to be settled",
             Self::NoSuchSettling => "when how is none of take, share and leave",
+            Self::NotToBePressed => "where a pointer could not press it",
+            Self::NoFieldHasTheKeys => "when no field has the keys",
             Self::PlayedNoMore => "when the case has played for ten minutes of the game, when the game was left, or when a script of the game went wrong",
 
             Self::NotToBeRecorded => {
@@ -445,6 +467,8 @@ impl Refusal {
             Self::NoSuchBinding { .. } => Refuses::NoSuchBinding,
             Self::NothingToSettle => Refuses::NothingToSettle,
             Self::NoSuchSettling { .. } => Refuses::NoSuchSettling,
+            Self::NotToBePressed { .. } => Refuses::NotToBePressed,
+            Self::NoFieldHasTheKeys => Refuses::NoFieldHasTheKeys,
 
             Self::PlaysTooLong { .. }
             | Self::WasLeft

@@ -7,8 +7,12 @@ use std::{
 };
 
 use bevy_ecs::{entity::Entity, world::World};
+use laurus_interface::{Button, Interface, UNITS_DOWN_THE_SCREEN, Unpressable};
+use laurus_platform::{Button as PointerButton, Event, Modifiers, Position, Press, Scroll};
 use laurus_scene::Id;
-use laurus_script::{Asks, Faults, Plays, Refusal, Said, Scripts, Telling, Told, line_at};
+use laurus_script::{
+    Asks, Faults, OnScreenAsked, Plays, Refusal, Said, Scripts, Telling, Told, Unpressed, line_at,
+};
 use parking_lot::Mutex;
 
 use super::{
@@ -21,6 +25,7 @@ use crate::{
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::Result,
     game::{Bound, Game, STEP},
+    interface::{LONGEST_SAID, Pointing, chord_of},
     project::Opened,
     roots::Roots,
     saves::{PlayedBefore, Saved, Saves, time_played},
@@ -38,6 +43,7 @@ pub struct Staged {
     pub folders: Folders,
     pub makes: Makes,
     pub frame: Duration,
+    pub screen: [u32; 2],
     pub stops: Stops,
 }
 
@@ -55,6 +61,7 @@ pub struct Playing {
     is_left: bool,
     held: Held,
     winds: Option<Winding>,
+    events: Vec<Event>,
     went_wrong: WentWrong,
 }
 
@@ -96,6 +103,7 @@ impl Staged {
         }
 
         reaches_nothing_of_the_person(&mut game, saves);
+        self.is_seen_on_its_screen(&mut game);
         game.world.insert_resource(kept);
         game.world.insert_resource(played);
 
@@ -106,10 +114,18 @@ impl Staged {
         Ok(scenario)
     }
 
+    fn is_seen_on_its_screen(&self, game: &mut Game) {
+        game.world.insert_resource(Pointing {
+            screen: self.screen,
+            ..Pointing::default()
+        });
+    }
+
     fn opens_ahead(&self, scene: &Path, saves: &Saves) -> Result<Scenario> {
         let mut game = self.makes.another()?;
 
         reaches_nothing_of_the_person(&mut game, saves);
+        self.is_seen_on_its_screen(&mut game);
 
         Scenario::open_ahead(scene, &self.folders, game)
     }
@@ -143,6 +159,7 @@ impl Playing {
             is_left: false,
             held: Held::default(),
             winds: None,
+            events: Vec::new(),
             went_wrong: WentWrong::default(),
         };
 
@@ -224,6 +241,7 @@ impl Playing {
         );
         self.staged.scene = scene;
         self.held = Held::default();
+        self.events.clear();
     }
 
     fn makes_ready(&mut self, named: &str) {
@@ -450,7 +468,9 @@ impl Playing {
             .and_then(|winds| winds.next_moment().checked_sub(self.elapsed))
             .map_or(most, |left| most.min(left));
 
-        self.scenario.advance(lasts, &[]);
+        let events = mem::take(&mut self.events);
+
+        self.scenario.advance(lasts, &events);
         self.elapsed += lasts;
 
         self.hears_what_went_wrong()?;
@@ -499,9 +519,7 @@ impl Playing {
             return;
         };
 
-        let mut bound = self.scenario.game.world.resource_mut::<Bound>();
-
-        winds.asks_what_is_due_by(self.elapsed, &mut self.held, &mut bound.0);
+        winds.asks_what_is_due_by(self.elapsed, &mut self.held, &mut self.scenario.game.world);
 
         if self.elapsed < winds.end() {
             self.winds = Some(winds);
@@ -511,7 +529,171 @@ impl Playing {
     }
 }
 
+const UNITS_DOWN: f64 = UNITS_DOWN_THE_SCREEN as f64;
+
+fn pointer_moved([across, down]: [f32; 2]) -> Event {
+    Event::PointerMoved {
+        to: Position {
+            x: f64::from(across),
+            y: f64::from(down),
+        },
+    }
+}
+
+const fn pointer_button(press: Press) -> Event {
+    Event::PointerButton {
+        button: PointerButton::Left,
+        press,
+    }
+}
+
+const fn unpressed(why: Unpressable) -> Unpressed {
+    match why {
+        Unpressable::Hidden => Unpressed::Hidden,
+        Unpressable::Off => Unpressed::Off,
+        Unpressable::Held => Unpressed::Held,
+        Unpressable::Covered => Unpressed::Covered,
+        Unpressable::OutOfItsPanel => Unpressed::OutOfItsPanel,
+    }
+}
+
+impl Playing {
+    fn a_frame_hears(&mut self, events: Vec<Event>) -> std::result::Result<(), Refusal> {
+        let most = self.staged.frame;
+
+        self.may_pass(most)?;
+        self.events.extend(events);
+        self.a_frame_passes(most)?;
+
+        Ok(())
+    }
+
+    fn a_button(&self, of: Entity) -> std::result::Result<(), Refusal> {
+        let world = &self.scenario.game.world;
+
+        world.get_entity(of).map_err(|_| Refusal::Gone)?;
+
+        match world.get::<Button>(of) {
+            Some(_) => Ok(()),
+            None => Err(Refusal::Without { part: "button" }),
+        }
+    }
+
+    fn place_of(&self, of: Entity, to_press: bool) -> std::result::Result<[f32; 2], Refusal> {
+        let interface = self.scenario.game.world.resource::<Interface>();
+        let place = if to_press {
+            interface.place_to_press(of)
+        } else {
+            interface.place_in_sight(of)
+        };
+
+        place.map_err(|why| Refusal::NotToBePressed {
+            why: unpressed(why),
+        })
+    }
+
+    fn clicks(&mut self, of: Entity) -> std::result::Result<(), Refusal> {
+        self.a_button(of)?;
+        self.a_frame_hears(Vec::new())?;
+
+        let at = self.place_of(of, true)?;
+
+        self.a_frame_hears(vec![pointer_moved(at), pointer_button(Press::Pressed)])?;
+
+        if self.is_left {
+            return Ok(());
+        }
+
+        self.a_frame_hears(vec![pointer_button(Press::Released)])
+    }
+
+    fn drags(&mut self, from: Entity, to: Entity) -> std::result::Result<(), Refusal> {
+        self.a_button(from)?;
+        self.a_frame_hears(Vec::new())?;
+
+        let begins = self.place_of(from, true)?;
+        let ends = self.place_of(to, false)?;
+
+        let halfway = [0, 1].map(|axis| f32::midpoint(begins[axis], ends[axis]));
+
+        self.a_frame_hears(vec![pointer_moved(begins), pointer_button(Press::Pressed)])?;
+        self.a_frame_hears(vec![pointer_moved(halfway)])?;
+        self.a_frame_hears(vec![pointer_moved(ends)])?;
+        self.a_frame_hears(vec![pointer_button(Press::Released)])
+    }
+
+    fn points(&mut self, at: [f64; 2]) -> std::result::Result<(), Refusal> {
+        let [_, down] = self.staged.screen;
+        let a_length = f64::from(down) / UNITS_DOWN;
+
+        self.a_frame_hears(vec![pointer_moved(at.map(|part| (part * a_length) as f32))])
+    }
+
+    fn writes(&mut self, says: String) -> std::result::Result<(), Refusal> {
+        if says.len() > LONGEST_SAID {
+            return Err(Refusal::TooMany {
+                what: "bytes typed at once",
+                most: LONGEST_SAID,
+            });
+        }
+
+        if self
+            .scenario
+            .game
+            .world
+            .resource::<Interface>()
+            .typed_in()
+            .is_none()
+        {
+            return Err(Refusal::NoFieldHasTheKeys);
+        }
+
+        self.a_frame_hears(vec![Event::Written { says }])
+    }
+
+    fn strikes(&mut self, name: &str) -> std::result::Result<(), Refusal> {
+        let (key, held) = chord_of(name).ok_or_else(|| Refusal::NoSuchKey {
+            name: name.to_owned(),
+        })?;
+
+        self.a_frame_hears(vec![
+            Event::Modified(held),
+            Event::Key {
+                key,
+                press: Press::Pressed,
+            },
+        ])?;
+
+        if self.is_left {
+            return Ok(());
+        }
+
+        self.a_frame_hears(vec![
+            Event::Key {
+                key,
+                press: Press::Released,
+            },
+            Event::Modified(Modifiers::default()),
+        ])
+    }
+}
+
 impl Plays for Playing {
+    fn on_screen(&mut self, asked: OnScreenAsked) -> std::result::Result<(), Refusal> {
+        match asked {
+            OnScreenAsked::Clicks(of) => self.clicks(of),
+            OnScreenAsked::Drags { from, to } => self.drags(from, to),
+            OnScreenAsked::Points(at) => self.points(at),
+            OnScreenAsked::Writes(says) => self.writes(says),
+            OnScreenAsked::Strikes(name) => self.strikes(&name),
+
+            OnScreenAsked::Turns(notches) => self.a_frame_hears(vec![Event::Scrolled(Scroll {
+                notches_down: notches,
+                ..Scroll::default()
+            })]),
+        }
+    }
+
     fn world(&mut self) -> &mut World {
         &mut self.scenario.game.world
     }

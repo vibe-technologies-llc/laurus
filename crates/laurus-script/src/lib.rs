@@ -59,9 +59,12 @@ pub use crate::{
     shown::Shown,
     token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
     tongue::{DEEPEST_VALUE, LONGEST_TEXT, MOST_IN_A_LIST, MOST_IN_A_TABLE},
-    trials::{Asks, Case, Claimed, Missed, Outcome, Plays, Trials, Tried, VERBS_OF_TESTS, line_at},
+    trials::{
+        Asks, Case, Claimed, Missed, OnScreenAsked, Outcome, Plays, Trials, Tried, VERBS_OF_TESTS,
+        line_at,
+    },
     used::{Used, used_in},
-    verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
+    verb::{Call, Gives, Refusal, Refuses, Takes, Unpressed, Verb},
     verbs::{Allowance, Dice, Later, MOST_MADE, THAT_ONLY_ASK, Telling, Told, VERBS, Waiting},
     written::{
         Deed, WhatScriptsWrote, WrittenByAScript, a_script_did, a_script_put, a_script_takes_away,

@@ -690,6 +690,12 @@ mod here {
 
                 if let Some(tape) = tape {
                     deck.tape().write(&tape)?;
+
+                    if deck.has_left_out_a_secret() {
+                        println!(
+                            "what was typed into a field that hides its letters is not on the tape"
+                        );
+                    }
                 }
             }
 

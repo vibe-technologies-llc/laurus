@@ -1,0 +1,38 @@
+laurus = "scene"
+version = 1
+
+[entities.desk]
+panel = {
+    stands = "middle",
+    wide = 420.0,
+    within = 24.0,
+    gap = 12.0,
+    colour = [0.03, 0.05, 0.07],
+    opacity = 0.8
+}
+
+[entities.name]
+parent = "desk"
+panel = { rank = 1, high = 56.0, within = 10.0 }
+button = {}
+field = { most = 24, hint = "Your name" }
+words.says = ""
+
+[entities.paces]
+parent = "desk"
+panel = { rank = 2, holds = "across", gap = 12.0, high = 56.0 }
+choice = { chosen = "walk", tells = "pace" }
+
+[entities.walk]
+parent = "paces"
+panel = { rank = 1, wide = 180.0, high = 56.0 }
+button = {}
+option.means = "walk"
+words = { says = "Walk", stands = "middle" }
+
+[entities.run]
+parent = "paces"
+panel = { rank = 2, wide = 180.0, high = 56.0 }
+button = {}
+option.means = "run"
+words = { says = "Run", stands = "middle" }

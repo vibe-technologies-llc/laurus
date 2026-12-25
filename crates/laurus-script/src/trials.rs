@@ -6,6 +6,7 @@ mod verbs;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::RangeInclusive,
     sync::Arc,
 };
 
@@ -29,6 +30,9 @@ use crate::{
 const MOST_OPERATIONS_OF_A_CASE: u64 = 5_000_000;
 const A_FUNCTION_WITHOUT_A_NAME: &str = "anon$";
 const SCENE: &str = "scene";
+const SCREEN: &str = "screen";
+const SCREEN_UNSAID: [u32; 2] = [1920, 1080];
+const SIDES_OF_A_SCREEN: RangeInclusive<i64> = 64..=16_384;
 
 pub trait Plays: Send {
     fn world(&mut self) -> &mut World;
@@ -36,8 +40,19 @@ pub trait Plays: Send {
     fn passes(&mut self, seconds: f64) -> std::result::Result<(), Refusal>;
     fn passes_a_frame_of(&mut self, seconds: f64) -> std::result::Result<f64, Refusal>;
     fn holds(&mut self, action: &str, asks: Asks) -> std::result::Result<(), Refusal>;
+    fn on_screen(&mut self, asked: OnScreenAsked) -> std::result::Result<(), Refusal>;
     fn begins_tape(&mut self, tape: &str) -> std::result::Result<f64, Refusal>;
     fn has_left(&self) -> bool;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum OnScreenAsked {
+    Clicks(Entity),
+    Points([f64; 2]),
+    Turns(f64),
+    Drags { from: Entity, to: Entity },
+    Writes(String),
+    Strikes(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -179,6 +194,32 @@ impl Trials {
             Some(Said::Text(scene)) => Some(scene),
             _ => None,
         }
+    }
+
+    pub fn screen(&self) -> Result<[u32; 2]> {
+        let Some(held) = self.program.keeps().get(SCREEN) else {
+            return Ok(SCREEN_UNSAID);
+        };
+        let side = |said: &Said| match said {
+            Said::Count(count) if SIDES_OF_A_SCREEN.contains(count) => u32::try_from(*count).ok(),
+            _ => None,
+        };
+
+        let sides = match said(held) {
+            Some(Said::List(sides)) => match sides.as_slice() {
+                [across, down] => side(across).zip(side(down)),
+                _ => None,
+            },
+            _ => None,
+        };
+
+        sides
+            .map(|(across, down)| [across, down])
+            .ok_or_else(|| Error::NoSuchScreen {
+                file: self.file.clone(),
+                least: *SIDES_OF_A_SCREEN.start(),
+                most: *SIDES_OF_A_SCREEN.end(),
+            })
     }
 
     pub fn cases(&self) -> &[Case] {

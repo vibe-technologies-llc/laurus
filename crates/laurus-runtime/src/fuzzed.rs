@@ -371,6 +371,8 @@ moments = [
     { at = 0, holds = { walk = [0.0, 1.0] } },
     { at = 12, holds = { leap = [1.0, 0.0] }, lets_go = ["leap"], pushes = { look = [12.5, -0.1] } },
     { at = 40, lets_go = ["walk", "hurry"] },
+    { at = 41, does = [{ presses = "done-again" }, { says = "Ada" }] },
+    { at = 42, does = [{ strikes = "Control+Shift+ArrowLeft" }, { takes_back = [1, 0] }] },
 ]
 "#;
 const RECORD: &str = r#"laurus = "record"
@@ -549,7 +551,12 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 87] = [
+const WORDS: [&str; 92] = [
+    "does",
+    "presses",
+    "says",
+    "strikes",
+    "takes_back",
     "called_anew",
     "laurus",
     "version",

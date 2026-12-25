@@ -1,6 +1,7 @@
 pub(crate) mod console;
 mod eased;
 mod followed;
+mod gestures;
 mod handling;
 mod keyboard;
 mod keys_shown;
@@ -9,6 +10,7 @@ pub(crate) mod pictures;
 mod pointer;
 pub(crate) mod rows;
 mod strokes;
+mod unshown;
 
 use std::{
     collections::BTreeSet,
@@ -29,7 +31,7 @@ use laurus_core::Asks;
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
     Button, Eye as Eyes, Field, Inked, Interface, LeftOut, PictureId, Pointer, Run, Seen, Sees,
-    Source as From, Speech, Stroke, Unwritten, Way, Words, WritesAt,
+    Slider, Source as From, Speech, Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
     Button as PointerButton, Caps, Event, Key, PadButton, PointerPicture, Position, Scale, Side,
@@ -44,6 +46,7 @@ use laurus_scene::{Clock, Id, Known};
 pub use self::{
     eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
+    gestures::{Gesture, Gestures, LONGEST_SAID, MOST_GESTURES_IN_A_MOMENT},
     handling::{
         CARRIES, OPENED, PAGES, VERBS as VERBS_OF_HANDLING, Wishes, among_pages, itself_and_above,
         over_what_drags, while_something_is_open,
@@ -52,7 +55,9 @@ pub use self::{
     keys_shown::{Pads, called, is_of_a_press, is_used_by_a_pad, keys_of},
     strokes::Strokes,
 };
+pub(crate) use self::{gestures::chord_of, unshown::is_measured_without_a_screen};
 use self::{
+    gestures::{notes_a_press, notes_a_stroke},
     pictures::{Bringing, Come, Held},
     pointer::PointerDrawn,
 };
@@ -260,6 +265,8 @@ impl Hearing<'_> {
     }
 
     fn is_made(&mut self, stroke: Stroke) {
+        notes_a_stroke(self.world, self.interface, &stroke);
+
         let Stroke::AsksOf { id, asks } = stroke else {
             self.chosen.extend(self.interface.types(self.world, stroke));
 
@@ -274,7 +281,13 @@ impl Hearing<'_> {
 
     fn the_pointer(&mut self, asked: &Input, pointing: &Pointing) {
         if !asked.held(CLICK) {
-            self.chosen.extend(self.interface.lets_go(self.world));
+            let chosen = self.interface.lets_go(self.world);
+
+            if let Some(of) = chosen {
+                notes_a_press(self.world, of);
+            }
+
+            self.chosen.extend(chosen);
         }
 
         if !asked.held(CHOOSE) {
@@ -299,11 +312,24 @@ impl Hearing<'_> {
         } else if asked.pressed(CLICK) {
             self.interface.points_at(Some(at));
             self.no_longer_types_elsewhere();
-            self.chosen.extend(self.interface.presses(
-                self.world,
-                at,
-                pointing.chooses_as_far_as_there,
-            ));
+
+            let typed_before = self.interface.typed_in();
+            let pressed = self
+                .interface
+                .presses(self.world, at, pointing.chooses_as_far_as_there);
+            let begun_typing = self
+                .interface
+                .typed_in()
+                .filter(|of| Some(*of) != typed_before);
+
+            if let Some(of) = pressed
+                .filter(|of| self.world.get::<Slider>(*of).is_none())
+                .or(begun_typing)
+            {
+                notes_a_press(self.world, of);
+            }
+
+            self.chosen.extend(pressed);
         } else if self.interface.is_dragged() {
             self.chosen.extend(self.interface.drags(self.world, at));
         } else if pointing.has_moved {
@@ -327,6 +353,7 @@ impl Hearing<'_> {
 
         for stroke in strokes {
             self.world.resource_mut::<Strokes>().makes(stroke.clone());
+            notes_a_stroke(self.world, self.interface, &stroke);
 
             let chosen = self.interface.types(self.world, stroke);
 
@@ -500,7 +527,21 @@ pub fn the_interface_hears(world: &mut World) {
         }
 
         for stroke in strokes {
+            let chooses = matches!(
+                stroke,
+                Stroke::AsksOf {
+                    asks: Asks::ChoosesIt,
+                    ..
+                }
+            );
+
             hearing.is_made(stroke);
+
+            if chooses {
+                hearing
+                    .interface
+                    .lays_out(hearing.world, pointing.screen, &eye);
+            }
         }
 
         hearing.chosen.extend(handling::hears_what_goes_on_beside(
@@ -623,6 +664,22 @@ fn ink(to_bt709: Option<Matrix>, colour: [f32; 3], opacity: f32) -> [f32; 4] {
 
 pub(crate) fn inked(colour: [f32; 3]) -> [f32; 4] {
     ink(Primaries::WORKING.to(Primaries::BT709), colour, 1.0)
+}
+
+pub(crate) fn font_of(roots: &Roots, file: &str) -> Result<Vec<u8>> {
+    let path: PathBuf = roots.found(file)?;
+    let reading = |source| Error::ReadingAFont {
+        path: path.clone(),
+        source,
+    };
+
+    let bytes = files::bytes_of(&path).map_err(reading)?;
+
+    if bytes > MOST_BYTES_OF_A_FONT {
+        return Err(Error::FontTooLarge { path, bytes });
+    }
+
+    files::read(&path).map_err(reading)
 }
 
 pub struct Screen {
@@ -782,26 +839,10 @@ impl Screen {
         Ok(())
     }
 
-    fn font(&self, file: &str) -> Result<Vec<u8>> {
-        let path: PathBuf = self.roots.found(file)?;
-        let reading = |source| Error::ReadingAFont {
-            path: path.clone(),
-            source,
-        };
-
-        let bytes = files::bytes_of(&path).map_err(reading)?;
-
-        if bytes > MOST_BYTES_OF_A_FONT {
-            return Err(Error::FontTooLarge { path, bytes });
-        }
-
-        files::read(&path).map_err(reading)
-    }
-
     fn brings_a_font(&self, file: &str, interface: &mut Interface) {
         self.eye.on(file);
 
-        let read = self.font(file).and_then(|bytes| {
+        let read = font_of(&self.roots, file).and_then(|bytes| {
             interface
                 .give_font(file, bytes)
                 .then_some(())

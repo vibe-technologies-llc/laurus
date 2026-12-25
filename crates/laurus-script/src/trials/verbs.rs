@@ -100,6 +100,70 @@ pub const VERBS_OF_TESTS: &[Verb] = &[
         ),
     ),
     heard_in_a_test(
+        ("click", &[("entity", Takes::Entity)], Gives::Nothing),
+        &[
+            Refuses::Without,
+            Refuses::NotToBePressed,
+            Refuses::PlayedNoMore,
+        ],
+        (
+            "Lets a frame pass, puts the pointer over the middle of a button or mark of the interface, presses it and lets go of it, each in a frame of its own, as a person does. It is refused where a pointer could not press it: hidden, off, held by a panel that keeps to itself, under something else, or out of its panel.",
+            "let play = make();\n\nplay.panel = #{ wide: 200.0, high: 60.0 };\nplay.button = #{};\nclick(play);",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "point",
+            &[("across", Takes::Number), ("down", Takes::Number)],
+            Gives::Nothing,
+        ),
+        &[Refuses::PlayedNoMore],
+        (
+            "Puts the pointer at a place of the screen, in the interface's lengths, 1080 down it, and lets a frame pass. The screen is the one the test says with a variable screen, two whole numbers of pixels, and 1920 by 1080 where it says none.",
+            "point(960.0, 540.0);",
+        ),
+    ),
+    heard_in_a_test(
+        ("wheel", &[("notches", Takes::Number)], Gives::Nothing),
+        &[Refuses::PlayedNoMore],
+        (
+            "Turns the wheel by so many notches, down where the number is above 0, where the pointer is, and lets a frame pass.",
+            "point(960.0, 540.0);\nwheel(2.0);",
+        ),
+    ),
+    heard_in_a_test(
+        (
+            "drag",
+            &[("from", Takes::Entity), ("to", Takes::Entity)],
+            Gives::Nothing,
+        ),
+        &[
+            Refuses::Without,
+            Refuses::NotToBePressed,
+            Refuses::PlayedNoMore,
+        ],
+        (
+            "Presses one thing of the interface, carries the pointer to the middle of another and lets go there, as a person picks a thing up and sets it down.",
+            "let thing = make();\n\nthing.panel = #{ wide: 100.0, high: 60.0 };\nthing.button = #{};\nthing.drags = #{ kind: \"thing\" };\nlet place = make();\n\nplace.panel = #{ wide: 100.0, high: 60.0 };\nplace.takes = #{ kinds: \"thing\" };\ndrag(thing, place);",
+        ),
+    ),
+    heard_in_a_test(
+        ("write", &[("text", Takes::Text)], Gives::Nothing),
+        &[Refuses::NoFieldHasTheKeys, Refuses::PlayedNoMore],
+        (
+            "Types a text into the field that has the keys, as an input method writes it, and lets a frame pass. A field has them once it has been clicked.",
+            "let note = make();\n\nnote.panel = #{ wide: 300.0, high: 60.0 };\nnote.button = #{};\nnote.field = #{};\nclick(note);\nwrite(\"hello\");",
+        ),
+    ),
+    heard_in_a_test(
+        ("key", &[("name", Takes::Text)], Gives::Nothing),
+        &[Refuses::NoSuchKey, Refuses::PlayedNoMore],
+        (
+            "Strikes a key by its name, as Enter, Escape, Backspace, ArrowLeft or KeyA, with Shift, Control or Alt before it and a plus between, and lets a frame pass.",
+            "key(\"Escape\");\nkey(\"Shift+ArrowLeft\");",
+        ),
+    ),
+    heard_in_a_test(
         ("plays", &[("tape", Takes::Text)], Gives::Number),
         &[Refuses::NoTape, Refuses::PlayedNoMore],
         (

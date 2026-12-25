@@ -246,7 +246,13 @@ impl Rehearsal {
         };
         let number = self.begun.fetch_add(1, Ordering::Relaxed);
 
+        let screen = read
+            .trials
+            .screen()
+            .map_err(|source| Error::Script { source })?;
+
         Ok(Staged {
+            screen,
             scene,
             beside_the_test: read.roots.clone(),
             folders: Folders {

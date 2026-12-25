@@ -29,7 +29,7 @@ use crate::{
     cuts::Cuts,
     cutscenes::Cutscene,
     error::{Error, Result},
-    game::{Bound, STEP},
+    game::STEP,
     interface::Pointing,
     rehearsal::{
         scratch::Scratch,
@@ -201,9 +201,7 @@ impl Led {
 
     fn asks_what_is_due_by(&mut self, now: Duration, stage: &mut Stage) {
         if let Self::ByATape { winding, held } = self {
-            let mut bound = stage.game.world.resource_mut::<Bound>();
-
-            winding.asks_what_is_due_by(now, held, &mut bound.0);
+            winding.asks_what_is_due_by(now, held, &mut stage.game.world);
         }
     }
 

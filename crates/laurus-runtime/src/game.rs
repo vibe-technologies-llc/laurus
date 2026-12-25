@@ -87,8 +87,8 @@ use crate::{
     },
     holdings::{Holding, Holdings},
     interface::{
-        self, CARRIES, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress,
-        OPENED, PAGES, Pointing, Strokes, Unseen, Wishes, among_buttons, among_pages,
+        self, CARRIES, Chosen, Easing, Following, Gestures, Going, INTERFACE, KEYBOARD, Keyboard,
+        LastPress, OPENED, PAGES, Pointing, Strokes, Unseen, Wishes, among_buttons, among_pages,
         on_the_keyboard, over_what_drags, the_interface_eases, the_interface_follows,
         the_interface_hears, while_something_is_open,
     },
@@ -291,6 +291,7 @@ pub struct Taped {
     pub record: Option<Record>,
     pub music: HeardOfMusic,
     pub ahead: Ahead,
+    pub gestures: Gestures,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -1331,6 +1332,7 @@ impl Game {
         self.world.resource_mut::<Pointing>().has_pressed = false;
 
         let strokes = self.world.resource_mut::<Strokes>().take_what_was_made();
+        let gestures = self.world.get_resource_or_init::<Gestures>().take();
 
         self.world.clear_trackers();
 
@@ -1352,6 +1354,7 @@ impl Game {
             record: None,
             music,
             ahead,
+            gestures,
         }
     }
 

@@ -16,13 +16,16 @@ use std::{
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_asset::{files, write_whole};
 use laurus_input::{Controls, Input, Now, Reads, is_a_word};
-use laurus_scene::{Step, headed, undated};
+use laurus_scene::{Id, Step, headed, undated};
 use parking_lot::Mutex;
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
     game::{Bound, Game, STEP, Taped},
+    interface::{
+        Gesture, Gestures, KEYBOARD, LONGEST_SAID, MOST_GESTURES_IN_A_MOMENT, Strokes, chord_of,
+    },
     screen::WINDOW,
     sketches::MAKING,
     talkover::TALKING,
@@ -37,6 +40,11 @@ const AT: &str = "at";
 const HOLDS: &str = "holds";
 const LETS_GO: &str = "lets_go";
 const PUSHES: &str = "pushes";
+const DOES: &str = "does";
+const PRESSES: &str = "presses";
+const SAYS: &str = "says";
+const STRIKES: &str = "strikes";
+const TAKES_BACK: &str = "takes_back";
 const MOST_BYTES_OF_A_TAPE: u64 = 16 << 20;
 const MOST_STEPS_OF_A_TAPE: u32 = 36_000;
 const LONGEST_ACTION: usize = 64;
@@ -49,6 +57,7 @@ pub struct Moment {
     pub holds: By,
     pub lets_go: BTreeSet<String>,
     pub pushes: By,
+    pub does: Vec<Gesture>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -91,6 +100,7 @@ pub(crate) struct Winding {
 struct Recording {
     held: By,
     tape: Tape,
+    has_left_out_a_secret: bool,
 }
 
 struct Heard<'a> {
@@ -152,6 +162,86 @@ fn count(said: Option<Value>) -> Option<u32> {
     u32::try_from(said?.as_integer()?).ok()
 }
 
+fn gesture(said: Value) -> Option<Gesture> {
+    let Value::Table(mut said) = said else {
+        return None;
+    };
+    let (key, value) = said
+        .iter()
+        .next()
+        .map(|(key, _)| key.clone())
+        .and_then(|key| {
+            let value = said.remove(&key)?;
+
+            Some((key, value))
+        })?;
+
+    if !said.is_empty() {
+        return None;
+    }
+
+    let text = |value: Value| match value {
+        Value::String(text) if text.len() <= LONGEST_SAID => Some(text),
+        _ => None,
+    };
+
+    match key.as_str() {
+        PRESSES => Some(Gesture::Presses(Id::new(&text(value)?)?)),
+        SAYS => Some(Gesture::Says(text(value)?)),
+        STRIKES => Some(Gesture::Strikes(
+            text(value).filter(|name| chord_of(name).is_some())?,
+        )),
+
+        TAKES_BACK => {
+            let [before, after] = value.as_array()?.as_slice() else {
+                return None;
+            };
+            let count = |value: &Value| {
+                usize::try_from(value.as_integer()?)
+                    .ok()
+                    .filter(|count| *count <= LONGEST_SAID)
+            };
+
+            Some(Gesture::TakesBack {
+                before: count(before)?,
+                after: count(after)?,
+            })
+        }
+
+        _ => None,
+    }
+}
+
+fn gestures(said: Option<Value>) -> Option<Vec<Gesture>> {
+    let Some(said) = said else {
+        return Some(Vec::new());
+    };
+    let Value::Array(said) = said else {
+        return None;
+    };
+
+    (said.len() <= MOST_GESTURES_IN_A_MOMENT).then(|| said.into_iter().map(gesture).collect())?
+}
+
+fn gesture_written(gesture: &Gesture) -> Value {
+    let (key, value) = match gesture {
+        Gesture::Presses(id) => (PRESSES, Value::String(id.to_string())),
+        Gesture::Says(says) => (SAYS, Value::String(says.clone())),
+        Gesture::Strikes(name) => (STRIKES, Value::String(name.clone())),
+
+        Gesture::TakesBack { before, after } => (
+            TAKES_BACK,
+            Value::Array(
+                [before, after]
+                    .map(|count| Value::Integer(i64::try_from(*count).unwrap_or(i64::MAX)))
+                    .to_vec(),
+            ),
+        ),
+    };
+
+    Value::Table(Table::from_iter([(key.to_owned(), value)]))
+}
+
 fn moment(said: Value) -> Option<(u32, Moment)> {
     let Value::Table(mut said) = said else {
         return None;
@@ -162,6 +252,7 @@ fn moment(said: Value) -> Option<(u32, Moment)> {
         holds: by_action(said.remove(HOLDS))?,
         lets_go: actions(said.remove(LETS_GO))?,
         pushes: by_action(said.remove(PUSHES))?,
+        does: gestures(said.remove(DOES))?,
     };
 
     said.is_empty().then_some((at, moment))
@@ -193,6 +284,12 @@ impl Moment {
             let lets_go = self.lets_go.iter().cloned().map(Value::String).collect();
 
             said.insert(LETS_GO.to_owned(), Value::Array(lets_go));
+        }
+
+        if !self.does.is_empty() {
+            let does = self.does.iter().map(gesture_written).collect();
+
+            said.insert(DOES.to_owned(), Value::Array(does));
         }
 
         Value::Table(said)
@@ -347,10 +444,16 @@ impl Winding {
         &mut self,
         now: Duration,
         held: &mut Held,
-        controls: &mut Controls,
+        world: &mut World,
     ) {
         while let Some(moment) = self.moment_due_by(now) {
-            held.is_asked(&moment, controls);
+            held.is_asked(&moment, &mut world.resource_mut::<Bound>().0);
+
+            let mut strokes = world.get_resource_or_init::<Strokes>();
+
+            for stroke in moment.does.iter().filter_map(Gesture::stroke) {
+                strokes.makes(stroke);
+            }
         }
     }
 }
@@ -362,7 +465,7 @@ impl<'a> Heard<'a> {
 
         for (name, context) in controls.contexts() {
             for action in context.actions() {
-                if [WINDOW, MAKING, TALKING].contains(&name) {
+                if [WINDOW, MAKING, TALKING, KEYBOARD].contains(&name) {
                     passed_over.insert(action);
                 }
 
@@ -405,6 +508,32 @@ impl Recording {
         if !self.is_full() {
             self.takes_a_frame(&frame.frame, &heard);
         }
+
+        self.takes_what_was_done(&frame.gestures, frame.steps.is_empty());
+    }
+
+    fn takes_what_was_done(&mut self, done: &Gestures, has_no_step: bool) {
+        self.has_left_out_a_secret |= done.has_left_out_a_secret;
+
+        if done.made.is_empty() {
+            return;
+        }
+
+        if has_no_step {
+            if self.is_full() {
+                return;
+            }
+
+            self.tape.steps += 1;
+        }
+
+        let Some(at) = self.tape.steps.checked_sub(1) else {
+            return;
+        };
+        let does = &mut self.tape.moments.entry(at).or_default().does;
+        let room = MOST_GESTURES_IN_A_MOMENT.saturating_sub(does.len());
+
+        does.extend(done.made.iter().take(room).cloned());
     }
 
     const fn is_full(&self) -> bool {
@@ -485,6 +614,10 @@ impl Deck {
     pub fn tape(&self) -> Tape {
         self.0.lock().recording.tape.clone()
     }
+
+    pub fn has_left_out_a_secret(&self) -> bool {
+        self.0.lock().recording.has_left_out_a_secret
+    }
 }
 
 impl Game {
@@ -513,6 +646,12 @@ pub fn a_deck_takes(world: &World, frame: &Taped) {
     }
 
     if spun.by == Some(*game) {
+        let had_left_out = spun.recording.has_left_out_a_secret;
+
         spun.recording.takes(frame, &world.resource::<Bound>().0);
+
+        if spun.recording.has_left_out_a_secret && !had_left_out {
+            tracing::warn!("what is typed into a field that hides its letters is not on the tape");
+        }
     }
 }

@@ -10,6 +10,7 @@ use crate::{
     along::Along,
     error::{Error, Result},
     game::STEP,
+    interface::is_measured_without_a_screen,
     models::{Models, Needed},
     music::Unheard,
     particles::EffectFiles,
@@ -30,6 +31,7 @@ pub struct Undrawn {
     scripts: ScriptFiles,
     music: Unheard,
     needs_a_device: BTreeSet<Id>,
+    roots: Roots,
 }
 
 #[derive(Resource)]
@@ -54,6 +56,7 @@ impl Undrawn {
             scripts: ScriptFiles::within(roots.clone(), &watcher),
             music: Unheard::within(library, roots.clone()).waiting_for_its_files(),
             needs_a_device: BTreeSet::new(),
+            roots: roots.clone(),
         }
     }
 
@@ -78,6 +81,7 @@ impl Undrawn {
         self.strewing.follow_with_no_picture(world, &self.terrains);
         self.along.follow_with_no_picture(world, &self.terrains);
         self.notes_what_needs_a_device(world);
+        is_measured_without_a_screen(world, &self.roots);
     }
 
     pub fn has_found(&mut self) -> Result<()> {
