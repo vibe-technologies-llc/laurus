@@ -562,6 +562,7 @@ impl Films {
                     heard,
                     heard_in: self.heard_in_of(&playing.file),
                     spoken: None,
+                    begins_after: 0.0,
                 })
             })
             .collect()

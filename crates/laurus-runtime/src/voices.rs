@@ -20,6 +20,7 @@ use crate::{
     settings::languages,
     sound::recorded_at,
     subtitles::may_be_subtitled,
+    tailored::{Fitted, Tailor},
     watch::Eye,
 };
 
@@ -59,11 +60,13 @@ pub struct VoicesOfTheGame {
 pub struct Spoken {
     pub heard_in: Option<Language>,
     lasts: BTreeMap<Option<Language>, f64>,
+    begins_after: BTreeMap<Option<Language>, f64>,
     files: BTreeMap<Language, String>,
 }
 
 pub(crate) struct Heard {
     pub piece: Piece,
+    pub begins_after: f64,
     pub spoken: Option<Arc<Spoken>>,
 }
 
@@ -71,6 +74,17 @@ pub(crate) struct Heard {
 pub(crate) struct Dubbed {
     pub sound: Option<Piece>,
     pub spoken: Option<Arc<Spoken>>,
+}
+
+#[derive(Clone, Copy)]
+enum Heeds {
+    WhatIsAskedOfIt,
+    TheFilmItIsBeside,
+}
+
+struct Told {
+    lasts: f64,
+    begins_after: f64,
 }
 
 type InLanguages = BTreeMap<Language, Vec<String>>;
@@ -86,6 +100,7 @@ struct Beside {
 pub(crate) struct Voices {
     roots: Roots,
     eye: Eye,
+    tailor: Tailor,
     beside: Arc<Beside>,
 }
 
@@ -389,6 +404,15 @@ impl Spoken {
             .unwrap_or_default()
     }
 
+    pub fn begins_after_in(&self, language: Option<Language>) -> f64 {
+        let language = language.filter(|_| self.lasts.contains_key(&language));
+
+        self.begins_after
+            .get(&language)
+            .copied()
+            .unwrap_or_default()
+    }
+
     pub fn lasts_as_named(&self) -> f64 {
         self.lasts_in(None)
     }
@@ -449,10 +473,18 @@ impl Voices {
         Self {
             roots,
             eye,
+            tailor: Tailor::default(),
             beside: Arc::new(Beside {
                 folders: Mutex::default(),
                 said: Mutex::default(),
             }),
+        }
+    }
+
+    pub fn kept_in(self, library: PathBuf) -> Self {
+        Self {
+            tailor: Tailor::kept_in(library),
+            ..self
         }
     }
 
@@ -543,24 +575,42 @@ impl Voices {
         }
     }
 
-    fn lasts(&self, file: &str) -> Result<f64> {
+    fn fitted(&self, file: &str, heeds: Heeds) -> Result<Fitted> {
         let path = self.roots.found(file)?;
 
+        match heeds {
+            Heeds::WhatIsAskedOfIt => self.tailor.fitted(path),
+            Heeds::TheFilmItIsBeside => Ok(Fitted {
+                path,
+                begins_after: 0.0,
+            }),
+        }
+    }
+
+    fn told(&self, file: &str, heeds: Heeds) -> Result<Told> {
+        let Fitted { path, begins_after } = self.fitted(file, heeds)?;
+
         Piece::told_to_last(&path, recorded_at)
-            .map(|lasts| lasts.as_secs_f64())
+            .map(|lasts| Told {
+                lasts: lasts.as_secs_f64(),
+                begins_after,
+            })
             .map_err(|source| Error::Sound { path, source })
     }
 
-    fn piece(&self, file: &str) -> Result<Piece> {
-        let path = self.roots.found(file)?;
+    fn piece(&self, file: &str, heeds: Heeds) -> Result<(Piece, f64)> {
+        let Fitted { path, begins_after } = self.fitted(file, heeds)?;
 
-        Piece::read_through(&path, recorded_at).map_err(|source| Error::Sound { path, source })
+        Piece::read_through(&path, recorded_at)
+            .map(|piece| (piece, begins_after))
+            .map_err(|source| Error::Sound { path, source })
     }
 
     fn spoken_beside(
         &self,
         file: &str,
-        lasts_as_named: impl FnOnce() -> Result<f64>,
+        heeds: Heeds,
+        told_as_named: impl FnOnce() -> Result<Told>,
     ) -> Result<Option<Spoken>> {
         let files = self.beside(file);
 
@@ -572,16 +622,25 @@ impl Voices {
             self.eye.on(file);
         }
 
+        let Told {
+            lasts,
+            begins_after,
+        } = told_as_named()?;
+
         let mut spoken = Spoken {
             heard_in: None,
-            lasts: BTreeMap::from([(None, lasts_as_named()?)]),
+            lasts: BTreeMap::from([(None, lasts)]),
+            begins_after: BTreeMap::from([(None, begins_after)]),
             files,
         };
 
         for (language, file) in &spoken.files {
-            match self.lasts(file) {
-                Ok(lasts) => {
-                    spoken.lasts.insert(Some(*language), lasts);
+            match self.told(file, heeds) {
+                Ok(told) => {
+                    spoken.lasts.insert(Some(*language), told.lasts);
+                    spoken
+                        .begins_after
+                        .insert(Some(*language), told.begins_after);
                 }
 
                 Err(error) => tracing::error!(
@@ -599,11 +658,11 @@ impl Voices {
         &self,
         file: &str,
         spoken: &mut Spoken,
-        heard: HeardIn,
+        (heard, heeds): (HeardIn, Heeds),
     ) -> Option<Piece> {
         while let Some(language) = spoken.in_language_for(heard) {
-            match self.piece(&spoken.files[language]) {
-                Ok(piece) => {
+            match self.piece(&spoken.files[language], heeds) {
+                Ok((piece, _)) => {
                     spoken.heard_in = Some(language);
 
                     return Some(piece);
@@ -625,9 +684,11 @@ impl Voices {
     }
 
     pub fn read(&self, file: &str, heard: HeardIn, goes_in_step: bool) -> Result<Heard> {
-        let Some(mut spoken) = self.spoken_beside(file, || self.lasts(file))? else {
-            return self.piece(file).map(|piece| Heard {
+        let heeds = Heeds::WhatIsAskedOfIt;
+        let Some(mut spoken) = self.spoken_beside(file, heeds, || self.told(file, heeds))? else {
+            return self.piece(file, heeds).map(|(piece, begins_after)| Heard {
                 piece,
+                begins_after,
                 spoken: None,
             });
         };
@@ -636,29 +697,37 @@ impl Voices {
             spoken.keeps_what_is_in_step(file);
         }
 
-        let piece = match self.piece_in_a_language(file, &mut spoken, heard) {
+        let piece = match self.piece_in_a_language(file, &mut spoken, (heard, heeds)) {
             Some(piece) => piece,
-            None => self.piece(file)?,
+            None => self.piece(file, heeds)?.0,
         };
 
         self.says_once_what_it_lacks(file, &spoken, heard);
 
         Ok(Heard {
             piece,
+            begins_after: spoken.begins_after_in(None),
             spoken: Some(Arc::new(spoken)),
         })
     }
 
     pub fn read_for_a_film(&self, file: &str, film_lasts: f64, heard: HeardIn) -> Dubbed {
+        let heeds = Heeds::TheFilmItIsBeside;
         let mut spoken = self
-            .spoken_beside(file, || Ok(film_lasts))
+            .spoken_beside(file, heeds, || {
+                Ok(Told {
+                    lasts: film_lasts,
+                    begins_after: 0.0,
+                })
+            })
             .unwrap_or_default();
 
         let in_a_language = spoken
             .as_mut()
-            .and_then(|spoken| self.piece_in_a_language(file, spoken, heard));
+            .and_then(|spoken| self.piece_in_a_language(file, spoken, (heard, heeds)));
         let sound = in_a_language.or_else(|| {
-            self.piece(file)
+            self.piece(file, heeds)
+                .map(|(piece, _)| piece)
                 .inspect_err(|error| {
                     tracing::info!(
                         error = error as &dyn std::error::Error,

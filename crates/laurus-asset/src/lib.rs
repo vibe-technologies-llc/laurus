@@ -51,7 +51,10 @@ pub use crate::{
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
-    library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, sky_shown},
+    library::{
+        COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, sky_shown,
+        sounds::{SoundCut, SoundKept, SoundOnItsShelf, Uncooked},
+    },
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Coat, Cut, Edged, Follows, Grain, InLevels, Inside, Lamp,
         Light, MOST_CHIPS, MOST_CHIPS_IN_ALL, Material, Mesh, Model, NoSuchVariant, OneClump,

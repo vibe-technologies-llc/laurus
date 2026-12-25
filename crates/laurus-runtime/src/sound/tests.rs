@@ -462,6 +462,7 @@ fn a_sound_written_again_goes_on_from_where_it_was_and_a_broken_one_as_it_was() 
                 file: "bell.wav".to_owned(),
                 heard: piece.map(|piece| voices::Heard {
                     piece,
+                    begins_after: 0.0,
                     spoken: None,
                 }),
             })

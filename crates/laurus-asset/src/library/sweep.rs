@@ -10,7 +10,9 @@ use crate::{
     error::{Error, Result},
     library::{
         Library,
-        shelf::{Cook, Looks, MODELS, PANORAMAS, PICTURES, PORTRAITS, SURFACES, Shelf, TEXTURES},
+        shelf::{
+            Cook, Looks, MODELS, PANORAMAS, PICTURES, PORTRAITS, SOUNDS, SURFACES, Shelf, TEXTURES,
+        },
     },
     model::{BYTES_OF_A_NAME, Model},
     stored::UNFINISHED,
@@ -299,7 +301,7 @@ impl Library {
         }
 
         for shelf in [
-            &MODELS, &TEXTURES, &PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES,
+            &MODELS, &TEXTURES, &PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES, &SOUNDS,
         ] {
             if is_a_folder_itself(&self.folder.join(shelf.folder))? {
                 return Ok(true);
@@ -335,7 +337,7 @@ impl Library {
             swept.judged(found, why);
         }
 
-        for shelf in [&PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES] {
+        for shelf in [&PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES, &SOUNDS] {
             for found in self.found_on(shelf)? {
                 let why = judge.of_a_picture(&found);
 

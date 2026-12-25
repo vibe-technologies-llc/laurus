@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
     mem::take,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         mpsc::{Receiver, Sender, channel},
@@ -17,7 +17,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec3, Vec3};
-use laurus_asset::files;
+use laurus_asset::{SoundKept, files};
 use laurus_audio::{
     Bands, Bent, Desk, Ears, Faces, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored,
     Mouthing, Piece, Sounding, VoiceId,
@@ -375,6 +375,7 @@ pub struct Sounds {
     voices: Voices,
     pieces: HashMap<String, Held>,
     spoken: HashMap<String, Arc<Spoken>>,
+    begins_after: HashMap<String, f64>,
     heard_in: HeardIn,
     also: AlsoHeardIn,
     in_step: HashSet<String>,
@@ -399,17 +400,32 @@ pub struct Sounds {
     telling: Option<Box<Telling>>,
 }
 
-pub(crate) struct Recorded(files::Opened);
+pub(crate) struct Recorded {
+    file: files::Opened,
+    begins_at: u64,
+}
 
 impl Read for Recorded {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        self.0.read(into)
+        self.file.read(into)
     }
 }
 
 impl Seek for Recorded {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        self.0.seek(to)
+        let to = match to {
+            SeekFrom::Start(at) => SeekFrom::Start(at.saturating_add(self.begins_at)),
+            to => to,
+        };
+        let at = self.file.seek(to)?;
+
+        if at < self.begins_at {
+            self.file.seek(SeekFrom::Start(self.begins_at))?;
+
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+
+        Ok(at - self.begins_at)
     }
 }
 
@@ -419,12 +435,16 @@ impl MediaSource for Recorded {
     }
 
     fn byte_len(&self) -> Option<u64> {
-        self.0.length().ok()
+        self.file.length().ok()?.checked_sub(self.begins_at)
     }
 }
 
 pub(crate) fn recorded_at(path: &Path) -> io::Result<Box<dyn MediaSource>> {
-    Ok(Box::new(Recorded(files::opened(path)?)))
+    let SoundKept {
+        file, begins_at, ..
+    } = SoundKept::at(path)?;
+
+    Ok(Box::new(Recorded { file, begins_at }))
 }
 
 fn read_or_said(
@@ -894,6 +914,7 @@ impl Sounds {
             voices: Voices::within(roots, eye.clone()),
             pieces: HashMap::new(),
             spoken: HashMap::new(),
+            begins_after: HashMap::new(),
             heard_in: HeardIn::default(),
             also: AlsoHeardIn::default(),
             in_step: HashSet::new(),
@@ -917,6 +938,17 @@ impl Sounds {
             lengths_are_stale: false,
             telling: None,
         }
+    }
+
+    pub fn kept_in(self, library: PathBuf) -> Self {
+        Self {
+            voices: self.voices.kept_in(library),
+            ..self
+        }
+    }
+
+    pub(crate) fn begins_after(&self, file: &str) -> f64 {
+        self.begins_after.get(file).copied().unwrap_or_default()
     }
 
     pub fn bring(&mut self, files: &HashSet<String>) {
@@ -943,7 +975,14 @@ impl Sounds {
     }
 
     fn holds(&mut self, file: String, heard: Option<voices::Heard>) {
+        let begins_after = heard.as_ref().map_or(0.0, |heard| heard.begins_after);
         let (piece, spoken) = heard.map_or((None, None), |heard| (Some(heard.piece), heard.spoken));
+
+        if begins_after > 0.0 {
+            self.begins_after.insert(file.clone(), begins_after);
+        } else {
+            self.begins_after.remove(&file);
+        }
 
         match spoken {
             Some(spoken) => self.spoken.insert(file.clone(), spoken),
@@ -1359,6 +1398,7 @@ impl Sounds {
                     heard,
                     heard_in: self.heard_in_of(&playing.file),
                     spoken: self.spoken.get(&playing.file).cloned(),
+                    begins_after: self.begins_after(&playing.file),
                 })
             })
             .collect()

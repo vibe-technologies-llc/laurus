@@ -81,7 +81,7 @@ impl Server {
         let roots = Roots::of(scene, Opened::around(scene).as_ref(), &folders.sources);
 
         Ok(Self {
-            music: Unheard::within(roots),
+            music: Unheard::within(folders.library.clone(), roots),
             scenario: Scenario::open(scene, folders, game)?,
             address,
             key: public,

@@ -27,6 +27,7 @@ mod section;
 mod speakers;
 mod stand;
 mod strand;
+mod tailoring;
 mod taping;
 mod treating;
 #[cfg(test)]
@@ -54,6 +55,7 @@ pub use crate::{
     mouth::{Mouth, Mouthing},
     score::{Enters, From, MOST_LAYERS, Score},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
+    tailoring::{Cut, Tailoring, tailored},
     taping::Taping,
     treating::{LOUDEST_RINGING, Treated, Treatment, Treatments},
 };

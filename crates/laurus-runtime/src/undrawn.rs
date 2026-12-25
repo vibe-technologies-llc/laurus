@@ -44,10 +44,10 @@ impl Undrawn {
             models: Models::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone()),
             terrains: Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone()),
             strewing: Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone()),
-            along: Along::kept_in(library, wanted),
+            along: Along::kept_in(library.clone(), wanted),
             effects: EffectFiles::of(roots.clone(), &watcher),
             scripts: ScriptFiles::within(roots.clone(), &watcher),
-            music: Unheard::within(roots.clone()).waiting_for_its_files(),
+            music: Unheard::within(library, roots.clone()).waiting_for_its_files(),
             needs_a_device: BTreeSet::new(),
         }
     }

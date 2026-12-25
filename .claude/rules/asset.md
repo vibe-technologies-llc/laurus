@@ -356,10 +356,10 @@ BC6H: fourteen modes, one line or two over 32 partitions. `of_light` (`block/lig
 - **Textures are read a level at a time** (`texture/apart.rs`, `Library::texture_since`, `Since`): a sealed index with per-level
   digests, then levels **coarsest first**; lengths follow from size and coding, never stored, and are checked against the file
   before allocating. Old one-piece ones are read whole, stepped and rewritten, except in packs.
-- **Six shelves** (`Shelf`): `models` (also drawn-along parts, `along.md`), `textures` (named by models), `pictures` (cooked for
+- **Seven shelves** (`Shelf`): `models` (also drawn-along parts, `along.md`), `textures` (named by models), `pictures` (cooked for
   themselves, kept apart or they look orphaned; `Library::picture`, `Library::levels_of_a_picture`), `portraits`, `panoramas`
   (`Library::levels_of_a_sky`, `PANORAMAS_COOKED_AS`), `surfaces` (`Library::worked_surface`, `SURFACES_WORKED_AS`,
-  `materials.md`), with `desk` for compiling and `laurus-vk`'s `pipelines`. Nothing is written into a pack.
+  `materials.md`), `sounds` (`Library::sound`, `SOUNDS_COOKED_AS`, `sound.md`), with `desk` for compiling and `laurus-vk`'s `pipelines`. Nothing is written into a pack.
 - A portrait (`PORTRAITS`, `Library::portrait`, `keeps_a_portrait`, `portrait_in`, `PORTRAITS_DRAWN_AS`) is a PNG so it uses the
   fuzzed reader; named by the model's name (`name_of_a_model`, no cook). The runtime draws it (`scene.md`); skies' here
   (`Library::portrait_of_a_sky`).
@@ -378,8 +378,8 @@ file says whose.
 - Unreadable (`Unreadable`) goes at once, unfinished after a day.
 - **Nothing else goes within a day of use** (`A_DAY`): textures are written before their model. Models go first, each only if
   unused since listed, then the rest is judged anew.
-- Portraits, panoramas, surfaces are judged as pictures.
-- Only regular files with our name and header on the six shelves; links neither followed nor removed; a folder with no shelf or a
+- Portraits, panoramas, surfaces and sounds are judged as pictures.
+- Only regular files with our name and header on the seven shelves; links neither followed nor removed; a folder with no shelf or a
   link is `NotALibrary`.
 
 ## What is done to a file as it is brought in

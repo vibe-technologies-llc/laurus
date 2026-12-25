@@ -30,6 +30,7 @@ pub const CUT_AS: u32 = 1;
 pub const PANORAMAS_COOKED_AS: u32 = 2;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 pub const SURFACES_WORKED_AS: u32 = 1;
+pub const SOUNDS_COOKED_AS: u32 = 1;
 
 const NOT_SAID: u32 = 0;
 const BYTES_OF_A_NUMBER: usize = 4;
@@ -100,6 +101,14 @@ pub const SURFACES: Shelf = Shelf {
     steps: &[worked::with_nothing_shared],
     says_how_since: 1,
     today: &[SURFACES_WORKED_AS],
+};
+
+pub const SOUNDS: Shelf = Shelf {
+    folder: "sounds",
+    kind: Kind::Sound,
+    steps: &[],
+    says_how_since: 1,
+    today: &[SOUNDS_COOKED_AS],
 };
 
 pub struct Shelf {
@@ -204,7 +213,7 @@ fn cook_of(said: &[u8], today: &[u32]) -> Cook {
     }
 }
 
-fn marked_as_used(path: &Path) {
+pub fn marked_as_used(path: &Path) {
     if files::pack_around(path).is_some() {
         return;
     }

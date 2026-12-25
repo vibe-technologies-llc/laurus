@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use bevy_ecs::world::World;
 
@@ -15,9 +15,9 @@ pub struct Unheard {
 }
 
 impl Unheard {
-    pub fn within(roots: Roots) -> Self {
+    pub fn within(library: PathBuf, roots: Roots) -> Self {
         Self {
-            sounds: Sounds::within(roots, &Watcher::default()),
+            sounds: Sounds::within(roots, &Watcher::default()).kept_in(library),
             music: Playing::default(),
             waits: false,
         }

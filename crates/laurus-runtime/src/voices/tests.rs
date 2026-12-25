@@ -562,3 +562,51 @@ fn what_looking_for_the_voices_of_thousands_of_lines_costs() {
         }
     }
 }
+
+fn asks_of_it(says: &str) -> String {
+    format!("laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"*.wav\"\n{says}\n")
+}
+
+fn heard_from(voices: &Voices, file: &str) -> f64 {
+    voices
+        .read(file, HeardIn::default(), false)
+        .expect("a sound")
+        .piece
+        .lasts()
+        .as_secs_f64()
+}
+
+#[test]
+fn a_sound_is_as_long_as_what_is_left_of_it_whether_it_is_read_whole_or_streamed() {
+    let folder = Folder::holding([
+        ("short.wav", a_tone(2.0, 440.0)),
+        ("long.wav", a_tone(40.0, 440.0)),
+        ("long.ogg", a_tone(40.0, 440.0)),
+        ("brought.toml", asks_of_it("loops_over = 0.5").into_bytes()),
+    ]);
+    let voices = folder.voices().kept_in(folder.0.join("library"));
+
+    assert!((heard_from(&voices, "short.wav") - 1.5).abs() < 1e-9);
+    assert!((heard_from(&voices, "long.wav") - 39.5).abs() < 1e-9);
+    assert!((heard_from(&voices, "long.ogg") - 40.0).abs() < 1e-9);
+    assert!((heard_from(&folder.voices(), "short.wav") - 2.0).abs() < 1e-9);
+
+    let kept = fs::read_dir(folder.0.join("library/sounds")).expect("a shelf");
+
+    assert_eq!(kept.count(), 2);
+}
+
+#[test]
+fn a_voice_beside_a_film_stays_in_step_with_it_whatever_is_asked_of_sounds() {
+    let folder = Folder::holding([
+        ("film.webm", Vec::new()),
+        ("film.de.wav", a_tone(2.0, 440.0)),
+        ("brought.toml", asks_of_it("loops_over = 0.5").into_bytes()),
+    ]);
+    let voices = folder.voices().kept_in(folder.0.join("library"));
+
+    let dubbed = voices.read_for_a_film("film.webm", 2.0, asked(Some("de")));
+    let lasts = dubbed.sound.expect("a voice").lasts().as_secs_f64();
+
+    assert!((lasts - 2.0).abs() < 1e-9);
+}

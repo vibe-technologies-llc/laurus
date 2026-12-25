@@ -113,6 +113,8 @@ const SOUNDS: &[&str] = &[
     "an_opus_file_of_any_bytes_is_a_sound_or_refused",
     "a_flac_file_of_any_bytes_is_a_sound_or_refused",
 ];
+const KEPT_SOUNDS: &[&str] =
+    &["a_sound_kept_of_any_bytes_is_read_from_within_itself_or_as_it_lies"];
 const TAILORED: &[&str] =
     &["what_is_done_to_files_said_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const SCENES: &[&str] = &[
@@ -290,6 +292,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-asset/src/library/sweep.rs",
         TriedBy(&["a_file_of_any_name_in_a_library_is_ours_only_as_we_name_them"]),
     ),
+    ("laurus-asset/src/library/sounds.rs", TriedBy(KEPT_SOUNDS)),
     ("laurus-asset/src/model.rs", TriedBy(MODELS)),
     ("laurus-asset/src/model/pages.rs", TriedBy(PRESSED)),
     ("laurus-asset/src/pack.rs", TriedBy(STORED)),

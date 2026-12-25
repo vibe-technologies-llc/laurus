@@ -1,6 +1,11 @@
-use laurus_fuzz::{Fuzzer, Verdict};
+use std::{fs, io::Read as _};
 
-use crate::tailored::{Rules, tests::ALL_FOUR};
+use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+
+use crate::{
+    library::sounds::{SoundKept, tests::kept_in},
+    tailored::{Rules, tests::ALL_FOUR},
+};
 
 const ANOTHER: &str = r#"laurus = "brought"
 version = 1
@@ -56,5 +61,29 @@ fn what_is_done_to_files_said_in_any_text_is_read_and_written_as_the_same_or_ref
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_sound_kept_of_any_bytes_is_read_from_within_itself_or_as_it_lies() {
+    let scratch = Scratch::made();
+    let path = scratch.path("kept");
+    let kept = fs::read(kept_in(&scratch.path("sounds"))).expect("a sound");
+
+    Fuzzer::of_bytes([kept]).each(|bytes| {
+        fs::write(&path, bytes).expect("a scratch file");
+
+        let mut kept = SoundKept::at(&path).expect("a file that is there");
+        let mut read = Vec::new();
+
+        kept.file.read_to_end(&mut read).expect("read");
+
+        assert_eq!(read, bytes[kept.begins_at as usize..]);
+
+        if kept.cut.is_some_and(|cut| cut.begins_after().is_finite()) {
+            Verdict::Taken
+        } else {
+            Verdict::REFUSED
+        }
     });
 }

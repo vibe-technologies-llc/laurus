@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
     sync::{
         Arc,
         mpsc::{Receiver, Sender, channel},
@@ -97,12 +98,12 @@ fn read(voices: &Voices, file: &str, heard_in: HeardIn, tells: impl Fn(Option<Re
 }
 
 impl Recordings {
-    pub fn within(roots: Roots, watcher: &Watcher) -> Self {
+    pub fn within(library: PathBuf, roots: Roots, watcher: &Watcher) -> Self {
         let (says, said) = channel();
         let (eye, written_again) = watcher.eye();
 
         Self {
-            voices: Voices::within(roots, eye.clone()),
+            voices: Voices::within(roots, eye.clone()).kept_in(library),
             heard_in: HeardIn::default(),
             held: BTreeMap::new(),
             known: BTreeMap::new(),

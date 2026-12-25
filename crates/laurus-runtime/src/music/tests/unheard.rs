@@ -1,4 +1,7 @@
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use laurus_scene::Scene;
 use toml::Table;
@@ -35,11 +38,10 @@ impl Served {
     }
 
     fn around(game: Game, files: &[&str], rate: u32) -> Self {
-        let mut music = Unheard::within(Roots::of(
-            Path::new("nowhere/scene.toml"),
-            None,
-            Path::new(""),
-        ));
+        let mut music = Unheard::within(
+            PathBuf::from("nowhere/library"),
+            Roots::of(Path::new("nowhere/scene.toml"), None, Path::new("")),
+        );
 
         let sounds = music.sounds_mut();
 

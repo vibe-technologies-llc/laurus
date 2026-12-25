@@ -72,6 +72,7 @@ pub(crate) struct Speaking {
     pub heard: HeardFrom,
     pub heard_in: Option<Language>,
     pub spoken: Option<Arc<Spoken>>,
+    pub begins_after: f64,
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -326,10 +327,17 @@ impl Subtitled {
 }
 
 impl Beside {
-    fn at(&self, seconds: f64, spoken: Option<&Spoken>) -> Vec<&Cue> {
-        let seconds = match (self.timed_by, spoken) {
-            (TimedBy::TheVoiceOf(language), Some(spoken)) => spoken.as_timed_in(language, seconds),
-            (TimedBy::TheVoiceThatIsHeard, _) | (_, None) => seconds,
+    fn at(&self, speaking: &Speaking) -> Vec<&Cue> {
+        let seconds = match (self.timed_by, speaking.spoken.as_deref()) {
+            (TimedBy::TheVoiceOf(language), Some(spoken)) => {
+                spoken.as_timed_in(language, speaking.seconds) + spoken.begins_after_in(language)
+            }
+
+            (TimedBy::TheVoiceThatIsHeard, Some(spoken)) => {
+                speaking.seconds + spoken.begins_after_in(spoken.heard_in)
+            }
+
+            (_, None) => speaking.seconds + speaking.begins_after,
         };
 
         self.subtitles.at(seconds)
@@ -508,7 +516,7 @@ impl Captions {
 
             said.extend(
                 subtitles
-                    .at(one.seconds, one.spoken.as_deref())
+                    .at(one)
                     .into_iter()
                     .map(|cue| (loudness, Said::from(cue)))
                     .filter(|(_, said)| !said.says.trim().is_empty()),

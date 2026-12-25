@@ -43,6 +43,26 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
   game (`Error::DamagedHeaders`). An unchecked chained stream ends the sound. `Guarded` goes once symphonia refuses these.
 - **A voice that ended by itself is not begun again**, so a broken file is silent and said once.
 
+## What is asked of a sound as it is brought in
+
+`brought.toml` (`asset.md`) may ask that a sound be `mono`, that the quiet at its ends be cut (`silence_under`) and that its end be
+faded into its beginning (`loops_over`), done in that order by `tailored` (`laurus-audio`, `tailoring.rs`).
+
+- **Read twice, never held whole**: the first reading finds how long it is and where it is loud, the second writes. Only the beginning
+  a loop is faded over is held, at most `LONGEST_LOOP` seconds.
+- Mono is the mean of the channels. A few milliseconds of the quiet are left and fade (`SECONDS_LEFT_OF_THE_QUIET`); one all quiet is
+  kept as a hundredth of a second of silence and told.
+- **A loop closes to the sample**: what follows the last frame kept is the first one, faded by square roots, which are the same bits on
+  every machine. A fade is never longer than half the sound, which is shorter by it.
+- **Kept as a wave of 32 bit floats** (`Library::sound`): nothing in the tree writes a smaller form without loss, whole numbers would
+  clip what a decoder and a fade bring over one, and it is sought to the frame. It is as large as sound unpacked, 384 kB a second of
+  stereo at 48 kHz, in an export too.
+- What lies before the wave says what was cut (`SoundCut`). `recorded_at` opens every sound and steps over it (`SoundKept`), so one
+  kept is read and streamed as any other, from the library or a pack.
+- `Voices` is where it is asked for (`Tailor`), on the thread that reads: until it is cooked the sound waits as a slow file does.
+  Lengths are of what was cooked. Subtitles move by what was cut before the sound they are timed by (`begins_after_in`).
+- A voice beside a film is left as it is, or it would leave the picture; so is a film's own sound.
+
 ## Two ears
 
 - **Headphones put each voice through a `Head`** (`head.rs`); speakers get the same panned samples as ever. `Room` knows

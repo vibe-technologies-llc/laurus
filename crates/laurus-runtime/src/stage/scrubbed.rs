@@ -225,6 +225,7 @@ impl Stage {
                 heard: heard(sound.everywhere, sound.decibels),
                 heard_in: self.sounds.heard_in_of(&sound.file),
                 spoken: self.sounds.spoken(&sound.file).cloned(),
+                begins_after: self.sounds.begins_after(&sound.file),
                 file: sound.file,
             });
         }
@@ -237,6 +238,7 @@ impl Stage {
             heard: heard(video.fills_the_screen, video.decibels),
             heard_in: self.films.heard_in_of(&video.file),
             spoken: None,
+            begins_after: 0.0,
         })
     }
 

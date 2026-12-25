@@ -2,6 +2,7 @@ use std::{
     cell::RefCell,
     collections::HashSet,
     env, fs,
+    iter::repeat_n,
     path::PathBuf,
     process,
     sync::atomic::{AtomicUsize, Ordering},
@@ -24,7 +25,7 @@ use crate::{
     roots::Roots,
     sound::{Sound, Sounds},
     speech::engine::in_english,
-    voices::tests::{Folder, a_tone, asked},
+    voices::tests::{Folder, RATE as VOICES_RATE, a_tone, a_wave_of, asked},
     watch::{Eye, Watcher},
 };
 
@@ -110,6 +111,7 @@ fn spoken_by(file: &str, seconds: f64) -> Speaking {
         heard: HeardFrom::Everywhere,
         heard_in: None,
         spoken: None,
+        begins_after: 0.0,
     }
 }
 
@@ -140,7 +142,7 @@ fn subtitles_are_found_beside_their_file_and_said_in_the_language_asked_for() {
     let said = |subtitled: &Subtitled, language: Option<&str>| {
         subtitled
             .in_language(language)
-            .map(|beside| beside.at(0.5, None)[0].plain())
+            .map(|beside| beside.at(&spoken_by("voice.ogg", 0.5))[0].plain())
     };
     let found = |file: &str| {
         let heard = Heard {
@@ -314,6 +316,65 @@ fn subtitles_are_those_of_the_words_and_keep_pace_with_the_voice_that_is_heard()
     assert_eq!(said_at("de", "fr", 0.2), "un");
     assert_eq!(said_at("de", "fr", 0.4), "deux");
     assert_eq!(said_at("en", "fr", 0.4), "one");
+}
+
+#[test]
+fn subtitles_go_with_a_sound_whose_beginning_was_cut() {
+    let quiet_then = |quiet: f64, loud: f64| {
+        let frames = |seconds: f64| (seconds * f64::from(VOICES_RATE)) as usize;
+
+        a_wave_of(
+            repeat_n(0.0, frames(quiet))
+                .chain([0.5_f32, -0.5].into_iter().cycle().take(frames(loud))),
+        )
+    };
+    let folder = Folder::holding([
+        ("line.wav", quiet_then(1.0, 1.0)),
+        ("line.de.wav", quiet_then(2.0, 2.0)),
+        ("alone.wav", quiet_then(1.0, 1.0)),
+        ("line.en.vtt", in_two_halves("quiet", "loud", 2.0)),
+        ("line.de.vtt", in_two_halves("still", "laut", 4.0)),
+        ("alone.vtt", in_two_halves("quiet", "loud", 2.0)),
+        (
+            "brought.toml",
+            b"laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"*.wav\"\nsilence_under = -60\n"
+                .to_vec(),
+        ),
+    ]);
+    let roots = folder.roots();
+
+    let said_at = |file: &str, voice: &'static str, words: &'static str, seconds: f64| {
+        let watcher = Watcher::within(roots.clone());
+        let mut sounds = Sounds::within(roots.clone(), &watcher).kept_in(folder.0.join("library"));
+        let mut captions = Captions::within(roots.clone(), &watcher);
+
+        sounds.is_heard_in(asked(Some(voice)));
+        sounds.bring(&HashSet::from([file.to_owned()]));
+
+        let speaking = [Speaking {
+            heard_in: sounds.heard_in_of(file),
+            spoken: sounds.spoken(file).cloned(),
+            begins_after: sounds.begins_after(file),
+            ..spoken_by(file, seconds)
+        }];
+        let asked = Asked {
+            language: Some(words),
+            ..SAID
+        };
+
+        captions.wait_for_all_of(&speaking);
+        captions.follow((&speaking, &[]), EARS.at, asked, (&Speech::default(), ""));
+
+        (captions.said().join(" "), sounds.lasts_of(file))
+    };
+
+    let (says, lasts) = said_at("alone.wav", "en", "en", 0.1);
+
+    assert_eq!(says, "loud");
+    assert!((lasts.expect("a length") - 1.005).abs() < 1e-3);
+    assert_eq!(said_at("line.wav", "en", "en", 0.1).0, "loud");
+    assert_eq!(said_at("line.wav", "de", "de", 0.1).0, "laut");
+    assert_eq!(said_at("line.wav", "de", "en", 0.1).0, "loud");
 }
 
 #[test]

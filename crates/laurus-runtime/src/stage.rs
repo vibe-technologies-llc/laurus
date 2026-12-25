@@ -1004,7 +1004,7 @@ impl Stage {
 
         let screen = Screen::new(gpu, roots.clone(), &watcher).showing_the_saves_in(saves.folder());
         let mut scripts = ScriptFiles::within(roots.clone(), &watcher);
-        let mut sounds = Sounds::within(roots.clone(), &watcher);
+        let mut sounds = Sounds::within(roots.clone(), &watcher).kept_in(folders.library.clone());
 
         let edited = match opened_to {
             OpenedTo::Play => {
@@ -1044,7 +1044,11 @@ impl Stage {
                     owed: Owed::default(),
                     written_again: BTreeSet::new(),
                     scrubbed: Scrubbed::default(),
-                    recordings: Recordings::within(roots.clone(), &watcher),
+                    recordings: Recordings::within(
+                        folders.library.clone(),
+                        roots.clone(),
+                        &watcher,
+                    ),
                 })
             }
         };

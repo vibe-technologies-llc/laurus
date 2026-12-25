@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::{self, Write as _},
+    io::{self, Read as _, Seek as _, SeekFrom, Write as _},
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -16,6 +16,7 @@ const BYTES_OF_A_DIGEST: usize = 32;
 pub const UNFINISHED: &str = ".part";
 pub const BYTES_OF_A_HEADER: usize = MAGIC.len() + 4 + 4 + 8 + BYTES_OF_A_DIGEST;
 const MOST_BYTES: u64 = 8 << 30;
+const BYTES_HASHED_AT_ONCE: usize = 128 << 10;
 
 pub type Step = fn(Vec<u8>) -> Result<Vec<u8>>;
 
@@ -27,16 +28,18 @@ pub enum Kind {
     Portrait,
     Panorama,
     Worked,
+    Sound,
 }
 
 impl Kind {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Texture,
         Self::Model,
         Self::Pack,
         Self::Portrait,
         Self::Panorama,
         Self::Worked,
+        Self::Sound,
     ];
 
     const fn tag(self) -> [u8; 4] {
@@ -47,6 +50,7 @@ impl Kind {
             Self::Portrait => *b"PORT",
             Self::Panorama => *b"PANO",
             Self::Worked => *b"WORK",
+            Self::Sound => *b"SOND",
         }
     }
 }
@@ -223,6 +227,42 @@ pub fn write_stored_parts(
     let header = header_of_parts(kind, steps, payload);
 
     write_whole(path, &[&[&header[..]], payload].concat())
+}
+
+pub fn write_stored_later(
+    file: &mut File,
+    kind: Kind,
+    steps: &[Step],
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
+    file.write_all(&[0; BYTES_OF_A_HEADER])?;
+    write(file)?;
+    file.seek(SeekFrom::Start(BYTES_OF_A_HEADER as u64))?;
+
+    let mut hasher = blake3::Hasher::new();
+    let mut read = vec![0; BYTES_HASHED_AT_ONCE];
+    let mut bytes = 0;
+
+    loop {
+        let more = file.read(&mut read)?;
+
+        if more == 0 {
+            break;
+        }
+
+        hasher.update(&read[..more]);
+        bytes += more as u64;
+    }
+
+    let header = Header {
+        kind,
+        version: version_after(steps),
+        bytes,
+        digest: *hasher.finalize().as_bytes(),
+    };
+
+    file.seek(SeekFrom::Start(0))?;
+    file.write_all(&header.written())
 }
 
 pub fn version_after(steps: &[Step]) -> u32 {

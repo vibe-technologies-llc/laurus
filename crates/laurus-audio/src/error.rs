@@ -27,6 +27,15 @@ pub enum Error {
     AtNoSuchRate { rate: u32 },
     #[error("the sound is longer than {minutes} minutes")]
     TooLong { minutes: u32 },
+    #[error("the sound is longer than can be kept once something is done to it")]
+    TooLongToKeep,
+    #[error("the sound could not be kept")]
+    Keeping {
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("the file was written again while the sound was read")]
+    ChangedMeanwhile,
     #[error("the layer is at {rate} Hz, where those it goes in step with are at {of_the_others}")]
     OutOfStep { rate: u32, of_the_others: u32 },
     #[error("there are more than {most} layers")]

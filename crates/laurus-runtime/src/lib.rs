@@ -209,6 +209,7 @@ mod subtitles;
 #[cfg(target_os = "linux")]
 mod systems;
 mod tables;
+mod tailored;
 #[cfg(target_os = "linux")]
 mod telling;
 mod terrains;
