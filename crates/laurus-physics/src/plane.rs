@@ -18,6 +18,7 @@ use crate::{
     apart::KeptApart,
     form::{pose, vector},
     physics::{Physics, pose_of, turn_of, wide},
+    surfaces::Hooked,
 };
 
 pub const WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE: f64 = 9.81;
@@ -182,7 +183,8 @@ impl Physics {
         self.holds_what_is_heavy_on_what_is_light();
 
         if self.plane.is_none() {
-            self.world.step_with_events(kept_apart, heard);
+            self.world
+                .step_with_events(&Hooked::of(kept_apart, &self.surfaces), heard);
             self.lets_pieces_that_only_rock_sleep();
 
             return;
@@ -197,7 +199,8 @@ impl Physics {
             .collect();
 
         self.lie_as_deep_as_they_did(&lie_at);
-        self.world.step_with_events(kept_apart, heard);
+        self.world
+            .step_with_events(&Hooked::of(kept_apart, &self.surfaces), heard);
         self.lie_as_deep_as_they_did(&lie_at);
         self.takes_what_balances_where_it_is_met();
         self.lets_pieces_that_only_rock_sleep();

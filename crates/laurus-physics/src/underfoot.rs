@@ -10,7 +10,7 @@ use rapier3d_f64::{
 use crate::{
     form::vector,
     parts::Walker,
-    physics::{Embodied, Met, Physics, near, owner, stuff_of},
+    physics::{Embodied, Met, Physics, near, owner},
     plane::Plane,
     sounds::Sounds,
 };
@@ -77,5 +77,7 @@ pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) ->
 
     let of = physics.world.colliders.get(handle)?.user_data;
 
-    faces_up_enough(owner(of)?, from, &hit, stuff_of(of))
+    let at = from + DVec3::NEG_Y * hit.time_of_impact;
+
+    faces_up_enough(owner(of)?, from, &hit, physics.stuff_at(of, at))
 }

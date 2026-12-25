@@ -63,7 +63,8 @@ paths:
 - `sinks` makes a bed that never rises the way it runs. With a `river` it is a river in its bed (`water.md`).
 - A `ground` beside it is its cover, over all others, counting in `MOST_LAID_OVER`; same covers are shared, and what
   does not fit is said.
-- **A `ground`'s `kind`** (`navigation.md`, thickest cover) is kept beside `Covers`, so renaming recooks nothing.
+- **A `ground`'s `kind`** (`navigation.md`), `friction`, `bounce` and `sounds_like` (*Ground that grips* in `physics.md`)
+  are kept beside `Covers`, by the thickest cover, so changing them recooks nothing. Ground with no device lays them too.
 - A solid terrain with a neighbour, road or hole is felt as `LaidForm` (`physics.md`).
 
 ## Holes

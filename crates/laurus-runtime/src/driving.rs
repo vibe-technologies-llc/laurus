@@ -11,7 +11,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_input::{Context, Input, Player, Reads, Source};
 use laurus_physics::{
     Boat, Driving, Flattened, Hands, Physics, Plane, Rolling, Rudder, Screw, Seating, Vehicle,
-    Walker, Wheel, is_driven, turned_as_seen, wheels_of,
+    Walker, Wheel, is_driven, stuff_met, turned_as_seen, wheels_of,
 };
 use laurus_platform::{Key, PadButton, Rumble, Side};
 use laurus_scene::{Between, Clock, Part, Place, Standing, View, truly_standing};
@@ -52,6 +52,7 @@ const EACH_WHEEL: Gives = Gives::Table(&[
     ("load", Gives::OrNothing(&Gives::Number)),
     ("slides_along", Gives::OrNothing(&Gives::Number)),
     ("slides_across", Gives::OrNothing(&Gives::Number)),
+    ("made_of", Gives::OrNothing(&Gives::Text)),
 ]);
 const CAR: (&str, Takes) = ("car", Takes::Entity);
 const BOAT: (&str, Takes) = ("boat", Takes::Entity);
@@ -596,7 +597,12 @@ fn said_of_a_wheel(world: &World, wheel: Entity, rolling: Rolling, is_flat: bool
             .stands_on
             .filter(|ground| world.get_entity(*ground).is_ok());
 
+        let made_of = ground
+            .and_then(|ground| stuff_met(world, ground, rolling.met_at))
+            .map(|sounds| ("made_of", Said::Text(sounds.name().to_owned())));
+
         said.extend(ground.map(|ground| ("on", Said::Entity(ground))));
+        said.extend(made_of);
         said.extend([
             ("at", Said::Vector(at)),
             ("load", Said::Number(rolling.load)),
@@ -782,7 +788,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[CAR],
         gives: Gives::List(&EACH_WHEEL),
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Each wheel of a vehicle, front to back and left to right: the wheel and whether it touches, and of one that does what it stands on, where, the newtons it carries, and how fast it slides along, forward of its rolling, and across, to the right, in metres a second.",
+        says: "Each wheel of a vehicle, front to back and left to right: the wheel and whether it touches, and of one that does what it stands on and what that sounds like, where, the newtons it carries, and how fast it slides along, forward of its rolling, and across, to the right, in metres a second.",
         example: "for wheel in wheels(find(\"car\")) {\n    if wheel.touches && wheel.slides_across.abs() > 2.0 {\n        print(wheel.load);\n    }\n}",
         does: wheels,
     },

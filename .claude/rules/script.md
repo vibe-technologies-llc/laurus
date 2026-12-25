@@ -22,7 +22,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   others are called on all (`scripts_answer_each`). A hook with the wrong arity is an error, not silence, as rhai finds by name
   and arity.
 - **`touches` is written `(other)` or `(other, blow)`** (`Hook::shapes`); with both, the fuller alone is called. `blow` is a table of
-  `at`, `facing` (out of `other` toward `me`), `speed` and `push`, each left out where there is none: a sensor says `at` alone.
+  `at`, `made_of` (what `other` sounds like there), `facing` (out of `other` toward `me`), `speed` and `push`, each left out where
+  there is none: a sensor says `at` and `made_of` alone.
   Blows are worked out while a script that takes them runs (`scripts_ask_what_blows_are_like`; `physics.md`, *What a blow was
   like*). In a flat scene `at` lies at the depth of `me`.
 - **`touching(entity)` is what touches it as the last step left it**, by id, then the id-less; past `MOST_IN_A_LIST` it is refused.

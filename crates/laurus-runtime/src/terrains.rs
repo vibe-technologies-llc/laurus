@@ -19,7 +19,7 @@ use laurus_asset::{
     Covering, Ground, Heights, Library, MOST_LAID_OVER, Side, Sides, TileId, Wanted,
 };
 use laurus_core::span;
-use laurus_physics::{Cast, Forms, LaidForm, Solid};
+use laurus_physics::{Cast, Forms, LaidForm, Solid, Sounds, Surface, Surfaced};
 use laurus_render::{MeshId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{EvenAtRest, Ground as Cover, Id, Road, Standing, Terrain};
 
@@ -27,7 +27,7 @@ pub use crate::terrains::bringing::{Shaped, pictures_of};
 use crate::{
     error::{Error, Result},
     hands::{IN_ITS_TIME, SOON},
-    navigation::Covers,
+    navigation::{Covers, Land},
     regions::Afar,
     roots::Roots,
     terrains::{
@@ -104,6 +104,41 @@ struct Felt {
     holes: Option<Arc<Heights>>,
 }
 
+#[derive(Clone)]
+struct Underfoot {
+    kinds: Arc<[String]>,
+    surfaces: Arc<[Surface]>,
+}
+
+impl Underfoot {
+    fn taken_out_of(covers: &mut [Cover]) -> Self {
+        let kinds = covers
+            .iter_mut()
+            .map(|cover| mem::take(&mut cover.kind).trim().to_owned())
+            .collect();
+        let surfaces = covers
+            .iter_mut()
+            .map(|cover| Surface {
+                friction: cover.friction.take(),
+                bounce: cover.bounce.take(),
+                sounds: cover.sounds_like.take().map(|name| Sounds::named(&name)),
+            })
+            .collect();
+
+        Self { kinds, surfaces }
+    }
+
+    fn says_kinds(&self) -> bool {
+        self.kinds.iter().any(|kind| !kind.is_empty())
+    }
+
+    fn says_surfaces(&self) -> bool {
+        self.surfaces
+            .iter()
+            .any(|surface| *surface != Surface::default())
+    }
+}
+
 struct Coming {
     thread: JoinHandle<Result<Brought>>,
     need: Waited,
@@ -126,7 +161,8 @@ pub struct Terrains {
     since_shaped: Duration,
     forms: BTreeMap<String, u32>,
     lacks_a_form: bool,
-    kinds: BTreeMap<Entity, Arc<[String]>>,
+    underfoot: BTreeMap<Entity, Underfoot>,
+    surfaced: BTreeMap<Entity, Standing>,
     written: BTreeMap<String, u32>,
     missing: BTreeSet<String>,
     coming: Option<Coming>,
@@ -207,13 +243,6 @@ fn covers_of(entities: &Entities, terrain: Entity) -> Vec<Cover> {
     }
 
     covers.into_iter().map(|(cover, _)| cover.clone()).collect()
-}
-
-fn kinds_taken_out(covers: &mut [Cover]) -> Arc<[String]> {
-    covers
-        .iter_mut()
-        .map(|cover| mem::take(&mut cover.kind).trim().to_owned())
-        .collect()
 }
 
 fn taken_in(tiles: Tiles, world: &mut World) -> laurus_render::Result<Vec<(TileId, Tiled)>> {
@@ -545,7 +574,8 @@ impl Terrains {
             since_shaped: CALM_AFTER_A_STROKE,
             forms: BTreeMap::new(),
             lacks_a_form: false,
-            kinds: BTreeMap::new(),
+            underfoot: BTreeMap::new(),
+            surfaced: BTreeMap::new(),
             written: BTreeMap::new(),
             missing: BTreeSet::new(),
             coming: None,
@@ -679,8 +709,10 @@ impl Terrains {
             })
             .collect();
 
-        self.kinds
-            .retain(|entity, _| terrains.iter().any(|(terrain, ..)| terrain == entity));
+        let stands = |entity: &Entity| terrains.iter().any(|(terrain, ..)| terrain == entity);
+
+        self.underfoot.retain(|entity, _| stands(entity));
+        self.surfaced.retain(|entity, _| stands(entity));
 
         if terrains.is_empty() {
             return Vec::new();
@@ -731,7 +763,8 @@ impl Terrains {
             }
 
             lies.roads = roads.into();
-            self.kinds.insert(*entity, kinds_taken_out(&mut covers));
+            self.underfoot
+                .insert(*entity, Underfoot::taken_out_of(&mut covers));
 
             let mut asked = Asked {
                 covers,
@@ -866,7 +899,7 @@ impl Terrains {
         self.lacks_a_form = false;
         self.sends_for_a_form(&asked);
         self.sends_for_what_is_laid_otherwise(&asked, entities);
-        self.says_what_kinds_cover_it(entities);
+        self.says_what_lies_underfoot(entities);
 
         let mut needs = Vec::new();
 
@@ -1016,7 +1049,7 @@ impl Terrains {
                 let is_as_its_file = is_alone
                     && asked.lies.roads.is_empty()
                     && asked.terrain.holes.is_empty()
-                    && !self.has_kinds(*entity);
+                    && !self.says_underfoot(*entity);
 
                 self.lacks_a_form |= !(is_given_up || is_as_its_file);
 
@@ -1064,30 +1097,58 @@ impl Terrains {
         }
     }
 
-    fn has_kinds(&self, terrain: Entity) -> bool {
-        self.kinds
+    fn says_underfoot(&self, terrain: Entity) -> bool {
+        self.underfoot
             .get(&terrain)
-            .is_some_and(|kinds| kinds.iter().any(|kind| !kind.is_empty()))
+            .is_some_and(|underfoot| underfoot.says_kinds() || underfoot.says_surfaces())
     }
 
-    fn says_what_kinds_cover_it(&self, entities: &mut Entities) {
-        for (terrain, kinds) in &self.kinds {
+    fn says_what_lies_underfoot(&mut self, entities: &mut Entities) {
+        for (terrain, underfoot) in &self.underfoot {
+            let standing = entities
+                .get::<Standing>(*terrain)
+                .copied()
+                .unwrap_or_default();
             let Ok(mut entity) = entities.get_entity_mut(*terrain) else {
                 continue;
             };
 
-            if !self.has_kinds(*terrain) {
+            if !underfoot.says_surfaces() {
+                entity.remove::<Surfaced>();
+                self.surfaced.remove(terrain);
+            }
+
+            if !underfoot.says_kinds() && !underfoot.says_surfaces() {
                 entity.remove::<Covers>();
 
                 continue;
             }
 
             let state = self.held.get(terrain).and_then(Held::latest);
-            let now =
-                state.and_then(|state| Covers::now(entity.get::<Covers>(), &state.ground, kinds));
+            let now = state.and_then(|state| {
+                Covers::now(
+                    entity.get::<Covers>(),
+                    &state.ground,
+                    &underfoot.kinds,
+                    &underfoot.surfaces,
+                )
+            });
+            let is_covered_anew = now.is_some();
 
             if let Some(now) = now {
                 entity.insert(now);
+            }
+
+            if underfoot.says_surfaces()
+                && (is_covered_anew
+                    || !entity.contains::<Surfaced>()
+                    || self.surfaced.get(terrain) != Some(&standing))
+                && let Some(covers) = entity.get::<Covers>()
+            {
+                let land = Land::of(covers, &standing);
+
+                entity.insert(Surfaced(Arc::new(land)));
+                self.surfaced.insert(*terrain, standing);
             }
         }
     }
@@ -1293,6 +1354,8 @@ impl Terrains {
             self.sends_for_what_is_laid_otherwise(&asked, entities);
 
             let Some(Coming { thread, need }) = self.forming.take() else {
+                self.says_what_lies_underfoot(entities);
+
                 return;
             };
 

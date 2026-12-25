@@ -622,6 +622,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
     let reaches = Aabb::from_half_extents(vector(middle), vector(DVec3::splat(reach)));
     let entities: Vec<Entity> = train.iter().map(|one| one.entity).collect();
 
+    aside.physics.surfaces = physics.surfaces.clone();
     aside.holds_what_stands_within(physics, reaches, &entities);
     aside.physics.world.detect_collisions(&kept_apart, &());
 

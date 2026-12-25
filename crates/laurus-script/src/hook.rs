@@ -146,7 +146,7 @@ impl Hook {
             }
 
             Self::Touches => {
-                "Called when a solid of the entity begins to touch another's; one that also takes blow is handed a table of at, where they met, facing, the way out of other toward the entity, speed, the metres a second at which they came together along it, and push, the newton seconds between them, each left out where there is none: what only passes through a solid that lets through has at alone."
+                "Called when a solid of the entity begins to touch another's; one that also takes blow is handed a table of at, where they met, made_of, what other sounds like there, facing, the way out of other toward the entity, speed, the metres a second at which they came together along it, and push, the newton seconds between them, each left out where there is none: what only passes through a solid that lets through has at and made_of alone."
             }
 
             Self::LetsGo => "Called when a solid of the entity stops touching another's.",

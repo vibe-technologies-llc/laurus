@@ -22,7 +22,7 @@ use crate::{
     physics::{
         Embodied, IS_A_PIECE, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics,
         cubic_metres_of, cubic_metres_within, is_a_platform, is_made_as_dense_as, legs_of_one,
-        owned_by, pushes_aside, solid_of, thinned_to, volume_of,
+        owned_by, owner, pushes_aside, solid_of, thinned_to, volume_of,
     },
     plane::Plane,
     seen::{Balance, TurnedOut, all_as_seen},
@@ -713,7 +713,8 @@ impl Sorting<'_, '_, '_> {
         let is_a_ladder = serves == Serves::Ladder;
         let tells = (body.is_some() || lets_through) && (!is_a_ladder || lets_through);
 
-        let hooks = if is_a_platform(of) || self.physics.plane.is_some() {
+        let is_surfaced = owner(of).is_some_and(|entity| self.physics.says_how_it_grips(entity));
+        let hooks = if is_a_platform(of) || self.physics.plane.is_some() || is_surfaced {
             hooks | ActiveHooks::MODIFY_SOLVER_CONTACTS
         } else {
             hooks

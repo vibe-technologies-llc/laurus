@@ -488,7 +488,9 @@ fn a_terrain(is_track: impl Fn(u32, u32) -> bool + Sync) -> Arc<Ground> {
 fn covers(before: Option<&Covers>, ground: &Arc<Ground>) -> Covers {
     let kinds = ["meadow", "track"].map(str::to_owned).into();
 
-    Covers::now(before, ground, &kinds).expect("other covers")
+    let surfaces = Arc::default();
+
+    Covers::now(before, ground, &kinds, &surfaces).expect("other covers")
 }
 
 fn laid(game: &Game) -> BTreeMap<TileAt, (Option<u64>, Tile)> {

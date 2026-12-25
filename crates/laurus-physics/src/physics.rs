@@ -43,6 +43,7 @@ use crate::{
     sleeping_on::Waking,
     soft::{MOST_NODES_OF_ALL_SOFT_ONES, Softened, SoftlyTouched},
     sounds::Sounds,
+    surfaces::Surfaces,
     swung::Swung,
     thickets::{Line, Thickets},
     tiled::{
@@ -64,6 +65,7 @@ const LETS_BY: u128 = ARE_LEGS << 1;
 pub const IS_A_PIECE: u128 = LETS_BY << 1;
 pub const IS_STREWN: u128 = IS_A_PIECE << 1;
 pub const IS_SOFT: u128 = IS_STREWN << 1;
+pub const IS_A_SOLID: u128 = IS_SOFT << 1;
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -107,6 +109,7 @@ struct Swept<'a> {
 #[derive(Resource)]
 pub struct Physics {
     pub(crate) world: PhysicsWorld,
+    pub(crate) surfaces: Surfaces,
     pub(crate) layers: Layers,
     pub(crate) thickets: Thickets,
     pub(crate) tiled: EntityHashMap<Tiled>,
@@ -141,6 +144,7 @@ impl Default for Physics {
 
         Self {
             world,
+            surfaces: Surfaces::default(),
             layers: Layers::default(),
             thickets: Thickets::default(),
             tiled: EntityHashMap::default(),
@@ -269,6 +273,7 @@ pub fn sounding_as(entity: Entity, sounds: Sounds) -> u128 {
 
 pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
     sounding_as(entity, Sounds::named(&solid.sounds_like))
+        | IS_A_SOLID
         | if solid.is_climbed { IS_CLIMBED } else { 0 }
         | if solid.is_a_platform {
             IS_A_PLATFORM
@@ -739,13 +744,14 @@ impl Physics {
 
     fn met(&self, (handle, hit): (ColliderHandle, ShapeCastHit)) -> Option<Met> {
         let of = self.world.colliders.get(handle)?.user_data;
+        let at = wide(hit.witness1);
 
         Some(Met {
             entity: owner(of)?,
-            at: wide(hit.witness1),
+            at,
             facing: near(hit.normal1),
             distance: hit.time_of_impact,
-            made_of: stuff_of(of),
+            made_of: self.stuff_at(of, at),
         })
     }
 
@@ -1059,12 +1065,14 @@ impl Physics {
             .and_then(|(handle, hit)| {
                 let of = self.world.colliders.get(handle)?.user_data;
 
+                let at = from + toward * hit.time_of_impact;
+
                 Some(Met {
                     entity: owner(of)?,
-                    at: from + toward * hit.time_of_impact,
+                    at,
                     facing: near(hit.normal),
                     distance: hit.time_of_impact,
-                    made_of: stuff_of(of),
+                    made_of: self.stuff_at(of, at),
                 })
             });
         let line = Line {
@@ -1097,12 +1105,14 @@ impl Physics {
         let solids = queries
             .intersect_ray(ray, farthest, true)
             .filter_map(|(_, solid, hit)| {
+                let at = from + toward * hit.time_of_impact;
+
                 Some(Met {
                     entity: owner(solid.user_data)?,
-                    at: from + toward * hit.time_of_impact,
+                    at,
                     facing: near(hit.normal),
                     distance: hit.time_of_impact,
-                    made_of: stuff_of(solid.user_data),
+                    made_of: self.stuff_at(solid.user_data, at),
                 })
             });
         let grown = self
@@ -1187,16 +1197,20 @@ impl Physics {
             };
 
             gone += hit.time_of_impact;
+
+            let at = from + toward * gone;
+            let made_of = self.stuff_at(solid.user_data, at);
+
             crossed.push((
                 handle,
                 Met {
                     entity,
-                    at: from + toward * gone,
+                    at,
                     facing: near(hit.normal),
                     distance: gone,
-                    made_of: stuff_of(solid.user_data),
+                    made_of,
                 },
-                stuff_of(solid.user_data).unwrap_or_default(),
+                made_of.unwrap_or_default(),
             ));
             gone += PAST_A_CROSSING;
         }

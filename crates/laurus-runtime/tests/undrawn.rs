@@ -2,7 +2,7 @@ use std::{fs, path::Path, time::Duration};
 
 use glam::{DVec3, Vec3};
 use laurus_asset::{Block, Heights};
-use laurus_physics::{Past, Physics};
+use laurus_physics::{Past, Physics, Sounds};
 use laurus_runtime::{Error, Game, Plant, Result, Scenario, block_into, plant_into};
 use laurus_scene::{Id, Known, Standing};
 
@@ -220,4 +220,79 @@ fn a_flat_scene_whose_tiles_break_says_that_it_wants_a_device() {
         matches!(&refused, Err(Error::CutOnADevice { id }) if id.as_str() == "crate"),
         "{refused:?}"
     );
+}
+
+const COVERED: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.field]
+terrain = { heights = "level.png", across = 64.0, rises = 10.0 }
+solid = { shape = "mesh" }
+
+[entities.rock]
+parent = "field"
+ground = {}
+
+[entities.ice]
+parent = "field"
+ground = { over = 1, painted = "ahead.png", friction = 0.0, bounce = 1.0, sounds_like = "glass" }
+
+[entities.ball-on-rock]
+place.at = [-10.0, 4.0, 0.0]
+solid = { shape = "ball" }
+body = {}
+
+[entities.ball-on-ice]
+place.at = [10.0, 4.0, 0.0]
+solid = { shape = "ball" }
+body = {}
+"#;
+
+#[test]
+fn what_covers_a_terrain_thickest_is_what_is_bounced_off_and_heard_with_no_device_at_all() {
+    let scratch = Scratch::with_a_scene();
+    let level = Heights::made(SAMPLES, SAMPLES, |_, _| 0.0);
+    let ahead = Heights::made(SAMPLES, SAMPLES, |x, _| {
+        f32::from(u8::from(x > SAMPLES / 2))
+    });
+
+    fs::write(scratch.path("covered.toml"), COVERED).expect("a file");
+    fs::write(scratch.path("level.png"), level.as_png()).expect("a picture");
+    fs::write(scratch.path("ahead.png"), ahead.as_png()).expect("a picture");
+
+    let mut scenario = opened(&scratch, "covered.toml").expect("a scene");
+    let mut highest = [0.0_f64; 2];
+    let mut has_struck = [false; 2];
+
+    for _ in 0..STEPS_OF_A_WHILE {
+        passes(&mut scenario, 1);
+
+        for (nth, id) in ["ball-on-rock", "ball-on-ice"].into_iter().enumerate() {
+            let now = stands(&scenario, id).y;
+
+            has_struck[nth] |= now < 0.6;
+
+            if has_struck[nth] {
+                highest[nth] = highest[nth].max(now);
+            }
+        }
+    }
+
+    let physics = scenario.game.world.resource::<Physics>();
+    let heard = [-20.0, 20.0].map(|across| {
+        physics
+            .ray(
+                DVec3::new(across, 5.0, 5.0),
+                Vec3::NEG_Y,
+                10.0,
+                Past::default(),
+            )
+            .and_then(|met| met.made_of)
+    });
+    let [dull, lively] = highest;
+
+    assert_eq!(has_struck, [true; 2]);
+    assert!(dull < 0.7 && lively > 1.0, "{dull} {lively}");
+    assert_eq!(heard, [Some(Sounds::Stone), Some(Sounds::Glass)]);
 }

@@ -26,7 +26,7 @@ pub(crate) use self::{
 pub use self::{
     agents::{Headings, Navigates, agents_go},
     crossings::Crossing,
-    footings::{Covers, Footing, Footings, OUTLINE, corner_of_its_place, laid_in_its_place},
+    footings::{Covers, Footing, Footings, Land, OUTLINE, corner_of_its_place, laid_in_its_place},
     promised::Promised,
     resting::{RestingRopes, ropes_at_rest_are_known},
     shown::{

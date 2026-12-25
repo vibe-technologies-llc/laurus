@@ -8,6 +8,7 @@ use crate::{
     value::Kind,
 };
 
+pub const STUFFS: [&str; 7] = ["stone", "wood", "glass", "cloth", "metal", "earth", "water"];
 const WHOLE_TURNS: Kind = Kind::number(-360.0, 360.0, "°");
 const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
 const TIMES: Kind = Kind::number(0.0, 1e12, "×");
@@ -224,6 +225,9 @@ crate::part! {
         highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The highest height it lies at, in metres; nothing sets no most.";
         painted: String = String::new(), Kind::Text, "A picture that says where it lies, white where it does and black where it does not.";
         kind: String = String::new(), Kind::Text, "What kind of ground it is where it lies thickest, as walkers name it in what they say it costs: road, mud, lawn.";
+        friction: Option<f32> = None, Kind::number(0.0, 100.0, ""), "How well it grips what slides or rolls over it where it lies thickest; 0 is ice, and nothing keeps what the terrain's solid says.";
+        bounce: Option<f32> = None, Kind::number(0.0, 1.0, ""), "How much of a fall it gives back where it lies thickest, from 0 to 1; nothing keeps what the terrain's solid says.";
+        sounds_like: Option<String> = None, Kind::OneOf(&STUFFS), "What it is made of to sound where it lies thickest: stone, wood, glass, cloth, metal, earth or water; nothing keeps what the terrain's solid says.";
     },
     shown: {
         "" [
@@ -247,8 +251,11 @@ crate::part! {
             highest as "Most height",
             painted as "Mask",
         ]
-        "To walk on" [
+        "Underfoot" [
             kind as "Kind of ground",
+            friction in 0.0 .. 2.0,
+            bounce,
+            sounds_like as "Sounds like",
         ]
     }
 }

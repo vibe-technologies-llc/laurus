@@ -145,8 +145,8 @@ faded into its beginning (`loops_over`), done in that order by `tailored` (`laur
   fiftieth of size and at most 0.1 m (`barrier_of`, `models/heard.rs`). Cut pictures, light-through leaves and skinned or
   jointed models are left out as foliage, nets and people. Triangles, not a box or hull, so a house's doorway stays open.
   Over `MOST_TRIANGLES` it is taken coarser; built where the model is read, never on a frame.
-- **A script's ray says the same stuff the ear takes a shape for** (`made_of`, `stuff_of`): a `solid`'s `sounds_like`, a
-  limb as cloth, a walker as nothing said, which the ear takes for stone. A ray never meets a model that has no `solid`.
+- **A script's ray says the same stuff the ear takes a shape for** (`made_of`, `stuff_at`): a `solid`'s `sounds_like`, a
+  terrain's cover's where it says one, a limb as cloth, a walker as nothing said, which the ear takes for stone. A ray never meets a model that has no `solid`.
 - **A model's stuff is guessed per triangle from its materials** (`Material::made_of`, `asset.md`): glass, wood, cloth or
   metal where the file says, else stone. Each stuff of one model is crossed once, up to `MOST_FACES_MET`.
 - **What a clip moves stops a sound where it now is**, per joint (`Rig::what_each_swings_with`, `Leaf`, at most

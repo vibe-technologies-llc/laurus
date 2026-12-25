@@ -29,7 +29,8 @@ paths:
   `hull` or `mesh` of its `model`, `tilemap` or flat `shape`. `lets_through` stops nothing and only tells who is in it.
 - A solid without a body stands still. A `body` is `loose` or `led`. **Solids below a body are one with it** (nearest ancestor).
 - **A loose body is never a `mesh`** (no inside); warned and given no shape. `kilograms` wins over `density`.
-- `sounds_like` (`Sounds`) is packed into the collider, so `Hearing` needs no world.
+- `sounds_like` (`Sounds`) is packed into the collider, so `Hearing` needs no world. A terrain's covers say otherwise by the
+  place (*Ground that grips*).
 - **`Barriers` stops sound where there is no solid**: a model's triangles shared per model (`Forms::barrier_of`), joint-moved
   parts as a `Leaf` (`Barriers::hangs`). No body, walk or script ray asks it. `Hearing` takes it as `Drawn` or `by_the_solids`
   (`sound.md`).
@@ -63,6 +64,22 @@ A loose `body` may be `kept_from_moving` along, and `kept_from_turning` about, a
 
 `solid` and `walker` have a `layer` and `passes`. **Two meet unless either passes the other**, so the exception is said once.
 Contacts, walk, fluids and `lets_through` heed it. 31 names (`Layers`); more are warned and ignored.
+
+## Ground that grips
+
+A `ground` cover says `friction`, `bounce` and `sounds_like`; what it leaves unsaid is the terrain's `solid`'s. The cover that
+shows most at a place decides (`Land::cover_at`, what gives it its `kind`), so holes and terrains beside one another are alike.
+
+- **The seam is `Surfacing`**, asked by place and held in `Physics` by entity: the runtime inserts `Surfaced` on a terrain whose
+  covers say any of the three, and takes it off when none does. A copy made aside for foretelling shares it.
+- **Contacts ask by a solver hook** (`Hooked`), once a manifold, at the middle of its points, and combine with the other solid
+  as two solids do. Only a terrain that says `friction` or `bounce` gets the hook: rapier recycles no contact of a hooked pair,
+  so ground saying nothing goes to the bit as before.
+- **A wheel holds by `grip` times what it stands on over the friction of a solid saying nothing** (0.7), from any collider of a
+  `solid` (`IS_A_SOLID`); legs, limbs and soft ones count as 1. Scripts read `made_of` of a wheel and of a blow (`stuff_met`).
+- A walk heeds no friction. **Cloth and soft bodies solve their own contacts and meet the terrain's own friction.**
+- A look-up costs 0.8 µs; losing recycling and asking takes a step of 400 crates on a hooked floor from 1.25 to 1.43 ms,
+  before the look-ups.
 
 ## What can be asked
 

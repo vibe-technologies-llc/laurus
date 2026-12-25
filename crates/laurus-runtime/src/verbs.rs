@@ -10,7 +10,7 @@ use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
     Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Soft, Solid, Touches, Walker, Walking,
-    carries, measure_of, shove, touching, would_meet,
+    carries, measure_of, shove, stuff_met, touching, would_meet,
 };
 use laurus_platform::Rumble;
 use laurus_scene::{Id, Part, Place, Standing, Value, truly_standing};
@@ -1125,7 +1125,7 @@ pub fn scripts_ask_what_blows_are_like(world: &mut World) {
     world.resource_mut::<Physics>().tells_impacts(asks);
 }
 
-fn said_of_a_blow(world: &World, me: Entity, impact: Impact) -> Said {
+fn said_of_a_blow(world: &World, [me, other]: [Entity; 2], impact: Impact) -> Said {
     let is_flat = world.resource::<Physics>().plane().is_some();
     let depth = is_flat.then(|| {
         truly_standing(
@@ -1151,10 +1151,16 @@ fn said_of_a_blow(world: &World, me: Entity, impact: Impact) -> Said {
         .and_then(|knock| knock.push())
         .map(|push| ("push", Said::Number(push)));
 
+    let made_of = impact
+        .at
+        .and_then(|at| stuff_met(world, other, at))
+        .map(|sounds| ("made_of", Said::Text(sounds.name().to_owned())));
+
     Said::Table(
         at.into_iter()
             .chain(knock.into_iter().flatten())
             .chain(push)
+            .chain(made_of)
             .map(|(name, said)| (name.to_owned(), said))
             .collect(),
     )
@@ -1182,7 +1188,7 @@ pub fn scripts_feel_what_touches(world: &mut World) {
             let mut with = vec![Said::Entity(other)];
 
             if script_hears_all_of(world, me, Hook::Touches) {
-                with.push(said_of_a_blow(world, me, impact));
+                with.push(said_of_a_blow(world, [me, other], impact));
             }
 
             (me, with)

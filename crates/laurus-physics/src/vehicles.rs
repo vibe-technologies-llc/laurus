@@ -293,6 +293,7 @@ pub(crate) struct Touch {
     pub(crate) at: DVec3,
     facing: DVec3,
     ground: Option<RigidBodyHandle>,
+    holds: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -401,6 +402,10 @@ fn driven_spins(hubs: &[Hub], speed: f64) -> Option<[f64; 2]> {
     })
 }
 
+fn grips_as(wheel: &Wheel, felt: &Felt) -> f64 {
+    f64::from(wheel.grip) * felt.touch.map_or(1.0, |touch| touch.holds)
+}
+
 fn against_rolling(hubs: &[Hub], felt: &mut [Felt], stiffness: f64) {
     if stiffness <= 0.0 {
         return;
@@ -445,6 +450,7 @@ impl Car<'_> {
                     at: wide(stands.translation),
                     facing: up,
                     ground: None,
+                    holds: 1.0,
                 }),
                 up,
                 axle,
@@ -515,6 +521,7 @@ impl Car<'_> {
                 on: self.physics.owner_of(solid),
                 at: witness - axle * axle.dot(witness - hub_at),
                 facing,
+                holds: self.physics.holds_a_wheel(solid, witness),
                 ground: self
                     .physics
                     .world
@@ -603,7 +610,7 @@ impl Car<'_> {
                 };
 
                 let most = if self.vehicle.holds_grip {
-                    Tyre::under(f64::from(wheel.grip), felt.load, usual_load).most()
+                    Tyre::under(grips_as(wheel, felt), felt.load, usual_load).most()
                         * radius
                         * SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO
                 } else {
@@ -669,7 +676,7 @@ impl Car<'_> {
                     heavy_along: chassis.heavy_along(touch.at, gripped.ahead),
                     heavy_across: chassis.heavy_along(touch.at, gripped.aside),
                 };
-                let tyre = Tyre::under(f64::from(hub.wheel.grip), felt.load, usual_load)
+                let tyre = Tyre::under(grips_as(&hub.wheel, felt), felt.load, usual_load)
                     .going(going.along.hypot(going.across));
 
                 let rolled = tyre.rolls(wheeling, &going, self.seconds);

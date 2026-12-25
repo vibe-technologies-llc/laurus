@@ -6,6 +6,7 @@ use std::{
 use bevy_ecs::component::Component;
 use glam::{DMat3, DVec3};
 use laurus_asset::{Ground, MOST_LAID_OVER};
+use laurus_physics::{Surface, Surfacing};
 use laurus_scene::Standing;
 
 use super::patches::Patches;
@@ -19,6 +20,7 @@ type Shares = [f32; MOST_LAID_OVER];
 pub struct Covers {
     ground: Arc<Ground>,
     kinds: Arc<[String]>,
+    surfaces: Arc<[Surface]>,
     patches: Patches,
 }
 
@@ -37,10 +39,16 @@ pub struct Sampled {
 }
 
 impl Covers {
-    pub fn now(before: Option<&Self>, ground: &Arc<Ground>, kinds: &Arc<[String]>) -> Option<Self> {
+    pub fn now(
+        before: Option<&Self>,
+        ground: &Arc<Ground>,
+        kinds: &Arc<[String]>,
+        surfaces: &Arc<[Surface]>,
+    ) -> Option<Self> {
         let made = |patches: Patches| Self {
             ground: Arc::clone(ground),
             kinds: Arc::clone(kinds),
+            surfaces: Arc::clone(surfaces),
             patches,
         };
         let Some(before) = before else {
@@ -49,7 +57,7 @@ impl Covers {
 
         let is_the_same_ground = Arc::ptr_eq(&before.ground, ground);
 
-        if is_the_same_ground && before.kinds == *kinds {
+        if is_the_same_ground && before.kinds == *kinds && before.surfaces == *surfaces {
             return None;
         }
 
@@ -68,6 +76,10 @@ impl Covers {
 
     pub fn kinds(&self) -> &[String] {
         &self.kinds
+    }
+
+    pub fn says_kinds(&self) -> bool {
+        self.kinds.iter().any(|kind| !kind.is_empty())
     }
 
     fn cells(&self) -> [u32; 2] {
@@ -90,6 +102,21 @@ impl Covers {
 
     fn shares(&self, [x, z]: [u32; 2]) -> Shares {
         self.ground.relief().cell(0, x, z).shares
+    }
+}
+
+impl Surfacing for Land {
+    fn surface_at(&self, place: DVec3) -> Option<Surface> {
+        let cover = self.cover_at(place, None)?;
+
+        self.covers.surfaces.get(cover).copied()
+    }
+
+    fn says_how_it_grips(&self) -> bool {
+        self.covers
+            .surfaces
+            .iter()
+            .any(|surface| surface.friction.is_some() || surface.bounce.is_some())
     }
 }
 

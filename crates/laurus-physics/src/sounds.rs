@@ -20,8 +20,7 @@ impl Sounds {
         Self::Earth,
         Self::Water,
     ];
-    pub const NAMES: [&'static str; 7] =
-        ["stone", "wood", "glass", "cloth", "metal", "earth", "water"];
+    pub const NAMES: [&'static str; 7] = laurus_scene::STUFFS;
 
     pub fn named(name: &str) -> Self {
         Self::NAMES

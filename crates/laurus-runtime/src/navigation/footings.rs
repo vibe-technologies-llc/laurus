@@ -22,12 +22,8 @@ use laurus_navigation::{Footing as Number, Seen};
 use laurus_physics::Solid;
 use laurus_scene::{Id, Kind as Unit, Place, Standing, Terrain, Tilemap, truly_standing};
 
-pub use self::covers::Covers;
-use self::{
-    covers::{Land, Sampled},
-    paved::Paved,
-    volume::Volume,
-};
+pub use self::covers::{Covers, Land};
+use self::{covers::Sampled, paved::Paved, volume::Volume};
 use crate::regions::Afar;
 
 pub const BOX: &str = "box";
@@ -197,6 +193,7 @@ impl Underfoot<'_, '_> {
         footings.lands = self
             .terrains
             .iter()
+            .filter(|(_, covers, _)| covers.says_kinds())
             .map(|(entity, covers, id)| Laid {
                 id: id.cloned(),
                 entity,

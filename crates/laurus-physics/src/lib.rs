@@ -60,6 +60,7 @@ mod steps;
 mod still;
 mod stirs;
 mod stopped;
+mod surfaces;
 mod swells;
 mod swung;
 mod thickets;
@@ -138,6 +139,7 @@ pub use crate::{
     steps::{bodies_are_told, bodies_move, bodies_take_their_places},
     still::{Felt, Stood},
     stirs::{Stir, Stirred, Stirs, waters_are_stirred},
+    surfaces::{Surface, Surfaced, Surfacing, stuff_met},
     thickets::{Grove, Grows, Stature, Stem, Thicket, Windbreak, thickets_stand},
     tracks::{LaidBy, LaidTrack, MOST_TRACKS, Track, Tracks, snow_is_trodden},
     trailing::{

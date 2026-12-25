@@ -162,8 +162,15 @@ fn each_of_two_is_told_where_and_how_hard_they_met_and_its_own_way_out_of_the_ot
     let fell_at = (2.0 * 9.81 * 4.5_f64).sqrt();
 
     assert_eq!((of_the_ball.len(), of_the_floor.len()), (1, 1));
-    assert_eq!(landed.names(), ["at", "facing", "other", "push", "speed"]);
+    assert_eq!(
+        landed.names(),
+        ["at", "facing", "made_of", "other", "push", "speed"]
+    );
 
+    assert_eq!(
+        landed.0.get("made_of"),
+        Some(&Said::Text("stone".to_owned()))
+    );
     assert!(landed.vector("at").distance(DVec3::ZERO) < 0.2);
     assert!(landed.vector("facing").distance(DVec3::Y) < 1e-3);
     assert!(bore.vector("facing").distance(DVec3::NEG_Y) < 1e-3);
@@ -202,7 +209,7 @@ fn what_only_passes_through_is_told_where_and_nothing_of_a_blow() {
     let came = blows(&game, "ball");
 
     assert_eq!(came.len(), 1);
-    assert_eq!(came[0].names(), ["at", "other"]);
+    assert_eq!(came[0].names(), ["at", "made_of", "other"]);
     assert!((0.5..=1.5).contains(&came[0].vector("at").y));
     assert_eq!(kept(&game, "ball", "left"), texts(&["gate"]));
     assert_eq!(kept(&game, "ball", "now"), []);
