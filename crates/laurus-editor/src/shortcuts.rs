@@ -421,9 +421,7 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
-    if !bench.plays {
-        of_the_view_worked_in(ui, bench);
-    }
+    of_the_view_worked_in(ui, bench);
 
     for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
         if pressed(Modifiers::NONE, key) {
@@ -439,7 +437,7 @@ fn of_the_view_worked_in(ui: &Ui, bench: &mut Bench) {
         bench.asks.push(Ask::Frame);
     }
 
-    if bench.tool == Tool::Rooms {
+    if bench.tool == Tool::Rooms && !bench.plays {
         rooms::shortcuts(bench, |key| pressed(Modifiers::NONE, key));
     } else if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
         tiles::shortcuts(bench, |key| pressed(Modifiers::NONE, key));

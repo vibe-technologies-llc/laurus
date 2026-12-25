@@ -99,6 +99,10 @@ impl Brushes {
             || self.rooms.is_at_work()
     }
 
+    pub fn works_while_a_game_plays(bench: &Bench) -> bool {
+        bench.tool == Tool::Shape && !corners_are_chosen(bench)
+    }
+
     pub fn hear_the_wheel(&mut self, ui: &Ui, bench: &mut Bench, is_over_it: bool) {
         if bench.tool != Tool::Shape || tiles_are_chosen(bench) || corners_are_chosen(bench) {
             self.hold_the_wheel = false;

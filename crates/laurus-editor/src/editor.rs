@@ -75,6 +75,8 @@ use crate::{
 };
 
 const RECORDING_AT_FIRST: &str = "recording.json";
+const SEEN_BY_THE_GAME_NOTHING_IS_FRAMED: &str =
+    "The game's own eye is looked through, so nothing is framed until the game is held";
 const ACROSS_A_CELL_AT_FIRST: f64 = 100.0;
 const SEEN_FROM_AT_FIRST: f64 = 150.0;
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
@@ -1447,6 +1449,12 @@ impl Editor {
                 }
             }
 
+            Ask::Frame if self.bench.plays && !self.sees_by_its_own_eye() => {
+                self.bench
+                    .messages
+                    .say(Level::INFO, SEEN_BY_THE_GAME_NOTHING_IS_FRAMED.to_owned());
+            }
+
             Ask::Frame => {
                 if let Some((stage, view)) = stage
                     && let Some(document) = &self.bench.document
@@ -1802,6 +1810,10 @@ impl Editor {
         self.together.has_the_keys_now(joined);
         self.is_in_the_game =
             self.bench.plays && self.bench.scripts.stood.is_none() && !self.bench.is_held;
+    }
+
+    const fn sees_by_its_own_eye(&self) -> bool {
+        self.bench.is_held && !self.is_in_the_game
     }
 
     fn can_be_held(&self) -> bool {
@@ -2559,7 +2571,7 @@ impl Editor {
                 Event::Key {
                     key: Key::Escape,
                     press: Press::Pressed,
-                } if self.bench.plays && !self.panels.viewport.holds_a_handle() => {
+                } if self.bench.plays && !self.panels.viewport.is_at_work() => {
                     if self.is_in_the_game {
                         self.is_in_the_game = self.bench.is_the_console_open;
                     } else {
@@ -2628,11 +2640,8 @@ impl Editor {
             .and_then(|refused| NotTaken::where_dropped(&refused));
 
         if let Some(dropped) = carried.dropped.take() {
-            let said = if self.bench.plays {
-                "Files are taken once the game is stopped"
-            } else {
-                "Files are taken by the view, the entities, the Files pane and the file of a part"
-            };
+            let said =
+                "Files are taken by the view, the entities, the Files pane and the file of a part";
 
             match (not_taken, dropped.files.into_iter().next()) {
                 (Some(why), Some(file)) => self.bench.messages.complain(&refused(file, why)),
@@ -3089,10 +3098,14 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &mut watched
-            && !self.bench.plays
+            && (!self.bench.plays || watched.stage.plays_what_is_edited())
             && let Some(document) = &mut self.bench.document
         {
             for (file, heights) in document.take_what_was_drawn() {
+                for stage in self.together.stages() {
+                    stage.shapes(&file, &heights);
+                }
+
                 watched.stage.shapes(&file, &heights);
             }
         }

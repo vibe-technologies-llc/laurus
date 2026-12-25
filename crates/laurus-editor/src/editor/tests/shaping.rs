@@ -182,6 +182,28 @@ fn at_the_middle_of(heights: &Heights) -> f32 {
 }
 
 #[test]
+fn a_terrain_is_shaped_while_a_game_plays_and_the_game_is_shown_the_stroke() {
+    let Some(mut driven) = Driven::over_a_terrain("shaped-while-playing") else {
+        return;
+    };
+    let before = written_in(&driven.folder);
+
+    driven.press(Key::F5);
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    let lay = driven.ground().height_at(0.0, 0.0).expect("a height");
+
+    driven.strokes(0.0, 0.0);
+    driven.frame(&[]);
+
+    assert!(driven.editor.bench.plays && !driven.editor.is_in_the_game);
+    assert!(at_the_middle_of(&driven.picture(HILLS)) > at_the_middle_of(&before) + 0.005);
+    assert!(driven.ground().height_at(0.0, 0.0).expect("a height") > lay);
+    assert_eq!(driven.document().can_undo(), Some("raise"));
+}
+
+#[test]
 fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
     let Some(mut driven) = Driven::over_a_terrain("shaped") else {
         return;

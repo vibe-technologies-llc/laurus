@@ -1,5 +1,5 @@
 const FRAMES_ALL_STANDS_STILL: u32 = 30;
-const MOST_FRAMES_WAITED: u32 = 600;
+const MOST_FRAMES_WAITED: u32 = 120;
 
 #[derive(Debug)]
 pub struct Portraying<Then> {

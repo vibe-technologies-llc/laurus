@@ -8,14 +8,16 @@ use tracing::Level;
 use super::{
     posing,
     settling::{Following, SetDown, falling, moved_with},
+    shaping::Brushes,
     viewport::{LEAST_HIGH, MOST_HIGH, Sight, Viewport, turned, where_it_stands},
 };
 use crate::{
     aloud::{self, Steps as Arrows},
     bench::{Ask, Bench},
     camera::Camera,
-    document::{Document, Hand, Stood, TakenHold},
+    document::{Document, Stood},
     handles::{Change, Grip, Handles, Steps, Tool},
+    in_the_game::writes_what_stands_in_the_game,
     look,
     outlining::{
         adds_after_the_chosen, goes_to_a_corner, is_outlined, nudges_the_chosen,
@@ -249,21 +251,6 @@ fn changed(
     }
 }
 
-pub(super) fn leads(
-    document: &mut Document,
-    (named, hand): (&'static str, Hand),
-    taken: Vec<TakenHold>,
-    (change, handles): (Change, &Handles),
-) {
-    let moved = taken.into_iter().map(|taken| {
-        let at = change.made_to(&taken.stood.at, handles.at);
-
-        (taken, at)
-    });
-
-    document.stands_in_the_game(named, hand, moved);
-}
-
 impl Viewport {
     pub(super) fn reaches_into_the_game(
         &mut self,
@@ -272,7 +259,11 @@ impl Viewport {
         (bench, stage): (&mut Bench, &Stage),
         camera: &Camera,
     ) {
-        let pressed = aloud::pressed(ui, response);
+        let mut pressed = aloud::pressed(ui, response);
+
+        if !self.is_in_the_game && Brushes::works_while_a_game_plays(bench) {
+            self.brushes.guided.is_heard(ui, response, &mut pressed);
+        }
 
         self.asks_to_go_in = pressed.opens;
         self.is_on_a_handle = false;
@@ -432,7 +423,7 @@ impl Viewport {
 
         let hand = bench.hand();
         let plays = bench.plays;
-        let follows = bench.follows_surfaces && !self.in_a_plane && !plays;
+        let follows = bench.follows_surfaces && !self.in_a_plane;
         let Some(handles) = self.handles(bench, stage) else {
             return;
         };
@@ -457,18 +448,6 @@ impl Viewport {
             .filter_map(|id| where_it_stands(document, stage, id))
             .collect();
 
-        if plays {
-            let taken = stood
-                .into_iter()
-                .filter_map(|stood| document.takes_hold_of(stood))
-                .collect();
-
-            leads(document, (grip.named(), hand), taken, (change, &handles));
-            self.moved_in_the_game = bench.foremost.clone();
-
-            return;
-        }
-
         let (change, along) = match change {
             Change::Moved(by) if follows && by.y == 0.0 => {
                 let caught = Following::begins(document, stage, &stood)
@@ -482,6 +461,7 @@ impl Viewport {
         };
         let keying = stage
             .moment()
+            .filter(|_| !plays)
             .map(|moment| Keying::begins(document, moment, grip, &stood));
         let to: Vec<Stood> = stood
             .iter()
@@ -493,7 +473,16 @@ impl Viewport {
 
         match keying {
             Some(keying) => keying.stands(document, hand, &to),
+
+            None if plays => {
+                writes_what_stands_in_the_game(document, (grip.named(), hand), &stood, &to);
+            }
+
             None => document.stand(grip.named(), hand, &to),
+        }
+
+        if plays {
+            self.moved_in_the_game = bench.foremost.clone();
         }
 
         if let Some(climbs) = along {

@@ -36,6 +36,7 @@ use crate::{
     files::{Found, Kind},
     glyph::Icon,
     handles::{Grip, Handles, Tool, paint_the_axes},
+    in_the_game::{as_it_stands, waits},
     in_the_plane::{Flatness, flatness_of},
     look,
     memory::{Eyed, Stood as Remembered},
@@ -307,6 +308,7 @@ pub struct Viewport {
     pub is_hovered: bool,
     pub is_in_the_game: bool,
     pub(super) is_on_a_handle: bool,
+    is_on_a_brush: bool,
     pub(super) moved_in_the_game: Option<Id>,
     pub(super) told_of_the_moved: String,
     pub asks_to_go_in: bool,
@@ -354,6 +356,7 @@ impl Default for Viewport {
             is_hovered: false,
             is_in_the_game: false,
             is_on_a_handle: false,
+            is_on_a_brush: false,
             moved_in_the_game: None,
             told_of_the_moved: String::new(),
             asks_to_go_in: false,
@@ -866,51 +869,16 @@ impl Viewport {
         };
 
         if bench.plays {
-            let looks_about = bench.is_held && !self.is_in_the_game;
-
-            self.posing.lets_go();
-
-            if !looks_about {
-                self.is_flying = false;
-                self.pointing = None;
-                self.passing.gives_up();
-            }
-
-            self.would_stand = None;
-            self.brushes.let_go(bench);
-            self.outlining.let_go(bench);
-
-            if bench.dragging.over(ui, self.shown_in).is_some() {
-                bench.dragging.aims(
-                    ui,
-                    Mark::Around(self.shown_in),
-                    Would::Not(Refused::WhilePlaying),
-                );
-            }
-
-            senses::paint(bench, sight.stage, &camera, &ui.painter_at(self.shown_in));
-
-            if bench.seats.has_the_keys.is_none() {
-                seats::has_the_keys(ui, self.shown_in);
-            }
-
-            self.reaches_into_the_game(ui, &response, (bench, sight.stage), &camera);
-
-            if looks_about {
-                self.looks_about_a_held_game(ui, &response, (bench, sight), (&camera, &mut view));
-            }
-
-            if !self.is_in_the_game {
-                over::bars(ui, bench, self.shown_in.shrink(look::PAD), views);
-            }
+            self.shows_a_played_game(ui, &response, (bench, sight), (&camera, &mut view, views));
 
             return;
         }
 
+        self.is_on_a_brush = false;
         self.is_on_a_handle = false;
         self.told_of_the_moved.clear();
         self.answer(bench, sight, &camera);
-        self.takes_what_is_carried(ui, bench, &camera);
+        self.takes_what_is_carried(ui, (bench, sight.stage), &camera);
         self.brushes.hear_the_wheel(ui, bench, response.hovered());
 
         let is_stepped = self.steps(ui, &response, (bench, sight.stage), &camera, &mut view);
@@ -1222,9 +1190,134 @@ impl Viewport {
         painter.galley(within.min + vec2(look::PAD, look::SMALL), text, look::TEXT);
     }
 
+    fn shows_a_played_game(
+        &mut self,
+        ui: &mut Ui,
+        response: &Response,
+        (bench, sight): (&mut Bench, &Sight<'_>),
+        (camera, view, views): (&Camera, &mut View, &[(String, View)]),
+    ) {
+        let looks_about = bench.is_held && !self.is_in_the_game;
+        let wait = waits(true, sight.stage);
+        let brushes =
+            wait.is_none() && !self.is_in_the_game && Brushes::works_while_a_game_plays(bench);
+
+        self.posing.lets_go();
+
+        if !looks_about {
+            self.is_flying = false;
+
+            if self
+                .pointing
+                .as_ref()
+                .is_some_and(|pointing| matches!(pointing.why, Why::Choosing { .. }))
+            {
+                self.pointing = None;
+                self.passing.gives_up();
+            }
+        }
+
+        if !brushes {
+            self.brushes.let_go(bench);
+        }
+
+        self.outlining.let_go(bench);
+
+        if wait.is_some()
+            && self
+                .pointing
+                .as_ref()
+                .is_some_and(|pointing| !matches!(pointing.why, Why::Choosing { .. }))
+        {
+            self.pointing = None;
+            self.passing.gives_up();
+        }
+
+        self.answer(bench, sight, camera);
+
+        match wait {
+            None => self.takes_what_is_carried(ui, (bench, sight.stage), camera),
+
+            Some(wait) => {
+                self.would_stand = None;
+
+                if Brushes::works_while_a_game_plays(bench)
+                    && response.is_pointer_button_down_on()
+                    && ui.input(|input| input.pointer.primary_pressed())
+                {
+                    bench.messages.say(Level::INFO, wait.to_string());
+                }
+
+                if bench.dragging.over(ui, self.shown_in).is_some() {
+                    bench.dragging.aims(
+                        ui,
+                        Mark::Around(self.shown_in),
+                        Would::Not(Refused::Waits(wait)),
+                    );
+                }
+            }
+        }
+
+        if brushes {
+            self.brushes.hear_the_wheel(ui, bench, response.hovered());
+        }
+
+        let painter = ui.painter_at(self.shown_in);
+
+        self.shows_where_files_go(bench, camera, &painter);
+        senses::paint(bench, sight.stage, camera, &painter);
+
+        if bench.seats.has_the_keys.is_none() {
+            seats::has_the_keys(ui, self.shown_in);
+        }
+
+        self.reaches_into_the_game(ui, response, (bench, sight.stage), camera);
+
+        if looks_about {
+            self.looks_about_a_held_game(ui, response, bench, (camera, view));
+        }
+
+        self.is_on_a_brush = false;
+
+        if self.is_in_the_game {
+            return;
+        }
+
+        let within = self.shown_in.shrink(look::PAD);
+        let took = over::bars(ui, bench, within, views);
+
+        if !brushes {
+            return;
+        }
+
+        let pointed = PointedAt {
+            at: ui
+                .input(|input| input.pointer.latest_pos())
+                .filter(|_| response.hovered() || self.is_at_work()),
+            is_over_it: response.hovered(),
+            clicked: response.clicked(),
+            is_on_a_mark: false,
+        };
+        let below = within.with_min_y(within.top() + took + look::GAP);
+
+        self.is_on_a_brush =
+            self.brushes
+                .show(ui, bench, sight, (camera, self.shown_in, below), &pointed);
+
+        if self.brushes.guided.is_to_have_the_focus() {
+            response.request_focus();
+        }
+
+        if looks_about && let Some(by) = self.brushes.guided.takes_the_eye_along() {
+            view.position += by;
+            *view = view.without_a_lens();
+            self.stands_at = Some(*view);
+        }
+    }
+
     fn answer(&mut self, bench: &mut Bench, sight: &Sight<'_>, camera: &Camera) {
         if let Some((pointing, found)) = self.passing.takes_what_was_behind() {
-            self.is_answered(bench, camera, pointing, found.as_ref());
+            self.is_answered(bench, sight.stage, camera, pointing, found.as_ref());
         }
 
         let Some(found) = &sight.found else {
@@ -1244,7 +1337,7 @@ impl Viewport {
             self.passing.gives_up();
         }
 
-        self.is_answered(bench, camera, pointing, found.as_ref());
+        self.is_answered(bench, sight.stage, camera, pointing, found.as_ref());
     }
 
     fn looks_behind(&mut self, bench: &Bench, stage: &Stage, camera: &Camera, pointing: Pointing) {
@@ -1291,6 +1384,7 @@ impl Viewport {
     fn is_answered(
         &mut self,
         bench: &mut Bench,
+        stage: &Stage,
         camera: &Camera,
         Pointing { at, why }: Pointing,
         found: Option<&Pointed>,
@@ -1320,7 +1414,9 @@ impl Viewport {
             (Why::Choosing { adds: true, .. }, None) => {}
 
             (Why::Placing(file), found) => {
-                bench.place(&file, self.spot_under(camera, at, found));
+                let spot = self.spot_under((bench, stage), camera, at, found);
+
+                bench.place(&file, spot);
             }
 
             (Why::Carrying, found) if bench.dragging.load().is_some_and(Load::is_a_material) => {
@@ -1360,19 +1456,34 @@ impl Viewport {
             }
 
             (Why::Dropping(ticket), found) => {
-                let spot = self.spot_under(camera, at, found);
+                let spot = self.spot_under((bench, stage), camera, at, found);
 
                 bench.bringing.is_seen_to_stand(ticket, &spot);
             }
         }
     }
 
-    fn spot_under(&self, camera: &Camera, at: Pos2, found: Option<&Pointed>) -> Landing {
+    fn spot_under(
+        &self,
+        (bench, stage): (&Bench, &Stage),
+        camera: &Camera,
+        at: Pos2,
+        found: Option<&Pointed>,
+    ) -> Landing {
+        let stands = |id: &Id| {
+            bench
+                .document
+                .as_ref()
+                .filter(|_| bench.plays)
+                .map(|document| as_it_stands(document, stage, id))
+        };
+
         Landing {
             at: rounded(self.point_under(camera, at, found)),
             under: found.map(|pointed| Beneath {
                 id: pointed.id.clone(),
                 facing: pointed.facing,
+                stands: stands(&pointed.id),
             }),
         }
     }
@@ -1446,7 +1557,7 @@ impl Viewport {
     }
 
     pub fn is_taken_by_a_handle(&self) -> bool {
-        self.is_on_a_handle || self.holds_a_handle()
+        self.is_on_a_handle || self.is_on_a_brush || self.holds_a_handle()
     }
 
     pub fn held_by_hand(&self) -> BTreeSet<Id> {
@@ -1477,7 +1588,12 @@ impl Viewport {
         self.holds_a_handle() || self.brushes.are_at_work() || self.outlining.is_at_work()
     }
 
-    fn takes_what_is_carried(&mut self, ui: &Ui, bench: &mut Bench, camera: &Camera) {
+    fn takes_what_is_carried(
+        &mut self,
+        ui: &Ui,
+        (bench, stage): (&mut Bench, &Stage),
+        camera: &Camera,
+    ) {
         let carried = bench.dragging.over(ui, self.shown_in);
         let is_a_material = carried.is_some_and(Load::is_a_material);
 
@@ -1558,7 +1674,7 @@ impl Viewport {
             }
 
             Load::Outside(files) => {
-                let spot = self.spot_under(camera, at, None);
+                let spot = self.spot_under((bench, stage), camera, at, None);
 
                 self.pointing = bench
                     .brings_into_the_view(files, spot)
@@ -1620,12 +1736,13 @@ impl Viewport {
         &mut self,
         ui: &Ui,
         response: &Response,
-        (bench, sight): (&mut Bench, &Sight<'_>),
+        bench: &mut Bench,
         (camera, view): (&Camera, &mut View),
     ) {
-        self.answer(bench, sight, camera);
-
-        if !self.is_on_a_handle && self.moves(ui, response, camera, view, bench.orbit) {
+        if !self.is_on_a_handle
+            && !self.brushes.are_at_work()
+            && self.moves(ui, response, camera, view, bench.orbit)
+        {
             *view = view.without_a_lens();
             self.stands_at = Some(*view);
         }
@@ -1635,6 +1752,10 @@ impl Viewport {
         if response.clicked()
             && !alt
             && !self.is_on_a_handle
+            && !self.is_on_a_brush
+            && !self.pointing.as_ref().is_some_and(|pointing| {
+                matches!(pointing.why, Why::Dropping(_) | Why::Dressing { .. })
+            })
             && let Some(at) = response.interact_pointer_pos()
         {
             let adds = ui.input(|input| input.modifiers.command || input.modifiers.shift);
@@ -1803,7 +1924,7 @@ impl Viewport {
         let hand = bench.hand();
 
         let plays = bench.plays;
-        let along_surfaces = bench.tool == Tool::Move && !plays;
+        let along_surfaces = bench.tool == Tool::Move;
         let is_always_along = bench.follows_surfaces;
         let turns_to_surfaces = bench.turns_to_surfaces;
         let foremost = bench.foremost.clone();
@@ -1912,15 +2033,21 @@ impl Viewport {
                 })
         });
 
-        if let Some(Dragged { change, .. }) = &dragged
+        if let Some(Dragged { change, turn, .. }) = &dragged
             && plays
         {
-            nudging::leads(
-                document,
-                (gripped.grip.named(), gripped.hand),
-                gripped.taken.clone(),
-                (*change, &gripped.handles),
-            );
+            let moved = gripped.taken.iter().map(|taken| {
+                let at = Dragged {
+                    change: *change,
+                    turn: *turn,
+                    caught: None,
+                }
+                .stands(&taken.stood.at, gripped.handles.at);
+
+                (taken.clone(), at)
+            });
+
+            document.stands_in_the_game(gripped.grip.named(), gripped.hand, moved);
         } else if let Some(dragged) = dragged {
             let stood = gripped
                 .stood

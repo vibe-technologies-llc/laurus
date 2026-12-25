@@ -14,6 +14,7 @@ use crate::{
     catching::{Boxed, caught},
     document::{Document, Hand, Stood},
     handles::{Change, Grip},
+    in_the_game::{waits, writes_what_stands_in_the_game},
     in_the_plane::{Flatness, flatness_of, gathered, let_down, nearest},
     setting_down::{Falling, Fell, Leans, Sounding, turned_about, upmost_of},
     timing::Keying,
@@ -199,6 +200,7 @@ fn stands_what_came_down(
     how: &SetDown,
     (stood, fell): (&[Stood], &[Fell]),
 ) {
+    let plays = bench.plays;
     let Some(document) = &mut bench.document else {
         return;
     };
@@ -212,9 +214,13 @@ fn stands_what_came_down(
 
     let grip = how.grip.unwrap_or(Grip::Across(1));
 
-    match stage.moment() {
+    match stage.moment().filter(|_| !plays) {
         Some(moment) => {
-            Keying::begins(document, moment, grip, stood).stands(document, how.hand, &to)
+            Keying::begins(document, moment, grip, stood).stands(document, how.hand, &to);
+        }
+
+        None if plays => {
+            writes_what_stands_in_the_game(document, (how.named, how.hand), stood, &to);
         }
 
         None => document.stand(how.named, how.hand, &to),
@@ -298,11 +304,9 @@ impl Settler {
 
     fn hears(&mut self, bench: &mut Bench, stage: &Stage, sounded: &[Sounded]) {
         let revision = bench.document.as_ref().map(Document::revision);
-        let Some(mut settling) = self
-            .settling
-            .take()
-            .filter(|settling| Some(settling.revision) == revision && !bench.plays)
-        else {
+        let Some(mut settling) = self.settling.take().filter(|settling| {
+            Some(settling.revision) == revision && waits(bench.plays, stage).is_none()
+        }) else {
             return;
         };
         let answered = sounded
@@ -520,10 +524,13 @@ impl Following {
 
 impl Viewport {
     pub fn sets_down(&mut self, bench: &mut Bench, stage: &Stage, leans: Leans) {
-        if bench.plays {
+        if let Some(wait) = waits(bench.plays, stage) {
+            bench.messages.say(Level::INFO, wait.to_string());
+
             return;
         }
 
+        let plays = bench.plays;
         let how = SetDown::asked(bench, leans);
         let Some(document) = &bench.document else {
             return;
@@ -548,6 +555,7 @@ impl Viewport {
 
         let stood: Vec<Stood> = movable
             .into_iter()
+            .filter(|id| !plays || stage.hangs_as_written(id))
             .filter_map(|id| where_it_stands(document, stage, id))
             .collect();
 

@@ -253,6 +253,21 @@ fn what_is_turned_as_it_falls_goes_on_falling_and_only_its_turn_is_written() {
 }
 
 #[test]
+fn nothing_is_framed_while_the_games_own_eye_is_looked_through() {
+    let Some(mut driven) = Driven::at_play_in_a_yard("live-framing") else {
+        return;
+    };
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.frame(&[]);
+    driven.press(Key::KeyF);
+
+    let said = driven.editor.bench.messages.last().expect("a word").said;
+
+    assert!(said.contains("nothing is framed"), "{said}");
+}
+
+#[test]
 fn what_the_game_has_is_whole_in_the_narrowest_window() {
     let Some(mut driven) = Driven::at_play_in_a_yard("live-narrow") else {
         return;

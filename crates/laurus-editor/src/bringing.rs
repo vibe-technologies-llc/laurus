@@ -16,7 +16,7 @@ use egui::{Pos2, Rect, Ui};
 use glam::Vec3;
 use laurus_core::span;
 use laurus_runtime::Opened;
-use laurus_scene::Id;
+use laurus_scene::{Id, Standing};
 use parking_lot::Mutex;
 
 pub use self::copying::{Brought, Copying, Missing, NotTaken, Roots};
@@ -52,6 +52,7 @@ pub struct Carried {
 pub struct Beneath {
     pub id: Id,
     pub facing: Vec3,
+    pub stands: Option<Standing>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

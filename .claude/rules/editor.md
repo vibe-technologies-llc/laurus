@@ -222,9 +222,20 @@ control comes from `look.rs`.
   releases the pointer, then stops; a click or Enter re-enters. The camera returns. F5 at a mark runs on.
 - **The document is edited while playing and the game takes each change**, undo and redo too (`scene.md`). What it cannot take is
   warned (`TAKEN_AS_IT_RUNS_ON`). The game's own doing changes no document.
-- With keys out of the game, tools move what is chosen where the game has it (`reaches_into_the_game`), held while gripped; only
-  fields the grip moved are written (`stands_in_the_game`). Brushes, surface follow, set down, framing and view drops wait until
-  nothing plays, as they go by the written scene.
+- With keys out of the game, tools ask the game's world where things are (`in_the_game.rs`) and still write to the document
+  alone, a deed each, which the game then takes. Moving, turning and scaling what is chosen (`reaches_into_the_game`, held while
+  gripped), *Along surfaces*, set down, brushes over terrain and tiles, and files or models let go in the view all work so.
+  - **What is written is what the person saw.** Something new is where it was let go in the world; what hangs from a moved or
+    turned thing, a mark laid on one too, is written against its parent as the parent stands in the game
+    (`writes_what_stands_in_the_game`, `as_it_stands`). Only fields that moved are written (`stands_in_the_game`), and only
+    what `hangs_as_written` is moved.
+  - A stroke shows at once; its solids and walkers' ways follow as after any stroke (`terrain.md`), and a held game takes
+    all edits when it runs on.
+  - While a brush takes the press the view does not take the keys (Enter does), and Escape gives up a stroke before it
+    stops anything.
+  - At a mark of the debugger, or while the game plays another scene, they wait and say why (`Wait`).
+  - **F frames only an eye the editor leads** (held, keys out), and says so otherwise. Corners of flat shapes, the Rooms tool
+    and posing still wait until nothing plays.
 - **Handles are arithmetic over a `Camera` and screen points** (`handles.rs`), no state, no egui. A drag starts from where things
   stood at the grip, never from the last frame. Edge-on rings turn by drag length; edge-on planes are not drawn.
 - **One entity whose `footing` is an outline has a handle at each corner** (`outlining.rs`, `panels/outlining.rs`), in every

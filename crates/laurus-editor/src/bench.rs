@@ -2021,9 +2021,9 @@ impl Bench {
             .entities
             .contains_key(&under.id)
             .then(|| under.id.clone());
-        let hangs_from = parent
-            .as_ref()
-            .map_or_else(Standing::default, |id| document.standing(id));
+        let hangs_from = parent.as_ref().map_or_else(Standing::default, |id| {
+            under.stands.unwrap_or_else(|| document.standing(id))
+        });
         let place = hangs_from.place_of(&Standing {
             at: at.into(),
             turned: facing_out(under.facing),

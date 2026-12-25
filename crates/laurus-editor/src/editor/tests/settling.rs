@@ -483,18 +483,29 @@ fn keys_alone_set_down_and_move_along_what_lies_under_and_catch_at_its_edges() {
 }
 
 #[test]
-fn nothing_is_set_down_while_a_game_plays() {
-    let Some(mut driven) = Driven::in_a_yard("sets-nothing-down") else {
+fn what_is_set_down_while_a_game_plays_lies_where_the_game_has_what_is_under_it() {
+    let Some(mut driven) = Driven::in_a_yard("sets-down-while-playing") else {
         return;
     };
+    let table = driven.top("table");
+    let was = driven.at("cup");
+
+    let below = was.y - driven.underside("flame");
 
     driven.takes_up(&["cup"]);
+    driven.press(Key::F5);
+    driven.press(Key::Escape);
+    driven.is_told_all();
 
     assert!(SET_DOWN.is_possible(&driven.editor.bench));
     assert!(FOLLOWS_SURFACES.is_possible(&driven.editor.bench));
 
-    driven.press(Key::F5);
+    driven.press(Key::KeyG);
+    driven.is_told_all();
 
-    assert!(!SET_DOWN.is_possible(&driven.editor.bench));
-    assert!(!FOLLOWS_SURFACES.is_possible(&driven.editor.bench));
+    let lies = driven.at("cup");
+
+    assert!(is_near(lies.x, was.x) && is_near(lies.z, was.z));
+    assert!(is_near(lies.y - below, table), "{lies} over {table}");
+    assert_eq!(driven.document().can_undo(), Some("set down"));
 }

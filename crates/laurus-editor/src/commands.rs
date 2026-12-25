@@ -93,7 +93,7 @@ impl Command {
             }
 
             Needs::SomethingChosen => !bench.chosen.is_empty(),
-            Needs::SomethingToFrame => !bench.chosen.is_empty() && !bench.plays,
+            Needs::SomethingToFrame => !bench.chosen.is_empty(),
 
             Needs::SomethingThatHangs => {
                 let hangs = |document: &Document| {
@@ -113,13 +113,10 @@ impl Command {
             Needs::SomethingToRedo => document.and_then(Document::can_redo).is_some(),
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
 
-            Needs::SomethingToSetDown => {
-                !bench.chosen.is_empty() && !bench.plays && !bench.clipping.poses()
-            }
+            Needs::SomethingToSetDown => !bench.chosen.is_empty() && !bench.clipping.poses(),
 
             Needs::AViewWithSurfaces => {
-                !bench.plays
-                    && document.is_some_and(|document| flatness_of(document) != Flatness::FromAbove)
+                document.is_some_and(|document| flatness_of(document) != Flatness::FromAbove)
             }
 
             Needs::SomethingHidden => !bench.kept_back.hidden.is_empty(),

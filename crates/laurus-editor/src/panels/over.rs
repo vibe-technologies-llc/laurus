@@ -56,7 +56,7 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         .into_iter()
         .zip(bench.tool_keys)
         .filter(|((_, tool, ..), _)| match tool {
-            Tool::Shape => !plays,
+            Tool::Shape => true,
             Tool::Rooms => !plays && !is_flat,
             Tool::Select | Tool::Move | Tool::Turn | Tool::Scale => true,
         });
@@ -100,10 +100,6 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
     })
     .on_hover_text(&named);
 
-    if plays {
-        return;
-    }
-
     if has_surfaces(bench) {
         if look::icon_toggle(ui, Icon::Fetch, "Along surfaces", bench.follows_surfaces)
             .on_hover_text(MOVES_ALONG_SURFACES)
@@ -118,6 +114,10 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         {
             bench.turns_to_surfaces = !bench.turns_to_surfaces;
         }
+    }
+
+    if plays {
+        return;
     }
 
     if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows.what_is_not_seen)
