@@ -2313,6 +2313,11 @@ fn the_projects_own_tests_are_played_and_told_case_by_case() {
     assert_eq!(all["cases"][1]["printed"], json!(["walked"]));
     assert_eq!(one["how_many"], 1, "{one}");
     assert!(none.contains("gone"), "{none}");
+    assert!(all.get("reached").is_none(), "{all}");
+
+    let counted = client.does("run_tests", json!({ "reached": true }));
+
+    assert!(counted["reached"]["files"].is_array(), "{counted}");
 }
 
 const TWO: &str = "scenes/two.toml";

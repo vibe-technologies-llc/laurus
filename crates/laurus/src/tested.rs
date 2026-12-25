@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 
 use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed};
 
-use crate::error::{Error, Result};
+use crate::{
+    asked::Told,
+    error::{Error, Result},
+};
 
 const SET_IN_BY: &str = "    ";
 
@@ -45,12 +48,28 @@ fn told(rehearsed: &Rehearsed) {
     }
 }
 
-pub fn tested(words: &[String]) -> Result<()> {
+pub fn tested(words: &[String], reached: Option<&Told>) -> Result<()> {
     let (project, name) = meant_by(words);
     let opened = Opened::at(&project)?;
-    let rehearsal = Rehearsal::of(opened, &Folders::of_this_person()?, || Ok(Game::default()))?;
+    let mut rehearsal = Rehearsal::of(opened, &Folders::of_this_person()?, || Ok(Game::default()))?;
+
+    if reached.is_some() {
+        rehearsal = rehearsal.counting_what_is_reached();
+    }
 
     let all = rehearsal.plays(name, told)?;
+
+    if let Some((told, counted)) = reached.zip(rehearsal.reached()) {
+        match told {
+            Told::Printed => print!("{counted}"),
+
+            Told::Written(into) => {
+                counted.writes(into)?;
+                println!("{}: what the tests reached", into.display());
+            }
+        }
+    }
+
     let failed = all
         .iter()
         .filter(|rehearsed| rehearsed.fell.is_some())

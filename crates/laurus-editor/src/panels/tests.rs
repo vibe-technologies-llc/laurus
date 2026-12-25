@@ -1,5 +1,5 @@
 use egui::{Color32, Rect, Role, ScrollArea, Sense, Ui, vec2};
-use laurus_runtime::TestsChosen;
+use laurus_runtime::{ReachedByTests, TestsChosen, share_reached as share};
 
 use crate::{
     aloud::{self, End, Laid, Shown, Thing},
@@ -14,6 +14,8 @@ pub const NAMED: &str = "Tests";
 pub const RUNS_ALL: &str = "Run all";
 pub const RUNS_THE_CHOSEN: &str = "Run chosen";
 pub const STOPS: &str = "Stop";
+pub const COUNTS_WHAT_IS_REACHED: &str = "Count what is reached";
+const REACHED: &str = "reached";
 pub const PLAYS_WHAT_IS_SAVED: &str = "Tests play what is on the disk, not what is unsaved";
 const ROOM_FOR_STATE: f32 = 320.0;
 const WIDTH_OF_A_STATE: f32 = 130.0;
@@ -38,6 +40,7 @@ struct Row {
     name: String,
     goes: Option<Spot>,
     opens_on_a_click: bool,
+    is_run: bool,
 }
 
 #[derive(Default)]
@@ -98,6 +101,7 @@ fn details(rows: &mut Vec<Row>, key: &Key, outcome: &Outcome, depth: u8) {
             name: line.trim().to_owned(),
             goes: outcome.spot.clone(),
             opens_on_a_click: !outcome.has_held,
+            is_run: true,
         });
     }
 }
@@ -145,6 +149,7 @@ fn rows_of_a_file(testing: &Testing, file: &TestFile, rows: &mut Vec<Row>) {
             line: 1,
         })),
         opens_on_a_click: unread.is_some(),
+        is_run: true,
     });
 
     if let Some(unread) = unread {
@@ -176,11 +181,60 @@ fn rows_of_a_file(testing: &Testing, file: &TestFile, rows: &mut Vec<Row>) {
                 .and_then(|fell| fell.spot.clone())
                 .or_else(|| Some(case.spot.clone())),
             opens_on_a_click: fell.is_some(),
+            is_run: true,
         });
 
         if let Some(outcome) = outcome {
             details(rows, &key, outcome, 2);
         }
+    }
+}
+
+fn share_of(reached: usize, may_run: usize) -> String {
+    format!("{}% reached", share(reached, may_run))
+}
+
+fn rows_of_what_is_reached(reached: &ReachedByTests, rows: &mut Vec<Row>) {
+    let (ran, may_run) = reached.lines();
+
+    let in_all = share_of(ran, may_run);
+
+    rows.push(Row {
+        of: ((REACHED.to_owned(), None), 0),
+        depth: 0,
+        icon: Icon::Script,
+        tone: look::QUIET,
+        said: "Scripts".to_owned(),
+        name: format!("Scripts, {in_all}"),
+        state: in_all,
+        goes: None,
+        opens_on_a_click: false,
+        is_run: false,
+    });
+
+    for file in &reached.files {
+        let state = if file.is_loaded {
+            share_of(file.reached.len(), file.may_run.len())
+        } else {
+            "not loaded".to_owned()
+        };
+        let line = file.not_reached().next().unwrap_or(1);
+
+        rows.push(Row {
+            of: ((REACHED.to_owned(), Some(file.file.clone())), 0),
+            depth: 1,
+            icon: Icon::Script,
+            tone: look::DIM,
+            said: file.file.clone(),
+            name: format!("{}, {state}", file.file),
+            state,
+            goes: Some(Spot {
+                path: file.path.clone(),
+                line,
+            }),
+            opens_on_a_click: true,
+            is_run: false,
+        });
     }
 }
 
@@ -209,15 +263,15 @@ impl Row {
         look::name(ui, said, &self.said, colour);
     }
 
-    fn chosen(&self) -> TestsChosen {
-        match &self.of.0 {
+    fn chosen(&self) -> Option<TestsChosen> {
+        self.is_run.then(|| match &self.of.0 {
             (file, None) => TestsChosen::File(file.clone()),
 
             (file, Some(case)) => TestsChosen::Case {
                 file: file.clone(),
                 case: case.clone(),
             },
-        }
+        })
     }
 
     fn opens(&self, asks: &mut Vec<Ask>) {
@@ -239,6 +293,10 @@ impl Tests {
             for file in files {
                 rows_of_a_file(testing, file, &mut self.rows);
             }
+
+            if let Some(reached) = testing.reached() {
+                rows_of_what_is_reached(reached, &mut self.rows);
+            }
         }
 
         self.made_of = Some(testing.revision());
@@ -254,7 +312,7 @@ impl Tests {
     }
 
     fn head(&self, ui: &mut Ui, bench: &mut Bench) {
-        let chosen = self.standing().map(|at| self.rows[at].chosen());
+        let chosen = self.standing().and_then(|at| self.rows[at].chosen());
 
         look::head(ui, |ui| {
             if ui.button(RUNS_ALL).clicked() {
@@ -275,6 +333,8 @@ impl Tests {
             {
                 bench.testing.stops();
             }
+
+            ui.checkbox(&mut bench.testing.counts, COUNTS_WHAT_IS_REACHED);
         });
 
         let is_unsaved = bench

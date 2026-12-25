@@ -99,6 +99,18 @@ fn the_gate_opens() {
 - Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, other
   players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
 
+## What no case came to
+
+- `laurus test --reached [file.json]`, a box in the Tests pane and `reached` of an agent's `run_tests` count **statement
+  places** (`Runs`, which marks of the debugger are found by): a line may run where a statement of a function begins on it.
+  What a script does at its top is not counted.
+- Counted by the debugger of rhai (`Reach`), so **with it off none is registered and nothing is counted**. Every game of a
+  case counts: the scenes gone to, those made ready and who joined.
+- `ReachedByTests` is every script of the project outside its tests and tools, and what else was loaded from a pack: lines
+  that may run, lines reached, and whether any case loaded it. A file that changed between cases keeps what was first counted.
+- It tells of the cases that were run, so one chosen case tells little.
+- The Scripts pane puts a quiet dot beside a line not reached, **while the text is what was counted**.
+
 ## In the editor
 
 - The **Tests pane** (`testing.rs`, `panels/tests.rs`) lists files and their cases, each not run, running, held or

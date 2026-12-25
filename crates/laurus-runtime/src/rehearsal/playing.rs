@@ -20,6 +20,7 @@ use parking_lot::Mutex;
 use super::{
     Stops,
     fell::Fell,
+    reached::Tallies,
     tape::{Held, Tape, Winding},
 };
 use crate::{
@@ -52,6 +53,7 @@ pub struct Staged {
     pub frame: Duration,
     pub screen: [u32; 2],
     pub stops: Stops,
+    pub tallies: Option<Tallies>,
 }
 
 type WentWrong = Arc<Mutex<Option<Fell>>>;
@@ -208,12 +210,19 @@ impl Staged {
         self.is_seen_on_its_screen(&mut game);
         game.world.insert_resource(kept);
         game.world.insert_resource(played);
+        self.counts_in(scene, &mut game);
 
         let mut scenario = Scenario::open_undrawn(scene, &self.folders, saved, game)?;
 
         scenario.advance(AHEAD_OF_THE_FIRST_STEP, &[]);
 
         Ok(scenario)
+    }
+
+    fn counts_in(&self, scene: &Path, game: &mut Game) {
+        if let Some(tallies) = &self.tallies {
+            tallies.counts(scene, game);
+        }
     }
 
     fn is_seen_on_its_screen(&self, game: &mut Game) {
@@ -228,6 +237,7 @@ impl Staged {
 
         reaches_nothing_of_the_person(&mut game, saves);
         self.is_seen_on_its_screen(&mut game);
+        self.counts_in(scene, &mut game);
 
         Scenario::open_ahead(scene, &self.folders, game)
     }
@@ -708,6 +718,7 @@ impl Playing {
 
         reaches_nothing_of_the_person(&mut game, &self.saves);
         self.staged.is_seen_on_its_screen(&mut game);
+        self.staged.counts_in(&self.staged.scene, &mut game);
 
         Scenario::open_undrawn(&self.staged.scene, &self.staged.folders, None, game)
     }

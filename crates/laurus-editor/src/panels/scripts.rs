@@ -3,7 +3,7 @@ mod marked;
 mod marking;
 mod standing;
 
-use std::{ops::Range, sync::Arc};
+use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 use egui::{
     Align, Align2, Area, Color32, FontId, Frame, Id, Key, Label, Margin, Modifiers, Order, Pos2,
@@ -54,8 +54,10 @@ use crate::{
         },
         tongue::Tongue,
     },
+    testing::Testing,
 };
 
+const UNREACHED_DOT: f32 = 2.0;
 const MOST_FAULTS_SHOWN: usize = 4;
 const SHARE_OF_WHERE_IT_STANDS: f32 = 0.42;
 const HIGH_OF_A_HEAD: f32 = look::CONTROL + look::SMALL * 2.0;
@@ -336,6 +338,7 @@ struct Reads<'a> {
     scripting: &'a Scripting,
     reached: &'a Reached,
     shared: &'a SharedValues,
+    unreached: &'a BTreeSet<usize>,
     tongue: Tongue,
 }
 
@@ -541,7 +544,7 @@ impl Writing {
             parted_for_the_reference(whole, scripts.shows_the_reference, look::hair(ui.ctx()));
 
         ui.scope_builder(UiBuilder::new().max_rect(writes_in), |ui| {
-            self.writes(ui, scripts, &mut bench.asks, now);
+            self.writes(ui, scripts, (&bench.testing, &mut bench.asks), now);
         });
 
         if let Some(line) = self.nothing_runs_at.take() {
@@ -684,7 +687,13 @@ impl Writing {
         });
     }
 
-    fn writes(&mut self, ui: &mut Ui, scripts: &mut Scripts, asks: &mut Vec<Ask>, now: f64) {
+    fn writes(
+        &mut self,
+        ui: &mut Ui,
+        scripts: &mut Scripts,
+        (testing, asks): (&Testing, &mut Vec<Ask>),
+        now: f64,
+    ) {
         let Some(scripting) = scripts.scripting_for(scripts.front().map(|tab| tab.path.as_path()))
         else {
             look::nothing(
@@ -791,7 +800,9 @@ impl Writing {
         ui.scope_builder(UiBuilder::new().max_rect(code_in), |ui| {
             ui.set_clip_rect(code_in);
 
+            let unreached = testing.unreached(&tab.path, &tab.text);
             let by = Reads {
+                unreached: &unreached,
                 scripting: &scripting,
                 reached: &reached,
                 shared: &shared,
@@ -1323,6 +1334,14 @@ impl Writing {
                                 look::DIM
                             },
                         );
+
+                        if by.unreached.contains(line) {
+                            let at = lines.middle_of(*rect);
+                            let dot = egui::pos2(output.galley_pos.x - look::PAD * 0.5, at);
+
+                            ui.painter()
+                                .circle_filled(dot, UNREACHED_DOT, look::WARNING);
+                        }
                     }
 
                     marking::paints(

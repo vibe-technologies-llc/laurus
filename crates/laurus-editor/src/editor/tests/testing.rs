@@ -9,7 +9,9 @@ use super::{
 };
 use crate::{
     dock::Pane,
-    panels::tests::{PLAYS_WHAT_IS_SAVED, RUNS_ALL, RUNS_THE_CHOSEN, STOPS},
+    panels::tests::{
+        COUNTS_WHAT_IS_REACHED, PLAYS_WHAT_IS_SAVED, RUNS_ALL, RUNS_THE_CHOSEN, STOPS,
+    },
 };
 
 const PROJECT: &str = r#"
@@ -132,6 +134,45 @@ fn a_case_that_falls_says_why_and_a_click_opens_it_at_its_line() {
 
     assert!(tab.path.ends_with("tests/a.rhai"));
     assert_eq!(driven.line_of_the_caret(), 5);
+}
+
+const DOES: &str = "fn begins() {\n    me.name = \"begun\";\n}\n\nfn never_called() {\n    me.name = \"unheard\";\n}\n";
+const DOING: &str =
+    "laurus = \"scene\"\nversion = 1\n\n[entities.one]\nscript.file = \"does.rhai\"\n";
+const PASSES: &str = "fn passes() { wait(0.1); }\n";
+
+#[test]
+fn what_the_cases_did_not_reach_is_told_by_file_and_marked_until_the_script_is_changed() {
+    let Some(mut driven) = Driven::with("tests-reach", |folder| {
+        fs::create_dir_all(folder.join("tests")).expect("a folder");
+        fs::write(folder.join("scene.toml"), DOING).expect("a scene");
+        fs::write(folder.join("project.toml"), PROJECT).expect("a project");
+        fs::write(folder.join("does.rhai"), DOES).expect("a script");
+        fs::write(folder.join("tests/a.rhai"), PASSES).expect("a test");
+    }) else {
+        return;
+    };
+
+    driven.brings_up(Pane::Tests);
+    driven.waits_for_the_tests();
+    driven.click_on(COUNTS_WHAT_IS_REACHED);
+    driven.click_on(RUNS_ALL);
+    driven.waits_for_the_tests();
+
+    for said in ["Scripts", "does.rhai", "50% reached"] {
+        assert!(driven.is_told(said), "{said}: {:?}", driven.said());
+    }
+
+    driven.editor.opens_a_script("does.rhai").expect("a script");
+
+    let bench = &driven.editor.bench;
+    let tab = bench.scripts.front().expect("a script");
+
+    let unreached = bench.testing.unreached(&tab.path, &tab.text);
+    let once_changed = bench.testing.unreached(&tab.path, "fn begins() {}\n");
+
+    assert_eq!(unreached.into_iter().collect::<Vec<_>>(), [6]);
+    assert!(once_changed.is_empty());
 }
 
 #[test]

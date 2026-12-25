@@ -1,12 +1,14 @@
 use std::{
-    collections::BTreeMap,
-    mem,
-    path::PathBuf,
+    collections::{BTreeMap, BTreeSet},
+    fs, mem,
+    path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, TryRecvError, channel},
     thread::Builder,
 };
 
-use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed, Stops, TestTurn, TestsChosen};
+use laurus_runtime::{
+    Folders, Game, Opened, ReachedByTests, Rehearsal, Rehearsed, Stops, TestTurn, TestsChosen,
+};
 
 use crate::{
     checking::AsItStands,
@@ -55,6 +57,7 @@ enum Told {
     Listed(Vec<TestFile>),
     Begins(Key),
     Played(Key, Outcome),
+    Reached(ReachedByTests),
     Done(laurus_runtime::Result<()>),
 }
 
@@ -79,6 +82,8 @@ pub struct Testing {
     running: Option<Key>,
     outcomes: BTreeMap<Key, Outcome>,
     failed: Option<Error>,
+    pub counts: bool,
+    reached: Option<ReachedByTests>,
     revision: u64,
 }
 
@@ -216,6 +221,7 @@ impl Testing {
             self.known = None;
             self.outcomes.clear();
             self.failed = None;
+            self.reached = None;
             self.revision += 1;
         }
 
@@ -279,10 +285,16 @@ impl Testing {
                 case: one,
             } => meant != file || case.as_ref() != Some(one),
         });
+        self.reached = None;
         self.revision += 1;
 
+        let counts = self.counts;
         let begins = begun(&now, move |now, stops, says| {
-            let (rehearsal, _) = rehearsed_at(&now)?;
+            let (mut rehearsal, _) = rehearsed_at(&now)?;
+
+            if counts {
+                rehearsal = rehearsal.counting_what_is_reached();
+            }
 
             rehearsal.plays_chosen(&chosen, stops, |turn| {
                 let told = match turn {
@@ -298,6 +310,10 @@ impl Testing {
 
                 says.send(told).ok();
             })?;
+
+            if let Some(reached) = rehearsal.reached() {
+                says.send(Told::Reached(reached)).ok();
+            }
 
             Ok(())
         });
@@ -331,7 +347,7 @@ impl Testing {
                         .map_err(|source| failure(&listing.of, source));
                 }
 
-                Ok(Told::Begins(_) | Told::Played(..)) => {}
+                Ok(Told::Begins(_) | Told::Played(..) | Told::Reached(_)) => {}
                 Err(TryRecvError::Empty) => return,
 
                 Err(TryRecvError::Disconnected) => {
@@ -373,6 +389,11 @@ impl Testing {
 
                 Ok(Told::Listed(_)) => {}
 
+                Ok(Told::Reached(reached)) => {
+                    self.reached = Some(reached);
+                    self.revision += 1;
+                }
+
                 Ok(Told::Done(went)) => {
                     break went.map_err(|source| failure(&run.of, source)).err();
                 }
@@ -413,6 +434,23 @@ impl Testing {
 
     pub fn outcome_of(&self, key: &Key) -> Option<&Outcome> {
         self.outcomes.get(key)
+    }
+
+    pub const fn reached(&self) -> Option<&ReachedByTests> {
+        self.reached.as_ref()
+    }
+
+    pub fn unreached(&self, path: &Path, text: &str) -> BTreeSet<usize> {
+        let Some(reached) = &self.reached else {
+            return BTreeSet::new();
+        };
+        let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+
+        reached
+            .files
+            .iter()
+            .find(|file| file.path == path && *file.text == *text)
+            .map_or_else(BTreeSet::new, |file| file.not_reached().collect())
     }
 
     pub const fn failed(&self) -> Option<&Error> {

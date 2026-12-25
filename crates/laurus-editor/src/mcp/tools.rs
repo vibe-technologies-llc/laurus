@@ -62,6 +62,7 @@ const READ: &str = "read";
 const FILE: &str = "file";
 const TEXT: &str = "text";
 const TOPIC: &str = "topic";
+const REACHED: &str = "reached";
 const NAME: &str = "name";
 const ELSEWHERE: &str = "elsewhere";
 const RENAMES_THERE: &str = "rename";
@@ -546,11 +547,18 @@ pub const TOOLS: [Tool; 18] = [
         name: "run_tests",
         title: "Run the tests",
         says: "Plays the project's own tests, the scripts among its tests, as they and the scenes are saved, with no window and no device, and says which cases hold and which do not, with the file, the line and why. With a name only that file, or the cases called that, are played.",
-        takes: &[Takes::may(
-            NAME,
-            Kind::Text,
-            "A test's file, its name without the extension, or the name of a case; all are played when none is said.",
-        )],
+        takes: &[
+            Takes::may(
+                NAME,
+                Kind::Text,
+                "A test's file, its name without the extension, or the name of a case; all are played when none is said.",
+            ),
+            Takes::may(
+                REACHED,
+                Kind::Flag,
+                "Also says, for each script of the project, which lines no case ran and which files none loaded.",
+            ),
+        ],
         effect: Effect::Reads,
         does: run_tests,
     },
@@ -1082,12 +1090,21 @@ fn run_tests(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> 
         .says(NAME)
         .map_or(TestsChosen::All, |name| TestsChosen::Named(name.to_owned()));
 
-    let rehearsal = Rehearsal::of(held.project.clone(), &held.folders, || Ok(Game::default()))?;
+    let mut rehearsal = Rehearsal::of(held.project.clone(), &held.folders, || Ok(Game::default()))?;
+
+    if given.flag(REACHED) {
+        rehearsal = rehearsal.counting_what_is_reached();
+    }
+
     let rehearsed = rehearsal.plays_chosen(&chosen, halt.stops(), |_| {})?;
 
     halt.goes_on()?;
 
     let mut told = telling::rehearsed(&rehearsed);
+
+    if let Some(reached) = rehearsal.reached() {
+        told["reached"] = reached.as_json();
+    }
 
     told["scenes_not_saved"] = held.unsaved().into();
 

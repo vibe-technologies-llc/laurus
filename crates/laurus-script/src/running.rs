@@ -27,6 +27,7 @@ use crate::{
     homes::Homes,
     hook::Hook,
     outline::{Outline, taken_by},
+    reach::Reach,
     reading::Shared as Lent,
     runs::Runs,
     said::Said,
@@ -78,6 +79,7 @@ pub struct Scripts {
     tools: Arc<Tools>,
     files: HashMap<String, Option<Arc<Written>>>,
     programs: HashMap<String, Arc<Program>>,
+    reach: Option<Reach>,
 }
 
 #[derive(Component)]
@@ -265,6 +267,14 @@ impl Program {
         })
     }
 
+    pub fn texts_and_runs(&self) -> impl Iterator<Item = (&str, &Arc<str>, &Runs)> {
+        self.made_of.iter().map(|(file, written)| {
+            let runs = written.runs.get_or_init(|| Runs::of(&written.tree));
+
+            (file.as_str(), &written.text, runs)
+        })
+    }
+
     pub const fn keeps(&self) -> &Scope<'static> {
         &self.keeps
     }
@@ -404,6 +414,7 @@ impl Default for Scripts {
             tools: Arc::new(Tools::knowing(VERBS)),
             files: HashMap::new(),
             programs: HashMap::new(),
+            reach: None,
         }
     }
 }
@@ -411,7 +422,26 @@ impl Default for Scripts {
 impl Scripts {
     pub fn also_know(&mut self, verbs: &[Verb]) {
         self.verbs.extend(verbs);
-        self.tools = Arc::new(Tools::knowing(&self.verbs));
+        self.tools = Arc::new(self.equipped());
+    }
+
+    fn equipped(&self) -> Tools {
+        let mut tools = Tools::knowing(&self.verbs);
+
+        if let Some(reach) = &self.reach {
+            reach.is_counted_by(&mut tools.engine);
+        }
+
+        tools
+    }
+
+    pub fn counts_into(&mut self, reach: &Reach) {
+        self.reach = Some(reach.clone());
+        self.tools = Arc::new(self.equipped());
+
+        for program in self.programs.values() {
+            reach.knows(program);
+        }
     }
 
     pub fn verbs(&self) -> &[Verb] {
@@ -580,7 +610,13 @@ impl Scripts {
         for file in using {
             match self.is_put_together(&self.tools, &file) {
                 Ok(Some(program)) => {
-                    self.programs.insert(file, Arc::new(program));
+                    let program = Arc::new(program);
+
+                    if let Some(reach) = &self.reach {
+                        reach.knows(&program);
+                    }
+
+                    self.programs.insert(file, program);
                 }
 
                 Ok(None) => {}

@@ -13,6 +13,7 @@ pub mod offered;
 pub mod outline;
 mod own_tools;
 mod quoted;
+mod reach;
 pub mod reading;
 mod reference;
 mod running;
@@ -44,6 +45,7 @@ pub use crate::{
         a_tool_begun,
     },
     quoted::{Quoted, quoted_in},
+    reach::{LinesOfAFile, Reach, lines_that_may_run},
     reference::OF_TOOLS,
     running::{
         Answered, CONSOLE, Faults, Helped, MOST_TAKEN, Resumes, Scripts, Slate, any_script_answers,

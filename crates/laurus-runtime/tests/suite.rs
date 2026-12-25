@@ -47,6 +47,7 @@ mod patterned;
 mod presenting;
 mod pressing;
 mod project_tables;
+mod reaching;
 mod recording;
 mod regions;
 mod rehearsing;

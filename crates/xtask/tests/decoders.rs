@@ -687,6 +687,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/record.rs", TriedBy(RECORDS)),
     ("laurus-runtime/src/regions.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/rehearsal.rs", TriedBy(TESTS_OF_GAMES)),
+    ("laurus-runtime/src/rehearsal/reached.rs", TriedBy(SCRIPTS)),
     ("laurus-runtime/src/rehearsal/tape.rs", TriedBy(TAPES)),
     ("laurus-runtime/src/roots.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),

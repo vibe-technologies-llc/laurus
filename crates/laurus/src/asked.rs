@@ -28,7 +28,7 @@ const MOST_DAYS: u32 = 36_500;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 const THINNEST_BLOCK: f32 = 0.01;
 const WIDEST_BLOCK: f32 = 10_000.0;
-const KIND_OF_COSTS: &str = ".json";
+const KIND_OF_TOLD: &str = ".json";
 const DIGITS_OF_A_COLOUR: usize = 6;
 const MOST_TIMES_AS_BRIGHT: f32 = 1e6;
 const COLOUR_OF_A_BLOCK: [u8; 3] = [0xd8, 0xd4, 0xcc];
@@ -47,7 +47,7 @@ laurus check <folder of a mod> --over <game>
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code]
-laurus test [project] [name]
+laurus test [project] [name] [--reached [file.json]]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
@@ -163,6 +163,9 @@ Time in them is the game's own, so they come to the same each time, however fast
 game saves and records meanwhile goes to a folder that is gone afterwards.
 A game played in a window with --tape is written down as what was asked of it, action by action,
 from its first scene to where it leaves it, for a test to play again with plays.
+With --reached it says, for each script of the project, how much of what may run a case ran, which lines
+none did and which files none loaded, printed, or written as JSON into a file named after it that ends in
+.json. A line may run where a statement of a function begins on it.
 
 Mcp lets a program that starts it, such as an AI agent, work on a project as a person does in the
 editor, over standard input and output in the Model Context Protocol: read scenes and change them
@@ -296,7 +299,7 @@ impl Wants {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum CostsTold {
+pub enum Told {
     Printed,
     Written(PathBuf),
 }
@@ -359,6 +362,7 @@ pub enum Asked {
 
     Test {
         words: Vec<String>,
+        reached: Option<Told>,
     },
 
     Words {
@@ -455,7 +459,7 @@ pub enum Asked {
         language: Option<Language>,
         voices: Option<Language>,
         graph: Option<PathBuf>,
-        costs: Option<CostsTold>,
+        costs: Option<Told>,
         lasts: Option<Duration>,
         into: PathBuf,
     },
@@ -485,7 +489,7 @@ struct Options {
     language: Option<Language>,
     voices: Option<Language>,
     graph: Option<PathBuf>,
-    costs: Option<CostsTold>,
+    costs: Option<Told>,
     reference: Option<PathBuf>,
     definitions: Option<PathBuf>,
     out: Option<PathBuf>,
@@ -509,6 +513,7 @@ struct Options {
     top: Option<[u8; 3]>,
     glows: f32,
     is_round: bool,
+    reached: Option<Told>,
 }
 
 impl Options {
@@ -715,11 +720,21 @@ impl Options {
         let mut words = words.into_iter().peekable();
 
         while let Some(word) = words.next() {
+            if word == "--reached" {
+                options.reached = Some(
+                    words
+                        .next_if(|next| next.ends_with(KIND_OF_TOLD))
+                        .map_or(Told::Printed, |file| Told::Written(file.into())),
+                );
+
+                continue;
+            }
+
             if word == "--costs" {
                 options.costs = Some(
                     words
-                        .next_if(|next| next.ends_with(KIND_OF_COSTS))
-                        .map_or(CostsTold::Printed, |file| CostsTold::Written(file.into())),
+                        .next_if(|next| next.ends_with(KIND_OF_TOLD))
+                        .map_or(Told::Printed, |file| Told::Written(file.into())),
                 );
 
                 continue;
@@ -1074,6 +1089,7 @@ impl Asked {
 
             ["test", words @ ..] if words.len() <= 2 => Ok(Self::Test {
                 words: words.iter().copied().map(str::to_owned).collect(),
+                reached: options.reached,
             }),
 
             ["words", at @ ..] if at.len() <= 1 => Ok(Self::Words {
@@ -1178,7 +1194,7 @@ mod tests {
         UpscaledBy,
     };
 
-    use super::{Asked, CostsTold, Film, Wants};
+    use super::{Asked, Film, Told, Wants};
     use crate::error::{Error, Result};
 
     fn asked(line: &str) -> Result<Asked> {
@@ -1463,9 +1479,19 @@ mod tests {
     fn a_projects_tests_are_asked_for_by_the_project_and_by_a_name_and_a_window_is_taped() {
         let test = |words: &[&str]| Asked::Test {
             words: words.iter().map(|word| (*word).to_owned()).collect(),
+            reached: None,
+        };
+        let reaching = |line: &str| match asked(line).expect("tests") {
+            Asked::Test { reached, .. } => reached,
+            _ => None,
         };
 
         assert_eq!(asked("test").expect("tests"), test(&[]));
+        assert_eq!(reaching("test --reached"), Some(Told::Printed));
+        assert_eq!(
+            reaching("test --reached lines.json"),
+            Some(Told::Written(PathBuf::from("lines.json")))
+        );
         assert_eq!(
             asked("test walk opens").expect("tests"),
             test(&["walk", "opens"])
@@ -1565,18 +1591,12 @@ mod tests {
             other => panic!("{other:?}"),
         };
 
-        assert_eq!(
-            costs("capture bistro --costs"),
-            (Some(CostsTold::Printed), None)
-        );
-        assert_eq!(
-            costs("capture --costs bistro"),
-            (Some(CostsTold::Printed), None)
-        );
+        assert_eq!(costs("capture bistro --costs"), (Some(Told::Printed), None));
+        assert_eq!(costs("capture --costs bistro"), (Some(Told::Printed), None));
         assert_eq!(
             costs("capture bistro --costs spent.json --for 5"),
             (
-                Some(CostsTold::Written(PathBuf::from("spent.json"))),
+                Some(Told::Written(PathBuf::from("spent.json"))),
                 Some(Duration::from_secs(5))
             )
         );

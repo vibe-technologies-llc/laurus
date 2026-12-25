@@ -1,6 +1,7 @@
 mod fell;
 pub mod handed;
 mod playing;
+mod reached;
 pub mod scratch;
 pub mod tape;
 
@@ -17,9 +18,13 @@ use std::{
 
 use laurus_script::{Case, Outcome, Scripts, Trials, Verb, Where, files_used_by};
 
-pub use self::fell::Fell;
+pub use self::{
+    fell::Fell,
+    reached::{ReachedByTests, ReachedFile, share_reached},
+};
 use self::{
     playing::{Playing, Staged},
+    reached::{Gathered, Tallies},
     scratch::Scratch,
 };
 use crate::{
@@ -46,6 +51,8 @@ pub struct Rehearsal {
     frame: Duration,
     begun: AtomicU32,
     scratch: Scratch,
+    counts: bool,
+    gathered: Gathered,
 }
 
 #[derive(Debug)]
@@ -179,6 +186,8 @@ impl Rehearsal {
             frame: STEP,
             begun: AtomicU32::new(0),
             scratch,
+            counts: false,
+            gathered: Gathered::default(),
         })
     }
 
@@ -186,6 +195,16 @@ impl Rehearsal {
     pub fn in_frames_of(mut self, frame: Duration) -> Self {
         self.frame = frame;
         self
+    }
+
+    #[must_use]
+    pub const fn counting_what_is_reached(mut self) -> Self {
+        self.counts = true;
+        self
+    }
+
+    pub fn reached(&self) -> Option<ReachedByTests> {
+        self.counts.then(|| self.gathered.told_of(&self.opened))
     }
 
     fn roots_of(&self, test: &Path) -> Roots {
@@ -262,6 +281,7 @@ impl Rehearsal {
             makes: self.makes.clone(),
             frame: self.frame,
             stops: stops.clone(),
+            tallies: self.counts.then(Tallies::default),
         })
     }
 
@@ -274,13 +294,31 @@ impl Rehearsal {
             fell,
         };
 
-        let playing = match self.stages(read, stops).and_then(Playing::begun) {
+        let staged = self.stages(read, stops);
+        let tallies = staged
+            .as_ref()
+            .ok()
+            .and_then(|staged| staged.tallies.clone());
+        let gathers = || {
+            if let Some(tallies) = &tallies {
+                self.gathered.takes(tallies, &self.folders.sources);
+            }
+        };
+
+        let playing = match staged.and_then(Playing::begun) {
             Ok(playing) => playing,
-            Err(error) => return rehearsed(0.0, Vec::new(), Some(Fell::NotBegun { error })),
+
+            Err(error) => {
+                gathers();
+
+                return rehearsed(0.0, Vec::new(), Some(Fell::NotBegun { error }));
+            }
         };
         let went_wrong = playing.went_wrong();
 
         let (tried, playing) = if went_wrong.lock().is_some() {
+            gathers();
+
             return rehearsed(0.0, Vec::new(), went_wrong.lock().take());
         } else {
             read.trials.tries(case, Box::new(playing))
@@ -296,6 +334,8 @@ impl Rehearsal {
                 seconds,
             }),
         });
+
+        gathers();
 
         rehearsed(playing.seconds(), tried.printed, fell)
     }

@@ -51,7 +51,7 @@ mod here {
     };
 
     use crate::{
-        asked::{Asked, CostsTold, SCENES},
+        asked::{Asked, SCENES, Told},
         checking::{checked, checked_over},
         error::{Error, Result},
         filming::{self, filming_of, grain_told},
@@ -308,14 +308,14 @@ mod here {
         }
     }
 
-    fn tell_costs(report: &Report, told: Option<&CostsTold>) -> Result<()> {
+    fn tell_costs(report: &Report, told: Option<&Told>) -> Result<()> {
         match told {
-            Some(CostsTold::Written(into)) => {
+            Some(Told::Written(into)) => {
                 report.writes(into)?;
                 println!("{}: what the frames cost", into.display());
             }
 
-            Some(CostsTold::Printed) | None => print!("{report}"),
+            Some(Told::Printed) | None => print!("{report}"),
         }
 
         Ok(())
@@ -430,7 +430,7 @@ mod here {
                     into,
                 },
             )?,
-            Asked::Test { words } => tested(&words)?,
+            Asked::Test { words, reached } => tested(&words, reached.as_ref())?,
             Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
 
             Asked::Pack { folder, name, into } => {
