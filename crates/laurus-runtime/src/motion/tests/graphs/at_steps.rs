@@ -25,8 +25,6 @@ const RATES: [Rate; 4] = [
 const STEPS_LOOKED_AT: [u64; 5] = [36, 44, 60, 97, 130];
 const STEPS_APART_THAT_ARE_ROUNDING: f64 = 2e-2;
 const METRES_APART_THAT_ARE_ROUNDING: f32 = 5e-3;
-const FRAMES_OF_TRAVEL_A_CROSSFADE_STRAYS: f32 = 0.5;
-const LONGEST_FRAME_SECONDS: f32 = 1.0 / 30.0;
 
 #[derive(Clone, Copy, Debug)]
 enum Rate {
@@ -89,10 +87,6 @@ fn led_by(game: &mut Game, arm: Entity, script: &str) {
 }
 
 fn assert_it_goes_alike(begins: impl Fn() -> (Game, Entity)) {
-    assert_it_goes_alike_within(METRES_APART_THAT_ARE_ROUNDING, begins);
-}
-
-fn assert_it_goes_alike_within(metres_along: f32, begins: impl Fn() -> (Game, Entity)) {
     let of_each = RATES.map(|rate| {
         let (mut game, arm) = begins();
 
@@ -123,7 +117,7 @@ fn assert_it_goes_alike_within(metres_along: f32, begins: impl Fn() -> (Game, En
                 "{rate:?} at {steps}: {is:?} {was:?}"
             );
             assert!(
-                (is.along - was.along).abs() < f64::from(metres_along),
+                (is.along - was.along).abs() < f64::from(METRES_APART_THAT_ARE_ROUNDING),
                 "{rate:?} at {steps}: {is:?} {was:?}"
             );
         }
@@ -310,13 +304,7 @@ fn a_way_after_an_end_or_a_mark_eases_and_carries_alike_at_any_frame_rate() {
     for (fades, over) in [(false, 0.0), (false, 0.3), (true, 0.3)] {
         for (marked, pace) in [("", 4.7), ("there", 1.0), ("there", 0.93)] {
             for carries in ["", "hand"] {
-                let metres_along = if fades && !carries.is_empty() {
-                    pace * LONGEST_FRAME_SECONDS * FRAMES_OF_TRAVEL_A_CROSSFADE_STRAYS
-                } else {
-                    METRES_APART_THAT_ARE_ROUNDING
-                };
-
-                assert_it_goes_alike_within(metres_along, || {
+                assert_it_goes_alike(|| {
                     left_at(
                         Way {
                             ended: marked.is_empty(),
@@ -357,5 +345,26 @@ fn every_mark_after_a_way_is_told_once_at_any_frame_rate() {
 
             assert_eq!(heard, "there;begun;soon;later;", "{marked:?} {rate:?}");
         }
+    }
+}
+
+#[test]
+fn a_clip_changed_for_another_carries_alike_at_any_frame_rate() {
+    for over in [0.1, 0.3] {
+        assert_it_goes_alike(|| {
+            let (mut game, arm, _) = with_an_arm(Motion {
+                blends_over: over,
+                carries: "hand".to_owned(),
+                pace: 4.7,
+                ..playing("out")
+            });
+
+            led_by(
+                &mut game,
+                arm,
+                "let steps = 0; fn each_step(seconds) { steps += 1; if steps == 37 { me.motion.clip = \"up\"; } }",
+            );
+            (game, arm)
+        });
     }
 }

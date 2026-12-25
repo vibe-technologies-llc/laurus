@@ -268,6 +268,7 @@ pub struct Posture {
     inertia: Option<Inertia>,
     nudges: Nudges,
     stashed: Gone,
+    faded: Option<Gone>,
     since_taken_up: f32,
     heeded: Heeded,
     kept: Vec<Kept>,
@@ -381,6 +382,13 @@ fn playing_of(moves: &Rig, layers: &[Layer]) -> Vec<Playing> {
                 })
         })
         .collect()
+}
+
+fn is_fading(layers: &[Layer]) -> bool {
+    layers.len() > 1
+        && layers
+            .last()
+            .is_some_and(|top| top.share < 1.0 && top.fades_over > 0.0)
 }
 
 impl Easing {
@@ -790,6 +798,15 @@ impl Posture {
         (&self.file, &self.rig)
     }
 
+    pub(super) fn clips_of_a_graph(&self) -> Vec<&str> {
+        self.layers
+            .iter()
+            .filter(|layer| !layer.state.is_empty())
+            .flat_map(|layer| &layer.spread)
+            .map(|(clip, _)| self.moves.clips[*clip].name.as_str())
+            .collect()
+    }
+
     pub fn state(&self) -> Option<&str> {
         self.layers
             .last()
@@ -1123,15 +1140,21 @@ impl Posture {
         }
     }
 
-    fn fades_in(&mut self, passed: f32) {
+    fn fades_in(&mut self, passed: f32, of_the_top: f32) {
         let under = self.layers.len().saturating_sub(1);
+
+        if let Some(carried) = &self.carries
+            && is_fading(&self.layers)
+        {
+            self.faded = Some(self.went_fading(&self.layers, carried, passed, of_the_top));
+        }
 
         let Some(top) = self.layers.last_mut() else {
             return;
         };
 
         top.share = if top.fades_over > 0.0 {
-            (top.share + passed / top.fades_over).min(1.0)
+            (top.share + of_the_top / top.fades_over).min(1.0)
         } else {
             1.0
         };
@@ -1254,7 +1277,7 @@ impl Posture {
             top.fades_over = motion.blends_over.min(settles_within);
         }
 
-        self.fades_in(of_the_top);
+        self.fades_in(passed, of_the_top);
         self.left_at = motion.seconds;
     }
 
@@ -1478,10 +1501,20 @@ impl Posture {
                         Switched::Before { .. } => Gone::default(),
                         Switched::After { .. } => self.went_of(&self.layers, carried),
 
-                        Switched::Within { passed, left } => {
-                            self.went_of(&self.layers_cut_short(passed, left), carried)
-                        }
+                        Switched::Within { passed, left } => self.faded.unwrap_or_else(|| {
+                            let cut = self.layers_cut_short(passed, left);
+                            let lasted = passed - left;
+                            let of_the_top = (self.since_taken_up - left).clamp(0.0, lasted);
+
+                            if is_fading(&cut) {
+                                self.went_fading(&cut, carried, lasted, of_the_top)
+                            } else {
+                                self.went_of(&cut, carried)
+                            }
+                        }),
                     };
+
+                    self.faded = None;
 
                     self.stashed = self.stashed.then(went);
                 }
@@ -1725,7 +1758,7 @@ impl Posture {
             path = taken.path;
         }
 
-        self.fades_in(passed.min(self.since_taken_up));
+        self.fades_in(passed, passed.min(self.since_taken_up));
 
         if looks == Looks::AsAStepEnds {
             let is_at_its_end = Moment::Moved {
@@ -2003,6 +2036,7 @@ impl Posture {
         };
 
         self.stashed = Gone::default();
+        self.faded = None;
 
         let mut is_taken_up = self.layers.is_empty();
 
@@ -2169,8 +2203,74 @@ impl Posture {
             })
     }
 
+    fn went_fading(
+        &self,
+        layers: &[Layer],
+        carried: &Carried,
+        passed: f32,
+        of_the_top: f32,
+    ) -> Gone {
+        let Some((top, under)) = layers.split_last() else {
+            return Gone::default();
+        };
+
+        let began = passed - of_the_top;
+        let is_full_at = began + (1.0 - top.share) * top.fades_over;
+        let shared_at =
+            |moment: f32| (top.share + (moment - began).max(0.0) / top.fades_over).min(1.0);
+
+        let moving = shares_of(under)
+            .into_iter()
+            .map(|(layer, share)| (layer, 0.0, Some(share)))
+            .chain([(top, began, None)]);
+        let mut whole = Gone::default();
+
+        for (layer, from, share_under) in moving {
+            if layer.went.by == 0.0 || layer.pace == 0.0 {
+                continue;
+            }
+
+            let lasts = (layer.went.by / layer.pace).abs().min(passed - from);
+            let to = from + lasts;
+            let mut piece = layer.clone();
+
+            let kink = is_full_at.clamp(from, to);
+
+            for (one, other) in [(from, kink), (kink, to)] {
+                let pieces = ((other - one) / STEP.as_secs_f32()).ceil() as u32;
+                let each = (other - one) / pieces.max(1) as f32;
+
+                for number in 0..pieces {
+                    let begins = one + each * number as f32;
+                    let shared = shared_at(begins + each / 2.0);
+                    let weight = share_under.map_or(shared, |share| share * (1.0 - shared));
+
+                    let stood = layer.went.from + layer.went.by * ((begins - from) / lasts);
+
+                    piece.went = Went {
+                        from: if layer.loops && layer.lasts > 0.0 {
+                            stood.rem_euclid(layer.lasts)
+                        } else {
+                            stood
+                        },
+                        by: layer.went.by * (each / lasts),
+                    };
+
+                    let gone = self.went_of(std::slice::from_ref(&piece), carried);
+
+                    whole.along += gone.along * weight;
+                    whole.turned += gone.turned * weight;
+                }
+            }
+        }
+
+        whole
+    }
+
     fn went(&self, carried: &Carried) -> Gone {
-        let now = self.went_of(&self.layers, carried);
+        let now = self
+            .faded
+            .unwrap_or_else(|| self.went_of(&self.layers, carried));
 
         Gone {
             along: self.stashed.along + now.along,

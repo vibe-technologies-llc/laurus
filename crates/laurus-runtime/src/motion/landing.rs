@@ -12,7 +12,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::{Clip, Rig};
-use laurus_physics::{Seating, Ushered, Walker, WentThrough, who_walks};
+use laurus_physics::{Seating, Ushered, Walker, Walking, WentThrough, who_walks};
 use laurus_scene::{Between, Clock, Id, Known, Part, Place, Standing};
 use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
@@ -38,6 +38,7 @@ const RADIANS_OFF_THE_PLACE_AT_MOST: f32 = 0.02;
 const METRES_HELD_UP_AT_MOST: f64 = 0.25;
 const METRES_MOVED_BY_ANOTHER: f64 = 1e-3;
 const METRES_DRAWN_OUT_AT_MOST: f64 = 0.25;
+const STEPS_THE_CLIP_GOES_ON_BY_WHILE_A_LOADED_LANDING_WAITS: f64 = 4.0;
 const LEAST_SHARE_DRAWN_OUT: f64 = 0.01;
 const SECONDS_ALIKE: f32 = 1e-6;
 
@@ -89,10 +90,14 @@ pub struct Lands {
     left_at: Option<Place>,
     goes_to: Option<Standing>,
     awaited: Option<Awaited>,
+    is_of_a_save: bool,
 }
 
 #[derive(Clone, Copy, Debug, Component)]
 pub struct EasedByALanding;
+
+#[derive(Clone, Copy, Debug, Component)]
+pub struct CarriesItsWalker;
 
 #[derive(Clone, Copy, Debug, Component)]
 pub struct LeftOff {
@@ -234,17 +239,41 @@ pub(super) fn has_gone_already(world: &mut World, model: Entity, shown_at: f64) 
 
 pub(super) fn who_is_carried(world: &World, model: Entity) -> Entity {
     let lands_with_it = || {
-        let clip = &world.get::<Motion>(model)?.clip;
+        let motion = world.get::<Motion>(model)?;
+        let played = world
+            .get::<Posture>(model)
+            .map_or_else(Vec::new, Posture::clips_of_a_graph);
+
         let is_landed = world
             .get::<Children>(model)?
             .iter()
             .filter_map(|child| world.get::<Landing>(*child))
-            .any(|landing| landing.is_of(clip));
+            .any(|landing| {
+                if played.is_empty() {
+                    landing.is_of(&motion.clip)
+                } else {
+                    played.iter().any(|clip| landing.is_of(clip))
+                }
+            });
 
         is_landed.then(|| who_walks(world, model)).flatten()
     };
 
     lands_with_it().unwrap_or(model)
+}
+
+pub(super) fn lets_its_walker_stand(world: &mut World, model: Entity) {
+    if world.get::<CarriesItsWalker>(model).is_none() {
+        return;
+    }
+
+    world.entity_mut(model).remove::<CarriesItsWalker>();
+
+    let walking = who_walks(world, model).and_then(|walker| world.get_mut::<Walking>(walker));
+
+    if let Some(mut walking) = walking {
+        walking.wanted = Vec3::ZERO;
+    }
 }
 
 impl Lands {
@@ -265,6 +294,7 @@ impl Lands {
             left_at: None,
             goes_to: None,
             awaited: None,
+            is_of_a_save: false,
         }
     }
 
@@ -276,6 +306,7 @@ impl Lands {
 
         Self {
             under,
+            is_of_a_save: true,
             ..Self::at_first("", &base, 0.0)
         }
     }
@@ -292,6 +323,12 @@ impl Lands {
             base: Standing::default().place_of(&self.base),
             ..self.under.clone()
         }
+    }
+
+    fn is_waited_for(&self, went: f64, pace: f64) -> bool {
+        let at_most = STEPS_THE_CLIP_GOES_ON_BY_WHILE_A_LOADED_LANDING_WAITS * STEP.as_secs_f64();
+
+        self.is_of_a_save && went > 0.0 && went <= at_most * pace
     }
 
     fn goes_on_from(&mut self, base: Standing, seconds: f32, goes: Goes) {
@@ -380,6 +417,14 @@ impl Led<'_> {
         lands.base = lands.base_now(world, self);
         lands.awaited = None;
 
+        let is_taken_up = mem::take(&mut lands.is_of_a_save) && lands.under.goes == Goes::Bends;
+
+        if lands.under.goes == Goes::Plainly {
+            at = at.max(lands.under.from);
+        } else if is_taken_up {
+            at = at.min(lands.under.seconds);
+        }
+
         let is_held_anew = lands.under.goes == Goes::Plainly && lands.held_to.is_none();
 
         if is_held_anew
@@ -419,8 +464,14 @@ impl Led<'_> {
                 lands.by = Some(stretch.by);
 
                 let ends_within = stretch.ends <= until + SECONDS_ALIKE;
+                let stands_at = if is_taken_up {
+                    from.min(f64::from(lands.under.seconds))
+                } else {
+                    from
+                };
+
                 let share = if ends_within && by > 0.0 {
-                    ((f64::from(stretch.ends) - from) / by).clamp(0.0, 1.0)
+                    ((f64::from(stretch.ends) - stands_at) / by).clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
@@ -856,7 +907,7 @@ fn takes_a_step(world: &mut World, model: Entity, landings: &[(Entity, Landing)]
             }
 
             lands = None;
-        } else if is_astray && !is_to_settle {
+        } else if is_astray && !is_to_settle && !held.is_waited_for(went, timed.pace) {
             held.goes_on_from(stood, now as f32, Goes::Plainly);
         }
     }
@@ -907,6 +958,10 @@ fn is_led_on(world: &mut World, leads: Leads, through: bool) {
     };
     let above = world.get::<ChildOf>(body).map(ChildOf::parent);
     let goes_to = put(&place, &took.to);
+
+    if matches!(took.ending, Ending::IsOver) && body != model {
+        world.entity_mut(model).insert(CarriesItsWalker);
+    }
 
     if world.get::<Walker>(body).is_some() {
         let within = above.map_or_else(Standing::default, |above| stands_now(world, above));

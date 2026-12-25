@@ -4,7 +4,7 @@ use bevy_ecs::entity::Entity;
 use glam::{Affine3A, DVec3, EulerRot, Vec3};
 use laurus_asset::{Between, Clip, Joint, Keys, Rig, Track, rows_of};
 use laurus_physics::{Limp, WentThrough};
-use laurus_scene::{Id, Known, Place, Scene, Standing};
+use laurus_scene::{Clock, Id, Known, Place, Scene, Standing};
 use laurus_script::{Faults, Scripts};
 use toml::Value as Kept;
 
@@ -873,5 +873,180 @@ fn a_target_that_goes_away_or_runs_off_cuts_the_landing_short() {
 
         assert!(body(&game).at.distance(before) < 0.2);
         assert_eq!(told(&game), word);
+    }
+}
+
+const A_VAULT_AS_A_STATE: &str = r#"
+[entities.vaults]
+parent = "figure"
+state = { of = "body", name = "vaults", plays = "vault", begins = true, loops = false }
+
+[entities.stands]
+parent = "figure"
+state = { of = "body", name = "stands", plays = "stand" }
+"#;
+
+const LEFT_AT_ITS_END: &str = r#"
+[entities.leaves]
+parent = "figure"
+way = { of = "body", from = "vaults", to = "stands", ended = true, over = 0.2 }
+"#;
+
+const LEFT_WHEN_TOLD: &str = r#"
+[entities.leaves]
+parent = "figure"
+way = { of = "body", from = "vaults", to = "stands", when = "go", over = 0.2 }
+
+[entities.go]
+parent = "figure"
+value = { name = "go", is = "trigger" }
+"#;
+
+#[derive(Clone, Copy, Debug)]
+enum Rate {
+    Even(u32),
+    Uneven,
+}
+
+const RATES: [Rate; 4] = [
+    Rate::Even(30),
+    Rate::Even(60),
+    Rate::Even(144),
+    Rate::Uneven,
+];
+
+impl Rate {
+    fn frame(self, number: u64) -> Duration {
+        match self {
+            Self::Even(rate) => Duration::from_secs(1) / rate,
+            Self::Uneven => Duration::from_micros(4_000 + number * 7_919 % 29_000),
+        }
+    }
+}
+
+fn plays_until(game: &mut Game, rate: Rate, seconds: f64) {
+    let until = Duration::from_secs_f64(seconds);
+
+    loop {
+        let clock = *game.world.resource::<Clock>();
+
+        if clock.since_the_start >= until {
+            return;
+        }
+
+        game.advance(rate.frame(clock.frames).min(until - clock.since_the_start));
+    }
+}
+
+fn scene_of(figure: &str, parts: &[&str], ends: f64) -> Vec<String> {
+    let figure = if parts.is_empty() {
+        figure.to_owned()
+    } else {
+        figure.replace("clip = \"vault\"", "clip = \"body\"")
+    };
+    let lands = landing(&format!(
+        "clip = \"vault\", to = [0.7, 0.01, -1.4], bearing = 25.0, ends = {ends}"
+    ));
+
+    [THE_GROUND.to_owned(), figure, lands]
+        .into_iter()
+        .chain(parts.iter().map(|part| (*part).to_owned()))
+        .collect()
+}
+
+fn from_the_place(game: &Game) -> f64 {
+    body(game).at.distance(DVec3::new(0.7, 0.01, -1.4))
+}
+
+#[test]
+fn a_landing_that_ends_early_is_told_once_and_the_body_stops_as_near_whoever_plays_the_clip() {
+    let graphs: [&[&str]; 3] = [
+        &[],
+        &[A_VAULT_AS_A_STATE],
+        &[A_VAULT_AS_A_STATE, LEFT_AT_ITS_END],
+    ];
+
+    for figure in [A_WALKER, A_MODEL] {
+        let drifts = if figure == A_WALKER { 0.25 } else { 0.102 };
+
+        for ends in [1.4, 1.5] {
+            for parts in graphs {
+                for rate in RATES {
+                    let parts = scene_of(figure, parts, ends);
+                    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+                    let (mut game, _) = begun(&parts);
+
+                    plays_until(&mut game, rate, 2.5);
+
+                    let stopped = from_the_place(&game);
+
+                    plays_until(&mut game, rate, 3.0);
+
+                    let case = format!("{ends} {rate:?} {parts:?}");
+
+                    assert_eq!(told(&game), "landed;", "{case}");
+                    assert!(
+                        stopped >= 1.5 - ends - 0.002
+                            && stopped < 1.5 - ends + drifts - 0.1 + 0.002,
+                        "{case}: {stopped}"
+                    );
+                    assert!((from_the_place(&game) - stopped).abs() < 0.005, "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_landing_cut_by_a_way_is_told_cut_once_and_the_body_stops() {
+    for figure in [A_WALKER, A_MODEL] {
+        for rate in RATES {
+            let parts = scene_of(figure, &[A_VAULT_AS_A_STATE, LEFT_WHEN_TOLD], 1.4);
+            let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+            let (mut game, _) = begun(&parts);
+
+            plays_until(&mut game, rate, 0.7);
+
+            let go = named(&game, "go");
+
+            game.world.get_mut::<Value>(go).expect("a value").set = true;
+            plays_until(&mut game, rate, 1.5);
+
+            let stopped = from_the_place(&game);
+
+            plays_until(&mut game, rate, 3.0);
+
+            assert_eq!(told(&game), "landing cut short;", "{rate:?}");
+            assert!((from_the_place(&game) - stopped).abs() < 0.02, "{rate:?}");
+        }
+    }
+}
+
+#[test]
+fn a_game_saved_at_any_moment_around_the_end_of_a_landing_tells_it_once() {
+    let graphs: [&[&str]; 2] = [&[], &[A_VAULT_AS_A_STATE, LEFT_AT_ITS_END]];
+
+    for graph in graphs {
+        for ends in [1.4, 1.5] {
+            let parts = scene_of(A_WALKER, graph, ends);
+            let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+
+            for steps in (ends * 60.0) as u32 - 8..=(ends * 60.0) as u32 + 3 {
+                let saved_at = f64::from(steps) / 60.0;
+                let (mut game, scene) = begun(&parts);
+
+                plays_until(&mut game, Rate::Even(60), saved_at);
+
+                let section = saved(&mut game, &scene);
+                let mut back = loaded_into(made(), &section, &scene);
+
+                on(&mut back, 120);
+
+                let case = format!("{ends} {saved_at} {}", parts.len());
+
+                assert_eq!(told(&back), "landed;", "{case}");
+                assert!(from_the_place(&back) < 0.25, "{case}");
+            }
+        }
     }
 }

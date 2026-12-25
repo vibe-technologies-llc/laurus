@@ -1369,6 +1369,12 @@ fn is_turned(world: &mut World, entity: Entity, by: f32) {
 fn is_carried(world: &mut World, model: Entity, went: Gone, passed: Duration) {
     let entity = landing::who_is_carried(world, model);
 
+    if entity == model {
+        landing::lets_its_walker_stand(world, model);
+    } else {
+        world.entity_mut(model).insert(landing::CarriesItsWalker);
+    }
+
     if world.get::<Walker>(entity).is_some() {
         if passed.is_zero() {
             return;

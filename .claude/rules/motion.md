@@ -175,8 +175,10 @@ stray. One asked for between frames begins with the next (`clips_were_asked_for`
 at its very moment and by what held before that step (`Foreseen`), so a landing in the step still has its clip. What is
 written between frames is heeded by the next step (`ways_were_opened`). Clips still go by frames: a step only asks, of figures
 whose state has ways out (`Awaits`), whether one is open or due, and leads those alone to itself, `Meanwhile` keeping what
-the frame then need not do again. A `state` a script writes is obeyed by the frame, and body travel through a way that
-`fades` strays by up to half a frame's, as a frame's travel is shared by where the fade ends.
+the frame then need not do again. A `state` a script writes is obeyed by the frame.
+
+**What a fade carries is added up over the frame** (`went_fading`): each clip's travel in pieces no longer than a step, each
+at the fade's share in its middle, so no frame rate changes how far a body goes. Without a fade it is taken whole.
 
 A thousand figures with a graph of two states and a space of three gaits take about 1.0 ms of a frame against 0.5 ms
 playing one clip each (`what_a_crowd_with_a_graph_each_costs`).
@@ -314,10 +316,13 @@ A `landing`, a child of the model, bends the way and the turn a clip gives over 
 - **It ends as `landed` or `landing cut short`**, told to the `landing` and all it hangs from. Another clip, a stop, a limp
   body, a seat, an act of a cutscene, a landing or a target gone, a place set by another hand or over
   `METRES_HELD_UP_AT_MOST` of something in the way cut it. The body stays where it is and goes on by itself.
+- **A graph's clip lands as a plain one**: the walker is carried while the graph plays a clip that is landed, and is stood
+  still once it plays none (`CarriesItsWalker`), else it would walk on for ever by the last wish.
 - After its last stretch a walker walks on as the clip carries it and may drift from it; what is no walker is led to the
   end of the clip. Between stretches it goes with the entity it landed on.
 - Only a clip that plays alone is led, plainly or as a state of a graph: not a blend space, a repertoire or one backwards.
-- A save keeps it (`LandsAgain`), holding the body one step until the model is there. Who joined leads nothing: the host
+- A save keeps it (`LandsAgain`), holding the body one step until the model is there. The clip goes on meanwhile, which
+  is not a place set by another hand: an end come by in that step is landed by the next one. Who joined leads nothing: the host
   says where the body is.
 
 ## Lying limp and rising
