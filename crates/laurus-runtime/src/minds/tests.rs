@@ -770,6 +770,29 @@ fn a_louder_sound_is_heard_from_farther_and_one_behind_a_wall_from_nearer() {
 }
 
 #[test]
+fn a_mind_hears_by_the_same_falling_as_the_ears() {
+    let hears = |carries: f32, falls: &str, away: f64| {
+        let mut game = begun(A_LISTENER);
+
+        put(&mut game, "bell", [0.0, 1.0, -away]);
+        sounds(&mut game, "bell", |sound| {
+            sound.carries = Some(carries);
+            sound.falls = falls.to_owned();
+            sound.plays = true;
+        });
+        steps(&mut game, 3);
+
+        mind(&game, "listener").state == STATE_OF_WHO_HEARD
+    };
+
+    assert!(hears(100.0, "naturally", 7.0));
+    assert!(!hears(5.0, "naturally", 7.0));
+    assert!(!hears(100.0, "naturally", 12.0));
+    assert!(hears(100.0, "evenly", 12.0));
+    assert!(!hears(10.0, "evenly", 12.0));
+}
+
+#[test]
 fn a_mind_hears_neither_itself_nor_music_nor_what_is_everywhere() {
     let hears = |change: fn(&mut Game)| {
         let mut game = begun(A_LISTENER);

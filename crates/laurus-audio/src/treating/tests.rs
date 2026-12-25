@@ -58,6 +58,7 @@ fn everywhere(of: usize) -> Heard {
         parted: None,
         faces: None,
         spread: 0.0,
+        falls: None,
     })
     .of_group(Some(group(of)), false)
 }

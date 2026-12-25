@@ -61,7 +61,7 @@ sense, `lasts`, `then`, `begins`; `x`, `y` are the editor's) and `turn` (`from`,
   hides it.
 - **It hears `sound`s of effects or voices not `everywhere`** (`Noises`): `hearing` scales with dB, **by solids alone**
   (`by_the_solids`), as a taped game has read no models. Deaf by default; never its own sounds (`PlayedBy`) nor
-  volumes.
+  volumes. A sound that says how far it `carries` falls as for the ears (`Falls`) and past it is not heard.
 - **Water's face takes `LOST_ACROSS_THE_FACE` from a noise that crosses it** (`Sided`, the ears' rules), so a diver hears the
   bank from very near only; both under water, the way is asked through water. Its ears are its eyes, pitch is not dulled, and
   the sea is the step's (`Depths::of_the_step`), made once a step when somebody listens and there is a noise.

@@ -66,6 +66,7 @@ fn a_microphone_is_named_opened_heard_and_shut_again() {
         parted: None,
         faces: None,
         spread: 0.0,
+        falls: None,
     });
 
     desk.begin(&tone, 0.0, true, heard).expect("a voice");

@@ -21,7 +21,8 @@ and the `Mixer` makes samples wherever a backend asks (`Sink`, `laurus-pipewire`
 - **At most `MOST_VOICES`, the loudest**; all 64 cost about 10% of a core. `laurus-audio` is never built at `opt-level = 0`,
   `dev` included, as the callback would miss its time.
 - **`Ears::hear` turns a place into what is heard** (half as loud twice as far, duller, higher nearing, `Bands`, `Bent`), as
-  plain arithmetic. `everywhere` sound skips it and keeps its channels, on the front pair.
+  plain arithmetic. `everywhere` sound skips it and keeps its channels, on the front pair. `Falls` is the other ways of
+  getting quieter (*How far a sound carries*).
 - **A `Piece` is a `Clip` read whole or a `Reel` streamed** (half a minute or more). A `Clip` is capped in bytes and a
   quarter hour. Both read WAV, FLAC, Vorbis, Opus, MP3 and WebM or Matroska audio (`Decoding`), one or two channels, the
   same samples from any place and round the end.
@@ -77,6 +78,32 @@ faded into its beginning (`loops_over`), done in that order by `tailored` (`laur
 - **Each voice has a line of echoes** (`echo.rs`), two thirds of a second, one tap per `Reflection`. A tap moving under a
   hundredth of a second glides; farther is another wall, faded out and in. No echo costs nothing; an ended voice rings on.
 - A voice that ended rings out for `BLOCKS_TO_RING_OUT`. `KEEPS_NUMBERS_NORMAL` keeps filters out of slow subnormals.
+
+## Where it is heard from
+
+- **The view, unless an entity has `ears`** (`HasEars`, `sound/ears.rs`): its place, turned as the view (`view`) or as it
+  is (`itself`). Every user of the ears asks `ears_of`, or the host passing voices on `place_of_the_ears`.
+- **Of several, those at or under the entity of this screen's player** (player one with no net), else the first by id;
+  hidden or at rest do not count. With none, or while a cutscene's camera leads, the view hears, to the bit.
+- Water, walls, echoes, the room and the ring go by the place of the ears. An edited world is heard from the editor's view.
+
+## How far a sound carries
+
+- **`carries` is metres past which a sound is not mixed** and takes no voice, its time going on as of any unheard one.
+  Without it `falls` says nothing and samples are as ever.
+- **`Falls` (`laurus-audio`, `falls.rs`) is one gain of the way**: `naturally`, the inverse law eased to nothing by a
+  smooth step over the last fifth; `evenly`, whole as far as `across` (never past four fifths of `carries`) and straight
+  from there to nothing. It takes the way round an edge and an echo's way, and scales what is sent to the room.
+- Minds and captions go by it, by the straight way. Storms and films carry without end.
+- **`passes_by` off keeps the pitch**: nothing nearing bends it.
+
+## The ring of a place, said
+
+- **`ring` changes the traced room where the ears are** (`sound/ring.rs`): `rings` times as long, `loud` on what is sent,
+  0 of `rings` sends nothing. It multiplies, so where the solids give no ring there is none, and the mixer's longest
+  ring still bounds it.
+- **It comes on over `eases` metres within its edge**, each holding ring taking over from the larger ones by its share, so
+  the smallest has the last word and no edge jumps.
 
 ## In a world
 

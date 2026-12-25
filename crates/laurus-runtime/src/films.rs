@@ -475,6 +475,7 @@ fn heard_everywhere(wanted: &Wanted, ears: &Ears) -> Sounding {
         parted: None,
         faces: None,
         spread: 0.0,
+        falls: None,
     }
 }
 
@@ -598,6 +599,7 @@ impl Films {
                     Some(at) if !video.fills_the_screen => HeardFrom::At {
                         at,
                         decibels: video.decibels - decibels_lost(*entity),
+                        falls: None,
                     },
                     _ => HeardFrom::Everywhere,
                 };

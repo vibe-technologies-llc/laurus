@@ -118,6 +118,7 @@ fn how_loud_a_sound_is_told_to_be_is_how_loud_the_mixer_is_handed_it() {
         parted: None,
         faces: None,
         spread: 0.0,
+        falls: None,
     });
 
     assert!((apart - mixed_apart).abs() < 0.3, "{apart} {mixed_apart}");

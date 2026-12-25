@@ -57,7 +57,8 @@ paths:
   speaker: 4 frames before it begins, up to 12 where frames come unevenly, fewer again once they come evenly. Late ones are dropped, missing ones made up
   for 5 frames and faded.
 - A voice is of the group `voices`. The part `talkover` on the whole scene says who hears whom (`heard_by`), whether from the
-  head of the speaker's figure (`in_the_world`) and how far (`within`). One without a figure is heard evenly.
+  head of the speaker's figure (`in_the_world`) and how far (`within`). One without a figure is heard evenly. How far is
+  from the listener's ears (`sound.md`), where the host passes on too.
 - **The host decides who hears whom** by `mute_voice` and `voice_side`; each listener how loud, by `HowLoud` under the speaker's key in `[voices]`
   of the preferences, never by name, or silences all at once (`SILENCES_EVERYONE`).
 - Lips follow the live voice (`LiveMouthing`), only where there is a mouth to move (`lips.md`).

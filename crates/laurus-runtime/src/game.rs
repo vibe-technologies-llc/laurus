@@ -160,7 +160,8 @@ use crate::{
     slowing::{self, Slowing, slows_by_now},
     softs::{soft_ones_are_shown, what_stays_stiff_is_told},
     sound::{
-        Sound, engine::Engine, led, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
+        Sound, ears::HasEars, engine::Engine, led, ring::Ring, storm::Storm, treatments::Treats,
+        turns::Played, ways::GivesWay,
     },
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{
@@ -518,6 +519,8 @@ impl Default for Game {
                 .with::<Script>()
                 .with::<Sound>()
                 .with::<GivesWay>()
+                .with::<HasEars>()
+                .with::<Ring>()
                 .with::<Treats>()
                 .with::<Engine>()
                 .with::<Music>()

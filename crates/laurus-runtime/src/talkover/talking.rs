@@ -119,6 +119,7 @@ fn evenly(at: DVec3) -> Sounding {
         parted: None,
         faces: None,
         spread: 0.0,
+        falls: None,
     }
 }
 

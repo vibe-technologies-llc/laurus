@@ -19,8 +19,8 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_asset::{SoundKept, files};
 use laurus_audio::{
-    Bands, Bent, Desk, Ears, Faces, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored,
-    Mouthing, Piece, Sounding, VoiceId,
+    Bands, Bent, Desk, Ears, Faces, Falls, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource,
+    Mirrored, Mouthing, Piece, Sounding, VoiceId,
 };
 use laurus_core::span;
 use laurus_interface::Language;
@@ -43,6 +43,7 @@ use crate::{
         barred::Barred,
         engine::{Engine, Revs, Working},
         led::{FadesFrom, Lengths, Level, Rang, SoundHead},
+        ring::{Ringing, ringing_at},
         sides::{Flooded, SIDES, Sided, Stands},
         storm::{RAIN_MADE_HERE, Storm, Stormy, THUNDER_MADE_HERE},
         told::{Ended, HeardSound, Telling, WhyNot, muted},
@@ -75,6 +76,7 @@ pub const VOICES: &str = "voices";
 
 pub const CUTSCENES: &str = "cutscenes";
 pub const GROUPS: [&str; 5] = [EFFECTS, MUSIC, VOICES, "ambience", CUTSCENES];
+pub const FALLS: [&str; 2] = ["naturally", "evenly"];
 
 laurus_scene::part! {
     "sound" => Sound says "A sound that plays where its entity stands." {
@@ -82,6 +84,9 @@ laurus_scene::part! {
         plays: bool = true, Kind::Flag, "Whether it is playing.";
         loops: bool = false, Kind::Flag, "Whether it begins again when it ends, with another of its files where it has several.";
         decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud it is a metre away; 0 is as it was recorded.";
+        carries: Option<f32> = None, Kind::number(0.01, 1e5, "m"), "How many metres away it is still heard; farther, not at all. Nothing lets it get quieter with no end.";
+        falls: String = FALLS[0].to_owned(), Kind::OneOf(&FALLS), "How it gets quieter: naturally, half as loud twice as far and eased to nothing over the last fifth of how far it carries, or evenly, whole as far as it is across and straight down to nothing where it stops carrying. Evenly only where it says how far it carries.";
+        passes_by: bool = true, Kind::Flag, "Whether its pitch bends as it passes the ears.";
         pitch: f32 = 1.0, Kind::number(0.01, 100.0, "×"), "How many times as fast it plays, which raises its pitch.";
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
         everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
@@ -113,6 +118,11 @@ laurus_scene::part! {
             decibels as "Volume" in -60.0 .. 20.0,
             pitch in 0.0 .. 3.0,
         ]
+        "Carrying" folded [
+            carries as "Carries" in 0.0 .. 100.0,
+            falls as "Falls",
+            passes_by as "Passes by",
+        ]
         "Each time" folded [
             pitch_strays as "Pitch strays" in 0.0 .. 0.5,
             volume_strays as "Volume strays" in 0.0 .. 12.0,
@@ -143,8 +153,10 @@ laurus_scene::part! {
 
 pub mod along;
 pub mod barred;
+pub mod ears;
 pub(crate) mod engine;
 pub mod led;
+pub mod ring;
 pub(crate) mod sides;
 pub(crate) mod storm;
 pub mod told;
@@ -265,6 +277,19 @@ fn takes_the_nearest_places(world: &mut World, ears: DVec3, wanted: &mut [Wanted
             one.spread = nearest.spread;
         }
     }
+}
+
+pub(crate) fn falls_of(sound: &Sound) -> Option<Falls> {
+    let carries = sound.carries?;
+
+    Some(if sound.falls == FALLS[1] {
+        Falls::Evenly {
+            across: sound.across,
+            carries,
+        }
+    } else {
+        Falls::Naturally { carries }
+    })
 }
 
 fn ahead_of(standing: &Standing) -> Vec3 {
@@ -392,6 +417,7 @@ pub struct Sounds {
     room: Option<Room>,
     depths: Depths,
     flooded: Flooded,
+    ringing: Ringing,
     has_a_sink: bool,
     has_treated: bool,
     thunders: HashMap<Entity, u64>,
@@ -567,7 +593,11 @@ fn toward(was: Bands, is: Bands, by: f32) -> Bands {
 }
 
 fn is_told_by_the_walls(sound: &Sound, at: DVec3, ears: &Ears) -> bool {
-    !sound.everywhere && at.distance(ears.at) < WALLS_MATTER_WITHIN
+    let away = at.distance(ears.at);
+
+    !sound.everywhere
+        && away < WALLS_MATTER_WITHIN
+        && falls_of(sound).is_none_or(|falls| falls.kept_at(away as f32) > 0.0)
 }
 
 fn stands(sound: &Sound) -> Stands {
@@ -772,7 +802,7 @@ impl Arriving {
             pitch: sound.pitch,
             across: sound.across,
             is_everywhere: sound.everywhere,
-            comes_nearer: self.nears,
+            comes_nearer: if sound.passes_by { self.nears } else { 0.0 },
             passes: self.passes,
             bent: self.bent,
             sent,
@@ -780,6 +810,7 @@ impl Arriving {
             parted: self.sided.map(|sided| flooded.parts(sided)),
             faces: Faces::of(ahead, sound.narrows_to, sound.behind),
             spread,
+            falls: falls_of(sound),
         }
     }
 }
@@ -939,6 +970,7 @@ impl Sounds {
             room: None,
             depths: Depths::default(),
             flooded: Flooded::default(),
+            ringing: Ringing::default(),
             has_a_sink: false,
             has_treated: false,
             thunders: HashMap::new(),
@@ -1436,6 +1468,7 @@ impl Sounds {
                         at: heard_from.unwrap_or(at),
                         decibels: sound.as_heard(&by, &playing.file).decibels + sound.faded_by
                             - self.decibels_lost_to_captions(*of),
+                        falls: falls_of(sound),
                     }
                 };
 
@@ -1556,7 +1589,7 @@ impl Sounds {
             is_still: clock.is_paused,
         };
 
-        self.goes_under(world, ears, passing.in_the_world);
+        self.takes_in_where_the_ears_are(world, ears, passing.in_the_world);
         self.tells_how_long_they_last(world);
         self.rang.goes_by(passing.in_the_world, passing.really);
 
@@ -1588,7 +1621,8 @@ impl Sounds {
         }
     }
 
-    fn goes_under(&mut self, world: &mut World, ears: &Ears, passed: f64) {
+    fn takes_in_where_the_ears_are(&mut self, world: &mut World, ears: &Ears, passed: f64) {
+        self.ringing = ringing_at(world, ears.at);
         self.depths = Depths::of(world);
 
         let are_under = self.depths.face_over(world, ears.at).is_some();
@@ -1991,7 +2025,7 @@ impl Sounds {
             is_still: false,
         };
 
-        self.goes_under(world, ears, passed);
+        self.takes_in_where_the_ears_are(world, ears, passed);
 
         let heeded = self.heeds(world, desk, (ears, volume), (&wanted, &[]), passing);
 
@@ -2561,6 +2595,7 @@ impl Sounds {
         let is = self.barred.heard(world, None, |hearing| {
             acoustics::room(self.flooded.medium(), hearing, ears.at, self.turn)
         });
+        let is = self.ringing.of(is);
 
         self.turn += 1;
 

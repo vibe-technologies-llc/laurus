@@ -1,6 +1,6 @@
 use glam::{DVec3, FloatExt, Vec3};
 
-use crate::{RATE, faces::Faces, fade::Fade, giving_way::Group, head::Posed};
+use crate::{RATE, faces::Faces, fade::Fade, falls::Falls, giving_way::Group, head::Posed};
 
 pub const CLOSEST: f32 = 0.25;
 pub const SOUND_GOES: f64 = 343.0;
@@ -83,6 +83,7 @@ pub struct Sounding {
     pub parted: Option<Parted>,
     pub faces: Option<Faces>,
     pub spread: f32,
+    pub falls: Option<Falls>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -361,12 +362,14 @@ impl Ears {
         let around = (sounding.across / 2.0).max(CLOSEST);
 
         let away = distance.max(around);
-        let straight = sounding.passes.scaled(1.0 / away);
+        let falling = |way: f32| sounding.falls.map_or(1.0 / way, |falls| falls.gain_at(way));
+
+        let straight = sounding.passes.scaled(falling(away));
         let (round, toward) = sounding.bent.map_or((Bands::SHUT, apart), |bent| {
             let to_the_edge = (bent.round - self.at).as_vec3();
             let way = (distance + bent.farther_by as f32).max(around);
 
-            (bent.kept.scaled(1.0 / way), to_the_edge)
+            (bent.kept.scaled(falling(way)), to_the_edge)
         });
 
         let open = straight.plus(round);
@@ -414,7 +417,10 @@ impl Ears {
                 .max(sounding.spread.min(1.0)),
             under_water: parted.ears_under,
             is_everywhere: false,
-            sent: loud * sounding.sent.max(0.0) * sounding.faces.map_or(1.0, Faces::kept_all_round),
+            sent: loud
+                * sounding.sent.max(0.0)
+                * sounding.faces.map_or(1.0, Faces::kept_all_round)
+                * sounding.falls.map_or(1.0, |falls| falls.kept_at(away)),
             reflections: sounding.mirrored.map(|mirrored| {
                 mirrored.map_or_else(Reflection::default, |mirrored| {
                     let left = left_toward(self.at, sounding.at, mirrored.at);
@@ -422,15 +428,31 @@ impl Ears {
                         mirrored.kept.times(faces.kept_toward(left, 1.0))
                     });
 
-                    self.reflection(&Mirrored { kept, ..mirrored }, (loud, away), parted)
+                    self.reflection(
+                        &Mirrored { kept, ..mirrored },
+                        (loud, away),
+                        (parted, sounding.falls),
+                    )
                 })
             }),
             group: None,
             is_well_heard: false,
             fade: Fade::NONE,
             losses: Losses {
-                by_distance: DECIBELS_OF_TEN_TIMES * away.log10(),
-                by_what_lies_between: decibels_lost_to(open.loudness() * away),
+                by_distance: sounding
+                    .falls
+                    .map_or(DECIBELS_OF_TEN_TIMES * away.log10(), |falls| {
+                        decibels_lost_to(falls.gain_at(away))
+                    }),
+                by_what_lies_between: match sounding.falls {
+                    None => decibels_lost_to(open.loudness() * away),
+
+                    Some(falls) if falls.gain_at(away) > 0.0 => {
+                        decibels_lost_to(open.loudness() / falls.gain_at(away))
+                    }
+
+                    Some(_) => 0.0,
+                },
                 by_the_waters_face: parted.decibels_lost(),
                 by_facing: lost_by_facing,
                 comes_round: straight_share < 0.5 && sounding.bent.is_some(),
@@ -442,7 +464,7 @@ impl Ears {
         &self,
         mirrored: &Mirrored,
         (loud, away): (f32, f32),
-        parted: Parted,
+        (parted, falls): (Parted, Option<Falls>),
     ) -> Reflection {
         let apart = (mirrored.at - self.at).as_vec3();
         let way = apart.length().max(away);
@@ -450,7 +472,10 @@ impl Ears {
         Reflection {
             toward: self.turned(apart.normalize_or_zero()),
             after: (way - away) / parted.goes() as f32,
-            gain: loud * mirrored.kept.loudness() / way,
+            gain: falls.map_or_else(
+                || loud * mirrored.kept.loudness() / way,
+                |falls| loud * mirrored.kept.loudness() * falls.gain_at(way),
+            ),
             highest: parted.highest_to_wet_ears(highest_heard(
                 mirrored.kept,
                 way * parted.share_of_the_way_in_the_air(),
@@ -486,6 +511,7 @@ mod tests {
             parted: None,
             faces: None,
             spread: 0.0,
+            falls: None,
         }
     }
 

@@ -389,6 +389,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
         heard: HeardFrom::At {
             at: DVec3::new(0.0, 0.0, -metres),
             decibels: 0.0,
+            falls: None,
         },
         ..spoken_by("voice.wav", 0.1)
     };

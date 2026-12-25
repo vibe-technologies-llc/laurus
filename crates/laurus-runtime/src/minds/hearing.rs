@@ -1,5 +1,6 @@
 use bevy_ecs::{entity::Entity, world::World};
 use glam::DVec3;
+use laurus_audio::Falls;
 use laurus_physics::{Hearing, Physics};
 
 use super::thinking::{eyes_of, is_of, standing};
@@ -9,13 +10,19 @@ use crate::{
     sound::{
         EFFECTS, PlayedBy, Sound, VOICES,
         along::{ALONGS, Stretched, lines_are_laid},
+        falls_of,
         sides::{Sided, Stands},
     },
 };
 
 const DECIBELS_TEN_TIMES_AS_FAR: f32 = 20.0;
 
-type Heeded = (Entity, Option<Entity>, (f32, f32), Option<Sound>);
+type Heeded = (
+    Entity,
+    Option<Entity>,
+    (f32, f32, Option<Falls>),
+    Option<Sound>,
+);
 
 pub struct Noise {
     of: Entity,
@@ -23,6 +30,7 @@ pub struct Noise {
     at: DVec3,
     stretched: Option<Stretched>,
     carries: f64,
+    falls: Option<Falls>,
     across: f32,
     sided: Option<Sided>,
 }
@@ -79,7 +87,7 @@ impl Noises {
                 (
                     of,
                     by.map(|by| by.0),
-                    (sound.decibels, sound.across),
+                    (sound.decibels, sound.across, falls_of(sound)),
                     along.cloned(),
                 )
             })
@@ -100,7 +108,7 @@ impl Noises {
         let depths = Depths::of_the_step(world);
         let noises = heeded
             .into_iter()
-            .map(|(of, by, (decibels, across), along)| {
+            .map(|(of, by, (decibels, across, falls), along)| {
                 let at = standing(world, of).at;
                 let stretched = along.and_then(|sound| Stretched::of(world, of, &sound));
 
@@ -115,6 +123,7 @@ impl Noises {
                     at,
                     stretched,
                     carries: f64::from(10.0_f32.powf(decibels / DECIBELS_TEN_TIMES_AS_FAR)),
+                    falls,
                     across,
                     sided,
                 }
@@ -150,12 +159,21 @@ impl Noises {
                     .map_or(noise.at, |nearest| nearest.at);
                 let distance = at.distance(ears.at);
 
-                if distance > reaches {
+                let kept = noise
+                    .falls
+                    .map_or(1.0, |falls| f64::from(falls.kept_at(distance as f32)));
+                let is_even = matches!(noise.falls, Some(Falls::Evenly { .. }));
+
+                if kept <= 0.0 || !is_even && distance > reaches {
                     return None;
                 }
 
-                let left_over =
-                    reaches * let_through(world, &self.depths, noise, at, ears) - distance;
+                let through = let_through(world, &self.depths, noise, at, ears) * kept;
+                let left_over = if is_even {
+                    (reaches * through - 1.0) * distance.max(1.0)
+                } else {
+                    reaches * through - distance
+                };
 
                 (left_over >= 0.0).then_some((left_over, at))
             })

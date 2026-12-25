@@ -32,6 +32,7 @@ fn horn(faces: Option<Faces>) -> Sounding {
         parted: None,
         faces,
         spread: 0.0,
+        falls: None,
     }
 }
 

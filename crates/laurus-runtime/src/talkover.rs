@@ -16,7 +16,7 @@ use laurus_platform::Key;
 use laurus_scene::{self as scene, Kind, Standing, Whole};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
-use crate::{net::leading::person_of, players::player_in};
+use crate::{net::leading::person_of, players::player_in, sound::ears::place_of_the_ears};
 
 pub const TALKING: &str = "talking";
 pub const SPEAKS: &str = "speak";
@@ -136,11 +136,13 @@ pub(crate) fn hears(
         return true;
     }
 
-    let [ears, head] = [to, Some(of)].map(|player| {
+    let at_the_person = |world: &mut World, player: Option<Player>| {
         let person = person_of(world, player?)?;
 
         world.get::<Standing>(person).map(|standing| standing.at)
-    });
+    };
+    let ears = place_of_the_ears(world, to).or_else(|| at_the_person(world, to));
+    let head = at_the_person(world, Some(of));
 
     let Some((ears, head)) = ears.zip(head) else {
         return true;

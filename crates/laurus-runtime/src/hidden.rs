@@ -147,6 +147,13 @@ pub fn marks_are_known(world: &mut World) {
     );
 }
 
+pub(crate) fn is_hidden_or_at_rest(world: &World, entity: Entity) -> bool {
+    is_out_of_play(world, entity)
+        || world
+            .get::<OutOfSight>(entity)
+            .is_some_and(|mark| mark.is_hidden)
+}
+
 pub fn is_in_sight(world: &World, entity: Entity) -> bool {
     world.get::<OutOfSight>(entity).is_none()
 }

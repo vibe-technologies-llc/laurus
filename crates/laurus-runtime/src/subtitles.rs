@@ -16,6 +16,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::files;
+use laurus_audio::Falls;
 use laurus_core::{Reading, span};
 use laurus_interface::{
     Emphasis, Emphasised, Given, Interface, Keys, Language, Panel, Rect, Shows, Speech,
@@ -62,7 +63,11 @@ const DOWN: &str = "down";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum HeardFrom {
     Everywhere,
-    At { at: DVec3, decibels: f32 },
+    At {
+        at: DVec3,
+        decibels: f32,
+        falls: Option<Falls>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -358,10 +363,20 @@ impl HeardFrom {
         match self {
             Self::Everywhere => f32::INFINITY,
 
-            Self::At { at, decibels } => {
-                let metres = at.distance(ears).max(1.0) as f32;
+            Self::At {
+                at,
+                decibels,
+                falls,
+            } => {
+                let away = at.distance(ears) as f32;
 
-                decibels - 20.0 * metres.log10()
+                let spread = match falls {
+                    Some(Falls::Evenly { .. }) => 1.0,
+                    _ => away.max(1.0),
+                };
+                let kept = falls.map_or(1.0, |falls| falls.kept_at(away));
+
+                decibels - 20.0 * spread.log10() + 20.0 * kept.log10()
             }
         }
     }

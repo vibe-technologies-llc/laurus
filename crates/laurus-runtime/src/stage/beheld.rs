@@ -1,6 +1,7 @@
 use std::mem;
 
-use glam::DVec3;
+use glam::{DVec3, Vec3};
+use laurus_audio as audio;
 use laurus_render::{Area, METRES_A_FLAT_EYE_STANDS_BACK, View};
 use laurus_scene::{Id, Known};
 
@@ -15,6 +16,7 @@ use crate::{
     game::Asked,
     interface::Pointing,
     overseer::Pointed,
+    sound::ears::ears_of,
     speech::engine::EngineWords,
 };
 
@@ -216,6 +218,29 @@ impl Stage {
         self.beholding.pinned.is_some()
     }
 
+    fn ears_the_lines_end_at(&mut self, view: &View) -> Ears {
+        let of_the_view = audio::Ears {
+            at: view.position,
+            ahead: view.toward,
+            up: view.up,
+        };
+        let heard_at = ears_of(&mut self.game.world, of_the_view).at;
+
+        if heard_at == view.position {
+            return Ears {
+                at: view.position,
+                ahead: view.toward,
+                up: view.up,
+            };
+        }
+
+        Ears {
+            at: heard_at,
+            ahead: Vec3::ZERO,
+            up: Vec3::ZERO,
+        }
+    }
+
     pub(super) fn draws_what_is_beheld(&mut self, world_in: Area, view: &View) -> Result<()> {
         if !self.is_being_made {
             return Ok(());
@@ -254,6 +279,7 @@ impl Stage {
             solid_lines_of(&mut self.game.world, view.position, &metres_a_point)
         });
 
+        let ears = self.ears_the_lines_end_at(view);
         let shows_sounds = self.game.are_sounds_shown();
         let rows = shows_sounds.then(|| self.sounds.told());
         let corner = rows.map_or_else(Vec::new, |rows| rows_of_the_corner(&speech, rows));
@@ -269,11 +295,6 @@ impl Stage {
                         / high
                 }
             }
-        };
-        let ears = Ears {
-            at: view.position,
-            ahead: view.toward,
-            up: view.up,
         };
 
         self.audibly.follow(

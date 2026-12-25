@@ -79,6 +79,7 @@ fn standing_around(voice: usize, echoing: usize) -> Sounding {
         parted: None,
         faces: None,
         spread: 0.0,
+        falls: None,
     }
 }
 

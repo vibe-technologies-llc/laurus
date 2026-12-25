@@ -23,7 +23,7 @@ use crate::{
     error::{Error, Result},
     films::Video,
     motion::Rigs,
-    sound::{Sound, turns::Come, whose_turn},
+    sound::{Sound, falls_of, turns::Come, whose_turn},
     stories::{Story, heard_as_it_stands},
     subtitles::{HeardFrom, Speaking},
 };
@@ -203,8 +203,12 @@ impl Stage {
     fn speaking_of(&self, of: Entity, CuedSince { seconds, turn }: CuedSince) -> Option<Speaking> {
         let world = &self.game.world;
         let at = world.get::<Standing>(of).map(|standing| standing.at);
-        let heard = |everywhere: bool, decibels: f32| match at.filter(|_| !everywhere) {
-            Some(at) => HeardFrom::At { at, decibels },
+        let heard = |everywhere: bool, decibels: f32, falls| match at.filter(|_| !everywhere) {
+            Some(at) => HeardFrom::At {
+                at,
+                decibels,
+                falls,
+            },
             None => HeardFrom::Everywhere,
         };
 
@@ -222,7 +226,7 @@ impl Stage {
 
             return Some(Speaking {
                 seconds: come_to(gone, sound.loops, self.sounds.lasts_of(&sound.file))?,
-                heard: heard(sound.everywhere, sound.decibels),
+                heard: heard(sound.everywhere, sound.decibels, falls_of(&sound)),
                 heard_in: self.sounds.heard_in_of(&sound.file),
                 spoken: self.sounds.spoken(&sound.file).cloned(),
                 begins_after: self.sounds.begins_after(&sound.file),
@@ -235,7 +239,7 @@ impl Stage {
         Some(Speaking {
             file: video.file.clone(),
             seconds: come_to(seconds, video.loops, self.films.lasts_of(&video.file))?,
-            heard: heard(video.fills_the_screen, video.decibels),
+            heard: heard(video.fills_the_screen, video.decibels, None),
             heard_in: self.films.heard_in_of(&video.file),
             spoken: None,
             begins_after: 0.0,

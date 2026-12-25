@@ -42,6 +42,7 @@ fn ten_metres_off(parted: Option<Parted>) -> Sounding {
         parted,
         faces: None,
         spread: 0.0,
+        falls: None,
     }
 }
 

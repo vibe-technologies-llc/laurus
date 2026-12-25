@@ -99,7 +99,7 @@ thing is, a console, and a deliberately bad network (`net.md`).
 - **With no sink all is told as with one**, save that no voice is ever wanting.
 - **A sound along a box or a curve is marked at the place it is heard from** (`sound.md`).
 - **A line goes the way the sound is heard**: by the edge or opening it comes round, else straight, solid to the first
-  thing met and dashed past it, a tick and its stuff at each. It starts below and ahead of the ears, or it is seen end on.
+  thing met and dashed past it, a tick and its stuff at each. It starts below and ahead of the ears, or it is seen end on; at ears that are an entity's, at their place.
   What lies between is filled in as sounds are traced again, never sooner for being shown.
 - Marks differ by shape and words as well as by ink (`HeardInk`). Bounded: loudest, then nearest, up to
   `MOST_SOUNDS_TOLD`; of words lying over each other the louder stay (`kept_apart`).

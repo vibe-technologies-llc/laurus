@@ -144,7 +144,7 @@ use crate::{
     sighting,
     sketches::{MAKING, SHOWS_SKETCHES, Sketched},
     skies::PictureOfTheSky,
-    sound::{Sound, Sounds},
+    sound::{Sound, Sounds, ears::ears_of},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Looker, Seen, Sprites, TagsOfFiles},
     stories::{self, Story, StoryDrafts, StoryFiles},
@@ -2922,11 +2922,15 @@ impl Stage {
 
         self.sounds.read_again_what_was_written_again();
 
-        let ears = Ears {
+        let mut ears = Ears {
             at: view.position,
             ahead: view.toward,
             up: view.up,
         };
+
+        if !self.is_still() {
+            ears = ears_of(&mut self.game.world, ears);
+        }
 
         let volume = self.preview.map_or(1.0, |preview| preview.volume);
 

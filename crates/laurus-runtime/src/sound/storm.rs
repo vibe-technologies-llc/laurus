@@ -211,6 +211,7 @@ impl Storm {
                     file: named(&sound.file, THUNDER_MADE_HERE),
                     loops: false,
                     everywhere: false,
+                    carries: None,
                     across: 0.0,
                     decibels: sound.decibels - thunder.quieter_by
                         + 20.0 * (STANDS_AWAY as f32).log10(),

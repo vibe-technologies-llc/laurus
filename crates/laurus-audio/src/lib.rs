@@ -6,6 +6,7 @@ mod envelope;
 mod error;
 mod faces;
 mod fade;
+mod falls;
 mod flow;
 #[cfg(test)]
 mod fuzzed;
@@ -45,6 +46,7 @@ pub use crate::{
     error::{Error, Result},
     faces::Faces,
     fade::Fade,
+    falls::Falls,
     flow::{Opens, Reel},
     giving_way::{Group, MOST_GROUPS, Way, Ways},
     heard::{
