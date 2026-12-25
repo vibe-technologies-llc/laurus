@@ -597,23 +597,36 @@ fn the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html() 
         assert!(html.contains(&format!(" id=\"{name}\">")), "{name}");
     }
 
+    let in_markdown = |says: &str| says.replace('<', "\\<");
+    let in_html = |says: &str| {
+        says.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+
     for verb in &scripting.verbs {
         assert!(markdown.contains(verb.example), "{}", verb.name);
-        assert!(markdown.contains(verb.says), "{}", verb.name);
+        assert!(markdown.contains(&in_markdown(verb.says)), "{}", verb.name);
     }
 
     for part in &scripting.parts {
-        assert!(markdown.contains(part.says), "{}", part.name);
-        assert!(html.contains(part.says), "{}", part.name);
+        assert!(markdown.contains(&in_markdown(part.says)), "{}", part.name);
+        assert!(html.contains(&in_html(part.says)), "{}", part.name);
 
         for field in part.fields {
             assert!(
-                markdown.contains(field.says),
+                markdown.contains(&in_markdown(field.says)),
                 "{}.{}",
                 part.name,
                 field.name
             );
-            assert!(html.contains(field.says), "{}.{}", part.name, field.name);
+            assert!(
+                html.contains(&in_html(field.says)),
+                "{}.{}",
+                part.name,
+                field.name
+            );
         }
     }
 

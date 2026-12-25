@@ -1,5 +1,7 @@
 use std::{iter::Peekable, time::Duration};
 
+use laurus_core::Tag;
+
 use crate::error::{Error, Result};
 
 pub const MOST_BYTES_OF_SUBTITLES: usize = 1 << 20;
@@ -176,11 +178,7 @@ fn entity_at(text: &str) -> Option<(char, usize)> {
 
 impl Styled {
     fn hears(&mut self, tag: &str) {
-        let (closes, name) = match tag.strip_prefix('/') {
-            Some(name) => (true, name),
-            None => (false, tag),
-        };
-        let name = name.split(['.', ' ', '\t']).next().unwrap_or_default();
+        let Tag { closes, name, .. } = Tag::read(tag);
 
         let count = match name {
             "i" => &mut self.italic,

@@ -7,6 +7,7 @@ use std::{
 };
 
 use laurus_asset::{AmissInRules, Field};
+use laurus_interface::{Language, MOST_COLOURS};
 use laurus_scene::Id;
 
 use crate::own_tools::Unusable;
@@ -78,29 +79,85 @@ pub enum Unread {
     OfNoKind,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SaidIn {
+    pub language: Language,
+    pub key: String,
+}
+
 #[derive(Clone, Debug)]
 pub enum Finding {
-    DoesNotRead { why: Arc<Unread> },
-    NoSuchFile { file: String },
-    NoSuchFileInATable { key: String, file: String },
-    NoSuchPack { name: String },
-    NoSuchEntity { field: String, id: String },
-    ChangesNothing { id: Id },
-    NoSuchClip { clip: String, model: String },
-    NoSuchWords { key: String },
-    NoSuchJoint { joint: String, model: String },
+    DoesNotRead {
+        why: Arc<Unread>,
+    },
+    NoSuchFile {
+        file: String,
+    },
+    NoSuchFileInATable {
+        key: String,
+        file: String,
+    },
+    NoSuchPack {
+        name: String,
+    },
+    NoSuchEntity {
+        field: String,
+        id: String,
+    },
+    ChangesNothing {
+        id: Id,
+    },
+    NoSuchClip {
+        clip: String,
+        model: String,
+    },
+    NoSuchWords {
+        key: String,
+    },
+    MarkNotUnderstood {
+        mark: String,
+        said_in: Option<SaidIn>,
+    },
+    ColoursThatDoNotRead,
+    NoSuchJoint {
+        joint: String,
+        model: String,
+    },
     NotKnownUntilCooked,
-    NoEntitySeemsSought { id: String },
+    NoEntitySeemsSought {
+        id: String,
+    },
     NothingNamesIt,
-    HoldsTheSameAs { file: String, bytes: u64 },
-    RecordedFasterThanPlayed { rate: u32, played: u32 },
-    WiderThanShown { across: u32, shown: u32 },
-    AmissInARule { amiss: AmissInRules },
-    ARuleNamesNothing { named: String },
-    ARuleMeansNothing { named: String, field: Field },
-    NotHeldTo { across: u32, most: u32 },
+    HoldsTheSameAs {
+        file: String,
+        bytes: u64,
+    },
+    RecordedFasterThanPlayed {
+        rate: u32,
+        played: u32,
+    },
+    WiderThanShown {
+        across: u32,
+        shown: u32,
+    },
+    AmissInARule {
+        amiss: AmissInRules,
+    },
+    ARuleNamesNothing {
+        named: String,
+    },
+    ARuleMeansNothing {
+        named: String,
+        field: Field,
+    },
+    NotHeldTo {
+        across: u32,
+        most: u32,
+    },
     KeptInStepWithItsFilm,
-    QuietAllThrough { under: f64 },
+    QuietAllThrough {
+        under: f64,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -132,7 +189,9 @@ impl Finding {
             | Self::NoSuchEntity { .. }
             | Self::ChangesNothing { .. }
             | Self::NoSuchClip { .. }
-            | Self::NoSuchWords { .. } => true,
+            | Self::NoSuchWords { .. }
+            | Self::MarkNotUnderstood { .. }
+            | Self::ColoursThatDoNotRead => true,
 
             Self::NotKnownUntilCooked
             | Self::NoEntitySeemsSought { .. }
@@ -229,6 +288,26 @@ impl fmt::Display for Finding {
                 on_one_line(formatter, key)?;
                 formatter.write_str(" is a key of words that no table has")
             }
+
+            Self::MarkNotUnderstood { mark, said_in } => {
+                on_one_line(formatter, mark)?;
+                formatter.write_str(
+                    " is no mark of words that is understood and is shown as it is written",
+                )?;
+
+                let Some(SaidIn { language, key }) = said_in else {
+                    return Ok(());
+                };
+
+                write!(formatter, ", in ")?;
+                on_one_line(formatter, key)?;
+                write!(formatter, " in {language}")
+            }
+
+            Self::ColoursThatDoNotRead => write!(
+                formatter,
+                "the colours of marked words do not read: at most {MOST_COLOURS}, a line each, as warn = [1, 0.4, 0.2]"
+            ),
 
             Self::NoSuchJoint { joint, model } => {
                 on_one_line(formatter, joint)?;

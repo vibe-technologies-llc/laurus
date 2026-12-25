@@ -32,7 +32,7 @@ use crate::{
 const IN_ENGLISH: &str = r#"
 laurus = "words"
 version = 1
-door = "Press {open}, {who}"
+door = "<c warn>Press</c> {open}, <b>{who}</b>"
 gold = { one = "{coins} coin", other = "{coins} coins" }
 "#;
 const IN_ARABIC: &str = r#"
@@ -172,6 +172,15 @@ impl Chance {
             called: self.named(&["", "", "called", "press {open}"]),
             called_key: self.named(&["", "", "", "gold"]),
             speaks_up: self.once_in(10),
+            round: self.of(&[0.0, 6.0, 40.0]),
+            edge: self.of(&[0.0, 0.0, 0.5, 3.0]),
+            edge_colour: self.of(&[[0.6; 3], [1.0, 0.0, 0.0]]),
+            edge_opacity: self.of(&[0.0, 0.5, 1.0]),
+            shadow: self.of(&[0.0, 0.0, 4.0, 20.0]),
+            shadow_across: self.of(&[0.0, -8.0, 12.0]),
+            shadow_down: self.of(&[0.0, 6.0]),
+            shadow_colour: self.of(&[[0.0; 3], [0.0, 1.0, 0.0]]),
+            shadow_opacity: self.of(&[0.0, 0.5, 1.0]),
             ..Panel::default()
         }
     }
@@ -179,7 +188,7 @@ impl Chance {
     fn changes_one_thing_of(&mut self, panel: &mut Panel) {
         let other = self.panel();
 
-        match self.below(12) {
+        match self.below(18) {
             0 => panel.shown = !panel.shown,
             1 => panel.rank = other.rank,
             2 => panel.stands = other.stands,
@@ -189,6 +198,20 @@ impl Chance {
             8 => panel.high = other.high,
             9 => panel.fills = !panel.fills,
             10 => panel.apart = other.apart,
+            11 => panel.edge = other.edge,
+            12 => panel.edge_colour = other.edge_colour,
+            13 => panel.edge_opacity = other.edge_opacity,
+            14 => panel.shadow = other.shadow,
+
+            15 => {
+                (panel.shadow_across, panel.shadow_down) = (other.shadow_across, other.shadow_down)
+            }
+
+            16 => {
+                (panel.shadow_colour, panel.shadow_opacity) =
+                    (other.shadow_colour, other.shadow_opacity)
+            }
+
             _ => panel.opacity = other.opacity,
         }
     }
@@ -201,7 +224,11 @@ impl Chance {
                 "several words that may turn over where there is no room",
                 "press {open} now",
                 "a\nb",
+                "a <b>heavy</b> and <c warn>red</c> one",
+                "<u><i>under <c nowhere>it</c></u> <<",
             ]),
+            marked: self.once_in(2),
+            colours: self.named(&["", "warn = [1, 0, 0]", "warn = [0, 1, 0]", "warn = 3"]),
             size: self.of(&[16.0, 24.0, 40.0]),
             wraps: !self.once_in(3),
             stands: self.named(&["left", "middle", "right"]),

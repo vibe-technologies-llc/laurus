@@ -20,17 +20,18 @@ use std::{
 use laurus_asset::{Library, files, size_of_a_picture};
 use laurus_audio::RATE;
 use laurus_core::{is_named_as_a_model, span};
+use laurus_interface::{NamedColours, Saying, marks_not_understood};
 use laurus_scene::{Id, Registry, Scene, folder_of_the_clips_of, name_of_a_made_clip};
 use rayon::prelude::*;
 
-pub use self::finding::{Finding, Found, Namer, Tie, Unread, Where};
+pub use self::finding::{Finding, Found, Namer, SaidIn, Tie, Unread, Where};
 pub(crate) use self::read::is_a_table_at;
 use self::{
     brought::what_rules_are_amiss,
     lines::Lines,
     made::what_made_clips_lack,
     placed::{ClipsOfModels, EntitiesSeen, OfScenes, Said, what_scenes_lack},
-    read::{Is, Names, Naming, Read, read},
+    read::{Colouring, Is, Names, Naming, Read, read},
     sought::what_scripts_seek,
 };
 use crate::{
@@ -413,6 +414,81 @@ fn keys_no_table_has(looking: &Looking<'_>, reads: &Reads) -> Vec<Found> {
         .collect()
 }
 
+fn marks_not_understood_in(looking: &Looking<'_>, reads: &Reads) -> Vec<Found> {
+    let marked: Vec<(&String, &read::Marked)> = reads
+        .iter()
+        .flat_map(|(file, read)| read.marked.iter().map(move |words| (file, words)))
+        .collect();
+
+    if marked.is_empty() {
+        return Vec::new();
+    }
+
+    let speeches: Vec<_> = [looking.folder.to_owned()]
+        .iter()
+        .chain(&looking.also_beside)
+        .map(|folder| {
+            let roots = Roots::of(&folder.join(FILE), looking.opened, looking.sources);
+
+            speech_within(&roots, looking.opened)
+        })
+        .collect();
+
+    marked
+        .into_iter()
+        .flat_map(|(file, words)| {
+            let at = Where {
+                file: file.clone(),
+                line: words.line,
+                entity: Some(words.entity.clone()),
+            };
+            let colours = match &words.colours {
+                Colouring::These(colours) => NamedColours::These(colours),
+                Colouring::OfAStyle | Colouring::ThatDoNotRead => NamedColours::Unknown,
+            };
+            let mut wrong = BTreeSet::new();
+
+            if words.key.is_empty() {
+                for mark in marks_not_understood(&words.says, colours) {
+                    wrong.insert((None, mark));
+                }
+            } else {
+                for speech in &speeches {
+                    for language in speech.languages_of_the_game() {
+                        let phrases = speech
+                            .saying_in(language, &words.key)
+                            .map_or_else(Vec::new, Saying::phrases);
+
+                        for phrase in phrases {
+                            for mark in marks_not_understood(&phrase.as_written(), colours) {
+                                let said_in = SaidIn {
+                                    language,
+                                    key: words.key.clone(),
+                                };
+
+                                wrong.insert((Some(said_in), mark));
+                            }
+                        }
+                    }
+                }
+            }
+
+            let unread = matches!(words.colours, Colouring::ThatDoNotRead)
+                .then_some(Finding::ColoursThatDoNotRead);
+
+            unread
+                .into_iter()
+                .chain(
+                    wrong
+                        .into_iter()
+                        .map(|(said_in, mark)| Finding::MarkNotUnderstood { mark, said_in }),
+                )
+                .map(move |is| Found { at: at.clone(), is })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 fn with_their_lines(folder: &Path, lacking: Vec<(Said, Finding)>) -> Vec<Found> {
     let mut by_file: BTreeMap<String, Vec<(Said, Finding)>> = BTreeMap::new();
 
@@ -790,6 +866,7 @@ impl<'a> Gone<'a> {
             mem::take(&mut self.sorted.found),
             what_does_not_read(folder, &mut self.reads, &self.sorted),
             keys_no_table_has(&self.looking, &self.reads),
+            marks_not_understood_in(&self.looking, &self.reads),
             with_their_lines(folder, lacking),
             not_cooked_yet(uncooked),
             made,

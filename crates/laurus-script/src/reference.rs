@@ -222,7 +222,7 @@ fn in_markdown(blocks: Vec<Block>) -> String {
             }
 
             Block::Words(words) => {
-                writeln!(text, "{words}\n").ok();
+                writeln!(text, "{}\n", with_no_tags(&words)).ok();
             }
 
             Block::Signature(signature) => {
@@ -235,7 +235,7 @@ fn in_markdown(blocks: Vec<Block>) -> String {
 
             Block::Rows(rows) => {
                 for (name, words) in rows {
-                    writeln!(text, "- `{name}`: {words}").ok();
+                    writeln!(text, "- `{name}`: {}", with_no_tags(&words)).ok();
                 }
 
                 text.push('\n');
@@ -255,6 +255,10 @@ fn in_markdown(blocks: Vec<Block>) -> String {
     text.truncate(text.trim_end().len());
     text.push('\n');
     text
+}
+
+fn with_no_tags(words: &str) -> String {
+    words.replace('<', "\\<")
 }
 
 fn escaped(text: &str) -> String {

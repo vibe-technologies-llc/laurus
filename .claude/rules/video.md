@@ -105,7 +105,7 @@ threads keeps up with 1280x720 at 24 and 960x540 at 60.
 - **Bounded**: `MOST_BYTES_OF_SUBTITLES` (checked before reading), `MOST_CUES`, `MOST_LETTERS_OF_A_CUE`, six digits
   of hours. Control letters go.
 - Leaning, heavy and underlined are kept as `Span`s (`Emphasised`, `interface.md`); other tags are read through.
-  `Subtitles::at` says overlapping cues together.
+  `Tag` of `laurus-core` takes a tag apart, for these and for marked words. `Subtitles::at` says overlapping cues together.
 - **They lie beside what speaks**, video or sound: `intro.vtt` and `intro.<language>.vtt`, found as scene files are
   (`Subtitled::found_beside`, on rayon). A missing or bad file is said once and left out.
 - **Read again as written** (`Watcher`), and looked beside again each time the file speaks, so a language added later

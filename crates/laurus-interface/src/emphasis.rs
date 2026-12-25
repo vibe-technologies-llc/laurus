@@ -6,12 +6,36 @@ use crate::speech::keys::Around;
 
 pub static UNEMPHASISED: Emphasised = Emphasised(Vec::new());
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct Tint([u32; 3]);
+
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
 pub struct Emphasis {
     pub leans: bool,
     pub is_heavy: bool,
     pub is_underlined: bool,
     pub around: Around,
+    pub colour: Option<Tint>,
+}
+
+impl Tint {
+    pub fn of(colour: [f32; 3]) -> Self {
+        Self(colour.map(f32::to_bits))
+    }
+
+    pub fn colour(self) -> [f32; 3] {
+        self.0.map(f32::from_bits)
+    }
+}
+
+impl Emphasis {
+    pub const PLAIN: Self = Self {
+        leans: false,
+        is_heavy: false,
+        is_underlined: false,
+        around: Around::Nothing,
+        colour: None,
+    };
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -81,14 +105,8 @@ impl Emphasised {
 #[cfg(test)]
 mod tests {
     use super::{Emphasis, Emphasised};
-    use crate::speech::keys::Around;
 
-    const PLAIN: Emphasis = Emphasis {
-        leans: false,
-        is_heavy: false,
-        is_underlined: false,
-        around: Around::Nothing,
-    };
+    const PLAIN: Emphasis = Emphasis::PLAIN;
     const LEANS: Emphasis = Emphasis {
         leans: true,
         ..PLAIN

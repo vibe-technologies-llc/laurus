@@ -216,6 +216,8 @@ const VERSIONS_OF_LIBRARIES: &[&str] =
     &["the_version_a_library_of_any_bytes_tells_is_found_within_it_and_narrowed_into_its_room"];
 const FONTS: &[&str] = &["a_font_of_any_bytes_writes_words_or_is_refused"];
 const WORDS: &[&str] = &["words_of_any_letters_are_shaped_gone_through_and_written_into"];
+const MARKED_WORDS: &[&str] =
+    &["words_marked_in_any_way_are_read_into_what_is_shown_and_what_is_told"];
 const ROWS_AND_SHEETS: &[&str] = &["rows_grids_and_sheets_of_any_numbers_are_laid_out_and_drawn"];
 
 const DATAGRAMS: &[&str] = &[
@@ -501,6 +503,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-net/src/lobby.rs", TriedBy(LOBBIES)),
     ("laurus-net/src/wire.rs", TriedBy(DATAGRAMS)),
     ("laurus-interface/src/pen.rs", TriedBy(FONTS)),
+    ("laurus-interface/src/marked.rs", TriedBy(MARKED_WORDS)),
     (
         "laurus-interface/src/speech/given.rs",
         TriedBy(VALUES_OF_WORDS),

@@ -21,11 +21,12 @@ use super::{
 };
 use crate::{
     amiss::Amiss,
+    marked::{Colours, Marking, Named as Colouring},
     parts::{Bar, Field, Followed, Panel, Picture, Words},
     speech::{
         Lack, Speech, Unsaid,
         given::{Values, values_read},
-        keys::{Keys, KeysOf, Named, Shows, named_within},
+        keys::{Keys, KeysOf, Named, Shows, marked_within, named_within},
     },
     typed::{Composed, Written},
     worn::{Sees, Unworn, Worn},
@@ -79,9 +80,13 @@ impl Knows<'_> {
         key: &str,
         (values, keys): (&Values, KeysOf<'_>),
         otherwise: &str,
-        unsaid: &mut Vec<Unsaid>,
+        (marking, unsaid): (Option<&mut Marking<'_>>, &mut Vec<Unsaid>),
     ) -> (String, Named) {
-        let answer = self.speech.says_naming(key, values, keys);
+        let mut marking = marking;
+
+        let answer = self
+            .speech
+            .says_marked(key, values, keys, marking.as_deref_mut());
 
         unsaid.extend(answer.lacks.into_iter().map(|lacks| Unsaid {
             key: key.to_owned(),
@@ -92,7 +97,7 @@ impl Knows<'_> {
             || {
                 let says = if otherwise.is_empty() { key } else { otherwise };
 
-                as_written(says.to_owned(), keys)
+                as_written(says.to_owned(), keys, marking)
             },
             |says| (says, answer.named),
         )
@@ -105,13 +110,45 @@ impl Knows<'_> {
         keys: KeysOf<'_>,
         unsaid: &mut Vec<Unsaid>,
     ) -> (Words, Named) {
+        if !words.marked {
+            return self.words_said(of, words, keys, (None, unsaid));
+        }
+
+        let colours = Colours::read(&words.colours).unwrap_or_else(|| {
+            unsaid.push(Unsaid {
+                key: words.key.clone(),
+                lacks: Lack::NoColours,
+            });
+
+            Colours::default()
+        });
+        let mut marking = Marking::over(Colouring::These(&colours));
+        let key = words.key.clone();
+
+        let said = self.words_said(of, words, keys, (Some(&mut marking), unsaid));
+
+        unsaid.extend(marking.wrong.into_iter().map(|mark| Unsaid {
+            key: key.clone(),
+            lacks: Lack::Mark { mark },
+        }));
+
+        said
+    }
+
+    fn words_said(
+        &self,
+        of: Entity,
+        words: Words,
+        keys: KeysOf<'_>,
+        (marking, unsaid): (Option<&mut Marking<'_>>, &mut Vec<Unsaid>),
+    ) -> (Words, Named) {
         let followed = self.followed.get(&of);
         let writes = followed.and_then(|followed| followed.says.as_deref());
         let given = followed.and_then(|followed| followed.given.clone());
 
         if words.key.is_empty() {
             let says = writes.map_or_else(|| words.says.clone(), str::to_owned);
-            let (says, named) = as_written(says, keys);
+            let (says, named) = as_written(says, keys, marking);
 
             return (Words { says, ..words }, named);
         }
@@ -136,7 +173,8 @@ impl Knows<'_> {
 
         values.extend(given);
 
-        let (says, named) = self.looked_up(&words.key, (&values, keys), &words.says, unsaid);
+        let (says, named) =
+            self.looked_up(&words.key, (&values, keys), &words.says, (marking, unsaid));
 
         (Words { says, ..words }, named)
     }
@@ -149,9 +187,9 @@ impl Knows<'_> {
         unsaid: &mut Vec<Unsaid>,
     ) -> String {
         let (says, named) = if key.is_empty() {
-            as_written(otherwise.to_owned(), keys)
+            as_written(otherwise.to_owned(), keys, None)
         } else {
-            self.looked_up(key, (&Values::new(), keys), otherwise, unsaid)
+            self.looked_up(key, (&Values::new(), keys), otherwise, (None, unsaid))
         };
 
         named.aloud.unwrap_or(says)
@@ -172,8 +210,15 @@ impl Knows<'_> {
     }
 }
 
-fn as_written(says: String, keys: KeysOf<'_>) -> (String, Named) {
-    named_within(&says, keys).unwrap_or((says, Named::default()))
+fn as_written(
+    says: String,
+    keys: KeysOf<'_>,
+    marking: Option<&mut Marking<'_>>,
+) -> (String, Named) {
+    match marking {
+        Some(marking) => marked_within(&says, keys, marking),
+        None => named_within(&says, keys).unwrap_or((says, Named::default())),
+    }
 }
 
 type StandsBy = Option<[Id; 2]>;

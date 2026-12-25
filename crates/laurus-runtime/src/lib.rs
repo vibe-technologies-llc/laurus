@@ -397,7 +397,7 @@ pub use crate::{
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
-    uses::{Finding, Found, Namer, Tie, Unread, Uses, Where},
+    uses::{Finding, Found, Namer, SaidIn, Tie, Unread, Uses, Where},
     voices::{HeardIn, VoicedIn, beside_each},
     workshop::{CodeDrafts, Looked, Texts, Worked, Workshop, drafts_by_nodes},
 };

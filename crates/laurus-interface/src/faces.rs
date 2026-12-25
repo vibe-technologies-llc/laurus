@@ -19,7 +19,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub use self::inked::Inked;
 use self::leftward::each_after_the_one_before;
 use crate::{
-    emphasis::{Emphasis, Emphasised},
+    emphasis::{Emphasis, Emphasised, Tint},
     laid::Rect,
     pen::{HEAVY, Letter, Pen},
     sheet::Image,
@@ -41,6 +41,7 @@ const NO_LETTER: u16 = 0;
 const UNDERLINED: usize = 1;
 const IN_A_CAP: usize = 1 << 1;
 const IN_A_DISC: usize = 1 << 2;
+const BITS_BELOW_THE_COLOUR: u32 = 3;
 const A_CAP_RISES: f32 = 0.92;
 const A_CAP_FALLS: f32 = 0.24;
 const ROUND_OF_A_CAP: f32 = 0.24;
@@ -76,6 +77,13 @@ struct Wanted {
 pub struct Glyph {
     pub form: CacheKey,
     pub at: [i32; 2],
+    pub colour: Option<Tint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Underline {
+    pub rect: Rect,
+    pub colour: Option<Tint>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,7 +120,7 @@ pub struct Cap {
 pub struct Shaped {
     pub size: [f32; 2],
     pub glyphs: Vec<Glyph>,
-    pub underlines: Vec<Rect>,
+    pub underlines: Vec<Underline>,
     pub caps: Vec<Cap>,
     pub runs_left: bool,
     pub rows: Vec<Row>,
@@ -149,7 +157,7 @@ impl Face {
             .stretch(self.stretch)
     }
 
-    fn emphasised(&self, emphasis: Emphasis) -> Attrs<'_> {
+    fn emphasised(&self, emphasis: Emphasis, colour: usize) -> Attrs<'_> {
         let mut flags = CacheKeyFlags::empty();
 
         flags.set(
@@ -171,7 +179,7 @@ impl Face {
 
         self.attributes()
             .cache_key_flags(flags)
-            .metadata(underlined | around)
+            .metadata(underlined | around | colour << BITS_BELOW_THE_COLOUR)
     }
 }
 
@@ -231,9 +239,16 @@ fn whole_pixel(along: f32) -> f32 {
     (along.round() as i32).clamp(-FARTHEST_ALONG_A_LINE, FARTHEST_ALONG_A_LINE) as f32
 }
 
-fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<[f32; 2]> {
+fn colour_of(metadata: usize, colours: &[Tint]) -> Option<Tint> {
+    (metadata >> BITS_BELOW_THE_COLOUR)
+        .checked_sub(1)
+        .and_then(|at| colours.get(at))
+        .copied()
+}
+
+fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<([f32; 2], usize)> {
     let mut lines = Vec::new();
-    let mut open: Option<[f32; 2]> = None;
+    let mut open: Option<([f32; 2], usize)> = None;
 
     for glyph in glyphs {
         if glyph.metadata & UNDERLINED == 0 {
@@ -250,9 +265,15 @@ fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<[f32; 2]> {
             continue;
         }
 
-        let [from, to] = open.unwrap_or([f32::INFINITY, f32::NEG_INFINITY]);
+        let colour = glyph.metadata >> BITS_BELOW_THE_COLOUR;
 
-        open = Some([from.min(glyph.x), to.max(glyph.x + glyph.w)]);
+        if open.is_some_and(|(_, before)| before != colour) {
+            lines.extend(open.take());
+        }
+
+        let ([from, to], _) = open.unwrap_or(([f32::INFINITY, f32::NEG_INFINITY], colour));
+
+        open = Some(([from.min(glyph.x), to.max(glyph.x + glyph.w)], colour));
     }
 
     lines.extend(open);
@@ -722,6 +743,21 @@ impl Faces {
                     .map(move |(range, emphasis)| (range, face, emphasis))
             })
             .collect();
+        let mut colours: Vec<Tint> = Vec::new();
+
+        for (_, _, emphasis) in &pieces {
+            if let Some(colour) = emphasis.colour
+                && !colours.contains(&colour)
+            {
+                colours.push(colour);
+            }
+        }
+
+        let place_of = |colour: Option<Tint>| {
+            colour
+                .and_then(|colour| colours.iter().position(|known| *known == colour))
+                .map_or(0, |at| at + 1)
+        };
         let across = match wanted.across {
             0 => Align::Left,
             1 => Align::Center,
@@ -737,7 +773,10 @@ impl Faces {
         });
         buffer.set_rich_text(
             pieces.iter().map(|(range, face, emphasis)| {
-                (&wanted.says[range.clone()], face.emphasised(*emphasis))
+                (
+                    &wanted.says[range.clone()],
+                    face.emphasised(*emphasis, place_of(emphasis.colour)),
+                )
             }),
             &face.attributes(),
             Shaping::Advanced,
@@ -819,17 +858,24 @@ impl Faces {
             );
             high = high.max(run.line_top + run.line_height);
             caps.extend(capped(&laid, run.line_y, size));
-            underlines.extend(underlined(run.text, &laid).into_iter().map(|ends| {
-                let [from, to] = ends.map(whole_pixel);
+            underlines.extend(
+                underlined(run.text, &laid)
+                    .into_iter()
+                    .map(|(ends, colour)| {
+                        let [from, to] = ends.map(whole_pixel);
 
-                Rect {
-                    at: [from, whole_pixel(run.line_y + size * A_LINE_BELOW)],
-                    size: [
-                        to - from,
-                        (size * THICKNESS_OF_A_LINE_BELOW).round().max(1.0),
-                    ],
-                }
-            }));
+                        Underline {
+                            rect: Rect {
+                                at: [from, whole_pixel(run.line_y + size * A_LINE_BELOW)],
+                                size: [
+                                    to - from,
+                                    (size * THICKNESS_OF_A_LINE_BELOW).round().max(1.0),
+                                ],
+                            },
+                            colour: colour_of(colour << BITS_BELOW_THE_COLOUR, &colours),
+                        }
+                    }),
+            );
             glyphs.extend(laid.iter().map(|glyph| {
                 let placed = glyph.physical((0.0, 0.0), 1.0);
 
@@ -837,6 +883,7 @@ impl Faces {
                     form: placed.cache_key,
                     at: [placed.x, placed.y.saturating_add(run.line_y.round() as i32)]
                         .map(|at| at.clamp(-FARTHEST_ALONG_A_LINE, FARTHEST_ALONG_A_LINE)),
+                    colour: colour_of(glyph.metadata, &colours),
                 }
             }));
         }
@@ -878,7 +925,6 @@ mod tests {
     use crate::{
         emphasis::{Emphasis, Emphasised, UNEMPHASISED},
         fuzzed::{FEW_LETTERS, FEW_SIGNS},
-        speech::keys::Around,
     };
 
     const UNITS_PER_EM_IN_HEAD: usize = 18;
@@ -989,12 +1035,7 @@ mod tests {
         assert!(faces.take_what_is_lacking().is_empty());
     }
 
-    const PLAIN: Emphasis = Emphasis {
-        leans: false,
-        is_heavy: false,
-        is_underlined: false,
-        around: Around::Nothing,
-    };
+    const PLAIN: Emphasis = Emphasis::PLAIN;
 
     fn emphasised_of(faces: &mut Faces, says: &str, emphasis: Emphasis) -> Arc<Shaped> {
         let (says, emphasised) = Emphasised::read([(says, emphasis)]);
@@ -1109,6 +1150,8 @@ mod tests {
         let [first, second] = shaped.underlines.as_slice() else {
             panic!("{:?}", shaped.underlines)
         };
+
+        let [first, second] = [first.rect, second.rect];
 
         assert!((first.at[0] - before.size[0]).abs() <= 1.0, "{first:?}");
         assert!((first.at[0] + first.size[0] - whole.size[0]).abs() <= 1.0);

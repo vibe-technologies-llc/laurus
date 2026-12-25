@@ -199,3 +199,54 @@ fn a_story_is_checked_for_where_it_leads_what_it_weighs_and_the_words_it_names()
         ]
     );
 }
+
+#[test]
+fn marks_that_are_not_understood_are_found_in_a_scene_and_in_its_tables() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(project.join("words")).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        br#"laurus = "scene"
+version = 1
+
+[entities.sign]
+words = { says = "<c warn>Stop</c> <blink>now</blink>", marked = true, colours = "warn = [1, 0, 0]" }
+
+[entities.gate]
+words = { key = "gate", marked = true, colours = "warn = 7" }
+
+[entities.plain]
+words.says = "<blink>as it is</blink>"
+"#,
+    );
+    scratch.write(
+        "project/words/en.toml",
+        b"laurus = \"words\"\nversion = 1\ngate = \"<b>Gate</i>\"\n",
+    );
+
+    let found: Vec<String> = Uses::of(&project, &folders_with(&sources))
+        .expect("what uses what")
+        .found
+        .iter()
+        .filter(|found| !matches!(found.is, Finding::NoSuchFile { .. }))
+        .map(ToString::to_string)
+        .collect();
+
+    assert_eq!(
+        found,
+        [
+            "mill.toml:5: sign: </blink> is no mark of words that is understood and is shown as it is written",
+            "mill.toml:5: sign: <blink> is no mark of words that is understood and is shown as it is written",
+            "mill.toml:8: gate: </i> is no mark of words that is understood and is shown as it is written, in gate in en",
+            "mill.toml:8: gate: the colours of marked words do not read: at most 16, a line each, as warn = [1, 0.4, 0.2]",
+        ]
+    );
+}

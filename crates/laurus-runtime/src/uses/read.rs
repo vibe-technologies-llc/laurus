@@ -10,7 +10,7 @@ use laurus_asset::{
 };
 use laurus_audio::rate_recorded_at;
 use laurus_core::is_named_as_a_model;
-use laurus_interface::Vocabulary;
+use laurus_interface::{Colours, Vocabulary};
 use laurus_scene::{
     CastFile, EffectFile, Id, MadeClip, Manifest, MaterialFile, Project, Registry, Scene,
     SharedFile, Spot, StoryFile, Written, name_of_a_made_clip,
@@ -85,11 +85,28 @@ pub struct Key {
     pub entity: Id,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Colouring {
+    These(Colours),
+    OfAStyle,
+    ThatDoNotRead,
+}
+
+#[derive(Clone, Debug)]
+pub struct Marked {
+    pub says: String,
+    pub key: String,
+    pub colours: Colouring,
+    pub line: Option<usize>,
+    pub entity: Id,
+}
+
 pub struct Read {
     pub is: Is,
     pub scene: Option<Arc<Scene>>,
     pub names: Vec<Naming>,
     pub keys: Vec<Key>,
+    pub marked: Vec<Marked>,
     pub wrong: Vec<(Option<usize>, Unread)>,
     pub recorded_at: Option<u32>,
     pub tables: Vec<String>,
@@ -122,6 +139,7 @@ impl Read {
             scene: None,
             names: Vec::new(),
             keys: Vec::new(),
+            marked: Vec::new(),
             wrong: Vec::new(),
             recorded_at: None,
             tables: Vec::new(),
@@ -228,6 +246,40 @@ fn keys_of(lines: &Lines<'_>, id: &Id, written: &Written) -> Vec<Key> {
         .collect()
 }
 
+fn marked_words(lines: &Lines<'_>, id: &Id, written: &Written) -> Option<Marked> {
+    let words = written.parts.get("words")?;
+    let is_typed_into = written.parts.contains_key("field");
+
+    if is_typed_into || words.get("marked")?.as_bool() != Some(true) {
+        return None;
+    }
+
+    let text_of = |field| {
+        words
+            .get(field)
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+    };
+    let colours = text_of("colours");
+    let takes_them_from_elsewhere = written.from.is_some() || written.parts.contains_key("wears");
+
+    let colours = if colours.is_empty() && takes_them_from_elsewhere {
+        Colouring::OfAStyle
+    } else {
+        Colours::read(colours).map_or(Colouring::ThatDoNotRead, Colouring::These)
+    };
+    let key = text_of("key").to_owned();
+    let field = if key.is_empty() { "says" } else { "key" };
+
+    Some(Marked {
+        says: text_of("says").to_owned(),
+        key,
+        colours,
+        line: lines.of_an_entity(Some(id.as_str()), &["words", field]),
+        entity: id.clone(),
+    })
+}
+
 fn a_scene(text: &str, registry: &Registry) -> Read {
     let lines = Lines::of(text);
     let read = Read::of(Is::Scene);
@@ -259,6 +311,11 @@ fn a_scene(text: &str, registry: &Registry) -> Read {
             .entities
             .iter()
             .flat_map(|(id, written)| keys_of(&lines, id, written))
+            .collect(),
+        marked: scene
+            .entities
+            .iter()
+            .filter_map(|(id, written)| marked_words(&lines, id, written))
             .collect(),
         scene: Some(Arc::new(scene)),
         ..read

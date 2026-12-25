@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use cosmic_text::CacheKey;
 
+use crate::shadow::Blurred;
+
 const SMALLEST: u32 = 1024;
 const LARGEST: u32 = 8192;
 const BETWEEN: u32 = 1;
@@ -13,6 +15,8 @@ const A_SHELF_GROWS_BY: u32 = 8;
 pub enum Form {
     Blank,
     Rounded { radius: u32 },
+    Ring { radius: u32, thick: u32 },
+    Shadow(Blurred),
     Glyph(CacheKey),
 }
 
@@ -56,24 +60,52 @@ impl Default for Sheet {
     }
 }
 
-fn rounded(radius: u32) -> Image {
+fn within_the_round(radius: u32, at: [u32; 2]) -> f32 {
     let reach = radius as f32;
-    let pixels = (0..radius * radius)
-        .map(|index| {
-            let [x, y] = [index % radius, index / radius].map(|part| reach - part as f32 - 0.5);
 
-            let covered = (reach - x.hypot(y) + 0.5).clamp(0.0, 1.0);
+    if at.iter().any(|part| *part >= radius) {
+        return 1.0;
+    }
+
+    let [x, y] = at.map(|part| reach - part as f32 - 0.5);
+
+    (reach - x.hypot(y) + 0.5).clamp(0.0, 1.0)
+}
+
+fn corner(side: u32, covered: impl Fn([u32; 2]) -> f32) -> Image {
+    let pixels = (0..side * side)
+        .map(|index| {
+            let covered = covered([index % side, index / side]);
 
             [(covered * 255.0).round() as u8; 4]
         })
         .collect();
 
     Image {
-        size: [radius; 2],
+        size: [side; 2],
         offset: [0; 2],
         has_its_own_colour: false,
         pixels,
     }
+}
+
+fn rounded(radius: u32) -> Image {
+    corner(radius, |at| within_the_round(radius, at))
+}
+
+fn ring(radius: u32, thick: u32) -> Image {
+    let inner = radius.saturating_sub(thick);
+
+    corner(radius.max(thick), |at| {
+        let is_inside = at.iter().all(|part| *part >= thick);
+        let hole = if is_inside {
+            within_the_round(inner, at.map(|part| part - thick))
+        } else {
+            0.0
+        };
+
+        (within_the_round(radius, at) - hole).clamp(0.0, 1.0)
+    })
 }
 
 fn blank() -> Image {
@@ -201,6 +233,8 @@ impl Sheet {
         let image = match form {
             Form::Blank => Some(blank()),
             Form::Rounded { radius } => Some(rounded(radius)),
+            Form::Ring { radius, thick } => Some(ring(radius, thick)),
+            Form::Shadow(blurred) => Some(blurred.image()),
             Form::Glyph(_) => drawn(),
         };
         let image = image.filter(|image| {

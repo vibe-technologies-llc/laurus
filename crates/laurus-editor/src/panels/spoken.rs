@@ -50,7 +50,7 @@ fn lacks_of(lacks: &[Lack]) -> Option<String> {
             name_of_a_language(instead)
         )),
 
-        Lack::Ungiven { .. } | Lack::MakesNoSense => None,
+        Lack::Ungiven { .. } | Lack::MakesNoSense | Lack::Mark { .. } | Lack::NoColours => None,
     })
 }
 

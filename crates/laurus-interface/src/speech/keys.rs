@@ -3,7 +3,10 @@ use std::ops::Range;
 use bevy_ecs::{resource::Resource, world::World};
 
 use super::phrase::is_a_name;
-use crate::emphasis::{Emphasis, Emphasised};
+use crate::{
+    emphasis::{Emphasis, Emphasised},
+    marked::Marking,
+};
 
 const OPENS: char = '\u{2068}';
 const CLOSES: char = '\u{2069}';
@@ -39,7 +42,8 @@ pub struct Named {
 pub struct Writing {
     pub shown: String,
     aloud: Option<String>,
-    around: Vec<(Range<usize>, Around)>,
+    spans: Vec<(Range<usize>, Emphasis)>,
+    style: Emphasis,
 }
 
 pub fn none_of_the_keys(_: &str) -> Option<Vec<Shows>> {
@@ -47,8 +51,21 @@ pub fn none_of_the_keys(_: &str) -> Option<Vec<Shows>> {
 }
 
 impl Writing {
+    pub const fn styles(&mut self, style: Emphasis) {
+        self.style = style;
+    }
+
+    fn marks_from(&mut self, from: usize, emphasis: Emphasis) {
+        if emphasis != Emphasis::default() && self.shown.len() > from {
+            self.spans.push((from..self.shown.len(), emphasis));
+        }
+    }
+
     pub fn writes(&mut self, text: &str) {
+        let from = self.shown.len();
+
         self.shown.push_str(text);
+        self.marks_from(from, self.style);
 
         if let Some(aloud) = &mut self.aloud {
             aloud.push_str(text);
@@ -62,11 +79,19 @@ impl Writing {
         self.aloud
             .get_or_insert_with(|| before.clone())
             .push_str(&called.join(" "));
+
+        let starts = self.shown.len();
+
         self.shown.push(OPENS);
+
+        self.marks_from(starts, self.style);
 
         for (at, key) in keys.iter().enumerate() {
             if at > 0 {
+                let between = self.shown.len();
+
                 self.shown.push(NEVER_BROKEN);
+                self.marks_from(between, self.style);
             }
 
             let from = self.shown.len();
@@ -74,14 +99,24 @@ impl Writing {
 
             if key.around == Around::Nothing {
                 self.shown.push_str(&letters);
+                self.marks_from(from, self.style);
             } else {
                 self.shown
                     .extend([NEVER_BROKEN.to_string(), letters, NEVER_BROKEN.to_string()]);
-                self.around.push((from..self.shown.len(), key.around));
+                self.marks_from(
+                    from,
+                    Emphasis {
+                        around: key.around,
+                        ..self.style
+                    },
+                );
             }
         }
 
+        let ends = self.shown.len();
+
         self.shown.push(CLOSES);
+        self.marks_from(ends, self.style);
     }
 
     pub fn laid_within(self, whole: impl FnOnce(String) -> String) -> (String, Named) {
@@ -93,19 +128,15 @@ impl Writing {
         let mut spans = Vec::new();
         let mut from = 0;
 
-        for (range, around) in self.around {
+        for (range, emphasis) in self.spans {
             let [starts, ends] = [range.start, range.end].map(|at| at + moved);
 
             spans.push((&shown[from..starts], Emphasis::default()));
-            spans.push((
-                &shown[starts..ends],
-                Emphasis {
-                    around,
-                    ..Emphasis::default()
-                },
-            ));
+            spans.push((&shown[starts..ends], emphasis));
             from = ends;
         }
+
+        spans.push((&shown[from..], Emphasis::default()));
 
         let (_, emphasised) = Emphasised::read(spans);
 
@@ -118,12 +149,7 @@ impl Writing {
     }
 }
 
-pub fn named_within(says: &str, keys: KeysOf<'_>) -> Option<(String, Named)> {
-    if !says.contains('{') {
-        return None;
-    }
-
-    let mut writing = Writing::default();
+fn writes_naming(writing: &mut Writing, says: &str, keys: KeysOf<'_>) -> bool {
     let mut left = says;
     let mut names_one = false;
 
@@ -159,7 +185,28 @@ pub fn named_within(says: &str, keys: KeysOf<'_>) -> Option<(String, Named)> {
 
     writing.writes(left);
 
-    names_one.then(|| writing.laid_within(|shown| shown))
+    names_one
+}
+
+pub fn named_within(says: &str, keys: KeysOf<'_>) -> Option<(String, Named)> {
+    if !says.contains('{') {
+        return None;
+    }
+
+    let mut writing = Writing::default();
+
+    writes_naming(&mut writing, says, keys).then(|| writing.laid_within(|shown| shown))
+}
+
+pub fn marked_within(says: &str, keys: KeysOf<'_>, marking: &mut Marking<'_>) -> (String, Named) {
+    let mut writing = Writing::default();
+
+    marking.reads(says, |text, style| {
+        writing.styles(style);
+        writes_naming(&mut writing, text, keys);
+    });
+
+    writing.laid_within(|shown| shown)
 }
 
 #[cfg(test)]

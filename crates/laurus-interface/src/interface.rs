@@ -44,9 +44,9 @@ pub use self::{
 };
 use crate::{
     amiss::SaidAmiss,
-    drawn::{Drawn, Source},
+    drawn::{Cast, Drawn, Source},
     easing::Eased,
-    emphasis::{Emphasised, UNEMPHASISED},
+    emphasis::{Emphasised, Tint, UNEMPHASISED},
     faces::{Faces, Inked, Line, Shaped, Span, Unwritten, high_of_a_row},
     filled::{Fill, Filled, Ring},
     laid::{Aim, Block, Gathers, Holds, Rect, Scrolled, Shape},
@@ -1342,6 +1342,7 @@ impl Laid {
         let shown = &self.shown[block];
 
         shown.panel.opacity > 0.0
+            || (shown.panel.edge > 0.0 && shown.panel.edge_opacity > 0.0)
             || shown.words.is_some()
             || shown.picture.is_some()
             || shown.bar.is_some()
@@ -1527,12 +1528,16 @@ impl Pen {
             let mirrors = laid.mirrors[*block];
             let ink: Ink<'_> = &|colour, opacity| ink(colour, opacity * faded);
 
+            into.stands(under.ahead);
+            into.is_cut_to(laid.within[*block].cut);
+
+            if !*closes {
+                self.casts_a_shadow(&shown.panel, (rect, scale), ink, into)?;
+            }
+
             if laid.is_scrolled_out_of_sight(*block) {
                 continue;
             }
-
-            into.stands(under.ahead);
-            into.is_cut_to(laid.within[*block].cut);
 
             if *closes {
                 self.draws_how_far(laid, *block, Some(shown.of) == over, ink, into)?;
@@ -1559,6 +1564,8 @@ impl Pen {
                     &mut self.sheet,
                 )?;
             }
+
+            self.draws_an_edge(&shown.panel, (rect, scale), ink, into)?;
 
             let inside = rect.within_by(scale.within(&shown.panel));
 
@@ -1613,6 +1620,49 @@ impl Pen {
         }
 
         Ok(())
+    }
+
+    fn casts_a_shadow(
+        &mut self,
+        panel: &Panel,
+        (rect, scale): (&Rect, Scale),
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        if panel.shadow <= 0.0 || panel.shadow_opacity <= 0.0 {
+            return Ok(());
+        }
+
+        let cast = Cast {
+            blur: scale.pixels(panel.shadow),
+            at: [panel.shadow_across, panel.shadow_down].map(|by| scale.pixels(by)),
+            round: scale.pixels(panel.round),
+        };
+        let colour = ink(panel.shadow_colour, panel.shadow_opacity);
+
+        into.shadow(rect, cast, colour, &mut self.sheet)
+    }
+
+    fn draws_an_edge(
+        &mut self,
+        panel: &Panel,
+        (rect, scale): (&Rect, Scale),
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        if panel.edge <= 0.0 || panel.edge_opacity <= 0.0 {
+            return Ok(());
+        }
+
+        let thick = scale.pixels(panel.edge).round().max(1.0);
+        let colour = ink(shining(panel.edge_colour, panel.shines), panel.edge_opacity);
+
+        into.edge(
+            rect,
+            (scale.pixels(panel.round), thick),
+            colour,
+            &mut self.sheet,
+        )
     }
 
     fn draws_a_bar(
@@ -1977,13 +2027,19 @@ impl Pen {
             into.rounded(&behind, cap.radius, filled, &mut self.sheet)?;
         }
 
-        for line in &shaped.underlines {
+        let tinted = |tint: Option<Tint>| {
+            tint.map_or(colour, |tint| {
+                ink(shining(tint.colour(), words.shines), words.opacity)
+            })
+        };
+
+        for underline in &shaped.underlines {
             let line = Rect {
-                at: [0, 1].map(|axis| line.at[axis] + at[axis] as f32),
-                ..*line
+                at: [0, 1].map(|axis| underline.rect.at[axis] + at[axis] as f32),
+                ..underline.rect
             };
 
-            into.rounded(&line, 0.0, colour, &mut self.sheet)?;
+            into.rounded(&line, 0.0, tinted(underline.colour), &mut self.sheet)?;
         }
 
         for glyph in &shaped.glyphs {
@@ -1999,7 +2055,7 @@ impl Pen {
                     if spot.has_its_own_colour {
                         uncoloured
                     } else {
-                        colour
+                        tinted(glyph.colour)
                     },
                     &self.sheet,
                 );

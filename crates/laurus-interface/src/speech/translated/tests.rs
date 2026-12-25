@@ -394,3 +394,35 @@ fn a_form_for_none_of_a_language_nothing_else_was_said_in_is_refused_by_its_entr
 fn speech_of_a_table_brought_in(japanese: &str) -> Speech {
     speech(&[("en", ENGLISH), ("ar", ARABIC), ("ja", japanese)])
 }
+
+#[test]
+fn marks_are_taken_out_for_translators_and_brought_in_again_as_they_are() {
+    let speech = speech(&[(
+        "en",
+        "laurus = \"words\"\nversion = 1\nstop = \"<c warn><b>Stop</b></c> <<here>\"\n",
+    )]);
+
+    let catalogue = out(&speech, "de", None);
+
+    assert_eq!(
+        catalogue.entries[0].worded.says,
+        "<c warn><b>Stop</b></c> <<here>"
+    );
+
+    let mut translated = catalogue;
+
+    translates(
+        &mut translated,
+        "stop",
+        &["<c warn><b>Halt</b></c> <<hier>"],
+    );
+
+    assert_eq!(
+        speech.brought_in("de", &translated).changes,
+        [(
+            "stop".to_owned(),
+            Said::Plain("<c warn><b>Halt</b></c> <<hier>".to_owned())
+        )]
+        .into()
+    );
+}

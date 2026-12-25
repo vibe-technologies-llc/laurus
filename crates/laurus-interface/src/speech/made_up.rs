@@ -4,6 +4,7 @@ use super::{
     Language,
     phrase::{Phrase, Piece},
 };
+use crate::marked::{but_for_marks, letters_but_for_marks};
 
 const LONGER: &str = "en-XA";
 const TURNED: &str = "ar-XB";
@@ -143,10 +144,13 @@ impl MadeUp {
 
         let text = |text: &str| Piece::Text(text.to_owned());
         let within = phrase.pieces().iter().map(|piece| match piece {
-            Piece::Text(text) => Piece::Text(match self {
-                Self::LongerAndAccented => in_accents(text),
-                Self::TurnedAround => turned_word_by_word(text),
-            }),
+            Piece::Text(text) => Piece::Text(but_for_marks(
+                text,
+                match self {
+                    Self::LongerAndAccented => in_accents,
+                    Self::TurnedAround => turned_word_by_word,
+                },
+            )),
 
             Piece::Value(name) => Piece::Value(name.clone()),
         });
@@ -155,7 +159,9 @@ impl MadeUp {
             Self::LongerAndAccented => iter::once(text(OPENS))
                 .chain(within)
                 .chain([
-                    Piece::Text(in_accents(&longer_by(phrase.as_written().chars().count()))),
+                    Piece::Text(in_accents(&longer_by(letters_but_for_marks(
+                        &phrase.as_written(),
+                    )))),
                     text(CLOSES),
                 ])
                 .collect(),

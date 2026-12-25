@@ -52,6 +52,36 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
 - Drawing is one list on one `Sheet`; a full sheet starts over larger.
 - What hangs from a prefab top that shows nothing hangs from that top's parent (`held_by`).
 
+## Edges and shadows
+
+- `panel` has `edge` (with `edge_colour`, `edge_opacity`) and `shadow` (with `shadow_across`, `shadow_down`, `shadow_colour`,
+  `shadow_opacity`): looks, so styles say them; lengths like any other, and neither takes room. 0 draws nothing and costs nothing.
+- The edge lies within the box, follows `round`, is over the fill and under what the panel holds, on whole pixels and never
+  under one (`Drawn::edge`, a ring corner on the sheet). `shines` counts for it.
+- The shadow is the box blurred by a Gaussian of half `shadow`, at most `MOST_PIXELS_OF_BLUR`, within 2 of 255 of that
+  (`a_shadow_is_the_blurred_box_within_two_of_255_whether_its_corners_are_stretched_or_not`). `Blurred` is worked out on the
+  sheet once a corner radius, spread and side too short to stretch.
+- Only what cuts the panel cuts its shadow, never its own box, and nothing of it is pressed. `shadow_across` and `shadow_down`
+  are a direction of light: not mirrored.
+- For who needs more contrast they are treated as the panel's own colours: an `otherwise` style says them and
+  `HELPED_TO_SEE` moves them as all that is drawn. `BACKED` judges what is behind words by the fill alone, so neither an edge
+  nor a shadow counts as a ground.
+
+## Words of several looks
+
+- Off unless `words.marked`: `<b>`, `<i>`, `<u>`, `<c name>` and their closings, `<<` for the sign, at most `DEEPEST_MARKS`
+  deep (`Marking`, `marked.rs`). What is left open lasts to the end. Tags are read by `Tag` of `laurus-core`, as subtitles read
+  theirs.
+- A colour is a name of `words.colours` (a look, a line each as `warn = [1, 0.4, 0.2]`, at most `MOST_COLOURS`), so a translator
+  types no colour.
+- What is not understood is shown as written, logged once (`Lack`) and found by `laurus check`, in the scene's words and every
+  language's.
+- **Marks are read from the words and the tables, never from what is put into them**: values may be what a player typed. A
+  field's text is never marked. A screen reader is told the words without marks.
+- `en-XA` and `ar-XB` keep marks whole, `.po` carries them as written, and a translation whose marks are not those of its line
+  is reported (`MarksDiffer`).
+- Heavy and slanted shape as subtitles do (`Emphasised`); an underline takes the colour of what it lies under.
+
 ## What is kept
 
 `Interface::lays_all_out` keeps what it laid out and gives **bit for bit what laying all out anew gives**: words that are stale
@@ -375,8 +405,8 @@ A field with `lines` over one (secrets have one):
 - **Colours are authored in the working space and reach the display whole** (extended sRGB over BT.709, `color.md`); `shines`
   multiplies reference white, on the part whose colours it is; a `ground` never shines.
 - Shaped by `cosmic-text`; Inter and two sign fonts built in, or `words.font`; a missing font is logged and stood in for.
-- `Emphasised` (`emphasis.rs`, a runtime component, stored by no scene) leans, bolds (`HEAVY` in `CacheKey`) or underlines
-  without moving letters.
+- `Emphasised` (`emphasis.rs`, a runtime component, stored by no scene) leans, bolds (`HEAVY` in `CacheKey`), colours or
+  underlines without moving letters.
 - **`swash` is guarded by `Pen` (`pen.rs`)**: bounds first, `FARTHEST_FROM_ITS_PLACE`, `MOST_PIXELS`, `MOST_LAYERS`. **Embedded
   font pictures never reach `swash`** (it allocates sizes it only read): `ttf-parser` finds them and `laurus-asset` reads the
   PNG.

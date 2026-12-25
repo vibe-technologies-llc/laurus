@@ -4,6 +4,7 @@ use crate::{
     filled::{Region, Ring},
     laid::Rect,
     pictures::{Cut, PictureId},
+    shadow::{Blurred, MOST_ROUND_OF_A_SHADOW, Side},
     sheet::{Form, Full, Sheet, Spot},
 };
 
@@ -291,6 +292,159 @@ impl Drawn {
         self.four([from, to], spread(spot, sheet, [false; 2]), colour);
     }
 
+    pub fn shadow(
+        &mut self,
+        rect: &Rect,
+        Cast { blur, at, round }: Cast,
+        colour: [f32; 4],
+        sheet: &mut Sheet,
+    ) -> Result<(), Full> {
+        let from = [0, 1].map(|axis| rect.at[axis].round() + at[axis].round());
+        let size =
+            [0, 1].map(|axis| (rect.at[axis] + rect.size[axis]).round() - rect.at[axis].round());
+
+        let to = [0, 1].map(|axis| from[axis] + size[axis]);
+
+        if size.iter().any(|side| *side <= 0.0) || colour == [0.0; 4] || blur <= 0.0 {
+            return Ok(());
+        }
+
+        let radius = corner_radius(round.min(MOST_ROUND_OF_A_SHADOW), size) as u32;
+        let spread = Blurred::spread_of(blur);
+        let reach = Blurred::reach_of(spread);
+
+        let is_out_of_sight = self.cut.as_ref().is_some_and(|cut| {
+            (0..2).any(|axis| {
+                from[axis] - reach as f32 >= cut.at[axis] + cut.size[axis]
+                    || to[axis] + reach as f32 <= cut.at[axis]
+            })
+        });
+
+        if is_out_of_sight {
+            return Ok(());
+        }
+
+        let sides = size.map(|side| {
+            if side > (2 * (radius + reach)) as f32 {
+                Side::Open
+            } else {
+                Side::Whole(side as u32)
+            }
+        });
+        let blurred = Blurred {
+            radius,
+            spread,
+            sides,
+        };
+
+        let Some(spot) = sheet.spot(Form::Shadow(blurred), || None)? else {
+            return Ok(());
+        };
+
+        let across = sheet.across() as f32;
+        let [columns, rows] =
+            [0, 1].map(|axis| slices_of(sides[axis], &blurred, from[axis], to[axis]));
+
+        for row in &rows {
+            for column in &columns {
+                let [left, right] = column.screen;
+                let [top, bottom] = row.screen;
+
+                if right <= left || bottom <= top {
+                    continue;
+                }
+
+                let within = [0, 1].map(|end| {
+                    [
+                        (spot.at[0] as f32 + column.texels[end]) / across,
+                        (spot.at[1] as f32 + row.texels[end]) / across,
+                    ]
+                });
+
+                self.four([[left, top], [right, bottom]], within, colour);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn edge(
+        &mut self,
+        rect: &Rect,
+        (round, thick): (f32, f32),
+        colour: [f32; 4],
+        sheet: &mut Sheet,
+    ) -> Result<(), Full> {
+        let from = rect.at.map(f32::round);
+        let to = [0, 1].map(|axis| (rect.at[axis] + rect.size[axis]).round());
+
+        let [wide, high] = [0, 1].map(|axis| to[axis] - from[axis]);
+
+        if wide <= 0.0 || high <= 0.0 || colour == [0.0; 4] {
+            return Ok(());
+        }
+
+        if 2.0 * thick >= wide.min(high) {
+            return self.rounded(rect, round, colour, sheet);
+        }
+
+        let Some(blank) = sheet.spot(Form::Blank, || None)? else {
+            return Ok(());
+        };
+        let middle = [0, 1].map(|axis| {
+            (blank.at[axis] as f32 + blank.size[axis] as f32 / 2.0) / sheet.across() as f32
+        });
+        let radius = corner_radius(round, [wide, high]);
+
+        let side = if radius >= 1.0 {
+            let side = radius.max(thick);
+            let form = Form::Ring {
+                radius: radius as u32,
+                thick: thick as u32,
+            };
+
+            let Some(corner) = sheet.spot(form, || None)? else {
+                return Ok(());
+            };
+
+            for turned in TURNED_OVER {
+                let start = [0, 1].map(|axis| {
+                    if turned[axis] {
+                        to[axis] - side
+                    } else {
+                        from[axis]
+                    }
+                });
+
+                self.four(
+                    [start, start.map(|start| start + side)],
+                    spread(&corner, sheet, turned),
+                    colour,
+                );
+            }
+
+            side
+        } else {
+            0.0
+        };
+
+        let inner = [from[0] + side, to[0] - side];
+        let down = [from[1] + side.max(thick), to[1] - side.max(thick)];
+
+        for [start, end] in [
+            [[inner[0], from[1]], [inner[1], from[1] + thick]],
+            [[inner[0], to[1] - thick], [inner[1], to[1]]],
+            [[from[0], down[0]], [from[0] + thick, down[1]]],
+            [[to[0] - thick, down[0]], [to[0], down[1]]],
+        ] {
+            if end[0] > start[0] && end[1] > start[1] {
+                self.four([start, end], [middle; 2], colour);
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn rounded(
         &mut self,
         rect: &Rect,
@@ -360,6 +514,44 @@ impl Drawn {
 
         Ok(())
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cast {
+    pub blur: f32,
+    pub at: [f32; 2],
+    pub round: f32,
+}
+
+struct Slice {
+    screen: [f32; 2],
+    texels: [f32; 2],
+}
+
+fn corner_radius(round: f32, size: [f32; 2]) -> f32 {
+    round.min(size[0] / 2.0).min(size[1] / 2.0).floor().max(0.0)
+}
+
+fn slices_of(side: Side, blurred: &Blurred, from: f32, to: f32) -> Vec<Slice> {
+    let reach = blurred.reach() as f32;
+
+    let whole = |screen: [f32; 2], texels: [f32; 2]| Slice { screen, texels };
+
+    let Side::Open = side else {
+        let long = to - from + 2.0 * reach;
+
+        return vec![whole([from - reach, to + reach], [0.0, long])];
+    };
+
+    let corner = blurred.radius as f32 + reach;
+    let long = corner + reach;
+    let last = long - HALF_A_PIXEL;
+
+    vec![
+        whole([from - reach, from + corner], [0.0, long]),
+        whole([from + corner, to - corner], [last, last]),
+        whole([to - corner, to + reach], [long, 0.0]),
+    ]
 }
 
 type Ends = [[f32; 2]; 2];

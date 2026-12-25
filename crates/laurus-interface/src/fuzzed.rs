@@ -7,6 +7,7 @@ use crate::{
     emphasis::{Emphasis, Emphasised},
     faces::{Faces, Line},
     interface::Interface,
+    marked::{Colours, Marking, Named, but_for_marks, marks_in},
     parts::{END, Field, GRID, MIDDLE, MOST_TYPED, Panel, Picture, START, WRAPS, Words},
     speech::{
         Lack, Language, Said, Saying, Speech, Tongue, Vocabulary,
@@ -31,6 +32,7 @@ const EVERY_EMPHASIS: Emphasis = Emphasis {
     is_heavy: true,
     is_underlined: true,
     around: Around::Cap,
+    colour: None,
 };
 const MOST_OF_A_TABLE: u64 = 1 << 26;
 const SPOKEN: [Language; 3] = ["en", "ar", "fa"];
@@ -211,6 +213,32 @@ fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
                 }
             }
         }
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn words_marked_in_any_way_are_read_into_what_is_shown_and_what_is_told() {
+    Fuzzer::of_text(
+        [
+            "a <b>b <c warn>c</c></b> <<d",
+            "<u><i></u></i> </c <c  > 1 < 2",
+        ],
+        ["<b>", "</c>", "<<", "<c warn>", ">"],
+    )
+    .texts(|text| {
+        let colours = Colours::read("warn = [1, 0, 0]").expect("colours");
+        let mut marking = Marking::over(Named::These(&colours));
+        let mut shown = String::new();
+
+        marking.reads(text, |piece, _| shown.push_str(piece));
+
+        assert!(shown.len() <= text.len());
+
+        marks_in(text);
+        but_for_marks(text, str::to_owned);
+        Colours::read(text);
 
         Verdict::Taken
     });

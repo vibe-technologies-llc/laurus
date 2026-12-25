@@ -9,14 +9,24 @@ panel = {
     within = 44.0,
     gap = 10.0,
     opacity = 0.88,
-    round = 20.0
+    round = 20.0,
+    edge = 2.0,
+    edge_colour = [0.25, 0.25, 0.3],
+    shadow = 40.0,
+    shadow_down = 12.0
 }
 script.file = "scripts/menu.rhai"
 
 [entities.title]
 parent = "panel"
 panel = { rank = 1, apart = 8.0 }
-words = { says = "Paused", size = 40.0, stands = "middle" }
+words = {
+    says = "<b>Paused</b> <c warm><i>for now</i></c>",
+    size = 40.0,
+    stands = "middle",
+    marked = true,
+    colours = "warm = [0.9, 0.62, 0.3]"
+}
 
 [entities.go-on]
 parent = "panel"

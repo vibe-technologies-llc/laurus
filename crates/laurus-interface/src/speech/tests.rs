@@ -496,3 +496,26 @@ fn a_made_up_language_is_known_by_its_code_in_any_case_and_is_none_of_a_game() {
         );
     }
 }
+
+#[test]
+fn a_translation_marked_unlike_the_line_it_translates_is_found() {
+    let english = "laurus = \"words\"\nversion = 1\nstop = \"<b>Stop</b>\"\ngo = \"<i>Go</i>\"\n";
+    let german = "laurus = \"words\"\nversion = 1\nstop = \"Halt\"\ngo = \"<i>Los</i>\"\n";
+
+    let speech = Speech::of(
+        vec![tongue("en", english), tongue("de", german)],
+        Some("en"),
+        [].into(),
+    );
+
+    let gaps: Vec<Incomplete> = speech.incomplete();
+
+    assert_eq!(
+        gaps,
+        [Incomplete {
+            language: "de",
+            key: "stop".to_owned(),
+            gap: Gap::MarksDiffer { beside: "en" },
+        }]
+    );
+}

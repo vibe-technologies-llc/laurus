@@ -27,7 +27,10 @@ use self::{
     made_up::MadeUp,
     phrase::{Phrase, Piece},
 };
-use crate::faces::is_built_in_or_of;
+use crate::{
+    faces::is_built_in_or_of,
+    marked::{MOST_COLOURS, Marking, marks_in},
+};
 
 pub const OF_THE_ENGINE: &str = "engine.";
 
@@ -67,6 +70,10 @@ pub enum Lack {
         name: String,
     },
     MakesNoSense,
+    Mark {
+        mark: String,
+    },
+    NoColours,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -88,6 +95,7 @@ pub enum Gap {
     WithoutForm { form: Form },
     NamesAlone { name: String, beside: Language },
     LeavesOut { name: String, beside: Language },
+    MarksDiffer { beside: Language },
     Wrong(Wrong),
 }
 
@@ -140,6 +148,21 @@ impl fmt::Display for Unsaid {
                 )
             }
 
+            Lack::Mark { mark } if key.is_empty() => write!(
+                formatter,
+                "words have the mark `{mark}`, which is not understood and is shown as it is written"
+            ),
+
+            Lack::Mark { mark } => write!(
+                formatter,
+                "`{key}` has the mark `{mark}`, which is not understood and is shown as it is written"
+            ),
+
+            Lack::NoColours => write!(
+                formatter,
+                "the colours of `{key}` make no sense, a line each as `warn = [1, 0.4, 0.2]`, at most {MOST_COLOURS}"
+            ),
+
             Lack::MakesNoSense => write!(
                 formatter,
                 "the values given to `{key}` make no sense, a line each as `coins = 3`"
@@ -172,6 +195,10 @@ impl fmt::Display for Incomplete {
             Gap::LeavesOut { name, beside } => write!(
                 formatter,
                 "`{key}` in `{language}` leaves out the value `{name}`, which it names in `{beside}`"
+            ),
+            Gap::MarksDiffer { beside } => write!(
+                formatter,
+                "`{key}` in `{language}` is not marked as it is in `{beside}`"
             ),
             Gap::Wrong(wrong) => write!(formatter, "`{key}` in `{language}` {wrong}"),
         }
@@ -219,6 +246,14 @@ fn names_of_the_rest_in(saying: &Saying) -> BTreeSet<&str> {
     .collect()
 }
 
+fn marks_of(saying: &Saying) -> BTreeSet<String> {
+    saying
+        .phrases()
+        .into_iter()
+        .flat_map(|phrase| marks_in(&phrase.as_written()))
+        .collect()
+}
+
 fn phrase_for<'a>(language: Language, saying: &'a Saying, values: &Values) -> Option<&'a Phrase> {
     let forms = match saying {
         Saying::Plain(phrase) => return Some(phrase),
@@ -246,6 +281,7 @@ fn said_with(
     saying: &Saying,
     values: &Values,
     keys: KeysOf<'_>,
+    mut marking: Option<&mut Marking<'_>>,
 ) -> Answer {
     let Some(phrase) = phrase_for(language, saying, values) else {
         return Answer::default();
@@ -261,7 +297,13 @@ fn said_with(
 
     for piece in pieces.iter() {
         match piece {
-            Piece::Text(text) => writing.writes(text),
+            Piece::Text(text) => match &mut marking {
+                Some(marking) => marking.reads(text, |text, style| {
+                    writing.styles(style);
+                    writing.writes(text);
+                }),
+                None => writing.writes(text),
+            },
 
             Piece::Value(name) => match values.get(name) {
                 Some(Given::Number(number)) => writing.writes(&number_in(language, number)),
@@ -451,6 +493,16 @@ impl Speech {
     }
 
     pub fn says_naming(&self, key: &str, values: &Values, keys: KeysOf<'_>) -> Answer {
+        self.says_marked(key, values, keys, None)
+    }
+
+    pub fn says_marked(
+        &self,
+        key: &str,
+        values: &Values,
+        keys: KeysOf<'_>,
+        marking: Option<&mut Marking<'_>>,
+    ) -> Answer {
         let Some((language, saying)) = self.saying(key) else {
             return Answer {
                 lacks: vec![Lack::Nowhere],
@@ -459,7 +511,7 @@ impl Speech {
         };
 
         let made_up = self.made_up();
-        let mut answer = said_with((language, made_up), saying, values, keys);
+        let mut answer = said_with((language, made_up), saying, values, keys, marking);
 
         let asked = self
             .asked
@@ -546,6 +598,8 @@ impl Speech {
             .map(named)
             .collect();
 
+        let is_marked_otherwise = marks_of(saying) != marks_of(source);
+
         lacking
             .into_iter()
             .map(|form| Gap::WithoutForm { form })
@@ -559,6 +613,7 @@ impl Speech {
                     .into_iter()
                     .map(|name| Gap::LeavesOut { name, beside }),
             )
+            .chain(is_marked_otherwise.then_some(Gap::MarksDiffer { beside }))
             .map(gap)
             .collect()
     }

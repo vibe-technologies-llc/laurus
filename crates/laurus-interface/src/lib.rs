@@ -9,9 +9,11 @@ mod filled;
 mod fuzzed;
 mod interface;
 mod laid;
+mod marked;
 mod parts;
 mod pen;
 mod pictures;
+mod shadow;
 mod sheet;
 mod signs;
 mod speech;
@@ -22,7 +24,7 @@ pub use crate::{
     amiss::Amiss,
     drawn::{Corner, Drawn, Run, Source},
     easing::{Between, Ease, Eased, Eases, Over},
-    emphasis::{Emphasis, Emphasised},
+    emphasis::{Emphasis, Emphasised, Tint},
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
@@ -31,6 +33,9 @@ pub use crate::{
         is_shown_by_itself, read_as,
     },
     laid::Rect,
+    marked::{
+        Colours, DEEPEST_MARKS, MOST_COLOURS, Named as NamedColours, marks_in, marks_not_understood,
+    },
     parts::{
         Alternative, Aside, Bar, Button, Choice, Drags, Eyepiece, Field, Followed, Follows, Label,
         LitAs, MOST_TYPED, Panel, Picture, Pointer, Scrolls, Slider, Style, TakesIn, Tick, Wears,

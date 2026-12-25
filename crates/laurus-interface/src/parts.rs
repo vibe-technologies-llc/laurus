@@ -46,6 +46,7 @@ const TRACED: &str = "traced";
 const AS_PLAYED: &str = "as-played";
 const LIGHTS: [&str; 3] = [RASTERIZED, TRACED, AS_PLAYED];
 const LENGTH: Kind = Kind::number(0.0, 1e5, "");
+const EITHER_WAY: Kind = Kind::number(-1e5, 1e5, "");
 const METRES: Kind = Kind::number(0.0, 1e6, "m");
 const SHINES: Kind = Kind::number(0.0, 100.0, "×");
 const SHARE: Kind = Kind::number(0.0, 1.0, "×");
@@ -90,8 +91,16 @@ laurus_scene::part! {
         called: String = String::new(), Kind::Text, "What a screen reader calls it where nothing it shows says, as a button that is a picture; what it says then stands beside that name.";
         called_key: String = String::new(), Kind::Text, "The key that name is looked up by in the tables of each language.";
         speaks_up: bool = false, Kind::Flag, "Whether a screen reader says it at once as it comes or changes, as it would a notice.";
+        edge: f32 = 0.0, LENGTH, "How thick the line around the inside of its box is; 0 draws none. It takes no room.";
+        edge_colour: [f32; 3] = [0.6; 3], Kind::Colour, "The colour of that line, as bright as the panel shines.";
+        edge_opacity: f32 = 1.0, SHARE, "How much that line hides what is behind it, from 0 to 1.";
+        shadow: f32 = 0.0, LENGTH, "How far the shadow it casts is blurred; 0 casts none.";
+        shadow_across: f32 = 0.0, EITHER_WAY, "How far to the right of the box its shadow lies, or to the left where negative.";
+        shadow_down: f32 = 0.0, EITHER_WAY, "How far below the box its shadow lies, or above where negative.";
+        shadow_colour: [f32; 3] = [0.0; 3], Kind::Colour, "The colour of the shadow.";
+        shadow_opacity: f32 = 0.5, SHARE, "How much the shadow hides what is behind it where it is darkest, from 0 to 1.";
     },
-    looks: [stands, holds, columns, gathers, rows_stand, wide, high, share, fills, gap, within, apart, within_across, apart_across, colour, opacity, shines, round, mirrors],
+    looks: [stands, holds, columns, gathers, rows_stand, wide, high, share, fills, gap, within, apart, within_across, apart_across, colour, opacity, shines, round, mirrors, edge, edge_colour, edge_opacity, shadow, shadow_across, shadow_down, shadow_colour, shadow_opacity],
     shown: {
         "" [
             shown,
@@ -122,6 +131,18 @@ laurus_scene::part! {
             round as "Roundness" in 0.0 .. 100.0,
             shines as "Brightness" in 0.0 .. 5.0,
         ]
+        "Edge" [
+            edge as "Thickness" in 0.0 .. 20.0,
+            edge_colour as "Colour",
+            edge_opacity as "Opacity",
+        ]
+        "Shadow" [
+            shadow as "Blur" in 0.0 .. 60.0,
+            shadow_across as "Across" in -40.0 .. 40.0,
+            shadow_down as "Down" in -40.0 .. 40.0,
+            shadow_colour as "Colour",
+            shadow_opacity as "Opacity",
+        ]
         "Spoken" [
             called as "Name",
             called_key as "Key",
@@ -143,13 +164,17 @@ laurus_scene::part! {
         font: String = String::new(), Kind::Text, "The font's file; nothing uses the engine's own.";
         key: String = String::new(), Kind::Text, "The key the words are looked up by in the tables of each language; nothing shows them as they are written.";
         given: String = String::new(), Kind::Text, "The values the looked up words name in braces, a line each, as coins = 3.";
+        marked: bool = false, Kind::Flag, "Whether <b>, <i>, <u>, <c name> and their closings in the words make parts of them heavy, slanted, underlined or coloured; << is then a sign itself.";
+        colours: String = String::new(), Kind::Text, "The colours <c name> names, a line each, as warn = [1, 0.4, 0.2], at most 16.";
     },
-    looks: [size, colour, opacity, shines, stands, wraps, font],
+    looks: [size, colour, opacity, shines, stands, wraps, font, colours],
     shown: {
         "" [
             says as "Text",
             key,
             given,
+            marked as "Marked",
+            colours,
         ]
         "Type" [
             font,

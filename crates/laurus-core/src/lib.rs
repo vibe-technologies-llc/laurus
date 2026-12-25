@@ -16,6 +16,7 @@ pub mod river;
 pub mod sea;
 mod spans;
 pub mod steps;
+mod tag;
 mod through;
 
 pub use crate::{
@@ -46,5 +47,6 @@ pub use crate::{
         Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Running, Span, Spanning, are_spans_recorded,
         records_spans, span, takes_spans, waiting,
     },
+    tag::Tag,
     through::Through,
 };
