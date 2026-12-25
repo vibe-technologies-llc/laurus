@@ -17,6 +17,7 @@ use crate::{
     game::{Bound, Game, asks_for_what_the_engine_hears},
     person::nobody_flies,
     scripts::{definitions_kept, definitions_written},
+    talkover::{SPEAKS, TALKING},
     verbs::SCRIPTED,
 };
 
@@ -255,11 +256,22 @@ impl Opened {
                 nobody_flies(made);
             }
 
+            let speaks = made
+                .context(TALKING)
+                .and_then(|talking| talking.reads(SPEAKS))
+                .cloned();
+
             made.bind_as_the_game_is_made(&self.project.bindings, SCRIPTED)
                 .map_err(|source| Error::Bindings {
                     path: self.path(),
                     source,
-                })
+                })?;
+
+            if let Some(speaks) = speaks {
+                made.also_asks(TALKING, SPEAKS, speaks);
+            }
+
+            Ok(())
         })
     }
 
@@ -379,6 +391,7 @@ mod tests {
     use crate::{
         error::Error,
         game::{Bound, Game},
+        talkover::{SPEAKS, TALKING},
     };
 
     struct Scratch(PathBuf);
@@ -397,6 +410,36 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn no_project_binds_what_one_speaks_to_the_others_with() {
+        let project = Project::read(
+            "laurus = \"project\"\nversion = 1\n[bindings.talking]\nspeak = [\"KeyW\"]\n",
+        );
+        let speaks_with = |game: &Game| {
+            game.world
+                .resource::<Bound>()
+                .0
+                .context(TALKING)
+                .and_then(|talking| talking.reads(SPEAKS))
+                .cloned()
+        };
+        let mut game = Game::default();
+
+        let before = speaks_with(&game);
+
+        if let Ok(project) = project {
+            Opened {
+                folder: PathBuf::new(),
+                project,
+            }
+            .makes_its_own(&mut game)
+            .ok();
+        }
+
+        assert!(before.is_some());
+        assert_eq!(speaks_with(&game), before);
     }
 
     #[test]

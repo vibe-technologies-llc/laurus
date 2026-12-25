@@ -20,7 +20,10 @@ use super::{
     looks::WINDOWS,
     moved,
 };
-use crate::together::{Comes, Seat};
+use crate::{
+    bench::Ask,
+    together::{Comes, Seat},
+};
 
 const A_YARD_FOR_TWO: &str = "laurus = \"scene\"
 version = 1
@@ -408,6 +411,32 @@ fn one_who_leaves_leaves_the_game_going_on() {
     driven.until_all_play(1);
 
     assert_eq!(driven.seat(0).named(), "Player 2");
+}
+
+#[test]
+fn whoever_joined_speaks_when_told_to_and_the_persons_own_microphone_stays_shut_until_turned_on() {
+    let Some(mut driven) = Driven::joined_by_one("together-speaks") else {
+        return;
+    };
+    let joined = driven.seat(0).joined;
+
+    assert!(!driven.stage.is_the_microphone_allowed());
+    assert!(!driven.whoever_joined().has_a_made_up_voice());
+
+    driven.editor.bench.asks.push(Ask::Speaks(joined, true));
+    driven.until("they speak", |driven| driven.seat(0).speaks);
+
+    assert!(driven.whoever_joined().has_a_made_up_voice());
+    assert!(!driven.stage.is_the_microphone_allowed());
+
+    driven.editor.bench.asks.push(Ask::HearsTheMicrophone(true));
+    driven.until("the microphone is heard", |driven| {
+        driven.stage.is_the_microphone_allowed()
+    });
+    driven.editor.bench.asks.push(Ask::Stop);
+    driven.until("the microphone is shut", |driven| {
+        !driven.stage.is_the_microphone_allowed()
+    });
 }
 
 #[test]

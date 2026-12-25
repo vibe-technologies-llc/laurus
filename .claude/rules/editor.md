@@ -359,6 +359,8 @@ and the messages name *One more joins the game*.
   host's game, which decides.
 - The pane is split among them (`beside_one_another`), host first; keyed one lit as the game, others raster every other frame. A
   line short of room drops figures, never the name. With no person left a joiner plays nobody and is told.
+- The same menu gives one who joined a made-up voice; the person's own microphone is off until ticked over the host's view
+  (`voices.md`).
 - Stop ends all; closing one leaves the rest, saying goodbye over a restored network.
 - An agent plays alone or with others who join, in its own process (`mcp.md`).
 

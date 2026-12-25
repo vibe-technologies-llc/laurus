@@ -226,6 +226,9 @@ impl Guest {
             .resource_mut::<Bound>()
             .0
             .have_these_pads(pads);
+        playing
+            .stage
+            .hears_who_speaks_here(Some(events), true, passed);
         playing.plays(gpu, events, (shown_in, passed), spells);
 
         let Looks {

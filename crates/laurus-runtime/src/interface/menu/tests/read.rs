@@ -1,14 +1,17 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 use bevy_ecs::world::Mut;
+use laurus_audio::MadeUpMicrophones;
 use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading};
 use laurus_input::Player;
 use laurus_interface::Interface;
+use laurus_net::Key as NetKey;
 use laurus_platform::{Caps, Key, Writes};
 
-use super::{SIZE, Seen, opened};
+use super::{Menu, SIZE, Seen, opened};
 use crate::{
     game::Bound,
+    net::{Net, Role},
     settings::{FULL, KEEPS_TO_THE_KEYBOARD, Kind, Page, Setting, VOICE_LANGUAGE, title_in},
 };
 
@@ -29,6 +32,45 @@ fn named<'a>(reading: &'a Reading, name: &str) -> &'a Read {
 
 fn title_of(seen: &Seen, setting: Setting) -> String {
     setting.title_by(&seen.stage.speech_as_asked())
+}
+
+#[test]
+fn the_voices_are_reached_from_the_settings_and_the_microphone_stays_off_until_it_is_turned_on() {
+    let Some((_scratch, gpu, mut seen)) = opened("menu-voices") else {
+        return;
+    };
+    let microphones = MadeUpMicrophones::pitched(130.0);
+
+    seen.stage
+        .speaks_through(Some(Arc::new(microphones.clone())));
+    seen.stage.game.world.insert_resource(
+        Net::of(Role::Hosts { port: 0 }, NetKey::new().expect("a key")).expect("hosting"),
+    );
+    seen.menu = Menu::new(seen.stage.screen_for_settings(&gpu), &seen.stage);
+
+    let tab = named(&seen.reads(), "Voice chat").id;
+
+    assert!(seen.is_asked(tab, Asks::ChoosesIt));
+
+    assert_eq!(
+        named(&seen.reads(), "Microphone").is,
+        Is::Tick { is_ticked: false }
+    );
+    assert!(!seen.stage.is_the_microphone_allowed());
+
+    let switch = named(&seen.reads(), "Microphone").id;
+
+    assert!(seen.is_asked(switch, Asks::ChoosesIt));
+
+    assert!(seen.stage.is_the_microphone_allowed());
+    assert_eq!(
+        named(&seen.reads(), "Microphone").is,
+        Is::Tick { is_ticked: true }
+    );
+
+    named(&seen.reads(), "Hear yourself");
+
+    assert_eq!(microphones.open_now(), 0);
 }
 
 impl Seen {

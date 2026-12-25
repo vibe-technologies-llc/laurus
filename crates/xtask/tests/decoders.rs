@@ -549,6 +549,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-pe/src/teb.rs", LeftOut(VouchedForByItsDigest)),
     ("laurus-physics/src/vehicles/engine.rs", TriedBy(SCENES)),
+    (
+        "laurus-pipewire/src/microphone.rs",
+        LeftOut(GivenByTheSystem),
+    ),
     ("laurus-pipewire/src/sink.rs", LeftOut(GivenByTheSystem)),
     ("laurus-pipewire/src/ways.rs", LeftOut(GivenByTheSystem)),
     ("laurus-pipewire/src/worn.rs", LeftOut(GivenByTheSystem)),
@@ -635,6 +639,13 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     (
         "laurus-runtime/src/net/cut_to.rs",
         TriedBy(&["which_views_a_host_says_are_cut_to_in_any_bytes_are_read_back_or_refused"]),
+    ),
+    (
+        "laurus-runtime/src/net/talk.rs",
+        TriedBy(&[
+            "what_one_says_in_any_bytes_is_read_back_or_refused",
+            "who_a_host_says_plays_in_any_bytes_is_read_back_or_refused",
+        ]),
     ),
     (
         "laurus-runtime/src/net/jolted.rs",

@@ -26,11 +26,11 @@ use crate::{
     settings::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
         HELPED_TO_SEE, INVERT, INVERT_MOTION_X, INVERT_MOTION_Y, INVERT_STICK,
-        KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, MODEL, MOTION_AIM, MOTION_BLUR, MOTION_SPEED,
-        OF_THE_NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
-        SUBTITLES, Setting, UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act,
-        effort, heard_through, helped_to_see, how_motion_acts, language, read_as_asked,
-        times_larger,
+        KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, MICROPHONE, MODEL, MOTION_AIM, MOTION_BLUR,
+        MOTION_SPEED, OF_THE_MICROPHONE, OF_THE_NETWORK, Page, QUALITY, RATE, RUMBLE,
+        SILENCES_EVERYONE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting,
+        UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act, effort,
+        heard_through, helped_to_see, how_motion_acts, language, read_as_asked, times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -173,7 +173,7 @@ impl Stage {
         setting != KEEPS_TO_THE_KEYBOARD || self.is_for_several()
     }
 
-    fn is_for_several(&self) -> bool {
+    pub(crate) fn is_for_several(&self) -> bool {
         self.game.world.resource::<Bound>().0.most_players() > Player::FIRST
     }
 
@@ -506,6 +506,12 @@ impl Stage {
             return GENERATED.default;
         }
 
+        if setting == MICROPHONE {
+            let is_allowed = self.is_the_microphone_allowed();
+
+            return f32::from(u8::from(is_allowed));
+        }
+
         if setting == FULL {
             let fills = self.preferences.fills_the_screen().unwrap_or_else(|| {
                 self.project
@@ -704,7 +710,14 @@ impl Stage {
         if volumes.set(setting.key, value.unwrap_or(setting.default)) {
             self.sound_at(volumes);
             self.preferences.follow(volumes, Duration::ZERO);
+        } else if setting == MICROPHONE {
+            let allows = value.is_some_and(|value| value != 0.0);
+            let game = self.game_talked_in();
+
+            self.preferences.allows_the_microphone_in(&game, allows);
         } else if OF_THE_NETWORK.contains(&setting)
+            || OF_THE_MICROPHONE.contains(&setting)
+            || setting == SILENCES_EVERYONE
             || Page::ALL
                 .into_iter()
                 .any(|page| page.settings().contains(&setting))

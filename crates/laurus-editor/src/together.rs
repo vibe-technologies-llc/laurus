@@ -1,11 +1,12 @@
-use std::{collections::BTreeSet, path::Path, time::Duration};
+use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
 
 use egui::Rect;
 use laurus_platform::{Event, Size};
 use laurus_render::{Effort, Glance, Gpu, Lit, Overlay};
 use laurus_runtime::{
-    Another, Arriving, Changed, Desk, During, Folders, Game, Guest, Has, Measured, Net,
-    NetworkConditions, Player, Rumble, Stage, Wish, settings::NetworkChosen,
+    Another, Arriving, Changed, Desk, During, Folders, Game, Guest, Has, MadeUpMicrophones,
+    Measured, Microphones, Net, NetworkConditions, Player, Rumble, Stage, Wish,
+    settings::NetworkChosen,
 };
 use laurus_scene::{Id, Scene};
 use tracing::Level;
@@ -21,6 +22,9 @@ use crate::{
 
 const ONE_FRAME_IN_WITHOUT_THE_KEYS: u32 = 2;
 const NOWHERE: Rect = Rect::ZERO;
+const LOWEST_VOICE: f32 = 105.0;
+const HIGHER_BY: f32 = 22.0;
+const VOICES_TOLD_APART: u64 = 7;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Joined(u64);
@@ -42,6 +46,7 @@ pub struct Seat {
     pub shown_in: Rect,
     pub canvas: Option<egui::Id>,
     pub is_hovered: bool,
+    pub speaks: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -49,6 +54,7 @@ pub struct Seats {
     pub others: Vec<Seat>,
     pub has_the_keys: Option<Joined>,
     pub network: NetworkChosen,
+    pub hears_the_microphone: bool,
 }
 
 enum Coming {
@@ -62,6 +68,7 @@ struct Other {
     coming: Coming,
     passed: Passed,
     is_passed_to: bool,
+    speaks: bool,
 }
 
 #[derive(Default)]
@@ -70,6 +77,7 @@ pub struct Together {
     given: u64,
     has_the_keys: Option<Joined>,
     left: Vec<Other>,
+    hears_the_microphone: bool,
 }
 
 pub struct Frame<'a> {
@@ -256,6 +264,19 @@ impl Other {
         }
     }
 
+    fn has_its_voice(&mut self) {
+        let Joined(number) = self.joined;
+        let pitch = LOWEST_VOICE + HIGHER_BY * (number % VOICES_TOLD_APART) as f32;
+        let speaks = self.speaks;
+
+        if let Some(guest) = self.guest_mut() {
+            let voice: Option<Arc<dyn Microphones>> =
+                speaks.then(|| Arc::new(MadeUpMicrophones::pitched(pitch)) as Arc<_>);
+
+            guest.stage_mut().speaks_with_a_made_up_voice(voice);
+        }
+    }
+
     fn says_goodbye(&mut self) {
         if let Some(net) = self.guest_mut().and_then(Guest::net_mut) {
             net.goes_over(NetworkConditions::NONE);
@@ -285,6 +306,7 @@ impl Together {
             coming: Coming::IsAsked,
             passed: Passed::default(),
             is_passed_to: false,
+            speaks: false,
         });
     }
 
@@ -374,12 +396,14 @@ impl Together {
             shown_in: NOWHERE,
             canvas: None,
             is_hovered: false,
+            speaks: other.speaks,
         };
 
         Seats {
             others: self.others.iter().map(seat).collect(),
             has_the_keys: self.has_the_keys,
             network,
+            hears_the_microphone: self.hears_the_microphone,
         }
     }
 
@@ -400,6 +424,7 @@ impl Together {
                 coming: Coming::Opens(mut arriving),
                 passed,
                 is_passed_to,
+                speaks,
             } = self.others.remove(at)
             else {
                 return Ok(());
@@ -415,15 +440,16 @@ impl Together {
             let game = joins(host, network)?;
             let guest = Guest::plays(gpu, stage, host, game).map_err(runtime)?;
 
-            self.others.insert(
-                at,
-                Other {
-                    joined,
-                    coming: Coming::Is(Box::new(guest)),
-                    passed,
-                    is_passed_to,
-                },
-            );
+            let mut other = Other {
+                joined,
+                coming: Coming::Is(Box::new(guest)),
+                passed,
+                is_passed_to,
+                speaks,
+            };
+
+            other.has_its_voice();
+            self.others.insert(at, other);
         }
 
         Ok(())
@@ -447,6 +473,18 @@ impl Together {
         }
 
         Ok(())
+    }
+
+    pub fn one_speaks(&mut self, joined: Joined, speaks: bool) {
+        if let Some(other) = self.others.iter_mut().find(|other| other.joined == joined) {
+            other.speaks = speaks;
+            other.has_its_voice();
+        }
+    }
+
+    pub const fn hears_the_microphone(&mut self, host: &mut Stage, hears: bool) {
+        self.hears_the_microphone = hears;
+        host.allows_the_microphone_while_made(hears);
     }
 
     pub fn goes_dead(&mut self, joined: Joined, lasts: Duration) {

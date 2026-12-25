@@ -42,8 +42,30 @@ controls = "Select an action to change what it is done with.   !\u00a0\u00a0\u00
 binding = "Any number of keys and buttons may do one thing."
 accessibility = "Colours that look alike are parted. Strength says by how much."
 naming = "Each button is named by where it is on the pad."
+voices = "The microphone is open only while it is on, others play and this is shown over the game. Nothing said is kept."
 mods = "The later of two mods wins where both change the same."
 other-mods = "Things that a missing mod brought are not in the game any more."
+
+[engine.talking]
+title = "Voice chat"
+is-open = "Microphone on"
+is-heard = "Others hear you"
+is-tried = "Only you hear yourself"
+which = "Heard through"
+any = "Automatic"
+hear-yourself = "Hear yourself"
+stop = "Stop hearing yourself"
+who-plays = "WHO PLAYS"
+nobody-else = "Nobody else plays now."
+player = "Player {number}"
+silenced = "Silenced"
+heard = "Heard"
+no-server = "The sound of this system cannot be reached, so nobody hears you."
+none-is-there = "There is no microphone, so nobody hears you."
+is-not-there = "The microphone chosen is not there, so nobody hears you."
+is-refused = "The system does not let the microphone be heard."
+is-gone = "The microphone was unplugged, so nobody hears you."
+cannot-be-packed = "What you say cannot be sent."
 
 [engine.mods]
 title = "Mods"
@@ -121,6 +143,12 @@ rumble = "Pad rumble"
 crouch = "Crouch"
 first_keeps_to_the_keyboard = "Player 1 keeps to the keyboard"
 view_moves = "View movement"
+microphone = "Microphone"
+microphone_sends = "Others hear you"
+microphone_volume = "Your volume"
+microphone_closes_in_the_background = "Close it in the background"
+everyone_silenced = "Silence everyone"
+voice_volume = "Volume"
 
 [engine.choice.quality]
 native-aa = "Native AA"
@@ -158,6 +186,10 @@ while-not-held = "While not held"
 automatic = "Automatic"
 headphones = "Headphones"
 speakers = "Speakers"
+
+[engine.choice.microphone_sends]
+while-held = "While held"
+when-you-speak = "When you speak"
 
 [engine.choice.crouch]
 hold = "Hold"
@@ -395,6 +427,7 @@ making = "MAKING"
 on-foot = "ON-FOOT"
 pages = "PAGES"
 story = "STORY"
+talking = "TALKING"
 window = "WINDOW"
 
 [engine.action.at-the-wheel]
@@ -503,6 +536,9 @@ walk-right = "Walk right"
 
 [engine.action.story]
 skip-story = "Skip to the next question"
+
+[engine.action.talking]
+speak = "Speak to the others"
 
 [engine.action.window]
 fill-the-screen = "Fill the screen"

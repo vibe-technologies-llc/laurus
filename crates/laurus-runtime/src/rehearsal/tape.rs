@@ -25,6 +25,7 @@ use crate::{
     game::{Bound, Game, STEP, Taped},
     screen::WINDOW,
     sketches::MAKING,
+    talkover::TALKING,
 };
 
 pub const TAPE: &str = "tape";
@@ -361,7 +362,7 @@ impl<'a> Heard<'a> {
 
         for (name, context) in controls.contexts() {
             for action in context.actions() {
-                if [WINDOW, MAKING].contains(&name) {
+                if [WINDOW, MAKING, TALKING].contains(&name) {
                     passed_over.insert(action);
                 }
 

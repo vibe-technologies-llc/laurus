@@ -12,6 +12,7 @@ mod panels;
 mod recordings;
 mod scrubbed;
 mod settings;
+mod talkover;
 mod touch;
 mod tried;
 
@@ -52,7 +53,7 @@ use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep, scri
 pub(crate) use self::looks::looking_at;
 use self::{
     aside::Asides, beheld::Beholding, consoled::Consoled, eyes::EyesOfPanels,
-    recordings::Recordings, scrubbed::Scrubbed,
+    recordings::Recordings, scrubbed::Scrubbed, talkover::Talked,
 };
 pub use self::{
     aside::{EffectPictured, SeenAlone, an_effect_pictured},
@@ -68,6 +69,7 @@ pub(crate) use self::{
     edits::{HeldByHand, Owed, what_is_held_stays_in_hand},
     listening::hears_what_plays,
     looks::Looks,
+    talkover::TalkShown,
 };
 use crate::{
     ahead::Ahead,
@@ -274,6 +276,7 @@ pub struct Stage {
     beholding: Beholding,
     is_being_made: bool,
     consoled: Consoled,
+    talked: Talked,
     settings: PathBuf,
     folders: Folders,
     played: Played,
@@ -1143,6 +1146,7 @@ impl Stage {
             audibly,
             is_being_made,
             consoled: Consoled::default(),
+            talked: Talked::default(),
             settings: folders.settings.clone(),
             folders: folders.clone(),
             played,
@@ -2818,12 +2822,15 @@ impl Stage {
     }
 
     pub(crate) fn is_heard_no_more(&mut self, mut desk: Option<&mut Desk>) {
+        self.talked.talking.closes();
+        self.talked.talking.is_heard_no_more(desk.as_deref_mut());
         self.sounds.fall_silent(desk.as_deref_mut());
         self.films.fall_silent(desk.as_deref_mut());
         self.music.falls_silent(desk);
     }
 
     pub(crate) fn lets_its_voices_go(&mut self, mut desk: Option<&mut Desk>) {
+        self.talked.talking.is_heard_no_more(desk.as_deref_mut());
         self.sounds.lets_its_voices_go(desk.as_deref_mut());
         self.films.fall_silent(desk.as_deref_mut());
         self.music.falls_silent(desk);
@@ -2859,6 +2866,7 @@ impl Stage {
         if self.is_still() {
             self.sounds.is_told_of(false);
             self.hears_the_moment(desk, (&ears, volume), really_passed);
+            self.hears_others_speak(None, &ears, &[], really_passed);
 
             return;
         }
@@ -2866,19 +2874,24 @@ impl Stage {
         self.sounds.is_told_of(self.is_told_what_is_heard());
 
         if self.stands_still().is_some() || self.keeps_still() {
-            self.holds_its_sounds(desk, (&ears, volume));
+            self.holds_its_sounds(desk.as_deref_mut(), (&ears, volume));
+            self.hears_others_speak(desk, &ears, &[], really_passed);
             self.answers_what_is_heard();
 
             return;
         }
 
-        hears_what_plays(
+        let from_heads = self.talked.talking.heads_heard(&mut self.game.world);
+        let arrives = hears_what_plays(
             &mut self.game.world,
             (&mut self.sounds, &mut self.films, &mut self.music),
-            desk,
+            desk.as_deref_mut(),
             (&ears, volume),
+            from_heads,
             really_passed,
         );
+
+        self.hears_others_speak(desk, &ears, &arrives, really_passed);
         self.answers_what_is_heard();
     }
 

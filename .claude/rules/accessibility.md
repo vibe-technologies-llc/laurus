@@ -69,6 +69,10 @@ depth of field and smear off where the person turned them off.
 - Words over the world are backed on request (`BACKED`) where what is behind hides less than
   `ENOUGH_OF_A_GROUND`; drawn, never laid out.
 
+## Voices
+
+Speaking to the others is bound anew, held or pressed once as any action; that the microphone is open is told aloud (`voices.md`).
+
 ## Reaching the settings
 
 F10 and Guide open Settings anywhere. **A pointer-only player needs the game's menu to call `open_settings`**, as

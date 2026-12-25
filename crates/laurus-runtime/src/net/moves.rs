@@ -70,6 +70,9 @@ pub enum Garbled {
     NoTurn,
     TooManyWheels(usize),
     NoSuchLanguage,
+    NoSuchPlayer(u8),
+    NotAVoice,
+    TooManyFrames,
 }
 
 impl From<Unpacking> for Garbled {

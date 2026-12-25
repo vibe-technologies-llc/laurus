@@ -14,6 +14,7 @@ use crate::{
     person::Person,
     screen::WINDOW,
     sketches::MAKING,
+    talkover::TALKING,
 };
 
 pub struct Wound {
@@ -98,7 +99,7 @@ impl Game {
 
         controls
             .contexts()
-            .filter(|(name, _)| ![WINDOW, MAKING].contains(name))
+            .filter(|(name, _)| ![WINDOW, MAKING, TALKING].contains(name))
             .flat_map(|(_, context)| {
                 context.actions().filter_map(|action| {
                     let reads = context.reads(action)?;

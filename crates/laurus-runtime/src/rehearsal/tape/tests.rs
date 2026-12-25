@@ -1,4 +1,8 @@
-use super::{Tape, Unplayable};
+use super::{Heard, Tape, Unplayable};
+use crate::{
+    game::{Bound, Game},
+    talkover::SPEAKS,
+};
 
 const LEAPS: &str = r#"laurus = "tape"
 version = 1
@@ -29,6 +33,14 @@ fn a_tape_is_read_as_it_was_written_a_moment_a_line() {
         Tape::in_text(&tape.written()).expect("a tape").as_ref(),
         Ok(&tape)
     );
+}
+
+#[test]
+fn a_tape_holds_nothing_of_when_one_spoke_to_the_others() {
+    let game = Game::default();
+    let heard = Heard::over(&game.world.resource::<Bound>().0);
+
+    assert!(heard.passed_over.contains(SPEAKS));
 }
 
 #[test]

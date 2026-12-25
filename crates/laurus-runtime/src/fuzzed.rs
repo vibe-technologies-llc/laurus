@@ -7,9 +7,11 @@ use std::{
 
 use bevy_ecs::{entity::EntityHashSet, resource::Resource, world::Mut};
 use glam::{DQuat, DVec3, Vec3};
+use laurus_audio::Packed;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
 use laurus_navigation::Toll;
+use laurus_net::PublicKey;
 use laurus_physics::{Doing, Driving, Hands, Moving, Track};
 use laurus_scene::{
     Clock, Id, MadeClip, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles,
@@ -42,6 +44,7 @@ use crate::{
         moves::{Bearing, Gone, Move, Moves, Roped},
         rolls::{Goes as RollGoes, Roll, rolls_read, rolls_written},
         stood::{Goes, Rolls, Stood, stood_read, stood_written},
+        talk::{KnownBy, talk_read, talk_written, who_plays_read, who_plays_written},
         tides,
         trodden::{ToldTrack, tracks_read, tracks_written},
         voiced::{voiced_read, voiced_written},
@@ -1768,6 +1771,64 @@ fn which_views_a_host_says_are_cut_to_in_any_bytes_are_read_back_or_refused() {
             assert_eq!(
                 cuts_read(&cuts_written(*at, cuts)).as_ref(),
                 Ok(&(*at, cuts.clone()))
+            );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_one_says_in_any_bytes_is_read_back_or_refused() {
+    let frame = |number, ends| Packed {
+        number,
+        ends,
+        bytes: vec![0x48, 7, 201, 14, 90, 33],
+    };
+
+    let seeds = [
+        vec![frame(4, false)],
+        vec![frame(u32::MAX, false), frame(0, true)],
+        (0..8).map(|number| frame(number, false)).collect(),
+    ]
+    .map(|frames| talk_written(Player::FIRST, &frames).concat());
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = talk_read(bytes);
+
+        if let Ok(talk) = &read
+            && !talk.frames.is_empty()
+        {
+            let written = talk_written(talk.of, &talk.frames);
+            let again: Vec<Packed> = written
+                .iter()
+                .flat_map(|message| talk_read(message).expect("what was written").frames)
+                .collect();
+
+            assert_eq!(again, talk.frames);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn who_a_host_says_plays_in_any_bytes_is_read_back_or_refused() {
+    let known = |count: u8| -> KnownBy {
+        (1..=count)
+            .filter_map(|number| Some((Player::numbered(number)?, PublicKey([number; 32]))))
+            .collect()
+    };
+
+    let seeds = [0, 1, 8].map(|count| who_plays_written(&known(count)));
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = who_plays_read(bytes);
+
+        if let Ok(known_by) = &read {
+            assert_eq!(
+                who_plays_read(&who_plays_written(known_by)).as_ref(),
+                Ok(known_by)
             );
         }
 

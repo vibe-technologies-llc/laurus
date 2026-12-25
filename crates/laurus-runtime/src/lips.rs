@@ -87,6 +87,7 @@ struct Learnt {
 #[derive(Default, Resource)]
 pub struct Faces {
     speaking: Vec<Utterance>,
+    live: Vec<(Entity, Mouth)>,
     learnt: EntityHashMap<Learnt>,
 }
 
@@ -291,6 +292,12 @@ impl Faces {
             *mouth = mouth.or_more(utterance.mouth(passed));
         }
 
+        for (of, live) in &self.live {
+            let mouth = mouths.entry(*of).or_default();
+
+            *mouth = mouth.or_more(*live);
+        }
+
         mouths
             .into_iter()
             .filter_map(|(of, mouth)| {
@@ -330,8 +337,24 @@ pub fn faces_hear(
     });
 }
 
+pub fn faces_below(world: &mut World, figure: Entity) -> Vec<Entity> {
+    world
+        .try_resource_scope(|world, mut faces: Mut<'_, Faces>| faces.at_or_below(world, figure))
+        .unwrap_or_default()
+}
+
+pub fn faces_say(world: &mut World, live: Vec<(Entity, Mouth)>) {
+    if let Some(mut faces) = world.get_resource_mut::<Faces>()
+        && !(live.is_empty() && faces.live.is_empty())
+    {
+        faces.live = live;
+    }
+}
+
 pub fn what_is_spoken(world: &mut World, passed: Option<Duration>) -> Vec<Spoken> {
-    if world.resource::<Faces>().speaking.is_empty() {
+    let faces = world.resource::<Faces>();
+
+    if faces.speaking.is_empty() && faces.live.is_empty() {
         return Vec::new();
     }
 

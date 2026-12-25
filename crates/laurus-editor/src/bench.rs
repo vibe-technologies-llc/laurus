@@ -121,6 +121,8 @@ pub enum Ask {
     KeysGoTo(Option<Joined>),
     PlayOver(NetworkChosen),
     GoesDead(Joined, Duration),
+    Speaks(Joined, bool),
+    HearsTheMicrophone(bool),
     GoOn(Onward),
     OpenTheConsole,
     LookAtTheCall(usize),

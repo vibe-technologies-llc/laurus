@@ -21,6 +21,7 @@ use crate::{
     person::ON_FOOT,
     settings::{CROUCH, MOTION_AIM, gives_up, how_motion_acts, title_in},
     sketches::MAKING,
+    talkover::TALKING,
     walk::AIM,
 };
 
@@ -100,7 +101,9 @@ fn all_bindings(world: &World) -> Vec<Binding> {
     let is_being_made = controls.is_in(MAKING);
     let mut bindings = controls.bindings();
 
-    bindings.retain(|binding| is_being_made || binding.context != MAKING);
+    bindings.retain(|binding| {
+        binding.context != TALKING && (is_being_made || binding.context != MAKING)
+    });
 
     bindings
 }

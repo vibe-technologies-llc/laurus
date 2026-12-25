@@ -53,7 +53,7 @@ pub use crate::{
     },
     meter::{Beat, Meter, When},
     mixer::{HeardThrough, Mixer},
-    mouth::{Mouth, Mouthing},
+    mouth::{LiveMouthing, Mouth, Mouthing},
     score::{Enters, From, MOST_LAYERS, Score},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
     tailoring::{Cut, Tailoring, tailored},

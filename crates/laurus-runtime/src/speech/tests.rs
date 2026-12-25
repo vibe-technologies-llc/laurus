@@ -23,7 +23,10 @@ use crate::{
     preferences::Preferences,
     project::Opened,
     roots::Roots,
-    settings::{Kind, LANGUAGE, Page, UPSCALER, capitalized, languages},
+    settings::{
+        Kind, LANGUAGE, LOUD_OF_ANOTHER, OF_THE_MICROPHONE, Page, SILENCES_EVERYONE, UPSCALER,
+        capitalized, languages,
+    },
     watch::Watcher,
 };
 
@@ -131,8 +134,13 @@ fn the_english_table_says_all_the_settings_and_actions_show_and_as_the_editor_do
 
     for page in Page::ALL {
         held(format!("engine.page.{}", slug(page.title())), page.title());
+    }
 
-        for setting in page.settings() {
+    for settings in Page::ALL.map(Page::settings).into_iter().chain([
+        OF_THE_MICROPHONE.to_vec(),
+        vec![SILENCES_EVERYONE, LOUD_OF_ANOTHER],
+    ]) {
+        for setting in settings {
             held(
                 format!("engine.setting.{}", setting.key),
                 &capitalized(setting.label),

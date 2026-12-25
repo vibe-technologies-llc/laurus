@@ -32,7 +32,7 @@ use crate::{
     roots::Roots,
     shared_values, sighting, sketches, slowing,
     sound::led,
-    speech, sprites, stories, verbs, voices,
+    speech, sprites, stories, talkover, verbs, voices,
     watch::Watcher,
     weather,
 };
@@ -530,6 +530,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         speech::VERBS,
         voices::VERBS,
         cables::VERBS,
+        talkover::VERBS,
     ]
     .into_iter()
     .flat_map(known)

@@ -1,4 +1,5 @@
 mod mods;
+mod voices;
 
 use std::{collections::BTreeMap, mem, time::Duration};
 
@@ -24,14 +25,16 @@ use crate::{
     naming::{HOW_TO_GO_ON, Heard, Naming},
     pads::PadThere,
     person::ON_FOOT,
+    preferences::HowLoud,
     screen::WINDOW as OF_THE_WINDOW,
     settings::{
-        CROUCH, Change, Kind, LANGUAGE, Listening, MOTION_AIM, Page, Setting, UPSCALER,
-        VOICE_LANGUAGE, WORDS, opens, title_in,
+        CROUCH, Change, Kind, LANGUAGE, LOUD_OF_ANOTHER, Listening, MICROPHONE, MOTION_AIM, Page,
+        Setting, UPSCALER, VOICE_LANGUAGE, WORDS, opens, title_in,
     },
     sketches::MAKING,
     speech::engine::{EngineWords, said_by_the_name},
-    stage::Stage,
+    stage::{Stage, TalkShown},
+    talkover::TALKING,
     verbs::SCRIPTED,
     walk::FLYING,
 };
@@ -101,6 +104,11 @@ const HELP_ACCESSIBILITY: EngineWords = EngineWords::by("engine.help.accessibili
 enum Does {
     Show(Page),
     ShowMods,
+    ShowVoices,
+    NextMicrophone,
+    HearOneself,
+    SetLoudOf(usize),
+    Silence(usize),
     TurnMod(usize),
     MoveMod(usize, Goes),
     BeginAnew,
@@ -127,6 +135,7 @@ enum Shows {
     Sources(Binding),
     Clash(Clash),
     Mods,
+    Voices,
     OtherMods(Wish, OthersThan),
 }
 
@@ -171,17 +180,18 @@ pub(crate) struct Menu {
     is_written_anew: bool,
     times_built: u32,
     mods: Option<ModsOfAGame>,
+    talk: Option<TalkShown>,
 }
 
 impl Shows {
     const fn is_a_page(&self) -> bool {
-        matches!(self, Self::ThePage | Self::Mods)
+        matches!(self, Self::ThePage | Self::Mods | Self::Voices)
     }
 }
 
 impl Does {
     const fn is_a_tab(&self) -> bool {
-        matches!(self, Self::Show(_) | Self::ShowMods)
+        matches!(self, Self::Show(_) | Self::ShowMods | Self::ShowVoices)
     }
 }
 
@@ -717,14 +727,15 @@ fn also_does(binding: &Binding, source: Source, all: &[Binding], speech: &Speech
 
 pub(crate) fn are_heard_together(one: &str, other: &str) -> bool {
     let is_played_in = |context: &str| [FLYING, ON_FOOT, DRIVING].contains(&context);
-    let is_always_heard = |context: &str| [OF_THE_WINDOW, MAKING, SCRIPTED].contains(&context);
+    let is_always_heard =
+        |context: &str| [OF_THE_WINDOW, MAKING, TALKING, SCRIPTED].contains(&context);
 
     is_always_heard(one) && (is_played_in(other) || is_always_heard(other))
         || is_always_heard(other) && is_played_in(one)
 }
 
 pub(crate) fn may_be_pressed_once(binding: &Binding) -> bool {
-    [FLYING, ON_FOOT, DRIVING, SCRIPTED].contains(&binding.context)
+    [FLYING, ON_FOOT, DRIVING, TALKING, SCRIPTED].contains(&binding.context)
         && !binding
             .sources
             .iter()
@@ -782,6 +793,7 @@ impl Menu {
             is_written_anew: false,
             times_built: 0,
             mods: stage.mods().filter(|mods| !mods.rows().is_empty()),
+            talk: None,
         };
 
         if menu.mods.as_ref().is_some_and(ModsOfAGame::has_failed) {
@@ -866,7 +878,7 @@ impl Menu {
         for page in Page::ALL.into_iter().filter(|_| !is_asking) {
             let tab = layout.button(tabs, &page.title_by(&speech), None, Does::Show(page));
 
-            if self.page == page && !matches!(self.shows, Shows::Mods) {
+            if self.page == page && !matches!(self.shows, Shows::Mods | Shows::Voices) {
                 layout.highlight(tab, SELECTED, INK);
             }
         }
@@ -879,9 +891,23 @@ impl Menu {
             }
         }
 
+        if stage.may_talk_with_others() && !is_asking {
+            let tab = layout.button(
+                tabs,
+                &voices::TITLE.said_by(&speech),
+                None,
+                Does::ShowVoices,
+            );
+
+            if matches!(self.shows, Shows::Voices) {
+                layout.highlight(tab, SELECTED, INK);
+            }
+        }
+
         let help = match self.page {
             _ if self.naming.is_some() => HELP_NAMING,
             _ if matches!(self.shows, Shows::Mods) => HELP_MODS,
+            _ if matches!(self.shows, Shows::Voices) => voices::HELP,
             _ if is_asking => HELP_OTHER_MODS,
             _ if !matches!(self.shows, Shows::ThePage) => HELP_BINDING,
             Page::Graphics => HELP_GRAPHICS,
@@ -987,6 +1013,14 @@ impl Menu {
             Shows::Mods => {
                 if let Some(mods) = &self.mods {
                     layout.mods(self.list, mods, &stage.mods_played());
+                }
+
+                return;
+            }
+
+            Shows::Voices => {
+                if let Some(talk) = &self.talk {
+                    layout.voices(self.list, talk, stage);
                 }
 
                 return;
@@ -1310,6 +1344,7 @@ impl Menu {
             Shows::Clash(clash) => Shows::Sources(clash.binding.clone()),
             Shows::Sources(_) | Shows::ThePage | Shows::OtherMods(..) => Shows::ThePage,
             Shows::Mods => Shows::Mods,
+            Shows::Voices => Shows::Voices,
         };
 
         self.shows_now(stage, to);
@@ -1375,7 +1410,7 @@ impl Menu {
             return;
         }
 
-        if setting == MOTION_AIM {
+        if setting == MOTION_AIM || setting == MICROPHONE {
             self.build(stage, true);
 
             return;
@@ -1390,6 +1425,60 @@ impl Menu {
                 && let Some(mut words) = self.layout.world.get_mut::<Words>(entity)
             {
                 words.says = stage.shown_by(&self.layout.speech, setting, value);
+            }
+        }
+    }
+
+    fn hears_another(
+        &mut self,
+        stage: &mut Stage,
+        index: usize,
+        changed: impl Fn(HowLoud) -> HowLoud,
+    ) {
+        if let Some(one) = self.talk.as_ref().and_then(|talk| talk.others.get(index)) {
+            stage.hears_another_as(one.key, changed(one.how));
+        }
+
+        self.follows_who_talks(stage);
+    }
+
+    fn follows_who_talks(&mut self, stage: &mut Stage) {
+        if !matches!(self.shows, Shows::Voices) {
+            return;
+        }
+
+        let now = stage.talk_shown();
+
+        if self.talk.as_ref() == Some(&now) {
+            return;
+        }
+
+        let only_louder = self
+            .talk
+            .as_ref()
+            .is_some_and(|before| before.is_the_same_but_for_loudness(&now));
+
+        self.talk = Some(now);
+
+        if only_louder {
+            self.says_how_loud_each_is();
+        } else {
+            self.build(stage, true);
+        }
+    }
+
+    fn says_how_loud_each_is(&mut self) {
+        let Some(talk) = &self.talk else {
+            return;
+        };
+
+        for (slider, does) in &self.layout.does {
+            if let Does::SetLoudOf(index) = does
+                && let Some(one) = talk.others.get(*index)
+                && let Some(shown) = self.layout.shown_of.get(slider)
+                && let Some(mut words) = self.layout.world.get_mut::<Words>(*shown)
+            {
+                words.says = LOUD_OF_ANOTHER.shown_by(&self.layout.speech, one.how.loud);
             }
         }
     }
@@ -1419,6 +1508,7 @@ impl Menu {
         area: Area,
         passed: Duration,
     ) -> bool {
+        self.follows_who_talks(stage);
         self.pointing.has_moved = false;
         self.pointing.hears(events, area);
 
@@ -1527,7 +1617,8 @@ impl Menu {
         match self.layout.does.get(&entity) {
             Some(Does::Show(page)) => {
                 part.is = Is::Tab {
-                    is_open: *page == self.page && !matches!(self.shows, Shows::Mods),
+                    is_open: *page == self.page
+                        && !matches!(self.shows, Shows::Mods | Shows::Voices),
                 };
             }
 
@@ -1535,6 +1626,23 @@ impl Menu {
                 part.is = Is::Tab {
                     is_open: matches!(self.shows, Shows::Mods),
                 };
+            }
+
+            Some(Does::ShowVoices) => {
+                part.is = Is::Tab {
+                    is_open: matches!(self.shows, Shows::Voices),
+                };
+            }
+
+            Some(Does::Silence(index)) => {
+                let is_ticked = self
+                    .talk
+                    .as_ref()
+                    .and_then(|talk| talk.others.get(*index))
+                    .is_some_and(|one| one.how.is_silenced);
+
+                part.says.clear();
+                part.is = Is::Tick { is_ticked };
             }
 
             Some(Does::TurnMod(row)) => {
@@ -1609,6 +1717,38 @@ impl Menu {
                     self.shows = Shows::Mods;
                     self.build(stage, false);
                 }
+
+                Does::ShowVoices => {
+                    stage.looks_for_microphones();
+                    self.talk = Some(stage.talk_shown());
+                    self.shows = Shows::Voices;
+                    self.build(stage, false);
+                }
+
+                Does::NextMicrophone => {
+                    stage.takes_the_next_microphone();
+                    self.follows_who_talks(stage);
+                }
+
+                Does::HearOneself => {
+                    let is_tried = self.talk.as_ref().is_some_and(|talk| talk.is_tried);
+
+                    stage.hears_oneself(!is_tried);
+                    self.follows_who_talks(stage);
+                }
+
+                Does::SetLoudOf(index) => {
+                    if let Some(slider) = self.layout.world.get::<Slider>(chosen) {
+                        let loud = slider.at;
+
+                        self.hears_another(stage, index, |how| HowLoud { loud, ..how });
+                    }
+                }
+
+                Does::Silence(index) => self.hears_another(stage, index, |how| HowLoud {
+                    is_silenced: !how.is_silenced,
+                    ..how
+                }),
 
                 Does::TurnMod(row) => {
                     if let Some(mods) = &mut self.mods {

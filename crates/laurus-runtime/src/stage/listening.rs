@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, world::World};
-use laurus_audio::{Desk, Ears, Piece};
+use laurus_audio::{Desk, Ears, Piece, Sounding};
 use laurus_scene::Standing;
 
 use super::Stage;
@@ -10,7 +10,7 @@ use crate::{
     films::{self, Films, Video},
     lips::{Voiced, is_a_voice},
     music::{self, Layer, Music},
-    sound::{Cued, Sound, Sounds, whose_turn},
+    sound::{Cued, OnASheet, Sound, Sounds, whose_turn},
 };
 
 const HEARD_AFTER_A_MOVE: Duration = Duration::from_millis(200);
@@ -38,9 +38,12 @@ pub(crate) fn hears_what_plays(
     (sounds, films, music): (&mut Sounds, &mut Films, &mut music::Playing),
     mut desk: Option<&mut Desk>,
     (ears, volume): (&Ears, f32),
+    from_heads: Vec<OnASheet>,
     really_passed: Duration,
-) {
-    let on_sheets = films.on_sheets(world);
+) -> Vec<(Entity, Sounding)> {
+    let mut on_sheets = films.on_sheets(world);
+
+    on_sheets.extend(from_heads);
 
     sounds.is_also_voiced_by(films.says(world, desk.as_deref()));
 
@@ -74,6 +77,8 @@ pub(crate) fn hears_what_plays(
         music.tells(world, telling);
         telling.ends();
     }
+
+    from_sheets
 }
 
 impl Stage {

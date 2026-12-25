@@ -130,6 +130,12 @@ impl Line {
         }
     }
 
+    pub fn awaits_what_must_arrive(&self, event: Event) {
+        if !is_lost_by_waiting(&event) {
+            self.awaits(event);
+        }
+    }
+
     pub fn send(&self, peer: PeerId, channel: Channel, bytes: &[u8]) -> Result<()> {
         self.0.lock().endpoint.send(peer, channel, bytes)
     }

@@ -319,6 +319,28 @@ const OUTAGES_COME_EVERY: [Duration; 3] = [
     Duration::from_secs(30),
     Duration::from_secs(120),
 ];
+pub const MICROPHONE: Setting = Setting::toggle("microphone", "Microphone", false);
+pub const MICROPHONE_SENDS: Setting = Setting {
+    key: "microphone_sends",
+    label: "Others hear you",
+    kind: Kind::Choice(&["While held", "When you speak"]),
+    default: 0.0,
+};
+pub const MICROPHONE_LOUD: Setting = Setting::up_to_twice("microphone_volume", "Your volume");
+pub const MICROPHONE_CLOSES: Setting = Setting::toggle(
+    "microphone_closes_in_the_background",
+    "Close it in the background",
+    true,
+);
+pub const SILENCES_EVERYONE: Setting =
+    Setting::toggle("everyone_silenced", "Silence everyone", false);
+pub const LOUD_OF_ANOTHER: Setting = Setting::up_to_twice("voice_volume", "Volume");
+pub const OF_THE_MICROPHONE: [Setting; 4] = [
+    MICROPHONE,
+    MICROPHONE_SENDS,
+    MICROPHONE_LOUD,
+    MICROPHONE_CLOSES,
+];
 pub const VIEW_MOVES: Setting = Setting::volume("view_moves", "View movement");
 
 impl Page {
@@ -408,6 +430,20 @@ impl Setting {
                 least: 0.0,
                 most: 1.0,
                 step: 0.01,
+                unit: "%",
+            },
+            default: 1.0,
+        }
+    }
+
+    pub const fn up_to_twice(key: &'static str, label: &'static str) -> Self {
+        Self {
+            key,
+            label,
+            kind: Kind::Range {
+                least: 0.0,
+                most: 2.0,
+                step: 0.05,
                 unit: "%",
             },
             default: 1.0,

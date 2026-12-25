@@ -215,6 +215,7 @@ mod subtitles;
 mod systems;
 mod tables;
 mod tailored;
+mod talkover;
 #[cfg(target_os = "linux")]
 mod telling;
 mod terrains;
@@ -238,7 +239,7 @@ mod weather;
 mod workshop;
 
 pub use laurus_asset::{Block, Layout, Moved, Plain, Plant, Shipped, Stale, Swept, Why};
-pub use laurus_audio::Desk;
+pub use laurus_audio::{Desk, MadeUpMicrophones, Microphones};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, MadeUp, Saying, Sees, Speech, Style, Styles,

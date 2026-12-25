@@ -30,6 +30,7 @@ use crate::{
         righting::{After, Answer, Taken},
         rolls::rolls_read,
         stood::{Stood, stood_read},
+        talk::{Allowance, KnownBy},
         tides,
         trodden::tracks_read,
         voiced::HeardBy,
@@ -59,6 +60,8 @@ pub(super) struct Joined {
     pub(super) files: Compared,
     pub(super) voices: HeardBy,
     pub(super) voices_told: Option<HeardBy>,
+    pub(super) known_by: KnownBy,
+    pub(super) talks: BTreeMap<Player, Allowance>,
 }
 
 fn led_here(world: &mut World, plays: Option<Player>) -> EntityHashSet {
@@ -473,6 +476,8 @@ impl Joined {
             files: Compared::default(),
             voices: HeardBy::new(),
             voices_told: None,
+            known_by: KnownBy::new(),
+            talks: BTreeMap::new(),
         }
     }
 

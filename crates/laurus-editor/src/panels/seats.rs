@@ -22,6 +22,8 @@ pub const THE_NETWORK_BETWEEN_THEM: &str = "The network between them";
 const ON_ONE_MACHINE: &str = "Network";
 pub const GOES_DEAD_FOR_A_MOMENT: &str = "Goes dead for a moment";
 pub const GOES_DEAD_NOW: &str = "Goes dead now";
+pub const SPEAKS: &str = "Speaks with a made-up voice";
+pub const YOUR_MICROPHONE: &str = "Your microphone";
 const CUTS: [(&str, Duration); 3] = [
     ("For a second", Duration::from_secs(1)),
     ("For three seconds", Duration::from_secs(3)),
@@ -109,7 +111,9 @@ fn caption(ui: &mut Ui, bench: &mut Bench, strip: Rect, seat: Option<&Seat>) {
     ui.scope_builder(within, |ui| {
         ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-        if let Some(joined) = joined {
+        if let Some(seat) = seat {
+            let joined = seat.joined;
+
             if look::icon_button(ui, Icon::Close, &format!("{named} leaves"))
                 .on_hover_text("They leave, and the game goes on")
                 .clicked()
@@ -117,7 +121,9 @@ fn caption(ui: &mut Ui, bench: &mut Bench, strip: Rect, seat: Option<&Seat>) {
                 bench.asks.push(Ask::OneLeaves(joined));
             }
 
-            network(ui, bench, joined);
+            network(ui, bench, seat);
+        } else {
+            microphone(ui, bench);
         }
 
         let left = ui.available_rect_before_wrap();
@@ -160,7 +166,31 @@ fn cuts(ui: &mut Ui, bench: &mut Bench, joined: Joined) {
     .on_hover_text("Cuts their line, which comes back by itself");
 }
 
-fn network(ui: &mut Ui, bench: &mut Bench, joined: Joined) {
+fn voice(ui: &mut Ui, bench: &mut Bench, seat: &Seat) {
+    let mut speaks = seat.speaks;
+
+    if ui
+        .checkbox(&mut speaks, SPEAKS)
+        .on_hover_text("They are heard by the others as if they had a microphone")
+        .changed()
+    {
+        bench.asks.push(Ask::Speaks(seat.joined, speaks));
+    }
+}
+
+fn microphone(ui: &mut Ui, bench: &mut Bench) {
+    let mut hears = bench.seats.hears_the_microphone;
+
+    if ui
+        .checkbox(&mut hears, YOUR_MICROPHONE)
+        .on_hover_text("Those who joined hear you until the game is stopped")
+        .changed()
+    {
+        bench.asks.push(Ask::HearsTheMicrophone(hears));
+    }
+}
+
+fn network(ui: &mut Ui, bench: &mut Bench, seat: &Seat) {
     let mut chosen = bench.seats.network;
 
     look::flat(ui, |ui| {
@@ -172,7 +202,9 @@ fn network(ui: &mut Ui, bench: &mut Bench, joined: Joined) {
 
             ui.separator();
             outages(ui, &mut chosen);
-            cuts(ui, bench, joined);
+            cuts(ui, bench, seat.joined);
+            ui.separator();
+            voice(ui, bench, seat);
         })
         .response
         .on_hover_text(THE_NETWORK_BETWEEN_THEM);

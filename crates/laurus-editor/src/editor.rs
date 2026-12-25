@@ -1417,6 +1417,13 @@ impl Editor {
             }
 
             Ask::GoesDead(joined, lasts) => self.together.goes_dead(joined, lasts),
+            Ask::Speaks(joined, speaks) => self.together.one_speaks(joined, speaks),
+
+            Ask::HearsTheMicrophone(hears) => {
+                if let Some((stage, _)) = stage {
+                    self.together.hears_the_microphone(stage, hears);
+                }
+            }
 
             Ask::GoOn(onward) => {
                 if let Some((stage, _)) = stage {
@@ -1440,6 +1447,7 @@ impl Editor {
             Ask::Stop => {
                 if let Some((stage, _)) = stage {
                     self.together.everyone_leaves();
+                    self.together.hears_the_microphone(stage, false);
                     stage.stop();
                     self.bench.scripts.stood = None;
                     self.bench.plays = false;

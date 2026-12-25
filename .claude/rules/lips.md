@@ -47,6 +47,10 @@ tells the shape at a moment, `Faces` whose mouth, `Speaks` (`lips/families.rs`) 
   another voice beside the film take it along, and a paused film holds it. It is worked out in the same stretches
   ahead as any voice, kept per film until the voice heard changes.
 
+## A voice that is live
+
+Who speaks over the network moves the mouths of the figure they play, their own too (`faces_say`, `voices.md`).
+
 ## What moves
 
 - **Shapes are known by common names** (Oculus, VRM, VRoid, the 52 tracked, vowels, Rhubarb), prefix, case and dashes

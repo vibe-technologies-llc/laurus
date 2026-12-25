@@ -15,7 +15,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, world::Mut};
 use laurus_asset::Wanted;
-use laurus_audio::{Desk, ScoreId, desk_and_mixer};
+use laurus_audio::{Desk, Microphones, ScoreId, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_core::{Asking, Reading, span, waiting};
 use laurus_input::{Player, Source};
@@ -36,7 +36,7 @@ use crate::{
         Ahead, GoesAlong, HowReady, WhyNotReady,
         readying::{Coming, LettingGo, MakesDo, Readying, Taken},
     },
-    backend::{Pads, Sink, Window},
+    backend::{Microphones as OfTheSystem, Pads, Sink, Window},
     capture::SDR,
     course::{FillsTheScreen, Makes, Wish, Wished},
     crashes::{self, Crashes, Lookout},
@@ -52,6 +52,7 @@ use crate::{
     net::{
         Meets, Net, Opens, Reaches, Whom,
         meets::{Met, Where},
+        talk::talk_goes_on_while_the_game_stands,
         with_others::WithOthers,
     },
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
@@ -177,6 +178,7 @@ pub struct Session {
     begins_with: Option<Net>,
     is_left: bool,
     sounding: Option<Sounding>,
+    microphones: Option<Arc<dyn Microphones>>,
     aloud: Option<Aloud>,
     renderer: Renderer,
     upscaler_unavailable: Option<Unavailable>,
@@ -392,11 +394,14 @@ impl Playing {
     }
 
     fn reads(&self, title: String) -> Reading {
-        if let Some(menu) = &self.menu {
-            return menu.reads(&self.stage, title);
-        }
+        let mut reading = match &self.menu {
+            Some(menu) => menu.reads(&self.stage, title),
+            None => self.stage.reads(title),
+        };
 
-        self.stage.reads(title)
+        self.stage.is_told_with_its_microphone(&mut reading);
+
+        reading
     }
 
     fn opens_the_settings(&mut self, gpu: &Gpu) {
@@ -669,6 +674,7 @@ impl Session {
             begins_with: None,
             is_left: false,
             sounding: None,
+            microphones: None,
             aloud: None,
             renderer,
             upscaler_unavailable: None,
@@ -710,6 +716,8 @@ impl Session {
     #[must_use]
     pub fn with_sound(mut self, application: &str) -> Self {
         let (desk, mixer) = desk_and_mixer();
+
+        self.microphones = Some(Arc::new(OfTheSystem::of(application, None)));
 
         match Sink::open(application, None, mixer) {
             Ok(sink) => self.sounding = Some(Sounding { desk, _sink: sink }),
@@ -1087,6 +1095,7 @@ impl Session {
         stage.upscaling.running = self.renderer.upscaled_by();
         stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
         stage.goes_on_with_the_music(music);
+        stage.speaks_through(self.microphones.clone());
         self.pace.starts_over(Instant::now());
         self.teller.starts_over();
         self.frames_played = 0;
@@ -1797,6 +1806,7 @@ impl Session {
         let mut glances = Vec::new();
         let mut helped = None;
         let mut is_asked_by_the_game = false;
+        let mut microphone = None;
         let asked_aloud = self
             .aloud
             .as_mut()
@@ -1855,6 +1865,12 @@ impl Session {
 
                 let in_settings = playing.settings(&gpu, &overseen.heard, area, passed);
 
+                playing.stage.hears_who_speaks_here(
+                    (!in_settings).then_some(&overseen.heard),
+                    self.is_focused,
+                    passed,
+                );
+
                 if playing.stage.follow_the_upscaler(&mut self.renderer) {
                     self.upscaler_unavailable = playing.stage.upscaling.failure;
 
@@ -1863,7 +1879,9 @@ impl Session {
                     }
                 }
 
-                if !in_settings {
+                if in_settings {
+                    talk_goes_on_while_the_game_stands(&mut playing.stage.game.world, passed);
+                } else {
                     let _plays = span("play the game");
 
                     playing.plays(&gpu, &overseen.heard, (area, passed), &|key| {
@@ -1952,6 +1970,11 @@ impl Session {
                 );
 
                 playing.stage.lays_its_interface(overseen.world_in, &view)?;
+                playing.stage.shows_its_microphone(
+                    &gpu,
+                    Area::whole(self.renderer.wanted()),
+                    &view,
+                )?;
 
                 sights = looked_for(&mut playing.stage.game.world, overseen.world_in.size);
 
@@ -1983,6 +2006,7 @@ impl Session {
 
                 overlays.extend(stage.overlays());
                 overlays.extend(playing.menu.as_ref().map(Menu::overlay));
+                microphone = stage.overlay_of_its_microphone();
 
                 outlines = stage.outlines();
                 glances = stage.glances(passed);
@@ -2028,6 +2052,7 @@ impl Session {
 
         overlays.extend(overseer.overlays_beneath_it());
         overlays.extend(overseer.overlay());
+        overlays.extend(microphone);
         glances.extend(overseer.glances(passed));
 
         let cover = Cover {

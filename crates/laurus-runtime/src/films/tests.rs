@@ -492,6 +492,7 @@ impl Bench {
                 (sounds, &mut self.films, &mut Playing::default()),
                 Some(&mut self.desk),
                 (&EARS, 1.0),
+                Vec::new(),
                 A_FRAME,
             );
             self.mixer.fill(&mut samples);

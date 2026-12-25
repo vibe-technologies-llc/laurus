@@ -166,6 +166,7 @@ use crate::{
         stories_hear,
     },
     systems::Tells,
+    talkover::{self, HeardByOthers, TALKING, Talkover, while_one_talks},
     undrawn::follows_what_is_undrawn,
     verbs::{
         PointerHeldBy, SCRIPTED, VERBS, scripts_ask_what_blows_are_like, scripts_feel_what_touches,
@@ -327,6 +328,7 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
         .declare(FLYING, flying())
         .declare(ON_FOOT, on_foot())
         .declare(DRIVING, driving::driving())
+        .declare(TALKING, while_one_talks())
         .declare(CUTSCENE, in_a_cutscene())
         .declare(STORY, in_a_story())
         .declare(INTERFACE, among_buttons())
@@ -423,6 +425,7 @@ impl Default for Game {
         world.init_resource::<LooksBeside>();
         world.init_resource::<Led>();
         world.init_resource::<WithOthers>();
+        world.init_resource::<Talkover>();
         world.init_resource::<Taken>();
         world.init_resource::<LeftSitting>();
         world.init_resource::<Faded>();
@@ -493,6 +496,7 @@ impl Default for Game {
                 .with::<Pin>()
                 .with::<Person>()
                 .with::<Shared>()
+                .with::<HeardByOthers>()
                 .with::<Sets>()
                 .with::<Trails>()
                 .with::<Carried>()
@@ -613,6 +617,7 @@ impl Default for Game {
             .also_know(interface::VERBS_OF_HANDLING);
         world.resource_mut::<Scripts>().also_know(speech::VERBS);
         world.resource_mut::<Scripts>().also_know(voices::VERBS);
+        world.resource_mut::<Scripts>().also_know(talkover::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(led::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);

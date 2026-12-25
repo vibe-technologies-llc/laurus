@@ -33,6 +33,7 @@ use crate::{
     record::Record,
     regions::AlsoLooked,
     sketches::the_engine_watches,
+    talkover::Talkover,
     voices::AlsoHeardIn,
 };
 
@@ -57,6 +58,7 @@ pub(crate) mod riding;
 pub(crate) mod righting;
 pub(crate) mod rolls;
 pub(crate) mod stood;
+pub(crate) mod talk;
 mod telling;
 pub(crate) mod tides;
 pub(crate) mod timeline;
@@ -91,6 +93,8 @@ const JOLTS: u8 = 14;
 const TRACKS: u8 = 15;
 const VOICED: u8 = 16;
 const CUTS: u8 = 17;
+const TALK: u8 = 18;
+const WHO_PLAYS: u8 = 19;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 pub(crate) const SEED_OF_A_BAD_NETWORK: u64 = 5;
@@ -551,6 +555,7 @@ pub fn goes_on_alone(world: &mut World) -> bool {
 
             net.leaves();
             world.insert_resource(AlsoLooked::default());
+            world.resource_mut::<Talkover>().is_alone();
             WithOthers::has_ended(world, Ended::Left);
         }
 
@@ -575,6 +580,7 @@ pub fn hears(world: &mut World, passed: Duration) {
 
     net.lets_go_of_who_was_left_behind();
     net.line.passes(passed);
+    world.resource_mut::<Talkover>().passes(passed);
     net.heard.clear();
     net.seats_kept(world);
 
@@ -631,6 +637,8 @@ pub fn tells(world: &mut World) {
     }
 
     net.tells_in_what_languages_it_is_heard(world);
+    net.tells_who_plays();
+    net.says_what_was_said(world);
     net.tells_the_steps_taken();
 
     for event in net.line.turns() {
@@ -672,7 +680,7 @@ impl Net {
         }
 
         match event {
-            Event::Met { peer, .. } => self.is_met(peer, world),
+            Event::Met { peer, key, .. } => self.is_met((peer, key), world),
 
             Event::Left { peer, why } => {
                 tracing::info!(?peer, ?why, "left");
@@ -693,6 +701,8 @@ impl Net {
                 } else if self.peers().contains(&peer) {
                     match &self.side {
                         _ if kind == FILES => self.hears_what_files_hold(peer, rest),
+                        _ if kind == TALK => self.hears_talk(peer, rest, world),
+                        _ if kind == WHO_PLAYS => self.hears_who_plays(rest),
 
                         _ if kind == VOICED => {
                             self.hears_in_what_languages_it_is_heard(peer, rest);
@@ -709,13 +719,13 @@ impl Net {
         }
     }
 
-    fn is_met(&mut self, peer: PeerId, world: &World) {
+    fn is_met(&mut self, (peer, key): (PeerId, PublicKey), world: &World) {
         let at = self.line.passed();
         let greeting = Greeting::of_the_game_in(world).written();
 
         match &mut self.side {
             Side::Hosts { peers, .. } => {
-                peers.insert(peer, Peer::met(at));
+                peers.insert(peer, Peer::met(at, key));
             }
 
             Side::Joins(joined) if joined.server == peer => joined.is_met = true,
@@ -735,10 +745,12 @@ impl Net {
             Side::Hosts { peers, .. } => {
                 let controls = &mut world.resource_mut::<Bound>().0;
 
-                if let Some(player) = peers.remove(&peer).and_then(|peer| peer.plays)
-                    && controls.plays_from_afar(player)
-                {
-                    controls.send_away(player);
+                if let Some(player) = peers.remove(&peer).and_then(|peer| peer.plays) {
+                    if controls.plays_from_afar(player) {
+                        controls.send_away(player);
+                    }
+
+                    world.resource_mut::<Talkover>().has_left(player);
                 }
             }
 
@@ -762,6 +774,7 @@ impl Net {
         WithOthers::has_ended(world, ended);
         world.resource_mut::<Record>().is_ones_own_again();
         world.resource_mut::<Led>().own = None;
+        world.resource_mut::<Talkover>().is_alone();
         Led::is_let_go(world);
 
         if let Side::Joins(joined) = side

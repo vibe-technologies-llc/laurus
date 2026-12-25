@@ -78,8 +78,13 @@ impl Room {
 
         self.talkers.turns(A_TURN);
         self.mixer.fill(&mut samples);
-        self.heard
-            .extend(samples.chunks_exact(SPEAKERS).map(|frame| frame[0]));
+        self.heard.extend(
+            samples
+                .as_chunks::<SPEAKERS>()
+                .0
+                .iter()
+                .map(|frame| frame[0]),
+        );
     }
 
     fn hears_over(&mut self, said: &[Packed], arrives: impl Fn(usize) -> Option<usize>) {
@@ -139,7 +144,9 @@ fn packed_of(samples: &[f32]) -> Vec<Packed> {
 
 fn loudness(samples: &[f32]) -> Vec<f32> {
     samples
-        .chunks_exact(SAMPLES_OF_A_FRAME)
+        .as_chunks::<SAMPLES_OF_A_FRAME>()
+        .0
+        .iter()
         .map(|frame| 10.0_f32.powf(decibels(frame) / 20.0))
         .collect()
 }

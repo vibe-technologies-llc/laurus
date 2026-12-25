@@ -171,6 +171,7 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
   unheard goes on one telling then stands; a past moment is eased to over one telling; newly led is eased over two.
 - **`hidden` and `resting` are told as any part**, and each machine puts its own to rest by them (`scene.md`); of what rests no motion
   is told, led or shoved. Somebody at rest keeps their number and their view, and walks again on waking.
+- What players say to each other (`TALK`, `WHO_PLAYS`) is `voices.md`.
 - The sea, tiles and storms (`Tides`, `water.md`) use the same late clock, or boats ride waves that are not there.
 - **The host has the last word** (`Follower`): told walkers skip local physics (`WalkedApart`), loose bodies are led, script
   moves revert, regions neither come nor go, unheard scene entities go once all is told. Host lost: all is let loose and goes on.

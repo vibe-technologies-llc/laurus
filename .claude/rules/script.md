@@ -99,6 +99,7 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   - `bring(scene, at, given)`, `goes_after`, `goes_once_eased` (`brought.rs`, `interface.md`): checked before anything is made.
   - `words_of`, `given`, `language()`, hook `speaks` (`scripted.rs`, `interface.md`); `voices_in`, `set_voices_in`
     (`voices/scripted.rs`): this machine's person only (`sound.md`).
+  - `who_speaks`, `microphone_is_on`, `mute_voice`, `voice_side` (`talkover.rs`, `voices.md`): the last two the host's word.
   - `rumble(low, high, seconds, player)`: strongest of each motor wins, ends on pause, focus loss, settings, scene; held by the
     world (`felt_in`, `felt_by_one`), plugins use `Rumbling`.
   - `light_pad(colour, player)`, without a player everyone's here, until `light_pad_by_player` or a new scene; saved. This

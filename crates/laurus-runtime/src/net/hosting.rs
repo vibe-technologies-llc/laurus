@@ -7,7 +7,7 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_input::{Controls, Player};
 use laurus_interface::Language;
-use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId};
+use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId, PublicKey};
 use laurus_physics::{Body, Tracks, rests};
 use laurus_scene::{Clock, Packs, Registry, Tide, is_out_of_play};
 
@@ -32,6 +32,7 @@ use crate::{
         queued::Queued,
         rolls::{Roll, RollsToldTo, rolls_written},
         stood::{Stood, stood_written},
+        talk::{Allowance, KnownBy},
         telling::{ToTell, ToldTo},
         tides::{self, tide_of},
         trodden::{TracksToTell, TracksToldTo, tracks_written},
@@ -65,9 +66,10 @@ struct Stands {
 }
 
 impl Peer {
-    pub(super) fn met(at: Duration) -> Self {
+    pub(super) fn met(at: Duration, key: PublicKey) -> Self {
         Self {
             met_at: at,
+            key,
             is_greeted: false,
             plays: None,
             holds: Holds::new(),
@@ -82,12 +84,15 @@ impl Peer {
             recorded: Arc::default(),
             voiced: None,
             voices_told: None,
+            talks: Allowance::from(at),
+            who_plays_told: None,
         }
     }
 }
 
 pub(super) struct Peer {
     pub(super) met_at: Duration,
+    pub(super) key: PublicKey,
     pub(super) is_greeted: bool,
     pub(super) plays: Option<Player>,
     pub(super) holds: Holds,
@@ -102,6 +107,8 @@ pub(super) struct Peer {
     pub(super) recorded: Arc<Contents>,
     pub(super) voiced: Option<Option<Language>>,
     pub(super) voices_told: Option<HeardBy>,
+    pub(super) talks: Allowance,
+    pub(super) who_plays_told: Option<KnownBy>,
 }
 
 fn presses_anew(before: &Holds, now: &Holds) -> bool {

@@ -7,14 +7,14 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use laurus_asset::write_whole;
-use laurus_net::Conditions;
+use laurus_net::{Conditions, PublicKey};
 use laurus_render::Model;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    settings::{self, FULL, MODEL, NetworkChosen, RATE, Setting, UPSCALER},
+    settings::{self, FULL, LOUD_OF_ANOTHER, MODEL, NetworkChosen, RATE, Setting, UPSCALER},
     sound::GROUPS,
     upscaling::UpscaledBy,
 };
@@ -28,6 +28,19 @@ const RENDEZVOUS: &str = "rendezvous";
 const SETTLES_AFTER: Duration = Duration::from_secs(1);
 
 const STEPS: &[Step] = &[];
+const OF_VOICES: &str = "voices";
+const ALLOWED_IN: &str = "microphone_allowed_in";
+const WHICH_MICROPHONE: &str = "microphone";
+const OTHERS: &str = "others";
+const SILENCED: Setting = Setting::toggle("silenced", "Silenced", false);
+const MOST_GAMES_ALLOWED: usize = 256;
+const MOST_REMEMBERED: usize = 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HowLoud {
+    pub is_silenced: bool,
+    pub loud: f32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Resource)]
 pub struct Volumes {
@@ -41,6 +54,30 @@ pub struct Preferences {
     volumes: Volumes,
     besides: Table,
     unsaved_for: Option<Duration>,
+}
+
+fn forgets_one_past_the_most(others: &mut Table) {
+    if others.len() < MOST_REMEMBERED {
+        return;
+    }
+
+    let is_silenced = |one: &Value| one.as_table().is_some_and(|one| SILENCED.value(one) != 0.0);
+    let forgotten = others
+        .iter()
+        .find(|(_, one)| !is_silenced(one))
+        .or_else(|| others.iter().next())
+        .map(|(key, _)| key.clone());
+
+    if let Some(forgotten) = forgotten {
+        others.remove(&forgotten);
+    }
+}
+
+impl HowLoud {
+    pub const AS_THEY_ARE: Self = Self {
+        is_silenced: false,
+        loud: 1.0,
+    };
 }
 
 impl Default for Volumes {
@@ -211,6 +248,105 @@ impl Preferences {
         self.unsaved_for = Some(Duration::ZERO);
     }
 
+    fn of_voices(&self) -> Option<&Table> {
+        self.besides.get(OF_VOICES)?.as_table()
+    }
+
+    fn changes_voices(&mut self, change: impl FnOnce(&mut Table)) {
+        let mut voices = match self.besides.remove(OF_VOICES) {
+            Some(Value::Table(voices)) => voices,
+            _ => Table::new(),
+        };
+
+        change(&mut voices);
+        self.besides
+            .insert(OF_VOICES.to_owned(), Value::Table(voices));
+        self.unsaved_for = Some(Duration::ZERO);
+    }
+
+    pub fn is_the_microphone_allowed_in(&self, game: &Path) -> bool {
+        self.of_voices()
+            .and_then(|voices| voices.get(ALLOWED_IN)?.as_array())
+            .is_some_and(|games| {
+                games
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|allowed| Path::new(allowed) == game)
+            })
+    }
+
+    pub fn allows_the_microphone_in(&mut self, game: &Path, allows: bool) {
+        let Some(game) = game.to_str() else {
+            return;
+        };
+
+        self.changes_voices(|voices| {
+            let mut games: Vec<Value> = voices
+                .get(ALLOWED_IN)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|allowed| allowed.as_str().is_some_and(|allowed| allowed != game))
+                .cloned()
+                .collect();
+
+            if allows {
+                games.push(Value::from(game));
+            }
+
+            games.drain(..games.len().saturating_sub(MOST_GAMES_ALLOWED));
+            voices.insert(ALLOWED_IN.to_owned(), Value::Array(games));
+        });
+    }
+
+    pub fn microphone(&self) -> Option<&str> {
+        self.of_voices()?.get(WHICH_MICROPHONE)?.as_str()
+    }
+
+    pub fn speaks_into(&mut self, microphone: Option<&str>) {
+        self.changes_voices(|voices| {
+            if let Some(named) = microphone {
+                voices.insert(WHICH_MICROPHONE.to_owned(), Value::from(named));
+            } else {
+                voices.remove(WHICH_MICROPHONE);
+            }
+        });
+    }
+
+    pub fn how_loud_is(&self, key: PublicKey) -> HowLoud {
+        let written = self
+            .of_voices()
+            .and_then(|voices| voices.get(OTHERS)?.get(key.to_string())?.as_table());
+
+        written.map_or(HowLoud::AS_THEY_ARE, |written| HowLoud {
+            is_silenced: SILENCED.value(written) != 0.0,
+            loud: LOUD_OF_ANOTHER.value(written),
+        })
+    }
+
+    pub fn is_heard_as(&mut self, key: PublicKey, how: HowLoud) {
+        self.changes_voices(|voices| {
+            let mut others = match voices.remove(OTHERS) {
+                Some(Value::Table(others)) => others,
+                _ => Table::new(),
+            };
+
+            others.remove(&key.to_string());
+
+            if how != HowLoud::AS_THEY_ARE {
+                forgets_one_past_the_most(&mut others);
+
+                let mut written = Table::new();
+
+                SILENCED.store(&mut written, f32::from(u8::from(how.is_silenced)));
+                LOUD_OF_ANOTHER.store(&mut written, how.loud);
+                others.insert(key.to_string(), Value::Table(written));
+            }
+
+            voices.insert(OTHERS.to_owned(), Value::Table(others));
+        });
+    }
+
     pub fn written(&self) -> String {
         let volumes = Volumes::named()
             .filter_map(|named| {
@@ -265,9 +401,9 @@ impl Preferences {
 mod tests {
     use std::{env, fs, path::PathBuf, process, time::Duration};
 
-    use laurus_net::{Conditions, Outages};
+    use laurus_net::{Conditions, Outages, PublicKey};
 
-    use super::{FILE, Preferences, Volumes};
+    use super::{FILE, HowLoud, Preferences, Volumes};
     use crate::{
         error::Error,
         settings::{NETWORK, OUTAGE_EVERY, OUTAGE_LASTS},
@@ -307,6 +443,71 @@ mod tests {
         preferences.save();
 
         assert_eq!(fs::metadata(path).expect("a file").len(), text.len() as u64);
+    }
+
+    #[test]
+    fn a_microphone_is_allowed_in_the_one_game_it_was_turned_on_in_and_kept_so() {
+        let scratch = Scratch::new("microphone");
+        let [one, other] = ["one", "other"].map(|game| scratch.0.join(game));
+
+        let mut preferences = Preferences::of_this_person(&scratch.0);
+
+        assert!(!preferences.is_the_microphone_allowed_in(&one));
+
+        preferences.allows_the_microphone_in(&one, true);
+        preferences.save();
+
+        let mut again = Preferences::of_this_person(&scratch.0);
+
+        assert!(again.is_the_microphone_allowed_in(&one));
+        assert!(!again.is_the_microphone_allowed_in(&other));
+
+        again.allows_the_microphone_in(&one, false);
+        again.save();
+
+        assert!(!Preferences::of_this_person(&scratch.0).is_the_microphone_allowed_in(&one));
+    }
+
+    #[test]
+    fn how_another_is_heard_is_remembered_by_their_key_and_by_no_other() {
+        let scratch = Scratch::new("others");
+        let [one, other] = [PublicKey([7; 32]), PublicKey([8; 32])];
+        let softly = HowLoud {
+            is_silenced: true,
+            loud: 0.5,
+        };
+
+        let mut preferences = Preferences::of_this_person(&scratch.0);
+
+        preferences.is_heard_as(one, softly);
+        preferences.save();
+
+        let again = Preferences::of_this_person(&scratch.0);
+
+        assert_eq!(again.how_loud_is(one), softly);
+        assert_eq!(again.how_loud_is(other), HowLoud::AS_THEY_ARE);
+    }
+
+    #[test]
+    fn voices_written_as_something_else_allow_nothing_and_silence_nobody() {
+        for text in [
+            "voices = 3\n",
+            "[voices]\nmicrophone_allowed_in = true\nmicrophone = 4\nothers = 1\n",
+        ] {
+            let scratch = Scratch::new("odd-voices");
+
+            fs::create_dir_all(&scratch.0).expect("a folder");
+            fs::write(scratch.0.join(FILE), text).expect("a file");
+
+            let preferences = Preferences::of_this_person(&scratch.0);
+
+            assert!(!preferences.is_the_microphone_allowed_in(&scratch.0));
+            assert_eq!(preferences.microphone(), None);
+            assert_eq!(
+                preferences.how_loud_is(PublicKey([1; 32])),
+                HowLoud::AS_THEY_ARE
+            );
+        }
     }
 
     #[test]
