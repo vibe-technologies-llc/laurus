@@ -504,6 +504,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         net::with_others::VERBS,
         motion::VERBS,
         motion::VERBS_OF_MORPHS,
+        motion::VERBS_OF_LANDINGS,
         interface::VERBS,
         interface::VERBS_OF_HANDLING,
         films::VERBS,

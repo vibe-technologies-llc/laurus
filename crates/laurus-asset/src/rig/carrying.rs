@@ -11,6 +11,7 @@ use super::{
 };
 
 const LEAST_TURN: f32 = 1e-5;
+const LEAST_OF_A_TURN_TOLD_FROM_A_TILT: f32 = 0.2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Gone {
@@ -24,10 +25,11 @@ pub enum Measured {
     FromRest,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Carried {
     pub joint: usize,
     pub measured: Measured,
+    pub climbs: Vec<usize>,
 }
 
 fn the_short_way(angle: f32) -> f32 {
@@ -61,6 +63,7 @@ impl Carried {
         Self {
             joint,
             measured: Measured::FromItsStart,
+            climbs: Vec::new(),
         }
     }
 
@@ -68,7 +71,13 @@ impl Carried {
         Self {
             joint,
             measured: Measured::FromRest,
+            climbs: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn climbing(self, climbs: Vec<usize>) -> Self {
+        Self { climbs, ..self }
     }
 }
 
@@ -151,15 +160,30 @@ impl Rig {
         Some(gone_between(&first, &now))
     }
 
-    pub fn gone(&self, carried: Carried, clip: usize, seconds: f32) -> Option<Gone> {
-        match carried.measured {
-            Measured::FromItsStart => self.has_gone(carried.joint, clip, seconds),
+    pub fn gone(&self, carried: &Carried, clip: usize, seconds: f32) -> Option<Gone> {
+        let first = match carried.measured {
+            Measured::FromItsStart => self.where_a_clip_has(carried.joint, clip, 0.0)?,
+            Measured::FromRest => self.where_at_rest(carried.joint)?,
+        };
+        let now = self.where_a_clip_has(carried.joint, clip, seconds)?;
 
-            Measured::FromRest => Some(gone_between(
-                &self.where_at_rest(carried.joint)?,
-                &self.where_a_clip_has(carried.joint, clip, seconds)?,
-            )),
+        let level = gone_between(&first, &now);
+
+        if !carried.climbs.contains(&clip) {
+            return Some(level);
         }
+
+        Some(Gone {
+            along: level.along.with_y(now.translation.y - first.translation.y),
+            ..level
+        })
+    }
+
+    pub fn turned_from_rest(&self, joint: usize, now: &Affine3A) -> Option<f32> {
+        let turned = turn(now) * turn(&self.where_at_rest(joint)?).inverse();
+        let is_told_from_a_tilt = turned.y.hypot(turned.w) >= LEAST_OF_A_TURN_TOLD_FROM_A_TILT;
+
+        is_told_from_a_tilt.then(|| about_the_upright(turned))
     }
 
     pub(super) fn where_at_rest(&self, joint: usize) -> Option<Affine3A> {

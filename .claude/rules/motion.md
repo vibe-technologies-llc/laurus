@@ -58,7 +58,7 @@ a prefab holds it, the inspector edits it and a script finds it by id.
   first moment, or since that of the clip it names `from`. One that `leaves` is despawned when its motion stops. It may play
   a graph, by the model's values.
 - **`carries` names the joint whose travel moves the entity**, or becomes the wish of a `walker`, which still stops at
-  walls. Height and leaning stay in the clip; turn about the upright turns the entity (a `walker` in its bearing alone, at
+  walls. Height, unless a landing `climbs`, and leaning stay in the clip; turn about the upright turns the entity (a `walker` in its bearing alone, at
   both ends of its step). What has gone (`Gone`) is taken from each clip before blending, and whole rounds add up over a
   loop (`a_body_turns_as_far_as_its_clip_turns_it_however_the_frames_fall`). Name the root joint where there is one, or
   swaying hips sway the entity.
@@ -249,6 +249,38 @@ A `swing` child names a joint; it and all below (or `to`) lag behind the clips a
 - **It meets no ground, solid, water or other chain**, so long hair of a limp figure sinks into the floor.
 - A hundred running figures cost 0.3 ms a frame more with a ponytail each, a cape each 6.5
   (`what_swinging_costs_beside_a_cape_and_in_a_hundred_figures`).
+
+## Landing on a place
+
+A `landing`, a child of the model, bends the way and the turn a clip gives over a stretch of it, so that the body or a
+`joint` is at a place as the stretch ends (`motion/landing.rs`; `bending.rs` is the arithmetic). Scripts have `land`;
+`scenes/touches.toml` shows it.
+
+- **It is led by the fixed steps, not by frames** (`landings_are_led`, just before `walkers_walk`, so lifts and led bodies have
+  moved already). A place is a function of the clip's moment alone: where the clip would be, and that share of what is
+  missing at the end. So the way is one at any frame rate, a target that moves is followed, and nothing adds up.
+- **What a clip shows at a frame lies between two steps**, so the step laid while the clock says `n` is for the clip's
+  moment at `n + 2`. An end inside a step is met by laying the step so that what lies between goes through the place
+  (`drawn_out`): the step it falls in when that is its later half, else the one before. It goes past by half a step's way at
+  most and is set right the step after (`is_off_its_way`).
+- **What is missing is spread as the clip itself goes** (`Measured`): over the ground, in height and in turn, each by its own. A
+  clip that rises or turns by nothing worth going by does it as it goes over the ground, and one that goes nowhere eases in
+  and out.
+- **Who is moved is the `walker` the model hangs below, else the model.** `bearing` is that body's. A joint's turn is told
+  from how it is turned at rest, and is the body's where it leans too far to say. A named joint needs its clip alone by then:
+  fades into such a clip are cut to end with the stretch (`settled_within`).
+- **`climbs` takes the clip's height out of the pose and gives it to the body**, for a clip that rises in itself. Without it
+  the body is brought to the height and the clip rises besides.
+- **A place farther than `most` times the clip's own way is refused** (`cannot land`), and the clip plays as it is. The way
+  counts as a metre a second at least, for clips that go nowhere. A target that runs off past it is let go the same.
+- **It ends as `landed` or `landing cut short`**, told to the `landing` and all it hangs from. Another clip, a stop, a limp
+  body, a seat, an act of a cutscene, a landing or a target gone, a place set by another hand or over
+  `METRES_HELD_UP_AT_MOST` of something in the way cut it. The body stays where it is and goes on by itself.
+- After its last stretch a walker walks on as the clip carries it and may drift from it; what is no walker is led to the
+  end of the clip. Between stretches it goes with the entity it landed on.
+- Only a clip that plays alone is led, plainly or as a state of a graph: not a blend space, a repertoire or one backwards.
+- A save keeps it (`LandsAgain`), holding the body one step until the model is there. Who joined leads nothing: the host
+  says where the body is.
 
 ## Lying limp and rising
 

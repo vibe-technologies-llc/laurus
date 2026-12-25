@@ -20,6 +20,10 @@ const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
 const A_RANK: Kind = Kind::number(-HIGHEST_RANK as f64, HIGHEST_RANK as f64, "");
 const VALUES: [&str; 4] = [NUMBER, FLAG, TRIGGER, COLOUR];
 pub const HOW_IT_IS_ENTERED: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
+pub const JOINT: &str = "joint";
+pub const BODY: &str = "body";
+pub const NOTHING: &str = "nothing";
+const WHAT_FACES: [&str; 3] = [JOINT, BODY, NOTHING];
 const A_WEIGHT: Kind = Kind::number(0.0, 100.0, "×");
 
 const GAITS_STAND_AT_X_AND_Y: Step = |mut table| {
@@ -223,6 +227,42 @@ laurus_scene::part! {
             most as "Bends by",
         ]
         "Contact" [thick as "Thickness" in 0.0 .. 0.2, drag as "Air drag" in 0.0 .. 4.0]
+    }
+}
+
+laurus_scene::part! {
+    "landing" => Landing says "Bends the way and the turn its parent's clip carries it over a stretch of the clip, so that the body, or a joint of it, stands at a place as the stretch ends." {
+        clip: String = String::new(), Kind::Text, "The clip it is of, by its name; nothing is of whichever plays.";
+        joint: String = String::new(), Kind::Text, "The joint that comes to the place; nothing brings the body itself.";
+        at: String = String::new(), Kind::Entity, "The entity the place is measured from, followed as it moves; nothing measures from the scene.";
+        to: [f64; 3] = [0.0; 3], Kind::Place, "Where it comes to, in metres.";
+        bearing: f32 = 0.0, Kind::number(-360.0, 360.0, "°"), "How far it is turned to the right there seen from above, in degrees, as a place is.";
+        faces: String = JOINT.to_owned(), Kind::OneOf(&WHAT_FACES), "What is turned to the bearing: the joint, measured from how it is turned at rest, the body alone, or nothing.";
+        begins: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "Where in the clip the stretch begins, in seconds.";
+        ends: Option<f32> = None, Kind::number(0.0, 1e6, "s"), "Where in the clip the stretch ends, in seconds; nothing ends it with the clip.";
+        begins_at: String = String::new(), Kind::Text, "The word of the mark the stretch begins at, instead of the seconds.";
+        ends_at: String = String::new(), Kind::Text, "The word of the mark the stretch ends at, instead of the seconds.";
+        climbs: bool = false, Kind::Flag, "Whether what the clip rises or sinks by moves the body too, as over a ledge.";
+        through: bool = false, Kind::Flag, "Whether a walker goes through what is solid meanwhile.";
+        most: f32 = 2.0, Kind::number(0.0, 100.0, "×"), "How many times as far as the clip itself goes, or as a metre a second does, it is let go; what is farther is refused.";
+        leaves: bool = false, Kind::Flag, "Whether its entity is taken away once its clip is over.";
+    },
+    shown: {
+        "" [
+            clip,
+            joint,
+            at as "At entity",
+            to as "Place",
+            bearing,
+            faces as "Turns",
+        ]
+        "Stretch" [
+            begins as "Begins at time",
+            ends as "Ends at time",
+            begins_at as "Begins at mark",
+            ends_at as "Ends at mark",
+        ]
+        "Way" [climbs, through as "Goes through solids", most as "Farthest" in 0.0 .. 10.0, leaves]
     }
 }
 

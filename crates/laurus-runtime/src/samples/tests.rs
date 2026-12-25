@@ -13,7 +13,9 @@ use crate::{
     stage::Folders, voices::languages_within,
 };
 
-const LEFT_OUT: [&str; 7] = ["boat", "car", "lantern", "looks", "menu", "point", "struck"];
+const LEFT_OUT: [&str; 8] = [
+    "boat", "car", "lantern", "looks", "menu", "point", "struck", "touches",
+];
 const WITH_MODELS_OF_THE_PERSON: [&str; 8] = [
     "bistro",
     "bistro-day",

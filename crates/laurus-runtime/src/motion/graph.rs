@@ -4,7 +4,9 @@ use bevy_ecs::entity::Entity;
 
 use super::{
     condition::{Clause, Heeded, Values},
-    parts::{ACROSS, ALONG, Gait, Mark, NUMBER, Repertoire, Space, State, TRIGGER, Value, Way},
+    parts::{
+        ACROSS, ALONG, Gait, Landing, Mark, NUMBER, Repertoire, Space, State, TRIGGER, Value, Way,
+    },
 };
 
 pub const MOST_NESTED: usize = 8;
@@ -53,6 +55,7 @@ pub struct Below<'a> {
     pub ways: Vec<&'a Way>,
     pub values: Vec<(Entity, &'a Value)>,
     pub marks: Vec<&'a Mark>,
+    pub landings: Vec<&'a Landing>,
     pub walked: Option<Walked>,
 }
 

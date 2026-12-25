@@ -1,6 +1,7 @@
 mod choosing;
 
 use std::{
+    collections::BTreeSet,
     hash::{DefaultHasher, Hash, Hasher},
     mem,
     ops::Range,
@@ -24,6 +25,7 @@ use super::{
     graph::{Below, Moment, Steering, WITHIN, written},
     in_step::{Steps, Synced, in_step, steps_of},
     inertia::{Inertia, Nudges, Posed},
+    joint_said,
     lying::{Lying, Rising, risen},
     matched::{Matched, Matching, Paced, Reason},
     midway::{Midway, Played},
@@ -166,6 +168,14 @@ struct Wanted<'a> {
     at: Option<[f32; 2]>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Timed {
+    pub clip: usize,
+    pub seconds: f64,
+    pub pace: f64,
+    pub loops: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct AskedFor {
     clip: String,
@@ -209,6 +219,7 @@ pub struct Posture {
     ran_ahead: Gone,
     went_by_choice: Option<Gone>,
     asked_for: Option<AskedFor>,
+    followed_at: Option<f64>,
 }
 
 fn gone_on(seconds: f32, by: f32, lasts: f32, loops: bool) -> (f32, bool) {
@@ -300,6 +311,16 @@ impl Easing {
             Self::Fades(way.over)
         } else {
             Self::Inertia(way.over)
+        }
+    }
+}
+
+impl Easing {
+    fn settled_within(self, most: f32) -> Self {
+        match self {
+            Self::Sudden => self,
+            Self::Fades(over) => Self::Fades(over.min(most)),
+            Self::Inertia(over) => Self::Inertia(over.min(most)),
         }
     }
 }
@@ -1084,12 +1105,148 @@ impl Posture {
 
         motion.seconds = top.seconds;
 
+        let settles_within = self.settles_within(below);
+
         if let Some(top) = self.layers.last_mut() {
-            top.fades_over = motion.blends_over;
+            top.fades_over = motion.blends_over.min(settles_within);
         }
 
         self.fades_in(of_the_top);
         self.left_at = motion.seconds;
+    }
+
+    fn seconds_to_a_landing(&self, layer: &Layer, below: &Below<'_>) -> f32 {
+        let [(clip, _)] = layer.spread[..] else {
+            return f32::INFINITY;
+        };
+
+        if layer.pace <= 0.0 {
+            return f32::INFINITY;
+        }
+
+        let clip = &self.moves.clips[clip];
+
+        below
+            .landings
+            .iter()
+            .filter(|landing| !landing.joint.is_empty() && landing.is_of(&clip.name))
+            .map(|landing| landing.stretch(clip, &below.marks).1 - layer.seconds)
+            .filter(|left| *left >= 0.0)
+            .min_by(f32::total_cmp)
+            .map_or(f32::INFINITY, |left| left / layer.pace)
+    }
+
+    fn settles_within(&self, below: &Below<'_>) -> f32 {
+        self.layers.last().map_or(f32::INFINITY, |top| {
+            self.since_taken_up + self.seconds_to_a_landing(top, below)
+        })
+    }
+
+    fn is_playing(&self, clip: usize) -> bool {
+        self.layers
+            .iter()
+            .any(|layer| layer.spread.iter().any(|(played, _)| *played == clip))
+    }
+
+    fn what_climbs(&self, motion: &Motion, below: &Below<'_>, is_taken_up: bool) -> Vec<usize> {
+        let begins = is_taken_up || motion.seconds == 0.0;
+
+        let went_on = self
+            .carries
+            .iter()
+            .flat_map(|carried| carried.climbs.iter().copied())
+            .filter(|clip| self.is_playing(*clip));
+        let asked = below
+            .landings
+            .iter()
+            .filter(|landing| landing.climbs)
+            .filter_map(|landing| {
+                self.moves.clip_named(if landing.clip.is_empty() {
+                    &motion.clip
+                } else {
+                    &landing.clip
+                })
+            })
+            .filter(|clip| begins || !self.is_playing(*clip));
+
+        let climbs: BTreeSet<usize> = went_on.chain(asked).collect();
+
+        climbs.into_iter().collect()
+    }
+
+    pub(super) const fn is_yet_to_follow(&self) -> bool {
+        self.followed_at.is_none()
+    }
+
+    pub(super) const fn is_followed_at(&mut self, shown_at: f64) {
+        self.followed_at = Some(shown_at);
+    }
+
+    pub(super) fn carried_through(
+        &self,
+        motion: &Motion,
+        clip: usize,
+        climbs: bool,
+    ) -> Option<Carried> {
+        let climbs = if self.is_playing(clip) {
+            self.carries
+                .as_ref()
+                .is_some_and(|carried| carried.climbs.contains(&clip))
+        } else {
+            climbs
+        };
+        let joint = joint_said(&self.rig, &motion.carries)?;
+
+        Some(Carried::from_its_start(joint).climbing(climbs.then_some(clip).into_iter().collect()))
+    }
+
+    pub(super) fn timed_at(&self, motion: &Motion, shown_at: f64) -> Option<Timed> {
+        let steps_of = |seconds: f64, pace: f64, since: f64| {
+            seconds + pace * (shown_at - since) * STEP.as_secs_f64()
+        };
+        let pace = |pace: f32| if motion.plays { f64::from(pace) } else { 0.0 };
+
+        let top = self.layers.last()?;
+
+        if top.clip != motion.clip {
+            let asked = self
+                .asked_for
+                .as_ref()
+                .filter(|asked| asked.clip == motion.clip)?;
+            let clip = self.moves.clip_named(&motion.clip)?;
+            let begins_anew = motion.seconds.total_cmp(&self.left_at).is_eq();
+
+            let begins_at = if begins_anew { 0.0 } else { motion.seconds };
+
+            return Some(Timed {
+                clip,
+                seconds: steps_of(
+                    f64::from(begins_at),
+                    pace(motion.pace),
+                    asked.by_step as f64,
+                ),
+                pace: pace(motion.pace),
+                loops: motion.loops,
+            });
+        }
+
+        let [(clip, _)] = top.spread[..] else {
+            return None;
+        };
+
+        if top.matched.is_some() {
+            return None;
+        }
+
+        let is_plain = top.state.is_empty();
+        let paced = pace(if is_plain { motion.pace } else { top.pace });
+
+        Some(Timed {
+            clip,
+            seconds: steps_of(f64::from(motion.seconds), paced, self.followed_at?),
+            pace: paced,
+            loops: if is_plain { motion.loops } else { top.loops },
+        })
     }
 
     fn wanted<'a>(clip: &'a str, path: &[&'a State], pace: f32) -> Wanted<'a> {
@@ -1140,7 +1297,7 @@ impl Posture {
         let playing = playing_of(&self.moves, layers);
 
         let mut posed = Posed {
-            joints: self.moves.posed(&playing, self.carries),
+            joints: self.moves.posed(&playing, self.carries.as_ref()),
             weights: self.moves.weights_under(&playing, &[]),
         };
 
@@ -1173,7 +1330,7 @@ impl Posture {
                     _ => None,
                 };
 
-                if let (Switched::After { .. }, Some(carried)) = (switched, self.carries) {
+                if let (Switched::After { .. }, Some(carried)) = (switched, &self.carries) {
                     self.stashed = self.went_of(&self.layers, carried);
                 }
 
@@ -1310,6 +1467,8 @@ impl Posture {
                 Easing::Inertia(motion.blends_over)
             });
 
+            let easing = easing.settled_within(self.seconds_to_a_landing(&layer, below));
+
             self.switch = switched_by;
             self.eases_into(layer, easing, Switched::Before { passed }, 0.0);
         }
@@ -1377,14 +1536,12 @@ impl Posture {
                 }
             }
 
+            let easing =
+                Easing::of(taken.way).settled_within(self.seconds_to_a_landing(&layer, below));
+
             fired.extend(taken.fired);
             self.switch = Some(taken.way.clone());
-            self.eases_into(
-                layer,
-                Easing::of(taken.way),
-                Switched::After { passed },
-                left_over,
-            );
+            self.eases_into(layer, easing, Switched::After { passed }, left_over);
 
             written(&taken.path)
         } else {
@@ -1538,17 +1695,24 @@ impl Posture {
             return Followed::default();
         };
 
+        let mut is_taken_up = self.layers.is_empty();
+
         if let Passing::By(_) = passing
             && let Some(midway) = self.resumed.take()
         {
             self.picks_up(midway, &motion, below);
+            is_taken_up = true;
         }
 
         let carries = Some(&motion.carries)
             .filter(|joint| !joint.is_empty())
             .and_then(|joint| self.rig.joint_named(joint));
         let moves_it = carries.is_some();
-        let carries = self.held_back(carries);
+        let climbs = self.what_climbs(&motion, below, is_taken_up);
+
+        let carries = self
+            .held_back(carries)
+            .map(|carried| carried.climbing(climbs));
         let carried_before = mem::replace(&mut self.carries, carries);
         let mut moved = motion.clone();
 
@@ -1590,16 +1754,17 @@ impl Posture {
         motion.set_if_neq(moved);
         self.is_to_stand_anew(
             self.layers != before
-                || carried_before != carries
+                || carried_before != self.carries
                 || had_nudges
                 || !self.nudges.is_empty(),
         );
 
-        let went = match (passing, self.carries) {
-            (Passing::By(_), Some(carried)) if moves_it => self
-                .went_by_choice
-                .take()
-                .unwrap_or_else(|| self.went(carried)),
+        let went_by_choice = self.went_by_choice.take();
+        let went = match (passing, &self.carries) {
+            (Passing::By(_), Some(carried)) if moves_it => {
+                went_by_choice.unwrap_or_else(|| self.went(carried))
+            }
+
             _ => Gone::default(),
         };
 
@@ -1642,7 +1807,7 @@ impl Posture {
             .clamp(0.0, 1.0)
     }
 
-    fn went_of(&self, layers: &[Layer], carried: Carried) -> Gone {
+    fn went_of(&self, layers: &[Layer], carried: &Carried) -> Gone {
         let gone =
             |clip: usize, seconds: f32| self.moves.gone(carried, clip, seconds).unwrap_or_default();
 
@@ -1685,7 +1850,7 @@ impl Posture {
             })
     }
 
-    fn went(&self, carried: Carried) -> Gone {
+    fn went(&self, carried: &Carried) -> Gone {
         let now = self.went_of(&self.layers, carried);
 
         Gone {
@@ -1699,7 +1864,7 @@ impl Posture {
             &self.playing(),
             &self.nudges.joints,
             &all_above(over),
-            self.carries,
+            self.carries.as_ref(),
         )
     }
 

@@ -5,6 +5,7 @@ mod graph;
 mod holding;
 mod in_step;
 mod inertia;
+mod landing;
 mod lying;
 mod matched;
 mod midway;
@@ -45,11 +46,13 @@ use rayon::prelude::*;
 pub use self::{
     acted::{Acted, Latecomers, LedByAnAct, SetAt, carried, has_acted},
     condition::{Clause, Compared, Condition, Heeded, Values},
+    landing::{Lands, LandsAgain, VERBS as VERBS_OF_LANDINGS, landings_are_felt, landings_are_led},
     matched::{Matchings, Reason, strides_are_taken},
     midway::Midway,
     parts::{
-        ACROSS, ALONG, COLOUR, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, HOW_IT_IS_ENTERED, Mark,
-        Morph, Motion, NUMBER, Over, Reach, Repertoire, Space, State, Swing, TRIGGER, Value, Way,
+        ACROSS, ALONG, COLOUR, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, HOW_IT_IS_ENTERED,
+        Landing, Mark, Morph, Motion, NUMBER, Over, Reach, Repertoire, Space, State, Swing,
+        TRIGGER, Value, Way,
     },
     posture::{Matches, Posture},
     shaped::VERBS as VERBS_OF_MORPHS,
@@ -489,6 +492,7 @@ type BelowParts<'a> = (
     Option<&'a Way>,
     Option<(Entity, &'a Value)>,
     Option<&'a Mark>,
+    Option<&'a Landing>,
 );
 type AnyBelow = Or<(
     With<Gait>,
@@ -498,6 +502,7 @@ type AnyBelow = Or<(
     With<Way>,
     With<Value>,
     With<Mark>,
+    With<Landing>,
 )>;
 
 fn below_each<'a>(
@@ -506,7 +511,7 @@ fn below_each<'a>(
 ) -> EntityHashMap<Below<'a>> {
     let mut below = EntityHashMap::<Below<'a>>::default();
 
-    for (above, gait, space, repertoire, state, way, value, mark) in parts {
+    for (above, gait, space, repertoire, state, way, value, mark, landing) in parts {
         let of = below.entry(above.parent()).or_default();
 
         of.gaits.extend(gait);
@@ -516,6 +521,7 @@ fn below_each<'a>(
         of.ways.extend(way);
         of.values.extend(value);
         of.marks.extend(mark);
+        of.landings.extend(landing);
     }
 
     for (entity, of) in &mut below {
@@ -1025,7 +1031,10 @@ fn with_jaws_opened(
 }
 
 pub(crate) fn shown_now(world: &World, entity: Entity) -> Standing {
-    let share = world.resource::<Clock>().share_of_a_step;
+    shown_at(world, entity, world.resource::<Clock>().share_of_a_step)
+}
+
+fn shown_at(world: &World, entity: Entity, share: f32) -> Standing {
     let chain: Vec<Entity> = successors(Some(entity), |entity| {
         world.get::<ChildOf>(*entity).map(ChildOf::parent)
     })
@@ -1120,11 +1129,12 @@ fn carriage_of(world: &World, entity: Entity, hips: Option<usize>, passed: Durat
     let level_is_at = walker.map_or(0.0, |walker| {
         shown_now(world, walker).at.y - KEPT_FROM_WHAT_IS_MET - stands.at.y
     });
-    let is_on_foot = walker.is_none_or(|walker| {
+    let walks_on_foot = |walker: Entity| {
         world
             .get::<Walking>(walker)
             .is_some_and(|walking| walking.stands)
-    });
+    };
+    let is_on_foot = walker.is_none_or(walks_on_foot) && !landing::is_led(world, entity);
 
     Carriage {
         stands,
@@ -1307,13 +1317,16 @@ fn is_turned(world: &mut World, entity: Entity, by: f32) {
     }
 }
 
-fn is_carried(world: &mut World, entity: Entity, went: Gone, passed: Duration) {
+fn is_carried(world: &mut World, model: Entity, went: Gone, passed: Duration) {
+    let entity = landing::who_is_carried(world, model);
+
     if world.get::<Walker>(entity).is_some() {
         if passed.is_zero() {
             return;
         }
 
-        let wanted = stands_now(world, entity).turned * went.along / passed.as_secs_f32();
+        let along = went.along.with_y(0.0);
+        let wanted = stands_now(world, model).turned * along / passed.as_secs_f32();
 
         if let Some(mut walking) = world.get_mut::<Walking>(entity) {
             walking.wanted = wanted;
@@ -1458,6 +1471,10 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                             .bypass_change_detection()
                             .follows(motion, passing, &below, paced);
 
+                        if passed.is_some() {
+                            posture.bypass_change_detection().is_followed_at(shown_at);
+                        }
+
                         (entity, carries, followed)
                     },
                 )
@@ -1475,7 +1492,11 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     let went = followed
         .into_iter()
-        .filter(|(entity, carries, _)| *carries && world.get::<LedByAnAct>(*entity).is_none())
+        .filter(|(entity, carries, _)| {
+            *carries
+                && world.get::<LedByAnAct>(*entity).is_none()
+                && !landing::has_gone_already(world, *entity, shown_at)
+        })
         .map(|(entity, _, followed)| (entity, followed.went))
         .collect::<Vec<_>>();
 
@@ -1669,4 +1690,4 @@ pub fn motions_hold_still(world: &mut World) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

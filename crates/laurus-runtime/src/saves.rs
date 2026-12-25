@@ -52,7 +52,7 @@ use crate::{
     game::{Bound, Game, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
     lights::Lights,
-    motion::{Hung, Midway},
+    motion::{Hung, LandsAgain, Midway},
     panning::Panned,
     project::Opened,
     ragdolls::Lain,
@@ -111,6 +111,7 @@ const CABLES: &str = "cables";
 const SHELTERED: &str = "sheltered";
 const PANS: &str = "pans";
 const SWINGS: &str = "swings";
+const LANDINGS: &str = "landings";
 const FILMS: &str = "films";
 const PLAYED: &str = "played";
 const TIME_PLAYED: &str = "time_played";
@@ -303,7 +304,7 @@ impl Saves {
     }
 }
 
-fn three(three: DVec3) -> Value {
+pub(crate) fn three(three: DVec3) -> Value {
     Value::Array(three.to_array().map(Value::Float).to_vec())
 }
 
@@ -345,7 +346,7 @@ fn stormed_in(value: &Value) -> Option<(u64, f32)> {
     ))
 }
 
-fn is_three(value: &Value) -> Option<DVec3> {
+pub(crate) fn is_three(value: &Value) -> Option<DVec3> {
     let parts: Vec<f64> = value
         .as_array()?
         .iter()
@@ -641,6 +642,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let hung: Vec<(Entity, Hung)> = table(SWINGS)
         .filter_map(|(id, value)| Some((entity(id)?, Hung::read(value)?)))
         .collect();
+    let landings: Vec<(Entity, LandsAgain)> = table(LANDINGS)
+        .filter_map(|(id, value)| Some((entity(id)?, LandsAgain::read(value)?)))
+        .collect();
     let sheltered: Vec<(Entity, Sheltered)> = table(SHELTERED)
         .filter_map(|(id, value)| Some((entity(id)?, Sheltered::read(value)?)))
         .collect();
@@ -717,6 +721,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, hung) in hung {
         world.entity_mut(entity).insert(hung);
+    }
+
+    for (entity, lands) in landings {
+        world.entity_mut(entity).insert(lands);
     }
 
     for (entity, sheltered) in sheltered {

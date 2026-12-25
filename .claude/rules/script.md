@@ -111,7 +111,7 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     *Led by a script*).
   - `leave_mark` (`decals.md`); `burst`, `start_particles`, `stop_particles` (`particles.rs`, `particles.md`).
   - `go_to` and friends (`navigation.md`), `mind_state`, `signal` (`minds.md`), `play_frames`, `paint_tiles` (`2d.md`), `clips`,
-    `set_value`, `trigger`, `play_over`, `morph` (`motion.md`).
+    `set_value`, `trigger`, `play_over`, `morph`, `land` (`motion.md`).
 
 ## What a script can reach
 

@@ -4,6 +4,7 @@ mod ledges;
 mod midstride;
 mod nimble;
 mod steeped;
+mod ushered;
 
 use std::mem;
 
@@ -14,7 +15,7 @@ use bevy_ecs::{
     hierarchy::ChildOf,
     query::{Has, With},
     resource::Resource,
-    system::{Query, Res, ResMut},
+    system::{Commands, Query, Res, ResMut},
     world::{Mut, World},
 };
 use glam::{DVec3, Vec3};
@@ -27,6 +28,7 @@ pub use self::{
     climbing::Held,
     midstride::{Grip, Midstride},
     steeped::Steeped,
+    ushered::{Ushered, WentThrough},
 };
 use self::{
     climbing::Hold,
@@ -124,6 +126,7 @@ struct Walk<'a> {
     round: f64,
     half_its_height: f64,
     half_when_low: f64,
+    keeps: f64,
     step: f64,
     steepest: f64,
     is_low: bool,
@@ -211,8 +214,12 @@ impl Walk<'_> {
         self.is_low = walker.is_low;
     }
 
+    fn bar_at(&self, middle: DVec3) -> Bar {
+        Bar::upright(middle, self.half_its_height, self.round)
+    }
+
     fn cast(&self, from: DVec3, by: DVec3) -> Option<Meeting> {
-        self.cast_as(&Bar::upright(from, self.half_its_height, self.round), by)
+        self.cast_as(&self.bar_at(from), by)
     }
 
     fn cast_as(&self, bar: &Bar, by: DVec3) -> Option<Meeting> {
@@ -223,15 +230,9 @@ impl Walk<'_> {
         }
 
         self.around
-            .met(
-                bar,
-                by / length,
-                -STARTED_BEHIND,
-                length,
-                KEPT_FROM_WHAT_IS_MET,
-            )
+            .met(bar, by / length, -STARTED_BEHIND, length, self.keeps)
             .map(|met| Meeting {
-                far: met.far.max(-KEPT_FROM_WHAT_IS_MET),
+                far: met.far.max(-self.keeps),
                 ..met
             })
     }
@@ -240,11 +241,9 @@ impl Walk<'_> {
         let mut at = at;
 
         for _ in 0..MOST_TIMES_PUSHED_OUT {
-            let bar = Bar::upright(at, self.half_its_height, self.round);
-
-            match self.around.deepest(&bar) {
+            match self.around.deepest(&self.bar_at(at)) {
                 Some((facing, depth)) if depth > LEAST_DEPTH_THAT_MATTERS => {
-                    at += facing * (depth + KEPT_FROM_WHAT_IS_MET / 2.0);
+                    at += facing * (depth + self.keeps / 2.0);
                 }
 
                 _ => break,
@@ -1111,6 +1110,26 @@ impl Physics {
         );
     }
 
+    fn walk_of(&self, walker: &Walker, body: RigidBodyHandle) -> Walk<'_> {
+        let upright = walker.height(false);
+
+        Walk {
+            queries: self.others_met_by(body, walker.lets_by),
+            around: Around::default(),
+            fronts: Fronts::default(),
+            round: walker.round(upright),
+            half_its_height: upright / 2.0,
+            half_when_low: walker.height(true) / 2.0,
+            keeps: KEPT_FROM_WHAT_IS_MET,
+            step: f64::from(walker.step),
+            steepest: f64::from(walker.slope).to_radians().cos(),
+            is_low: false,
+            is_in_a_plane: self.plane.is_some(),
+            least_gone_to_run_off_an_edge: f64::INFINITY,
+            met: Vec::new(),
+        }
+    }
+
     fn gone_on_legs(
         &self,
         walking: &mut Walking,
@@ -1128,22 +1147,12 @@ impl Physics {
         let feet = stood + self.carries(walking, stood) * seconds;
 
         let mut walk = Walk {
-            queries: self.others_met_by(body, walker.lets_by),
-            around: Around::default(),
-            fronts: Fronts::default(),
-            round: walker.round(upright),
-            half_its_height: upright / 2.0,
-            half_when_low: walker.height(true) / 2.0,
-            step: f64::from(walker.step),
-            steepest: f64::from(walker.slope).to_radians().cos(),
-            is_low: false,
-            is_in_a_plane: self.plane.is_some(),
             least_gone_to_run_off_an_edge: if walker.leaps_late > 0.0 {
                 LEAST_METRES_A_SECOND_TO_RUN_OFF_AN_EDGE * seconds
             } else {
                 f64::INFINITY
             },
-            met: Vec::new(),
+            ..self.walk_of(walker, body)
         };
 
         let highest_edge = steeped
@@ -1243,6 +1252,7 @@ impl Physics {
             round,
             half_its_height: round,
             half_when_low: round,
+            keeps: KEPT_FROM_WHAT_IS_MET,
             step: 0.0,
             steepest: 1.0,
             is_low: false,
@@ -1309,6 +1319,8 @@ type Walkers<'a> = (
     &'a mut Moving,
     &'a mut Embodied,
     Has<WalkedApart>,
+    Option<&'a Ushered>,
+    Option<&'a mut WentThrough>,
 );
 
 pub fn walks_alone(world: &mut World, walker: Entity) {
@@ -1352,8 +1364,11 @@ pub fn walkers_walk(
     mut walkers: Query<'_, '_, Walkers<'_>>,
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
-    seats: Query<'_, '_, (), With<Seating>>,
-    limp: Query<'_, '_, (), With<Limp>>,
+    (seats, limp): (
+        Query<'_, '_, (), With<Seating>>,
+        Query<'_, '_, (), With<Limp>>,
+    ),
+    mut commands: Commands<'_, '_>,
 ) {
     let seconds = clock.passed.as_secs_f64();
     let is_seen_from_above = physics.plane.is_some_and(Plane::is_seen_from_above);
@@ -1369,7 +1384,17 @@ pub fn walkers_walk(
         return;
     }
 
-    for (entity, mut walker, mut walking, mut moving, mut embodied, is_apart) in &mut walkers {
+    for (
+        entity,
+        mut walker,
+        mut walking,
+        mut moving,
+        mut embodied,
+        is_apart,
+        ushered,
+        mut went_through,
+    ) in &mut walkers
+    {
         let above_it = |entity| above.get(entity).ok().map(ChildOf::parent);
         let is_seated = above_it(entity).is_some_and(|seat| seats.contains(seat));
         let waits = alone
@@ -1387,7 +1412,7 @@ pub fn walkers_walk(
             continue;
         };
 
-        let stood = physics.felt_at(parent.with(&place).at);
+        let mut stood = physics.felt_at(parent.with(&place).at);
 
         if waits {
             if let Some(body) = physics.world.bodies.get_mut(embodied.body) {
@@ -1408,6 +1433,20 @@ pub fn walkers_walk(
             body.set_enabled(!sits);
         }
 
+        let goes_through = !sits && ushered.is_some_and(|ushered| ushered.through);
+
+        if goes_through || went_through.is_some() {
+            physics.meets_nothing_while(embodied.body, goes_through);
+        }
+
+        if !goes_through && let Some(through) = went_through.take() {
+            if !sits {
+                stood = physics.where_there_is_room(&walker, embodied.body, stood, &through);
+            }
+
+            commands.entity(entity).remove::<WentThrough>();
+        }
+
         if sits {
             walking.sits();
             *moving = Moving::default();
@@ -1416,7 +1455,9 @@ pub fn walkers_walk(
             continue;
         }
 
-        walking.is_shoved(steeped.shoved, is_seen_from_above);
+        if ushered.is_none() {
+            walking.is_shoved(steeped.shoved, is_seen_from_above);
+        }
 
         if physics.plane.is_some() {
             walking.stays_in_the_plane();
@@ -1426,7 +1467,15 @@ pub fn walkers_walk(
             now,
             met,
             pushes_at,
-        } = if is_seen_from_above {
+        } = if let Some(ushered) = ushered {
+            physics.gone_where_ushered(
+                &mut walking,
+                (&walker, embodied.body),
+                stood,
+                ushered,
+                seconds,
+            )
+        } else if is_seen_from_above {
             physics.gone_over_the_plane(&mut walking, &walker, embodied.body, stood, seconds)
         } else {
             physics.gone_on_legs(
@@ -1438,6 +1487,22 @@ pub fn walkers_walk(
                 &steeped,
             )
         };
+
+        if goes_through && physics.is_free_at(&walker, embodied.body, now) {
+            match &mut went_through {
+                Some(through) => through.stood_free = now,
+
+                None => {
+                    commands
+                        .entity(entity)
+                        .insert(WentThrough { stood_free: now });
+                }
+            }
+        } else if goes_through && went_through.is_none() {
+            commands
+                .entity(entity)
+                .insert(WentThrough { stood_free: stood });
+        }
 
         for hit in met
             .iter()

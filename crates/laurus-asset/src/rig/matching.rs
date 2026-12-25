@@ -190,7 +190,7 @@ struct Seen<'a> {
 impl Seen<'_> {
     fn gone(&self, seconds: f32) -> Gone {
         self.rig
-            .gone(self.root, self.clip, seconds)
+            .gone(&self.root, self.clip, seconds)
             .unwrap_or_default()
     }
 
@@ -308,7 +308,7 @@ impl Rig {
                     share: 1.0,
                 }],
                 &[],
-                Some(Carried::from_rest(root)),
+                Some(&Carried::from_rest(root)),
             )
         };
 

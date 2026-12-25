@@ -69,7 +69,7 @@ impl Posture {
     pub(super) fn held_back(&self, carries: Option<usize>) -> Option<Carried> {
         self.matchings.first().map_or_else(
             || carries.map(Carried::from_its_start),
-            |matching| Some(carries.map_or(matching.held, Carried::from_rest)),
+            |matching| Some(carries.map_or(matching.held.clone(), Carried::from_rest)),
         )
     }
 
@@ -247,7 +247,7 @@ impl Posture {
                 &super::playing_of(&self.moves, layers),
                 &self.nudges.joints,
                 &[],
-                Some(matching.held),
+                Some(&matching.held),
             )
         };
         let mut later = self.layers.clone();
@@ -377,7 +377,7 @@ impl Posture {
         }
     }
 
-    fn went_by_the_top(&self, carried: Carried) -> Gone {
+    fn went_by_the_top(&self, carried: &Carried) -> Gone {
         self.went_of(&self.layers[self.layers.len().saturating_sub(1)..], carried)
     }
 
@@ -461,7 +461,7 @@ impl Posture {
             return;
         };
 
-        let carried = self.carries.filter(|_| moves_it);
+        let carried = self.carries.clone().filter(|_| moves_it);
         let pace = self.layers.last().map_or(1.0, |top| top.pace.max(0.0));
         let under = self.layers.len() - 1;
         let mut went = self.ran_ahead.back();
@@ -488,7 +488,7 @@ impl Posture {
             self.eases_on(paced.each);
             self.passes(from_shown, has_just_begun, paced.each, left);
 
-            if let Some(carried) = carried {
+            if let Some(carried) = &carried {
                 went = went.then(self.went_by_the_top(carried));
             }
 
@@ -529,7 +529,7 @@ impl Posture {
         self.eases_on(paced.ahead);
         self.passes(from_shown, has_just_begun, paced.ahead, 0.0);
 
-        if let Some(carried) = carried {
+        if let Some(carried) = &carried {
             self.ran_ahead = self.went_by_the_top(carried);
             self.went_by_choice = Some(went.then(self.ran_ahead));
         }

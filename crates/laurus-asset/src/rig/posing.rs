@@ -176,7 +176,7 @@ impl Rig {
         &self,
         playing: &[Playing],
         rest: &[Affine3A],
-        carried: Option<Carried>,
+        carried: Option<&Carried>,
     ) -> Vec<Option<Stance>> {
         let whole: f32 = playing.iter().map(|one| one.share.max(0.0)).sum();
         let most = whole.max(1.0);
@@ -297,7 +297,7 @@ impl Rig {
         self.stands_under(playing, &[], None)
     }
 
-    pub fn posed(&self, playing: &[Playing], carried: Option<Carried>) -> Vec<(Vec3, Quat)> {
+    pub fn posed(&self, playing: &[Playing], carried: Option<&Carried>) -> Vec<(Vec3, Quat)> {
         let rest = self.rest();
 
         self.blended(playing, &rest, carried)
@@ -315,7 +315,7 @@ impl Rig {
         &self,
         playing: &[Playing],
         above: &[Above<'_>],
-        carried: Option<Carried>,
+        carried: Option<&Carried>,
     ) -> Vec<Affine3A> {
         self.stands_nudged(playing, &[], above, carried)
     }
@@ -325,7 +325,7 @@ impl Rig {
         playing: &[Playing],
         nudged: &[Nudge],
         above: &[Above<'_>],
-        carried: Option<Carried>,
+        carried: Option<&Carried>,
     ) -> Vec<Affine3A> {
         let rest = self.rest();
         let mut stances = self.blended(playing, &rest, carried);

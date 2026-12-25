@@ -1,0 +1,87 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 34.0
+sun_bearing = 205.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.mark]
+name = "Where the walker steps to"
+place.at = [-2.2, 0.01, -0.6]
+
+[entities.slab]
+parent = "mark"
+place = { at = [0.0, -0.03, 0.0], pitch = 90.0, scale = 1.6 }
+model.file = "models/slab.glb"
+
+[entities.crate]
+place = { at = [0.0, 0.5, -0.6], bearing = 12.0 }
+model.file = "models/box.glb"
+solid.size = [1.0, 1.0, 1.0]
+
+[entities.top]
+name = "Where the climber stands"
+parent = "crate"
+place.at = [0.0, 0.51, 0.0]
+
+[entities.raft]
+name = "What goes to and fro"
+place.at = [2.4, 0.15, -0.6]
+model.file = "models/box.glb"
+solid.size = [1.0, 0.3, 1.0]
+body.moves = "led"
+script.file = "scripts/drifts.rhai"
+
+[entities.deck]
+name = "Where the boarder stands"
+parent = "raft"
+place.at = [0.0, 0.16, 0.0]
+
+[entities.walker]
+place.at = [-2.0, 0.01, 0.5]
+walker = {}
+
+[entities.walks]
+parent = "walker"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips", blends_over = 0.2 }
+script = { file = "scripts/touches.rhai", walker = "walker", to = "mark" }
+
+[entities.climber]
+place.at = [0.0, 0.01, 0.7]
+walker = {}
+
+[entities.climbs]
+parent = "climber"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips", blends_over = 0.2 }
+script = {
+    file = "scripts/touches.rhai",
+    walker = "climber",
+    clip = "vault",
+    to = "top",
+    most = 6.0,
+    through = true
+}
+
+[entities.boarder]
+place.at = [2.4, 0.01, 0.6]
+walker = {}
+
+[entities.boards]
+parent = "boarder"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips", blends_over = 0.2 }
+script = { file = "scripts/touches.rhai", walker = "boarder", to = "deck" }
+
+[entities.eye]
+place = { at = [0.0, 1.9, 5.2], bearing = 0.0, pitch = -11.0 }
+view.field = 50.0

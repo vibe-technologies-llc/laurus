@@ -13,6 +13,7 @@ use laurus_asset::write_whole;
 use laurus_input::Player;
 use laurus_physics::{
     Body, Driving, Embodied, Limbs, Midstride, Moving, Physics, SleepsOn, Tracks, Walker, Walking,
+    WentThrough,
 };
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded};
 use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
@@ -21,7 +22,7 @@ use toml::{Table, Value};
 use super::{
     ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS,
     DICE, DRIVING, EASING, ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS,
-    HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP,
+    HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LANDINGS, LATER, LIMP,
     LOOKS_FROM, LOOKS_THROUGH, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS,
     PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED,
     STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN,
@@ -42,7 +43,7 @@ use crate::{
     game::{Bound, Seat},
     holdings::{self, Holdings},
     lights::Lights,
-    motion::{Hung, Midway, Over, Posture, Swings},
+    motion::{Hung, Lands, LandsAgain, Midway, Over, Posture, Swings},
     panning::{Panned, Pans},
     ragdolls::{Fallen, Lain},
     regions::{Here, Regions, from_where_one_looks},
@@ -66,6 +67,7 @@ struct GoesOn {
     cloths: Vec<(Entity, Lies)>,
     cables: Vec<(Entity, SlungAs)>,
     hung: Vec<(Entity, Hung)>,
+    landings: Vec<(Entity, LandsAgain)>,
     sheltered: Vec<(Entity, Sheltered)>,
     panned: Vec<(Entity, Panned)>,
     films: Vec<(Entity, f64)>,
@@ -162,6 +164,7 @@ impl GoesOn {
         let mut cloths = world.query::<(Entity, AnyOf<(&Hangs, &Lies)>)>();
         let mut cables = world.query::<(Entity, AnyOf<(&Slung, &SlungAs)>)>();
         let mut hung = world.query::<(Entity, AnyOf<(&Swings, &Hung)>)>();
+        let mut landings = world.query::<(Entity, AnyOf<(&Lands, &WentThrough, &LandsAgain)>)>();
         let mut sheltered = world.query::<(Entity, &Sheltered)>();
         let mut panned = world.query_filtered::<(Entity, &Panned), With<Pans>>();
         let mut films = world.query_filtered::<(Entity, &Playhead), With<Video>>();
@@ -224,6 +227,17 @@ impl GoesOn {
                     let hung = hung.cloned().or_else(|| swings?.hung())?;
 
                     Some((entity, hung))
+                })
+                .collect(),
+            landings: landings
+                .iter(world)
+                .map(|(entity, (lands, through, again))| {
+                    let kept = again.cloned().unwrap_or_else(|| LandsAgain {
+                        under: lands.map(Lands::again),
+                        stood_free: through.map(|through| through.stood_free),
+                    });
+
+                    (entity, kept)
                 })
                 .collect(),
             sheltered: sheltered
@@ -292,6 +306,10 @@ impl GoesOn {
                 .cables
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            landings: self
+                .landings
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             hung: self
                 .hung
                 .extract_if(.., |(entity, _)| among.contains(entity))
@@ -323,7 +341,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 17] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 18] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -401,6 +419,11 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, hung)| Some((names(*entity)?.to_string(), hung.written())))
             .collect();
+        let landings: Table = self
+            .landings
+            .iter()
+            .filter_map(|(entity, lands)| Some((names(*entity)?.to_string(), lands.written())))
+            .collect();
         let sheltered: Table = self
             .sheltered
             .iter()
@@ -458,6 +481,7 @@ impl GoesOn {
             (CLOTHS, cloths.into()),
             (CABLES, cables.into()),
             (SWINGS, hung.into()),
+            (LANDINGS, landings.into()),
             (SHELTERED, sheltered.into()),
             (PANS, panned.into()),
             (FILMS, films.into()),

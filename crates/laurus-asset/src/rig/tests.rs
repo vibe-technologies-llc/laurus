@@ -591,7 +591,7 @@ fn what_is_held_back_of_a_clip_and_how_far_it_has_gone_make_the_clip_again() {
         let gone = rig.has_gone(1, 0, seconds).expect("a joint");
 
         let whole = rig.stands(&playing);
-        let held = rig.stands_under(&playing, &[], Some(Carried::from_its_start(1)));
+        let held = rig.stands_under(&playing, &[], Some(&Carried::from_its_start(1)));
 
         assert!(is_near(at(&held, 1), Vec3::new(0.5, 1.0, 0.0)));
         assert!(is_turned(turn(&held, 1), Quat::IDENTITY));
@@ -631,7 +631,7 @@ fn a_clip_is_held_back_in_each_before_they_are_blended() {
     let held = rig.stands_under(
         &[playing(0, 1.0, 0.5), playing(1, 0.0, 0.5)],
         &[],
-        Some(Carried::from_its_start(1)),
+        Some(&Carried::from_its_start(1)),
     );
 
     assert!(is_near(at(&held, 1), Vec3::new(0.5, 1.0, 0.0)));

@@ -92,10 +92,10 @@ use crate::{
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     models::broken::Cuttings,
     motion::{
-        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Morph,
-        Motion, Over, Reach, Repertoire, Rigs, Space, State, Swing, Value, Way, Worn,
-        a_step_asks_for_clips, clips_were_asked_for, motions_go_on, motions_hold_still,
-        strides_are_taken, swings_feel_a_step,
+        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Landing, Latecomers, Mark, Matchings,
+        Morph, Motion, Over, Reach, Repertoire, Rigs, Space, State, Swing, Value, Way, Worn,
+        a_step_asks_for_clips, clips_were_asked_for, landings_are_felt, landings_are_led,
+        motions_go_on, motions_hold_still, strides_are_taken, swings_feel_a_step,
     },
     music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
     navigation::{
@@ -505,6 +505,7 @@ impl Default for Game {
                 .with::<Gaze>()
                 .with::<Reach>()
                 .with::<Foot>()
+                .with::<Landing>()
                 .with::<Swing>()
                 .with::<Morph>()
                 .with::<Lips>()
@@ -585,6 +586,9 @@ impl Default for Game {
         world
             .resource_mut::<Scripts>()
             .also_know(motion::VERBS_OF_MORPHS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(motion::VERBS_OF_LANDINGS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world
             .resource_mut::<Scripts>()
@@ -669,7 +673,12 @@ impl Default for Game {
                 (what_slept_sleeps_on.told(), bodies_move.told()).chain(),
                 limbs_follow,
                 (joints_break.told(), pieces_lean_on_walkers.told()).chain(),
-                walkers_walk,
+                (
+                    landings_are_led.told(),
+                    walkers_walk.told(),
+                    landings_are_felt.told(),
+                )
+                    .chain(),
                 who_is_led_goes,
                 (waters_are_stirred, growth_is_trodden, snow_is_trodden),
             )

@@ -304,6 +304,11 @@ crept on slopes, up to 47 ms a step.
   `HOLD_OF_A_SOLE`; who holds a ladder or edge is not moved. Crates do not (they would shove back). The piece gets nothing back.
 - `Doing` is one of eight (scripts: `doing`); crouched is `is_low`.
 - **The one wish (`Walking::wanted`) and `leaps` steer all of it**, so scripts do all a person does.
+- **`Ushered` takes a walker to a place that is said** (a `landing`, `motion.md`): no weight, wish or shove, but it slides along
+  what is solid and pushes what is loose as ever, keeping 0.2 mm and not 1 cm, or it could not stand at a place by a wall.
+- **`through` lets nothing stop it, and it pushes nothing**; rays, touches and other walkers find it still. `WentThrough` keeps
+  where it last stood free. Once it is not led through, however that came, it is pushed out to the nearest room, or put
+  back there, and is solid again in that step.
 - `WalkedApart` is passed over and walked by `walks_alone` (`net.md`, *What one plays moves at once*).
 - A save keeps `Midstride` (`walking`); the held solid is not written but felt for again (`Walking::resumed`); vaults and wall
   runs resume in air. An older save stands them still.

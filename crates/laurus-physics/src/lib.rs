@@ -127,8 +127,8 @@ pub use crate::{
         sliding_share, treads_of, vehicles_drive,
     },
     walking::{
-        Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, Midstride, WalkedApart, Walking, walkers_walk,
-        walks_alone, walks_over_again,
+        Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, Midstride, Ushered, WalkedApart, Walking,
+        WentThrough, walkers_walk, walks_alone, walks_over_again,
     },
     weighed::{bodies_held, bytes_of_solids},
 };
