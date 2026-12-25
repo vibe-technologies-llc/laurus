@@ -65,6 +65,7 @@ use crate::{
         self, Act, AtTheScreen, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Prompt, Rollings, Shot,
         cutscenes_are_known, cutscenes_go_on, in_a_cutscene, scripts_hear_what_is_over,
     },
+    day::day_goes_on,
     decals::{self, marks_go},
     driving::{
         self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
@@ -662,6 +663,7 @@ impl Default for Game {
                 others_take_who_is_theirs,
                 stories_go_on,
                 stories_are_voiced,
+                day_goes_on,
                 cutscenes_go_on,
                 weather_goes_on,
                 people_get_in_and_out,

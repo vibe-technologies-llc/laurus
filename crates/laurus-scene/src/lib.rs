@@ -6,6 +6,7 @@ mod clips;
 mod clock;
 mod curve;
 mod cycles;
+mod day;
 pub mod effect;
 mod elsewhere;
 mod error;
@@ -60,6 +61,7 @@ pub use crate::{
     clock::{Clock, Tide},
     curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
     cycles::{Cycle, Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
+    day::{Day, Stands},
     effect::EffectFile,
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},

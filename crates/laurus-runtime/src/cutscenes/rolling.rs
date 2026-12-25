@@ -6,7 +6,9 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_physics::Walker;
-use laurus_scene::{Between, Clock, Id, Keyed, Keys, Model, Part, Place, Registry, Value, Whole};
+use laurus_scene::{
+    Between, Clock, Day, Id, Keyed, Keys, Model, Part, Place, Registry, Sky, Value, Whole,
+};
 
 use super::{
     laid::{Happens, Laid, named},
@@ -14,6 +16,7 @@ use super::{
     voices::Voices,
 };
 use crate::{
+    day::SkySetByLanes,
     films::{Playhead, Video},
     game::STEP,
     motion::{Acted, Latecomers, LedByAnAct, Motion, Posture, Rigs, SetAt, carried, has_acted},
@@ -46,6 +49,7 @@ pub struct Rolling {
     eased: Vec<Entity>,
     left_out: BTreeSet<Entity>,
     set: BTreeSet<Entity>,
+    sky_held: BTreeSet<(Entity, String)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -187,6 +191,7 @@ impl Rolling {
             eased: Vec::new(),
             left_out: BTreeSet::new(),
             set: BTreeSet::new(),
+            sky_held: BTreeSet::new(),
         }
     }
 
@@ -542,6 +547,7 @@ impl Rolling {
             }
 
             self.set.insert(of);
+            self.holds_the_sky(world, of, &said.sets);
 
             if !is_set(world, of, &said.sets, &wanted) {
                 self.leaves_out(
@@ -575,7 +581,36 @@ impl Rolling {
             }
         }
 
+        self.gives_back_the_sky(world);
         self.lets_go(world);
+    }
+
+    fn holds_the_sky(&mut self, world: &mut World, of: Entity, sets: &str) {
+        let Some((part, field)) = sets.split_once('.') else {
+            return;
+        };
+
+        if part != Sky::NAME || world.get::<Day>(of).is_none() {
+            return;
+        }
+
+        if let Ok(mut there) = world.get_entity_mut(of) {
+            there
+                .entry::<SkySetByLanes>()
+                .or_default()
+                .into_mut()
+                .0
+                .insert(field.to_owned());
+            self.sky_held.insert((of, field.to_owned()));
+        }
+    }
+
+    fn gives_back_the_sky(&mut self, world: &mut World) {
+        for (of, field) in std::mem::take(&mut self.sky_held) {
+            if let Some(mut held) = world.get_mut::<SkySetByLanes>(of) {
+                held.0.remove(&field);
+            }
+        }
     }
 
     pub fn stops(&mut self, world: &mut World) {
@@ -583,6 +618,7 @@ impl Rolling {
             is_heard_or_seen(world, of, false);
         }
 
+        self.gives_back_the_sky(world);
         self.lets_go(world);
     }
 

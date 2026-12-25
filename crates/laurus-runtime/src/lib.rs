@@ -36,6 +36,7 @@ mod crashes;
 mod cuts;
 #[cfg(target_os = "linux")]
 mod cutscenes;
+mod day;
 mod decals;
 mod depths;
 #[cfg(target_os = "linux")]

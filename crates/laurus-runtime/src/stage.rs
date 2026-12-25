@@ -79,6 +79,7 @@ use crate::{
     course::{Kept, Wish, Wished},
     crashes,
     cutscenes::{Filmed, SaidIn, Shot, blended, filmed, lines_said},
+    day::{SkySetByLanes, led_sky},
     decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
     depths::Depths,
     error::{Error, Result},
@@ -2465,6 +2466,8 @@ impl Stage {
 
         let mut whole = world.query_filtered::<(
             Option<&scene::Sky>,
+            Option<&scene::Day>,
+            Option<&SkySetByLanes>,
             Option<&scene::Fog>,
             Option<&scene::Wind>,
             Option<&scene::Clouds>,
@@ -2473,10 +2476,12 @@ impl Stage {
             Option<&scene::Flat>,
         ), With<Whole>>();
 
-        let (sky, fog, wind, clouds, grain, weather, flat) =
+        let (sky, day, set_by_lanes, fog, wind, clouds, grain, weather, flat) =
             whole.iter(world).next().unwrap_or_default();
 
-        shown.sky = sky.map_or_else(
+        let sky = sky.map(|sky| led_sky(sky, day, set_by_lanes));
+
+        shown.sky = sky.as_ref().map_or_else(
             || sky_of(&scene::Sky::default(), None),
             |sky| sky_of(sky, of_the_sky.shown_for(sky)),
         );

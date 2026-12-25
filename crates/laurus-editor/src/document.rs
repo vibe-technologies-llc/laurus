@@ -70,8 +70,9 @@ const SEVERAL_THINGS: &str = "several things at once";
 const WRITTEN_A_METRE: f64 = 1e4;
 const WRITTEN_A_DEGREE: f64 = 1e3;
 const DIGITS_OF_A_SCALE: i32 = 5;
-pub const PARTS_OF_THE_WHOLE: [&str; 7] =
-    ["sky", "clouds", "fog", "wind", "weather", "flat", "grain"];
+pub const PARTS_OF_THE_WHOLE: [&str; 8] = [
+    "sky", "day", "clouds", "fog", "wind", "weather", "flat", "grain",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hand(pub u64);

@@ -93,6 +93,11 @@ called_anew = [["case", "box"], ["ring", "ball"], ["guard", "aside"], ["aside", 
 [sky]
 sun_height = 38.0
 
+[day]
+hour = 20.0
+minutes_a_day = 1.0
+moon_age = 12.0
+
 [entities.ground]
 place.at = [0.0, -0.25, 0.0]
 solid.size = [40.0, 0.5, 40.0]

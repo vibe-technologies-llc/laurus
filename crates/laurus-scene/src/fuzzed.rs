@@ -61,6 +61,14 @@ swing = 2
 sun_height = 30
 kelvin = 5772.5
 
+[day]
+hour = 23.5
+date = 366
+latitude = -60
+north = 90
+minutes_a_day = 24
+moon_age = 29
+
 [entities.street]
 name = "The street"
 order = "b"

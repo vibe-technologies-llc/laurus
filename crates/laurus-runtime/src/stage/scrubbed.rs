@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::{entity::Entity, world::Mut};
+use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use glam::DVec3;
 use laurus_audio::{Desk, Ears};
 use laurus_render::View;
@@ -19,6 +19,7 @@ use crate::{
         CuedSince, Cutscene, SaidIn, StoodAt, cued_at, filmed_at, lines_at, points_of, rail_of,
         stands_at,
     },
+    day::SkySetByLanes,
     error::{Error, Result},
     films::Video,
     motion::Rigs,
@@ -305,6 +306,17 @@ impl Stage {
         let Some(edited) = &mut self.edited else {
             return Ok(());
         };
+        let set_by_lanes: Vec<Entity> = self
+            .game
+            .world
+            .query_filtered::<Entity, With<SkySetByLanes>>()
+            .iter(&self.game.world)
+            .collect();
+
+        for of in set_by_lanes {
+            self.game.world.entity_mut(of).remove::<SkySetByLanes>();
+        }
+
         let touched = std::mem::take(&mut edited.scrubbed.touched);
         let has_touched_the_whole = std::mem::take(&mut edited.scrubbed.has_touched_the_whole);
 

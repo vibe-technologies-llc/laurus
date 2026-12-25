@@ -10,6 +10,7 @@ use toml::Table;
 
 use crate::{
     any_of::AnyOf,
+    day::Day,
     error::{Error, Result},
     form::{Form, Grids},
     id::Id,
@@ -309,6 +310,7 @@ impl Default for Registry {
             .with::<Block>()
             .with::<Wind>()
             .with::<Weather>()
+            .with::<Day>()
             .with::<Flat>()
             .with::<Parallax>()
             .with::<Sprite>()

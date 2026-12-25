@@ -11,7 +11,7 @@ paths:
 ## The authored file
 
 A scene is TOML a diff can read (`laurus-scene`, `scene.rs`): `laurus = "scene"` and `version`; parts of the whole (`[sky]`,
-`[clouds]`, `[fog]`, `[wind]`, `[weather]` (`weather.md`), `[flat]`, `[grain]` (`color.md`)); then `[entities.<id>]`, each a
+`[day]`, `[clouds]`, `[fog]`, `[wind]`, `[weather]` (`weather.md`), `[flat]`, `[grain]` (`color.md`)); then `[entities.<id>]`, each a
 `name`, `parent`, `order` and a line per part:
 
 ```toml
@@ -77,6 +77,15 @@ spot = { inner = 20.0, outer = 45.0 }
   file.
 - **A night is asked for**: unsaid `moon_height` and `stars` are none. The moon's phase follows from where sun and moon stand.
   `above_the_sea` is how high the scene's zero is.
+- **A `day` beside a sky places its sun, and with `moon_age` its moon** (`Sky::led_by_the_day`), as the sky is read: the
+  written fields are never touched, so the editor and a still follow an `hour` at once. Bearings turn clockwise from north
+  plus `north`; `date` 80 is the spring equinox and the hour is local solar time.
+  - `day_goes_on` advances `hour` by fixed steps at `minutes_a_day` (0 stands still and writes nothing), in `f64`, carrying
+    into `date` and `moon_age`; a script's hour past either end is carried too. A year is 365 days, a leap year's 366th is
+    followed by the first. Saves hold the part; who joined is told and leads none.
+  - A cutscene lane has the last word: on `day.hour` it runs after the clock, on a `sky` field it marks that field
+    (`SkySetByLanes`) until the cutscene lands or stops.
+  - Stars do not follow the day: they only turn about the vertical.
 - **Fog is written by how far one sees in it** (`visibility` in metres), `level` the height it is full up to, `thins_over` the
   metres over which it thins above. A `murk` is fog in an entity's own `box` or `ball`, thinning at its edges.
 - **`particles`** (`particles.md`), `effect` (`effects.md`) and `decal` (`decals.md`) are parts too.
